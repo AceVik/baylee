@@ -5,6 +5,7 @@ use super::*;
 
 mod acidic_slime;
 mod aclazotz_deepest_betrayal;
+mod aeon_chronicler;
 mod aerathi_berserker;
 mod airdrop_condor;
 mod akim_the_soaring_wind;
@@ -214,6 +215,7 @@ mod reveillark;
 mod riptide_chronologist;
 mod riptide_shapeshifter;
 mod rishadan_brigand;
+mod roiling_horror;
 mod rubinia_soulsinger;
 mod rushwood_elemental;
 mod sabertooth_wyvern;

@@ -2775,6 +2775,9 @@ pub(super) fn exec_immediate(
             }
             None
         }
+        // The special action is taken as its cost is paid; nothing with this
+        // instruction ever resolves (CR 116.2f).
+        Effect::SuspendWithX => None,
         Effect::ReturnExiledGroupLandsTapped => {
             super::delayed_returns::return_exiled(state, res, |card| {
                 card.characteristics()

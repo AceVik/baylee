@@ -227,7 +227,9 @@ fn pt_count_reads_combat(count: baylee_cards_dsl::PtCount) -> bool {
         PtCount::Plus { base, .. }
         | PtCount::Complement { count: base, .. }
         | PtCount::Twice(base) => pt_count_reads_combat(*base),
-        PtCount::Sum(left, right) => pt_count_reads_combat(*left) || pt_count_reads_combat(*right),
+        PtCount::Sum(left, right) | PtCount::Minus(left, right) => {
+            pt_count_reads_combat(*left) || pt_count_reads_combat(*right)
+        }
         // An amount may read anything the board says: as with
         // `ModifyPTByAmount`, every announced change counts it again.
         PtCount::Of(_)

@@ -254,6 +254,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             first,
             mode_index,
         } = completion;
+        if crate::casting::is_suspend_action(effects) {
+            self.release_activation_capture();
+            self.activation_target_choice =
+                super::super::targeting::ActivationTargetChoice::default();
+            self.finish_suspend_with_x(player, source, x);
+            return;
+        }
         paid.fixed_mana_cost = fixed_mana_cost;
         let activated = granted.as_ref().map(|grant| grant.definition).or_else(|| {
             let (_, list) = self.activating_abilities.as_ref()?;

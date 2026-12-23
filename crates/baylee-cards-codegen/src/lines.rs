@@ -269,6 +269,12 @@ pub fn ability_shape(ability: &baylee_cards_dsl::AbilityDef) -> LineShape {
         A::Triggered { .. } | A::ModalTriggered { .. } | A::Echo { .. } | A::Ward { .. } => {
             LineShape::Triggered
         }
+        // A suspend that announces X is no activated ability (CR 116.2f), and
+        // its line prints no colon.
+        A::Activated {
+            effects: [Effect::SuspendWithX],
+            ..
+        } => LineShape::Other,
         A::Activated {
             cost,
             effects,
@@ -837,6 +843,7 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         T::YouLoseControlOfThis => &["lose control"],
         T::LinkedCreatureDies => &["dies"],
         T::PaysLife(_) => &["pay life", "pays life"],
+        T::TimeCounterRemoved(_) => &["time counter"],
         T::CountersPut { .. } => &["put one or more counters", "puts one or more counters"],
         T::CountersPutTogether { .. } => &["counters"],
         T::DamageAtOnce { .. } => &["deal", "damage"],

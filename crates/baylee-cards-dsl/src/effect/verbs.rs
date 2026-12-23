@@ -1383,6 +1383,7 @@ impl Effect {
             | Effect::AttacksWhom { .. }
             | Effect::JoinAttack(_)
             | Effect::ReturnExiledGroupLandsTapped
+            | Effect::SuspendWithX
             | Effect::GainLifeDoubleX
             | Effect::SearchLibrary { .. }
             | Effect::SearchLibraryBeforeShuffle { .. }

@@ -514,6 +514,20 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 .state
                 .object(card)
                 .map_or(0, |o| o.counters.get(baylee_cards_dsl::CounterKind::Time));
+            // The owner removes the counter, and the last one is a counter
+            // like any other: "whenever a time counter is removed from this
+            // card" hears it. COMPAT(rules_revision 6): below it nobody was
+            // named and the last one went unheard.
+            let heard = self.state.rules_revision >= 6;
+            if heard && remaining > 0 {
+                crate::replacement::remove_counters_by(
+                    &mut self.state,
+                    card,
+                    baylee_cards_dsl::CounterKind::Time,
+                    1,
+                    Some(active),
+                );
+            }
             if remaining == 1 {
                 // Last counter removed: cast it without paying (CR 702.62a).
                 if let Some(obj) = self.state.object_mut(card) {
@@ -526,7 +540,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         version: self.state.object(card).map_or(0, |o| o.version),
                     },
                 ));
-            } else if remaining > 1 {
+            } else if remaining > 1 && !heard {
                 crate::replacement::remove_counters(
                     &mut self.state,
                     card,

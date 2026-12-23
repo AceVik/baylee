@@ -1324,6 +1324,32 @@ pub static ZOMBIE_X_X_BLUE_BLACK_MENACE: TokenDef = TokenDef {
     ..TokenDef::DEFAULT
 };
 
+/// 2/2 red and white Dinosaur with flying and haste (Dinosaurs on a Spaceship).
+pub static DINOSAUR_2_2_RED_WHITE_FLYING_HASTE: TokenDef = TokenDef {
+    name: "Dinosaur",
+    colors: ColorSet::from_slice(&[Color::Red, Color::White]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::DINOSAUR],
+    power: Some(2),
+    toughness: Some(2),
+    keywords: KeywordSet::FLYING.union(KeywordSet::HASTE),
+    scryfall_id: "890d9d05-3be1-467c-9b6f-a2fd9f907657", // TWHO 20
+    ..TokenDef::DEFAULT
+};
+
+/// 3/3 Kavu of all colors with trample (Jared Carthalion).
+pub static KAVU_3_3_ALL_COLORS_TRAMPLE: TokenDef = TokenDef {
+    name: "Kavu",
+    colors: ColorSet::ALL,
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::KAVU],
+    power: Some(3),
+    toughness: Some(3),
+    keywords: KeywordSet::TRAMPLE,
+    scryfall_id: "e50f89a6-26bd-4144-8c4a-ee9f293bd9c4", // TDMC 12
+    ..TokenDef::DEFAULT
+};
+
 /// */* black Zombie Horror; its size is set as it is created (Corpseweft).
 pub static ZOMBIE_HORROR_X_X_BLACK: TokenDef = TokenDef {
     name: "Zombie Horror",

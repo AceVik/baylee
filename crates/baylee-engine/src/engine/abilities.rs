@@ -20,6 +20,7 @@ pub(crate) use payment::ActivationPayment;
 mod prepared;
 mod restrictions;
 mod stack;
+mod suspend;
 mod x_value;
 pub(super) use stack::etb_announced_from_source;
 

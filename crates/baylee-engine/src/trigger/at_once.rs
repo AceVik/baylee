@@ -123,6 +123,35 @@ pub(super) fn amount(
     }
 }
 
+/// The time counters `event` took off the exiled card the ability is of, by a
+/// player the relation names or by anyone.
+pub(super) fn time_counters_removed(
+    by: Option<baylee_cards_dsl::PlayerRel>,
+    event: &GameEvent,
+    state: &GameState,
+    context: RuleContext,
+    you: PlayerId,
+) -> u32 {
+    match *event {
+        GameEvent::CounterChanged {
+            object,
+            by: remover,
+            kind: baylee_cards_dsl::CounterKind::Time,
+            old,
+            new,
+            ..
+        } if new < old
+            && object == context.source
+            && by.is_none_or(|who| {
+                remover.is_some_and(|player| names(who, player, state, you, context))
+            }) =>
+        {
+            u32::from(old - new)
+        }
+        _ => 0,
+    }
+}
+
 /// The life `event` paid, as a cost or at an effect's request (CR 119.4).
 fn life_paid(event: &GameEvent) -> Option<u32> {
     match *event {

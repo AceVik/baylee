@@ -179,6 +179,21 @@ pub(super) fn pt_count(
             return pt_count(state, obj, c, you, *left, context, read_board)
                 .saturating_add(pt_count(state, obj, c, you, *right, context, read_board));
         }
+        baylee_cards_dsl::PtCount::Minus(left, right) => {
+            return pt_count(state, obj, c, you, *left, context, read_board)
+                .saturating_sub(pt_count(state, obj, c, you, *right, context, read_board));
+        }
+        baylee_cards_dsl::PtCount::GreatestLifeTotal(who) => {
+            return eval::players_for_source(who, state, you, Some(context.source))
+                .into_iter()
+                .flatten()
+                .filter_map(|player| state.players.get(usize::from(player.get())))
+                .map(|player| player.life)
+                .max()
+                .map_or(0, |life| {
+                    i16::try_from(life).unwrap_or(if life < 0 { i16::MIN } else { i16::MAX })
+                });
+        }
         baylee_cards_dsl::PtCount::TotalCountersAmong { filter, kind } => {
             return total_projected_counters(state, obj.id, c, you, filter, kind, context);
         }

@@ -3118,6 +3118,14 @@ pub enum PtCount {
     /// of Elf cards in your graveyard" (Abomination of Llanowar). Appended to
     /// preserve replay identities.
     Sum(&'static PtCount, &'static PtCount),
+    // Package d2-1.
+    /// The first count minus the second, which may leave less than nothing
+    /// (CR 107.1b): "your life total minus the life total of an opponent with
+    /// the most life" (*Roiling Horror*).
+    Minus(&'static PtCount, &'static PtCount),
+    /// The life total of the player the relation names who has the most:
+    /// "an opponent with the most life".
+    GreatestLifeTotal(crate::PlayerRel),
 }
 
 /// What [`Modifier::MaxHandSize`] does to a maximum hand size.

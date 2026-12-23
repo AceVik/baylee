@@ -3385,6 +3385,15 @@ pub(crate) fn can_begin_suspend(
         && object_timing_allows(state, player, obj)
         && printed.is_none_or(|def| spell_condition_allows(state, player, card, def, 0))
 }
+
+/// Whether these are the instructions of a suspend that announces X: the
+/// special action of CR 116.2f and no activated ability, though the card
+/// writes it as one ([`Effect::SuspendWithX`]).
+#[must_use]
+pub(crate) const fn is_suspend_action(effects: &[baylee_cards_dsl::Effect]) -> bool {
+    matches!(effects, [baylee_cards_dsl::Effect::SuspendWithX])
+}
+
 /// Does `player` control a commander right now?
 ///
 /// This is card text, not a rule — "if you control a commander" is what

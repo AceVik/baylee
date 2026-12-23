@@ -7137,6 +7137,17 @@ pub enum Effect {
         /// (*Capricopian*).
         players_only: bool,
     },
+    // Package d2-1.
+    /// "Suspend X—{X}{3}{U}. X can't be 0." (CR 702.62a), written as an
+    /// activated ability of the card in its owner's hand whose cost is the
+    /// suspend cost and exiling the card, with [`crate::ActivationX::AtLeast`]
+    /// one. It is no activated ability: with this as its only instruction the
+    /// engine takes the special action (CR 116.2f). It is offered whenever
+    /// the player could begin to cast the card, uses no stack, and the card
+    /// is in exile with X time counters as soon as the cost is paid. A
+    /// suspend that prints its number is [`crate::AbilityDef::Suspend`].
+    SuspendWithX,
+    // End of package d2-1.
 }
 
 /// The creatures of an [`Effect::ReselectAttacked`].

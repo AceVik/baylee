@@ -2015,6 +2015,13 @@ pub enum Trigger {
     /// "Whenever you pay life" (*Font of Agonies*): life lost as a cost, or
     /// as a payment an effect asked for (CR 119.4). `EventAmount` is how much.
     PaysLife(crate::PlayerRel),
+    /// "Whenever a time counter is removed from this card while it's exiled"
+    /// (*Aeon Chronicler*), once for each counter; with a player, "whenever
+    /// you remove a time counter from this card" (*Watcher of Hours*). The
+    /// ability functions in exile ([`TriggerZone::Exile`]). A suspended card
+    /// loses one at the beginning of its owner's upkeep, and its owner is the
+    /// player who removes it (CR 702.62a).
+    TimeCounterRemoved(Option<crate::PlayerRel>),
     // End of package d2-1.
 }
 

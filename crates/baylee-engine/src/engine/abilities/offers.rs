@@ -976,6 +976,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     match &ability {
                         AbilityDef::Activated {
                             cost,
+                            effects,
                             timing,
                             zone,
                             targets,
@@ -985,6 +986,18 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             cost_reduction,
                             ..
                         } => {
+                            // Suspending needs what beginning to cast
+                            // the card needs (CR 702.62a).
+                            if casting::is_suspend_action(effects)
+                                && !casting::can_begin_suspend(
+                                    &self.state,
+                                    &self.lookup,
+                                    player,
+                                    card,
+                                )
+                            {
+                                continue;
+                            }
                             if *zone != from
                                 && !(from == ActivationZone::Command
                                     && matches!(

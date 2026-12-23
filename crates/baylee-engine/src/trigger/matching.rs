@@ -71,6 +71,9 @@ pub(super) fn hits_with_context(
         Trigger::FirstEachTurn(first) => {
             super::at_once::first_this_turn(first, event, batch, state, context, you)
         }
+        Trigger::TimeCounterRemoved(by) => {
+            super::at_once::time_counters_removed(*by, event, state, context, you)
+        }
         Trigger::DrawsExceptFirst(rel) => match event {
             GameEvent::CardsDrawn {
                 player,

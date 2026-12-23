@@ -748,7 +748,13 @@ impl GameState {
                     .is_some_and(|def| {
                         def.abilities_for_face(0)
                             .iter()
-                            .any(|a| matches!(a, baylee_cards_dsl::AbilityDef::Suspend { .. }))
+                            .any(|ability| match ability {
+                                baylee_cards_dsl::AbilityDef::Suspend { .. } => true,
+                                baylee_cards_dsl::AbilityDef::Activated { effects, .. } => {
+                                    crate::casting::is_suspend_action(effects)
+                                }
+                                _ => false,
+                            })
                     }))
     }
 
