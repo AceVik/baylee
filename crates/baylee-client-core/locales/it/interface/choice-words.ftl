@@ -39,6 +39,14 @@ OptionDestroyLands = distruggere tutte le terre
 OptionDestroyCreatures = distruggere tutte le creature
 OptionDestroyGreenCreatures = distruggere tutte le creature verdi
 OptionDestroyWhiteCreatures = distruggere tutte le creature bianche
+OptionDestroyOddCreatures = distruggere tutte le creature con valore di mana dispari
+OptionDestroyEvenCreatures = distruggere tutte le creature con valore di mana pari
+OptionDestroyOtherOddCreatures = distruggere tutte le altre creature con valore di mana dispari
+OptionDestroyOtherEvenCreatures = distruggere tutte le altre creature con valore di mana pari
+OptionExileOddCreatures = esiliare tutte le creature con valore di mana dispari
+OptionExileEvenCreatures = esiliare tutte le creature con valore di mana pari
+ReselectCreature = Quale creatura deve attaccare qualcos’altro? Scegline una, o nessuna per lasciare le altre come sono.
+ReselectAttacked = Che cosa deve attaccare invece? Scegli uno di questi, o nessuno perché attacchi il giocatore.
 OptionDamageAttackers =
     { $count ->
         [one] { $count } danno a ogni creatura attaccante

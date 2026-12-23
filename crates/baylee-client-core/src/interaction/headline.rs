@@ -276,6 +276,12 @@ impl Prompt {
             } => arrange_line(lang, *reason, *onto, *library, statics),
             Self::CostChoice => Phrase::CostChoiceHeading.text(lang).to_owned(),
             Self::LuckOffer { card } => super::opening_hand::luck_offer_line(card, lang),
+            Self::Reselect(about) => match about {
+                Reselect::Creature => Phrase::ReselectCreature,
+                Reselect::Attacked => Phrase::ReselectAttacked,
+            }
+            .text(lang)
+            .to_string(),
             Self::YesNo { question, whose } => yes_no_line(lang, *question, *whose, statics, &name),
             Self::GameOver => Phrase::TheGameIsOver.text(lang).to_string(),
         }

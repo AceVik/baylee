@@ -130,3 +130,26 @@ fn a_cast_using_teamwork_names_the_creatures_beside_the_mana() {
         "{cost}"
     );
 }
+
+/// "Choose up to one": the mode that chooses nothing is printed nowhere, and
+/// "Mode 3 for {0}" did not say that it declines.
+#[test]
+fn the_mode_that_chooses_nothing_says_so() {
+    let index = baylee_cards::decks::by_name("Hullbreaker Horror").expect("a pool card");
+    let label = |mode| {
+        cast_mode_label(
+            Some(baylee_view::CardIdentity {
+                index,
+                print: PrintRef::new(0),
+                face: 0,
+            }),
+            &CastModeDesc {
+                index: 0,
+                kind: CastModeKind::Mode(mode),
+                cost: ManaCost::ZERO,
+            },
+        )
+    };
+    assert_eq!(label(2), "Do nothing");
+    assert!(label(0).contains("Return target spell"), "{}", label(0));
+}

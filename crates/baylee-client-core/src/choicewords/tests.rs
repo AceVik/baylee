@@ -1,12 +1,12 @@
 use super::asked::{self, Options};
-use super::option_words;
+use super::pool::{modes, offers, pool_questions};
 use super::words::Onto;
+use super::{no_mode_words, option_words, topmost_does};
 use crate::i18n::Lang;
 use crate::test_support::{ViewBuilder, printed};
 use baylee_cards_dsl::{AbilityDef, CardDef};
 use baylee_core::ids::{AbilityRef, CardIndex, ObjectId, PlayerId};
-use baylee_core::mana::ManaCost;
-use baylee_engine::choice::{CastModeDesc, CastModeKind};
+use baylee_engine::choice::Pending;
 use baylee_engine::engine::DecisionNote;
 use baylee_view::{PlayerView, PublicObject, RulesFace, StackItem};
 
@@ -44,32 +44,6 @@ fn ability_lists(def: &'static CardDef) -> Vec<&'static [AbilityDef]> {
         }
     }
     lists
-}
-
-/// Every numbering the engine may offer `choice` under.
-fn offers(choice: Options) -> Vec<Vec<usize>> {
-    use baylee_cards_dsl::Effect;
-    let first = |n: usize| (0..n).collect::<Vec<_>>();
-    match choice {
-        Options::Effects(options, _) => {
-            let kept = options
-                .iter()
-                .filter(|effect| !matches!(effect, Effect::UntapSelf))
-                .count();
-            let mut offers = vec![first(options.len())];
-            if kept != options.len() {
-                offers.push(first(kept));
-            }
-            offers
-        }
-        Options::Kept(options, _) => vec![first(options.len()), vec![options.len() - 1]],
-        Options::Shapes(shapes) => vec![first(shapes.len())],
-        Options::Labels(labels) => vec![first(labels.len())],
-        Options::Sides(choice) => vec![first(choice.labels.len())],
-        // Any one of two costs may be out of reach.
-        Options::Costs(costs, _) => vec![first(costs.len() + 1), first(costs.len())],
-        Options::Numbers { min, max } => vec![(usize::from(min)..=usize::from(max)).collect()],
-    }
 }
 
 /// What two lines of the chooser hold: its sheet is 440 pixels wide and a row
@@ -115,7 +89,7 @@ fn every_option_of_the_pool_says_what_it_does() {
         for (kind, in_text, in_walk) in [
             (
                 "ChooseOne",
-                said("ChooseOne {") + said("ChooseOneRestricted {"),
+                said("ChooseOne {") + said("ChooseOneRestricted {") + said("RevealUntilKind {"),
                 found(|c| matches!(c, Options::Effects(..) | Options::Kept(..))),
             ),
             (
@@ -191,6 +165,31 @@ fn every_option_of_the_pool_says_what_it_does() {
     assert!(entered >= 13, "only {entered} choices made on entering");
 }
 
+/// The questions as a seat gets them are read by the words' one door, with the
+/// note and off the stack alone. The seat's menu and the client's chooser walk
+/// the same list in their own crates.
+#[test]
+fn every_question_of_the_pool_is_read_off_the_table() {
+    let mut wordless = Vec::new();
+    let questions = pool_questions();
+    for asked in &questions {
+        let Pending::ChooseCastMode {
+            object, options, ..
+        } = &asked.pending
+        else {
+            unreachable!("asked as modes are")
+        };
+        for note in [Some(&asked.note), None] {
+            let said = option_words(Lang::En, &asked.view, *object, options, note);
+            if said.is_none_or(|words| words.len() != options.len()) {
+                wordless.push((asked.name, note.is_some()));
+            }
+        }
+    }
+    assert!(wordless.is_empty(), "{wordless:?}");
+    assert!(questions.len() > 60, "only {} questions", questions.len());
+}
+
 /// What lets a question be read at all: one ability asks no two different
 /// choices of one size, and a face that prints modes asks no other choice by
 /// number. A card that breaks either keeps its numbers in the chooser, and
@@ -258,17 +257,6 @@ fn ability(slot: u32, source: ObjectId, printed_on: &str, index: u32) -> PublicO
         token: None,
     });
     object
-}
-
-fn modes(of: impl IntoIterator<Item = usize>) -> Vec<CastModeDesc> {
-    of.into_iter()
-        .enumerate()
-        .map(|(at, mode)| CastModeDesc {
-            index: u32::try_from(at).expect("few options"),
-            kind: CastModeKind::Mode(mode),
-            cost: ManaCost::ZERO,
-        })
-        .collect()
 }
 
 fn table(battlefield: Vec<PublicObject>, stack: Vec<PublicObject>) -> PlayerView {
@@ -781,4 +769,168 @@ fn a_price_and_a_counter_are_said_with_their_number() {
     // A discard another player makes is not an option of the chooser's.
     let theirs = Options::Effects(THEIRS, Onto::Source);
     assert_eq!(theirs.words(Lang::En, &[0], None), None);
+}
+
+/// "Choose odd or even" is said as what happens to the creatures, not as a
+/// bare quality: which of the two halves goes is the whole choice. Zero is
+/// even (CR 107.1), and a card that leaves itself out says so.
+#[test]
+fn odd_and_even_say_which_creatures_go() {
+    use baylee_cards_dsl::{Effect, Filter};
+    const ODD: Filter = Filter::ManaValueParity { odd: true };
+    const EVEN: Filter = Filter::ManaValueParity { odd: false };
+    static EXILED: &[Effect] = &[
+        Effect::ExileAll {
+            filter: &Filter::And(&[Filter::CREATURE, ODD]),
+            linked: false,
+        },
+        Effect::ExileAll {
+            filter: &Filter::And(&[Filter::CREATURE, EVEN]),
+            linked: false,
+        },
+    ];
+    static DESTROYED: &[Effect] = &[
+        Effect::destroy_all(&Filter::And(&[Filter::CREATURE, ODD])),
+        Effect::destroy_all(&Filter::And(&[Filter::CREATURE, EVEN])),
+    ];
+    static OTHERS: &[Effect] = &[
+        Effect::destroy_all(&Filter::And(&[Filter::CREATURE, Filter::Another, ODD])),
+        Effect::destroy_all(&Filter::And(&[Filter::CREATURE, Filter::Another, EVEN])),
+    ];
+    static ARTIFACTS: &[Effect] = &[Effect::ExileAll {
+        filter: &Filter::And(&[Filter::ARTIFACT, ODD]),
+        linked: false,
+    }];
+    let rows = |options, lang| {
+        Options::Effects(options, Onto::Source)
+            .words(lang, &[0, 1], None)
+            .expect("words for both")
+    };
+    assert_eq!(
+        rows(EXILED, Lang::En),
+        [
+            "Exile all creatures with odd mana values",
+            "Exile all creatures with even mana values"
+        ]
+    );
+    assert_eq!(
+        rows(DESTROYED, Lang::De),
+        [
+            "Alle Kreaturen mit ungeradem Manabetrag zerstören",
+            "Alle Kreaturen mit geradem Manabetrag zerstören"
+        ]
+    );
+    assert_eq!(
+        rows(OTHERS, Lang::En),
+        [
+            "Destroy all other creatures with odd mana values",
+            "Destroy all other creatures with even mana values"
+        ]
+    );
+    for lang in Lang::SUPPORTED {
+        let mut all: Vec<String> = [EXILED, DESTROYED, OTHERS]
+            .into_iter()
+            .flat_map(|options| rows(options, lang))
+            .collect();
+        assert!(all.iter().all(|row| row.chars().count() <= TWO_LINES));
+        all.sort();
+        all.dedup();
+        assert_eq!(all.len(), 6, "{lang:?}: {all:?}");
+    }
+    let unknown = Options::Effects(ARTIFACTS, Onto::Source);
+    assert_eq!(unknown.words(Lang::En, &[0], None), None);
+}
+
+/// A keyword for the second target ("target player creates a token, then
+/// target creature gains your choice of double strike or lifelink") is named
+/// as one for the first is.
+#[test]
+fn a_keyword_for_the_second_target_is_named() {
+    use baylee_cards_dsl::{Amount, Duration, Effect, KeywordSet, TargetSlot};
+    const fn gains(keywords: KeywordSet) -> Effect {
+        Effect::PumpTargetSlot {
+            slot: TargetSlot::Second,
+            power: Amount::Fixed(0),
+            toughness: Amount::Fixed(0),
+            keywords,
+            duration: Duration::UntilEndOfTurn,
+        }
+    }
+    static GAINS: &[Effect] = &[
+        gains(KeywordSet::DOUBLE_STRIKE),
+        gains(KeywordSet::LIFELINK),
+    ];
+    let options = Options::Effects(GAINS, Onto::Either);
+    assert_eq!(
+        options.words(Lang::En, &[0, 1], None),
+        Some(vec!["Double strike".to_owned(), "Lifelink".to_owned()])
+    );
+    for lang in Lang::SUPPORTED {
+        assert!(options.words(lang, &[0, 1], None).is_some(), "{lang:?}");
+    }
+}
+
+/// The mode that declines "choose up to one" does nothing and says so in
+/// every language. A mode that does something keeps its printed sentence, and
+/// a card without modes has none to decline.
+#[test]
+fn choosing_no_mode_is_said() {
+    let horror = card("Hullbreaker Horror");
+    assert_eq!(
+        no_mode_words(Lang::En, horror, 0, 2).as_deref(),
+        Some("Do nothing")
+    );
+    for lang in Lang::SUPPORTED {
+        assert!(no_mode_words(lang, horror, 0, 2).is_some(), "{lang:?}");
+        for printed in [0, 1, 3] {
+            assert_eq!(no_mode_words(lang, horror, 0, printed), None);
+        }
+        assert_eq!(no_mode_words(lang, card("Lightning Bolt"), 0, 0), None);
+    }
+}
+
+/// What is resolving is read off the top of the stack only, and off the one
+/// ability the row names: Urborg's other abilities ask for nothing.
+#[test]
+fn only_the_topmost_ability_is_asked_what_it_does() {
+    use baylee_cards_dsl::Effect;
+    let asks =
+        |view: &PlayerView| topmost_does(view, |effect| matches!(effect, Effect::ChooseOne { .. }));
+    let name = "Urborg";
+    let source = permanent(1, name);
+    let id = source.id;
+    let index = asking(name);
+    let silent = u32::from(index == 0);
+    let row = |slot, index| ability(slot, id, name, index);
+    assert!(asks(&table(vec![source.clone()], vec![row(2, index)])));
+    assert!(!asks(&table(
+        vec![source.clone()],
+        vec![row(2, index), printed(3, 0, "Lightning Bolt", 0)]
+    )));
+    assert!(!asks(&table(vec![source], vec![row(2, silent)])));
+}
+
+/// "Choose land or nonland" of a draw that is replaced is asked by the
+/// permanent whose rule replaces it, not by anything resolving, and says what
+/// each choice does.
+#[test]
+fn a_replaced_draw_says_what_is_revealed() {
+    use baylee_cards_dsl::{DrawInstead, ReplacementRule};
+    static RULE: AbilityDef = AbilityDef::Replacement(ReplacementRule::DrawInstead {
+        optional: true,
+        instead: DrawInstead::RevealUntilKind {
+            random_order: false,
+        },
+    });
+    let asked = asked::as_it_resolves(&RULE);
+    let [choice] = asked.as_slice() else {
+        panic!("one choice: {asked:?}")
+    };
+    assert_eq!(
+        choice.words(Lang::En, &[0, 1], None),
+        Some(vec![
+            "Reveal cards until you reveal a land card".to_owned(),
+            "Reveal cards until you reveal a nonland card".to_owned()
+        ])
+    );
 }

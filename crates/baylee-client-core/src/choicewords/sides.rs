@@ -52,7 +52,7 @@ pub(super) fn chosen(lang: Lang, choice: &'static MultiPlayerChoice, at: usize) 
 fn does(lang: Lang, branch: &'static [Effect]) -> Option<String> {
     let one = |phrase: Phrase| phrase.text(lang).to_owned();
     if branch.is_empty() {
-        return words::together(lang, vec![one(Phrase::OptionNothing)]);
+        return Some(words::nothing(lang));
     }
     let mut said = Vec::new();
     for effect in branch {

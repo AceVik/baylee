@@ -2426,8 +2426,18 @@ fn cast_mode_label(card: Option<baylee_view::CardIdentity>, option: &CastModeDes
                 .or_else(|| {
                     card.and_then(|c| baylee_cards::lines::inline_mode_words(c.index, face, i))
                 });
+            let declines = || {
+                card.and_then(|c| {
+                    baylee_client_core::choicewords::no_mode_words(
+                        baylee_client_core::i18n::Lang::En,
+                        c.index,
+                        face,
+                        i,
+                    )
+                })
+            };
             words.map_or_else(
-                || format!("Mode {} for {cost}", i + 1),
+                || declines().unwrap_or_else(|| format!("Mode {} for {cost}", i + 1)),
                 |w| format!("Mode \"{w}\" for {cost}"),
             )
         }

@@ -5202,4 +5202,12 @@ SideBelieve
 SideDoubt
 SideNcr
 SideLegion
+OptionDestroyOddCreatures
+OptionDestroyEvenCreatures
+OptionDestroyOtherOddCreatures
+OptionDestroyOtherEvenCreatures
+OptionExileOddCreatures
+OptionExileEvenCreatures
+ReselectCreature
+ReselectAttacked
 OptionWithCounters

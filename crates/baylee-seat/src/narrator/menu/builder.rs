@@ -248,7 +248,14 @@ impl Builder<'_, '_> {
                 total,
                 ..
             } => {
+                let reselects = baylee_client_core::interaction::reselects(
+                    &self.request.pending,
+                    self.table.view,
+                );
                 let question = match prompt {
+                    _ if let Some(about) = reselects => {
+                        self.table.for_decider(words::reselect_prompt(about))
+                    }
                     baylee_engine::choice::ChoicePrompt::SacrificeFor { player } => format!(
                         "Choose the permanents that {} sacrifices",
                         self.table.player(*player)

@@ -358,60 +358,7 @@ pub fn inline_mode_words(card: CardIndex, face: usize, mode: usize) -> Option<&'
         .chain(RESOLUTION_CHOICES_PRINTED_INLINE)
         .chain(RESOLUTION_CHOICE_NAMES)
         .find(|entry| entry.card == card && usize::from(entry.face) == face)
-        .map_or_else(
-            || {
-                draw_kind_words(card, face)
-                    .get(mode)
-                    .copied()
-                    .or_else(|| odd_or_even(card, face, mode))
-            },
-            |entry| entry.words.get(mode).copied(),
-        )
-}
-
-/// "Choose odd or even" (CR 608.2d) names its options by the quality each of
-/// the two sentences it chooses between looks for.
-fn odd_or_even(card: CardIndex, face: usize, mode: usize) -> Option<&'static str> {
-    use baylee_cards_dsl::{AbilityDef, Effect};
-    let mut odd = None;
-    for ability in crate::by_index(card)?.abilities_for_face(face) {
-        let (AbilityDef::Spell { effects, .. }
-        | AbilityDef::Triggered { effects, .. }
-        | AbilityDef::Activated { effects, .. }
-        | AbilityDef::ActivatedConditional { effects, .. }) = ability
-        else {
-            continue;
-        };
-        Effect::walk(effects, &mut 0, &mut |effect| {
-            if let Effect::ChooseOne { choices } = effect
-                && let Some(
-                    Effect::DestroyAll { filter, .. }
-                    | Effect::ExileAll { filter, .. }
-                    | Effect::ReturnAllToHand { filter, .. },
-                ) = choices.get(mode)
-            {
-                odd = filter.mana_value_parity();
-            }
-        });
-    }
-    odd.map(|odd| if odd { "odd" } else { "even" })
-}
-
-/// "Choose land or nonland", said of any card whose draw replacement asks it.
-fn draw_kind_words(card: CardIndex, face: usize) -> &'static [&'static str] {
-    use baylee_cards_dsl::{DrawInstead, ReplacementRule};
-    let asks = crate::by_index(card).is_some_and(|def| {
-        def.abilities_for_face(face).iter().any(|ability| {
-            matches!(
-                ability,
-                AbilityDef::Replacement(ReplacementRule::DrawInstead {
-                    instead: DrawInstead::RevealUntilKind { .. },
-                    ..
-                })
-            )
-        })
-    });
-    if asks { &["land", "nonland"] } else { &[] }
+        .and_then(|entry| entry.words.get(mode).copied())
 }
 
 /// Which printed sentence one **alternative cost** is stated by, if it is

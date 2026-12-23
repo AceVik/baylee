@@ -149,3 +149,57 @@ fn a_secret_number_is_its_own_option_id() {
         ]
     );
 }
+
+/// Every such question of the pool, as the seat's menu offers it: an option
+/// says what it does and never "Mode 1". The words are the client's, read
+/// through the one function, so a card needs no row written for the seat.
+#[test]
+fn no_question_of_the_pool_is_offered_by_number() {
+    let mut numbered = Vec::new();
+    let questions = baylee_client_core::choicewords::pool::pool_questions();
+    for asked in &questions {
+        let Pending::ChooseCastMode { options, .. } = &asked.pending else {
+            unreachable!("asked as modes are")
+        };
+        let mut request = request(
+            asked.view.clone(),
+            asked.pending.clone(),
+            LogTail::default(),
+        );
+        request.note = Some(asked.note.clone());
+        let menu = Narrator::new(&request.context).menu(&request);
+        let said: Vec<&str> = menu
+            .offered()
+            .iter()
+            .map(|option| option.text.as_str())
+            .collect();
+        if said.len() != options.len()
+            || said
+                .iter()
+                .any(|line| line.is_empty() || line.starts_with("Mode ") || line.contains(" mode "))
+        {
+            numbered.push(format!("{}: {said:?}", asked.name));
+        }
+    }
+    assert!(numbered.is_empty(), "{numbered:#?}");
+    assert!(questions.len() > 60, "only {} questions", questions.len());
+}
+
+/// Both questions of "you may reselect which player or permanent that
+/// creature is attacking" (CR 508.7), for every card of the pool that says
+/// it: the one says which creature, the other what it attacks instead, and
+/// the model is told what choosing nothing means.
+#[test]
+fn a_reselecting_ability_of_the_pool_asks_both_questions_in_words() {
+    use baylee_client_core::interaction::Reselect;
+    for (asked, about) in baylee_client_core::choicewords::pool::reselect_questions() {
+        let mut request = request(asked.view, asked.pending, LogTail::default());
+        request.note = Some(asked.note);
+        let text = told(&request);
+        let words = match about {
+            Reselect::Creature => "choose none to leave the rest as they are",
+            Reselect::Attacked => "choose none to have it attack the player",
+        };
+        assert!(text.contains(words), "{}: {text}", asked.name);
+    }
+}

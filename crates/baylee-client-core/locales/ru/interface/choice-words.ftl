@@ -39,6 +39,14 @@ OptionDestroyLands = уничтожить все земли
 OptionDestroyCreatures = уничтожить все существа
 OptionDestroyGreenCreatures = уничтожить все зелёные существа
 OptionDestroyWhiteCreatures = уничтожить все белые существа
+OptionDestroyOddCreatures = уничтожить все существа с нечётной мана-стоимостью
+OptionDestroyEvenCreatures = уничтожить все существа с чётной мана-стоимостью
+OptionDestroyOtherOddCreatures = уничтожить все другие существа с нечётной мана-стоимостью
+OptionDestroyOtherEvenCreatures = уничтожить все другие существа с чётной мана-стоимостью
+OptionExileOddCreatures = изгнать все существа с нечётной мана-стоимостью
+OptionExileEvenCreatures = изгнать все существа с чётной мана-стоимостью
+ReselectCreature = Какое существо должно атаковать что-то другое? Выберите одно или ни одного, чтобы оставить остальные как есть.
+ReselectAttacked = Что оно должно атаковать вместо этого? Выберите одно из этого или ничего, чтобы оно атаковало игрока.
 OptionDamageAttackers =
     { $count ->
         [one] { $count } повреждение каждому атакующему существу

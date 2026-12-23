@@ -8,8 +8,8 @@
 
 use baylee_cards_dsl::effect::MultiPlayerChoice;
 use baylee_cards_dsl::{
-    AbilityDef, CopyMod, CostPart, Effect, EnterModifier, FaceDef, Filter, Modifier,
-    ReplacementRule, TargetReq,
+    AbilityDef, CopyMod, CostPart, DrawInstead, Effect, EnterModifier, FaceDef, Filter, Modifier,
+    ReplacementRule, SearchDest, TargetReq,
 };
 use baylee_core::ids::PlayerId;
 use baylee_view::{PlayerView, PublicObject};
@@ -203,7 +203,21 @@ pub(super) fn as_it_resolves(ability: &'static AbilityDef) -> Vec<Options> {
     asked
 }
 
-fn in_ability(ability: &'static AbilityDef, asked: &mut Vec<Options>) {
+/// Whether carrying `ability` out may be an instruction `is` knows, however
+/// deep in it.
+pub(super) fn does(ability: &'static AbilityDef, is: fn(&Effect) -> bool) -> bool {
+    let mut found = false;
+    for (effects, _) in instructions(ability) {
+        Effect::walk(effects, &mut 0, &mut |effect| found |= is(effect));
+    }
+    found
+}
+
+/// What `ability` carries out, and the targets each list is about: one list
+/// for each mode of a modal one.
+fn instructions(
+    ability: &'static AbilityDef,
+) -> Vec<(&'static [Effect], Option<&'static TargetReq>)> {
     match ability {
         AbilityDef::Spell {
             effects, targets, ..
@@ -222,15 +236,23 @@ fn in_ability(ability: &'static AbilityDef, asked: &mut Vec<Options>) {
         }
         | AbilityDef::SagaChapter {
             effects, targets, ..
-        } => in_effects(effects, onto(*targets), asked),
+        } => vec![(effects, targets.as_ref())],
         AbilityDef::ModalSpell { modes, .. }
         | AbilityDef::Modal { modes, .. }
         | AbilityDef::ModalActivated { modes, .. }
-        | AbilityDef::ModalTriggered { modes, .. } => {
-            for mode in *modes {
-                in_effects(mode.effects, onto(mode.targets), asked);
-            }
-        }
+        | AbilityDef::ModalTriggered { modes, .. } => modes
+            .iter()
+            .map(|mode| (mode.effects, mode.targets.as_ref()))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn in_ability(ability: &'static AbilityDef, asked: &mut Vec<Options>) {
+    for (effects, targets) in instructions(ability) {
+        in_effects(effects, onto(targets), asked);
+    }
+    match ability {
         AbilityDef::Static(given) => in_modifier(&given.modifier, asked),
         AbilityDef::CopyOnEnter { mods, .. } | AbilityDef::CopyOnEnterUntilEot { mods, .. } => {
             in_copy(mods, asked);
@@ -238,14 +260,31 @@ fn in_ability(ability: &'static AbilityDef, asked: &mut Vec<Options>) {
         AbilityDef::Replacement(ReplacementRule::OpeningHandRevealAtFirstUpkeep(effects)) => {
             in_effects(effects, Onto::Source, asked);
         }
+        AbilityDef::Replacement(ReplacementRule::DrawInstead {
+            instead: DrawInstead::RevealUntilKind { .. },
+            ..
+        }) => asked.push(Options::Effects(LAND_OR_NONLAND, Onto::Source)),
         _ => {}
     }
 }
 
+/// "Choose land or nonland" of a draw that is replaced (CR 614.11), and what
+/// each does, in the order the engine numbers them.
+static LAND_OR_NONLAND: &[Effect] = &[
+    Effect::RevealUntil {
+        filter: &Filter::LAND,
+        found: SearchDest::Hand,
+    },
+    Effect::RevealUntil {
+        filter: &Filter::NONLAND,
+        found: SearchDest::Hand,
+    },
+];
+
 /// What `AddCounter` means by "this" in an ability whose first targets are
 /// `first`.
-fn onto(first: Option<TargetReq>) -> Onto {
-    Onto::of(first.as_ref().map(|req| &req.spec))
+fn onto(first: Option<&TargetReq>) -> Onto {
+    Onto::of(first.map(|req| &req.spec))
 }
 
 fn in_effects(effects: &'static [Effect], onto: Onto, asked: &mut Vec<Options>) {

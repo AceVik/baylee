@@ -165,6 +165,11 @@ fn sentence(words: &str) -> String {
     })
 }
 
+/// The words of an option that does nothing.
+pub(super) fn nothing(lang: Lang) -> String {
+    sentence(Phrase::OptionNothing.text(lang))
+}
+
 /// `said` in one row, each thing once.
 pub(super) fn together(lang: Lang, mut said: Vec<String>) -> Option<String> {
     // "Up to one target creature and this creature each gain first strike"
@@ -210,6 +215,12 @@ fn effect_words(
             toughness,
             keywords: gained,
             ..
+        }
+        | Effect::PumpTargetSlot {
+            power,
+            toughness,
+            keywords: gained,
+            ..
         } => return pump(lang, *power, *toughness, *gained, said),
         Effect::PumpFilter {
             filter,
@@ -244,6 +255,10 @@ fn effect_words(
             counters(lang, Phrase::OptionRemoveCounters, *kind, u32::from(*n))?
         }
         Effect::DestroyAll { filter, .. } => one(destroyed(filter)?),
+        Effect::ExileAll {
+            filter,
+            linked: false,
+        } => one(exiled(filter)?),
         Effect::DealDamageEach {
             amount: Amount::Fixed(n),
             filter,
@@ -493,6 +508,10 @@ fn color(colors: ColorSet) -> Option<Phrase> {
     .find_map(|(color, name)| (colors == ColorSet::from_slice(&[color])).then_some(name))
 }
 
+/// The two halves of "choose odd or even".
+const ODD: Filter = Filter::ManaValueParity { odd: true };
+const EVEN: Filter = Filter::ManaValueParity { odd: false };
+
 fn destroyed(filter: &Filter) -> Option<Phrase> {
     const WHITE: Filter = Filter::HasColor(ColorSet::from_slice(&[Color::White]));
     const GREEN: Filter = Filter::HasColor(ColorSet::from_slice(&[Color::Green]));
@@ -511,6 +530,37 @@ fn destroyed(filter: &Filter) -> Option<Phrase> {
         (
             Filter::And(&[Filter::CREATURE, WHITE]),
             Phrase::OptionDestroyWhiteCreatures,
+        ),
+        (
+            Filter::And(&[Filter::CREATURE, ODD]),
+            Phrase::OptionDestroyOddCreatures,
+        ),
+        (
+            Filter::And(&[Filter::CREATURE, EVEN]),
+            Phrase::OptionDestroyEvenCreatures,
+        ),
+        (
+            Filter::And(&[Filter::CREATURE, Filter::Another, ODD]),
+            Phrase::OptionDestroyOtherOddCreatures,
+        ),
+        (
+            Filter::And(&[Filter::CREATURE, Filter::Another, EVEN]),
+            Phrase::OptionDestroyOtherEvenCreatures,
+        ),
+    ]
+    .into_iter()
+    .find_map(|(all, phrase)| (all == *filter).then_some(phrase))
+}
+
+fn exiled(filter: &Filter) -> Option<Phrase> {
+    [
+        (
+            Filter::And(&[Filter::CREATURE, ODD]),
+            Phrase::OptionExileOddCreatures,
+        ),
+        (
+            Filter::And(&[Filter::CREATURE, EVEN]),
+            Phrase::OptionExileEvenCreatures,
         ),
     ]
     .into_iter()

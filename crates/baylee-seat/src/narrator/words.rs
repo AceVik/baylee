@@ -9,6 +9,7 @@
 //! second path, named as such.
 
 use baylee_cards_dsl::KeywordSet;
+use baylee_client_core::interaction::Reselect;
 use baylee_core::mana::ManaColor;
 use baylee_core::types::{SupertypeSet, TypeSet};
 use baylee_engine::choice::{CardTotal, ChoicePrompt, Measure};
@@ -513,6 +514,22 @@ pub(super) fn power_asked_for(total: Option<&CardTotal>) -> Option<i32> {
 /// A cost paid by tapping creatures with a total power (teamwork N).
 pub(super) fn tap_for_power(power: i32) -> String {
     format!("Choose creatures to tap to pay the cost (total power {power} or more)")
+}
+
+/// The two questions about objects of "you may reselect which player or
+/// permanent that creature is attacking" (CR 508.7).
+#[must_use]
+pub const fn reselect_prompt(about: Reselect) -> &'static str {
+    match about {
+        Reselect::Creature => {
+            "Choose an attacking creature that should attack something else; choose none to leave \
+             the rest as they are"
+        }
+        Reselect::Attacked => {
+            "Choose the planeswalker or battle the creature attacks instead; choose none to have \
+             it attack the player"
+        }
+    }
 }
 
 /// What a card total counts.

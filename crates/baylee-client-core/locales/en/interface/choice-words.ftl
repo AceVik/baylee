@@ -58,6 +58,19 @@ OptionDestroyLands = destroy all lands
 OptionDestroyCreatures = destroy all creatures
 OptionDestroyGreenCreatures = destroy all green creatures
 OptionDestroyWhiteCreatures = destroy all white creatures
+# "Choose odd or even": the mana values the choice names, zero being even
+# (CR 107.1). One card leaves itself out.
+OptionDestroyOddCreatures = destroy all creatures with odd mana values
+OptionDestroyEvenCreatures = destroy all creatures with even mana values
+OptionDestroyOtherOddCreatures = destroy all other creatures with odd mana values
+OptionDestroyOtherEvenCreatures = destroy all other creatures with even mana values
+OptionExileOddCreatures = exile all creatures with odd mana values
+OptionExileEvenCreatures = exile all creatures with even mana values
+# What creatures attack is chosen anew (CR 508.7). With several, first which one
+# is meant; then the planeswalker or battle it attacks, none being the player
+# chosen before.
+ReselectCreature = Which creature should attack something else? Choose one, or none to leave the rest as they are.
+ReselectAttacked = What should it attack instead? Choose one of these, or none to have it attack the player.
 # Damage.
 # Arguments: count
 OptionDamageAttackers = { $count } damage to each attacking creature

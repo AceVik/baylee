@@ -1062,11 +1062,12 @@ fn inspirit_s_two_modes_say_the_card_s_own_words() {
 /// Asked the way the report was asked: a German interface with no text
 /// filed, so a row can only come from the compiled English Oracle —
 /// through the printed sentence a mode is, or the words it is inside a
-/// sentence. The one mode allowed its number is the effect-less mode a
-/// player declines "choose up to one" with, which no card prints.
+/// sentence. The effect-less mode a player declines "choose up to one" with
+/// is printed on no card and says that it does nothing.
 #[test]
 fn every_mode_in_the_pool_is_a_row_in_the_card_s_words() {
     let mut modes_seen = 0usize;
+    let mut declined = 0usize;
     let mut faces_seen = 0usize;
     for def in baylee_cards::all() {
         let modes = baylee_cards::lines::face_modes(def.abilities_for_face(CAST_FACE));
@@ -1089,12 +1090,8 @@ fn every_mode_in_the_pool_is_a_row_in_the_card_s_words() {
         for (at, (mode, row)) in modes.iter().zip(&rows).enumerate() {
             let number = Phrase::CastModeNumber.fill(Lang::De, &[&(at + 1).to_string()]);
             if mode.effects.is_empty() {
-                assert_eq!(
-                    row.label,
-                    number,
-                    "{} mode {at} declines, and is printed nowhere",
-                    def.name()
-                );
+                assert_eq!(row.label, "Nichts tun", "{} mode {at}", def.name());
+                declined += 1;
                 continue;
             }
             modes_seen += 1;
@@ -1135,6 +1132,45 @@ fn every_mode_in_the_pool_is_a_row_in_the_card_s_words() {
     // reading of modes that found none, would pass everything above.
     assert!(faces_seen >= 10, "only {faces_seen} modal faces walked");
     assert!(modes_seen >= 25, "only {modes_seen} modes walked");
+    assert!(declined >= 6, "only {declined} modes that decline");
+}
+
+/// Every question of the pool that is asked as modes are while something
+/// resolves is drawn in words, in a language no card is printed in here: the
+/// chooser of the client on the list the seat's menu is held to.
+#[test]
+fn no_question_of_the_pool_is_drawn_by_number() {
+    let questions = baylee_client_core::choicewords::pool::pool_questions();
+    let mut numbered = Vec::new();
+    for asked in &questions {
+        let baylee_engine::choice::Pending::ChooseCastMode {
+            object, options, ..
+        } = &asked.pending
+        else {
+            unreachable!("asked as modes are")
+        };
+        let kinds: Vec<CastModeKind> = options.iter().map(|option| option.kind).collect();
+        let rows = cast_rows(
+            *object,
+            &kinds,
+            FaceNames {
+                view: Some(&asked.view),
+                texts: None,
+            },
+            Lang::De,
+        );
+        for (row, kind) in rows.iter().zip(&kinds) {
+            let CastModeKind::Mode(at) = kind else {
+                unreachable!("every option is a mode")
+            };
+            let number = Phrase::CastModeNumber.fill(Lang::De, &[&(at + 1).to_string()]);
+            if row.label.is_empty() || row.label == number {
+                numbered.push(format!("{}: {:?}", asked.name, row.label));
+            }
+        }
+    }
+    assert!(numbered.is_empty(), "{numbered:#?}");
+    assert!(questions.len() > 60, "only {} questions", questions.len());
 }
 
 /// Every paged chooser reads a page one way: an empty list is one empty

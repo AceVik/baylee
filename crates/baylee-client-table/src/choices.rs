@@ -206,7 +206,8 @@ fn without_spree_cost(said: &str) -> &str {
 }
 
 /// What one mode of a modal card says: its printed sentence, the card's own
-/// words for a choice made inside one sentence, and failing both its number.
+/// words for a choice made inside one sentence, for the mode that declines
+/// "choose up to one" that it does nothing, and failing all its number.
 pub(crate) fn mode_label(lang: Lang, object: ObjectId, names: FaceNames<'_>, i: usize) -> String {
     face_mode_label(lang, object, names, CAST_FACE, i)
 }
@@ -223,7 +224,10 @@ pub(crate) fn face_mode_label(
     // One-based in the fallback, because the printed card numbers its
     // modes from one and a player reads the card, not the index.
     cast_card(names, object)
-        .and_then(|card| face_mode_words(names.texts, card, face, i))
+        .and_then(|card| {
+            face_mode_words(names.texts, card, face, i)
+                .or_else(|| baylee_client_core::choicewords::no_mode_words(lang, card, face, i))
+        })
         .unwrap_or_else(|| Phrase::CastModeNumber.fill(lang, &[&(i + 1).to_string()]))
 }
 
@@ -1402,10 +1406,13 @@ fn walk_the_names(
 /// [`baylee_client_core::choicewords::option_words`], from what each option
 /// does.
 ///
-/// Only a mode that is neither keeps its number: one whose card cannot be
-/// found, and the effect-less mode a player declines "choose up to one"
-/// with, which a card prints nowhere. A trigger's mode costs nothing, so
-/// without the number those rows would be blank and identical.
+/// The effect-less mode a player declines "choose up to one" with is printed
+/// nowhere and says that it does nothing
+/// ([`baylee_client_core::choicewords::no_mode_words`]).
+///
+/// Only a mode that is none of these keeps its number: one whose card cannot
+/// be found. A trigger's mode costs nothing, so without the number those rows
+/// would be blank and identical.
 #[allow(clippy::too_many_lines)] // exhaustive flat match over every CastModeKind variant
 pub(crate) fn cast_label(
     kind: baylee_engine::choice::CastModeKind,
