@@ -57,7 +57,10 @@ pub(super) fn after_entry(
     state.refresh_characteristics();
     let options = candidates(state, res.controller);
     match options.as_slice() {
-        [] => None,
+        [] => {
+            super::lane_effects2::remember_only(res, &[]);
+            None
+        }
         [only] => {
             finish(state, res, *only, subtype, amount);
             None
@@ -78,11 +81,13 @@ pub(super) fn after_entry(
 
 pub(super) fn finish(
     state: &mut GameState,
-    res: &Resolution,
+    res: &mut Resolution,
     army: ObjectId,
     subtype: SubtypeId,
     amount: u16,
 ) {
+    // CR 701.47c: "the amassed Army" is the creature chosen.
+    super::lane_effects2::remember_only(res, &[army]);
     crate::replacement::put_counters_by(state, res.controller, army, CounterKind::P1P1, amount);
     let Some(object) = state.object(army) else {
         return;

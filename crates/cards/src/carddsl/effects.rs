@@ -354,6 +354,7 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         Effect::CreateToken { .. }
         | Effect::CreateTokenN { .. }
         | Effect::CreateTokensFor { .. }
+        | Effect::CreateTappedTokensFor { .. }
         | Effect::CreateTokenModified { .. }
         | Effect::CreateTokenSized { .. }
         | Effect::CreateTokenAttacking { .. }

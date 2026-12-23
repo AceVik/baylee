@@ -54,7 +54,9 @@ pub(super) fn tap_trigger_harm(view: &PlayerView, object: &baylee_view::PublicOb
         for ability in active_abilities(perm) {
             match ability {
                 AbilityDef::Triggered {
-                    trigger: baylee_cards_dsl::Trigger::BecomesTapped(filter),
+                    trigger:
+                        baylee_cards_dsl::Trigger::BecomesTapped(filter)
+                        | baylee_cards_dsl::Trigger::BecomesTappedFirstTimeEachTurn(filter),
                     effects,
                     ..
                 } if (perm.id == object.id && matches!(filter, Filter::This))
@@ -88,7 +90,9 @@ pub(crate) fn taps_set_off_a_trigger(
         matches!(
             ability,
             AbilityDef::Triggered {
-                trigger: baylee_cards_dsl::Trigger::BecomesTapped(filter),
+                trigger:
+                    baylee_cards_dsl::Trigger::BecomesTapped(filter)
+                    | baylee_cards_dsl::Trigger::BecomesTappedFirstTimeEachTurn(filter),
                 ..
             } if matches!(filter, Filter::This)
         )
@@ -100,7 +104,9 @@ pub(crate) fn taps_set_off_a_trigger(
         for ability in active_abilities(perm) {
             match ability {
                 AbilityDef::Triggered {
-                    trigger: baylee_cards_dsl::Trigger::BecomesTapped(filter),
+                    trigger:
+                        baylee_cards_dsl::Trigger::BecomesTapped(filter)
+                        | baylee_cards_dsl::Trigger::BecomesTappedFirstTimeEachTurn(filter),
                     ..
                 } if (perm.id == object.id && matches!(filter, Filter::This))
                     || tappers_filter_matches(view, filter, perm, object) =>
@@ -146,7 +152,9 @@ pub(super) fn tap_destroys_or_locks(view: &PlayerView, object: &baylee_view::Pub
     for perm in &view.battlefield {
         for ability in active_abilities(perm) {
             if let AbilityDef::Triggered {
-                trigger: baylee_cards_dsl::Trigger::BecomesTapped(filter),
+                trigger:
+                    baylee_cards_dsl::Trigger::BecomesTapped(filter)
+                    | baylee_cards_dsl::Trigger::BecomesTappedFirstTimeEachTurn(filter),
                 effects,
                 ..
             } = ability

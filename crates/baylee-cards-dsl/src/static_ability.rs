@@ -3432,6 +3432,17 @@ pub enum Duration {
     },
     /// Lasts until the cleanup step of the effect controller's next turn.
     UntilEndOfYourNextTurn,
+    // Lane effects2.
+    /// "The next spell you cast this turn ...": until the effect's
+    /// controller casts a spell its filter matches, and no longer than this
+    /// turn. Only an effect with a filter can last like this
+    /// ([`crate::Effect::AddGlobalTempModifier`]).
+    UntilNextMatchingSpell,
+    /// "During their next turn", about one player's creatures: it begins with
+    /// the next turn of the player the effect is about and ends with it.
+    /// Until then the effect waits. [`crate::Effect::CantAttackYouNextTurn`]
+    /// registers it.
+    DuringAffectedPlayersNextTurn,
 }
 
 impl Duration {

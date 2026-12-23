@@ -3224,6 +3224,11 @@ Filters, conditions, modifiers and durations:
   "a Forest an opponent controls", Psychic Venom's enchanted land. The
   tapped permanent is the event's object: `PlayerRel::ControllerOfEvent` is
   "that land's controller".
+- **`Trigger::BecomesTappedFirstTimeEachTurn(filter)`** is the same event,
+  but only the first time in a turn that this one permanent becomes tapped
+  (Captain America, Living Legend). Each permanent is counted for itself,
+  whoever taps it and whether or not the trigger's source was there; one
+  that left and came back is a new object (CR 400.7) and starts again.
 - **`Effect::ToggleTapTarget`** taps each untapped target and untaps each
   tapped one. "Tap or untap target permanent" is `MayDo { effects:
   &[Effect::ToggleTapTarget] }` (Twiddle), with or without a printed "may":
@@ -4593,6 +4598,29 @@ The verbs that go with it:
   `RememberedOpponent` (those of them who are your opponents) or
   `UnrememberedPlayer` (everybody else, also those who were not asked). A
   player with fewer than `hand` cards in hand cannot do it and is not asked.
+- `Effect::CreateTappedTokensFor { player, token, amount }` — each player
+  named creates that many tokens, and they enter tapped.
+- `Effect::CantAttackYouNextTurn { players }` — "can't attack you during
+  their next turn": one restriction for each player named. It waits
+  (`Duration::DuringAffectedPlayersNextTurn`) until that player's next turn
+  begins and ends with that turn (CR 508.1c, CR 611.2).
+- `Effect::PlayersChooseMode` with one player in `players` is a choice that
+  somebody other than the ability's controller makes between two sentences:
+  a villainous choice (CR 701.55) and "target opponent may have you …. If
+  they don't, …". `labels` are the two printed halves and are what the
+  player reads; in a branch `PlayerRel::EventPlayer` is the player who
+  chose. "Each opponent faces a villainous choice" stands in a
+  `ForEachPlayer`, because each of them chooses and is dealt with before
+  the next one chooses.
+- `Effect::ForEachPlayer { players: PlayerRel::ControllerOfTarget, .. }` settles
+  who controls the target before anything in it happens: "Gain control of
+  target permanent. That opponent draws three cards" is about the player who
+  had it (CR 608.2h).
+- What a `CaptureAffected` remembers of `Effect::Amass` is the amassed Army
+  alone, whether or not counters were put on it (CR 701.47b–c), and of the
+  attach effects (`AttachSlot`, `AttachObject`) each Equipment, Aura or
+  Fortification that *became* attached: one that was on that permanent
+  already is not among them (CR 701.3b).
 - `Effect::PlayerScries { player, amount }` — each player named scries in
   their own library.
 - `Effect::PlayersSearch { players, filter, count, find }` — each player named
@@ -6163,6 +6191,10 @@ Each triggers once per keyword instance (`layers::keyword_instances`):
   - `Effect::CreateTokenSized { token, amount, power, toughness, who, tapped, attacking, haste_until_eot, cleanup }` (`CR 111.3`, `CR 707.2`): evaluates `amount`, `power`, and `toughness` (`Amount`, clamped `>= 0`) at creation time and stamps `(power, toughness)` directly into the created tokens' copiable `base` characteristics (so `Populate`, `Clone`, and token-multiplying/substituting replacement effects see the defined size), supporting symmetric `X/X` (*Hydra Broodmaster*, *Finale of Glory*), asymmetric `X/1` (*Urabrask's Forge*), temporary `haste_until_eot`, `tapped` / `attacking` entry, and `CopyCleanup` delayed sacrifice/exile.
   - `Effect::PutCountersDivided { kind, amount }` (`CR 601.2d`, `CR 602.2b`, `CR 603.3d`, `CR 608.2b`, `CR 707.10`): announces a positive-integer distribution of `amount` counters of `kind` across chosen targets via `NumberPrompt::DivideCounters { kind, target, index, of, left }` across spells, choose-one modal spells, triggered abilities (preserving LKI source counters/power on dies triggers such as *Quirion Beastcaller*), activated abilities (*Bretagard Stronghold*), and loyalty abilities (*Ajani, Mentor of Heroes*), clamping maximum target counts to the available counter total, preserving shares across spell/ability copies, and leaving surviving targets' shares unchanged if other targets become illegal.
   - `AbilityDef::Modal { modes, choose, can_repeat_modes }` and `ModeCount::{THREE, FOUR, FIVE}` (`CR 700.2d`, `CR 608.2c`, `CR 707.10`): when `can_repeat_modes: true` (*Mystic Confluence*, *Fiery Confluence*, *Sublime Epiphany*/Confluence-style multi-picks), offers `CastModeKind::RepeatedModes(u32)` (4 bits per mode `0..8`) and stores `Rider::RepeatedModes(u32)` on the stack object, asking target clauses once per chosen mode occurrence in printed order (allowing repeated occurrences of a targeted mode to name either the same or different legal targets), preserving multiplicities and per-occurrence targets across spell copies, and resolving each chosen occurrence in printed order.
+  - `spell_mode!(.., pawprints = N)` (`CR 700.2i`): "choose up to five {P} worth of modes" is `choose: ModeCount { min: 0, max: 5 }` with `can_repeat_modes: true` and what each mode is worth. The question lists every choice that costs at most that many; a mode without a worth beside one that has it is a lint fault.
+  - `ModalRestriction::AtRandomUnless(Option<&Condition>)` (`CR 700.2b`): "choose one at random". The engine draws one of the modes that can be chosen with the game's RNG. With a condition the controller chooses instead whenever it holds as the ability is put on the stack.
+  - `cost: AbilityDef::LOYALTY_MINUS_X` (`CR 606.4`, `CR 107.3a`): a loyalty ability that costs −X. X is asked for as for any other cost, up to the loyalty there is, and `Amount::X`, target counts and target filters read it.
+  - `Duration::UntilNextMatchingSpell` with `Effect::AddGlobalTempModifier { filter, modifier, .. }`: "the next creature spell you cast this turn costs {2} less", "… can be cast as though it had flash". It ends as its controller casts a spell the filter matches, and at the latest with the turn.
 
 - **Modified Reanimation/Blink, Donor Activated Abilities, Continuous Alt-Cost Permissions, Same-Controller Targets, and Excess Damage (`CR 115.1`, `CR 118.9`, `CR 120.10`, `CR 601.3e`, `CR 611.2e`, `CR 613.1f`):**
   - `Effect::MoveAndModify { subject, expected_origin, blink, owner_control, tapped, face, counters, modifiers, duration, attach_source, when_source_leaves }` (`MoveSubject::{Target, AllInZone}`, `SourceLeaveAction::{Sacrifice, Exile}`) moves or blinks object(s) onto the battlefield with `modifiers` bound to the entering incarnation before ETB replacement/trigger checks (`CR 611.2e`), optional entry `counters`, optional source Aura attachment (`attach_source`), and optional source-LTB cleanup (`when_source_leaves`, e.g. *Animate Dead*, *Necromancy*, *Enduring Curiosity*, *Abuelo's Awakening*).
@@ -6254,6 +6286,8 @@ Each triggers once per keyword instance (`layers::keyword_instances`):
 - `TriggerRemember::TargetController` (`CR 603.7a`, `CR 608.2h`): a delayed trigger binds the controller of the resolving ability's first target, as it last existed when the resolution began, as its `PlayerRel::EventPlayer`, with no object: "Counter target spell. Its controller may draw up to two cards at the beginning of the next turn's upkeep" (*Arcane Denial*). Read off the targets' look-back, so a countered copy that has ceased to exist (`CR 707.10a`) still names its controller; nothing is registered for a player who has left (`CR 800.4a`). The reader writes it for a `NextTurn$ True` upkeep `DelayedTrigger` (`DelayedTriggerWhen::AtStep { step: Upkeep, whose: None, .. }`, the next upkeep to begin) with `RememberObjects$ RememberedController` after a `Counter | RememberTargets$ True` line with one spell target; `Defined$ DelayTriggerRemembered` in its body is that player.
 - `Amount::HighestSpellsCastThisTurn(PlayerRel)`: the most spells one player of `who` cast this turn, countered or not, an opponent who has left included (`CR 800.4a`). "If an opponent cast three or more spells this turn" is `Condition::AmountAtLeast(Amount::HighestSpellsCastThisTurn(PlayerRel::EachOpponent), 3)`: one opponent must cast three, not the opponents together (*Mindbreak Trap*'s ruling of 2025-09-19). The reader (`scriptgen::player_count`) writes it for `PlayerCount{Opponents,Players}$Condition<GE n> SpellsCastThisTurn` compared `GE1` (its negation for `EQ0`), in an alternative cost's or a static's `CheckSVar$` (*Ertai's Scorn*'s cost reduction reads too).
 - "Any number of target spells": a `TargetMax$` counting the stack (`Count$ValidStack <valid>`) is the whole target pool of a spell target, `TargetReq::up_to(TargetSpec::Spell(..), 255)` (*Mindbreak Trap*).
+- `Filter::XInManaCost` (CR 107.3): the printed mana cost has {X}, whatever X was announced as and also when the spell was cast without paying it: "whenever you cast a spell with {X} in its mana cost" (Zaxara, the Exemplary).
+- `Filter::LoyaltyAbility` (CR 606.2): a loyalty ability on the stack, beside `Filter::ActivatedAbilityFrom` for whose it is: "counter target loyalty ability of a planeswalker" (*Verdant Command*). The reader writes it when the printed text says so; the script names only the planeswalker.
 - `Filter::ManaFromSpentAtLeast(SpentManaSource, u8)` with `SpentManaSource::{Creature, Treasure}` (`CR 106.3`, `CR 601.2h`): a spell at least that many mana of which, spent to cast it, a source of that kind produced (the source of mana is the source of the ability that made it, CR 106.3; the engine takes its kind as the mana is made, `ManaProvenance::from_creature`, `from_treasure`, so a source sacrificed to make it still counts). Which floating units of one colour pay is not the player's choice: restricted units go first, then the ordinary ones in the order they were made (`docs/observed-faults.md` #86). Read off the spell's own payment, so it belongs in a cast trigger's filter, asked as the spell becomes cast; the intervening "if" asked again on resolution (CR 603.4) would read the same history, so it is not asked again: "whenever you cast a creature spell, if three or more mana from creatures was spent to cast it" is `Trigger::SpellCast(&Filter::And(&[Filter::YOUR_CREATURE, Filter::ManaFromSpentAtLeast(SpentManaSource::Creature, 3)]))` (*Inga and Esika*). A creature tapped for convoke spends no mana (`CR 702.51a`). The reader writes it for a cast trigger's `ValidSA$ Spell.ManaFrom{Creature,Treasure}[_n]` (one when unwritten); `Spell.ManaFromCard.StrictlySelf` keeps `Trigger::SpellCastUsingSourceMana`. The creature fact enters the provenance digest only from rules revision 3 (`COMPAT(rules_revision 3)`).
 
 ## First draws revealed, one player's any-color mana and cards found face down (19.12.2026)

@@ -17,6 +17,7 @@ mod emblems;
 mod entry_keywords;
 mod event_groups;
 mod events;
+pub(crate) mod first_tap;
 mod flanking;
 mod matching;
 mod provoke;
@@ -1365,7 +1366,9 @@ fn collect_for_objects(
             let trigger = firing.trigger;
             let observes_tap = matches!(
                 trigger,
-                Trigger::BecomesTapped(_) | Trigger::BecomesUntapped(_)
+                Trigger::BecomesTapped(_)
+                    | Trigger::BecomesTappedFirstTimeEachTurn(_)
+                    | Trigger::BecomesUntapped(_)
             );
             let text = state.effect_text(fx);
             let context = RuleContext {
@@ -1849,7 +1852,9 @@ fn collect_for_objects(
             let trigger = firing.trigger;
             let observes_tap = matches!(
                 trigger,
-                Trigger::BecomesTapped(_) | Trigger::BecomesUntapped(_)
+                Trigger::BecomesTapped(_)
+                    | Trigger::BecomesTappedFirstTimeEachTurn(_)
+                    | Trigger::BecomesUntapped(_)
             );
             let is_phase_out_trigger = matches!(
                 trigger,

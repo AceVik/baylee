@@ -355,6 +355,7 @@ fn until_eot_animation_grants_modal_triggered_definition_and_expires_at_cleanup(
                 targets: Some(TargetReq::one(TargetSpec::AnyTarget)),
                 second_targets: None,
                 additional_cost: None,
+                pawprints: 0,
                 cost_override: None,
             },
             SpellMode {
@@ -364,6 +365,7 @@ fn until_eot_animation_grants_modal_triggered_definition_and_expires_at_cleanup(
                 targets: None,
                 second_targets: None,
                 additional_cost: None,
+                pawprints: 0,
                 cost_override: None,
             },
         ],

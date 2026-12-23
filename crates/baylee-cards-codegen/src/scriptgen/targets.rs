@@ -1464,6 +1464,8 @@ impl Tx<'_> {
             "withRampage" => "Filter::HasRampage".to_string(),
             "!withRampage" => "Filter::Not(&Filter::HasRampage)".to_string(),
             "withToxic" => "Filter::HasToxic".to_string(),
+            "hasXCost" => "Filter::XInManaCost".to_string(),
+            "!hasXCost" => "Filter::Not(&Filter::XInManaCost)".to_string(),
             "!withToxic" | "withoutToxic" => "Filter::Not(&Filter::HasToxic)".to_string(),
             "ThisTurnEntered" if !card_zone => "Filter::EnteredThisTurn".to_string(),
             "!ThisTurnEntered" if !card_zone => "Filter::Not(&Filter::EnteredThisTurn)".to_string(),
@@ -2273,7 +2275,15 @@ impl Tx<'_> {
     /// `TargetSpec::AbilityOnStack` over `Filter::ActivatedAbilityFrom`.
     pub(super) fn activated_ability_target(&mut self, valid: &str) -> Option<String> {
         let source = self.filter_expr(valid)?;
-        let expr = format!("Filter::ActivatedAbilityFrom(&{source})");
+        let mut expr = format!("Filter::ActivatedAbilityFrom(&{source})");
+        // The script names the permanent only; the print names the ability.
+        if self
+            .oracle
+            .to_ascii_lowercase()
+            .contains("target loyalty ability")
+        {
+            expr = format!("Filter::And(&[Filter::LoyaltyAbility, {expr}])");
+        }
         let name = self.body.filter_static("TARGET", &expr);
         Some(format!("TargetSpec::AbilityOnStack(&{name})"))
     }

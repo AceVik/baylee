@@ -207,6 +207,7 @@ fn reads_event(effect: &Effect) -> bool {
             ..
         }
         | Effect::CreateTokensFor { player, amount, .. }
+        | Effect::CreateTappedTokensFor { player, amount, .. }
         | Effect::AddManaChoiceFor {
             who: player,
             amount,

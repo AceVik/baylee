@@ -228,6 +228,31 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             remember_created_tokens(state, res, &all_made);
             None
         }
+        Effect::CreateTappedTokensFor {
+            player,
+            token,
+            amount,
+        } => {
+            let count = amount2(&amount, state, you, res);
+            let mut all_made = Vec::new();
+            for controller in players_of(player, state, you, res) {
+                all_made.extend(create_tokens_entering(
+                    state,
+                    controller,
+                    token,
+                    None,
+                    count,
+                    res.text,
+                    TokenEntry {
+                        tapped: true,
+                        temporary_haste_source: None,
+                        attach: None,
+                    },
+                ));
+            }
+            remember_created_tokens(state, res, &all_made);
+            None
+        }
         Effect::CreateTokenN { token, amount } => {
             let count = amount2(&amount, state, you, res);
             let made = create_tokens_with_text(state, you, token, None, count, res.text);

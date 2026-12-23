@@ -726,6 +726,9 @@ impl Tx<'_> {
         p: &mut Params,
         target: Option<&str>,
     ) -> Option<Vec<String>> {
+        if p.has("ForgetOnCast") {
+            return self.lane_effects2_next_spell(p, target);
+        }
         if target.is_some() || p.has("RememberObjects") {
             return None;
         }

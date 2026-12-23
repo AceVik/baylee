@@ -296,10 +296,41 @@ pub fn inline_mode_words(card: CardIndex, face: usize, mode: usize) -> Option<&'
         .iter()
         .chain(RESOLUTION_CHOICES_PRINTED_INLINE)
         .chain(RESOLUTION_CHOICE_NAMES)
-        .find(|entry| entry.card == card && usize::from(entry.face) == face)?
-        .words
+        .find(|entry| entry.card == card && usize::from(entry.face) == face)
+        .map(|entry| entry.words)
+        .or_else(|| players_choice_labels(card, face))?
         .get(mode)
         .copied()
+}
+
+/// What `card` calls the options of the choice its players make as it
+/// resolves ([`Effect::PlayersChooseMode`]). `None` for a face with two
+/// different ones, or with modes of its own: the question names only the card.
+fn players_choice_labels(card: CardIndex, face: usize) -> Option<&'static [&'static str]> {
+    let mut found: Option<&'static [&'static str]> = None;
+    let mut several = false;
+    for ability in crate::by_index(card)?.abilities_for_face(face) {
+        let effects = match ability {
+            AbilityDef::Spell { effects, .. }
+            | AbilityDef::Triggered { effects, .. }
+            | AbilityDef::Activated { effects, .. }
+            | AbilityDef::ActivatedConditional { effects, .. }
+            | AbilityDef::SagaChapter { effects, .. }
+            | AbilityDef::Loyalty { effects, .. } => *effects,
+            AbilityDef::ModalSpell { .. }
+            | AbilityDef::Modal { .. }
+            | AbilityDef::ModalTriggered { .. }
+            | AbilityDef::ModalActivated { .. } => return None,
+            _ => continue,
+        };
+        Effect::walk(effects, &mut 0, &mut |effect| {
+            if let Effect::PlayersChooseMode(choice) = effect {
+                several |= found.is_some_and(|labels| labels != choice.labels);
+                found = Some(choice.labels);
+            }
+        });
+    }
+    found.filter(|_| !several)
 }
 
 /// Which printed sentence one **alternative cost** is stated by, if it is
@@ -1450,6 +1481,18 @@ mod tests {
             .collect();
         names.sort_unstable();
         names
+    }
+
+    /// A choice its players make as a card resolves is asked with the words the
+    /// card has for it, and a card with modes of its own keeps those.
+    #[test]
+    fn a_choice_of_the_players_is_asked_in_the_cards_words() {
+        use baylee_core::generated::index;
+        let words = |card, mode| super::inline_mode_words(card, 0, mode);
+        assert_eq!(words(index::PRISONER_S_DILEMMA, 0), Some("Silence"));
+        assert_eq!(words(index::PRISONER_S_DILEMMA, 1), Some("Snitch"));
+        assert_eq!(words(index::PRISONER_S_DILEMMA, 2), None);
+        assert_eq!(words(index::MASTER_OF_CEREMONIES, 2), Some("Secrets"));
     }
 
     /// Every entry of [`super::MODES_PRINTED_INLINE`] is the card's own

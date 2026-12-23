@@ -485,6 +485,9 @@ pub struct PerTurn {
     pub activated_abilities_this_turn: PerTurnTracked<ActivatedAbilityRecord>,
     /// Permanents targeted by spells or abilities this turn (`Trigger::BecomesTargetEx` `first_time_each_turn`).
     pub targeted_this_turn: PerTurnTracked<TargetedRecord>,
+    /// Permanents that have become tapped this turn
+    /// (`Trigger::BecomesTappedFirstTimeEachTurn`).
+    pub tapped_this_turn: PerTurnTracked<baylee_core::ids::DamageSourceRef>,
     /// Combat phases begun this turn (`Condition::FirstCombatPhaseOfTurn`).
     pub combat_phases: PerTurnCombatPhases,
 }
@@ -1050,6 +1053,7 @@ impl PerTurn {
             opponents_attacked: PerTurnTracked::default(),
             activated_abilities_this_turn: PerTurnTracked::default(),
             targeted_this_turn: PerTurnTracked::default(),
+            tapped_this_turn: PerTurnTracked::default(),
             combat_phases: PerTurnCombatPhases::default(),
         }
     }
@@ -1232,6 +1236,7 @@ impl PerTurn {
         self.opponents_attacked.items.clear();
         self.activated_abilities_this_turn.items.clear();
         self.targeted_this_turn.items.clear();
+        self.tapped_this_turn.items.clear();
         self.combat_phases.begun = 0;
     }
 
@@ -1324,6 +1329,7 @@ impl PerTurn {
             opponents_attacked: _,
             activated_abilities_this_turn: _,
             targeted_this_turn: _,
+            tapped_this_turn: _,
             combat_phases: _,
         } = self;
         *untapped_lands_at_start = 0;

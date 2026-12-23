@@ -3,6 +3,18 @@ use super::{Filter, GameObject, GameState, PlayerId, RuleContext};
 use crate::object::{ObjectKind, Rider};
 use baylee_cards_dsl::AbilityDef;
 
+/// A loyalty ability, printed or gained: one with a loyalty symbol in its
+/// cost (CR 606.2), whatever else its permanent may activate.
+pub(super) fn is_loyalty_ability(object: &GameObject) -> bool {
+    object.kind == ObjectKind::AbilityOnStack
+        && !object.riders.contains(&Rider::GrantedActivated)
+        && object
+            .ability
+            .zip(object.own_abilities.as_ref())
+            .and_then(|(ability, list)| list.get(ability.index as usize))
+            .is_some_and(|definition| matches!(definition, AbilityDef::Loyalty { .. }))
+}
+
 pub(super) fn activated_source_matches(
     filter: &Filter,
     state: &GameState,

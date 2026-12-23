@@ -231,6 +231,7 @@ pub(super) fn attach_slot(
     to: baylee_cards_dsl::TargetSlot,
     optional: bool,
 ) -> Option<super::Pending> {
+    super::lane_effects2::remember_only(res, &[]);
     let host = recipient(state, res, to)?;
     let objects: Vec<DamageSourceRef> = slot_references(state, res, object)
         .into_iter()
@@ -251,7 +252,7 @@ pub(super) fn attach_slot(
             source,
         });
     }
-    attach_selected(state, &objects, host);
+    super::lane_effects2::attach_selected(state, res, &objects, host);
     None
 }
 
@@ -346,6 +347,7 @@ pub(super) fn attach_object(
     to: TargetSpec,
     optional: bool,
 ) -> Option<super::Pending> {
+    super::lane_effects2::remember_only(res, &[]);
     let host = super::wave15b::resolve_spec_host(state, res, to)?;
     let objects: Vec<DamageSourceRef> = resolve_spec_attachments(state, res, object)
         .into_iter()
@@ -366,7 +368,7 @@ pub(super) fn attach_object(
             source,
         });
     }
-    attach_selected(state, &objects, host);
+    super::lane_effects2::attach_selected(state, res, &objects, host);
     None
 }
 

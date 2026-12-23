@@ -1034,6 +1034,29 @@ pub(crate) fn card_reads_first_targeted_each_turn(def: &CardDef) -> bool {
     })
 }
 
+/// Whether `def` asks if a permanent becomes tapped for the first time in
+/// the turn, itself or through an ability it grants.
+pub(crate) fn card_reads_first_tap_each_turn(def: &CardDef) -> bool {
+    fn reads(ability: &baylee_cards_dsl::AbilityDef) -> bool {
+        use baylee_cards_dsl::{AbilityDef, Modifier, Trigger};
+        let first_tap =
+            |trigger: &Trigger| matches!(trigger, Trigger::BecomesTappedFirstTimeEachTurn(_));
+        match ability {
+            AbilityDef::Triggered { trigger, .. } | AbilityDef::ModalTriggered { trigger, .. } => {
+                first_tap(trigger)
+            }
+            AbilityDef::Static(sa) => match &sa.modifier {
+                Modifier::GrantTriggered { trigger, .. }
+                | Modifier::GrantTriggeredUpToOne { trigger, .. } => first_tap(trigger),
+                Modifier::GrantTriggeredDefinition(def) => reads(def),
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+    (0..def.faces.len().max(1)).any(|face| def.abilities_for_face(face).iter().any(reads))
+}
+
 fn trigger_reads_first_targeted(trigger: &baylee_cards_dsl::Trigger) -> bool {
     matches!(
         trigger,
@@ -1750,6 +1773,7 @@ fn effects_match(
             | Effect::PutCounterChoice { amount, .. }
             | Effect::CreateTokenN { amount, .. }
             | Effect::CreateTokensFor { amount, .. }
+            | Effect::CreateTappedTokensFor { amount, .. }
             | Effect::Mill { amount, .. }
             | Effect::Scry { amount, .. }
             | Effect::Surveil { amount, .. }
@@ -3657,6 +3681,7 @@ fn effects_read_fm(
             | Effect::DealDamageToBothTargetInstances { amount }
             | Effect::Energy { amount, .. }
             | Effect::CreateTokensFor { amount, .. }
+            | Effect::CreateTappedTokensFor { amount, .. }
             | Effect::ChangeAttachedCounters { amount, .. }
             | Effect::SetSourceToughness { base: amount, .. }
             | Effect::AddCounterSource { amount, .. }

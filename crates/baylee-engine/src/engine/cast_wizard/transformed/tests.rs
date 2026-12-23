@@ -318,6 +318,7 @@ fn transformed_modal_back_keeps_its_face_while_choosing_mode_and_player_target()
             second_targets: None,
             cost_override: None,
             additional_cost: None,
+            pawprints: 0,
         },
         SpellMode {
             effects: &[Effect::DealDamage {
@@ -328,6 +329,7 @@ fn transformed_modal_back_keeps_its_face_while_choosing_mode_and_player_target()
             second_targets: None,
             cost_override: None,
             additional_cost: None,
+            pawprints: 0,
         },
     ];
     static SPELL: &[AbilityDef] = &[AbilityDef::ModalSpell {

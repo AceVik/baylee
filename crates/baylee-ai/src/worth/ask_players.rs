@@ -5,7 +5,8 @@
 //! fit.
 
 use baylee_cards_dsl::{Amount, Effect, PlayerRel, TargetSpec};
-use baylee_core::ids::ObjectId;
+use baylee_core::ids::{ObjectId, PlayerId};
+use baylee_core::types::TypeSet;
 use baylee_view::PlayerView;
 
 use super::{Aim, CARD, Origin, hurt, life_price, token_worth};
@@ -38,6 +39,15 @@ fn per_yes(amount: &Amount) -> Option<i64> {
     }
 }
 
+/// What an attack with everything `player` has would deal.
+fn attack(view: &PlayerView, player: PlayerId) -> i64 {
+    view.battlefield
+        .iter()
+        .filter(|o| o.controller == player && o.types.contains(TypeSet::CREATURE))
+        .map(|o| i64::from(o.power.unwrap_or(0).max(0)))
+        .sum()
+}
+
 impl HeuristicAgent {
     /// Whether this seat joins in: only for a gain of its own, less what its
     /// yes gives the player whose card it is. That gift is shared among all
@@ -51,9 +61,9 @@ impl HeuristicAgent {
         x: u32,
     ) -> bool {
         let me = view.seat;
-        let theirs = view
-            .object(source)
-            .is_none_or(|o| self.hostile(o.controller, me));
+        let controller = view.object(source).map(|o| o.controller);
+        let theirs = controller.is_none_or(|player| self.hostile(player, me));
+        let controller = controller.unwrap_or(me);
         let rivals = view
             .seats
             .iter()
@@ -90,7 +100,17 @@ impl HeuristicAgent {
                     player,
                     token,
                     amount,
+                }
+                | Effect::CreateTappedTokensFor {
+                    player,
+                    token,
+                    amount,
                 } if mine(*player) => count(*amount) * token_worth(token),
+                // One of my turns without an attack on them, worth half of what
+                // my creatures could deal now.
+                Effect::CantAttackYouNextTurn { players } if theirs && mine(*players) => {
+                    -attack(view, me) * life_price(view, controller) / 2 / rivals
+                }
                 Effect::LoseLife { amount, target } if mine(*target) => {
                     -hurt(view, me, count(*amount))
                 }

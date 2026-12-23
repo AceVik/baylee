@@ -2451,6 +2451,9 @@ impl Tx<'_> {
     }
 
     fn amount_or_count_inner(&mut self, raw: &str) -> Option<String> {
+        if self.lane_effects2_yes.as_deref() == Some(raw.trim()) {
+            return Some("Amount::Players(PlayerRel::RememberedPlayer)".to_string());
+        }
         if let Some(expr) = self.resolution_chosen_amount(raw) {
             return Some(expr);
         }

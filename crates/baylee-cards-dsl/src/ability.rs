@@ -1762,6 +1762,11 @@ pub enum Trigger {
         /// What the card in the graveyard must match.
         filter: &'static Filter,
     },
+    // Lane "effects2", 22.12.2026.
+    /// "Whenever [a permanent] becomes tapped, if it's the first time that
+    /// permanent has become tapped this turn". A permanent that entered
+    /// tapped has not become tapped (CR 701.26a).
+    BecomesTappedFirstTimeEachTurn(&'static Filter),
 }
 
 /// What kind of stack object must do the targeting for [`Trigger::BecomesTargetEx`].
@@ -2410,6 +2415,11 @@ impl core::hash::Hash for AbilityDef {
 }
 
 impl AbilityDef {
+    /// The loyalty cost "−X" (CR 606.4), beside the costs printed as a
+    /// number: [`AbilityDef::Loyalty::cost`] of an ability whose player
+    /// announces X.
+    pub const LOYALTY_MINUS_X: i8 = i8::MIN;
+
     /// Leyline opening-hand static ability (`CR 103.6a`).
     pub const OPENING_HAND_ON_BATTLEFIELD: Self =
         Self::Replacement(crate::static_ability::ReplacementRule::OpeningHandOnBattlefield);
@@ -2944,7 +2954,7 @@ impl ModeCount {
 }
 
 /// One mode of a [`crate::AbilityDef::ModalSpell`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct SpellMode {
     /// Effect operations of this mode.
     pub effects: &'static [crate::effect::Effect],
@@ -2969,6 +2979,26 @@ pub struct SpellMode {
     /// alternative cost: a spell cast for one — without paying its mana
     /// cost, say — still has these added to it (CR 118.9d, 601.2f).
     pub additional_cost: Option<baylee_core::mana::ManaCost>,
+    /// How many pawprint symbols this mode lists (CR 700.2i): what it takes
+    /// of the "up to five {P} worth of modes" that [`ModeCount::max`] then
+    /// counts. 0 for a mode with a bullet, and all modes of an ability have
+    /// some or none has.
+    pub pawprints: u8,
+}
+
+impl core::hash::Hash for SpellMode {
+    fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
+        self.effects.hash(state);
+        self.targets.hash(state);
+        self.second_targets.hash(state);
+        self.cost_override.hash(state);
+        self.additional_cost.hash(state);
+        // Only where a card prints them, so every mode written before keeps
+        // its hash.
+        if self.pawprints != 0 {
+            self.pawprints.hash(state);
+        }
+    }
 }
 
 /// Which event a trigger-modifying rule cares about.

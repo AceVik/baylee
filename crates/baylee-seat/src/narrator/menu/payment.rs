@@ -928,6 +928,7 @@ fn effects_read_mana_spent(effects: &'static [Effect]) -> bool {
             | Effect::PutCounterChoice { amount, .. }
             | Effect::CreateTokenN { amount, .. }
             | Effect::CreateTokensFor { amount, .. }
+            | Effect::CreateTappedTokensFor { amount, .. }
             | Effect::CreateTokenAttached { amount, .. }
             | Effect::Mill { amount, .. }
             | Effect::Scry { amount, .. }

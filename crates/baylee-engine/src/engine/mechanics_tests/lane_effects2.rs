@@ -2,6 +2,14 @@
 //! (`TargetReq::with_total_at_most`, CR 601.2c, 602.2b, 603.3d, 608.2b): one
 //! question per target, each offering what still fits.
 
+mod captured;
+mod faced;
+mod first_tap;
+mod minus_x;
+mod modes;
+mod next_spell;
+mod spread;
+
 use super::*;
 use crate::event::Cause;
 use crate::zone::{Zone, ZoneLocation, ZonePosition};

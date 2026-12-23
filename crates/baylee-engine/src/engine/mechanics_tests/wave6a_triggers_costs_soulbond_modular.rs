@@ -219,6 +219,7 @@ fn modal_trigger_second_targets_fights_and_suppresses_untargetable_mode() {
             targets: Some(TargetReq::one(TargetSpec::Object(&YOUR_BEAR))),
             second_targets: None,
             additional_cost: None,
+            pawprints: 0,
             cost_override: None,
         },
         SpellMode {
@@ -235,6 +236,7 @@ fn modal_trigger_second_targets_fights_and_suppresses_untargetable_mode() {
             targets: Some(TargetReq::one(TargetSpec::Object(&YOUR_BEAR))),
             second_targets: Some(TargetReq::one(TargetSpec::Object(&OPP_CREATURE))),
             additional_cost: None,
+            pawprints: 0,
             cost_override: None,
         },
     ];

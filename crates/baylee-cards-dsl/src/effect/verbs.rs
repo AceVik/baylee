@@ -1424,6 +1424,8 @@ impl Effect {
         | Effect::CreateTokenPtPerCount { .. }
             | Effect::CreateToken { .. }
             | Effect::CreateTokensFor { .. }
+            | Effect::CreateTappedTokensFor { .. }
+            | Effect::CantAttackYouNextTurn { .. }
             | Effect::DealDamageToMatchingTargets { .. }
             | Effect::RandomGraveyardToHand { .. }
             | Effect::MoveCounter { .. }

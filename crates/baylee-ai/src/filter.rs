@@ -482,6 +482,12 @@ impl HeuristicAgent {
                     .get(usize::from(card.face))
                     .map(|face| face.mana_cost == **cost)
             }),
+            Filter::XInManaCost => object.card.and_then(|card| {
+                baylee_cards::by_index(card.index)?
+                    .faces
+                    .get(usize::from(card.face))
+                    .map(|face| face.mana_cost.has_variable())
+            }),
             Filter::ToughnessAtMost(n) => Some(object.toughness.is_some_and(|t| t <= *n)),
             Filter::ToughnessAtLeast(n) => Some(object.toughness.is_some_and(|t| t >= *n)),
             Filter::PowerAtLeast(n) => Some(object.power.is_some_and(|p| p >= *n)),
@@ -581,6 +587,7 @@ impl HeuristicAgent {
         | Filter::CanTransform
         | Filter::Flipped
         | Filter::ActivatedAbilityFrom(_)
+        | Filter::LoyaltyAbility
         | Filter::TargetsPermanentYouControl
         | Filter::TargetsYouControl(_)
         | Filter::HasRampage
@@ -1029,7 +1036,9 @@ impl HeuristicAgent {
                     let useful = count.min(cap);
                     let w = self.mode_worth(view, mode, object);
                     if r == Some(true) || w > 0 {
-                        reached += usize::try_from(useful).unwrap_or(0);
+                        // Modes worth pawprints count by them (CR 700.2i).
+                        reached += usize::try_from(useful).unwrap_or(0)
+                            * usize::from(mode.pawprints.max(1));
                     }
                     worth = worth.saturating_add(i64::from(useful).saturating_mul(w));
                 }
@@ -1229,6 +1238,7 @@ impl HeuristicAgent {
                     second_targets: None,
                     cost_override: None,
                     additional_cost: None,
+                    pawprints: 0,
                 };
                 let worth = self.mode_worth(view, &synth_mode, object);
                 let signed = if is_controller {
@@ -1332,7 +1342,7 @@ impl HeuristicAgent {
         effects: &[Effect],
     ) -> usize {
         let Some(choices) = Self::inline_choices(view, object, effects) else {
-            return 0;
+            return self.faced_mode(view, object, options, effects).unwrap_or(0);
         };
         options
             .iter()

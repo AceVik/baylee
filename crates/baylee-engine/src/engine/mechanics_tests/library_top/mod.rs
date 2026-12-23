@@ -92,6 +92,7 @@ static MODAL_SPELL: &[AbilityDef] = &[AbilityDef::ModalSpell {
             second_targets: None,
             cost_override: None,
             additional_cost: None,
+            pawprints: 0,
         },
         SpellMode {
             effects: &[],
@@ -99,6 +100,7 @@ static MODAL_SPELL: &[AbilityDef] = &[AbilityDef::ModalSpell {
             second_targets: None,
             cost_override: None,
             additional_cost: Some(ManaCost::parse("{1}")),
+            pawprints: 0,
         },
     ],
     choose: ModeCount::ONE,

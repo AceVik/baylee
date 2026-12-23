@@ -372,7 +372,8 @@ pub(super) fn exec_for_each_player(
         // Who the resolution remembers only the resolution can say.
         let mut seats = if matches!(
             players,
-            baylee_cards_dsl::PlayerRel::RememberedPlayer
+            baylee_cards_dsl::PlayerRel::ControllerOfTarget
+                | baylee_cards_dsl::PlayerRel::RememberedPlayer
                 | baylee_cards_dsl::PlayerRel::RememberedOpponent
                 | baylee_cards_dsl::PlayerRel::UnrememberedPlayer
         ) {

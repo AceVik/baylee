@@ -438,6 +438,8 @@ fn reads_source(filter: &Filter) -> bool {
         | Filter::CmcAtMost(_)
         | Filter::CmcAtLeast(_)
         | Filter::ManaCostIs(_)
+        | Filter::XInManaCost
+        | Filter::LoyaltyAbility
         | Filter::ToughnessAtMost(_)
         | Filter::ToughnessAtLeast(_)
         | Filter::PowerAtLeast(_)

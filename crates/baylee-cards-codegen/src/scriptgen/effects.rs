@@ -320,6 +320,25 @@ impl Tx<'_> {
         if attacking && (!tapped || haste) {
             return self.deny("an attacking token with unsupported entry modifiers".to_string());
         }
+        if owner != "PlayerRel::You" && tapped && !attacking && !haste {
+            let Some(stem) = p.take("TokenScript") else {
+                return self.deny("a `Token` effect naming no `TokenScript$`".to_string());
+            };
+            let raw_amount = p.take("TokenAmount");
+            let tokens = self.resolve_fixed_token_list(&stem)?;
+            let amount = self.resolve_token_amount(raw_amount.as_deref())?;
+            return Some(
+                tokens
+                    .into_iter()
+                    .map(|token| {
+                        format!(
+                            "Effect::CreateTappedTokensFor {{ player: {owner}, token: {token}, \
+                             amount: {amount} }}"
+                        )
+                    })
+                    .collect(),
+            );
+        }
         if owner != "PlayerRel::You" && (tapped || attacking || haste) {
             return self
                 .deny("a modified token created under another player's control".to_string());
@@ -2431,6 +2450,12 @@ impl Tx<'_> {
         self.unclaimed.borrow_mut().clone_from(&saved_unclaimed);
         self.body.statics.truncate(saved_statics_len);
         if let Some(effects) = self.try_one_shot_spell_effect(p, target) {
+            return Some(effects);
+        }
+        p.clone_from(&snap);
+        self.unclaimed.borrow_mut().clone_from(&saved_unclaimed);
+        self.body.statics.truncate(saved_statics_len);
+        if let Some(effects) = self.lane_effects2_next_spell(p, target) {
             return Some(effects);
         }
         *p = snap;
@@ -10522,6 +10547,8 @@ impl Tx<'_> {
         {
             return None;
         }
+        // Whether the card is public in exile, which it always is.
+        np.take("Hidden");
         let face = match np.take("Transformed").as_deref() {
             None | Some("False") => 0u8,
             Some("True") => 1u8,
@@ -13943,7 +13970,7 @@ impl Tx<'_> {
             *p = probe;
             *sub = trailing;
             return Some(vec![format!(
-                "Effect::CaptureAffected {{                  first: &[Effect::RepeatEach {{ domain: RepeatDomain::EachPlayer,                  effects: &[Effect::SacrificeFilter {{ who: PlayerRel::EventPlayer,                  filter: &{sac_name} }}] }}],                  then: &[Effect::IfCondition {{ condition: Condition::AmountCompare {{                  left: &Amount::ThisWayBy {{ what: ThisWay::SacrificedCount, who: PlayerRel::You }},                  op: AmountCmp::AtLeast, right: &Amount::Fixed(1) }},                  then: &[Effect::create_token(&generated_tokens::{}, 1)],                  otherwise: &[] }}] }}",
+                "Effect::CaptureAffected {{                  first: &[Effect::SacrificeFilter {{ who: PlayerRel::EachPlayer, filter: &{sac_name} }}], then: &[Effect::IfCondition {{ condition: Condition::AmountCompare {{                  left: &Amount::ThisWayBy {{ what: ThisWay::SacrificedCount, who: PlayerRel::You }},                  op: AmountCmp::AtLeast, right: &Amount::Fixed(1) }},                  then: &[Effect::create_token(&generated_tokens::{}, 1)],                  otherwise: &[] }}] }}",
                 tok_body.constant
             )]);
         }
@@ -15549,7 +15576,7 @@ impl Tx<'_> {
     }
 
     #[allow(clippy::too_many_lines)]
-    fn compile_wave8_scoped_step(
+    pub(super) fn compile_wave8_scoped_step(
         &mut self,
         body: &str,
         scope: Wave8Scope,
@@ -24218,7 +24245,7 @@ enum RememberedThisWay {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Wave8Scope {
+pub(super) enum Wave8Scope {
     RepeatPlayer,
     RepeatPermanent,
     ChosenObject,

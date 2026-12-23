@@ -827,7 +827,7 @@ impl Drop for SpellCostDepthGuard {
     }
 }
 
-const fn is_spell_cost_modifier(modifier: baylee_cards_dsl::Modifier) -> bool {
+pub(crate) const fn is_spell_cost_modifier(modifier: baylee_cards_dsl::Modifier) -> bool {
     matches!(
         modifier,
         baylee_cards_dsl::Modifier::SpellsCostMore(_)

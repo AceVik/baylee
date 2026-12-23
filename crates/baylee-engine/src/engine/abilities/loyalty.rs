@@ -69,6 +69,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let third_targets = self.activation_target_choice.third_targets.take();
         let third_players = self.activation_target_choice.third_players;
         let chosen_loyalty_player = self.loyalty_player_choice.take();
+        let announced_x = self.activation_x.take();
         let id = if let Some(grant) = self.granted_definition(source, ability_index) {
             let mut needs_grantor = false;
             baylee_cards_dsl::Effect::walk(grant.effects, &mut 0, &mut |effect| {
@@ -85,6 +86,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             self.push_ability_to_stack(player, source, ability_index, targets)
         };
         if let Some(object) = self.state.object_mut(id) {
+            if let Some(x) = announced_x {
+                object.x_value = x;
+            }
             object.set_second(second, second_req);
             object.set_second_players(second_players);
             if let Some(third) = third_targets {
@@ -158,6 +162,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         else {
             return None;
         };
+        let cost = self.printed_loyalty_cost(cost);
         if !self.state.effects.may_change_or_forbid_abilities() {
             return Some(cost);
         }
@@ -201,7 +206,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 adjusted = adjusted.saturating_add(i16::from(delta));
             }
         }
-        Some(i8::try_from(adjusted.clamp(i16::from(i8::MIN), i16::from(i8::MAX))).unwrap_or(cost))
+        // One above `i8::MIN`, which stands for "−X".
+        Some(i8::try_from(adjusted.clamp(i16::from(-i8::MAX), i16::from(i8::MAX))).unwrap_or(cost))
     }
 
     /// The second instance of "target" on a loyalty ability, if it prints
@@ -248,7 +254,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 &self.state,
                 player,
                 ctx,
-                None,
+                self.activation_x,
                 wall_only,
             ),
             players: eval::target_player_options_from(&self.state, &req.spec, player, ctx),
@@ -284,7 +290,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 &self.state,
                 player,
                 ctx,
-                None,
+                self.activation_x,
                 self.activation_wall_only(source, ability_index),
             );
             let mut player_options =
@@ -325,7 +331,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     if let Some(done) = self.ask_next_activation_per_player(
                         player,
                         self.ability_rule_context(source, ability_index),
-                        None,
+                        self.activation_x,
                         self.activation_wall_only(source, ability_index),
                         asking,
                         plan,
@@ -424,7 +430,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 &self.state,
                 player,
                 ctx,
-                None,
+                self.activation_x,
                 self.activation_wall_only(source, ability_index),
             );
             let mut player_options =
@@ -471,7 +477,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     if let Some(done) = self.ask_next_activation_per_player(
                         player,
                         self.ability_rule_context(source, ability_index),
-                        None,
+                        self.activation_x,
                         self.activation_wall_only(source, ability_index),
                         asking,
                         plan,
@@ -662,6 +668,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if cost < 0 && old < (-cost) as u16 {
             return Err(EngineError::IllegalAction("not enough loyalty"));
         }
+        if self.announce_loyalty_x(player, source, ability_index, old, cost) {
+            return Ok(());
+        }
         let price = self.activation_price(player, source, ability_index, &Cost::FREE, None);
         if !self.can_pay_activation_price(player, source, &price) {
             return Err(EngineError::IllegalAction("cannot pay the cost"));
@@ -725,7 +734,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     player,
                     self.ability_rule_context(source, ability_index),
                     self.state.object(source).map(|o| o.version),
-                    0,
+                    self.activation_x.unwrap_or(0),
                 )
             {
                 max = max.min(total);
@@ -739,7 +748,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 &self.state,
                 player,
                 ctx,
-                None,
+                self.activation_x,
                 self.activation_wall_only(source, ability_index),
             );
             let mut player_options =
@@ -765,7 +774,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     if let Some(done) = self.ask_next_activation_per_player(
                         player,
                         self.ability_rule_context(source, ability_index),
-                        None,
+                        self.activation_x,
                         self.activation_wall_only(source, ability_index),
                         asking,
                         plan,

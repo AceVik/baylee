@@ -216,19 +216,25 @@ fn wave28_optional_decider_triggers() {
         "{:?}",
         curse.abilities
     );
-    // Modified token under another player's control stays refused.
+    // A token that enters tapped under that player's control.
+    let tapped = transcode(
+        &parse(
+            "Name:TappedCurse\nManaCost:2 B\nTypes:Enchantment Aura Curse\nK:Enchant:Player\n\
+             T:Mode$ AttackersDeclared | Execute$ TrigToken | TriggerZones$ Battlefield | \
+             AttackedTarget$ Player.EnchantedBy | OptionalDecider$ TriggeredAttackingPlayer\n\
+             SVar:TrigToken:DB$ Token | TokenOwner$ TriggeredAttackingPlayer | TokenTapped$ True | TokenScript$ b_2_2_zombie",
+        ),
+        &rich_cats,
+        Some(&tok_lookup),
+    )
+    .expect("curse token that enters tapped");
     assert!(
-        transcode(
-            &parse(
-                "Name:BadTappedCurse\nManaCost:2 B\nTypes:Enchantment Aura Curse\nK:Enchant:Player\n\
-                 T:Mode$ AttackersDeclared | Execute$ TrigToken | TriggerZones$ Battlefield | \
-                 AttackedTarget$ Player.EnchantedBy | OptionalDecider$ TriggeredAttackingPlayer\n\
-                 SVar:TrigToken:DB$ Token | TokenOwner$ TriggeredAttackingPlayer | TokenTapped$ True | TokenScript$ b_2_2_zombie",
-            ),
-            &rich_cats,
-            Some(&tok_lookup),
-        )
-        .is_none()
+        tapped.abilities.iter().any(|a| {
+            a.contains("Effect::MayDoFor { player: PlayerRel::EventPlayer,")
+                && a.contains("Effect::CreateTappedTokensFor { player: PlayerRel::EventPlayer")
+        }),
+        "{:?}",
+        tapped.abilities
     );
 }
 

@@ -1178,6 +1178,8 @@ pub(crate) fn matches_projected_with_choices(
         Filter::CastFromZone(zone) => object_was_cast_from_zone(obj, *zone),
         Filter::CmcAtMost(n) => chars.mana_value() <= *n,
         Filter::ManaCostIs(cost) => chars.mana_cost == **cost,
+        Filter::XInManaCost => chars.mana_cost.has_variable(),
+        Filter::LoyaltyAbility => stack_filters::is_loyalty_ability(obj),
         // Off the spell's own payment (CR 601.2h), which it gives up at its
         // next zone change: what a cast trigger asks as the spell becomes cast.
         Filter::ManaFromSpentAtLeast(kind, n) => obj.paid.as_ref().is_some_and(|paid| {

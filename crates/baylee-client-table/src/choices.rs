@@ -165,10 +165,10 @@ fn face_sentence(
     // is computed against the English text and is unaffected; only what the
     // row draws is.
     let said = crate::cardtext::join_rules(&blocks);
-    let said = without_spree_cost(
+    let said = without_pawprints(without_spree_cost(
         said.trim_start_matches(['\u{2022}', '*', '\u{30fb}', ' '])
             .trim(),
-    );
+    ));
     (!said.is_empty()).then(|| said.to_string())
 }
 
@@ -195,6 +195,17 @@ fn without_spree_cost(said: &str) -> &str {
     let rest = rest.trim_start();
     match rest.strip_prefix(['\u{2014}', '\u{2013}', '-']) {
         Some(words) if symbols > 0 => words.trim_start(),
+        _ => said,
+    }
+}
+
+/// A mode's words without the pawprints it is worth ("{P}{P} — Draw a card.",
+/// CR 700.2i): a row is a whole choice of modes, and only choices that fit
+/// are rows.
+fn without_pawprints(said: &str) -> &str {
+    let words = said.trim_start_matches("{P}").trim_start();
+    match words.strip_prefix(['\u{2014}', '\u{2013}', '-']) {
+        Some(words) if said.starts_with("{P}") => words.trim_start(),
         _ => said,
     }
 }

@@ -4945,7 +4945,7 @@ fn wave18a_planeswalker_loyalty_cost_refusals() {
     for (script, expected) in [
         (
             "Name:BadX\nTypes:Legendary Planeswalker\nLoyalty:3\n\
-             A:AB$ Draw | Cost$ SubCounter<X/LOYALTY> | Planeswalker$ True | NumCards$ X\n\
+             A:AB$ Draw | Cost$ AddCounter<X/LOYALTY> | Planeswalker$ True | NumCards$ X\n\
              SVar:X:Count$xPaid",
             "a variable-X loyalty cost",
         ),

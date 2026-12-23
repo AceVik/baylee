@@ -325,7 +325,11 @@ fn quoted(line: &str) -> Option<&str> {
 pub fn loyalty_head(line: &str) -> Option<i8> {
     let line = without_reminder(line);
     let (head, _) = line.split_once(':')?;
-    head.trim().replace('\u{2212}', "-").parse().ok()
+    let head = head.trim().replace('\u{2212}', "-");
+    if head == "-X" {
+        return Some(baylee_cards_dsl::AbilityDef::LOYALTY_MINUS_X);
+    }
+    head.parse().ok()
 }
 
 /// A roman chapter numeral, as a saga prints it.
@@ -694,7 +698,7 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         T::PlayerDealtDamage(_) => &["dealt damage"],
         // Wildfire Elemental, "Whenever an opponent is dealt noncombat damage".
         T::PlayerDealtNoncombatDamage(_) => &["dealt noncombat damage"],
-        T::BecomesTapped(_) => &["tap"],
+        T::BecomesTapped(_) | T::BecomesTappedFirstTimeEachTurn(_) => &["tap"],
         T::BecomesUntapped(_) => &["untap"],
         T::AbilityActivated { .. } => &["activates"],
         // Badgermole Cub, "Whenever you tap a creature for mana".
@@ -885,6 +889,7 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::AttacksAndIsntBlocked(filter)
         | Trigger::AbilityActivated { filter, .. }
         | Trigger::BecomesTapped(filter)
+        | Trigger::BecomesTappedFirstTimeEachTurn(filter)
         | Trigger::TappedForMana { filter, .. }
         | Trigger::ExiledFromBattlefield(filter)
         | Trigger::DiesOrExiled(filter)

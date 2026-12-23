@@ -68,6 +68,8 @@ mod imprison;
 mod keywords;
 mod kicker;
 mod lane_effects2;
+mod lane_effects2_faced;
+mod lane_effects2_hand;
 mod lane_filter;
 mod lane_zones;
 mod linked_steps;
@@ -690,6 +692,9 @@ struct Tx<'a> {
     trigger_about_self_attacking: bool,
     /// "That player" while the body of an `ImmediateTrigger` is read.
     lane_filter_reflexive_player: std::cell::Cell<Option<lane_filter::ReflexivePlayer>>,
+    /// The variable that counts the players who said yes to the offer whose
+    /// second half is being read ([`Self::lane_effects2_each_may`]).
+    lane_effects2_yes: Option<String>,
     /// Whether the triggered ability being read is a dies / battlefield-to-graveyard
     /// trigger (`Trigger::Dies(...)` / `Trigger::DiesThis`).
     trigger_changes_zone_to_graveyard: bool,
@@ -1000,6 +1005,7 @@ impl<'a> Tx<'a> {
             trigger_is_self: false,
             trigger_about_self_attacking: false,
             lane_filter_reflexive_player: std::cell::Cell::new(None),
+            lane_effects2_yes: None,
             trigger_changes_zone_to_graveyard: false,
             trigger_changes_zone_to_graveyard_or_exile: false,
             in_alternative_cost: false,

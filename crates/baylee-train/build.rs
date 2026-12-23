@@ -168,6 +168,7 @@ fn main() {
         ("effect/search.rs", "effect::"),
         ("effect/state.rs", "effect::"),
         ("effect/targets.rs", "effect::"),
+        ("effect/target_total.rs", "effect::"),
     ];
     let mut out = String::new();
     let mut hash = Sha256::new();

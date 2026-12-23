@@ -609,6 +609,7 @@ impl SpellMode {
             second_targets: None,
             cost_override: None,
             additional_cost: None,
+            pawprints: 0,
         }
     }
 }

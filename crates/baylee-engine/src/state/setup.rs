@@ -565,6 +565,7 @@ impl GameState {
             super::reads::card_reads_first_activated_each_turn(def);
         self.per_turn.targeted_this_turn.tracked |=
             super::reads::card_reads_first_targeted_each_turn(def);
+        self.per_turn.tapped_this_turn.tracked |= super::reads::card_reads_first_tap_each_turn(def);
         self.last_turn_attacked_players.tracked |= reads_last_turn_attacked;
         let base = self.card_base(def, entry.card);
         let card = CardRef {
@@ -709,6 +710,7 @@ impl GameState {
             super::reads::card_reads_first_activated_each_turn(def);
         self.per_turn.targeted_this_turn.tracked |=
             super::reads::card_reads_first_targeted_each_turn(def);
+        self.per_turn.tapped_this_turn.tracked |= super::reads::card_reads_first_tap_each_turn(def);
         self.last_turn_attacked_players.tracked |= reads_last_turn_attacked;
         Ok(PrintedCard {
             base: self.card_base(def, index),

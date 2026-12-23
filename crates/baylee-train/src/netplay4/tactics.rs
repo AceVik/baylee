@@ -2882,7 +2882,10 @@ fn permanent_tap_self_damage(abilities: &[AbilityDef]) -> i32 {
     let mut dmg = 0_i32;
     for ab in abilities {
         if let AbilityDef::Triggered {
-            trigger: Trigger::BecomesTapped(_) | Trigger::TappedForMana { .. },
+            trigger:
+                Trigger::BecomesTapped(_)
+                | Trigger::BecomesTappedFirstTimeEachTurn(_)
+                | Trigger::TappedForMana { .. },
             effects,
             ..
         } = ab
@@ -3167,12 +3170,16 @@ fn is_activated_ability_worth_activating_now(
         {
             return false;
         }
-        if *cost < 0 {
+        // "−X" is taken as far as its player says, so it is neither too much
+        // nor the ultimate.
+        if *cost < 0 && *cost != AbilityDef::LOYALTY_MINUS_X {
             let cur_loyalty = i32::from(obj.loyalty.unwrap_or(0));
             let is_ultimate = abilities
                 .iter()
                 .filter_map(|a| match a {
-                    AbilityDef::Loyalty { cost: c, .. } => Some(*c),
+                    AbilityDef::Loyalty { cost: c, .. } if *c != AbilityDef::LOYALTY_MINUS_X => {
+                        Some(*c)
+                    }
                     _ => None,
                 })
                 .min()
@@ -4215,7 +4222,10 @@ fn mana_action_pain_tier(view: &PlayerView, action: &PlayerAction) -> u8 {
         matches!(
             ab,
             AbilityDef::Triggered {
-                trigger: Trigger::BecomesTapped(_) | Trigger::TappedForMana { .. },
+                trigger:
+                    Trigger::BecomesTapped(_)
+                    | Trigger::BecomesTappedFirstTimeEachTurn(_)
+                    | Trigger::TappedForMana { .. },
                 effects,
                 targets,
                 ..
@@ -4224,8 +4234,15 @@ fn mana_action_pain_tier(view: &PlayerView, action: &PlayerAction) -> u8 {
                 Effect::CreateTokensFor {
                     player: PlayerRel::EachOpponent,
                     ..
+                } | Effect::CreateTappedTokensFor {
+                    player: PlayerRel::EachOpponent,
+                    ..
                 }
-            ) || (matches!(e, Effect::CreateTokensFor { player: PlayerRel::Chosen, .. })
+            ) || (matches!(
+                e,
+                Effect::CreateTokensFor { player: PlayerRel::Chosen, .. }
+                    | Effect::CreateTappedTokensFor { player: PlayerRel::Chosen, .. }
+            )
                 && targets.as_ref().is_some_and(|t| matches!(
                     t.spec,
                     TargetSpec::AnyOpponent | TargetSpec::Player(PlayerRel::EachOpponent)

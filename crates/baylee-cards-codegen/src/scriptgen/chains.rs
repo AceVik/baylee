@@ -595,8 +595,13 @@ impl Tx<'_> {
             chain.second_target = saved_second;
             *self.unclaimed.borrow_mut() = saved_unclaimed;
             self.body.statics.truncate(saved_statics_len);
-            let effects = self.choose_one_effect(saved_p, chain.target.as_deref())?;
-            chain.effects.extend(effects);
+            if let Some(effects) = self.choose_one_effect(saved_p.clone(), chain.target.as_deref())
+            {
+                chain.effects.extend(effects);
+            } else {
+                self.body.statics.truncate(saved_statics_len);
+                self.lane_effects2_faced_choice(&api, &saved_p, targets_here, chain)?;
+            }
             return self.chain_sub_ability(sub, chain);
         }
         if api == "Charm" && p.has("ChoiceRestriction") {
@@ -619,6 +624,13 @@ impl Tx<'_> {
             && let Some(effects) = self.wave18b_try_creeping_dread(&p, sub.as_deref())
         {
             chain.effects.extend(effects);
+            return Some(());
+        }
+        if (api == "Discard" && p.has("RememberDiscarded")
+            || api == "TargetOnly" && p.peek("RememberObjects") == Some("TargetedController"))
+            && !second_target_here
+            && let Some(()) = self.lane_effects2_spread_over_steps(&api, &p, sub.as_deref(), chain)
+        {
             return Some(());
         }
         if api == "TargetOnly"
@@ -717,6 +729,13 @@ impl Tx<'_> {
         {
             chain.effects.extend(effects);
             return Some(());
+        }
+        if api == "VillainousChoice" {
+            self.lane_effects2_faced_choice(&api, &p, targets_here, chain)?;
+            return self.chain_sub_ability(sub, chain);
+        }
+        if api == "RepeatEach" && p.has("RepeatOptionalForEachPlayer") {
+            return self.lane_effects2_each_may(&p, sub.as_deref(), chain);
         }
         if api == "RepeatEach" {
             if let Some(effects) = self.choices_join_forces(&p, sub.as_deref(), chain) {
@@ -900,6 +919,12 @@ impl Tx<'_> {
                         targets_a_player,
                         chain,
                     ),
+                "ChooseCard"
+                    if p.peek("Optional") == Some("True")
+                        && p.peek("ChoiceZone") == Some("Hand") =>
+                {
+                    self.lane_effects2_put_by_kind(&p, sub.as_deref(), chain)
+                }
                 "ChooseCard" if p.has("AtRandom") || p.has("DifferentNames") => self
                     .wave27b_choose_card_chain(
                         p,
@@ -2148,6 +2173,14 @@ impl Tx<'_> {
             effects
         } else if api == "DelayedTrigger" {
             vec![self.delayed_trigger(&mut p, target.as_deref(), targets_here, chain)?]
+        } else if api == "DamageAll"
+            && let Some(effects) = self.lane_effects2_army_damage(&mut p)
+        {
+            effects
+        } else if api == "ImmediateTrigger"
+            && let Some(effects) = self.lane_effects2_when_you_do(&mut p, target.as_deref(), chain)
+        {
+            effects
         } else if api == "ImmediateTrigger" {
             vec![self.immediate_trigger(&mut p, target.as_deref(), chain, starts_whenever)?]
         } else if api == "Effect"
@@ -2676,7 +2709,8 @@ impl Tx<'_> {
                         dp.drop_prose();
                         d_api == "DelayedTrigger" && self.wave29a_is_capture_delayed_trigger(&dp)
                     });
-                if self.sub_is_api(sub.as_deref(), "ImmediateTrigger")
+                if (self.sub_is_api(sub.as_deref(), "ImmediateTrigger")
+                    && !matches!(api.as_str(), "Amass" | "Attach"))
                     || (self.sub_is_api(sub.as_deref(), "DelayedTrigger") && !allow_capture_delayed)
                 {
                     return None;
@@ -3067,6 +3101,17 @@ impl Tx<'_> {
                                 ]),
                                 Some(_) => None,
                             }
+                        }
+                        "Attach" if p.peek("RememberAttached") == Some("True") => {
+                            p.take("RememberAttached");
+                            self.wave26c_attach_slot_second_target(
+                                &mut p,
+                                chain,
+                                target.as_deref()?,
+                            )
+                            .and_then(|attached| {
+                                self.lane_effects2_attached_to_second(&attached, &mut sub, chain)
+                            })
                         }
                         "Attach" => self.wave26c_attach_slot_second_target(
                             &mut p,
@@ -5865,6 +5910,11 @@ impl Tx<'_> {
                                         | "TapsForMana",
                                     ),
                                 ) => &["TriggeredCard$CardPower", "TriggeredCardLKICopy$CardPower"],
+                                ("DelayTriggerRemembered" | "DelayTriggerRememberedLKI", _)
+                                    if self.in_delayed =>
+                                {
+                                    &["TriggerRemembered$CardPower"]
+                                }
                                 ("Spawner>TriggeredCardLKICopy", None) if self.in_delayed => &[
                                     "Spawner>TriggeredCard$CardPower",
                                     "Spawner>TriggeredCardLKICopy$CardPower",

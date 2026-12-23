@@ -1385,7 +1385,16 @@ fn matches(
                         .contains(baylee_core::types::TypeSet::CREATURE)
                 })
         }
-        (Trigger::BecomesTapped(filter), GameEvent::ObjectTapped { object, .. })
+        (Trigger::BecomesTappedFirstTimeEachTurn(_), GameEvent::ObjectTapped { .. })
+            if !event_groups::index_of_event(event, batch)
+                .is_some_and(|index| super::first_tap::is_first(state, batch, index)) =>
+        {
+            false
+        }
+        (
+            Trigger::BecomesTapped(filter) | Trigger::BecomesTappedFirstTimeEachTurn(filter),
+            GameEvent::ObjectTapped { object, .. },
+        )
         | (Trigger::BecomesUntapped(filter), GameEvent::ObjectUntapped { object, .. }) => {
             let Some(index) = event_groups::index_of_event(event, batch) else {
                 return state

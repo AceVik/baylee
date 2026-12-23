@@ -35,8 +35,11 @@ use crate::combat::{self, Fighter};
 use crate::tactics::material;
 
 pub(crate) mod ask_players;
+mod faced_choice;
 mod landwalk;
 mod linked_exile;
+mod loyalty_x;
+mod next_spell;
 mod permissions;
 mod run_charges;
 mod tokens;
@@ -497,6 +500,13 @@ impl HeuristicAgent {
                 Some(gain - self.effective_cost_worth(view, origin, def, cost, mana_override)?)
             }
             AbilityDef::Loyalty {
+                cost: AbilityDef::LOYALTY_MINUS_X,
+                ..
+            } => (pick == Pick::Best)
+                .then(|| self.loyalty_x(view, origin, def, u32::MAX))
+                .flatten()
+                .map(|(worth, _)| worth),
+            AbilityDef::Loyalty {
                 cost,
                 effects,
                 targets,
@@ -523,31 +533,7 @@ impl HeuristicAgent {
                     return None;
                 }
                 let gain = aimed.map_or_else(|| self.effect_value(view, effects), |(gain, _)| gain);
-                let left = origin.object.map_or(0, |o| {
-                    o.counters
-                        .iter()
-                        .filter(|c| c.kind == baylee_view::CounterKind::Loyalty)
-                        .map(|c| i64::from(c.count))
-                        .sum::<i64>()
-                });
-                let mut net = gain + i64::from(*cost) * LOYALTY;
-                if *cost < 0 && left <= i64::from(cost.unsigned_abs()) {
-                    net -= 300;
-                }
-                // Loyalty is also the walker's life (CR 306.8): a minus that
-                // brings it into reach of what can attack it next turn risks
-                // the card, and a plus that lifts it out of reach saves it.
-                // Only the change counts — doing nothing leaves it where it
-                // stands — so a walker in reach either way still spends
-                // itself on what it does best before it goes.
-                if let Some(walker) = origin.object {
-                    let reach = self.reach(view, walker);
-                    let risk = material(walker) / 2;
-                    let exposed = |loyalty: i64| reach > 0 && loyalty <= reach;
-                    let after = left + i64::from(*cost);
-                    net += risk * (i64::from(exposed(left)) - i64::from(exposed(after)));
-                }
-                Some(net)
+                Some(gain + self.loyalty_spent(view, origin, i64::from(*cost)))
             }
             AbilityDef::Unearth { cost } if pick == Pick::Best => {
                 let obj = origin.object?;
@@ -2207,6 +2193,16 @@ impl HeuristicAgent {
         ) {
             return None;
         }
+        if let Effect::PlayersChooseMode(choice) = effect {
+            return self.faced_worth(view, choice.players, choice, evaluation);
+        }
+        if let Effect::ForEachPlayer {
+            players,
+            effects: [Effect::PlayersChooseMode(choice)],
+        } = effect
+        {
+            return self.faced_worth(view, *players, choice, evaluation);
+        }
         if let Effect::RepeatEach { domain, effects } = effect {
             return self.repeat_each_worth(view, *domain, effects, evaluation);
         }
@@ -3256,6 +3252,9 @@ impl HeuristicAgent {
                 modifier,
                 duration,
             } => {
+                if *duration == Duration::UntilNextMatchingSpell {
+                    return self.next_spell_worth(view, filter, modifier);
+                }
                 let objects: Vec<&PublicObject> = if matches!(filter, Filter::This) {
                     subject.into_iter().collect()
                 } else {

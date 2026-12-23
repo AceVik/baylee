@@ -363,6 +363,12 @@ pub enum ModalRestriction {
     /// ("choose one that hasn't been chosen"); cleared on zone change per
     /// `CR 400.7`.
     OncePerPermanent,
+    // Lane effects2.
+    /// No repeat restriction, and the mode is chosen at random among those
+    /// that can be chosen ("choose one at random") unless the condition
+    /// holds as the choice is made: then the controller chooses. [`None`] is
+    /// always at random.
+    AtRandomUnless(Option<&'static crate::ability::Condition>),
 }
 
 /// A single effect operation.
@@ -6909,6 +6915,24 @@ pub enum Effect {
         count: Amount,
         /// Where the cards go.
         find: &'static Find,
+    },
+    // Lane "effects2", 22.12.2026.
+    /// Each named player creates tokens that enter tapped (CR 111.2,
+    /// CR 110.5b): [`Self::CreateTokensFor`] with "tapped" in the sentence.
+    CreateTappedTokensFor {
+        /// Who creates the tokens.
+        player: PlayerRel,
+        /// The token's copiable characteristics.
+        token: &'static crate::TokenDef,
+        /// How many tokens each player creates.
+        amount: Amount,
+    },
+    /// "Each opponent who does can't attack you during their next turn":
+    /// one restriction for each player named, which holds while that player
+    /// takes the next turn of theirs and ends with it (CR 508.1c).
+    CantAttackYouNextTurn {
+        /// Who can't attack.
+        players: PlayerRel,
     },
 }
 

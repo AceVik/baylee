@@ -843,6 +843,7 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::Mobilize(_)
         | Effect::CreateTokenModified { .. }
         | Effect::CreateTokensFor { .. }
+        | Effect::CreateTappedTokensFor { .. }
         | Effect::CreateTokenCopyOf { .. }
         | Effect::CreateTokenCopiesOfGraveyard { .. }
         | Effect::CreateTokenCopyOfSource { .. }

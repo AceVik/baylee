@@ -2,8 +2,9 @@
 //! cast, False Orders' re-block taken, and the piles split by strength.
 
 use super::*;
-use baylee_cards_dsl::{Amount, Effect, PlayerRel};
+use baylee_cards_dsl::{Amount, Effect, MultiPlayerChoice, MultiPlayerChoiceAggregate, PlayerRel};
 use baylee_core::ids::AbilityRef;
+use baylee_engine::choice::{CastModeDesc, CastModeKind};
 use baylee_engine::engine::DecisionContext;
 use baylee_view::AttackerView;
 
@@ -646,4 +647,68 @@ fn an_offer_to_every_player_is_taken_for_this_seats_own_gain() {
     assert!(ask(&QUEST, &[20, 20], 2, 40), "a land for nothing");
     assert!(!ask(&TRADE, &[20, 20], 2, 40), "a card each in a duel");
     assert!(ask(&TRADE, &[20, 20, 20, 20], 2, 40), "a card each of four");
+}
+
+/// "That player faces a villainous choice — they sacrifice a creature, or
+/// they lose 2 life and you draw a card": the creature is worth more than
+/// two life, until those are the last two.
+#[test]
+fn a_villainous_choice_is_answered_with_what_hurts_less() {
+    static FACED: [Effect; 1] = [Effect::PlayersChooseMode(MultiPlayerChoice {
+        players: PlayerRel::DamagedPlayer,
+        labels: &["They sacrifice a creature", "They lose 2 life"],
+        branches: &[
+            &[Effect::SacrificeFilter {
+                who: PlayerRel::EventPlayer,
+                filter: &baylee_cards_dsl::Filter::CREATURE,
+            }],
+            &[
+                Effect::LoseLife {
+                    amount: Amount::Fixed(2),
+                    target: PlayerRel::EventPlayer,
+                },
+                Effect::DrawCards {
+                    amount: Amount::Fixed(1),
+                },
+            ],
+        ],
+        secret: false,
+        aggregate: MultiPlayerChoiceAggregate::PerModeChooser,
+    })];
+    let answer = |life: i32, mine: Vec<PublicObject>| {
+        let mut board = vec![creature(7, THEM, 5, 5)];
+        board.extend(mine);
+        let v = view(0, &[life, 20], board);
+        let mode = |index: usize| CastModeDesc {
+            index: u32::try_from(index).expect("small"),
+            kind: CastModeKind::Mode(index),
+            cost: baylee_core::mana::ManaCost::ZERO,
+        };
+        agent().act_with_context(
+            &v,
+            &Pending::ChooseCastMode {
+                player: v.seat,
+                object: obj(7),
+                options: vec![mode(0), mode(1)],
+            },
+            &DecisionContext {
+                source: Some(obj(7)),
+                effects: &FACED,
+                ..Default::default()
+            },
+        )
+    };
+    assert_eq!(
+        answer(20, vec![creature(1, ME, 6, 6)]),
+        PlayerAction::ChooseMode(1)
+    );
+    assert_eq!(
+        answer(2, vec![creature(1, ME, 6, 6)]),
+        PlayerAction::ChooseMode(0)
+    );
+    assert_eq!(
+        answer(20, vec![]),
+        PlayerAction::ChooseMode(0),
+        "nothing to sacrifice"
+    );
 }
