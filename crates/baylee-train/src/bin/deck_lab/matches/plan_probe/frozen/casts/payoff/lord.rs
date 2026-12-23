@@ -8,7 +8,6 @@ use anyhow::{Context as _, Result, ensure};
 use baylee_core::generated::index::{ELVISH_ARCHDRUID, ELVISH_WARRIOR, SEAL_OF_REMOVAL};
 use baylee_core::ids::ObjectId;
 use baylee_engine::choice::Pending;
-use baylee_train::card_revision::card;
 
 fn position(partner: CardIndex, reversed: bool) -> (Plan, GamePreset) {
     let (plan, mut preset) = opening_preset(&[
@@ -102,18 +101,9 @@ fn play(plan: &Plan, preset: &GamePreset, partner: CardIndex, selected: usize) -
     );
     let rules = before.rules.context("missing partner identity")?;
     assert_eq!(rules.card, partner);
-    let abilities = card(rules.card)
-        .unwrap()
-        .abilities_for_face(usize::from(rules.face));
-    let kind = relations::lord::lord_type(abilities);
+    let mut expected = vec![None; menu.candidates.len()];
     let spells = [GRIZZLY_BEARS, CYLIAN_ELF];
     for (cast, id) in casts.iter().zip(spells) {
-        let held = view
-            .hand
-            .iter()
-            .find(|c| c.card.index == id)
-            .context("missing spell")?;
-        let incoming = relations::creature_types(held).context("unclassified creature")?;
         let link = links
             .iter()
             .find(|l| l.candidate == cast.candidate)
@@ -125,11 +115,14 @@ fn play(plan: &Plan, preset: &GamePreset, partner: CardIndex, selected: usize) -
             frame.entities[cast.entity].context("missing spell features")?,
             plan.features(id).unwrap()
         );
-        assert_eq!(
-            kind.is_some_and(|ty| incoming.contains(ty)),
-            partner == ELVISH_ARCHDRUID && id == CYLIAN_ELF
-        );
+        let hit = partner == ELVISH_ARCHDRUID && id == CYLIAN_ELF;
+        assert_eq!(link.subtype_bonus, Some(hit));
+        expected[cast.candidate] = Some([1, usize::from(hit)]);
     }
+    assert_eq!(
+        relations::lord_counts(&links, menu.candidates.len()),
+        expected
+    );
     let action = menu.candidates[casts[selected].candidate]
         .action
         .clone()
@@ -178,5 +171,79 @@ fn subtype_bonus_ends_when_the_source_leaves() -> Result<()> {
             }
         }
     }
+    Ok(())
+}
+
+#[test]
+fn sharing_druid_does_not_grant_the_elf_bonus() -> Result<()> {
+    use baylee_core::generated::index::SYLVOK_EXPLORER;
+    let (_, mut preset) = opening_preset(&[
+        "24 Forest".into(),
+        "17 Grizzly Bears".into(),
+        "17 Cylian Elf".into(),
+        "1 Elvish Archdruid".into(),
+        "1 Sylvok Explorer".into(),
+    ]);
+    setup(&mut preset);
+    let seat = &mut preset.seats[0];
+    let source = seat
+        .deck
+        .iter()
+        .position(|c| c.card == ELVISH_ARCHDRUID)
+        .unwrap();
+    seat.starting_battlefield.push(seat.deck.remove(source));
+    let hand = seat.starting_hand.as_mut().unwrap();
+    let bear = hand.iter_mut().find(|c| c.card == GRIZZLY_BEARS).unwrap();
+    let explorer = seat
+        .deck
+        .iter_mut()
+        .find(|c| c.card == SYLVOK_EXPLORER)
+        .unwrap();
+    std::mem::swap(bear, explorer);
+
+    let mut game = Session::new(&preset).context("two shared types")?;
+    ensure!(game.take_over(PILOT) && game.take_over(PlayerId::new(1)));
+    BearElf.tap_forests(&mut game, PILOT, |_| Ok(()))?;
+    let (pending, view) = game
+        .view_for_with_announcement_context(PILOT)
+        .context("priority")?;
+    let state = encode_state11(&view, Some(&pending), None, &[None, None]);
+    let menu = encode_candidates11(&state, &view, &pending);
+    let links = relations::links(&view, &pending, &state, &menu);
+    assert_eq!(links.len(), 2);
+    assert!(links.iter().all(|link| link.shared_type));
+    let counts = relations::lord_counts(&links, menu.candidates.len());
+    let find = |id: CardIndex| {
+        menu.candidates
+            .iter()
+            .position(|c| {
+                c.card_id == id.get() && matches!(c.action, Some(PlayerAction::CastSpell { .. }))
+            })
+            .unwrap()
+    };
+    let elf = find(CYLIAN_ELF);
+    let druid = find(SYLVOK_EXPLORER);
+    assert_eq!(counts[elf], Some([1, 1]));
+    assert_eq!(counts[druid], Some([1, 0]));
+    let mut wrong = menu.clone();
+    wrong.candidates[elf].entity_idx = menu.candidates[druid].entity_idx;
+    let stale = relations::links(&view, &pending, &state, &wrong);
+    assert_eq!(relations::lord_counts(&stale, counts.len())[elf], None);
+    let mut other = view.clone();
+    let source = permanent(&view, ELVISH_ARCHDRUID)?.id;
+    other
+        .battlefield
+        .iter_mut()
+        .find(|o| o.id == source)
+        .unwrap()
+        .controller = PlayerId::new(1);
+    assert!(relations::links(&other, &pending, &state, &menu).is_empty());
+    let action = menu.candidates[druid].action.clone().unwrap();
+    game.act_slice(PILOT, action, 0)
+        .map_err(anyhow::Error::msg)?;
+    let after = resolve(&mut game)?;
+    let entered = permanent(&after, SYLVOK_EXPLORER)?;
+    assert_eq!((entered.power, entered.toughness), (Some(1), Some(1)));
+    assert_eq!(entered.counter_count(PLUS_ONE), 0);
     Ok(())
 }

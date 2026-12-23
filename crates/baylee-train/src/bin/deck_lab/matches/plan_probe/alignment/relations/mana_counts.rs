@@ -6,17 +6,7 @@ pub(in crate::matches::plan_probe) fn mana_cast_counts(
     links: &[Link],
     candidates: usize,
 ) -> Vec<Option<[usize; 2]>> {
-    let mut rows = vec![None; candidates];
-    for link in links {
-        if let Some(matches) = link.mana_cast_counter {
-            let row = rows[link.candidate].get_or_insert([0; 2]);
-            row[0] += link.copies;
-            if matches {
-                row[1] += link.copies;
-            }
-        }
-    }
-    rows
+    super::known_counts(links, candidates, |link| link.mana_cast_counter)
 }
 
 #[test]
@@ -28,6 +18,7 @@ fn count_known_casts_without_borrowing_entry_matches() {
         shared_type: true,
         entry_counter: Some(true),
         mana_cast_counter,
+        subtype_bonus: Some(false),
     };
     let mut links = [
         link(3, 7, 2, Some(true)),

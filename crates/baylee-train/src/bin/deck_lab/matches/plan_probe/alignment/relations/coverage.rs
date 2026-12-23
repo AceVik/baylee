@@ -102,6 +102,7 @@ impl CastCoverage {
         let links = links(view, pending, state, menu);
         let counts = candidate_counts(&links, menu.candidates.len());
         let mana = mana_cast_counts(&links, menu.candidates.len());
+        let bonuses = super::lord_counts(&links, menu.candidates.len());
         for (index, item) in menu.candidates.iter().enumerate() {
             let Some(PlayerAction::CastSpell { card }) = item.action else {
                 continue;
@@ -127,7 +128,9 @@ impl CastCoverage {
             .iter()
             .any(|c| c.types == super::TypeSet::ARTIFACT && legal.castable.contains(&c.id))
             .then(|| super::artifact_mana_counts(view, pending, state, menu));
-        fingerprint(&(links, counts, mana, artifacts, &*self)).map(Some)
+        // Check the static bonus rows during replay without changing the
+        // published trigger totals or the format of existing receipts.
+        fingerprint(&(links, counts, mana, artifacts, bonuses, &*self)).map(Some)
     }
 }
 

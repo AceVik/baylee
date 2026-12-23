@@ -15,10 +15,10 @@ use std::collections::BTreeMap;
 #[cfg(test)]
 mod corpus;
 mod coverage;
-#[cfg(test)]
-pub(in crate::matches::plan_probe) mod lord;
+mod lord;
 mod mana_counts;
 pub(in crate::matches::plan_probe) use coverage::CastCoverage;
+pub(in crate::matches::plan_probe) use lord::lord_counts;
 pub(in crate::matches::plan_probe) use mana_counts::mana_cast_counts;
 
 #[derive(Debug, PartialEq, Eq, serde::Serialize)]
@@ -29,6 +29,27 @@ pub(in crate::matches::plan_probe) struct Link {
     pub shared_type: bool,
     pub entry_counter: Option<bool>,
     pub mana_cast_counter: Option<bool>,
+    pub subtype_bonus: Option<bool>,
+}
+
+/// Count a partner group only on the axis that can classify it. A known
+/// miss keeps its denominator, while no recognized sources leave a mask.
+fn known_counts(
+    links: &[Link],
+    candidates: usize,
+    outcome: impl Fn(&Link) -> Option<bool>,
+) -> Vec<Option<[usize; 2]>> {
+    let mut rows = vec![None; candidates];
+    for link in links {
+        if let Some(matches) = outcome(link) {
+            let row = rows[link.candidate].get_or_insert([0; 2]);
+            row[0] += link.copies;
+            if matches {
+                row[1] += link.copies;
+            }
+        }
+    }
+    rows
 }
 
 /// Number of described partners, shared creature types (one per matching
@@ -65,6 +86,7 @@ fn counts_keep_known_misses_separate_from_unknowns_and_missing_rows() {
         shared_type,
         entry_counter,
         mana_cast_counter: None,
+        subtype_bonus: None,
     };
     let links = [
         link(1, 4, 2, true, Some(true)),
@@ -84,7 +106,7 @@ fn counts_keep_known_misses_separate_from_unknowns_and_missing_rows() {
     );
 }
 
-pub(in crate::matches::plan_probe) fn creature_types(held: &HandObject) -> Option<SubtypeSet> {
+fn creature_types(held: &HandObject) -> Option<SubtypeSet> {
     let (types, subtypes) = printed_creature(held.card.index)?;
     (held.card.face == 0 && held.types == types).then_some(subtypes)
 }
@@ -225,6 +247,7 @@ struct Partner {
     shared_type: bool,
     entry_counter: Option<bool>,
     mana_cast_counter: Option<bool>,
+    subtype_bonus: Option<bool>,
 }
 
 fn partner_features(
@@ -256,6 +279,7 @@ fn partner_features(
         shared_type: incoming.is_some_and(|types| obj.subtypes.intersects(types)),
         entry_counter: incoming.and_then(|types| entry_counter(abilities, types)),
         mana_cast_counter: mana_cast_counter(abilities, mana),
+        subtype_bonus: incoming.and_then(|types| lord::bonus(abilities, types)),
     })
 }
 
@@ -354,6 +378,7 @@ fn links_for(
                     shared_type: pair.shared_type,
                     entry_counter: pair.entry_counter,
                     mana_cast_counter: pair.mana_cast_counter,
+                    subtype_bonus: pair.subtype_bonus,
                 });
             }
         }
