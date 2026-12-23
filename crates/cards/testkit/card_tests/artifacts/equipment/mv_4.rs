@@ -3,6 +3,7 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
 
+mod brass_knuckles;
 mod grappling_hook;
 mod hammer_of_nazahn;
 mod helm_of_the_host;

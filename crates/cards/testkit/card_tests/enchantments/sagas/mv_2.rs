@@ -3,6 +3,7 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
 
+mod founding_the_third_path;
 mod heaven_sent;
 mod medomai_s_prophecy;
 mod teachings_of_the_kirin;

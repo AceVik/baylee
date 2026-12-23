@@ -4,3 +4,4 @@
 use super::*;
 
 mod conqueror_s_galleon;
+mod nautiloid_ship;

@@ -130,6 +130,7 @@ mod task_mage_assembly;
 mod tectonic_instability;
 mod teferi_s_care;
 mod temur_ascendancy;
+mod the_lost_and_the_damned;
 mod thelon_s_chant;
 mod think_tank;
 mod tidal_control;

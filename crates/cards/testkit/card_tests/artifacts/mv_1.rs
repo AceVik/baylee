@@ -16,6 +16,7 @@ mod candelabra_of_tawnos;
 mod chromatic_sphere;
 mod conjurer_s_bauble;
 mod crystal_rod;
+mod currency_converter;
 mod cursed_scroll;
 mod darkwater_egg;
 mod dawn_blessed_pennant;

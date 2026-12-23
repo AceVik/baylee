@@ -5,6 +5,7 @@ use super::*;
 
 mod abzan_banner;
 mod aegis_of_the_meek;
+mod agent_s_toolkit;
 mod arcane_encyclopedia;
 mod arcum_s_whistle;
 mod ashnod_s_altar;
@@ -91,6 +92,7 @@ mod pearl_shard;
 mod phyrexian_altar;
 mod phyrexian_lens;
 mod phyrexian_vault;
+mod realmbreaker_the_invasion_tree;
 mod rejuvenation_chamber;
 mod ring_of_gix;
 mod runed_arch;

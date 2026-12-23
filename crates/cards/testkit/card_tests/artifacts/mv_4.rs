@@ -46,6 +46,7 @@ mod flying_carpet;
 mod fodder_cannon;
 mod font_of_mythos;
 mod fool_s_tome;
+mod fraying_line;
 mod gauntlet_of_might;
 mod gemstone_array;
 mod geth_s_grimoire;

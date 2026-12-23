@@ -4,6 +4,7 @@
 use super::*;
 
 mod abyssal_gatekeeper;
+mod academy_loremaster;
 mod acidic_sliver;
 mod acridian;
 mod advance_scout;
@@ -383,6 +384,7 @@ mod sylvan_caryatid;
 mod sylvan_hierophant;
 mod talas_scout;
 mod talon_sliver;
+mod tangled_colony;
 mod tangled_florahedron;
 mod temple_acolyte;
 mod tetsuko_umezawa_fugitive;
