@@ -114,6 +114,35 @@ fn cast_or_activated(alternative: &str) -> Option<CastOrActivated> {
     })
 }
 
+/// "Whenever another player attacks with two or more creatures, they draw a
+/// card if none of those creatures attacked you": whom they attacked is
+/// settled as the ability triggers, whatever leaves combat before it
+/// resolves. Only a trigger on the declaration that asks nothing else.
+pub(super) fn settled_as_it_triggers(
+    trigger: &str,
+    effects: String,
+    condition: String,
+) -> (String, String) {
+    let asked = trigger
+        .starts_with("Trigger::AttackersNumber {")
+        .then(|| effects.strip_prefix("Effect::IfCondition { condition: "))
+        .flatten()
+        .and_then(|rest| rest.strip_suffix("], otherwise: &[] }"))
+        .and_then(|rest| rest.split_once(", then: &["))
+        .filter(|(asked, then)| {
+            condition.is_empty()
+                && asked.starts_with("Condition::BattlefieldCountAtMost(")
+                && then.matches("Effect::").count() == 1
+        });
+    match asked {
+        Some((asked, then)) => (
+            then.to_string(),
+            format!(", condition = Some(Condition::TriggerOnly(&{asked}))"),
+        ),
+        None => (effects, condition),
+    }
+}
+
 impl Tx<'_> {
     /// The event of a mode of this module, or nothing for another mode.
     pub(super) fn lane_triggers_event(&mut self, mode: &str, p: &mut Params) -> Option<String> {
@@ -659,6 +688,129 @@ impl Tx<'_> {
         ))
     }
 
+    /// "Draw a card, then discard a card" is not optional, also where the
+    /// line says `Optional$ True`.
+    pub(super) fn drop_a_may_nobody_printed(&self, api: &str, p: &mut Params) {
+        if api == "Discard"
+            && p.peek("Mode") == Some("TgtChoose")
+            && matches!(p.peek("NumCards"), None | Some("1"))
+            && p.peek("Optional") == Some("True")
+        {
+            let printed = self.oracle.to_ascii_lowercase();
+            if printed.contains("draw a card, then discard a card.")
+                && !printed.contains("may discard")
+                && !printed.contains("may draw")
+            {
+                p.take("Optional");
+            }
+        }
+    }
+
+    /// "You may reveal the top card of your library. If a land card is
+    /// revealed this way, put it onto the battlefield tapped": revealing it
+    /// is the choice, and nothing after it.
+    pub(super) fn may_reveal_the_top_card(
+        &mut self,
+        p: &mut Params,
+        target: Option<&str>,
+    ) -> Option<Vec<String>> {
+        let printed = self.oracle.to_ascii_lowercase();
+        if target.is_some()
+            || !printed.contains("you may reveal the top card of your library. if a")
+            || printed.contains("revealed this way, you may")
+        {
+            return None;
+        }
+        let mut line = p.clone();
+        let mut is = |key: &str, value: &str| line.take(key).as_deref() == Some(value);
+        if !(is("DigNum", "1")
+            && is("Reveal", "True")
+            && is("Optional", "True")
+            && is("ChangeNum", "1")
+            && is("DestinationZone", "Battlefield")
+            && is("DestinationZone2", "Library")
+            && is("LibraryPosition2", "0"))
+        {
+            return None;
+        }
+        let tapped = line.take("Tapped").as_deref() == Some("True");
+        let valid = line.take("ChangeValid")?;
+        if !line.exhausted() {
+            return None;
+        }
+        let expr = self.filter_expr_in_zone(&valid, true)?;
+        let filter = self.body.filter_static("REVEALED", &expr);
+        *p = line;
+        Some(vec![format!(
+            "Effect::MayDo {{ effects: &[Effect::PeekAndReveal {{ library: PlayerRel::You, \
+             count: Amount::Fixed(1), reveal_all: true, reveal_chosen: false, \
+             filter: &{filter}, min_pick: 1, max_pick: 1, \
+             picked: PeekPickDest::Battlefield {{ tapped: {tapped} }}, \
+             rest: PeekRestDest::StayInOrder, if_picked: &[] }}] }}"
+        )])
+    }
+
+    /// "Return two creatures you control to their owner's hand": both at one
+    /// time, and what there is where there are fewer.
+    pub(super) fn return_several_to_hand(
+        &mut self,
+        p: &mut Params,
+        count: i64,
+    ) -> Option<Vec<String>> {
+        let count = u8::try_from(count).ok().filter(|count| *count > 1)?;
+        if !matches!(p.peek("DefinedPlayer"), None | Some("You")) {
+            return None;
+        }
+        let mut line = p.clone();
+        line.take("DefinedPlayer");
+        let valid = line.take("ChangeType")?;
+        if !line.exhausted() {
+            return None;
+        }
+        let expr = self.filter_expr(&valid)?;
+        let filter = self.body.filter_static("RETURN", &expr);
+        *p = line;
+        Some(vec![format!(
+            "Effect::ChooseCard {{ chooser: PlayerRel::You, zone: ChooseZone::Battlefield, \
+             filter: &{filter}, min: {count}, max: Amount::Fixed({count}), \
+             movement: ChooseMove::Hand, then: &[] }}"
+        )])
+    }
+
+    /// "Put your choice of a first strike, vigilance or lifelink counter on
+    /// this creature / on equipped creature".
+    pub(super) fn choice_of_counters(
+        &mut self,
+        p: &mut Params,
+        target: Option<&str>,
+    ) -> Option<Vec<String>> {
+        let kinds: Option<Vec<String>> = p
+            .take("CounterType")?
+            .split(',')
+            .map(|kind| counter_kind(kind.trim()))
+            .collect();
+        let attached = match p.take("Defined").as_deref() {
+            Some("Self") if target.is_none() && !self.on_a_spell => false,
+            Some("Equipped" | "Enchanted") if target.is_none() && !self.on_a_spell => true,
+            _ => return self.deny("a choice of counters on something else".to_string()),
+        };
+        let amount = self.amount_or_count_ext(p.take("CounterNum").as_deref().unwrap_or("1"))?;
+        let kinds = kinds?.join(", ");
+        Some(vec![if attached {
+            format!(
+                "Effect::RepeatEachObject {{ zone: ZoneSel::Battlefield, \
+                 filter: &Filter::AttachedToBySource, only_found: false, \
+                 then: &[Effect::PutCounterChoice {{ target: TargetSpec::EventObject, \
+                 choices: &[{kinds}], amount: {amount} }}] }}"
+            )
+        } else {
+            format!(
+                "Effect::PutCounterChoice {{ target: TargetSpec::ThisObject, \
+                 choices: &[{kinds}], amount: {amount} }}"
+            )
+        }])
+    }
+
     /// `TriggeredCounterMap$ True` on `PutCounter`: "you may put the same
     /// number and kind of counters on it", and with `CounterMapValues$ 1`
     /// "put one of each of those kinds of counters on", of the counters
@@ -849,9 +1001,11 @@ impl Tx<'_> {
                     return self.deny("a `Pump` of each of those by a counted size".to_string());
                 };
                 let keywords = match p.take("KW").as_deref() {
-                    None => "KeywordSet::EMPTY",
-                    Some("Haste") => "KeywordSet::HASTE",
-                    Some(other) => return self.deny(format!("`Pump` with `KW$ {other}`")),
+                    None => "KeywordSet::EMPTY".to_string(),
+                    Some(other) => match Self::pump_keyword_bits(other) {
+                        Some(bits) => bits,
+                        None => return self.deny(format!("`Pump` with `KW$ {other}`")),
+                    },
                 };
                 format!(
                     "Effect::PumpEventObject {{ power: {power}, toughness: {toughness}, \

@@ -584,3 +584,143 @@ fn what_an_aura_does_not_grant_is_its_own() {
         "DB$ Draw | NumCards$ 1",
     ));
 }
+
+#[test]
+fn a_discard_nobody_calls_optional_is_none() {
+    let looter = |oracle: &str| {
+        format!(
+            "Name:Test Looter\nManaCost:1 U\nTypes:Creature Human\nPT:1/3\n\
+             A:AB$ Draw | Cost$ 1 T | NumCards$ 1 | SubAbility$ Toss | SpellDescription$ X\n\
+             SVar:Toss:DB$ Discard | NumCards$ 1 | Mode$ TgtChoose | Optional$ True\n\
+             Oracle:{oracle}"
+        )
+    };
+    says(
+        &looter("{1}, {T}: Draw a card, then discard a card."),
+        &["&[Effect::draw(1), Effect::DiscardForPlayers { who: PlayerRel::You, count: 1 }]"],
+    );
+    let kept = said(&looter(
+        "{1}, {T}: Draw a card, then you may discard a card.",
+    ));
+    assert!(
+        !kept.contains("draw(1), Effect::DiscardForPlayers"),
+        "{kept}"
+    );
+}
+
+#[test]
+fn revealing_the_top_card_is_the_choice() {
+    let scout = |oracle: &str| {
+        format!(
+            "Name:Test Scout\nManaCost:1 G\nTypes:Creature Elf\nPT:2/2\n\
+             T:Mode$ Attacks | ValidCard$ Card.Self | Execute$ Look | TriggerDescription$ X\n\
+             SVar:Look:DB$ Dig | DigNum$ 1 | Reveal$ True | Optional$ True | ChangeNum$ 1 | \
+             ChangeValid$ Land | DestinationZone$ Battlefield | Tapped$ True | \
+             DestinationZone2$ Library | LibraryPosition2$ 0\n\
+             Oracle:{oracle}"
+        )
+    };
+    let whole = "&[Effect::MayDo { effects: &[Effect::PeekAndReveal { library: PlayerRel::You, \
+                 count: Amount::Fixed(1), reveal_all: true, reveal_chosen: false, \
+                 filter: &Filter::LAND, min_pick: 1, max_pick: 1, \
+                 picked: PeekPickDest::Battlefield { tapped: true }";
+    says(
+        &scout(
+            "Whenever this attacks, you may reveal the top card of your library. If a land \
+             card is revealed this way, put it onto the battlefield tapped.",
+        ),
+        &[whole],
+    );
+    let forced = said(&scout(
+        "Whenever this attacks, reveal the top card of your library. If it's a land card, \
+         you may put it onto the battlefield tapped.",
+    ));
+    assert!(!forced.contains(whole), "{forced}");
+}
+
+#[test]
+fn whom_they_attacked_is_settled_as_it_triggers() {
+    says(
+        "Name:Test Commando\nManaCost:3 W\nTypes:Creature Angel\nPT:4/3\n\
+         T:Mode$ AttackersDeclared | AttackingPlayer$ Player.Other | ValidAttackers$ Creature | \
+         ValidAttackersAmount$ GE2 | TriggerZones$ Battlefield | Execute$ Gift | \
+         TriggerDescription$ X\n\
+         SVar:Gift:DB$ Draw | Defined$ TriggeredAttackingPlayer | NumCards$ 1 | \
+         ConditionPresent$ Creature.attackingYou | ConditionCompare$ EQ0\n\
+         Oracle:Whenever another player attacks with two or more creatures, they draw a card \
+         if none of those creatures attacked you.",
+        &[
+            "Trigger::AttackersNumber {",
+            "condition = Some(Condition::TriggerOnly(&Condition::BattlefieldCountAtMost(",
+        ],
+    );
+}
+
+#[test]
+fn a_choice_of_counters_goes_on_the_source_or_its_bearer() {
+    let squire = |on: &str| {
+        format!(
+            "Name:Test Squire\nManaCost:1 W\nTypes:Creature Human\nPT:2/2\n\
+             T:Mode$ Attacks | ValidCard$ Card.Self | Execute$ Arm | TriggerDescription$ X\n\
+             SVar:Arm:DB$ PutCounter | Defined$ {on} | CounterType$ First Strike,Lifelink | \
+             CounterNum$ 1\n\
+             Oracle:Whenever this attacks, put your choice of a first strike counter or a \
+             lifelink counter on it."
+        )
+    };
+    says(
+        &squire("Self"),
+        &[
+            "Effect::PutCounterChoice { target: TargetSpec::ThisObject, \
+           choices: &[CounterKind::FirstStrike, CounterKind::Lifelink], \
+           amount: Amount::Fixed(1) }",
+        ],
+    );
+    says(
+        &squire("Equipped"),
+        &["Effect::RepeatEachObject { zone: ZoneSel::Battlefield, \
+           filter: &Filter::AttachedToBySource, only_found: false, \
+           then: &[Effect::PutCounterChoice { target: TargetSpec::EventObject, "],
+    );
+    refused(&squire("Remembered"));
+}
+
+#[test]
+fn two_permanents_go_back_to_hand_together() {
+    let riders = |more: &str| {
+        format!(
+            "Name:Test Riders\nManaCost:4 W\nTypes:Creature Human\nPT:4/3\n\
+             T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | \
+             ValidCard$ Card.Self | Execute$ Back | TriggerDescription$ X\n\
+             SVar:Back:DB$ ChangeZone | Origin$ Battlefield | Destination$ Hand | \
+             Hidden$ True | ChangeType$ Creature.YouCtrl | ChangeNum$ 2 | Mandatory$ True{more}\n\
+             Oracle:When this enters, return two creatures you control to their owner's hand."
+        )
+    };
+    says(
+        &riders(""),
+        &[
+            "zone: ChooseZone::Battlefield, filter: &Filter::YOUR_CREATURE, min: 2, \
+           max: Amount::Fixed(2), movement: ChooseMove::Hand, then: &[] }",
+        ],
+    );
+    refused(&riders(" | DefinedPlayer$ Player"));
+}
+
+#[test]
+fn the_creatures_a_spell_was_cast_at_gain_any_keyword() {
+    says(
+        "Name:Test Rider\nManaCost:1 G W\nTypes:Creature Mutant\nPT:4/4\n\
+         T:Mode$ SpellCast | ValidActivatingPlayer$ You | \
+         TargetsValid$ Creature.inZoneBattlefield | Execute$ Lift | \
+         TriggerZones$ Battlefield | TriggerDescription$ X\n\
+         SVar:Lift:DB$ Pump | Defined$ TriggeredSpellAbilityTargets | KW$ Flying\n\
+         Oracle:Whenever you cast a spell that targets one or more creatures, those creatures \
+         gain flying until end of turn.",
+        &[
+            "Trigger::SpellCastAt { who: PlayerRel::You, spell: &Filter::Any, player: None, \
+             permanent: Some(&Filter::CREATURE), only: false }",
+            "keywords: KeywordSet::FLYING, duration: Duration::UntilEndOfTurn }",
+        ],
+    );
+}

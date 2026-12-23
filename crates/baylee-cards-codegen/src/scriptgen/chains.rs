@@ -1083,6 +1083,7 @@ impl Tx<'_> {
         // its controller pays {2}": the price is the line's and not its
         // effect's, so it is read here for every API and wraps whatever the
         // line turns out to say.
+        self.drop_a_may_nobody_printed(&api, &mut p);
         let unless = match p.take("UnlessCost") {
             Some(cost) => Some(self.unless(&cost, &mut p, target.as_deref(), sub.is_some())?),
             None => None,
@@ -6057,7 +6058,12 @@ impl Tx<'_> {
                 )?;
                 vec![format!("Effect::LoseLife {{ amount: {n}, target: {who} }}")]
             }
-            "Dig" => self.dig_effect(p, target, targets_here, targets_a_player)?,
+            "Dig" => {
+                if let Some(effects) = self.may_reveal_the_top_card(p, target) {
+                    return Some(effects);
+                }
+                self.dig_effect(p, target, targets_here, targets_a_player)?
+            }
             "DigUntil" => {
                 let only_conds = |params: &Params| {
                     params
@@ -6355,6 +6361,9 @@ impl Tx<'_> {
                     self.wave29_top_put_counter(p, target, targets_here, targets_a_player)
                 {
                     return Some(fx);
+                }
+                if p.peek("CounterType").is_some_and(|kinds| kinds.contains(',')) {
+                    return self.choice_of_counters(p, target);
                 }
                 if p.has("TriggeredCounterMap") {
                     let aimed = targets_here && !targets_a_player;

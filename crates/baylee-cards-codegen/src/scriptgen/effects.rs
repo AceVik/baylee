@@ -9420,6 +9420,9 @@ impl Tx<'_> {
         // rather than writing a card that returns one of them.
         let count = self.plain_num(p.take("ChangeNum").as_deref().unwrap_or("1"))?;
         if count != 1 {
+            if let Some(both) = self.return_several_to_hand(p, count) {
+                return Some(both);
+            }
             self.note(format!("`ChangeZone` returning {count} chosen permanents"));
             return None;
         }

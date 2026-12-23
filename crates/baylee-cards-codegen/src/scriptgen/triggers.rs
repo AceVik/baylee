@@ -4005,6 +4005,8 @@ impl Tx<'_> {
             },
             None => effects,
         };
+        let (effects, condition) =
+            super::lane_triggers::settled_as_it_triggers(&trigger, effects, condition);
         let tail = format!("&[{effects}]{zone}{once_per_turn}{targets}{second}{condition})");
         let ability = format!("triggered!({trigger}, {tail}");
         let one_or_more = std::mem::take(&mut self.block_line_one_or_more);
