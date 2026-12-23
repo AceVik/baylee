@@ -11,19 +11,27 @@ fn to_the_check(client: &Client) -> Result<()> {
         .devctl()
         .post("shell", &serde_json::json!({"ranked_lobby": true}))?;
     client.wait_until("local lobby", |s| {
-        s.control("Play(CreateTable)").is_some()
-            && s.at_rest()
-            && !s.flag("/account/entrance_active")
-            && !s.flag("/account/journey_active")
+        s.at_rest() && !s.flag("/account/entrance_active") && !s.flag("/account/journey_active")
     })?;
     client
         .devctl()
         .post("shell", &serde_json::json!({"ban_lists": true}))?;
     client.click(press("Header(Nav(1))"))?;
-    client.click(press("Decks(NewDeck)"))?;
-    client.click(press("Build(OpenCheck)"))?;
-    client.wait_until("the way in", |s| s.control(OPEN).is_some())?;
-    Ok(())
+    // Two controls make a new deck, the head's button and the shelf's last
+    // tile; the key is one.
+    client.wait_until("the deck shelf", |s| s.control("Decks(NewDeck)").is_some())?;
+    client.press("n")?;
+    // The fixture's gateway is not there, and the builder takes no press until
+    // its request for the card pool has failed.
+    let second = std::time::Duration::from_secs(1);
+    for _ in 0..30 {
+        client.click(press("Build(OpenCheck)"))?;
+        let open = client.wait_for("the way in", second, |s| s.control(OPEN).is_some());
+        if open.is_ok() {
+            return Ok(());
+        }
+    }
+    anyhow::bail!("the deck check did not open")
 }
 
 #[test]
