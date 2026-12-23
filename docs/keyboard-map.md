@@ -618,7 +618,7 @@ key can never take a way out the sheet does not show.
 
 | Action | Default | What it does |
 |---|---|---|
-| The click / confirm | `Enter` / `Space` | presses the lead answer — *play again* at a gateway's table, *back to the lobby* offline |
+| The click / confirm | `Enter` / `Space` | presses the lead answer, the first on the sheet: *play again* at a gateway's table, *back to the draft* after a draft's match, else *watch replay* or *back to the lobby* |
 | Cancel | `Esc` | always the way back to the lobby |
 
 A replay's end sheet leads with *Watch again*; `Esc` is *Back to replays*.

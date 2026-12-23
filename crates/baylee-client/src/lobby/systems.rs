@@ -1045,7 +1045,7 @@ pub(super) fn leave_keys(
     search: Option<Res<crate::hud::log_search::LogSearch>>,
     assistant: Option<Res<crate::log_assistant::dialog::Held>>,
     prefs: Res<crate::prefs::Prefs>,
-    exits: Query<&Press, With<super::DuelExit>>,
+    exits: Query<(&Press, Has<super::end_screen::LeadExit>), With<super::DuelExit>>,
     mut state: ResMut<LobbyState>,
     mut closes: crate::arrival::return_trip::Exit,
     outside: Option<Res<crate::outside::OuterKeys>>,
@@ -1067,34 +1067,13 @@ pub(super) fn leave_keys(
     if fired.quiet() {
         return;
     }
-    let mut leave = false;
-    let mut again = false;
-    let mut rewatch = false;
-    let mut replay = false;
-    for press in &exits {
-        match press {
-            Press::End(EndPress::Leave) => leave = true,
-            Press::End(EndPress::PlayAgain) => again = true,
-            Press::End(EndPress::WatchAgain) => rewatch = true,
-            Press::End(EndPress::Replay) => replay = true,
-            _ => {}
-        }
-    }
-    // `ui::spawn_leave_button` puts *play again* first where there is one, and
-    // the first answer on a slip is the lead — so the lead is the rematch when
-    // the sheet has one and the way back otherwise. A replay's end sheet
-    // leads with Watch again.
-    let lead = if again {
-        Press::End(EndPress::PlayAgain)
-    } else if replay {
-        // Offline, Watch replay is the sheet's first answer, and the first
-        // is the lead.
-        Press::End(EndPress::Replay)
-    } else if rewatch {
-        Press::End(EndPress::WatchAgain)
-    } else if leave {
-        Press::End(EndPress::Leave)
-    } else {
+    let leave = exits
+        .iter()
+        .any(|(press, _)| *press == Press::End(EndPress::Leave));
+    let Some(lead) = exits
+        .iter()
+        .find_map(|(press, lead)| lead.then_some(*press))
+    else {
         return;
     };
     let way = if fired.has(Action::Cancel) && leave {
@@ -1124,7 +1103,7 @@ fn take_the_way_out(
         return;
     }
     match way {
-        Press::End(EndPress::Leave) => {}
+        Press::End(EndPress::Leave) => super::drafting::back(state),
         Press::End(EndPress::Share) => {
             if let Screen::Seated(handover) = state.lobby.screen().clone() {
                 super::replays::share_from_the_end(state, mailbox, handover.game_id);

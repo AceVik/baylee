@@ -26,6 +26,12 @@ pub(super) struct LeaveButton;
 #[derive(Component)]
 pub(crate) struct DuelExit;
 
+/// The first way on the sheet, drawn as its lead: what `Space` and `Enter`
+/// take (`systems::leave_keys`). Named where the ways are put in order, so a
+/// key and the sheet cannot disagree about which one leads.
+#[derive(Component)]
+pub(super) struct LeadExit;
+
 /// The ways out of a finished game, put in the row the duel's end screen left
 /// for them.
 ///
@@ -88,9 +94,13 @@ pub(super) fn spawn_leave_button(
     let challenge = super::challenges::current(&state) || super::echoes::current(&state);
     // Nor for a draft's match: its table has no deck to deal again, and the
     // draft has the next round (`rematch.rs` in the gateway refuses it too).
+    // The way back to it leads instead.
+    let drafted = matches!(state.lobby.screen(), Screen::Seated(handover)
+        if state.draft.plays(&handover.game_id));
     let networked = !challenge
+        && !drafted
         && matches!(state.lobby.screen(), Screen::Seated(handover)
-            if !handover.local && !handover.watching() && !state.draft.plays(&handover.game_id));
+            if !handover.local && !handover.watching());
     // Watch replay: a game this client hosted, or a hosted one this player
     // sat in; never one only watched (desktop only).
     let replayable = super::replays::SHOWN
@@ -112,6 +122,10 @@ pub(super) fn spawn_leave_button(
             Press::End(EndPress::Leave),
         ));
     } else {
+        let leave = Press::End(EndPress::Leave);
+        if drafted {
+            ways.push((Phrase::DraftReturn.text(lang), leave));
+        }
         if networked {
             ways.push((
                 Phrase::PlayAgain.text(lang),
@@ -124,19 +138,21 @@ pub(super) fn spawn_leave_button(
                 Press::End(EndPress::Replay),
             ));
         }
-        ways.push((
-            if super::destination::away(destination) {
-                Phrase::AdventureReturn
-            } else if super::echoes::current(&state) {
-                Phrase::EchoesReturnShop
-            } else if challenge {
-                Phrase::ChallengeNav
-            } else {
-                Phrase::BackToLobby
-            }
-            .text(lang),
-            Press::End(EndPress::Leave),
-        ));
+        if !drafted {
+            ways.push((
+                if super::destination::away(destination) {
+                    Phrase::AdventureReturn
+                } else if super::echoes::current(&state) {
+                    Phrase::EchoesReturnShop
+                } else if challenge {
+                    Phrase::ChallengeNav
+                } else {
+                    Phrase::BackToLobby
+                }
+                .text(lang),
+                leave,
+            ));
+        }
     }
 
     // Keep the keyboard's lead answer first. The same dark glass controls
@@ -160,6 +176,9 @@ pub(super) fn spawn_leave_button(
     for (i, (label, press)) in ways.into_iter().enumerate() {
         let way = result_action(&mut commands, &fonts, label, press, i == 0);
         commands.entity(way).insert((press, DuelExit));
+        if i == 0 {
+            commands.entity(way).insert(LeadExit);
+        }
         commands.entity(holder).add_child(way);
     }
     // A hosted game this player sat in: whether the others may see their

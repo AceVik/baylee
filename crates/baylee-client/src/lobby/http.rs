@@ -1424,7 +1424,39 @@ pub(super) fn ask_aside_or<T: serde::de::DeserializeOwned + Send + 'static>(
 
 #[cfg(test)]
 mod tests {
-    use super::went_unanswered;
+    use super::{Lang, gateway_error, went_unanswered};
+
+    /// What a table with no other game to give answers to "play again". The
+    /// sentences reached the player in English in every language.
+    #[test]
+    fn a_rematch_that_cannot_be_is_refused_in_the_players_language() {
+        for (said, german) in [
+            (
+                "return to the draft for its next round",
+                "Weiter geht es im Draft mit der nächsten Runde.",
+            ),
+            (
+                "join the ranked queue to play again",
+                "Ein weiteres Ranglistenspiel beginnt über die Gegnersuche.",
+            ),
+            (
+                "return to Adventure to play again",
+                "Kehr in die Welt zurück, um noch einmal zu spielen.",
+            ),
+        ] {
+            let answer = ehttp::Response {
+                url: String::new(),
+                ok: false,
+                status: 409,
+                status_text: "Conflict".to_owned(),
+                headers: ehttp::Headers::default(),
+                bytes: serde_json::json!({ "error": said })
+                    .to_string()
+                    .into_bytes(),
+            };
+            assert_eq!(gateway_error(Lang::De, &answer), german);
+        }
+    }
 
     /// A page the gateway was too busy for (`429`) counted as one it does not
     /// know: nothing was said, and "older games" stayed grey for the visit.
