@@ -25,7 +25,7 @@ fn each_target_is_the_chosen_creature_until_end_of_turn() {
     assert_eq!(min, 0, "any number");
     assert!(!options.contains(&angel), "you control");
     kit::aim(&mut e, &[bears, lions], &[]);
-    assert_eq!(kit::pool_total(&e, P0), 0, "{{2}}{{U}} and {{1}}{{U}}");
+    assert_eq!(kit::pool_total(&e, P0), 0, "three for one, two for another");
     let (player, offer) = kit::card_choice(&mut e);
     assert_eq!((player, offer.len()), (P0, 4), "any creature");
     kit::choose(&mut e, &[angel]);
