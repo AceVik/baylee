@@ -7481,8 +7481,14 @@ never paid unless the player chose it.**
   `{2}{R/P}`: priced as printed, the red that floats went into the tax and the
   symbol into the life total. So the engine's word counts where it gives one,
   an ability offered with nothing floating costs its symbols alone, and one
-  offered with mana floating costs what it prints and every tax in sight. A
-  price that has risen by the time of Pay puts the deed down.
+  offered with mana floating costs what it prints and every tax in sight that
+  may mean it: a tax on a named card is that card's alone, and copies, merged
+  permanents and granted taxes count like printed ones. A price that has risen
+  by the time of Pay puts the deed down. Kopala, Warden of Waves raises the
+  price by the target, which is chosen after the symbols; the engine counts
+  the raise before them only where every legal target brings it. There
+  `phyrexian::settle` does not send the ability if the raised price would take
+  a symbol another way than chosen (`phyrexian::raises_by_target`).
 - **A symbol nobody settled is never sent** (`Duel::refuses_unsettled`, asked
   by `Duel::submit`): whatever road a cast or an activation took, it goes out
   only right after `phyrexian::settle` let it. The shelf says that the price

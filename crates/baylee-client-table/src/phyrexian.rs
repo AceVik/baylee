@@ -392,43 +392,177 @@ fn price_of_ability(duel: &Duel, source: ObjectId, index: u32) -> Option<ManaCos
     let printed = printed_price(view, source, index)?;
     let one = ManaCost::ZERO.with_more_generic(1);
     let most = if Staging::default().covers_in(&one, &window) {
-        printed.with_more_generic(
-            legal
-                .activation_increase(source)
-                .saturating_add(taxes_in_sight(view)),
-        )
+        printed.with_more_generic(legal.activation_increase(source).saturating_add(taxes_of(
+            view,
+            source,
+            rules_in_sight(view),
+        )))
     } else {
         printed.with_less_generic(u32::MAX)
     };
     on_offer(duel, source, then, &most).map(|(cost, _)| cost)
 }
 
-/// The generic mana the permanents in sight add to what this seat's
-/// abilities cost (Suppression Field, Tithe Taker, Anointed Peacekeeper),
-/// which `LegalActions::activation_increases` leaves out. Never too little:
-/// whose ability is meant is read, what it is about is not.
-fn taxes_in_sight(view: &PlayerView) -> u32 {
-    use baylee_cards_dsl::{AbilityDef, Condition, Modifier, PlayerRel};
+/// The static abilities `object` has: those its own or its copied card
+/// prints, or the list the view composes for a merged permanent and a copy
+/// with exceptions ([`baylee_view::AbilitySource`]).
+fn statics_of(
+    object: &baylee_view::PublicObject,
+) -> impl Iterator<Item = &'static baylee_cards_dsl::StaticAbility> {
+    use baylee_cards_dsl::AbilityDef;
+    let printed = if object.ability_sources.is_empty() {
+        manasources::printed_abilities(object)
+    } else {
+        &[]
+    };
+    let composed = object.ability_sources.iter().filter_map(|source| {
+        if let Some(rules) = source.rules {
+            baylee_cards::by_index(rules.card)?
+                .abilities_for_face(usize::from(rules.face))
+                .get(usize::try_from(source.ability).ok()?)
+        } else {
+            let token = source.token?;
+            baylee_cards::tokens::by_token_id(token.token)?
+                .abilities
+                .get(usize::try_from(token.index).ok()?)
+        }
+    });
+    printed.iter().chain(composed).filter_map(|ability| {
+        if let AbilityDef::Static(rule) = ability {
+            Some(rule)
+        } else {
+            None
+        }
+    })
+}
+
+/// A rule about the game and the permanent whose ability it is.
+type Carried<'a> = (
+    &'a baylee_view::PublicObject,
+    &'static baylee_cards_dsl::Modifier,
+);
+
+/// What `rule` of `object` changes, and for which permanent: `object`
+/// itself, or each one it grants its ability to, whose ability it then is.
+fn carried<'a>(
+    view: &'a PlayerView,
+    object: &'a baylee_view::PublicObject,
+    rule: &'static baylee_cards_dsl::StaticAbility,
+) -> Vec<Carried<'a>> {
+    use baylee_cards_dsl::{Condition, Modifier};
+    if rule.condition == Some(Condition::YourTurn) && view.active != object.controller {
+        return Vec::new();
+    }
+    if let Modifier::GrantStatic { modifier, .. } = rule.modifier {
+        view.battlefield
+            .iter()
+            .filter(|held| baylee_ai::battlefield_may_match(view, &rule.filter, held, object.id))
+            .map(|held| (held, modifier))
+            .collect()
+    } else {
+        vec![(object, &rule.modifier)]
+    }
+}
+
+/// [`carried`] for every static ability in sight.
+fn rules_in_sight(view: &PlayerView) -> impl Iterator<Item = Carried<'_>> {
+    view.battlefield.iter().flat_map(move |object| {
+        statics_of(object).flat_map(move |rule| carried(view, object, rule))
+    })
+}
+
+/// Whether a rule of `carrier` about abilities `who` activates of permanents
+/// matching `filter` means this seat's of `source`. What the view does not
+/// tell counts as meant.
+fn means(
+    view: &PlayerView,
+    source: ObjectId,
+    carrier: &baylee_view::PublicObject,
+    who: baylee_cards_dsl::PlayerRel,
+    filter: &baylee_cards_dsl::Filter,
+) -> bool {
     let payer = baylee_client_core::decision::resource_player(view);
-    view.battlefield
-        .iter()
-        .flat_map(|object| {
-            manasources::printed_abilities(object)
-                .iter()
-                .map(move |ability| (object.controller, ability))
-        })
-        .filter_map(|(controller, ability)| {
-            let AbilityDef::Static(rule) = ability else {
-                return None;
-            };
-            let Modifier::NonManaAbilitiesCostMore { who, amount, .. } = rule.modifier else {
-                return None;
-            };
-            let spared = (who == PlayerRel::EachOpponent && controller == payer)
-                || (rule.condition == Some(Condition::YourTurn) && view.active != controller);
-            (!spared).then_some(amount)
+    !(who == baylee_cards_dsl::PlayerRel::EachOpponent && carrier.controller == payer)
+        && view
+            .battlefield
+            .iter()
+            .find(|object| object.id == source)
+            .is_none_or(|taxed| baylee_ai::battlefield_may_match(view, filter, taxed, carrier.id))
+}
+
+/// The generic mana `rules` add to what abilities of `source` cost
+/// (Suppression Field, Tithe Taker, Anointed Peacekeeper), which
+/// `LegalActions::activation_increases` leaves out. Never too little.
+fn taxes_of<'a>(
+    view: &PlayerView,
+    source: ObjectId,
+    rules: impl IntoIterator<Item = Carried<'a>>,
+) -> u32 {
+    use baylee_cards_dsl::Modifier;
+    rules
+        .into_iter()
+        .filter_map(|(carrier, modifier)| match modifier {
+            Modifier::NonManaAbilitiesCostMore {
+                who,
+                filter,
+                amount,
+            } if means(view, source, carrier, *who, filter) => Some(*amount),
+            _ => None,
         })
         .fold(0, u32::saturating_add)
+}
+
+/// What the target of an ability may add to its price before its symbols are
+/// settled (Kopala, Warden of Waves), though it is chosen after them. The
+/// engine counts a raise there only where every legal target brings it, so
+/// one permanent of this seat that can be chosen and brings none rules it
+/// out. A spell's symbols are settled without any of it.
+fn raises_by_target(duel: &Duel, source: ObjectId, then: RunEnd) -> Vec<ManaCost> {
+    use baylee_cards_dsl::{AbilityDef, Filter, KeywordSet, Modifier, TargetSpec};
+    let (RunEnd::Ability(index), Some(view)) = (then, duel.view.as_ref()) else {
+        return Vec::new();
+    };
+    let wanted = match manasources::ability_at(view, source, index) {
+        Some(
+            AbilityDef::Activated { targets, .. }
+            | AbilityDef::ActivatedConditional { targets, .. },
+        ) => match targets {
+            None => return Vec::new(),
+            Some(req) => match req.spec {
+                TargetSpec::Object(filter) => Some(filter),
+                _ => None,
+            },
+        },
+        _ => None,
+    };
+    let payer = baylee_client_core::decision::resource_player(view);
+    let spared = |carrier: ObjectId, raised: &'static Filter| {
+        wanted.is_some_and(|wanted| {
+            view.battlefield.iter().any(|target| {
+                target.controller == payer
+                    && target.keywords & KeywordSet::SHROUD.bits() == 0
+                    && !baylee_ai::battlefield_may_match(view, &Filter::Not(wanted), target, source)
+                    && !baylee_ai::battlefield_may_match(view, raised, target, carrier)
+            })
+        })
+    };
+    rules_in_sight(view)
+        .filter_map(|(carrier, modifier)| match modifier {
+            Modifier::RaiseCostIfTargets {
+                who,
+                spell_filter,
+                target_filter,
+                extra_mana,
+                abilities: true,
+                ..
+            } if means(view, source, carrier, *who, spell_filter)
+                && !spared(carrier.id, target_filter) =>
+            {
+                Some(*extra_mana)
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 /// What `then` of `object` costs as the offer standing now has it, at most,
@@ -564,7 +698,8 @@ pub(crate) fn settle(
         return false;
     };
     let window = duel.spend_window(object, then).unwrap_or_default();
-    let answers = choice::answers_at_most(&cost, settled.by_life, life, |price| {
+    let raises = raises_by_target(duel, object, then);
+    let answers = choice::answers_if_raised(&cost, &raises, settled.by_life, life, |price| {
         later || Staging::default().covers_in(price, &window)
     });
     let Some(queue) = answers else {
@@ -645,5 +780,85 @@ pub fn take_the_chosen_life(duel: &mut Duel) {
             }
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use baylee_cards_dsl::{
+        AbilityDef, Filter, Modifier, PlayerRel, StaticAbility, static_ability,
+    };
+    use baylee_client_core::test_support::ViewBuilder;
+    use baylee_view::{AbilitySource, PublicObject, RulesFace};
+
+    fn souleater() -> PublicObject {
+        crate::registry_printed(55, 0, "Immolating Souleater")
+    }
+
+    fn rule(ability: &'static AbilityDef) -> &'static StaticAbility {
+        let AbilityDef::Static(rule) = ability else {
+            panic!("a static ability");
+        };
+        rule
+    }
+
+    /// No card grants a tax on abilities yet. One that did would tax what
+    /// the ability it grants says, read from the permanent that has it.
+    #[test]
+    fn a_granted_tax_counts_for_the_permanent_that_has_it() {
+        static GRANTS: AbilityDef = static_ability!(
+            Filter::CREATURE,
+            Modifier::GrantStatic {
+                filter: &Filter::Any,
+                modifier: &Modifier::NonManaAbilitiesCostMore {
+                    who: PlayerRel::EachPlayer,
+                    filter: &Filter::This,
+                    amount: 3,
+                },
+            }
+        );
+        let taxed = souleater();
+        let bears = crate::registry_printed(56, 0, "Grizzly Bears");
+        let forest = crate::registry_printed(57, 0, "Forest");
+        let (id, land) = (taxed.id, forest.id);
+        let grantor = crate::registry_printed(58, 1, "Grizzly Bears");
+        let view = ViewBuilder::new(2)
+            .with_battlefield(0, [taxed, bears, forest])
+            .with_battlefield(1, [grantor.clone()])
+            .build();
+        let taxes = |source| taxes_of(&view, source, carried(&view, &grantor, rule(&GRANTS)));
+        assert_eq!(taxes(id), 3, "its own, once");
+        assert_eq!(taxes(land), 0, "no creature has it");
+    }
+
+    /// A merged permanent has the abilities of every card in it (mutate, CR 702.140),
+    /// and the card on top names none of the others.
+    #[test]
+    fn a_tax_under_a_merged_permanent_counts() {
+        let field = baylee_cards::decks::by_name("Suppression Field").expect("in the pool");
+        let taxed = souleater();
+        let id = taxed.id;
+        let mut merged = crate::registry_printed(58, 1, "Grizzly Bears");
+        let alone = ViewBuilder::new(2)
+            .with_battlefield(0, [taxed.clone()])
+            .with_battlefield(1, [merged.clone()])
+            .build();
+        assert_eq!(taxes_of(&alone, id, rules_in_sight(&alone)), 0);
+        merged.ability_sources = vec![AbilitySource {
+            index: 0,
+            rules: Some(RulesFace {
+                card: field,
+                face: 0,
+            }),
+            ability: 0,
+            token: None,
+            copy_modifier: None,
+        }];
+        let view = ViewBuilder::new(2)
+            .with_battlefield(0, [taxed])
+            .with_battlefield(1, [merged])
+            .build();
+        assert_eq!(taxes_of(&view, id, rules_in_sight(&view)), 2);
     }
 }

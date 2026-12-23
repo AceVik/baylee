@@ -194,11 +194,55 @@ pub fn answers_at_most(
     pays: impl Fn(&ManaCost) -> bool,
 ) -> Option<Vec<bool>> {
     let asked = answers(cost, by_life, life, &pays)?;
-    let alike = by_life == 0 || by_life.count_ones() == cost.phyrexian_count().min(8);
     let same = |less: u32| {
         answers(&cost.with_less_generic(less), by_life, life, &pays).as_ref() == Some(&asked)
     };
-    (alike || (1..=cost.generic_total()).all(same)).then_some(asked)
+    (paid_alike(cost, by_life) || (1..=cost.generic_total()).all(same)).then_some(asked)
+}
+
+/// [`answers_at_most`] for an ability whose targets may add any of `raises`
+/// to the price (CR 601.2f by 602.2b; Kopala, Warden of Waves).
+///
+/// A raised price the mana at hand cannot meet even with life is refused by
+/// the engine, and nothing is paid. One it can meet has to settle every
+/// symbol as chosen, or the deed is not sent.
+#[must_use]
+pub fn answers_if_raised(
+    cost: &ManaCost,
+    raises: &[ManaCost],
+    by_life: u32,
+    life: i32,
+    pays: impl Fn(&ManaCost) -> bool,
+) -> Option<Vec<bool>> {
+    let asked = answers_at_most(cost, by_life, life, &pays)?;
+    let mut raised: Vec<ManaCost> = Vec::new();
+    for raise in raises {
+        let with: Vec<ManaCost> = std::iter::once(cost)
+            .chain(&raised)
+            .map(|price| price.combine(raise))
+            .collect();
+        for price in with {
+            if !raised.contains(&price) {
+                raised.push(price);
+            }
+        }
+    }
+    let alike = paid_alike(cost, by_life);
+    let as_chosen = |price: &ManaCost| {
+        !payable(price, life, &pays)
+            || answers(price, by_life, life, &pays).is_some_and(|queue| alike || queue == asked)
+    };
+    raised
+        .iter()
+        .all(|price| {
+            (0..=cost.generic_total()).all(|less| as_chosen(&price.with_less_generic(less)))
+        })
+        .then_some(asked)
+}
+
+/// Whether `by_life` pays all of `cost`'s symbols the same way.
+fn paid_alike(cost: &ManaCost, by_life: u32) -> bool {
+    by_life == 0 || by_life.count_ones() == cost.phyrexian_count().min(8)
 }
 
 /// Whether `price` is `cost` or `cost` with less generic mana.
@@ -325,6 +369,25 @@ mod tests {
             &ManaCost::parse("{W/P}"),
             &ManaCost::parse("{1}{B/P}")
         ));
+    }
+
+    /// `{B/P}` that a target may make `{2}{B/P}`: two mana pay the raise and
+    /// leave the symbol to life, one cannot pay it at all, three pay it all.
+    #[test]
+    fn a_raise_the_target_brings_is_not_paid_with_life() {
+        let cost = ManaCost::parse("{B/P}");
+        let raise = [ManaCost::parse("{2}")];
+        let sent = |by_life, floating| answers_if_raised(&cost, &raise, by_life, 20, floating);
+        assert_eq!(sent(0, pool(1, 1, 0)), None);
+        assert_eq!(sent(1, pool(1, 1, 0)), Some(vec![true]), "life was chosen");
+        assert_eq!(sent(0, pool(1, 0, 0)), Some(vec![false]));
+        assert_eq!(sent(0, pool(1, 2, 0)), Some(vec![false]));
+        // Two of them, where one may apply without the other.
+        let twice = [raise[0], raise[0]];
+        let sent = |floating| answers_if_raised(&cost, &twice, 0, 20, floating);
+        assert_eq!(sent(pool(1, 2, 0)), Some(vec![false]));
+        assert_eq!(sent(pool(1, 3, 0)), None, "four mana, the symbol by life");
+        assert_eq!(sent(pool(1, 4, 0)), Some(vec![false]));
     }
 
     #[test]
