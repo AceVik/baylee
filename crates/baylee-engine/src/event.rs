@@ -1040,7 +1040,37 @@ pub struct Journal {
     life_goes_on: bool,
 }
 
+/// Where a journal stands: what a return to an earlier moment needs. The
+/// entries are not kept, because the journal only grows until then.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct JournalMark {
+    /// How many entries there are.
+    pub(crate) entries: usize,
+    /// As in [`Journal`].
+    counters_go_on: bool,
+    /// As in [`Journal`].
+    life_goes_on: bool,
+}
+
 impl Journal {
+    /// Where the journal stands now, for [`Self::return_to`].
+    pub(crate) fn mark(&self) -> JournalMark {
+        JournalMark {
+            entries: self.entries.len(),
+            counters_go_on: self.counters_go_on,
+            life_goes_on: self.life_goes_on,
+        }
+    }
+
+    /// Drops what was recorded since `mark` and goes on as it would have
+    /// then: counters put now belong to the same placement as at first, and
+    /// life changed now to the same change.
+    pub(crate) fn return_to(&mut self, mark: JournalMark) {
+        self.cancel_from(mark.entries);
+        self.counters_go_on = mark.counters_go_on;
+        self.life_goes_on = mark.life_goes_on;
+    }
+
     /// Combat membership of this exact permanent immediately before it left.
     pub(crate) fn was_attacking_on_departure(&self, id: ObjectId, version: u32) -> bool {
         self.entries()
@@ -1238,6 +1268,64 @@ mod tests {
         journal.record(started(4));
         assert_eq!(saved.len(), 2);
         assert_eq!(journal.len(), 3);
+    }
+
+    /// What was undone happens again exactly as it did: the first counters
+    /// after the mark began a placement of their own, and do so again.
+    #[test]
+    fn a_return_to_an_earlier_moment_forgets_the_placement_that_began_since() {
+        let put = |new| GameEvent::CounterChanged {
+            object: ObjectId::new(3, 0),
+            version: 0,
+            by: None,
+            first_this_turn: false,
+            kind: CounterKind::P1P1,
+            old: new - 1,
+            new,
+        };
+        let mut journal = Journal::default();
+        journal.record(started(1));
+        journal.begin_counters();
+        let before = journal.mark();
+        let same = |journal: &Journal| -> Vec<bool> {
+            journal.entries()[1..]
+                .iter()
+                .map(|e| e.same_damage)
+                .collect()
+        };
+        journal.record(put(1));
+        let between = journal.mark();
+        journal.record(put(2));
+        assert_eq!(same(&journal), [false, true]);
+        journal.return_to(between);
+        journal.record(put(2));
+        assert_eq!(same(&journal), [false, true], "the second goes on");
+        journal.return_to(before);
+        assert_eq!(journal.len(), 1);
+        journal.record(put(1));
+        assert_eq!(same(&journal), [false], "and the first begins");
+    }
+
+    /// The same of life: what two players lose at one time stays one loss
+    /// when it is undone and done again.
+    #[test]
+    fn a_return_to_an_earlier_moment_keeps_a_change_of_life_together() {
+        let lose = |player: u8| GameEvent::LifeChanged {
+            player: PlayerId::new(player),
+            old: 20,
+            new: 19,
+            cause: Cause::Effect,
+        };
+        let mut journal = Journal::default();
+        journal.begin_instruction();
+        journal.record(lose(0));
+        let between = journal.mark();
+        journal.begin_instruction();
+        journal.record(lose(1));
+        journal.return_to(between);
+        journal.record(lose(1));
+        let same: Vec<bool> = journal.entries().iter().map(|e| e.same_damage).collect();
+        assert_eq!(same, [false, true]);
     }
 
     /// A sequence number is how everything else addresses an entry — a
