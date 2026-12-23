@@ -119,16 +119,19 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         target_pricing: ActivationTargetPricing<'_>,
     ) -> ActivationPrice {
         if ability_index == crate::choice::TURN_FACE_UP {
-            let spend = self.state.source_identity(source).map_or(
-                casting::SpendFor::Ability(source),
-                casting::SpendFor::OtherFrom,
-            );
+            let spend = self
+                .state
+                .source_identity(source)
+                .map_or(casting::SpendFor::Ability(source), |source| {
+                    casting::SpendFor::special(source, ability_index)
+                });
             return ActivationPrice {
                 mana: cost.mana,
                 parts: cost.parts.iter().copied().collect(),
                 imposed: 0,
                 allowance: casting::base_allowance(&self.state, spend),
                 grantor: None,
+                kinds: casting::AbilityKinds::TURNING_FACE_UP,
             };
         }
         let (mut eligible, mut ordinary) = casting::activation_increases(&self.state, source);
@@ -292,7 +295,20 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     full.generic_total().saturating_sub(mana.generic_total()),
                 ),
             grantor,
+            kinds: self.ability_kinds(source, ability_index),
         }
+    }
+
+    /// The kinds the ability offered under `index` is of.
+    pub(in crate::engine) fn ability_kinds(
+        &self,
+        source: ObjectId,
+        index: u32,
+    ) -> casting::AbilityKinds {
+        self.activation_definition(source, index)
+            .map_or_else(Default::default, |ability| {
+                casting::AbilityKinds::of(&ability)
+            })
     }
 
     /// What an activation costs before anything raises or lowers it, where a
@@ -1482,7 +1498,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         source: ObjectId,
         price: &ActivationPrice,
     ) -> bool {
-        let what = casting::SpendFor::Ability(source);
+        let what = price.spend(source);
         let planned = casting::spendable_pool(&self.state, player, what);
         let pool = planned
             .as_ref()
@@ -2009,7 +2025,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             paid.spend_riders = casting::pay_mana_scoped(
                 &mut self.state,
                 player,
-                casting::SpendFor::Ability(source),
+                cost.spend(source),
                 &mana,
                 None,
                 cost.allowance,

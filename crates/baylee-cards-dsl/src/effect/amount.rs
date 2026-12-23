@@ -872,6 +872,9 @@ pub enum TurnDeed {
     ActivateInGraveyard,
     /// Casts a spell from a graveyard.
     CastFromGraveyard,
+    /// Faces a dilemma (CR 700.17), once for each spell or ability and however
+    /// many of its modes are chosen. Appended to preserve replay identities.
+    FaceDilemma,
 }
 
 /// The recipient [`Amount::DamageThisTurn`] counts.

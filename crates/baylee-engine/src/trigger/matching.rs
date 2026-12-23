@@ -1297,6 +1297,45 @@ fn matches(
                 })
         }
         (
+            Trigger::DealsExactDamageToPlayer {
+                source: filter,
+                player: who,
+                amount: exactly,
+            },
+            GameEvent::DamageDealt {
+                source: Some(damage_source),
+                target: crate::event::DamageTarget::Player(player),
+                amount,
+                ..
+            },
+        ) => {
+            let entry = event_groups::index_of_event(event, batch).and_then(|i| batch.get(i));
+            amount == exactly
+                && eval::players_for_source(*who, state, you, Some(source))
+                    .is_some_and(|players| players.contains(player))
+                && damage_source_at_event(state, entry, batch, *damage_source).is_some_and(|o| {
+                    eval::matches_damage_source_with_context(filter, state, o, you, context)
+                })
+        }
+        (
+            Trigger::LosesExactLifeTo {
+                who,
+                by,
+                amount: exactly,
+            },
+            GameEvent::LifeLostTo {
+                player,
+                amount,
+                whose,
+            },
+        ) => {
+            let is = |rel, seat| {
+                eval::players_for_source(rel, state, you, Some(source))
+                    .is_some_and(|seats| seats.contains(seat))
+            };
+            amount == exactly && is(*who, player) && is(*by, whose)
+        }
+        (
             Trigger::DealsDamageOfExactly { source, amount },
             GameEvent::DamageDealt {
                 source: Some(damage_source),

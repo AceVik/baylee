@@ -885,7 +885,7 @@ pub(super) fn resume_yes_no_inner(
             None
         };
         if let Some(amount) = payment {
-            state.change_life(player, -amount, Cause::Cost);
+            state.change_life_for(res.controller, player, -amount, Cause::Cost);
         }
         match outcome {
             LifePaymentOutcome::Or(effect) if payment.is_none() => {
@@ -998,7 +998,7 @@ pub(super) fn resume_yes_no_inner(
             unreachable!("just matched")
         };
         if answer && state.can_pay_life(asked, i32::from(life)) {
-            state.change_life(asked, -i32::from(life), Cause::Effect);
+            state.change_life_for(res.controller, asked, -i32::from(life), Cause::Effect);
             current_idx += 1;
             remaining_players =
                 eval::players(PlayerRel::EachPlayer, state, state.turn.active).unwrap_or_default();
@@ -1351,7 +1351,12 @@ pub(super) fn resume_yes_no_inner(
     }
     match res.awaiting.take() {
         Some(AwaitingOp::PayLifeOrTapSelf { amount }) if answer => {
-            state.change_life(res.controller, -i32::from(amount), Cause::Effect);
+            state.change_life_for(
+                res.controller,
+                res.controller,
+                -i32::from(amount),
+                Cause::Effect,
+            );
         }
         Some(AwaitingOp::PayLifeOrTapSelf { .. }) => {
             state.set_tapped(res.source, true);
@@ -2044,7 +2049,7 @@ pub fn resume_effect_choice(state: &mut GameState, res: &mut Resolution, index: 
             if let baylee_cards_dsl::CostPart::PayLife(amount) = cost {
                 let amount = i32::from(*amount);
                 if state.can_pay_life(player, amount) {
-                    state.change_life(player, -amount, Cause::Cost);
+                    state.change_life_for(res.controller, player, -amount, Cause::Cost);
                     res.pc += 1;
                     run(state, res)
                 } else {

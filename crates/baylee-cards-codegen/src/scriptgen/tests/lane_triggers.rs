@@ -174,10 +174,13 @@ fn a_dilemma_can_be_heard_in_the_graveyard_and_asked_about_at_the_end_step() {
         ),
         &["condition = Some(Condition::FacedDilemmaThisTurn(PlayerRel::You))"],
     );
-    refused(&format!(
-        "{}\nSVar:Faced:Count$YouFaceDilemmaThisTurn",
-        when("Phase | Phase$ End of Turn | CheckSVar$ Faced | SVarCompare$ GE2")
-    ));
+    says(
+        &format!(
+            "{}\nSVar:Faced:Count$YouFaceDilemmaThisTurn",
+            when("Phase | Phase$ End of Turn | CheckSVar$ Faced | SVarCompare$ GE2")
+        ),
+        &["&[TurnDeed::FaceDilemma]), op: AmountCmp::AtLeast, right: &Amount::Fixed(2)"],
+    );
 }
 
 #[test]

@@ -423,6 +423,7 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::DoesNotUntap
         | Modifier::MayChooseNotToUntap
         | Modifier::CantPhaseOut
+        | Modifier::CantPhaseIn
         | Modifier::Goaded
         | Modifier::UntapAtMost { .. }
         // A permission read as the attack is declared: whatever matches the
@@ -2611,6 +2612,7 @@ mod tests {
                 &const { baylee_cards_dsl::triggered!(baylee_cards_dsl::Trigger::ETB, &[]) },
             ),
             Modifier::CantPhaseOut,
+            Modifier::CantPhaseIn,
             Modifier::RollAdditionalDieIgnoreLowest,
             Modifier::Goaded,
             Modifier::MaxBlockers(1),
@@ -3045,7 +3047,7 @@ mod tests {
 
         assert_eq!(
             declared.len(),
-            366,
+            367,
             "read {} variants out of the declaration, which is not the enum",
             declared.len()
         );
@@ -3195,7 +3197,8 @@ mod tests {
         // change types, colours and abilities (+6 locking).
         // MustAttackSeats is a rule about attacking (+1 -> 262).
         // LoseAllCreatureTypes takes types away (+1 locking -> 102).
-        assert_eq!((locking, all.len() - locking), (102, 269));
+        // CantPhaseIn modifies a rule, as CantPhaseOut does (+1 -> 270).
+        assert_eq!((locking, all.len() - locking), (102, 270));
     }
 
     /// An `ObjectId` alone is not an identity: an id is stable for a whole

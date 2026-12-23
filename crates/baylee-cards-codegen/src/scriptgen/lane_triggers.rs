@@ -129,7 +129,7 @@ impl Tx<'_> {
 
     /// "If you faced a dilemma this turn", "if an opponent was dealt
     /// noncombat damage last turn". The script counts them, so only "at
-    /// least one" and "none" are the clause.
+    /// least one" and "none" are the clause; any other number is a count.
     pub(super) fn lane_triggers_condition(&self, var: &str, compare: &str) -> Option<String> {
         let count = self.svars.get(var.trim()).map_or(var, String::as_str);
         let holds = match count.trim() {

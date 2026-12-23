@@ -4314,6 +4314,11 @@ impl HeuristicAgent {
             {
                 0
             }
+            // What phased out in the same breath is gone, not away for a turn.
+            Modifier::CantPhaseIn => {
+                let first = objects.first().copied()?;
+                self.removal(view, first) - self.phase_out_worth(view, first)
+            }
             Modifier::CantPhaseOut => {
                 let first = objects.first().copied()?;
                 if !has(first, KeywordSet::PHASING) {

@@ -2800,13 +2800,17 @@ impl Tx<'_> {
         if let Some(cond) = self.all_match_share_color_condition(var, cmp) {
             return Some(cond);
         }
+        // Before the counts: "if you faced a dilemma this turn" asks whether, not
+        // how often.
+        if let Some(cond) = self.lane_triggers_condition(var, cmp) {
+            return Some(cond);
+        }
         self.svar_condition(var, cmp)
             .or_else(|| self.inline_valid_count_condition(var.trim(), cmp))
             .or_else(|| self.extra_svar_condition_clause(var, cmp))
             .or_else(|| self.inline_svar_condition(var, cmp))
             .or_else(|| self.wave16a_turn_scalar_condition(var, cmp))
             .or_else(|| self.player_count_condition(var, cmp))
-            .or_else(|| self.lane_triggers_condition(var, cmp))
     }
 
     fn all_match_share_color_condition(&mut self, var: &str, cmp: &str) -> Option<String> {

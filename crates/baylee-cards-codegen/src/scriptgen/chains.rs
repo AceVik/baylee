@@ -794,6 +794,10 @@ impl Tx<'_> {
             return self.lane_effects2_each_may(&p, sub.as_deref(), chain);
         }
         if api == "RepeatEach" {
+            if let Some(effect) = self.values_auras_to_players(&p) {
+                chain.effects.push(effect);
+                return self.chain_sub_ability(sub, chain);
+            }
             if let Some(effect) = self.for_each_captured(&p, chain) {
                 chain.effects.push(effect);
                 return self.chain_sub_ability(sub, chain);

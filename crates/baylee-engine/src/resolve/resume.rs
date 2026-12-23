@@ -1348,7 +1348,12 @@ pub(super) fn resume_inner(
                 // could not cover; this re-asks CR 119.4 all the same, and a
                 // card it refuses goes back rather than being kept for free.
                 if state.can_pay_life(res.controller, i32::from(life)) {
-                    state.change_life(res.controller, -i32::from(life), Cause::Cost);
+                    state.change_life_for(
+                        res.controller,
+                        res.controller,
+                        -i32::from(life),
+                        Cause::Cost,
+                    );
                 } else {
                     let _ = state.move_object(
                         card,
