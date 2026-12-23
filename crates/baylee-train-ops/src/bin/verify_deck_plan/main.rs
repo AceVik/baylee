@@ -29,6 +29,9 @@ struct Args {
     /// Require replay and a binding for each accepted neural input in every game.
     #[arg(long)]
     require_frames: bool,
+    /// Additionally check hand-cast and partner counts for all E11 games.
+    #[arg(long)]
+    require_casts: bool,
     #[command(flatten)]
     casts: CastRequirements,
     /// Additionally match all frame receipts to a frozen net.pt and graphs/ directory.
@@ -41,20 +44,23 @@ struct Args {
 
 #[derive(clap::Args)]
 struct CastRequirements {
-    /// Additionally check hand-cast and partner counts for all E11 games.
-    #[arg(long)]
-    require_casts: bool,
     /// Require cast coverage including mana-value triggers in every game.
     #[arg(long)]
     require_mana_casts: bool,
-    /// Additionally require same-menu matches and known alternatives.
+    /// Require counts for mana-value matches and known alternatives in the same menu.
     #[arg(long)]
     require_mana_menus: bool,
+    /// Require subtype bonus menu counts alongside mana-value menu counts in every game.
+    #[arg(long)]
+    require_subtype_menus: bool,
 }
 
-impl CastRequirements {
-    fn required(&self) -> bool {
-        self.require_casts || self.require_mana_casts || self.require_mana_menus
+impl Args {
+    fn requires_casts(&self) -> bool {
+        self.require_casts
+            || self.casts.require_mana_casts
+            || self.casts.require_mana_menus
+            || self.casts.require_subtype_menus
     }
 }
 
@@ -198,12 +204,13 @@ struct Evidence {
     totals: Counts,
     casts: Option<casts::Totals>,
     spread: casts::Spread,
+    subtype_spread: casts::Spread,
 }
 
 impl Evidence {
     fn check_casts(&self, args: &Args) -> Result<()> {
         ensure!(
-            !args.casts.required() || self.casts.is_some(),
+            !args.requires_casts() || self.casts.is_some(),
             "missing E11 cast coverage"
         );
         ensure!(
@@ -215,9 +222,17 @@ impl Evidence {
             "missing E11 mana-cast coverage"
         );
         ensure!(
-            !args.casts.require_mana_menus
+            !(args.casts.require_mana_menus || args.casts.require_subtype_menus)
                 || self.casts.as_ref().is_some_and(casts::Totals::has_menus),
             "missing E11 mana-cast menu coverage"
+        );
+        ensure!(
+            !args.casts.require_subtype_menus
+                || self
+                    .casts
+                    .as_ref()
+                    .is_some_and(casts::Totals::has_subtype_menus),
+            "missing E11 subtype bonus menu coverage"
         );
         Ok(())
     }
@@ -228,8 +243,8 @@ impl Evidence {
         rows: u32,
         encoder: &Value,
         require: bool,
-    ) -> Result<Option<casts::ManaCast>> {
-        let mut mana = None;
+    ) -> Result<(Option<casts::ManaCast>, Option<casts::SubtypeBonus>)> {
+        let mut game = (None, None);
         let exact = receipt.get("exact_record_sha256");
         let replay = receipt.get("replayed_e11_rows");
         let bound = receipt.get("e11_bindings").is_some();
@@ -271,8 +286,12 @@ impl Evidence {
                         prior.has_mana_cast() == value.get("mana_cast").is_some(),
                         "mixed mana-cast coverage"
                     );
+                    ensure!(
+                        prior.has_subtype_menus() == value.get("subtype_bonus").is_some(),
+                        "mixed subtype bonus coverage"
+                    );
                 }
-                mana = self
+                game = self
                     .casts
                     .get_or_insert_with(Default::default)
                     .add(value, rows)?;
@@ -282,7 +301,7 @@ impl Evidence {
             self.totals.single_groups += counts.single_groups;
         }
         self.mode = Some(mode);
-        Ok(mana)
+        Ok(game)
     }
 }
 
@@ -376,16 +395,19 @@ fn verify_rows(dir: &Path, trial: &Value, require: bool) -> Result<(usize, u64, 
                 let input = BufReader::new(File::open(dir.join(&file))?);
                 let count =
                     check_file(input, &header, game, &registered).with_context(|| file.clone())?;
-                if let Some(mana) = evidence
+                let (mana, subtype) = evidence
                     .add(
                         &game["plan_probe"]["trace"],
                         count,
                         &cmp["model"]["identity"]["encoder_version"],
                         require,
                     )
-                    .with_context(|| file)?
-                {
+                    .with_context(|| file)?;
+                if let Some(mana) = mana {
                     evidence.spread.note(table, mana);
+                }
+                if let Some(subtype) = subtype {
+                    evidence.subtype_spread.note_subtype(table, subtype);
                 }
                 games += 1;
                 decisions += u64::from(count);
@@ -401,7 +423,7 @@ fn verify(args: &Args) -> Result<(usize, u64, Evidence)> {
     check_trial(&trial)?;
     let require = args.require_replay
         || args.require_frames
-        || args.casts.required()
+        || args.requires_casts()
         || args.frozen_root.is_some();
     let (games, decisions, evidence) = verify_rows(&args.trial, &trial, require)?;
     evidence.check_casts(args)?;
@@ -483,6 +505,9 @@ fn main() -> Result<()> {
         );
         if casts.has_mana_cast() {
             evidence.spread.report(&casts);
+        }
+        if casts.has_subtype_menus() {
+            evidence.subtype_spread.report_subtype();
         }
     }
     if args.frozen_root.is_some() {

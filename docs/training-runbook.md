@@ -1621,11 +1621,23 @@ For E11 the `subtype_bonus` link describes this printed interaction with
 an owned, controlled source. Count recognized partner copies and matching
 copies in `lord_counts`. A creature with no abilities is a known miss.
 Leave unsupported abilities masked. Replay verifies the ordered rows in
-memory and keeps the existing receipt and trigger counts unchanged.
+memory and keeps the existing trigger counts unchanged.
 In the Rust scenarios Elvish Archdruid gives Cylian Elf +1/+1. Grizzly
 Bears and Sylvok Explorer receive no bonus, even though the Explorer
 shares Druid with the source. Returning the Archdruid to hand restores
 the Elf's original size in that turn, with no change in counters.
+
+For new trials pass `--require-subtype-menus` to `verify_deck_plan`.
+This also requires the frame and mana menu checks. In the new per-game
+`e11_cast_coverage.subtype_bonus` section, count a menu once if a legal
+creature cast matches. Count a contrast only if a different legal cast
+in that menu misses against the same source and has zero recognized
+matches across all sources. A miss against an unrelated permanent alone
+cannot establish this. Count copies, casts, menus, games and distinct
+tables separately. The verifier checks the public denominators. Only
+the producer can check the identity of the common source in replay.
+Older trials remain readable with their original flags. Mixing receipt
+versions in a trial is an error.
 
 The separate artifact probe covers pure artifacts with fixed mana costs.
 Its counts stay outside the creature totals. In the frozen E11 test,
