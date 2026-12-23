@@ -49,7 +49,7 @@ card!(
                     targets: None,
                     remember: TriggerRemember::EventObject,
                     effects: &[Effect::SacrificeObject {
-                        target: TargetSpec::EventObject,
+                        target: TargetSpec::EventObject
                     }]
                 }
             ],

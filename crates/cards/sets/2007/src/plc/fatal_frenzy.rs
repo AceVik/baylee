@@ -26,7 +26,7 @@ card!(
             },
             Effect::AtNextEndStep {
                 effects: &[Effect::SacrificeObject {
-                    target: TargetSpec::EventObject,
+                    target: TargetSpec::EventObject
                 }]
             }
         ],

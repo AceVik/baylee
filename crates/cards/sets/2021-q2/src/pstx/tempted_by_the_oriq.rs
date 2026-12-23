@@ -15,7 +15,7 @@ card!(
     oracle_id = "304450b0-bde6-4d69-bcaf-fb9b9bae2e4b",
     scryfall_id = "c23e64f9-531e-4735-9960-b0a76b32c340",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Tempted by the Oriq",
         mana_cost = mana!("{1}{U}{U}{U}"),

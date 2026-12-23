@@ -69,7 +69,7 @@ card!(
                             filter: &COND1
                         },
                         then: &[Effect::SacrificeObject {
-                            target: TargetSpec::EventObject,
+                            target: TargetSpec::EventObject
                         }],
                         otherwise: &[]
                     }]
