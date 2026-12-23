@@ -1261,7 +1261,9 @@ impl Tx<'_> {
             "CounterRemoved" => Self::wave29_modal_mana_counter_removed_trigger(p, zoned)
                 .or_else(|| self.lane_removed_event(mode, p)),
             "CounterRemovedOnce" | "BecomesCrewed" | "Foretell" | "Fight" | "LifeLostAll"
-            | "ExcessDamage" | "ExcessDamageAll" => self.lane_removed_event(mode, p),
+            | "ExcessDamage" | "ExcessDamageAll" | "AbilityTriggered" | "AbilityResolves" => {
+                self.lane_removed_event(mode, p)
+            }
             "PhaseIn" => self.phase_trigger(p, false),
             "PhaseOut" => self.phase_trigger(p, true),
             "FlippedCoin" => self.flipped_coin_trigger(p),

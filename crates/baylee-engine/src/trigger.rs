@@ -815,6 +815,16 @@ fn cast_mana_value(state: &GameState, entry: &crate::event::JournalEntry) -> Opt
                     .map_or_else(|| chars.mana_cost.with_x(spell.x_value).cmc(), u32::from),
             )
         }
+        // The Saga is sacrificed before the ability about it resolves.
+        GameEvent::Performed {
+            action:
+                baylee_cards_dsl::KeywordAction::FinalChapterTrigger
+                | baylee_cards_dsl::KeywordAction::FinalChapterResolve,
+            object: Some(saga),
+            ..
+        } => state
+            .source_object(*saga)
+            .map(|o| o.characteristics().mana_value()),
         GameEvent::CreatureExploited { exploited, .. } => {
             let obj = entry
                 .departure

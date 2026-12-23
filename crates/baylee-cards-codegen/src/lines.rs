@@ -806,6 +806,8 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
             | baylee_cards_dsl::KeywordAction::BecomeCrewedFirst => &["crewed"],
             baylee_cards_dsl::KeywordAction::Foretell => &["foretell"],
             baylee_cards_dsl::KeywordAction::Fight => &["fights"],
+            baylee_cards_dsl::KeywordAction::FinalChapterTrigger
+            | baylee_cards_dsl::KeywordAction::FinalChapterResolve => &["final chapter"],
         },
         T::CounterPut { .. } => &["counter"],
         T::CardsMilled { .. } => &["mill"],

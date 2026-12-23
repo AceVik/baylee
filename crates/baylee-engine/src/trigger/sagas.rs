@@ -5,8 +5,10 @@ use crate::event::{GameEvent, JournalEntry};
 use crate::object::Status;
 use crate::state::{CardLookup, GameState};
 use crate::zone::Zone;
-use baylee_cards_dsl::{AbilityDef, CounterKind, KeywordSet, TriggerEventKind};
-use baylee_core::ids::DamageSourceRef;
+use baylee_cards_dsl::{
+    AbilityDef, CounterKind, KeywordAction, KeywordSet, Trigger, TriggerEventKind,
+};
+use baylee_core::ids::{DamageSourceRef, ObjectId};
 
 pub(super) fn collect(
     state: &GameState,
@@ -54,6 +56,15 @@ pub(super) fn collect(
             source,
             Some(entry),
         );
+        // Where a card asks for the final chapter, its trigger says that it
+        // is one: an ability can stand for several chapters.
+        let final_chapter = final_chapter_is_watched(state).then(|| {
+            let chapters = abilities.abilities.iter();
+            chapters
+                .map(AbilityDef::max_saga_chapter)
+                .max()
+                .unwrap_or(0)
+        });
         for (index, ability) in abilities.abilities.iter().enumerate() {
             let chapters = ability.saga_chapters();
             if chapters.is_empty() {
@@ -93,16 +104,63 @@ pub(super) fn collect(
                     continue;
                 }
                 for _ in 0..times {
-                    triggers.push(saga_trigger(
+                    let mut trigger = saga_trigger(
                         source,
                         version,
                         index as u32,
                         &abilities,
                         text,
                         once_per_turn,
-                    ));
+                    );
+                    if final_chapter == Some(chapter) {
+                        trigger.event_amount = Some(u32::from(chapter));
+                    }
+                    triggers.push(trigger);
                 }
             }
+        }
+    }
+}
+
+fn final_chapter_is_watched(state: &GameState) -> bool {
+    state.has_trigger_observer(|trigger| {
+        matches!(
+            trigger,
+            Trigger::Performs {
+                action: KeywordAction::FinalChapterTrigger | KeywordAction::FinalChapterResolve,
+                ..
+            }
+        )
+    })
+}
+
+impl GameState {
+    /// Journals that the final chapter ability `ability` on the stack did
+    /// what `action` says, if it is one ([`collect`] marks it).
+    pub(crate) fn note_final_chapter(&mut self, ability: ObjectId, action: KeywordAction) {
+        use crate::object::Rider;
+        let Some(object) = self.object(ability) else {
+            return;
+        };
+        let mark = |rider: &Rider| matches!(rider, Rider::EventAmount(_));
+        let Some(loc) = object.ability.filter(|_| object.riders.iter().any(mark)) else {
+            return;
+        };
+        let is_chapter = object.own_abilities.as_ref().is_some_and(|list| {
+            crate::copiable_abilities::AbilityDefs::from(list)
+                .get(loc.index as usize)
+                .is_some_and(AbilityDef::is_saga_chapter)
+        });
+        let version = object.riders.iter().find_map(|rider| match rider {
+            Rider::CounterSourceVersion(version) => Some(*version),
+            _ => None,
+        });
+        if let Some(version) = version.filter(|_| is_chapter) {
+            let saga = DamageSourceRef {
+                object: loc.source,
+                version,
+            };
+            self.note_performed(action, object.controller, Some(saga));
         }
     }
 }

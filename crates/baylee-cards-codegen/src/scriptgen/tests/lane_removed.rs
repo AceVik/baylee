@@ -122,6 +122,34 @@ fn cards_leaving_two_zones_at_one_time_are_heard_once() {
 }
 
 #[test]
+fn final_chapters_trigger_and_resolve() {
+    says(
+        &when(
+            "AbilityTriggered | ValidMode$ CounterAdded | ValidSource$ Saga.YouCtrl | \
+             ValidSpellAbility$ Triggered.LastChapter",
+        ),
+        &["Trigger::Performs { action: KeywordAction::FinalChapterTrigger, who: PlayerRel::EachPlayer"],
+    );
+    says(
+        "Name:Test Bard\nManaCost:2\nTypes:Creature Bard\nPT:2/2\n\
+         T:Mode$ AbilityResolves | ValidSource$ Saga.YouCtrl | \
+         ValidSpellAbility$ Triggered.LastChapter | TriggerZones$ Battlefield | Execute$ Life\n\
+         SVar:Life:DB$ GainLife | Defined$ You | LifeAmount$ X\n\
+         SVar:X:TriggeredSpellAbility$CardManaCost",
+        &[
+            "action: KeywordAction::FinalChapterResolve",
+            "Effect::GainLife { amount: Amount::EventManaValue }",
+        ],
+    );
+    refused(&when(
+        "AbilityTriggered | ValidMode$ ChangesZone | ValidDestination$ Battlefield",
+    ));
+    refused(&when(
+        "AbilityResolves | ValidSource$ Saga.YouCtrl | ValidSpellAbility$ Triggered.Chapter",
+    ));
+}
+
+#[test]
 fn deeds_are_heard_of_whom_the_script_names() {
     for (event, needle) in [
         (

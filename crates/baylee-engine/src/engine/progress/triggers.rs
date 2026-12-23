@@ -370,6 +370,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             }
             object.target_req = bound;
         }
+        self.state
+            .note_final_chapter(top, baylee_cards_dsl::KeywordAction::FinalChapterTrigger);
     }
 
     /// Bind an attack's defending player while the declaration is still

@@ -2133,6 +2133,11 @@ pub enum KeywordAction {
     Foretell,
     /// A creature fights (CR 701.14), each of the two for itself.
     Fight,
+    /// The final chapter ability of a Saga (CR 715.2d) triggers: the chapter
+    /// with the greatest number. The Saga is the object.
+    FinalChapterTrigger,
+    /// It resolves.
+    FinalChapterResolve,
 }
 
 /// What kind of stack object must do the targeting for [`Trigger::BecomesTargetEx`].

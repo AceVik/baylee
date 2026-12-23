@@ -1095,6 +1095,8 @@ impl Tx<'_> {
                     | "TriggeredSpellAbility$CardManaCostLKI"
                     | "TriggeredSpellAbility$CardManaCost"
             ) && self.trigger_mode.as_deref() == Some("SpellCast"))
+                || (def == "TriggeredSpellAbility$CardManaCost"
+                    && self.trigger_mode.as_deref() == Some("AbilityResolves"))
                 || (matches!(
                     def,
                     "TriggeredCard$CardManaCost"

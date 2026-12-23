@@ -1,6 +1,6 @@
 //! Triggers about counters that come off a permanent, life lost at one time,
-//! excess damage, a Vehicle that becomes crewed, a card that is foretold and a creature that
-//! fights.
+//! excess damage, final chapters, a Vehicle that becomes crewed, a card that is
+//! foretold and a creature that fights.
 
 use super::{Params, Tx, counter_kind};
 
@@ -50,10 +50,35 @@ impl Tx<'_> {
                     "Trigger::ExcessDamage {{ to: {to}, combat: {combat}, together: {together} }}"
                 ))
             }
+            "AbilityTriggered" | "AbilityResolves" => self.final_chapter_trigger(mode, p),
             "Foretell" => self.done_by_player("Foretell", p),
             "Fight" => self.done_by_permanent("Fight", "ValidCard", p),
             other => self.deny(format!("trigger mode `{other}`")),
         }
+    }
+
+    /// "Whenever the final chapter ability of a Saga you control resolves"
+    /// and "whenever the final chapter of a Saga you control triggers".
+    /// Which event made another ability trigger is not kept.
+    fn final_chapter_trigger(&mut self, mode: &str, p: &mut Params) -> Option<String> {
+        let which = p.take("ValidSpellAbility").unwrap_or_default();
+        let resolves = mode == "AbilityResolves";
+        let is_final = match which.as_str() {
+            "Triggered.LastChapter" => {
+                resolves || p.take("ValidMode").as_deref() == Some("CounterAdded")
+            }
+            "Ability.LastChapter" => resolves,
+            _ => false,
+        };
+        if !is_final {
+            return self.deny(format!("trigger mode `{mode}`"));
+        }
+        let action = if resolves {
+            "FinalChapterResolve"
+        } else {
+            "FinalChapterTrigger"
+        };
+        self.done_by_permanent(action, "ValidSource", p)
     }
 
     /// "Whenever one or more loyalty counters are removed from this" and,

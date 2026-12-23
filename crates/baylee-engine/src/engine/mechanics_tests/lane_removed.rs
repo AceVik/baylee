@@ -8,7 +8,7 @@ use baylee_cards_dsl::{
     Amount, CounterKind, Filter, KeywordAction, Modifier, PlayerRel, TargetSlot, TargetSpec,
     Trigger, ZoneRef, activated, crew, static_ability, triggered,
 };
-use baylee_core::generated::subtypes::artifact;
+use baylee_core::generated::subtypes::{artifact, enchantment};
 use baylee_core::ids::Defender;
 
 const WALKER: u32 = 99_790;
@@ -520,4 +520,69 @@ fn cards_exiled_from_two_zones_at_one_time_are_one_event() {
     assert_eq!(exile(&mut engine, &[held]), [0, 0], "from the hand");
     assert_eq!(exile(&mut engine, &[library[0], mine]), [1, 1]);
     assert_eq!(exile(&mut engine, &[library[1]]), [1, 1], "not my card");
+}
+
+#[test]
+fn a_final_chapter_triggers_and_resolves_once_and_no_other_does() {
+    const SAGA: u32 = 99_796;
+    static SAGAS: Filter = Filter::HasSubtype(enchantment::SAGA);
+    static WATCHES: &[AbilityDef] = &[
+        performs(KeywordAction::FinalChapterTrigger, &SAGAS),
+        triggered!(
+            Trigger::Performs {
+                action: KeywordAction::FinalChapterResolve,
+                who: PlayerRel::EachPlayer,
+                filter: &SAGAS,
+            },
+            &[Effect::GainLife {
+                amount: Amount::EventManaValue,
+            }],
+        ),
+    ];
+    // The second ability stands for the last two chapters.
+    static CHAPTERS: &[AbilityDef] = &[
+        saga_chapter!([1], &[Effect::gain_life(0)]),
+        saga_chapter!([2, 3], &[Effect::gain_life(0)]),
+    ];
+    let mut engine = bench_now(
+        99_797,
+        vec![
+            card(
+                WATCH,
+                face("Watcher", "{2}", TypeSet::ENCHANTMENT),
+                KeywordSet::EMPTY,
+                WATCHES,
+            ),
+            card(
+                SAGA,
+                FaceDef {
+                    subtypes: &[enchantment::SAGA],
+                    ..face("Test saga", "{5}", TypeSet::ENCHANTMENT)
+                },
+                KeywordSet::EMPTY,
+                CHAPTERS,
+            ),
+        ],
+        [Seat::with(&[WATCH, SAGA]), Seat::default()],
+    );
+    let watch = the(&engine, ZoneLocation::Battlefield, WATCH);
+    let saga = the(&engine, ZoneLocation::Battlefield, SAGA);
+    let lore = |engine: &Bench| {
+        let saga = engine.state().object(saga).expect("the Saga");
+        saga.counters.get(CounterKind::Lore)
+    };
+    to_main(&mut engine, me());
+    settle(&mut engine, me());
+    let began = lore(&engine);
+    assert!(began < 3, "the last chapter is still to come: {began}");
+    assert_eq!(fired(&engine, watch), [0, 0]);
+    for next in began + 1..=3 {
+        to_main(&mut engine, them());
+        to_main(&mut engine, me());
+        settle(&mut engine, me());
+        let told = usize::from(next == 3);
+        assert_eq!(fired(&engine, watch), [told, told], "chapter {next}");
+    }
+    assert!(objects(&engine, ZoneLocation::Battlefield, SAGA).is_empty());
+    assert_eq!(life(&engine, me()), 25);
 }

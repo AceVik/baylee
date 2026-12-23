@@ -11289,6 +11289,11 @@ impl Tx<'_> {
             {
                 "Amount::EventManaValue".to_string()
             }
+            "TriggeredSpellAbility$CardManaCost"
+                if self.trigger_mode.as_deref() == Some("AbilityResolves") =>
+            {
+                "Amount::EventManaValue".to_string()
+            }
             "TriggeredExploited$CardPower" | "TriggeredExploitedLKICopy$CardPower"
                 if self.trigger_mode.as_deref() == Some("Exploited") =>
             {
