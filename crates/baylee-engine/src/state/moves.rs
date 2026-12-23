@@ -1671,6 +1671,16 @@ impl GameState {
             },
             departure,
         );
+        if from_zone == Zone::Library
+            && to.zone() == Zone::Exile
+            && self.per_turn.library_exiles.0.tracked
+            && let Some(exiler) = active_exiler
+            && let Some(card) = self.source_identity(id)
+        {
+            let seq = self.journal.last_seq();
+            let exiles = &mut self.per_turn.library_exiles.0;
+            exiles.items.push((seq, exiler, card));
+        }
         if from_zone != Zone::Battlefield {
             self.record_attachment(id);
         }

@@ -1234,6 +1234,20 @@ impl GameState {
             h.u16(1064);
             self.per_turn.deeds.items.as_slice().hash(h);
         }
+        // Lane "effects2": empty once triggers have been looked for.
+        let exiles = &self.per_turn.library_exiles.0;
+        if exiles.tracked && !exiles.items.is_empty() {
+            h.u16(827);
+            h.usize(exiles.items.len());
+            for (_, by, card) in &exiles.items {
+                h.u8(by.get());
+                h.u32(position(card.object));
+                h.u8(moves_since(
+                    self.object_or_departed(card.object),
+                    card.version,
+                ));
+            }
+        }
         if self.first_spells.tracked && !self.first_spells.items.is_empty() {
             h.u16(1065);
             h.usize(self.first_spells.items.len());

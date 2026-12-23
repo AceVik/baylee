@@ -555,10 +555,11 @@ pub enum Modifier {
     /// written with a number in it, and two such effects do not add up:
     /// the lowest limit wins, which is what "can't" means (CR 101.2).
     ///
-    /// Not covered, and the sentence CR 121.2b spends its second half on: a
-    /// player under this limit also cannot *choose* to draw more, nor pay a
-    /// cost that draws more. This engine offers no such choice and prints no
-    /// such cost today.
+    /// The second half of CR 121.2b: a player under this limit cannot
+    /// *choose* to draw more than is left of it. "You may draw two cards" is
+    /// not asked, and "up to three" offers no more than the limit leaves
+    /// (from rules revision 6 on). Nor can they pay a cost that draws more;
+    /// no cost here draws.
     DrawLimitPerTurn {
         /// Whose draws are limited, relative to the effect's controller.
         who: crate::effect::PlayerRel,

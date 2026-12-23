@@ -5,7 +5,6 @@
 
 use super::event_groups;
 use crate::event::{Cause, GameEvent, JournalEntry};
-use crate::object::Rider;
 use crate::state::GameState;
 use crate::zone::Zone;
 use baylee_cards_dsl::PlayerRel;
@@ -13,11 +12,12 @@ use baylee_core::ids::{DamageSourceRef, ObjectId, PlayerId};
 
 /// The cards of one player that were exiled from a library together with the
 /// one `event` is about, by an effect of a player `by` names; only on the
-/// first of them. Together is what every other "one or more" trigger means by it
-/// ([`event_groups::breaks_zone_run`]): two instructions of one resolution
-/// with nothing between them are taken as one. Who exiled a card is written on it as it moves
-/// ([`Rider::ExiledBy`]), so one that has left exile again since is not told
-/// apart from any other and is not among them.
+/// first of them. Together is what every other "one or more" trigger means by
+/// it ([`event_groups::breaks_zone_run`]): two instructions of one resolution
+/// with nothing between them are taken as one. Who exiled a card was noted as
+/// it moved (`PerTurn::library_exiles`), so one that has left exile again
+/// since, cast or put into a hand by the same resolution, is among them as the
+/// card it was in exile.
 pub(super) fn exiled_from_library(
     event: &GameEvent,
     batch: &[JournalEntry],
@@ -29,27 +29,31 @@ pub(super) fn exiled_from_library(
 ) -> Option<Vec<DamageSourceRef>> {
     let by = crate::eval::players_for_source(by, state, you, Some(source))?;
     let whose = crate::eval::players_for_source(whose, state, you, Some(source))?;
-    let exiled = |event: &GameEvent| match *event {
-        GameEvent::ZoneChanged {
+    let exiled = |entry: &JournalEntry| {
+        let GameEvent::ZoneChanged {
             object,
             from: Zone::Library,
             to: Zone::Exile,
             cause,
             ..
-        } if cause != Cause::Cost => state.object(object).filter(|card| {
-            card.zone == Zone::Exile
-                && whose.contains(&card.owner)
-                && card
-                    .riders
-                    .iter()
-                    .any(|rider| matches!(rider, Rider::ExiledBy(player) if by.contains(player)))
-        }),
-        _ => None,
+        } = entry.event
+        else {
+            return None;
+        };
+        let owner = state.object(object)?.owner;
+        let noted = &state.per_turn.library_exiles.0.items;
+        let &(_, exiler, card) = noted.iter().find(|(seq, ..)| *seq == entry.seq)?;
+        (cause != Cause::Cost && whose.contains(&owner) && by.contains(&exiler))
+            .then_some((owner, card))
     };
-    let owner = exiled(event)?.owner;
     let at = event_groups::index_of_event(event, batch)?;
+    let (owner, _) = exiled(&batch[at])?;
     let together = |entry: &&JournalEntry| !event_groups::breaks_zone_run(&entry.event);
-    let of_owner = |entry: &JournalEntry| exiled(&entry.event).filter(|card| card.owner == owner);
+    let of_owner = |entry: &JournalEntry| {
+        exiled(entry)
+            .filter(|(whose, _)| *whose == owner)
+            .map(|(_, card)| card)
+    };
     if batch[..at]
         .iter()
         .rev()
@@ -63,10 +67,6 @@ pub(super) fn exiled_from_library(
             .iter()
             .take_while(together)
             .filter_map(of_owner)
-            .map(|card| DamageSourceRef {
-                object: card.id,
-                version: card.version,
-            })
             .collect(),
     )
 }

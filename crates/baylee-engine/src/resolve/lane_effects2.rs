@@ -3,8 +3,8 @@
 //! [`Effect::CaptureAffected`](baylee_cards_dsl::Effect::CaptureAffected)
 //! around the step, and a restriction for a player's next turn.
 
-use baylee_cards_dsl::{Duration, Filter, Modifier, PlayerRel, TargetSpec};
-use baylee_core::ids::{DamageSourceRef, EffectId, ObjectId, SeatSet, TargetRef};
+use baylee_cards_dsl::{Amount, Duration, Effect, Filter, Modifier, PlayerRel, TargetSpec};
+use baylee_core::ids::{DamageSourceRef, EffectId, ObjectId, PlayerId, SeatSet, TargetRef};
 use smallvec::SmallVec;
 
 use super::remembered::{CaptureFrame, CapturePhase};
@@ -184,18 +184,95 @@ pub(super) fn grant_found_permission(
     }
 }
 
+/// How many more cards `player` may draw this turn; `None` without a limit.
+fn draws_left(state: &GameState, player: PlayerId) -> Option<u32> {
+    let limit = state.draw_limit(player)?;
+    let drawn = state.per_turn.draws.get(usize::from(player.get()));
+    Some(limit.saturating_sub(drawn.copied().unwrap_or(0)))
+}
+
+/// Whether `player` may choose to draw `number` cards now: an instruction to
+/// draw is carried out as far as a limit lets it, but nobody chooses to draw
+/// more than that (CR 121.2b, 121.3).
+pub(super) fn may_choose_to_draw(state: &GameState, player: PlayerId, number: u32) -> bool {
+    draws_left(state, player).is_none_or(|left| number <= left)
+}
+
+/// The number in `draw`, if that is `player` drawing cards and nobody else.
+fn own_draw(
+    state: &GameState,
+    res: &Resolution,
+    player: PlayerId,
+    draw: &Effect,
+) -> Option<Amount> {
+    match *draw {
+        Effect::DrawCards { amount } if player == res.controller => Some(amount),
+        Effect::DrawCardsFor { amount, who }
+            if players_of(who, state, res.controller, res) == [player] =>
+        {
+            Some(amount)
+        }
+        _ => None,
+    }
+}
+
+/// Whether "`player` may …" can be offered as far as drawing goes: it begins
+/// with a draw of theirs that they may choose, or with something else.
+pub(super) fn draw_can_be_offered(
+    state: &GameState,
+    res: &Resolution,
+    player: PlayerId,
+    offer: &[Effect],
+) -> bool {
+    // COMPAT(rules_revision 6): below it a player under a limit was asked all
+    // the same, and a yes drew what the limit left.
+    if state.rules_revision < 6 {
+        return true;
+    }
+    match offer.first() {
+        Some(Effect::CaptureAffected { first, .. } | Effect::Sequence(first)) => {
+            draw_can_be_offered(state, res, player, first)
+        }
+        Some(draw) => own_draw(state, res, player, draw).is_none_or(|amount| {
+            let number = super::amount_for_player(&amount, state, res.controller, res, player);
+            may_choose_to_draw(state, player, number)
+        }),
+        None => true,
+    }
+}
+
+/// The most `player` may choose of `max` where the number chosen is how many
+/// cards they draw ("may draw up to three cards").
+pub(super) fn most_to_draw(
+    state: &GameState,
+    res: &Resolution,
+    player: PlayerId,
+    max: u32,
+    then: &[Effect],
+) -> u32 {
+    // COMPAT(rules_revision 6): below it the choice went past a limit, and the
+    // cards beyond it were not drawn.
+    let draws = state.rules_revision >= 6
+        && then.first().is_some_and(|draw| {
+            own_draw(state, res, player, draw) == Some(Amount::ResolutionChosenNumber)
+        });
+    match draws_left(state, player) {
+        Some(left) if draws => max.min(left),
+        _ => max,
+    }
+}
+
 /// Carries an answer out as its resolution would have gone on: what it exiles
 /// is exiled by the controller of the spell or ability, as [`super::run`] says
 /// of the steps nobody is asked about.
-///
-/// `COMPAT(rules_revision 6)`: below it a card exiled right after an answer (a
-/// library that was searched for it) was exiled by nobody.
 pub(super) fn answered(
     state: &mut GameState,
     res: &mut Resolution,
     go_on: impl FnOnce(&mut GameState, &mut Resolution) -> super::Flow,
 ) -> super::Flow {
     let before = state.active_exiler;
+    // COMPAT(rules_revision 6): below it a card exiled right after an answer (a
+    // library that was searched for it) was exiled by nobody.
     if state.rules_revision >= 6 {
         state.active_exiler = Some(res.controller);
     }

@@ -1437,7 +1437,9 @@ pub(super) fn exec_choice(
                 }
                 _ => you,
             };
-            if !may_clause_possible(state, res, effects) {
+            if !may_clause_possible(state, res, effects)
+                || !lane_effects2::draw_can_be_offered(state, res, player, effects)
+            {
                 return None;
             }
             res.awaiting = Some(AwaitingOp::MayDo {
@@ -1539,6 +1541,7 @@ pub(super) fn exec_choice(
                 });
             if key.is_some_and(|key| state.once_each_turn_taken(key, you))
                 || !may_clause_possible(state, res, effects)
+                || !lane_effects2::draw_can_be_offered(state, res, you, effects)
             {
                 return None;
             }

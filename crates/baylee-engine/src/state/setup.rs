@@ -598,6 +598,7 @@ impl GameState {
         self.last_turn_attacked_players.tracked |= reads_last_turn_attacked;
         self.per_turn.dilemmas_faced.0.tracked |= super::reads::card_reads_dilemmas(def);
         self.per_turn.deeds.tracked |= super::reads::card_reads_deeds(def);
+        self.per_turn.library_exiles.0.tracked |= super::reads::card_reads_library_exiles(def);
         self.first_spells.tracked |= super::reads::card_reads_first_spell_of_game(def);
         let base = self.card_base(def, entry.card);
         let card = CardRef {
@@ -753,6 +754,7 @@ impl GameState {
         self.last_turn_attacked_players.tracked |= reads_last_turn_attacked;
         self.per_turn.dilemmas_faced.0.tracked |= super::reads::card_reads_dilemmas(def);
         self.per_turn.deeds.tracked |= super::reads::card_reads_deeds(def);
+        self.per_turn.library_exiles.0.tracked |= super::reads::card_reads_library_exiles(def);
         self.first_spells.tracked |= super::reads::card_reads_first_spell_of_game(def);
         Ok(def)
     }
