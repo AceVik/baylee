@@ -137,7 +137,7 @@ fn answer(more: &[&str], effective: Option<&str>) -> Answer {
     for (oracle_id, ruling) in List::compiled().iter() {
         let name = crate::banlists::card_of(oracle_id).1;
         match ruling {
-            Ruling::Banned { .. } => read.banned.push(Banned { name, group }),
+            Ruling::Banned { group } => read.banned.push(Banned { name, group }),
             Ruling::Trial { from, until } => read.trial.push(OnTrial {
                 name,
                 from: from.to_string(),
