@@ -2,7 +2,7 @@
 //! Other seats and forced answers still contribute to the passive history.
 use super::{fingerprint, row};
 use crate::Plan;
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use baylee_engine::choice::{ArrangePrompt, Pending};
 use baylee_train::convert4::{
     Asks4, DecisionProbe, ReplayCheck, SeatInput11, TeamHands, stream_game4_asking,
@@ -12,6 +12,19 @@ use std::borrow::Cow;
 use std::cell::RefCell;
 
 mod frames;
+
+#[derive(Default)]
+pub(super) struct Verified {
+    pub(super) counts: Counts,
+    pub(super) rows: Vec<serde_json::Value>,
+}
+
+struct Position {
+    input_n: u64,
+    seat_input: u32,
+    step_cursor: u32,
+    digest: Option<String>,
+}
 
 /// Count real conversion frames separately from input-only comparisons.
 #[derive(Clone, Copy, Default, serde::Serialize)]
@@ -101,18 +114,19 @@ impl Expected {
 
     fn advance(
         &self,
-        mut counts: Counts,
+        verified: &mut Verified,
         p: &SeatInput11<'_>,
         plan: &Plan,
-        forced: bool,
-    ) -> Result<Counts> {
+        position: Option<Position>,
+    ) -> Result<()> {
+        let counts = &mut verified.counts;
         let index = counts.total();
         let Some(expected) = self.rows.get(index as usize) else {
-            return Ok(counts);
+            return Ok(());
         };
         let seq = expected.seq;
         if p.decision_seq < seq {
-            return Ok(counts);
+            return Ok(());
         }
         if p.decision_seq != seq {
             return Err(Self::missing(expected));
@@ -123,13 +137,23 @@ impl Expected {
         );
         // Only reconstruct an omitted input when the live policy really
         // used the net at this sequence. Never manufacture a training frame.
-        let menu = if !forced {
+        let mut binding = serde_json::json!({
+            "ordinal":index, "seat":self.seat, "decision_seq":seq, "row_sha256":expected.hash
+        });
+        let menu = if let Some(pos) = position {
+            binding["kind"] = "converted".into();
+            binding["input_n"] = pos.input_n.into();
+            binding["seat_input"] = pos.seat_input.into();
+            binding["step_cursor"] = pos.step_cursor.into();
+            binding["frame_sha256"] = pos.digest.context("missing E11 probe digest")?.into();
             counts.converted += 1;
             Cow::Borrowed(p.cands)
         } else if expected.trigger_order {
+            binding["kind"] = "trigger_order".into();
             counts.trigger_orders += 1;
             Cow::Owned(order_menu(p)?)
         } else if expected.single_group {
+            binding["kind"] = "single_group".into();
             counts.single_groups += 1;
             Cow::Borrowed(p.cands)
         } else {
@@ -141,22 +165,24 @@ impl Expected {
             fingerprint(&actual)? == expected.hash,
             "E11 input mismatch at decision {seq}"
         );
-        Ok(counts)
+        verified.rows.push(binding);
+        Ok(())
     }
 
-    pub(super) fn verify(self, record: &[u8], plan: &Plan) -> Result<Counts> {
+    pub(super) fn verify(self, record: &[u8], plan: &Plan) -> Result<Verified> {
         ensure!(!self.rows.is_empty(), "no neural inputs to verify");
         let frames = frames::Frames::new(self.seat);
-        let progress = RefCell::new(Ok(Counts::default()));
-        let inspect = |p: &SeatInput11<'_>, forced| {
+        let progress = RefCell::new(Ok(Verified::default()));
+        let inspect = |p: &SeatInput11<'_>, position| {
             let mut result = progress.borrow_mut();
-            if let Ok(counts) = *result {
-                *result = self.advance(counts, p, plan, forced);
+            if let Ok(verified) = &mut *result
+                && let Err(error) = self.advance(verified, p, plan, position)
+            {
+                *result = Err(error);
             }
         };
         let emitted = |p: &DecisionProbe<'_>| {
-            frames.probe(p);
-            if p.seat_input.is_some() {
+            if let Some(seat_input) = p.seat_input {
                 inspect(
                     &SeatInput11 {
                         decision_seq: p.decision_seq,
@@ -166,7 +192,12 @@ impl Expected {
                         state: p.state,
                         cands: p.cands,
                     },
-                    false,
+                    Some(Position {
+                        input_n: p.input_n,
+                        seat_input,
+                        step_cursor: p.step_cursor,
+                        digest: frames.probe(p),
+                    }),
                 );
             }
         };
@@ -184,7 +215,7 @@ impl Expected {
             Asks4 {
                 value_only: true,
                 probe: Some(&emitted),
-                forced_probe: Some(&|p| inspect(p, true)),
+                forced_probe: Some(&|p| inspect(p, None)),
                 ..Default::default()
             },
             |step| frames.check(&step),
@@ -196,7 +227,7 @@ impl Expected {
             "E11 replay must be exact"
         );
         let checked = progress.into_inner()?;
-        if let Some(row) = self.rows.get(checked.total() as usize) {
+        if let Some(row) = self.rows.get(checked.counts.total() as usize) {
             return Err(Self::missing(row));
         }
         Ok(checked)
@@ -262,9 +293,17 @@ mod tests {
             });
             expected.verify(&record, &plan)
         };
-        let counts = verify(seat, seq, good.clone())?;
-        assert_eq!(counts.converted, 1);
-        assert_eq!(counts.total(), 1);
+        let verified = verify(seat, seq, good.clone())?;
+        assert_eq!(verified.counts.converted, 1);
+        assert_eq!(verified.counts.total(), 1);
+        assert_eq!(verified.rows.len(), 1);
+        let binding = &verified.rows[0];
+        assert_eq!(binding["kind"], "converted");
+        assert_eq!(binding["ordinal"], 0);
+        assert_eq!(binding["seat"], seat);
+        assert_eq!(binding["decision_seq"], seq);
+        assert_eq!(binding["row_sha256"], good);
+        assert_eq!(binding["frame_sha256"].as_str().unwrap().len(), 64);
         assert!(verify(seat ^ 1, seq, good.clone()).is_err());
         assert!(verify(seat, u64::MAX, good).is_err());
         assert!(verify(seat, seq, changed).is_err());

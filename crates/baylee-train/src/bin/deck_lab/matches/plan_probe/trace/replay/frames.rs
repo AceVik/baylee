@@ -90,10 +90,14 @@ impl Frames {
         }
     }
 
-    pub(super) fn probe(&self, p: &DecisionProbe<'_>) {
-        if p.seat == self.seat && p.seat_input.is_some() {
-            self.waiting.borrow_mut().push_back(probe_digest(p));
+    pub(super) fn probe(&self, p: &DecisionProbe<'_>) -> Option<String> {
+        if p.seat != self.seat || p.seat_input.is_none() {
+            return None;
         }
+        let expected = probe_digest(p);
+        let digest = expected.as_ref().ok().cloned();
+        self.waiting.borrow_mut().push_back(expected);
+        digest
     }
 
     pub(super) fn check(&self, step: &Step4) -> Result<(), String> {

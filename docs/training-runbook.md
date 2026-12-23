@@ -1529,9 +1529,9 @@ The converter buffers one step per seat. Match its output in seat order
 through the final flush, including a terminal decision. Compare the
 record input number, seat input index, frame cursor, seat, turn, source,
 encoded state, projected candidate fields, rule references, pairs and
-target with the pre-answer probe. This check stays in memory. It does
-not add labels or save private records. Earlier replay receipts with
-only aggregate counts cannot prove this comparison ran.
+target with the pre-answer probe. Only the digest of these data and the
+frame coordinates go into the report. It contains no new labels or
+private game records.
 
 The per-game `replayed_e11_rows` receipt separates converted decisions
 from strict neural choices that value-only conversion treats as forced.
@@ -1541,9 +1541,19 @@ training targets. The reader below requires all three counts to sum to
 the number of neural decisions in each game and checks that every game
 has an exact record digest. Keep these diagnostic games out of confirmation.
 
+Use `--require-frames` for new runs. The per-game `e11_bindings` receipt
+links each neural decision to the SHA-256 of its JSONL row without the
+newline. Only converted decisions have a frame digest and three strictly
+increasing indices. The other rows specify which forced choice was
+reconstructed. The reader checks the row bytes, order, seat, counts and
+the digest over the schema, trace digest, record digest and ordered rows.
+It cannot recompute the frame from a digest. The producer must check it
+during exact replay. For older reports with counts alone, use
+`--require-replay`. Do not mix the two receipt types in one trial.
+
 ```bash
 cargo run --locked -p baylee-train-ops --bin verify_deck_plan -- \
-  /absolute/replay-trial --baseline /absolute/summary-trial --require-replay
+  /absolute/replay-trial --baseline /absolute/summary-trial --require-frames
 ```
 
 The offline PyTorch module `deck_plan4.DeckPlanProjection` adds a learned

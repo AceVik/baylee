@@ -10,6 +10,7 @@ use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 
+mod frames;
 #[cfg(test)]
 mod tests;
 
@@ -23,6 +24,9 @@ struct Args {
     /// Require exact engine and E11 input replay receipts for every game.
     #[arg(long)]
     require_replay: bool,
+    /// Require replay and a binding for each accepted neural input in every game.
+    #[arg(long)]
+    require_frames: bool,
 }
 
 fn fingerprint(value: &Value) -> Result<String> {
@@ -61,6 +65,7 @@ fn check_file(
 ) -> Result<u32> {
     let probe = &game["plan_probe"];
     let receipt = &probe["trace"];
+    let mut bindings = frames::Bindings::read(receipt, header)?;
     let decisions = game["decisions"].as_u64().context("missing game length")?;
     let last_turn = game["turn"].as_u64().context("missing turn count")?;
     let mut digest = Sha256::new();
@@ -82,6 +87,9 @@ fn check_file(
         ensure!(line.ends_with(b"\n"), "torn trace row");
         digest.update(&line);
         let row: TraceRow = serde_json::from_slice(&line)?;
+        if let Some(bindings) = &mut bindings {
+            bindings.check(&row, &line[..line.len() - 1])?;
+        }
         ensure!(
             row.ordinal == rows
                 && last_seq.is_none_or(|n| n < row.decision_seq)
@@ -133,10 +141,13 @@ fn check_file(
         receipt["sha256"] == hex(&digest.finalize()),
         "trace SHA-256 differs"
     );
+    if let Some(bindings) = bindings {
+        bindings.finish(rows)?;
+    }
     Ok(rows)
 }
 
-#[derive(Default, Deserialize)]
+#[derive(Default, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 struct Counts {
     converted: u64,
@@ -144,9 +155,17 @@ struct Counts {
     single_groups: u64,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Trace,
+    Exact,
+    Replay,
+    Frames,
+}
+
 #[derive(Default)]
 struct Evidence {
-    mode: Option<(bool, bool)>,
+    mode: Option<Mode>,
     totals: Counts,
 }
 
@@ -154,7 +173,14 @@ impl Evidence {
     fn add(&mut self, receipt: &Value, rows: u32, encoder: &Value, require: bool) -> Result<()> {
         let exact = receipt.get("exact_record_sha256");
         let replay = receipt.get("replayed_e11_rows");
-        let mode = (exact.is_some(), replay.is_some());
+        let bound = receipt.get("e11_bindings").is_some();
+        let mode = match (exact.is_some(), replay.is_some(), bound) {
+            (false, false, false) => Mode::Trace,
+            (true, false, false) => Mode::Exact,
+            (true, true, false) => Mode::Replay,
+            (true, true, true) => Mode::Frames,
+            _ => anyhow::bail!("incomplete replay evidence"),
+        };
         ensure!(self.mode.is_none_or(|m| m == mode), "mixed replay evidence");
         ensure!(!require || replay.is_some(), "missing E11 replay receipt");
         if let Some(hash) = exact {
@@ -164,10 +190,7 @@ impl Evidence {
             );
         }
         if let Some(value) = replay {
-            ensure!(
-                exact.is_some() && *encoder == 11 && rows > 0,
-                "invalid E11 replay context"
-            );
+            ensure!(*encoder == 11 && rows > 0, "invalid E11 replay context");
             let counts: Counts = serde_json::from_value(value.clone())?;
             let sum = counts
                 .converted
@@ -338,15 +361,23 @@ fn normalize(trial: &mut Value) -> Result<()> {
 
 fn main() -> Result<()> {
     let args = Args::parse();
-    let (games, decisions, evidence) =
-        verify(&args.trial, args.baseline.as_deref(), args.require_replay)?;
+    let (games, decisions, evidence) = verify(
+        &args.trial,
+        args.baseline.as_deref(),
+        args.require_replay || args.require_frames,
+    )?;
+    let bound = evidence.mode == Some(Mode::Frames);
+    ensure!(!args.require_frames || bound, "missing E11 frame bindings");
     println!("Verified {games} games and {decisions} neural decision rows.");
-    if evidence.mode == Some((true, true)) {
+    if matches!(evidence.mode, Some(Mode::Replay | Mode::Frames)) {
         let counts = evidence.totals;
         println!(
             "Replay receipts report {} converted frames, {} trigger orders and {} single groups.",
             counts.converted, counts.trigger_orders, counts.single_groups
         );
+    }
+    if bound {
+        println!("Verified the trace and record bindings for all {decisions} rows.");
     }
     Ok(())
 }
