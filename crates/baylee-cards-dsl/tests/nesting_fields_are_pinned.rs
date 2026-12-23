@@ -133,7 +133,8 @@
 // ExtraTurnWith (`end_step`) adds one walker-tested body.
 // WhenPlayerLoses (`effects`) adds one walker-tested body.
 // MayDoElse (`then`, `otherwise`) adds two walker-tested bodies.
-const NESTING_FIELDS: usize = 160;
+// PlayerMayPayItsManaCostOr (`effect`) adds one walker-tested body.
+const NESTING_FIELDS: usize = 161;
 
 /// How many variants contain those fields.
 ///
@@ -246,7 +247,9 @@ const NESTING_FIELDS: usize = 160;
 /// `ExtraTurnWith` brings it to 138 (`a_ruled_extra_turn_is_visited`).
 /// `WhenPlayerLoses` brings it to 139 (`what_happens_when_a_player_loses_is_visited`).
 /// `MayDoElse` brings it to 140 (`both_optional_outcomes_are_visited`).
-const CARRYING_VARIANTS: usize = 140;
+/// `PlayerMayPayItsManaCostOr` brings it to 141
+/// (`what_an_unpaid_mana_cost_does_is_visited`).
+const CARRYING_VARIANTS: usize = 141;
 
 /// The floor under the reader itself.
 ///

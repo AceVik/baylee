@@ -160,7 +160,8 @@ fn contamination_eats_a_creature_or_goes() {
         assert_eq!(e.state().turn.active, P0);
         let (player, options) = lk::card_choice(&mut e);
         assert_eq!((player, options), (P0, vec![price]));
-        lk::choose(&mut e, if pays { &[price] } else { &[] });
+        let paid = [price];
+        lk::choose(&mut e, if pays { &paid } else { &[] });
         lk::settle(&mut e);
         let (creature, enchantment) = if pays {
             (Zone::Graveyard, Zone::Battlefield)

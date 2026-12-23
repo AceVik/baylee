@@ -180,7 +180,9 @@ pub(super) fn tap_destroys_or_locks(view: &PlayerView, object: &baylee_view::Pub
 /// (CR 106.12b: Contamination, Mana Reflection), as the engine works it out.
 /// A trigger's extra mana comes after it and stays what it is.
 fn tapped_instead(view: &PlayerView, object: &PublicObject, source: &mut Source) {
-    let agent = HeuristicAgent::new(crate::AIProfile::default());
+    // Built only where such a permanent is on the battlefield: this is asked
+    // of every source of every assessment.
+    let agent = std::cell::LazyCell::new(|| HeuristicAgent::new(crate::AIProfile::default()));
     let mut instead = Vec::new();
     for perm in &view.battlefield {
         for ability in active_abilities(perm) {
