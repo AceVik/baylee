@@ -747,9 +747,14 @@ fn a_search_known_from_before() -> Duel {
 #[test]
 fn a_search_lists_first_what_was_found_before_and_says_so() {
     use baylee_client_core::browser::ViewMode;
+    // A line of the sheet keeps its words in a span, a button in its text.
     let words = |app: &mut App| -> Vec<String> {
-        let mut texts = app.world_mut().query::<&Text>();
-        texts.iter(app.world()).map(|text| text.0.clone()).collect()
+        let mut texts = app.world_mut().query::<AnyOf<(&Text, &TextSpan)>>();
+        texts
+            .iter(app.world())
+            .filter_map(|(text, span)| text.map(|it| &it.0).or(span.map(|it| &it.0)))
+            .cloned()
+            .collect()
     };
     let heading = "often searched with flooded strand";
     for view in [ViewMode::Detailed, ViewMode::Large, ViewMode::Grid] {
