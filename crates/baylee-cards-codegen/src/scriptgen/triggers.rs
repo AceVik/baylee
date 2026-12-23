@@ -3478,6 +3478,7 @@ impl Tx<'_> {
         {
             cp.drop_prose();
             let random = self.lane_effects2_random_mode(&mut cp)?;
+            let at_random = !random.is_empty();
             let restriction = match cp.take("ChoiceRestriction").as_deref() {
                 None => random,
                 Some(_) if !random.is_empty() => {
@@ -3496,6 +3497,9 @@ impl Tx<'_> {
             };
             let up_to_one = Self::values_modal_trigger_up_to_one(&mut cp, &restriction);
             let several = self.several_trigger_modes(&mut cp, &choices, &trigger)?;
+            if at_random && !matches!(several, Choice::One) {
+                return self.deny("several modes at random".to_string());
+            }
             if let Some(key) = cp.first_key() {
                 return self.deny(format!("unclaimed parameter `Charm.{key}`"));
             }

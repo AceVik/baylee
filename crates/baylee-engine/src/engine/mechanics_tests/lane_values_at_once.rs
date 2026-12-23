@@ -45,9 +45,13 @@ static TOOLS: &[AbilityDef] = &[
             }],
         }]
     ),
-    // "It deals 1 damage to target creature. Then it deals 1 damage to that
-    // creature."
-    activated!(Cost::FREE, &[ONE, ONE], target = Some(THE_TARGET)),
+    // "It deals 1 damage to target creature. Draw a card. It deals 1 damage to
+    // that creature."
+    activated!(
+        Cost::FREE,
+        &[ONE, Effect::draw(1), ONE],
+        target = Some(THE_TARGET)
+    ),
     activated!(
         Cost::FREE,
         &[Effect::RepeatEachObject {
@@ -142,7 +146,7 @@ fn the_first_time_counts_everything_dealt_at_once() {
 fn two_sentences_are_two_times() {
     let mut engine = board(6, 921, &[TOOL, HERO]);
     let hit = after(&mut engine, TOOL, TWO_SENTENCES, Some(HERO));
-    assert_eq!(hit, (1, 0), "the first of them alone");
+    assert_eq!(hit, (1, 1), "the first of them alone");
     let marked = the(&engine, ZoneLocation::Battlefield, HERO);
     assert_eq!(engine.state().object(marked).unwrap().damage, 2);
 }
@@ -217,8 +221,7 @@ fn the_creature_turned_face_up_is_that_creature() {
             .apply(me(), PlayerAction::CastSpell { card: ox })
             .expect("castable face down");
         settle(&mut engine, me());
-        let object = engine.state.object_mut(ox).expect("on the battlefield");
-        object.status.insert(crate::object::Status::TAPPED);
+        engine.state.set_tapped(ox, true);
         engine.state.players[0]
             .mana_pool
             .add(baylee_core::mana::ManaColor::Green, 1);

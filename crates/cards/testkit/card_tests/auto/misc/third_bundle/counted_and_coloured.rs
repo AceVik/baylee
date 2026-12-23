@@ -30,7 +30,9 @@ fn soulless_one_counts_zombies_everywhere() {
     let one = lk::obj(&e, P0, index::SOULLESS_ONE);
     assert_eq!(pt(&e, one), (2, 2));
     lk::into_graveyard(&mut e, P1, zombies);
-    assert_eq!(pt(&e, one), (3, 3));
+    let theirs = lk::obj(&e, P1, zombies);
+    kill(&mut e, theirs);
+    assert_eq!(pt(&e, one), (3, 3), "itself and two cards");
 }
 
 /// Alloy Golem (INV #297): "As this creature enters, choose a color. This
@@ -106,6 +108,7 @@ fn timeless_witness_returns_a_card_twice() {
     assert_eq!(pt(&e, witness), (2, 1));
 
     kill(&mut e, witness);
+    lk::through_combat(&mut e);
     lk::float(&mut e, P0, &[(ManaColor::Green, 7)]);
     let Pending::Priority { legal, .. } = e.pending().clone() else {
         panic!("priority expected, got {:?}", e.pending());
@@ -130,6 +133,6 @@ fn timeless_witness_returns_a_card_twice() {
     let now = e.state().object(token).unwrap().characteristics();
     assert_eq!(now.colors, ColorSet::from_slice(&[Color::Black]));
     for subtype in [creature::ZOMBIE, creature::HUMAN, creature::SHAMAN] {
-        assert!(now.subtypes.contains(&subtype));
+        assert!(now.subtypes.contains(subtype));
     }
 }

@@ -233,6 +233,8 @@ pub mod coordinated_barrage;
 pub mod corpse_connoisseur;
 #[path = "shm/corrosive_mentor.rs"]
 pub mod corrosive_mentor;
+#[path = "shm/counterbore.rs"]
+pub mod counterbore;
 #[path = "ala/courier_s_capsule.rs"]
 pub mod courier_s_capsule;
 #[path = "ala/court_archers.rs"]
@@ -297,6 +299,8 @@ pub mod deglamer;
 pub mod deity_of_scars;
 #[path = "ala/demon_s_herald.rs"]
 pub mod demon_s_herald;
+#[path = "shm/deus_of_calamity.rs"]
+pub mod deus_of_calamity;
 #[path = "shm/devoted_druid.rs"]
 pub mod devoted_druid;
 #[path = "mor/dewdrop_spy.rs"]
@@ -337,6 +341,8 @@ pub mod dramatic_entrance;
 pub mod dream_fracture;
 #[path = "shm/dream_salvage.rs"]
 pub mod dream_salvage;
+#[path = "eve/dream_thief.rs"]
+pub mod dream_thief;
 #[path = "ala/dreg_reaver.rs"]
 pub mod dreg_reaver;
 #[path = "ala/dregscape_zombie.rs"]
@@ -363,6 +369,8 @@ pub mod dusk_urchins;
 pub mod duskdale_wurm;
 #[path = "mor/earthbrawn.rs"]
 pub mod earthbrawn;
+#[path = "mor/earwig_squad.rs"]
+pub mod earwig_squad;
 #[path = "eve/edge_of_the_divinity.rs"]
 pub mod edge_of_the_divinity;
 #[path = "shm/elemental_mastery.rs"]
@@ -487,6 +495,8 @@ pub mod ghastly_discovery;
 pub mod giantbaiting;
 #[path = "eve/gift_of_the_deity.rs"]
 pub mod gift_of_the_deity;
+#[path = "ala/gift_of_the_gargantuan.rs"]
+pub mod gift_of_the_gargantuan;
 #[path = "eve/gilder_bairn.rs"]
 pub mod gilder_bairn;
 #[path = "mor/gilt_leaf_archdruid.rs"]
@@ -593,6 +603,8 @@ pub mod hoof_skulkin;
 pub mod horde_of_boggarts;
 #[path = "mor/hostile_realm.rs"]
 pub mod hostile_realm;
+#[path = "eve/hotheaded_giant.rs"]
+pub mod hotheaded_giant;
 #[path = "shm/howl_of_the_night_pack.rs"]
 pub mod howl_of_the_night_pack;
 #[path = "shm/hungry_spriggan.rs"]
@@ -641,6 +653,8 @@ pub mod invincible_hymn;
 pub mod isleback_spawn;
 #[path = "eve/jawbone_skulkin.rs"]
 pub mod jawbone_skulkin;
+#[path = "shm/jaws_of_stone.rs"]
+pub mod jaws_of_stone;
 #[path = "ala/jhessian_infiltrator.rs"]
 pub mod jhessian_infiltrator;
 #[path = "ala/jhessian_lookout.rs"]
@@ -701,6 +715,8 @@ pub mod knollspine_invocation;
 pub mod kresh_the_bloodbraided;
 #[path = "shm/kulrath_knight.rs"]
 pub mod kulrath_knight;
+#[path = "mor/latchkey_faerie.rs"]
+pub mod latchkey_faerie;
 #[path = "mor/leaf_crowned_elder.rs"]
 pub mod leaf_crowned_elder;
 #[path = "shm/leech_bonder.rs"]
@@ -755,6 +771,8 @@ pub mod mass_calcify;
 pub mod master_of_etherium;
 #[path = "ala/mayael_the_anima.rs"]
 pub mod mayael_the_anima;
+#[path = "mor/meadowboon.rs"]
+pub mod meadowboon;
 #[path = "shm/medicine_runner.rs"]
 pub mod medicine_runner;
 #[path = "ala/memory_erosion.rs"]
@@ -805,6 +823,8 @@ pub mod monstrify;
 pub mod moonglove_changeling;
 #[path = "shm/moonring_island.rs"]
 pub mod moonring_island;
+#[path = "mor/morsel_theft.rs"]
+pub mod morsel_theft;
 #[path = "shm/morselhoarder.rs"]
 pub mod morselhoarder;
 #[path = "mor/mosquito_guard.rs"]
@@ -871,6 +891,8 @@ pub mod noggle_bridgebreaker;
 pub mod noggle_hedge_mage;
 #[path = "eve/noggle_ransacker.rs"]
 pub mod noggle_ransacker;
+#[path = "mor/notorious_throng.rs"]
+pub mod notorious_throng;
 #[path = "eve/noxious_hatchling.rs"]
 pub mod noxious_hatchling;
 #[path = "eve/nucklavee.rs"]
@@ -949,6 +971,8 @@ pub mod presence_of_gond;
 pub mod prickly_boggart;
 #[path = "mor/primal_beyond.rs"]
 pub mod primal_beyond;
+#[path = "eve/primalcrux.rs"]
+pub mod primalcrux;
 #[path = "ala/prince_of_thralls.rs"]
 pub mod prince_of_thralls;
 #[path = "shm/prismatic_omen.rs"]
@@ -1229,6 +1253,8 @@ pub mod soot_imp;
 pub mod sootstoke_kindler;
 #[path = "shm/sootwalkers.rs"]
 pub mod sootwalkers;
+#[path = "eve/soul_reap.rs"]
+pub mod soul_reap;
 #[path = "ala/soul_s_fire.rs"]
 pub mod soul_s_fire;
 #[path = "ala/soul_s_grace.rs"]
@@ -1347,6 +1373,8 @@ pub mod tattermunge_maniac;
 pub mod tattermunge_witch;
 #[path = "mor/taurean_mauler.rs"]
 pub mod taurean_mauler;
+#[path = "ala/tezzeret_the_seeker.rs"]
+pub mod tezzeret_the_seeker;
 #[path = "mor/thieves_fortune.rs"]
 pub mod thieves_fortune;
 #[path = "shm/thistledown_duo.rs"]

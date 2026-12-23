@@ -359,13 +359,7 @@ pub fn inline_mode_words(card: CardIndex, face: usize, mode: usize) -> Option<&'
         .chain(RESOLUTION_CHOICE_NAMES)
         .find(|entry| entry.card == card && usize::from(entry.face) == face)
         .map_or_else(
-            || {
-                draw_kind_words(card, face)
-                    .get(mode)
-                    .copied()
-                    .or_else(|| odd_or_even(card, face, mode))
-                    .or_else(|| players_choice_labels(card, face)?.get(mode).copied())
-            },
+            || players_choice_labels(card, face)?.get(mode).copied(),
             |entry| entry.words.get(mode).copied(),
         )
 }
@@ -377,51 +371,6 @@ pub fn mode_is_none(card: CardIndex, face: usize, mode: usize) -> bool {
     crate::by_index(card)
         .and_then(|def| face_modes(def.abilities_for_face(face)).get(mode))
         .is_some_and(|mode| mode.effects.is_empty())
-}
-
-/// "Choose odd or even" (CR 608.2d) names its options by the quality each of
-/// the two sentences it chooses between looks for.
-fn odd_or_even(card: CardIndex, face: usize, mode: usize) -> Option<&'static str> {
-    use baylee_cards_dsl::{AbilityDef, Effect};
-    let mut odd = None;
-    for ability in crate::by_index(card)?.abilities_for_face(face) {
-        let (AbilityDef::Spell { effects, .. }
-        | AbilityDef::Triggered { effects, .. }
-        | AbilityDef::Activated { effects, .. }
-        | AbilityDef::ActivatedConditional { effects, .. }) = ability
-        else {
-            continue;
-        };
-        Effect::walk(effects, &mut 0, &mut |effect| {
-            if let Effect::ChooseOne { choices } = effect
-                && let Some(
-                    Effect::DestroyAll { filter, .. }
-                    | Effect::ExileAll { filter, .. }
-                    | Effect::ReturnAllToHand { filter, .. },
-                ) = choices.get(mode)
-            {
-                odd = filter.mana_value_parity();
-            }
-        });
-    }
-    odd.map(|odd| if odd { "odd" } else { "even" })
-}
-
-/// "Choose land or nonland", said of any card whose draw replacement asks it.
-fn draw_kind_words(card: CardIndex, face: usize) -> &'static [&'static str] {
-    use baylee_cards_dsl::{DrawInstead, ReplacementRule};
-    let asks = crate::by_index(card).is_some_and(|def| {
-        def.abilities_for_face(face).iter().any(|ability| {
-            matches!(
-                ability,
-                AbilityDef::Replacement(ReplacementRule::DrawInstead {
-                    instead: DrawInstead::RevealUntilKind { .. },
-                    ..
-                })
-            )
-        })
-    });
-    if asks { &["land", "nonland"] } else { &[] }
 }
 
 /// What `card` calls the options of the choice its players make as it
@@ -1049,8 +998,10 @@ mod tests {
     /// own keyword line is left out. The two refused grant another trigger
     /// beside ward, so a granted trigger of theirs could be either: Combat
     /// Research in a sentence of its own, Cultist of the Absolute in the
-    /// same one. They are named, so a third stops the test rather than
-    /// joining them. The floor and ceiling are the faces this was written
+    /// same one. Invasion of Pyrulea's back prints its own ward behind another
+    /// keyword ("Trample, ward {2}"), which the table does not place, so two
+    /// sentences say the word. They are named, so another stops the test rather
+    /// than joining them. The floor and ceiling are the faces this was written
     /// against (44 named), so a reader that answered for nothing or for
     /// everything fails as loudly as one that answered wrong.
     #[test]
@@ -1095,7 +1046,11 @@ mod tests {
         refused.sort();
         assert_eq!(
             refused,
-            ["Combat Research face 0", "Cultist of the Absolute face 0"],
+            [
+                "Combat Research face 0",
+                "Cultist of the Absolute face 0",
+                "Invasion of Pyrulea face 1",
+            ],
             "faces that grant ward and name no sentence"
         );
         assert!(
@@ -1279,8 +1234,11 @@ mod tests {
     /// Stitcher, Concealing Curtains, Azusa's Many Journeys, Polukranos
     /// Reborn, and Tetzin, Gnome Champion.
     /// Card package 1 adds Aetherblade Agent, Invasion of Kamigawa and
-    /// Jennifer Walters. The cards added for 0.5.0 bring Magik, Illyana
-    /// Rasputin (Darkchild's upkeep trigger and ability).
+    /// Jennifer Walters.
+    /// The third bundle adds Cryptolith Fragment, The Fall of Lord Konda,
+    /// Invasion of Pyrulea and Joshua, Phoenix's Dominant.
+    /// The cards added for 0.5.0 bring Magik, Illyana Rasputin (Darkchild's
+    /// upkeep trigger and ability).
     #[test]
     fn the_back_of_a_card_is_a_rarity() {
         let named: Vec<&str> = crate::generated::BY_INDEX
@@ -1369,6 +1327,7 @@ mod tests {
         "Town Gossipmonger",
         "Village Messenger",
         "Conduit of Storms",
+        "Cryptolith Fragment",
         "Docent of Perfection",
         "Extricator of Sin",
         "Grizzled Angler",
@@ -1445,6 +1404,7 @@ mod tests {
         "Azusa's Many Journeys",
         "Fable of the Mirror-Breaker",
         "Teachings of the Kirin",
+        "The Fall of Lord Konda",
         "The Kami War",
         "The Long Reach of Night",
         "The Restoration of Eiganjo",
@@ -1469,6 +1429,7 @@ mod tests {
         "Invasion of Mercadia",
         "Invasion of Moag",
         "Invasion of Muraganda",
+        "Invasion of Pyrulea",
         "Invasion of Segovia",
         "Invasion of Shandalar",
         "Invasion of Theros",
@@ -1535,6 +1496,7 @@ mod tests {
         "Garland, Knight of Cornelia",
         "Jecht, Reluctant Guardian",
         "Jill, Shiva's Dominant",
+        "Joshua, Phoenix's Dominant",
         "Sidequest: Card Collection",
         "Sidequest: Catch a Fish",
         "Sidequest: Hunt the Mark",

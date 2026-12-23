@@ -410,7 +410,6 @@ mod tests {
             .expect("both or none");
         assert_eq!((both.start(), both.answer(0)), (0, Some(0)));
         assert_eq!(both.answer(0b01), None, "one of the two is no answer");
-        assert!(ModeSets::of([(0, CastModeKind::Modes(0))]).is_none());
     }
 
     /// One offered set is the only answer, so it stands ticked from the

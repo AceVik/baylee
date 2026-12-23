@@ -1827,7 +1827,8 @@ pub fn offers(
             colors: source.colors,
             // One mana of a colour its land types give it, by CR 305.6 and by
             // nothing else: there is no card text to read and no amount to doubt.
-            fixed: true,
+            amount: Some(1),
+            plain: true,
         });
     }
     for &(id, index) in &legal.abilities {
@@ -1837,12 +1838,10 @@ pub fn offers(
         let read = match baylee_engine::choice::granted_slot(index) {
             // A grant is on no card the permanent has, so there is no ability
             // to read: the host has already reduced it to colours *and* a
-            // count, which is why a grant is always a number here.
-            Some(slot) => granted_source(view, object, slot).map(|source| {
-                // Fixed describes the known amount, not whether a color is chosen.
-                let fixed = true;
-                (source.colors, fixed)
-            }),
+            // count, which is why a grant is always a number here. It does so
+            // for a bare tap only (`baylee_cards_dsl::tap_only`).
+            Some(slot) => granted_source(view, object, slot)
+                .map(|source| (source.colors, Some(source.amount), true)),
             None => match ability_at(view, object, index) {
                 Some(
                     AbilityDef::Activated {
@@ -1860,34 +1859,57 @@ pub fn offers(
                 ) if !cost.parts.iter().any(cost_part_needs_choice) => {
                     baylee_cards_dsl::mana_offer(cost, effects)
                         .and_then(|(source, amount)| {
-                            Some((
-                                produced_colors(view, object, index, source)?,
-                                amount.is_some(),
-                            ))
+                            Some((produced_colors(view, object, index, source)?, amount))
                         })
                         .or_else(|| {
-                            baylee_cards_dsl::mana_branched(cost, effects)?;
-                            Some((host_colors(view, object, index)?.to_vec(), true))
+                            let branched = baylee_cards_dsl::mana_branched(cost, effects)?;
+                            Some((
+                                host_colors(view, object, index)?.to_vec(),
+                                Some(branched.amount),
+                            ))
                         })
+                        .map(|(colors, amount)| (colors, amount, plain(cost, effects)))
                 }
                 _ => None,
             },
         };
-        if let Some((colors, fixed)) = read.filter(|(colors, _)| !colors.is_empty()) {
+        if let Some((colors, amount, plain)) = read.filter(|(colors, ..)| !colors.is_empty()) {
             out.push(Offer {
                 tap: Tap::Ability(index),
                 colors,
-                fixed,
+                amount,
+                plain,
             });
         }
     }
     out
 }
 
+/// Whether a printed mana ability is the tap and nothing else, for mana like
+/// any other: [`baylee_client_core::manaplan::Offer::plain`].
+///
+/// Asked of an ability [`offers`] has read, so what else it could do beside
+/// the mana is ruled out; what is left is a price in its cost and a rider on
+/// the mana (`ManaRestriction` without `restricts`), which the readers of
+/// colours and amounts leave out.
+fn plain(cost: &Cost, effects: &'static [Effect]) -> bool {
+    let mut rides = false;
+    Effect::walk(effects, &mut 0, &mut |effect| {
+        rides |= matches!(
+            effect,
+            Effect::AddMana {
+                restriction: Some(_),
+                ..
+            }
+        );
+    });
+    cost.parts == [CostPart::TapSelf] && !rides
+}
+
 /// Whether one press of this tap pours a number this side of the wire can
 /// name.
 ///
-/// The `fixed` of [`offers`], asked of one tap and without a `LegalActions`
+/// Whether [`offers`] gives an amount, asked of one tap and without a `LegalActions`
 /// in hand — because its two callers ask *after* the pips are built: what
 /// prefix a bubble carries, and whether a written mana row opens a bubble of
 /// its own rather than being sent.
@@ -2947,7 +2969,7 @@ mod tests {
         let bubble = offers(&view, &legal, ObjectId::new(1, 0));
         assert_eq!(bubble.len(), 1);
         assert_eq!(bubble[0].colors, [ManaColor::White, ManaColor::Red]);
-        assert!(bubble[0].fixed, "one mana, whichever side runs");
+        assert_eq!(bubble[0].amount, Some(1), "one mana, whichever side runs");
     }
 
     /// Bloom Tender makes one of each colour the host names: a bundle, so a
@@ -3233,9 +3255,12 @@ mod tests {
         // Read on 22.12.2026 at 47, and a pin from here on: Black Tom Cassidy's
         // life and Twitching Doll's nest counter came with that day's cards,
         // each printed beside the mana. The other 45 were in the pool before.
+        //
+        // Read on 23.12.2026 at 48: Cryptolith Fragment, whose mana costs each
+        // player 1 life.
         assert_eq!(
             gained.len(),
-            47,
+            48,
             "{} cards gained a source: {gained:?}",
             gained.len()
         );

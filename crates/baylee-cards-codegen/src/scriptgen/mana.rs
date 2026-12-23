@@ -2803,6 +2803,7 @@ impl Tx<'_> {
                 return self.deny(format!("cost `{head}`"));
             }
         }
+        tap_while_it_is_there(&mut parts);
         Some((mana, parts))
     }
 
@@ -3538,4 +3539,19 @@ fn has_unscoped_spend_atom(valid: &str) -> bool {
                 || matches!(a, "Self" | "Other" | "StrictlyOther")
         })
     })
+}
+
+/// `Return<1/CARDNAME> T` (Ovinomancer): the parts may be paid in any order (CR
+/// 601.2h), and the source is tapped while it is still there.
+fn tap_while_it_is_there(parts: &mut [String]) {
+    if let Some(tap) = parts.iter().position(|part| part == "TapSelf")
+        && parts[..tap].iter().any(|part| {
+            matches!(
+                part.as_str(),
+                "SacrificeSelf" | "ReturnSelfToHand" | "ExileSelf" | "PutSelfOnLibraryBottom"
+            )
+        })
+    {
+        parts[..=tap].rotate_right(1);
+    }
 }

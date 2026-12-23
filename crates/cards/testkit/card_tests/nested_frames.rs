@@ -7,6 +7,7 @@
 //! inner of two such effects took the outer one's frame. Every card of that
 //! shape is named here and played.
 
+use super::legends_kit as lk;
 #[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
 use super::*;
 use baylee_cards_dsl::{AbilityDef, CardDef, Effect, counters};
@@ -110,8 +111,16 @@ fn programs(def: &'static CardDef) -> impl Iterator<Item = &'static [Effect]> {
 /// Another card of the shape is a name here and a game below, not a number.
 #[test]
 fn every_card_that_nests_frames_in_a_branch_is_played() {
-    // Aether Rift's two repetitions are played in its own file.
-    const PLAYED: &[&str] = &["Aether Rift", "Last Light of Durin's Day", "Swift Warkite"];
+    // Aether Rift's two repetitions are played in its own file, as is Kindred
+    // Charge's haste for each token of each creature.
+    const PLAYED: &[&str] = &[
+        "Aether Rift",
+        "Covetous Urge",
+        "Kindred Charge",
+        "Last Light of Durin's Day",
+        "Psychic Intrusion",
+        "Swift Warkite",
+    ];
     let mut seen = 0;
     // As every revision plays it, so the definitions of older games too.
     let mut found: Vec<&str> = baylee_cards::all()
@@ -331,4 +340,116 @@ fn last_light_of_durins_day_never_searched_below_revision_six() {
     });
     assert!(in_hand(&engine, P0, index::SHIVAN_DRAGON).is_some());
     assert!(in_graveyard(&engine, P0, index::LAST_LIGHT_OF_DURIN_S_DAY).is_some());
+}
+
+/// Covetous Urge and Psychic Intrusion: "Target opponent reveals their hand.
+/// You choose a nonland card from that player's graveyard or hand and exile
+/// it." The hand is asked about first.
+const TAKERS: [CardIndex; 2] = [index::COVETOUS_URGE, index::PSYCHIC_INTRUSION];
+
+/// `taker` cast at player 1, who holds `held` and a Forest and has `buried`
+/// and a Forest in the graveyard.
+fn take(
+    taker: CardIndex,
+    held: Option<CardIndex>,
+    buried: Option<CardIndex>,
+) -> Engine<RegistryLookup> {
+    let mut hand = vec![forest(), forest()];
+    hand.extend(held);
+    hand.extend(buried);
+    let mut e = lk::game_at(RULES_REVISION, SEED, &[], &[], &[taker], &hand);
+    lk::into_graveyard(&mut e, lk::P1, forest());
+    if let Some(card) = buried {
+        lk::into_graveyard(&mut e, lk::P1, card);
+    }
+    lk::float(&mut e, P0, &ManaColor::ALL.map(|color| (color, 5)));
+    cast_with_floating(&mut e, P0, taker);
+    lk::aim_player(&mut e, lk::P1);
+    e
+}
+
+/// "You may cast that card for as long as it remains exiled, and you may spend
+/// mana as though it were mana of any color to cast that spell."
+#[track_caller]
+fn is_cast_from_exile(mut e: Engine<RegistryLookup>, taken: ObjectId) {
+    pass_until(&mut e, |e| {
+        assert!(!matches!(e.pending(), Pending::ChooseCards { .. }));
+        stack_is_empty(e)
+    });
+    assert_eq!(lk::zone_of(&e, taken), Zone::Exile);
+    lk::next_main(&mut e, P0);
+    lk::float(&mut e, P0, &[(ManaColor::White, 2)]);
+    e.apply(P0, PlayerAction::CastSpell { card: taken })
+        .expect("mana of any color casts it");
+    lk::settle(&mut e);
+    assert_eq!(lk::zone_of(&e, taken), Zone::Battlefield);
+    assert_eq!(e.state().object(taken).unwrap().controller, P0);
+}
+
+/// Nothing taken from the hand: the card comes from the graveyard.
+#[test]
+fn a_card_is_taken_from_the_graveyard_after_the_hand_is_declined() {
+    for taker in TAKERS {
+        let mut e = take(
+            taker,
+            Some(index::RUNECLAW_BEAR),
+            Some(index::GRIZZLY_BEARS),
+        );
+        let held = in_hand(&e, lk::P1, index::RUNECLAW_BEAR).unwrap();
+        let buried = in_graveyard(&e, lk::P1, index::GRIZZLY_BEARS).unwrap();
+        assert_eq!(choice(&mut e), [held]);
+        choose(&mut e, Vec::new());
+        assert_eq!(choice(&mut e), [buried]);
+        choose(&mut e, vec![buried]);
+        assert_eq!(lk::zone_of(&e, held), Zone::Hand);
+        is_cast_from_exile(e, buried);
+    }
+}
+
+/// A hand of lands offers nothing, and the graveyard is asked about at once.
+#[test]
+fn a_card_is_taken_from_the_graveyard_when_the_hand_holds_lands() {
+    for taker in TAKERS {
+        let mut e = take(taker, None, Some(index::GRIZZLY_BEARS));
+        let buried = in_graveyard(&e, lk::P1, index::GRIZZLY_BEARS).unwrap();
+        assert_eq!(choice(&mut e), [buried]);
+        choose(&mut e, vec![buried]);
+        is_cast_from_exile(e, buried);
+    }
+}
+
+/// One card and no more: with one from the hand the graveyard keeps its own.
+/// Where the graveyard has none, the hand can't be declined.
+#[test]
+fn one_card_is_taken_from_the_hand() {
+    for taker in TAKERS {
+        for buried in [Some(index::GRIZZLY_BEARS), None] {
+            let mut e = take(taker, Some(index::RUNECLAW_BEAR), buried);
+            let held = in_hand(&e, lk::P1, index::RUNECLAW_BEAR).unwrap();
+            assert_eq!(choice(&mut e), [held]);
+            let Pending::ChooseCards { min, .. } = e.pending() else {
+                unreachable!("a choice of cards is open")
+            };
+            assert_eq!(*min, u8::from(buried.is_none()));
+            choose(&mut e, vec![held]);
+            assert_eq!(
+                in_graveyard(&e, lk::P1, index::GRIZZLY_BEARS).is_some(),
+                buried.is_some()
+            );
+            is_cast_from_exile(e, held);
+        }
+    }
+}
+
+/// Lands alone in both zones: nobody is asked, and the spell ends.
+#[test]
+fn nothing_is_taken_from_lands_alone() {
+    for taker in TAKERS {
+        let mut e = take(taker, None, None);
+        pass_until(&mut e, |e| {
+            assert!(!matches!(e.pending(), Pending::ChooseCards { .. }));
+            stack_is_empty(e)
+        });
+        assert!(in_graveyard(&e, P0, taker).is_some());
+    }
 }

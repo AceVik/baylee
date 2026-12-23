@@ -319,8 +319,12 @@ pub mod courier_griffin;
 pub mod crater_elemental;
 #[path = "frf/crucible_of_the_spirit_dragon.rs"]
 pub mod crucible_of_the_spirit_dragon;
+#[path = "bfz/crumble_to_dust.rs"]
+pub mod crumble_to_dust;
 #[path = "frf/crux_of_fate.rs"]
 pub mod crux_of_fate;
+#[path = "bfz/cryptic_cruiser.rs"]
+pub mod cryptic_cruiser;
 #[path = "bfz/culling_drone.rs"]
 pub mod culling_drone;
 #[path = "dtk/cunning_breezedancer.rs"]
@@ -345,8 +349,12 @@ pub mod dark_deal;
 pub mod dark_petition;
 #[path = "c15/daxos_s_torment.rs"]
 pub mod daxos_s_torment;
+#[path = "ori/day_s_undoing.rs"]
+pub mod day_s_undoing;
 #[path = "ori/deadbridge_shaman.rs"]
 pub mod deadbridge_shaman;
+#[path = "c15/deadly_tempest.rs"]
+pub mod deadly_tempest;
 #[path = "dtk/deadly_wanderings.rs"]
 pub mod deadly_wanderings;
 #[path = "dtk/deathbringer_regent.rs"]
@@ -481,6 +489,8 @@ pub mod enduring_victory;
 pub mod enhanced_awareness;
 #[path = "ori/enlightened_ascetic.rs"]
 pub mod enlightened_ascetic;
+#[path = "ori/enshrouding_mist.rs"]
+pub mod enshrouding_mist;
 #[path = "ori/enthralling_victor.rs"]
 pub mod enthralling_victor;
 #[path = "dtk/epic_confrontation.rs"]
@@ -503,6 +513,8 @@ pub mod eyeblight_assassin;
 pub mod eyeblight_massacre;
 #[path = "bfz/eyeless_watcher.rs"]
 pub mod eyeless_watcher;
+#[path = "c15/ezuri_claw_of_progress.rs"]
+pub mod ezuri_claw_of_progress;
 #[path = "ori/faerie_miscreant.rs"]
 pub mod faerie_miscreant;
 #[path = "frf/fascination.rs"]
@@ -747,12 +759,16 @@ pub mod joraga_invocation;
 pub mod kalastria_healer;
 #[path = "bfz/kalastria_nightwatch.rs"]
 pub mod kalastria_nightwatch;
+#[path = "c15/kalemne_disciple_of_iroas.rs"]
+pub mod kalemne_disciple_of_iroas;
 #[path = "c15/kalemne_s_captain.rs"]
 pub mod kalemne_s_captain;
 #[path = "c15/karlov_of_the_ghost_council.rs"]
 pub mod karlov_of_the_ghost_council;
 #[path = "c15/kaseto_orochi_archmage.rs"]
 pub mod kaseto_orochi_archmage;
+#[path = "bfz/kiora_master_of_the_depths.rs"]
+pub mod kiora_master_of_the_depths;
 #[path = "bfz/kitesail_scout.rs"]
 pub mod kitesail_scout;
 #[path = "ori/knight_of_the_pilgrim_s_road.rs"]
@@ -851,6 +867,8 @@ pub mod map_the_wastes;
 pub mod marang_river_prowler;
 #[path = "dtk/marang_river_skeleton.rs"]
 pub mod marang_river_skeleton;
+#[path = "bfz/march_from_the_tomb.rs"]
+pub mod march_from_the_tomb;
 #[path = "frf/mardu_runemark.rs"]
 pub mod mardu_runemark;
 #[path = "frf/mardu_scout.rs"]
@@ -869,6 +887,8 @@ pub mod mastery_of_the_unseen;
 pub mod mazirek_kraul_death_priest;
 #[path = "frf/merciless_executioner.rs"]
 pub mod merciless_executioner;
+#[path = "c15/meren_of_clan_nel_toth.rs"]
+pub mod meren_of_clan_nel_toth;
 #[path = "c15/meteor_blast.rs"]
 pub mod meteor_blast;
 #[path = "bfz/mind_raker.rs"]
@@ -887,6 +907,8 @@ pub mod mist_intruder;
 pub mod mistfire_adept;
 #[path = "dtk/misthoof_kirin.rs"]
 pub mod misthoof_kirin;
+#[path = "c15/mizzix_of_the_izmagnus.rs"]
+pub mod mizzix_of_the_izmagnus;
 #[path = "c15/mizzix_s_mastery.rs"]
 pub mod mizzix_s_mastery;
 #[path = "frf/mob_rule.rs"]
@@ -967,6 +989,8 @@ pub mod ondu_champion;
 pub mod ondu_greathorn;
 #[path = "bfz/ondu_rising.rs"]
 pub mod ondu_rising;
+#[path = "bfz/oracle_of_dust.rs"]
+pub mod oracle_of_dust;
 #[path = "bfz/oran_rief_hydra.rs"]
 pub mod oran_rief_hydra;
 #[path = "bfz/oran_rief_invoker.rs"]
@@ -1029,6 +1053,8 @@ pub mod prism_array;
 pub mod prism_ring;
 #[path = "dtk/pristine_skywise.rs"]
 pub mod pristine_skywise;
+#[path = "bfz/processor_assault.rs"]
+pub mod processor_assault;
 #[path = "dtk/profound_journey.rs"]
 pub mod profound_journey;
 #[path = "ori/pyromancer_s_goggles.rs"]
@@ -1429,6 +1455,8 @@ pub mod tightening_coils;
 pub mod titan_s_presence;
 #[path = "ori/topan_freeblade.rs"]
 pub mod topan_freeblade;
+#[path = "frf/torrent_elemental.rs"]
+pub mod torrent_elemental;
 #[path = "bfz/touch_of_the_void.rs"]
 pub mod touch_of_the_void;
 #[path = "bfz/transgress_the_mind.rs"]
@@ -1445,6 +1473,8 @@ pub mod twin_bolt;
 pub mod ugin_s_construct;
 #[path = "bfz/ugin_s_insight.rs"]
 pub mod ugin_s_insight;
+#[path = "ugin/ugin_the_spirit_dragon.rs"]
+pub mod ugin_the_spirit_dragon;
 #[path = "dtk/ukud_cobra.rs"]
 pub mod ukud_cobra;
 #[path = "bfz/ulamog_s_reclaimer.rs"]
@@ -1495,6 +1525,8 @@ pub mod vile_aggregate;
 pub mod vine_snare;
 #[path = "dtk/virulent_plague.rs"]
 pub mod virulent_plague;
+#[path = "bfz/void_attendant.rs"]
+pub mod void_attendant;
 #[path = "dtk/void_squall.rs"]
 pub mod void_squall;
 #[path = "ori/volcanic_rambler.rs"]

@@ -2,6 +2,19 @@
 
 use super::*;
 
+/// Leaves the cards looked at where they lay: Titans' Nest looks at the top
+/// card in its controller's upkeep.
+fn leave_in_place(engine: &mut Engine<RegistryLookup>, player: PlayerId) -> bool {
+    let Pending::Arrange { cards, piles, .. } = engine.pending() else {
+        return false;
+    };
+    baylee_engine::choice::default_arrangement(cards, piles).is_some_and(|piles| {
+        engine
+            .apply(player, PlayerAction::Arrange { piles })
+            .is_ok()
+    })
+}
+
 /// Answers mulligans, priorities and empty combat declarations until `seat`
 /// holds priority in its own first main phase.
 ///
@@ -120,6 +133,7 @@ pub fn walk_to_own_main(engine: &mut Engine<RegistryLookup>, seat: PlayerId) -> 
                     | baylee_engine::choice::YesNoPrompt::MayDo,
                 ..
             } => engine.apply(player, PlayerAction::YesNo(false)).is_err(),
+            Pending::Arrange { player, .. } => !leave_in_place(engine, player),
             _ => return false,
         };
         if refused {

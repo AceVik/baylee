@@ -127,7 +127,7 @@ pub(super) fn install(app: &mut App) {
         &[
             &super::overlay::OVERLAY_ORDER,
             &crate::hud::tower::keys::ORDER,
-            #[cfg(any(test, all(feature = "dev-control", not(target_arch = "wasm32"))))]
+            #[cfg(any(test, feature = "dev-control"))]
             &super::gallery::GALLERY_ORDER,
         ],
     );

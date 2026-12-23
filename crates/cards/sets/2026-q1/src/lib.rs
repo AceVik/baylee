@@ -37,6 +37,8 @@ pub mod april_o_neil_hacktivist;
 pub mod april_o_neil_human_element;
 #[path = "tmt/april_o_neil_kunoichi_trainee.rs"]
 pub mod april_o_neil_kunoichi_trainee;
+#[path = "tmc/april_o_neil_live_on_the_scene.rs"]
+pub mod april_o_neil_live_on_the_scene;
 #[path = "tmt/april_reporter_of_the_weird.rs"]
 pub mod april_reporter_of_the_weird;
 #[path = "ecl/aquitect_s_defenses.rs"]
@@ -89,6 +91,8 @@ pub mod blight_rot;
 pub mod blighted_blackthorn;
 #[path = "ecl/bloodline_bidding.rs"]
 pub mod bloodline_bidding;
+#[path = "ecl/blossombind.rs"]
+pub mod blossombind;
 #[path = "ecl/boggart_cursecrafter.rs"]
 pub mod boggart_cursecrafter;
 #[path = "ecl/boggart_mischief.rs"]
@@ -103,6 +107,8 @@ pub mod boldwyr_aggressor;
 pub mod boneclub_berserker;
 #[path = "tmt/bot_bashing_time.rs"]
 pub mod bot_bashing_time;
+#[path = "ecl/boulder_dash.rs"]
+pub mod boulder_dash;
 #[path = "ecl/brambleback_brute.rs"]
 pub mod brambleback_brute;
 #[path = "ecl/bre_of_clan_stoutarm.rs"]
@@ -125,6 +131,8 @@ pub mod burning_curiosity;
 pub mod buzz_bots;
 #[path = "tmc/casey_jones_asphalt_hooligan.rs"]
 pub mod casey_jones_asphalt_hooligan;
+#[path = "tmc/casey_jones_back_alley_brute.rs"]
+pub mod casey_jones_back_alley_brute;
 #[path = "tmt/casey_jones_jury_rig_justiciar.rs"]
 pub mod casey_jones_jury_rig_justiciar;
 #[path = "tmt/casey_jones_vigilante.rs"]
@@ -209,14 +217,20 @@ pub mod disruptor_of_currents;
 pub mod does_machines;
 #[path = "tmt/don_leo_problem_solvers.rs"]
 pub mod don_leo_problem_solvers;
+#[path = "tmt/don_raph_hard_science.rs"]
+pub mod don_raph_hard_science;
 #[path = "tmt/donatello_gadget_master.rs"]
 pub mod donatello_gadget_master;
 #[path = "tmt/donatello_mutant_mechanic.rs"]
 pub mod donatello_mutant_mechanic;
 #[path = "tmc/donatello_rad_scientist.rs"]
 pub mod donatello_rad_scientist;
+#[path = "tmc/donatello_s_science_lesson.rs"]
+pub mod donatello_s_science_lesson;
 #[path = "tmt/donatello_s_technique.rs"]
 pub mod donatello_s_technique;
+#[path = "tmc/donatello_the_brains.rs"]
+pub mod donatello_the_brains;
 #[path = "tmt/donatello_turtle_techie.rs"]
 pub mod donatello_turtle_techie;
 #[path = "tmt/donatello_way_with_machines.rs"]
@@ -261,6 +275,8 @@ pub mod encounter_the_unknown;
 pub mod encumbered_reejerey;
 #[path = "ecl/end_blaze_epiphany.rs"]
 pub mod end_blaze_epiphany;
+#[path = "tmc/endless_foot_assault.rs"]
+pub mod endless_foot_assault;
 #[path = "ecl/enraged_flamecaster.rs"]
 pub mod enraged_flamecaster;
 #[path = "tmt/epf_point_squad.rs"]
@@ -379,6 +395,8 @@ pub mod heirloom_auntie;
 pub mod henchbots;
 #[path = "tmc/here_comes_a_new_hero.rs"]
 pub mod here_comes_a_new_hero;
+#[path = "tmc/heroes_in_a_half_shell.rs"]
+pub mod heroes_in_a_half_shell;
 #[path = "ecl/hexing_squelcher.rs"]
 pub mod hexing_squelcher;
 #[path = "tmc/hidden_hideout.rs"]
@@ -427,6 +445,8 @@ pub mod kinbinding;
 pub mod kinsbaile_aspirant;
 #[path = "ecl/kinscaer_sentry.rs"]
 pub mod kinscaer_sentry;
+#[path = "ecl/kirol_attentive_first_year.rs"]
+pub mod kirol_attentive_first_year;
 #[path = "ecl/kithkeeper.rs"]
 pub mod kithkeeper;
 #[path = "tmt/kitsune_s_technique.rs"]
@@ -465,6 +485,8 @@ pub mod leonardo_leader_in_blue;
 pub mod leonardo_s_technique;
 #[path = "tmt/leonardo_sewer_samurai.rs"]
 pub mod leonardo_sewer_samurai;
+#[path = "tmc/leonardo_the_balance.rs"]
+pub mod leonardo_the_balance;
 #[path = "tmc/leonardo_worldly_warrior.rs"]
 pub mod leonardo_worldly_warrior;
 #[path = "tmt/lessons_from_life.rs"]
@@ -513,6 +535,8 @@ pub mod michelangelo_improviser;
 pub mod michelangelo_mutant_bff;
 #[path = "tmc/michelangelo_on_the_scene.rs"]
 pub mod michelangelo_on_the_scene;
+#[path = "tmc/michelangelo_the_heart.rs"]
+pub mod michelangelo_the_heart;
 #[path = "tmt/michelangelo_weirdness_to_11.rs"]
 pub mod michelangelo_weirdness_to_11;
 #[path = "ecl/midnight_tilling.rs"]
@@ -559,6 +583,8 @@ pub mod mouser_foundry;
 pub mod mouser_mark_iii;
 #[path = "ecl/mudbutton_cursetosser.rs"]
 pub mod mudbutton_cursetosser;
+#[path = "ecl/mutable_explorer.rs"]
+pub mod mutable_explorer;
 #[path = "tmt/mutagen_man_living_ooze.rs"]
 pub mod mutagen_man_living_ooze;
 #[path = "tmt/mutant_chain_reaction.rs"]
@@ -581,6 +607,8 @@ pub mod nobody;
 pub mod noggle_robber;
 #[path = "ecl/noggle_the_mind.rs"]
 pub mod noggle_the_mind;
+#[path = "tmt/north_wind_avatar.rs"]
+pub mod north_wind_avatar;
 #[path = "tmt/northampton_farm.rs"]
 pub mod northampton_farm;
 #[path = "tmt/null_group_biological_assets.rs"]
@@ -607,6 +635,8 @@ pub mod perfect_intimidation;
 pub mod personify;
 #[path = "ecl/pestered_wellguard.rs"]
 pub mod pestered_wellguard;
+#[path = "ecl/pitiless_fists.rs"]
+pub mod pitiless_fists;
 #[path = "tmt/pizza_face_gastromancer.rs"]
 pub mod pizza_face_gastromancer;
 #[path = "tmt/prehistoric_pet.rs"]
@@ -651,6 +681,8 @@ pub mod raph_mikey_troublemakers;
 pub mod raph_s_bravado;
 #[path = "tmt/raphael_ninja_destroyer.rs"]
 pub mod raphael_ninja_destroyer;
+#[path = "tmc/raphael_the_muscle.rs"]
+pub mod raphael_the_muscle;
 #[path = "tmt/raphael_the_nightwatcher.rs"]
 pub mod raphael_the_nightwatcher;
 #[path = "tmt/raphael_tough_turtle.rs"]
@@ -723,6 +755,8 @@ pub mod sear;
 pub mod selfless_safewright;
 #[path = "tmt/sewer_veillance_cam.rs"]
 pub mod sewer_veillance_cam;
+#[path = "tmt/shark_shredder_killer_clone.rs"]
+pub mod shark_shredder_killer_clone;
 #[path = "ecl/shimmercreep.rs"]
 pub mod shimmercreep;
 #[path = "ecl/shinestriker.rs"]
@@ -761,12 +795,18 @@ pub mod sourbread_auntie;
 pub mod south_wind_avatar;
 #[path = "pw26/spicy_oatmeal_pizza.rs"]
 pub mod spicy_oatmeal_pizza;
+#[path = "ecl/spiral_into_solitude.rs"]
+pub mod spiral_into_solitude;
 #[path = "tmt/splinter_hamato_yoshi.rs"]
 pub mod splinter_hamato_yoshi;
+#[path = "tmc/splinter_leo_father_son.rs"]
+pub mod splinter_leo_father_son;
 #[path = "tmt/splinter_radical_rat.rs"]
 pub mod splinter_radical_rat;
 #[path = "tmt/splinter_s_technique.rs"]
 pub mod splinter_s_technique;
+#[path = "tmc/splinter_the_mentor.rs"]
+pub mod splinter_the_mentor;
 #[path = "ecc/springleaf_parade.rs"]
 pub mod springleaf_parade;
 #[path = "ecl/squawkroaster.rs"]
@@ -873,6 +913,8 @@ pub mod turtles_in_time;
 pub mod tweeze;
 #[path = "ecl/twinflame_travelers.rs"]
 pub mod twinflame_travelers;
+#[path = "tmt/uneasy_alliance.rs"]
+pub mod uneasy_alliance;
 #[path = "ecl/unexpected_assistance.rs"]
 pub mod unexpected_assistance;
 #[path = "ecl/unforgiving_aim.rs"]

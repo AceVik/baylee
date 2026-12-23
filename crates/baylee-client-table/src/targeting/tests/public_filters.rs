@@ -344,6 +344,7 @@ fn hidden_target_descriptions_preserve_unknown_under_negation() {
 /// value is one, a negated one included, as the engine offers it.
 #[test]
 fn an_unannounced_x_is_unknown_to_a_cost_and_open_to_a_target() {
+    static BY_POWER: Filter = Filter::PowerAtMostAmount(&baylee_cards_dsl::Amount::X);
     for mana_value in [0, 1, 5, u32::MAX] {
         let mut object = printed(1, 0, "X fixture", 1);
         object.mana_value = mana_value;

@@ -116,7 +116,7 @@ fn searched(e: &Engine<RegistryLookup>) -> bool {
 fn solemn_simulacrum_asks_before_it_searches_and_before_it_draws() {
     for (yes, drawn) in [(false, 0), (true, 1)] {
         let mut e = entering(RULES_REVISION);
-        let order = e.state().zones.list(ZoneLocation::Library(lk::P0)).to_vec();
+        let order = e.state().zones.list(ZoneLocation::Library(lk::P0)).clone();
         lk::yes_no(&mut e, false);
         lk::settle(&mut e);
         assert!(!searched(&e));
@@ -139,7 +139,7 @@ fn solemn_simulacrum_searched_and_drew_unasked_below_revision_6() {
         e.pending(),
         Pending::ChooseCards { min: 0, max: 1, .. }
     ));
-    let order = e.state().zones.list(ZoneLocation::Library(lk::P0)).to_vec();
+    let order = e.state().zones.list(ZoneLocation::Library(lk::P0)).clone();
     e.apply(lk::P0, PlayerAction::ChooseObjects { objects: vec![] })
         .unwrap();
     lk::settle(&mut e);

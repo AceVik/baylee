@@ -39,6 +39,8 @@ pub mod astor_bearer_of_blades;
 pub mod automatic_librarian;
 #[path = "dmc/ayesha_tanaka_armorer.rs"]
 pub mod ayesha_tanaka_armorer;
+#[path = "dmu/baird_argivian_recruiter.rs"]
+pub mod baird_argivian_recruiter;
 #[path = "dmu/balduvian_atrocity.rs"]
 pub mod balduvian_atrocity;
 #[path = "dmu/balduvian_berserker.rs"]
@@ -73,6 +75,8 @@ pub mod braids_arisen_nightmare;
 pub mod braids_s_frightful_return;
 #[path = "dmu/briar_hydra.rs"]
 pub mod briar_hydra;
+#[path = "dmc/cadric_soul_kindler.rs"]
+pub mod cadric_soul_kindler;
 #[path = "dmu/charismatic_vanguard.rs"]
 pub mod charismatic_vanguard;
 #[path = "dmu/choking_miasma.rs"]
@@ -209,6 +213,8 @@ pub mod jaya_s_firenado;
 pub mod jedit_ojanen_mercenary;
 #[path = "dmc/jenson_carthalion_druid_exile.rs"]
 pub mod jenson_carthalion_druid_exile;
+#[path = "dmu/jhoira_ageless_innovator.rs"]
+pub mod jhoira_ageless_innovator;
 #[path = "dmu/jodah_s_codex.rs"]
 pub mod jodah_s_codex;
 #[path = "dmu/jodah_the_unifier.rs"]
@@ -247,6 +253,8 @@ pub mod llanowar_stalker;
 pub mod love_song_of_night_and_day;
 #[path = "dmu/magnigoth_sentry.rs"]
 pub mod magnigoth_sentry;
+#[path = "dmc/mana_cannons.rs"]
+pub mod mana_cannons;
 #[path = "dmu/meria_s_outrider.rs"]
 pub mod meria_s_outrider;
 #[path = "dmu/meria_scholar_of_antiquity.rs"]
@@ -275,6 +283,10 @@ pub mod nishoba_brawler;
 pub mod obsidian_obelisk;
 #[path = "dmc/ohabi_caleria.rs"]
 pub mod ohabi_caleria;
+#[path = "dmc/orca_siege_demon.rs"]
+pub mod orca_siege_demon;
+#[path = "dmu/phoenix_chick.rs"]
+pub mod phoenix_chick;
 #[path = "dmu/phyrexian_espionage.rs"]
 pub mod phyrexian_espionage;
 #[path = "dmu/phyrexian_missionary.rs"]
@@ -421,6 +433,8 @@ pub mod the_elder_dragon_war;
 pub mod the_lady_of_otaria;
 #[path = "dmc/the_mana_rig.rs"]
 pub mod the_mana_rig;
+#[path = "dmc/the_peregrine_dynamo.rs"]
+pub mod the_peregrine_dynamo;
 #[path = "dmu/the_raven_man.rs"]
 pub mod the_raven_man;
 #[path = "dmc/the_reaver_cleaver.rs"]
@@ -503,6 +517,8 @@ pub mod yavimaya_iconoclast;
 pub mod yavimaya_sojourner;
 #[path = "dmu/yavimaya_steelcrusher.rs"]
 pub mod yavimaya_steelcrusher;
+#[path = "dmu/zar_ojanen_scion_of_efrava.rs"]
+pub mod zar_ojanen_scion_of_efrava;
 #[path = "dmc/zeriam_golden_wind.rs"]
 pub mod zeriam_golden_wind;
 #[path = "dmu/zur_eternal_schemer.rs"]

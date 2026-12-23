@@ -197,6 +197,8 @@ pub mod chambered_nautilus;
 pub mod chameleon_spirit;
 #[path = "s99/champion_lancer.rs"]
 pub mod champion_lancer;
+#[path = "ptk/champion_s_victory.rs"]
+pub mod champion_s_victory;
 #[path = "mmq/charisma.rs"]
 pub mod charisma;
 #[path = "mmq/charm_peddler.rs"]
@@ -359,6 +361,8 @@ pub mod dust_bowl;
 pub mod dying_wail;
 #[path = "s99/eager_cadet.rs"]
 pub mod eager_cadet;
+#[path = "ptk/eightfold_maze.rs"]
+pub mod eightfold_maze;
 #[path = "uds/elvish_lookout.rs"]
 pub mod elvish_lookout;
 #[path = "uds/elvish_piper.rs"]
@@ -367,6 +371,8 @@ pub mod elvish_piper;
 pub mod embargo;
 #[path = "uds/emperor_crocodile.rs"]
 pub mod emperor_crocodile;
+#[path = "ptk/empty_city_ruse.rs"]
+pub mod empty_city_ruse;
 #[path = "uds/encroach.rs"]
 pub mod encroach;
 #[path = "ulg/engineered_plague.rs"]
@@ -531,6 +537,8 @@ pub mod haunted_crossroads;
 pub mod heart_of_ramos;
 #[path = "uds/heart_warden.rs"]
 pub mod heart_warden;
+#[path = "ptk/heavy_fog.rs"]
+pub mod heavy_fog;
 #[path = "mmq/henge_guardian.rs"]
 pub mod henge_guardian;
 #[path = "mmq/henge_of_ramos.rs"]
