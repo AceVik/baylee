@@ -35,7 +35,7 @@ FollowTurnOff = Table follows the turn: off
 RowPriorityCue = Priority sound
 
 # What the priority sound does
-HelpPriorityCue = A soft strike when the table starts waiting for you — only on your own device, never for the others. It has its own switch; the music's switch never silences it.
+HelpPriorityCue = A soft strike when the table waits for you; only you hear it
 
 # Visit the next seat (TABLE-KEYBOARD §9)
 ActFocusNextSeat = Visit the next seat

@@ -172,7 +172,7 @@ pub(super) fn fill_list(
         .as_ref()
         .filter(|(t, _)| *t == tab && query.is_empty())
         .map(|(_, k)| k);
-    let compact = ui.compact || frame == Frame::Dock;
+    let compact = ui.compact || matches!(frame, Frame::Dock | Frame::Room);
     let base = key_of(&(
         &machine.me().gateway,
         &machine.me().tag,

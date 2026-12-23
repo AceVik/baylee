@@ -13,6 +13,7 @@ impl GameState {
         if self.per_turn.dilemmas_faced.0.tracked {
             self.per_turn.dilemmas_faced.0.items.push(player);
         }
+        self.note_deed(player, baylee_cards_dsl::TurnDeed::FaceDilemma);
         self.note_performed(KeywordAction::FaceDilemma, player, None);
     }
 

@@ -369,6 +369,9 @@ pub struct ChatUi {
     pub docked: bool,
     /// It may stand there: a table with a chat, and room beside the hand.
     pub may_dock: bool,
+    /// Where it stands in the waiting room's page (`window::room`), in the
+    /// interface's pixels; `None` anywhere else.
+    pub(crate) room: Option<Rect>,
     /// Asked to fold it away or to take it out again.
     pub fold: Option<bool>,
     /// What of the tables sat at before stands in the place of the tab.
@@ -436,6 +439,7 @@ impl Default for ChatUi {
             share: None,
             docked: false,
             may_dock: false,
+            room: None,
             fold: None,
             older: None,
             older_armed: None,
@@ -599,6 +603,14 @@ pub(crate) fn header_ask(host: &mut SocialHost, ui: &mut ChatUi, ask: crate::lob
         return;
     }
     match ask {
+        // In the waiting room it stands on the page already: the button and
+        // `Enter` lead into its field.
+        ShellAsk::Chat if ui.room.is_some() => {
+            ui.unfold();
+            ui.close_older();
+            ui.typing = true;
+            ui.field = Field::Composer;
+        }
         ShellAsk::Chat => {
             if ui.open && !ui.minimised {
                 ui.open = false;

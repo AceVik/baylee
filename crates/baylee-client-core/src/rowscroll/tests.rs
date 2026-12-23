@@ -33,6 +33,7 @@ fn group(slot: u32, merged: bool) -> CardGroup {
         summoning_sick: false,
         activatable: false,
         commander: false,
+        ring_bearer: false,
         individual: None,
         proposed: None,
         section: Section::Centre,

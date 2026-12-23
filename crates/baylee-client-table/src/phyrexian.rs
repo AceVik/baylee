@@ -14,6 +14,13 @@
 //! questions are answered from the draft ([`take_the_chosen_life`]), which
 //! the player has just seen and confirmed. A question that was not expected
 //! is left to the player.
+//!
+//! All of it stands on the price, and an offered ability names none: a
+//! Suppression Field makes `{R/P}` cost `{2}{R/P}`, the red that floats goes
+//! into the tax and the symbol into the life total. So a deed is priced at
+//! the **most** the engine may be charging ([`price_now`]), and where that is
+//! not known, or the board has changed since, nothing is sent
+//! ([`Duel::refuses_unsettled`]).
 
 #[allow(clippy::wildcard_imports)] // the crate root's own vocabulary
 use super::*;
@@ -31,6 +38,8 @@ pub struct Settled {
     pub cost: ManaCost,
     /// The symbols paid with 2 life each ([`choice::bit`]).
     pub by_life: u32,
+    /// The board the price was read off ([`board_of`]).
+    board: u64,
 }
 
 /// The answers owed to the engine's questions about the deed just sent.
@@ -41,6 +50,33 @@ pub struct LifeAnswers {
     spell: Option<AbilityRef>,
     /// Yes is 2 life, in the order the symbols are asked about.
     queue: std::collections::VecDeque<bool>,
+    /// The first of them is on its way out. It leaves the queue once the
+    /// question after it is asked, so an answer that never left
+    /// ([`Self::not_sent`]) is still the first one.
+    out: bool,
+}
+
+impl LifeAnswers {
+    /// What was queued for the host was dropped with the link: the question
+    /// still stands and its answer is still owed.
+    pub(crate) const fn not_sent(&mut self) {
+        self.out = false;
+    }
+
+    /// Whether an answer was given that the engine has not been seen to take.
+    pub(crate) const fn is_out(&self) -> bool {
+        self.out
+    }
+
+    /// The answers `queue` to the questions about an ability just sent.
+    #[cfg(test)]
+    pub(crate) fn of_an_ability(queue: &[bool]) -> Self {
+        Self {
+            spell: None,
+            queue: queue.iter().copied().collect(),
+            out: false,
+        }
+    }
 }
 
 impl Duel {
@@ -64,12 +100,41 @@ impl Duel {
             .map(|seat| seat.life)
     }
 
-    /// The life total now and once the switched symbols are paid, while the
-    /// draft has symbols to switch.
+    /// The life total now and once the draft is paid, the switched symbols
+    /// and what its taps cost, while it has symbols to switch.
     #[must_use]
     pub fn life_readout(&self) -> Option<Readout> {
         self.phyrexian_cost()?;
-        Some(Readout::of(self.life_total()?, self.pay_staged.by_life()))
+        Some(Readout::of(
+            self.life_total()?,
+            self.pay_staged.by_life(),
+            self.life_of_the_taps(),
+        ))
+    }
+
+    /// The life the drafted taps take: paid for the mana (Mana Confluence),
+    /// or lost to it (a painland, a City of Brass).
+    fn life_of_the_taps(&self) -> i32 {
+        use baylee_client_core::manaplan::Tap;
+        let Some(view) = self.view.as_ref() else {
+            return 0;
+        };
+        self.drafted_steps()
+            .iter()
+            .map(|step| {
+                let index = match step.tap {
+                    Tap::Intrinsic => None,
+                    Tap::Ability(index) => Some(index),
+                };
+                baylee_ai::mana_ability_harm(view, step.source, index).max(0)
+            })
+            .fold(0, i32::saturating_add)
+    }
+
+    /// Whether the draft takes more life than there is for the symbols
+    /// switched to it. 2 life can only be paid by a player who has them.
+    fn life_is_short(&self) -> bool {
+        self.pay_staged.by_life() != 0 && self.life_readout().is_none_or(|life| life.after < 0)
     }
 
     /// Switches the draft's `symbol`-th Phyrexian symbol between its mana
@@ -84,8 +149,9 @@ impl Duel {
     /// The key's half of [`Self::switch_life`]: one more symbol by life,
     /// then all of them back to mana ([`choice::stepped`]).
     pub fn step_life(&mut self) -> bool {
+        let taps = self.life_of_the_taps();
         self.pay_with_life(|by_life, symbols, life| {
-            let next = choice::stepped(by_life, symbols, life);
+            let next = choice::stepped(by_life, symbols, life - taps);
             // Nothing to step to: said as the switch says it.
             Some(if next == by_life {
                 by_life | choice::bit(0)
@@ -113,6 +179,13 @@ impl Duel {
         }
         self.pay_staged.pay_by_life(next);
         self.draft_changed();
+        // The taps are planned afresh around the switch, so what they take is
+        // known only now.
+        if next & !by_life != 0 && self.life_is_short() {
+            self.pay_staged.pay_by_life(by_life);
+            self.draft_changed();
+            self.last_error = Some(Refusal::Said(Phrase::PhyrexianNoLife));
+        }
         true
     }
 
@@ -127,23 +200,82 @@ impl Duel {
     /// How the draft settles its Phyrexian symbols, for the Pay that sends
     /// it: `Ok(None)` where it has none, and the sentence to show where a
     /// symbol is paid neither by mana nor by life the player chose. That
-    /// deed is not sent: the engine would take the life unasked.
+    /// deed is not sent: the engine would take the life unasked. One whose
+    /// price is no longer the one on the row is put down.
     pub(crate) fn settled(&mut self) -> Result<Option<Settled>, Phrase> {
         let Some(cost) = self.phyrexian_cost() else {
             return Ok(None);
         };
         self.draft_this_payment();
         let by_life = self.pay_staged.by_life();
-        if self
-            .life_total()
-            .is_none_or(|life| choice::life_of(by_life) > life)
-        {
+        if self.life_is_short() {
             return Err(Phrase::PhyrexianNoLife);
         }
         if self.draft_remaining().is_none_or(|open| !open.is_empty()) {
             return Err(Phrase::PhyrexianShort);
         }
-        Ok(Some(Settled { cost, by_life }))
+        let Some(board) = self.board_the_price_stands_on(&cost) else {
+            self.armed = None;
+            self.cast_answer = None;
+            self.forget_draft();
+            return Err(Phrase::PhyrexianUnclear);
+        };
+        Ok(Some(Settled {
+            cost,
+            by_life,
+            board,
+        }))
+    }
+
+    /// The board, where the armed deed still costs no more than the `cost`
+    /// it was armed at.
+    fn board_the_price_stands_on(&self, cost: &ManaCost) -> Option<u64> {
+        let PayFor::Armed(object, then) = self.draft_owner()? else {
+            return None;
+        };
+        let legal = self.interaction.as_ref()?.legal_actions()?;
+        (paid_in_its_window(legal, object, then)
+            || price_now(self, object, then).is_some_and(|now| choice::at_most(&now, cost)))
+        .then(|| self.view.as_ref().map(board_of))
+        .flatten()
+    }
+
+    /// Whether `action` would let the engine charge a Phyrexian symbol
+    /// nobody settled on the pay row, and says so. The last look at a deed
+    /// on its way out: whatever path it took, it is not sent.
+    pub(crate) fn refuses_unsettled(
+        &mut self,
+        action: &baylee_engine::choice::PlayerAction,
+    ) -> bool {
+        use baylee_engine::choice::PlayerAction;
+        // Good for the very next thing sent and for nothing after it.
+        let settled = self.settled_deed.take();
+        let (object, then) = match *action {
+            PlayerAction::CastSpell { card } => (card, RunEnd::Cast),
+            PlayerAction::ActivateAbility {
+                source,
+                ability_index,
+            } => (source, RunEnd::Ability(ability_index)),
+            _ => return false,
+        };
+        let symbols = listed_price(self, object, then).map_or(0, |cost| cost.phyrexian_count());
+        if symbols == 0 || settled == Some((object, then)) {
+            return false;
+        }
+        self.last_error = Some(Refusal::Said(Phrase::PhyrexianUnclear));
+        true
+    }
+
+    /// Forgets an armed deed's draft: what was struck, chosen or switched to
+    /// life was said about that arming, and the next one of the same card
+    /// starts from its suggestion.
+    pub(crate) fn forget_draft(&mut self) {
+        if matches!(self.pay_for, Some(PayFor::Armed(..))) {
+            self.note_mana_left();
+            self.pay_for = None;
+            self.pay_staged.clear();
+            self.pay_colours = None;
+        }
     }
 
     /// The taps the pool leaves a settled deed to make: `plan`'s, or none
@@ -210,20 +342,12 @@ pub fn draft_for_spell(duel: &Duel, card: ObjectId) -> Option<Plan> {
 /// [`abilities::mana_for`].
 #[must_use]
 pub fn draft_for_ability(duel: &Duel, source: ObjectId, index: u32) -> Option<Plan> {
-    use baylee_cards_dsl::AbilityDef;
     let view = duel.view.as_ref()?;
     let legal = duel.interaction.as_ref()?.legal_actions()?;
     if !legal.abilities.contains(&(source, index)) {
         return None;
     }
-    let (AbilityDef::Activated { cost, .. }
-    | AbilityDef::ActivatedConditional { cost, .. }
-    | AbilityDef::ModalActivated { cost, .. }) = manasources::ability_at(view, source, index)?
-    else {
-        return None;
-    };
-    let cost = reach::least_x(cost.mana);
-    let (cost, _) = on_offer(duel, source, RunEnd::Ability(index), &cost)?;
+    let cost = price_of_ability(duel, source, index)?;
     let pool = abilities::pool_for(view, source)?;
     Some(
         manasources::plan_for_activation(&cost, &pool, view, legal, source, index).unwrap_or(
@@ -235,9 +359,160 @@ pub fn draft_for_ability(duel: &Duel, source: ObjectId, index: u32) -> Option<Pl
     )
 }
 
-/// The price the engine must be charging for a deed it offers now, and the
-/// life there is; `None` without Phyrexian symbols, or where no reading of
-/// the price explains the offer.
+/// The mana cost ability `index` of `source` prints.
+fn printed_price(view: &PlayerView, source: ObjectId, index: u32) -> Option<ManaCost> {
+    use baylee_cards_dsl::AbilityDef;
+    let (AbilityDef::Activated { cost, .. }
+    | AbilityDef::ActivatedConditional { cost, .. }
+    | AbilityDef::ModalActivated { cost, .. }) = manasources::ability_at(view, source, index)?
+    else {
+        return None;
+    };
+    Some(reach::least_x(cost.mana))
+}
+
+/// The most the engine may be charging for an ability with Phyrexian symbols
+/// (CR 601.2f by 602.2b): its own word where the ability waits for mana. An
+/// offered one names no price. With nothing floating it is offered for life
+/// alone, so it costs its symbols and nothing else; with mana floating it is
+/// what it prints and every tax there is, less what the offer rules out.
+/// `None` without such symbols, or where no price explains the offer.
+fn price_of_ability(duel: &Duel, source: ObjectId, index: u32) -> Option<ManaCost> {
+    let view = duel.view.as_ref()?;
+    let legal = duel.interaction.as_ref()?.legal_actions()?;
+    if let Some((_, _, cost)) = legal
+        .unpaid_abilities
+        .iter()
+        .find(|(s, i, _)| *s == source && *i == index)
+    {
+        return Some(reach::least_x(*cost)).filter(|cost| cost.phyrexian_count() > 0);
+    }
+    let then = RunEnd::Ability(index);
+    let window = duel.spend_window(source, then)?;
+    let printed = printed_price(view, source, index)?;
+    let one = ManaCost::ZERO.with_more_generic(1);
+    let most = if Staging::default().covers_in(&one, &window) {
+        printed.with_more_generic(
+            legal
+                .activation_increase(source)
+                .saturating_add(taxes_in_sight(view)),
+        )
+    } else {
+        printed.with_less_generic(u32::MAX)
+    };
+    on_offer(duel, source, then, &most).map(|(cost, _)| cost)
+}
+
+/// The generic mana the permanents in sight add to what this seat's
+/// abilities cost (Suppression Field, Tithe Taker, Anointed Peacekeeper),
+/// which `LegalActions::activation_increases` leaves out. Never too little:
+/// whose ability is meant is read, what it is about is not.
+fn taxes_in_sight(view: &PlayerView) -> u32 {
+    use baylee_cards_dsl::{AbilityDef, Condition, Modifier, PlayerRel};
+    let payer = baylee_client_core::decision::resource_player(view);
+    view.battlefield
+        .iter()
+        .flat_map(|object| {
+            manasources::printed_abilities(object)
+                .iter()
+                .map(move |ability| (object.controller, ability))
+        })
+        .filter_map(|(controller, ability)| {
+            let AbilityDef::Static(rule) = ability else {
+                return None;
+            };
+            let Modifier::NonManaAbilitiesCostMore { who, amount, .. } = rule.modifier else {
+                return None;
+            };
+            let spared = (who == PlayerRel::EachOpponent && controller == payer)
+                || (rule.condition == Some(Condition::YourTurn) && view.active != controller);
+            (!spared).then_some(amount)
+        })
+        .fold(0, u32::saturating_add)
+}
+
+/// What `then` of `object` costs as the offer standing now has it, at most,
+/// its Phyrexian symbols still in it; `None` where that is not known.
+fn price_now(duel: &Duel, object: ObjectId, then: RunEnd) -> Option<ManaCost> {
+    let legal = duel.interaction.as_ref()?.legal_actions()?;
+    match then {
+        RunEnd::Ability(index) => price_of_ability(duel, object, index),
+        RunEnd::Cast => {
+            let cost = listed_price(duel, object, then)?;
+            // The way the player picked is priced as it is; the ordinary one
+            // is what the pool is offered for.
+            if chosen_way(duel, object).is_none() && legal.castable.contains(&object) {
+                on_offer(duel, object, then, &cost).map(|(cost, _)| cost)
+            } else {
+                Some(cost)
+            }
+        }
+        RunEnd::Suspend | RunEnd::Foretell | RunEnd::Float => None,
+    }
+}
+
+/// The way of casting `card` the player picked, if they picked one.
+fn chosen_way(duel: &Duel, card: ObjectId) -> Option<baylee_engine::choice::CastModeKind> {
+    duel.cast_answer
+        .filter(|(chosen, _)| *chosen == card)
+        .map(|(_, kind)| kind)
+}
+
+/// The price `then` of `object` is listed at, before the offer is asked what
+/// it makes of it: the chosen way's, a card's as the engine's increases and
+/// reductions have it, an ability's as the engine names or the card prints
+/// it.
+fn listed_price(duel: &Duel, object: ObjectId, then: RunEnd) -> Option<ManaCost> {
+    let view = duel.view.as_ref()?;
+    let legal = duel.interaction.as_ref()?.legal_actions()?;
+    match then {
+        RunEnd::Cast => chosen_way(duel, object)
+            .and_then(|kind| {
+                castmodes::reachable_modes(view, legal, object)
+                    .into_iter()
+                    .find(|mode| mode.kind == kind)
+                    .map(|mode| mode.cost)
+            })
+            .or_else(|| spell_cost(view, legal, object))
+            .map(reach::least_x),
+        RunEnd::Ability(index) => legal
+            .unpaid_abilities
+            .iter()
+            .find(|(s, i, _)| *s == object && *i == index)
+            .map(|(_, _, cost)| *cost)
+            .or_else(|| printed_price(view, object, index)),
+        RunEnd::Suspend | RunEnd::Foretell | RunEnd::Float => None,
+    }
+}
+
+/// What a price is read off: whose turn and which step it is, the stack, and
+/// every permanent with its controller and size. The taps of a payment leave
+/// all of it as it was, unless one of them is a sacrifice.
+fn board_of(view: &PlayerView) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hash = std::hash::DefaultHasher::new();
+    (view.turn, view.active.get()).hash(&mut hash);
+    std::mem::discriminant(&view.step).hash(&mut hash);
+    for object in &view.stack {
+        object.id.hash(&mut hash);
+    }
+    for object in &view.battlefield {
+        (object.id, object.controller.get(), object.power).hash(&mut hash);
+    }
+    hash.finish()
+}
+
+/// Whether `then` of `object` is a cast paid in its own window, which makes
+/// its mana after the questions: every symbol's mana counts as open there
+/// (CR 601.2g), so each is asked about at any price.
+fn paid_in_its_window(legal: &LegalActions, object: ObjectId, then: RunEnd) -> bool {
+    then == RunEnd::Cast && legal.payable.contains(&object)
+}
+
+/// The most the engine can be charging for a deed it offers now, where
+/// `cost` is the most it could charge at all, and the life there is; `None`
+/// without Phyrexian symbols, or where no reading of the price explains the
+/// offer.
 fn on_offer(
     duel: &Duel,
     object: ObjectId,
@@ -276,11 +551,20 @@ pub(crate) fn settle(
     let Some(life) = duel.life_total() else {
         return false;
     };
-    // A cast paid in its own window makes its mana after the questions, so
-    // every symbol's mana counts as open there (CR 601.2g).
-    let later = then == RunEnd::Cast && legal.payable.contains(&object);
+    let later = paid_in_its_window(legal, object, then);
+    // The price the player confirmed, while the board it was read off
+    // stands; what the offer allows now where a tap changed it.
+    let price = if later || duel.view.as_ref().map(board_of) == Some(settled.board) {
+        Some(settled.cost)
+    } else {
+        price_now(duel, object, then)
+            .filter(|now| now.phyrexian_count() == settled.cost.phyrexian_count())
+    };
+    let Some(cost) = price else {
+        return false;
+    };
     let window = duel.spend_window(object, then).unwrap_or_default();
-    let answers = choice::answers(&settled.cost, settled.by_life, life, |price| {
+    let answers = choice::answers_at_most(&cost, settled.by_life, life, |price| {
         later || Staging::default().covers_in(price, &window)
     });
     let Some(queue) = answers else {
@@ -300,7 +584,9 @@ pub(crate) fn settle(
         (!queue.is_empty() && (spell.is_some() || then != RunEnd::Cast)).then(|| LifeAnswers {
             spell,
             queue: queue.into(),
+            out: false,
         });
+    duel.settled_deed = (later || offered(legal, object, then)).then_some((object, then));
     true
 }
 
@@ -319,8 +605,8 @@ pub(super) fn answer_the_chosen_life(mut duel: ResMut<Duel>) {
 /// or refused and this seat has priority again, and any other question is
 /// the player's.
 pub fn take_the_chosen_life(duel: &mut Duel) {
-    // The deed itself is still on its way out.
-    if !duel.outbox.is_empty() {
+    // The deed itself is still on its way out, or nothing leaves at all.
+    if !duel.outbox.is_empty() || duel.link_note.is_some() {
         return;
     }
     let seat = duel.actor().unwrap_or(PlayerId::new(0));
@@ -344,15 +630,18 @@ pub fn take_the_chosen_life(duel: &mut Duel) {
                 .spell
                 .map_or(source.index != AbilityRef::SPELL, |spell| spell == *source) =>
         {
+            if std::mem::take(&mut answers.out) {
+                answers.queue.pop_front();
+            }
             let answer = answers
                 .queue
-                .pop_front()
-                .and_then(|by_life| interaction.answer_yes_no(by_life));
-            if answers.queue.is_empty() {
-                duel.life_answers = None;
-            }
-            if let Some(answer) = answer {
-                duel.submit(answer);
+                .front()
+                .and_then(|&by_life| interaction.answer_yes_no(by_life));
+            answers.out = answer.is_some();
+            match answer {
+                Some(answer) => duel.submit(answer),
+                // One more than was foreseen: the player's.
+                None => duel.life_answers = None,
             }
         }
         _ => {}

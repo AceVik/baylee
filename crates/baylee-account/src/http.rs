@@ -328,8 +328,13 @@ pub(crate) const fn status_error(status: u16) -> Option<Error> {
 }
 
 pub(crate) fn decode_response<T: serde::de::DeserializeOwned>(
-    mut response: ureq::http::Response<ureq::Body>,
+    response: ureq::http::Response<ureq::Body>,
 ) -> Result<T, Error> {
+    central_api::decode(&answer_of(response)?)
+}
+
+/// The JSON body of a `200`, bounded.
+fn answer_of(mut response: ureq::http::Response<ureq::Body>) -> Result<Zeroizing<Vec<u8>>, Error> {
     if let Some(error) = status_error(response.status().as_u16()) {
         return Err(error);
     }
@@ -348,7 +353,7 @@ pub(crate) fn decode_response<T: serde::de::DeserializeOwned>(
         .take((central_api::MAX_WIRE_BYTES + 1) as u64)
         .read_to_end(&mut bytes)
         .map_err(|_| Error::Unavailable)?;
-    central_api::decode(&bytes)
+    Ok(bytes)
 }
 
 #[cfg(feature = "client")]
@@ -358,6 +363,31 @@ impl central_client::Transport for CentralHttp {
     }
     fn exchange(&self, request: &Request, bearer: Option<Bearer<'_>>) -> Result<Response, Error> {
         Self::exchange(self, request, bearer)
+    }
+    fn upload(
+        &self,
+        path: &'static str,
+        media_type: &'static str,
+        file: &[u8],
+        bearer: Bearer<'_>,
+    ) -> Result<Vec<u8>, Error> {
+        /// Central reads the file for up to 20 seconds and converts it before
+        /// it answers, 50 in all; an ordinary exchange has 10.
+        const TOTAL: Duration = Duration::from_secs(60);
+        let response = self
+            .agent
+            .put(format!("{}{path}", self.endpoint.origin()))
+            .config()
+            .timeout_global(Some(TOTAL))
+            .timeout_recv_response(Some(TOTAL))
+            .build()
+            .header("Content-Type", media_type)
+            .header(central_api::PROTOCOL_HEADER, central_api::PROTOCOL_VERSION)
+            .header("Authorization", bearer.header().as_str())
+            .send(file)
+            .map_err(|_| Error::Unavailable)?;
+        // Never asked twice: every upload counts against the account.
+        Ok(answer_of(response)?.to_vec())
     }
 }
 

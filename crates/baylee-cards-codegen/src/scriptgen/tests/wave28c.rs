@@ -547,7 +547,7 @@ fn wave28c_refusal_guards() {
     // Unmodeled Mana.RestrictValid forms stay refused.
     assert!(refused_w28c(
         "Name:Equip Mana\nManaCost:R\nTypes:Creature\nPT:1/1\n\
-         A:AB$ Mana | Cost$ T | Produced$ R | RestrictValid$ Activated.Equip"
+         A:AB$ Mana | Cost$ T | Produced$ R | RestrictValid$ Activated.NoSuchKind"
     ));
     assert!(refused_w28c(
         "Name:X Cost Mana\nManaCost:2 G\nTypes:Creature\nPT:2/2\n\
@@ -856,7 +856,7 @@ fn wave28c_p2_refusal_guards() {
     );
     assert!(
         leviathan.abilities[0]
-            .contains("objects: Some((&CostPart::TapOther(&Filter::YOUR_LAND), 5))"),
+            .contains("Effect::PlayerMayPayTogether(&PriceTogether { player: PlayerRel::You, cost: cost!(TapOther(&Filter::YOUR_LAND), TapOther(&Filter::YOUR_LAND), TapOther(&Filter::YOUR_LAND), TapOther(&Filter::YOUR_LAND), TapOther(&Filter::YOUR_LAND)), paid: &[], unpaid: &[Effect::SacrificeSelf]"),
         "{:?}",
         leviathan.abilities
     );

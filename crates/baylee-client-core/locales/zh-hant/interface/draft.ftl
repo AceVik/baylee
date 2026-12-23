@@ -14,13 +14,28 @@ DraftCards = { $count } 張牌
 DraftPacksEach = 每人打開 { $count } 包
 DraftPacksOf = { $packs } 包，每包 { $count } 張
 DraftHolds = { $size } 張牌：{ $parts }。
-DraftSlotCommon = { $range } 張普通牌
-DraftSlotUncommon = { $range } 張非普通牌
-DraftSlotRare = { $range } 張稀有牌
-DraftSlotRareOrMythic = { $range } 張稀有或祕稀牌
+DraftSlotCommon =
+    { $count ->
+       *[other] { $range } 張普通牌
+    }
+DraftSlotUncommon =
+    { $count ->
+       *[other] { $range } 張非普通牌
+    }
+DraftSlotRare =
+    { $count ->
+       *[other] { $range } 張稀有牌
+    }
+DraftSlotRareOrMythic =
+    { $count ->
+       *[other] { $range } 張稀有或祕稀牌
+    }
 DraftSlotAny = { $range } 張任意稀有度
 DraftSlotSpecial = { $range } 張來自單獨印張
-DraftSlotLand = { $range } 張地
+DraftSlotLand =
+    { $count ->
+       *[other] { $range } 張地
+    }
 DraftSlotOther = 另外 { $range } 張
 DraftReplaced = 無法按印刷內容使用，改用同一印張的另一張牌：{ $names }
 DraftNotBuilt = { $all } 張牌中有 { $missing } 張尚未實作，不會出現。

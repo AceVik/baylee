@@ -84,6 +84,7 @@ impl Tx<'_> {
             }
             ("AttackersDeclared", "TriggeredAttackingPlayer")
                 if trigger.starts_with("Trigger::PlayerAttacked(")
+                    || trigger.starts_with("Trigger::AttackersNumber {")
                     || trigger.starts_with("Trigger::AttackersDeclaredAgainst {") =>
             {
                 Some("PlayerRel::EventPlayer")

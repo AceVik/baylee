@@ -72,18 +72,22 @@ fn cast(engine: &mut Bench, index: u32) -> ObjectId {
 }
 
 /// The spell is exiled from the stack and never resolves; without the
-/// trigger the same spell resolves into the graveyard.
+/// trigger the same spell resolves into the graveyard. A game recorded below
+/// rules revision 6 keeps the spell on the stack.
 #[test]
 fn an_effect_exiles_the_spell_that_triggered_it() {
-    for (board, zone, gained) in [
-        (&[WATCHER][..], Zone::Exile, 0),
-        (&[][..], Zone::Graveyard, 5),
+    let now = baylee_core::preset::RULES_REVISION;
+    for (board, revision, zone, gained) in [
+        (&[WATCHER][..], now, Zone::Exile, 0),
+        (&[WATCHER][..], 5, Zone::Graveyard, 5),
+        (&[][..], now, Zone::Graveyard, 5),
     ] {
         let mut engine = bench_now(
             8140,
             cards(),
             [Seat::with(board).holding(&[GAIN]), Seat::default()],
         );
+        engine.state.rules_revision = revision;
         to_main(&mut engine, me());
         let before = life(&engine, me());
         let gain = cast(&mut engine, GAIN);

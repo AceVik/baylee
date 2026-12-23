@@ -32,6 +32,9 @@ AiDecksRemember = Remember for this AI
 AiDecksRemembered = Same decks as last time
 # An older server takes one deck for an AI.
 AiDecksOneHere = This server takes one deck per AI. If you choose several, one is drawn right away.
+# Decks of the server's shelf were chosen before it was known that an older
+# server cannot give them to an AI.
+AiDecksOnlyYours = An AI cannot play this server's own decks. Choose from yours.
 # Arguments: deck
 AiDecksDrawnNow = Drawn now: { $deck }. This server takes only one deck per AI.
 AiDecksLoading = Loading the other decks…

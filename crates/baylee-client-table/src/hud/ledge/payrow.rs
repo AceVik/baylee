@@ -234,16 +234,25 @@ impl PayRow {
                 .all(|pip| pip.switch.is_some_and(|switch| switch.affordable))
     }
 
+    /// Whether paying as drafted takes the last life. The shelf's sentence
+    /// says so: a hint alone never reaches a finger.
+    pub(in crate::hud) fn takes_the_last_life(&self) -> bool {
+        self.life
+            .is_some_and(|life| life.tone() == baylee_client_core::phyrexian::Tone::Last)
+    }
+
     /// The widest thing the life readout may say for this cost, which is the
     /// room it always takes: turning a switch never moves the row.
     fn life_width(&self, size: f32) -> f32 {
         let Some(life) = self.life else {
             return 0.0;
         };
-        let least = life.before
-            - baylee_client_core::phyrexian::LIFE
-                * i32::try_from(self.pips.iter().filter(|pip| pip.switch.is_some()).count())
-                    .unwrap_or(0);
+        let least = life.after.min(
+            life.before
+                - baylee_client_core::phyrexian::LIFE
+                    * i32::try_from(self.pips.iter().filter(|pip| pip.switch.is_some()).count())
+                        .unwrap_or(0),
+        );
         let widest = [life.before, least]
             .map(|total| super::text_width(&total.to_string(), size, true))
             .into_iter()
@@ -893,7 +902,7 @@ mod tests {
                 0,
                 Some(40),
             ),
-            life: Some(baylee_client_core::phyrexian::Readout::of(40, 0)),
+            life: Some(baylee_client_core::phyrexian::Readout::of(40, 0, 0)),
             taps: 1,
             spare: 0,
             edited: true,
@@ -912,6 +921,12 @@ mod tests {
     fn the_words_about_life_fit_a_1280_shelf_in_every_language() {
         let row = dismember_unpaid();
         assert!(row.asks_for_life());
+        assert!(!row.takes_the_last_life());
+        let last = PayRow {
+            life: Some(baylee_client_core::phyrexian::Readout::of(5, 0b11, 1)),
+            ..row.clone()
+        };
+        assert!(last.takes_the_last_life());
         let room = 1280.0
             - super::super::tools_reserved(1280)
             - super::super::RIGHT_RESERVED
@@ -921,6 +936,7 @@ mod tests {
                 Phrase::PhyrexianOpen,
                 Phrase::PhyrexianShort,
                 Phrase::PhyrexianNoLife,
+                Phrase::PayLifeLast,
             ] {
                 let words = words.text(lang);
                 let wide =
@@ -974,7 +990,11 @@ mod tests {
             let mut trays = Vec::new();
             let mut commands = app.world_mut().commands();
             for lang in Lang::ALL {
-                for words in [Phrase::PhyrexianOpen, Phrase::PhyrexianShort] {
+                for words in [
+                    Phrase::PhyrexianOpen,
+                    Phrase::PhyrexianShort,
+                    Phrase::PayLifeLast,
+                ] {
                     let words = words.text(lang);
                     let column = commands
                         .spawn(super::super::column_node(super::super::Side::Mid(

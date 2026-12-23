@@ -125,6 +125,8 @@ pub mod astonishing_spider_man;
 pub mod atlantean_cavalry;
 #[path = "msc/atlantean_skirmisher.rs"]
 pub mod atlantean_skirmisher;
+#[path = "msh/atlantis_attacks.rs"]
+pub mod atlantis_attacks;
 #[path = "msc/atlas_sizable_stooge.rs"]
 pub mod atlas_sizable_stooge;
 #[path = "msh/attuma_atlantean_warlord.rs"]
@@ -147,6 +149,8 @@ pub mod avengers_under_siege;
 pub mod aziza_mage_tower_captain;
 #[path = "sos/banishing_betrayal.rs"]
 pub mod banishing_betrayal;
+#[path = "msh/baron_helmut_zemo.rs"]
+pub mod baron_helmut_zemo;
 #[path = "msh/baron_strucker_hydra_overlord.rs"]
 pub mod baron_strucker_hydra_overlord;
 #[path = "msc/bast_panther_goddess.rs"]
@@ -193,6 +197,8 @@ pub mod black_widow_double_agent;
 pub mod black_widow_intel_expert;
 #[path = "msc/black_widow_natasha_romanoff.rs"]
 pub mod black_widow_natasha_romanoff;
+#[path = "msh/black_widow_super_spy.rs"]
+pub mod black_widow_super_spy;
 #[path = "sos/blazing_firesinger.rs"]
 pub mod blazing_firesinger;
 #[path = "psos/blech_loafing_pest.rs"]
@@ -231,6 +237,8 @@ pub mod burrog_banemaker;
 pub mod burrog_barrage;
 #[path = "msc/bushmaster_coiled_henchman.rs"]
 pub mod bushmaster_coiled_henchman;
+#[path = "msh/call_damage_control.rs"]
+pub mod call_damage_control;
 #[path = "sos/campus_composer.rs"]
 pub mod campus_composer;
 #[path = "msc/captain_america_liberator.rs"]
@@ -255,6 +263,8 @@ pub mod captain_america_unbowed;
 pub mod captain_america_wings_of_freedom;
 #[path = "msh/captain_mar_vell_space_born.rs"]
 pub mod captain_mar_vell_space_born;
+#[path = "msc/captain_marvel_apex_avenger.rs"]
+pub mod captain_marvel_apex_avenger;
 #[path = "msh/captain_marvel_earth_s_protector.rs"]
 pub mod captain_marvel_earth_s_protector;
 #[path = "msc/captain_marvel_shooting_star.rs"]
@@ -283,6 +293,8 @@ pub mod chelonian_tackle;
 pub mod citizen_v_helmut_zemo;
 #[path = "msh/claim_the_kingdom.rs"]
 pub mod claim_the_kingdom;
+#[path = "msh/cloak_and_dagger_entwined.rs"]
+pub mod cloak_and_dagger_entwined;
 #[path = "soc/coastal_peak.rs"]
 pub mod coastal_peak;
 #[path = "soc/coercive_impetus.rs"]
@@ -311,6 +323,8 @@ pub mod construct_a_cosmic_cube;
 pub mod contract_hero;
 #[path = "msc/cosmic_crucible.rs"]
 pub mod cosmic_crucible;
+#[path = "msh/cosmic_cube.rs"]
+pub mod cosmic_cube;
 #[path = "sos/cost_of_brilliance.rs"]
 pub mod cost_of_brilliance;
 #[path = "msc/council_of_reeds.rs"]
@@ -473,6 +487,8 @@ pub mod erode;
 pub mod essenceknit_scholar;
 #[path = "sos/eternal_student.rs"]
 pub mod eternal_student;
+#[path = "msc/everett_k_ross_hapless_attache.rs"]
+pub mod everett_k_ross_hapless_attache;
 #[path = "msh/evil_s_thrall.rs"]
 pub mod evil_s_thrall;
 #[path = "soc/excava_the_risen_past.rs"]
@@ -511,6 +527,8 @@ pub mod feral_appetite;
 pub mod feral_ferocity;
 #[path = "sos/fields_of_strife.rs"]
 pub mod fields_of_strife;
+#[path = "msc/fight_for_the_throne.rs"]
+pub mod fight_for_the_throne;
 #[path = "msh/fin_fang_foom.rs"]
 pub mod fin_fang_foom;
 #[path = "msc/firebird_blazing_ranger.rs"]
@@ -591,6 +609,8 @@ pub mod glamorous_grapplers;
 pub mod gleaming_bastion;
 #[path = "sos/glorious_decay.rs"]
 pub mod glorious_decay;
+#[path = "msh/go_nuts.rs"]
+pub mod go_nuts;
 #[path = "sos/goblin_glasswright.rs"]
 pub mod goblin_glasswright;
 #[path = "msc/goliath_mass_manipulator.rs"]
@@ -623,6 +643,8 @@ pub mod h_e_r_b_i_e_lovable_robot;
 pub mod h_e_r_b_i_e_scout_unit;
 #[path = "msc/hammerhead_maggia_boss.rs"]
 pub mod hammerhead_maggia_boss;
+#[path = "msc/happy_hogan_bodyguard.rs"]
+pub mod happy_hogan_bodyguard;
 #[path = "msc/happy_hogan_dauntless_driver.rs"]
 pub mod happy_hogan_dauntless_driver;
 #[path = "psos/hardened_academic.rs"]
@@ -639,6 +661,8 @@ pub mod hawkeye_avenging_archer;
 pub mod hawkeye_bowslinger;
 #[path = "msc/hawkeye_clint_barton.rs"]
 pub mod hawkeye_clint_barton;
+#[path = "msh/hawkeye_master_marksman.rs"]
+pub mod hawkeye_master_marksman;
 #[path = "msh/hawkeye_s_bow.rs"]
 pub mod hawkeye_s_bow;
 #[path = "msc/hawkeye_s_shot.rs"]
@@ -661,6 +685,8 @@ pub mod hellcat_undying_vigilante;
 pub mod helmut_zemo_mastermind;
 #[path = "soc/herald_of_amity.rs"]
 pub mod herald_of_amity;
+#[path = "msc/hercules_olympian_hero.rs"]
+pub mod hercules_olympian_hero;
 #[path = "msh/hercules_prince_of_power.rs"]
 pub mod hercules_prince_of_power;
 #[path = "msc/hero_in_training.rs"]
@@ -671,6 +697,8 @@ pub mod heroes_for_hire;
 pub mod heroic_feast;
 #[path = "msc/heroic_return.rs"]
 pub mod heroic_return;
+#[path = "msc/heroic_sacrifice.rs"]
+pub mod heroic_sacrifice;
 #[path = "msc/heroic_teamwork.rs"]
 pub mod heroic_teamwork;
 #[path = "msh/hex_magic.rs"]
@@ -695,6 +723,10 @@ pub mod hulk_bruce_banner;
 pub mod hulk_brutal_brawler;
 #[path = "msh/hulk_gamma_goliath.rs"]
 pub mod hulk_gamma_goliath;
+#[path = "msc/hulk_s_thunderclap.rs"]
+pub mod hulk_s_thunderclap;
+#[path = "msh/hulk_smash.rs"]
+pub mod hulk_smash;
 #[path = "msc/hulk_strongest_there_is.rs"]
 pub mod hulk_strongest_there_is;
 #[path = "msc/hulkbuster_armor.rs"]
@@ -823,8 +855,12 @@ pub mod k_un_lun_warrior;
 pub mod ka_zar_of_the_savage_land;
 #[path = "msc/kang_dynasty.rs"]
 pub mod kang_dynasty;
+#[path = "msc/kang_prime.rs"]
+pub mod kang_prime;
 #[path = "msh/kang_temporal_tyrant.rs"]
 pub mod kang_temporal_tyrant;
+#[path = "msh/kang_the_conqueror.rs"]
+pub mod kang_the_conqueror;
 #[path = "msc/karolina_dean_runaway.rs"]
 pub mod karolina_dean_runaway;
 #[path = "msh/kid_loki.rs"]
@@ -849,6 +885,8 @@ pub mod kingpin_s_enforcers;
 pub mod kingpin_wilson_fisk;
 #[path = "sos/kirol_history_buff.rs"]
 pub mod kirol_history_buff;
+#[path = "msc/klaw_master_of_sound.rs"]
+pub mod klaw_master_of_sound;
 #[path = "msh/klaw_sonic_subjugator.rs"]
 pub mod klaw_sonic_subjugator;
 #[path = "msh/knight_of_wundagore.rs"]
@@ -885,6 +923,8 @@ pub mod living_lightning_charged_up;
 pub mod lluwen_exchange_student;
 #[path = "msc/lockjaw_slobbering_teleporter.rs"]
 pub mod lockjaw_slobbering_teleporter;
+#[path = "msc/loki_god_of_lies.rs"]
+pub mod loki_god_of_lies;
 #[path = "msh/loki_laufeyson.rs"]
 pub mod loki_laufeyson;
 #[path = "msc/loki_lord_of_misrule.rs"]
@@ -935,6 +975,8 @@ pub mod maelstrom_artisan;
 pub mod mage_tower_referee;
 #[path = "msc/mandroid_squadron.rs"]
 pub mod mandroid_squadron;
+#[path = "msc/marvel_boy_noh_varr.rs"]
+pub mod marvel_boy_noh_varr;
 #[path = "msc/marvelous_melee.rs"]
 pub mod marvelous_melee;
 #[path = "sos/masterful_flourish.rs"]
@@ -1017,6 +1059,8 @@ pub mod muddle_the_ever_changing;
 pub mod multiversal_incursion;
 #[path = "msc/multiversal_recruitment.rs"]
 pub mod multiversal_recruitment;
+#[path = "msh/murdock_s_crusade.rs"]
+pub mod murdock_s_crusade;
 #[path = "sos/muse_s_encouragement.rs"]
 pub mod muse_s_encouragement;
 #[path = "sos/muse_seeker.rs"]
@@ -1135,6 +1179,8 @@ pub mod postmortem_professor;
 pub mod potioner_s_trove;
 #[path = "msc/power_boost.rs"]
 pub mod power_boost;
+#[path = "msc/power_pack.rs"]
+pub mod power_pack;
 #[path = "msh/powerful_broker.rs"]
 pub mod powerful_broker;
 #[path = "psos/pox_plague.rs"]
@@ -1197,6 +1243,8 @@ pub mod quicksilver_pietro_maximoff;
 pub mod quicksilver_speedster;
 #[path = "sos/quill_blade_laureate.rs"]
 pub mod quill_blade_laureate;
+#[path = "msc/quinjet_technician.rs"]
+pub mod quinjet_technician;
 #[path = "soc/quintorius_history_chaser.rs"]
 pub mod quintorius_history_chaser;
 #[path = "sos/rabid_attack.rs"]
@@ -1261,6 +1309,8 @@ pub mod ribtruss_roaster;
 pub mod rick_jones_destined_sidekick;
 #[path = "msh/robot_domination.rs"]
 pub mod robot_domination;
+#[path = "msh/ronin_shadow_stalker.rs"]
+pub mod ronin_shadow_stalker;
 #[path = "sos/root_manipulation.rs"]
 pub mod root_manipulation;
 #[path = "msh/roxxon_brutes.rs"]
@@ -1287,6 +1337,8 @@ pub mod sanar_unfinished_genius;
 pub mod sauron_dino_devotee;
 #[path = "msh/savage_land_dinosaur.rs"]
 pub mod savage_land_dinosaur;
+#[path = "msc/scarlet_witch_chaotic_avenger.rs"]
+pub mod scarlet_witch_chaotic_avenger;
 #[path = "msc/scarlet_witch_wanda_maximoff.rs"]
 pub mod scarlet_witch_wanda_maximoff;
 #[path = "sos/scathing_shadelock.rs"]
@@ -1379,6 +1431,8 @@ pub mod spectacle_summit;
 pub mod spectacular_skywhale;
 #[path = "msh/speed_young_avenger.rs"]
 pub mod speed_young_avenger;
+#[path = "msh/speedball_new_warrior.rs"]
+pub mod speedball_new_warrior;
 #[path = "sos/spellbook_seeker.rs"]
 pub mod spellbook_seeker;
 #[path = "msc/spider_man_hometown_hero.rs"]
@@ -1389,6 +1443,8 @@ pub mod spider_man_new_champion;
 pub mod spider_man_to_the_rescue;
 #[path = "msc/spider_man_web_spinner.rs"]
 pub mod spider_man_web_spinner;
+#[path = "msh/spider_woman_secret_agent.rs"]
+pub mod spider_woman_secret_agent;
 #[path = "sos/spirit_mascot.rs"]
 pub mod spirit_mascot;
 #[path = "sos/spiritcall_enthusiast.rs"]
@@ -1429,6 +1485,8 @@ pub mod stone_docent;
 pub mod storm_queen_of_wakanda;
 #[path = "msc/storm_shaker_of_skies.rs"]
 pub mod storm_shaker_of_skies;
+#[path = "msh/storm_windrider.rs"]
+pub mod storm_windrider;
 #[path = "msc/strategic_intervention.rs"]
 pub mod strategic_intervention;
 #[path = "sos/stress_dream.rs"]
@@ -1521,6 +1579,8 @@ pub mod the_kingpin_of_crime;
 pub mod the_masters_of_evil;
 #[path = "msh/the_mighty_thor_jane_foster.rs"]
 pub mod the_mighty_thor_jane_foster;
+#[path = "msh/the_mind_stone.rs"]
+pub mod the_mind_stone;
 #[path = "msh/the_ruinous_wrecking_crew.rs"]
 pub mod the_ruinous_wrecking_crew;
 #[path = "msh/the_scarlet_witch.rs"]
@@ -1611,6 +1671,8 @@ pub mod transcendent_archaic;
 pub mod traumatic_critique;
 #[path = "msc/tri_sentinel_act_of_vengeance.rs"]
 pub mod tri_sentinel_act_of_vengeance;
+#[path = "msh/trickster_s_stratagem.rs"]
+pub mod trickster_s_stratagem;
 #[path = "msh/truck_toss.rs"]
 pub mod truck_toss;
 #[path = "soc/turbulent_fen.rs"]
@@ -1769,8 +1831,12 @@ pub mod white_widow_yelena_belova;
 pub mod wiccan_rising_magician;
 #[path = "msc/wiccan_young_avenger.rs"]
 pub mod wiccan_young_avenger;
+#[path = "msh/widow_s_bite.rs"]
+pub mod widow_s_bite;
 #[path = "sos/wild_hypothesis.rs"]
 pub mod wild_hypothesis;
+#[path = "msc/willie_lumpkin_postman.rs"]
+pub mod willie_lumpkin_postman;
 #[path = "sos/wilt_in_the_heat.rs"]
 pub mod wilt_in_the_heat;
 #[path = "msc/winter_soldier_bucky_barnes.rs"]
@@ -1799,6 +1865,8 @@ pub mod wonder_man_hollywood_hero;
 pub mod wondrous_revival;
 #[path = "msh/world_war_hulk.rs"]
 pub mod world_war_hulk;
+#[path = "msh/worlds_within_worlds.rs"]
+pub mod worlds_within_worlds;
 #[path = "msc/x_23_deadly_weapon.rs"]
 pub mod x_23_deadly_weapon;
 #[path = "soc/yavimaya_bloomsage.rs"]

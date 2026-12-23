@@ -55,6 +55,18 @@ pub(crate) async fn configure(
             "room name or password is too long",
         ));
     }
+    // Another setup reads every deck by other rules: worked out here, so that
+    // the change below only looks it up.
+    let table = {
+        let lobby = state.lobby.lock();
+        let game = lobby.games.get(&id);
+        game.filter(|game| game.hosted_by(&account))
+            .map(lobby::LobbyGame::ahead)
+    };
+    if let Some(mut table) = table {
+        table.terms.set_up(&body.setup);
+        table.judge(facts.as_ref());
+    }
     {
         let mut lobby = state.lobby.lock();
         let game = lobby

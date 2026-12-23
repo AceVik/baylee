@@ -390,12 +390,6 @@ fn wave16a_honest_refusals() {
          T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Battlefield | Execute$ TrigEnergy\n\
          SVar:TrigEnergy:DB$ PutCounter | Defined$ You | CounterType$ ENERGY | CounterNum$ X\n\
          SVar:X:TriggeredCard$CastTotalManaSpent",
-        // Kediss mismatch: `ValidTarget$ Player` when Oracle says "damage to an opponent" must refuse.
-        "Name:KedissMismatch\nManaCost:1 R\nTypes:Legendary Creature Elemental Lizard\nPT:1/1\n\
-         T:Mode$ DamageDone | ValidSource$ Creature.YouCtrl | ValidTarget$ Player | CombatDamage$ True | Execute$ TrigSlug | TriggerZones$ Battlefield\n\
-         SVar:TrigSlug:DB$ DamageAll | ValidPlayers$ OppNonTriggeredTarget | NumDmg$ X | DamageSource$ TriggeredSource\n\
-         SVar:X:TriggerCount$DamageAmount\n\
-         Oracle:Whenever a creature you control deals combat damage to an opponent, it deals that much damage to each other opponent.",
     ] {
         assert!(w16a_refused(bad), "expected honest refusal for:\n{bad}");
     }

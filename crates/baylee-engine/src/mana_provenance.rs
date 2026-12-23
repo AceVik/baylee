@@ -114,7 +114,8 @@ impl ManaProvenance {
             ManaUse::Spells | ManaUse::NonSpellPaymentsOrMatchingSpells => !ability,
             ManaUse::Abilities => ability,
             ManaUse::SpellsOrAbilities | ManaUse::CostsFromMatchingSource => true,
-            ManaUse::CumulativeUpkeep | ManaUse::LastLinkedExile => false,
+            // `ManaUse::Only` names payments, which `admits_only` is told.
+            ManaUse::CumulativeUpkeep | ManaUse::LastLinkedExile | ManaUse::Only(_) => false,
         };
         let filter = if ability {
             self.restriction
@@ -145,7 +146,7 @@ impl ManaProvenance {
                 .is_some_and(|previous| previous.zone == crate::zone::Zone::Exile)
     }
 
-    fn matches(
+    pub(crate) fn matches(
         &self,
         filter: &Filter,
         state: &GameState,
@@ -446,6 +447,7 @@ fn reads_source(filter: &Filter) -> bool {
         | Filter::ManaCostIs(_)
         | Filter::ColorInManaCost(_)
         | Filter::XInManaCost
+        | Filter::PreparedSpell
         | Filter::LoyaltyAbility
         | Filter::ToughnessAtMost(_)
         | Filter::ToughnessAtLeast(_)

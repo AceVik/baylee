@@ -80,7 +80,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             }
             if self.can_pay_mana(
                 player,
-                crate::casting::SpendFor::OtherFrom(source),
+                crate::casting::SpendFor::Special(source, crate::casting::PaidAction::Foretell),
                 &action_cost,
             ) {
                 legal.foretellable.push(card);
@@ -120,7 +120,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             .source_identity(card)
             .ok_or(EngineError::IllegalAction("missing cost source"))?;
         let action_cost = self.foretell_action_cost(player);
-        if !crate::casting::pay_mana_from(&mut self.state, player, origin, &action_cost) {
+        let what = crate::casting::SpendFor::Special(origin, crate::casting::PaidAction::Foretell);
+        if crate::casting::pay_mana_for(&mut self.state, player, what, &action_cost).is_none() {
             return Err(EngineError::IllegalAction("cannot pay foretell"));
         }
         let owner = self

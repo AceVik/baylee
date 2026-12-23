@@ -151,19 +151,8 @@ fn answer_the_run(fired: Fired, duel: &mut Duel, prefs: &crate::prefs::Prefs) ->
     if fired.has(Action::AnswerNo) && duel.decline_target() {
         return true;
     }
-    if fired.has(Action::ConfirmTargetBatch)
-        && (duel.send_all_at_one() || duel.answer_all_mays(true))
+    if fired.has(Action::ConfirmTargetBatch) && (duel.answer_all_mays(true) || duel.send_the_run())
     {
-        return true;
-    }
-    if fired.has(Action::ConfirmTargetBatch)
-        && let Some(answer) = duel
-            .interaction
-            .as_ref()
-            .zip(duel.view.as_ref())
-            .and_then(|(i, v)| baylee_client_core::targeting::batch_answer(i, v))
-    {
-        duel.submit(answer);
         return true;
     }
     false
@@ -264,6 +253,10 @@ pub(super) fn answer_the_question(fired: Fired, duel: &mut Duel, prefs: &mut cra
         if duel.recall.is_answering() {
             // Before anything else on the screen: it goes out in a moment.
             duel.stop_remembered(true);
+        } else if duel.dungeons.open.is_some() && !crate::hud::sheet_asked(duel) {
+            // A map the player opened to look at, over everything they left
+            // standing. A question's own sheet covers it and has the key.
+            super::dungeon::show(duel, None);
         } else if duel.hovered.is_some() && !aimed_by_hand(duel) {
             duel.hovered = None;
             duel.hovered_at = None;

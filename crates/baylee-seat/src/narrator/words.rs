@@ -14,7 +14,7 @@ use baylee_core::ids::PlayerId;
 use baylee_core::mana::ManaColor;
 use baylee_core::types::{SupertypeSet, TypeSet};
 use baylee_engine::choice::{CardTotal, ChoicePrompt, Measure};
-use baylee_view::{CounterKind, Phase, Step};
+use baylee_view::{CounterKind, PermanentMark, Phase, Step};
 
 /// A step or phase by its name in the rules (CR 500.1, 505.1, 506.1).
 #[must_use]
@@ -199,6 +199,18 @@ pub fn keywords(bits: u128) -> Vec<&'static str> {
     words
 }
 
+/// A mark a permanent carries, as the rules call it.
+#[must_use]
+pub const fn mark(mark: PermanentMark) -> &'static str {
+    match mark {
+        PermanentMark::Monstrous => "monstrous",
+        PermanentMark::Renowned => "renowned",
+        PermanentMark::Saddled => "saddled",
+        PermanentMark::Solved => "solved",
+        PermanentMark::Harnessed => "harnessed",
+    }
+}
+
 /// A counter by its English name, singular ("+1/+1", "lore").
 #[must_use]
 pub fn counter(kind: CounterKind) -> String {
@@ -231,7 +243,13 @@ pub fn counter(kind: CounterKind) -> String {
         CounterKind::Shield => "shield".into(),
         CounterKind::Defense => "defense".into(),
         CounterKind::Level => "level".into(),
-        CounterKind::Custom(_) => "other".into(),
+        CounterKind::Custom(id) => baylee_cards_dsl::counters::ASSIGNED
+            .iter()
+            .find(|(_, assigned)| {
+                matches!(assigned, baylee_cards_dsl::CounterKind::Custom(own) if u32::from(*own) == id)
+            })
+            .map_or("other", |(name, _)| name)
+            .into(),
     }
 }
 
@@ -308,6 +326,7 @@ pub fn library_choice_prompt(prompt: ChoicePrompt, whose: &str) -> String {
         ChoicePrompt::PutOnBottom => {
             format!("Choose the cards to put on the bottom of {whose} library")
         }
+        ChoicePrompt::PutIntoHand => format!("Choose the cards to put into {whose} hand"),
         other => choice_prompt(other),
     }
 }

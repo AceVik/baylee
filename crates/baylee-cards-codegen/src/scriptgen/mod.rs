@@ -74,15 +74,24 @@ mod imprison;
 mod instead;
 mod keywords;
 mod kicker;
+mod lane_carried_count;
 mod lane_effects;
 mod lane_effects2;
 mod lane_effects2_faced;
 mod lane_effects2_hand;
+mod lane_exiled_tops;
 mod lane_faults;
+mod lane_faults_damage;
+mod lane_faults_deeds;
+mod lane_faults_prices;
+mod lane_faults_this_way;
 mod lane_filter;
 mod lane_filters;
 mod lane_mixed2;
 mod lane_newsets;
+mod lane_reflexive;
+mod lane_related;
+mod lane_shield;
 mod lane_static;
 mod lane_static_decks;
 mod lane_static_haunt;
@@ -92,7 +101,13 @@ mod lane_targets;
 mod lane_triggers;
 mod lane_triggers2;
 mod lane_values;
+mod lane_whole;
 mod lane_zones;
+mod lane_zones2;
+mod lane_zones2_among;
+mod lane_zones2_finds;
+mod lane_zones2_kept;
+mod lane_zones2_search;
 mod lane_zones_by_name;
 mod lane_zones_exiled_with;
 mod lane_zones_later;
@@ -580,6 +595,9 @@ enum Price {
     /// Several like objects, life, or cards another player draws, paid
     /// together: `PlayerMayPayTogether` (lane "faults").
     Together(lane_faults::Together),
+    /// The mana cost of the source itself: `PlayerMayPayItsManaCostOr` (lane
+    /// "faults").
+    ItsManaCost,
 }
 
 /// Which side of a block a `T:Mode$ AttackerBlockedByCreature` line puts
@@ -760,6 +778,17 @@ struct Tx<'a> {
     /// The variable that counts the players who said yes to the offer whose
     /// second half is being read ([`Self::lane_effects2_each_may`]).
     lane_effects2_yes: Option<String>,
+    /// What the body of an `ImmediateTrigger` may ask while it is read.
+    reflexive_kept: std::cell::Cell<lane_reflexive::Kept>,
+    /// Whether the body of a printed triggered ability is being read, which
+    /// a reflexive ability with modes may stand after.
+    reflexive_may_follow: bool,
+    /// That ability, read and not yet written after the one that makes it.
+    reflexive_ability: Option<String>,
+    /// The name a damage instruction gives its excess damage, while what
+    /// follows it is read.
+    excess_damage_var: Option<String>,
+    zones2: lane_zones2::State,
     /// Whether the triggered ability being read is a dies / battlefield-to-graveyard
     /// trigger (`Trigger::Dies(...)` / `Trigger::DiesThis`).
     trigger_changes_zone_to_graveyard: bool,
@@ -779,6 +808,9 @@ struct Tx<'a> {
     /// Whether the triggered ability being read is `Trigger::BlocksCreature`,
     /// whose `EventObject` is the blocked attacker (`TriggeredAttacker`).
     trigger_blocks_creature: bool,
+    /// Set while reading "whenever you put one or more counters on ...": the
+    /// event's player is the ability's controller.
+    counters_put_by_you: bool,
     /// Set by `changes_zone_trigger` when `ValidCard$` is `Card.Self+kicked`,
     /// so `triggered()` still sets `trigger_is_self = true` even though the
     /// filter was hoisted into a static.
@@ -915,6 +947,9 @@ struct Tx<'a> {
     /// The `ConditionPresent$` of the reflexive trigger being read, where it
     /// fires once for all that was done this way: "up to that many".
     reflexive_counts_this_way: Option<String>,
+    /// The name of a number the delayed trigger being read brings with it
+    /// (`lane_carried_count.rs`).
+    carried_count: Option<String>,
     /// Set when such a body read `ControlledBy DelayTriggerRemembered` as the
     /// active player, so the remembered player may be dropped.
     reflexive_active_player_read: std::cell::Cell<bool>,
@@ -1113,12 +1148,18 @@ impl<'a> Tx<'a> {
             trigger_about_self_attacking: false,
             lane_filter_reflexive_player: std::cell::Cell::new(None),
             lane_effects2_yes: None,
+            reflexive_may_follow: false,
+            reflexive_ability: None,
+            reflexive_kept: std::cell::Cell::default(),
+            excess_damage_var: None,
+            zones2: lane_zones2::State::default(),
             trigger_changes_zone_to_graveyard: false,
             trigger_changes_zone_to_graveyard_or_exile: false,
             in_alternative_cost: false,
             has_evoke: false,
             is_etb_self_trigger: false,
             trigger_blocks_creature: false,
+            counters_put_by_you: false,
             trigger_self_etb_kicked: false,
             trigger_self_etb_kicked_with: None,
             outgrown_check: None,
@@ -1159,6 +1200,7 @@ impl<'a> Tx<'a> {
             delayed_remembers_player: false,
             reflexive_remembers_active_player: false,
             reflexive_counts_this_way: None,
+            carried_count: None,
             reflexive_active_player_read: std::cell::Cell::new(false),
             vote_option_idx: None,
             wave30a_allow_clear_imprinted: false,
@@ -1283,6 +1325,7 @@ impl<'a> Tx<'a> {
         amount(raw, self.svars, self.has_x)
             .or_else(|| self.choices_amount_num(raw))
             .or_else(|| self.wave16a_amount_num(raw))
+            .or_else(|| self.reflexive_amount(raw))
     }
 
     /// [`plain_number`], resolving a non-zero `Count$Kicked.<A>.<B>` `SVar` when

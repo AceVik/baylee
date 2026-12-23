@@ -222,8 +222,8 @@ centre-facing band is outside the outline: compact name/life/hand/counters
 at the owner's left, and the step tiles beside it — the phase rail is gone
 and `seatbar::tile` draws a turn's steps on each seat's own bar. Library, graveyard
 and exile counts sit beyond their respective piles, icon above number. Life
-uses a 24-point numeral with an 18-point icon. Poison, energy, radiation and
-experience appear only when nonzero.
+uses a 24-point numeral with an 18-point icon. Poison, energy, radiation,
+experience and counters of a kind some card names appear only when nonzero.
 All these anchors follow the projected table, with upright text at every seat.
 
 The creature lane includes a full `STAGE_STEP` of combat clearance. Permanents
@@ -276,7 +276,8 @@ frame: the seat across the table shows the same hand point-mirrored and a
 flank seat shows it a quarter round, as their boards are (the owner,
 12.11.2026). The card under the pointer rises over the rest without moving
 sideways, which keeps it under the cursor. The pile's remaining cards stay
-where they lie, as a stack under the hand. A library does not fan: it has no
+where they lie, as a stack under the hand, and a press on the card they show
+opens the zone browser as one on the top card does. A library does not fan: it has no
 cards to show (CR 401.2), and the number beside it says what a fan of backs
 said. Authorized search/scry cards continue to appear through the choice
 interface. Command slots never fan. All movement uses the existing card
@@ -2669,7 +2670,8 @@ gesture (`recall.rs`, `client-core::interaction::series`):
   more likely a slip: a target on the player's own side while others are offered,
   one that costs the player the game (`second_thought` names the reason), and one
   picked within `TOO_SOON` of the question, which is the second half of a double
-  click on the one before. A spell and an activated ability keep pick and confirm.
+  click on the one before. `Y`, `N`, `Enter`, `Space` and the buttons of an answer send
+  nothing that soon, for the same reason (`Duel::own_press`). A spell and an activated ability keep pick and confirm.
 - **"Don't" is a button** (`N`), wherever no target is an answer. An empty confirm
   sends nothing: `Space` is also the key that passes priority.
 - **Equal triggers are aimed together.** How many wait is what the engine calls
@@ -2680,7 +2682,8 @@ gesture (`recall.rs`, `client-core::interaction::series`):
   targets: one at a time, never all of them). Where hits on one target add
   up and only one is named, the confirm sends all of them there; destroying one
   artifact four times is nothing, so there it sends what is aimed, and "Don't"
-  declines the others.
+  declines the others. `⇧Enter` sends the same (`Duel::send_the_run`): one message
+  for all is only for one target for all, different picks go out one by one.
 - **The preview says what the run comes to** (`targeting::preview`): the amount as
   the table counts it now, together with this player's own triggers already on the
   stack, and the life before and after. Every tile on the sheet carries it, the
@@ -2688,8 +2691,8 @@ gesture (`recall.rs`, `client-core::interaction::series`):
   counter says what that leaves. An amount nobody can count says so.
 
 The rest of a run is a `recall::run::Plan`: ordinary answers, each checked again
-when its question comes. A target that is gone, a refusal, or another question
-ends the plan and asks.
+when its question comes. A target that is gone, a refusal, another question or the
+end of the turn ends the plan and asks.
 
 ### What the client remembers
 
@@ -2697,8 +2700,9 @@ One store holds every kind of answer an ability asks for
 (`client-core::recall`): yes, no, no target, a target, and "pass while it is on
 top of the stack". Each is filed under the ability (`Subject`, the key the order
 of triggers uses too) and for one `Span`: this turn, this game, this deck, always.
-The last two are the account's (`Preferences::recall`, at most `MAX_KEPT`), the
-others the session's. The older standing answers (`ability_orders`) move into it
+The last two are the account's (`Preferences::recall`, at most `MAX_KEPT`; the
+line that has gone longest without a use makes room), the others the session's.
+The older standing answers (`ability_orders`) move into it
 as the settings are read.
 
 **The client answers, never the engine.** The engine's standing answer fires before
@@ -2709,17 +2713,24 @@ and only for a card the table has shown.
 **It answers only the situation the player spoke about** (`recall::verdict`).
 Otherwise the question stands with the old answer picked and the reason said
 (`Why`): the target is gone, or several fit; an earlier trigger already destroys
-it; it is on the player's own side now; the hit kills, or no longer does, or takes an
-amount nobody can count; it costs the player the game; an opponent has something on the stack; the player decides
-for somebody else. Giving the old answer there teaches that it holds in that
-situation too. Giving another is an exception and changes nothing.
+it; another player controls it now, whoever that is; the hit kills, or no longer
+does, or takes an amount nobody can count; what a yes does cannot be read; it costs
+the player the game; an opponent has something on the stack, or has answered the
+player and that has resolved (`recall::responses`); the player decides for somebody
+else. An answer set in the stack panel or taken over from the older standing ones
+was said without a question and asks in the same places. Giving the old answer
+there teaches a memory for this turn or this game that it holds in that situation
+too; one that outlives the game is confirmed for this once and asks again. Giving
+another is an exception and changes nothing.
 
 **Every answer it gives is seen, and can be taken over.** The question opens with
 the answer picked on the table and the shelf naming it with the life it leaves (no
 sheet: it would come up only to go again), and it goes out after a beat (`BEAT`;
 `BEAT_IN_A_ROW` for the same again). Anything held down, a key, a button or a
-finger, stops the clock; another target takes the answer over; `Esc` or *Stop*
-silences the memory until the turn ends. A note over the table then says what was
+finger, stops the clock, and a frame that hangs counts as one frame; a target or an
+answer of the player's own takes the question over, and so does a stop asked for on
+the stack or a marked entry on top of it; `Esc` or *Stop* silences the memory until
+the turn ends. A note over the table then says what was
 answered and how often (`hud::recallnote`), with *Stop* and the way to the list.
 
 **It is taught where the decision is made**: the bookmark beside the answers (`⇧R`)
@@ -3292,7 +3303,9 @@ was two **fixed rows** in a column in the right margin, and before those a
 filled disc in the card's **top-left corner**. All three homes were on the
 print. The paper is what carried the distinction even then, and it is the
 whole of it at table size now; `client-core/src/cardcrest.rs` holds the
-papers and the glyphs.
+papers and the glyphs. A fourth paper, brass, says a creature bears the Ring
+(CR 701.54): its mark is a plain circle the shader draws itself, no glyph of
+a font (§"The Ring").
 
 Proved on a running table rather than argued, in the slips' day: Llanowar
 Elves, a Spark Double that entered as a copy of it and a Rite of Replication
@@ -4360,12 +4373,13 @@ numbers, and the **light on the felt** round the card says what is on offer.
   each wear a **crest** at the strip's end: a square of paper — verdigris,
   violet, oxblood — with the Mana font's `ms-token`, `ms-ability-copy` or
   `ms-commander` printed on it (`cardcrest`, `cardrail::Item::Crest`),
-  provenance first, then the commander. The answer was a crown on the top
+  provenance first, then the commander, then the Ring-bearer's brass with its
+  circle. The answer was a crown on the top
   edge, a column in the right margin and slips under the name before #274,
   and all three were on the print; #274 made it the frame's paper, and #298
   cut that paper down to the crest. At table size the paper is the answer
   and the glyph is not relied on; in the preview it names it. The ink holds
-  4.5:1 on all three papers (`the_ink_reads_on_every_paper`; the slips' ink
+  4.5:1 on all the papers (`the_ink_reads_on_every_paper`; the slips' ink
   measured 3.5:1 on the oxblood).
 - **The plate says what the card *is* in numbers.** A creature's power and
   toughness, or a planeswalker's loyalty behind a gilt rim, on a dark plate
@@ -4515,7 +4529,7 @@ a parameter — which is what lets bevy compile it as an imported module, what
 keeps it clear of the two different bind groups the two shaders read `globals`
 from, and what lets the naga test parse it on its own. Which item of the strip a
 fragment is inside is found by laying the label's items out in order
-(`LABEL_ITEMS`, nineteen: the chip, the moon's empty place, fifteen marks, two crests), as
+(`LABEL_ITEMS`, twenty: the chip, the moon's empty place, fifteen marks, three crests), as
 `cardrail::Strip::layout` does: a loop bound at compile time, no dynamic indexing, and inside the GL budget like
 everything else here. *How many* marks there are is counted in that same
 loop, and that is not stylistic: `countOneBits` is what WGSL offers, naga
@@ -6627,9 +6641,9 @@ it (`.claude/skills/bevy/SKILL.md`; the layout test is
 `a_filled_sheet_gives_a_growing_child_the_rest_and_scrolls_by_nothing_undrawn`).
 
 - **Nothing read yet.** The frame is an empty state: what a paste may be,
-  the Paste button (`Ctrl/Cmd+V`), the formats read, and on a desktop that a
-  file may be dropped on the window (`FileDragAndDrop::DroppedFile`, read in
-  `buildui::transfer::act`). A text that is no deck stands in the frame as
+  the Paste button (`Ctrl/Cmd+V`), *Choose file…* (`filepick`: desktop and
+  browser), the formats read, and on a desktop that a file may be dropped on
+  the window (`FileDragAndDrop::DroppedFile`, read in `buildui::transfer::act`). A text that is no deck stands in the frame as
   it came, with what is wrong with it under it.
 - **The review.** The read rows stand under the headings of their lists
   (commander, main deck, sideboard, maybeboard, each with its copies) as the
@@ -7459,8 +7473,21 @@ never paid unless the player chose it.**
   or an ability the engine offers as it stands is armed as `Deed::Run` like
   one that waits for mana, with the taps that pay as much of it as the board
   does. An ability that lacks only a colour is offered too
-  (`abilities::mana_for` plans round the symbol). A price the client does not
-  read (a cast without paying) is armed as it always was.
+  (`abilities::mana_for` plans round the symbol).
+- **The price is the most the engine may charge** (`phyrexian::price_now`).
+  An offered ability names no price, and Suppression Field makes `{R/P}` cost
+  `{2}{R/P}`: priced as printed, the red that floats went into the tax and the
+  symbol into the life total. So the engine's word counts where it gives one,
+  an ability offered with nothing floating costs its symbols alone, and one
+  offered with mana floating costs what it prints and every tax in sight. A
+  price that has risen by the time of Pay puts the deed down.
+- **A symbol nobody settled is never sent** (`Duel::refuses_unsettled`, asked
+  by `Duel::submit`): whatever road a cast or an activation took, it goes out
+  only right after `phyrexian::settle` let it. The shelf says that the price
+  is not clear.
+- **Every arming starts afresh** (`Duel::forget_draft`): the way out of a
+  deed, by the row's cross, `Esc`, another card or a lost connection, forgets
+  the life chosen for it.
 - **The symbol is a switch on the pay row** (`payrow::spawn_switch`): on
   mana it is the plain symbol of that mana on a light plate with a faint
   `♥ 2` beside it, on life `♥ −2` alone, so the two are told apart by what
@@ -7471,7 +7498,9 @@ never paid unless the player chose it.**
   switch is pressed, 24 px tall for a mouse and `tokens::HIT` each way for a
   finger. Beside the pips stands the life total, `20 → 18` once a symbol
   takes life, in the warning ink from five down (`phyrexian::Tone`, the seat
-  plate's threshold); a switch whose 2 life are not there says so. The room
+  plate's threshold). It counts what the taps cost as well (a Mana
+  Confluence, a painland), and where Pay would take the last life the shelf
+  says that the game is lost. A switch whose 2 life are not there says so. The room
   is the same whatever is switched.
 - **The suggestion pays every symbol the board has mana for.** The Mana-AI
   asks no mana for a Phyrexian symbol, so its own pick for Dismember beside
@@ -7489,8 +7518,10 @@ never paid unless the player chose it.**
   (`baylee_client_core::phyrexian::answers` is the engine's rule); where a
   symbol would be taken another way than chosen, nothing is sent.
   `take_the_chosen_life` answers `YesNoPrompt::PayLife` for that deed only,
-  and lets go at the next priority. Every other "pay 2 life?" (a shockland,
-  Norn's Annex) is asked as before.
+  and lets go at the next priority. An answer that a held link swallowed is
+  given again, never the next symbol's in its place; where it may have arrived
+  or not, the rest is asked. Every other "pay 2 life?" (a shockland, Norn's
+  Annex) is asked as before.
 - The mana stream keeps the printed cost; its contract has no event for the
   switch, so the life is read from the symbols the taps leave unpaid.
 
@@ -9487,7 +9518,10 @@ the left side."*
   mark for a house chair, an away one or a lost one, the crown on the monarch
   and the player's name. The second shows the hand (∞ beside it where no
   maximum hand size applies), library, graveyard and exile, and poison,
-  energy and the largest single commander's damage when they are not zero.
+  energy and the largest single commander's damage when they are not zero,
+  and last the Ring with its level once it has tempted the player.
+  A chip says at most six of them: exile gives way to the seventh, and the
+  plate still says them all.
   The design is Fable's, keyed to the lobby's blue hour.
 - **Ranked palettes.** Equal circular frames hold the portrait and life
   total on opposite ends. The facing player's plate reverses their order,
@@ -9756,6 +9790,84 @@ the card):
   anchor throughout the animation. Player, planeswalker and creature rows
   carry their own symbols. Combat rows use action symbols with full tooltips
   and keep the named choices available above the shelf.
+
+### The Ring (CR 701.54, 23.12.2026)
+
+The Ring is an emblem a player keeps; nothing on the table was it. The view
+says three facts of every seat (docs/protocol.md §"The Ring and completed
+dungeons"): how often the Ring tempted its player, which creature bears it,
+and how many dungeons they completed. The client shows them in five places,
+for every player alike:
+
+- **The plate and the chip**: the last item of the second line
+  (`seatplate::Detail::Ring`), a brass circle and the level, from the first
+  temptation on. The circle is a node of the kit (`hud::ringmark`) and no
+  glyph. A bar squeezed to its caret (`Density::Mark`) has no items and
+  wears the bare circle on its seat's swatch.
+- **The plate's sheet** (`hint::seat::ring`), at its foot: the level, who
+  bears the Ring or that nobody does, and the four abilities in their order,
+  a filled dot before each one in force and a hollow one before the rest.
+  The sentences are the Oracle's (`baylee_core::ring::ABILITIES`), in
+  English in every language: no card prints them, so no translation of them
+  exists to read. Completed dungeons are a line above.
+- **The bearer** wears the brass crest, stands alone in its row whatever its
+  twins do (`board::Individual::RingBearer`), and its preview says
+  "Ring-bearer · level n" over the abilities in force (`slip::says`).
+- **The sign** of a temptation (`client_core::ringsign`): one circle grows
+  out of the seat's mark and fades, 0.6 s, no sound and no veil; several
+  seats one after the other. With reduced motion the item's ground is tinted
+  for 1.2 s instead. It is read off the raw count, so the fifth temptation
+  shows like the first, and the first view of a table, a reconnect or a jump
+  in a replay shows none.
+- **The log** says who was tempted and which creature bears the Ring
+  (`LogEvent::RingTempted`).
+
+`/state.journeys.ring` lists every circle drawn and how many grow.
+
+### Dungeons (CR 309, 701.49, 23.12.2026)
+
+A dungeon stands in its owner's command zone as the engine's object with its
+room's name on a badge, and the ways through it were drawn nowhere: a
+question named the next rooms and nothing said where they lead. Now it has a
+map (`client_core::dungeonmap`, `hud::dungeonmap`), our own drawing on
+parchment and one rule for every dungeon: a room's column is the longest way
+to it from the entrance, a way that skips a column passes an empty slot, so
+no line crosses a room or another
+(`no_map_crosses_a_line_or_covers_a_room`: all four, at the table's widths
+and a phone's).
+
+- **What it says**: the brass marker on the room the player is in, the ways
+  out of it strong, what can still be reached, and what cannot any more. The
+  view tells the room and not the walk, so no map claims a room was entered.
+  Under it are the name and the printed effect of the room under the pointer,
+  the keys or the last tap, else the marker's.
+- **To look at it**: a press on the dungeon card or its badge, anyone's. A
+  chip for every player in a dungeon changes whose map stands. The card
+  again, the control at its head or `Esc` puts it away; the cursor keys walk
+  the rooms, unless a text is being typed or a chooser stands, which have
+  them first. It stands where a reveal does (`Z_LOG`), over the players'
+  strip; on a phone it takes the window. Any new question of this seat's own
+  puts it away, a priority too, because the clock runs under it; one the
+  standing orders answer does not. A marker that moves while it is open walks to its room
+  in 0.3 s; with reduced motion it stands there at once and the room is lit.
+- **To answer on it**: `ChooseCastMode` asking for a room or for the dungeon
+  to enter is a decision sheet like any other (fold, pill, the shelf's
+  answers), with the map in the place of rows. The asked rooms are lit and
+  numbered and their effects stand side by side, in the full candle: a dimmed
+  one vanishes on parchment. A press or a digit takes a
+  room, and the map closes what that choice gives up; the shelf's button
+  then says "Enter {room}". A second press on the same room, Enter or Space
+  sends it. Nothing is sent by the first press, because no room is left
+  again; on a map folded to its pill a digit only opens it. A dungeon to enter is a chip each, over that dungeon's map.
+- **With a finger** (a phone, or a table squeezed into a phone's window)
+  every room, chip and the head's control is 44 px on the glass
+  (`Page::finger`, the drawer's own `Controls::touch`), and what is asked
+  stands beside the map: a phone's sheet has the width and not the height.
+  The first tap after a mouse changes the sheet once the finger has lifted
+  (`HeldInput`): redrawn under it, the sheet would lose the tap.
+
+`/state.journeys.map` reports the map standing: every room's state and box,
+the marker and the words.
 
 ### A copy's new targets, one at a time (report 10, 13.10.2026)
 
@@ -11554,11 +11666,11 @@ answered that there is no store.
 `.claude/ux-b6/DESIGN-v5.md` §12 is the design; this is how it stands.
 What decides is pure and tested in client-core: `settings_map` names the
 eleven sections, every row with its section, its storage (`Scope`: this
-device, your account, this machine — the tag drawn beside it) and the
+device, your account, this machine; the panel's head says it once, and a row
+has a tag only where it is kept elsewhere) and the
 builds it is drawn on (`Builds`: no Updates in a browser or on a phone,
 no VSync, frame limits or display mode in a browser), and the search over the rows' words in either language
-(umlauts folded). A row without a mechanism is not drawn (principle 5):
-there is no Interface slider, because no lobby cue exists.
+(umlauts folded). A row without a mechanism is not drawn (principle 5).
 
 The screen is a sidebar (Wide, Vast; 180 px on a phone, which keeps the
 list and three rows in view at 844 × 390) or a chip row (Narrow, Compact)
@@ -11572,6 +11684,9 @@ walked with the arrows, letters typed there are type-ahead; focus
 walking onto a section shows it. `settingsui/keys.rs` holds its
 `TabOrder` and the systems that read controls back (the search field,
 the sliders, the display trial, the copies).
+A slider stands beside its row's words, 440 px wide in every row, and has a
+line of its own only under 760 px of width; the sound page stands in
+1920 × 1080 without scrolling (`the_sound_page_fits_a_full_hd_window`).
 
 Graphics and Audio bind to `client-core::graphics` and `audiomix` in
 `ClientSettings` — the one model `quality.rs` applies, never a copy. A
@@ -11658,6 +11773,79 @@ has its `Esc` first. Back does the same. The table being put down
 (finished, or left) puts it down with it, and the lobby comes back on its
 own screen. A client seated straight into its game has no lobby: the row
 is dead there and says so.
+
+### The account page
+
+Settings › Account is the one place for the player's own account
+(`settingsui::account` draws it, `crate::account` is what it stands on); the
+account menu's *Your account* leads there. It is offered to whoever is
+signed in at the gateway or at Baylee Central (`LobbyState::settings_offered`).
+
+- **Who you are to others**: the disc others see, the handle and *Copy my
+  handle*. *Choose picture…* opens the system's file dialog (`filepick`, the
+  one way to choose a file, which the deck import uses too); a file dropped on
+  the window while the page is open is the same. The picture is then cut on
+  the page itself: drag it under the square or move it with the arrow keys
+  (Shift: ten times as far), zoom, turn; two discs show it as others will see
+  it. Nothing is sent before *Use this picture*, and *Remove picture* asks
+  first. An account without a display name has a box for one. Central takes a
+  name once and knows no renaming, so the client asks before it sends it, and
+  says under a chosen name that it stays.
+- **What Central keeps**: the public page's switch, the e-mail address (with
+  one that waits for its code, and until when), where the account is signed
+  in, and a download: what Central keeps for the account and its address, as a
+  file only the player can open. Central asks for a password sign-in of the
+  last 30 minutes. The private details and the reports of pictures are in the
+  website's file alone, and a button beside it leads there. Only the session
+  that asked is *This device*; the website, each browser at a gateway, and,
+  after a question that says how many, all of them together are signed out
+  here.
+- **On the website**: the password, the recovery key, personal details and
+  gateways. A client's session must not do these, so a button opens the page.
+
+It is read once when the page opens and again after a change, each part with a
+question of its own (`baylee_account::Own`, `Part`):
+
+| Central said | `Part` | The row |
+| --- | --- | --- |
+| an answer | `Told` | the control |
+| `401`, or `404` for the picture's own route | `Website` | a button that opens the website |
+| nothing, `403`, `429`, `409`, `5xx` | `Failed` | why, and *Retry* |
+
+A Central from before 22.12.2026 refuses all of it but the address with `401`,
+both for a request it does not know (it cannot be decoded) and for one it
+keeps to its browser listener; so the page works before and after. `401` is
+also what an ended session gets. When every part is refused, and when a change
+is, the client asks whether the session still stands (`check_active`) and says
+which of the two it is.
+
+What was read before is drawn while the page is read again, and never after
+that failed. A change that Central confirmed is drawn at once; one that got no
+answer makes its row *unanswered*, because nobody knows whether it was done.
+What Central decided is said here in full: why a picture was not taken, why an
+administrator removed one, and until when none is taken. A search in the
+settings lies over the page and does not leave it.
+
+Every question gets a reply (`account::desk::Owed`), also when a decoder
+panicked or the worker is gone, and a reply for an earlier visit of the page
+changes what is known and nothing on the page. Names and addresses from
+Central and from other gateways become one plain line of at most 80 characters
+(254 for an address), and the list of browsers ends at Central's own 100.
+
+The chosen file is untrusted (`account::photo`, `client-core::picture`): at
+most 25 MB are read, only PNG, JPEG and WebP by their first bytes, the claimed
+sides (16 to 16,384, at most 64 megapixels) are checked before a pixel is
+decoded, and the decoder's memory is bounded. It is decoded, turned and
+encoded off the main thread. What is sent is a new PNG of 256 to 512 pixels
+made from the pixels alone, so nothing else in the file leaves the device,
+the place it was taken included
+(`a_photo_is_turned_upright_and_loses_its_metadata`).
+
+`filepick` opens the dialog on the main thread, as macOS asks, and polls it
+once a frame. On Linux the desktop portal shows it, without GTK; where no
+portal answers, the page says that dropping the file still works. Phones have
+no dialog yet, so the button leads to the website. In the browser the page
+has no session at Central: it shows the handle and the way to the website.
 
 ## The interface's own words
 
@@ -12574,16 +12762,34 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   numbers. Whispers read `To Bob:` / `From Bob:`. A list scrolled more than
   half its height up shows the log's pill as "Back to the latest".
   `reduce_motion` ends every movement on its first frame.
-- **At the foot of the table** (owner, 22.12.2026; `window/dock.rs`). Sitting
-  down opens the chat small (320 wide) at the free right end of the hand's
-  band, on the table's own tab (and Team, where there is one). It stands under
+- **In the waiting room** (owner, 23.12.2026; `window/room.rs`). The same
+  window stands open on the room's page, under the seats, on the table's
+  own tab. The page only keeps the place free
+  (`RoomSlot`, asked for through `LobbyState::room_chat`) and the window is laid
+  over it, because the page is drawn anew and the window is not. Beside the
+  rules it takes all the height that is left and never less than five lines;
+  the seats, and the rules beside them, then scroll by themselves
+  (`List::Table`, `List::RoomRules`). In a window lower than 600, as on a
+  phone held sideways, and in the shell's phone layout it starts folded to its
+  head beneath the seats, with the count of what is unread; a press opens it.
+  How the player left it holds for that room. It takes no key by itself: a
+  press into its field, `Enter` or the header's chat button does, and only
+  then the first explanation of the encryption comes up. While one of the lobby's sheets is up it has no keys, and what
+  is said behind it stays unread. On another page it is not there. The game
+  goes on with the same conversation. A room on this device has no chat, and
+  its place stays free.
+- **At the foot of the table** (owner, 22. and 23.12.2026; `window/dock.rs`). In
+  a game the chat is folded at first: the tray's bubble counts what is unread,
+  and a press takes the chat out, small (320 wide), at the free right end of the
+  hand's band, on the table's own tab (and Team, where there is one). It stands under
   everything the game puts in front of the hand, and the hand moves aside for
   it (`Duel::chat_dock`); where the hand would have to fold or scroll sooner
   for it (`hand_leaves_room`: a narrow window, a large hand) it does not
   stand, and its button opens the large window as before. It takes no key by
   itself: a press into its field, `/`, `R` or `Ctrl`/`Cmd`+`Enter` does, `Esc`
   gives them back. Its fold button and the tray's bubble put it away and take
-  it out again, which is kept on this device (`ClientSettings::table_chat`);
+  it out again, which is kept on this device for every table after
+  (`ClientSettings::table_chat`);
   nothing else folds it for good. With a whisper or a group line unread the
   bubble leads there first. What stands in it counts as read. Who watches, a
   replay and a local game have no table chat, so nothing opens there.
@@ -14138,6 +14344,7 @@ curl -s -XPOST localhost:28770/pointer   -d '{"x":509,"y":966,"press":true,"hold
 curl -s -XPOST localhost:28770/pointer   -d '{"release":true}'
 curl -s -XPOST localhost:28770/key       -d '{"name":"Space","shift":false}'
 curl -s -XPOST localhost:28770/scroll    -d '{"y":-6}'
+curl -s -XPOST localhost:28770/drop      -d '{"path":"/tmp/me.png"}'   # a file dropped on the window
 curl -s -XPOST localhost:28770/screenshot -d '{"path":"/tmp/table.png"}'
 curl -s -XPOST localhost:28770/timescale -d '{"speed":0.1}'
 curl -s -XPOST localhost:28770/pause     -d '{}'

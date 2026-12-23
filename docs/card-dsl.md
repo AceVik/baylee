@@ -786,6 +786,8 @@ express at all yet.
   `ExileSelf`, `ExileFromHand(filter)`, `ExilePermanent(filter)` (City of
   Shadows' "Exile a creature you control"), `ReturnSelfToHand`,
   `TapOther(filter)` (the convoke lands, Earthcraft),
+  `UntapOther(filter)` (Halo Fountain: a tapped permanent you control, one
+  part for each),
   `TapX(filter)` (X untapped matching permanents you control),
   `TapN { filter, count }` (exactly N distinct untapped matching permanents you control, simultaneously),
   `Saddle(n)` (written by `saddle!(n)`, the same power payment at sorcery speed),
@@ -869,6 +871,10 @@ express at all yet.
   link it to the resolving permanent via `Rider::SpellCostExile`),
   `CollectEvidence(n)` (CR 701.59a: exile cards with total mana value `n` or
   greater from your graveyard via `ChoicePrompt::CollectEvidence`),
+  `ExileForSymbols { filter, color, least }` (exile any number of matching
+  cards from your graveyard with `least` or more mana symbols of `color` among
+  their mana costs; a short answer is kept and the rest asked for;
+  `PlaySource::ExiledForCost` names those cards; *Baron Helmut Zemo*),
   `Waterbend(n)` / `WaterbendX` (CR 701.67a: pay `{n}` or `{X}` where tapping
   each untapped artifact or creature you control pays `{1}` of the generic
   waterbend cost),
@@ -1693,6 +1699,12 @@ Fastbond's "if it wasn't the first land you played this turn" is the
 intervening `condition = Some(Condition::LandsPlayedThisTurnAtLeast(2))`:
 the land the trigger is about is already counted when it is collected.
 
+`PlaysLandFrom { who, from }` is the same for a land that was somewhere
+particular: `LandOrigin::Exile` for "whenever you play a land from exile"
+(with a `SpellCast` trigger of `Filter::CastFromZone(ZoneRef::Exile)` it is
+"play a card from exile", Prosper), and `NoHand` together with `AnotherHand`
+for "from anywhere other than your hand".
+
 `CountersReach { kind, n }` fires when the source's count of `kind` goes
 from below `n` to `n` or more, the window CR 715.2b writes out for a
 chapter. A Class uses `Effect::SetClassLevel(n)` with sorcery timing and
@@ -2287,7 +2299,8 @@ Battle Cry's "it gets +0/+1"), all of which carry a `KeywordSet` so
 "+2/+2 and gains trample" is one effect,
 `SetPTFilter`, `ChangeController`, `AllCreaturesToOwner`,
 `ExchangeControlOrSacrifice` (Gilded Drake), `ExchangeControl` (the first
-target's controller and the second's swap them, CR 701.12a–b: all or
+target's controller and the second's swap them, whether the second is a group
+of its own or the other of one group of two, CR 701.12a–b: all or
 nothing, and nothing between two permanents of one player),
 `ExchangeControlOfSourceAndTarget` (the resolving source and first target,
 indefinitely, under the same all-or-nothing rule), `PhaseOut`,
@@ -2714,10 +2727,12 @@ instruction to draw three under a limit of one is **partially carried out** —
 one card arrives and the other two do not. The engine enforces it inside
 `GameState::draw_cards`'s own loop for exactly that reason. Two such effects
 do not add up and the newest does not win: the lowest limit holds, which is
-what "can't" means (CR 101.2). The half CR 121.2b spends its own second half
-on is not covered — a player under the limit also cannot *choose* to draw
-more, nor pay a cost that draws more — and no card in the pool prints either
-today.
+what "can't" means (CR 101.2). CR 121.2b also says that a player under the
+limit cannot *choose* to draw more than it leaves. From rules revision 6 on a
+`MayDo` that begins with the asked player's own draw is not asked then,
+`ChooseNumberEx` for the number of cards to draw goes no higher, and
+`AskNeeds::Draw(n)` leaves that player out. A cost that draws more cannot be
+paid either; no cost here draws.
 
 `DoesNotUntap` is Basalt Monolith's whole special clause and needs neither a
 filter beyond `Filter::This` nor a duration. It changes a **rule** and not a
@@ -3155,14 +3170,30 @@ Effects:
   redistribution (608.2b); copies preserve all shares, including when a new
   player target replaces an object or vice versa (707.10, 115.7f).
   A trigger divides among permanents first and then players, in seat order,
-  as a spell and an activation do. The shape lint admits one top-level
-  distribution; a trigger's total is printed or counted, never an announced X.
+  as a spell and an activation do. One ability divides once; a trigger's total
+  is printed or counted, never an announced X. The division stands at the top
+  of the list, or behind what is settled or left open when it is announced
+  (`Effect::announces`): in a branch of `Effect::IfKicked` ("if this spell was
+  kicked, it deals 10 damage divided … instead", with `kicked_targets` where
+  the kicked spell has other targets, and a different total with the same
+  targets otherwise), behind a "you may" or behind a price paid on resolution
+  ("you may sacrifice an artifact. If you do, …"). The targets and shares are
+  announced all the same, and lost where the price is not paid. A reader of an
+  effect list finds the division with `Effect::announced_division`; the lint
+  refuses it anywhere else.
   A delayed or reflexive trigger ("when you do, it deals 5 damage divided …")
   is asked the same way as it goes on the stack. A triggered ability may
   instead divide among its *second* group of targets, inside
   `Effect::WithSecondTarget` ("and distribute two +1/+1 counters among up to
   two other target creatures"); its first requirement then has at most one
   target, and only one of the two groups divides.
+- **`Effect::PreventDamageDivided { amount }`** is "prevent the next 5 damage
+  that would be dealt this turn to any number of targets, divided as you
+  choose" (Remedy): announced as `DealDamageDivided` is, and on resolution one
+  shield of its share on each target that is still legal (CR 615.7). It is
+  asked with `NumberPrompt::DivideDamage`, which does not say that the damage
+  is prevented; the client and the seats read that off the card
+  (`baylee_client_core::division`).
 - **`Effect::Discover { mana_value }`** is discover N (Trumpeting
   Carnosaur, CR 701.57a). The cast is offered after the resolution, before
   anyone gets priority. A modal spell cast this way picks its mode, and a
@@ -3180,6 +3211,10 @@ Effects:
   [filter]" (Prismatic Ending). It is not a targeting restriction.
 - **`Effect::OwnerPutsOnTopOrBottom { target }`** (Subtlety): the owner,
   not the controller, picks the end of the library.
+  `OwnerPutsSecondFromTopOrBottom` (Temporal Cleansing) is the same with one
+  card left above it. It asks the same question; the client and the
+  language-model seat take the other words from the resolving object
+  (`interaction::puts_second_from_the_top`).
 - **`Effect::ExileIfDiesThisTurn { target }`** (Mawloc) is a replacement
   effect on that object for the rest of the turn. The reader writes it from
   `ReplaceDyingDefined$ Targeted` on any line with an object target
@@ -3464,6 +3499,15 @@ Filters, conditions, modifiers and durations:
   (Captain America, Living Legend). Each permanent is counted for itself,
   whoever taps it and whether or not the trigger's source was there; one
   that left and came back is a new object (CR 400.7) and starts again.
+- **`Trigger::ExiledFromLibraryBy { by, whose }`** is "whenever a spell or
+  ability `by` controls causes one or more cards to be exiled from `whose`
+  library": once for each player whose cards were exiled together, with exactly
+  those cards found, one that the same resolution moved on from exile among
+  them. Two instructions in a row in one resolution count as together, as for
+  every "one or more" trigger. A cost is nothing an ability causes as it
+  resolves. "You may play those cards" is
+  **`Effect::GrantFoundExilePermission(permission)`**, on each of them that is
+  still the same object in exile (The Madcap Jester).
 - **`Effect::ToggleTapTarget`** taps each untapped target and untaps each
   tapped one. "Tap or untap target permanent" is `MayDo { effects:
   &[Effect::ToggleTapTarget] }` (Twiddle), with or without a printed "may":
@@ -4167,12 +4211,32 @@ widest range possible. A count cannot be combined with another
 `TargetConstraint`. A kicked spell with another requirement keeps
 `FaceDef::kicked_targets`, and one target per kick `times_kicked_plus`.
 
+Targets of one group that stand in a relation to one another ("two target
+creatures controlled by different players", "that share a creature type",
+"with equal toughness") are `TargetReq::exactly(spec, 2)` or `up_to(spec, n)`
+`.with_constraint(TargetConstraint::Related(TargetRelation::…))`:
+`DifferentControllers`, `SharesCardType` (kindred counts),
+`SharesPermanentType` (kindred doesn't), `SharesCreatureType`,
+`DifferentNames`, `SameToughness`, `OneOfEachCardType` ("up to one target
+nonland card of each card type": every target can be given a card type no other
+target takes, so an artifact creature stands for the artifact or for the
+creature, and `up_to(spec, 8)` is one of each of the eight types a nonland card
+can have). Permanents and cards only, never players. The controller names them one at a time, each step
+offering only what still leads to a complete group; an effect on every target
+of the group acts on all of them, and `Effect::ExchangeControl` takes the first
+two. A relation between two *different* groups is a filter of the second one
+that reads the first target as `Reference`: `SharesCardTypeWithReference`,
+`PowerAtMostReference`, `CmcAtMostAmount(&GreatestManaValueAmong(&Reference))`,
+`Not(&NotControlledByReferenceController)` with `Not(&Reference)` for "another
+target creature that player controls". A first target without a partner is not
+offered (a spell's since rules revision 6, a trigger's always).
+
 "Any number of target players" is `TargetReq::up_to(TargetSpec::AnyPlayer,
 255)`, "two target opponents" `exactly(TargetSpec::AnyOpponent, 2)`; the
 effects then name them all as `PlayerRel::Chosen`. `DrawCardsFor`,
 `DiscardHand`, `DiscardForPlayers`, `DiscardAmountForPlayers`, `Mill`,
-`LoseLife`, `GainLifeFor`, `SacrificeFilter`, `SacrificeAmountForPlayers` and
-`ExileGraveyard` act on each of them in turn order. What acts on one player
+`LoseLife`, `GainLifeFor`, `SacrificeFilter`, `SacrificeAmountForPlayers`,
+`ExileGraveyard` and `ExileTop` act on each of them in turn order. What acts on one player
 (`SearchLibraryOf`, `ScryFor`, a coin, `YouAndTargetOpponent`) goes inside
 `ForEachPlayer { players: PlayerRel::Chosen, .. }` with
 `PlayerRel::EventPlayer`, and so does an amount that differs from one player
@@ -4357,8 +4421,10 @@ zone. The latter excludes the five basic land types, not the Basic supertype.
 the entering and leaving sets are captured before either changes.
 
 `Effect::BecomeTargetPrepared` prepares the selected permanent only if it has
-a prepare spell. `BecomePrepared` applies the same rule to the source. Neither
-adds another prepared designation to an already prepared permanent.
+a prepare spell. `BecomePrepared` applies the same rule to the source, and
+`PrepareAll(filter)` to every permanent the filter matches ("each creature you
+control becomes prepared", Codie, Ravenous Codex). None of them adds another
+prepared designation to an already prepared permanent.
 
 `AbilityDef::Prepared { card, face }` points at the exact prepare-spell face.
 It can reference a separate spell definition or an inset face of the same card;
@@ -4382,6 +4448,17 @@ must match the restriction's filter. Powerstone and Vibranium use `ARTIFACT`.
 The offer and payment share this admission rule. An unrelated payment excludes
 mana reserved for an instructed cast; eligible land mana abilities can still
 consume the reserved mana while producing the chosen spell's payment.
+
+`ManaUse::Only(&[PaymentKind, …])` lists the payments a restriction names when
+they are more than spells and sources: an ability of one kind
+(`PaymentKind::Ability(ActivatedAbilityKind::Equip)`; a power-up ability, a
+Class level), turning a permanent face up, unlocking a door, foretelling, a
+spell cast face down or for its disturb cost, and
+`PaymentKind::MatchingSpell` for the spells of the restriction's own filter.
+`for_abilities_matching` narrows the source of the ability or the permanent
+turned up. A seat is told of a source and not of its abilities, so
+`LegalActions::restricted_taps` names a source only where such mana pays for
+everything that source still owes.
 
 `cargo xtask codegen --subtypes` regenerates only the append-only subtype table;
 `--check` verifies it without writing. It can be used independently of a corpus
@@ -4600,6 +4677,16 @@ production uses the same rewrite inside its finite six-bit fixed-point graph.
 The color words follow the resolving effect's frozen text changes. Codegen
 rejects unsupported all-zone surcharge grammar rather than silently narrowing it.
 
+`TappedManaInstead(TappedProduction)` says what else is produced: one mana of
+a type "instead of any other type and amount" (from a least amount on: Damping
+Sphere), as much of another type, as much of a color the player chooses, or a
+multiple. From rules revision 6 on all that an ability makes is one production
+(CR 106.12b, `resolve::tapped_mana`), each effect applies to it once, a card's
+`ReplaceTappedMana` entries together count as one effect, and where their order
+decides the type, the player who makes the mana is asked for the color
+(CR 616.1). The order that makes more of the same type is taken unasked.
+`mana_rules::produced_by` answers the same for a seat's plans.
+
 ### Whole targeting domains
 
 `CantBeTargetedByWallOnly` examines every allowed target group of the chosen
@@ -4760,6 +4847,9 @@ running one gain per destroyed permanent creates extra life-gain events.
 `Amount::ThisWay` counts every player's part. `Amount::ThisWayBy { what, who }`
 counts only the part of the players `who` names (whose cards, whose
 permanents as they left, or to whom damage was dealt).
+`Amount::HighestThisWay(what)` is the greatest part any one player had:
+Windfall's "the greatest number of cards a player discarded this way" is
+`HighestThisWay(ThisWay::Discarded)` after `DiscardHand { who: EachPlayer }`.
 
 **"That player" inside an each-player instruction** is `PlayerRel::Recipient`:
 the player a `DealDamage` to players, `LoseLife`, `GainLifeFor` or
@@ -4877,7 +4967,11 @@ The verbs that go with it:
   `RememberedOpponent` (those of them who are your opponents) or
   `UnrememberedPlayer` (everybody else, also those who were not asked). A
   player who cannot do it is not asked: `AskNeeds::CardsInHand(1)` for "may
-  discard a card", `AskNeeds::Search` for "may search their library".
+  discard a card", `AskNeeds::Search` for "may search their library",
+  `AskNeeds::Draw` for "may draw four cards" (nobody who can't draw a card
+  now chooses to, CR 121.3). "If they do, … If they don't, …" about one target
+  is an `IfCondition` on `Amount::Players(PlayerRel::RememberedPlayer)`
+  (Kuroki, Thief of Talents).
 - `Effect::CantAttackYouNextTurn { players }` — "can't attack you during
   their next turn": one restriction for each player named. It waits
   (`Duration::DuringAffectedPlayersNextTurn`) until that player's next turn
@@ -5054,6 +5148,9 @@ Filters:
   its owner's control, a land tapped.
 - `Filter::Prepared` — is prepared (CR 723.3a). The client and the house AI read
   it off the prepared spell a view shows.
+- `Filter::PreparedSpell` — the copy of a prepare spell that was cast because its
+  permanent was prepared (CR 723.3c), for "whenever you cast a prepared spell";
+  the same card cast from a hand is none.
 - `Filter::NthMatchingSpellThisTurn(n, filter)` — the `n`th spell matching
   `filter` its caster cast this turn, "your fourth noncreature spell each turn";
   the spell itself must match `filter` too, which the reader writes beside it.
@@ -5520,6 +5617,27 @@ the resolving source permanent's incarnation remains on the battlefield.
   battlefield". The exile goes into the `first` of a `CaptureAffected` under
   `Condition::SourceInZone(ZoneRef::Battlefield)`, because a source that is
   gone exiles nothing. For permanents use `ExileUntil`.
+- `Effect::MoveRemembered(ChooseMove)` — what the capture remembers changes
+  zones as one event: "each opponent exiles a card from their graveyard" is a
+  `ChooseCard` with `ChooseMove::None` for every opponent, in turn order, and
+  then this (`CR 101.4`; *S.S. Botany Bay*, *Worlds Within Worlds*). The owner
+  of a commander among them is asked first, and what moved stays remembered.
+- `Effect::GrantAboutRemembered { target, ability }` — "that creature gains
+  '[a triggered ability about the exiled card]'": the ability names the card
+  the capture remembers as `PlaySource::OfGrant`, for this one instance of it
+  and while the card stays in exile (*Massimo, the Magician*). Without a card
+  nothing is gained.
+- `Effect::LinkPermanent { target }` with `ZoneSel::LinkedPermanents` — a
+  permanent one ability of the source acted on and another one names: "the
+  Borg assimilated with this Saga" (`CR 701.72c`; *The Best of Both Worlds*).
+  The link holds while the permanent stays the same object, whatever it is and
+  whoever controls it, and the source's last ability still finds it after the
+  source has left.
+- `ChooseZone::HandOrTargets(player)` — one choice over the player's hand and
+  the permanents the ability targets: "you may exile a nonland card from their
+  hand or the chosen creature". The filter is asked of the hand alone. With
+  `Effect::HoldRememberedWhereFound` in the place of `HoldRemembered(from)`,
+  each card goes back to the zone it was exiled from.
 - `Filter::AttachedToBySource` in `ExileAll`, `ReturnAllToHand`,
   `ReturnAllOwnedToHand` and `PutInLibrary` — "exile enchanted creature", said by
   an ability whose cost sacrifices the Aura: the permanent the source is attached
@@ -6270,7 +6388,10 @@ resolves:
 - `remember`: `TriggerRemember` (`None`, `Source`, `FirstTarget`, `EachTarget`,
   `EventObject`, `EventSubject`, `EachCreatedToken`, `SacrificedObject`,
   `EachExiledThisWay`), binding `TargetSpec::EventObject` and LKI power /
-  toughness / mana value / controller onto the reflexive stack object.
+  toughness / mana value / controller onto the reflexive stack object. Or
+  `Counting(&Amount)`: a number only this resolution can count, which the
+  trigger has as its `Amount::EventAmount` ("at the beginning of the next
+  upkeep, create a token for each creature returned to your hand this way").
 
 **Generalized delayed triggers (`CR 603.7`, `CR 603.4`).**
 `Effect::RegisterDelayedTrigger { when, condition, targets, remember, effects }`
@@ -6386,10 +6507,18 @@ registers one or more delayed triggered abilities during resolution:
   - `Effect::PeekAndReveal { library, count, reveal_all, reveal_chosen, filter, min_pick, max_pick, picked, rest, if_picked }`
     inspects (or publicly reveals) the top `count` cards of `library`, chooses
     `min_pick..=max_pick` matching `filter` into
-    `PeekPickDest::{StayOnTop, Hand, Battlefield { tapped }, TopOfLibrary, Graveyard, Exile}`,
+    `PeekPickDest::{StayOnTop, Hand, Battlefield { tapped }, TopOfLibrary, Graveyard, Exile, ExileFaceDown { seen_by }}`,
     places unchosen cards per
     `PeekRestDest::{StayInOrder, TopAnyOrder, BottomOfLibrary { random }, Graveyard, Exile, Hand}`,
     and runs `if_picked` when at least one card was selected.
+    `ExileFaceDown { seen_by }` (`CR 406.3`) names the player who looks at the
+    card and may go on looking (`None`: nobody, *Doomsday Excruciator*); with
+    `min_pick: u8::MAX` and `Filter::Any` every inspected card goes and nothing
+    is asked. Inside `CaptureAffected`, `GrantRememberedExilePermission` then
+    lets a player play exactly the cards exiled this way (*Gonti, Lord of
+    Luxury*, *Extract Power*). A filtered `Effect::Play` of
+    `PlaySource::LinkedExile` judges the card itself, never its blank face-down
+    side, and offers it only to a player who may look at it.
   - `Effect::RevealFromHand { who, filter, min, max, if_revealed }` reveals
     `min..=max` matching cards in place from `who`'s hand (`CR 701.20a`, `CR 701.20b`),
     and `Effect::RevealTop { player, count, filter, if_matches, otherwise }`
@@ -6621,6 +6750,9 @@ Each triggers once per keyword instance (`layers::keyword_instances`):
   - Counter-removal costs (`CR 118.3`): `CostPart::RemoveAnyCounter { count, kind, filter }` and `CostPart::RemoveAnyCounterX { kind, filter }` remove counters (`kind: None` for any counter kind, `Some(k)` for a specific kind) from `Filter::This` or from among controlled permanents matching `filter` across both activated abilities and spell costs.
   - Voting (`CR 701.38a–d`): `Effect::Vote { options, outcome, secret }` (`VoteOption`, `VoteOutcome::{MajorityOrTied, AllWinners, PerOptionCount, RepeatPerVote}`, `Amount::VoteCount(idx)`, `CastModeKind::VoteOption(idx)`) and `Effect::VoteObjects { zone, filter, optional, secret, action, if_no_votes }` (`VoteObjectAction`) prompt voters in turn order starting with the resolving controller while honoring `Modifier::AdditionalVotes { count, optional }` (`CR 701.38c`).
   - Temporary & one-shot spell cost reductions (`CR 601.2f`, `CR 608.2h`): `Effect::ReduceNextSpellCost { who, filter, generic, mana, colored_only, next_only, duration }` evaluates `generic` on resolution and applies generic and/or colored reductions either until `who` finishes casting one matching spell (`next_only: true`) or across `duration` (`next_only: false`).
+  - `Effect::SuspendCard { target, counters }` (`CR 702.62b`): time counters on a card in exile, and suspend if it has none; its owner's upkeeps count it down. `Effect::MayDoElse { then, otherwise }` is "you may …. If you don't, …": a no, and an option that cannot be carried out, run `otherwise` (*Black Widow*). `Effect::ExileUntilManaValue { library, at_least }` exiles from the top until the mana values of the cards exiled add up (*Tasha's Hideous Laughter*).
+  - `Effect::SearchAndReveal { library, graveyard, filter, count, distinct, reveal }` (`CR 701.23`) finds cards and leaves them where they are; the instructions after it, inside the same `Effect::CaptureAffected`, say what becomes of them and shuffle (`Effect::ShuffleLibrary`). With `ChooseCardEx { chooser: PlayerRel::Chosen, zone: Remembered, .. }` it is "target opponent chooses one of those cards" (*Intuition*, *Gifts Ungiven*, *Threats Undetected*), with `Effect::Play` of `PlaySource::Remembered` "you may cast that card" before the shuffle (*Sunforger*). `SearchCount::{UpTo, Of, Exactly}` tells "up to four", "three cards" and "exactly two or none" apart; `SearchDistinct` asks for different names or powers one card at a time.
+  - `Effect::PutAllInLibrary { filter, top }` (`CR 401.4`) sweeps permanents onto one end of their owners' libraries, each owner ordering their own cards (*Terminus*, *Harmonic Convergence*).
   - Nested resolution plays (`CR 608.2g`): `Effect::Play { source, filter, controller, count, cost, cast_only, copy, exile_instead_of_graveyard, optional }` (`PlaySource`, `PlayCount`, `PlayCostMode`) offers matching cards (or copies) to `controller` mid-resolution via `EffectPlay`, recording played cards in `ThisWay` and resuming any trailing `Effect`s after the nested cast(s) complete.
 
 - **Trigger-Time-Only Conditions, Modified Creatures, Composable `RevealUntilThen`, and `RepeatEachObject` (`CR 603.4`, `CR 700.9`, `CR 701.20a`, `CR 101.4`, `CR 608.2h`):**
@@ -6712,6 +6844,7 @@ Each triggers once per keyword instance (`layers::keyword_instances`):
 ## Wave 30 — Cases, Eerie, Surveil Triggers & Ingest
 
 - `Filter::Solved`, `Condition::IsSolved`, `Effect::SolveSource`: Murders at Karlov Manor Case solved designation (`CR 720.3a`–`CR 720.3c`).
+- `Effect::HarnessSource`, `Condition::IsHarnessed` (`CR 701.64`, `CR 702.186b`): "Harness [this]" marks the permanent for as long as it is this object; a copy of it is not harnessed. Its ∞ ability is a triggered ability with `Condition::TriggerOnly(&Condition::IsHarnessed)`: the permanent has it only while harnessed, and nothing asks again as it resolves (*The Mind Stone*).
 - `Trigger::RoomFullyUnlocked { who }`: Duskmourn Eerie / Room full-unlock trigger (`CR 709.5i`, `CR 207.2c`).
 - `Trigger::Surveilled { who, first_this_turn }`: fires after `who` completes surveilling one or more cards (`CR 701.25a–d`), binding `Amount::EventAmount` to the surveilled count.
 - `KeywordSet::INGEST`: Battle for Zendikar ingest keyword (`CR 702.115`).
@@ -6739,6 +6872,7 @@ Each triggers once per keyword instance (`layers::keyword_instances`):
 - `Modifier::SpendManaAsAnyColor` (`CR 609.4b`): "You may spend mana as though it were mana of any color" for the static's controller. `Modifier::ManaIsAnyColor` is the same for every player (*Mycosynth Lattice*). Neither pays a colorless requirement with colored mana (*Chromatic Orrery*). The reader writes it for `S: Mode$ ManaConvert | ValidPlayer$ You | ManaConversion$ AnyType->AnyColor`; with a `ValidCard$` or `ValidSA$` the sentence says what the mana may be spent on ("to cast planeswalker spells", "to activate abilities of creatures you control"), which only `Modifier::CreatureAbilityManaAnyColor` says so far, and is refused.
 - `SearchDest::ExileFaceDown`, written `Find::EXILE_FACE_DOWN` (`CR 406.3`): the found card lies face down in exile, known to the searching player alone, and is linked to the source, so `PlaySource::LinkedExile` and `Effect::ReturnLinkedExile` find it. The reader (`scriptgen::face_down_search`) reads the whole chain of such a search: "you may cast the exiled card …" plays the linked card, "put it into your hand if it wasn't cast this way" is `ReturnLinkedExile`, and "for as long as that card remains exiled, you may play it" is `Effect::GrantLinkedExilePermission` (*Hoarding Broodlord*). `GameEvent::FoundFaceDown` precedes the move, so the game log names the card to its finder alone even when one resolution takes it on to a hand.
 - `PlayCostMode::WithoutPayingIfManaValueAtMost(n)`: "you may cast it without paying its mana cost if that spell's mana value is n or less", asked of the face being cast with X = 0 (`CR 107.3b`, `CR 202.3d`). A card with no such face is not offered (*Beseech the Mirror*).
+- **"From among them"**: `PlaySource::Remembered` offers the cards an earlier instruction of the same `Effect::CaptureAffected` moved, revealed or let its controller look at, wherever they are by then. A look with `PeekAndReveal { reveal_all: false, max_pick: 0, rest: StayInOrder }` remembers what was looked at as it is answered. What is left over goes with `ChooseCardEx { zone: Remembered, filter: InZone(..), max: 0, not_chosen_movement: .. }`. `PlayCostMode::WithoutPayingIfManaValueWithin(&amount)` is the limit that is counted ("with mana value less than or equal to the number of artifacts you control", *Cosmic Cube*); it is counted once, as the offer is made.
 
 Sentences the reader learned with those cards (19.12.2026), each general and none of them new vocabulary:
 
@@ -6835,6 +6969,19 @@ Sentences the reader learned with those cards (19.12.2026), each general and non
 - `Condition::FacedDilemmaThisTurn(rel)`: "if you faced a dilemma this turn". `PerTurn::dilemmas_faced` is kept, and hashed, only in a game where a card asks.
 - `Trigger::CountersPut { by, filter }`: "whenever you put one or more counters on a Goblin you control", once for each permanent, whatever the kinds and the number (`Amount::EventAmount`). Counters a permanent enters with are put on it (`CR 122.6`). `Trigger::CountersPlaced` is the older form for one kind.
 - `Trigger::DamageAtOnce { source, to, combat, once }`: damage dealt at one time, which is all combat damage of a step (`CR 510.2`) or all that one instruction deals (`CR 120.3`). `to` is `DealtTo::{Anything, Player(rel), Permanent(filter)}`, `combat` is `Some(true)`, `Some(false)` ("noncombat damage") or `None`, and `once` is how often it triggers: `OncePer::Recipient` ("one or more Heroes you control deal damage to a player"), `OncePer::Time` ("one or more opponents are dealt noncombat damage") or `OncePer::Source` ("a source you control deals noncombat damage to one or more opponents"). `Amount::EventAmount` is all of that damage, the found objects are its sources ("tap those creatures": `RepeatEachObject { only_found: true, .. }`), `EventPlayer` is the player and `EventObject` the permanent dealt it, or with `OncePer::Source` the source.
+- `Trigger::AttackersNumber { attackers, min, max }`: "whenever two or more creatures attack you", once for a declaration (`CR 508.3d`), counting the attackers that match; `max: None` has no upper bound. `Amount::EventAmount` is their number and `EventPlayer` the attacking player.
+- `Trigger::SpellCastAt { who, spell, player, permanent, only }`: a player casts a spell that targets such a player or such a permanent, once for the spell however many of its targets match; with `only` it has no other target. `EventObject` is the spell.
+- `Trigger::SpellOrAbility { who, spell, ability }`: "whenever you cast a spell or activate an ability" of what the filters name. `ActivatedUse` says which activated abilities count, also only those with {X} in their cost or of one keyword (`kind`, "a power-up ability"); `None` leaves that half out.
+- `Condition::NoncombatDamageLastTurn(rel)`: "if an opponent was dealt noncombat damage last turn". `PerTurn` keeps the players only in a game where a card asks.
+- `Effect::WithEventObject(&[..])`: the effects inside act on the event's object as if it were their target, which it is not: neither hexproof nor a missing target stops them, and an object that has changed zones is none.
+- `Effect::PayAnyNumberOfTimes { cost, most, then }`: "you may pay {1}{W} any number of times", asked one payment after another with the ordinary question for a price, until it is declined, cannot be paid or was paid `most` times. Then, if it was paid at all, `then` is done once, with the number of payments as `Amount::ResolutionChosenNumber`: "when you pay this cost one or more times" is a `ReflexiveTrigger` with `ReflexiveWhen::Number(Amount::ResolutionChosenNumber)` in it.
+- `Effect::ReflexiveAbility { when, once, remember }`: "when you do, choose one —". A reflexive ability with modes is written as an ability of its own, `modal_triggered!(Trigger::WhenYouDo, MODES, ..)`, directly after the one whose instruction makes it trigger; nothing else does, and a lint holds the two together. `when`, `once` and `remember` are those of `Effect::ReflexiveTrigger`, and what is kept is read as an event's (`Amount::EventAmount` in `TriggerModes::up_to` is "choose up to that many", `Amount::EventManaValue` the mana value of the card moved). The modes are chosen as it goes on the stack (`CR 603.12`, `603.3c`).
+- `CounterDonor::JustPut { one_of_each }` in `Effect::PutAllCountersFrom`: the counters whose placing triggered this ability, by kind and number ("the same number and kind of counters"), or one of each of those kinds. They are kept as they were put, so what comes later on that permanent does not count.
+- `Effect::EventXBecomes { value }`: the value of X of the triggering spell or ability becomes another (`CR 107.3`). What was paid stays, targets and divisions already chosen stay; everything that reads X afterwards, also as the permanent enters, reads the new value.
+- `Effect::PlayerCounters { who, kind, amount }` gives players counters of any kind a card names (`counters::CONTRACT`) as well as poison, energy, rad and experience counters. `Player::named_counters` keeps them, `SeatView::named_counters` shows them, proliferate and `Amount::PlayerCounters` see them.
+- `Trigger::DealsCombatDamageToPlayerWithout { source, counter }`: "to a player who doesn't have a contract counter", asked as the damage is dealt and not again.
+- `Effect::WhenPlayerLoses { who, while_counter, remember, effects }`: "for as long as they have a contract counter, when they lose the game, …", one delayed trigger for each of `who`. It ends with the last counter of that kind. It looks back (`CR 603.10f`) at the permanents they controlled that match `remember`, noted before any of them leaves with the player (`CR 800.4a`), and `Effect::CreateCopyOfEachRemembered` creates a token copy of each, all at once.
+- "Take an extra turn after this one. During that turn …" is `Effect::ExtraTurnWith { during, end_step }`: the modifiers hold for that turn and no other, also when another extra turn comes first.
 - `Trigger::PutIntoGraveyard { origin: Some(ZoneRef::NotBattlefield), .. }` is "from anywhere other than the battlefield"; the reader writes it for `Origin$ Library,Hand,Exile,Command,Stack`.
 - `modal_triggered!(TRIGGER, MODES, choose = &TriggerModes::exactly(Amount::Fixed(2)))`: a triggered ability that chooses several of its modes. The constructors are `exactly(n)` ("choose two"), `up_to(n)` ("choose up to one"; choosing none removes the ability from the stack, `CR 603.3c`) and `one_to(n)` ("choose one or more"); `optional: true` is "you may choose two". `max` is an `Amount` counted as the modes are chosen, so "choose one; if you have no cards in hand, one or more instead" is an `Amount::IfCondition`, and `Amount::X` the X of the spell that became the permanent (`CR 107.3m`). `different_players: true` is "each mode must target a different player". Only sets the ability can choose are offered: a mode without a legal target is in none, and where "choose two" finds one legal mode the ability is removed. Each mode asks for its own target, three in all at most; one dilemma is faced however many modes. The question is the one a modal spell asks (`Pending::ChooseCastMode` with `CastModeKind::Modes`; `Modes(0)` chooses none).
 - Filters about size: `ToughnessAtMostAmount` and `ToughnessAtLeastAmount`
@@ -6951,6 +7098,107 @@ Sentences the reader learned with those cards (19.12.2026), each general and non
   control deals damage, if at least one permanent or player was dealt exactly 2
   of that damage": once for each source and event, to however many. All combat
   damage of a step is one event (CR 510.2), and so is what one instruction
-  deals. "Deals exactly 1 damage to you" is about one player and needs no
-  trigger of its own: `Trigger::DealsDamageToPlayer` with a condition on
-  `Amount::EventAmount`.
+  deals. "Deals exactly 1 damage to you" is about one player and, alone, needs
+  no trigger of its own: `Trigger::DealsDamageToPlayer` with a condition on
+  `Amount::EventAmount`. Beside another event in one ability it is
+  `Trigger::DealsExactDamageToPlayer`.
+- "Sacrifice them at the beginning of the next end step" (encore,
+  `CopyCleanup`, `sacrifice_at_next_end_step`) is one delayed trigger about all
+  tokens of the instruction. The engine writes its `SacrificeDelayedObjects`;
+  below rules revision 6 the tokens went without an ability.
+
+### "You may create that many … instead" (23.12.2026)
+
+- `ReplacementRule::MayCreateTokensInstead { controller_filter, instead,
+  condition }` offers the player who would create tokens something else, one
+  for each of them (CR 614.1a): `TokensInstead::Token(&CLUE)` ("that many Clue
+  tokens"), `CopiesOfAttached` ("copies of equipped creature", "of enchanted
+  permanent") or `CopiesOfChosen(filter)` ("choose a creature other than this
+  one"). "The first time you would create one or more tokens each turn" is the
+  condition `Amount::TokensCreatedThisTurn` = 0, and declining is a first time
+  too.
+- The tokens are not there while the player is asked. No instruction can stop
+  halfway, so one that meets the offer is carried out, taken back whole and
+  carried out again with the answer (`resolve/token_offer.rs`). Every
+  instruction gets this, however it creates its tokens; what it asked before is
+  answered again from what the player said. The questions are
+  `YesNoPrompt::MayDo` naming the replacing ability, and
+  `TargetPrompt::CopyOf` with nothing or one.
+- Only an instruction can be taken back. Tokens that another replacement
+  creates outside of any (a draw step's draw replaced by a token) are created
+  without the offer.
+- What is created instead of a copy is no copy: the abilities a copy's
+  exceptions grant go to the copies alone, from rules revision 6 on.
+
+### Twice the life lost
+
+`Modifier::DoesInstead(DeedInstead::LoseTwiceTheLife { who })` is "if [a player]
+would lose life, they lose twice that much life instead" (CR 614.1a): from
+damage, by paying it (CR 119.4) or by a new life total (CR 119.5) just as well.
+Each such effect doubles once more. The damage itself stays as it was.
+
+### Perpetually, and attached to a player
+
+`Duration::Perpetual` is the lifetime of "perpetually": it stays with the card
+in every zone, where `Duration::Indefinitely` ends with the object it named (CR
+400.7). A copy of the card has the printed values. The word is digital-only and
+no Comprehensive Rule covers it.
+
+`Filter::AttachedToPlayer(who)` is "attached to you", "attached to that
+player": Auras and Curses on a player, whoever controls them (CR 303.4b).
+"For each Aura attached to you, attach it to an opponent of your choice" is
+`Effect::ForEachMatching` over it, with `Effect::ChoosePlayerEx` and
+`Effect::AttachObject { object: TargetSpec::EventObject, .. }` inside.
+
+### Exactly one life, damage taken for others, and phased-out permanents (23.12.2026)
+
+- `Trigger::DealsExactDamageToPlayer { source, player, amount }` is "whenever a
+  source you control deals exactly 1 damage to you", once for each source.
+  `Trigger::LosesExactLifeTo { who, by, amount }` is "whenever a spell or
+  ability you control causes you to lose exactly 1 life": by an effect of it,
+  or by life paid as its cost (CR 119.4). Life lost with damage is the damage's
+  doing (CR 120.3a) and is not heard a second time. A card that says both in one
+  sentence has one ability, `Trigger::AnyOf(&[…])`, so
+  `Effect::IfResolvedTimesThisTurn` counts for both. The journal names whose
+  spell or ability it was (`GameEvent::LifeLostTo`) only in a game with a card
+  that listens. (A condition on `Amount::EventAmount` would be asked of every
+  event of the list, which is why the number stands in the trigger.)
+- `DamageRecipients::PlayersOrPermanents(who, filter)` is "you and creatures you
+  control" where `PlayersOrTheirPermanents` is "and permanents". With
+  `Modifier::RedirectDamageToAffected` on a target it is "all damage that would
+  be dealt to you and creatures you control is dealt to the chosen creature
+  instead".
+- `PlayerFilter::EnchantableByEventObject(who)` leaves of `who` the players the
+  event object, an Aura, can enchant (CR 303.4c): "attach it to an opponent of
+  your choice" offers no other.
+- `Amount::PlayersThisWay(what)` is how many players had a part in what was just
+  done: "for each player who controlled a permanent destroyed this way".
+- `TurnDeed::FaceDilemma` counts "for each dilemma you've faced this turn": one
+  for each spell or ability a mode was chosen for, however many modes.
+- `Modifier::CantPhaseIn` is "permanents can't phase in" (CR 702.26a). It
+  reaches permanents that are phased out, and one that phases in together with
+  others keeps none of them out.
+
+### The opponent whose turn it is, and casts within a total (23.12.2026)
+
+- `TargetSpec::ActiveOpponent` is "target opponent whose turn it is": the
+  active player, if that is an opponent of the chooser. On the chooser's own
+  turn an ability that needs it has no target and can't be activated.
+- A player other than the controller casts mid-resolution with
+  `Effect::Play { source: PlaySource::Zone { zone, owner: PlayerRel::Chosen },
+  controller: PlayerRel::Chosen, .. }`. "If they do, you copy that spell" is
+  `CopySpellOrAbility` with `TargetSpec::EventObject` in an
+  `Effect::ForEachRemembered` behind it, inside the capture described under
+  "if you cast a spell this way".
+- `PlayCostMode::WithoutPayingWithinTotal(n)` is "you may cast any number of
+  spells with total mana value n or less from among them without paying their
+  mana costs", with `PlayCount::All`: each offer lists what still fits, by the
+  mana value of the face being cast with X = 0, and each spell cast takes its
+  mana value from what is left.
+- A −X loyalty ability with `TargetReq::x_targets(spec)` or `up_to_x(spec)`
+  ("[−X]: Untap X target artifacts") asks for X first and then for the targets;
+  `x_targets` offers no greater X than there are targets for.
+- `Amount::PlayersWho(rel, DefenderIs)` counts the players of a relation that
+  are what the second part says. "For each graveyard with seven or more cards
+  in it" is `PlayersWho(EachPlayer, PlayerWithGraveyardOf(7))`, every player
+  having one graveyard; tokens on their way out are not cards and not counted.

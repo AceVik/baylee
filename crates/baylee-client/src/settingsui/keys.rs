@@ -5,6 +5,7 @@
 
 use baylee_client_core::audiomix::Channel;
 use baylee_client_core::graphics::Graphics;
+use baylee_client_core::lobby::Field;
 use baylee_client_core::settings_map::Section;
 use bevy::input::ButtonState;
 use bevy::input::keyboard::{Key, KeyboardInput};
@@ -77,7 +78,18 @@ pub(crate) const SETTINGS: TabOrder = TabOrder {
         "ability-reset-all",
         "ability",
         // Account
+        "picture",
         "copy-handle",
+        "picture-crop",
+        "picture-zoom",
+        "picture-go",
+        "name",
+        "name-go",
+        "public-page",
+        "email",
+        "signed-in",
+        "export",
+        "website",
         "delete-account",
         // Network & Gateway
         "impressum",
@@ -119,22 +131,19 @@ pub(crate) struct TrialLine;
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct NavSection(pub(crate) Section);
 
-/// Tells the lobby whether the settings screen stands over its screen: its
-/// search is then the one box a key types into (`Lobby::typing_here`), and
-/// a search left holding the caret when the screen closes lets it go.
+/// Tells the lobby whether the settings screen stands over its screen: its own
+/// boxes are then the ones a key types into (`Lobby::typing_here`), and one
+/// left holding the caret when the screen closes lets it go.
 pub(crate) fn settings_over(mut state: ResMut<LobbyState>) {
     let open = state.settings_open();
     if state.lobby.settings_open() == open {
         return;
     }
     state.lobby.set_settings_open(open);
-    if open
-        && state.lobby.focus() != baylee_client_core::lobby::Field::SettingsSearch
-        && !state.lobby.caret_parked()
-    {
+    if open && state.lobby.focus() != Field::SettingsSearch && !state.lobby.caret_parked() {
         state.lobby.park_caret();
     }
-    if !open && state.lobby.focus() == baylee_client_core::lobby::Field::SettingsSearch {
+    if !open && matches!(state.lobby.focus(), Field::SettingsSearch | Field::OwnName) {
         state.lobby.park_caret();
     }
 }

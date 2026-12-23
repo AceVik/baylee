@@ -24,13 +24,28 @@ DraftPacksEach =
     }
 DraftPacksOf = Бустеров: { $packs } по { $count } карт
 DraftHolds = Карт: { $size }. { $parts }.
-DraftSlotCommon = обычных: { $range }
-DraftSlotUncommon = необычных: { $range }
-DraftSlotRare = редких: { $range }
-DraftSlotRareOrMythic = редких или раритетных: { $range }
+DraftSlotCommon =
+    { $count ->
+       *[other] обычных: { $range }
+    }
+DraftSlotUncommon =
+    { $count ->
+       *[other] необычных: { $range }
+    }
+DraftSlotRare =
+    { $count ->
+       *[other] редких: { $range }
+    }
+DraftSlotRareOrMythic =
+    { $count ->
+       *[other] редких или раритетных: { $range }
+    }
 DraftSlotAny = любой редкости: { $range }
 DraftSlotSpecial = с отдельного листа: { $range }
-DraftSlotLand = земель: { $range }
+DraftSlotLand =
+    { $count ->
+       *[other] земель: { $range }
+    }
 DraftSlotOther = прочих: { $range }
 DraftReplaced = Как напечатано, играть нельзя; заменены другой картой того же листа: { $names }
 DraftNotBuilt = Карт, которые ещё не готовы и не встречаются: { $missing } из { $all }.

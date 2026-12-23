@@ -322,16 +322,87 @@ pub fn of_ability(ability: &AbilityDef, reading: &Reading<'_>) -> Facts {
 /// ability that asks no such thing.
 #[must_use]
 pub fn of_yes(ability: &AbilityDef, reading: &Reading<'_>) -> Option<Facts> {
+    let mut facts = Facts::default();
+    read_list(accepted(ability)?, true, reading, &mut facts);
+    Some(facts)
+}
+
+/// Whether nobody can tell from the table what a yes to this ability costs a
+/// player: there is no reading it, or it takes life by an amount or from a
+/// player that it does not name.
+#[must_use]
+pub fn yes_is_uncounted(ability: &AbilityDef, reading: &Reading<'_>) -> bool {
+    let Some((effects, facts)) = accepted(ability).zip(of_yes(ability, reading)) else {
+        return true;
+    };
+    let counted = |mine: bool| {
+        facts.changes.iter().any(|change| {
+            (change.who == reading.me) == mine
+                && matches!(
+                    change.what,
+                    Total::Life(..=-1) | Total::Poison(_) | Total::Loses
+                )
+        })
+    };
+    facts.deeds.has(Deeds::HURTS_ME) && !counted(true)
+        || facts.deeds.has(Deeds::HURTS_OPPONENT) && !counted(false)
+        || hurts_somebody(effects, reading)
+}
+
+/// What a yes sets off, where the ability asks for one exactly once: of two
+/// questions nobody could say which one stands.
+fn accepted(ability: &AbilityDef) -> Option<&[Effect]> {
     let AbilityDef::Triggered { effects, .. } = ability else {
         return None;
     };
-    let accepted = effects.iter().find_map(|effect| match effect {
-        Effect::MayDo { effects } => Some(*effects),
+    let mut asks = Vec::new();
+    find_mays(effects, &mut asks);
+    match asks[..] {
+        [Effect::MayDo { effects } | Effect::MayDoOnceEachTurn { effects }] => Some(effects),
         _ => None,
-    })?;
-    let mut facts = Facts::default();
-    read_list(accepted, true, reading, &mut facts);
-    Some(facts)
+    }
+}
+
+fn find_mays<'a>(effects: &'a [Effect], asks: &mut Vec<&'a Effect>) {
+    for effect in effects {
+        if matches!(
+            effect,
+            Effect::MayDo { .. }
+                | Effect::MayDoFor { .. }
+                | Effect::MayDoOnceEachTurn { .. }
+                | Effect::RepeatProcess { optional: true, .. }
+                | Effect::RepeatProcessFor { .. }
+        ) {
+            asks.push(effect);
+        }
+        let (then, otherwise) = effect.branches();
+        find_mays(then, asks);
+        find_mays(otherwise, asks);
+    }
+}
+
+/// Whether a list takes life from a player it does not name before the
+/// trigger resolves.
+fn hurts_somebody(effects: &[Effect], reading: &Reading<'_>) -> bool {
+    effects.iter().any(|effect| {
+        let here = match *effect {
+            Effect::LoseHalfLife { .. }
+            | Effect::SetLifeTotal { .. }
+            | Effect::ExchangeLifeTotals { .. }
+            | Effect::DamagePermanentAndController { .. } => true,
+            Effect::LoseLife { target, .. } => reading.players(target).is_empty(),
+            Effect::DealDamage { target, .. } | Effect::GrantorDealsDamage { target, .. } => {
+                match reading.struck(target) {
+                    Struck::Players(struck) => struck.is_empty(),
+                    Struck::Open => true,
+                    Struck::Object => false,
+                }
+            }
+            _ => false,
+        };
+        let (then, otherwise) = effect.branches();
+        here || hurts_somebody(then, reading) || hurts_somebody(otherwise, reading)
+    })
 }
 
 /// Reads a list. Only what stands on its own, or in a plain sequence, is
@@ -585,6 +656,7 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::SearchSharedLandType
         | Effect::SearchWithManaDifference { .. }
         | Effect::RevealLibrarySearch { .. }
+        | Effect::SearchAndReveal { .. }
         | Effect::OptionalBasicLandSearchFor { .. }
         | Effect::SearchLibraryEach { .. } => {
             facts.deeds.add(Deeds::SEARCHES);
@@ -609,6 +681,7 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::MayDoFor { .. }
         | Effect::AskPlayers { .. }
         | Effect::MayDoOnceEachTurn { .. }
+        | Effect::MayDoElse { .. }
         | Effect::RepeatProcess { optional: true, .. }
         | Effect::RepeatProcessFor { .. } => {
             facts.deeds.add(Deeds::ASKS);
@@ -642,7 +715,9 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         }
         Effect::PlayerMayPayOr { .. }
         | Effect::PlayerMayPayManaOr { .. }
+        | Effect::PlayerMayPayItsManaCostOr { .. }
         | Effect::PlayerMayPayManaThen { .. }
+        | Effect::PayAnyNumberOfTimes { .. }
         | Effect::PlayerMayPayManaEachThenElse { .. }
         | Effect::PlayerMayPayManaAndLifeEachThenElse { .. }
         | Effect::PlayerMayPayThen { .. }
@@ -668,6 +743,7 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::ExileAll { .. }
         | Effect::ReturnToHand { .. }
         | Effect::ReturnAllToHand { .. }
+        | Effect::PutAllInLibrary { .. }
         | Effect::PutTargetOnTopOfLibrary
         | Effect::PutTargetOnBottomOfLibrary
         | Effect::RemoveTargetFromCombat { .. }

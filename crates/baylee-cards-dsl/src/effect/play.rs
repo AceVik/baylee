@@ -23,6 +23,11 @@ pub enum PlayWindow {
     WhileYouControlSource,
     /// Expires as the benefiting player's next end step begins.
     UntilYourNextEndStep,
+    // Lane mixed2 (written there, taken over for Gandalf, Goblins' Bane by zones2).
+    /// "For as long as they remain exiled, you may play them if you control a
+    /// Wizard": lasts like [`Self::WhileExiled`] and is of use only while the
+    /// condition holds for that player. The exiled card is its source.
+    WhileExiledIf(&'static crate::Condition),
 }
 
 /// How mana may be spent to cast a spell under an exile permission (CR 609.4b, CR 118.14).
@@ -217,6 +222,20 @@ pub enum PlaySource {
         /// Player(s) whose zone is inspected.
         owner: super::PlayerRel,
     },
+    // Lane "statics", 23.12.2026.
+    /// The cards exiled to pay for the resolving ability
+    /// ([`crate::CostPart::ExileForSymbols`]), and no others its source ever
+    /// exiled ("those exiled cards"). Appended to preserve replay identities.
+    ExiledForCost,
+    // Lane mixed2 (appended to preserve replay identities).
+    /// The exiled card this ability was granted about
+    /// ([`super::Effect::GrantAboutRemembered`]), while it stays in exile.
+    OfGrant,
+    // Lane zones2 (appended to preserve replay identities).
+    /// Cards remembered by the innermost enclosing
+    /// [`super::Effect::CaptureAffected`] that are still where it left them
+    /// (CR 400.7): "from among them".
+    Remembered,
 }
 
 /// How many candidate cards [`super::Effect::Play`] offers to play/cast.
@@ -246,4 +265,14 @@ pub enum PlayCostMode {
     /// being cast, with X = 0 (CR 107.3b, 202.3d), not of the card. Appended
     /// to preserve replay identities.
     WithoutPayingIfManaValueAtMost(u8),
+    // Lane "targets", appended to preserve replay identities.
+    /// "Any number of spells with total mana value N or less … without paying
+    /// their mana costs": as [`Self::WithoutPayingIfManaValueAtMost`], and
+    /// what one spell takes of the number the next one no longer has.
+    WithoutPayingWithinTotal(u8),
+    // Lane zones2 (appended to preserve replay identities).
+    /// [`Self::WithoutPayingIfManaValueAtMost`] with a counted limit, read
+    /// once as the instruction begins ("with mana value less than or equal
+    /// to the greatest power among attacking creatures you control").
+    WithoutPayingIfManaValueWithin(&'static super::Amount),
 }

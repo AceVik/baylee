@@ -38,7 +38,9 @@ pub fn candidates(view: &PlayerView, pending: &Pending) -> Vec<ObjectId> {
         .iter()
         .rev()
         .take_while(|o| {
-            o.controller == top.controller && same_ability(o.stack_item, top.stack_item)
+            o.controller == top.controller
+                && same_ability(o.stack_item, top.stack_item)
+                && o.counters == top.counters
         })
         .map(|o| o.id)
         .collect()
@@ -126,6 +128,34 @@ mod tests {
     use super::*;
     use crate::test_support::{ViewBuilder, token};
     use baylee_core::ids::PlayerId;
+
+    /// One yes is no yes to other counters.
+    #[test]
+    fn abilities_about_other_counters_are_not_the_same() {
+        let mut view = ViewBuilder::new(2).build();
+        for (id, count) in [(1, 1), (2, 3), (3, 3)] {
+            let mut o = token(id, 0, "Copycat", 1, 1);
+            o.stack_item = Some(StackItem::Ability {
+                token: None,
+                source: ObjectId::new(500, 0),
+                ability: None,
+                rules: None,
+                text: None,
+            });
+            o.counters = vec![baylee_view::CounterEntry {
+                kind: baylee_view::CounterKind::PLUS_ONE,
+                count,
+            }];
+            view.stack.push(o);
+        }
+        let yes = Pending::YesNo {
+            player: PlayerId::new(0),
+            prompt: YesNoPrompt::MayDo,
+            source: None,
+        };
+        let same: Vec<_> = candidates(&view, &yes).iter().map(|id| id.slot()).collect();
+        assert_eq!(same, [3, 2]);
+    }
 
     #[test]
     fn batch_is_finite_does_not_repeat_and_never_answers_a_price() {

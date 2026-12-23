@@ -107,6 +107,21 @@ pub fn put_counters_by(
     put_counter_group_by(state, by, id, vec![(kind, n)]);
 }
 
+/// Whether a counter `by` would put on `id` as a cost can be put there at
+/// all: "can't have counters put on it" makes such a cost unpayable
+/// (CR 118.3), it does not make it free.
+pub(crate) fn can_be_put_as_a_cost(
+    state: &GameState,
+    by: PlayerId,
+    id: ObjectId,
+    kind: baylee_cards_dsl::CounterKind,
+) -> bool {
+    // COMPAT(rules_revision 6): below it the cost was paid with no counter.
+    state.rules_revision < 6
+        || super::counter_order::plan(state, by, id, vec![(kind, 1)], false, None)
+            .is_none_or(|plan| !plan.forbids(kind))
+}
+
 /// Counter placement from a cost or turn-based action. Unconditional
 /// counter replacements apply; effect-only doublers initially do not.
 /// An additive replacement itself puts counters, so it can make those

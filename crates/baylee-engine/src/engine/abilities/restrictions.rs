@@ -389,6 +389,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// first (`Filter::Reference` and its family, Gauntlets of Chaos) needs a
     /// legal first target that leaves enough second ones, read with that
     /// first target as the reference.
+    #[allow(clippy::too_many_lines)] // one block per instance of "target"
     pub(super) fn ability_has_targets(
         &self,
         player: PlayerId,
@@ -408,7 +409,29 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             return false;
         }
         let context = self.ability_rule_context(source, ability_index);
+        let count = |spec: &_| {
+            eval::target_options_in_domain(spec, &self.state, player, context, None, wall_only)
+        };
         let second_ok = match (first, second) {
+            (Some(first_req), Some(second_req))
+                if second_req.min > 0
+                    && matches!(
+                        second_req.spec,
+                        baylee_cards_dsl::TargetSpec::ObjectOfFirstTargetsPlayer(_)
+                    ) =>
+            {
+                let mut objects = count(&first_req.spec);
+                let mut players =
+                    eval::target_player_options_from(&self.state, &first_req.spec, player, context);
+                crate::engine::that_player::retain_with_enough(
+                    &self.state,
+                    second,
+                    &mut objects,
+                    &mut players,
+                    |spec| count(spec).len(),
+                );
+                objects.len() + players.len() >= usize::from(first_req.min)
+            }
             (Some(first_req), Some(second_req))
                 if second_req.min > 0 && crate::casting::spec_reads_reference(second_req.spec) =>
             {
@@ -422,7 +445,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 )
                 .into_iter()
                 .any(|reference| {
-                    let second_objs = eval::target_options_in_domain(
+                    let mut second_objs = eval::target_options_in_domain(
                         &second_req.spec,
                         &self.state,
                         player,
@@ -435,6 +458,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         None,
                         wall_only,
                     );
+                    let least = u32::from(second_req.min);
+                    eval::related::retain(&self.state, second_req, least, &mut second_objs);
                     if second_req.constraint()
                         == Some(baylee_cards_dsl::TargetConstraint::SameController)
                     {
@@ -586,7 +611,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // player is always there to point at. `target_player_options`
         // answers empty for every object-only spec, which is what lets one
         // sum serve every spec; the cast wizard adds them the same way.
-        let object_list = eval::target_options_in_domain(
+        let mut object_list = eval::target_options_in_domain(
             &req.spec,
             &self.state,
             player,
@@ -594,6 +619,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             None,
             wall_only,
         );
+        eval::related::retain(&self.state, req, u32::from(req.min), &mut object_list);
         if req.constraint() == Some(baylee_cards_dsl::TargetConstraint::SameController) {
             return !eval::eligible_same_controller_groups(
                 &self.state,

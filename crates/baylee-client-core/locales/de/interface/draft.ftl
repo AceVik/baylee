@@ -41,7 +41,10 @@ DraftSlotRare =
         [one] { $range } seltene
        *[other] { $range } seltene
     }
-DraftSlotRareOrMythic = { $range } seltene oder sagenhaft seltene
+DraftSlotRareOrMythic =
+    { $count ->
+       *[other] { $range } seltene oder sagenhaft seltene
+    }
 DraftSlotAny = { $range } beliebiger Seltenheit
 DraftSlotSpecial = { $range } von einem eigenen Bogen
 DraftSlotLand =

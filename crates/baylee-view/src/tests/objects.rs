@@ -384,6 +384,9 @@ fn every_field_the_key_is_made_of_keeps_two_objects_apart() {
         ("plotted", |o| o.plotted = true),
         ("warped", |o| o.warped = true),
         ("suspected", |o| o.suspected = true),
+        ("marks", |o| {
+            o.marks = crate::PermanentMarks::NONE.with(crate::PermanentMark::Harnessed);
+        }),
         ("class_level", |o| o.class_level = Some(2)),
         ("chosen_subtype", |o| {
             o.chosen_subtype = Some(baylee_core::generated::subtypes::creature::ALLY);

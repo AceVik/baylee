@@ -37,11 +37,13 @@ pub const fn why(why: Why) -> Phrase {
         Why::Several => Phrase::RecallSeveral,
         Why::Spent => Phrase::RecallSpent,
         Why::OwnSide => Phrase::RecallOwnSide,
+        Why::OtherController => Phrase::RecallOtherController,
         Why::Kills => Phrase::RecallKills,
         Why::KillsNoMore => Phrase::RecallKillsNoMore,
         Why::CostsYou => Phrase::RecallCostsYou,
         Why::Uncounted => Phrase::RecallUncounted,
         Why::Response => Phrase::RecallResponse,
+        Why::Responded => Phrase::RecallResponded,
         Why::OtherChooser => Phrase::RecallOtherChooser,
         Why::Paused => Phrase::RecallPaused,
     }

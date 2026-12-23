@@ -2733,7 +2733,9 @@ paths:
               schema:
                 $ref: "#/components/schemas/LobbyListing"
         "400":
-          description: More than 12 decks, one named twice or in two ways, or one that does not read
+          description: >-
+            More than 12 decks, one named twice, in two ways or in none (`choose one deck
+            source`, as for a body that is not one), or one that does not read
           content:
             application/json:
               schema:
@@ -4760,6 +4762,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: More than 30 changes by this account in a minute
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
         "503":
           description: The account store is unavailable
           content:
@@ -5280,6 +5288,12 @@ paths:
                 $ref: "#/components/schemas/ErrorBody"
         "409":
           description: The game has started, or nobody sits in that chair
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: More than 30 hand-overs by this account in a minute
           content:
             application/json:
               schema:

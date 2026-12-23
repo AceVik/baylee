@@ -262,7 +262,7 @@ async fn write(state: &Shared, written: &mut Written, id: &str) -> Result<(), St
         let lobby = state.lobby.lock();
         lobby.games.get(id).and_then(row::Row::of)
     };
-    let Some(row) = row else {
+    let Some(mut row) = row else {
         if written.rows.contains_key(id) {
             baylee_db::running::forget(&state.db, id)
                 .await
@@ -271,11 +271,11 @@ async fn write(state: &Shared, written: &mut Written, id: &str) -> Result<(), St
         }
         return Ok(());
     };
-    let body = serde_json::to_string(&row).map_err(|e| failed(id, &e.to_string()))?;
-    let digest = digest(&body);
+    let digest = row.digest().map_err(|e| failed(id, &e.to_string()))?;
     if written.rows.get(id) == Some(&digest) {
         return Ok(());
     }
+    let body = serde_json::to_string(&row).map_err(|e| failed(id, &e.to_string()))?;
     let kept = baylee_db::running::keep(&state.db, id, row::VERSION, &body)
         .await
         .map_err(|e| failed(id, &e.to_string()))?;
@@ -292,9 +292,9 @@ fn failed(id: &str, why: &str) -> String {
     "the running game could not be kept".to_owned()
 }
 
-/// A digest of a row's text, to skip writing what is already written. Not
+/// A digest of a text, to skip writing a row that is already written. Not
 /// stored, and only compared within this process.
-fn digest(body: &str) -> u64 {
+pub(crate) fn digest(body: &str) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     body.hash(&mut hasher);
     // 0 marks a row restored at the start, never written by this process.

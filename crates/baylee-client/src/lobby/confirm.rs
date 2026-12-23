@@ -43,6 +43,20 @@ pub(crate) enum Destructive {
     /// Resetting a settings section back to its defaults. Carried out by
     /// `press.rs`, which has `Prefs` and `ClientSettings`.
     ResetSettingsSection(baylee_client_core::settings_map::Section),
+    /// The profile picture, which nobody sees any more afterwards
+    /// (`account`).
+    // PLATFORM(browser): asked by the account page of a Central session.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    RemovePicture,
+    /// This display name, which is the account's for good (`account`).
+    // PLATFORM(browser): asked by the account page of a Central session.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    TakeName(String),
+    /// Every sign-in of the account but this one, and how many there are
+    /// (`account`).
+    // PLATFORM(browser): asked by the account page of a Central session.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    SignOutOthers(usize),
 }
 
 impl Destructive {
@@ -60,6 +74,9 @@ impl Destructive {
             Destructive::FriendInvite(_) => "friend-invite",
             Destructive::Draft(_) => "draft",
             Destructive::ResetSettingsSection(_) => "reset-settings-section",
+            Destructive::RemovePicture => "remove-picture",
+            Destructive::TakeName(_) => "take-name",
+            Destructive::SignOutOthers(_) => "sign-out-others",
         }
     }
 }
@@ -112,6 +129,18 @@ pub(super) fn accept(state: &mut LobbyState) -> Option<LobbyRequest> {
             None
         }
         Destructive::LeaveHosting(game) => state.lobby.leave_table(&game),
+        Destructive::RemovePicture => {
+            crate::account::remove_picture(state);
+            None
+        }
+        Destructive::TakeName(name) => {
+            crate::account::take_name(state, name);
+            None
+        }
+        Destructive::SignOutOthers(_) => {
+            crate::account::sign_out_others(state);
+            None
+        }
     }
 }
 
@@ -139,11 +168,6 @@ pub(super) fn draw(
         draw_proposal(commands, root, state, fonts, metrics, url);
         return;
     }
-    #[cfg(not(target_arch = "wasm32"))]
-    if let Destructive::FriendInvite(asked) = action {
-        draw_invite(commands, root, state, fonts, metrics, asked);
-        return;
-    }
     if let Destructive::Draft(ask) = action {
         draw_draft(commands, root, state, fonts, metrics, *ask);
         return;
@@ -156,6 +180,10 @@ pub(super) fn draw(
         } else {
             trimmed
         }
+    };
+    let many = match action {
+        Destructive::SignOutOthers(many) => many.to_string(),
+        _ => String::new(),
     };
     let (phrase, name, said) = match action {
         Destructive::Clear(_) => (
@@ -201,17 +229,36 @@ pub(super) fn draw(
             section.name().text(lang),
             Phrase::SettingsResetSectionHint,
         ),
+        Destructive::RemovePicture => {
+            (Phrase::PictureRemoveQuestion, "", Phrase::PictureRemoveHint)
+        }
+        Destructive::TakeName(name) => (Phrase::NameQuestion, name.as_str(), Phrase::NameHint),
+        Destructive::SignOutOthers(_) => (
+            Phrase::SignOutOthersQuestion,
+            many.as_str(),
+            Phrase::SignOutOthersHint,
+        ),
         Destructive::Draft(_) => unreachable!("drawn by `draw_draft`"),
         Destructive::AddGateway(_) => unreachable!("drawn by `draw_proposal`"),
         #[cfg(not(target_arch = "wasm32"))]
-        Destructive::FriendInvite(_) => unreachable!("drawn by `draw_invite`"),
+        Destructive::FriendInvite(asked) => {
+            draw_invite(commands, root, state, fonts, metrics, asked);
+            return;
+        }
+    };
+    // Neither deletes anything, though a name is taken for good.
+    let (kind, tone) = match action {
+        Destructive::TakeName(_) | Destructive::SignOutOthers(_) => {
+            (DialogKind::Warning, SplitTone::Accent)
+        }
+        _ => (DialogKind::Destructive, SplitTone::Danger),
     };
     let panel = modal(
         commands,
         root,
         metrics,
         Press::Shared(SharedPress::CancelDestructive),
-        DialogKind::Destructive,
+        kind,
     );
     let subtitle = match action {
         Destructive::ForgetGateway(url) if chosen != *url => Some(url.as_str()),
@@ -224,7 +271,7 @@ pub(super) fn draw(
         metrics,
         &phrase.fill(lang, &[name]),
         subtitle,
-        DialogKind::Destructive,
+        kind,
     );
     let hint = dialog_body(commands, fonts, metrics, said.text(lang));
     let cancel = split_button(
@@ -240,6 +287,9 @@ pub(super) fn draw(
         Destructive::ForgetGateway(_) => Phrase::SeatRemove,
         Destructive::DeleteBuildDeck(_) => Phrase::Delete,
         Destructive::SignOutGuest { to_gateways: true } => Phrase::ShellSwitchGateway,
+        Destructive::RemovePicture => Phrase::PictureRemove,
+        Destructive::TakeName(_) => Phrase::NameTake,
+        Destructive::SignOutOthers(_) => Phrase::ShellSignOut,
         Destructive::ResetSettingsSection(_) => Phrase::SettingsResetSectionConfirm,
         _ => Phrase::ConfirmOk,
     };
@@ -250,7 +300,7 @@ pub(super) fn draw(
         metrics,
         yes_phrase.text(lang),
         Press::Shared(SharedPress::ConfirmDestructive),
-        SplitTone::Danger,
+        tone,
         can_confirm,
     );
     if !can_confirm {
@@ -584,7 +634,8 @@ pub(super) fn draw_pairing(
 
 /// The pairing's comparison code, large and centred: the one thing the
 /// player compares with the page.
-#[cfg(not(target_arch = "wasm32"))]
+// PLATFORM(browser): a page signs in by itself and is never paired.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 fn code_line(commands: &mut Commands, fonts: &UiFonts, metrics: Metrics, code: &str) -> Entity {
     commands
         .spawn((

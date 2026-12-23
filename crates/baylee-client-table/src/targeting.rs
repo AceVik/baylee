@@ -64,7 +64,7 @@
 
 use baylee_cards_dsl::{AbilityDef, Filter, KeywordSet, PlayerRel, TargetSpec};
 use baylee_core::ids::PlayerId;
-use baylee_view::{CardIdentity, PlayerView, PublicObject, StackItem};
+use baylee_view::{CardIdentity, PermanentMark, PlayerView, PublicObject, StackItem};
 
 /// The "you" of a card's text: the player who would cast it, which is the
 /// deciding player and not always this seat. While this seat makes another
@@ -824,6 +824,15 @@ fn matches_at(
                     .map(|other| matches_at(view, other, inner, walk.deeper())),
             );
         }
+        Filter::SharesNameWithCardInGraveyard(inner) => {
+            return any_of(
+                view.graveyards
+                    .iter()
+                    .flatten()
+                    .filter(|other| !other.name.is_empty() && other.name == object.name)
+                    .map(|other| matches_at(view, other, inner, walk.deeper())),
+            );
+        }
         Filter::HasKeyword(keywords) => {
             // `KeywordSet::contains` means ANY requested bit, not all bits.
             let present = object.keywords & keywords.bits();
@@ -1010,7 +1019,6 @@ fn matches_at(
         // When a permanent arrived is history, and a view carries no
         // journal — the same refusal as the rest of this list.
         | Filter::EnteredThisTurn
-        | Filter::Solved
         | Filter::PutIntoGraveyardThisTurn
         | Filter::SurveilledByYouThisTurn
         | Filter::YouPutCounterOnThisTurn(_)
@@ -1058,6 +1066,7 @@ fn matches_at(
         | Filter::BlockedBySource
         | Filter::SpellTargetingAffected
         | Filter::Kicked
+        | Filter::PreparedSpell
         | Filter::CastUsingTeamwork
         | Filter::CastFromHand
         | Filter::WasCast
@@ -1087,7 +1096,6 @@ fn matches_at(
         | Filter::HasDealtCombatDamage
         | Filter::DealtDamageToPlayerThisTurn(_)
         | Filter::Goaded
-        | Filter::Renowned
         | Filter::Transformed
         | Filter::BlockedThisTurn
         | Filter::AttackedDuringControllersLastTurn
@@ -1107,8 +1115,6 @@ fn matches_at(
         | Filter::SameNameAsLinkedExile
         | Filter::SharesColorWithExiledWithSource
         | Filter::CmcAtMostSnowManaSpent
-        | Filter::Monstrous
-        | Filter::Saddled
         | Filter::RingBearer
         | Filter::SameManaValueAsSource
         | Filter::SharesColorWithSource
@@ -1125,6 +1131,8 @@ fn matches_at(
         // Reference card type, blitz origin, and turn cast counts are
         // engine/resolution context not readable from PlayerView alone.
         | Filter::SharesCardTypeWithReference
+        | Filter::SharesNameWithReference
+        | Filter::PowerAtMostReference
         | Filter::CastForBlitz
         | Filter::FirstMatchingSpellThisTurn(_)
         | Filter::NthMatchingSpellThisTurn(..)
@@ -1189,12 +1197,20 @@ fn matches_at(
         }
         Filter::ControlledBy(rel) => player_rel_matches(view, object.controller, *rel)?,
         Filter::OwnedBy(rel) => player_rel_matches(view, object.owner, *rel)?,
+        Filter::AttachedToPlayer(rel) => match object.attached_player() {
+            Some(host) => player_rel_matches(view, host, *rel)?,
+            None => false,
+        },
         Filter::AttackingYouOrYourPlaneswalker => attacking_you_or_planeswalker(view, object.id, false)?,
         Filter::DefendingPlayerIsYou => attacking_you_or_planeswalker(view, object.id, true)?,
         Filter::FaceDown => object.status.contains(baylee_view::ObjectStatus::FACE_DOWN),
         Filter::WarpedInExile => object.warped,
         Filter::Prepared => object.prepared_spell.is_some(),
         Filter::Suspected => object.suspected,
+        Filter::Monstrous => object.marks.has(PermanentMark::Monstrous),
+        Filter::Renowned => object.marks.has(PermanentMark::Renowned),
+        Filter::Saddled => object.marks.has(PermanentMark::Saddled),
+        Filter::Solved => object.marks.has(PermanentMark::Solved),
         Filter::InZone(zone) => match zone {
             baylee_cards_dsl::ZoneRef::Battlefield => {
                 view.battlefield.iter().any(|o| o.id == object.id)

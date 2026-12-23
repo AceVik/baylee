@@ -467,7 +467,8 @@ impl GameState {
         if amount == 0 {
             return;
         }
-        self.change_life(player, -i32::try_from(amount).unwrap_or(i32::MAX), cause);
+        let loss = self.life_lost_instead(player, i32::try_from(amount).unwrap_or(i32::MAX));
+        self.change_life_by_exactly(player, -loss, cause);
         self.record_player_damage_result(source, None, player, amount, is_combat);
     }
 

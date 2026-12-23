@@ -213,7 +213,7 @@ fn carry_out(state: &mut GameState, res: &mut Resolution, offer: Offer) -> Flow 
                 all &= one(state, *player, id, cost);
             }
             if let AnyPlayerCost::PayLife(life) = cost {
-                state.change_life(*player, -i32::from(life), Cause::Cost);
+                state.change_life_for(res.controller, *player, -i32::from(life), Cause::Cost);
             }
             done |= all;
         }

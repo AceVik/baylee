@@ -1375,6 +1375,7 @@ impl Tx<'_> {
             dest_hand_you: false,
             in_delayed: self.in_delayed,
             target_before_it_moves: false,
+            destroyed: false,
         };
         let first_effects =
             self.wave28d_mill_effect(&mut probe_p, target, flags.targets_a_player)?;
@@ -1853,7 +1854,6 @@ impl Tx<'_> {
             || p.peek("TargetMin") != Some("2")
             || p.peek("TargetMax") != Some("2")
             || p.has("TargetUnique")
-            || p.has("TargetsWithoutSameCreatureType")
             || p.has("TargetsWithSameController")
             || p.has("TargetsForEachPlayer")
         {

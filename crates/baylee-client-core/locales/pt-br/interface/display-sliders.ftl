@@ -38,7 +38,7 @@ RowMusic = Música
 HelpMusic = Música na tela inicial, no lobby e no jogo
 HelpMuteUnfocused = Silêncio enquanto outra janela está em foco
 RowTableSounds = Sons da mesa
-HelpTableSounds = Desligado, metade ou completo em todos os dispositivos; Desligado prevalece sobre todos os controles
+HelpTableSounds = Vale em todos os seus dispositivos; Desligado prevalece sobre todos os controles daqui
 HelpLanguage = O idioma da interface e, quando disponível no gateway, do texto dos cards
 RowTextSize = Tamanho do texto
 HelpTextSize = Cinco níveis para todas as telas fora da mesa · Ctrl/Cmd + = − 0

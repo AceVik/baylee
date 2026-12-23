@@ -334,10 +334,13 @@ language model of this client, an MCP companion, a model the gateway runs,
 or an open chair before it is given away) the host has two ways, one switch
 at the top of the sheet:
 
-- **One fixed deck**: a click gives the chair that deck and closes the sheet.
+- **One fixed deck**: a click gives the chair that deck.
 - **Random from several**: a click takes a deck or puts it back, up to the
   number the server allows (12). The button at the foot gives the chair the
   set. "3 of 12 chosen" beside it lists only those.
+
+The sheet closes once the table has the decks. If it refuses them, the sheet
+stays open with the choice and says why.
 
 The sheet offers the player's own decks, the house decks and the
 preconstructed decks (`GET /decks/shared`), as tabs with counts. Search,
@@ -364,7 +367,8 @@ knows the set and nothing more. The gateway's rematch draws again from the
 same set (`docs/protocol.md` §"Several decks for an AI's chair").
 
 **Remembered.** The client keeps each AI's last choice on this device
-(`ai-decks.json`: deck ids only, by server and account). The AIs are the six
+(`ai-decks.json`: deck ids only, by server and account; nothing before the
+server has said whose session it is). The AIs are the six
 house levels, each adapter of the language models, each model a gateway
 runs, and MCP companions together. When one of them comes to a new table of
 this player's, its chair gets those decks once (`aidecks::tend`). The chair
@@ -382,7 +386,10 @@ as it is, without a message, because nobody pressed for them.
 then says that this server takes one deck per AI and offers the player's own
 decks only, without *Default deck*. If several are chosen, the client draws
 one at once and the chair names it. The same happens when a server turns out
-not to know sets only once one is sent.
+not to know sets only once one is sent. One deck is sent once: if the server
+refuses it, the sheet says so. If the choice has decks of the server's own,
+which such a server gives no AI, nothing is sent: the sheet says so and keeps
+the player's own decks chosen.
 
 The one-tap game against the house and ranked AIs have no such choice. An
 administrator gives ranked AIs their decks on Central's website.
@@ -987,10 +994,15 @@ whatever screen it came from (`confirm::draw_refusal`, `Lobby::refusal_lines`), 
 sentence a reason, in the same words the deck builder uses. Offline there are no
 lists: they live on a gateway. The rules are `docs/banlists-and-formats.md`.
 
-In casual rooms, a seat with format warnings carries a warning mark. The
-scrollable area below the seats shows each affected deck, the checked format
-and every reported problem in the reader's language. These warnings leave
-Ready and Start available. Seated players see the affected cards for the
+In casual rooms, a deck with format warnings carries a gold tab with the
+warning triangle on the leading edge of its field (`seat/reasons.rs`), and the
+deck list marks an unfit deck with the same plate. Its tooltip names the deck,
+the checked format and every reported problem in the reader's language, a line
+each; at a table without a ban list it adds that the deck may be played all
+the same. The pointer or the keyboard's focus opens it, a press or a tap keeps
+it open, `Esc`, a second press or a press elsewhere closes it. These warnings
+leave Ready and Start available; a deck the table's list turned away does not,
+and the Start button names its seat. Seated players see the affected cards for the
 deck's own format or a format confirmed by its owner. After a host changes
 formats, everyone sees the reasons and the owner sees card details. Choosing
 a deck again or marking it ready confirms that format. Host-defined list

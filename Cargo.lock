@@ -1927,6 +1927,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "prost",
  "qrcodegen",
+ "rfd",
  "rustls",
  "send_wrapper",
  "serde",
@@ -2452,6 +2453,7 @@ dependencies = [
  "baylee-gamehost",
  "baylee-mcp",
  "baylee-media",
+ "baylee-metered",
  "baylee-protocol",
  "baylee-seal",
  "baylee-seat",
@@ -2599,6 +2601,13 @@ dependencies = [
  "sha2 0.11.3",
  "thiserror 2.0.21",
  "zeroize",
+]
+
+[[package]]
+name = "baylee-metered"
+version = "0.4.4-beta.o1"
+dependencies = [
+ "tokio",
 ]
 
 [[package]]
@@ -4974,7 +4983,7 @@ dependencies = [
 [[package]]
 name = "central-api"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=2a5c64f248a6ab9f669fe0a1625aba8ceff647fb#2a5c64f248a6ab9f669fe0a1625aba8ceff647fb"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=1b0d09b7aa4140cd026ec76d83fe956b215c546b#1b0d09b7aa4140cd026ec76d83fe956b215c546b"
 dependencies = [
  "getrandom 0.4.4",
  "serde",
@@ -4987,7 +4996,7 @@ dependencies = [
 [[package]]
 name = "central-client"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=2a5c64f248a6ab9f669fe0a1625aba8ceff647fb#2a5c64f248a6ab9f669fe0a1625aba8ceff647fb"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=1b0d09b7aa4140cd026ec76d83fe956b215c546b#1b0d09b7aa4140cd026ec76d83fe956b215c546b"
 dependencies = [
  "central-api",
  "central-crypto",
@@ -4999,7 +5008,7 @@ dependencies = [
 [[package]]
 name = "central-crypto"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=2a5c64f248a6ab9f669fe0a1625aba8ceff647fb#2a5c64f248a6ab9f669fe0a1625aba8ceff647fb"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=1b0d09b7aa4140cd026ec76d83fe956b215c546b#1b0d09b7aa4140cd026ec76d83fe956b215c546b"
 dependencies = [
  "argon2",
  "base64ct",
@@ -5025,7 +5034,7 @@ dependencies = [
 [[package]]
 name = "central-funding"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=2a5c64f248a6ab9f669fe0a1625aba8ceff647fb#2a5c64f248a6ab9f669fe0a1625aba8ceff647fb"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=1b0d09b7aa4140cd026ec76d83fe956b215c546b#1b0d09b7aa4140cd026ec76d83fe956b215c546b"
 dependencies = [
  "central-api",
  "form_urlencoded",
@@ -5039,7 +5048,7 @@ dependencies = [
 [[package]]
 name = "central-http"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=2a5c64f248a6ab9f669fe0a1625aba8ceff647fb#2a5c64f248a6ab9f669fe0a1625aba8ceff647fb"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=1b0d09b7aa4140cd026ec76d83fe956b215c546b#1b0d09b7aa4140cd026ec76d83fe956b215c546b"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -5070,7 +5079,7 @@ dependencies = [
 [[package]]
 name = "central-identity"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=2a5c64f248a6ab9f669fe0a1625aba8ceff647fb#2a5c64f248a6ab9f669fe0a1625aba8ceff647fb"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=1b0d09b7aa4140cd026ec76d83fe956b215c546b#1b0d09b7aa4140cd026ec76d83fe956b215c546b"
 dependencies = [
  "central-api",
  "central-crypto",
@@ -5088,7 +5097,7 @@ dependencies = [
 [[package]]
 name = "central-mail"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=2a5c64f248a6ab9f669fe0a1625aba8ceff647fb#2a5c64f248a6ab9f669fe0a1625aba8ceff647fb"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=1b0d09b7aa4140cd026ec76d83fe956b215c546b#1b0d09b7aa4140cd026ec76d83fe956b215c546b"
 dependencies = [
  "central-api",
  "getrandom 0.4.4",
@@ -5101,7 +5110,7 @@ dependencies = [
 [[package]]
 name = "central-migration"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=2a5c64f248a6ab9f669fe0a1625aba8ceff647fb#2a5c64f248a6ab9f669fe0a1625aba8ceff647fb"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=1b0d09b7aa4140cd026ec76d83fe956b215c546b#1b0d09b7aa4140cd026ec76d83fe956b215c546b"
 dependencies = [
  "sea-orm",
 ]
@@ -5109,7 +5118,7 @@ dependencies = [
 [[package]]
 name = "central-outbound"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=2a5c64f248a6ab9f669fe0a1625aba8ceff647fb#2a5c64f248a6ab9f669fe0a1625aba8ceff647fb"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=1b0d09b7aa4140cd026ec76d83fe956b215c546b#1b0d09b7aa4140cd026ec76d83fe956b215c546b"
 dependencies = [
  "ureq",
 ]
@@ -5117,7 +5126,7 @@ dependencies = [
 [[package]]
 name = "central-picture"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=2a5c64f248a6ab9f669fe0a1625aba8ceff647fb#2a5c64f248a6ab9f669fe0a1625aba8ceff647fb"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=1b0d09b7aa4140cd026ec76d83fe956b215c546b#1b0d09b7aa4140cd026ec76d83fe956b215c546b"
 dependencies = [
  "sha2 0.11.3",
 ]
@@ -5125,12 +5134,12 @@ dependencies = [
 [[package]]
 name = "central-policy"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=2a5c64f248a6ab9f669fe0a1625aba8ceff647fb#2a5c64f248a6ab9f669fe0a1625aba8ceff647fb"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=1b0d09b7aa4140cd026ec76d83fe956b215c546b#1b0d09b7aa4140cd026ec76d83fe956b215c546b"
 
 [[package]]
 name = "central-postgres"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=2a5c64f248a6ab9f669fe0a1625aba8ceff647fb#2a5c64f248a6ab9f669fe0a1625aba8ceff647fb"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=1b0d09b7aa4140cd026ec76d83fe956b215c546b#1b0d09b7aa4140cd026ec76d83fe956b215c546b"
 dependencies = [
  "central-api",
  "central-crypto",
@@ -8355,10 +8364,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d49e936b501e5c5bf01fda3a9452ff86dc3ea98ad5f283e1455153142d97518c"
 dependencies = [
  "bitflags 2.13.2",
+ "block2 0.6.2",
  "objc2 0.6.5",
  "objc2-core-foundation",
  "objc2-core-graphics",
  "objc2-foundation 0.3.2",
+ "objc2-uniform-type-identifiers 0.3.2",
 ]
 
 [[package]]
@@ -8657,7 +8668,7 @@ dependencies = [
  "objc2-link-presentation",
  "objc2-quartz-core 0.2.2",
  "objc2-symbols",
- "objc2-uniform-type-identifiers",
+ "objc2-uniform-type-identifiers 0.2.2",
  "objc2-user-notifications",
 ]
 
@@ -8682,6 +8693,16 @@ dependencies = [
  "block2 0.5.1",
  "objc2 0.5.3",
  "objc2-foundation 0.2.2",
+]
+
+[[package]]
+name = "objc2-uniform-type-identifiers"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7902ac02859fc1f7045f8b598c63f1ae0cc7efeaa06a9bc9f3d9a3c955974fa4"
+dependencies = [
+ "objc2 0.6.5",
+ "objc2-foundation 0.3.2",
 ]
 
 [[package]]
@@ -9121,6 +9142,12 @@ dependencies = [
  "rustix 1.1.6",
  "windows-sys 0.101.0",
 ]
+
+[[package]]
+name = "pollster"
+version = "1.0.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7e9b9cf600136f5b976fbc5727d58c26e1ecab8ee23088d44ef1c7af793550ab"
 
 [[package]]
 name = "poly1305"
@@ -9733,6 +9760,31 @@ name = "renderdoc-sys"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
+
+[[package]]
+name = "rfd"
+version = "0.18.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c4b9d4857b10297ffb0f64cae711e983a7aeaee561848d56d429d3858bd8ed93"
+dependencies = [
+ "block2 0.6.2",
+ "dispatch2",
+ "js-sys",
+ "libc",
+ "log",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-core-foundation",
+ "objc2-foundation 0.3.2",
+ "objc2-uniform-type-identifiers 0.3.2",
+ "percent-encoding",
+ "pollster",
+ "raw-window-handle",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+ "windows-sys 0.61.2",
+]
 
 [[package]]
 name = "ring"

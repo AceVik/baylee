@@ -51,11 +51,13 @@ pub mod buildui;
 pub mod cosmetic_frames;
 pub(crate) mod cursor;
 // How the player paid for things, sent to the game's gateway for the Mana-AI (#574).
+pub(crate) mod account;
 pub(crate) mod adventure_marks;
 /// The dev-control harness. Native dev builds only; see the module docs for
 /// why it is a compile-time feature rather than a runtime switch.
 #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
 pub mod devctl;
+pub(crate) mod filepick;
 /// `baylee:` links from the website: how they reach the client.
 pub mod links;
 pub mod lobby;

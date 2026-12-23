@@ -58,8 +58,8 @@ pub use log::{
 };
 pub use objects::{
     AbilitySource, BoardMana, CardIdentity, DamageSourceView, GrantSource, GrantedMana, HandObject,
-    NamedFace, ObjectSummaryKey, OrderedTrigger, PublicObject, RulesFace, StackItem, StackText,
-    TokenAbility,
+    NamedFace, ObjectSummaryKey, OrderedTrigger, PermanentMark, PermanentMarks, PublicObject,
+    RulesFace, StackItem, StackText, TokenAbility,
 };
 pub use patch::{
     ListEdit, PatchError, ViewDigest, ViewField, ViewFrame, ViewLost, ViewPatch, ViewReader,
@@ -361,8 +361,11 @@ pub use turn::{DayNight, Phase, Step};
 /// plays revision 0 and never asks it.
 /// Version 117 adds the other active player for shared team turns. Frozen
 /// version-113 games always take individual turns.
-/// Version 118 adds [`SeatView::experience`]. The frozen version-113 layout
-/// leaves it out and reads it as zero.
+/// Version 118 adds [`SeatView::experience`], [`SeatView::named_counters`],
+/// [`SeatView::ring_temptations`], [`SeatView::ring_bearer`] (CR 701.54),
+/// [`SeatView::dungeons_completed`] (CR 309.7), [`LogEvent::RingTempted`] and
+/// [`PublicObject::marks`]. The frozen version-113 layout leaves the fields out
+/// and reads them as zero and none; no worker that sends it writes the line.
 pub const VIEW_VERSION: u32 = 118;
 
 // ------------------------------------------------------------------- targets
