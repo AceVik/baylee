@@ -53,6 +53,7 @@ ranked loopback harness. It never queues a match.
 | `ranked_page_searches` | Moving from the player ladder to a Highlander search, changing opponents during the countdown, cancelling on a narrow screen and showing a Commander result. All opponents are fixtures. |
 | `room_team_drag` | Creating, transferring and dissolving two teams by dragging the seat controls. |
 | `room_deck_warnings` | A seated guest sees the host's banned card and duplicate, each with its own reason. |
+| `ban_lists` | The ban lists' page from the deck check on a made-up answer of `GET /bans`: a German desktop with its changes, another format and a search, `Esc` twice back to the check; and the page in a narrow and a phone's window. |
 | `room_position` | The host handover, guest controls, seat exchanges, two aligned rows, eight teams and a reversible starting-position preview. |
 | `door_eight` | Casting Giant Growth, choosing the Hawk, resolving the stack and attacking twice. The engine must report a win with the drawn Forest still in hand. Only then does the test stage a reward preview. |
 
