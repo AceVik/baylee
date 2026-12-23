@@ -3197,6 +3197,14 @@ Effects:
   questions are a choice of cards without a name of its own and
   `NumberPrompt::DivideCounters`; the client and the seats read what is
   distributed off the card (`baylee_client_core::division::distributed`).
+- **`Effect::RememberTargetsThen { then }`** runs `then` with the targets as
+  the remembered group. It is how one sentence about a target and more than the
+  target stays one instruction (CR 120.4, 608.2c): "target creature and each
+  other creature with the same name get -2/-2" is one `PumpFilter` or
+  `DealDamageEach` over `Or[IsRemembered, SharesNameWithRemembered]`, "exile
+  target creature and all Equipment attached to it" one `ExileAll` over
+  `Or[IsRemembered, AttachedTo(&IsRemembered)]`. Written as an effect on the
+  target and a sweep behind it, the second half would find the target gone.
 - **`Effect::Discover { mana_value }`** is discover N (Trumpeting
   Carnosaur, CR 701.57a). The cast is offered after the resolution, before
   anyone gets priority. A modal spell cast this way picks its mode, and a
@@ -6302,10 +6310,7 @@ resolves:
   toughness / mana value / controller onto the reflexive stack object. Or
   `Count(&Amount)`: a number only this resolution can count, which the trigger
   has as its `Amount::EventAmount` ("at the beginning of the next upkeep,
-  create a token for each creature returned to your hand this way"). Or
-  `EventPlayer`: the player the making ability's own event was about, for a
-  target `ObjectOfEventPlayer(&FILTER)` ("when you do, destroy target creature
-  that player controls", after combat damage).
+  create a token for each creature returned to your hand this way").
 
 **Generalized delayed triggers (`CR 603.7`, `CR 603.4`).**
 `Effect::RegisterDelayedTrigger { when, condition, targets, remember, effects }`

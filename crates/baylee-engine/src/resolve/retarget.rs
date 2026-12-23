@@ -94,7 +94,7 @@ pub(super) fn start_player_if_targets_you(
 ) -> Option<Pending> {
     let &spell = res.targets.first()?;
     let aims_at_you = state.object(spell).is_some_and(|obj| {
-        obj.target_req
+        obj.target_req()
             .is_some_and(|req| eval::targeted_players(obj, &req.spec).contains(res.controller))
     });
     if !aims_at_you {

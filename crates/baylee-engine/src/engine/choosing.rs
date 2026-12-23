@@ -172,9 +172,11 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
             TargetChooser::Opponent => {
                 panic!("opponent chooser requires an activation announcement")
             }
+            // Chance answers the controller's question (`random_targets`).
             TargetChooser::Controller
             | TargetChooser::ConstrainedController(_)
-            | TargetChooser::EventPlayer => controller,
+            | TargetChooser::EventPlayer
+            | TargetChooser::AtRandom => controller,
         }
     }
 }
