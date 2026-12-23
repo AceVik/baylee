@@ -5830,7 +5830,9 @@ players do not have (`docs/perf-client.md` has both measurements).
 `vista.rs` retains two full-screen `UiMaterial` surfaces for front/interior.
 `shaders/vista.wesl` fits the world with cover coordinates and supplies slow
 cloud haze, warm sun rays and a dark mask following the
-form. The lobby shows the tavern. The pointer moves no backdrop (the login's
+form. The lobby shows the tavern; in the windows its home covers, that film
+lies inside a larger painting (`docs/client-lobby.md` §"The home",
+`vista::Inset`). The pointer moves no backdrop (the login's
 since 18.11.2026, the tavern's and the wait's since 04.12.2026): there is no
 pointer lean any more, `vista::paint` writes zero into `view.xy` for every
 surface, and the picture is fitted without the lean's overscan (zoom 1.0 at

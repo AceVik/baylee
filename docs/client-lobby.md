@@ -1,9 +1,73 @@
 # Account entry, collection and deck history
 
+## The home
+
+In a window from 4:3 to 21:9 and at least 1180 x 680 large, the lobby opens on
+its home: a painted round table in the tavern whose six objects are the ways
+into the game (release 0.5.0). Smaller windows and phones keep the lobby of
+panels, which the sections below describe; `home::Fit::of` decides and is the
+only place that does.
+
+| Object | Place | Press leads to |
+| --- | --- | --- |
+| The deck box | Play | the tables' page (`Hub::Tables`) |
+| The shield | Ranked | the Ranked page |
+| The map | Adventure | the world, or asks a silent one again |
+| The guest book | Profile | the player's page; for a guest the way to sign in |
+| The tower | Tower Echoes | the Tower |
+| The hourglass | Challenges | Daily and Weekly |
+
+**What it says.** The names stand on the painted plates and labels. Beyond
+them the table says only what is new or needs the player: the folded card
+counts the open tables, the hourglass's label says how the tasks stand, and
+the book names the player, their rank and one line of news, in red when it
+asks for something (a game to go back to, a table that waits, a draft, a new
+version, signing in, connecting). Why a place cannot be entered now is said by
+a slip of paper beside it while the pointer or the keys are on it. A place
+this gateway does not have (the Tower without a delegation, the Adventure
+without a world) is not named, not lit and cannot be pressed.
+
+**Its parts.** `baylee_client_core::lobby::home` decides what lies where, which
+windows are covered, what the words are and how the light moves, and is tested
+without a renderer; `lobby/home/` in the client draws it. The picture, its lit
+copy and the two wings for wide windows are drawn by one material
+(`scene.wesl`), the tavern's film lies in the rectangle the still has inside
+the picture with a feathered rim, and both take the same place from
+`home::Fit`, so they cannot part. The places are given in per cent of the
+picture in `places.rs`, the same numbers as `art/baylee/lobby/places.json`
+(a test compares them). Another test keeps every rectangle and plate off the
+figures (`figure-mask.svg`), a third measures every name in all eleven
+languages on its plate at six window sizes. Words are set again only when they
+or the window change; what moves by itself (the flame, the breath over the
+cards, the sand, the dust) is the shader's, and reduced motion holds it still.
+
+**The beam.** In these windows the header is a carved beam of 5.2 % of the
+picture's height: the wordmark, Lobby, Decks, Replays, the season's calendar,
+the server, chat, friends, bell, settings and quit. The server's menu also
+holds what the account menu holds elsewhere. When a game, a table or a
+reconnection waits, one brass tab between Replays and the calendar says so and
+leads there; no strip covers the painting. A module that has a chip of its own
+fills the place kept for it (`home::beam::SeasonPlace`, the calendar does), so
+the beam needs no platform test.
+
+**Pages.** A page comes up over the home, which stays behind it, moved in
+towards the object that was pressed and without its words. Escape leads back
+from the tables and the decks, and the focus stands again on the place the
+page was opened from.
+
+**Without a connection** Play stays, and the book offers to connect; places
+that need the gateway or Baylee Central say so on their slips. The beam names
+no count and says "not connected".
+
+The harness lays the home in any state without a server
+(`/seed {"home": {…}}`, `devctl/seed.rs`). A script presses `Hub(Tab(Tables))`
+to come from the home to the tables; `Client::open_the_tables` in
+`baylee-client-e2e` does so where the window has a home.
+
 ## Ranked play
 
-The illustrated Ranked activity sits beside the table list, with Tower, Daily
-and Weekly (two rows of two equal tiles). Its tile unfolds nothing in place: it
+In the lobby of panels the illustrated Ranked activity sits beside the table
+list, with Tower, Daily and Weekly (two rows of two equal tiles). Its tile unfolds nothing in place: it
 opens the Ranked page, and its line under the title says how the queue stands
 (searching, a host found, the last result) or, idle, the account's rank and Elo
 in the queue's format. The page stands a Central account's desk beside the
@@ -566,7 +630,7 @@ If technical recovery has replaced the game identity, the old game's seat cannot
 be reclaimed; the saved expedition's explicit Resume follows its fresh authority
 location instead.
 
-After gateway selection, the authenticated Lobby places Ranked, Tower, Daily
+After gateway selection, the authenticated Lobby of panels places Ranked, Tower, Daily
 and Weekly beside the table list as two rows of two equal tiles (Ranked beside
 the Tower, the Daily beside the Weekly; one column on a phone), the Tower
 only where the account's Central delegates one: the client asks once per
@@ -577,10 +641,10 @@ stand). Until it is known there is no tile, no Tower collection in the account
 menu and Ranked takes its row alone; a yes keeps its connection for the first
 visit. The lane reads the same for a guest and an account, who only has more in
 it: finding or opening a table first, then a season's plaque, Ranked (beside it
-the Tower), the Daily and the Weekly, the Adventure, and last Booster draft and
-the Planechase practice as two small entries of equal width, side by side where
-the words fit, else one under the other (`play/activities/tests.rs`). In a
-window too narrow for the tables beside the lane they stand over it, and the
+the Tower), the Daily and the Weekly, the Adventure, and last Booster draft as
+a small entry (`play/activities/tests.rs`). The Planechase practice board has
+no way in from the lobby in 0.5.0; it returns with 0.5.1 as a kind of table
+(owner, 23.12.2026), and its code and tests stay (`lobby/planes/`). In a window too narrow for the tables beside the lane they stand over it, and the
 row that finds and opens a table is the head of their list. Tab walks the page
 as it is read in either case (`orders::PLAY`, `orders::PLAY_TABLES_FIRST`,
 `lobby/tests/play_lane.rs`). Offline the start of a game takes the first

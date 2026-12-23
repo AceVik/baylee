@@ -25,6 +25,15 @@ show the animated background. Repeat the chord or press `Esc` to return.
 The shortcut is fixed. Typing and clicking while viewing the scenery leave
 the form and its draft alone. Reduced motion skips the fade.
 
+On the lobby's home (`docs/client-lobby.md` §"The home") the focus starts on
+Play. `Tab` walks Play, Ranked, Adventure, Profile, Tower, Challenges and then
+the beam from left to right; a waiting game's tab comes before them all. The
+arrows go to the object that lies that way, `↑` from the back row up to the
+beam, `←` `→` along it and `↓` back onto the table. `Enter` or `Space` opens a
+place, and `Esc` leaves its page for the home. An object that cannot be
+entered now keeps its stop, so that its reason can be read; one that is not
+offered has none.
+
 | Action | Default | Status |
 |---|---|---|
 | The click (a sheet holding the question → card under cursor → phase toggle → pass) | `Enter` | implemented |
