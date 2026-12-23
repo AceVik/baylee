@@ -478,13 +478,18 @@ fn an_exile_until_the_host_leaves_does_nothing_once_it_has_been_blinked() {
     let (mut state, it) = theirs(618);
     let version = state.object(it).expect("there").version;
     let host = host(&mut state);
-    let name = state.names.intern("Enters Trigger");
-    let ability = state.create_bare(me(), ObjectKind::AbilityOnStack, name, ZoneLocation::Stack);
-    state.object_mut(ability).expect("fresh").ability = Some(crate::object::AbilityLoc {
-        card: None,
-        index: 0,
-        source: host,
-    });
+    let waits = |state: &mut GameState| {
+        let name = state.names.intern("Enters Trigger");
+        let ability =
+            state.create_bare(me(), ObjectKind::AbilityOnStack, name, ZoneLocation::Stack);
+        state.object_mut(ability).expect("fresh").ability = Some(crate::object::AbilityLoc {
+            card: None,
+            index: 0,
+            source: host,
+        });
+        ability
+    };
+    let ability = waits(&mut state);
     let blink = Effect::blink_to_owner(TargetSpec::Object(&Filter::Any));
     resolve(&mut state, ObjectId::NO_SOURCE, &[host], blink);
     assert_eq!(zone(&state, host), Some(crate::zone::Zone::Battlefield));
@@ -496,11 +501,8 @@ fn an_exile_until_the_host_leaves_does_nothing_once_it_has_been_blinked() {
     );
     assert_eq!(state.object(it).map(|o| o.version), Some(version));
 
-    // And the same ability, whose source never left, does exile.
-    state
-        .object_mut(ability)
-        .expect("still there")
-        .source_power_lki = None;
+    // And the same ability of the one that came back does exile.
+    let ability = waits(&mut state);
     resolve_from(&mut state, host, ability, &[it], until_it_leaves());
     assert_eq!(zone(&state, it), Some(crate::zone::Zone::Exile));
 }

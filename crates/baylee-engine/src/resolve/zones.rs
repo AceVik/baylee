@@ -775,9 +775,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             let host_gone = state
                 .object(res.source)
                 .is_none_or(|host| host.zone != crate::zone::Zone::Battlefield)
-                || state
-                    .object(res.on_stack)
-                    .is_some_and(|ability| ability.source_power_lki.is_some());
+                || super::source_has_left(state, res);
             if host_gone {
                 return None;
             }
@@ -815,16 +813,13 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             });
             // "Until this creature leaves the battlefield", and it already
             // has: the card does not move (CR 610.3a, 610.3b). Either it is
-            // not there now, or it left while this waited on the stack and
-            // came back as a new object, which the stack object wrote down
-            // as it went (`source_power_lki`, frozen on the way out).
+            // not there now, or it left since this triggered or was
+            // activated and came back as a new object.
             if until == Some(crate::object::LinkUntil::HostLeaves)
                 && (state
                     .object(res.source)
                     .is_none_or(|host| host.zone != crate::zone::Zone::Battlefield)
-                    || state
-                        .object(res.on_stack)
-                        .is_some_and(|ability| ability.source_power_lki.is_some()))
+                    || super::source_has_left(state, res))
             {
                 return None;
             }
