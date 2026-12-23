@@ -7679,6 +7679,10 @@ pub enum Effect {
         /// On top, not on the bottom.
         top: bool,
     },
+    /// "Then each player who searched their library this way shuffles" (Wave
+    /// of Vitriol). A search that comes before it in the same resolution
+    /// leaves the library as it is, so nobody shuffles between two searches.
+    ShuffleSearched,
 }
 
 /// What [`Effect::Conjure`] brings into the game.

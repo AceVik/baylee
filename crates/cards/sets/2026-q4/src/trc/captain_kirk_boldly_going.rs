@@ -41,20 +41,16 @@ card!(
         ),
         triggered!(
             Trigger::ETB,
-            &[Effect::MayDo {
-                effects: &[Effect::SearchLibraryOrGraveyard {
-                    filter: &SEARCH1,
-                    find: &Find::HAND
-                }]
+            &[Effect::SearchLibraryOrGraveyard {
+                filter: &SEARCH1,
+                find: &Find::HAND
             }]
         ),
         triggered!(
             Trigger::Attacks(&Filter::This),
-            &[Effect::MayDo {
-                effects: &[Effect::SearchLibraryOrGraveyard {
-                    filter: &SEARCH1,
-                    find: &Find::HAND
-                }]
+            &[Effect::SearchLibraryOrGraveyard {
+                filter: &SEARCH1,
+                find: &Find::HAND
             }]
         ),
     ],

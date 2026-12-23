@@ -37,11 +37,9 @@ card!(
                 1
             ))
         ),
-        spell!(&[Effect::MayDo {
-            effects: &[Effect::SearchLibraryOrGraveyard {
-                filter: &SEARCH1,
-                find: &Find::HAND
-            }]
+        spell!(&[Effect::SearchLibraryOrGraveyard {
+            filter: &SEARCH1,
+            find: &Find::HAND
         }]),
     ],
 );

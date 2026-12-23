@@ -39,15 +39,9 @@ card!(
         ),
         triggered!(
             Trigger::Dies(&TRIGGER2),
-            &[Effect::CreateTokenCopy {
-                target: TargetSpec::EventObject,
-                controller: PlayerRel::You,
+            &[Effect::CreateTokenCopyOfDeparted {
                 amount: Amount::Fixed(1),
-                mods: &[CopyMod::AddSubtype(subtypes::creature::TYRANID)],
-                tapped: false,
-                attacking: false,
-                haste_until_eot: false,
-                cleanup: CopyCleanup::None
+                mods: &[CopyMod::AddSubtype(subtypes::creature::TYRANID)]
             }]
         ),
     ],

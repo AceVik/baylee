@@ -226,12 +226,25 @@ impl GameState {
     /// Whether a continuous rule forbids any change to this player's life total.
     #[must_use]
     pub fn life_total_cant_change(&self, player: PlayerId) -> bool {
+        self.life_total_cant_change_by(player, |_| true)
+    }
+
+    /// [`Self::life_total_cant_change`] as only the effects `counts` accepts
+    /// say it.
+    fn life_total_cant_change_by(
+        &self,
+        player: PlayerId,
+        counts: impl Fn(&crate::effects::ContinuousEffect) -> bool,
+    ) -> bool {
         self.effects.may_change_player_or_sba_rules()
             && self.effects.iter().any(|effect| {
                 let baylee_cards_dsl::Modifier::LifeTotalCantChange { who } = effect.modifier
                 else {
                     return false;
                 };
+                if !counts(effect) {
+                    return false;
+                }
                 crate::eval::players_for_source(who, self, effect.controller, effect.source)
                     .is_some_and(|players| self.affected_head(player, &players))
             })
@@ -260,12 +273,32 @@ impl GameState {
     /// (`Modifier::PlayersCantGainLife`, CR 119.7, CR 614.17c).
     #[must_use]
     pub fn cant_gain_life(&self, player: PlayerId) -> bool {
+        self.cant_gain_life_by(player, |_| true)
+    }
+
+    /// Whether `player`'s life total can't rise even after everything they
+    /// own has left the battlefield, taking its rules with it.
+    pub(crate) fn rise_is_locked_once_theirs_is_gone(&self, player: PlayerId) -> bool {
+        let stays = |fx: &crate::effects::ContinuousEffect| {
+            fx.source
+                .and_then(|source| self.object(source))
+                .is_none_or(|source| source.owner != player)
+        };
+        self.life_total_cant_change_by(player, stays) || self.cant_gain_life_by(player, stays)
+    }
+
+    /// [`Self::cant_gain_life`] as only the effects `counts` accepts say it.
+    fn cant_gain_life_by(
+        &self,
+        player: PlayerId,
+        counts: impl Fn(&crate::effects::ContinuousEffect) -> bool,
+    ) -> bool {
         self.effects.may_change_player_or_sba_rules()
             && self.effects.iter().any(|fx| {
                 let baylee_cards_dsl::Modifier::PlayersCantGainLife(who) = fx.modifier else {
                     return false;
                 };
-                if !crate::effects::source_is_present(self, fx) {
+                if !counts(fx) || !crate::effects::source_is_present(self, fx) {
                     return false;
                 }
                 if let Some(seats) = fx.filter.seats() {

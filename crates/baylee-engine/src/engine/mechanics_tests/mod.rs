@@ -717,3 +717,4 @@ pub(super) fn move_to_graveyard(engine: &mut Bench, seat: PlayerId, card: Object
     engine.refresh_offer();
 }
 mod newsets_tokens_instead;
+mod shuffle_searched;

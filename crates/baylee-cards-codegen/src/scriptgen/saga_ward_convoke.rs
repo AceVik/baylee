@@ -2821,6 +2821,11 @@ impl Tx<'_> {
                 return Some(format!("Condition::LifeAtMost({n})"));
             }
         }
+        if raw == "Count$AttackersDeclared"
+            && let Some(n) = parse_at_least_u16(cmp)
+        {
+            return Some(self.lane_faults_attackers(n));
+        }
         Self::extra_svar_condition_wave7(raw, cmp)
     }
 
@@ -2867,13 +2872,8 @@ impl Tx<'_> {
         {
             return Some(format!("Condition::ControlledCreaturePowerAtLeast({n})"));
         }
-        if raw == "Count$AttackersDeclared" {
-            if let Some(n) = parse_at_least_u16(cmp) {
-                return Some(format!("Condition::AttackedWithAtLeast({n})"));
-            }
-            if matches!(cmp, "EQ0" | "LT1") {
-                return Some("Condition::Not(&Condition::AttackedWithAtLeast(1))".to_string());
-            }
+        if raw == "Count$AttackersDeclared" && matches!(cmp, "EQ0" | "LT1") {
+            return Some("Condition::Not(&Condition::AttackedWithAtLeast(1))".to_string());
         }
         if raw == "Count$Kicked.1.0" {
             return match cmp {

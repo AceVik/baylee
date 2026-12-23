@@ -53,15 +53,9 @@ card!(
         ),
         triggered!(
             Trigger::Dies(&TRIGGER1),
-            &[Effect::CreateTokenCopy {
-                target: TargetSpec::EventObject,
-                controller: PlayerRel::You,
+            &[Effect::CreateTokenCopyOfDeparted {
                 amount: Amount::Fixed(2),
-                mods: &[],
-                tapped: false,
-                attacking: false,
-                haste_until_eot: false,
-                cleanup: CopyCleanup::None
+                mods: &[]
             }]
         ),
     ],

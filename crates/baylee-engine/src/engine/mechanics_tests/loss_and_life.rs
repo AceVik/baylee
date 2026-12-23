@@ -327,6 +327,8 @@ fn a_borrowed_mirror_does_not_run_for_ever() {
         (&[], &[ECHOES], false, Some(45)),
         (&[ECHOES], &[], false, Some(20)),
         (&[LICH], &[], false, Some(20)),
+        (&[DROUGHT], &[], false, Some(20)),
+        (&[DROUGHT], &[DROUGHT], false, None),
     ] {
         let mut engine = borrowed(mine, others);
         if poisoned {

@@ -6,6 +6,7 @@
 #[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
 use super::*;
 
+mod copies_of_the_dead;
 mod creature_filters;
 mod kept_haste;
 mod kit;

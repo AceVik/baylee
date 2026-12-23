@@ -755,6 +755,7 @@ pub(super) fn exec_immediate(
         | Effect::DiscardHand { .. }
         | Effect::ShuffleIntoLibrary { .. }
         | Effect::ShuffleLibrary { .. }
+        | Effect::ShuffleSearched
         | Effect::RevealHand { .. }
         | Effect::RevealHandDiscard { .. }
         | Effect::DiscardMatching { .. }

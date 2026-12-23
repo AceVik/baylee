@@ -647,6 +647,14 @@ Below revision 6 nobody is asked and the effect that began first applies.
 A question the state asks and no spell or ability (these, and the order of
 counters) is asked again from the board a leaving player left behind; below
 revision 6 one that was another player's stood as it was.
+"A copy of that creature" said of a creature that died is a copy of the creature
+as it last was on the battlefield (CR 608.2h,
+`Effect::CreateTokenCopyOfDeparted`) from revision 6: Chronozoa, Genestealer
+Patriarch, Ratadrabik of Urborg, Uugguu, the Omniplasm and Vaultborn Tyrant.
+Below it they copied its card in the graveyard, which for a Clone is a Clone.
+"Search your library and/or graveyard" with no "may"
+is an order and asks no `YesNoPrompt::MayDo` first: Captain Kirk, Boldly Going
+and Tale of Momo, which asked below revision 6.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,

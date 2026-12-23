@@ -138,7 +138,7 @@ fn answers(
     let loser = &state.players[usize::from(player.get())];
     let dying = loser.life <= 0 && !state.no_loss_for_zero_life(player);
     let rise = life.saturating_sub(state.players[usize::from(controller.get())].life);
-    let locked = state.life_total_cant_change(controller) || state.cant_gain_life(controller);
+    let locked = state.rise_is_locked_once_theirs_is_gone(controller);
     let (arrives, instead) = if rise > 0 && !locked {
         state.gain_once_theirs_is_gone(controller, rise)
     } else {
