@@ -322,7 +322,7 @@ fn who_accepted_does_not_attack_during_their_next_turn() {
     says(
         &truce("UntilTheEndOfYourNextTurn"),
         &[
-            "Effect::AskPlayers { players: PlayerRel::EachOpponent, needs: AskNeeds::Nothing }",
+            "Effect::AskPlayers { players: PlayerRel::EachOpponent, needs: AskNeeds::Draw }",
             "Effect::CantAttackYouNextTurn { players: PlayerRel::RememberedOpponent }",
         ],
     );

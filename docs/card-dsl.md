@@ -4881,7 +4881,10 @@ The verbs that go with it:
   `RememberedOpponent` (those of them who are your opponents) or
   `UnrememberedPlayer` (everybody else, also those who were not asked). A
   player who cannot do it is not asked: `AskNeeds::CardsInHand(1)` for "may
-  discard a card", `AskNeeds::Search` for "may search their library".
+  discard a card", `AskNeeds::Search` for "may search their library",
+  `AskNeeds::Draw` for "may draw a card", alone or with something else: nobody
+  can choose to draw who may not (CR 121.3), and an empty library is no
+  reason.
 - `Effect::CantAttackYouNextTurn { players }` — "can't attack you during
   their next turn": one restriction for each player named. It waits
   (`Duration::DuringAffectedPlayersNextTurn`) until that player's next turn

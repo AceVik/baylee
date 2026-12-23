@@ -25,7 +25,7 @@ card!(
         Effect::CaptureAffected {
             first: &[Effect::AskPlayers {
                 players: PlayerRel::EachOpponent,
-                needs: AskNeeds::Nothing
+                needs: AskNeeds::Draw
             }],
             then: &[
                 Effect::DrawCardsFor {
