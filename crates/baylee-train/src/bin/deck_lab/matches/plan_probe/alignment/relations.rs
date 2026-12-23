@@ -21,6 +21,7 @@ pub(in crate::matches::plan_probe) struct Link {
     pub copies: usize,
     pub shared_type: bool,
     pub entry_counter: Option<bool>,
+    pub mana_cast_counter: Option<bool>,
 }
 
 /// Number of described partners, shared creature types (one per matching
@@ -56,6 +57,7 @@ fn counts_keep_known_misses_separate_from_unknowns_and_missing_rows() {
         copies,
         shared_type,
         entry_counter,
+        mana_cast_counter: None,
     };
     let links = [
         link(1, 4, 2, true, Some(true)),
@@ -93,17 +95,29 @@ fn creature_types(held: &HandObject) -> Option<SubtypeSet> {
     Some(SubtypeSet::from_slice(face.subtypes).intersection(SubtypeSet::ALL_CREATURE))
 }
 
-// Keep unsupported trigger conditions distinct from known negatives.
-fn entry_counter(abilities: &[AbilityDef], incoming: SubtypeSet) -> Option<bool> {
+// Never infer a stack value from mana paid or from an unresolved X.
+fn fixed_mana_value(held: &HandObject) -> Option<u32> {
+    let def = card(held.card.index)?;
+    let [face] = def.faces else { return None };
+    (def.is_fully_read()
+        && held.card.face == 0
+        && face.types == held.types
+        && face.types.contains(TypeSet::CREATURE)
+        && face.prototype.is_none()
+        && face.disguise.is_none()
+        && face.morph.is_none()
+        && face.megamorph.is_none()
+        && face.morph_parts.is_empty()
+        && !face.mana_cost.has_variable()
+        && face.mana_cost.cmc() == held.mana_value)
+        .then_some(held.mana_value)
+}
+
+fn counter_trigger(abilities: &[AbilityDef]) -> Option<&Trigger> {
     match abilities {
-        [] => Some(false),
         [
             AbilityDef::Triggered {
-                trigger:
-                    Trigger::EntersBattlefield(Filter::And(
-                        [Filter::HasSubtype(kind), Filter::Another]
-                        | [Filter::Another, Filter::HasSubtype(kind)],
-                    )),
+                trigger,
                 zone: TriggerZone::Battlefield,
                 effects:
                     [
@@ -119,9 +133,60 @@ fn entry_counter(abilities: &[AbilityDef], incoming: SubtypeSet) -> Option<bool>
                 condition: None,
                 resolves_if_targets_illegal: false,
             },
-        ] if SubtypeSet::ALL_CREATURE.contains(*kind) => Some(incoming.contains(*kind)),
+        ] => Some(trigger),
         _ => None,
     }
+}
+
+// Keep unsupported trigger conditions distinct from known negatives.
+fn entry_counter(abilities: &[AbilityDef], incoming: SubtypeSet) -> Option<bool> {
+    if abilities.is_empty() {
+        return Some(false);
+    }
+    match counter_trigger(abilities)? {
+        Trigger::EntersBattlefield(Filter::And(
+            [Filter::HasSubtype(kind), Filter::Another]
+            | [Filter::Another, Filter::HasSubtype(kind)],
+        )) if SubtypeSet::ALL_CREATURE.contains(*kind) => Some(incoming.contains(*kind)),
+        _ => None,
+    }
+}
+
+fn mana_cast_counter(abilities: &[AbilityDef], mana_value: Option<u32>) -> Option<bool> {
+    let value = mana_value?;
+    if abilities.is_empty() {
+        return Some(false);
+    }
+    match counter_trigger(abilities)? {
+        Trigger::SpellCast(Filter::And(
+            [Filter::CmcAtLeast(min), Filter::ControlledByYou]
+            | [Filter::ControlledByYou, Filter::CmcAtLeast(min)],
+        )) => Some(value >= *min),
+        _ => None,
+    }
+}
+
+#[test]
+fn variable_costs_and_conditional_cast_triggers_stay_unknown() {
+    use crate::matches::plan_probe::tests::opening_preset;
+    use baylee_core::generated::index::{BRINEBORN_CUTTHROAT, LURKING_LIZARDS};
+    use baylee_core::ids::PlayerId;
+    let (_, preset) = opening_preset(&["60 Endless One".into()]);
+    let game = baylee_gamehost::Session::new(&preset).unwrap();
+    let view = game.observe_view(PlayerId::new(0));
+    let held = &view.hand[0];
+    assert!(creature_types(held).is_some());
+    assert!(
+        card(held.card.index).unwrap().faces[0]
+            .mana_cost
+            .has_variable()
+    );
+    assert_eq!(fixed_mana_value(held), None);
+    let abilities = card(LURKING_LIZARDS).unwrap().abilities_for_face(0);
+    assert_eq!(mana_cast_counter(abilities, None), None);
+    assert_eq!(mana_cast_counter(abilities, Some(5)), Some(true));
+    let conditional = card(BRINEBORN_CUTTHROAT).unwrap().abilities_for_face(0);
+    assert_eq!(mana_cast_counter(conditional, Some(5)), None);
 }
 
 #[test]
@@ -137,7 +202,18 @@ fn unknown_trigger_is_distinct_from_a_known_miss() {
     assert_eq!(entry_counter(&[], SubtypeSet::ALL_CREATURE), Some(false));
 }
 
-fn partner_features(obj: &PublicObject, incoming: SubtypeSet) -> Option<(bool, Option<bool>)> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Partner {
+    shared_type: bool,
+    entry_counter: Option<bool>,
+    mana_cast_counter: Option<bool>,
+}
+
+fn partner_features(
+    obj: &PublicObject,
+    incoming: SubtypeSet,
+    mana: Option<u32>,
+) -> Option<Partner> {
     let rules = obj.rules?;
     if Some(rules) != obj.card.map(Into::into)
         || obj.status.is_face_down()
@@ -157,10 +233,12 @@ fn partner_features(obj: &PublicObject, incoming: SubtypeSet) -> Option<(bool, O
     if !def.is_fully_read() {
         return None;
     }
-    Some((
-        obj.subtypes.intersects(incoming),
-        entry_counter(def.abilities_for_face(face), incoming),
-    ))
+    let abilities = def.abilities_for_face(face);
+    Some(Partner {
+        shared_type: obj.subtypes.intersects(incoming),
+        entry_counter: entry_counter(abilities, incoming),
+        mana_cast_counter: mana_cast_counter(abilities, mana),
+    })
 }
 
 pub(in crate::matches::plan_probe) fn links(
@@ -202,6 +280,7 @@ pub(in crate::matches::plan_probe) fn links(
         {
             continue;
         }
+        let mana = fixed_mana_value(held);
         for (partner, members) in state.entity_group_members.iter().enumerate() {
             if state.entity_zone_ids.get(partner) != Some(&(EntityZone4::Battlefield as u8))
                 || aligned_card(state, partner, &objects).is_none()
@@ -210,7 +289,7 @@ pub(in crate::matches::plan_probe) fn links(
             }
             let mut rows = members
                 .iter()
-                .map(|id| partner_features(board.get(id)?, incoming));
+                .map(|id| partner_features(board.get(id)?, incoming, mana));
             let Some(Some(pair)) = rows.next() else {
                 continue;
             };
@@ -219,8 +298,9 @@ pub(in crate::matches::plan_probe) fn links(
                     candidate,
                     partner,
                     copies: members.len(),
-                    shared_type: pair.0,
-                    entry_counter: pair.1,
+                    shared_type: pair.shared_type,
+                    entry_counter: pair.entry_counter,
+                    mana_cast_counter: pair.mana_cast_counter,
                 });
             }
         }

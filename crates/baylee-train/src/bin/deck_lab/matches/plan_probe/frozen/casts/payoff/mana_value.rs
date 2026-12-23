@@ -1,5 +1,6 @@
 //! Distinguish a trigger on casting from a trigger on entering the battlefield.
 use super::{PILOT, PLUS_ONE, opening_preset, permanent, resolve, tap_forests};
+use crate::matches::plan_probe::alignment::relations;
 use anyhow::{Context as _, Result, ensure};
 use baylee_core::generated::index::{
     CENTAUR_COURSER, FOREST, GIANT_SPIDER, LURKING_LIZARDS, WILLOW_ELF,
@@ -59,6 +60,8 @@ fn play(partner: CardIndex, reversed: bool, selected: CardIndex) -> Result<()> {
     let menu = encode_candidates11(&state, &view, &pending);
     assert_eq!(legal.castable.len(), 2);
     let before = permanent(&view, partner)?;
+    let links = relations::links(&view, &pending, &state, &menu);
+    assert_eq!(links.len(), 2);
     assert_eq!(before.counter_count(PLUS_ONE), 0);
     let mut choice = None;
     for (incoming, value) in [(CENTAUR_COURSER, 3), (GIANT_SPIDER, 4)] {
@@ -70,12 +73,39 @@ fn play(partner: CardIndex, reversed: bool, selected: CardIndex) -> Result<()> {
         assert_eq!(held.mana_value, value);
         assert!(legal.castable.contains(&held.id));
         let action = PlayerAction::CastSpell { card: held.id };
-        let row = menu
+        let (candidate, row) = menu
             .candidates
             .iter()
-            .find(|c| c.action.as_ref() == Some(&action))
+            .enumerate()
+            .find(|(_, c)| c.action.as_ref() == Some(&action))
             .context("candidate")?;
         assert_eq!(row.card_id, incoming.get());
+        let link = links
+            .iter()
+            .find(|l| l.candidate == candidate)
+            .context("link")?;
+        assert_eq!(Some(link.partner), state.find_entity(before.id));
+        assert_eq!(link.entry_counter, (partner == WILLOW_ELF).then_some(false));
+        assert_eq!(
+            link.mana_cast_counter,
+            Some(partner == LURKING_LIZARDS && value == 4)
+        );
+        let mut changed = view.clone();
+        changed
+            .hand
+            .iter_mut()
+            .find(|obj| obj.id == held.id)
+            .unwrap()
+            .mana_value ^= 1;
+        let altered = relations::links(&changed, &pending, &state, &menu);
+        assert_eq!(
+            altered
+                .iter()
+                .find(|l| l.candidate == candidate)
+                .unwrap()
+                .mana_cast_counter,
+            None
+        );
         assert_eq!(
             state.find_entity(held.id),
             Some(usize::try_from(row.entity_idx)?)
