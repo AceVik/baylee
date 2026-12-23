@@ -164,6 +164,9 @@ pub fn face_modes(
             | AbilityDef::ModalActivated { modes, .. } => Some(*modes),
             _ => None,
         })
+        // The bullets of a "when you do, choose one" stand under the ability
+        // that creates it.
+        .or_else(|| abilities.iter().find_map(AbilityDef::reflexive_modes))
         .unwrap_or(&[])
 }
 
@@ -287,6 +290,8 @@ static RESOLUTION_CHOICE_NAMES: &[InlineModes] = &[InlineModes {
 
 /// English words for an inline mode or a named resolution choice.
 /// Printed fragments use [`InlineModes`]; implicit options use rule-defined names.
+/// What is chosen as a permanent enters is named by the card's own
+/// `EnterModifier::ChooseMode` ("choose Abzan or Mardu").
 ///
 /// Bound-checked like [`mode_line`]: an unknown card, face or mode answers
 /// `None`.
@@ -296,10 +301,25 @@ pub fn inline_mode_words(card: CardIndex, face: usize, mode: usize) -> Option<&'
         .iter()
         .chain(RESOLUTION_CHOICES_PRINTED_INLINE)
         .chain(RESOLUTION_CHOICE_NAMES)
-        .find(|entry| entry.card == card && usize::from(entry.face) == face)?
-        .words
+        .find(|entry| entry.card == card && usize::from(entry.face) == face)
+        .map_or_else(|| as_enters_labels(card, face), |entry| entry.words)
         .get(mode)
         .copied()
+}
+
+/// The labels of `EnterModifier::ChooseMode`, none for any other face.
+fn as_enters_labels(card: CardIndex, face: usize) -> &'static [&'static str] {
+    crate::by_index(card)
+        .and_then(|def| def.faces.get(face))
+        .and_then(|face| {
+            face.enter_modifiers
+                .iter()
+                .find_map(|modifier| match modifier {
+                    baylee_cards_dsl::EnterModifier::ChooseMode(labels) => Some(*labels),
+                    _ => None,
+                })
+        })
+        .unwrap_or(&[])
 }
 
 /// Which printed sentence one **alternative cost** is stated by, if it is
@@ -1539,6 +1559,36 @@ mod tests {
         assert_eq!(super::inline_mode_words(card, 1, 0), None);
     }
 
+    /// "As this enchantment enters, choose Abzan or Mardu" is asked with the
+    /// question a modal spell asks. Without the card's own labels every seat
+    /// was offered "mode 1" and "mode 2".
+    #[test]
+    fn what_is_chosen_as_a_permanent_enters_has_its_words() {
+        let mut seen = 0;
+        for def in crate::all() {
+            for (face, printed) in def.faces.iter().enumerate() {
+                for modifier in printed.enter_modifiers {
+                    let baylee_cards_dsl::EnterModifier::ChooseMode(labels) = modifier else {
+                        continue;
+                    };
+                    seen += 1;
+                    for (mode, label) in labels.iter().enumerate() {
+                        assert!(
+                            super::mode_line(def.index, face, mode).is_none(),
+                            "{}: a mode of another ability would name this one",
+                            def.name()
+                        );
+                        let words = super::inline_mode_words(def.index, face, mode);
+                        assert_eq!(words, Some(*label), "{}", def.name());
+                    }
+                    let beyond = super::inline_mode_words(def.index, face, labels.len());
+                    assert_eq!(beyond, None, "{}", def.name());
+                }
+            }
+        }
+        assert!(seen > 0, "the pool has cards that choose as they enter");
+    }
+
     #[test]
     fn every_inline_mode_is_printed_in_its_own_sentence() {
         assert!(
@@ -1767,7 +1817,7 @@ mod tests {
                         | AbilityDef::Modal { modes, .. }
                         | AbilityDef::ModalTriggered { modes, .. }
                         | AbilityDef::ModalActivated { modes, .. } => Some(*modes),
-                        _ => None,
+                        other => other.reflexive_modes(),
                     })
                     .collect();
                 let Some(first) = sets.first() else { continue };
