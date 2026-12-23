@@ -1065,6 +1065,10 @@ fn names_you_in_a_field(built: &str) -> bool {
         // "A creature dealt damage this turn by a source you controlled"
         // (`replacement.rs` compares the damaging source's controller).
         "damaged_by: SourceControllerThisTurn",
+        // `eval::conditions` compares only names the ability's controller has.
+        "ControlSameName(",
+        // "a spell or ability you control": whose spell or ability exiled it.
+        "ExiledFromLibraryBy { by: You",
     ]
     .iter()
     .any(|field| built.contains(field))
@@ -1173,10 +1177,6 @@ pub(crate) fn check_scope_matches_the_text(
         // `eval::conditions` counts only what the ability's controller controls.
         || built.contains("YouControlSharingCreatureType(")
         || built.contains("PlaneswalkersYouControl")
-        // `eval::conditions` compares only names the ability's controller has.
-        || built.contains("ControlSameName(")
-        // "a spell or ability you control": whose spell or ability exiled it.
-        || built.contains("ExiledFromLibraryBy { by: You")
         // "you or permanents you control": the flag is the second half.
         || (built.contains("CantAttackPlayer {") && built.contains("permanents: true"));
     let filters_theirs = compares_controllers

@@ -136,3 +136,6 @@ c7a50ece-4fe4-4e54-9319-b92a4144445d	Vampiric Embrace	reader-gap: the Aura's own
 380429d5-82db-449c-b9b9-3e82ab987972	Orim's Thunder	reader-gap: the damage counts the second target's mana value, not the destroyed permanent's
 021b4745-4a15-462c-a6b0-2dee1dc9d196	Tamiyo, Compleated Sage	reader-gap: the abilities of its Notebook token are not checked
 17975a20-2c13-4325-be1e-0bcda5063a2d	Terastodon	reader-gap: "you may destroy" is decided as the ability is put on the stack and not as it resolves
+9f84fc91-8647-4cc8-9b57-d23a83f85ab1	Chandra's Flame Wave	reader-gap: "search your library and/or graveyard" is no "you may", and the reader asks
+5b8b1f03-9e2e-40f2-97e0-c9fb8d780d56	Wave of Vitriol	reader-gap: each land's search shuffles by itself, and the printed text shuffles once after all of them
+e4f4c41b-2533-497f-96bb-7083ef597268	Kinzu of the Bleak Coven	reader-gap: the token copies the card in exile and not the creature as it died
