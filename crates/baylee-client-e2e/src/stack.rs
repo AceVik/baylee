@@ -46,7 +46,7 @@ pub fn launch(origin: &str) -> Launch {
 }
 
 impl Client {
-    /// From the front door to the stack's lobby, as a guest called `name`.
+    /// From the front door to the tables of the stack, as a guest called `name`.
     pub fn enter_as_a_guest(&self, name: &str) -> Result<()> {
         // Never a row the client lists by itself: this one is the stack's.
         for step in [
@@ -66,8 +66,8 @@ impl Client {
             s.flag("/account/gateway_authenticated")
                 && !s.flag("/account/entrance_active")
                 && !s.flag("/account/journey_active")
-                && s.control("Play(CreateTable)").is_some()
         })?;
+        self.open_the_tables()?;
         Ok(())
     }
 }

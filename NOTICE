@@ -159,6 +159,15 @@ Wizards of the Coast artwork. Such output may not be protectable by copyright;
 no exclusive right in it is claimed. See docs/legal.md §"New 4K vista loops"
 and §"Vista loops from Higgsfield", and art/baylee/README.md.
 
+The painted home of the lobby (23 December 2026,
+crates/baylee-client/assets/scenes/lobby/) continues that tavern still with a
+foreground table, shows the same table from close behind Play, and the guest
+book on it from above. All three were generated on Higgsfield with the project's own pictures as the only references,
+then cut and blended by this project. They show no Wizards of the Coast
+artwork, and no exclusive right in them is claimed. See
+art/baylee/lobby/README.md and docs/legal.md §"The lobby's painted home".
+https://higgsfield.ai/terms-of-use-agreement
+
 Game, reward and chat effects (13 December 2026)
 The original 27 WAV recordings in art/baylee/foley/out/ were edited from 24 AI
 outputs generated for this project via Higgsfield's Mirelo Text to Audio

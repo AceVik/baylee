@@ -85,17 +85,31 @@ pub(super) fn cleanup<T>(result: Result<T>, clean: Result<()>) -> Result<T> {
         (Err(e), Err(c)) => Err(e.context(format!("cleanup also failed: {c}"))),
     }
 }
+/// The way from the painted home to its tables, in the windows that show one.
+pub(super) const HOME_PLAY: &str = "Hub(Tab(Tables))";
+/// Presses the home's Play if the home is what shows.
+pub(super) fn tables(d: &Devctl, wait: f64) -> Result<()> {
+    if d.has(HOME_PLAY)? {
+        d.tap(HOME_PLAY, wait)?;
+    }
+    Ok(())
+}
 pub(super) fn go(d: &Devctl, screen: &str, wait: f64) -> Result<()> {
     let steps: &[&str] = match screen {
-        "play" => &["Header(Nav(0))"],
+        "home" | "play" | "create" => &["Header(Nav(0))"],
         "decks" => &["Header(Nav(1))", "Decks(Tab(Mine))"],
         "house" => &["Header(Nav(1))", "Decks(Tab(House))"],
-        "create" => &["Header(Nav(0))", "Play(CreateTable)"],
         "room" => &[],
         _ => bail!("unknown screen {screen}"),
     };
     for step in steps {
         d.tap(step, wait)?;
+    }
+    if matches!(screen, "play" | "create") {
+        tables(d, wait)?;
+    }
+    if screen == "create" {
+        d.tap("Play(CreateTable)", wait)?;
     }
     d.settle(8.0)
 }

@@ -1,9 +1,107 @@
 # Account entry, collection and deck history
 
+## The home
+
+In a window from 4:3 to 21:9 and at least 1180 x 680 large, the lobby opens on
+its home: a painted round table in the tavern whose six objects are the ways
+into the game (release 0.5.0). Smaller windows and phones keep the lobby of
+panels, which the sections below describe; `home::Fit::of` decides and is the
+only place that does.
+
+| Object | Place | Press leads to |
+| --- | --- | --- |
+| The deck box | Play | Play's step (below) |
+| The shield | Ranked | the Ranked page |
+| The map | Adventure | the world, or asks a silent one again |
+| The guest book | Profile | the opened book (below); for a guest the way to sign in |
+| The tower | Tower Echoes | the Tower |
+| The hourglass | Challenges | Daily and Weekly |
+
+**What it says.** The names stand on the painted plates and labels. Beyond
+them the table says only what is new or needs the player: the folded card
+counts the open tables, the hourglass's label says how the tasks stand, and
+the book names the player, their rank and one line of news, in red when it
+asks for something (a game to go back to, a table that waits, a draft, a new
+version, signing in, connecting). Why a place cannot be entered now is said by
+a slip of paper beside it while the pointer or the keys are on it. A place
+this gateway does not have (the Tower without a delegation, the Adventure
+without a world) is not named, not lit and cannot be pressed.
+
+**Play's step.** Behind Play one steps up to the same table and sees it from
+close (`Hub::Tables` with `StepPage::Step`, `View::Close`). Three things stand
+on it: the deck box is a table of one's own (the form that opens one, or the
+way back to a table one sits at), the packs are a draft, the bell is a game
+against the house with today's choice of deck and strength (`StepPage::House`).
+Under them lies a sheet of paper with the open tables: friends' tables first,
+then the fullest. Each line names the table, its format, how many sit there,
+and at most one more thing (a friend, a password), and the whole line is the
+press. It is there whenever this player may join a table now. Its last line
+leads to the page of all tables (`StepPage::All`) with its filters, sorting and
+watching. `lobby::home::step` in the core says what lies where and what the
+lines are, `home/sheet.rs` draws them. Smaller windows have no step: there
+`Hub::Tables` is the page of all tables.
+
+**The guest book.** It opens on the table (`LobbyState::book`, `View::Book`):
+the same book from straight above, with a few lines of ink on its two pages. It
+is a front page and no second profile: it says whose book it is (portrait,
+name, rank), what waits for the player, the chosen deck, what another version
+brings, the medals for Daily, Weekly and the Tower as wax seals, and the
+numbers of the profile's own card. Every line that leads somewhere leads to a
+page that exists: records, games and replays, decks, the profile's look. Those
+pages come up over the open book, and the way back from them is the book.
+Without a connection it keeps the deck and the way to connect, and says where
+the rest is. `lobby::home::book` in the core says what lies where and which
+line the arrows find, `home/book.rs` writes it. Smaller windows have no book:
+there Profile opens the player's page.
+
+**Its parts.** `baylee_client_core::lobby::home` decides what lies where, which
+windows are covered, what the words are and how the light moves, and is tested
+without a renderer; `lobby/home/` in the client draws it. The picture, its lit
+copy and the two wings for wide windows are drawn by one material
+(`scene.wesl`), the tavern's film lies in the rectangle the still has inside
+the picture with a feathered rim, and both take the same place from
+`home::Fit`, so they cannot part. The places are given in per cent of the
+picture in `places.rs`, the same numbers as `art/baylee/lobby/places.json`
+(a test compares them). Another test keeps every rectangle and plate off the
+figures (`figure-mask.svg`), a third measures every name in all eleven
+languages on its plate at six window sizes. Words are set again only when they
+or the window change; what moves by itself (the flame, the breath over the
+cards, the sand, the dust) is the shader's, and reduced motion holds it still.
+
+**The beam.** In these windows the header is a carved beam of 5.2 % of the
+picture's height: the wordmark, Lobby, Decks, Replays, the season's calendar,
+the server, chat, friends, bell, settings and quit. The server's menu also
+holds what the account menu holds elsewhere. When a game, a table or a
+reconnection waits, one brass tab between Replays and the calendar says so and
+leads there; no strip covers the painting. A module that has a chip of its own
+fills the place kept for it (`home::beam::SeasonPlace`, the calendar does), so
+the beam needs no platform test.
+
+**Pages.** A page comes up over the home, which stays behind it, moved in
+towards the object that was pressed and without its words. Escape leads back
+one step at a time, from a page of Play's to the step, from a page of the
+book's to the book, and from there to the home, and the focus stands again on the thing the page was opened from.
+
+**Sounds.** A thing sounds as it is pressed (`home/sounds.rs`,
+`sound::bank::thing`), from what is recorded already: cards for Play, brass for
+Ranked, paper for the book and the map, the clock for Challenges, the tap of
+"your move" for the bell. The Tower's page brings its own. What cannot be
+entered now refuses. Hovering is silent, and going from page to page sounds as
+it does everywhere (`music::navigation`).
+
+**Without a connection** Play stays, and the book offers to connect; places
+that need the gateway or Baylee Central say so on their slips. The beam names
+no count and says "not connected".
+
+The harness lays the home in any state without a server
+(`/seed {"home": {…}}`, `devctl/seed.rs`). A script presses `Hub(Tab(Tables))`
+to come from the home to the tables; `Client::open_the_tables` in
+`baylee-client-e2e` does so where the window has a home.
+
 ## Ranked play
 
-The illustrated Ranked activity sits beside the table list, with Tower, Daily
-and Weekly (two rows of two equal tiles). Its tile unfolds nothing in place: it
+In the lobby of panels the illustrated Ranked activity sits beside the table
+list, with Tower, Daily and Weekly (two rows of two equal tiles). Its tile unfolds nothing in place: it
 opens the Ranked page, and its line under the title says how the queue stands
 (searching, a host found, the last result) or, idle, the account's rank and Elo
 in the queue's format. The page stands a Central account's desk beside the
@@ -615,7 +713,7 @@ If technical recovery has replaced the game identity, the old game's seat cannot
 be reclaimed; the saved expedition's explicit Resume follows its fresh authority
 location instead.
 
-After gateway selection, the authenticated Lobby places Ranked, Tower, Daily
+After gateway selection, the authenticated Lobby of panels places Ranked, Tower, Daily
 and Weekly beside the table list as two rows of two equal tiles (Ranked beside
 the Tower, the Daily beside the Weekly; one column on a phone), the Tower
 only where the account's Central delegates one: the client asks once per
@@ -626,10 +724,10 @@ stand). Until it is known there is no tile, no Tower collection in the account
 menu and Ranked takes its row alone; a yes keeps its connection for the first
 visit. The lane reads the same for a guest and an account, who only has more in
 it: finding or opening a table first, then a season's plaque, Ranked (beside it
-the Tower), the Daily and the Weekly, the Adventure, and last Booster draft and
-the Planechase practice as two small entries of equal width, side by side where
-the words fit, else one under the other (`play/activities/tests.rs`). In a
-window too narrow for the tables beside the lane they stand over it, and the
+the Tower), the Daily and the Weekly, the Adventure, and last Booster draft as
+a small entry (`play/activities/tests.rs`). The Planechase practice board has
+no way in from the lobby in 0.5.0; it returns with 0.5.1 as a kind of table
+(owner, 23.12.2026), and its code and tests stay (`lobby/planes/`). In a window too narrow for the tables beside the lane they stand over it, and the
 row that finds and opens a table is the head of their list. Tab walks the page
 as it is read in either case (`orders::PLAY`, `orders::PLAY_TABLES_FIRST`,
 `lobby/tests/play_lane.rs`). Offline the start of a game takes the first

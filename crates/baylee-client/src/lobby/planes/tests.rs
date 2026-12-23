@@ -6,6 +6,13 @@ use crate::lobby::{
 use baylee_cards::planechase::{Creature, Pending, Plane};
 use bevy::prelude::*;
 
+/// Opens the board as its tile in the lobby did, which 0.5.0 does not have.
+fn open(app: &mut App) {
+    let door = app.world_mut().spawn(LobbyPress::Planes(Press::Open)).id();
+    press(app, LobbyPress::Planes(Press::Open));
+    app.world_mut().despawn(door);
+}
+
 fn desk() -> App {
     let mut app = headless();
     {
@@ -18,7 +25,7 @@ fn desk() -> App {
         state.hub = Hub::Play;
     }
     app.update();
-    press(&mut app, LobbyPress::Planes(Press::Open));
+    open(&mut app);
     app
 }
 
@@ -33,7 +40,7 @@ fn offline_board_shows_the_plane_and_escape_closes_it() {
         state.hub = Hub::Play;
     }
     settle(&mut app);
-    press(&mut app, LobbyPress::Planes(Press::Open));
+    open(&mut app);
     let name = table(&app).plane().name();
     assert!(
         app.world_mut()

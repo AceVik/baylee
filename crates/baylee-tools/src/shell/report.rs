@@ -225,12 +225,18 @@ fn table_refs(d: &Devctl, r: &mut Report, offered: &BTreeSet<String>) -> Result<
     }
     Ok(())
 }
+/// Whether the home stands, or the tables where the window has no home.
+fn in_the_lobby(d: &Devctl) -> Result<bool> {
+    Ok(d.has("Play(PlayHouse)")? || d.has(super::common::HOME_PLAY)?)
+}
 pub(super) fn table(d: &Devctl) -> Result<()> {
     d.shell(&json!({"lang":"en","input":"pointer"}))?;
     if d.state()?["view"].is_null() {
         if d.has("Front(PlayOffline)")? {
-            d.press_until("Front(PlayOffline)", || d.has("Play(PlayHouse)"), 3)?;
+            d.press_until("Front(PlayOffline)", || in_the_lobby(d), 3)?;
         }
+        Devctl::until(30.0, || in_the_lobby(d))?;
+        super::common::tables(d, 0.7)?;
         Devctl::until(30.0, || d.has("Play(PlayHouse)"))?;
         d.press("Play(PlayHouse)")?;
         Devctl::until(90.0, || Ok(!d.state()?["view"].is_null()))?;

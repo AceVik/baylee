@@ -164,6 +164,17 @@ pub(super) enum NavTab {
     Replays,
 }
 
+impl NavTab {
+    /// What it is called.
+    pub(super) fn name(self, lang: Lang) -> &'static str {
+        match self {
+            Self::Play => Phrase::ShellPlay.text(lang),
+            Self::Decks => Phrase::ShellDecks.text(lang),
+            Self::Replays => baylee_client_core::replay::words::ReplayPhrase::NavReplays.text(lang),
+        }
+    }
+}
+
 /// Activities are entered from the lobby's tiles, never from a separate tab.
 pub(super) const NAV: &[NavTab] = if super::replays::SHOWN {
     &[NavTab::Play, NavTab::Decks, NavTab::Replays]
@@ -192,7 +203,7 @@ pub(super) fn nav_press_for(state: &LobbyState, tab: NavTab) -> Option<Press> {
 }
 
 /// Which nav pill is the screen shown.
-fn active(state: &LobbyState) -> Option<usize> {
+pub(super) fn active(state: &LobbyState) -> Option<usize> {
     if state.settings.is_open() {
         return None;
     }
@@ -295,12 +306,21 @@ pub(super) fn draw(
         if let Some(kept) = retained {
             kept.attach(commands, root);
             sync_retained_nav(commands, active(state), brand_table(state));
+        } else if state.covered {
+            let beam = super::home::beam::draw(commands, state, kit);
+            commands
+                .entity(beam)
+                .insert(super::home::beam::kept(state, kit));
+            memorial_brand(commands, beam, state);
+            commands.entity(root).add_child(beam);
         } else {
             bar(commands, root, state, kit, seated.is_some());
         }
     }
     let builder = matches!(state.lobby.screen(), Screen::Build);
-    strips(commands, root, state, kit, seated);
+    if !state.covered {
+        strips(commands, root, state, kit, seated);
+    }
     // The builder wears a header of its own (`buildui::header`) with the
     // same tools, bell and account, and their popovers are these.
     if let Some(menu) = state
@@ -314,6 +334,15 @@ pub(super) fn draw(
 
 /// Active `TabOrder` table name for the header's top-left `BrandMark` focus stop.
 fn brand_table(state: &LobbyState) -> &'static str {
+    if super::home::in_front(state) {
+        return super::orders::HOME.name;
+    }
+    if super::home::in_step(state) {
+        return super::orders::STEP.name;
+    }
+    if super::home::in_book(state) {
+        return super::orders::BOOK.name;
+    }
     if state.settings_open()
         || matches!(state.lobby.screen(), Screen::SignIn { .. })
         || state.showing_gateway_hub()
@@ -432,7 +461,11 @@ pub(super) fn identity(state: &LobbyState, kit: Kit) -> String {
     // the lobby's change detection. Only the name and reach alter the bar.
     let gateway = activity::name(state);
     format!(
-        "{}|{}|{:?}|{}|{:?}|{}|{}|{}|{}|{}|{}|{:?}|{}|{}|{}|{}|{}|{}",
+        "{:?}|{:?}|{}|{}|{:?}|{}|{:?}|{}|{}|{}|{}|{}|{}|{:?}|{}|{}|{}|{}|{}|{}",
+        super::home::beam::upward(state).map(|(back, name, _)| (back, name)),
+        state
+            .covered
+            .then(|| super::home::beam::waits(state).map(|(words, _)| words)),
         lobby.offline(),
         state.central_without_gateway(),
         activity::reach(state),
@@ -483,13 +516,7 @@ fn bar(commands: &mut Commands, root: Entity, state: &LobbyState, kit: Kit, seat
             });
         let nav_labels = offered_nav(state)
             .iter()
-            .map(|tab| match tab {
-                NavTab::Play => Phrase::ShellPlay.text(lang),
-                NavTab::Decks => Phrase::ShellDecks.text(lang),
-                NavTab::Replays => {
-                    baylee_client_core::replay::words::ReplayPhrase::NavReplays.text(lang)
-                }
-            })
+            .map(|tab| tab.name(lang))
             .collect::<Vec<_>>();
         let look = HeaderLook {
             brand: Phrase::AppName.text(lang),
@@ -532,30 +559,36 @@ fn bar(commands: &mut Commands, root: Entity, state: &LobbyState, kit: Kit, seat
                 .entity(bar)
                 .insert_children(2 + nav_labels.len(), &[fill_mark]);
         }
-        let memorial_hint = Phrase::MemorialInvitation.text(lang).to_string();
-        let table = brand_table(state);
-        // Clicking the top-left Baylee brand logo opens the Memorial album.
-        commands.queue(move |world: &mut World| {
-            let brand = world.get::<Children>(bar).and_then(|c| {
-                c.iter()
-                    .find(|e| world.get::<kit_header::BrandMark>(*e).is_some())
-            });
-            if let Some(brand) = brand
-                && let Ok(mut ent) = world.get_entity_mut(brand)
-            {
-                ent.insert((
-                    crate::shellkit::role::Role::Button,
-                    crate::shellkit::focus::Stop::new(table, "baylee"),
-                    Press::Memorial(crate::lobby::memorial::MemorialPress::Open),
-                    hint::HoverHint(memorial_hint),
-                ));
-            }
-        });
+        memorial_brand(commands, bar, state);
         commands
             .entity(bar)
             .insert((RetainedHeader(identity(state, kit)), LobbyScreen));
         commands.entity(root).add_child(bar);
     }
+}
+
+/// Clicking the top-left Baylee brand logo opens the Memorial album.
+fn memorial_brand(commands: &mut Commands, bar: Entity, state: &LobbyState) {
+    let memorial_hint = Phrase::MemorialInvitation
+        .text(state.lobby.lang())
+        .to_string();
+    let table = brand_table(state);
+    commands.queue(move |world: &mut World| {
+        let brand = world.get::<Children>(bar).and_then(|c| {
+            c.iter()
+                .find(|e| world.get::<kit_header::BrandMark>(*e).is_some())
+        });
+        if let Some(brand) = brand
+            && let Ok(mut ent) = world.get_entity_mut(brand)
+        {
+            ent.insert((
+                crate::shellkit::role::Role::Button,
+                crate::shellkit::focus::Stop::new(table, "baylee"),
+                Press::Memorial(crate::lobby::memorial::MemorialPress::Open),
+                hint::HoverHint(memorial_hint),
+            ));
+        }
+    });
 }
 
 /// Compact flag-and-code language pill in the Lobby header bar.
@@ -783,11 +816,11 @@ fn chat_tool(
 /// The chat's count: a bell's badge on the icon's shoulder, standing out of
 /// the row. In the row with no gap and a negative margin it lay over the
 /// word's last letter ("Cha①", 29.10.2026).
-fn badge(
+pub(super) fn badge(
     commands: &mut Commands,
     kit: crate::shellkit::controls::Kit,
     icon: Entity,
-    count: crate::social::HeaderCount,
+    count: impl Bundle,
     initial: String,
 ) {
     let badge = commands
@@ -883,7 +916,92 @@ fn strips(
     }
 }
 
-mod activity;
+pub(super) mod activity;
+
+/// What the player's own menu offers.
+fn account_items(state: &LobbyState, lang: Lang) -> Vec<MenuItem<'static, Press>> {
+    let mut items = Vec::new();
+    #[cfg(not(target_arch = "wasm32"))]
+    if state.central_ready() {
+        items.push(MenuItem {
+            text: Phrase::RankedPlayerProfile.text(lang),
+            keys: None,
+            destructive: false,
+            action: Press::Header(HeaderPress::PlayerProfile),
+        });
+    }
+    if state.tower_live() {
+        items.push(MenuItem {
+            text: Phrase::EchoesCollection.text(lang),
+            keys: None,
+            destructive: false,
+            action: Press::Header(HeaderPress::TowerBadges),
+        });
+    }
+    if state.settings_offered(baylee_client_core::settings_map::Section::Account) {
+        items.push(MenuItem {
+            text: Phrase::ShellYourAccount.text(lang),
+            keys: None,
+            destructive: false,
+            action: Press::Header(HeaderPress::YourAccount),
+        });
+    }
+    items.extend([
+        MenuItem {
+            text: Phrase::ShellKeyOverlay.text(lang),
+            keys: Some("?"),
+            destructive: false,
+            action: Press::Header(HeaderPress::Shortcuts),
+        },
+        MenuItem {
+            text: Phrase::ShellReportProblem.text(lang),
+            keys: Some("F8"),
+            destructive: false,
+            action: Press::Header(HeaderPress::Report),
+        },
+        MenuItem {
+            text: Phrase::FrontAbout.text(lang),
+            keys: None,
+            destructive: false,
+            action: Press::Front(FrontPress::About(true)),
+        },
+    ]);
+    // The beam has no place for it; the gateway's half of the menu already
+    // has the way to another gateway there, and the beam a way out.
+    if state.covered && super::front::donate::available(state) {
+        items.push(MenuItem {
+            text: Phrase::DonateNav.text(lang),
+            keys: None,
+            destructive: false,
+            action: Press::Front(FrontPress::Donate),
+        });
+    }
+    if state.central_ready() && !state.central_without_gateway() && !state.covered {
+        items.push(MenuItem {
+            text: Phrase::ShellSwitchGateway.text(lang),
+            keys: None,
+            destructive: false,
+            action: Press::Header(HeaderPress::SwitchGateway),
+        });
+    }
+    if state.central_ready() || state.can_play_online() {
+        items.push(MenuItem {
+            text: Phrase::ShellSignOut.text(lang),
+            keys: None,
+            destructive: true,
+            action: Press::Header(HeaderPress::SignOut),
+        });
+    }
+    if cfg!(not(target_arch = "wasm32")) && !state.covered {
+        items.push(MenuItem {
+            text: Phrase::ShellQuit.text(lang),
+            keys: None,
+            destructive: true,
+            action: Press::Header(HeaderPress::Quit),
+        });
+    }
+    items
+}
 
 /// An open header popover, centered under its trigger button with a
 /// speech-bubble pointer (`Sprechblasen-Nippel`) and full-screen click-catcher.
@@ -958,79 +1076,25 @@ pub(super) fn popover(
             card
         }
         HeaderMenu::Bell => bell::popover(commands, state, kit),
-        HeaderMenu::Account => {
-            let mut items = Vec::new();
-            #[cfg(not(target_arch = "wasm32"))]
-            if state.central_ready() {
-                items.push(MenuItem {
-                    text: Phrase::RankedPlayerProfile.text(lang),
-                    keys: None,
-                    destructive: false,
-                    action: Press::Header(HeaderPress::PlayerProfile),
-                });
-            }
-            if state.tower_live() {
-                items.push(MenuItem {
-                    text: Phrase::EchoesCollection.text(lang),
-                    keys: None,
-                    destructive: false,
-                    action: Press::Header(HeaderPress::TowerBadges),
-                });
-            }
-            if state.settings_offered(baylee_client_core::settings_map::Section::Account) {
-                items.push(MenuItem {
-                    text: Phrase::ShellYourAccount.text(lang),
-                    keys: None,
-                    destructive: false,
-                    action: Press::Header(HeaderPress::YourAccount),
-                });
-            }
-            items.extend([
-                MenuItem {
-                    text: Phrase::ShellKeyOverlay.text(lang),
-                    keys: Some("?"),
-                    destructive: false,
-                    action: Press::Header(HeaderPress::Shortcuts),
+        HeaderMenu::Account => surfaces::menu(commands, kit, account_items(state, lang)),
+    };
+    // On the beam one menu holds both: where the player is, and who.
+    let surface = if state.covered && menu == HeaderMenu::Gateway {
+        let own = surfaces::menu(commands, kit, account_items(state, lang));
+        commands
+            .spawn((
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Stretch,
+                    row_gap: kit.m.px(6.0),
+                    ..default()
                 },
-                MenuItem {
-                    text: Phrase::ShellReportProblem.text(lang),
-                    keys: Some("F8"),
-                    destructive: false,
-                    action: Press::Header(HeaderPress::Report),
-                },
-                MenuItem {
-                    text: Phrase::FrontAbout.text(lang),
-                    keys: None,
-                    destructive: false,
-                    action: Press::Front(FrontPress::About(true)),
-                },
-            ]);
-            if state.central_ready() && !state.central_without_gateway() {
-                items.push(MenuItem {
-                    text: Phrase::ShellSwitchGateway.text(lang),
-                    keys: None,
-                    destructive: false,
-                    action: Press::Header(HeaderPress::SwitchGateway),
-                });
-            }
-            if state.central_ready() || state.can_play_online() {
-                items.push(MenuItem {
-                    text: Phrase::ShellSignOut.text(lang),
-                    keys: None,
-                    destructive: true,
-                    action: Press::Header(HeaderPress::SignOut),
-                });
-            }
-            if cfg!(not(target_arch = "wasm32")) {
-                items.push(MenuItem {
-                    text: Phrase::ShellQuit.text(lang),
-                    keys: None,
-                    destructive: true,
-                    action: Press::Header(HeaderPress::Quit),
-                });
-            }
-            surfaces::menu(commands, kit, items)
-        }
+                Pickable::IGNORE,
+            ))
+            .add_children(&[surface, own])
+            .id()
+    } else {
+        surface
     };
     let root = commands
         .spawn((
@@ -1444,23 +1508,29 @@ pub(super) fn renew_when_a_seat_is_refused(
     *seen = refused;
 }
 
-/// The bell's line about a newer version: ready, waiting to be fetched by
-/// hand, or failed. A download under way is no news.
-fn tell_the_update(state: &mut ResMut<LobbyState>, update: Option<&crate::update::UpdateNotice>) {
+/// What there is to say about another version: ready, waiting to be fetched
+/// by hand, failed, or just installed. A download under way is no news.
+pub(super) fn version_news(
+    update: Option<&crate::update::UpdateNotice>,
+) -> Option<&crate::update::Shown> {
     use crate::update::Shown;
     use client_core::settings_map::Section;
-    let lang = state.lobby.lang();
-    let line = update
+    update
         .and_then(|notice| notice.shown.as_ref())
         .filter(|shown| !matches!(shown, Shown::Fetching { .. }))
         // On a phone the lobby's card is the one place for it.
         .filter(|_| Section::Updates.offered(crate::settingsui::builds()))
-        .map(|shown| Notice {
-            glyph: crate::hud::glyph::DOWNLOAD,
-            text: shown.headline(lang),
-            detail: None,
-            about: client_core::notices::About::Update,
-        });
+}
+
+/// The bell's line about it.
+fn tell_the_update(state: &mut ResMut<LobbyState>, update: Option<&crate::update::UpdateNotice>) {
+    let lang = state.lobby.lang();
+    let line = version_news(update).map(|shown| Notice {
+        glyph: crate::hud::glyph::DOWNLOAD,
+        text: shown.headline(lang),
+        detail: None,
+        about: client_core::notices::About::Update,
+    });
     if state.update_notice != line {
         state.update_notice = line;
     }

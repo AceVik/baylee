@@ -9,6 +9,9 @@ mod tests;
 
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 pub(super) fn adventure(commands: &mut Commands, parent: Entity, state: &LobbyState, kit: Kit) {
+    if state.covered {
+        return;
+    }
     let switch;
     let mut title = Phrase::AdventureEntry.text(kit.lang());
     let mut live = Live::Yes;
@@ -109,73 +112,35 @@ pub(super) fn guest_mode(commands: &mut Commands, parent: Entity, kit: Kit) {
     ranked(commands, panel, kit);
 }
 
-/// Booster draft and the Planechase practice: two small, equal entries under
-/// the other ways to play. One that is not to be had now leaves the row
-/// to the other.
+/// Booster draft: a small entry under the other ways to play. The Planechase
+/// practice, which stood beside it, comes back with 0.5.1 as a kind of table.
 pub(super) fn small(commands: &mut Commands, parent: Entity, state: &LobbyState, kit: Kit) {
     let lobby = &state.lobby;
-    let draft = !lobby.offline() && lobby.token().is_some() && lobby.awaiting().is_none();
-    let planes = super::super::planes::available(state);
-    if !draft && !planes {
+    if lobby.offline() || lobby.token().is_none() || lobby.awaiting().is_some() {
         return;
     }
     let row = pair(commands, parent, kit);
-    // One beside the other where the words fit, else one under the other;
-    // the buttons' own touch height is the air between them then. A phone
-    // has them under each other from the start, each as wide as the pane: a
-    // column that wraps would make them as wide as their words.
-    let column = kit.m.frame == crate::shellkit::Frame::Phone;
-    commands
-        .entity(row)
-        .entry::<Node>()
-        .and_modify(move |mut node| {
-            if !column {
-                node.flex_wrap = FlexWrap::Wrap;
-            }
-            node.row_gap = px(0);
-        });
-    let entries = [
-        (
-            draft,
-            "draft",
-            glyph::LIBRARY,
-            Phrase::DraftTitle,
-            Press::Draft(super::super::drafting::Action::Open),
-        ),
-        (
-            planes,
-            "planes",
-            glyph::GLOBE,
-            Phrase::PlanePractice,
-            Press::Planes(super::super::planes::Press::Open),
-        ),
-    ];
-    for (shown, stop, icon, title, action) in entries {
-        if !shown {
-            continue;
-        }
-        let button = controls::button_compact_wide(
-            commands,
-            kit,
-            Some(icon),
-            title.text(kit.lang()),
-            Weight::Secondary,
-            Live::Yes,
-            action,
-        );
-        orders::stop(commands, button, &orders::PLAY, stop);
-        if !column {
-            commands
-                .entity(button)
-                .entry::<Node>()
-                .and_modify(move |mut node| {
-                    node.flex_grow = 1.0;
-                    node.flex_shrink = 1.0;
-                    node.flex_basis = kit.m.px(210.0);
-                });
-        }
-        commands.entity(row).add_child(button);
+    let button = controls::button_compact_wide(
+        commands,
+        kit,
+        Some(glyph::LIBRARY),
+        Phrase::DraftTitle.text(kit.lang()),
+        Weight::Secondary,
+        Live::Yes,
+        Press::Draft(super::super::drafting::Action::Open),
+    );
+    orders::stop(commands, button, &orders::PLAY, "draft");
+    if kit.m.frame != crate::shellkit::Frame::Phone {
+        commands
+            .entity(button)
+            .entry::<Node>()
+            .and_modify(move |mut node| {
+                node.flex_grow = 1.0;
+                node.flex_shrink = 1.0;
+                node.flex_basis = kit.m.px(210.0);
+            });
     }
+    commands.entity(row).add_child(button);
 }
 
 /// The ranked mode's tile: it opens the Ranked page, where the queue and the

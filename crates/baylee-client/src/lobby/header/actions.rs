@@ -143,7 +143,11 @@ fn navigate_hub(n: u8, cx: Cx<'_, '_, '_, '_, '_>) {
     let hub = match offered_nav(cx.state).get(usize::from(n)) {
         Some(NavTab::Decks) => Hub::Decks,
         Some(NavTab::Replays) => Hub::Replays,
-        _ => Hub::Play,
+        // The lobby itself, and not what lies open there.
+        _ => {
+            cx.state.book.open = false;
+            Hub::Play
+        }
     };
     HubPress::Tab(hub).handle(cx);
 }

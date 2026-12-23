@@ -340,6 +340,8 @@ pub struct LobbyState {
     deck_import: decks::migration::Ui,
     /// The Play screen's own choices and sheets (WP2).
     pub(crate) play: play::PlayUi,
+    /// The guest book on the painted home.
+    pub(crate) book: home::Opened,
     draft: drafting::Desk,
     /// A pretended gateway for the draft, in tests and in the harness.
     #[cfg(any(test, feature = "dev-control"))]
@@ -359,6 +361,10 @@ pub struct LobbyState {
     /// from it to another screen (M-7): the seated strip shows, and Return
     /// brings the room back.
     pub(crate) room_away: bool,
+    /// Whether the window is one the painted home covers (`home::measure`
+    /// follows it): there the home is the way to every mode, and Play's page
+    /// holds the tables alone.
+    pub(crate) covered: bool,
     /// The room's chair sheet (a language model, desktop builds), by seat.
     pub(crate) chair_sheet: Option<u32>,
     /// Whether the host's choice of a list stands open.
@@ -811,6 +817,7 @@ impl LobbyState {
             #[cfg(not(target_arch = "wasm32"))]
             deck_import: decks::migration::Ui::default(),
             play: play::PlayUi::default(),
+            book: home::Opened::default(),
             draft: drafting::Desk::default(),
             #[cfg(any(test, feature = "dev-control"))]
             draft_fixture: None,
@@ -824,6 +831,7 @@ impl LobbyState {
             echoes: echoes::Ui::default(),
             undo: None,
             room_away: false,
+            covered: false,
             chair_sheet: None,
             lists_sheet: false,
             bans_under: None,
@@ -1382,6 +1390,7 @@ pub(crate) fn diagnostics(state: &LobbyState) -> String {
 mod gateway;
 mod hint;
 mod history;
+pub(crate) mod home;
 pub(crate) mod http;
 mod hub;
 #[cfg(not(target_arch = "wasm32"))]

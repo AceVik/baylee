@@ -43,6 +43,13 @@ fn play(screen: &Screen) -> Option<&str> {
 
 /// Opens a draft of the newest set for `seats` and has the house fill it.
 fn open_a_draft(client: &mut Client, seats: usize) -> Result<()> {
+    // Beside the painted home the door stands with all the tables.
+    if client.settled()?.control("Draft(Open)").is_none() {
+        client.click(press("Play(AllTables)"))?;
+        client.wait_until("the draft's door", |s| {
+            s.at_rest() && s.control("Draft(Open)").is_some()
+        })?;
+    }
     client.click(press("Draft(Open)"))?;
     client.wait_for("the sets of this gateway", SOON, |s| {
         s.control("Draft(Create)").is_some()

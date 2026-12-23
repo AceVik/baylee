@@ -404,6 +404,16 @@ impl Ui {
 }
 
 pub(super) fn install(app: &mut App) {
+    let mut ways = app.world_mut().get_resource_or_init::<super::home::Ways>();
+    ways.ranked = Some(|state| {
+        let open = state.draws_activities();
+        let stand = if open {
+            super::home::Stand::Open
+        } else {
+            super::home::Stand::Missing
+        };
+        (stand, open.then_some(Press::Ranked(Action::Open)))
+    });
     app.add_systems(
         Update,
         (participants::poll, seat_decks::poll)

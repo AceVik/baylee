@@ -25,6 +25,27 @@ show the animated background. Repeat the chord or press `Esc` to return.
 The shortcut is fixed. Typing and clicking while viewing the scenery leave
 the form and its draft alone. Reduced motion skips the fade.
 
+On the lobby's home (`docs/client-lobby.md` §"The home") the focus starts on
+Play. `Tab` walks Play, Ranked, Adventure, Profile, Tower, Challenges and then
+the beam from left to right; a waiting game's tab comes before them all. The
+arrows go to the object that lies that way, `↑` from the back row up to the
+beam, `←` `→` along it and `↓` back onto the table. `Enter` or `Space` opens a
+place, and `Esc` leaves its page for the home. An object that cannot be
+entered now keeps its stop, so that its reason can be read; one that is not
+offered has none.
+
+On Play's step the focus starts on the deck box. `Tab` walks deck box, packs,
+bell, the list of open tables, "All tables" and then the beam. `←` `→` go
+between the three things, `↓` into the list and along it, `↑` back and up onto
+the beam, and `Home` `End` to the ends of the list. `Enter` or `Space` opens a thing or sits down at a table, `/`
+goes to the search on the page of all tables, and `Esc` steps back to the home.
+
+In the opened guest book the focus starts on what waits, or else on the first
+way on. `Tab` walks the left page, the right one and then the beam; `↑` `↓` go
+along a page's lines, `←` `→` to the other page, and `↑` from a page's first
+line up onto the beam. `Esc` leaves a page that was opened from the book for the
+book, and the book for the home.
+
 | Action | Default | Status |
 |---|---|---|
 | The click (a sheet holding the question → card under cursor → phase toggle → pass) | `Enter` | implemented |

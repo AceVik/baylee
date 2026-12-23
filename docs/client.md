@@ -5846,7 +5846,9 @@ players do not have (`docs/perf-client.md` has both measurements).
 `vista.rs` retains two full-screen `UiMaterial` surfaces for front/interior.
 `shaders/vista.wesl` fits the world with cover coordinates and supplies slow
 cloud haze, warm sun rays and a dark mask following the
-form. The lobby shows the tavern. The pointer moves no backdrop (the login's
+form. The lobby shows the tavern; in the windows its home covers, that film
+lies inside a larger painting (`docs/client-lobby.md` §"The home",
+`vista::Inset`). The pointer moves no backdrop (the login's
 since 18.11.2026, the tavern's and the wait's since 04.12.2026): there is no
 pointer lean any more, `vista::paint` writes zero into `view.xy` for every
 surface, and the picture is fitted without the lean's overscan (zoom 1.0 at
@@ -14497,7 +14499,8 @@ allocator) over the window since the last reset; `/hide` takes every entity
 of one material away (`felt`, `mat`, `card`, `floor`, `shell`, `plate`,
 `badge`, `marks`, `arrow`, `sky`, `vista`, `ambience`, `frontal`, `card_ui`,
 `shell_ui`, `chat_glass`), so one switch gives both a drawing's GPU cost and, by a
-full-frame diff, what it contributes to the picture.
+full-frame diff, what it contributes to the picture. `home` puts the lobby
+of panels in the painted home's place, in the same window and run.
 
 Three rows of `/state` measure the lobby rather than the table.
 `ui_rebuilds` counts how often the lobby despawned and redrew its whole tree,
@@ -14585,6 +14588,9 @@ accounts), so a seed of friends or lines first stands up the harness's own
 memory-only session (`LobbyState::seeded_social`, `SocialHost::start_seeded`): no
 gateway, no token, nothing sent, and the contacts open as for an account. It exists
 in `dev-control` builds alone. The engine knows nothing of that stack, and its next view takes it away.
+`"said":[["Mira","Anybody up for a long one?"],["Wanderer","Me!"]]` puts a
+conversation of your own into the lobby's chat, and `"me":"Wanderer"` says who
+of them the player is.
 `"away": 2` marks that seat away in the roster the table holds, so the house plays
 for it and the banner says so (`hud::lostbanner`; beside the players' strip at a
 ring); a later roster from the host takes it back.
@@ -14604,6 +14610,12 @@ clicks or held mouse buttons: finish the requests and send
 `/pointer {"release":true}` first, then move the physical mouse once after
 switching back. Passive mode remains click-through. Use it for isolated
 automation; physical input can still enter an interactive client.
+
+`POST /pointer/glide {"x":100,"y":200,"ms":900}` moves the same pointer there
+over that time, slow at both ends, and answers on arrival, so whatever a hover
+shows on the way is shown. `POST /pointer/draw {"on":true}` draws it, for a
+film or for somebody who watches: until it is taken off again
+(`{"on":false}`), a passive window also stays above the others.
 
 Set `BAYLEE_DEV_MONITOR=1` before starting the harness to centre its window
 on native monitor index 1, including when maximized. `primary` selects the

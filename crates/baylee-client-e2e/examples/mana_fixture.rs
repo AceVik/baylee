@@ -98,6 +98,7 @@ fn sit_down(client: &Client, gateway: &str) -> Result<()> {
         s.control("Decks(Edit(0))").is_some()
     })?;
     step(client, "Header(Nav(0))")?;
+    client.open_the_tables()?;
     step(client, "Play(CreateTable)")?;
     step(client, "Play(Template(Duel))")?;
     step(client, "Play(Open)")?;

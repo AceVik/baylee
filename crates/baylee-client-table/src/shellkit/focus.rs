@@ -91,6 +91,11 @@ pub use baylee_client_kit::focus::{FieldWords, ShellField, Stop};
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Current(pub bool);
 
+/// A stop whose screen moves the arrows itself, along its lists too, like the
+/// lobby's painted table. The walker keeps Tab, Home and End there.
+#[derive(Component, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct OwnArrows;
+
 /// A screen's own editor has the keys (the settings screen's seat panel,
 /// whose boxes walk with Tab themselves): the walker leaves Tab alone.
 /// Written every frame by the screen, before the walker runs.
@@ -303,6 +308,17 @@ fn held(codes: &ButtonInput<KeyCode>, keys: [KeyCode; 2]) -> bool {
     codes.any_pressed(keys)
 }
 
+/// The stops of one composite, in their order.
+fn beside(drawn: &[(Entity, Stop)], here: Stop) -> Vec<(Entity, Stop)> {
+    let mut items: Vec<(Entity, Stop)> = drawn
+        .iter()
+        .copied()
+        .filter(|(_, s)| s.table == here.table && s.id == here.id)
+        .collect();
+    items.sort_by_key(|(_, s)| s.item);
+    items
+}
+
 /// Command modifiers reserve navigation and activation for shortcuts.
 fn command_held(codes: Option<&ButtonInput<KeyCode>>) -> bool {
     codes.is_some_and(|c| {
@@ -326,7 +342,7 @@ fn walk(
     phase: Option<Res<State<crate::DuelPhase>>>,
     stops: StopQuery<'_, '_>,
     current: Query<&Current>,
-    fields: Query<(), With<ShellField>>,
+    own: Query<(Has<ShellField>, Has<OwnArrows>)>,
     mut focus: ResMut<InputFocus>,
     mut visible: ResMut<InputFocusVisible>,
     mut remembered: ResMut<Remembered>,
@@ -415,18 +431,15 @@ fn walk(
                 if !ctrl_alt_meta =>
             {
                 let Some(here) = here else { continue };
-                if focus.get().is_some_and(|f| fields.contains(f)) {
+                let along = !matches!(key.logical_key, Key::Home | Key::End);
+                let own = focus.get().and_then(|f| own.get(f).ok());
+                if own.is_some_and(|(field, arrows)| field || arrows && along) {
                     continue;
                 }
-                let mut items: Vec<(Entity, Stop)> = drawn
-                    .iter()
-                    .copied()
-                    .filter(|(_, s)| s.table == here.table && s.id == here.id)
-                    .collect();
+                let items = beside(&drawn, here);
                 if items.len() < 2 {
                     continue;
                 }
-                items.sort_by_key(|(_, s)| s.item);
                 let at = items
                     .iter()
                     .position(|(_, s)| s.item == here.item)

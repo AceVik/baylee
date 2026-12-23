@@ -4,6 +4,10 @@ mod tests;
 use super::{Action, Book, Screen, Season, api, collection, seasonal};
 use crate::{
     hud::UiFonts,
+    lobby::{
+        LobbyState,
+        home::beam::{SeasonLook, SeasonPlace},
+    },
     shellkit::{
         Frame, InputClass, ShellMetrics,
         controls::{Kit, Weight},
@@ -44,7 +48,12 @@ pub(super) struct TitleCrest;
 pub(super) struct Entry {
     parent: Entity,
     gallery: bool,
+    /// The snow and the lights of the plaque on the panels.
+    glows: bool,
 }
+/// The label of the chip on the home's beam, which names today's door.
+#[derive(Component)]
+pub(super) struct DoorWords;
 #[derive(Component)]
 pub(super) struct EntryMark;
 
@@ -120,6 +129,7 @@ pub(in crate::lobby) fn entry(commands: &mut Commands, parent: Entity, kit: Kit)
             Entry {
                 parent: e,
                 gallery: false,
+                glows: true,
             },
             Visibility::Hidden,
             Node {
@@ -147,6 +157,7 @@ pub(in crate::lobby) fn entry(commands: &mut Commands, parent: Entity, kit: Kit)
             Entry {
                 parent: e,
                 gallery: true,
+                glows: false,
             },
             Visibility::Hidden,
             Node {
@@ -158,6 +169,95 @@ pub(in crate::lobby) fn entry(commands: &mut Commands, parent: Entity, kit: Kit)
         .id();
     commands.entity(holder).add_child(e);
     commands.entity(parent).add_child(holder);
+}
+
+/// The highest door that has opened, which is today's while the season runs.
+fn today(book: &Book) -> Option<u8> {
+    let calendar = book.calendar.as_ref()?;
+    calendar
+        .doors
+        .iter()
+        .filter(|door| door.state != api::DoorState::Locked)
+        .map(|door| door.door)
+        .max()
+}
+
+fn door_words(book: &Book, lang: Lang) -> String {
+    today(book).map_or_else(
+        || Phrase::AdventName.text(lang).to_owned(),
+        |door| Phrase::HomeAdventDoor.fill(lang, &[&door.to_string()]),
+    )
+}
+
+/// Hangs the calendar's chip and the gallery's in the place a new beam keeps
+/// for them, and keeps the door's number.
+pub(super) fn hang_on_the_beam(
+    mut commands: Commands,
+    book: Res<Book>,
+    state: Res<LobbyState>,
+    fonts: Option<Res<UiFonts>>,
+    bare: Query<(Entity, &SeasonPlace), Without<Children>>,
+    mut words: Query<&mut Text, With<DoorWords>>,
+) {
+    let lang = state.lobby.lang();
+    let Some(fonts) = fonts else {
+        return;
+    };
+    for (place, season) in &bare {
+        // The calendar is Central's: without a connection it sleeps.
+        let awake = !state.lobby.offline();
+        let door = season.chip(
+            &mut commands,
+            &fonts,
+            lang,
+            SeasonLook {
+                mark: '\u{f06b}',
+                words: &door_words(&book, lang),
+                label: DoorWords,
+                awake,
+            },
+        );
+        let gallery = season.chip(
+            &mut commands,
+            &fonts,
+            lang,
+            SeasonLook {
+                mark: '\u{f06b}',
+                words: Phrase::AdventGallery.text(lang),
+                label: (),
+                awake,
+            },
+        );
+        for (chip, action, gallery) in [
+            (door, Action::Open, false),
+            (gallery, Action::Gallery, true),
+        ] {
+            if awake {
+                commands.entity(chip).insert(action);
+            }
+            let holder = commands
+                .spawn((
+                    Entry {
+                        parent: chip,
+                        gallery,
+                        glows: false,
+                    },
+                    Visibility::Hidden,
+                    Node {
+                        display: Display::None,
+                        ..default()
+                    },
+                ))
+                .add_child(chip)
+                .id();
+            commands.entity(place).add_child(holder);
+        }
+    }
+    if book.is_changed() {
+        for mut label in &mut words {
+            label.set_if_neq(Text::new(door_words(&book, lang)));
+        }
+    }
 }
 
 pub(super) fn entries(
@@ -190,7 +290,7 @@ pub(super) fn entries(
         if *visibility != visible {
             *visibility = visible;
         }
-        if show && !e.gallery && mark.is_none() {
+        if show && e.glows && mark.is_none() {
             commands.entity(e.parent).insert(seasonal::ButtonGlow);
             commands.entity(holder).insert(EntryMark);
         }

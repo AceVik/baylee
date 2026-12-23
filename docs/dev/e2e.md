@@ -99,6 +99,25 @@ of a pack and in the middle of building, and opens it again.
 BAYLEE_E2E_STACK_PORT=28776 cargo dev e2e booster_draft
 ```
 
+### A walk through the lobby
+
+`tests/lobby_tour.rs` walks through the lobby for somebody who watches: about
+four minutes with a drawn pointer that glides, from the painted home over the
+open tables, a waiting room with three guests and one deck that does not fit,
+to two turns against the house and back. It needs the guest stack of the
+section above. The home's name, rank and tasks are laid out by hand (`/seed`),
+since a guest has none.
+
+```bash
+BAYLEE_E2E_STACK_PORT=28776 BAYLEE_TOUR_WINDOW=2560x1440 BAYLEE_TOUR_LANG=de cargo dev e2e lobby_tour
+```
+
+`BAYLEE_TOUR_SCALE=2` draws it at a Retina display's own sharpness, and
+`BAYLEE_TOUR_PICTURES=1` photographs every stop. `BAYLEE_TOUR_PACE=0.2`
+walks five times as fast, to rehearse, and `BAYLEE_TOUR_SPARE=1920x1080` is the
+size it goes on at when the first seconds stay under 40 frames. `BAYLEE_TOUR_CACHE=<folder>`
+keeps the card pictures from one walk to the next.
+
 ## Upkeep dice preview
 
 Run `cargo dev e2e upkeep_dice` to test the preview at a 1920 × 1080

@@ -515,6 +515,7 @@ pub(super) fn install(app: &mut App) {
             personal::present,
             seasonal::advance_opening,
             draw::render,
+            draw::hang_on_the_beam,
             draw::entries,
             seasonal::animate_doors,
         )

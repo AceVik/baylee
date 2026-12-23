@@ -1,4 +1,6 @@
-//! Same-device exercise. Never creates a room or joins matchmaking.
+//! Same-device exercise. Never creates a room or joins matchmaking. The lobby
+//! has no way in until 0.5.1 brings Planechase as a kind of table
+//! (`docs/client-lobby.md`).
 use super::{Hub, List, LobbyState, press::Cx};
 use baylee_cards::planechase::{Action, Table};
 
@@ -30,6 +32,11 @@ pub(super) fn current(state: &LobbyState) -> Option<&Practice> {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Press {
+    /// No button opens it in 0.5.0; the board's own tests do.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "returns with 0.5.1 as a kind of table")
+    )]
     Open,
     Back,
     Reset,

@@ -69,11 +69,13 @@ impl StartupLift {
 /// stands above the others, still without the focus and still letting the
 /// pointer through. A screenshot asked while it stands at the normal level
 /// waits in `DevControl::held_shots` until it has stood above them a moment
-/// (`release_held_shots`).
+/// (`release_held_shots`). It also stands there while its pointer is drawn:
+/// then somebody watches (`hand.rs`).
 fn lift_while_capturing(
     shots: Query<(), With<bevy::render::view::screenshot::Screenshot>>,
     control: Res<DevControl>,
     recorder: Option<Res<super::recording::Recorder>>,
+    hand: Res<super::hand::Hand>,
     time: Res<Time<Real>>,
     mut last: Local<Option<std::time::Duration>>,
     mut windows: Query<&mut Window, With<PrimaryWindow>>,
@@ -84,7 +86,8 @@ fn lift_while_capturing(
 ) {
     let capturing = !shots.is_empty()
         || !control.held_shots.is_empty()
-        || recorder.is_some_and(|recorder| recorder.capturing());
+        || recorder.is_some_and(|recorder| recorder.capturing())
+        || hand.watched();
     let (lift, seen) = lifted(capturing, *last, time.elapsed());
     *last = seen;
     let Ok(mut window) = windows.single_mut() else {

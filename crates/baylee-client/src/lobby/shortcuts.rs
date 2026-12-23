@@ -263,6 +263,7 @@ fn hub_sheet_open(state: &LobbyState) -> bool {
 
 /// The press a shell action means on the lobby's current screen, if it has
 /// a door there yet.
+#[allow(clippy::too_many_lines)] // one arm per action, read top to bottom
 pub(super) fn press_for(state: &LobbyState, action: ShellAction) -> Option<Press> {
     #[cfg(not(target_arch = "wasm32"))]
     if state.hub == Hub::Ranked && state.ranked.show_decks {
@@ -281,7 +282,9 @@ pub(super) fn press_for(state: &LobbyState, action: ShellAction) -> Option<Press
     let hub = table && !in_room && state.lobby.awaiting().is_none_or(|_| state.room_away);
     let sheet = hub_sheet_open(state);
     let play = hub
-        && (state.hub == Hub::Tables || (state.hub == Hub::Play && !state.can_enter_challenges()))
+        && (state.hub == Hub::Tables
+            || super::home::painted(state)
+            || (state.hub == Hub::Play && !state.can_enter_challenges()))
         && !sheet;
     let decks = hub && state.hub == Hub::Decks && !sheet;
     let builder = matches!(state.lobby.screen(), Screen::Build)
@@ -292,7 +295,9 @@ pub(super) fn press_for(state: &LobbyState, action: ShellAction) -> Option<Press
     match action {
         // The screens a key goes to: through the header's nav, which steps
         // away from a room and keeps the seat (M-7).
-        ShellAction::GoPlay if table && (in_room || state.hub != Hub::Play) => {
+        ShellAction::GoPlay
+            if table && (in_room || state.hub != Hub::Play || super::home::in_book(state)) =>
+        {
             Some(Press::Header(super::header::HeaderPress::Nav(0)))
         }
         ShellAction::GoDecks if table && (in_room || state.hub != Hub::Decks) => {
@@ -335,6 +340,10 @@ pub(super) fn press_for(state: &LobbyState, action: ShellAction) -> Option<Press
                     || state.can_enter_challenges()) =>
         {
             Some(Press::Hub(HubPress::Refresh))
+        }
+        // From the painted tables the list is a page away.
+        ShellAction::Search if play && super::home::painted(state) => {
+            Some(Press::Play(super::play::PlayPress::FindTable))
         }
         ShellAction::Search if play && state.can_play_online() => {
             Some(Press::Shared(SharedPress::Focus(Field::Search)))

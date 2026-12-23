@@ -8,6 +8,71 @@
 use crate::shellkit::focus::{Stop, TabOrder};
 use bevy::prelude::*;
 
+/// The home (§1.3 "Home"): what waits for the player, the six things on the
+/// table, then the top line from left to right.
+pub(crate) const HOME: TabOrder = TabOrder {
+    name: "home",
+    stops: &[
+        "return",
+        "play",
+        "ranked",
+        "adventure",
+        "profile",
+        "tower",
+        "tasks",
+        "baylee",
+        "lobby",
+        "decks",
+        "replays",
+        "advent",
+        "gateway",
+        "chat",
+        "friends",
+        "bell",
+        "settings",
+        "quit",
+    ],
+    modal: false,
+};
+
+/// Play's step (§1.3 "Play's step"): what waits for the player, the three
+/// things, the tables on the sheet, then the top line from left to right.
+pub(crate) const STEP: TabOrder = TabOrder {
+    name: "step",
+    stops: &[
+        "return", "table", "draft", "house", "open", "all", "baylee", "back", "advent", "gateway",
+        "chat", "friends", "bell", "settings", "quit",
+    ],
+    modal: false,
+};
+
+/// The opened guest book (§1.3 "Guest book"): the left page, the right one, then
+/// the top line from left to right.
+pub(crate) const BOOK: TabOrder = TabOrder {
+    name: "book",
+    stops: &[
+        "return",
+        "waits",
+        "choose",
+        "news",
+        "records",
+        "games",
+        "your-decks",
+        "customize",
+        "connect",
+        "baylee",
+        "back",
+        "advent",
+        "gateway",
+        "chat",
+        "friends",
+        "bell",
+        "settings",
+        "quit",
+    ],
+    modal: false,
+};
+
 /// Play (§1.3 "Play"), in the order its lane and its tables are read: what
 /// the lane is there for first (the offline start, or finding and opening a
 /// table), then the other ways to play, then the tables beside or under it.
@@ -31,7 +96,6 @@ pub(crate) const PLAY: TabOrder = TabOrder {
         "weekly",
         "adventure",
         "draft",
-        "planes",
         "recent",
         "search",
         "chips",
@@ -73,7 +137,6 @@ pub(crate) const PLAY_TABLES_FIRST: TabOrder = TabOrder {
         "weekly",
         "adventure",
         "draft",
-        "planes",
         "recent",
         "baylee",
         "donate",
@@ -325,7 +388,10 @@ pub(crate) const MENU: TabOrder = TabOrder {
 };
 
 /// Every table this module holds ([`register`] adds them to the walker's).
-pub(crate) const ALL: [&TabOrder; 13] = [
+pub(crate) const ALL: [&TabOrder; 16] = [
+    &HOME,
+    &STEP,
+    &BOOK,
     &PLAY,
     &DECKS,
     &CHALLENGES,

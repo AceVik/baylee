@@ -14,7 +14,8 @@
 //!   change, and the stop that had the ring gets it back by its name.
 //! - **A tile's keys**: `Delete` (`⌫` on macOS) deletes with an Undo,
 //!   `⇧F10` and the context-menu key open its `⋯` (`KEYBOARD.md` §7.6).
-//! - **Initial focus** (§1.7): Play's first table row (else Create table),
+//! - **Initial focus** (§1.7): the home's Play, or the thing on its table
+//!   whose page was open; Play's first table row (else Create table),
 //!   Decks' next-game tile (else the first), the room's first seat.
 
 use super::menus::ShellMenu;
@@ -307,12 +308,14 @@ pub(super) fn follow_focus(
 
 /// The initial focus of a screen as it appears (`KEYBOARD.md` §1.7), the
 /// ring hidden until a key is pressed.
+#[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
 pub(super) fn initial_focus(
     mut focus: ResMut<InputFocus>,
     report: Res<crate::shellkit::focus::FocusReport>,
     stops: Query<(Entity, &Stop)>,
     current: Query<&Current>,
     state: Res<LobbyState>,
+    heat: Option<Res<super::home::Heat>>,
     mut was: Local<Option<&'static str>>,
     mut kept: ResMut<Kept>,
 ) {
@@ -347,6 +350,22 @@ pub(super) fn initial_focus(
             .map(|(e, _)| *e)
     };
     let pick = match report.table {
+        // Back on the thing whose page was open, and on Play at first.
+        Some("home") => heat
+            .and_then(|heat| heat.left)
+            .and_then(|place| first("home", place.id()))
+            .or_else(|| first("home", "play")),
+        Some("step") => heat
+            .and_then(|heat| heat.left)
+            .and_then(|thing| first("step", thing.id()))
+            .or_else(|| first("step", "table")),
+        // Back on the line whose page was open, and on the first way on at
+        // first.
+        Some("book") => was
+            .and_then(line_of_the_book)
+            .into_iter()
+            .chain(["waits", "records", "games", "your-decks", "choose"])
+            .find_map(|id| first("book", id)),
         Some("play") => first("play", "tables")
             .or_else(|| first("play", "minis"))
             .or_else(|| first("play", "create")),
@@ -401,6 +420,19 @@ pub(super) fn initial_focus(
         // Remembered now: the tree may be rebuilt before the frame ends.
         kept.0 = stops.get(entity).ok().map(|(_, s)| *s);
     }
+}
+
+/// The line of the opened guest book that leads to the screen with this tab
+/// order.
+fn line_of_the_book(table: &'static str) -> Option<&'static str> {
+    Some(match table {
+        "picker" => "choose",
+        "ranked-profile" => "records",
+        "decks" => "your-decks",
+        // The Replays page is walked by the order of the tables' page.
+        "play" => "games",
+        _ => return None,
+    })
 }
 
 /// `Delete` (`⌫` on macOS) and `⇧F10` / the context-menu key on a focused

@@ -27,6 +27,7 @@ pub(crate) const SETTINGS: TabOrder = TabOrder {
         "back",
         "search",
         "nav",
+        "about",
         "reset",
         "result",
         // Graphics

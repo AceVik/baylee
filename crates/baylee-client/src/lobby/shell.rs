@@ -251,9 +251,9 @@ pub(super) fn spawn_camera(
             crate::vista::Vista::Interior,
             assets.as_deref(),
         );
-        commands
-            .entity(interior)
-            .insert((LobbyScreen, GlobalZIndex(-2)));
+        commands.entity(interior).insert(LobbyScreen);
+        let stage = super::home::scene::stage(&mut commands, interior);
+        commands.entity(stage).insert(LobbyScreen);
         let scene = crate::vista::surface(
             &mut commands,
             &mut vista,
@@ -309,9 +309,17 @@ pub(super) struct KitDrawn {
     /// Quantised front-door logo width so vertical resizes within one width
     /// class (such as `860` → `720`) refit the logo without rebuilding at rest.
     front_logo: u16,
+    /// The top line's height: the home's beam follows the window.
+    header: u16,
     /// The big-screen scale in eighths (`ShellMetrics::scale`): crossing a
     /// step redraws, as crossing a frame does.
     scale: u8,
+}
+
+/// A height in whole pixels.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // under 200
+fn whole(height: f32) -> u16 {
+    height.round() as u16
 }
 
 /// A scale in whole eighths (it is stepped in eighths; 1 to 1.75 is 8 to 14).
@@ -388,7 +396,11 @@ pub(super) fn ui(
     state: Res<LobbyState>,
     scrolled_to: Res<Scrolled>,
     fonts: Option<Res<UiFonts>>,
-    (windows, ui): (Query<&Window>, Option<Res<UiScale>>),
+    (windows, ui, beam): (
+        Query<&Window>,
+        Option<Res<UiScale>>,
+        Option<Res<super::home::Home>>,
+    ),
     roots: LobbyRoots<'_, '_>,
     // Only the printing picker draws a remote image, and a headless test has
     // no asset server {2014} nor should it reach the CDN to build a tree.
@@ -432,7 +444,11 @@ pub(super) fn ui(
         .1
         .as_deref()
         .map_or_else(Default::default, |s| s.text_size);
-    let shell_m = super::header::kit_metrics(width, height, step, *kit_inputs.0);
+    let mut shell_m = super::header::kit_metrics(width, height, step, *kit_inputs.0);
+    if let Some(fit) = beam.as_ref().and_then(|home| home.fit) {
+        // The home's beam is the top line of every page.
+        shell_m.header = fit.beam;
+    }
     let metrics = metrics.at_scale(shell_m.scale);
     // Only what the header draws from the kit's side; compared, never read
     // off a change flag (a settings save is not a rebuild).
@@ -454,6 +470,7 @@ pub(super) fn ui(
         strip: super::header::seated(&state).is_some(),
         tall,
         front_logo,
+        header: whole(shell_m.header),
         scale: eighths(shell_m.scale),
     };
     let kit_same = kit_drawn.as_ref() == Some(&kit_now);
@@ -730,6 +747,7 @@ pub(super) fn ui(
         };
         crate::settingsui::screen(&mut commands, root, &view, kit);
         super::front::donate::sheet(&mut commands, root, &state, kit, &scrolled_to);
+        super::front::door::about(&mut commands, root, &state, kit, &scrolled_to);
         // Reset this section asks here, over the settings.
         super::confirm::draw(&mut commands, root, &state, &fonts, metrics);
         super::confirm::draw_deletion(&mut commands, root, &state, &fonts, metrics);
@@ -821,7 +839,10 @@ pub(super) fn ui(
                 retained_header.as_ref(),
                 retained_ranked.as_ref(),
             );
-            if kit.m.frame != crate::shellkit::Frame::Phone && !state.draft.fills(&state) {
+            if kit.m.frame != crate::shellkit::Frame::Phone
+                && !state.covered
+                && !state.draft.fills(&state)
+            {
                 let ver = super::front::door::version_line(&mut commands, &state, kit);
                 let info = super::front::door::info_line(&mut commands, &state, kit);
                 commands.entity(root).add_children(&[ver, info]);
