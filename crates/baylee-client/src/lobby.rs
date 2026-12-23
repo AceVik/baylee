@@ -267,6 +267,9 @@ pub struct LobbyState {
     /// Unread social items (chat messages + incoming friend/table/group requests)
     /// routed into the header notification bell.
     pub(crate) social_unread: usize,
+    /// The place the waiting room's page keeps for the table's chat
+    /// (`social::window::RoomChat`), while there is one.
+    pub(crate) room_chat: Option<crate::social::window::RoomChat>,
     /// What social keeps standing in the bell while it is true (unread
     /// messages, friend requests, table and group invitations), each with
     /// its mark.
@@ -748,6 +751,7 @@ impl LobbyState {
             retry_feed: false,
             bell: client_core::lobby::strips::Bell::default(),
             social_unread: 0,
+            room_chat: None,
             social_notices: Vec::new(),
             update_notice: None,
             ranked_found: None,
