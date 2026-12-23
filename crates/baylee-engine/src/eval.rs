@@ -34,14 +34,14 @@ pub(crate) use amounts::{
     cards_discarded_for_seats, colors_among, colors_in_zone, colors_of_mana_spent_on,
     convoked_count_on, count_controlled_by, creatures_attacked_for_seats, devotion_for_players,
     distinct_card_types_cast_for_seats, distinct_sacrificed_card_types_for_seats,
-    energy_removed_for_seats, entered_this_turn_for_seats, entry_sacrifices_on, greatest_among,
-    highest_life_lost_for_seats, highest_opponent_hand_size, left_zone_this_turn_for_seats,
-    life_lost_for_seats, linked_exile_cards, mana_color_spent_on, mana_spent_on, mana_symbols_of,
-    object_colors_of_mana_spent, object_convoked_count, object_mana_color_spent,
-    object_snow_mana_spent, other_spells_cast_for_seats, permanents_sacrificed_for_seats,
-    signed_greatest, snow_mana_spent_on, spells_cast_matching_for_seats, subtypes_of_kind,
-    tokens_created_this_turn_for_seats, total_counters_among, treasure_mana_spent_on,
-    turn_history_seats,
+    energy_removed_for_seats, entered_this_turn_for_seats, entry_sacrifices_on, exiling_version,
+    greatest_among, highest_life_lost_for_seats, highest_opponent_hand_size,
+    left_zone_this_turn_for_seats, life_lost_for_seats, linked_exile_cards, mana_color_spent_on,
+    mana_spent_on, mana_symbols_of, object_colors_of_mana_spent, object_convoked_count,
+    object_mana_color_spent, object_snow_mana_spent, other_spells_cast_for_seats,
+    permanents_sacrificed_for_seats, signed_greatest, snow_mana_spent_on,
+    spells_cast_matching_for_seats, subtypes_of_kind, tokens_created_this_turn_for_seats,
+    total_counters_among, treasure_mana_spent_on, turn_history_seats,
 };
 pub use amounts::{amount, amount_with_context, public_linked_exile_cards, tapped_power};
 #[cfg(test)]
@@ -799,7 +799,8 @@ pub(crate) fn matches_projected_with_choices(
                 })
         }
         Filter::SameNameAsLinkedExile => {
-            linked_exile_cards(state, you, context, None, &Filter::Any)
+            let version = exiling_version(state, context.source);
+            linked_exile_cards(state, you, context, version, &Filter::Any)
                 .into_iter()
                 .filter_map(|id| state.object(id))
                 .any(|exiled| exiled.characteristics().name == chars.name)
@@ -826,8 +827,31 @@ pub(crate) fn matches_projected_with_choices(
                     })
                 })
         }
+        Filter::SharesNameWithReference => {
+            chars.name != crate::state::NAMELESS
+                && context
+                    .reference
+                    .and_then(|reference| state.object_or_departed(reference))
+                    .is_some_and(|reference| reference.characteristics().name == chars.name)
+        }
+        Filter::SharesNameWithCardInGraveyard(filter) => {
+            chars.name != crate::state::NAMELESS
+                && state.players.iter().any(|player| {
+                    let there = state
+                        .zones
+                        .list(crate::zone::ZoneLocation::Graveyard(player.id));
+                    there.iter().any(|&id| {
+                        state.object(id).is_some_and(|other| {
+                            other.is_card()
+                                && other.characteristics().name == chars.name
+                                && matches_with_context(filter, state, other, you, context)
+                        })
+                    })
+                })
+        }
         Filter::SharesColorWithExiledWithSource => {
-            linked_exile_cards(state, you, context, None, &Filter::Any)
+            let version = exiling_version(state, context.source);
+            linked_exile_cards(state, you, context, version, &Filter::Any)
                 .into_iter()
                 .filter_map(|id| state.object(id))
                 .any(|exiled| exiled.characteristics().colors.intersects(chars.colors))
@@ -1569,6 +1593,9 @@ pub(crate) fn last_battlefield_version(state: &GameState, id: ObjectId) -> Optio
 /// on the battlefield now, or the last one damaged before it left (a dies
 /// trigger reads the creature that died, CR 603.10a).
 fn damaged_incarnation(state: &GameState, source: ObjectId) -> Option<u32> {
+    if let Some(version) = last_known::asked_by_its_own_ability(state, source) {
+        return Some(version);
+    }
     // The permanent as it last existed on the battlefield, not merely the
     // last one damaged: a creature damaged, blinked and then destroyed by
     // something else took no damage as the object that died (CR 400.7).

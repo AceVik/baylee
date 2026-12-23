@@ -60,6 +60,9 @@ CommanderInsteadOfLibrary = Tu comandante iría a tu biblioteca. ¿A la zona de 
 UseRegenerationShield = ¿Usar un escudo de regeneración? No usa la regeneración propia del permanente y conserva el escudo.
 UseShieldCounter = ¿Usar un contador de escudo en vez de regenerar?
 UseDamageClearingReplacement = ¿Reemplazar la destrucción quitando todo el daño marcado? No usa otro reemplazo aplicable.
+ReplaceDestructionBy = ¿Reemplazar la destrucción por lo que hace { $card }? No usa otro reemplazo aplicable.
+UnspentManaBy = ¿Cambiar el maná sin gastar como dice { $card } en vez de perderlo? No usa el otro efecto.
+AttackInstead = ¿Qué ataca? Elige uno de estos, o ninguno para atacar al jugador.
 ApplyAdditionalCountersNext =
     ¿Aplicar ahora { $count } { $count ->
         [one] contador adicional

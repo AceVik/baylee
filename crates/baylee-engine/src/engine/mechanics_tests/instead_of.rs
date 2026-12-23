@@ -328,6 +328,67 @@ fn the_source_goes_instead_of_the_creature() {
     assert!(objects(&engine, ZoneLocation::Battlefield, BEAR).is_empty());
 }
 
+/// Destroyed together with what it saves, the source saves it whichever of
+/// the two goes first (CR 608.2f), by an effect and by lethal damage.
+#[test]
+fn a_source_that_goes_too_still_saves_the_other() {
+    static SURGEON: &[AbilityDef] = &[static_ability!(
+        YOURS_WITH_A_COUNTER,
+        Modifier::InsteadOfDestruction(DestructionInstead::RemoveCountersAndHeal(
+            CounterKind::P1P1
+        ))
+    )];
+    static EMERGENCE: &[AbilityDef] = &[static_ability!(
+        Filter::YOUR_CREATURE,
+        Modifier::InsteadOfDestruction(DestructionInstead::SacrificeSourceForIndestructible)
+    )];
+    for rule in [SURGEON, EMERGENCE] {
+        for source_first in [true, false] {
+            let mut engine = board(rule, &[], &[]);
+            let (source, bear) = (on_board(&engine, RULE), on_board(&engine, BEAR));
+            let counters = &mut engine.state.object_mut(bear).unwrap().counters;
+            counters.add(CounterKind::P1P1, 1);
+            engine.state.invalidate_projections();
+            let both = if source_first {
+                [source, bear]
+            } else {
+                [bear, source]
+            };
+            crate::sba::destroy_all(&mut engine.state, &both, false);
+            assert_eq!(objects(&engine, ZoneLocation::Battlefield, BEAR), [bear]);
+            assert!(objects(&engine, ZoneLocation::Battlefield, RULE).is_empty());
+        }
+    }
+    // Lethal damage on both: the source is a creature like the other.
+    let creature = |index, abilities| {
+        card(
+            index,
+            creature_face("Bear", "{0}", 2, 2),
+            KeywordSet::EMPTY,
+            abilities,
+        )
+    };
+    for [first, second] in [[RULE, BEAR], [BEAR, RULE]] {
+        let mut engine = bench(
+            761,
+            vec![creature(RULE, SURGEON), creature(BEAR, &[])],
+            [Seat::with(&[first, second]), Seat::with(&[])],
+        );
+        to_main(&mut engine, me());
+        let (source, bear) = (on_board(&engine, RULE), on_board(&engine, BEAR));
+        let hurt = engine.state.object_mut(bear).unwrap();
+        hurt.counters.add(CounterKind::P1P1, 1);
+        hurt.damage = 3;
+        engine.state.object_mut(source).unwrap().damage = 2;
+        engine.state.invalidate_projections();
+        engine
+            .apply(me(), PlayerAction::PassPriority)
+            .expect("priority is mine");
+        assert_eq!(objects(&engine, ZoneLocation::Battlefield, BEAR), [bear]);
+        assert!(objects(&engine, ZoneLocation::Battlefield, RULE).is_empty());
+    }
+}
+
 #[test]
 fn a_card_is_drawn_before_it_connives() {
     static LEADER: &[AbilityDef] = &[static_ability!(

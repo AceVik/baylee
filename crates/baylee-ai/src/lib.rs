@@ -1280,6 +1280,14 @@ impl HeuristicAgent {
                 YesNoPrompt::Assist
                 | YesNoPrompt::UseRegenerationShield { .. }
                 | YesNoPrompt::UseShieldCounter { .. } => PlayerAction::YesNo(false),
+                // Only the damage goes where no card is named: the permanent
+                // stays untapped and in combat, and what else would save it is
+                // kept. A card that is named takes something for it, an Aura
+                // or counters, and declining leaves the rest to save it: the
+                // last one left applies unasked.
+                YesNoPrompt::UseDamageClearingReplacement { .. } => {
+                    PlayerAction::YesNo(source.is_none())
+                }
                 YesNoPrompt::MayDo => PlayerAction::YesNo(self.may_do(view, source, context)),
                 YesNoPrompt::ClashBottom { card } => {
                     let lands = view
@@ -1321,9 +1329,6 @@ impl HeuristicAgent {
                 // Every kind is offered at most once. Continuing after an
                 // unwanted kind merely skips it with the numeric zero choice.
                 | YesNoPrompt::ContinueRemovingCounters { .. }
-                // Clear damage without tapping or removing the permanent from
-                // combat; preserve any competing regeneration/shield resource.
-                | YesNoPrompt::UseDamageClearingReplacement { .. }
                 // This selects one mandatory untap replacement; declining
                 // only offers another replacement, never a free untap.
                 | YesNoPrompt::RemoveCountersInsteadOfUntapping { .. }

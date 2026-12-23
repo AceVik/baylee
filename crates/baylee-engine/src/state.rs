@@ -20,6 +20,7 @@ use rustc_hash::FxHashMap;
 
 mod conjured;
 mod deeds;
+mod deeds_instead;
 mod delayed;
 mod discard;
 mod draw_instead;
@@ -33,6 +34,7 @@ mod fork;
 mod hash;
 mod hidden_exile;
 mod lane_mixed2;
+mod later_sacrifice;
 mod life_gain;
 mod lifetimes;
 pub use life_gain::PendingLifeGain;
@@ -53,8 +55,10 @@ mod setup;
 mod supplies;
 #[cfg(test)]
 mod tests;
+mod turned_face_up;
 pub(crate) mod unspent_mana;
 mod upkeep_history;
+mod who_says;
 
 pub(crate) use hash::{
     SnapshotMemo, characteristics_fingerprint, mana_cost_fingerprint, provenance_digest,
@@ -76,6 +80,7 @@ pub(crate) use reads::{
     filter_reaches_other_zones, filter_reads_board_state, filter_reads_reference,
     modifier_reads_combat, trigger_reads_chosen_name,
 };
+pub use unspent_mana::ManaTurns;
 
 /// Registry seam: the engine resolves card definitions through this trait
 /// and never depends on the compiled registry directly — a future runtime
@@ -1588,6 +1593,16 @@ impl GameState {
     /// Applies a life change after any positive-gain replacement is settled.
     /// Also rechecks prohibitions when a queued gain reaches the front.
     pub(crate) fn change_life_now(&mut self, player: PlayerId, by: i32, cause: Cause) {
+        let by = if by < 0 {
+            -self.life_lost_instead(player, by.saturating_neg())
+        } else {
+            by
+        };
+        self.change_life_by_exactly(player, by, cause);
+    }
+
+    /// [`Self::change_life_now`] once nothing is to happen instead any more.
+    pub(crate) fn change_life_by_exactly(&mut self, player: PlayerId, by: i32, cause: Cause) {
         // A resolving instruction continues after its controller leaves
         // (CR 608.2m), but the departed seat's retained information must
         // remain what it was immediately before leaving (CR 800.4i).

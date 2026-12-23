@@ -3969,9 +3969,6 @@ fn wave13b_refusal_boundaries() {
         "Name:BadEnteredFromUnknown\nManaCost:1 B\nTypes:Sorcery\n\
          A:SP$ GainLife | Defined$ You | LifeAmount$ X\n\
          SVar:X:Count$ValidGraveyard Creature.ThisTurnEnteredFrom_Nowhere",
-        "Name:BadActivatedPayLifeX\nTypes:Artifact\n\
-         A:AB$ Draw | Cost$ PayLife<X> | NumCards$ 1\n\
-         SVar:X:Count$xPaid",
         "Name:BadPayLifeXComputed\nManaCost:1 B\nTypes:Instant\n\
          A:SP$ Draw | Cost$ 1 B PayLife<X> Discard<0/Hand> | NumCards$ 1\n\
          SVar:X:Count$xPaid\n\

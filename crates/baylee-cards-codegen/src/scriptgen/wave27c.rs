@@ -44,6 +44,8 @@ pub(super) struct CaptureScope {
     /// True when `first` moves the line's one target out of a graveyard and
     /// remembers it as it was there (`RememberLKI$`), moved or not.
     pub(super) target_before_it_moves: bool,
+    /// True when `first` destroys, so "destroyed this way" is what it did.
+    pub(super) destroyed: bool,
 }
 
 /// Which target slot a `chain_step` line just declared or operates on.
@@ -121,6 +123,9 @@ impl Tx<'_> {
             // has as well; what the move captured would be nothing then.
             "RememberedLKI$CardManaCost" if scope.target_before_it_moves => {
                 Some("Amount::TargetCmc".to_string())
+            }
+            "Remembered$Amount/Twice" | "Count$RememberedSize/Twice" => {
+                Some("Amount::Times { base: &Amount::RememberedCount, factor: 2 }".to_string())
             }
             "Remembered$CardManaCost"
             | "RememberedLKI$CardManaCost"
@@ -640,6 +645,7 @@ impl Tx<'_> {
             captured_zone,
             dest_hand_you,
             in_delayed,
+            destroyed: matches!(api, "Destroy" | "DestroyAll"),
         }
     }
 
@@ -1408,6 +1414,11 @@ impl Tx<'_> {
                     self.wave29c_capture_switched_pay_change_zone(&body, then_chain)
             {
                 cursor = next_sub;
+                continue;
+            }
+            if let Some((effect, next)) = self.lane_faults_captured_step(&api, &sp) {
+                then_chain.effects.push(effect);
+                cursor = next;
                 continue;
             }
             // Refuse multi-player follow-up steps (`Defined$ Player|Opponent`) that

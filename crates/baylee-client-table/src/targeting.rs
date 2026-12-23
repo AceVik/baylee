@@ -777,6 +777,15 @@ fn matches_at(
                     .map(|other| matches_at(view, other, inner, walk.deeper())),
             );
         }
+        Filter::SharesNameWithCardInGraveyard(inner) => {
+            return any_of(
+                view.graveyards
+                    .iter()
+                    .flatten()
+                    .filter(|other| !other.name.is_empty() && other.name == object.name)
+                    .map(|other| matches_at(view, other, inner, walk.deeper())),
+            );
+        }
         Filter::HasKeyword(keywords) => {
             // `KeywordSet::contains` means ANY requested bit, not all bits.
             let present = object.keywords & keywords.bits();
@@ -1079,6 +1088,7 @@ fn matches_at(
         // Reference card type, blitz origin, and turn cast counts are
         // engine/resolution context not readable from PlayerView alone.
         | Filter::SharesCardTypeWithReference
+        | Filter::SharesNameWithReference
         | Filter::CastForBlitz
         | Filter::FirstMatchingSpellThisTurn(_)
         | Filter::NthMatchingSpellThisTurn(..)

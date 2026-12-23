@@ -42,9 +42,9 @@ fn taxed_against(
     context: &DecisionContext<'_>,
 ) -> bool {
     context.effects.iter().any(|effect| match effect {
-        Effect::PlayerMayPayOr { effect, .. } | Effect::PlayerMayPayManaOr { effect, .. } => {
-            counters(effect)
-        }
+        Effect::PlayerMayPayOr { effect, .. }
+        | Effect::PlayerMayPayManaOr { effect, .. }
+        | Effect::PlayerMayPayItsManaCostOr { effect, .. } => counters(effect),
         _ => false,
     }) && crate::policy::can_pay(view, &cost)
 }

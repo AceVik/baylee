@@ -143,14 +143,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                 // other object: a token that has left and been replaced is
                 // not "it" (CR 400.7), and the version says so.
                 if sacrifice_at_next_end_step {
-                    for id in made {
-                        let version = state.object(id).map_or(0, |o| o.version);
-                        state.delayed.push(crate::state::DelayedTrigger {
-                            controller: you,
-                            when: crate::state::DelayedWhen::NextEndStep,
-                            action: crate::state::DelayedAction::Sacrifice { card: id, version },
-                        });
-                    }
+                    copy_tokens::sacrifice_at_next_end_step(state, res, you, &made);
                 }
             } else {
                 res.subject.found.clear();
@@ -1062,14 +1055,7 @@ fn create_attacking_tokens(
     );
     remember_created_tokens(state, res, &made);
     if sacrifice_at_next_end_step {
-        for &id in &made {
-            let version = state.object(id).map_or(0, |o| o.version);
-            state.delayed.push(crate::state::DelayedTrigger {
-                controller: you,
-                when: crate::state::DelayedWhen::NextEndStep,
-                action: crate::state::DelayedAction::Sacrifice { card: id, version },
-            });
-        }
+        copy_tokens::sacrifice_at_next_end_step(state, res, you, &made);
     }
     super::attacking_tokens::start(state, res, made)
 }

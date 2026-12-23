@@ -877,6 +877,13 @@ pub enum Filter {
     /// one on the stack. [`Self::Prepared`] is the permanent. Appended to
     /// preserve replay identities.
     PreparedSpell,
+    /// Has the same name (`CR 201.2`) as the reference object: "cards in all
+    /// graveyards with the same name as that spell" (the Shrines of Odyssey).
+    SharesNameWithReference,
+    /// Has the same name (`CR 201.2`) as a card in a graveyard that matches
+    /// the inner filter, which is read for the same player: "an instant card
+    /// with the same name as a card in your graveyard" (Frostpyre Arcanist).
+    SharesNameWithCardInGraveyard(&'static Filter),
 }
 
 /// What a creature is attacking ([`Filter::AttackingDefender`]), or what the

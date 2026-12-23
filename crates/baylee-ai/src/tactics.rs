@@ -206,6 +206,10 @@ pub(crate) fn asks_its_controller_for_mana(view: &PlayerView, o: &PublicObject) 
                                 player: PlayerRel::You,
                                 ..
                             }
+                            | Effect::PlayerMayPayItsManaCostOr {
+                                player: PlayerRel::You,
+                                ..
+                            }
                     )
                 })
         })

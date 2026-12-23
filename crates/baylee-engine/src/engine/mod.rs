@@ -955,6 +955,16 @@ enum PlanKind {
         /// The land that was tapped.
         source: ObjectId,
     },
+    /// Choosing what unspent mana becomes instead of being lost as a step
+    /// ends (`Modifier::UnspentManaBecomes`, CR 616.1).
+    UnspentMana {
+        /// Whose mana it is.
+        player: PlayerId,
+        /// The type they are asked about.
+        color: baylee_core::mana::ManaColor,
+        /// What has been answered before, theirs and others'.
+        said: crate::state::ManaTurns,
+    },
     /// Choosing which land face of an MDFC to play (pathways).
     PlayLandFace {
         /// The card being played.
@@ -2645,6 +2655,7 @@ mod storied;
 mod target_count;
 mod target_total;
 mod targeting;
+pub(crate) mod that_player;
 pub use decision::{DecisionContext, ability_effects};
 pub use decision_note::DecisionNote;
 pub use progress::QueuedTrigger;

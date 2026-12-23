@@ -455,6 +455,25 @@ fn second_is_reachable(
     let (Some(first), Some(second_req)) = (first, second) else {
         return requirement_is_reachable_for(second, state, player, card, face, wall_only);
     };
+    if second_req.min > 0
+        && let baylee_cards_dsl::TargetSpec::ObjectOfFirstTargetsPlayer(_) = second_req.spec
+    {
+        let options = |spec: &_| {
+            crate::eval::spell_target_options_for(spec, state, player, card, face, None, wall_only)
+        };
+        let context = crate::eval::live_context(state, card);
+        let mut objects = options(&first.spec);
+        let mut players =
+            crate::eval::target_player_options_from(state, &first.spec, player, context);
+        crate::engine::that_player::retain_with_enough(
+            state,
+            second,
+            &mut objects,
+            &mut players,
+            |spec| options(spec).len(),
+        );
+        return objects.len() + players.len() >= usize::from(first.min);
+    }
     if second_req.min == 0 || !spec_reads_reference(second_req.spec) {
         return requirement_is_reachable_for(second, state, player, card, face, wall_only);
     }
@@ -3675,6 +3694,7 @@ fn alternative_parts_payable(
         | CostPart::ExileForSymbols { .. }
         | CostPart::Do(_)
         | CostPart::MoveCard(_)
+        | CostPart::UntapOther(_)
         | CostPart::DiscardSelf
         | CostPart::RevealSelfFromHand
         | CostPart::ExileSelf

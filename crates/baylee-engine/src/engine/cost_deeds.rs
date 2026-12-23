@@ -5,7 +5,7 @@
 use super::{Cause, EngineError};
 use crate::state::GameState;
 use crate::zone::{Zone, ZoneLocation};
-use baylee_cards_dsl::{CostDeed, CostPart};
+use baylee_cards_dsl::{Amount, CostDeed, CostPart};
 use baylee_core::ids::{DamageSourceRef, ObjectId, PlayerId};
 
 /// The deeds among `parts`.
@@ -50,7 +50,36 @@ pub(crate) fn payable(
             // "A cost that involves having that player gain life can't be
             // paid" for a player who can't gain life (CR 119.7).
             CostDeed::OthersGainLife(_) => others(state, player).all(|p| !state.cant_gain_life(p)),
+            CostDeed::PayLife(amount) => {
+                let life = life_owed(state, player, source, amount);
+                life == 0 || state.can_pay_life(player, life)
+            }
         })
+}
+
+/// The life [`CostDeed::PayLife`] costs now.
+fn life_owed(state: &GameState, player: PlayerId, source: ObjectId, amount: &Amount) -> i32 {
+    let context = crate::eval::live_context(state, source);
+    let life = crate::eval::amount_with_context(amount, state, player, context, None);
+    i32::try_from(life).unwrap_or(i32::MAX)
+}
+
+/// The parts of a cost as they are owed once it is fixed: an amount of life
+/// that the board gives is that much life from here on, and none of it is no
+/// part at all.
+pub(crate) fn fixed(
+    state: &GameState,
+    player: PlayerId,
+    source: ObjectId,
+    part: CostPart,
+) -> Option<CostPart> {
+    let CostPart::Do(CostDeed::PayLife(amount)) = part else {
+        return Some(part);
+    };
+    match life_owed(state, player, source, amount) {
+        0 => None,
+        life => Some(u16::try_from(life).map_or(part, CostPart::PayLife)),
+    }
 }
 
 /// Whether the granting permanent is attached to the permanent it gives the
@@ -108,6 +137,15 @@ pub(crate) fn pay(
                     "the granting permanent is not attached",
                 ))?;
             unattach(state, grantor.object)?;
+        }
+        CostDeed::PayLife(amount) => {
+            let life = life_owed(state, player, source, amount);
+            if life > 0 {
+                if !state.can_pay_life(player, life) {
+                    return Err(EngineError::IllegalAction("not enough life"));
+                }
+                state.change_life(player, -life, Cause::Cost);
+            }
         }
         CostDeed::OthersGainLife(n) => {
             for other in others(state, player).collect::<Vec<_>>() {

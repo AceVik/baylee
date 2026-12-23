@@ -150,6 +150,7 @@ fn cats() -> SubtypeCatalogs {
     c
 }
 
+#[track_caller]
 fn read(text: &str) -> CardBody {
     let parsed = parse(text);
     transcode(&parsed, &cats(), None).unwrap_or_else(|| {

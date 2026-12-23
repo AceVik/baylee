@@ -281,6 +281,7 @@ pub fn resume_with_color(state: &mut GameState, res: &mut Resolution, color: Man
     flow
 }
 
+#[allow(clippy::too_many_lines)] // one arm for each question a color answers
 pub(super) fn resume_with_color_inner(
     state: &mut GameState,
     res: &mut Resolution,
@@ -290,6 +291,15 @@ pub(super) fn resume_with_color_inner(
     if let AwaitingOp::SourceColor { source } = awaiting {
         super::source_color::remember(state, source, color);
         res.pc += 1;
+        return run(state, res);
+    }
+    if let AwaitingOp::TappedMana {
+        player,
+        options,
+        restriction,
+    } = awaiting
+    {
+        super::tapped_mana::chosen(state, res, player, &options, color, restriction);
         return run(state, res);
     }
     if matches!(awaiting, AwaitingOp::ChooseColor) {
@@ -680,9 +690,6 @@ pub(super) fn resume_cast_question(
 }
 
 /// Resumes a yes/no choice (shockland payment and friends).
-///
-/// # Panics
-/// When the suspended operation is not a yes/no choice.
 #[must_use]
 pub fn resume_yes_no(state: &mut GameState, res: &mut Resolution, answer: bool) -> Flow {
     subjects::begin_resume(state, res);
@@ -796,6 +803,7 @@ pub(super) fn resume_yes_no_inner(
         .or_else(|| super::wave4_combat::resume_myriad_yes_no(state, res, answer))
         .or_else(|| super::set_state::resume_optional_turn_face_up(state, res, answer))
         .or_else(|| super::ask_players::resume(state, res, answer))
+        .or_else(|| super::unspent::answer(state, res, Some(answer)))
     {
         return flow;
     }
@@ -1320,15 +1328,17 @@ pub(super) fn resume_yes_no_inner(
         res.pc += 1;
         return run(state, res);
     }
-    let AwaitingOp::PayLifeOrTapSelf { amount } =
-        res.awaiting.take().expect("resume without awaiting op")
-    else {
-        panic!("resume_yes_no on non-yes/no choice");
-    };
-    if answer {
-        state.change_life(res.controller, -i32::from(amount), Cause::Effect);
-    } else {
-        state.set_tapped(res.source, true);
+    match res.awaiting.take() {
+        Some(AwaitingOp::PayLifeOrTapSelf { amount }) if answer => {
+            state.change_life(res.controller, -i32::from(amount), Cause::Effect);
+        }
+        Some(AwaitingOp::PayLifeOrTapSelf { .. }) => {
+            state.set_tapped(res.source, true);
+        }
+        // No question a yes answers. Which ones a resolution is asked is
+        // fixed by the instruction; one that slipped through here ends with
+        // its instruction and not with the game.
+        other => debug_assert!(false, "{other:?} is not a yes-or-no question"),
     }
     res.pc += 1;
     run(state, res)
@@ -1688,8 +1698,15 @@ pub(super) fn resume_tax_choice_inner(
         }
         _ => true,
     };
+    let named_ok = match &outcome {
+        ManaPaymentOutcome::Together { price, chosen } if paid => {
+            super::price_together::still_payable(state, res, player, price, chosen)
+        }
+        _ => true,
+    };
     let actually_paid = paid
         && wb_taps_ok
+        && named_ok
         && super::mana_life_payment::life_payable(state, player, life)
         && crate::casting::pay_mana_for(state, player, what, &cost).is_some();
     if actually_paid && life != 0 {
@@ -1741,6 +1758,13 @@ pub(super) fn resume_tax_choice_inner(
                 return next_choice(state, res, since, pending);
             }
             return finish_choice(state, res, since);
+        }
+        ManaPaymentOutcome::Together { price, chosen } => {
+            if !actually_paid {
+                return run_fallback(state, res, price.unpaid);
+            }
+            let since = state.journal.last_seq();
+            return super::price_together::pay(state, res, player, price, &chosen, since);
         }
         ManaPaymentOutcome::ManaAndLife { paid, unpaid, .. }
         | ManaPaymentOutcome::Branches { paid, unpaid } => {

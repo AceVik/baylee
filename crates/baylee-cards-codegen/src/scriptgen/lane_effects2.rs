@@ -409,6 +409,7 @@ impl Tx<'_> {
             multi_player: false,
             captured_zone: None,
             dest_hand_you: false,
+            destroyed: false,
             in_delayed: false,
             target_before_it_moves: false,
         });
@@ -483,6 +484,7 @@ impl Tx<'_> {
             multi_player: true,
             captured_zone: None,
             dest_hand_you: false,
+            destroyed: false,
             in_delayed: false,
             target_before_it_moves: false,
         });

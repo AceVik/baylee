@@ -849,6 +849,7 @@ mod tests {
                 damage_source_version: None,
                 excess_damage: 0,
                 same_damage: false,
+                aside: false,
             })
             .collect();
         for slice in [

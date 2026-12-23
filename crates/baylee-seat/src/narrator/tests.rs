@@ -2364,6 +2364,50 @@ fn damage_clearing_menu_distinguishes_the_alternative_replacement() {
     );
 }
 
+/// What unspent mana becomes is asked in words about mana (CR 616.1).
+#[test]
+fn unspent_mana_names_the_card_that_changes_it() {
+    use baylee_core::ids::AbilityRef;
+    let (view, log) = board();
+    let index = baylee_core::ids::CardIndex::new(1);
+    let card = baylee_cards::by_index(index).expect("a card").faces[0].name;
+    let pending = Pending::YesNo {
+        player: ME,
+        prompt: baylee_engine::choice::YesNoPrompt::MayDo,
+        source: Some(AbilityRef::new(index, AbilityRef::UNSPENT_MANA)),
+    };
+    let request = request(view, pending, log);
+    let wake = Narrator::new(&request.context).wake(&request, &[], None);
+    let words = format!("change it as {card} says");
+    assert!(wake.text.contains(&words), "{}", wake.text);
+    assert!(wake.text.contains("unspent mana"), "{}", wake.text);
+}
+
+/// A card that does something instead is named (CR 616.1).
+#[test]
+fn a_replaced_destruction_names_the_card_that_replaces_it() {
+    use baylee_core::ids::AbilityRef;
+    let (view, log) = board();
+    let index = baylee_core::ids::CardIndex::new(1);
+    let card = baylee_cards::by_index(index).expect("a card").faces[0].name;
+    let pending = Pending::YesNo {
+        player: ME,
+        prompt: baylee_engine::choice::YesNoPrompt::UseDamageClearingReplacement {
+            permanent: ObjectId::new(1, 0),
+        },
+        source: Some(AbilityRef::new(index, AbilityRef::SYNTHETIC)),
+    };
+    let request = request(view, pending, log);
+    let wake = Narrator::new(&request.context).wake(&request, &[], None);
+    let words = format!("do what {card} says instead of destroying it");
+    assert!(wake.text.contains(&words), "{}", wake.text);
+    assert!(
+        !wake.text.contains("remove all marked damage"),
+        "{}",
+        wake.text
+    );
+}
+
 #[test]
 fn large_life_payment_names_the_exact_cost_in_the_seat_menu() {
     let (view, log) = board();
@@ -2538,6 +2582,7 @@ mod central_reports_1208;
 mod choice_words;
 pub(crate) mod controlled;
 mod either_cost;
+mod enters_attacking;
 mod event_object;
 mod foretell;
 mod hybrid_colors;

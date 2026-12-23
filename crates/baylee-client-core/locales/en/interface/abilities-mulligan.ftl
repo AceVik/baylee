@@ -187,6 +187,17 @@ UseShieldCounter = Use a shield counter instead of regeneration?
 # Choose damage clearing instead of another destruction replacement.
 UseDamageClearingReplacement = Replace destruction by removing all marked damage? No uses another applicable replacement.
 
+# Choose what another card does instead of a destruction. $card is its name.
+# Arguments: card
+ReplaceDestructionBy = Replace the destruction with what { $card } does? No uses another applicable replacement.
+
+# Choose which card says what unspent mana becomes. $card is its name.
+# Arguments: card
+UnspentManaBy = Change unspent mana as { $card } says instead of losing it? No uses the other effect.
+
+# A creature that enters attacking: a planeswalker or battle instead of the player.
+AttackInstead = What does it attack? Choose one of these, or none to attack the player.
+
 # Order an additive counter replacement; declining applies another replacement first.
 # Arguments: count
 ApplyAdditionalCountersNext =

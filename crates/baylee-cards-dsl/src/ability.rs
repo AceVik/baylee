@@ -2017,6 +2017,19 @@ pub enum Trigger {
         /// Whose cards.
         whose: crate::effect::PlayerRel,
     },
+    // Lane "faults".
+    /// [`Self::LoyaltyAbilityActivated`] of an ability whose cost took at
+    /// least `removed` loyalty counters off the permanent (*Way of the Mind
+    /// Sculptor*): what was paid, whatever raised or lowered the printed
+    /// cost. Appended to preserve replay identities.
+    LoyaltyAbilityActivatedFor {
+        /// Filter matched against the source permanent of the loyalty ability.
+        filter: &'static Filter,
+        /// Which activating player(s) qualify.
+        who: crate::effect::PlayerRel,
+        /// The least number of counters removed to activate it.
+        removed: u16,
+    },
 }
 
 /// Who or what is dealt the damage of [`Trigger::DamageAtOnce`].

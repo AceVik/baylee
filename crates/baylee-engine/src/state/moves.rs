@@ -123,6 +123,7 @@ impl GameState {
     /// "is the host still there" enough: a host that was blinked is asked
     /// in the moment it is in exile, before it comes back as a new object.
     pub(crate) fn return_what_departed_hosts_held(&mut self) {
+        let before = self.journal.len();
         self.return_linked(|state, host, until| {
             matches!(
                 until,
@@ -135,6 +136,11 @@ impl GameState {
                 .object(host)
                 .is_none_or(|h| h.zone != Zone::Battlefield)
         });
+        // COMPAT(rules_revision 6): below it what came back counted as moved
+        // by the instruction that made the host leave.
+        if self.rules_revision >= 6 {
+            self.journal.set_aside(before);
+        }
         // phasing: returning held permanents must find the phased-out objects themselves.
         let phased: Vec<(ObjectId, bool)> = self
             .zones
@@ -1907,9 +1913,15 @@ impl GameState {
                 {
                     return None;
                 }
-                let owner = self.object(id)?.owner;
-                self.commander_owner(id, ZoneLocation::Hand(owner))
-                    .map(|owner| (owner, id))
+                let object = self.object(id)?;
+                // What pays from the hand goes to the library; to the hand it
+                // would go nowhere.
+                let to = if object.zone == Zone::Hand {
+                    ZoneLocation::Library(object.owner)
+                } else {
+                    ZoneLocation::Hand(object.owner)
+                };
+                self.commander_owner(id, to).map(|owner| (owner, id))
             });
         if !revision_4 {
             // COMPAT(rules_revision 3): below revision 4 the owners were

@@ -1375,6 +1375,7 @@ impl Tx<'_> {
             dest_hand_you: false,
             in_delayed: self.in_delayed,
             target_before_it_moves: false,
+            destroyed: false,
         };
         let first_effects =
             self.wave28d_mill_effect(&mut probe_p, target, flags.targets_a_player)?;

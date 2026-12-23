@@ -402,6 +402,19 @@ impl HeuristicAgent {
                 }
                 (!unknown).then_some(false)
             }
+            Filter::SharesNameWithCardInGraveyard(inner) => {
+                let mut unknown = false;
+                for other in view.graveyards.iter().flatten().filter(|other| {
+                    !object.name.is_empty() && other.name == object.name
+                }) {
+                    match self.filter_matches(inner, view, other, ZoneRef::Graveyard, this) {
+                        Some(true) => return Some(true),
+                        Some(false) => {}
+                        None => unknown = true,
+                    }
+                }
+                (!unknown).then_some(false)
+            }
             Filter::SharesColorWithExiledWithSource => self
                 .profile
                 .plays(crate::AIProfile::CHOSEN_AND_LINKED_FILTERS)
@@ -725,6 +738,7 @@ impl HeuristicAgent {
         | Filter::SharesCardTypeWithRemembered
         | Filter::SharesNameWithRemembered
         | Filter::SharesCardTypeWithReference
+        | Filter::SharesNameWithReference
         | Filter::CastForBlitz
         | Filter::FirstMatchingSpellThisTurn(_)
         | Filter::NthMatchingSpellThisTurn(..)

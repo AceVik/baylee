@@ -211,6 +211,9 @@ pub struct SubjectContext {
     /// Original ability source, separate from any successor found by its costs.
     pub(super) source_version: Option<u32>,
     mana_tap_source: Option<DamageSourceRef>,
+    /// What the tapped permanent makes, while something is produced instead
+    /// (`super::tapped_mana`).
+    held_mana: Vec<super::tapped_mana::HeldMana>,
     event_player: Option<baylee_core::ids::PlayerId>,
     event_identity: Option<(DamageSourceRef, i16)>,
     pub(super) for_each_remaining: Option<Vec<DamageSourceRef>>,
@@ -262,6 +265,9 @@ pub struct SubjectContext {
     pub(crate) counters_moved: u32,
     /// Stashed opponent copy target during `Effect::Demonstrate` (`CR 702.148a`).
     pub(crate) demonstrate_opp: Option<(DamageSourceRef, baylee_core::ids::PlayerId)>,
+    /// How many of the next instructions are what a replacement left of an
+    /// earlier one (`resolve::deeds_instead`).
+    pub(super) settled_deeds: u32,
     /// Running sum accumulated by `Effect::AccumulateChosenNumber` (Join forces).
     pub(super) accumulated_number: u32,
     /// Players remembered during this resolution (`ChoosePlayerEx`, `SecretChooseNumbers`).
@@ -492,6 +498,7 @@ impl SubjectContext {
             acquisition: None,
             source_version: None,
             mana_tap_source: None,
+            held_mana: Vec::new(),
             event_player: None,
             event_identity: None,
             for_each_remaining: None,
@@ -519,6 +526,7 @@ impl SubjectContext {
             event_source_version: None,
             counters_moved: 0,
             demonstrate_opp: None,
+            settled_deeds: 0,
             accumulated_number: 0,
             remembered_players: smallvec::SmallVec::new(),
             queued_player_number_steps: std::collections::VecDeque::new(),
@@ -554,6 +562,14 @@ impl SubjectContext {
         self.mana_tap_source = source;
         self
     }
+    pub(super) fn hold_mana(&mut self, mana: super::tapped_mana::HeldMana) {
+        self.held_mana.push(mana);
+    }
+
+    pub(super) fn take_held_mana(&mut self) -> Vec<super::tapped_mana::HeldMana> {
+        std::mem::take(&mut self.held_mana)
+    }
+
     pub(super) fn mana_tap_source(&self) -> Option<DamageSourceRef> {
         self.mana_tap_source
     }
@@ -623,6 +639,14 @@ impl SubjectContext {
         h = h
             .wrapping_mul(31)
             .wrapping_add(crate::state::structural_fingerprint(&self.mana_tap_source));
+        if !self.held_mana.is_empty() {
+            h = h
+                .wrapping_mul(31)
+                .wrapping_add(crate::state::structural_fingerprint(&(
+                    745_u16,
+                    &self.held_mana,
+                )));
+        }
         h = h
             .wrapping_mul(31)
             .wrapping_add(crate::state::structural_fingerprint(&self.event_player));
@@ -864,6 +888,14 @@ impl SubjectContext {
                 .wrapping_mul(31)
                 .wrapping_add(crate::state::structural_fingerprint(&(
                     500_u16, original, opponent,
+                )));
+        }
+        if self.settled_deeds > 0 {
+            h = h
+                .wrapping_mul(31)
+                .wrapping_add(crate::state::structural_fingerprint(&(
+                    751_u16,
+                    self.settled_deeds,
                 )));
         }
         if self.accumulated_number > 0 {

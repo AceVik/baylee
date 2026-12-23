@@ -50,7 +50,9 @@ mod cost_choice;
 pub use cost_choice::{
     cost_choice_labels, cost_words, either_cost_branch, nonmana_price, sacrifice_words,
 };
+mod combat_and_fate;
 mod opening_hand;
+pub use combat_and_fate::asks_what_it_attacks;
 mod reselect;
 pub use opening_hand::{luck_offer, luck_offer_card, luck_offer_labels, luck_offer_line};
 pub use reselect::{Reselect, reselects};
@@ -373,6 +375,22 @@ pub enum Prompt {
     /// Which of two piles, said by what becomes of it. Only
     /// [`Interaction::prompt_in`] says so, off what resolves.
     TakePile(PileUse),
+    /// What another card does instead of a permanent being destroyed, or
+    /// the next replacement that applies. Yes and no are the engine's.
+    ReplaceDestruction {
+        /// The card, in the pool's English.
+        card: &'static str,
+    },
+    /// Whether unspent mana becomes what this card says instead of being
+    /// lost, or what another one says. Yes and no are the engine's.
+    UnspentMana {
+        /// The card, in the pool's English.
+        card: &'static str,
+    },
+    /// Which of these a creature that enters attacking attacks, none for the
+    /// player. Only [`Interaction::prompt_in`] says so: it is read off what
+    /// the view shows the cards to be.
+    AttackInstead,
     /// A yes-or-no question.
     YesNo {
         /// What is being decided.
@@ -1000,12 +1018,17 @@ impl Interaction {
                     card: opening_hand::luck_offer(pending).unwrap_or_default(),
                 }
             }
-            Pending::YesNo { prompt, .. } => Prompt::YesNo {
-                question: *prompt,
-                whose: None,
-            },
+            Pending::YesNo { prompt, .. } => self.yes_no_prompt(*prompt),
             Pending::GameOver(_) => Prompt::GameOver,
         }
+    }
+
+    /// A yes or no that is none of the questions with words of their own.
+    fn yes_no_prompt(&self, question: YesNoPrompt) -> Prompt {
+        combat_and_fate::named_by_its_card(&self.pending).unwrap_or(Prompt::YesNo {
+            question,
+            whose: None,
+        })
     }
 
     /// [`Self::prompt`], with whose library the question is about where
@@ -1030,6 +1053,9 @@ impl Interaction {
             && let Some(told) = self.told_by_the_stack(view)
         {
             return told;
+        }
+        if asks_what_it_attacks(&self.pending, view) {
+            return Prompt::AttackInstead;
         }
         let mut prompt = self.prompt();
         match &mut prompt {

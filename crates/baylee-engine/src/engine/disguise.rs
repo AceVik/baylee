@@ -57,7 +57,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         id: ObjectId,
     ) -> Option<(ManaCost, &'static [CostPart], bool)> {
         let o = self.state.object(id)?;
-        if o.zone != Zone::Battlefield || !o.status.contains(Status::FACE_DOWN) {
+        if o.zone != Zone::Battlefield
+            || !o.status.contains(Status::FACE_DOWN)
+            || self.state.stays_face_down(o)
+        {
             return None;
         }
         let face = self
@@ -261,6 +264,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             // counter on it if its megamorph cost was paid to turn it face up.
             crate::entry::put_counters(&mut self.state, player, id, CounterKind::P1P1, 1);
         }
+        self.state.as_turned_face_up(id);
         self.state
             .journal
             .record(GameEvent::TurnedFaceUp { object: id });
@@ -372,17 +376,38 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             .state
             .object(source)
             .and_then(|o| o.card.map(|c| (c.index, o.face_index)));
+        let mut made = Vec::new();
         for opponent in opponents {
             let Some(count) =
                 crate::replacement::token_multiplier(&self.state, controller, base.types)
             else {
                 self.state.numeric_failure = Some("token creation exceeds u32 objects");
-                return;
+                break;
             };
             for _ in 0..count {
-                self.create_encore_token(controller, opponent, &base, own.as_ref(), face);
+                made.extend(self.create_encore_token(
+                    controller,
+                    opponent,
+                    &base,
+                    own.as_ref(),
+                    face,
+                ));
             }
         }
+        let said_by =
+            self.state
+                .source_identity(source)
+                .unwrap_or(baylee_core::ids::DamageSourceRef {
+                    object: source,
+                    version: 0,
+                });
+        self.state.sacrifice_later(
+            controller,
+            crate::state::DelayedWhen::NextEndStep,
+            said_by,
+            crate::text_changes::TextChangeMap::IDENTITY,
+            made,
+        );
     }
 
     fn create_encore_token(
@@ -392,7 +417,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         base: &std::sync::Arc<crate::object::Characteristics>,
         own: Option<&crate::object::AbilityList>,
         face: Option<(baylee_core::ids::CardIndex, u8)>,
-    ) {
+    ) -> Option<baylee_core::ids::DamageSourceRef> {
         let ts = self.state.next_timestamp();
         let id = self.state.arena.insert_with(|oid| {
             let mut obj =
@@ -431,9 +456,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 place: None,
             });
         }
-        let Some(ref_id) = crate::entry::battlefield_reference(&self.state, id) else {
-            return;
-        };
+        let ref_id = crate::entry::battlefield_reference(&self.state, id)?;
         let version = ref_id.version;
         let filter = crate::effects::EffectFilter::ObjectIs(id, version);
         let ets = self.state.next_timestamp();
@@ -450,11 +473,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 filter,
                 modifier: Modifier::AddKeyword(KeywordSet::HASTE),
             });
-        self.state.delayed.push(crate::state::DelayedTrigger {
-            controller,
-            when: crate::state::DelayedWhen::NextEndStep,
-            action: crate::state::DelayedAction::Sacrifice { card: id, version },
-        });
         self.state.invalidate_projections();
+        Some(ref_id)
     }
 }

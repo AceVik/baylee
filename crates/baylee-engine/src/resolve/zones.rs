@@ -496,6 +496,11 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                         })
                 })
                 .collect();
+            // COMPAT(rules_revision 6): below it they went one by one.
+            if state.rules_revision >= 6 {
+                sba::destroy_all(state, &others, false);
+                return None;
+            }
             for id in others {
                 sba::destroy(state, id);
             }
@@ -1061,6 +1066,10 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             let _ = super::sacrifice_in_resolution(state, res, &all, Some(you));
             None
         }
+        Effect::SacrificeDelayedObjects => {
+            super::delayed_returns::sacrifice(state, res);
+            None
+        }
         // CR 701.21a: a player sacrifices only a permanent they control.
         Effect::SacrificeObject { target } => {
             let id = spec_object(state, res, target)?;
@@ -1450,7 +1459,15 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             // Intervention prints "destroy X target artifacts and/or
             // enchantments", and a `first()` reader destroyed one of them.
             // `res.targets` is already narrowed to the legal ones (CR 608.2b).
-            for target_id in spec_objects(state, res, target) {
+            let doomed = spec_objects(state, res, target);
+            // Several are destroyed at once and see each other go
+            // (CR 608.2f, 603.10a).
+            // COMPAT(rules_revision 6): below it they went one by one.
+            if doomed.len() > 1 && state.rules_revision >= 6 {
+                sba::destroy_all(state, &doomed, no_regen);
+                return None;
+            }
+            for target_id in doomed {
                 if no_regen {
                     sba::destroy_no_regen(state, target_id);
                 } else {
@@ -1523,6 +1540,16 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             // chosen at the end of its player's turn, sacrificed with the rest.
             if super::for_each::hold(state, res, who, filter) {
                 return None;
+            }
+            // "Sacrifice this" is the permanent the ability came from, never
+            // the one its card became after leaving (CR 400.7), and no choice.
+            // COMPAT(rules_revision 6): below it the filter found that one too
+            // and asked.
+            if state.rules_revision >= 6
+                && who == PlayerRel::You
+                && *filter == baylee_cards_dsl::Filter::This
+            {
+                return exec(state, res, Effect::SacrificeSelf);
             }
             let mut players = players_of(who, state, you, res);
             chosen::order_apnap(state, &mut players);

@@ -12,6 +12,7 @@ use baylee_core::types::{SupertypeSet, TypeSet};
 mod damage_clearing;
 mod destroyed_instead;
 mod destruction;
+mod loss_instead;
 pub(crate) use damage_clearing::{
     DamageClearingChoices, answer_damage_clearing_choice, damage_clearing_choice,
 };
@@ -335,14 +336,22 @@ pub(crate) fn run_with_context(
             is_destroy && has_co_destroyed_umbra_host(state, id, &dying_ids)
         });
     }
+    let plan = destroyed_instead::Plan::of(
+        state,
+        dying
+            .iter()
+            .filter_map(|&(id, is_destroy)| is_destroy.then_some(id)),
+    );
     for (id, is_destroy) in dying {
         if is_destroy {
-            destroy_with(
+            destroy_with_replacements(
                 state,
                 id,
                 !cannot_regenerate.contains(&id),
                 departure(id),
                 false,
+                Asks::Everything,
+                Some(&plan),
             );
         } else {
             put_into_graveyard_with_departure(state, id, departure(id));
@@ -960,7 +969,15 @@ fn destroy_with(
     departure: Option<crate::damage_history::BattlefieldDeparture>,
     by_effect: bool,
 ) {
-    destroy_with_replacements(state, id, regeneratable, departure, by_effect, true);
+    destroy_with_replacements(
+        state,
+        id,
+        regeneratable,
+        departure,
+        by_effect,
+        Asks::Everything,
+        None,
+    );
 }
 
 fn destroy_without_damage_clearing(
@@ -970,7 +987,24 @@ fn destroy_without_damage_clearing(
     departure: Option<crate::damage_history::BattlefieldDeparture>,
     by_effect: bool,
 ) {
-    destroy_with_replacements(state, id, regeneratable, departure, by_effect, false);
+    destroy_with_replacements(
+        state,
+        id,
+        regeneratable,
+        departure,
+        by_effect,
+        Asks::Nothing,
+        None,
+    );
+}
+
+/// What a destruction may still ask its controller about.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Asks {
+    Everything,
+    /// Those of `destroyed_instead` have been declined.
+    NotInstead,
+    Nothing,
 }
 
 fn destroy_with_replacements(
@@ -979,7 +1013,8 @@ fn destroy_with_replacements(
     regeneratable: bool,
     departure: Option<crate::damage_history::BattlefieldDeparture>,
     by_effect: bool,
-    allow_damage_clearing: bool,
+    asks: Asks,
+    plan: Option<&destroyed_instead::Plan>,
 ) {
     // Only a permanent is destroyed (CR 701.8a: "move it from the
     // battlefield"). A delayed "destroy that creature" whose creature went
@@ -1011,7 +1046,30 @@ fn destroy_with_replacements(
             || state
                 .object(id)
                 .is_some_and(|object| object.regeneration_shields > 0));
-    if allow_damage_clearing
+    let instead = destroyed_instead::of(state, id, plan);
+    // The player chooses which one applies (CR 616.1).
+    // COMPAT(rules_revision 6): below it regeneration and a shield counter
+    // came before umbra armor, and the oldest umbra armor before the others.
+    if asks == Asks::Everything
+        && state.rules_revision >= 6
+        && !instead.is_empty()
+        && (instead.len() > 1 || damage_clearing::others(state, id, regeneratable, by_effect))
+        && let Some(reference) = state.source_identity(id)
+    {
+        damage_clearing::choose_among(
+            state,
+            damage_clearing::DamageClearingAttempt {
+                reference,
+                effect: baylee_core::ids::EffectId::new(0),
+                regeneratable,
+                by_effect,
+                departure,
+                instead,
+            },
+        );
+        return;
+    }
+    if asks != Asks::Nothing
         && damage_clearing::replace_destroy(
             state,
             id,
@@ -1044,7 +1102,7 @@ fn destroy_with_replacements(
     if regeneratable && apply_regeneration_shield(state, id, standing_regeneration) {
         return;
     }
-    if destroyed_instead::replace(state, id) {
+    if destroyed_instead::replace(state, id, &instead) {
         return;
     }
     if replace_destroy_with_umbra_armor(state, id) {
@@ -1091,7 +1149,19 @@ fn apply_regeneration_shield(
 /// instead remove all damage marked on it and destroy one attached Aura with
 /// umbra armor. Does not tap the permanent or remove it from combat.
 fn replace_destroy_with_umbra_armor(state: &mut GameState, id: baylee_core::ids::ObjectId) -> bool {
-    let aura_id = state.battlefield_seen().find(|&cand| {
+    let Some(aura) = umbra_auras(state, id).next() else {
+        return false;
+    };
+    save_with_umbra_armor(state, id, aura);
+    true
+}
+
+/// The Auras with umbra armor on `id`.
+fn umbra_auras(
+    state: &GameState,
+    id: baylee_core::ids::ObjectId,
+) -> impl Iterator<Item = baylee_core::ids::ObjectId> + '_ {
+    state.battlefield_seen().filter(move |&cand| {
         state.object(cand).is_some_and(|aura| {
             aura.attached_to == Some(id)
                 && aura
@@ -1103,16 +1173,26 @@ fn replace_destroy_with_umbra_armor(state: &mut GameState, id: baylee_core::ids:
                     .keywords
                     .contains(baylee_cards_dsl::KeywordSet::UMBRA_ARMOR)
         })
-    });
-    let Some(aura_id) = aura_id else {
-        return false;
-    };
+    })
+}
+
+/// Takes the damage off `id` and destroys `aura` instead.
+fn save_with_umbra_armor(
+    state: &mut GameState,
+    id: baylee_core::ids::ObjectId,
+    aura: baylee_core::ids::ObjectId,
+) {
     if let Some(obj) = state.object_mut(id) {
         obj.damage = 0;
         obj.deathtouched = false;
     }
-    destroy(state, aura_id);
-    true
+    let before = state.journal.len();
+    destroy(state, aura);
+    // COMPAT(rules_revision 6): below it the Aura counted as destroyed by the
+    // instruction that would have destroyed the permanent.
+    if state.rules_revision >= 6 {
+        state.journal.set_aside(before);
+    }
 }
 
 fn has_co_destroyed_umbra_host(
@@ -1148,9 +1228,21 @@ pub fn destroy_all(state: &mut GameState, objects: &[baylee_core::ids::ObjectId]
     if departures.len() > 1 {
         departures.sort_by_key(|&(id, _, _)| has_co_destroyed_umbra_host(state, id, objects));
     }
+    let plan = destroyed_instead::Plan::of(state, objects.iter().copied());
+    let before = state.journal.len();
     for (id, departure, regeneratable) in departures {
-        destroy_with(state, id, regeneratable, departure, true);
+        destroy_with_replacements(
+            state,
+            id,
+            regeneratable,
+            departure,
+            true,
+            Asks::Everything,
+            Some(&plan),
+        );
     }
+    // An Aura that saves its host here is one of those destroyed itself.
+    state.journal.reclaim(before, objects);
 }
 
 /// The world rule (CR 704.5k): "If two or more permanents have the
@@ -1302,7 +1394,7 @@ pub(crate) fn try_replace_game_loss(state: &mut GameState, player: PlayerId) -> 
             .then_some((fx.id, fx.controller, draw, set_life))
     });
     let Some((fx_id, controller, draw, set_life)) = found else {
-        return false;
+        return loss_instead::replace(state, player);
     };
     state.effects.remove_where(|fx| fx.id == fx_id);
     // Stunning Reversal (Battlebond release notes) replaces a loss by
@@ -1398,6 +1490,7 @@ fn leave(
     state
         .journal
         .record(GameEvent::PlayerLost { player, reason });
+    damage_clearing::forget_replacements_of(state, player);
     let owned: Vec<_> = state
         .arena
         .iter()

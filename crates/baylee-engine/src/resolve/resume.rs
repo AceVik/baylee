@@ -40,7 +40,10 @@ pub(super) fn resume_inner(
         }
         AwaitingOp::MeldPartner => {
             let spec = meld::MeldSpec::from_effect(res.effects[res.pc]).expect("meld instruction");
-            if let Some(pending) = meld::finish(state, res, chosen[0], spec) {
+            // None is a player who left at the question.
+            if let Some(&partner) = chosen.first()
+                && let Some(pending) = meld::finish(state, res, partner, spec)
+            {
                 return next_choice(state, res, since, pending);
             }
         }
@@ -2341,7 +2344,9 @@ pub(super) fn resume_inner(
         | AwaitingOp::RepeatProcess { .. }
         | AwaitingOp::PlayerMayPayDamageToYou { .. }
         | AwaitingOp::ConfirmCountedCost { .. }
+        | AwaitingOp::UnspentMana { .. }
         | AwaitingOp::ConfirmPriceTogether { .. }
+        | AwaitingOp::TappedMana { .. }
         | AwaitingOp::Endure { .. }
         | AwaitingOp::DemonstrateConfirm
         | AwaitingOp::DemonstrateOpponent
@@ -2502,8 +2507,12 @@ pub(super) fn resume_inner(
                 return run_fallback(state, res, std::slice::from_ref(effect));
             }
         }
-        AwaitingOp::PriceTogether { player, price } => {
-            return super::price_together::pay(state, res, player, price, chosen, since);
+        AwaitingOp::PriceTogether {
+            player,
+            price,
+            chosen: before,
+        } => {
+            return super::price_together::chose(state, res, player, price, before, chosen, since);
         }
         AwaitingOp::PlayerMayPayCost {
             on_payment,
@@ -2692,7 +2701,7 @@ pub(super) const fn payment_zone(
 /// [`commander_first`] for moves that are not the chosen cards themselves
 /// (the cards a choice leaves behind, every player's held pick), each with
 /// where it goes; `operation` is still re-entered with `chosen`.
-fn commander_first_moves(
+pub(super) fn commander_first_moves(
     state: &GameState,
     res: &mut Resolution,
     operation: impl FnOnce() -> AwaitingOp,

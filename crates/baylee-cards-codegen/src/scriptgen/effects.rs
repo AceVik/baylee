@@ -21046,6 +21046,20 @@ impl Tx<'_> {
             alike
         } else if matches!(head, "Remembered$Amount" | "Count$RememberedSize") {
             self.this_way_amount_for_filter(kind, None)?
+        } else if head == "PlayerCountRememberedController$Amount" {
+            if !matches!(
+                kind,
+                RememberedThisWay::Destroyed
+                    | RememberedThisWay::ExiledFromBattlefield
+                    | RememberedThisWay::ReturnedToHand
+            ) {
+                return None;
+            }
+            self.this_way_amount_for_filter(kind, None)?.replacen(
+                "Amount::ThisWay(",
+                "Amount::PlayersThisWay(",
+                1,
+            )
         } else if kind == RememberedThisWay::RevealedTopToHand
             && matches!(
                 head,
@@ -21135,6 +21149,18 @@ impl Tx<'_> {
         let targets_a_player =
             targets_here && target.as_deref() == Some("TargetSpec::Player(PlayerRel::Chosen)");
         let eff = match api {
+            "ChangeZone" => {
+                let search = sp
+                    .take("ChangeNum")
+                    .and_then(|raw| self.remembered_this_way_amount(&raw, kind))
+                    .filter(|(_, negative)| !negative)
+                    .and_then(|(count, _)| self.lane_faults_counted_search(sp, &count));
+                let Some(search) = search else {
+                    restore(chain);
+                    return None;
+                };
+                search
+            }
             "GainLife" => {
                 let Some(raw) = sp.take("LifeAmount") else {
                     restore(chain);

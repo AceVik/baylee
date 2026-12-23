@@ -6909,9 +6909,9 @@ pub enum Effect {
     /// is `TargetReq::exactly(TargetSpec::AnyPlayer, 2)`.
     TargetPlayersExchangeLifeTotals,
     // Lane "faults" (22.12.2026), appended to preserve replay identities.
-    /// A player may pay a price of several like objects at once, with life
-    /// beside it where the card asks for both: Bull Elephant's two Forests,
-    /// Tresserhorn's Lord's three creatures and 3 life.
+    /// A player may pay a price of several parts at once: Bull Elephant's two
+    /// Forests, Tresserhorn's Lord's three creatures and 3 life, "you may pay
+    /// {1} and discard a card. If you do, …".
     PlayerMayPayTogether(&'static PriceTogether),
     /// "Each player may …": every player named is asked in turn order, and
     /// nothing happens before the last one has answered (CR 101.4). Written
@@ -7475,6 +7475,20 @@ pub enum Effect {
         /// `UntilEndOfYourNextTurn` holds during that turn only.
         duration: crate::Duration,
     },
+    /// "Sacrifice this unless you pay its mana cost" (Disruption Aura,
+    /// Pendrell Flux): the tax of [`Effect::PlayerMayPayManaOr`] with the
+    /// mana cost the source has as this resolves. A source without one can't
+    /// be paid for (CR 118.6). Lane "faults".
+    PlayerMayPayItsManaCostOr {
+        /// Who decides.
+        player: PlayerRel,
+        /// What happens when they don't pay.
+        effect: &'static Effect,
+    },
+    /// "Sacrifice them": the permanents the delayed trigger resolving was made
+    /// about, as far as each is still that object and its controller's
+    /// (CR 603.7c, 701.21a), at once. Only the engine writes it. Lane "faults".
+    SacrificeDelayedObjects,
 }
 
 /// What [`Effect::Conjure`] brings into the game.
@@ -7789,14 +7803,13 @@ pub enum MoveCounterCount {
 pub struct PriceTogether {
     /// Who decides and pays.
     pub player: PlayerRel,
-    /// The objects paid and how many of them, each paid by this part, which
-    /// names an object; `None` where only `paid` and life make the price.
-    pub objects: Option<(&'static crate::CostPart, u8)>,
-    /// The life paid with them.
-    pub life: u8,
-    /// What happens once the price is paid; what else the card has the
-    /// player do as part of the price ("have target opponent draw three
-    /// cards") stands first in it.
+    /// Mana, life and what names an object or asks nothing. Equal parts side
+    /// by side are one question ("sacrifice three creatures").
+    pub cost: crate::Cost,
+    /// What happens once the price is paid. What else the card has the
+    /// player do as part of the price stands first in it ("have target
+    /// opponent draw three cards", "sacrifice this", "exile that card"); a
+    /// first effect that can no longer happen makes the price unpayable.
     pub paid: &'static [Effect],
     /// What happens when it is not.
     pub unpaid: &'static [Effect],

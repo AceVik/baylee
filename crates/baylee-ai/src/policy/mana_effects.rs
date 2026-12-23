@@ -9,6 +9,7 @@ use baylee_core::ids::ObjectId;
 use baylee_core::mana::{ManaColor, ManaCost};
 use baylee_core::types::TypeSet;
 use baylee_engine::choice::{CastModeKind, LegalActions};
+use baylee_engine::mana_rules::{Settled, produced_by};
 use baylee_view::{CardIdentity, PlayerView, PublicObject, StackItem};
 
 use super::{card_as_object, effects_self_harm, face, player_rel_hits_you};
@@ -175,6 +176,93 @@ pub(super) fn tap_destroys_or_locks(view: &PlayerView, object: &baylee_view::Pub
     false
 }
 
+/// What tapping `object` makes where something is produced instead
+/// (CR 106.12b: Contamination, Mana Reflection), as the engine works it out.
+/// A trigger's extra mana comes after it and stays what it is.
+fn tapped_instead(view: &PlayerView, object: &PublicObject, source: &mut Source) {
+    let agent = HeuristicAgent::new(crate::AIProfile::default());
+    let mut instead = Vec::new();
+    for perm in &view.battlefield {
+        for ability in active_abilities(perm) {
+            if let AbilityDef::Static(baylee_cards_dsl::StaticAbility {
+                filter,
+                modifier: baylee_cards_dsl::Modifier::TappedManaInstead(production),
+                ..
+            }) = ability
+                && agent.filter_matches(filter, view, object, ZoneRef::Battlefield, Some(perm.id))
+                    == Some(true)
+            {
+                instead.push(*production);
+            }
+        }
+    }
+    if instead.is_empty() {
+        return;
+    }
+    if source.bundle {
+        let mut mana = [0_u32; 6];
+        for color in &source.colors {
+            mana[color.index()] += 1;
+        }
+        match produced_by(&instead, mana) {
+            Settled::Mana(mana) => {
+                source.colors = ManaColor::ALL
+                    .into_iter()
+                    .flat_map(|color| {
+                        let amount = usize::try_from(mana[color.index()]).unwrap_or(0);
+                        std::iter::repeat_n(color, amount.min(usize::from(u8::MAX)))
+                    })
+                    .collect();
+                source.amount = u8::try_from(source.colors.len()).unwrap_or(u8::MAX);
+            }
+            Settled::Choice(options) => {
+                source.bundle = false;
+                (source.colors, source.amount) = as_choice(options);
+            }
+        }
+    } else {
+        (source.colors, source.amount) = chosen_instead(&instead, &source.colors, source.amount);
+    }
+    if let Some(dear) = &mut source.dear {
+        (dear.colors, dear.amount) = chosen_instead(&instead, &dear.colors, dear.amount);
+    }
+}
+
+/// A tap for `amount` mana of one of `colors`, once something is produced
+/// instead.
+pub(super) fn chosen_instead(
+    instead: &[baylee_cards_dsl::TappedProduction],
+    colors: &[ManaColor],
+    amount: u8,
+) -> (Vec<ManaColor>, u8) {
+    let mut made: Vec<(ManaColor, u32)> = Vec::new();
+    for color in colors {
+        let mut mana = [0_u32; 6];
+        mana[color.index()] = u32::from(amount);
+        let options = match produced_by(instead, mana) {
+            Settled::Choice(options) => options,
+            Settled::Mana(mana) => ManaColor::ALL
+                .into_iter()
+                .map(|color| (color, mana[color.index()]))
+                .filter(|(_, amount)| *amount > 0)
+                .collect(),
+        };
+        for option in options {
+            if !made.iter().any(|(color, _)| *color == option.0) {
+                made.push(option);
+            }
+        }
+    }
+    as_choice(made)
+}
+
+/// One of these: the least amount of them, which no plan can over-count.
+fn as_choice(options: Vec<(ManaColor, u32)>) -> (Vec<ManaColor>, u8) {
+    let least = options.iter().map(|(_, amount)| *amount).min().unwrap_or(0);
+    let colors = options.into_iter().map(|(color, _)| color).collect();
+    (colors, u8::try_from(least).unwrap_or(u8::MAX))
+}
+
 /// Applies bonus mana from triggered mana abilities (CR 605.1b: Wild Growth,
 /// Mana Flare, Vernal Bloom, Gauntlet of Might) when tapping `object`.
 #[allow(clippy::too_many_lines)]
@@ -186,6 +274,7 @@ pub(crate) fn apply_triggered_mana_bonus(
     if source.colors.is_empty() && source.dear.is_none() {
         return;
     }
+    tapped_instead(view, object, source);
     let add_fixed_color = |source: &mut Source, color: ManaColor, count: u8| {
         if count == 0 {
             return;

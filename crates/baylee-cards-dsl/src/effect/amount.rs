@@ -835,6 +835,12 @@ pub enum Amount {
     /// Councillors), every player having one graveyard. Appended to preserve
     /// replay identities.
     PlayersWho(super::PlayerRel, crate::DefenderIs),
+    // Lane "faults".
+    /// How many players have a part in [`Self::ThisWay`]: "for each player
+    /// who controlled a permanent destroyed this way" (*Shai-Hulud*). Whose
+    /// part it is, is what [`Self::ThisWayBy`] says. Appended to preserve
+    /// replay identities.
+    PlayersThisWay(ThisWay),
 }
 
 /// The kinds of subtype [`Amount::SubtypesAmong`] counts (CR 205.3).

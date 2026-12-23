@@ -29,8 +29,12 @@ card!(
         Effect::draw(2),
         Effect::PlayerMayPayTogether(&PriceTogether {
             player: PlayerRel::You,
-            objects: Some((&CostPart::ExileFromGraveyard(&NAMESAKE), 4)),
-            life: 0,
+            cost: cost!(
+                ExileFromGraveyard(&NAMESAKE),
+                ExileFromGraveyard(&NAMESAKE),
+                ExileFromGraveyard(&NAMESAKE),
+                ExileFromGraveyard(&NAMESAKE)
+            ),
             paid: &[
                 Effect::ExileSource,
                 Effect::SearchLibrary {

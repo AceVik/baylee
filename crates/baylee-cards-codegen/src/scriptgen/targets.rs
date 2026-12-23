@@ -1510,6 +1510,14 @@ impl Tx<'_> {
             "sharesNameWith ExiledWith" | "sharesNameWith Imprinted" => {
                 "Filter::SameNameAsLinkedExile".to_string()
             }
+            atom if Self::lane_faults_same_name(atom).is_some() => {
+                Self::lane_faults_same_name(atom).expect("checked")
+            }
+            // "With the same name as that spell": the event's object, which
+            // is what the reference is while the ability has no target.
+            "sharesNameWith TriggeredCard" if self.trigger_mode.as_deref() == Some("SpellCast") => {
+                "Filter::SharesNameWithReference".to_string()
+            }
             "sharesNameWith Remembered.ExiledWithSource"
                 if self.capture_scope.is_none()
                     && self.wave30a_can_claim_linked_exile_remembered() =>
@@ -1874,8 +1882,13 @@ impl Tx<'_> {
 
     #[allow(clippy::too_many_lines)]
     fn filter_expr_in_zone_inner(&self, valid: &str, card_zone: bool) -> Option<String> {
+        const EXILED_WITH_THIS: &str = "sharesNameWith ValidExile Card.ExiledWithSource";
         if let Some((which, named)) = valid.split_once("+sharesNameWith Valid ") {
             return self.lane_faults_shares_a_name(which, named, card_zone);
+        }
+        if valid.contains(EXILED_WITH_THIS) {
+            let said = valid.replace(EXILED_WITH_THIS, "sharesNameWith ExiledWith");
+            return self.filter_expr_in_zone_inner(&said, card_zone);
         }
         let raw_alts: Vec<&str> = valid.split(',').collect();
         let mut alternatives = Vec::new();
@@ -2649,7 +2662,14 @@ impl Tx<'_> {
             // who cast it, read off the cast (CR 112.2: the player who put
             // it on the stack). Not "each opponent", which is what the
             // hand-written cards had said (Rhystic Study).
-            "TriggeredActivator" if trigger == Some("SpellCast") => "PlayerRel::EventPlayer",
+            "TriggeredActivator"
+                if matches!(
+                    trigger,
+                    Some("SpellCast" | "AbilityCast" | "LoyaltyAbilityActivated")
+                ) =>
+            {
+                "PlayerRel::EventPlayer"
+            }
             // Whoever helped to pay for it (`lane_mixed2_helped_spell_trigger`).
             "TriggeredSpellAbility>ManaSpender.Other" if trigger == Some("SpellCastWithHelp") => {
                 "PlayerRel::EventPlayer"

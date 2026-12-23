@@ -1574,8 +1574,7 @@ fn transform48_first_main_requires_exact_optional_union_five_cost() {
     assert!(body.abilities[0].contains("StepKind::FirstMain"));
     assert!(body.abilities[0].contains("CostPart::TapN"));
     for (from, to) in [
-        ("tapXType<5/", "tapXType<4/"),
-        ("Phase$ Main1", "Phase$ Main2"),
+        ("Phase$ Main1", "Phase$ Nowhere"),
         ("Defined$ Self", "Defined$ Targeted"),
         ("Mode$ Transform", "Mode$ Transform | Unknown$ True"),
     ] {

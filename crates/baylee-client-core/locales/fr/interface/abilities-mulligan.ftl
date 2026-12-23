@@ -60,6 +60,9 @@ CommanderInsteadOfLibrary = Votre commander devrait aller dans votre bibliothèq
 UseRegenerationShield = Utiliser un bouclier de régénération ? Non utilise la régénération du permanent et conserve le bouclier.
 UseShieldCounter = Utiliser un marqueur « bouclier » au lieu de régénérer ?
 UseDamageClearingReplacement = Remplacer la destruction en retirant toutes les blessures marquées ? Non utilise un autre remplacement applicable.
+ReplaceDestructionBy = Remplacer la destruction par ce que fait { $card } ? Non utilise un autre remplacement applicable.
+UnspentManaBy = Transformer le mana non dépensé comme le dit { $card } au lieu de le perdre ? Non utilise l’autre effet.
+AttackInstead = Qu’attaque-t-elle ? Choisissez l’un d’eux, ou aucun pour attaquer le joueur.
 ApplyAdditionalCountersNext =
     Appliquer ensuite { $count } { $count ->
         [one] marqueur supplémentaire

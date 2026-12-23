@@ -233,7 +233,152 @@ fn sync_state_remembered(state: &mut GameState, res: &Resolution) {
     };
 }
 
-#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+/// What every one of some instructions does, where they do one thing only.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Deed {
+    Destruction,
+    Damage,
+}
+
+/// "Destroyed this way" and "dealt damage this way" name what the
+/// instruction did, not what came of it: a creature whose damage a shield
+/// turned into counters was not dealt damage.
+fn deed(effects: &[Effect]) -> Option<Deed> {
+    let mut all = effects.iter().map(|effect| match effect {
+        Effect::Destroy { .. }
+        | Effect::DestroyTargetSlots { .. }
+        | Effect::DestroyAll { .. }
+        | Effect::DestroyAllOf { .. }
+        | Effect::DestroyAllWithManaValue { .. }
+        | Effect::DestroyRandom { .. }
+        | Effect::DestroyTargetAndSameName { .. }
+        | Effect::DestroyAllAttachedToTarget { .. } => Some(Deed::Destruction),
+        Effect::DealDamage { .. }
+        | Effect::DealDamageEach { .. }
+        | Effect::DealDamageDivided { .. }
+        | Effect::EventObjectDealsDamage { .. }
+        | Effect::EventObjectDealsDamageEach { .. }
+        | Effect::EventObjectDealsDamageEqualToPower { .. } => Some(Deed::Damage),
+        Effect::WithSecondTarget(inner)
+        | Effect::WithThirdTarget(inner)
+        | Effect::WithAllTargets(inner)
+        | Effect::Sequence(inner)
+        | Effect::ForEachTarget { effects: inner }
+        | Effect::ForEachMatching { effects: inner, .. } => deed(inner),
+        _ => None,
+    });
+    let first = all.next()??;
+    all.all(|other| other == Some(first)).then_some(first)
+}
+
+/// What the captured instructions did, read from the journal: the first kind
+/// of change that happened at all, or the one kind they can make.
+fn captured_ids(
+    state: &GameState,
+    res: &Resolution,
+    since_seq: u64,
+    first: &[Effect],
+) -> Vec<ObjectId> {
+    // COMPAT(rules_revision 6): below it what a rule moved beside the
+    // instruction counted ([`crate::event::JournalEntry::aside`] is never
+    // set there), and so did whatever changed where nothing was destroyed or
+    // dealt damage.
+    let only = (state.rules_revision >= 6).then(|| deed(first)).flatten();
+    let entries = || {
+        state.journal.entries().iter().filter(|entry| {
+            entry.seq > since_seq && !entry.aside && !state.linked_returns.contains(&entry.seq)
+        })
+    };
+    let mut ids: Vec<ObjectId> = Vec::new();
+    if only != Some(Deed::Damage) {
+        for entry in entries() {
+            let GameEvent::ZoneChanged {
+                object,
+                from,
+                cause,
+                ..
+            } = entry.event
+            else {
+                continue;
+            };
+            let counts = match only {
+                Some(_) => from == Zone::Battlefield && matches!(cause, Cause::Destroy),
+                None => matches!(
+                    cause,
+                    Cause::Effect | Cause::Destroy | Cause::Spell | Cause::Ability
+                ),
+            };
+            if counts {
+                push_unique(&mut ids, object);
+            }
+        }
+        if only.is_some() {
+            return ids;
+        }
+    }
+    if only.is_none() {
+        if ids.is_empty() {
+            for entry in entries() {
+                if let GameEvent::Revealed { cards, .. } = &entry.event {
+                    for &card in cards {
+                        push_unique(&mut ids, card);
+                    }
+                }
+            }
+        }
+        if ids.is_empty() {
+            for entry in entries() {
+                if let GameEvent::ControllerChanged { object, .. } = entry.event {
+                    push_unique(&mut ids, object);
+                }
+            }
+        }
+    }
+    if ids.is_empty() {
+        for entry in entries() {
+            if let GameEvent::DamageDealt {
+                target: DamageTarget::Object(object),
+                amount,
+                ..
+            } = entry.event
+                && amount > 0
+            {
+                push_unique(&mut ids, object);
+            }
+        }
+    }
+    if only.is_some() {
+        return ids;
+    }
+    if ids.is_empty() {
+        for entry in entries() {
+            if let GameEvent::ObjectTapped { object, cause } = entry.event
+                && matches!(cause, Cause::Effect | Cause::Spell | Cause::Ability)
+            {
+                push_unique(&mut ids, object);
+            }
+        }
+    }
+    if ids.is_empty() {
+        for entry in entries() {
+            if let GameEvent::CounterChanged {
+                object, old, new, ..
+            } = entry.event
+                && new > old
+            {
+                push_unique(&mut ids, object);
+            }
+        }
+    }
+    if ids.is_empty() {
+        for &r in &res.subject.found {
+            push_unique(&mut ids, r.object);
+        }
+    }
+    ids
+}
+
+#[allow(clippy::too_many_arguments)]
 fn harvest_captured(
     state: &mut GameState,
     res: &mut Resolution,
@@ -244,6 +389,7 @@ fn harvest_captured(
     initial_remembered_players_len: usize,
     explicit_empty: bool,
     saved_found: Vec<DamageSourceRef>,
+    first: &[Effect],
 ) -> (Arc<[RememberedObject]>, smallvec::SmallVec<[PlayerId; 4]>) {
     state.refresh_characteristics();
     let mut ids: Vec<ObjectId> = Vec::new();
@@ -259,71 +405,7 @@ fn harvest_captured(
     }
 
     if explicit_ids.is_empty() && !explicit_empty {
-        for entry in state.journal.entries().iter().filter(|e| e.seq > since_seq) {
-            if let GameEvent::ZoneChanged { object, cause, .. } = entry.event
-                && matches!(
-                    cause,
-                    Cause::Effect | Cause::Destroy | Cause::Spell | Cause::Ability
-                )
-                && !state.linked_returns.contains(&entry.seq)
-            {
-                push_unique(&mut ids, object);
-            }
-        }
-        if ids.is_empty() {
-            for entry in state.journal.entries().iter().filter(|e| e.seq > since_seq) {
-                if let GameEvent::Revealed { cards, .. } = &entry.event {
-                    for &card in cards {
-                        push_unique(&mut ids, card);
-                    }
-                }
-            }
-        }
-        if ids.is_empty() {
-            for entry in state.journal.entries().iter().filter(|e| e.seq > since_seq) {
-                if let GameEvent::ControllerChanged { object, .. } = entry.event {
-                    push_unique(&mut ids, object);
-                }
-            }
-        }
-        if ids.is_empty() {
-            for entry in state.journal.entries().iter().filter(|e| e.seq > since_seq) {
-                if let GameEvent::DamageDealt {
-                    target: DamageTarget::Object(object),
-                    amount,
-                    ..
-                } = entry.event
-                    && amount > 0
-                {
-                    push_unique(&mut ids, object);
-                }
-            }
-        }
-        if ids.is_empty() {
-            for entry in state.journal.entries().iter().filter(|e| e.seq > since_seq) {
-                if let GameEvent::ObjectTapped { object, cause } = entry.event
-                    && matches!(cause, Cause::Effect | Cause::Spell | Cause::Ability)
-                {
-                    push_unique(&mut ids, object);
-                }
-            }
-        }
-        if ids.is_empty() {
-            for entry in state.journal.entries().iter().filter(|e| e.seq > since_seq) {
-                if let GameEvent::CounterChanged {
-                    object, old, new, ..
-                } = entry.event
-                    && new > old
-                {
-                    push_unique(&mut ids, object);
-                }
-            }
-        }
-        if ids.is_empty() {
-            for &r in &res.subject.found {
-                push_unique(&mut ids, r.object);
-            }
-        }
+        ids = captured_ids(state, res, since_seq, first);
     } else {
         let awaited: Vec<ObjectId> = res
             .subject
@@ -462,6 +544,7 @@ pub(super) fn exec_capture_affected(
                 initial_remembered_players_len,
                 explicit_empty,
                 saved_found,
+                first,
             );
             res.subject.remembered_objects = Some(captured);
             res.subject.remembered_players = captured_players;

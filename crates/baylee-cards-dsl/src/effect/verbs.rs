@@ -662,8 +662,7 @@ impl Effect {
         match self {
             Effect::PlayerMayPayTogether(crate::effect::PriceTogether {
                 player: _,
-                objects: _,
-                life: _,
+                cost: _,
                 paid,
                 unpaid,
             }) => (paid, unpaid),
@@ -1080,6 +1079,7 @@ impl Effect {
                 cost: _,
                 effect,
             }
+            | Effect::PlayerMayPayItsManaCostOr { player: _, effect }
             | Effect::PlayerMaySacrificeNOr {
                 player: _,
                 filter: _,
@@ -1340,6 +1340,7 @@ impl Effect {
             | Effect::ChoosePlayerFrom { .. }
             | Effect::ChoosePlayerAtRandom { .. }
             | Effect::CantBeBlockedByPlayerThisTurn { .. }
+            | Effect::CantAttackPlayer { .. }
             | Effect::ReturnAllOwnedToHand { .. }
             | Effect::DestroyAllExceptChosen { .. }
             | Effect::PutAnyFromHandOnBottom
@@ -1471,7 +1472,6 @@ impl Effect {
             | Effect::CreateToken { .. }
             | Effect::CreateTokensFor { .. }
             | Effect::CantAttackYouNextTurn { .. }
-            | Effect::CantAttackPlayer { .. }
             | Effect::DealDamageToMatchingTargets { .. }
             | Effect::RandomGraveyardToHand { .. }
             | Effect::MoveCounter { .. }
@@ -1716,6 +1716,7 @@ impl Effect {
             | Effect::Demonstrate
             | Effect::Ripple(_)
             | Effect::ReturnDelayedExileToGraveyard
+            | Effect::SacrificeDelayedObjects
             | Effect::ReturnDelayedObjectsToBattlefield { .. }
             | Effect::GrantActivatedAbilitiesWhenTargetCast { .. }
             | Effect::PlayersChooseMode(_)

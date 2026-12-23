@@ -680,7 +680,8 @@ impl Tx<'_> {
             Some("Opponent" | "Player.Opponent") => "PlayerRel::EachOpponent",
             Some(other) => return self.deny(format!("an `AbilityCast` trigger by `{other}`")),
         };
-        let valid_sa = p.take("ValidSA");
+        let mut valid_sa = p.take("ValidSA");
+        let (who, removed) = super::lane_faults::loyalty_words(&mut valid_sa, who);
         let is_loyalty = valid_sa.as_deref() == Some("Activated.Loyalty");
         let (tap_cost, mana_ability) = match valid_sa.as_deref() {
             None | Some("SpellAbility" | "Activated" | "Activated.Loyalty") => ("None", "None"),
@@ -714,7 +715,11 @@ impl Tx<'_> {
                 format!("&{}", self.body.filter_static("TRIGGER", &expr))
             }
         };
-        if is_loyalty {
+        if let Some(removed) = removed {
+            Some(format!(
+                "Trigger::LoyaltyAbilityActivatedFor {{ filter: {filter}, who: {who}, removed: {removed} }}"
+            ))
+        } else if is_loyalty {
             Some(format!(
                 "Trigger::LoyaltyAbilityActivated {{ filter: {filter}, who: {who} }}"
             ))
@@ -876,6 +881,7 @@ impl Tx<'_> {
     /// `CombatDamage$ False` is "noncombat damage", its own sentence and
     /// never "any damage": a recipient whose noncombat trigger the DSL does
     /// not have is refused, not widened.
+    #[allow(clippy::too_many_lines)] // one arm per recipient
     pub(super) fn damage_trigger(&mut self, p: &mut Params, once: bool) -> Option<String> {
         let target = p.take("ValidTarget");
         let source = p.take("ValidSource");
@@ -923,6 +929,10 @@ impl Tx<'_> {
         }
         let combat = damage == DamageHeard::Combat;
         match (target, combat) {
+            // The card says "an opponent", its script does not (Kediss).
+            (Some("Player"), true) if self.lane_faults_only_an_opponent() => {
+                Some(format!("Trigger::DealsCombatDamageToOpponent({filter})"))
+            }
             (Some("Player"), true) => Some(format!("Trigger::DealsCombatDamageToPlayer({filter})")),
             (Some("Player,Planeswalker" | "Planeswalker,Player"), true) => Some(format!(
                 "Trigger::DealsCombatDamageToPlayerOrPlaneswalker({filter})"
@@ -3460,24 +3470,27 @@ impl Tx<'_> {
         // the `MayDo` rather than sitting inside it, which would ask twice.
         // Generic mana only: a coloured price or a non-mana cost is another
         // payment the effect cannot take, and stays unclaimed.
-        let (body, price) =
-            if may_decider.is_some() || self.wave29c_is_sac_dependent_ab_dig_until(&body) {
-                (body, None)
-            } else {
-                let prev_dies_self = std::mem::replace(
-                    &mut self.is_dies_self_trigger,
-                    trigger == "Trigger::Dies(&Filter::This)",
-                );
-                self.is_own_burial_trigger = trigger.starts_with("Trigger::PutIntoGraveyard ")
-                    && trigger.contains("&Filter::This");
-                let parsed = self.optional_trigger_price(&body);
-                self.is_dies_self_trigger = prev_dies_self;
-                self.is_own_burial_trigger = false;
-                match parsed {
-                    Some((stripped, price)) => (stripped, Some(price)),
-                    None => (body, None),
-                }
-            };
+        let (body, price) = if may_decider.is_some()
+            || self.wave29c_is_sac_dependent_ab_dig_until(&body)
+        {
+            (body, None)
+        } else {
+            let prev_dies_self = std::mem::replace(
+                &mut self.is_dies_self_trigger,
+                trigger == "Trigger::Dies(&Filter::This)",
+            );
+            self.is_own_burial_trigger = trigger.starts_with("Trigger::PutIntoGraveyard ")
+                && trigger.contains("&Filter::This");
+            self.damage_trigger_binds_source = Self::wave28b_trigger_binds_damage_source(&trigger);
+            let parsed = self.optional_trigger_price(&body);
+            self.damage_trigger_binds_source = false;
+            self.is_dies_self_trigger = prev_dies_self;
+            self.is_own_burial_trigger = false;
+            match parsed {
+                Some((stripped, price)) => (stripped, Some(price)),
+                None => (body, None),
+            }
+        };
         let (body, mandatory_sac_self) = if !may && price.is_none() && may_decider.is_none() {
             match Self::strip_mandatory_sac_self_trigger(&body) {
                 Some(stripped) => (stripped, true),
@@ -3590,7 +3603,7 @@ impl Tx<'_> {
             &price,
             Some(OptionalTriggerPrice::CostPart(p))
                 if p.starts_with("Sacrifice(") && p != "Sacrifice(&Filter::This)"
-        );
+        ) || matches!(&price, Some(OptionalTriggerPrice::Together(p)) if p.sacrifices_the_event());
         self.cost_discards_single_for_cost = matches!(
             &price,
             Some(OptionalTriggerPrice::CostPart(p)) if p.starts_with("Discard(")

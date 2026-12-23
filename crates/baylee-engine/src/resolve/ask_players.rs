@@ -85,6 +85,7 @@ pub(super) fn scry(
     if raw == 0 {
         return None;
     }
+    let raw = state.scries_instead(player, raw)?;
     let count = u8::try_from(raw).unwrap_or(u8::MAX);
     let looked: Vec<ObjectId> = state
         .zones

@@ -598,6 +598,38 @@ that is no more is known as it last was (CR 608.2h, `PlayerRel::OwnerOfEvent`:
 Dead Man's Chest). Below it the sentence was about the card before it
 entered (it joined no attack, and dealt damage without what an anthem gives it),
 and found no owner.
+A cost that puts a counter on what can't have one cannot be paid (CR 118.3);
+below it the cost was paid with nothing. "Sacrifice this" is only the permanent
+the ability came from (CR 400.7) and no question; below it one `ChooseCards`
+offered it, and the card that had left and come back as well.
+Several targets of one instruction are destroyed at once (CR 608.2f), and
+several replacements of one destruction, umbra armor among them, are chosen
+among by the permanent's controller (CR 616.1): one
+`YesNoPrompt::UseDamageClearingReplacement` each, whose `source` names the card
+that would do it (no source: the effect that only removes the damage). Below it
+the targets went one by one and the order was fixed.
+"Destroyed this way" and what an instruction remembers count what it did itself
+(`event::JournalEntry::aside`); below it the return of a card a departed
+permanent held in exile and the Aura destroyed by umbra armor counted too. Tokens
+their maker sacrifices "at the beginning of the next end step" or "at end of
+combat" go by one delayed trigger about all of them (CR 603.7,
+`state::later_sacrifice`), and an ability about who dealt damage to a creature
+that died means that creature though its card came back (CR 400.7); below it the
+tokens went as the step began, and nothing had damaged the creature. What
+is produced instead of a tap's mana applies to all the ability makes, each
+effect once and in the player's order (CR 106.12b, 616.1,
+`resolve::tapped_mana`), and no cost is refused for what the sources' own words
+say while such an effect applies; below it each type was replaced as it came,
+in the order the effects began. The order is asked as a color
+(`Pending::ChooseColor`), and only where it decides one.
+Where several effects say what unspent mana becomes instead of being lost, its
+player chooses (CR 616.1): one `YesNoPrompt::MayDo` each, whose `source` is the
+card's `AbilityRef::UNSPENT_MANA` handle; no is the other effect. It is asked at
+the end of a step, before the step ends, and of every player an effect empties.
+Below revision 6 nobody is asked and the effect that began first applies.
+A question the state asks and no spell or ability (these, and the order of
+counters) is asked again from the board a leaving player left behind; below
+revision 6 one that was another player's stood as it was.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,

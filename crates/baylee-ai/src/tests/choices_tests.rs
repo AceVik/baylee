@@ -993,10 +993,23 @@ fn damage_clearing_preserves_competing_shield_and_regeneration_resources() {
         source: None,
         prompt: YesNoPrompt::UseDamageClearingReplacement { permanent: obj(7) },
     };
+    let armor = Pending::YesNo {
+        player: v.seat,
+        source: Some(baylee_core::ids::AbilityRef::new(
+            baylee_core::ids::CardIndex::new(3),
+            baylee_core::ids::AbilityRef::SYNTHETIC,
+        )),
+        prompt: YesNoPrompt::UseDamageClearingReplacement { permanent: obj(7) },
+    };
     for (_, profile) in AIProfile::NAMED {
         assert_eq!(
             HeuristicAgent::new(profile).act(&v, &pending),
             PlayerAction::YesNo(true)
+        );
+        assert_eq!(
+            HeuristicAgent::new(profile).act(&v, &armor),
+            PlayerAction::YesNo(false),
+            "an Aura or counters are not given up while something else saves it"
         );
     }
 }

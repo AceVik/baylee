@@ -79,6 +79,10 @@ mod lane_effects2;
 mod lane_effects2_faced;
 mod lane_effects2_hand;
 mod lane_faults;
+mod lane_faults_damage;
+mod lane_faults_deeds;
+mod lane_faults_prices;
+mod lane_faults_this_way;
 mod lane_filter;
 mod lane_filters;
 mod lane_mixed2;
@@ -580,6 +584,9 @@ enum Price {
     /// Several like objects, life, or cards another player draws, paid
     /// together: `PlayerMayPayTogether` (lane "faults").
     Together(lane_faults::Together),
+    /// The mana cost of the source itself: `PlayerMayPayItsManaCostOr` (lane
+    /// "faults").
+    ItsManaCost,
 }
 
 /// Which side of a block a `T:Mode$ AttackerBlockedByCreature` line puts

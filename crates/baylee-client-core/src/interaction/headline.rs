@@ -288,6 +288,9 @@ impl Prompt {
                 u32::from(*max),
             ),
             Self::TakePile(used) => pile_line(lang, *used, statics),
+            Self::ReplaceDestruction { card } => Phrase::ReplaceDestructionBy.fill(lang, &[card]),
+            Self::UnspentMana { card } => Phrase::UnspentManaBy.fill(lang, &[card]),
+            Self::AttackInstead => Phrase::AttackInstead.text(lang).to_string(),
             Self::YesNo { question, whose } => yes_no_line(lang, *question, *whose, statics, &name),
             Self::GameOver => Phrase::TheGameIsOver.text(lang).to_string(),
         }

@@ -56,23 +56,36 @@ impl GameState {
             return;
         };
         let owner = self.object(card).map_or(player, |o| o.owner);
-        if let Some(object) = self.object_mut(card) {
-            object.riders.push(Rider::Linked {
-                host: host.object,
-                until: None,
-            });
-            object.riders.push(Rider::ExiledWith {
-                host: host.object,
-                version: u16::try_from(host.version).unwrap_or(u16::MAX),
-            });
-        }
+        let acquisition = self
+            .object(source)
+            .map_or(0, crate::object::GameObject::rules_acquisition);
         let _ = self.move_object(
             card,
             ZoneLocation::Exile(owner),
             ZonePosition::Top,
             Cause::Effect,
         );
-        if self.object(card).is_some_and(|o| o.zone == Zone::Exile) {
+        if let Some(object) = self
+            .object_mut(card)
+            .filter(|object| object.zone == Zone::Exile)
+        {
+            for rider in [
+                Rider::Linked {
+                    host: host.object,
+                    until: None,
+                },
+                Rider::ExiledWith {
+                    host: host.object,
+                    version: u16::try_from(host.version).unwrap_or(u16::MAX),
+                },
+                Rider::LinkedExile {
+                    source: host,
+                    acquisition,
+                },
+            ] {
+                object.riders.push(rider);
+            }
+            self.remember_link(card, host);
             self.blank_exiled_card(card);
             self.invalidate_projections();
         }
