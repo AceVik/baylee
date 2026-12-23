@@ -166,6 +166,71 @@ fn mask_unavailable_sources_and_misaligned_candidates() -> Result<()> {
     Ok(())
 }
 
+#[test]
+fn grouped_vanguards_require_agreement_from_both_members() -> Result<()> {
+    use baylee_train::features4::pack_object_id;
+    use baylee_view::ObjectStatus;
+
+    let (_, mut preset) = opening_preset(&[
+        "24 Forest".into(),
+        "17 Grizzly Bears".into(),
+        "17 Cylian Elf".into(),
+        "2 Elvish Vanguard".into(),
+    ]);
+    setup(&mut preset);
+    let seat = &mut preset.seats[0];
+    for _ in 0..2 {
+        let index = seat
+            .deck
+            .iter()
+            .position(|c| c.card == ELVISH_VANGUARD)
+            .context("missing registered Vanguard")?;
+        seat.starting_battlefield.push(seat.deck.remove(index));
+    }
+    let mut game = Session::new(&preset).context("grouped partners")?;
+    ensure!(game.take_over(PILOT));
+    tap_forests(&mut game, PILOT, |_| Ok(()))?;
+    let (pending, mut view) = game
+        .view_for_with_announcement_context(PILOT)
+        .context("spell choice")?;
+    let state = encode_state11(&view, Some(&pending), None, &[None, None]);
+    let menu = encode_candidates11(&state, &view, &pending);
+    let casts = locate(&pending, &view, &state, &menu)?;
+    let ids: Vec<_> = view
+        .battlefield
+        .iter()
+        .filter(|o| o.card.is_some_and(|c| c.index == ELVISH_VANGUARD))
+        .map(|o| o.id)
+        .collect();
+    assert_eq!(ids.len(), 2);
+    let partner = state.find_entity(ids[0]).context("partner row")?;
+    assert_eq!(state.find_entity(ids[1]), Some(partner));
+    let members = &state.entity_group_members[partner];
+    assert_eq!(members.len(), 2);
+    let links = relations::links(&view, &pending, &state, &menu);
+    assert_eq!(links.len(), 2);
+    for (index, cast) in casts.iter().enumerate() {
+        assert!(links.contains(&relations::Link {
+            candidate: cast.candidate,
+            partner,
+            copies: 2,
+            shared_type: index == 1,
+            entry_counter: Some(index == 1),
+        }));
+    }
+
+    // Keep the original grouping. Re-encoding would split the two objects
+    // and no longer test whether the non-representative member is checked.
+    let second = view
+        .battlefield
+        .iter_mut()
+        .find(|obj| pack_object_id(obj.id) == members[1])
+        .context("second Vanguard")?;
+    second.status = ObjectStatus::NO_ABILITIES;
+    assert!(relations::links(&view, &pending, &state, &menu).is_empty());
+    Ok(())
+}
+
 pub(in crate::matches::plan_probe::frozen) fn positions()
 -> impl Iterator<Item = (&'static str, CardIndex, (Plan, GamePreset))> {
     [
