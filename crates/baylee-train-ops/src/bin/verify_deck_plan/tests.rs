@@ -72,3 +72,118 @@ fn a_foreign_signal_or_a_corrupted_seal_is_rejected() {
     game["plan_probe"]["trace"]["sha256"] = json!("d".repeat(64));
     assert!(check_file(Cursor::new(&data), &header, &game, &[[0.; 4]]).is_err());
 }
+
+fn seal(receipt: &mut Value) {
+    let hash = fingerprint(&json!([
+        "deck_plan_frames_v1",
+        receipt["sha256"],
+        receipt["exact_record_sha256"],
+        receipt["e11_bindings"]["rows"]
+    ]))
+    .unwrap();
+    receipt["e11_bindings"]["sha256"] = json!(hash);
+}
+
+fn frames() -> (String, Value, Value) {
+    let (mut lines, header, mut game) = fixture();
+    // Whitespace is part of the row hash. Only the final LF is excluded.
+    lines[1].insert(0, ' ');
+    let data = lines.concat();
+    let mut rows = Vec::new();
+    for (i, seq) in [1, 4].into_iter().enumerate() {
+        let line = lines[i + 1].strip_suffix('\n').unwrap();
+        rows.push(json!({
+            "kind":"converted", "ordinal":i, "decision_seq":seq, "seat":0,
+            "row_sha256":hex(&Sha256::digest(line.as_bytes())),
+            "input_n":4 + i * 4, "seat_input":i * 3, "step_cursor":2 + i * 5,
+            "frame_sha256":"a".repeat(64)
+        }));
+    }
+    let receipt = &mut game["plan_probe"]["trace"];
+    receipt["sha256"] = json!(hex(&Sha256::digest(data.as_bytes())));
+    receipt["exact_record_sha256"] = json!("d".repeat(64));
+    receipt["replayed_e11_rows"] = json!({"converted":2,"trigger_orders":0,"single_groups":0});
+    receipt["e11_bindings"] = json!({"schema":"deck_plan_frames_v1","rows":rows});
+    seal(receipt);
+    (data, header, game)
+}
+
+#[test]
+fn frame_binding_rejects_replaced_or_unordered_rows_even_when_resealed() {
+    let (data, header, game) = frames();
+    let check = |g: &Value| check_file(Cursor::new(&data), &header, g, &[[0.; 4]]);
+    assert_eq!(check(&game).unwrap(), 2);
+    for (key, wrong) in [
+        ("input_n", json!(4)),
+        ("seat_input", json!(0)),
+        ("step_cursor", json!(1)),
+        ("step_cursor", json!(u64::MAX)),
+        ("kind", json!("unknown")),
+        ("ordinal", json!(0)),
+        ("decision_seq", json!(1)),
+        ("seat", json!(1)),
+        ("row_sha256", json!("a".repeat(64))),
+        ("frame_sha256", json!("torn")),
+        ("extra", Value::Null),
+    ] {
+        let mut modified = game.clone();
+        let receipt = &mut modified["plan_probe"]["trace"];
+        receipt["e11_bindings"]["rows"][1][key] = wrong;
+        seal(receipt);
+        assert!(check(&modified).is_err(), "{key}");
+    }
+    for len in [1, 3] {
+        let mut modified = game.clone();
+        let receipt = &mut modified["plan_probe"]["trace"];
+        receipt["e11_bindings"]["rows"]
+            .as_array_mut()
+            .unwrap()
+            .resize(len, Value::Null);
+        seal(receipt);
+        assert!(check(&modified).is_err());
+    }
+}
+
+#[test]
+fn input_only_bindings_have_no_frame_fields_and_match_each_count() {
+    let (data, header, mut game) = frames();
+    let check = |g: &Value| check_file(Cursor::new(&data), &header, g, &[[0.; 4]]);
+    let receipt = &mut game["plan_probe"]["trace"];
+    for (i, kind) in ["single_group", "trigger_order"].into_iter().enumerate() {
+        let row = &mut receipt["e11_bindings"]["rows"][i];
+        row["kind"] = json!(kind);
+        for field in ["input_n", "seat_input", "step_cursor", "frame_sha256"] {
+            row.as_object_mut().unwrap().remove(field);
+        }
+    }
+    seal(receipt);
+    assert!(check(&game).is_err());
+    game["plan_probe"]["trace"]["replayed_e11_rows"] =
+        json!({"converted":0,"trigger_orders":1,"single_groups":1});
+    assert_eq!(check(&game).unwrap(), 2);
+    let receipt = &mut game["plan_probe"]["trace"];
+    receipt["e11_bindings"]["rows"][0]["input_n"] = Value::Null;
+    seal(receipt);
+    assert!(check(&game).is_err());
+}
+
+#[test]
+fn frame_receipts_are_bound_to_one_record_and_required_consistently() -> Result<()> {
+    let (data, header, mut game) = frames();
+    let mut evidence = Evidence::default();
+    let receipt = &mut game["plan_probe"]["trace"];
+    evidence.add(receipt, 2, &json!(11), false)?;
+    assert!(evidence.mode == Some(Mode::Frames));
+    let mut legacy = receipt.clone();
+    legacy.as_object_mut().unwrap().remove("e11_bindings");
+    assert!(evidence.add(&legacy, 2, &json!(11), false).is_err());
+    let mut older = Evidence::default();
+    older.add(&legacy, 2, &json!(11), true)?;
+    assert!(older.mode == Some(Mode::Replay));
+    assert!(older.add(receipt, 2, &json!(11), false).is_err());
+    receipt["exact_record_sha256"] = json!("f".repeat(64));
+    assert!(check_file(Cursor::new(&data), &header, &game, &[[0.; 4]]).is_err());
+    game["plan_probe"]["trace"]["e11_bindings"] = Value::Null;
+    assert!(check_file(Cursor::new(&data), &header, &game, &[[0.; 4]]).is_err());
+    Ok(())
+}

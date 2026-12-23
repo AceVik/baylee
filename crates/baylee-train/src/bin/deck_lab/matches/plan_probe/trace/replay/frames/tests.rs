@@ -21,7 +21,7 @@ fn actual_frames_must_match_their_probe_in_order() -> Result<()> {
             value_only: true,
             probe: Some(&|p| {
                 if queue.waiting.borrow().len() < 2 {
-                    queue.probe(p);
+                    let _ = queue.probe(p);
                 }
             }),
             ..Default::default()

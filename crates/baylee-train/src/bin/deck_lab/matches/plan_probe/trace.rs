@@ -39,6 +39,8 @@ pub(in crate::matches) struct Receipt {
     exact_record_sha256: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     replayed_e11_rows: Option<replay::Counts>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    e11_bindings: Option<serde_json::Value>,
 }
 
 /// Check the engine trajectory separately from the policy input hashes.
@@ -136,10 +138,23 @@ impl Writer {
         plan: &crate::Plan,
     ) -> Result<Receipt> {
         ensure!(self.rows == count, "incomplete plan trace");
-        let replayed_e11_rows = self.replay.map(|r| r.verify(record, plan)).transpose()?;
-        let exact_record_sha256 = if let Some(rows) = replayed_e11_rows {
-            ensure!(rows.total() == count, "incomplete E11 replay");
-            sha(record)
+        let sha256 = baylee_train_ops::files::hex(&self.digest.finalize());
+        let mut replayed_e11_rows = None;
+        let mut e11_bindings = None;
+        let exact_record_sha256 = if let Some(replay) = self.replay {
+            let verified = replay.verify(record, plan)?;
+            ensure!(
+                verified.counts.total() == count && verified.rows.len() == count as usize,
+                "incomplete E11 replay"
+            );
+            let record_digest = sha(record);
+            let schema = "deck_plan_frames_v1";
+            let seal = fingerprint(&(schema, &sha256, &record_digest, &verified.rows))?;
+            replayed_e11_rows = Some(verified.counts);
+            e11_bindings = Some(serde_json::json!({
+                "schema":schema, "rows":verified.rows, "sha256":seal
+            }));
+            record_digest
         } else {
             exact_record(record)?
         };
@@ -148,9 +163,10 @@ impl Writer {
         Ok(Receipt {
             file: self.file,
             rows: self.rows,
-            sha256: baylee_train_ops::files::hex(&self.digest.finalize()),
+            sha256,
             exact_record_sha256,
             replayed_e11_rows,
+            e11_bindings,
         })
     }
 }
