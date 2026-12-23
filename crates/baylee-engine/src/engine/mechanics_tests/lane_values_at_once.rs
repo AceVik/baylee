@@ -221,8 +221,7 @@ fn the_creature_turned_face_up_is_that_creature() {
             .apply(me(), PlayerAction::CastSpell { card: ox })
             .expect("castable face down");
         settle(&mut engine, me());
-        let object = engine.state.object_mut(ox).expect("on the battlefield");
-        object.status.insert(crate::object::Status::TAPPED);
+        engine.state.set_tapped(ox, true);
         engine.state.players[0]
             .mana_pool
             .add(baylee_core::mana::ManaColor::Green, 1);
