@@ -267,6 +267,10 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   (CR 120.4), and "whenever this creature deals damage" or "is dealt
 ///   damage" triggers once for it. Before, each instruction, each creature and
 ///   each recipient was its own.
+///   Of a spell that chooses several modes, each mode sees only its own
+///   target (Cosmium Confluence: "this creature" of one mode is not the land
+///   another mode targets), and a branch inside a mode keeps that mode's.
+///   Before, a mode without a target saw the last one's.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.

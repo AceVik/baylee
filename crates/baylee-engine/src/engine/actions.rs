@@ -524,7 +524,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             }
                         };
                         if kind == CastModeKind::Modes(0) {
-                            self.no_mode_chosen();
+                            self.no_mode_chosen(source, ability_index);
                             return Ok(());
                         }
                         // A broken loop empties the queue (`on_loop_detected`),

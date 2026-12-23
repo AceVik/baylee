@@ -65,6 +65,7 @@ mod guardian52;
 mod hand_and_draw;
 mod horse_johan;
 mod imprison;
+mod instead;
 mod keywords;
 mod kicker;
 mod lane_filter;

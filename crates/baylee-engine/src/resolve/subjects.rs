@@ -25,10 +25,36 @@ pub struct GuessOutcome {
     pub revealed: bool,
 }
 
+/// What one of the modes an ability or a spell chose says "target" about, as
+/// it was announced. It decides what "this" means in the mode (see
+/// [`names_targets`]) whatever the other modes chose.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ModeTargets {
+    /// The mode does not say "target": "this" is the source.
+    Nothing,
+    /// Players and no object: "this" is the source.
+    Players,
+    /// Objects, or nothing at all of an "up to one": "this" is the target.
+    Objects,
+}
+
+/// The mode being carried out, of several that were chosen.
+#[derive(Clone, Copy, Debug, Hash)]
+struct CurrentMode {
+    index: u8,
+    says: ModeTargets,
+    /// Where in the program it began.
+    began: usize,
+}
+
 /// Per-mode narrowed target bindings for modal spells with 3+ target clauses or
-/// within-mode `second_targets` (`CR 700.2c`, `CR 608.2b–c`).
-#[derive(Clone, Debug, Hash)]
+/// within-mode `second_targets` (`CR 700.2c`, `CR 608.2b–c`), and for every
+/// mode of what chose several where one mode must not see another's targets.
+#[derive(Clone, Debug)]
 pub struct ModalTargetStep {
+    /// The mode that begins here and what it says "target" about. `None` in
+    /// a game that reads modes without a target as it was recorded.
+    pub mode: Option<(u8, ModeTargets)>,
     /// Remaining effects from the end of `res.effects` at which this mode starts.
     pub left_from_end: usize,
     /// Legal object targets of this mode's first target clause.
@@ -43,6 +69,32 @@ pub struct ModalTargetStep {
     pub third_targets: smallvec::SmallVec<[baylee_core::ids::ObjectId; 2]>,
     /// Legal player targets of this segment's third target clause, if any.
     pub third_players: baylee_core::ids::SeatSet,
+}
+
+/// Fed as derived but for `mode`, which an old game does not have.
+impl std::hash::Hash for ModalTargetStep {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        let Self {
+            mode,
+            left_from_end,
+            targets,
+            target_players,
+            second_targets,
+            second_players,
+            third_targets,
+            third_players,
+        } = self;
+        left_from_end.hash(state);
+        targets.hash(state);
+        target_players.hash(state);
+        second_targets.hash(state);
+        second_players.hash(state);
+        third_targets.hash(state);
+        third_players.hash(state);
+        if let Some(mode) = mode {
+            mode.hash(state);
+        }
+    }
 }
 
 /// Per-nesting-level state for [`baylee_cards_dsl::Effect::RepeatProcess`].
@@ -115,6 +167,8 @@ pub struct SubjectContext {
     third_targets: smallvec::SmallVec<[baylee_core::ids::ObjectId; 2]>,
     third_target_players: baylee_core::ids::SeatSet,
     modal_steps: Vec<ModalTargetStep>,
+    /// The mode being carried out ([`ModalTargetStep::mode`]).
+    mode: Option<CurrentMode>,
     followed: Vec<DamageSourceRef>,
     pub(super) reanimation_links: Vec<super::linked_reanimation::PendingLink>,
     /// Exact future/current battlefield incarnations from the latest search.
@@ -196,10 +250,6 @@ impl SubjectContext {
         self.second_target_players
     }
 
-    pub(crate) fn set_second_players(&mut self, players: baylee_core::ids::SeatSet) {
-        self.second_target_players = players;
-    }
-
     /// Preserve the independent object targets of the third target instance.
     pub(crate) fn with_third_targets(
         mut self,
@@ -223,17 +273,6 @@ impl SubjectContext {
     /// Current third-instance player targets, already narrowed for legality.
     pub(crate) fn third_players(&self) -> baylee_core::ids::SeatSet {
         self.third_target_players
-    }
-
-    pub(crate) fn set_third_targets(
-        &mut self,
-        targets: smallvec::SmallVec<[baylee_core::ids::ObjectId; 2]>,
-    ) {
-        self.third_targets = targets;
-    }
-
-    pub(crate) fn set_third_players(&mut self, players: baylee_core::ids::SeatSet) {
-        self.third_target_players = players;
     }
 
     /// Original first-slot object targets even while nested inside
@@ -322,6 +361,24 @@ impl SubjectContext {
         &self.modal_steps
     }
 
+    /// Takes the steps of the modes still to come out, for a program that
+    /// runs inside one mode and counts its own instructions.
+    pub(super) fn take_modal_steps(&mut self) -> Vec<ModalTargetStep> {
+        std::mem::take(&mut self.modal_steps)
+    }
+
+    /// Which of the chosen modes is being carried out, where one ability
+    /// chose several.
+    pub(crate) fn mode(&self) -> Option<u8> {
+        self.mode.map(|mode| mode.index)
+    }
+
+    /// Where in the program the mode being carried out began: at its start
+    /// for whatever has one body.
+    pub(crate) fn mode_began(&self) -> usize {
+        self.mode.map_or(0, |mode| mode.began)
+    }
+
     pub(crate) fn take_modal_step(&mut self, left_from_end: usize) -> Option<ModalTargetStep> {
         if self
             .modal_steps
@@ -341,6 +398,7 @@ impl SubjectContext {
             third_targets: smallvec::SmallVec::new(),
             third_target_players: baylee_core::ids::SeatSet::new(),
             modal_steps: Vec::new(),
+            mode: None,
             followed: paid.source_after_cost.into_iter().collect(),
             reanimation_links: Vec::new(),
             found: Vec::new(),
@@ -504,6 +562,11 @@ impl SubjectContext {
             h = h
                 .wrapping_mul(31)
                 .wrapping_add(crate::state::structural_fingerprint(&self.modal_steps));
+        }
+        if let Some(mode) = self.mode {
+            h = h
+                .wrapping_mul(31)
+                .wrapping_add(crate::state::structural_fingerprint(&mode));
         }
         h = mix_damage_refs(h, &self.followed);
         h = h.wrapping_mul(31).wrapping_add(self.found.len() as u64);
@@ -932,6 +995,30 @@ pub(super) fn this(state: &GameState, res: &Resolution) -> Option<DamageSourceRe
     }
 }
 
+impl Resolution {
+    /// Begins the mode `step` stands for: "target" and "this" mean what that
+    /// mode says from now on.
+    pub(crate) fn begin_mode(&mut self, step: ModalTargetStep) {
+        self.targets = step.targets;
+        self.target_players = step.target_players;
+        self.chosen_player = (self.target_players.len() == 1)
+            .then(|| self.target_players.iter().next())
+            .flatten();
+        self.second_targets = step.second_targets;
+        self.subject.second_target_players = step.second_players;
+        self.subject.third_targets = step.third_targets;
+        self.subject.third_target_players = step.third_players;
+        if let Some((index, says)) = step.mode {
+            self.targeted = says != ModeTargets::Nothing;
+            self.subject.mode = Some(CurrentMode {
+                index,
+                says,
+                began: self.pc,
+            });
+        }
+    }
+}
+
 /// The resolving ability's own source, if that exact incarnation is still
 /// current and phased in (`CR 400.7`, `CR 702.26e`). Used by self-named
 /// effects (`PumpFilter` with `Filter::This`, `TapSelf`) that must affect
@@ -958,6 +1045,11 @@ pub(crate) fn source_to_affect(state: &GameState, res: &Resolution) -> Option<Ob
 pub(super) fn names_targets(state: &GameState, res: &Resolution) -> bool {
     if !res.targets.is_empty() {
         return true;
+    }
+    if let Some(mode) = res.subject.mode
+        && res.subject.target_restore_frames.is_empty()
+    {
+        return mode.says == ModeTargets::Objects;
     }
     res.targeted
         && (res.target_players.is_empty()

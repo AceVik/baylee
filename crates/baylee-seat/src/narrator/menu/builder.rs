@@ -2216,8 +2216,9 @@ impl Builder<'_, '_> {
             .max()
             .unwrap_or(0);
         let mut others = after_modes;
+        let asking = self.request.note.as_ref().and_then(|note| note.ability);
         for (at, option) in options.iter().enumerate() {
-            let label = cast_mode_label(card, option);
+            let label = mode_label(card, option, asking);
             let number = if let CastModeKind::Mode(i) = option.kind {
                 i + 1
             } else {

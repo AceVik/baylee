@@ -106,7 +106,7 @@ mod this_way;
 mod token_choices;
 mod top_card;
 mod would_destroy;
-pub use subjects::{ModalTargetStep, SubjectContext};
+pub use subjects::{ModalTargetStep, ModeTargets, SubjectContext};
 mod amass;
 mod card_copies;
 mod empower;
@@ -2816,18 +2816,15 @@ fn run_inner(state: &mut GameState, res: &mut Resolution) -> Flow {
                 .into_iter()
                 .collect();
         }
+        let mut begins_mode = false;
         while let Some(step) = res.subject.take_modal_step(res.effects.len() - res.pc) {
-            res.targets = step.targets;
-            res.target_players = step.target_players;
-            res.chosen_player = (res.target_players.len() == 1)
-                .then(|| res.target_players.iter().next())
-                .flatten();
-            res.second_targets = step.second_targets;
-            res.subject.set_second_players(step.second_players);
-            res.subject.set_third_targets(step.third_targets);
-            res.subject.set_third_players(step.third_players);
+            res.begin_mode(step);
+            begins_mode = true;
         }
         let op = res.effects[res.pc];
+        if begins_mode || res.pc == 0 || !counters::same_placement(&res.effects[res.pc - 1], &op) {
+            state.journal.begin_counters();
+        }
         // Continuous effects apply at all times (CR 613), so an effect of
         // this resolution sees what the one before it did: Bridgeworks
         // Battle's "gets +2/+2 until end of turn. It fights …" is dealt at
@@ -3305,6 +3302,11 @@ fn run_nested_with(
     let capture_before = res.subject.capture_frames.len();
     let repeat_before = res.subject.repeat_frames.len();
     let outer_after_len = res.effects.len().saturating_sub(res.pc + 1);
+    // A later mode begins at its place in the outer program. COMPAT(rules_revision
+    // 6): below it a branch with as many instructions left as the outer program
+    // has when that mode begins took the mode's targets for its own.
+    let later_modes = (state.rules_revision >= 6 || res.subject.mode().is_some())
+        .then(|| res.subject.take_modal_steps());
     let mut nested = Resolution {
         source: res.source,
         on_stack: res.on_stack,
@@ -3333,6 +3335,9 @@ fn run_nested_with(
     };
     let flow = run(state, &mut nested);
     res.subject = nested.subject.clone();
+    if let Some(steps) = later_modes {
+        res.subject.set_modal_steps(steps);
+    }
     state.resolution_chosen_color = res.subject.chosen_color.map(|c| (res.source, c));
     state.resolution_chosen_number = res.subject.chosen_number.map(|n| (res.source, n));
     state.resolution_remembered = res

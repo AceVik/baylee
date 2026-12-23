@@ -5,7 +5,7 @@ use crate::event::{DamageTarget, GameEvent, JournalEntry};
 use crate::state::GameState;
 use crate::text_changes::RuleContext;
 use baylee_cards_dsl::{DealtTo, Filter, KeywordAction, OncePer, PlayerRel, Trigger};
-use baylee_core::ids::{DamageSourceRef, PlayerId};
+use baylee_core::ids::{DamageSourceRef, ObjectId, PlayerId};
 
 /// Whether `event` sets off one of this module's triggers. An event of
 /// several journal rows answers on its first matching one.
@@ -123,42 +123,49 @@ fn names(
 
 /// How many counters the placement `event` begins puts on its permanent, or
 /// nothing where `event` is a later row of it. One instruction that puts
-/// counters of several kinds on a permanent writes a row for each kind, with
-/// nothing but counters in between; a kind that comes a second time belongs
-/// to the next placement.
+/// counters of several kinds on a permanent writes a row for each kind, all
+/// but the first marked as going on with the placement
+/// ([`JournalEntry::same_damage`]); a kind that comes a second time and
+/// another player's counters are placements of their own.
 fn counters_put(event: &GameEvent, batch: &[JournalEntry]) -> Option<u32> {
     let GameEvent::CounterChanged {
-        object, version, ..
+        object,
+        version,
+        by: placer @ Some(_),
+        ..
     } = *event
     else {
         return None;
     };
+    let is_counters =
+        |entry: &JournalEntry| matches!(entry.event, GameEvent::CounterChanged { .. });
     let at = super::event_groups::index_of_event(event, batch)?;
-    let start = batch[..at]
+    let start = batch[..=at]
         .iter()
-        .rposition(|entry| !matches!(entry.event, GameEvent::CounterChanged { .. }))
-        .map_or(0, |before| before + 1);
+        .rposition(|entry| is_counters(entry) && !entry.same_damage)
+        .unwrap_or(0);
+    let end = batch[at + 1..]
+        .iter()
+        .position(|entry| is_counters(entry) && !entry.same_damage)
+        .map_or(batch.len(), |next| at + 1 + next);
     let mut kinds: smallvec::SmallVec<[baylee_cards_dsl::CounterKind; 4]> =
         smallvec::SmallVec::new();
     let mut first = start;
     let mut sum = 0_u32;
-    for (index, entry) in batch.iter().enumerate().skip(start) {
+    for (index, entry) in batch.iter().enumerate().take(end).skip(start) {
         let GameEvent::CounterChanged {
             object: other,
             version: incarnation,
-            by: Some(_),
+            by,
             kind,
             old,
             new,
             ..
         } = entry.event
         else {
-            if matches!(entry.event, GameEvent::CounterChanged { .. }) {
-                continue;
-            }
-            break;
+            continue;
         };
-        if (other, incarnation) != (object, version) || new <= old {
+        if (other, incarnation, by) != (object, version, placer) || new <= old {
             continue;
         }
         if kinds.is_empty() || kinds.contains(&kind) {
@@ -212,18 +219,18 @@ fn damage_at_once(
         }
         DealtTo::Anything | DealtTo::Permanent(_) => Vec::new(),
     };
-    let counts = |target: DamageTarget| match (to, target) {
+    let counts = |index: usize, target: DamageTarget| match (to, target) {
         (DealtTo::Anything, _) => true,
         (DealtTo::Player(_), DamageTarget::Player(player)) => seats.contains(&player),
-        (DealtTo::Permanent(filter), DamageTarget::Object(object)) => state
-            .object(object)
-            .is_some_and(|o| crate::eval::matches_with_context(filter, state, o, you, context)),
+        (DealtTo::Permanent(filter), DamageTarget::Object(object)) => {
+            damaged_matches(filter, state, &batch[index + 1..], object, you, context)
+        }
         _ => false,
     };
-    if !counts(here_target) {
+    let at = super::event_groups::index_of_event(event, batch)?;
+    if !counts(at, here_target) {
         return None;
     }
-    let at = super::event_groups::index_of_event(event, batch)?;
     let mut first = None;
     let mut sum = 0_u32;
     let mut sources = Vec::new();
@@ -243,7 +250,7 @@ fn damage_at_once(
             OncePer::Recipient => target == here_target,
             OncePer::Source => Some(source) == here_source,
         };
-        if amount == 0 || !same_group || !counts(target) {
+        if amount == 0 || !same_group || !counts(index, target) {
             continue;
         }
         let Some(dealer) =
@@ -271,6 +278,28 @@ fn damage_at_once(
         }
     }
     first.map(|_| (sum, sources))
+}
+
+/// Whether the permanent that was dealt damage was `filter` then: as it last
+/// was on the battlefield where it left in one of the rows `after` the damage
+/// (CR 603.10a), the creature a land had become or a token among them.
+fn damaged_matches(
+    filter: &Filter,
+    state: &GameState,
+    after: &[JournalEntry],
+    object: ObjectId,
+    you: PlayerId,
+    context: RuleContext,
+) -> bool {
+    let left = after.iter().find(|entry| {
+        matches!(entry.event, GameEvent::ZoneChanged { object: moved, .. } if moved == object)
+    });
+    if left.is_some() {
+        return super::matching::departed_matches(filter, state, left, object, you, context);
+    }
+    state
+        .object(object)
+        .is_some_and(|o| crate::eval::matches_with_context(filter, state, o, you, context))
 }
 
 /// The rows of the damage dealt at the same time as the one at `at`: a

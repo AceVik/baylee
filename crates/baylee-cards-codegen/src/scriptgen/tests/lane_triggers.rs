@@ -153,7 +153,11 @@ fn you_play_the_card_a_target_opponent_exiled() {
 fn damage_a_source_deals_is_heard_once_for_the_source() {
     says(
         &when("DamageDoneOnce | ValidSource$ Instant.YouCtrl"),
-        &["to: DealtTo::Anything, combat: None, once: OncePer::Source }"],
+        &[
+            "to: DealtTo::Anything, combat: None, once: OncePer::Source }",
+            // A spell, and not the card's cycling ability.
+            "Filter::And(&[Filter::InZone(ZoneRef::Stack), ",
+        ],
     );
     says(
         &when(
@@ -370,4 +374,38 @@ fn modes_that_target_different_players_say_so_once() {
         ],
     );
     refused(&script("DB$ Draw | NumCards$ 1"));
+}
+
+#[test]
+fn instead_is_one_decision() {
+    let taps = |count: &str, first: &str, second: &str| {
+        format!(
+            "Name:Test Tinkerer\nManaCost:1 U\nTypes:Creature Human\nPT:1/2\n\
+             T:Mode$ Taps | ValidCard$ Card.Self | Execute$ Learn\n\
+             SVar:Learn:DB$ Surveil | Amount$ 1 | ConditionCheckSVar$ X | \
+             ConditionSVarCompare$ {first} | SubAbility$ Gain\n\
+             SVar:Gain:DB$ Draw | ConditionCheckSVar$ X | ConditionSVarCompare$ {second}\n\
+             SVar:X:{count}"
+        )
+    };
+    says(
+        &taps("Count$CardPower", "LT4", "GE4"),
+        &[
+            "&[Effect::IfCondition { condition: ",
+            "then: &[Effect::surveil(1)], otherwise: &[Effect::draw(1)] }])",
+        ],
+    );
+    // Surveil gains no life, so asking twice is asking once.
+    says(
+        &taps("Count$LifeYouGainedThisTurn", "LT1", "GE1"),
+        &["then: &[Effect::surveil(1)], otherwise: &[] }, "],
+    );
+    // Two conditions that are not each other's opposite stay two.
+    says(
+        &taps("Count$CardPower", "LT4", "GE5"),
+        &[
+            "then: &[Effect::surveil(1)], otherwise: &[] }, ",
+            "then: &[Effect::draw(1)], otherwise: &[] }])",
+        ],
+    );
 }

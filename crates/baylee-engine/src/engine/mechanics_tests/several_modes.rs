@@ -6,8 +6,9 @@ use super::*;
 use crate::choice::CastModeKind;
 use crate::event::Cause;
 use baylee_cards_dsl::{
-    Amount, Condition, Filter, KeywordAction, PlayerRel, SpellMode, TargetSpec, Trigger,
-    TriggerModes, modal_triggered, triggered,
+    Amount, ChooseMove, ChooseZone, Condition, CounterKind, Filter, KeywordAction, ModeCount,
+    PlayerRel, ReplacementRule, SpellMode, TargetSpec, Trigger, TriggerEventKind, TriggerModes,
+    modal_triggered, triggered,
 };
 
 const WATCH: u32 = 99_720;
@@ -281,7 +282,7 @@ fn an_ability_that_cannot_choose_enough_modes_is_removed() {
 fn up_to_one_mode_may_be_none() {
     let mut engine = board([Seat::with(&[UP_TO, WATCH]), Seat::default()]);
     tap(&mut engine, UP_TO);
-    assert_eq!(offered(&engine), [0b00, 0b01, 0b10]);
+    assert_eq!(offered(&engine), [0b01, 0b10, 0b00], "none stands last");
     choose(&mut engine, 0);
     assert!(engine.state().zones.stack_is_empty(), "removed from it");
     settle(&mut engine, me());
@@ -298,7 +299,7 @@ fn up_to_one_mode_may_be_none() {
 fn you_may_choose_two_is_both_or_none() {
     let mut engine = board([Seat::with(&[MAYBE]), Seat::default()]);
     tap(&mut engine, MAYBE);
-    assert_eq!(offered(&engine), [0b00, 0b11]);
+    assert_eq!(offered(&engine), [0b11, 0b00]);
     choose(&mut engine, 0b11);
     settle(&mut engine, me());
     assert_eq!(life(&engine, me()), 20 + 11);
@@ -376,4 +377,366 @@ fn a_copy_has_the_same_modes() {
     target(&mut engine, &[ability], &[]);
     settle(&mut engine, me());
     assert_eq!(life(&engine, me()), 20 + 2 * 11 + 100, "CR 707.10");
+}
+
+// ------------------------------------------------- each mode by itself
+
+const GROWER: u32 = 99_729;
+const MIXED: u32 = 99_730;
+const DOUBLER: u32 = 99_731;
+const ENTERS: u32 = 99_732;
+
+const ONE_CREATURE: TargetSpec = TargetSpec::Object(&Filter::CREATURE);
+const fn counters_on_this(kind: CounterKind, amount: u32) -> Effect {
+    Effect::AddCounter {
+        kind,
+        amount: match amount {
+            1 => Amount::Fixed(1),
+            _ => Amount::Fixed(3),
+        },
+    }
+}
+/// "Put three +1/+1 counters on this", "put a charge counter on target
+/// creature", "put a shield counter on a creature you control", and
+/// "destroy target creature", which these cannot be.
+static APART_MODES: &[SpellMode] = &[
+    SpellMode::new(&[counters_on_this(CounterKind::P1P1, 3)]),
+    targeting(
+        &[counters_on_this(CounterKind::Charge, 1)],
+        TargetReq::one(ONE_CREATURE),
+    ),
+    SpellMode::new(&[Effect::ChooseCard {
+        chooser: PlayerRel::You,
+        zone: ChooseZone::Battlefield,
+        filter: &Filter::And(&[Filter::CREATURE, Filter::ControlledByYou]),
+        min: 1,
+        max: Amount::Fixed(1),
+        movement: ChooseMove::None,
+        then: &[Effect::AddCounterFilter {
+            filter: &Filter::Reference,
+            kind: CounterKind::Shield,
+            amount: Amount::Fixed(1),
+        }],
+    }]),
+];
+static GROWS: &[AbilityDef] = &[
+    TAP,
+    modal_triggered!(
+        TAPPED,
+        APART_MODES,
+        choose = &TriggerModes::one_to(Amount::Fixed(3))
+    ),
+];
+/// The branch has as many instructions as the mode after it.
+static BRANCHED: &[AbilityDef] = &[
+    TAP,
+    modal_triggered!(
+        TAPPED,
+        &[
+            targeting(
+                &[Effect::IfCondition {
+                    condition: Condition::YourTurn,
+                    then: &[Effect::DealDamage {
+                        amount: Amount::Fixed(2),
+                        target: TargetSpec::Player(PlayerRel::Chosen),
+                    }],
+                    otherwise: &[],
+                }],
+                TargetReq::one(TargetSpec::AnyOpponent),
+            ),
+            strike(&[Effect::DealDamage {
+                amount: Amount::Fixed(5),
+                target: TargetSpec::Player(PlayerRel::Chosen),
+            }]),
+        ],
+        choose = &TriggerModes::exactly(Amount::Fixed(2))
+    ),
+];
+
+fn apart_board<const N: usize>(seats: [Seat; N]) -> Bench {
+    let mut engine = bench_now(
+        99_729,
+        vec![
+            card(
+                GROWER,
+                creature_face("Test grower", "{0}", 1, 1),
+                KeywordSet::EMPTY,
+                GROWS,
+            ),
+            card(
+                MIXED,
+                face("Test device", "{0}", TypeSet::ARTIFACT),
+                KeywordSet::EMPTY,
+                BRANCHED,
+            ),
+            card(
+                BEAR,
+                creature_face("Test body", "{0}", 1, 1),
+                KeywordSet::EMPTY,
+                &[],
+            ),
+        ],
+        seats,
+    );
+    to_main(&mut engine, me());
+    engine
+}
+
+fn counters(engine: &Bench, id: ObjectId) -> [u16; 3] {
+    let counters = &engine.state().object(id).expect("it stays").counters;
+    [CounterKind::P1P1, CounterKind::Charge, CounterKind::Shield].map(|kind| counters.get(kind))
+}
+
+/// Picks `id` where a creature is chosen as the ability resolves.
+fn pick(engine: &mut Bench, id: ObjectId) {
+    walk_until(engine, |e| {
+        matches!(
+            e.pending(),
+            Pending::ChooseCards { .. } | Pending::ChooseTargets { .. }
+        ) || e.state().zones.stack_is_empty()
+    });
+    engine
+        .apply(me(), PlayerAction::ChooseObjects { objects: vec![id] })
+        .unwrap_or_else(|error| panic!("{error:?} for {:?}", engine.pending()));
+}
+
+#[test]
+fn a_mode_without_a_target_does_not_see_another_modes_target() {
+    // Which modes, and the counters on the source and on the target.
+    for (set, source, other) in [
+        (0b011, [3, 0, 0], [0, 1, 0]),
+        (0b110, [0, 0, 1], [0, 1, 0]),
+        (0b101, [3, 0, 1], [0, 0, 0]),
+        (0b111, [3, 0, 1], [0, 1, 0]),
+    ] {
+        let mut engine = apart_board([Seat::with(&[GROWER]), Seat::with(&[BEAR])]);
+        let grower = the(&engine, ZoneLocation::Battlefield, GROWER);
+        let bear = the(&engine, ZoneLocation::Battlefield, BEAR);
+        tap(&mut engine, GROWER);
+        choose(&mut engine, set);
+        if set & 0b010 != 0 {
+            target(&mut engine, &[bear], &[]);
+        }
+        if set & 0b100 != 0 {
+            walk_until(&mut engine, |e| e.resolution.is_some());
+            let context = engine.decision_context();
+            assert_eq!(context.mode, Some(2), "the third mode asks");
+            assert!(!context.effects.is_empty(), "with what it does");
+            let note = engine.decision_note_for(me()).expect("it asks me");
+            assert_eq!((note.mode, note.done), (Some(2), Some(0)));
+            pick(&mut engine, grower);
+        }
+        settle(&mut engine, me());
+        assert_eq!(
+            (counters(&engine, grower), counters(&engine, bear)),
+            (source, other),
+            "{set:b}"
+        );
+    }
+}
+
+#[test]
+fn a_target_that_is_gone_is_not_replaced_by_the_source() {
+    let mut engine = apart_board([Seat::with(&[GROWER]), Seat::with(&[BEAR])]);
+    let grower = the(&engine, ZoneLocation::Battlefield, GROWER);
+    let bear = the(&engine, ZoneLocation::Battlefield, BEAR);
+    tap(&mut engine, GROWER);
+    choose(&mut engine, 0b011);
+    target(&mut engine, &[bear], &[]);
+    engine
+        .state
+        .move_object(
+            bear,
+            ZoneLocation::Exile(them()),
+            ZonePosition::Top,
+            Cause::Effect,
+        )
+        .unwrap();
+    settle(&mut engine, me());
+    assert_eq!(
+        counters(&engine, grower)[1],
+        0,
+        "the second mode does nothing (CR 608.2b)"
+    );
+}
+
+#[test]
+fn a_branch_inside_a_mode_keeps_that_modes_target() {
+    let mut engine = apart_board([Seat::with(&[MIXED]), Seat::default(), Seat::default()]);
+    tap(&mut engine, MIXED);
+    assert_eq!(engine.decision_context().ability_index, Some(1));
+    choose(&mut engine, 0b11);
+    target(&mut engine, &[], &[THIRD]);
+    target(&mut engine, &[], &[them()]);
+    settle(&mut engine, me());
+    assert_eq!((life(&engine, THIRD), life(&engine, them())), (18, 15));
+}
+
+static SPELL_MODES: &[AbilityDef] = &[AbilityDef::ModalSpell {
+    modes: &[
+        APART_MODES[1],
+        SpellMode::new(&[Effect::ChooseCard {
+            chooser: PlayerRel::You,
+            zone: ChooseZone::Battlefield,
+            filter: &Filter::And(&[Filter::CREATURE, Filter::ControlledByYou]),
+            min: 1,
+            max: Amount::Fixed(1),
+            movement: ChooseMove::None,
+            then: &[Effect::AddCounterFilter {
+                filter: &Filter::Reference,
+                kind: CounterKind::Shield,
+                amount: Amount::Fixed(1),
+            }],
+        }]),
+    ],
+    choose: ModeCount::TWO,
+}];
+
+#[test]
+fn a_spell_s_modes_are_apart_from_rules_revision_6() {
+    const SPELL: u32 = GROWER;
+    for (revision, mine, theirs) in [(5, [0, 0, 0], [0, 1, 1]), (6, [0, 0, 1], [0, 1, 0])] {
+        let mut engine = bench_at(
+            revision,
+            99_733,
+            vec![
+                card(
+                    SPELL,
+                    face("Test rite", "{0}", TypeSet::SORCERY),
+                    KeywordSet::EMPTY,
+                    SPELL_MODES,
+                ),
+                card(
+                    BEAR,
+                    creature_face("Test body", "{0}", 1, 1),
+                    KeywordSet::EMPTY,
+                    &[],
+                ),
+                card(
+                    MIXED,
+                    creature_face("Test other", "{0}", 1, 1),
+                    KeywordSet::EMPTY,
+                    &[],
+                ),
+            ],
+            [Seat::with(&[BEAR]).holding(&[SPELL]), Seat::with(&[MIXED])],
+        );
+        to_main(&mut engine, me());
+        let bear = the(&engine, ZoneLocation::Battlefield, BEAR);
+        let other = the(&engine, ZoneLocation::Battlefield, MIXED);
+        let spell = objects(&engine, ZoneLocation::Hand(me()), SPELL)[0];
+        engine
+            .apply(me(), PlayerAction::CastSpell { card: spell })
+            .expect("it costs nothing");
+        if matches!(engine.pending(), Pending::ChooseCastMode { .. }) {
+            choose(&mut engine, 0b11);
+        }
+        target(&mut engine, &[other], &[]);
+        pick(&mut engine, bear);
+        settle(&mut engine, me());
+        assert_eq!(
+            (counters(&engine, bear), counters(&engine, other)),
+            (mine, theirs),
+            "revision {revision}"
+        );
+    }
+}
+
+#[test]
+fn a_doubled_trigger_chooses_its_modes_twice() {
+    static ENTERS_CHOOSES: &[AbilityDef] = &[modal_triggered!(
+        Trigger::ETB,
+        &[GAIN_ONE, GAIN_TEN],
+        choose = &TriggerModes::one_to(Amount::Fixed(2))
+    )];
+    static DOUBLES: &[AbilityDef] = &[AbilityDef::Replacement(
+        ReplacementRule::TriggerMultiplier {
+            source_filter: &Filter::ControlledByYou,
+            event: TriggerEventKind::EntersBattlefield,
+        },
+    )];
+    let device = |index, abilities| {
+        card(
+            index,
+            face("Test device", "{0}", TypeSet::ARTIFACT),
+            KeywordSet::EMPTY,
+            abilities,
+        )
+    };
+    let mut engine = bench_now(
+        99_734,
+        vec![
+            device(DOUBLER, DOUBLES),
+            device(ENTERS, ENTERS_CHOOSES),
+            device(WATCH, WHEN_YOU_FACE_A_DILEMMA),
+        ],
+        [
+            Seat::with(&[DOUBLER, WATCH]).holding(&[ENTERS]),
+            Seat::default(),
+        ],
+    );
+    to_main(&mut engine, me());
+    let spell = objects(&engine, ZoneLocation::Hand(me()), ENTERS)[0];
+    engine
+        .apply(me(), PlayerAction::CastSpell { card: spell })
+        .expect("it costs nothing");
+    for set in [0b01, 0b11] {
+        walk_until(&mut engine, |e| {
+            matches!(e.pending(), Pending::ChooseCastMode { .. })
+        });
+        choose(&mut engine, set);
+    }
+    settle(&mut engine, me());
+    assert_eq!(life(&engine, me()), 20 + 1 + 11 + 2 * 100);
+}
+
+#[test]
+fn a_copy_s_new_targets_are_different_players_too() {
+    let mut engine = board([
+        Seat::with(&[APART, COPIER]),
+        Seat::default(),
+        Seat::default(),
+    ]);
+    tap(&mut engine, APART);
+    choose(&mut engine, 0b11);
+    target(&mut engine, &[], &[THIRD]);
+    target(&mut engine, &[], &[them()]);
+    let ability = engine
+        .state()
+        .zones
+        .list(ZoneLocation::Stack)
+        .last()
+        .copied()
+        .expect("the ability is on the stack");
+    let copier = the(&engine, ZoneLocation::Battlefield, COPIER);
+    activate(&mut engine, me(), copier, 0);
+    target(&mut engine, &[ability], &[]);
+    // The copy swaps its two players: after the first new target the second
+    // has to be the other one.
+    for new in [them(), THIRD] {
+        walk_until(&mut engine, |e| {
+            matches!(e.pending(), Pending::ChooseTargets { .. }) || e.state().zones.stack_is_empty()
+        });
+        let Pending::ChooseTargets { player_options, .. } = engine.pending() else {
+            panic!("a new target for the copy, not {:?}", engine.pending());
+        };
+        assert!(player_options.contains(&new), "{player_options:?}");
+        if new == THIRD {
+            assert!(!player_options.contains(&them()), "already the first's");
+        }
+        engine
+            .apply(
+                me(),
+                PlayerAction::ChooseTargets {
+                    objects: vec![],
+                    players: vec![new],
+                },
+            )
+            .expect("a legal new target");
+    }
+    settle(&mut engine, me());
+    assert_eq!(
+        (life(&engine, THIRD), life(&engine, them())),
+        (20 - 2 - 5, 20 - 2 - 5)
+    );
 }

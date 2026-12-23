@@ -538,6 +538,7 @@ fn assemble_segment_steps(
                 (SmallVec::new(), baylee_core::ids::SeatSet::new())
             };
             let step = crate::resolve::ModalTargetStep {
+                mode: None,
                 left_from_end: program.len(),
                 targets,
                 target_players,

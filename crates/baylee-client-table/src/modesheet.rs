@@ -170,8 +170,14 @@ pub fn standing(duel: &Duel) -> Option<ModeSheet> {
     let sets = ModeSets::of_options(&options)?;
     let shown = shown_face(duel, object);
     let spell = shown.and_then(|(def, face)| spell_face(def, face));
-    let ability = shown.and_then(|(def, face)| trigger_face(def, face));
-    let trigger = engine && spell.is_none() && ability.is_some();
+    let ability = shown.and_then(|(def, face)| trigger_face(def, face, &options));
+    let trigger = engine
+        && spell.is_none()
+        && shown.is_some_and(|(def, _)| {
+            (0..def.faces.len().max(1))
+                .flat_map(|face| def.abilities_for_face(face))
+                .any(|ability| ability.several_trigger_modes().is_some())
+        });
     let printed = spell.or(ability);
     let modes = printed.map_or_else(
         || sets.reach().bit_width() as usize,
@@ -230,17 +236,54 @@ fn shown_face(
 
 /// The face whose triggered ability chooses several modes, and its modes,
 /// read as [`spell_face`] reads a spell's.
+///
+/// The question names the permanent and not which of its abilities asks (the
+/// wire is frozen), so the ability is the one that can have made these
+/// `options`. Where two can and their modes are not the same, neither is
+/// named, and neither is one behind another modal ability of the face, whose
+/// sentences are the ones the card data holds
+/// ([`baylee_cards::lines::face_modes`]): a row without words is better than
+/// another ability's words.
 pub(crate) fn trigger_face(
     def: &baylee_cards_dsl::CardDef,
     shown: usize,
+    options: &[CastModeDesc],
 ) -> Option<(usize, &'static [baylee_cards_dsl::SpellMode])> {
     let modal = |face: usize| {
-        def.abilities_for_face(face)
+        let mut asking = def
+            .abilities_for_face(face)
             .iter()
-            .find_map(baylee_cards_dsl::AbilityDef::several_trigger_modes)
-            .map(|(modes, _)| (face, modes))
+            .filter_map(baylee_cards_dsl::AbilityDef::several_trigger_modes)
+            .filter(|(modes, choose)| offers(modes, choose, options))
+            .map(|(modes, _)| modes);
+        let first = asking.next()?;
+        let named = baylee_cards::lines::face_modes(def.abilities_for_face(face)) == first;
+        (named && asking.all(|other| other == first)).then_some((face, first))
     };
     modal(shown).or_else(|| (0..def.faces.len().max(1)).find_map(modal))
+}
+
+/// Whether an ability with these modes can have offered `options`.
+fn offers(
+    modes: &[baylee_cards_dsl::SpellMode],
+    choose: &baylee_cards_dsl::TriggerModes,
+    options: &[CastModeDesc],
+) -> bool {
+    let printed = u32::try_from(modes.len()).unwrap_or(u32::MAX);
+    // A counted number ("up to X") is not known here.
+    let counted = match choose.max {
+        baylee_cards_dsl::Amount::Fixed(most) => Some(most.min(printed)),
+        _ => None,
+    };
+    let least = choose.min.map_or(counted.unwrap_or(0), u32::from);
+    options.iter().all(|option| match option.kind {
+        CastModeKind::Modes(0) => choose.optional || choose.min == Some(0),
+        CastModeKind::Modes(set) => {
+            set.bit_width() <= printed
+                && (least..=counted.unwrap_or(printed)).contains(&set.count_ones())
+        }
+        _ => false,
+    })
 }
 
 /// The face whose modal spell a sheet's sets of modes are, and its modes:
