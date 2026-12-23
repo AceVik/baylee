@@ -112,14 +112,26 @@ type Pack<'w, 's> = Query<
     Or<(With<super::drafting::Beside>, With<super::drafting::Area>)>,
 >;
 
-/// On the House templates tab only the open template's sheet previews cards.
-fn house_tab_without_preview(state: &LobbyState) -> bool {
-    !matches!(state.lobby.screen(), Screen::Build)
+/// Whether something stands over the rows, so that none of them is meant. On
+/// the House templates tab only the open template's sheet previews cards.
+fn covered(state: &LobbyState) -> bool {
+    let house_tab_without_preview = !matches!(state.lobby.screen(), Screen::Build)
         && state.hub == Hub::Decks
         && !state.echoes.opened
         && state.decks.tab == decks::DecksTab::House
         && state.lobby.library().page == Some(client_core::lobby::library::Page::House)
-        && state.decks.preview.is_none()
+        && state.decks.preview.is_none();
+    // A deck's history sheet previews its own diff rows; its scrim keeps the
+    // pointer off whatever stands under it.
+    state.confirmation.is_some()
+        || state.echoes.confirmation.is_some()
+        || state.lobby.builder().picker().is_some()
+        || state
+            .lobby
+            .builder()
+            .import_review()
+            .is_some_and(|r| r.reading().is_some())
+        || house_tab_without_preview
 }
 
 /// The card a chat link or a chosen card of the pack holds in the preview.
@@ -161,15 +173,7 @@ pub(super) fn hovers(
     draft_pin: Option<Res<super::drafting::Pinned>>,
     beside: Pack,
 ) {
-    if state.confirmation.is_some()
-        || state.echoes.confirmation.is_some()
-        || state.lobby.builder().picker().is_some()
-        || state.lobby.builder().import_review().is_some_and(|r| r.reading().is_some())
-        // A deck's history sheet previews its own diff rows; its scrim
-        // keeps the pointer off whatever stands under it. On the House
-        // templates tab, only the open template preview sheet previews cards.
-        || house_tab_without_preview(&state)
-    {
+    if covered(&state) {
         overs.clear();
         outs.clear();
         hovered.source = None;
