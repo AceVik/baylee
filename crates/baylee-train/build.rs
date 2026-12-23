@@ -156,6 +156,7 @@ fn main() {
         ("cost.rs", "cost::"),
         ("filter.rs", "filter::"),
         ("static_ability.rs", "static_ability::"),
+        ("static_rule.rs", "static_rule::"),
         ("special.rs", "special::"),
         ("text.rs", "text::"),
         ("effect/mod.rs", "effect::"),

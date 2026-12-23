@@ -1777,6 +1777,7 @@ impl Tx<'_> {
             return self.deny(format!("a `CounterAddedOnce` trigger for `{kind_code}`"));
         };
         let by = match p.take("ValidSource").as_deref() {
+            None if self.says_you_put_counters() => "PlayerRel::You",
             None | Some("Player") => "PlayerRel::EachPlayer",
             Some("You") => "PlayerRel::You",
             Some("Opponent" | "Player.Opponent") => "PlayerRel::EachOpponent",
@@ -2597,6 +2598,12 @@ impl Tx<'_> {
         if api == "SetState" {
             return self.set_state_turn_face_down_on_enter(p);
         }
+        if api == "PutCounter" {
+            return self.lane_entry_put_counter(p);
+        }
+        if api == "Tap" {
+            return self.lane_entry_tapped(p);
+        }
         if api != "ChooseColor" {
             return self.deny(format!("as-enters effect `{api}`"));
         }
@@ -2702,21 +2709,13 @@ impl Tx<'_> {
         } else {
             format!("{base}.{}", kept.join("+"))
         };
-        let expr = self.filter_expr(&valid)?;
-        let filter = self.body.filter_static("CHOICE", &expr);
-        if p.entries
-            .iter()
-            .any(|(key, _)| !matches!(key.as_str(), "AddTypes" | "AddKeywords"))
-        {
-            return self.deny("unsupported copy-on-entry modification".into());
-        }
-        let mods = self.copy_mods(&mut p, false)?;
+        let (target, mods) = self.lane_entry_copy(&mut p, &valid)?;
         if !p.exhausted() {
             let key = p.first_key().unwrap_or_default();
             return self.deny(format!("unclaimed parameter `Clone.{key}`"));
         }
         self.body.abilities.push(format!(
-            "AbilityDef::CopyOnEnter {{ target: TargetSpec::Object(&{filter}), mods: &[{}] }}",
+            "AbilityDef::CopyOnEnter {{ target: {target}, mods: &[{}] }}",
             mods.join(", ")
         ));
         Some(())
@@ -3232,15 +3231,12 @@ impl Tx<'_> {
                 (None, Some(false)) => (false, None),
                 (None, None) => (prose_may, None),
                 (None, Some(true)) => (true, None),
+                // A card with no "may" anywhere offers nothing: the script
+                // asks where the card does not, and the printed text wins.
                 (Some("You"), None | Some(true)) => {
-                    if !self.oracle.is_empty() && !self.oracle.to_ascii_lowercase().contains("may")
-                    {
-                        return self.deny(
-                            "`OptionalDecider$ You` on a trigger whose `Oracle:` has no `may`"
-                                .to_string(),
-                        );
-                    }
-                    (true, None)
+                    let offers =
+                        self.oracle.is_empty() || self.oracle.to_ascii_lowercase().contains("may");
+                    (offers, None)
                 }
                 (Some(other), Some(false)) => {
                     return self.deny(format!(
@@ -3371,6 +3367,7 @@ impl Tx<'_> {
                 None | Some("1") => {}
                 Some(n) => return self.deny(format!("a modal trigger choosing `{n}`")),
             }
+            let up_to_one = self.values_modal_trigger_up_to_one(&mut cp, restriction)?;
             if let Some(key) = cp.first_key() {
                 return self.deny(format!("unclaimed parameter `Charm.{key}`"));
             }
@@ -3393,7 +3390,10 @@ impl Tx<'_> {
                 return self
                     .deny("a modal trigger with an unsupported number of modes".to_string());
             }
-            let modes: Vec<String> = parsed.into_iter().map(|(m, _, _, _)| m).collect();
+            let mut modes: Vec<String> = parsed.into_iter().map(|(m, _, _, _)| m).collect();
+            if up_to_one {
+                modes.push("mode!(&[])".to_string());
+            }
             self.body.abilities.push(format!(
                 "modal_triggered!({trigger}, &[{}]{zone}{once_per_turn}{condition}{restriction})",
                 modes.join(", ")
@@ -6069,7 +6069,6 @@ impl Tx<'_> {
                 "Filter::CREATURE" => "&Filter::CREATURE".to_string(),
                 "Filter::LAND" => "&Filter::LAND".to_string(),
                 "Filter::ARTIFACT" => "&Filter::ARTIFACT".to_string(),
-                "Filter::PERMANENT" => "&Filter::PERMANENT".to_string(),
                 _ => format!("&{}", self.body.filter_static("CHECK", &expr)),
             };
             return Some(if op == "GT" {
@@ -6369,7 +6368,6 @@ impl Tx<'_> {
         let filter_ref = match filter_expr.as_str() {
             "Filter::Any" => "&Filter::Any".to_string(),
             "Filter::CREATURE" => "&Filter::CREATURE".to_string(),
-            "Filter::PERMANENT" => "&Filter::PERMANENT".to_string(),
             "Filter::LAND" => "&Filter::LAND".to_string(),
             "Filter::ARTIFACT" => "&Filter::ARTIFACT".to_string(),
             "Filter::ENCHANTMENT" => "&Filter::ENCHANTMENT".to_string(),
@@ -7978,7 +7976,6 @@ impl Tx<'_> {
                 "Filter::ARTIFACT" => "&Filter::ARTIFACT".to_string(),
                 "Filter::LAND" => "&Filter::LAND".to_string(),
                 "Filter::ENCHANTMENT" => "&Filter::ENCHANTMENT".to_string(),
-                "Filter::PERMANENT" => "&Filter::PERMANENT".to_string(),
                 _ => format!("&{}", self.body.filter_static("TARGET", &tgt_expr)),
             };
             let target_spec = format!("TargetSpec::ObjectOfEventPlayer({tgt_ref})");

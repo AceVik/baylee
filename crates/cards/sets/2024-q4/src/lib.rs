@@ -127,6 +127,8 @@ pub mod erudite_wizard;
 pub mod evereth_viceroy_of_plunder;
 #[path = "fdn/exemplar_of_light.rs"]
 pub mod exemplar_of_light;
+#[path = "fdn/faebloom_trick.rs"]
+pub mod faebloom_trick;
 #[path = "j25/faithful_pikemaster.rs"]
 pub mod faithful_pikemaster;
 #[path = "fdn/felidar_savior.rs"]
@@ -165,6 +167,8 @@ pub mod grappling_kraken;
 pub mod guarded_heir;
 #[path = "fdn/gutless_plunderer.rs"]
 pub mod gutless_plunderer;
+#[path = "fdn/hare_apparent.rs"]
+pub mod hare_apparent;
 #[path = "j25/hearts_on_fire.rs"]
 pub mod hearts_on_fire;
 #[path = "fdn/helpful_hunter.rs"]

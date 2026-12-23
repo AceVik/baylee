@@ -669,4 +669,25 @@ pub(super) static ROWS: &[(&TokenDef, &[&str])] = &[
         &token::REPLICATED_RING_SNOW_ARTIFACT_A20C146E5,
         &["{T}: Add one mana of any color."],
     ),
+    // Wildfire Awakener.
+    (
+        &token::ELEMENTAL_1_1_RED_AE9C16E05,
+        &["Whenever this token becomes tapped, it deals 1 damage to target player."],
+    ),
+    // Viral Spawning.
+    (&token::PHYREXIAN_BEAST_3_3_GREEN_TOXIC_1, &["Toxic 1"]),
+    // Bonny Pall, Clearcutter.
+    (
+        &token::BEAU_LEGENDARY_X_X_BLUE_AC1FE3DC7,
+        &["Beau's power and toughness are each equal to the number of lands you control."],
+    ),
+    // Nahiri, the Lithomancer.
+    (
+        &token::STONEFORGED_BLADE_EQUIP_0_INDESTRUCTIBLE_A1757195B,
+        &[
+            "Equip {0}",
+            "Equipped creature gets +5/+5.",
+            "Equipped creature has double strike.",
+        ],
+    ),
 ];

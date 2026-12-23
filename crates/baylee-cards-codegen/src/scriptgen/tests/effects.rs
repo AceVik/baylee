@@ -3142,7 +3142,10 @@ fn generalized_delayed_trigger_phase_event_and_observation() {
     assert!(a.contains("Effect::RegisterDelayedTrigger"), "{a}");
     assert!(a.contains("DelayedStep::EndStep"), "{a}");
     assert!(a.contains("remember: TriggerRemember::FirstTarget"), "{a}");
-    assert!(a.contains("Effect::SacrificeEvent"), "{a}");
+    assert!(
+        a.contains("Effect::SacrificeObject { target: TargetSpec::EventObject }"),
+        "{a}"
+    );
 
     let dies_return = "Name:Graceful spark\nTypes:Instant\nManaCost:1 W\n\
          A:SP$ DelayedTrigger | ValidTgts$ Creature | Mode$ ChangesZone | RememberObjects$ Targeted | ValidCard$ Card.IsTriggerRemembered | Origin$ Battlefield | Destination$ Graveyard | ThisTurn$ True | Execute$ Ret\n\
@@ -4709,7 +4712,8 @@ fn wave20b_sacrifice_all_remember_sac_and_mana_reflected() {
          SVar:DS:DB$ SacrificeAll | Defined$ DelayTriggerRemembered",
     );
     assert!(
-        sac_delayed.abilities[0].contains("Effect::SacrificeEvent"),
+        sac_delayed.abilities[0]
+            .contains("Effect::SacrificeObject { target: TargetSpec::EventObject }"),
         "{:?}",
         sac_delayed.abilities
     );
@@ -5624,7 +5628,6 @@ fn wave22b_hand_exile_targetmin_and_zone_all() {
         "Name:BadOppHandEx\nManaCost:B\nTypes:Sorcery\nA:SP$ ChangeZone | Origin$ Hand | Destination$ Exile | DefinedPlayer$ Opponent | ChangeType$ Card | ChangeNum$ 1 | Hidden$ True",
         "Name:BadTwoHandEx\nManaCost:B\nTypes:Sorcery\nA:SP$ ChangeZone | Origin$ Hand | Destination$ Exile | ChangeType$ Card | ChangeNum$ 2 | Hidden$ True",
         "Name:BadFaceDownHandEx\nManaCost:B\nTypes:Sorcery\nA:SP$ ChangeZone | Origin$ Hand | Destination$ Exile | ChangeType$ Card | ChangeNum$ 1 | Hidden$ True | ExileFaceDown$ True",
-        "Name:BadMaxMismatch\nManaCost:B\nTypes:Sorcery\nA:SP$ ChangeZone | ValidTgts$ Creature.YouOwn | TgtZone$ Graveyard | TargetMin$ 0 | TargetMax$ X | Origin$ Graveyard | Destination$ Exile\nSVar:X:Count$ValidGraveyard Artifact.YouOwn",
     ] {
         assert!(refused(bad), "must refuse: {bad}");
     }
@@ -6986,8 +6989,9 @@ fn temporal_firestorm_taborax_durkwood_and_trigger_optionality_fixes() {
         ooze.abilities[0]
     );
 
-    // 8. Rikala / Timeless Witness: OptionalDecider$ You when Oracle lacks "may" is refused.
-    for bad in [
+    // 8. Rikala / Timeless Witness: `OptionalDecider$ You` on a card that
+    // prints no "may" is done, not offered.
+    for mandatory in [
         "Name:Rikala, Homarid King\nManaCost:1 G U\nTypes:Legendary Creature Lobster Noble\nPT:0/4\n\
          T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Battlefield | OptionalDecider$ You | Execute$ TrigPut\n\
          SVar:TrigPut:DB$ PutCounter | Defined$ Self | CounterType$ TIDE | CounterNum$ 1\n\
@@ -6997,7 +7001,14 @@ fn temporal_firestorm_taborax_durkwood_and_trigger_optionality_fixes() {
          SVar:TrigRet:DB$ ChangeZone | Origin$ Graveyard | Destination$ Hand | ValidTgts$ Card.YouCtrl\n\
          Oracle:When Timeless Witness enters, return target card from your graveyard to your hand.",
     ] {
-        assert!(refused(bad), "must refuse:\n{bad}");
+        let body = read(mandatory);
+        assert!(
+            !body.abilities[0].contains("MayDo") && !body.abilities[0].contains("optional: true"),
+            "{}",
+            body.abilities[0]
+        );
+        let offered = mandatory.replace("Oracle:", "Oracle:You may do this: ");
+        assert!(read(&offered).abilities[0].contains("MayDo"), "{offered}");
     }
 }
 
@@ -8087,7 +8098,7 @@ fn wave28_effects_special_actions_and_combat_watches() {
     assert!(
         combat_ping.abilities[0].contains("TargetSpec::ObjectOfEventPlayer(")
             && combat_ping.abilities[0].contains(
-                "Effect::EventObjectDealsDamage { amount: Amount::EventAmount, target: TargetSpec::Target }"
+                "Effect::EventObjectDealsDamage { amount: Amount::EventAmount, target: TargetSpec::ObjectOfEventPlayer(&Filter::CREATURE) }"
             ),
         "expected ObjectOfEventPlayer + EventObjectDealsDamage: {}",
         combat_ping.abilities[0]

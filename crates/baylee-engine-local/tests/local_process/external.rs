@@ -244,7 +244,7 @@ fn private_seat_is_woken_for_priority_and_receives_the_terminal_result() {
             .iter()
             .rev()
             .find_map(|message| match message {
-                HostMessage::Choice(question) => baylee_engine::choice::timeout_answer(question),
+                HostMessage::Choice(question, _) => baylee_engine::choice::timeout_answer(question),
                 _ => None,
             })
             .expect("the renderer owes the decision before priority passes");
@@ -261,7 +261,7 @@ fn private_seat_is_woken_for_priority_and_receives_the_terminal_result() {
     let result = human
         .iter()
         .find_map(|message| match message {
-            HostMessage::Choice(question) => match question.as_ref() {
+            HostMessage::Choice(question, _) => match question.as_ref() {
                 Pending::GameOver(result) => Some(*result),
                 _ => None,
             },

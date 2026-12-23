@@ -528,9 +528,6 @@ impl Tx<'_> {
             .trim()
             .strip_prefix("EACH ")?
             .to_string();
-        if !targets_here && p.peek("Origin") == Some("Hand") {
-            return self.lane_filter_put_each(p, &kinds);
-        }
         if targets_here || p.peek("Origin") != Some("Library") || p.has("Defined") {
             return None;
         }
@@ -558,6 +555,10 @@ impl Tx<'_> {
         let mut filters = Vec::new();
         for kind in kinds.split('&') {
             let expr = self.filter_expr_in_zone(kind.trim(), true)?;
+            // A card without a quality has to be found (CR 701.23d).
+            if expr == "Filter::Any" {
+                return None;
+            }
             filters.push(format!("&{}", self.body.filter_static("SEARCH", &expr)));
         }
         if filters.len() < 2 {
@@ -568,42 +569,6 @@ impl Tx<'_> {
             "Effect::SearchLibraryEach {{ filters: &[{}], find: &{find}, optional: false }}",
             filters.join(", ")
         )])
-    }
-
-    /// "You may put a creature card and/or a land card from your hand onto
-    /// the battlefield": at most one card of each kind.
-    fn lane_filter_put_each(&mut self, p: &mut Params, kinds: &str) -> Option<Vec<String>> {
-        // "If you do" of an earlier part of the line is a reading of its own
-        // (`wave29c`, over what that part affected).
-        if self
-            .svars
-            .values()
-            .any(|line| line.contains(kinds) && line.contains("ConditionDefined$"))
-        {
-            return None;
-        }
-        let mut read = p.clone();
-        for key in ["Origin", "ChangeType", "ChangeTypeDesc"] {
-            read.take(key);
-        }
-        if read.take("Destination").as_deref() != Some("Battlefield")
-            || read.take("Optional").as_deref() != Some("True")
-            || !read.exhausted()
-        {
-            return None;
-        }
-        let mut puts = Vec::new();
-        for kind in kinds.split('&') {
-            let expr = self.filter_expr_in_zone(kind.trim(), true)?;
-            let name = self.body.filter_static("HAND_EACH", &expr);
-            puts.push(format!(
-                "Effect::ChooseCard {{ chooser: PlayerRel::You, zone: ChooseZone::Hand(PlayerRel::You), \
-                 filter: &{name}, min: 0, max: Amount::Fixed(1), \
-                 movement: ChooseMove::Battlefield {{ tapped: false }}, then: &[] }}"
-            ));
-        }
-        *p = read;
-        Some(puts)
     }
 
     /// The second instance of "target" on a line: "any other target" and

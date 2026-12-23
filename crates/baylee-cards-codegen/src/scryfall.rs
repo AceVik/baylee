@@ -17,6 +17,22 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+/// A printed type line in today's words.
+///
+/// A creature was once printed "Summon Licid", and Scryfall keeps that line
+/// where the card has no other printing. It reads "Creature — Licid" (CR
+/// Glossary, "Summon (Obsolete)"). "Summon Legend" named a supertype and no
+/// creature type, so it is not one of these.
+#[must_use]
+pub fn current_type_line(line: &str) -> std::borrow::Cow<'_, str> {
+    match line.trim().strip_prefix("Summon ") {
+        Some(kind) if kind != "Legend" && !kind.contains('\u{2014}') => {
+            format!("Creature \u{2014} {kind}").into()
+        }
+        _ => line.into(),
+    }
+}
+
 const API: &str = "https://api.scryfall.com";
 /// Scryfall asks every client to identify itself.
 const USER_AGENT: &str = "baylee-codegen/0.1 (non-commercial fan project)";

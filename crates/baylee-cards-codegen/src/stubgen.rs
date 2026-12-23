@@ -7,14 +7,16 @@ use crate::body::CardBody;
 use crate::catalog::SubtypeCatalogs;
 use crate::error::CodegenError;
 use crate::ledger::{IndexLedger, LedgerEntry};
-use crate::scryfall::{ScryfallCard, ScryfallFace};
+use crate::scryfall::{ScryfallCard, ScryfallFace, current_type_line};
 use baylee_core::color::Color;
 use baylee_core::mana::ManaCost;
 use baylee_core::types::{SupertypeSet, TypeSet};
 use heck::ToSnakeCase;
 use std::collections::BTreeMap;
 
+mod as_printed;
 mod render;
+pub use as_printed::as_printed;
 pub use render::{render_stub, render_unimplemented};
 
 /// The marker a card file carries while nobody has finished it.
@@ -274,7 +276,7 @@ impl FaceData {
         Self {
             name: card.name.clone(),
             mana_cost: card.mana_cost.clone().unwrap_or_default(),
-            type_line: card.type_line.clone().unwrap_or_default(),
+            type_line: current_type_line(card.type_line.as_deref().unwrap_or("")).into_owned(),
             oracle_text: card.oracle_text.clone().unwrap_or_default(),
             power: card.power.clone(),
             toughness: card.toughness.clone(),
@@ -288,7 +290,7 @@ impl FaceData {
         Self {
             name: face.name.clone(),
             mana_cost: face.mana_cost.clone().unwrap_or_default(),
-            type_line: face.type_line.clone().unwrap_or_default(),
+            type_line: current_type_line(face.type_line.as_deref().unwrap_or("")).into_owned(),
             oracle_text: face.oracle_text.clone().unwrap_or_default(),
             power: face.power.clone(),
             toughness: face.toughness.clone(),
@@ -754,6 +756,9 @@ fn render_face(
         if let Some(miracle) = body.miracle.as_deref() {
             fields.push(format!("miracle = {miracle}"));
         }
+        if let Some(beam) = body.beam_me_up.as_deref() {
+            fields.push(format!("beam_me_up = {beam}"));
+        }
         if let Some(dash) = body.dash.as_deref() {
             fields.push(format!("dash = {dash}"));
         }
@@ -992,6 +997,9 @@ fn render_card_literal(
         if land.fuse {
             fields.push("fuse = true".to_string());
         }
+        if let Some(copies) = &land.copies {
+            fields.push(format!("copies = {copies}"));
+        }
         fields.push(read_coverage(tested).to_string());
     }
 
@@ -1128,6 +1136,7 @@ fn transcode_faces(
     cats: &SubtypeCatalogs,
     tokens: Option<&crate::tokengen::TokenLookup>,
 ) -> Option<CardBody> {
+    let script = &*as_printed::faces_as_printed(script, faces);
     let mut body = crate::scriptgen::transcode(script, cats, tokens)?;
     if body.has_partner {
         let has_printed_partner = faces.iter().any(|f| {
@@ -2701,6 +2710,38 @@ mod tests {
     }
 
     #[test]
+    fn a_printed_number_of_copies_is_written_on_the_card() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(
+            dir.path().join("many_rats.txt"),
+            "Name:Many Rats\nManaCost:1 B B\nTypes:Creature\nPT:2/2\n\
+             K:A deck can have any number of cards named CARDNAME.\n",
+        )
+        .expect("script");
+        let mut index = BTreeMap::new();
+        index.insert("Many Rats".to_string(), "many_rats.txt".to_string());
+        let scripts = crate::scriptgen::ScriptLookup::new(dir.path().to_path_buf(), index);
+        let rats = ScryfallCard {
+            mana_cost: Some("{1}{B}{B}".to_string()),
+            oracle_text: Some("A deck can have any number of cards named Many Rats.".to_string()),
+            power: Some("2".to_string()),
+            toughness: Some("2".to_string()),
+            ..bare_card("Many Rats", "Creature")
+        };
+        let (_, out) = render_stub(
+            &rats,
+            &row(33, "MANY_RATS"),
+            &IndexLedger::default(),
+            &SubtypeCatalogs::default(),
+            Some(&scripts),
+            None,
+            &|_| false,
+        )
+        .expect("renders");
+        assert!(out.contains("    copies = CopyLimit::Any,\n"), "{out}");
+    }
+
+    #[test]
     fn wave11a_fuse_render() {
         let dir = tempfile::tempdir().expect("tempdir");
         std::fs::write(
@@ -3062,6 +3103,25 @@ mod tests {
                 && out.contains("Effect::Backup { count: 1, keywords: KeywordSet::FLYING, grant_abilities: &BACKUP_GRANTED1 }"),
             "{out}"
         );
+    }
+
+    #[test]
+    fn an_old_summon_line_is_a_creature_of_that_type() {
+        let mut cats = SubtypeCatalogs {
+            creature: vec!["Licid".into()],
+            ..SubtypeCatalogs::default()
+        };
+        cats.normalize();
+        let card: ScryfallCard =
+            serde_json::from_str(r#"{"id":"1","name":"Old Creature","type_line":"Summon Licid"}"#)
+                .expect("a payload the reader understands");
+        let (types, supers, subtype_paths, unknown) =
+            type_expr(&FaceData::from_top(&card).type_line, &cats);
+        assert_eq!(types, "TypeSet::CREATURE");
+        assert_eq!(supers, "SupertypeSet::EMPTY");
+        assert_eq!(subtype_paths, ["subtypes::creature::LICID"]);
+        assert!(unknown.is_empty(), "{unknown:?}");
+        assert_eq!(current_type_line("Summon Legend"), "Summon Legend");
     }
 
     #[test]

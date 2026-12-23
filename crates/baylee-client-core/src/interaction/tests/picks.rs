@@ -92,6 +92,36 @@ fn a_face_is_a_target_like_any_other() {
     );
 }
 
+/// "Any number of target players": no permanent is on offer, nobody is a
+/// legal answer, and the aim keys walk the seats and tick several.
+#[test]
+fn several_seats_are_ticked_with_the_aim_keys() {
+    let seats = [PlayerId::new(0), PlayerId::new(1), PlayerId::new(2)];
+    let mut i = interaction(target_choice(vec![], seats.to_vec(), 0, 3));
+    let answer = |i: &Interaction| match i.confirm() {
+        Some(PlayerAction::ChooseTargets { objects, players }) if objects.is_empty() => players,
+        Some(PlayerAction::ChooseObjects { objects }) if objects.is_empty() => Vec::new(),
+        other => panic!("not an answer with players: {other:?}"),
+    };
+    assert_eq!(answer(&i), vec![], "any number may be none");
+    assert_eq!(i.aim(), Some(Pick::Seat(seats[0])));
+    i.cycle_focus(1);
+    assert_eq!(i.toggle_focused(), SelectionOutcome::Added);
+    i.cycle_focus(1);
+    assert_eq!(i.toggle_focused(), SelectionOutcome::Added);
+    assert_eq!(answer(&i), vec![seats[1], seats[2]]);
+    // A second tick takes one back; the other stays.
+    assert_eq!(i.toggle_focused(), SelectionOutcome::Removed);
+    assert_eq!(answer(&i), vec![seats[1]]);
+    // "Two target players" holds at two, and one is not enough.
+    let mut i = interaction(target_choice(vec![], seats.to_vec(), 2, 2));
+    assert_eq!(i.toggle_player(seats[0]), SelectionOutcome::Added);
+    assert!(!i.can_confirm());
+    assert_eq!(i.toggle_player(seats[2]), SelectionOutcome::Added);
+    assert_eq!(i.toggle_player(seats[1]), SelectionOutcome::Full);
+    assert_eq!(answer(&i), vec![seats[0], seats[2]]);
+}
+
 #[test]
 fn a_seat_the_spell_cannot_reach_is_refused() {
     // The tab is a camera control the rest of the time, so a rejection

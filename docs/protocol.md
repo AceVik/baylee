@@ -409,6 +409,45 @@ trigger while its source's controller has taken the action this turn (CR
 countered, leaves it triggering, and the source's next controller has a go of
 their own. Below it the ability triggers every time, asks for its targets and
 does nothing once the action was taken.
+Also from revision 6, Abeyance, Avenging Druid, Bestial Fury, Bone Harvest,
+Brine Seer, Broken Visage, Cinder Seer, Coral Fighters, Corrupting Licid,
+Dream Cache, Enraging Licid, Ensnare, Ferocity, Fugitive Druid, Gliding Licid,
+Haunting Misery, Ivy Seer, Jasmine Seer, Leeching Licid, Mind Maggots,
+Nightshade Seer, Nurturing Licid, Prophecy, Rapid Decay, Repopulate,
+Reprocess, Rootwater Thief, Sacred Guide, Scalding Salamander, Shadow
+Guildmage, Soldevi Sage, Stinging Licid, Tempting Licid, Thwart, Tidal Bore,
+Transmogrifying Licid, Hakim, Loreweaver and Mwonvuli Ooze, played in part below
+it, play all of their printed text, and Pack Hunt, Corpse Harvester, Hunter
+Sliver, Mischievous Quanar and Temporary Insanity, stubs below it, play. Their
+old definitions are in `crates/cards/src/legacy`, and all of them ask with
+questions that exist.
+The same goes from revision 6 for Agonizing Memories, Discordant Dirge, Gaea's
+Blessing, Heartwood Dryad, Painful Memories, Recantation, Rumbling Crescendo,
+Serra's Liturgy, Volrath's Dungeon and Wall of Diffusion, played in part below
+it, and for the stubs Cabal Conditioning, Charmed Griffin, Clear the Land,
+Compost, Dark Supplicant, Energy Field, Enslaved Horror, Exhume, Falling
+Timber, Hunted Wumpus, Information Dealer, Insidious Dreams, Overburden,
+Pedantic Learning, Planar Void, Port Inspector, Reviving Vapors, Reward the
+Faithful, Scouting Trek, Serra Avatar, Show and Tell, Soothsaying, Storm
+Cauldron, Teferi's Puzzle Box, Tempting Wurm, Vile Requiem and Wheel and Deal.
+From revision 6 an instruction that moves every matching card of a zone
+(`MoveSubject::AllInZone`, such as Synod Sanctum, Pyrrhic Revival and Storm of
+Souls) or several targets (such as Ever After and Relive the Past, with
+`Effect::GraveyardToBattlefield` Return to the Ranks, or with
+`Effect::GraveyardToBattlefieldModified` Brought Back) moves them as one event.
+What they ask as they enter is asked in APNAP order while all of them still
+wait (CR 101.4), and an Aura can't be put on a permanent that enters with it
+(CR 303.4f). Below it each card entered on its own, and the Aura could. The
+questions are the existing ones.
+Also from revision 6, `ChoicePrompt::EntryOrder` is asked where the order of a
+player's arrivals can matter and nowhere else: at least two of them have a
+choice, a replacement or another reason to wait, or the timestamps of two of
+them decide between their static abilities (CR 613.7m). They decide where both
+apply in one layer and one of them does more than add (Humility and Opalescence,
+not two creatures that give +1/+1; `entry/timestamps.rs`). Below it one arrival
+with a choice was enough, so a tapland beside a plain creature asked for an
+order that changed nothing, and two static abilities alone were never asked
+about.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,

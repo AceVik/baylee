@@ -43,9 +43,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             } else {
                 moving_objects(state, res, target)
             };
-            for id in objects {
-                return_card(state, id, you, owner_control, counters);
-            }
+            return_all(state, &objects, you, owner_control, counters);
             None
         }
         Effect::GraveyardToBattlefieldModified {
@@ -305,6 +303,53 @@ fn prepare_source_aura(
     }
 }
 
+/// The first half of a blink: exiles the permanents, `together` as one event,
+/// and returns the cards that are to come back.
+fn exile_to_return(
+    state: &mut GameState,
+    res: &Resolution,
+    spec: MoveAndModifySpec,
+    candidates: SmallVec<[ObjectId; 4]>,
+    together: bool,
+) -> SmallVec<[ObjectId; 4]> {
+    let mut exiled: SmallVec<[ObjectId; 4]> = SmallVec::new();
+    let departures: SmallVec<[_; 4]> = candidates
+        .iter()
+        .map(|&id| together.then(|| state.departure_snapshot(id)).flatten())
+        .collect();
+    for (target_id, departure) in candidates.into_iter().zip(departures) {
+        if state.object(target_id).is_none_or(|o| {
+            o.zone != Zone::Battlefield
+                || o.status.contains(crate::object::Status::PHASED_OUT)
+                || spec
+                    .expected_origin
+                    .is_some_and(|orig| !o.zone.matches_ref(orig))
+        }) {
+            continue;
+        }
+        exiled.extend(state.merged_components(target_id));
+        let owner = state.object(target_id).map_or(res.controller, |o| o.owner);
+        if let Some(obj) = state.object_mut(target_id) {
+            obj.kind = ObjectKind::Card;
+        }
+        let _ = state.move_object_with_departure(
+            target_id,
+            ZoneLocation::Exile(owner),
+            ZonePosition::Top,
+            Cause::Effect,
+            departure,
+        );
+    }
+    exiled
+        .into_iter()
+        .filter(|&id| {
+            state
+                .object(id)
+                .is_some_and(|o| o.zone == Zone::Exile && o.is_card())
+        })
+        .collect()
+}
+
 fn move_and_modify(state: &mut GameState, res: &mut Resolution, spec: MoveAndModifySpec) {
     let live_source = subjects::source(state, res).filter(|r| subjects::on_battlefield(state, *r));
     if spec.attach_source {
@@ -338,38 +383,15 @@ fn move_and_modify(state: &mut GameState, res: &mut Resolution, spec: MoveAndMod
             zone_sel_candidates(state, res, zone, filter)
         }
     };
+    // The cards one instruction moves are one event, all of a zone and several
+    // targets alike: each departure is read before any of them leaves, and
+    // they enter together, so an Aura among them can't enchant another arrival
+    // (CR 303.4f, 614.12).
+    // COMPAT(rules_revision 6): below it each card moved on its own, and an
+    // Aura could take an earlier arrival as its host.
+    let together = state.rules_revision >= 6 && raw_candidates.len() > 1;
     let arriving: SmallVec<[ObjectId; 4]> = if spec.blink {
-        let mut exiled: SmallVec<[ObjectId; 4]> = SmallVec::new();
-        for target_id in raw_candidates {
-            if state.object(target_id).is_none_or(|o| {
-                o.zone != Zone::Battlefield
-                    || o.status.contains(crate::object::Status::PHASED_OUT)
-                    || spec
-                        .expected_origin
-                        .is_some_and(|orig| !o.zone.matches_ref(orig))
-            }) {
-                continue;
-            }
-            exiled.extend(state.merged_components(target_id));
-            let owner = state.object(target_id).map_or(res.controller, |o| o.owner);
-            if let Some(obj) = state.object_mut(target_id) {
-                obj.kind = ObjectKind::Card;
-            }
-            let _ = state.move_object(
-                target_id,
-                ZoneLocation::Exile(owner),
-                ZonePosition::Top,
-                Cause::Effect,
-            );
-        }
-        exiled
-            .into_iter()
-            .filter(|&id| {
-                state
-                    .object(id)
-                    .is_some_and(|o| o.zone == Zone::Exile && o.is_card())
-            })
-            .collect()
+        exile_to_return(state, res, spec, raw_candidates, together)
     } else {
         raw_candidates
             .into_iter()
@@ -384,24 +406,31 @@ fn move_and_modify(state: &mut GameState, res: &mut Resolution, spec: MoveAndMod
             })
             .collect()
     };
+    let staged = together && arriving.len() > 1;
+    if staged {
+        state.entries.stage_simultaneous(&arriving);
+    }
     for id in arriving {
         enter_with_modifiers(state, res, id, spec, counter_pair, live_source);
-        if state
+        if staged && !state.entries.contains(id) {
+            state.entries.unstage(id);
+        }
+        // A staged card is still in its old zone, waiting for the others.
+        let entered = state
             .object(id)
             .is_some_and(|o| o.zone == Zone::Battlefield)
-        {
-            res.subject.note_captured_ids(&[id]);
+            || (staged && state.entries.contains(id));
+        if entered && let Some(reference) = crate::entry::battlefield_reference(state, id) {
+            if staged {
+                res.subject.note_captured_entry(id);
+            } else {
+                res.subject.note_captured_ids(&[id]);
+            }
             if res.event_object == Some(id)
                 && let Some(obj) = state.object(id)
             {
                 let power = obj.characteristics().power.unwrap_or(0);
-                res.subject.set_event_identity(Some((
-                    baylee_core::ids::DamageSourceRef {
-                        object: id,
-                        version: obj.version,
-                    },
-                    power,
-                )));
+                res.subject.set_event_identity(Some((reference, power)));
             }
         }
     }
@@ -662,6 +691,7 @@ fn return_crafted_transformed(state: &mut GameState, res: &Resolution, you: Play
 
 /// CR 611.2e applies these changes as the card enters, not afterwards.
 /// A return that never happens leaves neither tapped state nor modifiers.
+/// Several cards return as one event ([`stage_returns`]).
 fn return_modified(
     state: &mut GameState,
     res: &Resolution,
@@ -673,7 +703,9 @@ fn return_modified(
 ) {
     use baylee_cards_dsl::Duration;
     use baylee_core::ids::EffectId;
-    for id in moving_objects(state, res, target) {
+    let cards = moving_objects(state, res, target);
+    let (returning, together) = stage_returns(state, &cards);
+    for id in returning {
         let Some(object) = state
             .object(id)
             .filter(|o| o.zone == Zone::Graveyard && o.is_card())
@@ -707,6 +739,9 @@ fn return_modified(
             state.set_tapped(id, true);
         }
         return_card(state, id, res.controller, owner_control, counters);
+        if together && !state.entries.contains(id) {
+            state.entries.unstage(id);
+        }
         if !state.object(id).is_some_and(|o| {
             (o.zone == Zone::Battlefield && o.version == version) || state.entries.contains(id)
         }) {
@@ -724,6 +759,47 @@ fn return_modified(
                 object.controller = previous.0;
                 object.base_controller = previous.1;
             }
+        }
+    }
+}
+
+/// The cards among these that can return from a graveyard, and whether they do
+/// so as one event: several of them are staged, so what they ask is asked
+/// before any of them enters, and an Aura among them can't enchant another
+/// arrival (CR 303.4f).
+fn stage_returns(state: &mut GameState, cards: &[ObjectId]) -> (SmallVec<[ObjectId; 4]>, bool) {
+    let returning: SmallVec<[ObjectId; 4]> = cards
+        .iter()
+        .copied()
+        .filter(|&id| {
+            state
+                .object(id)
+                .is_some_and(|o| o.zone == Zone::Graveyard && o.is_card())
+        })
+        .collect();
+    // COMPAT(rules_revision 6): below it each card moved on its own, and an
+    // Aura could take an earlier arrival as its host.
+    let together = state.rules_revision >= 6 && returning.len() > 1;
+    if together {
+        state.entries.stage_simultaneous(&returning);
+    }
+    (returning, together)
+}
+
+/// Returns the cards of one instruction, several of them as one event
+/// ([`stage_returns`]).
+fn return_all(
+    state: &mut GameState,
+    cards: &[ObjectId],
+    controller: PlayerId,
+    owner_control: bool,
+    counters: Option<(baylee_cards_dsl::CounterKind, u16)>,
+) {
+    let (returning, together) = stage_returns(state, cards);
+    for id in returning {
+        return_card(state, id, controller, owner_control, counters);
+        if together && !state.entries.contains(id) {
+            state.entries.unstage(id);
         }
     }
 }

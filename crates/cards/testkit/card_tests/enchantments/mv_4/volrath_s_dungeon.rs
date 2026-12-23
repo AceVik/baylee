@@ -53,3 +53,36 @@ fn volrath_s_dungeon_can_be_destroyed_by_opponent_paying_five_life() {
     assert!(on_battlefield(&engine, p0, volrath_s_dungeon()).is_none());
     assert!(in_graveyard(&engine, p0, volrath_s_dungeon()).is_some());
 }
+/// "Discard a card: Target player puts a card from their hand on top of their
+/// library. Activate only as a sorcery." Played from rules revision 6.
+#[test]
+fn volrath_s_dungeon_puts_a_card_of_the_target_on_top() {
+    use baylee_card_testkit::card_tests::legends_kit as lk;
+    let mut e = lk::game_now(
+        SEED,
+        &[volrath_s_dungeon()],
+        &[],
+        &[sol_ring()],
+        &[grizzly_bears(), gray_ogre()],
+    );
+    let ring = in_hand(&e, lk::P0, sol_ring()).unwrap();
+    let bears = in_hand(&e, lk::P1, grizzly_bears()).unwrap();
+    activate(&mut e, lk::P0, volrath_s_dungeon(), 1);
+    for _ in 0..3 {
+        match e.pending().clone() {
+            Pending::ChoosePlayer { .. } => {
+                e.apply(lk::P0, PlayerAction::ChoosePlayer(lk::P1)).unwrap();
+            }
+            Pending::ChooseTargets { .. } => lk::aim(&mut e, &[], &[lk::P1]),
+            Pending::ChooseCards { .. } => lk::choose(&mut e, &[ring]),
+            _ => break,
+        }
+    }
+    assert_eq!(lk::zone_of(&e, ring), Zone::Graveyard, "the cost");
+    let (player, options) = lk::card_choice(&mut e);
+    assert_eq!(player, lk::P1, "the target chooses");
+    assert!(options.contains(&bears));
+    lk::choose(&mut e, &[bears]);
+    lk::settle(&mut e);
+    assert_eq!(lk::top_of(&e, lk::P1, 1), [bears]);
+}

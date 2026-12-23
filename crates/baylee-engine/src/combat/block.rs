@@ -161,6 +161,23 @@ fn landwalk_prevents_blocking(state: &GameState, a: &GameObject, defending: Play
         })
 }
 
+/// Whether shadow on one side of the pair alone keeps `b` from blocking `a`
+/// (CR 702.28b), and no ability lets `b` block as though it had shadow.
+fn evaded_by_shadow(state: &GameState, a: &GameObject, b: &GameObject) -> bool {
+    let shadow = |o: &GameObject| o.characteristics().keywords.contains(K::SHADOW);
+    shadow(a) != shadow(b) && !(shadow(a) && crate::static_rules::blocks_despite_shadow(state, b))
+}
+
+/// Whether `a` flies over `b`, a creature with neither flying nor reach that no
+/// ability lets block as though it had reach (CR 702.9b).
+fn evaded_by_flying(state: &GameState, a: &GameObject, b: &GameObject) -> bool {
+    let kw = |o: &GameObject, k| o.characteristics().keywords.contains(k);
+    kw(a, K::FLYING)
+        && !kw(b, K::FLYING)
+        && !kw(b, K::REACH)
+        && !crate::static_rules::blocks_as_though_with_reach(state, b, a)
+}
+
 /// Whether `defending` may block `attacker` with `blocker` (keyword
 /// restrictions included): only a creature attacking that player or one of
 /// their planeswalkers or battles, including either head in a shared
@@ -203,11 +220,7 @@ pub fn can_block(
         |o: &GameObject, k: baylee_cards_dsl::KeywordSet| o.characteristics().keywords.contains(k);
     // Shadow restricts both sides of the pair. It does not replace flying
     // or any other evasion restriction (Dauthi Voidwalker's release notes).
-    if kw(a, K::SHADOW) != kw(b, K::SHADOW) {
-        return false;
-    }
-    // Flying can only be blocked by flying/reach (CR 702.9).
-    if kw(a, K::FLYING) && !kw(b, K::FLYING) && !kw(b, K::REACH) {
+    if evaded_by_shadow(state, a, b) || evaded_by_flying(state, a, b) {
         return false;
     }
     // Horsemanship (CR 702.31b): can't be blocked except by creatures with

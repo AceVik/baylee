@@ -1372,6 +1372,8 @@ impl Tx<'_> {
             ),
             captured_zone: None,
             dest_hand_you: false,
+            in_delayed: self.in_delayed,
+            target_before_it_moves: false,
         };
         let first_effects =
             self.wave28d_mill_effect(&mut probe_p, target, flags.targets_a_player)?;
@@ -2589,7 +2591,7 @@ impl Tx<'_> {
                         .to_ascii_lowercase()
                         .contains("its controller sacrifices") =>
             {
-                "Effect::SacrificeEvent"
+                super::lane_values::SACRIFICE_IT
             }
             "Destroy" => "Effect::destroy(TargetSpec::EventObject)",
             "Exile" => "Effect::exile(TargetSpec::EventObject)",
@@ -2781,12 +2783,14 @@ impl Tx<'_> {
         };
         let at_eot = match probe.take("AtEOT").as_deref() {
             None => None,
-            Some("Sacrifice") => Some(("DelayedStep::EndStep", "Effect::SacrificeEvent")),
+            Some("Sacrifice") => Some(("DelayedStep::EndStep", super::lane_values::SACRIFICE_IT)),
             Some("Exile") => Some((
                 "DelayedStep::EndStep",
                 "Effect::exile(TargetSpec::EventObject)",
             )),
-            Some("SacrificeCombat") => Some(("DelayedStep::EndOfCombat", "Effect::SacrificeEvent")),
+            Some("SacrificeCombat") => {
+                Some(("DelayedStep::EndOfCombat", super::lane_values::SACRIFICE_IT))
+            }
             Some("ExileCombat") => Some((
                 "DelayedStep::EndOfCombat",
                 "Effect::exile(TargetSpec::EventObject)",

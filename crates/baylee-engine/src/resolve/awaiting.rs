@@ -1942,6 +1942,9 @@ pub enum AwaitingOp {
         Box<super::proliferate::Selection>,
         baylee_core::ids::SeatSet,
     ),
+    // Lane "zones", 22.12.2026.
+    /// One pick of `Effect::PickEach`.
+    PickEach(Box<super::pick_each::Picking>),
 
     // --- lane hand (22.12.2026) ---
     /// A round of secret choices of what a player sacrifices
@@ -2803,6 +2806,9 @@ impl AwaitingOp {
             }
             Self::RemoveCountersChoice(plan) => {
                 crate::state::structural_fingerprint(&(255_u8, 600_u16, plan)).max(1)
+            }
+            Self::PickEach(picking) => {
+                crate::state::structural_fingerprint(&(255_u8, 860_u16, picking)).max(1)
             }
             Self::SecretSacrifice(round) => {
                 crate::state::structural_fingerprint(&(255_u8, 1107_u16, round)).max(1)

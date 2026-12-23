@@ -282,6 +282,10 @@ fn one_search_finds_a_card_of_each_kind() {
     );
     // Two of each kind is another sentence.
     refused(&line(" | ChangeNum$ 2 | Destination$ Hand"));
+    // A card of no kind has to be found, and this search may find none.
+    refused(&sorcery(
+        "A:SP$ ChangeZone | Origin$ Library | Destination$ Hand | ChangeType$ EACH Card & Card.Blue",
+    ));
 }
 
 #[test]
@@ -435,22 +439,23 @@ fn a_spell_cast_only_if_you_control_enough() {
 
 #[test]
 fn an_alternative_cost_for_exactly_one_attacker() {
-    let line = |compare: &str| {
+    let line = |compare: &str, printed: &str| {
         format!(
             "Name:Even Pit\nManaCost:2 W\nTypes:Instant Trap\n\
              S:Mode$ AlternativeCost | ValidSA$ Spell.Self | EffectZone$ All | Cost$ W | IsPresent$ Creature.attacking | PresentCompare$ {compare}\n\
              A:SP$ Destroy | ValidTgts$ Creature.attacking\n\
-             Oracle:If exactly one creature is attacking, you may pay {{W}} rather than pay this spell's mana cost.\\nDestroy target attacking creature."
+             Oracle:If {printed} is attacking, you may pay {{W}} rather than pay this spell's mana cost.\\nDestroy target attacking creature."
         )
     };
     says(
-        &line("EQ1"),
+        &line("EQ1", "exactly one creature"),
         &[
-            "Condition::BattlefieldCount(&",
-            "Condition::BattlefieldCountAtMost(&",
+            "Condition::AmountCompare {",
+            "op: AmountCmp::Equal, right: &Amount::Fixed(1)",
         ],
     );
-    refused(&line("NE1"));
+    refused(&line("NE1", "exactly one creature"));
+    refused(&line("EQ1", "a creature"));
 }
 
 #[test]
@@ -527,23 +532,6 @@ fn a_condition_that_names_the_target_inside_its_filter() {
         &["Condition::ObjectMatches", "Filter::ATTACKING_CREATURE"],
     );
     refused(&line("NotDefinedChosen"));
-}
-
-#[test]
-fn a_card_of_each_kind_from_the_hand() {
-    let line = |rest: &str| {
-        sorcery(&format!(
-            "A:SP$ ChangeZone | Origin$ Hand | Destination$ Battlefield | ChangeType$ EACH Artifact & Land{rest}"
-        ))
-    };
-    says(
-        &line(" | Optional$ True"),
-        &[
-            "filter: &Filter::ARTIFACT, min: 0, max: Amount::Fixed(1)",
-            "filter: &Filter::LAND, min: 0, max: Amount::Fixed(1)",
-        ],
-    );
-    refused(&line(""));
 }
 
 #[test]

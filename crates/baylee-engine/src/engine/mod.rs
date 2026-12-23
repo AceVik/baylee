@@ -1558,6 +1558,7 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
                 resolve::AwaitingOp::TakeTop { looked, .. }
                 | resolve::AwaitingOp::RestTop { looked, .. },
             ) => looked,
+            Some(resolve::AwaitingOp::PickEach(picking)) => picking.looked(),
             _ => &[],
         }
     }
@@ -2617,6 +2618,7 @@ pub(crate) mod disguise;
 pub(crate) mod division;
 mod room;
 mod storied;
+mod target_count;
 mod targeting;
 pub use decision::{DecisionContext, ability_effects};
 pub use decision_note::DecisionNote;

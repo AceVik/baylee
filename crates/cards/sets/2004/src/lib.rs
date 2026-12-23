@@ -63,6 +63,8 @@ pub mod arcbound_reclaimer;
 pub mod arcbound_slith;
 #[path = "dst/arcbound_stinger.rs"]
 pub mod arcbound_stinger;
+#[path = "5dn/arcbound_wanderer.rs"]
+pub mod arcbound_wanderer;
 #[path = "dst/arcbound_worker.rs"]
 pub mod arcbound_worker;
 #[path = "5dn/armed_response.rs"]
@@ -139,6 +141,8 @@ pub mod bringer_of_the_green_dawn;
 pub mod bringer_of_the_red_dawn;
 #[path = "5dn/bringer_of_the_white_dawn.rs"]
 pub mod bringer_of_the_white_dawn;
+#[path = "chk/brothers_yamazaki.rs"]
+pub mod brothers_yamazaki;
 #[path = "chk/brutal_deceiver.rs"]
 pub mod brutal_deceiver;
 #[path = "chk/budoka_gardener.rs"]
@@ -189,6 +193,8 @@ pub mod conjurer_s_bauble;
 pub mod consuming_vortex;
 #[path = "dst/coretapper.rs"]
 pub mod coretapper;
+#[path = "5dn/cosmic_larva.rs"]
+pub mod cosmic_larva;
 #[path = "chk/counsel_of_the_soratami.rs"]
 pub mod counsel_of_the_soratami;
 #[path = "chk/cranial_extraction.rs"]
@@ -265,6 +271,8 @@ pub mod earthshaker;
 pub mod ebon_drake;
 #[path = "dst/echoing_calm.rs"]
 pub mod echoing_calm;
+#[path = "dst/echoing_decay.rs"]
+pub mod echoing_decay;
 #[path = "dst/echoing_ruin.rs"]
 pub mod echoing_ruin;
 #[path = "dst/echoing_truth.rs"]
@@ -283,6 +291,8 @@ pub mod emissary_of_despair;
 pub mod emissary_of_hope;
 #[path = "5dn/energy_chamber.rs"]
 pub mod energy_chamber;
+#[path = "5dn/engineered_explosives.rs"]
+pub mod engineered_explosives;
 #[path = "5dn/ensouled_scimitar.rs"]
 pub mod ensouled_scimitar;
 #[path = "dst/essence_drain.rs"]
@@ -319,6 +329,8 @@ pub mod fist_of_suns;
 pub mod fleshgrafter;
 #[path = "chk/floating_dream_zubera.rs"]
 pub mod floating_dream_zubera;
+#[path = "5dn/fold_into_aether.rs"]
+pub mod fold_into_aether;
 #[path = "chk/forbidden_orchard.rs"]
 pub mod forbidden_orchard;
 #[path = "chk/frostwielder.rs"]
@@ -349,6 +361,8 @@ pub mod glacial_ray;
 pub mod glimpse_of_nature;
 #[path = "dst/goblin_archaeologist.rs"]
 pub mod goblin_archaeologist;
+#[path = "5dn/goblin_brawler.rs"]
+pub mod goblin_brawler;
 #[path = "5dn/goblin_cannon.rs"]
 pub mod goblin_cannon;
 #[path = "chk/godo_bandit_warlord.rs"]
@@ -503,6 +517,8 @@ pub mod kitsune_blademaster;
 pub mod kitsune_diviner;
 #[path = "chk/kitsune_healer.rs"]
 pub mod kitsune_healer;
+#[path = "chk/kitsune_mystic.rs"]
+pub mod kitsune_mystic;
 #[path = "chk/kitsune_riftwalker.rs"]
 pub mod kitsune_riftwalker;
 #[path = "chk/kodama_of_the_north_tree.rs"]
@@ -653,6 +669,8 @@ pub mod nezumi_graverobber;
 pub mod nezumi_ronin;
 #[path = "chk/nezumi_shortfang.rs"]
 pub mod nezumi_shortfang;
+#[path = "chk/night_dealings.rs"]
+pub mod night_dealings;
 #[path = "chk/night_of_souls_betrayal.rs"]
 pub mod night_of_souls_betrayal;
 #[path = "5dn/night_s_whisper.rs"]
@@ -673,6 +691,8 @@ pub mod numai_outcast;
 pub mod oathkeeper_takeno_s_daisho;
 #[path = "chk/okina_temple_to_the_grandfathers.rs"]
 pub mod okina_temple_to_the_grandfathers;
+#[path = "chk/oni_possession.rs"]
+pub mod oni_possession;
 #[path = "5dn/opaline_bracers.rs"]
 pub mod opaline_bracers;
 #[path = "chk/orbweaver_kumo.rs"]
@@ -691,6 +711,8 @@ pub mod orochi_leafcaller;
 pub mod orochi_ranger;
 #[path = "chk/orochi_sustainer.rs"]
 pub mod orochi_sustainer;
+#[path = "chk/otherworldly_journey.rs"]
+pub mod otherworldly_journey;
 #[path = "5dn/ouphe_vandals.rs"]
 pub mod ouphe_vandals;
 #[path = "dst/oxidda_golem.rs"]
@@ -733,8 +755,14 @@ pub mod pteron_ghost;
 pub mod pull_under;
 #[path = "dst/pulse_of_the_dross.rs"]
 pub mod pulse_of_the_dross;
+#[path = "dst/pulse_of_the_fields.rs"]
+pub mod pulse_of_the_fields;
+#[path = "dst/pulse_of_the_forge.rs"]
+pub mod pulse_of_the_forge;
 #[path = "dst/pulse_of_the_grid.rs"]
 pub mod pulse_of_the_grid;
+#[path = "dst/pulse_of_the_tangle.rs"]
+pub mod pulse_of_the_tangle;
 #[path = "dst/purge.rs"]
 pub mod purge;
 #[path = "dst/quicksilver_behemoth.rs"]
@@ -763,14 +791,20 @@ pub mod reach_through_mists;
 pub mod reap_and_sow;
 #[path = "dst/rebuking_ceremony.rs"]
 pub mod rebuking_ceremony;
+#[path = "chk/reciprocate.rs"]
+pub mod reciprocate;
 #[path = "chk/reito_lantern.rs"]
 pub mod reito_lantern;
+#[path = "5dn/relentless_rats.rs"]
+pub mod relentless_rats;
 #[path = "chk/rend_flesh.rs"]
 pub mod rend_flesh;
 #[path = "chk/rend_spirit.rs"]
 pub mod rend_spirit;
 #[path = "dst/reshape.rs"]
 pub mod reshape;
+#[path = "5dn/retaliate.rs"]
+pub mod retaliate;
 #[path = "dst/retract.rs"]
 pub mod retract;
 #[path = "5dn/reversal_of_fortune.rs"]
@@ -1019,6 +1053,8 @@ pub mod unnatural_speed;
 pub mod untaidake_the_cloud_keeper;
 #[path = "dst/ur_golem_s_eye.rs"]
 pub mod ur_golem_s_eye;
+#[path = "chk/uyo_silent_prophet.rs"]
+pub mod uyo_silent_prophet;
 #[path = "5dn/vanquish.rs"]
 pub mod vanquish;
 #[path = "chk/vassal_s_duty.rs"]

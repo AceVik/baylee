@@ -1193,7 +1193,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 player,
                 eval::live_context(&self.state, card),
             );
-            if matches!(req.spec, TargetSpec::AnyPlayer | TargetSpec::AnyOpponent) {
+            if eval::asks_for_one_player(&req.spec, (min, max)) {
                 // The `ChoosePlayer` stage: one player, from this list.
                 if players.is_empty() {
                     return false;
@@ -2269,7 +2269,15 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         &def.faces[face_index]
     }
 
+    /// The requirement of the spell's first instance of "target", with a
+    /// counted number of targets read.
     pub(super) fn wizard_target_req(&self, wizard: &CastWizard) -> Option<TargetReq> {
+        self.announced_target_req(wizard)
+            .map(|req| self.settle_wizard_count(wizard, req))
+    }
+
+    /// [`Self::wizard_target_req`] as it is printed, for the spell to keep.
+    pub(super) fn announced_target_req(&self, wizard: &CastWizard) -> Option<TargetReq> {
         let mut req = self.printed_target_req(wizard)?;
         if let TargetSpec::Object(baylee_cards_dsl::Filter::ByGift { ordinary, promised }) =
             req.spec
@@ -2365,6 +2373,16 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         wizard: &CastWizard,
         clause_idx: usize,
     ) -> Option<(usize, bool, TargetReq)> {
+        self.announced_extra_clause(wizard, clause_idx)
+            .map(|(mode, second, req)| (mode, second, self.settle_wizard_count(wizard, req)))
+    }
+
+    /// [`Self::wizard_extra_clause`] as it is printed.
+    pub(super) fn announced_extra_clause(
+        &self,
+        wizard: &CastWizard,
+        clause_idx: usize,
+    ) -> Option<(usize, bool, TargetReq)> {
         let (mode_idx, is_second, mut req) =
             if let Some(clauses) = self.extended_wizard_clauses(wizard) {
                 *clauses.get(clause_idx)?
@@ -2378,7 +2396,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     .and_then(|c| self.lookup.card(c.index))?;
                 (0, false, fused_target_req(def, clause_idx)?)
             } else if clause_idx == 2 {
-                (0, true, self.wizard_third_target_req(wizard)?)
+                (0, true, self.announced_third_target_req(wizard)?)
             } else {
                 return None;
             };
@@ -2392,6 +2410,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     }
 
     pub(super) fn wizard_third_target_req(&self, wizard: &CastWizard) -> Option<TargetReq> {
+        self.announced_third_target_req(wizard)
+            .map(|req| self.settle_wizard_count(wizard, req))
+    }
+
+    fn announced_third_target_req(&self, wizard: &CastWizard) -> Option<TargetReq> {
         if wizard.masked || matches!(wizard.option, Some(CastModeKind::Disguise)) {
             return None;
         }
@@ -2519,6 +2542,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// (Archdruid's Charm's second mode says "target" twice), or, for a set
     /// of chosen modes, the second target clause across them (CR 700.2c).
     pub(super) fn wizard_second_target_req(&self, wizard: &CastWizard) -> Option<TargetReq> {
+        self.announced_second_target_req(wizard)
+            .map(|req| self.settle_wizard_count(wizard, req))
+    }
+
+    /// [`Self::wizard_second_target_req`] as it is printed.
+    pub(super) fn announced_second_target_req(&self, wizard: &CastWizard) -> Option<TargetReq> {
         if wizard.masked {
             return None;
         }

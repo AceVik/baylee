@@ -2531,6 +2531,12 @@ pub enum Modifier {
     /// Opponents of the effect's controller cannot activate abilities of
     /// matching permanents, including abilities any player can activate.
     OpponentsCantActivate,
+    // --- lane "statics" ---
+    /// One rule of the game that the ability changes for what its filter names,
+    /// or for the players the rule names itself (CR 604.1, 613.11). Appended to
+    /// preserve replay identities.
+    Rule(crate::static_rule::StaticRule),
+    // --- end of lane "statics" ---
     // --- lane hand (22.12.2026) ---
     /// Emerge (CR 702.119a) with an emerge cost equal to the spell's mana
     /// cost, granted on the stack: "each sea monster spell you cast has
@@ -3318,7 +3324,9 @@ impl Modifier {
             | Self::CommanderTaxReplacedWithLife { .. }
             | Self::RaiseCostIfTargetsYouOrPermanent { .. }
             | Self::AdjustSpellCostBeyondFirstTarget { .. }
-            | Self::ReduceCostIfTargetsCheck { .. } => Layer::Text,
+            | Self::ReduceCostIfTargetsCheck { .. }
+            // Lane "statics": a rule of the game is in no layer.
+            | Self::Rule(_) => Layer::Text,
         }
     }
 }
@@ -4905,6 +4913,7 @@ mod tests {
                 reduction: baylee_core::mana::ManaCost::parse("{3}"),
                 check: TargetCostCheck::TargetControllerGraveyardAtLeast(8),
             },
+            Modifier::Rule(crate::StaticRule::NoLegendRule),
         ] {
             assert_eq!(
                 modifier.layer(),

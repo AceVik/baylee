@@ -4,5 +4,6 @@
 use super::*;
 
 mod fable_of_the_mirror_breaker;
+mod the_sea_devils;
 mod those_old_scientists;
 mod welcome_to;

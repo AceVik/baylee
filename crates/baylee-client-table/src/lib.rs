@@ -388,6 +388,10 @@ pub enum Reach {
     /// This client: a click taps lands first and then casts it
     /// ([`Duel::reachable`]). Indigo in the hand.
     Taps,
+    /// Nobody yet: the spell being cast could target it at the X now on the
+    /// dial ([`xpreview`]). A light and no click; the colour of a card a
+    /// question takes.
+    AtThisX,
 }
 
 /// What an [`Armed`] tap is waiting to do.
@@ -863,6 +867,9 @@ pub struct Duel {
     /// compares the answer against this every frame and rebuilds when they
     /// part.
     pub proposed: std::collections::HashMap<ObjectId, baylee_client_core::board::Proposal>,
+    /// What the spell whose X is being dialled could target at that number
+    /// ([`xpreview`]).
+    pub x_targets: xpreview::Lit,
     /// The permanent whose abilities the prompt bar is offering.
     ///
     /// Only ever set for one with more than one thing to do: a single
@@ -1453,13 +1460,13 @@ fn poll_host(
                     );
                 }
             }
-            HostMessage::Choice(pending) => {
+            HostMessage::Choice(pending, note) => {
                 sent.write(Sent::Accepted);
                 if matches!(*pending, Pending::GameOver(_)) {
                     next.set(DuelPhase::Finished);
                     reports.write(DuelReport::Finished);
                 }
-                duel.receive_choice(*pending);
+                duel.receive_question(*pending, note);
             }
             HostMessage::Failed(reason) => {
                 sent.write(Sent::Refused);
@@ -2014,6 +2021,7 @@ pub fn rebuild_board(duel: &mut Duel) {
     duel.activatable = activatable(duel);
     duel.ability_reach = ability_reach(duel);
     duel.proposed = proposals(duel);
+    duel.x_targets = xpreview::Lit::read(duel);
 
     let Some(view) = duel.view.as_ref() else {
         return;
@@ -2138,6 +2146,8 @@ pub fn shown_hand(
     baylee_client_core::decision::hand_of(view, perspective.shown(view))
 }
 
+pub mod xpreview;
+
 pub mod reach;
 #[allow(clippy::wildcard_imports)] // what `rebuild_board` and the reach tests read
 use reach::*;
@@ -2166,6 +2176,8 @@ mod activation_payment_tests;
 mod attached_choice_tests;
 #[cfg(test)]
 mod auto_pay_tests;
+#[cfg(test)]
+mod choice_words_tests;
 #[cfg(test)]
 mod controlled_turn_tests;
 #[cfg(test)]

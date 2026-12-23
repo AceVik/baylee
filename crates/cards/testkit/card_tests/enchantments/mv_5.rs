@@ -138,6 +138,7 @@ mod gravitational_shift;
 mod intimidation;
 mod larceny;
 mod liliana_s_mastery;
+mod lost_in_the_woods;
 mod midsummer_revel;
 mod moldervine_reclamation;
 mod nature_s_revolt;

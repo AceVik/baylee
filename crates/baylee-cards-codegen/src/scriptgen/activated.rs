@@ -43,6 +43,9 @@ pub(super) enum OptionalTriggerPrice {
         mana: String,
         life: u32,
     },
+    /// An instruction the player may follow, and the rest with it:
+    /// `Cost$ Draw<2/You>`.
+    Instruction(String),
     ChooseNumberPay {
         pay_kind: &'static str,
         prompt: &'static str,
@@ -788,7 +791,7 @@ impl Tx<'_> {
         let is_planeswalker = kind == ActivationKind::Loyalty;
         let mut cost = probe.take("Cost");
         if is_activated && allow_oracle_tap && !is_planeswalker {
-            cost = self.infer_single_ability_tap(cost);
+            cost = self.with_printed_tap(self.infer_single_ability_tap(cost));
         }
         let alternate_cost = probe.take("AlternateCost");
         if !is_activated && alternate_cost.is_some() {
@@ -1010,6 +1013,10 @@ impl Tx<'_> {
                 None,
             )
         };
+        let mut chain = chain;
+        if is_activated && Self::prose_only_offers(&line_prose) {
+            Self::offer(&mut chain);
+        }
         Some(ExtractedAbilitySpec {
             cost,
             alternate_cost,
@@ -1656,6 +1663,9 @@ impl Tx<'_> {
             format!("TargetReq::one({t})")
         };
         let req = match chain.target_constraint {
+            constraint if let Some(counted) = super::target_count::counted_req(t, constraint) => {
+                counted
+            }
             Some(constraint) => format!("{base}.with_constraint({constraint})"),
             None => base,
         };
@@ -4137,6 +4147,9 @@ impl Tx<'_> {
                 rest,
                 OptionalTriggerPrice::CostPart("Sacrifice(&Filter::This)".to_string()),
             ));
+        }
+        if let Some(done) = self.values_trigger_price(cost, &rest) {
+            return Some((rest, OptionalTriggerPrice::Instruction(done)));
         }
         let saved_unclaimed = self.unclaimed.borrow().clone();
         let parsed = if cost == "Forage" {

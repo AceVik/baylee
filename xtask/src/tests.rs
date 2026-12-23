@@ -447,7 +447,7 @@ fn a_batch_reports_only_the_cards_it_did_not_ask_for() {
 }
 
 use super::{
-    PrintedBound, PrintedMana, header_scryfall_id, knob, one_row_per_token,
+    Narrow, PrintedBound, PrintedMana, header_scryfall_id, knob, one_row_per_token,
     printed_enters_tapped_bound, printed_mana_offered, printed_subtypes, quoted_value,
     refuse_twin_names, script_for,
 };
@@ -623,6 +623,42 @@ fn a_script_is_found_by_the_whole_name_and_by_the_front_face() {
         script_for(&typed, "Ends in...").is_some(),
         "the reference types this name with other signs"
     );
+}
+
+/// `transcode-report --names` reads a worklist of Scryfall names, and
+/// Scryfall writes both halves of a two-faced card where the reference heads
+/// its script with the front one. Compared letter by letter, every such card
+/// was left out of the count.
+#[test]
+fn a_worklist_finds_a_two_faced_card_by_the_name_scryfall_gives_it() {
+    let index: BTreeMap<String, String> = [
+        ("Fire // Ice", "f/fire_ice.txt"),
+        // A card of its own that shares the other one's front half: the whole
+        // name is asked first, so this script is not the one meant.
+        ("Fire", "f/fire.txt"),
+        ("Delver of Secrets", "d/delver.txt"),
+        ("Insectile Aberration", "d/delver.txt"),
+        ("Island", "i/island.txt"),
+        ("Forest", "f/forest.txt"),
+    ]
+    .into_iter()
+    .map(|(name, at)| (name.to_string(), at.to_string()))
+    .collect();
+    let dir = tempfile::tempdir().unwrap();
+    let list = dir.path().join("names.txt");
+    std::fs::write(
+        &list,
+        "# a set\nDelver of Secrets // Insectile Aberration\n\nFire // Ice\nIsland\nNobody // Nothing\n",
+    )
+    .unwrap();
+    let narrow = Narrow {
+        stubs: false,
+        names: Some(&list),
+    };
+    let (scripts, asked) = narrow.scripts(dir.path(), &index).unwrap().unwrap();
+    let scripts: Vec<&str> = scripts.iter().map(String::as_str).collect();
+    assert_eq!(scripts, ["d/delver.txt", "f/fire_ice.txt", "i/island.txt"]);
+    assert_eq!(asked, 4, "a name without a script is still asked for");
 }
 
 /// The id in a `//! Set:` line is what decides which printing a card is,

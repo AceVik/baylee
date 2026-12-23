@@ -62,6 +62,19 @@ fn runic_palette_has_many_foils_and_native_metadata_rejects_forged_prints() {
     );
 }
 
+/// A run owns and plays one copy of a card, whatever the card says about
+/// decks. One that prints a number of its own needs a rule for the shop, the
+/// collection and the formation before it is published.
+#[test]
+fn no_published_card_prints_its_own_number_of_copies() {
+    use baylee_cards::formats::{Shape, copy_limit};
+    for content in [standard().unwrap(), expeditions().unwrap()] {
+        for card in content.catalog.cards.iter().filter(|card| !card.basic_land) {
+            assert_eq!(copy_limit(Shape::Commander, card.card), Some(1));
+        }
+    }
+}
+
 #[test]
 fn fifty_build_arounds_pass_native_admission_with_real_mana_bases() {
     let content = expeditions().unwrap();

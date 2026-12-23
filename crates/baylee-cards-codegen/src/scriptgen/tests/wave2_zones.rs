@@ -65,7 +65,7 @@ fn battlefield_target_library_positions_can_explicitly_preserve_order() {
 }
 
 #[test]
-fn unsupported_library_choices_and_dynamic_target_bounds_remain_refused() {
+fn unsupported_library_choices_remain_refused() {
     assert!(refused(
         "Name:Library Placement\nTypes:Instant\n\
          A:SP$ ChangeZone | Origin$ Battlefield | Destination$ Library | ValidTgts$ Creature | LibraryPosition$ 1 | DestinationAlternative$ Library | LibraryPositionAlternative$ -1 | AlternativeDecider$ TargetedOwner"
@@ -73,10 +73,5 @@ fn unsupported_library_choices_and_dynamic_target_bounds_remain_refused() {
     assert!(refused(
         "Name:Quiet Archive\nTypes:Sorcery\n\
          A:SP$ ChangeZone | Origin$ Library | Destination$ Hand | ChangeType$ Card | ChangeNum$ 1 | Shuffle$ False"
-    ));
-    assert!(refused(
-        "Name:Verse of Homecoming\nTypes:Enchantment\n\
-         A:AB$ ChangeZone | Cost$ 2 | Origin$ Battlefield | Destination$ Hand | ValidTgts$ Creature | TargetMin$ 0 | TargetMax$ N\n\
-         SVar:N:Count$CardCounters.VERSE"
     ));
 }

@@ -1053,9 +1053,9 @@ fn wave18c_target_power_cmc_commander_and_apnap() {
             keywords: KeywordSet::EMPTY,
             commander: baylee_cards_dsl::CommanderRule::ExplicitlyAllowed,
             partner: baylee_cards_dsl::PartnerKind::None,
-            fuse: false,
             coverage: baylee_cards_dsl::Coverage::Implemented,
             abilities: &[],
+            ..CardDef::DEFAULT
         }));
 
     // Part 1: Fell the Mighty (Amount::TargetPower), Counterpoint (Amount::TargetCmc), and APNAP with them() active.

@@ -17,14 +17,15 @@ use super::*;
 /// would be wrong.
 #[must_use]
 pub fn land_drops_allowed(state: &GameState, player: PlayerId) -> u8 {
+    let by_rule = 1u8.saturating_add(crate::static_rules::extra_land_plays(state, player));
     if !state.effects.may_grant_graveyard_or_top_play() {
-        return 1;
+        return by_rule;
     }
     state
         .effects
         .iter()
         .filter(|fx| fx.controller == player)
-        .fold(1u8, |total, fx| match fx.modifier {
+        .fold(by_rule, |total, fx| match fx.modifier {
             baylee_cards_dsl::Modifier::ExtraLandDrops(n) => total.saturating_add(n),
             _ => total,
         })
@@ -358,6 +359,11 @@ pub(crate) fn beam_return_options(
 ) -> Vec<ObjectId> {
     use crate::state::CardLookup;
     let mut opts = crate::engine::cost_wizard::options(state, player, card, &BEAM_RETURN);
+    opts.retain(|cand| {
+        !state.object(*cand).is_some_and(|o| {
+            crate::static_rules::holds(state, o, baylee_cards_dsl::StaticRule::CantBeBeamedUp)
+        })
+    });
     let Some(obj) = state.object(card) else {
         return opts;
     };

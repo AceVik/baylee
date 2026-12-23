@@ -43,6 +43,7 @@ mod animation;
 mod archon_kismet;
 mod atoms;
 mod attachments;
+mod captured_loop;
 mod chains;
 mod choices_players;
 mod constants;
@@ -68,6 +69,10 @@ mod imprison;
 mod keywords;
 mod kicker;
 mod lane_filter;
+mod lane_static;
+mod lane_static_rules;
+mod lane_values;
+mod lane_zones;
 mod linked_steps;
 mod mana;
 mod meld;
@@ -75,6 +80,7 @@ mod names;
 mod numeric_conditions;
 mod player_count;
 mod prevention;
+mod printed;
 mod protection52;
 mod put_into_graveyard;
 mod regeneration;
@@ -82,9 +88,11 @@ mod reveal_top_rest_optional;
 mod riftstone_portal;
 mod saga_ward_convoke;
 mod set_state;
+mod several_players;
 mod song52;
 mod statics;
 mod support;
+mod target_count;
 mod targets;
 mod trace;
 mod transform48;
@@ -133,6 +141,7 @@ mod wave30a;
 mod wave30b;
 mod wave30c;
 mod wave30d;
+mod when_you_do;
 mod zone_grants;
 mod zones;
 
@@ -146,13 +155,15 @@ use constants::{
     keyword_enter_modifier, keyword_static, on_the_battlefield,
 };
 pub use constants::{keyword_const_of, keyword_enter_modifier_of, keyword_static_of};
-pub use diagnose::{Blocker, Diagnosis, Evidence, Unjudged, diagnose, shared_wording};
+pub use diagnose::{
+    Blocker, Diagnosis, Evidence, Unjudged, diagnose, leaves_the_parameter_open, shared_wording,
+};
 use support::{CLUE_TOKEN_SCRIPT, asks_for_an_object, generic_mana, object_cost, printed_mana};
 pub use support::{SUPPORTED_APIS, apis_used, is_supported_api, is_vanilla, refusal_reason};
 use trace::Reader;
 
 /// One parsed card script.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 #[allow(clippy::struct_excessive_bools)] // independent script-header rule markers
 pub struct CardScript {
     /// Whether the type line explicitly names Land, for land-only permissions.
@@ -275,13 +286,12 @@ fn parse_face(lines: &[&str]) -> CardScript {
                     out.unknown_lines.push(line.to_string());
                 }
             }
-            "AlternateMode" => {
-                if out.alternate_mode.is_none() {
-                    out.alternate_mode = Some(rest.trim().to_string());
-                } else {
-                    out.unknown_lines.push(line.to_string());
-                }
-            }
+            "AlternateMode" => match out.alternate_mode.as_deref() {
+                None => out.alternate_mode = Some(rest.trim().to_string()),
+                // A few scripts say it twice, and the same thing both times.
+                Some(mode) if mode == rest.trim() => {}
+                Some(_) => out.unknown_lines.push(line.to_string()),
+            },
             "Variant" if rest.starts_with("UniversesWithin:FlavorName:") => {}
             "Loyalty" if rest.trim().parse::<u32>().is_ok() => {
                 out.loyalty = Some(rest.trim().to_string());
@@ -458,7 +468,7 @@ impl Params {
 }
 
 /// A chain of effects and its independently announced target instances.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 #[allow(clippy::struct_excessive_bools)]
 struct Chain {
     effects: Vec<String>,
@@ -1354,6 +1364,13 @@ pub(super) fn finalize_two_face_bodies(
             return Some("Room split card with incompatible split/DFC mechanic".to_string());
         }
     }
+    if back.copies.is_some() {
+        return Some("a number of copies printed on a card's second face".to_string());
+    }
+    // The engine reads the cost of the card in the graveyard, its front face.
+    if back.beam_me_up.is_some() {
+        return Some("`Beam me up` on a card's second face".to_string());
+    }
     if front.fuse {
         if mode != "Split" || front.aftermath || back.aftermath || back.fuse {
             return Some(
@@ -1397,7 +1414,10 @@ pub fn transcode(
     cats: &SubtypeCatalogs,
     tokens: Option<&TokenLookup>,
 ) -> Option<CardBody> {
-    walk::walk_card(script, cats, tokens, &mut walk::Straight)
+    walk::walk_card(script, cats, tokens, &mut walk::Straight).or_else(|| {
+        let named = lane_values::said_once(script)?;
+        walk::walk_card(&named, cats, tokens, &mut walk::Straight)
+    })
 }
 
 #[cfg(test)]

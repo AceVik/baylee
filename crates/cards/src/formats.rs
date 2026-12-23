@@ -8,9 +8,10 @@
 //! may pair is [`crate::decks::leader_of`] and
 //! [`crate::decks::may_lead_together`], not a second copy of that rule.
 //!
-//! A card that prints its own limit ("A deck can have any number of cards
-//! named …") has none here because none is in the pool: a new one means a
-//! limit per card in [`shape_problems`].
+//! How many copies a deck may hold is asked per card, of [`copy_limit`]: a
+//! shape has its number, a basic land has none, and a card that prints its
+//! own ("A deck can have any number of cards named …") keeps to that in every
+//! shape, the singleton ones included. Whoever counts copies asks there.
 
 mod highlander;
 mod rules;
@@ -20,6 +21,7 @@ mod two_headed_giant;
 
 use std::collections::BTreeMap;
 
+use baylee_cards_dsl::{CardDef, CopyLimit};
 use baylee_core::color::ColorSet;
 use baylee_core::ids::CardIndex;
 use baylee_core::types::{SupertypeSet, TypeSet};
@@ -35,19 +37,21 @@ pub use two_headed_giant::two_headed_giant;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Shape {
     /// At least [`CONSTRUCTED_MIN`] cards, at most [`CONSTRUCTED_COPIES`] of
-    /// any card but a basic land.
+    /// any card with no other limit of its own ([`copy_limit`]).
     Constructed,
-    /// Exactly [`SINGLETON_SIZE`] cards, one of each but basic lands.
+    /// Exactly [`SINGLETON_SIZE`] cards, one of each with no other limit of
+    /// its own.
     Highlander,
     /// One or two leaders that may lead together, and with them exactly
-    /// [`SINGLETON_SIZE`] cards, one of each but basic lands, every card
-    /// within the leaders' colour identity.
+    /// [`SINGLETON_SIZE`] cards, one of each with no other limit of its own,
+    /// every card within the leaders' colour identity.
     Commander,
 }
 
 /// The fewest cards a constructed deck holds; more is a deck too.
 pub const CONSTRUCTED_MIN: usize = 60;
-/// The most copies of one card a constructed deck holds, basics aside.
+/// The most copies of one card a constructed deck holds, where neither the
+/// card nor its being a basic land says otherwise ([`copy_limit`]).
 pub const CONSTRUCTED_COPIES: usize = 4;
 /// A singleton deck's size, leaders included.
 pub const SINGLETON_SIZE: usize = 100;
@@ -110,6 +114,14 @@ pub struct Limits {
 }
 
 impl Shape {
+    /// How many copies the shape takes of a card that says nothing itself.
+    const fn copies(self) -> usize {
+        match self {
+            Self::Constructed => CONSTRUCTED_COPIES,
+            Self::Highlander | Self::Commander => 1,
+        }
+    }
+
     const fn limits(self) -> Limits {
         match self {
             Self::Constructed => Limits {
@@ -152,10 +164,36 @@ pub fn limits_of(format: &str) -> Option<Limits> {
 /// Whether `card` is a basic land, which every shape takes any number of.
 #[must_use]
 pub fn is_basic_land(card: CardIndex) -> bool {
-    crate::by_index(card).is_some_and(|def| {
-        let face = &def.faces[0];
-        face.supertypes.contains(SupertypeSet::BASIC) && face.types.contains(TypeSet::LAND)
-    })
+    crate::by_index(card).is_some_and(is_basic)
+}
+
+fn is_basic(def: &CardDef) -> bool {
+    let face = &def.faces[0];
+    face.supertypes.contains(SupertypeSet::BASIC) && face.types.contains(TypeSet::LAND)
+}
+
+/// How many copies of `card` a deck of `shape` may hold, deck, sideboard and
+/// leaders together, or `None` for any number.
+///
+/// A basic land has no limit. A card that prints its own keeps to that and
+/// not to the shape's, in the singleton shapes too: its text overrides the
+/// rule (CR 101.1). A format or a list that restricts the card to one copy is
+/// another question, and [`validate`] still asks it.
+#[must_use]
+pub fn copy_limit(shape: Shape, card: CardIndex) -> Option<usize> {
+    crate::by_index(card).map_or(Some(shape.copies()), |def| allowed(shape, def))
+}
+
+/// [`copy_limit`] of a definition in hand.
+fn allowed(shape: Shape, def: &CardDef) -> Option<usize> {
+    if is_basic(def) {
+        return None;
+    }
+    match def.copies {
+        CopyLimit::Format => Some(shape.copies()),
+        CopyLimit::UpTo(printed) => Some(usize::from(printed)),
+        CopyLimit::Any => None,
+    }
 }
 
 /// A card's colour identity, as the registry records it (every face's).
@@ -218,19 +256,7 @@ fn shape_problems_at_size(
     for card in main.iter().chain(side).chain(leaders) {
         *copies.entry(*card).or_default() += 1;
     }
-    let limit = match shape {
-        Shape::Constructed => CONSTRUCTED_COPIES,
-        Shape::Highlander | Shape::Commander => 1,
-    };
-    for (card, have) in &copies {
-        if *have > limit && !is_basic_land(*card) {
-            problems.push(Problem::TooManyCopies {
-                card: card.get(),
-                have: count(*have),
-                limit: count(limit),
-            });
-        }
-    }
+    problems.extend(too_many(&copies, |card| copy_limit(shape, card)));
     if limits.exact && size != limits.main {
         problems.push(Problem::WrongSize {
             have: count(size),
@@ -256,6 +282,21 @@ fn shape_problems_at_size(
     }
     leader_problems(main, leaders, &mut problems);
     problems
+}
+
+/// Every card of `copies` that is there more often than `limit` lets it.
+fn too_many(
+    copies: &BTreeMap<CardIndex, usize>,
+    limit: impl Fn(CardIndex) -> Option<usize>,
+) -> impl Iterator<Item = Problem> {
+    copies.iter().filter_map(move |(&card, &have)| {
+        let limit = limit(card).filter(|&limit| have > limit)?;
+        Some(Problem::TooManyCopies {
+            card: card.get(),
+            have: count(have),
+            limit: count(limit),
+        })
+    })
 }
 
 /// Who leads a Commander deck, and what they admit.
@@ -314,6 +355,63 @@ mod tests {
 
     fn many(name: &str, n: usize) -> Vec<CardIndex> {
         vec![card(name); n]
+    }
+
+    /// A card's printed number stands in every shape, above and below the
+    /// shape's own. No card of the pool prints one yet, so this one is made
+    /// up.
+    #[test]
+    fn a_card_that_prints_its_own_number_keeps_to_that() {
+        let plain = crate::by_index(card("Counterspell")).unwrap();
+        let printing = |copies| CardDef { copies, ..*plain };
+        for (shape, own) in [
+            (Shape::Constructed, 4),
+            (Shape::Highlander, 1),
+            (Shape::Commander, 1),
+        ] {
+            assert_eq!(allowed(shape, &printing(CopyLimit::Format)), Some(own));
+            assert_eq!(allowed(shape, &printing(CopyLimit::UpTo(7))), Some(7));
+            assert_eq!(allowed(shape, &printing(CopyLimit::Any)), None);
+        }
+
+        let (seven, any) = (CardIndex::new(1), CardIndex::new(2));
+        let limit = |card| {
+            allowed(
+                Shape::Commander,
+                &printing(if card == any {
+                    CopyLimit::Any
+                } else {
+                    CopyLimit::UpTo(7)
+                }),
+            )
+        };
+        let problems =
+            |have| too_many(&BTreeMap::from([(seven, have), (any, 90)]), limit).collect::<Vec<_>>();
+        assert_eq!(problems(7), []);
+        assert_eq!(
+            problems(8),
+            [Problem::TooManyCopies {
+                card: seven.get(),
+                have: 8,
+                limit: 7,
+            }]
+        );
+    }
+
+    /// The question every other counter of copies asks.
+    #[test]
+    fn a_shape_has_a_number_and_a_basic_land_has_none() {
+        assert_eq!(
+            copy_limit(Shape::Constructed, card("Counterspell")),
+            Some(4)
+        );
+        assert_eq!(copy_limit(Shape::Highlander, card("Counterspell")), Some(1));
+        assert_eq!(copy_limit(Shape::Commander, card("Sol Ring")), Some(1));
+        assert_eq!(copy_limit(Shape::Commander, card("Island")), None);
+        assert_eq!(
+            copy_limit(Shape::Constructed, CardIndex::new(u32::MAX)),
+            Some(4)
+        );
     }
 
     #[test]

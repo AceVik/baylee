@@ -306,12 +306,13 @@ pub fn ability_shape(ability: &baylee_cards_dsl::AbilityDef) -> LineShape {
     }
 }
 
-/// What a sentence prints inside its first pair of quotation marks.
+/// What a sentence prints inside each pair of quotation marks: one sentence
+/// may grant several abilities ("has "…" and "{4}: Draw a card."").
 ///
 /// The ASCII `"` for [`ability_colon`]'s reason: it is what the pool prints.
-fn quoted(line: &str) -> Option<&str> {
-    let (_, rest) = line.split_once('"')?;
-    rest.split_once('"').map(|(inside, _)| inside)
+fn quoted(line: &str) -> impl Iterator<Item = &str> {
+    let closed = line.matches('"').count() / 2;
+    line.split('"').skip(1).step_by(2).take(closed)
 }
 
 /// The loyalty cost a line prints, if it prints one.
@@ -1016,7 +1017,7 @@ pub fn content_fits(ability: &baylee_cards_dsl::AbilityDef, line: &str) -> bool 
         A::Static(_) | A::CopyOnEnter { .. } | A::CopyOnEnterUntilEot { .. } | A::Spell { .. } => {
             match granted_cost(ability) {
                 Some(cost) => {
-                    quoted(line).is_some_and(|inside| cost_fits(&cost, inside))
+                    quoted(line).any(|inside| cost_fits(&cost, inside))
                         || granted_crew_number(line).is_some_and(|n| {
                             cost.mana == baylee_core::mana::ManaCost::ZERO
                                 && cost.parts == [CostPart::Crew(n)]
@@ -1178,7 +1179,10 @@ pub fn map(abilities: &[AbilityDef], oracle: &str) -> Mapping {
             found.push(None);
             continue;
         }
-        let fits = |line: &str| line_shape(line) == want && content_fits(ability, line);
+        let fits = |line: &str| {
+            line_shape(line) == want && content_fits(ability, line)
+                || grants::max_speed_fits(ability, line)
+        };
         // Where several sentences fit, the one that says what the ability
         // does is the one. Only ever a tie-break: a line [`content_fits`]
         // takes is kept when none of them says so, so no ability loses its

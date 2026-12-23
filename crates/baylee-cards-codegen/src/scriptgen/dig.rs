@@ -3575,7 +3575,9 @@ impl Tx<'_> {
                     *v = "TriggeredPlayer".to_string();
                     uses_event_player = true;
                 }
-            } else if k == "UnlessPayer" && (v == ctrl_tag || v == owner_tag) {
+            } else if (k == "UnlessPayer" && (v == ctrl_tag || v == owner_tag))
+                || (k == "TokenOwner" && v == ctrl_tag)
+            {
                 *v = "TriggeredPlayer".to_string();
                 uses_event_player = true;
             }
@@ -3884,8 +3886,27 @@ impl Tx<'_> {
         }
 
         // General `RepeatSubAbility$` chain.
+        let body_effs =
+            self.compile_per_object_body(&repeat_sub, use_imprinted, change_zone_table, chain)?;
+        Some(format!(
+            "Effect::RepeatEachObject {{ zone: {zone_sel}, filter: {filter_ref}, \
+             only_found: {only_found}, then: &[{}] }}",
+            body_effs.join(", ")
+        ))
+    }
+
+    /// The `RepeatSubAbility$` chain of a loop over objects, with the current
+    /// one bound as `EventObject`: named `Imprinted` where the loop says
+    /// `UseImprinted$ True` and `Remembered` where it does not.
+    pub(super) fn compile_per_object_body(
+        &mut self,
+        first: &str,
+        use_imprinted: bool,
+        change_zone_table: bool,
+        chain: &Chain,
+    ) -> Option<Vec<String>> {
         let mut body_effs = Vec::new();
-        let mut cursor = Some(repeat_sub.trim().to_string());
+        let mut cursor = Some(first.trim().to_string());
         let mut steps = 0usize;
         let mut dummy_chain = Chain::default();
         while let Some(name) = cursor.take() {
@@ -3929,11 +3950,7 @@ impl Tx<'_> {
         {
             return None;
         }
-        Some(format!(
-            "Effect::RepeatEachObject {{ zone: {zone_sel}, filter: {filter_ref}, \
-             only_found: {only_found}, then: &[{}] }}",
-            body_effs.join(", ")
-        ))
+        Some(body_effs)
     }
 
     #[allow(clippy::too_many_lines)]
@@ -5938,8 +5955,10 @@ impl super::Tx<'_> {
             let trailing = self.wave29c_consume_remember_cleanup(after)?;
             *p = probe;
             *sub = trailing;
+            // `RevealTop` would make the revealed card the event's object, and
+            // "that creature" is the attacker.
             return Some(vec![format!(
-                "Effect::CaptureAffected {{                  first: &[Effect::RevealTop {{ player: PlayerRel::You, count: Amount::Fixed(1),                  filter: &Filter::Any, if_matches: &[], otherwise: &[] }}],                  then: &[Effect::IfCondition {{                  condition: Condition::RememberedMatches({f_ref}),                  then: &[Effect::RemoveFromCombat {{ target: TargetSpec::EventObject }}],                  otherwise: &[] }},                  Effect::ChooseCardEx {{ chooser: PlayerRel::You,                  zone: ChooseZone::Remembered, filter: &Filter::InZone(ZoneRef::Library),                  min: 0, max: Amount::Fixed(0), reveal_chosen: false,                  movement: ChooseMove::None, not_chosen_movement: ChooseMove::BottomOfLibrary,                  then: &[], for_unchosen: &[] }}] }}"
+                "Effect::CaptureAffected {{                  first: &[Effect::PeekAndReveal {{ library: PlayerRel::You, count: Amount::Fixed(1),                  reveal_all: true, reveal_chosen: false, filter: &Filter::Any,                  min_pick: 0, max_pick: 0, picked: PeekPickDest::StayOnTop,                  rest: PeekRestDest::StayInOrder, if_picked: &[] }}],                  then: &[Effect::IfCondition {{                  condition: Condition::RememberedMatches({f_ref}),                  then: &[Effect::RemoveEventObjectFromCombat {{ unblock: false }}],                  otherwise: &[] }},                  Effect::ChooseCardEx {{ chooser: PlayerRel::You,                  zone: ChooseZone::Remembered, filter: &Filter::InZone(ZoneRef::Library),                  min: 0, max: Amount::Fixed(0), reveal_chosen: false,                  movement: ChooseMove::None, not_chosen_movement: ChooseMove::BottomOfLibrary,                  then: &[], for_unchosen: &[] }}] }}"
             )]);
         }
 

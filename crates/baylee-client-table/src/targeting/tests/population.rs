@@ -2,28 +2,41 @@
 
 use super::*;
 
-/// The first leaf of a filter tree that [`matches`] cannot read, if any.
+/// The first leaf of a filter tree that the target count cannot read, if any.
 ///
 /// Structural rather than object-fed, because [`Filter::And`] stops at the
 /// first part that does not match. That is sound where it lives — a false
 /// part makes the whole false whatever the rest would have said — and
 /// wrong for a census, which would count the parts it skipped as read. So
 /// the composites are walked here and *which leaves are unreadable* stays
-/// [`matches`]'s own answer, in one place, rather than a second list that
-/// could drift away from it.
+/// [`matches_at`]'s own answer, in one place, rather than a second list that
+/// could drift away from it. It is asked as `count` asks it, with X still
+/// open; behind an attachment as the reader asks there, with no X at all.
 pub(super) fn unreadable_leaf<'f>(
     view: &PlayerView,
     probe: &PublicObject,
     filter: &'f Filter,
 ) -> Option<&'f Filter> {
+    unreadable_leaf_at(view, probe, filter, Walk::BEFORE_X)
+}
+
+fn unreadable_leaf_at<'f>(
+    view: &PlayerView,
+    probe: &PublicObject,
+    filter: &'f Filter,
+    walk: Walk,
+) -> Option<&'f Filter> {
     match filter {
-        Filter::And(parts) | Filter::Or(parts) => {
-            parts.iter().find_map(|p| unreadable_leaf(view, probe, p))
-        }
-        Filter::ByGift { ordinary, promised } => unreadable_leaf(view, probe, ordinary)
-            .or_else(|| unreadable_leaf(view, probe, promised)),
-        Filter::Not(f) | Filter::AttachedTo(f) => unreadable_leaf(view, probe, f),
-        leaf => matches(view, probe, leaf).is_none().then_some(leaf),
+        Filter::And(parts) | Filter::Or(parts) => parts
+            .iter()
+            .find_map(|p| unreadable_leaf_at(view, probe, p, walk)),
+        Filter::ByGift { ordinary, promised } => unreadable_leaf_at(view, probe, ordinary, walk)
+            .or_else(|| unreadable_leaf_at(view, probe, promised, walk)),
+        Filter::Not(f) => unreadable_leaf_at(view, probe, f, walk),
+        Filter::AttachedTo(f) => unreadable_leaf_at(view, probe, f, Walk::STRICT),
+        leaf => matches_at(view, probe, leaf, walk)
+            .is_none()
+            .then_some(leaf),
     }
 }
 
@@ -37,8 +50,11 @@ pub(super) fn unreadable_leaf<'f>(
 /// assertion is why this test is not paranoia: it shows [`matches`]
 /// answering that same filter `Some(false)` without complaint, because
 /// [`Filter::And`] returns at the first false part and never reaches the
-/// X-dependent leaf. The structural census must find it even though
+/// history leaf. The structural census must find it even though
 /// the probe already failed the first leaf.
+///
+/// The X leaf was the unreadable one here until the count learnt to ask
+/// "for some X" (CR 601.2b before CR 601.2c); it is held as readable now.
 #[test]
 fn the_census_tells_a_filter_it_can_read_from_one_it_cannot() {
     // Both first in the body, where clippy wants an item, and where they
@@ -48,10 +64,11 @@ fn the_census_tells_a_filter_it_can_read_from_one_it_cannot() {
 
     static BLIND: Filter = Filter::And(&[
         // False for the probe, so a short-circuiting reader stops here
-        // and never asks about the unannounced X behind it.
+        // and never asks about the turn's damage behind it.
         Filter::HasType(TypeSet::LAND),
-        Filter::CmcExactlyX,
+        Filter::DealtDamageThisTurn,
     ]);
+    static OPEN_X: Filter = Filter::And(&[Filter::HasType(TypeSet::LAND), Filter::CmcExactlyX]);
     static RELATIVE_PAIR: Filter = Filter::And(&[
         Filter::HasType(TypeSet::LAND),
         Filter::SharesCreatureTypeWithOtherTarget,
@@ -63,10 +80,11 @@ fn the_census_tells_a_filter_it_can_read_from_one_it_cannot() {
         .build();
 
     assert!(unreadable_leaf(&view, &probe, &READABLE).is_none());
+    assert!(unreadable_leaf(&view, &probe, &OPEN_X).is_none());
 
     assert!(matches!(
         unreadable_leaf(&view, &probe, &BLIND),
-        Some(Filter::CmcExactlyX)
+        Some(Filter::DealtDamageThisTurn)
     ));
 
     // The hazard is real and not hypothetical: asking `matches` alone
@@ -85,41 +103,32 @@ fn the_census_tells_a_filter_it_can_read_from_one_it_cannot() {
 /// Exact unread spell-target membership (`min >= 1`) that genuinely requires
 /// turn history (`DealtDamageThisTurn`, `EnteredThisTurn`, `EnteredCurrentZoneThisTurn`,
 /// `PutIntoGraveyardThisTurn`, `BlockedThisTurn`, `BlockedThisTurnBy`,
-/// `PlayerWhoAttackedThisTurn`, `CastFromZone`), unannounced X (`CmcAtMostX`,
-/// `CmcExactlyX`, `PowerAtMostAmount(X)`), stack ability source/kind
-/// (`ActivatedAbilityFrom`), team membership (`ControlledByYourTeam`), or wire-untranslated counters (`CountersAtLeast`).
-const EXPECTED_BLIND: [&str; 32] = [
+/// `PlayerWhoAttackedThisTurn`, `CastFromZone`), the source of an activated
+/// ability on the stack (`ActivatedAbilityFrom` with a filter of its own),
+/// team membership (`ControlledByYourTeam`), or wire-untranslated counters (`CountersAtLeast`).
+///
+/// An X the spell has not announced is none of these: the count asks for some
+/// X, and [`crate::xpreview`] lights what the number on the dial would take.
+/// Nor is the kind of an ability on the stack, where a card or token prints
+/// it (`super::stack_ability`).
+const EXPECTED_BLIND: [&str; 18] = [
     "Avenging Arrow",
     "Backslide",
-    "Bind",
-    "Blue Sun's Twilight",
     "Combo Attack",
     "Cradle to Grave",
     "Crushing Pain",
-    "Detonate",
-    "Dominate",
-    "Entrancing Melody",
     "Executioner's Swing",
     "Fatal Blow",
     "Fire and Brimstone",
-    "Gang Up",
     "Glyph of Delusion",
     "Grim Return",
     "Interdict",
-    "Kaervek's Purge",
-    "Killing Glare",
     "Laquatus's Disdain",
-    "Lullmage's Domination",
     "Mirrodin Avenged",
     "Mutant's Prey",
-    "Postmortem Lunge",
     "Reenact the Crime",
     "Rust",
     "Sizzling Barrage",
-    "Spell Blast",
-    "Spell Burst",
-    "Squelch",
-    "Stir the Grave",
     "You Are Already Dead",
 ];
 
@@ -152,9 +161,20 @@ fn the_pools_targets_are_a_population_this_client_can_read() {
     // an empty battlefield `count` never calls `matches` at all and would
     // report every filter in the pool as readable — a census that
     // inspected nothing, which is the failure this test exists to notice.
+    //
+    // And an activated ability on the stack, for the specs that point at
+    // one: asked of a creature, "activated ability from an artifact" is
+    // answered "no, a creature" without a word about its source.
     let probe = printed(1, 0, "Grizzly Bears", 0);
+    let activated = stack_ability::tests::row(
+        "Prodigal Sorcerer",
+        stack_ability::tests::index_of("Prodigal Sorcerer", |def| {
+            matches!(def, AbilityDef::Activated { .. })
+        }),
+    );
     let view = ViewBuilder::new(2)
         .with_battlefield(0, vec![probe.clone()])
+        .with_stack(vec![activated.clone()])
         .build();
 
     let (mut always, mut provable, mut unread) = (0usize, 0usize, 0usize);
@@ -214,12 +234,16 @@ fn the_pools_targets_are_a_population_this_client_can_read() {
                     | TargetSpec::OpponentWithMoreThanActivePlayer(_)
                     | TargetSpec::OpponentWithMoreThanPlayer(..) => &Filter::Any,
                 };
+                let probe = match &req.spec {
+                    TargetSpec::AbilityOnStack(_) => &activated,
+                    _ => &probe,
+                };
                 let name = def.faces[0].name;
                 if legal_targets(&view, &req.spec).is_none() {
                     unread += 1;
                     blind_names.push(name);
                     blind.push(format!("{name} — spec {:?} has no arm", req.spec));
-                } else if let Some(leaf) = unreadable_leaf(&view, &probe, filter) {
+                } else if let Some(leaf) = unreadable_leaf(&view, probe, filter) {
                     unread += 1;
                     blind_names.push(name);
                     blind.push(format!("{name} — filter {leaf:?}"));
@@ -254,6 +278,92 @@ fn the_pools_targets_are_a_population_this_client_can_read() {
         EXPECTED_BLIND.len(),
         "count abilities before deduplication"
     );
+}
+
+/// An X nobody has announced is some X (CR 601.2b, CR 601.2c): one object the
+/// rest of the filter takes ends the proof whatever its mana value, and with
+/// none of those the spell is proved targetless, which no reader of the
+/// number could have said.
+#[test]
+fn an_open_x_leaves_the_rest_of_the_filter_to_decide() {
+    let of = |slot, types: TypeSet, mana_value| {
+        let mut o = printed(slot, 1, "X fixture", 3);
+        o.types = types;
+        o.mana_value = mana_value;
+        o
+    };
+    let over = |objects: Vec<PublicObject>| {
+        ViewBuilder::new(2)
+            .with_battlefield(1, objects)
+            .with_battlefield(0, vec![of(9, TypeSet::LAND, 0)])
+            .build()
+    };
+    for (name, takes, leaves) in [
+        ("Repeal", TypeSet::ENCHANTMENT, TypeSet::LAND),
+        ("Molder", TypeSet::ARTIFACT, TypeSet::CREATURE),
+        ("Molder", TypeSet::ENCHANTMENT, TypeSet::CREATURE),
+        ("Disembowel", TypeSet::CREATURE, TypeSet::ARTIFACT),
+        ("Killing Glare", TypeSet::CREATURE, TypeSet::ARTIFACT),
+    ] {
+        for mana_value in [0, 2, 16] {
+            let mut left = of(1, leaves, mana_value);
+            left.power = None;
+            assert!(
+                provably_targetless(&over(vec![left.clone()]), in_hand(name)),
+                "{name}: nothing here is a target at any X"
+            );
+            assert!(
+                !provably_targetless(&over(vec![left, of(2, takes, mana_value)]), in_hand(name)),
+                "{name}: mana value {mana_value} is one at X = {mana_value}"
+            );
+        }
+    }
+}
+
+/// "Target activated ability" with a trigger alone on the stack has nothing
+/// to point at, and the same spell over an activated ability has (CR 113.3).
+/// Where the view does not say the kind, the spell stays offered.
+#[test]
+fn a_spell_for_an_activated_ability_reads_the_kind_of_the_one_on_the_stack() {
+    use stack_ability::tests::{index_of, row};
+    let ping = row(
+        "Prodigal Sorcerer",
+        index_of("Prodigal Sorcerer", |def| {
+            matches!(def, AbilityDef::Activated { .. })
+        }),
+    );
+    let draw = row(
+        "Elvish Visionary",
+        index_of("Elvish Visionary", |def| {
+            matches!(def, AbilityDef::Triggered { .. })
+        }),
+    );
+    let mut unknown = draw.clone();
+    let Some(StackItem::Ability { ability, .. }) = unknown.stack_item.as_mut() else {
+        unreachable!("an ability")
+    };
+    *ability = None;
+    let over = |rows| ViewBuilder::new(2).with_stack(rows).build();
+    let mut single = ping.clone();
+    single.targets = vec![baylee_core::ids::TargetRef::Player(PlayerId::new(0))];
+    for (name, takes) in [("Bind", &ping), ("Squelch", &ping), ("Reroute", &single)] {
+        assert!(
+            provably_targetless(&over(vec![draw.clone()]), in_hand(name)),
+            "{name}: a triggered ability is no target"
+        );
+        assert!(
+            !provably_targetless(&over(vec![draw.clone(), takes.clone()]), in_hand(name)),
+            "{name}: an activated one is"
+        );
+        let mut unknown = unknown.clone();
+        unknown.targets.clone_from(&takes.targets);
+        assert!(
+            !provably_targetless(&over(vec![unknown]), in_hand(name)),
+            "{name}: an ability of no known kind keeps the offer"
+        );
+    }
+    // Reroute asks for a single target as well (CR 115.7a).
+    assert!(provably_targetless(&over(vec![ping]), in_hand("Reroute")));
 }
 
 #[test]

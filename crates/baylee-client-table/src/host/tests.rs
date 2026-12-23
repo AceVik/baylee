@@ -487,7 +487,7 @@ fn choice_request_is_suppressed_while_waiting_for_a_whole_view() {
     assert!(
         matches!(
             host_message(choice(view.seq), &mut views),
-            Some(HostMessage::Choice(_))
+            Some(HostMessage::Choice(_, _))
         ),
         "choice delivered once the snapshot restores view sync"
     );
@@ -576,7 +576,11 @@ fn the_opening_poll_delivers_a_view_and_a_choice_for_the_local_seat() {
         messages.iter().any(|m| matches!(m, HostMessage::View(..))),
         "the client must be able to draw before it is asked anything"
     );
-    assert!(messages.iter().any(|m| matches!(m, HostMessage::Choice(_))));
+    assert!(
+        messages
+            .iter()
+            .any(|m| matches!(m, HostMessage::Choice(_, _)))
+    );
 }
 
 #[test]
@@ -619,7 +623,7 @@ fn an_illegal_action_is_reported_rather_than_silently_dropped() {
     // `Interaction` on submit, so a refusal that does not hand the
     // question back leaves the seat unable to answer anything ever again.
     assert!(
-        out.iter().any(|m| matches!(m, HostMessage::Choice(_))),
+        out.iter().any(|m| matches!(m, HostMessage::Choice(_, _))),
         "a refusal must re-ask, not just say no"
     );
     // And the proof that it re-asked the *same* question, without having

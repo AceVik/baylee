@@ -48,6 +48,7 @@ impl Duel {
             ability_reach: Default::default(),
             activatable: Default::default(),
             proposed: Default::default(),
+            x_targets: Default::default(),
             ability_menu: None,
             granted_menu: Default::default(),
             cast_menu: None,

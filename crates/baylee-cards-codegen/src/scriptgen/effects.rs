@@ -69,7 +69,7 @@ impl Tx<'_> {
                 Some("DelayTriggerRemembered" | "DelayTriggerRememberedLKI")
                     if self.in_delayed && target.is_none() =>
                 {
-                    "Effect::SacrificeEvent"
+                    self.values_delayed_sacrifice()
                 }
                 Some(_) => return self.deny("a sacrifice naming `Defined`".to_string()),
             };
@@ -414,7 +414,7 @@ impl Tx<'_> {
     /// three readers. The keys are read by the caller, because the corpus
     /// spells them differently (`TokenAmount$` against `Num$`) and that is
     /// the only difference between the two.
-    fn resolve_fixed_token_list(&self, stem: &str) -> Option<Vec<String>> {
+    pub(super) fn resolve_fixed_token_list(&self, stem: &str) -> Option<Vec<String>> {
         let Some(tokens) = self.tokens else {
             return self.deny("`Token` with no token scripts to read it against".to_string());
         };
@@ -8499,7 +8499,7 @@ impl Tx<'_> {
         saw_any.then(|| alts.join(","))
     }
 
-    fn is_permanent_card_filter(valid: &str) -> bool {
+    pub(super) fn is_permanent_card_filter(valid: &str) -> bool {
         let mut any = false;
         for alt in valid.split(',').map(str::trim) {
             if alt.is_empty() {
@@ -10422,7 +10422,7 @@ impl Tx<'_> {
         up_to: bool,
     ) -> Option<bool> {
         if count <= 1 {
-            return Some(optional);
+            return Some(optional || (!mandatory && self.offers_its_one_search_later()));
         }
         let branch_opt = optional || (!mandatory && up_to);
         if branch_opt || (mandatory && filter == "Filter::Any") {
@@ -11072,6 +11072,9 @@ impl Tx<'_> {
         if let Some(expr) = self.lane_filter_amount(&resolved) {
             return Some(expr);
         }
+        if let Some(expr) = self.values_amount_last(&resolved) {
+            return Some(expr);
+        }
         *self.unclaimed.borrow_mut() = after_unclaimed;
         None
     }
@@ -11103,6 +11106,8 @@ impl Tx<'_> {
             .wave6_count_expr_depth(&resolved, 0)
             .or_else(|| self.wave28b_amount_ext(body, &resolved))
             .or_else(|| self.wave29b_amount_ext(body, &resolved))
+            // Asked first: it counts this card's own counters as it last was.
+            .or_else(|| self.values_amount_last(&resolved))
             .or_else(|| self.wave28_damage_draw_amount_ext(body, &resolved))
         {
             return Some(if neg {
@@ -11445,7 +11450,10 @@ impl Tx<'_> {
                 self.wave6_count_expr_depth(&inner, depth + 1)
                     .or_else(|| self.amount_or_count(svar_name.trim()))?
             }
-        } else if let Some(expr) = self.wave6_count_base(base_raw) {
+        } else if let Some(expr) = self
+            .wave6_count_base(base_raw)
+            .or_else(|| self.values_amount(base_raw))
+        {
             expr
         } else if op_raw.is_some() {
             self.amount_or_count(base_raw)?
@@ -12859,6 +12867,7 @@ impl Tx<'_> {
         let saved_up_to = chain.target_up_to;
         let saved_exact = chain.target_exact;
         let saved_range = chain.target_range;
+        let saved_constraint = chain.target_constraint;
         let saved_is_x = chain.target_is_x;
         let saved_up_to_x = chain.target_up_to_x;
         let saved_distinct_cmc = chain.target_distinct_mana_values;
@@ -12871,6 +12880,7 @@ impl Tx<'_> {
             c.target_up_to = saved_up_to;
             c.target_exact = saved_exact;
             c.target_range = saved_range;
+            c.target_constraint = saved_constraint;
             c.target_is_x = saved_is_x;
             c.target_up_to_x = saved_up_to_x;
             c.target_distinct_mana_values = saved_distinct_cmc;
@@ -13640,6 +13650,7 @@ impl Tx<'_> {
         let saved_up_to = chain.target_up_to;
         let saved_exact = chain.target_exact;
         let saved_range = chain.target_range;
+        let saved_constraint = chain.target_constraint;
         let saved_is_x = chain.target_is_x;
         let saved_up_to_x = chain.target_up_to_x;
         let saved_distinct_cmc = chain.target_distinct_mana_values;
@@ -13652,6 +13663,7 @@ impl Tx<'_> {
             c.target_up_to = saved_up_to;
             c.target_exact = saved_exact;
             c.target_range = saved_range;
+            c.target_constraint = saved_constraint;
             c.target_is_x = saved_is_x;
             c.target_up_to_x = saved_up_to_x;
             c.target_distinct_mana_values = saved_distinct_cmc;
@@ -13702,6 +13714,7 @@ impl Tx<'_> {
             let step_saved_up_to = chain.target_up_to;
             let step_saved_exact = chain.target_exact;
             let step_saved_range = chain.target_range;
+            let step_saved_constraint = chain.target_constraint;
             let step_saved_is_x = chain.target_is_x;
             let step_saved_up_to_x = chain.target_up_to_x;
             let step_saved_distinct_cmc = chain.target_distinct_mana_values;
@@ -13758,6 +13771,7 @@ impl Tx<'_> {
                 chain.target_up_to = step_saved_up_to;
                 chain.target_exact = step_saved_exact;
                 chain.target_range = step_saved_range;
+                chain.target_constraint = step_saved_constraint;
                 chain.target_is_x = step_saved_is_x;
                 chain.target_up_to_x = step_saved_up_to_x;
                 chain.target_distinct_mana_values = step_saved_distinct_cmc;
@@ -13943,7 +13957,7 @@ impl Tx<'_> {
             *p = probe;
             *sub = trailing;
             return Some(vec![format!(
-                "Effect::CaptureAffected {{                  first: &[Effect::RepeatEach {{ domain: RepeatDomain::EachPlayer,                  effects: &[Effect::SacrificeFilter {{ who: PlayerRel::EventPlayer,                  filter: &{sac_name} }}] }}],                  then: &[Effect::IfCondition {{ condition: Condition::AmountCompare {{                  left: &Amount::ThisWayBy {{ what: ThisWay::SacrificedCount, who: PlayerRel::You }},                  op: AmountCmp::AtLeast, right: &Amount::Fixed(1) }},                  then: &[Effect::create_token(&generated_tokens::{}, 1)],                  otherwise: &[] }}] }}",
+                "Effect::CaptureAffected {{                  first: &[Effect::RepeatEach {{ domain: RepeatDomain::EachPlayer,                  effects: &[Effect::SacrificeFilter {{ who: PlayerRel::EventPlayer,                  filter: &{sac_name} }}] }}],                  then: &[Effect::IfCondition {{ condition: Condition::AmountCompare {{                  left: &Amount::ThisWayBy {{ what: ThisWay::SacrificedCount, who: PlayerRel::You }},                  op: AmountCmp::AtLeast, right: &Amount::Fixed(1) }},                  then: &[Effect::CreateToken {{ token: &generated_tokens::{} }}],                  otherwise: &[] }}] }}",
                 tok_body.constant
             )]);
         }
@@ -17297,6 +17311,7 @@ impl Tx<'_> {
                     )
                 }
                 "Mana" => self.parley_mana_step(&mut sp, reveal_who)?,
+                "PumpAll" => self.values_parley_pump(&mut sp, reveal_who)?,
                 "GainLife" => {
                     let who = self.player_rel(sp.take("Defined").as_deref())?;
                     let amt = self.parley_valid_amount(&sp.take("LifeAmount")?, reveal_who)?;
@@ -19814,7 +19829,7 @@ impl Tx<'_> {
         false
     }
 
-    fn split_top_level_items(s: &str) -> Vec<&str> {
+    pub(super) fn split_top_level_items(s: &str) -> Vec<&str> {
         let mut out = Vec::new();
         let mut depth = 0usize;
         let mut start = 0usize;
@@ -20130,7 +20145,8 @@ impl Tx<'_> {
             if let Some(eot) = at_eot.as_deref() {
                 let delayed_fx = match eot {
                     "Hand" => "Effect::ReturnToHand { target: TargetSpec::EventObject }",
-                    "Sacrifice" | "SacrificeCtrl" => "Effect::SacrificeEvent",
+                    "Sacrifice" => super::lane_values::SACRIFICE_IT,
+                    "SacrificeCtrl" => "Effect::SacrificeEvent",
                     "Exile" => "Effect::exile(TargetSpec::EventObject)",
                     _ => return None,
                 };
@@ -20820,6 +20836,7 @@ impl Tx<'_> {
         let saved_up_to = chain.target_up_to;
         let saved_exact = chain.target_exact;
         let saved_range = chain.target_range;
+        let saved_constraint = chain.target_constraint;
         let saved_is_x = chain.target_is_x;
         sp.claim_label("ValidTgtsDesc", "ValidTgts");
         let targets_here = if let Some(valid) = sp.take("ValidTgts") {
@@ -20828,6 +20845,7 @@ impl Tx<'_> {
                 chain.target_up_to = saved_up_to;
                 chain.target_exact = saved_exact;
                 chain.target_range = saved_range;
+                chain.target_constraint = saved_constraint;
                 chain.target_is_x = saved_is_x;
                 return None;
             }
@@ -20840,6 +20858,7 @@ impl Tx<'_> {
             c.target_up_to = saved_up_to;
             c.target_exact = saved_exact;
             c.target_range = saved_range;
+            c.target_constraint = saved_constraint;
             c.target_is_x = saved_is_x;
         };
         let target = Self::effect_target(chain);

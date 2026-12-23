@@ -253,6 +253,39 @@ pub(super) const fn choose_prompt_for(zone: ChooseZone, movement: ChooseMove) ->
     }
 }
 
+/// [`choose_prompt_for`], and where the choice itself moves nothing the prompt
+/// that says what the instruction after it does with the cards: `then`, or
+/// what the capture around the choice goes on with once every player has
+/// chosen ("each player may put a creature card from their hand onto the
+/// battlefield").
+pub(super) fn choose_prompt_in(
+    res: &Resolution,
+    zone: ChooseZone,
+    movement: ChooseMove,
+    then: &[Effect],
+) -> ChoicePrompt {
+    let next = if !matches!(movement, ChooseMove::None) {
+        None
+    } else if then.is_empty() {
+        res.subject.capture_frames.last().and_then(|frame| {
+            let end = res.effects.len().checked_sub(frame.tail_from_end + 1)?;
+            match res.effects.get(end)? {
+                Effect::CaptureAffected { then, .. } => then.first(),
+                _ => None,
+            }
+        })
+    } else {
+        then.first()
+    };
+    match next {
+        Some(Effect::MoveAndModify { .. } | Effect::GraveyardToBattlefield { .. }) => {
+            ChoicePrompt::PutOntoBattlefield
+        }
+        Some(Effect::ReturnToHand { .. }) => ChoicePrompt::PutIntoHand,
+        _ => choose_prompt_for(zone, movement),
+    }
+}
+
 /// Entry and branch-continuation handler for [`Effect::ChooseCardEx`].
 #[allow(clippy::too_many_arguments, clippy::fn_params_excessive_bools)]
 pub(super) fn choose_card_ex(
@@ -312,7 +345,7 @@ pub(super) fn choose_card_ex(
     let max_clamped = u8::try_from(max_n).unwrap_or(u8::MAX).min(avail);
     let min_clamped = min.min(max_clamped);
     let options: Vec<ObjectId> = candidates.iter().map(|&(id, _, _)| id).collect();
-    let prompt = choose_prompt_for(zone, movement);
+    let prompt = choose_prompt_in(res, zone, movement, then);
     res.awaiting = Some(AwaitingOp::ChooseCardExOp(Box::new(suspended)));
     Some(Pending::ChooseCards {
         player: ask_player,
@@ -418,6 +451,98 @@ fn finish_choose_card_ex_moves(
         &mut arrange_batches,
         &mut arrange_is_chosen,
     );
+    settle_moves(
+        state,
+        res,
+        (arrange_batches, arrange_is_chosen),
+        (chosen_refs, spec.then),
+        (unchosen_refs, spec.for_unchosen),
+        spec.op,
+    )
+}
+
+/// Several groups of cards moved by one instruction, and the rest with them
+/// (`Effect::PickEach`).
+pub(super) fn move_groups_together(
+    state: &mut GameState,
+    res: &mut Resolution,
+    groups: &[(ChooseMove, Vec<ObjectId>)],
+    rest: (ChooseMove, &[ObjectId]),
+    op: Effect,
+) -> Option<Pending> {
+    let you = res.controller;
+    let mut batches = Vec::new();
+    let mut is_chosen = Vec::new();
+    let mut moved = Vec::new();
+    for (movement, cards) in groups {
+        moved.extend(apply_batch_choose_move(
+            state,
+            res,
+            you,
+            cards,
+            *movement,
+            true,
+            &mut batches,
+            &mut is_chosen,
+        ));
+    }
+    let left = apply_batch_choose_move(
+        state,
+        res,
+        you,
+        rest.1,
+        rest.0,
+        false,
+        &mut batches,
+        &mut is_chosen,
+    );
+    settle_moves(
+        state,
+        res,
+        (batches, is_chosen),
+        (moved, &[]),
+        (left, &[]),
+        op,
+    )
+}
+
+/// Who puts `cards` on the bottom of `owner`'s library in an order: their
+/// owner (CR 401.4), who alone may see a hand. Cards still in a library were
+/// looked at or revealed by the instruction, and the player it names orders
+/// them.
+fn orderer(
+    state: &GameState,
+    res: &Resolution,
+    op: Effect,
+    owner: PlayerId,
+    cards: &[ObjectId],
+) -> PlayerId {
+    let in_library = cards
+        .first()
+        .and_then(|&card| state.object(card))
+        .is_some_and(|card| card.zone == crate::zone::Zone::Library);
+    match op {
+        _ if !in_library => owner,
+        Effect::ChooseCardEx { chooser, .. } => {
+            super::wave12a::apnap_seats_of(state, players_of(chooser, state, res.controller, res))
+                .into_iter()
+                .find(|&player| !state.has_left(player))
+                .unwrap_or(res.controller)
+        }
+        _ => res.controller,
+    }
+}
+
+/// The cards have moved, except those whose order on the bottom of a library
+/// is still to be chosen; then what follows for each of the two groups.
+fn settle_moves(
+    state: &GameState,
+    res: &mut Resolution,
+    (mut arrange_batches, mut arrange_is_chosen): (Vec<(PlayerId, Vec<ObjectId>)>, Vec<bool>),
+    (chosen_refs, then): (Vec<DamageSourceRef>, &'static [Effect]),
+    (unchosen_refs, for_unchosen): (Vec<DamageSourceRef>, &'static [Effect]),
+    op: Effect,
+) -> Option<Pending> {
     if !arrange_batches.is_empty() {
         let (owner, cards) = arrange_batches.remove(0);
         let is_chosen = arrange_is_chosen.remove(0);
@@ -431,13 +556,13 @@ fn finish_choose_card_ex_moves(
                 remaining_is_chosen: arrange_is_chosen,
                 chosen_refs,
                 unchosen_refs,
-                then: spec.then,
-                for_unchosen: spec.for_unchosen,
-                op: spec.op,
+                then,
+                for_unchosen,
+                op,
             },
         )));
         return Some(Pending::Arrange {
-            player: you,
+            player: orderer(state, res, op, owner, &cards),
             cards,
             piles: vec![ArrangePile::all_of(ArrangePlace::LibraryBottom, n)],
             prompt: ArrangePrompt::Order,
@@ -447,11 +572,11 @@ fn finish_choose_card_ex_moves(
         state,
         res,
         chosen_refs,
-        spec.then,
+        then,
         unchosen_refs,
-        spec.for_unchosen,
+        for_unchosen,
         false,
-        spec.op,
+        op,
     );
     None
 }
@@ -499,11 +624,12 @@ pub(super) fn choose_card_ex_resume_bottom(
         bottom_state.current_owner = owner;
         bottom_state.current_cards.clone_from(&cards);
         bottom_state.current_is_chosen = is_chosen;
+        let op = bottom_state.op;
         res.awaiting = Some(AwaitingOp::ChooseCardExArrangeBottom(Box::new(
             bottom_state,
         )));
         return Some(Pending::Arrange {
-            player: res.controller,
+            player: orderer(state, res, op, owner, &cards),
             cards,
             piles: vec![ArrangePile::all_of(ArrangePlace::LibraryBottom, n)],
             prompt: ArrangePrompt::Order,

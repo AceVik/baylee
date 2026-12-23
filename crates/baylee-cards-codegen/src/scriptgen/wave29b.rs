@@ -58,7 +58,7 @@ impl Tx<'_> {
 
     fn wave29b_filter_ref(&mut self, expr: &str) -> String {
         match expr {
-            "Filter::Any" | "Filter::PERMANENT" => "&Filter::Any".to_string(),
+            "Filter::Any" => "&Filter::Any".to_string(),
             "Filter::CREATURE" => "&Filter::CREATURE".to_string(),
             "Filter::ARTIFACT" => "&Filter::ARTIFACT".to_string(),
             "Filter::ENCHANTMENT" => "&Filter::ENCHANTMENT".to_string(),

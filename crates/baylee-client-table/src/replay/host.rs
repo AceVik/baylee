@@ -368,7 +368,7 @@ impl ReplayHost {
             && let Some(over) = tape.over()
         {
             self.out.push(match over {
-                Ok(pending) => HostMessage::Choice(Box::new(pending)),
+                Ok(pending) => HostMessage::Choice(Box::new(pending), None),
                 Err(why) => HostMessage::Failed(why),
             });
         }

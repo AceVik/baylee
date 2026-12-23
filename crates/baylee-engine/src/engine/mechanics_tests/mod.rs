@@ -25,6 +25,7 @@ mod attacking_tokens;
 mod aura_graveyard_cohort;
 mod aura_library_search;
 mod battle_sba;
+mod blocked_defender;
 mod blocks;
 mod branches;
 mod cant_be_blocked_by_greater_power;
@@ -39,6 +40,7 @@ mod control;
 mod cost_reductions_and_kicker;
 mod costs;
 mod costs_hexproof_counters;
+mod counted_targets;
 mod counter_payment;
 mod counter_removal;
 mod crew_saddle;
@@ -68,15 +70,18 @@ mod grantor;
 mod graveyard_and_facedown_casting;
 mod greatest_power;
 mod greatest_toughness;
+mod hand_to_library;
 mod land_transformations;
 mod library_top;
 mod life_gain;
+mod looks_and_prompts;
 mod mana;
 mod mana_from_creatures;
 mod modal_activated;
 mod names;
 mod noncombat_damage;
 mod once_each_turn_choice;
+mod pick_each;
 mod powerstone;
 mod preparation;
 mod prevention_shields;
@@ -89,7 +94,9 @@ mod replacements_and_prevention;
 mod runtime_fixes_w1w2;
 mod sagas_and_reflexive_triggers;
 mod secretly_choose_sacrifice;
+mod several_player_targets;
 mod spells_cast_by_one_player;
+mod static_rules;
 mod storm;
 mod tokens;
 mod transforms;
@@ -148,6 +155,7 @@ mod wave8b_retrace_scry_monstrosity_suspect_riot_unleash;
 mod wave9a_umbra_mobilize_toughness_detain_locks;
 mod wave9b_crime_expend_clash_addphase_transmute_scavenge;
 mod wave9c_either_openinghand_ring_strive_firebending;
+mod zone_moves_together;
 mod zones;
 mod zones_and_filters;
 
@@ -230,9 +238,9 @@ pub(super) fn card(
         keywords,
         commander: CommanderRule::NotEligible,
         partner: PartnerKind::None,
-        fuse: false,
         coverage: Coverage::Implemented,
         abilities,
+        ..CardDef::DEFAULT
     }))
 }
 
@@ -528,4 +536,5 @@ pub(super) fn float_all(engine: &mut Bench, seat: PlayerId) {
 mod goal_mem_slice_a;
 mod granted_emerge;
 mod has_dealt_damage;
+mod lane_values_sacrifice;
 mod mech_engine_gaps_w29;
