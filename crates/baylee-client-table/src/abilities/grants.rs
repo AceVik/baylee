@@ -15,7 +15,7 @@
 //! ability that reads it (Deconstruction Hammer's "Sacrifice Deconstruction
 //! Hammer"), and those are never equal ([`reads_its_grantor`]).
 
-use baylee_cards_dsl::{AbilityDef, AttachmentSource, Cost, CostPart, Effect, Modifier};
+use baylee_cards_dsl::{AbilityDef, AttachmentSource, Cost, CostDeed, CostPart, Effect, Modifier};
 use baylee_view::{GrantSource, PlayerView};
 
 use baylee_core::ids::ObjectId;
@@ -171,7 +171,12 @@ impl Written {
             // not known to be independent of its source.
             return true;
         };
-        if cost.parts.contains(&CostPart::SacrificeGrantor) {
+        if cost.parts.iter().any(|part| {
+            matches!(
+                part,
+                CostPart::SacrificeGrantor | CostPart::Do(CostDeed::UnattachGrantor)
+            )
+        }) {
             return true;
         }
         let lists: Vec<&'static [Effect]> = match self {
