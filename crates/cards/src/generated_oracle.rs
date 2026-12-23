@@ -81967,7 +81967,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Tap two untapped artifacts and/or creatures you control: Put a +1/+1 counter on this creature. Activate only as a sorcery.",
     ],
-    &[],
+    // Admiral Brass, Unsinkable
+    &[
+        "When Admiral Brass enters, mill four cards.\nAt the beginning of combat on your turn, you may return target Pirate creature card from your graveyard to the battlefield with a finality counter on it. It has base power and toughness 4/4. It gains haste until end of turn. (If a creature with a finality counter on it would die, exile it instead.)",
+    ],
     // Akal Pakal, First Among Equals
     &[
         "At the beginning of each player's end step, if an artifact entered the battlefield under your control this turn, look at the top two cards of your library. Put one of them into your hand and the other into your graveyard.",

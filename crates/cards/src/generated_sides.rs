@@ -17459,7 +17459,7 @@ pub static RARE: [CardIndex; 7815] = [
 ];
 
 /// Cards whose reference printing is mythic rare.
-pub static MYTHIC: [CardIndex; 1392] = [
+pub static MYTHIC: [CardIndex; 1393] = [
     CardIndex::new(6),
     CardIndex::new(10),
     CardIndex::new(14),
@@ -18437,6 +18437,7 @@ pub static MYTHIC: [CardIndex; 1392] = [
     CardIndex::new(26755),
     CardIndex::new(26794),
     CardIndex::new(26816),
+    CardIndex::new(26820),
     CardIndex::new(26841),
     CardIndex::new(26860),
     CardIndex::new(26867),
@@ -178843,6 +178844,13 @@ pub static REFERENCE_RULES: &[(CardIndex, baylee_core::card_metadata::ReferenceP
     ),
     (
         CardIndex::new(26819),
+        baylee_core::card_metadata::ReferencePrintRules {
+            watermarks: &[None],
+            is_un: false,
+        },
+    ),
+    (
+        CardIndex::new(26820),
         baylee_core::card_metadata::ReferencePrintRules {
             watermarks: &[None],
             is_un: false,
