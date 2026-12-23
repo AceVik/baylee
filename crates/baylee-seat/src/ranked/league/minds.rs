@@ -66,7 +66,7 @@ pub struct Telling {
 impl Telling {
     /// Wraps `mind`; `first` is told of its first question.
     #[must_use]
-    pub fn new(mind: Arc<dyn Mind>, notes: Notes, first: Option<First>) -> Arc<dyn Mind> {
+    pub fn over(mind: Arc<dyn Mind>, notes: Notes, first: Option<First>) -> Arc<dyn Mind> {
         Arc::new(Self {
             mind,
             notes,
@@ -142,7 +142,7 @@ impl Mind for Leaving {
     }
 
     fn disclosure(&self) -> Disclosure {
-        self.0.clone()
+        self.0
     }
 }
 

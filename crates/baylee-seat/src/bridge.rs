@@ -613,7 +613,9 @@ impl Bridge {
         if let Some((game, seat)) = &self.game_seat {
             let filed = self.mind.reports(game, *seat);
             if let Some(told) = &self.options.on_report {
-                filed.iter().for_each(|report| told.0(report));
+                for report in &filed {
+                    told.0(report);
+                }
             }
             self.reports.extend(filed);
         }
@@ -625,6 +627,19 @@ impl Bridge {
         self.gather();
         if let Some((game, seat)) = &self.game_seat {
             self.mind.end_game(game, *seat);
+        }
+    }
+
+    /// What the transcript says of reports that this bridge sends nowhere.
+    fn unsent(&self, route: &'static str, bug_reports: usize, why: &str) -> Filing {
+        Filing {
+            count: crate::reports::count(&self.reports),
+            bug_reports,
+            sent: false,
+            report_id: None,
+            report_ids: Vec::new(),
+            why: Some(why.to_string()),
+            route,
         }
     }
 
@@ -659,15 +674,8 @@ impl Bridge {
             return None;
         }
         if self.options.on_report.is_some() {
-            let filing = Filing {
-                count: crate::reports::count(&self.reports),
-                bug_reports: self.reports.len(),
-                sent: false,
-                report_id: None,
-                report_ids: Vec::new(),
-                why: Some("handed to Central's queue as they came".to_string()),
-                route: "central",
-            };
+            let why = "handed to Central's queue as they came";
+            let filing = self.unsent("central", self.reports.len(), why);
             transcript.write_value(&serde_json::json!({ "llm_reports": filing }));
             return Some(filing);
         }
@@ -676,15 +684,7 @@ impl Bridge {
             // route for reports: where its runner was given no gateway to
             // send them to straight (`--reports-to`), they stay in the
             // reports file.
-            let filing = Filing {
-                count: crate::reports::count(&self.reports),
-                bug_reports: 0,
-                sent: false,
-                report_id: None,
-                report_ids: Vec::new(),
-                why: Some("not sent: this seat's table takes no reports".to_string()),
-                route: "none",
-            };
+            let filing = self.unsent("none", 0, "not sent: this seat's table takes no reports");
             transcript.write_value(&serde_json::json!({ "llm_reports": filing }));
             return Some(filing);
         };

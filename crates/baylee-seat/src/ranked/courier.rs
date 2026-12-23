@@ -193,7 +193,7 @@ mod tests {
             [1; 16],
             Arc::new(move |request| {
                 let answer = if away
-                    .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| n.checked_sub(1))
+                    .try_update(Ordering::AcqRel, Ordering::Acquire, |n| n.checked_sub(1))
                     .is_ok()
                 {
                     Err(Error::Unavailable)

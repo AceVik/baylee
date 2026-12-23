@@ -55,10 +55,10 @@ pub fn main() -> ExitCode {
             &mut std::io::stdin().lock(),
             play::Timing::default(),
         )
-        .map_err(told),
+        .map_err(|stopped| told(&stopped)),
         Command::Ask { config } => ask::run(&config, &mut std::io::stdin().lock())
             .map(|answer| println!("{answer}"))
-            .map_err(told),
+            .map_err(|stopped| told(&stopped)),
         Command::Quota { config } => Config::load(&config).and_then(|config| {
             quota::read(&config)
                 .map(|quota| println!("{:.0} %", quota.used_percent))
@@ -79,7 +79,7 @@ pub fn main() -> ExitCode {
 
 /// Prints why no other match can be played either, where the client said so
 /// ([`play::Stopped::line`]).
-fn told(stopped: play::Stopped) -> anyhow::Error {
+fn told(stopped: &play::Stopped) -> anyhow::Error {
     if let Some(line) = stopped.line() {
         println!("{line}");
     }

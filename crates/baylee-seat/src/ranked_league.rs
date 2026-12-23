@@ -777,7 +777,7 @@ impl LeaguePilot {
             mind.disclosure(),
         )
         .with_mind(declared);
-        let mind = Telling::new(
+        let mind = Telling::over(
             mind,
             notes.clone(),
             substituted(seat.courier.as_ref(), first),
@@ -855,7 +855,7 @@ impl Hand {
                     purse.found(*provider, By::Key, state, until, now());
                 }
                 let mut swap = arm(limit)?;
-                swap.mind = Telling::new(swap.mind, notes, first);
+                swap.mind = Telling::over(swap.mind, notes, first);
                 Ok(swap)
             }),
         }
@@ -980,8 +980,8 @@ impl Pilot for LeaguePilot {
             if let Some(seat) = &*held {
                 let ways: Vec<String> = ways(seat).iter().map(Way::label).collect();
                 say!(
-                    "the ways of this AI ({}, {}): {}",
-                    seat.league.as_str(),
+                    "the ways of this AI ({:?}, {}): {}",
+                    seat.league,
                     seat.mind.effort.as_str(),
                     ways.join(" → ")
                 );

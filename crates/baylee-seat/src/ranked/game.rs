@@ -151,6 +151,28 @@ fn filed_straight(
     DirectFiling::new(Arc::clone(reports), player.clone(), about)
 }
 
+/// `play`, each fault the model reports going to Central by `courier`.
+fn telling(play: &PlayOptions, match_id: Id, courier: Option<&Courier>) -> PlayOptions {
+    let mut play = play.clone();
+    if let Some(courier) = courier.cloned() {
+        play.on_report = Some(OnReport(Arc::new(move |filed| {
+            courier.fault(fault::of_report(match_id, filed));
+        })));
+    }
+    play
+}
+
+/// Waits a while for what `courier` still has to tell Central.
+async fn told_all(courier: Courier) {
+    let waiting = courier.close(TELL_AT_THE_END).await;
+    if waiting > 0 {
+        tracing::warn!(
+            waiting,
+            "Central has not taken all of a match's messages yet"
+        );
+    }
+}
+
 /// Plays `game` for `player` with `pilot` to its end, `fallback` taking the
 /// seat where the pilot hands it over, then reads Central's result.
 ///
@@ -175,13 +197,7 @@ pub async fn play_match(
     let before = standing(player, format).await;
     let courier =
         (game.tells && pilot.kind() == ai::AiKind::Model).then(|| Courier::new(player, match_id));
-    let mut play = options.play.clone();
-    if let Some(courier) = &courier {
-        let courier = courier.clone();
-        play.on_report = Some(OnReport(Arc::new(move |filed| {
-            courier.fault(fault::of_report(match_id, filed));
-        })));
-    }
+    let play = telling(&options.play, match_id, courier.as_ref());
     // What goes to Central goes nowhere else.
     let filing = options
         .reports
@@ -249,13 +265,7 @@ pub async fn play_match(
     transcript.write_value(&serde_json::json!({ "summary": played.stats }));
     transcript.flush();
     if let Some(courier) = courier {
-        let waiting = courier.close(TELL_AT_THE_END).await;
-        if waiting > 0 {
-            tracing::warn!(
-                waiting,
-                "Central has not taken all of a match's messages yet"
-            );
-        }
+        told_all(courier).await;
     }
     let receipt = settled(player, &link, before, options.settle).await;
     if let Some(r) = &receipt {

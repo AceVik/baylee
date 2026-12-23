@@ -589,6 +589,7 @@ fn guidelines_add_to_the_seats_rules_and_replace_none() {
         AnswerMode::Json,
         settings.extras(),
         settings.guidance.as_deref(),
+        None,
     );
     let said = json["content"].as_str().unwrap();
     assert!(said.starts_with(whole.as_str()) && said.ends_with(prompt::JSON_MODE));

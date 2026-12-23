@@ -191,16 +191,7 @@ pub async fn play(
         (Some(_), None) => bail!("--reports-to keeps its outbox beneath --state"),
         (None, _) => None,
     };
-    let token = match (&args.token_file, &args.token_key) {
-        (Some(path), _) => RunnerToken::from_file(path.clone()),
-        // The store is opened only where the token is kept there.
-        (None, Some(name)) => RunnerToken::from_store(
-            &endpoint,
-            name.clone(),
-            crate::keys::store(&|name: &str| std::env::var(name).ok()),
-        ),
-        (None, None) => bail!("--token-file or --token-key says where the runner token is"),
-    };
+    let token = runner_token(args, &endpoint)?;
     let kept = args.beneath(None, "account.json");
     let account = super::resolve(&endpoint, &args.account, kept.as_deref()).await?;
     let player = Player::open(endpoint, account, token).await?;
@@ -275,6 +266,20 @@ pub async fn play(
     drop(alive);
     player.sign_out().await;
     done
+}
+
+/// The runner token, from where the command line says it is.
+fn runner_token(args: &RankedArgs, endpoint: &Endpoint) -> anyhow::Result<RunnerToken> {
+    match (&args.token_file, &args.token_key) {
+        (Some(path), _) => Ok(RunnerToken::from_file(path.clone())),
+        // The store is opened only where the token is kept there.
+        (None, Some(name)) => Ok(RunnerToken::from_store(
+            endpoint,
+            name.clone(),
+            crate::keys::store(&|name: &str| std::env::var(name).ok()),
+        )),
+        (None, None) => bail!("--token-file or --token-key says where the runner token is"),
+    }
 }
 
 /// Says how a match went, in a line.

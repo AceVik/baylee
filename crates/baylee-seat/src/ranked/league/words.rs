@@ -29,17 +29,14 @@ fn object(answer: &str) -> Option<Value> {
 }
 
 fn list(value: &Value) -> Vec<String> {
-    value
-        .as_array()
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(Value::as_str)
-                .map(|text| text.trim().to_owned())
-                .filter(|text| !text.is_empty())
-                .collect()
-        })
-        .unwrap_or_default()
+    value.as_array().map_or_default(|items| {
+        items
+            .iter()
+            .filter_map(Value::as_str)
+            .map(|text| text.trim().to_owned())
+            .filter(|text| !text.is_empty())
+            .collect()
+    })
 }
 
 /// Asks for names of the model's own.
@@ -64,10 +61,7 @@ pub fn names_question() -> Question {
 #[must_use]
 pub fn names(answer: &str) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
-    for name in object(answer)
-        .map(|o| list(&o["names"]))
-        .unwrap_or_default()
-    {
+    for name in object(answer).map_or_default(|o| list(&o["names"])) {
         if name.chars().count() <= NAME_CHARS
             && !names.iter().any(|n| n.eq_ignore_ascii_case(&name))
         {
