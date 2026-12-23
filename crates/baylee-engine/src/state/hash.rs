@@ -1125,6 +1125,14 @@ impl GameState {
                 h.boolean(record.by_spell);
             }
         }
+        let dilemmas = &self.per_turn.dilemmas_faced.0;
+        if dilemmas.tracked && !dilemmas.items.is_empty() {
+            h.u16(1020);
+            h.usize(dilemmas.items.len());
+            for player in &dilemmas.items {
+                h.u8(player.get());
+            }
+        }
     }
 
     fn hash_must_block_pairs(&self, h: &mut Hasher, position: &impl Fn(ObjectId) -> u32) {

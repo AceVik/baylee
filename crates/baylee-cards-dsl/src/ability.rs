@@ -969,6 +969,10 @@ pub enum Condition {
     /// one name. A nameless one shares none (CR 201.2a). Appended to
     /// preserve replay identities.
     ControlSameName(&'static Filter, u8),
+    // Lane "triggers", appended to preserve replay identities.
+    /// A player the relation names has faced a dilemma this turn (CR 700.17):
+    /// chosen one or more modes for a spell or ability.
+    FacedDilemmaThisTurn(crate::PlayerRel),
 }
 
 /// Trigger conditions for triggered abilities.
@@ -1788,6 +1792,90 @@ pub enum Trigger {
         /// What the card in the graveyard must match.
         filter: &'static Filter,
     },
+    // Lane "triggers", appended to preserve replay identities.
+    /// A player or permanent does what a [`KeywordAction`] names: "whenever
+    /// you face a dilemma", "whenever a creature you control connives".
+    /// `who` is the player who does it, for a permanent its controller at
+    /// that time, and `filter` what the permanent must be; an action of a
+    /// player alone has [`Filter::Any`]. `EventPlayer` is the player,
+    /// `EventObject` the permanent.
+    Performs {
+        /// What is done.
+        action: KeywordAction,
+        /// Whose doing counts.
+        who: crate::PlayerRel,
+        /// What the permanent that does it must match.
+        filter: &'static Filter,
+    },
+    /// "Whenever [by] puts one or more counters on a [filter]": once for
+    /// each such permanent, however many counters of however many kinds one
+    /// instruction puts on it. Counters a permanent enters with are put on it
+    /// (CR 122.6). `EventObject` is the permanent, `EventAmount` the number of
+    /// counters.
+    CountersPut {
+        /// Who puts them.
+        by: crate::PlayerRel,
+        /// What receives them.
+        filter: &'static Filter,
+    },
+    /// Damage that sources matching `source` deal at one time: all combat
+    /// damage of a step (CR 510.2), or all the damage one instruction deals
+    /// (CR 120.3). [`OncePer`] says how often it triggers for it: "whenever
+    /// one or more Heroes you control deal damage to a player" once for each
+    /// player, "whenever one or more opponents are dealt noncombat damage"
+    /// once however many are, "whenever a source you control deals noncombat
+    /// damage to one or more opponents" once for each source.
+    ///
+    /// `EventAmount` is all the damage the trigger is about, the sources are
+    /// the found objects, `EventPlayer` is the player dealt it, and
+    /// `EventObject` the permanent dealt it, or with [`OncePer::Source`] the
+    /// source.
+    DamageAtOnce {
+        /// What has to deal it.
+        source: &'static Filter,
+        /// Who or what has to be dealt it.
+        to: DealtTo,
+        /// Only combat damage, only noncombat damage, or either.
+        combat: Option<bool>,
+        /// How often it triggers for damage dealt at one time.
+        once: OncePer,
+    },
+}
+
+/// Who or what is dealt the damage of [`Trigger::DamageAtOnce`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum DealtTo {
+    /// Any player or permanent.
+    Anything,
+    /// A player the relation names.
+    Player(crate::PlayerRel),
+    /// A permanent that matches.
+    Permanent(&'static Filter),
+}
+
+/// How often [`Trigger::DamageAtOnce`] triggers for damage dealt at one time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum OncePer {
+    /// Once, however many sources and recipients there are.
+    Time,
+    /// Once for each player or permanent dealt damage.
+    Recipient,
+    /// Once for each source that deals damage.
+    Source,
+}
+
+/// What a player or permanent does to set off [`Trigger::Performs`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub enum KeywordAction {
+    /// A player faces a dilemma (CR 700.17): chooses one or more modes for a
+    /// spell as they cast it, for an activated ability as they activate it,
+    /// or for a triggered ability as it goes on the stack, once for each of
+    /// them, however many modes are chosen.
+    FaceDilemma,
+    /// A permanent connives (CR 701.50): once it has drawn, discarded and got
+    /// its counters, and also when it has left the battlefield in the
+    /// meantime, as it was last there (CR 701.50c).
+    Connive,
 }
 
 /// What kind of stack object must do the targeting for [`Trigger::BecomesTargetEx`].
@@ -2150,6 +2238,8 @@ pub enum AbilityDef {
         /// `trigger.rs` that could not carry a condition is exactly how
         /// the omission would be found again, one card at a time.
         condition: Option<Condition>,
+        /// How many of the modes are chosen.
+        choose: &'static TriggerModes,
     },
     /// Unearth (CR 702.84a): `[cost]: Return this card from your graveyard to
     /// the battlefield. It gains haste. Exile it at the beginning of the next
@@ -2402,6 +2492,7 @@ impl core::hash::Hash for AbilityDef {
                 restriction,
                 once_per_turn,
                 condition,
+                choose,
             } => {
                 trigger.hash(state);
                 zone.hash(state);
@@ -2410,6 +2501,9 @@ impl core::hash::Hash for AbilityDef {
                 condition.hash(state);
                 if *restriction != crate::ModalRestriction::None {
                     restriction.hash(state);
+                }
+                if **choose != TriggerModes::ONE {
+                    choose.hash(state);
                 }
             }
             Self::Unearth { cost } | Self::Encore { cost } => cost.hash(state),
@@ -2791,6 +2885,19 @@ impl AbilityDef {
             _ => None,
         }
     }
+
+    /// The modes of a triggered ability that chooses several of them, or
+    /// none: its choice is a set of modes and not one mode's index. A
+    /// triggered ability that simply chooses one is no such ability.
+    #[must_use]
+    pub fn several_trigger_modes(&self) -> Option<(&'static [SpellMode], &'static TriggerModes)> {
+        match *self {
+            Self::ModalTriggered { modes, choose, .. } if *choose != TriggerModes::ONE => {
+                Some((modes, choose))
+            }
+            _ => None,
+        }
+    }
 }
 
 /// A modification applied after a clone copies its target.
@@ -2979,6 +3086,64 @@ pub struct ModesInstead {
     /// How many modes are chosen then, the printed count included where the
     /// card says "may".
     pub choose: ModeCount,
+}
+
+/// How many modes the controller of a [`crate::AbilityDef::ModalTriggered`]
+/// chooses as the ability is put on the stack (CR 603.3c, 700.2b). The same
+/// mode is never chosen twice (CR 700.2d), and an ability no mode is chosen
+/// for is removed from the stack.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct TriggerModes {
+    /// The fewest modes that may be chosen: 0 for "choose up to", `None`
+    /// where exactly `max` are.
+    pub min: Option<u8>,
+    /// The most, counted as the modes are chosen; never more than are
+    /// printed.
+    pub max: crate::Amount,
+    /// "You may choose two": that many, or none.
+    pub optional: bool,
+    /// "Each mode must target a different player."
+    pub different_players: bool,
+}
+
+impl TriggerModes {
+    /// "Choose one —".
+    pub const ONE: Self = Self {
+        min: Some(1),
+        max: crate::Amount::Fixed(1),
+        optional: false,
+        different_players: false,
+    };
+
+    /// "Choose up to `max` —".
+    #[must_use]
+    pub const fn up_to(max: crate::Amount) -> Self {
+        Self {
+            min: Some(0),
+            max,
+            ..Self::ONE
+        }
+    }
+
+    /// "Choose one or more —", and "choose one or both —".
+    #[must_use]
+    pub const fn one_to(max: crate::Amount) -> Self {
+        Self {
+            min: Some(1),
+            max,
+            ..Self::ONE
+        }
+    }
+
+    /// "Choose two —".
+    #[must_use]
+    pub const fn exactly(max: crate::Amount) -> Self {
+        Self {
+            min: None,
+            max,
+            ..Self::ONE
+        }
+    }
 }
 
 /// One mode of a [`crate::AbilityDef::ModalSpell`].
@@ -3258,6 +3423,7 @@ mod tests {
                 zone: TriggerZone::Battlefield,
                 once_per_turn: false,
                 condition: None,
+                choose: &TriggerModes::ONE,
             },
             AbilityDef::Unearth {
                 cost: crate::cost::Cost::FREE,

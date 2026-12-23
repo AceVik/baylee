@@ -1042,7 +1042,8 @@ pub(super) fn resume_yes_no_inner(
         }
         if answer {
             let next = res.pc + 1;
-            res.effects.splice(next..next, effects.iter().copied());
+            res.effects
+                .splice(next..next, super::program(state, effects));
             if let Some(pending) = life::deal_to_players(state, res, &[(asked, u32::from(damage))])
             {
                 return Flow::Wait(pending);
@@ -1208,7 +1209,10 @@ pub(super) fn resume_yes_no_inner(
         if answer {
             if on_payment {
                 let next = res.pc + 1;
-                res.effects.splice(next..next, core::iter::once(*effect));
+                res.effects.splice(
+                    next..next,
+                    super::program(state, core::slice::from_ref(effect)),
+                );
             }
             if let Some(pending) = life::deal_to_players(state, res, &[(player, u32::from(damage))])
             {

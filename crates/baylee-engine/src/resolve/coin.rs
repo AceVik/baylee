@@ -2,7 +2,7 @@
 
 use super::{
     Amount, AwaitingOp, CoinContinuation, Effect, Flow, GameEvent, GameState, Pending, PlayerId,
-    PlayerRel, Resolution, YesNoPrompt, amount2, coin_stakes, flatten, life, players_of,
+    PlayerRel, Resolution, YesNoPrompt, amount2, coin_stakes, life, players_of, program,
     resolving_ability, run, run_nested, run_nested_ops,
 };
 
@@ -313,9 +313,9 @@ fn finish_multi_flip(
     if_won_all: &'static [Effect],
 ) -> Option<Pending> {
     if won {
-        let mut ops = flatten(per_win);
+        let mut ops = program(state, per_win);
         if remaining == 1 {
-            ops.extend(flatten(if_won_all));
+            ops.extend(program(state, if_won_all));
         } else {
             ops.push(Effect::FlipCoins {
                 count: Amount::Fixed(remaining - 1),
@@ -387,10 +387,10 @@ fn finish_until_lose(
     if !won {
         return run_nested(state, res, after);
     }
-    let mut ops = flatten(per_win);
+    let mut ops = program(state, per_win);
     let next_max = max_flips.map(|m| m.saturating_sub(1));
     if next_max == Some(0) || res.subject.coins_won >= super::immediate::REPEAT_CAP {
-        ops.extend(flatten(after));
+        ops.extend(program(state, after));
     } else {
         ops.push(Effect::FlipUntilLose {
             max_flips: next_max,

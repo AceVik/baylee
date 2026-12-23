@@ -1,5 +1,6 @@
 //! Whether an event matches a trigger, and how many times it fires.
 
+use super::damage_events;
 use super::watches::{first_combat_damage_by, first_combat_damage_to, first_mana_of_a_tap};
 use super::{activations, begins_step, event_groups, targeting};
 use crate::eval;
@@ -1154,13 +1155,12 @@ fn matches(
             GameEvent::DamageDealt {
                 source: Some(damage_source),
                 amount,
-                is_combat,
                 ..
             },
         ) => {
             let entry = event_groups::index_of_event(event, batch).and_then(|i| batch.get(i));
             *amount > 0
-                && (!*is_combat || first_combat_damage_by(event, batch, *damage_source))
+                && damage_events::first_by(event, batch, *damage_source)
                 && damage_source_at_event(state, entry, batch, *damage_source).is_some_and(|o| {
                     eval::matches_damage_source_with_context(filter, state, o, you, context)
                 })
@@ -1170,17 +1170,11 @@ fn matches(
             GameEvent::DamageDealt {
                 target: crate::event::DamageTarget::Object(dealt),
                 amount,
-                is_combat,
                 ..
             },
         ) => {
             *amount > 0
-                && (!*is_combat
-                    || first_combat_damage_to(
-                        event,
-                        batch,
-                        crate::event::DamageTarget::Object(*dealt),
-                    ))
+                && damage_events::first_to(event, batch, crate::event::DamageTarget::Object(*dealt))
                 && state
                     .object(*dealt)
                     .is_some_and(|o| eval::matches_with_context(filter, state, o, you, context))
@@ -1215,9 +1209,8 @@ fn matches(
             *amount > 0
                 && eval::players_for_source(*rel, state, you, Some(source))
                     .is_some_and(|seats| seats.contains(player))
-                && (!*is_combat
-                    || (matches!(trigger, Trigger::PlayerDealtDamage(_))
-                        && first_combat_damage_to(event, batch, *target)))
+                && (!*is_combat || matches!(trigger, Trigger::PlayerDealtDamage(_)))
+                && damage_events::first_to(event, batch, *target)
         }
         (
             Trigger::CountersPlaced {
@@ -2145,6 +2138,10 @@ fn matches(
         (Trigger::DayNightChanges, GameEvent::DayNightChanged { previous, .. }) => {
             previous.is_some()
         }
+        (
+            Trigger::Performs { .. } | Trigger::CountersPut { .. } | Trigger::DamageAtOnce { .. },
+            _,
+        ) => super::lane_triggers::matches(trigger, event, batch, state, you, context),
         _ => false,
     }
 }

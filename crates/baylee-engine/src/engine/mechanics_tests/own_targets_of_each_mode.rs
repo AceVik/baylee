@@ -7,13 +7,14 @@ use super::*;
 use crate::choice::CastModeKind;
 use baylee_cards_dsl::{
     Amount, AmountCmp, Condition, CounterKind, Filter, ModeCount, MoveCounterCount,
-    MoveCounterDest, MoveCounterSource, RemoveCounterCount, RemoveCounterSubject, SpellMode,
-    TargetSpec, ThisWay,
+    MoveCounterDest, MoveCounterSource, PlayerRel, RemoveCounterCount, RemoveCounterSubject,
+    SpellMode, TargetSpec, ThisWay,
 };
 
 const BEAR: u32 = 7627;
 const SHIFT: u32 = 7628;
 const TURN: u32 = 7629;
+const AGAIN: u32 = 7653;
 
 /// "Move all counters from target permanent onto another target permanent"
 /// and "remove all counters from target permanent. Gain that much life."
@@ -77,6 +78,22 @@ static TURN_ABILITIES: &[AbilityDef] = &[AbilityDef::ModalSpell {
     choose: ModeCount::ONE_OR_MORE,
 }];
 
+/// "Mill a card" and "gain 1 life. If a card was milled this way, repeat this
+/// process": one pass, whatever the mode before it milled.
+static AGAIN_ABILITIES: &[AbilityDef] = &[AbilityDef::ModalSpell {
+    modes: &[
+        SpellMode::new(&[Effect::Mill {
+            amount: Amount::Fixed(1),
+            target: PlayerRel::You,
+        }]),
+        SpellMode::new(&[Effect::RepeatWhile {
+            effects: &[Effect::gain_life(1)],
+            condition: Condition::AmountAtLeast(Amount::ThisWay(ThisWay::Milled(&Filter::Any)), 1),
+        }]),
+    ],
+    choose: ModeCount::ONE_OR_MORE,
+}];
+
 fn board(revision: u16) -> Bench {
     let mut engine = bench_at(
         revision,
@@ -100,10 +117,16 @@ fn board(revision: u16) -> Bench {
                 KeywordSet::EMPTY,
                 TURN_ABILITIES,
             ),
+            card(
+                AGAIN,
+                face("Again", "{0}", TypeSet::INSTANT),
+                KeywordSet::EMPTY,
+                AGAIN_ABILITIES,
+            ),
         ],
         [
             Seat::with(&[BEAR, BEAR, BEAR])
-                .holding(&[SHIFT, TURN])
+                .holding(&[SHIFT, TURN, AGAIN])
                 .at(20),
             Seat::with(&[]).at(20),
         ],
@@ -213,6 +236,13 @@ fn a_mode_without_a_target_finds_none_of_the_others() {
             .and_then(|o| o.characteristics().power)
     };
     assert_eq!((power(a), power(b)), (Some(10), Some(2)));
+}
+
+#[test]
+fn a_repeated_mode_begins_once_and_ends_by_what_it_did_itself() {
+    let mut engine = board(baylee_core::preset::RULES_REVISION);
+    cast(&mut engine, AGAIN, 0b11, &[]);
+    assert_eq!(life(&engine, me()), 21);
 }
 
 #[test]

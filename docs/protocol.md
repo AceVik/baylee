@@ -410,7 +410,7 @@ countered, leaves it triggering, and the source's next controller has a go of
 their own. Below it the ability triggers every time, asks for its targets and
 does nothing once the action was taken.
 Revision 6 also follows each chosen mode of a spell on its own (CR 700.2c,
-608.2c, `engine/progress/mode_steps.rs`): a mode sees its own targets, also
+608.2c, `Resolution::begin_mode`): a mode sees its own targets, also
 where it has none, and counts "this way" from its own beginning. Below it a
 mode with one target could see the target of the mode after it. "Any player
 may" pay (`Effect::AnyPlayerMayPayCost`) asks every player from revision 6,
@@ -420,6 +420,17 @@ characteristic, so it applies before every other effect of the type layer (CR
 613.3, 702.73a) and an effect that sets or takes creature types is no longer
 undone by it. An effect that gives a player control for good is not
 registered again while that player has it from the last such effect.
+A restriction an effect states on a creature ("can't attack or block", "can't
+be blocked") applies after every ability is gained or lost (CR 613.11,
+`layers::restrictions`), so losing all abilities no longer lifts it; a
+creature's own printed restriction still goes with its abilities. Below it both
+went. The damage one sentence deals is one event (CR 120.4,
+`resolve::damage_together`): adjacent damage instructions of one list, and an
+iteration that only deals damage, count every part first and deal them
+together. Damage dealt together outside combat, by one instruction or by
+several, is also one event to "deals damage" and "is dealt damage"
+(CR 603.2c, `trigger::damage_events`), as a step's combat damage was before.
+Below it each part was dealt, and seen by triggers and prevention, on its own.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,

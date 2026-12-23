@@ -1,6 +1,6 @@
 //! What a journal entry tells a trigger: its damage, player and objects, the targets it adds, and where a source stood.
 
-use super::watches::{combat_damage_by_in_batch, combat_damage_in_batch};
+use super::damage_events;
 use crate::event::GameEvent;
 use crate::state::GameState;
 use baylee_cards_dsl::Trigger;
@@ -26,28 +26,29 @@ pub(super) fn event_damage_of(
     match event {
         GameEvent::DamageDealt {
             source: Some(source),
-            is_combat: true,
+            amount,
+            is_combat,
             ..
-        } if matches!(
-            trigger,
-            Trigger::DealsDamage(_) | Trigger::DealsCombatDamage(_)
-        ) =>
+        } if matches!(trigger, Trigger::DealsDamage(_))
+            || (*is_combat && matches!(trigger, Trigger::DealsCombatDamage(_))) =>
         {
-            Some(combat_damage_by_in_batch(batch, *source))
+            Some(damage_events::amount_by(event, batch, *source).unwrap_or(*amount))
         }
         GameEvent::DamageDealt { amount, .. } if matches!(trigger, Trigger::DealsDamage(_)) => {
             Some(*amount)
         }
         GameEvent::DamageDealt {
             target,
-            is_combat: true,
+            amount,
+            is_combat,
             ..
         } if matches!(
             trigger,
-            Trigger::PlayerDealtDamage(_) | Trigger::DealtDamage(_) | Trigger::DealtCombatDamage(_)
-        ) =>
+            Trigger::PlayerDealtDamage(_) | Trigger::DealtDamage(_)
+        ) || (*is_combat && matches!(trigger, Trigger::DealtCombatDamage(_)))
+            || (!*is_combat && matches!(trigger, Trigger::PlayerDealtNoncombatDamage(_))) =>
         {
-            Some(combat_damage_in_batch(batch, *target))
+            Some(damage_events::amount_to(event, batch, *target).unwrap_or(*amount))
         }
         GameEvent::DamageDealt { amount, .. } => Some(*amount),
         GameEvent::LifeChanged { old, new, .. } => Some(new.abs_diff(*old)),
@@ -91,6 +92,9 @@ pub(super) fn event_amount_for(
     you: PlayerId,
     context: crate::text_changes::RuleContext,
 ) -> Option<u32> {
+    if let Some(amount) = super::lane_triggers::amount(trigger, event, batch, state, you, context) {
+        return Some(amount);
+    }
     if let Trigger::ChangesZoneAll {
         origin,
         destination,
@@ -194,6 +198,9 @@ pub(super) fn event_found_for(
         .filter(|(_, found)| !found.is_empty())
         .map(|(_, found)| std::sync::Arc::new(found.into_vec()));
     }
+    if let Trigger::DamageAtOnce { .. } = trigger {
+        return super::lane_triggers::found(trigger, event, batch, state, you, context);
+    }
     let Trigger::AttackersDeclaredAtTarget {
         attackers,
         attacked,
@@ -266,6 +273,8 @@ pub(super) fn event_player_of(event: &GameEvent) -> Option<PlayerId> {
         | GameEvent::CreatureExploited { player, .. }
         | GameEvent::SpellWarped { player, .. }
         | GameEvent::CommittedCrime { player }
+        | GameEvent::Performed { player, .. }
+        | GameEvent::Connived { player, .. }
         | GameEvent::ManaExpended { player, .. }
         | GameEvent::Clashed { player, .. }
         | GameEvent::DrawRevealed { player, .. }
@@ -540,6 +549,24 @@ pub(super) fn event_object_for(
             },
         ) => *damage_source,
         (Trigger::BlocksCreature(_), GameEvent::BecameBlocker { attacker, .. }) => Some(*attacker),
+        (
+            Trigger::DamageAtOnce { once, .. },
+            GameEvent::DamageDealt {
+                source: damage_source,
+                target,
+                ..
+            },
+        ) => match (once, target) {
+            (baylee_cards_dsl::OncePer::Source, _) => *damage_source,
+            (
+                baylee_cards_dsl::OncePer::Recipient,
+                crate::event::DamageTarget::Object(recipient),
+            ) => Some(*recipient),
+            _ => None,
+        },
+        (Trigger::Performs { .. }, event) => super::lane_triggers::performed(event)?
+            .2
+            .map(|it| it.object),
         (
             Trigger::BlocksOrBecomesBlockedBy(_) | Trigger::BlocksOrBecomesBlockedByOneOrMore(_),
             GameEvent::BecameBlocker {

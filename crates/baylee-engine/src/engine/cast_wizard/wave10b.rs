@@ -403,7 +403,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         }
         let def = obj.card.and_then(|c| self.lookup.card(c.index))?;
         let mut segments: Vec<(Vec<Effect>, bool, bool, bool)> = Vec::new();
-        push_base_segments(&mut segments, obj, def);
+        push_base_segments(&self.state, &mut segments, obj, def);
         if let Some(count) = awaken_count {
             segments.push((vec![Effect::AwakenLand { count }], true, false, false));
         }
@@ -413,7 +413,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 && let Some((fx, t1, t2, t3)) = spell_face_parts(s_def, usize::from(face))
             {
                 segments.push((
-                    crate::resolve::flatten(fx),
+                    crate::resolve::program(&self.state, fx),
                     t1.is_some(),
                     t2.is_some(),
                     t3.is_some(),
@@ -425,6 +425,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
 }
 
 fn push_base_segments(
+    state: &crate::state::GameState,
     segments: &mut Vec<(Vec<Effect>, bool, bool, bool)>,
     obj: &GameObject,
     def: &'static CardDef,
@@ -435,7 +436,7 @@ fn push_base_segments(
         for f in 0..def.faces.len().min(2) {
             if let Some((fx, t1, t2, t3)) = spell_face_parts(def, f) {
                 segments.push((
-                    crate::resolve::flatten(fx),
+                    crate::resolve::program(state, fx),
                     t1.is_some(),
                     t2.is_some(),
                     t3.is_some(),
@@ -448,7 +449,7 @@ fn push_base_segments(
         if let Some(packed) = obj.repeated_modes() {
             for (_, m) in casting::chosen_repeated_modes(modes, packed) {
                 segments.push((
-                    crate::resolve::flatten(m.effects),
+                    crate::resolve::program(state, m.effects),
                     m.targets.is_some(),
                     m.second_targets.is_some(),
                     false,
@@ -457,7 +458,7 @@ fn push_base_segments(
         } else if obj.modes != 0 {
             for (_, m) in casting::chosen_modes(modes, obj.modes) {
                 segments.push((
-                    crate::resolve::flatten(m.effects),
+                    crate::resolve::program(state, m.effects),
                     m.targets.is_some(),
                     m.second_targets.is_some(),
                     false,
@@ -465,7 +466,7 @@ fn push_base_segments(
             }
         } else if let Some(m) = obj.mode_index.and_then(|i| modes.get(usize::from(i))) {
             segments.push((
-                crate::resolve::flatten(m.effects),
+                crate::resolve::program(state, m.effects),
                 m.targets.is_some(),
                 m.second_targets.is_some(),
                 false,
@@ -476,7 +477,7 @@ fn push_base_segments(
     if let Some((fx, t1, t2, t3)) = spell_face_parts(def, face_idx) {
         let has_t1 = t1.is_some() || (obj.kicked() && def.faces[face_idx].kicked_targets.is_some());
         segments.push((
-            crate::resolve::flatten(fx),
+            crate::resolve::program(state, fx),
             has_t1,
             t2.is_some(),
             t3.is_some(),
@@ -537,6 +538,7 @@ fn assemble_segment_steps(
                 (SmallVec::new(), baylee_core::ids::SeatSet::new())
             };
             let step = crate::resolve::ModalTargetStep {
+                mode: None,
                 left_from_end: program.len(),
                 targets,
                 target_players,

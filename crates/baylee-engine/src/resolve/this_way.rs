@@ -39,9 +39,11 @@ pub(super) fn entries<'a>(state: &'a GameState, res: &Resolution) -> &'a [Journa
     };
     match all[start].event {
         GameEvent::StackObjectResolved { object } if object == res.on_stack => {
-            // One pass of a repeated process counts from where it began.
+            // One pass of a repeated process counts from where it began, and
+            // so does one of several modes.
             let from = res
                 .this_way_from
+                .or(res.subject.mode_from())
                 .map_or(start + 1, |from| from.max(start + 1))
                 .min(all.len());
             &all[from..]

@@ -54,20 +54,20 @@ fn a_spell_for_the_player_under_attack_asks_both_clauses() {
 }
 
 #[test]
-fn choosing_up_to_one_mode_on_a_trigger_adds_a_mode_that_does_nothing() {
+fn choosing_up_to_one_mode_on_a_trigger_is_its_own_choice() {
     let modes = "SVar:Gain:DB$ GainLife | LifeAmount$ 5\nSVar:Draw:DB$ Draw";
     let enters = "T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ Pick";
     says(
         &creature(&format!(
             "{enters}\nSVar:Pick:DB$ Charm | Choices$ Gain,Draw | MinCharmNum$ 0\n{modes}"
         )),
-        &["mode!(&[Effect::draw(1)]), mode!(&[])]"],
+        &["mode!(&[Effect::draw(1)])], choose = &TriggerModes::up_to(Amount::Fixed(1)))"],
     );
     // "Choose one" has no such way out.
     let one = said(&creature(&format!(
         "{enters}\nSVar:Pick:DB$ Charm | Choices$ Gain,Draw\n{modes}"
     )));
-    assert!(!one.contains("mode!(&[])"), "{one}");
+    assert!(!one.contains("choose ="), "{one}");
     // "That hasn't been chosen" would count the way out as a choice.
     refused(&creature(&format!(
         "{enters}\nSVar:Pick:DB$ Charm | Choices$ Gain,Draw | MinCharmNum$ 0 | ChoiceRestriction$ ThisGame\n{modes}"
@@ -92,7 +92,11 @@ fn an_announced_x_on_a_modal_spell_is_the_one_in_its_cost() {
 fn a_scry_of_target_player_is_not_the_controllers() {
     let scry = |who: &str| instant("U", &format!("A:SP$ Scry | ScryNum$ 2{who}"));
     says(&scry(""), &["Effect::scry(2)"]);
-    refused(&scry(" | ValidTgts$ Player"));
+    says(
+        &scry(" | ValidTgts$ Player"),
+        &["Effect::ScryFor { player: PlayerRel::Chosen, amount: Amount::Fixed(2) }"],
+    );
+    refused(&scry(" | Defined$ Opponent"));
 }
 
 const ENTERS: &str = "T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ Go";

@@ -40,6 +40,7 @@ mod control_choice;
 mod control_observers;
 mod copying;
 mod damage_returns;
+mod damage_together;
 pub(crate) mod for_each;
 mod wave10b;
 mod wave12a;
@@ -77,6 +78,7 @@ mod keep_one_of_each_tests;
 mod landwalk;
 mod target_groups;
 mod untap_suppression;
+pub use damage_together::{printed_width, program};
 pub use landwalk::resume_with_subtype;
 pub use lane_effects::resume_with_card_type;
 mod any_player_payment;
@@ -111,7 +113,7 @@ mod this_way;
 mod token_choices;
 mod top_card;
 mod would_destroy;
-pub use subjects::{ModalTargetStep, SubjectContext};
+pub use subjects::{ModalTargetStep, ModeTargets, SubjectContext};
 mod amass;
 mod card_copies;
 mod empower;
@@ -2823,26 +2825,15 @@ fn run_inner(state: &mut GameState, res: &mut Resolution) -> Flow {
                 .into_iter()
                 .collect();
         }
-        if let Some(targeted) = res.subject.take_mode_start(res.effects.len() - res.pc) {
-            // Each mode is followed on its own: "this way" in it is about
-            // what it did itself.
-            res.targeted = targeted;
-            res.this_way_from = Some(state.journal.len());
-            res.subject.counters_moved = 0;
-            res.subject.damage_prevented = 0;
-        }
+        let mut begins_mode = false;
         while let Some(step) = res.subject.take_modal_step(res.effects.len() - res.pc) {
-            res.targets = step.targets;
-            res.target_players = step.target_players;
-            res.chosen_player = (res.target_players.len() == 1)
-                .then(|| res.target_players.iter().next())
-                .flatten();
-            res.second_targets = step.second_targets;
-            res.subject.set_second_players(step.second_players);
-            res.subject.set_third_targets(step.third_targets);
-            res.subject.set_third_players(step.third_players);
+            res.begin_mode(step, state.journal.len());
+            begins_mode = true;
         }
         let op = res.effects[res.pc];
+        if begins_mode || res.pc == 0 || !counters::same_placement(&res.effects[res.pc - 1], &op) {
+            state.journal.begin_counters();
+        }
         // Continuous effects apply at all times (CR 613), so an effect of
         // this resolution sees what the one before it did: Bridgeworks
         // Battle's "gets +2/+2 until end of turn. It fights …" is dealt at
@@ -3321,9 +3312,11 @@ fn run_nested_with(
     let repeat_before = res.subject.repeat_frames.len();
     let acting_before = res.subject.acting_frames.len();
     let outer_after_len = res.effects.len().saturating_sub(res.pc + 1);
-    // COMPAT(rules_revision 6): below it a later mode could begin inside a
-    // nested instruction with as many effects left as the mode has.
-    let later_modes = (state.rules_revision >= 6).then(|| res.subject.set_modes_aside());
+    // A later mode begins at its place in the outer program. COMPAT(rules_revision
+    // 6): below it a branch with as many instructions left as the outer program
+    // has when that mode begins took the mode's targets for its own.
+    let later_modes = (state.rules_revision >= 6 || res.subject.mode().is_some())
+        .then(|| res.subject.take_modal_steps());
     let mut nested = Resolution {
         source: res.source,
         on_stack: res.on_stack,
@@ -3352,8 +3345,8 @@ fn run_nested_with(
     };
     let flow = run(state, &mut nested);
     res.subject = nested.subject.clone();
-    if let Some(later_modes) = later_modes {
-        res.subject.put_modes_back(later_modes);
+    if let Some(steps) = later_modes {
+        res.subject.set_modal_steps(steps);
     }
     state.resolution_chosen_color = res.subject.chosen_color.map(|c| (res.source, c));
     state.resolution_chosen_number = res.subject.chosen_number.map(|n| (res.source, n));
@@ -3461,7 +3454,8 @@ fn run_nested(
     branch: &'static [Effect],
 ) -> Option<Pending> {
     let targets = res.targets.clone();
-    run_nested_with(state, res, flatten(branch), targets)
+    let ops = program(state, branch);
+    run_nested_with(state, res, ops, targets)
 }
 
 /// Runs a dynamically constructed nested instruction sequence inline.

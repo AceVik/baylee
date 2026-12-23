@@ -291,7 +291,8 @@ pub(super) fn any_player_pay_cost_yesno(
             AnyPlayerCost::DamageToYou(damage) => {
                 if on_payment {
                     let next = res.pc + 1;
-                    res.effects.splice(next..next, effects.iter().copied());
+                    res.effects
+                        .splice(next..next, super::program(state, effects));
                 }
                 if let Some(pending) =
                     life::deal_to_players(state, res, &[(asked, u32::from(damage))])

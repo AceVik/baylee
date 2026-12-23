@@ -451,3 +451,20 @@ pub(super) fn mana_ability_fault_of(
     }
     None
 }
+
+/// What a triggered ability that chooses several modes may not be: the
+/// engine asks for at most three instances of "target" as it goes on the
+/// stack (`baylee_engine::trigger_modes`), each mode for one, so a set of
+/// modes with more would go on without the rest.
+pub(super) fn several_modes_fault(ability: &AbilityDef) -> Option<&'static str> {
+    let (modes, choose) = ability.several_trigger_modes()?;
+    if modes.iter().any(|mode| mode.second_targets.is_some()) {
+        return Some("a mode with two instances of \"target\"");
+    }
+    let most = match choose.max {
+        crate::dsl::Amount::Fixed(most) => usize::try_from(most).unwrap_or(usize::MAX),
+        _ => usize::MAX,
+    };
+    let targeting = modes.iter().filter(|mode| mode.targets.is_some()).count();
+    (targeting.min(most) > 3).then_some("more than three targeting modes at once")
+}

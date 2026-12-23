@@ -1439,13 +1439,13 @@ impl GameState {
 /// cannot finish ([`GameState::checkpoint`]).
 pub(crate) struct Checkpoint {
     state: Box<GameState>,
-    journal: usize,
+    journal: crate::event::JournalMark,
 }
 
 impl Checkpoint {
     /// How long the journal was when the game was kept.
     pub(crate) const fn journal_len(&self) -> usize {
-        self.journal
+        self.journal.entries
     }
 }
 
@@ -1486,7 +1486,7 @@ impl GameState {
         self.journal = journal;
         Checkpoint {
             state,
-            journal: self.journal.len(),
+            journal: self.journal.mark(),
         }
     }
 
@@ -1498,14 +1498,14 @@ impl GameState {
     /// game is copied out of it.
     pub(crate) fn roll_back_to(&mut self, to: &Checkpoint) {
         let mut journal = std::mem::take(&mut self.journal);
-        journal.cancel_from(to.journal);
+        journal.return_to(to.journal);
         *self = (*to.state).clone();
         self.journal = journal;
     }
 
     pub(crate) fn roll_back(&mut self, to: Checkpoint) {
         let mut journal = std::mem::take(&mut self.journal);
-        journal.cancel_from(to.journal);
+        journal.return_to(to.journal);
         *self = *to.state;
         self.journal = journal;
     }

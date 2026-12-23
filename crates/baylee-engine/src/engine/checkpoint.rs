@@ -15,7 +15,7 @@ pub struct Checkpoint<D: LoopDetection = DetectLoops> {
     /// `GameState::roll_back` does. A shared journal would be copied whole
     /// by the answer's first event, once per answer, as long as the game.
     state: GameState,
-    journal: usize,
+    journal: crate::event::JournalMark,
     pending: Pending,
     house_rules: HouseRules,
     passes: u8,
@@ -70,7 +70,7 @@ impl<D: LoopDetection> Checkpoint<D> {
     pub(super) fn payment_fingerprint(&self) -> u64 {
         crate::state::structural_fingerprint(&(
             self.state.snapshot_hash(),
-            self.journal,
+            self.journal.entries,
             self.trigger_scan_seq,
             self.trigger_queue.len(),
             self.priority_holder,
@@ -136,7 +136,7 @@ impl<D: LoopDetection> Checkpoint<D> {
         } = engine;
         Self {
             state: clone_without_journal(state),
-            journal: state.journal.len(),
+            journal: state.journal.mark(),
             pending: pending.clone(),
             house_rules: house_rules.clone(),
             passes: *passes,
@@ -244,7 +244,7 @@ impl<D: LoopDetection> Checkpoint<D> {
             loop_control,
         } = engine;
         let mut journal = std::mem::take(&mut state.journal);
-        journal.cancel_from(self.journal);
+        journal.return_to(self.journal);
         *state = self.state;
         state.journal = journal;
         *pending = self.pending;

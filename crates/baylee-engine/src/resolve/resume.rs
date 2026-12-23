@@ -1448,7 +1448,7 @@ pub(super) fn resume_inner(
             // asked.
             if !chosen.is_empty() {
                 let next = res.pc + 1;
-                res.effects.splice(next..next, then.iter().copied());
+                res.effects.splice(next..next, program(state, then));
             }
         }
         AwaitingOp::WishToHand => {
@@ -2038,7 +2038,8 @@ pub(super) fn resume_inner(
         AwaitingOp::ChooseYoursThen { then } => {
             if let Some(&id) = chosen.first() {
                 let targeted = std::mem::replace(&mut res.targeted, true);
-                let pending = run_nested_with(state, res, flatten(then), smallvec::smallvec![id]);
+                let ops = program(state, then);
+                let pending = run_nested_with(state, res, ops, smallvec::smallvec![id]);
                 res.targeted = targeted;
                 if let Some(pending) = pending {
                     return next_choice(state, res, since, pending);

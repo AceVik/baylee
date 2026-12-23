@@ -3565,3 +3565,36 @@ faces, subject to ordinary timing and land limits. Waiving the mana cost does
 not waive cost increases or additional costs. Restricted mana and spend riders
 also inspect the prospective spell face during both the offer and payment;
 creature-only mana cannot pay the tax on a noncreature Adventure.
+
+## Damage dealt at one time
+
+The journal has one `DamageDealt` row for each source and recipient. For
+`Trigger::DamageAtOnce` the rows that are one event have to be known: combat
+damage is one event for a step, and for the rest `JournalEntry::same_damage`
+marks a row dealt together with the damage row before it. The damage of one
+sentence is dealt together (`resolve::damage_together`), so "deals 2 damage to
+each creature and each player" (one event, CR 120.3) stays one event where it
+is written as two instructions, and damage a later instruction deals is
+another. The mark is in no state hash. A row of counters put on carries the
+same mark for the counters one instruction puts on (`Journal::begin_counters`),
+so that `Trigger::CountersPut` hears two instructions, or two players, apart.
+What `DealtTo::Permanent` asks of a permanent that the damage killed is asked
+of what left the battlefield (CR 603.10a), not of the card that is left.
+
+## Several modes of a triggered ability
+
+An ability with `TriggerModes` other than `ONE` keeps a set of modes, bit `i`
+for mode `i`, where the others keep one mode's index: in
+`PendingTrigger::chosen_mode` while it waits, and on the stack in
+`GameObject::modes` with `mode_index` empty, as a modal spell keeps its set.
+`GameObject::announced_modes` hands on whichever there is, and
+`trigger_modes::clause` finds the n-th instance of "target" among the chosen
+modes, in printed order (CR 700.2c); `ability_target_req` and its two
+companions ask it, so nothing else has to know. `engine/several_modes.rs`
+offers the sets and carries the modes out, each with its own targets
+(`Resolution::subject` modal steps, CR 608.2b for a mode whose target is
+gone). Each mode begins a step that also says which mode it is
+(`Resolution::begin_mode`): "this" and `Filter::Reference` in it never mean
+another mode's target, and the question a mode asks names the mode to the
+seats. `AbilityDef::several_trigger_modes` is the one place that says which
+abilities these are. An ability granted by an effect chooses one mode.

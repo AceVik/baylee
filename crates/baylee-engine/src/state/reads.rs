@@ -1064,6 +1064,14 @@ pub(crate) fn card_reads_first_combat_phase(def: &CardDef) -> bool {
     )
 }
 
+pub(crate) fn card_reads_dilemmas(def: &CardDef) -> bool {
+    card_reads_pred(
+        def,
+        &|cond| matches!(cond, baylee_cards_dsl::Condition::FacedDilemmaThisTurn(_)),
+        &|_| false,
+    )
+}
+
 pub(crate) fn card_reads_last_turn_attacked(def: &CardDef) -> bool {
     card_reads_pred(
         def,
@@ -2275,7 +2283,7 @@ fn target_spec_reads_cast_origin_zone(spec: &baylee_cards_dsl::TargetSpec) -> bo
 }
 
 fn trigger_reads_cast_origin_zone(trigger: &baylee_cards_dsl::Trigger) -> bool {
-    use baylee_cards_dsl::Trigger;
+    use baylee_cards_dsl::{DealtTo, Trigger};
     match trigger {
         Trigger::EntersBattlefield(f)
         | Trigger::EntersBattlefieldFromGraveyardOrCast(f)
@@ -2290,7 +2298,19 @@ fn trigger_reads_cast_origin_zone(trigger: &baylee_cards_dsl::Trigger) -> bool {
         | Trigger::SpellCastUsingSourceMana(f)
         | Trigger::SpellCastOrCopied(f)
         | Trigger::NthSpellCast { filter: f, .. }
-        | Trigger::ChangesZoneAll { filter: f, .. } => filter_reads_cast_origin_zone(f, 0),
+        | Trigger::ChangesZoneAll { filter: f, .. }
+        | Trigger::Performs { filter: f, .. }
+        | Trigger::CountersPut { filter: f, .. }
+        | Trigger::DamageAtOnce {
+            source: f,
+            to: DealtTo::Anything | DealtTo::Player(_),
+            ..
+        } => filter_reads_cast_origin_zone(f, 0),
+        Trigger::DamageAtOnce {
+            source,
+            to: DealtTo::Permanent(f),
+            ..
+        } => filter_reads_cast_origin_zone(source, 0) || filter_reads_cast_origin_zone(f, 0),
         Trigger::SpellCastTargeting { spell, target, .. } => {
             filter_reads_cast_origin_zone(spell, 0)
                 || target.is_some_and(|tf| filter_reads_cast_origin_zone(tf, 0))
@@ -2780,7 +2800,7 @@ fn trigger_reads_fm(
     trigger: &baylee_cards_dsl::Trigger,
     filter_pred: &impl Fn(&baylee_cards_dsl::Filter) -> bool,
 ) -> bool {
-    use baylee_cards_dsl::Trigger;
+    use baylee_cards_dsl::{DealtTo, Trigger};
     match trigger {
         Trigger::EntersBattlefield(f)
         | Trigger::EntersBattlefieldFromGraveyardOrCast(f)
@@ -2794,7 +2814,19 @@ fn trigger_reads_fm(
         | Trigger::SpellCastUsingSourceMana(f)
         | Trigger::SpellCastOrCopied(f)
         | Trigger::NthSpellCast { filter: f, .. }
-        | Trigger::ChangesZoneAll { filter: f, .. } => filter_reads_fm(f, filter_pred, 0),
+        | Trigger::ChangesZoneAll { filter: f, .. }
+        | Trigger::Performs { filter: f, .. }
+        | Trigger::CountersPut { filter: f, .. }
+        | Trigger::DamageAtOnce {
+            source: f,
+            to: DealtTo::Anything | DealtTo::Player(_),
+            ..
+        } => filter_reads_fm(f, filter_pred, 0),
+        Trigger::DamageAtOnce {
+            source,
+            to: DealtTo::Permanent(f),
+            ..
+        } => filter_reads_fm(source, filter_pred, 0) || filter_reads_fm(f, filter_pred, 0),
         Trigger::SpellCastTargeting { spell, target, .. } => {
             filter_reads_fm(spell, filter_pred, 0)
                 || target.is_some_and(|tf| filter_reads_fm(tf, filter_pred, 0))

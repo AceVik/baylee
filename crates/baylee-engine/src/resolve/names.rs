@@ -110,7 +110,8 @@ pub(super) fn reveal_top_then(
     });
     if !matches {
         let next = res.pc + 1;
-        res.effects.splice(next..next, flatten(otherwise_effects));
+        res.effects
+            .splice(next..next, program(state, otherwise_effects));
     }
     put_top(
         state,

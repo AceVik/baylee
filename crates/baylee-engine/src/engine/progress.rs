@@ -21,7 +21,6 @@ mod ending;
 mod entering;
 mod future_attacks;
 mod lifetimes;
-mod mode_steps;
 mod untap_returns;
 use lifetimes::{emblem_statics, forget_effects_on_moved_objects};
 mod stack;

@@ -82,6 +82,27 @@ impl<T: Hash> Hash for PerTurnTracked<T> {
     }
 }
 
+/// [`PerTurnTracked`] whose entries go into [`Hash`] behind the hash tag
+/// `TAG`, so that no other list with the same entries hashes alike.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct PerTurnTagged<T, const TAG: u16>(pub PerTurnTracked<T>);
+
+impl<T, const TAG: u16> Default for PerTurnTagged<T, TAG> {
+    fn default() -> Self {
+        Self(PerTurnTracked::default())
+    }
+}
+
+impl<T: Hash, const TAG: u16> Hash for PerTurnTagged<T, TAG> {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        if self.0.tracked && !self.0.items.is_empty() {
+            255_u8.hash(state);
+            TAG.hash(state);
+            self.0.items.as_slice().hash(state);
+        }
+    }
+}
+
 /// A static game-wide tracking flag on [`PerTurn`] that contributes nothing to
 /// `PerTurn::hash` (so games without any reader keep their exact state hash).
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
@@ -489,6 +510,9 @@ pub struct PerTurn {
     pub targeted_this_turn: PerTurnTracked<TargetedRecord>,
     /// Combat phases begun this turn (`Condition::FirstCombatPhaseOfTurn`).
     pub combat_phases: PerTurnCombatPhases,
+    /// Who faced a dilemma this turn, once for each (CR 700.17;
+    /// `Condition::FacedDilemmaThisTurn`).
+    pub dilemmas_faced: PerTurnTagged<PlayerId, 1020>,
 }
 
 /// One discarded card recorded this turn ([`PerTurn::discard_history`]).
@@ -1054,6 +1078,7 @@ impl PerTurn {
             activated_abilities_this_turn: PerTurnTracked::default(),
             targeted_this_turn: PerTurnTracked::default(),
             combat_phases: PerTurnCombatPhases::default(),
+            dilemmas_faced: PerTurnTagged::default(),
         }
     }
 
@@ -1237,6 +1262,7 @@ impl PerTurn {
         self.activated_abilities_this_turn.items.clear();
         self.targeted_this_turn.items.clear();
         self.combat_phases.begun = 0;
+        self.dilemmas_faced.0.items.clear();
     }
 
     /// Resets all counters (called at every turn start).
@@ -1330,6 +1356,7 @@ impl PerTurn {
             activated_abilities_this_turn: _,
             targeted_this_turn: _,
             combat_phases: _,
+            dilemmas_faced: _,
         } = self;
         *untapped_lands_at_start = 0;
         *hand_size_at_start = 0;

@@ -54,16 +54,6 @@ impl Tx<'_> {
         true
     }
 
-    /// "Choose up to one —" on a trigger (CR 603.3c, CR 700.2b): declining is
-    /// one more mode, which has no effect and no target.
-    pub(super) fn lane_effects_up_to_one_mode(p: &mut Params) -> bool {
-        if p.peek("MinCharmNum") != Some("0") || p.has("ChoiceRestriction") {
-            return false;
-        }
-        p.take("MinCharmNum");
-        true
-    }
-
     /// `Announce$ X` on a modal spell whose X is the one in its mana cost:
     /// the value is announced with the cost (CR 601.2b), before the targets
     /// its modes measure by it, which is what every {X} spell does.

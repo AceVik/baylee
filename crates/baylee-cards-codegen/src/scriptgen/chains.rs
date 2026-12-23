@@ -111,6 +111,9 @@ impl Tx<'_> {
         {
             api = "Pump".to_string();
         }
+        if self.damage_trigger_finds_sources && p.peek("Defined") == Some("TriggeredSources") {
+            return self.lane_triggers_those_sources(&api, p, chain);
+        }
         chain.could_add_mana |= api == "Mana";
         chain.moves_library |= Self::line_moves_library(&api, &p);
         if api == "ChangeZoneAll"
@@ -6810,15 +6813,21 @@ impl Tx<'_> {
                 }
             }
             "Scry" => {
-                // "Target player scries" is that player's own library and
-                // choice (CR 701.22a), never the controller's.
-                if (targets_here && targets_a_player)
-                    || !matches!(p.take("Defined").as_deref(), None | Some("You"))
-                {
+                if !matches!(p.take("Defined").as_deref(), None | Some("You")) {
                     return None;
                 }
                 let raw = p.take("ScryNum").unwrap_or_else(|| "1".to_string());
-                if let Some(n) = self.plain_num(&raw) {
+                if targets_here {
+                    // "Target player scries 3" is the target's library and
+                    // choice (CR 701.22a).
+                    if !target.is_some_and(super::lane_triggers::is_player_target) {
+                        return self.deny("a `Scry` that targets no player".to_string());
+                    }
+                    let n = self.amount_or_count_ext(&raw)?;
+                    vec![format!(
+                        "Effect::ScryFor {{ player: PlayerRel::Chosen, amount: {n} }}"
+                    )]
+                } else if let Some(n) = self.plain_num(&raw) {
                     vec![format!("Effect::scry({n})")]
                 } else {
                     let n = self.amount_or_count_ext(&raw)?;

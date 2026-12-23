@@ -781,6 +781,12 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         T::DrawRevealed(_) => &["reveal"],
         T::DayNightChanges => &["day", "night"],
         T::LoyaltyAbilityActivated { .. } => &["activate", "loyalty ability"],
+        T::Performs { action, .. } => match action {
+            baylee_cards_dsl::KeywordAction::FaceDilemma => &["a dilemma"],
+            baylee_cards_dsl::KeywordAction::Connive => &["connives"],
+        },
+        T::CountersPut { .. } => &["put one or more counters", "puts one or more counters"],
+        T::DamageAtOnce { .. } => &["deal", "damage"],
     }
 }
 
@@ -862,6 +868,11 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::CommittedCrime { who: rel, .. }
         | Trigger::Expended { who: rel, .. }
         | Trigger::Clashed { who: rel, .. }
+        | Trigger::Performs {
+            who: rel,
+            filter: baylee_cards_dsl::Filter::Any,
+            ..
+        }
         | Trigger::StepBegin { whose: rel, .. } => match rel {
             PlayerRel::You => !lower.contains("opponent"),
             PlayerRel::Opponent | PlayerRel::EachOpponent => lower.contains("opponent"),
@@ -902,6 +913,8 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::DealsDamage(filter)
         | Trigger::DealtDamage(filter)
         | Trigger::DealtCombatDamage(filter)
+        | Trigger::Performs { filter, .. }
+        | Trigger::CountersPut { filter, .. }
         | Trigger::SpellCast(filter)
         | Trigger::SpellCastUsingSourceMana(filter)
         | Trigger::SpellCastOrCopied(filter)

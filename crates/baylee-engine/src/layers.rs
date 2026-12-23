@@ -43,6 +43,7 @@ use std::sync::Arc;
 mod index;
 mod keyword_instances;
 mod projection;
+mod restrictions;
 pub(crate) use keyword_instances::{keyword_instances, keyword_instances_with_plan};
 pub(crate) use projection::recompute_cow;
 
