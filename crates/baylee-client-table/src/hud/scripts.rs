@@ -65,6 +65,39 @@ impl Fallbacks {
     }
 }
 
+/// The faces an app was given by [`speak`]. They stay: the collection is built
+/// anew when one goes, and would forget what stands in for what.
+#[cfg(any(test, feature = "test-support"))]
+#[derive(Resource, Default)]
+struct Spoken(Vec<Fallbacks>);
+
+/// Gives an app that only measures the faces this language falls back to, as
+/// [`register`] does for the client.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn speak(app: &mut App, lang: Lang) {
+    let mut assets = app.world_mut().resource_mut::<Assets<Font>>();
+    let mut read = |path: &str| {
+        let whole = format!(
+            "{}/../baylee-client/assets/{path}",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        assets.add(Font::from_bytes(std::fs::read(whole).expect(path)))
+    };
+    let fonts = Fallbacks {
+        picker: Some(PICKER.map(&mut read)),
+        current: face(lang).map(|path| (lang, read(path))),
+    };
+    app.update();
+    app.world_mut()
+        .resource_scope(|world, mut cx: Mut<FontCx>| {
+            fonts.install(&mut cx, world.resource::<Assets<Font>>());
+        });
+    app.world_mut()
+        .get_resource_or_init::<Spoken>()
+        .0
+        .push(fonts);
+}
+
 pub(crate) fn register(
     settings: Res<ClientSettings>,
     server: Res<AssetServer>,
