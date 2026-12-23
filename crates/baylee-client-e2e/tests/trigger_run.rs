@@ -234,7 +234,10 @@ fn trigger_run_is_aimed_together_and_remembered() {
         // The second time the Diabolist answers itself. A key held down
         // keeps the answer waiting where it can be read.
         two_allies_enter(client)?;
-        client.wait_for("the Scrappers again", LONG, |s| asks_for(s, TUKTUK))?;
+        // A key that soon after the question would be a double press.
+        client.wait_for("the Scrappers again", LONG, |s| {
+            asks_for(s, TUKTUK) && s.at("/recall/new") == &json!(false)
+        })?;
         client.press("N")?;
         hold(client, true)?;
         client.wait_for("a remembered answer", LONG, |s| {

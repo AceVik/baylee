@@ -45,6 +45,7 @@ mod keep_targets;
 mod keyboard;
 mod menu;
 mod pay_keys;
+mod recall_keys;
 mod taps;
 mod targets;
 mod tray;

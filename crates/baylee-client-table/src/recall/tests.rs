@@ -54,7 +54,7 @@ fn ally(slot: u32) -> PublicObject {
     object
 }
 
-fn question() -> Pending {
+pub(crate) fn question() -> Pending {
     Pending::ChooseTargets {
         player: ME,
         options: vec![],
@@ -72,13 +72,18 @@ impl Table {
     pub(crate) fn new() -> Self {
         let mut duel = Duel::default();
         duel.receive_view(view(20));
+        Self::of(duel, question())
+    }
+
+    /// The table with this duel, after a test did something else with it.
+    pub(crate) fn of(duel: Duel, question: Pending) -> Self {
         let mut app = App::new();
         app.insert_resource(duel)
             .init_resource::<Prefs>()
             .init_resource::<ButtonInput<KeyCode>>()
             .insert_resource(Time::<Real>::default())
             .add_systems(Update, answer_what_is_known);
-        Self(app, question())
+        Self(app, question)
     }
 
     /// Two Tuktuk Scrappers and an Ally of the player's, two artifacts of the
@@ -129,7 +134,7 @@ impl Table {
     }
 
     /// Lets this much time pass in one frame.
-    pub(crate) fn wait(&mut self, seconds: f32) -> Vec<PlayerAction> {
+    fn frame(&mut self, seconds: f32) -> Vec<PlayerAction> {
         self.0
             .world_mut()
             .resource_mut::<Time<Real>>()
@@ -138,16 +143,26 @@ impl Table {
         self.duel().take_outbox()
     }
 
+    /// Lets this much time pass, in frames, one at least.
+    pub(crate) fn wait(&mut self, seconds: f32) -> Vec<PlayerAction> {
+        let mut left = seconds;
+        let mut sent = Vec::new();
+        loop {
+            let step = left.min(LONGEST_FRAME);
+            sent.extend(self.frame(step));
+            left -= step;
+            if left < 0.001 {
+                return sent;
+            }
+        }
+    }
+
     /// The question comes and has stood for a moment.
     pub(crate) fn ask(&mut self) {
         let question = self.1.clone();
         self.duel().receive_choice(question);
         assert_eq!(self.wait(0.0), []);
-        self.0
-            .world_mut()
-            .resource_mut::<Time<Real>>()
-            .advance_by(Duration::from_secs_f32(0.4));
-        self.0.update();
+        assert_eq!(self.wait(0.4), []);
     }
 
     /// The question comes, and the memory reads it.
@@ -189,7 +204,7 @@ impl Table {
     }
 }
 
-fn at(seat: PlayerId) -> PlayerAction {
+pub(crate) fn at(seat: PlayerId) -> PlayerAction {
     PlayerAction::ChooseTargets {
         objects: vec![],
         players: vec![seat],
@@ -377,7 +392,7 @@ fn a_held_key_waits_a_click_takes_over_and_a_stop_lasts_the_turn() {
         .resource_mut::<ButtonInput<KeyCode>>()
         .release(KeyCode::ShiftLeft);
     table.click(THIRD);
-    assert_eq!(table.wait(0.1), [], "the player has it now");
+    assert_eq!(table.wait(0.0), [], "the player has it now");
     assert_eq!(table.wait(0.1), [at(THIRD)], "and answers with one click");
 
     table.duel().receive_choice(question());
@@ -472,15 +487,19 @@ fn the_switch_goes_round_and_off_forgets() {
     assert!(table.kept().is_empty());
 }
 
+/// "You may gain life equal to the number of Allies you control."
+pub(crate) fn may(prompt: YesNoPrompt) -> Pending {
+    Pending::YesNo {
+        player: ME,
+        prompt,
+        source: Some(AbilityRef::new(index::ONDU_CLERIC, 0)),
+    }
+}
+
 /// The other kind of "may", asked as the ability resolves: remembered from
 /// the same switch, and a price is not one of them.
 #[test]
 fn a_yes_is_remembered_and_a_price_is_never_answered() {
-    let may = |prompt| Pending::YesNo {
-        player: ME,
-        prompt,
-        source: Some(AbilityRef::new(index::ELVISH_VISIONARY, 0)),
-    };
     let mut table = Table::new();
     table.duel().receive_choice(may(YesNoPrompt::MayDo));
     table.wait(0.0);
@@ -492,4 +511,181 @@ fn a_yes_is_remembered_and_a_price_is_never_answered() {
     table.duel().receive_choice(may(YesNoPrompt::MayDo));
     table.wait(0.0);
     assert_eq!(table.wait(0.7), [PlayerAction::YesNo(true)]);
+}
+
+/// A table that remembers "don't" for this game, with the question standing
+/// again and the memory about to give it.
+fn declining() -> Table {
+    let mut table = Table::new();
+    table.ask();
+    table.remember(2);
+    assert!(table.duel().decline_target());
+    assert_eq!(table.duel().take_outbox(), [nobody()]);
+    table.wait(0.0);
+    table.receive();
+    assert_eq!(table.duel().answering(), Some(Given::No));
+    table
+}
+
+/// A target clicked while the memory is about to say "don't" is what goes
+/// out, and the "don't" is not.
+#[test]
+fn a_target_clicked_during_the_beat_beats_a_remembered_dont() {
+    let mut table = declining();
+    assert_eq!(table.wait(0.4), []);
+    table.click(THEM);
+    assert_eq!(table.wait(5.0), [at(THEM)]);
+
+    // As soon as the question came it only picks, as it does without a memory.
+    let mut table = declining();
+    table.click(THEM);
+    assert_eq!(table.wait(5.0), []);
+    let action = table.duel().interaction.as_ref().unwrap().confirm();
+    assert_eq!(action, Some(at(THEM)));
+
+    let mut table = declining();
+    assert_eq!(table.wait(5.0), [nobody()], "untouched it goes out");
+}
+
+/// Two at one player and one at another, sent by the run's own press: each
+/// where it was aimed, and the one without a target is asked.
+#[test]
+fn a_run_sent_with_different_picks_sends_each_as_it_was_picked() {
+    let mut table = Table::new();
+    table.waiting(4);
+    table.ask();
+    for seat in [THEM, THIRD, THEM] {
+        table.click(seat);
+    }
+    assert!(table.duel().send_the_run());
+    assert_eq!(table.duel().take_outbox(), [at(THEM)]);
+    for (left, given) in [(3, THIRD), (2, THEM)] {
+        table.waiting(left);
+        table.duel().receive_choice(question());
+        assert_eq!(table.wait(0.0), [at(given)]);
+    }
+    table.waiting(1);
+    table.duel().receive_choice(question());
+    assert_eq!(table.wait(5.0), [], "nobody aimed the fourth");
+}
+
+/// Four times the same artifact is nothing: with one of four aimed, one goes
+/// out, and the same press for four at one player is one message.
+#[test]
+fn a_run_sent_with_one_pick_sends_one_where_hits_do_not_add_up() {
+    let (mut table, [relic, _]) = Table::scrapping();
+    table.ask();
+    table.duel().interaction.as_mut().unwrap().toggle(relic);
+    assert!(table.duel().send_the_run());
+    assert_eq!(
+        table.duel().take_outbox(),
+        [PlayerAction::ChooseObjects {
+            objects: vec![relic]
+        }]
+    );
+    table.waiting(3);
+    let question = table.1.clone();
+    table.duel().receive_choice(question);
+    assert_eq!(table.wait(5.0), []);
+
+    let mut table = Table::new();
+    table.waiting(4);
+    table.ask();
+    for _ in 0..4 {
+        table.click(THEM);
+    }
+    assert!(table.duel().send_the_run());
+    assert!(matches!(
+        table.duel().take_outbox()[..],
+        [PlayerAction::ChooseTargetBatch { count: 4, .. }]
+    ));
+}
+
+/// A table that remembers "at them" for this game, with the question
+/// standing again and the memory about to give it.
+fn aiming() -> Table {
+    let mut table = Table::new();
+    table.ask();
+    table.remember(2);
+    table.click(THEM);
+    assert_eq!(table.wait(0.1), [at(THEM)]);
+    table.receive();
+    assert!(table.duel().recall.is_answering());
+    table
+}
+
+/// Whoever asked to stop on the stack is asked: the answer lies there, and
+/// the memory does not send it.
+#[test]
+fn a_stack_stop_and_a_marked_entry_hold_the_memory() {
+    let mut table = aiming();
+    table.duel().stack_stop_requested = true;
+    assert_eq!(table.wait(5.0), []);
+    let action = table.duel().interaction.as_ref().unwrap().confirm();
+    assert_eq!(action, Some(at(THEM)));
+
+    let mut table = aiming();
+    let top = token(60, 0, "marked", 0, 0);
+    table.duel().stack_selected = Some(top.id);
+    table.duel().view.as_mut().unwrap().stack.push(top);
+    assert_eq!(table.wait(5.0), []);
+}
+
+/// A frame that hangs does not eat the time the player has to stop it.
+#[test]
+fn a_frame_that_hangs_is_not_the_beat() {
+    let mut table = aiming();
+    assert_eq!(table.frame(3.0), []);
+    assert_eq!(table.wait(0.3), []);
+    assert_eq!(table.wait(0.4), [at(THEM)]);
+}
+
+/// "Always" was said about an ordinary trigger. Confirmed once where it
+/// kills, it goes out once, and the next such trigger is asked again.
+#[test]
+fn one_confirmation_does_not_change_what_always_means() {
+    let mut table = Table::new();
+    table.ask();
+    table.remember(3);
+    assert!(table.duel().decline_target());
+    table.duel().take_outbox();
+    table.wait(0.0);
+    let taught = table.kept();
+    assert_eq!(taught.len(), 1);
+
+    // Declining a hit that would kill: worth a question, every time.
+    let mut board = view(4);
+    board.battlefield.extend((10..14).map(ally));
+    table.duel().receive_view(board);
+    for _ in 0..2 {
+        table.ask();
+        assert_eq!(table.duel().why_asked(), Some(Why::Kills));
+        assert!(table.duel().decline_target());
+        assert_eq!(table.duel().take_outbox(), [nobody()]);
+        table.wait(0.0);
+        assert_eq!(table.kept(), taught);
+    }
+}
+
+/// An opponent's answer that has resolved is still why the player might
+/// answer otherwise; the next exchange is a new one.
+#[test]
+fn a_resolved_response_is_asked_about_until_the_stack_is_done_with() {
+    let mut table = aiming();
+    assert_eq!(table.wait(0.7), [at(THEM)]);
+    let mut board = view(20);
+    board.stack = vec![token(70, 0, "mine", 0, 0), token(71, 1, "theirs", 0, 0)];
+    table.duel().receive_view(board);
+    table.duel().receive_view(view(20));
+    table.receive();
+    assert_eq!(table.wait(5.0), []);
+    assert_eq!(table.duel().why_asked(), Some(Why::Responded));
+
+    table.duel().receive_choice(Pending::Priority {
+        player: ME,
+        legal: Box::default(),
+    });
+    table.wait(0.0);
+    table.receive();
+    assert!(table.duel().recall.is_answering());
 }

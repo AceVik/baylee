@@ -12,7 +12,11 @@ RunCounter = { $chosen } di { $count } scelte
 RunHint = { $count } abilità uguali in attesa. Scegli un bersaglio per ognuna o uno per tutte.
 RunClickSends = Il bersaglio che scegli viene inviato subito.
 RunOwnSide = È il tuo stesso lato. Conferma se lo vuoi davvero.
-RunLoses = Perde { $amount } punti vita
+RunLoses =
+    { $amount ->
+        [one] Perde { $amount } punto vita
+       *[other] Perde { $amount } punti vita
+    }
 RunNoAll = No a tutte e { $count }
 RecallChip = Ricorda
 RecallChipHint = D'ora in poi il client dà questa risposta per te. Premi ancora per più tempo. Chiede appena qualcosa è cambiato.
@@ -43,11 +47,13 @@ RecallGone = Il bersaglio ricordato non c'è.
 RecallSeveral = Più di un bersaglio corrisponde a quanto ricordato.
 RecallSpent = Un'abilità precedente lo distrugge già.
 RecallOwnSide = Questa volta il bersaglio è dalla tua parte.
+RecallOtherController = Ora un'altra persona controlla il bersaglio.
 RecallKills = Questa volta è letale.
 RecallKillsNoMore = Questa volta non è letale.
 RecallCostsYou = Ti costerebbe la partita.
-RecallUncounted = Ora non si può contare quanti punti vita toglie.
+RecallUncounted = Ora il client non può calcolare che cosa farebbe.
 RecallResponse = Un avversario ha qualcosa in pila.
+RecallResponded = Un avversario ha risposto.
 RecallOtherChooser = Stai decidendo per un'altra persona.
 RecallTitle = Risposte ricordate
 RecallEmpty = Ancora niente. Premi «Ricorda» accanto a una risposta e comparirà qui.
