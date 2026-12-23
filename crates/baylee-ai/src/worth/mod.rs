@@ -1217,6 +1217,7 @@ impl HeuristicAgent {
             | ZoneSel::HandOf(_)
             | ZoneSel::LibraryYou
             | ZoneSel::LibraryOf(_)
+            | ZoneSel::LinkedPermanents
             | ZoneSel::LinkedExile => return None,
         };
         objects.into_iter().try_fold(0i64, |n, o| {
@@ -1283,6 +1284,7 @@ impl HeuristicAgent {
             | ZoneSel::HandOf(_)
             | ZoneSel::LibraryYou
             | ZoneSel::LibraryOf(_)
+            | ZoneSel::LinkedPermanents
             | ZoneSel::LinkedExile => return None,
         };
         let mut values = std::collections::BTreeSet::<u32>::new();
@@ -3873,7 +3875,11 @@ impl HeuristicAgent {
             | Effect::LinkRemembered
             | Effect::HoldRemembered(_)
             | Effect::NameOf { .. }
+            | Effect::MoveRemembered(_)
+            | Effect::LinkPermanent { .. }
             | Effect::ExileChosenFromHandWithSourceAndCast(_) => 0,
+            // A free spell for every hit, if there are hits.
+            Effect::GrantAboutRemembered { .. } => 150,
             _ => return None,
         })
     }

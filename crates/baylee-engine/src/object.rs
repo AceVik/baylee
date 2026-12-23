@@ -1509,6 +1509,11 @@ pub enum Rider {
     /// [`Self::ExileInsteadOfGraveyard`] with the bottom of its owner's
     /// library (Kylox's Voltstrider).
     BottomInsteadOfGraveyard,
+    // --- lane zones (23.12.2026) ---
+    /// The permanent is linked to this source by an ability of it
+    /// (`Effect::LinkPermanent`): "assimilated with" it (CR 701.72c). It ends
+    /// as the permanent leaves the battlefield.
+    LinkedPermanent(baylee_core::ids::DamageSourceRef),
 }
 
 /// What ends an "exile … until …" (CR 610.3), as [`Rider::Linked`] carries
@@ -1589,6 +1594,7 @@ impl Rider {
             | Self::DelvedCard(_)
             | Self::PhasedOutUntilHostLeaves { .. }
             | Self::CreatedBy(_)
+            | Self::LinkedPermanent(_)
             | Self::RevealedInHandCantPlayUntilTurn
             | Self::EventSubject(_)
             | Self::GrantedActivated

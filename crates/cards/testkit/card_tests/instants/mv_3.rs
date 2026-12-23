@@ -143,6 +143,7 @@ mod sultai_charm;
 mod sundering_vitae;
 mod sunfire_balm;
 mod teferi_s_protection;
+mod teferi_s_reproach;
 mod thunderclap;
 mod touch_of_vitae;
 mod trumpet_blast;

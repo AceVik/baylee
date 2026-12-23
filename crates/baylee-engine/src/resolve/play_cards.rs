@@ -139,6 +139,7 @@ fn gather_candidates(
 ) -> Vec<DamageSourceRef> {
     match source {
         PlaySource::LinkedExile => super::hidden_exile::linked(state, res),
+        PlaySource::OfGrant => super::grant_about::card(state, res).into_iter().collect(),
         PlaySource::Subject(spec) => match spec {
             TargetSpec::ThisObject => subjects::moving_source(state, res).into_iter().collect(),
             TargetSpec::EventObject => subjects::event(state, res)

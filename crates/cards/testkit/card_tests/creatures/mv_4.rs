@@ -404,6 +404,7 @@ mod soratami_mindsweeper;
 mod souldrinker;
 mod sparkcaster;
 mod spellgorger_barbarian;
+mod spider_woman_secret_agent;
 mod spirit_en_kor;
 mod spotted_griffin;
 mod springing_tiger;

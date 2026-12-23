@@ -513,6 +513,7 @@ pub(super) fn snapshot_zone_candidates(
             });
             cards
         }
+        ZoneSel::LinkedPermanents => super::linked_permanents::of(state, res),
         ZoneSel::ExileAll => all_seats_apnap(state)
             .into_iter()
             .flat_map(|s| state.zones.list(ZoneLocation::Exile(s)).iter().copied())

@@ -244,6 +244,7 @@ mod wearer_and_kept_haste;
 mod zone_moves_together;
 mod zones;
 mod zones_and_filters;
+mod zones_linked_and_remembered;
 
 use super::synthetic::{SyntheticLookup, forest, land_face, walk_past};
 use super::*;

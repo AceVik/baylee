@@ -1020,6 +1020,7 @@ impl GameState {
                         crate::object::Rider::AttachmentHostLeft
                             | crate::object::Rider::PhasedOutUntilHostLeaves { .. }
                             | crate::object::Rider::CreatedBy(_)
+                            | crate::object::Rider::LinkedPermanent(_)
                             | crate::object::Rider::Prepared
                             | crate::object::Rider::Saddled
                             | crate::object::Rider::Renowned

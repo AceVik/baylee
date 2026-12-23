@@ -5520,6 +5520,22 @@ the resolving source permanent's incarnation remains on the battlefield.
   battlefield". The exile goes into the `first` of a `CaptureAffected` under
   `Condition::SourceInZone(ZoneRef::Battlefield)`, because a source that is
   gone exiles nothing. For permanents use `ExileUntil`.
+- `Effect::MoveRemembered(ChooseMove)` — what the capture remembers changes
+  zones as one event: "each opponent exiles a card from their graveyard" is a
+  `ChooseCard` with `ChooseMove::None` for every opponent, in turn order, and
+  then this (`CR 101.4`; *S.S. Botany Bay*, *Worlds Within Worlds*). The owner
+  of a commander among them is asked first, and what moved stays remembered.
+- `Effect::GrantAboutRemembered { target, ability }` — "that creature gains
+  '[a triggered ability about the exiled card]'": the ability names the card
+  the capture remembers as `PlaySource::OfGrant`, for this one instance of it
+  and while the card stays in exile (*Massimo, the Magician*). Without a card
+  nothing is gained.
+- `Effect::LinkPermanent { target }` with `ZoneSel::LinkedPermanents` — a
+  permanent one ability of the source acted on and another one names: "the
+  Borg assimilated with this Saga" (`CR 701.72c`; *The Best of Both Worlds*).
+  The link holds while the permanent stays the same object, whatever it is and
+  whoever controls it, and the source's last ability still finds it after the
+  source has left.
 - `Filter::AttachedToBySource` in `ExileAll`, `ReturnAllToHand`,
   `ReturnAllOwnedToHand` and `PutInLibrary` — "exile enchanted creature", said by
   an ability whose cost sacrifices the Aura: the permanent the source is attached

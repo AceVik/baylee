@@ -3475,6 +3475,11 @@ fn hash_object(h: &mut Hasher, obj: &GameObject) {
                 h.u8(255);
                 h.u16(865);
             }
+            Rider::LinkedPermanent(source) => {
+                h.u8(255);
+                h.u16(875);
+                source.hash(h);
+            }
             Rider::Buyback => h.u8(92),
             Rider::GrantedSource(reference) => {
                 h.u8(94);

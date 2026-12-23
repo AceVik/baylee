@@ -220,7 +220,7 @@ pub(super) fn note_played(res: &mut Resolution, card: ObjectId) {
     }
 }
 
-fn sync_state_remembered(state: &mut GameState, res: &Resolution) {
+pub(super) fn sync_state_remembered(state: &mut GameState, res: &Resolution) {
     state.resolution_remembered = res
         .subject
         .remembered_objects
