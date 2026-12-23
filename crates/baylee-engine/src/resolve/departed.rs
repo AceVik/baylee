@@ -263,7 +263,7 @@ impl Skip {
             | AwaitingOp::ChooseBasicLandType
             | AwaitingOp::SecretGuessAnswer { .. }
             | AwaitingOp::ChoosePlayerEx { .. }
-            | AwaitingOp::ChooseNumberEx { .. }
+            | AwaitingOp::ChooseNumberEx { pay_cost: None, .. }
             | AwaitingOp::TwoPilesChoosePile(_)
             | AwaitingOp::TwoPilesFirstPile(_)
             | AwaitingOp::FirstPile { .. }
@@ -274,7 +274,11 @@ impl Skip {
             | AwaitingOp::ManaChoiceFor { .. }
             | AwaitingOp::SetTeamLife(_)
             | AwaitingOp::TappedMana { .. } => Skip::Next,
-            AwaitingOp::DamagePayment { .. }
+            // How much they pay is nobody else's to say (CR 800.4f).
+            AwaitingOp::ChooseNumberEx {
+                pay_cost: Some(_), ..
+            }
+            | AwaitingOp::DamagePayment { .. }
             | AwaitingOp::RepeatPayUntilNone { .. }
             | AwaitingOp::RemoveCountersSelfCreateTokens { .. }
             | AwaitingOp::ChoosePayCostOrDecline { .. } => Skip::Unpaid,
@@ -605,15 +609,12 @@ fn asked_instead(
     if !answerable || !question.fit_to_options() {
         return nobody(state, res, &question);
     }
-    if let Some(AwaitingOp::ChooseNumberEx {
-        chooser, pay_cost, ..
-    }) = &mut res.awaiting
+    if let Some(
+        AwaitingOp::ChooseNumberEx { chooser: who, .. }
+        | AwaitingOp::SecretGuessAnswer { guesser: who, .. },
+    ) = &mut res.awaiting
     {
-        // How much they pay is nobody else's to say (CR 800.4f).
-        if pay_cost.is_some() {
-            return super::resume_with_number(state, res, 0);
-        }
-        *chooser = player;
+        *who = player;
     }
     Flow::Wait(question)
 }

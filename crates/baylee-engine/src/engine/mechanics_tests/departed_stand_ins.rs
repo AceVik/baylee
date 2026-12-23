@@ -39,6 +39,8 @@ const PLAYER: u32 = 8;
 const ROTATE: u32 = 9;
 const COLOR: u32 = 10;
 const PAY_OR: u32 = 11;
+const PRICE: u32 = 12;
+const GUESS: u32 = 13;
 static TOOLS: &[AbilityDef] = &[
     free(
         &[
@@ -170,6 +172,36 @@ static TOOLS: &[AbilityDef] = &[
                 player: PlayerRel::Opponent,
                 costs: &[CostPart::PayLife(1), CostPart::PayLife(2)],
                 otherwise: &[gains(PlayerRel::You, 10)],
+            },
+            AFTERWARDS,
+        ],
+        None,
+    ),
+    free(
+        &[
+            Effect::ChooseNumberEx {
+                chooser: PlayerRel::Opponent,
+                min: Amount::Fixed(0),
+                max: Amount::Fixed(9),
+                prompt: NumberChoiceKind::Choice,
+                pay_cost: Some(VariablePayKind::Life),
+                then: &[Effect::GainLife {
+                    amount: Amount::ResolutionChosenNumber,
+                }],
+            },
+            AFTERWARDS,
+        ],
+        None,
+    ),
+    free(
+        &[
+            Effect::SecretNumberGuess {
+                min: 1,
+                max: 5,
+                track_used_on_source: false,
+                guesser: PlayerRel::Opponent,
+                on_correct: &[],
+                on_wrong: &[gains(PlayerRel::Chosen, 10)],
             },
             AFTERWARDS,
         ],
@@ -387,6 +419,33 @@ fn another_opponent_chooses_the_number() {
     asked(&mut engine, me());
     leaves(&mut engine, me());
     assert_eq!(lives(&mut engine, &[2, 3]), [21, 21]);
+}
+
+/// What a leaver would have paid is asked of nobody, and I am not asked who
+/// should say it either.
+#[test]
+fn nobody_says_how_much_a_leaver_pays() {
+    let mut engine = table::<4>(NOW, me());
+    tool(&mut engine, me(), PRICE);
+    asked(&mut engine, them());
+    leaves(&mut engine, them());
+    assert_eq!(lives(&mut engine, &[0, 2, 3]), [21, 21, 21]);
+}
+
+/// Who guesses in a leaver's place is the one who guessed.
+#[test]
+fn a_guess_is_the_stand_ins() {
+    let mut engine = table::<3>(NOW, me());
+    tool(&mut engine, me(), GUESS);
+    asked(&mut engine, me());
+    say(&mut engine, me(), PlayerAction::ChoosePlayer(them()));
+    asked(&mut engine, me());
+    say(&mut engine, me(), PlayerAction::ChooseMode(1));
+    asked(&mut engine, them());
+    leaves(&mut engine, them());
+    asked(&mut engine, seat(2));
+    say(&mut engine, seat(2), PlayerAction::ChooseNumber(4));
+    assert_eq!(lives(&mut engine, &[0, 2]), [21, 31]);
 }
 
 /// An opponent separates my creatures and another chooses a pile.
