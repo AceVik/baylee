@@ -8,7 +8,7 @@
 //! only what `/state` says the client shows, and never the engine.
 use crate::{
     client::{Client, Key},
-    screen::Screen,
+    screen::{Card, Screen, at},
 };
 use anyhow::{Result, bail};
 use serde_json::Value;
@@ -72,6 +72,20 @@ fn count(value: &Value) -> usize {
 /// How many things are picked towards the answer so far.
 fn picked(screen: &Screen) -> usize {
     count(screen.at("/interaction/selected")) + count(screen.at("/interaction/selected_players"))
+}
+
+/// Where to press for a card that no key has taken: the pointer's own way,
+/// once the keys had two turns. The cursor can stand on the table while the
+/// question is about the hand.
+fn by_hand(screen: &Screen, kind: &str, of: &Value, keys: u32) -> Option<(f32, f32)> {
+    let cards = matches!(kind, "DiscardChoice" | "ChooseCards" | "ChooseTargets");
+    if !cards || keys < 18 || !keys.is_multiple_of(9) || picked(screen) > 0 {
+        return None;
+    }
+    let options = of["options"].as_array()?;
+    let asked = |card: &&Card| options.iter().any(|id| id.as_u64() == Some(card.object));
+    let mut shown = screen.cards_in("hand").chain(screen.cards_in("table"));
+    shown.find(asked).map(|card| card.rect.centre())
 }
 
 /// The next key towards an answer.
@@ -239,6 +253,12 @@ impl Client {
                 break Err(format!(
                     "{KEYS_FOR_ONE_QUESTION} keys did not answer {mark}: {of}"
                 ));
+            }
+            if let Some((x, y)) = by_hand(&screen, kind, of, standing.keys) {
+                let _ = writeln!(log, "{seconds:7.1} {mark}: a press at {x:.0},{y:.0}");
+                standing.keys += 1;
+                self.click(at(x, y))?;
+                continue;
             }
             let key = next_key(&screen, kind, of, &mut standing);
             let _ = writeln!(log, "{seconds:7.1} {mark}: {key}");

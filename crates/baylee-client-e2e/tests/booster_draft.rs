@@ -38,6 +38,12 @@ fn mark(screen: &Screen) -> Option<String> {
     slot.rsplit_once('.').map(|(pack, _)| pack.to_owned())
 }
 
+/// What the lobby calls the way back to a running draft.
+fn way_back(screen: &Screen) -> Option<&'static str> {
+    let mut words = ["Back to the draft", "Return"].into_iter();
+    words.find(|words| screen.shows(words))
+}
+
 /// How many cards the player has, as the page counts them.
 fn pool(screen: &Screen) -> Option<usize> {
     let mut counts = screen.texts().filter_map(|t| t.strip_prefix("Pool · "));
@@ -231,12 +237,15 @@ fn a_reopened_client_finds_its_booster_draft_again() {
     let come_back = |client: &mut Client, name: &str| -> Result<()> {
         client.restart(&launch)?;
         client.enter_as_the_kept_guest()?;
-        // The bar under the header leads back; the lobby's own tile opens
-        // the same page, so the way is told by its word.
-        client.wait_for("the way back", SOON, |s| s.at_rest() && s.shows("Return"))?;
+        // The painted home says it on its beam, a smaller window in the bar
+        // under the header; the way is told by its words.
+        client.wait_for("the way back", SOON, |s| {
+            s.at_rest() && way_back(s).is_some()
+        })?;
         laid_out(client)?;
         client.screenshot(&format!("{name}-lobby"))?;
-        client.click(label("Return"))?;
+        let words = way_back(&client.screen()?).context("the way back is gone")?;
+        client.click(label(words))?;
         client.wait_for("the draft", SOON, |s| {
             !pack(s).is_empty() || s.control(HAND_IN).is_some()
         })?;
