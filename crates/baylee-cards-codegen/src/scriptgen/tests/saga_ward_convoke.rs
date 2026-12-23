@@ -3969,9 +3969,6 @@ fn wave13b_refusal_boundaries() {
         "Name:BadEnteredFromUnknown\nManaCost:1 B\nTypes:Sorcery\n\
          A:SP$ GainLife | Defined$ You | LifeAmount$ X\n\
          SVar:X:Count$ValidGraveyard Creature.ThisTurnEnteredFrom_Nowhere",
-        "Name:BadActivatedPayLifeX\nTypes:Artifact\n\
-         A:AB$ Draw | Cost$ PayLife<X> | NumCards$ 1\n\
-         SVar:X:Count$xPaid",
         "Name:BadPayLifeXComputed\nManaCost:1 B\nTypes:Instant\n\
          A:SP$ Draw | Cost$ 1 B PayLife<X> Discard<0/Hand> | NumCards$ 1\n\
          SVar:X:Count$xPaid\n\
@@ -4595,7 +4592,7 @@ fn wave19d_moved_tap_counters_and_kicked_etb() {
     }
 }
 
-fn wave20d_cats_and_tokens() -> (SubtypeCatalogs, TokenLookup) {
+pub(super) fn wave20d_cats_and_tokens() -> (SubtypeCatalogs, TokenLookup) {
     let mut c = cats();
     c.creature.push("Angel".into());
     c.creature.push("Soldier".into());

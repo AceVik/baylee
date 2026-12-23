@@ -1850,3 +1850,12 @@ fn a_spending_restriction_that_names_x_hides_no_mana() {
         "{T}: Add {R}{G}. Spend this mana only to cast spells with {X} in their mana costs.";
     assert_eq!(map(&[mana_ability!(GREEN)], other).lines, vec![None]);
 }
+
+/// A cost told in prose may be long: the Baron's names its cards, where they are
+/// and what they are counted by. Its row in the client was empty without it.
+#[test]
+fn a_long_prose_cost_is_still_a_cost() {
+    let line = "Boast — Exile any number of black cards from your graveyard with fifteen or \
+                more black mana symbols among their mana costs: Copy those exiled cards.";
+    assert_eq!(line_shape(line), LineShape::Activated);
+}

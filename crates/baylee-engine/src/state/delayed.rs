@@ -273,6 +273,17 @@ pub enum DelayedWhen {
     },
     /// Count of older queued turns beneath this one. Extra turns form a stack (CR 500.7).
     ExtraTurnPending(usize),
+    /// The player loses the game (`Effect::WhenPlayerLoses`, CR 603.10f).
+    PlayerLoses {
+        /// Whose loss is waited for.
+        player: PlayerId,
+        /// The counter that player has to keep for the trigger to last.
+        while_counter: Option<baylee_cards_dsl::CounterKind>,
+        /// Which of the permanents they controlled the trigger is about.
+        remember: &'static baylee_cards_dsl::Filter,
+        /// Journal sequence number at registration.
+        after: u64,
+    },
 }
 
 impl DelayedWhen {
@@ -566,5 +577,14 @@ pub enum DelayedAction {
         host: baylee_core::ids::DamageSourceRef,
         /// Exact exiled Aura incarnations.
         auras: Vec<baylee_core::ids::DamageSourceRef>,
+    },
+    /// Rules that hold during the extra turn awaited
+    /// (`Effect::ExtraTurnWith`): no ability of its own and never on the
+    /// stack, they take hold as that turn begins.
+    RulesForTurn {
+        /// The spell or ability that created that turn.
+        source: baylee_core::ids::DamageSourceRef,
+        /// The rules.
+        during: &'static [baylee_cards_dsl::Modifier],
     },
 }

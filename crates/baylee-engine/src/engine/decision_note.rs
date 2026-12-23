@@ -74,9 +74,10 @@ pub struct DecisionNote {
     /// The question is the second instance of the word "target".
     #[serde(default, skip_serializing_if = "baylee_core::wire::left_out")]
     pub second_instance: bool,
-    /// What the first instance chose, while the second is asked: at most
-    /// [`DecisionNote::MAX_FIRST_TARGETS`], and a note that names more does
-    /// not read.
+    /// What the first instance chose, while the second is asked, or what is
+    /// named already of a first one that is asked for one target at a time:
+    /// at most [`DecisionNote::MAX_FIRST_TARGETS`], and a note that names
+    /// more does not read.
     #[serde(
         default,
         skip_serializing_if = "baylee_core::wire::left_out",

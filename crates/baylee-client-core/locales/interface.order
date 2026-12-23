@@ -1104,6 +1104,7 @@ SaddleWithPower
 TapWithPower
 PowerTally
 CollectEvidenceWithManaValue
+ExileForSymbols
 ChooseUpTo
 ChooseNewTarget
 ChooseNewTargetOrKeep
@@ -1138,6 +1139,7 @@ ChooseReadAheadChapterNamed
 ChooseNumberIn
 ChooseNumberFrom
 DamageShare
+DividedShieldShare
 CounterShare
 CounterShareNamed
 CombatDamageShare
@@ -1412,6 +1414,7 @@ ArmedPlay
 ArmedActivate
 ArmedSuspend
 TraySuspended
+TraySymbols
 ArmedSuspendNow
 ArmedForetell
 ArmedForetellNow
@@ -5319,3 +5322,8 @@ PhyrexianOpen
 PayLifeNow
 PayLifeAfter
 PayLifeLast
+ReplaceDestructionBy
+UnspentManaBy
+AttackInstead
+SecondFromTopOrBottom
+NounCardsToHandOf

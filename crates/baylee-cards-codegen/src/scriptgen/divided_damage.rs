@@ -6,6 +6,9 @@ use super::{Chain, Params, Tx, counter_kind};
 impl Tx<'_> {
     /// Read the complete spell line before the ordinary one-target chain.
     pub(super) fn divided_damage_spell(&mut self, p: Params) -> Option<()> {
+        if self.lane_shield_kicked_total(&p).is_some() {
+            return Some(());
+        }
         let (effects, _target, target_req, second_req) =
             self.wave28a_read_divided_damage(p, false)?;
         let second = second_req.map_or_default(|req| format!(", second_targets = Some({req})"));

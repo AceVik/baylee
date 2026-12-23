@@ -1450,7 +1450,7 @@ pub(super) fn makes_tokens(effect: &str) -> bool {
 /// Whether a filter names what only the resolution knows: its target, what it
 /// remembered, what set it off. An effect that looks at the board without the
 /// resolution would find nothing there and say so to nobody.
-fn names_the_resolution(valid: &str) -> bool {
+pub(super) fn names_the_resolution(valid: &str) -> bool {
     [
         "argeted",
         "emembered",
@@ -1466,7 +1466,7 @@ fn names_the_resolution(valid: &str) -> bool {
 
 /// Whether every noun of a filter is one that damage can be dealt to: the
 /// sweeping effects pass over anything else in silence.
-fn can_be_dealt_damage(valid: &str) -> bool {
+pub(super) fn can_be_dealt_damage(valid: &str) -> bool {
     valid.split(',').all(|branch| {
         let noun = branch.trim().split('.').next().unwrap_or_default();
         matches!(noun, "Creature" | "Planeswalker")

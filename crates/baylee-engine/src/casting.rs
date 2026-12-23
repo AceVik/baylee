@@ -455,6 +455,25 @@ fn second_is_reachable(
     let (Some(first), Some(second_req)) = (first, second) else {
         return requirement_is_reachable_for(second, state, player, card, face, wall_only);
     };
+    if second_req.min > 0
+        && let baylee_cards_dsl::TargetSpec::ObjectOfFirstTargetsPlayer(_) = second_req.spec
+    {
+        let options = |spec: &_| {
+            crate::eval::spell_target_options_for(spec, state, player, card, face, None, wall_only)
+        };
+        let context = crate::eval::live_context(state, card);
+        let mut objects = options(&first.spec);
+        let mut players =
+            crate::eval::target_player_options_from(state, &first.spec, player, context);
+        crate::engine::that_player::retain_with_enough(
+            state,
+            second,
+            &mut objects,
+            &mut players,
+            |spec| options(spec).len(),
+        );
+        return objects.len() + players.len() >= usize::from(first.min);
+    }
     if second_req.min == 0 || !spec_reads_reference(second_req.spec) {
         return requirement_is_reachable_for(second, state, player, card, face, wall_only);
     }
@@ -1183,7 +1202,7 @@ pub(crate) fn requirement_is_reachable_for(
     // Derived rather than listed, for the same reason: a new `TargetSpec` is
     // counted by whichever of the two readers knows about it, and a spec
     // neither knows is unreachable, which is the honest answer.
-    let object_list: Vec<ObjectId> = match x_bounded(req.spec) {
+    let mut object_list: Vec<ObjectId> = match x_bounded(req.spec) {
         // "Target spell with mana value X" before any X is announced: a
         // target for some X (`eval::matches_for_some_x`). Enumerated through
         // the same reader with the filter widened, so what makes a spell or
@@ -1202,6 +1221,7 @@ pub(crate) fn requirement_is_reachable_for(
             &req.spec, state, player, card, face, None, wall_only,
         ),
     };
+    crate::eval::related::retain(state, req, u32::from(req.min), &mut object_list);
     if req.constraint() == Some(baylee_cards_dsl::TargetConstraint::SameController) {
         return !crate::eval::eligible_same_controller_groups(
             state,
@@ -1467,7 +1487,7 @@ pub(crate) fn split_front(
 /// `obj` as the spell it would be cast as `face` of `def`: that face's
 /// characteristics and no other's, its own name among them (CR 709.3a,
 /// 715.3a).
-fn spell_as_face(
+pub(crate) fn spell_as_face(
     state: &GameState,
     obj: &crate::object::GameObject,
     def: &baylee_cards_dsl::CardDef,
@@ -3672,8 +3692,10 @@ fn alternative_parts_payable(
         | CostPart::Saddle(_)
         | CostPart::ReturnToHand(_)
         | CostPart::ExileFromGraveyard(_)
+        | CostPart::ExileForSymbols { .. }
         | CostPart::Do(_)
         | CostPart::MoveCard(_)
+        | CostPart::UntapOther(_)
         | CostPart::DiscardSelf
         | CostPart::RevealSelfFromHand
         | CostPart::ExileSelf

@@ -120,6 +120,30 @@ fn shown_owner(view: &PlayerView, id: ObjectId) -> Option<PlayerId> {
         .map(|hand| hand.player)
 }
 
+/// The mana symbols the asking price wants among the cards exiled for it:
+/// their color and how many ("fifteen or more black mana symbols among their
+/// mana costs"). Read off the ability the question's note names, as the
+/// question itself states no sum. An answer that falls short is kept and the
+/// rest is asked for.
+#[must_use]
+pub fn symbols_wanted(
+    note: &baylee_engine::engine::DecisionNote,
+) -> Option<(baylee_core::color::Color, u8)> {
+    use baylee_cards_dsl::{AbilityDef, CostPart};
+    let (card, face) = note.printed?;
+    let index = usize::try_from(note.ability?).ok()?;
+    let def = baylee_cards::by_index(card)?;
+    let (AbilityDef::Activated { cost, .. } | AbilityDef::ActivatedConditional { cost, .. }) =
+        def.abilities_for_face(usize::from(face)).get(index)?
+    else {
+        return None;
+    };
+    cost.parts.iter().find_map(|part| match part {
+        CostPart::ExileForSymbols { color, least, .. } => Some((*color, *least)),
+        _ => None,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

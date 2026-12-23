@@ -446,6 +446,7 @@ fn reads_source(filter: &Filter) -> bool {
         | Filter::ManaCostIs(_)
         | Filter::ColorInManaCost(_)
         | Filter::XInManaCost
+        | Filter::PreparedSpell
         | Filter::LoyaltyAbility
         | Filter::ToughnessAtMost(_)
         | Filter::ToughnessAtLeast(_)

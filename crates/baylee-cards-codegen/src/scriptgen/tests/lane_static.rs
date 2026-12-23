@@ -459,17 +459,32 @@ fn a_land_type_produces_another_colour_and_the_top_card_is_looked_at_once() {
         )
     };
     let bent = read(&twist("ReplaceType$ R"));
-    assert_eq!(bent.abilities.len(), 5, "{bent:?}");
-    assert!(
-        bent.abilities
-            .iter()
-            .all(|a| a.contains("to: ManaColor::Red")
-                && a.contains("subtypes::land::FOREST")
-                && !a.contains("from: ManaColor::Red")),
-        "{bent:?}"
+    assert_eq!(
+        bent.abilities,
+        [
+            "static_ability!(Filter::HasSubtype(subtypes::land::FOREST), Modifier::TappedManaInstead(TappedProduction::Type(ManaColor::Red)))"
+        ]
     );
     // The amount as well, any colour, and twice as much.
-    for body in ["ReplaceMana$ B", "ReplaceType$ Any", "ReplaceAmount$ 2"] {
+    for (body, production) in [
+        (
+            "ReplaceMana$ B",
+            "One { color: ManaColor::Black, at_least: 1 }",
+        ),
+        ("ReplaceType$ Any", "ColorOfChoice"),
+        ("ReplaceAmount$ 2", "Times(2)"),
+    ] {
+        let bent = read(&twist(body));
+        assert!(
+            bent.abilities[0].contains(&format!("TappedProduction::{production})")),
+            "{bent:?}"
+        );
+    }
+    for body in [
+        "ReplaceMana$ Q",
+        "ReplaceAmount$ Z",
+        "ReplaceType$ R | ReplaceOnly$ C",
+    ] {
         assert!(refused(&twist(body)), "{body}");
     }
 

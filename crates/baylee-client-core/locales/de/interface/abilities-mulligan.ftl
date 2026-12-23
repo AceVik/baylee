@@ -60,6 +60,9 @@ CommanderInsteadOfLibrary = Dein Commander käme in die Bibliothek. Stattdessen 
 UseRegenerationShield = Einen Regenerationsschild verbrauchen? „Nein“ nutzt die eigene Regeneration des Permanents und bewahrt den Schild.
 UseShieldCounter = Eine Schildmarke statt Regeneration einsetzen?
 UseDamageClearingReplacement = Zerstörung ersetzen und stattdessen allen markierten Schaden entfernen? „Nein“ nutzt einen anderen anwendbaren Ersatzeffekt.
+ReplaceDestructionBy = Zerstörung durch das ersetzen, was { $card } stattdessen tut? „Nein“ nutzt einen anderen anwendbaren Ersatzeffekt.
+UnspentManaBy = Nicht ausgegebenes Mana so umwandeln, wie { $card } es sagt, statt es zu verlieren? „Nein“ nutzt den anderen Effekt.
+AttackInstead = Was greift sie an? Wähle eins davon oder keins, dann greift sie den Spieler an.
 ApplyAdditionalCountersNext =
     Als Nächstes { $count } { $count ->
         [one] zusätzliche Marke
@@ -74,6 +77,7 @@ ContinueRemovingCounters =
     } entfernen? „Nein“ beendet das Entfernen.
 UseTheOptionalAbility = Diese Fähigkeit ist optional. Einsetzen?
 TopOfLibraryOrBottom = Deine Karte kommt in deine Bibliothek. Oben drauf? („Nein“ legt sie nach unten.)
+SecondFromTopOrBottom = Deine Karte kommt in deine Bibliothek. An die zweite Stelle von oben? („Nein“ legt sie nach unten.)
 ClashPutOnBottom = Aufgedeckte Karte unter deine Bibliothek legen? („Nein“ lässt sie oben.)
 TakeOneOfType = Nimm bis zu eine Karte vom Typ { $card_type } auf deine Hand
 SkipTurnToUntap = Diesen Zug überspringen, um dieses Permanent zu enttappen?
@@ -111,6 +115,7 @@ ArmedPlay = Diese Karte spielen
 ArmedActivate = Fähigkeit aktivieren
 ArmedSuspend = { $cost } zahlen und aussetzen
 TraySuspended = Ausgesetzt { $count }
+TraySymbols = Symbole: { $count }
 ArmedSuspendNow = Diese Karte aussetzen
 ArmedForetell = { $cost } zahlen und Vorhersage nutzen
 ArmedForetellNow = Vorhersage für diese Karte nutzen

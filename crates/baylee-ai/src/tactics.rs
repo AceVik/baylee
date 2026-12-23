@@ -206,6 +206,10 @@ pub(crate) fn asks_its_controller_for_mana(view: &PlayerView, o: &PublicObject) 
                                 player: PlayerRel::You,
                                 ..
                             }
+                            | Effect::PlayerMayPayItsManaCostOr {
+                                player: PlayerRel::You,
+                                ..
+                            }
                     )
                 })
         })
@@ -440,11 +444,15 @@ pub(crate) fn meaning(effects: &[Effect], x: u32) -> Meaning {
                 m.value = 500;
             }
             // The one-ply estimate cannot assume lethal before the loss.
-            Effect::ExtraTurnWithEndStep { effects } if effects.contains(&Effect::LoseGame) => {
+            Effect::ExtraTurnWithEndStep { effects }
+            | Effect::ExtraTurnWith {
+                end_step: effects, ..
+            } if effects.contains(&Effect::LoseGame) => {
                 m.value = -10_000;
             }
             Effect::TakeExtraTurn
             | Effect::ExtraTurnWithEndStep { .. }
+            | Effect::ExtraTurnWith { .. }
             | Effect::ExileLibraryAndShuffleHand { .. } => m.value = 10_000,
             Effect::SearchLibrary { .. }
             | Effect::SearchLibraryUpTo { .. }
@@ -836,6 +844,14 @@ impl HeuristicAgent {
         if let Some(action) = self.life_exchange_targets(view, offer, context) {
             return Some(action);
         }
+        // A divided prevention goes to those it saves, each its share.
+        if let Some(action) = self.divided_prevention_targets(view, offer, context) {
+            return Some(action);
+        }
+        // Two permanents that change controllers are one choice as well.
+        if let Some(action) = self.control_exchange_target(view, offer, context) {
+            return Some(action);
+        }
         // A redirect's and a copy's questions are answered by the spell they
         // turn or copy, and never by their own effect — see `redirect`.
         if let Some(action) = self.stack_targets(view, offer, context) {
@@ -887,7 +903,8 @@ impl HeuristicAgent {
                 players: vec![],
             });
         }
-        if let Some(total) = context.effects.iter().find_map(|e| match e {
+        let divided = Effect::announced_division(context.effects, context.kicked);
+        if let Some(total) = divided.and_then(|e| match e {
             Effect::DealDamageDivided { amount } => Some(match amount {
                 // Any number of targets, and never more than there is
                 // damage: where the view cannot count it, the number offered
@@ -935,10 +952,13 @@ impl HeuristicAgent {
         offer: Offer<'_>,
         context: &DecisionContext<'_>,
     ) -> Option<PlayerAction> {
-        let (kind, count_expr) = context.effects.iter().find_map(|e| match e {
-            Effect::PutCountersDivided { kind, amount } => Some((*kind, *amount)),
-            _ => None,
-        })?;
+        let Some(Effect::PutCountersDivided {
+            kind,
+            amount: count_expr,
+        }) = Effect::announced_division(context.effects, context.kicked).copied()
+        else {
+            return None;
+        };
         match kind {
             CounterKind::Minus { toughness, .. } if toughness > 0 => {
                 let raw = u32::try_from(amount(count_expr, context.x).max(0)).unwrap_or(0);

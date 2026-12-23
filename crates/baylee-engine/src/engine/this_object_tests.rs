@@ -636,6 +636,7 @@ const EVENT_OBJECT_READ: &[&str] = &[
     // `resolve::delayed_general::resolve_remembered`: what a delayed trigger
     // watches (Reckless Blaze).
     "watch: EventObject,",
+    "SuspendCard { target: EventObject,",
 ];
 
 /// How many of a definition's `EventObject`s stand where the engine reads

@@ -420,8 +420,12 @@ pub(super) fn public_object(
         && !obj
             .status
             .contains(baylee_engine::object::Status::FACE_DOWN);
-    // Permanents and graveyard cards (e.g. granted Encore/Embalm).
-    let grants = if obj.kind == ObjectKind::Permanent || obj.zone == Zone::Graveyard {
+    // Permanents, graveyard cards (e.g. granted Encore/Embalm) and cards that
+    // lie face up in exile (one that gained an ability it is used from there).
+    let grants = if obj.kind == ObjectKind::Permanent
+        || obj.zone == Zone::Graveyard
+        || (obj.zone == Zone::Exile && public_face)
+    {
         grants(board, id, seat)
     } else {
         Vec::new()

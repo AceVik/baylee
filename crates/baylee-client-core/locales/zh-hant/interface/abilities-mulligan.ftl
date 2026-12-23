@@ -57,6 +57,9 @@ CommanderInsteadOfLibrary = 你的指揮官將進入你的牌庫。改置入統�
 UseRegenerationShield = 消耗一次重生保護？選否則使用該永久物自身的重生，並保留保護。
 UseShieldCounter = 使用護盾指示物而不重生？
 UseDamageClearingReplacement = 移去所有已標記的傷害以替代消滅？選否則使用另一個適用的替代效應。
+ReplaceDestructionBy = 以{ $card }的效應替代消滅？選否則使用另一個適用的替代效應。
+UnspentManaBy = 未用的魔法力依{ $card }所述改變而不失去？選否則使用另一個效應。
+AttackInstead = 它攻擊什麼？從中選擇一個，不選則攻擊該牌手。
 ApplyAdditionalCountersNext =
     接著每種各放置額外 { $count } 個 { $count ->
        *[other] 指示物
@@ -68,6 +71,7 @@ ContinueRemovingCounters =
     }？選否則停止移去。
 UseTheOptionalAbility = 此異能可選擇使用。使用嗎？
 TopOfLibraryOrBottom = 你的牌將進入牌庫。置於頂端？（選否則置於底部。）
+SecondFromTopOrBottom = 你的牌將進入牌庫。置於頂端第二張的位置？（選否則置於底部。）
 ClashPutOnBottom = 將展示的牌置於你的牌庫底？（選否則留在頂端。）
 TakeOneOfType = 將至多一張 { $card_type } 牌置入你手上
 SkipTurnToUntap = 跳過此回合以重置此永久物？
@@ -105,6 +109,7 @@ ArmedPlay = 使用此牌
 ArmedActivate = 起動異能
 ArmedSuspend = 支付 { $cost } 並延緩
 TraySuspended = 已延緩 { $count }
+TraySymbols = 符號 { $count }
 ArmedSuspendNow = 延緩此牌
 ArmedForetell = 支付 { $cost } 並預示
 ArmedForetellNow = 預示此牌

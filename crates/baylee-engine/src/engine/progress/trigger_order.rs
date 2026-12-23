@@ -528,6 +528,7 @@ fn same_event(a: &PendingTrigger, b: &PendingTrigger) -> bool {
         && a.event_object_identity == b.event_object_identity
         && a.event_ability == b.event_ability
         && a.event_subject == b.event_subject
+        && a.event_counters == b.event_counters
         && a.event_player == b.event_player
         && a.event_amount == b.event_amount
         && a.event_mana_value == b.event_mana_value

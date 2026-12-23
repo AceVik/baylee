@@ -28,6 +28,7 @@ pub(super) fn collect(
                 }
             ) {
                 triggers.push(PendingTrigger {
+                    event_counters: None,
                     text: TextChangeMap::IDENTITY,
                     source_version: None,
                     related_objects: None,

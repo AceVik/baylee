@@ -279,6 +279,8 @@ pub mod champion_of_dusk;
 pub mod champion_of_the_flame;
 #[path = "grn/chance_for_glory.rs"]
 pub mod chance_for_glory;
+#[path = "dom/chandra_bold_pyromancer.rs"]
+pub mod chandra_bold_pyromancer;
 #[path = "dom/chandra_s_outburst.rs"]
 pub mod chandra_s_outburst;
 #[path = "m19/chaos_wand.rs"]
@@ -357,6 +359,8 @@ pub mod curator_s_ward;
 pub mod curious_obsession;
 #[path = "dom/d_avenant_trapper.rs"]
 pub mod d_avenant_trapper;
+#[path = "dom/damping_sphere.rs"]
+pub mod damping_sphere;
 #[path = "dom/danitha_capashen_paragon.rs"]
 pub mod danitha_capashen_paragon;
 #[path = "dom/daring_archaeologist.rs"]
@@ -499,6 +503,8 @@ pub mod elvish_rejuvenator;
 pub mod emmara_soul_of_the_accord;
 #[path = "c18/empyrial_storm.rs"]
 pub mod empyrial_storm;
+#[path = "c18/endless_atlas.rs"]
+pub mod endless_atlas;
 #[path = "rix/enter_the_unknown.rs"]
 pub mod enter_the_unknown;
 #[path = "c18/entreat_the_dead.rs"]
@@ -519,6 +525,8 @@ pub mod ever_watching_threshold;
 pub mod everdawn_champion;
 #[path = "dom/eviscerate.rs"]
 pub mod eviscerate;
+#[path = "dom/evra_halcyon_witness.rs"]
+pub mod evra_halcyon_witness;
 #[path = "dom/excavation_elephant.rs"]
 pub mod excavation_elephant;
 #[path = "m19/exclusion_mage.rs"]
@@ -661,6 +669,8 @@ pub mod gleaming_barrier;
 pub mod glowspore_shaman;
 #[path = "grn/goblin_banneret.rs"]
 pub mod goblin_banneret;
+#[path = "dom/goblin_barrage.rs"]
+pub mod goblin_barrage;
 #[path = "dom/goblin_chainwhirler.rs"]
 pub mod goblin_chainwhirler;
 #[path = "grn/goblin_cratermaker.rs"]
@@ -1159,6 +1169,8 @@ pub mod overgrown_armasaur;
 pub mod pack_s_favor;
 #[path = "prix/paladin_of_atonement.rs"]
 pub mod paladin_of_atonement;
+#[path = "m19/palladia_mors_the_ruiner.rs"]
+pub mod palladia_mors_the_ruiner;
 #[path = "dom/pardic_wanderer.rs"]
 pub mod pardic_wanderer;
 #[path = "grn/parhelion_patrol.rs"]

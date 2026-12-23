@@ -81,6 +81,22 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         .filter(|p| matches!(p, CostPart::PayEnergyX))
                         .count(),
                 ),
+                CostPart::PayLifeX => (
+                    u32::try_from(self.state.life_payable(player)).unwrap_or(0),
+                    price
+                        .parts
+                        .iter()
+                        .map(|p| match p {
+                            CostPart::PayLife(n) => u32::from(*n),
+                            _ => 0,
+                        })
+                        .sum(),
+                    price
+                        .parts
+                        .iter()
+                        .filter(|p| matches!(p, CostPart::PayLifeX))
+                        .count(),
+                ),
                 CostPart::RemoveCounterSelfX { kind } => (
                     self.state
                         .object(source)

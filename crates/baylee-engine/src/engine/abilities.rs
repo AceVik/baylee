@@ -114,9 +114,9 @@ pub(super) fn energy_payment(parts: &[CostPart], x: u32) -> u32 {
 
 /// The cost parts an activation would leave unpaid, and think it had paid.
 ///
-/// These are paid in `cast_wizard` — the pitch of Force of Will, the X of
-/// Toxic Deluge — which is a path `pay_cost` is never shown, so it walks past
-/// both. For a spell's alternative or additional cost that is exactly right.
+/// This is paid in `cast_wizard` — the pitch of Force of Will — which is a
+/// path `pay_cost` is never shown, so it walks past
+/// it. For a spell's alternative or additional cost that is exactly right.
 /// For an **activated** ability there is no wizard, and the ability is
 /// offered, pressed, and its part silently not paid — a pitch cost that
 /// exiles nothing.
@@ -127,8 +127,7 @@ pub(super) fn energy_payment(parts: &[CostPart], x: u32) -> u32 {
 /// and what is left here is the opposite failure: a part that would be
 /// *accepted and then skipped*. `can_afford` is no longer the other half of
 /// the sentence either. It reads `ExileFromHand` for real (there has to be a
-/// card to exile, or the offer is dead), and the wizard caps `PayLifeX` at
-/// the caster's life.
+/// card to exile, or the offer is dead).
 ///
 /// That makes this the invisible one of the two failures. A cost that cannot
 /// be paid ends in an error; this is offered and then granted for free, and
@@ -148,7 +147,7 @@ pub(super) fn energy_payment(parts: &[CostPart], x: u32) -> u32 {
 /// side of this line it is on, in one word, at compile time.
 pub(crate) const fn paid_by_the_casting_wizard(part: &CostPart) -> bool {
     match part {
-        CostPart::ExileFromHand(_) | CostPart::PayLifeX => true,
+        CostPart::ExileFromHand(_) => true,
         CostPart::TapSelf
         | CostPart::UntapSelf
         | CostPart::ExertSelf
@@ -167,6 +166,7 @@ pub(crate) const fn paid_by_the_casting_wizard(part: &CostPart) -> bool {
         | CostPart::DiscardLastDrawnThisTurn
         | CostPart::PayEnergy(_)
         | CostPart::PayEnergyX
+        | CostPart::PayLifeX
         | CostPart::TapN { .. }
         | CostPart::TapOther(_)
         | CostPart::TapX(_)
@@ -175,6 +175,7 @@ pub(crate) const fn paid_by_the_casting_wizard(part: &CostPart) -> bool {
         | CostPart::ReturnToHand(_)
         | CostPart::ExileFromGraveyard(_)
         | CostPart::MoveCard(_)
+        | CostPart::UntapOther(_)
         | CostPart::DiscardSelf
         | CostPart::ExileSelf
         | CostPart::PutSelfOnLibraryBottom
@@ -202,6 +203,7 @@ pub(crate) const fn paid_by_the_casting_wizard(part: &CostPart) -> bool {
         | CostPart::RevealFromHandX(_)
         | CostPart::RevealSelfFromHand
         | CostPart::CollectEvidence(_)
+        | CostPart::ExileForSymbols { .. }
         | CostPart::Teamwork(_)
         | CostPart::Waterbend(_)
         | CostPart::WaterbendX => false,
@@ -253,6 +255,7 @@ const fn can_refuse_part_way(part: &CostPart) -> bool {
         | CostPart::ReturnUnblockedAttacker
         | CostPart::ExileFromGraveyard(_)
         | CostPart::MoveCard(_)
+        | CostPart::UntapOther(_)
         | CostPart::ExileFromGraveyardX(_)
         | CostPart::ExileFromSingleGraveyard { .. }
         | CostPart::ExileTopOfLibrary(_)
@@ -266,6 +269,7 @@ const fn can_refuse_part_way(part: &CostPart) -> bool {
         | CostPart::RevealFromHandX(_)
         | CostPart::RevealSelfFromHand
         | CostPart::CollectEvidence(_)
+        | CostPart::ExileForSymbols { .. }
         | CostPart::Teamwork(_)
         | CostPart::Waterbend(_)
         | CostPart::WaterbendX => true,

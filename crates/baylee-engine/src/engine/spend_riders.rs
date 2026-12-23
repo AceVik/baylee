@@ -90,6 +90,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         };
         let identity = Some((object.version, object.characteristics().power.unwrap_or(0)));
         self.trigger_queue.push_back(trigger::PendingTrigger {
+            event_counters: None,
             source: provenance.context.source,
             source_version: provenance.source_version,
             counter_source_version: None,
@@ -163,6 +164,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // A delayed trigger belongs to the original mana ability's controller
         // and source, including after that source leaves (CR 603.7e).
         self.trigger_queue.push_back(trigger::PendingTrigger {
+            event_counters: None,
             source: provenance.context.source,
             source_version: provenance.source_version,
             counter_source_version: None,

@@ -60,6 +60,9 @@ CommanderInsteadOfLibrary = Il tuo comandante starebbe per andare nel grimorio. 
 UseRegenerationShield = Usi una protezione da rigenerazione? No usa la rigenerazione del permanente e conserva la protezione.
 UseShieldCounter = Usi un segnalino scudo invece di rigenerare?
 UseDamageClearingReplacement = Sostituisci la distruzione rimuovendo tutti i danni assegnati? No usa un’altra sostituzione applicabile.
+ReplaceDestructionBy = Sostituisci la distruzione con ciò che fa { $card }? No usa un’altra sostituzione applicabile.
+UnspentManaBy = Cambiare il mana non speso come dice { $card } invece di perderlo? No usa l’altro effetto.
+AttackInstead = Che cosa attacca? Scegli uno di questi, o nessuno per attaccare il giocatore.
 ApplyAdditionalCountersNext =
     Applichi ora { $count } { $count ->
         [one] segnalino addizionale
@@ -73,6 +76,7 @@ ContinueRemovingCounters =
     }? No interrompe la rimozione.
 UseTheOptionalAbility = Questa abilità è facoltativa. La usi?
 TopOfLibraryOrBottom = La tua carta va nel grimorio. La metti in cima? (No la mette in fondo.)
+SecondFromTopOrBottom = La tua carta va nel grimorio. La metti al secondo posto dalla cima? (No la mette in fondo.)
 ClashPutOnBottom = Metti la carta rivelata in fondo al tuo grimorio? (No la lascia in cima.)
 TakeOneOfType = Metti fino a una carta { $card_type } nella tua mano
 SkipTurnToUntap = Salti questo turno per STAPpare questo permanente?
@@ -110,6 +114,7 @@ ArmedPlay = Gioca questa carta
 ArmedActivate = Attiva abilità
 ArmedSuspend = Paga { $cost } e sospendi
 TraySuspended = Sospesa { $count }
+TraySymbols = Simboli: { $count }
 ArmedSuspendNow = Sospendi questa carta
 ArmedForetell = Paga { $cost } e predici
 ArmedForetellNow = Predici questa carta

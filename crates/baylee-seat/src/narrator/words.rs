@@ -231,7 +231,13 @@ pub fn counter(kind: CounterKind) -> String {
         CounterKind::Shield => "shield".into(),
         CounterKind::Defense => "defense".into(),
         CounterKind::Level => "level".into(),
-        CounterKind::Custom(_) => "other".into(),
+        CounterKind::Custom(id) => baylee_cards_dsl::counters::ASSIGNED
+            .iter()
+            .find(|(_, assigned)| {
+                matches!(assigned, baylee_cards_dsl::CounterKind::Custom(own) if u32::from(*own) == id)
+            })
+            .map_or("other", |(name, _)| name)
+            .into(),
     }
 }
 
@@ -308,6 +314,7 @@ pub fn library_choice_prompt(prompt: ChoicePrompt, whose: &str) -> String {
         ChoicePrompt::PutOnBottom => {
             format!("Choose the cards to put on the bottom of {whose} library")
         }
+        ChoicePrompt::PutIntoHand => format!("Choose the cards to put into {whose} hand"),
         other => choice_prompt(other),
     }
 }

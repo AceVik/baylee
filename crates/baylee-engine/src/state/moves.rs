@@ -123,6 +123,7 @@ impl GameState {
     /// "is the host still there" enough: a host that was blinked is asked
     /// in the moment it is in exile, before it comes back as a new object.
     pub(crate) fn return_what_departed_hosts_held(&mut self) {
+        let before = self.journal.len();
         self.return_linked(|state, host, until| {
             matches!(
                 until,
@@ -135,6 +136,11 @@ impl GameState {
                 .object(host)
                 .is_none_or(|h| h.zone != Zone::Battlefield)
         });
+        // COMPAT(rules_revision 6): below it what came back counted as moved
+        // by the instruction that made the host leave.
+        if self.rules_revision >= 6 {
+            self.journal.set_aside(before);
+        }
         // phasing: returning held permanents must find the phased-out objects themselves.
         let phased: Vec<(ObjectId, bool)> = self
             .zones
@@ -1020,6 +1026,7 @@ impl GameState {
                         crate::object::Rider::AttachmentHostLeft
                             | crate::object::Rider::PhasedOutUntilHostLeaves { .. }
                             | crate::object::Rider::CreatedBy(_)
+                            | crate::object::Rider::LinkedPermanent(_)
                             | crate::object::Rider::Prepared
                             | crate::object::Rider::Saddled
                             | crate::object::Rider::Renowned
@@ -1027,6 +1034,7 @@ impl GameState {
                             | crate::object::Rider::ClassLevel(_)
                             | crate::object::Rider::Suspected
                             | crate::object::Rider::Solved
+                            | crate::object::Rider::Harnessed
                             | crate::object::Rider::RiotHaste
                             | crate::object::Rider::ExhaustedAbility(_)
                             | crate::object::Rider::OncePerPermanentUsedMask { .. }
@@ -1238,6 +1246,10 @@ impl GameState {
                 // and a lie in the meantime.
                 obj.own_abilities_until_eot = false;
             }
+        }
+        if let Some(version) = self.object(id).map(|object| object.version) {
+            self.effects
+                .follow_perpetual(id, version.wrapping_sub(1), version);
         }
         if to.zone() != Zone::Battlefield
             && let Some(obj) = self.object_mut(id)
@@ -1664,6 +1676,16 @@ impl GameState {
             },
             departure,
         );
+        if from_zone == Zone::Library
+            && to.zone() == Zone::Exile
+            && self.per_turn.library_exiles.0.tracked
+            && let Some(exiler) = active_exiler
+            && let Some(card) = self.source_identity(id)
+        {
+            let seq = self.journal.last_seq();
+            let exiles = &mut self.per_turn.library_exiles.0;
+            exiles.items.push((seq, exiler, card));
+        }
         if from_zone != Zone::Battlefield {
             self.record_attachment(id);
         }
@@ -1906,9 +1928,15 @@ impl GameState {
                 {
                     return None;
                 }
-                let owner = self.object(id)?.owner;
-                self.commander_owner(id, ZoneLocation::Hand(owner))
-                    .map(|owner| (owner, id))
+                let object = self.object(id)?;
+                // What pays from the hand goes to the library; to the hand it
+                // would go nowhere.
+                let to = if object.zone == Zone::Hand {
+                    ZoneLocation::Library(object.owner)
+                } else {
+                    ZoneLocation::Hand(object.owner)
+                };
+                self.commander_owner(id, to).map(|owner| (owner, id))
             });
         if !revision_4 {
             // COMPAT(rules_revision 3): below revision 4 the owners were

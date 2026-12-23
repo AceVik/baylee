@@ -1509,6 +1509,17 @@ pub enum Rider {
     /// [`Self::ExileInsteadOfGraveyard`] with the bottom of its owner's
     /// library (Kylox's Voltstrider).
     BottomInsteadOfGraveyard,
+    /// Permanent has been harnessed, until it leaves the battlefield; no copy
+    /// of it is (CR 701.64b).
+    Harnessed,
+    // --- lane zones (23.12.2026) ---
+    /// The permanent is linked to this source by an ability of it
+    /// (`Effect::LinkPermanent`): "assimilated with" it (CR 701.72c). It ends
+    /// as the permanent leaves the battlefield.
+    LinkedPermanent(baylee_core::ids::DamageSourceRef),
+    /// So many counters of a kind are what the event of the triggered ability
+    /// on the stack put (`PendingTrigger::event_counters`).
+    CounterJustPut(baylee_cards_dsl::CounterKind, u16),
 }
 
 /// What ends an "exile … until …" (CR 610.3), as [`Rider::Linked`] carries
@@ -1589,6 +1600,7 @@ impl Rider {
             | Self::DelvedCard(_)
             | Self::PhasedOutUntilHostLeaves { .. }
             | Self::CreatedBy(_)
+            | Self::LinkedPermanent(_)
             | Self::RevealedInHandCantPlayUntilTurn
             | Self::EventSubject(_)
             | Self::GrantedActivated
@@ -1624,12 +1636,14 @@ impl Rider {
             | Self::Uncounterable
             | Self::Saddled
             | Self::Prepared
+            | Self::Harnessed
             | Self::PrepareSpellFace(_)
             | Self::ChosenOpponent(_)
             | Self::BattleProtector(_)
             | Self::SpellCopy
             | Self::AbilityCopy
             | Self::MiracleTrigger
+            | Self::CounterJustPut(..)
             // How the spell was cast, written before it moves to the stack:
             // a dashed spell cast out of exile (an impulse's permission)
             // carries its dash to the stack and the battlefield, and
@@ -1858,6 +1872,8 @@ pub struct PaidRecord {
     /// (`CR 702.167a–c`), moved onto `Rider::CraftMaterial` as the ability goes
     /// on the stack.
     pub crafted_materials: Vec<baylee_core::ids::DamageSourceRef>,
+    /// The cards a `CostPart::ExileForSymbols` exiled, as they are in exile.
+    pub exiled: Vec<baylee_core::ids::DamageSourceRef>,
     /// Another player who spent mana on this spell (assist, CR 702.132a), kept
     /// only while a card asks for them (`Trigger::SpellCastWithHelp`).
     pub helped_by: Option<PlayerId>,
@@ -1890,6 +1906,7 @@ impl std::hash::Hash for PaidRecord {
             tapped,
             ninjutsu_defender,
             crafted_materials,
+            exiled,
             helped_by,
         } = self;
         discarded.hash(h);
@@ -1913,6 +1930,9 @@ impl std::hash::Hash for PaidRecord {
         }
         if !crafted_materials.is_empty() {
             crafted_materials.hash(h);
+        }
+        if !exiled.is_empty() {
+            (989_u16, exiled).hash(h);
         }
         if let Some(helper) = helped_by {
             (690_u16, helper).hash(h);
@@ -3084,6 +3104,15 @@ impl GameObject {
         self.riders.iter().any(
             |rider| matches!(rider, Rider::ExileVisibility { seen, .. } if seen.contains(player)),
         )
+    }
+
+    /// The card a face-down object is on its other side, as its own object.
+    pub(crate) fn turned_up(&self) -> Option<Self> {
+        let mut card = self.clone();
+        card.base = card.original_base.take()?;
+        card.status.remove(Status::FACE_DOWN);
+        card.cache.clear();
+        Some(card)
     }
 
     /// Physical component stored under another permanent, not a separate rules object.

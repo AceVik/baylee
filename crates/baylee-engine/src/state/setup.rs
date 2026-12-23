@@ -63,6 +63,7 @@ impl GameState {
                     speed: 0,
                     rad: 0,
                     experience: 0,
+                    named_counters: std::collections::BTreeMap::new(),
                     enduring_story: false,
                     citys_blessing: false,
                     mana_pool: ManaPool::new(),
@@ -177,6 +178,7 @@ impl GameState {
             lasting_copies: Vec::new(),
             face_down_copied_bases: Vec::new(),
             numeric_failure: None,
+            token_offer: None,
             constrained_payments: Vec::new(),
             replacement_rules: Vec::new(),
             shields: crate::prevention::ShieldStore::default(),
@@ -598,7 +600,10 @@ impl GameState {
         self.last_turn_attacked_players.tracked |= reads_last_turn_attacked;
         self.per_turn.dilemmas_faced.0.tracked |= super::reads::card_reads_dilemmas(def);
         self.per_turn.deeds.tracked |= super::reads::card_reads_deeds(def);
+        self.per_turn.library_exiles.0.tracked |= super::reads::card_reads_library_exiles(def);
         self.first_spells.tracked |= super::reads::card_reads_first_spell_of_game(def);
+        self.per_turn.noncombat_damage_last_turn.0.tracked |=
+            super::reads::card_reads_noncombat_damage_last_turn(def);
         let base = self.card_base(def, entry.card);
         let card = CardRef {
             index: entry.card,
@@ -753,7 +758,10 @@ impl GameState {
         self.last_turn_attacked_players.tracked |= reads_last_turn_attacked;
         self.per_turn.dilemmas_faced.0.tracked |= super::reads::card_reads_dilemmas(def);
         self.per_turn.deeds.tracked |= super::reads::card_reads_deeds(def);
+        self.per_turn.library_exiles.0.tracked |= super::reads::card_reads_library_exiles(def);
         self.first_spells.tracked |= super::reads::card_reads_first_spell_of_game(def);
+        self.per_turn.noncombat_damage_last_turn.0.tracked |=
+            super::reads::card_reads_noncombat_damage_last_turn(def);
         Ok(def)
     }
 

@@ -24,7 +24,13 @@ const EACH_OF_THEM: &[&str] = &[
     "Effect::SacrificeFilter {",
     "Effect::SacrificeAmountForPlayers {",
     "Effect::ExileGraveyard {",
+    "Effect::ExileTop {",
 ];
+
+/// The top cards of each of their libraries, exiled by one instruction, and
+/// then what is said of those cards, whoever owns them.
+const THEIR_TOPS: &str =
+    "Effect::CaptureAffected { first: &[Effect::ExileTop { who: PlayerRel::Chosen, ";
 
 /// What two of them do with each other: read only for exactly two.
 const THE_TWO: &str = "Effect::TargetPlayersExchangeLifeTotals";
@@ -69,6 +75,7 @@ fn reaches_each(effect: &str) -> bool {
         0 => YOURS.iter().any(|head| effect.starts_with(head)),
         1 => {
             effect.starts_with(ONE_AFTER_ANOTHER)
+                || (effect.starts_with(THEIR_TOPS) && effect.matches("Chosen").count() == 1)
                 || (EACH_OF_THEM.iter().any(|head| effect.starts_with(head))
                     && ["who: ", "target: ", "player: "]
                         .iter()
@@ -174,11 +181,16 @@ mod tests {
             "Effect::IfCondition { condition: Condition::IsMonarch(PlayerRel::You), then: \
              &[Effect::Mill { amount: Amount::Fixed(10), target: PlayerRel::Chosen }], \
              otherwise: &[Effect::draw(1)] }",
+            "Effect::CaptureAffected { first: &[Effect::ExileTop { who: PlayerRel::Chosen, \
+             count: Amount::Fixed(1) }], then: &[Effect::ForEachRemembered { filter: \
+             &Filter::NONLAND, effects: &[Effect::Plot { target: TargetSpec::EventObject }] }] }",
         ] {
             assert!(reaches_each(yes), "{yes}");
         }
         for no in [
             "Effect::LookAtChosenHand",
+            "Effect::CaptureAffected { first: &[Effect::ExileTop { who: PlayerRel::Chosen, \
+             count: Amount::Fixed(1) }], then: &[Effect::LookAtChosenHand] }",
             "Effect::ScryFor { who: PlayerRel::Chosen, count: 2 }",
             // Its amount would be added up over all of them.
             "Effect::Mill { amount: Amount::HandSize(PlayerRel::Chosen), \

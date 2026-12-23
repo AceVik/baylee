@@ -824,6 +824,15 @@ fn matches_at(
                     .map(|other| matches_at(view, other, inner, walk.deeper())),
             );
         }
+        Filter::SharesNameWithCardInGraveyard(inner) => {
+            return any_of(
+                view.graveyards
+                    .iter()
+                    .flatten()
+                    .filter(|other| !other.name.is_empty() && other.name == object.name)
+                    .map(|other| matches_at(view, other, inner, walk.deeper())),
+            );
+        }
         Filter::HasKeyword(keywords) => {
             // `KeywordSet::contains` means ANY requested bit, not all bits.
             let present = object.keywords & keywords.bits();
@@ -1058,6 +1067,7 @@ fn matches_at(
         | Filter::BlockedBySource
         | Filter::SpellTargetingAffected
         | Filter::Kicked
+        | Filter::PreparedSpell
         | Filter::CastUsingTeamwork
         | Filter::CastFromHand
         | Filter::WasCast
@@ -1125,6 +1135,8 @@ fn matches_at(
         // Reference card type, blitz origin, and turn cast counts are
         // engine/resolution context not readable from PlayerView alone.
         | Filter::SharesCardTypeWithReference
+        | Filter::SharesNameWithReference
+        | Filter::PowerAtMostReference
         | Filter::CastForBlitz
         | Filter::FirstMatchingSpellThisTurn(_)
         | Filter::NthMatchingSpellThisTurn(..)
@@ -1189,6 +1201,10 @@ fn matches_at(
         }
         Filter::ControlledBy(rel) => player_rel_matches(view, object.controller, *rel)?,
         Filter::OwnedBy(rel) => player_rel_matches(view, object.owner, *rel)?,
+        Filter::AttachedToPlayer(rel) => match object.attached_player() {
+            Some(host) => player_rel_matches(view, host, *rel)?,
+            None => false,
+        },
         Filter::AttackingYouOrYourPlaneswalker => attacking_you_or_planeswalker(view, object.id, false)?,
         Filter::DefendingPlayerIsYou => attacking_you_or_planeswalker(view, object.id, true)?,
         Filter::FaceDown => object.status.contains(baylee_view::ObjectStatus::FACE_DOWN),

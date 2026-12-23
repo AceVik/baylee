@@ -414,14 +414,23 @@ fn wave29c_refusal_boundaries() {
         // Sorcery Attacking$ DigUntil MUST stay refused!
         "Name:BadSorceryAttackingDig\nManaCost:4 R\nTypes:Sorcery\n\
          A:SP$ DigUntil | Valid$ Creature | FoundDestination$ Battlefield | Attacking$ True | RevealedDestination$ Library | RevealedLibraryPosition$ -1 | RevealRandomOrder$ True",
-        // WithMayLook$ face-down Dig without LookAtTopExileFaceDown shape MUST stay refused!
-        "Name:CloneShellLike\nManaCost:5\nTypes:Artifact Creature\nPT:2/2\n\
-         T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigDig\n\
-         SVar:TrigDig:DB$ Dig | Defined$ You | DigNum$ 4 | DestinationZone$ Exile | ExileFaceDown$ True | WithMayLook$ True\n\
-         Oracle:When Clone Shell enters, look at the top four cards of your library, exile one face down, then put the rest on the bottom of your library in any order.",
     ] {
         assert!(refused_w29c(bad), "must refuse:\n{bad}");
     }
+    // One of the cards looked at goes face down and stays known to who
+    // looked (CR 406.3); a script that does not say who may look is short.
+    let shell = "Name:CloneShellLike\nManaCost:5\nTypes:Artifact Creature\nPT:2/2\n\
+         T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigDig\n\
+         SVar:TrigDig:DB$ Dig | Defined$ You | DigNum$ 4 | DestinationZone$ Exile | ExileFaceDown$ True | WithMayLook$ True\n\
+         Oracle:When Clone Shell enters, look at the top four cards of your library, exile one face down, then put the rest on the bottom of your library in any order.";
+    let looked = read_w29c(shell).abilities.join("");
+    assert!(
+        looked.contains("min_pick: 1, max_pick: 1")
+            && looked.contains("PeekPickDest::ExileFaceDown { seen_by: Some(PlayerRel::You) }")
+            && looked.contains("rest: PeekRestDest::BottomOfLibrary { random: false }"),
+        "{looked}"
+    );
+    assert!(refused_w29c(&shell.replace(" | WithMayLook$ True", "")));
 }
 
 #[test]
@@ -637,6 +646,7 @@ fn wave29c_pass2_unlocks() {
 }
 
 #[test]
+#[allow(clippy::too_many_lines)] // one script after the other
 fn wave29c_pass3_unlocks_and_refusals() {
     // 1. Chain of Silence & Chain of Vapor (--stubs): UnlessAI$ + non-You optional self-copy.
     let chain_silence = read_w29c(
@@ -739,13 +749,21 @@ fn wave29c_pass3_unlocks_and_refusals() {
          SVar:X:Remembered$CardManaCost\n\
          SVar:Y:Remembered$Valid Card.NamedCard"
     ));
-    // - Face-down opponent-library exile with MayPlay (Gonti-style) has no face-down ExilePermission in DSL -> refused.
-    assert!(refused_w29c(
-        "Name:BadGontiFaceDown\nManaCost:2 B\nTypes:Instant\n\
+    // - Face-down opponent-library exile with MayPlay (Gonti-style) reads only
+    //   with a permission that lasts while the card is exiled.
+    let gonti = "Name:GontiFaceDown\nManaCost:2 B\nTypes:Instant\n\
          A:SP$ Dig | ValidTgts$ Opponent | DigNum$ 1 | ChangeNum$ All | DestinationZone$ Exile | ExileFaceDown$ True | WithMayLook$ True | RememberChanged$ True | SubAbility$ DBEffect\n\
          SVar:DBEffect:DB$ Effect | RememberObjects$ Remembered | StaticAbilities$ STPlay | Duration$ Permanent | ForgetOnMoved$ Exile | SubAbility$ DBCleanup\n\
          SVar:STPlay:Mode$ Continuous | MayPlay$ True | Affected$ Card.IsRemembered | AffectedZone$ Exile\n\
-         SVar:DBCleanup:DB$ Cleanup | ClearRemembered$ True"
+         SVar:DBCleanup:DB$ Cleanup | ClearRemembered$ True";
+    let stolen = read_w29c(gonti).abilities.join("");
+    assert!(
+        stolen.contains("PeekPickDest::ExileFaceDown { seen_by: Some(PlayerRel::You) }")
+            && stolen.contains("ExilePermission::play(PlayWindow::WhileExiled)"),
+        "{stolen}"
+    );
+    assert!(refused_w29c(
+        &gonti.replace("ForgetOnMoved$ Exile", "ForgetOnMoved$ Hand")
     ));
 }
 

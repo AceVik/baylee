@@ -20,6 +20,7 @@ use rustc_hash::FxHashMap;
 
 mod conjured;
 mod deeds;
+mod deeds_instead;
 mod delayed;
 mod discard;
 mod draw_instead;
@@ -33,6 +34,7 @@ mod fork;
 mod hash;
 mod hidden_exile;
 mod lane_mixed2;
+mod later_sacrifice;
 mod life_gain;
 mod lifetimes;
 pub use life_gain::PendingLifeGain;
@@ -53,8 +55,10 @@ mod setup;
 mod supplies;
 #[cfg(test)]
 mod tests;
+mod turned_face_up;
 pub(crate) mod unspent_mana;
 mod upkeep_history;
+mod who_says;
 
 pub(crate) use hash::{
     SnapshotMemo, characteristics_fingerprint, mana_cost_fingerprint, provenance_digest,
@@ -76,6 +80,7 @@ pub(crate) use reads::{
     filter_reaches_other_zones, filter_reads_board_state, filter_reads_reference,
     modifier_reads_combat, trigger_reads_chosen_name,
 };
+pub use unspent_mana::ManaTurns;
 
 /// Registry seam: the engine resolves card definitions through this trait
 /// and never depends on the compiled registry directly — a future runtime
@@ -198,6 +203,9 @@ pub struct Player {
     pub rad: u16,
     /// Experience counters.
     pub experience: u16,
+    /// Counters without a rule of their own, by the id a card gave their kind
+    /// (`baylee_cards_dsl::counters`); only kinds the player has.
+    pub named_counters: std::collections::BTreeMap<u16, u16>,
     /// Persistent designation earned through storied (CR 702.195).
     pub enduring_story: bool,
     /// The city's blessing, earned through ascend and kept for the rest of
@@ -1055,6 +1063,9 @@ pub struct GameState {
     pub numeric_failure: Option<&'static str>,
     #[cfg(not(feature = "test-support"))]
     pub(crate) numeric_failure: Option<&'static str>,
+    /// What was answered to "you may create that many … instead" for the
+    /// instruction that creates the tokens.
+    pub(crate) token_offer: Option<Box<crate::resolve::token_offer::TokenOffer>>,
     /// Exact mana obligations of nested controlled card plays.
     pub(crate) constrained_payments: Vec<crate::constrained_payment::ConstrainedPayment>,
     /// Frozen copiable characteristics of temporary copy effects.
@@ -1264,6 +1275,7 @@ impl GameState {
             lasting_copies,
             face_down_copied_bases,
             numeric_failure,
+            token_offer,
             constrained_payments,
             replacement_rules,
             shields,
@@ -1420,6 +1432,7 @@ impl GameState {
                 format!("{effect_text_overrides:?}"),
             ),
             ("state.numeric_failure", format!("{numeric_failure:?}")),
+            ("state.token_offer", format!("{token_offer:?}")),
             (
                 "state.constrained_payments",
                 format!("{constrained_payments:?}"),
@@ -1588,6 +1601,16 @@ impl GameState {
     /// Applies a life change after any positive-gain replacement is settled.
     /// Also rechecks prohibitions when a queued gain reaches the front.
     pub(crate) fn change_life_now(&mut self, player: PlayerId, by: i32, cause: Cause) {
+        let by = if by < 0 {
+            -self.life_lost_instead(player, by.saturating_neg())
+        } else {
+            by
+        };
+        self.change_life_by_exactly(player, by, cause);
+    }
+
+    /// [`Self::change_life_now`] once nothing is to happen instead any more.
+    pub(crate) fn change_life_by_exactly(&mut self, player: PlayerId, by: i32, cause: Cause) {
         // A resolving instruction continues after its controller leaves
         // (CR 608.2m), but the departed seat's retained information must
         // remain what it was immediately before leaving (CR 800.4i).

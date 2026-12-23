@@ -121,6 +121,11 @@ impl Duel {
                 .text(lang)
                 .to_string();
         }
+        if let Some(line) = self.view.as_ref().and_then(|view| {
+            baylee_client_core::interaction::second_from_the_top_line(&prompt, view, lang)
+        }) {
+            headline = line;
+        }
         // A vote in progress tells every ballot cast so far, to the voter
         // and to every seat waiting on it alike (CR 608.2d, 701.38a); an
         // in-progress APNAP choice sequence tells earlier held choices the
@@ -1585,6 +1590,9 @@ impl Duel {
             .map_or_default(baylee_client_core::decision::hand);
         if !hand.is_empty() {
             asked.know_the_hand(hand.iter().map(|card| card.id));
+        }
+        if let Some(view) = self.view.as_ref() {
+            asked.know_the_symbols(view);
         }
         self.interaction = Some(asked);
         label_before

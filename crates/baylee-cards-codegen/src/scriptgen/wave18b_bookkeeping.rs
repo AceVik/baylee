@@ -955,6 +955,7 @@ impl Tx<'_> {
             dest_hand_you: false,
             in_delayed: self.in_delayed,
             target_before_it_moves: false,
+            destroyed: false,
         });
         let choice_effs =
             self.wave18b_try_generic_choice_chain(cp_clean, &mut choice_sub, false, chain);

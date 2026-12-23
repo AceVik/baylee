@@ -62,6 +62,10 @@ pub(super) fn cursor_grid(duel: &Duel) -> Vec<Vec<ObjectId>> {
                 rows.push(row);
             }
         }
+        let offered = offered_in_piles(duel, pod.player);
+        if !offered.is_empty() {
+            rows.push(offered);
+        }
     }
     // Top of the stack first, which is the order the panel draws and the
     // order the objects resolve in — so `A`/`D` walks the queue downwards.
@@ -70,6 +74,30 @@ pub(super) fn cursor_grid(duel: &Duel) -> Vec<Vec<ObjectId>> {
         rows.push(stack);
     }
     rows
+}
+
+/// The cards of `player`'s graveyard, exile, command zone and library top
+/// that a press does something with: a spell cast from there, an ability a
+/// card in exile was given. They lie in no lane, so the keyboard passed them
+/// by while the pointer reached them. What only lies there is no stop. The
+/// top card comes first, as the pile shows it.
+fn offered_in_piles(duel: &Duel, player: baylee_core::ids::PlayerId) -> Vec<ObjectId> {
+    let Some(view) = duel.view.as_ref() else {
+        return Vec::new();
+    };
+    [&view.graveyards, &view.exile, &view.command]
+        .into_iter()
+        .filter_map(|zone| zone.get(usize::from(player.get())))
+        .flat_map(|pile| pile.iter().rev())
+        .chain(view.library_tops.iter().filter(|top| top.owner == player))
+        .map(|card| card.id)
+        .filter(|id| {
+            matches!(
+                duel.reach_of(*id),
+                Some(crate::Reach::Offered | crate::Reach::Taps)
+            )
+        })
+        .collect()
 }
 
 /// Moves the card cursor; wraps inside a row and clamps the column when
