@@ -10020,6 +10020,10 @@ impl Tx<'_> {
             {
                 Some(self.attacking_player())
             }
+            // `Trigger::AttackersDeclaredAtTarget` is about the attacked one.
+            "TriggeredAttackedTarget" if trigger == Some("AttackersDeclaredAtTarget") => {
+                Some("PlayerRel::EventPlayer")
+            }
             "TriggeredPlayer"
                 if matches!(
                     trigger,

@@ -203,7 +203,10 @@ fn the_attacking_player_is_another_one_than_the_attacked() {
     );
     says(
         &taunt("DB$ LoseLife | LifeAmount$ 1 | Defined$ You & TriggeredAttackedTarget"),
-        &["PlayerRel::YouAndEventPlayer"],
+        &[
+            "target: PlayerRel::You }",
+            "target: PlayerRel::EventPlayer }",
+        ],
     );
     refused(&taunt(
         "DB$ Draw | NumCards$ 1 | Defined$ TriggeredPlayer | SubAbility$ Lose",

@@ -646,7 +646,7 @@ impl Tx<'_> {
         let Some(valid) = p.take("ValidObject") else {
             return self.deny("the first counters put on anything at all".to_string());
         };
-        let filter = if valid == "Card.Self" && p.peek("TriggerZones") == Some("Battlefield") {
+        let filter = if valid == "Card.Self" {
             "&Filter::This".to_string()
         } else {
             self.counters_put_on(&valid)?
