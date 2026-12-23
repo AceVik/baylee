@@ -155,6 +155,7 @@ impl Skip {
             | AwaitingOp::SearchLibraryEach(_)
             | AwaitingOp::SearchUpgrade { .. }
             | AwaitingOp::SearchGroup(_)
+            | AwaitingOp::SearchRevealed(_)
             | AwaitingOp::SearchLibrary { .. }
             | AwaitingOp::PutOntoBattlefield { .. }
             | AwaitingOp::ReturnChosenLinked { .. }

@@ -646,6 +646,7 @@ fn wave29c_pass2_unlocks() {
 }
 
 #[test]
+#[allow(clippy::too_many_lines)] // one script after the other
 fn wave29c_pass3_unlocks_and_refusals() {
     // 1. Chain of Silence & Chain of Vapor (--stubs): UnlessAI$ + non-You optional self-copy.
     let chain_silence = read_w29c(
