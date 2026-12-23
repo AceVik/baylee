@@ -30,7 +30,7 @@ LeaveHostingQuestion = “{ $name }”에서 나갈까요?
 LeaveHostingHint = 이 테이블의 호스트입니다. 가장 오래 앉아 있던 플레이어에게 호스트가 넘어가며, 다른 플레이어가 없으면 닫힙니다.
 # Arguments: name
 RemovePlayerQuestion = { $name } 님을 테이블에서 내보낼까요?
-RemovePlayerHint = 자리가 빕니다. 해당 플레이어에게 알려지며, 다시 앉을 수 있습니다.
+RemovePlayerHint = 자리가 비게 됩니다. 해당 플레이어에게 알려지며, 다시 앉을 수 있습니다.
 # Arguments: player
 RemovePlayerGone = { $player } 님은 더 이상 그 자리에 없습니다.
 # Arguments: table

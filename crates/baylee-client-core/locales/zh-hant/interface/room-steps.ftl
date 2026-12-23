@@ -47,7 +47,7 @@ RoomStepsRemoveNote = { $player } 會知道是你移出的，並可重新入座�
 # Arguments: player
 RoomStepsHost = { $player } 成為房主
 # Arguments: player
-RoomStepsHostNote = 之後只有 { $player } 能管理並歸還這個房間。
+RoomStepsHostNote = 之後只有 { $player } 能管理並交還這個房間。
 RoomStepsReady = 你已準備
 RoomStepsNotReady = 你未準備
 RoomStepsBegin = 開始遊戲

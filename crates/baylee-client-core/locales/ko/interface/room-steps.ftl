@@ -1,5 +1,5 @@
 RoomStepsHint = 테이블에서 바꿀 점을 말하세요. 모든 변경을 먼저 보고 직접 결정합니다. AI는 입력한 말과 자리 숫자를 받고, 이름은 직접 쓴 것만 받습니다.
-RoomStepsPrompt = 예: 두 팀을 번갈아 앉혀 줘
+RoomStepsPrompt = 예: 두 팀을 번갈아 앉혀 주세요
 RoomStepsMore = 무엇을 다르게 할까요?
 RoomStepsTitle = 제안
 RoomStepsGroupLeaves = 테이블에서 내보내기
@@ -104,7 +104,7 @@ RoomStepsAccept =
        *[other] 변경 { $count }개 수락
     }
 RoomStepsRefuse = 거절
-RoomStepsRefused = 거절했습니다. 바뀐 것은 없습니다. 무엇을 다르게 할지 말하세요.
+RoomStepsRefused = 거절했습니다. 변경된 것은 없습니다. 무엇을 다르게 할지 말하세요.
 RoomStepsChanged = 방이 바뀌었습니다. 표시된 줄을 다시 확인했습니다.
 # Arguments: piece
 RoomStepsUnsure = “{ $piece }”은(는) 여기서 여러 뜻이 될 수 있어 플레이어 이름으로 보지 않았습니다. 자리 번호로 말해 주세요.
@@ -139,15 +139,15 @@ RoomStepsOpen = 확인되지 않음: { $change }
 RoomStepsStopRefused = 방이 받아들이지 않았습니다.
 RoomStepsStopLost = 서버에 연결할 수 없었습니다. 이 변경은 이루어졌을 수도 있습니다.
 RoomStepsStopUnseen = 방에 아직 이 변경이 보이지 않습니다. 이루어졌을 수도 있습니다.
-RoomStepsStopChanged = 그사이 다른 사람이 방을 바꿨습니다.
+RoomStepsStopChanged = 그사이 다른 사람이 방을 변경했습니다.
 RoomStepsStopHost = 직접 멈췄습니다.
 # Arguments: control
 RoomStepsPassword = 비밀번호는 AI에 보내지 않습니다. “{ $control }”에서 설정하세요.
 RoomStepsTurns = 팀 번갈아 앉기
-RoomStepsTurnsWords = 팀을 번갈아 앉혀 줘
+RoomStepsTurnsWords = 팀을 번갈아 앉혀 주세요
 RoomStepsTeams = 두 팀
-RoomStepsTeamsWords = 두 팀을 만들어 번갈아 앉혀 줘
+RoomStepsTeamsWords = 두 팀을 만들어 번갈아 앉혀 주세요
 RoomStepsFill = AI로 채우기
-RoomStepsFillWords = 빈자리에 맞는 Deck을 가진 AI를 앉혀 줘
+RoomStepsFillWords = 빈자리에 맞는 Deck을 가진 AI를 앉혀 주세요
 RoomStepsQuick = 짧은 게임
 RoomStepsQuickWords = 생명점 30, 무료 Mulligan 1회로 시작
