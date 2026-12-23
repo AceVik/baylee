@@ -2007,6 +2007,15 @@ Ranked setup draws the starting seat from the game RNG. Leave the starting
 player unset and compare the resulting seat with the plan. Forcing even
 the expected seat would skip a draw and change the shuffle.
 
+With both `deck-lab` and `onnx`, `Admitted::deal` opens a recorded host
+session with the network seat open for external actions. It rejects prints
+without verified rules metadata, sets fair scouting and foresight, and
+checks the actual house profile and policy seed after naming the table.
+Keep the host and record private. Compare initial engine hashes across all
+four deals. These checks cover setup only. Before scoring, independently
+track the runtime settings, rejected actions and substitutions throughout
+play. A rejected simulation branch does not count as a rejected game action.
+
 Play both Sharp and Expert in each of Standard, Highlander and Commander
 under current ranked rules with fair scouting and foresight enabled. A
 table fixes the decks in seat order, shuffle, house seeds and starting seat.
