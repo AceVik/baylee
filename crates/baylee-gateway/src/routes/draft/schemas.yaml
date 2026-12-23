@@ -227,15 +227,16 @@ components:
       required: [rows]
       properties:
         rows:
-          description: Every chair, best first by matches won, share of played matches won and chair. Empty until all decks are registered.
+          description: Every chair, best first by matches won, then fewer lost, then drawn. A chair that has not played stands below every one that has. Empty until all decks are registered.
           type: array
           maxItems: 8
           items: { $ref: '#/components/schemas/DraftStanding' }
     DraftStanding:
       type: object
-      required: [seat, wins, losses, draws, matches]
+      required: [seat, place, wins, losses, draws, matches]
       properties:
         seat: { type: integer, minimum: 0, maximum: 7, description: Chair in DraftRoom.players. }
+        place: { type: integer, minimum: 1, maximum: 8, description: 'Equal results share a place and the next one is left out, as in 1, 2, 2, 4.' }
         wins: { type: integer, minimum: 0, maximum: 7 }
         losses: { type: integer, minimum: 0, maximum: 7 }
         draws: { type: integer, minimum: 0, maximum: 7 }
@@ -246,10 +247,11 @@ components:
           items: { $ref: '#/components/schemas/DraftMatch' }
     DraftMatch:
       type: object
-      required: [opponent, result]
+      required: [opponent, result, away]
       properties:
         opponent: { type: integer, minimum: 0, maximum: 7 }
         result: { type: string, enum: [Open, Running, Won, Lost, Drawn, Skipped], description: Skipped is a round that went on without this match. }
+        away: { type: boolean, description: This chair lost because its player was away from the match for ten minutes. }
     DraftView:
       type: object
       required: [seat, seats, round, rounds, pick, phase, ready, pack, pool, main, basics]

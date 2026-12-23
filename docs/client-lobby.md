@@ -225,7 +225,9 @@ before, and the page says so. Otherwise the suggested deck is played. The
 registered deck stays fixed for the round robin. Accept the current pairing to enter each duel. Reopen
 Draft on the same account to return to a pod. Closing the panel preserves
 the seat and timers. Confirming Leave gives up the seat. A gateway restart
-discards pods. See [draft lifetime and privacy](privacy.md) and
+ends every draft, and the page says that it is gone. In the standings equal
+results share a place. A match nobody has been at for ten minutes is lost for
+everybody missing. See [draft lifetime and privacy](privacy.md) and
 [commands and timeouts](protocol.md#booster-drafts).
 
 ## Tables and teams

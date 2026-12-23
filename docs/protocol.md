@@ -6390,8 +6390,12 @@ Both require the ordinary session bearer (including guests), check account
 standing and terms and return `Cache-Control: private, no-store`. The caller
 can belong to one draft at a time. A reconnect uses GET with the same account.
 The draft survives a dropped socket or a sign-in on another device. It lives
-in gateway memory for two hours while waiting or twelve hours from creation
-once started. A running duel follows the usual game recovery rules.
+in gateway memory only, for two hours while waiting or twelve hours from
+creation once started. **A gateway restart ends every draft**, with its packs,
+picks, decks and standings: `GET /lobby/draft` then has no `current`, and each
+command and the standings of the old `id` answer 404. A client that knew the
+draft and did not leave it tells its player that it is gone. A running duel
+follows the usual game recovery rules, but no longer counts for anything.
 
 The shared JSON records are in `baylee_cards::draft`. Commands use an
 externally tagged object, for example
@@ -6411,15 +6415,15 @@ or counted rows, 45 copies per seat minimum and 1,000 copies maximum.
 Both deal three boosters of 15 per seat. `Edition` takes `set` (DRK, FEM
 or CHAOS) and deals six boosters of eight per seat. `Booster` takes `set`
 and deals the boosters that set was sold in: three per seat, or six where a
-booster holds eight cards. The gateway refuses it with 400 unless every card
+booster holds fewer than twelve cards. The gateway refuses it with 400 unless every card
 those boosters can hold is playable in its build and not blocked. A gateway
 from before the list of sets below refuses `Booster` as an invalid request. The request limit is
 64 KiB. Up to 128 pods can be held concurrently. Each account can make 60
 requests in ten seconds. Creating a draft and launching a game each use the
 normal game allowance.
 
-`GET /lobby/draft/sets` lists every set with a booster, newest first
-(`DraftSets`): code, name, release day, the kind and size of its booster, what
+`GET /lobby/draft/sets` lists every set with a booster made for drafting,
+newest first (`DraftSets`): code, name, release day, the kind and size of its booster, what
 one booster holds, how many cards are `missing` in this gateway's build (the
 first 40 by name) and which cards are `replaced` because no table can play them
 as printed. A set without missing cards is opened with `Booster`, the others
@@ -6436,7 +6440,8 @@ order, and in `product` what the table opens. A cube's product names no card.
 Only a participant receives `current`, including `room` and `host`.
 After the deal, `current.view` carries only that chair's pack, pool and main
 deck beside the basic lands, progress and ready flags. No request chooses
-a chair or supplies a shuffle seed. Each pick allows 60 seconds and deck
+a chair or supplies a shuffle seed. Every round of packs has a seed of its own
+from the operating system, so a pack says nothing about those of later rounds. Each pick allows 60 seconds and deck
 construction 600. The next observation after expiry has the house answer
 outstanding decisions and gives a new step its full time. Unused picks form
 the sideboard. Only the five ordinary basic lands can be added freely.
@@ -6449,8 +6454,19 @@ first player may press Play again for a house substitute. Each pairing runs
 at most once. Once the first match has started, unclaimed pairings stop
 holding up the round after four minutes. All running games must finish before
 the next round. The last round ends with `done`.
-The standings order chairs by matches won, then by fewer lost, then by drawn,
-then by chair. A match is one game. `Drawn` also stands for a
+
+A missing player does not hold up a round. While the opponent is at the table
+the house sits in after the reconnect window and the match goes on to its end.
+A match nobody is at, which an engine would keep for a day, ends after ten
+minutes: everybody who has been away from it that long has lost it (`away` in
+the standings), a house opponent has won, and the gateway tells the engine
+`SeatDetached { left: true }` for them, which closes the game. The ten minutes
+count from the moment the seat's last socket went, or from the start of the
+game if none ever came, and coming back starts them anew.
+
+The standings order chairs by matches won, then by fewer lost, then by drawn.
+Equal results share a `place` (1, 2, 2, 4), and a chair that has not played
+stands below every one that has. A match is one game. `Drawn` also stands for a
 game that ended without the engine naming a winner. `Skipped` is a match the
 round went on without: two house players, or a pairing nobody claimed.
 

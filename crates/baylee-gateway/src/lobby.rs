@@ -90,6 +90,9 @@ pub struct LobbySeat {
     pub(crate) socket_pending: Option<uuid::Uuid>,
     /// Socket currently announced to the engine. Only this owner may detach it.
     pub(crate) socket_owner: Option<uuid::Uuid>,
+    /// When the last socket went, in seconds. `None` while one is there and
+    /// before the first.
+    pub(crate) socket_lost: Option<u64>,
     /// The authenticated engine confirmed this participation ended: loss,
     /// concession, or a house-held chair after every human stopped playing.
     /// A dropped connection alone never sets this.
@@ -208,6 +211,7 @@ impl LobbySeat {
             central_session: None,
             socket_pending: None,
             socket_owner: None,
+            socket_lost: None,
             participation_ended: false,
             deck_name: String::new(),
             deck: None,
@@ -219,6 +223,14 @@ impl LobbySeat {
             delegate: None,
             hosted: None,
         }
+    }
+
+    /// Since when nobody has been at this chair of a game that began at
+    /// `began`. `None` while its player is there.
+    pub(crate) fn away_since(&self, began: u64) -> Option<u64> {
+        self.socket_owner
+            .is_none()
+            .then(|| self.socket_lost.unwrap_or(began))
     }
 
     /// Every other source, including lab and previously assigned decks,
@@ -320,6 +332,7 @@ impl LobbySeat {
             central_session: None,
             socket_pending: None,
             socket_owner: None,
+            socket_lost: None,
             participation_ended: false,
             said_ready: false,
             ..self.clone()
@@ -1711,6 +1724,7 @@ mod tests {
             central_session: Some(vec![7; 32]),
             socket_pending: Some(uuid::Uuid::now_v7()),
             socket_owner: Some(uuid::Uuid::now_v7()),
+            socket_lost: Some(9),
             participation_ended: false,
             deck_name: "Deck".into(),
             deck: Some(deck()),
@@ -2332,6 +2346,7 @@ mod tests {
         assert_eq!(next.central_session, None);
         assert_eq!(next.socket_pending, None);
         assert_eq!(next.socket_owner, None);
+        assert_eq!(next.socket_lost, None);
         assert!(!next.said_ready);
 
         let mut without = next;
@@ -2339,6 +2354,7 @@ mod tests {
         without.central_session.clone_from(&seat.central_session);
         without.socket_pending = seat.socket_pending;
         without.socket_owner = seat.socket_owner;
+        without.socket_lost = seat.socket_lost;
         without.said_ready = seat.said_ready;
         assert_eq!(
             format!("{without:?}"),

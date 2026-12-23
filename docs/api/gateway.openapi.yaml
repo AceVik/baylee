@@ -3408,7 +3408,8 @@ paths:
       description: |-
         Returns `DraftLobby` with open rooms and the signed-in player's
         private draft table. Reconnecting with the same account recovers their pack,
-        pool, registration and current game.
+        pool, registration and current game. A gateway restart ends every draft: the
+        answer then has no `current`.
       operationId: list_drafts
       tags:
       - Lobby
@@ -3571,7 +3572,9 @@ paths:
       summary: Read the round robin of the caller's own draft
       description: |-
         Returns `DraftStandings` with every chair's match in every
-        round, best chair first. Older gateways have no such route.
+        round, best chair first; equal results share a place. A draft this gateway
+        no longer holds answers 404: it ended with a restart, or its time ran out.
+        Older gateways have no such route.
       operationId: standings
       tags:
       - Lobby
@@ -9714,6 +9717,7 @@ components:
       required:
       - opponent
       - result
+      - away
       properties:
         opponent:
           type: integer
@@ -9729,6 +9733,9 @@ components:
           - Drawn
           - Skipped
           description: Skipped is a round that went on without this match.
+        away:
+          type: boolean
+          description: This chair lost because its player was away from the match for ten minutes.
     DraftPackSlot:
       type: object
       required:
@@ -10040,6 +10047,7 @@ components:
       type: object
       required:
       - seat
+      - place
       - wins
       - losses
       - draws
@@ -10050,6 +10058,11 @@ components:
           minimum: 0
           maximum: 7
           description: Chair in DraftRoom.players.
+        place:
+          type: integer
+          minimum: 1
+          maximum: 8
+          description: Equal results share a place and the next one is left out, as in 1, 2, 2, 4.
         wins:
           type: integer
           minimum: 0
@@ -10075,8 +10088,9 @@ components:
       properties:
         rows:
           description: >-
-            Every chair, best first by matches won, share of played matches won and chair.
-            Empty until all decks are registered.
+            Every chair, best first by matches won, then fewer lost, then drawn. A chair
+            that has not played stands below every one that has. Empty until all decks are
+            registered.
           type: array
           maxItems: 8
           items:
