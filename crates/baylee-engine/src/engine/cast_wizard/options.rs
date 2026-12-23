@@ -580,7 +580,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     Some(CastModeKind::OptionalCost),
                     &[],
                 )
-                .is_some();
+                .is_some()
+                && self.way_beside_the_mana(
+                    player,
+                    card,
+                    face,
+                    CastModeKind::OptionalCost,
+                    &opt_preview,
+                );
             let flash_option = optional_flash_options
                 .iter()
                 .find(|choice| choice.mana_ready);
@@ -1431,6 +1438,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         &[],
                     )
                     .is_some()
+                    && self.way_beside_the_mana(
+                        player,
+                        card,
+                        face,
+                        CastModeKind::Modes(set),
+                        &modal_price(cost),
+                    )
                     && casting::mode_set_has_legal_targets(
                         &self.state,
                         &self.lookup,

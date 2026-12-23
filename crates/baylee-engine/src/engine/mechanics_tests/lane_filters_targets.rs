@@ -1,14 +1,20 @@
 //! Questions the lane "filters" found asked wrongly: one target of each
-//! opponent.
+//! opponent, and an optional clause about a card in exile.
 
 use super::*;
+use crate::event::Cause;
 use crate::object::Status;
 use baylee_cards_dsl::prelude::{loyalty, spell, triggered};
-use baylee_cards_dsl::{Filter, TargetSpec, Trigger};
+use baylee_cards_dsl::{
+    Condition, CounterKind, Filter, PlayerRel, TargetSpec, Trigger, TriggerZone,
+};
 
 const BEAR: u32 = 99_820;
 const SWEEP: u32 = 99_821;
 const RING: u32 = 99_822;
+const AXE: u32 = 99_823;
+const SLEEPER: u32 = 99_824;
+const ECHO: u32 = 99_825;
 const WALKER: u32 = 99_826;
 const HERALD: u32 = 99_827;
 
@@ -28,6 +34,32 @@ static HERALD_TAPS: &[AbilityDef] = &[triggered!(
     &[Effect::TapTarget],
     targets = Some(ONE_OF_EACH)
 )];
+static AXE_KILLS: &[AbilityDef] = &[free(
+    &[Effect::Destroy {
+        target: TargetSpec::Object(&Filter::CREATURE),
+        no_regen: false,
+    }],
+    Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE))),
+)];
+static THEIR_CARD: Filter = Filter::OwnedBy(PlayerRel::EachOpponent);
+static WAKES_SOONER: &[AbilityDef] = &[triggered!(
+    Trigger::PutIntoGraveyard {
+        origin: None,
+        filter: &THEIR_CARD
+    },
+    &[Effect::MayDo {
+        effects: &[Effect::RemoveCounterSelf {
+            kind: CounterKind::Time,
+            n: 1,
+        }],
+    }],
+    zone = TriggerZone::Exile,
+    condition = Some(Condition::SourceMatches(&Filter::Suspended))
+)];
+static ECHOES: &[AbilityDef] = &[spell!(
+    &[Effect::CopyTargetSpell { mods: &[] }],
+    targets = Some(TargetReq::one(TargetSpec::Spell(&Filter::Any)))
+)];
 
 fn cards() -> Vec<&'static CardDef> {
     let plain = |index, face, abilities| card(index, face, KeywordSet::EMPTY, abilities);
@@ -43,6 +75,9 @@ fn cards() -> Vec<&'static CardDef> {
             TAP_ONE_OF_EACH,
         ),
         plain(RING, face("Ring", "{0}", TypeSet::ARTIFACT), RING_TAPS),
+        plain(AXE, face("Axe", "{0}", TypeSet::ARTIFACT), AXE_KILLS),
+        plain(SLEEPER, creature_face("Sleeper", "{6}", 4, 4), WAKES_SOONER),
+        plain(ECHO, face("Echo", "{0}", TypeSet::INSTANT), ECHOES),
     ]
 }
 
@@ -218,4 +253,95 @@ fn an_opponent_may_be_left_out() {
         .filter(|&id| is_tapped(&engine, id))
         .collect();
     assert_eq!(tapped, theirs);
+}
+
+/// "You may remove a time counter from this card" is asked while the card is
+/// in exile, from rules revision 6 on, and only while a counter is there to
+/// be removed (CR 608.2d).
+#[test]
+fn an_optional_time_counter_is_removed_from_a_card_in_exile() {
+    for (seed, revision, counters) in [(825, 6, 2), (826, 6, 1), (827, 5, 2)] {
+        let mut engine = bench(
+            seed,
+            cards(),
+            [Seat::with(&[AXE, SLEEPER]), Seat::with(&[BEAR])],
+        );
+        engine.state.rules_revision = revision;
+        to_main(&mut engine, me());
+        let sleeper = the(&engine, ZoneLocation::Battlefield, SLEEPER);
+        let state = engine.dev_state_mut(me()).expect("dev commands");
+        state
+            .move_object(
+                sleeper,
+                ZoneLocation::Exile(me()),
+                ZonePosition::Top,
+                Cause::Effect,
+            )
+            .expect("exiled");
+        let object = state.object_mut(sleeper).expect("the card");
+        object.riders.push(crate::object::Rider::Suspend);
+        object.counters.add(CounterKind::Time, counters);
+        let left = |engine: &Bench| {
+            engine
+                .state()
+                .object(sleeper)
+                .map_or(0, |object| object.counters.get(CounterKind::Time))
+        };
+        let (axe, bear) = (
+            the(&engine, ZoneLocation::Battlefield, AXE),
+            the(&engine, ZoneLocation::Battlefield, BEAR),
+        );
+        activate(&mut engine, me(), axe, 0);
+        aim(&mut engine, &[bear]);
+        walk_until(&mut engine, |e| {
+            matches!(e.pending(), Pending::YesNo { .. })
+                || e.state().zones.stack_is_empty()
+                    && matches!(e.pending(), Pending::Priority { player, .. } if *player == me())
+        });
+        let is_asked = matches!(engine.pending(), Pending::YesNo { .. });
+        assert_eq!(is_asked, revision >= 6, "at {revision}");
+        if is_asked {
+            engine.apply(me(), PlayerAction::YesNo(true)).expect("yes");
+        }
+        assert_eq!(
+            left(&engine),
+            if is_asked { counters - 1 } else { counters },
+            "at {revision}"
+        );
+    }
+}
+
+/// "Whenever you play a card" is written as a cast of something that is not a
+/// token: a copy of a spell is no card either (CR 109.1), and the card is.
+#[test]
+fn a_copy_of_a_spell_is_not_a_card() {
+    let mut engine = bench(
+        828,
+        cards(),
+        [Seat::default().holding(&[SWEEP, ECHO]), Seat::with(&[BEAR])],
+    );
+    to_main(&mut engine, me());
+    let sweep = the(&engine, ZoneLocation::Hand(me()), SWEEP);
+    engine
+        .apply(me(), PlayerAction::CastSpell { card: sweep })
+        .expect("the spell can be cast");
+    aim(&mut engine, &[]);
+    let echo = the(&engine, ZoneLocation::Hand(me()), ECHO);
+    engine
+        .apply(me(), PlayerAction::CastSpell { card: echo })
+        .expect("the spell can be cast");
+    aim(&mut engine, &[sweep]);
+    walk_until(&mut engine, |e| {
+        objects(e, ZoneLocation::Stack, SWEEP).len() == 2
+            || !matches!(e.pending(), Pending::Priority { .. })
+    });
+    let spells = engine.state().zones.list(ZoneLocation::Stack).clone();
+    let is_card = |id: ObjectId| {
+        let object = engine.state().object(id).expect("on the stack");
+        let filter = Filter::Not(&Filter::IsToken);
+        crate::eval::matches(&filter, engine.state(), object, me(), id)
+    };
+    assert_eq!(spells.len(), 2);
+    assert!(is_card(sweep));
+    assert_eq!(spells.iter().filter(|&&id| is_card(id)).count(), 1);
 }

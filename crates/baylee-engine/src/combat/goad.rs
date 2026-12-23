@@ -187,14 +187,15 @@ pub(crate) fn is_goaded(state: &GameState, obj: &crate::object::GameObject) -> b
         .0
         .iter()
         .any(|entry| entry.creature == reference)
-        || state.effects.iter().any(|fx| {
-            fx.modifier == Modifier::Goaded
-                && if live {
-                    crate::effects::applies_to(state, fx, obj)
-                } else {
-                    crate::effects::applies_to_snapshot(state, fx, obj)
-                }
-        })
+        || (state.effects.may_goad()
+            && state.effects.iter().any(|fx| {
+                fx.modifier == Modifier::Goaded
+                    && if live {
+                        crate::effects::applies_to(state, fx, obj)
+                    } else {
+                        crate::effects::applies_to_snapshot(state, fx, obj)
+                    }
+            }))
 }
 
 /// Expires goad designations created by `player` (CR 701.15a) and prunes any

@@ -29,6 +29,9 @@ const BLANK: u32 = 99_783;
 const WALKER: u32 = 99_784;
 const TALLY: u32 = 99_785;
 const TROUPE: u32 = 99_786;
+const DRUM: u32 = 99_787;
+const ARBOR: u32 = 99_788;
+const CHORUS: u32 = 99_789;
 
 /// One life, or five "if this spell was cast using teamwork".
 static ONE_OR_FIVE: &[AbilityDef] = &[spell!(&[Effect::GainLife {
@@ -43,6 +46,10 @@ static FREELY: &[AlternativeCost] = &[AlternativeCost {
     condition: AltCondition::Always,
 }];
 static MAKES_GREEN: &[AbilityDef] = &[mana_ability!(&[Effect::mana(ManaColor::Green, 1)])];
+static TAPS_A_HELPER: &[AbilityDef] = &[mana_ability!(
+    cost!(TapSelf, TapOther(&Filter::YOUR_CREATURE)),
+    &[Effect::mana(ManaColor::Green, 1)]
+)];
 static WHEN_TAPPED: &[AbilityDef] = &[triggered!(
     Trigger::TappedForTeamwork(&Filter::This),
     &[Effect::GainLife {
@@ -95,6 +102,7 @@ const fn mode(gain: u32) -> SpellMode {
     }
 }
 
+#[allow(clippy::too_many_lines)] // One entry per made-up card.
 fn cards() -> Vec<&'static CardDef> {
     let plain = |index, face, abilities| card(index, face, KeywordSet::EMPTY, abilities);
     let instant = |name, mana| face(name, mana, TypeSet::INSTANT);
@@ -169,6 +177,25 @@ fn cards() -> Vec<&'static CardDef> {
                 &[creature::ELF, creature::SHAMAN],
             ),
             &[],
+        ),
+        plain(DRUM, face("Drum", "{1}", TypeSet::ARTIFACT), TAPS_A_HELPER),
+        plain(
+            ARBOR,
+            FaceDef {
+                types: TypeSet::LAND.union(TypeSet::CREATURE),
+                subtypes: &[baylee_core::generated::subtypes::land::FOREST],
+                ..creature_face("Arbor", "{0}", 3, 3)
+            },
+            &[],
+        ),
+        plain(
+            CHORUS,
+            FaceDef {
+                optional_cost: Some(cost!(Teamwork(3))),
+                convoke: true,
+                ..instant("Chorus", "{1}")
+            },
+            ONE_OR_FIVE,
         ),
         plain(
             TROUPE,
@@ -416,6 +443,117 @@ fn a_creature_named_for_teamwork_makes_no_mana_for_the_spell() {
             .expect("the window closes with the price made");
     }
     assert!(is_tapped(&engine, druid) && is_tapped(&engine, small));
+    settle(&mut engine, me());
+    assert_eq!(life(&engine, me()), before + 5);
+}
+
+/// The creatures and the mana are decided together: where every choice of
+/// creatures takes a mana source the spell needs, teamwork is not offered. It
+/// would be chosen, not be paid, and the cast be reversed.
+#[test]
+fn teamwork_is_offered_only_beside_the_mana() {
+    for (seed, mine, offered) in [
+        // Both druids reach 3, and then nothing makes {G}.
+        (783, vec![DRUID, DRUID], false),
+        (784, vec![DRUID, DRUID, ROCK], true),
+        (785, vec![DRUID, DRUID, SMALL], true),
+        // The drum needs a creature that is not named.
+        (786, vec![DRUM, BIG], false),
+        (787, vec![DRUM, BIG, SMALL], true),
+        (788, vec![ARBOR], false),
+        (789, vec![ARBOR, ARBOR], true),
+    ] {
+        let mut engine = board(seed, Seat::with(&mine).holding(&[PRICED]), Seat::default());
+        begin(&mut engine, PRICED);
+        assert_eq!(
+            ways(&engine).contains(&CastModeKind::OptionalCost),
+            offered,
+            "with {mine:?}: {:?}",
+            engine.pending()
+        );
+    }
+    // Mana that is there already needs no creature.
+    let mut engine = board(
+        790,
+        Seat::with(&[DRUID, DRUID, ROCK]).holding(&[PRICED]),
+        Seat::default(),
+    );
+    let rock = on_board(&engine, ROCK);
+    activate(&mut engine, me(), rock, 0);
+    begin(&mut engine, PRICED);
+    assert!(ways(&engine).contains(&CastModeKind::OptionalCost));
+}
+
+/// A creature named for teamwork helps no other permanent to make mana for
+/// the spell, and a creature land that is named is no mana source either.
+#[test]
+fn a_creature_named_for_teamwork_pays_for_no_other_source() {
+    let mut engine = board(
+        791,
+        Seat::with(&[DRUM, BIG, SMALL]).holding(&[PRICED]),
+        Seat::default(),
+    );
+    let [drum, big, small] = [DRUM, BIG, SMALL].map(|card| on_board(&engine, card));
+    let before = life(&engine, me());
+    begin(&mut engine, PRICED);
+    with_teamwork(&mut engine);
+    tap(&mut engine, &[big]).expect("power 3 is enough");
+    activate(&mut engine, me(), drum, 0);
+    let Pending::ChooseCards { options, .. } = engine.pending() else {
+        panic!("which creature helps, got {:?}", engine.pending());
+    };
+    assert_eq!(*options, [small], "the big one is spoken for");
+    tap(&mut engine, &[small]).expect("it helps");
+    if matches!(engine.pending(), Pending::Priority { .. }) && !is_tapped(&engine, big) {
+        engine
+            .apply(me(), PlayerAction::PassPriority)
+            .expect("the window closes with the price made");
+    }
+    settle(&mut engine, me());
+    assert_eq!(life(&engine, me()), before + 5);
+    assert!(is_tapped(&engine, big) && is_tapped(&engine, small));
+
+    let mut engine = board(
+        792,
+        Seat::with(&[ARBOR, ROCK]).holding(&[PRICED]),
+        Seat::default(),
+    );
+    let arbor = on_board(&engine, ARBOR);
+    assert!(offer(&engine).1.mana_abilities.contains(&arbor));
+    begin(&mut engine, PRICED);
+    with_teamwork(&mut engine);
+    tap(&mut engine, &[arbor]).expect("power 3 is enough");
+    let (_, legal) = offer(&engine);
+    assert_eq!(legal.mana_abilities, []);
+    assert_eq!(legal.abilities, [(on_board(&engine, ROCK), 0)]);
+}
+
+/// Convoke is asked first, and takes no creature the teamwork cost cannot do
+/// without: the answer is refused and the question stands.
+#[test]
+fn convoke_leaves_the_creatures_teamwork_needs() {
+    let mut engine = board(
+        793,
+        Seat::with(&[BIG, SMALL]).holding(&[CHORUS]),
+        Seat::default(),
+    );
+    let [big, small] = [BIG, SMALL].map(|card| on_board(&engine, card));
+    let before = life(&engine, me());
+    begin(&mut engine, CHORUS);
+    with_teamwork(&mut engine);
+    let convoke = |engine: &mut Bench, id| {
+        engine.apply(
+            me(),
+            PlayerAction::ChooseTargets {
+                objects: vec![id],
+                players: vec![],
+            },
+        )
+    };
+    convoke(&mut engine, big).expect_err("2 is left, and 3 is asked");
+    convoke(&mut engine, small).expect("3 is left");
+    assert_eq!(asked(&engine), [(big, 3)]);
+    tap(&mut engine, &[big]).expect("power 3 is enough");
     settle(&mut engine, me());
     assert_eq!(life(&engine, me()), before + 5);
 }

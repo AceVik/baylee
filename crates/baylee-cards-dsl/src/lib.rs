@@ -15,6 +15,7 @@ pub mod filter;
 mod lane_filters;
 pub mod mana_rule;
 pub mod manaread;
+mod per_player;
 pub mod special;
 pub mod static_ability;
 pub mod text;

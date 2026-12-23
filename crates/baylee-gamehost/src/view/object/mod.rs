@@ -392,6 +392,17 @@ fn linked_exile_of(
     }
 }
 
+/// Whether the card is shown as suspended (CR 702.62b).
+///
+/// `COMPAT(rules_revision 6)`: below it only a card its own suspend action had
+/// exiled was, and not one that prints suspend and was exiled with time
+/// counters by something else. The views of an old game stay what they were.
+fn shown_as_suspended(state: &GameState, obj: &GameObject) -> bool {
+    state.is_suspended(obj)
+        && (state.rules_revision >= 6
+            || obj.riders.contains(&baylee_engine::object::Rider::Suspend))
+}
+
 #[allow(clippy::too_many_lines)] // Single flat PublicObject projection literal.
 pub(super) fn public_object(
     board: &ViewBoard<'_>,
@@ -460,7 +471,7 @@ pub(super) fn public_object(
             .doors
             .is_room()
             .then(|| [obj.doors.is_unlocked(0), obj.doors.is_unlocked(1)]),
-        suspended: known && state.is_suspended(obj),
+        suspended: known && shown_as_suspended(state, obj),
         plotted: known
             && obj.zone == Zone::Exile
             && obj.riders.contains(&baylee_engine::object::Rider::Plotted),

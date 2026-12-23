@@ -885,6 +885,57 @@ fn teamwork_taps_the_creatures_with_nothing_left_to_do() {
     );
 }
 
+/// A creature that makes mana is not counted towards teamwork, however idle:
+/// the cast may need its mana, and one that cannot be paid is reversed and
+/// would be begun again. It is tapped only where nothing else reaches the
+/// total.
+#[test]
+fn teamwork_leaves_the_creatures_that_make_mana() {
+    use baylee_view::{Phase, Step};
+    let me = PlayerId::new(0);
+    let mut maker = permanent(obj(1), me, 3);
+    maker.granted_mana = Some(baylee_view::GrantedMana {
+        slot: 0,
+        colors: vec![baylee_core::mana::ManaColor::Green],
+        amount: 1,
+    });
+    let mut v = view(0, &[20, 20], vec![maker, permanent(obj(2), me, 2)]);
+    (v.active, v.phase, v.step) = (me, Phase::SecondMain, Step::Main);
+    let worth = |total| crate::teamwork::worth_paying(&v, me, total);
+    assert!(worth(2));
+    assert!(!worth(3), "only the creature that makes mana reaches it");
+    let tapped = |at_least| {
+        agent().act(
+            &v,
+            &Pending::ChooseCards {
+                player: me,
+                options: vec![obj(1), obj(2)],
+                min: 1,
+                max: 2,
+                prompt: ChoicePrompt::CostTap,
+                total: Some(baylee_engine::choice::CardTotal {
+                    of: baylee_engine::choice::Measure::Power,
+                    weights: vec![3, 2],
+                    at_least: Some(at_least),
+                    at_most: None,
+                }),
+            },
+        )
+    };
+    assert_eq!(
+        tapped(2),
+        PlayerAction::ChooseObjects {
+            objects: vec![obj(2)]
+        }
+    );
+    assert_eq!(
+        tapped(3),
+        PlayerAction::ChooseObjects {
+            objects: vec![obj(1)]
+        }
+    );
+}
+
 /// Every profile holds its blocks to the bounds the blockers question
 /// states, not only to the menace it reads off the view: an attacker the
 /// question bounds to three or more blockers is blocked by three or by none,

@@ -369,7 +369,7 @@ fn can_attack(o: &PublicObject) -> bool {
 }
 
 /// Whether `o` makes mana when tapped, so a tap of it is a mana spent.
-fn makes_mana(o: &PublicObject) -> bool {
+pub(crate) fn makes_mana(o: &PublicObject) -> bool {
     o.granted_mana.is_some()
         || baylee_client_core::manaplan::basic_land_color(&o.subtypes).is_some()
         || printed_list(o).iter().any(|a| {

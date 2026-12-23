@@ -3279,9 +3279,15 @@ fn may_clause_possible(state: &GameState, res: &Resolution, effects: &[Effect]) 
             ..,
         ] => subjects::source(state, res)
             .is_some_and(|source| subjects::on_battlefield(state, source)),
+        // "You may remove a time counter from this card" speaks of a card in
+        // exile. COMPAT(rules_revision 6): below it that was never asked.
         [Effect::RemoveCounterSelf { kind, n }, ..] => state.object(res.source).is_some_and(|o| {
-            o.zone == crate::zone::Zone::Battlefield
+            (o.zone == crate::zone::Zone::Battlefield
                 && !o.status.contains(crate::object::Status::PHASED_OUT)
+                || o.zone == crate::zone::Zone::Exile
+                    && state.rules_revision >= 6
+                    && subjects::source(state, res)
+                        .is_some_and(|source| subjects::is_current(state, source)))
                 && o.counters.get(*kind) >= *n
         }),
         [

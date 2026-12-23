@@ -721,7 +721,7 @@ fn matches_at(
         }
         Filter::CmcAtMost(n) => object.mana_value <= *n,
         Filter::CmcAtLeast(n) => object.mana_value >= *n,
-        Filter::EvenManaValue => object.mana_value % 2 == 0,
+        Filter::EvenManaValue => object.mana_value.is_multiple_of(2),
         // The view marks a suspended card in exile (CR 702.62b).
         Filter::Suspended => object.suspended,
         Filter::ManaCostIs(cost) => object.card.is_none_or(|card| {

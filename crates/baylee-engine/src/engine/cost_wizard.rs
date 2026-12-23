@@ -502,6 +502,18 @@ pub(crate) fn prune_incomplete_forage_graveyard(state: &GameState, listed: &mut 
     }
 }
 
+/// Whether `own` taps the source or takes it off the battlefield.
+pub(crate) const fn spends_itself(own: &CostPart) -> bool {
+    matches!(
+        own,
+        CostPart::TapSelf
+            | CostPart::ExertSelf
+            | CostPart::SacrificeSelf
+            | CostPart::ReturnSelfToHand
+            | CostPart::ExileSelf
+    )
+}
+
 /// Whether `own` pays with the source the way `part` would pay with a
 /// chosen object — the pairs [`menu`] keeps the source off.
 const fn spends_the_source_as(own: &CostPart, part: &CostPart) -> bool {

@@ -4,6 +4,9 @@
 //! The bonus costs no card and no mana, only what the tapped creatures would
 //! still have done before they untap. So the creatures that count are the idle
 //! ones: past the attack or block they could still make, or not needed for it.
+//! A creature that makes mana is none of them: its tap is mana, and the same
+//! cast may be waiting for it. A cast that named it and then cannot be paid is
+//! reversed as a whole (CR 734.1), and the seat would only begin it again.
 
 use baylee_cards_dsl::KeywordSet;
 use baylee_core::ids::{ObjectId, PlayerId};
@@ -46,7 +49,8 @@ fn in_danger(view: &PlayerView, player: PlayerId) -> bool {
     power.saturating_mul(2) >= life
 }
 
-/// Whether `player`'s idle untapped creatures reach a total power of `total`.
+/// Whether `player`'s idle untapped creatures reach a total power of `total`
+/// without one that makes mana.
 pub(crate) fn worth_paying(view: &PlayerView, player: PlayerId, total: u8) -> bool {
     view.battlefield_of(player)
         .filter(|object| {
@@ -54,6 +58,7 @@ pub(crate) fn worth_paying(view: &PlayerView, player: PlayerId, total: u8) -> bo
                 && !object.status.contains(baylee_view::ObjectStatus::TAPPED)
                 && !object.status.is_phased_out()
                 && idle(view, object)
+                && !crate::worth::makes_mana(object)
         })
         .map(|object| i32::from(object.power.unwrap_or(0)).max(0))
         .fold(0_i32, i32::saturating_add)
@@ -61,7 +66,8 @@ pub(crate) fn worth_paying(view: &PlayerView, player: PlayerId, total: u8) -> bo
 }
 
 /// The creatures to tap for a stated total power: the fewest idle ones that
-/// reach it. `None` where they do not, or the total counts something else.
+/// reach it, and where they do not, the fewest that make no mana. `None` where
+/// neither reaches it, or the total counts something else.
 pub(crate) fn idle_payers(
     view: &PlayerView,
     options: &[ObjectId],
@@ -72,19 +78,23 @@ pub(crate) fn idle_payers(
     if total.of != Measure::Power {
         return None;
     }
-    let (idle_options, weights): (Vec<ObjectId>, Vec<i32>) = options
-        .iter()
-        .zip(&total.weights)
-        .filter(|(id, _)| view.object(**id).is_some_and(|object| idle(view, object)))
-        .map(|(id, weight)| (*id, *weight))
-        .unzip();
-    crate::policy::reach_total(
-        &idle_options,
-        min,
-        max,
-        &CardTotal {
-            weights,
-            ..total.clone()
-        },
-    )
+    let spare = |object: &PublicObject| !crate::worth::makes_mana(object);
+    let among = |counts: &dyn Fn(&PublicObject) -> bool| {
+        let (options, weights): (Vec<ObjectId>, Vec<i32>) = options
+            .iter()
+            .zip(&total.weights)
+            .filter(|(id, _)| view.object(**id).is_some_and(counts))
+            .map(|(id, weight)| (*id, *weight))
+            .unzip();
+        crate::policy::reach_total(
+            &options,
+            min,
+            max,
+            &CardTotal {
+                weights,
+                ..total.clone()
+            },
+        )
+    };
+    among(&|object| spare(object) && idle(view, object)).or_else(|| among(&spare))
 }

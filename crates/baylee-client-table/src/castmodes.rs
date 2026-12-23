@@ -772,6 +772,20 @@ fn uses_self_identity(filter: &Filter) -> bool {
     }
 }
 
+/// Whether the untapped creatures the payer controls have this much power
+/// together.
+fn teamwork_payable(view: &PlayerView, total: u8) -> bool {
+    view.battlefield_of(resource_player(view))
+        .filter(|o| {
+            o.types.contains(baylee_core::types::TypeSet::CREATURE)
+                && !o.status.contains(baylee_view::ObjectStatus::TAPPED)
+                && !o.status.is_phased_out()
+        })
+        .map(|o| i32::from(o.power.unwrap_or(0)).max(0))
+        .fold(0_i32, i32::saturating_add)
+        >= i32::from(total)
+}
+
 /// Whether the non-mana parts of an alternative cost could be paid right now.
 ///
 /// `Engine::can_afford` is the function this mirrors, and it is a mirror
@@ -863,17 +877,7 @@ fn parts_payable(view: &PlayerView, card: ObjectId, parts: &[CostPart]) -> bool 
                     })
                 })
         }
-        CostPart::Teamwork(total) => {
-            view.battlefield_of(resource_player(view))
-                .filter(|o| {
-                    o.types.contains(baylee_core::types::TypeSet::CREATURE)
-                        && !o.status.contains(baylee_view::ObjectStatus::TAPPED)
-                        && !o.status.is_phased_out()
-                })
-                .map(|o| i32::from(o.power.unwrap_or(0)).max(0))
-                .fold(0_i32, i32::saturating_add)
-                >= i32::from(*total)
-        }
+        CostPart::Teamwork(total) => teamwork_payable(view, *total),
         CostPart::CollectEvidence(mv) => {
             let payer = resource_player(view);
             view.graveyards

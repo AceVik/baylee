@@ -20,6 +20,44 @@ pub(super) const fn asks_for_a_group(part: &CostPart) -> bool {
     matches!(part, CostPart::CollectEvidence(_) | CostPart::Teamwork(_))
 }
 
+/// Above this many choices of creatures an offer is made without a proof that
+/// it can be paid.
+const MOST_CHOICES: usize = 4096;
+
+/// What makes two creatures interchangeable for a teamwork cost.
+#[derive(PartialEq, Eq)]
+struct Kind {
+    power: u32,
+    /// The mana it would no longer make.
+    makes: Option<crate::engine::activation_reach::TapReach>,
+    /// Which of the sources that tap a creature beside themselves it can help.
+    helps: Vec<bool>,
+}
+
+/// The total power every teamwork cost of this cast asks for.
+fn teamwork_needed(face: &'static baylee_cards_dsl::FaceDef, choice: impl Into<CostChoice>) -> u32 {
+    wizard_cost_parts(face, choice)
+        .map(|part| match part {
+            CostPart::Teamwork(total) => u32::from(*total),
+            _ => 0,
+        })
+        .sum()
+}
+
+/// Whether something besides mana may pay for this spell, chosen later.
+fn pays_beside_mana(
+    state: &GameState,
+    player: PlayerId,
+    card: ObjectId,
+    face: &'static baylee_cards_dsl::FaceDef,
+    at: usize,
+) -> bool {
+    face.waterbend
+        || casting::has_delve(state, card, face, player, at)
+        || casting::has_convoke(state, card, face, player, at)
+        || casting::has_improvise_for(state, card, face, player, at)
+}
+
 impl CastWizard {
     /// Whether an earlier answer of this cast already spends `id`.
     fn spends(&self, id: ObjectId) -> bool {
@@ -91,10 +129,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             .collect()
     }
 
-    /// Takes the mana abilities that would tap a creature named for teamwork
-    /// off the mana offered while the cast is being paid (CR 601.2g). Such a
-    /// creature could make mana, and the cost it was named for could then not
-    /// be paid: the whole cast would be reversed (CR 734.1).
+    /// Takes the mana abilities that would spend a creature named for teamwork
+    /// off the mana offered while the cast is being paid (CR 601.2g): its own,
+    /// the land type's of a creature land among them, and one of another
+    /// permanent that only a named creature could help to pay (Springleaf
+    /// Drum). Such a creature could make mana, and the cost it was named for
+    /// could then not be paid: the whole cast would be reversed (CR 734.1).
+    ///
+    /// The granted special actions stay: life and mana pay for them.
     pub(in crate::engine) fn keep_teamwork_untapped(
         &self,
         wizard: &CastWizard,
@@ -108,14 +150,202 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             return;
         }
         let stays = |source: ObjectId, index: u32| {
-            !named.contains(&source) || self.reserved_by_cost(source, index) != source
+            let Some(
+                AbilityDef::Activated { cost, .. }
+                | AbilityDef::ModalActivated { cost, .. }
+                | AbilityDef::ActivatedConditional { cost, .. },
+            ) = self.activation_definition(source, index)
+            else {
+                return false;
+            };
+            let own = named.contains(&source) && cost.parts.iter().any(cost_wizard::spends_itself);
+            !own && self.payable_beside(wizard.player, source, cost.parts, &named)
         };
+        legal.mana_abilities.retain(|id| !named.contains(id));
         legal
             .abilities
             .retain(|&(source, index)| stays(source, index));
         legal
             .unpaid_abilities
             .retain(|&(source, index, _)| stays(source, index));
+    }
+
+    /// Whether the objects `parts` asks for are there without `named`.
+    fn payable_beside(
+        &self,
+        player: PlayerId,
+        source: ObjectId,
+        parts: &[CostPart],
+        named: &[ObjectId],
+    ) -> bool {
+        cost_wizard::asking_parts(parts).all(|part| {
+            let menu = cost_wizard::menu(&self.state, player, source, parts, part);
+            let left = menu.iter().filter(|id| !named.contains(id)).count();
+            if left == menu.len() {
+                return true;
+            }
+            let wanted = match part {
+                CostPart::TapN { count, .. } => usize::try_from(*count).unwrap_or(usize::MAX),
+                CostPart::TapX(_) | CostPart::SacrificeX(_) => 0,
+                _ => parts.iter().filter(|other| *other == part).count(),
+            };
+            left >= wanted
+        })
+    }
+
+    /// What `part` of an activation may be paid with ([`cost_wizard::menu`]),
+    /// without the creatures the cast this window pays for has named for its
+    /// teamwork cost.
+    pub(in crate::engine) fn cost_menu(
+        &self,
+        player: PlayerId,
+        source: ObjectId,
+        parts: &[CostPart],
+        part: &CostPart,
+    ) -> Vec<ObjectId> {
+        let mut menu = cost_wizard::menu(&self.state, player, source, parts, part);
+        if let Some(crate::engine::PaymentWindow {
+            suspended: crate::engine::PaymentContinuation::Miracle { wizard, .. },
+            ..
+        }) = &self.mana_window
+            && wizard.player == player
+            && !wizard.evidence_exiles.is_empty()
+        {
+            let named = self.named_for_teamwork(wizard);
+            menu.retain(|id| !named.contains(id));
+        }
+        menu
+    }
+
+    /// Whether creatures can be named for the teamwork cost of `paying` and
+    /// its mana still be made without them, both decided together: of two
+    /// Llanowar Elves and a Forest, teamwork 2 takes the mana of {1}{G}.
+    ///
+    /// Read as loosely as the mana is ([`super::super::activation_reach`]):
+    /// it refuses only what no choice of creatures could pay.
+    pub(super) fn teamwork_beside_the_mana(&self, paying: &CastWizard) -> bool {
+        let face = self.wizard_face(paying);
+        let needed = teamwork_needed(face, paying.cost_choice());
+        if needed == 0 {
+            return true;
+        }
+        let at = paying.face_index();
+        let (state, player, card) = (&self.state, paying.player, paying.card);
+        if paying.is_harmonize() || pays_beside_mana(state, player, card, face, at) {
+            return true;
+        }
+        let cost = wizard_total_cost(face, paying);
+        if self.wizard_pool_can_pay(paying, cost) {
+            return true;
+        }
+        let cost = self.north_star_payment(paying, cost);
+        let spend = spend_for(state, paying, face);
+        self.creatures_beside_mana(player, card, needed, &cost, spend, &|id| paying.spends(id))
+    }
+
+    /// [`Self::teamwork_beside_the_mana`] for a way of casting that is only
+    /// being offered: with the optional cost, or with the mode set whose price
+    /// teamwork is (`FaceDef::entwine`).
+    pub(super) fn way_beside_the_mana(
+        &self,
+        player: PlayerId,
+        card: ObjectId,
+        face: &'static baylee_cards_dsl::FaceDef,
+        way: CastModeKind,
+        cost: &ManaCost,
+    ) -> bool {
+        let needed = teamwork_needed(face, Some(way));
+        let spend = casting::SpendFor::Spell(card);
+        needed == 0
+            || pays_beside_mana(&self.state, player, card, face, 0)
+            || self.can_pay_mana(player, spend, cost)
+            || self.creatures_beside_mana(player, card, needed, cost, spend, &|_| false)
+    }
+
+    fn creatures_beside_mana(
+        &self,
+        player: PlayerId,
+        card: ObjectId,
+        needed: u32,
+        cost: &ManaCost,
+        spend: casting::SpendFor,
+        spent: &dyn Fn(ObjectId) -> bool,
+    ) -> bool {
+        let mut legal = self.compute_legal_for_mana(player);
+        self.narrow_to_mana(&mut legal);
+        let Some(mana) = self.cast_mana(player, card, spend, &legal) else {
+            return true;
+        };
+        let part = CostPart::Teamwork(0);
+        let payment = cost_wizard::PowerPayment::new(&self.state, card, &part);
+        let creatures: Vec<ObjectId> = cost_wizard::options(&self.state, player, card, &part)
+            .into_iter()
+            .filter(|&id| !spent(id) && payment.weight(id) > 0)
+            .collect();
+        let helpers: Vec<Vec<ObjectId>> = mana
+            .paired
+            .iter()
+            .map(|&(source, part)| {
+                let mut menu = cost_wizard::options(&self.state, player, source, part);
+                menu.retain(|&id| id != source);
+                menu
+            })
+            .collect();
+        // Creatures that count alike are interchangeable, so only how many of
+        // each kind are named matters: twenty Elves are twenty-one choices.
+        let mut kinds: Vec<(Kind, Vec<ObjectId>)> = Vec::new();
+        for id in creatures {
+            let kind = Kind {
+                power: u32::try_from(payment.weight(id)).unwrap_or(0),
+                makes: mana.taps.get(&id).copied(),
+                helps: helpers.iter().map(|menu| menu.contains(&id)).collect(),
+            };
+            match kinds.iter_mut().find(|(known, _)| *known == kind) {
+                Some((_, ids)) => ids.push(id),
+                None => kinds.push((kind, vec![id])),
+            }
+        }
+        let choices = kinds
+            .iter()
+            .fold(1_usize, |n, (_, ids)| n.saturating_mul(ids.len() + 1));
+        if choices > MOST_CHOICES {
+            return true;
+        }
+        (0..choices).any(|mut choice| {
+            let mut power = 0_u32;
+            let mut named: Vec<ObjectId> = Vec::new();
+            for (kind, ids) in &kinds {
+                let count = choice % (ids.len() + 1);
+                choice /= ids.len() + 1;
+                power = power.saturating_add(
+                    kind.power
+                        .saturating_mul(u32::try_from(count).unwrap_or(u32::MAX)),
+                );
+                named.extend(&ids[..count]);
+            }
+            power >= needed && {
+                let alone: Vec<ObjectId> = mana
+                    .paired
+                    .iter()
+                    .zip(&helpers)
+                    .filter(|(_, menu)| menu.iter().all(|id| named.contains(id)))
+                    .map(|(&(source, _), _)| source)
+                    .collect();
+                named.extend(alone);
+                mana.without(&named).pays(cost)
+            }
+        })
+    }
+
+    /// Whether the creatures `tapped` for convoke leave enough of them for
+    /// the teamwork cost of the same cast.
+    pub(in crate::engine) fn convoke_leaves_teamwork(
+        &self,
+        wizard: &CastWizard,
+        tapped: &[ObjectId],
+    ) -> bool {
+        let needed = teamwork_needed(self.wizard_face(wizard), wizard.cost_choice());
+        needed == 0 || teamwork_reachable(&self.state, wizard.player, wizard.card, needed, tapped)
     }
 
     /// Pays a teamwork cost with the creatures named for it (CR 601.2h).

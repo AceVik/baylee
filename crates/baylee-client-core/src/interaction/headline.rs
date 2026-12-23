@@ -120,6 +120,33 @@ impl Prompt {
         self.headline_naming_targets(lang, turn, statics, owing, name, &|_| None)
     }
 
+    /// The question for targets, with the one player it is about when it
+    /// comes once for each.
+    fn targets_headline(
+        &self,
+        lang: Lang,
+        statics: Option<&GameStatic>,
+        target_name: &dyn Fn(baylee_core::ids::DamageSourceRef) -> Option<String>,
+    ) -> String {
+        let Self::ChooseTargets {
+            reason,
+            min,
+            max,
+            whose,
+        } = self
+        else {
+            return String::new();
+        };
+        let question = targets_line(lang, reason, *min, *max, statics, target_name);
+        match whose {
+            Some(player) => {
+                let player = seat_name(lang, statics, *player);
+                Phrase::TargetForPlayer.fill(lang, &[&player, &question])
+            }
+            None => question,
+        }
+    }
+
     /// Names historical retargets only through an exact-incarnation callback.
     #[must_use]
     pub fn headline_naming_targets(
@@ -202,9 +229,7 @@ impl Prompt {
                 library,
                 ..
             } => choose_cards_line(lang, *reason, *min, *max, *library, statics, &name),
-            Self::ChooseTargets { reason, min, max } => {
-                targets_line(lang, reason, *min, *max, statics, target_name)
-            }
+            Self::ChooseTargets { .. } => self.targets_headline(lang, statics, target_name),
             // Landwalk choices may offer nonbasic land subtypes too. Keep
             // their question distinct from creature-type choices.
             Self::ChooseSubtype { options }

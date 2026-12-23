@@ -616,6 +616,7 @@ impl RuleHints {
     const LOSE_ABILITY: u32 = 1 << 24;
     const GRANT_ENCHANT: u32 = 1 << 25;
     const SET_NAME: u32 = 1 << 26;
+    const GOADED: u32 = 1 << 27;
 
     const fn contains(&self, bit: u32) -> bool {
         self.0 & bit != 0
@@ -742,6 +743,11 @@ impl EffectTable {
         self.hints.contains(RuleHints::GRANT_ENCHANT)
     }
 
+    /// Whether any effect in this game has said that creatures are goaded.
+    pub(crate) const fn may_goad(&self) -> bool {
+        self.hints.contains(RuleHints::GOADED)
+    }
+
     pub(crate) const fn may_set_name(&self) -> bool {
         self.hints.contains(RuleHints::SET_NAME)
     }
@@ -829,6 +835,8 @@ impl EffectTable {
             RuleHints::SET_NAME,
             matches!(fx.modifier, Modifier::SetName(_)),
         );
+        self.hints
+            .insert_if(RuleHints::GOADED, fx.modifier == Modifier::Goaded);
         self.hints.insert_if(
             RuleHints::GRANT_LINKED_EXILE,
             matches!(

@@ -353,6 +353,7 @@ fn prompts_that_are_not_indexed_choices_have_no_rows() {
                 min: 1,
                 max: 1,
                 reason: baylee_engine::choice::TargetPrompt::Targets,
+                whose: None,
             },
             Lang::En,
             None,
