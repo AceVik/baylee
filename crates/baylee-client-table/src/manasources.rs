@@ -1826,7 +1826,7 @@ pub fn offers(
             colors: source.colors,
             // One mana of a colour its land types give it, by CR 305.6 and by
             // nothing else: there is no card text to read and no amount to doubt.
-            fixed: true,
+            amount: Some(1),
         });
     }
     for &(id, index) in &legal.abilities {
@@ -1837,11 +1837,8 @@ pub fn offers(
             // A grant is on no card the permanent has, so there is no ability
             // to read: the host has already reduced it to colours *and* a
             // count, which is why a grant is always a number here.
-            Some(slot) => granted_source(view, object, slot).map(|source| {
-                // Fixed describes the known amount, not whether a color is chosen.
-                let fixed = true;
-                (source.colors, fixed)
-            }),
+            Some(slot) => granted_source(view, object, slot)
+                .map(|source| (source.colors, Some(source.amount))),
             None => match ability_at(view, object, index) {
                 Some(
                     AbilityDef::Activated {
@@ -1859,24 +1856,24 @@ pub fn offers(
                 ) if !cost.parts.iter().any(cost_part_needs_choice) => {
                     baylee_cards_dsl::mana_offer(cost, effects)
                         .and_then(|(source, amount)| {
-                            Some((
-                                produced_colors(view, object, index, source)?,
-                                amount.is_some(),
-                            ))
+                            Some((produced_colors(view, object, index, source)?, amount))
                         })
                         .or_else(|| {
-                            baylee_cards_dsl::mana_branched(cost, effects)?;
-                            Some((host_colors(view, object, index)?.to_vec(), true))
+                            let branched = baylee_cards_dsl::mana_branched(cost, effects)?;
+                            Some((
+                                host_colors(view, object, index)?.to_vec(),
+                                Some(branched.amount),
+                            ))
                         })
                 }
                 _ => None,
             },
         };
-        if let Some((colors, fixed)) = read.filter(|(colors, _)| !colors.is_empty()) {
+        if let Some((colors, amount)) = read.filter(|(colors, _)| !colors.is_empty()) {
             out.push(Offer {
                 tap: Tap::Ability(index),
                 colors,
-                fixed,
+                amount,
             });
         }
     }
@@ -1886,7 +1883,7 @@ pub fn offers(
 /// Whether one press of this tap pours a number this side of the wire can
 /// name.
 ///
-/// The `fixed` of [`offers`], asked of one tap and without a `LegalActions`
+/// Whether [`offers`] gives an amount, asked of one tap and without a `LegalActions`
 /// in hand — because its two callers ask *after* the pips are built: what
 /// prefix a bubble carries, and whether a written mana row opens a bubble of
 /// its own rather than being sent.
@@ -2946,7 +2943,7 @@ mod tests {
         let bubble = offers(&view, &legal, ObjectId::new(1, 0));
         assert_eq!(bubble.len(), 1);
         assert_eq!(bubble[0].colors, [ManaColor::White, ManaColor::Red]);
-        assert!(bubble[0].fixed, "one mana, whichever side runs");
+        assert_eq!(bubble[0].amount, Some(1), "one mana, whichever side runs");
     }
 
     /// Bloom Tender makes one of each colour the host names: a bundle, so a

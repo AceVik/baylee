@@ -251,6 +251,16 @@ impl Staging {
         }
     }
 
+    /// Rewrites the taps `to` names another action for: a granted ability
+    /// whose grantor left while an equal grant stays.
+    pub fn retap(&mut self, to: &impl Fn(ObjectId, Tap) -> Option<Tap>) {
+        for step in &mut self.steps {
+            if let Some(tap) = to(step.source, step.tap) {
+                step.tap = tap;
+            }
+        }
+    }
+
     /// Drops every staged tap the engine no longer offers, and says whether
     /// any went. A permanent that left, or was tapped by something else, is
     /// not a tap this payment can still make.
