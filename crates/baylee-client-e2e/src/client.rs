@@ -235,20 +235,23 @@ impl Client {
         );
         let config = dir.join("config");
         fs::create_dir_all(config.join("baylee"))?;
-        let mut settings = json!({
-            "lang": launch.lang,
-            "feedback_url": "",
-            "report_url": "",
-            "usage_count": false,
-            "gateways": [],
-        });
+        // A client started again keeps what it wrote itself, such as the
+        // guest it is at a gateway.
+        let kept = config.join("baylee/client-settings.json");
+        let mut settings = match fs::read(&kept) {
+            Ok(bytes) => serde_json::from_slice(&bytes).context("the client's own settings")?,
+            Err(_) => json!({
+                "lang": launch.lang,
+                "feedback_url": "",
+                "report_url": "",
+                "usage_count": false,
+                "gateways": [],
+            }),
+        };
         for (key, value) in &launch.settings {
             settings[key] = value.clone();
         }
-        fs::write(
-            config.join("baylee/client-settings.json"),
-            serde_json::to_vec_pretty(&settings)?,
-        )?;
+        fs::write(&kept, serde_json::to_vec_pretty(&settings)?)?;
         if !launch.preferences.is_empty() {
             fs::write(
                 config.join("baylee/preferences.json"),

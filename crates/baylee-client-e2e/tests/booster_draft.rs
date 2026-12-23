@@ -9,7 +9,7 @@
 //! ```
 use anyhow::Context as _;
 use baylee_client_e2e::{prelude::*, stack};
-use std::time::Duration;
+use std::{cell::RefCell, time::Duration};
 
 const PACK: &str = "Draft(Choose(";
 const HAND_IN: &str = "Build(SaveDeck)";
@@ -17,6 +17,9 @@ const HAND_IN: &str = "Build(SaveDeck)";
 const LAND: &str = "Build(AddFromPool(0, false))";
 /// The house answers at once; an engine that has to start takes longer.
 const SOON: Duration = Duration::from_mins(1);
+/// A round is over when its last match is, and the house plays whole games
+/// against itself.
+const THE_OTHERS: Duration = Duration::from_mins(8);
 /// What an answer of the gateway may take. The house takes a card for whoever
 /// let a minute go by, so a press that did nothing has to be seen before that.
 const AT_ONCE: Duration = Duration::from_secs(10);
@@ -35,6 +38,23 @@ fn mark(screen: &Screen) -> Option<String> {
     slot.rsplit_once('.').map(|(pack, _)| pack.to_owned())
 }
 
+/// How many cards the player has, as the page counts them.
+fn pool(screen: &Screen) -> Option<usize> {
+    let mut counts = screen.texts().filter_map(|t| t.strip_prefix("Pool · "));
+    counts.next()?.parse().ok()
+}
+
+/// The page once its controls hold still. A draft's clock runs in its text
+/// and its bar, so `Client::settled`, which compares every node, would wait
+/// for good.
+fn laid_out(client: &Client) -> Result<Screen> {
+    let last = RefCell::new(Vec::new());
+    client.wait_until("the page laid out", |s| {
+        let before = last.replace(s.controls().to_vec());
+        s.at_rest() && before == s.controls()
+    })
+}
+
 /// The round that waits for the player to sit down.
 fn play(screen: &Screen) -> Option<&str> {
     let mut names = screen.controls().iter().map(|c| c.press.as_str());
@@ -44,7 +64,7 @@ fn play(screen: &Screen) -> Option<&str> {
 /// Opens a draft of the newest set for `seats` and has the house fill it.
 fn open_a_draft(client: &mut Client, seats: usize) -> Result<()> {
     // Beside the painted home the door stands with all the tables.
-    if client.settled()?.control("Draft(Open)").is_none() {
+    if laid_out(client)?.control("Draft(Open)").is_none() {
         client.click(press("Play(AllTables)"))?;
         client.wait_until("the draft's door", |s| {
             s.at_rest() && s.control("Draft(Open)").is_some()
@@ -54,7 +74,7 @@ fn open_a_draft(client: &mut Client, seats: usize) -> Result<()> {
     client.wait_for("the sets of this gateway", SOON, |s| {
         s.control("Draft(Create)").is_some()
     })?;
-    client.settled()?;
+    laid_out(client)?;
     client.screenshot("door")?;
     let chairs = format!("Draft(Seats({seats}))");
     if client.screen()?.control(&chairs).is_some() {
@@ -64,7 +84,7 @@ fn open_a_draft(client: &mut Client, seats: usize) -> Result<()> {
     client.wait_for("the waiting draft", SOON, |s| {
         s.control("Draft(Start)").is_some()
     })?;
-    client.settled()?;
+    laid_out(client)?;
     client.screenshot("pod")?;
     client.click(press("Draft(Start)"))?;
     client.wait_for("the first pack", SOON, |s| !pack(s).is_empty())?;
@@ -72,7 +92,8 @@ fn open_a_draft(client: &mut Client, seats: usize) -> Result<()> {
 }
 
 /// Takes a card out of every pack, by the pointer and by the keyboard in
-/// turn, until the deck is to be built. `between` sees each new pack first.
+/// turn, until the deck is to be built. `between` sees each new pack first
+/// and may take its time: the house picks on for who is away.
 fn draft(
     client: &mut Client,
     mut between: impl FnMut(&mut Client, &str) -> Result<()>,
@@ -87,6 +108,9 @@ fn draft(
             return Ok(picks);
         };
         between(client, &now)?;
+        let screen = client.screen()?;
+        let now = mark(&screen).context("the pack is gone")?;
+        picks = pool(&screen).context("no count of the pool")?;
         if picks % 2 == 0 {
             let card = pack(&screen)[picks % pack(&screen).len()].to_owned();
             client.click(press(card))?;
@@ -100,10 +124,9 @@ fn draft(
             client.press("Enter")?;
         }
         picks += 1;
-        let pool = format!("Pool · {picks}");
         client
             .wait_for("the card in the pool", AT_ONCE, |s| {
-                s.control(HAND_IN).is_some() || s.texts().any(|text| text == pool)
+                s.control(HAND_IN).is_some() || pool(s) == Some(picks)
             })
             .with_context(|| format!("pick {now}"))?;
         client.screen()?.expect_not_shown("Picked for you")?;
@@ -121,7 +144,7 @@ fn hand_in(client: &mut Client) -> Result<()> {
     client.screenshot("ready")?;
     client.click(press("Shared(ConfirmDestructive)"))?;
     client.wait_for("the rounds", SOON, |s| play(s).is_some())?;
-    client.settled()?;
+    laid_out(client)?;
     client.screenshot("rounds")?;
     Ok(())
 }
@@ -130,10 +153,11 @@ fn hand_in(client: &mut Client) -> Result<()> {
 /// are conceded. Ends at the final table.
 fn matches(client: &mut Client, rounds: usize, mut to_the_end: bool) -> Result<()> {
     for round in 1..=rounds {
-        let screen = client
-            .wait_for("the next match", SOON * 2, |s| play(s).is_some())
+        // This round's own: the last one's button may stand for a moment yet.
+        let sit = format!("Draft(Play({round}))");
+        client
+            .wait_for("the next match", THE_OTHERS, |s| s.control(&sit).is_some())
             .with_context(|| format!("round {round} of {rounds}"))?;
-        let sit = play(&screen).unwrap_or_default().to_owned();
         client.click(press(sit))?;
         client.wait_for("the opening hand", SOON * 2, |s| {
             s.in_duel() && s.at_rest() && s.control("Keep").is_some()
@@ -145,22 +169,24 @@ fn matches(client: &mut Client, rounds: usize, mut to_the_end: bool) -> Result<(
         } else {
             client.press("K")?;
             client.wait_until("the hand kept", |s| s.control("Keep").is_none())?;
-            client.arm_concession()?;
-            client.click(text("Concede? Press again"))?;
+            client.concede()?;
         }
         client.wait_for("the result", SOON, |s| s.control("End(Leave)").is_some())?;
-        client.settled()?;
+        // The verdict settles over the last blow for a moment after its
+        // controls are there, and a press before it has is not taken.
+        std::thread::sleep(Duration::from_secs(4));
+        laid_out(client)?;
         client.click(press("End(Leave)"))?;
         client.wait_for("back at the draft", SOON, |s| {
             !s.in_duel() && (play(s).is_some() || s.shows("Round") || s.shows("Results"))
         })?;
-        client.settled()?;
+        laid_out(client)?;
         client.screenshot(&format!("after-round-{round}"))?;
     }
-    client.wait_for("the final table", SOON * 2, |s| {
+    client.wait_for("the final table", THE_OTHERS, |s| {
         s.control("Draft(Save)").is_some() && play(s).is_none()
     })?;
-    client.settled()?;
+    laid_out(client)?;
     client.screenshot("final")?;
     Ok(())
 }
@@ -176,19 +202,19 @@ fn a_booster_draft_is_played_from_the_door_to_the_final_table() {
         open_a_draft(client, 8)?;
         let picks = draft(client, |client, now| {
             if ["1.1", "1.8", "2.1", "3.5"].contains(&now) {
-                client.settled()?;
+                laid_out(client)?;
                 client.screenshot(&format!("pack-{now}"))?;
             }
             Ok(())
         })?;
         eprintln!("{picks} picks");
-        client.settled()?;
+        laid_out(client)?;
         client.screenshot("builder")?;
         // One of the lands goes in, and the count of the lands follows.
         client.click(press(LAND))?;
         client.wait_for("one card more", AT_ONCE, |s| s.shows("= 41 / 40"))?;
         client.click(press("Draft(SuggestLands)"))?;
-        client.settled()?;
+        laid_out(client)?;
         client.screenshot("builder-lands")?;
         hand_in(client)?;
         matches(client, 7, true)
@@ -204,16 +230,17 @@ fn a_reopened_client_finds_its_booster_draft_again() {
     let launch = stack::launch(&format!("http://127.0.0.1:{port}"));
     let come_back = |client: &mut Client, name: &str| -> Result<()> {
         client.restart(&launch)?;
-        client.wait_for("the lobby", SOON, |s| {
-            s.at_rest() && s.control("Draft(Open)").is_some()
-        })?;
-        client.settled()?;
+        client.enter_as_the_kept_guest()?;
+        // The bar under the header leads back; the lobby's own tile opens
+        // the same page, so the way is told by its word.
+        client.wait_for("the way back", SOON, |s| s.at_rest() && s.shows("Return"))?;
+        laid_out(client)?;
         client.screenshot(&format!("{name}-lobby"))?;
-        client.click(press("Draft(Open)"))?;
+        client.click(label("Return"))?;
         client.wait_for("the draft", SOON, |s| {
             !pack(s).is_empty() || s.control(HAND_IN).is_some()
         })?;
-        client.settled()?;
+        laid_out(client)?;
         client.screenshot(name)?;
         Ok(())
     };
@@ -224,19 +251,25 @@ fn a_reopened_client_finds_its_booster_draft_again() {
             if now != "2.3" {
                 return Ok(());
             }
-            let before = client.settled()?;
-            let cards = pack(&before).len();
+            // The round, the cards in the pack and those in the pool.
+            let count = |s: &Screen| {
+                let round = mark(s).and_then(|m| Some(m.split_once('.')?.0.to_owned()));
+                (round, pack(s).len(), pool(s).unwrap_or_default())
+            };
+            let before = count(&laid_out(client)?);
             come_back(client, "reopened-pack")?;
-            let after = client.screen()?;
+            let after = count(&client.screen()?);
+            // The clock ran on, and the house picked when it ran out: every
+            // card that is gone from the pack is in the pool.
             ensure!(
-                mark(&after).as_deref() == Some(now) && pack(&after).len() == cards,
-                "{now} with {cards} cards before, {:?} with {} after",
-                mark(&after),
-                pack(&after).len()
+                after.0 == before.0
+                    && after.1 <= before.1
+                    && after.1 + after.2 == before.1 + before.2,
+                "round, pack and pool: {before:?} before, {after:?} after"
             );
             Ok(())
         })?;
-        client.settled()?;
+        laid_out(client)?;
         // The house suggests forty; two lands more make the deck the player's.
         for cards in [41, 42] {
             client.click(press(LAND))?;

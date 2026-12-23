@@ -128,4 +128,25 @@ impl Client {
         self.wait_until("confirm", |s| s.shows("Concede? Press again"))?;
         Ok(())
     }
+
+    /// Gives the game up and waits for its result. The menu moves down when
+    /// a spell opens the stack above it, so a press can meet the place the
+    /// button just left; it is made again while the question still stands.
+    pub fn concede(&self) -> Result<()> {
+        self.arm_concession()?;
+        let over = |s: &Screen| s.control("End(Leave)").is_some();
+        for _ in 0..3 {
+            if self.screen()?.shows("Concede? Press again") {
+                self.click(text("Concede? Press again"))?;
+            }
+            if self
+                .wait_for("the result", Duration::from_secs(8), over)
+                .is_ok()
+            {
+                return Ok(());
+            }
+        }
+        self.wait_until("the result", over)?;
+        Ok(())
+    }
 }

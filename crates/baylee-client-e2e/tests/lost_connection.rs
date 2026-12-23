@@ -105,6 +105,7 @@ fn a_reopened_client_finds_its_game_again() {
         let hand = table.cards_in("hand").count();
         client.restart(&launch)?;
         client.screenshot("reopened")?;
+        client.enter_as_the_kept_guest()?;
         let found = client.wait_for("the way back", Duration::from_secs(60), |s| {
             s.in_duel() || s.control("Play(Return)").is_some()
         })?;

@@ -48,6 +48,26 @@ pub fn launch(origin: &str) -> Launch {
 impl Client {
     /// From the front door to the tables of the stack, as a guest called `name`.
     pub fn enter_as_a_guest(&self, name: &str) -> Result<()> {
+        self.press_the_guests_door()?;
+        self.wait_until("the guest form", |s| {
+            s.at_rest() && s.control("Shared(Focus(GuestName))").is_some()
+        })?;
+        self.type_text(name)?;
+        self.click(press("Front(Submit)"))?;
+        self.reach_the_lobby()?;
+        self.open_the_tables()?;
+        Ok(())
+    }
+
+    /// From the front door of a client that was started again back to the
+    /// stack, as the guest it kept: its door asks for no name. Ends in the
+    /// lobby, or in the game this guest still sits in.
+    pub fn enter_as_the_kept_guest(&self) -> Result<()> {
+        self.press_the_guests_door()?;
+        self.reach_the_lobby()
+    }
+
+    fn press_the_guests_door(&self) -> Result<()> {
         // Never a row the client lists by itself: this one is the stack's.
         for step in [
             "Front(WithoutAccount)",
@@ -57,17 +77,16 @@ impl Client {
             self.wait_until(step, |s| s.at_rest() && s.control(step).is_some())?;
             self.click(press(step))?;
         }
-        self.wait_until("the guest form", |s| {
-            s.at_rest() && s.control("Shared(Focus(GuestName))").is_some()
-        })?;
-        self.type_text(name)?;
-        self.click(press("Front(Submit)"))?;
+        Ok(())
+    }
+
+    fn reach_the_lobby(&self) -> Result<()> {
         self.wait_until("the gateway's lobby", |s| {
-            s.flag("/account/gateway_authenticated")
-                && !s.flag("/account/entrance_active")
-                && !s.flag("/account/journey_active")
+            s.in_duel()
+                || (s.flag("/account/gateway_authenticated")
+                    && !s.flag("/account/entrance_active")
+                    && !s.flag("/account/journey_active"))
         })?;
-        self.open_the_tables()?;
         Ok(())
     }
 }
