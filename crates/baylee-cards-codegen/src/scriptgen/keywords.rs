@@ -3748,6 +3748,7 @@ impl Tx<'_> {
             }
             'S' if self.is_ai_only_static(spec) => Some(()),
             'S' if Self::should_bypass_extra_static(spec) => self.static_ability(spec),
+            'S' if self.is_trigger_of_the_attachment(spec) => self.trigger_of_the_attachment(spec),
             'S' => match self.try_extra_static(spec) {
                 super::saga_ward_convoke::ExtraOutcome::Handled(res) => res,
                 super::saga_ward_convoke::ExtraOutcome::Pass => self.static_ability(spec),

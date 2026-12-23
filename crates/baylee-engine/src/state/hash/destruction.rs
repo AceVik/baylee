@@ -33,4 +33,13 @@ pub(super) fn hash_death(h: &mut Hasher, death: &crate::damage_history::DamageDe
         observer.text.hash(h);
         observer.times.hash(h);
     }
+    if !death.attached.is_empty() {
+        h.u16(1027);
+        for observer in &death.attached {
+            hash_object(h, &observer.object);
+            hash_characteristics(h, observer.object.characteristics());
+            observer.text.hash(h);
+            observer.times.hash(h);
+        }
+    }
 }

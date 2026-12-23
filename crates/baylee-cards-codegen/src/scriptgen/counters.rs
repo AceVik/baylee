@@ -146,6 +146,9 @@ impl Tx<'_> {
             {
                 Some("&Filter::Reference")
             }
+            "TriggeredAttackerLKICopy" | "TriggeredAttacker" if self.trigger_becomes_blocked => {
+                None
+            }
             "TriggeredAttackerLKICopy" | "TriggeredAttacker"
                 if matches!(
                     self.trigger_mode.as_deref(),

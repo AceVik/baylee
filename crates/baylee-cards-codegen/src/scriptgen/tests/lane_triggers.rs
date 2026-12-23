@@ -494,3 +494,39 @@ fn a_card_returned_to_your_hand_is_yours() {
         "Card.Self,Creature.Other"
     );
 }
+
+#[test]
+fn what_an_aura_does_not_grant_is_its_own() {
+    let aura = |oracle: &str, counter: &str| {
+        format!(
+            "Name:Test Embrace\nManaCost:2 B\nTypes:Enchantment Aura\nK:Enchant:Creature\n\
+             S:Mode$ Continuous | AffectedDefined$ Enchanted | Affected$ Creature | \
+             AddPower$ 1 | AddToughness$ 1 | AddTrigger$ Fed | AddSVar$ Feed\n\
+             SVar:Fed:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard | \
+             ValidCard$ Creature.DamagedBy | TriggerZones$ Battlefield | Execute$ Feed\n\
+             SVar:Feed:{counter}\n\
+             Oracle:{oracle}"
+        )
+    };
+    let counter = "DB$ PutCounter | Defined$ Self | CounterNum$ 1 | CounterType$ P1P1";
+    says(
+        &aura("Whenever that happens, it does this.", counter),
+        &[
+            "Modifier::ModifyPT(1, 1))",
+            "triggered!(Trigger::DiesAfterDamageByAttached(&Filter::CREATURE), \
+             &[Effect::AddCounterFilter { filter: &Filter::AttachedToBySource, \
+             kind: CounterKind::P1P1, amount: Amount::Fixed(1) }])",
+        ],
+    );
+    says(
+        &aura("Enchanted creature has \"it does this.\"", counter),
+        &[
+            "Modifier::GrantTriggeredDefinition(",
+            "Trigger::DiesAfterDamageByThis(",
+        ],
+    );
+    refused(&aura(
+        "Whenever that happens, it does this.",
+        "DB$ Draw | NumCards$ 1",
+    ));
+}

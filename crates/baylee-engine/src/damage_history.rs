@@ -49,6 +49,9 @@ pub struct DamageDeath {
     pub seq: u64,
     pub victim: GameObject,
     pub sources: Vec<DamageObserver>,
+    /// The Auras and Equipment on those sources that ask about it
+    /// (`Trigger::DiesAfterDamageByAttached`); empty in every other game.
+    pub attached: Vec<DamageObserver>,
 }
 
 /// A simultaneous move retains both public event data and rules lookback.
@@ -343,8 +346,49 @@ impl GameState {
         (!sources.is_empty()).then(|| DamageDeath {
             seq: 0,
             victim: victim.clone(),
+            attached: self.attached_death_observers(&sources, victim),
             sources,
         })
+    }
+
+    /// What is attached to one of `sources` and triggers as `victim` dies.
+    fn attached_death_observers(
+        &self,
+        sources: &[DamageObserver],
+        victim: &GameObject,
+    ) -> Vec<DamageObserver> {
+        self.battlefield_seen()
+            .filter_map(|id| self.object(id))
+            .filter(|it| {
+                it.attached_to
+                    .is_some_and(|host| sources.iter().any(|source| source.object.id == host))
+            })
+            .filter(|it| {
+                self.printed_ability_list(it.id).is_some_and(|list| {
+                    list.abilities.iter().any(|ability| {
+                        matches!(
+                            ability,
+                            AbilityDef::Triggered {
+                                trigger: Trigger::DiesAfterDamageByAttached(_),
+                                ..
+                            } | AbilityDef::ModalTriggered {
+                                trigger: Trigger::DiesAfterDamageByAttached(_),
+                                ..
+                            }
+                        )
+                    })
+                })
+            })
+            .map(|it| DamageObserver {
+                object: it.clone(),
+                grants: Vec::new(),
+                text: self.text_changes.get(DamageSourceRef {
+                    object: it.id,
+                    version: it.version,
+                }),
+                times: crate::trigger::times_triggered_for_dying_victim(self, it, victim),
+            })
+            .collect()
     }
 }
 
@@ -356,7 +400,7 @@ pub(crate) fn collect(
     out: &mut Vec<PendingTrigger>,
 ) {
     for death in state.damage_deaths.iter().filter(|d| d.seq > from_seq) {
-        for observer in &death.sources {
+        for observer in death.sources.iter().chain(&death.attached) {
             let source = &observer.object;
             let list = source.ability_list(lookup).with_base_text(observer.text);
             for (index, ability) in list.abilities.iter().enumerate() {
@@ -395,6 +439,8 @@ pub(crate) fn collect(
                         )
                     })
                     || !matches_death(trigger, state, death, source, context)
+                    || matches!(trigger, Trigger::DiesAfterDamageByAttached(_))
+                        != death.attached.iter().any(|it| std::ptr::eq(it, observer))
                 {
                     continue;
                 }
@@ -500,7 +546,9 @@ fn matches_death(
     source: &GameObject,
     context: RuleContext,
 ) -> bool {
-    let Trigger::DiesAfterDamageByThis(filter) = trigger else {
+    let (Trigger::DiesAfterDamageByThis(filter) | Trigger::DiesAfterDamageByAttached(filter)) =
+        trigger
+    else {
         return false;
     };
     crate::eval::matches_with_context(filter, state, &death.victim, source.controller, context)

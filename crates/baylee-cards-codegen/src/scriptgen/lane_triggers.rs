@@ -1066,6 +1066,56 @@ impl Tx<'_> {
         ));
         Some(())
     }
+
+    /// Whether a static of an Aura or Equipment gives the creature a trigger
+    /// the card does not say it has: what a permanent grants stands in
+    /// quotation marks, and without any the trigger is the attachment's own.
+    pub(super) fn is_trigger_of_the_attachment(&self, spec: &str) -> bool {
+        !self.oracle.contains('"')
+            && Params::parse(spec).is_some_and(|(mode, p)| {
+                mode == "Continuous"
+                    && p.has("AddTrigger")
+                    && matches!(p.peek("AffectedDefined"), Some("Enchanted" | "Equipped"))
+            })
+    }
+
+    /// That static without the trigger, and the trigger as the attachment's.
+    /// Of the triggers only "whenever a creature dealt damage by enchanted
+    /// creature this turn dies" is read, with a counter on that creature.
+    pub(super) fn trigger_of_the_attachment(&mut self, spec: &str) -> Option<()> {
+        let name = |key: &str| {
+            spec.split(" | ")
+                .find_map(|part| part.trim().strip_prefix(key))
+                .map(|value| value.trim().to_string())
+        };
+        let granted = name("AddTrigger$").and_then(|name| self.svars.get(name.as_str()).cloned());
+        let Some(granted) = granted else {
+            return self.deny("a trigger of its own with no `SVar`".to_string());
+        };
+        let rest: Vec<&str> = spec
+            .split(" | ")
+            .filter(|part| {
+                let part = part.trim();
+                !part.starts_with("AddTrigger$") && !part.starts_with("AddSVar$")
+            })
+            .collect();
+        self.static_ability(&rest.join(" | "))?;
+        let own = granted.replace(".DamagedBy |", ".DamagedBy Enchanted |");
+        self.trigger_mode = None;
+        self.on_printed_trigger = true;
+        self.triggered(&own)?;
+        let on_this = "&[Effect::AddCounter { kind: ";
+        let on_that = "&[Effect::AddCounterFilter { filter: &Filter::AttachedToBySource, kind: ";
+        let read = self.body.abilities.pop()?;
+        if !read.starts_with("triggered!(Trigger::DiesAfterDamageByAttached(")
+            || read.matches("Effect::").count() != 1
+            || !read.contains(on_this)
+        {
+            return self.deny("a trigger of its own of another form".to_string());
+        }
+        self.body.abilities.push(read.replace(on_this, on_that));
+        Some(())
+    }
 }
 
 /// "For each age counter on it" as a plain repetition, the form every finished

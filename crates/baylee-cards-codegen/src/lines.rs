@@ -642,7 +642,7 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         T::PutIntoGraveyard { .. } => &["graveyard from"],
         T::PhasesIn(_) => &["phases in", "phase in"],
         T::PhasesOut(_) | T::PhasesOutOrLeavesBattlefield(_) => &["phases out", "phase out"],
-        T::Dies(_) | T::DiesNotSacrificed(_) | T::DiesAfterDamageByThis(_) => &[
+        T::Dies(_) | T::DiesNotSacrificed(_) | T::DiesAfterDamageByThis(_) | T::DiesAfterDamageByAttached(_) => &[
             "die",
             "put into a graveyard",
             "put into your graveyard",

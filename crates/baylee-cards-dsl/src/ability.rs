@@ -2012,6 +2012,12 @@ pub enum Trigger {
         /// excess damage". `EventObject` is then none of them.
         together: bool,
     },
+    /// "Whenever a creature dealt damage by enchanted creature this turn
+    /// dies", an ability of the Aura or the Equipment itself. What dealt the
+    /// damage is asked of the creature it is attached to as the other dies,
+    /// whether or not it was attached then. `EventObject` is the one that
+    /// died.
+    DiesAfterDamageByAttached(&'static Filter),
 }
 
 /// How often [`Trigger::CardsMilled`] triggers for cards milled at once.

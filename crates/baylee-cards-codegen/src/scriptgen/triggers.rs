@@ -1929,6 +1929,16 @@ impl Tx<'_> {
         if origin == "Battlefield" && dest == "Graveyard" && valid == "Creature.DamagedBy" {
             return Some("Trigger::DiesAfterDamageByThis(&Filter::CREATURE)".to_string());
         }
+        if origin == "Battlefield"
+            && dest == "Graveyard"
+            && let Some(base) = valid
+                .strip_suffix(".DamagedBy Equipped")
+                .or_else(|| valid.strip_suffix(".DamagedBy Enchanted"))
+        {
+            let expr = self.filter_expr(base)?;
+            let filter = self.body.filter_static("TRIGGER", &expr);
+            return Some(format!("Trigger::DiesAfterDamageByAttached(&{filter})"));
+        }
         if origin == "Battlefield" && dest == "Graveyard" && valid.contains("DamagedBy") {
             let mut cleaned = Vec::new();
             let mut all_damaged = true;

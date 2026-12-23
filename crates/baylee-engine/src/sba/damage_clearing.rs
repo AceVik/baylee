@@ -428,6 +428,7 @@ mod tests {
             seq: 1,
             victim,
             sources: Vec::new(),
+            attached: Vec::new(),
         });
         assert_ne!(state.snapshot_hash(), original_hash);
         let before_damage_change = state.snapshot_hash();
