@@ -35,8 +35,8 @@ use baylee_core::ids::{CardIndex, Defender, ObjectId, PlayerId, SeatSet, Subtype
 use baylee_core::mana::ManaColor;
 use baylee_engine::choice::{
     AnswerFault, ArrangePlace, ArrangePrompt, BlockOption, CastModeDesc, ChoicePrompt,
-    DamageChoiceId, DamageEffectOption, DamagePartView, LegalActions, NumberPrompt, Pending,
-    PlayerAction, TargetPrompt, YesNoPrompt,
+    DamageChoiceId, DamageEffectOption, DamagePartView, LegalActions, Measure, NumberPrompt,
+    Pending, PlayerAction, TargetPrompt, YesNoPrompt,
 };
 use baylee_engine::win::{EndReason, GameResult, Victor};
 use baylee_view::{GameStatic, HouseAnswer, LossCause, PlayerView, SeatView};
@@ -237,6 +237,8 @@ pub enum Prompt {
         /// (Bribery), named by the line; `None` for the deciding player's
         /// own, and wherever [`Interaction::prompt_in`] was not asked.
         library: Option<PlayerId>,
+        /// The most the cards may add up to, and what those chosen so far do.
+        most: Option<(Measure, i32, i64)>,
     },
     /// Choose targets.
     ChooseTargets {
@@ -839,6 +841,17 @@ impl Interaction {
         self.pending_prompt()
     }
 
+    /// The upper bound of a choice of cards, and what those chosen so far add
+    /// up to.
+    fn total_so_far(&self) -> Option<(Measure, i32, i64)> {
+        let Pending::ChooseCards { options, total, .. } = &self.pending else {
+            return None;
+        };
+        let total = total.as_ref()?;
+        let chosen: Vec<ObjectId> = self.selected().collect();
+        Some((total.of, total.at_most?, total.sum(options, &chosen)))
+    }
+
     /// The active seat's decision, after waiting and text entry are resolved.
     fn pending_prompt(&self) -> Prompt {
         match &self.pending {
@@ -867,6 +880,7 @@ impl Interaction {
                 max: *max,
                 reason: *prompt,
                 library: None,
+                most: self.total_so_far(),
             },
             Pending::ChooseTargets {
                 min, max, reason, ..

@@ -238,3 +238,7 @@ CastEmerge = 現出
 CastFused = 融合
 CastMutate = 変容
 CastBestow = 授与
+
+ChosenManaValueOfMost = （マナ総量の合計：{ $chosen }／最大{ $most }）
+ChosenPowerOfMost = （パワーの合計：{ $chosen }／最大{ $most }）
+ChosenToughnessOfMost = （タフネスの合計：{ $chosen }／最大{ $most }）

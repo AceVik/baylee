@@ -376,3 +376,7 @@ CastEmerge = Появление
 CastFused = Слияние
 CastMutate = Мутация
 CastBestow = Дарование
+
+ChosenManaValueOfMost = (общая мана-ценность: { $chosen } из не более чем { $most })
+ChosenPowerOfMost = (общая сила: { $chosen } из не более чем { $most })
+ChosenToughnessOfMost = (общая выносливость: { $chosen } из не более чем { $most })

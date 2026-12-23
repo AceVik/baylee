@@ -22,6 +22,7 @@ use smallvec::SmallVec;
 
 mod after_entry;
 mod ask_players;
+mod asked_with;
 mod attachments;
 mod battle_defeat;
 mod behold;
@@ -69,6 +70,7 @@ mod draw_debts;
 mod equalize;
 pub(crate) mod exile_counters;
 mod explore;
+mod face_down;
 mod future_attacks;
 mod graveyard_choice;
 mod greatest_exchange;
@@ -3103,6 +3105,7 @@ pub(crate) fn commit_damage_rider(
 fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<Pending> {
     let before = subjects::before(state, res);
     let next_effect = state.effects.hashed_parts().2;
+    let (op, asked) = asked_with::unwrap(op);
     let op = res.text.effect_immediate(op);
     let pending = match op {
         Effect::SearchLibrary { .. }
@@ -3222,7 +3225,7 @@ fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<Pendi
             }
         }
     }
-    pending
+    asked_with::apply(state, res, pending, asked)
 }
 
 pub(super) fn soulbond_try_pair(

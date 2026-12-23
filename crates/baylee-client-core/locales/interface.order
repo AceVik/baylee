@@ -5100,3 +5100,6 @@ PlaneGrant
 PlaneSafe
 SecondFromTopOrBottom
 NounCardsToHandOf
+ChosenManaValueOfMost
+ChosenPowerOfMost
+ChosenToughnessOfMost

@@ -281,3 +281,35 @@ fn a_choice_of_one_moves_the_pick_to_the_newer_click() {
     assert_eq!(i.selected().collect::<Vec<_>>(), vec![obj(2)]);
     assert!(i.can_confirm());
 }
+
+/// "Any number of cards with total mana value 4 or less": the question says
+/// how far the cards chosen so far go, and one too many is not sent.
+#[test]
+fn a_total_with_an_upper_bound_is_said_and_kept() {
+    let mut i = interaction(Pending::ChooseCards {
+        player: me(),
+        options: vec![obj(1), obj(2), obj(3)],
+        min: 0,
+        max: 3,
+        prompt: ChoicePrompt::PutOntoBattlefield,
+        total: Some(baylee_engine::choice::CardTotal {
+            of: baylee_engine::choice::Measure::ManaValue,
+            weights: vec![3, 1, 2],
+            at_least: None,
+            at_most: Some(4),
+        }),
+    });
+    let says = |i: &Interaction| i.prompt().headline(Lang::En, Turn::Mine, None, false);
+    assert!(says(&i).ends_with("(total mana value: 0 of at most 4)"));
+    i.toggle(obj(1));
+    i.toggle(obj(2));
+    assert!(says(&i).ends_with("(total mana value: 4 of at most 4)"));
+    assert!(i.can_confirm());
+    i.toggle(obj(3));
+    assert_eq!(
+        i.answer_fault(),
+        Some(baylee_engine::choice::AnswerFault::TotalTooHigh)
+    );
+    assert!(says(&i).ends_with("(total mana value: 6 of at most 4)"));
+    assert!(!i.can_confirm());
+}

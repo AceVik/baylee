@@ -488,36 +488,64 @@ impl GameState {
 
     /// Manifests `id` under `controller`'s control as a face-down 2/2 colorless
     /// nameless creature permanent with no text or mana cost (CR 701.40a).
-    ///
-    /// If a rule or replacement prohibits the face-down permanent from entering
-    /// the battlefield, nothing happens and `id` stays in its current zone
-    /// unchanged (CR 701.40f).
     pub(crate) fn manifest_card(
         &mut self,
         controller: baylee_core::ids::PlayerId,
         id: ObjectId,
     ) -> bool {
+        self.put_face_down(
+            controller,
+            id,
+            baylee_cards_dsl::FaceDownAs::Manifested,
+            false,
+        )
+    }
+
+    /// Puts `id` onto the battlefield face down under `controller`'s control
+    /// with the characteristics `how` lists and no others (CR 708.2a).
+    ///
+    /// If a rule or replacement prohibits the face-down permanent from entering
+    /// the battlefield, nothing happens and `id` stays in its current zone
+    /// unchanged (CR 701.40f, 701.58f).
+    pub(crate) fn put_face_down(
+        &mut self,
+        controller: baylee_core::ids::PlayerId,
+        id: ObjectId,
+        how: baylee_cards_dsl::FaceDownAs,
+        tapped: bool,
+    ) -> bool {
+        use crate::object::Rider;
+        use baylee_cards_dsl::{FaceDownAs, FaceDownSpec};
         let Some(o) = self.object(id) else {
             return false;
         };
         if !o.is_card() {
             return false;
         }
+        let (form, marks): (FaceDownSpec, &[Rider]) = match how {
+            FaceDownAs::Manifested => (FaceDownSpec::DEFAULT, &[Rider::Manifested]),
+            FaceDownAs::Cloaked => (FaceDownSpec::DEFAULT, &[Rider::Manifested, Rider::Cloaked]),
+            FaceDownAs::Plain(form) => (form, &[Rider::PutFaceDown]),
+        };
         let prev_base = Arc::clone(&o.base);
         let prev_original_base = o.original_base.clone();
         let prev_status = o.status;
         let prev_controller = o.controller;
         let prev_kind = o.kind;
         let prev_face_index = o.face_index;
-        let had_manifested = o.riders.contains(&crate::object::Rider::Manifested);
+        let prev_riders = o.riders.clone();
         let nameless = self.names.intern("");
+        let subtypes = baylee_core::types::SubtypeSet::from_slice(form.subtypes);
+        let mana = crate::layers::basic_land_colors(&subtypes);
         if let Some(obj) = self.object_mut(id) {
             obj.original_base = prev_original_base
                 .clone()
                 .or_else(|| Some(Arc::clone(&prev_base)));
             obj.status.insert(crate::object::Status::FACE_DOWN);
-            if !had_manifested {
-                obj.riders.push(crate::object::Rider::Manifested);
+            for mark in marks {
+                if !obj.riders.contains(mark) {
+                    obj.riders.push(*mark);
+                }
             }
             obj.kind = ObjectKind::Permanent;
             obj.set_controller(controller);
@@ -526,19 +554,22 @@ impl GameState {
             c.name = nameless;
             c.mana_cost = baylee_core::mana::ManaCost::ZERO;
             c.colors = baylee_core::color::ColorSet::EMPTY;
-            c.types = baylee_core::types::TypeSet::CREATURE;
+            c.types = form.types;
             c.supertypes = baylee_core::types::SupertypeSet::EMPTY;
-            c.subtypes = baylee_core::types::SubtypeSet::EMPTY;
+            c.subtypes = subtypes;
             c.keywords = baylee_cards_dsl::KeywordSet::EMPTY;
-            c.power = Some(2);
-            c.toughness = Some(2);
+            c.power = form.power;
+            c.toughness = form.toughness;
             c.loyalty = None;
-            c.produced_colors = baylee_core::color::ColorSet::EMPTY;
+            c.produced_colors = mana;
             c.produced_colorless = false;
             c.produced_chosen = false;
             obj.cache.clear();
         }
         self.set_tapped(id, false);
+        if tapped {
+            self.restore_tapped(id, true);
+        }
         let moved = self.move_object(
             id,
             ZoneLocation::Battlefield,
@@ -556,10 +587,7 @@ impl GameState {
                 obj.set_controller(prev_controller);
                 obj.kind = prev_kind;
                 obj.face_index = prev_face_index;
-                if !had_manifested {
-                    obj.riders
-                        .retain(|r| *r != crate::object::Rider::Manifested);
-                }
+                obj.riders = prev_riders;
                 obj.cache.clear();
             }
             self.invalidate_projections();
@@ -870,6 +898,8 @@ impl GameState {
             !matches!(
                 r,
                 crate::object::Rider::Manifested
+                    | crate::object::Rider::Cloaked
+                    | crate::object::Rider::PutFaceDown
                     | crate::object::Rider::Masked
                     | crate::object::Rider::TurnedFaceDown
             )

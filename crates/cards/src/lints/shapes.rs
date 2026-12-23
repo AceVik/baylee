@@ -260,6 +260,26 @@ pub(super) fn asked_players_fault(effects: &'static [Effect]) -> Option<&'static
     (asked != kept).then_some("asks each player and forgets who said yes")
 }
 
+/// Why the terms of an `Effect::ChooseWith` could be lost, or [`None`] when
+/// they cannot: they hold for the first question its effect asks, so that
+/// question has to be the choice of cards.
+pub(super) fn choice_with_terms_fault(effects: &'static [Effect]) -> Option<&'static str> {
+    let (mut lost, mut seen) = (false, 0_usize);
+    Effect::walk(effects, &mut seen, &mut |effect| {
+        if let Effect::ChooseWith { effect, .. } = effect {
+            lost |= !matches!(
+                effect,
+                Effect::PeekAndReveal { .. }
+                    | Effect::ChooseCard { .. }
+                    | Effect::ChooseCardEx { .. }
+                    | Effect::SearchLibraryFor { .. }
+                    | Effect::SearchLibraryUpTo { .. }
+            );
+        }
+    });
+    lost.then_some("sets terms for a choice its effect does not ask at once")
+}
+
 /// How many reflexive triggers an effect list writes, at any depth.
 pub(super) fn reflexives_in(effects: &'static [Effect]) -> usize {
     let (mut found, mut seen) = (0_usize, 0_usize);

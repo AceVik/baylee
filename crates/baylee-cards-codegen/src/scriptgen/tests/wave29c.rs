@@ -732,8 +732,11 @@ fn wave29c_pass3_unlocks_and_refusals() {
         "{}",
         ripples.abilities[0]
     );
+}
 
-    // 5. Honest refusals:
+/// What the third pass leaves refused, and a stolen card nobody else sees.
+#[test]
+fn wave29c_pass3_refusals_and_a_stolen_card() {
     // - DelayTriggerRememberedController outside a delayed trigger must stay refused.
     assert!(refused_w29c(
         "Name:BadDelayedOwner\nManaCost:2\nTypes:Instant\n\

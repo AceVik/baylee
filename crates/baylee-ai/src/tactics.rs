@@ -10,6 +10,16 @@ use baylee_view::{CounterKind as ViewCounter, PlayerView, PublicObject, RulesFac
 
 use crate::HeuristicAgent;
 
+/// Which way an effect moves the counters of [`Meaning::clock`].
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum ClockMoves {
+    /// They are put on.
+    #[default]
+    On,
+    /// They are taken off, so what the clock is worth turns round.
+    Back,
+}
+
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Meaning {
     pub benefit: i32,
@@ -24,6 +34,8 @@ pub(crate) struct Meaning {
     /// `AddCounter` arm. Scored per candidate object by
     /// [`HeuristicAgent::clock_score`] instead of by `benefit`.
     pub clock: Option<CounterKind>,
+    /// Whether the counters of `clock` go on or come off.
+    pub clock_moves: ClockMoves,
     /// A +X/+Y or −X/−Y counter, kept **beside** its `benefit` rather than
     /// instead of it.
     ///
@@ -354,6 +366,14 @@ pub(crate) fn meaning(effects: &[Effect], x: u32) -> Meaning {
                 // means whatever that card says; there is no rule to read.
                 CounterKind::Bore | CounterKind::Defense | CounterKind::Custom(_) => {}
             },
+            Effect::RemoveCounters {
+                subject: baylee_cards_dsl::RemoveCounterSubject::Targets,
+                kind: Some(kind @ (CounterKind::Time | CounterKind::Lore)),
+                ..
+            } => {
+                m.clock = Some(*kind);
+                m.clock_moves = ClockMoves::Back;
+            }
             Effect::PutCounterChoice { choices, .. } => {
                 if m.benefit > 0 {
                     m.size_counter = choices
@@ -475,7 +495,10 @@ impl Meaning {
         // The first clock wins. A spell that both advances a Saga and delays
         // a suspended card prints two sentences and would need two target
         // choices; one effect list answering one prompt has one.
-        self.clock = self.clock.or(other.clock);
+        if self.clock.is_none() {
+            self.clock = other.clock;
+            self.clock_moves = other.clock_moves;
+        }
         self.size_counter = self.size_counter.or(other.size_counter);
     }
 }
@@ -752,7 +775,8 @@ impl HeuristicAgent {
                 }
             }
             CounterKind::Time => {
-                let suspended = abilities.any(|a| matches!(a, AbilityDef::Suspend { .. }));
+                let suspended =
+                    object.suspended || abilities.any(|a| matches!(a, AbilityDef::Suspend { .. }));
                 let left = on_it(ViewCounter::Time);
                 if !suspended || left == 0 {
                     return 0;
@@ -1157,7 +1181,12 @@ impl HeuristicAgent {
             .map(|id| {
                 let value = view.object(*id).map_or(0, |o| {
                     if let Some(kind) = m.clock {
-                        return self.clock_score(view, o, kind);
+                        let score = self.clock_score(view, o, kind);
+                        return if m.clock_moves == ClockMoves::Back {
+                            -score
+                        } else {
+                            score
+                        };
                     }
                     let friendly = !self.hostile(o.controller, view.seat);
                     let mut score = material(o);

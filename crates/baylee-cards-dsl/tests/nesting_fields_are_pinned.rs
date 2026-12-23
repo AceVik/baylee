@@ -125,7 +125,8 @@
 // AttachChosenThen (`then_if_attached`) and RelocateAttachment (`then_if_moved`) add 2 bodies.
 // Each conditional or turn-bound end step adds one effects slice.
 // MayDoElse (`then`, `otherwise`) adds two walker-tested bodies.
-const NESTING_FIELDS: usize = 149;
+// ChooseWith (`effect`) adds one walker-tested body.
+const NESTING_FIELDS: usize = 150;
 
 /// How many variants contain those fields.
 ///
@@ -227,7 +228,8 @@ const NESTING_FIELDS: usize = 149;
 /// `ExtraTurnWithEndStep` and `AtNextEndStepIfStillExiled` bring it to 129
 /// (`turn_bound_and_conditional_end_step_bodies_are_visited`).
 /// `MayDoElse` brings it to 130 (`both_optional_outcomes_are_visited`).
-const CARRYING_VARIANTS: usize = 130;
+/// `ChooseWith` brings it to 131 (`a_choice_held_to_terms_is_visited`).
+const CARRYING_VARIANTS: usize = 131;
 
 /// The floor under the reader itself.
 ///

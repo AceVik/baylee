@@ -238,3 +238,7 @@ CastEmerge = 출현
 CastFused = 융합
 CastMutate = 변용
 CastBestow = 수여
+
+ChosenManaValueOfMost = (총 마나 값: { $chosen } / 최대 { $most })
+ChosenPowerOfMost = (총 공격력: { $chosen } / 최대 { $most })
+ChosenToughnessOfMost = (총 방어력: { $chosen } / 최대 { $most })

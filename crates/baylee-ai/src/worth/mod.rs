@@ -720,6 +720,22 @@ impl HeuristicAgent {
                     ZoneRef::Graveyard,
                 )
             }
+            TargetSpec::CardInExile(filter) => {
+                matching(&mut view.exile.iter().flatten(), filter, ZoneRef::Exile)
+            }
+            TargetSpec::ObjectOrCardInExile(filter, card) => {
+                let mut aims = matching(
+                    &mut view.battlefield.iter().filter(|o| open(o)),
+                    filter,
+                    ZoneRef::Battlefield,
+                );
+                aims.extend(matching(
+                    &mut view.exile.iter().flatten(),
+                    card,
+                    ZoneRef::Exile,
+                ));
+                aims
+            }
             TargetSpec::Spell(filter) => matching(
                 &mut view
                     .stack
@@ -1206,7 +1222,8 @@ impl HeuristicAgent {
             | ZoneSel::HandOf(_)
             | ZoneSel::LibraryYou
             | ZoneSel::LibraryOf(_)
-            | ZoneSel::LinkedExile => return None,
+            | ZoneSel::LinkedExile
+            | ZoneSel::ExiledForThis => return None,
         };
         objects.into_iter().try_fold(0i64, |n, o| {
             Some(n + i64::from(self.filter_matches(filter, view, o, zone, Some(origin.id))?))
@@ -1272,7 +1289,8 @@ impl HeuristicAgent {
             | ZoneSel::HandOf(_)
             | ZoneSel::LibraryYou
             | ZoneSel::LibraryOf(_)
-            | ZoneSel::LinkedExile => return None,
+            | ZoneSel::LinkedExile
+            | ZoneSel::ExiledForThis => return None,
         };
         let mut values = std::collections::BTreeSet::<u32>::new();
         for o in objects {
@@ -3013,6 +3031,35 @@ impl HeuristicAgent {
                 }
             }
             Effect::ManifestDread => 260,
+            // Lane zones2.
+            Effect::PutFaceDown {
+                cards, under, how, ..
+            } => {
+                use baylee_cards_dsl::{FaceDownAs, FaceDownCards};
+                let each = match how {
+                    FaceDownAs::Manifested => 220,
+                    FaceDownAs::Cloaked => 260,
+                    FaceDownAs::Plain(form) => 100 + i64::from(form.power.unwrap_or(0).max(0)) * 60,
+                };
+                let n = match cards {
+                    FaceDownCards::Top { count: cards, .. } => count(*cards)?.max(0),
+                    // How many there are is known only once the effect is
+                    // under way; one is what most of them put there.
+                    FaceDownCards::Remembered | FaceDownCards::Of(_) => 1,
+                };
+                let all = n.saturating_mul(each);
+                match under {
+                    Some(who)
+                        if self
+                            .players(view, *who, aim)?
+                            .iter()
+                            .all(|p| self.hostile(*p, me)) =>
+                    {
+                        -all
+                    }
+                    _ => all,
+                }
+            }
             Effect::AwakenLand { count } => i64::from(*count) * 140 + 180,
             Effect::Cipher => 200,
             Effect::CipherCastEncoded => 280,

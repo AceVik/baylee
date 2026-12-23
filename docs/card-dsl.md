@@ -5171,6 +5171,21 @@ and puts the remaining looked-at card into their graveyard (CR 701.62a–b).
 revealing and leaving face down any manifested instant or sorcery card without
 firing `Trigger::TurnedFaceUp` (CR 701.40g).
 
+`Effect::PutFaceDown { cards, only, under, how, tapped }` is every other way a
+card comes onto the battlefield face down (CR 708.2a, 708.3). `cards` says
+which: `FaceDownCards::Top { library, count }` for the top cards of any
+player's library, `Remembered` for what the lines before remember, `Of(defined)`
+for the card that died, the ones just chosen or those exiled with the source.
+`only` is asked of the card itself, `under` is the player who gets it (`None`:
+each card's owner), and `how` is `FaceDownAs::Manifested`, `Cloaked`
+(CR 701.58a, a manifest with ward {2}) or `Plain(FaceDownSpec)` for "They're
+2/2 Cyberman artifact creatures": no ward, and turned up only by the card's own
+morph or disguise. Cards manifested or cloaked from a library go one at a time
+(CR 701.40e, 701.58e), all others together; one that can't enter stays where it
+is. Inside `Effect::CaptureAffected` the permanents are what it remembers. A
+card is chosen first, with `ChooseCardEx { movement: ChooseMove::None, then }`
+and `Of(DefinedObjects::Found)`.
+
 #### Draw identity and draw replacements
 
 `Effect::DrawThenDiscardDrawn { draw, discard }` completes replacement-aware
@@ -6229,6 +6244,9 @@ Each triggers once per keyword instance (`layers::keyword_instances`):
   - Voting (`CR 701.38a–d`): `Effect::Vote { options, outcome, secret }` (`VoteOption`, `VoteOutcome::{MajorityOrTied, AllWinners, PerOptionCount, RepeatPerVote}`, `Amount::VoteCount(idx)`, `CastModeKind::VoteOption(idx)`) and `Effect::VoteObjects { zone, filter, optional, secret, action, if_no_votes }` (`VoteObjectAction`) prompt voters in turn order starting with the resolving controller while honoring `Modifier::AdditionalVotes { count, optional }` (`CR 701.38c`).
   - Temporary & one-shot spell cost reductions (`CR 601.2f`, `CR 608.2h`): `Effect::ReduceNextSpellCost { who, filter, generic, mana, colored_only, next_only, duration }` evaluates `generic` on resolution and applies generic and/or colored reductions either until `who` finishes casting one matching spell (`next_only: true`) or across `duration` (`next_only: false`).
   - `Effect::SuspendCard { target, counters }` (`CR 702.62b`): time counters on a card in exile, and suspend if it has none; its owner's upkeeps count it down. `Effect::MayDoElse { then, otherwise }` is "you may …. If you don't, …": a no, and an option that cannot be carried out, run `otherwise` (*Black Widow*). `Effect::ExileUntilManaValue { library, at_least }` exiles from the top until the mana values of the cards exiled add up (*Tasha's Hideous Laughter*).
+  - Who picks, how many and held to what total: `Effect::ChooseWith { by, count, most, effect }` asks the choice of the one effect inside it on other terms. `by` is the player who chooses ("an opponent chooses one of them"), `count` is `ChosenCount::Of(amount)` for exactly that many (as many as there are, if fewer) or `ChosenCount::UpTo(amount)`, and `most` holds the chosen cards together to a total, `Some((ChosenTotal::ManaValue | ChosenTotal::Power, amount))` ("any number of creature cards with total mana value 6 or less"). A choice that breaks the total is refused, never cut down. The effect inside must ask for cards at once: the lint `choice_with_terms_fault` refuses the others.
+  - The card a cost exiled: `ZoneSel::ExiledForThis` holds the card exiled to pay for the resolving spell or ability ("copies of the exiled card"), wherever it has gone since, and nothing if none was. It answers during the resolution only: no amount and no trigger condition reads it.
+  - A card in exile as a target: `TargetSpec::CardInExile(&Filter)` for a face-up card whoever owns it, `TargetSpec::ObjectOrCardInExile(&permanent, &card)` for "target permanent or suspended card", each half with its own filter. `Filter::Suspended` is a card in exile with suspend, printed or gained, and a time counter (`CR 702.62b`); a time counter alone suspends nothing. `Effect::AddCounter` and `Effect::RemoveCounters` reach a card in exile, and the last time counter taken off by anything casts it. `RemoveCounterSubject::Event` is the object the loop or the choice around it is about: "from each suspended card" is `RepeatEachObject` over `ZoneSel::ExileAll` with it. From rules revision 6 on, `RemoveCounterSubject::Filter` with `Exact(n)` takes n from *each* of them, and what multiplies counters on permanents leaves exile alone.
   - `Effect::SearchAndReveal { library, graveyard, filter, count, distinct, reveal }` (`CR 701.23`) finds cards and leaves them where they are; the instructions after it, inside the same `Effect::CaptureAffected`, say what becomes of them and shuffle (`Effect::ShuffleLibrary`). With `ChooseCardEx { chooser: PlayerRel::Chosen, zone: Remembered, .. }` it is "target opponent chooses one of those cards" (*Intuition*, *Gifts Ungiven*, *Threats Undetected*), with `Effect::Play` of `PlaySource::Remembered` "you may cast that card" before the shuffle (*Sunforger*). `SearchCount::{UpTo, Of, Exactly}` tells "up to four", "three cards" and "exactly two or none" apart; `SearchDistinct` asks for different names or powers one card at a time.
   - `Effect::PutAllInLibrary { filter, top }` (`CR 401.4`) sweeps permanents onto one end of their owners' libraries, each owner ordering their own cards (*Terminus*, *Harmonic Convergence*).
   - Nested resolution plays (`CR 608.2g`): `Effect::Play { source, filter, controller, count, cost, cast_only, copy, exile_instead_of_graveyard, optional }` (`PlaySource`, `PlayCount`, `PlayCostMode`) offers matching cards (or copies) to `controller` mid-resolution via `EffectPlay`, recording played cards in `ThisWay` and resuming any trailing `Effect`s after the nested cast(s) complete.

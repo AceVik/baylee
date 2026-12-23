@@ -103,8 +103,10 @@ fn fitted(
             PlayerAction::ChooseObjects { objects },
         ) => match total {
             // A total is a sum of the chosen cards' weights, which a list cut
-            // to its counts does not keep: the fewest cards that reach it.
-            Some(total) => crate::policy::reach_total(options, *min, *max, total),
+            // to its counts does not keep: the fewest cards that reach it, or
+            // the most that stay under it.
+            Some(total) => crate::policy::within_total(view, options, *min, *max, total)
+                .or_else(|| crate::policy::reach_total(options, *min, *max, total)),
             None => Some(kept(objects, options, options, (*min, *max))),
         }
         .map(|objects| PlayerAction::ChooseObjects { objects }),

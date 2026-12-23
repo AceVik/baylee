@@ -964,6 +964,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         ),
         Filter::HasRampage
         | Filter::HasToxic
+        | Filter::Suspended
         | Filter::HasCumulativeUpkeep
         | Filter::HasManaAbility
         | Filter::HasNonManaActivatedAbility => {
@@ -1118,6 +1119,23 @@ fn replace_land_rules_text(c: &mut Characteristics, colors: baylee_core::color::
     c.produced_colors = colors;
     c.produced_colorless = false;
     c.produced_chosen = false;
+}
+
+/// The mana the basic land types among `subtypes` make (CR 305.6).
+pub(crate) fn basic_land_colors(subtypes: &SubtypeSet) -> baylee_core::color::ColorSet {
+    use baylee_core::generated::subtypes::land;
+    [
+        land::PLAINS,
+        land::ISLAND,
+        land::SWAMP,
+        land::MOUNTAIN,
+        land::FOREST,
+    ]
+    .into_iter()
+    .filter(|subtype| subtypes.contains(*subtype))
+    .fold(baylee_core::color::ColorSet::EMPTY, |all, subtype| {
+        all.union(basic_land_color(subtype))
+    })
 }
 
 /// The colour of mana a basic land type's ability makes (CR 305.6); none for

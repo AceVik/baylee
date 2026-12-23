@@ -190,6 +190,17 @@ pub(super) fn resume_continue(
     run(state, res)
 }
 
+/// Whether counters can come off it: a permanent, or a face-up card in exile
+/// ("target permanent or suspended card"), still the same object (CR 400.7).
+fn holds_counters(state: &GameState, reference: baylee_core::ids::DamageSourceRef) -> bool {
+    subjects::on_battlefield(state, reference)
+        || state.object(reference.object).is_some_and(|object| {
+            object.version == reference.version
+                && object.zone == crate::zone::Zone::Exile
+                && !object.status.contains(crate::object::Status::FACE_DOWN)
+        })
+}
+
 /// Target permanent or player losing counters in [`Effect::RemoveCounters`].
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum RemoveSubjectRef {
@@ -256,7 +267,7 @@ fn subject_counter_count(
 ) -> u16 {
     match subj {
         RemoveSubjectRef::Object(r) => {
-            if !subjects::on_battlefield(state, r) {
+            if !holds_counters(state, r) {
                 return 0;
             }
             state.object(r.object).map_or(0, |o| o.counters.get(kind))
@@ -281,7 +292,7 @@ fn subject_present_kinds(
 ) -> Vec<(baylee_cards_dsl::CounterKind, u16)> {
     match subj {
         RemoveSubjectRef::Object(r) => {
-            if !subjects::on_battlefield(state, r) {
+            if !holds_counters(state, r) {
                 return Vec::new();
             }
             present_with_counts(state, r.object)
@@ -314,7 +325,7 @@ fn remove_from_subject(
     }
     match subj {
         RemoveSubjectRef::Object(r) => {
-            if subjects::on_battlefield(state, r) {
+            if holds_counters(state, r) {
                 crate::replacement::remove_counters_by(
                     state,
                     r.object,
@@ -402,7 +413,7 @@ pub(super) fn start_generic(
         baylee_cards_dsl::RemoveCounterSubject::Targets => {
             for id in res.targets.clone() {
                 if let Some(r) =
-                    subjects::target(state, res, id).filter(|r| subjects::on_battlefield(state, *r))
+                    subjects::target(state, res, id).filter(|r| holds_counters(state, *r))
                 {
                     targets.push(RemoveSubjectRef::Object(r));
                 }
@@ -430,17 +441,22 @@ pub(super) fn start_generic(
                     object: host.id,
                     version: host.version,
                 };
-                if subjects::on_battlefield(state, r) {
+                if holds_counters(state, r) {
                     targets.push(RemoveSubjectRef::Object(r));
                 }
             }
         }
         baylee_cards_dsl::RemoveCounterSubject::Source => {
-            if let Some(r) =
-                subjects::source(state, res).filter(|r| subjects::on_battlefield(state, *r))
-            {
+            if let Some(r) = subjects::source(state, res).filter(|r| holds_counters(state, *r)) {
                 targets.push(RemoveSubjectRef::Object(r));
             }
+        }
+        baylee_cards_dsl::RemoveCounterSubject::Event => {
+            targets.extend(
+                subjects::event(state, res)
+                    .filter(|reference| holds_counters(state, *reference))
+                    .map(RemoveSubjectRef::Object),
+            );
         }
         baylee_cards_dsl::RemoveCounterSubject::Player(who) => {
             for p in players_of(who, state, you, res) {
@@ -464,6 +480,20 @@ pub(super) fn start_generic(
             }
         }
         baylee_cards_dsl::RemoveCounterSubject::Choice(_) => unreachable!("handled above"),
+    }
+    // "Remove two loyalty counters from each planeswalker" takes two from
+    // every one of them.
+    // COMPAT(rules_revision 6): below it the number was one budget for all of
+    // them together, and the player distributed it.
+    if state.rules_revision >= 6
+        && matches!(subject, baylee_cards_dsl::RemoveCounterSubject::Filter(_))
+        && let (EvaluatedRemoveCount::Exact(n), Some(kind)) = (evaluated, kind)
+    {
+        for subject in targets {
+            let taken = subject_counter_count(state, subject, kind).min(n);
+            remove_from_subject(state, res.controller, subject, kind, taken);
+        }
+        return None;
     }
     run_removal_on_subjects(state, res, targets, kind, evaluated)
 }
@@ -643,7 +673,7 @@ pub(super) fn resume_chosen_permanent(
         object: id,
         version: obj.version,
     };
-    if !subjects::on_battlefield(state, r) {
+    if !holds_counters(state, r) {
         return None;
     }
     run_removal_on_subjects(state, res, vec![RemoveSubjectRef::Object(r)], kind, count)

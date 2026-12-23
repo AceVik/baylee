@@ -16,6 +16,7 @@ mod amount;
 mod counters;
 mod division;
 mod entry;
+mod face_down;
 mod mana;
 mod play;
 mod search;
@@ -28,6 +29,7 @@ pub use amount::*;
 pub use counters::*;
 pub use division::*;
 pub use entry::*;
+pub use face_down::*;
 pub use mana::*;
 pub use play::*;
 pub use search::*;
@@ -6977,6 +6979,56 @@ pub enum Effect {
         /// On top, not on the bottom.
         top: bool,
     },
+    /// `effect`, whose choice of cards is made or bounded otherwise than the
+    /// effect says by itself: "an opponent chooses one of them", "any number
+    /// of nonland permanent cards with total mana value 4 or less". Only the
+    /// questions `effect` asks about cards change.
+    ChooseWith {
+        /// Who chooses; the controller where nobody is named.
+        by: PlayerRel,
+        /// How many, where the number is counted as the effect happens; the
+        /// effect's own numbers where it is not.
+        count: Option<ChosenCount>,
+        /// The most the cards chosen may add up to.
+        most: Option<(ChosenTotal, Amount)>,
+        /// What asks.
+        effect: &'static Effect,
+    },
+    /// Put cards onto the battlefield face down (CR 708.2a, 708.3): a cloak
+    /// (CR 701.58), a manifest of cards from anywhere (CR 701.40), or cards
+    /// that come face down without being either. A card that can't enter
+    /// that way stays where it is (CR 701.40f, 701.58f).
+    PutFaceDown {
+        /// Which cards.
+        cards: FaceDownCards,
+        /// What a card has to be to go: the card itself is asked, not what
+        /// it was as a permanent.
+        only: &'static Filter,
+        /// Under whose control; each card's owner where nobody is named.
+        under: Option<PlayerRel>,
+        /// What they are there.
+        how: FaceDownAs,
+        /// Whether they enter tapped.
+        tapped: bool,
+    },
+}
+
+/// How many cards are chosen in [`Effect::ChooseWith`].
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum ChosenCount {
+    /// "X cards": as many as there are when there are fewer.
+    Of(Amount),
+    /// "Up to X cards".
+    UpTo(Amount),
+}
+
+/// What the cards chosen in [`Effect::ChooseWith`] add up to.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum ChosenTotal {
+    /// Their mana values.
+    ManaValue,
+    /// Their powers.
+    Power,
 }
 
 /// How kept results of [`Effect::RollDiceEx`] combine before modifiers (`CR 706.2`, `CR 706.6`).
@@ -7208,6 +7260,10 @@ pub enum RemoveCounterSubject {
     Choice(&'static Filter),
     /// All battlefield permanents matching `Filter` (*Aether Snap*).
     Filter(&'static Filter),
+    // Lane zones2 (appended to preserve replay identities).
+    /// The object the event, the choice or the loop around it is about
+    /// ([`TargetSpec::EventObject`]): a permanent or a card in exile.
+    Event,
 }
 
 /// Quantity rule for [`Effect::RemoveCounters`].

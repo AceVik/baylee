@@ -470,8 +470,14 @@ impl Tx<'_> {
             if who == "PlayerRel::You" {
                 return self.deny("self random `Reveal` without `RememberRevealed$`".to_string());
             }
-            let reveal_eff =
-                format!("Effect::RevealRandomFromHand {{ who: {who}, count: {count} }}");
+            // "Look at a card at random in target player's hand": the same line
+            // for a card nobody else gets to see.
+            let verb = if self.zones2_looks_at_random() {
+                "LookAtRandomFromHand"
+            } else {
+                "RevealRandomFromHand"
+            };
+            let reveal_eff = format!("Effect::{verb} {{ who: {who}, count: {count} }}");
             chain.effects.push(match outer_cond {
                 Some(c) => format!(
                     "Effect::IfCondition {{ condition: {c}, then: &[{reveal_eff}], otherwise: &[] }}"
@@ -481,6 +487,9 @@ impl Tx<'_> {
             return self.chain_sub_ability(sub.map(str::to_string), chain);
         }
 
+        if self.zones2_looks_at_random() {
+            return self.deny("a private look whose card is spoken of".to_string());
+        }
         let Some(sub_name) = sub else {
             return self.deny("`Reveal` `RememberRevealed` with no `SubAbility$`".to_string());
         };

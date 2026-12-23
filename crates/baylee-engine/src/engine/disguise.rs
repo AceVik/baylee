@@ -247,8 +247,16 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             return;
         };
         o.status.remove(Status::FACE_DOWN);
-        o.riders
-            .retain(|r| !matches!(r, Rider::Manifested | Rider::Masked | Rider::TurnedFaceDown));
+        o.riders.retain(|r| {
+            !matches!(
+                r,
+                Rider::Manifested
+                    | Rider::Cloaked
+                    | Rider::PutFaceDown
+                    | Rider::Masked
+                    | Rider::TurnedFaceDown
+            )
+        });
         o.x_value = x;
         if let Some(base) = copied_base.or_else(|| o.original_base.take()) {
             o.base = base;

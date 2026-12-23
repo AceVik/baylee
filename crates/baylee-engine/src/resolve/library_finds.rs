@@ -44,9 +44,10 @@ pub(super) fn suspend(
             counters,
         );
     }
-    if let Some(object) = state.object_mut(card.object)
-        && !object.riders.contains(&Rider::Suspend)
-    {
+    let has_it = state
+        .object(card.object)
+        .is_some_and(|object| crate::eval::has_suspend(state, object));
+    if !has_it && let Some(object) = state.object_mut(card.object) {
         object.riders.push(Rider::Suspend);
     }
 }

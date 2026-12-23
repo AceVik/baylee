@@ -161,6 +161,26 @@ fn named_graveyard_options(
         .collect()
 }
 
+/// The face-up cards in exile that match `filter`, the owners in turn order.
+/// A card nobody may see has no characteristics to match (CR 406.3).
+fn exile_options(
+    filter: &'static baylee_cards_dsl::Filter,
+    state: &GameState,
+    you: PlayerId,
+    context: RuleContext,
+) -> Vec<ObjectId> {
+    living_players_in_turn_order(state)
+        .into_iter()
+        .flat_map(|owner| state.zones.list(ZoneLocation::Exile(owner)).iter().copied())
+        .filter(|id| {
+            state.object(*id).is_some_and(|object| {
+                !object.status.contains(crate::object::Status::FACE_DOWN)
+                    && matches_with_context(filter, state, object, you, context)
+            })
+        })
+        .collect()
+}
+
 /// [`TargetSpec::CardInGraveyardBelowValue`]'s options: the graveyard cards
 /// matching `filter` whose mana value is less than `limit`.
 fn graveyard_options_below(
@@ -504,6 +524,13 @@ pub fn choice_options_with_context(
             }));
             out.sort();
             out.dedup();
+            out
+        }
+        TargetSpec::CardInExile(filter) => exile_options(filter, state, you, context),
+        TargetSpec::ObjectOrCardInExile(permanent, card) => {
+            let mut out =
+                choice_options_with_context(&TargetSpec::Object(permanent), state, you, context);
+            out.extend(exile_options(card, state, you, context));
             out
         }
         TargetSpec::CardInFirstTargetsGraveyard(_) | TargetSpec::CardInGraveyardBelowEvent(..) => {

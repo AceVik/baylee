@@ -947,11 +947,13 @@ fn keeps_a_target(
         | TargetSpec::CardInPlayersGraveyard(..)
         | TargetSpec::CardInGraveyardBelowEvent(..)
         | TargetSpec::CardInGraveyardBelowValue(..)
+        | TargetSpec::CardInExile(_)
         | TargetSpec::ThisObject
         | TargetSpec::ObjectOfEachOpponent(_) => true,
         TargetSpec::Object(filter)
         | TargetSpec::StackOrBattlefield(filter)
-        | TargetSpec::ObjectOrCardInAnyGraveyard(filter) => {
+        | TargetSpec::ObjectOrCardInAnyGraveyard(filter)
+        | TargetSpec::ObjectOrCardInExile(filter, _) => {
             !shields_targets(view) && outside(filter, None)
         }
         TargetSpec::ObjectControlledBy(filter, player) => {

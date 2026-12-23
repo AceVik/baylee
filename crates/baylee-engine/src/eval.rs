@@ -875,6 +875,7 @@ pub(crate) fn matches_projected_with_choices(
                     .iter()
                     .any(|ability| matches!(ability, baylee_cards_dsl::AbilityDef::Toxic { .. }))
         }
+        Filter::Suspended => suspended(state, obj),
         Filter::BlockedThisTurn => state
             .per_turn
             .blocks
@@ -1748,6 +1749,24 @@ pub(crate) fn matches_for_x(
         }
         other => matches_with_context(other, state, obj, you, context),
     }
+}
+
+/// Whether this is a suspended card (CR 702.62b): in exile, with suspend and
+/// with a time counter on it. A face-down card has only what it gained.
+#[must_use]
+pub fn suspended(state: &GameState, object: &GameObject) -> bool {
+    object.zone == crate::zone::Zone::Exile
+        && object.counters.get(baylee_cards_dsl::CounterKind::Time) > 0
+        && has_suspend(state, object)
+}
+
+/// Whether this card has suspend, gained or printed (CR 702.62a).
+pub(crate) fn has_suspend(state: &GameState, object: &GameObject) -> bool {
+    object.riders.contains(&crate::object::Rider::Suspend)
+        || object
+            .printed_abilities(state.bases.as_ref())
+            .iter()
+            .any(|ability| matches!(ability, baylee_cards_dsl::AbilityDef::Suspend { .. }))
 }
 
 /// CR 700.9: a creature on the battlefield (or in battlefield-departure LKI,

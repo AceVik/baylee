@@ -81,6 +81,9 @@ impl Tx<'_> {
                 }
                 if matches!(defined.as_deref(), Some("ExiledWithSource" | "Imprinted")) {
                     "Effect::SetState { subject: StateSubject::LinkedExile, transition: StateTransition::TurnFaceUp, if_cant: &[] }".to_string()
+                } else if defined.as_deref() == Some("Remembered") && self.capture_scope.is_some() {
+                    // What the instruction before remembered, not what a search found.
+                    "Effect::SetState { subject: StateSubject::Remembered, transition: StateTransition::TurnFaceUp, if_cant: &[] }".to_string()
                 } else if matches!(defined.as_deref(), Some("Remembered")) {
                     "Effect::SetState { subject: StateSubject::Found, transition: StateTransition::TurnFaceUp, if_cant: &[] }".to_string()
                 } else if let Some(raw) = defined.as_deref().and_then(|d| d.strip_prefix("Valid "))
@@ -178,7 +181,7 @@ impl Tx<'_> {
         }
     }
 
-    fn parse_face_down_spec(&self, p: &mut Params) -> Option<String> {
+    pub(super) fn parse_face_down_spec(&self, p: &mut Params) -> Option<String> {
         let raw_types = p.take("FaceDownSetType");
         let raw_power = p.take("FaceDownPower");
         let raw_toughness = p.take("FaceDownToughness");

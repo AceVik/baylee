@@ -251,6 +251,7 @@ impl Tx<'_> {
         {
             return None;
         }
+        let lesser = self.zones2_only_if_lesser(step)?;
         // "Cast that card" is no choice, as long as it can be cast.
         let optional = step.take("Optional").as_deref() == Some("True");
         if optional != self.zones2_prints(&["you may cast"]) {
@@ -277,13 +278,49 @@ impl Tx<'_> {
             "Card" | "Card.nonLand" => "Card.nonLand".to_string(),
             other => other.to_string(),
         };
+        if lesser {
+            if cost != "PlayCostMode::WithoutPayingManaCost" {
+                return None;
+            }
+            cost = "PlayCostMode::WithoutPayingIfManaValueWithin(&Amount::SaturatingSub { \
+                    base: &Amount::EventManaValue, subtract: 1 })"
+                .to_string();
+        }
         let expr = self.filter_expr_in_zone(&valid, true)?;
         let filter = self.body.filter_static("AMONG", &expr);
-        Some(format!(
+        let play = format!(
             "Effect::Play {{ source: PlaySource::Remembered, filter: &{filter}, \
              controller: PlayerRel::You, count: {count}, cost: {cost}, cast_only: true, \
              copy: false, exile_instead_of_graveyard: false, optional: {optional} }}"
-        ))
+        );
+        // Nothing is less than nought.
+        Some(if lesser {
+            format!(
+                "Effect::IfCondition {{ condition: \
+                 Condition::AmountAtLeast(Amount::EventManaValue, 1), then: &[{play}], \
+                 otherwise: &[] }}"
+            )
+        } else {
+            play
+        })
+    }
+
+    /// "… if it's a spell with lesser mana value" than the one cast; whether
+    /// the line says so, `None` for another condition.
+    fn zones2_only_if_lesser(&self, step: &mut Params) -> Option<bool> {
+        if !step.has("ConditionCheckSVar") {
+            return Some(false);
+        }
+        let theirs = step.take("ConditionCheckSVar")?;
+        let its = step.take("ConditionSVarCompare")?;
+        (self.zones2_number_is(&theirs, &["TriggeredCard$CardManaCost"])
+            && self.zones2_number_is(its.strip_prefix("GT")?, &["Remembered$CardManaCost"])
+            && step.take("ConditionDefined")? == "Remembered"
+            && step.take("ConditionPresent")? == "Card.nonLand"
+            && step.take("ConditionCompare")? == "EQ1"
+            && step.take("ForgetRemembered")? == "True"
+            && self.zones2_prints(&["if it's a spell with lesser mana value"]))
+        .then_some(true)
     }
 
     /// "You may put a permanent card from among them onto the battlefield",
@@ -293,7 +330,9 @@ impl Tx<'_> {
             return None;
         }
         step.take("ForgetChanged");
-        if !matches!(step.take("Shuffle").as_deref(), None | Some("False")) {
+        if !matches!(step.take("Shuffle").as_deref(), None | Some("False"))
+            || !matches!(step.take("NoShuffle").as_deref(), None | Some("True"))
+        {
             return None;
         }
         // The one card revealed: "if it's a land card, you may …".
@@ -450,8 +489,8 @@ impl Tx<'_> {
              Filter::InZone(ZoneRef::Graveyard)])",
         );
         Some(vec![format!(
-            "Effect::CaptureAffected {{ first: &[Effect::Mill {{ amount: {count}, target: \
-             TargetSpec::Player(PlayerRel::EachPlayer) }}], then: &[Effect::ForEachPlayer {{ \
+            "Effect::CaptureAffected {{ first: &[Effect::Mill {{ amount: {count}, \
+             target: PlayerRel::EachPlayer }}], then: &[Effect::ForEachPlayer {{ \
              players: PlayerRel::EachPlayer, effects: &[Effect::Play {{ \
              source: PlaySource::Remembered, filter: &{filter}, controller: PlayerRel::You, \
              count: PlayCount::One, cost: PlayCostMode::WithoutPayingManaCost, cast_only: true, \
@@ -531,42 +570,6 @@ impl Tx<'_> {
              PlayerRel::EachOpponent, effects: &[Effect::CaptureAffected {{ first: &[{choice}], \
              then: &[Effect::GrantRememberedExilePermission {{ filter: &Filter::Any, \
              permission: {permission} }}] }}] }}] }}"
-        )])
-    }
-
-    /// "Reveal the top five cards of your library. Put a land card from among
-    /// them onto the battlefield tapped and the rest into your graveyard."
-    pub(super) fn zones2_dig_onto_battlefield(&mut self, p: &mut Params) -> Option<Vec<String>> {
-        if !matches!(p.take("Defined").as_deref(), None | Some("You"))
-            || p.take("DestinationZone")? != "Battlefield"
-            || p.take("DestinationZone2")? != "Graveyard"
-        {
-            return None;
-        }
-        let count = self.amount_or_count_ext(&p.take("DigNum")?)?;
-        // The script leaves the reveal out where the card prints it.
-        let public =
-            p.take("Reveal").as_deref() == Some("True") || self.zones2_prints(&["reveal the top "]);
-        let expr = self.filter_expr_in_zone(&p.take("ChangeValid")?, true)?;
-        let filter = self.body.filter_static("DIG", &expr);
-        let max = u8::try_from(self.plain_num(&p.take("ChangeNum")?)?)
-            .ok()
-            .filter(|n| *n > 0)?;
-        let optional = p.take("Optional").as_deref() == Some("True");
-        if optional != self.zones2_prints(&["you may put", "up to "]) {
-            return None;
-        }
-        let min = if optional { 0 } else { max };
-        let tapped = match p.take("Tapped").as_deref() {
-            None => false,
-            Some("True") => true,
-            Some(_) => return None,
-        };
-        Some(vec![format!(
-            "Effect::PeekAndReveal {{ library: PlayerRel::You, count: {count}, \
-             reveal_all: {public}, reveal_chosen: false, filter: &{filter}, min_pick: {min}, \
-             max_pick: {max}, picked: PeekPickDest::Battlefield {{ tapped: {tapped} }}, \
-             rest: PeekRestDest::Graveyard, if_picked: &[] }}"
         )])
     }
 

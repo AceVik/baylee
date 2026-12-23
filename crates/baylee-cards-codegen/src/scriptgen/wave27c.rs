@@ -369,6 +369,7 @@ impl Tx<'_> {
             "Reveal" => "RememberRevealed",
             "Tap" | "TapAll" => "RememberTapped",
             "Manifest" | "ManifestDread" => "RememberManifested",
+            "Cloak" => "RememberCloaked",
             "DealDamage" | "DamageAll" => "RememberDamaged",
             "PutCounter" => "RememberPut",
             "TargetOnly" => "RememberTargets",
@@ -446,6 +447,7 @@ impl Tx<'_> {
                 | "PutCounter"
                 | "Manifest"
                 | "ManifestDread"
+                | "Cloak"
                 | "DealDamage"
                 | "DamageAll"
                 | "Token"
@@ -499,7 +501,9 @@ impl Tx<'_> {
                         )
                     )
             }
-            "Manifest" | "ManifestDread" => matches!(p.peek("Amount"), None | Some("1")),
+            "Manifest" | "ManifestDread" | "Cloak" => {
+                matches!(p.peek("Amount"), None | Some("1"))
+            }
             "ChangeZone" => {
                 if flags.targets_here {
                     flags.single_target && chain.third_target.is_none()
@@ -1226,11 +1230,13 @@ impl Tx<'_> {
             probe.take("ChangeNum");
             probe.take("DestinationZone");
             probe.take("DestinationZone2");
-            let reveal_all = match probe.take("Reveal").as_deref() {
+            let revealed = match probe.take("Reveal").as_deref() {
                 None | Some("False") => false,
                 Some("True") => true,
                 Some(_) => return None,
             };
+            let reveal_all = revealed && !self.only_looks_at_the_top();
+            let reveal_chosen = revealed && !reveal_all;
             let count_raw = probe.take("DigNum")?;
             let count: u8 = count_raw.trim().parse().ok()?;
             let filter = match probe.take("ChangeValid") {
@@ -1246,7 +1252,7 @@ impl Tx<'_> {
             *p = probe;
             return Some(vec![format!(
                 "Effect::PeekAndReveal {{ library: PlayerRel::You, count: Amount::Fixed({count}), \
-                 reveal_all: {reveal_all}, reveal_chosen: false, filter: {filter}, \
+                 reveal_all: {reveal_all}, reveal_chosen: {reveal_chosen}, filter: {filter}, \
                  min_pick: 0, max_pick: {count}, picked: PeekPickDest::Hand, \
                  rest: PeekRestDest::Graveyard, if_picked: &[] }}"
             )]);

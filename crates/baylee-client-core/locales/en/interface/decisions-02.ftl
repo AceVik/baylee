@@ -557,3 +557,14 @@ CastMutate = Mutate
 
 # Bestow (CR 702.103), the keyword as the German printing names it
 CastBestow = Bestow
+
+# What the cards chosen so far add up to, after the question itself: "with
+# total mana value 4 or less".
+# Arguments: chosen, most
+ChosenManaValueOfMost = (total mana value: { $chosen } of at most { $most })
+
+# Arguments: chosen, most
+ChosenPowerOfMost = (total power: { $chosen } of at most { $most })
+
+# Arguments: chosen, most
+ChosenToughnessOfMost = (total toughness: { $chosen } of at most { $most })

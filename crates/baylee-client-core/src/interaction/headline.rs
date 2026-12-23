@@ -194,7 +194,14 @@ impl Prompt {
                 min,
                 max,
                 library,
-            } => choose_cards_line(lang, *reason, *min, *max, *library, statics, &name),
+                most,
+            } => {
+                let line = choose_cards_line(lang, *reason, *min, *max, *library, statics, &name);
+                match most {
+                    None => line,
+                    Some((of, most, chosen)) => most_line(lang, &line, *of, *most, *chosen),
+                }
+            }
             Self::ChooseTargets { reason, min, max } => {
                 targets_line(lang, reason, *min, *max, statics, target_name)
             }
@@ -248,6 +255,18 @@ impl Prompt {
             Self::GameOver => Phrase::TheGameIsOver.text(lang).to_string(),
         }
     }
+}
+
+/// "Choose any number of cards to put onto the battlefield. Total mana value:
+/// 3 of at most 4."
+fn most_line(lang: Lang, line: &str, of: Measure, most: i32, chosen: i64) -> String {
+    let phrase = match of {
+        Measure::ManaValue => Phrase::ChosenManaValueOfMost,
+        Measure::Power => Phrase::ChosenPowerOfMost,
+        Measure::Toughness => Phrase::ChosenToughnessOfMost,
+    };
+    let bound = phrase.fill(lang, &[&chosen.to_string(), &most.to_string()]);
+    format!("{line} {bound}")
 }
 
 /// The line a choice of cards gets: the few reasons whose line is no count

@@ -1432,6 +1432,14 @@ pub enum Rider {
     Solved,
     /// A synthetic miracle trigger or its copy (CR 702.94b).
     MiracleTrigger,
+    // Lane zones2 (appended to preserve replay identities).
+    /// Cloaked (CR 701.58a), beside [`Self::Manifested`], whose rules for
+    /// turning it up it shares: this one gives it ward {2}.
+    Cloaked,
+    /// Put onto the battlefield face down without a manifest or a cloak
+    /// (`Effect::PutFaceDown`): no ward, and turned up only by its own morph
+    /// or disguise.
+    PutFaceDown,
 }
 
 /// What ends an "exile … until …" (CR 610.3), as [`Rider::Linked`] carries
@@ -1620,7 +1628,9 @@ impl Rider {
             | Self::SecondChosenPlayer(_)
             | Self::SecretChosenPlayer { .. }
             | Self::SecretChosenNumber { .. }
-            | Self::UsedChosenNumbers(_) => false,
+            | Self::UsedChosenNumbers(_)
+            | Self::Cloaked
+            | Self::PutFaceDown => false,
         }
     }
 }
@@ -2923,7 +2933,11 @@ impl GameObject {
                 .is_some_and(|f| {
                     (f.morph.is_some() || f.megamorph.is_some()) && f.disguise.is_none()
                 });
+            if self.riders.contains(&Rider::Cloaked) && self.zone == Zone::Battlefield {
+                return AbilityDefs::Static(crate::engine::disguise::WARD);
+            }
             return if self.zone == Zone::Exile
+                || self.riders.contains(&Rider::PutFaceDown)
                 || self.riders.contains(&Rider::Masked)
                 || self.riders.contains(&Rider::Manifested)
                 || self.riders.contains(&Rider::TurnedFaceDown)

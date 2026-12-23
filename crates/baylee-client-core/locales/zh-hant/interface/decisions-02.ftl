@@ -238,3 +238,7 @@ CastEmerge = 浮現
 CastFused = 熔合
 CastMutate = 變容
 CastBestow = 授禮
+
+ChosenManaValueOfMost = （總魔法力值：{ $chosen }，至多 { $most }）
+ChosenPowerOfMost = （總力量：{ $chosen }，至多 { $most }）
+ChosenToughnessOfMost = （總防禦力：{ $chosen }，至多 { $most }）

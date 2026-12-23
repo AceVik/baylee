@@ -1080,6 +1080,7 @@ impl Effect {
             }
             | Effect::SacrificeAndIf { effect, .. }
             | Effect::MayPayEnergyOr { effect, .. }
+            | Effect::ChooseWith { effect, .. }
             | Effect::PlayerMayPayLifeOr { effect, .. }
             | Effect::PlayerMayPayCostThen { player: _, cost: _, effect }
             | Effect::PlayerMayPayCostOr {
@@ -1589,6 +1590,7 @@ impl Effect {
             | Effect::ExertSource
             | Effect::ManifestTop { .. }
             | Effect::ManifestDread
+            | Effect::PutFaceDown { .. }
             | Effect::TurnFaceUp { .. }
             | Effect::Bolster(_)
             | Effect::Plot { .. }

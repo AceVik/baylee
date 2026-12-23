@@ -1107,7 +1107,9 @@ impl GameState {
             }
             obj.riders.retain(|rider| match rider {
                 crate::object::Rider::Uncounterable => to.zone() == Zone::Stack,
-                crate::object::Rider::Manifested => to.zone() == Zone::Battlefield,
+                crate::object::Rider::Manifested
+                | crate::object::Rider::Cloaked
+                | crate::object::Rider::PutFaceDown => to.zone() == Zone::Battlefield,
                 crate::object::Rider::OncePerPermanentUsedMask { .. } => false,
                 // Foretell lasts for as long as the card remains exiled
                 // (CR 702.143a); a move from exile to exile does not end
@@ -1187,7 +1189,8 @@ impl GameState {
             if obj.card.is_some()
                 && !(to.zone() == Zone::Battlefield
                     && (obj.riders.contains(&crate::object::Rider::EntryCopyApplied)
-                        || obj.riders.contains(&crate::object::Rider::Manifested)))
+                        || obj.riders.contains(&crate::object::Rider::Manifested)
+                        || obj.riders.contains(&crate::object::Rider::PutFaceDown)))
                 && !((obj.prototyped || obj.status.contains(crate::object::Status::FACE_DOWN))
                     && from_zone == Zone::Stack
                     && to.zone() == Zone::Battlefield)

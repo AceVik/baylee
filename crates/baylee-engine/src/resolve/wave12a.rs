@@ -481,6 +481,13 @@ fn all_seats_apnap(state: &GameState) -> Vec<PlayerId> {
     apnap_seats_of(state, state.players.iter().map(|p| p.id).collect())
 }
 
+/// The card the resolving ability's cost exiled, wherever it is by now: what
+/// it says is the same in every zone (CR 608.2h).
+pub(super) fn exiled_for_this(state: &GameState, res: &Resolution) -> Option<ObjectId> {
+    let (card, _) = state.object(res.on_stack)?.paid.as_ref()?.sacrificed?;
+    state.object(card).map(|_| card)
+}
+
 pub(super) fn snapshot_zone_candidates(
     state: &GameState,
     res: &Resolution,
@@ -515,6 +522,7 @@ pub(super) fn snapshot_zone_candidates(
             .into_iter()
             .flat_map(|s| state.zones.list(ZoneLocation::Exile(s)).iter().copied())
             .collect(),
+        ZoneSel::ExiledForThis => exiled_for_this(state, res).into_iter().collect(),
         ZoneSel::GraveyardYou => state.zones.list(ZoneLocation::Graveyard(you)).clone(),
         ZoneSel::GraveyardOpponents => all_seats_apnap(state)
             .into_iter()

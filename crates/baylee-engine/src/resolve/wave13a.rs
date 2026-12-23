@@ -278,9 +278,11 @@ pub(super) fn choose_prompt_in(
         then.first()
     };
     match next {
-        Some(Effect::MoveAndModify { .. } | Effect::GraveyardToBattlefield { .. }) => {
-            ChoicePrompt::PutOntoBattlefield
-        }
+        Some(
+            Effect::MoveAndModify { .. }
+            | Effect::GraveyardToBattlefield { .. }
+            | Effect::PutFaceDown { .. },
+        ) => ChoicePrompt::PutOntoBattlefield,
         Some(Effect::ReturnToHand { .. }) => ChoicePrompt::PutIntoHand,
         _ => choose_prompt_for(zone, movement),
     }

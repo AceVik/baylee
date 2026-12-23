@@ -284,3 +284,7 @@ CastEmerge = Auftauchen
 CastFused = Fusion
 CastMutate = Mutation
 CastBestow = Göttergabe
+
+ChosenManaValueOfMost = (Gesamtmanabetrag: { $chosen } von höchstens { $most })
+ChosenPowerOfMost = (Gesamtstärke: { $chosen } von höchstens { $most })
+ChosenToughnessOfMost = (Gesamtwiderstandskraft: { $chosen } von höchstens { $most })

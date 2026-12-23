@@ -47,6 +47,10 @@ pub enum ZoneSel {
     /// Library/libraries of the player(s) named by `PlayerRel`. Appended to
     /// preserve replay identities.
     LibraryOf(PlayerRel),
+    // Lane zones2 (appended to preserve replay identities).
+    /// The card exiled to pay for the resolving ability (CR 607.2a), as
+    /// "the exiled card" names it, wherever it is by now.
+    ExiledForThis,
 }
 
 /// Relative player references.
@@ -343,6 +347,13 @@ pub enum TargetSpec {
     AnyTarget,
     /// A player or a permanent matching the filter, chosen from one union.
     PlayerOrObject(&'static Filter),
+    // Lane zones2 (appended to preserve replay identities).
+    /// A face-up card in exile matching the filter, whoever owns it:
+    /// "target creature card exiled with this artifact".
+    CardInExile(&'static Filter),
+    /// "Target permanent or suspended card": a permanent matching the first
+    /// filter or a card in exile matching the second, chosen from one list.
+    ObjectOrCardInExile(&'static Filter, &'static Filter),
 }
 
 /// The permanent whose colors an instruction changes.

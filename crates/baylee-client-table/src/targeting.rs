@@ -181,6 +181,7 @@ fn legal_targets(view: &PlayerView, spec: &TargetSpec) -> Option<usize> {
 /// The player specs answer `None` and not a number, which reads oddly and is
 /// the point: a player is always there, so a spell pointing at one can never
 /// be the targetless case and the proof is refused rather than computed.
+#[allow(clippy::too_many_lines)]
 fn legal_targets_from(
     view: &PlayerView,
     spec: &TargetSpec,
@@ -311,6 +312,15 @@ fn legal_targets_from(
             };
             count(view, piles.into_iter(), filter, source)
         }
+        // Exile is public, and the engine offers only its face-up cards.
+        TargetSpec::CardInExile(filter) => count(view, view.exile.iter().flatten(), filter, source),
+        TargetSpec::ObjectOrCardInExile(filter, card) => count(
+            view,
+            view.battlefield.iter(),
+            filter,
+            source,
+        )?
+        .checked_add(count(view, view.exile.iter().flatten(), card, source)?),
         // Every other spec: the four that name a player, and the two that
         // name something the spell already holds. A refusal here is the safe
         // direction by construction.
@@ -888,6 +898,7 @@ fn matches_at(
         Filter::DefendingPlayerIsYou => attacking_you_or_planeswalker(view, object.id, true)?,
         Filter::FaceDown => object.status.contains(baylee_view::ObjectStatus::FACE_DOWN),
         Filter::WarpedInExile => object.warped,
+        Filter::Suspended => object.suspended,
         Filter::Suspected => object.suspected,
         Filter::InZone(zone) => match zone {
             baylee_cards_dsl::ZoneRef::Battlefield => {

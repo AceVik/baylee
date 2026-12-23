@@ -263,6 +263,13 @@ fn moves_library(effect: &Effect) -> bool {
     }
     match effect {
         Effect::RevealUntil { found, .. } => outside_library(*found),
+        // Lane zones2: from the top of a library, or a card that was found there.
+        Effect::PutFaceDown { cards, .. } => matches!(
+            cards,
+            crate::FaceDownCards::Top { .. }
+                | crate::FaceDownCards::Remembered
+                | crate::FaceDownCards::Of(crate::DefinedObjects::Found)
+        ),
         Effect::RevealUntilThen {
             exile_while_revealing,
             found,

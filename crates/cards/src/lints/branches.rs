@@ -235,7 +235,9 @@ pub(super) fn target_filter(spec: TargetSpec) -> Option<&'static Filter> {
         | TargetSpec::CardInGraveyardBelowEvent(f, _)
         | TargetSpec::CardInGraveyardBelowValue(f, _, _)
         | TargetSpec::AbilityOnStack(f)
-        | TargetSpec::SpellOrAbility(f) => Some(f),
+        | TargetSpec::SpellOrAbility(f)
+        | TargetSpec::CardInExile(f)
+        | TargetSpec::ObjectOrCardInExile(f, _) => Some(f),
         // A player, the source, or the event's own object: no filter, and
         // nothing an effect could reuse by accident.
         TargetSpec::ThisObject
@@ -344,6 +346,8 @@ pub(super) fn can_target_an_object(spec: TargetSpec) -> bool {
         | TargetSpec::Spell(_)
         | TargetSpec::StackOrBattlefield(_)
         | TargetSpec::ObjectOrCardInAnyGraveyard(_)
+        | TargetSpec::CardInExile(_)
+        | TargetSpec::ObjectOrCardInExile(..)
         | TargetSpec::CardInGraveyard(..)
         | TargetSpec::CardInGraveyardBelowEvent(..)
         | TargetSpec::CardInGraveyardBelowValue(..)

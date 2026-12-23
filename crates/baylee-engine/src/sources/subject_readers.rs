@@ -108,6 +108,11 @@ pub(super) fn refers_to_subject(effects: &'static [Effect], implicit_source: boo
             | Effect::AddTempModifier { target, .. }
             | Effect::GainControlEx { target, .. }
             | Effect::PutEachCounterKindFromSource { target }
+            | Effect::PutFaceDown {
+                cards:
+                    baylee_cards_dsl::FaceDownCards::Of(baylee_cards_dsl::DefinedObjects::Spec(target)),
+                ..
+            }
             | Effect::Play {
                 source: baylee_cards_dsl::PlaySource::Subject(target),
                 ..
@@ -211,6 +216,16 @@ pub(super) fn refers_to_subject(effects: &'static [Effect], implicit_source: boo
             }
             | Effect::ChooseCardConstrained {
                 movement: baylee_cards_dsl::ChooseMove::ExileLinked,
+                ..
+            }
+            | Effect::PutFaceDown {
+                cards:
+                    baylee_cards_dsl::FaceDownCards::Of(
+                        baylee_cards_dsl::DefinedObjects::AllInZone {
+                            zone: baylee_cards_dsl::ZoneSel::LinkedExile,
+                            ..
+                        },
+                    ),
                 ..
             }
             | Effect::PreventNextDamageFromSource { .. }

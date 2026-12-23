@@ -1611,7 +1611,9 @@ impl Tx<'_> {
                 "Effect::AtNextEndStep { effects: &[Effect::destroy(TargetSpec::EventObject)] }"
                     .to_string(),
             ),
-            ("Pump", "Sacrifice") if self_subject || aimed_you_ctrl => {
+            ("Pump", "Sacrifice")
+                if self_subject || aimed_you_ctrl || self.zones2_came_back_yours(target) =>
+            {
                 Some("Effect::AtNextEndStep { effects: &[Effect::SacrificeEvent] }".to_string())
             }
             ("Animate", "Sacrifice") if aimed || self_subject => {

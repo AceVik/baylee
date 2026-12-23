@@ -4304,6 +4304,11 @@ impl Tx<'_> {
                     }
                     self.spell_or_permanent_target(valid)
                 }
+                Some(zones @ ("Exile" | "Battlefield,Exile"))
+                    if Self::zones2_acts_in_exile(api) =>
+                {
+                    self.zones2_exile_target(valid, zones)
+                }
                 Some(zone) => return self.deny(format!("a target in `TgtZone$ {zone}`")),
             }
         };
@@ -6364,6 +6369,9 @@ impl Tx<'_> {
             "Blight" => self.wave16b_blight_effect(p, target, targets_a_player)?,
             "Learn" => self.wave17a_learn_effect(p, target, prior_target_used, targets_here)?,
             "PutCounter" => {
+                if let Some(fx) = self.zones2_time_on_itself(p) {
+                    return Some(fx);
+                }
                 if let Some(fx) =
                     self.wave29_top_put_counter(p, target, targets_here, targets_a_player)
                 {

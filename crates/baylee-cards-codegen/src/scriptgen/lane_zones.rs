@@ -17,6 +17,7 @@ struct Mark {
     chain: Chain,
     statics: String,
     unclaimed: Option<String>,
+    exiled_the_event_card: Option<bool>,
 }
 
 /// `ChangeZone` parameters that say which cards move. A line with none of
@@ -159,6 +160,7 @@ impl Tx<'_> {
             chain: chain.clone(),
             statics: self.body.statics.clone(),
             unclaimed: self.unclaimed.borrow().clone(),
+            exiled_the_event_card: self.exiled_the_event_card,
         }
     }
 
@@ -166,6 +168,7 @@ impl Tx<'_> {
         chain.clone_from(&mark.chain);
         self.body.statics.clone_from(&mark.statics);
         self.unclaimed.borrow_mut().clone_from(&mark.unclaimed);
+        self.exiled_the_event_card = mark.exiled_the_event_card;
     }
 
     fn zones_oracle(&self) -> String {
@@ -759,9 +762,6 @@ impl Tx<'_> {
             }
             ("Hand", "Library") => self.zones_hand_to_library(p, line),
             ("Hand", "Exile") => self.zones_hand_to_exile(p, line),
-            ("Library", _) if p.peek("ChangeType").is_some_and(|c| c.starts_with("EACH ")) => {
-                self.zones_search_each(p, &destination)
-            }
             ("Library", "Battlefield") if p.has("OriginAlternative") => {
                 self.zones_search_hand_too(p, line)
             }
@@ -1025,40 +1025,6 @@ impl Tx<'_> {
             "Effect::ChooseCard {{ chooser: PlayerRel::You, zone: ChooseZone::Hand(PlayerRel::Chosen), \
              filter: &{name}, min: {count}, max: Amount::Fixed({count}), \
              movement: ChooseMove::Exile, then: &[] }}"
-        )])
-    }
-
-    /// "Search your library for a white card, a blue card, …": one card for
-    /// each quality, all found in one search.
-    fn zones_search_each(&mut self, p: &mut Params, destination: &str) -> Option<Vec<String>> {
-        let find = match destination {
-            "Hand" => "Find::HAND",
-            "Graveyard" => "Find::GRAVEYARD",
-            "Battlefield" => "Find::BATTLEFIELD",
-            _ => return None,
-        };
-        if !matches!(p.take("ChangeNum").as_deref(), None | Some("1"))
-            || !matches!(p.take("DefinedPlayer").as_deref(), None | Some("You"))
-            || !self.zones_prints(&["search your library for "])
-        {
-            return None;
-        }
-        let list = p.take("ChangeType")?;
-        let mut filters = Vec::new();
-        for part in list.strip_prefix("EACH ")?.split(" & ") {
-            let filter = self.filter_expr_in_zone(part.trim(), true)?;
-            // Without a quality the card must be found (CR 701.23d).
-            if filter == "Filter::Any" {
-                return None;
-            }
-            filters.push(format!("&{}", self.body.filter_static("SEARCH", &filter)));
-        }
-        if filters.len() < 2 {
-            return None;
-        }
-        Some(vec![format!(
-            "Effect::SearchLibraryEach {{ filters: &[{}], find: &{find}, optional: false }}",
-            filters.join(", ")
         )])
     }
 
@@ -2644,8 +2610,11 @@ impl Tx<'_> {
     }
 
     /// "Whenever a creature dies, exile it": the card that went to the
-    /// graveyard, and no other object it became since (CR 400.7).
-    fn zones_exile_the_dead(&self, p: &mut Params) -> Option<Vec<String>> {
+    /// graveyard, and no other object it became since (CR 400.7). A later "a
+    /// copy of that creature" is refused as it is behind
+    /// `exile_the_event_card`: it is the creature as it died, and the event's
+    /// object is the card in exile by then.
+    fn zones_exile_the_dead(&mut self, p: &mut Params) -> Option<Vec<String>> {
         if !self.trigger_changes_zone_to_graveyard
             || !matches!(
                 p.take("Defined")?.as_str(),
@@ -2656,6 +2625,7 @@ impl Tx<'_> {
         {
             return None;
         }
+        self.exiled_the_event_card = Some(false);
         Some(vec![
             "Effect::exile_linked(TargetSpec::EventObject)".to_string(),
         ])

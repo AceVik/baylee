@@ -16,6 +16,8 @@ pub(super) struct State {
     /// The card whose permission is being read lies face down, so the right
     /// to look at it is part of how it was exiled.
     looks: bool,
+    /// The trigger being read works while its source is in exile.
+    pub(super) from_exile: bool,
 }
 
 /// What a line's instruction aims at.
@@ -32,8 +34,13 @@ impl<'a> Aim<'a> {
         self.target.is_none()
     }
 
+    /// The line itself names one player as its target.
+    pub(super) const fn is_here(self) -> bool {
+        self.player_here
+    }
+
     /// The target as an effect names it: a targeted player is the chosen one.
-    fn named(self) -> Option<&'a str> {
+    pub(super) fn named(self) -> Option<&'a str> {
         match self.target {
             Some("TargetSpec::AnyPlayer" | "TargetSpec::AnyOpponent") => {
                 Some("TargetSpec::Player(PlayerRel::Chosen)")
@@ -127,13 +134,49 @@ impl Tx<'_> {
         any.iter().any(|words| oracle.contains(words))
     }
 
+    fn zones2_is_read_by_the_trigger(&mut self, spec: &str) -> bool {
+        let statics = self.body.statics.len();
+        let unclaimed = self.unclaimed.borrow().clone();
+        let read = self
+            .wave24e_dig_trigger_chain(spec, &mut Chain::default())
+            .is_some();
+        self.body.statics.truncate(statics);
+        *self.unclaimed.borrow_mut() = unclaimed;
+        read
+    }
+
     /// Reads one line with the rules below and hands the rest of the chain
     /// back to the reader.
     pub(super) fn zones2_line(&mut self, spec: &str, chain: &mut Chain) -> Option<()> {
         let (api, mut p) = Params::parse(spec)?;
         p.drop_prose();
+        if api == "ChangeZone"
+            && p.peek("ChangeType") == Some("Remembered.sameName")
+            && self.capture_scope.is_some()
+        {
+            let named = spec.replace("Remembered.sameName", "Card.sharesNameWith Remembered");
+            return self.chain(&named, chain);
+        }
         if api == "ChangeZone" && p.has("TargetsWithSameCreatureType") {
             return self.zones2_pair_to_the_hand(&mut p, chain);
+        }
+        if p.peek("TgtZone") == Some("Battlefield,Exile")
+            && matches!(api.as_str(), "AddOrRemoveCounter" | "ChangeZone")
+        {
+            return self.zones2_line_with_an_exiled_target(&api, p, chain);
+        }
+        if api == "Counter" && p.has("UnlessCost") {
+            return self.zones2_countered_unless_the_hand_goes(p, chain);
+        }
+        // A trigger has its own readings of these lines, and they come after
+        // the chain's.
+        if api == "Dig"
+            && p.peek("RememberChanged") == Some("True")
+            && self.trigger_mode.is_some()
+            && chain.effects.is_empty()
+            && self.zones2_is_read_by_the_trigger(spec)
+        {
+            return None;
         }
         let mut player_here = false;
         if p.has("ValidTgts") {
@@ -156,36 +199,20 @@ impl Tx<'_> {
             player_here,
         };
         let mut sub = p.take("SubAbility");
-        let effects = match api.as_str() {
-            "ChangeZone" if p.peek("Destination") == Some("Library") => {
-                self.zones2_search(&mut p, &mut sub, aim, chain)?
+        let (said, next, before) = (p.clone(), sub.clone(), self.body.statics.len());
+        let read = self
+            .zones2_step(&api, &mut p, &mut sub, aim, chain)
+            .filter(|_| p.exhausted() || Self::only_condition_keys_left(&p));
+        let effects = if let Some(effects) = read {
+            effects
+        } else {
+            (p, sub) = (said, next);
+            self.body.statics.truncate(before);
+            if Self::wave27c_capture_flag(&api, &p).is_some() {
+                self.zones2_remembering(&api, &mut p, &mut sub, aim, chain)?
+            } else {
+                self.zones2_general(&api, &mut p, aim)?
             }
-            "ChangeZoneAll" if aim.is_nobody() => self.zones2_sweep_into_library(&mut p)?,
-            "Dig" if p.peek("Defined") == Some("Player.Opponent") => {
-                self.zones2_exile_then_choose_each(&mut p, &mut sub, aim)?
-            }
-            "Dig" if p.peek("DestinationZone") == Some("Exile") => {
-                let (kept, after) = (p.clone(), sub.clone());
-                if let Some(effects) = self.zones2_exile_from_top(&mut p, &mut sub, aim) {
-                    effects
-                } else if aim.is_nobody() {
-                    (p, sub) = (kept, after);
-                    self.zones2_exile_among(&mut p, &mut sub)?
-                } else {
-                    return None;
-                }
-            }
-            "Dig" if aim.is_nobody() => self.zones2_dig_onto_battlefield(&mut p)?,
-            "PeekAndReveal" if aim.is_nobody() => self.zones2_peek_among(&mut p, &mut sub)?,
-            "Mill" if aim.is_nobody() => self.zones2_mill_then_cast(&mut p, &mut sub)?,
-            "DelayedTrigger" if aim.is_nobody() => self.zones2_return_sacrificed(&mut p)?,
-            "Sacrifice" if aim.is_nobody() => self.zones2_sacrifice_self_then(&mut p, &mut sub)?,
-            "Discard" if p.peek("Mode") == Some("Hand") => {
-                self.zones2_discard_hands_then_draw(&mut p, &mut sub, aim)?
-            }
-            "DigUntil" => self.zones2_reveal_until(&mut p, &mut sub, aim)?,
-            "RepeatEach" => self.zones2_each_exiles_all_but(&mut p)?,
-            _ => return None,
         };
         let effects = self.wrap_line_condition(&api, &mut p, &mut sub, aim.named(), effects)?;
         if !p.exhausted() {
@@ -193,6 +220,125 @@ impl Tx<'_> {
         }
         chain.effects.extend(effects);
         self.chain_sub_ability(sub, chain)
+    }
+
+    /// One line whose sentence a rule of its own reads.
+    #[allow(clippy::too_many_lines)] // one arm per sentence
+    fn zones2_step(
+        &mut self,
+        api: &str,
+        p: &mut Params,
+        sub: &mut Option<String>,
+        aim: Aim<'_>,
+        chain: &mut Chain,
+    ) -> Option<Vec<String>> {
+        Some(match api {
+            _ if Self::zones2_is_face_down(api, p) => self.zones2_face_down(api, p, aim)?,
+            "ChangeZone" if Self::zones2_has_a_total(p) => {
+                self.zones2_within_total(api, p, chain)?
+            }
+            "CopyPermanent" if p.peek("Defined") == Some("Exiled") => {
+                self.zones2_copy_the_exiled_card(p)?
+            }
+            "ChooseCard" if aim.is_nobody() && Self::zones2_has_a_total(p) => {
+                self.zones2_keep_within_total(p, sub)?
+            }
+            "ChangeZone" if p.peek("AtRandom") == Some("True") => {
+                self.zones2_exiles_at_random_then_plays(p, sub, aim)?
+            }
+            "ChangeZone" if p.peek("Destination") == Some("Library") => {
+                self.zones2_search(p, sub, aim, chain)?
+            }
+            "ChangeZoneAll" if aim.is_nobody() => self.zones2_sweep_into_library(p)?,
+            "Dig" if p.peek("Defined") == Some("Player.Opponent") => {
+                self.zones2_exile_then_choose_each(p, sub, aim)?
+            }
+            "Dig" if p.peek("ChangeNum") == Some("0") && aim.is_nobody() => {
+                self.zones2_shows_and_buries(p, sub, chain)?
+            }
+            "Dig" if p.peek("LibraryPosition") == Some("0") && aim.is_nobody() => {
+                if p.has("ChangeValid") {
+                    self.zones2_takes_what_shares_a_type(p)?
+                } else {
+                    self.zones2_counters_its_equal(p, sub, chain)?
+                }
+            }
+            "Dig" if p.peek("DestinationZone") == Some("Exile") => {
+                let (kept, after) = (p.clone(), sub.clone());
+                if let Some(effects) = self.zones2_exiles_and_offers(p, sub, aim, chain) {
+                    return Some(effects);
+                }
+                if let Some(effects) = self.zones2_exile_from_top(p, sub, aim) {
+                    effects
+                } else if aim.is_nobody() {
+                    *p = kept;
+                    *sub = after;
+                    self.zones2_exile_among(p, sub)?
+                } else {
+                    return None;
+                }
+            }
+            "PeekAndReveal" => self.zones2_shows_the_top(p, sub, aim, chain)?,
+            "Dig"
+                if p.has("RememberRevealed")
+                    || p.has("RememberChanged") && !p.has("DestinationZone") =>
+            {
+                self.zones2_takes_and_counts(p, sub, aim, chain)?
+            }
+            "GenericChoice" => self.zones2_one_or_the_other(p, aim, chain)?,
+            "Mill" if aim.is_nobody() => self.zones2_mill_then_cast(p, sub)?,
+            "DelayedTrigger" if aim.is_nobody() => self.zones2_return_sacrificed(p)?,
+            "Sacrifice" if p.has("ConditionManaNotSpent") => {
+                self.zones2_sacrifice_unless_spent(p)?
+            }
+            "Sacrifice" if aim.is_nobody() => match p.peek("SacValid") {
+                None => self.zones2_sacrifice_self_then(p, sub)?,
+                Some("Card.Self") => self.zones2_may_sacrifice_itself_then(p, sub, aim)?,
+                Some(_) => self.zones2_sacrifices_and_returns_as_many(p, sub)?,
+            },
+            "Discard" if p.peek("Mode") == Some("Hand") => {
+                if p.has("Optional") {
+                    self.zones2_hands_for_a_price(p, sub)?
+                } else if p.peek("Defined") == Some("Player") {
+                    self.zones2_discard_hands_then_draw(p, sub, aim)?
+                } else {
+                    self.zones2_discards_then_picks(p, sub, aim)?
+                }
+            }
+            "Repeat" if aim.is_nobody() => self.zones2_discards_and_burns(p)?,
+            "Reveal" if p.has("ConditionCheckSVar") => {
+                self.zones2_reveals_or_just_searches(p, sub, chain)?
+            }
+            "Reveal" if aim.is_nobody() => self.zones2_reveals_or_controls(p, sub, chain)?,
+            "RevealHand" if p.has("Look") => self.zones2_casts_from_their_hand(p, sub, aim)?,
+            "RevealHand" if aim.is_nobody() => self.zones2_loses_to_a_hand(p, sub, chain)?,
+            "Draw" if aim.is_nobody() => self.zones2_keeps_what_it_drew(p, sub)?,
+            "DigUntil" => self.zones2_reveal_until(p, sub, aim)?,
+            "RepeatEach"
+                if self
+                    .named_step(p.peek("RepeatSubAbility"))
+                    .is_some_and(|(api, _)| api == "Reveal") =>
+            {
+                self.zones2_tokens_for_cards_shown(p, sub)?
+            }
+            "RepeatEach" if p.has("RepeatPlayers") && sub.is_some() => {
+                self.zones2_each_draws_what_they_discarded(p, sub)?
+            }
+            "RepeatEach"
+                if self
+                    .named_step(p.peek("RepeatSubAbility"))
+                    .is_some_and(|(api, _)| api == "Mill") =>
+            {
+                self.zones2_mills_for_each(p)?
+            }
+            "RepeatEach" => self.zones2_each_exiles_all_but(p)?,
+            "PutCounterAll" | "RemoveCounterAll" if aim.is_nobody() => {
+                self.zones2_counters_on_exiled(api, p)?
+            }
+            "RemoveCounter" if aim.is_nobody() => self.zones2_counters_off_a_chosen_card(p)?,
+            "NameCard" => self.zones2_names_a_card(p, sub, aim, chain)?,
+            _ => return None,
+        })
     }
 
     /// "Look at the top X cards of your library, where X is the excess damage
@@ -209,7 +355,7 @@ impl Tx<'_> {
         read
     }
 
-    fn zones2_amount(&mut self, raw: &str) -> Option<String> {
+    pub(super) fn zones2_amount(&mut self, raw: &str) -> Option<String> {
         if self.zones2.excess.as_deref() == Some(raw.trim()) {
             return Some("Amount::ThisWay(ThisWay::ExcessDamage)".to_string());
         }
@@ -387,6 +533,10 @@ impl Tx<'_> {
             None => return Some(vec![effect]),
             Some("True") => {}
             Some(_) => return None,
+        }
+        // Nobody plays a card nobody may look at (CR 406.3).
+        if face_down && seen_by == Look::Nobody {
+            return None;
         }
         let permission = self.zones2_permission(sub, aim, face_down, library)?;
         Some(vec![format!(

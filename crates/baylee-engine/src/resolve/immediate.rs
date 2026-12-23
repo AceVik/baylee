@@ -3632,6 +3632,16 @@ pub(super) fn exec_immediate(
         Effect::GrantLinkedExilePermission { permission } => {
             permissions::grant_linked_exile_permission(state, res, permission)
         }
+        Effect::PutFaceDown {
+            cards,
+            only,
+            under,
+            how,
+            tapped,
+        } => {
+            super::face_down::put(state, res, cards, only, under, (how, tapped));
+            None
+        }
         Effect::ManifestTop { who, count } => {
             // CR 701.40a, CR 701.40e: manifest the top N cards of each affected
             // player's library one at a time.
@@ -4565,6 +4575,7 @@ pub(super) fn exec_immediate(
         | Effect::MayDoFor { .. }
         | Effect::MayDoOnceEachTurn { .. }
         | Effect::MayDoElse { .. }
+        | Effect::ChooseWith { .. }
         | Effect::OwnerPutsOnTopOrBottom { .. }
         | Effect::OwnerPutsSecondFromTopOrBottom { .. }
         | Effect::MayRemoveCountersSelfCreateTokens { .. }

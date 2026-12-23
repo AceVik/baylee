@@ -1415,6 +1415,8 @@ fn visit_zone(
             }
             return;
         }
+        // Named by a resolving ability alone.
+        ZoneSel::ExiledForThis => return,
         ZoneSel::ExileAll => {
             for player in &state.players {
                 for &id in state.zones.list(ZoneLocation::Exile(player.id)) {

@@ -488,6 +488,7 @@ impl HeuristicAgent {
             Filter::PowerAtMost(n) => Some(object.power.is_some_and(|p| p <= *n)),
             Filter::IsCommander => Some(object.commander),
             Filter::WarpedInExile => Some(zone == ZoneRef::Exile && object.warped),
+            Filter::Suspended => Some(zone == ZoneRef::Exile && object.suspended),
             Filter::InZone(want) => Some(match *want {
                 ZoneRef::BattlefieldOrCommand => {
                     matches!(zone, ZoneRef::Battlefield | ZoneRef::Command | ZoneRef::BattlefieldOrCommand)

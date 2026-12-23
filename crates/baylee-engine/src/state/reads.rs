@@ -1883,6 +1883,15 @@ fn effects_match(
                         if filter_matches(filter, cond_pred, amt_pred, 0)
                 )
             }
+            Effect::PutFaceDown { cards, only, .. } => {
+                filter_matches(only, cond_pred, amt_pred, 0)
+                    || matches!(
+                        cards,
+                        baylee_cards_dsl::FaceDownCards::Of(
+                            baylee_cards_dsl::DefinedObjects::AllInZone { filter, .. },
+                        ) if filter_matches(filter, cond_pred, amt_pred, 0)
+                    )
+            }
             Effect::PutOntoBattlefieldAttacking { subject, .. }
             | Effect::DiscardDefined { cards: subject } => matches!(
                 subject,
@@ -2231,7 +2240,11 @@ fn target_spec_reads_cast_origin_zone(spec: &baylee_cards_dsl::TargetSpec) -> bo
         | TargetSpec::SpellOrAbility(f)
         | TargetSpec::OpponentWithMoreThanActivePlayer(f)
         | TargetSpec::OpponentWithMoreThanPlayer(f, _)
-        | TargetSpec::PlayerOrObject(f) => filter_reads_cast_origin_zone(f, 0),
+        | TargetSpec::PlayerOrObject(f)
+        | TargetSpec::CardInExile(f) => filter_reads_cast_origin_zone(f, 0),
+        TargetSpec::ObjectOrCardInExile(f, card) => {
+            filter_reads_cast_origin_zone(f, 0) || filter_reads_cast_origin_zone(card, 0)
+        }
         _ => false,
     }
 }
@@ -2731,7 +2744,11 @@ fn target_spec_reads_fm(
         | TargetSpec::SpellOrAbility(f)
         | TargetSpec::OpponentWithMoreThanActivePlayer(f)
         | TargetSpec::OpponentWithMoreThanPlayer(f, _)
-        | TargetSpec::PlayerOrObject(f) => filter_reads_fm(f, filter_pred, 0),
+        | TargetSpec::PlayerOrObject(f)
+        | TargetSpec::CardInExile(f) => filter_reads_fm(f, filter_pred, 0),
+        TargetSpec::ObjectOrCardInExile(f, card) => {
+            filter_reads_fm(f, filter_pred, 0) || filter_reads_fm(card, filter_pred, 0)
+        }
         _ => false,
     }
 }
@@ -3269,6 +3286,16 @@ fn effects_read_fm(
             }
             Effect::PutOntoBattlefieldAttacking { subject: cards, .. }
             | Effect::DiscardDefined { cards } => defined_hit(cards),
+            Effect::PutFaceDown { cards, only, .. } => {
+                filter_reads_fm(only, filter_pred, 0)
+                    || match cards {
+                        baylee_cards_dsl::FaceDownCards::Top { count, .. } => {
+                            amt_reads_fm(count, filter_pred, 0)
+                        }
+                        baylee_cards_dsl::FaceDownCards::Remembered => false,
+                        baylee_cards_dsl::FaceDownCards::Of(defined) => defined_hit(defined),
+                    }
+            }
             Effect::Play { source, filter, .. } => {
                 filter_reads_fm(filter, filter_pred, 0)
                     || matches!(

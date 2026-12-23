@@ -589,6 +589,7 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::ChooseColors { .. }
         | Effect::ChooseCard { .. }
         | Effect::PeekAndReveal { .. }
+        | Effect::ChooseWith { .. }
         | Effect::RevealFromHand { .. }
         | Effect::PreventFromChosenSource { .. }
         | Effect::PreventFromChosenSourceWithLifeCondition { .. }
@@ -794,6 +795,7 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
             facts.makes.add(Stuff::BOARD);
         }
         Effect::ManifestTop { .. }
+        | Effect::PutFaceDown { .. }
         | Effect::ReturnCraftedTransformed
         | Effect::Suspect { .. }
         | Effect::Unsuspect { .. }

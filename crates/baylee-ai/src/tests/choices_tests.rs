@@ -1660,3 +1660,117 @@ fn an_opponents_finds_are_split_against_them() {
     assert_eq!(answer(ONE_AWAY, ChoicePrompt::PutIntoGraveyard), takes(10));
     assert_eq!(answer(ONE_LEFT, ChoicePrompt::Generic), takes(10));
 }
+
+/// "Any number of cards with total mana value 6 or less": the most that fits
+/// under the bound, not the first card and not nothing.
+#[test]
+fn as_much_as_fits_is_taken_under_a_total() {
+    let mut v = view(0, &[20, 20], vec![]);
+    let mine = v.seat;
+    let card = |id, name, types, value: u32| {
+        let mut card = carded(permanent(obj(id), mine, 0), name, types);
+        card.mana_value = value;
+        card
+    };
+    v.looking_at = vec![
+        card(10, "Grizzly Bears", TypeSet::CREATURE, 2),
+        card(11, "Shivan Dragon", TypeSet::CREATURE, 6),
+        card(12, "Hill Giant", TypeSet::CREATURE, 4),
+    ];
+    let answer = |most, max| {
+        agent().act(
+            &v,
+            &Pending::ChooseCards {
+                player: v.seat,
+                options: vec![obj(10), obj(11), obj(12)],
+                min: 0,
+                max,
+                prompt: ChoicePrompt::PutOntoBattlefield,
+                total: Some(baylee_engine::choice::CardTotal {
+                    of: baylee_engine::choice::Measure::ManaValue,
+                    weights: vec![2, 6, 4],
+                    at_least: None,
+                    at_most: Some(most),
+                }),
+            },
+        )
+    };
+    let takes = |ids: &[u32]| PlayerAction::ChooseObjects {
+        objects: ids.iter().map(|&id| obj(id)).collect(),
+    };
+    assert_eq!(answer(6, 3), takes(&[10, 12]), "two cards before one");
+    assert_eq!(answer(6, 1), takes(&[11]));
+    assert_eq!(answer(100, 3), takes(&[10, 11, 12]));
+    assert_eq!(answer(1, 3), takes(&[]));
+}
+
+/// "Reveal the top cards. An opponent chooses one of them": this seat gives
+/// the other player the least and puts away the best.
+#[test]
+fn a_card_picked_for_somebody_else_is_their_worst() {
+    use baylee_cards_dsl::{Amount, Effect, Filter, PeekPickDest, PeekRestDest, PlayerRel};
+
+    const fn look(picked: PeekPickDest, rest: PeekRestDest) -> Effect {
+        Effect::PeekAndReveal {
+            library: PlayerRel::You,
+            count: Amount::Fixed(2),
+            reveal_all: true,
+            reveal_chosen: false,
+            filter: &Filter::Any,
+            min_pick: 1,
+            max_pick: 1,
+            picked,
+            rest,
+            if_picked: &[],
+        }
+    }
+    const fn theirs(effect: &'static Effect) -> Effect {
+        Effect::ChooseWith {
+            by: PlayerRel::Chosen,
+            count: None,
+            most: None,
+            effect,
+        }
+    }
+    static AWAY: &[Effect] = &[theirs(&look(PeekPickDest::Graveyard, PeekRestDest::Hand))];
+    static IN_PLAY: &[Effect] = &[theirs(&look(
+        PeekPickDest::Battlefield { tapped: false },
+        PeekRestDest::Graveyard,
+    ))];
+
+    let them = PlayerId::new(1);
+    let mut v = view(0, &[20, 20], vec![]);
+    v.looking_at = [(10, "Shivan Dragon", 6), (11, "Grizzly Bears", 2)]
+        .map(|(id, name, value)| {
+            let mut card = carded(permanent(obj(id), them, 0), name, TypeSet::CREATURE);
+            card.mana_value = value;
+            card
+        })
+        .into();
+    v.battlefield
+        .extend((20..28).map(|id| carded(permanent(obj(id), them, 0), "Forest", TypeSet::LAND)));
+    let answer = |effects: &'static [Effect], prompt| {
+        HeuristicAgent::new(AIProfile::EXPERT).act_with_context(
+            &v,
+            &Pending::ChooseCards {
+                player: v.seat,
+                options: vec![obj(10), obj(11)],
+                min: 1,
+                max: 1,
+                prompt,
+                total: None,
+            },
+            &baylee_engine::engine::DecisionContext {
+                actor: Some(them),
+                source: Some(obj(1)),
+                effects,
+                ..Default::default()
+            },
+        )
+    };
+    let takes = |id| PlayerAction::ChooseObjects {
+        objects: vec![obj(id)],
+    };
+    assert_eq!(answer(AWAY, ChoicePrompt::PutIntoGraveyard), takes(10));
+    assert_eq!(answer(IN_PLAY, ChoicePrompt::PutOntoBattlefield), takes(11));
+}

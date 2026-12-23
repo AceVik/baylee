@@ -281,6 +281,9 @@ fn close_face(tx: &mut Tx<'_>) -> Option<()> {
     tx.paired_may_play_all_consumed()?;
     tx.paired_gy_etb_all_consumed()?;
     tx.wave30_apply_extra_spell_conditions()?;
+    if tx.zones2_shows_too_much() {
+        return tx.deny("\"look at\" read as a reveal to every player".to_string());
+    }
     let abilities = &tx.body.abilities;
     if abilities
         .iter()

@@ -16,6 +16,7 @@ use baylee_view::{CardIdentity, PlayerView};
 
 use crate::HeuristicAgent;
 
+mod asked_with;
 mod full_casts;
 mod library_exile;
 mod mana_effects;
@@ -23,6 +24,7 @@ mod split_finds;
 mod x_exact;
 mod x_targets;
 
+pub(crate) use asked_with::within_total;
 pub(crate) use full_casts::{pay_owed_full, pays_phyrexian_with_life};
 
 #[cfg(test)]
@@ -959,6 +961,7 @@ impl HeuristicAgent {
         }
         if max > 0
             && let Some(answer) = split_finds::choose(view, options, min, max, context)
+                .or_else(|| asked_with::of_another(view, options, min, max, context))
         {
             return Some(answer);
         }
@@ -6328,8 +6331,7 @@ fn can_pay_mana_ability_cost(
 /// or greater", CR 702.122a): the heaviest first, by the weights the
 /// question counts with, until there are `min` of them and the total is
 /// reached, so as few cards as the question allows are spent. `None` where
-/// that walk keeps no answer: a total with an upper bound, which nothing in
-/// the pool asks.
+/// that walk keeps no answer; an upper bound alone is [`within_total`].
 pub(crate) fn reach_total(
     options: &[ObjectId],
     min: u8,

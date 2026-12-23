@@ -699,6 +699,10 @@ pub enum Filter {
     /// has now, so one that lost them has none. Appended to preserve replay
     /// identities.
     HasToxic,
+    // Lane zones2 (appended to preserve replay identities).
+    /// A suspended card (CR 702.62b): in exile, with suspend, printed or
+    /// gained, and with a time counter on it.
+    Suspended,
 }
 
 /// What kind of source produced mana a spell was cast with

@@ -540,8 +540,15 @@ pub(crate) fn build_plan(
     if normalized.is_empty() {
         return None;
     }
-    let (modifiers, effect_doubles) =
-        collect_replacement_modifiers(state, by, object, &mut additions);
+    // "On a permanent you control" (CR 614.16) is not said of a card in exile.
+    // COMPAT(rules_revision 6): below it a suspended card got twice the time
+    // counters beside a permanent that doubles them.
+    let a_permanent = entering || object.zone == crate::zone::Zone::Battlefield;
+    let (modifiers, effect_doubles) = if a_permanent || state.rules_revision < 6 {
+        collect_replacement_modifiers(state, by, object, &mut additions)
+    } else {
+        (Vec::new(), 0)
+    };
     let player_doubles = state
         .effects
         .iter()

@@ -2959,6 +2959,7 @@ impl Tx<'_> {
         } else {
             Self::take_trigger_zone(&mode, &mut p)
         };
+        self.zones2_trigger_zone(zone);
         self.trigger_self_etb_kicked = false;
         self.trigger_self_etb_kicked_with = None;
         self.trigger_self_spell_cond = None;

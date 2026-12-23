@@ -547,6 +547,13 @@ impl TargetMatchCtx<'_> {
         })
     }
 
+    fn exile_matches(&self, spec_filter: &Filter) -> bool {
+        self.view.exile.iter().flatten().any(|o| {
+            self.filter_ok(spec_filter, o, ZoneRef::Exile, Some(self.caster_source))
+                && self.filter_ok(self.target_filter, o, ZoneRef::Exile, self.rule_source)
+        })
+    }
+
     fn stack_spell_matches(&self, spec_filter: &Filter) -> bool {
         self.view.stack.iter().any(|o| {
             !self.is_the_spell_itself(o)
@@ -613,6 +620,10 @@ impl TargetMatchCtx<'_> {
             TargetSpec::CardInPlayersGraveyard(f, owner) => self.gy_matches(f, Some(&[owner])),
             TargetSpec::ObjectOrCardInAnyGraveyard(f) => {
                 self.bf_matches(f, |_| true) || self.gy_matches(f, None)
+            }
+            TargetSpec::CardInExile(f) => self.exile_matches(f),
+            TargetSpec::ObjectOrCardInExile(f, card) => {
+                self.bf_matches(f, |_| true) || self.exile_matches(card)
             }
             TargetSpec::ThisObject => {
                 self.view

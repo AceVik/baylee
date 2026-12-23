@@ -39,6 +39,13 @@ fn encode_target_req(req: Option<&TargetReq>) -> [f32; 8] {
             stack = 1.0;
             permanent = 1.0;
         }
+        // The vector has no place for exile; a trained model reads the zone
+        // of what it is offered from the options themselves.
+        TargetSpec::CardInExile(filter) => {
+            if filter_mentions_creature(filter) {
+                creature = 1.0;
+            }
+        }
         TargetSpec::ObjectOrCardInAnyGraveyard(filter) => {
             permanent = 1.0;
             graveyard = 1.0;
@@ -54,6 +61,7 @@ fn encode_target_req(req: Option<&TargetReq>) -> [f32; 8] {
             graveyard = 1.0;
         }
         TargetSpec::Object(filter)
+        | TargetSpec::ObjectOrCardInExile(filter, _)
         | TargetSpec::ObjectOfEachOpponent(filter)
         | TargetSpec::ObjectOfFirstTargetsPlayer(filter)
         | TargetSpec::ObjectControlledBy(filter, _)

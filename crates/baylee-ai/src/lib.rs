@@ -591,8 +591,11 @@ impl HeuristicAgent {
                 // A total the question states (crew's power, CR 702.122a) is
                 // a price the seat already chose to pay: the fewest cards
                 // that reach it, by the weights the engine counts.
+                //
+                // One with an upper bound alone is a gift: as much as fits.
                 if let Some(total) = &total
-                    && let Some(objects) = policy::reach_total(&options, min, max, total)
+                    && let Some(objects) = policy::within_total(view, &options, min, max, total)
+                        .or_else(|| policy::reach_total(&options, min, max, total))
                 {
                     return PlayerAction::ChooseObjects { objects };
                 }

@@ -209,6 +209,9 @@ pub(super) fn zone_sel_candidates(
     let raw: Vec<ObjectId> = match zone {
         ZoneSel::Battlefield => state.battlefield_seen().collect(),
         ZoneSel::LibraryYou => state.zones.list(ZoneLocation::Library(you)).clone(),
+        ZoneSel::ExiledForThis => super::wave12a::exiled_for_this(state, res)
+            .into_iter()
+            .collect(),
         ZoneSel::GraveyardYou => state.zones.list(ZoneLocation::Graveyard(you)).clone(),
         ZoneSel::GraveyardOf(who) => players_of(who, state, you, res)
             .into_iter()

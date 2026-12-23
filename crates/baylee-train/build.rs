@@ -169,6 +169,7 @@ fn main() {
         ("effect/search.rs", "effect::"),
         ("effect/state.rs", "effect::"),
         ("effect/targets.rs", "effect::"),
+        ("effect/face_down.rs", "effect::"),
     ];
     let mut out = String::new();
     let mut hash = Sha256::new();

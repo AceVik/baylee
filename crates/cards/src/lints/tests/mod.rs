@@ -3,6 +3,7 @@ use crate::dsl::effect::TargetReq;
 use crate::dsl::static_ability::{Duration, Layer, Modifier};
 
 mod abilities;
+mod chosen_with;
 mod costs;
 mod entries;
 mod faces;

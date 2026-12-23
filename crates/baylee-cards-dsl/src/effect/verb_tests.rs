@@ -1617,3 +1617,21 @@ fn both_optional_outcomes_are_visited() {
     assert_eq!(seen, 4);
     assert!(done && declined);
 }
+
+#[test]
+fn a_choice_held_to_terms_is_visited() {
+    static EFFECTS: &[Effect] = &[Effect::ChooseWith {
+        by: PlayerRel::You,
+        count: None,
+        most: None,
+        effect: &Effect::MayDo {
+            effects: &[Effect::draw(1)],
+        },
+    }];
+    let (mut seen, mut drawn) = (0, false);
+    Effect::walk(EFFECTS, &mut seen, &mut |effect| {
+        drawn |= matches!(effect, Effect::DrawCards { .. });
+    });
+    assert_eq!(seen, 3);
+    assert!(drawn);
+}

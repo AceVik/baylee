@@ -493,3 +493,41 @@ fn choose_counter_kind_skips_redundant_keywords_on_targeted_friendly_creature() 
         "creature already has Flying, so AI picks FirstStrike instead of redundant Flying"
     );
 }
+
+/// Time counters that come off bring the card sooner, so they come off my
+/// own suspended card and not off the one that is about to cast itself for
+/// an opponent.
+#[test]
+fn a_time_counter_comes_off_my_own_suspended_card() {
+    use baylee_cards_dsl::{
+        Amount, CounterKind as Counter, Effect, RemoveCounterCount, RemoveCounterSubject,
+    };
+    use baylee_engine::engine::DecisionContext;
+    let mut v = view(0, &[20, 20], vec![]);
+    v.exile[0] = vec![suspended(obj(1), v.seat, 4)];
+    v.exile[1] = vec![suspended(obj(2), PlayerId::new(1), 1)];
+    let pending = Pending::ChooseTargets {
+        player: v.seat,
+        options: vec![obj(2), obj(1)],
+        player_options: vec![],
+        min: 1,
+        max: 1,
+        reason: baylee_engine::choice::TargetPrompt::Targets,
+    };
+    let effects = [Effect::RemoveCounters {
+        subject: RemoveCounterSubject::Targets,
+        kind: Some(Counter::Time),
+        count: RemoveCounterCount::Exact(Amount::Fixed(2)),
+    }];
+    let context = DecisionContext {
+        effects: &effects,
+        ..Default::default()
+    };
+    assert_eq!(
+        HeuristicAgent::new(AIProfile::EXPERT).act_with_context(&v, &pending, &context),
+        PlayerAction::ChooseTargets {
+            objects: vec![obj(1)],
+            players: vec![]
+        }
+    );
+}

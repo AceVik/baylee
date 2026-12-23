@@ -136,23 +136,25 @@ pub use build::{
 };
 pub use cost::{AltCondition, AlternativeCost, Cost, CostPart, CostReduction};
 pub use effect::{
-    Amount, AnyPlayerCost, AttachHost, AttachmentSource, ChooseMove, ChooseZone, ColorSubject,
-    CombatWatchEvent, CopyCleanup, CounterDestination, CounterDonor, CounterKind, CounterScope,
-    CounterSubject, DamageRedirectTo, DamageRider, DamageTo, DefinedObjects, DelayedDuration,
-    DelayedObservation, DelayedStep, DelayedTriggerWhen, DiceRollMode, DivisionAmount,
-    DoublePtSubject, Effect, ExileMana, ExilePermission, ExilePlay, ExileUntil, FaceDownSpec, Find,
-    LookRest, ManaDistribution, ManaRestriction, ManaSource, ManaUse, ManaValueBound, ManaValueCmp,
-    ModalRestriction, MoveCounterCount, MoveCounterDest, MoveCounterSource, MoveSubject,
-    MultiPlayerChoice, MultiPlayerChoiceAggregate, NumberChoiceKind, PeekPickDest, PeekRestDest,
-    PlayCostMode, PlayCount, PlaySource, PlayWindow, PlayerFilter, PlayerRel, ReflexiveEvent,
-    ReflexiveWhen, RemoveCounterCount, RemoveCounterSubject, RepeatDomain, RevealUntilFound,
-    RevealUntilRest, SearchCount, SearchDest, SearchDistinct, SecretNumberChoice,
-    SourceLeaveAction, SpendRider, StateSubject, StateTransition, TargetChooser, TargetConstraint,
-    TargetReq, TargetSlot, TargetSpec, ThisWay, TokenDef, TriggerRemember, VariablePayKind,
-    VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
+    Amount, AnyPlayerCost, AttachHost, AttachmentSource, ChooseMove, ChooseZone, ChosenCount,
+    ChosenTotal, ColorSubject, CombatWatchEvent, CopyCleanup, CounterDestination, CounterDonor,
+    CounterKind, CounterScope, CounterSubject, DamageRedirectTo, DamageRider, DamageTo,
+    DefinedObjects, DelayedDuration, DelayedObservation, DelayedStep, DelayedTriggerWhen,
+    DiceRollMode, DivisionAmount, DoublePtSubject, Effect, ExileMana, ExilePermission, ExilePlay,
+    ExileUntil, FaceDownSpec, Find, LookRest, ManaDistribution, ManaRestriction, ManaSource,
+    ManaUse, ManaValueBound, ManaValueCmp, ModalRestriction, MoveCounterCount, MoveCounterDest,
+    MoveCounterSource, MoveSubject, MultiPlayerChoice, MultiPlayerChoiceAggregate,
+    NumberChoiceKind, PeekPickDest, PeekRestDest, PlayCostMode, PlayCount, PlaySource, PlayWindow,
+    PlayerFilter, PlayerRel, ReflexiveEvent, ReflexiveWhen, RemoveCounterCount,
+    RemoveCounterSubject, RepeatDomain, RevealUntilFound, RevealUntilRest, SearchCount, SearchDest,
+    SearchDistinct, SecretNumberChoice, SourceLeaveAction, SpendRider, StateSubject,
+    StateTransition, TargetChooser, TargetConstraint, TargetReq, TargetSlot, TargetSpec, ThisWay,
+    TokenDef, TriggerRemember, VariablePayKind, VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
 };
 // Lane "zones", 22.12.2026.
 pub use effect::{CardPick, PickFrom};
+// Lane "zones2", 22.12.2026.
+pub use effect::{FaceDownAs, FaceDownCards};
 pub use filter::{Filter, OriginalExpansion, SpentManaSource, ZoneRef, ZoneRef as ZoneKind};
 pub use manaread::{
     BranchedMana, Conversion, SimpleMana, mana_branched, mana_bundle, mana_conversion, mana_made,

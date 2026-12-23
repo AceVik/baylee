@@ -1166,8 +1166,18 @@ fn a_card_put_under_the_library_buys_the_effect() {
 }
 
 #[test]
-fn a_dead_creature_is_exiled_from_its_graveyard_and_copied() {
-    let source = with(
+fn a_dead_creature_is_exiled_from_its_graveyard() {
+    let plain = dies(
+        "DB$ ChangeZone | Defined$ TriggeredNewCardLKICopy | Origin$ Graveyard | Destination$ Exile",
+        "Whenever another nontoken creature you control dies, exile it.",
+    );
+    assert_reads(&plain, &["Effect::ExileEventCardFromGraveyard"]);
+    assert_refused_without(&plain, &[("Origin$ Graveyard", "Origin$ Hand")]);
+    // The copy is of the creature as it died, which the card in exile is not
+    // when it was a copy or had its back face up
+    // (`a_copy_of_what_died_is_refused_after_the_exile`). No rule of this
+    // lane may read it past that refusal.
+    let copied = with(
         &dies(
             "DB$ ChangeZone | Defined$ TriggeredNewCardLKICopy | Origin$ Graveyard | Destination$ Exile | RememberChanged$ True | SubAbility$ Copy",
             "Whenever another nontoken creature you control dies, exile it. If you do, create a token that's a copy of that creature.",
@@ -1180,21 +1190,7 @@ fn a_dead_creature_is_exiled_from_its_graveyard_and_copied() {
             ("Done", "DB$ Cleanup | ClearRemembered$ True"),
         ],
     );
-    assert_reads(
-        &source,
-        &[
-            "Effect::exile_linked(TargetSpec::EventObject)",
-            "Amount::RememberedCount",
-            "Effect::CreateTokenCopy",
-        ],
-    );
-    assert_refused_without(&source, &[(" | SubAbility$ Done", "")]);
-    let plain = dies(
-        "DB$ ChangeZone | Defined$ TriggeredNewCardLKICopy | Origin$ Graveyard | Destination$ Exile",
-        "Whenever another nontoken creature you control dies, exile it.",
-    );
-    assert_reads(&plain, &["Effect::exile_linked(TargetSpec::EventObject)"]);
-    assert_refused_without(&plain, &[("Origin$ Graveyard", "Origin$ Hand")]);
+    assert!(refused(&copied), "{copied}");
 }
 
 #[test]

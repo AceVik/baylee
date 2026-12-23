@@ -284,3 +284,7 @@ CastEmerge = Émergence
 CastFused = Fusion
 CastMutate = Mutation
 CastBestow = Grâce
+
+ChosenManaValueOfMost = (valeur de mana totale : { $chosen } sur { $most } au plus)
+ChosenPowerOfMost = (force totale : { $chosen } sur { $most } au plus)
+ChosenToughnessOfMost = (endurance totale : { $chosen } sur { $most } au plus)

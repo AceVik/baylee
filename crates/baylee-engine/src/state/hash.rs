@@ -2521,6 +2521,15 @@ fn hash_cast_keyword_rider(h: &mut Hasher, rider: &crate::object::Rider) {
             h.u8(255);
             h.u16(525);
         }
+        // Lane zones2.
+        crate::object::Rider::Cloaked => {
+            h.u8(255);
+            h.u16(902);
+        }
+        crate::object::Rider::PutFaceDown => {
+            h.u8(255);
+            h.u16(903);
+        }
         _ => {}
     }
 }
@@ -3564,6 +3573,15 @@ fn hash_object(h: &mut Hasher, obj: &GameObject) {
                 h.u8(255);
                 h.u16(525);
             }
+            // Lane zones2.
+            Rider::Cloaked => {
+                h.u8(255);
+                h.u16(902);
+            }
+            Rider::PutFaceDown => {
+                h.u8(255);
+                h.u16(903);
+            }
         }
     }
     // What the spell or ability on the stack was cast or put there with:
@@ -4058,6 +4076,11 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
         F::HasToxic => {
             h.u8(255);
             h.u16(617);
+        }
+        // Lane zones2.
+        F::Suspended => {
+            h.u8(255);
+            h.u16(901);
         }
     }
 }

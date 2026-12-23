@@ -414,7 +414,7 @@ impl Tx<'_> {
     /// three readers. The keys are read by the caller, because the corpus
     /// spells them differently (`TokenAmount$` against `Num$`) and that is
     /// the only difference between the two.
-    fn resolve_fixed_token_list(&self, stem: &str) -> Option<Vec<String>> {
+    pub(super) fn resolve_fixed_token_list(&self, stem: &str) -> Option<Vec<String>> {
         let Some(tokens) = self.tokens else {
             return self.deny("`Token` with no token scripts to read it against".to_string());
         };
@@ -1922,9 +1922,7 @@ impl Tx<'_> {
                     Some("Card") if no_open_target => "PlayerRel::EachPlayer",
                     _ => return None,
                 };
-                return Some(vec![format!(
-                    "Effect::ExileGraveyard {{ player: {player} }}"
-                )]);
+                return Some(vec![self.zones2_exiled_graveyard(player)]);
             }
             let defined_early = p.take("Defined");
             if (target.is_some() && !prior_target_used && !targets_a_player)
@@ -11743,7 +11741,9 @@ impl Tx<'_> {
         Some(mana)
     }
 
-    fn take_copy_permanent_riders(p: &mut Params) -> Option<(bool, bool, bool, &'static str)> {
+    pub(super) fn take_copy_permanent_riders(
+        p: &mut Params,
+    ) -> Option<(bool, bool, bool, &'static str)> {
         let tapped = match p
             .take("TokenTapped")
             .or_else(|| p.take("Tapped"))

@@ -463,6 +463,19 @@ fn reads_event(effect: &Effect) -> bool {
             subject: defined, ..
         }
         | Effect::DiscardDefined { cards: defined } => reads_defined_objects(*defined),
+        Effect::PutFaceDown {
+            cards, only, under, ..
+        } => {
+            reads_filter(only)
+                || under.is_some_and(reads_player)
+                || match cards {
+                    baylee_cards_dsl::FaceDownCards::Top { library, count } => {
+                        reads_player(*library) || reads_amount(*count)
+                    }
+                    baylee_cards_dsl::FaceDownCards::Remembered => false,
+                    baylee_cards_dsl::FaceDownCards::Of(defined) => reads_defined_objects(*defined),
+                }
+        }
         Effect::SearchLibraryDistinctNames { filter, count, .. } => {
             reads_filter(filter) || reads_amount(*count)
         }
@@ -698,6 +711,7 @@ fn reads_event(effect: &Effect) -> bool {
                 baylee_cards_dsl::RemoveCounterSubject::Player(who) => reads_player(*who),
                 baylee_cards_dsl::RemoveCounterSubject::Choice(f)
                 | baylee_cards_dsl::RemoveCounterSubject::Filter(f) => reads_filter(f),
+                baylee_cards_dsl::RemoveCounterSubject::Event => true,
                 _ => false,
             };
             let c_reads = match count {

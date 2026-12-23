@@ -1629,9 +1629,13 @@ impl Tx<'_> {
                 if !targets_self {
                     return None;
                 }
-                let att_raw = p1.take("NumAtt")?;
-                let def_raw = p1.take("NumDef")?;
+                let unsaid = || Some("0".to_string());
+                let att_raw = p1.take("NumAtt").or_else(unsaid)?;
+                let def_raw = p1.take("NumDef").or_else(unsaid)?;
                 let parse_signed = |raw: &str| -> Option<String> {
+                    if raw == "0" {
+                        return Some("Amount::Fixed(0)".to_string());
+                    }
                     if let Some(rest) = raw.strip_prefix('-')
                         && is_top_cmc(rest)
                     {
