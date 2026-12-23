@@ -1355,6 +1355,7 @@ fn choose_cost_branch_words(index: u8, source: Option<AbilityRef>) -> (String, S
     )
 }
 
+#[allow(clippy::too_many_lines)]
 fn describe_cost(cost: &baylee_cards_dsl::Cost) -> String {
     use baylee_cards_dsl::CostPart;
     let mut clauses: Vec<String> = Vec::new();

@@ -342,6 +342,7 @@ fn granted_triggered_definition_enforces_intervening_if_both_checks_and_once_per
 /// Temporary `Animate.Triggers`-style effects granting a `ModalTriggered`
 /// definition offer modes and targets on attack and expire at cleanup.
 #[test]
+#[allow(clippy::too_many_lines)]
 fn until_eot_animation_grants_modal_triggered_definition_and_expires_at_cleanup() {
     static MODAL_ATTACK: AbilityDef = AbilityDef::ModalTriggered {
         trigger: Trigger::Attacks(&Filter::This),
