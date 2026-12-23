@@ -107,7 +107,7 @@ fn the_rows_are_counted_through_after_every_sort() {
     stood(&mut app, 30, "games");
     let walked = |app: &mut App| {
         let world = app.world_mut();
-        let mut rows: Vec<(u8, String)> = world
+        let mut rows: Vec<(u16, String)> = world
             .query::<(&Stop, &Action)>()
             .iter(world)
             .filter_map(|(stop, action)| match action {
@@ -127,7 +127,7 @@ fn the_rows_are_counted_through_after_every_sort() {
             page.game_sort,
         )
         .into_iter()
-        .zip(0_u8..)
+        .zip(0_u16..)
         .map(|(row, n)| (n, row.id))
         .collect::<Vec<_>>()
     };
