@@ -7,10 +7,6 @@ use super::*;
 use baylee_client_core::i18n::{Phrase, Refusal};
 
 impl Table {
-    fn life(&self) -> i32 {
-        self.view().seat(ME).expect("seat 0").life
-    }
-
     fn untapped(&self, name: &str) -> usize {
         self.view()
             .battlefield
