@@ -106,6 +106,16 @@ impl Builder<'_, '_> {
         // A decision for a controlled player says so under the header
         // (`Table::controlled_line`); here its sentences name that player.
         let pending = self.request.pending.clone();
+        // A player is chosen, and a target named, with those words already.
+        if !matches!(
+            pending,
+            Pending::ChoosePlayer { .. }
+                | Pending::ChooseTargets { .. }
+                | Pending::ChooseCastMode { .. }
+        ) && let Some((what, words)) = self.asking_mode()
+        {
+            self.line(format!("The mode \"{words}\" of {what} asks this."));
+        }
         match &pending {
             Pending::ChooseManaAbility {
                 choice,
@@ -499,15 +509,47 @@ impl Builder<'_, '_> {
         }
     }
 
+    /// The card face the question is about, when visible.
+    fn asking_face(&self) -> Option<(CardIndex, u8)> {
+        let note = self.request.note.as_ref()?;
+        note.printed.or_else(|| {
+            let obj = self.table.view.object(note.source?)?;
+            let rules = obj.rules.or_else(|| obj.card.map(Into::into))?;
+            Some((rules.card, rules.face))
+        })
+    }
+
+    /// What asks, and the words of the mode of it that does.
+    fn asking_mode(&self) -> Option<(String, String)> {
+        let (what, _) = self.choose_player_context()?;
+        Some((what, self.mode_words()?))
+    }
+
+    /// The printed words of the mode in `self.request.note`. The sentences
+    /// known are those of the face's first modal ability.
+    fn mode_words(&self) -> Option<String> {
+        let note = self.request.note.as_ref()?;
+        let mode = usize::try_from(note.mode?).ok()?;
+        let (card, face) = self.asking_face()?;
+        let face = usize::from(face);
+        let abilities = baylee_cards::by_index(card)?.abilities_for_face(face);
+        if let Some(asking) = note.ability {
+            let asking = abilities.get(usize::try_from(asking).ok()?)?;
+            let first = baylee_cards::lines::face_modes(abilities);
+            if baylee_cards::lines::face_modes(std::slice::from_ref(asking)) != first {
+                return None;
+            }
+        }
+        baylee_cards::lines::mode_line(card, face, mode)
+            .and_then(|at| baylee_cards::oracle::sentence(card, face, at.line))
+            .or_else(|| baylee_cards::lines::inline_mode_words(card, face, mode))
+            .map(str::to_string)
+    }
+
     /// Card identity and ability/spell sentence from `self.request.note`, when visible.
     fn choose_player_context(&self) -> Option<(String, Option<String>)> {
         let note = self.request.note.as_ref()?;
-        let view = self.table.view;
-        let card_face = note.printed.or_else(|| {
-            let obj = view.object(note.source?)?;
-            let rules = obj.rules.or_else(|| obj.card.map(Into::into))?;
-            Some((rules.card, rules.face))
-        });
+        let card_face = self.asking_face();
         let face_name = card_face.and_then(|(card, face)| {
             baylee_cards::by_index(card).map(|def| {
                 def.faces
@@ -525,14 +567,17 @@ impl Builder<'_, '_> {
         };
         let sentence = card_face.and_then(|(card, face)| {
             let f = usize::from(face);
+            if let Some(words) = self.mode_words() {
+                return Some(words);
+            }
             note.ability
                 .and_then(|idx| baylee_cards::lines::ability_line(card, f, idx))
                 .and_then(|at| baylee_cards::oracle::sentence(card, f, at.line))
                 .map(str::to_string)
                 .or_else(|| {
-                    note.whole_spell.then(|| {
-                        baylee_cards::oracle::face(card, f).map(|t| t.replace('\n', " "))
-                    })?
+                    (note.whole_spell || note.mode.is_some() && note.ability.is_none()).then(
+                        || baylee_cards::oracle::face(card, f).map(|t| t.replace('\n', " ")),
+                    )?
                 })
         });
         Some((what, sentence))

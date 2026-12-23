@@ -598,6 +598,10 @@ struct Tx<'a> {
     /// `None` on every other kind of line: what "that player" means is the
     /// trigger's to say.
     trigger_mode: Option<String>,
+    /// The `T:` line being read names the attacked player with
+    /// `PlayerRel::EventPlayer`, so the one who attacks is the active player
+    /// (CR 508.1).
+    attacker_is_active: bool,
     /// Which side of a block the `T:` line being read puts its source on,
     /// and the half it read ([`Tx::block_trigger`]); `None` on every other
     /// line.
@@ -974,6 +978,7 @@ impl<'a> Tx<'a> {
             has_x: false,
             on_a_spell: false,
             trigger_mode: None,
+            attacker_is_active: false,
             block_line: None,
             block_line_one_or_more: false,
             block_half: None,

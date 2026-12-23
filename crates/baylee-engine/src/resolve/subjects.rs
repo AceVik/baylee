@@ -41,7 +41,8 @@ pub enum ModeTargets {
 /// The mode being carried out, of several that were chosen.
 #[derive(Clone, Copy, Debug, Hash)]
 struct CurrentMode {
-    index: u8,
+    /// `None` for what a spell says beside its modes (a spliced card).
+    index: Option<u8>,
     says: ModeTargets,
     /// Where in the program it began.
     began: usize,
@@ -54,7 +55,7 @@ struct CurrentMode {
 pub struct ModalTargetStep {
     /// The mode that begins here and what it says "target" about. `None` in
     /// a game that reads modes without a target as it was recorded.
-    pub mode: Option<(u8, ModeTargets)>,
+    pub mode: Option<(Option<u8>, ModeTargets)>,
     /// Remaining effects from the end of `res.effects` at which this mode starts.
     pub left_from_end: usize,
     /// Legal object targets of this mode's first target clause.
@@ -371,13 +372,14 @@ impl SubjectContext {
     /// Which of the chosen modes is being carried out, where one ability
     /// chose several.
     pub(crate) fn mode(&self) -> Option<u8> {
-        self.mode.map(|mode| mode.index)
+        self.mode.and_then(|mode| mode.index)
     }
 
     /// Where in the program the mode being carried out began: at its start
     /// for whatever has one body.
     pub(crate) fn mode_began(&self) -> usize {
-        self.mode.map_or(0, |mode| mode.began)
+        let mode = self.mode.filter(|mode| mode.index.is_some());
+        mode.map_or(0, |mode| mode.began)
     }
 
     pub(crate) fn take_modal_step(&mut self, left_from_end: usize) -> Option<ModalTargetStep> {

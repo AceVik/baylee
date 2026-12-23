@@ -4182,7 +4182,7 @@ impl Tx<'_> {
                     Some("Attacked" | "AttackersDeclared" | "AttackersDeclaredOneTarget")
                 ) =>
             {
-                EffectSubject::Player("PlayerRel::EventPlayer")
+                EffectSubject::Player(self.attacking_player())
             }
             Some("EnchantedPlayer" | "Player.EnchantedBy") => {
                 EffectSubject::Player("PlayerRel::EnchantedPlayer")
@@ -11148,7 +11148,7 @@ impl Tx<'_> {
                     Some("Attacked" | "AttackersDeclared" | "AttackersDeclaredOneTarget")
                 )
             {
-                return Some("Amount::HandSize(PlayerRel::EventPlayer)".to_string());
+                return Some(format!("Amount::HandSize({})", self.attacking_player()));
             }
             if let Some(stripped) =
                 Self::strip_remembered_ctrl_or_own(valid, "TargetedPlayerOwn", "TargetedPlayerCtrl")

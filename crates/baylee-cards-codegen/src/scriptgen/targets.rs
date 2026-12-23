@@ -2574,7 +2574,7 @@ impl Tx<'_> {
                     Some("AttackersDeclared" | "AttackersDeclaredOneTarget")
                 ) =>
             {
-                "PlayerRel::EventPlayer"
+                self.attacking_player()
             }
             // Last known (CR 603.10a): a land put into a graveyard is
             // controlled by nobody by the time the ability resolves.

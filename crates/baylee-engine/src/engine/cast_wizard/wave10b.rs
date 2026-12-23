@@ -402,31 +402,47 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             return None;
         }
         let def = obj.card.and_then(|c| self.lookup.card(c.index))?;
-        let mut segments: Vec<(Vec<Effect>, bool, bool, bool)> = Vec::new();
+        let mut segments: Vec<Segment> = Vec::new();
         push_base_segments(&self.state, &mut segments, obj, def);
         if let Some(count) = awaken_count {
-            segments.push((vec![Effect::AwakenLand { count }], true, false, false));
+            segments.push(Segment {
+                program: vec![Effect::AwakenLand { count }],
+                targets: [true, false, false],
+                mode: None,
+            });
         }
         for rider in &obj.riders {
             if let Rider::Spliced { card, face } = *rider
                 && let Some(s_def) = self.lookup.card(card)
                 && let Some((fx, t1, t2, t3)) = spell_face_parts(s_def, usize::from(face))
             {
-                segments.push((
-                    crate::resolve::program(&self.state, fx),
-                    t1.is_some(),
-                    t2.is_some(),
-                    t3.is_some(),
-                ));
+                segments.push(Segment {
+                    program: crate::resolve::program(&self.state, fx),
+                    targets: [t1.is_some(), t2.is_some(), t3.is_some()],
+                    mode: None,
+                });
             }
         }
-        Some(assemble_segment_steps(obj, segments))
+        // COMPAT(rules_revision 6): below it a part without a target saw the
+        // targets of the part before it.
+        let says = (self.state.rules_revision >= 6)
+            .then_some(|clauses, first| Self::mode_says(&self.state, obj, clauses, first));
+        Some(assemble_segment_steps(obj, segments, says))
     }
+}
+
+/// One part of what a spell says: a mode, a half, what was spliced onto it.
+struct Segment {
+    program: Vec<Effect>,
+    /// Which of its target clauses it has.
+    targets: [bool; 3],
+    /// Which mode of the spell it is.
+    mode: Option<u8>,
 }
 
 fn push_base_segments(
     state: &crate::state::GameState,
-    segments: &mut Vec<(Vec<Effect>, bool, bool, bool)>,
+    segments: &mut Vec<Segment>,
     obj: &GameObject,
     def: &'static CardDef,
 ) {
@@ -435,60 +451,51 @@ fn push_base_segments(
     if obj.riders.contains(&Rider::Fused) {
         for f in 0..def.faces.len().min(2) {
             if let Some((fx, t1, t2, t3)) = spell_face_parts(def, f) {
-                segments.push((
-                    crate::resolve::program(state, fx),
-                    t1.is_some(),
-                    t2.is_some(),
-                    t3.is_some(),
-                ));
+                segments.push(Segment {
+                    program: crate::resolve::program(state, fx),
+                    targets: [t1.is_some(), t2.is_some(), t3.is_some()],
+                    mode: None,
+                });
             }
         }
         return;
     }
     if let Some(modes) = abilities.iter().find_map(|a| a.modal_spell().map(|t| t.0)) {
+        let mode = |at: usize, m: &baylee_cards_dsl::SpellMode| Segment {
+            program: crate::resolve::program(state, m.effects),
+            targets: [m.targets.is_some(), m.second_targets.is_some(), false],
+            mode: u8::try_from(at).ok(),
+        };
         if let Some(packed) = obj.repeated_modes() {
-            for (_, m) in casting::chosen_repeated_modes(modes, packed) {
-                segments.push((
-                    crate::resolve::program(state, m.effects),
-                    m.targets.is_some(),
-                    m.second_targets.is_some(),
-                    false,
-                ));
+            for (at, m) in casting::chosen_repeated_modes(modes, packed) {
+                segments.push(mode(at, m));
             }
         } else if obj.modes != 0 {
-            for (_, m) in casting::chosen_modes(modes, obj.modes) {
-                segments.push((
-                    crate::resolve::program(state, m.effects),
-                    m.targets.is_some(),
-                    m.second_targets.is_some(),
-                    false,
-                ));
+            for (at, m) in casting::chosen_modes(modes, obj.modes) {
+                segments.push(mode(at, m));
             }
-        } else if let Some(m) = obj.mode_index.and_then(|i| modes.get(usize::from(i))) {
-            segments.push((
-                crate::resolve::program(state, m.effects),
-                m.targets.is_some(),
-                m.second_targets.is_some(),
-                false,
-            ));
+        } else if let Some(at) = obj.mode_index.map(usize::from)
+            && let Some(m) = modes.get(at)
+        {
+            segments.push(mode(at, m));
         }
         return;
     }
     if let Some((fx, t1, t2, t3)) = spell_face_parts(def, face_idx) {
         let has_t1 = t1.is_some() || (obj.kicked() && def.faces[face_idx].kicked_targets.is_some());
-        segments.push((
-            crate::resolve::program(state, fx),
-            has_t1,
-            t2.is_some(),
-            t3.is_some(),
-        ));
+        segments.push(Segment {
+            program: crate::resolve::program(state, fx),
+            targets: [has_t1, t2.is_some(), t3.is_some()],
+            mode: None,
+        });
     }
 }
 
 #[allow(clippy::type_complexity)]
 fn assemble_segment_steps(
     obj: &GameObject,
-    segments: Vec<(Vec<Effect>, bool, bool, bool)>,
+    segments: Vec<Segment>,
+    says: Option<impl Fn(usize, usize) -> crate::resolve::ModeTargets>,
 ) -> (
     Vec<Effect>,
     bool,
@@ -516,12 +523,23 @@ fn assemble_segment_steps(
         cursor += 1;
         item
     };
-    let any_targeted = segments.iter().any(|(_, t1, t2, t3)| *t1 || *t2 || *t3);
+    let any_targeted = segments
+        .iter()
+        .any(|segment| segment.targets.contains(&true));
+    let mut clauses_before = 0;
     let mut program = Vec::new();
     let mut initial = None;
     let mut staged = Vec::new();
-    for (fx, has_t1, has_t2, has_t3) in segments {
-        if any_targeted {
+    for Segment {
+        program: fx,
+        targets: [has_t1, has_t2, has_t3],
+        mode,
+    } in segments
+    {
+        if any_targeted || says.is_some() {
+            let clauses = usize::from(has_t1) + usize::from(has_t2) + usize::from(has_t3);
+            let says = says.as_ref().map(|says| says(clauses, clauses_before));
+            clauses_before += clauses;
             let (targets, target_players) = if has_t1 {
                 take()
             } else {
@@ -538,7 +556,7 @@ fn assemble_segment_steps(
                 (SmallVec::new(), baylee_core::ids::SeatSet::new())
             };
             let step = crate::resolve::ModalTargetStep {
-                mode: None,
+                mode: says.map(|says| (mode, says)),
                 left_from_end: program.len(),
                 targets,
                 target_players,
@@ -559,6 +577,5 @@ fn assemble_segment_steps(
     for step in &mut staged {
         step.left_from_end = total_len - step.left_from_end;
     }
-    let targeted = initial.is_some();
-    (program, targeted, None, initial, staged)
+    (program, any_targeted, None, initial, staged)
 }

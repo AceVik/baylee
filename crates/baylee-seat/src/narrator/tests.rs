@@ -1245,6 +1245,53 @@ fn the_shared_graveyard_arrangement_does_not_mislabel_explore() {
     assert!(!text.contains("701.25"));
 }
 
+/// Of several chosen modes the one that asks is quoted, in every question; a
+/// spell whose mode has no known words is still quoted whole.
+#[test]
+fn a_question_quotes_the_mode_that_asks_it() {
+    let command = card(50, "Silumgar's Command");
+    let index = command.card.expect("a card").index;
+    let words = "Destroy target planeswalker.";
+    let asked = |mode: u32, pending: Pending| {
+        let (mut view, log) = board();
+        view.stack = vec![command.clone()];
+        let mut request = request(view, pending, log);
+        request.note = Some(baylee_engine::engine::DecisionNote {
+            source: Some(id(50)),
+            printed: Some((index, 0)),
+            mode: Some(mode),
+            ..Default::default()
+        });
+        Narrator::new(&request.context)
+            .wake(&request, &[], None)
+            .text
+    };
+    let player = || Pending::ChoosePlayer {
+        player: ME,
+        options: vec![ME, THEM],
+    };
+    let color = || Pending::ChooseColor {
+        player: ME,
+        options: baylee_core::mana::ManaColor::ALL[..5].to_vec(),
+    };
+    let text = asked(3, player());
+    assert!(
+        text.contains(&format!(
+            "Choose a player for Silumgar's Command #50: \"{words}\""
+        )),
+        "{text}"
+    );
+    let text = asked(3, color());
+    assert!(
+        text.contains(&format!(
+            "The mode \"{words}\" of Silumgar's Command #50 asks this."
+        )),
+        "{text}"
+    );
+    let text = asked(9, player());
+    assert!(text.contains("Counter target noncreature spell."), "{text}");
+}
+
 /// The question a wake asks, from its `QUESTION:` line on: what the
 /// assertions below are about, without the board's own lines.
 fn question_of(view: PlayerView, pending: Pending) -> String {

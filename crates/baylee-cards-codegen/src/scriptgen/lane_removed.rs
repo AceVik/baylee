@@ -57,6 +57,15 @@ impl Tx<'_> {
         }
     }
 
+    /// The player who attacks, for a trigger of [`Tx::attacker_is_active`].
+    pub(super) fn attacking_player(&self) -> &'static str {
+        if self.attacker_is_active {
+            "PlayerRel::ActivePlayer"
+        } else {
+            "PlayerRel::EventPlayer"
+        }
+    }
+
     /// "Whenever the final chapter ability of a Saga you control resolves"
     /// and "whenever the final chapter of a Saga you control triggers".
     /// Which event made another ability trigger is not kept.

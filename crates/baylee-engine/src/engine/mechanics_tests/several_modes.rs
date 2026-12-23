@@ -8,7 +8,7 @@ use crate::event::Cause;
 use baylee_cards_dsl::{
     Amount, ChooseMove, ChooseZone, Condition, CounterKind, Filter, KeywordAction, ModeCount,
     PlayerRel, ReplacementRule, SpellMode, TargetSpec, Trigger, TriggerEventKind, TriggerModes,
-    modal_triggered, triggered,
+    modal_triggered, spell, triggered,
 };
 
 const WATCH: u32 = 99_720;
@@ -385,6 +385,8 @@ const GROWER: u32 = 99_729;
 const MIXED: u32 = 99_730;
 const DOUBLER: u32 = 99_731;
 const ENTERS: u32 = 99_732;
+const TWICE: u32 = 99_733;
+const SPLICED: u32 = 99_734;
 
 const ONE_CREATURE: TargetSpec = TargetSpec::Object(&Filter::CREATURE);
 const fn counters_on_this(kind: CounterKind, amount: u32) -> Effect {
@@ -425,6 +427,25 @@ static GROWS: &[AbilityDef] = &[
         TAPPED,
         APART_MODES,
         choose = &TriggerModes::one_to(Amount::Fixed(3))
+    ),
+];
+/// "Put a charge counter on target creature", "put a shield counter on
+/// target creature".
+static TWO_TARGETS: &[AbilityDef] = &[
+    TAP,
+    modal_triggered!(
+        TAPPED,
+        &[
+            targeting(
+                &[counters_on_this(CounterKind::Charge, 1)],
+                TargetReq::one(ONE_CREATURE),
+            ),
+            targeting(
+                &[counters_on_this(CounterKind::Shield, 1)],
+                TargetReq::one(ONE_CREATURE),
+            ),
+        ],
+        choose = &TriggerModes::exactly(Amount::Fixed(2))
     ),
 ];
 /// The branch has as many instructions as the mode after it.
@@ -468,6 +489,12 @@ fn apart_board<const N: usize>(seats: [Seat; N]) -> Bench {
                 face("Test device", "{0}", TypeSet::ARTIFACT),
                 KeywordSet::EMPTY,
                 BRANCHED,
+            ),
+            card(
+                TWICE,
+                creature_face("Test twin", "{0}", 1, 1),
+                KeywordSet::EMPTY,
+                TWO_TARGETS,
             ),
             card(
                 BEAR,
@@ -537,12 +564,15 @@ fn a_mode_without_a_target_does_not_see_another_modes_target() {
 
 #[test]
 fn a_target_that_is_gone_is_not_replaced_by_the_source() {
-    let mut engine = apart_board([Seat::with(&[GROWER]), Seat::with(&[BEAR])]);
-    let grower = the(&engine, ZoneLocation::Battlefield, GROWER);
+    // The other mode's target stays, so the ability resolves (CR 608.2b).
+    let mut engine = apart_board([Seat::with(&[TWICE]), Seat::with(&[BEAR, GROWER])]);
+    let twice = the(&engine, ZoneLocation::Battlefield, TWICE);
     let bear = the(&engine, ZoneLocation::Battlefield, BEAR);
-    tap(&mut engine, GROWER);
-    choose(&mut engine, 0b011);
+    let other = the(&engine, ZoneLocation::Battlefield, GROWER);
+    tap(&mut engine, TWICE);
+    choose(&mut engine, 0b11);
     target(&mut engine, &[bear], &[]);
+    target(&mut engine, &[other], &[]);
     engine
         .state
         .move_object(
@@ -554,9 +584,9 @@ fn a_target_that_is_gone_is_not_replaced_by_the_source() {
         .unwrap();
     settle(&mut engine, me());
     assert_eq!(
-        counters(&engine, grower)[1],
-        0,
-        "the second mode does nothing (CR 608.2b)"
+        (counters(&engine, twice), counters(&engine, other)),
+        ([0; 3], [0, 0, 1]),
+        "the first mode does nothing, the second its own part"
     );
 }
 
@@ -572,70 +602,153 @@ fn a_branch_inside_a_mode_keeps_that_modes_target() {
     assert_eq!((life(&engine, THIRD), life(&engine, them())), (18, 15));
 }
 
-static SPELL_MODES: &[AbilityDef] = &[AbilityDef::ModalSpell {
-    modes: &[
-        APART_MODES[1],
-        SpellMode::new(&[Effect::ChooseCard {
-            chooser: PlayerRel::You,
-            zone: ChooseZone::Battlefield,
-            filter: &Filter::And(&[Filter::CREATURE, Filter::ControlledByYou]),
-            min: 1,
-            max: Amount::Fixed(1),
-            movement: ChooseMove::None,
-            then: &[Effect::AddCounterFilter {
-                filter: &Filter::Reference,
-                kind: CounterKind::Shield,
-                amount: Amount::Fixed(1),
-            }],
-        }]),
-    ],
+/// "Put a shield counter on a creature you control", which targets nothing.
+const PICKS: &[Effect] = &[Effect::ChooseCard {
+    chooser: PlayerRel::You,
+    zone: ChooseZone::Battlefield,
+    filter: &Filter::And(&[Filter::CREATURE, Filter::ControlledByYou]),
+    min: 1,
+    max: Amount::Fixed(1),
+    movement: ChooseMove::None,
+    then: &[Effect::AddCounterFilter {
+        filter: &Filter::Reference,
+        kind: CounterKind::Shield,
+        amount: Amount::Fixed(1),
+    }],
+}];
+static SPELL_MODES: &[SpellMode] = &[APART_MODES[1], SpellMode::new(PICKS)];
+static CHOOSES_TWO: &[AbilityDef] = &[AbilityDef::ModalSpell {
+    modes: SPELL_MODES,
     choose: ModeCount::TWO,
 }];
+static CHOOSES_THREE: &[AbilityDef] = &[AbilityDef::Modal {
+    modes: SPELL_MODES,
+    choose: ModeCount::THREE,
+    can_repeat_modes: true,
+}];
+/// The same two halves, one of them spliced onto the other.
+static CHARGES: &[AbilityDef] = &[spell!(
+    &[counters_on_this(CounterKind::Charge, 1)],
+    targets = Some(TargetReq::one(ONE_CREATURE))
+)];
+static ANY_SPELL: Filter = Filter::Any;
+static SPLICES: &[AbilityDef] = &[
+    spell!(PICKS),
+    AbilityDef::splice_mana(&ANY_SPELL, baylee_core::mana::ManaCost::ZERO),
+];
+
+/// My body and theirs on the battlefield, the rite and what is spliced onto
+/// it in my hand, and the rite being cast.
+fn casting(revision: u16, rite: &'static [AbilityDef]) -> (Bench, ObjectId, ObjectId) {
+    let sorcery = |index, keywords, abilities| {
+        card(
+            index,
+            face("Test rite", "{0}", TypeSet::SORCERY),
+            keywords,
+            abilities,
+        )
+    };
+    let body = |index| {
+        card(
+            index,
+            creature_face("Test body", "{0}", 1, 1),
+            KeywordSet::EMPTY,
+            &[],
+        )
+    };
+    let mut engine = bench_at(
+        revision,
+        99_733,
+        vec![
+            sorcery(GROWER, KeywordSet::EMPTY, rite),
+            sorcery(SPLICED, KeywordSet::SPLICE, SPLICES),
+            body(BEAR),
+            body(MIXED),
+        ],
+        [
+            Seat::with(&[BEAR]).holding(if std::ptr::eq(rite, CHARGES) {
+                &[GROWER, SPLICED]
+            } else {
+                &[GROWER]
+            }),
+            Seat::with(&[MIXED]),
+        ],
+    );
+    to_main(&mut engine, me());
+    let bear = the(&engine, ZoneLocation::Battlefield, BEAR);
+    let other = the(&engine, ZoneLocation::Battlefield, MIXED);
+    let spell = the(&engine, ZoneLocation::Hand(me()), GROWER);
+    engine
+        .apply(me(), PlayerAction::CastSpell { card: spell })
+        .expect("it costs nothing");
+    (engine, bear, other)
+}
+
+/// The counters on my body and on theirs once it has resolved.
+fn resolved(mut engine: Bench, mine: ObjectId, theirs: ObjectId) -> ([u16; 3], [u16; 3]) {
+    pick(&mut engine, mine);
+    settle(&mut engine, me());
+    (counters(&engine, mine), counters(&engine, theirs))
+}
 
 #[test]
 fn a_spell_s_modes_are_apart_from_rules_revision_6() {
-    const SPELL: u32 = GROWER;
     for (revision, mine, theirs) in [(5, [0, 0, 0], [0, 1, 1]), (6, [0, 0, 1], [0, 1, 0])] {
-        let mut engine = bench_at(
-            revision,
-            99_733,
-            vec![
-                card(
-                    SPELL,
-                    face("Test rite", "{0}", TypeSet::SORCERY),
-                    KeywordSet::EMPTY,
-                    SPELL_MODES,
-                ),
-                card(
-                    BEAR,
-                    creature_face("Test body", "{0}", 1, 1),
-                    KeywordSet::EMPTY,
-                    &[],
-                ),
-                card(
-                    MIXED,
-                    creature_face("Test other", "{0}", 1, 1),
-                    KeywordSet::EMPTY,
-                    &[],
-                ),
-            ],
-            [Seat::with(&[BEAR]).holding(&[SPELL]), Seat::with(&[MIXED])],
-        );
-        to_main(&mut engine, me());
-        let bear = the(&engine, ZoneLocation::Battlefield, BEAR);
-        let other = the(&engine, ZoneLocation::Battlefield, MIXED);
-        let spell = objects(&engine, ZoneLocation::Hand(me()), SPELL)[0];
-        engine
-            .apply(me(), PlayerAction::CastSpell { card: spell })
-            .expect("it costs nothing");
+        let (mut engine, bear, other) = casting(revision, CHOOSES_TWO);
         if matches!(engine.pending(), Pending::ChooseCastMode { .. }) {
             choose(&mut engine, 0b11);
         }
         target(&mut engine, &[other], &[]);
-        pick(&mut engine, bear);
-        settle(&mut engine, me());
         assert_eq!(
-            (counters(&engine, bear), counters(&engine, other)),
+            resolved(engine, bear, other),
+            (mine, theirs),
+            "revision {revision}"
+        );
+    }
+}
+
+#[test]
+fn modes_chosen_more_than_once_are_apart_from_rules_revision_6() {
+    // The first mode twice, the second once (CR 700.2d).
+    const PACKED: u32 = 0x12;
+    for (revision, mine, theirs) in [(5, [0, 0, 0], [0, 2, 1]), (6, [0, 0, 1], [0, 2, 0])] {
+        let (mut engine, bear, other) = casting(revision, CHOOSES_THREE);
+        let Pending::ChooseCastMode { options, .. } = engine.pending() else {
+            panic!("which modes: {:?}", engine.pending());
+        };
+        let index = options
+            .iter()
+            .position(|option| option.kind == CastModeKind::RepeatedModes(PACKED))
+            .expect("the first mode twice");
+        engine
+            .apply(me(), PlayerAction::ChooseMode(index))
+            .expect("an offered set");
+        target(&mut engine, &[other], &[]);
+        target(&mut engine, &[other], &[]);
+        assert_eq!(
+            resolved(engine, bear, other),
+            (mine, theirs),
+            "revision {revision}"
+        );
+    }
+}
+
+#[test]
+fn what_is_spliced_onto_a_spell_is_apart_from_rules_revision_6() {
+    for (revision, mine, theirs) in [(5, [0, 0, 0], [0, 1, 1]), (6, [0, 0, 1], [0, 1, 0])] {
+        let (mut engine, bear, other) = casting(revision, CHARGES);
+        let spliced = the(&engine, ZoneLocation::Hand(me()), SPLICED);
+        engine
+            .apply(
+                me(),
+                PlayerAction::ChooseObjects {
+                    objects: vec![spliced],
+                },
+            )
+            .expect("it is spliced");
+        target(&mut engine, &[other], &[]);
+        assert_eq!(
+            resolved(engine, bear, other),
             (mine, theirs),
             "revision {revision}"
         );

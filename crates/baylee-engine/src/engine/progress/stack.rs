@@ -1440,7 +1440,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     (SmallVec::new(), SeatSet::new())
                 };
                 let step = crate::resolve::ModalTargetStep {
-                    mode: apart.then(|| (u8::try_from(index).unwrap_or(u8::MAX), says)),
+                    mode: apart.then(|| (u8::try_from(index).ok(), says)),
                     left_from_end: program.len(),
                     targets,
                     target_players,
@@ -1467,7 +1467,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// What a mode with `clauses` target clauses, the first of them the
     /// `first`th of `obj`, was announced to target. Read off the stack and
     /// not off `obj`, whose illegal targets are gone (CR 608.2b).
-    fn mode_says(
+    pub(in crate::engine) fn mode_says(
         state: &crate::state::GameState,
         obj: &GameObject,
         clauses: usize,

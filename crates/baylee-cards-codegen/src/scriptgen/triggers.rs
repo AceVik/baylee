@@ -1644,12 +1644,11 @@ impl Tx<'_> {
         }
 
         // `Trigger::AttackersDeclaredAtTarget` binds `EventPlayer` to the
-        // attacked defender (not the attacking player), so refuse bodies that
-        // read `TriggeredAttackingPlayer` / `TriggeredPlayer`.
-        if exec_uses_attacking_player {
-            return self.deny(
-                "`AttackersDeclaredOneTarget` body referencing attacking player".to_string(),
-            );
+        // attacked defender; the attacking player is the active player.
+        self.attacker_is_active = exec_uses_attacking_player;
+        if exec_uses_attacking_player && self.svars.values().any(|v| v.contains("TriggeredPlayer"))
+        {
+            return self.deny("`TriggeredPlayer` beside an attacked player".to_string());
         }
 
         let Some(target_raw) = p.take("AttackedTarget") else {
@@ -3024,6 +3023,7 @@ impl Tx<'_> {
         };
         p.drop_prose();
         self.trigger_mode = Some(mode.clone());
+        self.attacker_is_active = false;
         if self.is_link_cleanup_trigger(&mode, &p)
             || self.is_hellkite_combat_memory_trigger(&mode, &p)
             || self.wave29_modal_mana_skip_paired_gy_secondary(&mode)

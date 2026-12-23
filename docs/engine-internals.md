@@ -3613,6 +3613,15 @@ before it moves, so its last battlefield version is what a filter sees
 `PerTurn::cards_played` (player, zone it was played from, whether the player
 owned it there) are kept and hashed only where a card asks for them.
 
+## What happens at one time
+
+`JournalEntry::same_damage` joins the rows of one time: counters and life that
+damage takes stand directly before the damage row they result from, and life
+one instruction takes from several players is one time too
+(`Journal::begin_instruction`). `trigger::lane_removed` reads the groups: the
+first row that matters tells the event, the later ones of its group say
+nothing more.
+
 ## A reflexive ability with modes
 
 `Effect::ReflexiveAbility` queues the ability that stands after the resolving

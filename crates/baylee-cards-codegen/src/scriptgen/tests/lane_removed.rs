@@ -128,7 +128,9 @@ fn final_chapters_trigger_and_resolve() {
             "AbilityTriggered | ValidMode$ CounterAdded | ValidSource$ Saga.YouCtrl | \
              ValidSpellAbility$ Triggered.LastChapter",
         ),
-        &["Trigger::Performs { action: KeywordAction::FinalChapterTrigger, who: PlayerRel::EachPlayer"],
+        &[
+            "Trigger::Performs { action: KeywordAction::FinalChapterTrigger, who: PlayerRel::EachPlayer",
+        ],
     );
     says(
         "Name:Test Bard\nManaCost:2\nTypes:Creature Bard\nPT:2/2\n\
@@ -173,5 +175,29 @@ fn deeds_are_heard_of_whom_the_script_names() {
     }
     refused(&when(
         "BecomesCrewed | ValidCard$ Card.Self | FirstTimeCrewed$ True | ValidCrewAmount$ 2",
+    ));
+}
+
+#[test]
+fn the_attacking_player_is_another_one_than_the_attacked() {
+    let taunt = |body: &str| {
+        format!(
+            "Name:Test Taunt\nManaCost:2\nTypes:Enchantment\n\
+             T:Mode$ AttackersDeclaredOneTarget | AttackingPlayer$ Player.Opponent | \
+             AttackedTarget$ Opponent | TriggerZones$ Battlefield | Execute$ Do\n\
+             SVar:Do:{body}\n\
+             SVar:Lose:DB$ LoseLife | Defined$ TriggeredAttackedTarget | LifeAmount$ 1"
+        )
+    };
+    says(
+        &taunt("DB$ Draw | Defined$ TriggeredAttackingPlayer | SubAbility$ Lose"),
+        &[
+            "Trigger::AttackersDeclaredAtTarget",
+            "PlayerRel::ActivePlayer",
+            "Effect::LoseLife { target: PlayerRel::EventPlayer",
+        ],
+    );
+    refused(&taunt(
+        "DB$ Draw | Defined$ TriggeredPlayer | SubAbility$ Lose",
     ));
 }

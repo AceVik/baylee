@@ -10013,7 +10013,7 @@ impl Tx<'_> {
                     Some("Attacked" | "AttackersDeclared" | "AttackersDeclaredOneTarget")
                 ) =>
             {
-                Some("PlayerRel::EventPlayer")
+                Some(self.attacking_player())
             }
             "TriggeredPlayer"
                 if matches!(
