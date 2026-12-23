@@ -56,6 +56,7 @@ mod balshan_collaborator;
 mod balthor_the_defiled;
 mod banshee;
 mod barishi;
+mod battle_angels_of_tyr;
 mod battlewise_aven;
 mod benalish_heralds;
 mod benthic_explorers;

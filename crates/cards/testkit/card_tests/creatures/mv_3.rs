@@ -453,6 +453,7 @@ mod seasinger;
 mod seasoned_tactician;
 mod sedge_troll;
 mod sengir_bats;
+mod septic_rats;
 mod serendib_efreet;
 mod serpent_warrior;
 mod servant_of_volrath;

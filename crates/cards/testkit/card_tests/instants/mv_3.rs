@@ -48,6 +48,7 @@ mod dromar_s_charm;
 mod early_harvest;
 mod eerie_interlude;
 mod essence_vortex;
+mod even_the_odds;
 mod exclude;
 mod exile;
 mod feeding_frenzy;

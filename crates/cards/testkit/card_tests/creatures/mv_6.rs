@@ -62,6 +62,7 @@ mod goblin_marshal;
 mod godo_bandit_warlord;
 mod goretusk_firebeast;
 mod grassland_crusader;
+mod graxiplon;
 mod groffskithur;
 mod gruul_nodorog;
 mod hand_of_justice;

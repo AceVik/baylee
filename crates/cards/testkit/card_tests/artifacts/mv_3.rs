@@ -6,6 +6,7 @@ use super::*;
 mod abzan_banner;
 mod aegis_of_the_meek;
 mod arcane_encyclopedia;
+mod archaeomancer_s_map;
 mod arcum_s_whistle;
 mod ashnod_s_altar;
 mod astrolabe;

@@ -62,6 +62,7 @@ mod canopy_spider;
 mod capashen_knight;
 mod capashen_unicorn;
 mod carrionette;
+mod cartographer_s_hawk;
 mod catapult_squad;
 mod cavern_harpy;
 mod cephalid_scout;

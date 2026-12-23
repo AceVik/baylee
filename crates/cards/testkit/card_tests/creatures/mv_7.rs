@@ -5,6 +5,7 @@ use super::*;
 
 mod iridescent_angel;
 mod murktide_regent;
+mod reaper_of_night;
 mod resolute_archangel;
 
 // ---------------------------------------------------------------------------
