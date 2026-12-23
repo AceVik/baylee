@@ -1246,8 +1246,9 @@ fn crosses(app: &mut App) -> Vec<(u64, Entity)> {
 /// A press on a notice, taken by the kit's button as a real one is.
 fn press_notice(app: &mut App, on: Entity) {
     let hit = bevy::picking::backend::HitData::new(Entity::PLACEHOLDER, 0.0, None, None);
-    // Bevy's scrollbar hears every press and asks for it.
-    app.init_resource::<UiScale>();
+    // Bevy's scrollbar and text field hear every press and ask for these.
+    app.init_resource::<UiScale>()
+        .init_resource::<ButtonInput<bevy::input::keyboard::Key>>();
     app.world_mut().trigger(aimed(
         on,
         crate::test_pointer::Press {
