@@ -16,6 +16,11 @@
 //!
 //! `COMPAT(rules_revision 1)`: every row here exists for records below
 //! the revision its fix was written for; a row goes when they are retired.
+//!
+//! A copy opens with the printed name, a proper noun, which `doc_markdown`
+//! can take for code ("Henry Wu, InGen Geneticist"). As for the card files
+//! themselves, one place says so for all of them.
+#![allow(clippy::doc_markdown)]
 
 use baylee_cards_dsl::CardDef;
 use baylee_core::ids::CardIndex;
