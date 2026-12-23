@@ -106,22 +106,13 @@ pub(super) fn leaderboards(commands: &mut Commands, parent: Entity, kit: Kit) {
 #[cfg(not(target_arch = "wasm32"))]
 pub(super) fn guest_mode(commands: &mut Commands, parent: Entity, kit: Kit) {
     let panel = pair(commands, parent, kit);
-    ranked(commands, panel, kit, "ranked-below");
+    ranked(commands, panel, kit);
 }
 
-/// The stops of [`small`] where a table is found or opened above it.
-pub(super) const BELOW: [&str; 2] = ["draft-below", "planes-below"];
-
 /// Booster draft and the Planechase practice: two small, equal entries under
-/// what the lane is there for. One that is not to be had now leaves the row
+/// the other ways to play. One that is not to be had now leaves the row
 /// to the other.
-pub(super) fn small(
-    commands: &mut Commands,
-    parent: Entity,
-    state: &LobbyState,
-    kit: Kit,
-    stops: [&'static str; 2],
-) {
+pub(super) fn small(commands: &mut Commands, parent: Entity, state: &LobbyState, kit: Kit) {
     let lobby = &state.lobby;
     let draft = !lobby.offline() && lobby.token().is_some() && lobby.awaiting().is_none();
     let planes = super::super::planes::available(state);
@@ -138,18 +129,20 @@ pub(super) fn small(
     let entries = [
         (
             draft,
+            "draft",
             glyph::LIBRARY,
             Phrase::DraftTitle,
             Press::Draft(super::super::drafting::Action::Open),
         ),
         (
             planes,
+            "planes",
             glyph::GLOBE,
             Phrase::PlanePractice,
             Press::Planes(super::super::planes::Press::Open),
         ),
     ];
-    for ((shown, icon, title, action), stop) in entries.into_iter().zip(stops) {
+    for (shown, stop, icon, title, action) in entries {
         if !shown {
             continue;
         }
@@ -180,13 +173,13 @@ pub(super) fn small(
 /// The ranked mode's tile: it opens the Ranked page, where the queue and the
 /// ladder stand, and says in its line how the queue stands meanwhile.
 #[cfg(not(target_arch = "wasm32"))]
-fn ranked(commands: &mut Commands, parent: Entity, kit: Kit, stop: &'static str) -> Entity {
+fn ranked(commands: &mut Commands, parent: Entity, kit: Kit) -> Entity {
     let (card, caption) = tile(
         commands,
         parent,
         kit,
         Tile {
-            stop,
+            stop: "ranked",
             trailing: &[],
             title: Phrase::RankedTitle.text(kit.lang()),
             description: Phrase::RankedModeEntry.text(kit.lang()),
@@ -220,7 +213,7 @@ pub(super) fn draw(commands: &mut Commands, parent: Entity, state: &LobbyState, 
     let mut cards = Vec::with_capacity(4);
     #[cfg(not(target_arch = "wasm32"))]
     if !state.lobby.offline() {
-        cards.push(ranked(commands, modes, kit, "ranked"));
+        cards.push(ranked(commands, modes, kit));
     }
     if state.tower_live() {
         cards.push(tower(commands, modes, state, kit));

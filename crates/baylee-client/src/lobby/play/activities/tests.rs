@@ -55,7 +55,7 @@ fn draft_and_planes_look_equal_and_whole_at_every_width_and_language() {
                     ..default()
                 })
                 .id();
-            small(&mut commands, root, &state, kit, BELOW);
+            small(&mut commands, root, &state, kit);
             app.world_mut().flush();
             for _ in 0..3 {
                 app.update();
@@ -64,7 +64,7 @@ fn draft_and_planes_look_equal_and_whole_at_every_width_and_language() {
             let world = app.world_mut();
             let mut stops = world.query::<(&Stop, &Children)>();
             // Each entry's visible face, not the touch area around it.
-            let faces: Vec<Entity> = BELOW
+            let faces: Vec<Entity> = ["draft", "planes"]
                 .iter()
                 .map(|id| {
                     let found = stops.iter(world).find(|(s, _)| s.id == *id);

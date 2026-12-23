@@ -60,6 +60,16 @@ impl TabTables {
     pub fn table(&self, name: &str) -> Option<&'static TabOrder> {
         self.0.iter().copied().find(|t| t.name == name)
     }
+
+    /// Walks `order` from now on under its table's name: a screen whose
+    /// parts change places with the window reads in more than one order.
+    pub fn walk(&mut self, order: &'static TabOrder) {
+        for known in &mut self.0 {
+            if known.name == order.name {
+                *known = order;
+            }
+        }
+    }
 }
 
 /// Adds `tables` to the ones the walker knows. A table already known is
