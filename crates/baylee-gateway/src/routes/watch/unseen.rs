@@ -19,10 +19,10 @@
 //! (owner, 18.12.2026).
 
 use super::{engine_ready, tell_engine};
-use crate::routes::seat_socket::{MAX_SEAT_FRAME, refuse_seat, table_protocol};
+use crate::routes::seat_socket::{MAX_SEAT_FRAME, refuse_seat, table_protocol, too_many_frames};
 use crate::{
     ErrorBody, Json, LobbyState, Message, RecvError, Shared, StatusCode, TICKET_REFUSED, WebSocket,
-    WebSocketUpgrade, err, lobby,
+    WebSocketUpgrade, err, lobby, seatrate,
 };
 use std::sync::Arc;
 
@@ -250,6 +250,9 @@ async fn run(place: Place, admin: crate::central::Administrator, mut socket: Web
     };
     catch_up();
     let mut recheck = tokio::time::interval(std::time::Duration::from_secs(5));
+    let mut allowance =
+        seatrate::Allowance::new(std::time::Instant::now(), seatrate::RATE, seatrate::BURST);
+    let mut over = None;
     loop {
         tokio::select! {
             biased;
@@ -262,7 +265,11 @@ async fn run(place: Place, admin: crate::central::Administrator, mut socket: Web
             },
             frame = socket.recv() => match frame {
                 // Nothing they send reaches the game.
-                Some(Ok(_)) => {}
+                Some(Ok(_)) if allowance.admit(std::time::Instant::now()) => {}
+                Some(Ok(_)) => {
+                    over = Some(too_many_frames());
+                    break;
+                }
                 Some(Err(_)) | None => break,
             },
             update = rx.recv() => {
@@ -280,13 +287,13 @@ async fn run(place: Place, admin: crate::central::Administrator, mut socket: Web
                 };
                 if behind { catch_up(); }
             },
-            over = ready.changed() => if over.is_err() || !*ready.borrow() { break; }
+            ended = ready.changed() => if ended.is_err() || !*ready.borrow() { break; }
         }
     }
     // Out of the game before the farewell, which a peer may let wait.
     drop(place);
     let farewell = if crate::manage::vouched(&admin) {
-        None
+        over
     } else {
         Some(axum::extract::ws::CloseFrame {
             code: baylee_protocol::refusal::REFUSAL_CLOSE,

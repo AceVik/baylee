@@ -757,6 +757,20 @@ async fn following_is_bounded_and_ends_with_the_right() {
     );
 }
 
+/// Nothing an unseen watcher sends is read, and all of it counts, as a
+/// spectator's does.
+#[tokio::test(flavor = "multi_thread")]
+async fn frames_of_an_unseen_watcher_count() {
+    let house = House::new("manage_frames");
+    let _agent = common::attach_agent(&house.gw).await;
+    let player = linked(&house.gw, &house.stub, PLAYER);
+    let (game, seat) = house.game(&player, "");
+    let _seat = common::dial_seat(house.port(), &game, &seat).await;
+    let admin = house.admin();
+    let mut unseen = house.unseen(&admin, ADMIN, &game).await;
+    crate::e2e_frames::counted(&mut unseen, "unseen").await;
+}
+
 /// An operator may switch following a game off, and the rest of the door stays
 /// open.
 #[tokio::test(flavor = "multi_thread")]

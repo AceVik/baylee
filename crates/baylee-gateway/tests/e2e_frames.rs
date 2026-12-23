@@ -152,6 +152,34 @@ async fn closed(socket: &mut Socket) -> Option<u16> {
         .expect("a socket over its frame allowance stayed open")
 }
 
+/// Holds that every frame `socket` is sent counts, and that too many end it.
+pub async fn counted(socket: &mut Socket, name: &str) {
+    // A burst passes.
+    for _ in 0..400 {
+        let pong = Message::Pong(Vec::new().into());
+        socket.feed(pong).await.expect("within the allowance");
+    }
+    let still = Message::Ping(b"here"[..].into());
+    socket.send(still).await.expect("within the allowance");
+    loop {
+        match socket.next().await {
+            Some(Ok(Message::Pong(_))) => break,
+            Some(Ok(Message::Close(why))) => panic!("{name}: {why:?}"),
+            Some(Ok(_)) => {}
+            gone => panic!("{name}: {gone:?}"),
+        }
+    }
+    for _ in 0..10_000 {
+        if socket.feed(Message::Pong(Vec::new().into())).await.is_err() {
+            break;
+        }
+    }
+    let _ = socket.flush().await;
+    // The reason can be lost with a connection that still had more to say.
+    let code = closed(socket).await;
+    assert!(matches!(code, None | Some(1008)), "{name}: {code:?}");
+}
+
 #[tokio::test]
 async fn frames_nobody_answers_count_for_a_watcher_and_in_the_lobby() {
     let gateway = spawn_gateway("frames-count");
@@ -165,29 +193,6 @@ async fn frames_nobody_answers_count_for_a_watcher_and_in_the_lobby() {
             "watcher" => watch(port, &ada, &game).await,
             _ => dial(&common::lobby_url(port, &ada, "")).await,
         };
-        // A burst passes.
-        for _ in 0..400 {
-            let pong = Message::Pong(Vec::new().into());
-            socket.feed(pong).await.expect("within the allowance");
-        }
-        let still = Message::Ping(b"here"[..].into());
-        socket.send(still).await.expect("within the allowance");
-        loop {
-            match socket.next().await {
-                Some(Ok(Message::Pong(_))) => break,
-                Some(Ok(Message::Close(why))) => panic!("{name}: {why:?}"),
-                Some(Ok(_)) => {}
-                gone => panic!("{name}: {gone:?}"),
-            }
-        }
-        for _ in 0..10_000 {
-            if socket.feed(Message::Pong(Vec::new().into())).await.is_err() {
-                break;
-            }
-        }
-        let _ = socket.flush().await;
-        // The reason can be lost with a connection that still had more to say.
-        let code = closed(&mut socket).await;
-        assert!(matches!(code, None | Some(1008)), "{name}: {code:?}");
+        counted(&mut socket, name).await;
     }
 }
