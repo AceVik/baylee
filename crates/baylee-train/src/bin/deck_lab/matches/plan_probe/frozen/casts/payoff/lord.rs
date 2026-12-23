@@ -249,6 +249,17 @@ fn sharing_druid_does_not_grant_the_elf_bonus() -> Result<()> {
     let druid = find(SYLVOK_EXPLORER);
     assert_eq!(counts[elf], Some([1, 1]));
     assert_eq!(counts[druid], Some([1, 0]));
+    let mut coverage = relations::CastCoverage::default();
+    coverage.observe(&view, &pending, &state, &menu)?;
+    let summary = serde_json::to_value(coverage)?;
+    assert_eq!(
+        summary["subtype_bonus"],
+        serde_json::json!({
+            "menus_with_match": 1, "menus_with_contrast": 1, "casts_with_match": 1,
+            "matched_copies": 1, "unmatched_copies": 1, "unknown_copies": 0
+        })
+    );
+    assert_eq!(summary["mana_cast"]["menus_with_match"], 0);
     let mut wrong = menu.clone();
     wrong.candidates[elf].entity_idx = menu.candidates[druid].entity_idx;
     let stale = relations::links(&view, &pending, &state, &wrong);

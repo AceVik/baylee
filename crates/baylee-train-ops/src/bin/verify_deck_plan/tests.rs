@@ -2,6 +2,74 @@ use super::*;
 use std::io::Cursor;
 
 #[test]
+fn subtype_menu_coverage_must_be_consistent_across_games() -> Result<()> {
+    let strict = Args::try_parse_from(["verify_deck_plan", ".", "--require-subtype-menus"])?;
+    let old = Args::try_parse_from(["verify_deck_plan", ".", "--require-mana-menus"])?;
+    let (_, _, game) = frames();
+    let mut legacy = game["plan_probe"]["trace"].clone();
+    let mut coverage = json!(casts::Totals::default());
+    for key in ["priority_menus", "menus_with_hand_casts"] {
+        coverage[key] = json!(1);
+    }
+    for key in [
+        "legal_hand_casts",
+        "linked_creatures",
+        "partner_copies",
+        "unknown_entry_copies",
+    ] {
+        coverage[key] = json!(2);
+    }
+    coverage["mana_cast"] = json!({
+        "casts_with_match":0,"unknown_copies":2,"unmatched_copies":0,"matched_copies":0,
+        "menus_with_match":0,"menus_with_contrast":0
+    });
+    legacy["e11_cast_coverage"] = coverage;
+    let mut current = legacy.clone();
+    current["e11_cast_coverage"]["subtype_bonus"] = json!({
+        "casts_with_match":1,"unknown_copies":0,"unmatched_copies":1,"matched_copies":1,
+        "menus_with_match":1,"menus_with_contrast":1
+    });
+    let add = |report: &mut Evidence, receipt: &Value| report.add(receipt, 2, &json!(11), false);
+    let mut report = Evidence::default();
+    assert!(strict.requires_casts());
+    assert!(report.check_casts(&strict).is_err());
+    add(&mut report, &legacy)?;
+    report.check_casts(&old)?;
+    assert!(report.check_casts(&strict).is_err());
+    assert!(add(&mut report, &current).is_err());
+    let mut report = Evidence::default();
+    for _ in 0..2 {
+        let (mana, subtype) = add(&mut report, &current)?;
+        assert!(mana.is_some());
+        let subtype = subtype.unwrap();
+        assert_eq!(subtype.menus_with_match, 1);
+        assert_eq!(subtype.menus_with_contrast, 1);
+    }
+    report.check_casts(&strict)?;
+    report.check_casts(&old)?;
+    let totals = json!(&report.casts);
+    assert_eq!(totals["subtype_bonus"]["menus_with_contrast"], 2);
+    assert_eq!(totals["mana_cast"]["menus_with_match"], 0);
+    assert!(add(&mut report, &legacy).is_err());
+    let mut malformed = current.clone();
+    malformed["e11_cast_coverage"]["subtype_bonus"] = Value::Null;
+    assert!(add(&mut Evidence::default(), &malformed).is_err());
+    malformed["e11_cast_coverage"]["subtype_bonus"] = json!({
+        "casts_with_match":0,"unknown_copies":2,"unmatched_copies":0,"matched_copies":0,
+        "menus_with_match":0,"menus_with_contrast":0
+    });
+    add(&mut report, &malformed)?;
+    report.check_casts(&strict)?;
+    let mana = current["e11_cast_coverage"]["mana_cast"]
+        .as_object_mut()
+        .unwrap();
+    mana.remove("menus_with_match");
+    mana.remove("menus_with_contrast");
+    assert!(add(&mut Evidence::default(), &current).is_err());
+    Ok(())
+}
+
+#[test]
 fn mana_cast_coverage_is_optional_only_for_whole_trials() -> Result<()> {
     let strict = Args::try_parse_from(["verify_deck_plan", ".", "--require-mana-casts"])?;
     let old = Args::try_parse_from(["verify_deck_plan", ".", "--require-casts"])?;

@@ -5,6 +5,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeSet;
 
+mod subtype;
+pub(super) use subtype::SubtypeBonus;
+
 #[derive(Clone, Copy, Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct ManaCast {
@@ -30,15 +33,41 @@ pub(super) struct Spread {
 
 impl Spread {
     pub(super) fn note(&mut self, table: usize, game: ManaCast) {
+        self.record(
+            table,
+            game.casts_with_match,
+            game.menus_with_contrast.unwrap_or_default(),
+        );
+    }
+
+    pub(super) fn note_subtype(&mut self, table: usize, game: SubtypeBonus) {
+        self.record(table, game.casts_with_match, game.menus_with_contrast);
+    }
+
+    fn record(&mut self, table: usize, matches: u64, contrasts: u64) {
         self.tables.insert(table);
-        if game.casts_with_match > 0 {
+        if matches > 0 {
             self.hits.insert(table);
             self.hit_games += 1;
         }
-        if game.menus_with_contrast.is_some_and(|n| n > 0) {
+        if contrasts > 0 {
             self.contrasts.insert(table);
             self.contrast_games += 1;
         }
+    }
+
+    pub(super) fn report_subtype(&self) {
+        println!(
+            "Static subtype bonuses in {} games across {} of {} tables.",
+            self.hit_games,
+            self.hits.len(),
+            self.tables.len()
+        );
+        println!(
+            "A known alternative without a bonus against the same source in {} games across {} tables.",
+            self.contrast_games,
+            self.contrasts.len()
+        );
     }
 
     pub(super) fn report(&self, totals: &Totals) {
@@ -77,6 +106,8 @@ pub(super) struct Totals {
     matched_entry_copies: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     mana_cast: Option<ManaCast>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    subtype_bonus: Option<SubtypeBonus>,
 }
 
 fn partition(total: u64, parts: &[u64]) -> bool {
@@ -90,6 +121,10 @@ impl Totals {
 
     pub(super) fn has_menus(&self) -> bool {
         self.mana_cast.is_some_and(|m| m.menus_with_match.is_some())
+    }
+
+    pub(super) fn has_subtype_menus(&self) -> bool {
+        self.subtype_bonus.is_some()
     }
 
     fn check(&self, rows: u32) -> Result<()> {
@@ -134,30 +169,36 @@ impl Totals {
         };
         check_matches(self.casts_with_shared_type, self.shared_type_copies)?;
         check_matches(self.casts_with_entry_match, self.matched_entry_copies)?;
-        if let Some(mana) = self.mana_cast {
+        if let Some(bonus) = self.subtype_bonus {
+            bonus.check_sources(self)?;
+        }
+        for axis in [self.mana_cast, self.subtype_bonus.map(ManaCast::from)]
+            .into_iter()
+            .flatten()
+        {
             ensure!(
                 partition(
                     self.partner_copies,
                     &[
-                        mana.unknown_copies,
-                        mana.unmatched_copies,
-                        mana.matched_copies,
+                        axis.unknown_copies,
+                        axis.unmatched_copies,
+                        axis.matched_copies,
                     ]
                 ),
-                "inconsistent mana-cast partner counts"
+                "inconsistent cast interaction partner counts"
             );
-            check_matches(mana.casts_with_match, mana.matched_copies)?;
-            match (mana.menus_with_match, mana.menus_with_contrast) {
+            check_matches(axis.casts_with_match, axis.matched_copies)?;
+            match (axis.menus_with_match, axis.menus_with_contrast) {
                 (Some(hits), Some(contrasts)) => ensure!(
                     hits <= self.menus_with_hand_casts
-                        && hits <= mana.casts_with_match
-                        && (hits == 0) == (mana.casts_with_match == 0)
+                        && hits <= axis.casts_with_match
+                        && (hits == 0) == (axis.casts_with_match == 0)
                         && self.menus_with_hand_casts - hits
-                            <= self.legal_hand_casts - mana.casts_with_match
+                            <= self.legal_hand_casts - axis.casts_with_match
                         && contrasts <= hits
-                        && contrasts <= mana.unmatched_copies
-                        && contrasts <= self.linked_creatures - mana.casts_with_match,
-                    "inconsistent mana-cast menus"
+                        && contrasts <= axis.unmatched_copies
+                        && contrasts <= self.linked_creatures - axis.casts_with_match,
+                    "inconsistent cast interaction menus"
                 ),
                 (None, None) => (),
                 _ => anyhow::bail!("incomplete mana-cast menu counts"),
@@ -166,13 +207,27 @@ impl Totals {
         Ok(())
     }
 
-    pub(super) fn add(&mut self, value: &Value, rows: u32) -> Result<Option<ManaCast>> {
+    pub(super) fn add(
+        &mut self,
+        value: &Value,
+        rows: u32,
+    ) -> Result<(Option<ManaCast>, Option<SubtypeBonus>)> {
         ensure!(
-            value.is_object() && value.get("mana_cast").is_none_or(Value::is_object),
+            value.is_object()
+                && value.get("mana_cast").is_none_or(Value::is_object)
+                && value.get("subtype_bonus").is_none_or(Value::is_object),
             "expected cast coverage objects"
         );
         let game: Self = serde_json::from_value(value.clone())?;
         game.check(rows)?;
+        ensure!(
+            self.mana_cast.is_none() || self.has_subtype_menus() == game.has_subtype_menus(),
+            "mixed subtype bonus menu coverage"
+        );
+        let subtype_bonus = game
+            .subtype_bonus
+            .map(|delta| self.subtype_bonus.unwrap_or_default().checked_add(delta))
+            .transpose()?;
         let mana_cast = if let Some(delta) = game.mana_cast {
             ensure!(
                 ["menus_with_match", "menus_with_contrast"]
@@ -208,7 +263,7 @@ impl Totals {
         };
         macro_rules! accumulate {
             ($($field:ident),+ $(,)?) => {
-                Self { mana_cast, $($field: self.$field.checked_add(game.$field)
+                Self { mana_cast, subtype_bonus, $($field: self.$field.checked_add(game.$field)
                     .ok_or_else(|| anyhow::anyhow!("cast count overflow for {}", stringify!($field)))?),+ }
             }
         }
@@ -228,7 +283,7 @@ impl Totals {
             unmatched_entry_copies,
             matched_entry_copies,
         );
-        Ok(game.mana_cast)
+        Ok((game.mana_cast, game.subtype_bonus))
     }
 }
 
@@ -254,7 +309,7 @@ fn menu_contrasts_need_an_additional_linked_cast_and_a_known_miss() -> Result<()
     let mut totals = Totals::default();
     let mut spread = Spread::default();
     for table in [0, 0, 1] {
-        spread.note(table, totals.add(&game, 1)?.unwrap());
+        spread.note(table, totals.add(&game, 1)?.0.unwrap());
     }
     assert_eq!(totals.mana_cast.unwrap().menus_with_match, Some(3));
     assert_eq!(totals.mana_cast.unwrap().menus_with_contrast, Some(3));
