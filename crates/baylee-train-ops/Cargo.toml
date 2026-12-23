@@ -99,6 +99,10 @@ name = "trajectory_cache4"
 path = "src/bin/trajectory_cache4.rs"
 
 [[bin]]
+name = "verify_deck_plan"
+path = "src/bin/verify_deck_plan/main.rs"
+
+[[bin]]
 name = "prepare_llm_bc4"
 path = "src/bin/prepare_llm_bc4.rs"
 

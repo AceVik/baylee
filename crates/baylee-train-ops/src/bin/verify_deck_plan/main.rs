@@ -1,0 +1,277 @@
+//! Read back one offline `deck_lab` trace. This checks file and report integrity.
+//! Independent replay is still needed to verify the policy inputs themselves.
+use anyhow::{Context, Result, ensure};
+use baylee_train_ops::files::{hex, read_json};
+use clap::Parser;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::fs::File;
+use std::io::{BufRead, BufReader};
+use std::path::{Path, PathBuf};
+
+#[cfg(test)]
+mod tests;
+
+#[derive(Parser)]
+struct Args {
+    /// Completed --plan-probe=trace trial directory.
+    trial: PathBuf,
+    /// Same trial with --plan-probe, before enabling full trace output.
+    #[arg(long)]
+    baseline: Option<PathBuf>,
+}
+
+fn fingerprint(value: &Value) -> Result<String> {
+    Ok(hex(&Sha256::digest(serde_json::to_vec(value)?)))
+}
+
+fn is_digest(s: &str) -> bool {
+    s.len() == 64
+        && s.bytes()
+            .all(|c| c.is_ascii_digit() || matches!(c, b'a'..=b'f'))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TraceRow {
+    ordinal: u32,
+    decision_seq: u64,
+    pending_sha256: String,
+    encoded_state_sha256: String,
+    candidates_sha256: String,
+    frame: Frame,
+}
+
+#[derive(Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct Frame {
+    turn: u32,
+    entities: Vec<Option<[f64; 4]>>,
+}
+
+fn check_file(
+    mut reader: impl BufRead,
+    header: &Value,
+    game: &Value,
+    registered: &[[f64; 4]],
+) -> Result<u32> {
+    let probe = &game["plan_probe"];
+    let receipt = &probe["trace"];
+    let decisions = game["decisions"].as_u64().context("missing game length")?;
+    let last_turn = game["turn"].as_u64().context("missing turn count")?;
+    let mut digest = Sha256::new();
+    let mut line = Vec::new();
+    reader.read_until(b'\n', &mut line)?;
+    ensure!(
+        line.ends_with(b"\n") && serde_json::from_slice::<Value>(&line)? == *header,
+        "wrong game header"
+    );
+    digest.update(&line);
+    let mut rows = 0u32;
+    let mut matched = 0u32;
+    let mut last_seq = None;
+    loop {
+        line.clear();
+        if reader.read_until(b'\n', &mut line)? == 0 {
+            break;
+        }
+        ensure!(line.ends_with(b"\n"), "torn trace row");
+        digest.update(&line);
+        let row: TraceRow = serde_json::from_slice(&line)?;
+        ensure!(
+            row.ordinal == rows
+                && last_seq.is_none_or(|n| n < row.decision_seq)
+                && row.decision_seq < decisions,
+            "invalid decision order at row {rows}"
+        );
+        ensure!(
+            [
+                &row.pending_sha256,
+                &row.encoded_state_sha256,
+                &row.candidates_sha256
+            ]
+            .iter()
+            .all(|s| is_digest(s)),
+            "invalid policy digest"
+        );
+        ensure!(
+            u64::from(row.frame.turn) <= last_turn && !row.frame.entities.is_empty(),
+            "invalid entity frame"
+        );
+        let mut known = false;
+        for vector in row.frame.entities.iter().flatten() {
+            ensure!(
+                registered.contains(vector),
+                "signal outside registered plan"
+            );
+            known = true;
+        }
+        if known {
+            if matched == 0 {
+                ensure!(
+                    probe["first_entity_match"] == serde_json::to_value(&row.frame)?,
+                    "first eligible frame differs"
+                );
+            }
+            matched += 1;
+        }
+        last_seq = Some(row.decision_seq);
+        rows = rows.checked_add(1).context("too many rows")?;
+    }
+    ensure!(
+        receipt["rows"] == rows
+            && probe["neural_decisions"] == rows
+            && probe["with_entity_input"] == matched
+            && probe["first_entity_match"].is_null() == (matched == 0),
+        "coverage differs"
+    );
+    ensure!(
+        receipt["sha256"] == hex(&digest.finalize()),
+        "trace SHA-256 differs"
+    );
+    Ok(rows)
+}
+
+fn verify(dir: &Path, baseline: Option<&Path>) -> Result<(usize, u64)> {
+    let mut trial = read_json(&dir.join("result.json"))?;
+    let plans = &trial["plan_probe"];
+    let cmp = &trial["comparison"];
+    ensure!(
+        trial["schema"] == "deck_lab_v1"
+            && plans["trace_requested"] == true
+            && plans["affects_policy"] == false
+            && trial.get("confirmation").is_none()
+            && cmp["pilot"] == "strict_raw_k2"
+            && cmp["unclean_games"] == 0,
+        "expected clean neural diagnostic"
+    );
+    let export = fingerprint(&json!([
+        cmp["pilot"],
+        cmp["model"]["identity"],
+        cmp["model"]["catalog"]
+    ]))?;
+    let mut games = 0;
+    let mut decisions = 0;
+    let tables = cmp["tables"].as_array().context("missing tables")?;
+    ensure!(!tables.is_empty(), "empty comparison");
+    for (arm, list, deck) in [
+        ("base", &trial["base"], &cmp["base_digest"]),
+        ("challenger", &trial["proposal"], &cmp["challenger_digest"]),
+        (
+            "control",
+            &trial["control"]["list"],
+            &cmp["control"]["digest"],
+        ),
+    ] {
+        let plan = &plans[arm];
+        let pair_key = format!("{arm}_by_seat");
+        if arm == "control" && plan.is_null() {
+            ensure!(
+                cmp.get("control").is_none()
+                    && list.is_null()
+                    && tables.iter().all(|t| t.get(&pair_key).is_none()),
+                "unbound control"
+            );
+            continue;
+        }
+        ensure!(
+            plan["schema"] == "own_deck_plan_v1"
+                && plan["axes"]
+                    == json!([
+                        "mean_learned",
+                        "mean_role",
+                        "mean_mechanical",
+                        "package_loss_one_copy"
+                    ])
+                && plan["deck_hash"].is_string()
+                && plan["deck_hash"] == list["deck_hash"],
+            "wrong registered deck"
+        );
+        let digest: [u8; 32] = serde_json::from_value(deck.clone())?;
+        let plan_hash = fingerprint(plan)?;
+        let registered = plan["spells"]
+            .as_array()
+            .context("missing spells")?
+            .iter()
+            .map(|s| serde_json::from_value(s["features"].clone()))
+            .collect::<Result<Vec<[f64; 4]>, _>>()?;
+        for (table, entry) in tables.iter().enumerate() {
+            let pair = entry[&pair_key].as_array().context("missing seat pair")?;
+            ensure!(pair.len() == 2, "incomplete seat pair");
+            for (seat, game) in pair.iter().enumerate() {
+                ensure!(
+                    matches!(game["outcome"].as_str(), Some("win" | "loss" | "draw")),
+                    "unclean game"
+                );
+                let file = format!("plan-{table}-{arm}-{seat}.jsonl");
+                ensure!(
+                    game["plan_probe"]["trace"]["file"] == file,
+                    "wrong receipt path"
+                );
+                let header = json!({"schema":"deck_plan_trace_v1", "game":{
+                    "arm":arm, "table":table, "seat":seat, "format":cmp["format"],
+                    "rules_revision":cmp["rules_revision"], "deck_digest":digest,
+                    "plan_sha256":plan_hash, "export_sha256":export,
+                }});
+                let input = BufReader::new(File::open(dir.join(&file))?);
+                let count = check_file(input, &header, game, &registered).with_context(|| file)?;
+                games += 1;
+                decisions += u64::from(count);
+            }
+        }
+    }
+    ensure!(decisions > 0, "no neural decisions");
+    if let Some(path) = baseline {
+        check_baseline(&mut trial, path)?;
+    }
+    Ok((games, decisions))
+}
+
+fn check_baseline(trial: &mut Value, path: &Path) -> Result<()> {
+    let mut original = read_json(&path.join("result.json"))?;
+    ensure!(
+        original["schema"] == "deck_lab_v1" && original["plan_probe"]["trace_requested"] != true,
+        "expected a summary-only baseline"
+    );
+    normalize(trial)?;
+    normalize(&mut original)?;
+    ensure!(
+        original["comparison"] == trial["comparison"]
+            && original["plan_probe"] == trial["plan_probe"],
+        "baseline differs"
+    );
+    Ok(())
+}
+
+// Exclude only the instrumentation, receipts and compiler build string.
+fn normalize(trial: &mut Value) -> Result<()> {
+    trial["plan_probe"]
+        .as_object_mut()
+        .context("missing plans")?
+        .remove("trace_requested");
+    let cmp = trial["comparison"]
+        .as_object_mut()
+        .context("missing comparison")?;
+    cmp.remove("build");
+    for table in cmp["tables"].as_array_mut().context("missing tables")? {
+        for key in ["base_by_seat", "challenger_by_seat", "control_by_seat"] {
+            if let Some(pair) = table.get_mut(key).and_then(Value::as_array_mut) {
+                for game in pair {
+                    game["plan_probe"]
+                        .as_object_mut()
+                        .context("missing probe")?
+                        .remove("trace");
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn main() -> Result<()> {
+    let args = Args::parse();
+    let (games, decisions) = verify(&args.trial, args.baseline.as_deref())?;
+    println!("Verified {games} games and {decisions} neural decision rows.");
+    Ok(())
+}

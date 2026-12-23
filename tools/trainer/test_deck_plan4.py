@@ -49,9 +49,56 @@ class DeckPlanTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             layer((board, pad), torch.zeros(2, 3, 4), torch.ones(1, 3, dtype=torch.bool))
 
+    def _check_entity_frame(self, frame, registered, identity, zero):
+        rows = frame["entities"]
+        self.assertTrue(rows)
+        self.assertTrue(all(tuple(row) in registered for row in rows if row is not None))
+        known = torch.tensor([[row is not None for row in rows]])
+        values = torch.tensor([[row if row is not None else [float("nan")] * 4
+                                for row in rows]], dtype=torch.float32)
+        board = torch.randn(1, RECURRENT_SLOTS + len(rows), 5)
+        pad = torch.zeros(board.shape[:2], dtype=torch.bool)
+        unchanged, mask = zero((board, pad), values, known)
+        self.assertIs(mask, pad)
+        self.assertTrue(torch.equal(unchanged, board))
+        actual, mask = identity((torch.zeros_like(board), pad), values, known)
+        self.assertIs(mask, pad)
+        expected = torch.zeros_like(board)
+        expected[:, RECURRENT_SLOTS:, :4] = values.masked_fill(~known.unsqueeze(-1), 0)
+        expected[:, RECURRENT_SLOTS:, 4] = known.float()
+        self.assertTrue(torch.equal(actual, expected))
+        return bool(known.any())
+
+    def test_fully_masked_and_known_zero_frames(self):
+        identity = DeckPlanProjection(5)
+        zero = DeckPlanProjection(5)
+        with torch.no_grad():
+            identity.weight.copy_(torch.eye(5))
+        self.assertFalse(self._check_entity_frame({"entities": [None]}, set(), identity, zero))
+        frame = {"entities": [None, [0.] * 4, None]}
+        self.assertTrue(self._check_entity_frame(frame, {(0.,) * 4}, identity, zero))
+
+    def _check_trace(self, path, probe, registered, identity, zero):
+        self.assertEqual(probe["trace"]["file"], path.name)
+        seen = eligible = 0
+        with path.open() as trace:
+            self.assertEqual(json.loads(next(trace))["schema"], "deck_plan_trace_v1")
+            for line in trace:
+                frame = json.loads(line)["frame"]
+                with self.subTest(file=path.name, row=seen):
+                    if self._check_entity_frame(frame, registered, identity, zero):
+                        if eligible == 0:
+                            self.assertEqual(frame, probe["first_entity_match"])
+                        eligible += 1
+                seen += 1
+        self.assertEqual(seen, probe["neural_decisions"])
+        self.assertEqual(eligible, probe["with_entity_input"])
+
     @unittest.skipUnless(os.getenv("BAYLEE_DECK_PLAN_REPORT"), "needs a neural deck_lab probe")
+    @torch.no_grad()
     def test_rust_decision_rows_project_in_place(self):
-        trial = json.loads(Path(os.environ["BAYLEE_DECK_PLAN_REPORT"]).read_text())
+        report = Path(os.environ["BAYLEE_DECK_PLAN_REPORT"])
+        trial = json.loads(report.read_text())
         self.assertEqual(trial["schema"], "deck_lab_v1")
         self.assertFalse(trial["plan_probe"]["affects_policy"])
         comparison = trial["comparison"]
@@ -59,8 +106,9 @@ class DeckPlanTests(unittest.TestCase):
         self.assertEqual(comparison["pilot"], "strict_raw_k2")
         self.assertTrue(comparison["tables"])
         layer = DeckPlanProjection(5)
-        with torch.no_grad():
-            layer.weight.copy_(torch.eye(5))
+        layer.weight.copy_(torch.eye(5))
+        zero = DeckPlanProjection(5)
+        traced = trial["plan_probe"].get("trace_requested", False)
         for key in ("base", "challenger", "control"):
             plan = trial["plan_probe"][key]
             if key == "control" and plan is None:
@@ -70,29 +118,20 @@ class DeckPlanTests(unittest.TestCase):
             self.assertEqual(tuple(plan["axes"]), layer.axes)
             registered = {tuple(card["features"]) for card in plan["spells"]}
             matched = 0
-            for table in comparison["tables"]:
+            for index, table in enumerate(comparison["tables"]):
                 games = table[key + "_by_seat"]
                 self.assertEqual(len(games), 2)
-                for game in games:
+                for seat, game in enumerate(games):
                     probe = game["plan_probe"]
                     self.assertLessEqual(probe["with_entity_input"], probe["neural_decisions"])
-                    frame = probe["first_entity_match"]
-                    if not probe["with_entity_input"]:
-                        self.assertIsNone(frame)
-                        continue
-                    rows = frame["entities"]
-                    self.assertTrue(any(row is not None for row in rows))
-                    self.assertTrue(all(tuple(row) in registered for row in rows if row is not None))
-                    known = torch.tensor([[row is not None for row in rows]])
-                    values = torch.tensor([[row or [0.] * 4 for row in rows]])
-                    board = torch.zeros(1, RECURRENT_SLOTS + len(rows), 5)
-                    pad = torch.zeros(board.shape[:2], dtype=torch.bool)
-                    actual, _ = layer((board, pad), values, known)
-                    expected = torch.zeros_like(board)
-                    expected[:, RECURRENT_SLOTS:, :4] = values
-                    expected[:, RECURRENT_SLOTS:, 4] = known.float()
-                    self.assertTrue(torch.equal(actual, expected))
-                    matched += 1
+                    first = probe["first_entity_match"]
+                    self.assertEqual(first is not None, probe["with_entity_input"] > 0)
+                    if first is not None:
+                        self.assertTrue(self._check_entity_frame(first, registered, layer, zero))
+                        matched += 1
+                    if traced:
+                        name = f"plan-{index}-{key}-{seat}.jsonl"
+                        self._check_trace(report.with_name(name), probe, registered, layer, zero)
             self.assertGreater(matched, 0)
 
     def test_frozen_player_parity_and_policy_gradient(self):

@@ -1497,6 +1497,17 @@ check the `plan_probe.trace` file name, row count and SHA-256 over the
 entire file including newlines. A partial game has no receipt. A receipt
 alone does not establish parity with independently generated training rows.
 
+Run the independent reader on a completed trace. With `--baseline` it
+also checks that the original summary-only comparison (same decks, model,
+seeds and rules) has identical per-game results, coverage and first frames.
+This comparison excludes the build string and trace metadata. The reader
+does not rerun inference or reconstruct the recorded states.
+
+```bash
+cargo run --locked -p baylee-train-ops --bin verify_deck_plan -- \
+  /absolute/trace-trial --baseline /absolute/summary-trial
+```
+
 The offline PyTorch module `deck_plan4.DeckPlanProjection` adds a learned
 offset to each eligible entity of an encoded board before thinking and
 scoring. Its separate mask column preserves known zeros. Zero weights
@@ -1510,10 +1521,11 @@ cd tools/trainer
 BAYLEE_DECK_PLAN_REPORT=/absolute/trial/result.json uv run --frozen python -m unittest -v test_deck_plan4
 ```
 
-The trial checks the first eligible frames against their respective decks
-and verifies the tensor and mask layout. It cannot certify full trajectories
-or stronger play. A policy trial still needs a versioned per-decision dataset,
-matching catalog, export parity and an independent comparison.
+The PyTorch test checks the first eligible frames for summary reports, or
+every decision in a full trace. It checks deck membership, tensor and mask
+layout and unchanged board tokens with zero weights. This cannot certify
+stronger play. A policy trial still needs independent alignment with the
+training rows, a matching catalog, export parity and a fresh comparison.
 
 ### Reading and continuing a trial
 
