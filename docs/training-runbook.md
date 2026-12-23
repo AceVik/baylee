@@ -2092,12 +2092,29 @@ must report the configured depth. Both kinds must be greedy without
 sampling probabilities. This diagnostic does not select a policy for confirmation.
 The measured tactical configuration needs separate evaluation.
 
+For a timed private diagnostic, pass the loaded policy and a positive
+wall-time limit to `Duel::diagnose_raw` on a fresh deal. It calls
+`bind_raw` itself. Fix both the time and decision limits in the protocol
+before play. The monotonic clock starts before reseeding and initializing
+the network and is checked before and after each step by either seat.
+The last step must return strictly before the time limit. A rules ending
+on the last allowed decision is valid if it finishes in time.
+
+A successful `RawDiagnostic` keeps the private record, time limit and
+elapsed time. The measurement excludes model loading, dealing, exact
+replay and archival. Budget those separately and use an external process
+deadline for the entire job, including blocked calls. A `DuelCap` error
+means a capped run. Record other failures as aborted. Neither can supply
+a score or a replacement game. Reserve diagnostic shuffles separately
+from confirmation.
+
 `Duel::step` checks the settings and both house counters before and
 after a single decision. When both seats owe an answer, the house goes
 first. The callback receives only the network seat's view. With no question
 it observes and returns `None`. Otherwise it supplies its original action
 or reports an error, including any network fallback. An error permanently
-stops that session. The caller must enforce the separate time budget.
+stops that session. A caller using individual steps must enforce the
+separate time budget.
 Game over alone is insufficient for scoring. Preserve and independently
 verify the private record and terminal evidence before counting any game.
 

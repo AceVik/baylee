@@ -12,7 +12,9 @@ mod deal;
 #[cfg(feature = "onnx")]
 mod runtime;
 #[cfg(feature = "onnx")]
-pub use runtime::{Duel, HostFacts, HostRecord, RawDuel, RawPolicy, RawRecord};
+pub use runtime::{
+    Duel, DuelCap, HostFacts, HostRecord, RawDiagnostic, RawDuel, RawPolicy, RawRecord,
+};
 
 /// One submitted format pool with lists in gateway registration order.
 pub struct Pool<'a> {
