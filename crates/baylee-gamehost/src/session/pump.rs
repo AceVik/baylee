@@ -242,6 +242,10 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
             Ok(()) => return Some((refused, asked)),
             Err(error) => error,
         };
+        #[cfg(feature = "simulation")]
+        if by == Source::House {
+            self.house_refusals = self.house_refusals.saturating_add(1);
+        }
         // A refused answer leaves the engine as it was, so the question the
         // proposal was refused on is still the one standing, and asking the
         // house again would only propose the same answer to it. The answer

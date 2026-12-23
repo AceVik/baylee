@@ -172,6 +172,8 @@ fn mirrored_sessions_only_change_the_controllers() -> Result<()> {
                 assert!(session.record_pending() > 0);
                 assert_eq!(session.decision_seq(), 0);
                 assert!(session.fair_scouting());
+                assert!(session.foresight_enabled());
+                assert_eq!(session.house_refusals(), 0);
                 assert_eq!(session.state().format, format);
                 assert!(session.state().players.iter().all(|p| p.life == life));
                 assert_eq!(session.human_seats(), [PlayerId::new(seat)]);

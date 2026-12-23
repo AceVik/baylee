@@ -74,7 +74,11 @@ fn frozen_replay_accepts_the_live_recovery_only_after_the_same_proposal_is_refus
         card: ObjectId::new(999_999, 0),
     };
     let mut live = Session::new_recorded(&preset, record::this_build()).unwrap();
+    #[cfg(feature = "simulation")]
+    assert_eq!(live.house_refusals(), 0);
     assert!(live.apply_house_action(player, refused.clone()));
+    #[cfg(feature = "simulation")]
+    assert_eq!(live.house_refusals(), 1);
     let bytes = live.take_record();
     let accepted = record::lines_of(&bytes)
         .find_map(|line| match line.unwrap() {
@@ -91,12 +95,27 @@ fn frozen_replay_accepts_the_live_recovery_only_after_the_same_proposal_is_refus
     );
     assert_eq!(replay.snapshot_hash(), live.snapshot_hash());
 
+    #[cfg(feature = "simulation")]
+    {
+        assert_eq!(replay.house_refusals(), 1);
+        let mut stand_in = Session::new(&preset).unwrap();
+        let invalid = PlayerAction::PlayLand {
+            card: ObjectId::new(999_999, 0),
+        };
+        let (replacement, _) = stand_in
+            .accept_house_proposal(player, invalid, crate::record::Source::StandIn)
+            .unwrap();
+        assert_eq!(replacement, accepted);
+        assert_eq!(stand_in.house_refusals(), 0);
+    }
     let mut forgery = Session::new(&preset).unwrap();
     assert!(
         forgery
             .replay_house_proposal(player, accepted, &PlayerAction::Concede)
             .is_none()
     );
+    #[cfg(feature = "simulation")]
+    assert_eq!(forgery.house_refusals(), 0);
 }
 
 /// A house proposal the engine refuses leaves a record that replays.

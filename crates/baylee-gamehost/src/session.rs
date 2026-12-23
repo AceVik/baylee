@@ -312,6 +312,9 @@ pub struct Session<
     /// so a whole table is fair whatever its chairs play at. Every other level
     /// is fair anyway (`scouting::request`); evaluation and self-play set it.
     fair_scouting: bool,
+    /// Rejected house proposals on this table, before the host's recovery.
+    #[cfg(feature = "simulation")]
+    house_refusals: u32,
     /// Whether the house's chairs try their options in forks before they
     /// answer, what the host lets a search spend, and what the searches have
     /// done (`session/foresight/`).
@@ -406,6 +409,16 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
     #[must_use]
     pub const fn fair_scouting(&self) -> bool {
         self.fair_scouting
+    }
+
+    /// House proposals refused by the engine since this session began.
+    /// Excludes stand-ins, agent-side corrections and disposable search forks.
+    /// Save this count during play. A normal record holds accepted actions
+    /// only, so resuming it cannot recover earlier refusals.
+    #[cfg(feature = "simulation")]
+    #[must_use]
+    pub const fn house_refusals(&self) -> u32 {
+        self.house_refusals
     }
 
     /// Makes no frames from here on: [`Session::pump_at_most`],

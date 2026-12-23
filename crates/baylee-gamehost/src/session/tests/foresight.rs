@@ -538,6 +538,14 @@ fn foresight_is_off_until_a_table_switches_it_on() {
     let deck = goblins_and_bolts();
     let preset = deal(12, &deck, &opponent("Plains", 60), AIProfile::EXPERT);
     let mut session = Session::new(&preset).expect("the table starts");
+    #[cfg(feature = "simulation")]
+    {
+        assert!(!session.foresight_enabled());
+        session.set_foresight(true);
+        assert!(session.foresight_enabled());
+        session.set_foresight(false);
+        assert!(!session.foresight_enabled());
+    }
     let _ = session.pump();
     assert_eq!(session.foresight_stats().asked, 0);
     let old = AIProfile::EXPERT.at_generation(AIProfile::SEER_DRAWS);

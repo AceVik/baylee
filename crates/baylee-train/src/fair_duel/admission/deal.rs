@@ -33,7 +33,7 @@ impl Admitted {
             Opponent::Expert => AIProfile::EXPERT,
         };
         ensure!(
-            profile.sight == Sight::Fair && profile.foresight > 0,
+            profile.sight == Sight::Fair && profile.foresight().is_some(),
             "unexpected house profile"
         );
         let mut preset = preset_for(table.seed, a, b);
@@ -80,6 +80,8 @@ impl Admitted {
         };
         ensure!(
             session.fair_scouting()
+                && session.foresight_enabled()
+                && session.house_refusals() == 0
                 && agent.profile() == profile
                 && agent.seed() == table.house_seeds[usize::from(house)]
                 && matches!(
