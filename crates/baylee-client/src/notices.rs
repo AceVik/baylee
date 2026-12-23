@@ -9,6 +9,7 @@
 //! peek, one card at a time, and never while the player owes the table a
 //! decision, a ranked game found and trouble excepted.
 
+pub(crate) mod bubble;
 mod card;
 pub(crate) mod place;
 pub(crate) use card::conversation;
@@ -157,7 +158,11 @@ pub(crate) fn install(app: &mut App) {
     crate::ui_button::install(app);
     app.init_resource::<Notices>()
         .configure_sets(Update, LaneSystems::Hears.before(LaneSystems::Shows))
-        .add_systems(Update, presses.in_set(LaneSystems::Hears))
+        .init_resource::<bubble::Bubble>()
+        .add_systems(
+            Update,
+            (presses, bubble::presses).in_set(LaneSystems::Hears),
+        )
         .add_systems(
             Update,
             (
@@ -165,6 +170,9 @@ pub(crate) fn install(app: &mut App) {
                 draw,
                 place::stand_over_the_update_card,
                 arrive,
+                bubble::step,
+                bubble::draw,
+                bubble::fade,
                 sounds,
             )
                 .chain()
@@ -192,7 +200,7 @@ pub(crate) fn gather(
     destination: Option<Res<State<crate::lobby::destination::Destination>>>,
     modals: ModalStateQuery,
     chat: Option<Res<ChatUi>>,
-    mut notices: ResMut<Notices>,
+    (mut notices, mut bubble): (ResMut<Notices>, ResMut<bubble::Bubble>),
 ) {
     let notices = &mut *notices;
     let at_table = phase.is_some_and(|p| *p.get() != DuelPhase::Closed);
@@ -228,7 +236,12 @@ pub(crate) fn gather(
         from_the_lobby(notices, lobby, &levels);
     }
     if let Some(host) = host.as_mut() {
-        from_the_chat(notices, host.bypass_change_detection(), deciding);
+        from_the_chat(
+            notices,
+            &mut bubble,
+            host.bypass_change_detection(),
+            deciding,
+        );
     }
     notices.lane.step(time.delta_secs(), notices.held);
 }
@@ -300,22 +313,34 @@ fn from_the_lobby(notices: &mut Notices, state: &LobbyState, levels: &Levels) {
 }
 
 /// The chat's: what its machine raised, less what it has settled since.
-fn from_the_chat(notices: &mut Notices, host: &mut SocialHost, deciding: bool) {
+/// What is said at the table goes to its own bubble there ([`bubble`]) and
+/// nowhere else.
+fn from_the_chat(
+    notices: &mut Notices,
+    bubble: &mut bubble::Bubble,
+    host: &mut SocialHost,
+    deciding: bool,
+) {
     if let Some(machine) = host.machine.as_mut() {
         machine.set_deciding(deciding);
     }
     let at_table = notices.place == Place::Table;
     for toast in std::mem::take(&mut host.toasts) {
+        if at_table && bubble::is_the_tables(&toast.about) {
+            bubble.say(toast);
+            continue;
+        }
         notices.lane.file(
             toast.about.clone(),
             What::Social(toast.clone()),
             toast.until_answered,
         );
     }
+    let machine = host.machine();
+    bubble.settle(|about| !at_table || machine.is_none_or(|m| m.settled(about)));
     if notices.lane.is_empty() {
         return;
     }
-    let machine = host.machine();
     notices.lane.settle(|item| match &item.what {
         // At a table joining or watching another one answers nothing.
         What::Social(_) if at_table && matches!(item.about, About::TableInvite(_)) => true,

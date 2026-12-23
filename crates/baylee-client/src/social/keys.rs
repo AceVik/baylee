@@ -106,6 +106,12 @@ fn doors_by_key(
     {
         return;
     }
+    // `Esc` shuts the window over the table before the game hears it.
+    if ui.open && ui.sheet.is_none() && !ui.walking && codes.just_pressed(KeyCode::Escape) {
+        window::shut(&mut host, &mut ui);
+        ui.swallow = true;
+        return;
+    }
     let slash = typed.read().any(|k| {
         k.state.is_pressed() && matches!(&k.logical_key, Key::Character(c) if c.as_str() == "/")
     });
@@ -129,9 +135,7 @@ fn doors_by_key(
     };
     let ui = &mut *ui;
     ui.close_older();
-    if ui.docked {
-        ui.follow = true;
-    } else if ui.open && ui.tab.is_chat() {
+    if ui.open && ui.tab.is_chat() {
         duel.log_open = false;
         duel.ai_log_open = false;
     } else {
@@ -266,6 +270,10 @@ fn typing(
                 ComposerOutcome::Close => {
                     ui.typing = false;
                     ui.swallow = true;
+                    if at_table {
+                        window::shut(&mut host, ui);
+                        return;
+                    }
                 }
                 ComposerOutcome::SwitchTab(n) => {
                     if let Some(machine) = host.machine() {

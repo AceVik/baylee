@@ -385,12 +385,7 @@ pub fn sync_overlay(
         let available = hand_available(
             crate::hud::scale::window_space(&windows, ui.as_deref()).map_or(1200.0, |w| w.x),
         );
-        let layout = hand_beside(
-            board.hand.len(),
-            available,
-            &duel.hand_groups,
-            duel.chat_dock,
-        );
+        let layout = grouped_hand_layout(board.hand.len(), available, &duel.hand_groups);
         let hand_selected: Vec<ObjectId> = selected
             .iter()
             .copied()
@@ -437,7 +432,6 @@ pub fn sync_overlay(
             order: duel.hand_order,
             groups: duel.hand_groups.iter().map(|g| (g.start, g.key)).collect(),
             available_bits: available.to_bits(),
-            taken_bits: duel.chat_dock.to_bits(),
             perspective_other: duel.perspective.other(),
             perspective_epoch: duel.perspective_epoch,
             lang,
@@ -486,7 +480,6 @@ pub fn sync_overlay(
                     &mut commands,
                     &fonts,
                     &Phrase::ControlHandOf.fill(lang, &[&name]),
-                    duel.chat_dock,
                 );
                 commands.entity(hand_zone).insert_children(1, &frame);
             }

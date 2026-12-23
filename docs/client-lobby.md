@@ -1164,7 +1164,8 @@ rules are `docs/banlists-and-formats.md`.
 
 In casual rooms, a deck with format warnings carries a gold tab with the warning
 triangle on the leading edge of its field (`seat/reasons.rs`), and the deck list
-marks an unfit deck with the same plate. Its tooltip names the deck, the checked
+marks an unfit deck with the same plate. The triangle in the room breathes (2.4 s, still
+with reduced motion). Its tooltip names the deck, the checked
 format and every reported problem in the reader's language, a line each; at a
 table that only warns it adds that the deck may still play. It
 stands under its own seat and ends with it at the window's right edge. A missing

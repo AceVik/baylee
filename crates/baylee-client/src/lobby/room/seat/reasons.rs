@@ -20,6 +20,46 @@ use bevy::picking::hover::PickingInteraction;
 const ROWS: usize = 14;
 const COLUMNS: usize = 3;
 
+/// How long the triangle takes to fade and come back, in seconds, and the least
+/// that is seen of it.
+const BREATH: f32 = 2.4;
+const LEAST: f32 = 0.42;
+
+/// A plate whose triangle breathes.
+#[derive(Component)]
+struct Breathes;
+
+/// How much of the triangle is seen at `at` seconds.
+fn breath(at: f32, still: bool) -> f32 {
+    if still {
+        return 1.0;
+    }
+    let swing = (at / BREATH * std::f32::consts::TAU).cos();
+    LEAST + (1.0 - LEAST) * (0.5 + 0.5 * swing)
+}
+
+/// All of them together, by the client's own clock: a page drawn again does
+/// not start one over.
+fn breathe(
+    time: Res<Time<Real>>,
+    prefs: Option<Res<crate::prefs::Prefs>>,
+    plates: Query<&Children, With<Breathes>>,
+    mut inks: Query<&mut TextColor>,
+) {
+    let still = prefs.is_some_and(|prefs| prefs.all().reduce_motion);
+    let seen = breath(time.elapsed_secs_wrapped() % BREATH, still);
+    for glyph in plates.iter().flatten() {
+        if let Ok(mut ink) = inks.get_mut(*glyph) {
+            let color = ink.0.with_alpha(seen);
+            ink.set_if_neq(TextColor(color));
+        }
+    }
+}
+
+pub(in crate::lobby) fn install(app: &mut App) {
+    app.add_systems(Update, breathe);
+}
+
 /// The tab at this chair's deck.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 pub(in crate::lobby) struct WarningTab(pub(in crate::lobby) u32);
@@ -70,6 +110,7 @@ pub(super) fn tab(
     let plate = parts::warning_plate(commands, kit);
     commands
         .entity(plate)
+        .insert(Breathes)
         .entry::<Node>()
         .and_modify(|mut node| {
             node.width = percent(100);

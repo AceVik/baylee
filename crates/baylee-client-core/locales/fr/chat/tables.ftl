@@ -15,4 +15,3 @@ DeleteTableChat = Supprimer ce chat
 DeleteTableChats = Tout supprimer
 DeleteForGood = Supprimer définitivement ?
 FoldTableChat = Replier le chat
-LargerTableChat = Agrandir le chat

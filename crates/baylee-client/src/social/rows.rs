@@ -127,9 +127,6 @@ pub(crate) enum Room {
     Full,
     /// A tight single line with a seat indicator, during a game.
     Tight,
-    /// That, and names without their account tag: the small chat at the
-    /// table.
-    Dock,
 }
 
 impl Room {
@@ -490,10 +487,7 @@ pub(crate) fn fill_row(
                     );
                 }
             }
-            let mut name = machine.shown_name(from);
-            if style.room == Room::Dock {
-                name = short_name(&name);
-            }
+            let name = machine.shown_name(from);
             let name = if from.guest && !*mine {
                 ChatPhrase::GuestNamed.fill(lang, &[&name])
             } else {

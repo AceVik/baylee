@@ -5709,9 +5709,16 @@ when the lane stands back is pure (`client_core::notices`).
   stands 12 s, or until it is answered where it asks something. A press on it
   leads there, and so does the bell's line about it; its cross takes away
   that card, named by its number, never by its place.
+- **The table's own chat** has no card in a game. It comes up as a speech bubble
+  at the tray's chat button (`notices/bubble.rs`): who, and the words on up to
+  two lines. It stands 5 s, longer under the pointer; a further line takes its
+  place with "+1", "+2"; a press opens the chat. It is loud as the kind's level
+  says (Off: the count alone), stands over the hand's ledge and so never on its
+  buttons, and a card under it keeps its click. It does not wait for a decision,
+  because it covers none.
 - **Read there is read everywhere.** Every frame the lane drops what is read,
   answered or taken back (`Social::settled`, `Bell::unread`). The chat in
-  front of the player, the small one at the table included, raises nothing,
+  front of the player raises nothing,
   whether the window has the focus or not; without it the line still counts
   and sounds.
 - **Nothing covers a decision.** While the player owes the table an answer
@@ -12942,21 +12949,13 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   draft waits at the table it was typed for. On another page it is not there.
   The game goes on with the same conversation. A room on this device has no
   chat, and its place stays free.
-- **At the foot of the table** (owner, 22. and 23.12.2026; `window/dock.rs`). In
-  a game the chat is folded at first: the tray's bubble counts what is unread,
-  and a press takes the chat out, small (320 wide), at the free right end of the
-  hand's band, on the table's own tab (and Team, where there is one). It stands under
-  everything the game puts in front of the hand, and the hand moves aside for
-  it (`Duel::chat_dock`); where the hand would have to fold or scroll sooner
-  for it (`hand_leaves_room`: a narrow window, a large hand) it does not
-  stand, and its button opens the large window as before. It takes no key by
-  itself: a press into its field, `/`, `R` or `Ctrl`/`Cmd`+`Enter` does, `Esc`
-  gives them back. Its fold button and the tray's bubble put it away and take
-  it out again, which is kept on this device for every table after
-  (`ClientSettings::table_chat`);
-  nothing else folds it for good. With a whisper or a group line unread the
-  bubble leads there first. What stands in it counts as read. Who watches, a
-  replay and a local game have no table chat, so nothing opens there.
+- **In a game** (owner, 23.12.2026) nothing of the chat stands at the table but
+  the tray's bubble with its unread count. A press on it, `/`, `R` or
+  `Ctrl`/`Cmd`+`Enter` opens the window over the table; another press or `Esc`
+  shuts it, and a draft waits in it. It opens on what is unread, the table's
+  own first, then a whisper, then a group's line. Who watches, a replay and a
+  local game have no table chat. What is said at the table while the window is
+  shut comes up at the bubble (§Notices).
 - **The older tables** (`window/older.rs`, `machine/tables.rs`). The Table tab
   is the current table's alone, stands only at a table with a chat, and starts
   empty at each new one. The "Older tables" button in the chat's head, on every

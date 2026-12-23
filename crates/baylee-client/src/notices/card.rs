@@ -218,7 +218,7 @@ fn words(commands: &mut Commands, kit: Kit, said: &str) -> Entity {
 /// mentions as in the chat, behind its writer's name where the title does
 /// not say it; without quoting, and for everything that is no message, it is
 /// the notice's own sentence with the name in the writer's colour.
-fn social(
+pub(super) fn social(
     commands: &mut Commands,
     kit: Kit,
     machine: Option<&Social>,

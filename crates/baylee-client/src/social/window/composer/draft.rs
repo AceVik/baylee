@@ -23,7 +23,6 @@ impl Spans {
         lang: Lang,
         focused: bool,
         inks: Inks,
-        small: bool,
     ) {
         let c = machine.composer();
         let text = c.text();
@@ -60,7 +59,7 @@ impl Spans {
         }
         self.plain = None;
         commands.entity(field).despawn_children();
-        draw(commands, field, fonts, machine, lang, focused, inks, small);
+        draw(commands, field, fonts, machine, lang, focused, inks);
     }
 }
 
@@ -73,12 +72,11 @@ fn draw(
     lang: Lang,
     focused: bool,
     inks: Inks,
-    small: bool,
 ) {
     let c = machine.composer();
     let text = c.text();
     if text.is_empty() && !focused {
-        let placeholder = placeholder(machine, c.target(), lang, small);
+        let placeholder = placeholder(machine, c.target(), lang);
         let span = commands
             .spawn((
                 TextSpan::new(placeholder),

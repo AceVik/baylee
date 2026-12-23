@@ -122,6 +122,7 @@ impl Plugin for LobbyPlugin {
         echoes::install(app);
         room::teams::drag::install(app);
         room::motion::install(app);
+        room::reasons::install(app);
         assistant::install(app);
         install_builder(app);
         #[cfg(target_arch = "wasm32")]
