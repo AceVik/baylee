@@ -24,6 +24,12 @@ impl Drop for Invitation {
     }
 }
 
+/// The formats the host named, by key.
+fn admitted_keys(room: &super::Room) -> Vec<String> {
+    let formats = room.rules.formats.iter();
+    formats.map(|one| one.format.clone()).collect()
+}
+
 impl Offline {
     /// The API driver takes the same deck document as a companion. Never
     /// include private deck notes or cosmetics in that document.
@@ -122,7 +128,7 @@ impl Offline {
                 decision_secs: None,
                 reconnect_secs: None,
                 ban_list: None,
-                admitted_formats: room.admitted_keys(),
+                admitted_formats: admitted_keys(room),
                 deck_rules_strict: room.rules.strict,
                 seats,
             };

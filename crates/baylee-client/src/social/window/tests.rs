@@ -1019,13 +1019,3 @@ fn no_chat_door_no_write_of_the_duel() {
     app.update();
     assert_eq!(app.world().resource::<Duel>().chat_door, None);
 }
-
-/// A row wholly in the list leaves it lying; one past an edge scrolls it by
-/// just what is hidden.
-#[test]
-fn a_row_out_of_the_list_is_scrolled_in_by_what_is_hidden() {
-    let by = |row| super::stops::out_of_view((row, 20.0), (100.0, 100.0));
-    assert!(by(100.0).abs() < 1e-3 && by(60.0).abs() < 1e-3 && by(140.0).abs() < 1e-3);
-    assert!((by(155.0) - 15.0).abs() < 1e-3, "below: down");
-    assert!((by(45.0) + 15.0).abs() < 1e-3, "above: up");
-}

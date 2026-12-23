@@ -119,7 +119,10 @@ fn press_on(line: Line, book: &Book, state: &LobbyState, ways: &Ways) -> Option<
         Line::Profile => way(ways.profile),
         Line::Games => nav_press_for(state, NavTab::Replays),
         Line::Decks => nav_press_for(state, NavTab::Decks),
-        Line::Customize => way(ways.customize),
+        Line::Customize => ways
+            .customize
+            .is_some_and(|open| open(state))
+            .then_some(Press::Hub(HubPress::Book(BookPress::Customize))),
         Line::Connect => Some(Press::Hub(HubPress::SignOut)),
     }
 }

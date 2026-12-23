@@ -16,12 +16,21 @@ use crate::lobby::{LobbyScreen, LobbyState, Press, SettingsPress, orders};
 use crate::shellkit::controls::{Kit, hit};
 use crate::shellkit::focus::Stop;
 use crate::shellkit::header::{self as kit_header, HeaderTrigger, Reach};
-use crate::shellkit::{Role, ShellMetrics, px_fixed, tokens};
+use crate::shellkit::{Role, px_fixed, tokens};
 use crate::social::HeaderCount;
-use baylee_client_core::i18n::{Lang, Phrase};
+use baylee_client_core::i18n::Phrase;
 use baylee_client_core::lobby::gateway_info::Behind;
 use baylee_client_core::lobby::strips::Strip;
 use bevy::prelude::*;
+
+// PLATFORM-TODO(browser): the calendar comes with the account code, so a page's beam keeps no
+// place for it.
+#[cfg(not(target_arch = "wasm32"))]
+pub(in crate::lobby) mod season;
+#[cfg(target_arch = "wasm32")]
+mod season {
+    pub(super) fn keep(_: &mut super::Commands, _: super::Entity, _: super::Kit, _: super::Size) {}
+}
 
 /// The beam's picture (`art/baylee/lobby/README.md`).
 const PICTURE: &str = "scenes/lobby/beam.webp";
@@ -40,8 +49,6 @@ const NAME: Color = Color::srgb(0.914, 0.839, 0.651);
 const CHIP: Color = Color::srgb(0.176, 0.114, 0.059);
 const CHIP_HOT: Color = Color::srgb(0.302, 0.200, 0.106);
 const CHIP_INK: Color = Color::srgb(0.953, 0.890, 0.722);
-/// The season's present.
-const PRESENT: Color = Color::srgb(0.941, 0.690, 0.314);
 
 /// The beam's ground, whose picture is hung once the assets can be asked.
 #[derive(Component)]
@@ -71,14 +78,6 @@ pub(super) const STEP_ORDER: [&str; 10] = [
 ];
 /// Where the half begins that hangs over the tower and the hourglass.
 pub(super) const RIGHT_HALF: usize = 5;
-
-/// Where the season's calendar hangs its chip, for the module that has one
-/// on this device to fill (`lobby/advent`).
-#[derive(Component, Clone, Copy)]
-pub(in crate::lobby) struct SeasonPlace {
-    size: Size,
-    metrics: ShellMetrics,
-}
 
 /// The measures of the things on the beam.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -242,17 +241,7 @@ pub(in crate::lobby) fn draw(commands: &mut Commands, state: &LobbyState, kit: K
     if let Some(test) = crate::testversion::badge(commands, kit, lang) {
         commands.entity(bar).add_child(test);
     }
-    let season = commands
-        .spawn((
-            SeasonPlace {
-                size,
-                metrics: kit.m,
-            },
-            Node::default(),
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands.entity(bar).add_child(season);
+    season::keep(commands, bar, kit, size);
     let chips = chips(commands, state, kit, size);
     commands.entity(bar).add_children(&chips);
     bar
@@ -570,51 +559,6 @@ fn label(commands: &mut Commands, kit: Kit, size: Size, words: String, ink: Colo
             Pickable::IGNORE,
         ))
         .id()
-}
-
-/// How the season's chip stands.
-pub(in crate::lobby) struct SeasonLook<'a, B: Bundle> {
-    /// Its own sign.
-    pub(in crate::lobby) mark: char,
-    pub(in crate::lobby) words: &'a str,
-    /// Marks the label, for whoever keeps its words fresh.
-    pub(in crate::lobby) label: B,
-    /// Whether it can be pressed; otherwise it stands quiet.
-    pub(in crate::lobby) awake: bool,
-}
-
-impl SeasonPlace {
-    /// The season's chip, which lies among the server's and the others'.
-    /// Whoever calls puts its action on what this returns.
-    pub(in crate::lobby) fn chip<B: Bundle>(
-        &self,
-        commands: &mut Commands,
-        fonts: &crate::hud::UiFonts,
-        lang: Lang,
-        look: SeasonLook<'_, B>,
-    ) -> Entity {
-        let kit = Kit {
-            fonts,
-            m: self.metrics,
-            language: lang,
-        };
-        let face = chip(commands, self.size);
-        let (tone, ink) = if look.awake {
-            (PRESENT, CHIP_INK)
-        } else {
-            commands.entity(face).remove::<(Feel, FeelBorder)>();
-            (tokens::MUTED, tokens::MUTED)
-        };
-        let icon = sign(commands, kit, self.size, look.mark, tone);
-        let name = label(commands, kit, self.size, look.words.to_owned(), ink);
-        commands.entity(name).insert(look.label);
-        commands.entity(face).add_children(&[icon, name]);
-        let chip = hit(commands, kit, face, ());
-        if look.awake {
-            commands.entity(chip).insert(Along("advent"));
-        }
-        chip
-    }
 }
 
 /// Hangs the picture behind a new beam.

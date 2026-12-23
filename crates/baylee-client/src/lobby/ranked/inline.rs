@@ -252,7 +252,7 @@ pub(super) fn reveal_focus(
         {
             continue;
         }
-        let delta = crate::lobby::focusing::out_of_view((control, at), (view, origin));
+        let delta = crate::shellkit::focus::out_of_view((control, at), (view, origin));
         if delta != 0.0 {
             scroll.y = (scroll.y + delta).max(0.0);
             memory.set(list.0, scroll.y);

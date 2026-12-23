@@ -341,19 +341,13 @@ pub(super) fn install(app: &mut App) {
     ways.profile = Some(|state| {
         let page = state.central_ready();
         (
-            super::home::Stand::Open,
+            baylee_client_core::lobby::home::Stand::Open,
             page.then_some(super::Press::Header(
                 super::header::HeaderPress::PlayerProfile,
             )),
         )
     });
-    ways.customize = Some(|state| {
-        let press = super::Press::Hub(super::HubPress::Book(super::home::BookPress::Customize));
-        (
-            super::home::Stand::Open,
-            state.central_ready().then_some(press),
-        )
-    });
+    ways.customize = Some(LobbyState::central_ready);
     app.init_resource::<Book>()
         .init_resource::<Page>()
         .init_resource::<NewDiscs>()

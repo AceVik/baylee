@@ -6,7 +6,7 @@ use crate::{
     hud::UiFonts,
     lobby::{
         LobbyState,
-        home::beam::{SeasonLook, SeasonPlace},
+        home::beam::season::{SeasonLook, SeasonPlace},
     },
     shellkit::{
         Frame, InputClass, ShellMetrics,

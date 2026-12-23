@@ -336,6 +336,8 @@ fn send_steps(state: &mut LobbyState, prompt: String) {
 
 /// Remembers what was asked, and of which form.
 fn request(state: &mut LobbyState, prompt: String, task: Task) {
+    // What the form holds is kept only where an answer can land on it.
+    #[cfg_attr(target_arch = "wasm32", allow(unused_variables))]
     let Some(d) = state.lobby.room_draft() else {
         return;
     };

@@ -119,9 +119,11 @@ impl super::LobbyState {
 
     /// How the Adventure stands on the home's map, and what a press there
     /// does: enter, ask again, or go to the gateway it runs at.
-    pub(super) fn way_to_adventure(&self) -> (super::home::Stand, Option<super::Press>) {
-        use super::home::{Stand, Why};
+    pub(super) fn way_to_adventure(
+        &self,
+    ) -> (baylee_client_core::lobby::home::Stand, Option<super::Press>) {
         use super::{HubPress, Press};
+        use baylee_client_core::lobby::home::{Stand, Why};
         if self.can_adventure() {
             (Stand::Open, Some(Press::Hub(HubPress::Adventure)))
         } else if self.can_retry_local_world() {

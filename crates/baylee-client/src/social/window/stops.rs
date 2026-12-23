@@ -134,14 +134,6 @@ pub(super) fn land(
     }
 }
 
-/// How far a list has to scroll for a row to be seen whole, the two given by
-/// their middle and height: below it is more, above it less.
-pub(super) fn out_of_view(row: (f32, f32), list: (f32, f32)) -> f32 {
-    let room = ((list.1 - row.1) * 0.5).max(0.0);
-    let at = row.0 - list.0;
-    at - at.clamp(-room, room)
-}
-
 /// The list follows the cursor when the cursor moves, and lies still under
 /// the wheel otherwise.
 pub(super) fn keep_in_view(
@@ -170,11 +162,8 @@ pub(super) fn keep_in_view(
         return;
     };
     *seen = Some(*stop);
-    let by = out_of_view(
-        (at.translation.y, node.size().y),
-        (middle.translation.y, list.size().y),
-    ) * list.inverse_scale_factor();
-    if by.abs() > 0.5 {
+    let by = focus::out_of_view((node, at), (list, middle));
+    if by != 0.0 {
         scroll.y = (scroll.y + by).max(0.0);
     }
 }
