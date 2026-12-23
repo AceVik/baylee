@@ -1647,6 +1647,20 @@ schedule. Compare the starting seed, format, lists and opponent files to
 the preregistration separately. With `--baseline`, the summary comparison
 must pass before any rows are printed. Count a table once across lists.
 
+For new E11 trials add `--require-subtype-sources`. This includes the
+subtype menu checks. The per-game `e11_cast_coverage.subtype_sources`
+counts priority menus with a recognized static bonus on an owned,
+controlled creature. Include a visible source even when the encoder
+omits it or the player has no legal cast. `source_copies` sums physical
+copies over those menus, so one creature may be counted on several turns.
+`menus_with_cast` requires a legal creature cast linked to a source.
+`menus_with_alternatives` requires two distinct candidates linked to the
+same physical source. Both can match or both can miss. Use the existing
+`subtype_bonus` counts for actual matches and contrasts. During replay
+the producer compares exact object generations and candidate indices
+privately. A legacy report without this measurement cannot establish
+whether a source was available.
+
 For a diagnostic sample, run the opt-in screen with a fresh gateway
 catalog and an unused output path. It checks family separation before
 opening only `train_active` lists. It reserves a copy of the source and

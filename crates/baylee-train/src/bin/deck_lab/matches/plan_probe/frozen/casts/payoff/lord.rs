@@ -119,6 +119,16 @@ fn play(plan: &Plan, preset: &GamePreset, partner: CardIndex, selected: usize) -
     let source = state.find_entity(before.id).context("missing source")?;
     let links = relations::links(&view, &pending, &state, &menu);
     assert_eq!(links.len(), 2);
+    let mut coverage = relations::CastCoverage::default();
+    coverage.observe(&view, &pending, &state, &menu)?;
+    let expected = u64::from(partner == ELVISH_ARCHDRUID);
+    assert_eq!(
+        serde_json::to_value(coverage)?["subtype_sources"],
+        serde_json::json!({
+            "menus_with_source": expected, "source_copies": expected,
+            "menus_with_cast": expected, "menus_with_alternatives": expected
+        })
+    );
     assert_eq!(
         frame.entities[source].context("missing source features")?,
         plan.features(partner).unwrap()
@@ -273,6 +283,23 @@ fn sharing_druid_does_not_grant_the_elf_bonus() -> Result<()> {
         .unwrap()
         .controller = PlayerId::new(1);
     assert!(relations::links(&other, &pending, &state, &menu).is_empty());
+    let mut masked = menu.clone();
+    masked
+        .candidates
+        .retain(|c| !matches!(c.action, Some(PlayerAction::CastSpell { .. })));
+    let mut coverage = relations::CastCoverage::default();
+    coverage.observe(&other, &pending, &state, &menu)?;
+    coverage.observe(&view, &pending, &state, &masked)?;
+    coverage.observe(&view, &pending, &state, &wrong)?;
+    let summary = serde_json::to_value(coverage)?;
+    assert_eq!(
+        summary["subtype_sources"],
+        serde_json::json!({
+            "menus_with_source": 2, "source_copies": 2,
+            "menus_with_cast": 1, "menus_with_alternatives": 0
+        })
+    );
+    assert_eq!(summary["subtype_bonus"]["menus_with_match"], 0);
     let action = menu.candidates[druid].action.clone().unwrap();
     game.act_slice(PILOT, action, 0)
         .map_err(anyhow::Error::msg)?;

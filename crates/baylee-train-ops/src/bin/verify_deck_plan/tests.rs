@@ -2,6 +2,56 @@ use super::*;
 use std::io::Cursor;
 
 #[test]
+fn source_coverage_requires_one_receipt_version_without_forcing_table_output() -> Result<()> {
+    let strict = Args::try_parse_from(["verify_deck_plan", ".", "--require-subtype-sources"])?;
+    let both = Args::try_parse_from([
+        "verify_deck_plan",
+        "--require-subtype-menus=by-table",
+        "--require-subtype-sources",
+        ".",
+    ])?;
+    let old = Args::try_parse_from(["verify_deck_plan", ".", "--require-subtype-menus"])?;
+    assert!(strict.requires_casts() && strict.requires_subtype_menus());
+    assert!(strict.casts.subtype_report.is_none());
+    assert!(matches!(
+        both.casts.subtype_report,
+        Some(SubtypeReport::ByTable)
+    ));
+    let (_, _, game) = frames();
+    let mut legacy = game["plan_probe"]["trace"].clone();
+    let mut coverage = json!(casts::Totals::default());
+    for axis in ["mana_cast", "subtype_bonus"] {
+        coverage[axis] = json!({
+            "casts_with_match":0,"unknown_copies":0,"unmatched_copies":0,"matched_copies":0,
+            "menus_with_match":0,"menus_with_contrast":0
+        });
+    }
+    legacy["e11_cast_coverage"] = coverage;
+    let mut current = legacy.clone();
+    current["e11_cast_coverage"]["subtype_sources"] = json!({
+        "menus_with_source":0,"source_copies":0,"menus_with_cast":0,"menus_with_alternatives":0
+    });
+    let add = |report: &mut Evidence, receipt: &Value| report.add(receipt, 2, &json!(11), false);
+    let mut report = Evidence::default();
+    add(&mut report, &legacy)?;
+    report.check_casts(&old)?;
+    assert!(report.check_casts(&strict).is_err());
+    assert!(json!(&report.casts).get("subtype_sources").is_none());
+    assert!(add(&mut report, &current).is_err());
+    let mut report = Evidence::default();
+    add(&mut report, &current)?;
+    report.check_casts(&strict)?;
+    report.check_casts(&both)?;
+    assert!(add(&mut report, &legacy).is_err());
+    current["e11_cast_coverage"]
+        .as_object_mut()
+        .unwrap()
+        .remove("subtype_bonus");
+    assert!(add(&mut Evidence::default(), &current).is_err());
+    Ok(())
+}
+
+#[test]
 fn subtype_menu_coverage_must_be_consistent_across_games() -> Result<()> {
     let strict = Args::try_parse_from(["verify_deck_plan", ".", "--require-subtype-menus"])?;
     let pairs =

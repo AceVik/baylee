@@ -10,8 +10,8 @@ pub(crate) struct SubtypeBonus {
     pub(crate) menus_with_contrast: u64,
     pub(crate) casts_with_match: u64,
     unknown_copies: u64,
-    unmatched_copies: u64,
-    matched_copies: u64,
+    pub(super) unmatched_copies: u64,
+    pub(super) matched_copies: u64,
 }
 
 impl From<SubtypeBonus> for ManaCast {

@@ -54,6 +54,9 @@ struct CastRequirements {
     /// Require subtype and mana-value menu counts. Optionally report each list and table.
     #[arg(long="require-subtype-menus", value_enum, num_args=0..=1, require_equals=true, default_missing_value="summary")]
     subtype_report: Option<SubtypeReport>,
+    /// Require subtype menu counts and source coverage, including menus without a cast.
+    #[arg(long)]
+    require_subtype_sources: bool,
 }
 
 #[derive(Clone, Copy, clap::ValueEnum)]
@@ -63,11 +66,15 @@ enum SubtypeReport {
 }
 
 impl Args {
+    fn requires_subtype_menus(&self) -> bool {
+        self.casts.require_subtype_sources || self.casts.subtype_report.is_some()
+    }
+
     fn requires_casts(&self) -> bool {
         self.require_casts
             || self.casts.require_mana_casts
             || self.casts.require_mana_menus
-            || self.casts.subtype_report.is_some()
+            || self.requires_subtype_menus()
     }
 }
 
@@ -230,17 +237,25 @@ impl Evidence {
             "missing E11 mana-cast coverage"
         );
         ensure!(
-            !(args.casts.require_mana_menus || args.casts.subtype_report.is_some())
+            !(args.casts.require_mana_menus || args.requires_subtype_menus())
                 || self.casts.as_ref().is_some_and(casts::Totals::has_menus),
             "missing E11 mana-cast menu coverage"
         );
         ensure!(
-            args.casts.subtype_report.is_none()
+            !args.requires_subtype_menus()
                 || self
                     .casts
                     .as_ref()
                     .is_some_and(casts::Totals::has_subtype_menus),
             "missing E11 subtype bonus menu coverage"
+        );
+        ensure!(
+            !args.casts.require_subtype_sources
+                || self
+                    .casts
+                    .as_ref()
+                    .is_some_and(casts::Totals::has_subtype_sources),
+            "missing E11 subtype source coverage"
         );
         Ok(())
     }
