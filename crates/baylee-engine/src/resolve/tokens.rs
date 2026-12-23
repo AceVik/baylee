@@ -474,6 +474,9 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                 temporary_haste_source: haste_until_eot.then_some(res.source),
                 attach: None,
             };
+            let has_size = token.types.contains(baylee_core::types::TypeSet::CREATURE)
+                || token.power.is_some()
+                || token.toughness.is_some();
             let mut all_made = Vec::new();
             let mut attacking_made = Vec::new();
             for recipient in players_of(who, state, you, res) {
@@ -481,7 +484,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                     state,
                     recipient,
                     token,
-                    Some((p, t)),
+                    has_size.then_some((p, t)),
                     count,
                     res.text,
                     entry,

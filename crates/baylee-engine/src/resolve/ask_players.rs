@@ -27,6 +27,12 @@ pub(super) fn start(
         AskNeeds::Nothing => true,
         AskNeeds::CardsInHand(n) => state.zones.list(ZoneLocation::Hand(p)).len() >= usize::from(n),
         AskNeeds::Search => search::allowed(state, res, p, p),
+        AskNeeds::Draw => {
+            let drawn = state.per_turn.draws.get(usize::from(p.get()));
+            state
+                .draw_limit(p)
+                .is_none_or(|limit| drawn.copied().unwrap_or(0) < limit)
+        }
     });
     left.sort_by_key(|&p| crate::battle::sba::apnap_distance(state, p));
     left.reverse();

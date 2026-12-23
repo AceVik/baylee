@@ -2569,6 +2569,10 @@ fn hash_cast_keyword_rider(h: &mut Hasher, rider: &crate::object::Rider) {
             h.u8(*level);
         }
         crate::object::Rider::Suspected => h.u8(212),
+        crate::object::Rider::Harnessed => {
+            h.u8(255);
+            h.u16(824);
+        }
         crate::object::Rider::Solved => {
             h.u8(255);
             h.u16(610);
@@ -3445,6 +3449,10 @@ fn hash_object(h: &mut Hasher, obj: &GameObject) {
                 h.u8(*level);
             }
             Rider::Suspected => h.u8(212),
+            Rider::Harnessed => {
+                h.u8(255);
+                h.u16(824);
+            }
             Rider::Solved => {
                 h.u8(255);
                 h.u16(610);
@@ -4463,6 +4471,10 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
             h.u16(1102);
         }
         // Lane effects2.
+        F::PreparedSpell => {
+            h.u8(255);
+            h.u16(825);
+        }
         F::XInManaCost => {
             h.u8(255);
             h.u16(822);

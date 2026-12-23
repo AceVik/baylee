@@ -113,6 +113,9 @@ impl Tx<'_> {
             None if !p.has("ValidSA") => "Card".to_string(),
             None => return self.deny("a `SpellCast` trigger with no `ValidCard$`".to_string()),
         };
+        if valid == "Card.prepared" {
+            return self.lane_effects2_prepared_spell(p);
+        }
         let valid = self.lane_filters_played_card(valid);
         // The same sentence, refused a second way: a cast trigger
         // is one whatever zone it claims.
@@ -1276,6 +1279,9 @@ impl Tx<'_> {
                     Some(other) => return self.deny(format!("a gift given by `{other}`")),
                 };
                 Some(format!("Trigger::GaveGift({who})"))
+            }
+            "ChangesZoneAll" if p.peek("ValidCause") == Some("SpellAbility.YouCtrl") => {
+                self.lane_effects2_exiled_from_library(p)
             }
             "ChangesZoneAll" => self.changes_zone_all_trigger(p),
             "Sacrificed" => self.sacrificed_trigger(p),
@@ -3278,7 +3284,11 @@ impl Tx<'_> {
             let mut intervening = Vec::new();
             for (is_trig, clause) in tagged_clauses {
                 if is_trig {
-                    once_clauses.push(clause);
+                    // What is asked once anyway needs no second wrapping.
+                    let once = clause
+                        .strip_prefix("Condition::TriggerOnly(&")
+                        .and_then(|inner| inner.strip_suffix(')'));
+                    once_clauses.push(once.unwrap_or(&clause).to_string());
                 } else {
                     intervening.push(clause);
                 }
@@ -3611,6 +3621,10 @@ impl Tx<'_> {
             self.exact_attackers_chain(&body, &mut chain)
         } else if self.takes_a_discarded_card(&body) {
             self.discarded_card_chain(&body, &mut chain)
+        } else if body.contains("RememberRevealedPlayer$ True") && body.contains("$ Draw<") {
+            self.lane_effects2_may_draw(&body, &mut chain)
+        } else if trigger.starts_with("Trigger::ExiledFromLibraryBy") {
+            self.lane_effects2_play_those_cards(&body, &mut chain)
         } else {
             self.chain(&body, &mut chain)
         };
@@ -3825,6 +3839,7 @@ impl Tx<'_> {
                     "ExileTopMayCast",
                     "ExileTopWithPermission",
                     "GrantLinkedExilePermission",
+                    "GrantFoundExilePermission",
                     "DiscardUpToThenDraw",
                     "MillMayTakeOne",
                     "ChooseExiledToPlay",
@@ -5562,6 +5577,7 @@ impl Tx<'_> {
                 "Card.Self+!IsSuspected" | "Card.Self+!suspected" => {
                     Some(("Condition::IsSuspected", false))
                 }
+                "Card.Self+harnessed" => Some(("Condition::IsHarnessed", true)),
                 "Card.Self+IsSolved" | "Card.Self+solved" => Some(("Condition::IsSolved", true)),
                 "Card.Self+!IsSolved" | "Card.Self+!solved" => Some(("Condition::IsSolved", false)),
                 "Card.YouCtrl+IsRingbearer"
@@ -5583,11 +5599,11 @@ impl Tx<'_> {
             p.take("PresentZone");
             p.take("PresentCompare");
             return Some(if positive {
-                if base == "Condition::IsSolved" {
+                if matches!(base, "Condition::IsSolved" | "Condition::IsHarnessed") {
                     // CR 720.3c / CR 113.7a: "Solved —" grants the triggered
                     // ability while solved rather than gating resolution on an
                     // intervening-if clause.
-                    "Condition::TriggerOnly(&Condition::IsSolved)".to_string()
+                    format!("Condition::TriggerOnly(&{base})")
                 } else {
                     base.to_string()
                 }

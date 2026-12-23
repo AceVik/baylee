@@ -605,6 +605,7 @@ impl HeuristicAgent {
             | Filter::SharesWatermarkWithSource
             | Filter::UnCard
             | Filter::Kicked
+            | Filter::PreparedSpell
             | Filter::CastUsingTeamwork
             | Filter::CastFromHand
             | Filter::WasCast

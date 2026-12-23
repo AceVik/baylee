@@ -872,6 +872,11 @@ pub enum Filter {
     /// ability of a planeswalker is one. Appended to preserve replay
     /// identities.
     LoyaltyAbility,
+    /// A prepared spell: the copy of a permanent's prepare spell that was cast
+    /// from exile because the permanent was prepared (CR 723.3c), or a copy of
+    /// one on the stack. [`Self::Prepared`] is the permanent. Appended to
+    /// preserve replay identities.
+    PreparedSpell,
 }
 
 /// What a creature is attacking ([`Filter::AttackingDefender`]), or what the

@@ -998,6 +998,12 @@ pub enum Condition {
     /// one name. A nameless one shares none (CR 201.2a). Appended to
     /// preserve replay identities.
     ControlSameName(&'static Filter, u8),
+    // Lane "effects2", 23.12.2026.
+    /// The source is harnessed (CR 701.64b). "∞ — [ability]" means that a
+    /// harnessed permanent has the ability (CR 702.186b), so on a trigger it
+    /// stands inside [`Self::TriggerOnly`]: the ability resolves even if its
+    /// source has left since.
+    IsHarnessed,
 }
 
 /// Trigger conditions for triggered abilities.
@@ -2000,6 +2006,17 @@ pub enum Trigger {
     /// permanent has become tapped this turn". A permanent that entered
     /// tapped has not become tapped (CR 701.26a).
     BecomesTappedFirstTimeEachTurn(&'static Filter),
+    /// "Whenever a spell or ability [`by`] controls causes one or more cards to
+    /// be exiled from [`whose`] library" (*The Madcap Jester*): once for each
+    /// player whose cards were exiled together, with exactly those cards found
+    /// ([`crate::Effect::GrantFoundExilePermission`]). A cost is nothing a
+    /// spell or ability causes as it resolves.
+    ExiledFromLibraryBy {
+        /// Whose spell or ability, relative to "you".
+        by: crate::effect::PlayerRel,
+        /// Whose cards.
+        whose: crate::effect::PlayerRel,
+    },
 }
 
 /// Who or what is dealt the damage of [`Trigger::DamageAtOnce`].

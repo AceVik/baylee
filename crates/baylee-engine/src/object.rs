@@ -1509,6 +1509,9 @@ pub enum Rider {
     /// [`Self::ExileInsteadOfGraveyard`] with the bottom of its owner's
     /// library (Kylox's Voltstrider).
     BottomInsteadOfGraveyard,
+    /// Permanent has been harnessed, until it leaves the battlefield; no copy
+    /// of it is (CR 701.64b).
+    Harnessed,
 }
 
 /// What ends an "exile … until …" (CR 610.3), as [`Rider::Linked`] carries
@@ -1624,6 +1627,7 @@ impl Rider {
             | Self::Uncounterable
             | Self::Saddled
             | Self::Prepared
+            | Self::Harnessed
             | Self::PrepareSpellFace(_)
             | Self::ChosenOpponent(_)
             | Self::BattleProtector(_)

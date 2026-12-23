@@ -1011,6 +1011,7 @@ fn matches_at(
         | Filter::BlockedBySource
         | Filter::SpellTargetingAffected
         | Filter::Kicked
+        | Filter::PreparedSpell
         | Filter::CastUsingTeamwork
         | Filter::CastFromHand
         | Filter::WasCast

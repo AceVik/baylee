@@ -772,3 +772,68 @@ fn a_villainous_choice_is_answered_with_what_hurts_less() {
         "nothing to sacrifice"
     );
 }
+
+/// "Target opponent may draw four cards. If they do, … you may cast a spell
+/// from their hand for free. If they don't, two +1/+1 counters": four cards
+/// are worth one spell, unless they are the last ones.
+#[test]
+fn four_cards_for_a_spell_out_of_this_seats_hand() {
+    static THIEF: [Effect; 1] = [Effect::CaptureAffected {
+        first: &[Effect::AskPlayers {
+            players: PlayerRel::Chosen,
+            needs: baylee_cards_dsl::AskNeeds::Draw,
+        }],
+        then: &[
+            Effect::DrawCardsFor {
+                amount: Amount::Fixed(4),
+                who: PlayerRel::RememberedPlayer,
+            },
+            Effect::IfCondition {
+                condition: baylee_cards_dsl::Condition::AmountCompare {
+                    left: &Amount::Players(PlayerRel::RememberedPlayer),
+                    op: baylee_cards_dsl::AmountCmp::AtLeast,
+                    right: &Amount::Fixed(1),
+                },
+                then: &[
+                    Effect::LookAtChosenHand,
+                    Effect::Play {
+                        source: baylee_cards_dsl::PlaySource::Zone {
+                            zone: baylee_cards_dsl::ZoneRef::Hand,
+                            owner: PlayerRel::Chosen,
+                        },
+                        filter: &baylee_cards_dsl::Filter::Any,
+                        controller: PlayerRel::You,
+                        count: baylee_cards_dsl::PlayCount::One,
+                        cost: baylee_cards_dsl::PlayCostMode::WithoutPayingManaCost,
+                        cast_only: true,
+                        copy: false,
+                        exile_instead_of_graveyard: false,
+                        optional: true,
+                    },
+                ],
+                otherwise: &[Effect::AddCounterFilter {
+                    filter: &baylee_cards_dsl::Filter::This,
+                    kind: baylee_cards_dsl::CounterKind::P1P1,
+                    amount: Amount::Fixed(2),
+                }],
+            },
+        ],
+    }];
+    let ask = |library: u32| {
+        let mut v = view(0, &[20, 20], vec![creature(7, THEM, 4, 4)]);
+        v.seats[0].hand_count = 2;
+        v.seats[0].library_count = library;
+        let answer = agent().act_with_context(
+            &v,
+            &may(None),
+            &DecisionContext {
+                source: Some(obj(7)),
+                effects: &THIEF,
+                ..Default::default()
+            },
+        );
+        answer == PlayerAction::YesNo(true)
+    };
+    assert!(ask(40));
+    assert!(!ask(4), "the last four cards");
+}

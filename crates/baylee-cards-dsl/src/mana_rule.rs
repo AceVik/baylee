@@ -216,6 +216,7 @@ const fn always_moves_library(effect: &Effect) -> bool {
             | Effect::ExileWithPermission { .. }
             | Effect::GrantLinkedExilePermission { .. }
             | Effect::GrantRememberedExilePermission { .. }
+            | Effect::GrantFoundExilePermission(_)
             | Effect::SearchLibraryAttachedToEvent { .. }
             | Effect::TaintedPact
             | Effect::PhyrexianGrimoire { .. }

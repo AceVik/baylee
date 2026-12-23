@@ -4982,6 +4982,14 @@ pub(super) fn exec_immediate(
             wave4_combat::become_renowned(state, res, count);
             None
         }
+        Effect::HarnessSource => {
+            super::lane_effects2::harness_source(state, res);
+            None
+        }
+        Effect::PrepareAll(filter) => {
+            super::lane_effects2::prepare_all(state, res, filter);
+            None
+        }
         Effect::SolveSource => {
             let expected_version = source_version(state, res);
             let can_solve = state.object(res.source).is_some_and(|o| {
@@ -5249,6 +5257,10 @@ pub(super) fn exec_immediate(
                 prompt: YesNoPrompt::PayEnergy { amount },
                 source: resolving_ability(state, res),
             })
+        }
+        Effect::GrantFoundExilePermission(permission) => {
+            super::lane_effects2::grant_found_permission(state, res, permission);
+            None
         }
         Effect::GrantExiledThisWayPermission(permission) => {
             for card in super::delayed_general::still_exiled(state, res) {
@@ -5922,6 +5934,9 @@ pub(super) fn resolution_condition(
         Condition::IsSolved => state
             .damage_source(res.source, source_version(state, res))
             .is_some_and(|object| object.riders.contains(&crate::object::Rider::Solved)),
+        Condition::IsHarnessed => state
+            .damage_source(res.source, source_version(state, res))
+            .is_some_and(|object| object.riders.contains(&crate::object::Rider::Harnessed)),
         Condition::ChosenMode(mode) => state
             .damage_source(res.source, source_version(state, res))
             .is_some_and(|object| {

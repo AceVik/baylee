@@ -1548,6 +1548,10 @@ fn matches(
                         .contains(baylee_core::types::TypeSet::CREATURE)
                 })
         }
+        (Trigger::ExiledFromLibraryBy { by, whose }, GameEvent::ZoneChanged { .. }) => {
+            super::lane_effects2::exiled_from_library(event, batch, state, you, source, *by, *whose)
+                .is_some()
+        }
         (Trigger::BecomesTappedFirstTimeEachTurn(_), GameEvent::ObjectTapped { .. })
             if !event_groups::index_of_event(event, batch)
                 .is_some_and(|index| super::first_tap::is_first(state, batch, index)) =>

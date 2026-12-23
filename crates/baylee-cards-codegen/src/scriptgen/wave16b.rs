@@ -369,7 +369,11 @@ impl Tx<'_> {
             .trim_end_matches('.')
             .trim()
             .to_ascii_lowercase();
-        if norm == "if this spell's additional cost was paid, choose both instead" {
+        if matches!(
+            norm.as_str(),
+            "if this spell's additional cost was paid, choose both instead"
+                | "if this spell was cast using teamwork, choose both instead"
+        ) {
             p.take("AdditionalDescription");
         }
     }

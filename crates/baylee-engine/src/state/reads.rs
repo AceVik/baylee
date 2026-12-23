@@ -1494,6 +1494,7 @@ pub(crate) fn card_reads_exiled_by(def: &CardDef) -> bool {
             part,
             Part::Filter(baylee_cards_dsl::Filter::ExiledByYou)
                 | Part::CastZones(baylee_cards_dsl::AltCastZones::ExiledByYou)
+                | Part::Trigger(baylee_cards_dsl::Trigger::ExiledFromLibraryBy { .. })
         )
     })
 }

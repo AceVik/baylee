@@ -4,7 +4,7 @@
 //! ordinary measure, which reads them from the controller's side, does not
 //! fit.
 
-use baylee_cards_dsl::{Amount, Effect, PlayerRel, TargetSpec};
+use baylee_cards_dsl::{Amount, Effect, PlaySource, PlayerRel, TargetSpec, ZoneRef};
 use baylee_core::ids::{ObjectId, PlayerId};
 use baylee_core::types::TypeSet;
 use baylee_view::PlayerView;
@@ -37,6 +37,24 @@ fn per_yes(amount: &Amount) -> Option<i64> {
         Amount::Times { base, factor } => Some(per_yes(base)? * i64::from(*factor)),
         _ => None,
     }
+}
+
+/// How many spells `effects` let the card's controller cast out of the hand of
+/// the player who was asked.
+fn from_their_hand(effects: &[Effect]) -> i64 {
+    let one = |step: &&Effect| {
+        matches!(
+            step,
+            Effect::Play {
+                source: PlaySource::Zone {
+                    zone: ZoneRef::Hand,
+                    owner: PlayerRel::Chosen,
+                },
+                ..
+            }
+        )
+    };
+    i64::try_from(effects.iter().filter(one).count()).unwrap_or(1)
 }
 
 /// What an attack with everything `player` has would deal.
@@ -134,6 +152,17 @@ impl HeuristicAgent {
                         _ => 0,
                     })
                     .sum(),
+                // Spells of this seat's own, cast by the player whose card it
+                // is, against what a no would do for them, which this measures
+                // as a loss.
+                Effect::IfCondition {
+                    then, otherwise, ..
+                } if theirs && from_their_hand(then) > 0 => {
+                    let refused = self
+                        .effects_worth(view, origin, otherwise, Aim::Source, x)
+                        .unwrap_or(0);
+                    (-refused).max(0) / rivals - from_their_hand(then) * 5 * CARD / 2
+                }
                 // What a yes gives the player whose card it is.
                 Effect::DrawCards { amount } if theirs => {
                     -per_yes(amount).unwrap_or(0) * CARD / rivals

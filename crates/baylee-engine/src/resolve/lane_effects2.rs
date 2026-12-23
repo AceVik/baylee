@@ -136,3 +136,70 @@ pub(super) fn cant_attack_you_next_turn(
         });
     }
 }
+
+/// `Effect::HarnessSource` (CR 701.64a): the permanent the ability came from,
+/// and not one that has left and come back since (CR 400.7).
+pub(super) fn harness_source(state: &mut GameState, res: &Resolution) {
+    let harnessed = crate::object::Rider::Harnessed;
+    let version = super::source_version(state, res);
+    if let Some(source) = state.object_mut(res.source)
+        && source.zone == crate::zone::Zone::Battlefield
+        && !source.status.contains(crate::object::Status::PHASED_OUT)
+        && version.is_none_or(|version| source.version == version)
+        && !source.riders.contains(&harnessed)
+    {
+        source.riders.push(harnessed);
+    }
+}
+
+/// `Effect::PrepareAll`: every permanent that matches as this happens becomes
+/// prepared, if it can.
+pub(super) fn prepare_all(state: &mut GameState, res: &Resolution, filter: &Filter) {
+    let named: SmallVec<[ObjectId; 8]> = state
+        .battlefield_seen()
+        .filter(|&id| {
+            state.object(id).is_some_and(|permanent| {
+                crate::eval::matches(filter, state, permanent, res.controller, res.source)
+            })
+        })
+        .collect();
+    for permanent in named {
+        state.prepare(permanent);
+    }
+}
+
+/// `Effect::GrantFoundExilePermission`: on each card the trigger found that is
+/// still the object it was in exile (CR 400.7).
+pub(super) fn grant_found_permission(
+    state: &mut GameState,
+    res: &Resolution,
+    permission: baylee_cards_dsl::ExilePermission,
+) {
+    for card in res.subject.found.clone() {
+        if state.object(card.object).is_some_and(|object| {
+            object.zone == crate::zone::Zone::Exile && object.version == card.version
+        }) {
+            super::permissions::grant_exile_permission(state, res, card.object, permission);
+        }
+    }
+}
+
+/// Carries an answer out as its resolution would have gone on: what it exiles
+/// is exiled by the controller of the spell or ability, as [`super::run`] says
+/// of the steps nobody is asked about.
+///
+/// COMPAT(rules_revision 6): below it a card exiled right after an answer (a
+/// library that was searched for it) was exiled by nobody.
+pub(super) fn answered(
+    state: &mut GameState,
+    res: &mut Resolution,
+    go_on: impl FnOnce(&mut GameState, &mut Resolution) -> super::Flow,
+) -> super::Flow {
+    let before = state.active_exiler;
+    if state.rules_revision >= 6 {
+        state.active_exiler = Some(res.controller);
+    }
+    let flow = go_on(state, res);
+    state.active_exiler = before;
+    flow
+}

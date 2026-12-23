@@ -1301,6 +1301,7 @@ impl Effect {
             | Effect::FlickerformReturnFromRelated
             | Effect::GrantExiledThisWayPermission(_)
             | Effect::GrantRememberedExilePermission { .. }
+            | Effect::GrantFoundExilePermission(_)
             | Effect::PhyrexianGrimoire { .. }
             | Effect::SearchLibraryAttachedToEvent { .. }
             | Effect::CreepingDread { .. }
@@ -1655,6 +1656,8 @@ impl Effect {
             | Effect::Backup { .. }
             | Effect::BecomeRenowned(_)
             | Effect::SolveSource
+            | Effect::HarnessSource
+            | Effect::PrepareAll(_)
             | Effect::SoulbondPair { .. }
             | Effect::DeliverGift(_)
             | Effect::Incubate { .. }

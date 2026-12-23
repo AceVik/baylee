@@ -1,6 +1,7 @@
 //! Instructions the older readers refuse, read on what the card language says
 //! about them. Each function takes only the keys of its own wording.
 
+use super::effects::ExileAffectedMarker;
 use super::wave27c::CaptureScope;
 use super::{Chain, Params, Tx};
 
@@ -504,6 +505,42 @@ impl Tx<'_> {
         Some(())
     }
 
+    /// "Its controller creates a tapped Powerstone token": tokens that enter
+    /// tapped under `owner`, who is not you. `CreateTokenSized` says how a token
+    /// enters and names its power and toughness; one that prints none, as no
+    /// creature does, keeps none.
+    pub(super) fn lane_effects2_tapped_tokens(
+        &mut self,
+        p: &mut Params,
+        owner: &str,
+    ) -> Option<Vec<String>> {
+        let stems = p.take("TokenScript")?;
+        let raw = p.take("TokenAmount");
+        let tokens = self.resolve_fixed_token_list(&stems)?;
+        let amount = self.resolve_token_amount(raw.as_deref())?;
+        let mut made = Vec::new();
+        for (stem, token) in stems.split(',').zip(tokens) {
+            let body = self.tokens?.body_fixed(stem.trim(), self.cats)?;
+            let (power, toughness) = match body.printed_pt() {
+                (None, None) => (0, 0),
+                (Some(power), Some(toughness)) if power >= 0 && toughness >= 0 => {
+                    (power, toughness)
+                }
+                _ => return self.deny(format!("the size of the tapped token `{stem}`")),
+            };
+            if body.has_characteristic_pt() {
+                return self.deny(format!("the size of the tapped token `{stem}`"));
+            }
+            made.push(format!(
+                "Effect::CreateTokenSized {{ token: {token}, amount: {amount}, \
+                 power: Amount::Fixed({power}), toughness: Amount::Fixed({toughness}), \
+                 who: {owner}, tapped: true, attacking: false, haste_until_eot: false, \
+                 cleanup: CopyCleanup::None }}"
+            ));
+        }
+        Some(made)
+    }
+
     /// What everybody who said yes does, from `step` on, and what follows,
     /// from `sub` on, in which the number of them may be counted.
     fn lane_effects2_offer(
@@ -629,5 +666,154 @@ impl Tx<'_> {
         Some(format!(
             "Effect::CantAttackYouNextTurn {{ players: {who} }}"
         ))
+    }
+
+    /// "Whenever you cast a prepared spell".
+    pub(super) fn lane_effects2_prepared_spell(&mut self, p: &mut Params) -> Option<String> {
+        if p.take("ValidActivatingPlayer").as_deref() != Some("You")
+            || p.has("ValidSA")
+            || p.has("TargetsValid")
+            || p.has("ActivatorThisTurnCast")
+        {
+            return self.deny("a trigger about somebody else's prepared spells".to_string());
+        }
+        let spell = self.body.filter_static(
+            "TRIGGER",
+            "Filter::And(&[Filter::PreparedSpell, Filter::ControlledByYou])",
+        );
+        Some(format!("Trigger::SpellCast(&{spell})"))
+    }
+
+    /// "Whenever a spell or ability you control causes one or more cards to be
+    /// exiled from an opponent's library".
+    pub(super) fn lane_effects2_exiled_from_library(&mut self, p: &mut Params) -> Option<String> {
+        if p.peek("Origin") != Some("Library")
+            || p.peek("Destination") != Some("Exile")
+            || p.peek("ValidCards") != Some("Card.OppOwn")
+        {
+            return self.deny("cards moved because of a spell or ability".to_string());
+        }
+        for key in ["ValidCause", "Origin", "Destination", "ValidCards"] {
+            p.take(key);
+        }
+        Some(
+            "Trigger::ExiledFromLibraryBy { by: PlayerRel::You, whose: PlayerRel::EachOpponent }"
+                .to_string(),
+        )
+    }
+
+    /// "You may play those cards until the end of your next turn", the cards
+    /// being all that the trigger is about.
+    pub(super) fn lane_effects2_play_those_cards(
+        &mut self,
+        body: &str,
+        chain: &mut Chain,
+    ) -> Option<()> {
+        let (api, mut p) = Params::parse(body)?;
+        p.drop_prose();
+        let those = api == "Effect"
+            && p.take("RememberObjects").as_deref() == Some("TriggeredCards")
+            && p.take("ForgetOnMoved").as_deref() == Some("Exile");
+        let duration = p.take("Duration");
+        let Some(play) = p.take("StaticAbilities").filter(|_| those) else {
+            return self.deny("what follows cards exiled from a library".to_string());
+        };
+        if let Some(key) = p.first_key() {
+            return self.deny(format!("unclaimed parameter `Effect.{key}`"));
+        }
+        let permission = self.parse_exile_play_static(
+            &play,
+            ExileAffectedMarker::Remembered,
+            false,
+            duration.as_deref(),
+        )?;
+        if permission.has_extra_filter() || permission.to_expr().contains("for_player") {
+            return self.deny("a permission on some of the cards exiled".to_string());
+        }
+        chain.effects.push(format!(
+            "Effect::GrantFoundExilePermission({})",
+            permission.to_expr()
+        ));
+        Some(())
+    }
+
+    /// "Target opponent may draw four cards. If they do, look at that player's
+    /// hand and [you may cast a spell from it]. If they don't, [something
+    /// else]": the look has the draw as its price, and what it remembers says
+    /// which of the two steps after it happens.
+    pub(super) fn lane_effects2_may_draw(&mut self, body: &str, chain: &mut Chain) -> Option<()> {
+        let (api, mut p) = Params::parse(body)?;
+        p.drop_prose();
+        let count = p
+            .take("UnlessCost")?
+            .strip_prefix("Draw<")
+            .and_then(|price| price.strip_suffix("/Player.targetedBy>"))
+            .and_then(|count| count.parse::<u8>().ok())
+            .filter(|&count| count > 0 && api == "RevealHand");
+        let offered = [
+            ("ValidTgts", "Opponent"),
+            ("UnlessPayer", "Player.targetedBy"),
+            ("UnlessSwitched", "True"),
+            ("Look", "True"),
+            ("RememberRevealedPlayer", "True"),
+        ]
+        .into_iter()
+        .all(|(key, value)| p.take(key).as_deref() == Some(value));
+        let next = p.take("SubAbility");
+        let (Some(count), Some(next), true, true) = (count, next, offered, p.exhausted()) else {
+            return self.deny("an offer to draw cards".to_string());
+        };
+        let (did, next) = self.lane_effects2_one_answer(&next, true)?;
+        let (did_not, next) = self.lane_effects2_one_answer(&next?, false)?;
+        let (api, mut end) = Params::parse(self.svars.get(next?.trim())?)?;
+        if api != "Cleanup" || end.take("ClearRemembered").is_none() || !end.exhausted() {
+            return None;
+        }
+        if !chain.effects.is_empty() {
+            return None;
+        }
+        self.chain("DB$ RevealHand | ValidTgts$ Opponent | Look$ True", chain)?;
+        self.chain(
+            &did.replace(
+                "Card.ControlledBy Player.targetedBy",
+                "Card.TargetedPlayerCtrl",
+            ),
+            chain,
+        )?;
+        let did = std::mem::take(&mut chain.effects).join(", ");
+        self.chain(&did_not, chain)?;
+        let did_not = std::mem::take(&mut chain.effects).join(", ");
+        chain.effects.push(format!(
+            "Effect::CaptureAffected {{ first: &[Effect::AskPlayers {{ \
+             players: PlayerRel::Chosen, needs: AskNeeds::Draw }}], then: &[\
+             Effect::DrawCardsFor {{ amount: Amount::Fixed({count}), \
+             who: PlayerRel::RememberedPlayer }}, \
+             Effect::IfCondition {{ condition: Condition::AmountCompare {{ \
+             left: &Amount::Players(PlayerRel::RememberedPlayer), op: AmountCmp::AtLeast, \
+             right: &Amount::Fixed(1) }}, then: &[{did}], otherwise: &[{did_not}] }}] }}"
+        ));
+        Some(())
+    }
+
+    /// The step `name` without the condition that it is the one after a yes
+    /// (`yes`) or after a no, and the step after it.
+    fn lane_effects2_one_answer(&self, name: &str, yes: bool) -> Option<(String, Option<String>)> {
+        let body = self.svars.get(name.trim())?;
+        let (_, p) = Params::parse(body)?;
+        let asked = p.peek("ConditionCheckSVar")?;
+        if self.svars.get(asked).map(|def| def.trim()) != Some("Count$RememberedSize")
+            || !matches!(
+                (yes, p.peek("ConditionSVarCompare")),
+                (true, None | Some("GE1")) | (false, Some("EQ0"))
+            )
+        {
+            return None;
+        }
+        let next = p.peek("SubAbility").map(str::to_string);
+        let mut line = body.clone();
+        for key in ["SubAbility", "ConditionCheckSVar", "ConditionSVarCompare"] {
+            line = Self::strip_param_key(&line, key);
+        }
+        Some((line, next))
     }
 }

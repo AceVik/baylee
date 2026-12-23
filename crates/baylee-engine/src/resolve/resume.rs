@@ -15,7 +15,8 @@ pub fn resume(state: &mut GameState, res: &mut Resolution, chosen: &[ObjectId]) 
         .entries
         .begin_event(state.journal.last_seq(), Some(res.controller));
     subjects::begin_resume(state, res);
-    let flow = resume_inner(state, res, chosen);
+    let flow =
+        super::lane_effects2::answered(state, res, |state, res| resume_inner(state, res, chosen));
     subjects::flush(state, res);
     flow
 }
