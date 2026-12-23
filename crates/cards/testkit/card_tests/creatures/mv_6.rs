@@ -142,6 +142,7 @@ mod tithebearer_giant;
 mod torrential_gearhulk;
 mod treva_the_renewer;
 mod trumpeting_carnosaur;
+mod ulamog_s_despoiler;
 mod verdeloth_the_ancient;
 mod visara_the_dreadful;
 mod volcanic_dragon;

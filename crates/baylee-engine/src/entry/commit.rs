@@ -183,6 +183,9 @@ pub(super) fn finish(state: &mut GameState, entry: Attempt) {
                 .push(crate::object::Rider::EntrySacrifices(count));
             state.invalidate_projections();
         }
+        if !entry.exiled.is_empty() {
+            super::cards::link(state, entry.object, &entry.exiled);
+        }
         let designated = apply_entry_designations(state, &entry);
         let riot_haste = entry.kw_choices.riot_haste;
         if entry.tribute == super::TributeState::Paid {

@@ -308,6 +308,9 @@ fn in_modifier(modifier: &'static Modifier, asked: &mut Vec<Options>) {
 
 fn in_copy(exceptions: &'static [CopyMod], asked: &mut Vec<Options>) {
     for exception in exceptions {
+        if let CopyMod::When(_, exceptions) = exception {
+            in_copy(exceptions, asked);
+        }
         if let CopyMod::GrantAbility(ability) = exception {
             in_ability(ability, asked);
         }

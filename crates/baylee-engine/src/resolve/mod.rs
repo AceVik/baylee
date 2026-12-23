@@ -23,6 +23,7 @@ use smallvec::SmallVec;
 mod after_entry;
 mod ask_players;
 mod attachments;
+pub(crate) use attachments::fits as attachment_fits;
 mod battle_defeat;
 mod behold;
 mod bird_entry;

@@ -112,15 +112,22 @@ pub(super) fn attach_to(state: &mut GameState, source: DamageSourceRef, host: Ob
 /// CR 301.5c permits a creature Equipment with reconfigure to attach through
 /// any legal attach effect, including other cards' spells and abilities.
 pub(super) fn can_attach_object(state: &GameState, attachment: ObjectId, host: ObjectId) -> bool {
-    let (Some(object), Some(recipient)) = (state.object(attachment), state.object(host)) else {
+    state.object(attachment).is_some_and(|object| {
+        object.zone == Zone::Battlefield
+            && !object.status.contains(Status::PHASED_OUT)
+            && fits(state, object, host)
+    })
+}
+
+/// [`can_attach_object`] wherever the attachment is: an Equipment can enter
+/// attached to a creature chosen before it does (CR 301.5c, 614.12a).
+pub(crate) fn fits(state: &GameState, object: &crate::object::GameObject, host: ObjectId) -> bool {
+    let Some(recipient) = state.object(host) else {
         return false;
     };
+    let attachment = object.id;
     let chars = object.characteristics();
-    if attachment == host
-        || object.zone != Zone::Battlefield
-        || object.status.contains(Status::PHASED_OUT)
-        || chars.types.contains(TypeSet::BATTLE)
-    {
+    if attachment == host || chars.types.contains(TypeSet::BATTLE) {
         return false;
     }
     if chars.subtypes.contains(subtypes::enchantment::AURA) {

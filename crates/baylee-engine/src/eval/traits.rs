@@ -65,6 +65,15 @@ pub(super) fn is(
                 .power
                 .is_some_and(|power| i32::from(power) <= i32::from(counters))
         }
+        Trait::OfSourceSecondColor => state
+            .object_or_departed(this)
+            .and_then(|source| {
+                source.riders.iter().find_map(|rider| match rider {
+                    crate::object::Rider::SecondChosenColor(color) => super::color_of_mana(*color),
+                    _ => None,
+                })
+            })
+            .is_some_and(|color| chars.colors.contains(color)),
         Trait::BlockingAttachedOfSource => state
             .object(this)
             .and_then(|source| source.attached_to)

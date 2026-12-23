@@ -109,6 +109,10 @@ pub fn advance(state: &mut GameState) -> Option<Pending> {
                 if let Some((question, pending)) = super::forms::question(&entry, modifier) {
                     return Some(ask(state, entry, question, pending));
                 }
+                if let Some((question, pending)) = super::cards::apply(state, &mut entry, modifier)
+                {
+                    return Some(ask(state, entry, question, pending));
+                }
                 match modifier {
                     EnterModifier::ChooseNumber { .. } | EnterModifier::ChooseShape(_) => {
                         unreachable!("handled entry form")
@@ -797,6 +801,19 @@ pub fn answer(state: &mut GameState, action: &PlayerAction) {
                 entry.refusal = Some(Refusal::Graveyard);
             }
         }
+        (Question::Cards { spec, mut chosen }, PlayerAction::ChooseObjects { objects }) => {
+            chosen.extend_from_slice(objects);
+            if !objects.is_empty() && super::cards::question(state, &entry, spec, &chosen).is_some()
+            {
+                state.entries.question = Some(Question::Cards { spec, chosen });
+                state.entries.pending.push_front(entry);
+                return;
+            }
+            super::cards::settle(state, &mut entry, spec, &chosen);
+        }
+        (Question::DiscardHand { hand }, PlayerAction::Arrange { piles }) => {
+            super::cards::discard_arranged(state, &entry, &hand, piles);
+        }
         (Question::DiscardDestination { card }, PlayerAction::Arrange { piles }) => {
             discard_to_destination(state, &entry, card, piles);
         }
@@ -1046,6 +1063,8 @@ pub fn next_question(state: &GameState) -> Option<Pending> {
                 total: None,
             })
         }
+        Question::Cards { spec, chosen } => super::cards::question(state, entry, spec, chosen),
+        Question::DiscardHand { hand } => Some(super::cards::destination(player, hand)),
         Question::DiscardDestination { card } => Some(Pending::Arrange {
             player,
             cards: vec![*card],

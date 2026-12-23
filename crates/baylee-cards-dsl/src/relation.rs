@@ -136,6 +136,10 @@ pub enum Trait {
     /// as that last existed on the battlefield (CR 608.2h): the source may have
     /// been sacrificed for the ability that asks.
     PowerAtMostCountersOnSource(CounterKind),
+    /// It is of the second color chosen as the source entered
+    /// ([`EnterModifier::ChooseSecondColor`](crate::EnterModifier)); the first
+    /// is `Filter::OfSourceChosenColor`.
+    OfSourceSecondColor,
     /// It is blocking the permanent the source is attached to.
     BlockingAttachedOfSource,
     /// It is blocking, or blocked by, a creature that matches, now: "as long as

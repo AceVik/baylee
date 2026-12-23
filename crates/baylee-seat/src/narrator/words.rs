@@ -398,8 +398,8 @@ pub fn choice_prompt(prompt: ChoicePrompt) -> String {
             "Choose a card to reveal (choose none and it enters tapped)".into()
         }
         ChoicePrompt::Amplify => {
-            "Amplify: choose any number of matching cards from your hand to reveal for +1/+1 \
-             counters (choose none to reveal nothing)"
+            "Choose the matching cards from your hand to reveal for +1/+1 counters as the \
+             permanent enters (choose none to reveal nothing)"
                 .into()
         }
         ChoicePrompt::Devour { factor } => {

@@ -636,9 +636,51 @@ pub(crate) fn apply_characteristic_exceptions_with_names(
             | CopyMod::KeepOtherAbilities
             | CopyMod::Grant(_)
             | CopyMod::GrantAbility(_)
+            // Resolved by `exceptions_that_hold` and the entry's question.
+            | CopyMod::When(..)
+            | CopyMod::OnlyIf(_)
             | CopyMod::KeepResolvingAbility => {}
         }
     }
+}
+
+/// The clause's exceptions with each [`CopyMod::When`] replaced by what it says,
+/// or by nothing.
+fn exceptions_that_hold(
+    state: &crate::state::GameState,
+    source: &crate::object::GameObject,
+    previous: &crate::object::Characteristics,
+    copied: (baylee_core::ids::ObjectId, &crate::object::Characteristics),
+    mods: &[CopyMod],
+) -> Vec<CopyMod> {
+    use baylee_cards_dsl::CopyWhen;
+    let you = state
+        .entries
+        .controller_of(source.id)
+        .unwrap_or(source.controller);
+    let holds = |when: CopyWhen| match when {
+        CopyWhen::CopiedIs(types) => copied.1.types.intersects(types),
+        CopyWhen::YouControlCopied => state
+            .object(copied.0)
+            .is_some_and(|object| object.controller == you),
+        CopyWhen::Embalmed => {
+            !source.is_card()
+                && previous.mana_cost == baylee_core::mana::ManaCost::ZERO
+                && previous.colors
+                    == baylee_core::color::ColorSet::from_slice(&[baylee_core::color::Color::White])
+                && previous
+                    .subtypes
+                    .contains(baylee_core::generated::subtypes::creature::ZOMBIE)
+        }
+    };
+    mods.iter()
+        .flat_map(|modifier| match modifier {
+            CopyMod::When(when, inner) if holds(*when) => *inner,
+            CopyMod::When(..) => &[],
+            other => std::slice::from_ref(other),
+        })
+        .copied()
+        .collect()
 }
 
 /// Counters added by a copy instruction are entry actions, never copiable
@@ -742,6 +784,8 @@ pub(crate) fn apply_copy_from_reference(
     let Some(object) = state.object(source) else {
         return false;
     };
+    let settled = exceptions_that_hold(state, object, &previous, (target, &target_base), mods);
+    let mods = &settled[..];
     let entering = state.entries.contains(source);
     let effect_filter = if entering {
         EffectFilter::ObjectIs(source, object.version.wrapping_add(1))

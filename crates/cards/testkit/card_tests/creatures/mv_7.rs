@@ -497,6 +497,7 @@ mod spike_hatcher;
 mod spined_megalodon;
 mod stone_tongue_basilisk;
 mod striped_riverwinder;
+mod sutured_ghoul;
 mod the_balrog_of_moria;
 mod the_terror_of_serpent_s_pass;
 mod thorn_elemental;

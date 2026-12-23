@@ -1506,6 +1506,11 @@ pub enum Rider {
     /// ([`baylee_cards_dsl::Filter::HasDealtDamage`]). Written only while
     /// `PerTurn::track_has_dealt_damage` says a card in the game asks.
     HasDealtDamage,
+    // --- d2-2 (23.12.2026) ---
+    /// The second of two colors chosen as this permanent entered
+    /// (`EnterModifier::ChooseSecondColor`); the first is
+    /// [`GameObject::chosen_color`].
+    SecondChosenColor(baylee_core::mana::ManaColor),
 }
 
 /// What ends an "exile … until …" (CR 610.3), as [`Rider::Linked`] carries
@@ -1691,6 +1696,7 @@ impl Rider {
             | Self::MayhemPaid
             | Self::Emerged
             | Self::HasDealtDamage
+            | Self::SecondChosenColor(_)
             | Self::UnearthAbility
             | Self::EvokedGrant
             | Self::GrantDeathExileAndGainLife(_)

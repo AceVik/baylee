@@ -43,6 +43,7 @@ mod ring_of_immortals;
 mod ring_of_renewal;
 mod ring_of_three_wishes;
 mod scourglass;
+mod seal_of_the_guildpact;
 mod soratami_cloud_chariot;
 mod stone_calendar;
 mod the_eternity_elevator;

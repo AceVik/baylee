@@ -37,6 +37,15 @@ pub(super) fn copy_question(state: &GameState, entry: &mut Attempt) -> Option<(Q
     entry.copy = CopyStatus::None;
     let (index, target, mods, until_eot) = copy_clause(state, entry.object)?;
     entry.copy = CopyStatus::Handled;
+    let allowed = mods.iter().all(|modifier| match modifier {
+        CopyMod::OnlyIf(condition) => {
+            crate::eval::condition_holds(state, entry.controller, entry.object, **condition)
+        }
+        _ => true,
+    });
+    if !allowed {
+        return None;
+    }
     let excluded = unavailable(state);
     let mut options = crate::eval::choice_options(&target, state, entry.controller, entry.object);
     options.retain(|id| *id != entry.object && !excluded.contains(id));

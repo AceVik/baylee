@@ -672,7 +672,7 @@ pub fn condition_holds_with_context(
                 .chunk_by(|a, b| a == b)
                 .any(|same| same.len() >= usize::from(least))
         }
-        Condition::AttackedThisCombat { filter, at_least } => {
+        Condition::CreaturesAttackedThisCombat { filter, at_least } => {
             super::deeds::attackers_this_combat(state, filter, you, context)
                 >= usize::from(at_least)
         }

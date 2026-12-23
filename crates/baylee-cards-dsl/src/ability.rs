@@ -998,7 +998,7 @@ pub enum Condition {
     /// it and at least two other creatures attacked this combat". One that has
     /// left combat or the battlefield since counts, read as it last existed
     /// there. False outside of combat.
-    AttackedThisCombat {
+    CreaturesAttackedThisCombat {
         /// Which creatures count.
         filter: &'static Filter,
         /// How many at least.
@@ -3185,6 +3185,26 @@ pub enum CopyMod {
     /// no copiable value; a copied token takes none.
     AddCountersOfCopied,
     // End of lane mixed2.
+    // d2-2 (23.12.2026).
+    /// These exceptions only if something is so as the copy is made: "if it's a
+    /// creature, … and has changeling", "if you control that creature".
+    When(CopyWhen, &'static [CopyMod]),
+    /// The permanent may enter as a copy only if this holds as it enters: "Raid
+    /// — If you attacked this turn, you may have this creature enter as a copy"
+    /// (CR 614.12). A clause of [`AbilityDef::CopyOnEnter`] alone.
+    OnlyIf(&'static crate::Condition),
+}
+
+/// What [`CopyMod::When`] asks as a copy is made.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum CopyWhen {
+    /// The copied object has one of these card types.
+    CopiedIs(baylee_core::types::TypeSet),
+    /// The player whose permanent becomes the copy controls the copied one.
+    YouControlCopied,
+    /// The permanent is a token its embalm ability made (CR 702.128a): white, a
+    /// Zombie and without a mana cost until it becomes something else.
+    Embalmed,
 }
 
 /// How many modes a modal spell's caster chooses (CR 700.2): the count

@@ -117,7 +117,9 @@ pub fn encode_card_face(def: &CardDef, face_idx: usize) -> CardDslFeatures {
             | EnterModifier::WithDiceRollCounters { .. } => {
                 s[83] = 1.0;
             }
-            EnterModifier::ChooseColor | EnterModifier::ChooseColorExcept(_) => s[84] = 1.0,
+            EnterModifier::ChooseColor
+            | EnterModifier::ChooseSecondColor
+            | EnterModifier::ChooseColorExcept(_) => s[84] = 1.0,
             EnterModifier::ChooseSubtype | EnterModifier::ChooseSubtypeFrom(_) => s[85] = 1.0,
             EnterModifier::ChooseCardName
             | EnterModifier::ChooseCardNameExcept(_)
@@ -515,4 +517,3 @@ pub fn card_ability_table_at(cards: &[u32], revision: Option<u16>) -> Vec<f32> {
     }
     out
 }
-

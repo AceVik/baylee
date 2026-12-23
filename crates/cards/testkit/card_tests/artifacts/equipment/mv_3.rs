@@ -22,6 +22,7 @@ mod experimental_armor;
 mod fireshrieker;
 mod gimli_s_axe;
 mod greatsword;
+mod grifter_s_blade;
 mod haunted_cloak;
 mod heavy_mattock;
 mod heirloom_blade;

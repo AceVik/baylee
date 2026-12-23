@@ -705,6 +705,7 @@ const fn rider_object(rider: &Rider) -> Option<ObjectId> {
         | Rider::ExhaustedAbility(_)
         | Rider::EntrySacrifices(_)
         | Rider::SecondChosenSubtype(_)
+        | Rider::SecondChosenColor(_)
         | Rider::ChosenNumber { .. }
         | Rider::ChosenName { .. }
         | Rider::ChosenCardType(_)

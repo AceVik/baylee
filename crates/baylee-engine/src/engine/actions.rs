@@ -2217,7 +2217,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     unreachable!("guarded above");
                 };
                 if let Some(obj) = self.state.object_mut(object) {
-                    obj.chosen_color = Some(color);
+                    // A permanent asked twice chose two colors
+                    // (`EnterModifier::ChooseSecondColor`).
+                    if obj.chosen_color.is_some() {
+                        obj.riders
+                            .push(crate::object::Rider::SecondChosenColor(color));
+                    } else {
+                        obj.chosen_color = Some(color);
+                    }
                 }
                 // `Filter::OfSourceChosenColor` reads `chosen_color` through the
                 // layer system without mutating the effect table (CR 614.12a), so

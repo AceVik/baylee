@@ -237,8 +237,8 @@ NounCardsToReveal =
 # Arguments: count
 NounCardsToAmplify =
     { $count ->
-        [one] card to reveal for amplify
-       *[other] cards to reveal for amplify
+        [one] card to reveal
+       *[other] cards to reveal
     }
 
 # Creature to sacrifice for devour (CR 702.82a).

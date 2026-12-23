@@ -1010,6 +1010,7 @@ impl GameState {
                             | crate::object::Rider::OncePerPermanentUsedMask { .. }
                             | crate::object::Rider::EntrySacrifices(_)
                             | crate::object::Rider::SecondChosenSubtype(_)
+                            | crate::object::Rider::SecondChosenColor(_)
                             | crate::object::Rider::ChosenCardType(_)
                             | crate::object::Rider::ChosenNumber { .. }
                             | crate::object::Rider::ChosenName { .. }

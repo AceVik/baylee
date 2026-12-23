@@ -117,7 +117,7 @@ NounCardsToReveal =
     }
 NounCardsToAmplify =
     { $count ->
-       *[other] 増幅のために公開するカード
+       *[other] 公開するカード
     }
 NounCreaturesToDevour =
     { $count ->

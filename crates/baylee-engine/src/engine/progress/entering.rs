@@ -334,6 +334,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     | EnterModifier::ChooseTwoPlayers
                     | EnterModifier::OpponentChoosesCreatureType
                     | EnterModifier::NoteMostPrevalentCreatureTypeInOpponentLibrary
+                    | EnterModifier::Cards(_)
+                    | EnterModifier::Mill(_)
+                    | EnterModifier::DiscardHand
+                    | EnterModifier::AttachedTo(_)
                     | EnterModifier::WithDiceRollCounters { .. } => {}
                     EnterModifier::TappedUnlessCondition(condition) => {
                         if !eval::condition_holds(&self.state, controller, id, *condition) {
@@ -543,6 +547,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     | EnterModifier::ChooseCardNameExcept(_)
                     | EnterModifier::ChooseCardType
                     | EnterModifier::ChooseColor
+                    | EnterModifier::ChooseSecondColor
                     | EnterModifier::ChooseOpponent
                     | EnterModifier::ChooseAnyPlayer
                     | EnterModifier::LookAtOpponentHand
@@ -817,12 +822,17 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 };
                 self.ask_entry_card_name(id, controller, excluded_types)
             }
-            m @ (EnterModifier::ChooseColor | EnterModifier::ChooseColorExcept(_)) => {
+            m @ (EnterModifier::ChooseColor
+            | EnterModifier::ChooseSecondColor
+            | EnterModifier::ChooseColorExcept(_)) => {
                 // Colorless is not a colour (CR 105.1), so it is not
                 // among the options even though `ManaColor` carries it:
                 // "choose a color" is one of the five.
                 let except = match m {
                     EnterModifier::ChooseColorExcept(c) => Some(*c),
+                    EnterModifier::ChooseSecondColor => {
+                        self.state.object(id).and_then(|o| o.chosen_color)
+                    }
                     _ => None,
                 };
                 let options: Vec<_> = baylee_cards_dsl::ALL_MANA_COLORS

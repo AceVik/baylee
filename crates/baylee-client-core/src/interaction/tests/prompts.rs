@@ -763,7 +763,7 @@ fn the_questions_a_card_draw_raises_are_each_said_in_both_languages() {
     );
     assert_eq!(
         line(ChoicePrompt::Amplify, 0, 2, Lang::En),
-        "Choose up to 2 cards to reveal for amplify"
+        "Choose up to 2 cards to reveal"
     );
     assert_eq!(
         line(ChoicePrompt::Amplify, 0, 2, Lang::De),

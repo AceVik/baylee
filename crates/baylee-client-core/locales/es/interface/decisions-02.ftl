@@ -146,8 +146,8 @@ NounCardsToReveal =
     }
 NounCardsToAmplify =
     { $count ->
-        [one] carta para mostrar por amplificar
-       *[other] cartas para mostrar por amplificar
+        [one] carta para mostrar
+       *[other] cartas para mostrar
     }
 NounCreaturesToDevour =
     { $count ->

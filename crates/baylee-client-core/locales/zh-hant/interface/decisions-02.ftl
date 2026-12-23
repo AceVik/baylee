@@ -117,7 +117,7 @@ NounCardsToReveal =
     }
 NounCardsToAmplify =
     { $count ->
-       *[other] 張為增強而展示的牌
+       *[other] 張要展示的牌
     }
 NounCreaturesToDevour =
     { $count ->

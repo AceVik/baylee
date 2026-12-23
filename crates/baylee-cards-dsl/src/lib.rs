@@ -12,6 +12,7 @@ pub mod cost;
 pub mod counters;
 pub mod deck_rule;
 pub mod effect;
+mod entry;
 pub mod filter;
 mod lane_filters;
 pub mod mana_rule;
@@ -22,6 +23,7 @@ pub mod special;
 pub mod static_ability;
 pub mod static_rule;
 pub mod text;
+pub use entry::{EntryCards, EntryCount, EntryDeed, EntryFrom, EntryReward};
 pub use special::{SpecialActionCost, SpecialActionEffect, SpecialActionTiming};
 pub use text::TextWordKind;
 
@@ -130,9 +132,9 @@ pub static SPIRIT_X_X_WHITE: TokenDef = TokenDef {
 
 pub use ability::{
     AbilityDef, ActivationLimit, ActivationTiming, ActivationX, ActivationZone, AmountCmp,
-    AttackedTargetKind, Condition, CopyMod, CounterPlacementSubject, DealtTo, KeywordAction,
-    LifeTotalOperand, ModeCount, OncePer, SpellMode, StepKind, TargetSourceKind, Trigger,
-    TriggerEventKind, TriggerModes, TriggerZone,
+    AttackedTargetKind, Condition, CopyMod, CopyWhen, CounterPlacementSubject, DealtTo,
+    KeywordAction, LifeTotalOperand, ModeCount, OncePer, SpellMode, StepKind, TargetSourceKind,
+    Trigger, TriggerEventKind, TriggerModes, TriggerZone,
 };
 pub use build::prelude;
 pub use build::{
@@ -1529,6 +1531,25 @@ pub enum EnterModifier {
         /// Number of faces on each die (`4`, `6`, `20`, etc.).
         sides: u8,
     },
+    // --- d2-2 (23.12.2026): appended, the discriminants above are hashed.
+    /// "As this enters, [reveal, return, sacrifice, exile] cards", with what the
+    /// permanent gets for them: one choice made before it enters
+    /// (CR 614.12a).
+    Cards(&'static EntryCards),
+    /// "As this enters, mill three cards for each time it was kicked": its
+    /// controller mills that many before it enters (CR 701.17a). The amount
+    /// reads the spell the permanent was.
+    Mill(Amount),
+    /// "As this enters, discard your hand."
+    DiscardHand,
+    /// The second half of "as this enters, choose two colors", listed right
+    /// after [`Self::ChooseColor`]: one of the other four, read by
+    /// [`Trait::OfSourceSecondColor`].
+    ChooseSecondColor,
+    /// "As this Equipment enters, choose a [creature] it could be attached to.
+    /// If you do, it enters attached to it": one of the matching permanents,
+    /// if there is one (CR 301.5c).
+    AttachedTo(&'static Filter),
 }
 
 impl EnterModifier {

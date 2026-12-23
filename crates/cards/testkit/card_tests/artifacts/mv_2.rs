@@ -95,6 +95,7 @@ mod sphere_of_resistance;
 mod star_compass;
 mod steamclaw;
 mod sword_of_the_chosen;
+mod tablet_of_the_guilds;
 mod talisman_of_dominance;
 mod talisman_of_impulse;
 mod talisman_of_indulgence;

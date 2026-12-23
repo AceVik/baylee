@@ -4971,11 +4971,30 @@ Filters:
 - `Filter::Grantor` — the permanent whose effect gave the source the ability that
   is resolving, that very object: "this Aura" inside an ability enchanted creature
   has because of it. Nothing for a printed ability.
-- `Condition::AttackedThisCombat { filter, at_least }` — so many creatures that
+- `Condition::CreaturesAttackedThisCombat { filter, at_least }` — so many creatures that
   match were declared as attackers this combat, also those that have left it or
   died since. False outside of combat.
 - `Condition::ControlSameNamed(&filter, n)` — you control `n` or more matching
   permanents that have one name in common.
+- `EnterModifier::Cards(&EntryCards { from, filter, count, deed, reward })` — cards
+  chosen as a permanent enters, before it is there (CR 614.12a): from your hand,
+  your graveyard, what you control or the exiled cards opponents own; revealed,
+  returned, sacrificed, exiled with it (linked) or put into their owners'
+  graveyards; for a counter each, counters if any was chosen "or if" a condition
+  holds, or their total power and toughness as its own. Never the card itself nor
+  one that enters with it.
+- `EnterModifier::Mill(amount)`, `DiscardHand` — done as it enters, before it is
+  there. The amount reads the spell it was ("for each time it was kicked").
+- `EnterModifier::ChooseSecondColor` after `ChooseColor` — "choose two colors";
+  the first is `Filter::OfSourceChosenColor`, the second
+  `Filter::Is(Trait::OfSourceSecondColor)`.
+- `EnterModifier::AttachedTo(&filter)` — an Equipment enters attached to a
+  permanent chosen as it enters, if it could be attached to one.
+- `CopyMod::When(CopyWhen, &[..])` — exceptions of a copy clause that apply only if
+  the copied object has a card type (`CopiedIs`), if you control it
+  (`YouControlCopied`) or if the copier is an embalmed token (`Embalmed`).
+  `CopyMod::OnlyIf(&condition)` — the permanent may enter as a copy only if the
+  condition holds.
 - `Amount::TimesDoneThisTurn(who, &[TurnDeed])` — how often a player has done
   any of these things this turn, added up: scry and surveil (with at least one
   card), a loyalty ability, a cycling ability, an ability of a card in a

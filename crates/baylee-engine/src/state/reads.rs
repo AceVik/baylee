@@ -452,7 +452,7 @@ fn condition_reads_crime_at(cond: &baylee_cards_dsl::Condition, depth: u8) -> bo
         | Condition::GraveyardCardDirectlyAbove(f)
         | Condition::TopCardOfYourLibrary(f)
         | Condition::ControlSameNamed(f, _)
-        | Condition::AttackedThisCombat { filter: f, .. }
+        | Condition::CreaturesAttackedThisCombat { filter: f, .. }
         | Condition::SourceMatches(f)
         | Condition::AttachedMatches(f)
         | Condition::CanSacrifice(f)
@@ -764,7 +764,7 @@ fn condition_reads_expend_at(cond: &baylee_cards_dsl::Condition, depth: u8) -> b
         | Condition::GraveyardCardDirectlyAbove(f)
         | Condition::TopCardOfYourLibrary(f)
         | Condition::ControlSameNamed(f, _)
-        | Condition::AttackedThisCombat { filter: f, .. }
+        | Condition::CreaturesAttackedThisCombat { filter: f, .. }
         | Condition::SourceMatches(f)
         | Condition::AttachedMatches(f)
         | Condition::CanSacrifice(f)
@@ -1705,7 +1705,7 @@ fn cond_matches(
         | Condition::GraveyardCardDirectlyAbove(f)
         | Condition::TopCardOfYourLibrary(f)
         | Condition::ControlSameNamed(f, _)
-        | Condition::AttackedThisCombat { filter: f, .. }
+        | Condition::CreaturesAttackedThisCombat { filter: f, .. }
         | Condition::SourceMatches(f)
         | Condition::AttachedMatches(f)
         | Condition::CanSacrifice(f)
@@ -2339,7 +2339,7 @@ fn cond_reads_cast_origin_zone(cond: &baylee_cards_dsl::Condition, depth: u8) ->
         | Condition::GraveyardCardDirectlyAbove(f)
         | Condition::TopCardOfYourLibrary(f)
         | Condition::ControlSameNamed(f, _)
-        | Condition::AttackedThisCombat { filter: f, .. }
+        | Condition::CreaturesAttackedThisCombat { filter: f, .. }
         | Condition::SourceMatches(f)
         | Condition::AttachedMatches(f)
         | Condition::CanSacrifice(f)
@@ -2879,7 +2879,7 @@ fn cond_reads_fm(
         | Condition::GraveyardCardDirectlyAbove(f)
         | Condition::TopCardOfYourLibrary(f)
         | Condition::ControlSameNamed(f, _)
-        | Condition::AttackedThisCombat { filter: f, .. }
+        | Condition::CreaturesAttackedThisCombat { filter: f, .. }
         | Condition::SourceMatches(f)
         | Condition::AttachedMatches(f)
         | Condition::CanSacrifice(f)

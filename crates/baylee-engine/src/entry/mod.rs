@@ -2,6 +2,7 @@
 mod attacking;
 mod auras;
 mod battles;
+mod cards;
 mod choices;
 mod commit;
 mod copying;
@@ -143,6 +144,8 @@ struct Attempt {
     zone_play_rider: baylee_cards_dsl::ZonePlayCastRider,
     /// "Instead it enters tapped and attacking".
     attacking: attacking::Attacking,
+    /// Cards exiled for the entry, linked to the permanent as it arrives.
+    exiled: Vec<baylee_core::ids::DamageSourceRef>,
 }
 
 impl Attempt {
@@ -205,6 +208,7 @@ impl Attempt {
             applied_own_control: false,
             zone_play_rider: baylee_cards_dsl::ZonePlayCastRider::None,
             attacking: attacking::Attacking::No,
+            exiled: Vec::new(),
         }
     }
 
@@ -259,7 +263,11 @@ impl Hash for Attempt {
             applied_own_control,
             zone_play_rider,
             attacking,
+            exiled,
         } = self;
+        if !exiled.is_empty() {
+            (255_u8, 1186_u16, exiled).hash(h);
+        }
         object.hash(h);
         version.hash(h);
         controller.hash(h);
@@ -479,6 +487,15 @@ enum Question {
     // entering attacking attacks.
     AttackPlayer,
     AttackPermanent,
+    /// [`EnterModifier::Cards`], with what is chosen already.
+    Cards {
+        spec: &'static baylee_cards_dsl::EntryCards,
+        chosen: Vec<ObjectId>,
+    },
+    /// Library of Leng beside [`EnterModifier::DiscardHand`].
+    DiscardHand {
+        hand: Vec<ObjectId>,
+    },
 }
 
 impl Hash for Entries {
@@ -594,6 +611,15 @@ impl Entries {
     #[doc(hidden)]
     pub fn contains(&self, id: ObjectId) -> bool {
         self.pending_objects.contains(&id)
+    }
+    /// Who will control `id` if it is entering: a card put onto the battlefield
+    /// from another player's graveyard is still its owner's there.
+    pub(crate) fn controller_of(&self, id: ObjectId) -> Option<PlayerId> {
+        self.pending
+            .iter()
+            .chain(&self.ready)
+            .find(|entry| entry.object == id)
+            .map(|entry| entry.controller)
     }
 }
 
@@ -724,6 +750,10 @@ fn needs_before_entry(state: &GameState, modifier: &EnterModifier) -> bool {
                 | EnterModifier::Suspected
                 | EnterModifier::Tribute(_)
                 | EnterModifier::EntersUnderChosenOpponentControl
+                | EnterModifier::Cards(_)
+                | EnterModifier::Mill(_)
+                | EnterModifier::DiscardHand
+                | EnterModifier::AttachedTo(_)
         )
 }
 

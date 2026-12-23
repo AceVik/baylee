@@ -2341,6 +2341,11 @@ fn hash_acquired_rider(h: &mut Hasher, rider: &crate::object::Rider) {
             h.u8(90);
             subtype.hash(h);
         }
+        crate::object::Rider::SecondChosenColor(color) => {
+            h.u8(255);
+            h.u16(1185);
+            color.hash(h);
+        }
         crate::object::Rider::ChosenCardType(card_type) => {
             h.u8(91);
             card_type.hash(h);
@@ -3289,6 +3294,11 @@ fn hash_object(h: &mut Hasher, obj: &GameObject) {
             Rider::SecondChosenSubtype(subtype) => {
                 h.u8(90);
                 subtype.hash(h);
+            }
+            Rider::SecondChosenColor(color) => {
+                h.u8(255);
+                h.u16(1185);
+                color.hash(h);
             }
             Rider::ChosenCardType(card_type) => {
                 h.u8(91);
@@ -4536,7 +4546,7 @@ fn condition_filter_depth_exceeds(cond: &baylee_cards_dsl::Condition, depth: u8)
         | C::GraveyardCardDirectlyAbove(f)
         | C::TopCardOfYourLibrary(f)
         | C::ControlSameNamed(f, _)
-        | C::AttackedThisCombat { filter: f, .. }
+        | C::CreaturesAttackedThisCombat { filter: f, .. }
         | C::SourceMatches(f)
         | C::AttachedMatches(f)
         | C::CanSacrifice(f)
