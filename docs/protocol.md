@@ -2596,7 +2596,12 @@ and adds no knowledge after the fact.
 
 A seat socket has a burst allowance of 512 frames and then 240 frames per
 second (#284), counted across game and transport frames. Exceeding the
-allowance closes the socket with code 1008. Changing a sharing setting still
+allowance closes the socket with code 1008. The lobby, spectator and chat
+sockets count their frames the same way. Beneath the frames, every socket a
+player opens is read at 512 KiB a second at most, after 4 MiB at once, in
+whatever pieces a message comes. That is above what any socket's own limits
+allow, so a client within them never waits, and one that sends more is read
+later and not closed. Changing a sharing setting still
 builds the teammate's views; only settings that change nothing are free.
 
 Tests: the hidden-information guarantees are in `crates/baylee-gamehost/src/view.rs`,

@@ -3,7 +3,7 @@
 use crate::{
     ErrorBody, Json, LobbyWsParams, Message, Query, RecvError, Shared, State, StatusCode,
     TICKET_REFUSED, WebSocket, WebSocketUpgrade, auth, err, legacy_token, listing_page, lobby,
-    spend_ticket, store, wsticket,
+    seatrate, spend_ticket, store, wsticket,
 };
 use tokio::time::{Instant, sleep_until, timeout_at};
 
@@ -42,7 +42,9 @@ use tokio::time::{Instant, sleep_until, timeout_at};
 /// `docs/protocol.md` §"Refusals"). Baylee Central being away ends nothing.
 /// An open lobby socket counts its account as online
 /// (`GET /lobby/stats`) and keeps its waiting-room chairs. A frame over 1 KiB
-/// ends the connection. An account holding 32 sockets (lobby, social and
+/// ends the connection. More than 512 frames at once, or 240 a second after
+/// that, close it with 1008 and `too many frames`, and its bytes are read as a
+/// seat's are (`/games/{id}/ws`). An account holding 32 sockets (lobby, social and
 /// spectator together) is refused `429` until one closes.
 /// @ws-query ticket: String required "A single-use ticket bought for the lobby feed with `POST /ws-ticket`"
 /// @ws-query token: String deprecated "Instead of a ticket, the session token itself, as clients from before tickets send it; accepted until 2026-10-31 (UTC) and then refused with `401`. A ticket wins when both are sent."
@@ -118,6 +120,9 @@ const PING_EVERY: std::time::Duration = std::time::Duration::from_secs(20);
 /// is taken for dead: two pings unanswered and some slack.
 const QUIET: std::time::Duration = std::time::Duration::from_secs(50);
 
+/// How long a socket over its allowance has to take the reason.
+const LAST_WORD: std::time::Duration = std::time::Duration::from_secs(1);
+
 /// Pushes the listing to one reader until they go away.
 pub(crate) async fn run_lobby_socket(
     state: Shared,
@@ -180,6 +185,8 @@ async fn serve_listing(
     ping.tick().await;
     let mut deadline = Instant::now() + QUIET;
     let mut sent = axum::extract::ws::Utf8Bytes::default();
+    let mut allowance =
+        seatrate::Allowance::new(std::time::Instant::now(), seatrate::RATE, seatrate::BURST);
     loop {
         let Ok(page) = timeout_at(deadline, listing_page(state, account_id, query)).await else {
             return;
@@ -233,7 +240,14 @@ async fn serve_listing(
                 // (`GET /lobby/stats`).
                 said = socket.recv() => match said {
                     None | Some(Err(_) | Ok(Message::Close(_))) => return,
-                    Some(Ok(_)) => deadline = Instant::now() + QUIET,
+                    Some(Ok(_)) if allowance.admit(std::time::Instant::now()) => {
+                        deadline = Instant::now() + QUIET;
+                    }
+                    Some(Ok(_)) => {
+                        let over = Message::Close(Some(super::seat_socket::too_many_frames()));
+                        send_before(socket, over, deadline.min(Instant::now() + LAST_WORD)).await;
+                        return;
+                    }
                 },
                 () = sleep_until(deadline) => return,
                 _ = ping.tick() => {
