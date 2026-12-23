@@ -390,7 +390,7 @@ fn nothing_a_guest_sends_ends_the_table() {
     // The game went on for the other player.
     party.frame(0, |msg| match msg {
         Msg::StateDelta(delta) => {
-            baylee_view::ViewFrame::whole(&delta.view_frame).filter(|view| view.turn.number >= 1)
+            baylee_view::ViewFrame::whole(&delta.view_frame).filter(|view| view.turn >= 1)
         }
         _ => None,
     });

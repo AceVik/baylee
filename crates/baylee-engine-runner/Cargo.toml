@@ -13,7 +13,7 @@ workspace = true
 # (`src/variant.rs`). Tower and enabled detection are incompatible.
 default = ["loop-detection"]
 loop-detection = []
-tower = ["dep:baylee-tower", "dep:baylee-tower-content"]
+tower = ["dep:baylee-tower", "dep:baylee-tower-content", "dep:baylee-worker"]
 
 [dependencies]
 baylee-ai.workspace = true
@@ -29,7 +29,7 @@ baylee-engine.workspace = true
 baylee-gamehost = { workspace = true, features = ["foresight"] }
 baylee-protocol.workspace = true
 baylee-view.workspace = true
-baylee-worker.workspace = true
+baylee-worker = { workspace = true, optional = true }
 baylee-tower = { workspace = true, optional = true }
 baylee-tower-content = { workspace = true, optional = true }
 bytes.workspace = true
