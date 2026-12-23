@@ -131,7 +131,6 @@ pub(in crate::lobby) fn upward(state: &LobbyState) -> Option<(Phrase, Phrase, Pr
             Press::Header(HeaderPress::Nav(0)),
         ),
         StepPage::House => (Phrase::HubPlay, Phrase::StepHouse, step),
-        StepPage::All => (Phrase::HubPlay, Phrase::StepAll, step),
     })
 }
 

@@ -268,6 +268,24 @@ pub static DUSK: Look = Look {
     ],
 };
 
+/// Ink on the tavern's parchment: a field to write in that lies on a sheet of
+/// it. Whatever is not named here is the tavern's.
+pub static PAPER: Look = Look {
+    ink: Color::srgb(0.102, 0.055, 0.012),
+    muted: Color::srgb(0.290, 0.195, 0.090),
+    accent: Color::srgb(0.420, 0.245, 0.045),
+    primary_edge: Color::srgb(0.420, 0.294, 0.094),
+    selected: Color::srgba(0.36, 0.22, 0.06, 0.22),
+    hover: Color::srgba(0.36, 0.22, 0.06, 0.14),
+    field: [
+        Color::srgba(1.0, 0.96, 0.82, 0.24),
+        Color::srgba(1.0, 0.97, 0.86, 0.46),
+        Color::srgba(0.36, 0.22, 0.06, 0.55),
+        Color::srgb(0.102, 0.055, 0.012),
+    ],
+    ..TAVERN
+};
+
 /// Which family a kit draws in. The shell's unless a page says otherwise
 /// ([`ShellMetrics::at_dusk`](crate::metrics::ShellMetrics::at_dusk)).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -277,6 +295,8 @@ pub enum Hour {
     Tavern,
     /// [`DUSK`].
     Dusk,
+    /// [`PAPER`].
+    Paper,
 }
 
 impl Hour {
@@ -286,6 +306,7 @@ impl Hour {
         match self {
             Self::Tavern => &TAVERN,
             Self::Dusk => &DUSK,
+            Self::Paper => &PAPER,
         }
     }
 }
@@ -348,6 +369,18 @@ mod tests {
         for c in plain.iter().chain(rows).chain(rest) {
             let s = c.to_srgba();
             assert!(s.red > s.blue || *c == Color::NONE, "{c:?}");
+        }
+    }
+
+    /// Ink on the sheet of tables: 7 : 1 for what is written, 4.5 : 1 for the
+    /// quiet word of an empty field and the ring round it, on the paper's
+    /// darkest corner with nothing of the field's own wash.
+    #[test]
+    fn ink_reads_on_the_parchment() {
+        let paper = Color::srgb(0.780, 0.700, 0.490).luminance();
+        for (ink, floor) in [(PAPER.ink, 7.0), (PAPER.muted, 4.5), (PAPER.accent, 3.0)] {
+            let ratio = (paper + 0.05) / (ink.luminance() + 0.05);
+            assert!(ratio >= floor, "{ink:?}: {ratio}");
         }
     }
 }

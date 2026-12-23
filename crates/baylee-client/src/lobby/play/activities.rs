@@ -9,9 +9,6 @@ mod tests;
 
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 pub(super) fn adventure(commands: &mut Commands, parent: Entity, state: &LobbyState, kit: Kit) {
-    if state.covered {
-        return;
-    }
     let switch;
     let mut title = Phrase::AdventureEntry.text(kit.lang());
     let mut live = Live::Yes;

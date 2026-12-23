@@ -1328,6 +1328,7 @@ pub(super) fn gateway(
     }
     let list =
         super::super::gateway::list(commands, state, kit.fonts, field_metrics(kit), scrolled_to);
+    super::super::scrollbars::keep_hour(commands, list, kit.m.hour);
     let add_box = gateway_add_box(commands, state, kit);
     commands.entity(card).add_children(&[list, add_box]);
 }

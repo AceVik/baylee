@@ -648,7 +648,9 @@ pub(super) fn field_drawn(state: &LobbyState) -> bool {
         Field::DeckFolder | Field::DeckTags => {
             !room && !sheet && state.hub == Hub::Decks && state.decks.filing.editing.is_some()
         }
-        Field::Search | Field::ReplaySearch => !room && !sheet,
+        // The folded sheet on Play's step has no field.
+        Field::Search => !room && !sheet && (state.play.unfolded || !super::home::in_step(state)),
+        Field::ReplaySearch => !room && !sheet,
         Field::DraftSearch => !room && !sheet && state.draft.searches(state),
         Field::Gateway | Field::GatewaySearch => state.showing_gateway_hub(),
         _ => true,

@@ -40,8 +40,8 @@ pub(crate) const HOME: TabOrder = TabOrder {
 pub(crate) const STEP: TabOrder = TabOrder {
     name: "step",
     stops: &[
-        "return", "table", "draft", "house", "open", "all", "baylee", "back", "advent", "gateway",
-        "chat", "friends", "bell", "settings", "quit",
+        "return", "table", "draft", "house", "find", "sort", "chips", "open", "pages", "all",
+        "baylee", "back", "advent", "gateway", "chat", "friends", "bell", "settings", "quit",
     ],
     modal: false,
 };

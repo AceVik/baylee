@@ -174,7 +174,15 @@ fn people(stack: Stack, words: &Words) -> Result<Vec<Guest>> {
     let evening = mira.opens(words.evening, 4, "")?;
     jonas.joins(&evening)?;
     juni.joins(&evening)?;
-    Ok(vec![mira, jonas, juni, toma, selin])
+    let people = vec![mira, jonas, juni, toma, selin];
+    // A longer list to unfold, for a picture of it. A gateway lets few guests
+    // in at once from one address, so these open more than one table each.
+    let tables: usize = asked("BAYLEE_TOUR_TABLES", "3").parse()?;
+    for n in 4..=tables {
+        let host = &people[n % people.len()];
+        host.opens(&format!("{} {n}", words.beginners), 2 + n % 3, "")?;
+    }
+    Ok(people)
 }
 
 /// How long the walk takes its time, as a share of what somebody watching
@@ -274,6 +282,8 @@ impl Walk<'_> {
 }
 
 const HOME: &str = "Hub(Tab(Tables))";
+/// The bell, which stands on Play's step and nowhere else.
+const STEP: &str = "Play(House)";
 
 /// From the front door to the painted home, as a guest of the stack.
 fn come_in(walk: &Walk<'_>, words: &Words) -> Result<()> {
@@ -333,10 +343,10 @@ fn look_around(walk: &mut Walk<'_>) -> Result<()> {
     Ok(())
 }
 
-/// Play's step with the open tables, and the page of all of them.
+/// Play's step with the open tables, folded and unfolded to all of them.
 fn the_tables(walk: &mut Walk<'_>) -> Result<()> {
     walk.take_up_play()?;
-    walk.until("Play's step", |s| s.control("Play(AllTables)").is_some())?;
+    walk.until("Play's step", |s| s.control(STEP).is_some())?;
     rest(5.0);
     walk.stop("step")?;
     for thing in ["Play(CreateTable)", "Play(House)", "Play(Join(0))"] {
@@ -347,14 +357,14 @@ fn the_tables(walk: &mut Walk<'_>) -> Result<()> {
     }
     walk.stop("step-row")?;
     walk.client.press("Escape")?;
-    walk.until("the home again", |s| s.control("Play(AllTables)").is_none())?;
+    walk.until("the home again", |s| s.control(STEP).is_none())?;
     rest(5.0);
     walk.take_up_play()?;
-    walk.until("Play's step", |s| s.control("Play(AllTables)").is_some())?;
+    walk.until("Play's step", |s| s.control(STEP).is_some())?;
     rest(1.5);
     walk.press(press("Play(AllTables)"))?;
-    walk.until("the tables' page", |s| {
-        s.control("Play(AllTables)").is_none() && s.control("Play(CreateTable)").is_some()
+    walk.until("every table", |s| {
+        s.control("Play(Sort(OpenSeats))").is_some()
     })?;
     rest(6.0);
     walk.stop("tables")
@@ -533,11 +543,11 @@ fn the_panels(walk: &mut Walk<'_>) -> Result<()> {
         walk.press(press(way))?;
         rest(2.0);
         walk.stop(name)?;
-        if name == "chat" {
+        match name {
             // The conversation stays under Escape; its own button shuts it.
-            walk.press(press(way))?;
-        } else {
-            walk.client.press("Escape")?;
+            "chat" => walk.press(press(way))?,
+            "settings" => walk.press(press("Settings(CloseSettings)"))?,
+            _ => walk.client.press("Escape")?,
         }
         rest(1.0);
         back_to_the_home(walk)?;
@@ -550,7 +560,7 @@ fn back_to_the_home(walk: &Walk<'_>) -> Result<()> {
     for _ in 0..4 {
         // The view of a game that is over stays; its phase says that it is.
         let screen = walk.until("the lobby", |s| s.at("/phase") == "Closed")?;
-        let step = screen.control("Play(AllTables)").is_some();
+        let step = screen.control(STEP).is_some();
         if screen.control(HOME).is_some() && !step {
             return Ok(());
         }
@@ -601,14 +611,15 @@ fn lobby_tour() {
         look_around(&mut walk)?;
         the_tables(&mut walk)?;
         the_waiting_room(&mut walk, words)?;
+        if walk.pictures {
+            back_to_the_home(&walk)?;
+            the_panels(&mut walk)?;
+        }
         against_the_house(&mut walk, words)?;
         back_to_the_home(&walk)?;
         walk.aside(0.5, 0.35)?;
         rest(8.0);
         walk.stop("home-again")?;
-        if walk.pictures {
-            the_panels(&mut walk)?;
-        }
         Ok(())
     });
     drop(guests);

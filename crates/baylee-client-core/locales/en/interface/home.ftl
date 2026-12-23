@@ -129,9 +129,16 @@ StepMore = … and { $count } more below
 # above it on the table.
 StepNobody = Nobody is waiting. Open a table yourself: choose one of the three above.
 
-# Play's step, the quiet last line of the sheet of open tables: it leads to the
-# page with every table, those one can only watch included.
+# Play's step, the quiet last line of the sheet of open tables: it unfolds the
+# sheet to every table, those one can only watch included.
 StepAll = All tables
+
+# The same line when the sheet shows every table there is already: unfolding it
+# adds the search, the filters and the order.
+StepSearch = Search and filter
+
+# The same line on the unfolded sheet: it folds it again.
+StepFold = Fold the list
 
 # Play's step, on a thing's slip: it cannot be had without a server.
 StepOffline = Needs a connection

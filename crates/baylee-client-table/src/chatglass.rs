@@ -213,7 +213,7 @@ fn dress(
     for (node, glass, kept) in &nodes {
         let hour = kept.copied().unwrap_or_default().0;
         let set = match hour {
-            Hour::Tavern => &mut lights.tavern,
+            Hour::Tavern | Hour::Paper => &mut lights.tavern,
             Hour::Dusk => &mut lights.dusk,
         };
         let slot = match glass {

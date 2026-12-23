@@ -1,9 +1,9 @@
 use super::super::words::Ruler;
-use super::{Face, Lines, Measures, below, left_below};
+use super::{Face, Lines, Measures, Tools, below, left_below};
 use crate::hud::UiFonts;
 use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_client_core::lobby::home::Fit;
-use baylee_client_core::lobby::home::step::SHEET;
+use baylee_client_core::lobby::home::step::{SHEET, UNFOLDED};
 use bevy::ecs::system::RunSystemOnce;
 
 const WINDOWS: [(f32, f32); 6] = [
@@ -102,4 +102,46 @@ fn every_language_fits_the_sheet() {
         wrong.extend(found);
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Unfolded it lies where the folded sheet does while its lines fit there,
+/// grows up over the table as far as they need, and scrolls past that.
+#[test]
+fn the_unfolded_sheet_grows_as_far_as_its_lines_need() {
+    for window in WINDOWS {
+        let (fit, folded) = measures(window);
+        let room = fit.area(UNFOLDED);
+        for touch in [false, true] {
+            let kit = crate::lobby::header::kit_metrics(
+                window.0,
+                window.1,
+                crate::shellkit::TextSize::default(),
+                if touch {
+                    crate::shellkit::InputClass::Touch
+                } else {
+                    crate::shellkit::InputClass::Pointer
+                },
+            );
+            let tools = Tools::plain(kit);
+            let folded = folded.for_fingers(if touch { kit.hit } else { 0.0 });
+            let mut before = f32::MAX;
+            for lines in [0, 1, 3, 6, 12, 40] {
+                let m = folded.unfolded(&fit, &tools, lines);
+                let high = m.high(lines);
+                assert!(m.area.y0 <= before, "{window:?}: it grows upwards");
+                before = m.area.y0;
+                assert!(m.area.y0 >= room.y0 - 0.5, "{window:?}, {lines} lines");
+                assert!(
+                    m.area.y0 + high <= room.y1 + 0.5,
+                    "{window:?}, {lines} lines: {high:.0} from {:.0}",
+                    m.area.y0
+                );
+                assert!(!touch || m.pitch >= kit.hit, "a finger's line");
+                // In the smallest window four lines are read at once, or three a
+                // finger can hit.
+                let least = if touch { 3 } else { 4 };
+                assert!(m.seen >= least, "{window:?}: {} seen", m.seen);
+            }
+        }
+    }
 }
