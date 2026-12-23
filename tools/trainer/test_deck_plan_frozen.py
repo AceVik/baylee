@@ -290,6 +290,9 @@ class FrozenDeckPlanTests(unittest.TestCase):
         self.assertLess(elf_features[0, i, axis].item(), elf_features[0, j, axis].item())
         swapped = features.clone()
         swapped[0, [i, j], axis] = features[0, [j, i], axis]
+        # A reversed ranking alone would also pass if another feature or
+        # another card changed. Compare every row, including masked NaNs.
+        torch.testing.assert_close(elf_features, swapped, rtol=0, atol=0, equal_nan=True)
 
         # A fixed, non-constant direction, independent of weights, outputs
         # and gradients. Only the mechanical column is active.
@@ -305,11 +308,11 @@ class FrozenDeckPlanTests(unittest.TestCase):
         expected = torch.zeros_like(changed)
         expected[0, [M4.RECURRENT_SLOTS + i, M4.RECURRENT_SLOTS + j]] = True
         self.assertTrue(torch.equal(changed, expected))
-        self.assertTrue(torch.equal(original[~expected], elf_board[~expected]))
-        self.assertFalse(torch.equal(original[expected], elf_board[expected]))
+        self.assertTrue(torch.equal(control, elf_board))
         scores = torch.stack([net(*args, encoded_board=(x, pad))[1][0, [a, b]]
                               for x in (original, control, elf_board)])
         self.assertTrue(torch.isfinite(scores).all().item())
+        self.assertTrue(torch.equal(scores[1], scores[2]))
         margins = scores[:, 0].double() - scores[:, 1].double()
         for index, label in enumerate(("swapped", "elf_deck"), start=1):
             delta = (margins[0] - margins[index]).item()

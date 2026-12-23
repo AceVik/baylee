@@ -1614,7 +1614,9 @@ and no abilities. Their printed stats and mana symbols differ. The two
 games share a print table, opponent, seed, board and opening hand.
 Changing the registered partners must reverse the mechanical ranking
 of the same two legal spells. A separate control swaps just the two
-mechanical scores by hand.
+mechanical scores by hand. The resulting feature matrix must match the
+Elf list exactly, including masked entries. The fixed projection must
+then reproduce its board tokens and both cast logits exactly.
 A fixed projection with alternating +1 and −1 coefficients on that column
 must change the difference between the two cast logits above rounding
 noise. The sign of this change has no training or gameplay interpretation.
