@@ -2969,6 +2969,7 @@ mod tests {
             Modifier::HexproofFrom(&baylee_cards_dsl::Filter::CREATURE),
             Modifier::HexproofFromOwnColors,
             Modifier::HexproofFromAbilities,
+            Modifier::GainToxic(1),
             Modifier::PlayerHexproofFrom {
                 who: baylee_cards_dsl::PlayerRel::You,
                 from: &baylee_cards_dsl::Filter::CREATURE,
@@ -3082,7 +3083,7 @@ mod tests {
 
         assert_eq!(
             declared.len(),
-            367,
+            368,
             "read {} variants out of the declaration, which is not the enum",
             declared.len()
         );
@@ -3233,7 +3234,8 @@ mod tests {
         // MustAttackSeats is a rule about attacking (+1 -> 262).
         // LoseAllCreatureTypes takes types away (+1 locking -> 102).
         // CantPhaseIn modifies a rule, as CantPhaseOut does (+1 -> 270).
-        assert_eq!((locking, all.len() - locking), (102, 270));
+        // GainToxic gives an ability (+1 locking -> 103).
+        assert_eq!((locking, all.len() - locking), (103, 270));
     }
 
     /// An `ObjectId` alone is not an identity: an id is stable for a whole
