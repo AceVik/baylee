@@ -1329,7 +1329,7 @@ impl HeuristicAgent {
             (PlayerRel::YouAndTargetOpponent, _) => Some(vec![view.seat]),
             (PlayerRel::YouAndActivePlayer, _) => {
                 let mut players = vec![view.seat];
-                let active = view.active_player;
+                let active = view.active;
                 if active != view.seat {
                     players.push(active);
                 }

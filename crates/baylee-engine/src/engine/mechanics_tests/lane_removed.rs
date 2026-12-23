@@ -6,7 +6,7 @@ use super::*;
 use crate::choice::PlayerAction;
 use baylee_cards_dsl::{
     Amount, CounterKind, Filter, KeywordAction, Modifier, PlayerRel, TargetSlot, TargetSpec,
-    Trigger, ZoneRef, activated, crew, static_ability, triggered,
+    Trigger, ZoneRef, activated, chapter, chapters, crew, static_ability, triggered,
 };
 use baylee_core::generated::subtypes::{artifact, enchantment};
 use baylee_core::ids::Defender;
@@ -542,8 +542,8 @@ fn a_final_chapter_triggers_and_resolves_once_and_no_other_does() {
     ];
     // The second ability stands for the last two chapters.
     static CHAPTERS: &[AbilityDef] = &[
-        saga_chapter!([1], &[Effect::gain_life(0)]),
-        saga_chapter!([2, 3], &[Effect::gain_life(0)]),
+        chapter!(1, &[Effect::gain_life(0)]),
+        chapters!(&[2, 3], &[Effect::gain_life(0)]),
     ];
     let mut engine = bench_now(
         99_797,
