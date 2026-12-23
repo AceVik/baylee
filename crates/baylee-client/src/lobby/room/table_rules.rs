@@ -205,6 +205,75 @@ fn bans(
     chips(commands, kit, &row)
 }
 
+/// The formats the table admits: none by name in either of two ways, or as
+/// many as it takes.
+fn formats_part(
+    commands: &mut Commands,
+    state: &LobbyState,
+    kit: Kit,
+    draft: &TableDraft,
+) -> Vec<Entity> {
+    let lang = state.lobby.lang();
+    let formats = &draft.rules.formats;
+    let named = !formats.is_empty();
+    let any = draft.setup().format == TableFormat::Mixed;
+    let mut row: Vec<Entity> = [
+        (Phrase::RulesByHost, !any, RulesTap::ByHost),
+        (Phrase::RulesAnyFormat, any, RulesTap::AnyFormat),
+    ]
+    .into_iter()
+    .map(|(phrase, on, tap)| chip(commands, kit, phrase.text(lang), !named && on, tap))
+    .collect();
+    for (at, format) in offered(state, draft).iter().enumerate() {
+        let on = formats.iter().any(|one| same_format(&one.format, format));
+        let label = format_label(lang, format);
+        row.push(chip(commands, kit, &label, on, RulesTap::Format(at)));
+    }
+    let title = Phrase::RulesFormatsTitle.text(lang);
+    let mut part = vec![
+        form::caption(commands, kit, title),
+        chips(commands, kit, &row),
+    ];
+    if formats.len() >= MAX_ADMITTED_FORMATS {
+        let full = Phrase::RulesTooManyFormats.text(lang);
+        part.push(form::status(commands, kit, form::Tone::Warn, full));
+    } else if named {
+        let most = MAX_ADMITTED_FORMATS.to_string();
+        let help = Phrase::RulesFormatsHelp.fill(lang, &[&most]);
+        part.push(form::status(commands, kit, form::Tone::Plain, &help));
+    }
+    part
+}
+
+/// The way out: over the Create-table sheet everything is said already, a
+/// room is asked with **Apply**.
+fn footer(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Vec<Entity> {
+    let lang = state.lobby.lang();
+    let mut button = |phrase: Phrase, weight: Weight, live: Live<'_>, press: RoomPress| {
+        let text = phrase.text(lang);
+        controls::button(commands, kit, text, weight, live, None, Press::Room(press))
+    };
+    let close = RoomPress::CloseLists;
+    if state.play.sheet.is_some() {
+        return vec![button(
+            Phrase::ShellClose,
+            Weight::Primary,
+            Live::Yes,
+            close,
+        )];
+    }
+    let live = if state.lobby.busy() {
+        Live::No(Phrase::VeilTalking.text(lang))
+    } else {
+        Live::Yes
+    };
+    let apply = RoomPress::ApplyRules;
+    vec![
+        button(Phrase::SheetCancel, Weight::Secondary, Live::Yes, close),
+        button(Phrase::SheetApply, Weight::Primary, live, apply),
+    ]
+}
+
 /// The sheet, over everything else on the page.
 pub(in crate::lobby) fn sheet(
     commands: &mut Commands,
@@ -219,44 +288,12 @@ pub(in crate::lobby) fn sheet(
     let lang = state.lobby.lang();
     let formats = &draft.rules.formats;
     let mut body = Vec::new();
-    let caption = |commands: &mut Commands, text: &str| form::caption(commands, kit, text);
     // Two-Headed Giant says itself what its decks are.
     if !draft.setup().two_headed_giant {
-        body.push(caption(commands, Phrase::RulesFormatsTitle.text(lang)));
-        let named = !formats.is_empty();
-        let any = draft.setup().format == TableFormat::Mixed;
-        let mut row = vec![
-            chip(
-                commands,
-                kit,
-                Phrase::RulesByHost.text(lang),
-                !named && !any,
-                RulesTap::ByHost,
-            ),
-            chip(
-                commands,
-                kit,
-                Phrase::RulesAnyFormat.text(lang),
-                !named && any,
-                RulesTap::AnyFormat,
-            ),
-        ];
-        for (at, format) in offered(state, draft).iter().enumerate() {
-            let on = formats.iter().any(|one| same_format(&one.format, format));
-            let label = format_label(lang, format);
-            row.push(chip(commands, kit, &label, on, RulesTap::Format(at)));
-        }
-        body.push(chips(commands, kit, &row));
-        if formats.len() >= MAX_ADMITTED_FORMATS {
-            let full = Phrase::RulesTooManyFormats.text(lang);
-            body.push(form::status(commands, kit, form::Tone::Warn, full));
-        } else if named {
-            let most = MAX_ADMITTED_FORMATS.to_string();
-            let help = Phrase::RulesFormatsHelp.fill(lang, &[&most]);
-            body.push(form::status(commands, kit, form::Tone::Plain, &help));
-        }
+        body.extend(formats_part(commands, state, kit, draft));
     }
-    body.push(caption(commands, Phrase::RulesBansTitle.text(lang)));
+    let title = Phrase::RulesBansTitle.text(lang);
+    body.push(form::caption(commands, kit, title));
     let several = formats.len() > 1;
     let small = |commands: &mut Commands, text: &str| {
         parts::line(commands, kit, text, kit.m.small, tokens::MUTED)
@@ -290,45 +327,7 @@ pub(in crate::lobby) fn sheet(
     let help = form::status(commands, kit, form::Tone::Plain, help.text(lang));
     body.push(help);
 
-    let mut footer = Vec::new();
-    let mut button = |phrase: Phrase, weight: Weight, live: Live<'_>, press: RoomPress| {
-        let made = controls::button(
-            commands,
-            kit,
-            phrase.text(lang),
-            weight,
-            live,
-            None,
-            Press::Room(press),
-        );
-        footer.push(made);
-    };
-    if state.play.sheet.is_some() {
-        button(
-            Phrase::ShellClose,
-            Weight::Primary,
-            Live::Yes,
-            RoomPress::CloseLists,
-        );
-    } else {
-        button(
-            Phrase::SheetCancel,
-            Weight::Secondary,
-            Live::Yes,
-            RoomPress::CloseLists,
-        );
-        let live = if state.lobby.busy() {
-            Live::No(Phrase::VeilTalking.text(lang))
-        } else {
-            Live::Yes
-        };
-        button(
-            Phrase::SheetApply,
-            Weight::Primary,
-            live,
-            RoomPress::ApplyRules,
-        );
-    }
+    let footer = footer(commands, state, kit);
     // Thirty-odd chips stand taller than a phone.
     let surface = surfaces::sheet_box_listed(
         commands,
