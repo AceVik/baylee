@@ -4,5 +4,6 @@
 use super::*;
 
 mod clutch_of_undeath;
+mod curse_of_echoes;
 mod glasswing_grace;
 mod treachery;

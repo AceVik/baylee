@@ -135,6 +135,7 @@ mod festering_evil;
 mod finest_hour;
 mod gratuitous_violence;
 mod gravitational_shift;
+mod imperial_mask;
 mod intimidation;
 mod larceny;
 mod liliana_s_mastery;

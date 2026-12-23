@@ -223,6 +223,23 @@ pub enum PlayerRel {
     /// Living owner(s) of the object(s) remembered by `Effect::CaptureAffected`
     /// (`CR 108.3`, `CR 608.2h`). Appended to preserve replay identities.
     RememberedOwner,
+    // Package d2-3.
+    /// Every player but that one: "each other player copies that spell" said
+    /// of whoever cast it (*Hive Mind*), "each player other than its
+    /// controller" (*Fractured Identity*), "each player other than target
+    /// player" (*Death by Dragons*). "You" is one of them unless it is that
+    /// player. Appended to preserve replay identities.
+    OtherThan(Whose),
+    /// Every opponent of that player, whoever controls the ability: "each of
+    /// that player's opponents" (*Heartwood Storyteller*), "each of its
+    /// controller's opponents" (*Bounty Board*; `CR 102.2`, `CR 102.3`).
+    OpponentsOf(Whose),
+    /// "Each opponent attacking that player": your opponents who control a
+    /// creature attacking that player as the instruction is carried out. One
+    /// attacking a planeswalker of theirs is not attacking the player.
+    AttackersOf(Whose),
+    /// "Each of your teammates" (`CR 102.3`): nobody in a game without teams.
+    Teammates,
     // Lane "zones", 22.12.2026.
     /// The players of [`Self::RememberedPlayer`] who are opponents of "you":
     /// "each opponent who discarded their hand this way".
@@ -236,6 +253,26 @@ pub enum PlayerRel {
     /// identities.
     NonactivePlayers,
     // --- end of lane "statics" ---
+}
+
+/// The one player that [`PlayerRel::OtherThan`], [`PlayerRel::OpponentsOf`] and
+/// [`PlayerRel::AttackersOf`] are measured against. A player who has left the
+/// game still has opponents and other players (`CR 800.4i`).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Whose {
+    /// The player the triggering event was about ([`PlayerRel::EventPlayer`]).
+    EventPlayer,
+    /// Who controls the object of the triggering event, or last did
+    /// ([`PlayerRel::ControllerOfEvent`]).
+    ControllerOfEvent,
+    /// The first target player.
+    TargetPlayer,
+    /// Who controls the first target, or last did
+    /// ([`PlayerRel::ControllerOfTarget`]).
+    ControllerOfTarget,
+    /// The player the source enchants, or last did
+    /// ([`PlayerRel::EnchantedPlayer`]).
+    EnchantedPlayer,
 }
 
 impl PlayerRel {

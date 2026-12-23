@@ -19,6 +19,7 @@ mod cloak_of_invisibility;
 mod consecrate_land;
 mod crackling_club;
 mod crown_of_flames;
+mod curse_of_opulence;
 mod death_watch;
 mod dream_coat;
 mod earthbind;

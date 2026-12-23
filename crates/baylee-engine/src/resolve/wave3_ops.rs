@@ -377,6 +377,9 @@ pub(super) fn exec_for_each_player(
                 | PlayerRel::RememberedOpponent
                 | PlayerRel::UnrememberedPlayer
                 | PlayerRel::Chosen
+                | PlayerRel::OtherThan(_)
+                | PlayerRel::OpponentsOf(_)
+                | PlayerRel::AttackersOf(_)
         ) {
             super::players_of(players, state, res.controller, res)
         } else {

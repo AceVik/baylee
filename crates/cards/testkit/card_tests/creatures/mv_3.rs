@@ -226,6 +226,7 @@ mod hag_of_dark_duress;
 mod hallowed_healer;
 mod harvesttide_infiltrator;
 mod haunting_apparition;
+mod heartwood_storyteller;
 mod helionaut;
 mod hell_bent_raider;
 mod hidden_horror;

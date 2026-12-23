@@ -160,6 +160,8 @@ pub use effect::{
 };
 // Lane "zones", 22.12.2026.
 pub use effect::{CardPick, PickFrom};
+// Package d2-3.
+pub use effect::Whose;
 pub use filter::{
     DefenderIs, Filter, OriginalExpansion, SpentManaSource, ZoneRef, ZoneRef as ZoneKind,
 };

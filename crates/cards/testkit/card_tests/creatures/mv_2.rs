@@ -453,5 +453,6 @@ mod yellow_scarves_troops;
 mod young_pyromancer;
 mod young_wei_recruits;
 mod youthful_knight;
+mod zenith_chronicler;
 mod zephyr_falcon;
 mod zulaport_cutthroat;

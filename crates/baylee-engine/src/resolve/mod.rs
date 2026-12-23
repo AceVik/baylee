@@ -2208,6 +2208,9 @@ fn amount_reads_resolution_player_at(amount: &baylee_cards_dsl::Amount, depth: u
                 | P::UnrememberedPlayer
                 | P::Recipient
                 | P::OtherOpponents
+                | P::OtherThan(_)
+                | P::OpponentsOf(_)
+                | P::AttackersOf(_)
         )
     };
     match amount {
@@ -2628,17 +2631,7 @@ pub(super) fn players_of(
         // event was about — who drew, who cast, the one it dealt damage to
         // — as `Amount::EventAmount` reads the amount. One seat, never each
         // opponent: an ability with no such event names nobody.
-        PlayerRel::EventPlayer | PlayerRel::DamagedPlayer => res
-            .subject
-            .event_player()
-            .or_else(|| {
-                state.object(res.on_stack).and_then(|o| {
-                    o.riders.iter().find_map(|r| match r {
-                        crate::object::Rider::EventPlayer(seat) => Some(*seat),
-                        _ => None,
-                    })
-                })
-            })
+        PlayerRel::EventPlayer | PlayerRel::DamagedPlayer => event_player_of_resolution(state, res)
             .filter(|seat| !state.has_left(*seat))
             .into_iter()
             .collect(),
@@ -2656,14 +2649,7 @@ pub(super) fn players_of(
             .into_iter()
             .collect(),
         PlayerRel::OtherOpponents => {
-            let excluded = res.subject.event_player().or_else(|| {
-                state.object(res.on_stack).and_then(|o| {
-                    o.riders.iter().find_map(|r| match r {
-                        crate::object::Rider::EventPlayer(seat) => Some(*seat),
-                        _ => None,
-                    })
-                })
-            });
+            let excluded = event_player_of_resolution(state, res);
             state
                 .players
                 .iter()
@@ -2671,12 +2657,81 @@ pub(super) fn players_of(
                 .map(|p| p.id)
                 .collect()
         }
+        PlayerRel::OtherThan(whose) => {
+            let Some(one) = whose_player(whose, state, res) else {
+                return Vec::new();
+            };
+            let mut players = eval::players(PlayerRel::EachPlayer, state, you).unwrap_or_default();
+            players.retain(|&player| player != one);
+            players
+        }
+        PlayerRel::OpponentsOf(whose) => {
+            let Some(one) = whose_player(whose, state, res) else {
+                return Vec::new();
+            };
+            let mut players = eval::players(PlayerRel::EachPlayer, state, you).unwrap_or_default();
+            players.retain(|&player| state.is_opponent(player, one));
+            players
+        }
+        PlayerRel::AttackersOf(whose) => {
+            let Some(one) = whose_player(whose, state, res) else {
+                return Vec::new();
+            };
+            let mut players = eval::players(PlayerRel::EachOpponent, state, you).unwrap_or_default();
+            players.retain(|&player| {
+                state.combat.attackers().iter().any(|attack| {
+                    attack.defending == baylee_core::ids::Defender::Player(one)
+                        && state
+                            .object(attack.creature)
+                            .is_some_and(|creature| creature.controller == player)
+                })
+            });
+            players
+        }
         other => eval::players(other, state, you)
             .expect("the context relations are matched above this arm"),
     }
 }
 
+/// The player a [`baylee_cards_dsl::Whose`] names, also one who has left the
+/// game: everybody else is still another player to them (CR 800.4i).
+fn whose_player(
+    whose: baylee_cards_dsl::Whose,
+    state: &GameState,
+    res: &Resolution,
+) -> Option<PlayerId> {
+    use baylee_cards_dsl::Whose;
+    match whose {
+        Whose::EventPlayer => event_player_of_resolution(state, res),
+        Whose::ControllerOfEvent => last_event_controller(state, res),
+        Whose::TargetPlayer => res.target_players.iter().next().or(res.chosen_player),
+        Whose::ControllerOfTarget => {
+            players_of(PlayerRel::ControllerOfTarget, state, res.controller, res)
+                .into_iter()
+                .next()
+        }
+        Whose::EnchantedPlayer => last_enchanted_player(state, res),
+    }
+}
+
+/// Whom the triggering event was about, in the game or not.
+fn event_player_of_resolution(state: &GameState, res: &Resolution) -> Option<PlayerId> {
+    res.subject.event_player().or_else(|| {
+        state.object(res.on_stack).and_then(|o| {
+            o.riders.iter().find_map(|r| match r {
+                crate::object::Rider::EventPlayer(seat) => Some(*seat),
+                _ => None,
+            })
+        })
+    })
+}
+
 fn event_controller_of_resolution(state: &GameState, res: &Resolution) -> Option<PlayerId> {
+    last_event_controller(state, res).filter(|seat| !state.has_left(*seat))
+}
+
+/// Who controls the triggering event's object, or last did, in the game or not.
+fn last_event_controller(state: &GameState, res: &Resolution) -> Option<PlayerId> {
     state
         .object(res.on_stack)
         .and_then(|o| {
@@ -2706,7 +2761,6 @@ fn event_controller_of_resolution(state: &GameState, res: &Resolution) -> Option
                 }
             })
         })
-        .filter(|seat| !state.has_left(*seat))
 }
 
 /// The opponent a resolving Gift spell or permanent ability promised a gift to
@@ -2738,6 +2792,11 @@ pub(crate) fn gift_recipient_of_resolution(
 /// now, or the last known player it enchanted if the Aura left the battlefield
 /// while its ability waited on the stack (CR 608.2h).
 fn enchanted_player_of_resolution(state: &GameState, res: &Resolution) -> Option<PlayerId> {
+    last_enchanted_player(state, res).filter(|seat| !state.has_left(*seat))
+}
+
+/// Whom the source enchants, or last did, in the game or not.
+fn last_enchanted_player(state: &GameState, res: &Resolution) -> Option<PlayerId> {
     eval::enchanted_player(state, res.source)
         .or_else(|| {
             state.object(res.on_stack).and_then(|o| {
@@ -2757,7 +2816,6 @@ fn enchanted_player_of_resolution(state: &GameState, res: &Resolution) -> Option
                 })
                 .and_then(super::object::GameObject::attached_player)
         })
-        .filter(|seat| !state.has_left(*seat))
 }
 
 /// Flattens nested `Sequence`s into one flat op list.

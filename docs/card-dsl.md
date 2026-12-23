@@ -6726,3 +6726,16 @@ Sentences the reader learned with those cards (19.12.2026), each general and non
 - "You may reselect which player or permanent that creature is attacking" is `Effect::ReselectAttacked { creatures, players_only }` (`CR 508.7`). Write no `MayDo` around it for the "may": what the creature attacks now is among the answers. What it was declared against stays what it attacked.
 - "Until end of turn, you may activate loyalty abilities of [these] any time you could cast an instant" is `Effect::continuous` with `Modifier::MayActivateLoyaltyAsInstant`; a planeswalker that arrives later counts too.
 - "Choose one. If you control a commander as you cast this spell, you may choose both instead" is `ModeCount::ONE` in the ability and the higher count in the face: `modes_instead = Some(ModesInstead { condition, choose: ModeCount { min: 1, max: 2 } })`. The condition is asked as the modes are chosen and never again. "Choose both instead" without a "may" is not this.
+
+## Players, amounts, targets and votes (package d2-3, 23.12.2026)
+
+- A player named by their relation to somebody else than "you" is
+  `PlayerRel::OtherThan(Whose)` ("each other player" said of the caster, "each
+  player other than its controller"), `PlayerRel::OpponentsOf(Whose)` ("each of
+  that player's opponents") or `PlayerRel::AttackersOf(Whose)` ("each opponent
+  attacking that player": your opponents with a creature attacking them as the
+  instruction is carried out). `Whose` is one player: `EventPlayer`,
+  `ControllerOfEvent`, `TargetPlayer`, `ControllerOfTarget`, `EnchantedPlayer`.
+  Inside `Effect::ForEachPlayer` the `EventPlayer` is the player of the pass, so
+  such a relation stands on its `players` and not in its `effects`.
+- `PlayerRel::Teammates` is "each of your teammates".

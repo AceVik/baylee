@@ -362,6 +362,10 @@ fn candidates<'v>(
                 | PlayerRel::ChosenBySource
                 | PlayerRel::SecondChosenBySource
                 | PlayerRel::YouAndTargetOpponent
+                | PlayerRel::OtherThan(_)
+                | PlayerRel::OpponentsOf(_)
+                | PlayerRel::AttackersOf(_)
+                | PlayerRel::Teammates
                 | PlayerRel::PlayerToYourRight => {
                     return None;
                 }

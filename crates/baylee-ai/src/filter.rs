@@ -1575,6 +1575,9 @@ impl HeuristicAgent {
                 every().filter(|p| self.hostile(*p, view.seat)).collect()
             }
             PlayerRel::EachOtherPlayer => every().filter(|p| *p != view.seat).collect(),
+            PlayerRel::Teammates => every()
+                .filter(|p| *p != view.seat && !self.hostile(*p, view.seat))
+                .collect(),
             PlayerRel::MostLifeOrTied => {
                 let alive: Vec<_> = view.seats.iter().filter(|s| !s.has_lost()).collect();
                 let best = alive.iter().map(|s| s.life).max();
@@ -1619,6 +1622,9 @@ impl HeuristicAgent {
             | PlayerRel::ChosenBySource
             | PlayerRel::SecondChosenBySource
             | PlayerRel::YouAndTargetOpponent
+            | PlayerRel::OtherThan(_)
+            | PlayerRel::OpponentsOf(_)
+            | PlayerRel::AttackersOf(_)
             | PlayerRel::PlayerToYourRight => {
                 return None;
             }

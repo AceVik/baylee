@@ -85,6 +85,7 @@ fn a_continuous_player_relation_is_one_the_state_can_answer() {
                     | PlayerRel::LeastLifeOrTied
                     | PlayerRel::MostLife
                     | PlayerRel::NonactivePlayers
+                    | PlayerRel::Teammates
                     | PlayerRel::PlayerToYourRight => true,
                     PlayerRel::OwnerOfSource
                     | PlayerRel::ControllerOfAttached
@@ -125,7 +126,10 @@ fn a_continuous_player_relation_is_one_the_state_can_answer() {
                     | PlayerRel::GiftRecipient
                     | PlayerRel::OwnerOfEvent
                     | PlayerRel::OwnerOfTarget
-                    | PlayerRel::OtherOpponents => false,
+                    | PlayerRel::OtherOpponents
+                    | PlayerRel::OtherThan(_)
+                    | PlayerRel::OpponentsOf(_)
+                    | PlayerRel::AttackersOf(_) => false,
                 };
                 if !answerable {
                     wrong.push(format!("{}: {modifier:?}", def.name()));

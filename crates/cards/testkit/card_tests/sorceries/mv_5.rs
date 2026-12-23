@@ -25,6 +25,7 @@ mod exotic_disease;
 mod extinction;
 mod extortion;
 mod fearsome_awakening;
+mod fractured_identity;
 mod frenzied_tilling;
 mod fumarole;
 mod global_ruin;

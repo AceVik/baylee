@@ -322,6 +322,7 @@ mod collective_unconscious;
 mod corrupt;
 mod crisis_of_conscience;
 mod dark_offering;
+mod death_by_dragons;
 mod defibrillating_current;
 mod desert_twister;
 mod devils_playground;

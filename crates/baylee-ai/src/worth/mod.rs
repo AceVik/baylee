@@ -23,7 +23,7 @@
 
 use baylee_cards_dsl::{
     AbilityDef, Amount, Cost, CostDeed, CostPart, CounterKind, Duration, Effect, Filter,
-    KeywordSet, Modifier, PlayerRel, TargetReq, TargetSpec, Trigger, ZoneRef, ZoneSel,
+    KeywordSet, Modifier, PlayerRel, TargetReq, TargetSpec, Trigger, Whose, ZoneRef, ZoneSel,
 };
 use baylee_core::ids::{Defender, ObjectId, PlayerId};
 use baylee_core::types::TypeSet;
@@ -1328,6 +1328,17 @@ impl HeuristicAgent {
                     .collect(),
             ),
             (PlayerRel::YouAndTargetOpponent, _) => Some(vec![view.seat]),
+            // "Each player other than target player", "… its controller".
+            (PlayerRel::OtherThan(whose), aim) => {
+                let one = match (whose, aim) {
+                    (Whose::TargetPlayer, Aim::Player(p)) => p,
+                    (Whose::ControllerOfTarget, Aim::Object(id)) => view.object(id)?.controller,
+                    _ => return None,
+                };
+                let mut players = self.seats(PlayerRel::EachPlayer, view)?;
+                players.retain(|&p| p != one);
+                Some(players)
+            }
             (PlayerRel::Chosen | PlayerRel::ControllerOfTarget | PlayerRel::OwnerOfTarget, _) => {
                 Some(Vec::new())
             }

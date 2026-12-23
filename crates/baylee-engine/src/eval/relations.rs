@@ -269,9 +269,18 @@ pub fn players(rel: PlayerRel, state: &GameState, you: PlayerId) -> Option<Vec<P
         | PlayerRel::OtherOpponents
         | PlayerRel::ChosenBySource
         | PlayerRel::SecondChosenBySource
-        | PlayerRel::YouAndTargetOpponent => {
+        | PlayerRel::YouAndTargetOpponent
+        | PlayerRel::OtherThan(_)
+        | PlayerRel::OpponentsOf(_)
+        | PlayerRel::AttackersOf(_) => {
             return None;
         }
+        PlayerRel::Teammates => state
+            .players
+            .iter()
+            .filter(|p| p.id != you && !state.is_opponent(p.id, you) && !p.has_lost())
+            .map(|p| p.id)
+            .collect(),
         PlayerRel::PlayerToYourRight => {
             let n = state.players.len();
             let pos = state.players.iter().position(|p| p.id == you)?;

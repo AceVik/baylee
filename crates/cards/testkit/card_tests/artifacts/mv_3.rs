@@ -15,6 +15,7 @@ mod belbe_s_armor;
 mod blasting_station;
 mod bloodstone_cameo;
 mod bone_flute;
+mod bounty_board;
 mod braided_net;
 mod braidwood_cup;
 mod brass_s_tunnel_grinder;

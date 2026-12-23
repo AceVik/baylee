@@ -25,6 +25,7 @@ mod contempt;
 mod conviction;
 mod creature_bond;
 mod cunning;
+mod curse_of_bounty;
 mod custody_battle;
 mod dance_of_the_dead;
 mod decomposition;

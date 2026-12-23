@@ -11,6 +11,7 @@ mod dragonback_assault;
 mod fable_of_wolf_and_owl;
 mod forced_fruition;
 mod hidden_path;
+mod hive_mind;
 mod might_makes_right;
 mod mind_over_matter;
 mod primeval_bounty;
