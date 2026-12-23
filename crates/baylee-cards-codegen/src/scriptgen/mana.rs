@@ -1318,6 +1318,9 @@ impl Tx<'_> {
         ) {
             return Some("Amount::StartingLifeTotal(PlayerRel::You)".to_string());
         }
+        if def == "Count$YourStartingLibrarySize" {
+            return Some("Amount::StartingDeckSize(PlayerRel::You)".to_string());
+        }
         if def == "Count$LifeYouGainedThisTurn" {
             return Some("Amount::LifeGainedThisTurn(PlayerRel::You)".to_string());
         }

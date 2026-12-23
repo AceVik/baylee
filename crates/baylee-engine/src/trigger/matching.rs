@@ -109,7 +109,13 @@ pub(super) fn hits_with_context(
             }
             _ => 0,
         },
-        _ => u32::from(matches(trigger, event, batch, state, context, you)) * repeats(event),
+        _ => {
+            let fires = matches(trigger, event, batch, state, context, you)
+                && (trigger_event_kind(trigger)
+                    != baylee_cards_dsl::TriggerEventKind::EntersBattlefield
+                    || !entry_is_silent(state, event));
+            u32::from(fires) * repeats(event)
+        }
     }
 }
 
@@ -447,7 +453,12 @@ pub(super) fn trigger_count_for_source_at(
     controller: PlayerId,
     entry: Option<&crate::event::JournalEntry>,
 ) -> u32 {
-    let event_kind = match trigger {
+    let _ = controller;
+    times_triggered_for_entry(state, trigger_event_kind(trigger), source, entry)
+}
+
+const fn trigger_event_kind(trigger: &Trigger) -> baylee_cards_dsl::TriggerEventKind {
+    match trigger {
         Trigger::EntersBattlefield(_)
         | Trigger::EntersBattlefieldEvoked
         | Trigger::EntersBattlefieldFromGraveyardOrCast(_)
@@ -461,14 +472,40 @@ pub(super) fn trigger_count_for_source_at(
         | Trigger::AttackWithAtLeast(_)
         | Trigger::AttackWithAtLeastMatching { .. }
         | Trigger::AttackWithExactly(_)
+        | Trigger::FirstAttackWithTotalPower(_)
         | Trigger::AttacksAlone(_)
         | Trigger::PlayerAttacked(_)
         | Trigger::AttackersDeclaredAtTarget { .. }
         | Trigger::AttackersDeclaredAgainst { .. } => baylee_cards_dsl::TriggerEventKind::Attack,
         _ => baylee_cards_dsl::TriggerEventKind::Any,
+    }
+}
+
+/// Whether a rule keeps the entry `event` records from causing any ability to
+/// trigger (`ReplacementRule::EntryTriggerSuppress`). The permanent is asked as
+/// it is on the battlefield, every continuous effect applied.
+pub(super) fn entry_is_silent(state: &GameState, event: &GameEvent) -> bool {
+    let GameEvent::ZoneChanged {
+        object,
+        to: Zone::Battlefield,
+        ..
+    } = event
+    else {
+        return false;
     };
-    let _ = controller;
-    times_triggered_for_entry(state, event_kind, source, entry)
+    state.replacement_rules.iter().any(|rule| {
+        let baylee_cards_dsl::ReplacementRule::EntryTriggerSuppress(entering) = rule.rule else {
+            return false;
+        };
+        let silent = state.object_or_departed(*object).is_some_and(|entered| {
+            eval::matches(entering, state, entered, rule.controller, rule.source)
+        });
+        #[cfg(any(test, feature = "test-support"))]
+        if silent {
+            crate::ability_log::replaced(rule);
+        }
+        silent
+    })
 }
 
 pub(super) fn tap_trigger_count(
@@ -592,7 +629,7 @@ pub(crate) fn times_triggered_for_dying_victim(
             _ => {}
         }
     }
-    count
+    count + crate::static_rules::triggers_again(state, source_obj, None)
 }
 
 pub(super) fn times_triggered_for_entry(
@@ -602,6 +639,11 @@ pub(super) fn times_triggered_for_entry(
     journal_entry: Option<&crate::event::JournalEntry>,
 ) -> u32 {
     let mut count = 1u32;
+    if event_kind == baylee_cards_dsl::TriggerEventKind::EntersBattlefield
+        && journal_entry.is_some_and(|entry| entry_is_silent(state, &entry.event))
+    {
+        return 0;
+    }
     for entry in &state.replacement_rules {
         match entry.rule {
             baylee_cards_dsl::ReplacementRule::TriggerMultiplier {
@@ -663,7 +705,7 @@ pub(super) fn times_triggered_for_entry(
             _ => {}
         }
     }
-    count
+    count + crate::static_rules::triggers_again(state, source_obj, journal_entry)
 }
 
 fn departed_cause_matches(
@@ -1470,6 +1512,15 @@ fn matches(
                     .object(*object)
                     .is_some_and(|o| eval::matches_with_context(filter, state, o, you, context))
         }
+        (Trigger::SpellCastWithHelp(filter), GameEvent::SpellCast { object, .. }) => {
+            state.object(*object).is_some_and(|spell| {
+                spell
+                    .paid
+                    .as_ref()
+                    .is_some_and(|paid| paid.helped_by.is_some())
+                    && eval::matches_with_context(filter, state, spell, you, context)
+            })
+        }
         (Trigger::SpellCastUsingSourceMana(filter), GameEvent::SpellCast { object, .. }) => {
             state.object(*object).is_some_and(|spell| {
                 eval::matches_with_context(filter, state, spell, you, context)
@@ -1584,6 +1635,10 @@ fn matches(
         }
         (Trigger::AttackWithAtLeastMatching { n, filter }, GameEvent::BecameAttacker { .. }) => {
             event_groups::attack_threshold(event, batch, state, you, *n, Some((filter, context)))
+        }
+        (Trigger::FirstAttackWithTotalPower(least), GameEvent::BecameAttacker { .. }) => {
+            event_groups::attack_threshold(event, batch, state, you, 1, None)
+                && state.first_attack_of_power(you, *least)
         }
         (Trigger::Attacks(filter), GameEvent::BecameAttacker { object, .. }) => state
             .object(*object)

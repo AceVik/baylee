@@ -38,6 +38,9 @@ fn is_rule(mode: &str, p: &Params) -> bool {
         "CanBlockIfShadow" | "CanBlockIfReach" | "ActivateAbilityAsIfHaste" => true,
         // With `ValidSA$` it is said of one card's own grant (`zone_grants`).
         "CantBeBeamedUp" => !p.has("ValidSA"),
+        // Lane "mixed2".
+        "IgnorePlaneswalkerZeroLoyaltyRule" | "CombatDamageNegatePower" => true,
+        "TapPowerValue" => !super::lane_mixed2::is_crew_and_saddle_bonus(p),
         _ => false,
     }
 }
@@ -129,6 +132,10 @@ impl Tx<'_> {
                     self.filter_expr(&valid)?,
                     "ActivatesAsThoughWithHaste".to_string(),
                 )
+            }
+            // Lane "mixed2".
+            "IgnorePlaneswalkerZeroLoyaltyRule" | "CombatDamageNegatePower" | "TapPowerValue" => {
+                self.lane_mixed2_rule_and_subject(mode, p)?
             }
             _ => return None,
         })

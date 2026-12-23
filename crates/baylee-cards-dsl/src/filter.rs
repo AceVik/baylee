@@ -760,6 +760,59 @@ pub enum Filter {
     /// turn". [`Self::FirstMatchingSpellThisTurn`] for any number, with the
     /// same memory of the spells cast before it.
     NthMatchingSpellThisTurn(u8, &'static Filter),
+    // Lane mixed2.
+    /// Has toughness at most an amount: "all creatures with toughness less than
+    /// or equal to the number of Islands you control" (*Engulf the Shore*). An
+    /// object without a toughness never matches. Appended to preserve replay
+    /// identities.
+    ToughnessAtMostAmount(&'static crate::Amount),
+    /// Has toughness at least an amount; under [`Self::Not`] "with toughness less
+    /// than this creature's toughness" (*Thunderkin Awakener*). An object without
+    /// a toughness never matches. Appended to preserve replay identities.
+    ToughnessAtLeastAmount(&'static crate::Amount),
+    /// An activated or a triggered ability on the stack whose exact source
+    /// matches this filter: "target activated or triggered ability you control
+    /// from an artifact source" (*Scientist Supreme of A.I.M.*). The source is
+    /// read as it is, or as it last existed (CR 113.7a). Appended to preserve
+    /// replay identities.
+    AbilityFrom(&'static Filter),
+    /// A triggered ability on the stack whose exact source matches this filter:
+    /// "target triggered ability you control" (*Strionic Resonator*). Under
+    /// [`Self::Any`] the source is not asked for, so an ability without one, as
+    /// an emblem's or the game's own, is matched too. Appended to preserve replay
+    /// identities.
+    TriggeredAbilityFrom(&'static Filter),
+    /// An object "you've put" a counter of this kind on this turn, or any
+    /// counter for `None` (*Kid Loki*, *La Forge, Thoughtful as Ever*): the
+    /// player who put it is "you" (CR 122.6, counters it entered with
+    /// included), and the object is still the one that got it (CR 400.7). It
+    /// need not have the counter any more. Appended to preserve replay
+    /// identities.
+    YouPutCounterOnThisTurn(Option<crate::CounterKind>),
+    /// Has a base power that compares so with a number: "with base power 1"
+    /// (*Zinnia, Valley's Voice*). Base power is the power before anything that
+    /// changes it without setting it: +X/+Y effects, counters and a switch
+    /// (CR 208.4b, layers 7c and 7d). An object without a power never matches.
+    /// Appended to preserve replay identities.
+    BasePower(crate::AmountCmp, i16),
+    /// Has a base toughness that compares so with a number; see
+    /// [`Self::BasePower`]. Appended to preserve replay identities.
+    BaseToughness(crate::AmountCmp, i16),
+    /// Has a power that compares so with its own base power: "with power
+    /// greater than its base power" (*Kutzil, Malamet Exemplar*). Appended to
+    /// preserve replay identities.
+    PowerAgainstBase(crate::AmountCmp),
+    /// One restriction or the other by whether the spell's own optional cost was
+    /// paid (`FaceDef::optional_cost`, CR 118.8b): "exile target creature with
+    /// mana value 3 or less. If this spell was cast using teamwork, instead
+    /// exile target creature" (*Cruel Alliance*). The cost is announced before
+    /// the target (CR 601.2b, 601.2c). Appended to preserve replay identities.
+    ByOptionalCost {
+        /// Without paying.
+        ordinary: &'static Filter,
+        /// With the cost paid.
+        paid: &'static Filter,
+    },
 }
 
 /// What a creature is attacking ([`Filter::AttackingDefender`]), or what the

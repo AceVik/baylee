@@ -1381,9 +1381,7 @@ impl Tx<'_> {
         if spec.instant_speed {
             return self.deny("`InstantSpeed$` on a loyalty ability".to_string());
         }
-        if !spec.condition.is_empty() {
-            return self.deny("an activation condition on a loyalty ability".to_string());
-        }
+        let only_if = self.lane_mixed2_loyalty_condition(&spec.condition)?;
         if !spec.cost_reduction.is_empty() {
             return self.deny("`ReduceCost$` on a loyalty ability".to_string());
         }
@@ -1397,7 +1395,7 @@ impl Tx<'_> {
             return self.deny("a loyalty ability with no `Cost$`".to_string());
         };
         let delta = self.parse_loyalty_cost(raw_cost)?;
-        let effects = format!("&[{}]", spec.chain.effects.join(", "));
+        let effects = format!("&[{only_if}{}]", spec.chain.effects.join(", "));
         let targets = self.resolve_spec_target_suffix(spec)?;
         let second_targets = Self::second_target_req_expr(&spec.chain)
             .map_or_default(|req| format!(", second_targets = Some({req})"));
@@ -2752,6 +2750,7 @@ impl Tx<'_> {
             "Count$LifeYouLostThisTurn" | "PlayerCountPropertyYou$LifeLostThisTurn" => {
                 "Amount::LifeLostThisTurn(PlayerRel::You)"
             }
+            "Count$YourStartingLibrarySize" => "Amount::StartingDeckSize(PlayerRel::You)",
             "PlayerCountPropertyYou$SacrificedThisTurn Permanent"
             | "Count$SacrificedThisTurn Permanent" => {
                 "Amount::PermanentsSacrificedThisTurn { who: PlayerRel::You, filter: &Filter::Any }"

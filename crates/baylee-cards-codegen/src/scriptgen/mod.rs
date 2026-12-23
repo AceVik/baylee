@@ -73,6 +73,7 @@ mod kicker;
 mod lane_faults;
 mod lane_filter;
 mod lane_filters;
+mod lane_mixed2;
 mod lane_static;
 mod lane_static_rules;
 mod lane_targets;
@@ -590,6 +591,7 @@ struct ScriptFlags {
     has_flash: bool,
     has_delve: bool,
     has_linked_named_card: bool,
+    static_reads_exiled_with: bool,
     is_split_front: bool,
     is_double_faced_front: bool,
 }
@@ -653,6 +655,9 @@ struct Tx<'a> {
     /// `NamedCard`: a static, a printed trigger, or a trigger another ability
     /// registers (Medomai's Prophecy). The source then keeps the name.
     has_linked_named_card: bool,
+    /// Whether a static ability of this card speaks of the cards exiled with
+    /// it, so the line that exiles them links them.
+    static_reads_exiled_with: bool,
     /// Whether the activated ability being read sacrifices `CARDNAME` in its cost.
     cost_sacrifices_self: bool,
     /// Whether the activated ability being read sacrifices another object in its cost.
@@ -756,6 +761,13 @@ struct Tx<'a> {
     /// `Card.Self+kicked <1|2>` on a dual-kicker permanent, carrying the
     /// remapped 0-based Oracle kicker index for `Condition::KickedWith`.
     trigger_self_etb_kicked_with: Option<u8>,
+    /// The `SVar` an effect line repeats as its condition although the trigger
+    /// already asks it (`lane_mixed2_outgrown_entry`).
+    outgrown_check: Option<String>,
+    /// The switch with which the card remembers that something happened "for the
+    /// first time each turn", when a trigger of this reader asks that by itself
+    /// (`lane_mixed2_find_switch`).
+    first_time_switch: Option<String>,
     /// Set by `spell_cast_trigger` when a zoneless self-cast trigger carries an
     /// inline cast predicate (`+kicked`, `+wasCastFromYourHandByYou`,
     /// `+!wasCastFromExile`) alongside `Trigger::SpellCast(&Filter::This)`.
@@ -972,6 +984,9 @@ impl<'a> Tx<'a> {
                 .iter()
                 .any(|(k, s)| matches!(k, 'S' | 'T') && s.contains("NamedCard"))
                 || names::a_later_trigger_reads_the_name(script),
+            static_reads_exiled_with: script.rules.iter().any(|(k, s)| {
+                *k == 'S' && s.contains("ExiledWithSource") && s.contains("MayPlay$")
+            }),
             is_split_front: script.alternate_mode.as_deref() == Some("Split"),
             is_double_faced_front: script.alternate_mode.as_deref() == Some("DoubleFaced"),
         }
@@ -1006,6 +1021,7 @@ impl<'a> Tx<'a> {
             has_resolution_chosen_color: false,
             has_resolution_chosen_name: false,
             has_linked_named_card: f.has_linked_named_card,
+            static_reads_exiled_with: f.static_reads_exiled_with,
             cost_sacrifices_self: false,
             cost_sacrifices_other: false,
             cost_discards_single_for_cost: false,
@@ -1053,6 +1069,8 @@ impl<'a> Tx<'a> {
             trigger_blocks_creature: false,
             trigger_self_etb_kicked: false,
             trigger_self_etb_kicked_with: None,
+            outgrown_check: None,
+            first_time_switch: None,
             trigger_self_spell_cond: None,
             in_granted_trigger: false,
             on_printed_trigger: false,
@@ -1401,6 +1419,13 @@ pub(super) fn finalize_two_face_bodies(
         {
             return Some("Room split card with incompatible split/DFC mechanic".to_string());
         }
+    }
+    // "(Cast only from your graveyard. Then exile it.)" is what aftermath says.
+    if mode == "Vengeance" {
+        if front.aftermath || back.aftermath {
+            return Some("`Aftermath` beside a Vengeance face".to_string());
+        }
+        back.aftermath = true;
     }
     if back.copies.is_some() {
         return Some("a number of copies printed on a card's second face".to_string());

@@ -3573,6 +3573,7 @@ impl Tx<'_> {
             return Some(fx);
         }
         match mode {
+            "Panharmonicon" => self.lane_mixed2_triggers_again(st, subject, duration),
             "CantBlockBy" => self.effect_cant_block_by(st, subject, duration),
             "MustAttack" => {
                 if let Some(az) = st.peek("AffectedZone")
@@ -6876,11 +6877,13 @@ impl Tx<'_> {
     }
 
     pub(super) fn has_linked_exile_reader(&self) -> bool {
-        self.svars.values().any(|s| {
-            s.contains("Defined$ ExiledWith")
-                || s.contains(".ExiledWithSource")
-                || s.contains("+ExiledWithSource")
-        }) || self.oracle.to_ascii_lowercase().contains("exiled with ")
+        self.static_reads_exiled_with
+            || self.svars.values().any(|s| {
+                s.contains("Defined$ ExiledWith")
+                    || s.contains(".ExiledWithSource")
+                    || s.contains("+ExiledWithSource")
+            })
+            || self.oracle.to_ascii_lowercase().contains("exiled with ")
     }
 
     /// Whether every line that reads this card's linked exile is the plain

@@ -582,6 +582,9 @@ fn filter_reaches_other_zones(filter: &Filter) -> bool {
         Filter::ByGift { ordinary, promised } => {
             filter_reaches_other_zones(ordinary) || filter_reaches_other_zones(promised)
         }
+        Filter::ByOptionalCost { ordinary, paid } => {
+            filter_reaches_other_zones(ordinary) || filter_reaches_other_zones(paid)
+        }
         Filter::Not(inner) | Filter::AttachedTo(inner) | Filter::HasAttached(inner) => {
             filter_reaches_other_zones(inner)
         }
@@ -698,6 +701,13 @@ fn matches_at(
         Filter::ByGift { ordinary, promised } => {
             return any_of(
                 [ordinary, promised]
+                    .into_iter()
+                    .map(|part| matches_at(view, object, part, walk.deeper())),
+            );
+        }
+        Filter::ByOptionalCost { ordinary, paid } => {
+            return any_of(
+                [ordinary, paid]
                     .into_iter()
                     .map(|part| matches_at(view, object, part, walk.deeper())),
             );
@@ -943,6 +953,10 @@ fn matches_at(
         | Filter::Solved
         | Filter::PutIntoGraveyardThisTurn
         | Filter::SurveilledByYouThisTurn
+        | Filter::YouPutCounterOnThisTurn(_)
+        | Filter::BasePower(..)
+        | Filter::BaseToughness(..)
+        | Filter::PowerAgainstBase(_)
         | Filter::ControlledByYourTeam
         | Filter::ControlledByPlayerWhoChoseMode(_)
         | Filter::CreatedBySource
@@ -970,6 +984,10 @@ fn matches_at(
         | Filter::DoubleFaced
         | Filter::CanTransform
         | Filter::Flipped
+        // A triggered ability on the stack names no source incarnation a
+        // filter could be held against.
+        | Filter::AbilityFrom(_)
+        | Filter::TriggeredAbilityFrom(_)
         | Filter::HasRampage
         | Filter::HasToxic
         | Filter::HasCumulativeUpkeep
@@ -1093,6 +1111,14 @@ fn matches_at(
         Filter::ToughnessEqualsAmount(amt) => {
             let target = eval_amount_at(view, amt, walk.deeper())?;
             object.toughness.is_some_and(|t| i32::from(t) == target)
+        }
+        Filter::ToughnessAtMostAmount(amt) => {
+            let max = eval_amount_at(view, amt, depth + 1)?;
+            object.toughness.is_some_and(|t| i32::from(t) <= max)
+        }
+        Filter::ToughnessAtLeastAmount(amt) => {
+            let min = eval_amount_at(view, amt, depth + 1)?;
+            object.toughness.is_some_and(|t| i32::from(t) >= min)
         }
         Filter::ControlledBy(rel) => player_rel_matches(view, object.controller, *rel)?,
         Filter::OwnedBy(rel) => player_rel_matches(view, object.owner, *rel)?,

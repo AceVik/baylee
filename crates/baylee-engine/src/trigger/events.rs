@@ -182,6 +182,15 @@ pub(super) fn event_amount_for(
     {
         return Some(u32::from(new.saturating_sub(*old)));
     }
+    // COMPAT(rules_revision 6): below it the amount was the damage of the
+    // first of those creatures alone.
+    if let Trigger::OneOrMoreDealCombatDamageToPlayer(filter) = trigger
+        && state.rules_revision >= 6
+    {
+        return super::event_groups::matching_damage_total(
+            event, batch, state, you, context, filter,
+        );
+    }
     event_damage_of(trigger, event, batch)
 }
 
@@ -346,6 +355,14 @@ pub(super) fn event_player_for(
             baylee_core::ids::Defender::Battle(id) => state.last_known_controller(id),
             _ => None,
         });
+    }
+    if let (Trigger::SpellCastWithHelp(_), GameEvent::SpellCast { object, .. }) =
+        (trigger, &entry.event)
+    {
+        return state
+            .object(*object)
+            .and_then(|spell| spell.paid.as_ref())
+            .and_then(|paid| paid.helped_by);
     }
     event_player_of(&entry.event)
 }

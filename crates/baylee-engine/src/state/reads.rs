@@ -25,6 +25,7 @@ pub(crate) fn filter_reads_board_state(filter: &baylee_cards_dsl::Filter) -> boo
     match filter {
         Filter::EnteredThisTurn
         | Filter::SurveilledByYouThisTurn
+        | Filter::YouPutCounterOnThisTurn(_)
         | Filter::Tapped
         | Filter::Untapped
         | Filter::Attacking
@@ -65,6 +66,8 @@ pub(crate) fn filter_reads_board_state(filter: &baylee_cards_dsl::Filter) -> boo
         | Filter::PowerAtLeastAmount(_)
         | Filter::PowerEqualsAmount(_)
         | Filter::ToughnessEqualsAmount(_)
+        | Filter::ToughnessAtMostAmount(_)
+        | Filter::ToughnessAtLeastAmount(_)
         | Filter::CmcEqualsChosenNumber
         | Filter::PowerEqualsChosenNumber
         | Filter::ToughnessEqualsChosenNumber
@@ -112,7 +115,9 @@ fn filter_reads_reference_at(filter: &baylee_cards_dsl::Filter, depth: u8) -> bo
         | Filter::PowerAtMostAmount(amt)
         | Filter::PowerAtLeastAmount(amt)
         | Filter::PowerEqualsAmount(amt)
-        | Filter::ToughnessEqualsAmount(amt) => amount_reads_reference_at(amt, depth + 1),
+        | Filter::ToughnessEqualsAmount(amt)
+        | Filter::ToughnessAtMostAmount(amt)
+        | Filter::ToughnessAtLeastAmount(amt) => amount_reads_reference_at(amt, depth + 1),
         Filter::And(parts) | Filter::Or(parts) => {
             parts.iter().any(|f| filter_reads_reference_at(f, depth))
         }
@@ -468,7 +473,9 @@ fn filter_reads_crime(filter: &baylee_cards_dsl::Filter, depth: u8) -> bool {
         | Filter::PowerAtMostAmount(a)
         | Filter::PowerAtLeastAmount(a)
         | Filter::PowerEqualsAmount(a)
-        | Filter::ToughnessEqualsAmount(a) => amount_reads_crime_at(a, depth + 1),
+        | Filter::ToughnessEqualsAmount(a)
+        | Filter::ToughnessAtMostAmount(a)
+        | Filter::ToughnessAtLeastAmount(a) => amount_reads_crime_at(a, depth + 1),
         Filter::And(parts) | Filter::Or(parts) => {
             parts.iter().any(|f| filter_reads_crime(f, depth))
         }
@@ -774,7 +781,9 @@ fn filter_reads_expend(filter: &baylee_cards_dsl::Filter, depth: u8) -> bool {
         | Filter::PowerAtMostAmount(a)
         | Filter::PowerAtLeastAmount(a)
         | Filter::PowerEqualsAmount(a)
-        | Filter::ToughnessEqualsAmount(a) => amount_reads_expend_at(a, depth + 1),
+        | Filter::ToughnessEqualsAmount(a)
+        | Filter::ToughnessAtMostAmount(a)
+        | Filter::ToughnessAtLeastAmount(a) => amount_reads_expend_at(a, depth + 1),
         Filter::And(parts) | Filter::Or(parts) => {
             parts.iter().any(|f| filter_reads_expend(f, depth))
         }
@@ -1336,6 +1345,21 @@ pub(crate) fn card_reads_exiled_by(def: &CardDef) -> bool {
     )
 }
 
+/// Whether `def` asks for a base power or toughness (CR 208.4b).
+pub(crate) fn card_reads_base_pt(def: &CardDef) -> bool {
+    use baylee_cards_dsl::Filter;
+    card_reads_filter_or_modifier(
+        def,
+        &|filter| {
+            matches!(
+                filter,
+                Filter::BasePower(..) | Filter::BaseToughness(..) | Filter::PowerAgainstBase(_)
+            )
+        },
+        &|_| false,
+    )
+}
+
 /// Whether `def` reads per-turn cast spell logs (`SpellsCastMatchingThisTurn`
 /// or `DistinctCardTypesCastThisTurn`).
 pub(crate) fn card_reads_spells_cast_log(def: &CardDef) -> bool {
@@ -1349,7 +1373,8 @@ pub(crate) fn card_reads_spells_cast_log(def: &CardDef) -> bool {
 }
 
 /// Whether `def` reads per-turn who placed counters on a permanent
-/// (`Condition::CountersPlacedOnSourceThisTurn { by_you: true, .. }`).
+/// (`Condition::CountersPlacedOnSourceThisTurn { by_you: true, .. }`,
+/// `Filter::YouPutCounterOnThisTurn`).
 pub(crate) fn card_reads_counter_placers(def: &CardDef) -> bool {
     card_reads_pred(
         def,
@@ -1359,6 +1384,10 @@ pub(crate) fn card_reads_counter_placers(def: &CardDef) -> bool {
                 baylee_cards_dsl::Condition::CountersPlacedOnSourceThisTurn { by_you: true, .. }
             )
         },
+        &|_| false,
+    ) || card_reads_filter_or_modifier(
+        def,
+        &|filter| matches!(filter, baylee_cards_dsl::Filter::YouPutCounterOnThisTurn(_)),
         &|_| false,
     )
 }
@@ -1650,7 +1679,9 @@ fn filter_matches(
         | Filter::PowerAtMostAmount(a)
         | Filter::PowerAtLeastAmount(a)
         | Filter::PowerEqualsAmount(a)
-        | Filter::ToughnessEqualsAmount(a) => amt_matches(a, cond_pred, amt_pred, depth + 1),
+        | Filter::ToughnessEqualsAmount(a)
+        | Filter::ToughnessAtMostAmount(a)
+        | Filter::ToughnessAtLeastAmount(a) => amt_matches(a, cond_pred, amt_pred, depth + 1),
         Filter::And(parts) | Filter::Or(parts) => parts
             .iter()
             .any(|f| filter_matches(f, cond_pred, amt_pred, depth)),
@@ -2188,13 +2219,17 @@ fn filter_reads_cast_origin_zone(filter: &baylee_cards_dsl::Filter, depth: u8) -
         | Filter::ControllerControls(f)
         | Filter::SharesNameWithPermanent(f)
         | Filter::TargetsYouControl(f)
-        | Filter::ActivatedAbilityFrom(f) => filter_reads_cast_origin_zone(f, depth + 1),
+        | Filter::ActivatedAbilityFrom(f)
+        | Filter::AbilityFrom(f)
+        | Filter::TriggeredAbilityFrom(f) => filter_reads_cast_origin_zone(f, depth + 1),
         Filter::CmcAtMostAmount(a)
         | Filter::CmcEqualsAmount(a)
         | Filter::PowerAtMostAmount(a)
         | Filter::PowerAtLeastAmount(a)
         | Filter::PowerEqualsAmount(a)
-        | Filter::ToughnessEqualsAmount(a) => amt_reads_cast_origin_zone(a, depth + 1),
+        | Filter::ToughnessEqualsAmount(a)
+        | Filter::ToughnessAtMostAmount(a)
+        | Filter::ToughnessAtLeastAmount(a) => amt_reads_cast_origin_zone(a, depth + 1),
         _ => false,
     }
 }
@@ -2342,6 +2377,7 @@ fn trigger_reads_cast_origin_zone(trigger: &baylee_cards_dsl::Trigger) -> bool {
         | Trigger::DiesOrExiled(f)
         | Trigger::SpellCast(f)
         | Trigger::SpellCastUsingSourceMana(f)
+        | Trigger::SpellCastWithHelp(f)
         | Trigger::SpellCastOrCopied(f)
         | Trigger::NthSpellCast { filter: f, .. }
         | Trigger::ChangesZoneAll { filter: f, .. }
@@ -2434,6 +2470,7 @@ fn replacement_reads_cast_origin_zone(rule: &baylee_cards_dsl::ReplacementRule) 
     match rule {
         ReplacementRule::EnterTapped(f)
         | ReplacementRule::EnterUntapped(f)
+        | ReplacementRule::EntryTriggerSuppress(f)
         | ReplacementRule::EnterWithCountersFromSource { filter: f }
         | ReplacementRule::RedirectGraveyard { filter: f, .. }
         | ReplacementRule::ExileInsteadOfGraveyardWithRider { filter: f, .. }
@@ -2700,13 +2737,17 @@ fn filter_reads_fm(
         | Filter::FirstMatchingSpellThisTurn(f)
         | Filter::NthMatchingSpellThisTurn(_, f)
         | Filter::AttackingDefender(baylee_cards_dsl::DefenderIs::PlayerControlling(f, _))
-        | Filter::ActivatedAbilityFrom(f) => filter_reads_fm(f, filter_pred, depth + 1),
+        | Filter::ActivatedAbilityFrom(f)
+        | Filter::AbilityFrom(f)
+        | Filter::TriggeredAbilityFrom(f) => filter_reads_fm(f, filter_pred, depth + 1),
         Filter::CmcAtMostAmount(a)
         | Filter::CmcEqualsAmount(a)
         | Filter::PowerAtMostAmount(a)
         | Filter::PowerAtLeastAmount(a)
         | Filter::PowerEqualsAmount(a)
-        | Filter::ToughnessEqualsAmount(a) => amt_reads_fm(a, filter_pred, depth + 1),
+        | Filter::ToughnessEqualsAmount(a)
+        | Filter::ToughnessAtMostAmount(a)
+        | Filter::ToughnessAtLeastAmount(a) => amt_reads_fm(a, filter_pred, depth + 1),
         _ => false,
     }
 }
@@ -2876,6 +2917,7 @@ fn trigger_reads_fm(
         | Trigger::DiesOrExiled(f)
         | Trigger::SpellCast(f)
         | Trigger::SpellCastUsingSourceMana(f)
+        | Trigger::SpellCastWithHelp(f)
         | Trigger::SpellCastOrCopied(f)
         | Trigger::NthSpellCast { filter: f, .. }
         | Trigger::ChangesZoneAll { filter: f, .. }
@@ -3068,6 +3110,7 @@ fn replacement_reads_fm(
     match rule {
         ReplacementRule::EnterTapped(f)
         | ReplacementRule::EnterUntapped(f)
+        | ReplacementRule::EntryTriggerSuppress(f)
         | ReplacementRule::EnterWithCountersFromSource { filter: f } => {
             filter_reads_fm(f, filter_pred, 0)
         }
@@ -4555,4 +4598,56 @@ pub(super) fn card_reads_first_surveil_each_turn(def: &baylee_cards_dsl::CardDef
         .flat_map(|f| f.abilities.iter())
         .chain(def.abilities.iter())
         .any(ability_reads)
+}
+
+/// Whether `def` triggers on the first attack of a turn with some total power
+/// (`Trigger::FirstAttackWithTotalPower`), printed or granted.
+pub(crate) fn card_reads_attack_powers(def: &CardDef) -> bool {
+    card_has_trigger(def, |trigger| {
+        matches!(
+            trigger,
+            baylee_cards_dsl::Trigger::FirstAttackWithTotalPower(_)
+        )
+    })
+}
+
+/// Whether `def` triggers on a spell another player helped to pay for
+/// (`Trigger::SpellCastWithHelp`), printed or granted.
+pub(crate) fn card_reads_spell_helpers(def: &CardDef) -> bool {
+    card_has_trigger(def, |trigger| {
+        matches!(trigger, baylee_cards_dsl::Trigger::SpellCastWithHelp(_))
+    })
+}
+
+fn card_has_trigger(def: &CardDef, asked: fn(&baylee_cards_dsl::Trigger) -> bool) -> bool {
+    (0..def.faces.len().max(1)).any(|face| {
+        def.abilities_for_face(face)
+            .iter()
+            .any(|ability| ability_has_trigger(ability, asked, 0))
+    })
+}
+
+fn ability_has_trigger(
+    ability: &baylee_cards_dsl::AbilityDef,
+    asked: fn(&baylee_cards_dsl::Trigger) -> bool,
+    depth: u8,
+) -> bool {
+    use baylee_cards_dsl::{AbilityDef, Modifier};
+    if depth >= 8 {
+        return false;
+    }
+    match ability {
+        AbilityDef::Triggered { trigger, .. } | AbilityDef::ModalTriggered { trigger, .. } => {
+            asked(trigger)
+        }
+        AbilityDef::Static(rule) => match &rule.modifier {
+            Modifier::GrantTriggered { trigger, .. }
+            | Modifier::GrantTriggeredUpToOne { trigger, .. } => asked(trigger),
+            Modifier::GrantTriggeredDefinition(granted) => {
+                ability_has_trigger(granted, asked, depth + 1)
+            }
+            _ => false,
+        },
+        _ => false,
+    }
 }

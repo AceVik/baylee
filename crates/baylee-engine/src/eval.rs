@@ -361,6 +361,12 @@ pub(crate) fn matches_projected_with_choices(
         Filter::ActivatedAbilityFrom(filter) => {
             stack_filters::activated_source_matches(filter, state, obj, you, context)
         }
+        Filter::AbilityFrom(filter) => {
+            stack_filters::ability_source_matches(filter, state, obj, you, context)
+        }
+        Filter::TriggeredAbilityFrom(filter) => {
+            stack_filters::triggered_source_matches(filter, state, obj, you, context)
+        }
         Filter::TargetsPermanentYouControl => {
             let pre_stack_projection = state
                 .object(obj.id)
@@ -599,6 +605,14 @@ pub(crate) fn matches_projected_with_choices(
                     },
                     you,
                 ))
+        }
+        Filter::YouPutCounterOnThisTurn(kind) => {
+            state.per_turn.counter_placers.items.iter().any(|record| {
+                record.by == you
+                    && record.target.object == obj.id
+                    && record.target.version == obj.version
+                    && kind.is_none_or(|kind| kind == record.kind)
+            })
         }
         Filter::EnteredCurrentZoneThisTurn(from) => {
             state.per_turn.zone_changes.items.iter().any(|record| {
@@ -1203,6 +1217,20 @@ pub(crate) fn matches_projected_with_choices(
                 .any(|commander| obj_subs.intersects(commander.characteristics().subtypes))
         }
         Filter::HasKeyword(k) => chars.keywords.contains(*k),
+        Filter::ByOptionalCost { ordinary, paid } => {
+            // As with a gift: either while it is offered, one once it is cast.
+            match state.object(this).filter(|o| o.zone == Zone::Stack) {
+                Some(spell)
+                    if spell
+                        .riders
+                        .contains(&crate::object::Rider::OptionalCostPaid) =>
+                {
+                    matches(paid)
+                }
+                Some(_) => matches(ordinary),
+                None => matches(ordinary) || matches(paid),
+            }
+        }
         Filter::ByGift { ordinary, promised } => {
             // Offers see either possible announcement. On the stack the choice is fixed.
             if let Some(spell) = state.object(this).filter(|o| o.zone == Zone::Stack) {
@@ -1266,6 +1294,16 @@ pub(crate) fn matches_projected_with_choices(
         // greater" by default. The three neighbours above answer the same
         // way and for the same reason.
         Filter::PowerAtLeast(n) => chars.power.is_some_and(|p| p >= *n),
+        Filter::BasePower(cmp, n) => chars
+            .base_power()
+            .is_some_and(|p| cmp.holds_ordering(p.cmp(n))),
+        Filter::BaseToughness(cmp, n) => chars
+            .base_toughness()
+            .is_some_and(|t| cmp.holds_ordering(t.cmp(n))),
+        Filter::PowerAgainstBase(cmp) => chars
+            .power
+            .zip(chars.base_power())
+            .is_some_and(|(power, base)| cmp.holds_ordering(power.cmp(&base))),
         Filter::PowerAtMost(n) => chars.power.is_some_and(|p| p <= *n),
         Filter::PowerAtMostSourcePower => chars
             .power
@@ -1298,7 +1336,9 @@ pub(crate) fn matches_projected_with_choices(
         | Filter::PowerAtMostAmount(amt)
         | Filter::PowerAtLeastAmount(amt)
         | Filter::PowerEqualsAmount(amt)
-        | Filter::ToughnessEqualsAmount(amt) => {
+        | Filter::ToughnessEqualsAmount(amt)
+        | Filter::ToughnessAtMostAmount(amt)
+        | Filter::ToughnessAtLeastAmount(amt) => {
             let Some(_guard) = DynamicFilterDepthGuard::enter() else {
                 return false;
             };
@@ -1393,6 +1433,8 @@ pub(crate) fn match_dynamic_amount_filter(
         Filter::PowerAtLeastAmount(_) => chars.power.is_some_and(|p| i64::from(p) >= bound),
         Filter::PowerEqualsAmount(_) => chars.power.is_some_and(|p| i64::from(p) == bound),
         Filter::ToughnessEqualsAmount(_) => chars.toughness.is_some_and(|t| i64::from(t) == bound),
+        Filter::ToughnessAtMostAmount(_) => chars.toughness.is_some_and(|t| i64::from(t) <= bound),
+        Filter::ToughnessAtLeastAmount(_) => chars.toughness.is_some_and(|t| i64::from(t) >= bound),
         _ => unreachable!("only dynamic amount filters"),
     }
 }
@@ -1684,7 +1726,9 @@ fn reads_announced_x_at(filter: &Filter, depth: u8) -> bool {
         | Filter::PowerAtMostAmount(amt)
         | Filter::PowerAtLeastAmount(amt)
         | Filter::PowerEqualsAmount(amt)
-        | Filter::ToughnessEqualsAmount(amt) => amount_reads_announced_x(amt, depth + 1),
+        | Filter::ToughnessEqualsAmount(amt)
+        | Filter::ToughnessAtMostAmount(amt)
+        | Filter::ToughnessAtLeastAmount(amt) => amount_reads_announced_x(amt, depth + 1),
         Filter::And(parts) | Filter::Or(parts) => {
             parts.iter().any(|f| reads_announced_x_at(f, depth))
         }
@@ -1788,6 +1832,8 @@ pub(crate) fn matches_for_x(
         | Filter::PowerAtLeastAmount(amt)
         | Filter::PowerEqualsAmount(amt)
         | Filter::ToughnessEqualsAmount(amt)
+        | Filter::ToughnessAtMostAmount(amt)
+        | Filter::ToughnessAtLeastAmount(amt)
             if amount_reads_announced_x(amt, 0) =>
         {
             let chars = obj.characteristics();
@@ -1796,7 +1842,9 @@ pub(crate) fn matches_for_x(
                     Filter::PowerAtMostAmount(_)
                     | Filter::PowerAtLeastAmount(_)
                     | Filter::PowerEqualsAmount(_) => chars.power.is_some(),
-                    Filter::ToughnessEqualsAmount(_) => chars.toughness.is_some(),
+                    Filter::ToughnessEqualsAmount(_)
+                    | Filter::ToughnessAtMostAmount(_)
+                    | Filter::ToughnessAtLeastAmount(_) => chars.toughness.is_some(),
                     _ => true,
                 };
             };

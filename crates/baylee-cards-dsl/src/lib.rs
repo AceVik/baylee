@@ -183,7 +183,7 @@ pub use static_ability::{
     ReplacementRule, SpellCastMetric, StaticAbility, TargetCostCheck, TriggerCause,
     ZonePlayCastRider, ZonePlayGrant, ZonePlayManaSpending,
 };
-pub use static_rule::StaticRule;
+pub use static_rule::{StaticRule, TapPower, TapUse};
 
 /// A compiled card definition: zero-cost, `'static`, registry-resident.
 #[derive(Debug)]
@@ -389,8 +389,8 @@ impl CardDef {
     }
 
     /// Whether this is a double-faced card under CR 712.1 (transforming DFC,
-    /// modal DFC, or meld card). Split, Adventure, Omen, Flip, and Prepare
-    /// cards are single-faced physical cards.
+    /// modal DFC, or meld card). Split, Adventure, Omen, Vengeance, Flip, and
+    /// Prepare cards are single-faced physical cards.
     #[must_use]
     pub fn is_double_faced(&self) -> bool {
         self.is_meld_card()
@@ -399,6 +399,7 @@ impl CardDef {
                 && !self.is_flip_card()
                 && !self.is_omen_card()
                 && !self.faces[1].adventure
+                && !self.faces[1].aftermath
                 && !self.is_prepare_card())
     }
 
@@ -888,7 +889,8 @@ pub struct FaceDef {
     /// Jump-start (CR 702.133a): cast from owner's graveyard by discarding a card in addition to
     /// its other costs, and exile it instead of putting it anywhere else when leaving the stack.
     pub jump_start: bool,
-    /// Aftermath (CR 702.127a): this split-card half can only be cast from its owner's graveyard,
+    /// Aftermath (CR 702.127a), and the inset Vengeance spell of a creature card, which says the
+    /// same without the keyword: this half can only be cast from its owner's graveyard,
     /// and is exiled instead of put anywhere else when leaving the stack.
     pub aftermath: bool,
     /// Mutate cost to cast this creature spell merging with a non-Human creature you own (CR 702.140).

@@ -672,11 +672,18 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             ));
         }
         let Some(AbilityDef::Loyalty {
-            targets: wanted, ..
+            targets: wanted,
+            effects,
+            ..
         }) = self.activation_definition(source, ability_index)
         else {
             return Err(EngineError::IllegalAction("not a loyalty ability"));
         };
+        if !crate::resolve::lane_mixed2::activation_allowed(&self.state, player, source, effects) {
+            return Err(EngineError::IllegalAction(
+                "the ability cannot be activated now",
+            ));
+        }
         let old = self.state.object(source).map_or(0, |o| {
             o.counters.get(baylee_cards_dsl::CounterKind::Loyalty)
         });

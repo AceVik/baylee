@@ -191,7 +191,7 @@ fn ward_refuses_unsupported_and_composite_costs() {
         "K:Ward:Sac<1/CARDNAME>",
         "K:Ward:Sac<1/Creature.YouCtrl>",
         "K:Ward:2 Discard<1/Card>",
-        "K:Ward:Discard<1/Card>:2",
+        "K:Ward:Discard<2/Card>:2",
         "K:Ward:Waterbend<0>",
     ] {
         assert!(
@@ -571,7 +571,8 @@ fn extra_statics_panharmonicon_and_disable_triggers() {
              source_filter: &Filter::ControlledByOpponent, event: TriggerEventKind::EntersBattlefield })"
         ]
     );
-    assert!(refused(
+    // What entered decides: see `scriptgen/tests/lane_mixed2.rs`.
+    assert!(!refused(
         "Name:NarrowSuppress\nTypes:Artifact\n\
          S:Mode$ DisableTriggers | ValidCause$ Creature | \
          ValidMode$ ChangesZone,ChangesZoneAll | Destination$ Battlefield"
@@ -1403,15 +1404,16 @@ fn cant_attach_and_tap_power_value_statics() {
         ["static_ability!(Filter::This, Modifier::CrewSaddlePowerBonus(2))"]
     );
 
-    // Crew-only and toughness-based TapPowerValue stay refused.
+    // Another act than these, and another value than power or toughness, stay
+    // refused.
     assert!(refused(
-        "Name:CrewOnly\nTypes:Creature\nPT:1/1\n\
-         S:Mode$ TapPowerValue | ValidSA$ Activated.Crew+Vehicle | ValidCard$ Card.Self | Value$ 2"
+        "Name:TapsForMore\nTypes:Creature\nPT:1/1\n\
+         S:Mode$ TapPowerValue | ValidSA$ Activated.Outlast | ValidCard$ Card.Self | Value$ 2"
     ));
     assert!(refused(
-        "Name:ToughCrew\nTypes:Creature\nPT:0/6\n\
+        "Name:CostlyCrew\nTypes:Creature\nPT:0/6\n\
          S:Mode$ TapPowerValue | ValidSA$ Activated.Crew+Vehicle,Activated.Saddle+Mount | \
-         ValidCard$ Card.Self | Value$ Toughness"
+         ValidCard$ Card.Self | Value$ CardManaCost"
     ));
 }
 

@@ -431,6 +431,7 @@ fn reads_source(filter: &Filter) -> bool {
         | Filter::Untapped
         | Filter::EnteredThisTurn
         | Filter::SurveilledByYouThisTurn
+        | Filter::YouPutCounterOnThisTurn(_)
         | Filter::EnteredCurrentZoneThisTurn(_)
         | Filter::ExiledByYou
         | Filter::HasCounter(_)
@@ -446,6 +447,9 @@ fn reads_source(filter: &Filter) -> bool {
         | Filter::ToughnessAtMost(_)
         | Filter::ToughnessAtLeast(_)
         | Filter::PowerAtLeast(_)
+        | Filter::BasePower(..)
+        | Filter::BaseToughness(..)
+        | Filter::PowerAgainstBase(_)
         | Filter::PowerAtMost(_)
         | Filter::FaceDown
         | Filter::Monstrous

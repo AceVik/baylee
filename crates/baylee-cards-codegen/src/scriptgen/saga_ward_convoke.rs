@@ -311,8 +311,8 @@ impl Tx<'_> {
     /// `AbilityDef::Ward { mana }`).
     pub(super) fn ward_effect_expr(&mut self, rest: &str, allow_generic: bool) -> Option<String> {
         let rest = rest.trim();
-        if rest.contains(':') {
-            return self.deny(format!("ward `{rest}`"));
+        if let Some((first, second)) = rest.split_once(':') {
+            return self.lane_mixed2_ward_choice(first, second);
         }
         if let Some(effect) = super::lane_static::ward_mana_and_life(rest) {
             return Some(effect);
@@ -1091,10 +1091,17 @@ impl Tx<'_> {
         }
         let event = match p.take("ValidMode").as_deref() {
             Some("ChangesZone" | "ChangesZoneAll" | "ChangesZone,ChangesZoneAll") => {
-                if p.take("Destination").as_deref() != Some("Battlefield")
-                    || p.take("ValidCause").as_deref() != Some("Permanent")
-                {
+                if p.take("Destination").as_deref() != Some("Battlefield") {
                     return self.deny("static ability `S: Mode$ DisableTriggers`".to_string());
+                }
+                match p.take("ValidCause").as_deref() {
+                    Some("Permanent") => {}
+                    Some(cause) if p.exhausted() => {
+                        return self.lane_mixed2_silent_entries(cause);
+                    }
+                    _ => {
+                        return self.deny("static ability `S: Mode$ DisableTriggers`".to_string());
+                    }
                 }
                 "TriggerEventKind::EntersBattlefield"
             }

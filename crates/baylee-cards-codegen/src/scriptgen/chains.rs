@@ -95,6 +95,17 @@ impl Tx<'_> {
                 None
             };
         p.drop_prose();
+        if self.outgrown_check.is_some()
+            && p.peek("ConditionCheckSVar") == self.outgrown_check.as_deref()
+        {
+            p.take("ConditionCheckSVar");
+        }
+        if api != "Pump" && p.has("ConditionPresent2") {
+            return self.lane_mixed2_second_condition(spec, p, chain);
+        }
+        if Self::lane_mixed2_asks_cast_from_hand(&api, &p) {
+            return self.lane_mixed2_cast_from_hand_step(spec, p, chain);
+        }
         if let Some(whom) = self.lane_triggers2_take_attacked(&mut p) {
             chain.effects.push(whom);
         }
@@ -740,6 +751,13 @@ impl Tx<'_> {
             chain.effects.extend(effects);
             return Some(());
         }
+        if api == "RepeatEach"
+            && chain.target.is_none()
+            && let Some(effect) = self.lane_mixed2_each_exiles_all_but(&p)
+        {
+            chain.effects.push(effect);
+            return self.chain_sub_ability(sub, chain);
+        }
         if api == "RepeatEach" {
             if let Some(effect) = self.for_each_captured(&p, chain) {
                 chain.effects.push(effect);
@@ -806,6 +824,9 @@ impl Tx<'_> {
             && p.take("Expression").as_deref() == Some("0")
             && p.exhausted()
         {
+            return self.chain_sub_ability(sub, chain);
+        }
+        if api == "StoreSVar" && self.lane_mixed2_sets_switch(&p, "0") {
             return self.chain_sub_ability(sub, chain);
         }
         if api == "Vote" {
@@ -4481,6 +4502,7 @@ impl Tx<'_> {
                 "TargetSpec::SpellOrAbility({})",
                 ctrl.as_deref().unwrap_or("&Filter::Any")
             )),
+            (false, _, _) => self.lane_mixed2_ability_target(valid, ctrl, activated, triggered),
             _ => None,
         }
     }
@@ -8425,6 +8447,9 @@ impl Tx<'_> {
                     | "Triggered,Activated"
                     | "Activated.YouCtrl,Triggered.YouCtrl"
                     | "Triggered.YouCtrl,Activated.YouCtrl"
+                    | "Triggered"
+                    | "Triggered.YouCtrl"
+                    | "Activated.YouCtrl"
                     | "Spell,Activated,Triggered"
                     | "Activated,Triggered,Spell"
                     | "Spell,Triggered,Activated",
@@ -8498,7 +8523,10 @@ impl Tx<'_> {
                     | "Activated,Triggered"
                     | "Triggered,Activated"
                     | "Activated.YouCtrl,Triggered.YouCtrl"
-                    | "Triggered.YouCtrl,Activated.YouCtrl",
+                    | "Triggered.YouCtrl,Activated.YouCtrl"
+                    | "Triggered"
+                    | "Triggered.YouCtrl"
+                    | "Activated.YouCtrl",
                 ),
                 None,
             ) if targets_here

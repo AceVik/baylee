@@ -63,6 +63,9 @@ impl Tx<'_> {
     /// spellings cannot drift.
     #[allow(clippy::too_many_lines)]
     pub(super) fn spell_cast_trigger(&mut self, p: &mut Params, zoned: bool) -> Option<String> {
+        if zoned && p.peek("ValidSA") == Some("Spell.ManaSpentBy Player.Other") {
+            return self.lane_mixed2_helped_spell_trigger(p);
+        }
         // **An absent `TriggerZones$` is not the battlefield here.** Most
         // zoneless `SpellCast` lines write `ValidCard$ Card.Self` — "when you
         // cast this spell", which fires on the stack via
@@ -2199,6 +2202,9 @@ impl Tx<'_> {
 
     #[allow(clippy::too_many_lines)]
     fn attackers_declared_trigger(&mut self, p: &mut Params) -> Option<String> {
+        if let Some(least) = p.take("FirstTotalPower") {
+            return self.lane_mixed2_first_big_attack_trigger(&least, p);
+        }
         match p.take("Secondary").as_deref() {
             None | Some("True") => {}
             Some(other) => return self.deny(format!("`Secondary$ {other}`")),
@@ -3022,6 +3028,9 @@ impl Tx<'_> {
                 Some(other) => return self.deny(format!("`Secondary$ {other}`")),
             }
         }
+        if mode == "AttackersDeclared" {
+            self.lane_mixed2_first_big_attack(&mut p);
+        }
         let no_resolving_check = if mode == "Always" {
             false
         } else {
@@ -3065,6 +3074,10 @@ impl Tx<'_> {
                 }
             }
         }
+        self.outgrown_check = None;
+        let outgrown_cond = (mode == "ChangesZone")
+            .then(|| self.lane_mixed2_outgrown_entry(&mut p))
+            .flatten();
         // `(is_trigger_clause, condition_expr)` preserves exact existing clause
         // order when `NoResolvingCheck$` is absent, while cleanly partitioning
         // trigger-only clauses from genuine intervening-if clauses when
@@ -3148,6 +3161,9 @@ impl Tx<'_> {
             tagged_clauses.push((false, clause));
         }
         if let Some(clause) = self_etb_extra_cond {
+            tagged_clauses.push((false, clause.to_string()));
+        }
+        if let Some(clause) = outgrown_cond {
             tagged_clauses.push((false, clause.to_string()));
         }
         if let Some(clause) = werewolf_cond {

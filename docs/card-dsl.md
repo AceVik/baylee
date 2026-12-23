@@ -6563,3 +6563,43 @@ Sentences the reader learned with those cards (19.12.2026), each general and non
 - `Trigger::DamageAtOnce { source, to, combat, once }`: damage dealt at one time, which is all combat damage of a step (`CR 510.2`) or all that one instruction deals (`CR 120.3`). `to` is `DealtTo::{Anything, Player(rel), Permanent(filter)}`, `combat` is `Some(true)`, `Some(false)` ("noncombat damage") or `None`, and `once` is how often it triggers: `OncePer::Recipient` ("one or more Heroes you control deal damage to a player"), `OncePer::Time` ("one or more opponents are dealt noncombat damage") or `OncePer::Source` ("a source you control deals noncombat damage to one or more opponents"). `Amount::EventAmount` is all of that damage, the found objects are its sources ("tap those creatures": `RepeatEachObject { only_found: true, .. }`), `EventPlayer` is the player and `EventObject` the permanent dealt it, or with `OncePer::Source` the source.
 - `Trigger::PutIntoGraveyard { origin: Some(ZoneRef::NotBattlefield), .. }` is "from anywhere other than the battlefield"; the reader writes it for `Origin$ Library,Hand,Exile,Command,Stack`.
 - `modal_triggered!(TRIGGER, MODES, choose = &TriggerModes::exactly(Amount::Fixed(2)))`: a triggered ability that chooses several of its modes. The constructors are `exactly(n)` ("choose two"), `up_to(n)` ("choose up to one"; choosing none removes the ability from the stack, `CR 603.3c`) and `one_to(n)` ("choose one or more"); `optional: true` is "you may choose two". `max` is an `Amount` counted as the modes are chosen, so "choose one; if you have no cards in hand, one or more instead" is an `Amount::IfCondition`, and `Amount::X` the X of the spell that became the permanent (`CR 107.3m`). `different_players: true` is "each mode must target a different player". Only sets the ability can choose are offered: a mode without a legal target is in none, and where "choose two" finds one legal mode the ability is removed. Each mode asks for its own target, three in all at most; one dilemma is faced however many modes. The question is the one a modal spell asks (`Pending::ChooseCastMode` with `CastModeKind::Modes`; `Modes(0)` chooses none).
+- Filters about size: `ToughnessAtMostAmount` and `ToughnessAtLeastAmount`
+  compare with an amount, `BasePower(cmp, n)`, `BaseToughness(cmp, n)` and
+  `PowerAgainstBase(cmp)` with the base value (CR 208.4b: before +X/+Y effects,
+  counters and a switch). An object without the characteristic matches none of
+  them, so "with toughness less than" is `Not(ToughnessAtLeastAmount)` beside a
+  creature filter.
+- `Filter::AbilityFrom(&source)` is an activated or triggered ability on the
+  stack by its source, `Filter::TriggeredAbilityFrom(&source)` a triggered one
+  only. The source is read as it last existed (CR 113.7a); under `Filter::Any`
+  an ability without a source matches too.
+- `Filter::YouPutCounterOnThisTurn(kind)` is "that you've put a counter on this
+  turn": who put it counts, counters it entered with count, and the counter
+  need not be there any more.
+- `Modifier::EntryTriggerSuppress(&entering)` is "[these] entering don't cause
+  abilities to trigger" (*Torpor Orb*): what entered decides, not whose
+  ability it is. A "one or more" trigger leaves those members out. Dying is not
+  covered (*Hushbringer* needs the look back of CR 603.10a).
+- `StaticRule::TapsWithPower { uses, value }` is what a creature is worth when it
+  is tapped for its power: to crew, saddle or station, by its toughness, with N
+  more, or times N. `StaysWithoutLoyalty`, `NegativePowerDealsDamage` and
+  `TriggersAgain` are one rule of the game each.
+- `Effect::ActivateOnlyIf { condition }` stands first in a loyalty ability that
+  says "activate only if …" and does nothing as it resolves. Every other
+  activated ability has a field for its condition.
+- `Trigger::FirstAttackWithTotalPower(n)` counts every attack of the turn, also
+  those before its permanent was there: an earlier one with that power uses the
+  "first time" up.
+- `Trigger::SpellCastWithHelp(&spell)` is "if another player spent mana to cast
+  it" (assist); its event player is who helped. Assist itself may be granted
+  with `Modifier::AddKeyword` to a spell on the stack.
+- A target that an announced cost replaces is one filter with both
+  restrictions: `Filter::ByGift { ordinary, promised }` or
+  `Filter::ByOptionalCost { ordinary, paid }`, in `TargetSpec::Object`, `Spell`
+  or `CardInGraveyard`. The optional cost must have no mana part. Kicker uses
+  `FaceDef::kicked_targets` instead.
+- `Amount::StartingDeckSize(who)` counts the commander and not the sideboard.
+  `Effect::ExileAllButBottom { who, keep, face_down }` counts each library
+  alone. `CopyMod::AddCountersOfCopied` is an entry action, no copiable value.
+- An inset "Vengeance" spell on a creature card is a second face with
+  `aftermath = true` and `castable_from_hand = false`.

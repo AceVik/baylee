@@ -180,7 +180,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 .and_then(|o| o.card)
                 .and_then(|c| self.lookup.card(c.index))
                 .and_then(|d| d.faces.first())
-                .is_some_and(|f| f.keywords.contains(baylee_cards_dsl::KeywordSet::ASSIST))
+                .is_some_and(|f| casting::has_assist(&self.state, card, f, player, 0))
         };
         let assist_mana = check_assist
             && !own_mana

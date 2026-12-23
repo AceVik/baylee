@@ -419,6 +419,7 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::AttackWithAtLeast(_)
         | Trigger::AttackWithAtLeastMatching { .. }
         | Trigger::AttackWithExactly(_)
+        | Trigger::FirstAttackWithTotalPower(_)
         | Trigger::AttacksAndIsntBlocked(_)
         | Trigger::AttacksAlone(_)
         | Trigger::Exerted(_)
@@ -453,6 +454,7 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::DamageAtOnce { .. } => dst[5] = 0.7,
         Trigger::SpellCast(_)
         | Trigger::SpellCastUsingSourceMana(_)
+        | Trigger::SpellCastWithHelp(_)
         | Trigger::SpellCastOrCopied(_)
         | Trigger::CastThisWithMana(_)
         | Trigger::NthSpellCast { .. }

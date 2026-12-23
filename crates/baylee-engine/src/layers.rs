@@ -844,7 +844,9 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::PowerAtMostAmount(_)
         | Filter::PowerAtLeastAmount(_)
         | Filter::PowerEqualsAmount(_)
-        | Filter::ToughnessEqualsAmount(_) => true,
+        | Filter::ToughnessEqualsAmount(_)
+        | Filter::ToughnessAtMostAmount(_)
+        | Filter::ToughnessAtLeastAmount(_) => true,
         Filter::OfSourceChosenColor | Filter::ChosenColor => matches!(
             modifier,
             Modifier::AddColor(_) | Modifier::SetColor(_) | Modifier::BecomeCopyOf(_)
@@ -887,6 +889,9 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         Filter::ToughnessAtMost(_)
         | Filter::ToughnessAtLeast(_)
         | Filter::PowerAtLeast(_)
+        | Filter::BasePower(..)
+        | Filter::BaseToughness(..)
+        | Filter::PowerAgainstBase(_)
         | Filter::PowerAtMost(_)
         | Filter::PowerAtMostSourcePower
         | Filter::PowerLessThanSourcePower
@@ -972,7 +977,9 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::HasNonManaActivatedAbility => {
             matches!(layer, Layer::Ability | Layer::Type)
         }
-        Filter::ActivatedAbilityFrom(filter) => could_change_match(modifier, filter, layer),
+        Filter::ActivatedAbilityFrom(filter)
+        | Filter::AbilityFrom(filter)
+        | Filter::TriggeredAbilityFrom(filter) => could_change_match(modifier, filter, layer),
         Filter::TargetsPermanentYouControl => matches!(layer, Layer::Control),
         Filter::TargetsYouControl(filter) => {
             matches!(layer, Layer::Control) || could_change_match(modifier, filter, layer)
@@ -1015,6 +1022,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::EnteredThisTurn
         | Filter::PutIntoGraveyardThisTurn
         | Filter::SurveilledByYouThisTurn
+        | Filter::YouPutCounterOnThisTurn(_)
         | Filter::EnteredCurrentZoneThisTurn(_)
         | Filter::ExiledByYou
         | Filter::AttackedThisTurn
@@ -1056,6 +1064,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::CmcExactlyX
         | Filter::CmcAtMostColorsSpent
         | Filter::ByGift { .. }
+        | Filter::ByOptionalCost { .. }
         | Filter::CmcAtMostSnowManaSpent
         | Filter::SameManaValueAsSource
         | Filter::WarpedInExile

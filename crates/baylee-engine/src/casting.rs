@@ -24,6 +24,7 @@ mod escape;
 mod face_options;
 mod intrinsic;
 mod lands;
+mod lane_mixed2;
 mod library_top;
 pub(crate) use additional::{
     additional_card_enters_graveyard, additional_payment_capacity, additional_payment_capacity_for,
@@ -55,6 +56,7 @@ pub(crate) use escape::{
 pub(crate) use face_options::{optional_flash_cost_options, ordinary_face_kind};
 pub use intrinsic::*;
 pub use lands::*;
+pub(crate) use lane_mixed2::{announced_targets_reachable, by_optional_cost};
 pub use library_top::library_top_visible_to;
 pub(crate) use library_top::{
     library_top_life_open, library_top_life_options, library_top_life_value, library_top_spell_open,
@@ -84,7 +86,7 @@ pub use pricing::{
     ability_mana_spending, commander_tax, convoke_sources, delve_sources,
     effective_beam_me_up_cost, effective_blitz_cost, effective_foretell_cost,
     effective_madness_cost, effective_mayhem_cost, effective_miracle_cost, effective_warp_cost,
-    granted_foretell_reduce, granted_stack_alternatives, has_convoke, has_delve,
+    granted_foretell_reduce, granted_stack_alternatives, has_assist, has_convoke, has_delve,
     has_granted_madness, has_improvise, has_improvise_for, keyword_priced, keyword_priced_for,
     keyword_reduction, mana_cost_reduction, mana_is_wild, mana_spending, printed_reduction,
     reduction_amount, tap_colors, tap_colors_for, tap_to_pay_sources, tap_to_pay_sources_for,
@@ -1139,6 +1141,12 @@ pub(crate) fn requirement_is_reachable_for(
         )
     {
         return true;
+    }
+    if let Some(halves) = by_optional_cost(req.spec) {
+        return lane_mixed2::either_is_reachable(halves, state, player, card, face, |spec| {
+            let asked = baylee_cards_dsl::TargetReq { spec, ..req };
+            requirement_is_reachable_for(Some(asked), state, player, card, face, wall_only)
+        });
     }
     // **Both** readers, because the question a target menu asks is one
     // question over two lists. `Pending::ChooseTargets` carries `options` and

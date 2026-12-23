@@ -887,3 +887,38 @@ fn parity_and_suspension_are_read_and_unmarked_states_stay_unknown() {
         assert_eq!(matches(&view, &even, filter), None, "{filter:?}");
     }
 }
+
+#[test]
+fn a_toughness_bound_counts_what_the_board_shows() {
+    use baylee_cards_dsl::{Amount, ZoneSel};
+
+    static LANDS: Amount = Amount::CountOf {
+        filter: &Filter::YOUR_LAND,
+        zone: ZoneSel::Battlefield,
+    };
+    static AT_MOST: Filter = Filter::ToughnessAtMostAmount(&LANDS);
+    static LESS: Filter = Filter::Not(&Filter::ToughnessAtLeastAmount(&LANDS));
+    static OWN: Filter = Filter::ToughnessAtMostAmount(&Amount::SourceToughness);
+
+    let land = |id| {
+        let mut land = printed(id, 0, "Land", 1);
+        land.types = TypeSet::LAND;
+        land.power = None;
+        land.toughness = None;
+        land
+    };
+    let mut even = printed(3, 1, "Even", 2);
+    even.toughness = Some(2);
+    let mut high = printed(4, 1, "High", 3);
+    high.toughness = Some(3);
+    let view = ViewBuilder::new(2)
+        .with_battlefield(0, vec![land(1), land(2)])
+        .with_battlefield(1, vec![even.clone(), high.clone()])
+        .build();
+    assert_eq!(matches(&view, &even, &AT_MOST), Some(true));
+    assert_eq!(matches(&view, &even, &LESS), Some(false));
+    assert_eq!(matches(&view, &high, &AT_MOST), Some(false));
+    assert_eq!(matches(&view, &land(1), &AT_MOST), Some(false));
+    // Whose toughness that is, the filter alone does not say.
+    assert_eq!(matches(&view, &even, &OWN), None);
+}

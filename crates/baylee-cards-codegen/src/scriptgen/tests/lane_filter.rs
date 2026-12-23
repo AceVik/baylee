@@ -503,6 +503,7 @@ fn an_alternative_cost_for_exactly_one_attacker() {
         &line("EQ1", "exactly one creature"),
         &[
             "Condition::AmountCompare {",
+            "zone: ZoneSel::Battlefield",
             "op: AmountCmp::Equal, right: &Amount::Fixed(1)",
         ],
     );

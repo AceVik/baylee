@@ -56,6 +56,8 @@ impl GameState {
                     id: PlayerId::new(i as u8),
                     life: s.starting_life.unwrap_or(default_life),
                     starting_life: s.starting_life.unwrap_or(default_life),
+                    starting_deck: u32::try_from(s.deck.len() + s.commanders.len())
+                        .unwrap_or(u32::MAX),
                     poison: 0,
                     energy: 0,
                     speed: 0,
@@ -430,6 +432,7 @@ impl GameState {
             abilities_lost: None,
             front_mana_value: None,
             x_on_stack: 0,
+            base_pt: None,
         });
         Arc::make_mut(&mut self.bases)
             .bare
@@ -482,6 +485,7 @@ impl GameState {
             abilities_lost: None,
             front_mana_value: None,
             x_on_stack: 0,
+            base_pt: None,
         });
         Arc::make_mut(&mut self.bases)
             .tokens
@@ -552,6 +556,8 @@ impl GameState {
         self.per_turn.track_mana_types_spent.0 |= super::reads::card_reads_mana_types_spent(def);
         self.per_turn.track_cast_origin_zone.0 |= super::reads::card_reads_cast_origin_zone(def);
         self.per_turn.track_exilers.0 |= super::reads::card_reads_exiled_by(def);
+        self.per_turn.track_helpers.0 |= super::reads::card_reads_spell_helpers(def);
+        self.per_turn.track_base_pt.0 |= super::reads::card_reads_base_pt(def);
         self.per_turn.surveilled_cards.tracked |=
             super::reads::card_reads_surveilled_this_turn(def);
         self.per_turn.surveilled_seats.tracked |=
@@ -566,6 +572,7 @@ impl GameState {
         let reads_last_turn_attacked = super::reads::card_reads_last_turn_attacked(def);
         self.per_turn.opponents_attacked.tracked |=
             super::reads::card_reads_opponents_attacked(def) || reads_last_turn_attacked;
+        self.per_turn.attack_powers.tracked |= super::reads::card_reads_attack_powers(def);
         self.per_turn.activated_abilities_this_turn.tracked |=
             super::reads::card_reads_first_activated_each_turn(def);
         self.per_turn.targeted_this_turn.tracked |=
@@ -699,6 +706,8 @@ impl GameState {
         self.per_turn.track_mana_types_spent.0 |= super::reads::card_reads_mana_types_spent(def);
         self.per_turn.track_cast_origin_zone.0 |= super::reads::card_reads_cast_origin_zone(def);
         self.per_turn.track_exilers.0 |= super::reads::card_reads_exiled_by(def);
+        self.per_turn.track_helpers.0 |= super::reads::card_reads_spell_helpers(def);
+        self.per_turn.track_base_pt.0 |= super::reads::card_reads_base_pt(def);
         self.per_turn.surveilled_cards.tracked |=
             super::reads::card_reads_surveilled_this_turn(def);
         self.per_turn.surveilled_seats.tracked |=
@@ -713,6 +722,7 @@ impl GameState {
         let reads_last_turn_attacked = super::reads::card_reads_last_turn_attacked(def);
         self.per_turn.opponents_attacked.tracked |=
             super::reads::card_reads_opponents_attacked(def) || reads_last_turn_attacked;
+        self.per_turn.attack_powers.tracked |= super::reads::card_reads_attack_powers(def);
         self.per_turn.activated_abilities_this_turn.tracked |=
             super::reads::card_reads_first_activated_each_turn(def);
         self.per_turn.targeted_this_turn.tracked |=

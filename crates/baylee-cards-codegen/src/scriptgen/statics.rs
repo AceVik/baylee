@@ -377,6 +377,9 @@ impl Tx<'_> {
             let zone = p.take("AffectedZone").unwrap_or_default();
             return self.stack_continuous_static(p, effect_zone, &zone);
         }
+        if p.peek("AffectedZone") == Some("All") && (p.has("AddPower") || p.has("AddToughness")) {
+            return self.lane_mixed2_elsewhere_pt(p, effect_zone);
+        }
         if effect_zone != Some("ZoneRef::Graveyard")
             && p.peek("AffectedZone") == Some("All")
             && !p.has("MayPlay")
@@ -1516,6 +1519,7 @@ impl Tx<'_> {
                 }
                 match word {
                     "Convoke" => bits.push("KeywordSet::CONVOKE"),
+                    "Assist" => bits.push("KeywordSet::ASSIST"),
                     "Improvise" => bits.push("KeywordSet::IMPROVISE"),
                     "Delve" => bits.push("KeywordSet::DELVE"),
                     "Conspire" => bits.push("KeywordSet::CONSPIRE"),
@@ -6303,6 +6307,7 @@ impl Tx<'_> {
                 || a.contains("ExileMatchingWithSource")
                 || a.contains("ExileTopLinked")
                 || a.contains("RevealUntilFound::ExileLinked")
+                || a.contains("ChooseMove::ExileLinked")
                 || a.contains("Effect::ExileLinked")
                 || a.contains("Effect::exile_linked(")
                 || a.contains("link_to_source: true")
@@ -8665,7 +8670,7 @@ mod wave16b_tests {
         ));
         assert!(stack_statics.abilities[3].contains("Modifier::AddType(TypeSet::ENCHANTMENT)"));
 
-        for unsupported_kw in ["Flash", "Assist", "Replicate:3", "Emerge:CardManaCost"] {
+        for unsupported_kw in ["Flash", "Replicate:3", "Emerge:CardManaCost"] {
             assert!(
                 refused(&format!(
                     "Name:Unsupported Stack Grant\nManaCost:3 U\nTypes:Enchantment\n\

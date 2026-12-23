@@ -252,17 +252,17 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // declining a gift or promise one on their behalf.
         let mut needs_gift = false;
         if let Some(req) = self.printed_target_req(wizard)
-            && let TargetSpec::Object(baylee_cards_dsl::Filter::ByGift { ordinary, promised }) =
-                req.spec
+            && let Some(baylee_cards_dsl::Filter::ByGift { ordinary, promised }) =
+                req.spec.announced_filter()
         {
             if self
-                .wizard_target_options(wizard, &TargetSpec::Object(promised))
+                .wizard_target_options(wizard, &req.spec.refiltered(promised))
                 .is_empty()
             {
                 return None;
             }
             needs_gift = self
-                .wizard_target_options(wizard, &TargetSpec::Object(ordinary))
+                .wizard_target_options(wizard, &req.spec.refiltered(ordinary))
                 .is_empty();
         }
         // The same two answers for a number of targets the gift changes.
@@ -294,6 +294,15 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             prompt: YesNoPrompt::Gift { kind },
             source,
         })
+    }
+
+    /// Whether the spell has a target without its optional cost and with it,
+    /// where paying replaces the target (`Filter::ByOptionalCost`); `None` where
+    /// it does not (CR 601.2b, 601.2c).
+    pub(super) fn targets_by_optional_cost(&self, wizard: &CastWizard) -> Option<(bool, bool)> {
+        let (ordinary, paid) = casting::by_optional_cost(self.printed_target_req(wizard)?.spec)?;
+        let has = |spec| !self.wizard_target_options(wizard, &spec).is_empty();
+        Some((has(ordinary), has(paid)))
     }
 
     /// The squad question (`CR 702.157a`), or `None` when the face prints none

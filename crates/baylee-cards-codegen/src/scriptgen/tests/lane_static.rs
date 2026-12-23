@@ -499,7 +499,7 @@ fn a_ward_is_priced_in_mana_and_life_together() {
         ]
     );
     // Either price instead of both, and a part neither mana nor life.
-    for price in ["PayLife<2>:2", "2 Discard<1/Card>", "2 PayLife<X>"] {
+    for price in ["PayLife<X>:2", "2 Discard<1/Card>", "2 PayLife<X>"] {
         assert!(refused(&warlock(price)), "{price}");
     }
 }

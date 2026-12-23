@@ -1100,6 +1100,11 @@ impl GameState {
                 h.u8(record.defender.get());
             }
         }
+        // Lane mixed2: 680 to 699.
+        if self.per_turn.attack_powers.tracked && !self.per_turn.attack_powers.items.is_empty() {
+            h.u16(688);
+            self.per_turn.attack_powers.items.hash(h);
+        }
         if self.per_turn.activated_abilities_this_turn.tracked
             && !self.per_turn.activated_abilities_this_turn.items.is_empty()
         {
@@ -2037,6 +2042,11 @@ fn hash_object_situation(
         mana::riders(h, state, paid, position);
         paid.fixed_mana_cost.hash(h);
         paid.mana_spending.hash(h);
+        // Lane mixed2.
+        if let Some(helper) = paid.helped_by {
+            h.u16(690);
+            h.u8(helper.get());
+        }
     }
     // And which creature station tapped: its power is what the counters
     // will be.
@@ -2764,6 +2774,7 @@ fn hash_player(h: &mut Hasher, player: &Player) {
         life,
         // Preset-constant, like team: it cannot distinguish two game states.
         starting_life: _,
+        starting_deck: _,
         poison,
         energy,
         speed,
@@ -2876,6 +2887,7 @@ fn hash_characteristics(h: &mut Hasher, characteristics: &Characteristics) {
         abilities_lost,
         front_mana_value,
         x_on_stack,
+        base_pt,
     } = characteristics;
     name.hash(h);
     hash_mana_cost(h, mana_cost);
@@ -2899,6 +2911,10 @@ fn hash_characteristics(h: &mut Hasher, characteristics: &Characteristics) {
     abilities_lost.hash(h);
     front_mana_value.hash(h);
     x_on_stack.hash(h);
+    // Only where layers 7c and 7d moved them and a card asks.
+    if let Some(base) = base_pt {
+        (680_u16, base).hash(h);
+    }
 }
 
 /// What [`GameState::snapshot_hash`] last digested of each arena chunk: the
@@ -4195,6 +4211,55 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
             h.u8(*n);
             filter_hash(h, inner);
         }
+        // Lane mixed2: 680 to 699.
+        F::ToughnessAtMostAmount(amt) => {
+            h.u8(255);
+            h.u16(680);
+            hash_filter_amount(h, amt);
+        }
+        F::ToughnessAtLeastAmount(amt) => {
+            h.u8(255);
+            h.u16(681);
+            hash_filter_amount(h, amt);
+        }
+        F::AbilityFrom(filter) => {
+            h.u8(255);
+            h.u16(682);
+            filter_hash(h, filter);
+        }
+        F::TriggeredAbilityFrom(filter) => {
+            h.u8(255);
+            h.u16(683);
+            filter_hash(h, filter);
+        }
+        F::YouPutCounterOnThisTurn(kind) => {
+            h.u8(255);
+            h.u16(684);
+            kind.hash(h);
+        }
+        F::BasePower(cmp, n) => {
+            h.u8(255);
+            h.u16(685);
+            cmp.hash(h);
+            n.hash(h);
+        }
+        F::BaseToughness(cmp, n) => {
+            h.u8(255);
+            h.u16(686);
+            cmp.hash(h);
+            n.hash(h);
+        }
+        F::PowerAgainstBase(cmp) => {
+            h.u8(255);
+            h.u16(687);
+            cmp.hash(h);
+        }
+        F::ByOptionalCost { ordinary, paid } => {
+            h.u8(255);
+            h.u16(689);
+            filter_hash(h, ordinary);
+            filter_hash(h, paid);
+        }
     }
 }
 
@@ -4217,10 +4282,15 @@ fn filter_amount_depth_exceeds(filter: &baylee_cards_dsl::Filter, depth: u8) -> 
         | F::PowerAtMostAmount(amt)
         | F::PowerAtLeastAmount(amt)
         | F::PowerEqualsAmount(amt)
-        | F::ToughnessEqualsAmount(amt) => amount_filter_depth_exceeds(amt, depth + 1),
+        | F::ToughnessEqualsAmount(amt)
+        | F::ToughnessAtMostAmount(amt)
+        | F::ToughnessAtLeastAmount(amt) => amount_filter_depth_exceeds(amt, depth + 1),
         F::ByGift { ordinary, promised } => {
             filter_amount_depth_exceeds(ordinary, depth)
                 || filter_amount_depth_exceeds(promised, depth)
+        }
+        F::ByOptionalCost { ordinary, paid } => {
+            filter_amount_depth_exceeds(ordinary, depth) || filter_amount_depth_exceeds(paid, depth)
         }
         F::And(parts) | F::Or(parts) => parts
             .iter()
@@ -4238,7 +4308,9 @@ fn filter_amount_depth_exceeds(filter: &baylee_cards_dsl::Filter, depth: u8) -> 
         | F::TargetsYouControl(inner)
         | F::FirstMatchingSpellThisTurn(inner)
         | F::NthMatchingSpellThisTurn(_, inner)
-        | F::ActivatedAbilityFrom(inner) => filter_amount_depth_exceeds(inner, depth),
+        | F::ActivatedAbilityFrom(inner)
+        | F::AbilityFrom(inner)
+        | F::TriggeredAbilityFrom(inner) => filter_amount_depth_exceeds(inner, depth),
         _ => false,
     }
 }

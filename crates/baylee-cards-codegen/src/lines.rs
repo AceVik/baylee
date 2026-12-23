@@ -661,6 +661,7 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         T::CastThisWithMana(_)
         | T::SpellCast(_)
         | T::SpellCastUsingSourceMana(_)
+        | T::SpellCastWithHelp(_)
         | T::SpellCastOrCopied(_)
         | T::InstantCastAfterFirst { .. }
         | T::NthSpellCast { .. }
@@ -731,6 +732,7 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         | T::AttackWithAtLeast(_)
         | T::AttackWithAtLeastMatching { .. }
         | T::AttackWithExactly(_)
+        | T::FirstAttackWithTotalPower(_)
         | T::AttackersDeclaredAtTarget { .. }
         | T::AttackersDeclaredAgainst { .. } => &["attack"],
         T::AttacksAlone(_) => &["exalted", "attacks alone"],
@@ -942,6 +944,7 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::CountersPutTogether { filter, .. }
         | Trigger::SpellCast(filter)
         | Trigger::SpellCastUsingSourceMana(filter)
+        | Trigger::SpellCastWithHelp(filter)
         | Trigger::SpellCastOrCopied(filter)
         | Trigger::Exerted(filter)
         | Trigger::Enlisted(filter)

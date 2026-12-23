@@ -478,6 +478,12 @@ pub struct PerTurn {
     /// Whether any card in this game reads `Filter::ExiledByYou` or
     /// `AltCastZones::ExiledByYou` (`Rider::ExiledBy`).
     pub track_exilers: PerTurnTrackedFlag,
+    /// Whether a card asks which other player spent mana on a spell
+    /// (`PaidRecord::helped_by`).
+    pub track_helpers: PerTurnTrackedFlag,
+    /// Whether a card asks for base power or toughness, so projections keep
+    /// them (`Characteristics::base_pt`).
+    pub track_base_pt: PerTurnTrackedFlag,
     /// Graveyard card incarnations put there while surveilling this turn,
     /// paired with the surveilling player (`Filter::SurveilledByYouThisTurn`).
     pub surveilled_cards: PerTurnTracked<(baylee_core::ids::DamageSourceRef, PlayerId)>,
@@ -502,6 +508,9 @@ pub struct PerTurn {
     /// Distinct `(attacker, defender)` pairs attacked directly this turn
     /// (`Amount::OpponentsAttackedThisTurn`).
     pub opponents_attacked: PerTurnTracked<OpponentAttackedRecord>,
+    /// The total power of each declaration of attackers this turn, by the player
+    /// whose creatures they were (`Trigger::FirstAttackWithTotalPower`).
+    pub attack_powers: PerTurnTracked<(PlayerId, i32)>,
     /// Activated abilities activated this turn (`Modifier::FirstActivatedAbilityEachTurnCostLess`).
     pub activated_abilities_this_turn: PerTurnTracked<ActivatedAbilityRecord>,
     /// Permanents targeted by spells or abilities this turn (`Trigger::BecomesTargetEx` `first_time_each_turn`).
@@ -1065,6 +1074,8 @@ impl PerTurn {
             track_mana_types_spent: PerTurnTrackedFlag::default(),
             track_cast_origin_zone: PerTurnTrackedFlag::default(),
             track_exilers: PerTurnTrackedFlag::default(),
+            track_helpers: PerTurnTrackedFlag::default(),
+            track_base_pt: PerTurnTrackedFlag::default(),
             surveilled_cards: PerTurnTracked::default(),
             surveilled_seats: PerTurnTracked::default(),
             cards_foretold: PerTurnTracked::default(),
@@ -1074,6 +1085,7 @@ impl PerTurn {
             track_last_combat_attacked: PerTurnTrackedFlag::default(),
             energy_removed: PerTurnTracked::default(),
             opponents_attacked: PerTurnTracked::default(),
+            attack_powers: PerTurnTracked::default(),
             activated_abilities_this_turn: PerTurnTracked::default(),
             targeted_this_turn: PerTurnTracked::default(),
             combat_phases: PerTurnCombatPhases::default(),
@@ -1258,6 +1270,7 @@ impl PerTurn {
         self.attacked_players.items.clear();
         self.energy_removed.items.clear();
         self.opponents_attacked.items.clear();
+        self.attack_powers.items.clear();
         self.activated_abilities_this_turn.items.clear();
         self.targeted_this_turn.items.clear();
         self.combat_phases.begun = 0;
@@ -1343,6 +1356,8 @@ impl PerTurn {
             track_mana_types_spent: _,
             track_cast_origin_zone: _,
             track_exilers: _,
+            track_helpers: _,
+            track_base_pt: _,
             surveilled_cards: _,
             surveilled_seats: _,
             cards_foretold: _,
@@ -1352,6 +1367,7 @@ impl PerTurn {
             track_last_combat_attacked: _,
             energy_removed: _,
             opponents_attacked: _,
+            attack_powers: _,
             activated_abilities_this_turn: _,
             targeted_this_turn: _,
             combat_phases: _,

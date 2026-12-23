@@ -880,6 +880,16 @@ pub(super) fn exec_immediate(
             private_library::hand_on_top(state, res, player, count)
         }
         Effect::ExileTop { who, count } => names::exile_top(state, res, who, count),
+        // Asked as the ability was activated.
+        Effect::ActivateOnlyIf { .. } => None,
+        Effect::ExileAllButBottom {
+            who,
+            keep,
+            face_down,
+        } => {
+            super::lane_mixed2::exile_all_but_bottom(state, res, who, keep, face_down);
+            None
+        }
         Effect::RevealUntilNamed {
             player,
             matched,

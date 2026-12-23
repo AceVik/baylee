@@ -602,6 +602,7 @@ impl HeuristicAgent {
             | Filter::CmcExactlyX
             | Filter::CmcAtMostColorsSpent
             | Filter::ByGift { .. }
+            | Filter::ByOptionalCost { .. }
         | Filter::CmcAtMostSnowManaSpent
             | Filter::SameManaValueAsSource
             | Filter::AttackingYou
@@ -612,6 +613,10 @@ impl HeuristicAgent {
             | Filter::Solved
             | Filter::PutIntoGraveyardThisTurn
             | Filter::SurveilledByYouThisTurn
+            | Filter::YouPutCounterOnThisTurn(_)
+            | Filter::BasePower(..)
+            | Filter::BaseToughness(..)
+            | Filter::PowerAgainstBase(_)
             | Filter::ControlledByYourTeam
             | Filter::ControlledByPlayerWhoChoseMode(_)
             | Filter::CreatedBySource
@@ -632,6 +637,8 @@ impl HeuristicAgent {
         | Filter::CanTransform
         | Filter::Flipped
         | Filter::ActivatedAbilityFrom(_)
+        | Filter::AbilityFrom(_)
+        | Filter::TriggeredAbilityFrom(_)
         | Filter::TargetsPermanentYouControl
         | Filter::TargetsYouControl(_)
         | Filter::HasRampage
@@ -682,6 +689,8 @@ impl HeuristicAgent {
         | Filter::PowerAtLeastAmount(_)
         | Filter::PowerEqualsAmount(_)
         | Filter::ToughnessEqualsAmount(_)
+        | Filter::ToughnessAtMostAmount(_)
+        | Filter::ToughnessAtLeastAmount(_)
         | Filter::CmcEqualsChosenNumber
         | Filter::PowerEqualsChosenNumber
         | Filter::ToughnessEqualsChosenNumber

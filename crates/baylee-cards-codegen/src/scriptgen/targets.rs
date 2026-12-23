@@ -1799,6 +1799,8 @@ impl Tx<'_> {
                     expr
                 } else if let Some(expr) = self.lane_filters_atom(other) {
                     expr
+                } else if let Some(expr) = self.lane_mixed2_atom(other) {
+                    expr
                 } else {
                     let (negated, name) = other
                         .strip_prefix("non")
@@ -2619,6 +2621,10 @@ impl Tx<'_> {
             // it on the stack). Not "each opponent", which is what the
             // hand-written cards had said (Rhystic Study).
             "TriggeredActivator" if trigger == Some("SpellCast") => "PlayerRel::EventPlayer",
+            // Whoever helped to pay for it (`lane_mixed2_helped_spell_trigger`).
+            "TriggeredSpellAbility>ManaSpender.Other" if trigger == Some("SpellCastWithHelp") => {
+                "PlayerRel::EventPlayer"
+            }
             // "That spell's controller": the spell is the event's object,
             // asked for its controller as the ability resolves, last known
             // if it has left the stack (CR 608.2h).

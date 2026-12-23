@@ -810,6 +810,12 @@ pub enum Amount {
     /// turn: "if you've scried or surveilled this turn", "if you cycled two or
     /// more cards this turn".
     TimesDoneThisTurn(super::PlayerRel, &'static [TurnDeed]),
+    // Lane mixed2.
+    /// Number of cards in the named player's starting deck (CR 103.2a): the deck
+    /// without its sideboard, and with the commander that is set aside from it
+    /// later (CR 702.139b, 903.6). A constant of the game.
+    StartingDeckSize(super::PlayerRel),
+    // End of lane mixed2.
 }
 
 /// The kinds of subtype [`Amount::SubtypesAmong`] counts (CR 205.3).

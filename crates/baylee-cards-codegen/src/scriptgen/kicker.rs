@@ -57,8 +57,9 @@ impl Tx<'_> {
         chain: &mut Chain,
     ) -> Option<Option<String>> {
         let gift = self.body.gift.is_some() && !self.has_single_kicker;
+        let paid = !gift && !self.has_single_kicker && self.lane_mixed2_replacing_cost();
         if !self.on_a_spell
-            || !(self.has_single_kicker || gift)
+            || !(self.has_single_kicker || gift || paid)
             || chain.target.is_some()
             || self.body.kicked_targets.is_some()
         {
@@ -75,6 +76,8 @@ impl Tx<'_> {
                     .strip_prefix("Count$PromisedGift.")?
                     .split_once('.')?;
                 Some((yes.parse().ok()?, no.parse().ok()?))
+            } else if paid {
+                self.lane_mixed2_paid_pair(var)
             } else {
                 self.kicked_pair(var)
             }
@@ -108,7 +111,7 @@ impl Tx<'_> {
             }
         }
         if let Some(cond) = cp.peek("Condition")
-            && (gift || cond != "Kicked")
+            && (gift || paid || cond != "Kicked")
         {
             return None;
         }
@@ -124,18 +127,8 @@ impl Tx<'_> {
         if !Self::same_target_domain(&spec1, &spec2) {
             return None;
         }
-        if gift {
-            let ordinary = spec1
-                .strip_prefix("TargetSpec::Object(")?
-                .strip_suffix(')')?;
-            let promised = spec2
-                .strip_prefix("TargetSpec::Object(")?
-                .strip_suffix(')')?;
-            let filter = self.body.filter_static(
-                "GIFT",
-                &format!("Filter::ByGift {{ ordinary: {ordinary}, promised: {promised} }}"),
-            );
-            chain.target = Some(format!("TargetSpec::Object(&{filter})"));
+        if gift || paid {
+            chain.target = Some(self.lane_mixed2_either_target(&spec1, &spec2, gift)?);
         } else {
             chain.target = Some(spec1);
             self.body.kicked_targets = Some(format!("Some(TargetReq::one({spec2}))"));

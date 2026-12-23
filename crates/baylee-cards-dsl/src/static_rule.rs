@@ -57,6 +57,52 @@ pub enum StaticRule {
     /// a beam me up cost.
     CantBeBeamedUp,
     // --- end of lane "statics" ---
+    // --- lane "mixed2" ---
+    /// "[These planeswalkers] aren't put into their owners' graveyards for
+    /// having 0 loyalty" (CR 704.5i).
+    StaysWithoutLoyalty,
+    /// "If its power is negative, it assigns combat damage as though its power
+    /// were positive" (CR 510.1a). Its power itself stays what it is.
+    NegativePowerDealsDamage,
+    /// "Crews Vehicles using its toughness rather than its power", "stations
+    /// Spacecraft as though its power were tripled": what this creature is
+    /// worth when it is tapped for its power (CR 702.122c, 702.171c, 702.184c).
+    TapsWithPower {
+        /// What it has to be tapped for.
+        uses: &'static [TapUse],
+        /// What it is worth then.
+        value: TapPower,
+    },
+    /// "If a triggered ability of that creature triggers, that ability triggers
+    /// an additional time" (CR 603.2d).
+    TriggersAgain,
+    // --- end of lane "mixed2" ---
+}
+
+/// A cost or an ability a creature is tapped for its power by.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum TapUse {
+    /// Crewing a Vehicle (CR 702.122a).
+    CrewVehicle,
+    /// Saddling a Mount (CR 702.171a).
+    SaddleMount,
+    /// Stationing any permanent (CR 702.184a).
+    Station,
+    /// Stationing a Spacecraft.
+    StationSpacecraft,
+}
+
+/// What a tapped creature counts for in place of its power.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum TapPower {
+    /// Its toughness, whatever was said about its power.
+    Toughness,
+    /// Its toughness while that is greater than its power.
+    ToughnessIfGreater,
+    /// Its power and this much more.
+    More(i16),
+    /// This many times its power.
+    Times(u8),
 }
 
 impl StaticRule {
@@ -73,6 +119,11 @@ impl StaticRule {
             Self::CantSearchLibraries { .. } => 5,
             Self::ActivatesAsThoughWithHaste => 6,
             Self::CantBeBeamedUp => 7,
+            // The lane "mixed2" starts at 32.
+            Self::StaysWithoutLoyalty => 32,
+            Self::NegativePowerDealsDamage => 33,
+            Self::TapsWithPower { .. } => 34,
+            Self::TriggersAgain => 35,
         }
     }
 
@@ -87,14 +138,18 @@ impl StaticRule {
             | Self::ExtraLandPlays { .. }
             | Self::CantSearchLibraries { .. }
             | Self::ActivatesAsThoughWithHaste
-            | Self::CantBeBeamedUp => None,
+            | Self::CantBeBeamedUp
+            | Self::StaysWithoutLoyalty
+            | Self::NegativePowerDealsDamage
+            | Self::TapsWithPower { .. }
+            | Self::TriggersAgain => None,
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::StaticRule;
+    use super::{StaticRule, TapPower};
     use crate::{Filter, PlayerRel};
 
     /// Two rules on one bit would let one card's ability turn on the search
@@ -115,6 +170,13 @@ mod tests {
             },
             StaticRule::ActivatesAsThoughWithHaste,
             StaticRule::CantBeBeamedUp,
+            StaticRule::StaysWithoutLoyalty,
+            StaticRule::NegativePowerDealsDamage,
+            StaticRule::TapsWithPower {
+                uses: &[],
+                value: TapPower::Toughness,
+            },
+            StaticRule::TriggersAgain,
         ];
         let all = rules.iter().fold(0u64, |seen, rule| {
             assert_eq!(seen & rule.bit(), 0, "{rule:?} shares its bit");

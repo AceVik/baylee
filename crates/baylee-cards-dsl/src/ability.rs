@@ -1908,6 +1908,18 @@ pub enum Trigger {
         /// What receives them.
         filter: &'static Filter,
     },
+    // Lane mixed2.
+    /// "Whenever you attack with creatures with total power [n] or greater for
+    /// the first time each turn" (*Desert Were-Worm*): once for the declaration
+    /// of attackers (CR 508.3a) whose creatures of this controller have that
+    /// total power as they attack, when none earlier this turn had.
+    FirstAttackWithTotalPower(u32),
+    /// "When you cast that spell, if another player spent mana to cast it"
+    /// (assist, CR 702.132a; *Yume, Chronicler of Valor*): a matching spell was
+    /// cast that another player than its caster spent mana on. That player is
+    /// the trigger's event player.
+    SpellCastWithHelp(&'static Filter),
+    // End of lane mixed2.
 }
 
 /// Who or what is dealt the damage of [`Trigger::DamageAtOnce`].
@@ -3127,6 +3139,13 @@ pub enum CopyMod {
     /// (CR 205.1a). Appended to preserve replay identities.
     SetSubtypes(&'static [baylee_core::ids::SubtypeId]),
     // --- end of lane "values" ---
+    // Lane mixed2.
+    /// "It enters with additional counters on it equal to the same number and
+    /// kinds of counters the copied permanent has on it" (*Dominion
+    /// Saboteur*). An entry action of the permanent that becomes the copy, so
+    /// no copiable value; a copied token takes none.
+    AddCountersOfCopied,
+    // End of lane mixed2.
 }
 
 /// How many modes a modal spell's caster chooses (CR 700.2): the count

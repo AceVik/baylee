@@ -31,6 +31,7 @@ mod draw_wish;
 mod fork;
 mod hash;
 mod hidden_exile;
+mod lane_mixed2;
 mod life_gain;
 mod lifetimes;
 pub use life_gain::PendingLifeGain;
@@ -183,6 +184,9 @@ pub struct Player {
     pub life: i32,
     /// Starting life total from the preset (CR 103.4), constant during the game.
     pub starting_life: i32,
+    /// Cards in the starting deck, commanders included (CR 103.2a, 702.139b),
+    /// constant during the game.
+    pub starting_deck: u32,
     /// Poison counters, likewise shared in Two-Headed Giant.
     pub poison: u16,
     /// Energy counters.

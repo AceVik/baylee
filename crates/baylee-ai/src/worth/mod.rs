@@ -3500,7 +3500,7 @@ impl HeuristicAgent {
                 kind: CounterKind::Charge,
                 amount: Amount::TappedPower,
             } if self.profile.plays(crate::AIProfile::STATION_ACTIVATION) => match subject {
-                Some(o) => self.station_charge_worth(view, o, count(Amount::TappedPower)?),
+                Some(o) => self.station_charge_worth(view, o, self.best_station_power(view, o)),
                 None => 0,
             },
             Effect::AddCounter { kind, amount } | Effect::PutCountersDivided { kind, amount } => {
@@ -3708,6 +3708,20 @@ impl HeuristicAgent {
             Effect::PutSourceOnTopOfLibrary => {
                 -(origin.object.map_or(0, |o| i64::from(o.mana_value)) * 60 + 60)
             }
+            Effect::ActivateOnlyIf { .. } => 0,
+            // An opponent with that few cards left has as many draws to live.
+            Effect::ExileAllButBottom { who, keep, .. } => self
+                .players(view, *who, aim)?
+                .into_iter()
+                .map(|p| {
+                    let lost = view
+                        .seat(p)
+                        .map_or(0, |s| s.library_count.saturating_sub(*keep));
+                    let worth =
+                        i64::from(lost) * 10 + if lost > 0 && *keep < 10 { 5_000 } else { 0 };
+                    if self.hostile(p, me) { worth } else { -worth }
+                })
+                .sum(),
             Effect::Mill { amount, target } => {
                 let n = count(*amount)?;
                 self.players(view, *target, aim)?
