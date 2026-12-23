@@ -1,0 +1,123 @@
+//! An opt-in Rust/PyTorch integration test. Only inputs of the accepted
+//! opening decision cross a local pipe. No game data is written to disk.
+use super::{EntityFrame, project, tests::bear_preset};
+use crate::matches::{Pilot, neural};
+use anyhow::{Context as _, Result, ensure};
+use baylee_core::ids::PlayerId;
+use baylee_driver::rowdump::{DumpRow, TensorData};
+use baylee_gamehost::Session;
+use baylee_train::features4::SourceKind4;
+use baylee_train::netplay4::capture::RowCapture4;
+use serde_json::{Value, json};
+use std::path::Path;
+use std::process::{Command, Stdio};
+
+fn fixture(root: &Path, digest: &str) -> Result<Value> {
+    let (plan, preset) = bear_preset();
+    let mut game = Session::new(&preset).context("opening game")?;
+    let seat = [PlayerId::new(0), PlayerId::new(1)]
+        .into_iter()
+        .find(|&s| game.view_for_with_announcement_context(s).is_some())
+        .context("opening seat")?;
+    game.set_fair_scouting(true);
+    game.discard_frames();
+    ensure!(game.take_over(seat), "opening seat unavailable");
+    ensure!(!game.needs_pump(), "opening seat does not have priority");
+    let drift = std::env::var("BAYLEE_TEST_CATALOG_DRIFT").as_deref() == Ok("1");
+    let Pilot::Net(mut net) = neural::load(&root.join("graphs"), drift)? else {
+        anyhow::bail!("expected a neural pilot");
+    };
+    let identity = net.model_identity();
+    ensure!(identity.encoder_version == 11 && identity.model_version == 5);
+    ensure!(identity.source_checkpoint_sha256.as_deref() == Some(digest));
+    ensure!(identity.depth_graph_sha256.get(&2) == Some(&identity.onnx_sha256));
+    net.init_game(&preset);
+    net.observe(&game.observe_view_with_announcement_context(seat))?;
+    let (pending, view) = game
+        .view_for_with_announcement_context(seat)
+        .context("opening question")?;
+    let (state, menu) = net.policy_encoding(&view, &pending, &[None, None]);
+    let frame = project(&plan, &view, &state);
+    let mut capture = RowCapture4::one_decision();
+    capture.set_context(0, seat.get());
+    ensure!(net.set_capture(Some(capture)).is_none());
+    let answer = net
+        .act_strict_raw(&view, &pending, &[None, None])
+        .map_err(|_| anyhow::anyhow!("strict opening decision failed"))?;
+    let captured = net.set_capture(None).context("missing capture")?;
+    ensure!(answer.provenance.source == SourceKind4::Net);
+    game.act_slice(seat, answer.action, 0)
+        .map_err(|_| anyhow::anyhow!("opening decision refused"))?;
+    let row = captured.into_decision()?;
+    ensure!(row.meta.k == 2 && row.meta.graph == 2 && row.meta.seat == seat.get());
+    ensure!(row.meta.candidates >= 2 && row.meta.candidates as usize == menu.candidates.len());
+    let actual = row
+        .tensor("entity_feat")
+        .and_then(|t| t.f32s())
+        .context("entity input")?;
+    ensure!(
+        actual.iter().eq(state.entity_feat.iter().flatten()),
+        "entity ordering differs"
+    );
+    let candidates = row
+        .tensor("cand_feat")
+        .and_then(|t| t.f32s())
+        .context("candidate input")?;
+    ensure!(
+        candidates
+            .iter()
+            .eq(menu.candidates.iter().flat_map(|c| &c.feat)),
+        "menu differs"
+    );
+    ensure!(
+        net.rule_refs_left_out() == 0,
+        "missing references in the tested decision"
+    );
+    payload(row, &frame)
+}
+
+fn payload(row: DumpRow, frame: &EntityFrame) -> Result<Value> {
+    let mut tensors = serde_json::Map::new();
+    for t in row.tensors {
+        let (dtype, data) = match t.data {
+            TensorData::F32(v) => ("f32", json!(v)),
+            TensorData::I64(v) => ("i64", json!(v)),
+            TensorData::Bool(v) => ("bool", json!(v)),
+        };
+        let tensor = json!({"dims": t.dims, "dtype": dtype, "data": data});
+        ensure!(tensors.insert(t.name, tensor).is_none(), "duplicate tensor");
+    }
+    Ok(json!({"schema": "deck_plan_frozen_v1", "tensors": tensors, "frame": frame}))
+}
+
+#[test]
+#[ignore = "requires a trusted local V5/E11 checkpoint, matching FP32 graphs and PyTorch"]
+fn frozen_deck_projection_on_an_accepted_decision() -> Result<()> {
+    let root = Path::new(&std::env::var("BAYLEE_DECK_FROZEN_ROOT")?).canonicalize()?;
+    let digest = std::env::var("BAYLEE_DECK_FROZEN_SHA256")?;
+    ensure!(baylee_train_ops::files::sha256(&root.join("net.pt"))? == digest);
+    let value = fixture(&root, &digest)?;
+    let trainer = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/trainer");
+    let python = if cfg!(windows) {
+        ".venv/Scripts/python.exe"
+    } else {
+        ".venv/bin/python"
+    };
+    let mut child = Command::new(trainer.join(python))
+        .current_dir(&trainer)
+        .env("BAYLEE_DECK_FROZEN_ROOT", &root)
+        .env("BAYLEE_DECK_FROZEN_SHA256", digest)
+        .args([
+            "-m",
+            "unittest",
+            "-v",
+            "test_deck_plan_frozen.FrozenDeckPlanTests.test_e11_frozen_policy",
+        ])
+        .stdin(Stdio::piped())
+        .spawn()?;
+    let sent = serde_json::to_writer(child.stdin.take().context("missing test pipe")?, &value);
+    let result = child.wait()?;
+    sent?;
+    ensure!(result.success(), "frozen PyTorch test failed");
+    Ok(())
+}

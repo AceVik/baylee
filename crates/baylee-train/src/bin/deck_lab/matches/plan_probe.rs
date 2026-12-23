@@ -8,6 +8,8 @@ use serde::Serialize;
 
 #[cfg(any(feature = "onnx", test))]
 mod alignment;
+#[cfg(all(test, feature = "onnx"))]
+mod frozen;
 #[cfg(feature = "onnx")]
 pub(super) use alignment::project;
 #[cfg(any(feature = "onnx", test))]
