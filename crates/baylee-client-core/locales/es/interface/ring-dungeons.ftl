@@ -1,6 +1,6 @@
-LogRingYou = El Anillo tienta a { $you_object }; portador del Anillo: { $bearer }
+LogRingYou = El Anillo te tienta a { $you_object }; portador del Anillo: { $bearer }
 LogRing = El Anillo tienta a { $player }; portador del Anillo: { $bearer }
-LogRingNoBearerYou = El Anillo tienta a { $you_object }
+LogRingNoBearerYou = El Anillo te tienta a { $you_object }
 LogRingNoBearer = El Anillo tienta a { $player }
 RingTitle = El Anillo · nivel { $level } de 4
 RingPlate = el Anillo, nivel { $level }

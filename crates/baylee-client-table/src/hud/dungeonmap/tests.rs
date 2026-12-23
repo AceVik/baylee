@@ -217,3 +217,67 @@ fn walking_a_map_goes_round() {
     assert_eq!(walk(Some(0), 7, false), Some(6));
     assert_eq!(walk(None, 0, true), None);
 }
+
+#[derive(Resource)]
+struct Changes(u8);
+
+/// A map opened to look goes away for this seat's own next question, whatever
+/// it is, and stays for a question sent again, for somebody else's and for
+/// one the standing orders have answered.
+#[test]
+fn an_open_map_makes_way_for_a_question_of_this_seats() {
+    use baylee_client_core::test_support::{ViewBuilder, token};
+    use baylee_core::types::TypeSet;
+    use baylee_engine::choice::{Pending, YesNoPrompt};
+    let asks = |player: u8| Pending::YesNo {
+        player: PlayerId::new(player),
+        prompt: YesNoPrompt::MayDo,
+        source: None,
+    };
+    let mut view = ViewBuilder::new(3).build();
+    let mut card = token(92, 2, "Undercity — Forge", 0, 0);
+    card.types = TypeSet::DUNGEON;
+    view.command[2] = vec![card];
+    let mut duel = crate::Duel::default();
+    duel.receive_view(view);
+    duel.receive_choice(asks(0));
+
+    let (mut app, fonts) = crate::face::testing::layout_app();
+    app.insert_resource(fonts)
+        .init_resource::<crate::settings::ClientSettings>()
+        .add_systems(Update, sheet::sync);
+    app.world_mut().spawn(crate::hud::HudRoot);
+    app.insert_resource(duel);
+    let stands = |app: &mut App, change: &dyn Fn(&mut crate::Duel)| {
+        change(&mut app.world_mut().resource_mut::<crate::Duel>());
+        app.update();
+        let mut sheets = app
+            .world_mut()
+            .query_filtered::<Entity, With<sheet::DungeonSheet>>();
+        let drawn = sheets.iter(app.world()).count() == 1;
+        let open = app.world().resource::<crate::Duel>().dungeons.open;
+        assert_eq!(drawn, open.is_some());
+        drawn
+    };
+    let look = |duel: &mut crate::Duel| duel.dungeons.open = Some(PlayerId::new(2));
+    app.update();
+    // At rest the sheet leaves the duel alone, whose readers run on a change.
+    app.add_systems(
+        PostUpdate,
+        |duel: Res<crate::Duel>, mut seen: ResMut<Changes>| seen.0 += u8::from(duel.is_changed()),
+    )
+    .insert_resource(Changes(0));
+    // A system's first run sees everything as changed.
+    app.update();
+    app.insert_resource(Changes(0));
+    app.update();
+    assert_eq!(app.world().resource::<Changes>().0, 0, "a table at rest");
+    assert!(stands(&mut app, &look), "opened over a standing question");
+    assert!(stands(&mut app, &|duel| duel.receive_choice(asks(0))));
+    assert!(stands(&mut app, &|duel| duel.receive_choice(asks(1))));
+    assert!(stands(&mut app, &|duel| {
+        duel.receive_choice(asks(0));
+        duel.interaction = None;
+    }));
+    assert!(!stands(&mut app, &|duel| duel.receive_choice(asks(0))));
+}

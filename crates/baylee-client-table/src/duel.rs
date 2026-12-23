@@ -1620,7 +1620,14 @@ impl Duel {
         }
         let combat_before = self.interaction.as_ref().is_some_and(my_combat_question);
         let asked_before = self.interaction.as_ref().map(Interaction::subject);
+        // An answer sent takes its question with it, so one that finds its
+        // own kind standing is that question sent again.
+        let again = self.interaction.as_ref().is_some_and(|before| {
+            before.is_mine()
+                && std::mem::discriminant(before.pending()) == std::mem::discriminant(&pending)
+        });
         let label_before = self.install_question(pending, note, seat);
+        self.dungeons.asked |= !again && self.is_my_turn_to_act();
         self.follow_the_decision(asked_before);
         self.cap_x();
         self.refresh_owed_plan();

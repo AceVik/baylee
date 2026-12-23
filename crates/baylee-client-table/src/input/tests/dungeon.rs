@@ -107,6 +107,47 @@ fn a_map_opened_to_look_is_read_and_shut_again() {
     assert!(duel.outbox().is_empty());
 }
 
+/// The map stands on the log's rung, so whatever stands before it has the
+/// keys first, through the table's whole keyboard system: a letter typed
+/// into the graveyard's filter is a letter, and a chooser's rows are walked.
+#[test]
+fn a_map_opened_to_look_takes_no_key_from_what_stands_before_it() {
+    use super::dialog_keys::{a_key, under_the_keyboard};
+    let d = || bevy::input::keyboard::Key::Character("d".into());
+    let mut duel = asking(&[]);
+    assert!(press_card(&mut duel, ObjectId::new(92, 0)));
+    duel.browser.open();
+    duel.browser.start_typing();
+    let (mut app, window) = under_the_keyboard(duel);
+    a_key(&mut app, window, KeyCode::KeyD, d(), Some("d"));
+    let mut duel = app.world_mut().resource_mut::<Duel>();
+    assert_eq!((duel.browser.filter(), duel.dungeons.read), ("d", None));
+    duel.browser.stop_typing();
+    a_key(&mut app, window, KeyCode::KeyD, d(), Some("d"));
+    let duel = app.world_mut().resource_mut::<Duel>().into_inner();
+    assert_eq!((duel.browser.filter(), duel.dungeons.read), ("d", Some(4)));
+    duel.ability_menu = Some(ObjectId::new(5, 0));
+    assert!(!key(duel, KeyCode::KeyD), "the ability sheet has the keys");
+    duel.ability_menu = None;
+    duel.granted_menu.open = true;
+    assert!(!key(duel, KeyCode::KeyD), "the granted actions have them");
+    duel.granted_menu.open = false;
+    assert!(key(duel, KeyCode::KeyD));
+}
+
+/// Both digits of a hurried "2, 2" reach a map folded to its pill: the first
+/// opens it, the second takes the room, and neither enters it.
+#[test]
+fn a_digit_on_a_folded_map_opens_it_and_takes_nothing() {
+    let mut duel = asking(&rooms());
+    duel.fold_decision();
+    assert!(press_answer(&mut duel, 1));
+    assert!(!duel.decision_fold.is_folded(duel.decision_seq()));
+    assert_eq!((chosen(&duel), duel.outbox().len()), (None, 0));
+    assert!(press_answer(&mut duel, 1));
+    assert_eq!((chosen(&duel), duel.outbox().len()), (Some(1), 0));
+}
+
 #[test]
 fn a_question_folded_away_opens_again_from_the_dungeons_card() {
     let mut duel = asking(&rooms());
