@@ -313,6 +313,8 @@ type Keep = fn(&str, &str) -> Result<(), Refused>;
 
 /// Everything offline play holds.
 pub(crate) struct Offline {
+    /// The LAN party this client hosts or joined. Dropping it leaves it.
+    pub(super) lan: Option<super::lan::party::Party>,
     /// Decks the player built here, plus the two the acceptance file carries.
     decks: Vec<StoredDeck>,
     room: Option<Room>,
@@ -339,6 +341,7 @@ impl Offline {
             decks: builtin_decks(),
             room: None,
             started: None,
+            lan: None,
             keep: None,
         }
     }
@@ -353,6 +356,7 @@ impl Offline {
             decks,
             room: None,
             started: None,
+            lan: None,
             keep: Some(crate::settings::store::keep_named),
         }
     }
@@ -390,6 +394,9 @@ impl Offline {
     /// `started` goes with the room rather than being left to be taken later:
     /// a preset for a table that no longer exists is a duel nobody asked for.
     pub(crate) fn close_table(&mut self) {
+        if let Some(party) = self.lan.as_mut() {
+            party.stood_up();
+        }
         self.room = None;
         self.started = None;
     }
@@ -439,6 +446,9 @@ impl Offline {
     /// account names.
     #[allow(clippy::too_many_lines)] // one arm per request, as `http::build`
     pub(crate) fn perform(&mut self, request: LobbyRequest, lang: Lang) -> LobbyEvent {
+        if let Some(event) = self.at_the_party(&request, lang) {
+            return event;
+        }
         match request {
             LobbyRequest::Library(request) => self.library(request, lang),
             LobbyRequest::ListDecks => {
@@ -649,6 +659,19 @@ impl Offline {
     }
 
     /// One stored deck by id.
+    /// A deck as a LAN party's host gets it, unless it is past what one takes.
+    pub(super) fn sent_deck(&self, id: &str) -> Option<baylee_party_client::room::SentDeck> {
+        let deck = self.deck(id)?;
+        let sent = baylee_party_client::room::SentDeck {
+            name: deck.name.clone(),
+            format: deck.format(),
+            cards: deck.cards.clone(),
+            sideboard: deck.sideboard.clone(),
+            commanders: deck.commanders.clone(),
+        };
+        sent.measured().is_ok().then_some(sent)
+    }
+
     fn deck(&self, id: &str) -> Option<&StoredDeck> {
         self.decks.iter().find(|d| d.id == id)
     }
@@ -1406,6 +1429,7 @@ impl Offline {
             decks: builtin_decks(),
             room: None,
             started: None,
+            lan: None,
             keep: None,
         }
     }
@@ -1704,6 +1728,7 @@ mod tests {
             decks: offline.decks.clone(),
             room: offline.room.clone(),
             started: None,
+            lan: None,
             keep: None,
         }
     }

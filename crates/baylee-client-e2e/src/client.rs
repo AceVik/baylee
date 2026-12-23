@@ -307,6 +307,12 @@ impl Client {
         Ok(client)
     }
 
+    /// Starts another client from the same program, its files under `name`
+    /// in this one's folder. It closes when it is dropped.
+    pub fn beside(&self, name: &str, launch: &Launch) -> Result<Self> {
+        Self::start(&self.binary, launch, &self.dir.join(name))
+    }
+
     /// The harness answers, or the client died trying.
     fn await_harness(&mut self) -> Result<()> {
         let deadline = Instant::now() + STARTUP;

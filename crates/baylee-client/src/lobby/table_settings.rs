@@ -43,12 +43,13 @@ pub(crate) fn over_table(state: Option<Res<LobbyState>>) -> bool {
     covers_the_table(state.as_deref())
 }
 
-/// Whether the settings cover the table now: the table's controls that
+/// Whether the settings, or the LAN party's sheet, cover the table now: the
+/// table's controls that
 /// stand above their root (the arrangement pill at `G_SWITCHER`, the peeks,
 /// a phone's hand tab) stand down while they do, or a press through them
 /// would answer the question standing under the screen.
 pub(crate) fn covers_the_table(state: Option<&LobbyState>) -> bool {
-    state.is_some_and(LobbyState::settings_over_table)
+    state.is_some_and(LobbyState::sheet_over_table)
 }
 
 /// The run condition of the lobby systems the settings screen needs: the

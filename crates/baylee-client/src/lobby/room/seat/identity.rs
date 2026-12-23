@@ -174,7 +174,7 @@ pub(super) fn draw(
             crate::lobby::ai_name(lang, seat.ai.as_deref().unwrap_or("steady")).to_string(),
             Some((Phrase::RoomHouseAi.text(lang).to_string(), tokens::MUTED)),
         )
-    } else if state.offline.is_some() && !seat.you && seat.kind == SeatKind::Human {
+    } else if crate::lobby::lan::alone(state) && !seat.you && seat.kind == SeatKind::Human {
         #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
         let status = state
             .offline
@@ -234,8 +234,8 @@ pub(super) fn draw(
         };
         (player, under)
     };
-    let mcp =
-        online_delegate || (state.offline.is_some() && !seat.you && seat.kind == SeatKind::Human);
+    let mcp = online_delegate
+        || (crate::lobby::lan::alone(state) && !seat.you && seat.kind == SeatKind::Human);
     let mut name = name;
     let mut profile_glyph = None;
     if mcp && let Some((glyph, profile_name)) = crate::hud::glyph::mcp_profile(&name) {

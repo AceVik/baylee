@@ -502,6 +502,9 @@ pub(super) fn keyboard(
 /// whether the keys are the layer's (nothing under it hears them); the
 /// Create-table sheet keeps its two fields typing.
 fn shell_layer_keys(codes: &ButtonInput<KeyCode>, state: &mut ResMut<LobbyState>) -> bool {
+    if super::lan::keys(codes, state) {
+        return true;
+    }
     let escape = codes.just_pressed(KeyCode::Escape);
     if state.menu.is_some() {
         if escape {

@@ -571,6 +571,18 @@ pub(super) fn poll(
     // validated, and the host for it runs here. Everything after this point
     // — the duel, its views, its questions — is the same code either way,
     // which is the whole reason `DuelHost` exists.
+    if let Some(seat) = (state.offline.as_mut())
+        .and_then(|offline| offline.lan.as_mut())
+        .and_then(super::lan::party::Party::sit_down)
+    {
+        state.connected = true;
+        commands.insert_resource(baylee_client_table::lan::host(seat));
+        if let Some(formats) = formats.as_mut() {
+            formats.write(baylee_client_table::OpeningFormat(None));
+        }
+        opens.write(DuelCommand::Open);
+        return;
+    }
     if handover.local {
         let keyboard = u8::try_from(handover.seat).unwrap_or_default();
         #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]

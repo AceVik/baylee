@@ -9,8 +9,9 @@ two differ, the types are right and this text is a fault.
 
 **State on 23.12.2026.** Built: the trust (`baylee-party-trust`), the messages
 (`baylee-party-wire`), the table's engine (`baylee-engine-table`), the party
-program (`baylee-party`) and a guest's connections (`baylee-party-guest`). Not
-built: the client's side and discovery.
+program (`baylee-party`), a guest's connections (`baylee-party-guest`), the
+client's side without its screen (`baylee-party-client`) and the screen
+(`docs/client-lobby.md` §"LAN party"). Not built: discovery.
 
 ## Who runs what
 

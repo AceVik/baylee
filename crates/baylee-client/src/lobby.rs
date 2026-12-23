@@ -339,6 +339,8 @@ pub struct LobbyState {
     #[cfg(any(test, feature = "dev-control"))]
     draft_fixture: Option<drafting::fixture::Pod>,
     planes: Option<planes::Practice>,
+    /// The LAN party's sheet (`lan`); the party itself is offline play's.
+    pub(crate) lan: lan::Desk,
     /// The Replays tab, and a replay being opened.
     pub(crate) replays: replays::ReplaysUi,
     pub(crate) challenges: challenges::Ui,
@@ -539,6 +541,14 @@ impl LobbyState {
     #[must_use]
     pub(crate) fn settings_over_table(&self) -> bool {
         self.settings_view.over_table && self.settings.is_open()
+    }
+
+    /// Whether one of the lobby's sheets stands over a table: the settings,
+    /// or the LAN party's when its host is needed. It has the pointer and the
+    /// keys while it does.
+    #[must_use]
+    pub(crate) fn sheet_over_table(&self) -> bool {
+        self.settings_over_table() || self.lan.over_table
     }
 
     /// Whether a section may be shown where the screen stands: over a
@@ -809,6 +819,7 @@ impl LobbyState {
             #[cfg(any(test, feature = "dev-control"))]
             draft_fixture: None,
             planes: None,
+            lan: lan::Desk::default(),
             replays: replays::ReplaysUi::default(),
             challenges: challenges::Ui::default(),
             #[cfg(not(target_arch = "wasm32"))]
@@ -1368,6 +1379,7 @@ mod hub;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod invites;
 mod keyboard;
+pub(crate) mod lan;
 mod languages;
 mod library_ui;
 #[cfg(not(target_arch = "wasm32"))]

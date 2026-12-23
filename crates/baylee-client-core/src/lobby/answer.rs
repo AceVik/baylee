@@ -454,6 +454,8 @@ impl Lobby {
             }
             LobbyEvent::Failed(why) => {
                 self.room_saving = false;
+                // Nothing opened, so the next seat is not that table's.
+                self.asked_for = None;
                 // A refused deletion leaves the session good: the refusal is
                 // the confirmation's, and the typed password goes with it.
                 if let Some(deletion) = self.deleting.as_mut().filter(|d| d.sent) {

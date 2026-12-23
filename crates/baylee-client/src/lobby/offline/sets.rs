@@ -37,7 +37,7 @@ impl Offline {
     /// What a chair brings when nobody chose: round-robin over what there
     /// is, so a four-seat table with two decks is two mirrors rather than
     /// four of one.
-    pub(super) fn own_deck(&self, at: usize) -> Option<String> {
+    pub(in crate::lobby) fn own_deck(&self, at: usize) -> Option<String> {
         self.decks
             .get(at % self.decks.len().max(1))
             .map(|deck| deck.id.clone())

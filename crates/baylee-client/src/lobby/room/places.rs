@@ -135,7 +135,7 @@ pub(super) fn bound(state: &LobbyState, s: &client_core::lobby::GameSeat) -> boo
             .as_ref()
             .is_some_and(client_core::lobby::hosted::HostedChair::standing)
         || state.llm.planned(s.seat).is_some()
-        || (state.offline.is_some() && s.kind == SeatKind::Human && !s.you)
+        || (crate::lobby::lan::alone(state) && s.kind == SeatKind::Human && !s.you)
 }
 
 fn custom(game: &GameSummary, i: u8) -> bool {

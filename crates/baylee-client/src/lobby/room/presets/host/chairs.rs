@@ -267,7 +267,7 @@ fn companion(
             if pair.is_none()
                 && (mcp::online::can_offer(state, game, seat)
                     && mcp::online::card(state, game, place).is_none()
-                    || state.offline.is_some() && seat.kind == SeatKind::Ai) =>
+                    || crate::lobby::lan::alone(state) && seat.kind == SeatKind::Ai) =>
         {
             (Phrase::RoomMcpPair.text(lang).into(), M::Pair(place))
         }

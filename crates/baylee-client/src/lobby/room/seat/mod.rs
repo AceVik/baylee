@@ -111,7 +111,7 @@ fn seat_card(
         .and_modify(|mut n| n.justify_content = JustifyContent::Center);
     if empty {
         // An open chair: the host may give it to the house or a model.
-        if game.yours && !lobby.offline() {
+        if game.yours && !crate::lobby::lan::alone(state) {
             let ai = parts::icon_button(
                 commands,
                 kit,
@@ -259,7 +259,7 @@ fn seat_card(
         || offer_online
         || (!chair.two_rows
             && game.yours
-            && state.offline.is_some()
+            && crate::lobby::lan::alone(state)
             && at != 0
             && !seat.you
             && seat.kind == SeatKind::Ai);
@@ -344,7 +344,7 @@ fn seat_card(
             anchor = Some((at, link, false));
         }
     }
-    if (game.yours && empty && !lobby.offline()) || pair_shortcut || proposal {
+    if (game.yours && empty && !crate::lobby::lan::alone(state)) || pair_shortcut || proposal {
         commands.entity(card).add_child(agents);
     } else {
         commands.entity(agents).despawn();

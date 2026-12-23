@@ -654,6 +654,9 @@ fn restart_keeps_the_seat(
     lobby: Option<&crate::LobbyState>,
 ) -> bool {
     use baylee_client_core::lobby::gateway_info::Probe;
+    if lobby.is_some_and(crate::lobby::lan::at_a_party) {
+        return false;
+    }
     if host.is_none_or(|host| matches!(host.0.link(), crate::host::LinkState::Local)) {
         return true;
     }

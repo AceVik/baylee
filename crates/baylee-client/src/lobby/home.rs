@@ -12,6 +12,7 @@ pub(super) mod again;
 pub(super) mod beam;
 mod book;
 mod facts;
+mod lan;
 mod light;
 mod paper;
 mod places;
@@ -262,6 +263,7 @@ pub(super) fn install(app: &mut App) {
                     words::write,
                     slips::write,
                     sheet::write,
+                    lan::write,
                     book::write,
                     places::lay,
                     places::draw_marks,
