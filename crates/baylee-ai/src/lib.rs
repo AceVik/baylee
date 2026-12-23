@@ -321,7 +321,7 @@ impl HeuristicAgent {
         let victim = self.pick_defender(view, &opponents);
         // Indexed once for the whole decision: every step below
         // looks creatures up by handle, one per creature.
-        let board = board::Board::new(view);
+        let board = board::Board::new(view).played_by(self.profile);
         let report = search::attackers_on(
             &board,
             squad,
@@ -563,7 +563,7 @@ impl HeuristicAgent {
                     self.work.nodes(self.profile.node_budget()),
                 );
                 self.work.spend(u64::from(nodes));
-                let board = board::Board::new(view);
+                let board = board::Board::new(view).played_by(self.profile);
                 combat::keep_bounds(&board, &blockers, &bounds, &mut pairs);
                 let demand_of = |b: ObjectId, a: ObjectId| -> u64 {
                     demands

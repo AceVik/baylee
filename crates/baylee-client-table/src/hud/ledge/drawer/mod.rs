@@ -45,6 +45,7 @@ mod cards;
 mod chooser;
 mod compact;
 mod damage;
+mod dungeon;
 pub(in crate::hud) mod place;
 mod review;
 mod targets;
@@ -195,6 +196,8 @@ pub struct DrawerRevision {
     /// The value of the number being chosen, when one is.
     number: Option<u32>,
     damage: Option<damage::Share>,
+    /// The map a dungeon's question is answered on, in place of rows.
+    map: Option<crate::hud::dungeonmap::Page>,
     review: Option<review::Review>,
     /// What has been typed into the creature-type filter, when it is open.
     /// `Some("")` is an open and empty box, which is not the same as no box.
@@ -284,6 +287,7 @@ impl DrawerRevision {
             && self.lines.len() <= 1
             && self.number.is_none()
             && self.damage.is_none()
+            && self.map.is_none()
             && self.review.is_none()
             && self.filter.is_none()
             && self.rows.is_empty()
@@ -297,6 +301,7 @@ impl DrawerRevision {
             && self.lines.is_empty()
             && self.number.is_none()
             && self.damage.is_none()
+            && self.map.is_none()
             && self.review.is_none()
             && self.filter.is_none()
             // Rows are drawn even when the list is empty *if* a filter is
@@ -402,7 +407,11 @@ pub fn sync_drawer(
     mut zooms: Query<(&mut DrawerZoom, &mut Node, Has<SheetPill>), Without<DrawerRoot>>,
     fonts: Res<UiFonts>,
     settings: Res<crate::settings::ClientSettings>,
-    (texts, prefs): (Res<crate::cardtext::CardTexts>, Res<crate::prefs::Prefs>),
+    (texts, prefs, sheets): (
+        Res<crate::cardtext::CardTexts>,
+        Res<crate::prefs::Prefs>,
+        Option<Res<UiSheets>>,
+    ),
     (mut textures, assets): (Option<ResMut<CardTextures>>, Option<Res<AssetServer>>),
     mut cloth: Option<ResMut<crate::frontal::Cloth>>,
     mut materials: Option<ResMut<Assets<crate::frontal::FrontalMaterial>>>,
@@ -415,15 +424,17 @@ pub fn sync_drawer(
         Option<Res<UiScale>>,
         Option<Res<crate::hud::scale::SafeEdges>>,
     ),
-    (syntax, input): (
-        Option<Res<DrawerSyntax>>,
-        Option<Res<crate::shellkit::InputClass>>,
-    ),
+    (syntax, input): (Option<Res<DrawerSyntax>>, crate::hud::ledge::InputNow),
     (layout, beside): (
         Option<Res<LedgeLayout>>,
         Option<ResMut<crate::hud::lostbanner::DrawerBeside>>,
     ),
-    mut retained: Local<(Option<u64>, ForecastCache, place::Memory)>,
+    mut retained: Local<(
+        Option<u64>,
+        ForecastCache,
+        place::Memory,
+        crate::hud::ledge::HeldInput,
+    )>,
 ) {
     let Ok((root, standing, mut node)) = root.single_mut() else {
         return;
@@ -436,7 +447,8 @@ pub fn sync_drawer(
         node.padding.bottom = px(rise);
     }
     let lang = Lang::of(&settings.lang);
-    let (last_art, cache, held) = &mut *retained;
+    let (last_art, cache, held, held_input) = &mut *retained;
+    let input = held_input.of(&input);
     let mut next = reading(&duel, lang, &texts, cache);
     let raw_syntax = syntax.is_some_and(|s| s.open);
     if let Some(naming) = next.naming.as_mut() {
@@ -450,9 +462,10 @@ pub fn sync_drawer(
             w,
             ui.as_deref(),
             safe.as_deref().copied().unwrap_or_default(),
-            input.as_deref().copied().unwrap_or_default(),
+            input,
             &duel,
         );
+        next.fit_the_map(crate::hud::scale::space(w, ui.as_deref()).x);
         if let Some(room) = &mut next.room {
             *room = (*room - rise).max(64.);
         }
@@ -486,11 +499,14 @@ pub fn sync_drawer(
     let open = asked != Asked::Nothing;
     let asking = match (open, one_row(asked, &next)) {
         (false, _) => place::Asking::Nothing,
+        (true, None) if next.map.is_some() => place::Asking::Map,
         (true, None) => place::Asking::Sheet,
         (true, Some(need)) => place::Asking::Row(need),
     };
     let clear = match windows.single() {
-        Ok(w) if ring && (open || !kids.is_empty()) => {
+        // A map is as wide as the window, and a duel's strip too stands where
+        // it would be.
+        Ok(w) if (ring || next.map.is_some()) && (open || !kids.is_empty()) => {
             let window = crate::hud::scale::space(w, ui.as_deref());
             let stood = held.stood();
             let clear = held.place(window, super::players::laid_out(&strips), foot, asking);
@@ -630,6 +646,9 @@ pub fn sync_drawer(
                     .and_modify(move |node| lip(node, lifted, false));
                 panel
             });
+            if revision.map.is_some() {
+                dungeon::back(&mut commands, panel);
+            }
             let body = cards::bounded_body(&mut commands, panel, &revision, reset_scroll);
             fill_panel(
                 &mut commands,
@@ -638,6 +657,7 @@ pub fn sync_drawer(
                 (&revision, &duel),
                 body,
                 picture,
+                sheets.as_deref(),
             );
             if pictures {
                 commands.run_system_cached(cards::load);
@@ -656,6 +676,7 @@ fn fill_panel(
     (revision, duel): (&DrawerRevision, &Duel),
     panel: Entity,
     picture: Option<Handle<Image>>,
+    sheets: Option<&UiSheets>,
 ) {
     let gestures = revision.gestures(commands, fonts, lang);
     if let Some(head) = revision.head.as_ref() {
@@ -720,6 +741,11 @@ fn fill_panel(
             TextLayout::justify(Justify::Center),
         ));
         crate::hud::add_child_if_alive(commands, panel, written);
+    }
+
+    if let Some(map) = &revision.map {
+        let page = map.spawn(commands, fonts, sheets, lang);
+        crate::hud::add_child_if_alive(commands, panel, page);
     }
 
     if let Some(share) = &revision.damage {
@@ -1193,6 +1219,12 @@ fn reading(
     // and a drawer that dropped one and kept the other would draw one question
     // in two different places depending on how it had arrived.
     let mut rows = choice_rows(duel, lang, texts, waiting);
+    let map = (!waiting && !elsewhere)
+        .then(|| dungeon::page(duel))
+        .flatten();
+    if map.is_some() {
+        rows.clear();
+    }
     let (quick, group) = type_reading(duel, lang, waiting, &mut rows);
     if !waiting && !elsewhere {
         target_reading(duel, lang, texts, head.is_some(), &mut lines, &mut rows);
@@ -1260,6 +1292,7 @@ fn reading(
         lines,
         number,
         damage,
+        map,
         review,
         filter,
         rows,

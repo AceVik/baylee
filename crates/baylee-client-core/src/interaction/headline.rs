@@ -217,6 +217,10 @@ impl Prompt {
                 Phrase::DiscardCards.fill_count(lang, usize::from(*count), &[])
             }
             Self::LegendRule => Phrase::LegendRule.text(lang).to_string(),
+            Self::ChooseCards {
+                reason: ChoicePrompt::ChooseRingBearer,
+                ..
+            } => Phrase::ChooseRingBearer.text(lang).to_string(),
             // How many creatures is not the question; their total power is.
             Self::ChooseCards {
                 reason: ChoicePrompt::CostTap,

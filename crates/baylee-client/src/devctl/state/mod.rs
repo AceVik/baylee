@@ -8,6 +8,7 @@ use super::*;
 mod adventure;
 mod cards;
 mod hits;
+mod journeys;
 use cards::cards_json;
 
 /// Where the table camera stands, read off its transform.
@@ -550,6 +551,8 @@ pub(super) struct Believed<'w, 's> {
     /// caller can see it is the same one from frame to frame, since a sheet
     /// torn down and stood up again is the reveal's flicker.
     reveal: RevealParts<'w, 's>,
+    /// The Ring's marks and the dungeon map standing.
+    journeys: journeys::Journeys<'w, 's>,
 }
 
 /// The reveal sheet's cards (their boxes) and the sheet (its entity).
@@ -1465,11 +1468,12 @@ pub(super) fn state_dump(believed: &Believed, window: Vec2) -> String {
          \"presentation\":{presentation},\"phase\":{phase},\"loading\":{loading},\"account\":{account},\"lobby_controls\":{lobby_controls},\"update_buttons\":{update_buttons},\"exits\":{exits},\"face_builds\":{face_builds},\
          \"adventure\":{adventure},\"ui_rebuilds\":{ui_rebuilds},\"shell_nodes\":{shell_nodes},\"ui_nodes\":{ui_nodes},\"desk_controls\":{desk_controls},\"report\":{report},\"chat\":{chat},\"draft\":{draft},\
          \"preview_border\":{preview_border},\
-         \"reveal\":{reveal},\"shell\":{shell},\"camera\":{camera},\"arrangement\":{arrangement},\"dial\":{dial},\"chips\":{chips},\"plates\":{plates},\"replay\":{replay},\"control\":{control},\"portraits\":{portraits}}}",
+         \"reveal\":{reveal},\"journeys\":{journeys},\"shell\":{shell},\"camera\":{camera},\"arrangement\":{arrangement},\"dial\":{dial},\"chips\":{chips},\"plates\":{plates},\"replay\":{replay},\"control\":{control},\"portraits\":{portraits}}}",
         portraits = portraits_json(believed),
         replay = replay_json(duel),
         control = control_json(duel, settings.map_or(Lang::En, |s| Lang::of(&s.lang))),
         reveal = reveal_json(believed, duel),
+        journeys = believed.journeys.json(duel, believed.ui()),
         shell = shell_keys_json(believed),
         camera = camera_json(believed, duel),
         dial = dial_json(believed),

@@ -87,7 +87,15 @@ fn phone_controls(duel: &Duel, size: UVec2) {
     let panel = spawn_panel(&mut commands, root, None);
     commands.entity(panel).insert(UiTransform::default());
     let body = cards::bounded_body(&mut commands, panel, &draft, true);
-    fill_panel(&mut commands, &fonts, Lang::De, (&draft, duel), body, None);
+    fill_panel(
+        &mut commands,
+        &fonts,
+        Lang::De,
+        (&draft, duel),
+        body,
+        None,
+        None,
+    );
     app.world_mut().flush();
     for _ in 0..3 {
         app.update();
@@ -172,6 +180,7 @@ fn filtering_a_retarget_uses_the_same_decision_guard_as_choosing_its_card() {
         Lang::De,
         (&draft, &duel),
         body,
+        None,
         None,
     );
     world.flush();

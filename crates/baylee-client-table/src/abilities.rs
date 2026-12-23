@@ -1142,10 +1142,41 @@ pub fn printed_words(
         let held = baylee_client_core::decision::known_cards(view).find(|c| c.id == object)?;
         crate::cardtext::sentence(texts, held.card.index, option.printed?)?
     };
-    Some(baylee_client_core::abilitysheet::cut(
-        blocks,
-        option.cost.as_deref().unwrap_or_default(),
-    ))
+    let mut cut =
+        baylee_client_core::abilitysheet::cut(blocks, option.cost.as_deref().unwrap_or_default());
+    if let Some(done) = done_already(view, object, option) {
+        let lang = texts.map_or(Lang::En, crate::cardtext::CardTexts::display_language);
+        cut.blocks
+            .push(TextBlock::Reminder(done.text(lang).to_string()));
+    }
+    Some(cut)
+}
+
+/// What to say under an ability that would only put on a mark the permanent has
+/// already: it can be activated again and paid for, and nothing happens
+/// (CR 701.37b, 701.64b).
+fn done_already(view: &PlayerView, object: ObjectId, option: &AbilityOption) -> Option<Phrase> {
+    use baylee_cards_dsl::Effect;
+    use baylee_view::PermanentMark;
+    let PlayerAction::ActivateAbility { ability_index, .. } = option.action else {
+        return None;
+    };
+    option.printed?;
+    let object = view.object(object)?;
+    let rules = object.rules?;
+    let (AbilityDef::Activated { effects, .. } | AbilityDef::ActivatedConditional { effects, .. }) =
+        baylee_cards::by_index(rules.card)?
+            .abilities_for_face(usize::from(rules.face))
+            .get(usize::try_from(ability_index).ok()?)?
+    else {
+        return None;
+    };
+    let (mark, done) = match effects {
+        [Effect::Monstrosity(_)] => (PermanentMark::Monstrous, Phrase::AlreadyMonstrous),
+        [Effect::HarnessSource] => (PermanentMark::Harnessed, Phrase::AlreadyHarnessed),
+        _ => return None,
+    };
+    object.marks.has(mark).then_some(done)
 }
 
 /// Which printed sentence a permanent's ability came from.

@@ -2732,6 +2732,63 @@ fn a_melded_permanent_is_not_called_a_token() {
     assert!(line.ends_with(" token"), "{line}");
 }
 
+/// The Ring is an emblem no card shows, so the seat's line says how often it
+/// tempted the player, who bears it and what the abilities in force do, for
+/// an opponent as for the seat itself; and the bearer's own line says so.
+#[test]
+fn the_ring_and_completed_dungeons_are_narrated_for_every_seat() {
+    let (mut view, log) = board();
+    let frodo = card(70, "Grizzly Bears");
+    let seat = |view: &mut PlayerView, player: PlayerId| {
+        view.seats.iter().position(|s| s.player == player).unwrap()
+    };
+    let (mine, theirs) = (seat(&mut view, ME), seat(&mut view, THEM));
+    view.seats[mine].ring_temptations = 2;
+    view.seats[mine].ring_bearer = Some(frodo.id);
+    view.seats[theirs].ring_temptations = 5;
+    view.seats[theirs].dungeons_completed = 1;
+    view.battlefield.push(frodo);
+    let request = request(
+        view,
+        Pending::Priority {
+            player: ME,
+            legal: Box::new(baylee_engine::choice::LegalActions {
+                can_pass: true,
+                ..Default::default()
+            }),
+        },
+        log,
+    );
+    let text = Narrator::new(&request.context)
+        .wake(&request, &[], None)
+        .text;
+    let line = |start: &str| {
+        text.lines()
+            .find(|line| line.starts_with(start) && line.contains("life"))
+            .unwrap_or_else(|| panic!("no line of {start}: {text}"))
+    };
+    let you = line("You (");
+    assert!(
+        you.contains("tempted by the Ring 2 times, Ring-bearer Grizzly Bears"),
+        "{you}"
+    );
+    assert!(
+        you.contains("draw a card") && !you.contains("sacrifices it"),
+        "{you}"
+    );
+    let them = text
+        .lines()
+        .find(|line| line.contains("(opponent)") && line.contains("life"))
+        .expect("the opponent's line");
+    assert!(
+        them.contains("tempted by the Ring 5 times, no Ring-bearer"),
+        "{them}"
+    );
+    assert!(them.contains("each opponent loses 3 life"), "{them}");
+    assert!(them.contains("1 dungeon completed"), "{them}");
+    assert!(text.contains("your Ring-bearer"), "{text}");
+}
+
 #[test]
 fn class_level_and_level_counters_are_narrated_independently() {
     let (mut view, log) = board();
@@ -2742,6 +2799,9 @@ fn class_level_and_level_counters_are_narrated_independently() {
         count: 1,
     });
     view.battlefield.push(class);
+    let mut marked = card(71, "Grizzly Bears");
+    marked.marks = baylee_view::PermanentMark::ALL.into_iter().collect();
+    view.battlefield.push(marked);
     let request = request(
         view,
         Pending::Priority {
@@ -2757,6 +2817,10 @@ fn class_level_and_level_counters_are_narrated_independently() {
         .wake(&request, &[], None)
         .text;
     assert!(text.contains("Class level 3, 1 level counter"), "{text}");
+    assert!(
+        text.contains("monstrous, renowned, saddled, solved, harnessed"),
+        "{text}"
+    );
 }
 
 #[test]

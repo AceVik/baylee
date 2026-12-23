@@ -1231,6 +1231,7 @@ fn ai_evaluates_wither_horsemanship_skulk_and_enlist_helper_choice() {
         toughness,
         keywords: kw.bits(),
         worth: 2,
+        eats_blockers: false,
     };
     let horse = fighter(2, 2, KeywordSet::HORSEMANSHIP);
     let flier = fighter(2, 2, KeywordSet::FLYING.union(KeywordSet::REACH));

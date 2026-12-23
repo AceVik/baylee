@@ -202,7 +202,11 @@ pub(super) fn answer_the_question(fired: Fired, duel: &mut Duel, prefs: &mut cra
     // is holding — clearing a half-built selection, which is the thing a
     // player pressing Escape in front of a question actually means.
     if fired.has(Action::Cancel) {
-        if duel.hovered.is_some() {
+        if duel.dungeons.open.is_some() && !crate::hud::sheet_asked(duel) {
+            // A map the player opened to look at, over everything they left
+            // standing. A question's own sheet covers it and has the key.
+            super::dungeon::show(duel, None);
+        } else if duel.hovered.is_some() {
             duel.hovered = None;
             duel.hovered_at = None;
         } else if duel.reveals.current().is_some() {

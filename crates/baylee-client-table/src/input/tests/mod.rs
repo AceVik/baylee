@@ -39,6 +39,7 @@ mod arming;
 mod cancel_cast;
 mod combat;
 mod dialog_keys;
+mod dungeon;
 mod granted_in_a_pile;
 mod hover;
 mod keep_targets;

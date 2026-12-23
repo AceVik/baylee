@@ -965,3 +965,28 @@ fn the_pip_of_a_land_never_sacrifices_it_for_more() {
         assert_eq!(out[1].printed_index(), Some(1), "the sacrifice is written");
     }
 }
+
+/// Monstrosity can be paid for again and then does nothing (CR 701.37b): the
+/// row says so under the card's own sentence, and only once it is true.
+#[test]
+fn a_second_monstrosity_says_that_it_does_nothing() {
+    use baylee_view::{PermanentMark, PermanentMarks};
+    let words = |marks| {
+        let mut asp = crate::registry_printed(1, 0, "Nessian Asp");
+        asp.marks = marks;
+        let id = asp.id;
+        let view = ViewBuilder::new(2).with_battlefield(0, [asp]).build();
+        let out = options(Lang::En, &view, &offering(vec![(id, 0)], Vec::new()), id);
+        let [row] = &out[..] else {
+            panic!("one row, got {out:?}")
+        };
+        printed_words(None, &view, id, row)
+            .expect("the card's sentence")
+            .blocks
+    };
+    let note = TextBlock::Reminder(Phrase::AlreadyMonstrous.text(Lang::En).to_string());
+    let fresh = words(PermanentMarks::NONE.with(PermanentMark::Renowned));
+    assert!(!fresh.contains(&note), "{fresh:?}");
+    let done = words(PermanentMarks::NONE.with(PermanentMark::Monstrous));
+    assert_eq!(done.split_last(), Some((&note, &fresh[..])));
+}

@@ -1,0 +1,15 @@
+LogRingYou = L’Anneau { $you_object } tente ; porteur de l’Anneau : { $bearer }
+LogRing = L’Anneau tente { $player } ; porteur de l’Anneau : { $bearer }
+LogRingNoBearerYou = L’Anneau { $you_object } tente
+LogRingNoBearer = L’Anneau tente { $player }
+RingTitle = L’Anneau · niveau { $level } sur 4
+RingPlate = l’Anneau, niveau { $level }
+RingBearerNamed = Porteur de l’Anneau : { $name }
+RingNoBearer = aucun porteur de l’Anneau
+RingBearerLevel = Porteur de l’Anneau · niveau { $level }
+ChooseRingBearer = Choisissez votre porteur de l’Anneau
+DungeonHere = (ici)
+DungeonCompleted = Terminés : { $count }
+DungeonsCompleted = Donjons terminés : { $count }
+DungeonOffered = { $dungeon } · { $count } salles
+DungeonEnter = Entrer : { $place }

@@ -650,7 +650,13 @@ pub fn sync_overlay(
             };
             let shells = group.map_or_default(|group| duel.protections.shells(group));
             let edge = object
-                .map(crate::marksmat::strip_of)
+                .map(|object| {
+                    let bearer = duel
+                        .view
+                        .as_ref()
+                        .is_some_and(|view| view.seat_of_ring_bearer(object.id).is_some());
+                    crate::marksmat::strip_of(object, bearer)
+                })
                 .filter(|strip| !strip.is_empty())
                 .and_then(|strip| {
                     let material = surfaces.strip(strip)?;

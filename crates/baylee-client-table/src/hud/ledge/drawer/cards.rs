@@ -85,7 +85,7 @@ pub(super) fn bounded_body(
     use baylee_client_kit::scroll::WheelScrolls;
     use bevy::ui::ScrollPosition;
     let room = revision.room;
-    let width = revision.controls.panel_width();
+    let width = revision.width();
     let roomy = revision.controls.roomy();
     commands
         .entity(panel)
