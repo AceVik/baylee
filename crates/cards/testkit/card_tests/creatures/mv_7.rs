@@ -4,6 +4,7 @@
 use super::*;
 
 mod diluvian_primordial;
+mod herald_of_leshrac;
 mod iridescent_angel;
 mod lim_dul_the_necromancer;
 mod murktide_regent;
