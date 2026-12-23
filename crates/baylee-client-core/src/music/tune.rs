@@ -77,7 +77,10 @@ impl Tune {
     /// The performance mixed where it is pulled: tests and offline renders.
     /// The decoder allocates, so the audio device plays [`Self::streaming`].
     #[must_use]
-    #[cfg_attr(target_arch = "wasm32", allow(unused_variables))]
+    #[cfg_attr(
+        target_arch = "wasm32",
+        allow(unused_variables, clippy::needless_pass_by_value)
+    )]
     pub fn with_control(control: Arc<ScoreControl>) -> Self {
         #[cfg(not(target_arch = "wasm32"))]
         return Self::of(Source::Inline(control, Box::default()));
@@ -88,7 +91,10 @@ impl Tune {
     /// The performance the audio device plays, decoded on a worker thread of
     /// its own. Pulling it allocates nothing and waits for nothing.
     #[must_use]
-    #[cfg_attr(target_arch = "wasm32", allow(unused_variables))]
+    #[cfg_attr(
+        target_arch = "wasm32",
+        allow(unused_variables, clippy::needless_pass_by_value)
+    )]
     pub fn streaming(control: Arc<ScoreControl>) -> Self {
         #[cfg(not(target_arch = "wasm32"))]
         return Self::of(Feed::spawn(control).map_or(Source::Silent, Source::Streamed));

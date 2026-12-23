@@ -159,6 +159,7 @@ impl Site {
         let mut head = line.clone();
         let target = line.split(' ').nth(1).unwrap_or("/").to_owned();
         let (mut length, mut known, mut packings) = (0, false, String::new());
+        let mut wanted = String::new();
         loop {
             let mut header = String::new();
             if reader.read_line(&mut header)? == 0 || header == "\r\n" {
@@ -172,6 +173,9 @@ impl Site {
                 && header.contains("baylee-play=5e55");
             if let Some(value) = header.to_ascii_lowercase().strip_prefix("accept-encoding:") {
                 value.clone_into(&mut packings);
+            }
+            if let Some(value) = header.to_ascii_lowercase().strip_prefix("range:") {
+                value.clone_into(&mut wanted);
             }
             if let Some(value) = header.to_ascii_lowercase().strip_prefix("content-length:") {
                 length = value.trim().parse::<u64>()?.min(MAX_BODY);
@@ -188,12 +192,12 @@ impl Site {
         match path.strip_prefix("/play") {
             // A page of the same origin that loads nothing.
             Some("/keep") => send(stream, "200 OK", "text/html", &self.headers, b"<p>keep"),
-            Some(rest) => self.file(stream, rest, &packings),
+            Some(rest) => self.file(stream, rest, &packings, &wanted),
             None => self.gateway(stream, path, &body, known),
         }
     }
 
-    fn file(&self, stream: &TcpStream, rest: &str, packings: &str) -> Result<()> {
+    fn file(&self, stream: &TcpStream, rest: &str, packings: &str, wanted: &str) -> Result<()> {
         let Some(found) = file(&self.dist, rest) else {
             let mut seen = self.seen.lock().expect("nothing panics holding it");
             seen.missing.insert(rest.to_owned());
@@ -219,7 +223,23 @@ impl Site {
         seen.bytes += body.len() as u64;
         seen.games += usize::from(found.extension().is_some_and(|end| end == "wasm"));
         drop(seen);
-        send(stream, "200 OK", mime(&found), &headers, &body)
+        let kind = mime(&found);
+        // A browser reads a recording in parts.
+        let Some((from, to)) = part(wanted, body.len()) else {
+            let headers = format!("Accept-Ranges: bytes\r\n{headers}");
+            return send(stream, "200 OK", kind, &headers, &body);
+        };
+        let headers = format!(
+            "Content-Range: bytes {from}-{to}/{}\r\n{headers}",
+            body.len()
+        );
+        send(
+            stream,
+            "206 Partial Content",
+            kind,
+            &headers,
+            &body[from..=to],
+        )
     }
 
     fn gateway(&self, stream: &TcpStream, path: &str, body: &[u8], known: bool) -> Result<()> {
@@ -257,6 +277,16 @@ impl Site {
     }
 }
 
+/// The first and last byte of `bytes=FROM-[TO]`, of a file `length` long.
+fn part(wanted: &str, length: usize) -> Option<(usize, usize)> {
+    let (from, to) = wanted.trim().strip_prefix("bytes=")?.split_once('-')?;
+    let from = from.parse().ok().filter(|from| *from < length)?;
+    let to = to
+        .parse()
+        .map_or(length - 1, |to: usize| to.min(length - 1));
+    (from <= to).then_some((from, to))
+}
+
 /// One request to the real gateway and its answer back, sockets included. The
 /// connection carries nothing after it, so the next one is looked at again.
 fn hand_on(stream: &TcpStream, gateway: SocketAddr, mut head: String, body: &[u8]) -> Result<()> {
@@ -291,6 +321,16 @@ fn send(mut stream: &TcpStream, status: &str, kind: &str, more: &str, body: &[u8
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_part_of_a_file_stays_inside_it() {
+        assert_eq!(part(" bytes=0-\r\n", 10), Some((0, 9)));
+        assert_eq!(part("bytes=4-6", 10), Some((4, 6)));
+        assert_eq!(part("bytes=4-60", 10), Some((4, 9)));
+        assert_eq!(part("bytes=10-", 10), None);
+        assert_eq!(part("bytes=6-4", 10), None);
+        assert_eq!(part("", 10), None);
+    }
 
     /// The snippet that ships is the one the smoke test serves under.
     #[test]

@@ -23,6 +23,9 @@ use std::{
     time::Duration,
 };
 
+#[cfg(target_arch = "wasm32")]
+mod page;
+
 /// A shared conductor, held by the continuously playing audio asset.
 #[derive(Asset, TypePath, Clone, Debug, Default)]
 pub struct LobbyTune(Arc<ScoreControl>);
@@ -82,7 +85,7 @@ pub struct Heard(pub ScoreRequest);
 
 /// What the music's amplitude is multiplied by this frame: the player's
 /// levels and mutes, eased, under the duck of an important cue. The native
-/// player is set to it, and so is the browser's.
+/// player is set to it, and so are the browser's.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
 pub struct Gain(pub f32);
 
@@ -140,6 +143,8 @@ pub fn install(app: &mut App) {
         .world_mut()
         .resource_mut::<Assets<LobbyTune>>()
         .add(LobbyTune(control.clone()));
+    #[cfg(target_arch = "wasm32")]
+    let perform = (perform, page::perform).chain();
     app.insert_resource(Conductor { handle, control })
         .add_systems(
             Update,
@@ -353,11 +358,14 @@ fn perform(
             "music player created at zero gain after {:?}",
             time.elapsed()
         );
-        commands.spawn((
-            AudioPlayer(conductor.handle.clone()),
-            PlaybackSettings::ONCE.with_volume(Volume::Linear(0.0)),
-            Playing { gain: 0.0 },
-        ));
+        let mut player = commands.spawn(Playing { gain: 0.0 });
+        // PLATFORM(browser): its own players follow the gain (`page`).
+        if cfg!(not(target_arch = "wasm32")) {
+            player.insert((
+                AudioPlayer(conductor.handle.clone()),
+                PlaybackSettings::ONCE.with_volume(Volume::Linear(0.0)),
+            ));
+        }
     }
 }
 

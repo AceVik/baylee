@@ -4,7 +4,8 @@
 //! say beside it how much a first visit downloads.
 //!
 //! And lay the scenes' films beside the page, each under its own digest: the
-//! browser then keeps one for good, and a page asks for no other.
+//! browser then keeps one for good, and a page asks for no other. And the
+//! recordings of the soundtrack that a page plays, each under its own name.
 use anyhow::{Context, Result, ensure};
 use flate2::{Compression, write::GzEncoder};
 use sha2::{Digest as _, Sha256};
@@ -30,7 +31,27 @@ pub(super) fn run() -> Result<i32> {
     let source = env::var_os("TRUNK_SOURCE_DIR").context("missing Trunk source directory")?;
     let films = Path::new(&source).join("../baylee-client-table/src/vista/loops");
     lay_out_films(&films, &staging.join("assets/loops"))?;
+    let score = Path::new(&source).join("../../art/baylee/score/out");
+    lay_out_music(&score, &staging.join("assets/music"))?;
     Ok(0)
+}
+
+/// Copies every recording in `from` to `to`, where `baylee-client`'s
+/// `music::page` asks for it. Adventure's (`world/audio`) stay out with it.
+fn lay_out_music(from: &Path, to: &Path) -> Result<()> {
+    fs::create_dir_all(to).with_context(|| format!("make {}", to.display()))?;
+    let mut recordings = 0;
+    for entry in fs::read_dir(from).with_context(|| format!("read {}", from.display()))? {
+        let path = entry?.path();
+        if path.extension().is_none_or(|ending| ending != "opus") {
+            continue;
+        }
+        let name = path.file_name().context("a recording without a name")?;
+        fs::copy(&path, to.join(name)).with_context(|| format!("copy {}", path.display()))?;
+        recordings += 1;
+    }
+    ensure!(recordings > 0, "no recordings in {}", from.display());
+    Ok(())
 }
 
 /// Copies every film in `from` to `to` as `<SHA-256>.<ending>`, the name
@@ -125,6 +146,22 @@ mod tests {
                 r#"<script src="/play/boot.js" data-integrity="sha384-{HASH}" data-megabytes="45" data-wasm="/play/game_bg.wasm"></script>{MODULE}"#
             )
         );
+    }
+
+    /// Every bed and ending a page can ask for is among them.
+    #[test]
+    fn the_soundtrack_lies_beside_the_page() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(lay_out_music(dir.path(), &dir.path().join("none")).is_err());
+        let score = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../art/baylee/score/out");
+        let to = dir.path().join("music");
+        lay_out_music(&score, &to).unwrap();
+        for name in [
+            "title", "lobby", "combat", "tower", "victory", "defeat", "draw",
+        ] {
+            assert!(to.join(format!("{name}.opus")).is_file(), "{name}");
+        }
+        assert!(!to.join("sonnenhain.opus").exists());
     }
 
     #[test]

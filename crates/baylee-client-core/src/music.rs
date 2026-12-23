@@ -3,15 +3,16 @@
 //! stingers at a game's epic moments.
 //!
 //! [`direct`] decides from the screen and the `PlayerView` what should play,
-//! and [`track`] says which file that is and how it follows the last. A native
-//! build mixes the files itself into one endless stereo stream, [`Tune`]; the
-//! browser build has the browser play them by the same numbers.
+//! [`track`] says which file that is, and [`desk`] how it follows the last and how
+//! loud it is. A native build mixes the files itself into one endless stereo
+//! stream, [`Tune`]; the browser build has the browser play them.
 //! [`MusicLevel`] is what the settings keep: how loud, and whether at all.
 //!
 //! Until 22.12.2026 fifteen synthesised suites and two instrument banks could
 //! be chosen instead of the recording. They are gone; a settings file that
 //! still names one opens as it is and plays the soundtrack.
 
+pub mod desk;
 mod direct;
 #[cfg(not(target_arch = "wasm32"))]
 mod recorded;

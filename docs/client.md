@@ -10162,12 +10162,19 @@ brings the music in at the player's level; volume, mute, background silence
 and the priority cue's duck all act on that one player, and a silent player is
 paused rather than decoded at volume 0. The Opus decoder allocates, so a
 worker thread decodes into a fixed ring of about 170 ms that the audio thread
-only reads; that ring is also how late the music answers a scene change. What a
-scene plays, how its loop overlaps, the fades, the duck and the overall gain
-are plain data (`music::track`) that every build has. The browser build holds
-no recording, because they are 25 MB: they are served beside it, and the
-browser fetches and plays each when the director (`music::Heard`) asks for it,
-by the same numbers and at the same level (`music::Gain`). While one is still
+only reads; that ring is also how late the music answers a scene change. Which
+recordings sound at one moment and how loud each is, `music::desk` decides for
+every build, from plain data (`music::track`): a player tells it how far each
+voice's track is and does what it says.
+
+A browser is the other player (23.12.2026, `baylee-client::music::page`). Its build
+holds no recording, because they are 25 MB: they lie beside the page
+(`assets/music`, laid out by `cargo dev web-staging`, without Adventure's), and
+the browser itself fetches one when it is first to be heard and decodes it as it
+plays, so no long frame of the page's one thread is a gap in the music. Nothing is
+fetched before the player's first press, which is when a browser lets a page
+sound, nor while the music is off. A hidden tab plays on like a window in the
+background, or falls silent where the settings say so. While a recording is still
 to come (`music::loading`), the music's row in the settings says so. Rows and
 levels are the same in every build.
 
