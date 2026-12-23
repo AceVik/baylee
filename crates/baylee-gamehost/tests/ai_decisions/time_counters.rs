@@ -1215,3 +1215,86 @@ fn the_ai_leaves_satsukis_unread_lore_counters_alone_and_they_reach_own_sagas_on
     assert_eq!(lore(&after, mine), before + 1);
     assert_eq!(lore(&after, theirs), facing, "each Saga you control");
 }
+
+/// Pardic Dragon: "Whenever an opponent casts a spell, if this card is
+/// suspended, that player may put a time counter on this card." Curse of the
+/// Cabal: "At the beginning of each player's upkeep, if this card is suspended,
+/// that player may sacrifice a permanent of their choice. If the player does,
+/// put two time counters on this card." Nothing is targeted, so `clock_score`
+/// is not asked. The agent declines an optional effect another controller
+/// offers (`optional::may_branch`), which is legal and its limit here; a yes
+/// given by hand puts the counters on the card in exile.
+#[test]
+fn suspended_cards_that_count_on_themselves_ask_a_player_and_no_target() {
+    let (me, them) = (PlayerId::new(0), PlayerId::new(1));
+    let agent = HeuristicAgent::new(AIProfile::EXPERT);
+    for (name, land, lands, counted) in [
+        ("Pardic Dragon", "Mountain", 2, 3),
+        ("Curse of the Cabal", "Swamp", 4, 4),
+    ] {
+        let mut preset = position(&[name], &vec![land; lands]);
+        preset.seats[1].starting_hand = Some(vec![entry("Llanowar Elves")]);
+        preset.seats[1].starting_battlefield = vec![entry("Forest")];
+        let mut engine = Engine::new(&preset, RegistryLookup).unwrap();
+        let main = advance_to_step(&mut engine, me, 1, baylee_view::Step::Main);
+        let card = main.hand[0].id;
+        float(&mut engine, &untapped(&main, land));
+        engine.apply(me, PlayerAction::Suspend { card }).unwrap();
+        let clock = |engine: &Engine<RegistryLookup>| {
+            asked_view(engine.state(), them, 0, engine.pending())
+                .exile
+                .iter()
+                .flatten()
+                .find(|object| object.id == card)
+                .expect("suspended in exile")
+                .counters
+                .iter()
+                .find(|c| c.kind == baylee_view::CounterKind::Time)
+                .map_or(0, |c| c.count)
+        };
+        assert_eq!(clock(&engine), 2, "{name}");
+        if name == "Pardic Dragon" {
+            let main = advance_to_step(&mut engine, them, 2, baylee_view::Step::Main);
+            let (elves, forest) = (
+                main.hand[0].id,
+                main.battlefield_of(them).next().unwrap().id,
+            );
+            engine
+                .apply(them, PlayerAction::ActivateManaAbility { source: forest })
+                .unwrap();
+            engine
+                .apply(them, PlayerAction::CastSpell { card: elves })
+                .unwrap();
+        }
+        for _ in 0..60 {
+            if matches!(engine.pending(), Pending::YesNo { .. }) {
+                break;
+            }
+            let seat = pending_player(engine.pending()).unwrap();
+            engine.apply(seat, PlayerAction::PassPriority).unwrap();
+        }
+        assert_eq!(pending_player(engine.pending()), Some(them), "{name}");
+        let view = asked_view(engine.state(), them, 0, engine.pending());
+        assert_eq!(
+            agent.act_with_context(&view, engine.pending(), &engine.decision_context()),
+            PlayerAction::YesNo(false),
+            "{name}: once the agent reads another controller's offer, it takes \
+             the Dragon's counter"
+        );
+        engine.apply(them, PlayerAction::YesNo(true)).unwrap();
+        if let Pending::ChooseCards {
+            player, options, ..
+        } = engine.pending().clone()
+        {
+            engine
+                .apply(
+                    player,
+                    PlayerAction::ChooseObjects {
+                        objects: options[..1].to_vec(),
+                    },
+                )
+                .unwrap();
+        }
+        assert_eq!(clock(&engine), counted, "{name}");
+    }
+}

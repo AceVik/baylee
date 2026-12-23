@@ -1112,6 +1112,20 @@ fn a_keyword_line_beside_the_body_refuses_the_plain_mode() {
     assert_eq!(map_modes(&modes, text), vec![None, None]);
 }
 
+/// A cleaved spell goes on after the sentence its cost changes: the mode is
+/// the sentence with the words in square brackets.
+#[test]
+fn a_cleaved_card_with_a_second_sentence_finds_the_bracketed_one() {
+    let text = "Cleave {3}{U} (You may cast this spell for its cleave cost. If \
+                you do, remove the words in square brackets.)\n\
+                Return target [Wolf or Werewolf] creature to its owner's hand.\n\
+                Draw a card.";
+    let modes = [mode(None), mode(Some(baylee_core::mana!("{3}{U}")))];
+    assert_eq!(map_modes(&modes, text), vec![Some(1), Some(0)]);
+    let plain = text.replace(['[', ']'], "");
+    assert_eq!(map_modes(&modes, &plain), vec![None, None]);
+}
+
 /// The two ways a card prints an alternative cost, and a sentence that
 /// is neither.
 #[test]

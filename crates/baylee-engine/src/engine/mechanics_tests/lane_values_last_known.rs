@@ -242,10 +242,9 @@ fn a_card_in_a_graveyard_is_not_the_permanent_it_was() {
     for eats in [0, 1] {
         assert_eq!(gained(6, eats, true), 0, "an artifact card, ability {eats}");
         assert_eq!(gained(6, eats, false), 0, "ability {eats}");
-        assert_eq!(
-            gained(5, eats, true),
-            3,
-            "as older games went, ability {eats}"
-        );
     }
+    // Older games asked the permanent, but for a card the same ability had
+    // moved on: that one was another object to them too.
+    assert_eq!(gained(5, 0, true), 0, "exiled first");
+    assert_eq!(gained(5, 1, true), 3, "as older games went");
 }

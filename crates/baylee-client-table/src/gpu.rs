@@ -97,6 +97,7 @@ pub fn msaa(adapter: Option<&bevy::render::renderer::RenderAdapterInfo>) -> Msaa
 /// `PreprocessingOnly` from the render world once there is an adapter to name.
 #[must_use]
 pub fn disabled_features() -> Option<WgpuFeatures> {
+    // PLATFORM(android): a fault in one maker's driver, told above.
     if cfg!(target_os = "android") {
         Some(WgpuFeatures::INDIRECT_FIRST_INSTANCE)
     } else {
@@ -136,10 +137,12 @@ pub fn render_settings() -> (WgpuSettings, Option<AdapterProbe>) {
         ..default()
     };
     let explicit_priority = bevy::render::settings::settings_priority_from_env().is_some();
+    // PLATFORM(android): the driver's faults below are asked about in any case.
     if explicit_priority && !cfg!(target_os = "android") {
         return (settings, None);
     }
     let probe = AdapterProbe::ask(&settings);
+    // PLATFORM(android): two drivers fail with wgpu's debugging flags (`android_instance_flags`).
     #[cfg(target_os = "android")]
     if let Some(adapter) = &probe {
         let driver =
@@ -157,6 +160,7 @@ pub fn render_settings() -> (WgpuSettings, Option<AdapterProbe>) {
 // Pixel 11 Pro XL. The ranchu Vulkan bridge faults when DEBUG names a swap
 // chain image view through VK_EXT_debug_utils, including with a host GPU.
 // The emulator advertises the host's adapter name, so check the driver.
+// PLATFORM(android): these two drivers only.
 #[cfg(any(target_os = "android", test))]
 fn android_instance_flags(
     mut flags: wgpu::InstanceFlags,
@@ -194,6 +198,7 @@ impl AdapterProbe {
     /// instance's debugging flags are left out: they make an instance slower
     /// and change no adapter. `None` when no backend is set or no adapter
     /// answers, and bevy then says so itself.
+    // PLATFORM(browser): a page may not wait for an answer, and has no adapter of ours to ask about.
     #[cfg(not(target_arch = "wasm32"))]
     #[must_use]
     pub fn ask(settings: &WgpuSettings) -> Option<Self> {
@@ -259,6 +264,7 @@ pub fn is_software(device: wgpu::DeviceType) -> bool {
 /// bevy's own choice of adapter (`initialize_renderer`): by name when
 /// `WGPU_ADAPTER_NAME` (or the settings) names one and an adapter's name
 /// holds it, else the instance's pick.
+// PLATFORM(browser): as `AdapterProbe::ask`.
 #[cfg(not(target_arch = "wasm32"))]
 async fn pick_adapter(
     instance: &wgpu::Instance,

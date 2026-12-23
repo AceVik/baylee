@@ -550,40 +550,45 @@ fn eval_amount_at(view: &PlayerView, amt: &baylee_cards_dsl::Amount, walk: Walk)
         A::Times { base, factor } => {
             eval_amount_at(view, base, walk.deeper())?.checked_mul(i32::try_from(*factor).ok()?)
         }
-        A::GreatestPowerAmong(filter) | A::GreatestToughnessAmong(filter) => {
-            if filter_reaches_other_zones(filter) {
-                return None;
-            }
-            let mut greatest: Option<i32> = None;
-            for object in &view.battlefield {
-                if object
-                    .status
-                    .contains(baylee_view::ObjectStatus::PHASED_OUT)
-                {
-                    continue;
-                }
-                if matches_at(view, object, filter, walk.deeper())? {
-                    let stat = if matches!(amt, A::GreatestToughnessAmong(_)) {
-                        object.toughness
-                    } else {
-                        object.power
-                    };
-                    let Some(value) = stat else {
-                        continue;
-                    };
-                    let value = i32::from(value);
-                    greatest = Some(greatest.map_or(value, |cur| cur.max(value)));
-                }
-            }
-            // Below zero a comparison uses the number as it is and a result
-            // is 0 (CR 107.1b), and which one the engine compares with turns
-            // on the game's rules revision (6), which no view names.
-            match greatest.unwrap_or(0) {
-                below if below < 0 => None,
-                greatest => Some(greatest),
-            }
-        }
+        A::GreatestPowerAmong(filter) => greatest_among(view, filter, walk, |o| o.power),
+        A::GreatestToughnessAmong(filter) => greatest_among(view, filter, walk, |o| o.toughness),
         _ => None,
+    }
+}
+
+/// The greatest `stat` among the permanents `filter` takes; one without that
+/// characteristic is passed over.
+fn greatest_among(
+    view: &PlayerView,
+    filter: &Filter,
+    walk: Walk,
+    stat: impl Fn(&PublicObject) -> Option<i16>,
+) -> Option<i32> {
+    if filter_reaches_other_zones(filter) {
+        return None;
+    }
+    let mut greatest: Option<i32> = None;
+    for object in &view.battlefield {
+        if object
+            .status
+            .contains(baylee_view::ObjectStatus::PHASED_OUT)
+        {
+            continue;
+        }
+        if matches_at(view, object, filter, walk.deeper())? {
+            let Some(value) = stat(object) else {
+                continue;
+            };
+            let value = i32::from(value);
+            greatest = Some(greatest.map_or(value, |cur| cur.max(value)));
+        }
+    }
+    // Below zero a comparison uses the number as it is and a result is 0
+    // (CR 107.1b), and which one the engine compares with turns on the game's
+    // rules revision (6), which no view names.
+    match greatest.unwrap_or(0) {
+        below if below < 0 => None,
+        greatest => Some(greatest),
     }
 }
 

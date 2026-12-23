@@ -60,6 +60,7 @@ pub(super) fn creature(slot: u32, badges: Vec<KeywordBadge>) -> CardGroup {
         summoning_sick: false,
         activatable: false,
         commander: false,
+        ring_bearer: false,
         individual: None,
         proposed: None,
         section: Section::Centre,

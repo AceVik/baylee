@@ -12,7 +12,7 @@ mod native;
 pub(super) use native::answer_for_test;
 #[cfg(not(target_arch = "wasm32"))]
 pub(super) use native::{ask, returned, seated};
-#[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+#[cfg(feature = "dev-control")]
 mod visual_fixture;
 
 #[derive(Default)]

@@ -48,6 +48,11 @@
 #[cfg(test)]
 use baylee_cards_pool as _;
 
+// PLATFORM(browser): the harness is a loopback HTTP server, and a page cannot listen. Said once
+// here, so that what belongs to the harness asks for the feature alone.
+#[cfg(all(feature = "dev-control", target_arch = "wasm32"))]
+compile_error!("the `dev-control` harness needs a socket to listen on; build the page without it");
+
 pub mod abilities;
 pub mod aibadge;
 pub mod ambience;
@@ -955,6 +960,11 @@ pub struct Duel {
     /// live somewhere that outlives the seat bar, which is rebuilt by the
     /// very change it is animating — see [`crate::lifeflash`].
     pub life_flash: baylee_client_core::lifeflash::Ledger,
+    /// How often the Ring had tempted every seat last time a view arrived,
+    /// and the signs of the times since, for the same reason beside the view.
+    pub ring_signs: baylee_client_core::ringsign::Ledger,
+    /// The map of a dungeon opened to look at, and the markers moving on it.
+    pub dungeons: crate::hud::dungeonmap::Dungeons,
     /// What this seat's hand and the table's counters were last time a view
     /// arrived — the ear's half of the same idea.
     ///

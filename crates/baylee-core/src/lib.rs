@@ -63,6 +63,7 @@ pub mod mcp;
 pub mod oracle;
 pub mod phf;
 pub mod preset;
+pub mod ring;
 pub mod types;
 pub mod wire;
 

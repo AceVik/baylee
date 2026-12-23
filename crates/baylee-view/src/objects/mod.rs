@@ -480,8 +480,8 @@ pub struct PublicObject {
     /// (`crate::seats::with_legacy_mana`): there it reads `false`.
     #[serde(
         default,
-        skip_serializing_if = "crate::seats::omit_legacy_flag",
-        deserialize_with = "crate::seats::read_legacy_flag"
+        skip_serializing_if = "crate::seats::omit_legacy",
+        deserialize_with = "crate::seats::read_legacy"
     )]
     pub does_not_untap: bool,
     /// Mana this permanent can make through an ability it does not print.

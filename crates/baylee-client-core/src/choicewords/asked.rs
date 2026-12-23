@@ -9,7 +9,7 @@
 use baylee_cards_dsl::effect::MultiPlayerChoice;
 use baylee_cards_dsl::{
     AbilityDef, CopyMod, CostPart, Effect, EnterModifier, FaceDef, Filter, Modifier,
-    ReplacementRule,
+    ReplacementRule, TargetReq,
 };
 use baylee_core::ids::PlayerId;
 use baylee_view::{PlayerView, PublicObject};
@@ -222,13 +222,13 @@ fn in_ability(ability: &'static AbilityDef, asked: &mut Vec<Options>) {
         }
         | AbilityDef::SagaChapter {
             effects, targets, ..
-        } => in_effects(effects, Onto::of(targets.is_some()), asked),
+        } => in_effects(effects, onto(*targets), asked),
         AbilityDef::ModalSpell { modes, .. }
         | AbilityDef::Modal { modes, .. }
         | AbilityDef::ModalActivated { modes, .. }
         | AbilityDef::ModalTriggered { modes, .. } => {
             for mode in *modes {
-                in_effects(mode.effects, Onto::of(mode.targets.is_some()), asked);
+                in_effects(mode.effects, onto(mode.targets), asked);
             }
         }
         AbilityDef::Static(given) => in_modifier(&given.modifier, asked),
@@ -240,6 +240,12 @@ fn in_ability(ability: &'static AbilityDef, asked: &mut Vec<Options>) {
         }
         _ => {}
     }
+}
+
+/// What `AddCounter` means by "this" in an ability whose first targets are
+/// `first`.
+fn onto(first: Option<TargetReq>) -> Onto {
+    Onto::of(first.as_ref().map(|req| &req.spec))
 }
 
 fn in_effects(effects: &'static [Effect], onto: Onto, asked: &mut Vec<Options>) {
@@ -296,10 +302,10 @@ fn in_modifier(modifier: &'static Modifier, asked: &mut Vec<Options>) {
         Modifier::GrantActivated { effects, .. } => in_effects(effects, Onto::Source, asked),
         Modifier::GrantTriggered {
             effects, target, ..
-        } => in_effects(effects, Onto::of(target.is_some()), asked),
-        Modifier::GrantTriggeredUpToOne { effects, .. } => {
-            in_effects(effects, Onto::Target, asked);
-        }
+        } => in_effects(effects, Onto::of(target.as_ref()), asked),
+        Modifier::GrantTriggeredUpToOne {
+            effects, target, ..
+        } => in_effects(effects, Onto::of(Some(target)), asked),
         Modifier::GrantActivatedDefinition(ability)
         | Modifier::GrantTriggeredDefinition(ability) => in_ability(ability, asked),
         _ => {}

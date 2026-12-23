@@ -254,6 +254,7 @@ type BlockingPanel = Or<(
     With<super::MenuPanel>,
     With<super::LogPanel>,
     With<super::revealed::RevealSheet>,
+    With<super::dungeonmap::sheet::DungeonSheet>,
 )>;
 
 type Geometry<'w, 's> = (
@@ -537,7 +538,21 @@ pub fn sync(
                 place(&mut node, at);
             }
         } else {
-            spawn_label(&mut commands, &fonts, id, label, icon_glyph, at);
+            let label = spawn_label(&mut commands, &fonts, id, label, icon_glyph, at);
+            // A dungeon's badge opens its map, as the card under it does.
+            let walker = duel.view.as_ref().and_then(|view| {
+                baylee_client_core::dungeonmap::travellers(view)
+                    .into_iter()
+                    .find(|walker| walker.object == id)
+            });
+            if let Some(walker) = walker {
+                commands.entity(label).insert((
+                    super::MenuButton {
+                        action: super::MenuAction::ShowDungeon(walker.player),
+                    },
+                    Pickable::default(),
+                ));
+            }
         }
     }
 }
@@ -651,7 +666,7 @@ fn spawn_label(
     label: String,
     icon_glyph: Option<char>,
     at: Option<Vec2>,
-) {
+) -> Entity {
     let visible = if at.is_some() {
         Visibility::Inherited
     } else {
@@ -666,33 +681,35 @@ fn spawn_label(
     if let Some(at) = at {
         place(&mut node, at);
     }
-    commands.spawn((
-        ChosenTypeLabel {
-            object: id,
-            measured: [
-                (String::new(), None, Vec2::ZERO),
-                (String::new(), None, Vec2::ZERO),
-            ],
-        },
-        super::DetachedHud,
-        node,
-        Text::new(label),
-        TextLayout::no_wrap(),
-        children![(
-            ChargeIcon,
-            TextSpan::new(icon_glyph.map_or_else(String::new, |c| c.to_string())),
-            icon_tf(fonts, 12.0),
+    commands
+        .spawn((
+            ChosenTypeLabel {
+                object: id,
+                measured: [
+                    (String::new(), None, Vec2::ZERO),
+                    (String::new(), None, Vec2::ZERO),
+                ],
+            },
+            super::DetachedHud,
+            node,
+            Text::new(label),
+            TextLayout::no_wrap(),
+            children![(
+                ChargeIcon,
+                TextSpan::new(icon_glyph.map_or_else(String::new, |c| c.to_string())),
+                icon_tf(fonts, 12.0),
+                TextColor(palette::CANDLE),
+                Pickable::IGNORE,
+            )],
+            tf(fonts, 13.0),
             TextColor(palette::CANDLE),
+            BackgroundColor(palette::DIALOG),
+            palette::elevation_pill(),
             Pickable::IGNORE,
-        )],
-        tf(fonts, 13.0),
-        TextColor(palette::CANDLE),
-        BackgroundColor(palette::DIALOG),
-        palette::elevation_pill(),
-        Pickable::IGNORE,
-        GlobalZIndex(-1),
-        visible,
-    ));
+            GlobalZIndex(-1),
+            visible,
+        ))
+        .id()
 }
 
 fn card_rect(lens: &table::Lens, pose: &Transform) -> Option<Rect> {

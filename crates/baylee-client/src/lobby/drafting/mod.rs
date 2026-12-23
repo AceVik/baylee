@@ -59,6 +59,7 @@ struct InFlight {
 }
 
 #[derive(Default)]
+#[allow(clippy::struct_excessive_bools)] // independent facts about one page
 pub(super) struct Desk {
     open: bool,
     epoch: u64,
@@ -76,6 +77,12 @@ pub(super) struct Desk {
     cube: Vec<String>,
     paste: bool,
     error: String,
+    /// The error is a background reading's, so the next one that arrives
+    /// takes it back; a refused action's stands until the next press.
+    unreached: bool,
+    /// The changed deck was sent as the time ran out: once, whatever came of
+    /// it.
+    in_time: bool,
     confirm_leave: bool,
 }
 
@@ -89,6 +96,42 @@ impl Desk {
             && matches!(state.hub, Hub::Play | Hub::Tables)
     }
 
+    /// Whether `game` is this draft's own match: what follows it is the next
+    /// round here, never another game at the same table.
+    pub(super) fn plays(&self, game: &str) -> bool {
+        self.data
+            .current
+            .as_ref()
+            .is_some_and(|table| table.game_id.as_deref() == Some(game))
+    }
+
+    /// The page closed. The deck being built stays: whoever looks into their
+    /// library for a moment comes back to it as they left it. It is given to
+    /// the same session alone ([`Self::reopened`]).
+    fn closed(self) -> Self {
+        Self {
+            edit: self.edit,
+            epoch: self.epoch,
+            session: self.session,
+            ..default()
+        }
+    }
+
+    fn reopened(self, state: &LobbyState) -> Self {
+        let (epoch, session) = (state.gateway_epoch, state.lobby.session_serial());
+        Self {
+            open: true,
+            edit: if (self.epoch, self.session) == (epoch, session) {
+                self.edit
+            } else {
+                DraftDesk::default()
+            },
+            epoch,
+            session,
+            ..default()
+        }
+    }
+
     fn apply(&mut self, data: DraftLobby) {
         if self.data.rooms != data.rooms {
             self.version = self.version.wrapping_add(1);
@@ -97,6 +140,7 @@ impl Desk {
             != data.current.as_ref().map(|t| &t.room.id)
         {
             self.confirm_leave = false;
+            self.in_time = false;
             self.cube.clear();
             self.selected = None;
             self.selected_deck = None;
@@ -163,12 +207,7 @@ impl Action {
     pub(super) fn handle(self, cx: Cx<'_, '_, '_, '_, '_>) {
         let state = &mut **cx.state;
         if self == Self::Open && !state.lobby.offline() && state.lobby.token().is_some() {
-            state.draft = Desk {
-                open: true,
-                epoch: state.gateway_epoch,
-                session: state.lobby.session_serial(),
-                ..default()
-            };
+            state.draft = std::mem::take(&mut state.draft).reopened(state);
             cx.scrolled.set(super::List::Draft, 0.);
             send(state, None, None);
             return;
@@ -177,11 +216,12 @@ impl Action {
             return;
         }
         if self == Self::Close {
-            state.draft = Desk::default();
+            state.draft = std::mem::take(&mut state.draft).closed();
             return;
         }
         let desk = &mut state.draft;
         desk.error.clear();
+        desk.unreached = false;
         desk.confirm_leave = self == Self::Leave;
         match self {
             Self::Seats(n) => desk.seats = Some(n),
@@ -299,7 +339,7 @@ pub(super) fn update(
         return;
     }
     if !state.draft.visible(&state) {
-        state.draft = Desk::default();
+        state.draft = std::mem::take(&mut state.draft).closed();
         *pending = None;
         return;
     }
@@ -341,6 +381,40 @@ pub(super) fn update(
         *pending = None;
     }
     poll(&mut state, time.delta_secs(), &mailbox, &mut clocks);
+    if out_of_time(&state.draft) {
+        register_in_time(&mut state);
+    }
+}
+
+/// Seconds before the end of the building time in which an unsent deck is
+/// registered: enough for a slow line, too little to be missed for building.
+const LAST_SECONDS: u64 = 5;
+
+/// Whether the player's own deck would be lost with the next few seconds.
+fn out_of_time(desk: &Desk) -> bool {
+    desk.request.is_none()
+        && !desk.in_time
+        && desk
+            .data
+            .current
+            .as_ref()
+            .and_then(|table| table.seconds_left)
+            .is_some_and(|left| left <= LAST_SECONDS)
+        && desk.edit.changed()
+}
+
+/// Registers the deck as it stands on the page. When the time ran out, the
+/// server registered its own suggestion, and a whole draft was played with a
+/// deck the player had changed for ten minutes. One that is too small to be
+/// registered still goes that way.
+fn register_in_time(state: &mut LobbyState) {
+    let Some(request) = state.draft.edit.submit() else {
+        return;
+    };
+    state.draft.in_time = true;
+    send(state, Some(request), None);
+    let note = Phrase::DraftInTime.text(state.lobby.lang());
+    state.lobby.note_said(note);
 }
 
 fn poll(
@@ -377,6 +451,7 @@ fn poll(
                     *before = after;
                     clock.0 = countdown(after);
                 }
+                let heard = writing || raw.draft.unreached;
                 if raw.draft.data != data {
                     let game = data.current.as_ref().and_then(|t| t.game_id.clone());
                     let new_match = game
@@ -391,13 +466,19 @@ fn poll(
                         enter(state, mailbox, &game);
                     }
                 }
-                if writing {
+                if heard {
+                    state.draft.unreached = false;
                     state.draft.error.clear();
                 }
             }
             Err(error) => {
-                if raw.draft.error != error {
-                    state.draft.error = error;
+                // A refusal the player has not read yet outranks a reading
+                // that failed behind it.
+                if writing || raw.draft.unreached || raw.draft.error.is_empty() {
+                    raw.draft.unreached = !writing;
+                    if raw.draft.error != error {
+                        state.draft.error = error;
+                    }
                 }
             }
         }

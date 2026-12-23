@@ -281,6 +281,31 @@ it is one more field after `rad`, which moves `VIEW_VERSION` to 118;
 has no such field: a reader that recognises that layout
 (`seats::with_legacy_mana`) neither reads nor writes it, and it reads as zero.
 
+## The Ring and completed dungeons (view 118)
+
+Three more public fields stand on every seat of a player and a spectator
+view, the same for everybody:
+
+- `ring_temptations`: how often the Ring tempted that player this game (CR
+  701.54), uncapped. How many of the Ring's four abilities are in force is
+  `SeatView::ring_level`, at most four; their words are
+  `baylee_core::ring::ABILITIES`.
+- `ring_bearer`: the creature that player chose, absent while they have none.
+  It is a designation and no characteristic, so it stands on the seat and not
+  on the object; `PlayerView::seat_of_ring_bearer` answers from the creature.
+- `dungeons_completed`: how many dungeons that player completed (CR 309.7).
+  The engine keeps the count and not which ones. The dungeon a player is in is
+  an object of the command zone whose name also says its room
+  (`Dungeon::from_public_name`).
+
+The log says each temptation: `LogEvent::RingTempted` with the player, the
+bearer they chose if they have a creature, and the count. The engine always
+recorded the event, so no hash and no rules revision changes.
+
+The version-113 layout has none of the three fields, by the same gate as
+`experience`; they read as zero and none there, and no worker that writes it
+writes the line.
+
 ## Colorless mana pays generic costs first (view 116)
 
 Where the engine chooses which floating units pay a cost, it pays the colored
@@ -457,6 +482,20 @@ Timber, Hunted Wumpus, Information Dealer, Insidious Dreams, Overburden,
 Pedantic Learning, Planar Void, Port Inspector, Reviving Vapors, Reward the
 Faithful, Scouting Trek, Serra Avatar, Show and Tell, Soothsaying, Storm
 Cauldron, Teferi's Puzzle Box, Tempting Wurm, Vile Requiem and Wheel and Deal.
+With the third bundle it goes from revision 6 for Armor of Thorns, Avizoa,
+Calming Licid, Convulsing Licid, Eradicate, Grave Servitude, Lightning
+Reflexes, Mystic Veil, Parapet, Phantom Wings, Phyrexian Splicer, Pursuit of
+Knowledge, Quash, Relic Ward, Reverent Silence, Scour, Serra Bestiary,
+Skyshroud Cutter, Soar, Solfatara, Sowing Salt, Spider Climb, Splinter and Ward
+of Lights, played in part below it, and for the stubs Abundance, Alloy Golem,
+Ancient Ooze, Anurid Scavenger, Anvil of Bogardan, Battlefield Scrounger,
+Burning Wish, City of Solitude, Crawlspace, Cunning Wish, Death Wish, Fatigue,
+Flame of Anor, Forbidden Crypt, Gilded Light, Golden Wish, Hidden Retreat,
+Indentured Djinn, Ivory Gargoyle, Ivory Mask, Jeska's Will, Katabatic Winds,
+Living Wish, Millikin, Moment of Silence, New Frontiers, Pardic Miner, Path to
+Redemption, Recycle, Seven of Nine, Solitary Confinement, Soulless One,
+Stabilizer, Thought Devourer, Thought Eater, Thought Nibbler, True Believer,
+Turf Wound, Upwelling, Volcanic Wind, Warped Devotion and Weird Harvest.
 From revision 6 a delayed "sacrifice it" is done only by the player who
 controls the delayed ability, and only while they control the permanent (CR
 701.21a): Angrath, the Flame-Chained, Apprentice Necromancer, Arms Race,
@@ -6817,7 +6856,10 @@ on.
 from it. The two people pressing the button are looking at different things —
 whoever just finished has the game's id on the screen in front of them, and
 whoever went back to the lobby has the room's, the finished game being in
-nobody's listing. `409` for anything else.
+nobody's listing. `409` for anything else, and for a finished **draft match**:
+its decks are the pod's and no saved deck stands for them, so a room copied from
+it would seat both players with nothing to play. The pod's next round is the way
+on.
 
 The route is **idempotent**, and that is the whole of it. The first press opens
 a room with the arrangement copied — how many chairs, the sides they play for,

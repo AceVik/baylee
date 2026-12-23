@@ -217,7 +217,8 @@ pub(super) fn says(
     // Not on the stack: what a permanent has been granted, which no face
     // prints — the text face included, so this is asked before the latch.
     let Some(item) = board.stack.iter().find(|item| item.id == id) else {
-        return granted(view, statics, lang, faces.texts, id);
+        let granted = granted(view, statics, lang, faces.texts, id);
+        return bearing_the_ring(granted, view, statics, lang, id);
     };
     if crate::hud::stack::stack_item_goods(item, view).is_some() {
         return None;
@@ -279,6 +280,41 @@ pub(super) fn says(
     }
 }
 
+/// What the Ring gives the creature that bears it (CR 701.54c), over what
+/// else it was granted: "Ring-bearer · level 2" and the abilities in force.
+/// No card on the table prints them, and the crest on the creature's name
+/// only says that it bears one.
+fn bearing_the_ring(
+    granted: Option<Slip>,
+    view: &PlayerView,
+    statics: &GameStatic,
+    lang: Lang,
+    id: ObjectId,
+) -> Option<Slip> {
+    let Some(level) = view
+        .seat_of_ring_bearer(id)
+        .map(baylee_view::SeatView::ring_level)
+    else {
+        return granted;
+    };
+    let mut slip = granted.or_else(|| {
+        Some(Slip {
+            says: id,
+            kind: None,
+            seat: statics.seat_name(view.object(id)?.controller).to_string(),
+            blocks: Vec::new(),
+        })
+    })?;
+    slip.kind = Some(Phrase::RingBearerLevel.fill(lang, &[&level.to_string()]));
+    slip.blocks.splice(
+        0..0,
+        baylee_core::ring::in_force(level)
+            .iter()
+            .map(|ability| vec![TextBlock::Rules((*ability).to_string())]),
+    );
+    Some(slip)
+}
+
 /// The abilities another permanent has handed this one (report 22: *"when
 /// Great Divide Guide grants another Ally its ability, the other Allies don't
 /// show they can now do it too"*), one paragraph a grant: the grantor's name
@@ -287,9 +323,13 @@ pub(super) fn says(
 /// [`baylee_view::PublicObject::grants`], which the host fills from the
 /// effect table; nothing here works out what a card grants.
 ///
-/// A grantor this seat may not see is "Granted ability" and nothing more,
-/// and two grants by one sentence (a grantor's ability granting two) are one
-/// paragraph. `None` for a permanent granted nothing: its picture says it all.
+/// Each ability once, however many permanents grant it
+/// ([`crate::abilities::grants::grouped`]), and before it the names of all
+/// that do: `Great Divide Guide ×2, Chromatic Lantern: …`, because the
+/// ability stays until the last of them goes. A grantor this seat may not
+/// see is never named or counted; an ability only such a one grants is
+/// "Granted ability" and nothing more. `None` for a permanent granted
+/// nothing: its picture says it all.
 fn granted(
     view: &PlayerView,
     statics: &GameStatic,
@@ -299,8 +339,10 @@ fn granted(
 ) -> Option<Slip> {
     let object = view.object(id)?;
     let mut blocks: Vec<Vec<TextBlock>> = Vec::new();
-    for grant in &object.grants {
-        let para = grant_paragraph(grant, texts, lang);
+    for group in crate::abilities::grants::grouped(&object.grants) {
+        let para = grant_paragraph(&group, texts, lang);
+        // Two abilities granted by one sentence are two groups and read
+        // alike: the sentence once.
         if !blocks.contains(&para) {
             blocks.push(para);
         }
@@ -316,35 +358,49 @@ fn granted(
     })
 }
 
-/// One grant's paragraph: `Grantor: the sentence`, the grantor alone where
-/// its card wrote this grant in no sentence the client can name, and the
-/// bare "Granted ability" where the grantor is hidden from this seat.
+/// One granted ability's paragraph: `Grantors: the sentence`, the grantors
+/// alone where no card of theirs wrote this grant in a sentence the client
+/// can name, and the bare "Granted ability" where all of them are hidden
+/// from this seat. The sentence is the first grantor's; the others grant an
+/// equal ability.
 fn grant_paragraph(
-    grant: &baylee_view::GrantSource,
+    group: &[&baylee_view::GrantSource],
     texts: &crate::cardtext::CardTexts,
     lang: Lang,
 ) -> Vec<TextBlock> {
-    let bare = || {
-        vec![TextBlock::Rules(
+    let mut names: Vec<(String, usize)> = Vec::new();
+    for rules in group.iter().filter_map(|grant| grant.rules) {
+        let Some(text) = texts.face(rules.card, rules.face) else {
+            continue;
+        };
+        match names.iter_mut().find(|(name, _)| *name == text.name) {
+            Some((_, count)) => *count += 1,
+            None => names.push((text.name, 1)),
+        }
+    }
+    if names.is_empty() {
+        return vec![TextBlock::Rules(
             Phrase::GrantedAbility.text(lang).to_string(),
-        )]
-    };
-    let Some(rules) = grant.rules else {
-        return bare();
-    };
-    let Some(name) = texts.face(rules.card, rules.face).map(|text| text.name) else {
-        return bare();
-    };
-    match grant
-        .text
-        .and_then(|at| crate::cardtext::said(Some(texts), rules.card, at))
-    {
+        )];
+    }
+    let names = names
+        .into_iter()
+        .map(|(name, count)| match count {
+            1 => name,
+            _ => format!("{name} \u{d7}{count}"),
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    let sentence = group
+        .iter()
+        .find_map(|grant| crate::cardtext::said(Some(texts), grant.rules?.card, grant.text?));
+    match sentence {
         Some((sentence, _)) => {
-            let mut para = vec![TextBlock::Rules(format!("{name}: "))];
+            let mut para = vec![TextBlock::Rules(format!("{names}: "))];
             para.extend(sentence);
             para
         }
-        None => vec![TextBlock::Rules(name)],
+        None => vec![TextBlock::Rules(names)],
     }
 }
 
@@ -1217,6 +1273,48 @@ mod tests {
         );
     }
 
+    /// Two Guides and a Lantern grant one ability: it is said once, and who
+    /// grants it before it. A third Guide this seat may not see is neither
+    /// named nor counted.
+    #[test]
+    fn one_ability_from_several_permanents_is_said_once_and_names_them() {
+        let any = |slot, card: Option<&str>| baylee_view::GrantSource {
+            slot,
+            mana_ability: true,
+            taps: true,
+            mana: Some(baylee_view::GrantedMana {
+                slot,
+                colors: baylee_core::mana::ManaColor::ALL[..5].to_vec(),
+                amount: 1,
+            }),
+            rules: card.map(|card| baylee_view::RulesFace {
+                card: crate::cardtext::fixture::card(card),
+                face: 0,
+            }),
+            text: card.and(guide_grant().text),
+            ..Default::default()
+        };
+        let slip = grant_slip(
+            vec![
+                any(0, Some("Great Divide Guide")),
+                any(1, Some("Chromatic Lantern")),
+                any(2, None),
+                any(3, Some("Great Divide Guide")),
+            ],
+            &crate::cardtext::CardTexts::default(),
+            &crate::settings::ClientSettings::default(),
+            Lang::En,
+        )
+        .expect("a permanent with grants gets a slip");
+        let said = paragraphs(&slip);
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert!(
+            said[0].starts_with("Great Divide Guide \u{d7}2, Chromatic Lantern: "),
+            "{said:?}"
+        );
+        assert_eq!(said[0].matches("Add one mana").count(), 1, "{said:?}");
+    }
+
     /// One effect that grants twice (a land and an Ally both the grantor's
     /// doing, or a grant listed once per slot) is one thing to read, not two
     /// identical paragraphs; a different grantor is a paragraph of its own.
@@ -1249,6 +1347,74 @@ mod tests {
             "a second grantor is a second paragraph: {:?}",
             paragraphs(&slip)
         );
+    }
+
+    /// The same mana for a price is another ability: a sacrifice a Sliver
+    /// grants is not read as one more copy of the tap a second Sliver grants.
+    #[test]
+    fn a_granted_mana_ability_with_a_price_is_its_own_paragraph() {
+        let texts = crate::cardtext::CardTexts::default();
+        let settings = crate::settings::ClientSettings::default();
+        let of = |card: &str, slot, mana: bool| baylee_view::GrantSource {
+            slot,
+            mana_ability: true,
+            taps: mana,
+            mana: mana.then(|| baylee_view::GrantedMana {
+                slot,
+                colors: vec![baylee_core::mana::ManaColor::Black],
+                amount: 2,
+            }),
+            rules: Some(baylee_view::RulesFace {
+                card: crate::cardtext::fixture::card(card),
+                face: 0,
+            }),
+            ..guide_grant()
+        };
+        // The view says what a bare tap makes and says nothing of a price.
+        let slip = grant_slip(
+            vec![
+                of("Gemhide Sliver", 0, true),
+                of("Basal Sliver", 1, false),
+                of("Basal Sliver", 2, false),
+            ],
+            &texts,
+            &settings,
+            Lang::En,
+        )
+        .expect("a permanent with grants gets a slip");
+        let said = paragraphs(&slip);
+        assert_eq!(said.len(), 2, "{said:?}");
+        assert!(said[1].starts_with("Basal Sliver \u{d7}2"), "{said:?}");
+    }
+
+    /// The Ring-bearer's preview says so, its level and the abilities in
+    /// force; nobody else's does.
+    #[test]
+    fn the_ring_bearers_preview_says_its_level_and_abilities() {
+        let texts = crate::cardtext::CardTexts::default();
+        let mode = crate::face::FaceMode::default();
+        let settings = crate::settings::ClientSettings::default();
+        let statics = baylee_client_core::test_support::statics(8);
+        let (board, mut view) = a_table();
+        let bearer = view.battlefield[0].id;
+        let slip_of = |view: &PlayerView| {
+            says(
+                &board,
+                view,
+                &statics,
+                Lang::En,
+                &ctx(&texts, &mode, &settings, view),
+                Some(bearer),
+            )
+        };
+        assert!(slip_of(&view).is_none());
+        view.seats[0].ring_temptations = 2;
+        view.seats[0].ring_bearer = Some(bearer);
+        let slip = slip_of(&view).expect("the Ring-bearer gets a slip");
+        assert_eq!(slip.kind.as_deref(), Some("Ring-bearer · level 2"));
+        assert_eq!(paragraphs(&slip), baylee_core::ring::ABILITIES[..2]);
+        view.seats[0].ring_bearer = None;
+        assert!(slip_of(&view).is_none());
     }
 
     /// A permanent granted nothing has its picture and nothing else; the slip

@@ -130,6 +130,6 @@ fn timeless_witness_returns_a_card_twice() {
     let now = e.state().object(token).unwrap().characteristics();
     assert_eq!(now.colors, ColorSet::from_slice(&[Color::Black]));
     for subtype in [creature::ZOMBIE, creature::HUMAN, creature::SHAMAN] {
-        assert!(now.subtypes.contains(&subtype));
+        assert!(now.subtypes.contains(subtype));
     }
 }

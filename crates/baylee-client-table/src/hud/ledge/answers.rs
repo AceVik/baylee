@@ -351,6 +351,13 @@ pub(super) fn confirmation_row(duel: &Duel, lang: Lang) -> Vec<(Says, String)> {
         Phrase::ConfirmOk
     };
     let mut answers = vec![say(PromptAction::Confirm, confirm)];
+    // On a dungeon's map the button says where it leads.
+    if let Some((_, question)) =
+        baylee_client_core::dungeonmap::Question::asked(interaction.pending())
+        && let Some(place) = interaction.chosen_index().and_then(|at| question.place(at))
+    {
+        answers[0].1 = Phrase::DungeonEnter.fill(lang, &[place]);
+    }
     // Keep this target and the rest of the copy's run (report 10): only where
     // the engine's question may be kept and more of it follow.
     if let Some(left) = duel.view.as_ref().and_then(|v| {

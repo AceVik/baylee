@@ -309,6 +309,7 @@ pub fn cache_home() -> Option<PathBuf> {
 
 /// Android's cache directory: `getCacheDir()` is `cache` beside
 /// `getFilesDir()`, which is the one path a NativeActivity is handed.
+// PLATFORM(android): as said, its environment names no such directory.
 #[cfg(target_os = "android")]
 fn android_cache() -> Option<PathBuf> {
     bevy::android::ANDROID_APP

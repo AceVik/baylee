@@ -954,6 +954,14 @@ impl HeuristicAgent {
             Amount::CountersOnYou(baylee_cards_dsl::counters::EXPERIENCE) => view
                 .seat(view.seat)
                 .map_or(0, |seat| i64::from(seat.experience)),
+            Amount::RingTemptedCount(who) if self.profile.plays(crate::AIProfile::RING_BEARER) => {
+                self.players(view, who, aim)?
+                    .into_iter()
+                    .filter_map(|player| view.seat(player))
+                    .map(|seat| i64::from(seat.ring_temptations))
+                    .max()
+                    .unwrap_or(0)
+            }
             Amount::LifeTotal(who) => self
                 .players(view, who, aim)?
                 .first()

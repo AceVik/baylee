@@ -52,9 +52,9 @@ recordings! {
     Turn => "turn",
     Whisper => "whisper",
     Win => "win",
-    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+    #[cfg(feature = "dev-control")]
     DieBody => "dice-body",
-    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+    #[cfg(feature = "dev-control")]
     DieTip => "dice-tip",
 }
 

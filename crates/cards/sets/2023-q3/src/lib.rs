@@ -15,6 +15,8 @@ pub use baylee_cards_base::{filters, generated_tokens, tokens};
 
 #[path = "pwoe/a_tale_for_the_ages.rs"]
 pub mod a_tale_for_the_ages;
+#[path = "cmm/abstruse_archaic.rs"]
+pub mod abstruse_archaic;
 #[path = "pwoe/agatha_of_the_vile_cauldron.rs"]
 pub mod agatha_of_the_vile_cauldron;
 #[path = "woe/agatha_s_champion.rs"]
@@ -67,6 +69,8 @@ pub mod bespoke_battlegarb;
 pub mod bestial_bloodline;
 #[path = "woe/bitter_chill.rs"]
 pub mod bitter_chill;
+#[path = "woc/blightwing_bandit.rs"]
+pub mod blightwing_bandit;
 #[path = "pwoe/blossoming_tortoise.rs"]
 pub mod blossoming_tortoise;
 #[path = "cmm/boon_of_the_spirit_realm.rs"]
@@ -125,8 +129,12 @@ pub mod cursed_courtier;
 pub mod cut_in;
 #[path = "cmm/darksteel_monolith.rs"]
 pub mod darksteel_monolith;
+#[path = "pwoe/decadent_dragon.rs"]
+pub mod decadent_dragon;
 #[path = "cmm/demon_of_fate_s_design.rs"]
 pub mod demon_of_fate_s_design;
+#[path = "cmm/desecrate_reality.rs"]
+pub mod desecrate_reality;
 #[path = "pwoe/devouring_sugarmaw.rs"]
 pub mod devouring_sugarmaw;
 #[path = "woe/diminisher_witch.rs"]
@@ -301,6 +309,8 @@ pub mod minecart_daredevil;
 pub mod mintstrosity;
 #[path = "woe/misleading_motes.rs"]
 pub mod misleading_motes;
+#[path = "woc/misleading_signpost.rs"]
+pub mod misleading_signpost;
 #[path = "woe/mocking_sprite.rs"]
 pub mod mocking_sprite;
 #[path = "woe/moment_of_valor.rs"]
@@ -349,6 +359,8 @@ pub mod pollen_shield_hare;
 pub mod protective_parents;
 #[path = "woe/provisions_merchant.rs"]
 pub mod provisions_merchant;
+#[path = "pwoe/questing_druid.rs"]
+pub mod questing_druid;
 #[path = "woe/quick_study.rs"]
 pub mod quick_study;
 #[path = "pwoe/raging_battle_mouse.rs"]
@@ -519,6 +531,8 @@ pub mod totentanz_swarm_piper;
 pub mod tough_cookie;
 #[path = "woe/troublemaker_ouphe.rs"]
 pub mod troublemaker_ouphe;
+#[path = "woe/troyan_gutsy_explorer.rs"]
+pub mod troyan_gutsy_explorer;
 #[path = "woe/tuinvale_guide.rs"]
 pub mod tuinvale_guide;
 #[path = "pwoe/twining_twins.rs"]

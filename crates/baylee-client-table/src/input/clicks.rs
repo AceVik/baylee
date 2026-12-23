@@ -82,6 +82,9 @@ pub fn menu_click(duel: &mut Duel, action: MenuAction, was_armed: bool) {
             let number = duel.reveals.current().map(|r| r.number);
             duel.reveal_fold.toggle(number);
         }
+        MenuAction::ShowDungeon(player) => super::dungeon::show(duel, Some(player)),
+        MenuAction::CloseDungeon => super::dungeon::show(duel, None),
+        MenuAction::ReadRoom(room) => duel.dungeons.read = Some(room),
         MenuAction::ToggleAiLog => duel.ai_log_open = !duel.ai_log_open,
         MenuAction::Report => duel.report_asked = true,
         // The lobby hears it and shuts the menu (`table_settings::open_asked`).
@@ -171,13 +174,8 @@ pub fn menu_click(duel: &mut Duel, action: MenuAction, was_armed: bool) {
         // started, since the shelf was drawn turns this press into a promise
         // to do nothing or into a cancellation, and neither is what the cap
         // says.
-        // Declining a payment: the window's own pass, sent without a tap.
         MenuAction::CancelCast => duel.cancel_cast(),
-        MenuAction::DeclinePayment => {
-            if duel.paying() && duel.mana_run.is_none() {
-                duel.submit(PlayerAction::PassPriority);
-            }
-        }
+        MenuAction::DeclinePayment => decline_payment(duel),
         MenuAction::UnstagePayment => {
             duel.unstage_all();
         }
@@ -192,6 +190,14 @@ pub fn menu_click(duel: &mut Duel, action: MenuAction, was_armed: bool) {
         // drift; `fire_armed` re-resolves against the current `LegalActions`.
         MenuAction::SendArmed => fire_armed(duel),
         MenuAction::CancelArmed => disarm(duel),
+    }
+}
+
+/// Declining a payment: the window's own pass, sent without a tap. The pay
+/// row's button and the "no" key share it.
+pub(super) fn decline_payment(duel: &mut Duel) {
+    if duel.paying() && duel.mana_run.is_none() {
+        duel.submit(PlayerAction::PassPriority);
     }
 }
 

@@ -1883,6 +1883,13 @@ asks `profile.plays(...)`. The generations so far:
     test fails while the shipped net is not the newest row's. A host set to
     `heuristic` or `off` still says generation 36; Tower's frozen
     generations are not covered.
+37. `RING_BEARER`: the Ring is read off the seats (`SeatView::ring_bearer`,
+    `ring_temptations`, view 118, CR 701.54c). In every combat reading a
+    Ring-bearer can't be blocked by a creature with greater power, and from
+    the third ability on a creature that blocks it counts as lost. A filter
+    that asks for a Ring-bearer on the battlefield and an amount that counts
+    how often the Ring tempted a player are answered. The mana net is still
+    generation 36's.
 
 Generations 24 to 31 were built on 12.11.2026 as 18 to 25, on a base whose
 newest generation was 17 (`CARD_SKILL`), and renumbered in the same order

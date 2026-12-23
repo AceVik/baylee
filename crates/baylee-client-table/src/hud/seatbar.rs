@@ -823,7 +823,16 @@ fn spawn_bar(
             let width = density.cell_width(cell, designated);
             let node = match cell {
                 Cell::Caret => caret(commands, view, seat, fonts, width, height),
-                Cell::Swatch => swatch(commands, view, statics, seat, width, height),
+                Cell::Swatch => {
+                    let node = swatch(commands, view, statics, seat, width, height);
+                    // The smallest bar has no items: the bare ring stands
+                    // round its swatch, and the sheet says the level.
+                    if density == Density::Mark && seat.ring_level() > 0 {
+                        let ring = crate::hud::ringmark::on_a_mark(commands, player, width, height);
+                        commands.entity(node).add_child(ring);
+                    }
+                    node
+                }
                 Cell::Name => name(
                     commands, lang, reader, statics, seat, role, fonts, width, height,
                 ),

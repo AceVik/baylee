@@ -258,7 +258,7 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   action that turn (CR 603.2h), and a new controller of the source has
 ///   the action to take. Before, it triggered again, asked for its targets
 ///   and did nothing, for whoever controlled it.
-///   48 cards played in part and 32 stubs take the reader's full version
+///   72 cards played in part and 74 stubs take the reader's full version
 ///   (`docs/set-progress.md`, 22. and 23.12.2026); earlier games keep their
 ///   old definitions.
 ///   A delayed "sacrifice it" on 27 cards is done only by the player who

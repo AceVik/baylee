@@ -157,6 +157,13 @@ pub(super) fn answer_the_question(fired: Fired, duel: &mut Duel, prefs: &mut cra
             return;
         }
     }
+    // "No" to a cost that is owed: the pay row's "Don't pay", which had no
+    // key at all, so an echo or a tax out of reach held a keyboard for good.
+    // A cast's window is left alone: its way out takes the cast back (`Esc`).
+    if fired.has(Action::AnswerNo) && duel.paying() && duel.cancellable_cast().is_none() {
+        crate::input::clicks::decline_payment(duel);
+        return;
+    }
     for (action, answer) in [(Action::AnswerYes, true), (Action::AnswerNo, false)] {
         if fired.has(action)
             && let Some(sent) = duel
@@ -195,7 +202,11 @@ pub(super) fn answer_the_question(fired: Fired, duel: &mut Duel, prefs: &mut cra
     // is holding — clearing a half-built selection, which is the thing a
     // player pressing Escape in front of a question actually means.
     if fired.has(Action::Cancel) {
-        if duel.hovered.is_some() {
+        if duel.dungeons.open.is_some() && !crate::hud::sheet_asked(duel) {
+            // A map the player opened to look at, over everything they left
+            // standing. A question's own sheet covers it and has the key.
+            super::dungeon::show(duel, None);
+        } else if duel.hovered.is_some() {
             duel.hovered = None;
             duel.hovered_at = None;
         } else if duel.reveals.current().is_some() {

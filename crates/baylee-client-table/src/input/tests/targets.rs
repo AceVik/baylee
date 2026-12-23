@@ -21,6 +21,79 @@ fn a_click_on_something_the_engine_did_not_offer_does_nothing() {
     assert!(!i.can_confirm());
 }
 
+/// "Target player" from the keyboard: `C` walks the players, `E` takes the
+/// one aimed at, wherever the card cursor was left. No key took one before,
+/// and a whole game played without a mouse stopped at this question.
+#[test]
+fn the_keyboard_aims_at_a_player_and_takes_them() {
+    use crate::input::sheet_keys;
+    use crate::keys::Fired;
+    use baylee_client_core::prefs::Keymap;
+    use bevy::prelude::{ButtonInput, KeyCode};
+
+    let them = PlayerId::new(1);
+    let mut duel = crate::Duel {
+        interaction: Some(Interaction::new(
+            Pending::ChooseTargets {
+                player: PlayerId::new(0),
+                options: vec![],
+                player_options: vec![PlayerId::new(0), them],
+                min: 1,
+                max: 1,
+                reason: baylee_engine::choice::TargetPrompt::Targets,
+            },
+            PlayerId::new(0),
+        )),
+        hovered: Some(obj(5)),
+        ..Default::default()
+    };
+    for key in [KeyCode::KeyC, KeyCode::KeyE] {
+        let mut keys = ButtonInput::default();
+        keys.press(key);
+        let keymap = Keymap::standard();
+        let fired = Fired::of(&keys, &keymap);
+        let _ = sheet_keys::move_the_cursor(fired, &mut duel)
+            || sheet_keys::aim_and_declare(fired, &mut duel);
+    }
+    let i = duel.interaction.as_ref().expect("the question stands");
+    assert_eq!(i.selected_players().collect::<Vec<_>>(), [them]);
+    assert!(i.can_confirm());
+}
+
+/// A discard names no card, the hand being private, and any card on the table
+/// was taken for one of it: the keyboard's cursor starts on the battlefield,
+/// so a permanent was picked, sent and refused as illegal.
+#[test]
+fn a_discard_takes_only_cards_of_the_own_hand() {
+    for pending in [
+        Pending::DiscardChoice {
+            player: PlayerId::new(0),
+            count: 1,
+        },
+        Pending::MulliganBottom {
+            player: PlayerId::new(0),
+            count: 1,
+        },
+    ] {
+        let mut duel = crate::Duel {
+            view: Some(
+                baylee_client_core::test_support::ViewBuilder::new(2)
+                    .with_hand(vec![("Forest", 0, 7), ("Bear", 2, 8)])
+                    .build(),
+            ),
+            ..Default::default()
+        };
+        duel.receive_choice(pending);
+        let i = duel.interaction.as_mut().expect("the question stands");
+        assert!(!i.is_selectable(obj(3)));
+        i.toggle(obj(3));
+        assert!(!i.can_confirm(), "a permanent is no card of the hand");
+        i.toggle(obj(8));
+        assert_eq!(i.selected().collect::<Vec<_>>(), [obj(8)]);
+        assert!(i.can_confirm());
+    }
+}
+
 /// A counterspell has to be able to name the spell it counters.
 ///
 /// A live duel stopped dead on a `ChooseTargets { options: [200], min: 1 }`
