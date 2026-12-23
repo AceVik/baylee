@@ -567,3 +567,30 @@ fn graft_never_buffs_opponent_and_endure_favors_evasive_attackers_over_vanilla()
         PlayerAction::YesNo(false)
     );
 }
+
+/// What unspent mana becomes is asked about a color before colorless
+/// (CR 616.1), whatever is resolving.
+#[test]
+fn unspent_mana_becomes_the_color() {
+    let v = view(0, &[20, 20], vec![]);
+    let ask = may(Some(AbilityRef::new(
+        sanctuary().card,
+        AbilityRef::UNSPENT_MANA,
+    )));
+    for effects in [
+        &[][..],
+        &[Effect::LoseLife {
+            amount: Amount::Fixed(19),
+            target: PlayerRel::You,
+        }],
+    ] {
+        let context = DecisionContext {
+            effects,
+            ..DecisionContext::default()
+        };
+        assert_eq!(
+            agent().act_with_context(&v, &ask, &context),
+            PlayerAction::YesNo(true)
+        );
+    }
+}

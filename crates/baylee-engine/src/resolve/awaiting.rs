@@ -1704,6 +1704,10 @@ pub enum AwaitingOp {
     UnspentMana {
         /// Whose mana it is.
         player: PlayerId,
+        /// The type they are asked about.
+        color: baylee_core::mana::ManaColor,
+        /// What has been answered before.
+        said: crate::state::ManaTurns,
         /// Those asked after them.
         others: Vec<PlayerId>,
     },
@@ -2428,9 +2432,6 @@ impl AwaitingOp {
             Self::ConfirmPriceTogether { player, price } => {
                 crate::state::structural_fingerprint(&(742_u16, player, price))
             }
-            Self::UnspentMana { player, others } => {
-                crate::state::structural_fingerprint(&(750_u16, player, others))
-            }
             Self::PriceTogether {
                 player,
                 price,
@@ -2441,6 +2442,12 @@ impl AwaitingOp {
                 options,
                 restriction,
             } => crate::state::structural_fingerprint(&(746_u16, player, options, restriction)),
+            Self::UnspentMana {
+                player,
+                color,
+                said,
+                others,
+            } => crate::state::structural_fingerprint(&(750_u16, player, color, said, others)),
             Self::ConfirmCountedCost {
                 on_payment,
                 player,

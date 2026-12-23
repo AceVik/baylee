@@ -293,13 +293,6 @@ pub(super) fn resume_with_color_inner(
         res.pc += 1;
         return run(state, res);
     }
-    if let AwaitingOp::UnspentMana { player, others } = awaiting {
-        if let Some(pending) = super::unspent::chosen(state, res, player, others, color) {
-            return Flow::Wait(pending);
-        }
-        res.pc += 1;
-        return run(state, res);
-    }
     if let AwaitingOp::TappedMana {
         player,
         options,
@@ -697,9 +690,6 @@ pub(super) fn resume_cast_question(
 }
 
 /// Resumes a yes/no choice (shockland payment and friends).
-///
-/// # Panics
-/// When the suspended operation is not a yes/no choice.
 #[must_use]
 pub fn resume_yes_no(state: &mut GameState, res: &mut Resolution, answer: bool) -> Flow {
     subjects::begin_resume(state, res);
@@ -810,6 +800,7 @@ pub(super) fn resume_yes_no_inner(
         .or_else(|| resume_may_exile_graveyard(state, res, answer))
         .or_else(|| super::wave4_combat::resume_myriad_yes_no(state, res, answer))
         .or_else(|| super::set_state::resume_optional_turn_face_up(state, res, answer))
+        .or_else(|| super::unspent::answer(state, res, Some(answer)))
     {
         return flow;
     }
@@ -1328,15 +1319,17 @@ pub(super) fn resume_yes_no_inner(
         res.pc += 1;
         return run(state, res);
     }
-    let AwaitingOp::PayLifeOrTapSelf { amount } =
-        res.awaiting.take().expect("resume without awaiting op")
-    else {
-        panic!("resume_yes_no on non-yes/no choice");
-    };
-    if answer {
-        state.change_life(res.controller, -i32::from(amount), Cause::Effect);
-    } else {
-        state.set_tapped(res.source, true);
+    match res.awaiting.take() {
+        Some(AwaitingOp::PayLifeOrTapSelf { amount }) if answer => {
+            state.change_life(res.controller, -i32::from(amount), Cause::Effect);
+        }
+        Some(AwaitingOp::PayLifeOrTapSelf { .. }) => {
+            state.set_tapped(res.source, true);
+        }
+        // No question a yes answers. Which ones a resolution is asked is
+        // fixed by the instruction; one that slipped through here ends with
+        // its instruction and not with the game.
+        other => debug_assert!(false, "{other:?} is not a yes-or-no question"),
     }
     res.pc += 1;
     run(state, res)

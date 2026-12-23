@@ -3925,7 +3925,7 @@ pub(super) fn exec_immediate(
         // answers only CR 500.5).
         Effect::LoseUnspentMana { who } => {
             let players = players_of(who, state, you, res);
-            super::unspent::lose(state, res, players)
+            super::unspent::lose(state, res, players, crate::state::ManaTurns::default())
         }
         Effect::UntapAll { filter } => {
             let you = res.controller;

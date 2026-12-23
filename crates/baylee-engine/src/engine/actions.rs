@@ -1948,10 +1948,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     PlanKind::ChooseCardType { .. } => {
                         unreachable!("card-type plans are answered via ChooseCardType")
                     }
-                    PlanKind::ChooseColor { .. }
-                    | PlanKind::IntrinsicMana { .. }
-                    | PlanKind::UnspentMana { .. } => {
+                    PlanKind::ChooseColor { .. } | PlanKind::IntrinsicMana { .. } => {
                         unreachable!("color plans are answered via ChooseColor")
+                    }
+                    PlanKind::UnspentMana { .. } => {
+                        unreachable!("the question about unspent mana is answered via YesNo")
                     }
                     PlanKind::PlayLandFace { .. } => {
                         unreachable!("land-face plans are answered via ChooseMode")
@@ -2159,18 +2160,6 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 #[cfg(any(test, feature = "test-support"))]
                 crate::ability_log::intrinsic_mana(&self.state, &self.lookup, source, color);
                 self.after_action(player);
-                Ok(())
-            }
-            (Pending::ChooseColor { player: p, .. }, PlayerAction::ChooseColor(color))
-                if *p == player
-                    && matches!(self.pending_plan, Some(PlanKind::UnspentMana { .. })) =>
-            {
-                let Some(PlanKind::UnspentMana { player, mut turned }) = self.pending_plan.take()
-                else {
-                    unreachable!("guarded above");
-                };
-                turned.push((player, color));
-                self.end_step(turned);
                 Ok(())
             }
             (Pending::ChooseColor { player: p, .. }, PlayerAction::ChooseColor(color))
@@ -2534,6 +2523,21 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             Cause::StateBased,
                         )?;
                     }
+                    return Ok(());
+                }
+                // What unspent mana becomes as the step ends (CR 616.1): the
+                // step goes on ending.
+                if matches!(self.pending_plan, Some(PlanKind::UnspentMana { .. })) {
+                    let Some(PlanKind::UnspentMana {
+                        player,
+                        color,
+                        mut said,
+                    }) = self.pending_plan.take()
+                    else {
+                        unreachable!()
+                    };
+                    said.say(player, color, answer);
+                    self.end_step(said);
                     return Ok(());
                 }
                 // A turn that would begin, offered to a skip (CR 614.10).

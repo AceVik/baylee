@@ -11,7 +11,7 @@ use crate::choice::{Pending, YesNoPrompt};
 use crate::effects::{ContinuousEffect, EffectFilter, EffectOrigin};
 use crate::event::Cause;
 use crate::state::GameState;
-use baylee_cards_dsl::{AbilityDef, DestructionInstead, Duration, KeywordSet, Modifier};
+use baylee_cards_dsl::{DestructionInstead, Duration, KeywordSet, Modifier};
 use baylee_core::ids::{AbilityRef, DamageSourceRef, EffectId, ObjectId, PlayerId};
 use smallvec::SmallVec;
 
@@ -179,18 +179,13 @@ pub(super) fn question(
         player,
         prompt: YesNoPrompt::UseDamageClearingReplacement { permanent },
         source: source.and_then(|source| {
-            let card = state.object_or_departed(source.object)?.card?;
-            let index = does
-                .and_then(|does| {
-                    let list = state.printed_ability_list(source.object)?;
-                    let position = list.abilities.iter().position(|ability| {
-                        matches!(ability, AbilityDef::Static(says)
-                                if says.modifier == Modifier::InsteadOfDestruction(does))
-                    })?;
-                    u32::try_from(position).ok()
-                })
-                .unwrap_or(AbilityRef::SYNTHETIC);
-            Some(AbilityRef::new(card.index, index))
+            does.and_then(|does| {
+                state.printed_static(source.object, Modifier::InsteadOfDestruction(does))
+            })
+            .or_else(|| {
+                let card = state.card_it_reads(source.object)?;
+                Some(AbilityRef::new(card, AbilityRef::SYNTHETIC))
+            })
         }),
     }
 }

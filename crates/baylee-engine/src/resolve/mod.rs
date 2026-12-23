@@ -68,6 +68,7 @@ mod creature_type_tests;
 mod deeds_instead;
 mod delayed_general;
 mod delayed_returns;
+pub(crate) mod departed;
 mod destruction_receipts;
 mod draw_debts;
 mod equalize;

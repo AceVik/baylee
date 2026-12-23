@@ -54,6 +54,7 @@ mod tests;
 mod turned_face_up;
 pub(crate) mod unspent_mana;
 mod upkeep_history;
+mod who_says;
 
 pub(crate) use hash::{
     SnapshotMemo, characteristics_fingerprint, mana_cost_fingerprint, provenance_digest,
@@ -75,6 +76,7 @@ pub(crate) use reads::{
     filter_reaches_other_zones, filter_reads_board_state, filter_reads_reference,
     modifier_reads_combat,
 };
+pub use unspent_mana::ManaTurns;
 
 /// Registry seam: the engine resolves card definitions through this trait
 /// and never depends on the compiled registry directly — a future runtime

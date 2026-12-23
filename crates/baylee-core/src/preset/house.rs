@@ -297,6 +297,8 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   once each, in the player's order (CR 616.1). Before, each type was
 ///   replaced as it came, in the order the effects began, and a cost could be
 ///   refused for what the lands' own words say they make.
+///   What the state asks a player (these, the order of counters) is asked
+///   again from the board another player left behind. Before, it stood.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.

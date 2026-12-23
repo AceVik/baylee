@@ -1483,6 +1483,7 @@ fn leave(
     state
         .journal
         .record(GameEvent::PlayerLost { player, reason });
+    damage_clearing::forget_replacements_of(state, player);
     let owned: Vec<_> = state
         .arena
         .iter()

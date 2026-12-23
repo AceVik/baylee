@@ -5,7 +5,7 @@ use crate::{
     state::GameState,
 };
 use baylee_cards_dsl::{CounterKind, Modifier};
-use baylee_core::ids::{DamageSourceRef, EffectId, ObjectId};
+use baylee_core::ids::{DamageSourceRef, EffectId, ObjectId, PlayerId};
 use std::collections::VecDeque;
 
 use super::destroyed_instead::{self, Replacements};
@@ -21,6 +21,10 @@ pub(crate) struct DamageClearingAttempt {
     /// Empty for the damage-clearing effect `effect`.
     pub(crate) instead: Replacements,
 }
+
+/// The `effect` of an attempt whose other replacements all left the game with
+/// their owner while its controller was choosing.
+const NONE_LEFT: EffectId = EffectId::new(u32::MAX);
 
 #[derive(Clone, Debug, Default)]
 struct Queue {
@@ -132,6 +136,35 @@ pub(super) fn choose_among(state: &mut GameState, attempt: DamageClearingAttempt
         .get_or_insert_with(Box::default)
         .entries
         .push_back(attempt);
+}
+
+/// `player` is leaving the game: what they own or control replaces no
+/// destruction any more, one being chosen about included (CR 800.4a).
+pub(super) fn forget_replacements_of(state: &mut GameState, player: PlayerId) {
+    let arena = &state.arena;
+    let Some(queue) = state.damage_clearing_choices.0.as_mut() else {
+        return;
+    };
+    for attempt in &mut queue.entries {
+        if attempt.instead.is_empty() {
+            continue;
+        }
+        attempt.instead.retain(|instead| {
+            let (source, controller) = match *instead {
+                destroyed_instead::Instead::Umbra(aura) => (Some(aura), None),
+                destroyed_instead::Instead::Ability {
+                    source, controller, ..
+                } => (source, Some(controller)),
+            };
+            controller != Some(player)
+                && source
+                    .and_then(|source| arena.get(source.object))
+                    .is_none_or(|source| source.owner != player && source.controller != player)
+        });
+        if attempt.instead.is_empty() {
+            attempt.effect = NONE_LEFT;
+        }
+    }
 }
 
 /// Whether anything but `instead` replaces the destruction: regeneration, a
@@ -251,6 +284,18 @@ pub(crate) fn damage_clearing_choice(state: &mut GameState) -> Option<Pending> {
             .object(attempt.reference.object)
             .is_some_and(|object| object.version == attempt.reference.version)
         {
+            if attempt.effect == NONE_LEFT {
+                super::destroy_with_replacements(
+                    state,
+                    attempt.reference.object,
+                    attempt.regeneratable,
+                    attempt.departure,
+                    attempt.by_effect,
+                    super::Asks::NotInstead,
+                    None,
+                );
+                continue;
+            }
             super::destroy_without_damage_clearing(
                 state,
                 attempt.reference.object,

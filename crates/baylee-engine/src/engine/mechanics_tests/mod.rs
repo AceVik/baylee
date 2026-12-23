@@ -52,6 +52,7 @@ mod deeds_this_way;
 mod delayed_departure;
 mod delayed_target_controller;
 mod departed;
+mod departed_choices;
 mod destruction_order;
 mod destruction_receipts;
 mod done_first;

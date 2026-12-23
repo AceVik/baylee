@@ -450,6 +450,14 @@ effect once and in the player's order (CR 106.12b, 616.1,
 say while such an effect applies; below it each type was replaced as it came,
 in the order the effects began. The order is asked as a color
 (`Pending::ChooseColor`), and only where it decides one.
+Where several effects say what unspent mana becomes instead of being lost, its
+player chooses (CR 616.1): one `YesNoPrompt::MayDo` each, whose `source` is the
+card's `AbilityRef::UNSPENT_MANA` handle; no is the other effect. It is asked at
+the end of a step, before the step ends, and of every player an effect empties.
+Below revision 6 nobody is asked and the effect that began first applies.
+A question the state asks and no spell or ability (these, and the order of
+counters) is asked again from the board a leaving player left behind; below
+revision 6 one that was another player's stood as it was.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,
