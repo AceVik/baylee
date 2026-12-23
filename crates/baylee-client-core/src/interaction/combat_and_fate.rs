@@ -26,12 +26,14 @@ pub(super) fn about_counters<'a>(
     pending: &Pending,
     view: &'a PlayerView,
 ) -> Option<&'a [CounterEntry]> {
+    // A price with life in it is what the question has to say first.
     let asks = matches!(
         pending,
         Pending::YesNo {
             prompt: YesNoPrompt::MayDo,
+            source,
             ..
-        }
+        } if source.and_then(super::may_cost_life).is_none()
     ) && named_by_its_card(pending).is_none();
     view.stack
         .last()
@@ -203,6 +205,20 @@ mod tests {
         assert_eq!(
             named,
             format!("{plain} (3 -1/-1 counters, 1 charge counter)")
+        );
+        // Tresserhorn's Lord, Returned: the counters do not cover the life
+        // the yes takes.
+        let priced = Pending::YesNo {
+            player: PlayerId::new(0),
+            prompt: YesNoPrompt::MayDo,
+            source: Some(AbilityRef::new(
+                baylee_core::generated::index::TRESSERHORN_S_LORD_RETURNED,
+                0,
+            )),
+        };
+        assert_eq!(
+            line(priced, &view(&ability)),
+            format!("{plain} (3× Sacrifice a creature, pay 3 life)")
         );
     }
 

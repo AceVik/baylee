@@ -48,7 +48,8 @@ mod block;
 pub use block::BlockRow;
 mod cost_choice;
 pub use cost_choice::{
-    cost_choice_labels, cost_words, either_cost_branch, nonmana_price, sacrifice_words,
+    cost_choice_labels, cost_words, either_cost_branch, may_cost_life, nonmana_price,
+    sacrifice_words, whole_price,
 };
 mod combat_and_fate;
 mod opening_hand;
@@ -404,6 +405,12 @@ pub enum Prompt {
     MayDoWithCounters {
         /// The counters, by kind.
         counters: Vec<baylee_view::CounterEntry>,
+    },
+    /// Whether a price of several parts is paid, life among them: the whole of
+    /// it is said, because the life is asked for nowhere else.
+    MayPay {
+        /// The price, all of it paid at once.
+        cost: &'static baylee_cards_dsl::Cost,
     },
     /// Which of these a creature that enters attacking attacks, none for the
     /// player. Only [`Interaction::prompt_in`] says so: it is read off what
@@ -1064,10 +1071,22 @@ impl Interaction {
 
     /// A yes or no that is none of the questions with words of their own.
     fn yes_no_prompt(&self, question: YesNoPrompt) -> Prompt {
-        combat_and_fate::named_by_its_card(&self.pending).unwrap_or(Prompt::YesNo {
-            question,
-            whose: None,
-        })
+        combat_and_fate::named_by_its_card(&self.pending)
+            .or_else(|| {
+                let Pending::YesNo {
+                    prompt: YesNoPrompt::MayDo,
+                    source: Some(source),
+                    ..
+                } = &self.pending
+                else {
+                    return None;
+                };
+                cost_choice::may_cost_life(*source).map(|cost| Prompt::MayPay { cost })
+            })
+            .unwrap_or(Prompt::YesNo {
+                question,
+                whose: None,
+            })
     }
 
     /// [`Self::prompt`], with whose library the question is about where

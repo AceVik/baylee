@@ -2426,6 +2426,39 @@ fn unspent_mana_names_the_card_that_changes_it() {
     assert!(wake.text.contains("unspent mana"), "{}", wake.text);
 }
 
+/// A price that takes life says so before the yes: the joint question of
+/// Mundungu, and the bare "may" of Tresserhorn's Lord, Returned, whose
+/// creatures alone are asked for afterwards.
+#[test]
+fn a_joint_price_says_its_life_before_the_yes() {
+    use baylee_core::generated::index;
+    use baylee_core::ids::AbilityRef;
+    use baylee_engine::choice::YesNoPrompt;
+    let asked = |prompt, card| {
+        let (view, log) = board();
+        let pending = Pending::YesNo {
+            player: ME,
+            prompt,
+            source: Some(AbilityRef::new(card, 0)),
+        };
+        let request = request(view, pending, log);
+        Narrator::new(&request.context)
+            .wake(&request, &[], None)
+            .text
+    };
+    let lord = asked(YesNoPrompt::MayDo, index::TRESSERHORN_S_LORD_RETURNED);
+    assert!(
+        lord.contains("pay all of it: 3× Sacrifice a creature, pay 3 life"),
+        "{lord}"
+    );
+    let cost = baylee_core::mana::ManaCost::from_symbol_generic(1);
+    let mundungu = asked(
+        YesNoPrompt::PayManaAndLife { cost, life: 1 },
+        index::MUNDUNGU,
+    );
+    assert!(mundungu.contains("{1} and 1 life"), "{mundungu}");
+}
+
 /// A card that does something instead is named (CR 616.1).
 #[test]
 fn a_replaced_destruction_names_the_card_that_replaces_it() {
