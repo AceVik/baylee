@@ -1510,6 +1510,27 @@ cargo run --locked -p baylee-train-ops --bin verify_deck_plan -- \
   /absolute/trace-trial --baseline /absolute/summary-trial
 ```
 
+For an Encoder 11 input comparison use `--plan-probe=replay` with the
+same neural pilot, decks and seed in a fresh directory. Both trace modes
+check an exact engine replay before completing the report. The game record
+stays in memory. Replay mode also reconstructs each accepted neural input
+from the converter's private seat view and passive history. It matches the
+seat, pre-answer decision number, question, ordered state, candidate menu
+and projected entities against the live trace. A missing row fails the run.
+
+The per-game `replayed_e11_rows` receipt separates converted decisions
+from strict neural choices that value-only conversion treats as forced.
+The latter can involve ordering simultaneous triggers or picking within
+a single group. Replay checks these inputs separately without adding
+training targets. The reader below requires all three counts to sum to
+the number of neural decisions in each game and checks that every game
+has an exact record digest. Keep these diagnostic games out of confirmation.
+
+```bash
+cargo run --locked -p baylee-train-ops --bin verify_deck_plan -- \
+  /absolute/replay-trial --baseline /absolute/summary-trial --require-replay
+```
+
 The offline PyTorch module `deck_plan4.DeckPlanProjection` adds a learned
 offset to each eligible entity of an encoded board before thinking and
 scoring. Its separate mask column preserves known zeros. Zero weights

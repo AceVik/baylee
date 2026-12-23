@@ -15,11 +15,14 @@ mod tests;
 
 #[derive(Parser)]
 struct Args {
-    /// Completed --plan-probe=trace trial directory.
+    /// Completed --plan-probe=trace or --plan-probe=replay trial directory.
     trial: PathBuf,
     /// Same trial with --plan-probe, before enabling full trace output.
     #[arg(long)]
     baseline: Option<PathBuf>,
+    /// Require exact engine and E11 input replay receipts for every game.
+    #[arg(long)]
+    require_replay: bool,
 }
 
 fn fingerprint(value: &Value) -> Result<String> {
@@ -133,8 +136,54 @@ fn check_file(
     Ok(rows)
 }
 
-fn verify(dir: &Path, baseline: Option<&Path>) -> Result<(usize, u64)> {
-    let mut trial = read_json(&dir.join("result.json"))?;
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Counts {
+    converted: u64,
+    trigger_orders: u64,
+    single_groups: u64,
+}
+
+#[derive(Default)]
+struct Evidence {
+    mode: Option<(bool, bool)>,
+    totals: Counts,
+}
+
+impl Evidence {
+    fn add(&mut self, receipt: &Value, rows: u32, encoder: &Value, require: bool) -> Result<()> {
+        let exact = receipt.get("exact_record_sha256");
+        let replay = receipt.get("replayed_e11_rows");
+        let mode = (exact.is_some(), replay.is_some());
+        ensure!(self.mode.is_none_or(|m| m == mode), "mixed replay evidence");
+        ensure!(!require || replay.is_some(), "missing E11 replay receipt");
+        if let Some(hash) = exact {
+            ensure!(
+                hash.as_str().is_some_and(is_digest),
+                "invalid engine record digest"
+            );
+        }
+        if let Some(value) = replay {
+            ensure!(
+                exact.is_some() && *encoder == 11 && rows > 0,
+                "invalid E11 replay context"
+            );
+            let counts: Counts = serde_json::from_value(value.clone())?;
+            let sum = counts
+                .converted
+                .checked_add(counts.trigger_orders)
+                .and_then(|n| n.checked_add(counts.single_groups));
+            ensure!(sum == Some(u64::from(rows)), "E11 replay count differs");
+            self.totals.converted += counts.converted;
+            self.totals.trigger_orders += counts.trigger_orders;
+            self.totals.single_groups += counts.single_groups;
+        }
+        self.mode = Some(mode);
+        Ok(())
+    }
+}
+
+fn check_trial(trial: &Value) -> Result<()> {
     let plans = &trial["plan_probe"];
     let cmp = &trial["comparison"];
     ensure!(
@@ -146,6 +195,14 @@ fn verify(dir: &Path, baseline: Option<&Path>) -> Result<(usize, u64)> {
             && cmp["unclean_games"] == 0,
         "expected clean neural diagnostic"
     );
+    Ok(())
+}
+
+fn verify(dir: &Path, baseline: Option<&Path>, require: bool) -> Result<(usize, u64, Evidence)> {
+    let mut trial = read_json(&dir.join("result.json"))?;
+    check_trial(&trial)?;
+    let plans = &trial["plan_probe"];
+    let cmp = &trial["comparison"];
     let export = fingerprint(&json!([
         cmp["pilot"],
         cmp["model"]["identity"],
@@ -153,6 +210,7 @@ fn verify(dir: &Path, baseline: Option<&Path>) -> Result<(usize, u64)> {
     ]))?;
     let mut games = 0;
     let mut decisions = 0;
+    let mut evidence = Evidence::default();
     let tables = cmp["tables"].as_array().context("missing tables")?;
     ensure!(!tables.is_empty(), "empty comparison");
     for (arm, list, deck) in [
@@ -215,7 +273,16 @@ fn verify(dir: &Path, baseline: Option<&Path>) -> Result<(usize, u64)> {
                     "plan_sha256":plan_hash, "export_sha256":export,
                 }});
                 let input = BufReader::new(File::open(dir.join(&file))?);
-                let count = check_file(input, &header, game, &registered).with_context(|| file)?;
+                let count =
+                    check_file(input, &header, game, &registered).with_context(|| file.clone())?;
+                evidence
+                    .add(
+                        &game["plan_probe"]["trace"],
+                        count,
+                        &cmp["model"]["identity"]["encoder_version"],
+                        require,
+                    )
+                    .with_context(|| file)?;
                 games += 1;
                 decisions += u64::from(count);
             }
@@ -225,7 +292,7 @@ fn verify(dir: &Path, baseline: Option<&Path>) -> Result<(usize, u64)> {
     if let Some(path) = baseline {
         check_baseline(&mut trial, path)?;
     }
-    Ok((games, decisions))
+    Ok((games, decisions, evidence))
 }
 
 fn check_baseline(trial: &mut Value, path: &Path) -> Result<()> {
@@ -271,7 +338,15 @@ fn normalize(trial: &mut Value) -> Result<()> {
 
 fn main() -> Result<()> {
     let args = Args::parse();
-    let (games, decisions) = verify(&args.trial, args.baseline.as_deref())?;
+    let (games, decisions, evidence) =
+        verify(&args.trial, args.baseline.as_deref(), args.require_replay)?;
     println!("Verified {games} games and {decisions} neural decision rows.");
+    if evidence.mode == Some((true, true)) {
+        let counts = evidence.totals;
+        println!(
+            "Replay receipts report {} converted frames, {} trigger orders and {} single groups.",
+            counts.converted, counts.trigger_orders, counts.single_groups
+        );
+    }
     Ok(())
 }
