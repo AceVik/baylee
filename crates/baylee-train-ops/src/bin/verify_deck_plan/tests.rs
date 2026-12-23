@@ -42,6 +42,29 @@ fn source_coverage_requires_one_receipt_version_without_forcing_table_output() -
     add(&mut report, &current)?;
     report.check_casts(&strict)?;
     report.check_casts(&both)?;
+    let hand = Args::try_parse_from([
+        "verify_deck_plan",
+        ".",
+        "--require-subtype-hand",
+        "--require-subtype-menus=by-table",
+    ])?;
+    assert!(hand.requires_subtype_sources());
+    assert!(report.check_casts(&hand).is_err());
+    let mut latest = current.clone();
+    latest["e11_cast_coverage"]["subtype_hand"] = json!({
+        "menus_with_source":0,"source_copies":0,"menus_with_legal":0,
+        "legal_copies":0,"menus_with_candidate":0,"candidate_copies":0
+    });
+    assert!(add(&mut report, &latest).is_err());
+    let mut full = Evidence::default();
+    add(&mut full, &latest)?;
+    full.check_casts(&hand)?;
+    assert!(add(&mut full, &current).is_err());
+    latest["e11_cast_coverage"]
+        .as_object_mut()
+        .unwrap()
+        .remove("subtype_sources");
+    assert!(add(&mut Evidence::default(), &latest).is_err());
     assert!(add(&mut report, &legacy).is_err());
     current["e11_cast_coverage"]
         .as_object_mut()

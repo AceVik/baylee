@@ -82,6 +82,7 @@ pub(in crate::matches::plan_probe) struct CastCoverage {
     mana_cast: InteractionCoverage,
     subtype_bonus: InteractionCoverage,
     subtype_sources: super::sources::Sources,
+    subtype_hand: super::hand::HandSources,
 }
 
 impl CastCoverage {
@@ -156,6 +157,7 @@ impl CastCoverage {
         self.mana_cast.note_menu(&mana);
         self.subtype_bonus.note_bonus_menu(&links, &bonuses);
         let sources = self.subtype_sources.observe(view, state, &links);
+        let held = self.subtype_hand.observe(view, pending, state, menu);
         // Bind the separate artifact probe to exact replay without mixing
         // its candidates or partner copies into the creature denominators.
         let artifacts = view
@@ -164,7 +166,10 @@ impl CastCoverage {
             .any(|c| c.types == super::TypeSet::ARTIFACT && legal.castable.contains(&c.id))
             .then(|| super::artifact_mana_counts(view, pending, state, menu));
         // Check the static bonus rows independently from both triggers.
-        fingerprint(&(links, counts, mana, artifacts, bonuses, sources, &*self)).map(Some)
+        fingerprint(&(
+            links, counts, mana, artifacts, bonuses, sources, held, &*self,
+        ))
+        .map(Some)
     }
 }
 

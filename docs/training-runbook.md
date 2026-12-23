@@ -1661,6 +1661,16 @@ the producer compares exact object generations and candidate indices
 privately. A legacy report without this measurement cannot establish
 whether a source was available.
 
+Add `--require-subtype-hand` to include hand availability and all the
+preceding source checks. For each priority menu, `subtype_hand` counts
+recognized creatures in the acting player's hand, then those the engine
+lists as castable, then those with a corresponding E11 cast candidate
+aligned to the same object and card. Each stage reports menus and physical
+copies. A missing or misaligned candidate can still be a legal cast.
+These counts do not require a partner on the battlefield and cannot
+establish that the player cast the spell or that it resolved. With
+`--require-subtype-menus=by-table`, use `hand_by_seat` for the two seats.
+
 For a diagnostic sample, run the opt-in screen with a fresh gateway
 catalog and an unused output path. It checks family separation before
 opening only `train_active` lists. It reserves a copy of the source and
