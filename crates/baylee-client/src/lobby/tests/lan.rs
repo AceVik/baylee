@@ -88,9 +88,9 @@ fn ask(app: &mut App, request: LobbyRequest) -> LobbyEvent {
 fn write(app: &mut App, entry: Entry, text: &str) {
     let mut fields = app.world_mut().query::<(&mut ShellField, &Entry)>();
     let mut fields = fields.iter_mut(app.world_mut());
-    let (mut field, _) = fields.find(|(_, at)| **at == entry).expect("a field");
+    let field = fields.find(|(_, of)| **of == entry);
+    let (mut field, _) = field.expect("a field for it");
     field.value = text.into();
-    drop(fields);
     settled(app);
 }
 

@@ -25,6 +25,7 @@ const LEVEL: &str = "steady";
 
 /// The party this client hosts or joined, and what it has asked it for by
 /// itself.
+#[allow(clippy::struct_excessive_bools)] // each answers a question of its own
 pub(crate) struct Party {
     lan: Lan,
     /// How many chairs its table gets, for whoever hosts it.
