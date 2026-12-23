@@ -1652,6 +1652,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             player,
             number: self.state.per_turn.spells_cast_by(player),
         });
+        // The mana of what was lent until now may have paid for it (CR 601.2i).
+        if let Some(version) = self.state.object(card).map(|o| o.version) {
+            self.state.effects.end_with_cast(card, version);
+        }
         if wizard.option == Some(CastModeKind::Warp) {
             self.state.journal.record(GameEvent::SpellWarped {
                 object: card,

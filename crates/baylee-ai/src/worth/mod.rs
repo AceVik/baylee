@@ -3131,7 +3131,13 @@ impl HeuristicAgent {
             Effect::CreateEmblemFor { who, .. } => self
                 .players(view, *who, aim)?
                 .into_iter()
-                .map(|p| if p == me || self.hostile(p, me) { 1_000 } else { -1_000 })
+                .map(|p| {
+                    if p == me || self.hostile(p, me) {
+                        1_000
+                    } else {
+                        -1_000
+                    }
+                })
                 .sum(),
             Effect::Destroy { target, .. } => {
                 let object = if matches!(target, TargetSpec::ThisObject) {
@@ -3178,6 +3184,10 @@ impl HeuristicAgent {
                 };
                 moved.map_or(0, |o| self.removal(view, o))
             }
+            // A land that makes more mana, and the card is not lost.
+            Effect::LendUntilCast { .. } => 60,
+            // A free spell for every hit, if there are hits.
+            Effect::GrantAboutRemembered { .. } => 150,
             // A turn of what stays tapped.
             Effect::DontUntapNextUntap { who, .. } => self
                 .players(view, *who, aim)?

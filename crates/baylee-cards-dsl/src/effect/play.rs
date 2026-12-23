@@ -194,6 +194,10 @@ pub enum PlaySource {
     /// [`super::Effect::CaptureAffected`] that are still where it left them
     /// (CR 400.7): "from among them".
     Remembered,
+    // Lane mixed2 (appended to preserve replay identities).
+    /// The exiled card this ability was granted about
+    /// ([`super::Effect::GrantAboutRemembered`]), while it stays in exile.
+    OfGrant,
 }
 
 /// How many candidate cards [`super::Effect::Play`] offers to play/cast.

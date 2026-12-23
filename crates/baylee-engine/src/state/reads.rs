@@ -609,7 +609,9 @@ fn effects_read_crime(effects: &'static [baylee_cards_dsl::Effect]) -> bool {
                     }
                 ) || condition.is_some_and(condition_reads_crime)
             }
-            Effect::CreateEmblem { abilities } | Effect::CreateEmblemFor { abilities, .. } => abilities.iter().any(ability_reads_crime),
+            Effect::CreateEmblem { abilities } | Effect::CreateEmblemFor { abilities, .. } => {
+                abilities.iter().any(ability_reads_crime)
+            }
             Effect::Backup {
                 grant_abilities, ..
             } => grant_abilities.iter().any(ability_reads_crime),
@@ -938,7 +940,9 @@ fn effect_reads_expend(effect: &baylee_cards_dsl::Effect) -> bool {
                 }
             ) || condition.is_some_and(condition_reads_expend)
         }
-        Effect::CreateEmblem { abilities } | Effect::CreateEmblemFor { abilities, .. } => abilities.iter().any(ability_reads_expend),
+        Effect::CreateEmblem { abilities } | Effect::CreateEmblemFor { abilities, .. } => {
+            abilities.iter().any(ability_reads_expend)
+        }
         Effect::Backup {
             grant_abilities, ..
         } => grant_abilities.iter().any(ability_reads_expend),
@@ -1164,9 +1168,11 @@ fn effects_read_first_activated_each_turn(effects: &'static [baylee_cards_dsl::E
             Effect::MoveAndModify { modifiers, .. } => modifiers
                 .iter()
                 .any(|m| matches!(m, Modifier::FirstActivatedAbilityEachTurnCostLess { .. })),
-            Effect::CreateEmblem { abilities } | Effect::CreateEmblemFor { abilities, .. } => abilities
-                .iter()
-                .any(ability_reads_first_activated_each_turn),
+            Effect::CreateEmblem { abilities } | Effect::CreateEmblemFor { abilities, .. } => {
+                abilities
+                    .iter()
+                    .any(ability_reads_first_activated_each_turn)
+            }
             _ => false,
         };
     });
@@ -1237,9 +1243,11 @@ fn effects_have_spell_cast_metric(
                     Modifier::AdjustSpellCostByCast { metric, .. } if predicate(*metric)
                 )
             }),
-            Effect::CreateEmblem { abilities } | Effect::CreateEmblemFor { abilities, .. } => abilities
-                .iter()
-                .any(|a| ability_has_spell_cast_metric(a, predicate)),
+            Effect::CreateEmblem { abilities } | Effect::CreateEmblemFor { abilities, .. } => {
+                abilities
+                    .iter()
+                    .any(|a| ability_has_spell_cast_metric(a, predicate))
+            }
             _ => false,
         };
     });
@@ -1893,9 +1901,11 @@ fn effects_match(
             | Effect::AddGlobalTempModifier { modifier, .. } => {
                 modifier_matches(modifier, cond_pred, amt_pred)
             }
-            Effect::CreateEmblem { abilities } | Effect::CreateEmblemFor { abilities, .. } => abilities
-                .iter()
-                .any(|a| ability_matches(a, cond_pred, amt_pred)),
+            Effect::CreateEmblem { abilities } | Effect::CreateEmblemFor { abilities, .. } => {
+                abilities
+                    .iter()
+                    .any(|a| ability_matches(a, cond_pred, amt_pred))
+            }
             Effect::Backup {
                 grant_abilities, ..
             } => grant_abilities
@@ -2579,7 +2589,9 @@ fn effects_read_cast_origin_zone(effects: &'static [baylee_cards_dsl::Effect]) -
             | Effect::AddGlobalTempModifier { modifier, .. } => {
                 modifier_reads_cast_origin_zone(modifier)
             }
-            Effect::ModifyTargets { modifier, .. } => modifier_reads_cast_origin_zone(modifier),
+            Effect::ModifyTargets { modifier, .. } | Effect::LendUntilCast { modifier } => {
+                modifier_reads_cast_origin_zone(modifier)
+            }
             Effect::CreateEmblem { abilities } | Effect::CreateEmblemFor { abilities, .. } => {
                 abilities.iter().any(ability_reads_cast_origin_zone)
             }

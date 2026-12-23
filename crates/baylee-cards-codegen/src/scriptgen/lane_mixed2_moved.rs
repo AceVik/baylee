@@ -15,7 +15,8 @@ fn only_if_moved(p: &mut Params) -> bool {
 }
 
 impl Tx<'_> {
-    /// A step that moves cards, with the steps behind it that speak of them.
+    /// A step that moves cards, with the steps behind it that speak of them,
+    /// or an `Effect` line (`lane_mixed2_effects`).
     pub(super) fn lane_mixed2_moved(
         &mut self,
         api: &str,
@@ -34,8 +35,12 @@ impl Tx<'_> {
             ("ChangeZone", Some("Hand"), Some("Battlefield")) => {
                 self.moved_from_hand(&mut step, sub)
             }
+            ("ChangeZone", Some("Graveyard"), Some("Exile")) => {
+                self.moved_to_be_copied(&mut step, sub, chain)
+            }
             ("Dig", None, None) => self.moved_from_tops(&mut step, sub, chain),
             ("Mill", None, None) => self.moved_by_milling(&mut step, sub),
+            ("Effect", None, None) => self.lane_mixed2_effect(&mut step, chain),
             _ => None,
         }
         .filter(|_| step.exhausted());
@@ -66,11 +71,7 @@ impl Tx<'_> {
 
     /// "You may put a creature card from your hand onto the battlefield. That
     /// creature gains haste. At the beginning of the next end step, …"
-    fn moved_from_hand(
-        &mut self,
-        p: &mut Params,
-        sub: &mut Option<String>,
-    ) -> Option<Vec<String>> {
+    fn moved_from_hand(&mut self, p: &mut Params, sub: &mut Option<String>) -> Option<Vec<String>> {
         p.take("Origin");
         p.take("Destination");
         p.take("Hidden");
@@ -210,6 +211,86 @@ impl Tx<'_> {
              condition: Condition::AmountAtLeast(Amount::RememberedCount, 1), \
              then: &[{}], otherwise: &[] }}] }}",
             when.join(", ")
+        )])
+    }
+
+    /// "Exile up to one target instant or sorcery card from your graveyard. If a
+    /// card is exiled this way, that creature gains 'Whenever this creature
+    /// deals combat damage to a player, copy the exiled card. You may cast the
+    /// copy without paying its mana cost.'"
+    fn moved_to_be_copied(
+        &mut self,
+        p: &mut Params,
+        sub: &mut Option<String>,
+        chain: &Chain,
+    ) -> Option<Vec<String>> {
+        p.take("Origin");
+        p.take("Destination");
+        let target = chain.target.clone()?;
+        if !target.starts_with("TargetSpec::CardInGraveyard(")
+            || !Self::zones_aims_at_one(chain)
+            || p.take("RememberChanged").as_deref() != Some("True")
+        {
+            return None;
+        }
+        let (api, mut gain) = self.moved_next(sub)?;
+        if api != "Animate"
+            || !only_if_moved(&mut gain)
+            || !matches!(
+                gain.take("Defined").as_deref(),
+                Some("TriggeredCardLKICopy" | "TriggeredCard")
+            )
+            || self.trigger_mode.as_deref() != Some("ChangesZone")
+            || gain.take("Duration").as_deref() != Some("Permanent")
+            || gain.take("ImprintCards").as_deref() != Some("Remembered")
+        {
+            return None;
+        }
+        let watch = gain.take("Triggers")?;
+        self.moved_forgets(sub)?;
+        if !gain.exhausted() {
+            return None;
+        }
+        let (mode, mut watch) = Params::parse(self.svars.get(watch.trim())?)?;
+        watch.drop_prose();
+        let body = watch.take("Execute")?;
+        if mode != "DamageDone"
+            || watch.take("ValidSource").as_deref() != Some("Card.Self")
+            || watch.take("ValidTarget").as_deref() != Some("Player")
+            || watch.take("CombatDamage").as_deref() != Some("True")
+            || !matches!(
+                watch.take("TriggerZones").as_deref(),
+                None | Some("Battlefield")
+            )
+            || !watch.exhausted()
+        {
+            return None;
+        }
+        let mut body = Some(body);
+        let (api, mut copy) = self.moved_next(&mut body)?;
+        if api != "Play"
+            || body.is_some()
+            || copy.take("Defined").as_deref() != Some("Imprinted")
+            || copy.take("ValidZone").as_deref() != Some("Exile")
+            || copy.take("CopyCard").as_deref() != Some("True")
+            || copy.take("ValidSA").as_deref() != Some("Spell")
+            || copy.take("WithoutManaCost").as_deref() != Some("True")
+            || copy.take("Optional").as_deref() != Some("True")
+            || !copy.exhausted()
+        {
+            return None;
+        }
+        let gained = self.body.ability_static(
+            "GRANTED_TRIGGER_",
+            "triggered!(Trigger::DealsCombatDamageToPlayer(&Filter::This), &[Effect::Play { \
+             source: PlaySource::OfGrant, filter: &Filter::Any, controller: PlayerRel::You, \
+             count: PlayCount::One, cost: PlayCostMode::WithoutPayingManaCost, \
+             cast_only: true, copy: true, exile_instead_of_graveyard: false, optional: true }])",
+        );
+        Some(vec![format!(
+            "Effect::CaptureAffected {{ first: &[Effect::exile({target})], \
+             then: &[Effect::GrantAboutRemembered {{ target: TargetSpec::EventObject, \
+             ability: &{gained} }}] }}"
         )])
     }
 

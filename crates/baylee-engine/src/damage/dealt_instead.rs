@@ -5,6 +5,26 @@ use crate::prevention::{
     RedirectDestination, Shield, ShieldKind, ShieldSourceFilter, damageable_recipient,
 };
 
+/// Who is dealt the damage of `source` in the place of the first recipient. A
+/// permanent that is gone or phased out is dealt none.
+pub(super) fn recipient(
+    state: &GameState,
+    to: RedirectDestination,
+    source: &crate::object::GameObject,
+) -> Option<DamageTarget> {
+    match to {
+        RedirectDestination::Object(reference) => state
+            .object(reference.object)
+            .filter(|object| {
+                object.version == reference.version
+                    && !object.status.contains(crate::object::Status::PHASED_OUT)
+            })
+            .map(|object| DamageTarget::Object(object.id)),
+        RedirectDestination::SourceController => Some(DamageTarget::Player(source.controller)),
+        RedirectDestination::Player(player) => Some(DamageTarget::Player(player)),
+    }
+}
+
 pub(super) fn shield_kind(
     state: &GameState,
     part: &Part,
@@ -52,19 +72,7 @@ pub(super) fn shield_kind(
     if !dealt {
         return None;
     }
-    let to = match to {
-        RedirectDestination::Object(reference) => {
-            let object = state.object(reference.object)?;
-            if object.version != reference.version
-                || object.status.contains(crate::object::Status::PHASED_OUT)
-            {
-                return None;
-            }
-            DamageTarget::Object(reference.object)
-        }
-        RedirectDestination::SourceController => DamageTarget::Player(actual()?.controller),
-        RedirectDestination::Player(player) => DamageTarget::Player(player),
-    };
+    let to = recipient(state, to, actual()?)?;
     (to != part.view.recipient
         && damageable_recipient(state, part.view.recipient)
         && damageable_recipient(state, to))

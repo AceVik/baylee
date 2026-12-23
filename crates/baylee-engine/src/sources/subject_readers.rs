@@ -65,6 +65,7 @@ pub(super) fn refers_to_subject(effects: &'static [Effect], implicit_source: boo
             | Effect::Destroy { target, .. }
             | Effect::PutOnBottomOfLibraryFromGraveyard { target, .. }
             | Effect::PutOnBottomOfLibrary { target }
+            | Effect::GrantAboutRemembered { target, .. }
             | Effect::OwnerPutsOnTopOrBottom { target, .. }
             | Effect::OwnerPutsSecondFromTopOrBottom { target, .. }
             | Effect::ExileIfDiesThisTurn { target, .. }

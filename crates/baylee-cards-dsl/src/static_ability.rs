@@ -3495,6 +3495,15 @@ pub enum Duration {
     },
     /// Lasts until the cleanup step of the effect controller's next turn.
     UntilEndOfYourNextTurn,
+    // Lane mixed2 (appended to preserve replay identities).
+    /// "Until this card is cast from exile" (*Glamorous Outlaw*). A card that
+    /// leaves exile in any other way is never cast from there, so the effect
+    /// then has no end.
+    UntilSourceIsCastFromExile {
+        /// The card's incarnation in exile, written by the engine as the
+        /// effect begins; 0 in a definition.
+        version: u32,
+    },
 }
 
 impl Duration {

@@ -1,6 +1,6 @@
 //! Combat-only redirection to an exact permanent incarnation.
-use super::{DamageEffectKind, DamageTarget, GameState, Part};
-use crate::prevention::{RedirectDestination, Shield, ShieldKind, damageable_recipient};
+use super::{DamageEffectKind, GameState, Part};
+use crate::prevention::{Shield, ShieldKind, damageable_recipient};
 
 pub(super) fn shield_kind(
     state: &GameState,
@@ -19,20 +19,7 @@ pub(super) fn shield_kind(
         return None;
     }
     let actual = state.damage_source(part.view.source, part.source_version)?;
-    let to = match to {
-        RedirectDestination::Object(reference) => {
-            let destination = state.object(reference.object)?;
-            if destination.version != reference.version
-                || destination
-                    .status
-                    .contains(crate::object::Status::PHASED_OUT)
-            {
-                return None;
-            }
-            DamageTarget::Object(reference.object)
-        }
-        RedirectDestination::SourceController => DamageTarget::Player(actual.controller),
-    };
+    let to = super::dealt_instead::recipient(state, to, actual)?;
     if !damageable_recipient(state, to) || part.view.recipient == to {
         return None;
     }

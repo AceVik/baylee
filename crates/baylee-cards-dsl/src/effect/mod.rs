@@ -7041,6 +7041,24 @@ pub enum Effect {
         /// Which of that player's permanents.
         filter: &'static Filter,
     },
+    /// "That creature gains '[an ability about the exiled card]'": what
+    /// `target` names gains `ability` for good, and that ability's
+    /// [`PlaySource::OfGrant`] is the card the enclosing
+    /// [`Self::CaptureAffected`] remembers, for this one instance of it
+    /// (CR 607.2). Without such a card nothing is gained.
+    GrantAboutRemembered {
+        /// What gains the ability.
+        target: TargetSpec,
+        /// The triggered ability.
+        ability: &'static crate::ability::AbilityDef,
+    },
+    /// "Target [permanent] gains … until this card is cast from exile. You may
+    /// cast this card for as long as it remains exiled", said by an ability
+    /// that exiles its own card for its cost.
+    LendUntilCast {
+        /// What each target gains.
+        modifier: Modifier,
+    },
     // End of lane mixed2, second block.
 }
 

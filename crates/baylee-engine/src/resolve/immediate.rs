@@ -3453,6 +3453,18 @@ pub(super) fn exec_immediate(
             super::life::dealt_instead::exec(state, res, what);
             None
         }
+        Effect::LendUntilCast { modifier } => {
+            let card = subjects::source(state, res);
+            let version = card.map_or(0, |card| card.version);
+            let duration = baylee_cards_dsl::Duration::UntilSourceIsCastFromExile { version };
+            exec_immediate(state, res, Effect::ModifyTargets { modifier, duration });
+            super::lane_mixed2::may_cast_while_exiled(state, res, card);
+            None
+        }
+        Effect::GrantAboutRemembered { target, ability } => {
+            super::lane_mixed2::grant_about_remembered(state, res, target, ability);
+            None
+        }
         Effect::DontUntapNextUntap { who, filter } => {
             super::lane_mixed2::dont_untap_next(state, res, who, filter);
             None

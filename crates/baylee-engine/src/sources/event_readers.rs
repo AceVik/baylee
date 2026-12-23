@@ -178,7 +178,9 @@ fn reads_event(effect: &Effect) -> bool {
             reads_target(*source)
                 || matches!(to, baylee_cards_dsl::DamageRedirectTo::Target(target) if reads_target(*target))
         }
-        Effect::PutOnBottomOfLibrary { target } => reads_target(*target),
+        Effect::PutOnBottomOfLibrary { target } | Effect::GrantAboutRemembered { target, .. } => {
+            reads_target(*target)
+        }
         Effect::DealtInstead(what) => {
             matches!(
                 what.from,
@@ -725,13 +727,18 @@ fn reads_event(effect: &Effect) -> bool {
             s_reads || c_reads
         }
         Effect::Play {
-            source, controller, ..
+            source,
+            controller,
+            count,
+            ..
         } => {
             reads_player(*controller)
+                || matches!(count, baylee_cards_dsl::PlayCount::Repeated(n) if reads_amount(**n))
                 || match source {
                     baylee_cards_dsl::PlaySource::Subject(spec) => reads_target(*spec),
                     baylee_cards_dsl::PlaySource::Zone { owner, .. } => reads_player(*owner),
                     baylee_cards_dsl::PlaySource::LinkedExile
+                    | baylee_cards_dsl::PlaySource::OfGrant
                     | baylee_cards_dsl::PlaySource::Remembered => false,
                 }
         }

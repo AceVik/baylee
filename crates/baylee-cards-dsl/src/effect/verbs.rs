@@ -1561,6 +1561,8 @@ impl Effect {
             | Effect::CreateEmblemFor { .. }
             | Effect::PutOnBottomOfLibrary { .. }
             | Effect::DontUntapNextUntap { .. }
+            | Effect::GrantAboutRemembered { .. }
+            | Effect::LendUntilCast { .. }
             | Effect::BecomeMonarch(_)
             | Effect::TakeInitiative(_)
             | Effect::IncreaseSpeed

@@ -556,25 +556,14 @@ pub(super) fn shield_kind(
     part: &super::Part,
     shield: crate::prevention::ShieldKind,
 ) -> Option<DamageEffectKind> {
-    use crate::prevention::{RedirectDestination, ShieldKind, damageable_recipient};
+    use crate::prevention::{ShieldKind, damageable_recipient};
     match shield {
         ShieldKind::RedirectSource { source, to, .. } => {
             let actual = state.damage_source(part.view.source, part.source_version)?;
             if !source.deals_as(state, actual) {
                 return None;
             }
-            let to = match to {
-                RedirectDestination::Object(reference) => {
-                    let object = state.object(reference.object)?;
-                    if object.version != reference.version
-                        || object.status.contains(crate::object::Status::PHASED_OUT)
-                    {
-                        return None;
-                    }
-                    DamageTarget::Object(reference.object)
-                }
-                RedirectDestination::SourceController => DamageTarget::Player(actual.controller),
-            };
+            let to = super::dealt_instead::recipient(state, to, actual)?;
             (to != part.view.recipient && damageable_recipient(state, to))
                 .then_some(DamageEffectKind::Redirect { to })
         }

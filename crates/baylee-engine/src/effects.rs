@@ -1164,6 +1164,20 @@ impl EffectTable {
         }
     }
 
+    /// Ends what lasts until `card` is cast from exile. As the spell `spell`
+    /// it is one zone change past the card it was there; from anywhere else, or
+    /// after another way through exile, it is another object (CR 400.7).
+    pub(crate) fn end_with_cast(&mut self, card: ObjectId, spell: u32) {
+        self.remove_where(|effect| {
+            effect.source == Some(card)
+                && matches!(
+                    effect.duration,
+                    Duration::UntilSourceIsCastFromExile { version }
+                        if version.wrapping_add(1) == spell
+                )
+        });
+    }
+
     /// Removes effects matching a predicate, parked ones included; bumps
     /// the generation if any.
     pub fn remove_where(&mut self, pred: impl Fn(&ContinuousEffect) -> bool) {

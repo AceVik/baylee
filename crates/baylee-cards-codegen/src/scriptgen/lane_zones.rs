@@ -658,7 +658,11 @@ impl Tx<'_> {
             return self.chain_sub_ability(sub, chain);
         }
         if api == "Effect" && p.has("ReplacementEffects") {
-            return self.zones_return_with_more(&mut p, chain);
+            let before = self.mark(chain);
+            if self.zones_return_with_more(&mut p.clone(), chain).is_some() {
+                return Some(());
+            }
+            self.put_back(&before, chain);
         }
         let targets_here = p.has("ValidTgts");
         if targets_here {
@@ -3178,7 +3182,7 @@ impl Tx<'_> {
     }
 
     /// The chain has one target, and no more.
-    fn zones_aims_at_one(chain: &Chain) -> bool {
+    pub(super) fn zones_aims_at_one(chain: &Chain) -> bool {
         chain.target_exact.is_none()
             && chain.target_range.is_none()
             && chain.second_target.is_none()

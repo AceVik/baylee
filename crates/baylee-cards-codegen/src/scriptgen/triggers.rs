@@ -6924,7 +6924,11 @@ impl Tx<'_> {
         Some(())
     }
 
-    fn emblem_effect_api(&mut self, p: &mut Params, target: Option<&str>) -> Option<Vec<String>> {
+    pub(super) fn emblem_effect_api(
+        &mut self,
+        p: &mut Params,
+        target: Option<&str>,
+    ) -> Option<Vec<String>> {
         if target.is_some()
             || p.has("RememberObjects")
             || p.has("Planeswalker")

@@ -166,6 +166,9 @@ fn gather_candidates(
 ) -> Vec<DamageSourceRef> {
     match source {
         PlaySource::LinkedExile => super::hidden_exile::linked(state, res),
+        PlaySource::OfGrant => super::lane_mixed2::card_of_grant(state, res)
+            .into_iter()
+            .collect(),
         PlaySource::Remembered => res
             .subject
             .remembered_objects
