@@ -59,6 +59,7 @@ mod swashbuckler_s_whip;
 mod tablet_of_epityr;
 mod tanglebloom;
 mod tel_jilad_stylus;
+mod the_millennium_calendar;
 mod the_rack;
 mod thran_foundry;
 mod thran_turbine;

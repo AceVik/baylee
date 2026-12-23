@@ -1872,8 +1872,8 @@ pub enum Trigger {
     ///
     /// `EventAmount` is all the damage the trigger is about, the sources are
     /// the found objects, `EventPlayer` is the player dealt it, and
-    /// `EventObject` the permanent dealt it, or with [`OncePer::Source`] the
-    /// source.
+    /// `EventObject` the permanent dealt it, or with [`OncePer::Source`] and
+    /// [`OncePer::Deal`] the source.
     DamageAtOnce {
         /// What has to deal it.
         source: &'static Filter,
@@ -2064,6 +2064,11 @@ pub enum OncePer {
     /// of those creatures". `EventPlayer` is that player, whoever is dealt
     /// the damage. Appended to preserve replay identities.
     SourceController,
+    /// Once for each source and each recipient by itself: "whenever a source
+    /// deals damage to you or a permanent you control" (Elesh Norn), where one
+    /// source may deal damage to several of them at one time (CR 603.2c).
+    /// `EventObject` is the source. Appended to preserve replay identities.
+    Deal,
 }
 
 /// What a player or permanent does to set off [`Trigger::Performs`].

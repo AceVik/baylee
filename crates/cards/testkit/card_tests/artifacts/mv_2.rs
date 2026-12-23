@@ -90,6 +90,7 @@ mod selesnya_signet;
 mod sky_diamond;
 mod skyshaper;
 mod sphere_of_resistance;
+mod staff_of_the_storyteller;
 mod star_compass;
 mod steamclaw;
 mod sword_of_the_chosen;

@@ -1173,6 +1173,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             if let Some(several) = several {
                 several.bind(&mut res);
             }
+            if let Some(
+                AbilityDef::Triggered { trigger, .. } | AbilityDef::ModalTriggered { trigger, .. },
+            ) = abilities.get(loc.index as usize)
+            {
+                resolve::remember_trigger_group(&self.state, trigger, &mut res);
+            }
             #[cfg(any(test, feature = "test-support"))]
             crate::ability_log::resolving(&self.state, &self.lookup, top);
             match abilities.get(loc.index as usize) {

@@ -257,6 +257,7 @@ mod r5_mind_maggots;
 mod r5_minion_reflector;
 mod r5_mirror_march;
 mod r5_mischievous_quanar;
+mod r5_mob_mentality;
 mod r5_molten_echoes;
 mod r5_momo_s_heist;
 mod r5_mwonvuli_ooze;
@@ -1259,6 +1260,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::MISCHIEVOUS_QUANAR,
         fixed_in: 6,
         old: &r5_mischievous_quanar::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::MOB_MENTALITY,
+        fixed_in: 6,
+        old: &r5_mob_mentality::CARD,
     },
     Row {
         card: baylee_core::generated::index::MOLTEN_ECHOES,

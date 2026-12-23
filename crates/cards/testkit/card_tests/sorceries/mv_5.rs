@@ -53,6 +53,7 @@ mod slimefoot_s_survey;
 mod song_mad_treachery;
 mod soul_feast;
 mod spring_of_eternal_peace;
+mod storm_the_citadel;
 mod suppression_ray;
 mod temporal_firestorm;
 mod temporal_fissure;

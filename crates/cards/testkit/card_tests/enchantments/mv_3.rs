@@ -92,6 +92,7 @@ mod mudslide;
 mod narcissism;
 mod necrogen_mists;
 mod noble_steeds;
+mod oath_of_kaya;
 mod opal_acrolith;
 mod opal_avenger;
 mod opal_champion;

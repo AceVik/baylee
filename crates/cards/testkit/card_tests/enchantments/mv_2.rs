@@ -34,6 +34,7 @@ mod dark_heart_of_the_wood;
 mod deathgrip;
 mod deep_water;
 mod energy_storm;
+mod entangling_trap;
 mod excavation;
 mod favorable_winds;
 mod fevered_convulsions;

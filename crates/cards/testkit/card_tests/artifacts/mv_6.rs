@@ -5,6 +5,7 @@ use super::*;
 
 mod book_of_rass;
 mod chronicle_of_victory;
+mod coveted_jewel;
 mod doom_cannon;
 mod eternity_vessel;
 mod feroz_s_ban;

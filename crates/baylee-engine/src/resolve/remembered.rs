@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use baylee_cards_dsl::{Amount, Effect, Filter};
+use baylee_cards_dsl::{Amount, AtOnce, Effect, Filter, Trigger};
 use baylee_core::{
     ids::{DamageSourceRef, NameRef, ObjectId, PlayerId},
     types::TypeSet,
@@ -176,6 +176,53 @@ pub(super) fn note_captured_empty(res: &mut Resolution) {
     {
         *explicit_empty = true;
     }
+}
+
+/// "Those creatures" and "their total power" of a trigger about several
+/// objects at one time ([`Trigger::AtOnce`]): the group its event found is
+/// what the resolution remembers from its start, each object as it is now or
+/// as it last was (CR 608.2h). Of attackers it also remembers the players
+/// they were declared against ("those players").
+pub(crate) fn remember_trigger_group(state: &GameState, trigger: &Trigger, res: &mut Resolution) {
+    let Some(what) = trigger
+        .events()
+        .iter()
+        .find_map(|event| match event.heard() {
+            Trigger::AtOnce { what, .. } => Some(*what),
+            _ => None,
+        })
+    else {
+        return;
+    };
+    let group: Vec<RememberedObject> = res
+        .subject
+        .found
+        .iter()
+        .filter_map(|&reference| {
+            let object = state.source_object(reference)?;
+            Some(RememberedObject {
+                reference,
+                lki: RememberedLki::from_object(state, object),
+            })
+        })
+        .collect();
+    if group.is_empty() {
+        return;
+    }
+    if matches!(
+        what,
+        AtOnce::Attack(_) | AtOnce::AllAttack | AtOnce::AttackUnblocked(_)
+    ) {
+        for (attacker, attacked) in &state.combat.declared_against_players {
+            if group.iter().any(|member| member.reference == *attacker)
+                && !res.subject.remembered_players.contains(attacked)
+            {
+                res.subject.remembered_players.push(*attacked);
+            }
+        }
+        res.subject.remembered_players.sort_unstable();
+    }
+    res.subject.remembered_objects = Some(group.into());
 }
 
 fn sync_state_remembered(state: &mut GameState, res: &Resolution) {

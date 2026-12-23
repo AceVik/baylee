@@ -205,6 +205,7 @@ mod spark_mage;
 mod stampede_driver;
 mod stature_size_shifter;
 mod stone_throwing_devils;
+mod stonebinder_s_familiar;
 mod stormscape_apprentice;
 mod striking_sliver;
 mod studious_first_year;

@@ -1,36 +1,46 @@
-//! `cards/enchantments/auras/mv_1/mob_mentality.rs`, played.
+//! Mob Mentality, played: only when no creature but a Wall stays home.
 
-#[allow(clippy::wildcard_imports)]
 use super::*;
-use baylee_core::generated::index::GRIZZLY_BEARS;
+use baylee_card_testkit::card_tests::legends_kit as kit;
+use baylee_core::generated::index;
+use kit::P0;
 
-fn mob_mentality() -> CardIndex {
+fn card() -> CardIndex {
     card_index("90e8fb2c-6473-42c3-92f4-f46a744920fa")
 }
 
-/// `Mob Mentality` ({R}, Enchantment — Aura, `Coverage::Partial`) enchants a
-/// creature and grants it trample.
 #[test]
-fn mob_mentality_grants_trample_to_enchanted_creature() {
-    let p0 = PlayerId::new(0);
-    let mut engine = Duel::new(SEED, mountain())
-        .battlefield(0, &[mountain(), GRIZZLY_BEARS, llanowar_elves()])
-        .hand(0, &[mob_mentality()])
-        .start();
-    keep_mulligans(&mut engine);
-    reach_main_phase(&mut engine, p0);
-
-    let bear = on_battlefield(&engine, p0, GRIZZLY_BEARS).unwrap();
-    let elves = on_battlefield(&engine, p0, llanowar_elves()).unwrap();
-    assert!(!keywords(&engine, bear).contains(KeywordSet::TRAMPLE));
-    cast_from_hand(&mut engine, p0, mob_mentality());
-    aim_at(&mut engine, p0, bear);
-    pass_until(&mut engine, stack_is_empty);
-
-    assert!(on_battlefield(&engine, p0, mob_mentality()).is_some());
-    assert!(keywords(&engine, bear).contains(KeywordSet::TRAMPLE));
-    assert!(
-        !keywords(&engine, elves).contains(KeywordSet::TRAMPLE),
-        "only the enchanted creature has trample"
+fn everybody_but_the_wall_attacks() {
+    let mut e = kit::game_now(
+        SEED,
+        &[gray_ogre(), grizzly_bears(), index::WALL_OF_WOOD],
+        &[],
+        &[card()],
+        &[],
     );
+    let ogre = kit::obj(&e, P0, gray_ogre());
+    let bears = kit::obj(&e, P0, grizzly_bears());
+    kit::float(&mut e, P0, &[(ManaColor::Red, 1)]);
+    kit::cast_at(&mut e, P0, card(), &[ogre], &[]);
+    assert!(keywords(&e, ogre).contains(baylee_cards_dsl::KeywordSet::TRAMPLE));
+    assert!(!keywords(&e, bears).contains(baylee_cards_dsl::KeywordSet::TRAMPLE));
+    kit::attack(&mut e, &[ogre, bears]);
+    kit::settle(&mut e);
+    assert_eq!(pt(&e, ogre), (4, 2), "two attackers");
+    kit::next_main(&mut e, P0);
+    kit::attack(&mut e, &[ogre]);
+    kit::settle(&mut e);
+    assert_eq!(pt(&e, ogre), (2, 2), "the Bears stayed home");
+}
+
+#[test]
+fn below_revision_six_it_only_tramples() {
+    let mut e = kit::game_at(5, SEED, &[gray_ogre()], &[], &[card()], &[]);
+    let ogre = kit::obj(&e, P0, gray_ogre());
+    kit::float(&mut e, P0, &[(ManaColor::Red, 1)]);
+    kit::cast_at(&mut e, P0, card(), &[ogre], &[]);
+    kit::attack(&mut e, &[ogre]);
+    kit::settle(&mut e);
+    assert_eq!(pt(&e, ogre), (2, 2), "the trigger was not written yet");
+    assert!(keywords(&e, ogre).contains(baylee_cards_dsl::KeywordSet::TRAMPLE));
 }

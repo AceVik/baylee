@@ -280,6 +280,7 @@ fn damage_at_once(
             OncePer::Time | OncePer::SourceController => true,
             OncePer::Recipient => target == here_target,
             OncePer::Source => Some(source) == here_source,
+            OncePer::Deal => Some(source) == here_source && target == here_target,
         };
         if amount == 0 || !same_group || !counts(target) {
             continue;

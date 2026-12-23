@@ -19,6 +19,7 @@ mod rite_of_the_dragoncaller;
 mod ritual_of_subdual;
 mod storm_of_saruman;
 mod territorial_dispute;
+mod tide_of_war;
 mod true_conviction;
 mod yawgmoth_s_bargain;
 

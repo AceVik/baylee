@@ -99,8 +99,9 @@ mod reanimation;
 mod reflexive;
 pub(crate) mod remembered;
 pub(crate) use remembered::{
-    RememberedObject, matches_remembered_filter, remembered_amount, remembered_controllers,
-    remembered_opponents, remembered_owners, remembered_players_live, unremembered_players,
+    RememberedObject, matches_remembered_filter, remember_trigger_group, remembered_amount,
+    remembered_controllers, remembered_opponents, remembered_owners, remembered_players_live,
+    unremembered_players,
 };
 mod pick_each;
 mod regeneration;

@@ -3,6 +3,7 @@
 #[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
 use super::*;
 
+mod hezrou;
 mod iridescent_angel;
 mod murktide_regent;
 mod resolute_archangel;
@@ -517,6 +518,7 @@ mod vizzerdrix;
 mod whiptail_wurm;
 mod windbrisk_raptor;
 mod windreader_sphinx;
+mod witch_king_sky_scourge;
 mod wormfang_manta;
 mod yoked_plowbeast;
 mod zhou_yu_chief_commander;

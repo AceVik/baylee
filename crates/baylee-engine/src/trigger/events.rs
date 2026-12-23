@@ -669,7 +669,9 @@ pub(super) fn event_object_for(
                 ..
             },
         ) => match (once, target) {
-            (baylee_cards_dsl::OncePer::Source, _) => *damage_source,
+            (baylee_cards_dsl::OncePer::Source | baylee_cards_dsl::OncePer::Deal, _) => {
+                *damage_source
+            }
             (
                 baylee_cards_dsl::OncePer::Recipient,
                 crate::event::DamageTarget::Object(recipient),
