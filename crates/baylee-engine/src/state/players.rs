@@ -276,13 +276,11 @@ impl GameState {
         self.cant_gain_life_by(player, |_| true)
     }
 
-    /// Whether `player`'s life total can't rise even after everything they
-    /// own has left the battlefield, taking its rules with it.
+    /// Whether `player`'s life total can't rise even once everything they own
+    /// has gone back into their library, taking its rules with it.
     pub(crate) fn rise_is_locked_once_theirs_is_gone(&self, player: PlayerId) -> bool {
         let stays = |fx: &crate::effects::ContinuousEffect| {
-            fx.source
-                .and_then(|source| self.object(source))
-                .is_none_or(|source| source.owner != player)
+            crate::effects::outlasts_starting_over(self, fx, player)
         };
         self.life_total_cant_change_by(player, stays) || self.cant_gain_life_by(player, stays)
     }

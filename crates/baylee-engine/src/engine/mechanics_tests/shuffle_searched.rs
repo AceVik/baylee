@@ -26,12 +26,20 @@ static STORMS: &[AbilityDef] = &[free(
     None,
 )];
 
-/// Two of my lands and one of the opponent's: I search as often as `mine`
-/// says and they do not. Nobody shuffles before the last search is over, and
-/// then only who searched does, once.
+/// Two of my lands and one of the opponent's, and who searches for which.
+/// Nobody shuffles before the last search is over, and then only who searched
+/// does, once.
 #[test]
 fn whoever_searched_shuffles_once_at_the_end() {
-    for mine in [[true, true], [true, false], [false, false]] {
+    for (mine, theirs) in [
+        ([true, true], true),
+        ([true, true], false),
+        ([true, false], true),
+        ([true, false], false),
+        ([false, false], true),
+        ([false, false], false),
+    ] {
+        let said = format!("{mine:?} {theirs}");
         let cards = vec![
             card(
                 STORM,
@@ -52,14 +60,15 @@ fn whoever_searched_shuffles_once_at_the_end() {
         let from = engine.journal().entries().len();
         let storm = the(&engine, ZoneLocation::Battlefield, STORM);
         activate(&mut engine, me(), storm, 0);
-        let mut answers = mine.into_iter();
+        let mut answers = [mine.to_vec(), vec![theirs]].map(Vec::into_iter);
+        let seat = |player: PlayerId| usize::from(player.get());
         loop {
             walk_until(&mut engine, |e| {
                 e.state().zones.stack_is_empty() || !matches!(e.pending(), Pending::Priority { .. })
             });
             let (player, answer) = match engine.pending().clone() {
                 Pending::YesNo { player, .. } => {
-                    let yes = player == me() && answers.next().expect("two lands of mine");
+                    let yes = answers[seat(player)].next().expect("a land of theirs");
                     (player, PlayerAction::YesNo(yes))
                 }
                 Pending::ChooseCards {
@@ -74,30 +83,39 @@ fn whoever_searched_shuffles_once_at_the_end() {
             };
             engine.apply(player, answer).expect("an answer");
         }
-        assert_eq!(answers.next(), None, "asked for each land");
-        let happened: Vec<&str> = engine.journal().entries()[from..]
+        assert!(
+            answers.iter_mut().all(|left| left.next().is_none()),
+            "{said}"
+        );
+        let happened: Vec<(&str, usize)> = engine.journal().entries()[from..]
             .iter()
             .filter_map(|entry| match entry.event {
-                GameEvent::LibrarySearched { player } if player == me() => Some("search"),
-                GameEvent::Shuffled { player, .. } if player == me() => Some("shuffle"),
-                GameEvent::LibrarySearched { .. } | GameEvent::Shuffled { .. } => Some("theirs"),
+                GameEvent::LibrarySearched { player } => Some(("search", seat(player))),
+                GameEvent::Shuffled { player, .. } => Some(("shuffle", seat(player))),
                 _ => None,
             })
             .collect();
-        let searches = mine.iter().filter(|yes| **yes).count();
-        let mut expected = vec!["search"; searches];
-        if searches > 0 {
-            expected.push("shuffle");
-        }
-        assert_eq!(happened, expected, "{mine:?}");
-        let lands = engine
-            .state()
-            .zones
-            .list(ZoneLocation::Battlefield)
-            .iter()
-            .filter_map(|id| engine.state().object(*id))
-            .filter(|o| o.characteristics().types.contains(TypeSet::LAND))
-            .count();
-        assert_eq!(lands, searches, "{mine:?}");
+        let searches = [mine.iter().filter(|yes| **yes).count(), usize::from(theirs)];
+        let searched = |seat: usize| vec![("search", seat); searches[seat]];
+        let shuffled = (0..2)
+            .filter(|&seat| searches[seat] > 0)
+            .map(|seat| ("shuffle", seat));
+        let mut expected = [searched(0), searched(1)].concat();
+        expected.extend(shuffled);
+        assert_eq!(happened, expected, "{said}");
+        let lands = |seat: usize| {
+            engine
+                .state()
+                .zones
+                .list(ZoneLocation::Battlefield)
+                .iter()
+                .filter_map(|id| engine.state().object(*id))
+                .filter(|o| {
+                    o.characteristics().types.contains(TypeSet::LAND)
+                        && usize::from(o.controller.get()) == seat
+                })
+                .count()
+        };
+        assert_eq!([lands(0), lands(1)], searches, "{said}");
     }
 }
