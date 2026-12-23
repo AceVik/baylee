@@ -12,6 +12,7 @@ mod fumble;
 mod jace_s_defeat;
 mod jaded_response;
 mod reroute;
+mod silumgar_s_scorn;
 mod unexpectedly_absent;
 
 mod abeyance;
@@ -225,6 +226,7 @@ mod whiteout;
 mod wicked_reward;
 mod wild_might;
 mod wildwood_rebirth;
+mod winds_of_qal_sisma;
 mod winnow;
 mod wipe_clean;
 mod withering_boon;

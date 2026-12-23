@@ -86,6 +86,7 @@ mod peace_of_mind;
 mod planar_collapse;
 mod power_surge;
 mod primal_rage;
+mod quarantine_field;
 mod raging_river;
 mod righteous_aura;
 mod root_cage;

@@ -25,6 +25,7 @@ mod didgeridoo;
 mod explosive_apparatus;
 mod feldon_s_cane;
 mod flamecast_wheel;
+mod ghostfire_blade;
 mod glasses_of_urza;
 mod goblin_firebomb;
 mod grindstone;

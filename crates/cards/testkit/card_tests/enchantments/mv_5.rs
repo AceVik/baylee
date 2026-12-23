@@ -114,6 +114,7 @@ mod aether_charge;
 mod angelic_chorus;
 mod asceticism;
 mod berserkers_onslaught;
+mod bitter_feud;
 mod black_market;
 mod blockbuster;
 mod blood_rites;
