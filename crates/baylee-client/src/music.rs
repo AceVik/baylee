@@ -18,7 +18,7 @@ use bevy::prelude::*;
 use std::{
     sync::{
         Arc,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicU8, Ordering},
     },
     time::Duration,
 };
@@ -89,20 +89,38 @@ pub struct Heard(pub ScoreRequest);
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
 pub struct Gain(pub f32);
 
-/// Whether the browser build still has to fetch what should be playing. A
-/// native build holds every recording.
-static LOADING: AtomicBool = AtomicBool::new(cfg!(target_arch = "wasm32"));
-
-/// Whether the recording that should play is still to come, which the music's
-/// row in the settings says.
-#[must_use]
-pub fn loading() -> bool {
-    LOADING.load(Ordering::Relaxed)
+/// How the recording that should play is coming to a browser. A native build
+/// holds every one of them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Coming {
+    /// It is there, or nothing is to play.
+    There,
+    /// The browser is fetching it.
+    Fetched,
+    /// It did not come, and is not asked for again.
+    GivenUp,
 }
 
-/// The browser's player says so, and says when it is there.
-pub fn set_loading(loading: bool) {
-    LOADING.store(loading, Ordering::Relaxed);
+static COMING: AtomicU8 = AtomicU8::new(if cfg!(target_arch = "wasm32") {
+    Coming::Fetched as u8
+} else {
+    Coming::There as u8
+});
+
+/// How far the recording that should play is, which the music's row in the
+/// settings says.
+#[must_use]
+pub fn coming() -> Coming {
+    match COMING.load(Ordering::Relaxed) {
+        0 => Coming::There,
+        1 => Coming::Fetched,
+        _ => Coming::GivenUp,
+    }
+}
+
+/// The browser's player says so.
+pub fn say(coming: Coming) {
+    COMING.store(coming as u8, Ordering::Relaxed);
 }
 
 /// Adventure uses the same stream and controls as the lobby and table.

@@ -1,4 +1,4 @@
-//! The settings screen (`DESIGN-v5` §12, WP5): ten sections in a sidebar
+//! The settings screen (`DESIGN-v5` §12, WP5): its sections in a sidebar
 //! with a search field at its top, one section's rows at a time in a panel
 //! with its title, scope badge and *Reset this section*, and a save line.
 //!
@@ -16,6 +16,7 @@
 pub(crate) mod bindings;
 pub(crate) mod gameplay;
 pub(crate) mod keys;
+pub(crate) mod notices;
 mod remembered;
 pub(crate) mod rows;
 pub(crate) mod sections;
@@ -419,6 +420,7 @@ const fn section_glyph(section: Section) -> char {
     match section {
         Section::Graphics => '\u{f108}',
         Section::Audio => '\u{f028}',
+        Section::Notifications => '\u{f0f3}',
         Section::Display => '\u{f031}',
         Section::Controls => '\u{f11c}',
         Section::Gameplay => '\u{f11b}',
@@ -453,6 +455,7 @@ const fn resettable(section: Section) -> bool {
         section,
         Section::Graphics
             | Section::Audio
+            | Section::Notifications
             | Section::Display
             | Section::Controls
             | Section::Gameplay
@@ -755,6 +758,11 @@ pub(crate) fn reset_section(
                 settings.save();
             }
             prefs.edit().sound = defaults.sound;
+        }
+        Section::Notifications => {
+            let mut edit = prefs.edit();
+            edit.chat.notices = defaults.chat.notices;
+            edit.chat.toast_text = defaults.chat.toast_text;
         }
         Section::Display => {
             if let Some(settings) = settings {

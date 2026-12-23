@@ -68,7 +68,9 @@ for platform limits. Mobile and browser clients currently display the
 poster for private animated artwork. A browser plays the movies its page was
 published with (`assets/loops`, laid out by `cargo dev web-staging`), so a new
 scene reaches it with the next release, not with the catalog: the catalog lies on
-another host, which the page's policy does not name.
+another host, which the page's policy does not name. The soundtrack
+(`assets/music`) comes from the page's own address without an entry in the
+catalog: it is shipped with the page, like the WebAssembly itself.
 
 ## Initial inventory
 

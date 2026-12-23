@@ -866,23 +866,29 @@ pub(super) fn settings_at(section: baylee_client_core::settings_map::Section) ->
 /// it says what the row is for once the music is there.
 #[test]
 fn the_music_row_says_that_a_recording_is_still_to_come() {
+    use crate::music::Coming;
     use baylee_client_core::settings_map::Section;
     let lang = Lang::En;
     let says = |app: &mut App, phrase: Phrase| {
         let mut texts = app.world_mut().query::<&Text>();
         texts.iter(app.world()).any(|t| t.0 == phrase.text(lang))
     };
-    crate::music::set_loading(true);
+    crate::music::say(Coming::Fetched);
     let mut app = settings_at(Section::Audio);
     app.add_systems(PreUpdate, crate::settingsui::keys::follow_music);
     app.update();
     assert!(says(&mut app, Phrase::MusicLoading));
     assert!(!says(&mut app, Phrase::HelpMusic));
-    crate::music::set_loading(false);
+    crate::music::say(Coming::GivenUp);
+    app.update();
+    app.update();
+    assert!(says(&mut app, Phrase::MusicGivenUp));
+    assert!(!says(&mut app, Phrase::MusicLoading));
+    crate::music::say(Coming::There);
     app.update();
     app.update();
     assert!(says(&mut app, Phrase::HelpMusic));
-    assert!(!says(&mut app, Phrase::MusicLoading));
+    assert!(!says(&mut app, Phrase::MusicGivenUp));
 }
 /// §17 WP5: a graphics preset writes the device's rows only — never an
 /// account field (atmosphere, hold the table still, sky, sound).
@@ -963,7 +969,7 @@ fn letters_on_the_nav_jump_to_the_section_they_begin() {
     let state = app.world().resource::<LobbyState>();
     assert_eq!(state.settings_section(), Section::Controls);
     let at = focused(&app).expect("focus");
-    assert_eq!((at.id, at.item), ("nav", 3), "focus on Controls");
+    assert_eq!((at.id, at.item), ("nav", 4), "focus on Controls");
 }
 
 /// The arrangement row says which arrangement is the default: its button
@@ -1061,6 +1067,44 @@ fn the_stop_chips_wrap_between_phases() {
             .map_or(0, |c| c.iter().count());
         assert_eq!(held, phase.rows().len(), "{phase:?}'s group holds others");
     }
+}
+
+/// One row per kind of notice, in one place: a press sets how loud it is,
+/// for the account, and the section's reset takes all of it back.
+#[test]
+fn a_kind_of_notice_is_set_in_its_row() {
+    use baylee_client_core::notices::{Kind, Level, Levels};
+    use baylee_client_core::settings_map::Section;
+    let mut app = settings_at(Section::Notifications);
+    let level = |app: &App| {
+        app.world()
+            .resource::<crate::prefs::Prefs>()
+            .all()
+            .chat
+            .notices
+            .of(Kind::Personal)
+    };
+    assert_eq!(level(&app), Level::Sound);
+    for wanted in [Level::Off, Level::Silent, Level::Sound, Level::Off] {
+        press(
+            &mut app,
+            Press::Settings(SettingsPress::Notice(Kind::Personal, wanted)),
+        );
+        assert_eq!(level(&app), wanted);
+    }
+    let drawn = presses(&mut app);
+    for kind in Kind::ALL {
+        for level in [Level::Off, Level::Silent, Level::Sound] {
+            assert_eq!(
+                drawn.contains(&Press::Settings(SettingsPress::Notice(kind, level))),
+                kind.levels().contains(&level),
+                "{kind:?} {level:?}"
+            );
+        }
+    }
+    let mut prefs = app.world_mut().resource_mut::<crate::prefs::Prefs>();
+    crate::settingsui::reset_section(Section::Notifications, &mut prefs, None);
+    assert_eq!(prefs.all().chat.notices, Levels::default());
 }
 
 /// Updates draws each of its switches once. Its first row was a settings

@@ -86,6 +86,8 @@ pub struct WorldPosition(pub Option<(i16, i16)>);
 pub struct Watch {
     lobby_load: LoadWindow,
     table_load: LoadWindow,
+    /// What was on screen when the load was last looked at.
+    loaded: Option<(crate::DuelPhase, bool)>,
     last_input: f64,
     hidden: bool,
     was_hidden: bool,
@@ -458,6 +460,9 @@ fn note_motion(
     let scene = front.map(|f| (f.stage, f.entering, f.portal));
     let moving = scene.is_some() && scene != watch.scene;
     watch.scene = scene;
+    if moving {
+        watch.lobby_load.arrive();
+    }
     let game = duel.as_deref().map(table_motion);
     let playing = game.is_some_and(|g| g.tearing) || game != watch.game;
     watch.game = game;
@@ -790,7 +795,10 @@ fn pace(
     if position.is_some_and(|p| p.is_changed()) {
         watch.last_input = time.elapsed_secs_f64();
     }
-    let menu = !exploring && phase.is_none_or(|p| *p.get() == crate::DuelPhase::Closed);
+    let menu = !exploring
+        && phase
+            .as_ref()
+            .is_none_or(|p| *p.get() == crate::DuelPhase::Closed);
     let still = ambient_still(prefs.is_some_and(|p| p.all().reduce_motion), Some(&in_use));
     let (is_focused, shown, is_min, monitor_mhz) = match windows.single() {
         Ok((entity, w, on_mon)) => (
@@ -814,6 +822,8 @@ fn pace(
         watch.was_hidden = hidden;
         if waking_from_hidden {
             watch.last_input = time.elapsed_secs_f64();
+            // The first scene after it loads like a new one.
+            watch.loaded = None;
         }
     }
     let untouched_secs = if passive {
@@ -843,6 +853,15 @@ fn pace(
         let interactive =
             !hidden && !passive && is_focused && monitor_mhz.is_none_or(|hz| hz >= 55_000);
         let dt = time.delta_secs();
+        let phase = phase.as_ref().map_or_default(|p| *p.get());
+        let scene = Some((phase, exploring));
+        if watch.loaded != scene {
+            watch.loaded = scene;
+            watch.lobby_load.arrive();
+            watch.table_load.arrive();
+        }
+        // Beneath its cover a table loads, however long that takes.
+        let interactive = interactive && phase != crate::DuelPhase::Opening;
         watch.lobby_load.observe(dt, pace, interactive && menu);
         watch.table_load.observe(dt, pace, interactive && !menu);
     }

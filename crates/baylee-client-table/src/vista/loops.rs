@@ -125,6 +125,9 @@ pub struct Loop {
     showing: AtomicBool,
     /// The decoder refused the file: the still stands for the session.
     failed: AtomicBool,
+    /// It did not refuse, but its pictures came too late: a smaller film may
+    /// still play ([`delivery`]).
+    late: AtomicBool,
     /// What decodes the film and fills `planes`.
     reel: reel::Reel,
 }
@@ -223,6 +226,7 @@ impl Loop {
             paused: AtomicBool::new(false),
             showing: AtomicBool::new(false),
             failed: AtomicBool::new(false),
+            late: AtomicBool::new(false),
             reel: reel::Reel::default(),
         });
         reel::Reel::run(&lp, film, keep)?;
@@ -243,7 +247,8 @@ impl Loop {
 /// The loops, in the main world and the render world alike.
 #[derive(Resource, Clone, Default)]
 pub struct Loops {
-    slots: Arc<[OnceLock<Arc<Loop>>; 2]>,
+    /// Each scene's film, and the smaller one that took its place.
+    slots: Arc<[[OnceLock<Arc<Loop>>; 2]; 2]>,
     waiting: [bool; 2],
     current: Option<bool>,
     /// Why no film was fetched at all.
@@ -263,12 +268,18 @@ pub enum Still {
 
 impl Loops {
     fn iter(&self) -> impl Iterator<Item = &Arc<Loop>> {
-        self.slots.iter().filter_map(OnceLock::get)
+        self.slots.iter().flatten().filter_map(OnceLock::get)
+    }
+
+    /// The film a scene has now.
+    fn film(&self, tavern: bool) -> Option<&Arc<Loop>> {
+        let films = &self.slots[usize::from(tavern)];
+        films[1].get().or_else(|| films[0].get())
     }
 
     fn ready(&self, tavern: bool) -> bool {
-        let slot = usize::from(tavern);
-        self.slots[slot].get().map_or(!self.waiting[slot], |lp| {
+        let waiting = self.waiting[usize::from(tavern)];
+        self.film(tavern).map_or(!waiting, |lp| {
             lp.showing() || lp.failed.load(Ordering::Acquire)
         })
     }
@@ -300,13 +311,14 @@ impl Loops {
     #[must_use]
     pub fn stands_still(&self) -> Option<Still> {
         let failed = |lp: &Arc<Loop>| lp.failed.load(Ordering::Acquire);
+        let mut films = [false, true].into_iter().filter_map(|t| self.film(t));
         self.still
-            .or_else(|| self.iter().any(failed).then_some(Still::NoDecoder))
+            .or_else(|| films.any(failed).then_some(Still::NoDecoder))
     }
 
     /// The loop a surface of this kind draws.
     fn of(&self, kind: Vista) -> Option<&Arc<Loop>> {
-        self.slots[usize::from(kind == Vista::Interior)].get()
+        self.film(kind == Vista::Interior)
     }
 }
 

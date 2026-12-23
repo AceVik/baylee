@@ -117,11 +117,6 @@ pub(super) fn draw(
             preset_title(state).text(lang).to_owned(),
             crate::hud::glyph::ASSIST,
         )
-    } else if let Some(at) = state.room_deck_seat {
-        (
-            format!("P{}    ·    {}", at + 1, Phrase::RoomPickDeck.text(lang)),
-            '\u{f5fd}',
-        )
     } else if let Some(at) = state.room_setup_seat {
         (
             format!("P{}    ·    {}", at + 1, Phrase::StartOpen.text(lang)),

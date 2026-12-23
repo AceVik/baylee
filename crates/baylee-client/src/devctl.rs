@@ -623,7 +623,8 @@ fn shell_knobs(
             said.push(format!("\"gallery\":{}", gallery.open));
         }
         if let (Some(scene), Some(lobby)) = (field(body, "draft"), lobby.as_mut()) {
-            let shown = crate::lobby::drafting::fixture::stage(lobby, scene);
+            let shown = crate::lobby::ranked::visual_fixture::fixture_session(lobby)
+                && crate::lobby::drafting::fixture::stage(lobby, scene);
             said.push(format!("\"draft\":{shown}"));
         }
         #[cfg(not(target_arch = "wasm32"))]

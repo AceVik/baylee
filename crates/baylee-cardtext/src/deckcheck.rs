@@ -100,7 +100,7 @@ impl FromIterator<(String, ListStatus)> for ListRules {
 /// other fields are that kind's. A card is its registry index, as in
 /// `GET /pool`. A client words each kind itself.
 /// @openapi
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Problem {
     /// A card the pool has no definition for.

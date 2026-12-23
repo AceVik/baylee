@@ -147,6 +147,10 @@ fn follow_with(
                             &mut OsEntropy,
                         ));
                     }
+                    // Only here, from this device's own folder: the history
+                    // above was restored on the copy the account's archive is
+                    // built from.
+                    ready.machine.restore_tables(&*ready.disk);
                     host.machine = Some(ready.machine);
                     host.store = Some(ready.store);
                     host.disk = Some(ready.disk);

@@ -12,6 +12,7 @@
 
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 mod adventure;
+mod ai_decks;
 mod builder;
 mod builder_wp4;
 mod card_fill;
@@ -33,6 +34,7 @@ mod guests;
 mod header;
 mod legality;
 mod perf;
+mod play_lane;
 mod printings;
 #[cfg(not(target_arch = "wasm32"))]
 mod ranked;

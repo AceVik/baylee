@@ -10,8 +10,40 @@
 use baylee_avif::browser::object;
 use wasm_bindgen::prelude::wasm_bindgen;
 use wasm_bindgen::{JsCast, JsValue};
+use wasm_bindgen_futures::JsFuture;
 use web_sys::VideoFrame;
-use web_sys::js_sys::{Array, Object};
+use web_sys::js_sys::{Array, Object, Promise};
+
+/// Everything a device may say against an order.
+const ERRORS: [&str; 3] = ["validation", "internal", "out-of-memory"];
+
+/// Gives `device`, a `GPUDevice`, the orders of `work` and catches what it says
+/// against them. An error nobody catches is the end of the program on the
+/// game's own device. It is said later: ask [`is_clean`].
+pub(super) fn caught<T>(
+    device: &JsValue,
+    work: impl FnOnce() -> Result<T, JsValue>,
+) -> Result<(T, Promise), JsValue> {
+    let device = device.unchecked_ref::<Device>();
+    for kind in ERRORS {
+        device.push_error_scope(kind)?;
+    }
+    let done = work();
+    // Every scope is closed, whatever came of the work.
+    let told = ERRORS.map(|_| device.pop_error_scope());
+    let all = Array::new();
+    for told in told {
+        let told: JsValue = told?.into();
+        all.push(&told);
+    }
+    Ok((done?, Promise::all(&all)))
+}
+
+/// Whether the device took the orders [`caught`] handed it.
+pub(super) async fn is_clean(told: Promise) -> bool {
+    let told = JsFuture::from(told).await;
+    told.is_ok_and(|told| Array::from(&told).iter().all(|error| error.is_null()))
+}
 
 /// The one pipeline that draws pictures on a device.
 pub(super) struct Painter {
@@ -79,6 +111,10 @@ extern "C" {
     type Device;
     #[wasm_bindgen(method, getter)]
     fn queue(this: &Device) -> Queue;
+    #[wasm_bindgen(method, catch, js_name = pushErrorScope)]
+    fn push_error_scope(this: &Device, filter: &str) -> Result<(), JsValue>;
+    #[wasm_bindgen(method, catch, js_name = popErrorScope)]
+    fn pop_error_scope(this: &Device) -> Result<Promise, JsValue>;
     #[wasm_bindgen(method, catch, js_name = createShaderModule)]
     fn create_shader_module(this: &Device, descriptor: &Object) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(method, catch, js_name = createRenderPipeline)]

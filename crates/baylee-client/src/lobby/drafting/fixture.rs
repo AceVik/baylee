@@ -336,14 +336,10 @@ impl Table {
     }
 }
 
-/// Puts the page at a place of the draft (`/shell {"draft": …}`): only where
-/// no account and no gateway stand behind the lobby.
+/// Puts the page at a place of the draft (`/shell {"draft": …}`). The caller
+/// has seen that no account and no gateway stand behind the lobby.
 #[cfg(feature = "dev-control")]
 pub(crate) fn stage(state: &mut LobbyState, scene: &str) -> bool {
-    #[cfg(not(target_arch = "wasm32"))]
-    if !crate::lobby::ranked::visual_fixture::fixture_session(state) {
-        return false;
-    }
     let pod = state.draft_fixture.get_or_insert_default().clone();
     let act = |request| pod.answer(Some(request)).is_ok();
     let id = || ID.to_owned();

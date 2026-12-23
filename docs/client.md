@@ -5632,41 +5632,71 @@ folds into the header as the gold Return pill in the gateway dot's place.
 `r` is its Return. The reconnecting strip stands while a feed that was
 live is down (`feed::follow_the_feed`), with Retry now. The bell rings for
 somebody sitting down at or leaving the player's waiting table and for the
-table filling (`strips::table_news`); each ring is a toast for fifteen
-seconds, beside the lobby's own notices (`Lobby::status`), at most four,
-in the bottom-right corner one gap above the `About` footer pill (`door::FOOTER_BOTTOM + door::FOOTER_PILL_H`), under the header on a Phone
-(`header::toast_lane`), in a lane of its own outside the lobby's tree. The
-update card holds the same corner, so the lane stands on top of it, right
-edge on right edge and one gap above, and follows it as it comes, grows and
-goes (`header::LaneRest::place_above`, `stand_over_the_update_card`); while a
-modal scrim stands (`ModalScrim`), non-refusal notices wait behind it without
-ageing and refusal toasts stand one gap above the modal's foot (`ModalFoot`),
-clear of its buttons. Each toast's cross takes that toast away, named by
-the number it came with (`header::ToastId`), never by its place in the lane.
+table filling (`strips::table_news`); each ring is a notice (§"Notices").
 The bell's press opens its list (`header::bell`, owner 25.11.2026: notifications
 "schöner und besser durchdacht"): a head with the gilt bell, then **Waiting for
-you**, what social keeps standing while it is true (unread chat, friend
-requests, table and group invitations, each behind its mark: `header::Notice`),
-then **At your table**, the rings newest first, each behind its own mark
-(joined, left, filled) with how long ago it rang (`strips::ago`: "just now",
-then whole minutes, hours, days). The rings unread when the list was opened are
+you**, what stands while it is true (`social::waiting`: one line per
+conversation with something unread and how many, each friend request, each
+invitation), then **At your table**, the rings newest first, each behind its
+own mark (joined, left, filled) with how long ago it rang (`strips::ago`:
+"just now", then whole minutes, hours, days). Every line is a button to what
+it is about, and shuts the list. The rings unread when the list was opened are
 lit and dotted (`Bell::fresh`, set by `read_all`), only in that list. It
 scrolls past 380 px with its bar only while it overflows, stands on the solid
 glass, and with nothing in it is an empty state (the bell struck through, what
 will appear there), never a bare "nothing new".
-The lane is put away when a table opens (`put_the_toasts_away`), and what it
-said does not come back after the game: it ages and answers its cross only
-while the lobby runs, so the toasts of the last rings before a game, which
-is when a table fills, stood over the whole game with a cross that did
-nothing (owner, 22.10.2026). A `401` lands on the front door with "Signed out
+A `401` lands on the front door with "Signed out
 — your session ended · Sign in again", and the builder's draft and pool are
 kept for the next sign-in.
-A notice that is no news stands no toast (owner, 25.11.2026: "ich weiß, dass
+
+### Notices
+
+What comes up by itself comes up in one lane with one card
+(`baylee-client/src/notices.rs`; owner, 22.12.2026), whether the chat, the
+lobby, the waiting table or the ranked search raised it. What a notice is and
+when the lane stands back is pure (`client_core::notices`).
+
+- **One card per matter.** A notice says what it is about (`About`: a
+  conversation, a request, an invitation, the waiting table …). A second one
+  about the same takes the first one's place, with a count in the head. It
+  stands 12 s, or until it is answered where it asks something. A press on it
+  leads there, and so does the bell's line about it; its cross takes away
+  that card, named by its number, never by its place.
+- **Read there is read everywhere.** Every frame the lane drops what is read,
+  answered or taken back (`Social::settled`, `Bell::unread`). The chat in
+  front of the player, the small one at the table included, raises nothing,
+  whether the window has the focus or not; without it the line still counts
+  and sounds.
+- **Nothing covers a decision.** While the player owes the table an answer
+  (`notices::asked`), while a sheet stands (`ModalScrim`, or one of the chat's) and in the
+  Adventure, a notice waits without ageing; it is counted and listed at once.
+  Two do not wait (`About::cannot_wait`): a ranked game found, which starts
+  without them, and trouble, which may be about that very answer.
+- **Where.** In the lobby at most three cards in the bottom-right corner, one
+  gap above the `About` footer pill (`door::FOOTER_BOTTOM + door::FOOTER_PILL_H`), under the header on a Phone; left of the
+  friends list, and over the chat's window where the player put that into the
+  corner (`social::drawer::clear_the_lane`). At a
+  table one, at the right above the hand. What the lobby said, and news of the
+  waiting table, go as a table opens (owner, 22.10.2026).
+- **How loud** is set per kind in Settings › Notifications: Off (the bell and
+  the counts still have it), Silent, With sound (`notices::Levels`, in
+  `Preferences.chat.notices`, so it follows the account; the older sound
+  switches are read into it). A found ranked game cannot be switched off.
+  Updates offers Off and Silent, and Off also keeps the update card down.
+  Under Do not disturb nothing of the chat's comes up or sounds, invitations
+  and requests included; the bell and the counts have them.
+
+The update card holds the same corner, so the lane stands on top of it, right
+edge on right edge and one gap above, and follows it as it comes, grows and
+goes (`notices::place::LaneRest::place_above`, `stand_over_the_update_card`);
+over a modal what does not wait stands one gap above its foot (`ModalFoot`),
+clear of its buttons.
+A line that is no news raises no notice (owner, 25.11.2026: "ich weiß, dass
 ich mich eingeloggt habe"): the client's own lines in `client_core::lobby::QUIET`
 (signing in, playing offline, a table being arranged or opened, a seat taken,
 a deck saved, a gateway checked) stand where they are said, on the front
 door's status line, and leave the lane as it was (`Lobby::status_quiet`). A
-refusal and anything a gateway says always stand one.
+refusal and anything a gateway says always raise one.
 
 ### A wait is not a veil
 
@@ -5760,7 +5790,10 @@ where the decoder left it into one RGB texture (`vista/loops/paint.rs`): the
 copy `wgpu` offers takes WebKit 15 ms of the page's one thread for a 2160p
 picture, the drawing 1.4 ms, and Firefox refuses it, over which `wgpu` ends the
 program. The page tries the drawing once, with four pixels on a device of its
-own; a browser that cannot do it keeps the stills.
+own; a browser that cannot do it keeps the stills. On the game's own device
+every picture is drawn inside error scopes, and the still stands until the
+device has taken the first decoded one. A refusal, then or later, leaves the
+still.
 The page fetches the film from beside itself, behind everything else it loads
 (`assets/loops/<SHA-256>.<ending>`, laid out by `cargo dev web-staging` and kept
 by the browser for good; same origin, so the policy is unchanged), reads at most
@@ -5769,7 +5802,12 @@ built with before a byte of the container is read. It takes the 2160p60 film
 where the machine decodes AV1 or HEVC in hardware; other machines (there the
 browser's software decoder would take the page's own processors), phones and a
 machine with 4 GB of memory or less, where the browser tells, take the 720p30
-one. A page opens on
+one. What a browser says of its hardware is not always so. When the pictures
+are a quarter of a second late for most of three seconds
+(`graphics::FilmWindow`), or the page itself cannot keep up under the full film
+(`quality::FilmOnly`), the small ones take their place for the session, and a
+small one that is late leaves the still. A tab hidden for 4 s gives the decoder
+and its pictures back. A page opens on
 the still at once: a film never holds its loading screen. It fetches none, a
 pair being some 33 MB, where the browser saves data or is on a mobile network
 (no page learns whether a network is metered), or the system asks for less
@@ -5890,7 +5928,9 @@ other bars stand: Play's deck picker (Change deck) is a sheet whose body is
 a `Scrollable` with its bar (`surfaces::sheet_box_listed`; before a report
 of 30.10.2026 its body scrolled to no wheel and showed no bar), and the
 room under its header has its bar back (lost with WP3's rebuild,
-b0dd3c480), which is where a seat's long list of decks is scrolled.
+b0dd3c480). A chair's decks are a sheet of their own since 22.12.2026, the
+same one as Play's and Ranked's (`docs/client-lobby.md` §"Several decks for
+an AI").
 
 **One click is one press** (owner, 09.10.2026: "buttons need 2 clicks").
 A press on a button while a field held the caret moved the kit's focus
@@ -10402,8 +10442,9 @@ plays, so no long frame of the page's one thread is a gap in the music. Nothing 
 fetched before the player's first press, which is when a browser lets a page
 sound, nor while the music is off. A hidden tab plays on like a window in the
 background, or falls silent where the settings say so. While a recording is still
-to come (`music::loading`), the music's row in the settings says so. Rows and
-levels are the same in every build.
+to come (`music::coming`), the music's row in the settings says so. One that does
+not come is asked for three times and then again with the next scene, which the
+row says too. Rows and levels are the same in every build.
 
 `POST /music` of the harness plays any scene by its name.
 
@@ -11462,7 +11503,7 @@ answered that there is no store.
 
 `.claude/ux-b6/DESIGN-v5.md` §12 is the design; this is how it stands.
 What decides is pure and tested in client-core: `settings_map` names the
-ten sections, every row with its section, its storage (`Scope`: this
+eleven sections, every row with its section, its storage (`Scope`: this
 device, your account, this machine — the tag drawn beside it) and the
 builds it is drawn on (`Builds`: no Updates in a browser or on a phone,
 no VSync, frame limits or display mode in a browser), and the search over the rows' words in either language
@@ -11548,7 +11589,7 @@ does (`table_settings::covers_the_table`, told to the table as
 answer the question under the screen; the report corner, the chat window
 and the update card stand over it as they stand over the lobby's.
 Only what leaves the table where it is is offered (`Section::at_table`:
-Graphics, Audio, Display, Controls, Gameplay, Privacy): the account, the
+Graphics, Audio, Notifications, Display, Controls, Gameplay, Privacy): the account, the
 gateway, the language models and the updater stay in the lobby, and
 `LobbyState::set_settings_section` refuses them there, from the nav, the
 type-ahead or a search result alike. The lobby's clicks, typing, wheel,
@@ -12467,8 +12508,7 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   chat lines in arrival order (`Arrivals`), never by time, and drops phase
   captions. The tray carries a bubble left of the scroll with the unread
   count outside its corner (rose for a whisper or a mention). The scroll and
-  `L` open the panel on Log; the bubble on the last chat tab; `Esc` never
-  closes it. Shut, new chat lines peek above the strip for 10 s and fade.
+  `L` open the panel on Log; `Esc` never closes it.
   In the lobby the same window docks bottom-left (default 560 × 38 % of the
   height, 320–520), beside the friends drawer, minimises to its tab row or
   hides to the chat pill. Its top-right corner resizes it upward and right;
@@ -12484,6 +12524,33 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   numbers. Whispers read `To Bob:` / `From Bob:`. A list scrolled more than
   half its height up shows the log's pill as "Back to the latest".
   `reduce_motion` ends every movement on its first frame.
+- **At the foot of the table** (owner, 22.12.2026; `window/dock.rs`). Sitting
+  down opens the chat small (320 wide) at the free right end of the hand's
+  band, on the table's own tab (and Team, where there is one). It stands under
+  everything the game puts in front of the hand, and the hand moves aside for
+  it (`Duel::chat_dock`); where the hand would have to fold or scroll sooner
+  for it (`hand_leaves_room`: a narrow window, a large hand) it does not
+  stand, and its button opens the large window as before. It takes no key by
+  itself: a press into its field, `/`, `R` or `Ctrl`/`Cmd`+`Enter` does, `Esc`
+  gives them back. Its fold button and the tray's bubble put it away and take
+  it out again, which is kept on this device (`ClientSettings::table_chat`);
+  nothing else folds it for good. With a whisper or a group line unread the
+  bubble leads there first. What stands in it counts as read. Who watches, a
+  replay and a local game have no table chat, so nothing opens there.
+- **The older tables** (`window/older.rs`, `machine/tables.rs`). The Table tab
+  is the current table's alone, stands only at a table with a chat, and starts
+  empty at each new one. The "Older tables" button in the chat's head, on every
+  tab and wherever the chat stands, lists the tables before it, newest first,
+  with day, opponents and format; one opens to read, and each, or all, can be
+  deleted (the first press asks). Back leads to the tab it was opened from. The
+  lines stay where they
+  were, in this device's encrypted chat store and in the account's archive;
+  the note of who sat there and in which format (`tables.bin`, sealed) stays
+  on this device. They are kept for the history length the player set,
+  however many they are; past 1000 conversations the oldest tables' are on
+  this device alone, and the list says so. A deleted one goes from the
+  account's archive and the player's other devices as well
+  (`central-chat-sync.md`).
 - **Per-tab filters** (`⚙`) ride in `Preferences.chat` (`ChatPrefs.tabs`), so
   they follow the account; the Group tab shows one group at a time
   (its dropdown), All shows every group with its name as the prefix.
@@ -12495,7 +12562,7 @@ the chat window design). The renderer never builds a frame or an HTTP body.
 - **Presses act on release** (`social::released`): a panel that closes on a
   click is still standing when the pointer comes up, so the release cannot
   land on the lobby control under it.
-- **Drawer, toasts, sheets.** The friends drawer (requests, table and group
+- **Drawer and sheets.** The friends drawer (requests, table and group
   invites, friends by presence with Whisper/Watch/Invite and a `⋯` menu,
   groups with their menu, recent players, blocked, the status menu of
   §"The contact status", Chat & privacy)
@@ -12510,13 +12577,13 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   siblings give it their room (each lets go of a fixed width, `Squeezed`,
   and gets it back), and slides over the table at a table. Card links in
   the chat (history and composer) preview as a pool row does, from the
-  compiled pool until the builder's has come. Toasts with buttons stay until answered. A
-  message's toast shows the line that raised it (`ChatToast::line`), never a
+  compiled pool until the builder's has come. A
+  message's notice (§"Notices") shows the line that raised it (`ChatToast::line`), never a
   later or hidden one, as one line of at most 80 characters
   (`Body::preview`), and its words stand at most five lines high. The
   encryption notice stands the first time the chat opens on a device, and
   from every lock; Chat & privacy holds the server settings, history length,
-  sounds, this account's devices and Forget this device.
+  this account's devices and Forget this device.
 - **Light** (owner, 29.10.2026: a more attractive chat input and window,
   with light shader animations): one small UI material
   (`chatglass`, which the chat cues and the table's glass panels wear too;
@@ -12542,9 +12609,7 @@ the chat window design). The renderer never builds a frame or an HTTP body.
 - **What counts as unread** (owner, 15.12.2026). The public lobby channel adds
   to no count (header bubble, pill, tab, bell) unless the line mentions this
   player (`Body::mentions_tag`): whispers, team, groups and table chat do.
-  Opening a tab clears its count. A line in a group the window is not
-  reading toasts as well (`ChatPhrase::ToastGroupLine`; at a table the peek
-  line stands for it). The head's minus folds the lobby window to its head
+  Opening a tab clears its count. The head's minus folds the lobby window to its head
   and unfolds it again, and a tab pressed on the folded head opens it
   (`ChatUi::toggle_minimised`, `unfold`); before, the folded head had no way
   back. Seen on screen 16.12.2026 (local stack, whisper, group and mention
@@ -12555,7 +12620,7 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   its count rises (`BadgePulse`; a transform, so no layout moves). The
   dev-control seed takes `{"arrivals":[{"kind":"whisper|group|team|lobby",
   "text":"..","mention":true}]}`: lines filed as a sealed one would be
-  (the seed has no keys), unread and with their toasts.
+  (the seed has no keys), unread and with their notices.
 - **Where things stand** (played 29.10.2026). The header's chat count is a
   badge on the bubble's shoulder, out of the row (it lay over the word's
   last letter). Unlocked, nothing floats and nothing locks the chat again:
@@ -13928,7 +13993,9 @@ has no route under `/play` and a test keeps it so
   anything while a desktop is not. The release runs it before the server
   package is packed (`server-package` in `ci.yml`).
 - **The first turns.** `cargo tools web play <dist> --gateway 127.0.0.1:PORT`
-  plays them on a test gateway of this machine that takes guests: a guest signs
+  first opens the page with one byte of every film changed, of which it may draw
+  no picture, and again with the films as they are, which have to run. Then it
+  plays on a test gateway of this machine that takes guests: a guest signs
   in, takes a starter deck, opens a table with three house players and passes
   until turn 5. It believes no press: each step has to lead to its request, and
   the game is followed by the views its socket brings the page. An error in the
@@ -14995,7 +15062,8 @@ The same choices are available by tapping a player or a target. Wheel
 scrolling and swipes outside the drag handles still move the room.
 The circular seat map highlights the viewer and the represented seat.
 It opens the seat picker. Decks, starting positions and player details
-open in sheets with a separate scroll position.
+open in sheets with a separate scroll position. The deck sheet takes
+several decks for a chair an AI plays; the chair then says "One of 4 decks".
 
 The rail counts occupied seats, decks and readiness. A registered
 player's avatar and public rank share the profile cache and use the

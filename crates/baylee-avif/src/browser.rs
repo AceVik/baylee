@@ -61,6 +61,14 @@ impl Picture {
     pub fn frame(&self) -> &VideoFrame {
         &self.0
     }
+
+    /// When it is due on the film's endless clock, in nanoseconds.
+    #[must_use]
+    pub fn due_ns(&self) -> u64 {
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let microseconds = self.0.timestamp().max(0.0) as u64;
+        microseconds.saturating_mul(1_000)
+    }
 }
 
 impl Drop for Picture {

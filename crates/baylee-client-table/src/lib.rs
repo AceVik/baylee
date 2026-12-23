@@ -1101,6 +1101,10 @@ pub struct Duel {
     /// Whether the panel is the chat window this frame (a social session):
     /// `Esc` then never closes it (§2.3).
     pub chat_panel: bool,
+    /// How much of the hand's band the chat stands on at its right end, 0
+    /// while it does not. The chat writes it (`crate::social::window`), and
+    /// the hand keeps clear of it ([`hud::hand_beside`]).
+    pub chat_dock: f32,
     /// Whether the AI log's panel is open.
     pub ai_log_open: bool,
     /// Whether an AI seat's mind has said anything this game: the AI log's

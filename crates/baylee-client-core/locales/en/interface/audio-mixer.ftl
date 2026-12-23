@@ -23,3 +23,5 @@ HelpLowerMusic = Briefly lowers the music for important game sounds
 
 # In place of the music row's help while the browser still fetches the recording.
 MusicLoading = The music is still loading
+# The same, when the recording did not come after several tries.
+MusicGivenUp = The music did not load. It is tried again with the next scene.

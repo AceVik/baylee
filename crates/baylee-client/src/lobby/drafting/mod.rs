@@ -31,7 +31,7 @@ pub(crate) use desk::Ask;
 pub(super) use desk::Desk;
 pub(super) use live::{back, keep_time, know_the_match, update};
 pub(crate) use page::clock;
-pub(super) use page::{draw, entry, strip};
+pub(super) use page::{draw, strip};
 pub(crate) use prints::{Area, Beside, Pinned};
 
 use bevy::prelude::*;

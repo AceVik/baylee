@@ -218,8 +218,6 @@ pub enum LineKind {
         /// Its placeholders' values.
         args: Vec<String>,
     },
-    /// "New table": a rematch room began.
-    Divider,
 }
 
 /// One line of a conversation.
@@ -371,6 +369,15 @@ impl Conversation {
     pub(super) fn mark_read(&mut self) {
         self.unread_ids.clear();
         self.unread = 0;
+    }
+
+    /// Drops the lines written up to `until`.
+    pub(super) fn drop_until(&mut self, until: u64) {
+        self.lines.retain(|line| line.at > until);
+        let lines = &self.lines;
+        self.unread_ids
+            .retain(|id| lines.iter().any(|line| line.key.id == *id));
+        self.unread = self.unread_ids.len() as u32;
     }
 
     pub(super) fn remove_hidden_unread(&mut self) {

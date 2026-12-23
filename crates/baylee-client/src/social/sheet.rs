@@ -125,8 +125,6 @@ pub(crate) enum SheetPress {
     ShareTable,
     History,
     Timestamps,
-    ToastText,
-    Sound(u8),
     RemoveDevice(String),
     Forget,
     Unblock(String),
@@ -154,7 +152,9 @@ fn first_run(host: Res<SocialHost>, mut ui: ResMut<ChatUi>) {
     if machine.encryption_note().seen || ui.sheet.is_some() {
         return;
     }
-    if ui.open && ui.tab.is_chat() {
+    // The chat at the foot of a table opens by itself: there the notice
+    // waits for the first press into its field.
+    if (ui.open || ui.docked && ui.typing) && ui.tab.is_chat() {
         ui.sheet = Some(Sheet::Encryption(None));
     }
 }
@@ -225,21 +225,6 @@ fn presses(
             }
             SheetPress::Timestamps => {
                 chat.timestamps = !chat.timestamps;
-                super::window::save_prefs(&mut host, prefs.as_deref_mut(), chat);
-            }
-            SheetPress::ToastText => {
-                chat.toast_text = !chat.toast_text;
-                super::window::save_prefs(&mut host, prefs.as_deref_mut(), chat);
-            }
-            SheetPress::Sound(n) => {
-                let s = &mut chat.sounds;
-                match n {
-                    0 => s.whisper = !s.whisper,
-                    1 => s.mention = !s.mention,
-                    2 => s.group = !s.group,
-                    3 => s.table = !s.table,
-                    _ => s.friend_online = !s.friend_online,
-                }
                 super::window::save_prefs(&mut host, prefs.as_deref_mut(), chat);
             }
             SheetPress::RemoveDevice(id) => host.act(Intent::RemoveDevice { id }),
@@ -880,46 +865,6 @@ fn sync(
                 chat.timestamps,
                 SheetPress::Timestamps,
             ));
-            kids.push(switch(
-                &mut commands,
-                &fonts,
-                lang,
-                ChatPhrase::ToastTextLabel.text(lang),
-                chat.toast_text,
-                SheetPress::ToastText,
-            ));
-            kids.push(words(
-                &mut commands,
-                &fonts,
-                ChatPhrase::SoundsLabel.text(lang).to_string(),
-                tokens::MUTED,
-                11.5,
-            ));
-            let sounds = [
-                (ChatPhrase::KindWhispers, chat.sounds.whisper),
-                (ChatPhrase::SoundMention, chat.sounds.mention),
-                (ChatPhrase::KindGroups, chat.sounds.group),
-                (ChatPhrase::KindTable, chat.sounds.table),
-                (ChatPhrase::SoundFriendOnline, chat.sounds.friend_online),
-            ];
-            let row = line(&mut commands);
-            for (n, (phrase, on)) in sounds.into_iter().enumerate() {
-                let b = button(
-                    &mut commands,
-                    &fonts,
-                    phrase.text(lang),
-                    SheetPress::Sound(u8::try_from(n).unwrap_or(0)),
-                    on,
-                );
-                commands.entity(b).entry::<Node>().and_modify(|mut node| {
-                    node.flex_grow = 1.0;
-                    node.min_height = zpx(30.0);
-                    node.align_items = AlignItems::Center;
-                    node.justify_content = JustifyContent::Center;
-                });
-                commands.entity(row).add_child(b);
-            }
-            kids.push(row);
             kids.push(words(
                 &mut commands,
                 &fonts,

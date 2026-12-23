@@ -156,6 +156,28 @@ fn a_staged_update_is_announced_in_the_lobby_and_offered_at_a_table() {
     assert_eq!(toasts(&mut app), 1, "back in the lobby, it is back");
 }
 
+/// Switched off in Settings › Notifications, the card stays down in the lobby
+/// and at a table; the bell and Updates still say it.
+#[test]
+fn a_new_version_switched_off_raises_no_card() {
+    use baylee_client_core::notices::{Kind, Level};
+    let mut app = headless();
+    let mut prefs = crate::prefs::Prefs::default();
+    prefs.edit().chat.notices.set(Kind::Updates, Level::Off);
+    app.insert_resource(prefs);
+    app.world_mut().resource_mut::<UpdateNotice>().shown = Some(ready());
+    app.update();
+    assert_eq!(toasts(&mut app), 0, "in the lobby");
+    phase(&mut app, DuelPhase::Playing);
+    app.update();
+    assert_eq!(toasts(&mut app), 0, "at a table");
+    let mut prefs = app.world_mut().resource_mut::<crate::prefs::Prefs>();
+    prefs.edit().chat.notices.set(Kind::Updates, Level::Silent);
+    phase(&mut app, DuelPhase::Closed);
+    app.update();
+    assert_eq!(toasts(&mut app), 1, "switched on it comes up");
+}
+
 /// Only a ready update is offered at a table: a link waits for the lobby
 /// (the menu's line says it there).
 #[test]

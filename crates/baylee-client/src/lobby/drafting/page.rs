@@ -26,22 +26,6 @@ pub(super) struct Place {
     pub pick: u8,
 }
 
-/// The way into the draft from Play. The strip over the page says so while
-/// one runs, so the button only opens the door.
-pub(in crate::lobby) fn entry(c: &mut Commands, parent: Entity, kit: Kit) {
-    let child = controls::button(
-        c,
-        kit,
-        Phrase::DraftTitle.text(kit.lang()),
-        Weight::Secondary,
-        Live::Yes,
-        None,
-        Press::Draft(Action::Open),
-    );
-    orders::stop(c, child, &orders::PLAY, "draft");
-    c.entity(parent).add_child(child);
-}
-
 /// The strip under the lobby's header while a draft runs and its page is
 /// not the one on the screen.
 pub(in crate::lobby) fn strip(c: &mut Commands, root: Entity, state: &LobbyState, kit: Kit) {

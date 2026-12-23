@@ -94,6 +94,8 @@ baylee-client = { path = ".", features = ["embedded-host"] }
 # that this crate's own tests build on.
 baylee-client-table = { workspace = true, features = ["test-support", "embedded-host"] }
 baylee-engine-local.workspace = true
+# How the harness's driver spells what the client draws.
+baylee-client-e2e.workspace = true
 baylee-tower-content.workspace = true
 # Assert wire compatibility against the exact browser SDK crypto build.
 central-crypto.workspace = true

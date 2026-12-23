@@ -10,3 +10,4 @@ HelpAtmosphereLevel = Changements de tour, fin de partie et récompenses
 RowLowerMusic = Baisser la musique automatiquement
 HelpLowerMusic = La musique baisse brièvement pour faire ressortir les sons importants
 MusicLoading = La musique est encore en cours de chargement
+MusicGivenUp = La musique ne s’est pas chargée. Nouvel essai à la prochaine scène.

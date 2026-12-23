@@ -2687,6 +2687,158 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
+  "/lobby/games/{id}/chairs/{seat}/decks":
+    post:
+      summary: Choose the decks an AI's chair draws from
+      description: |-
+        The host's, for a chair no person sits in: the house AI's, a
+        seat bridge's, a hosted model's, or an open one that is about to be given
+        to one. Every deck is held to what a single deck is: it reads, its cards
+        are not blocked here, and it keeps to the room's list. The gateway draws
+        one of them when the game starts, evenly and apart from the game's seed,
+        and a rematch draws again. Until the start the listing and the chair's
+        own bearer are told the names of the set and nothing else. Answers the
+        whole listing as the caller sees it.
+      operationId: set_chair_decks
+      tags:
+      - Chairs
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The room's game id
+        schema:
+          type: string
+      - name: seat
+        in: path
+        required: true
+        description: The chair, counted from 0
+        schema:
+          type: integer
+          format: int64
+          minimum: 0
+      security:
+      - bearer: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChairDecksBody"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LobbyListing"
+        "400":
+          description: More than 12 decks, one named twice or in two ways, or one that does not read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "401":
+          description: No bearer token, or one that is invalid or expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: |-
+            - The account is banned (`ban`) or must accept the terms in force first (`terms_required`)
+            - The account is banned (`ban`) or must accept the terms first (`terms_required`), the caller is not the host (`only the host arranges seats`), or a deck is someone else's (`not your deck`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "404":
+          description: No such room (`no such game`), chair (`no such seat`) or deck (`no such deck`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "409":
+          description: >-
+            The game has started, a ranked, lab, Tower, Adventure or challenge table (`this
+            table's decks are fixed`), someone sits in the chair, the room's list or the
+            chair's bridge changed meanwhile (`the table's list changed`, `the chair changed`),
+            or a deck holds a card blocked here or does not keep to the room's list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "413":
+          description: The decks of this table together are too long
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: More than 30 changes by this account in a minute
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "503":
+          description: |-
+            - The account store is unavailable
+            - The account store, the gateway's database or the card catalog is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+  "/lobby/games/{id}/decks":
+    get:
+      summary: Read which decks a table's AIs draw from
+      description: |-
+        For who sits at the table: the sets the host chose, by name
+        and format. Which deck was drawn is never here.
+      operationId: chair_decks
+      tags:
+      - Chairs
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The room's game id
+        schema:
+          type: string
+      security:
+      - bearer: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TableDecks"
+        "401":
+          description: No bearer token, or one that is invalid or expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: |-
+            - The account is banned (`ban`) or must accept the terms in force first (`terms_required`)
+            - The account is banned (`ban`) or must accept the terms first (`terms_required`), or the caller is not at this table (`you are not at this table`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "404":
+          description: No such game
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "503":
+          description: The account store is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
   /decks/private-export:
     get:
       summary: Read one owned gateway deck save for migration
@@ -4222,6 +4374,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: More than 30 rematches or starts by this account in a minute
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
         "500":
           description: The room would start, but the house deck is missing from this build
           content:
@@ -4963,6 +5121,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: A rematch room, and more than 30 starts by this account in a minute
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
         "500":
           description: A rematch room that would start, but the house deck is missing from this build
           content:
@@ -5035,8 +5199,15 @@ paths:
         "409":
           description: >-
             The game has started, not every chair is ready, the room changed meanwhile
-            (`the room is no longer ready`), every chair is on one team, a deck holds a card
-            blocked here, or a player is still in another running game
+            (`the room is no longer ready`), every chair is on one team, a deck (of a set, any)
+            holds a card blocked here or no longer keeps to the room's list, or a player is
+            still in another running game
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: More than 30 starts by this account in a minute
           content:
             application/json:
               schema:
@@ -8357,6 +8528,36 @@ components:
       - name
       - sideboard
       description: The deck a chair will play, as only that chair's bearer may read it.
+    ChairDecks:
+      type: object
+      properties:
+        decks:
+          type: array
+          items:
+            $ref: "#/components/schemas/ListedDeck"
+          description: In the host's order. One is a fixed deck.
+        seat:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The chair, counted from 0.
+      required:
+      - decks
+      - seat
+      description: One chair and the decks it draws from.
+    ChairDecksBody:
+      type: object
+      properties:
+        decks:
+          type: array
+          items:
+            $ref: "#/components/schemas/NamedDeck"
+          description: At most 12, each a different deck.
+          maxItems: 12
+      required:
+      - decks
+      additionalProperties: false
+      description: "The decks the chair may play. Two or more: one of them is drawn at the start, each as likely as the others. One: that deck. None: the chair is back to what it plays by itself, the deck its seat bridge brought or the house's."
     ChairGrant:
       type: object
       properties:
@@ -8401,7 +8602,10 @@ components:
           anyOf:
           - $ref: "#/components/schemas/ChairDeck"
           - type: "null"
-          description: The deck the chair will play; `null` while it has none.
+          description: >-
+            The deck the chair will play; `null` while it has none. While the room waits, a
+            chair that draws one of several decks at the start has their names here and no
+            cards.
         game_id:
           type: string
           description: The game.
@@ -11574,6 +11778,25 @@ components:
       - restricted
       - banned_as_commander
       description: "What a list says about a card: `banned` out of every deck, `restricted` one copy, `banned_as_commander` in the deck but not leading it."
+    ListedDeck:
+      type: object
+      properties:
+        deck_id:
+          type:
+          - string
+          - "null"
+          description: "The deck's id for whoever may read the deck: its owner, and everybody for one of the shared shelf. `null` otherwise, and for a deck lent by a private library."
+        format:
+          type: string
+          description: What it plays.
+        name:
+          type: string
+          description: Its name.
+      required:
+      - deck_id
+      - format
+      - name
+      description: A deck as everybody at the table may read it.
     LobbyChair:
       type: object
       properties:
@@ -12116,6 +12339,23 @@ components:
       - free_for_all
       - teams
       description: How the seats at a casual table play against each other.
+    NamedDeck:
+      type: object
+      properties:
+        deck_id:
+          type:
+          - string
+          - "null"
+          description: >-
+            One of the caller's own decks (`GET /decks`) or one of the shared shelf (`GET
+            /decks/shared`), which is played as it stands and not copied.
+        submitted_deck:
+          anyOf:
+          - $ref: "#/components/schemas/SubmittedDeck"
+          - type: "null"
+          description: A deck of the caller's private library, lent to this table.
+      additionalProperties: false
+      description: One deck of the set, named in one of two ways.
     NewBanlist:
       type: object
       properties:
@@ -14029,6 +14269,19 @@ components:
       - signature
       - unplayable
       description: One row of `GET /decks/shared`.
+    ShelfVerdict:
+      type: object
+      properties:
+        deck_id:
+          type: string
+          description: The deck's id.
+        legality:
+          $ref: "#/components/schemas/DeckLegality"
+          description: How it stands in its own format.
+      required:
+      - deck_id
+      - legality
+      description: One deck of the shared shelf and what is against it.
     SocialInfo:
       type: object
       properties:
@@ -14284,6 +14537,29 @@ components:
       - decide_secs
       - reconnect_secs
       description: The pace a table plays at.
+    TableDecks:
+      type: object
+      properties:
+        chairs:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChairDecks"
+          description: The chairs the host gave decks, in seat order.
+        illegal:
+          type: array
+          items:
+            $ref: "#/components/schemas/ShelfVerdict"
+          description: "For the host: the decks of the shared shelf (`GET /decks/shared`) that break their own format's rules as this gateway reads them now. Empty for everybody else."
+        max:
+          type: integer
+          format: int64
+          minimum: 0
+          description: How many decks one chair may have here.
+      required:
+      - chairs
+      - illegal
+      - max
+      description: What each chair with decks from the host may play.
     TableFormat:
       type: string
       enum:
