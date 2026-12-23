@@ -872,6 +872,30 @@ pub enum Filter {
     /// ability of a planeswalker is one. Appended to preserve replay
     /// identities.
     LoyaltyAbility,
+    /// A prepared spell: the copy of a permanent's prepare spell that was cast
+    /// from exile because the permanent was prepared (CR 723.3c), or a copy of
+    /// one on the stack. [`Self::Prepared`] is the permanent. Appended to
+    /// preserve replay identities.
+    PreparedSpell,
+    /// Has the same name (`CR 201.2`) as the reference object: "cards in all
+    /// graveyards with the same name as that spell" (the Shrines of Odyssey).
+    SharesNameWithReference,
+    /// Has the same name (`CR 201.2`) as a card in a graveyard that matches
+    /// the inner filter, which is read for the same player: "an instant card
+    /// with the same name as a card in your graveyard" (Frostpyre Arcanist).
+    SharesNameWithCardInGraveyard(&'static Filter),
+    // --- lane "newsets" ---
+    /// Is attached to a player the relation names, whoever controls it:
+    /// "each Aura attached to you", "Curses attached to that player" (CR
+    /// 303.4b). [`Self::AttachedTo`] asks the same about an object.
+    AttachedToPlayer(crate::effect::PlayerRel),
+    // Lane "targets", December 2026.
+    /// Power no greater than the reference object's, which is the first target
+    /// where a second one is measured against it ("target creature with power
+    /// less than or equal to that creature's power", Spawnbroker). Compared as
+    /// printed numbers are, so a negative power is less than 0. Appended to
+    /// preserve replay identities.
+    PowerAtMostReference,
 }
 
 /// What a creature is attacking ([`Filter::AttackingDefender`]), or what the
@@ -894,6 +918,10 @@ pub enum DefenderIs {
     PlaneswalkerOf(crate::effect::PlayerRel),
     /// A battle.
     Battle,
+    // Lane "statics", 23.12.2026.
+    /// A player with at least this many cards in their graveyard. Appended to
+    /// preserve replay identities.
+    PlayerWithGraveyardOf(u8),
 }
 
 /// What kind of source produced mana a spell was cast with

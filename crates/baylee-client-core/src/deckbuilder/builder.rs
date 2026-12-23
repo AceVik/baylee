@@ -884,6 +884,9 @@ impl DeckBuilder {
                 }
             }
         }
+        for (slot, flag) in hidden.iter_mut().enumerate() {
+            *flag |= self.used_up(slot);
+        }
         let mut hits: Vec<usize> = (0..self.pool.len())
             .filter(|&slot| !hidden[slot] && self.matches(&self.pool[slot]))
             .collect();
@@ -897,6 +900,13 @@ impl DeckBuilder {
         // the name, so the order is total, but a stable sort keeps it obvious
         // that two runs of the same filter cannot disagree.
         hits.sort_by(|a, b| {
+            // The land station heads a draft's pool, in its own order.
+            match (self.station(*a), self.station(*b)) {
+                (true, true) => return a.cmp(b),
+                (true, false) => return std::cmp::Ordering::Less,
+                (false, true) => return std::cmp::Ordering::Greater,
+                (false, false) => {}
+            }
             if dir == SortDir::Unset {
                 return key(a).cmp(key(b));
             }

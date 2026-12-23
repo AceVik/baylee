@@ -294,8 +294,8 @@ fn alternative_cost_refuses_unpayable_parts_and_stays_scoped_off_activated_lines
         ),
         (
             "Name:X\nTypes:Creature\n\
-             A:AB$ Draw | Cost$ ExileFromHand<1/Card.Blue> | NumCards$ 1",
-            "cost `ExileFromHand`",
+             A:AB$ Draw | Cost$ ExileFromHand<9/Card.Blue> | NumCards$ 1",
+            "a cost naming `9` objects",
         ),
         (
             "Name:X\nTypes:Creature\n\

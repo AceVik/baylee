@@ -59,8 +59,11 @@ pub(super) fn refers_to_subject(effects: &'static [Effect], implicit_source: boo
             | Effect::RedirectNextFromChosenSource { target, .. }
             | Effect::Destroy { target, .. }
             | Effect::PutOnBottomOfLibraryFromGraveyard { target, .. }
+            | Effect::GrantAboutRemembered { target, .. }
+            | Effect::LinkPermanent { target }
             | Effect::PutInLibrary { card: target, .. }
             | Effect::OwnerPutsOnTopOrBottom { target, .. }
+            | Effect::OwnerPutsSecondFromTopOrBottom { target, .. }
             | Effect::ExileIfDiesThisTurn { target, .. }
             | Effect::CantBeRegeneratedThisTurn { target, .. }
             | Effect::ReturnToBattlefieldTapped { target, .. }
@@ -357,6 +360,7 @@ fn condition_refers_to_subject(condition: &baylee_cards_dsl::Condition) -> bool 
         | C::ClassLevelAtLeast(_)
         | C::IsSuspected
         | C::IsSolved
+        | C::IsHarnessed
         | C::ChosenMode(_)
         | C::SoulbondSelfCanPair
         | C::SoulbondEventCanPair => true,

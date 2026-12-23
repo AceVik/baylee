@@ -173,6 +173,56 @@ fn only_a_running_casual_game_is_kept() {
     }
 }
 
+/// A set comes back with the deck that was drawn from it, so the rematch of
+/// a game that outlived a restart draws again. A chair without one writes no
+/// word of it ([`the_row_keeps_its_shape`]).
+#[test]
+fn a_chairs_set_is_kept_beside_the_deck_it_was_dealt() {
+    let mut game = running();
+    let deck = |name: &str| crate::store::Deck {
+        id: name.into(),
+        account_id: "host".into(),
+        kind: "account".into(),
+        name: name.into(),
+        format: "freeform".into(),
+        description: None,
+        origin: None,
+        version: 1,
+        cards: vec!["60 Forest".into()],
+        sideboard: Vec::new(),
+        commanders: Vec::new(),
+        sleeve: None,
+        playmat: None,
+        updated_at: 0,
+        offered: true,
+    };
+    game.seats[1].give_set(vec![deck("a"), deck("b")]);
+    game.deal(&game.draw_decks(|_| 1));
+    let mut row = Row::of(&game).unwrap();
+    let text = serde_json::to_string(&row).unwrap();
+    let mut read: Row = serde_json::from_str(&text).unwrap();
+    // Asked every few seconds under the lobby's lock: it shares the set's
+    // text with the table and knows it by a digest made once.
+    assert!(std::ptr::eq(
+        &raw const *row.seats[1].pool[0],
+        &raw const *game.seats[1].pool[0].deck
+    ));
+    let digest = row.digest().unwrap();
+    assert_eq!(read.digest().unwrap(), digest);
+    assert_eq!(serde_json::to_string(&row).unwrap(), text, "and is whole");
+    let mut other = deck("b");
+    other.cards = vec!["60 Island".into()];
+    let mut edited = row.clone();
+    edited.seats[1].pool[1] = other.into();
+    assert_ne!(edited.digest().unwrap(), digest);
+    let again = read.game(game.id.clone(), preset(), identity(Variant::StandardLoops));
+    assert_eq!(Row::of(&again), Some(row));
+    assert_eq!(again.seats[1].deck.as_ref().unwrap().name, "b");
+    let next = LobbyGame::rematch_of(&again, "next".into(), 1);
+    assert_eq!(next.seats[1].pool.len(), 2);
+    assert!(next.seats[1].deck.is_none());
+}
+
 /// A row of a later shape is not read as this one.
 #[test]
 fn a_row_with_a_field_this_build_does_not_know_is_not_read() {

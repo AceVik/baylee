@@ -434,6 +434,27 @@ const TRAY_NAME_W: f32 = 30.0 * TRAY_CH * TRAY_NAME_SIZE;
 /// and the English line agreed with each other and both disagreed with the
 /// screen.
 const TRAY_TYPE_W: f32 = 215.0;
+/// The narrowest name a row keeps while the type line stands beside it:
+/// about twenty characters.
+const TRAY_NAME_MIN: f32 = 150.0;
+
+/// Whether a list this wide, its gutters taken off, has room for the type
+/// line beside the name.
+///
+/// Only the name gives way on a row, so in a narrower sheet the columns
+/// beside it took all of it: at a window 1280 wide with the stack open, a
+/// library was searched by type line and thumbnail alone. There the type
+/// line goes under the name.
+fn type_beside(measure: f32) -> bool {
+    let fixed = TRAY_FOCUS
+        + TRAY_BOX
+        + TRAY_THUMB_W
+        + TRAY_COST_W
+        + TRAY_TYPE_W
+        + TRAY_BADGE_W
+        + 5.0 * TRAY_GAP;
+    measure >= fixed + TRAY_NAME_MIN
+}
 
 /// The panel's default width: **one row**.
 ///

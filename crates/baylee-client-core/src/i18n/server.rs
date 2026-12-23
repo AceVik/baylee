@@ -42,7 +42,7 @@ mod tests {
     #[test]
     fn every_reason_an_answer_is_held_back_for_is_translated() {
         use baylee_engine::choice::AnswerFault as F;
-        const ALL: [F; 15] = [
+        const ALL: [F; 18] = [
             F::WrongKind,
             F::NotOffered,
             F::Repeated,
@@ -58,6 +58,9 @@ mod tests {
             F::MustAttack,
             F::MustBlock,
             F::NoFurtherMulligan,
+            F::Misarranged("not one pile per destination"),
+            F::Misarranged("a pile outside its bounds"),
+            F::Misarranged("not every offered card exactly once"),
         ];
         for fault in ALL {
             match fault {

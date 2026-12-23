@@ -60,7 +60,14 @@ pub(super) fn exile_top(
             .copied()
             .collect();
         for card in cards {
-            put_found(state, player, card, SearchDest::Exile);
+            // Another ability of the source may speak of the "cards exiled
+            // with" it (CR 607.2a).
+            // COMPAT(rules_revision 6): below it that ability found none.
+            if state.rules_revision >= 6 {
+                super::wave12a::link_in_exile(state, res, player, card);
+            } else {
+                put_found(state, player, card, SearchDest::Exile);
+            }
         }
     }
     None

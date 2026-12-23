@@ -43,6 +43,7 @@ mod activation;
 mod answering;
 mod browser_input;
 mod clicks;
+mod dungeon;
 mod keyboard_input;
 mod mode_picks;
 mod picking;

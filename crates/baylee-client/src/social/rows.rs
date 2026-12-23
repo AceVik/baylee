@@ -121,11 +121,28 @@ pub(crate) struct ChatRow {
     pub key: LineKey,
 }
 
+/// How much room a row is given.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Room {
+    Full,
+    /// A tight single line with a seat indicator, during a game.
+    Tight,
+    /// That, and names without their account tag: the small chat at the
+    /// table.
+    Dock,
+}
+
+impl Room {
+    fn tight(self) -> bool {
+        self != Self::Full
+    }
+}
+
 /// How the row is drawn on the tab it is drawn on.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct RowStyle {
-    /// Keep a tight single line with a seat indicator during a game.
-    pub compact: bool,
+    /// How much room it has.
+    pub room: Room,
     /// Prefix the channel (`[Table]`, `[Friday crew]`): the All tab.
     pub prefix: bool,
     /// The time column.
@@ -230,7 +247,6 @@ pub(crate) fn plain_text(machine: &Social, conv: &ConvId, line: &ChatLine) -> St
         LineKind::Notice { phrase, args } | LineKind::Server { phrase, args } => {
             format!("{time} {}", notice_text(*phrase, args, lang))
         }
-        LineKind::Divider => ChatPhrase::NewTable.text(lang).to_string(),
     }
 }
 
@@ -279,7 +295,7 @@ pub(crate) fn spawn_row(
                 flex_direction: FlexDirection::Row,
                 column_gap: zpx(SWATCH_GAP),
                 flex_shrink: 0.0,
-                padding: UiRect::axes(zpx(6.0), zpx(if style.compact { 2. } else { 6. })),
+                padding: UiRect::axes(zpx(6.0), zpx(if style.room.tight() { 2. } else { 6. })),
                 border_radius: BorderRadius::all(zpx(9.0)),
                 ..default()
             },
@@ -301,7 +317,7 @@ pub(crate) fn spawn_row(
         commands
             .entity(row)
             .insert(BackgroundColor(inks.accent.with_alpha(0.09)));
-    } else if line.body().is_some() && !style.compact {
+    } else if line.body().is_some() && !style.room.tight() {
         commands
             .entity(row)
             .insert(BackgroundColor(inks.ink.with_alpha(0.035)));
@@ -334,7 +350,7 @@ pub(crate) fn fill_row(
         _ => swatch,
     };
     if !line.hidden
-        && !style.compact
+        && !style.room.tight()
         && let LineKind::Message { from, .. } = &line.kind
     {
         let avatar = crate::shellkit::avatar::disc_as(commands, fonts, &from.handle, z(29.), false);
@@ -385,7 +401,7 @@ pub(crate) fn fill_row(
         commands.entity(sentence).add_child(id);
         id
     };
-    if style.timestamps && !matches!(line.kind, LineKind::Divider) {
+    if style.timestamps {
         span(
             commands,
             format!("{}   ", clock(line.at)),
@@ -394,14 +410,6 @@ pub(crate) fn fill_row(
         );
     }
     match &line.kind {
-        LineKind::Divider => {
-            span(
-                commands,
-                format!("{} ─────", ChatPhrase::NewTable.text(lang)),
-                tf_italic(fonts, z(inks.pt)),
-                inks.soft,
-            );
-        }
         LineKind::Notice { phrase, args } | LineKind::Server { phrase, args } => {
             let colour = if is_error(*phrase) {
                 palette::DANGER
@@ -482,7 +490,10 @@ pub(crate) fn fill_row(
                     );
                 }
             }
-            let name = machine.shown_name(from);
+            let mut name = machine.shown_name(from);
+            if style.room == Room::Dock {
+                name = short_name(&name);
+            }
             let name = if from.guest && !*mine {
                 ChatPhrase::GuestNamed.fill(lang, &[&name])
             } else {
@@ -507,7 +518,7 @@ pub(crate) fn fill_row(
                     ));
                 }
             }
-            if !style.compact {
+            if !style.room.tight() {
                 span(commands, "\n".to_owned(), tf(fonts, z(inks.pt)), body_col);
             }
             if let Some(context) = body
@@ -644,7 +655,7 @@ pub(crate) fn fill_row(
                     super::menu::RowPress::Options(line.key.clone()),
                     Node {
                         width: zpx(24.),
-                        height: zpx(if style.compact { 18. } else { 28. }),
+                        height: zpx(if style.room.tight() { 18. } else { 28. }),
                         flex_shrink: 0.,
                         align_items: AlignItems::Center,
                         justify_content: JustifyContent::Center,

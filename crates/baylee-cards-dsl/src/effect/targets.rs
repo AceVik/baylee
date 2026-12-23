@@ -47,6 +47,10 @@ pub enum ZoneSel {
     /// Library/libraries of the player(s) named by `PlayerRel`. Appended to
     /// preserve replay identities.
     LibraryOf(PlayerRel),
+    /// The permanents an ability of the source linked to it
+    /// ([`super::Effect::LinkPermanent`]) and that are still the same objects.
+    /// Appended to preserve replay identities.
+    LinkedPermanents,
 }
 
 /// Relative player references.
@@ -349,6 +353,11 @@ pub enum TargetSpec {
     AnyTarget,
     /// A player or a permanent matching the filter, chosen from one union.
     PlayerOrObject(&'static Filter),
+    // Lane "targets", appended to preserve replay identities.
+    /// "Target opponent whose turn it is": the active player, who has to be an
+    /// opponent of the chooser. Nobody on the chooser's own turn or a
+    /// teammate's.
+    ActiveOpponent,
 }
 
 /// The permanent whose colors an instruction changes.
@@ -410,6 +419,37 @@ pub enum TargetConstraint {
         /// The limit, itself allowed.
         most: &'static crate::Amount,
     },
+    /// The chosen targets stand in a relation to one another. The engine
+    /// asks for them one at a time and offers the ones that leave a way to
+    /// the whole group; a card's words say which relation it is.
+    /// Appended to preserve replay identities (lane "targets").
+    Related(TargetRelation),
+}
+
+/// What [`TargetConstraint::Related`] holds the targets of one group to.
+///
+/// Each of these holds for every part of a group it holds for.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum TargetRelation {
+    /// "… controlled by different players": no two targets have the same
+    /// controller. A card outside the battlefield and the stack has its owner.
+    DifferentControllers,
+    /// "… that share a card type": one card type all of them have.
+    SharesCardType,
+    /// "… that share a permanent type": one permanent type all of them have
+    /// (CR 110.4), which kindred is not.
+    SharesPermanentType,
+    /// "… that share a creature type": one creature type all of them have.
+    SharesCreatureType,
+    /// "… with different names": no two targets have a name in common, and
+    /// none is without one (CR 201.2b).
+    DifferentNames,
+    /// "… with equal toughness".
+    SameToughness,
+    /// "One … of each card type": each target can be given a card type of its
+    /// own that no other target takes. A card with two types stands for
+    /// either, never for both.
+    OneOfEachCardType,
 }
 
 /// Who chooses targets without changing the spell or ability's controller.

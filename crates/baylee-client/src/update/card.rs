@@ -42,6 +42,7 @@ use crate::shellkit::{InputClass, Platform, ShellMetrics, TextSize, Viewport, px
 use crate::ui_button::UiButton;
 use crate::{DuelPhase, lobby};
 use baylee_client_core::i18n::{Lang, Phrase};
+use baylee_client_core::notices::Kind;
 use baylee_client_core::resume::RestartOffer;
 use bevy::input::mouse::MouseScrollUnit;
 use bevy::picking::events::PointerScroll;
@@ -165,7 +166,11 @@ pub(crate) fn metrics(
 /// networked table it waits for the game's end unless the restart would bring
 /// the seat back (`resume::restart_keeps_a_networked_seat`). The menu's line
 /// says the rest there.
-#[allow(clippy::too_many_arguments, clippy::too_many_lines)] // one card, drawn from everything it depends on
+#[allow(
+    clippy::too_many_arguments,
+    clippy::too_many_lines,
+    clippy::type_complexity
+)] // one card, drawn from everything it depends on
 pub(super) fn show_toast(
     mut commands: Commands,
     notice: Res<UpdateNotice>,
@@ -173,9 +178,10 @@ pub(super) fn show_toast(
     place: Res<UpdatePlace>,
     phase: Option<Res<State<DuelPhase>>>,
     duel: Option<Res<crate::Duel>>,
-    (host, lobby): (
+    (host, lobby, prefs): (
         Option<Res<crate::InstalledHost>>,
         Option<Res<crate::LobbyState>>,
+        Option<Res<crate::prefs::Prefs>>,
     ),
     fonts: Option<Res<UiFonts>>,
     settings: Option<Res<ClientSettings>>,
@@ -188,19 +194,27 @@ pub(super) fn show_toast(
 ) {
     let lang = settings.as_ref().map_or(Lang::En, |s| Lang::of(&s.lang));
     let in_lobby = phase.is_none_or(|p| *p.get() == DuelPhase::Closed);
-    let ready = match &notice.shown {
-        Some(Shown::Ready { version, .. }) => {
-            restart_keeps_the_seat(version, host.as_deref(), lobby.as_deref())
-        }
-        _ => false,
-    };
+    // Switched off in Settings › Notifications: the bell and Updates say it.
+    let wanted = prefs.is_none_or(|p| p.all().chat.notices.of(Kind::Updates).shows());
+    let ready = wanted
+        && match &notice.shown {
+            Some(Shown::Ready { version, .. }) => {
+                restart_keeps_the_seat(version, host.as_deref(), lobby.as_deref())
+            }
+            _ => false,
+        };
     let at_table = if in_lobby {
         *offer = RestartOffer::default();
         false
     } else {
-        offer.step(ready, notice.hidden, duel.as_deref().and_then(asked))
+        offer.step(
+            ready,
+            notice.hidden,
+            duel.as_deref().and_then(crate::notices::asked),
+        )
     };
     let in_corner = in_lobby
+        && wanted
         && !crate::lobby::destination::away(destination)
         && !notice.hidden
         && (notice.shown.is_some() || place.moved.is_some());
@@ -652,22 +666,6 @@ fn restart_keeps_the_seat(
         gateway,
         baylee_protocol::PROTOCOL_VERSION,
     )
-}
-
-/// The question this player owes the table now, by its view's `seq`: the
-/// view says it is awaited, or a question of its own is open. `None` while
-/// nothing is asked of it.
-fn asked(duel: &crate::Duel) -> Option<u64> {
-    let seq = duel.view.as_ref().map_or(0, |view| view.seq);
-    let awaited = duel
-        .view
-        .as_ref()
-        .is_some_and(|view| view.awaiting == Some(view.seat))
-        || duel
-            .interaction
-            .as_ref()
-            .is_some_and(baylee_client_core::interaction::Interaction::is_mine);
-    awaited.then_some(seq)
 }
 
 /// The notice in one line of the table's menu: the headline and, while it

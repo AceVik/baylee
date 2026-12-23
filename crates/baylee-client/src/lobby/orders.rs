@@ -8,17 +8,12 @@
 use crate::shellkit::focus::{Stop, TabOrder};
 use bevy::prelude::*;
 
-/// Play (§1.3 "Play"; first run adds the mini-tiles).
+/// Play (§1.3 "Play"), in the order its lane and its tables are read: what
+/// the lane is there for first (the offline start, or finding and opening a
+/// table), then the other ways to play, then the tables beside or under it.
 pub(crate) const PLAY: TabOrder = TabOrder {
     name: "play",
     stops: &[
-        "advent",
-        "ranked",
-        "ranked-board",
-        "tower",
-        "daily",
-        "weekly",
-        "adventure",
         "minis",
         "return",
         "change-deck",
@@ -28,13 +23,58 @@ pub(crate) const PLAY: TabOrder = TabOrder {
         "difficulty",
         "create",
         "refresh",
-        "gateway-details",
+        "ranked-board",
+        "advent",
+        "ranked",
+        "tower",
+        "daily",
+        "weekly",
+        "adventure",
+        "draft",
+        "planes",
         "recent",
         "search",
         "chips",
         "sort",
         "tables",
         "pager",
+        "baylee",
+        "donate",
+        "quit",
+    ],
+    modal: false,
+};
+
+/// Play where the tables stand over the lane: the row that finds and opens
+/// one is the head of their list, and the list follows it. `play::home` says
+/// which of the two is walked (`TabTables::walk`).
+pub(crate) const PLAY_TABLES_FIRST: TabOrder = TabOrder {
+    name: PLAY.name,
+    stops: &[
+        "search",
+        "refresh",
+        "create",
+        "chips",
+        "sort",
+        "tables",
+        "pager",
+        "minis",
+        "return",
+        "change-deck",
+        "edit",
+        "more",
+        "play-house",
+        "difficulty",
+        "ranked-board",
+        "advent",
+        "ranked",
+        "tower",
+        "daily",
+        "weekly",
+        "adventure",
+        "draft",
+        "planes",
+        "recent",
         "baylee",
         "donate",
         "quit",
@@ -100,6 +140,51 @@ pub(crate) const CHALLENGES: TabOrder = TabOrder {
         "quit",
     ],
     modal: false,
+};
+
+/// The booster draft: its door, then a running draft from its head down to
+/// the button that takes the chosen card. A pack, the sets, the open pods and
+/// the pool are walked with the arrows.
+pub(crate) const DRAFT: TabOrder = TabOrder {
+    name: "draft",
+    stops: &[
+        "back",
+        "leave",
+        "refresh",
+        "retry",
+        "away",
+        "segments",
+        "search",
+        "year",
+        "way-out",
+        "paste",
+        "sets",
+        "start",
+        "build",
+        "play",
+        "save",
+        "pack",
+        "pick",
+        "pool-sheet",
+        "order",
+        "pool",
+        "seats",
+        "create",
+        "decks",
+        "pods",
+        "baylee",
+        "donate",
+        "quit",
+    ],
+    modal: false,
+};
+
+/// A sheet of the draft: the chosen set, or the pool where it has no room
+/// beside the pack.
+pub(crate) const DRAFT_SHEET: TabOrder = TabOrder {
+    name: "draft-sheet",
+    stops: &["seats", "create", "order", "pool", "close"],
+    modal: true,
 };
 
 /// Assistance and abandonment require an explicit, keyboard-accessible answer.
@@ -196,7 +281,8 @@ pub(crate) const PREVIEW: TabOrder = TabOrder {
 pub(crate) const PICKER: TabOrder = TabOrder {
     name: "picker",
     stops: &[
-        "query", "sort", "colors", "legal", "clear", "tiles", "pages", "cancel",
+        "mode", "own", "remember", "rating", "groups", "query", "sort", "colors", "fitting",
+        "legal", "clear", "tiles", "pages", "chosen", "use", "cancel",
     ],
     modal: true,
 };
@@ -231,7 +317,7 @@ pub(crate) const MENU: TabOrder = TabOrder {
 };
 
 /// Every table this module holds ([`register`] adds them to the walker's).
-pub(crate) const ALL: [&TabOrder; 11] = [
+pub(crate) const ALL: [&TabOrder; 13] = [
     &PLAY,
     &DECKS,
     &CHALLENGES,
@@ -243,6 +329,8 @@ pub(crate) const ALL: [&TabOrder; 11] = [
     &PICKER,
     &CHAIR,
     &MENU,
+    &DRAFT,
+    &DRAFT_SHEET,
 ];
 
 /// Adds every table the lobby, its settings, the builder and the report form
@@ -304,10 +392,10 @@ pub(crate) fn item(
     id: &'static str,
     item: usize,
 ) {
-    commands.entity(control).insert(Stop::item(
+    commands.entity(control).insert(Stop::nth(
         order.name,
         id,
-        u8::try_from(item).unwrap_or(u8::MAX),
+        u16::try_from(item).unwrap_or(u16::MAX),
     ));
 }
 

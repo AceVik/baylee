@@ -596,6 +596,9 @@ pub struct Engine<L: CardLookup, D: LoopDetection = DetectLoops> {
     /// and taken by the target question it narrows, so it never outlives
     /// the activation that asked for it.
     activation_graveyard: Option<PlayerId>,
+    /// A target question asked one target at a time ([`related`]), while one
+    /// of its steps stands.
+    related: Option<Box<related::RelatedTargets>>,
     /// How this activation pays its Phyrexian symbols, one answer per
     /// symbol in the cost's order: `true` is 2 life, `false` its mana
     /// (CR 107.4f, announced by CR 601.2b through CR 602.2b). Asked after the
@@ -954,6 +957,16 @@ enum PlanKind {
     IntrinsicMana {
         /// The land that was tapped.
         source: ObjectId,
+    },
+    /// Choosing what unspent mana becomes instead of being lost as a step
+    /// ends (`Modifier::UnspentManaBecomes`, CR 616.1).
+    UnspentMana {
+        /// Whose mana it is.
+        player: PlayerId,
+        /// The type they are asked about.
+        color: baylee_core::mana::ManaColor,
+        /// What has been answered before, theirs and others'.
+        said: crate::state::ManaTurns,
     },
     /// Choosing which land face of an MDFC to play (pathways).
     PlayLandFace {
@@ -1378,6 +1391,7 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
             activation_cost_choices: Vec::new(),
             activation_x: None,
             activation_graveyard: None,
+            related: None,
             activation_phyrexian: Vec::new(),
             activation_either_branches: Vec::new(),
             activation_counter_removals: Vec::new(),
@@ -1875,6 +1889,13 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
                     )));
             }
         }
+        // What an earlier step named decides what the next one offers. Folded
+        // in only while such a question stands, which no old record has.
+        if let Some(asking) = &self.related {
+            extra = extra
+                .wrapping_mul(31)
+                .wrapping_add(crate::state::structural_fingerprint(asking));
+        }
         if self.library_announcement_open() {
             for top in self.library_action_tops.iter().flatten() {
                 extra = extra.wrapping_mul(31).wrapping_add(top.map_or(0, |id| {
@@ -1896,6 +1917,11 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
             extra = extra
                 .wrapping_mul(31)
                 .wrapping_add(crate::state::structural_fingerprint(&trigger.event_subject));
+            if let Some(counters) = &trigger.event_counters {
+                extra = extra
+                    .wrapping_mul(31)
+                    .wrapping_add(crate::state::structural_fingerprint(counters));
+            }
             extra = extra.wrapping_mul(31).wrapping_add(
                 trigger
                     .abilities
@@ -2235,6 +2261,7 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
             activation_targets_answered,
             activation_x,
             activation_graveyard,
+            related,
             activation_phyrexian,
             activation_either_branches,
             activation_counter_removals,
@@ -2338,6 +2365,9 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
             ("agreed_draw", format!("{agreed_draw:?}")),
             ("automation", format!("{automation:?}")),
         ]);
+        if let Some(asking) = related {
+            out.push(("related", format!("{asking:?}")));
+        }
         out.extend(loop_control.fingerprint_fields());
         Fingerprint(out)
     }
@@ -2415,6 +2445,7 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
     }
 
     /// [`Self::apply`], less the restoring of what an answer's arrival moved.
+    #[allow(clippy::too_many_lines)] // one answer's checks, in their order
     fn take_answer(&mut self, player: PlayerId, action: PlayerAction) -> Result<(), EngineError> {
         if let PlayerAction::ChooseTargetBatch {
             objects,
@@ -2509,6 +2540,10 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
         if let PlayerAction::PayWindow { steps } = action {
             return self.pay_window(actor, player, steps);
         }
+        // One target of a group in a relation; the group is the answer.
+        let Some(action) = self.take_related(action)? else {
+            return Ok(());
+        };
         let answered_priority =
             matches!(self.pending, Pending::Priority { player: holder, .. } if holder == player);
         let old_tops = self.library_action_tops.clone();
@@ -2640,11 +2675,13 @@ mod decision;
 mod decision_note;
 pub(crate) mod disguise;
 pub(crate) mod division;
+mod related;
 mod room;
 mod storied;
 mod target_count;
 mod target_total;
 mod targeting;
+pub(crate) mod that_player;
 pub use decision::{DecisionContext, ability_effects};
 pub use decision_note::DecisionNote;
 pub use progress::QueuedTrigger;

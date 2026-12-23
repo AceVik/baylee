@@ -10,6 +10,8 @@ use serde::{Deserialize, Serialize};
 
 mod ability;
 pub use ability::AbilitySource;
+mod marks;
+pub use marks::{PermanentMark, PermanentMarks};
 
 // ------------------------------------------------------------------- objects
 
@@ -378,6 +380,18 @@ pub struct PublicObject {
     /// Whether this permanent on the battlefield is suspected (`CR 701.60`).
     #[serde(default, skip_serializing_if = "baylee_core::wire::left_out")]
     pub suspected: bool,
+    /// The marks it carries on the battlefield: monstrous, renowned, saddled,
+    /// solved, harnessed. None while it is phased out, as for
+    /// [`Self::suspected`], which was there first and has its own field.
+    ///
+    /// Left out of the frozen version-113 layout a Tower worker still sends
+    /// (`crate::seats::with_legacy_mana`): there it reads as none.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::seats::omit_legacy",
+        deserialize_with = "crate::seats::read_legacy"
+    )]
+    pub marks: PermanentMarks,
     /// Public Class designation (CR 717). Level 1 is shown for a face-up
     /// Class. An established higher level remains visible through any change
     /// to the permanent's face or types.
@@ -432,7 +446,9 @@ pub struct PublicObject {
     /// Damage marked this turn.
     #[serde(default, skip_serializing_if = "baylee_core::wire::left_out")]
     pub damage: u16,
-    /// Counters on the object.
+    /// Counters on the object. An ability on the stack has none: there they
+    /// are the ones it goes on about ("the same number and kind of
+    /// counters"), which whoever answers for it has to know.
     #[serde(default, skip_serializing_if = "baylee_core::wire::left_out")]
     pub counters: Vec<CounterEntry>,
     /// What this is attached to (auras, equipment, fortifications).
@@ -480,8 +496,8 @@ pub struct PublicObject {
     /// (`crate::seats::with_legacy_mana`): there it reads `false`.
     #[serde(
         default,
-        skip_serializing_if = "crate::seats::omit_legacy_flag",
-        deserialize_with = "crate::seats::read_legacy_flag"
+        skip_serializing_if = "crate::seats::omit_legacy",
+        deserialize_with = "crate::seats::read_legacy"
     )]
     pub does_not_untap: bool,
     /// Mana this permanent can make through an ability it does not print.
@@ -780,6 +796,7 @@ impl PublicObject {
             plotted: self.plotted,
             warped: self.warped,
             suspected: self.suspected,
+            marks: self.marks,
             class_level: self.class_level,
             colors: self.colors,
             keywords: self.keywords,
@@ -848,6 +865,8 @@ pub struct ObjectSummaryKey {
     plotted: bool,
     warped: bool,
     suspected: bool,
+    /// Harnessing the harnessed one of two does nothing.
+    marks: PermanentMarks,
     class_level: Option<u8>,
     colors: ColorSet,
     keywords: u128,
@@ -899,6 +918,7 @@ impl core::hash::Hash for ObjectSummaryKey {
         self.plotted.hash(state);
         self.warped.hash(state);
         self.suspected.hash(state);
+        self.marks.hash(state);
         self.class_level.hash(state);
         self.power.hash(state);
         self.toughness.hash(state);

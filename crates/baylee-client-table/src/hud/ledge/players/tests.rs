@@ -210,6 +210,7 @@ fn seat_facts(view: &mut PlayerView, at: u8, name: &str, busy: bool) -> SeatFact
         seat.library_count = 100;
         seat.graveyard_count = 44;
         seat.poison = 9;
+        seat.ring_temptations = 4;
         seat.commander_damage.push(baylee_view::CommanderDamage {
             source: baylee_core::ids::ObjectId::new(9, 0),
             amount: 20,
@@ -766,4 +767,37 @@ fn laid_out_banner(
     let drawn = Rect::from_center_size(place.translation * scale, computed.size() * scale);
     app.world_mut().entity_mut(frame).despawn();
     drawn
+}
+
+/// On a phone the plates of two players stand above the finger's tray, which
+/// can be as wide as the window's middle allows: the refusal of a payment
+/// began under them. Where the tray hardly rises they stay on the shelf.
+#[test]
+fn two_plates_stand_above_a_phones_tray() {
+    use crate::hud::ledge::controls::Controls;
+    use baylee_client_core::test_support::ViewBuilder;
+    for (ui, raised) in [(0.66, true), (1.0, false)] {
+        let controls = Controls::touch(ui);
+        assert_eq!(controls.roomy(), raised);
+        let mut app = App::new();
+        app.insert_resource(Duel {
+            view: Some(ViewBuilder::new(2).build()),
+            ..default()
+        })
+        .insert_resource(LedgeLayout {
+            controls,
+            ..default()
+        })
+        .init_resource::<UiFonts>()
+        .init_resource::<crate::settings::ClientSettings>()
+        .init_resource::<crate::prefs::Prefs>()
+        .init_resource::<PlayersRevision>()
+        .add_systems(Update, sync_players);
+        app.world_mut().spawn(Window::default());
+        let strip = spawn_players_strip(&mut app.world_mut().commands());
+        app.world_mut().flush();
+        app.update();
+        let bottom = app.world().get::<Node>(strip).unwrap().margin.bottom;
+        assert_eq!(bottom, px(if raised { controls.rise() } else { 0. }));
+    }
 }

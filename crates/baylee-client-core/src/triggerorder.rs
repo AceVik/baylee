@@ -20,7 +20,7 @@
 
 pub mod facts;
 pub mod memory;
-mod outcome;
+pub(crate) mod outcome;
 mod plan;
 mod rules;
 pub mod sheet;
@@ -48,6 +48,12 @@ pub enum TriggerKey {
         /// Index in that token's ability list.
         index: u32,
     },
+}
+
+impl From<AbilityRef> for TriggerKey {
+    fn from(ability: AbilityRef) -> Self {
+        Self::Card(ability)
+    }
 }
 
 impl From<TokenAbility> for TriggerKey {

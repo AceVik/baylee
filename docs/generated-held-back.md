@@ -16,11 +16,9 @@ never a reason to edit a card by hand.
 - Eladamri, Lord of Leaves Avatar: a Vanguard card. It prints `{G}{G}` in its mana trigger while Scryfall carries an empty `color_identity`, tripping `lints::tests::faces::no_card_hides_a_color_it_prints`, and no deck holds a Vanguard.
 - Bolshack Dragon: its creature type `Armored` is in no Scryfall catalog, so it has no constant. A type of our own would join every "choose a creature type" list and move old replays.
 - Omenpath to Naya: its land type `Omenpath` is in no Scryfall catalog, so it has no constant.
-- Temple of Khonshu (Darkhold Destiny, read 22.12.2026): enters tapped "unless you control a Dimension", and `Dimension` is in none of Scryfall's subtype catalogs yet. Once codegen writes the subtype, `EnterModifier::TappedUnless` says the rest; the card is written by hand.
-- Found by the reviews of 22.12.2026: the script says less than the card prints. Blink's token has no colour (printed black), Qala, Ajani's Pridemate leaves out "you control", Vault 12: The Necropolis "creature" in its third chapter, and Soul of Emancipation "other".
+- Found by the reviews of 22.12.2026: the script says less than the card prints. Blink's token has no colour (printed black), Qala, Ajani's Pridemate leaves out "you control", and Vault 12: The Necropolis "creature" in its third chapter.
 - Card package 1 (22.12.2026):
   - *Selvala, Heart of the Wilds*: "if its power is greater than each other creature's power" is read as an equality of two counts over the battlefield (the entering creature is among the strongest: 1 or 0; how many are). Once that creature has left, its last known power (CR 608.2h) is in neither count. Played: a 6/4 killed in response draws nothing beside a 2/3, and one that only ties draws.
-  - *Bilbo, Unexpected Adventurer*: a card from another player's graveyard "under its owner's control" is read as entering under yours. The fix (a missing `GainControl$` means the owner) also changes the text read for *Kenrith, the Returned King*, to what its hand-written file already says.
 
 ## Engine gaps
 
@@ -34,22 +32,21 @@ never a reason to edit a card by hand.
 - **Foreshadow** stays played in part: naming the right half of a split card ("Ice" for Fire // Ice) does not match, because the object keeps its left half's name off the stack (CR 709.4a gives it both). `Filter::NamedBySource` has the gap for every card that uses it (Predict, Cabal Therapy and others already in the pool); `resolve/names.rs` (`matches_name`) already compares Rooms by both names.
 - All 12 previously listed pure-paper engine-gap cards (`Comet Storm`, `Strength of the Tajuru`, `Zethi, Arcane Blademaster`, `Kolaghan's Command`, `Silumgar's Command`, `Behold the Beyond`, `Keldon Warcaller`, `Mind Unbound`, `Cruel Sadist`, `Geistflame Reservoir`, `Ayula, Queen Among Bears`, `Hourglass of the Lost`) are now resolved and promoted to `Coverage::Implemented` via `TargetReq::count_is_times_kicked`, `Effect::ExileTargetsWithCounters`, `counters::KICK`, non-mana/targeted `RemoveCounterSelfX` (CR 601.2b–c), `#166` lore-counter AI regressions, and full behavioral card tests.
 - Found by the reviews of 22.12.2026. These cards read in full and do not play as printed yet:
-  - "Each creature deals damage" is one damage event per dealer inside `ForEachMatching` instead of one for all: Moonlight Hunt, Case of the Gateway Express, Bartz and Boko, The Bears of Littjara.
-  - Damage to a player or creature and to others at once is dealt as two events: Chandra's Flame Wave, Chandra, Bold Pyromancer, Chandra, Flame's Fury.
   - `AltCostPaid` is true after any alternative cost, not only after the one the card names: Rix Maadi Reveler (spectacle).
   - Last known information is missing: Denry Klin, Editor in Chief (its counters), Breathkeeper Seraph (its pair).
   - Several mana replacements on one tap apply in list order, where the controller chooses (CR 616.1): Reality Twist, Naked Singularity.
   - `ObjectOfFirstTargetsPlayer` is never bound for a second target, so nothing can be chosen: Searing Blaze, Soul of Shandalar.
   - "Destroyed this way" also counts what came back or replaced the destruction: Descent of the Dragons, Rampage of the Clans.
-  - Verdant Command counters every activated ability of a planeswalker, not only loyalty abilities. Sundering Archaic's converge counts 0, because the walk that records the colours spent does not read a trigger's target filter. Ember Gale misses a creature that arrives later in the turn (CR 611.2c).
+  - Sundering Archaic's converge counts 0, because the walk that records the colours spent does not read a trigger's target filter. Ember Gale misses a creature that arrives later in the turn (CR 611.2c).
 - Found by the reviews of the second bundle of 22.12.2026. The script says less than the card prints: Compleat Devotion leaves out "you control". The reader says something else than the card: Splash Portal asks for the creature type only after the blink, Blood for Bones does not leave the first card out of "another creature card", and Sandman, Shifting Scoundrel and Slimefoot and Squee return two cards in two events instead of one.
 - Found by the same reviews. These cards read in full and do not play as printed yet:
   - Players decide and act one after the other, so a later one sees what an earlier one did (CR 101.4): The Death of Gwen Stacy, Raphael's Technique, Ruin Grinder, Variable Chaser // Arc of Fortune.
-  - "Opponents attacked this turn" is recorded only when a card asks, and the target requirements are not among those asked: Galvanizing Tenor, Martok, Hero of the Empire.
   - "Each other" in a static power count is asked about the source: Heroes' Podium. `SharesAColorWith` and `SharesCreatureTypeWith` skip the candidate itself: Konda's Banner.
   - Myrkul, Lord of Bones keeps the subtypes of types its copy no longer has. Decaying Soil's granted trigger sees the creature that switched it on (the stub says so, so a full run leaves it alone). Wildfire Howl's gift deals its damage as two events. Inferno Hellion's intervening "if" also asks that it is still on the battlefield. A "when you do" inside Shaun & Rebecca, Agents' mana ability never triggers. Worlds Within Worlds also counts what came back while it exiled.
   - The client can't preview the targets of Reciprocate: no view says which creature dealt damage to you this turn.
 - Found by the reviews of the third bundle of 23.12.2026: the cards under "Third bundle" in `data/held-back.tsv`, each with its cause.
+- Found by the reviews of the fourth bundle of 23.12.2026: the cards under "Fourth bundle" in `data/held-back.tsv`, each with its cause.
+- Flitwing, Lyev Detective (review of 23.12.2026): the offer "you may create that many … instead" is made only inside an instruction, and the order of several token replacements is the list's, not the player's.
 
 ## Identity clashes
 

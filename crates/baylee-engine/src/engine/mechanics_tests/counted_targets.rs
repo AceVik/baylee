@@ -960,6 +960,96 @@ fn a_fact_of_the_turn_that_only_a_target_count_reads_is_recorded() {
     assert_eq!(asked(&engine), (3, 0, 0, 2));
 }
 
+/// "Whenever this creature attacks, goad up to X target creatures" and
+/// "whenever you attack, put a +1/+1 counter on each of up to X target
+/// creatures you control", X being the number of opponents you attacked this
+/// turn: with nothing else at the table that reads it, the attack that
+/// triggers the ability counts, and each opponent once.
+#[test]
+fn an_attack_trigger_targets_as_many_as_opponents_were_attacked() {
+    const ATTACKED: &Amount = &Amount::OpponentsAttackedThisTurn;
+    static GOADS: &[AbilityDef] = &[triggered!(
+        Trigger::Attacks(&Filter::This),
+        &[Effect::Goad {
+            target: TargetSpec::Object(&Filter::CREATURE)
+        }],
+        targets = Some(TargetReq::up_to_amount(
+            TargetSpec::Object(&Filter::CREATURE),
+            ATTACKED
+        ))
+    )];
+    static GROWS: &[AbilityDef] = &[triggered!(
+        Trigger::OneOrMoreAttack(&Filter::YOUR_CREATURE),
+        &[Effect::AddCounter {
+            kind: CounterKind::P1P1,
+            amount: Amount::Fixed(1)
+        }],
+        targets = Some(TargetReq::up_to_amount(
+            TargetSpec::Object(&Filter::YOUR_CREATURE),
+            ATTACKED
+        ))
+    )];
+    let seat = |n: u8| PlayerId::new(n);
+    // Whom the source and the two bodies attack, and how many that makes.
+    for (abilities, grows) in [(GOADS, false), (GROWS, true)] {
+        for (attacked, expected) in [(vec![1], 1), (vec![1, 1], 1), (vec![1, 2, 2], 2)] {
+            let source = card(
+                SOURCE,
+                creature_face("Counted Captain", "{0}", 2, 2),
+                KeywordSet::EMPTY,
+                abilities,
+            );
+            let mut engine = bench_now(
+                7446,
+                vec![source, body()],
+                [
+                    Seat::with(&[SOURCE, BODY, BODY]).at(20),
+                    Seat::with(&[BODY]).at(20),
+                    Seat::with(&[BODY]).at(20),
+                ],
+            );
+            walk_until(
+                &mut engine,
+                |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == me()),
+            );
+            let mine: Vec<ObjectId> = [SOURCE, BODY]
+                .iter()
+                .flat_map(|&index| objects(&engine, ZoneLocation::Battlefield, index))
+                .filter(|&id| {
+                    engine
+                        .state()
+                        .object(id)
+                        .is_some_and(|o| o.controller == me())
+                })
+                .collect();
+            let attackers = mine
+                .iter()
+                .zip(&attacked)
+                .map(|(&creature, &who)| (creature, Defender::Player(seat(who))))
+                .collect();
+            engine
+                .apply(me(), PlayerAction::DeclareAttackers { attackers })
+                .expect("each may be attacked");
+            let options = if grows { 3 } else { 5 };
+            assert_eq!(asked(&engine), (options, 0, 0, expected), "{attacked:?}");
+            let named = &mine[..expected as usize];
+            choose(&mut engine, named, &[]);
+            walk_until(&mut engine, |e| e.state().zones.stack_is_empty());
+            for &id in &mine {
+                let object = engine.state().object(id).expect("it attacks");
+                assert_eq!(
+                    if grows {
+                        object.counters.get(CounterKind::P1P1) == 1
+                    } else {
+                        crate::combat::goad::is_goaded(engine.state(), object)
+                    },
+                    named.contains(&id)
+                );
+            }
+        }
+    }
+}
+
 /// Wherever a counted requirement or a counted division can stand, the scans
 /// for what a card reads find its amount.
 #[test]

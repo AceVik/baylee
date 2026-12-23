@@ -12,6 +12,8 @@ const QUAKE: u32 = 8161;
 const RECOIL: u32 = 8162;
 /// 3 damage to any target.
 const BOLT: u32 = 8163;
+/// 2 damage to each opponent, 3 life, and 2 damage to each opponent again.
+const ECHO: u32 = 8166;
 const BEAR: u32 = 8164;
 const GIANT: u32 = 8165;
 
@@ -36,6 +38,11 @@ static QUAKES: &[AbilityDef] = &[spell!(&[
 static RECOILS: &[AbilityDef] = &[spell!(&[
     damage(3, TargetSpec::Player(PlayerRel::EachOpponent)),
     damage(2, TargetSpec::Player(PlayerRel::You)),
+])];
+static ECHOES: &[AbilityDef] = &[spell!(&[
+    damage(2, TargetSpec::Player(PlayerRel::EachOpponent)),
+    Effect::gain_life(3),
+    damage(2, TargetSpec::Player(PlayerRel::EachOpponent)),
 ])];
 static BOLTS: &[AbilityDef] = &[spell!(
     &[damage(3, TargetSpec::AnyTarget)],
@@ -67,6 +74,7 @@ fn board(seed: u64, seats: [Seat; 2]) -> Bench {
             instant(QUAKE, QUAKES),
             instant(RECOIL, RECOILS),
             instant(BOLT, BOLTS),
+            instant(ECHO, ECHOES),
             creature(BEAR, 2, 3),
             creature(GIANT, 3, 4),
         ],
@@ -113,6 +121,18 @@ fn one_instruction_is_one_event_however_many_are_dealt_exactly_two() {
     cast(&mut e, me(), BOLT);
     assert_eq!(heard(&e), 2, "three is not exactly two");
     assert_eq!(life(&e, me()), 20 - 2 - 2 + 2 * 10);
+}
+
+/// Two instructions of one spell are two events, whatever lies between them.
+#[test]
+fn two_instructions_that_deal_exactly_two_are_heard_twice() {
+    let mut e = board(
+        8163,
+        [Seat::with(&[LISTENER]).holding(&[ECHO]), Seat::default()],
+    );
+    cast(&mut e, me(), ECHO);
+    assert_eq!((heard(&e), life(&e, them())), (2, 20 - 4));
+    assert_eq!(life(&e, me()), 20 + 3 + 2 * 10);
 }
 
 #[test]

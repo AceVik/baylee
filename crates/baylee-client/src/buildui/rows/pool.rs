@@ -383,7 +383,11 @@ fn badge(commands: &mut Commands, kit: Kit, slot: usize, deck: &DeckBuilder) -> 
         .id();
     let n = commands
         .spawn((
-            Text::new(owned.map_or_else(|| held.to_string(), |max| format!("{held}/{max}"))),
+            Text::new(match owned {
+                // Basic lands a draft gives without end have no share to show.
+                Some(max) if max < u16::MAX => format!("{held}/{max}"),
+                _ => held.to_string(),
+            }),
             tf_bold(kit.fonts, m.small),
             TextColor(tokens::GOLD),
             TextLayout::no_wrap(),

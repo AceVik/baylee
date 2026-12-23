@@ -17,6 +17,11 @@ use super::Effect;
 /// The state file's name, which is also its record's at-rest name.
 pub const STATE_FILE: &str = "state.bin";
 
+/// Who sat at the kept tables ([`super::Effect::SaveTables`]). This device's
+/// alone: an account's archive is built from [`STATE_FILE`] and
+/// [`HISTORY_DIR`] and refuses any other name.
+pub const TABLES_FILE: &str = "tables.bin";
+
 /// The folder history logs live in.
 pub const HISTORY_DIR: &str = "history";
 
@@ -57,6 +62,17 @@ pub trait ChatDisk {
     /// A sentence when it can't be written.
     fn write(&mut self, path: &str, bytes: &[u8]) -> Result<(), String>;
 
+    /// Replaces a file that stays on this device, whatever becomes of the
+    /// others: a disk that hands its files on leaves this one out and does
+    /// not count it as a change.
+    ///
+    /// # Errors
+    ///
+    /// A sentence when it can't be written.
+    fn keep(&mut self, path: &str, bytes: &[u8]) -> Result<(), String> {
+        self.write(path, bytes)
+    }
+
     /// Adds `bytes` to the end of the file at `path`, making it if needed.
     ///
     /// # Errors
@@ -79,12 +95,13 @@ pub trait ChatDisk {
     fn remove_all(&mut self) -> Result<(), String>;
 }
 
-/// Carries out a disk effect ([`Effect::SaveState`],
+/// Carries out a disk effect ([`Effect::SaveState`], [`Effect::SaveTables`],
 /// [`Effect::AppendHistory`], [`Effect::RewriteHistory`],
 /// [`Effect::DeleteAllLocal`]) on `disk`; `None` for any other effect.
 pub fn apply(effect: &Effect, disk: &mut dyn ChatDisk) -> Option<Result<(), String>> {
     Some(match effect {
         Effect::SaveState(bytes) => disk.write(STATE_FILE, bytes),
+        Effect::SaveTables(bytes) => disk.keep(TABLES_FILE, bytes),
         Effect::AppendHistory { file, record } => disk.append(file, record),
         Effect::RewriteHistory { file, bytes } if bytes.is_empty() => disk.remove(file),
         Effect::RewriteHistory { file, bytes } => disk.write(file, bytes),

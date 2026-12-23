@@ -20,7 +20,6 @@ BackgroundFrames = 背景執行時
 RowRestLimit = 靜止時畫格率
 AmbientEffects = 環境效果
 MasterVolume = 整體
-EffectsVolume = 遊戲音效
 MuteInBackground = 背景執行時靜音
 MuteAllAudio = 全部靜音
 HelpMuteAllAudio = 靜音音樂和音效，但保留各自的音量設定

@@ -928,7 +928,7 @@ impl Tx<'_> {
         let asks = next.peek("ConditionDefined") == Some("Remembered")
             && matches!(
                 next.peek("ConditionPresent"),
-                Some("Card" | "Creature" | "Permanent")
+                Some("Card" | "Creature" | "Permanent" | "Card.OppCtrl")
             )
             && matches!(next.peek("ConditionCompare"), None | Some("GE1"))
             && next

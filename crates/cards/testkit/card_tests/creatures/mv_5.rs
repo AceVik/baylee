@@ -197,6 +197,7 @@ mod pirate_ship;
 mod plague_dogs;
 mod plated_rootwalla;
 mod plated_spider;
+mod power_pack;
 mod predatory_nightstalker;
 mod primaris_eliminator;
 mod purraj_of_urborg;

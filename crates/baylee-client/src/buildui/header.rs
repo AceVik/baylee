@@ -11,6 +11,7 @@ use crate::lobby::{HeaderPress, LibraryPress, handle, tools};
 use crate::shellkit::header as kit_header;
 use baylee_client_core::deckbuilder::BuildField;
 
+pub(super) mod drafted;
 mod save;
 use save::save_button;
 
@@ -135,7 +136,9 @@ pub(super) fn draw(commands: &mut Commands, holder: Entity, env: &Env) {
         kit,
         Some(mark::BACK),
         if roomy {
-            if deck.adventure() {
+            if deck.drafted() {
+                Phrase::DraftTitle.text(lang)
+            } else if deck.adventure() {
                 Phrase::AdventureReturn.text(lang)
             } else if deck.limited().is_some() {
                 Phrase::EchoesShop.text(lang)
@@ -312,11 +315,20 @@ pub(super) fn draw(commands: &mut Commands, holder: Entity, env: &Env) {
             ),
         ));
     }
-    if deck.adventure() && roomy && deck.dirty() && env.ui().save != SaveState::Saving {
+    if deck.adventure()
+        && !deck.drafted()
+        && roomy
+        && deck.dirty()
+        && env.ui().save != SaveState::Saving
+    {
         let (_, color, status, _) = save::sentence(env);
         kids.push(controls::label(commands, kit, &status, m.small, color));
     }
-    kids.push(save_button(commands, env));
+    if deck.drafted() {
+        kids.extend(drafted::ways(commands, env));
+    } else {
+        kids.push(save_button(commands, env));
+    }
 
     commands.entity(bar).add_children(&kids);
     if deck.adventure() {

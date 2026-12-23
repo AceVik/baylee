@@ -105,6 +105,7 @@ fn collect_emblem_triggers(
                 );
                 for _ in 0..times {
                     triggers.push(PendingTrigger {
+                        event_counters: None,
                         text: TextChangeMap::IDENTITY,
                         source_version: Some(obj.version),
                         related_objects: None,

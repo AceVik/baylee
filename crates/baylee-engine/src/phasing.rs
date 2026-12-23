@@ -138,10 +138,50 @@ impl GameState {
         }
     }
 
-    /// Phases `id` in, and with it everything that phased out indirectly
-    /// attached to it, transitively.
+    /// Whether an effect says that `obj` can't phase in
+    /// (`Modifier::CantPhaseIn`), which wins over whatever would bring it back
+    /// (CR 101.2).
+    // lane triggers2
+    fn is_kept_out(&self, obj: &crate::object::GameObject) -> bool {
+        self.effects.iter().any(|fx| {
+            fx.modifier == baylee_cards_dsl::Modifier::CantPhaseIn
+                && crate::effects::applies_to(self, fx, obj)
+        })
+    }
+
+    /// Those of `coming` that nothing keeps out, asked of all of them before
+    /// the first is back: they phase in simultaneously (CR 502.1), so none of
+    /// them can keep another out.
+    // lane triggers2
+    pub(crate) fn not_kept_out(&self, mut coming: Vec<ObjectId>) -> Vec<ObjectId> {
+        coming.retain(|&id| {
+            self.object(id)
+                .is_some_and(|object| !self.is_kept_out(object))
+        });
+        coming
+    }
+
+    /// Phases `id` in, unless it can't phase in. An "until" that had come for
+    /// it has come once and is spent (CR 610.4), so a permanent it could not
+    /// bring back phases in as any other does once it can.
     #[doc(hidden)]
     pub fn phase_in(&mut self, id: ObjectId) {
+        if !self
+            .object(id)
+            .is_some_and(|object| self.is_kept_out(object))
+        {
+            return self.bring_in(id);
+        }
+        if let Some(object) = self.object_mut(id) {
+            object
+                .riders
+                .retain(|r| !matches!(r, crate::object::Rider::PhasedOutUntilHostLeaves { .. }));
+        }
+    }
+
+    /// Phases `id` in, and with it everything that phased out indirectly
+    /// attached to it, transitively.
+    pub(crate) fn bring_in(&mut self, id: ObjectId) {
         if !self.object(id).is_some_and(|object| {
             object.zone == crate::zone::Zone::Battlefield
                 && object.status.contains(Status::PHASED_OUT)

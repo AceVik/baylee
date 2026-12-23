@@ -531,6 +531,7 @@ fn matches_death(
 
 fn pending(death: &DamageDeath, source: &GameObject) -> PendingTrigger {
     PendingTrigger {
+        event_counters: None,
         source: source.id,
         source_version: Some(source.version),
         text: crate::text_changes::TextChangeMap::IDENTITY,

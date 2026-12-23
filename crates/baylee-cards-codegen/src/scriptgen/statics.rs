@@ -262,7 +262,7 @@ impl Tx<'_> {
             "CanAttackDefender" => return self.attack_as_though("AttacksDespiteDefender", p),
             "CanAttackIfHaste" => return self.attack_as_though("AttacksAsThoughHaste", p),
             "CantPlayLand" => return self.cant_play_land(p),
-            "CantPhaseOut" => return self.cant_phase_out(p),
+            "CantPhaseOut" | "CantPhaseIn" => return self.cant_phase(&mode, p),
             "CantPutCounter" => return self.cant_put_counter(p),
             "OptionalAttackCost" => return self.optional_attack_cost(p),
             "IgnoreLandWalk" => return self.ignore_landwalk(p),
@@ -3661,24 +3661,28 @@ impl Tx<'_> {
         Some(modifiers)
     }
 
-    fn cant_phase_out(&mut self, mut p: Params) -> Option<()> {
+    fn cant_phase(&mut self, mode: &str, mut p: Params) -> Option<()> {
         p.drop_prose();
-        let zone = self.take_static_effect_zone(&mut p, "CantPhaseOut")?;
+        let zone = self.take_static_effect_zone(&mut p, mode)?;
         let Some(valid) = p.take("ValidCard") else {
-            return self.deny("a `CantPhaseOut` with no `ValidCard$`".to_string());
+            return self.deny(format!("a `{mode}` with no `ValidCard$`"));
         };
-        let filter = self.filter_expr(&valid)?;
+        let filter = match (mode, valid.as_str()) {
+            ("CantPhaseIn", "Card.phasedOutPermanent") => "Filter::Any".to_string(),
+            ("CantPhaseIn", _) => return None,
+            _ => self.filter_expr(&valid)?,
+        };
         let condition =
-            self.static_conditions(&mut p, "unclaimed parameter `CantPhaseOut.CheckSVar`")?;
+            self.static_conditions(&mut p, &format!("unclaimed parameter `{mode}.CheckSVar`"))?;
         if !p.exhausted() {
             if let Some(key) = p.first_key() {
-                self.note(format!("unclaimed parameter `CantPhaseOut.{key}`"));
+                self.note(format!("unclaimed parameter `{mode}.{key}`"));
             }
             return None;
         }
         self.body.abilities.push(Self::format_static_expr(
             &filter,
-            "Modifier::CantPhaseOut",
+            &format!("Modifier::{mode}"),
             zone,
             &condition,
         ));

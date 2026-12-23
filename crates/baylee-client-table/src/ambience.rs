@@ -91,7 +91,7 @@ pub fn stop_pulse_key(stop: &crate::shellkit::focus::Stop) -> u64 {
         h ^= u64::from(*byte);
         h = h.wrapping_mul(PRIME);
     }
-    h ^= u64::from(stop.item) | 0x100;
+    h ^= u64::from(stop.item) | 0x1_0000;
     h = h.wrapping_mul(PRIME);
     h
 }

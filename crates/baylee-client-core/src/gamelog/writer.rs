@@ -906,6 +906,20 @@ impl Writer<'_> {
                 Phrase::LogInitiative,
                 Vec::new(),
             ),
+            LogEvent::RingTempted { player, bearer, .. } => match bearer {
+                Some(bearer) => self.about(
+                    *player,
+                    Phrase::LogRingYou,
+                    Phrase::LogRing,
+                    vec![self.object(bearer)],
+                ),
+                None => self.about(
+                    *player,
+                    Phrase::LogRingNoBearerYou,
+                    Phrase::LogRingNoBearer,
+                    Vec::new(),
+                ),
+            },
             LogEvent::Aimed {
                 controller,
                 source,

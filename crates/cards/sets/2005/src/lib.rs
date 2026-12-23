@@ -89,6 +89,8 @@ pub mod boros_swiftblade;
 pub mod bounteous_kirin;
 #[path = "rav/brainspoil.rs"]
 pub mod brainspoil;
+#[path = "psal/bramble_elemental.rs"]
+pub mod bramble_elemental;
 #[path = "rav/breath_of_fury.rs"]
 pub mod breath_of_fury;
 #[path = "sok/briarknit_kami.rs"]
@@ -125,8 +127,12 @@ pub mod char;
 pub mod charge_across_the_araba;
 #[path = "bok/child_of_thorns.rs"]
 pub mod child_of_thorns;
+#[path = "bok/chisei_heart_of_oceans.rs"]
+pub mod chisei_heart_of_oceans;
 #[path = "rav/chord_of_calling.rs"]
 pub mod chord_of_calling;
+#[path = "rav/circu_dimir_lobotomist.rs"]
+pub mod circu_dimir_lobotomist;
 #[path = "rav/civic_wayfinder.rs"]
 pub mod civic_wayfinder;
 #[path = "bok/clash_of_realities.rs"]
@@ -1027,6 +1033,8 @@ pub mod tendo_ice_bridge;
 pub mod terashi_s_grasp;
 #[path = "bok/terashi_s_verdict.rs"]
 pub mod terashi_s_verdict;
+#[path = "rav/terraformer.rs"]
+pub mod terraformer;
 #[path = "psal/terramorphic_expanse.rs"]
 pub mod terramorphic_expanse;
 #[path = "psal/terrarion.rs"]

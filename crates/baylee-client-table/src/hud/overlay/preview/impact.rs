@@ -55,6 +55,31 @@ impl Caption {
                 };
                 (glyph::ENERGY, format!("{}  {before} → {after}", word(left)))
             }
+            Impact::LifeLoss {
+                amount,
+                before,
+                after,
+            } => {
+                title = Phrase::RunLoses.fill(lang, &[&amount.to_string()]);
+                let left = if effect.lethal() {
+                    Phrase::ImpactLethal
+                } else {
+                    Phrase::ImpactLeft
+                };
+                (glyph::HEART, format!("{}  {before} → {after}", word(left)))
+            }
+            Impact::DestroyAndHit(hit) => {
+                title = format!("{} · {}", title, word(Phrase::ImpactDestroy));
+                (
+                    glyph::ENERGY,
+                    format!(
+                        "{}  {} → {}",
+                        word(Phrase::ImpactController),
+                        hit.before,
+                        hit.after()
+                    ),
+                )
+            }
             Impact::Protected => (glyph::SHIELD, word(Phrase::ImpactProtected)),
             Impact::Destroy => (glyph::SKULL, word(Phrase::ImpactDestroy)),
             Impact::Return => (glyph::HAND, word(Phrase::ImpactReturn)),
@@ -202,5 +227,28 @@ mod tests {
         assert!(c.title.contains('3'));
         assert!(c.detail.contains("3 → 0"));
         assert_ne!(c.detail, Caption::new(Impact::Unknown, Lang::De).detail);
+    }
+
+    /// Hagra Diabolist and Tuktuk Scrapper: the loss, and what destroying
+    /// the artifact does to its controller.
+    #[test]
+    fn a_loss_of_life_and_a_hit_on_the_controller_say_their_numbers() {
+        use baylee_client_core::targeting::preview::Hit;
+        let loss = Impact::LifeLoss {
+            amount: 4,
+            before: 20,
+            after: 16,
+        };
+        let c = Caption::new(loss, Lang::En);
+        assert_eq!(c.title, "Loses 4 life");
+        assert!(c.detail.ends_with("20 → 16"), "{}", c.detail);
+        let hit = Impact::DestroyAndHit(Hit {
+            who: baylee_core::ids::PlayerId::new(1),
+            amount: 4,
+            before: 3,
+        });
+        let c = Caption::new(hit, Lang::En);
+        assert_eq!(c.icon, glyph::SKULL, "it ends that player");
+        assert!(c.detail.ends_with("3 → -1"), "{}", c.detail);
     }
 }

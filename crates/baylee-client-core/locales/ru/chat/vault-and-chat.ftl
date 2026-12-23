@@ -47,7 +47,6 @@ AmbiguousName = «{ $name }» может означать: { $candidates }
 GuestsCannot = У гостей нет списка друзей и групп
 PrivateCard = Вы не можете раскрывать эту карту
 OwnCardHint = Вы называете карту, которую видите только вы
-NewTable = Новый стол
 MemberJoined = { $player } присоединился к группе (уведомление сервера)
 MemberLeft = { $player } покинул группу (уведомление сервера)
 GroupRenamed = Группа теперь называется { $group } (уведомление сервера)

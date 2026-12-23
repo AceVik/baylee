@@ -93,7 +93,7 @@ fn frozen_113_digest_matches_struct_without_carried_mana_fields() {
 
 /// View 115's `PublicObject::does_not_untap` is the first object field a
 /// frozen version-113 worker does not have. On its layout the field is
-/// neither written nor read nor hashed: the object is one byte shorter, as
+/// neither written nor read nor hashed: the object is a byte shorter for it, as
 /// that worker writes it, it reads back as `false`, and a stream of such
 /// objects reads through a snapshot and patches.
 #[test]
@@ -106,8 +106,8 @@ fn the_frozen_113_layout_has_no_untap_hold_on_its_objects() {
     let legacy = with_legacy_mana(|| baylee_core::wire::encode(&held));
     assert_eq!(
         modern.len(),
-        legacy.len() + 1,
-        "the flag is one byte, and only there"
+        legacy.len() + 2,
+        "the flag and the marks of view 118 are a byte each, and only there"
     );
     let read: crate::PublicObject =
         with_legacy_mana(|| baylee_core::wire::decode(&legacy)).expect("the old layout reads");
@@ -142,9 +142,67 @@ fn the_frozen_113_layout_has_no_untap_hold_on_its_objects() {
     assert!(!reader.is_waiting());
 }
 
-/// View 118's `SeatView::experience` is a count, and the frozen version-113
-/// layout has none: a seat that holds some is written there like one without,
-/// reads back as zero, and its digest never sees them.
+/// What the build before the marks made of `obj(7, 1)` on the frozen layout.
+const OBJECT_113: u64 = 0x77c7_50c4_99cc_abf3;
+
+/// View 118's `PublicObject::marks` is one number on the current layout, and
+/// the frozen version-113 layout has none: a permanent that carries some is
+/// written there like one without, reads back as such, and its digest never
+/// sees them.
+#[test]
+fn the_frozen_113_layout_has_no_marks_on_its_objects() {
+    use crate::patch::digest::fingerprint;
+    use crate::{PermanentMark, PermanentMarks};
+
+    let plain = obj(7, 1);
+    let mut marked = plain.clone();
+    marked.marks = PermanentMarks::NONE
+        .with(PermanentMark::Monstrous)
+        .with(PermanentMark::Harnessed);
+    let modern = baylee_core::wire::encode(&marked);
+    let read: crate::PublicObject = baylee_core::wire::decode(&modern).expect("the marks read");
+    assert_eq!(read, marked);
+    assert_eq!(
+        read.marks.iter().collect::<Vec<_>>(),
+        [PermanentMark::Monstrous, PermanentMark::Harnessed]
+    );
+    // No mark is written out in JSON, as no other default is.
+    let json = |object: &crate::PublicObject| serde_json::to_string(object).unwrap();
+    assert!(json(&marked).contains("\"marks\":17"));
+    assert!(!json(&plain).contains("marks"));
+
+    let legacy = with_legacy_mana(|| baylee_core::wire::encode(&marked));
+    assert_eq!(
+        legacy,
+        with_legacy_mana(|| baylee_core::wire::encode(&plain))
+    );
+    let read: crate::PublicObject =
+        with_legacy_mana(|| baylee_core::wire::decode(&legacy)).expect("the old layout reads");
+    assert_eq!(read, plain, "absent on the old layout reads as none");
+    assert_eq!(
+        with_legacy_mana(|| fingerprint(&marked)),
+        with_legacy_mana(|| fingerprint(&plain))
+    );
+    // The two could agree and both be wrong: the digest counts a field left out.
+    assert_eq!(with_legacy_mana(|| fingerprint(&plain)), OBJECT_113);
+    assert_ne!(fingerprint(&marked), fingerprint(&plain));
+
+    // They come and go in a patch.
+    let mut table = view(2);
+    table.battlefield.push(plain);
+    let mut sender = ViewSender::default();
+    let mut reader = ViewReader::default();
+    assert_eq!(reader.read(&sender.next(&table)).unwrap(), Some(&table));
+    for marks in [marked.marks, PermanentMarks::NONE] {
+        table.seq += 1;
+        table.battlefield[0].marks = marks;
+        assert_eq!(reader.read(&sender.next(&table)).unwrap(), Some(&table));
+    }
+}
+
+/// View 118's `SeatView::experience` and `SeatView::named_counters` are not in
+/// the frozen version-113 layout: a seat that holds some is written there like
+/// one without, reads back with none, and its digest never sees them.
 #[test]
 fn the_frozen_113_layout_has_no_experience_on_its_seats() {
     use crate::patch::digest::fingerprint;
@@ -152,6 +210,10 @@ fn the_frozen_113_layout_has_no_experience_on_its_seats() {
     let plain = view(2).seats[0].clone();
     let mut held = plain.clone();
     held.experience = 3;
+    held.named_counters = vec![crate::CounterEntry {
+        kind: crate::CounterKind::Custom(214),
+        count: 1,
+    }];
     let modern = baylee_core::wire::encode(&held);
     let read: crate::SeatView = baylee_core::wire::decode(&modern).expect("the count reads");
     assert_eq!(read, held);
@@ -176,7 +238,80 @@ fn the_frozen_113_layout_has_no_experience_on_its_seats() {
     assert_eq!(reader.read(&sender.next(&table)).unwrap(), Some(&table));
     table.seq += 1;
     table.seats[1].experience = 2;
+    table.seats[1].named_counters = held.named_counters;
     assert_eq!(reader.read(&sender.next(&table)).unwrap(), Some(&table));
+}
+
+/// The snapshot of `view(2)` on the frozen layout, its length and FNV-1a sum,
+/// as the build before the Ring's fields wrote it.
+const SNAPSHOT_113: (usize, u64) = (134, 0x9723_a838_a24f_bdbf);
+/// The patch after it, with its digest.
+const PATCH_113: &[u8] = &[
+    1, 0, 1, 2, 0, 0, 1, 1, 74, 0, 0, 0, 0, 7, 0, 93, 0, 0, 0, 1, 2, 4, 8, 16, 32, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 219, 160, 251, 223, 229, 132, 182, 210, 31,
+];
+
+/// Neither the Ring nor the dungeons of view 118 are on the frozen
+/// version-113 layout: a seat that has them is written there like one that
+/// has not, which is byte for byte what a seat was before the fields existed.
+#[test]
+fn the_frozen_113_layout_has_no_ring_and_no_dungeons_on_its_seats() {
+    use crate::patch::digest::fingerprint;
+
+    let plain = view(2).seats[0].clone();
+    let mut held = plain.clone();
+    held.ring_temptations = 5;
+    held.ring_bearer = Some(ObjectId::new(7, 3));
+    held.dungeons_completed = 2;
+    assert_eq!((plain.ring_level(), held.ring_level()), (0, 4));
+    let modern = baylee_core::wire::encode(&held);
+    let read: crate::SeatView = baylee_core::wire::decode(&modern).expect("the fields read");
+    assert_eq!(read, held);
+
+    let legacy = with_legacy_mana(|| baylee_core::wire::encode(&held));
+    assert_eq!(
+        legacy,
+        with_legacy_mana(|| baylee_core::wire::encode(&plain))
+    );
+    let read: crate::SeatView =
+        with_legacy_mana(|| baylee_core::wire::decode(&legacy)).expect("the old layout reads");
+    assert_eq!(read, plain, "absent on the old layout reads as none");
+    assert_eq!(
+        with_legacy_mana(|| fingerprint(&held)),
+        with_legacy_mana(|| fingerprint(&plain))
+    );
+    assert_ne!(fingerprint(&held), fingerprint(&plain));
+
+    // Whole frames, held to what the build before these fields wrote: a
+    // snapshot by its length and sum, and a patch by its bytes, its digest of
+    // the whole view among them.
+    let mut table = view(2);
+    table.seats[0] = held;
+    let mut sender = ViewSender::default();
+    let snapshot = with_legacy_mana(|| sender.next(&table));
+    let sum = snapshot
+        .iter()
+        .fold(0xcbf2_9ce4_8422_2325_u64, |sum, byte| {
+            (sum ^ u64::from(*byte)).wrapping_mul(0x0000_0100_0000_01b3)
+        });
+    assert_eq!((snapshot.len(), sum), SNAPSHOT_113);
+    table.seq += 1;
+    table.seats[1].life -= 3;
+    table.seats[1].ring_temptations = 1;
+    assert_eq!(with_legacy_mana(|| sender.next(&table)), PATCH_113);
+
+    // On the current layout they travel in a patch like any other number,
+    // and a bearer that leaves is taken back by one.
+    let mut table = view(2);
+    let mut sender = ViewSender::default();
+    let mut reader = ViewReader::default();
+    assert_eq!(reader.read(&sender.next(&table)).unwrap(), Some(&table));
+    for bearer in [Some(ObjectId::new(7, 3)), None] {
+        table.seq += 1;
+        table.seats[1].ring_temptations += 1;
+        table.seats[1].ring_bearer = bearer;
+        assert_eq!(reader.read(&sender.next(&table)).unwrap(), Some(&table));
+    }
 }
 
 /// View 116's `ManaPoolView::colorless_first` is not on the frozen

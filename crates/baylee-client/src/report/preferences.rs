@@ -50,7 +50,7 @@ pub(super) fn summary(prefs: &Preferences) -> serde_json::Value {
         "shell_keys": shell,
         "orders": prefs.orders,
         "auto": prefs.auto,
-        "ability_order_count": prefs.ability_orders.len(),
+        "remembered_answer_count": prefs.recall.len(),
         "accept_known_triggers": prefs.trigger_order.accept_known,
         "reduce_motion": prefs.reduce_motion,
         "motion_speed": prefs.motion_speed,

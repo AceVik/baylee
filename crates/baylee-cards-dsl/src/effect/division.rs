@@ -1,6 +1,6 @@
 //! Amounts known when a damage distribution is announced (CR 601.2d).
 
-use super::Amount;
+use super::{Amount, Effect};
 
 /// A divided total must be settled before paying costs, not re-evaluated
 /// from the battlefield when the spell resolves.
@@ -48,6 +48,62 @@ impl Amount {
             Self::Plus { base, .. } => base.known_when_damage_is_divided(),
             _ => self.known_when_targets_are_chosen(),
         }
+    }
+}
+
+// Lane "targets", December 2026.
+impl Effect {
+    /// Whether this is a division, whose shares are announced with its
+    /// targets (CR 601.2d).
+    #[must_use]
+    pub const fn divides(&self) -> bool {
+        matches!(
+            self,
+            Self::DealDamageDivided { .. }
+                | Self::PutCountersDivided { .. }
+                | Self::PreventDamageDivided { .. }
+        )
+    }
+
+    /// The instructions this one carries whose targets and shares are
+    /// announced with the spell or ability itself: the branch "if this spell
+    /// was kicked" settled before the targets were chosen (CR 601.2b), and
+    /// what stands behind a "you may" or a price paid on resolution (CR
+    /// 601.2d, 603.3d). A reflexive or delayed trigger announces its own.
+    #[must_use]
+    pub const fn announces(&self, kicked: bool) -> &'static [Self] {
+        match self {
+            Self::IfKicked { then, otherwise } => {
+                if kicked {
+                    then
+                } else {
+                    otherwise
+                }
+            }
+            Self::MayDo { effects }
+            | Self::MayDoFor { effects, .. }
+            | Self::MayDoOnceEachTurn { effects }
+            | Self::Sequence(effects)
+            | Self::PlayerMayPayThen { effects, .. }
+            | Self::PlayerMayPayManaThen { effects, .. }
+            | Self::PlayerMayPayLifeThen { effects, .. } => effects,
+            Self::PlayerMayPayCostThen { effect, .. }
+            | Self::PlayerMaySacrificeNThen { effect, .. } => core::slice::from_ref(*effect),
+            _ => &[],
+        }
+    }
+
+    /// The division `effects` announces, its own or a carried one
+    /// ([`Self::announces`]).
+    #[must_use]
+    pub fn announced_division(effects: &[Self], kicked: bool) -> Option<&Self> {
+        effects.iter().find_map(|effect| {
+            if effect.divides() {
+                Some(effect)
+            } else {
+                Self::announced_division(effect.announces(kicked), kicked)
+            }
+        })
     }
 }
 

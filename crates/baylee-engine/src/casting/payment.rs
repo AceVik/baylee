@@ -393,13 +393,17 @@ pub enum SpendFor {
     OtherFrom(baylee_core::ids::DamageSourceRef),
     /// A cumulative upkeep payment (CR 702.24a), optionally naming its source.
     CumulativeUpkeep(Option<baylee_core::ids::DamageSourceRef>),
+    /// Activating an ability of this source that is of these kinds.
+    AbilityOf(ObjectId, super::AbilityKinds),
+    /// Taking this special action with this card or permanent.
+    Special(baylee_core::ids::DamageSourceRef, super::PaidAction),
 }
 
 impl SpendFor {
     pub(crate) const fn is_other(self) -> bool {
         matches!(
             self,
-            Self::Other | Self::OtherFrom(_) | Self::CumulativeUpkeep(_)
+            Self::Other | Self::OtherFrom(_) | Self::CumulativeUpkeep(_) | Self::Special(..)
         )
     }
 }
@@ -412,12 +416,16 @@ pub(crate) fn spending_object(
     use crate::state::CardLookup;
     use std::borrow::Cow;
     let (card, form, face) = match what {
-        SpendFor::Spell(card) | SpendFor::Ability(card) => (card, None, None),
+        SpendFor::Spell(card) | SpendFor::Ability(card) | SpendFor::AbilityOf(card, _) => {
+            (card, None, None)
+        }
         SpendFor::SpellAs(card, form) => (card, Some(form), None),
         SpendFor::SpellOnFace(card, face) => (card, None, Some(face)),
         SpendFor::KickedSpell(card, face, form) => (card, form, Some(face)),
         SpendFor::Other | SpendFor::CumulativeUpkeep(None) => return None,
-        SpendFor::OtherFrom(source) | SpendFor::CumulativeUpkeep(Some(source)) => {
+        SpendFor::OtherFrom(source)
+        | SpendFor::Special(source, _)
+        | SpendFor::CumulativeUpkeep(Some(source)) => {
             return state.source_object(source).map(Cow::Borrowed);
         }
     };
@@ -504,15 +512,16 @@ pub(crate) fn provenance_allows(
     what: SpendFor,
     spell: Option<&crate::object::GameObject>,
 ) -> bool {
-    if what.is_other() {
+    let what = what.named(state);
+    if let baylee_cards_dsl::ManaUse::Only(kinds) = provenance.restriction.uses {
+        provenance.admits_only(state, kinds, what, spell)
+    } else if what.is_other() {
         provenance.restriction.uses == baylee_cards_dsl::ManaUse::NonSpellPaymentsOrMatchingSpells
             || spell.is_some_and(|source| provenance.admits_source_cost(state, source))
             || (matches!(what, SpendFor::CumulativeUpkeep(_))
                 && provenance.admits_cumulative_upkeep(state, spell))
     } else {
-        spell.is_some_and(|spell| {
-            provenance.admits(state, spell, matches!(what, SpendFor::Ability(_)))
-        })
+        spell.is_some_and(|spell| provenance.admits(state, spell, what.is_ability()))
     }
 }
 
@@ -594,7 +603,7 @@ pub(super) fn ridden_for(state: &GameState, player: PlayerId, what: SpendFor) ->
         .filter_map(|mana| {
             let provenance = state.restriction_info.get(&mana.restriction.0)?;
             provenance
-                .admits(state, &spell, matches!(what, SpendFor::Ability(_)))
+                .admits(state, &spell, what.is_ability())
                 .then_some((
                     *mana,
                     provenance.context.source,
@@ -1063,7 +1072,9 @@ pub(crate) fn payment_spending(
             }
             spending
         }
-        SpendFor::Ability(source) => ability_mana_spending(state, player, source),
+        SpendFor::Ability(source) | SpendFor::AbilityOf(source, _) => {
+            ability_mana_spending(state, player, source)
+        }
         _ => mana_spending(state, player),
     }
 }

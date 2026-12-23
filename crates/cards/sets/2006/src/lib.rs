@@ -205,6 +205,8 @@ pub mod coal_stoker;
 pub mod coiling_oracle;
 #[path = "csp/coldsteel_heart.rs"]
 pub mod coldsteel_heart;
+#[path = "csp/commandeer.rs"]
+pub mod commandeer;
 #[path = "dis/condemn.rs"]
 pub mod condemn;
 #[path = "csp/controvert.rs"]
@@ -411,6 +413,8 @@ pub mod fungus_sliver;
 pub mod fury_of_the_horde;
 #[path = "tsp/fury_sliver.rs"]
 pub mod fury_sliver;
+#[path = "csp/garza_s_assassin.rs"]
+pub mod garza_s_assassin;
 #[path = "csp/garza_zol_plague_queen.rs"]
 pub mod garza_zol_plague_queen;
 #[path = "gpt/gatherer_of_graces.rs"]
@@ -473,6 +477,8 @@ pub mod grand_arbiter_augustin_iv;
 pub mod grapeshot;
 #[path = "gpt/graven_dominator.rs"]
 pub mod graven_dominator;
+#[path = "tsp/greater_gargadon.rs"]
+pub mod greater_gargadon;
 #[path = "csp/greater_stone_spirit.rs"]
 pub mod greater_stone_spirit;
 #[path = "tsp/greenseeker.rs"]
@@ -1233,6 +1239,8 @@ pub mod viashino_bladescout;
 pub mod vigean_graftmage;
 #[path = "dis/vigean_hydropon.rs"]
 pub mod vigean_hydropon;
+#[path = "dis/vigean_intuition.rs"]
+pub mod vigean_intuition;
 #[path = "tsp/viscerid_deepwalker.rs"]
 pub mod viscerid_deepwalker;
 #[path = "tsp/viscid_lemures.rs"]

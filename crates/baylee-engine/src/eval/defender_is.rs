@@ -60,7 +60,7 @@ pub(crate) fn defender_fits_effect(
 }
 
 /// Whether `player` is what `what` says of a player.
-pub(super) fn player_is(
+pub(crate) fn player_is(
     what: DefenderIs,
     state: &GameState,
     player: PlayerId,
@@ -88,8 +88,40 @@ pub(super) fn player_is(
                 .count()
                 == usize::from(least)
         }
+        DefenderIs::PlayerWithGraveyardOf(least) => {
+            state
+                .zones
+                .list(crate::zone::ZoneLocation::Graveyard(player))
+                .iter()
+                .filter(|&&id| {
+                    state
+                        .object(id)
+                        .is_some_and(crate::object::GameObject::is_card)
+                })
+                .count()
+                >= usize::from(least)
+        }
         DefenderIs::PlaneswalkerOf(_) | DefenderIs::Battle => false,
     }
+}
+
+/// How many players still in the game the relation names and `what` describes.
+pub(crate) fn players_who(
+    rel: PlayerRel,
+    what: DefenderIs,
+    state: &GameState,
+    you: PlayerId,
+    context: RuleContext,
+) -> usize {
+    state
+        .players
+        .iter()
+        .filter(|seat| {
+            !seat.has_lost()
+                && names(rel, state, seat.id, you, context)
+                && player_is(what, state, seat.id, you, context)
+        })
+        .count()
 }
 
 /// Whether the relation names `player`. "That player" of an attacking source

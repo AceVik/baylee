@@ -49,6 +49,8 @@ pub mod bifur_melodic_rider;
 pub mod bilbo_baggins_burglar;
 #[path = "hoc/bilbo_fellow_conspirator.rs"]
 pub mod bilbo_fellow_conspirator;
+#[path = "hob/bilbo_luckwearer.rs"]
+pub mod bilbo_luckwearer;
 #[path = "hoc/bilbo_s_burglaring.rs"]
 pub mod bilbo_s_burglaring;
 #[path = "hob/bilbo_s_deadly_slice.rs"]
@@ -57,6 +59,8 @@ pub mod bilbo_s_deadly_slice;
 pub mod bilbo_s_gambit;
 #[path = "hob/bilbo_thief_in_the_night.rs"]
 pub mod bilbo_thief_in_the_night;
+#[path = "hoc/bilbo_unexpected_adventurer.rs"]
+pub mod bilbo_unexpected_adventurer;
 #[path = "hob/bofur_reliable_guardian.rs"]
 pub mod bofur_reliable_guardian;
 #[path = "hoc/bolg_erebor_s_reckoning.rs"]
@@ -155,6 +159,8 @@ pub mod fili_the_pathfinder;
 pub mod front_porch_sentries;
 #[path = "hob/galion_elvenking_s_butler.rs"]
 pub mod galion_elvenking_s_butler;
+#[path = "hob/gandalf_goblins_bane.rs"]
+pub mod gandalf_goblins_bane;
 #[path = "hoc/gandalf_party_guest.rs"]
 pub mod gandalf_party_guest;
 #[path = "hoc/gandalf_shadow_s_foe.rs"]
@@ -185,6 +191,8 @@ pub mod goblin_plate_mail;
 pub mod goblin_town;
 #[path = "hob/goblin_town_flunkies.rs"]
 pub mod goblin_town_flunkies;
+#[path = "hob/gollum_riddle_master.rs"]
+pub mod gollum_riddle_master;
 #[path = "hob/gollum_silent_slinker.rs"]
 pub mod gollum_silent_slinker;
 #[path = "hob/gollum_the_abandoned.rs"]
@@ -241,6 +249,8 @@ pub mod long_lake_nuisance;
 pub mod long_lost_lances;
 #[path = "hob/magnificent_end.rs"]
 pub mod magnificent_end;
+#[path = "hob/master_s_councillors.rs"]
+pub mod master_s_councillors;
 #[path = "hob/mirkwood.rs"]
 pub mod mirkwood;
 #[path = "hob/mirkwood_meditator.rs"]
@@ -345,12 +355,16 @@ pub mod the_arkenstone;
 pub mod the_black_arrow;
 #[path = "hob/the_chief_warg.rs"]
 pub mod the_chief_warg;
+#[path = "hob/the_eagles_are_coming.rs"]
+pub mod the_eagles_are_coming;
 #[path = "hob/the_great_goblin.rs"]
 pub mod the_great_goblin;
 #[path = "hob/the_lonely_mountain.rs"]
 pub mod the_lonely_mountain;
 #[path = "hob/the_lord_of_the_eagles.rs"]
 pub mod the_lord_of_the_eagles;
+#[path = "hob/the_master_of_lake_town.rs"]
+pub mod the_master_of_lake_town;
 #[path = "hob/the_misty_mountains_cold.rs"]
 pub mod the_misty_mountains_cold;
 #[path = "hob/the_mountain_king_s_return.rs"]

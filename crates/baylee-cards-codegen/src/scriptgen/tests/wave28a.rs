@@ -199,14 +199,14 @@ fn up_to_one_suspect_clone_and_activated_x_targets() {
         magus.abilities[0]
     );
 
-    // Refusals: X-targets on activated without X cost; X-targets on loyalty ability;
+    // Refusals: X-targets on activated without X cost; X-targets on a loyalty cost without X;
     // up-to-one AlterAttribute on non-Suspected (Prepared).
     for bad in [
         "Name:ActivatedXNoCost\nManaCost:2 U\nTypes:Creature\nPT:1/1\n\
          A:AB$ Untap | Cost$ 2 T | ValidTgts$ Land | TargetMin$ X | TargetMax$ X\n\
          SVar:X:Count$xPaid",
         "Name:LoyaltyXTargets\nManaCost:3 U\nTypes:Planeswalker\nLoyalty:4\n\
-         A:AB$ Untap | Cost$ SubCounter<X/LOYALTY> | Planeswalker$ True | ValidTgts$ Land | TargetMin$ X | TargetMax$ X\n\
+         A:AB$ Untap | Cost$ SubCounter<1/LOYALTY> | Planeswalker$ True | ValidTgts$ Land | TargetMin$ X | TargetMax$ X\n\
          SVar:X:Count$xPaid",
         "Name:UpToOnePrepared\nManaCost:1 W\nTypes:Instant\n\
          A:SP$ AlterAttribute | ValidTgts$ Creature | TargetMin$ 0 | TargetMax$ 1 | Attributes$ Prepared | Activate$ True",
@@ -302,11 +302,24 @@ fn divided_damage_spells_activated_loyalty_modes_and_object_triggers() {
         bogardan.abilities[0]
     );
 
-    // Refusals: optional triggered divided damage, TargetMin > 1, more targets than damage.
-    for bad in [
+    // "You may have it deal": divided as the trigger is put on the stack, and
+    // dealt or not as it resolves (CR 603.3d, CR 603.5).
+    let optional = read_w28a(
         "Name:OptionalTriggerDiv\nManaCost:4 R\nTypes:Creature\nPT:4/4\n\
          T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | OptionalDecider$ You | Execute$ TrigDmg\n\
          SVar:TrigDmg:DB$ DealDamage | ValidTgts$ Creature | NumDmg$ 3 | TargetMin$ 0 | TargetMax$ 3 | DividedAsYouChoose$ 3",
+    );
+    assert!(
+        optional.abilities[0].contains(
+            "Effect::MayDo { effects: &[Effect::DealDamageDivided { amount: DivisionAmount::Fixed(3) }] }"
+        ) && optional.abilities[0]
+            .contains("TargetReq::up_to(TargetSpec::Object(&Filter::CREATURE), 3)"),
+        "{}",
+        optional.abilities[0]
+    );
+
+    // Refusals: TargetMin > 1, more targets than damage.
+    for bad in [
         "Name:MinTwoDiv\nManaCost:2 R\nTypes:Sorcery\n\
          A:SP$ DealDamage | ValidTgts$ Creature | NumDmg$ 4 | TargetMin$ 2 | TargetMax$ 4 | DividedAsYouChoose$ 4",
         "Name:MaxExceedsTotal\nManaCost:2 R\nTypes:Sorcery\n\
@@ -1186,7 +1199,7 @@ fn wave1_named_flavor_and_mixed_case_time_counters() {
     );
 
     // Excluded player / intrinsic keyword counters must stay refused.
-    for excluded in ["TICKET", "Experience", "Contract", "Decayed", "Exalted"] {
+    for excluded in ["TICKET", "Experience", "Decayed", "Exalted"] {
         let script = format!(
             "Name:ExcludedCtrProxy\nManaCost:2\nTypes:Artifact\n\
              A:AB$ PutCounter | Cost$ T | Defined$ Self | CounterType$ {excluded} | CounterNum$ 1"

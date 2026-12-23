@@ -50,10 +50,16 @@ mod cost_choice;
 pub use cost_choice::{
     cost_choice_labels, cost_words, either_cost_branch, nonmana_price, sacrifice_words,
 };
+mod combat_and_fate;
 mod opening_hand;
+pub use combat_and_fate::asks_what_it_attacks;
 mod reselect;
+mod sum;
+mod symbol_price;
 pub use opening_hand::{luck_offer, luck_offer_card, luck_offer_labels, luck_offer_line};
 pub use reselect::{Reselect, reselects};
+pub use sum::SumTally;
+pub use symbol_price::SymbolTally;
 mod two_piles;
 pub use two_piles::{PileUse, first_pile_lies_face_down, pile_use};
 mod ending;
@@ -61,14 +67,18 @@ pub use ending::{
     Outcome, ending_reason, loss_lines, loss_phrases, outcome, table_losses, verdict,
 };
 mod headline;
+mod library_end;
+pub use library_end::{puts_second_from_the_top, second_from_the_top_line};
 mod mulligan;
 pub mod piles;
+mod series;
 mod undo;
 pub use headline::{
     ballots_line, buyback_price, card_type_phrase, counter_label, counter_label_counted,
     held_choices_line, payment_line, view_counter_label_counted,
 };
 pub use mulligan::MulliganTally;
+pub use series::Series;
 pub use undo::UNDO;
 
 /// What a combat declaration is currently pointed at.
@@ -245,6 +255,9 @@ pub enum Prompt {
         /// The total power the chosen creatures have to reach, where the
         /// question states one: a teamwork cost's reason does not say it.
         power: Option<i32>,
+        /// How far the cards picked for a price counted in mana symbols reach,
+        /// which the question does not state ([`Interaction::know_the_symbols`]).
+        symbols: Option<SymbolTally>,
     },
     /// Choose targets.
     ChooseTargets {
@@ -373,6 +386,29 @@ pub enum Prompt {
     /// Which of two piles, said by what becomes of it. Only
     /// [`Interaction::prompt_in`] says so, off what resolves.
     TakePile(PileUse),
+    /// What another card does instead of a permanent being destroyed, or
+    /// the next replacement that applies. Yes and no are the engine's.
+    ReplaceDestruction {
+        /// The card, in the pool's English.
+        card: &'static str,
+    },
+    /// Whether unspent mana becomes what this card says instead of being
+    /// lost, or what another one says. Yes and no are the engine's.
+    UnspentMana {
+        /// The card, in the pool's English.
+        card: &'static str,
+    },
+    /// Whether an optional ability does what it says with the counters it is
+    /// about ("the same number and kind of counters"). Only
+    /// [`Interaction::prompt_in`] names them, off what resolves.
+    MayDoWithCounters {
+        /// The counters, by kind.
+        counters: Vec<baylee_view::CounterEntry>,
+    },
+    /// Which of these a creature that enters attacking attacks, none for the
+    /// player. Only [`Interaction::prompt_in`] says so: it is read off what
+    /// the view shows the cards to be.
+    AttackInstead,
     /// A yes-or-no question.
     YesNo {
         /// What is being decided.
@@ -386,6 +422,16 @@ pub enum Prompt {
     },
     /// The game is over.
     GameOver,
+    /// Choose one target's share of damage that is prevented, which the
+    /// engine asks as it asks for a share of damage ([`Self::ChooseNumber`]).
+    PreventionShare {
+        /// Lowest legal value.
+        min: u32,
+        /// Highest legal value.
+        max: u32,
+        /// The engine's question.
+        reason: NumberPrompt,
+    },
 }
 
 /// Whose turn it is, for the one line that has to know.
@@ -603,10 +649,15 @@ pub struct Interaction {
     /// Local detail view of this question. Never part of an answer.
     split_choices: bool,
     history: undo::History,
+    /// What the client did with the question (a series, a suggestion).
+    marks: series::Marks,
     /// The answer built here went to the host ([`Self::mark_sent`]).
     sent: bool,
     /// What the host says the question is about ([`Self::about`]).
     note: Option<Box<DecisionNote>>,
+    /// What a price counted in mana symbols asks for
+    /// ([`Self::know_the_symbols`]).
+    symbols: Option<symbol_price::SymbolPrice>,
 }
 
 impl Interaction {
@@ -629,8 +680,10 @@ impl Interaction {
             choice_index: matches!(mode, Mode::Prevention(_)).then_some(0),
             split_choices: false,
             history: undo::History::default(),
+            marks: series::Marks::default(),
             sent: false,
             note: None,
+            symbols: None,
             mode,
             picks: Vec::new(),
             hand: None,
@@ -702,6 +755,9 @@ impl Interaction {
                 (&mut next.mode, &old.mode)
         {
             *fresh = built.clone();
+        }
+        if let Some(old) = previous {
+            next.keep_targets_of(old);
         }
         next
     }
@@ -908,6 +964,7 @@ impl Interaction {
                 .as_ref()
                 .filter(|total| total.of == baylee_engine::choice::Measure::Power)
                 .and_then(|total| total.at_least),
+            symbols: self.symbol_tally(),
         }
     }
 
@@ -1000,12 +1057,17 @@ impl Interaction {
                     card: opening_hand::luck_offer(pending).unwrap_or_default(),
                 }
             }
-            Pending::YesNo { prompt, .. } => Prompt::YesNo {
-                question: *prompt,
-                whose: None,
-            },
+            Pending::YesNo { prompt, .. } => self.yes_no_prompt(*prompt),
             Pending::GameOver(_) => Prompt::GameOver,
         }
+    }
+
+    /// A yes or no that is none of the questions with words of their own.
+    fn yes_no_prompt(&self, question: YesNoPrompt) -> Prompt {
+        combat_and_fate::named_by_its_card(&self.pending).unwrap_or(Prompt::YesNo {
+            question,
+            whose: None,
+        })
     }
 
     /// [`Self::prompt`], with whose library the question is about where
@@ -1031,12 +1093,26 @@ impl Interaction {
         {
             return told;
         }
+        if asks_what_it_attacks(&self.pending, view) {
+            return Prompt::AttackInstead;
+        }
         let mut prompt = self.prompt();
         match &mut prompt {
             Prompt::Arrange { library, .. } | Prompt::ChooseCards { library, .. } => {
                 *library = self.library_in(view);
             }
             Prompt::YesNo { whose, .. } => *whose = self.permanent_in(view),
+            Prompt::ChooseNumber { min, max, reason }
+                if matches!(reason, NumberPrompt::DivideDamage { .. })
+                    && crate::division::asked(view)
+                        == Some(crate::division::Divided::Prevention) =>
+            {
+                prompt = Prompt::PreventionShare {
+                    min: *min,
+                    max: *max,
+                    reason: *reason,
+                };
+            }
             Prompt::ChooseTargets { whose, .. } => {
                 *whose = crate::targeting::asked_for(view, &self.pending);
             }
@@ -1063,6 +1139,10 @@ impl Interaction {
         reselects(&self.pending, view)
             .map(Prompt::Reselect)
             .or_else(|| pile_use(&self.pending, view).map(Prompt::TakePile))
+            .or_else(|| {
+                let counters = combat_and_fate::about_counters(&self.pending, view)?.to_vec();
+                Some(Prompt::MayDoWithCounters { counters })
+            })
     }
 
     /// The one permanent this question is about, where it names one: the
@@ -1113,7 +1193,8 @@ impl Interaction {
 
     /// Whose library this question is about, when `view` shows it is
     /// another player's than the one deciding ([`Self::prompt_in`]): an
-    /// arrangement's, or a search's or a put-back's. `None` for the deciding
+    /// arrangement's, or a search's or a put-back's, or the hand the cards
+    /// go to, which is their owner's too (CR 400.3). `None` for the deciding
     /// player's own, for a question about no library, and for cards the view
     /// does not show.
     #[must_use]
@@ -1127,7 +1208,8 @@ impl Interaction {
                     | ChoicePrompt::SearchLibraryOrGraveyard
                     | ChoicePrompt::SearchLibraryTappedAndHand
                     | ChoicePrompt::PutBackOnTop
-                    | ChoicePrompt::PutOnBottom,
+                    | ChoicePrompt::PutOnBottom
+                    | ChoicePrompt::PutIntoHand,
                 ..
             } => {
                 let shown: Vec<ObjectId> = options
@@ -1503,23 +1585,33 @@ impl Interaction {
                 {
                     *focus = at;
                 }
-                if let Some(pos) = self.picks.iter().position(|p| *p == Pick::Object(id)) {
-                    self.picks.remove(pos);
-                    return SelectionOutcome::Removed;
-                }
-                if self.picks.len() >= self.capacity() {
-                    // A choice of one takes the newer click: picking another
-                    // card replaces the one picked (owner, beta.7), rather
-                    // than asking for the first to be taken back.
-                    if self.capacity() != 1 {
-                        return SelectionOutcome::Full;
-                    }
-                    self.picks.clear();
-                }
-                self.picks.push(Pick::Object(id));
-                SelectionOutcome::Added
+                self.pick_or_let_go(Pick::Object(id))
             }
         }
+    }
+
+    /// A click on something this choice offers: picked, let go, or once more.
+    fn pick_or_let_go(&mut self, pick: Pick) -> SelectionOutcome {
+        self.marks_touched();
+        if let Some(outcome) = self.pick_again(pick) {
+            return outcome;
+        }
+        if let Some(at) = self.picks.iter().position(|p| *p == pick) {
+            self.picks.remove(at);
+            return SelectionOutcome::Removed;
+        }
+        let capacity = self.capacity();
+        if self.picks.len() >= capacity {
+            // A choice of one takes the newer click: picking another replaces
+            // the one picked (owner, beta.7), rather than asking for the
+            // first to be taken back.
+            if capacity != 1 {
+                return SelectionOutcome::Full;
+            }
+            self.picks.clear();
+        }
+        self.picks.push(pick);
+        SelectionOutcome::Added
     }
 
     /// How many picks this choice will take.
@@ -1552,6 +1644,13 @@ impl Interaction {
             pool_order(members).find(|id| self.is_selectable(*id) && !self.is_selected(*id))
         {
             return self.toggle(next);
+        }
+        // One of them again, where a run of triggers has hits left that add
+        // up, or where it was only suggested so far.
+        if self.takes_again()
+            && let Some(id) = members.iter().find(|id| self.is_selected(**id))
+        {
+            return self.toggle(*id);
         }
         // Nothing left to pick, so the click takes one back — the newest pick
         // this stack made, so an over-shot click is undone where it was made
@@ -1621,6 +1720,11 @@ impl Interaction {
     /// question. One pick at a time is what a player means by "no, not that
     /// one". Returns what was taken back, or `None` when nothing was picked.
     pub fn take_back(&mut self) -> Option<Pick> {
+        if std::mem::take(&mut self.marks.suggested) {
+            let first = self.picks.first().copied();
+            self.picks.clear();
+            return first;
+        }
         if let Mode::Arrange(arrangement) = &mut self.mode {
             let held = arrangement.held()?;
             arrangement.cancel();
@@ -1912,6 +2016,7 @@ impl Interaction {
 
     fn reset(&mut self) {
         self.picks.clear();
+        self.marks.suggested = false;
         self.choice_index = None;
         match &mut self.mode {
             Mode::TextReplacement(draft) => *draft = crate::text_choice::Draft::new(draft.kind),
@@ -2146,7 +2251,6 @@ impl Interaction {
         let Mode::Objects {
             options,
             player_options,
-            max,
             focus,
             ..
         } = &mut self.mode
@@ -2160,20 +2264,7 @@ impl Interaction {
             return SelectionOutcome::Rejected;
         };
         *focus = options.len() + at;
-        let max = *max;
-        if let Some(at) = self.picks.iter().position(|p| *p == Pick::Seat(player)) {
-            self.picks.remove(at);
-            return SelectionOutcome::Removed;
-        }
-        if self.picks.len() >= max {
-            // One to choose: the newer click replaces the pick.
-            if max != 1 {
-                return SelectionOutcome::Full;
-            }
-            self.picks.clear();
-        }
-        self.picks.push(Pick::Seat(player));
-        SelectionOutcome::Added
+        self.pick_or_let_go(Pick::Seat(player))
     }
 
     /// The seats currently chosen as targets, in the order they were picked.
@@ -2286,20 +2377,11 @@ impl Interaction {
     /// The total power of the creatures picked so far, and the total the
     /// question asks for (crew, saddle, teamwork).
     #[must_use]
-    pub fn power_tally(&self) -> Option<(i64, i32)> {
-        let Pending::ChooseCards {
-            options,
-            total: Some(total),
-            ..
-        } = &self.pending
-        else {
-            return None;
-        };
-        let need = total
-            .at_least
-            .filter(|_| total.of == baylee_engine::choice::Measure::Power)?;
-        let picked: Vec<ObjectId> = self.selected().collect();
-        Some((total.sum(options, &picked), need))
+    pub fn power_tally(&self) -> Option<(i64, i64)> {
+        match self.sum_tally()? {
+            SumTally::Power { have, need } => Some((have, need)),
+            SumTally::Symbols(_) | SumTally::ManaValue { .. } => None,
+        }
     }
 
     /// Why the answer picked so far is one the engine refuses, by a bound
@@ -2307,10 +2389,15 @@ impl Interaction {
     /// crew's total power, one creature blocking an attacker with menace.
     /// `None` while the answer is incomplete or keeps every bound; the
     /// table shows the reason beside a confirm it holds back.
+    ///
+    /// A price short of its mana symbols is held back as well, though the
+    /// engine would take it and ask for the rest ([`Self::know_the_symbols`]).
     #[must_use]
     pub fn answer_fault(&self) -> Option<AnswerFault> {
-        self.answer()
-            .and_then(|answer| self.pending.answer_fault(&answer))
+        let answer = self.answer()?;
+        self.pending
+            .answer_fault(&answer)
+            .or_else(|| self.short_of_symbols().then_some(AnswerFault::TotalTooLow))
     }
 
     /// Builds the action for the current answer, if it is complete and
@@ -2321,8 +2408,7 @@ impl Interaction {
         if !self.is_mine() {
             return None;
         }
-        self.answer()
-            .filter(|answer| self.pending.answer_fault(answer).is_none())
+        self.answer().filter(|_| self.answer_fault().is_none())
     }
 
     /// The action the current picks make, once they are complete by their
@@ -2332,8 +2418,7 @@ impl Interaction {
         match &self.mode {
             Mode::TextReplacement(draft) => draft.answer(),
             Mode::Objects { min, .. } if self.picks.len() >= *min => {
-                let objects: Vec<ObjectId> = self.selected().collect();
-                let players: Vec<PlayerId> = self.selected_players().collect();
+                let (objects, players) = self.answered_picks();
                 // `Mode::Objects` also answers mulligan bottoming, a
                 // discard and the legend rule, none of which is a
                 // `Pending::ChooseTargets` — so the richer action is sent

@@ -9,6 +9,20 @@ use choice_touch::{ChoicePresses, ChoiceTouch, choice_spot};
 
 /// A deliberate request opens a pile. Hovering alone must never reflow the
 /// lane while a player is aiming a spell or tapping for mana.
+/// Whether a button gives an answer, so that a press on it has to be meant
+/// for the question that stands ([`Duel::own_press`]).
+const fn answers(action: PromptAction) -> bool {
+    matches!(
+        action,
+        PromptAction::Yes
+            | PromptAction::No
+            | PromptAction::YesBatch
+            | PromptAction::NoBatch
+            | PromptAction::Confirm
+            | PromptAction::TargetBatch
+    )
+}
+
 fn inspect_pile(duel: &mut Duel, object: ObjectId) {
     use baylee_client_core::board::PermanentFan;
     let fan = match duel.permanent_fan.as_ref() {
@@ -261,6 +275,7 @@ pub fn pointer(
         if let Some(button) = find_in_lineage(e, &prompt_buttons, &parents) {
             if !button
                 .matches_decision_id(duel.interaction.as_ref().and_then(Interaction::decision_id))
+                || answers(button.action) && !duel.own_press()
             {
                 continue;
             }
@@ -269,19 +284,22 @@ pub fn pointer(
                     .interaction
                     .as_ref()
                     .and_then(|i| i.answer_yes_no(true)),
-                PromptAction::YesBatch => {
-                    if let Some(batch) = duel
-                        .view
-                        .as_ref()
-                        .zip(duel.interaction.as_ref())
-                        .and_then(|(v, i)| crate::yes_batch::YesBatch::begin(v, i.pending()))
-                    {
-                        duel.yes_batch = batch;
-                    }
+                PromptAction::YesBatch | PromptAction::NoBatch => {
+                    duel.answer_all_mays(button.action == PromptAction::YesBatch);
                     None
                 }
+                PromptAction::Remember => {
+                    duel.press_remember(&prefs.all().recall);
+                    None
+                }
+                PromptAction::StopRemembered => {
+                    let stop = !duel.remembered_is_stopped();
+                    duel.stop_remembered(stop);
+                    None
+                }
+                PromptAction::No if duel.decline_target() => None,
                 PromptAction::No => {
-                    duel.yes_batch = crate::yes_batch::YesBatch::default();
+                    duel.recall.mays = baylee_client_core::recall::mays::MayRun::default();
                     duel.interaction
                         .as_ref()
                         .and_then(|i| i.answer_yes_no(false))
@@ -300,6 +318,7 @@ pub fn pointer(
                     duel.confirm_payment();
                     None
                 }
+                PromptAction::Confirm if duel.send_all_at_one() => None,
                 PromptAction::Confirm => {
                     let answer = committed_answer(&duel);
                     if answer.is_none() {
@@ -307,11 +326,10 @@ pub fn pointer(
                     }
                     answer
                 }
-                PromptAction::TargetBatch => duel
-                    .interaction
-                    .as_ref()
-                    .zip(duel.view.as_ref())
-                    .and_then(|(i, v)| baylee_client_core::targeting::batch_answer(i, v)),
+                PromptAction::TargetBatch => {
+                    duel.send_the_run();
+                    None
+                }
                 PromptAction::AutoDamage => {
                     duel.combat_auto =
                         duel.view
@@ -616,10 +634,13 @@ pub fn pointer_hover(
             // it would drop the player's cursor and send the next arrow key
             // back to the first card in hand.
             // `move_cursor` heals a stale one on its own, so only a card that
-            // has left both places is cleared.
+            // has left both places is cleared. A card under the top of a pile
+            // is drawn only once the hover opens the pile's fan, and one the
+            // open browser lists is not drawn on the table at all.
             HoverSource::Elsewhere => {
                 hand_cards.iter().any(|(h, _)| h.object == object)
                     || cards.iter().any(|v| v.object == object)
+                    || seen_in_a_pile(&duel, object)
             }
         };
         if !alive {
