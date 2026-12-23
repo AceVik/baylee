@@ -173,6 +173,7 @@ pub fn effect_benefit(effect: &Effect, x: u32) -> Option<i32> {
         | Effect::DealDamage { .. }
         | Effect::TargetDealsDamageToController { .. }
         | Effect::DamagePermanentAndController { .. }
+        | Effect::DealDamageExcessToController { .. }
         | Effect::DealDamageEvenly { .. }
         | Effect::DealDamageWithCappedLifeGain { .. }
         | Effect::DealDamageWithLimitedLifeGain { .. }
@@ -276,6 +277,7 @@ fn hurts(effect: &Effect, x: u32) -> bool {
         | Effect::PhaseOutUntilSourceLeaves { .. } => true,
         Effect::DealDamage { amount: n, .. }
         | Effect::DealDamageEvenly { amount: n, .. }
+        | Effect::DealDamageExcessToController { amount: n, .. }
         | Effect::DealDamageWithCappedLifeGain { amount: n }
         | Effect::DealDamageWithLimitedLifeGain { amount: n, .. } => amount(*n, x) > 0,
         Effect::DamagePermanentAndController {

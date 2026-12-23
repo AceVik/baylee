@@ -682,6 +682,8 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         | T::DealsCombatDamage(_)
         | T::DealsCombatDamageToYou(_)
         | T::OneOrMoreDealCombatDamageToPlayer(_)
+        | T::GroupDealsCombatDamageToPlayer(_)
+        | T::DealtDamageFirstTimeEachTurn(_)
         | T::DealsCombatDamageToOpponent(_)
         | T::DealsDamageToPlayer { .. }
         | T::DealsNoncombatDamageToPlayer { .. }
@@ -705,8 +707,12 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         T::LastCounterRemoved { .. } => &["remove the last", "is removed"],
         T::Draws(_) | T::DrawsExceptFirst(_) | T::NthCardDrawnInTurn { .. } => &["draw"],
         T::SearchesLibrary(_) | T::SearchesOwnLibrary(_) => &["search"],
-        T::GainsLife(_) => &["gain life", "gains life"],
-        T::LosesLife(_) => &["lose life", "loses life"],
+        T::GainsLife(_) | T::LifeFirstTimeEachTurn { loses: false, .. } => {
+            &["gain life", "gains life"]
+        }
+        T::LosesLife(_) | T::LifeFirstTimeEachTurn { loses: true, .. } => {
+            &["lose life", "loses life"]
+        }
         // Fastbond, "Whenever you play a land".
         T::PlaysLand(_) => &["play a land"],
         T::PlaysAnotherLand => &["play another land"],
@@ -843,6 +849,7 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::SearchesOwnLibrary(rel)
         | Trigger::GainsLife(rel)
         | Trigger::LosesLife(rel)
+        | Trigger::LifeFirstTimeEachTurn { who: rel, .. }
         | Trigger::PlaysLand(rel)
         | Trigger::InstantCastAfterFirst { who: rel }
         | Trigger::FirstNoncreatureSpellCast(rel)
@@ -894,6 +901,8 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::DealsCombatDamageToPlayerOrBattle(filter)
         | Trigger::DealsCombatDamage(filter)
         | Trigger::OneOrMoreDealCombatDamageToPlayer(filter)
+        | Trigger::GroupDealsCombatDamageToPlayer(filter)
+        | Trigger::DealtDamageFirstTimeEachTurn(filter)
         | Trigger::DealsCombatDamageToOpponent(filter)
         | Trigger::DealsDamageToPlayer { source: filter, .. }
         | Trigger::DealsNoncombatDamageToPlayer { source: filter, .. }

@@ -983,6 +983,32 @@ pub(crate) fn is_current(state: &GameState, reference: DamageSourceRef) -> bool 
         o.version == reference.version && !o.status.contains(crate::object::Status::PHASED_OUT)
     })
 }
+
+/// The object a slot names, in the incarnation this resolution means: its
+/// source, what that is or last was attached to, the trigger's event object,
+/// or a target that is still legal.
+pub(super) fn slot(
+    state: &GameState,
+    res: &Resolution,
+    slot: baylee_cards_dsl::TargetSlot,
+) -> Option<DamageSourceRef> {
+    use baylee_cards_dsl::TargetSlot;
+    match slot {
+        TargetSlot::This => source(state, res),
+        TargetSlot::Attached => crate::eval::attached_for_ability(
+            state,
+            res.source,
+            super::source_version(state, res),
+            super::source_attachment_lki(state, res.on_stack),
+        )
+        .and_then(|host| state.source_identity(host.id)),
+        TargetSlot::EventObject => event(state, res),
+        TargetSlot::First | TargetSlot::Second | TargetSlot::Third => {
+            target(state, res, *res.slot_targets(slot).first()?)
+        }
+    }
+}
+
 pub(super) fn on_battlefield(state: &GameState, reference: DamageSourceRef) -> bool {
     state.object(reference.object).is_some_and(|o| {
         o.version == reference.version

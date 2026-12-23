@@ -1762,6 +1762,33 @@ pub enum Trigger {
         /// What the card in the graveyard must match.
         filter: &'static Filter,
     },
+    // --- lane "values" ---
+    /// [`Self::OneOrMoreDealCombatDamageToPlayer`] for an ability that goes
+    /// on about "each of those creatures" or "one of them" (Heroes in a Half
+    /// Shell): the same event, with every matching source that dealt that
+    /// player combat damage in it bound as the found objects
+    /// (`Effect::RepeatEachObject { only_found: true, .. }`), each as the
+    /// incarnation it was. `EventObject` is the first of them, `EventPlayer`
+    /// the player. Appended to preserve replay identities.
+    GroupDealsCombatDamageToPlayer(&'static Filter),
+    /// [`Self::DealtDamage`], "for the first time each turn" (Hercules,
+    /// Olympian Hero): not when that permanent was already dealt damage this
+    /// turn, whether or not this ability existed then (CR 603.2). Damage
+    /// dealt to it at once is one time. Appended to preserve replay
+    /// identities.
+    DealtDamageFirstTimeEachTurn(&'static Filter),
+    /// [`Self::GainsLife`] or [`Self::LosesLife`], "for the first time each
+    /// turn" (Deathless Knight): not when that player already did this turn,
+    /// whether or not this ability existed then (CR 603.2). Each source of
+    /// lifelink is an event of its own (CR 119.9), so of two at once only one
+    /// is the first. Appended to preserve replay identities.
+    LifeFirstTimeEachTurn {
+        /// Whose life it is.
+        who: crate::effect::PlayerRel,
+        /// Lost instead of gained.
+        loses: bool,
+    },
+    // --- end of lane "values" ---
 }
 
 /// What kind of stack object must do the targeting for [`Trigger::BecomesTargetEx`].
@@ -2901,6 +2928,12 @@ pub enum CopyMod {
     SetTypes(baylee_core::types::TypeSet),
     /// Adds color(s) to the copy's copiable colors ("in addition to its other colors", CR 707.9b).
     AddColor(baylee_core::color::ColorSet),
+    // --- lane "values" ---
+    /// It has these subtypes and no others: "and he's a legendary Human
+    /// Mercenary Villain creature" (Taskmaster), beside [`Self::SetTypes`]
+    /// (CR 205.1a). Appended to preserve replay identities.
+    SetSubtypes(&'static [baylee_core::ids::SubtypeId]),
+    // --- end of lane "values" ---
 }
 
 /// How many modes a modal spell's caster chooses (CR 700.2): the count

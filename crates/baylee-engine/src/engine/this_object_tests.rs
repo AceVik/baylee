@@ -576,6 +576,9 @@ const EVENT_OBJECT_READ: &[&str] = &[
     "EventPower }, target: EventObject",
     "OwnerPutsOnTopOrBottom { target: EventObject",
     "Assimilate { target: EventObject }",
+    // Lane "values": `resolve::subjects::slot`, `mechanics_tests::lane_values_damage`.
+    "Fight { fighter: EventObject,",
+    "DealDamageToAttackedBy { attacker: EventObject,",
 ];
 
 /// The same census for `EventObject`, which is the **second** implicit spec

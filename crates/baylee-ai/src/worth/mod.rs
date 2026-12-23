@@ -3363,9 +3363,10 @@ impl HeuristicAgent {
                 let target = match slot {
                     baylee_cards_dsl::TargetSlot::This => origin.object,
                     baylee_cards_dsl::TargetSlot::First => subject,
-                    baylee_cards_dsl::TargetSlot::Second | baylee_cards_dsl::TargetSlot::Third => {
-                        return None;
-                    }
+                    baylee_cards_dsl::TargetSlot::Second
+                    | baylee_cards_dsl::TargetSlot::Third
+                    | baylee_cards_dsl::TargetSlot::Attached
+                    | baylee_cards_dsl::TargetSlot::EventObject => return None,
                 };
                 let objects: Vec<&PublicObject> = target.into_iter().collect();
                 let p = i32::try_from(count(*power)?).unwrap_or(0);
@@ -3454,9 +3455,19 @@ impl HeuristicAgent {
             } => match subject {
                 Some(o) => {
                     let n = count(*amount)?;
-                    choices
-                        .iter()
-                        .filter_map(|kind| self.counters(view, o, *kind, n))
+                    // None written: one of the kinds it already has.
+                    let kinds: Vec<_> = if choices.is_empty() {
+                        o.counters
+                            .iter()
+                            .filter(|entry| entry.count > 0)
+                            .filter_map(|entry| counter_from_view(entry.kind))
+                            .collect()
+                    } else {
+                        choices.to_vec()
+                    };
+                    kinds
+                        .into_iter()
+                        .filter_map(|kind| self.counters(view, o, kind, n))
                         .max()
                         .unwrap_or(0)
                 }
@@ -3545,6 +3556,30 @@ impl HeuristicAgent {
                     }
                     _ => subject.map_or(0, |o| self.damage_object(view, o, n)),
                 }
+            }
+            // The spell's own damage: what would not be lethal stays on the
+            // creature, the rest reaches its controller.
+            Effect::DealDamageExcessToController {
+                dealer: baylee_cards_dsl::TargetSlot::This,
+                amount,
+                only_with_trample: false,
+                ..
+            } => {
+                let Some(o) = subject else {
+                    return Some(0);
+                };
+                let n = count(*amount)?;
+                let excess = hurt(
+                    view,
+                    o.controller,
+                    n - crate::tactics::damage_to_finish(o).min(n),
+                );
+                self.damage_object(view, o, n)
+                    + if self.hostile(o.controller, me) {
+                        excess
+                    } else {
+                        -excess
+                    }
             }
             Effect::DamagePermanentAndController {
                 target,

@@ -995,6 +995,17 @@ impl Tx<'_> {
                     let saved_unclaimed = self.unclaimed.borrow().clone();
                     let saved_statics_len = self.body.statics.len();
                     let saved_target = chain.target.clone();
+                    if self
+                        .values_each_reveals_chain(&p, sub.as_deref(), chain)
+                        .or_else(|| self.values_reveal_to_draw_chain(&p, sub.as_deref(), chain))
+                        .is_some()
+                    {
+                        return Some(());
+                    }
+                    chain.target.clone_from(&saved_target);
+                    chain.effects.truncate(saved_effects_len);
+                    self.unclaimed.borrow_mut().clone_from(&saved_unclaimed);
+                    self.body.statics.truncate(saved_statics_len);
                     if let Some(()) = self.peek_capture_affected_chain(
                         &p,
                         sub.as_deref(),
@@ -2326,6 +2337,19 @@ impl Tx<'_> {
             if special_effects.is_none()
                 && !second_target_here
                 && api == "Counter"
+                && p.peek("ConditionSVarCompare") == Some("EQ0")
+                && unless.is_none()
+                && dying.is_none()
+                && at_end.is_none()
+                && !optional_counter
+                && let Some(effects) =
+                    self.values_counter_by_kind(&mut p, &mut sub, target.as_deref())
+            {
+                special_effects = Some(effects);
+            }
+            if special_effects.is_none()
+                && !second_target_here
+                && api == "Counter"
                 && p.peek("Destination") == Some("Exile")
                 && p.peek("RememberCountered") == Some("True")
                 && sub.is_some()
@@ -2372,7 +2396,8 @@ impl Tx<'_> {
                         || p.peek("RememberAmount") == Some("True")))
                     || (api == "MoveCounter"
                         && (p.peek("RememberPut") == Some("True")
-                            || p.peek("RememberAmount") == Some("True"))))
+                            || p.peek("RememberAmount") == Some("True")))
+                    || self.values_counts_for_later(&api, &p, sub.as_deref()))
                 && sub.is_some()
                 && !self.sub_is_api(sub.as_deref(), "ImmediateTrigger")
                 && !self.sub_is_api(sub.as_deref(), "DelayedTrigger")
@@ -2826,6 +2851,18 @@ impl Tx<'_> {
                 && had_second_target
                 && !had_third_target
                 && !targets_here
+                && unless.is_none()
+                && dying.is_none()
+                && at_end.is_none()
+                && !optional_counter
+                && let Some(effects) = self.values_about_second_target(&api, &mut p, chain)
+            {
+                effects
+            } else if !second_target_here
+                && !third_target_here
+                && had_second_target
+                && !had_third_target
+                && !targets_here
                 && api == "Effect"
                 && p.peek("RememberObjects") == Some("Targeted")
                 && matches!(
@@ -2876,6 +2913,7 @@ impl Tx<'_> {
             {
                 effects
             } else {
+                self.values_claim_counted(&api, &mut p, sub.as_deref());
                 self.claim_followed_remember_flag(&api, &mut p, sub.as_deref());
                 if matches!(api.as_str(), "CopyPermanent" | "Token") {
                     self.wave28d_claim_unused_remember_tokens(&mut p, sub.is_some());
@@ -2957,6 +2995,15 @@ impl Tx<'_> {
                                 && !optional_counter =>
                         {
                             self.wave24a_bite_excess_damage_chain(&mut p, &mut sub, chain)
+                        }
+                        "DealDamage" if p.has(super::lane_values::BITES_FIRST) => {
+                            p.take(super::lane_values::BITES_FIRST);
+                            (second_single && no_line_riders).then(|| {
+                                vec![
+                                    "Effect::DamageEqualToPower { dealer: TargetSlot::Second, to: TargetSlot::First }"
+                                        .to_string(),
+                                ]
+                            })
                         }
                         "DealDamage" if p.peek("DamageSource") == Some("ParentTarget") => {
                             let mut probe = p.clone();
@@ -4451,6 +4498,9 @@ impl Tx<'_> {
                                 && p.peek("AtEOT").is_none()
                                 && p.peek("ReplaceDyingDefined") == Some("ThisTargetedCard")))
                 }
+                "DealDamage" if p.has(super::lane_values::BITES_FIRST) => {
+                    is_obj_spec && single_object_first
+                }
                 "DealDamage" if p.peek("DamageSource") == Some("ParentTarget") => {
                     ((is_obj_spec || spec == "TargetSpec::CreatureOrPlaneswalker")
                         && single_object_first
@@ -4488,9 +4538,21 @@ impl Tx<'_> {
                         && chain.target_constraint.is_none()
                         && chain.target_up_to.is_none_or(|n| n == 1);
                     is_obj_spec
-                        && clone_first_ok
-                        && p.peek("CloneTarget") == Some("ParentTarget")
                         && no_riders(p)
+                        && (clone_first_ok && p.peek("CloneTarget") == Some("ParentTarget")
+                            || chain.effects.is_empty()
+                                && chain.target_up_to.is_none()
+                                && chain.target_exact.is_none()
+                                && chain.target_range.is_none()
+                                && !chain.target_is_x
+                                && chain.target_constraint.is_none()
+                                && Self::values_second_becomes_first(
+                                    p.peek("CloneTarget"),
+                                    p.peek("Defined"),
+                                    chain.target.as_deref(),
+                                    p.peek("Duration") == Some("UntilYourNextTurn"),
+                                )
+                                .is_some())
                 }
                 "ExchangeControl" => {
                     is_obj_spec
@@ -8057,14 +8119,19 @@ impl Tx<'_> {
             }
             ("TargetSlot::First", "TargetSlot::Second")
         } else {
-            match p.take("Defined").as_deref() {
-                Some("Self") if !self.on_a_spell => {}
+            let fighter = match p.take("Defined").as_deref() {
+                Some("Self") if !self.on_a_spell => "TargetSlot::This",
                 Some("TriggeredCardLKICopy" | "TriggeredCard")
-                    if self.is_etb_self_trigger || self.trigger_self_etb_kicked => {}
-                Some("TriggeredTargetLKICopy" | "TriggeredTarget") if self.trigger_is_self => {}
-                _ => return None,
-            }
-            ("TargetSlot::This", "TargetSlot::First")
+                    if self.is_etb_self_trigger || self.trigger_self_etb_kicked =>
+                {
+                    "TargetSlot::This"
+                }
+                Some("TriggeredTargetLKICopy" | "TriggeredTarget") if self.trigger_is_self => {
+                    "TargetSlot::This"
+                }
+                other => self.values_fighter(other)?,
+            };
+            (fighter, "TargetSlot::First")
         };
         let effect = format!("Effect::Fight {{ fighter: {fighter}, foe: {foe} }}");
         Some(if may {
@@ -8091,9 +8158,12 @@ impl Tx<'_> {
             Some("You") => true,
             Some(_) => return None,
         };
-        let effect =
+        let effect = if p.has("ExcessDamage") {
+            Self::values_bite_excess(p)?.to_string()
+        } else {
             "Effect::DamageEqualToPower { dealer: TargetSlot::First, to: TargetSlot::Second }"
-                .to_string();
+                .to_string()
+        };
         Some(if may {
             vec![format!("Effect::MayDo {{ effects: &[{effect}] }}")]
         } else {

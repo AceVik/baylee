@@ -3299,6 +3299,9 @@ fn effects_read_fm(
                 subject_filter.is_some_and(|f| filter_reads_fm(f, filter_pred, 0))
                     || target_spec_reads_fm(original, filter_pred)
             }
+            Effect::BecomeCopyUntilYourNextTurn { original, .. } => {
+                target_spec_reads_fm(original, filter_pred)
+            }
             Effect::CreateDelayedObserver { watch, about, .. } => {
                 target_spec_reads_fm(watch, filter_pred) || target_spec_reads_fm(about, filter_pred)
             }
@@ -3659,6 +3662,8 @@ fn effects_read_fm(
             | Effect::DrawCardsFor { amount, .. }
             | Effect::DealDamageToTargetController { amount }
             | Effect::DealDamageToAttached { amount }
+            | Effect::DealDamageToAttackedBy { amount, .. }
+            | Effect::DealDamageExcessToController { amount, .. }
             | Effect::Poison { amount, .. }
             | Effect::RevealRandomDiscardNamed { count: amount, .. }
             | Effect::DiscardAmountForPlayers { amount, .. }

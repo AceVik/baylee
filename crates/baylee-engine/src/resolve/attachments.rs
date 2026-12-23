@@ -154,7 +154,11 @@ fn slot_references(
     slot: baylee_cards_dsl::TargetSlot,
 ) -> Vec<DamageSourceRef> {
     match slot {
-        baylee_cards_dsl::TargetSlot::This => subjects::source(state, res).into_iter().collect(),
+        baylee_cards_dsl::TargetSlot::This
+        | baylee_cards_dsl::TargetSlot::Attached
+        | baylee_cards_dsl::TargetSlot::EventObject => {
+            subjects::slot(state, res, slot).into_iter().collect()
+        }
         other => res
             .slot_targets(other)
             .iter()
@@ -176,7 +180,7 @@ fn recipient(
         return Some(TargetRef::Object(object));
     }
     let players = match slot {
-        TargetSlot::This => return None,
+        TargetSlot::This | TargetSlot::Attached | TargetSlot::EventObject => return None,
         TargetSlot::First => res
             .subject
             .target_restore_frames

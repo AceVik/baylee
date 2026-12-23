@@ -1046,7 +1046,8 @@ fn matches(
                     && departed_matches(filter, state, Some(entry), *object, you, context)
             }),
         (
-            Trigger::OneOrMoreDealCombatDamageToPlayer(filter),
+            Trigger::OneOrMoreDealCombatDamageToPlayer(filter)
+            | Trigger::GroupDealsCombatDamageToPlayer(filter),
             GameEvent::DamageDealt {
                 target: crate::event::DamageTarget::Player(_),
                 is_combat: true,
@@ -1166,7 +1167,7 @@ fn matches(
                 })
         }
         (
-            Trigger::DealtDamage(filter),
+            Trigger::DealtDamage(filter) | Trigger::DealtDamageFirstTimeEachTurn(filter),
             GameEvent::DamageDealt {
                 target: crate::event::DamageTarget::Object(dealt),
                 amount,
@@ -1175,6 +1176,8 @@ fn matches(
             },
         ) => {
             *amount > 0
+                && (!matches!(trigger, Trigger::DealtDamageFirstTimeEachTurn(_))
+                    || event_groups::first_damage_this_turn(event, batch, state, *dealt))
                 && (!*is_combat
                     || first_combat_damage_to(
                         event,
@@ -1829,6 +1832,17 @@ fn matches(
                 new > old
             }) && eval::players_for_source(*rel, state, you, Some(source))
                 .is_some_and(|seats| seats.contains(player))
+        }
+        (
+            Trigger::LifeFirstTimeEachTurn { who, loses },
+            GameEvent::LifeChanged {
+                player, old, new, ..
+            },
+        ) => {
+            (if *loses { new < old } else { new > old })
+                && eval::players_for_source(*who, state, you, Some(source))
+                    .is_some_and(|seats| seats.contains(player))
+                && event_groups::first_life_change_this_turn(event, batch, state, *player, *loses)
         }
         (
             Trigger::DealsCombatDamage(filter),

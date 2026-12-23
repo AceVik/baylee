@@ -8,6 +8,7 @@ use crate::prevention::{Shield, ShieldKind, ShieldOrigin, Shielded};
 use baylee_cards_dsl::Filter;
 use baylee_core::types::TypeSet;
 
+mod aimed;
 mod attached_shield;
 pub(super) mod batch57;
 #[cfg(test)]
@@ -57,6 +58,8 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
         | Effect::DealDamageWithoutPrevention { .. }
         | Effect::DealDamageToBothTargetInstances { .. }
         | Effect::DamagePermanentAndController { .. }
+        | Effect::DealDamageToAttackedBy { .. }
+        | Effect::DealDamageExcessToController { .. }
         | Effect::DealDamageToMatchingTargets { .. }
         | Effect::DealDamageToAttached { .. }
         | Effect::DealDamageDivided { .. }
@@ -1325,8 +1328,8 @@ fn assignments(state: &GameState, res: &Resolution, op: Effect) -> Vec<Assignmen
         }
         Effect::Fight { fighter, foe } => {
             let (Some(a), Some(b)) = (
-                fighting(state, slot_object(res, fighter)),
-                fighting(state, slot_object(res, foe)),
+                fighting(state, slot_object(state, res, fighter)),
+                fighting(state, slot_object(state, res, foe)),
             ) else {
                 return Vec::new();
             };
@@ -1348,10 +1351,10 @@ fn assignments(state: &GameState, res: &Resolution, op: Effect) -> Vec<Assignmen
             ]
         }
         Effect::DamageEqualToPower { dealer, to } => {
-            let Some(source) = fighting(state, slot_object(res, dealer)) else {
+            let Some(source) = fighting(state, slot_object(state, res, dealer)) else {
                 return Vec::new();
             };
-            slot_object(res, to)
+            slot_object(state, res, to)
                 .filter(|id| {
                     state
                         .object(*id)
@@ -1369,6 +1372,17 @@ fn assignments(state: &GameState, res: &Resolution, op: Effect) -> Vec<Assignmen
                 })
                 .collect()
         }
+        Effect::DealDamageToAttackedBy {
+            attacker,
+            by_attacker,
+            amount,
+        } => aimed::to_attacked(state, res, attacker, by_attacker, &amount),
+        Effect::DealDamageExcessToController {
+            dealer,
+            to,
+            amount,
+            only_with_trample,
+        } => aimed::excess_to_controller(state, res, dealer, to, &amount, only_with_trample),
         Effect::EventObjectDealsDamageEqualToPower { target } => {
             let Some(source) = res.event_object else {
                 return Vec::new();
@@ -1778,9 +1792,12 @@ pub(super) fn recipients(
 /// Empty when the slot's target was dropped by CR 608.2b's re-check, and when
 /// a "choose up to one" was answered with none — the two are the same fact to
 /// every effect that reads it: there is nothing on that side.
-fn slot_object(res: &Resolution, slot: TargetSlot) -> Option<ObjectId> {
+fn slot_object(state: &GameState, res: &Resolution, slot: TargetSlot) -> Option<ObjectId> {
     match slot {
         TargetSlot::This => Some(res.source),
+        TargetSlot::Attached | TargetSlot::EventObject => super::subjects::slot(state, res, slot)
+            .filter(|r| super::subjects::on_battlefield(state, *r))
+            .map(|r| r.object),
         other => res.slot_targets(other).first().copied(),
     }
 }

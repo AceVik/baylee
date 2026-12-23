@@ -17,6 +17,7 @@ use baylee_core::ids::{EffectId, ObjectId, PlayerId};
 mod batch57;
 mod candidates;
 mod commit;
+pub(crate) use commit::initial_excess_threshold;
 mod counter_result;
 mod ice_combat;
 mod life_result;

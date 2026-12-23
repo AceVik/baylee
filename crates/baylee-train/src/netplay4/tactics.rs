@@ -4040,8 +4040,12 @@ pub(super) fn is_hostile_object_effects(effects: &[Effect]) -> bool {
             | Effect::MustBlockIfAble { .. }
             | Effect::Goad { .. }
             | Effect::GoadAll { .. }
+            | Effect::DealDamageExcessToController { .. }
             | Effect::Fight {
-                fighter: baylee_cards_dsl::TargetSlot::This,
+                fighter:
+                    baylee_cards_dsl::TargetSlot::This
+                    | baylee_cards_dsl::TargetSlot::Attached
+                    | baylee_cards_dsl::TargetSlot::EventObject,
                 ..
             }
             | Effect::PutCountersDivided {

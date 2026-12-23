@@ -1155,6 +1155,8 @@ impl Effect {
             | Effect::ExileTargetsCreateTokens { .. }
             | Effect::DealDamageToBothTargetInstances { .. }
             | Effect::DamagePermanentAndController { .. }
+            | Effect::DealDamageToAttackedBy { .. }
+            | Effect::DealDamageExcessToController { .. }
             | Effect::DealDamage { .. }
             | Effect::GrantorDealsDamage { .. }
             | Effect::DealDamageWithoutPreventionOrRedirection { .. }
@@ -1569,6 +1571,7 @@ impl Effect {
             | Effect::CreateTokenCopy { .. }
             | Effect::ChooseAndCreateTokenCopy { .. }
             | Effect::BecomeCopy { .. }
+            | Effect::BecomeCopyUntilYourNextTurn { .. }
             | Effect::CopySpellOrAbility { .. }
             | Effect::RollDice { .. }
             | Effect::RollDiceEx { .. }

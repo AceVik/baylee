@@ -28,6 +28,12 @@ pub(super) fn refers_to_subject(effects: &'static [Effect], implicit_source: boo
                     || matches!(original, TargetSpec::ThisObject)
                     || subject_filter.is_some_and(|f| implicit_source && matches!(f, Filter::This))
             }
+            Effect::BecomeCopyUntilYourNextTurn {
+                subject, original, ..
+            } => {
+                matches!(subject, baylee_cards_dsl::TargetSlot::This)
+                    || matches!(original, TargetSpec::ThisObject)
+            }
             Effect::RedirectTargetSourceDamageThisTurn { source, to, .. } => {
                 matches!(source, TargetSpec::ThisObject)
                     || matches!(to, baylee_cards_dsl::DamageRedirectTo::ThisObject)
