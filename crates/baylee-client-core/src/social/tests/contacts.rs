@@ -5,6 +5,7 @@ use baylee_protocol::social::{
     Presence, Shown, Snapshot, SocialSettings, TableBrief, TableInvite, WhispersFrom,
 };
 
+use crate::social::Invited;
 use crate::social::contacts::Contacts;
 
 fn person(tag: &str, handle: &str) -> Person {
@@ -123,7 +124,9 @@ fn a_snapshot_makes_the_whole_graph_and_starts_the_invite_countdowns() {
     assert_eq!(contacts.group_invites, snapshot.group_invites);
     assert_eq!(contacts.settings, settings);
     assert_eq!(contacts.invites.len(), 1);
-    assert_eq!(contacts.invites[0].invite, snapshot.invites[0]);
+    let (held, sent) = (&contacts.invites[0], &snapshot.invites[0]);
+    assert_eq!((&held.id, &held.from), (&sent.id, &sent.from));
+    assert_eq!(held.to, Invited::Join(sent.game.clone()));
     assert_eq!(contacts.invites[0].expires_at, 1_000_000 + 600_000);
     assert!(contacts.is_friend("0010"));
     assert!(!contacts.is_friend("0020"));
@@ -348,7 +351,7 @@ fn table_invites_lapse_at_their_time() {
         "exactly at its time it is gone"
     );
     assert_eq!(c.invites.len(), 1);
-    assert_eq!(c.invites[0].invite.id, "long");
+    assert_eq!(c.invites[0].id, "long");
     assert!(c.expire_invites(10_001).is_empty());
     assert!(!c.expire_invites(600_000).is_empty());
     assert!(c.invites.is_empty());

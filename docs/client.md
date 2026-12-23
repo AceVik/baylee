@@ -13181,6 +13181,10 @@ doing (Central's `docs/push-socket.md` §"Status"; types in
   may omit a shared table entirely, so the gateway still decides access.
   Both use the normal lobby paths (`Intent::Join` → `ChatJoins` without
   an invite, or `Intent::Watch` → `Lobby::watch_table`).
+- **An invite** to a table and one to a booster draft are one
+  `social::HeldInvite`, told apart by `Invited`; the notice, the drawer's row
+  and the answer are the same. An accepted draft invite goes through
+  `ChatJoins` to the draft's page (`drafting::join_invited`).
 - **Do not disturb is no status** (owner, 19.11.2026: a mute switch). It is
   the menu's fourth row and `/dnd`, kept on this device (`Social::quiet`):
   the chat's pop-ups and sounds rest, friends see nothing of it. `/busy` is

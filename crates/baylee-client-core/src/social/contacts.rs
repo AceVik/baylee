@@ -6,18 +6,82 @@
 use std::cmp::Ordering;
 
 use baylee_protocol::social::{
-    Friend, FriendEvent, GroupEvent, GroupInfo, GroupInvite, Person, Place, Presence, Shown,
-    Snapshot, SocialSettings, TableInvite,
+    DraftInvite, Friend, FriendEvent, GroupEvent, GroupInfo, GroupInvite, InviteKind, Person,
+    Place, Presence, Shown, Snapshot, SocialSettings, TableInvite,
 };
 use central_api::presence::Table;
 
-/// A table invite and when it arrived, so its countdown can be drawn.
+use super::text::clean_name;
+use super::words::ChatPhrase;
+
+/// Where an invite leads.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Invited {
+    /// A chair in this lobby game's waiting room.
+    Join(String),
+    /// This running lobby game, to watch it.
+    Watch(String),
+    /// A chair in this draft that still waits for players.
+    Draft(String),
+}
+
+/// An invite to a table or a draft, as it is drawn and answered.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HeldInvite {
-    /// The invite.
-    pub invite: TableInvite,
+    /// The invite's id.
+    pub id: String,
+    /// Who invited.
+    pub from: Person,
+    /// The table's name, and what a draft opens where the name does not say.
+    pub table: String,
+    /// Where it leads.
+    pub to: Invited,
     /// When it lapses, Unix milliseconds.
     pub expires_at: u64,
+}
+
+impl HeldInvite {
+    /// A table's invite that arrived at `now_ms`.
+    #[must_use]
+    pub fn table(invite: TableInvite, now_ms: u64) -> Self {
+        Self {
+            id: invite.id,
+            from: invite.from,
+            table: clean_name(&invite.table.name),
+            to: match invite.kind {
+                InviteKind::Join => Invited::Join(invite.game),
+                InviteKind::Watch => Invited::Watch(invite.game),
+            },
+            expires_at: now_ms + u64::from(invite.expires_in) * 1000,
+        }
+    }
+
+    /// A draft's invite that arrived at `now_ms`.
+    #[must_use]
+    pub fn draft(invite: DraftInvite, now_ms: u64) -> Self {
+        let name = clean_name(&invite.table.name);
+        let opens = invite.opens.as_deref().map(clean_name);
+        Self {
+            id: invite.id,
+            from: invite.from,
+            table: match opens.filter(|opens| !opens.is_empty() && !name.contains(opens)) {
+                Some(opens) => format!("{name} · {opens}"),
+                None => name,
+            },
+            to: Invited::Draft(invite.draft),
+            expires_at: now_ms + u64::from(invite.expires_in) * 1000,
+        }
+    }
+
+    /// The sentence that asks: who invites, and to which table.
+    #[must_use]
+    pub const fn asks(&self) -> ChatPhrase {
+        match self.to {
+            Invited::Join(_) => ChatPhrase::ToastJoinInvite,
+            Invited::Watch(_) => ChatPhrase::ToastWatchInvite,
+            Invited::Draft(_) => ChatPhrase::ToastDraftInvite,
+        }
+    }
 }
 
 /// The social graph as this account sees it.
@@ -35,7 +99,7 @@ pub struct Contacts {
     pub groups: Vec<GroupInfo>,
     /// Invites to groups.
     pub group_invites: Vec<GroupInvite>,
-    /// Invites to tables.
+    /// Invites to tables and drafts.
     pub invites: Vec<HeldInvite>,
     /// The server-side settings.
     pub settings: SocialSettings,
@@ -55,10 +119,13 @@ impl Contacts {
             invites: snapshot
                 .invites
                 .iter()
-                .map(|invite| HeldInvite {
-                    expires_at: now_ms + u64::from(invite.expires_in) * 1000,
-                    invite: invite.clone(),
-                })
+                .map(|invite| HeldInvite::table(invite.clone(), now_ms))
+                .chain(
+                    snapshot
+                        .draft_invites
+                        .iter()
+                        .map(|invite| HeldInvite::draft(invite.clone(), now_ms)),
+                )
                 .collect(),
             settings: snapshot.settings,
         }
@@ -195,13 +262,13 @@ impl Contacts {
         }
     }
 
-    /// Drops table invites past their time, and says which went.
+    /// Drops invites past their time, and says which went.
     pub fn expire_invites(&mut self, now_ms: u64) -> Vec<String> {
         let (gone, kept) = std::mem::take(&mut self.invites)
             .into_iter()
             .partition(|i| i.expires_at <= now_ms);
         self.invites = kept;
-        gone.into_iter().map(|i: HeldInvite| i.invite.id).collect()
+        gone.into_iter().map(|i: HeldInvite| i.id).collect()
     }
 
     /// The drawer's sections.

@@ -16,6 +16,7 @@ mod commands;
 mod compose;
 mod contacts;
 mod disk;
+mod drafts;
 mod keys;
 mod notify;
 mod sealing;

@@ -225,9 +225,18 @@ Baylee packs and cubes, without the cards. One without
 drafts (every release up to 0.4.4) is said to have none, and is asked again
 when the page is opened again.
 
-Choose two, four, six or eight seats and create the pod. The waiting pod
-shows its chairs; the host starts it whenever they like, and the house fills
-the open ones.
+Choose two, four, six or eight seats and create the pod. A password typed
+under the seats locks it: the list shows a lock beside its name, and Join asks
+for the password. A wrong one is said in the question, which stays open. After
+eight wrong ones in five minutes only an invite opens the pod.
+
+The waiting pod shows its chairs; the host starts it whenever they like, and
+the house fills the open ones. While a chair is open, everybody in the pod can
+invite friends: *Invite a friend…* opens the list of friends, where *Invite to
+my table* means the draft. The invite comes as one to a table does, as a notice
+and in the list of friends, and opens a locked pod without its password. A
+gateway that does not say `doors` in `GET /lobby/draft` has neither passwords
+nor invites, and the page shows neither.
 
 Every card of the pack is on the page at once; a phone shows them in one row
 that moves sideways. The head says which pack and pick it is, who gets the

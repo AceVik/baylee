@@ -134,7 +134,7 @@ fn a_friend_opens_the_first_free_chair_through_the_lobby() {
     click(&mut app, id);
     assert_eq!(
         app.world().resource::<ChatJoins>().0,
-        [("g".to_owned(), None)]
+        [crate::lobby::ChatJoin::Table("g".to_owned(), None)]
     );
 }
 

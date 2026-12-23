@@ -67,6 +67,8 @@ DraftHost = 主催者
 DraftChairOpen = 空席
 DraftHouseFills = 空席にはハウスが入ります。
 DraftPodClosed = 卓は閉じられました。
+# After eight wrong passwords. Said under the password box of a locked pod.
+DraftAskInvite = パスワードを何度も間違えました。5分待つか、招待してもらってください。招待があればすぐに入れます。
 # A draft that had begun and is no longer there.
 DraftGone = このドラフトは終了しました。サーバーが再起動したか、制限時間を過ぎました。
 DraftLeavePod = この卓を離れますか？

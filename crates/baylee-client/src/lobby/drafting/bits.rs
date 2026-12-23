@@ -79,6 +79,19 @@ pub(super) fn button(
     child
 }
 
+/// A sign from the icon font, beside words of the same size.
+pub(super) fn mark(c: &mut Commands, parent: Entity, page: Page, glyph: char, size: f32) {
+    let mark = c
+        .spawn((
+            Text::new(glyph.to_string()),
+            crate::hud::icon_tf(page.kit.fonts, size),
+            TextColor(crate::hud::palette::MUTED),
+            Pickable::IGNORE,
+        ))
+        .id();
+    c.entity(parent).add_child(mark);
+}
+
 /// Words that wrap where their line ends.
 pub(super) fn words(
     c: &mut Commands,

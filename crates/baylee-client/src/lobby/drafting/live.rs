@@ -1,5 +1,5 @@
 //! What comes back from the gateway, and the clock that runs meanwhile.
-use super::act::{enter, send};
+use super::act::{close_question, enter, send};
 use super::desk::{Desk, SetCode, Side, Tab, What};
 use super::http::{self, Fault};
 use super::kept;
@@ -7,7 +7,7 @@ use crate::DuelPhase;
 use crate::hud::palette;
 use crate::lobby::{Hub, LobbyState, Mailbox, Screen};
 use crate::shellkit::InputClass;
-use baylee_cards::draft::{DraftLobby, DraftPhase, DraftStandings};
+use baylee_cards::draft::{DraftLobby, DraftPhase, DraftRequest, DraftStandings};
 use baylee_client_core::{i18n::Phrase, lobby::draft::SetShelf};
 use bevy::prelude::*;
 use std::time::Duration;
@@ -172,10 +172,23 @@ fn hear_away(state: &mut LobbyState, what: &What, answer: Result<DraftLobby, Fau
 
 /// How a refusal is told where its button is not in sight.
 fn told(state: &LobbyState, what: &What, fault: Fault) -> String {
-    if *what == What::Deck {
-        Phrase::DraftNotHandedIn.fill(state.lobby.lang(), &[&fault.text])
-    } else {
-        fault.text
+    match what {
+        What::Deck => Phrase::DraftNotHandedIn.fill(state.lobby.lang(), &[&fault.text]),
+        What::Join(_) if fault.many => Phrase::DraftAskInvite.text(state.lobby.lang()).into(),
+        _ => fault.text,
+    }
+}
+
+/// The pod whose password is asked for took the player, or went away.
+fn settle_the_question(state: &mut LobbyState) {
+    let data = &state.draft.data;
+    if data.current.is_some() {
+        close_question(state);
+    } else if let Some((id, _)) = &state.draft.door.asks
+        && !data.rooms.iter().any(|room| room.id == *id)
+    {
+        close_question(state);
+        state.draft.vanished = Some(Phrase::DraftPodClosed);
     }
 }
 
@@ -336,6 +349,16 @@ fn pause(desk: &Desk) -> f32 {
 fn poll(state: &mut ResMut<LobbyState>, delta: f32, mailbox: &Mailbox) {
     let raw = state.bypass_change_detection();
     let Some(request) = raw.draft.request.as_mut() else {
+        if let Some((id, invite)) = raw.draft.invited.take() {
+            let what = What::Join(id.clone());
+            let request = DraftRequest::Join {
+                id,
+                password: None,
+                invite: Some(invite),
+            };
+            send(state, Some(request), None, what);
+            return;
+        }
         raw.draft.interval += delta;
         // Whether a draft of this account still runs is asked once, so that
         // the lobby can lead back into it.
@@ -390,6 +413,7 @@ fn arrived(state: &mut ResMut<LobbyState>, mut data: DraftLobby, what: &What, ma
             // Who left knows why it is gone.
             state.draft.vanished = None;
         }
+        settle_the_question(state);
         if let Some((id, seen)) = state.draft.journey.seen() {
             kept::keep(id, seen);
         }
@@ -446,9 +470,17 @@ fn failed(state: &mut ResMut<LobbyState>, fault: Fault, what: &What) {
             return;
         }
         What::Join(id) => {
-            state.draft.door.refused = Some((id.clone(), fault.text));
             state.draft.interval = f32::MAX;
-            return;
+            let door = &state.draft.data;
+            // A pod that is on no list, an invite's most of all, has no line
+            // to say it in.
+            if door.current.is_none() && door.rooms.iter().any(|room| room.id == *id) {
+                if state.draft.door.asks.is_some() {
+                    state.lobby.select_all();
+                }
+                state.draft.door.refused = Some((id.clone(), told(state, what, fault)));
+                return;
+            }
         }
         _ => {}
     }

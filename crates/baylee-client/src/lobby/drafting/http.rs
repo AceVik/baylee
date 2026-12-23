@@ -17,6 +17,8 @@ pub(super) struct Fault {
     pub line: bool,
     /// This gateway knows no drafts: every release up to 0.4.4 is one.
     pub absent: bool,
+    /// Asked too often.
+    pub many: bool,
 }
 
 impl Fault {
@@ -25,6 +27,7 @@ impl Fault {
             text,
             line: false,
             absent: false,
+            many: false,
         }
     }
 
@@ -33,6 +36,7 @@ impl Fault {
             text,
             line: true,
             absent: false,
+            many: false,
         }
     }
 
@@ -41,6 +45,7 @@ impl Fault {
             text: String::new(),
             line: false,
             absent: true,
+            many: false,
         }
     }
 }
@@ -207,7 +212,10 @@ impl Destination {
     fn response(&self, answer: ehttp::Result<ehttp::Response>) -> Option<ehttp::Response> {
         match answer {
             Ok(response) if response.ok => return Some(response),
-            Ok(response) => self.finish(Err(Fault::said(gateway_error(self.lang, &response)))),
+            Ok(response) => self.finish(Err(Fault {
+                many: response.status == 429,
+                ..Fault::said(gateway_error(self.lang, &response))
+            })),
             Err(_) => self.finish(Err(Fault::silent(
                 Phrase::GatewayUnreachable.text(self.lang).to_owned(),
             ))),

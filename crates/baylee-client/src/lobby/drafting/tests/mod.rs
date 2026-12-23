@@ -20,6 +20,7 @@ use std::time::Duration;
 use web_time::Instant;
 
 mod acceptance;
+mod doors;
 mod journey;
 mod layout;
 mod reading;
@@ -338,6 +339,7 @@ fn a_changed_draft_deck_is_submitted_wherever_the_player_is() {
         text: "too late".into(),
         line: false,
         absent: false,
+        many: false,
     };
     answer(&mut app, What::Act, Err(late));
     assert_eq!(lobby(&app).lobby.status(), "too late");

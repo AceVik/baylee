@@ -23,6 +23,9 @@ pub(crate) enum Action {
     CloseSheet,
     Create,
     Join(usize, u64),
+    /// Join the locked pod with the password that was typed, or do not.
+    Unlock,
+    CloseQuestion,
     Start,
     /// A click or a tap on a card of the pack: choose it, and take it when
     /// it was chosen already and the press means so.
@@ -71,6 +74,48 @@ pub(super) fn enter(state: &mut LobbyState, mailbox: &Mailbox, id: &str) {
     }
 }
 
+/// A friend's invite was accepted: the page opens, and the chair is asked for
+/// as soon as nothing else is on its way.
+pub(in crate::lobby) fn join_invited(state: &mut LobbyState, id: String, invite: String) {
+    if !Desk::reachable(state) {
+        return;
+    }
+    if !state.draft.visible(state) {
+        state.draft = std::mem::take(&mut state.draft).reopened(state);
+    }
+    state.draft.error.clear();
+    state.draft.vanished = None;
+    state.draft.invited = Some((id, invite));
+}
+
+/// Enter in the password box: the pod it unlocks, or the new one it locks.
+pub(in crate::lobby) fn password_entered(state: &mut LobbyState, mailbox: &Mailbox) {
+    let action = if state.draft.door.asks.is_some() {
+        Action::Unlock
+    } else {
+        Action::Create
+    };
+    state.draft.error.clear();
+    state.draft.door.refused = None;
+    action.ask_the_gateway(state, mailbox);
+}
+
+/// Takes the question for a password back, and what was typed.
+pub(super) fn close_question(state: &mut LobbyState) {
+    state.draft.door.asks = None;
+    forget_password(state);
+}
+
+/// A typed password is not kept longer than it is needed.
+pub(super) fn forget_password(state: &mut LobbyState) {
+    if !state.lobby.field(Field::RoomPassword).is_empty() {
+        state.lobby.set_field(Field::RoomPassword, "");
+    }
+    if state.lobby.focus() == Field::RoomPassword {
+        state.lobby.park_caret();
+    }
+}
+
 /// A second press on a card this soon after the first is a double click.
 const DOUBLE_CLICK: f32 = 0.45;
 
@@ -80,6 +125,7 @@ impl Action {
         if self == Self::Open {
             if Desk::reachable(state) {
                 state.draft = std::mem::take(&mut state.draft).reopened(state);
+                forget_password(state);
                 // A match that waits, or the draft at the place it stands.
                 state.hub = crate::lobby::Hub::Play;
                 cx.scrolled.set(List::Draft, 0.);
@@ -96,6 +142,7 @@ impl Action {
         }
         if self == Self::Close {
             state.draft = std::mem::take(&mut state.draft).closed(state);
+            forget_password(state);
             return;
         }
         let desk = &mut state.draft;
@@ -140,6 +187,7 @@ impl Action {
             Self::Build => build::open(state),
             Self::SuggestLands => build::lands(state),
             Self::Save => build::save(state, cx.mailbox),
+            Self::CloseQuestion => close_question(state),
             Self::Retry | Self::Refresh => {
                 if desk.shelf_side.failed {
                     desk.shelf_side = super::desk::Side::default();
@@ -148,7 +196,7 @@ impl Action {
                     send(state, None, None, What::Read);
                 }
             }
-            Self::Create | Self::Join(..) | Self::Start | Self::Play(_) => {
+            Self::Create | Self::Join(..) | Self::Unlock | Self::Start | Self::Play(_) => {
                 self.ask_the_gateway(state, cx.mailbox);
             }
         }
@@ -233,6 +281,7 @@ impl Action {
         if state.draft.sending() {
             return;
         }
+        let password = state.lobby.field(Field::RoomPassword).to_owned();
         let desk = &mut state.draft;
         let mut what = What::Act;
         let mut cube = None;
@@ -246,7 +295,12 @@ impl Action {
                     name,
                     seats: state.draft.seats(),
                     source,
-                    password: String::new(),
+                    // A gateway from before passwords refuses the word.
+                    password: if state.draft.data.doors {
+                        password
+                    } else {
+                        String::new()
+                    },
                 }
             }
             Self::Join(index, version) => {
@@ -258,10 +312,30 @@ impl Action {
                 else {
                     return;
                 };
+                if room.locked {
+                    desk.door.asks = Some((room.id.clone(), room.name.clone()));
+                    state.lobby.set_field(Field::RoomPassword, "");
+                    state.lobby.focus_on(Field::RoomPassword);
+                    return;
+                }
                 what = What::Join(room.id.clone());
                 DraftRequest::Join {
                     id: room.id.clone(),
                     password: None,
+                    invite: None,
+                }
+            }
+            Self::Unlock => {
+                let Some((id, _)) = desk.door.asks.clone() else {
+                    return;
+                };
+                if password.is_empty() {
+                    return;
+                }
+                what = What::Join(id.clone());
+                DraftRequest::Join {
+                    id,
+                    password: Some(password),
                     invite: None,
                 }
             }
@@ -359,6 +433,14 @@ pub(in crate::lobby) fn escape(
     if !codes.just_pressed(KeyCode::Escape) {
         return false;
     }
+    if state.draft.door.asks.is_some() {
+        close_question(state);
+        return true;
+    }
+    if state.lobby.typing_here() && state.lobby.focus() == Field::RoomPassword {
+        state.lobby.park_caret();
+        return true;
+    }
     let typing = state.lobby.typing_here() && state.draft.searches(state);
     if typing {
         // The field takes its own Esc.
@@ -377,6 +459,7 @@ pub(in crate::lobby) fn escape(
         desk.card = None;
     } else {
         state.draft = std::mem::take(&mut state.draft).closed(state);
+        forget_password(state);
     }
     true
 }

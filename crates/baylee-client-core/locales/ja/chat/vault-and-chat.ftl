@@ -99,6 +99,10 @@ ToastFriendRequest = { $player }からフレンド申請
 ToastFriendAccepted = { $player }がフレンド申請を承認しました
 ToastJoinInvite = { $player }が{ $table }に招待しています
 ToastWatchInvite = { $player }が{ $table }の観戦に招待しています
+
+# An invite to a booster draft that waits for players.
+# Arguments: player, table
+ToastDraftInvite = { $player }がブースタードラフトに招待しています: { $table }
 ToastGroupInvite = { $player }がグループ{ $group }に招待しています
 ToastGroupInvited = グループ{ $group }に招待されました
 ToastReported = 報告しました。ありがとうございます。

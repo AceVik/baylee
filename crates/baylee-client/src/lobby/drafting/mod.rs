@@ -27,7 +27,7 @@ mod rounds;
 mod tests;
 
 pub(crate) use act::Action;
-pub(super) use act::{answer, escape};
+pub(super) use act::{answer, escape, join_invited, password_entered};
 pub(super) use build::{press as build_press, standing as builds};
 pub(crate) use desk::Ask;
 pub(super) use desk::Desk;
@@ -41,4 +41,5 @@ use bevy::prelude::*;
 pub(super) fn install(app: &mut App) {
     keys::install(app);
     prints::install(app);
+    app.add_systems(Update, pod::friends_need_the_chat);
 }

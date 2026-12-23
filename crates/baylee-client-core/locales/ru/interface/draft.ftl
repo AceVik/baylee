@@ -77,6 +77,8 @@ DraftHost = хозяин
 DraftChairOpen = свободно
 DraftHouseFills = Свободные места займёт дом.
 DraftPodClosed = Стол закрыт.
+# After eight wrong passwords. Said under the password box of a locked pod.
+DraftAskInvite = Слишком много неверных паролей. Подождите пять минут или попросите приглашение: оно сразу открывает стол.
 # A draft that had begun and is no longer there.
 DraftGone = Этого драфта больше нет. Сервер перезапустили или время вышло.
 DraftLeavePod = Покинуть этот стол?

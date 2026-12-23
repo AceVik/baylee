@@ -88,6 +88,8 @@ DraftHost = hôte
 DraftChairOpen = libre
 DraftHouseFills = La maison occupe les places libres.
 DraftPodClosed = La table a été fermée.
+# After eight wrong passwords. Said under the password box of a locked pod.
+DraftAskInvite = Trop de mots de passe incorrects. Attendez cinq minutes ou demandez une invitation : elle ouvre la table aussitôt.
 # A draft that had begun and is no longer there.
 DraftGone = Ce draft n’existe plus. Le serveur a redémarré ou le temps est écoulé.
 DraftLeavePod = Quitter cette table ?

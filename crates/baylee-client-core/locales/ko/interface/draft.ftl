@@ -67,6 +67,8 @@ DraftHost = 방장
 DraftChairOpen = 빈자리
 DraftHouseFills = 빈자리는 하우스가 채웁니다.
 DraftPodClosed = 자리가 닫혔습니다.
+# After eight wrong passwords. Said under the password box of a locked pod.
+DraftAskInvite = 비밀번호를 너무 많이 틀렸습니다. 5분 기다리거나 초대를 받으세요. 초대를 받으면 바로 들어갈 수 있습니다.
 # A draft that had begun and is no longer there.
 DraftGone = 이 드래프트는 종료되었습니다. 서버가 재시작되었거나 시간이 다 되었습니다.
 DraftLeavePod = 이 자리에서 나갈까요?

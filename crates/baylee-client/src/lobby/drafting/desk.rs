@@ -116,6 +116,8 @@ pub(super) struct Door {
     pub cube: Vec<String>,
     /// The pod that would not take the player, and why.
     pub refused: Option<(String, String)>,
+    /// The locked pod whose password is asked for: its id and its name.
+    pub asks: Option<(String, String)>,
 }
 
 /// What was asked of the gateway.
@@ -179,6 +181,8 @@ pub(in crate::lobby) struct Desk {
     pub(super) version: u64,
     pub(super) edit: DraftDesk,
     pub(super) door: Door,
+    /// The pod a friend invited to and the invite, until they are sent.
+    pub(super) invited: Option<(String, String)>,
     pub(super) shelf: SetShelf,
     /// The newest complete set: the one the door shows until another is chosen.
     pub(super) newest: Option<SetCode>,
@@ -247,6 +251,16 @@ pub(in crate::lobby) struct Desk {
     pub(super) saved: bool,
 }
 
+impl LobbyState {
+    /// The draft this player waits in, while a friend can be invited to it.
+    pub(crate) fn draft_takes_friends(&self) -> Option<String> {
+        self.draft
+            .takes_friends()
+            .filter(|_| self.draft.owned(self) && Desk::reachable(self))
+            .map(str::to_owned)
+    }
+}
+
 impl Desk {
     pub(super) fn owned(&self, state: &LobbyState) -> bool {
         self.epoch == state.gateway_epoch && self.session == state.lobby.session_serial()
@@ -271,6 +285,32 @@ impl Desk {
             && self.data.current.is_none()
             && matches!(self.door.tab, Tab::Sets | Tab::Baylee)
             && !self.sheet_up()
+            && self.door.asks.is_none()
+    }
+
+    /// Whether a password box is on the page: a new pod's, or the one that
+    /// asks for a locked pod's. A gateway from before passwords has neither.
+    pub(in crate::lobby) fn takes_a_password(&self, state: &LobbyState) -> bool {
+        self.visible(state)
+            && !self.absent
+            && self.data.doors
+            && self.data.current.is_none()
+            && (self.door.asks.is_some()
+                || match self.door.tab {
+                    Tab::Cube => true,
+                    Tab::Sets | Tab::Baylee => !self.single || self.door.sheet,
+                    Tab::Pods => false,
+                })
+    }
+
+    /// The pod this player waits in, while a friend can be invited to it.
+    fn takes_friends(&self) -> Option<&str> {
+        let table = self.data.current.as_ref()?;
+        (self.data.doors
+            && !self.absent
+            && table.view.is_none()
+            && table.room.players.len() < table.room.seats)
+            .then_some(table.room.id.as_str())
     }
 
     /// Whether `game` is this draft's own match: what follows it is the next
@@ -304,7 +344,9 @@ impl Desk {
 
     /// Whether a sheet of the draft stands over its page.
     pub(in crate::lobby) fn sheet(&self) -> Option<&'static str> {
-        if self.sheet_up() {
+        if self.door.asks.is_some() {
+            Some("draft_password")
+        } else if self.sheet_up() {
             Some("draft_set")
         } else if self.pool_up() {
             Some("draft_pool")

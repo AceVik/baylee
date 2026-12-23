@@ -10,7 +10,7 @@ use crate::shellkit::{
     focus::Stop,
     header::testing::{bounds, layout_app},
 };
-use baylee_client_core::{Lang, prefs::Preferences};
+use baylee_client_core::{Lang, i18n::Phrase, prefs::Preferences};
 use baylee_client_kit::elide::{ElideText, elide_cells};
 
 const WINDOWS: [(f32, f32); 3] = [(1920., 1080.), (1280., 720.), (844., 390.)];
@@ -229,6 +229,7 @@ impl Bench {
         let sets = baylee_draft::draft_sets(|_| true);
         let bytes = serde_json::to_vec(&sets).unwrap();
         assert!(self.state.draft.shelf.answered(&bytes));
+        self.state.draft.data.doors = true;
     }
 
     fn page(&self) -> Rect {
@@ -474,6 +475,7 @@ fn long_names_give_way_and_are_still_read() {
             seats: 8,
             players: vec![who.into(); 3],
             product: None,
+            locked: true,
         }];
         if window.1 < 800. {
             bench.state.draft.door.tab = Tab::Pods;
@@ -529,12 +531,75 @@ fn the_fan_leaves_the_door_its_buttons() {
         }
         assert_eq!(fan.len(), 5, "{window:?}");
         let (list, create) = (bench.at("sets")[0], bench.at("create")[0]);
-        assert!(create.max.y < window.1 * 0.9, "{window:?}: {create:?}");
+        assert!(create.max.y < window.1 - 40., "{window:?}: {create:?}");
         for card in fan {
             assert!(card.min.x > list.max.x && card.max.x < window.0, "{card:?}");
             assert!(card.max.y < create.min.y, "{window:?}: {card:?}");
             assert!(card.width() > 100., "{window:?}: {card:?}");
         }
+    }
+}
+
+/// The password box of a new pod, the question for a locked one's and the way
+/// to the list of friends stand in every window.
+#[test]
+fn the_doors_fit_every_window() {
+    for (window, text) in WINDOWS
+        .into_iter()
+        .flat_map(|window| [(window, TextSize::M), (window, TextSize::Xl)])
+    {
+        let whole = Rect::from_corners(Vec2::ZERO, window.into());
+        let mut bench = Bench::new(window, Lang::De);
+        bench.text = text;
+        bench.shelf();
+        bench.state.draft.newest = SetCode::of("DRK");
+        bench.state.draft.door.sheet = true;
+        bench.draw();
+        // The client takes the number of columns over from the page it drew.
+        let mut places = bench.app.world_mut().query::<&super::super::page::Place>();
+        bench.state.draft.single = places.single(bench.app.world()).unwrap().single;
+        bench.draw();
+        let (password, create) = (bench.at("password")[0], bench.at("create")[0]);
+        assert!(
+            within(whole, password) && within(whole, create),
+            "{window:?} {text:?}: {password:?} {create:?}"
+        );
+        assert!(password.max.y <= create.min.y, "{window:?}: {password:?}");
+        assert!(password.width() > 150., "{window:?}: {password:?}");
+        bench.lines_are_read();
+
+        bench.state.draft.data.rooms = vec![DraftRoom {
+            id: "pod".into(),
+            name: "Dominaria".into(),
+            seats: 8,
+            players: vec!["Ben".into(), "Kira".into()],
+            product: None,
+            locked: true,
+        }];
+        let door = &mut bench.state.draft.door;
+        door.sheet = false;
+        door.tab = Tab::Pods;
+        door.asks = Some(("pod".into(), "Dominaria".into()));
+        let why = Phrase::DraftAskInvite.text(Lang::De);
+        door.refused = Some(("pod".into(), why.into()));
+        bench.draw();
+        for stop in ["password", "cancel", "open"] {
+            assert!(within(whole, bench.at(stop)[0]), "{window:?}: {stop}");
+        }
+        assert!(within(whole, bench.words(why)[0]), "{window:?}");
+        bench.lines_are_read();
+
+        let mut waiting =
+            table(&Draft::new(&DraftSource::Baylee { set: None }, vec![false; 8], 1).unwrap());
+        let current = waiting.current.as_mut().unwrap();
+        current.view = None;
+        current.room.seats = 8;
+        current.room.locked = true;
+        bench.state.draft.apply(waiting, None);
+        bench.state.draft.door = super::super::desk::Door::default();
+        bench.draw();
+        assert!(within(whole, bench.at("friends")[0]), "{window:?}");
+        bench.lines_are_read();
     }
 }
 

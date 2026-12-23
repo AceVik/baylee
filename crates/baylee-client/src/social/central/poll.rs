@@ -270,7 +270,7 @@ fn complete(host: &mut SocialHost, job: Job, result: Result<Reply, Error>, now: 
                     }
                     match metadata {
                         Metadata::Read(snapshot) => {
-                            apply_personal_snapshot(host, Some(snapshot), now);
+                            apply_personal_snapshot(host, Some(*snapshot), now);
                         }
                         Metadata::Unreadable => unreadable_metadata(host, now),
                         Metadata::Skipped => {}

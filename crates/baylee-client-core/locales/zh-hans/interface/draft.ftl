@@ -67,6 +67,8 @@ DraftHost = 房主
 DraftChairOpen = 空位
 DraftHouseFills = 空位由系统玩家补上。
 DraftPodClosed = 牌桌已关闭。
+# After eight wrong passwords. Said under the password box of a locked pod.
+DraftAskInvite = 密码错误次数过多。请等五分钟，或请人邀请你：有邀请就能马上加入。
 # A draft that had begun and is no longer there.
 DraftGone = 此轮抽已结束。服务器已重启或时间已用完。
 DraftLeavePod = 要离开这张牌桌吗？

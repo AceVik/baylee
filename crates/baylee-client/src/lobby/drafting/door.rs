@@ -1,12 +1,15 @@
 //! The door of the draft: which set, how many chairs, and the pods that are
 //! open already.
 use super::act::Action;
-use super::bits::{Page, button, clipped, column, disc, grow, label, row, words};
+use super::bits::{Page, button, clipped, column, disc, grow, label, mark, row, words};
 use super::desk::{CUBE_EACH, SetCode, TILES, Tab};
 use crate::hud::{glyph, palette};
 use crate::lobby::{
-    Field, FieldLook, FieldTail, List, Scrollable, SharedPress, front, menus, orders, parts,
+    Field, FieldLook, FieldTail, List, Masked, Scrollable, SharedPress, front, menus, orders,
+    parts,
+    play::discovery::{Protected, password_sheet},
     press::Press,
+    text_field,
 };
 use crate::shellkit::{
     Role, controls,
@@ -16,7 +19,7 @@ use crate::shellkit::{
     surfaces::{self, SheetHeader, SheetWidth},
 };
 use baylee_cards::draft::{DraftRoom, DraftSet, PackKind, PackSlot, SlotKind};
-use baylee_client_core::i18n::Phrase;
+use baylee_client_core::{i18n::Phrase, textbuf::TextBuffer};
 use bevy::prelude::*;
 
 /// The least width of what stands beside the list.
@@ -119,6 +122,23 @@ pub(super) fn draw(c: &mut Commands, root: Entity, panel: Entity, page: Page) {
         && let Some(anchor) = year
     {
         years(c, root, page, anchor);
+    }
+    if let Some((id, name)) = &desk.door.asks {
+        let ask = Protected {
+            name,
+            refused: desk
+                .door
+                .refused
+                .as_ref()
+                .filter(|(at, _)| at == id)
+                .map(|(_, why)| why.as_str()),
+            live: page.free(),
+            join: Press::Draft(Action::Unlock),
+            close: Press::Draft(Action::CloseQuestion),
+            order: &orders::DRAFT_SHEET,
+        };
+        let metrics = front::faces::field_metrics(kit);
+        password_sheet(c, root, page.state, metrics, kit, ask);
     }
 }
 
@@ -653,6 +673,27 @@ fn create(c: &mut Commands, parent: Entity, page: Page) {
     });
     orders::items_of(c, chairs, table(page), "seats");
     c.entity(line).add_child(chairs);
+    if desk.data.doors {
+        // A phone on its side has the room beside the seats, not under them.
+        let boxed = password(c, page);
+        if page.phone() {
+            let beside = c
+                .spawn((
+                    Node {
+                        flex_grow: 1.,
+                        flex_basis: px_fixed(0.),
+                        min_width: kit.m.px(180.),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ))
+                .id();
+            c.entity(beside).add_child(boxed);
+            c.entity(line).add_child(beside);
+        } else {
+            c.entity(parent).add_child(boxed);
+        }
+    }
     let short;
     let reason = if desk.door.tab == Tab::Cube {
         let need = desk.seats() * CUBE_EACH;
@@ -682,6 +723,36 @@ fn create(c: &mut Commands, parent: Entity, page: Page) {
     );
     orders::stop(c, go, table(page), "create");
     c.entity(parent).add_child(go);
+}
+
+/// Who may join: everybody, or whoever knows the password.
+fn password(c: &mut Commands, page: Page) -> Entity {
+    let kit = page.kit;
+    let lobby = &page.state.lobby;
+    let field = Field::RoomPassword;
+    // What is typed into the question in front is not this box's.
+    let behind = page.state.draft.door.asks.is_some();
+    let empty = TextBuffer::default();
+    let boxed = text_field(
+        c,
+        kit.fonts,
+        front::faces::field_metrics(kit),
+        "",
+        &FieldLook {
+            buffer: if behind { &empty } else { lobby.buffer(field) },
+            focused: !behind && lobby.focus() == field && lobby.typing_here(),
+            mask: Some(Masked {
+                field: Some(field),
+                shown: lobby.showing(field),
+            }),
+            press: Press::Shared(SharedPress::Focus(field)),
+            lead: Some(glyph::LOCK),
+            hint: Some(page.say(Phrase::SheetNoPassword)),
+            tail: None,
+        },
+    );
+    orders::field(c, boxed, table(page), "password");
+    boxed
 }
 
 /// The chosen set stands in a sheet where there is one column.
@@ -898,6 +969,9 @@ fn pod(c: &mut Commands, parent: Entity, page: Page, index: usize, room: &DraftR
         n.overflow = Overflow::clip();
     });
     let first = row(c, text, page, false);
+    if room.locked {
+        mark(c, first, page, glyph::LOCK, kit.m.small);
+    }
     clipped(c, first, page, &room.name, kit.m.text, palette::INK);
     label(
         c,
@@ -921,7 +995,9 @@ fn pod(c: &mut Commands, parent: Entity, page: Page, index: usize, room: &DraftR
     );
     orders::item(c, join, &orders::DRAFT, "pods", index);
     c.entity(line).add_child(join);
-    if let Some((_, why)) = desk.door.refused.as_ref().filter(|(id, _)| *id == room.id) {
+    if desk.door.asks.is_none()
+        && let Some((_, why)) = desk.door.refused.as_ref().filter(|(id, _)| *id == room.id)
+    {
         words(c, card, page, why, kit.m.small, palette::DANGER);
     }
 }

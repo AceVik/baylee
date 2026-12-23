@@ -99,6 +99,10 @@ ToastFriendRequest = { $player } 想成为好友
 ToastFriendAccepted = { $player } 接受了你的好友请求
 ToastJoinInvite = { $player } 邀请你加入 { $table }
 ToastWatchInvite = { $player } 邀请你观看 { $table }
+
+# An invite to a booster draft that waits for players.
+# Arguments: player, table
+ToastDraftInvite = { $player } 邀请你参加补充包轮抽：{ $table }
 ToastGroupInvite = { $player } 邀请你加入群组 { $group }
 ToastGroupInvited = 你受邀加入群组 { $group }
 ToastReported = 已举报。谢谢。

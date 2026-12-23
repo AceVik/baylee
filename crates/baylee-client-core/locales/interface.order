@@ -5239,6 +5239,7 @@ DraftHost
 DraftChairOpen
 DraftHouseFills
 DraftPodClosed
+DraftAskInvite
 DraftLeavePod
 DraftLeaveAsk
 DraftLeaveDone
