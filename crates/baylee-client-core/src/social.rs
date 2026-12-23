@@ -54,7 +54,10 @@ pub use convs::{
     LineKind, LineState,
 };
 pub use disk::{ChatDisk, MemoryDisk};
-pub use machine::{ArchiveError, OlderTable, RecentPlayer, RetainedMessage, Social};
+pub use machine::{
+    ARCHIVE_KEEPS, ArchiveError, MAX_CONVERSATIONS, OlderTable, RecentPlayer, RetainedMessage,
+    Social,
+};
 pub use notify::{ChatCue, Notify, NotifyContext};
 pub use select::{DrawnLine, Pos, Selection, copy_text};
 pub use table::{RosterSeat, TableContext, tag_of};

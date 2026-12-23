@@ -12404,7 +12404,9 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   were, in this device's encrypted chat store and in the account's archive;
   the note of who sat there and in which format (`tables.bin`, sealed) stays
   on this device. They are kept for the history length the player set,
-  however many they are.
+  however many they are; past 1000 conversations the oldest tables' are on
+  this device alone, and the list says so
+  (`central-chat-sync.md`).
 - **Per-tab filters** (`⚙`) ride in `Preferences.chat` (`ChatPrefs.tabs`), so
   they follow the account; the Group tab shows one group at a time
   (its dropdown), All shows every group with its name as the prefix.

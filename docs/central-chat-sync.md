@@ -100,6 +100,11 @@ history only; local state can never replace the authoritative remote trust state
 Of the tables' chats the archive carries the lines, as before, for the history length
 the player set. Who sat there and in which format (`tables.bin`, sealed like the
 rest) is not part of it and stays on the device that wrote it.
+At most 1000 conversations go up (`ARCHIVE_KEEPS`, `Social::archive_part`): private
+chats and groups first, then teams, then tables, each by its newest line. The document
+takes 1024 logs and every released client refuses one with more. The tables' chats left
+out stay on the device that has them, are listed there as before, and are not deleted
+anywhere: an import only adds. The list of older tables says so while it applies.
 Conflicting keys, retired-only archives, corrupt Central data and unavailable Central storage
 fail closed. Gateway-only device removal and "forget this device" are disabled for
 Central identities; account sign-out disconnects the installation. Global identity

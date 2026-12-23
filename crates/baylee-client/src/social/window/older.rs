@@ -246,7 +246,8 @@ fn icon_button(
         .id()
 }
 
-/// The list's rows: how long the chats are kept, then one row a table.
+/// The list's rows: how long the chats are kept and where, then one row a
+/// table.
 pub(super) fn list_rows(
     commands: &mut Commands,
     fonts: &UiFonts,
@@ -264,20 +265,26 @@ pub(super) fn list_rows(
     } else {
         ChatPhrase::OlderTablesKept.fill(lang, &[&days.to_string()])
     };
-    let mut kids = vec![
-        commands
-            .spawn((
-                Text::new(kept),
-                tf_italic(fonts, z(inks.pt - 1.0)),
-                TextColor(inks.soft),
-                Node {
-                    margin: UiRect::vertical(zpx(4.0)),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .id(),
-    ];
+    let here = (!tables.is_empty() && machine.older_tables_stay_here())
+        .then(|| ChatPhrase::OlderTablesStayHere.text(lang).to_owned());
+    let mut kids: Vec<Entity> = [Some(kept), here]
+        .into_iter()
+        .flatten()
+        .map(|line| {
+            commands
+                .spawn((
+                    Text::new(line),
+                    tf_italic(fonts, z(inks.pt - 1.0)),
+                    TextColor(inks.soft),
+                    Node {
+                        margin: UiRect::vertical(zpx(4.0)),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ))
+                .id()
+        })
+        .collect();
     for table in tables {
         let words = commands
             .spawn((

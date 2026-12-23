@@ -62,7 +62,7 @@ mod legacy;
 mod retained;
 mod scope;
 mod tables;
-pub use archive::ArchiveError;
+pub use archive::{ARCHIVE_KEEPS, ArchiveError, MAX_CONVERSATIONS};
 pub use retained::RetainedMessage;
 pub use tables::OlderTable;
 

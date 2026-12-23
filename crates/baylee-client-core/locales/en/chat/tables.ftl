@@ -5,6 +5,9 @@ OlderTables = Older tables
 # Arguments: days
 OlderTablesKept = Kept for up to { $days } days
 
+# The line under that, once there are more chats than the account takes.
+OlderTablesStayHere = The oldest of these chats are kept on this device only
+
 # The same with the chat history switched off.
 OlderTablesUnkept = Chat history is off: gone when you close Baylee
 

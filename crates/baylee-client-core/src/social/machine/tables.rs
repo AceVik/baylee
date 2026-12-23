@@ -273,6 +273,7 @@ impl Social {
     }
 }
 
-fn says_something(line: &ChatLine) -> bool {
+/// A message, not a notice or a line of the gateway's.
+pub(super) fn says_something(line: &ChatLine) -> bool {
     matches!(line.kind, LineKind::Message { .. })
 }
