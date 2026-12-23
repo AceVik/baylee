@@ -3,12 +3,25 @@
 use super::{fingerprint, row};
 use crate::Plan;
 use anyhow::{Result, ensure};
+use baylee_engine::choice::{ArrangePrompt, Pending};
 use baylee_train::convert4::{DecisionProbe, ReplayCheck, TeamHands, probe_decisions4};
+use baylee_train::features4::{EncodedCandidates4, HeadKind4, PendingKind4};
 use std::cell::RefCell;
+
+// Strict inference can ask the network about an order or a single group
+// even when value-only conversion omits the decision. Report only the
+// shape of a missing input, never a private question or candidate.
+struct Input {
+    seq: u64,
+    hash: String,
+    kind: PendingKind4,
+    trigger_order: bool,
+    single_group: bool,
+}
 
 pub(super) struct Expected {
     seat: u8,
-    rows: Vec<(u64, String)>,
+    rows: Vec<Input>,
 }
 
 impl Expected {
@@ -19,18 +32,50 @@ impl Expected {
         }
     }
 
-    pub(super) fn record(&mut self, seq: u64, hash: String) {
-        self.rows.push((seq, hash));
+    pub(super) fn record(
+        &mut self,
+        seq: u64,
+        hash: String,
+        pending: &Pending,
+        menu: &EncodedCandidates4,
+    ) {
+        self.rows.push(Input {
+            seq,
+            hash,
+            kind: PendingKind4::of(pending),
+            trigger_order: matches!(
+                pending,
+                Pending::Arrange {
+                    prompt: ArrangePrompt::TriggerOrder,
+                    ..
+                }
+            ),
+            single_group: matches!(menu.head, HeadKind4::SingleChoice)
+                && matches!(menu.candidates.as_slice(), [c] if c.group_object_ids.len() > 1),
+        });
+    }
+
+    fn missing(row: &Input) -> anyhow::Error {
+        anyhow::anyhow!(
+            "missing neural decision {} ({:?}, trigger_order={}, single_group={})",
+            row.seq,
+            row.kind,
+            row.trigger_order,
+            row.single_group
+        )
     }
 
     fn advance(&self, index: usize, p: &DecisionProbe<'_>, plan: &Plan) -> Result<usize> {
-        let Some((seq, expected)) = self.rows.get(index) else {
+        let Some(expected) = self.rows.get(index) else {
             return Ok(index);
         };
-        if p.decision_seq < *seq {
+        let seq = expected.seq;
+        if p.decision_seq < seq {
             return Ok(index);
         }
-        ensure!(p.decision_seq == *seq, "missing neural decision {seq}");
+        if p.decision_seq != seq {
+            return Err(Self::missing(expected));
+        }
         ensure!(
             p.seat == self.seat && p.view.seat.get() == self.seat && p.seat_input.is_some(),
             "wrong actor at decision {seq}"
@@ -38,14 +83,14 @@ impl Expected {
         let frame = super::super::alignment::project(plan, p.view, p.state);
         let actual = row(
             u32::try_from(index)?,
-            *seq,
+            seq,
             p.pending,
             p.state,
             p.cands,
             &frame,
         )?;
         ensure!(
-            fingerprint(&actual)? == *expected,
+            fingerprint(&actual)? == expected.hash,
             "E11 input mismatch at decision {seq}"
         );
         Ok(index + 1)
@@ -63,10 +108,9 @@ impl Expected {
         .map_err(|_| anyhow::anyhow!("E11 conversion failed"))?;
         ensure!(check == ReplayCheck::Exact, "E11 replay must be exact");
         let checked = progress.into_inner()?;
-        ensure!(
-            checked == self.rows.len(),
-            "unmatched neural input at row {checked}"
-        );
+        if let Some(row) = self.rows.get(checked) {
+            return Err(Self::missing(row));
+        }
         Ok(u32::try_from(checked)?)
     }
 }
@@ -115,7 +159,13 @@ mod tests {
         let (seat, seq, good, changed) = first.into_inner().unwrap();
         let verify = |actor, seq, hash| {
             let mut expected = Expected::new(actor);
-            expected.record(seq, hash);
+            expected.rows.push(Input {
+                seq,
+                hash,
+                kind: PendingKind4::Priority,
+                trigger_order: false,
+                single_group: false,
+            });
             expected.verify(&record, &plan)
         };
         assert_eq!(verify(seat, seq, good.clone())?, 1);
