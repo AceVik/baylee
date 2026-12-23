@@ -994,10 +994,10 @@ pub fn carry_the_rows(
     carry.0.clear();
 }
 
-/// Every card in a graveyard, an exile pile or a command zone that this seat
-/// is offered, and by whom — [`crate::Duel::reach_of`], the predicate the
-/// table lights the same cards by, so a card cannot be lit on the felt and
-/// dark in the sheet.
+/// Every card in a graveyard, an exile pile or a command zone, or shown from
+/// outside the game, that this seat is offered, and by whom —
+/// [`crate::Duel::reach_of`], the predicate the table lights the same cards
+/// by, so a card cannot be lit on the felt and dark in the sheet.
 fn pile_reach(duel: &crate::Duel) -> Vec<(ObjectId, crate::Reach)> {
     let Some(view) = duel.view.as_ref() else {
         return Vec::new();
@@ -1006,6 +1006,7 @@ fn pile_reach(duel: &crate::Duel) -> Vec<(ObjectId, crate::Reach)> {
         .iter()
         .chain(&view.exile)
         .chain(&view.command)
+        .chain(core::iter::once(&view.looking_at))
         .flatten()
         .filter_map(|o| duel.reach_of(o.id).map(|reach| (o.id, reach)))
         .collect()

@@ -338,6 +338,13 @@ fn locate(view: &PlayerView, id: ObjectId) -> Option<(CardIdentity, ReachFrom)> 
                 .and_then(|object| object.card)
                 .map(|card| (card, ReachFrom::LibraryTop))
         })
+        .or_else(|| {
+            view.looking_at
+                .iter()
+                .find(|object| object.id == id)
+                .and_then(|object| object.card)
+                .map(|card| (card, ReachFrom::OutsideGame))
+        })
 }
 
 #[cfg(test)]

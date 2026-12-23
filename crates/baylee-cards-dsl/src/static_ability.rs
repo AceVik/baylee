@@ -3053,6 +3053,10 @@ pub enum AltCastZones {
     // Lane "zones", 22.12.2026.
     /// Cards in exile the casting player owns ("its owner may play it").
     OwnExile,
+    /// "From outside the game or from your graveyard": a card the casting player
+    /// owns in either (*The Holodeck*), where the format lets a card in from
+    /// outside at all (CR 903.11). Appended to preserve replay identities.
+    OwnGraveyardOrOutside,
 }
 
 /// Alternative price paid rather than a spell's mana cost under

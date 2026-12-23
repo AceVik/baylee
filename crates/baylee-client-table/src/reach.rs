@@ -44,6 +44,10 @@ pub fn activatable_into<S: std::hash::BuildHasher>(
                 .chain(legal.abilities.iter().map(|(source, _)| *source)),
         );
     }
+    let doors = outside_doors(duel);
+    if !doors.is_empty() && shown_from_outside(duel).any(|card| offered_now(duel, card)) {
+        lit.extend(doors);
+    }
     if let Some(choice) = duel
         .interaction
         .as_ref()
@@ -62,6 +66,54 @@ pub fn activatable_into<S: std::hash::BuildHasher>(
     }
 }
 
+/// The permanents that let this seat play cards from outside the game (The
+/// Holodeck), while it may play one: a tap on one shows those cards, and it is
+/// lit as they are, since they lie nowhere on the table.
+pub(crate) fn outside_doors(duel: &Duel) -> Vec<ObjectId> {
+    use baylee_cards_dsl::{AbilityDef, AltCastZones, Modifier};
+    let opens = |permanent: &baylee_view::PublicObject| {
+        let printed = permanent.rules?;
+        let def = baylee_cards::by_index(printed.card)?;
+        let mut abilities = def.abilities_for_face(usize::from(printed.face)).iter();
+        abilities.find(|ability| {
+            matches!(ability, AbilityDef::Static(it) if matches!(
+                it.modifier,
+                Modifier::ZonePlayGrant(grant)
+                    if grant.zones == AltCastZones::OwnGraveyardOrOutside
+            ))
+        })
+    };
+    let Some(view) = duel.view.as_ref() else {
+        return Vec::new();
+    };
+    if !baylee_client_core::browser::Browser::offers_the_shown(view, duel.interaction.as_ref()) {
+        return Vec::new();
+    }
+    let me = baylee_client_core::decision::resource_player(view);
+    view.battlefield
+        .iter()
+        .filter(|permanent| permanent.controller == me && opens(permanent).is_some())
+        .map(|permanent| permanent.id)
+        .collect()
+}
+
+/// The cards from outside the game this seat is shown at priority.
+fn shown_from_outside(duel: &Duel) -> impl Iterator<Item = ObjectId> + '_ {
+    let view = duel.view.as_ref();
+    view.into_iter()
+        .flat_map(|view| view.looking_at.iter())
+        .map(|card| card.id)
+}
+
+/// Whether the engine offers to play `card` with what is floating.
+fn offered_now(duel: &Duel, card: ObjectId) -> bool {
+    let legal = duel
+        .interaction
+        .as_ref()
+        .and_then(Interaction::legal_actions);
+    legal.is_some_and(|legal| legal.lands.contains(&card) || legal.castable.contains(&card))
+}
+
 pub(super) fn ability_reach(duel: &Duel) -> std::collections::HashSet<ObjectId> {
     let Some(view) = &duel.view else {
         return std::collections::HashSet::new();
@@ -73,6 +125,10 @@ pub(super) fn ability_reach(duel: &Duel) -> std::collections::HashSet<ObjectId> 
     else {
         return std::collections::HashSet::new();
     };
+    // The door to the cards from outside the game, where taps pay for one.
+    let doors = outside_doors(duel)
+        .into_iter()
+        .filter(|_| shown_from_outside(duel).any(|card| duel.reachable.contains(&card)));
     legal
         .unpaid_abilities
         .iter()
@@ -81,6 +137,7 @@ pub(super) fn ability_reach(duel: &Duel) -> std::collections::HashSet<ObjectId> 
                 .is_some()
                 .then_some(source)
         })
+        .chain(doors)
         .collect()
 }
 
@@ -353,6 +410,15 @@ pub(super) fn reachable(duel: &Duel) -> std::collections::HashSet<ObjectId> {
             view.exile
                 .iter()
                 .flatten()
+                .filter(|o| !legal.castable.contains(&o.id) && legal.payable.contains(&o.id))
+                .filter(|o| pile_card_reachable(duel, view, legal, &pool, life, o, true))
+                .map(|o| o.id),
+        )
+        // And the cards from outside the game a permission offers (The
+        // Holodeck), which the view shows while they may be played.
+        .chain(
+            view.looking_at
+                .iter()
                 .filter(|o| !legal.castable.contains(&o.id) && legal.payable.contains(&o.id))
                 .filter(|o| pile_card_reachable(duel, view, legal, &pool, life, o, true))
                 .map(|o| o.id),

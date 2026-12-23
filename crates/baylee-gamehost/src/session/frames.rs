@@ -242,6 +242,7 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
         view.targeting = crate::view::targeting_context(&self.engine, seat);
         view.trigger_order = crate::view::trigger_order(&self.engine, seat);
         view.casting = self.engine.cancellable_cast(seat);
+        crate::view::show_the_cast(self.engine.state(), seat, &mut view);
         view.clocks = self.running_clocks();
         view.lost = self.lost_seats();
         self.show_hands(&mut view, seat);

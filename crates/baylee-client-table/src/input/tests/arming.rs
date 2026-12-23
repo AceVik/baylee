@@ -845,3 +845,60 @@ fn the_table_with(creatures: &[&str]) -> (LocalHost, crate::Duel) {
     }
     (host, duel)
 }
+
+/// The Holodeck: the cards from outside the game it lets this seat play lie
+/// nowhere on the table, so the permanent is lit while one may be played, a
+/// tap on it opens the sheet at them, and the card there is cast like any
+/// other. Without such a card it is a permanent with nothing to do.
+#[test]
+fn a_tap_on_the_holodeck_shows_the_cards_outside_the_game() {
+    use baylee_client_core::BrowseZone;
+    use baylee_client_core::test_support::{ViewBuilder, printed};
+
+    let print = |name: &str| {
+        let card = baylee_cards::decks::by_name(name).expect("the card is in the pool");
+        u16::try_from(card.get()).expect("the test builder names prints by index")
+    };
+    let holodeck = printed(20, 0, "The Holodeck", print("The Holodeck"));
+    let bears = printed(10, 0, "Grizzly Bears", print("Grizzly Bears"));
+    let table = |shown: Vec<baylee_view::PublicObject>| {
+        let legal = Box::new(LegalActions {
+            can_pass: true,
+            castable: shown.iter().map(|card| card.id).collect(),
+            ..LegalActions::default()
+        });
+        let player = PlayerId::new(0);
+        let mut duel = crate::Duel {
+            interaction: Some(Interaction::new(
+                Pending::Priority { player, legal },
+                player,
+            )),
+            ..crate::Duel::default()
+        };
+        duel.receive_view(
+            ViewBuilder::new(2)
+                .with_battlefield(0, vec![holodeck.clone()])
+                .with_looking_at(shown)
+                .build(),
+        );
+        crate::rebuild_board(&mut duel);
+        duel
+    };
+
+    let mut duel = table(vec![bears]);
+    assert!(!duel.browser.is_open(), "an offer asks nothing");
+    assert!(duel.activatable.contains(&obj(20)), "the way in is lit");
+    activate_card(&mut duel, obj(20));
+    assert!(duel.browser.is_open());
+    assert!(duel.browser.ticked().iter().eq([&BrowseZone::Looking]));
+    assert!(duel.reach_of(obj(10)).is_some(), "and so is the card");
+    assert_eq!(
+        activate_card(&mut duel, obj(10)),
+        baylee_client_core::touch::Answer::Took
+    );
+
+    let mut duel = table(Vec::new());
+    assert!(!duel.activatable.contains(&obj(20)));
+    activate_card(&mut duel, obj(20));
+    assert!(!duel.browser.is_open());
+}

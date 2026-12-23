@@ -677,7 +677,7 @@ impl Builder<'_, '_> {
         let table = self.table;
         let view = table.view;
         for &land in &legal.lands {
-            let label = format!("Play land {}", table.named(land));
+            let label = format!("Play land {}{}", table.named(land), self.from(land));
             self.offer(label, Act::Now(PlayerAction::PlayLand { card: land }), None);
         }
         let reached = reachable(view, legal);
@@ -1263,6 +1263,11 @@ impl Builder<'_, '_> {
                 "Cast {} from the top of your library",
                 table.named(reach.object)
             ),
+            ReachFrom::OutsideGame => format!(
+                "Cast {} from outside the game for {}",
+                table.named(reach.object),
+                display_cost
+            ),
         };
         if !reach.plan.steps.is_empty() || reach.delve > 0 || x {
             let mut notes = Vec::new();
@@ -1495,6 +1500,10 @@ impl Builder<'_, '_> {
         }
         if view.command.iter().flatten().any(|o| o.id == card) {
             return " from the command zone".into();
+        }
+        // What it may cast of the cards shown to it (The Holodeck).
+        if view.looking_at.iter().any(|o| o.id == card) {
+            return " from outside the game".into();
         }
         String::new()
     }

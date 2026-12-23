@@ -229,6 +229,8 @@ pub(super) fn zone(table: &Table<'_>, id: ObjectId, shown: Option<String>) -> St
         "in exile".into()
     } else if let Some(owner) = hand_owner(table, id) {
         format!("in {} hand", table.whose(owner))
+    } else if view.casting == Some(id) && view.looking_at.iter().any(|o| o.id == id) {
+        "outside the game".into()
     } else if view.looking_at.iter().any(|o| o.id == id) {
         shown.unwrap_or_else(|| "shown to you".into())
     } else if let Some(top) = view.library_tops.iter().find(|o| o.id == id) {
@@ -253,8 +255,9 @@ pub(super) fn hand_owner(table: &Table<'_>, id: ObjectId) -> Option<PlayerId> {
 }
 
 /// The battlefield per controller, the stack, the hand, the other zones and
-/// the combat.
-pub(super) fn board(table: &Table<'_>, out: &mut String) {
+/// the combat. At `priority` the cards shown to the seat are ones from outside
+/// the game that it may play (The Holodeck).
+pub(super) fn board(table: &Table<'_>, priority: bool, out: &mut String) {
     let view = table.view;
     let mut order = vec![table.me()];
     order.extend(view.opponents_in_turn_order());
@@ -286,7 +289,7 @@ pub(super) fn board(table: &Table<'_>, out: &mut String) {
             out,
         );
     }
-    zones(table, out);
+    zones(table, priority, out);
     combat(table, out);
 }
 
@@ -977,7 +980,7 @@ pub(super) fn hand_line(table: &Table<'_>, card: &HandObject, owner: PlayerId) -
 }
 
 /// Graveyards, exile, the command zone, and cards being looked at.
-fn zones(table: &Table<'_>, out: &mut String) {
+fn zones(table: &Table<'_>, priority: bool, out: &mut String) {
     let view = table.view;
     for (seat, cards) in view.graveyards.iter().enumerate() {
         if cards.is_empty() {
@@ -1006,7 +1009,13 @@ fn zones(table: &Table<'_>, out: &mut String) {
     if !view.looking_at.is_empty() {
         zone_line(
             table,
-            "You are looking at",
+            if view.looking_at.iter().all(|it| view.casting == Some(it.id)) {
+                "You are casting from outside the game"
+            } else if priority {
+                "Outside the game, for you to play now"
+            } else {
+                "You are looking at"
+            },
             &view.looking_at,
             view.looking_at.len(),
             out,

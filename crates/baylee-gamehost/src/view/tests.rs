@@ -31,6 +31,7 @@ mod log;
 mod mana;
 mod notes;
 mod objects;
+mod outside;
 mod printings;
 mod report_refs;
 mod revealed;

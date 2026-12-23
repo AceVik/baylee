@@ -591,14 +591,22 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             }
         }
         // Opponents' graveyards when a continuous play grant (e.g. `ZonePlayGrant`
-        // targeting `Filter::OwnedBy(PlayerRel::Opponent)`) can reach them.
+        // targeting `Filter::OwnedBy(PlayerRel::Opponent)`) can reach them, and
+        // the player's own cards outside the game (`AltCastZones::OwnGraveyardOrOutside`).
         if self.state.effects.may_grant_graveyard_or_top_play() {
             for seat in 0..self.state.players.len() {
-                let opp = PlayerId::new(seat as u8);
-                if opp == player {
+                let seat = PlayerId::new(seat as u8);
+                // Whoever decides for this player neither sees those cards nor
+                // may choose one (CR 724.4).
+                if seat == player && self.controlled_actor(player) != player {
                     continue;
                 }
-                for &card in self.state.zones.list(ZoneLocation::Graveyard(opp)) {
+                let place = if seat == player {
+                    ZoneLocation::OutsideGame(seat)
+                } else {
+                    ZoneLocation::Graveyard(seat)
+                };
+                for &card in self.state.zones.list(place) {
                     let Some(obj) = self.state.object(card) else {
                         continue;
                     };

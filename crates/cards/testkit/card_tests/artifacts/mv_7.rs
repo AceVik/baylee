@@ -8,3 +8,4 @@ mod borg_cube;
 mod chromatic_orrery;
 mod sphinx_bone_wand;
 mod summoning_station;
+mod the_holodeck;

@@ -400,7 +400,11 @@ impl Narrator {
         let mut state = String::new();
         board::seats(&table, &mut state);
         state.push('\n');
-        board::board(&table, &mut state);
+        let priority = matches!(
+            request.pending,
+            baylee_engine::choice::Pending::Priority { .. }
+        );
+        board::board(&table, priority, &mut state);
         // Whole at a turn's first wake, when the model asked, and when the
         // other side has something on the stack: a decision to read in
         // full, not to reconcile.

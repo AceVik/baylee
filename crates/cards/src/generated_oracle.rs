@@ -108089,7 +108089,10 @@ pub static ORACLE: &[&[&str]] = &[
     // The Duras Sisters
     &["When The Duras Sisters die, create a 2/1 red Klingon Warrior creature token with haste."],
     &[],
-    &[],
+    // The Holodeck
+    &[
+        "Once during each of your turns, you may play a permanent card you own from outside the game or from your graveyard.",
+    ],
     // The Inner Light
     &[
         "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Return target green or white creature card from your graveyard to the battlefield.\nII — Choose target creature. Whenever it deals combat damage to a player this turn, you draw that many cards.\nIII — You gain life equal to the greatest power among creatures you control. Create a Treasure token.",

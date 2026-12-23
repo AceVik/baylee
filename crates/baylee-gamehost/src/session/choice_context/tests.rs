@@ -27,12 +27,21 @@ fn session() -> Session {
 }
 
 fn session_with(hand: &[&str], board: &[&str]) -> Session {
+    session_beside(hand, board, &[])
+}
+
+/// As [`session_with`], with `outside` the game for [`OWNER`].
+fn session_beside(hand: &[&str], board: &[&str], outside: &[&str]) -> Session {
     let seats = (0..2)
         .map(|index| SeatSpec {
             controller: SeatController::Open,
             capabilities: baylee_core::preset::SeatCapabilities::default(),
             deck: vec![entry("Forest"); 32],
-            sideboard: vec![],
+            sideboard: if index == 0 {
+                outside.iter().map(|name| entry(name)).collect()
+            } else {
+                vec![]
+            },
             commanders: vec![],
             starting_life: Some(20),
             starting_hand: Some(if index == 0 {
@@ -300,3 +309,4 @@ fn announced_spell_survives_nested_dual_land_color_choice_without_cancellation_r
 }
 
 mod announcement;
+mod outside;

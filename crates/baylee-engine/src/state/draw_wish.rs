@@ -23,9 +23,14 @@ impl GameState {
         })
     }
 
+    /// Whether an effect may bring in a card from outside the game: not in
+    /// Commander, unless it names one (CR 903.11).
+    pub(crate) fn outside_cards_may_enter(&self) -> bool {
+        self.format != baylee_core::preset::FormatId::Commander
+    }
+
     pub(crate) fn draw_wish_options(&self, player: PlayerId) -> Vec<ObjectId> {
-        // This ability does not specifically authorize an outside card in Commander (CR 903.11).
-        if self.format == baylee_core::preset::FormatId::Commander {
+        if !self.outside_cards_may_enter() {
             return Vec::new();
         }
         self.zones

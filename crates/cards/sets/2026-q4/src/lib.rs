@@ -1273,6 +1273,8 @@ pub mod the_duras_sisters;
 pub mod the_echoverse_fulcrum;
 #[path = "mbc/the_everforger.rs"]
 pub mod the_everforger;
+#[path = "trk/the_holodeck.rs"]
+pub mod the_holodeck;
 #[path = "trk/the_inner_light.rs"]
 pub mod the_inner_light;
 #[path = "trk/the_measure_of_a_man.rs"]
