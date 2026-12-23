@@ -377,6 +377,12 @@ pub struct SeatKnowledge4 {
     pub cursor: u64,
     /// Digest of the last observed frame to deduplicate identical views.
     last_frame_digest: u64,
+    /// `COMPAT(rules_revision 6)`: the game plays below revision 6, whose
+    /// views told no marks, so they part no group of permanents
+    /// (`features7::grouping`) and its record converts as it always has. Only
+    /// a preset says so; a socket's game plays today's rules.
+    #[serde(default, skip_serializing_if = "core::ops::Not::not")]
+    groups_without_marks: bool,
 }
 
 impl SeatKnowledge4 {
@@ -481,6 +487,7 @@ impl SeatKnowledge4 {
             seat_history: [SeatHistoryStats4::default(); MAX_SEATS],
             cursor: 0,
             last_frame_digest: 0,
+            groups_without_marks: preset.house_rules.rules_revision < 6,
         }
     }
 
@@ -503,7 +510,14 @@ impl SeatKnowledge4 {
             seat_history: [SeatHistoryStats4::default(); MAX_SEATS],
             cursor: 0,
             last_frame_digest: 0,
+            groups_without_marks: false,
         }
+    }
+
+    /// Whether the marks of a permanent part no group: a game below rules
+    /// revision 6.
+    pub(crate) const fn groups_without_marks(&self) -> bool {
+        self.groups_without_marks
     }
 
     /// Number of turns `id` has been continuously present on the battlefield.

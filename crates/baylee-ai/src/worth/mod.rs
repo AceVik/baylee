@@ -3090,6 +3090,7 @@ impl HeuristicAgent {
             Effect::Monstrosity(_) if self.carries(origin, PermanentMark::Monstrous) => 0,
             Effect::Monstrosity(amount) => count(*amount)?.max(0) * 110 + 40,
             Effect::HarnessSource if self.carries(origin, PermanentMark::Harnessed) => 0,
+            Effect::SolveSource if self.carries(origin, PermanentMark::Solved) => 0,
             Effect::RingTemptsYou | Effect::SolveSource | Effect::HarnessSource => 180,
             Effect::PrepareAll(filter) => self.prepare_worth(view, filter, origin),
             Effect::Firebend(amount) => count(*amount)?.max(0) * 45,
