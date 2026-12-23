@@ -1059,6 +1059,7 @@ fn sync(
         .id();
     let rim = commands
         .spawn(super::glass::layer(
+            crate::shellkit::look::Hour::Tavern,
             super::glass::Glass::Panel,
             zpx(tokens::RADIUS_PANEL),
         ))

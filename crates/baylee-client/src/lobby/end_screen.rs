@@ -248,7 +248,11 @@ fn result_action(
         .id();
     commands
         .entity(way)
-        .insert(button_surface_gradient(weight, false))
+        .insert(button_surface_gradient(
+            &crate::shellkit::look::TAVERN,
+            weight,
+            false,
+        ))
         .insert_children(0, &[badge])
         .entry::<Node>()
         .and_modify(|mut node| {

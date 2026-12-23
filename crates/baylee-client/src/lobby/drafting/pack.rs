@@ -6,8 +6,9 @@ use super::desk::Slot;
 use super::page::{away, head, trouble};
 use super::pool;
 use super::prints::{Area, Beside, LastSlot, PackCard, Print, Sideways};
-use crate::hud::{glyph, palette};
+use crate::hud::glyph;
 use crate::lobby::{LobbyState, decks::shortened, focusing, orders, parts, press::Press, preview};
+use crate::shellkit::tokens;
 use crate::shellkit::{
     Role, controls,
     controls::{Live, Weight},
@@ -188,9 +189,9 @@ fn place(
             page,
             &Phrase::DraftPackShort.fill(lang, &[&round, &pick, &size]),
             kit.m.text,
-            palette::INK,
+            tokens::INK,
         );
-        icon(c, line, page, arrow, kit.m.text, palette::MUTED);
+        icon(c, line, page, arrow, kit.m.text, tokens::MUTED);
         return;
     }
     label(
@@ -203,10 +204,10 @@ fn place(
             Phrase::DraftPickOf.fill(lang, &[&pick, &size])
         ),
         kit.m.text,
-        palette::INK,
+        tokens::INK,
     );
     if let Some(next) = neighbour(view) {
-        icon(c, line, page, arrow, kit.m.text, palette::MUTED);
+        icon(c, line, page, arrow, kit.m.text, tokens::MUTED);
         let name = shortened(&chair(&table.room, next), PLAYER);
         let phrase = if left {
             Phrase::DraftPassLeft
@@ -219,7 +220,7 @@ fn place(
             page,
             &phrase.fill(lang, &[&name]),
             kit.m.small,
-            palette::MUTED,
+            tokens::MUTED,
         );
     }
 }
@@ -237,7 +238,7 @@ fn waiting(c: &mut Commands, area: Entity, page: Page, view: &DraftView) {
         page,
         page.say(Phrase::DraftNextPack),
         page.kit.m.head,
-        palette::INK,
+        tokens::INK,
     );
     if picking > 0 {
         label(
@@ -246,7 +247,7 @@ fn waiting(c: &mut Commands, area: Entity, page: Page, view: &DraftView) {
             page,
             &Phrase::DraftStillPicking.text_count(page.lang(), picking),
             page.kit.m.text,
-            palette::MUTED,
+            tokens::MUTED,
         );
     }
 }
@@ -426,7 +427,7 @@ fn ring(c: &mut Commands, held: Entity, size: Vec2) {
                 border_radius: BorderRadius::all(px_fixed(size.x * CORNER + RING)),
                 ..default()
             },
-            BorderColor::all(palette::ACCENT),
+            BorderColor::all(tokens::ACCENT),
             // Over the text and the print, which come after it.
             ZIndex(1),
             Pickable::IGNORE,
@@ -454,8 +455,8 @@ fn cell(c: &mut Commands, page: Page, data: &PoolCard, size: Vec2) -> Entity {
                 overflow: Overflow::clip(),
                 ..default()
             },
-            BackgroundColor(palette::PANEL),
-            BorderColor::all(palette::PANEL_HOT),
+            BackgroundColor(tokens::PANEL),
+            BorderColor::all(tokens::SELECTED),
             parts::identity_gradient(&data.identity),
             Pickable::IGNORE,
         ))
@@ -463,11 +464,11 @@ fn cell(c: &mut Commands, page: Page, data: &PoolCard, size: Vec2) -> Entity {
     if let Some(cost) = crate::manaui::spawn_cost_or_text(c, kit.fonts, &data.mana_cost, text) {
         c.entity(cell).add_child(cost);
     }
-    words(c, cell, page, &data.name, text, palette::INK);
-    words(c, cell, page, &data.type_line, small, palette::MUTED);
+    words(c, cell, page, &data.name, text, tokens::INK);
+    words(c, cell, page, &data.type_line, small, tokens::MUTED);
     grow(c, cell);
     if let Some(stats) = &data.stats {
-        let stats = label(c, cell, page, stats, text, palette::INK);
+        let stats = label(c, cell, page, stats, text, tokens::INK);
         c.entity(stats)
             .entry::<Node>()
             .and_modify(|mut n| n.align_self = AlignSelf::FlexEnd);
@@ -522,8 +523,8 @@ fn foot(c: &mut Commands, panel: Entity, page: Page, table: &DraftTable, view: &
         let quiet = !desk.moved && desk.error.is_empty();
         let hint = page.say(Phrase::DraftChoose);
         let name = match &chosen {
-            Some(name) => Some((name.as_str(), palette::INK)),
-            None => quiet.then_some((hint, palette::MUTED)),
+            Some(name) => Some((name.as_str(), tokens::INK)),
+            None => quiet.then_some((hint, tokens::MUTED)),
         };
         if let Some((name, ink)) = name {
             label(c, line, page, name, kit.m.text, ink);

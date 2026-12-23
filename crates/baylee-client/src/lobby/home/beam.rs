@@ -340,7 +340,7 @@ fn server(commands: &mut Commands, state: &LobbyState, kit: Kit, size: Size) -> 
     let lang = state.lobby.lang();
     let reach = activity::reach(state);
     let (mark, tone, words) = match reach {
-        Reach::Up => ('\u{f6ff}', tokens::ACCENT, activity::name(state)),
+        Reach::Up => ('\u{f6ff}', tokens::READY, activity::name(state)),
         Reach::Down => ('\u{f6ff}', tokens::DANGER, activity::name(state)),
         Reach::Offline => (
             '\u{f6ff}',

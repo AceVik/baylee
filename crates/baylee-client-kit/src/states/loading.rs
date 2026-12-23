@@ -78,8 +78,8 @@ pub fn card_skeleton(
                 overflow: Overflow::clip(),
                 ..default()
             },
-            BackgroundColor(tokens::CONTROL.with_alpha(0.29)),
-            BorderColor::all(tokens::BORDER.with_alpha(0.44)),
+            BackgroundColor(kit.look().control.with_alpha(0.29)),
+            BorderColor::all(kit.look().border.with_alpha(0.44)),
             Pickable::IGNORE,
         ))
         .id();
@@ -164,7 +164,8 @@ pub fn animate_skeletons(
     *last = tick;
     let phase = (time.elapsed_secs() / 1.9).fract();
     for (pulse, mut fill) in &mut parts {
-        let mut color = tokens::SKELETON;
+        // Every family's bars are its ink at this strength.
+        let mut color = fill.0.with_alpha(tokens::SKELETON.alpha());
         if tick.is_some() {
             let wave = (phase - pulse.0).rem_euclid(1.);
             let strength = (1. - (wave - 0.35).abs() / 0.35).max(0.);

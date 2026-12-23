@@ -518,6 +518,7 @@ pub(crate) fn lobby_metrics_of(m: crate::shellkit::metrics::ShellMetrics) -> Met
         tap: m.control,
         pad: m.pad,
         gap: m.gap,
+        hour: m.hour,
     }
 }
 
@@ -1127,7 +1128,7 @@ pub(crate) fn coverage_mark(coverage: Coverage) -> Option<(Phrase, Color)> {
     match coverage {
         Coverage::Implemented => None,
         // Playable, but no test has played it yet: a quiet mark of its own.
-        Coverage::Generated => Some((Phrase::CoverageGenerated, tokens::ACCENT)),
+        Coverage::Generated => Some((Phrase::CoverageGenerated, tokens::READY)),
         Coverage::Partial => Some((Phrase::CoveragePartial, tokens::GOLD)),
         Coverage::Unimplemented => Some((Phrase::CoverageStub, tokens::DANGER)),
     }

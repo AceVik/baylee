@@ -28,8 +28,8 @@ pub(super) fn draw(
                 border_radius: BorderRadius::all(px(8)),
                 ..default()
             },
-            BackgroundColor(palette::PANEL),
-            BorderColor::all(palette::DOCK_EDGE.with_alpha(0.45)),
+            BackgroundColor(tokens::PANEL),
+            BorderColor::all(tokens::BORDER.with_alpha(0.45)),
             crate::shellkit::surfaces::elevation_subcard(),
         ))
         .id();
@@ -52,8 +52,8 @@ pub(super) fn draw(
                         border: UiRect::all(px(1)),
                         ..default()
                     },
-                    BackgroundColor(palette::PANEL_LIT),
-                    BorderColor::all(palette::DOCK_EDGE),
+                    BackgroundColor(tokens::CONTROL),
+                    BorderColor::all(tokens::BORDER),
                     crate::shellkit::surfaces::elevation_control(),
                     Press::Room(RoomPress::RoomCardEdit(seat, at)),
                 ))
@@ -169,7 +169,7 @@ pub(super) fn draw(
                     },
                     Scrollable(List::RoomCards),
                     ScrollPosition::default(),
-                    BackgroundColor(palette::PANEL_HOT),
+                    BackgroundColor(tokens::SELECTED),
                     crate::shellkit::surfaces::elevation_popover(),
                 ))
                 .id();
@@ -194,7 +194,7 @@ pub(super) fn draw(
                             padding: UiRect::all(px(6)),
                             ..default()
                         },
-                        BackgroundColor(palette::PANEL_LIT),
+                        BackgroundColor(tokens::CONTROL),
                         if kit.m.touch() {
                             Press::Build(BuildPress::Inspect(slot))
                         } else {
@@ -320,7 +320,7 @@ pub(super) fn draw(
                 m,
                 Phrase::RoomAddCounter.text(lang),
                 Press::Room(RoomPress::RoomCounterAdd(seat, at)),
-                palette::PANEL_LIT,
+                tokens::CONTROL,
                 counter_valid,
             );
             if !counter_valid {

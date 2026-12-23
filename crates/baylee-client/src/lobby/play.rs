@@ -666,7 +666,7 @@ fn recent(commands: &mut Commands, parent: Entity, state: &LobbyState, kit: Kit)
             Phrase::PlayVs.fill(lang, &[&game.opponents.join(", ")])
         };
         let (said, ink) = match game.outcome {
-            Outcome::Won => (Phrase::PlayWon, tokens::ACCENT),
+            Outcome::Won => (Phrase::PlayWon, tokens::READY),
             Outcome::Lost => (Phrase::PlayLost, tokens::DANGER),
             Outcome::Drawn => (Phrase::PlayDrawn, tokens::MUTED),
         };

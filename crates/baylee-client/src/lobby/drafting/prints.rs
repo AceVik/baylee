@@ -1,7 +1,6 @@
 //! The pictures of an open pack: they are read for this pack alone, they
 //! give way to the next one, and the card that was taken goes to its place.
 use super::desk::{Slot, Spot};
-use crate::hud::palette;
 use crate::lobby::LobbyState;
 use baylee_core::ids::CardIndex;
 use bevy::{
@@ -480,7 +479,7 @@ fn glide(
                     border_radius: BorderRadius::all(Val::Px(8.)),
                     ..default()
                 },
-                BackgroundColor(palette::PANEL_LIT),
+                BackgroundColor(crate::shellkit::tokens::CONTROL),
                 GlobalZIndex(crate::lobby::preview::PREVIEW_Z - 1),
                 Pickable::IGNORE,
             ));
@@ -497,7 +496,7 @@ fn glide(
                 commands.entity(entity).try_insert(Outline {
                     width: Val::Px(3.),
                     offset: Val::Px(0.),
-                    color: palette::SELECTION.with_alpha(1.),
+                    color: crate::shellkit::tokens::SELECTION.with_alpha(1.),
                 });
             } else {
                 commands.entity(entity).try_remove::<Outline>();

@@ -50,7 +50,7 @@ fn footer_button(
             crate::shellkit::surfaces::elevation_control(),
         ))
         .id();
-    controls::attach_live_feel(commands, face, ground, weight);
+    controls::attach_live_feel(commands, kit.look(), face, ground, weight);
     let icon = icon.map(|glyph| {
         commands
             .spawn((
@@ -397,6 +397,7 @@ pub(in crate::report) fn sync_footer(
             shadow.set_if_neq(crate::shellkit::surfaces::elevation_control());
             controls::attach_live_feel(
                 &mut commands,
+                &crate::shellkit::look::TAVERN,
                 face_entity,
                 tokens::PRIMARY,
                 Weight::Primary,

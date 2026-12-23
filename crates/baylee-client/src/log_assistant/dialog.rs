@@ -529,7 +529,7 @@ fn reading(q: &Questions, lang: Lang) -> (String, Val, Color) {
     let ink = if length >= limit {
         tokens::GOLD
     } else {
-        tokens::ACCENT
+        tokens::READY
     };
     let width = percent(f32::from(
         u16::try_from(100 * length.min(limit) / limit).unwrap_or(100),
@@ -599,7 +599,7 @@ fn field(commands: &mut Commands, kit: Kit, q: &Questions) -> Entity {
         );
         commands.entity(field).insert((
             motion::Draft,
-            BackgroundColor(crate::hud::palette::PANEL_LIT),
+            BackgroundColor(tokens::CONTROL),
             BorderColor::all(tokens::ACCENT.with_alpha(0.6)),
         ));
         field

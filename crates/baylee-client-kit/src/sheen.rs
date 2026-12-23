@@ -18,6 +18,7 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{AsBindGroup, ShaderType};
 use bevy::shader::ShaderRef;
 
+use super::look::{Kept, Look};
 use super::metrics::px_fixed;
 use super::tokens;
 use crate::feel::Feel;
@@ -60,13 +61,13 @@ impl UiMaterial for SheenMaterial {
     }
 }
 
-/// The resting glow: enough to read as light on the blue face, not as a
+/// The resting glow: enough to read as light on the face, not as a
 /// second colour.
 pub const GLOW: f32 = 0.06;
 
 /// The light's colour: the primary face's rim, lifted towards white.
-fn light() -> Vec4 {
-    crate::feel::lighter(tokens::PRIMARY_EDGE, 0.55)
+fn light(look: &Look) -> Vec4 {
+    crate::feel::lighter(look.primary_edge, 0.55)
         .to_linear()
         .to_vec4()
 }
@@ -74,9 +75,9 @@ fn light() -> Vec4 {
 /// What the material says for a button the pointer warms by `warmth` (the
 /// [`Feel`]'s: negative under a press), with motion allowed or not.
 #[must_use]
-pub fn params(warmth: f32, still: bool) -> SheenParams {
+pub fn params(look: &Look, warmth: f32, still: bool) -> SheenParams {
     SheenParams {
-        light: light(),
+        light: light(look),
         hover: warmth.clamp(0.0, 1.0),
         glow: GLOW,
         sweep: if still { 0.0 } else { 1.0 },
@@ -86,6 +87,14 @@ pub fn params(warmth: f32, still: bool) -> SheenParams {
 
 /// A [`Sheen`] button not yet wearing its light.
 type Undressed = (With<Sheen>, Without<SheenSurface>);
+
+/// Such a button's warmth, shape and family of colours.
+type Bare = (
+    Entity,
+    &'static Feel,
+    Option<&'static Node>,
+    Option<&'static Kept>,
+);
 
 /// Lays the light on every [`Sheen`] button that has none yet.
 ///
@@ -99,7 +108,7 @@ type Undressed = (With<Sheen>, Without<SheenSurface>);
 /// no orphaned surface is left at the window's root either.
 pub fn dress(
     mut commands: Commands,
-    faces: Query<(Entity, &Feel, Option<&Node>), Undressed>,
+    faces: Query<Bare, Undressed>,
     materials: Option<ResMut<Assets<SheenMaterial>>>,
     reduce: Option<Res<crate::motion::ReduceMotion>>,
 ) {
@@ -108,14 +117,14 @@ pub fn dress(
     };
     let still = crate::motion::ReduceMotion::on(reduce.as_deref());
     let pill = BorderRadius::all(px_fixed(tokens::RADIUS_PILL));
-    for (face, feel, node) in &faces {
+    for (face, feel, node, kept) in &faces {
         let border_radius = if node.is_some_and(|n| n.border_radius == pill) {
             BorderRadius::all(px_fixed(tokens::RADIUS_PILL - 1.0))
         } else {
             BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL - 1.0))
         };
         let handle = materials.add(SheenMaterial {
-            params: params(feel.warmth, still),
+            params: params(Kept::look(kept), feel.warmth, still),
         });
         commands
             .entity(face)
@@ -155,6 +164,7 @@ type LitFaces<'w, 's> = Query<
         Ref<'static, Feel>,
         &'static SheenSurface,
         Option<Ref<'static, crate::feel::ClickPulse>>,
+        Option<&'static Kept>,
     ),
 >;
 
@@ -170,11 +180,11 @@ pub fn drive(
     };
     let switched = reduce.as_ref().is_some_and(Res::is_changed);
     let still = crate::motion::ReduceMotion::on(reduce.as_deref());
-    for (feel, surface, pulse) in &faces {
+    for (feel, surface, pulse, kept) in &faces {
         if !feel.is_changed() && !switched && !pulse.as_ref().is_some_and(Ref::is_changed) {
             continue;
         }
-        let mut want = params(feel.warmth, still);
+        let mut want = params(Kept::look(kept), feel.warmth, still);
         if let Some(pulse) = pulse
             && pulse.energy > 0.0
         {
@@ -218,18 +228,18 @@ mod tests {
     /// lights it, a press does not (it sinks); `reduce_motion` holds the band.
     #[test]
     fn the_light_follows_the_pointer_and_holds_still_when_asked() {
-        let rest = params(0.0, false);
+        let rest = params(&crate::look::TAVERN, 0.0, false);
         assert!(rest.hover.abs() < f32::EPSILON && (rest.glow - GLOW).abs() < f32::EPSILON);
-        assert!((params(1.0, false).hover - 1.0).abs() < f32::EPSILON);
+        assert!((params(&crate::look::TAVERN, 1.0, false).hover - 1.0).abs() < f32::EPSILON);
         assert!(
-            params(-1.0, false).hover.abs() < f32::EPSILON,
+            params(&crate::look::TAVERN, -1.0, false).hover.abs() < f32::EPSILON,
             "a press is no hover"
         );
         assert!(
-            params(1.0, true).sweep.abs() < f32::EPSILON,
+            params(&crate::look::TAVERN, 1.0, true).sweep.abs() < f32::EPSILON,
             "reduce_motion"
         );
-        assert!((params(1.0, false).sweep - 1.0).abs() < f32::EPSILON);
+        assert!((params(&crate::look::TAVERN, 1.0, false).sweep - 1.0).abs() < f32::EPSILON);
     }
 
     /// The material is written while the warmth changes and not at rest.
@@ -243,7 +253,7 @@ mod tests {
             .world_mut()
             .resource_mut::<Assets<SheenMaterial>>()
             .add(SheenMaterial {
-                params: params(0.0, false),
+                params: params(&crate::look::TAVERN, 0.0, false),
             });
         let face = app
             .world_mut()

@@ -115,6 +115,8 @@ pub(super) struct Caret {
     /// The caret offset, the length of the selection, and the length of the
     /// text — enough for "the same caret in the same field" and no more.
     at: (usize, usize, usize),
+    /// Whose ink it is drawn in.
+    hour: crate::shellkit::look::Hour,
 }
 
 use crate::shellkit::entry::BLINK_SECS;
@@ -232,7 +234,7 @@ pub(super) fn blink(
     *drawn = Some(*caret);
     let still = prefs.is_some_and(|p| p.all().reduce_motion);
     let want = if caret_lit(*since, still) {
-        palette::INK
+        caret.hour.look().ink
     } else {
         Color::NONE
     };
@@ -299,6 +301,8 @@ pub(super) fn text_field_hinted(
     tail_hint: Option<&str>,
 ) -> Entity {
     use crate::shellkit::tokens;
+    let colours = metrics.hour.look();
+    let [ground, lit, rest_border, said] = colours.field;
     let column = commands
         .spawn((
             Node {
@@ -315,7 +319,7 @@ pub(super) fn text_field_hinted(
             .spawn((
                 Text::new(label),
                 tf(fonts, metrics.small * 0.82),
-                TextColor(Color::srgb(0.82, 0.85, 0.89)),
+                TextColor(said),
                 Pickable::IGNORE,
             ))
             .id();
@@ -326,17 +330,12 @@ pub(super) fn text_field_hinted(
     } else {
         tokens::RADIUS_CONTROL
     };
-    let rest_border = Color::srgba(0.64, 0.70, 0.78, 0.34);
     let border = if look.focused {
-        tokens::ACCENT
+        colours.accent
     } else {
         rest_border
     };
-    let box_bg = if look.focused {
-        Color::srgba(0.026, 0.054, 0.092, 0.74)
-    } else {
-        Color::srgba(0.018, 0.038, 0.068, 0.60)
-    };
+    let box_bg = if look.focused { lit } else { ground };
     let boxed = commands
         .spawn((
             Node {
@@ -360,8 +359,8 @@ pub(super) fn text_field_hinted(
     if !look.focused {
         commands.entity(boxed).insert(crate::ambience::FeelBorder {
             rest: rest_border,
-            hot: tokens::PRIMARY_EDGE,
-            press: tokens::ACCENT,
+            hot: colours.primary_edge,
+            press: colours.accent,
         });
     }
     if let Some(stops) = stops {
@@ -577,7 +576,7 @@ fn icon_button(
             BackgroundColor(rest_bg),
             BoxShadow::default(),
             crate::ambience::Feel::tinting_to(rest_bg, tokens::HOVER),
-            crate::ambience::ClickPulse::ghost(),
+            crate::ambience::ClickPulse::ghost(&crate::shellkit::look::TAVERN),
             tail.press,
         ))
         .id();
@@ -612,6 +611,7 @@ fn field_runs(
                     seg.selected.len(),
                     look.buffer.text().len(),
                 ),
+                hour: metrics.hour,
             },
         )
     });
@@ -678,7 +678,7 @@ fn hint_ghost(commands: &mut Commands, fonts: &UiFonts, metrics: Metrics, words:
             Text::new(words.to_string()),
             tf(fonts, metrics.text),
             TextLayout::no_wrap(),
-            TextColor(palette::MUTED),
+            TextColor(metrics.hour.look().muted),
             Node {
                 min_width: px(0),
                 overflow: Overflow::clip_x(),
@@ -840,7 +840,7 @@ fn spawn_run(
         Text::new(shown),
         tf(fonts, metrics.text),
         TextLayout::no_wrap(),
-        TextColor(palette::INK),
+        TextColor(metrics.hour.look().ink),
         Node {
             flex_shrink: 0.0,
             ..default()
@@ -857,7 +857,10 @@ fn spawn_run(
         ));
     }
     if selected {
-        run.insert(BackgroundColor(palette::SELECTION));
+        run.insert(BackgroundColor(match metrics.hour {
+            crate::shellkit::look::Hour::Tavern => crate::shellkit::tokens::SELECTION,
+            crate::shellkit::look::Hour::Dusk => palette::SELECTION,
+        }));
     }
     run.id()
 }
@@ -879,7 +882,7 @@ fn spawn_caret(commands: &mut Commands, metrics: Metrics, caret: Caret) -> Entit
                 flex_shrink: 0.0,
                 ..default()
             },
-            BackgroundColor(palette::INK),
+            BackgroundColor(metrics.hour.look().ink),
             Pickable::IGNORE,
         ))
         .id()

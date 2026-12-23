@@ -258,7 +258,7 @@ pub(super) fn show_the_preview(
             border_radius: BorderRadius::all(px(12)),
             ..default()
         },
-        BackgroundColor(crate::hud::palette::PANEL),
+        BackgroundColor(crate::shellkit::tokens::PANEL),
         crate::shellkit::surfaces::elevation_card(),
         GlobalZIndex(1002),
         Pickable::IGNORE,

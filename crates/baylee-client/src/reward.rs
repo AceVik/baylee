@@ -149,7 +149,7 @@ pub(crate) fn action(
             Pickable::IGNORE,
             ChildOf(face),
         ));
-        controls::attach_live_feel(c, face, tokens::CONTROL, weight);
+        controls::attach_live_feel(c, kit.look(), face, tokens::CONTROL, weight);
         let button = controls::hit(c, kit, face, on_press);
         let mut access = accesskit::Node::new(accesskit::Role::Button);
         access.set_label(label);
@@ -202,7 +202,7 @@ pub(crate) fn show(c: &mut Commands, parent: Entity, kit: Kit, item: &Item, book
 
 pub(crate) fn tier(finish: Finish) -> (Phrase, Color) {
     match finish {
-        Finish::Standard => (Phrase::RewardTierStandard, tokens::ACCENT),
+        Finish::Standard => (Phrase::RewardTierStandard, tokens::READY),
         Finish::Special => (Phrase::RewardTierSpecial, tokens::GOLD),
         Finish::Finale => (Phrase::RewardTierFinale, Color::srgb(0.74, 0.88, 1.0)),
     }

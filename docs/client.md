@@ -5605,9 +5605,9 @@ Owner, 26.11.2026: the client stood in three looks (the sign-in card's
 glass, the leather the lobby's big panels borrowed from the hand HUD, and
 flat panels); every container now wears the sign-in card's ("dieses
 Glas-Ding"), and only the Tower keeps its gilded frames. `shellkit::glass` is
-the one place it is decided: smoked blue glass in three stops lit from the
-head (`glass::ground`) and a cut-glass rim, warm on its upper edge, cool on
-its sides, a shade darker at its foot (`glass::rim`); `glass::pane` is both
+the one place it is decided: smoked glass in three stops lit from the head
+(`glass::ground`) and a cut-glass rim, lightest on its upper edge and a shade
+darker at its foot (`glass::rim`); `glass::pane` is both
 over a transparent fill (a second quad would darken it) with the card's
 shadow. The material comes in three densities of the same hues
 (`every_density_is_one_glass`):
@@ -5624,6 +5624,24 @@ shadow. The material comes in three densities of the same hues
 - **Solid** (α .985 / .98 / .985): menus, popovers, the header's popovers,
   the bell's list, the donation sheet and the chat window while it floats,
   where the glass stands over words with nothing dimming them.
+
+**It is glass of two families** (`shellkit::look`; owner, 23.12.2026: one
+look, and the painted tavern wins over the navy panels, the teal and the cool
+blue that stood on it). *Tavern* is the shell: walnut grounds, worn brass
+edges, a brass primary, a candle's gold for focus and selection, the
+parchment's cream for ink (`shellkit::tokens`). *Dusk* is the blue hour of the
+sign-in with its sheets, the advent calendar and everything over the game
+table (the hand ledge's drawer, the tower's panel, the chat while it floats
+there), which keep the colours they were tuned in (`tokens::dusk`). A builder
+asks its kit, `kit.look()`; a screen of the blue hour is given a kit made
+`ShellMetrics::at_dusk`, and the systems that repaint a control later (sheen,
+focus ring, field edge) read the family off its `look::Kept`. A file that is
+always blue imports `tokens::dusk as tokens`. Colours that say something are
+no family's: danger, gain, mana, rank and `tokens::READY`, the one teal left
+in the shell (online, ready, legal, a free seat, won, done), which must be
+told from the gold (`ready_is_told_from_gold_and_from_the_accent`). The
+contrast floors hold in both, blended in linear light over white: 7 for ink,
+4.5 for muted (`the_walnut_holds_the_floors_over_white`).
 
 A surface whose `BackgroundColor` is animated (a hover's `Feel`: tiles,
 rows, pills, toasts) keeps a flat fill, since the gradient lies over the

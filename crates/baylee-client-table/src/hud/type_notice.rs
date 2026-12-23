@@ -134,7 +134,10 @@ pub fn spawn(
         },
         super::DetachedHud,
         node,
-        crate::shellkit::glass::pane(crate::shellkit::glass::Density::Reading),
+        crate::shellkit::glass::pane_of(
+            &crate::shellkit::look::DUSK,
+            crate::shellkit::glass::Density::Reading,
+        ),
         Pickable::IGNORE,
         GlobalZIndex(-1),
         if at.is_some() {

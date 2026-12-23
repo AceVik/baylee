@@ -35,6 +35,7 @@ pub mod focus;
 #[cfg(any(test, feature = "dev-control"))]
 pub mod gallery;
 pub use baylee_client_kit::glass;
+pub use baylee_client_kit::look;
 pub mod header;
 #[cfg(test)]
 mod keyboard_tests;

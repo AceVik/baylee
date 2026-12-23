@@ -18,7 +18,7 @@ use crate::shellkit::controls::{self, Kit, Live, Weight};
 use crate::shellkit::focus::Stop;
 use crate::shellkit::metrics::px_fixed;
 use crate::shellkit::role::Role;
-use crate::shellkit::{surfaces, tokens};
+use crate::shellkit::{surfaces, tokens::dusk as tokens};
 
 /// Whether the full colophon (and the QR) stands under the card: on Wide
 /// and Vast, where the window is tall enough to hold it beside the card
@@ -431,25 +431,28 @@ pub(super) fn link(
     let mut words = commands.spawn((
         Text::new(text),
         crate::hud::tf(kit.fonts, kit.m.small),
-        TextColor(tokens::INK),
+        TextColor(kit.look().ink),
         TextLayout::no_wrap(),
         Pickable::IGNORE,
     ));
     if look == Look::Underlined {
-        words.insert((Underline, UnderlineColor(tokens::INK)));
+        words.insert((Underline, UnderlineColor(kit.look().ink)));
     }
     let words = words.id();
     commands.entity(face).add_child(words);
     let wrapper = controls::hit(commands, kit, face, action);
     commands
         .entity(face)
-        .insert(crate::ambience::Feel::rising_to(Color::NONE, tokens::HOVER));
+        .insert(crate::ambience::Feel::rising_to(
+            Color::NONE,
+            kit.look().hover,
+        ));
     wrapper
 }
 
 /// A separator dot between links.
 fn sep(commands: &mut Commands, kit: Kit) -> Entity {
-    controls::label(commands, kit, "\u{b7}", kit.m.small, tokens::INK)
+    controls::label(commands, kit, "\u{b7}", kit.m.small, kit.look().ink)
 }
 
 /// Compact square icon button (`30x30` px) for the utility header bar (Music,
@@ -470,7 +473,7 @@ pub(in crate::lobby) fn header_icon_btn(
     };
     let hot = Color::srgba(0.11, 0.19, 0.28, 0.86);
     let border = if active {
-        tokens::ACCENT.with_alpha(0.55)
+        kit.look().accent.with_alpha(0.55)
     } else {
         Color::srgba(0.64, 0.70, 0.78, 0.34)
     };
@@ -492,12 +495,13 @@ pub(in crate::lobby) fn header_icon_btn(
             crate::ambience::Feel::tinting_to(bg, hot),
             crate::ambience::FeelBorder {
                 rest: border,
-                hot: tokens::ACCENT.with_alpha(0.70),
-                press: tokens::ACCENT,
+                hot: kit.look().accent.with_alpha(0.70),
+                press: kit.look().accent,
             },
             crate::ambience::FeelShadow,
-            crate::ambience::ClickPulse::accent(tokens::ACCENT, true),
+            crate::ambience::ClickPulse::accent(kit.look(), kit.look().accent, true),
             crate::shellkit::sheen::Sheen,
+            crate::shellkit::look::Kept(kit.m.hour),
             super::super::hint::HoverHint(hint.to_string()),
         ))
         .id();
@@ -505,7 +509,11 @@ pub(in crate::lobby) fn header_icon_btn(
         .spawn((
             Text::new(glyph.to_string()),
             crate::hud::icon_tf(kit.fonts, kit.m.small * 0.88),
-            TextColor(if active { tokens::ACCENT } else { tokens::INK }),
+            TextColor(if active {
+                kit.look().accent
+            } else {
+                kit.look().ink
+            }),
             Pickable::IGNORE,
         ))
         .id();
@@ -673,7 +681,7 @@ pub(in crate::lobby) fn lang_dropdown(
     };
     let trigger_hot = Color::srgba(0.11, 0.19, 0.28, 0.86);
     let trigger_border = if open {
-        tokens::ACCENT.with_alpha(0.70)
+        kit.look().accent.with_alpha(0.70)
     } else {
         Color::srgba(0.64, 0.70, 0.78, 0.34)
     };
@@ -696,12 +704,13 @@ pub(in crate::lobby) fn lang_dropdown(
             crate::ambience::Feel::tinting_to(trigger_bg, trigger_hot),
             crate::ambience::FeelBorder {
                 rest: trigger_border,
-                hot: tokens::ACCENT.with_alpha(0.70),
-                press: tokens::ACCENT,
+                hot: kit.look().accent.with_alpha(0.70),
+                press: kit.look().accent,
             },
             crate::ambience::FeelShadow,
-            crate::ambience::ClickPulse::accent(tokens::ACCENT, true),
+            crate::ambience::ClickPulse::accent(kit.look(), kit.look().accent, true),
             crate::shellkit::sheen::Sheen,
+            crate::shellkit::look::Kept(kit.m.hour),
             super::super::hint::HoverHint(Phrase::Language.text(lang).to_string()),
         ))
         .id();
@@ -710,7 +719,11 @@ pub(in crate::lobby) fn lang_dropdown(
         .spawn((
             Text::new(if open { "\u{f077}" } else { "\u{f078}" }),
             crate::hud::icon_tf(kit.fonts, kit.m.small * 0.76),
-            TextColor(if open { tokens::ACCENT } else { tokens::MUTED }),
+            TextColor(if open {
+                kit.look().accent
+            } else {
+                kit.look().muted
+            }),
             Pickable::IGNORE,
         ))
         .id();
@@ -772,19 +785,20 @@ fn door(
             crate::ambience::Feel::tinting_to(look.rest, look.hot),
             crate::ambience::FeelBorder {
                 rest: look.rim,
-                hot: tokens::ACCENT,
-                press: tokens::PRIMARY_EDGE,
+                hot: kit.look().accent,
+                press: kit.look().primary_edge,
             },
             crate::ambience::FeelShadow,
-            crate::ambience::ClickPulse::accent(tokens::ACCENT, true),
+            crate::ambience::ClickPulse::accent(kit.look(), kit.look().accent, true),
             crate::shellkit::sheen::Sheen,
+            crate::shellkit::look::Kept(kit.m.hour),
         ))
         .id();
     let icon = commands
         .spawn((
             Text::new(look.glyph.to_string()),
             crate::hud::icon_tf(kit.fonts, kit.m.small * look.glyph_size),
-            TextColor(tokens::ACCENT),
+            TextColor(kit.look().accent),
             Pickable::IGNORE,
         ))
         .id();
@@ -792,7 +806,7 @@ fn door(
         .spawn((
             Text::new(text),
             crate::hud::tf_bold(kit.fonts, kit.m.small),
-            TextColor(tokens::INK),
+            TextColor(kit.look().ink),
             TextLayout::no_wrap(),
             Pickable::IGNORE,
         ))
@@ -817,7 +831,7 @@ pub(super) fn register_cta(
     let look = DoorLook {
         rest: Color::srgba(0.10, 0.18, 0.30, 0.68),
         hot: Color::srgba(0.16, 0.26, 0.42, 0.90),
-        rim: tokens::PRIMARY_EDGE.with_alpha(0.62),
+        rim: kit.look().primary_edge.with_alpha(0.62),
         glyph: '\u{f234}',
         glyph_size: 0.88,
     };
@@ -835,7 +849,7 @@ pub(super) fn offline_cta(
     let look = DoorLook {
         rest: Color::srgba(0.09, 0.22, 0.21, 0.68),
         hot: Color::srgba(0.15, 0.33, 0.31, 0.90),
-        rim: tokens::ACCENT.with_alpha(0.56),
+        rim: kit.look().accent.with_alpha(0.56),
         glyph: '\u{f04b}',
         glyph_size: 0.86,
     };
@@ -1107,10 +1121,10 @@ pub(super) fn community_row(
         kit,
         Phrase::CentralWebsite.text(lang),
         "\u{f0ac}",
-        tokens::ACCENT,
+        kit.look().accent,
         WEBSITE_PILL_BG,
         WEBSITE_PILL_HOT,
-        tokens::ACCENT.with_alpha(0.60),
+        kit.look().accent.with_alpha(0.60),
         (
             Press::Front(FrontPress::OpenCommunityDialog(CommunityKind::Website)),
             Stop::new(table, "website"),
@@ -1164,11 +1178,12 @@ fn community_pill(
             crate::ambience::FeelBorder {
                 rest: border,
                 hot: accent,
-                press: tokens::PRIMARY_EDGE,
+                press: kit.look().primary_edge,
             },
             crate::ambience::FeelShadow,
-            crate::ambience::ClickPulse::accent(accent, true),
+            crate::ambience::ClickPulse::accent(kit.look(), accent, true),
             crate::shellkit::sheen::Sheen,
+            crate::shellkit::look::Kept(kit.m.hour),
             UiTransform::default(),
         ))
         .id();
@@ -1197,7 +1212,7 @@ fn community_pill(
         .spawn((
             Text::new(label_text),
             crate::hud::tf_bold(kit.fonts, kit.m.small),
-            TextColor(tokens::INK),
+            TextColor(kit.look().ink),
             TextLayout::no_wrap(),
             Pickable::IGNORE,
         ))
@@ -1206,7 +1221,7 @@ fn community_pill(
         .spawn((
             Text::new("\u{f029}"),
             crate::hud::icon_tf(kit.fonts, kit.m.small * 0.78),
-            TextColor(tokens::MUTED.with_alpha(0.75)),
+            TextColor(kit.look().muted.with_alpha(0.75)),
             Pickable::IGNORE,
         ))
         .id();
@@ -1254,7 +1269,7 @@ pub(crate) fn beckon_strength(since: f32, still: bool) -> f32 {
 /// The glow round a tile at `strength`: the accent, spread past its edge.
 fn glow(strength: f32) -> ShadowStyle {
     ShadowStyle {
-        color: tokens::ACCENT.with_alpha(BECKON_ALPHA * strength),
+        color: crate::shellkit::tokens::dusk::ACCENT.with_alpha(BECKON_ALPHA * strength),
         x_offset: px_fixed(0.0),
         y_offset: px_fixed(0.0),
         spread_radius: px_fixed(2.0 * strength),
@@ -1327,12 +1342,13 @@ pub(crate) fn version_line(commands: &mut Commands, state: &LobbyState, kit: Kit
             },
             crate::ambience::FeelBorder {
                 rest: border,
-                hot: tokens::ACCENT.with_alpha(0.70),
-                press: tokens::ACCENT,
+                hot: kit.look().accent.with_alpha(0.70),
+                press: kit.look().accent,
             },
             crate::ambience::FeelShadow,
-            crate::ambience::ClickPulse::accent(tokens::ACCENT, true),
+            crate::ambience::ClickPulse::accent(kit.look(), kit.look().accent, true),
             crate::shellkit::sheen::Sheen,
+            crate::shellkit::look::Kept(kit.m.hour),
             bevy::picking::hover::PickingInteraction::default(),
             super::super::hint::HoverHint(hint.to_string()),
             Press::Front(FrontPress::OpenChangelog),
@@ -1350,7 +1366,7 @@ pub(crate) fn version_line(commands: &mut Commands, state: &LobbyState, kit: Kit
         .spawn((
             Text::new(VERSION_TAG_GLYPH.to_string()),
             crate::hud::icon_tf(kit.fonts, kit.m.small * 0.84),
-            TextColor(tokens::ACCENT),
+            TextColor(kit.look().accent),
             Pickable::IGNORE,
         ))
         .id();
@@ -1358,7 +1374,7 @@ pub(crate) fn version_line(commands: &mut Commands, state: &LobbyState, kit: Kit
         .spawn((
             Text::new(baylee_build::VERSION),
             crate::hud::tf_bold(kit.fonts, kit.m.small),
-            TextColor(tokens::INK),
+            TextColor(kit.look().ink),
             TextLayout::no_wrap(),
             Pickable::IGNORE,
         ))
@@ -1369,7 +1385,7 @@ pub(crate) fn version_line(commands: &mut Commands, state: &LobbyState, kit: Kit
             .spawn((
                 Text::new(format!("#{}", baylee_build::BUILD_NUMBER)),
                 crate::hud::tf(kit.fonts, kit.m.small * 0.86),
-                TextColor(tokens::MUTED),
+                TextColor(kit.look().muted),
                 TextLayout::no_wrap(),
                 Pickable::IGNORE,
             ))
@@ -1398,7 +1414,7 @@ pub(crate) fn info_line(commands: &mut Commands, state: &LobbyState, kit: Kit) -
         Color::srgba(0.035, 0.068, 0.115, 0.50)
     };
     let border = if active {
-        tokens::ACCENT.with_alpha(0.65)
+        kit.look().accent.with_alpha(0.65)
     } else {
         Color::srgba(0.68, 0.74, 0.82, 0.32)
     };
@@ -1443,12 +1459,13 @@ pub(crate) fn info_line(commands: &mut Commands, state: &LobbyState, kit: Kit) -
             },
             crate::ambience::FeelBorder {
                 rest: border,
-                hot: tokens::ACCENT.with_alpha(0.70),
-                press: tokens::ACCENT,
+                hot: kit.look().accent.with_alpha(0.70),
+                press: kit.look().accent,
             },
             crate::ambience::FeelShadow,
-            crate::ambience::ClickPulse::accent(tokens::ACCENT, true),
+            crate::ambience::ClickPulse::accent(kit.look(), kit.look().accent, true),
             crate::shellkit::sheen::Sheen,
+            crate::shellkit::look::Kept(kit.m.hour),
             bevy::picking::hover::PickingInteraction::default(),
             super::super::hint::HoverHint(Phrase::FrontAbout.text(lang).to_string()),
             Press::Front(FrontPress::About(true)),
@@ -1466,7 +1483,7 @@ pub(crate) fn info_line(commands: &mut Commands, state: &LobbyState, kit: Kit) -
         .spawn((
             Text::new("\u{f05a}"),
             crate::hud::icon_tf(kit.fonts, kit.m.small * 0.88),
-            TextColor(tokens::ACCENT),
+            TextColor(kit.look().accent),
             Pickable::IGNORE,
         ))
         .id();
@@ -1474,7 +1491,7 @@ pub(crate) fn info_line(commands: &mut Commands, state: &LobbyState, kit: Kit) -
         .spawn((
             Text::new(Phrase::FrontAbout.text(lang)),
             crate::hud::tf_bold(kit.fonts, kit.m.small),
-            TextColor(tokens::INK),
+            TextColor(kit.look().ink),
             TextLayout::no_wrap(),
             Pickable::IGNORE,
         ))
@@ -1534,7 +1551,7 @@ pub(super) fn community_dialog(
                 Phrase::CentralWebsite.text(lang),
                 Phrase::CommunityWebsiteAbout.text(lang),
                 '\u{f0ac}',
-                tokens::ACCENT,
+                kit.look().accent,
                 central_site.as_str(),
                 state.website_code.as_ref(),
                 FrontPress::OpenWebsite,
@@ -1551,7 +1568,8 @@ pub(super) fn community_dialog(
     );
     commands
         .entity(dialog)
-        .insert(crate::shellkit::glass::ground(
+        .insert(crate::shellkit::glass::ground_of(
+            kit.look(),
             crate::shellkit::glass::Density::Clear,
         ))
         .entry::<Node>()
@@ -1588,7 +1606,7 @@ pub(super) fn community_dialog(
         .spawn((
             Text::new(detail_str),
             crate::hud::tf(kit.fonts, kit.m.small),
-            TextColor(tokens::MUTED),
+            TextColor(kit.look().muted),
             TextLayout::justify(Justify::Center),
             Node {
                 width: Val::Percent(100.0),
@@ -1642,7 +1660,7 @@ pub(super) fn community_dialog(
                 ..default()
             },
             BackgroundColor(Color::srgba(0.02, 0.04, 0.07, 0.72)),
-            BorderColor::all(tokens::BORDER.with_alpha(0.75)),
+            BorderColor::all(kit.look().border.with_alpha(0.75)),
             Pickable::IGNORE,
         ))
         .id();
@@ -1716,7 +1734,7 @@ pub(super) fn tagline(commands: &mut Commands, state: &LobbyState, kit: Kit) -> 
         kit,
         Phrase::WelcomeNote.text(state.lobby.lang()),
         kit.m.small,
-        tokens::INK,
+        kit.look().ink,
     );
     commands.entity(plate).add_child(words);
     plate
@@ -1797,7 +1815,7 @@ pub(super) fn glass_head(
         .spawn((
             Text::new(title),
             crate::hud::tf_bold(kit.fonts, kit.m.text * 1.08),
-            TextColor(tokens::INK),
+            TextColor(kit.look().ink),
             Pickable::IGNORE,
         ))
         .id();
@@ -1815,13 +1833,13 @@ pub(super) fn glass_head(
                 ..default()
             },
             BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.04)),
-            BorderColor::all(tokens::BORDER),
+            BorderColor::all(kit.look().border),
             BoxShadow::default(),
-            crate::ambience::Feel::tinting_to(Color::srgba(1.0, 1.0, 1.0, 0.04), tokens::HOVER),
+            crate::ambience::Feel::tinting_to(Color::srgba(1.0, 1.0, 1.0, 0.04), kit.look().hover),
             crate::ambience::FeelBorder {
-                rest: tokens::BORDER,
-                hot: tokens::ACCENT.with_alpha(0.72),
-                press: tokens::ACCENT,
+                rest: kit.look().border,
+                hot: kit.look().accent.with_alpha(0.72),
+                press: kit.look().accent,
             },
             crate::ambience::ClickPulse::subtle(
                 Color::srgba(0.22, 0.52, 0.64, 0.92),
@@ -1834,7 +1852,7 @@ pub(super) fn glass_head(
         .spawn((
             Text::new("\u{f00d}"),
             crate::hud::icon_tf(kit.fonts, kit.m.small),
-            TextColor(tokens::MUTED),
+            TextColor(kit.look().muted),
             Pickable::IGNORE,
         ))
         .id();

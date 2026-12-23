@@ -198,7 +198,7 @@ fn the_clock_reads_as_minutes_and_warns_twice() {
     assert_eq!(live::countdown(599.2), "10:00");
     assert_eq!(live::countdown(9.1), "0:10");
     assert_eq!(live::countdown(-3.), "0:00");
-    assert_eq!(live::urgency(10.5), palette::INK);
+    assert_eq!(live::urgency(10.5), crate::shellkit::tokens::INK);
     assert_eq!(live::urgency(9.9), palette::ACTIVE);
     assert_eq!(live::urgency(5.), palette::DANGER);
 }

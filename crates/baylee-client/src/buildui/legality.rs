@@ -16,7 +16,7 @@ use baylee_client_core::deckcheck::format_name;
 /// A standing's mark and ink.
 fn sign(standing: Standing) -> (char, Color) {
     match standing {
-        Standing::Legal => (mark::CHECK, tokens::ACCENT),
+        Standing::Legal => (mark::CHECK, tokens::READY),
         Standing::Illegal => (mark::WARN, tokens::DANGER),
         Standing::Unknown => (mark::HELP, tokens::GOLD),
     }

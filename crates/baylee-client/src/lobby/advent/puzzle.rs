@@ -7,7 +7,7 @@ use super::{
 };
 use crate::{
     advent_duel::{difficulty_phrase, pick_text, puzzle_meta},
-    shellkit::{controls::Kit, px_fixed, surfaces, tokens},
+    shellkit::{controls::Kit, px_fixed, surfaces, tokens::dusk as tokens},
 };
 use baylee_client_core::Phrase;
 use bevy::{prelude::*, text::LineHeight};

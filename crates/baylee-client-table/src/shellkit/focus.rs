@@ -31,6 +31,7 @@ use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::input_focus::{FocusCause, InputFocus, InputFocusVisible};
 use bevy::prelude::*;
 
+use super::look::Kept;
 use super::metrics::px_fixed;
 use super::tokens;
 
@@ -626,15 +627,15 @@ fn activate(
 fn draw_ring(
     focus: Res<InputFocus>,
     visible: Res<InputFocusVisible>,
-    mut rings: Query<(Entity, &mut Outline), With<Stop>>,
+    mut rings: Query<(Entity, &mut Outline, Option<&Kept>), With<Stop>>,
     changed: Query<(&ShellField, &Children), Changed<ShellField>>,
-    mut edges: Query<(Entity, &mut BorderColor), With<ShellField>>,
+    mut edges: Query<(Entity, &mut BorderColor, Option<&Kept>), With<ShellField>>,
     mut words: Query<(&mut Text, &mut TextColor), With<FieldWords>>,
 ) {
     if focus.is_changed() || visible.is_changed() {
-        for (entity, mut ring) in &mut rings {
+        for (entity, mut ring, kept) in &mut rings {
             let want = if visible.0 && focus.get() == Some(entity) {
-                tokens::ACCENT
+                Kept::look(kept).accent
             } else {
                 Color::NONE
             };
@@ -642,11 +643,11 @@ fn draw_ring(
                 ring.color = want;
             }
         }
-        for (entity, mut edge) in &mut edges {
+        for (entity, mut edge, kept) in &mut edges {
             let want = BorderColor::all(if focus.get() == Some(entity) {
-                tokens::ACCENT
+                Kept::look(kept).accent
             } else {
-                tokens::BORDER
+                Kept::look(kept).border
             });
             if *edge != want {
                 *edge = want;

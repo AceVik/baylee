@@ -183,7 +183,7 @@ fn agent(c: &mut Commands, kit: Kit, row: &OfferRow, action: RoomPress, busy: bo
         controls::attach_tooltip(c, hit, kit, reason);
         hit
     } else {
-        controls::attach_live_feel(c, face, ground, Weight::Secondary);
+        controls::attach_live_feel(c, kit.look(), face, ground, Weight::Secondary);
         controls::hit(c, kit, face, Press::Room(action))
     }
 }

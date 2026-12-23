@@ -29,6 +29,7 @@ pub mod glass;
 /// The interface's marks from the shipped icon font, one `char` each.
 pub mod glyph;
 pub mod hint;
+pub mod look;
 pub mod manaui;
 pub mod metrics;
 pub mod motion;

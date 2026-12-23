@@ -286,8 +286,11 @@ pub(super) fn sync_lobby_window(
                 },
                 opening_transform,
                 BackgroundColor(Color::NONE),
-                crate::shellkit::glass::ground(crate::shellkit::glass::Density::Reading),
-                crate::shellkit::glass::rim(),
+                crate::shellkit::glass::ground_of(
+                    frame.inks().hour.look(),
+                    crate::shellkit::glass::Density::Reading,
+                ),
+                crate::shellkit::glass::rim_of(frame.inks().hour.look()),
                 elevation(),
                 stacked(0),
                 initial_vis,
@@ -363,11 +366,14 @@ pub(super) fn sync_lobby_window(
             node.border = border;
         }
     }
-    let ground = crate::shellkit::glass::ground(if floats {
-        crate::shellkit::glass::Density::Solid
-    } else {
-        crate::shellkit::glass::Density::Reading
-    });
+    let ground = crate::shellkit::glass::ground_of(
+        frame.inks().hour.look(),
+        if floats {
+            crate::shellkit::glass::Density::Solid
+        } else {
+            crate::shellkit::glass::Density::Reading
+        },
+    );
     if let Ok(mut worn) = grounds.get_mut(root)
         && *worn != ground
     {
@@ -584,6 +590,7 @@ pub(super) fn chat_pill(
     }
     let rim = commands
         .spawn(super::super::glass::layer(
+            LOBBY_INKS.hour,
             super::super::glass::Glass::Panel,
             zpx(18.0),
         ))
@@ -661,7 +668,7 @@ pub(super) fn skeleton(
             },
             // A head band as a sheet's is: no ground of its own, one rule.
             BackgroundColor(Color::NONE),
-            BorderColor::all(rows::GLASS_RULE),
+            BorderColor::all(inks.line),
         ))
         .id();
     if frame == Frame::Lobby {
@@ -687,7 +694,7 @@ pub(super) fn skeleton(
                 ..default()
             },
             BackgroundColor(Color::NONE),
-            BorderColor::all(rows::GLASS_RULE),
+            BorderColor::all(inks.line),
         ))
         .id();
     // The encryption's quiet line under the tabs (owner, 13.10.): a press
@@ -750,10 +757,7 @@ pub(super) fn skeleton(
     let track = logpanel::scrollbar(
         commands,
         list,
-        (
-            rows::GLASS_EDGE.with_alpha(0.32),
-            inks.accent.with_alpha(0.84),
-        ),
+        (inks.edge.with_alpha(0.32), inks.accent.with_alpha(0.84)),
         logpanel::at_rest,
     );
     commands
@@ -849,11 +853,12 @@ pub(super) fn skeleton(
             },
             // The foot of a sheet: its wash and its rule.
             BackgroundColor(crate::shellkit::surfaces::FOOT_WASH),
-            BorderColor::all(rows::GLASS_RULE),
+            BorderColor::all(inks.line),
         ))
         .id();
     let light = commands
         .spawn(super::super::glass::layer(
+            inks.hour,
             super::super::glass::Glass::Window,
             Val::Px(frame.radius()),
         ))

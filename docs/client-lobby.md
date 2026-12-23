@@ -1062,10 +1062,10 @@ Tapping a result opens the same reader and keeps the query. The two
 plus buttons add a copy, with the second opening the edition and finish
 chooser for that copy. The reader does not alter the seat or an open deck.
 
-Every container wears one glass (owner, 26.11.2026: the look of the sign-in
-card and its dialogs, for the contacts, the chat, the list of tables and every
-other container; `shellkit::glass`, docs/client.md §"One glass for every
-container"). The leather the account screens once borrowed from the hand HUD
+Every container wears one glass, the walnut and brass of the painted tavern
+(owner, 26.11.2026 and 23.12.2026; the sign-in, the advent calendar and what
+lies over the game table keep the blue hour; `shellkit::glass` and
+`shellkit::look`, docs/client.md §"One glass for every container"). The leather the account screens once borrowed from the hand HUD
 (`lobby/dock.rs`, seven material slots) is gone with it. Decorative children
 ignore picking. Native/browser text editing, selection, paste and IME continue
 through the existing text-buffer and soft-keyboard paths.

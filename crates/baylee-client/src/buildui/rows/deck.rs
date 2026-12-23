@@ -123,7 +123,7 @@ pub(crate) fn deck_row(
                 Text::new("\u{f005}"),
                 icon_tf(kit.fonts, m.small * 0.88),
                 TextColor(if is_deck_fav {
-                    tokens::ACCENT
+                    tokens::READY
                 } else {
                     tokens::GOLD
                 }),

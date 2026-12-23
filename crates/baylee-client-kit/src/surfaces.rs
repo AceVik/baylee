@@ -29,7 +29,7 @@ pub fn panel(commands: &mut Commands, kit: Kit, width: Val) -> Entity {
                 border_radius: BorderRadius::all(px_fixed(RADIUS_PANEL)),
                 ..default()
             },
-            glass::pane(Density::Reading),
+            glass::pane_of(kit.look(), Density::Reading),
         ))
         .id()
 }
@@ -45,11 +45,11 @@ pub fn mist(commands: &mut Commands, kit: Kit, text: &str) -> Entity {
                 border_radius: BorderRadius::all(px_fixed(RADIUS_CONTROL)),
                 ..default()
             },
-            BackgroundColor(tokens::MIST),
+            BackgroundColor(kit.look().mist),
             elevation_control(),
         ))
         .id();
-    let words = label(commands, kit, text, kit.m.small, tokens::INK);
+    let words = label(commands, kit, text, kit.m.small, kit.look().ink);
     commands.entity(plate).add_child(words);
     plate
 }
@@ -60,7 +60,7 @@ pub fn heading(commands: &mut Commands, kit: Kit, text: &str) -> Entity {
         .spawn((
             Text::new(text),
             tf(kit.fonts, kit.m.head),
-            TextColor(tokens::INK),
+            TextColor(kit.look().ink),
             Pickable::IGNORE,
         ))
         .id()
@@ -73,7 +73,11 @@ pub fn prose(commands: &mut Commands, kit: Kit, text: &str, muted: bool) -> Enti
         .spawn((
             Text::new(text),
             tf(kit.fonts, whole_pixels(size)),
-            TextColor(if muted { tokens::MUTED } else { tokens::INK }),
+            TextColor(if muted {
+                kit.look().muted
+            } else {
+                kit.look().ink
+            }),
             // Laid out in the box it was measured for: rounded to whole
             // pixels, a box measured to hold a line exactly lost a fraction
             // of a pixel and the line broke into two, over the next row.
@@ -115,8 +119,8 @@ pub enum SheetWidth {
 pub struct SheetHeader<'a, C = ()> {
     title: &'a str,
     lead: Option<Entity>,
-    icon: Option<(char, Color)>,
-    subtitle: Option<(&'a str, Color)>,
+    icon: Option<(char, Option<Color>)>,
+    subtitle: Option<(&'a str, Option<Color>)>,
     meta: Option<&'a str>,
     beside: Option<Entity>,
     close: Option<C>,
@@ -146,31 +150,31 @@ impl<'a, C> SheetHeader<'a, C> {
         self
     }
 
-    /// Prepends a Font Awesome icon badge tinted with [`tokens::ACCENT`].
+    /// Prepends a Font Awesome icon badge tinted with the kit's accent.
     #[must_use]
     pub const fn icon(mut self, glyph: char) -> Self {
-        self.icon = Some((glyph, tokens::ACCENT));
+        self.icon = Some((glyph, None));
         self
     }
 
     /// Prepends a Font Awesome icon badge with a custom accent `color`.
     #[must_use]
     pub const fn icon_colored(mut self, glyph: char, color: Color) -> Self {
-        self.icon = Some((glyph, color));
+        self.icon = Some((glyph, Some(color)));
         self
     }
 
     /// Adds a muted subtitle line beneath the title.
     #[must_use]
     pub const fn subtitle(mut self, text: &'a str) -> Self {
-        self.subtitle = Some((text, tokens::MUTED));
+        self.subtitle = Some((text, None));
         self
     }
 
     /// Adds a subtitle line beneath the title with custom `color`.
     #[must_use]
     pub const fn subtitle_colored(mut self, text: &'a str, color: Color) -> Self {
-        self.subtitle = Some((text, color));
+        self.subtitle = Some((text, Some(color)));
         self
     }
 
@@ -217,8 +221,9 @@ pub fn sheet_close_button(commands: &mut Commands, kit: Kit, action: impl Bundle
         (kit.m.px(30.), kit.m.small)
     };
     let rest_bg = Color::srgba(1.0, 1.0, 1.0, 0.04);
-    let hot_bg = Color::srgba(0.12, 0.24, 0.32, 0.78);
-    let rest_rim = tokens::BORDER.with_alpha(0.65);
+    let hot_bg = kit.look().close_hot;
+    let pulse = kit.look().pulse[3];
+    let rest_rim = kit.look().border.with_alpha(0.65);
     let face = commands
         .spawn((
             Role::Button,
@@ -238,14 +243,10 @@ pub fn sheet_close_button(commands: &mut Commands, kit: Kit, action: impl Bundle
             crate::feel::Feel::tinting_to(rest_bg, hot_bg),
             crate::feel::FeelBorder {
                 rest: rest_rim,
-                hot: tokens::ACCENT.with_alpha(0.72),
-                press: tokens::ACCENT,
+                hot: kit.look().accent.with_alpha(0.72),
+                press: kit.look().accent,
             },
-            crate::feel::ClickPulse::subtle(
-                Color::srgba(0.22, 0.52, 0.64, 0.92),
-                Color::srgb(0.74, 0.96, 1.0),
-                Color::srgba(0.30, 0.82, 0.90, 0.48),
-            ),
+            crate::feel::ClickPulse::subtle(pulse[0], pulse[1], pulse[2]),
             Pickable::IGNORE,
         ))
         .id();
@@ -253,7 +254,7 @@ pub fn sheet_close_button(commands: &mut Commands, kit: Kit, action: impl Bundle
         .spawn((
             Text::new("\u{f00d}"),
             icon_tf(kit.fonts, glyph_size),
-            TextColor(tokens::INK.with_alpha(0.86)),
+            TextColor(kit.look().ink.with_alpha(0.86)),
             Pickable::IGNORE,
         ))
         .id();
@@ -493,9 +494,9 @@ pub fn sheet_box_fixed<C: Bundle>(
 
 fn spawn_sheet_badge(commands: &mut Commands, kit: Kit, glyph: char, accent: Color) -> Entity {
     use bevy::ui::{ColorStop, InterpolationColorSpace, LinearGradient};
-    let top_lit = crate::feel::blend(Color::srgba(0.14, 0.24, 0.34, 0.94), accent, 0.28);
-    let mid_core = crate::feel::blend(Color::srgba(0.06, 0.12, 0.19, 0.90), accent, 0.16);
-    let deep_base = crate::feel::blend(Color::srgba(0.03, 0.07, 0.12, 0.94), accent, 0.10);
+    let top_lit = crate::feel::blend(kit.look().badge[0], accent, 0.28);
+    let mid_core = crate::feel::blend(kit.look().badge[1], accent, 0.16);
+    let deep_base = crate::feel::blend(kit.look().badge[2], accent, 0.10);
     let badge = commands
         .spawn((
             Node {
@@ -573,7 +574,7 @@ fn spawn_sheet_head<C: Bundle>(
                 border: UiRect::bottom(px_fixed(1.0)),
                 ..default()
             },
-            BorderColor::all(tokens::BORDER),
+            BorderColor::all(kit.look().border),
             Pickable::IGNORE,
         ))
         .id();
@@ -593,7 +594,7 @@ fn spawn_sheet_head<C: Bundle>(
     if let Some(custom_lead) = header.lead {
         commands.entity(lead).add_child(custom_lead);
     } else if let Some((glyph, accent)) = header.icon {
-        let badge = spawn_sheet_badge(commands, kit, glyph, accent);
+        let badge = spawn_sheet_badge(commands, kit, glyph, accent.unwrap_or(kit.look().accent));
         commands.entity(lead).add_child(badge);
     }
     let titles = commands
@@ -613,7 +614,7 @@ fn spawn_sheet_head<C: Bundle>(
         .spawn((
             Text::new(header.title),
             tf_bold(kit.fonts, kit.m.head),
-            TextColor(tokens::INK),
+            TextColor(kit.look().ink),
             Pickable::IGNORE,
         ))
         .id();
@@ -623,8 +624,9 @@ fn spawn_sheet_head<C: Bundle>(
     commands.entity(titles).add_child(title);
     for (sub, ink) in header
         .subtitle
+        .map(|(text, ink)| (text, ink.unwrap_or(kit.look().muted)))
         .into_iter()
-        .chain(header.meta.map(|m| (m, tokens::MUTED)))
+        .chain(header.meta.map(|m| (m, kit.look().muted)))
     {
         let sub_node = commands
             .spawn((
@@ -882,8 +884,8 @@ fn sheet_box_parts<C: Bundle>(
                 ..default()
             },
             BackgroundColor(Color::NONE),
-            glass::ground(Density::Reading),
-            glass::rim(),
+            glass::ground_of(kit.look(), Density::Reading),
+            glass::rim_of(kit.look()),
         ))
         .id();
     if !phone {
@@ -951,6 +953,7 @@ fn sheet_box_parts<C: Bundle>(
         }
         Stand::Fixed => crate::scrollbars::band_stable(commands, scroller, phone),
     };
+    crate::scrollbars::keep_hour(commands, band, kit.m.hour);
     if stand != Stand::Fitted {
         commands.entity(band).entry::<Node>().and_modify(|mut n| {
             n.flex_grow = 1.0;
@@ -986,7 +989,7 @@ fn sheet_box_parts<C: Bundle>(
                 ..default()
             },
             BackgroundColor(FOOT_WASH),
-            BorderColor::all(tokens::BORDER),
+            BorderColor::all(kit.look().border),
             Pickable::IGNORE,
         ))
         .id();
@@ -1221,7 +1224,7 @@ pub fn dialog(
                 ..default()
             },
             BackgroundColor(Color::NONE),
-            glass::ground(Density::Reading),
+            glass::ground_of(kit.look(), Density::Reading),
             BorderColor::all(border),
             action,
         ))
@@ -1529,8 +1532,8 @@ pub fn popover(commands: &mut Commands, kit: Kit, lines: &[&str]) -> Entity {
                 ..default()
             },
             BackgroundColor(Color::NONE),
-            glass::ground(Density::Solid),
-            glass::rim(),
+            glass::ground_of(kit.look(), Density::Solid),
+            glass::rim_of(kit.look()),
             popover_shadow(),
             GlobalZIndex(tokens::z::POPOVER),
         ))
@@ -1544,7 +1547,11 @@ pub fn popover(commands: &mut Commands, kit: Kit, lines: &[&str]) -> Entity {
                 } else {
                     tf(kit.fonts, kit.m.small)
                 },
-                TextColor(if i == 0 { tokens::INK } else { tokens::MUTED }),
+                TextColor(if i == 0 {
+                    kit.look().ink
+                } else {
+                    kit.look().muted
+                }),
                 Pickable::IGNORE,
             ))
             .id();
@@ -1588,8 +1595,8 @@ pub fn menu<'a, B: Bundle>(
                 ..default()
             },
             BackgroundColor(Color::NONE),
-            glass::ground(Density::Solid),
-            glass::rim(),
+            glass::ground_of(kit.look(), Density::Solid),
+            glass::rim_of(kit.look()),
             popover_shadow(),
             GlobalZIndex(tokens::z::POPOVER),
         ))
@@ -1605,7 +1612,7 @@ pub fn menu<'a, B: Bundle>(
                         margin: UiRect::axes(kit.m.px(6.0), kit.m.px(4.0)),
                         ..default()
                     },
-                    BackgroundColor(tokens::BORDER),
+                    BackgroundColor(kit.look().border),
                     Pickable::IGNORE,
                 ))
                 .id();
@@ -1625,14 +1632,14 @@ pub fn menu<'a, B: Bundle>(
                 },
                 BackgroundColor(Color::NONE),
                 UiTransform::default(),
-                crate::feel::Feel::tinting_to(Color::NONE, tokens::SELECTED),
+                crate::feel::Feel::tinting_to(Color::NONE, kit.look().selected),
                 item.action,
             ))
             .id();
         let ink = if item.destructive {
             tokens::DANGER
         } else {
-            tokens::INK
+            kit.look().ink
         };
         let lead = commands
             .spawn((
@@ -1651,7 +1658,7 @@ pub fn menu<'a, B: Bundle>(
                 TextColor(if item.destructive {
                     tokens::DANGER
                 } else {
-                    tokens::ACCENT
+                    kit.look().accent
                 }),
                 Pickable::IGNORE,
             ))
@@ -1665,7 +1672,7 @@ pub fn menu<'a, B: Bundle>(
                     .spawn((
                         Text::new("\u{f00c}"),
                         icon_tf(kit.fonts, kit.m.small),
-                        TextColor(tokens::ACCENT),
+                        TextColor(kit.look().accent),
                         Pickable::IGNORE,
                     ))
                     .id();
@@ -1714,11 +1721,11 @@ pub fn drawer(
         .spawn((
             Text::new(if open { "\u{f078}" } else { "\u{f054}" }),
             icon_tf(kit.fonts, kit.m.small * 0.8),
-            TextColor(tokens::MUTED),
+            TextColor(kit.look().muted),
             Pickable::IGNORE,
         ))
         .id();
-    let words = label(commands, kit, text, kit.m.text, tokens::INK);
+    let words = label(commands, kit, text, kit.m.text, kit.look().ink);
     commands.entity(head).add_children(&[chevron, words]);
     commands.entity(column).add_child(head);
     if open {
@@ -1747,17 +1754,18 @@ pub fn toast(commands: &mut Commands, kit: Kit, text: &str, action: Option<Entit
                 border_radius: BorderRadius::all(px_fixed(RADIUS_CONTROL)),
                 ..default()
             },
-            BackgroundColor(tokens::OPAQUE.with_alpha(0.90)),
+            BackgroundColor(kit.look().opaque.with_alpha(0.90)),
             BackgroundGradient::from(LinearGradient::to_bottom(vec![
-                Color::srgba(0.16, 0.20, 0.26, 0.94).into(),
-                tokens::OPAQUE.with_alpha(0.90).into(),
+                kit.look().toast.into(),
+                kit.look().opaque.with_alpha(0.90).into(),
             ])),
-            BorderColor::all(tokens::BORDER),
+            BorderColor::all(kit.look().border),
             popover_shadow(),
             super::sheen::Sheen,
+            super::look::Kept(kit.m.hour),
             crate::feel::Feel {
                 warmth: 0.35,
-                ..crate::feel::Feel::new(tokens::OPAQUE.with_alpha(0.90))
+                ..crate::feel::Feel::new(kit.look().opaque.with_alpha(0.90))
             },
         ))
         .id();
@@ -1765,7 +1773,7 @@ pub fn toast(commands: &mut Commands, kit: Kit, text: &str, action: Option<Entit
         .spawn((
             Text::new(text),
             tf(kit.fonts, kit.m.small),
-            TextColor(tokens::INK),
+            TextColor(kit.look().ink),
             TextLayout::new(Justify::Left, bevy::text::LineBreak::WordOrCharacter),
             Node {
                 flex_shrink: 1.0,
@@ -1804,7 +1812,7 @@ pub fn notice_card(
     actions: Option<Entity>,
 ) -> Entity {
     let accent = head.accent;
-    let base = tokens::OPAQUE.with_alpha(0.90);
+    let base = kit.look().opaque.with_alpha(0.90);
     let surface = commands
         .spawn((
             Role::Toast,
@@ -1827,6 +1835,7 @@ pub fn notice_card(
             BorderColor::all(accent.with_alpha(0.55)),
             popover_shadow(),
             super::sheen::Sheen,
+            super::look::Kept(kit.m.hour),
             crate::feel::Feel {
                 warmth: 0.35,
                 ..crate::feel::Feel::new(base)
@@ -1888,7 +1897,7 @@ fn notice_title(commands: &mut Commands, kit: Kit, head: &NoticeHead) -> Entity 
         .spawn((
             Text::new(title),
             tf_bold(kit.fonts, kit.m.small),
-            TextColor(tokens::INK),
+            TextColor(kit.look().ink),
             TextLayout::no_wrap(),
             Pickable::IGNORE,
         ))
@@ -1908,7 +1917,7 @@ fn notice_title(commands: &mut Commands, kit: Kit, head: &NoticeHead) -> Entity 
                 children![(
                     Text::new(count.to_string()),
                     tf_bold(kit.fonts, kit.m.small * 0.9),
-                    TextColor(tokens::INK),
+                    TextColor(kit.look().ink),
                     Pickable::IGNORE,
                 )],
             ))
@@ -1931,7 +1940,7 @@ fn notice_cross(commands: &mut Commands, kit: Kit, action: impl Bundle) -> Entit
                 ..default()
             },
             BackgroundColor(Color::NONE),
-            crate::feel::Feel::rising_to(Color::NONE, tokens::HOVER),
+            crate::feel::Feel::rising_to(Color::NONE, kit.look().hover),
             Pickable::IGNORE,
         ))
         .id();
@@ -1939,7 +1948,7 @@ fn notice_cross(commands: &mut Commands, kit: Kit, action: impl Bundle) -> Entit
         .spawn((
             Text::new("\u{f00d}"),
             icon_tf(kit.fonts, kit.m.small * 0.85),
-            TextColor(tokens::MUTED),
+            TextColor(kit.look().muted),
             Pickable::IGNORE,
         ))
         .id();
@@ -2088,13 +2097,13 @@ pub fn row(
                     ..default()
                 },
                 BorderColor::all(match storage {
-                    Storage::Device => tokens::BORDER,
-                    Storage::Account => tokens::ACCENT,
+                    Storage::Device => kit.look().border,
+                    Storage::Account => kit.look().accent,
                 }),
                 Pickable::IGNORE,
             ))
             .id();
-        let words = label(commands, kit, said, kit.m.small, tokens::MUTED);
+        let words = label(commands, kit, said, kit.m.small, kit.look().muted);
         commands.entity(chip).add_child(words);
         if phone {
             commands.entity(name).add_child(chip);
@@ -2150,7 +2159,7 @@ pub fn list_row(
         .spawn((
             Text::new(title),
             tf_bold(kit.fonts, kit.m.text),
-            TextColor(tokens::INK),
+            TextColor(kit.look().ink),
             TextLayout::new(
                 bevy::text::Justify::Left,
                 bevy::text::LineBreak::WordBoundary,
@@ -2162,7 +2171,7 @@ pub fn list_row(
         .spawn((
             Text::new(meta),
             tf(kit.fonts, kit.m.small),
-            TextColor(tokens::MUTED),
+            TextColor(kit.look().muted),
             TextLayout::new(
                 bevy::text::Justify::Left,
                 bevy::text::LineBreak::WordBoundary,
@@ -2234,7 +2243,7 @@ pub fn tile(commands: &mut Commands, kit: Kit, look: &TileLook, actions: &[Entit
                 ..default()
             },
             BackgroundColor(tokens::PANEL),
-            BorderColor::all(tokens::BORDER),
+            BorderColor::all(kit.look().border),
             elevation_card(),
         ))
         .id();
@@ -2282,7 +2291,7 @@ pub fn tile(commands: &mut Commands, kit: Kit, look: &TileLook, actions: &[Entit
         .spawn((
             Text::new(look.name),
             tf_bold(kit.fonts, kit.m.text),
-            TextColor(tokens::INK),
+            TextColor(kit.look().ink),
             Pickable::IGNORE,
         ))
         .id();

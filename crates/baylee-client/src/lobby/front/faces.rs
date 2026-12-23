@@ -15,7 +15,7 @@ use super::keys;
 use crate::shellkit::controls::{self, Kit, Live, Weight};
 use crate::shellkit::metrics::px_fixed;
 use crate::shellkit::role::Role;
-use crate::shellkit::{surfaces, tokens};
+use crate::shellkit::{surfaces, tokens::dusk as tokens};
 
 /// The lobby's own field metrics, read off the kit's (the text step and
 /// the size class): the fields are the lobby's editor, sized by the shell.
@@ -28,6 +28,7 @@ pub(crate) fn field_metrics(kit: Kit) -> Metrics {
         tap: kit.m.control,
         pad: kit.m.pad,
         gap: kit.m.gap,
+        hour: kit.m.hour,
     }
 }
 
@@ -399,7 +400,7 @@ fn glyph_button(
                 press: tokens::ACCENT,
             },
             crate::ambience::FeelShadow,
-            crate::ambience::ClickPulse::secondary(),
+            crate::ambience::ClickPulse::secondary(kit.look()),
             super::super::hint::HoverHint(hint.to_string()),
         ))
         .id();
@@ -742,7 +743,8 @@ pub(in crate::lobby) fn primary_submit_button(
     action: impl Bundle,
 ) -> Entity {
     let dead = matches!(live, Live::No(_));
-    let ink = if dead { tokens::DISABLED } else { tokens::INK };
+    let look = kit.m.hour.look();
+    let ink = if dead { look.disabled } else { look.ink };
     let button = controls::wide_button(commands, kit, text, Weight::Primary, live, keys, action);
     let icon_font = crate::hud::icon_tf(kit.fonts, kit.m.small * 0.96);
     commands
@@ -786,7 +788,7 @@ pub(in crate::lobby) fn primary_submit_button(
                         if let Some(mut feel) = face.get_mut::<crate::ambience::Feel>() {
                             feel.lift = 0.0;
                         }
-                        face.insert(crate::ambience::ClickPulse::primary());
+                        face.insert(crate::ambience::ClickPulse::primary(look));
                     }
                 }
             });

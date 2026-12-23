@@ -4,6 +4,7 @@ use super::clicks::sign_out;
 use super::press::Cx;
 #[allow(clippy::wildcard_imports)] // the lobby's own vocabulary
 use super::*;
+use crate::shellkit::tokens;
 
 /// The signed-in screen: decks and tables, side by side or stacked.
 #[allow(clippy::too_many_lines, clippy::too_many_arguments)] // the screen's inputs, passed down in order
@@ -92,7 +93,7 @@ pub(super) fn table(
                     padding: UiRect::axes(px(metrics.pad), px(metrics.pad * 0.5)),
                     ..default()
                 },
-                BackgroundColor(palette::PANEL_LIT),
+                BackgroundColor(tokens::CONTROL),
                 BoxShadow::new(
                     Color::srgba(0.0, 0.0, 0.0, 0.34),
                     Val::Px(0.0),
@@ -139,7 +140,7 @@ pub(super) fn table(
                     padding: UiRect::axes(px(metrics.pad), px(metrics.pad * 0.5)),
                     ..default()
                 },
-                BackgroundColor(palette::PANEL_LIT),
+                BackgroundColor(tokens::CONTROL),
                 BoxShadow::new(
                     Color::srgba(0.0, 0.0, 0.0, 0.34),
                     Val::Px(0.0),
@@ -154,7 +155,7 @@ pub(super) fn table(
             .spawn((
                 Text::new(Phrase::GuestNotice.text(lang)),
                 tf(fonts, metrics.small),
-                TextColor(palette::MUTED),
+                TextColor(tokens::MUTED),
                 Pickable::IGNORE,
             ))
             .id();

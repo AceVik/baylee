@@ -174,7 +174,7 @@ fn template_tile(
                 press: tokens::PRIMARY_EDGE,
             },
             crate::ambience::FeelShadow,
-            crate::ambience::ClickPulse::secondary(),
+            crate::ambience::ClickPulse::secondary(&crate::shellkit::look::TAVERN),
         ))
         .id();
     tile_inside(

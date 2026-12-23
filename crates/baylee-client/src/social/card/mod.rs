@@ -69,7 +69,7 @@ const PAD: f32 = tokens::SPACE[3];
 
 /// What the disc is set in: the card's ground (the solid `glass`) where
 /// the disc stands, a third of the way down it.
-const GROUND_MID: Color = Color::srgb(0.049, 0.087, 0.141);
+const GROUND_MID: Color = Color::srgb(0.128, 0.091, 0.058);
 
 /// Who a card is about, and how it hangs.
 #[derive(Clone, Debug, PartialEq, Eq)]

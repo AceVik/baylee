@@ -319,7 +319,7 @@ fn band(
         .id();
     for (i, (mark, label, value)) in entries.into_iter().enumerate() {
         let ink = match (primary, i) {
-            (true, 0) => tokens::ACCENT,
+            (true, 0) => tokens::READY,
             (true, 2) => tokens::GOLD,
             _ => tokens::INK,
         };

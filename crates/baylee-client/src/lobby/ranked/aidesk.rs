@@ -83,7 +83,7 @@ pub(super) fn opponents(commands: &mut Commands, parent: Entity, kit: Kit, chose
                 hot: tokens::ACCENT.with_alpha(0.85),
                 press: tokens::ACCENT.with_alpha(0.55),
             },
-            ClickPulse::secondary(),
+            ClickPulse::secondary(&crate::shellkit::look::TAVERN),
             HoverHint(tooltip),
             Press::Ranked(Action::Opponents(next_choice)),
             Stop::new(ORDER.name, "opponents"),

@@ -3,9 +3,10 @@
 
 use super::card::status_text;
 use super::{Asked, MoveTo, Shown, UpdateButton, UpdateNotice, UpdatePlace, UpdatePrefs, words};
-use crate::hud::{UiFonts, palette, tf};
+use crate::hud::{UiFonts, tf};
 use crate::lobby::{self, Metrics};
 use crate::settings::ClientSettings;
+use crate::shellkit::tokens;
 use baylee_client_core::i18n::{Lang, Phrase};
 use bevy::prelude::*;
 use bevy::ui::{percent, px};
@@ -27,7 +28,7 @@ pub(super) fn small_line(
                 ..default()
             },
             tf(fonts, metrics.small),
-            TextColor(palette::MUTED),
+            TextColor(tokens::MUTED),
             Pickable::IGNORE,
         ))
         .id()
@@ -118,7 +119,7 @@ pub(super) fn our_button(
         metrics,
         label,
         lobby::Press::Shared(lobby::SharedPress::PickerNothing),
-        palette::PANEL,
+        tokens::PANEL,
         true,
     );
     commands.entity(id).remove::<lobby::Press>().insert(action);
@@ -236,7 +237,7 @@ pub(crate) fn controls(
         .spawn((
             Text::new(""),
             tf(fonts, metrics.small),
-            TextColor(palette::MUTED),
+            TextColor(tokens::MUTED),
             Readout::Status,
             Pickable::IGNORE,
         ))
@@ -282,12 +283,12 @@ fn switch_line(
                 (
                     Text::new(label.text(lang)),
                     tf(fonts, metrics.text),
-                    TextColor(palette::INK),
+                    TextColor(tokens::INK),
                 ),
                 (
                     Text::new(why.text(lang)),
                     tf(fonts, metrics.small),
-                    TextColor(palette::MUTED),
+                    TextColor(tokens::MUTED),
                 )
             ],
         ))

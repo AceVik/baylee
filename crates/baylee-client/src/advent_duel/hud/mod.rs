@@ -181,7 +181,7 @@ fn sync_hud(
 
     let kit = Kit {
         fonts: &fonts,
-        m: metrics,
+        m: metrics.at_dusk(),
         language: lang,
     };
 

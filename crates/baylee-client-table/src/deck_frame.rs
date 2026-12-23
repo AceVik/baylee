@@ -198,7 +198,7 @@ pub fn animate_deck_frames(
 /// its title names, which the frame wears too (`deck_frame.wesl`).
 pub fn rank_tier_ink(tier: u8) -> Color {
     match tier {
-        0 => crate::shellkit::tokens::MUTED,
+        0 => crate::shellkit::tokens::dusk::MUTED,
         1 => Color::srgb(0.88, 0.53, 0.37),  // Copper
         2 => Color::srgb(0.68, 0.72, 0.78),  // Iron
         3 => Color::srgb(0.80, 0.60, 0.36),  // Bronze

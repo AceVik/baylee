@@ -4,8 +4,9 @@ use super::bits::{Page, chair, clipped, column, disc, label, notice, row};
 use super::desk::Ask;
 use super::pack::NAME;
 use super::page::notices;
-use crate::hud::{glyph, palette};
+use crate::hud::glyph;
 use crate::lobby::{decks::shortened, orders};
+use crate::shellkit::tokens;
 use crate::shellkit::{
     controls::{self, Live, Weight},
     px_fixed,
@@ -30,9 +31,9 @@ pub(super) fn draw(c: &mut Commands, panel: Entity, page: Page, table: &DraftTab
         super::bits::mark(c, head, page, glyph::LOCK, kit.m.text);
     }
     let name = shortened(&table.room.name, NAME);
-    label(c, head, page, &name, kit.m.head, palette::INK);
+    label(c, head, page, &name, kit.m.head, tokens::INK);
     if let Some(packs) = packs(page, table) {
-        label(c, head, page, &packs, kit.m.small, palette::MUTED);
+        label(c, head, page, &packs, kit.m.small, tokens::MUTED);
     }
     super::bits::grow(c, head);
     if table.host {
@@ -81,11 +82,11 @@ pub(super) fn draw(c: &mut Commands, panel: Entity, page: Page, table: &DraftTab
             foot,
             page,
             page.say(Phrase::DraftHouseFills),
-            palette::MUTED,
+            tokens::MUTED,
         );
     }
     if !table.host {
-        notice(c, foot, page, page.say(Phrase::DraftWaiting), palette::INK);
+        notice(c, foot, page, page.say(Phrase::DraftWaiting), tokens::INK);
     }
     // Opens the list of friends, where each has "Invite to my table".
     if page.state.draft_takes_friends().is_some() {
@@ -167,8 +168,8 @@ fn chip(c: &mut Commands, parent: Entity, page: Page, table: &DraftTable, seat: 
                 overflow: Overflow::clip(),
                 ..default()
             },
-            BackgroundColor(palette::PANEL_LIT),
-            BorderColor::all(if own { palette::ACCENT } else { Color::NONE }),
+            BackgroundColor(tokens::CONTROL),
+            BorderColor::all(if own { tokens::ACCENT } else { Color::NONE }),
             Pickable::IGNORE,
         ))
         .id();
@@ -181,7 +182,7 @@ fn chip(c: &mut Commands, parent: Entity, page: Page, table: &DraftTable, seat: 
             page,
             &chair(&table.room, seat),
             kit.m.text,
-            palette::INK,
+            tokens::INK,
         );
         if seat == 0 {
             label(
@@ -190,7 +191,7 @@ fn chip(c: &mut Commands, parent: Entity, page: Page, table: &DraftTable, seat: 
                 page,
                 page.say(Phrase::DraftHost),
                 kit.m.small,
-                palette::MUTED,
+                tokens::MUTED,
             );
         }
     } else {
@@ -200,7 +201,7 @@ fn chip(c: &mut Commands, parent: Entity, page: Page, table: &DraftTable, seat: 
             page,
             page.say(Phrase::DraftChairOpen),
             kit.m.text,
-            palette::MUTED,
+            tokens::MUTED,
         );
     }
 }

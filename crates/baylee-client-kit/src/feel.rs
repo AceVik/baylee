@@ -20,6 +20,7 @@ use bevy::ui::UiTransform;
 
 use crate::elevation::set_control_shadow;
 use crate::focus::Stop;
+use crate::look::Look;
 use crate::motion::ReduceMotion;
 
 /// How quickly a pointer highlight fades after leaving a button.
@@ -204,11 +205,12 @@ pub struct ClickPulse {
 impl ClickPulse {
     /// Stationary luminous click pulse for a primary action button.
     #[must_use]
-    pub const fn primary() -> Self {
+    pub const fn primary(look: &Look) -> Self {
+        let [flash_bg, flash_border, halo] = look.pulse[0];
         Self {
-            flash_bg: Color::srgb(0.24, 0.56, 0.78),
-            flash_border: Color::srgb(0.76, 0.95, 1.0),
-            halo: Color::srgba(0.38, 0.84, 0.98, 0.52),
+            flash_bg,
+            flash_border,
+            halo,
             keep_elevation: true,
             energy: 0.0,
             was_pressed: false,
@@ -217,11 +219,12 @@ impl ClickPulse {
 
     /// Stationary luminous click pulse for a secondary glass/control button.
     #[must_use]
-    pub const fn secondary() -> Self {
+    pub const fn secondary(look: &Look) -> Self {
+        let [flash_bg, flash_border, halo] = look.pulse[1];
         Self {
-            flash_bg: Color::srgba(0.16, 0.30, 0.42, 0.94),
-            flash_border: Color::srgb(0.62, 0.90, 0.96),
-            halo: Color::srgba(0.34, 0.78, 0.86, 0.42),
+            flash_bg,
+            flash_border,
+            halo,
             keep_elevation: true,
             energy: 0.0,
             was_pressed: false,
@@ -256,11 +259,12 @@ impl ClickPulse {
 
     /// Stationary luminous click pulse for a transparent ghost button.
     #[must_use]
-    pub const fn ghost() -> Self {
+    pub const fn ghost(look: &Look) -> Self {
+        let [flash_bg, flash_border, halo] = look.pulse[2];
         Self {
-            flash_bg: Color::srgba(0.18, 0.34, 0.44, 0.72),
-            flash_border: Color::srgba(0.58, 0.88, 0.96, 0.85),
-            halo: Color::srgba(0.34, 0.78, 0.88, 0.36),
+            flash_bg,
+            flash_border,
+            halo,
             keep_elevation: false,
             energy: 0.0,
             was_pressed: false,
@@ -270,8 +274,8 @@ impl ClickPulse {
     /// Stationary luminous click pulse derived from a custom button accent
     /// colour (e.g., community pills, donation card, utility buttons).
     #[must_use]
-    pub fn accent(accent: Color, keep_elevation: bool) -> Self {
-        let flash_bg = blend(Color::srgba(0.10, 0.17, 0.24, 0.94), accent, 0.42);
+    pub fn accent(look: &Look, accent: Color, keep_elevation: bool) -> Self {
+        let flash_bg = blend(look.badge[0], accent, 0.42);
         let flash_border = lighter(accent, 0.38).with_alpha(0.98);
         let halo = accent.with_alpha(0.46);
         Self {

@@ -52,7 +52,13 @@ pub(super) fn icon_button(
             BorderColor::all(tokens::BORDER),
         ))
         .id();
-    controls::attach_live_feel(commands, face, tokens::CONTROL, controls::Weight::Secondary);
+    controls::attach_live_feel(
+        commands,
+        kit.look(),
+        face,
+        tokens::CONTROL,
+        controls::Weight::Secondary,
+    );
     commands.entity(face).add_child(mark);
     controls::hit(commands, kit, face, action)
 }

@@ -761,6 +761,7 @@ fn draw_all(
     commands.entity(body).add_children(&[list, track, pill]);
     let rim = commands
         .spawn(crate::chatglass::layer(
+            crate::shellkit::look::Hour::Dusk,
             crate::chatglass::Glass::Panel,
             px(STRIP_R),
         ))

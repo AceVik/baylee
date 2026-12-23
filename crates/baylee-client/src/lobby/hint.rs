@@ -7,7 +7,7 @@
 
 #[allow(clippy::wildcard_imports)] // the lobby's own vocabulary
 use super::*;
-
+use crate::shellkit::tokens;
 pub(crate) use baylee_client_kit::hint::HoverHint;
 
 mod touch;
@@ -435,10 +435,10 @@ pub(super) fn hint_panel(
                 };
                 transform.translation = Val2::px(0.0, dy);
                 transform.scale = Vec2::splat(0.94 + 0.06 * ease);
-                bg.0 = palette::PANEL_LIT.with_alpha(palette::PANEL_LIT.alpha() * ease);
-                *border = BorderColor::all(palette::DOCK_EDGE.with_alpha(0.55 * ease));
+                bg.0 = tokens::CONTROL.with_alpha(tokens::CONTROL.alpha() * ease);
+                *border = BorderColor::all(tokens::BORDER.with_alpha(0.55 * ease));
                 for mut tc in &mut word_colors {
-                    tc.0 = palette::INK.with_alpha(ease);
+                    tc.0 = tokens::INK.with_alpha(ease);
                 }
             }
         }
@@ -565,10 +565,10 @@ pub(super) fn hint_panel(
                 scale: Vec2::splat(0.95),
                 ..default()
             },
-            BackgroundColor(palette::PANEL_LIT.with_alpha(0.96)),
-            BorderColor::all(palette::DOCK_EDGE.with_alpha(0.55)),
+            BackgroundColor(tokens::CONTROL.with_alpha(0.96)),
+            BorderColor::all(tokens::BORDER.with_alpha(0.55)),
             soft_shadow(),
-            GlobalZIndex(crate::shellkit::tokens::z::TOOLTIP),
+            GlobalZIndex(tokens::z::TOOLTIP),
             // A hint must never eat the click meant for what is under it.
             Pickable::IGNORE,
         ))
@@ -581,7 +581,7 @@ pub(super) fn hint_panel(
             HintPanelWords,
             Text::new(text),
             tf(fonts, finger.map_or(metrics.small, |p| p.font)),
-            TextColor(palette::INK),
+            TextColor(tokens::INK),
             Pickable::IGNORE,
         ))
         .id();

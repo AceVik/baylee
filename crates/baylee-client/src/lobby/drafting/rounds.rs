@@ -5,6 +5,7 @@ use super::pack::PLAYER;
 use super::page::{head, notices};
 use crate::hud::palette;
 use crate::lobby::{decks::shortened, orders};
+use crate::shellkit::tokens;
 use crate::shellkit::{
     Role,
     controls::{Live, Weight},
@@ -32,7 +33,7 @@ pub(super) fn building(
             page,
             page.say(Phrase::DraftBuildTitle),
             kit.m.head,
-            palette::INK,
+            tokens::INK,
         );
     });
     notices(c, panel, page);
@@ -56,7 +57,7 @@ pub(super) fn building(
         panel,
         page,
         &Phrase::DraftLocked.text_count(page.lang(), waiting),
-        palette::INK,
+        tokens::INK,
     );
     deck(c, panel, page, view);
 }
@@ -116,7 +117,7 @@ pub(super) fn draw(
         Phrase::DraftRoundOf.fill(lang, &[&table.round.to_string(), &table.rounds.to_string()])
     };
     head(c, panel, page, |c, line| {
-        label(c, line, page, &title, kit.m.head, palette::INK);
+        label(c, line, page, &title, kit.m.head, tokens::INK);
     });
     notices(c, panel, page);
     ran_out(c, panel, page);
@@ -142,7 +143,7 @@ pub(super) fn draw(
             page,
             page.say(Phrase::DraftLegend),
             kit.m.small,
-            palette::MUTED,
+            tokens::MUTED,
         );
     } else if !board.missing && !page.state.draft.line_down() {
         let waiting = crate::shellkit::states::skeleton(c, kit, 3);
@@ -195,7 +196,7 @@ fn next(c: &mut Commands, panel: Entity, page: Page, table: &DraftTable) {
             None,
         )
     };
-    label(c, line, page, &said, page.kit.m.text, palette::INK);
+    label(c, line, page, &said, page.kit.m.text, tokens::INK);
     if let Some(press) = press {
         let live = if desk.line_down() {
             Live::No(page.say(Phrase::DraftNoConnection))
@@ -298,7 +299,7 @@ fn standings(
             record: page.say(Phrase::DraftRecord).to_owned(),
             rounds: heads
                 .into_iter()
-                .map(|head| (head, palette::MUTED))
+                .map(|head| (head, tokens::MUTED))
                 .collect(),
             head: true,
             own: false,
@@ -312,12 +313,12 @@ fn standings(
             .map(|played| {
                 let name = chair(&table.room, played.opponent);
                 let (phrase, ink) = match played.result {
-                    MatchResult::Won => (Phrase::DraftWon, palette::INK),
-                    MatchResult::Lost if played.away => (Phrase::DraftLostAway, palette::MUTED),
-                    MatchResult::Lost => (Phrase::DraftLost, palette::MUTED),
-                    MatchResult::Drawn => (Phrase::DraftDrawn, palette::INK),
-                    MatchResult::Running => (Phrase::DraftPlaying, palette::ACCENT),
-                    _ => (Phrase::DraftVersus, palette::MUTED),
+                    MatchResult::Won => (Phrase::DraftWon, tokens::INK),
+                    MatchResult::Lost if played.away => (Phrase::DraftLostAway, tokens::MUTED),
+                    MatchResult::Lost => (Phrase::DraftLost, tokens::MUTED),
+                    MatchResult::Drawn => (Phrase::DraftDrawn, tokens::INK),
+                    MatchResult::Running => (Phrase::DraftPlaying, tokens::ACCENT),
+                    _ => (Phrase::DraftVersus, tokens::MUTED),
                 };
                 (phrase.fill(page.lang(), &[&name]), ink)
             })
@@ -357,9 +358,9 @@ struct Cells {
 fn line(c: &mut Commands, grid: Entity, page: Page, cells: &Cells) {
     let kit = page.kit;
     let ink = if cells.head {
-        palette::MUTED
+        tokens::MUTED
     } else {
-        palette::INK
+        tokens::INK
     };
     let size = if cells.head { kit.m.small } else { kit.m.text };
     let line = c
@@ -375,7 +376,7 @@ fn line(c: &mut Commands, grid: Entity, page: Page, cells: &Cells) {
                 ..default()
             },
             BackgroundColor(if cells.own {
-                palette::SELECTION
+                tokens::SELECTION
             } else {
                 Color::NONE
             }),

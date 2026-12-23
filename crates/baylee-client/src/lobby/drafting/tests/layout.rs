@@ -409,7 +409,7 @@ fn the_chosen_card_has_a_ring_round_it() {
         .world_mut()
         .query_filtered::<(Entity, &BorderColor), With<Ring>>();
     let (ring, color) = rings.single(bench.app.world()).expect("one ring");
-    assert_eq!(*color, BorderColor::all(crate::hud::palette::ACCENT));
+    assert_eq!(*color, BorderColor::all(crate::shellkit::tokens::ACCENT));
     let drawn = bench.rect(ring);
     assert!((drawn.min - (card.min - 3.)).abs().max_element() <= 1.);
     assert!((drawn.max - (card.max + 3.)).abs().max_element() <= 1.);

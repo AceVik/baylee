@@ -347,7 +347,7 @@ fn challenges(
                 accent: if kind == api::Kind::Daily {
                     tokens::GOLD
                 } else {
-                    tokens::ACCENT
+                    tokens::READY
                 },
             },
         );

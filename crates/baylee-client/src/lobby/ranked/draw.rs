@@ -429,7 +429,7 @@ fn spawn_refresh_icon_button(commands: &mut Commands, kit: Kit) -> Entity {
                 press: tokens::ACCENT.with_alpha(0.55),
             },
             FeelShadow,
-            ClickPulse::secondary(),
+            ClickPulse::secondary(&crate::shellkit::look::TAVERN),
             Sheen,
             HoverHint(Phrase::Refresh.text(lang).to_owned()),
             Press::Ranked(Action::Refresh),
@@ -1272,7 +1272,7 @@ fn pager_btn(
                 hot: tokens::ACCENT.with_alpha(0.75),
                 press: tokens::ACCENT.with_alpha(0.45),
             },
-            ClickPulse::secondary(),
+            ClickPulse::secondary(&crate::shellkit::look::TAVERN),
         ));
         orders::item(commands, button, &ORDER, "pager", *order_idx);
         *order_idx += 1;

@@ -167,7 +167,8 @@ fn sync(
             shellkit::Viewport::desktop(win_w, win_h),
             settings.text_size,
             hud_scale,
-        ),
+        )
+        .at_dusk(),
     };
     draw::draw(
         &mut commands,

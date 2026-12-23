@@ -81,7 +81,8 @@ pub fn kit_for_hud(fonts: &crate::hud::UiFonts, lang: Lang) -> Kit<'_> {
         m: crate::shellkit::ShellMetrics::of(
             crate::shellkit::Viewport::desktop(1280.0, 720.0),
             crate::shellkit::TextSize::default(),
-        ),
+        )
+        .at_dusk(),
         language: lang,
     }
 }

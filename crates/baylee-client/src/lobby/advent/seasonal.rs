@@ -6,7 +6,7 @@ use super::{
     draw::{ORDER, inline_icon_size, label, row_line_height},
 };
 use crate::{
-    shellkit::{Frame, controls::Kit, focus::Stop, px_fixed, surfaces, tokens},
+    shellkit::{Frame, controls::Kit, focus::Stop, px_fixed, surfaces, tokens::dusk as tokens},
     ui_button::UiButton,
 };
 use baylee_client_core::Phrase;

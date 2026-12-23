@@ -171,7 +171,7 @@ fn deck_face(commands: &mut Commands, chair: Chair, mine: bool) -> Entity {
         ))
         .id();
     if mine {
-        controls::attach_live_feel(commands, face, ground, Weight::Secondary);
+        controls::attach_live_feel(commands, kit.look(), face, ground, Weight::Secondary);
     }
     face
 }
@@ -586,7 +586,7 @@ pub(super) fn summary(
             marks,
             kit,
             crate::hud::glyph::CHECK,
-            tokens::ACCENT,
+            tokens::READY,
         );
     }
     let deck_line = if mine {

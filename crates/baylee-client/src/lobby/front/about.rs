@@ -54,7 +54,7 @@ pub(crate) fn about(
         commands,
         kit,
         kit.m.px(760.0),
-        tokens::PRIMARY_EDGE.with_alpha(0.45),
+        kit.look().primary_edge.with_alpha(0.45),
         Press::Shared(SharedPress::PickerNothing),
     );
     commands
@@ -112,6 +112,7 @@ pub(crate) fn about(
         .add_children(&[legal_sec, source_sec, third_party_sec]);
 
     let text_band = crate::lobby::scrollbars::band_when_needed(commands, scroller, phone);
+    crate::lobby::scrollbars::keep_hour(commands, text_band, kit.m.hour);
     let version_foot = build_version_footer(commands, kit);
 
     commands
@@ -143,7 +144,7 @@ fn section_card(commands: &mut Commands, kit: Kit, glyph: char, title: &str) -> 
                 ..default()
             },
             BackgroundColor(Color::srgba(0.028, 0.052, 0.088, 0.56)),
-            BorderColor::all(tokens::BORDER.with_alpha(0.78)),
+            BorderColor::all(kit.look().border.with_alpha(0.78)),
             Pickable::IGNORE,
         ))
         .id();
@@ -158,7 +159,7 @@ fn section_card(commands: &mut Commands, kit: Kit, glyph: char, title: &str) -> 
                 border: UiRect::bottom(px_fixed(1.0)),
                 ..default()
             },
-            BorderColor::all(tokens::BORDER.with_alpha(0.55)),
+            BorderColor::all(kit.look().border.with_alpha(0.55)),
             Pickable::IGNORE,
         ))
         .id();
@@ -166,7 +167,7 @@ fn section_card(commands: &mut Commands, kit: Kit, glyph: char, title: &str) -> 
         .spawn((
             Text::new(glyph.to_string()),
             crate::hud::icon_tf(kit.fonts, kit.m.small * 0.96),
-            TextColor(tokens::ACCENT),
+            TextColor(kit.look().accent),
             Pickable::IGNORE,
         ))
         .id();
@@ -174,7 +175,7 @@ fn section_card(commands: &mut Commands, kit: Kit, glyph: char, title: &str) -> 
         .spawn((
             Text::new(title),
             crate::hud::tf_bold(kit.fonts, surfaces::whole_pixels(kit.m.text * 1.04)),
-            TextColor(tokens::INK),
+            TextColor(kit.look().ink),
             bevy::ui::LayoutConfig {
                 use_rounding: false,
             },
@@ -443,7 +444,7 @@ fn spawn_third_party_entry(
                 border: UiRect::top(px_fixed(if top_divider { 1.0 } else { 0.0 })),
                 ..default()
             },
-            BorderColor::all(tokens::BORDER.with_alpha(0.38)),
+            BorderColor::all(kit.look().border.with_alpha(0.38)),
             Pickable::IGNORE,
         ))
         .id();
@@ -477,7 +478,7 @@ fn spawn_third_party_entry(
         .spawn((
             Text::new(entry.icon.to_string()),
             crate::hud::icon_tf(kit.fonts, kit.m.small * 0.86),
-            TextColor(tokens::ACCENT.with_alpha(0.90)),
+            TextColor(kit.look().accent.with_alpha(0.90)),
             Pickable::IGNORE,
         ))
         .id();
@@ -485,7 +486,7 @@ fn spawn_third_party_entry(
         .spawn((
             Text::new(entry.heading),
             crate::hud::tf_bold(kit.fonts, surfaces::whole_pixels(kit.m.small * 1.04)),
-            TextColor(tokens::INK),
+            TextColor(kit.look().ink),
             bevy::ui::LayoutConfig {
                 use_rounding: false,
             },
@@ -543,7 +544,7 @@ fn build_version_footer(commands: &mut Commands, kit: Kit) -> Entity {
                 ..default()
             },
             BackgroundColor(Color::srgba(0.015, 0.030, 0.055, 0.45)),
-            BorderColor::all(tokens::BORDER.with_alpha(0.75)),
+            BorderColor::all(kit.look().border.with_alpha(0.75)),
             Pickable::IGNORE,
         ))
         .id();
@@ -551,7 +552,7 @@ fn build_version_footer(commands: &mut Commands, kit: Kit) -> Entity {
         .spawn((
             Text::new(super::door::VERSION_TAG_GLYPH.to_string()),
             crate::hud::icon_tf(kit.fonts, kit.m.small * 0.82),
-            TextColor(tokens::ACCENT.with_alpha(0.85)),
+            TextColor(kit.look().accent.with_alpha(0.85)),
             Pickable::IGNORE,
         ))
         .id();
@@ -559,7 +560,7 @@ fn build_version_footer(commands: &mut Commands, kit: Kit) -> Entity {
         .spawn((
             Text::new(full_build_line()),
             crate::hud::tf(kit.fonts, surfaces::whole_pixels(kit.m.small * 0.94)),
-            TextColor(tokens::MUTED),
+            TextColor(kit.look().muted),
             TextLayout::justify(Justify::Center),
             bevy::ui::LayoutConfig {
                 use_rounding: false,

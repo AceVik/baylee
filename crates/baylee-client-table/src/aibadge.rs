@@ -30,13 +30,13 @@ pub const fn glyph(kind: AiKind) -> char {
     }
 }
 
-/// The ink a kind's badge wears: the house the interface's own accent, a
+/// The ink a kind's badge wears: the house a clear teal, a
 /// language model a quiet violet, Baylee AI the candle's gold, an unknown
 /// kind muted. Each passes on the shell's panel ground.
 #[must_use]
 pub fn ink(kind: AiKind) -> Color {
     match Mark::of(kind) {
-        Mark::House => tokens::ACCENT,
+        Mark::House => tokens::READY,
         Mark::Model => MODEL_INK,
         Mark::Net => tokens::GOLD,
         Mark::Other => tokens::MUTED,

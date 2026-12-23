@@ -1,8 +1,9 @@
 //! Collection navigation around the common reward surface.
 use super::{
     Action, Body, Book, Kit, MODAL_KEY, ORDER, Phrase, Root, Scroller, SheetHeader, SheetSurface,
-    Stop, Weight, api, label, surfaces, tokens,
+    Stop, Weight, api, label, surfaces,
 };
+use crate::shellkit::tokens::dusk as tokens;
 use crate::{hud::glyph, reward};
 use bevy::prelude::*;
 

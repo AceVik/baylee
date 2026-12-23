@@ -9,7 +9,7 @@ use super::{
     TOAST_BORDER, TOAST_GAP, ToastActions, ToastPlacement, ToastScroll, UpdateToast, bar_height,
     fill_width, meter, stats_text,
 };
-use crate::hud::{UiFonts, icon_tf, palette, tf, tf_bold};
+use crate::hud::{UiFonts, icon_tf, tf, tf_bold};
 use crate::shellkit::controls::{self, Kit, Weight};
 use crate::shellkit::role::Role;
 use crate::shellkit::{px_fixed, tokens};
@@ -199,7 +199,7 @@ fn meter_part(
             TextColor(if stage == Fetch::Paused {
                 tokens::GOLD
             } else {
-                tokens::ACCENT
+                tokens::READY
             }),
             TextLayout::new(Justify::Right, LineBreak::NoWrap),
             Pickable::IGNORE,
@@ -231,13 +231,13 @@ fn meter_part(
             BackgroundColor(if stage == Fetch::Paused {
                 tokens::GOLD
             } else {
-                tokens::ACCENT
+                tokens::READY
             }),
             BoxShadow(vec![ShadowStyle {
                 color: if stage == Fetch::Paused {
                     tokens::GOLD
                 } else {
-                    tokens::ACCENT
+                    tokens::READY
                 }
                 .with_alpha(0.45),
                 x_offset: px_fixed(0.0),
@@ -888,7 +888,7 @@ fn action_button(commands: &mut Commands, kit: Kit, action: Action) -> Entity {
             .entity(face)
             .insert(crate::shellkit::surfaces::elevation_control());
     }
-    controls::attach_live_feel(commands, face, ground, action.weight);
+    controls::attach_live_feel(commands, kit.look(), face, ground, action.weight);
     let icon = commands
         .spawn((
             Text::new(glyph.to_string()),
@@ -1091,7 +1091,7 @@ pub(super) fn spawn_card(
         scroll_row(commands, body, graph);
     }
     for text in &look.lines {
-        let said = line(commands, kit, text.clone(), palette::MUTED);
+        let said = line(commands, kit, text.clone(), tokens::MUTED);
         scroll_row(commands, body, said);
     }
     for fold in &look.folds {
