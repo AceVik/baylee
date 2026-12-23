@@ -1,5 +1,6 @@
-"""Test gradients on public faces. Only the synthetic fixture takes an optimizer step."""
+"""Test gradients on public faces. Optional H1 updates live only in memory."""
 import copy
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -118,22 +119,27 @@ class CardStageGradients(unittest.TestCase):
 
 @unittest.skipUnless(os.getenv("BAYLEE_CARD_GRADIENT_DIR"), "requires a trusted local catalog fixture")
 class FrozenCardGradients(unittest.TestCase):
-    def test_training_gradients_match_rust_face_coverage(self):
+    def trusted_fixture(self, require_faces=False):
         torch.set_num_threads(1)
         torch.manual_seed(41)
         directory = Path(os.environ["BAYLEE_CARD_GRADIENT_DIR"])
         checkpoint = Path(os.environ["BAYLEE_DECK_FROZEN_ROOT"]) / "net.pt"
         report_path = directory / "h1-split.json"
         label_path = directory / "current-labels.json"
-        self.assertEqual(file_digest(report_path), os.environ["BAYLEE_CARD_SPLIT_SHA256"])
-        self.assertEqual(file_digest(label_path), os.environ["BAYLEE_CARD_LABELS_SHA256"])
-        report = json.loads(report_path.read_bytes())
-        labels = json.loads(label_path.read_bytes())
+        report_bytes, label_bytes = report_path.read_bytes(), label_path.read_bytes()
+        self.assertEqual(hashlib.sha256(report_bytes).hexdigest(), os.environ["BAYLEE_CARD_SPLIT_SHA256"])
+        labels_sha256 = hashlib.sha256(label_bytes).hexdigest()
+        self.assertEqual(labels_sha256, os.environ["BAYLEE_CARD_LABELS_SHA256"])
+        report, labels = json.loads(report_bytes), json.loads(label_bytes)
+        del report_bytes, label_bytes
         split = report["card_stage_coverage"]
+        if require_faces:
+            self.assertEqual(split["labels_sha256"], labels_sha256)
         self.assertEqual(labels["catalog_sha256"], report["catalog_sha256"])
         # Authenticate the checkpoint independently before invoking the PyTorch loader.
         trusted = os.environ["BAYLEE_DECK_FROZEN_SHA256"]
         self.assertEqual(file_digest(checkpoint), trusted)
+        self.addCleanup(lambda: self.assertEqual(file_digest(checkpoint), trusted))
         source, player, _ = load_export_checkpoint(checkpoint)
         self.assertEqual((source["model_version"], source["encoder_version"]), (5, 11))
         old = player.rules
@@ -157,6 +163,10 @@ class FrozenCardGradients(unittest.TestCase):
         self.assertFalse(expected & forbidden)
         self.assertEqual(expected | forbidden, set(report["new_tags"]))
         allowed = torch.tensor([tag in expected for tag in tags])
+        return rules, probes, targets, train, allowed, new, split
+
+    def test_training_gradients_match_rust_face_coverage(self):
+        rules, probes, targets, train, allowed, new, _ = self.trusted_fixture()
         initial = rules.symbol.weight.detach().clone()
 
         def backward(size):
@@ -191,7 +201,98 @@ class FrozenCardGradients(unittest.TestCase):
         large = backward(512)
         torch.testing.assert_close(small, large, rtol=2e-5, atol=1e-6)
         torch.testing.assert_close(rules.symbol.weight, initial, rtol=0, atol=0)
-        self.assertEqual(file_digest(checkpoint), trusted)
-        print(f"{len(train)} training faces, {len(expected)} new symbols reached, "
-              f"{len(forbidden)} excluded, max symbol gradient difference "
+        print(f"{len(train)} training faces, {int(allowed.sum())} new symbols reached, "
+              f"{int((new & ~allowed).sum())} excluded, max symbol gradient difference "
               f"{float((small[1] - large[1]).abs().max()):.8g}", flush=True)
+
+    @unittest.skipUnless(os.getenv("BAYLEE_CARD_STEP_CHECK") == "1", "opt-in in-memory H1 step")
+    def test_one_h1_step_matches_rust_face_coverage(self):
+        rules, probes, targets, train, allowed, _, split = self.trusted_fixture(require_faces=True)
+        validation = targets.validation
+        symbol = rules.symbol.weight
+        initial = symbol.detach().clone()
+        self.assertTrue(allowed.any())
+
+        def face_mask(key):
+            ids = split[key]
+            self.assertIsInstance(ids, list)
+            self.assertTrue(all(type(i) is int and 0 <= i < len(validation) for i in ids))
+            self.assertEqual(len(ids), len(set(ids)))
+            mask = torch.zeros_like(validation)
+            mask[ids] = True
+            return mask
+
+        eligible = face_mask("train_tag_faces")
+        held = face_mask("validation_only_tag_faces")
+        self.assertFalse(held[train].any())
+        self.assertEqual(int(eligible[train].sum()), split["train"]["any_new_tag"]["roots"])
+        self.assertEqual(int((eligible | held)[validation].sum()), split["validation"]["any_new_tag"]["roots"])
+
+        @torch.no_grad()
+        def embeddings():
+            # Use identical batches in label order for every comparison.
+            result = []
+            for ids in targets.node.split(512):
+                rules.clear()
+                try:
+                    table = rules.encode_active([torch.stack((ids, torch.zeros_like(ids)), dim=1)])
+                    positions = rules._remap[ids]
+                    self.assertFalse((positions == 0).any())
+                    result.append(table[positions])
+                finally:
+                    rules.clear()
+            faces = torch.cat(result)
+            self.assertEqual(faces.dtype, torch.float32)
+            self.assertTrue(torch.isfinite(faces).all())
+            return faces
+
+        def update(heads, steps, joint=False):
+            symbol.requires_grad_(joint)
+            params = list(heads.parameters()) + ([symbol] if joint else [])
+            optimizer = torch.optim.AdamW(params, lr=1e-3, weight_decay=0.0)
+            for _ in range(steps):
+                optimizer.zero_grad(set_to_none=True)
+                value = 0.0
+                for rows in train.split(512):
+                    loss = partial_loss(rules, heads, targets, rows, train)
+                    loss.backward()
+                    value += float(loss.detach())
+                if joint:
+                    self.assertEqual(int(symbol.grad[~allowed].count_nonzero()), 0)
+                norm = torch.nn.utils.clip_grad_norm_(params, 1.0, error_if_nonfinite=True)
+                optimizer.step()
+            optimizer.zero_grad(set_to_none=True)
+            return value, float(norm)
+
+        before = embeddings()
+        update(probes, 2)
+        control = copy.deepcopy(probes)
+        control_loss, control_norm = update(control, 1)
+        self.assertTrue(torch.equal(symbol, initial))
+        self.assertTrue(torch.equal(embeddings().view(torch.int32), before.view(torch.int32)))
+        joint_loss, joint_norm = update(probes, 1, joint=True)
+        self.assertAlmostEqual(control_loss, joint_loss, places=6)
+        changed = (symbol.detach() != initial).any(dim=1)
+        self.assertTrue(torch.isfinite(symbol).all())
+        self.assertTrue(torch.equal(changed, allowed), f"symbol mismatch: {int((changed ^ allowed).sum())}")
+        after = embeddings()
+        moved = (after.view(torch.int32) != before.view(torch.int32)).any(dim=1)
+        self.assertFalse((moved & ~eligible).any())
+        self.assertTrue(moved[train].any())
+
+        # Compare the fixed branches only after both steps. No validation
+        # targets contribute to the updates or determine which branch runs.
+        @torch.no_grad()
+        def held_loss(heads, faces):
+            rows = validation.nonzero().flatten()
+            value = sum(heads.losses(faces[rows], targets, rows).values())
+            self.assertTrue(torch.isfinite(value))
+            return float(value)
+
+        print(f"H1 step: {int(changed.sum())}/{int(allowed.sum())} symbols, train faces {int(moved[train].sum())}/"
+              f"{int(eligible[train].sum())}, validation faces {int(moved[validation].sum())}/"
+              f"{int(eligible[validation].sum())}, unchanged outside {int((~eligible).sum())}, "
+              f"held-only {int((held & ~eligible).sum())}, overlap {int((held & eligible).sum())}, control moved 0, "
+              f"pre-step loss {joint_loss:.8g}, gradient norms control/joint {control_norm:.8g}/{joint_norm:.8g}, "
+              f"validation loss control/joint {held_loss(control, before):.8g}/{held_loss(probes, after):.8g}, "
+              f"max embedding shift {float((after - before).abs().max()):.8g}", flush=True)

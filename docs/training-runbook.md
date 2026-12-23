@@ -1644,9 +1644,9 @@ from the policy. Its synthetic example compares full-catalog gradients
 with sums over smaller active subtrees, including a subtree shared by
 training and held-out cards. A second synthetic test compares the joint
 loss, probe and symbol gradients, global clipping norm and weights after
-one AdamW step, starting from identical warmed-up probes. Only the
-synthetic fixture takes optimizer steps. An optional test uses the frozen
-checkpoint above. Generate `card_structure.json` and `current-labels.json`
+one AdamW step, starting from identical warmed-up probes. An optional
+test uses the frozen checkpoint above. Generate `card_structure.json`
+and `current-labels.json`
 with `card_structure4 --out` and `--labels` on the same build. Save the
 JSON from `card_structure4 --check-model ROOT/graphs --card-stage-labels
 DIR/current-labels.json` as `DIR/h1-split.json`. Check the comparison
@@ -1666,12 +1666,25 @@ values in memory. The same randomly initialized probes read the
 training faces twice, in groups of 128 and 512. The test compares
 the total loss and all symbol and probe gradients across both passes.
 Each loss is weighted by its share of training examples with the
-corresponding target. Every
-new operator reachable from training faces must get a finite nonzero
+corresponding target. Every new operator reachable from training faces
+must get a finite nonzero
 gradient. Known operators and those absent from training must receive
 zero in every batch. No optimizer runs and no weights are saved. The
 second pass can reuse cached rule subtrees, so the two times are a
 diagnostic and cannot establish a speedup. Keep validation cards held out.
+
+For the separate single-step diagnostic, regenerate the comparison in
+a fresh fixture directory with the two face masks and verify the
+digests as above. Set `BAYLEE_CARD_STEP_CHECK=1` in addition to those
+variables and select just
+`test_card_stage_gradients.FrozenCardGradients.test_one_h1_step_matches_rust_face_coverage`.
+This test takes two probe warm-up steps and compares a probe-only update
+with a joint update of probes and new symbols. Both use fresh AdamW
+state, a learning rate of 0.001, zero weight decay and one global
+gradient clip at 1 per step. Each step uses the full training split in
+groups of 512. The test checks the unchanged faces bit for bit in the
+same batch order. It reads validation losses only after both updates,
+saves no model and does not evaluate play.
 
 ### Reading and continuing a trial
 
