@@ -29,13 +29,17 @@ fn lobby_tables() -> Router<Shared> {
 }
 
 /// Every socket a player opens but the Adventure's, which its own routes hold.
-fn player_sockets() -> Router<Shared> {
-    Router::new()
-        .route("/social/ws", get(social::socket::social_ws))
+fn player_sockets(state: &Shared) -> Router<Shared> {
+    use crate::connection::{LISTENER, SEAT, SOCIAL, players};
+    let places = &state.player_sockets;
+    let seat = Router::new().route("/games/{id}/ws", get(game_ws));
+    let social = Router::new().route("/social/ws", get(social::socket::social_ws));
+    let listeners = Router::new()
         .route("/lobby/ws", get(lobby_ws))
-        .route("/games/{id}/ws", get(game_ws))
-        .route("/games/{id}/watch", get(watch_ws))
-        .route_layer(axum::middleware::from_fn(crate::connection::keep_pace))
+        .route("/games/{id}/watch", get(watch_ws));
+    players(places, SEAT, seat)
+        .merge(players(places, SOCIAL, social))
+        .merge(players(places, LISTENER, listeners))
 }
 
 pub(super) fn build(state: &Shared) -> Router {
@@ -47,7 +51,7 @@ pub(super) fn build(state: &Shared) -> Router {
         .merge(report::direct::routes())
         .merge(routes::mana::routes())
         .merge(social::routes::routes())
-        .merge(player_sockets())
+        .merge(player_sockets(state))
         .merge(lobby_tables())
         .route("/lab/tables", post(crate::lab::create))
         .route("/lab/tables/{id}", get(crate::lab::status))
@@ -62,7 +66,7 @@ pub(super) fn build(state: &Shared) -> Router {
         )
         .route("/tower", get(tower::routes::available))
         .route("/tower/{run}/play", post(tower::routes::play))
-        .merge(crate::world::routes())
+        .merge(crate::world::routes(state))
         .route("/lobby/seats", get(list_seats))
         .route("/lobby/stats", get(lobby_stats))
         // Replays (`docs/protocol.md` §"Replays"): the games an account sat

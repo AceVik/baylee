@@ -6,7 +6,9 @@
 //! engine: a spectator has nothing to say to a game. The gateway's count of
 //! open watch sockets is the number the listing and the seats are told.
 
-use super::seat_socket::{MAX_SEAT_FRAME, engine_ready, refuse_seat, table_protocol};
+use super::seat_socket::{
+    MAX_SEAT_FRAME, PLAYER_READ_BUFFER, engine_ready, refuse_seat, table_protocol,
+};
 use crate::{
     ErrorBody, Json, LobbyState, Message, Path, Query, RecvError, Shared, State, StatusCode,
     TICKET_REFUSED, WebSocket, WebSocketUpgrade, WsParams, err, lobby, seatrate, spend_ticket, v1,
@@ -61,10 +63,10 @@ pub(crate) fn may_watch(
 /// clock, and may leave at any time. A frame the spectator sends is dropped,
 /// and one over 64 KiB ends the connection. More than 512 frames at once, or
 /// 240 a second after that, close the socket with 1008 and `too many frames`,
-/// frames of every kind counted; its bytes are read as a seat's are
-/// (`/games/{id}/ws`). An account
-/// holding 32 sockets is refused `429` until one closes. The socket watches its
-/// session: the moment it is signed out, revoked or banned, or it lapses, the
+/// frames of every kind counted; its bytes are read at 16 KiB a second at
+/// most, 256 KiB at once, for it has nothing to say. An account holding 32
+/// sockets, or an address holding 256 of players', is refused `429` until one
+/// closes. The socket watches its session: the moment it is signed out, revoked or banned, or it lapses, the
 /// socket closes with a refusal (close code 4000, `docs/protocol.md`
 /// §"Refusals"), and with a close frame without a code when the game ends.
 /// Baylee Central being away ends nothing.
@@ -139,6 +141,7 @@ pub(crate) async fn watch_ws(
     Ok(ws
         .max_message_size(MAX_SEAT_FRAME)
         .max_frame_size(MAX_SEAT_FRAME)
+        .read_buffer_size(PLAYER_READ_BUFFER)
         .on_upgrade(move |socket| async move {
             let _place = place;
             run_watch_socket(state, id, watcher, revoked, live, socket).await;
@@ -210,7 +213,7 @@ pub(crate) async fn run_watch_socket(
     tracing::info!(game_id, "spectator socket opened");
     let mut allowance =
         seatrate::Allowance::new(std::time::Instant::now(), seatrate::RATE, seatrate::BURST);
-    let mut over = None;
+    let mut over = false;
     loop {
         tokio::select! {
             biased;
@@ -220,7 +223,7 @@ pub(crate) async fn run_watch_socket(
                 // A spectator answers nothing: whatever it sends is dropped.
                 Some(Ok(_)) if allowance.admit(std::time::Instant::now()) => {}
                 Some(Ok(_)) => {
-                    over = Some(super::seat_socket::too_many_frames());
+                    over = true;
                     break;
                 }
                 Some(Err(_)) | None => break,
@@ -262,11 +265,12 @@ pub(crate) async fn run_watch_socket(
             }
         }
     }
-    let _ = tokio::time::timeout(
-        std::time::Duration::from_secs(1),
-        socket.send(Message::Close(over.or_else(|| live.close_frame()))),
-    )
-    .await;
+    if over {
+        super::seat_socket::close_over_count(&mut socket).await;
+    } else {
+        let last = socket.send(Message::Close(live.close_frame()));
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(1), last).await;
+    }
     if let Some(account) = &watcher {
         state.social.watch_end(account, &game_id);
     }

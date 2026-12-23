@@ -1,18 +1,14 @@
 //! Existing ordinary engine attachment and routing.
 use super::{
-    Envelope, Incoming, LobbyState, Shared, Uuid, WebSocket, as_current_view, auth, end_game,
-    execution, hello_of, mpsc, next_envelope, outbox_of, refusal, run_job_socket, send,
+    Envelope, Incoming, LobbyState, Shared, Stranger, Uuid, WebSocket, as_current_view, auth,
+    end_game, execution, hello_of, mpsc, next_envelope, outbox_of, refusal, run_job_socket, send,
     send_queued, spectator_outbox_of, stop_engine, tower, v1,
 };
 
 #[allow(clippy::too_many_lines)] // the attach, in the order it happens
-pub(super) async fn run_engine_socket(
-    state: Shared,
-    mut socket: WebSocket,
-    place: Option<auth::Held>,
-) {
+pub(super) async fn run_engine_socket(state: Shared, mut socket: WebSocket, stranger: Stranger) {
     let hello = hello_of(&mut socket).await;
-    drop(place);
+    drop(stranger);
     let Some(v1::envelope::Msg::EngineHello(hello)) = hello else {
         return;
     };

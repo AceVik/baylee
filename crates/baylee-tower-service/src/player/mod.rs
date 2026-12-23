@@ -53,6 +53,8 @@ impl Players {
     }
 
     /// Only the native player endpoint. No browser CORS, operator routes or state override.
+    /// Listen with `baylee_metered::Accepting` and hand on its `Switch`, by which a
+    /// socket is read at its pace.
     pub fn router(self: Arc<Self>) -> axum::Router {
         http::router(self)
     }

@@ -11,6 +11,10 @@ pub struct DraftLobby {
     pub rooms: Vec<DraftRoom>,
     /// Present only for a seated player.
     pub current: Option<DraftTable>,
+    /// Whether this host takes the password of a [`DraftRequest`] and invites
+    /// to drafts. A host from before it does not say.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub doors: bool,
 }
 
 /// Public room listing, without a deal seed or the host's cube rows.
@@ -28,6 +32,9 @@ pub struct DraftRoom {
     /// sets.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub product: Option<DraftProduct>,
+    /// Whether joining needs a password or an invitation. Never the password.
+    #[serde(default)]
+    pub locked: bool,
 }
 
 /// What a table opens, for whoever might join it. A cube names nothing.
@@ -159,11 +166,23 @@ pub enum DraftRequest {
         seats: usize,
         /// Which cards to deal.
         source: DraftSource,
+        /// Empty leaves the table open. A gateway from before this field
+        /// refuses a command that has one, so it never opens a table its
+        /// host wanted locked.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        password: String,
     },
     /// Take a chair.
     Join {
         /// Room to join.
         id: String,
+        /// For a locked table.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        password: Option<String>,
+        /// An invitation of this player to this table, by its identifier. It
+        /// stands in for the password and is spent by joining.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        invite: Option<String>,
     },
     /// Deal, filling empty chairs with bots.
     Start {

@@ -121,6 +121,7 @@ pub(super) fn send(
         name,
         seats,
         source: DraftSource::Cube { cards },
+        password,
     }) = request
     else {
         return target.unreadable();
@@ -133,6 +134,7 @@ pub(super) fn send(
             name,
             seats,
             source: DraftSource::Cube { cards },
+            password,
         }));
     };
 
@@ -400,6 +402,7 @@ mod tests {
                 seats: 2,
                 players: vec!["Ada".to_owned(), "AI".to_owned()],
                 product: None,
+                locked: false,
             },
             view,
             host: true,

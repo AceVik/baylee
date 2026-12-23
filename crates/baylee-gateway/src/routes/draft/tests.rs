@@ -1,10 +1,11 @@
 use super::{
-    Draft, DraftSource, Failure, Host, Player, Pod, check_free,
+    Draft, DraftSource, Failure, Host, MAX_PODS, Player, Pod, check_free, check_space,
     matches::{AWAY, Opponent, Round},
 };
 use crate::{
     Lobby, LobbyState,
     blocks::{Block, Blocks},
+    social::{Social, invites::Invite},
 };
 use baylee_cards::draft::{DraftAction, DraftPhase};
 use baylee_core::preset::{HouseRules, SeatController};
@@ -438,4 +439,66 @@ fn a_player_at_the_table_plays_on_and_two_who_are_gone_both_lose() {
         assert_eq!((row.place, row.losses), (1, 1));
         assert!(row.matches[0].away);
     }
+}
+
+#[test]
+fn a_draft_that_ends_by_its_age_takes_its_invites_along() {
+    let (host, social) = (Host::default(), Social::new(true, 14));
+    let (waiting, mut playing) = (pod(4), pod(2));
+    ok(playing.start(0, 0));
+    let ids = [waiting.id.clone(), playing.id.clone()];
+    host.pods.lock().extend([waiting, playing]);
+    for id in &ids {
+        social.invites.lock().add(Invite {
+            id: id.clone(),
+            from: "private-Ada".into(),
+            from_person: baylee_protocol::social::Person {
+                tag: "#aa07".into(),
+                handle: "Ada#aa07".into(),
+                guest: false,
+            },
+            to: "private-Cy".into(),
+            game: id.clone(),
+            kind: baylee_protocol::social::InviteKind::Join,
+            draft: None,
+            table: baylee_protocol::social::TableBrief {
+                name: "Draft".into(),
+                seats: 4,
+                taken: 2,
+                state: "waiting".into(),
+                locked: false,
+            },
+            issued: std::time::Instant::now(),
+        });
+    }
+    let open = |id: &str| {
+        let now = std::time::Instant::now();
+        social.invites.lock().news(id, now).is_some()
+    };
+    host.expire(&social, 2 * 3600 - 1);
+    assert!(open(&ids[0]) && open(&ids[1]));
+    host.expire(&social, 2 * 3600);
+    assert!(
+        !open(&ids[0]) && open(&ids[1]),
+        "only the waiting one is old"
+    );
+    host.expire(&social, 12 * 3600);
+    assert!(!open(&ids[1]) && host.pods.lock().is_empty());
+}
+
+#[test]
+fn guests_open_no_more_than_half_of_the_drafts() {
+    let table = |guest| {
+        let mut table = pod(2);
+        table.guest = guest;
+        table
+    };
+    let mut pods: Vec<Pod> = (0..MAX_PODS / 2).map(|_| table(true)).collect();
+    assert!(check_space(&pods, "new", true).is_err());
+    assert!(check_space(&pods, "new", false).is_ok());
+    pods.pop();
+    assert!(check_space(&pods, "new", true).is_ok());
+    pods.extend((pods.len()..MAX_PODS).map(|_| table(false)));
+    assert!(check_space(&pods, "new", true).is_err());
+    assert!(check_space(&pods, "new", false).is_err());
 }

@@ -72,6 +72,7 @@ fn table(draft: &Draft) -> DraftLobby {
                 seats: 2,
                 players: vec!["Host".into(), "AI".into()],
                 product: None,
+                locked: false,
             },
             host: true,
             view: draft.view(0),
@@ -83,6 +84,7 @@ fn table(draft: &Draft) -> DraftLobby {
             waiting: false,
             done: false,
         }),
+        doors: true,
     }
 }
 

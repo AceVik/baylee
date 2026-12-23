@@ -321,9 +321,7 @@ pub(crate) async fn publish(state: &Shared) {
     push_presences(&state.social, presences);
     push_members(state, convs).await;
     let lapsed = state.social.invites.lock().sweep(Instant::now());
-    for (account, frame) in lapsed {
-        state.social.push(&account, &frame);
-    }
+    state.social.tell(lapsed);
 }
 
 fn push_presences(social: &Social, presences: Vec<(OnlineView, Presence)>) {

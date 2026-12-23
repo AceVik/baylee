@@ -585,9 +585,7 @@ pub(crate) async fn try_start(
         return Err(err(StatusCode::SERVICE_UNAVAILABLE, unavailable(reason)));
     }
     let tell = state.social.invites.lock().close_started(id);
-    for (to, frame) in tell {
-        state.social.push(&to, &frame);
-    }
+    state.social.tell(tell);
     Ok(true)
 }
 

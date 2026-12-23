@@ -97,6 +97,7 @@ impl Pod {
             seats: 8,
             players: vec!["Ben".into(), "Kira".into(), "Tomas".into()],
             product: None,
+            locked: false,
         }];
     }
 
@@ -152,6 +153,7 @@ impl Pod {
                 }
                 table
             }),
+            doors: true,
         })
     }
 }
@@ -181,6 +183,7 @@ impl Inner {
                 name,
                 seats,
                 source,
+                password,
             } => {
                 self.table = Some(Table {
                     room: DraftRoom {
@@ -189,6 +192,7 @@ impl Inner {
                         seats,
                         players: vec!["Ada".into()],
                         product: Some(product(&source)),
+                        locked: !password.is_empty(),
                     },
                     source,
                     host: true,
@@ -197,7 +201,7 @@ impl Inner {
                     rows: Vec::new(),
                 });
             }
-            DraftRequest::Join { id } => {
+            DraftRequest::Join { id, .. } => {
                 let room = self
                     .rooms
                     .iter()
@@ -356,7 +360,11 @@ pub(crate) fn stage(state: &mut LobbyState, scene: &str) -> bool {
         "timeout" => pod.time_out(),
         "guest" => {
             pod.invite("Dominaria");
-            return act(DraftRequest::Join { id: OTHER.into() });
+            return act(DraftRequest::Join {
+                id: OTHER.into(),
+                password: None,
+                invite: None,
+            });
         }
         "away" => {
             let mut inner = pod.inner();

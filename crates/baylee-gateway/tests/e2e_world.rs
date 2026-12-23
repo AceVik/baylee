@@ -241,14 +241,14 @@ async fn text_and_concatenated_commands_close_only_the_sending_socket() {
 }
 
 #[tokio::test]
-async fn a_players_link_is_read_at_the_pace_of_every_player_socket() {
+async fn a_players_link_is_read_at_its_pace_in_whatever_pieces_a_message_comes() {
     let w = World::new();
     let guest = w.guest();
     let mut realm = w.upgrade("realm", VERSION, &w.realm).await.unwrap();
     send(&mut realm, &RealmOut::Ready(true)).await;
     encounter::wait_for_status(&w, &guest, true).await;
     let player = w.upgrade("ws", VERSION, &guest).await.unwrap();
-    crate::e2e_frames::keeps_the_pace("Adventure", player).await;
+    crate::e2e_frames::keeps_the_pace("Adventure", player, crate::e2e_frames::WORLD).await;
 }
 
 #[tokio::test]

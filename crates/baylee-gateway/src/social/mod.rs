@@ -379,6 +379,13 @@ impl Social {
         }
     }
 
+    /// Pushes to each what a change of the invites says to them.
+    pub(crate) fn tell(&self, tell: invites::Tell) {
+        for (account, frame) in tell {
+            self.push(&account, &frame);
+        }
+    }
+
     /// Broadcasts a `Down::Global` frame to all connected social sockets
     /// except `sender_device`, and appends it to the in-memory global history.
     pub(crate) fn broadcast_global(&self, sender_device: &str, frame: &Down) {
@@ -545,9 +552,7 @@ impl Social {
             self.push(&account, &frame);
         }
         let lapsed = self.invites.lock().forget(accounts);
-        for (to, frame) in lapsed {
-            self.push(&to, &frame);
-        }
+        self.tell(lapsed);
         let mut watching = self.watching.lock();
         for account in accounts {
             watching.remove(account);

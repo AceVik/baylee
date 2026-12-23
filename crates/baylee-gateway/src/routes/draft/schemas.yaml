@@ -17,7 +17,15 @@ components:
             name: { type: string, description: Public room name truncated to 60 characters. }
             seats: { $ref: '#/components/schemas/DraftSeatCount' }
             source: { $ref: '#/components/schemas/DraftSource' }
-        Join: { $ref: '#/components/schemas/DraftRoomCommand' }
+            password: { type: string, description: Locks the table unless empty. A gateway from before it answers 400. }
+        Join:
+          type: object
+          additionalProperties: false
+          required: [id]
+          properties:
+            id: { type: string, format: uuid }
+            password: { type: [string, 'null'], description: For a locked table. }
+            invite: { type: [string, 'null'], description: An invite of the caller to this draft. It stands in for the password and is spent by joining. }
         Start: { $ref: '#/components/schemas/DraftRoomCommand' }
         Leave: { $ref: '#/components/schemas/DraftRoomCommand' }
         Act:
@@ -133,6 +141,7 @@ components:
           oneOf:
             - { $ref: '#/components/schemas/DraftTable' }
             - { type: 'null' }
+        doors: { type: boolean, description: 'Whether `Create` and `Join` take a password and `POST /social/invites/draft` invites here: true, and absent from a gateway before that.' }
     DraftRoom:
       type: object
       required: [id, name, seats, players]
@@ -147,6 +156,7 @@ components:
           maxItems: 8
           items: { type: string }
         product: { $ref: '#/components/schemas/DraftProduct' }
+        locked: { type: boolean, description: Whether joining needs a password or an invite. Absent from a gateway where every draft is open. }
     DraftProduct:
       description: What the table opens. A cube names no card. Absent from a gateway without /lobby/draft/sets.
       type: object

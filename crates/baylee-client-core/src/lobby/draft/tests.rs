@@ -19,6 +19,7 @@ fn snapshot(draft: &Draft, id: &str) -> DraftLobby {
                 seats: 2,
                 players: vec!["Me".into(), "Bot".into()],
                 product: None,
+                locked: false,
             },
             host: true,
             view: draft.view(0),

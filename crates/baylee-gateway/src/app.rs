@@ -18,11 +18,13 @@ pub(super) struct AppState {
     /// route here calls a function there and gets a plain struct back.
     pub(super) db: sea_orm::DatabaseConnection,
     /// Sockets open on `/agent/ws`, `/engine/ws` and `/seathost/ws` that
-    /// have said no hello yet, per address (`engine::hello_place`): whatever
+    /// have said no hello yet, per address (`connection::Stranger`): whatever
     /// they send is read before anything about them is known.
     pub(super) hellos: auth::Gauge,
     /// Open sockets, per account or seat token (`presence::socket_place`).
     pub(super) sockets: auth::Gauge,
+    /// The same, per address (`connection::players`).
+    pub(super) player_sockets: crate::connection::Places,
     /// Large request bodies on their way, per address (`whole_body`).
     pub(super) bodies: auth::Gauge,
     /// Spectators' tickets, per account: thirty a minute.
@@ -48,9 +50,8 @@ pub(super) struct AppState {
     /// rate no address reaches [`DEFAULT_GUEST_CAP`] before its first guests
     /// lapse, so none can shut the guest door by itself.
     pub(super) guest_limiter: auth::RateLimiter,
-    /// Tries of a locked room's password, per account and room: eight in
-    /// five minutes, on a budget of their own beside [`Self::limiter`].
-    pub(super) sign_in_limiter: auth::RateLimiter,
+    /// Wrong passwords at the doors of rooms and drafts.
+    pub(super) door: crate::door::Tries,
     pub(super) lobby: Mutex<Lobby>,
     pub(super) drafts: routes::draft::Host,
     pub(super) ranked: crate::ranked::Host,

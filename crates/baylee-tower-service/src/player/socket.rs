@@ -26,6 +26,9 @@ use uuid::Uuid;
 
 const HEARTBEAT: Duration = Duration::from_secs(15);
 const FLUSH: Duration = Duration::from_millis(300);
+/// How much is read from the network at once. What one read brings is taken in
+/// before the pace can hold it back, so it is little.
+const READ_BUFFER: usize = 8 << 10;
 
 #[cfg(test)]
 mod tests;
@@ -48,6 +51,7 @@ pub(super) async fn upgrade(
     upgrade
         .max_message_size(api::socket::MAX_CLIENT_BYTES)
         .max_frame_size(api::socket::MAX_CLIENT_BYTES)
+        .read_buffer_size(READ_BUFFER)
         .write_buffer_size(0)
         .max_write_buffer_size(api::socket::MAX_SERVER_BYTES + 1024)
         .on_upgrade(move |socket| serve(socket, players, token, identity, changed, lease))
