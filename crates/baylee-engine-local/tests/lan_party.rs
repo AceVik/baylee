@@ -18,6 +18,8 @@ use uuid::Uuid;
 
 /// Longer than anything here takes on a machine full of other work.
 const PATIENCE: Duration = Duration::from_secs(120);
+/// Longer than every wait of a whole evening that goes well.
+const EVENING: Duration = Duration::from_secs(300);
 
 /// `work`, which ends: a connection that is only kept alive is no answer.
 async fn soon<T>(what: &str, work: impl Future<Output = T>) -> T {
@@ -179,6 +181,12 @@ impl Seat {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_host_and_a_guest_play_over_the_network_with_this_engine() {
+    // Each wait below names itself. This one is for those that were forgotten.
+    let evening = tokio::time::timeout(EVENING, a_host_and_a_guest_play());
+    evening.await.expect("an evening with an end");
+}
+
+async fn a_host_and_a_guest_play() {
     let engine = env!("CARGO_BIN_EXE_baylee-engine-local");
     let (orders, input) = duplex(1 << 20);
     let (output, news) = duplex(1 << 20);

@@ -94,7 +94,8 @@ enum Happened {
     Pressed(Box<Press>),
     News(Option<FromParty>),
     Room(FromRoom),
-    Settled,
+    /// Time has passed that changes the page.
+    Due,
 }
 
 /// Stays until it is over, and leaves in good order.
@@ -154,14 +155,12 @@ async fn hear(host: &mut Option<Host>) -> Option<FromParty> {
 impl Stay {
     async fn run(&mut self, desk: &mut Desk) -> Result<Over, Left> {
         loop {
-            let settles = self.host.as_ref().and_then(Host::settles);
+            let due = self.host.as_ref().and_then(Host::due);
             let happened = tokio::select! {
                 press = desk.press() => Happened::Pressed(Box::new(press?)),
                 news = hear(&mut self.host) => Happened::News(news),
                 room = self.room.next() => Happened::Room(room),
-                () = sleep_until(settles.unwrap_or_else(Instant::now)), if settles.is_some() => {
-                    Happened::Settled
-                }
+                () = sleep_until(due.unwrap_or_else(Instant::now)), if due.is_some() => Happened::Due
             };
             let over = match happened {
                 Happened::Pressed(press) => {
@@ -178,7 +177,7 @@ impl Stay {
                 Happened::Room(FromRoom::Called(Err(Outside::Unknown))) => Some(Over::Removed),
                 Happened::Room(FromRoom::Called(Err(_))) => self.call_again(),
                 Happened::Room(FromRoom::Frame(frame)) => self.said(frame),
-                Happened::Settled => None,
+                Happened::Due => None,
             };
             if let Some(over) = over {
                 return Ok(over);
@@ -323,8 +322,9 @@ impl Stay {
     /// Whether somebody new has the name of somebody who is away. Only while the
     /// newcomer sits nowhere: afterwards the program would refuse it.
     fn question(&mut self) -> Option<Same> {
-        let (host, party) = (self.host.as_mut()?, self.party.as_ref()?);
+        let host = self.host.as_mut()?;
         host.came.retain(|_, (_, since)| since.elapsed() < NEW);
+        let party = self.party.as_ref()?;
         let sits = |person| {
             let mut chairs = party.tables.iter().flat_map(|table| &table.chairs);
             chairs.any(|chair| chair.sitter == Sitter::Person(person))
@@ -438,6 +438,13 @@ impl Host {
             heard,
             networks,
         });
+    }
+
+    /// When the page changes without anything being said: the network counts as gone, or
+    /// a newcomer is new no longer and their address is forgotten.
+    fn due(&self) -> Option<Instant> {
+        let known = self.came.values().map(|(_, since)| *since + NEW);
+        known.chain(self.settles()).min()
     }
 
     /// When the page has to say that the party is on no network, if that is ahead.

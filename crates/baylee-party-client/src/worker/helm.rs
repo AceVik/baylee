@@ -21,9 +21,13 @@ const GOODBYE: Duration = Duration::from_secs(3);
 
 /// How much news may wait. A record's pieces wait in the program then.
 const NEWS: usize = 64;
+/// How many orders may wait. Nobody gives that many while the program reads one.
+const ORDERS: usize = 64;
 
 pub(super) struct Helm {
-    orders: Box<dyn AsyncWrite + Send + Unpin>,
+    /// To a task that writes them. Waiting here for the program to read a large deck
+    /// would leave its news unread, and it might be waiting for just that.
+    orders: mpsc::Sender<Vec<u8>>,
     news: mpsc::Receiver<FromParty>,
     /// The program, ended with this at the latest.
     child: Option<Child>,
@@ -36,12 +40,19 @@ pub(super) fn program() -> io::Result<PathBuf> {
     Ok(std::env::current_exe()?.with_file_name(name))
 }
 
+/// A driven client keeps its party on this computer.
+const REACH: Reach = if cfg!(feature = "dev-control") {
+    Reach::Computer
+} else {
+    Reach::Network
+};
+
 pub(super) fn begin(party: &str, host: &str) -> Begin {
     Begin {
         versions: versions(),
         name: party.to_owned(),
         host: host.to_owned(),
-        reach: Reach::Network,
+        reach: REACH,
         port: baylee_party_wire::limits::PORT,
     }
 }
@@ -100,6 +111,14 @@ impl Helm {
                 }
             }
         });
+        let (ordered, mut waiting) = mpsc::channel::<Vec<u8>>(ORDERS);
+        tokio::spawn(async move {
+            while let Some(words) = waiting.recv().await {
+                if write(&mut orders, &words).await.is_err() {
+                    return;
+                }
+            }
+        });
         let inside = Inside {
             party,
             host: HostId::from_bytes(key),
@@ -107,7 +126,7 @@ impl Helm {
             pass,
         };
         let helm = Self {
-            orders: Box::new(orders),
+            orders: ordered,
             news,
             child,
             last: 0,
@@ -127,7 +146,7 @@ impl Helm {
             id: self.last,
             order,
         });
-        write(&mut self.orders, &words.ok()?).await.ok()?;
+        self.orders.send(words.ok()?).await.ok()?;
         Some(self.last)
     }
 

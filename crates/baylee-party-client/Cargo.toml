@@ -11,6 +11,9 @@ workspace = true
 [features]
 # Ready-made pages of every state, for whoever draws them. Never in a build that ships.
 test-support = []
+# A client that is driven by a test opens its party for this computer only: guests reach it
+# at 127.0.0.1, and no system asks anybody about the network. Never in a build that ships.
+dev-control = []
 
 [dependencies]
 baylee-core.workspace = true

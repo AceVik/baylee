@@ -105,7 +105,7 @@ async fn evening() -> Evening {
         records: Box::new(move |table, piece| kept.lock().unwrap().push((table, piece.to_vec()))),
     };
     let (host, address) = Lan::rehearsal(party, orders, news);
-    let address = tokio::task::spawn_blocking(move || address.recv());
+    let address = tokio::task::spawn_blocking(move || address.recv_timeout(PATIENCE));
     let mut evening = Evening {
         host,
         address: address.await.unwrap().unwrap(),
@@ -158,6 +158,13 @@ fn come_in(name: &str, code: &str) -> Press {
 }
 
 impl Evening {
+    /// The program stops by itself, and without a complaint.
+    async fn ends(self) {
+        drop(self.host);
+        let ended = tokio::time::timeout(PATIENCE, self.program).await;
+        ended.expect("a program that ends").unwrap().unwrap();
+    }
+
     async fn guest(&mut self, name: &str) -> Lan {
         let mut guest = Lan::knock(self.address.to_string());
         until(&mut guest, "an answer", |page| {
@@ -265,7 +272,10 @@ async fn two_pages_play_a_game_and_the_host_ends_the_evening() {
     let (seat, line) = seats.pop().unwrap();
     let Seat { line, events } = line;
     drop(line);
-    assert!(matches!(events.recv().unwrap(), SeatEvent::Closed));
+    assert!(matches!(
+        events.recv_timeout(PATIENCE).unwrap(),
+        SeatEvent::Closed
+    ));
     let line = connect(&seat);
     assert!(matches!(line.next().await, SeatEvent::Opened));
     assert!(line.line.send(b"over".to_vec()));
@@ -288,7 +298,7 @@ async fn two_pages_play_a_game_and_the_host_ends_the_evening() {
     }
     // Out of the party there is nobody left to call, and the table hears that too.
     assert!(matches!(connect(&seat).next().await, SeatEvent::Gone));
-    evening.program.await.unwrap().unwrap();
+    evening.ends().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -361,8 +371,7 @@ async fn a_guest_reads_what_was_wrong_and_comes_in_after_it() {
     })
     .await;
     // The host closes the page: the party ends with it.
-    drop(evening.host);
-    evening.program.await.unwrap().unwrap();
+    evening.ends().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

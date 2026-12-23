@@ -75,7 +75,8 @@ fn central_server_license_unshipped(steps: &mut Steps) {
 /// the hosting builds search with it, within each level's bound and the
 /// host's ([`foresight_mentions`]).
 ///
-/// The desktop client forwards `dev-control` to the table, MCP and Adventure.
+/// The desktop client forwards `dev-control` to the table, MCP, Adventure and the LAN
+/// party, which it keeps on this computer.
 /// The loopback harness, passive window input and the table's `test-support`
 /// must stay out of shipped builds.
 fn hook_mentions(graph: &[u8]) -> usize {
@@ -91,6 +92,7 @@ fn hook_mentions(graph: &[u8]) -> usize {
                 || l.contains("baylee-client-world feature \"dev-control\"")
                 || l.contains("baylee-client-table feature \"test-support\"")
                 || l.contains("baylee-party-client feature \"test-support\"")
+                || l.contains("baylee-party-client feature \"dev-control\"")
         })
         .count()
 }
