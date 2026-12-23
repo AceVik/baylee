@@ -35,8 +35,12 @@ pub mod aloe_alchemist;
 pub mod ambush_gigapede;
 #[path = "mh3/amphibian_downpour.rs"]
 pub mod amphibian_downpour;
+#[path = "big/ancient_cornucopia.rs"]
+pub mod ancient_cornucopia;
 #[path = "otc/angel_of_indemnity.rs"]
 pub mod angel_of_indemnity;
+#[path = "m3c/angelic_aberration.rs"]
+pub mod angelic_aberration;
 #[path = "otc/angelic_sell_sword.rs"]
 pub mod angelic_sell_sword;
 #[path = "otj/ankle_biter.rs"]
@@ -59,12 +63,16 @@ pub mod arena_of_glory;
 pub mod arid_archway;
 #[path = "otj/armored_armadillo.rs"]
 pub mod armored_armadillo;
+#[path = "mh3/ashling_flame_dancer.rs"]
+pub mod ashling_flame_dancer;
 #[path = "otj/at_knifepoint.rs"]
 pub mod at_knifepoint;
 #[path = "m3c/aurora_shifter.rs"]
 pub mod aurora_shifter;
 #[path = "otj/aven_interrupter.rs"]
 pub mod aven_interrupter;
+#[path = "m3c/azlask_the_swelling_scourge.rs"]
+pub mod azlask_the_swelling_scourge;
 #[path = "otc/back_in_town.rs"]
 pub mod back_in_town;
 #[path = "otj/badlands_revival.rs"]
@@ -85,6 +93,8 @@ pub mod bespoke_battlewagon;
 pub mod betrayal_at_the_vault;
 #[path = "otj/blacksnag_buzzard.rs"]
 pub mod blacksnag_buzzard;
+#[path = "m3c/blaster_hulk.rs"]
+pub mod blaster_hulk;
 #[path = "otj/blood_hustler.rs"]
 pub mod blood_hustler;
 #[path = "m3c/bloodbraid_challenger.rs"]
@@ -155,6 +165,8 @@ pub mod chittering_dispatcher;
 pub mod chthonian_nightmare;
 #[path = "otj/claim_jumper.rs"]
 pub mod claim_jumper;
+#[path = "mh3/collective_resistance.rs"]
+pub mod collective_resistance;
 #[path = "big/collector_s_cage.rs"]
 pub mod collector_s_cage;
 #[path = "mh3/colossal_dreadmask.rs"]
@@ -183,6 +195,8 @@ pub mod copycrook;
 pub mod corrupted_shapeshifter;
 #[path = "mh3/crabomination.rs"]
 pub mod crabomination;
+#[path = "otc/crackling_spellslinger.rs"]
+pub mod crackling_spellslinger;
 #[path = "mh3/cranial_ram.rs"]
 pub mod cranial_ram;
 #[path = "otj/creosote_heath.rs"]
@@ -207,6 +221,8 @@ pub mod deceptive_landscape;
 pub mod deepmuck_desperado;
 #[path = "otj/demonic_ruckus.rs"]
 pub mod demonic_ruckus;
+#[path = "mh3/depth_defiler.rs"]
+pub mod depth_defiler;
 #[path = "otj/desert_s_due.rs"]
 pub mod desert_s_due;
 #[path = "otj/desperate_bloodseeker.rs"]
@@ -229,6 +245,8 @@ pub mod dog_umbra;
 pub mod double_down;
 #[path = "mh3/dreadmobile.rs"]
 pub mod dreadmobile;
+#[path = "otc/dream_thief_s_bandana.rs"]
+pub mod dream_thief_s_bandana;
 #[path = "mh3/dreamdrinker_vampire.rs"]
 pub mod dreamdrinker_vampire;
 #[path = "mh3/dreamtide_whale.rs"]
@@ -241,6 +259,8 @@ pub mod drover_grizzly;
 pub mod drowner_of_truth;
 #[path = "mh3/drownyard_lurker.rs"]
 pub mod drownyard_lurker;
+#[path = "otj/duelist_of_the_mind.rs"]
+pub mod duelist_of_the_mind;
 #[path = "otc/dune_chanter.rs"]
 pub mod dune_chanter;
 #[path = "otj/dust_animus.rs"]
@@ -381,6 +401,8 @@ pub mod gold_rush;
 pub mod golden_tail_trainer;
 #[path = "otj/goldvein_hydra.rs"]
 pub mod goldvein_hydra;
+#[path = "otc/gonti_canny_acquisitor.rs"]
+pub mod gonti_canny_acquisitor;
 #[path = "mh3/gravedig.rs"]
 pub mod gravedig;
 #[path = "big/greed_s_gambit.rs"]
@@ -485,6 +507,8 @@ pub mod kami_of_jealous_thirst;
 pub mod kellan_joins_up;
 #[path = "otc/kirri_talented_sprout.rs"]
 pub mod kirri_talented_sprout;
+#[path = "mh3/kozilek_s_command.rs"]
+pub mod kozilek_s_command;
 #[path = "mh3/kozilek_s_unsealing.rs"]
 pub mod kozilek_s_unsealing;
 #[path = "otj/kraum_violent_cacophony.rs"]
@@ -579,6 +603,8 @@ pub mod muster_the_departed;
 pub mod mutated_cultist;
 #[path = "otj/mystical_tether.rs"]
 pub mod mystical_tether;
+#[path = "mh3/necrodominance.rs"]
+pub mod necrodominance;
 #[path = "otj/neutralize_the_guards.rs"]
 pub mod neutralize_the_guards;
 #[path = "big/nexus_of_becoming.rs"]
@@ -695,6 +721,8 @@ pub mod railway_brawler;
 pub mod rakdos_joins_up;
 #[path = "otj/rakish_crew.rs"]
 pub mod rakish_crew;
+#[path = "mh3/ral_and_the_implicit_maze.rs"]
+pub mod ral_and_the_implicit_maze;
 #[path = "otj/rattleback_apothecary.rs"]
 pub mod rattleback_apothecary;
 #[path = "otj/raucous_entertainer.rs"]
@@ -717,6 +745,8 @@ pub mod reckless_pyrosurfer;
 pub mod redrock_sentinel;
 #[path = "mh3/refurbished_familiar.rs"]
 pub mod refurbished_familiar;
+#[path = "otj/requisition_raid.rs"]
+pub mod requisition_raid;
 #[path = "otj/resilient_roadrunner.rs"]
 pub mod resilient_roadrunner;
 #[path = "mh3/retrofitted_transmogrant.rs"]
@@ -833,6 +863,8 @@ pub mod slickshot_show_off;
 pub mod slickshot_vault_buster;
 #[path = "mh3/smelted_chargebug.rs"]
 pub mod smelted_chargebug;
+#[path = "otc/smoldering_stagecoach.rs"]
+pub mod smoldering_stagecoach;
 #[path = "otj/smuggler_s_surprise.rs"]
 pub mod smuggler_s_surprise;
 #[path = "mh3/snapping_voidcraw.rs"]
@@ -911,6 +943,8 @@ pub mod take_the_fall;
 pub mod talon_gates_of_madara;
 #[path = "mh3/tamiyo_inquisitive_student.rs"]
 pub mod tamiyo_inquisitive_student;
+#[path = "m3c/tarmogoyf_nest.rs"]
+pub mod tarmogoyf_nest;
 #[path = "big/tarnation_vista.rs"]
 pub mod tarnation_vista;
 #[path = "mh3/temperamental_oozewagg.rs"]

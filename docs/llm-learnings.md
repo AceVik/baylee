@@ -9788,3 +9788,22 @@ their Oracle text, and what they needed from the engine.
 - **A remembered player outlives the question.** "An opponent with the highest
   number" is a choice among those the comparison recorded, and "that much
   damage" is the number they share: added up over the tied players it doubles.
+
+## 2026-12-23 — The third bundle: eight lanes in one reader
+
+- **Compare the union, not the lanes.** Each lane's reader was right about its
+  own cards. What a review signs is a definition, so the merged reader dumps
+  the corpus once and every reviewed card is compared with the definition its
+  review saw. A card that reads differently is named with its cause or held.
+- **A reader that writes a type has to be compiled once.** `CopyTie` and
+  `TappedMana` were read, tested and reviewed, and no generated card compiled:
+  the prelude did not export them. Reader tests compare text. Compile one card
+  file for each new type.
+- **`xtask batch` refuses a name that stands in `data/held-back.tsv`.** One
+  such name stops the whole list before a card is written. Take the row out
+  with the review that lifts it, not at the admission.
+- **Teach `validate` a new offer in the commit that adds it.** Thirty correct
+  cards were reported as "you may, and the code never asks", because the
+  effect that asks was new to the check.
+- **Pins are recounted after a merge, never added up.** Two lanes that each
+  add one variant to 130 both write 131.

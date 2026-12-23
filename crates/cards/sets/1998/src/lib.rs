@@ -579,6 +579,8 @@ pub mod jackalope_herd;
 pub mod jagged_lightning;
 #[path = "sth/jinxed_ring.rs"]
 pub mod jinxed_ring;
+#[path = "p02/just_fate.rs"]
+pub mod just_fate;
 #[path = "usg/karn_silver_golem.rs"]
 pub mod karn_silver_golem;
 #[path = "exo/keeper_of_the_beasts.rs"]
@@ -865,6 +867,8 @@ pub mod raiding_nightstalker;
 pub mod rain_of_daggers;
 #[path = "usg/rain_of_filth.rs"]
 pub mod rain_of_filth;
+#[path = "p02/rally_the_troops.rs"]
+pub mod rally_the_troops;
 #[path = "sth/ransack.rs"]
 pub mod ransack;
 #[path = "exo/ravenous_baboons.rs"]
@@ -905,6 +909,8 @@ pub mod rejuvenate;
 pub mod remembrance;
 #[path = "usg/remote_isle.rs"]
 pub mod remote_isle;
+#[path = "p02/remove.rs"]
+pub mod remove;
 #[path = "p02/renewing_touch.rs"]
 pub mod renewing_touch;
 #[path = "usg/reprocess.rs"]
@@ -1337,6 +1343,8 @@ pub mod war_dance;
 pub mod warrior_angel;
 #[path = "sth/warrior_en_kor.rs"]
 pub mod warrior_en_kor;
+#[path = "p02/warrior_s_stand.rs"]
+pub mod warrior_s_stand;
 #[path = "usg/waylay.rs"]
 pub mod waylay;
 #[path = "exo/wayward_soul.rs"]

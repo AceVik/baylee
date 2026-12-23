@@ -145,6 +145,8 @@ pub mod bioshift;
 pub mod biovisionary;
 #[path = "dgm/blast_of_genius.rs"]
 pub mod blast_of_genius;
+#[path = "dgm/blaze_commando.rs"]
+pub mod blaze_commando;
 #[path = "m14/blightcaster.rs"]
 pub mod blightcaster;
 #[path = "gtc/blind_obedience.rs"]
@@ -281,8 +283,12 @@ pub mod crypt_ghast;
 pub mod crypt_incursion;
 #[path = "c13/curse_of_chaos.rs"]
 pub mod curse_of_chaos;
+#[path = "c13/curse_of_predation.rs"]
+pub mod curse_of_predation;
 #[path = "c13/curse_of_shallow_graves.rs"]
 pub mod curse_of_shallow_graves;
+#[path = "c13/curse_of_the_forsaken.rs"]
+pub mod curse_of_the_forsaken;
 #[path = "ths/curse_of_the_swine.rs"]
 pub mod curse_of_the_swine;
 #[path = "ths/cutthroat_maneuver.rs"]
@@ -295,6 +301,8 @@ pub mod daring_skyjek;
 pub mod dark_betrayal;
 #[path = "m14/dark_prophecy.rs"]
 pub mod dark_prophecy;
+#[path = "c13/darksteel_mutation.rs"]
+pub mod darksteel_mutation;
 #[path = "ths/dauntless_onslaught.rs"]
 pub mod dauntless_onslaught;
 #[path = "m14/dawnstrike_paladin.rs"]
@@ -459,8 +467,12 @@ pub mod foundry_champion;
 pub mod foundry_street_denizen;
 #[path = "gtc/frilled_oculus.rs"]
 pub mod frilled_oculus;
+#[path = "gtc/frontline_medic.rs"]
+pub mod frontline_medic;
 #[path = "gtc/furious_resistance.rs"]
 pub mod furious_resistance;
+#[path = "c13/gahiji_honored_one.rs"]
+pub mod gahiji_honored_one;
 #[path = "m14/galerider_sliver.rs"]
 pub mod galerider_sliver;
 #[path = "psdc/garruk_caller_of_beasts.rs"]
@@ -491,6 +503,8 @@ pub mod glimpse_the_future;
 pub mod gnawing_zombie;
 #[path = "pm14/goblin_diplomats.rs"]
 pub mod goblin_diplomats;
+#[path = "dgm/goblin_test_pilot.rs"]
+pub mod goblin_test_pilot;
 #[path = "ths/gods_willing.rs"]
 pub mod gods_willing;
 #[path = "dgm/golgari_cluestone.rs"]
@@ -517,6 +531,8 @@ pub mod gruul_cluestone;
 pub mod gruul_guildgate;
 #[path = "gtc/gruul_keyrune.rs"]
 pub mod gruul_keyrune;
+#[path = "gtc/gruul_ragebeast.rs"]
+pub mod gruul_ragebeast;
 #[path = "dgm/gruul_war_chant.rs"]
 pub mod gruul_war_chant;
 #[path = "m14/guardian_of_the_ages.rs"]
@@ -877,6 +893,8 @@ pub mod predator_s_rapport;
 pub mod predatory_sliver;
 #[path = "ths/prescient_chimera.rs"]
 pub mod prescient_chimera;
+#[path = "c13/price_of_knowledge.rs"]
+pub mod price_of_knowledge;
 #[path = "ths/priest_of_iroas.rs"]
 pub mod priest_of_iroas;
 #[path = "c13/primal_vigor.rs"]
@@ -901,6 +919,8 @@ pub mod prossh_skyraider_of_kher;
 pub mod protect;
 #[path = "ths/prowler_s_helm.rs"]
 pub mod prowler_s_helm;
+#[path = "ths/psychic_intrusion.rs"]
+pub mod psychic_intrusion;
 #[path = "gtc/psychic_strike.rs"]
 pub mod psychic_strike;
 #[path = "dgm/punish_the_enemy.rs"]
@@ -969,6 +989,8 @@ pub mod ripscale_predator;
 pub mod rise_of_the_dark_realms;
 #[path = "c13/roon_of_the_hidden_realm.rs"]
 pub mod roon_of_the_hidden_realm;
+#[path = "dgm/rot_farm_skeleton.rs"]
+pub mod rot_farm_skeleton;
 #[path = "dgm/rubblebelt_maaka.rs"]
 pub mod rubblebelt_maaka;
 #[path = "gtc/rubblebelt_raiders.rs"]
@@ -1001,6 +1023,8 @@ pub mod satyr_rambler;
 pub mod savageborn_hydra;
 #[path = "gtc/scab_clan_charger.rs"]
 pub mod scab_clan_charger;
+#[path = "dgm/scab_clan_giant.rs"]
+pub mod scab_clan_giant;
 #[path = "gtc/scatter_arc.rs"]
 pub mod scatter_arc;
 #[path = "ths/scholar_of_athreos.rs"]
@@ -1161,6 +1185,8 @@ pub mod stoneshock_giant;
 pub mod stormbreath_dragon;
 #[path = "m14/striking_sliver.rs"]
 pub mod striking_sliver;
+#[path = "m14/strionic_resonator.rs"]
+pub mod strionic_resonator;
 #[path = "ths/stymied_hopes.rs"]
 pub mod stymied_hopes;
 #[path = "gtc/sunhome_guildmage.rs"]
@@ -1193,6 +1219,8 @@ pub mod temple_of_mystery;
 pub mod temple_of_silence;
 #[path = "ths/temple_of_triumph.rs"]
 pub mod temple_of_triumph;
+#[path = "c13/tempt_with_reflections.rs"]
+pub mod tempt_with_reflections;
 #[path = "m14/tenacious_dead.rs"]
 pub mod tenacious_dead;
 #[path = "c13/terra_ravager.rs"]
@@ -1355,6 +1383,8 @@ pub mod wildwood_rebirth;
 pub mod windreader_sphinx;
 #[path = "ths/wingsteed_rider.rs"]
 pub mod wingsteed_rider;
+#[path = "c13/witch_hunt.rs"]
+pub mod witch_hunt;
 #[path = "ths/witches_eye.rs"]
 pub mod witches_eye;
 #[path = "m14/witchstalker.rs"]

@@ -71,6 +71,8 @@ pub mod battlewand_oak;
 pub mod benthicore;
 #[path = "plc/big_game_hunter.rs"]
 pub mod big_game_hunter;
+#[path = "fut/bitter_ordeal.rs"]
+pub mod bitter_ordeal;
 #[path = "lrw/black_poplar_shaman.rs"]
 pub mod black_poplar_shaman;
 #[path = "fut/blade_of_the_sixth_pride.rs"]
@@ -199,6 +201,8 @@ pub mod dakmor_salvage;
 pub mod damnation;
 #[path = "plc/darkheart_sliver.rs"]
 pub mod darkheart_sliver;
+#[path = "lrw/dauntless_dourbark.rs"]
+pub mod dauntless_dourbark;
 #[path = "lrw/dawnfluke.rs"]
 pub mod dawnfluke;
 #[path = "plc/dead.rs"]
@@ -255,6 +259,8 @@ pub mod emberwilde_augur;
 pub mod emblem_of_the_warmind;
 #[path = "lrw/epic_proportions.rs"]
 pub mod epic_proportions;
+#[path = "fut/epochrasite.rs"]
+pub mod epochrasite;
 #[path = "plc/erratic_mutation.rs"]
 pub mod erratic_mutation;
 #[path = "plc/essence_warden.rs"]
@@ -265,6 +271,8 @@ pub mod ethereal_whiskergill;
 pub mod evolution_charm;
 #[path = "lrw/exiled_boggart.rs"]
 pub mod exiled_boggart;
+#[path = "plc/extirpate.rs"]
+pub mod extirpate;
 #[path = "lrw/eyeblight_s_ending.rs"]
 pub mod eyeblight_s_ending;
 #[path = "lrw/eyes_of_the_wisent.rs"]
@@ -327,6 +335,8 @@ pub mod frenetic_sliver;
 pub mod frenzy_sliver;
 #[path = "plc/frozen_aether.rs"]
 pub mod frozen_aether;
+#[path = "lrw/gaddock_teeg.rs"]
+pub mod gaddock_teeg;
 #[path = "plc/gaea_s_anthem.rs"]
 pub mod gaea_s_anthem;
 #[path = "lrw/galepowder_mage.rs"]
@@ -361,6 +371,8 @@ pub mod glarewielder;
 pub mod glen_elendra_pranksters;
 #[path = "lrw/glimmerdust_nap.rs"]
 pub mod glimmerdust_nap;
+#[path = "fut/glittering_wish.rs"]
+pub mod glittering_wish;
 #[path = "lrw/goatnapper.rs"]
 pub mod goatnapper;
 #[path = "lrw/goldmeadow_dodger.rs"]
@@ -411,6 +423,8 @@ pub mod herbal_poultice;
 pub mod heroes_remembered;
 #[path = "lrw/hillcomber_giant.rs"]
 pub mod hillcomber_giant;
+#[path = "fut/homing_sliver.rs"]
+pub mod homing_sliver;
 #[path = "lrw/hoofprints_of_the_stag.rs"]
 pub mod hoofprints_of_the_stag;
 #[path = "lrw/horde_of_notions.rs"]
@@ -601,6 +615,8 @@ pub mod mirror_entity;
 pub mod mistmeadow_skulk;
 #[path = "fut/molten_disaster.rs"]
 pub mod molten_disaster;
+#[path = "plc/molten_firebird.rs"]
+pub mod molten_firebird;
 #[path = "lrw/moonglove_extract.rs"]
 pub mod moonglove_extract;
 #[path = "lrw/moonglove_winnower.rs"]
@@ -645,6 +661,8 @@ pub mod nightshade_stinger;
 pub mod nimbus_maze;
 #[path = "lrw/nova_chaser.rs"]
 pub mod nova_chaser;
+#[path = "plc/null_profusion.rs"]
+pub mod null_profusion;
 #[path = "plc/numot_the_devastator.rs"]
 pub mod numot_the_devastator;
 #[path = "lrw/oaken_brawler.rs"]
@@ -699,6 +717,8 @@ pub mod primal_command;
 pub mod primal_plasma;
 #[path = "plc/prodigal_pyromancer.rs"]
 pub mod prodigal_pyromancer;
+#[path = "lrw/profane_command.rs"]
+pub mod profane_command;
 #[path = "lrw/protective_bubble.rs"]
 pub mod protective_bubble;
 #[path = "lrw/prowess_of_the_fair.rs"]
@@ -795,6 +815,8 @@ pub mod serra_sphinx;
 pub mod shade_of_trokair;
 #[path = "plc/shaper_parasite.rs"]
 pub mod shaper_parasite;
+#[path = "lrw/shapesharer.rs"]
+pub mod shapesharer;
 #[path = "lrw/shelldock_isle.rs"]
 pub mod shelldock_isle;
 #[path = "lrw/shields_of_velis_vel.rs"]
@@ -993,6 +1015,8 @@ pub mod vivid_grove;
 pub mod vivid_marsh;
 #[path = "lrw/vivid_meadow.rs"]
 pub mod vivid_meadow;
+#[path = "plc/voidstone_gargoyle.rs"]
+pub mod voidstone_gargoyle;
 #[path = "plc/vorosh_the_hunter.rs"]
 pub mod vorosh_the_hunter;
 #[path = "lrw/wanderer_s_twig.rs"]

@@ -14,7 +14,7 @@ card!(
     scryfall_id = "4af284ba-fa54-43c5-8c76-3e1128957452",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLASH,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Retro-Mutation",
         mana_cost = mana!("{2}{U}"),
