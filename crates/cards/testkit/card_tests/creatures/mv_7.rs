@@ -486,6 +486,7 @@ mod shivan_hellkite;
 mod shrouded_serpent;
 mod silent_sentinel;
 mod simic_sky_swallower;
+mod skittish_valesk;
 mod skyshroud_behemoth;
 mod slipstream_eel;
 mod spearbreaker_behemoth;

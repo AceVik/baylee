@@ -52,6 +52,7 @@ mod forbidden_ritual;
 mod gerrard_s_wisdom;
 mod invigorating_falls;
 mod juxtapose;
+mod kamahl_s_summons;
 mod lay_waste;
 mod legerdemain;
 mod massacre;

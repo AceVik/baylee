@@ -201,6 +201,7 @@ mod glacial_wall;
 mod gliding_licid;
 mod glissa_sunslayer;
 mod glissa_the_traitor;
+mod glittering_lion;
 mod glowrider;
 mod goblin_chariot;
 mod goblin_chieftain;

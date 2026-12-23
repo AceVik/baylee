@@ -107,6 +107,7 @@ mod staff_of_domination;
 mod staff_of_the_ages;
 mod standing_stones;
 mod starting_column;
+mod tangle_wire;
 mod the_everflowing_well;
 mod thunderstaff;
 mod tigereye_cameo;

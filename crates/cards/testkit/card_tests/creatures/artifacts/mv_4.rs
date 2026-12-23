@@ -124,6 +124,7 @@ mod dross_ripper;
 mod dross_scorpion;
 mod dukhara_peafowl;
 mod duskworker;
+mod eater_of_days;
 mod energizer;
 mod esper_cormorants;
 mod extruder;

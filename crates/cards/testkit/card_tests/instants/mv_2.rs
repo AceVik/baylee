@@ -7,7 +7,9 @@ mod chain_of_plasma;
 mod disturbed_slumber;
 mod elemental_uprising;
 mod final_fortune;
+mod flame_burst;
 mod jaded_response;
+mod prismatic_boon;
 mod reroute;
 mod unexpectedly_absent;
 

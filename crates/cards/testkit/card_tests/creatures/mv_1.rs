@@ -79,6 +79,7 @@ mod galerider_sliver;
 mod gas_guzzler;
 mod gearsmith_prodigy;
 mod ghazban_ogre;
+mod glittering_lynx;
 mod goblin_artisans;
 mod goblin_balloon_brigade;
 mod goblin_cadets;

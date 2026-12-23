@@ -494,6 +494,7 @@ mod witch_hunter;
 mod wolverine_pack;
 mod wonder;
 mod world_shaper;
+mod wormfang_crab;
 mod wu_elite_cavalry;
 mod xiahou_dun_the_one_eyed;
 mod yavimaya_ants;

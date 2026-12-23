@@ -56,6 +56,7 @@ mod rapid_fire;
 mod ray_of_command;
 mod ray_of_distortion;
 mod refreshing_rain;
+mod reins_of_power;
 mod repel;
 mod reverberation;
 mod reverent_mantra;
