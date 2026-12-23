@@ -39,8 +39,9 @@ pub struct Table {
     pub format: Format,
     /// Fresh shuffle identifier, unique across the schedule.
     pub seed: u64,
-    /// Seed for house policy choices.
-    pub house_seed: u64,
+    /// Host policy seeds derived from the same public table ID for physical
+    /// seats zero and one. They do not come from the hidden shuffle.
+    pub house_seeds: [u64; 2],
     /// Physical seat on the play, either zero or one.
     pub starting_seat: u8,
     /// Ordered by physical seat, never by actor.
@@ -82,6 +83,8 @@ pub struct Game {
     pub opponent: Opponent,
     /// Physical seat played by the network.
     pub network_seat: u8,
+    /// Actual policy seed of the house in the opposite physical seat.
+    pub observed_house_seed: u64,
     /// Engine rules revision for this game.
     pub rules_revision: u16,
     /// Reserved for confirmation before play, never used for tuning.
@@ -149,6 +152,10 @@ impl Game {
             "wrong seat, rules or house settings"
         );
         ensure!(
+            self.observed_house_seed == self.table.house_seeds[1 - usize::from(self.network_seat)],
+            "house policy seed differs from the physical seat"
+        );
+        ensure!(
             self.fallbacks == 0 && self.refusals == 0,
             "unclean duel actions"
         );
@@ -181,9 +188,10 @@ pub fn check(plan: &Plan, excluded: &BTreeSet<u64>, games: &[Game]) -> Result<Re
         );
         ensure!(
             table.starting_seat < 2
+                && table.house_seeds[0] != table.house_seeds[1]
                 && table.decks[0] != table.decks[1]
                 && !table.decks.contains(&[0; 32]),
-            "invalid starting seat or deck pair"
+            "invalid starting seat, house seeds or deck pair"
         );
     }
     let mut receipts = BTreeMap::new();
