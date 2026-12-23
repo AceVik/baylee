@@ -5650,6 +5650,8 @@ free untap, and the last applicable replacement is mandatory.
 `Trigger::LosesLife(PlayerRel)` observes actual life lost by the named
 players, including life payment and damage that causes life loss. It does
 not count prevented damage, zero loss, or life-total changes that gain life.
+What several sources deal to a player at once is one loss of its total
+(from rules revision 6 on; below it every source's damage was one).
 
 `Modifier::LifeGainNoLifeInstead { who }` replaces the named players' entire
 life-gain event with nothing (CR 119.10, 614.1a). It is not

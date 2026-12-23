@@ -583,6 +583,88 @@ fn being_dealt_damage_is_one_event_per_combat_step_and_counts_all_of_it() {
     );
 }
 
+/// "Whenever a player loses life": what several sources deal to a player at
+/// once is one loss of all of it, in combat and out of it, and two players lose
+/// theirs apart. A loss that is no damage is one of its own, and below rules
+/// revision 6 the damage of every source is.
+#[test]
+fn one_event_of_damage_is_one_loss_of_life() {
+    use crate::event::{Cause, DamageTarget, JournalEntry};
+    let mut state = state();
+    let watcher = permanent(&mut state, me(), "Watcher");
+    let bear = permanent(&mut state, me(), "Bear");
+    let losses = Trigger::LosesLife(PlayerRel::EachPlayer);
+    let entry = |event, same_damage| JournalEntry {
+        seq: 1,
+        event,
+        tap_observation: None,
+        departure: None,
+        damage_source_version: None,
+        excess_damage: 0,
+        same_damage,
+    };
+    let life = |player, old, new| {
+        let cause = Cause::Effect;
+        entry(
+            GameEvent::LifeChanged {
+                player,
+                old,
+                new,
+                cause,
+            },
+            false,
+        )
+    };
+    let dealt = |player, amount, is_combat, same_damage| {
+        let target = DamageTarget::Player(player);
+        let source = Some(bear);
+        entry(
+            GameEvent::DamageDealt {
+                source,
+                target,
+                amount,
+                is_combat,
+            },
+            same_damage,
+        )
+    };
+    // The amounts of the triggers a batch sets off, in its order.
+    let seen = |state: &GameState, batch: &[JournalEntry]| -> Vec<Option<u32>> {
+        let context = crate::eval::live_context(state, watcher);
+        batch
+            .iter()
+            .filter(|row| hits(&losses, &row.event, batch, state, watcher, me()) > 0)
+            .map(|row| event_amount_for(&losses, &row.event, batch, state, me(), context))
+            .collect()
+    };
+    for is_combat in [true, false] {
+        let batch = [
+            life(them(), 20, 18),
+            // "Start your engines!" goes up between a loss and its damage.
+            entry(GameEvent::SpeedTriggered { player: me() }, false),
+            dealt(them(), 2, is_combat, false),
+            life(me(), 20, 19),
+            dealt(me(), 1, is_combat, true),
+            life(them(), 18, 15),
+            dealt(them(), 3, is_combat, true),
+            life(me(), 19, 22),
+        ];
+        state.rules_revision = 6;
+        assert_eq!(seen(&state, &batch), [Some(5), Some(1)]);
+        state.rules_revision = 5;
+        assert_eq!(seen(&state, &batch), [Some(2), Some(1), Some(3)]);
+    }
+    state.rules_revision = 6;
+    let apart = [
+        life(them(), 20, 18),
+        dealt(them(), 2, false, false),
+        life(them(), 18, 17),
+        life(them(), 17, 14),
+        dealt(them(), 3, false, false),
+    ];
+    assert_eq!(seen(&state, &apart), [Some(2), Some(1), Some(3)]);
+}
+
 /// "Except the first one they draw in each of their draw steps" skips
 /// one card of an entry and no more: each card is its own draw
 /// (CR 121.2), so "draw three" that opens an opponent's draw step fires
