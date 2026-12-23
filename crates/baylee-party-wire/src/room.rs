@@ -14,7 +14,6 @@ use crate::limits::{ASK_BYTES, CHAIRS, PEOPLE, TABLES, TELL_BYTES};
 use crate::{Broken, text};
 use baylee_cardtext::DeckWarning;
 use baylee_core::decklimits::{self, Oversize};
-use baylee_core::deckrow;
 use baylee_core::preset::RoomSetup;
 use baylee_protocol::seating::{SeatCommand, SeatLayout, TeamNames};
 use serde::{Deserialize, Serialize};
@@ -77,8 +76,9 @@ pub enum Ask {
     },
 }
 
-/// A deck as it travels to the host: the rows and nothing private. The sender
-/// strips every note.
+/// A deck as it travels to the host: the rows and nothing private. A note never
+/// does, whoever fills this in: it is left out as the deck is written, and again as
+/// it is read ([`bare`]).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SentDeck {
@@ -88,29 +88,37 @@ pub struct SentDeck {
     pub format: String,
     /// The main deck, commanders included, one row a card
     /// (`docs/deck-format.md`).
+    #[serde(with = "bare")]
     pub cards: Vec<String>,
     /// The sideboard, in the same form.
+    #[serde(with = "bare")]
     pub sideboard: Vec<String>,
     /// The commanders by name.
+    #[serde(with = "bare")]
     pub commanders: Vec<String>,
 }
 
-impl SentDeck {
-    /// The same deck without its notes, which are the sender's own business and go
-    /// to nobody. A client sends no other.
-    ///
-    /// # Errors
-    /// The first row that is none, counted as [`Refusal::DeckCard`] counts.
-    pub fn without_notes(mut self) -> Result<Self, usize> {
-        let rows = self.cards.iter_mut().chain(&mut self.sideboard);
-        for (at, text) in rows.enumerate() {
-            let mut row = deckrow::parse(text).map_err(|_| at)?;
-            row.note = None;
-            *text = row.to_string();
-        }
-        Ok(self)
+/// Rows without their notes, which are the player's own business.
+mod bare {
+    use serde::{Deserialize as _, Deserializer, Serializer};
+
+    /// Everything from the first `#` on is left out. A note begins with one
+    /// (`NOTE_FENCE` in `baylee_core::deckrow`), and no card's name has any.
+    fn bare(row: &str) -> &str {
+        row.split_once('#').map_or(row, |(row, _)| row.trim_end())
     }
 
+    pub fn serialize<S: Serializer>(rows: &[String], to: S) -> Result<S::Ok, S::Error> {
+        to.collect_seq(rows.iter().map(|row| bare(row)))
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<Vec<String>, D::Error> {
+        let rows = Vec::<String>::deserialize(from)?;
+        Ok(rows.iter().map(|row| bare(row).to_owned()).collect())
+    }
+}
+
+impl SentDeck {
     /// The row a host complained about ([`Refusal::DeckCard`]). `None`: there is
     /// no such row, whatever the host says.
     #[must_use]

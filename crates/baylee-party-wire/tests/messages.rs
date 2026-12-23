@@ -249,16 +249,27 @@ fn a_deck_travels_without_its_notes_and_a_row_is_looked_up_with_care() {
         sideboard: vec!["1 Forest # never".into(), "2 Forest".into()],
         commanders: vec!["Ruth".into()],
     };
-    let sent = deck.clone().without_notes().unwrap();
+    let ask = Ask::Deck {
+        table: id(1),
+        deck: Box::new(deck),
+    };
+    let written = Request { id: 1, ask }.write();
+    for word in ["Ana", "never", "#"] {
+        assert!(!written.contains(word), "{written}");
+    }
+    let Ask::Deck { deck: sent, .. } = Request::read(&written).unwrap().ask else {
+        panic!("a deck");
+    };
     assert_eq!(sent.cards, ["60 Forest"]);
     assert_eq!(sent.sideboard, ["1 Forest", "2 Forest"]);
     let rows: Vec<_> = (0..6).map(|number| sent.row(number)).collect();
     let all = ["60 Forest", "1 Forest", "2 Forest", "Ruth"].map(Some);
     assert_eq!(rows, [&all[..], &[None, None]].concat());
     assert_eq!(sent.row(u16::MAX), None);
-    let mut broken = deck;
-    broken.sideboard[1] = String::new();
-    assert_eq!(broken.without_notes().unwrap_err(), 2);
+    // Nor does a host keep one that another program sent.
+    let noted = written.replace("60 Forest", "60 Forest # from Ana");
+    let read = Request::read(&noted).unwrap();
+    assert_eq!(read.write(), written);
 }
 
 #[test]
