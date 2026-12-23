@@ -447,8 +447,8 @@ pub(crate) fn hand_refusal(duel: &Duel, object: ObjectId) -> Option<Phrase> {
     )
 }
 
-/// A tap that meant nothing else, on a card lying on top of a pile, opens
-/// that pile.
+/// A tap that meant nothing else, on a card lying on top of a pile or on the
+/// one a hover leaves there, opens that pile ([`opens_its_pile`]).
 ///
 /// Last of all the branches above, and that ordering is the rule rather than
 /// an accident: while the engine is asking a player to choose a card out of
@@ -465,7 +465,7 @@ fn open_pile(duel: &mut Duel, object: ObjectId) -> bool {
     let opening = board.pods.iter().find_map(|pod| {
         pod.piles
             .iter()
-            .find(|pile| pile.top == Some(object) && pile.is_browsable())
+            .find(|pile| pile.is_browsable() && opens_its_pile(pile).any(|card| card == object))
             .and_then(|pile| baylee_client_core::BrowseZone::of_pile(pile.kind, pod.player))
     });
     if let Some(zone) = opening {

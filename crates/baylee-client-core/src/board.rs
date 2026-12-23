@@ -653,6 +653,19 @@ impl ZonePile {
         }
     }
 
+    /// Whether the table draws this card here: on top of the pile, in the hand
+    /// a hover lifts off it or under that hand. Any other card of it is
+    /// covered, and only the zone browser shows it.
+    #[must_use]
+    pub fn draws(&self, card: ObjectId) -> bool {
+        self.top == Some(card)
+            || self
+                .fan
+                .iter()
+                .chain(&self.rest)
+                .any(|drawn| drawn.object == card)
+    }
+
     /// Whether clicking this pile can open anything.
     ///
     /// An empty pile cannot: there is nothing to look at. Neither can a

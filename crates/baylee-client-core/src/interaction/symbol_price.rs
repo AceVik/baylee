@@ -11,9 +11,10 @@
 use baylee_core::color::Color;
 use baylee_core::ids::ObjectId;
 use baylee_engine::choice::{ChoicePrompt, Pending};
-use baylee_view::{PlayerView, PublicObject};
+use baylee_view::PlayerView;
 
 use super::Interaction;
+use crate::decision::{symbols_given, symbols_in_cost};
 use crate::i18n::{Lang, Phrase};
 
 /// How far the cards picked for such a price reach.
@@ -76,20 +77,10 @@ impl SymbolPrice {
             return None;
         };
         let (color, need) = crate::decision::symbols_wanted(asked.note()?)?;
-        // A card given already is not offered again and stays where it is
-        // until the whole cost is paid (CR 601.2h): it is the card of that
-        // color in the graveyard that the question leaves out.
-        let given = view
-            .graveyards
-            .get(usize::from(player.get()))
-            .into_iter()
-            .flatten()
-            .filter(|card| card.colors.contains(color) && !options.contains(&card.id))
-            .map(|card| symbols(card, color))
-            .sum();
+        let given = symbols_given(view, *player, options, color);
         let each = options
             .iter()
-            .filter_map(|&id| Some((id, symbols(view.object(id)?, color))))
+            .filter_map(|&id| Some((id, symbols_in_cost(view.object(id)?, color))))
             .collect();
         Some(Self {
             color,
@@ -154,35 +145,6 @@ impl Interaction {
     }
 }
 
-/// How many mana symbols of `color` are in the mana cost of `card`. A hybrid
-/// symbol of that color is one (CR 107.4).
-fn symbols(card: &PublicObject, color: Color) -> u32 {
-    let Some(face) = card.card else {
-        return 0;
-    };
-    let Some(def) = baylee_cards::by_index(face.index) else {
-        return 0;
-    };
-    let at = usize::from(face.face);
-    // Off the stack a split card has the costs of both halves (CR 709.4b),
-    // which its mana value tells; any other card has that of the face it shows.
-    let whole = def
-        .faces
-        .get(at)
-        .is_some_and(|shown| shown.mana_cost.cmc() == card.mana_value);
-    let faces = if whole {
-        &def.faces[at..=at]
-    } else {
-        def.faces
-    };
-    let count = faces
-        .iter()
-        .flat_map(|face| face.mana_cost.symbols())
-        .filter(|symbol| symbol.colors().contains(color))
-        .count();
-    u32::try_from(count).unwrap_or(u32::MAX)
-}
-
 fn color_name(color: Color) -> Phrase {
     match color {
         Color::White => Phrase::ColorWhite,
@@ -203,6 +165,7 @@ mod tests {
     use baylee_core::ids::{CardIndex, PlayerId};
     use baylee_engine::choice::{AnswerFault, PlayerAction};
     use baylee_engine::engine::DecisionNote;
+    use baylee_view::PublicObject;
 
     fn card(name: &str) -> CardIndex {
         baylee_cards::decks::by_name(name).unwrap_or_else(|| panic!("`{name}` is in the pool"))
@@ -365,8 +328,8 @@ mod tests {
     #[test]
     fn a_split_card_brings_the_symbols_of_both_halves() {
         let half = buried(1, "Life", 1);
-        assert_eq!(symbols(&half, Color::Black), 0);
-        assert_eq!(symbols(&buried(1, "Life", 3), Color::Black), 1);
+        assert_eq!(symbols_in_cost(&half, Color::Black), 0);
+        assert_eq!(symbols_in_cost(&buried(1, "Life", 3), Color::Black), 1);
     }
 
     /// Every other exile price keeps the line that counts cards.

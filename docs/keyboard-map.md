@@ -34,7 +34,7 @@ the form and its draft alone. Reduced motion skips the fade.
 | Cancel: a corrected payment draft back to its suggestion (nothing was sent), then the armed deed, then preview, then cards another seat revealed (one reveal a press), then the game menu, then the game log, then the zone browser *if the player may put it away*, then phase selection, then a corrected draft in this seat's payment window back to its suggestion (all at once; nothing was sent), then half-built answer, then a visit (home), then — only while the view names a cast (`PlayerView::casting`: its own questions and its payment window) — the cast itself (CR 734; the shelf's last answer "Abbrechen" / "Cancel cast" is the same door) | `Esc` | implemented |
 | Put away cards another seat revealed (the sheet at the top; it also goes by itself after 7 s, longer for more cards) | `Esc`, or a press on the sheet | implemented |
 | Send what is armed (a second tap on the card does the same) | `Enter` / `Space` / `E` | implemented |
-| Move the card cursor (hand → own board → what a press does something with in own graveyard, exile, command zone or library top → opponents) | `W A S D` | implemented |
+| Move the card cursor (hand → own board → what a press does something with in own graveyard, exile, command zone or library top → opponents). Of a pile only the cards the table draws are stops; where one below them offers something, the cursor stops at the card that opens the browser, and the browser's cards are stops while it lists them | `W A S D` | implemented |
 | Activate the card under the cursor (play / select); on a merged card, one more of it — or one fewer, on a card of ones already chosen | `E` | implemented |
 | The whole merged card at once: declare, block or pick every permanent it stands for, as far as the choice takes (the pointer's `⇧`-click) | `⇧E` | implemented |
 | Visit the next seat in ring order — the camera stands behind a teammate's seat and across from an opponent's (`VisitCamera::Auto`), no card moves (past the last: home) | `F` | implemented |
@@ -50,7 +50,7 @@ the form and its draft alone. Reduced motion skips the fade.
 | Declare nothing — no attackers, or no blockers | `O` | implemented |
 | Show a card's text instead of its art (while held) | `Cmd` / `Alt` | implemented |
 | Keep the card text on (latch, persisted) | `T` | implemented |
-| Open the zone browser (graveyards, exile, the stack) | `G`, a tap on the top card of a pile (unless that card is lit: then the tap casts it), or the tray's button | implemented |
+| Open the zone browser (graveyards, exile, the stack) | `G`, a tap on the top card of a pile, or on the one left under the hand a hover lifts off (unless that card is lit: then the tap casts it), or the tray's button | implemented |
 | Minimise the zone browser into the tray (the same three doors, and the button on its own head) | `G` / `Esc` / the button | implemented |
 | Open the game log, or shut it (#262) | `L`, the tray's scroll, or the cross on its head; `Esc` shuts it | implemented |
 | Log assistant, at the table and on the result sheet | `Ctrl`/`Cmd` + `P` toggles preview, with the same modifier `PageUp` and `PageDown` page through it. `Ctrl`/`Cmd` + `1`…`3` fills an empty draft. `Enter` asks the question. A wider excerpt requires an explicit press. `Esc` closes. | implemented |

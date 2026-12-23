@@ -31,11 +31,23 @@ fn given() -> GrantSource {
 
 /// My priority over a pile that holds the card, `covered` by another or not.
 fn table(zone: BrowseZone, covered: bool) -> crate::Duel {
-    let mut card = printed(GIVEN, 0, "Storm Crow", 2);
-    card.grants = vec![given()];
-    let mut pile = vec![card];
-    if covered {
-        pile.push(printed(COVER, 0, "Plains", 0));
+    table_under(zone, u32::from(covered), &[])
+}
+
+/// The same under `covers` cards, the last of them on top. Those of `also`
+/// were given the ability too.
+fn table_under(zone: BrowseZone, covers: u32, also: &[u32]) -> crate::Duel {
+    let mut pile: Vec<_> = (0..=covers)
+        .map(|n| match n {
+            0 => printed(GIVEN, 0, "Storm Crow", 2),
+            _ => printed(COVER + n - 1, 0, "Plains", 0),
+        })
+        .collect();
+    let offers: Vec<_> = std::iter::once(GIVEN).chain(also.iter().copied()).collect();
+    for card in &mut pile {
+        if offers.iter().any(|slot| obj(*slot) == card.id) {
+            card.grants = vec![given()];
+        }
     }
     let view = ViewBuilder::new(2).with_hand(vec![("Ornithopter", 0, 30)]);
     let view = match zone {
@@ -48,7 +60,10 @@ fn table(zone: BrowseZone, covered: bool) -> crate::Duel {
         player: PlayerId::new(0),
         legal: Box::new(LegalActions {
             can_pass: true,
-            abilities: vec![(obj(GIVEN), granted_ability(0))],
+            abilities: offers
+                .iter()
+                .map(|slot| (obj(*slot), granted_ability(0)))
+                .collect(),
             ..LegalActions::default()
         }),
     });
@@ -120,5 +135,53 @@ fn the_card_cursor_reaches_what_a_pile_offers_and_nothing_else_in_it() {
         });
         crate::rebuild_board(&mut duel);
         assert_eq!(cursor_grid(&duel), [vec![obj(30)]], "{zone:?}: no offer");
+    }
+}
+
+/// The table draws a pile's top four cards and the one under them. A card
+/// below those is no stop of the cursor: nobody would see where it is, and the
+/// rows a press opened would hide while their keys still worked. The cursor
+/// stops where a press opens the browser, which lists the card.
+#[test]
+fn a_covered_card_is_reached_through_the_browser() {
+    for zone in PILES {
+        let mut duel = table_under(zone, 5, &[]);
+        let top = obj(COVER + 4);
+        assert_eq!(cursor_grid(&duel), [vec![obj(30)], vec![top]], "{zone:?}");
+        assert!(!seen_in_a_pile(&duel, obj(GIVEN)), "{zone:?}");
+        activate_card(&mut duel, top);
+        assert_eq!(duel.ability_menu, None, "{zone:?}");
+        assert!(duel.browser.is_open() && duel.browser.is_ticked(zone));
+
+        assert_eq!(cursor_grid(&duel), [vec![obj(30)], vec![obj(GIVEN)]]);
+        assert!(seen_in_a_pile(&duel, obj(GIVEN)), "{zone:?}");
+        move_cursor(&mut duel, 0, 0);
+        move_cursor(&mut duel, 1, 0);
+        assert_eq!(duel.hovered, Some(obj(GIVEN)), "{zone:?}");
+        activate_card(&mut duel, obj(GIVEN));
+        assert_eq!(duel.ability_menu, Some(obj(GIVEN)), "{zone:?}");
+
+        duel.browser.close();
+        assert!(!seen_in_a_pile(&duel, obj(GIVEN)), "{zone:?}: put away");
+    }
+}
+
+/// Where the top card is offered itself, a press on it is its own, and the
+/// card left lying under the hand opens the pile.
+#[test]
+fn the_card_left_under_the_hand_opens_the_pile_when_the_top_one_is_offered() {
+    for zone in PILES {
+        let mut duel = table_under(zone, 6, &[COVER + 5]);
+        let (top, rest) = (obj(COVER + 5), obj(COVER + 1));
+        assert_eq!(
+            cursor_grid(&duel),
+            [vec![obj(30)], vec![top, rest]],
+            "{zone:?}"
+        );
+        activate_card(&mut duel, top);
+        assert_eq!(duel.ability_menu, Some(top), "{zone:?}");
+        activate_card(&mut duel, rest);
+        assert_eq!(duel.ability_menu, None, "{zone:?}");
+        assert!(duel.browser.is_open() && duel.browser.is_ticked(zone));
     }
 }
