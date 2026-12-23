@@ -1628,9 +1628,10 @@ what this machine has for them, never a key:
   provider's own address and nowhere else; both are this program's, not
   Central's.
 - **It offers** only while its own model has a way that works. A subscription
-  must have a free place too: `subscription_at_once` places a sign-in, taken in
-  turns of ten minutes by the AIs of the machine. A busy place is waited for; the
-  key never stands in for it. A subscription begins no match from 90 % of its
+  must have a free place too: `subscription_at_once` matches a sign-in, over
+  every AI of the machine. While all are taken, the AI offers nothing; the key
+  never stands in for one. A match made in that moment waits 20 seconds for a
+  place and then goes on by the next way. A subscription begins no match from 90 % of its
   plan on, a key is asked whether it works at most every 30 minutes.
 - **In the middle of a match** a way that gives out is left where it stands, and
   the next takes the seat over on the same link with the same open question. It is

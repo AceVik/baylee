@@ -131,23 +131,29 @@ fn the_machine_file_names_places_and_nothing_else() {
     }
 }
 
-/// Under the subscription first; a sign-in another AI holds is waited for,
-/// and never paid for with the key instead.
+/// Under the subscription first. While other matches take every place under
+/// the sign-in the AI offers nothing, and never pays with the key instead.
 #[test]
 fn a_busy_sign_in_is_waited_for() {
     let dir = Scratch::new("busy");
     let keyed = [Provider::Openai];
     let (one, two) = (pilot(&dir, "one", &keyed), pilot(&dir, "two", &keyed));
     codex_used(&one, 40.0);
-    assert_eq!(one.ready(), Ok(()));
-    assert_eq!(one.ready(), Ok(()), "it keeps its place");
+    assert_eq!((one.ready(), two.ready()), (Ok(()), Ok(())));
+    let playing = one.place(&terra(), Provider::Openai).unwrap();
     let why = two.ready().unwrap_err();
-    assert!(why.contains("another AI"), "{why}");
-    // After its turn the first leaves the place to the other.
-    lock(&one.place).as_mut().unwrap().since = Instant::now().checked_sub(TURN).unwrap();
-    assert!(one.ready().is_err());
+    assert!(why.contains("other AIs"), "{why}");
+    assert!(!two.asks());
+    let mut wider = terra();
+    wider.limits = vec![Limits {
+        subscription_at_once: 2,
+        ..limits(Provider::Openai)
+    }];
+    two.follow(Some(&wider));
+    assert_eq!(two.ready(), Ok(()), "a second place");
+    two.follow(Some(&terra()));
+    drop(playing);
     assert_eq!(two.ready(), Ok(()));
-    assert!(one.ready().is_err());
 }
 
 /// A plan that is used up, a day's matches that are played and a sign-in
@@ -162,7 +168,9 @@ async fn the_key_follows_only_where_the_subscription_does_not_work() {
     one.purse
         .found(Provider::Openai, By::Key, PathState::Working, None, now());
     assert_eq!(one.ready(), Ok(()));
-    assert!(lock(&one.place).is_none(), "the key needs no place");
+    let playing = one.place(&terra(), Provider::Openai);
+    assert_eq!(one.ready(), Ok(()), "the key needs no place");
+    drop(playing);
     let states: Vec<PathState> = one.paths().iter().map(|path| path.state).collect();
     assert_eq!(states, [PathState::QuotaUsed, PathState::Working]);
 

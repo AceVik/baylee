@@ -7,9 +7,9 @@
 //! middle of a match is left where it stands, and the next one takes the
 //! seat over on the same link, with the notes of the models before it.
 //!
-//! The AI offers only while its own model has a way. Under a subscription it
-//! needs a place under the sign-in as well ([`Purse::lease`]), which the AIs
-//! of the machine take in turns.
+//! The AI offers only while its own model has a way. A subscription bears a few
+//! matches at once ([`Purse::lease`]): while the AIs of the machine take every
+//! place, the others offer nothing.
 
 use super::ranked_llm::{
     Started, ask_by_key, env, free_check, join_line, start, unbudgeted, unlimited,
@@ -41,7 +41,7 @@ use baylee_seat::seat::{BridgeConfig, Labelled};
 use baylee_seat::{Disclosure, Mind, SeatCore, declare, keys, spend};
 use serde::Deserialize;
 use serde_json::json;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -50,10 +50,9 @@ use std::time::{Duration, Instant};
 #[cfg(test)]
 mod tests;
 
-/// How long an AI that offers keeps its place under a sign-in before the
-/// others get a turn, and for how long it then takes none.
-const TURN: Duration = Duration::from_mins(10);
-const REST: Duration = Duration::from_mins(1);
+/// How long a match waits for a place under a sign-in that another AI took
+/// between the offer and the match.
+const PLACE: Duration = Duration::from_secs(20);
 /// How long a way that was found to work counts as working before it is asked
 /// again, by its key and under its subscription.
 const KEY_STANDS: i64 = 30 * 60;
@@ -166,13 +165,6 @@ pub struct Setup {
     pub house_level: String,
 }
 
-/// A place under a sign-in, held while the AI offers.
-struct Place {
-    provider: Provider,
-    lease: Lease,
-    since: Instant,
-}
-
 /// What asks a way whether it works.
 type Prober = Arc<dyn Fn(Probe) -> Asking + Send + Sync>;
 
@@ -197,12 +189,7 @@ pub struct LeaguePilot {
     house: AIProfile,
     keys: Arc<dyn KeyStore>,
     seat: Mutex<Option<LeagueSeat>>,
-    place: Mutex<Option<Place>>,
-    /// Until when the AI takes no place, so that others get one.
-    rests: Mutex<Option<Instant>>,
     playing: Arc<Mutex<u32>>,
-    /// The ways being asked whether they work.
-    probing: Arc<Mutex<BTreeSet<(Provider, By)>>>,
     prober: Prober,
     has_key: Mutex<BTreeMap<Provider, (bool, Instant)>>,
 }
@@ -251,10 +238,7 @@ impl LeaguePilot {
             house,
             keys,
             seat: Mutex::default(),
-            place: Mutex::default(),
-            rests: Mutex::default(),
             playing: Arc::default(),
-            probing: Arc::default(),
             prober: Arc::new(probe),
             has_key: Mutex::default(),
         })
@@ -384,16 +368,16 @@ impl LeaguePilot {
         }
     }
 
-    /// Asks the way in the background whether it works, unless that is under
-    /// way; what it says is every AI's here.
+    /// Asks the way in the background whether it works, unless an AI of this
+    /// machine does so already; what it says is every AI's here.
     fn probe(&self, way: &Way) {
         let (provider, by) = (way.mind.provider, way.path);
         let Ok(runtime) = tokio::runtime::Handle::try_current() else {
             return;
         };
-        if !lock(&self.probing).insert((provider, by)) {
+        let Some(only) = self.purse.probing(provider, by) else {
             return;
-        }
+        };
         let asked = match by {
             By::Key => self
                 .by_key(way)
@@ -404,7 +388,7 @@ impl LeaguePilot {
             }),
         }
         .map(|probe| (self.prober)(probe));
-        let (purse, probing) = (self.purse.clone(), Arc::clone(&self.probing));
+        let purse = self.purse.clone();
         runtime.spawn(async move {
             let found = match asked {
                 Ok(asked) => asked.await,
@@ -422,41 +406,12 @@ impl LeaguePilot {
                 }
             };
             purse.found(provider, by, state, None, now());
-            lock(&probing).remove(&(provider, by));
+            drop(only);
         });
     }
 
-    /// A place under the provider's sign-in for an AI that offers.
-    fn take_place(&self, provider: Provider, places: u8) -> Result<(), String> {
-        let busy = || "the sign-in is taken by another AI".to_owned();
-        let mut place = lock(&self.place);
-        if let Some(held) = &*place {
-            if held.provider == provider && held.since.elapsed() < TURN {
-                return Ok(());
-            }
-            *place = None;
-            *lock(&self.rests) = Some(Instant::now() + REST);
-            return Err("the sign-in is another AI's for a moment".to_owned());
-        }
-        if lock(&self.rests).is_some_and(|until| Instant::now() < until) {
-            return Err(busy());
-        }
-        let lease = self.purse.lease(provider, places).ok_or_else(busy)?;
-        *place = Some(Place {
-            provider,
-            lease,
-            since: Instant::now(),
-        });
-        Ok(())
-    }
-
-    /// The place the AI offers with, or another free one.
-    fn leased(&self, seat: &LeagueSeat, provider: Provider) -> Option<Lease> {
-        let mut place = lock(&self.place);
-        if let Some(held) = place.take_if(|held| held.provider == provider) {
-            return Some(held.lease);
-        }
-        drop(place);
+    /// A place under the provider's sign-in, if one is free now.
+    fn place(&self, seat: &LeagueSeat, provider: Provider) -> Option<Lease> {
         self.purse
             .lease(provider, Self::limits(seat, provider).subscription_at_once)
     }
@@ -660,9 +615,16 @@ impl LeaguePilot {
         if state != PathState::Working {
             return Err(format!("{label}: {}", state.as_str()));
         }
-        let _lease = self
-            .leased(league, provider)
-            .ok_or_else(|| format!("{label}: every place under the sign-in is taken"))?;
+        let taken = Instant::now();
+        let _lease = loop {
+            if let Some(lease) = self.place(league, provider) {
+                break lease;
+            }
+            if taken.elapsed() >= PLACE {
+                return Err(format!("{label}: every place under the sign-in is taken"));
+            }
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        };
         let pilot = self.mcp(way).map_err(|e| format!("{label}: {e:#}"))?;
         self.purse.count_game(provider, now());
         let mut extra = String::new();
@@ -1063,19 +1025,19 @@ impl Pilot for LeaguePilot {
                 why.push(format!("{}: {}", way.label(), state.as_str()));
                 continue;
             }
+            // Nothing asks a sign-in how it stands while a match uses it.
+            if way.path == By::Subscription && self.place(&seat, provider).is_none() {
+                return Err(format!(
+                    "{}: other AIs have every place under the sign-in",
+                    way.label()
+                ));
+            }
             if !self.fresh(provider, way.path) {
                 self.probe(way);
                 return Err(format!("{} is being asked whether it works", way.label()));
             }
-            return match way.path {
-                By::Key => Ok(()),
-                By::Subscription => {
-                    self.take_place(provider, Self::limits(&seat, provider).subscription_at_once)
-                }
-            };
+            return Ok(());
         }
-        // Nothing to offer: the place is another's.
-        *lock(&self.place) = None;
         Err(why.join("; "))
     }
 
@@ -1084,15 +1046,7 @@ impl Pilot for LeaguePilot {
             return false;
         };
         self.own_way(&seat).is_some_and(|way| {
-            let provider = way.mind.provider;
-            way.path == By::Key
-                || lock(&self.place)
-                    .as_ref()
-                    .is_some_and(|place| place.provider == provider)
-                || self
-                    .purse
-                    .lease(provider, Self::limits(&seat, provider).subscription_at_once)
-                    .is_some()
+            way.path == By::Key || self.place(&seat, way.mind.provider).is_some()
         })
     }
 
@@ -1112,7 +1066,7 @@ impl Pilot for LeaguePilot {
                 ))
             }
             By::Subscription => {
-                let lease = self.leased(&seat, provider)?;
+                let lease = self.place(&seat, provider)?;
                 let config = self.controller_config(&way).ok()?;
                 let controller = self.machine.controller.clone();
                 Box::pin(async move {

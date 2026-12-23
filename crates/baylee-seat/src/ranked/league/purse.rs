@@ -202,16 +202,24 @@ impl Purse {
     /// others hold them all.
     #[must_use]
     pub fn lease(&self, provider: Provider, places: u8) -> Option<Lease> {
-        (0..places.max(1)).find_map(|place| {
-            let file = OpenOptions::new()
-                .create(true)
-                .truncate(false)
-                .write(true)
-                .open(self.file(provider, &format!("place-{place}.lock")))
-                .ok()?;
-            file.try_lock().ok()?;
-            Some(Lease { _file: file })
-        })
+        (0..places.max(1)).find_map(|place| self.hold(provider, &format!("place-{place}")))
+    }
+
+    /// The right to ask whether the way works; `None` while another asks.
+    #[must_use]
+    pub fn probing(&self, provider: Provider, path: WayPath) -> Option<Lease> {
+        self.hold(provider, &format!("ask-{}", path.as_str()))
+    }
+
+    fn hold(&self, provider: Provider, what: &str) -> Option<Lease> {
+        let file = OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(self.file(provider, &format!("{what}.lock")))
+            .ok()?;
+        file.try_lock().ok()?;
+        Some(Lease { _file: file })
     }
 }
 
@@ -305,5 +313,8 @@ pub(crate) mod tests {
         assert!(second.is_some() && one.lease(Provider::Openai, 2).is_none());
         drop(first);
         assert!(two.lease(Provider::Openai, 1).is_some());
+        // One asks whether a way works, not all at once.
+        let asks = one.probing(Provider::Openai, WayPath::Key);
+        assert!(asks.is_some() && two.probing(Provider::Openai, WayPath::Key).is_none());
     }
 }
