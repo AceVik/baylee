@@ -289,10 +289,16 @@ class FrozenCardGradients(unittest.TestCase):
             self.assertTrue(torch.isfinite(value))
             return float(value)
 
+        # Clipping the joint gradient can move its probes differently.
+        # Read both representations with the same control probes as well.
+        baseline = held_loss(control, before)
+        same_heads = held_loss(control, after)
+        joint = held_loss(probes, after)
         print(f"H1 step: {int(changed.sum())}/{int(allowed.sum())} symbols, train faces {int(moved[train].sum())}/"
               f"{int(eligible[train].sum())}, validation faces {int(moved[validation].sum())}/"
               f"{int(eligible[validation].sum())}, unchanged outside {int((~eligible).sum())}, "
               f"held-only {int((held & ~eligible).sum())}, overlap {int((held & eligible).sum())}, control moved 0, "
               f"pre-step loss {joint_loss:.8g}, gradient norms control/joint {control_norm:.8g}/{joint_norm:.8g}, "
-              f"validation loss control/joint {held_loss(control, before):.8g}/{held_loss(probes, after):.8g}, "
+              f"validation loss control/joint {baseline:.9g}/{joint:.9g}, "
+              f"fixed control probe loss after {same_heads:.9g} (delta {same_heads - baseline:.9g}), "
               f"max embedding shift {float((after - before).abs().max()):.8g}", flush=True)
