@@ -44,7 +44,9 @@ pub(super) fn event_damage_of(
             ..
         } if matches!(
             trigger,
-            Trigger::PlayerDealtDamage(_) | Trigger::DealtDamage(_)
+            Trigger::PlayerDealtDamage(_)
+                | Trigger::DealtDamage(_)
+                | Trigger::DealtDamageFirstTimeEachTurn(_)
         ) || (*is_combat && matches!(trigger, Trigger::DealtCombatDamage(_)))
             || (!*is_combat && matches!(trigger, Trigger::PlayerDealtNoncombatDamage(_))) =>
         {
@@ -176,7 +178,8 @@ pub(super) fn event_amount_for(
 }
 
 /// Exact object incarnations bound into `SubjectContext::found` for a
-/// multi-object trigger (currently [`Trigger::AttackersDeclaredAtTarget`]).
+/// multi-object trigger ([`Trigger::AttackersDeclaredAtTarget`], a discard
+/// batch, [`Trigger::GroupDealsCombatDamageToPlayer`]).
 pub(super) fn event_found_for(
     trigger: &Trigger,
     event: &GameEvent,
@@ -209,6 +212,11 @@ pub(super) fn event_found_for(
     if let Trigger::AttackWithExactly(n) = trigger {
         return super::event_groups::exact_attackers(event, batch, state, you, *n)
             .map(std::sync::Arc::new);
+    }
+    if let Trigger::GroupDealsCombatDamageToPlayer(filter) = trigger {
+        return Some(std::sync::Arc::new(super::event_groups::damage_dealers(
+            event, batch, state, you, context, filter,
+        )));
     }
     let Trigger::AttackersDeclaredAtTarget {
         attackers,
@@ -534,6 +542,7 @@ pub(super) fn event_object_for(
             Trigger::DealsCombatDamageToCreature(_)
             | Trigger::DealsDamageToObject { .. }
             | Trigger::DealtDamage(_)
+            | Trigger::DealtDamageFirstTimeEachTurn(_)
             | Trigger::DealtCombatDamage(_),
             GameEvent::DamageDealt {
                 target: crate::event::DamageTarget::Object(recipient),
@@ -546,6 +555,7 @@ pub(super) fn event_object_for(
             | Trigger::DealsCombatDamageToOpponent(_)
             | Trigger::DealsDamageToOpponent(_)
             | Trigger::OneOrMoreDealCombatDamageToPlayer(_)
+            | Trigger::GroupDealsCombatDamageToPlayer(_)
             | Trigger::DealsCombatDamageToYou(_)
             | Trigger::DealsCombatDamage(_)
             | Trigger::DealsCombatDamageToPlayerOrPlaneswalker(_)

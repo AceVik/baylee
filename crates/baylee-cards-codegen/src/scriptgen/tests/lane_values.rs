@@ -759,3 +759,685 @@ fn overload_replaces_target_in_every_instruction() {
     // continuous effect would also reach the ones that come later.
     refuses(&slip("Mode$ MustAttack | ValidCreature$ Card.IsRemembered"));
 }
+
+/// A permanent of `types` with one triggered line.
+fn trigger_of(types: &str, name: &str, body: &str) -> String {
+    format!("Name:{name}\nManaCost:2 G\nTypes:{types}\n{body}\nOracle:none.")
+}
+
+#[test]
+fn damage_goes_to_what_the_creature_attacks() {
+    let sting = |who: &str, rest: &str| {
+        trigger_of(
+            "Enchantment",
+            "Marching Sting",
+            &format!(
+                "T:Mode$ Attacks | ValidCard$ {who} | TriggerZones$ Battlefield | Execute$ Sting | TriggerDescription$ x\n\
+                 SVar:Sting:DB$ DealDamage | {rest}"
+            ),
+        )
+    };
+    let attacked = "Defined$ TriggeredDefender.Opponent & Valid Planeswalker.TriggeredDefender";
+    holds(
+        &sting("Creature.YouCtrl", &format!("{attacked} | NumDmg$ 1")),
+        &[
+            "Effect::DealDamageToAttackedBy { attacker: TargetSlot::EventObject, by_attacker: false, amount: Amount::Fixed(1) }",
+        ],
+    );
+    holds(
+        &sting(
+            "Creature.YouCtrl",
+            &format!("{attacked} | DamageSource$ TriggeredAttackerLKICopy | NumDmg$ 1"),
+        ),
+        &["by_attacker: true"],
+    );
+    // Half of "the player or planeswalker" is another sentence.
+    refuses(&sting(
+        "Creature.YouCtrl",
+        "Defined$ Valid Planeswalker.TriggeredDefender | NumDmg$ 1",
+    ));
+    refuses(&sting(
+        "Creature.YouCtrl",
+        &format!("{attacked} | DamageSource$ Remembered | NumDmg$ 1"),
+    ));
+}
+
+#[test]
+fn excess_damage_goes_to_the_controller() {
+    let spill = |rest: &str| {
+        sorcery(
+            "Overflow",
+            &format!("A:SP$ DealDamage | ValidTgts$ Creature | NumDmg$ 4 | {rest}"),
+        )
+    };
+    holds(
+        &spill("ExcessDamage$ TargetedController"),
+        &[
+            "Effect::DealDamageExcessToController { dealer: TargetSlot::This, to: TargetSlot::First, amount: Amount::Fixed(4), only_with_trample: false }",
+        ],
+    );
+    refuses(&spill("ExcessDamage$ You"));
+    let bite = |rest: &str| {
+        sorcery(
+            "Tusk Through",
+            &format!(
+                "A:SP$ TargetOnly | ValidTgts$ Creature.YouCtrl | SubAbility$ Bite\n\
+                 SVar:Bite:DB$ DealDamage | ValidTgts$ Creature.YouDontCtrl | NumDmg$ X | DamageSource$ ParentTarget | ExcessDamage$ ThisTargetedController | {rest}\n\
+                 SVar:X:ParentTargeted$CardPower"
+            ),
+        )
+    };
+    holds(
+        &bite("ExcessDamageCondition$ Card.withTrample"),
+        &[
+            "dealer: TargetSlot::First, to: TargetSlot::Second, amount: Amount::TargetPower, only_with_trample: true",
+        ],
+    );
+    refuses(&bite("ExcessDamageCondition$ Card.withDeathtouch"));
+}
+
+#[test]
+fn the_enchanted_or_the_entering_creature_fights() {
+    let aura = |who: &str| {
+        trigger_of(
+            "Enchantment Aura",
+            "Fists of Moss",
+            &format!(
+                "K:Enchant:Creature.YouCtrl:creature you control\n\
+                 T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ Brawl | TriggerDescription$ x\n\
+                 SVar:Brawl:DB$ Fight | Defined$ {who} | ValidTgts$ Creature.OppCtrl | TargetMin$ 0 | TargetMax$ 1"
+            ),
+        )
+    };
+    holds(
+        &aura("Enchanted"),
+        &["Effect::Fight { fighter: TargetSlot::Attached, foe: TargetSlot::First }"],
+    );
+    refuses(&aura("Remembered"));
+    let host = |mode: &str| {
+        trigger_of(
+            "Enchantment",
+            "Brawl Pit",
+            &format!(
+                "T:{mode} | TriggerZones$ Battlefield | Execute$ Brawl | TriggerDescription$ x\n\
+                 SVar:Brawl:DB$ Fight | Defined$ TriggeredCardLKICopy | ValidTgts$ Creature.OppCtrl"
+            ),
+        )
+    };
+    holds(
+        &host(
+            "Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Creature.YouCtrl",
+        ),
+        &["Effect::Fight { fighter: TargetSlot::EventObject, foe: TargetSlot::First }"],
+    );
+    // A step's trigger names no creature.
+    refuses(&host("Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You"));
+}
+
+#[test]
+fn a_token_named_after_a_card_is_that_card() {
+    let badger = "Name:Moss Badger\nManaCost:1 G G\nTypes:Creature Wizard\nPT:2/2\nK:Trample\nAI:RemoveDeck:Random\nOracle:Trample";
+    let ban = "Name:Hob's Ban\nManaCost:no cost\nTypes:Land\nK:Defender\nOracle:Defender";
+    let ogre = "Name:Moss Ogre\nManaCost:1 G\nTypes:Creature Wizard\nPT:*/1+*\n\
+                S:Mode$ Continuous | CharacteristicDefining$ True | SetPower$ X | SetToughness$ Y\n\
+                SVar:X:Count$ValidGraveyard Card$CardTypes\nSVar:Y:SVar$X/Plus.1\nOracle:x";
+    let tokens = TokenLookup::held(&[
+        ("card__moss_badger", badger),
+        ("card__hobs_ban", ban),
+        ("card__moss_ogre", ogre),
+    ]);
+    let caller = |rest: &str| {
+        parse(&format!(
+            "Name:Caller\nManaCost:2\nTypes:Artifact\nA:AB$ CopyPermanent | Cost$ T | {rest}"
+        ))
+    };
+    let read = |rest: &str| {
+        let script = caller(rest);
+        transcode(&script, &cats(), Some(&tokens)).map(|body| body.abilities.join("\n"))
+    };
+    let one = read("DefinedName$ Moss Badger").expect("a named card's token");
+    let constant = "generated_tokens::MOSS_BADGER_2_2_GREEN_TRAMPLE_CARD";
+    assert!(one.contains(constant), "{one}");
+    let ten = read("DefinedName$ Moss Badger | NumCopies$ 10").expect("ten of them");
+    assert!(ten.contains("Amount::Fixed(10)"), "{ten}");
+    let tapped = read("DefinedName$ Hob's Ban | TokenTapped$ True").expect("tapped");
+    assert!(tapped.contains("tapped: true"), "{tapped}");
+    // Nobody wrote this card, and nothing is known about it.
+    assert!(read("DefinedName$ Moss Weasel").is_none());
+    // The ledger is asked for the card's token as for any other.
+    assert_eq!(
+        crate::scriptgen::token_stems(&caller("DefinedName$ Moss Badger")),
+        ["card__moss_badger"]
+    );
+    // A copy of a target stays one.
+    let copied = read("ValidTgts$ Creature | Defined$ Targeted").expect("a copy");
+    assert!(copied.contains("Effect::CreateTokenCopy"), "{copied}");
+
+    let body = tokens
+        .body("card__moss_badger", &cats())
+        .expect("the token");
+    for part in [
+        "ColorSet::",
+        "mana_cost: mana!(\"{1}{G}{G}\"),",
+        "KeywordSet::TRAMPLE",
+    ] {
+        assert!(body.literal.contains(part), "{}", body.literal);
+    }
+    let ogre = tokens
+        .body("card__moss_ogre", &cats())
+        .expect("a size of its own");
+    assert!(
+        ogre.literal.contains("toughness_plus: 1"),
+        "{}",
+        ogre.literal
+    );
+    // Its rules box says what the card's does; a creature with keywords
+    // alone needs no words.
+    assert_eq!(ogre.card.as_deref(), Some("Moss Ogre"));
+    let said = ogre
+        .say("Moss Ogre's size is \"big\".")
+        .expect("one ability");
+    assert!(
+        said.literal
+            .contains("    words: &[\"Moss Ogre's size is \\\"big\\\".\"],\n    ..TokenDef"),
+        "{}",
+        said.literal
+    );
+    let plain = body.clone().say("Trample").expect("no ability");
+    assert_eq!(plain.literal, body.literal);
+    assert!(body.say("{T}: Add {G}.").is_none(), "another card's text");
+    let land = tokens.body("card__hobs_ban", &cats()).expect("the land");
+    assert!(!land.literal.contains("mana_cost"), "{}", land.literal);
+}
+
+/// Without a sentence for each of its abilities the token would show a count
+/// instead of its rules, so such a card is not read.
+#[test]
+fn a_card_whose_text_does_not_fit_is_no_token() {
+    let slug = |oracle: &str| {
+        let slug = format!(
+            "Name:Bog Slug\nManaCost:1 G\nTypes:Creature Wizard\nPT:1/1\n\
+             A:AB$ Draw | Cost$ T | SpellDescription$ x\nOracle:{oracle}"
+        );
+        TokenLookup::held(&[("card__bog_slug", slug.as_str())]).body("card__bog_slug", &cats())
+    };
+    assert!(slug("Trample\\n{T}: Draw a card.").is_some());
+    assert!(slug("Trample").is_none());
+    assert!(slug("{T}: Draw a card.\\nBog Slug can't block.").is_none());
+}
+
+/// An artifact with one activated ability of the lines `body`.
+fn gadget(name: &str, body: &str) -> String {
+    trigger_of("Artifact", name, body)
+}
+
+#[test]
+fn what_was_done_this_way_is_counted() {
+    let paid = |def: &str| {
+        gadget(
+            "Costly Study",
+            &format!(
+                "A:AB$ Draw | Cost$ T | NumCards$ 2 | RememberDrawn$ AllReplaced | SubAbility$ Pay\n\
+                 SVar:Pay:DB$ LoseLife | Defined$ You | LifeAmount$ Y | SubAbility$ Done\n\
+                 SVar:Done:DB$ Cleanup | ClearRemembered$ True\n\
+                 SVar:Y:{def}"
+            ),
+        )
+    };
+    holds(
+        &paid("Remembered$Amount"),
+        &["Effect::LoseLife { amount: Amount::ThisWay(ThisWay::Drawn), target: PlayerRel::You }"],
+    );
+    // What the cards are is more than how many there were.
+    refuses(&paid("Remembered$CardManaCost"));
+    let advice = |rest: &str| {
+        gadget(
+            "Kind Advice",
+            &format!(
+                "A:AB$ PutCounterAll | Cost$ T | ValidCards$ Creature.YouCtrl | CounterType$ P1P1 | CounterNum$ 1 | {rest} | SubAbility$ Then\n\
+                 SVar:Then:DB$ Draw | ConditionCheckSVar$ X | ConditionSVarCompare$ GE2 | SubAbility$ Done\n\
+                 SVar:Done:DB$ Cleanup | ClearRemembered$ True\n\
+                 SVar:X:Count$RememberedNumber"
+            ),
+        )
+    };
+    holds(
+        &advice("RememberAmount$ True"),
+        &["Condition::AmountAtLeast(Amount::ThisWay(ThisWay::CountersPut(CounterKind::P1P1)), 2)"],
+    );
+    refuses(&advice("RememberAmount$ Some"));
+}
+
+#[test]
+fn when_you_do_waits_for_the_counter() {
+    let polish = |put: &str, line: &str| {
+        gadget(
+            "Polished Idol",
+            &format!(
+                "A:AB$ PutCounter | Cost$ T | Defined$ Self | CounterType$ P1P1 | CounterNum$ 1 | {put} | SubAbility$ Do\n\
+                 SVar:Do:DB$ ImmediateTrigger | {line} | Execute$ Burn | SubAbility$ Done\n\
+                 SVar:Burn:DB$ DealDamage | ValidTgts$ Creature | NumDmg$ 2\n\
+                 SVar:Done:DB$ Cleanup | ClearRemembered$ True"
+            ),
+        )
+    };
+    let waits = &[
+        "Effect::ReflexiveTrigger { when: ReflexiveWhen::ThisWay(ThisWay::CountersPut(CounterKind::P1P1)), once: true, condition: None",
+    ];
+    holds(
+        &polish(
+            "RememberPut$ True",
+            "ConditionDefined$ Remembered | ConditionPresent$ Card",
+        ),
+        waits,
+    );
+    holds(
+        &polish(
+            "RememberAmount$ True",
+            "TriggerAmount$ Count$RememberedNumber",
+        ),
+        waits,
+    );
+    // One trigger for each of something else is another sentence.
+    refuses(&polish(
+        "RememberAmount$ True",
+        "TriggerAmount$ Count$CardCounters.P1P1",
+    ));
+    let feast = gadget(
+        "Heavy Tome",
+        "A:AB$ Draw | Cost$ T | NumCards$ 4 | RememberDrawn$ AllReplaced | SubAbility$ Do\n\
+         SVar:Do:DB$ ImmediateTrigger | ConditionDefined$ Remembered | ConditionPresent$ Card | ConditionCompare$ GE4 | Execute$ Burn | SubAbility$ Done\n\
+         SVar:Burn:DB$ DealDamage | ValidTgts$ Any | NumDmg$ 2\n\
+         SVar:Done:DB$ Cleanup | ClearRemembered$ True",
+    );
+    holds(
+        &feast,
+        &[
+            "when: ReflexiveWhen::ThisWay(ThisWay::Drawn), once: true",
+            "Condition::AmountAtLeast(Amount::ThisWay(ThisWay::Drawn), 4)",
+        ],
+    );
+}
+
+#[test]
+fn each_of_those_creatures_gets_the_counter() {
+    let pack = |rest: &str| {
+        trigger_of(
+            "Enchantment",
+            "Pack Lessons",
+            &format!(
+                "T:Mode$ DamageDoneOnce | CombatDamage$ True | ValidSource$ Creature.YouCtrl | ValidTarget$ Player | TriggerZones$ Battlefield | Execute$ Grow | TriggerDescription$ x\n\
+                 SVar:Grow:DB$ {rest} | SubAbility$ More\n\
+                 SVar:More:DB$ Draw"
+            ),
+        )
+    };
+    holds(
+        &pack("PutCounter | Defined$ TriggeredSources | CounterType$ P1P1 | CounterNum$ 1"),
+        &[
+            "Trigger::GroupDealsCombatDamageToPlayer(&",
+            "Effect::RepeatEachObject { zone: ZoneSel::Battlefield, filter: &Filter::Any, only_found: true, then: &[Effect::AddCounterFilter { filter: &Filter::Reference",
+        ],
+    );
+    refuses(&pack("Pump | Defined$ TriggeredSources | NumAtt$ +1"));
+}
+
+#[test]
+fn the_first_damage_of_the_turn() {
+    let hero = |rest: &str| {
+        trigger_of(
+            "Creature Human",
+            "Stubborn Hero",
+            &format!(
+                "PT:2/5\n\
+                 T:Mode$ DamageDoneOnce | {rest} | TriggerZones$ Battlefield | Execute$ Grow | TriggerDescription$ x\n\
+                 SVar:Grow:DB$ PutCounter | Defined$ Self | CounterType$ P1P1 | CounterNum$ X\n\
+                 SVar:X:TriggerCount$DamageAmount"
+            ),
+        )
+    };
+    holds(
+        &hero("ValidTarget$ Card.Self | FirstTime$ True"),
+        &["Trigger::DealtDamageFirstTimeEachTurn(&Filter::This)"],
+    );
+    holds(
+        &hero("ValidTarget$ Card.Self"),
+        &["Trigger::DealtDamage(&Filter::This)"],
+    );
+    refuses(&hero("ValidTarget$ You | FirstTime$ True"));
+    refuses(&hero("ValidTarget$ Card.Self | FirstTime$ Some"));
+}
+
+#[test]
+fn another_counter_of_a_kind_it_has() {
+    let more = |rest: &str| {
+        gadget(
+            "More of That",
+            &format!(
+                "A:AB$ PutCounter | Cost$ T | {rest} | CounterType$ ExistingCounter | CounterNum$ 1"
+            ),
+        )
+    };
+    holds(
+        &more("ValidTgts$ Creature.YouCtrl"),
+        &["choices: &[], amount: Amount::Fixed(1) }"],
+    );
+    refuses(&more("Defined$ Self"));
+    refuses(&more("ValidTgts$ Creature | TargetMin$ 0 | TargetMax$ 2"));
+    refuses(&more("ValidTgts$ Creature | OnlyNewKind$ True"));
+}
+
+#[test]
+fn if_you_do_not_draw_a_card_this_way() {
+    let tinker = |rest: &str| {
+        gadget(
+            "Tinker's Bench",
+            &format!(
+                "A:AB$ PeekAndReveal | Cost$ T | RevealOptional$ True | RememberRevealed$ True | NoPeek$ True | SubAbility$ Take\n\
+                 SVar:Take:DB$ Draw | ConditionDefined$ Remembered | ConditionPresent$ Artifact | ConditionCompare$ GE1 | RememberDrawn$ True | SubAbility$ Else\n\
+                 SVar:Else:DB$ PutCounter | Defined$ Self | CounterType$ P1P1 | CounterNum$ 2 | ConditionCheckSVar$ X | {rest} | SubAbility$ Done\n\
+                 SVar:Done:DB$ Cleanup | ClearRemembered$ True\n\
+                 SVar:X:Remembered$Valid Card.YouOwn+inZoneHand"
+            ),
+        )
+    };
+    holds(
+        &tinker("ConditionSVarCompare$ EQ0"),
+        &[
+            "Effect::MayDo { effects: &[Effect::RevealTop {",
+            "Effect::IfCondition { condition: Condition::Not(&Condition::AmountAtLeast(Amount::ThisWay(ThisWay::Drawn), 1)), then: &[",
+        ],
+    );
+    refuses(&tinker("ConditionSVarCompare$ GE1"));
+}
+
+#[test]
+fn a_further_sentence_about_the_second_target() {
+    let pounce = |rest: &str| {
+        sorcery(
+            "Startled Leap",
+            &format!(
+                "A:SP$ GainLife | ValidTgts$ Player | LifeAmount$ 2 | SubAbility$ Grow\n\
+                 SVar:Grow:DB$ Pump | ValidTgts$ Creature | NumAtt$ +1 | SubAbility$ Then\n\
+                 SVar:Then:DB$ {rest}"
+            ),
+        )
+    };
+    holds(
+        &pounce("Untap | Defined$ ParentTarget"),
+        &["Effect::WithSecondTarget(&[Effect::UntapTarget])"],
+    );
+    refuses(&pounce("Untap | Defined$ ParentTarget | UntapUpTo$ True"));
+}
+
+#[test]
+fn a_counter_that_makes_a_creature_something_else() {
+    let turn = |rest: &str| {
+        gadget(
+            "Fossil Lens",
+            &format!(
+                "A:AB$ PutCounter | Cost$ T | ValidTgts$ Creature | CounterType$ OIL | CounterNum$ 1 | RememberCards$ True | SubAbility$ Be\n\
+                 SVar:Be:DB$ Effect | RememberObjects$ Remembered | StaticAbilities$ Turned | ForgetOnMoved$ Battlefield | ForgetCounter$ OIL | Duration$ Permanent | SubAbility$ Done\n\
+                 SVar:Done:DB$ Cleanup | ClearRemembered$ True\n\
+                 SVar:Turned:Mode$ Continuous | Affected$ Card.IsRemembered | SetPower$ 5 | SetToughness$ 5 | SetColor$ Green | {rest}"
+            ),
+        )
+    };
+    holds(
+        &turn("AddType$ Wizard | RemoveCreatureTypes$ True"),
+        &[
+            "Modifier::ReplaceCreatureTypes(",
+            "Modifier::SetColor(",
+            "Duration::WhileCounterRemains(",
+        ],
+    );
+    holds(&turn("AddType$ Wizard"), &["Modifier::AddSubtype("]);
+    refuses(&turn("RemoveCreatureTypes$ True"));
+}
+
+#[test]
+fn what_nobody_asks_about_is_not_remembered() {
+    let dig = |rest: &str| {
+        gadget(
+            "Quiet Lens",
+            &format!(
+                "A:AB$ Dig | Cost$ T | DigNum$ 6 | ChangeNum$ 1 | Optional$ True | ChangeValid$ Creature | RememberChanged$ True | RestRandomOrder$ True{rest}"
+            ),
+        )
+    };
+    holds(&dig(""), &["Effect::"]);
+    refuses(&dig(" | DestinationZone$ Exile"));
+    refuses(&dig(
+        " | SubAbility$ More\nSVar:More:DB$ GainLife | LifeAmount$ X\nSVar:X:Remembered$CardToughness.Odd",
+    ));
+}
+
+#[test]
+fn the_second_target_bites_the_first() {
+    let grapple = |power: &str, end: &str| {
+        sorcery(
+            "Pinned Down",
+            &format!(
+                "A:SP$ Animate | ValidTgts$ Creature.OppCtrl | RemoveAllAbilities$ True | RememberTargets$ True | SubAbility$ Mine\n\
+                 SVar:Mine:DB$ TargetOnly | ValidTgts$ Creature.YouCtrl | SubAbility$ Hit\n\
+                 SVar:Hit:DB$ DealDamage | Defined$ Remembered | NumDmg$ X | DamageSource$ ParentTarget{end}\n\
+                 SVar:X:{power}"
+            ),
+        )
+    };
+    holds(
+        &grapple("ParentTargeted$CardPower", ""),
+        &[
+            "Effect::DamageEqualToPower { dealer: TargetSlot::Second, to: TargetSlot::First }",
+            "second_targets = Some(",
+        ],
+    );
+    refuses(&grapple("ParentTargeted$CardToughness", ""));
+}
+
+#[test]
+fn some_spells_are_countered_to_exile() {
+    let decree = |kind: &str| {
+        sorcery(
+            "Kept Word",
+            &format!(
+                "A:SP$ Counter | TargetType$ Spell | ValidTgts$ Card | ConditionCheckSVar$ X | ConditionSVarCompare$ EQ0 | SubAbility$ Keep\n\
+                 SVar:Keep:DB$ Counter | Defined$ Targeted | Destination$ Exile | ConditionCheckSVar$ X | ConditionSVarCompare$ {kind} | RememberCountered$ True | SubAbility$ Cast\n\
+                 SVar:Cast:DB$ Effect | RememberObjects$ Remembered | StaticAbilities$ Free | Duration$ Permanent | ForgetOnMoved$ Exile | SubAbility$ Done\n\
+                 SVar:Free:Mode$ Continuous | MayPlay$ True | MayPlayWithoutManaCost$ True | Affected$ Card.IsRemembered+nonLand | AffectedZone$ Exile\n\
+                 SVar:Done:DB$ Cleanup | ClearRemembered$ True\n\
+                 SVar:X:Targeted$Valid Permanent"
+            ),
+        )
+    };
+    holds(
+        &decree("GE1"),
+        &[
+            "Effect::IfTargetMatchesElse { filter: &",
+            "then: &[Effect::CaptureAffected { first: &[Effect::CounterTargetSpellToExile]",
+            "otherwise: &[Effect::CounterTargetSpell] }",
+        ],
+    );
+    refuses(&decree("GE2"));
+}
+
+#[test]
+fn a_card_exiled_from_the_hand_pays() {
+    let saga = |cost: &str| {
+        format!(
+            "Name:Buried Tale\nManaCost:2 R\nTypes:Enchantment Saga\nK:Chapter:1:Tell\n\
+             SVar:Tell:AB$ Draw | Cost$ {cost}\nOracle:none."
+        )
+    };
+    holds(
+        &saga("ExileFromHand<1/Card>"),
+        &[
+            "Effect::PlayerMayPayCostThen { player: PlayerRel::You, cost: &CostPart::ExileFromHand(&",
+        ],
+    );
+    refuses(&saga("ExileFromHand<2/Card>"));
+}
+
+#[test]
+fn a_planeswalker_deals_its_loyalty() {
+    let blow = |stat: &str| {
+        sorcery(
+            "Stern Order",
+            &format!(
+                "A:SP$ TargetOnly | ValidTgts$ Planeswalker.YouCtrl | SubAbility$ Hit\n\
+                 SVar:Hit:DB$ DealDamage | ValidTgts$ Creature.OppCtrl | NumDmg$ Y | DamageSource$ ParentTarget\n\
+                 SVar:Y:ParentTargeted${stat}"
+            ),
+        )
+    };
+    holds(
+        &blow("CardCounters.LOYALTY"),
+        &[
+            "Effect::ForEachTarget { effects: &[Effect::",
+            "Effect::EventObjectDealsDamage { amount: Amount::EventCounters(CounterKind::Loyalty)",
+        ],
+    );
+    refuses(&blow("CardCounters.NOSUCH"));
+}
+
+#[test]
+fn colours_that_are_there_are_counted_once() {
+    let hues = |cap: &str| {
+        sorcery(
+            "Two Hues",
+            &format!(
+                "A:SP$ Draw | NumCards$ X | LockInText$ True | SubAbility$ Gain\n\
+                 SVar:Gain:DB$ GainLife | LockInText$ True | LifeAmount$ X\n\
+                 SVar:X:SVar$W/Plus.U\n\
+                 SVar:W:SVar$Whites/LimitMax.{cap}\n\
+                 SVar:U:SVar$Blues/LimitMax.1\n\
+                 SVar:Whites:SVar$WP/Plus.WS\n\
+                 SVar:Blues:SVar$UP/Plus.US\n\
+                 SVar:WP:Count$Valid Permanent.White+YouCtrl\n\
+                 SVar:UP:Count$Valid Permanent.Blue+YouCtrl\n\
+                 SVar:WS:Count$ThisTurnCast_Card.White+YouCtrl\n\
+                 SVar:US:Count$ThisTurnCast_Card.Blue+YouCtrl"
+            ),
+        )
+    };
+    holds(
+        &hues("1"),
+        &[
+            "Effect::DrawCards { amount: Amount::Sum { left: &Amount::IfCondition {",
+            "Effect::GainLife { amount: Amount::Sum { left: &Amount::IfCondition {",
+            "Amount::SpellsCastMatchingThisTurn {",
+            "then: &Amount::Fixed(1), otherwise: &Amount::Fixed(0) }",
+        ],
+    );
+    refuses(&hues("Z"));
+}
+
+#[test]
+fn the_greatest_value_among_the_revealed_cards() {
+    let fool = |amount: &str| {
+        gadget(
+            "Lucky Fool",
+            &format!(
+                "A:AB$ PeekAndReveal | Cost$ T | Defined$ Player | RememberRevealed$ True | SubAbility$ All\n\
+                 SVar:All:DB$ Draw | Defined$ Player | SubAbility$ Choose\n\
+                 SVar:Choose:DB$ ChoosePlayer | Defined$ You | Choices$ Player.Opponent | Random$ True | SubAbility$ Hit\n\
+                 SVar:Hit:DB$ DealDamage | Defined$ ChosenPlayer | NumDmg$ X | SubAbility$ Done\n\
+                 SVar:Done:DB$ Cleanup | ClearRemembered$ True | ClearChosenPlayer$ True\n\
+                 SVar:X:{amount}"
+            ),
+        )
+    };
+    holds(
+        &fool("Remembered$GreatestCardManaCost"),
+        &[
+            "Effect::ForEachPlayer { players: PlayerRel::EachPlayer, effects: &[Effect::RevealTop {",
+            "Effect::ChoosePlayerAtRandom { among: PlayerRel::EachOpponent }",
+            "Amount::ThisWay(ThisWay::GreatestRevealedManaValue)",
+        ],
+    );
+    refuses(&fool("Remembered$GreatestCardPower"));
+}
+
+#[test]
+fn life_for_the_first_time_each_turn() {
+    let knight = |mode: &str, who: &str, first: &str| {
+        gadget(
+            "Rested Bell",
+            &format!(
+                "T:Mode$ {mode} | ValidPlayer$ {who} | TriggerZones$ Battlefield | FirstTime$ {first} | Execute$ Note\n\
+                 SVar:Note:DB$ PutCounter | Defined$ Self | CounterType$ P1P1 | CounterNum$ 1"
+            ),
+        )
+    };
+    holds(
+        &knight("LifeGained", "You", "True"),
+        &["Trigger::LifeFirstTimeEachTurn { who: PlayerRel::You, loses: false }"],
+    );
+    holds(
+        &knight("LifeLost", "Opponent.Active", "True"),
+        &[
+            "Trigger::LifeFirstTimeEachTurn { who: PlayerRel::ActivePlayer, loses: true }",
+            "Condition::OpponentsTurn",
+        ],
+    );
+    refuses(&knight("LifeLost", "You", "False"));
+}
+
+#[test]
+fn a_copy_until_your_next_turn() {
+    let resonance = |rest: &str| {
+        gadget(
+            "Copying Bell",
+            &format!("A:AB$ Clone | Cost$ 2 | {rest} | Duration$ UntilYourNextTurn"),
+        )
+    };
+    holds(
+        &resonance("ValidTgts$ Permanent.Other | GainThisAbility$ True"),
+        &[
+            "Effect::BecomeCopyUntilYourNextTurn { subject: TargetSlot::This, original: TargetSpec::Object(&",
+            "original_is_second_target: false, mods: &[CopyMod::KeepResolvingAbility]",
+        ],
+    );
+    // "Except his name is …, and he's a legendary Goblin Wizard creature."
+    holds(
+        &resonance(
+            "ValidTgts$ Creature | NewName$ Copying Bell | AddTypes$ Legendary & Creature & Goblin & Wizard | RemoveCardTypes$ True | RemoveSubTypes$ True",
+        ),
+        &[
+            "CopyMod::SetTypes(TypeSet::CREATURE)",
+            "CopyMod::SetSubtypes(&[subtypes::creature::GOBLIN, subtypes::creature::WIZARD])",
+        ],
+    );
+    refuses(&resonance(
+        "ValidTgts$ Creature | CloneTarget$ Valid Creature.YouCtrl",
+    ));
+    // "Target Goblin becomes a copy of target creature …"
+    let pair = |first: &str, clone: &str| {
+        gadget(
+            "Shaping Bell",
+            &format!(
+                "A:AB$ TargetOnly | Cost$ 2 | {first} | SubAbility$ Shape\n\
+                 SVar:Shape:DB$ Clone | {clone} | Duration$ UntilYourNextTurn"
+            ),
+        )
+    };
+    holds(
+        &pair(
+            "ValidTgts$ Goblin",
+            "ValidTgts$ Creature | CloneTarget$ ParentTarget",
+        ),
+        &[
+            "Effect::BecomeCopyUntilYourNextTurn { subject: TargetSlot::First, original: TargetSpec::ThisObject, original_is_second_target: true, mods: &[] }",
+        ],
+    );
+    // The first target is what the second becomes.
+    holds(
+        &pair(
+            "ValidTgts$ Creature.Legendary",
+            "Defined$ ParentTarget | ValidTgts$ Creature.YouCtrl | CloneTarget$ ThisTargetedCard",
+        ),
+        &[
+            "Effect::BecomeCopyUntilYourNextTurn { subject: TargetSlot::Second, original: TargetSpec::",
+        ],
+    );
+}

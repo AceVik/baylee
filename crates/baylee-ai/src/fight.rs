@@ -179,6 +179,11 @@ impl HeuristicAgent {
             let fighter = match brawl.fighter {
                 TargetSlot::First => context.first_targets.first().copied(),
                 TargetSlot::This => context.source,
+                TargetSlot::Attached => context
+                    .source
+                    .and_then(|id| view.object(id))
+                    .and_then(|aura| aura.attached_to),
+                TargetSlot::EventObject => context.event_object,
                 TargetSlot::Second | TargetSlot::Third => None,
             }
             .and_then(|id| view.object(id))?;

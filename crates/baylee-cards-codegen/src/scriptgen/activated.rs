@@ -4158,6 +4158,9 @@ impl Tx<'_> {
         if let Some(done) = self.values_trigger_price(cost, &rest) {
             return Some((rest, OptionalTriggerPrice::Instruction(done)));
         }
+        if let Some(part) = self.values_exile_from_hand_price(cost) {
+            return Some((rest, OptionalTriggerPrice::CostPart(part)));
+        }
         let saved_unclaimed = self.unclaimed.borrow().clone();
         let parsed = if cost == "Forage" {
             Some((String::new(), vec!["Forage".to_string()]))

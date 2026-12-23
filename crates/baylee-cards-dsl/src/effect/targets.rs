@@ -663,6 +663,13 @@ pub enum TargetSlot {
     /// The object chosen for its third instance
     /// (`third_targets` on the ability).
     Third,
+    // Lane values, appended to preserve replay identities.
+    /// What the source Aura or Equipment is attached to, or last was if it has
+    /// left (CR 608.2h): "enchanted creature fights up to one target creature".
+    Attached,
+    /// The object the trigger's event named, while it is that object (CR
+    /// 400.7): "that creature fights target creature an opponent controls".
+    EventObject,
 }
 
 /// Which battlefield attachment [`crate::Effect::RelocateAttachment`] moves.

@@ -399,6 +399,7 @@ pub(crate) fn meaning(effects: &[Effect], x: u32) -> Meaning {
                 permanent_amount: n,
                 ..
             }
+            | Effect::DealDamageExcessToController { amount: n, .. }
             | Effect::GrantorDealsDamage { amount: n, .. }
             | Effect::DealDamageEvenly { amount: n, .. }
             | Effect::DealDamageWithCappedLifeGain { amount: n }

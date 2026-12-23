@@ -607,17 +607,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // let the next pass register the printed ones from the reverted list.
         // Without it a Mirror that spent a turn as a Karmic Guide would still
         // have protection from black as an artifact on the next.
-        if !reverted.is_empty() {
-            self.state.effects.remove_where(|fx| {
-                matches!(
-                    fx.duration,
-                    baylee_cards_dsl::Duration::WhileSourceOnBattlefield
-                ) && fx.source.is_some_and(|s| reverted.contains(&s))
-            });
-            self.state
-                .replacement_rules
-                .retain(|r| !reverted.contains(&r.source));
-        }
+        crate::copiable_abilities::temporary::drop_copied_statics(&mut self.state, &reverted);
         self.state.invalidate_projections();
         // What a player who has left controls by default is exiled as the
         // last effect giving it to somebody else ends (CR 800.4c), which for

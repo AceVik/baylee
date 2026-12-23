@@ -211,6 +211,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             matches!(fx.duration, baylee_cards_dsl::Duration::UntilYourNextTurn)
                 && fx.controller == new_active
         });
+        crate::copiable_abilities::temporary::end_lasting(&mut self.state);
         self.state.delayed.retain(|d| {
             !(d.controller == new_active
                 && matches!(

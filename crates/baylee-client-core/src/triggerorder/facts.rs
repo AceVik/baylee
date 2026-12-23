@@ -189,7 +189,11 @@ pub fn follower(ability: &AbilityDef, reading: &Reading<'_>) -> Option<Follower>
             Stuff::BOARD
         }
         Trigger::Draws(PlayerRel::You) => Stuff::HAND,
-        Trigger::GainsLife(PlayerRel::You) => Stuff::LIFE,
+        Trigger::GainsLife(PlayerRel::You)
+        | Trigger::LifeFirstTimeEachTurn {
+            who: PlayerRel::You,
+            loses: false,
+        } => Stuff::LIFE,
         Trigger::CountersPlaced { .. } => Stuff::COUNTERS,
         // A card's own way there is told in the graveyard, not from here.
         Trigger::PutIntoGraveyard { filter, .. } if !matches!(filter, Filter::This) => {
@@ -321,7 +325,7 @@ const fn counted(amount: Amount) -> Stuff {
         Amount::CountersOnSource(..)
         | Amount::TotalCountersOnSource
         | Amount::DistinctCounterKindsOnSource => Stuff::OWN_COUNTERS,
-        Amount::CountersOnYou(..) => Stuff::COUNTERS,
+        Amount::CountersOnYou(..) | Amount::EventCounters(..) => Stuff::COUNTERS,
         Amount::TotalCountersAmong { exclude_source, .. } => Stuff(
             Stuff::BOARD.0
                 | Stuff::COUNTERS.0
@@ -639,6 +643,7 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::RemoveTargetFromCombat { .. }
         | Effect::DealDamageEach { .. }
         | Effect::DealDamageDivided { .. }
+        | Effect::DealDamageExcessToController { .. }
         | Effect::ExileLinked { .. }
         | Effect::ExileWithPermission { .. }
         | Effect::Plot { .. }
@@ -715,7 +720,8 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
             choices, amount, ..
         } => {
             facts.reads.add(counted(amount));
-            if choices.len() > 1 {
+            // None written: the kinds the object has, which may be several.
+            if choices.len() != 1 {
                 facts.deeds.add(Deeds::ASKS);
             }
             facts.deeds.add(Deeds::PUMPS);

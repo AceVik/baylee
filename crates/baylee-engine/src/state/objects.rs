@@ -622,7 +622,9 @@ impl GameState {
                 printed: crate::object::PrintedFace::new(def.index, 1),
                 token: None,
             };
-            if until_eot {
+            let lasting = crate::copiable_abilities::temporary::lasting_on_top(self, id).is_some();
+            let temporary = until_eot || lasting;
+            if temporary {
                 let copy_effect_ids: Vec<_> = self
                     .effects
                     .iter()
@@ -642,12 +644,19 @@ impl GameState {
                 }
             }
             if let Some(obj) = self.object_mut(id) {
-                if !until_eot {
+                if !temporary {
                     obj.base = flipped_base;
                 }
                 obj.take_abilities(flipped_abilities);
                 obj.own_abilities_until_eot = until_eot;
                 obj.cache.clear();
+            }
+            if lasting && let Some(flipped) = self.object(id).cloned() {
+                // What the copy comes back to when a shorter one over it ends.
+                if let Some(itself) = crate::copiable_abilities::temporary::lasting_on_top(self, id)
+                {
+                    *itself = flipped;
+                }
             }
         } else {
             self.switch_face(id, def, 1);

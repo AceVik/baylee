@@ -599,6 +599,9 @@ const EVENT_OBJECT_READ: &[&str] = &[
     "EventPower }, target: EventObject",
     "OwnerPutsOnTopOrBottom { target: EventObject",
     "Assimilate { target: EventObject }",
+    // Lane "values": `resolve::subjects::slot`, `mechanics_tests::lane_values_damage`.
+    "Fight { fighter: EventObject,",
+    "DealDamageToAttackedBy { attacker: EventObject,",
 ];
 
 /// How many of a definition's `EventObject`s stand where the engine reads

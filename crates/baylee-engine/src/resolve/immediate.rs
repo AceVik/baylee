@@ -318,7 +318,7 @@ pub(super) fn exec_immediate(
                     target,
                     mods,
                     copy_index: loc.map_or(0, |loc| loc.index),
-                    until_eot,
+                    lasts: crate::copiable_abilities::CopyLasts::until_eot(until_eot),
                     resolving,
                     text: res.text,
                 },
@@ -341,7 +341,27 @@ pub(super) fn exec_immediate(
                     subject_filter,
                     original,
                     original_is_second_target,
-                    until_eot,
+                    lasts: crate::copiable_abilities::CopyLasts::until_eot(until_eot),
+                    mods,
+                },
+            );
+            None
+        }
+        Effect::BecomeCopyUntilYourNextTurn {
+            subject,
+            original,
+            original_is_second_target,
+            mods,
+        } => {
+            super::copying::become_copy(
+                state,
+                res,
+                super::copying::BecomeCopySpec {
+                    subject,
+                    subject_filter: None,
+                    original,
+                    original_is_second_target,
+                    lasts: crate::copiable_abilities::CopyLasts::UntilNextTurnOf(res.controller),
                     mods,
                 },
             );
@@ -483,6 +503,8 @@ pub(super) fn exec_immediate(
         | Effect::LoseLife { .. }
         | Effect::DealDamageToBothTargetInstances { .. }
         | Effect::DamagePermanentAndController { .. }
+        | Effect::DealDamageToAttackedBy { .. }
+        | Effect::DealDamageExcessToController { .. }
         | Effect::DealDamage { .. }
         | Effect::GrantorDealsDamage { .. }
         | Effect::DealDamageWithoutPreventionOrRedirection { .. }
@@ -3478,6 +3500,12 @@ pub(super) fn exec_immediate(
                     .map(|s| s.object)
                     .into_iter()
                     .collect(),
+                baylee_cards_dsl::TargetSlot::Attached
+                | baylee_cards_dsl::TargetSlot::EventObject => subjects::slot(state, res, slot)
+                    .filter(|r| subjects::on_battlefield(state, *r))
+                    .map(|r| r.object)
+                    .into_iter()
+                    .collect(),
                 other => res.slot_targets(other).iter().copied().collect(),
             };
             for target in targets {
@@ -3490,6 +3518,12 @@ pub(super) fn exec_immediate(
                 baylee_cards_dsl::TargetSlot::This => subjects::source(state, res)
                     .filter(|s| subjects::on_battlefield(state, *s))
                     .map(|s| s.object)
+                    .into_iter()
+                    .collect(),
+                baylee_cards_dsl::TargetSlot::Attached
+                | baylee_cards_dsl::TargetSlot::EventObject => subjects::slot(state, res, slot)
+                    .filter(|r| subjects::on_battlefield(state, *r))
+                    .map(|r| r.object)
                     .into_iter()
                     .collect(),
                 other => res.slot_targets(other).iter().copied().collect(),

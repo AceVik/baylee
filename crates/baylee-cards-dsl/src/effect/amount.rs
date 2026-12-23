@@ -798,6 +798,13 @@ pub enum Amount {
     /// Extra turns the ability's controller has begun this game. Appended to
     /// preserve replay identities.
     ExtraTurnsBegun,
+    // --- lane "values" ---
+    /// Counters of this kind on the event's object, which inside
+    /// [`crate::Effect::ForEachTarget`] is that target: "target planeswalker
+    /// you control deals damage equal to its loyalty to …"
+    /// (Compel Brutality, CR 306.5c). Read as it last was if it has left.
+    /// Appended to preserve replay identities.
+    EventCounters(CounterKind),
 }
 
 /// The kinds of subtype [`Amount::SubtypesAmong`] counts (CR 205.3).
@@ -930,6 +937,22 @@ pub enum ThisWay {
     /// Total counters actually removed by counter-removal effects earlier in
     /// this resolution. Appended to preserve replay identities.
     CountersRemovedAny,
+    // --- lane "values" ---
+    /// Cards drawn (CR 121.1): Rise of the Deathbringer's "you lose life
+    /// equal to the number of cards drawn this way". A draw something else
+    /// replaced (dredge, CR 702.52a) drew nothing, and a doubled one counts
+    /// twice. Appended to preserve replay identities.
+    Drawn,
+    /// Counters of this kind put on permanents and players: Guinan's "if you
+    /// put two or more +1/+1 counters on creatures this way", and the "when
+    /// you do" after "put a +1/+1 counter on it". Counts what was really put
+    /// there, after replacements. Appended to preserve replay identities.
+    CountersPut(crate::CounterKind),
+    /// The greatest mana value among the cards revealed, zero if none was:
+    /// Alexander's "X is the greatest mana value among cards revealed this
+    /// way". Appended to preserve replay identities.
+    GreatestRevealedManaValue,
+    // --- end of lane "values" ---
 }
 
 impl Amount {

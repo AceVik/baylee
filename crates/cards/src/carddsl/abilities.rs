@@ -430,6 +430,7 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::DealsCombatDamageToPlayer(_)
         | Trigger::DealsCombatDamageToYou(_)
         | Trigger::OneOrMoreDealCombatDamageToPlayer(_)
+        | Trigger::GroupDealsCombatDamageToPlayer(_)
         | Trigger::DealsCombatDamageToOpponent(_)
         | Trigger::DealsCombatDamageToPlayerOrPlaneswalker(_)
         | Trigger::DealsCombatDamageToPlayerOrBattle(_)
@@ -440,6 +441,7 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::DealsNoncombatDamageToPlayer { .. }
         | Trigger::PlayerDealtNoncombatDamage(_)
         | Trigger::DealtDamage(_)
+        | Trigger::DealtDamageFirstTimeEachTurn(_)
         | Trigger::DealtCombatDamage(_)
         | Trigger::PlayerDealtDamage(_) => dst[5] = 0.7,
         Trigger::SpellCast(_)
@@ -460,6 +462,7 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::PlaysAnotherLand
         | Trigger::GainsLife(_)
         | Trigger::LosesLife(_)
+        | Trigger::LifeFirstTimeEachTurn { .. }
         | Trigger::Draws(_)
         | Trigger::DrawsExceptFirst(_)
         | Trigger::NthCardDrawnInTurn { .. }

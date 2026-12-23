@@ -6282,8 +6282,8 @@ fn fight_supports_kicked_self_etb_and_spell_granted_fight() {
     );
 
     for bad in [
-        "Name:BadNonSelfEtbFight\nManaCost:4 G\nTypes:Creature\nPT:4/4\nT:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Creature.YouCtrl | Execute$ TrigFight\nSVar:TrigFight:DB$ Fight | Defined$ TriggeredCardLKICopy | ValidTgts$ Creature.OppCtrl",
-        "Name:BadEnchantedFight\nManaCost:1 G\nTypes:Enchantment Aura\nK:Enchant:Creature\nT:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigFight\nSVar:TrigFight:DB$ Fight | Defined$ Enchanted | ValidTgts$ Creature.OppCtrl",
+        "Name:BadUpkeepFight\nManaCost:4 G\nTypes:Creature\nPT:4/4\nT:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Battlefield | Execute$ TrigFight\nSVar:TrigFight:DB$ Fight | Defined$ TriggeredCardLKICopy | ValidTgts$ Creature.OppCtrl",
+        "Name:BadRememberedFight\nManaCost:1 G\nTypes:Enchantment Aura\nK:Enchant:Creature\nT:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigFight\nSVar:TrigFight:DB$ Fight | Defined$ Remembered | ValidTgts$ Creature.OppCtrl",
     ] {
         assert!(refused(bad), "must refuse: {bad}");
     }

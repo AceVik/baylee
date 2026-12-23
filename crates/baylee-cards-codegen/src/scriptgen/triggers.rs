@@ -865,7 +865,9 @@ impl Tx<'_> {
             Some(format!("&{}", this.body.filter_static("TRIGGER", &expr)))
         };
         if once {
-            return self.damage_done_once_trigger(source, target, damage);
+            let first = self.values_first_time_dealt(p, target.as_deref())?;
+            let trigger = self.damage_done_once_trigger(source, target, damage)?;
+            return self.values_damage_at_once(p, &trigger, first);
         }
         let target = match target.as_deref() {
             Some("Player.You") => Some("You"),
@@ -2361,6 +2363,15 @@ impl Tx<'_> {
             Some("Opponent.Active") => "PlayerRel::ActivePlayer",
             Some(other) => return self.deny(format!("life change for `{other}`")),
         };
+        match p.take("FirstTime").as_deref() {
+            None => {}
+            Some("True") => {
+                return Some(format!(
+                    "Trigger::LifeFirstTimeEachTurn {{ who: {who}, loses: {lost} }}"
+                ));
+            }
+            Some(other) => return self.deny(format!("a life change with `FirstTime$ {other}`")),
+        }
         let variant = if lost { "LosesLife" } else { "GainsLife" };
         Some(format!("Trigger::{variant}({who})"))
     }
@@ -4486,6 +4497,11 @@ impl Tx<'_> {
         chain: &Chain,
         starts_whenever: bool,
     ) -> Option<String> {
+        let counted = if self.values_counted.is_some() {
+            Some(self.values_when_you_do(p)?)
+        } else {
+            None
+        };
         if p.has("Announce")
             || p.has("AnnounceMax")
             || p.has("RememberSVarAmount")
@@ -4502,7 +4518,9 @@ impl Tx<'_> {
             }
         };
         let done_this_way = p.peek("ConditionPresent").map(str::to_string);
-        let (when, once, extra_cond) = if matches!(
+        let (when, once, extra_cond) = if let Some((when, extra)) = counted {
+            (when, true, extra)
+        } else if matches!(
             p.peek("ConditionDefined"),
             Some("Remembered" | "RememberedLKI")
         ) {
@@ -4525,6 +4543,12 @@ impl Tx<'_> {
                 None
             };
             ("ReflexiveWhen::Always".to_string(), true, cond_clause)
+        };
+        let extra_cond = if when != "ReflexiveWhen::Always" && p.has("ConditionPresent") {
+            let said_twice = self.values_when_you_do_if(p)?;
+            extra_cond.or(Some(said_twice))
+        } else {
+            extra_cond
         };
         let base_cond = self.delayed_optional_condition(p)?;
         let cond = match (extra_cond, base_cond.as_str()) {

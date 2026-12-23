@@ -60,6 +60,8 @@
 //! rule writes `CONSTRUCT_ARTIFACT_0_0`, because leaving it out is exactly
 //! what lets two tokens share a name.
 
+pub mod named;
+
 use crate::catalog::SubtypeCatalogs;
 use baylee_core::types::{SupertypeSet, TypeSet};
 use std::fmt::Write as _;
@@ -76,6 +78,12 @@ pub struct TokenBody {
     /// Subtype modules the literal names (`creature`, `artifact`, …), so the
     /// generated file imports exactly the ones it uses.
     pub modules: Vec<String>,
+    /// What there is to say in the token's rules box, in the order of its
+    /// abilities.
+    pub says: Vec<named::Said>,
+    /// The card a token named after one has its words from
+    /// ([`Self::say`]).
+    pub card: Option<String>,
 }
 
 impl TokenBody {
@@ -672,6 +680,8 @@ fn read_face(
         doc,
         literal,
         modules: types.modules,
+        says: abilities.iter().map(|a| named::Said::of(a)).collect(),
+        card: None,
     })
 }
 
@@ -1665,6 +1675,8 @@ fn doc_line(
 pub struct TokenLookup {
     source: Source,
     stems: std::collections::BTreeSet<String>,
+    /// The card scripts beside the token scripts, for [`named`].
+    cards: Option<std::path::PathBuf>,
 }
 
 /// Where a [`TokenLookup`]'s scripts are.
@@ -1714,7 +1726,9 @@ impl TokenLookup {
         if !root.is_dir() {
             return Ok(None);
         }
-        Self::new(root).map(Some)
+        let mut found = Self::new(root)?;
+        found.cards = Some(scripts_dir.to_path_buf());
+        Ok(Some(found))
     }
 
     /// Indexes every `*.txt` directly under `root`.
@@ -1743,6 +1757,7 @@ impl TokenLookup {
         Ok(Self {
             source: Source::Dir(root),
             stems,
+            cards: None,
         })
     }
 
@@ -1756,6 +1771,7 @@ impl TokenLookup {
         Self {
             stems: held.keys().cloned().collect(),
             source: Source::Held(held),
+            cards: None,
         }
     }
 
@@ -1781,10 +1797,11 @@ impl TokenLookup {
     /// creating the wrong permanent.
     #[must_use]
     pub fn body(&self, stem: &str, cats: &SubtypeCatalogs) -> Option<TokenBody> {
-        if !self.stems.contains(stem) {
-            return None;
-        }
-        let text = self.text(stem)?;
+        let text = if self.stems.contains(stem) {
+            self.text(stem)?
+        } else {
+            self.card_text(stem)?
+        };
         self.read_entry(stem, &text, cats)
     }
 
@@ -1805,11 +1822,16 @@ impl TokenLookup {
             static IN_NESTED_TOKEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
         }
         IN_NESTED_TOKEN.with(|nested| {
+            let read = if stem.starts_with(named::PREFIX) {
+                named::read_card
+            } else {
+                read_with_tokens
+            };
             if nested.get() {
-                return read_with_tokens(text, cats, None);
+                return read(text, cats, None);
             }
             nested.set(true);
-            let res = read_with_tokens(text, cats, Some(self));
+            let res = read(text, cats, Some(self));
             nested.set(false);
             res
         })

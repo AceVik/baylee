@@ -916,6 +916,8 @@ fn two_stems_are_one_row_only_when_they_read_as_one_token() {
         doc: "1/1 black Skeleton.".to_string(),
         literal: literal.to_string(),
         modules: vec!["creature".to_string()],
+        says: Vec::new(),
+        card: None,
     };
     let plain = body("SKELETON_1_1_BLACK", "TokenDef { a }");
     let same = body("SKELETON_1_1_BLACK", "TokenDef { a }");

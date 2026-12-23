@@ -902,6 +902,12 @@ pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &R
         )
         .and_then(|host| host.characteristics().power)
         .map_or(0, |power| u32::try_from(power.max(0)).unwrap_or(0)),
+        Amount::EventCounters(kind) => {
+            let version = event_object_identity(state, res).map(|(version, _)| version);
+            res.event_object
+                .and_then(|object| state.damage_source(object, version))
+                .map_or(0, |object| object.counters.count(Some(*kind)))
+        }
         Amount::EventPower => {
             let Some(source) = res.event_object else {
                 return 0;
@@ -3499,7 +3505,7 @@ impl Resolution {
             TargetSlot::First => self.subject.first_slot_targets(&self.targets),
             TargetSlot::Second => &self.second_targets,
             TargetSlot::Third => self.subject.third_targets(),
-            TargetSlot::This => &[],
+            TargetSlot::This | TargetSlot::Attached | TargetSlot::EventObject => &[],
         }
     }
 }

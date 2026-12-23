@@ -17,6 +17,7 @@ impl Tx<'_> {
         trigger.starts_with("Trigger::DealsDamageToPlayer {")
             || trigger.starts_with("Trigger::DealsCombatDamageToPlayer(")
             || trigger.starts_with("Trigger::OneOrMoreDealCombatDamageToPlayer(")
+            || trigger.starts_with("Trigger::GroupDealsCombatDamageToPlayer(")
             || trigger.starts_with("Trigger::DealsCombatDamageToYou(")
             || trigger.starts_with("Trigger::DealsCombatDamage(")
             || trigger.starts_with("Trigger::DealsCombatDamageToPlayerOrPlaneswalker(")

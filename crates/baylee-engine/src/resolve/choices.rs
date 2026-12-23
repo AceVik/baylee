@@ -170,13 +170,32 @@ pub(super) fn exec_choice(
             amount,
         } => {
             let n = u16::try_from(amount2(&amount, state, you, res)).unwrap_or(u16::MAX);
-            if n == 0 || choices.is_empty() {
+            if n == 0 {
                 return None;
             }
             let (objects, players) = counter_choice_recipients(state, res, you, target);
             if objects.is_empty() && players.is_empty() {
                 return None;
             }
+            let own_kinds: Vec<baylee_cards_dsl::CounterKind>;
+            let choices = if choices.is_empty() {
+                let [only] = objects.as_slice() else {
+                    return None;
+                };
+                own_kinds = state
+                    .object(only.object)?
+                    .counters
+                    .iter()
+                    .filter(|(_, count)| *count > 0)
+                    .map(|(kind, _)| kind)
+                    .collect();
+                if own_kinds.is_empty() {
+                    return None;
+                }
+                own_kinds.as_slice()
+            } else {
+                choices
+            };
             let mut unique_choices = Vec::with_capacity(choices.len());
             for &kind in choices {
                 if !unique_choices.contains(&kind) {

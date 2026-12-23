@@ -250,7 +250,16 @@ pub fn parse(text: &str) -> CardScript {
     if let Some(back) = back_lines {
         out.alternate = Some(Box::new(parse_face(&back)));
     }
+    crate::tokengen::named::name_card_tokens(&mut out);
+    if let Some(back) = &mut out.alternate {
+        crate::tokengen::named::name_card_tokens(back);
+    }
     out
+}
+
+/// `3 W W` as `{3}{W}{W}`, if it is a mana cost.
+pub(crate) fn braced_mana_cost(raw: &str) -> Option<String> {
+    Tx::format_mana_cost_braced(raw)
 }
 
 fn parse_face(lines: &[&str]) -> CardScript {
@@ -684,6 +693,10 @@ struct Tx<'a> {
     chain_remembered_amount_expr: Option<&'static str>,
     /// Same remembered counter-removal binding for dynamic counter kinds (`CountersRemoved(k)`).
     wave29_remembered_amount_expr: Option<String>,
+    /// What the line before an `ImmediateTrigger` did, for its "when you do".
+    values_counted: Option<String>,
+    /// Each player has revealed the top card of their library.
+    values_revealed: bool,
     /// Whether the line currently being lowered has a single object target.
     single_object_target: bool,
     /// Whether the immediate `SubAbility$` of the current line unconditionally shuffles your library.
@@ -1009,6 +1022,8 @@ impl<'a> Tx<'a> {
             wave28_remembered_target_player: false,
             chain_remembered_amount_expr: None,
             wave29_remembered_amount_expr: None,
+            values_counted: None,
+            values_revealed: false,
             single_object_target: false,
             next_sub_is_self_shuffle: false,
             cost_beholds_or_reveals: false,

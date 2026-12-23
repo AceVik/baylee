@@ -119,6 +119,7 @@ impl GameState {
             effect_text_overrides,
             copy_snapshots,
             temporary_copy_origins,
+            lasting_copies,
             face_down_copied_bases,
             numeric_failure,
             constrained_payments,
@@ -177,6 +178,20 @@ impl GameState {
         for (identity, object) in temporary_copy_origins {
             identity.hash(&mut h);
             hash_object(&mut h, object);
+        }
+        if !lasting_copies.is_empty() {
+            h.u8(255);
+            h.u16(940);
+            h.usize(lasting_copies.len());
+            for lasting in lasting_copies {
+                lasting.of.hash(&mut h);
+                hash_object(&mut h, &lasting.before);
+                h.usize(lasting.copies.len());
+                for (effect, itself) in &lasting.copies {
+                    effect.hash(&mut h);
+                    hash_object(&mut h, itself);
+                }
+            }
         }
         h.usize(copy_snapshots.len());
         for (id, characteristics) in copy_snapshots {
@@ -539,6 +554,21 @@ impl GameState {
             {
                 h.u32(position(identity.object));
                 hash_object_situation(h, original, self, position);
+            }
+        }
+        for lasting in &self.lasting_copies {
+            if self
+                .object(lasting.of.object)
+                .is_none_or(|object| object.version != lasting.of.version)
+            {
+                continue;
+            }
+            h.u8(255);
+            h.u16(941);
+            h.u32(position(lasting.of.object));
+            hash_object_situation(h, &lasting.before, self, position);
+            for (_, itself) in &lasting.copies {
+                hash_object_situation(h, itself, self, position);
             }
         }
         if !self.face_down_copied_bases.is_empty() {

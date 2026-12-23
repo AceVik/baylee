@@ -166,6 +166,7 @@ impl GameState {
             effect_text_overrides: Vec::new(),
             copy_snapshots: Vec::new(),
             temporary_copy_origins: Vec::new(),
+            lasting_copies: Vec::new(),
             face_down_copied_bases: Vec::new(),
             numeric_failure: None,
             constrained_payments: Vec::new(),
@@ -461,7 +462,7 @@ impl GameState {
             size.map_or((token.power, token.toughness), |(p, t)| (Some(p), Some(t)));
         let base = Arc::new(Characteristics {
             name,
-            mana_cost: baylee_core::mana::ManaCost::ZERO,
+            mana_cost: token.mana_cost,
             colors: token.colors,
             types: token.types,
             supertypes: token.supertypes,

@@ -4517,9 +4517,24 @@ impl Tx<'_> {
             Some("True") => mods.push("Modifier::Goaded".to_string()),
             Some(_) => return None,
         }
+        // "It's a green Dinosaur": its creature types are gone (CR 205.1b).
+        let mut replaces_types = match st.take("RemoveCreatureTypes").as_deref() {
+            None => false,
+            Some("True") if st.has("AddType") => true,
+            Some(_) => return None,
+        };
         if let Some(types) = st.take("AddType") {
             for word in types.split('&').map(str::trim).filter(|s| !s.is_empty()) {
-                if word == "AllBasicLandType" {
+                if replaces_types
+                    && self
+                        .cats
+                        .const_path_of(SubtypeKind::Creature, word)
+                        .is_some()
+                {
+                    let path = self.cats.const_path(word)?;
+                    mods.push(format!("Modifier::ReplaceCreatureTypes({path})"));
+                    replaces_types = false;
+                } else if word == "AllBasicLandType" {
                     mods.push("Modifier::AllBasicLandTypes".to_string());
                 } else if let Some(tc) = super::card_type_const(word) {
                     mods.push(format!("Modifier::AddType({tc})"));
@@ -4534,6 +4549,9 @@ impl Tx<'_> {
                     return None;
                 }
             }
+        }
+        if replaces_types {
+            return None;
         }
         if let Some(raw_colors) = st.take("SetColor") {
             let cs = Self::parse_copy_colors(&raw_colors)?;
@@ -11557,6 +11575,7 @@ impl Tx<'_> {
         None
     }
 
+    #[allow(clippy::too_many_lines)]
     pub(super) fn copy_mods(
         &mut self,
         p: &mut Params,
@@ -11565,9 +11584,15 @@ impl Tx<'_> {
         let mut mods = Vec::new();
         let remove_card_types = match p.take("RemoveCardTypes").as_deref() {
             None | Some("False") => false,
-            Some("True") if !p.has("RemoveSubTypes") => true,
+            Some("True") => true,
             Some(_) => return None,
         };
+        // "And he's a [subtypes] creature", with no word of his other types.
+        let remove_subtypes = match p.peek("RemoveSubTypes") {
+            Some("True") if remove_card_types => p.take("RemoveSubTypes").is_some(),
+            _ => false,
+        };
+        let mut only_subtypes = Vec::new();
         if let Some(types) = p.take("AddTypes") {
             let mut card_types = Vec::new();
             for word in types
@@ -11581,7 +11606,11 @@ impl Tx<'_> {
                     mods.push(format!("CopyMod::AddSupertype({st})"));
                 } else {
                     let path = self.cats.const_path(word)?;
-                    mods.push(format!("CopyMod::AddSubtype({path})"));
+                    if remove_subtypes {
+                        only_subtypes.push(path);
+                    } else {
+                        mods.push(format!("CopyMod::AddSubtype({path})"));
+                    }
                 }
             }
             if remove_card_types {
@@ -11590,6 +11619,12 @@ impl Tx<'_> {
                     .map(str::to_string)
                     .reduce(|acc, t| format!("{acc}.union({t})"))?;
                 mods.push(format!("CopyMod::SetTypes({mask})"));
+                if remove_subtypes {
+                    mods.push(format!(
+                        "CopyMod::SetSubtypes(&[{}])",
+                        only_subtypes.join(", ")
+                    ));
+                }
             } else {
                 for ct in card_types {
                     mods.push(format!("CopyMod::AddType({ct})"));
@@ -12022,6 +12057,7 @@ impl Tx<'_> {
         }))
     }
 
+    #[allow(clippy::too_many_lines)]
     pub(super) fn become_copy_effect(
         &mut self,
         p: &mut Params,
@@ -12035,9 +12071,10 @@ impl Tx<'_> {
         if !matches!(p.take("CloneZone").as_deref(), None | Some("Battlefield")) {
             return None;
         }
-        let until_eot = match p.take("Duration").as_deref() {
-            None | Some("Permanent") => false,
-            Some("UntilEndOfTurn") => true,
+        let (until_eot, until_your_next_turn) = match p.take("Duration").as_deref() {
+            None | Some("Permanent") => (false, false),
+            Some("UntilEndOfTurn") => (true, false),
+            Some("UntilYourNextTurn") => (false, true),
             Some(_) => return None,
         };
         let optional = match p.take("Optional").as_deref() {
@@ -12062,6 +12099,19 @@ impl Tx<'_> {
         let clone_target = p.take("CloneTarget");
         let defined = p.take("Defined");
         let (subject, subject_filter, original, original_is_second) = if second_target_here {
+            if let Some(slots) = Self::values_second_becomes_first(
+                clone_target.as_deref(),
+                defined.as_deref(),
+                target,
+                until_your_next_turn,
+            ) {
+                let mods = mods.join(", ");
+                return (!optional).then(|| {
+                    vec![format!(
+                        "Effect::BecomeCopyUntilYourNextTurn {{ {slots}, mods: &[{mods}] }}"
+                    )]
+                });
+            }
             if clone_target.as_deref() != Some("ParentTarget") || defined.is_some() {
                 return None;
             }
@@ -12110,12 +12160,22 @@ impl Tx<'_> {
         } else {
             return None;
         };
-        let effect = format!(
-            "Effect::BecomeCopy {{ subject: {subject}, subject_filter: {subject_filter}, \
-             original: {original}, original_is_second_target: {original_is_second}, \
-             until_eot: {until_eot}, mods: &[{}] }}",
-            mods.join(", ")
-        );
+        let mods = mods.join(", ");
+        let effect = if until_your_next_turn {
+            if subject_filter != "None" {
+                return None;
+            }
+            format!(
+                "Effect::BecomeCopyUntilYourNextTurn {{ subject: {subject}, original: {original}, \
+                 original_is_second_target: {original_is_second}, mods: &[{mods}] }}"
+            )
+        } else {
+            format!(
+                "Effect::BecomeCopy {{ subject: {subject}, subject_filter: {subject_filter}, \
+                 original: {original}, original_is_second_target: {original_is_second}, \
+                 until_eot: {until_eot}, mods: &[{mods}] }}"
+            )
+        };
         Some(vec![if optional {
             format!("Effect::MayDo {{ effects: &[{effect}] }}")
         } else {

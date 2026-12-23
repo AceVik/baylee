@@ -135,7 +135,7 @@ pub(super) fn targets_copy_event(state: &mut GameState, res: &Resolution) {
                 target: original.object,
                 mods: &[],
                 copy_index: 0,
-                until_eot: true,
+                lasts: crate::copiable_abilities::CopyLasts::UntilEndOfTurn,
                 resolving: None,
                 text: res.text,
             },
@@ -352,7 +352,7 @@ pub(super) struct BecomeCopySpec {
     pub subject_filter: Option<&'static baylee_cards_dsl::Filter>,
     pub original: baylee_cards_dsl::TargetSpec,
     pub original_is_second_target: bool,
-    pub until_eot: bool,
+    pub lasts: crate::copiable_abilities::CopyLasts,
     pub mods: &'static [baylee_cards_dsl::CopyMod],
 }
 
@@ -388,7 +388,7 @@ pub(super) fn become_copy(state: &mut GameState, res: &Resolution, spec: BecomeC
                 target: original_ref.object,
                 mods: spec.mods,
                 copy_index,
-                until_eot: spec.until_eot,
+                lasts: spec.lasts,
                 resolving,
                 text: res.text,
             },
@@ -448,11 +448,13 @@ fn resolve_copy_subjects(
             .collect();
     }
     match subject {
-        TargetSlot::This => super::subjects::source(state, res)
-            .filter(|s| super::subjects::on_battlefield(state, *s))
-            .map(|s| s.object)
-            .into_iter()
-            .collect(),
+        TargetSlot::This | TargetSlot::Attached | TargetSlot::EventObject => {
+            super::subjects::slot(state, res, subject)
+                .filter(|s| super::subjects::on_battlefield(state, *s))
+                .map(|s| s.object)
+                .into_iter()
+                .collect()
+        }
         other => res
             .slot_targets(other)
             .iter()

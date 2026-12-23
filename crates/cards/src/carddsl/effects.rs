@@ -182,6 +182,8 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         | Effect::TargetDealsDamageToController { amount }
         | Effect::DealDamageToTargetController { amount }
         | Effect::DealDamageToAttached { amount }
+        | Effect::DealDamageToAttackedBy { amount, .. }
+        | Effect::DealDamageExcessToController { amount, .. }
         | Effect::DealDamageWithCappedLifeGain { amount, .. }
         | Effect::DealDamageWithLimitedLifeGain { amount, .. }
         | Effect::EventObjectDealsDamage { amount, .. } => {
@@ -434,6 +436,7 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         | Effect::ExchangeControlOfSourceAndTarget
         | Effect::BecomeCopyOfTarget { .. }
         | Effect::BecomeCopy { .. }
+        | Effect::BecomeCopyUntilYourNextTurn { .. }
         | Effect::Cipher
         | Effect::CipherCastEncoded
         | Effect::Champion { .. }

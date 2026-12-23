@@ -79,7 +79,8 @@ fn reads_amount(value: Amount) -> bool {
         | Amount::EventPower
         | Amount::EventManaSpentToCast
         | Amount::EventColors
-        | Amount::EventManaSymbols(_) => true,
+        | Amount::EventManaSymbols(_)
+        | Amount::EventCounters(_) => true,
         Amount::Sum { left, right } | Amount::Difference { left, right } => {
             reads_amount(*left) || reads_amount(*right)
         }
@@ -159,6 +160,10 @@ fn reads_amount(value: Amount) -> bool {
         _ => false,
     }
 }
+fn reads_slot(slot: baylee_cards_dsl::TargetSlot) -> bool {
+    slot == baylee_cards_dsl::TargetSlot::EventObject
+}
+
 // Effect fields form a flat vocabulary; each event-relative argument must be read.
 #[allow(clippy::too_many_lines)]
 fn reads_event(effect: &Effect) -> bool {
@@ -195,6 +200,14 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::PutCounterChoice { amount, target, .. } => {
             reads_amount(*amount) || reads_target(*target)
         }
+        Effect::Fight { fighter, foe } => reads_slot(*fighter) || reads_slot(*foe),
+        Effect::DamageEqualToPower { dealer, to } => reads_slot(*dealer) || reads_slot(*to),
+        Effect::DealDamageToAttackedBy {
+            attacker, amount, ..
+        } => reads_slot(*attacker) || reads_amount(*amount),
+        Effect::DealDamageExcessToController {
+            dealer, to, amount, ..
+        } => reads_slot(*dealer) || reads_slot(*to) || reads_amount(*amount),
         Effect::DamagePermanentAndController {
             target,
             permanent_amount,
@@ -344,6 +357,9 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::AttachSelf { target, .. }
         | Effect::ExileLinked { target, .. }
         | Effect::BecomeCopy {
+            original: target, ..
+        }
+        | Effect::BecomeCopyUntilYourNextTurn {
             original: target, ..
         }
         | Effect::ExileWithPermission { target, .. }

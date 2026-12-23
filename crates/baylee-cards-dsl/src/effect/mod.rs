@@ -5665,6 +5665,10 @@ pub enum Effect {
         /// Object(s) or player(s) receiving the chosen counter kind.
         target: TargetSpec,
         /// Eligible counter kinds offered to the resolving ability's controller.
+        /// Empty: the kinds of counters already on the one object `target`
+        /// names ("choose a counter on it, then put another counter of that
+        /// kind on it", Dathon, His Heart Open). With none there is nothing
+        /// to choose and nothing happens.
         choices: &'static [CounterKind],
         /// Number of counters of the chosen kind to place.
         amount: Amount,
@@ -6925,6 +6929,59 @@ pub enum Effect {
         /// Where the cards go.
         find: &'static Find,
     },
+    // Lane values, appended to preserve replay identities.
+    /// "Deals N damage to the player or planeswalker it's attacking"
+    /// (Hellrider), for the attack the trigger is about.
+    ///
+    /// The attacker is the creature as it was declared: one that left the
+    /// battlefield since still names what it attacked (CR 608.2h). A
+    /// planeswalker that is no longer there is dealt nothing, and the damage
+    /// never turns to its controller. A battle is neither player nor
+    /// planeswalker.
+    DealDamageToAttackedBy {
+        /// The attacking creature: [`TargetSlot::This`],
+        /// [`TargetSlot::EventObject`] or [`TargetSlot::Attached`].
+        attacker: TargetSlot,
+        /// Whether the attacker deals it ("it deals damage equal to its
+        /// power", Mage Slayer) or the ability's source.
+        by_attacker: bool,
+        /// How much.
+        amount: Amount,
+    },
+    /// "Deals N damage to target creature. Excess damage is dealt to that
+    /// creature's controller instead" (Flame Spill), as one event.
+    ///
+    /// What is lethal is read before any prevention or replacement: the
+    /// toughness less the damage already marked, or 1 from a source with
+    /// deathtouch (CR 120.4a, 120.10).
+    DealDamageExcessToController {
+        /// Who deals it: [`TargetSlot::This`] is the spell or ability's
+        /// source; any other slot is a creature that must still be one
+        /// (CR 608.2b).
+        dealer: TargetSlot,
+        /// What it is dealt to.
+        to: TargetSlot,
+        /// How much.
+        amount: Amount,
+        /// "If the creature you control has trample, excess damage is dealt
+        /// …": without trample all of it stays on the creature.
+        only_with_trample: bool,
+    },
+    /// [`Self::BecomeCopy`] "until your next turn" (Shapesharer, Crystalline
+    /// Resonance): the copy ends as the next turn of this effect's controller
+    /// begins, whoever controls the permanent then. Appended to preserve
+    /// replay identities.
+    BecomeCopyUntilYourNextTurn {
+        /// Which permanent becomes the copy, as in [`Self::BecomeCopy`].
+        subject: TargetSlot,
+        /// What it becomes a copy of.
+        original: TargetSpec,
+        /// Reads the original from the second targets instead.
+        original_is_second_target: bool,
+        /// Characteristic exceptions applied in Layer 1 (CR 707.9b).
+        mods: &'static [crate::ability::CopyMod],
+    },
+    // --- end of lane "values" ---
 }
 
 /// How kept results of [`Effect::RollDiceEx`] combine before modifiers (`CR 706.2`, `CR 706.6`).

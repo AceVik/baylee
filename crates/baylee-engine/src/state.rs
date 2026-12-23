@@ -1029,6 +1029,8 @@ pub struct GameState {
     pub copy_snapshots: Vec<(baylee_core::ids::EffectId, Arc<Characteristics>)>,
     /// Sparse original rules and casting decisions restored when temporary copies expire.
     pub(crate) temporary_copy_origins: Vec<(baylee_core::ids::DamageSourceRef, Box<GameObject>)>,
+    /// The permanents that are copies until some player's next turn.
+    pub(crate) lasting_copies: Vec<crate::copiable_abilities::temporary::LastingCopies>,
     /// Copied base characteristics displaced while a permanent that was already
     /// copying another object (so `original_base` holds its printed card) is
     /// turned face down (`CR 708.2`, `CR 707.2`).
@@ -1219,6 +1221,7 @@ impl GameState {
             effect_text_overrides,
             copy_snapshots,
             temporary_copy_origins,
+            lasting_copies,
             face_down_copied_bases,
             numeric_failure,
             constrained_payments,
@@ -1382,6 +1385,7 @@ impl GameState {
                 "state.temporary_copy_origins",
                 format!("{temporary_copy_origins:?}"),
             ),
+            ("state.lasting_copies", format!("{lasting_copies:?}")),
             (
                 "state.face_down_copied_bases",
                 format!("{face_down_copied_bases:?}"),

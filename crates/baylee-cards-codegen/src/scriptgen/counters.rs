@@ -719,11 +719,15 @@ impl Tx<'_> {
                     return None;
                 }
             }
-            _ => return None,
+            _ => Self::values_counted_flag(api, &mut probe)?,
         };
         let _ = flag_key;
+        let counted;
         let this_way_amt = if api == "MoveCounter" {
             "Amount::ThisWay(ThisWay::CountersMoved)"
+        } else if api != "RemoveCounter" {
+            counted = format!("Amount::ThisWay({})", Self::values_this_way(api, &probe)?);
+            counted.as_str()
         } else {
             "Amount::ThisWay(ThisWay::CountersRemovedAny)"
         };
@@ -735,6 +739,8 @@ impl Tx<'_> {
                 second_target_here,
                 exact_two,
             )?
+        } else if api != "RemoveCounter" {
+            self.effect_of_inner(api, &mut probe, target, flags)?
         } else {
             self.remove_counter_effect(&mut probe, target, flags.targets_here, flags.single_target)?
         };
@@ -745,7 +751,9 @@ impl Tx<'_> {
         let mut out = first_effs;
         let mut saw_cleanup = false;
         let mut saw_consumer = false;
-        let saved_amt = self.chain_remembered_amount_expr.replace(this_way_amt);
+        let saved_amt = self
+            .wave29_remembered_amount_expr
+            .replace(this_way_amt.to_string());
         let mut cursor = sub.take();
         let ok = (|| -> Option<()> {
             while let Some(child_name) = cursor.take() {
@@ -792,7 +800,10 @@ impl Tx<'_> {
                 } else {
                     None
                 };
-                if child_body.contains("Remembered") {
+                if child_body.contains("Remembered")
+                    || !matches!(api, "RemoveCounter" | "MoveCounter")
+                        && self.values_reads_remembered(&cp)
+                {
                     saw_consumer = true;
                 } else if cond_opt.is_none() {
                     *sub = Some(child_name);
@@ -855,7 +866,7 @@ impl Tx<'_> {
             }
             Some(())
         })();
-        self.chain_remembered_amount_expr = saved_amt;
+        self.wave29_remembered_amount_expr = saved_amt;
         ok?;
         if !(saw_consumer && (saw_cleanup || self.on_a_spell)) {
             return None;

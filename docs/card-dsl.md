@@ -1979,6 +1979,15 @@ The printed recipient determines the damage effect:
   It deals both amounts in one event (CR 120.4b, CR 614.9). If a condition
   changes the instruction, branch before the damage, as Kamahl's Sledge
   does for threshold.
+- **"… to the player or planeswalker it's attacking"** is
+  `DealDamageToAttackedBy { attacker, by_attacker, amount }`: the attacker is
+  a `TargetSlot` (`This`, or `EventObject` for "whenever a creature you
+  control attacks"), and `by_attacker` says whether that creature deals the
+  damage or the ability's source does. What was attacked is read as it was
+  declared; a battle, or a planeswalker that is gone, takes nothing.
+- **"Excess damage is dealt to that creature's controller instead"** is
+  `DealDamageExcessToController { dealer, to, amount, only_with_trample }`:
+  one event, split at what is lethal before it (CR 120.10).
 
 A sentence naming both halves — "to you and each creature you control",
 "to each creature and each player" — is both effects in one list. Spell the
@@ -1993,7 +2002,9 @@ none of them" (Path of Mettle).
 
 `Fight { fighter, foe }` (CR 701.14a) and `DamageEqualToPower { dealer, to }`
 name their creatures by `TargetSlot` — `This` (the source, not a target),
-`First` (the first instance of "target") and `Second` (the second) — because
+`First` (the first instance of "target"), `Second` (the second), `Attached`
+("enchanted creature fights …") and `EventObject` ("that creature fights …",
+the one the trigger's event named) — because
 a fight is the one sentence whose two creatures are two *different* instances
 of "target": Khalni Ambush's "target creature you control fights target
 creature you don't control" is two requirements, not one requirement for two
@@ -3068,6 +3079,23 @@ Effects:
 
 Triggers, reflexive events and amounts:
 
+- **`Effect::BecomeCopyUntilYourNextTurn { subject, original, .. }`** is
+  `Effect::BecomeCopy` with the other length cards print. It ends as the next
+  turn of the ability's controller begins, whoever controls the permanent. A
+  copy "until end of turn" over it uncovers it again; a copy for good ends it.
+  `CopyMod::SetSubtypes` is for "and he's a legendary Human creature", which
+  leaves no other subtype (CR 205.1a).
+- **`Trigger::LifeFirstTimeEachTurn { who, loses }`** is "whenever you gain
+  life for the first time each turn", or lose some. It asks the turn's own
+  record, so a permanent that came later does not take the second gain for the
+  first; of two gains at once, one is the first.
+- **`ThisWay::GreatestRevealedManaValue`** is the greatest mana value among
+  the cards this resolution revealed, whoever revealed them, and zero if none
+  was ("X is the greatest mana value among cards revealed this way").
+- **`Amount::EventCounters(kind)`** counts the counters of one kind on the
+  event's object, which inside `Effect::ForEachTarget` is that target: "target
+  planeswalker you control deals damage equal to its loyalty to …".
+  One that has left is read as it last was (CR 608.2h).
 - **`Amount::EventLastToughness`** reads a departed permanent's last battlefield
   toughness from the triggering event, clamped at zero. Creature Bond pairs it
   with `Trigger::Dies(&Filter::AttachedToBySource)` and untargeted
@@ -3106,6 +3134,16 @@ Triggers, reflexive events and amounts:
   `TargetSpec::EventObject` is the damaged permanent's event incarnation;
   `Amount::EventAmount` is the damage it received, summed across sources
   for simultaneous combat damage and retained even when that damage kills it.
+- **`Trigger::DealtDamageFirstTimeEachTurn(filter)`** is `DealtDamage` "for
+  the first time each turn" (Hercules, Olympian Hero): not when that permanent
+  was dealt damage earlier in the turn, whether or not this ability was there
+  to see it.
+- **`Trigger::GroupDealsCombatDamageToPlayer(filter)`** is
+  `OneOrMoreDealCombatDamageToPlayer` for an ability that goes on about "each
+  of those creatures" (Heroes in a Half Shell): the matching creatures that
+  dealt that player damage in the event are the found objects, read with
+  `RepeatEachObject { zone: ZoneSel::Battlefield, filter: &Filter::Any,
+  only_found: true, then }`.
 - **`Trigger::DealtCombatDamage(filter)`** is the combat-only form of
   `DealtDamage` (Pious Warrior). It fires once per damaged permanent for a
   step's combat damage, with the same event object and summed
@@ -4533,6 +4571,12 @@ is 0.
 | `Discarded` | cards discarded | Recall |
 | `Milled(&Filter)` | cards milled (CR 701.17a) that match the filter in the graveyard | Grist, the Hunger Tide |
 | `PutIntoLibraryFromHand` | cards put from a hand into a library | Winds of Change, Valakut Awakening |
+| `Drawn` | cards really drawn: a dredge drew nothing, a doubled draw counts twice | Rise of the Deathbringer |
+| `CountersPut(CounterKind)` | counters of that kind put on permanents and players, after replacements | Guinan, Ancient Advisor |
+
+"Put a counter on it. When you do, …" is `ReflexiveTrigger { when:
+ReflexiveWhen::ThisWay(ThisWay::CountersPut(kind)), once: true, .. }`: no
+counter put, no trigger; several put, still one (CR 603.12).
 
 ```rust
 // Hellfire: "Destroy all nonblack creatures. Hellfire deals X plus 3 damage
@@ -6277,7 +6321,7 @@ Each triggers once per keyword instance (`layers::keyword_instances`):
 
 - **Non-Kicker Optional Additional Costs (`FaceDef::optional_cost`) and Choice of Counter Kind (`Effect::PutCounterChoice`) (`CR 118.8b`, `CR 118.9d`, `CR 122.1`, `CR 122.1b`, `CR 614.16`, `CR 701.4a`, `CR 701.59a`, `CR 707.10`):**
   - `FaceDef::optional_cost: Option<Cost>` (`CR 118.8b`, including `CostPart::Behold(&Filter)` per `CR 701.4a` and `CostPart::CollectEvidence(u8)` per `CR 701.59a` with `ChoicePrompt::CollectEvidence { mana_value }`): offers `CastModeKind::OptionalCost` alongside `Normal` and composes with alternative costs (`CR 118.9d`), stamping `Rider::OptionalCostPaid` (preserved on spell copies per `CR 707.10`) without triggering any Kicker checks (`Filter::Kicked`, `Effect::IfKicked`, `Condition::KickedWith`, `Amount::TimesKicked`), and queried by `Condition::OptionalCostPaid` across spell resolution (`Effect::IfCondition`, `Amount::IfCondition { condition, then, otherwise }`) and permanent `Trigger::ETB` triggers (*Voltage Surge*, *Piercing Exhale*, *Vitu-Ghazi Inspector*).
-  - `Effect::PutCounterChoice { target, choices, amount }` (`CR 122.1`, `CR 122.1b`, `Pending::ChooseCounterKind`, `PlayerAction::ChooseCounterKind`): prompts the resolving controller to pick one `CounterKind` from `choices` (including all standard `CR 122.1b` keyword counters `FirstStrike`, `DoubleStrike`, `Haste`, `Hexproof`, `Menace`, `Reach`, `Trample`, `Vigilance` alongside `P1P1` and other counter kinds) and places `amount` counters of that kind onto `target` through counter-placement replacement effects (`CR 614.16`, *Doubling Season*, *Hardened Scales*, *Solemnity*) and `Trigger::CounterPlaced` (*Elspeth Resplendent*, *Kayla's Command*, *Boon of Boseiju*).
+  - `Effect::PutCounterChoice { target, choices, amount }` (`CR 122.1`, `CR 122.1b`, `Pending::ChooseCounterKind`, `PlayerAction::ChooseCounterKind`): prompts the resolving controller to pick one `CounterKind` from `choices` (including all standard `CR 122.1b` keyword counters `FirstStrike`, `DoubleStrike`, `Haste`, `Hexproof`, `Menace`, `Reach`, `Trample`, `Vigilance` alongside `P1P1` and other counter kinds) and places `amount` counters of that kind onto `target` through counter-placement replacement effects (`CR 614.16`, *Doubling Season*, *Hardened Scales*, *Solemnity*) and `Trigger::CounterPlaced` (*Elspeth Resplendent*, *Kayla's Command*, *Boon of Boseiju*). With `choices: &[]` the kinds offered are the ones on the one object `target` names ("choose a counter on target enchantment, put another counter of that kind on it", *Dathon, His Heart Open*).
 
 - **Zone-Aware Normal-Cost Play Permissions, Private Top-of-Library Look, Generalized Flash Grants, and Dynamic Filter Comparisons (`CR 101.2`, `CR 107.1b`, `CR 107.3b`, `CR 118.6`, `CR 118.8`, `CR 208.3`, `CR 400.7d`, `CR 601.3b`, `CR 601.3e`, `CR 608.2h`):**
   - `AltCastPrice::Normal` and `AltCastPrice::NormalPlus(Cost)` on `Modifier::MayCastWithAltCost` (`CR 118.6`, `CR 118.8`, `CR 601.3e`): enable casting spells from `TopOfLibrary` (*Elven Chorus*, *Conspicuous Snoop*, *Elsha of the Infinite*, *Assemble the Players*, *Crystal Skull, Isu Spyglass*, *Eladamri, Korvecdal*, *Benjamin Sisko*) or `Zones(&[ZoneRef::Graveyard])` (*Lurrus of the Dream-Den*, *Danitha, New Benalia's Light*, *Abandoned Sarcophagus*, *Arcade Gannon*, *Banon*, and self-statics such as *Demonic Embrace* / *Alien Symbiosis*) for their normal mana cost (plus an additional `Cost` under `NormalPlus`), keeping `{X}` selectable (`CR 107.3b`), refusing unpayable costless faces (`CR 118.6`), leaving `alt_cast == false`, and supporting `allow_lands: true` (including `once_per_turn` consumption on land plays). `Modifier::PlayLandsFromGraveyard` also honors its static ability's `filter` for subtype/supertype-restricted graveyard land drops.

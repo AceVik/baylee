@@ -11,7 +11,7 @@ use smallvec::SmallVec;
 
 /// Initial lethal/loyalty/defense threshold before this damage batch commits (`CR 120.10`).
 /// A hybrid uses the lowest of its applicable thresholds, giving the greatest excess.
-fn initial_excess_threshold(
+pub(crate) fn initial_excess_threshold(
     state: &GameState,
     target: ObjectId,
     deathtouch_in_batch: bool,

@@ -587,6 +587,12 @@ pub(crate) fn apply_characteristic_exceptions_with_names(
                 copied.supertypes = copied.supertypes.difference(types);
             }
             CopyMod::AddSubtype(subtype) => copied.subtypes.insert(text.land_type(subtype)),
+            CopyMod::SetSubtypes(types) => {
+                copied.keywords = copied
+                    .keywords
+                    .difference(baylee_cards_dsl::KeywordSet::CHANGELING);
+                copied.subtypes = baylee_core::types::SubtypeSet::from_slice(types);
+            }
             CopyMod::SetCreatureTypes(types) => {
                 copied.keywords = copied
                     .keywords
@@ -651,6 +657,29 @@ pub(crate) fn copy_entry_counter(
     }
 }
 
+/// How long a permanent stays the copy it became.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CopyLasts {
+    /// From now on.
+    Indefinitely,
+    /// Until this turn's cleanup step.
+    UntilEndOfTurn,
+    /// Until this player's next turn begins.
+    UntilNextTurnOf(baylee_core::ids::PlayerId),
+}
+
+impl CopyLasts {
+    /// The two lengths a copy clause of a card's own text knows.
+    #[must_use]
+    pub const fn until_eot(until_eot: bool) -> Self {
+        if until_eot {
+            Self::UntilEndOfTurn
+        } else {
+            Self::Indefinitely
+        }
+    }
+}
+
 /// One application of a copy effect, shared by entry choices and resolution.
 #[derive(Clone, Copy)]
 pub struct CopyApplication<'a> {
@@ -662,8 +691,8 @@ pub struct CopyApplication<'a> {
     pub mods: &'a [CopyMod],
     /// Index of that clause in the copier's pre-copy list.
     pub copy_index: u32,
-    /// Whether this application expires in the cleanup step.
-    pub until_eot: bool,
+    /// How long the copy lasts.
+    pub lasts: CopyLasts,
     /// Captured definition for an exception saying "it has this ability".
     pub resolving: Option<AbilityEntry>,
     /// Semantic wording of the copy clause, not the target's text changes.
@@ -695,10 +724,11 @@ pub(crate) fn apply_copy_from_reference(
         target,
         mods,
         copy_index,
-        until_eot,
+        lasts,
         resolving,
         text,
     } = application;
+    let until_eot = lasts == CopyLasts::UntilEndOfTurn;
     let Some((target_base, copied)) = copy_snapshot(state, target_identity) else {
         return false;
     };
@@ -718,6 +748,11 @@ pub(crate) fn apply_copy_from_reference(
         EffectFilter::object(state, source)
     };
     let controller = object.controller;
+    let (temporary, holder) = match lasts {
+        CopyLasts::Indefinitely => (None, controller),
+        CopyLasts::UntilEndOfTurn => (Some(Duration::UntilEndOfTurn), controller),
+        CopyLasts::UntilNextTurnOf(player) => (Some(Duration::UntilYourNextTurn), player),
+    };
     let x = object.x_value;
     let mut base = (*target_base).clone();
     apply_characteristic_exceptions_with_names(
@@ -736,13 +771,13 @@ pub(crate) fn apply_copy_from_reference(
     } else {
         state.next_timestamp()
     };
-    temporary::prepare(state, source, target_identity, until_eot, entering);
+    let before = temporary::prepare(state, source, target_identity, lasts, entering);
     let target_prototyped = state.object(target).is_some_and(|o| o.prototyped);
     let base = Arc::new(base);
     let Some(object) = state.object_mut(source) else {
         return false;
     };
-    if !until_eot {
+    if temporary.is_none() {
         if object.original_base.is_none() {
             object.original_base = Some(object.base.clone());
         }
@@ -772,20 +807,23 @@ pub(crate) fn apply_copy_from_reference(
             )
     });
 
-    if until_eot {
+    if let Some(duration) = temporary {
         let timestamp = state.next_timestamp();
         let effect = state.effects.register(ContinuousEffect {
             id: EffectId::new(0),
             source: Some(source),
-            controller,
+            controller: holder,
             origin: EffectOrigin::Resolution,
             layer: Layer::Copy,
             timestamp,
-            duration: Duration::UntilEndOfTurn,
+            duration,
             filter: effect_filter,
             modifier: Modifier::BecomeCopyOf(target),
         });
         state.copy_snapshots.push((effect, base));
+        if let Some(before) = before {
+            temporary::keep(state, source, effect, before);
+        }
     } else {
         // A later permanent copy supersedes a prior temporary copy in layer 1.
         state.effects.remove_where(|effect| {
@@ -814,15 +852,11 @@ pub(crate) fn apply_copy_from_reference(
             state.effects.register(ContinuousEffect {
                 id: EffectId::new(0),
                 source: Some(source),
-                controller,
+                controller: holder,
                 origin: EffectOrigin::Static,
                 layer: modifier.layer(),
                 timestamp,
-                duration: if until_eot {
-                    Duration::UntilEndOfTurn
-                } else {
-                    Duration::WhileSourceOnBattlefield
-                },
+                duration: temporary.unwrap_or(Duration::WhileSourceOnBattlefield),
                 filter: effect_filter,
                 modifier: **modifier,
             });

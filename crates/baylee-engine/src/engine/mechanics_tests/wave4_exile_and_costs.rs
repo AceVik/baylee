@@ -721,6 +721,7 @@ fn bargain_sacrifices_artifact_enchantment_or_token_and_sets_bargained_without_k
         keywords: KeywordSet::EMPTY,
         abilities: &[],
         back_face: None,
+        ..TokenDef::DEFAULT
     };
     static MAKE_TOKEN_ABILS: [AbilityDef; 1] = [free(
         &[Effect::CreateToken {

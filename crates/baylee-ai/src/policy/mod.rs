@@ -3004,6 +3004,7 @@ fn harmful_targeted(effect: &Effect) -> bool {
         Effect::WithSecondTarget(..) | Effect::WithThirdTarget(..) => false,
         Effect::DealDamage { .. }
         | Effect::DamagePermanentAndController { .. }
+        | Effect::DealDamageExcessToController { .. }
         | Effect::DealDamageWithCappedLifeGain { .. }
         | Effect::ReturnToHand { .. }
         | Effect::TapTarget
