@@ -7,8 +7,8 @@
 
 use super::*;
 use baylee_cards_dsl::{
-    Amount, Condition, CounterKind, Filter, PlayerRel, ReflexiveWhen, ReplacementRule, TargetSpec,
-    ThisWay, Trigger, TriggerRemember, ZoneSel, activated, triggered,
+    Amount, Condition, CounterKind, Filter, Modifier, PlayerRel, ReflexiveWhen, ReplacementRule,
+    TargetSpec, ThisWay, Trigger, TriggerRemember, ZoneSel, activated, static_ability, triggered,
 };
 use baylee_core::ids::Defender;
 
@@ -540,4 +540,42 @@ fn life_changes_for_the_first_time_each_turn() {
     activation(&mut engine, HEAL);
     activation(&mut engine, BLEED);
     assert_eq!(marks(&engine), (6, 2), "a new turn");
+}
+
+const LEVELER: u32 = 99_829;
+
+/// "Each player's life total becomes the lowest life total among all
+/// players", which is below zero where nobody loses for it: setting a life
+/// total is what CR 107.1b excepts from "use 0 instead".
+#[test]
+fn a_life_total_below_zero_is_what_the_others_become() {
+    static ABILITIES: &[AbilityDef] = &[
+        static_ability!(Filter::Any, Modifier::PlayersCantLose),
+        activated!(
+            Cost::FREE,
+            &[Effect::SetLifeTotal {
+                who: PlayerRel::EachPlayer,
+                amount: Amount::LifeTotal(PlayerRel::LeastLifeOrTied),
+            }]
+        ),
+    ];
+    for (lowest, all) in [(-3, -3), (0, 0), (4, 4)] {
+        let leveler = card(
+            LEVELER,
+            face("Leveler", "{0}", TypeSet::ARTIFACT),
+            KeywordSet::EMPTY,
+            ABILITIES,
+        );
+        let mut engine = bench(
+            838,
+            vec![leveler],
+            [Seat::with(&[LEVELER]), Seat::default().at(lowest)],
+        );
+        to_main(&mut engine, me());
+        let leveler = the(&engine, ZoneLocation::Battlefield, LEVELER);
+        activate(&mut engine, me(), leveler, 1);
+        settle(&mut engine, me());
+        let life: Vec<i32> = engine.state().players.iter().map(|p| p.life).collect();
+        assert_eq!(life, [all, all]);
+    }
 }

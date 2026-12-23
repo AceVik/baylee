@@ -1623,6 +1623,38 @@ fn vanilla_and_verified_tokens_do_not_show_pending_rules_text() {
     );
 }
 
+/// A token named after a card has that card's cost (CR 111.11), and the face
+/// prints it; every other token has none.
+#[test]
+fn only_a_token_named_after_a_card_shows_a_cost() {
+    use baylee_cards_dsl::{TokenDef, mana};
+    use baylee_client_core::test_support::token;
+    let named = |mana_cost| TokenDef {
+        mana_cost,
+        ..TokenDef::DEFAULT
+    };
+    let printed = |cost: &str| cost_of_token(&named(ManaCost::parse(cost))).copied();
+    assert_eq!(printed("{1}{G}{G}"), Some(mana!("{1}{G}{G}")));
+    assert_eq!(printed("{0}"), Some(mana!("{0}")), "Zero is a cost");
+    assert_eq!(cost_of_token(&TokenDef::DEFAULT), None);
+
+    let texts = crate::cardtext::CardTexts::default();
+    for def in baylee_cards::tokens::ALL {
+        let mut object = token(94, 0, def.name, 1, 1);
+        object.status = baylee_view::ObjectStatus::TOKEN;
+        object.token = Some(baylee_cards::tokens::token_id(def));
+        let face = of_object(&object, None, &texts);
+        let cost = CardFace::from_object(&object, Some(&def.mana_cost), None, None).cost;
+        assert_eq!(face.cost, cost, "{}", def.name);
+        assert_eq!(
+            face.cost.is_empty(),
+            def.mana_cost.is_empty(),
+            "{}",
+            def.name
+        );
+    }
+}
+
 /// A registry token's text face can be read on its own: it says it is a
 /// token, lists its keywords as a printed token does, gives Treasure, Clue
 /// and Blood their sentences, and never claims its rules are unavailable.

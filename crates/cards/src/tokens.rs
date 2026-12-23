@@ -830,17 +830,19 @@ static SENTENCES: &[(&TokenDef, &[&str])] = &[
 
 /// Ability text for registry objects, indexed by the DSL list. Tower supplies
 /// use explicitly original rules. Card tokens use the printed sentences in
-/// [`SENTENCES`] and [`generated_sentences::ROWS`].
+/// [`SENTENCES`] and [`generated_sentences::ROWS`], and a token named after a
+/// card that card's own ([`TokenDef::words`]).
 #[must_use]
 pub fn ability_text(id: u16, index: u32) -> Option<&'static str> {
     let token = by_token_id(id)?;
     if let Some(text) = tower::ability_text(token, index) {
         return Some(text);
     }
-    let (_, sentences) = SENTENCES
+    let sentences = SENTENCES
         .iter()
         .chain(generated_sentences::ROWS)
-        .find(|(known, _)| std::ptr::eq(*known, token))?;
+        .find(|(known, _)| std::ptr::eq(*known, token))
+        .map_or(token.words, |(_, sentences)| *sentences);
     sentences.get(usize::try_from(index).ok()?).copied()
 }
 

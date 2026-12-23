@@ -255,11 +255,18 @@ pub struct TokenDef {
     /// The mana cost of a token named after a card (CR 111.11: "create a
     /// Giant Badger token"); every other token has none.
     pub mana_cost: baylee_core::mana::ManaCost,
+    /// What the rules box of a token named after a card says of each of
+    /// [`Self::abilities`], from that card's English text. Every other
+    /// token's words stand beside the registry. Words and no rules: neither
+    /// `Hash` nor `Debug` says them.
+    pub words: &'static [&'static str],
 }
 
 /// As derived, with the mana cost only where there is one: the structure keys
 /// the trained AI reads off this text stay what they were for every token
 /// without.
+// `words` is no part of the definition the replay identities are made of.
+#[allow(clippy::missing_fields_in_debug)]
 impl core::fmt::Debug for TokenDef {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let mut out = f.debug_struct("TokenDef");
@@ -329,6 +336,7 @@ impl TokenDef {
         scryfall_id: "",
         back_face: None,
         mana_cost: baylee_core::mana::ManaCost::ZERO,
+        words: &[],
     };
 
     /// Active face of this token (`0` front, `1+` back face when double-faced,

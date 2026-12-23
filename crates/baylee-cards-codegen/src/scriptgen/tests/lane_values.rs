@@ -877,7 +877,7 @@ fn the_enchanted_or_the_entering_creature_fights() {
 #[test]
 fn a_token_named_after_a_card_is_that_card() {
     let badger = "Name:Moss Badger\nManaCost:1 G G\nTypes:Creature Wizard\nPT:2/2\nK:Trample\nAI:RemoveDeck:Random\nOracle:Trample";
-    let ban = "Name:Hob's Ban\nManaCost:no cost\nTypes:Land\nK:Defender\nOracle:x";
+    let ban = "Name:Hob's Ban\nManaCost:no cost\nTypes:Land\nK:Defender\nOracle:Defender";
     let ogre = "Name:Moss Ogre\nManaCost:1 G\nTypes:Creature Wizard\nPT:*/1+*\n\
                 S:Mode$ Continuous | CharacteristicDefining$ True | SetPower$ X | SetToughness$ Y\n\
                 SVar:X:Count$ValidGraveyard Card$CardTypes\nSVar:Y:SVar$X/Plus.1\nOracle:x";
@@ -931,8 +931,39 @@ fn a_token_named_after_a_card_is_that_card() {
         "{}",
         ogre.literal
     );
+    // Its rules box says what the card's does; a creature with keywords
+    // alone needs no words.
+    assert_eq!(ogre.card.as_deref(), Some("Moss Ogre"));
+    let said = ogre
+        .say("Moss Ogre's size is \"big\".")
+        .expect("one ability");
+    assert!(
+        said.literal
+            .contains("    words: &[\"Moss Ogre's size is \\\"big\\\".\"],\n    ..TokenDef"),
+        "{}",
+        said.literal
+    );
+    let plain = body.clone().say("Trample").expect("no ability");
+    assert_eq!(plain.literal, body.literal);
+    assert!(body.say("{T}: Add {G}.").is_none(), "another card's text");
     let land = tokens.body("card__hobs_ban", &cats()).expect("the land");
     assert!(!land.literal.contains("mana_cost"), "{}", land.literal);
+}
+
+/// Without a sentence for each of its abilities the token would show a count
+/// instead of its rules, so such a card is not read.
+#[test]
+fn a_card_whose_text_does_not_fit_is_no_token() {
+    let slug = |oracle: &str| {
+        let slug = format!(
+            "Name:Bog Slug\nManaCost:1 G\nTypes:Creature Wizard\nPT:1/1\n\
+             A:AB$ Draw | Cost$ T | SpellDescription$ x\nOracle:{oracle}"
+        );
+        TokenLookup::held(&[("card__bog_slug", slug.as_str())]).body("card__bog_slug", &cats())
+    };
+    assert!(slug("Trample\\n{T}: Draw a card.").is_some());
+    assert!(slug("Trample").is_none());
+    assert!(slug("{T}: Draw a card.\\nBog Slug can't block.").is_none());
 }
 
 /// An artifact with one activated ability of the lines `body`.

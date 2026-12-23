@@ -436,7 +436,29 @@ fn same_definition(a: &str, b: &str) -> bool {
         }
         out
     };
-    a == b || normalize(a) == normalize(b)
+    a == b || normalize(&without_words(a)) == normalize(&without_words(b))
+}
+
+/// The literal without what its rules box says: an erratum changes the words
+/// of a token and not the token, and the ledger keeps the words it has.
+fn without_words(literal: &str) -> String {
+    let Some((front, rest)) = literal.split_once("words: &[") else {
+        return literal.to_string();
+    };
+    let (mut in_str, mut escaped) = (false, false);
+    for (at, c) in rest.char_indices() {
+        match c {
+            _ if escaped => escaped = false,
+            '\\' if in_str => escaped = true,
+            '"' => in_str = !in_str,
+            ']' if !in_str => {
+                let after = &rest[at + 1..];
+                return format!("{front}{}", after.strip_prefix(',').unwrap_or(after));
+            }
+            _ => {}
+        }
+    }
+    literal.to_string()
 }
 
 /// Renders the ledger as `crates/cards/src/generated_tokens.rs`.
@@ -626,7 +648,28 @@ mod tests {
             doc: "a token.".to_string(),
             literal: literal.to_string(),
             modules: vec!["creature".to_string()],
+            says: Vec::new(),
+            card: None,
         }
+    }
+
+    /// An erratum rewrites a card's words, and its token stays the row it is.
+    #[test]
+    fn the_words_of_a_token_are_not_its_definition() {
+        let said = |words: &str| {
+            format!("TokenDef {{\n    name: \"Bog\",\n{words}    ..TokenDef::DEFAULT\n}}")
+        };
+        let bare = said("");
+        let old = said("    words: &[\"Say \\\"a]\\\", then b.\"],\n");
+        let new = said("    words: &[\"Say b.\", \"And c.\"],\n");
+        assert!(same_definition(&old, &new));
+        assert!(same_definition(&bare, &new));
+        assert!(!same_definition(&old, &new.replace("Bog", "Fen")));
+        // What stands behind the words is still compared.
+        assert!(!same_definition(
+            &old,
+            &old.replace("    ..", "    tapped: true,\n    ..")
+        ));
     }
 
     /// The round trip is what makes the table append-only: a run learns the

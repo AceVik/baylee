@@ -78,6 +78,12 @@ pub struct TokenBody {
     /// Subtype modules the literal names (`creature`, `artifact`, …), so the
     /// generated file imports exactly the ones it uses.
     pub modules: Vec<String>,
+    /// What there is to say in the token's rules box, in the order of its
+    /// abilities.
+    pub says: Vec<named::Said>,
+    /// The card a token named after one has its words from
+    /// ([`Self::say`]).
+    pub card: Option<String>,
 }
 
 impl TokenBody {
@@ -674,6 +680,8 @@ fn read_face(
         doc,
         literal,
         modules: types.modules,
+        says: abilities.iter().map(|a| named::Said::of(a)).collect(),
+        card: None,
     })
 }
 

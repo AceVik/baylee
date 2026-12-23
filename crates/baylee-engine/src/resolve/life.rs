@@ -41,6 +41,26 @@ pub(super) fn set_totals(
     None
 }
 
+/// A life total another one is set to, which may be below zero (CR 107.1b
+/// makes the exception); `None` for every other amount.
+fn life_of(
+    amount: &Amount,
+    state: &GameState,
+    you: PlayerId,
+    res: &Resolution,
+    player: PlayerId,
+) -> Option<i32> {
+    match *amount {
+        Amount::LifeTotal(PlayerRel::Recipient) => {
+            Some(state.players[usize::from(player.get())].life)
+        }
+        Amount::LifeTotal(who) => super::players_of(who, state, you, res)
+            .first()
+            .map(|p| state.players[usize::from(p.get())].life),
+        _ => None,
+    }
+}
+
 /// Executes one life/damage effect.
 #[allow(clippy::too_many_lines)] // the family is one flat table
 pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<Pending> {
@@ -109,8 +129,10 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             let mut changes: Vec<(PlayerId, i32)> = super::players_of(who, state, you, res)
                 .into_iter()
                 .map(|player| {
-                    let target = i32::try_from(amount_for_player(&amount, state, you, res, player))
-                        .unwrap_or(i32::MAX);
+                    let target = life_of(&amount, state, you, res, player).unwrap_or_else(|| {
+                        i32::try_from(amount_for_player(&amount, state, you, res, player))
+                            .unwrap_or(i32::MAX)
+                    });
                     let current = state.players[usize::from(player.get())].life;
                     (player, target.saturating_sub(current))
                 })

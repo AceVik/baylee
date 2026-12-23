@@ -2,7 +2,7 @@
 //! other token has none, and so a mana value of 0 (CR 202.3b).
 
 use super::*;
-use baylee_cards_dsl::{Filter, TokenDef, activated};
+use baylee_cards_dsl::{Amount, CopyCleanup, Filter, PlayerRel, TargetSpec, TokenDef, activated};
 
 const FORGE: u32 = 99_780;
 
@@ -28,33 +28,85 @@ static FORGES: &[AbilityDef] = &[
             no_regen: false
         }]
     ),
+    activated!(
+        Cost::FREE,
+        &[Effect::CreateTokenCopy {
+            target: TargetSpec::Object(&Filter::CREATURE),
+            controller: PlayerRel::You,
+            amount: Amount::Fixed(1),
+            mods: &[],
+            tapped: false,
+            attacking: false,
+            haste_until_eot: false,
+            cleanup: CopyCleanup::None,
+        }],
+        target = Some(TargetSpec::Object(&Filter::CREATURE))
+    ),
 ];
 
-#[test]
-fn a_token_named_after_a_card_has_its_mana_value() {
+fn forge(seed: u64) -> (Bench, ObjectId) {
     let forge = card(
         FORGE,
         face("Forge", "{0}", TypeSet::ARTIFACT),
         KeywordSet::EMPTY,
         FORGES,
     );
-    let mut engine = bench(780, vec![forge], [Seat::with(&[FORGE]), Seat::default()]);
+    let mut engine = bench(seed, vec![forge], [Seat::with(&[FORGE]), Seat::default()]);
     to_main(&mut engine, me());
     let forge = the(&engine, ZoneLocation::Battlefield, FORGE);
+    (engine, forge)
+}
+
+/// The mana values of the tokens on the battlefield.
+fn mana_values(engine: &Bench) -> Vec<u32> {
+    let state = engine.state();
+    let all = state.zones.list(ZoneLocation::Battlefield);
+    all.iter()
+        .filter_map(|&id| state.object(id))
+        .filter(|o| o.card.is_none())
+        .map(|o| o.characteristics().mana_cost.cmc())
+        .collect()
+}
+
+#[test]
+fn a_token_named_after_a_card_has_its_mana_value() {
+    let (mut engine, forge) = forge(780);
     for ability in [0, 1, 2] {
         activate(&mut engine, me(), forge, ability);
         settle(&mut engine, me());
     }
-    let left: Vec<u32> = engine
-        .state()
+    let left = mana_values(&engine);
+    assert_eq!(left, [3], "only the one without a cost was cheap enough");
+}
+
+/// The mana cost is a copiable value (CR 707.2), of a token too.
+#[test]
+fn a_copy_of_such_a_token_has_the_mana_cost() {
+    let (mut engine, forge) = forge(781);
+    activate(&mut engine, me(), forge, 0);
+    settle(&mut engine, me());
+    let state = engine.state();
+    let badger = *state
         .zones
         .list(ZoneLocation::Battlefield)
         .iter()
-        .filter_map(|&id| engine.state().object(id))
-        .filter(|o| o.card.is_none())
-        .map(|o| o.characteristics().mana_cost.cmc())
-        .collect();
-    assert_eq!(left, [3], "only the one without a cost was cheap enough");
+        .find(|&&id| state.object(id).is_some_and(|o| o.card.is_none()))
+        .expect("the token");
+    activate(&mut engine, me(), forge, 3);
+    engine
+        .apply(
+            me(),
+            PlayerAction::ChooseTargets {
+                objects: vec![badger],
+                players: vec![],
+            },
+        )
+        .expect("a legal target");
+    settle(&mut engine, me());
+    assert_eq!(mana_values(&engine), [3, 3]);
+    activate(&mut engine, me(), forge, 2);
+    settle(&mut engine, me());
+    assert_eq!(mana_values(&engine), [3, 3], "neither is cheap enough");
 }
 
 /// The structure keys of the trained AI and the replay identities are made of
