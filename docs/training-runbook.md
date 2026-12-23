@@ -2075,9 +2075,13 @@ Before every decision `RawDuel::step` feeds the passive seat view to
 the encoder's recurrent observation path. The encoder handles duplicate
 views. A network question still receives its own deciding view. Only
 strict neural and verified forced answers are accepted. The private
-answer list includes their zero-based host decision positions. This
-diagnostic does not select a policy for confirmation. In particular the
-measured tactical configuration needs separate evaluation.
+answer list includes their zero-based host decision positions.
+`RawDuel::finish` requires a one-to-one match in order with the verified
+record's network seat inputs. Positions include gaps for house decisions.
+The private `RawRecord` keeps the original host record, the actual model
+identity, every accepted answer's provenance and separate neural and
+forced counts. This diagnostic does not select a policy for confirmation.
+The measured tactical configuration needs separate evaluation.
 
 `Duel::step` checks the settings and both house counters before and
 after a single decision. When both seats owe an answer, the house goes

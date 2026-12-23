@@ -64,7 +64,13 @@ impl Duel {
     ///
     /// # Errors
     /// Rejects invalid or unfinished sessions and inconsistent records.
-    pub fn finish(mut self) -> Result<HostRecord> {
+    pub fn finish(self) -> Result<HostRecord> {
+        Ok(self.finish_with_positions()?.0)
+    }
+
+    // Collect only from the verified host stream. The ordinary host
+    // discards this index, while a bound policy must match it exactly.
+    pub(super) fn finish_with_positions(mut self) -> Result<(HostRecord, Vec<u64>)> {
         ensure!(!self.failed, "invalid duel");
         self.check()?;
         let session = &mut self.session;
@@ -99,8 +105,8 @@ impl Duel {
             .map(|p| p.get())
             .collect();
         let bytes = session.take_record();
-        facts.verify(&bytes, &winners)?;
-        Ok(HostRecord { facts, bytes })
+        let positions = facts.verify(&bytes, &winners)?;
+        Ok((HostRecord { facts, bytes }, positions))
     }
 }
 
@@ -121,7 +127,7 @@ impl HostRecord {
 impl HostFacts {
     // Exact replay checks engine hashes but skips annotations and the
     // content of the end line. Verify the offline host's narrower grammar.
-    fn verify(&self, bytes: &[u8], winning: &[u8]) -> Result<()> {
+    fn verify(&self, bytes: &[u8], winning: &[u8]) -> Result<Vec<u64>> {
         ensure!(
             self.decisions > 0 && self.decisions <= self.limit,
             "invalid decision count"
@@ -156,6 +162,7 @@ impl HostFacts {
                     == SeatController::Ai(profile_for(self.opponent)),
             "wrong duel header"
         );
+        let mut positions = Vec::new();
         for expected in 0..self.decisions {
             let Line::Input {
                 n,
@@ -180,6 +187,9 @@ impl HostFacts {
                     && action != PlayerAction::Concede,
                 "unexpected duel input"
             );
+            if by == Source::Seat {
+                positions.push(n);
+            }
         }
         let Line::End {
             n,
@@ -210,6 +220,6 @@ impl HostFacts {
                 && matches!(replay.engine.pending(), Pending::GameOver(result) if *result == self.result),
             "duel replay differs from host"
         );
-        Ok(())
+        Ok(positions)
     }
 }
