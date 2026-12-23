@@ -5,6 +5,8 @@
 //! (CR 308.2), so the two are different sets. [`correct`] writes the noun
 //! into the selector where the sentence of its line has it.
 
+use std::cmp::Ordering;
+
 use super::CardScript;
 use super::as_printed::{Line, edit, lines_of, param, sentence, text, without_reminders};
 use baylee_core::generated::subtypes;
@@ -19,23 +21,33 @@ const SELECTORS: &[&str] = &[
     "ValidTgts",
 ];
 
+/// The parameters that say what has to be there.
+const CONDITIONS: &[&str] = &["ConditionPresent", "IsPresent"];
+
 /// Writes the noun into the selectors of `script`.
 pub(super) fn correct(script: &mut CardScript) {
-    let card = printed(&script.oracle);
+    // A script writes the end of a line as `\n`.
+    let card = printed(&script.oracle).replace("\\n", "\n");
     for at in 0..script.rules.len() {
         let Some(said) = sentence(&script.rules[at]) else {
             continue;
         };
-        let said = without_quotes(&said);
+        let said = without_quotes(as_the_card_says(&card, &said));
         let lines = lines_of(script, at);
         // A trigger's own selector is in the words before the comma, those of
-        // what it does are in the words after it.
+        // what it does are in the words after it. Between the two stands what
+        // it asks for: "if you control a Griffin creature,".
         match said.split_once(", ") {
             Some((event, does)) if script.rules[at].0 == 'T' => {
-                name_the_creature(script, &card, event, &lines[..1]);
-                name_the_creature(script, &card, does, &lines[1..]);
+                let (asks, does) = does
+                    .strip_prefix("if ")
+                    .and_then(|rest| rest.split_once(", "))
+                    .unwrap_or(("", does));
+                name_the_creature(script, &card, event, SELECTORS, &lines[..1]);
+                name_the_creature(script, &card, asks, CONDITIONS, &lines[..1]);
+                name_with_conditions(script, &card, does, &lines[1..]);
             }
-            _ => name_the_creature(script, &card, &said, &lines),
+            _ => name_with_conditions(script, &card, &said, &lines),
         }
         counts_yours(script, &said, &lines);
     }
@@ -49,8 +61,75 @@ pub(super) fn correct(script: &mut CardScript) {
         })
         .collect();
     for (name, said) in chapters {
-        name_the_creature(script, &card, &said, &[Line::SVar(name)]);
+        name_the_creature(script, &card, &said, SELECTORS, &[Line::SVar(name)]);
     }
+}
+
+/// The line of the card's text (`card`) that a script describes as `said`. A
+/// description may use other words, "all Wizards" for "Wizard creatures": the
+/// line is the one that shares most of its words, two in three at least.
+fn as_the_card_says<'a>(card: &'a str, said: &'a str) -> &'a str {
+    let words = |text: &'a str| text.split_whitespace().collect::<Vec<_>>();
+    let described = words(said);
+    let mut nearest = (said, 0, false);
+    for line in card.lines() {
+        let mut left = words(line);
+        let all = described.len() + left.len();
+        let shared = described
+            .iter()
+            .filter(|word| {
+                let at = left.iter().position(|other| other == *word);
+                at.map(|at| left.swap_remove(at)).is_some()
+            })
+            .count();
+        // In thousandths of all words of the two.
+        let share = 2_000 * shared / all.max(1);
+        match share.cmp(&nearest.1) {
+            Ordering::Greater => nearest = (line, share, false),
+            Ordering::Equal => nearest.2 = true,
+            Ordering::Less => {}
+        }
+    }
+    match nearest {
+        (line, 667.., false) => line,
+        _ => said,
+    }
+}
+
+/// Writes the noun into the selectors and the conditions of `lines`. "You may
+/// put a Goblin creature card onto the battlefield. Then if you control ten
+/// or more Goblins" prints it for the first and not for the second, so each
+/// is held against its own words.
+fn name_with_conditions(script: &mut CardScript, card: &str, said: &str, lines: &[Line]) {
+    let asks_for_something = lines.iter().any(|line| {
+        let body = text(script, line);
+        CONDITIONS.iter().any(|key| param(body, key).is_some())
+    });
+    if !asks_for_something {
+        name_the_creature(script, card, said, SELECTORS, lines);
+        return;
+    }
+    let (asked, rest) = asked_and_rest(said);
+    name_the_creature(script, card, &rest, SELECTORS, lines);
+    name_the_creature(script, card, &asked, CONDITIONS, lines);
+}
+
+/// The clauses of `said` that ask for something, from "if" or "as long as" to
+/// the next comma or full stop, and all its other words.
+fn asked_and_rest(said: &str) -> (String, String) {
+    let (mut asked, mut rest) = (String::new(), String::new());
+    for clause in said.split_inclusive(['.', ',', ';', '\n']) {
+        let at = ["if ", "as long as "]
+            .iter()
+            .flat_map(|word| clause.match_indices(word))
+            .map(|(at, _)| at)
+            .filter(|at| *at == 0 || clause[..*at].ends_with(' '))
+            .min();
+        let (says, asks) = clause.split_at(at.unwrap_or(clause.len()));
+        rest.push_str(says);
+        asked.push_str(asks);
+    }
+    (asked, rest)
 }
 
 /// A printed text in lower case and without its reminders.
@@ -73,7 +152,7 @@ fn printed_with_the_noun(said: &str, creature_type: &str) -> usize {
         .filter(|(at, noun)| {
             let after = said[at + noun.len()..].trim_start_matches('s');
             let clause = said[..*at]
-                .rsplit(['.', ':', ';', '"', '\u{2022}'])
+                .rsplit(['.', ':', ';', '"', '\n', '\u{2022}'])
                 .next()
                 .unwrap_or_default();
             !after.trim_start().starts_with("token")
@@ -127,36 +206,50 @@ fn is_creature_type(word: &str) -> bool {
 }
 
 /// The creature type a selector's alternative names without the noun, and the
-/// alternative with it: `Goblin.YouCtrl` or `Card.Goblin+YouCtrl`.
+/// alternative with it: `Goblin.YouCtrl`, `Card.Goblin+YouCtrl` or
+/// `Card.Other+Goblin`.
 fn with_the_noun(alternative: &str) -> Option<(&str, String)> {
     let (base, atoms) = alternative.split_once('.').unwrap_or((alternative, ""));
-    let (creature_type, rest) = if base == "Card" {
-        atoms.split_once('+').unwrap_or((atoms, ""))
+    let mut atoms: Vec<_> = atoms.split('+').filter(|atom| !atom.is_empty()).collect();
+    let creature_type = if base == "Card" {
+        let at = atoms.iter().position(|atom| is_creature_type(atom))?;
+        atoms.remove(at)
     } else {
-        (base, atoms)
+        Some(base).filter(|base| is_creature_type(base))?
     };
-    if !is_creature_type(creature_type) || rest.split('+').any(|atom| atom == "Creature") {
+    if atoms.contains(&"Creature") {
         return None;
     }
-    let rest = if rest.is_empty() {
-        String::new()
-    } else {
-        format!("+{rest}")
-    };
-    Some((creature_type, format!("Creature.{creature_type}{rest}")))
+    atoms.insert(0, creature_type);
+    Some((creature_type, format!("Creature.{}", atoms.join("+"))))
+}
+
+/// Whether an alternative names a creature of this type, noun and all.
+fn has_the_noun(alternative: &str, creature_type: &str) -> bool {
+    alternative
+        .strip_prefix("Creature.")
+        .is_some_and(|atoms| atoms.split('+').any(|atom| atom == creature_type))
 }
 
 /// Writes the noun into the selectors of `lines`, described by `said`, for the
 /// types the card itself (`card`) prints with it: a script's own description
 /// may use another wording.
-fn name_the_creature(script: &mut CardScript, card: &str, said: &str, lines: &[Line]) {
+fn name_the_creature(
+    script: &mut CardScript,
+    card: &str,
+    said: &str,
+    keys: &[&'static str],
+    lines: &[Line],
+) {
     let mut found: Vec<(&Line, &str, String, String)> = Vec::new();
+    let mut named: Vec<String> = Vec::new();
     for line in lines {
-        for key in SELECTORS {
+        for key in keys {
             let Some(selector) = param(text(script, line), key) else {
                 continue;
             };
             for alternative in selector.split(',') {
+                named.push(alternative.to_string());
                 if let Some((creature_type, _)) = with_the_noun(alternative)
                     && printed_with_the_noun(said, creature_type) > 0
                     && (card.is_empty() || printed_with_the_noun(card, creature_type) > 0)
@@ -168,9 +261,11 @@ fn name_the_creature(script: &mut CardScript, card: &str, said: &str, lines: &[L
         }
     }
     for (line, key, alternative, creature_type) in &found {
-        // One phrase for two selectors does not say which of them it is.
-        let selectors = found.iter().filter(|other| other.3 == *creature_type);
-        if selectors.count() > printed_with_the_noun(said, creature_type) {
+        // One phrase for two selectors does not say which of them it is, and
+        // one that has the noun already takes a phrase too.
+        let without = found.iter().filter(|other| other.3 == *creature_type);
+        let with = named.iter().filter(|one| has_the_noun(one, creature_type));
+        if without.count() + with.count() > printed_with_the_noun(said, creature_type) {
             continue;
         }
         let Some((_, whole)) = with_the_noun(alternative) else {

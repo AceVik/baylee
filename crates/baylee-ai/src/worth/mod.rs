@@ -2239,15 +2239,16 @@ impl HeuristicAgent {
             then,
         } = effect
         {
-            // "That token gains haste": no part of a token's value, as the
-            // copy effects' own `haste_until_eot` is none.
+            // "That token gains haste", without an end: no part of a token's
+            // value, as the copy effects' own `haste_until_eot` is none.
             if *only_found
                 && matches!(
                     then,
                     [Effect::PumpEventObject {
                         power: Amount::Fixed(0),
                         toughness: Amount::Fixed(0),
-                        ..
+                        keywords: KeywordSet::HASTE,
+                        duration: Duration::Indefinitely,
                     }]
                 )
             {

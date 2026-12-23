@@ -4327,3 +4327,34 @@ the card first, and the event's object is the card in exile from there on. The
 reader refuses both for it. The fix keeps the copiable values and the ability
 list with the departed incarnation and gives the DSL a way to name it after a
 move; it changes how existing cards play, so it belongs to a rules revision.
+
+## Found while repairing the haste of token copies, 2026-12-23
+
+### 92. The sacrifice of a copy at the next end step does not use the stack — KNOWN
+
+"Create a token that's a copy of … Sacrifice it at the beginning of the next
+end step" is a delayed triggered ability (CR 603.7) and goes on the stack like
+any other (CR 603.3), where players can respond to it and Stifle can counter
+it. `CopyCleanup::SacrificeAtNextEndStep` and `SacrificeAtEndOfCombat` register
+`DelayedAction::Sacrifice` instead (`resolve/tokens/copy_tokens.rs`,
+`schedule_cleanup`), which `engine/progress/delayed.rs` carries out on the
+spot, before anybody has priority. Measured: with Stifle ready in the end step,
+the stack is empty and the token is gone. The exile form is right: it registers
+`DelayedAction::TriggerAbout`, which is the shape to follow.
+
+The same action is registered in three more places: for
+`sacrifice_at_next_end_step: true` twice in `resolve/tokens.rs` and once in
+`engine/disguise.rs`.
+
+Cards with the copy form: Blastoneuron; Cabaretti Confluence; Calamity,
+Galloping Inferno; Chandra, Flameshaper; Chrome Dome; Determined Iteration;
+Devastating Onslaught; Electroduplicate; Feldon of the Third Path; Gray and
+Adira, Forever Joined; Jaxis, the Troublemaker; Loki, the Deceiver; Minion
+Reflector; Mishra, Eminent One; Molten Duplication; Orthion, Hero of
+Lavabrink; Redoubled Stormsinger; Saheeli, Radiant Creator; Saheeli, the Sun's
+Brilliance; Sandstorm Crasher; Sun-Blessed Guardian; Tasha Yar, Out of Time;
+Tempestra, Dame of Games; The Fire Crystal; The Jolly Balloon Man; Venser,
+Fervent Forger. With the other field: Dalkovan Encampment; Fable of the Mirror
+Breaker; Fire Navy Trebuchet; Kiki-Jiki, Mirror Breaker; War Effort. At the end
+of combat: Phantom Steed. The repair
+changes how recorded games play, so it belongs to a rules revision.

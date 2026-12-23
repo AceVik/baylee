@@ -183,6 +183,7 @@ mod r5_deathknell_kami;
 mod r5_demolition_field;
 mod r5_depthshaker_titan;
 mod r5_determined_iteration;
+mod r5_devout_invocation;
 mod r5_discordant_dirge;
 mod r5_dominion_infiltration;
 mod r5_dream_cache;
@@ -216,8 +217,11 @@ mod r5_ghost_quarter;
 mod r5_gisa_and_geralf;
 mod r5_gliding_licid;
 mod r5_grand_abolisher;
+mod r5_griffin_rider;
 mod r5_guidelight_pathmaker;
+mod r5_guild_summit;
 mod r5_hakim_loreweaver;
+mod r5_harmony_of_nature;
 mod r5_hate_mirage;
 mod r5_haunting_misery;
 mod r5_hazoret_s_favor;
@@ -226,6 +230,7 @@ mod r5_heat_shimmer;
 mod r5_helm_of_the_host;
 mod r5_henry_wu_in_gen_geneticist;
 mod r5_highland_berserker;
+mod r5_hired_giant;
 mod r5_hunted_wumpus;
 mod r5_hunter_sliver;
 mod r5_immovable_rod;
@@ -236,6 +241,7 @@ mod r5_information_dealer;
 mod r5_insidious_dreams;
 mod r5_intrepid_paleontologist;
 mod r5_ivy_seer;
+mod r5_jaddi_lifestrider;
 mod r5_jandor_fortuned_traveler;
 mod r5_jasmine_seer;
 mod r5_jaxis_the_troublemaker;
@@ -250,9 +256,12 @@ mod r5_killer_instinct;
 mod r5_kindred_charge;
 mod r5_krovikan_elementalist;
 mod r5_krovikan_vampire;
+mod r5_ledev_champion;
 mod r5_leeching_licid;
 mod r5_lowland_oaf;
+mod r5_marshaling_the_troops;
 mod r5_martha_jones;
+mod r5_minas_tirith_garrison;
 mod r5_mind_maggots;
 mod r5_minion_reflector;
 mod r5_mirror_march;
@@ -270,6 +279,7 @@ mod r5_old_thrush;
 mod r5_one_with_nature;
 mod r5_orchard_warden;
 mod r5_origin_of_the_avengers;
+mod r5_orphans_of_the_wheat;
 mod r5_orthion_hero_of_lavabrink;
 mod r5_overburden;
 mod r5_pack_hunt;
@@ -277,6 +287,7 @@ mod r5_painful_memories;
 mod r5_pedantic_learning;
 mod r5_planar_void;
 mod r5_planebound_accomplice;
+mod r5_plargg_dean_of_chaos;
 mod r5_port_inspector;
 mod r5_price_of_freedom;
 mod r5_primeval_titan;
@@ -308,6 +319,7 @@ mod r5_serra_avatar;
 mod r5_serra_s_liturgy;
 mod r5_shadow_guildmage;
 mod r5_show_and_tell;
+mod r5_siege_striker;
 mod r5_sift_through_sands;
 mod r5_sigarda_champion_of_light;
 mod r5_skeletal_swarming;
@@ -341,6 +353,7 @@ mod r5_uugguu_the_omniplasm;
 mod r5_venser_fervent_forger;
 mod r5_veteran_explorer;
 mod r5_vile_requiem;
+mod r5_village_cannibals;
 mod r5_volatile_fault;
 mod r5_volrath_s_dungeon;
 mod r5_wall_of_diffusion;
@@ -709,6 +722,9 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::DISCORDANT_DIRGE,
         fixed_in: 6,
         old: &r5_discordant_dirge::CARD,
+        card: baylee_core::generated::index::DEVOUT_INVOCATION,
+        fixed_in: 6,
+        old: &r5_devout_invocation::CARD,
     },
     Row {
         card: baylee_core::generated::index::DOMINION_INFILTRATION,
@@ -936,6 +952,11 @@ static ROWS: &[Row] = &[
         old: &r2_grand_architect::CARD,
     },
     Row {
+        card: baylee_core::generated::index::GRIFFIN_RIDER,
+        fixed_in: 6,
+        old: &r5_griffin_rider::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::GRIMGRIN_CORPSE_BORN,
         fixed_in: 3,
         old: &r2_grimgrin_corpse_born::CARD,
@@ -956,6 +977,11 @@ static ROWS: &[Row] = &[
         old: &r5_guidelight_pathmaker::CARD,
     },
     Row {
+        card: baylee_core::generated::index::GUILD_SUMMIT,
+        fixed_in: 6,
+        old: &r5_guild_summit::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::HAKIM_LOREWEAVER,
         fixed_in: 6,
         old: &r5_hakim_loreweaver::CARD,
@@ -969,6 +995,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::HARGILDE_KINDLY_RUNECHANTER,
         fixed_in: 3,
         old: &r2_hargilde_kindly_runechanter::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::HARMONY_OF_NATURE,
+        fixed_in: 6,
+        old: &r5_harmony_of_nature::CARD,
     },
     Row {
         card: baylee_core::generated::index::HARRIED_DRONESMITH,
@@ -1036,6 +1067,11 @@ static ROWS: &[Row] = &[
         old: &r2_highway_robbery::CARD,
     },
     Row {
+        card: baylee_core::generated::index::HIRED_GIANT,
+        fixed_in: 6,
+        old: &r5_hired_giant::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::HUNGRY_FOR_MORE,
         fixed_in: 1,
         old: &r0_hungry_for_more::CARD,
@@ -1089,6 +1125,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::IVY_SEER,
         fixed_in: 6,
         old: &r5_ivy_seer::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::JADDI_LIFESTRIDER,
+        fixed_in: 6,
+        old: &r5_jaddi_lifestrider::CARD,
     },
     Row {
         card: baylee_core::generated::index::JANDOR_FORTUNED_TRAVELER,
@@ -1181,6 +1222,11 @@ static ROWS: &[Row] = &[
         old: &r0_lagomos_hand_of_hatred::CARD,
     },
     Row {
+        card: baylee_core::generated::index::LEDEV_CHAMPION,
+        fixed_in: 6,
+        old: &r5_ledev_champion::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::LEECHING_LICID,
         fixed_in: 6,
         old: &r5_leeching_licid::CARD,
@@ -1216,6 +1262,11 @@ static ROWS: &[Row] = &[
         old: &r0_mangara_s_blessing::CARD,
     },
     Row {
+        card: baylee_core::generated::index::MARSHALING_THE_TROOPS,
+        fixed_in: 6,
+        old: &r5_marshaling_the_troops::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::MARTHA_JONES,
         fixed_in: 6,
         old: &r5_martha_jones::CARD,
@@ -1234,6 +1285,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::MESMERIC_FIEND,
         fixed_in: 3,
         old: &r2_mesmeric_fiend::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::MINAS_TIRITH_GARRISON,
+        fixed_in: 6,
+        old: &r5_minas_tirith_garrison::CARD,
     },
     Row {
         card: baylee_core::generated::index::MIND_MAGGOTS,
@@ -1366,6 +1422,11 @@ static ROWS: &[Row] = &[
         old: &r5_origin_of_the_avengers::CARD,
     },
     Row {
+        card: baylee_core::generated::index::ORPHANS_OF_THE_WHEAT,
+        fixed_in: 6,
+        old: &r5_orphans_of_the_wheat::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::ORTHION_HERO_OF_LAVABRINK,
         fixed_in: 6,
         old: &r5_orthion_hero_of_lavabrink::CARD,
@@ -1414,6 +1475,9 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::PORT_INSPECTOR,
         fixed_in: 6,
         old: &r5_port_inspector::CARD,
+        card: baylee_core::generated::index::PLARGG_DEAN_OF_CHAOS,
+        fixed_in: 6,
+        old: &r5_plargg_dean_of_chaos::CARD,
     },
     Row {
         card: baylee_core::generated::index::PRICE_OF_FREEDOM,
@@ -1654,6 +1718,9 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::SHOW_AND_TELL,
         fixed_in: 6,
         old: &r5_show_and_tell::CARD,
+        card: baylee_core::generated::index::SIEGE_STRIKER,
+        fixed_in: 6,
+        old: &r5_siege_striker::CARD,
     },
     Row {
         card: baylee_core::generated::index::SIFT_THROUGH_SANDS,
@@ -1944,6 +2011,9 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::VILE_REQUIEM,
         fixed_in: 6,
         old: &r5_vile_requiem::CARD,
+        card: baylee_core::generated::index::VILLAGE_CANNIBALS,
+        fixed_in: 6,
+        old: &r5_village_cannibals::CARD,
     },
     Row {
         card: baylee_core::generated::index::VOLATILE_FAULT,
