@@ -2,6 +2,7 @@
 //! CR 701.3).
 
 use super::*;
+use crate::event::GameEvent;
 use crate::object::Status;
 use baylee_cards_dsl::{
     Amount, Filter, TargetReq, TargetSpec, Trigger, activated, spell, triggered,
@@ -154,5 +155,45 @@ fn an_aura_that_enters_attached_becomes_attached() {
         engine.apply(me(), choice).expect("it can enchant that");
         settle(&mut engine, me());
         assert_eq!(life(&engine, me()), 23 + gained);
+    }
+}
+
+/// The journal says so only while somebody asks. An entry more would move the
+/// number of every later one, and an old game replays with its own.
+#[test]
+fn nobody_watching_leaves_the_journal_as_it_was() {
+    for watched in [false, true] {
+        let none = KeywordSet::EMPTY;
+        let straps = face("Straps", "{0}", TypeSet::ARTIFACT);
+        let mut engine = bench_now(
+            3,
+            vec![
+                card(BLADE, straps, none, &BLADES[1..]),
+                card(BROOD, creature_face("Brood", "{0}", 4, 4), none, BROODS),
+                card(BEAR, creature_face("Bear", "{0}", 2, 2), none, &[]),
+            ],
+            [
+                Seat::with(if watched {
+                    &[BLADE, BEAR, BROOD]
+                } else {
+                    &[BLADE, BEAR]
+                }),
+                Seat::default(),
+            ],
+        );
+        to_main(&mut engine, me());
+        let straps = the(&engine, ZoneLocation::Battlefield, BLADE);
+        let bear = the(&engine, ZoneLocation::Battlefield, BEAR);
+        activate(&mut engine, me(), straps, 0);
+        aim(&mut engine, bear);
+        settle(&mut engine, me());
+        let state = engine.state();
+        assert_eq!(state.object(straps).unwrap().attached_to, Some(bear));
+        let said = state
+            .journal
+            .entries()
+            .iter()
+            .any(|entry| matches!(entry.event, GameEvent::BecameAttached { .. }));
+        assert_eq!(said, watched);
     }
 }

@@ -63,6 +63,9 @@ impl GameState {
             old,
             new: next,
         });
+        if next != old {
+            self.player_counters_changed();
+        }
     }
 
     /// Pays exactly the requested energy, without making a partial payment.

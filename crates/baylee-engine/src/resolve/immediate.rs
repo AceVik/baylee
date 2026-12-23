@@ -5985,9 +5985,20 @@ fn resolution_object_matches(
         return false;
     };
     let context = res.rule_context();
+    // A card that was chosen where it lay is asked about itself. The permanent
+    // it had been before is another object (CR 400.7).
+    // COMPAT(rules_revision 6): below it the permanent was asked.
+    let chosen_as_a_card = state.rules_revision >= 6
+        && !matches!(what, TargetSpec::ThisObject | TargetSpec::EventObject)
+        && res.target_lki.as_ref().is_some_and(|targets| {
+            targets
+                .iter()
+                .any(|target| target.id == r.object && target.version == r.version)
+        });
     if object.zone != crate::zone::Zone::Battlefield
         && let Some(&(_, ltb_ver)) = state.ltb_versions.iter().find(|&&(id, ver)| {
-            id == r.object && (ver == r.version || ver.wrapping_add(1) == r.version)
+            id == r.object
+                && (ver == r.version || !chosen_as_a_card && ver.wrapping_add(1) == r.version)
         })
     {
         // InZone reads the successor's location, while combat history is

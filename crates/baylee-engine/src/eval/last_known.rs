@@ -74,6 +74,20 @@ fn source_of_ability(state: &GameState, source: ObjectId) -> Option<&GameObject>
     state.damage_source(source, Some(version))
 }
 
+/// The incarnation the ability on top of the stack comes from, once the card
+/// is no longer that one: what a comparison with a number of its source has to
+/// ask then ("mana value X or less, where X is the number of counters on …").
+pub(super) fn departed_source_version(state: &GameState, source: ObjectId) -> Option<u32> {
+    if state.rules_revision < REVISION {
+        return None;
+    }
+    let was = source_of_ability(state, source)?.version;
+    state
+        .object(source)
+        .is_none_or(|now| now.version != was)
+        .then_some(was)
+}
+
 /// The counters of `kind` on `source`, or that were on it as it left the
 /// battlefield.
 pub(super) fn counters(

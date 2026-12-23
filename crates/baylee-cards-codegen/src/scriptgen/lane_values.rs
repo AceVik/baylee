@@ -2185,6 +2185,7 @@ impl Tx<'_> {
             }
         };
         let (what, to) = (one("ValidSource")?, one("ValidTarget")?);
+        self.values_attached_to_this = to == "Filter::This";
         Some(format!(
             "Trigger::BecomesAttached {{ what: &{what}, to: &{to} }}"
         ))
@@ -2718,8 +2719,17 @@ pub(super) fn overload_of_several(ability: &str, mana: &str) -> Option<String> {
 }
 
 /// `Destroy` that remembers "as last known" what it destroyed remembers the
-/// same objects as one that remembers them as destroyed.
+/// same objects as one that remembers them as destroyed. Not where the card
+/// says "dies this way": a creature that was exiled instead was destroyed and
+/// did not die (CR 700.4).
 fn with_destroyed_remembered(script: &CardScript) -> Option<CardScript> {
+    let print = script.oracle.to_ascii_lowercase();
+    if ["dies this way", "die this way", "died this way"]
+        .iter()
+        .any(|died| print.contains(died))
+    {
+        return None;
+    }
     let mut out = script.clone();
     let mut found = false;
     let rules = out.rules.iter_mut().map(|(_, body)| body);
@@ -2822,41 +2832,15 @@ impl Tx<'_> {
         None
     }
 
-    /// "For each creature destroyed this way, its controller creates a …
-    /// token"; "each player loses life equal to the number of creatures they
-    /// controlled that were destroyed this way". A token destroyed this way
-    /// counts, and each is its last controller's.
+    /// "Each player loses life equal to the number of creatures they controlled
+    /// that were destroyed this way". A token destroyed this way counts, and
+    /// each is its last controller's. "For each creature destroyed this way,
+    /// its controller creates a … token" is [`Self::for_each_captured`]'s.
     fn values_each_destroyed(&mut self, line: &mut Params) -> Option<Vec<String>> {
         let is_true = |p: &mut Params, key: &str| p.take(key).as_deref() == Some("True");
-        let destroyed = |who: &str| {
-            format!(
-                "Amount::ThisWayBy {{ what: ThisWay::Destroyed(&Filter::Any), who: PlayerRel::{who} }}"
-            )
-        };
         let inner = line.take("RepeatSubAbility")?;
         let (api, mut each) = Params::parse(self.svars.get(inner.trim())?)?;
         each.drop_prose();
-        if line.has("DefinedCards") {
-            line.take("ChangeZoneTable");
-            if !is_true(line, "UseImprinted")
-                || line.take("DefinedCards").as_deref() != Some("DirectRemembered")
-                || api != "Token"
-                || each.take("TokenOwner").as_deref() != Some("ImprintedController")
-                || !matches!(each.take("TokenAmount").as_deref(), None | Some("1"))
-            {
-                return None;
-            }
-            let tokens = self.resolve_fixed_token_list(&each.take("TokenScript")?)?;
-            let [token] = tokens.as_slice() else {
-                return None;
-            };
-            return each.exhausted().then(|| {
-                vec![format!(
-                    "Effect::ForEachPlayer {{ players: PlayerRel::EachPlayer, effects: &[Effect::CreateTokensFor {{ player: PlayerRel::EventPlayer, token: {token}, amount: {} }}] }}",
-                    destroyed("EventPlayer")
-                )]
-            });
-        }
         let number = each.take("LifeAmount")?;
         (line.take("RepeatPlayers").as_deref() == Some("Player")
             && api == "LoseLife"
@@ -2865,10 +2849,10 @@ impl Tx<'_> {
                 == Some("RememberedLKI$Valid Card.RememberedPlayerCtrl")
             && each.exhausted())
         .then(|| {
-            vec![format!(
-                "Effect::LoseLife {{ amount: {}, target: PlayerRel::EachPlayer }}",
-                destroyed("Recipient")
-            )]
+            vec![
+                "Effect::LoseLife { amount: Amount::ThisWayBy { what: ThisWay::Destroyed(&Filter::Any), who: PlayerRel::Recipient }, target: PlayerRel::EachPlayer }"
+                    .to_string(),
+            ]
         })
     }
 
@@ -3030,6 +3014,7 @@ impl Tx<'_> {
         const PREVENTED: &str = "Amount::ThisWay(ThisWay::DamagePrevented)";
         let whom = shield.take("ShieldEffectTarget");
         let (api, mut then) = Params::parse(self.svars.get(rider.trim())?)?;
+        then.drop_prose();
         if then.take("Defined").as_deref() != Some("ShieldEffectTarget") {
             return None;
         }

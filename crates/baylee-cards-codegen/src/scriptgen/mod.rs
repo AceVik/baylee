@@ -840,6 +840,9 @@ struct Tx<'a> {
     /// The cleave cost and the spell that is cast for it, until the whole
     /// card is read (`Tx::values_apply_cleave`).
     values_cleave: Option<(String, String)>,
+    /// Whether the `Attached` trigger being read is about what this permanent
+    /// has attached to it, so that the permanent's controller is "you".
+    values_attached_to_this: bool,
     /// Active Wave 27c `Effect::CaptureAffected::then` scope, if any.
     capture_scope: Option<wave27c::CaptureScope>,
     /// Player relation naming the chain's single targeted player while lowering
@@ -1118,6 +1121,7 @@ impl<'a> Tx<'a> {
             class_next_level: 2,
             overload_cost: None,
             values_cleave: None,
+            values_attached_to_this: false,
             capture_scope: None,
             current_single_player_rel: None,
             current_opponent_target: false,

@@ -4327,3 +4327,14 @@ the card first, and the event's object is the card in exile from there on. The
 reader refuses both for it. The fix keeps the copiable values and the ability
 list with the departed incarnation and gives the DSL a way to name it after a
 move; it changes how existing cards play, so it belongs to a rules revision.
+
+## Found while reviewing the third bundle's cards, 2026-12-23
+
+### 93. A team's two heads halve its life one after the other — KNOWN
+
+"Each player loses half their life, rounded up" (Scourge of the Skyclaves,
+kicked) is written as one instruction repeated for each player. In Two-Headed
+Giant both amounts are worked out once, from the life total the team has then
+(CR 608.2h, 810.9a); the repetition takes the second head's half from what the
+first one left. A team at 30 goes to 7 where the rules say 0. Every other
+format is right.

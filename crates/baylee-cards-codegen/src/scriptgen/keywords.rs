@@ -2197,6 +2197,11 @@ impl Tx<'_> {
         if def == "Count$ThisTurnCast_Card" {
             return Some("Amount::SpellsCastThisTurn(PlayerRel::EachPlayer)".to_string());
         }
+        if let Some(valid) = def.strip_prefix("Count$ThisTurnCast_")
+            && let Some(expr) = self.values_other_spells_cast(valid)
+        {
+            return Some(expr);
+        }
         if def == "Count$YouDrewThisTurn" {
             return Some("Amount::CardsDrawnThisTurn(PlayerRel::You)".to_string());
         }

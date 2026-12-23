@@ -1370,7 +1370,8 @@ pub(crate) fn matches_projected_with_choices(
             })
             .unwrap_or_else(|| {
                 let x = Some(announced_x(state, this));
-                let mag = amounts::amount_with_context(amt, state, you, context, x);
+                let was = last_known::departed_source_version(state, this);
+                let mag = amounts::amount_with_version(amt, state, you, context, x, was);
                 (mag, amt.is_negative())
             });
             match_dynamic_amount_filter(filter, chars, mag, negative)

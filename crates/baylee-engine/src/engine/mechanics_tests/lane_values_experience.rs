@@ -4,7 +4,10 @@
 
 use super::*;
 use crate::choice::YesNoPrompt;
-use baylee_cards_dsl::{Amount, CounterKind, Filter, PlayerRel, TargetSpec, activated, counters};
+use baylee_cards_dsl::{
+    Amount, CounterKind, Filter, Modifier, PlayerRel, TargetSpec, activated, counters,
+    static_ability,
+};
 
 const MENTOR: u32 = 99_870;
 
@@ -214,4 +217,109 @@ fn a_counter_of_a_player_is_chosen_and_doubled() {
     settle(&mut engine, me());
     assert_eq!(engine.state().players[0].energy, 3);
     assert_eq!(experience(&engine), [1, 0]);
+}
+
+const PUPIL: u32 = 99_871;
+const CARRION: u32 = 99_872;
+const GIVE_MYSELF: u32 = 2;
+const GIVE_THEM_POISON: u32 = 3;
+
+const fn give(who: PlayerRel, kind: CounterKind) -> Effect {
+    Effect::PlayerCounters {
+        who,
+        kind,
+        amount: Amount::Fixed(1),
+    }
+}
+/// "+1/+1 for each experience counter you have" and "+1/+1 for each poison
+/// counter your opponents have" on two creatures, and what gives them.
+static GROWS_WITH_EXPERIENCE: &[AbilityDef] = &[static_ability!(
+    Filter::This,
+    Modifier::ModifyPTByAmount {
+        power: Amount::CountersOnYou(counters::EXPERIENCE),
+        toughness: Amount::CountersOnYou(counters::EXPERIENCE),
+    }
+)];
+const THEIR_POISON: Amount = Amount::PlayerCounters {
+    player: PlayerRel::EachOpponent,
+    kind: CounterKind::Poison,
+};
+static GROWS_WITH_POISON: &[AbilityDef] = &[static_ability!(
+    Filter::This,
+    Modifier::ModifyPTByAmount {
+        power: THEIR_POISON,
+        toughness: THEIR_POISON,
+    }
+)];
+static GIVERS: &[AbilityDef] = &[
+    activated!(Cost::FREE, &[Effect::gain_life(1)]),
+    activated!(Cost::FREE, &[give(PlayerRel::You, CounterKind::Energy)]),
+    activated!(Cost::FREE, &[give(PlayerRel::You, counters::EXPERIENCE)]),
+    activated!(
+        Cost::FREE,
+        &[give(PlayerRel::EachOpponent, CounterKind::Poison)]
+    ),
+];
+
+/// The sizes of both creatures after each ability of `uses`, read as soon as
+/// it has resolved, with nothing else moving in between.
+fn sizes(revision: u16, uses: &[u32]) -> Vec<[(i32, i32); 2]> {
+    let none = KeywordSet::EMPTY;
+    let mut engine = bench_at(
+        revision,
+        861,
+        vec![
+            card(
+                MENTOR,
+                face("Mentor", "{0}", TypeSet::ARTIFACT),
+                none,
+                GIVERS,
+            ),
+            card(
+                PUPIL,
+                creature_face("Pupil", "{1}", 1, 1),
+                none,
+                GROWS_WITH_EXPERIENCE,
+            ),
+            card(
+                CARRION,
+                creature_face("Carrion", "{1}", 2, 2),
+                none,
+                GROWS_WITH_POISON,
+            ),
+        ],
+        [Seat::with(&[MENTOR, PUPIL, CARRION]), Seat::with(&[])],
+    );
+    to_main(&mut engine, me());
+    let mentor = the(&engine, ZoneLocation::Battlefield, MENTOR);
+    let creatures = [PUPIL, CARRION].map(|index| the(&engine, ZoneLocation::Battlefield, index));
+    uses.iter()
+        .map(|&ability| {
+            activate(&mut engine, me(), mentor, ability);
+            settle(&mut engine, me());
+            creatures.map(|id| {
+                let seen = engine.state().object(id).expect("alive").characteristics();
+                (
+                    i32::from(seen.power.expect("a creature")),
+                    i32::from(seen.toughness.expect("a creature")),
+                )
+            })
+        })
+        .collect()
+}
+
+/// A static ability is not locked in (CR 611.3a): the counter is on the player
+/// and the creature is bigger, also with nothing else happening.
+#[test]
+fn a_size_that_counts_a_players_counters_follows_at_once() {
+    let uses = [GIVE_MYSELF, GIVE_THEM_POISON, GIVE_MYSELF];
+    assert_eq!(
+        sizes(6, &uses),
+        [[(2, 2), (2, 2)], [(2, 2), (3, 3)], [(3, 3), (3, 3)]]
+    );
+    assert_eq!(
+        sizes(5, &uses),
+        [[(1, 1), (2, 2)]; 3],
+        "as older games went"
+    );
 }

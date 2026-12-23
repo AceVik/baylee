@@ -249,6 +249,20 @@ pub(super) fn modifier_reads_life(
     }
 }
 
+/// Whether a modifier's number counts what a player has of a kind of counter,
+/// which changes while no effect begins or ends.
+pub(super) fn modifier_reads_player_counters(modifier: &baylee_cards_dsl::Modifier) -> bool {
+    use baylee_cards_dsl::parts::{Part, Parts};
+    use baylee_cards_dsl::{Amount, Condition};
+    modifier.any_part(&mut |part| {
+        matches!(
+            part,
+            Part::Amount(Amount::CountersOnYou(_) | Amount::PlayerCounters { .. })
+                | Part::Condition(Condition::OpponentPoisonAtLeast(_))
+        )
+    })
+}
+
 fn pt_count_reads_life(count: baylee_cards_dsl::PtCount, rules_revision: u16) -> bool {
     use baylee_cards_dsl::PtCount;
     match count {

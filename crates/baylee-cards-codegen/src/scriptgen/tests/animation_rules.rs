@@ -1174,7 +1174,7 @@ fn a_returned_card_gains_its_exile_replacement_as_it_moves() {
          SVar:RLeave:Event$ Moved | ActiveZones$ Battlefield | Origin$ Battlefield | ValidCard$ Card.Self | ReplaceWith$ DBEx\n\
          SVar:DBEx:DB$ ChangeZone | Origin$ Battlefield | Destination$ Exile | Defined$ ReplacedCard",
     );
-    contains(&back, "Effect::MoveAndModify {");
+    contains(&back, "Effect::GraveyardToBattlefieldModified {");
     contains(
         &back,
         "modifiers: &[Modifier::ExileInsteadOfLeavingBattlefield]",

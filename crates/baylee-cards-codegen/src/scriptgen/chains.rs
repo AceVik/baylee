@@ -816,6 +816,13 @@ impl Tx<'_> {
             }
             return self.repeat_process_chain(p, sub.as_deref(), chain);
         }
+        if api == "Draw"
+            && p.peek("Upto") == Some("True")
+            && p.has("RememberDrawn")
+            && self.sub_is_api(sub.as_deref(), "RepeatEach")
+        {
+            return self.values_life_for_fewer_drawn_chain(&p, sub.as_deref(), chain);
+        }
         if api == "StoreSVar"
             && let Some(acc_var) = self.join_forces_acc_var.clone()
             && p.take("SVar").as_deref() == Some(acc_var.trim())
@@ -1024,13 +1031,6 @@ impl Tx<'_> {
                     targets_a_player,
                     chain,
                 ),
-                "Draw"
-                    if p.peek("Upto") == Some("True")
-                        && p.has("RememberDrawn")
-                        && self.sub_is_api(sub.as_deref(), "RepeatEach") =>
-                {
-                    self.values_life_for_fewer_drawn_chain(&p, sub.as_deref(), chain)
-                }
                 "PeekAndReveal" if self.sub_is_api(sub.as_deref(), "TwoPiles") => self
                     .peek_and_reveal_two_piles_chain(
                         p,

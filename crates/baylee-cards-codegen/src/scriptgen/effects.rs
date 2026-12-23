@@ -215,6 +215,12 @@ impl Tx<'_> {
         let owner = match raw_owner.as_deref() {
             Some("You") => "PlayerRel::You",
             Some("TriggeredCardController") if self.trigger_is_self => "PlayerRel::You",
+            Some("TriggeredTargetController")
+                if self.values_attached_to_this
+                    && self.trigger_mode.as_deref() == Some("Attached") =>
+            {
+                "PlayerRel::You"
+            }
             other => match self.wave11_player_of_line(other, target, targets_a_player) {
                 Some(rel) => rel,
                 None => {

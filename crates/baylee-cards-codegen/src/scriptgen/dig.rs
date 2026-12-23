@@ -157,6 +157,7 @@ impl Tx<'_> {
         } else {
             self.dig_flag(p, "Reveal")?
         };
+        let reveal = reveal && !self.only_looks_at_the_top();
         // Keeps the reference from revealing a card a filter picked; with
         // no filter, nothing picked is revealed anyway.
         let no_reveal = self.dig_flag(p, "NoReveal")?;
@@ -784,6 +785,17 @@ impl Tx<'_> {
                 ))
             }
         }
+    }
+
+    /// Whether the card has its player look at the top of a library and never
+    /// reveal it. Some scripts mark such a line with `Reveal$ True` for the
+    /// cards that are picked, which are shown without it; read as "reveal the
+    /// top cards" it would show every player what only one may see.
+    pub(super) fn only_looks_at_the_top(&self) -> bool {
+        let oracle = crate::lines::without_reminder(self.oracle).to_ascii_lowercase();
+        let any = |words: [&str; 2]| words.iter().any(|words| oracle.contains(words));
+        any(["look at the top ", "looks at the top "])
+            && !any(["reveal the top ", "reveals the top "])
     }
 
     fn try_conditional_change_num_dig(

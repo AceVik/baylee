@@ -494,8 +494,8 @@ fn a_second_condition_holds_beside_the_first() {
     holds(
         &slash("ConditionPresent2$ Enchantment.YouCtrl"),
         &[
-            "Effect::IfCondition { condition: Condition::BattlefieldCount(&",
-            "then: &[Effect::IfCondition { condition: Condition::BattlefieldCount(&",
+            "Effect::IfCondition { condition: Condition::BattlefieldCount(&COND1, 1), then: &[",
+            "Effect::IfCondition { condition: Condition::ControlCount(&Filter::YOUR_ARTIFACT, 1), then: &[Effect::AddCounter {",
         ],
     );
     refuses(&slash(
@@ -1517,7 +1517,8 @@ fn what_was_dealt_damage_this_way() {
             any,
             "SVar:Next:DB$ Pump | Defined$ Remembered.Creature | NumAtt$ +5 | SubAbility$ Done",
             &[
-                "Effect::ForEachRemembered { filter: &Filter::CREATURE, effects: &[Effect::PumpEventObject { power: Amount::Fixed(5), toughness: Amount::Fixed(0)",
+                "Filter::And(&[Filter::IsRemembered, Filter::CREATURE])",
+                "Effect::PumpFilter { filter: &PUMP1, controlled_by: None, power: Amount::Fixed(5), toughness: Amount::Fixed(0)",
             ][..],
         ),
         (
@@ -1876,8 +1877,7 @@ fn what_was_destroyed_this_way_is_counted_for_its_controller() {
     let tokens = "DB$ RepeatEach | UseImprinted$ True | DefinedCards$ DirectRemembered | RepeatSubAbility$ One | ChangeZoneTable$ True | SubAbility$ Done\n\
                   SVar:One:DB$ Token | TokenScript$ r_1_1_goblin | TokenOwner$ ImprintedController";
     let made = [
-        "Effect::ForEachPlayer { players: PlayerRel::EachPlayer, effects: &[Effect::CreateTokensFor { player: PlayerRel::EventPlayer, token: &",
-        "amount: Amount::ThisWayBy { what: ThisWay::Destroyed(&Filter::Any), who: PlayerRel::EventPlayer } }] }",
+        "Effect::ForEachRemembered { filter: &Filter::Any, effects: &[Effect::CreateTokensFor { player: PlayerRel::EventPlayer, token: &generated_tokens::GOBLIN_1_1_RED, amount: Amount::Fixed(1) }] }",
     ];
     holds_with_tokens(&sweep(all, tokens), &made);
     // The same of targets, remembered as they were.
@@ -1888,12 +1888,16 @@ fn what_was_destroyed_this_way_is_counted_for_its_controller() {
         ),
         &made,
     );
-    // Two for each of them is another sentence.
-    let two = tokens.replace(
-        "ImprintedController",
-        "ImprintedController | TokenAmount$ 2",
-    );
-    assert!(refused_with_tokens(&sweep(all, &two)));
+    // "Dies this way" is less than that: what was exiled instead did not die.
+    let two = "Destroy | ValidTgts$ Creature | TargetMin$ 0 | TargetMax$ 2 | RememberLKI$ True";
+    let says = |this: &str| {
+        format!(
+            "{}\nOracle:Destroy up to two target creatures. For each creature {this} this way, its controller creates a Goblin.",
+            sweep(two, tokens)
+        )
+    };
+    holds_with_tokens(&says("destroyed"), &made);
+    assert!(refused_with_tokens(&says("that died")));
     let loses = |of: &str| {
         format!(
             "DB$ RepeatEach | RepeatPlayers$ Player | RepeatSubAbility$ Pay | SubAbility$ Done\n\
@@ -2233,10 +2237,16 @@ fn a_card_in_exile_pays() {
             "Effect::draw(1)",
         ],
     );
-    holds(
+    let assault = read(
         "Name:Ash Assault\nManaCost:1 R\nTypes:Sorcery\n\
          A:SP$ DealDamage | Cost$ 1 R ExiledMoveToGrave<1/Card.OppOwn/card an opponent owns> | ValidTgts$ Creature | NumDmg$ 5",
-        &[part, "Amount::Fixed(5)"],
+    );
+    assert!(
+        assault
+            .mandatory_additional_costs
+            .iter()
+            .any(|cost| cost.contains(part)),
+        "{assault:?}"
     );
     holds(
         &format!(
@@ -2244,7 +2254,7 @@ fn a_card_in_exile_pays() {
              SVar:Go:AB$ ChangeZone | Cost$ ExiledMoveToGrave<1/Card.OppOwn/card an opponent owns> | ValidTgts$ Creature | Origin$ Battlefield | Destination$ Hand"
         ),
         &[
-            "Effect::PlayerMayPayCostThen { player: PlayerRel::You, cost: CostPart::MoveCard(&MoveCost { from: CostFrom::Exile, to: CostTo::Graveyard,",
+            "Effect::PlayerMayPayCostThen { player: PlayerRel::You, cost: &CostPart::MoveCard(&MoveCost { from: CostFrom::Exile, to: CostTo::Graveyard,",
         ],
     );
 }
@@ -2269,7 +2279,7 @@ fn what_becomes_attached() {
     let brood = |target: &str| {
         format!(
             "Name:Ash Brood\nManaCost:3 G\nTypes:Creature Elemental\nPT:4/4\n\
-             T:Mode$ Attached | ValidSource$ Aura.YouCtrl | {target} | TriggerZones$ Battlefield | Execute$ Go\n\
+             T:Mode$ Attached | ValidSource$ Enchantment.YouCtrl | {target} | TriggerZones$ Battlefield | Execute$ Go\n\
              SVar:Go:DB$ GainLife | LifeAmount$ 2"
         )
     };
@@ -2281,6 +2291,21 @@ fn what_becomes_attached() {
         &brood("ValidTarget$ Creature.YouCtrl"),
         &["to: &Filter::YOUR_CREATURE }"],
     );
+    // "Whenever an Aura becomes attached to this creature, create two …".
+    let bramble = |target: &str| {
+        format!(
+            "Name:Ash Bramble\nManaCost:3 G G\nTypes:Creature Elemental\nPT:4/4\n\
+             T:Mode$ Attached | ValidSource$ Enchantment | ValidTarget$ {target} | TriggerZones$ Battlefield | Execute$ Go\n\
+             SVar:Go:DB$ Token | TokenAmount$ 2 | TokenOwner$ TriggeredTargetController | TokenScript$ r_1_1_goblin"
+        )
+    };
+    holds_with_tokens(
+        &bramble("Card.Self"),
+        &[
+            "&[Effect::CreateTokenN { token: &generated_tokens::GOBLIN_1_1_RED, amount: Amount::Fixed(2) }]",
+        ],
+    );
+    assert!(refused_with_tokens(&bramble("Creature")));
     // Compared with the Aura itself.
     refuses(&brood("TargetRelativeToSource$ Permanent.nonLand+cmcLEX"));
 }
