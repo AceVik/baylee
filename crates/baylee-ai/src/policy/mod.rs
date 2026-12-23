@@ -604,6 +604,9 @@ impl HeuristicAgent {
         let Some(seat) = view.seat(resource_player(view)) else {
             return min;
         };
+        if let Some(x) = self.announced_loyalty_x(view, max, context) {
+            return x.clamp(min, max);
+        }
         if context.life_x {
             // Pay the smallest amount giving the best exchange; preserving
             // life and friendly creatures matters more than maximizing X.

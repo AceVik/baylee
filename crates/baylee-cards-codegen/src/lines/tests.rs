@@ -80,6 +80,7 @@ fn modal_activation_keeps_its_shared_cost_and_refuses_a_different_cost() {
             cost_override: None,
             additional_cost: None,
             escalate: false,
+            pawprints: 0,
         }]
     );
     assert_eq!(ability_shape(&ability), LineShape::Activated);
@@ -1296,6 +1297,7 @@ fn mode(cost_override: Option<baylee_core::mana::ManaCost>) -> SpellMode {
         cost_override,
         additional_cost: None,
         escalate: false,
+        pawprints: 0,
     }
 }
 
@@ -1309,6 +1311,7 @@ fn decline() -> SpellMode {
         cost_override: None,
         additional_cost: None,
         escalate: false,
+        pawprints: 0,
     }
 }
 

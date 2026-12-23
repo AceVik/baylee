@@ -131,6 +131,7 @@ fn reads_effects(effects: &'static [Effect]) -> bool {
                 new_controller: who,
             }
             | Effect::CreateTokensFor { player: who, .. }
+            | Effect::CantAttackYouNextTurn { players: who }
             | Effect::MayDoFor { player: who, .. }
             | Effect::PlayerMayPayOr { player: who, .. }
             | Effect::PlayerMayPayLifeOr { player: who, .. }

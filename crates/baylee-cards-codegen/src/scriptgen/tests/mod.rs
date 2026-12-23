@@ -37,6 +37,7 @@ mod has_dealt_damage;
 mod imprison;
 mod kicker;
 mod lane_effects;
+mod lane_effects2;
 mod lane_faults;
 mod lane_filter;
 mod lane_filters;

@@ -238,6 +238,10 @@ pub(super) fn exec_add_global_temp_modifier(
     duration: Duration,
 ) -> Option<Pending> {
     let you = res.controller;
+    if duration == Duration::UntilNextMatchingSpell {
+        super::next_spell::register(state, res, filter, modifier);
+        return None;
+    }
     if matches!(modifier, Modifier::GainControl) && state.has_left(you) {
         return None;
     }

@@ -1965,6 +1965,12 @@ impl Builder<'_, '_> {
                 match source.and_then(targeting_sentence) {
                     Some(sentence) => {
                         let _ = write!(line, ": \"{sentence}\"");
+                        if baylee_cards::oracle::limits_target_total(&sentence) {
+                            line.push_str(
+                                " Targets are asked for one at a time: only what still fits \
+                                 the total is offered, and choosing none ends the group.",
+                            );
+                        }
                     }
                     None => line.push('.'),
                 }

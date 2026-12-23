@@ -157,7 +157,7 @@ pub use effect::{
     ReflexiveEvent, ReflexiveWhen, RemoveCounterCount, RemoveCounterSubject, RepeatDomain,
     RevealUntilFound, RevealUntilRest, SearchDest, SecretNumberChoice, SourceLeaveAction,
     SpendRider, StateSubject, StateTransition, SubtypeKind, TargetChooser, TargetConstraint,
-    TargetReq, TargetSlot, TargetSpec, ThisWay, TokenDef, TriggerRemember, TurnDeed,
+    TargetMeasure, TargetReq, TargetSlot, TargetSpec, ThisWay, TokenDef, TriggerRemember, TurnDeed,
     VariablePayKind, VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
 };
 // Lane "zones", 22.12.2026.

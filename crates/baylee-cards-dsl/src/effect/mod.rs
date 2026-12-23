@@ -21,6 +21,7 @@ mod play;
 mod search;
 mod state;
 mod target_count;
+mod target_total;
 mod targets;
 mod verbs;
 
@@ -32,6 +33,7 @@ pub use mana::*;
 pub use play::*;
 pub use search::*;
 pub use state::*;
+pub use target_total::*;
 pub use targets::*;
 
 /// A damage prevention or replacement instruction sequence that commits
@@ -362,6 +364,12 @@ pub enum ModalRestriction {
     /// ("choose one that hasn't been chosen"); cleared on zone change per
     /// `CR 400.7`.
     OncePerPermanent,
+    // Lane effects2.
+    /// No repeat restriction, and the mode is chosen at random among those
+    /// that can be chosen ("choose one at random") unless the condition
+    /// holds as the choice is made: then the controller chooses. [`None`] is
+    /// always at random.
+    AtRandomUnless(Option<&'static crate::ability::Condition>),
 }
 
 /// A single effect operation.
@@ -7270,6 +7278,14 @@ pub enum Effect {
         /// "Which player", with no planeswalker or battle among the choices
         /// (*Capricopian*).
         players_only: bool,
+    },
+    // Lane "effects2", 22.12.2026.
+    /// "Each opponent who does can't attack you during their next turn":
+    /// one restriction for each player named, which holds while that player
+    /// takes the next turn of theirs and ends with it (CR 508.1c).
+    CantAttackYouNextTurn {
+        /// Who can't attack.
+        players: PlayerRel,
     },
 }
 

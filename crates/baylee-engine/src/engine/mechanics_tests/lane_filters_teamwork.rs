@@ -100,6 +100,7 @@ const fn mode(gain: u32) -> SpellMode {
         cost_override: None,
         additional_cost: None,
         escalate: false,
+        pawprints: 0,
     }
 }
 

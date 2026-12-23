@@ -911,6 +911,11 @@ fn matches_at(
                 .and_then(|def| def.faces.get(usize::from(card.face)))
                 .is_none_or(|face| face.mana_cost == **cost)
         }),
+        Filter::XInManaCost => object.card.is_none_or(|card| {
+            baylee_cards::by_index(card.index)
+                .and_then(|def| def.faces.get(usize::from(card.face)))
+                .is_none_or(|face| face.mana_cost.has_variable())
+        }),
         Filter::ToughnessAtMost(n) => object.toughness.is_some_and(|t| t <= *n),
         Filter::ToughnessAtLeast(n) => object.toughness.is_some_and(|t| t >= *n),
         // The view carries the *projected* power, which is the number the
@@ -1000,6 +1005,7 @@ fn matches_at(
         // filter could be held against.
         | Filter::AbilityFrom(_)
         | Filter::TriggeredAbilityFrom(_)
+        | Filter::LoyaltyAbility
         | Filter::HasRampage
         | Filter::HasToxic
         | Filter::Emerged

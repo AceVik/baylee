@@ -614,6 +614,7 @@ impl SpellMode {
             cost_override: None,
             additional_cost: None,
             escalate: false,
+            pawprints: 0,
         }
     }
 }
@@ -1252,7 +1253,7 @@ pub mod prelude {
         PriceTogether, ReflexiveEvent, ReflexiveWhen, RemoveCounterCount, RemoveCounterSubject,
         RepeatDomain, RevealUntilFound, RevealUntilRest, SearchDest, SecretNumberChoice,
         SourceLeaveAction, SpendRider, StateSubject, StateTransition, SubtypeKind, TargetChooser,
-        TargetConstraint, TargetReq, TargetSlot, TargetSpec, ThisWay, TokenDef, TriggerRemember,
+        TargetConstraint, TargetMeasure, TargetReq, TargetSlot, TargetSpec, ThisWay, TokenDef, TriggerRemember,
         TurnDeed, VariablePayKind, VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
     };
     // Lane "zones", 22.12.2026.

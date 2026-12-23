@@ -19,6 +19,18 @@ fn definition(object: &GameObject, ability: AbilityLoc) -> Option<&AbilityDef> {
         .and_then(|list| list.get(ability.index as usize))
 }
 
+/// A loyalty ability, printed or gained: one with a loyalty symbol in its
+/// cost (CR 606.2), whatever else its permanent may activate.
+pub(super) fn is_loyalty_ability(object: &GameObject) -> bool {
+    object.kind == ObjectKind::AbilityOnStack
+        && !object.riders.contains(&Rider::GrantedActivated)
+        && object
+            .ability
+            .zip(object.own_abilities.as_ref())
+            .and_then(|(ability, list)| list.get(ability.index as usize))
+            .is_some_and(|definition| matches!(definition, AbilityDef::Loyalty { .. }))
+}
+
 /// Whether the ability's source matches `filter`.
 fn source_matches(
     filter: &Filter,

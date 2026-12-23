@@ -1942,6 +1942,11 @@ pub enum Trigger {
     /// the trigger's event player.
     SpellCastWithHelp(&'static Filter),
     // End of lane mixed2.
+    // Lane "effects2", 22.12.2026.
+    /// "Whenever [a permanent] becomes tapped, if it's the first time that
+    /// permanent has become tapped this turn". A permanent that entered
+    /// tapped has not become tapped (CR 701.26a).
+    BecomesTappedFirstTimeEachTurn(&'static Filter),
 }
 
 /// Who or what is dealt the damage of [`Trigger::DamageAtOnce`].
@@ -2654,6 +2659,11 @@ impl core::hash::Hash for AbilityDef {
 }
 
 impl AbilityDef {
+    /// The loyalty cost "−X" (CR 606.4), beside the costs printed as a
+    /// number: [`AbilityDef::Loyalty::cost`] of an ability whose player
+    /// announces X.
+    pub const LOYALTY_MINUS_X: i8 = i8::MIN;
+
     /// Leyline opening-hand static ability (`CR 103.6a`).
     pub const OPENING_HAND_ON_BATTLEFIELD: Self =
         Self::Replacement(crate::static_ability::ReplacementRule::OpeningHandOnBattlefield);
@@ -3313,10 +3323,15 @@ pub struct SpellMode {
     /// chosen beyond the first, so the first of a set pays none. Every mode of
     /// such a spell says so, with the same cost.
     pub escalate: bool,
+    /// How many pawprint symbols this mode lists (CR 700.2i): what it takes
+    /// of the "up to five {P} worth of modes" that [`ModeCount::max`] then
+    /// counts. 0 for a mode with a bullet, and all modes of an ability have
+    /// some or none has.
+    pub pawprints: u8,
 }
 
-// `escalate` is hashed only when set, so that the definitions written before
-// it keep theirs.
+// `escalate` and `pawprints` are hashed only when set, so that the definitions
+// written before them keep theirs.
 impl core::hash::Hash for SpellMode {
     fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
         self.effects.hash(state);
@@ -3326,6 +3341,11 @@ impl core::hash::Hash for SpellMode {
         self.additional_cost.hash(state);
         if self.escalate {
             self.escalate.hash(state);
+        }
+        if self.pawprints != 0 {
+            // Not to be taken for `escalate`.
+            b'P'.hash(state);
+            self.pawprints.hash(state);
         }
     }
 }
