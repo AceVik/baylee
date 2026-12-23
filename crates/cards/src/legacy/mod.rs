@@ -140,54 +140,78 @@ mod r4_rowen;
 mod r5_abeyance;
 mod r5_avenging_druid;
 mod r5_bestial_fury;
+mod r5_blastoneuron;
 mod r5_bone_harvest;
 mod r5_brine_seer;
 mod r5_broken_visage;
+mod r5_cabaretti_confluence;
+mod r5_chrome_dome;
 mod r5_cinder_seer;
+mod r5_cogwork_assembler;
 mod r5_coral_fighters;
 mod r5_corpse_harvester;
 mod r5_corrupting_licid;
+mod r5_depthshaker_titan;
+mod r5_determined_iteration;
+mod r5_dominion_infiltration;
 mod r5_dream_cache;
+mod r5_emperor_of_bones;
 mod r5_enraging_licid;
 mod r5_ensnare;
+mod r5_feldon_of_the_third_path;
+mod r5_felhide_spiritbinder;
 mod r5_ferocity;
 mod r5_final_fortune;
+mod r5_flameshadow_conjuring;
 mod r5_fugitive_druid;
 mod r5_gliding_licid;
 mod r5_grand_abolisher;
 mod r5_hakim_loreweaver;
+mod r5_hate_mirage;
 mod r5_haunting_misery;
+mod r5_helm_of_the_host;
 mod r5_hunter_sliver;
 mod r5_immovable_rod;
+mod r5_inalla_archmage_ritualist;
 mod r5_ivy_seer;
 mod r5_jasmine_seer;
+mod r5_jaxis_the_troublemaker;
 mod r5_jirina_kudro;
+mod r5_kindred_charge;
 mod r5_leeching_licid;
 mod r5_martha_jones;
 mod r5_mind_maggots;
+mod r5_mirror_march;
 mod r5_mischievous_quanar;
+mod r5_molten_echoes;
 mod r5_mwonvuli_ooze;
 mod r5_nightshade_seer;
 mod r5_nurturing_licid;
+mod r5_orthion_hero_of_lavabrink;
 mod r5_pack_hunt;
 mod r5_prophecy;
 mod r5_rapid_decay;
 mod r5_repopulate;
 mod r5_reprocess;
+mod r5_rionya_fire_dancer;
 mod r5_rootwater_thief;
 mod r5_sacred_guide;
+mod r5_saheeli_rai;
+mod r5_saheeli_the_sun_s_brilliance;
 mod r5_scalding_salamander;
 mod r5_shadow_guildmage;
 mod r5_skeletal_swarming;
 mod r5_soldevi_sage;
 mod r5_solemn_simulacrum;
 mod r5_stinging_licid;
+mod r5_tempestra_dame_of_games;
 mod r5_temporary_insanity;
 mod r5_tempting_licid;
 mod r5_thwart;
 mod r5_tidal_bore;
 mod r5_torch_courier;
 mod r5_transmogrifying_licid;
+mod r5_venser_fervent_forger;
 mod r5_wan_shi_tong_librarian;
 
 /// One card's definition below the revision that changed it.
@@ -261,6 +285,11 @@ static ROWS: &[Row] = &[
         old: &r2_black_panther_wakandan_king::CARD,
     },
     Row {
+        card: baylee_core::generated::index::BLASTONEURON,
+        fixed_in: 6,
+        old: &r5_blastoneuron::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::BONE_HARVEST,
         fixed_in: 6,
         old: &r5_bone_harvest::CARD,
@@ -276,9 +305,19 @@ static ROWS: &[Row] = &[
         old: &r5_broken_visage::CARD,
     },
     Row {
+        card: baylee_core::generated::index::CABARETTI_CONFLUENCE,
+        fixed_in: 6,
+        old: &r5_cabaretti_confluence::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::CAROM,
         fixed_in: 3,
         old: &r2_carom::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::CHROME_DOME,
+        fixed_in: 6,
+        old: &r5_chrome_dome::CARD,
     },
     Row {
         card: baylee_core::generated::index::CINDER_SEER,
@@ -299,6 +338,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::CODE_OF_CONSTRAINT,
         fixed_in: 3,
         old: &r2_code_of_constraint::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::COGWORK_ASSEMBLER,
+        fixed_in: 6,
+        old: &r5_cogwork_assembler::CARD,
     },
     Row {
         card: baylee_core::generated::index::COMMANDER_WILLIAM_RIKER,
@@ -356,14 +400,29 @@ static ROWS: &[Row] = &[
         old: &r2_demoralize::CARD,
     },
     Row {
+        card: baylee_core::generated::index::DEPTHSHAKER_TITAN,
+        fixed_in: 6,
+        old: &r5_depthshaker_titan::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::DESTRUCTIVE_TAMPERING,
         fixed_in: 3,
         old: &r2_destructive_tampering::CARD,
     },
     Row {
+        card: baylee_core::generated::index::DETERMINED_ITERATION,
+        fixed_in: 6,
+        old: &r5_determined_iteration::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::DEVOUR_INTELLECT,
         fixed_in: 3,
         old: &r2_devour_intellect::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::DOMINION_INFILTRATION,
+        fixed_in: 6,
+        old: &r5_dominion_infiltration::CARD,
     },
     Row {
         card: baylee_core::generated::index::DOROTHEA_VENGEFUL_VICTIM,
@@ -386,6 +445,11 @@ static ROWS: &[Row] = &[
         old: &r0_elephant_grass::CARD,
     },
     Row {
+        card: baylee_core::generated::index::EMPEROR_OF_BONES,
+        fixed_in: 6,
+        old: &r5_emperor_of_bones::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::ENRAGING_LICID,
         fixed_in: 6,
         old: &r5_enraging_licid::CARD,
@@ -401,6 +465,16 @@ static ROWS: &[Row] = &[
         old: &r0_farsight_adept::CARD,
     },
     Row {
+        card: baylee_core::generated::index::FELDON_OF_THE_THIRD_PATH,
+        fixed_in: 6,
+        old: &r5_feldon_of_the_third_path::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::FELHIDE_SPIRITBINDER,
+        fixed_in: 6,
+        old: &r5_felhide_spiritbinder::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::FEROCITY,
         fixed_in: 6,
         old: &r5_ferocity::CARD,
@@ -414,6 +488,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::FIRE_OF_ORTHANC,
         fixed_in: 3,
         old: &r2_fire_of_orthanc::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::FLAMESHADOW_CONJURING,
+        fixed_in: 6,
+        old: &r5_flameshadow_conjuring::CARD,
     },
     Row {
         card: baylee_core::generated::index::FLAMING_TYRANNOSAURUS,
@@ -506,6 +585,11 @@ static ROWS: &[Row] = &[
         old: &r0_harried_dronesmith::CARD,
     },
     Row {
+        card: baylee_core::generated::index::HATE_MIRAGE,
+        fixed_in: 6,
+        old: &r5_hate_mirage::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::HAUNTING_APPARITION,
         fixed_in: 1,
         old: &r0_haunting_apparition::CARD,
@@ -519,6 +603,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::HEIRLOOM_MIRROR,
         fixed_in: 3,
         old: &r2_heirloom_mirror::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::HELM_OF_THE_HOST,
+        fixed_in: 6,
+        old: &r5_helm_of_the_host::CARD,
     },
     Row {
         card: baylee_core::generated::index::HERO_OF_OXID_RIDGE,
@@ -546,6 +635,11 @@ static ROWS: &[Row] = &[
         old: &r5_immovable_rod::CARD,
     },
     Row {
+        card: baylee_core::generated::index::INALLA_ARCHMAGE_RITUALIST,
+        fixed_in: 6,
+        old: &r5_inalla_archmage_ritualist::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::IVY_SEER,
         fixed_in: 6,
         old: &r5_ivy_seer::CARD,
@@ -556,6 +650,11 @@ static ROWS: &[Row] = &[
         old: &r5_jasmine_seer::CARD,
     },
     Row {
+        card: baylee_core::generated::index::JAXIS_THE_TROUBLEMAKER,
+        fixed_in: 6,
+        old: &r5_jaxis_the_troublemaker::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::JIRINA_KUDRO,
         fixed_in: 6,
         old: &r5_jirina_kudro::CARD,
@@ -564,6 +663,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::KAVARON_HARRIER,
         fixed_in: 1,
         old: &r0_kavaron_harrier::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::KINDRED_CHARGE,
+        fixed_in: 6,
+        old: &r5_kindred_charge::CARD,
     },
     Row {
         card: baylee_core::generated::index::KISHLA_SKIMMER,
@@ -641,9 +745,19 @@ static ROWS: &[Row] = &[
         old: &r2_mirkwood_trapper::CARD,
     },
     Row {
+        card: baylee_core::generated::index::MIRROR_MARCH,
+        fixed_in: 6,
+        old: &r5_mirror_march::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::MISCHIEVOUS_QUANAR,
         fixed_in: 6,
         old: &r5_mischievous_quanar::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::MOLTEN_ECHOES,
+        fixed_in: 6,
+        old: &r5_molten_echoes::CARD,
     },
     Row {
         card: baylee_core::generated::index::MORDOR_TREBUCHET,
@@ -699,6 +813,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::ORB_OF_DRAGONKIND,
         fixed_in: 3,
         old: &r2_orb_of_dragonkind::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::ORTHION_HERO_OF_LAVABRINK,
+        fixed_in: 6,
+        old: &r5_orthion_hero_of_lavabrink::CARD,
     },
     Row {
         card: baylee_core::generated::index::PACK_HUNT,
@@ -791,6 +910,11 @@ static ROWS: &[Row] = &[
         old: &r0_rhox::CARD,
     },
     Row {
+        card: baylee_core::generated::index::RIONYA_FIRE_DANCER,
+        fixed_in: 6,
+        old: &r5_rionya_fire_dancer::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::ROOTWATER_THIEF,
         fixed_in: 6,
         old: &r5_rootwater_thief::CARD,
@@ -814,6 +938,16 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::SACRED_GUIDE,
         fixed_in: 6,
         old: &r5_sacred_guide::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::SAHEELI_RAI,
+        fixed_in: 6,
+        old: &r5_saheeli_rai::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::SAHEELI_THE_SUN_S_BRILLIANCE,
+        fixed_in: 6,
+        old: &r5_saheeli_the_sun_s_brilliance::CARD,
     },
     Row {
         card: baylee_core::generated::index::SALT_ROAD_SKIRMISH,
@@ -926,6 +1060,11 @@ static ROWS: &[Row] = &[
         old: &r2_tectonic_rift::CARD,
     },
     Row {
+        card: baylee_core::generated::index::TEMPESTRA_DAME_OF_GAMES,
+        fixed_in: 6,
+        old: &r5_tempestra_dame_of_games::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::TEMPORARY_INSANITY,
         fixed_in: 6,
         old: &r5_temporary_insanity::CARD,
@@ -1019,6 +1158,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::VEDALKEN_ENGINEER,
         fixed_in: 3,
         old: &r2_vedalken_engineer::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::VENSER_FERVENT_FORGER,
+        fixed_in: 6,
+        old: &r5_venser_fervent_forger::CARD,
     },
     Row {
         card: baylee_core::generated::index::WAN_SHI_TONG_LIBRARIAN,

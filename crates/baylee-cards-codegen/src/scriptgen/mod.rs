@@ -52,8 +52,10 @@ mod cost_modifiers;
 mod counters;
 
 mod copy;
+mod copy_haste;
 mod creature_type;
 mod damage_pair;
+mod delayed_sacrifice;
 mod diagnose;
 mod dig;
 mod divided_damage;
@@ -98,6 +100,7 @@ mod targets;
 mod trace;
 mod transform48;
 mod triggers;
+mod unended_gains;
 mod walk;
 mod wall52;
 mod wave16a;

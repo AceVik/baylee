@@ -25,6 +25,7 @@ use baylee_core::types::SupertypeSet;
 use baylee_engine::choice::TargetPrompt;
 use baylee_engine::engine::DecisionContext;
 
+mod kept_haste;
 mod wishlist;
 
 const ME: PlayerId = PlayerId::new(0);

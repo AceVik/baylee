@@ -18,7 +18,7 @@ card!(
     oracle_id = "23bf0648-7097-41df-a539-1d36ac42cf9c",
     scryfall_id = "972f3582-ad7c-4fe9-af29-90fa695a623f",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Depthshaker Titan",
         mana_cost = mana!("{5}{R}{R}"),
@@ -33,14 +33,25 @@ card!(
             &[
                 Effect::ModifyTargets {
                     modifier: Modifier::AddType(TypeSet::CREATURE),
-                    duration: Duration::UntilEndOfTurn
+                    duration: Duration::Indefinitely
                 },
                 Effect::ModifyTargets {
                     modifier: Modifier::SetPT(3, 3),
-                    duration: Duration::UntilEndOfTurn
+                    duration: Duration::Indefinitely
                 },
-                Effect::AtNextEndStep {
-                    effects: &[Effect::SacrificeEvent]
+                Effect::RegisterDelayedTrigger {
+                    when: DelayedTriggerWhen::AtStep {
+                        step: DelayedStep::EndStep,
+                        whose: None,
+                        this_turn_only: false,
+                        recurring: false
+                    },
+                    condition: None,
+                    targets: None,
+                    remember: TriggerRemember::EachTarget,
+                    effects: &[Effect::SacrificeObject {
+                        target: TargetSpec::EventObject
+                    }]
                 }
             ],
             targets = Some(TargetReq::up_to(TargetSpec::Object(&TARGET1), 255))

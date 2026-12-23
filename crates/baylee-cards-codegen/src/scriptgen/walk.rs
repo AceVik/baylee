@@ -266,6 +266,8 @@ pub(super) fn walk_face<W: Walk>(
     walk.step(tx, Unit::Closing, |tx| {
         tx.lane_link_donors(&script.rules)?;
         close_face(tx)?;
+        tx.gains_without_an_end(&script.oracle);
+        tx.sacrifices_as_printed(&script.oracle);
         let says_something =
             tx.body.has_own_rules() || context.allow_vanilla && is_vanilla_face(script);
         if whole && !says_something {

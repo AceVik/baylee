@@ -8,6 +8,16 @@ the old definitions.
 
 - **Another target, the others, may draw**: Immovable Rod; Jirina Kudro;
   Martha Jones; Skeletal Swarming; Solemn Simulacrum; Torch Courier.
+- **A gain without a printed end stays**: Blastoneuron; Cabaretti
+  Confluence; Chrome Dome; Cogwork Assembler; Depthshaker Titan; Determined
+  Iteration; Dominion Infiltration; Emperor of Bones; Feldon of the Third
+  Path; Felhide Spiritbinder; Flameshadow Conjuring; Hate Mirage; Helm of the
+  Host; Inalla, Archmage Ritualist; Jaxis, the Troublemaker; Kindred Charge;
+  Mirror March; Molten Echoes; Orthion, Hero of Lavabrink; Rionya, Fire
+  Dancer; Saheeli Rai; Saheeli, the Sun's Brilliance; Tempestra, Dame of
+  Games; Venser, Fervent Forger. Emperor of Bones and Depthshaker Titan also
+  sacrifice only what their controller controls, and the Titan every target
+  instead of the first.
 
 ## Scope and evidence
 

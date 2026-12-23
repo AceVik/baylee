@@ -1621,7 +1621,11 @@ fn wave6_copy_permanent_become_copy_and_copy_spell_ability() {
         "{a}"
     );
     assert!(
-        a.contains("tapped: true, attacking: true, haste_until_eot: true"),
+        a.contains("tapped: true, attacking: true, haste_until_eot: false"),
+        "{a}"
+    );
+    assert!(
+        a.contains("keywords: KeywordSet::HASTE, duration: Duration::Indefinitely"),
         "{a}"
     );
     assert!(

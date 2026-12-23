@@ -25,16 +25,29 @@ card!(
         &[Effect::PlayerMayPayManaThen {
             player: PlayerRel::You,
             cost: mana!("{1}{R}"),
-            effects: &[Effect::CreateTokenCopy {
-                target: TargetSpec::Object(&Filter::ANOTHER_CREATURE),
-                controller: PlayerRel::You,
-                amount: Amount::Fixed(1),
-                mods: &[CopyMod::AddType(TypeSet::ENCHANTMENT)],
-                tapped: false,
-                attacking: false,
-                haste_until_eot: true,
-                cleanup: CopyCleanup::ExileAtNextEndStep
-            }]
+            effects: &[Effect::Sequence(&[
+                Effect::CreateTokenCopy {
+                    target: TargetSpec::Object(&Filter::ANOTHER_CREATURE),
+                    controller: PlayerRel::You,
+                    amount: Amount::Fixed(1),
+                    mods: &[CopyMod::AddType(TypeSet::ENCHANTMENT)],
+                    tapped: false,
+                    attacking: false,
+                    haste_until_eot: false,
+                    cleanup: CopyCleanup::ExileAtNextEndStep
+                },
+                Effect::RepeatEachObject {
+                    zone: ZoneSel::Battlefield,
+                    filter: &Filter::Any,
+                    only_found: true,
+                    then: &[Effect::PumpEventObject {
+                        power: Amount::Fixed(0),
+                        toughness: Amount::Fixed(0),
+                        keywords: KeywordSet::HASTE,
+                        duration: Duration::Indefinitely
+                    }]
+                }
+            ])]
         }],
         targets = Some(TargetReq::one(TargetSpec::Object(
             &Filter::ANOTHER_CREATURE
