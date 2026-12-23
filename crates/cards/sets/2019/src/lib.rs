@@ -21,6 +21,8 @@ pub mod acclaimed_contender;
 pub mod aerial_assault;
 #[path = "rna/aeromunculus.rs"]
 pub mod aeromunculus;
+#[path = "m20/aether_gust.rs"]
+pub mod aether_gust;
 #[path = "m20/agent_of_treachery.rs"]
 pub mod agent_of_treachery;
 #[path = "m20/agonizing_syphon.rs"]
@@ -99,6 +101,8 @@ pub mod arlinn_voice_of_the_pack;
 pub mod arrester_s_admonition;
 #[path = "rna/arrester_s_zeal.rs"]
 pub mod arrester_s_zeal;
+#[path = "sld/arvinox_the_mind_flail.rs"]
+pub mod arvinox_the_mind_flail;
 #[path = "pwar/ashiok_dream_render.rs"]
 pub mod ashiok_dream_render;
 #[path = "war/ashiok_s_skulker.rs"]
@@ -133,6 +137,8 @@ pub mod azorius_skyguard;
 pub mod azra_smokeshaper;
 #[path = "c19/backdraft_hellkite.rs"]
 pub mod backdraft_hellkite;
+#[path = "m20/bag_of_holding.rs"]
+pub mod bag_of_holding;
 #[path = "eld/bake_into_a_pie.rs"]
 pub mod bake_into_a_pie;
 #[path = "sld/baldin_century_herdmaster.rs"]
@@ -219,6 +225,8 @@ pub mod bloodthirsty_aerialist;
 pub mod bloodthirsty_blade;
 #[path = "war/bloom_hulk.rs"]
 pub mod bloom_hulk;
+#[path = "eld/blow_your_house_down.rs"]
+pub mod blow_your_house_down;
 #[path = "eld/bog_naughty.rs"]
 pub mod bog_naughty;
 #[path = "mh1/bogardan_dragonheart.rs"]
@@ -327,6 +335,8 @@ pub mod chainer_nightmare_adept;
 pub mod chainwhip_cyclops;
 #[path = "war/challenger_troll.rs"]
 pub mod challenger_troll;
+#[path = "m20/chandra_acolyte_of_flame.rs"]
+pub mod chandra_acolyte_of_flame;
 #[path = "m20/chandra_novice_pyromancer.rs"]
 pub mod chandra_novice_pyromancer;
 #[path = "m20/chandra_s_embercat.rs"]
@@ -423,6 +433,8 @@ pub mod creeping_trailblazer;
 pub mod cruel_celebrant;
 #[path = "war/crush_dissent.rs"]
 pub mod crush_dissent;
+#[path = "rna/cry_of_the_carnarium.rs"]
+pub mod cry_of_the_carnarium;
 #[path = "m20/cryptic_caves.rs"]
 pub mod cryptic_caves;
 #[path = "eld/crystal_slipper.rs"]
@@ -441,6 +453,8 @@ pub mod cyclops_electromancer;
 pub mod dagger_caster;
 #[path = "m20/daggersail_aeronaut.rs"]
 pub mod daggersail_aeronaut;
+#[path = "eld/dance_of_the_manse.rs"]
+pub mod dance_of_the_manse;
 #[path = "m20/dark_remedy.rs"]
 pub mod dark_remedy;
 #[path = "pwar/davriel_rogue_shadowmage.rs"]
@@ -505,6 +519,8 @@ pub mod doomed_artisan;
 pub mod dovin_grand_arbiter;
 #[path = "pwar/dovin_hand_of_control.rs"]
 pub mod dovin_hand_of_control;
+#[path = "rna/dovin_s_acuity.rs"]
+pub mod dovin_s_acuity;
 #[path = "rna/dovin_s_automaton.rs"]
 pub mod dovin_s_automaton;
 #[path = "rna/dovin_s_dismissal.rs"]
@@ -649,6 +665,8 @@ pub mod faerie_vandal;
 pub mod fallen_shinobi;
 #[path = "mh1/farmstead_gleaner.rs"]
 pub mod farmstead_gleaner;
+#[path = "pwar/fblthp_the_lost.rs"]
+pub mod fblthp_the_lost;
 #[path = "mh1/feaster_of_fools.rs"]
 pub mod feaster_of_fools;
 #[path = "eld/feasting_troll_king.rs"]
@@ -869,6 +887,8 @@ pub mod graveshifter;
 pub mod gregor_shrewd_magistrate;
 #[path = "c19/greven_predator_captain.rs"]
 pub mod greven_predator_captain;
+#[path = "sld/greymond_avacyn_s_stalwart.rs"]
+pub mod greymond_avacyn_s_stalwart;
 #[path = "war/grim_initiate.rs"]
 pub mod grim_initiate;
 #[path = "c19/grismold_the_dreadsower.rs"]
@@ -975,6 +995,8 @@ pub mod ignite_the_beacon;
 pub mod ignite_the_future;
 #[path = "rna/ill_gotten_inheritance.rs"]
 pub mod ill_gotten_inheritance;
+#[path = "sld/immard_the_stormcleaver.rs"]
+pub mod immard_the_stormcleaver;
 #[path = "prna/immolation_shaman.rs"]
 pub mod immolation_shaman;
 #[path = "rna/impassioned_orator.rs"]
@@ -1041,6 +1063,8 @@ pub mod joust;
 pub mod jousting_dummy;
 #[path = "prna/judith_the_scourge_diva.rs"]
 pub mod judith_the_scourge_diva;
+#[path = "sld/jurin_leading_the_charge.rs"]
+pub mod jurin_leading_the_charge;
 #[path = "rna/justiciar_s_portal.rs"]
 pub mod justiciar_s_portal;
 #[path = "c19/kadena_s_silencer.rs"]
@@ -1159,6 +1183,8 @@ pub mod lovestruck_beast;
 pub mod loxodon_sergeant;
 #[path = "eld/lucky_clover.rs"]
 pub mod lucky_clover;
+#[path = "sld/maarika_brutal_gladiator.rs"]
+pub mod maarika_brutal_gladiator;
 #[path = "rna/macabre_mockery.rs"]
 pub mod macabre_mockery;
 #[path = "eld/mace_of_the_valiant.rs"]
@@ -1171,6 +1197,8 @@ pub mod magmatic_sinkhole;
 pub mod makeshift_battalion;
 #[path = "eld/malevolent_noble.rs"]
 pub mod malevolent_noble;
+#[path = "sld/malik_grim_manipulator.rs"]
+pub mod malik_grim_manipulator;
 #[path = "war/mana_geode.rs"]
 pub mod mana_geode;
 #[path = "m20/manifold_key.rs"]
@@ -1359,6 +1387,8 @@ pub mod orzhov_racketeers;
 pub mod othelm_sigardian_outcast;
 #[path = "eld/outflank.rs"]
 pub mod outflank;
+#[path = "eld/outmuscle.rs"]
+pub mod outmuscle;
 #[path = "m20/overgrowth_elemental.rs"]
 pub mod overgrowth_elemental;
 #[path = "eld/overwhelmed_apprentice.rs"]
@@ -1639,6 +1669,8 @@ pub mod scuttling_sliver;
 pub mod searing_barrage;
 #[path = "m20/season_of_growth.rs"]
 pub mod season_of_growth;
+#[path = "mh1/seasoned_pyromancer.rs"]
+pub mod seasoned_pyromancer;
 #[path = "mh1/segovian_angel.rs"]
 pub mod segovian_angel;
 #[path = "c19/selesnya_eulogist.rs"]
@@ -1649,6 +1681,8 @@ pub mod senate_courier;
 pub mod senate_griffin;
 #[path = "rna/senate_guildmage.rs"]
 pub mod senate_guildmage;
+#[path = "rna/sentinel_s_mark.rs"]
+pub mod sentinel_s_mark;
 #[path = "m20/sephara_sky_s_blade.rs"]
 pub mod sephara_sky_s_blade;
 #[path = "prna/seraph_of_the_scales.rs"]
@@ -1791,6 +1825,8 @@ pub mod spellgorger_weird;
 pub mod spellkeeper_weird;
 #[path = "gn2/sphinx_of_enlightenment.rs"]
 pub mod sphinx_of_enlightenment;
+#[path = "prna/sphinx_of_foresight.rs"]
+pub mod sphinx_of_foresight;
 #[path = "rna/sphinx_of_new_prahv.rs"]
 pub mod sphinx_of_new_prahv;
 #[path = "rna/sphinx_of_the_guildpact.rs"]
@@ -1881,6 +1917,10 @@ pub mod syr_elenora_the_discerning;
 pub mod syr_faren_the_hengehammer;
 #[path = "eld/syr_gwyn_hero_of_ashvale.rs"]
 pub mod syr_gwyn_hero_of_ashvale;
+#[path = "eld/syr_konrad_the_grim.rs"]
+pub mod syr_konrad_the_grim;
+#[path = "sld/tadeas_juniper_ascendant.rs"]
+pub mod tadeas_juniper_ascendant;
 #[path = "mh1/talisman_of_conviction.rs"]
 pub mod talisman_of_conviction;
 #[path = "mh1/talisman_of_creativity.rs"]
@@ -2151,6 +2191,8 @@ pub mod wicked_guardian;
 pub mod wicked_wolf;
 #[path = "rna/wilderness_reclamation.rs"]
 pub mod wilderness_reclamation;
+#[path = "c19/wildfire_devils.rs"]
+pub mod wildfire_devils;
 #[path = "m20/wildfire_elemental.rs"]
 pub mod wildfire_elemental;
 #[path = "eld/wildwood_tracker.rs"]

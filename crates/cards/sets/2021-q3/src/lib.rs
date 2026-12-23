@@ -31,6 +31,8 @@ pub mod arcane_infusion;
 pub mod arcane_investigator;
 #[path = "mid/ardent_elementalist.rs"]
 pub mod ardent_elementalist;
+#[path = "mid/arlinn_the_pack_s_hope.rs"]
+pub mod arlinn_the_pack_s_hope;
 #[path = "afr/armory_veteran.rs"]
 pub mod armory_veteran;
 #[path = "mid/arrogant_outlaw.rs"]
@@ -131,6 +133,8 @@ pub mod cathartic_pyre;
 pub mod cave_of_the_frost_dragon;
 #[path = "mic/celebrate_the_harvest.rs"]
 pub mod celebrate_the_harvest;
+#[path = "mic/celestial_judgment.rs"]
+pub mod celestial_judgment;
 #[path = "afr/celestial_unicorn.rs"]
 pub mod celestial_unicorn;
 #[path = "mid/celestus_sanctifier.rs"]
@@ -171,6 +175,8 @@ pub mod consider;
 pub mod contact_other_plane;
 #[path = "mid/contortionist_troupe.rs"]
 pub mod contortionist_troupe;
+#[path = "mid/corpse_cobble.rs"]
+pub mod corpse_cobble;
 #[path = "mid/covert_cutpurse.rs"]
 pub mod covert_cutpurse;
 #[path = "mid/covetous_castaway.rs"]
@@ -185,6 +191,8 @@ pub mod croaking_counterpart;
 pub mod crossroads_candleguide;
 #[path = "mic/crowded_crypt.rs"]
 pub mod crowded_crypt;
+#[path = "mic/curse_of_clinging_webs.rs"]
+pub mod curse_of_clinging_webs;
 #[path = "mic/curse_of_obsession.rs"]
 pub mod curse_of_obsession;
 #[path = "mid/curse_of_silence.rs"]
@@ -193,6 +201,8 @@ pub mod curse_of_silence;
 pub mod curse_of_the_restless_dead;
 #[path = "mic/curse_of_unbinding.rs"]
 pub mod curse_of_unbinding;
+#[path = "afr/dancing_sword.rs"]
+pub mod dancing_sword;
 #[path = "afr/dawnbringer_cleric.rs"]
 pub mod dawnbringer_cleric;
 #[path = "mid/dawnhart_mentor.rs"]
@@ -335,6 +345,8 @@ pub mod feywild_trickster;
 pub mod fiendlash;
 #[path = "afr/fifty_feet_of_rope.rs"]
 pub mod fifty_feet_of_rope;
+#[path = "afr/fighter_class.rs"]
+pub mod fighter_class;
 #[path = "afr/find_the_path.rs"]
 pub mod find_the_path;
 #[path = "mid/firmament_sage.rs"]
@@ -391,6 +403,8 @@ pub mod goblin_morningstar;
 pub mod gorex_the_tombshell;
 #[path = "mid/grafted_identity.rs"]
 pub mod grafted_identity;
+#[path = "afr/grand_master_of_flowers.rs"]
+pub mod grand_master_of_flowers;
 #[path = "mid/graveyard_trespasser.rs"]
 pub mod graveyard_trespasser;
 #[path = "afr/grazilaxx_illithid_scholar.rs"]
@@ -497,6 +511,8 @@ pub mod jaded_sell_sword;
 pub mod jerren_corrupted_bishop;
 #[path = "mid/join_the_dance.rs"]
 pub mod join_the_dance;
+#[path = "mid/katilda_dawnhart_prime.rs"]
+pub mod katilda_dawnhart_prime;
 #[path = "mid/kessig_naturalist.rs"]
 pub mod kessig_naturalist;
 #[path = "afr/kick_in_the_door.rs"]
@@ -661,6 +677,8 @@ pub mod poppet_stitcher;
 pub mod portable_hole;
 #[path = "afr/potion_of_healing.rs"]
 pub mod potion_of_healing;
+#[path = "afr/power_of_persuasion.rs"]
+pub mod power_of_persuasion;
 #[path = "afr/power_word_kill.rs"]
 pub mod power_word_kill;
 #[path = "afr/precipitous_drop.rs"]
@@ -855,12 +873,16 @@ pub mod temple_of_the_dragon_queen;
 pub mod the_blackstaff_of_waterdeep;
 #[path = "mid/the_meathook_massacre.rs"]
 pub mod the_meathook_massacre;
+#[path = "afr/the_tarrasque.rs"]
+pub mod the_tarrasque;
 #[path = "afr/thieves_tools.rs"]
 pub mod thieves_tools;
 #[path = "afc/thorough_investigation.rs"]
 pub mod thorough_investigation;
 #[path = "afr/tiamat.rs"]
 pub mod tiamat;
+#[path = "afr/tiger_tribe_hunter.rs"]
+pub mod tiger_tribe_hunter;
 #[path = "mid/tireless_hauler.rs"]
 pub mod tireless_hauler;
 #[path = "mic/tomb_tyrant.rs"]
@@ -901,6 +923,16 @@ pub mod vanquish_the_horde;
 pub mod veteran_dungeoneer;
 #[path = "mid/village_watch.rs"]
 pub mod village_watch;
+#[path = "mic/visions_of_dominance.rs"]
+pub mod visions_of_dominance;
+#[path = "mic/visions_of_dread.rs"]
+pub mod visions_of_dread;
+#[path = "mic/visions_of_duplicity.rs"]
+pub mod visions_of_duplicity;
+#[path = "mic/visions_of_glory.rs"]
+pub mod visions_of_glory;
+#[path = "mic/visions_of_ruin.rs"]
+pub mod visions_of_ruin;
 #[path = "mid/voldaren_ambusher.rs"]
 pub mod voldaren_ambusher;
 #[path = "mid/voldaren_stinger.rs"]

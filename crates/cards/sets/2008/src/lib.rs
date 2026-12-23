@@ -59,6 +59,8 @@ pub mod ashenmoor_cohort;
 pub mod ashenmoor_gouger;
 #[path = "shm/ashenmoor_liege.rs"]
 pub mod ashenmoor_liege;
+#[path = "eve/ashling_the_extinguisher.rs"]
+pub mod ashling_the_extinguisher;
 #[path = "shm/augury_adept.rs"]
 pub mod augury_adept;
 #[path = "mor/auntie_s_snitch.rs"]
@@ -275,6 +277,8 @@ pub mod cursecatcher;
 pub mod cylian_elf;
 #[path = "mor/daily_regimen.rs"]
 pub mod daily_regimen;
+#[path = "shm/dawnglow_infusion.rs"]
+pub mod dawnglow_infusion;
 #[path = "ala/dawnray_archer.rs"]
 pub mod dawnray_archer;
 #[path = "ala/death_baron.rs"]
@@ -295,6 +299,8 @@ pub mod deft_duelist;
 pub mod deglamer;
 #[path = "eve/deity_of_scars.rs"]
 pub mod deity_of_scars;
+#[path = "pshm/demigod_of_revenge.rs"]
+pub mod demigod_of_revenge;
 #[path = "ala/demon_s_herald.rs"]
 pub mod demon_s_herald;
 #[path = "shm/devoted_druid.rs"]
@@ -397,6 +403,8 @@ pub mod etherium_sculptor;
 pub mod ethersworn_canonist;
 #[path = "mor/everbark_shaman.rs"]
 pub mod everbark_shaman;
+#[path = "eve/evershrike.rs"]
+pub mod evershrike;
 #[path = "ala/excommunicate.rs"]
 pub mod excommunicate;
 #[path = "ala/executioner_s_capsule.rs"]
@@ -979,6 +987,8 @@ pub mod pyre_charger;
 pub mod pyroclast_consul;
 #[path = "eve/pyrrhic_revival.rs"]
 pub mod pyrrhic_revival;
+#[path = "ala/qasali_ambusher.rs"]
+pub mod qasali_ambusher;
 #[path = "ala/quietus_spike.rs"]
 pub mod quietus_spike;
 #[path = "eve/quillspike.rs"]

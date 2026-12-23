@@ -26,10 +26,13 @@ card!(
     abilities = &[
         static_ability!(
             Filter::This,
-            Modifier::CharacteristicPT(PtCount::InGraveyards {
-                who: PlayerRel::ChosenBySource,
-                filter: &Filter::Any
-            })
+            Modifier::CharacteristicPT {
+                count: PtCount::InGraveyards {
+                    who: PlayerRel::ChosenBySource,
+                    filter: &Filter::Any
+                },
+                toughness_plus: 0
+            }
         ),
         triggered!(
             Trigger::SpellCast(&Filter::ControlledBy(PlayerRel::ChosenBySource)),

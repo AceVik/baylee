@@ -53,6 +53,8 @@ pub mod arcbound_prototype;
 pub mod arcbound_shikari;
 #[path = "mh2/arcbound_slasher.rs"]
 pub mod arcbound_slasher;
+#[path = "mh2/arcbound_tracker.rs"]
+pub mod arcbound_tracker;
 #[path = "mh2/arcbound_whelp.rs"]
 pub mod arcbound_whelp;
 #[path = "mh2/archfiend_of_sorrows.rs"]
@@ -245,6 +247,8 @@ pub mod deepwood_denizen;
 pub mod defend_the_campus;
 #[path = "stx/detention_vortex.rs"]
 pub mod detention_vortex;
+#[path = "stx/devouring_tendrils.rs"]
+pub mod devouring_tendrils;
 #[path = "pmh2/diamond_lion.rs"]
 pub mod diamond_lion;
 #[path = "c21/digsite_engineer.rs"]
@@ -255,6 +259,8 @@ pub mod dihada_s_ploy;
 pub mod dina_soul_steeper;
 #[path = "mh2/disciple_of_the_sun.rs"]
 pub mod disciple_of_the_sun;
+#[path = "stx/divide_by_zero.rs"]
+pub mod divide_by_zero;
 #[path = "pstx/double_major.rs"]
 pub mod double_major;
 #[path = "pstx/draconic_intervention.rs"]
@@ -413,6 +419,8 @@ pub mod gnarled_professor;
 pub mod go_blank;
 #[path = "mh2/goblin_anarchomancer.rs"]
 pub mod goblin_anarchomancer;
+#[path = "mh2/goblin_traprunner.rs"]
+pub mod goblin_traprunner;
 #[path = "stx/golden_ratio.rs"]
 pub mod golden_ratio;
 #[path = "mh2/goldmire_bridge.rs"]
@@ -489,6 +497,8 @@ pub mod introduction_to_annihilation;
 pub mod introduction_to_prophecy;
 #[path = "mh2/jade_avenger.rs"]
 pub mod jade_avenger;
+#[path = "pstx/jadzi_oracle_of_arcavios.rs"]
+pub mod jadzi_oracle_of_arcavios;
 #[path = "mh2/jewel_eyed_cobra.rs"]
 pub mod jewel_eyed_cobra;
 #[path = "mh2/junk_winder.rs"]
@@ -591,6 +601,8 @@ pub mod monologue_tax;
 pub mod monoskelion;
 #[path = "stx/mortality_spear.rs"]
 pub mod mortality_spear;
+#[path = "pstx/multiple_choice.rs"]
+pub mod multiple_choice;
 #[path = "pmh2/murktide_regent.rs"]
 pub mod murktide_regent;
 #[path = "c21/muse_vortex.rs"]
@@ -709,6 +721,8 @@ pub mod quintorius_field_historian;
 pub mod radiant_epicure;
 #[path = "pmh2/ragavan_nimble_pilferer.rs"]
 pub mod ragavan_nimble_pilferer;
+#[path = "mh2/rakdos_headliner.rs"]
+pub mod rakdos_headliner;
 #[path = "mh2/ravenous_squirrel.rs"]
 pub mod ravenous_squirrel;
 #[path = "mh2/raving_visionary.rs"]
@@ -745,6 +759,8 @@ pub mod rift_sower;
 pub mod rionya_fire_dancer;
 #[path = "stx/rip_apart.rs"]
 pub mod rip_apart;
+#[path = "pmh2/rise_and_shine.rs"]
+pub mod rise_and_shine;
 #[path = "stx/rise_of_extus.rs"]
 pub mod rise_of_extus;
 #[path = "pmh2/rishadan_dockhand.rs"]
@@ -757,6 +773,8 @@ pub mod rootha_mercurial_artist;
 pub mod rousing_refrain;
 #[path = "pstx/rowan_scholar_of_sparks.rs"]
 pub mod rowan_scholar_of_sparks;
+#[path = "pstx/rushed_rebirth.rs"]
+pub mod rushed_rebirth;
 #[path = "mh2/rustvale_bridge.rs"]
 pub mod rustvale_bridge;
 #[path = "mh2/said.rs"]
@@ -807,6 +825,8 @@ pub mod silverquill_campus;
 pub mod silverquill_command;
 #[path = "stx/silverquill_pledgemage.rs"]
 pub mod silverquill_pledgemage;
+#[path = "pstx/silverquill_silencer.rs"]
+pub mod silverquill_silencer;
 #[path = "mh2/sinister_starfish.rs"]
 pub mod sinister_starfish;
 #[path = "mh2/skophos_reaver.rs"]
@@ -1043,6 +1063,8 @@ pub mod wren_s_run_hydra;
 pub mod yavimaya_cradle_of_growth;
 #[path = "mh2/young_necromancer.rs"]
 pub mod young_necromancer;
+#[path = "pmh2/yusri_fortune_s_flame.rs"]
+pub mod yusri_fortune_s_flame;
 #[path = "stx/zephyr_boots.rs"]
 pub mod zephyr_boots;
 #[path = "stx/zimone_quandrix_prodigy.rs"]

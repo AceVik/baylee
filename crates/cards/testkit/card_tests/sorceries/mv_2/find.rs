@@ -58,7 +58,14 @@ fn finality_spares_the_creature_that_was_raised() {
         });
         let (player, options) = kit::card_choice(&mut e);
         assert!(player == P0 && options.len() == 2 && !options.contains(&theirs));
-        kit::choose(&mut e, if raise { &[serra] } else { &[] });
+        kit::choose(
+            &mut e,
+            if raise {
+                std::slice::from_ref(&serra)
+            } else {
+                &[]
+            },
+        );
         kit::settle(&mut e);
         let after = if raise {
             Zone::Battlefield

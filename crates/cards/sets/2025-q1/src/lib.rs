@@ -125,6 +125,8 @@ pub mod deathless_pilot;
 pub mod debris_beetle;
 #[path = "dft/defend_the_rider.rs"]
 pub mod defend_the_rider;
+#[path = "dft/demonic_junker.rs"]
+pub mod demonic_junker;
 #[path = "dft/detention_chariot.rs"]
 pub mod detention_chariot;
 #[path = "dft/district_mascot.rs"]
@@ -445,6 +447,8 @@ pub mod thopter_fabricator;
 pub mod thunderhead_gunner;
 #[path = "dft/thundering_broodwagon.rs"]
 pub mod thundering_broodwagon;
+#[path = "dft/thunderous_velocipede.rs"]
+pub mod thunderous_velocipede;
 #[path = "dft/ticket_tortoise.rs"]
 pub mod ticket_tortoise;
 #[path = "pf25/tifa_lockhart.rs"]

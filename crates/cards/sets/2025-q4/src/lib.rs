@@ -17,6 +17,8 @@ pub use baylee_cards_base::{filters, generated_tokens, tokens};
 pub mod aang_a_lot_to_learn;
 #[path = "tle/aang_and_katara.rs"]
 pub mod aang_and_katara;
+#[path = "ptla/aang_at_the_crossroads.rs"]
+pub mod aang_at_the_crossroads;
 #[path = "tle/aang_s_defense.rs"]
 pub mod aang_s_defense;
 #[path = "ptla/aang_s_iceberg.rs"]
@@ -331,6 +333,8 @@ pub mod katara_bending_prodigy;
 pub mod katara_heroic_healer;
 #[path = "tle/katara_seeking_revenge.rs"]
 pub mod katara_seeking_revenge;
+#[path = "ptla/katara_water_tribe_s_hope.rs"]
+pub mod katara_water_tribe_s_hope;
 #[path = "tle/kindly_customer.rs"]
 pub mod kindly_customer;
 #[path = "tla/knowledge_seeker.rs"]
@@ -483,6 +487,8 @@ pub mod rumble_arena;
 pub mod ruthless_waterbender;
 #[path = "tla/saber_tooth_moose_lion.rs"]
 pub mod saber_tooth_moose_lion;
+#[path = "ptla/sandbender_scavengers.rs"]
+pub mod sandbender_scavengers;
 #[path = "tla/sandbenders_storm.rs"]
 pub mod sandbenders_storm;
 #[path = "tle/scarring_memories.rs"]
@@ -531,6 +537,8 @@ pub mod south_pole_voyager;
 pub mod southern_air_temple;
 #[path = "ptla/sozin_s_comet.rs"]
 pub mod sozin_s_comet;
+#[path = "tla/sparring_dummy.rs"]
+pub mod sparring_dummy;
 #[path = "ptla/spirit_water_revival.rs"]
 pub mod spirit_water_revival;
 #[path = "tle/stand_united.rs"]
@@ -655,6 +663,8 @@ pub mod water_tribe_rallier;
 pub mod water_whip;
 #[path = "ptla/waterbender_ascension.rs"]
 pub mod waterbender_ascension;
+#[path = "tle/waterbender_s_restoration.rs"]
+pub mod waterbender_s_restoration;
 #[path = "tla/waterbending_lesson.rs"]
 pub mod waterbending_lesson;
 #[path = "tla/waterbending_scroll.rs"]

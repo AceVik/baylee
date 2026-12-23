@@ -73,6 +73,8 @@ pub mod azorius_chancery;
 pub mod azorius_first_wing;
 #[path = "dis/azorius_guildmage.rs"]
 pub mod azorius_guildmage;
+#[path = "dis/azorius_herald.rs"]
+pub mod azorius_herald;
 #[path = "dis/azorius_ploy.rs"]
 pub mod azorius_ploy;
 #[path = "dis/azorius_signet.rs"]
@@ -135,6 +137,8 @@ pub mod brain_pry;
 pub mod brass_gnat;
 #[path = "dis/breeding_pool.rs"]
 pub mod breeding_pool;
+#[path = "dis/bronze_bombshell.rs"]
+pub mod bronze_bombshell;
 #[path = "csp/bull_aurochs.rs"]
 pub mod bull_aurochs;
 #[path = "gpt/burning_tree_shaman.rs"]
@@ -493,6 +497,8 @@ pub mod heidar_rimewind_master;
 pub mod helium_squirter;
 #[path = "dis/hellhole_rats.rs"]
 pub mod hellhole_rats;
+#[path = "csp/herald_of_leshrac.rs"]
+pub mod herald_of_leshrac;
 #[path = "dis/hide.rs"]
 pub mod hide;
 #[path = "csp/highland_weald.rs"]
@@ -583,6 +589,8 @@ pub mod liege_of_the_pit;
 pub mod lightning_axe;
 #[path = "csp/lightning_serpent.rs"]
 pub mod lightning_serpent;
+#[path = "tsp/lim_dul_the_necromancer.rs"]
+pub mod lim_dul_the_necromancer;
 #[path = "gpt/lionheart_maverick.rs"]
 pub mod lionheart_maverick;
 #[path = "tsp/living_end.rs"]
@@ -605,6 +613,8 @@ pub mod magus_of_the_candelabra;
 pub mod magus_of_the_disk;
 #[path = "tsp/magus_of_the_mirror.rs"]
 pub mod magus_of_the_mirror;
+#[path = "tsp/magus_of_the_scroll.rs"]
+pub mod magus_of_the_scroll;
 #[path = "tsp/mangara_of_corondor.rs"]
 pub mod mangara_of_corondor;
 #[path = "csp/martyr_of_ashes.rs"]
@@ -617,6 +627,8 @@ pub mod martyr_of_spores;
 pub mod martyred_rusalka;
 #[path = "tsp/might_of_old_krosa.rs"]
 pub mod might_of_old_krosa;
+#[path = "dis/might_of_the_nephilim.rs"]
+pub mod might_of_the_nephilim;
 #[path = "tsp/might_sliver.rs"]
 pub mod might_sliver;
 #[path = "gpt/mimeofacture.rs"]
@@ -757,6 +769,8 @@ pub mod phyrexian_etchings;
 pub mod phyrexian_ironfoot;
 #[path = "csp/phyrexian_snowcrusher.rs"]
 pub mod phyrexian_snowcrusher;
+#[path = "csp/phyrexian_soulgorger.rs"]
+pub mod phyrexian_soulgorger;
 #[path = "tsp/phyrexian_totem.rs"]
 pub mod phyrexian_totem;
 #[path = "dis/pillar_of_the_paruns.rs"]
@@ -853,6 +867,8 @@ pub mod rimewind_cryomancer;
 pub mod rimewind_taskmage;
 #[path = "dis/riot_spikes.rs"]
 pub mod riot_spikes;
+#[path = "dis/rise.rs"]
+pub mod rise;
 #[path = "csp/rite_of_flame.rs"]
 pub mod rite_of_flame;
 #[path = "dis/rix_maadi_dungeon_palace.rs"]
@@ -879,6 +895,8 @@ pub mod saltcrusted_steppe;
 pub mod sandstorm_eidolon;
 #[path = "tsp/sangrophage.rs"]
 pub mod sangrophage;
+#[path = "tsp/sarpadian_empires_vol_vii.rs"]
+pub mod sarpadian_empires_vol_vii;
 #[path = "tsp/scarwood_treefolk.rs"]
 pub mod scarwood_treefolk;
 #[path = "gpt/schismotivate.rs"]
@@ -905,6 +923,8 @@ pub mod shadow_lance;
 pub mod shadow_sliver;
 #[path = "gpt/shattering_spree.rs"]
 pub mod shattering_spree;
+#[path = "csp/sheltering_ancient.rs"]
+pub mod sheltering_ancient;
 #[path = "dis/shielding_plax.rs"]
 pub mod shielding_plax;
 #[path = "gpt/shrieking_grotesque.rs"]
@@ -999,6 +1019,8 @@ pub mod sprouting_phytohydra;
 pub mod squall_drifter;
 #[path = "tsp/squall_line.rs"]
 pub mod squall_line;
+#[path = "dis/squealing_devil.rs"]
+pub mod squealing_devil;
 #[path = "csp/stalking_yeti.rs"]
 pub mod stalking_yeti;
 #[path = "gpt/starved_rusalka.rs"]
@@ -1071,6 +1093,8 @@ pub mod swarmyard;
 pub mod swift_maneuver;
 #[path = "dis/swift_silence.rs"]
 pub mod swift_silence;
+#[path = "gpt/sword_of_the_paruns.rs"]
+pub mod sword_of_the_paruns;
 #[path = "csp/tamanoa.rs"]
 pub mod tamanoa;
 #[path = "dis/taste_for_mayhem.rs"]
@@ -1131,6 +1155,8 @@ pub mod trespasser_il_vec;
 pub mod tresserhorn_sinks;
 #[path = "csp/tresserhorn_skyknight.rs"]
 pub mod tresserhorn_skyknight;
+#[path = "dis/trial.rs"]
+pub mod trial;
 #[path = "tsp/triskelavus.rs"]
 pub mod triskelavus;
 #[path = "tsp/tromp_the_domains.rs"]
@@ -1173,6 +1199,8 @@ pub mod verdant_embrace;
 pub mod vertigo_spawn;
 #[path = "tsp/vesuva.rs"]
 pub mod vesuva;
+#[path = "csp/vexing_sphinx.rs"]
+pub mod vexing_sphinx;
 #[path = "tsp/viashino_bladescout.rs"]
 pub mod viashino_bladescout;
 #[path = "dis/vigean_graftmage.rs"]
@@ -1197,6 +1225,8 @@ pub mod wakestone_gargoyle;
 pub mod walk_the_aeons;
 #[path = "dis/walking_archive.rs"]
 pub mod walking_archive;
+#[path = "csp/wall_of_shards.rs"]
+pub mod wall_of_shards;
 #[path = "tsp/watcher_sliver.rs"]
 pub mod watcher_sliver;
 #[path = "tsp/weathered_bodyguards.rs"]
@@ -1239,6 +1269,8 @@ pub mod wormwood_dryad;
 pub mod wreak_havoc;
 #[path = "dis/wrecking_ball.rs"]
 pub mod wrecking_ball;
+#[path = "dis/writ_of_passage.rs"]
+pub mod writ_of_passage;
 #[path = "tsp/wurmcalling.rs"]
 pub mod wurmcalling;
 #[path = "gpt/wurmweaver_coil.rs"]

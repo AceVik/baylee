@@ -229,6 +229,8 @@ pub mod corrupted_conscience;
 pub mod corrupted_resolve;
 #[path = "mbs/creeping_corrosion.rs"]
 pub mod creeping_corrosion;
+#[path = "isd/creepy_doll.rs"]
+pub mod creepy_doll;
 #[path = "cmd/crescendo_of_war.rs"]
 pub mod crescendo_of_war;
 #[path = "m12/crimson_mage.rs"]
@@ -251,6 +253,8 @@ pub mod curse_of_oblivion;
 pub mod curse_of_the_bloody_tome;
 #[path = "isd/curse_of_the_nightly_hunt.rs"]
 pub mod curse_of_the_nightly_hunt;
+#[path = "isd/curse_of_the_pierced_heart.rs"]
+pub mod curse_of_the_pierced_heart;
 #[path = "cmd/damia_sage_of_stone.rs"]
 pub mod damia_sage_of_stone;
 #[path = "m12/dark_favor.rs"]
@@ -389,6 +393,8 @@ pub mod furyborn_hellkite;
 pub mod gallows_warden;
 #[path = "isd/galvanic_juggernaut.rs"]
 pub mod galvanic_juggernaut;
+#[path = "mbs/galvanoth.rs"]
+pub mod galvanoth;
 #[path = "m12/garruk_primal_hunter.rs"]
 pub mod garruk_primal_hunter;
 #[path = "isd/garruk_relentless.rs"]
@@ -697,6 +703,8 @@ pub mod mirran_mettle;
 pub mod mirran_spy;
 #[path = "mbs/mirrorworks.rs"]
 pub mod mirrorworks;
+#[path = "mbs/mitotic_manipulation.rs"]
+pub mod mitotic_manipulation;
 #[path = "isd/moan_of_the_unhallowed.rs"]
 pub mod moan_of_the_unhallowed;
 #[path = "isd/moldgraf_monstrosity.rs"]
@@ -939,6 +947,8 @@ pub mod sensory_deprivation;
 pub mod serum_raker;
 #[path = "isd/sever_the_bloodline.rs"]
 pub mod sever_the_bloodline;
+#[path = "cmd/sewer_nemesis.rs"]
+pub mod sewer_nemesis;
 #[path = "cmd/shared_trauma.rs"]
 pub mod shared_trauma;
 #[path = "isd/sharpened_pitchfork.rs"]
@@ -1181,6 +1191,8 @@ pub mod vampiric_fury;
 pub mod vapor_snag;
 #[path = "nph/vault_skirge.rs"]
 pub mod vault_skirge;
+#[path = "mbs/vedalken_anatomist.rs"]
+pub mod vedalken_anatomist;
 #[path = "mbs/vedalken_infuser.rs"]
 pub mod vedalken_infuser;
 #[path = "isd/victim_of_night.rs"]
@@ -1211,6 +1223,8 @@ pub mod viridian_emissary;
 pub mod viridian_harvest;
 #[path = "mbs/virulent_wound.rs"]
 pub mod virulent_wound;
+#[path = "cmd/vish_kal_blood_arbiter.rs"]
+pub mod vish_kal_blood_arbiter;
 #[path = "m12/visions_of_beyond.rs"]
 pub mod visions_of_beyond;
 #[path = "nph/vital_splicer.rs"]
@@ -1251,6 +1265,8 @@ pub mod whispering_specter;
 pub mod white_sun_s_zenith;
 #[path = "nph/wing_splicer.rs"]
 pub mod wing_splicer;
+#[path = "isd/wooden_stake.rs"]
+pub mod wooden_stake;
 #[path = "isd/woodland_cemetery.rs"]
 pub mod woodland_cemetery;
 #[path = "isd/woodland_sleuth.rs"]

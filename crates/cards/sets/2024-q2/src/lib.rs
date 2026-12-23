@@ -371,6 +371,8 @@ pub mod gisa_the_hellraiser;
 pub mod glaring_fleshraker;
 #[path = "mh3/glasswing_grace.rs"]
 pub mod glasswing_grace;
+#[path = "mh3/glimpse_the_impossible.rs"]
+pub mod glimpse_the_impossible;
 #[path = "mh3/glyph_elemental.rs"]
 pub mod glyph_elemental;
 #[path = "otj/gold_pan.rs"]
@@ -485,6 +487,8 @@ pub mod kami_of_jealous_thirst;
 pub mod kellan_joins_up;
 #[path = "otc/kirri_talented_sprout.rs"]
 pub mod kirri_talented_sprout;
+#[path = "mh3/kozilek_s_command.rs"]
+pub mod kozilek_s_command;
 #[path = "mh3/kozilek_s_unsealing.rs"]
 pub mod kozilek_s_unsealing;
 #[path = "otj/kraum_violent_cacophony.rs"]
@@ -649,6 +653,8 @@ pub mod pest_control;
 pub mod petrifying_meddler;
 #[path = "otj/phantom_interference.rs"]
 pub mod phantom_interference;
+#[path = "mh3/phelia_exuberant_shepherd.rs"]
+pub mod phelia_exuberant_shepherd;
 #[path = "mh3/phlage_titan_of_fire_s_fury.rs"]
 pub mod phlage_titan_of_fire_s_fury;
 #[path = "mh3/phyrexian_ironworks.rs"]
@@ -911,6 +917,8 @@ pub mod take_the_fall;
 pub mod talon_gates_of_madara;
 #[path = "mh3/tamiyo_inquisitive_student.rs"]
 pub mod tamiyo_inquisitive_student;
+#[path = "mh3/tamiyo_meets_the_story_circle.rs"]
+pub mod tamiyo_meets_the_story_circle;
 #[path = "big/tarnation_vista.rs"]
 pub mod tarnation_vista;
 #[path = "mh3/temperamental_oozewagg.rs"]
@@ -921,6 +929,8 @@ pub mod tempest_harvester;
 pub mod territory_culler;
 #[path = "big/territory_forge.rs"]
 pub mod territory_forge;
+#[path = "mh3/the_creation_of_avacyn.rs"]
+pub mod the_creation_of_avacyn;
 #[path = "mh3/the_hunger_tide_rises.rs"]
 pub mod the_hunger_tide_rises;
 #[path = "otj/the_key_to_the_vault.rs"]

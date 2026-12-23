@@ -23,6 +23,8 @@ pub mod acolyte_of_bahamut;
 pub mod aerial_extortionist;
 #[path = "clb/agent_of_the_iron_throne.rs"]
 pub mod agent_of_the_iron_throne;
+#[path = "ncc/agent_s_toolkit.rs"]
+pub mod agent_s_toolkit;
 #[path = "gdy/all_seeing_arbiter.rs"]
 pub mod all_seeing_arbiter;
 #[path = "clb/alora_merry_thief.rs"]
@@ -137,6 +139,8 @@ pub mod botanical_plaza;
 pub mod bouncer_s_beatdown;
 #[path = "clb/brainstealer_dragon.rs"]
 pub mod brainstealer_dragon;
+#[path = "snc/brass_knuckles.rs"]
+pub mod brass_knuckles;
 #[path = "snc/brazen_upstart.rs"]
 pub mod brazen_upstart;
 #[path = "clb/breath_weapon.rs"]
@@ -265,6 +269,8 @@ pub mod cryptic_pursuit;
 pub mod crystal_dragon;
 #[path = "clb/cultist_of_the_absolute.rs"]
 pub mod cultist_of_the_absolute;
+#[path = "ncc/currency_converter.rs"]
+pub mod currency_converter;
 #[path = "psnc/cut_of_the_profits.rs"]
 pub mod cut_of_the_profits;
 #[path = "psnc/cut_your_losses.rs"]
@@ -303,6 +309,8 @@ pub mod dire_mimic;
 pub mod disciplined_duelist;
 #[path = "clb/displacer_kitten.rs"]
 pub mod displacer_kitten;
+#[path = "ncc/dodgy_jalopy.rs"]
+pub mod dodgy_jalopy;
 #[path = "ncc/dogged_detective.rs"]
 pub mod dogged_detective;
 #[path = "clb/draconic_lore.rs"]
@@ -363,6 +371,8 @@ pub mod extravagant_replication;
 pub mod fake_your_own_death;
 #[path = "psnc/falco_spara_pactweaver.rs"]
 pub mod falco_spara_pactweaver;
+#[path = "clb/faldorn_dread_wolf_herald.rs"]
+pub mod faldorn_dread_wolf_herald;
 #[path = "ncc/false_floor.rs"]
 pub mod false_floor;
 #[path = "ncc/family_s_favor.rs"]
@@ -397,8 +407,12 @@ pub mod font_of_magic;
 pub mod for_the_family;
 #[path = "snc/forge_boss.rs"]
 pub mod forge_boss;
+#[path = "clb/fraying_line.rs"]
+pub mod fraying_line;
 #[path = "snc/freelance_muscle.rs"]
 pub mod freelance_muscle;
+#[path = "clb/from_the_catacombs.rs"]
+pub mod from_the_catacombs;
 #[path = "psnc/gala_greeters.rs"]
 pub mod gala_greeters;
 #[path = "clb/gale_waterdeep_prodigy.rs"]
@@ -431,6 +445,8 @@ pub mod githzerai_monk;
 pub mod glittering_stockpile;
 #[path = "snc/glittermonger.rs"]
 pub mod glittermonger;
+#[path = "clb/gluntch_the_bestower.rs"]
+pub mod gluntch_the_bestower;
 #[path = "clb/gnoll_war_band.rs"]
 pub mod gnoll_war_band;
 #[path = "clb/goggles_of_night.rs"]
@@ -539,6 +555,8 @@ pub mod jewel_thief;
 pub mod join_the_maestros;
 #[path = "ncc/jolene_the_plunder_queen.rs"]
 pub mod jolene_the_plunder_queen;
+#[path = "clb/jon_irenicus_shattered_one.rs"]
+pub mod jon_irenicus_shattered_one;
 #[path = "clb/juvenile_mist_dragon.rs"]
 pub mod juvenile_mist_dragon;
 #[path = "clb/kagha_shadow_archdruid.rs"]
@@ -649,6 +667,8 @@ pub mod mysterious_limousine;
 pub mod mystery_key;
 #[path = "clb/nalia_de_arnise.rs"]
 pub mod nalia_de_arnise;
+#[path = "clb/nautiloid_ship.rs"]
+pub mod nautiloid_ship;
 #[path = "clb/navigation_orb.rs"]
 pub mod navigation_orb;
 #[path = "clb/nefarious_imp.rs"]
@@ -763,6 +783,8 @@ pub mod raised_by_giants;
 pub mod raphael_fiendish_savior;
 #[path = "clb/rasaad_yn_bashir.rs"]
 pub mod rasaad_yn_bashir;
+#[path = "clb/ravenloft_adventurer.rs"]
+pub mod ravenloft_adventurer;
 #[path = "snc/ready_to_rumble.rs"]
 pub mod ready_to_rumble;
 #[path = "clb/reckless_barbarian.rs"]
@@ -847,6 +869,10 @@ pub mod seize_the_spotlight;
 pub mod sewer_crocodile;
 #[path = "psnc/shadow_of_mortality.rs"]
 pub mod shadow_of_mortality;
+#[path = "clb/shadowheart_dark_justiciar.rs"]
+pub mod shadowheart_dark_justiciar;
+#[path = "psnc/shakedown_heavy.rs"]
+pub mod shakedown_heavy;
 #[path = "clb/shameless_charlatan.rs"]
 pub mod shameless_charlatan;
 #[path = "clb/sharpshooter_elf.rs"]
@@ -859,6 +885,8 @@ pub mod shivan_devastator;
 pub mod sigil_of_myrkul;
 #[path = "clb/silvanus_s_invoker.rs"]
 pub mod silvanus_s_invoker;
+#[path = "clb/sivriss_nightmare_speaker.rs"]
+pub mod sivriss_nightmare_speaker;
 #[path = "snc/sky_crier.rs"]
 pub mod sky_crier;
 #[path = "snc/skybridge_towers.rs"]
@@ -879,6 +907,8 @@ pub mod spara_s_headquarters;
 pub mod speakeasy_server;
 #[path = "ncc/spellbinding_soprano.rs"]
 pub mod spellbinding_soprano;
+#[path = "clb/split_the_spoils.rs"]
+pub mod split_the_spoils;
 #[path = "clb/steadfast_unicorn.rs"]
 pub mod steadfast_unicorn;
 #[path = "snc/sticky_fingers.rs"]
@@ -901,6 +931,8 @@ pub mod strangle;
 pub mod street_urchin;
 #[path = "psnc/structural_assault.rs"]
 pub mod structural_assault;
+#[path = "clb/stunning_strike.rs"]
+pub mod stunning_strike;
 #[path = "clb/summon_undead.rs"]
 pub mod summon_undead;
 #[path = "gdy/surge_engine.rs"]
@@ -927,6 +959,8 @@ pub mod taunting_kobold;
 pub mod tavern_brawler;
 #[path = "psnc/tenacious_underdog.rs"]
 pub mod tenacious_underdog;
+#[path = "clb/the_council_of_four.rs"]
+pub mod the_council_of_four;
 #[path = "clb/thrakkus_the_butcher.rs"]
 pub mod thrakkus_the_butcher;
 #[path = "clb/tiamat_s_fanatics.rs"]
@@ -995,6 +1029,8 @@ pub mod whack;
 pub mod white_plume_adventurer;
 #[path = "psnc/widespread_thieving.rs"]
 pub mod widespread_thieving;
+#[path = "clb/wild_magic_surge.rs"]
+pub mod wild_magic_surge;
 #[path = "clb/wilson_refined_grizzly.rs"]
 pub mod wilson_refined_grizzly;
 #[path = "snc/wingshield_agent.rs"]

@@ -6,8 +6,6 @@
 // IMPLEMENTED — written by hand from the Oracle text.
 
 use baylee_cards_dsl::prelude::*;
-use baylee_core::generated::subtypes;
-
 use baylee_core::generated::subtypes::creature;
 
 card!(

@@ -127,6 +127,7 @@ mod once_each_turn_copy;
 mod own_alternative_cost;
 mod paradigm;
 mod pick_each;
+mod player_protection_chosen_color;
 mod powerstone;
 mod preparation;
 mod prevention_shields;

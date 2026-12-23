@@ -55,6 +55,8 @@ pub mod ainok_tracker;
 pub mod ajani_mentor_of_heroes;
 #[path = "jou/ajani_s_presence.rs"]
 pub mod ajani_s_presence;
+#[path = "ps14/ajani_steadfast.rs"]
+pub mod ajani_steadfast;
 #[path = "bng/akroan_conscriptor.rs"]
 pub mod akroan_conscriptor;
 #[path = "jou/akroan_line_breaker.rs"]
@@ -149,6 +151,8 @@ pub mod benevolent_offering;
 pub mod bile_blight;
 #[path = "cns/bite_of_the_black_rose.rs"]
 pub mod bite_of_the_black_rose;
+#[path = "c14/bitter_feud.rs"]
+pub mod bitter_feud;
 #[path = "ktk/bitter_revelation.rs"]
 pub mod bitter_revelation;
 #[path = "bng/black_oak_of_odunos.rs"]
@@ -337,6 +341,8 @@ pub mod dictate_of_the_twin_gods;
 pub mod diffusion_sliver;
 #[path = "ktk/dig_through_time.rs"]
 pub mod dig_through_time;
+#[path = "jou/disciple_of_deceit.rs"]
+pub mod disciple_of_deceit;
 #[path = "ktk/disdainful_stroke.rs"]
 pub mod disdainful_stroke;
 #[path = "ktk/dismal_backwater.rs"]
@@ -519,6 +525,8 @@ pub mod geist_of_the_moors;
 pub mod generator_servant;
 #[path = "bng/ghostblade_eidolon.rs"]
 pub mod ghostblade_eidolon;
+#[path = "ktk/ghostfire_blade.rs"]
+pub mod ghostfire_blade;
 #[path = "c14/ghoulcaller_gisa.rs"]
 pub mod ghoulcaller_gisa;
 #[path = "bng/gild.rs"]
@@ -613,6 +621,8 @@ pub mod hornet_nest;
 pub mod hot_soup;
 #[path = "jou/hour_of_need.rs"]
 pub mod hour_of_need;
+#[path = "ktk/howl_of_the_horde.rs"]
+pub mod howl_of_the_horde;
 #[path = "jou/hubris.rs"]
 pub mod hubris;
 #[path = "jou/humbler_of_mortals.rs"]
@@ -641,6 +651,8 @@ pub mod indulgent_tormentor;
 pub mod inferno_fist;
 #[path = "c14/intellectual_offering.rs"]
 pub mod intellectual_offering;
+#[path = "jou/interpret_the_signs.rs"]
+pub mod interpret_the_signs;
 #[path = "m15/invasive_species.rs"]
 pub mod invasive_species;
 #[path = "jou/iroas_god_of_victory.rs"]
@@ -685,6 +697,8 @@ pub mod keranos_god_of_storms;
 pub mod kheru_bloodsucker;
 #[path = "ktk/kheru_dreadmaw.rs"]
 pub mod kheru_dreadmaw;
+#[path = "ktk/kheru_lich_lord.rs"]
+pub mod kheru_lich_lord;
 #[path = "ktk/kheru_spellsnatcher.rs"]
 pub mod kheru_spellsnatcher;
 #[path = "ktk/kill_shot.rs"]
@@ -973,6 +987,8 @@ pub mod plea_for_guidance;
 pub mod plea_for_power;
 #[path = "m15/polymorphist_s_jest.rs"]
 pub mod polymorphist_s_jest;
+#[path = "jou/polymorphous_rush.rs"]
+pub mod polymorphous_rush;
 #[path = "ktk/ponyback_brigade.rs"]
 pub mod ponyback_brigade;
 #[path = "cns/predator_s_howl.rs"]
@@ -1255,6 +1271,8 @@ pub mod stitcher_geralf;
 pub mod stoke_the_flames;
 #[path = "bng/stormcaller_of_keranos.rs"]
 pub mod stormcaller_of_keranos;
+#[path = "jou/stormchaser_chimera.rs"]
+pub mod stormchaser_chimera;
 #[path = "c14/stormsurge_kraken.rs"]
 pub mod stormsurge_kraken;
 #[path = "bng/stratus_walk.rs"]

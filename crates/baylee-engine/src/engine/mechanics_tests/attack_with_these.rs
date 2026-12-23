@@ -3,7 +3,7 @@
 //! life equal to the greatest power among them".
 
 use super::*;
-use baylee_cards_dsl::{Amount, PlayerRel, triggered};
+use baylee_cards_dsl::{Amount, Filter, PlayerRel, Trigger, triggered};
 use baylee_core::ids::Defender;
 
 const HORN: u32 = 99_822;

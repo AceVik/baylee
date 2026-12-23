@@ -2,6 +2,7 @@
 //! . Remove this creature from combat."
 
 use super::*;
+use baylee_cards_dsl::{Filter, TargetSpec};
 use baylee_core::ids::Defender;
 
 const COWARD: u32 = 99_827;

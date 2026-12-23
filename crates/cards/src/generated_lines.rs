@@ -142709,14 +142709,7 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
         modes: &[],
         alternatives: &[],
     }],
-    // Greymond, Avacyn's Stalwart
-    &[FaceLines {
-        sentences: 3,
-        stackable: 0,
-        lines: &[None, None, None, None],
-        modes: &[],
-        alternatives: &[],
-    }],
+    &[],
     // Hansk, Slayer Zealot
     &[FaceLines {
         sentences: 3,
@@ -142725,14 +142718,7 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
         modes: &[],
         alternatives: &[],
     }],
-    // Malik, Grim Manipulator
-    &[FaceLines {
-        sentences: 2,
-        stackable: 2,
-        lines: &[Some(0), Some(1)],
-        modes: &[],
-        alternatives: &[],
-    }],
+    &[],
     &[],
     // Aesi, Tyrant of Gyre Strait
     &[FaceLines {
@@ -154199,14 +154185,7 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
         modes: &[],
         alternatives: &[],
     }],
-    // Arvinox, the Mind Flail
-    &[FaceLines {
-        sentences: 2,
-        stackable: 1,
-        lines: &[None, Some(1)],
-        modes: &[],
-        alternatives: &[],
-    }],
+    &[],
     // Bjorna, Nightfall Alchemist
     &[FaceLines {
         sentences: 2,
@@ -157364,14 +157343,7 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
         alternatives: &[],
     }],
     &[],
-    // Immard, the Stormcleaver
-    &[FaceLines {
-        sentences: 3,
-        stackable: 2,
-        lines: &[Some(0), Some(0)],
-        modes: &[Some(1), Some(2)],
-        alternatives: &[],
-    }],
+    &[],
     // Imperial Oath
     &[FaceLines {
         sentences: 1,
@@ -157721,14 +157693,7 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
         modes: &[],
         alternatives: &[],
     }],
-    // Maarika, Brutal Gladiator
-    &[FaceLines {
-        sentences: 3,
-        stackable: 1,
-        lines: &[None, None, Some(2)],
-        modes: &[],
-        alternatives: &[],
-    }],
+    &[],
     // Malicious Malfunction
     &[FaceLines {
         sentences: 1,
@@ -158416,14 +158381,7 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
         modes: &[],
         alternatives: &[],
     }],
-    // Tadeas, Juniper Ascendant
-    &[FaceLines {
-        sentences: 4,
-        stackable: 2,
-        lines: &[None, Some(2), Some(3)],
-        modes: &[],
-        alternatives: &[],
-    }],
+    &[],
     // Takenuma, Abandoned Mire
     &[FaceLines {
         sentences: 2,
@@ -163214,7 +163172,14 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
         modes: &[],
         alternatives: &[],
     }],
-    &[],
+    // White Plume Adventurer
+    &[FaceLines {
+        sentences: 2,
+        stackable: 2,
+        lines: &[Some(0), Some(1)],
+        modes: &[],
+        alternatives: &[],
+    }],
     &[],
     // Wilson, Refined Grizzly
     &[FaceLines {
@@ -163736,7 +163701,14 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
         modes: &[],
         alternatives: &[],
     }],
-    &[],
+    // Ayesha Tanaka, Armorer
+    &[FaceLines {
+        sentences: 2,
+        stackable: 1,
+        lines: &[Some(0), None],
+        modes: &[],
+        alternatives: &[],
+    }],
     &[],
     // Balduvian Atrocity
     &[FaceLines {
@@ -171019,14 +170991,7 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
         modes: &[],
         alternatives: &[],
     }],
-    // Jurin, Leading the Charge
-    &[FaceLines {
-        sentences: 3,
-        stackable: 1,
-        lines: &[None, Some(2)],
-        modes: &[],
-        alternatives: &[],
-    }],
+    &[],
     // Mathise, Surge Channeler
     &[FaceLines {
         sentences: 4,

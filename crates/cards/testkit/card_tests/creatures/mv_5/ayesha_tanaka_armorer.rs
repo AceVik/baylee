@@ -68,3 +68,14 @@ fn three_artifacts_of_theirs_let_her_through() {
         assert_eq!(kit::may_block(&blockers, blocker, ayesha), artifacts < 3);
     }
 }
+
+/// Until rules revision 5 the card was a stub: in a game below 6 she attacks
+/// and nothing happens (`COMPAT(rules_revision 6)`).
+#[test]
+fn a_game_at_revision_five_looks_at_nothing() {
+    let mut e = kit::game_at(5, SEED, &[card()], &[], &[index::SOL_RING], &[]);
+    let ring = kit::put_on_top(&mut e, P0, index::SOL_RING);
+    let ayesha = kit::obj(&e, P0, card());
+    kit::attack(&mut e, &[ayesha]);
+    assert_eq!(kit::top_of(&e, P0, 1), [ring]);
+}

@@ -9,7 +9,7 @@ const RAID: CardIndex = index::MONASTERY_RAID;
 const ASSASSIN: CardIndex = index::ROYAL_ASSASSIN;
 
 fn exiled(e: &Engine<RegistryLookup>) -> Vec<ObjectId> {
-    let all = e.state().zones.list(ZoneLocation::Exile).to_vec();
+    let all = e.state().zones.list(ZoneLocation::Exile(P0)).to_vec();
     all.into_iter()
         .filter(|id| e.state().object(*id).unwrap().owner == P0)
         .collect()

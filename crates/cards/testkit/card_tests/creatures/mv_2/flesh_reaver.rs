@@ -19,7 +19,8 @@ fn a_blocker_and_an_opponent_both_count() {
         let reaver = kit::obj(&e, P0, card());
         let blocker = kit::obj(&e, P1, giant);
         kit::attack(&mut e, &[reaver]);
-        kit::block(&mut e, if blocked { &[(blocker, reaver)] } else { &[] });
+        let pair = [(blocker, reaver)];
+        kit::block(&mut e, &pair[..usize::from(blocked)]);
         kit::through_combat(&mut e);
         assert_eq!(kit::life(&e, P0), 16, "blocked: {blocked}");
         assert_eq!(kit::life(&e, P1), if blocked { 20 } else { 16 });

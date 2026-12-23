@@ -64,7 +64,11 @@ fn from_the_hand_it_breaks_an_artifact_and_is_shuffled_away() {
         kit::float(&mut e, P0, &[(ManaColor::Red, 2), (ManaColor::Green, 2)]);
         activate(&mut e, P0, card(), 1);
         assert_eq!(kit::zone_of(&e, kogla), Zone::Graveyard, "a cost");
-        let target: &[ObjectId] = if aimed { &[ring] } else { &[] };
+        let target: &[ObjectId] = if aimed {
+            std::slice::from_ref(&ring)
+        } else {
+            &[]
+        };
         kit::aim(&mut e, target, &[]);
         kit::settle(&mut e);
         let stands = kit::zone_of(&e, ring) == Zone::Battlefield;

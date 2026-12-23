@@ -6254,6 +6254,11 @@ registers one or more delayed triggered abilities during resolution:
     `Filter::This`) so illegal Auras/Equipment unattach via SBA (`CR 704.5m`,
     `CR 704.5n`) and damage/blocking/targeting from sources of that color are
     prevented or illegal.
+  - `Modifier::PlayerProtectionFrom { who, from: &Filter::ChosenColor }` in an
+    `Effect::CreateContinuousEffect` after `Effect::ChooseColor` protects a
+    player from that color (*Faith's Shield*, *Seht's Tiger*). The color is
+    fixed as the effect is created (`CR 611.2c`), so a later choice of the same
+    source moves nothing; with no color chosen the effect does nothing.
 - **Re-entrant bounded iteration (`CR 101.4`, `CR 608.2h`):**
   - `Effect::RepeatEach { domain, effects }` executes `effects` sequentially across
     `RepeatDomain::{EachPlayer, EachOpponent, EachMatchingPermanent(&Filter), Times(Amount)}`

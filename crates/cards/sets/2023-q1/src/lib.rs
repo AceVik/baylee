@@ -29,6 +29,8 @@ pub mod anoint_with_affliction;
 pub mod apostle_of_invasion;
 #[path = "one/archfiend_of_the_dross.rs"]
 pub mod archfiend_of_the_dross;
+#[path = "one/argentum_masticore.rs"]
+pub mod argentum_masticore;
 #[path = "one/armored_scrapgorger.rs"]
 pub mod armored_scrapgorger;
 #[path = "one/atmosphere_surgeon.rs"]
@@ -37,6 +39,8 @@ pub mod atmosphere_surgeon;
 pub mod atraxa_grand_unifier;
 #[path = "one/atraxa_s_skitterfang.rs"]
 pub mod atraxa_s_skitterfang;
+#[path = "one/awaken_the_sleeper.rs"]
+pub mod awaken_the_sleeper;
 #[path = "one/axiom_engraver.rs"]
 pub mod axiom_engraver;
 #[path = "one/barbed_batterfist.rs"]
@@ -329,6 +333,8 @@ pub mod rustvine_cultivator;
 pub mod ruthless_predation;
 #[path = "one/sawblade_scamp.rs"]
 pub mod sawblade_scamp;
+#[path = "one/serum_core_chimera.rs"]
+pub mod serum_core_chimera;
 #[path = "one/serum_snare.rs"]
 pub mod serum_snare;
 #[path = "one/serum_sovereign.rs"]

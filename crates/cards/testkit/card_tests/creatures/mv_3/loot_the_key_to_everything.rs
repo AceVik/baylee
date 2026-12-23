@@ -8,7 +8,7 @@ use kit::{P0, P1};
 const LOOT: CardIndex = index::LOOT_THE_KEY_TO_EVERYTHING;
 
 fn exiled(e: &Engine<RegistryLookup>) -> Vec<ObjectId> {
-    e.state().zones.list(ZoneLocation::Exile).to_vec()
+    e.state().zones.list(ZoneLocation::Exile(P0)).to_vec()
 }
 
 fn playable(e: &Engine<RegistryLookup>, card: ObjectId) -> bool {

@@ -44,3 +44,16 @@ fn it_untaps_one_creature_or_all_of_them_after_a_dungeon() {
         assert_eq!(kit::tapped(&e, small), completed == 0);
     }
 }
+
+/// Until rules revision 5 the card was a stub: a game below 6 plays it as a
+/// creature that says nothing (`COMPAT(rules_revision 6)`).
+#[test]
+fn a_game_at_revision_five_gives_no_initiative() {
+    let mut e = kit::game_at(5, SEED, &[], &[], &[card()], &[]);
+    let mana = [(ManaColor::White, 1), (ManaColor::Colorless, 2)];
+    kit::float(&mut e, P0, &mana);
+    cast_with_floating(&mut e, P0, card());
+    kit::settle(&mut e);
+    assert!(on_battlefield(&e, P0, card()).is_some());
+    assert_eq!(e.state().initiative, None);
+}

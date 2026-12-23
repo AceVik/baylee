@@ -41,7 +41,14 @@ fn its_owner_may_cast_it_when_the_queller_leaves() {
         bury(&mut e, &[queller]);
         let (owner, offer) = kit::card_choice(&mut e);
         assert_eq!((owner, offer), (P1, vec![bears]));
-        kit::choose(&mut e, if wants { &[bears] } else { &[] });
+        kit::choose(
+            &mut e,
+            if wants {
+                std::slice::from_ref(&bears)
+            } else {
+                &[]
+            },
+        );
         kit::settle(&mut e);
         let there = if wants {
             Zone::Battlefield

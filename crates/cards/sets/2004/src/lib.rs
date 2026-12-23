@@ -231,6 +231,8 @@ pub mod darksteel_gargoyle;
 pub mod darksteel_ingot;
 #[path = "dst/darksteel_pendant.rs"]
 pub mod darksteel_pendant;
+#[path = "5dn/dawn_s_reflection.rs"]
+pub mod dawn_s_reflection;
 #[path = "dst/death_cloud.rs"]
 pub mod death_cloud;
 #[path = "chk/deathcurse_ogre.rs"]
@@ -311,6 +313,8 @@ pub mod eyes_of_the_watcher;
 pub mod fangren_firstborn;
 #[path = "5dn/fangren_pathcutter.rs"]
 pub mod fangren_pathcutter;
+#[path = "chk/feast_of_worms.rs"]
+pub mod feast_of_worms;
 #[path = "5dn/feedback_bolt.rs"]
 pub mod feedback_bolt;
 #[path = "chk/feral_deceiver.rs"]
@@ -407,6 +411,8 @@ pub mod heliophial;
 pub mod hideous_laughter;
 #[path = "chk/hikari_twilight_guardian.rs"]
 pub mod hikari_twilight_guardian;
+#[path = "chk/hinder.rs"]
+pub mod hinder;
 #[path = "chk/hisoka_minamo_sensei.rs"]
 pub mod hisoka_minamo_sensei;
 #[path = "chk/hisoka_s_defiance.rs"]
@@ -851,6 +857,8 @@ pub mod scuttling_death;
 pub mod second_sight;
 #[path = "chk/seizan_perverter_of_truth.rs"]
 pub mod seizan_perverter_of_truth;
+#[path = "chk/sensei_golden_tail.rs"]
+pub mod sensei_golden_tail;
 #[path = "chk/sensei_s_divining_top.rs"]
 pub mod sensei_s_divining_top;
 #[path = "chk/serpent_skin.rs"]

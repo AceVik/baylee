@@ -64509,18 +64509,12 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Skulk (This creature can't be blocked by creatures with greater power.)\nWhenever Gregor, Shrewd Magistrate deals combat damage to a player, draw cards equal to its power.",
     ],
-    // Greymond, Avacyn's Stalwart
-    &[
-        "As Greymond, Avacyn's Stalwart enters, choose two abilities from among first strike, vigilance, and lifelink.\nHumans you control have each of the chosen abilities.\nAs long as you control four or more Humans, Humans you control get +2/+2.",
-    ],
+    &[],
     // Hansk, Slayer Zealot
     &[
         "At the beginning of your upkeep, target opponent creates three Walker tokens. (They're 2/2 black Zombie creatures.)\n{T}: Hansk, Slayer Zealot deals 2 damage to target creature.\nWhenever a Zombie an opponent controls dies, draw a card.",
     ],
-    // Malik, Grim Manipulator
-    &[
-        "When Malik, Grim Manipulator enters, you and target opponent each secretly choose a creature that player controls. Then those choices are revealed, and that player sacrifices those creatures.\nWhenever an opponent sacrifices a creature, you create a Treasure token.",
-    ],
+    &[],
     &[],
     // Aesi, Tyrant of Gyre Strait
     &[
@@ -69974,10 +69968,7 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "+1: Reveal the top four cards of your library. Put all land cards revealed this way into your hand and the rest into your graveyard.\n0: Put any number of land cards from your hand onto the battlefield tapped.\n−3: Create a green Treefolk creature token with reach and \"This token's power and toughness are each equal to the number of lands you control.\"\n−8: Return all permanent cards from your graveyard to your hand. You get an emblem with \"You have no maximum hand size.\"",
     ],
-    // Arvinox, the Mind Flail
-    &[
-        "Arvinox isn't a creature unless you control three or more permanents you don't own.\nAt the beginning of your end step, exile the bottom card of each opponent's library face down. For as long as those cards remain exiled, you may look at them, you may cast permanent spells from among them, and you may spend mana as though it were mana of any color to cast those spells.",
-    ],
+    &[],
     // Bjorna, Nightfall Alchemist
     &[
         "{T}, Sacrifice an artifact: Bjorna, Nightfall Alchemist deals 1 damage to target creature. Goad that creature. (Until your next turn, that creature attacks each combat if able and attacks a player other than you if able.)\nPartner—Friends forever (You can have two commanders if both have this ability.)",
@@ -71417,10 +71408,7 @@ pub static ORACLE: &[&[&str]] = &[
         "Enchant artifact or creature\nWhen this Aura enters, if enchanted permanent is a creature with the greatest power among creatures on the battlefield, draw a card.\nAs long as enchanted permanent is a creature, it gets +2/+1.",
     ],
     &[],
-    // Immard, the Stormcleaver
-    &[
-        "Whenever Immard, the Stormcleaver enters or attacks, put a charge counter on it or remove one from it. When you remove a counter this way, choose one —\n• Immard deals 4 damage to any target.\n• Immard gains lifelink and indestructible until end of turn.",
-    ],
+    &[],
     // Imperial Oath
     &["Create three 2/2 white Samurai creature tokens with vigilance. Scry 3."],
     // Imperial Recovery Unit
@@ -71586,10 +71574,7 @@ pub static ORACLE: &[&[&str]] = &[
     ],
     // Lucky Offering
     &["Destroy target artifact with mana value 3 or less. You gain 3 life."],
-    // Maarika, Brutal Gladiator
-    &[
-        "Maarika, Brutal Gladiator must be blocked if able.\nAs long as it's your turn, Maarika has indestructible.\nWhenever Maarika deals damage to a creature, if that creature was dealt excess damage this turn, that creature's controller sacrifices a noncreature, nonland permanent.",
-    ],
+    &[],
     // Malicious Malfunction
     &[
         "All creatures get -2/-2 until end of turn. If a creature would die this turn, exile it instead.",
@@ -71926,10 +71911,7 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Flash\nEnchant creature or Vehicle\nEnchanted permanent is a Vehicle artifact with crew 5 and it loses all other card types. (It's not a creature unless it's crewed.)",
     ],
-    // Tadeas, Juniper Ascendant
-    &[
-        "Reach\nTadeas has hexproof unless it's attacking.\nWhenever a creature you control with reach attacks, untap it and it can't be blocked by creatures with greater power this combat.\nWhenever one or more creatures you control deal combat damage to a player, draw a card.",
-    ],
+    &[],
     // Takenuma, Abandoned Mire
     &[
         "{T}: Add {B}.\nChannel — {3}{B}, Discard this card: Mill three cards, then return a creature or planeswalker card from your graveyard to your hand. This ability costs {1} less to activate for each legendary creature you control.",
@@ -78412,10 +78394,7 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Menace\nWard—Sacrifice a creature.\nEvin gets +2/+0 for each Treasure you control.\nWhenever one or more players sacrifice one or more creatures, you create a tapped Treasure token. This ability triggers only once each turn.",
     ],
-    // Jurin, Leading the Charge
-    &[
-        "Haste\nJurin must be blocked if able.\nWhenever Jurin attacks, each creature you control attacking a player gets +1/+0 until end of turn for each creature that player controls.",
-    ],
+    &[],
     // Mathise, Surge Channeler
     &[
         "Whenever you cast an instant or sorcery spell with mana value 3 or greater, roll a d20.\n1-9 | Each player draws a card.\n10-19 | You draw a card.\n20 | Copy that spell. You may choose new targets for the copy.",

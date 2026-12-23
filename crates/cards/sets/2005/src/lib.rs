@@ -49,6 +49,8 @@ pub mod balduvian_rage;
 pub mod barbarian_riftcutter;
 #[path = "sok/barrel_down_sokenzan.rs"]
 pub mod barrel_down_sokenzan;
+#[path = "rav/bathe_in_light.rs"]
+pub mod bathe_in_light;
 #[path = "rav/benevolent_ancestor.rs"]
 pub mod benevolent_ancestor;
 #[path = "bok/bile_urchin.rs"]
@@ -239,10 +241,14 @@ pub mod dryad_s_caress;
 pub mod duskmantle_house_of_shadow;
 #[path = "sok/ebony_owl_netsuke.rs"]
 pub mod ebony_owl_netsuke;
+#[path = "sok/eiganjo_free_riders.rs"]
+pub mod eiganjo_free_riders;
 #[path = "sok/elder_pine_of_jukai.rs"]
 pub mod elder_pine_of_jukai;
 #[path = "rav/elvish_skysweeper.rs"]
 pub mod elvish_skysweeper;
+#[path = "bok/empty_shrine_kannushi.rs"]
+pub mod empty_shrine_kannushi;
 #[path = "rav/empty_the_catacombs.rs"]
 pub mod empty_the_catacombs;
 #[path = "bok/enshrined_memories.rs"]
@@ -439,6 +445,8 @@ pub mod hidetsugu_s_second_rite;
 pub mod higure_the_still_wind;
 #[path = "bok/hired_muscle.rs"]
 pub mod hired_muscle;
+#[path = "bok/hokori_dust_drinker.rs"]
+pub mod hokori_dust_drinker;
 #[path = "sok/homura_human_ascendant.rs"]
 pub mod homura_human_ascendant;
 #[path = "bok/horobi_s_whisper.rs"]
@@ -559,6 +567,8 @@ pub mod kitsune_bonesetter;
 pub mod kitsune_dawnblade;
 #[path = "sok/kitsune_loreweaver.rs"]
 pub mod kitsune_loreweaver;
+#[path = "bok/kitsune_palliator.rs"]
+pub mod kitsune_palliator;
 #[path = "psok/kiyomaro_first_to_stand.rs"]
 pub mod kiyomaro_first_to_stand;
 #[path = "bok/kumano_s_blessing.rs"]
@@ -629,6 +639,8 @@ pub mod michiko_konda_truth_seeker;
 pub mod mikokoro_center_of_the_sea;
 #[path = "bok/minamo_sightbender.rs"]
 pub mod minamo_sightbender;
+#[path = "rav/mindleech_mass.rs"]
+pub mod mindleech_mass;
 #[path = "rav/mindmoil.rs"]
 pub mod mindmoil;
 #[path = "sok/miren_the_moaning_well.rs"]
@@ -811,6 +823,8 @@ pub mod ronin_warclub;
 pub mod roofstalker_wight;
 #[path = "rav/root_kin_ally.rs"]
 pub mod root_kin_ally;
+#[path = "sok/rune_tail_kitsune_ascendant.rs"]
+pub mod rune_tail_kitsune_ascendant;
 #[path = "rav/sabertooth_alley_cat.rs"]
 pub mod sabertooth_alley_cat;
 #[path = "rav/sacred_foundry.rs"]
@@ -881,6 +895,8 @@ pub mod sewerdreg;
 pub mod shambling_shell;
 #[path = "sok/shape_stealer.rs"]
 pub mod shape_stealer;
+#[path = "sok/shifting_borders.rs"]
+pub mod shifting_borders;
 #[path = "bok/shimmering_glasskite.rs"]
 pub mod shimmering_glasskite;
 #[path = "sok/shinen_of_fear_s_chill.rs"]
@@ -1133,6 +1149,8 @@ pub mod wine_of_blood_and_iron;
 pub mod wizened_snitches;
 #[path = "rav/woebringer_demon.rs"]
 pub mod woebringer_demon;
+#[path = "psal/wojek_apothecary.rs"]
+pub mod wojek_apothecary;
 #[path = "rav/wojek_embermage.rs"]
 pub mod wojek_embermage;
 #[path = "rav/wojek_siren.rs"]

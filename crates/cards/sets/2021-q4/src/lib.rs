@@ -69,6 +69,8 @@ pub mod boarded_window;
 pub mod bramble_wurm;
 #[path = "voc/breath_of_the_sleepless.rs"]
 pub mod breath_of_the_sleepless;
+#[path = "vow/bride_s_gown.rs"]
+pub mod bride_s_gown;
 #[path = "vow/brine_comber.rs"]
 pub mod brine_comber;
 #[path = "pvow/by_invitation_only.rs"]
@@ -199,6 +201,8 @@ pub mod graf_reaver;
 pub mod grisly_ritual;
 #[path = "pvow/grolnok_the_omnivore.rs"]
 pub mod grolnok_the_omnivore;
+#[path = "vow/groom_s_finery.rs"]
+pub mod groom_s_finery;
 #[path = "vow/gryff_rider.rs"]
 pub mod gryff_rider;
 #[path = "vow/gryffwing_cavalry.rs"]
@@ -221,6 +225,8 @@ pub mod henrika_domnathi;
 pub mod heron_blessed_geist;
 #[path = "vow/heron_of_hope.rs"]
 pub mod heron_of_hope;
+#[path = "pvow/hiveheart_shaman.rs"]
+pub mod hiveheart_shaman;
 #[path = "voc/hollowhenge_overlord.rs"]
 pub mod hollowhenge_overlord;
 #[path = "vow/honeymoon_hearse.rs"]
@@ -311,8 +317,14 @@ pub mod necroduality;
 pub mod nurturing_presence;
 #[path = "vow/oakshade_stalker.rs"]
 pub mod oakshade_stalker;
+#[path = "voc/occult_epiphany.rs"]
+pub mod occult_epiphany;
+#[path = "pvow/odric_blood_cursed.rs"]
+pub mod odric_blood_cursed;
 #[path = "pvow/old_rutstein.rs"]
 pub mod old_rutstein;
+#[path = "pvow/olivia_crimson_bride.rs"]
+pub mod olivia_crimson_bride;
 #[path = "pvow/olivia_s_attendants.rs"]
 pub mod olivia_s_attendants;
 #[path = "voc/olivia_s_wrath.rs"]
@@ -357,6 +369,8 @@ pub mod retrieve;
 pub mod rot_tide_gargantua;
 #[path = "vow/runebound_wolf.rs"]
 pub mod runebound_wolf;
+#[path = "pvow/runo_stromkirk.rs"]
+pub mod runo_stromkirk;
 #[path = "vow/rural_recruit.rs"]
 pub mod rural_recruit;
 #[path = "vow/sanctify.rs"]
@@ -389,6 +403,8 @@ pub mod skulking_killer;
 pub mod skull_skaab;
 #[path = "vow/skywarp_skaab.rs"]
 pub mod skywarp_skaab;
+#[path = "pvow/sorin_the_mirthless.rs"]
+pub mod sorin_the_mirthless;
 #[path = "vow/soulcipher_board.rs"]
 pub mod soulcipher_board;
 #[path = "voc/spectral_arcanist.rs"]

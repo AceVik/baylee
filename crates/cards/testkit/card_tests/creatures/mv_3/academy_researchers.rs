@@ -21,7 +21,14 @@ fn an_aura_enters_attached_or_stays_in_hand() {
         cast_with_floating(&mut e, P0, card());
         let (asked, options) = kit::card_choice(&mut e);
         assert_eq!((asked, options), (P0, vec![aura]));
-        kit::choose(&mut e, if wants { &[aura] } else { &[] });
+        kit::choose(
+            &mut e,
+            if wants {
+                std::slice::from_ref(&aura)
+            } else {
+                &[]
+            },
+        );
         kit::settle(&mut e);
         let researchers = kit::obj(&e, P0, card());
         let host = e.state().object(aura).unwrap().attached_to;
