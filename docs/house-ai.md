@@ -1892,10 +1892,11 @@ asks `profile.plays(...)`. The generations so far:
     generation 36's.
 38. `PERMANENT_MARKS`: the marks a permanent carries are read
     (`PublicObject::marks`, view 118). An ability that harnesses its source
-    (CR 701.64b) or makes it monstrous (CR 701.37b) is worth nothing once it
-    is, so its price is not paid a second time, The Soul Stone's creature
-    among it. A filter that asks for a monstrous, renowned, saddled or solved
-    permanent is answered. The mana net is still generation 36's.
+    (CR 701.64b), solves it (CR 720.3b) or makes it monstrous (CR 701.37b) is
+    worth nothing once it is, so its price is not paid a second time, The Soul
+    Stone's creature among it. A filter that asks for a monstrous, renowned,
+    saddled or solved permanent is answered. The mana net is still generation
+    36's.
 
 Generations 24 to 31 were built on 12.11.2026 as 18 to 25, on a base whose
 newest generation was 17 (`CARD_SKILL`), and renumbered in the same order

@@ -783,9 +783,9 @@ impl AIProfile {
     /// saw none of this.
     pub const RING_BEARER: u16 = 37;
     /// The marks a permanent carries are read (`PublicObject::marks`): what
-    /// is harnessed or monstrous already is not paid for again, and a filter
-    /// that asks for a monstrous, renowned, saddled or solved permanent is
-    /// answered. Before it the house saw no mark.
+    /// is harnessed, solved or monstrous already is not paid for again, and a
+    /// filter that asks for a monstrous, renowned, saddled or solved permanent
+    /// is answered. Before it the house saw no mark.
     pub const PERMANENT_MARKS: u16 = 38;
     /// What every level a player is offered plays: the newest generation.
     /// Generations are cumulative, so from [`Self::SOUND_ROOTS`] the named

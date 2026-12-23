@@ -502,7 +502,7 @@ fn the_shape_on_the_wire_and_the_number_that_names_it_move_together() {
     // often the Ring tempted them, their Ring-bearer and their completed
     // dungeons, and a permanent's marks, none of which the frozen v113 layout
     // has, and `LogEvent::RingTempted` at the end.
-    const RECORDED: (u32, u64) = (118, 14_473_461_183_343_271_853);
+    const RECORDED: (u32, u64) = (118, 2_639_546_308_216_539_901);
 
     let samples = core_samples();
     let sampled: std::collections::BTreeSet<String> =

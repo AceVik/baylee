@@ -318,12 +318,16 @@ the permanent is phased out. Suspected and the Ring-bearer have fields of
 their own, and goaded is no mark on the object but an effect, which a view does
 not tell yet.
 
-On the wire it is one number, a bit for each mark in the order of
-`PermanentMark`. A mark added later is a new bit at the end and moves no
-layout; a reader that does not know a bit ignores it. JSON leaves the field
-out where there is none, and the version-113 layout never has it, by the gate
-of `experience`. The seats' narrator names the marks on the board line, and the
-house AI reads them from generation 38 on (`docs/house-ai.md`).
+On the wire it is one number, a bit for each mark: monstrous 1, renowned 2,
+saddled 4, solved 8, harnessed 16. A mark added later is a new bit at the end
+and moves no layout. A bit a reader does not know names nothing there and
+tells no two permanents apart, neither compared nor in a pile; the reader
+keeps it, because a patch is checked against the whole view the sender
+counted. JSON leaves the field out where no bit is set, and the version-113
+layout never has it, by the gate of `experience`. The seats' narrator names the
+marks on the board line, and the house AI reads them from generation 38 on
+(`docs/house-ai.md`). The trained AI's encoder 7 parts a group of permanents by
+them from rules revision 6 on, so a record from before it converts as it did.
 
 ## Colorless mana pays generic costs first (view 116)
 
