@@ -1,0 +1,35 @@
+[package]
+name = "baylee-engine-table"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "One table of a LAN party: decks, game and clocks over a private pipe"
+
+[lints]
+workspace = true
+
+[dependencies]
+baylee-build.workspace = true
+baylee-cards.workspace = true
+baylee-cardtext.workspace = true
+# The deck checks and the new table solo play uses (`lobby::local_table`).
+baylee-client-core.workspace = true
+baylee-core.workspace = true
+baylee-engine.workspace = true
+baylee-engine-runner = { workspace = true, features = ["loop-detection"] }
+baylee-gamehost = { workspace = true, features = ["foresight"] }
+baylee-local-link.workspace = true
+baylee-party-wire.workspace = true
+baylee-protocol.workspace = true
+baylee-view.workspace = true
+baylee-worker.workspace = true
+getrandom.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+# The tests read real decks, so their binary holds the pool.
+baylee-cards-pool.workspace = true
+flate2.workspace = true
+prost.workspace = true
+uuid.workspace = true

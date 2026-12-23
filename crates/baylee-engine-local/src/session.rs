@@ -41,44 +41,50 @@ pub struct LocalGame<D: LoopDetection = DetectLoops> {
     pump_budget: usize,
 }
 
+/// What the house may spend on trying its options in copies of the game before
+/// it answers, at every table of this program and within each level's own bound
+/// (`docs/house-ai.md` §"Foresight at a host"): no search past `expert`'s bound,
+/// one search at a time, given up after `LOCAL_WALL` of wall time for the level's
+/// own answer, and one searched answer per slice so the table moves while the
+/// house thinks.
+// PLATFORM(browser): `Instant` has no clock there, and a page's house does not search.
+#[cfg(not(target_arch = "wasm32"))]
+#[must_use]
+pub fn house_search() -> baylee_gamehost::HostForesight {
+    /// How long one house search at a table of this program may take
+    /// before it is given up and the level's own answer stands: as long
+    /// as an engine server gives one by default
+    /// (`baylee_engine_server::foresight::WALL_MS`).
+    const LOCAL_WALL: std::time::Duration = std::time::Duration::from_secs(3);
+    /// The wall guard's clock: the time since this program first asked.
+    fn monotonic() -> std::time::Duration {
+        static ORIGIN: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+        ORIGIN.get_or_init(std::time::Instant::now).elapsed()
+    }
+    static SEARCHES: std::sync::OnceLock<std::sync::Arc<baylee_gamehost::Searches>> =
+        std::sync::OnceLock::new();
+    let permits = std::sync::Arc::clone(SEARCHES.get_or_init(|| baylee_gamehost::Searches::new(1)));
+    baylee_gamehost::HostForesight {
+        percent: 100,
+        ceiling: baylee_core::preset::AIProfile::EXPERT_WORK,
+        wall: Some(baylee_gamehost::WallGuard {
+            clock: monotonic,
+            limit: LOCAL_WALL,
+        }),
+        permits: Some(permits),
+        yields: true,
+        needs_a_person: true,
+    }
+}
+
 impl<D: LoopDetection> LocalGame<D> {
-    /// This table with the house trying its options in copies of the game
-    /// before it answers, within each level's own bound (`docs/house-ai.md`
-    /// §"Foresight at a host"): no search past `expert`'s bound, one search
-    /// at a time in this program, given up after `LOCAL_WALL` of wall time
-    /// for the level's own answer, and one searched answer per slice so the
-    /// table moves while the house thinks. A table built for a test plays
-    /// without it unless it asks.
+    /// This table with the house searching as [`house_search`] allows. A table
+    /// built for a test plays without it unless it asks.
     // PLATFORM(browser): `Instant` has no clock there, and a page's house does not search.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn enable_search(&mut self) {
-        /// How long one house search at a table of this program may take
-        /// before it is given up and the level's own answer stands: as long
-        /// as an engine server gives one by default
-        /// (`baylee_engine_server::foresight::WALL_MS`).
-        const LOCAL_WALL: std::time::Duration = std::time::Duration::from_secs(3);
-        /// The wall guard's clock: the time since this program first asked.
-        fn monotonic() -> std::time::Duration {
-            static ORIGIN: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
-            ORIGIN.get_or_init(std::time::Instant::now).elapsed()
-        }
-        static SEARCHES: std::sync::OnceLock<std::sync::Arc<baylee_gamehost::Searches>> =
-            std::sync::OnceLock::new();
-        let permits =
-            std::sync::Arc::clone(SEARCHES.get_or_init(|| baylee_gamehost::Searches::new(1)));
         self.session.set_foresight(true);
-        self.session
-            .set_foresight_host(baylee_gamehost::HostForesight {
-                percent: 100,
-                ceiling: baylee_core::preset::AIProfile::EXPERT_WORK,
-                wall: Some(baylee_gamehost::WallGuard {
-                    clock: monotonic,
-                    limit: LOCAL_WALL,
-                }),
-                permits: Some(permits),
-                yields: true,
-                needs_a_person: true,
-            });
+        self.session.set_foresight_host(house_search());
     }
 
     /// Sets the maximum number of house AI steps answered per slice before

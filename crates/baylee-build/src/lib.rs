@@ -61,6 +61,19 @@ pub const PROFILE: &str = env!("BAYLEE_PROFILE");
 /// files only — an untracked scratch file does not change what was compiled.
 pub const DIRTY: bool = matches!(env!("BAYLEE_DIRTY").as_bytes(), b"1");
 
+/// The build and the revision of the local engine this program pairs with.
+///
+/// A release may take over an engine an earlier one built from the same inputs
+/// (`cargo tools release`), so its programs are built with the key of those
+/// inputs and not with a commit. A development build pairs with exactly its own.
+#[must_use]
+pub const fn engine() -> (&'static str, &'static str) {
+    match option_env!("BAYLEE_RELEASE_ENGINE_KEY") {
+        Some(key) => (key, key),
+        None => (short(), COMMIT),
+    }
+}
+
 /// The one-line version, the way a person reads it.
 ///
 /// `0.1.0+build.42 (3f9a1c7e21)`, with `-dirty` appended when it is. Const

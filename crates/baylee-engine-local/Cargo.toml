@@ -24,6 +24,11 @@ serde_json.workspace = true
 sha2.workspace = true
 web-time.workspace = true
 
+# One table of a LAN party (`main.rs`): the program's, never the library's, which
+# the page and the phone link for solo play.
+[target.'cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))'.dependencies]
+baylee-engine-table.workspace = true
+
 [[test]]
 name = "integration"
 path = "tests/integration.rs"

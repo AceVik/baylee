@@ -91,6 +91,7 @@ baylee-gamehost = { path = "crates/baylee-gamehost" }
 baylee-advent = { path = "crates/baylee-advent" }
 baylee-engine-runner = { path = "crates/baylee-engine-runner", default-features = false }
 baylee-engine-server = { path = "crates/baylee-engine-server" }
+baylee-engine-table = { path = "crates/baylee-engine-table" }
 baylee-agent = { path = "crates/baylee-agent" }
 baylee-worker = { path = "crates/baylee-worker" }
 baylee-tower = { path = "crates/baylee-tower" }

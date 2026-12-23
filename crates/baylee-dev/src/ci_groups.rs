@@ -81,6 +81,7 @@ pub const GROUPS: [(&str, &[&str]); 5] = [
             "baylee-media",
             "baylee-keyring",
             "baylee-engine-local",
+            "baylee-engine-table",
             "baylee-local-host",
             "baylee-local-link",
             "baylee-party*",

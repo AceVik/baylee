@@ -6,9 +6,6 @@ use serde::{Deserialize, Serialize};
 
 /// Version of the private desktop pipe format.
 pub const SCHEMA: u32 = 3;
-/// Release builds pair with the engine inputs they were built for. Development
-/// builds use the exact source build instead.
-const RELEASE_ENGINE_KEY: Option<&str> = option_env!("BAYLEE_RELEASE_ENGINE_KEY");
 /// A kept tape can be 256 MiB. Ordinary messages have a smaller independent cap.
 pub const INITIAL_LIMIT: usize = baylee_core::wire::MAX_LOCAL_RECORD_BYTES + 1024 * 1024;
 /// Maximum bytes exchanged before the owner trusts its worker.
@@ -37,10 +34,7 @@ impl Contract {
             LoopPolicy::Off => Variant::Standard,
             LoopPolicy::RunOnceThenBreak | LoopPolicy::CompRulesDraw => Variant::StandardLoops,
         };
-        let (build, revision) = RELEASE_ENGINE_KEY.map_or_else(
-            || (baylee_build::short(), baylee_build::COMMIT),
-            |key| (key, key),
-        );
+        let (build, revision) = baylee_build::engine();
         Self {
             schema: SCHEMA,
             view: baylee_view::VIEW_VERSION,

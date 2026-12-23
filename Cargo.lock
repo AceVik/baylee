@@ -2299,6 +2299,7 @@ dependencies = [
  "baylee-client-core",
  "baylee-core",
  "baylee-engine",
+ "baylee-engine-table",
  "baylee-gamehost",
  "baylee-local-host",
  "baylee-local-link",
@@ -2377,6 +2378,32 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "url",
+ "uuid",
+]
+
+[[package]]
+name = "baylee-engine-table"
+version = "0.4.4-beta.o1"
+dependencies = [
+ "baylee-build",
+ "baylee-cards",
+ "baylee-cards-pool",
+ "baylee-cardtext",
+ "baylee-client-core",
+ "baylee-core",
+ "baylee-engine",
+ "baylee-engine-runner",
+ "baylee-gamehost",
+ "baylee-local-link",
+ "baylee-party-wire",
+ "baylee-protocol",
+ "baylee-view",
+ "baylee-worker",
+ "flate2",
+ "getrandom 0.4.4",
+ "prost",
+ "serde_json",
+ "thiserror 2.0.21",
  "uuid",
 ]
 
