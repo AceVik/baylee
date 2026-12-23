@@ -610,6 +610,7 @@ impl Plugin for DuelPlugin {
             .init_resource::<hud::LedgeRevision>()
             .init_resource::<hud::LedgeLayout>()
             .init_resource::<hud::DrawerRevision>()
+            .init_resource::<hud::DrawerReading>()
             .init_resource::<hud::lostbanner::DrawerBeside>()
             .init_resource::<hud::PlayersRevision>()
             .init_resource::<hud::StripRevision>()

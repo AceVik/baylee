@@ -1770,7 +1770,8 @@ pub use hint::{Hint, show_hint};
 pub use ledge::LIP as LEDGE_LIP;
 pub use ledge::drawer::{ATTACK_LIST_FOLD, sheet_asked};
 pub use ledge::drawer::{
-    DrawerRevision, DrawerRoot, SheetPill, SheetSource, SheetTitle, sync_drawer, zoom_the_drawer,
+    DrawerReading, DrawerRevision, DrawerRoot, SheetPill, SheetSource, SheetTitle, sync_drawer,
+    zoom_the_drawer,
 };
 /// The log panel's parts, which the chat window draws its Log tab with
 /// (`crate::social::window`).
