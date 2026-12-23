@@ -15068,8 +15068,18 @@ Nothing in the room moves before the host accepts.
   team, fixed seat, readiness, whether a deck is chosen, what the chair
   starts with, and the rules. A name goes along only where the host's own
   words have it, as it is written there. The room's name, the ban list's and
-  every deck the words do not name stay here. Words that speak of a password
-  are not sent at all: the card says where the host sets it.
+  every deck the words do not name stay here.
+- **Whom the words mean.** A player's name in the words is told to the
+  model by seat only where it can mean nobody else. What is an ordinary
+  word of the host's language (`roomplan::words::ordinary`: the host,
+  everybody, a team, an AI, and every word the interface itself says often),
+  what two people are called, and the short start of a longer name name
+  nobody. The card then repeats that piece of the host's words and asks for
+  the seat.
+- **Passwords.** Words that speak of one, or hold the one this client knows
+  for the room, are not sent with either task: the card says where the host
+  sets it. This is a help on this device, found by a list of words, and no
+  promise about what may be written in the field.
 - **The answer** is a list of steps of a closed set (`central-api`'s
   `assistant::steps`), never text that is carried out. Central checks it
   against the question, the SDK checks it again, and
@@ -15078,18 +15088,26 @@ Nothing in the room moves before the host accepts.
   cannot be done and why. Each press a line needs is tried on a copy of the
   room first, with the seating rules the server itself uses (`Table::press`).
 - **The card** groups the lines (seats and teams, AIs and decks, rules and
-  start, room), shows the seats now and after in the teams' colours, and has
+  start, room, new host), shows the seats now and after in the teams' colours, and has
   a switch for each line. Accept says how many changes it makes; Refuse puts
   the lines away; the field under them takes the next words, which go out
   with what was proposed, left out and refused. The chips above the field
-  need no model and no account.
+  need no model and no account. Giving the room to somebody else stands by
+  itself in gold, with their whole name and what follows from it, because
+  only the new host can give it back. A card this client does not know is
+  "an unknown card": what the answer called it is not shown.
 - **A room that changed** meanwhile is met line by line: a step still means
   the person it meant, wherever they sit now, and a line that stands
   otherwise than before is marked as checked again.
 - **The presses** (`lobby::room::assist::run`) go one after the other through
-  the handler of the host's own press (`RoomPress::act`). After each the
-  listing has to show what the plan said. A refusal, a change by somebody
-  else or Stop ends them there, with a sentence and the server's own words.
+  the handler of the host's own press (`RoomPress::act`). One counts as made
+  once the server has answered it and the listing shows what the plan said;
+  the first answer is the press's, whatever becomes of the list read after
+  it. A refusal, a change by somebody else, the host's own unsaved rules or
+  Stop ends them there, with a sentence and the server's own words. Where no
+  answer came the sentence says that the change may have been made, and
+  Undo takes it back once the room shows it. Nothing else is asked of the
+  server while they are under way.
   An AI's decks go in one message a chair, and name, chairs, rules and
   starting positions in one form. Undo goes back from the room as it is then
   and says what it cannot bring back. Closing the sheet or `Esc` stops the

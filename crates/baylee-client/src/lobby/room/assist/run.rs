@@ -169,9 +169,12 @@ impl Done {
     /// Whether anything is left to take back. What stopped an undo halfway
     /// leaves the rest of it to be tried again.
     pub(super) fn can_go_back(&self, state: &LobbyState) -> bool {
-        (self.made > 0 || self.maybe.is_some())
-            && (self.undone.is_none() || self.stopped.is_some())
-            && back(state, self).is_some()
+        let any = if self.undone.is_some() {
+            self.stopped.is_some()
+        } else {
+            self.made > 0 || self.maybe.is_some()
+        };
+        any && back(state, self).is_some()
     }
 }
 
