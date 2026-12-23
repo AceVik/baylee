@@ -327,7 +327,11 @@ pub(in crate::lobby) fn sheet(
     let help = form::status(commands, kit, form::Tone::Plain, help.text(lang));
     body.push(help);
 
-    let footer = footer(commands, state, kit);
+    let mut footer = footer(commands, state, kit);
+    if state.can_use_banlists() {
+        // What stands on the lists, and what changed.
+        footer.insert(0, crate::lobby::bans::link(commands, kit, ()));
+    }
     // Thirty-odd chips stand taller than a phone.
     let surface = surfaces::sheet_box_listed(
         commands,
