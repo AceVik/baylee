@@ -4,6 +4,7 @@
 
 use super::matches::Round;
 use baylee_cards::draft::{DraftMatch, DraftStanding, DraftStandings, MatchResult};
+use std::cmp::Reverse;
 
 /// The result of every chair in every round, first round first.
 pub(super) struct Results(Vec<Vec<MatchResult>>);
@@ -77,17 +78,9 @@ impl Results {
                 }
             })
             .collect();
-        // Shares compared by cross multiplication; no match is no share.
-        let share = |row: &DraftStanding| {
-            let played = u32::from(row.wins + row.losses + row.draws);
-            (u32::from(row.wins), played.max(1))
-        };
-        rows.sort_by(|a, b| {
-            let ((a_won, a_played), (b_won, b_played)) = (share(a), share(b));
-            b.wins
-                .cmp(&a.wins)
-                .then_with(|| (b_won * a_played).cmp(&(a_won * b_played)))
-                .then_with(|| a.seat.cmp(&b.seat))
+        rows.sort_by_key(|row| {
+            let (wins, draws) = (Reverse(row.wins), Reverse(row.draws));
+            (wins, row.losses, draws, row.seat)
         });
         DraftStandings { rows }
     }

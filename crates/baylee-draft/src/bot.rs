@@ -171,8 +171,10 @@ impl Plan {
     /// The card's worth beside the ones already here.
     fn score(&self, spell: &Spell) -> i32 {
         let mut value = spell.value;
-        if spell.creature && self.creatures * SPELLS <= self.count * 15 {
-            value += 6;
+        // Fifteen creatures in a deck, and the further behind, the sooner.
+        let due = self.count * 15 / SPELLS;
+        if spell.creature && self.creatures <= due {
+            value += 6 + 2 * (due - self.creatures).min(5) as i32;
         }
         if self.curve[spell.cost] >= [1, 3, 6, 5, 4, 3, 2, 1][spell.cost] {
             value -= 5;

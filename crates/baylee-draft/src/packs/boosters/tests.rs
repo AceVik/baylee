@@ -30,7 +30,10 @@ fn every_set_whose_last_card_landed_is_offered() {
             );
         }
     }
-    for code in ["DRK", "FEM"] {
+    // A set that was complete stays complete.
+    for code in [
+        "LEA", "LEB", "2ED", "ARN", "ATQ", "3ED", "LEG", "SUM", "DRK", "FEM", "4ED", "CHR", "30A",
+    ] {
         let set = sets.iter().find(|set| set.code == code).unwrap();
         assert!(set.complete(), "{code} misses {:?}", set.missing_names);
     }

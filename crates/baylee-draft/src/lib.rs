@@ -17,6 +17,8 @@ use baylee_core::ids::CardIndex;
 pub use sets::{draft_sets, product, rounds};
 
 #[cfg(test)]
+use baylee_cards_pool as _;
+#[cfg(test)]
 mod tests;
 
 #[derive(Clone, Debug, Default)]

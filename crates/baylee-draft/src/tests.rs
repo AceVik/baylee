@@ -225,6 +225,10 @@ fn complete_sets() -> impl Iterator<Item = DraftSource> {
 /// each spell pays with the colours of the deck's own lands.
 #[test]
 fn the_house_builds_a_castable_deck_from_every_complete_set() {
+    let creature = |id: CardIndex| {
+        let face = &baylee_cards::by_index(id).unwrap().faces[0];
+        face.types.contains(baylee_core::types::TypeSet::CREATURE)
+    };
     for source in complete_sets() {
         for seed in 0..3 {
             let pod = Draft::new(&source, vec![true; 8], seed).unwrap();
@@ -251,14 +255,16 @@ fn the_house_builds_a_castable_deck_from_every_complete_set() {
                 let mut creatures = 0;
                 for &id in main.iter().filter(|id| !land(id)) {
                     let def = baylee_cards::by_index(id).unwrap();
-                    creatures += usize::from(
-                        def.faces[0]
-                            .types
-                            .contains(baylee_core::types::TypeSet::CREATURE),
-                    );
+                    creatures += usize::from(creature(id));
                     assert!(bot::casts(id, &made), "{at}: {} off {made}", def.name());
                 }
-                assert!(creatures >= 7, "{at}: {creatures} creatures");
+                // Old core sets fill a third of a pack with basic lands, so
+                // their pools hold few creatures. Nearly all of them play.
+                let pool = pod.chairs[seat].pool.iter();
+                let had = pool
+                    .filter(|&&id| creature(id) && bot::casts(id, &made))
+                    .count();
+                assert!(creatures + 2 >= had.min(14), "{at}: {creatures} of {had}");
             }
         }
     }

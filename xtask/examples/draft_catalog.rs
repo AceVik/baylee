@@ -230,7 +230,8 @@ fn import(
         "=\t{code}\t{}\t{}\t{}\t{}\n",
         text(set, "name")?,
         text(set, "releaseDate")?,
-        if set["isForeignOnly"].as_bool() == Some(true) {
+        // MTGJSON does not mark the Japanese Chronicles.
+        if set["isForeignOnly"].as_bool() == Some(true) || code == "BCHR" {
             "foreign"
         } else {
             kind

@@ -6447,8 +6447,8 @@ first player may press Play again for a house substitute. Each pairing runs
 at most once. Once the first match has started, unclaimed pairings stop
 holding up the round after four minutes. All running games must finish before
 the next round. The last round ends with `done`.
-The standings order chairs by matches won, then by the share of their played
-matches they won, then by chair. A match is one game. `Drawn` also stands for a
+The standings order chairs by matches won, then by fewer lost, then by drawn,
+then by chair. A match is one game. `Drawn` also stands for a
 game that ended without the engine naming a winner. `Skipped` is a match the
 round went on without: two house players, or a pairing nobody claimed.
 

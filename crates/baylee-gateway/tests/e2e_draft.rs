@@ -149,8 +149,16 @@ async fn lose(port: u16, token: &str, id: &str, round: usize) -> DraftStandings 
     );
     assert_eq!(status, 200, "{body}");
     let mut ws = common::dial_seat(port, &game, common::json_field(&body, "seat_token")).await;
-    let opening = tokio::time::timeout(common::WAIT_BUDGET, common::next_msg(&mut ws)).await;
-    assert!(matches!(opening, Ok(Some(Msg::GameStatic(_)))));
+    // The engine takes nobody's answer while the players are still sitting
+    // down, so wait for its first question.
+    tokio::time::timeout(common::WAIT_BUDGET, async {
+        while !matches!(
+            common::next_msg(&mut ws).await.expect("the socket stays"),
+            Msg::ChoiceRequest(_)
+        ) {}
+    })
+    .await
+    .expect("the seat is asked");
     let concede = Envelope {
         msg: Some(Msg::PlayerAction(v1::PlayerActionMsg {
             game_id: String::new(),
