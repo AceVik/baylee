@@ -1,4 +1,4 @@
-"""Opt-in CPU test for one Rust-packed Encoder 11 decision. No optimizer or labels."""
+"""Opt-in CPU test for two Rust-packed Encoder 11 decisions. No optimizer or labels."""
 
 import json
 import os
@@ -63,13 +63,10 @@ class FrozenDeckPlanTests(unittest.TestCase):
         self.assertEqual(inputs["thinking_steps"].item(), 2)
         return inputs
 
-    def _check_export(self, root, inputs, expected):
-        options = ort.SessionOptions()
-        options.intra_op_num_threads = 1
-        session = ort.InferenceSession(str(root / "graphs" / "model.k2.onnx"), options,
-                                       providers=["CPUExecutionProvider"])
+    def _check_export(self, session, inputs, expected):
         feed = {name: tensor.numpy() for name, tensor in inputs.items()}
         outputs = session.run(list(M4.OUTPUT_NAMES), feed)
+        worst = 0.0
         for name, array, ref in zip(M4.OUTPUT_NAMES, outputs, expected, strict=True):
             actual = torch.from_numpy(array)
             self.assertTrue(torch.isfinite(actual).all().item(), name)
@@ -78,14 +75,27 @@ class FrozenDeckPlanTests(unittest.TestCase):
                 self.assertTrue((actual[:, ref.size(1):] < -1e8).all().item(), name)
                 actual = actual[:, :ref.size(1)]
             self.assertEqual(actual.shape, ref.shape, name)
-            self.assertLessEqual((actual - ref).abs().max().item(), 1e-3, name)
+            error = (actual - ref).abs().max().item()
+            self.assertLessEqual(error, 1e-3, name)
+            worst = max(worst, error)
+        return worst
 
     def test_e11_frozen_policy(self):
         root = Path(os.environ["BAYLEE_DECK_FROZEN_ROOT"])
         self.assertTrue(root.is_absolute())
         torch.set_num_threads(1)
-        fixture = json.load(sys.stdin)
-        self.assertEqual(fixture["schema"], "deck_plan_frozen_v1")
+        cases = json.load(sys.stdin)
+        self.assertEqual(cases["schema"], "deck_plan_frozen_v2")
+        net = self._load_player(root)
+        options = ort.SessionOptions()
+        options.intra_op_num_threads = 1
+        session = ort.InferenceSession(str(root / "graphs" / "model.k2.onnx"), options,
+                                       providers=["CPUExecutionProvider"])
+        for key in ("alone", "paired"):
+            with self.subTest(case=key):
+                self._check_decision(net, session, cases[key], paired=key == "paired")
+
+    def _check_decision(self, net, session, fixture, paired):
         inputs = self._inputs(fixture["tensors"])
         rows = fixture["frame"]["entities"]
         known = torch.tensor([[row is not None for row in rows]], dtype=torch.bool)
@@ -95,10 +105,15 @@ class FrozenDeckPlanTests(unittest.TestCase):
         features = torch.tensor([[row if row is not None else [float("nan")] * 4
                                   for row in rows]], dtype=torch.float32)
         self.assertTrue(torch.isfinite(features[known]).all().item())
-        net = self._load_player(root)
+        self.assertTrue((~known).any().item())
+        mechanical = DeckPlanProjection.axes.index("mean_mechanical")
+        if paired:
+            self.assertTrue((features[known][:, mechanical] > 0).all().item())
+        else:
+            self.assertEqual(features[known].count_nonzero().item(), 0)
         args = tuple(inputs[name] for name in M4.INPUT_NAMES)
         baseline = net(*args)
-        self._check_export(root, inputs, baseline)
+        error = self._check_export(session, inputs, baseline)
         board, pad = net.encode_board(*args[:8], inputs["entity_rules"])
         self.assertTrue(torch.equal(~pad[:, M4.RECURRENT_SLOTS:], inputs["entity_mask"]))
         layer = DeckPlanProjection(net.cfg.d_model)
@@ -120,7 +135,11 @@ class FrozenDeckPlanTests(unittest.TestCase):
         self.assertTrue(torch.isfinite(loss).item())
         loss.backward()
         self.assertTrue(torch.isfinite(layer.weight.grad).all().item())
-        self.assertGreater(layer.weight.grad.abs().max().item(), 0)
+        self.assertGreater(layer.weight.grad[:, -1].abs().max().item(), 0)
+        if paired:
+            self.assertGreater(layer.weight.grad[:, mechanical].abs().max().item(), 0)
+        else:
+            self.assertEqual(layer.weight.grad[:, :-1].count_nonzero().item(), 0)
         self.assertTrue(all(p.grad is None for p in net.parameters()))
 
         # A nonzero probe must change exactly the known entity positions.
@@ -131,3 +150,6 @@ class FrozenDeckPlanTests(unittest.TestCase):
             expected = board.clone()
             expected[:, M4.RECURRENT_SLOTS:] += known.unsqueeze(-1)
             self.assertTrue(torch.equal(changed, expected))
+        print(f"paired={paired} max_onnx_error={error:.8g} "
+              f"mechanical_grad_norm={layer.weight.grad[:, mechanical].norm().item():.8g} "
+              f"known_grad_norm={layer.weight.grad[:, -1].norm().item():.8g}", flush=True)

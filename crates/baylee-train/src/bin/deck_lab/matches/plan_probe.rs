@@ -170,16 +170,14 @@ mod tests {
     use std::collections::BTreeSet;
 
     pub(super) fn bear_preset() -> (Plan, baylee_core::preset::GamePreset) {
-        let deck = registration(
-            "standard",
-            &["24 Forest".into(), "36 Grizzly Bears".into()],
-            &[],
-            &[],
-        )
-        .unwrap()
-        .deck;
+        opening_preset(&["24 Forest".into(), "36 Grizzly Bears".into()])
+    }
+
+    pub(super) fn opening_preset(main: &[String]) -> (Plan, baylee_core::preset::GamePreset) {
+        let deck = registration("standard", main, &[], &[]).unwrap().deck;
         let facts = test_facts();
-        let pool = Pool::from_cards([GRIZZLY_BEARS, FOREST], &BTreeSet::new());
+        let ids = deck.main.iter().map(|c| c.index).collect::<BTreeSet<_>>();
+        let pool = Pool::from_cards(ids, &BTreeSet::new());
         let d = Designer {
             checker: &Checker::new(&facts),
             format: Format::Standard,
