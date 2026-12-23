@@ -2813,6 +2813,7 @@ impl Tx<'_> {
         {
             return None;
         }
+        Self::zones_drop_repeated_affected(ep);
         let raw_dur = ep.take("Duration");
         let (window, use_linked) = match raw_dur.as_deref() {
             None => (
@@ -2824,6 +2825,10 @@ impl Tx<'_> {
             Some("UntilHostLeavesPlay") if !self.on_a_spell => {
                 ("PlayWindow::WhileSourceOnBattlefield", prefer_linked_legacy)
             }
+            Some("AsLongAsControl") if !self.on_a_spell => {
+                ("PlayWindow::WhileYouControlSource", false)
+            }
+            Some("UntilYourNextEndStep") => ("PlayWindow::UntilYourNextEndStep", false),
             Some("Permanent") => ("PlayWindow::WhileExiled", false),
             _ => return None,
         };
@@ -2856,7 +2861,7 @@ impl Tx<'_> {
             return None;
         }
         let cast_only = match stripped.as_str() {
-            "Card" => false,
+            "Card" => self.zones_only_casts(),
             "Card.nonLand" => true,
             _ => return None,
         };
@@ -4522,6 +4527,8 @@ impl Tx<'_> {
             None => "PlayWindow::ThisTurn",
             Some("UntilTheEndOfYourNextTurn") => "PlayWindow::ThroughYourNextTurn",
             Some("UntilYourNextTurn") => "PlayWindow::UntilYourNextTurn",
+            Some("AsLongAsControl") if !self.on_a_spell => "PlayWindow::WhileYouControlSource",
+            Some("UntilYourNextEndStep") => "PlayWindow::UntilYourNextEndStep",
             _ => return None,
         };
         let stat_name = ep.take("StaticAbilities")?;
@@ -4540,7 +4547,7 @@ impl Tx<'_> {
         let affected = st.take("Affected")?;
         let stripped = Self::strip_filter_attr(&affected, "IsRemembered")?;
         let cast_only = match stripped.as_str() {
-            "Card" => false,
+            "Card" => self.zones_only_casts(),
             "Card.nonLand" => true,
             _ => return None,
         };

@@ -384,6 +384,10 @@ pub enum CostPart {
     /// Payable only while the source permanent still holds an unrevealed secret
     /// chosen player. Appended to preserve replay identities.
     RevealChosenPlayer,
+    // Lane "zones", 23.12.2026.
+    /// Mill N cards (Millikin). A library with fewer cannot pay it (CR
+    /// 701.17b).
+    Mill(u8),
 }
 
 /// A cost reduction printed on a card (Surgical Metamorph) or on one of its

@@ -196,7 +196,7 @@ fn fixed_spell_resources_payable(
     }
     let top_exile: usize = crate::engine::cast_wizard::wizard_cost_parts(face, choice)
         .filter_map(|part| match part {
-            CostPart::ExileTopOfLibrary(n) => Some(usize::from(*n)),
+            CostPart::ExileTopOfLibrary(n) | CostPart::Mill(n) => Some(usize::from(*n)),
             _ => None,
         })
         .sum();

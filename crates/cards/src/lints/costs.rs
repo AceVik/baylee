@@ -54,6 +54,7 @@ pub(super) const fn needs_the_source(part: &CostPart) -> bool {
         | CostPart::ExileFromHand(_)
         | CostPart::ReturnUnblockedAttacker
         | CostPart::ExileTopOfLibrary(_)
+        | CostPart::Mill(_)
         | CostPart::DealDamageToYou(_)
         | CostPart::DiscardX(_)
         | CostPart::ExileFromGraveyardX(_)
@@ -129,6 +130,7 @@ pub(super) const fn moves_the_source(part: &CostPart) -> bool {
         | CostPart::PayLifeX
         | CostPart::ExileFromHand(_)
         | CostPart::ExileTopOfLibrary(_)
+        | CostPart::Mill(_)
         | CostPart::DealDamageToYou(_)
         | CostPart::DiscardX(_)
         | CostPart::ExileFromGraveyardX(_)

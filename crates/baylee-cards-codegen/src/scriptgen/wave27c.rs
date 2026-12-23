@@ -1281,12 +1281,23 @@ impl Tx<'_> {
                 }
                 return Some((true, after));
             }
+            // Three searches for the cards of one name are one question.
+            if let Some((steps, after)) = self.zones_by_name_of_remembered(&name, then_chain) {
+                visited.extend(steps);
+                cursor = after;
+                continue;
+            }
             // Never allow persistent `Effect` or `DelayedTrigger` reading Remembered
             // inside resolution-scoped CaptureAffected, except verified per-card
             // `ExileWithPermission` (`wave29a_is_capture_exile_play_effect`) and
             // LKI-bound end-step/combat cleanup (`wave29a_is_capture_delayed_trigger`).
-            if ((api == "Effect" && !self.wave29a_is_capture_exile_play_effect(&sp))
-                || (api == "DelayedTrigger" && !self.wave29a_is_capture_delayed_trigger(&sp)))
+            if ((api == "Effect"
+                && !self.wave29a_is_capture_exile_play_effect(&sp)
+                && !self.zones_is_play_remembered(&sp)
+                && !self.zones_is_detour(&sp))
+                || (api == "DelayedTrigger"
+                    && !self.wave29a_is_capture_delayed_trigger(&sp)
+                    && !self.zones_is_later(&sp)))
                 && (sp.has("RememberObjects")
                     || sp.has("ForgetOnMoved")
                     || body.contains("Remembered"))

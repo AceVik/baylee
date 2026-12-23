@@ -842,6 +842,15 @@ fn sacrifice_blocked_event(
 
 fn start(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<Pending> {
     let mut assignments = assignments(state, res, op);
+    if matches!(op, Effect::Fight { .. }) {
+        // "A creature that fought this way": both did, whatever their power,
+        // or neither (CR 701.14b).
+        for fought in &assignments {
+            if let DamageTarget::Object(fought) = fought.recipient {
+                res.subject.note_captured_ids(&[fought]);
+            }
+        }
+    }
     if let Some(players) = simultaneous_player_half(res, op) {
         assignments.extend(self::assignments(state, res, players));
         // The documented creature/player pair is one damage instruction.

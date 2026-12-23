@@ -3621,7 +3621,8 @@ fn alternative_parts_payable(
         | CostPart::PayAttachedManaCost
         | CostPart::ReturnUnblockedAttacker
         | CostPart::CraftMaterials { .. }
-        | CostPart::ExileTopOfLibrary(_) => false,
+        | CostPart::ExileTopOfLibrary(_)
+        | CostPart::Mill(_) => false,
         // `pitch_costs_payable` already proved a distinct card for every
         // exile-from-hand part; the rest are paid off the card or the board.
         CostPart::ExileFromHand(_)

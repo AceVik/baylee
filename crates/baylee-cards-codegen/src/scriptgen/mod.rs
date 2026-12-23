@@ -70,6 +70,9 @@ mod kicker;
 mod lane_static;
 mod lane_static_rules;
 mod lane_zones;
+mod lane_zones_by_name;
+mod lane_zones_exiled_with;
+mod lane_zones_later;
 mod linked_steps;
 mod mana;
 mod meld;
@@ -766,6 +769,9 @@ struct Tx<'a> {
     overload_cost: Option<String>,
     /// Active Wave 27c `Effect::CaptureAffected::then` scope, if any.
     capture_scope: Option<wave27c::CaptureScope>,
+    /// Lane zones: how many time counters the exile just read puts on its
+    /// card, for the step behind it that gives the card suspend.
+    time_counters: Option<String>,
     /// Player relation naming the chain's single targeted player while lowering
     /// a line (`Some("PlayerRel::Chosen")` on Slot 1, or
     /// `Some("PlayerRel::FirstTargetPlayerOrController")` inside Slot 2's
@@ -1021,6 +1027,7 @@ impl<'a> Tx<'a> {
             class_next_level: 2,
             overload_cost: None,
             capture_scope: None,
+            time_counters: None,
             current_single_player_rel: None,
             current_opponent_target: false,
             current_object_target: false,

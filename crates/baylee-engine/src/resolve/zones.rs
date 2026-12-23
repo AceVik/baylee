@@ -369,7 +369,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                             && owners
                                 .as_ref()
                                 .is_none_or(|owners| owners.contains(&o.owner))
-                            && eval::matches_with_context(filter, state, o, you, res.rule_context())
+                            && super::library_place::swept(state, res, filter, o)
                     })
                 })
                 .collect();
@@ -445,9 +445,9 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             let all: Vec<ObjectId> = state
                 .battlefield_seen()
                 .filter(|id| {
-                    state.object(*id).is_some_and(|o| {
-                        eval::matches_with_context(filter, state, o, you, res.rule_context())
-                    })
+                    state
+                        .object(*id)
+                        .is_some_and(|o| super::library_place::swept(state, res, filter, o))
                 })
                 .collect();
             for id in all {

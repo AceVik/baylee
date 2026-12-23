@@ -2724,6 +2724,8 @@ impl Tx<'_> {
                 parts.extend(self.parse_reveal_cost_token(token, true)?);
             } else if token == "Forage" {
                 parts.push("Forage".to_string());
+            } else if token.starts_with("Mill<") {
+                parts.push(Self::zones_mill_cost(token)?);
             } else if token.starts_with("Waterbend<") {
                 parts.push(self.wave18b_waterbend_cost_token(token)?);
             } else if token.starts_with("PayLife<")

@@ -136,7 +136,7 @@ fn cost_moves_library(part: &CostPart) -> bool {
         CostPart::Either(a, b) => {
             a.parts.iter().any(cost_moves_library) || b.parts.iter().any(cost_moves_library)
         }
-        CostPart::ExileTopOfLibrary(_) => true,
+        CostPart::ExileTopOfLibrary(_) | CostPart::Mill(_) => true,
     }
 }
 
@@ -202,6 +202,7 @@ const fn always_moves_library(effect: &Effect) -> bool {
             | Effect::ExileTopMayCast { .. }
             | Effect::ExileTopToPlay { .. }
             | Effect::ExileTopWithPermission { .. }
+            | Effect::ExileTopFaceDown { .. }
             | Effect::ExileWithPermission { .. }
             | Effect::GrantLinkedExilePermission { .. }
             | Effect::GrantRememberedExilePermission { .. }

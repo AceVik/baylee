@@ -88,6 +88,11 @@ pub(crate) fn forbidden(
 }
 
 /// Whether the search `res` asks of `searcher` can happen at all.
+///
+/// "May search ..., then shuffle" is an offer that a player who can't search
+/// can't take (CR 608.2d): it is not made, and nobody shuffles either.
+/// "Search ..., then shuffle" shuffles all the same (CR 101.3), which
+/// [`begin_search`] sees to. The rulings on Leonin Arbiter say both.
 pub(super) fn allowed(
     state: &GameState,
     res: &Resolution,
@@ -156,7 +161,11 @@ fn graveyard_matches(
         .collect()
 }
 
-fn inspected_cards(state: &GameState, library: PlayerId, searcher: PlayerId) -> Vec<ObjectId> {
+pub(super) fn inspected_cards(
+    state: &GameState,
+    library: PlayerId,
+    searcher: PlayerId,
+) -> Vec<ObjectId> {
     let library_cards = state.zones.list(ZoneLocation::Library(library));
     let limit = state
         .effects
@@ -810,6 +819,33 @@ pub(super) fn resume_consent(
         return Some(next_choice(state, res, since, pending));
     }
     Some(finish_choice(state, res, since))
+}
+
+/// Whether the search that `offer` begins with can be chosen ([`allowed`]);
+/// `None` when it begins with something else.
+pub(super) fn offer_possible(
+    state: &GameState,
+    res: &Resolution,
+    offer: &[Effect],
+) -> Option<bool> {
+    let you = res.controller;
+    let (library, searcher) = match offer.first()? {
+        Effect::SearchLibrary { .. }
+        | Effect::SearchLibraryBeforeShuffle { .. }
+        | Effect::SearchLibraryUpTo { .. }
+        | Effect::SearchLibraryEach { .. }
+        | Effect::SearchLibraryDistinctNames { .. } => (you, you),
+        Effect::SearchLibraryOf {
+            library,
+            owner_searches,
+            ..
+        } => {
+            let library = players_of(*library, state, you, res).first().copied()?;
+            (library, if *owner_searches { library } else { you })
+        }
+        _ => return None,
+    };
+    Some(allowed(state, res, library, searcher))
 }
 
 /// The opponent whose Opposition Agent takes `searcher`'s search of their

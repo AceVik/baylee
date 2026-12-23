@@ -938,6 +938,7 @@ fn effect_reads_expend_amount(effect: &baylee_cards_dsl::Effect) -> bool {
         | Effect::AddCounter { amount, .. }
         | Effect::PutCountersDivided { amount, .. }
         | Effect::PutCounterChoice { amount, .. }
+        | Effect::CountersInExile { amount, .. }
         | Effect::AddCounterSource { amount, .. }
         | Effect::CreateTokenN { amount, .. }
         | Effect::NextSpellThisTurnCostsLess(amount)
@@ -1780,6 +1781,7 @@ fn effects_match(
             | Effect::AddCounterSource { amount, .. }
             | Effect::PutCountersDivided { amount, .. }
             | Effect::PutCounterChoice { amount, .. }
+            | Effect::CountersInExile { amount, .. }
             | Effect::CreateTokenN { amount, .. }
             | Effect::CreateTokensFor { amount, .. }
             | Effect::Mill { amount, .. }
@@ -1841,6 +1843,11 @@ fn effects_match(
             | Effect::AddGlobalTempModifier { modifier, .. } => {
                 modifier_matches(modifier, cond_pred, amt_pred)
             }
+            Effect::PlayRemembered { grant, .. } => modifier_matches(
+                &baylee_cards_dsl::Modifier::ZonePlayGrant(*grant),
+                cond_pred,
+                amt_pred,
+            ),
             Effect::CreateEmblem { abilities } => abilities
                 .iter()
                 .any(|a| ability_matches(a, cond_pred, amt_pred)),
@@ -1918,7 +1925,13 @@ fn effects_match(
                 recipient_filter: filter,
                 ..
             } => filter_matches(filter, cond_pred, amt_pred, 0),
-            Effect::SearchLibraryDistinctNames { filter, count, .. } => {
+            Effect::SearchLibraryDistinctNames { filter, count, .. }
+            | Effect::PlayersSearch { filter, count, .. }
+            | Effect::EntersWith {
+                filter,
+                amount: count,
+                ..
+            } => {
                 filter_matches(filter, cond_pred, amt_pred, 0)
                     || amt_matches(count, cond_pred, amt_pred, 0)
             }
@@ -3159,6 +3172,14 @@ fn effects_read_fm(
                 filter_reads_fm(filter, filter_pred, 0)
                     || modifier_reads_fm(modifier, filter_pred, mod_pred)
             }
+            Effect::PlayRemembered { filter, grant, .. } => {
+                filter_reads_fm(filter, filter_pred, 0)
+                    || modifier_reads_fm(
+                        &baylee_cards_dsl::Modifier::ZonePlayGrant(*grant),
+                        filter_pred,
+                        mod_pred,
+                    )
+            }
             Effect::AddTempModifier {
                 target, modifier, ..
             } => {
@@ -3306,6 +3327,11 @@ fn effects_read_fm(
             | Effect::EventObjectDealsDamage { amount, target }
             | Effect::GrantorDealsDamage { amount, target }
             | Effect::PutCounterChoice { amount, target, .. }
+            | Effect::CountersInExile {
+                amount,
+                card: target,
+                ..
+            }
             | Effect::CreateTokenCopy { amount, target, .. }
             | Effect::CopySpellOrAbility { amount, target, .. } => {
                 amt_reads_fm(amount, filter_pred, 0) || target_spec_reads_fm(target, filter_pred)
@@ -3516,6 +3542,7 @@ fn effects_read_fm(
                 count: amount,
                 ..
             }
+            | Effect::EntersWith { filter, amount, .. }
             | Effect::DiscardRandomMatching {
                 filter,
                 count: amount,
@@ -3598,6 +3625,8 @@ fn effects_read_fm(
                 sources: filter, ..
             }
             | Effect::WishToHand { filter }
+            | Effect::WishFromOutside { filter, .. }
+            | Effect::RevealTwoFromOutside { filter }
             | Effect::DestroyEventThenMayReattach { to: filter }
             | Effect::DestroyWeakest { filter, .. }
             | Effect::TargetSourceLosesAbilities {
@@ -3737,6 +3766,7 @@ fn effects_read_fm(
             | Effect::ScryFor { amount, .. }
             | Effect::Mill { amount, .. }
             | Effect::AddCounter { amount, .. }
+            | Effect::CreateTokenCopyOfDeparted { amount, .. }
             | Effect::AddCountersUpTo { amount, .. }
             | Effect::CreateTokenThenCounters { amount, .. }
             | Effect::CreateTokenN { amount, .. }
@@ -3767,6 +3797,7 @@ fn effects_read_fm(
             | Effect::FlipCoins { count: amount, .. }
             | Effect::RollDice { count: amount, .. }
             | Effect::ExileTopWithPermission { count: amount, .. }
+            | Effect::ExileTopFaceDown { count: amount, .. }
             | Effect::ManifestTop { count: amount, .. }
             | Effect::Bolster(amount)
             | Effect::PlotTop { count: amount, .. }
@@ -3787,6 +3818,9 @@ fn effects_read_fm(
             | Effect::PreventDamageFromTargetingCausesThisTurn { target }
             | Effect::Exile { target }
             | Effect::ExileTargetsWithCounters { target, .. }
+            | Effect::GainSuspend { card: target }
+            | Effect::InsteadOfGraveyard { spell: target, .. }
+            | Effect::PutInLibrary { card: target, .. }
             | Effect::Blink { target, .. }
             | Effect::EventObjectDealsDamageEqualToPower { target }
             | Effect::RedirectNextFromChosenSource { target }

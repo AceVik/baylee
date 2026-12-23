@@ -11,6 +11,7 @@ use baylee_cards_dsl::{Duration, Filter, Layer, Modifier};
 use baylee_core::ids::{EffectId, ObjectId, PlayerId, SeatSet};
 
 mod grants;
+mod shared_uses;
 pub use grants::{GrantedAbility, granted_definition, sync_granted_activated};
 
 /// Which objects a continuous effect applies to.
@@ -457,6 +458,7 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::ActivatedAbilitiesCostLess { .. }
         | Modifier::FirstSpellEachTurnCostAdjust { .. }
         | Modifier::MustAttackPlayer(_)
+        | Modifier::MustAttackSeats(_)
         | Modifier::ModifyLifeGain { .. }
         | Modifier::PreventDamageRemovingCounters { .. }
         | Modifier::PreventDamageToAffectedIfAtMost(_)
@@ -587,6 +589,8 @@ pub struct EffectTable {
     counter_limit_kinds: Vec<baylee_cards_dsl::CounterKind>,
     /// Bumped on every add/remove — the projection cache key.
     pub generation: u64,
+    /// The grants that share their uses.
+    shared: Vec<shared_uses::SharedUses>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -1169,6 +1173,25 @@ impl EffectTable {
         self.parked.retain(|fx| !pred(fx));
         if self.effects.len() + self.parked.len() != before {
             self.generation += 1;
+            self.drop_ended_shares();
+        }
+    }
+
+    /// Ends what lasts "until this card is cast from exile".
+    pub(crate) fn end_with_cast_from_exile(&mut self, card: ObjectId) {
+        self.remove_where(|fx| {
+            fx.duration == Duration::UntilCastFromExile && fx.source == Some(card)
+        });
+    }
+
+    /// The card left exile without being cast, and what was to last until its
+    /// cast from there lasts for good.
+    pub(crate) fn outlive_exile(&mut self, card: ObjectId) {
+        for fx in self.effects.iter_mut().chain(&mut self.parked) {
+            if fx.duration == Duration::UntilCastFromExile && fx.source == Some(card) {
+                fx.duration = Duration::Indefinitely;
+                self.generation += 1;
+            }
         }
     }
 
@@ -1333,6 +1356,8 @@ impl EffectTable {
             generation,
             grants: _,
             rules: _,
+            // Hashed through `shared_uses`, while there is any.
+            shared: _,
         } = self;
         (effects, parked, *next_id, *generation)
     }
@@ -2830,6 +2855,7 @@ mod tests {
             Modifier::CantAttackUnlessGreaterPowerAttacks,
             Modifier::CantBlockUnlessGreaterPowerBlocks,
             Modifier::Rule(baylee_cards_dsl::StaticRule::NoLegendRule),
+            Modifier::MustAttackSeats(baylee_core::ids::SeatSet::new()),
         ]
     }
 
@@ -2868,7 +2894,7 @@ mod tests {
 
         assert_eq!(
             declared.len(),
-            341,
+            342,
             "read {} variants out of the declaration, which is not the enum",
             declared.len()
         );
@@ -3011,7 +3037,8 @@ mod tests {
         // OpponentsCantActivate restricts a player without changing the
         // source's characteristics or locking in a set of permanents.
         assert!(!locks_its_set(&Modifier::OpponentsCantActivate));
-        assert_eq!((locking, all.len() - locking), (94, 252));
+        // MustAttackSeats is a rule about attacking (+1 -> 253).
+        assert_eq!((locking, all.len() - locking), (94, 253));
     }
 
     /// An `ObjectId` alone is not an identity: an id is stable for a whole

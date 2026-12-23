@@ -17,6 +17,12 @@ pub enum PlayWindow {
     WhileExiled,
     /// Lasts for as long as the resolving source permanent's incarnation remains on the battlefield.
     WhileSourceOnBattlefield,
+    // lane zones
+    /// "For as long as you control" the resolving source permanent; ends for
+    /// good once you do not (CR 611.2b).
+    WhileYouControlSource,
+    /// Expires as the benefiting player's next end step begins.
+    UntilYourNextEndStep,
 }
 
 /// How mana may be spent to cast a spell under an exile permission (CR 609.4b, CR 118.14).
@@ -129,6 +135,28 @@ pub struct ExilePlay {
     /// Restrict casting by the prospective spell's types; disallow land plays.
     /// `None` permits both casting spells and playing lands.
     pub spell_types: Option<TypeSet>,
+}
+
+/// Where a spell's card goes instead of a graveyard, whenever and however it
+/// would be put there from the stack ([`super::Effect::InsteadOfGraveyard`]).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum SpellDetour {
+    /// "Exile it instead."
+    Exile,
+    /// "Put it on the bottom of its owner's library instead."
+    LibraryBottom,
+}
+
+/// A place in a library ([`super::Effect::PutInLibrary`]).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum LibraryPlace {
+    /// With this many cards above it: 0 is the top, 2 is "third from the
+    /// top". In a library with fewer cards it is the bottom.
+    Beneath(u8),
+    /// The bottom.
+    Bottom,
+    /// Anywhere: the owner shuffles the library afterwards.
+    Shuffled,
 }
 
 /// One named option in an [`super::Effect::Vote`] ballot (`CR 701.38`).

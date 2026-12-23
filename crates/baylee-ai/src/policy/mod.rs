@@ -4351,9 +4351,10 @@ fn mandatory_part_readable(
         baylee_cards_dsl::CostPart::Discard(_)
         | baylee_cards_dsl::CostPart::DiscardRandom
         | baylee_cards_dsl::CostPart::ExileFromHand(_) => hand(view).iter().any(|c| c.id != id),
-        baylee_cards_dsl::CostPart::ExileTopOfLibrary(n) => view
-            .seat(me)
-            .is_some_and(|s| s.library_count >= u32::from(*n)),
+        baylee_cards_dsl::CostPart::ExileTopOfLibrary(n) | baylee_cards_dsl::CostPart::Mill(n) => {
+            view.seat(me)
+                .is_some_and(|s| s.library_count >= u32::from(*n))
+        }
         baylee_cards_dsl::CostPart::PayEnergy(n) => view.seat(me).is_some_and(|s| s.energy >= *n),
         baylee_cards_dsl::CostPart::ExileFromGraveyard(filter) => {
             view.graveyards.get(usize::from(me.get())).is_some_and(|g| {

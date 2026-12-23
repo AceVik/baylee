@@ -906,6 +906,11 @@ pub struct GameState {
     /// Transient player currently exiling cards during a resolution, cost payment,
     /// or special action (`Filter::ExiledByYou`); always `None` at rest.
     pub(crate) active_exiler: Option<PlayerId>,
+    /// Journal entries of cards that came back during this resolution because
+    /// what had exiled them left the battlefield. Another effect moved them
+    /// (CR 610.3), so they are not among the cards moved "this way". Written
+    /// from rules revision 6 on, and empty once the resolution ends.
+    pub(crate) linked_returns: Vec<u64>,
     /// Cards a resolving discover (CR 701.57a) exiled and stopped at:
     /// `(the discovering player, the card, its version in exile)`.
     ///
@@ -1187,6 +1192,7 @@ impl GameState {
             resolution_remembered: _,
             resolution_remembered_players: _,
             active_exiler: _,
+            linked_returns,
             discovered,
             divided,
             synthetic_copies,
@@ -1331,6 +1337,7 @@ impl GameState {
             ("state.ltb_combat", format!("{ltb_combat:?}")),
             ("state.ceased", format!("{ceased:?}")),
             ("state.reflexive", format!("{reflexive:?}")),
+            ("state.linked_returns", format!("{linked_returns:?}")),
             ("state.discovered", format!("{discovered:?}")),
             ("state.divided", format!("{divided:?}")),
             ("state.synthetic_copies", format!("{synthetic_copies:?}")),

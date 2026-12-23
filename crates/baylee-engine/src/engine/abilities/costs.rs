@@ -1653,11 +1653,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         return false;
                     }
                 }
-                CostPart::ExileTopOfLibrary(_) => {
+                CostPart::ExileTopOfLibrary(_) | CostPart::Mill(_) => {
                     let needed: usize = parts
                         .iter()
                         .filter_map(|p| match p {
-                            CostPart::ExileTopOfLibrary(n) => Some(usize::from(*n)),
+                            CostPart::ExileTopOfLibrary(n) | CostPart::Mill(n) => {
+                                Some(usize::from(*n))
+                            }
                             _ => None,
                         })
                         .sum();
@@ -2252,6 +2254,15 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 CostPart::PayLife(n) => {
                     self.state.change_life(player, -i32::from(*n), Cause::Cost);
                 }
+                CostPart::Mill(n) => {
+                    let count = usize::from(*n);
+                    if self.state.zones.list(ZoneLocation::Library(player)).len() < count {
+                        return Err(EngineError::IllegalAction(
+                            "not enough cards in library to mill",
+                        ));
+                    }
+                    let _ = self.state.mill_top(player, count);
+                }
                 CostPart::ExileTopOfLibrary(n) => {
                     let count = usize::from(*n);
                     if self.state.zones.list(ZoneLocation::Library(player)).len() < count {
@@ -2620,6 +2631,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         work.graveyard_batch.finish_pending(&mut self.state);
         if let Some(before) = subject_before {
             self.note_mana_activation(before);
+            self.link_exiled_costs(before, subject_seq);
             paid.source_after_cost = crate::resolve::subjects::public_successor(
                 &self.state,
                 before,

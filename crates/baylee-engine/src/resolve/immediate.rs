@@ -559,7 +559,42 @@ pub(super) fn exec_immediate(
         Effect::ExileEventFromGraveyardWithCounters { .. }
         | Effect::ExileEventCardFromGraveyard
         | Effect::ExileTargetsWithCounters { .. }
+        | Effect::CountersInExile { .. }
+        | Effect::GainSuspend { .. }
         | Effect::RemoveCountersFromChosenExile { .. } => exile_counters::exec(state, res, op),
+        Effect::PutInLibrary {
+            card,
+            departed,
+            place,
+        } => library_place::exec(state, res, card, departed, place),
+        Effect::NameOf { card } => {
+            by_name::name_of(state, res, card);
+            None
+        }
+        Effect::ExileNamed {
+            whose,
+            most,
+            all,
+            from_hand,
+        } => by_name::search(state, res, whose, most, all, from_hand),
+        Effect::RevealTwoFromOutside { filter } => outside::ask_for_two(state, res, filter, None),
+        Effect::LinkRemembered => {
+            exiled_with::link_remembered(state, res);
+            None
+        }
+        Effect::HoldRemembered(from) => {
+            exiled_with::hold_remembered(state, res, from);
+            None
+        }
+        Effect::WishFromOutside {
+            filter,
+            may,
+            reveal,
+        } => outside::ask(state, res, filter, may, reveal),
+        Effect::InsteadOfGraveyard { spell, to } => {
+            spell_detour::exec(state, res, spell, to);
+            None
+        }
         Effect::Exile { .. }
         | Effect::Blink { .. }
         | Effect::ReturnToHand { .. }
@@ -770,6 +805,7 @@ pub(super) fn exec_immediate(
         | Effect::CreateToken { .. }
         | Effect::Incubate { .. }
         | Effect::CreateTokenCopy { .. }
+        | Effect::CreateTokenCopyOfDeparted { .. }
         | Effect::ChooseAndCreateTokenCopy { .. }
         | Effect::CreateTokenFromLinked { .. }
         | Effect::CreateTokenSized { .. } => tokens::exec(state, res, op),
@@ -1484,18 +1520,28 @@ pub(super) fn exec_immediate(
         Effect::PickEach { from, picks, rest } => {
             super::pick_each::start(state, res, from, picks, rest, op)
         }
-        Effect::AskPlayers { players, hand } => {
-            super::ask_players::start(state, res, players, hand)
+        Effect::AskPlayers { players, needs } => {
+            super::ask_players::start(state, res, players, needs)
         }
         Effect::PlayersSearch {
             players,
             filter,
             count,
             find,
+            shuffle,
         } => {
             let count = u8::try_from(amount2(&count, state, you, res)).unwrap_or(u8::MAX);
             let players = players_of(players, state, you, res);
-            super::search_group::begin_for(state, res, players, filter, count, find)
+            super::search_group::begin_for(state, res, players, filter, count, find, shuffle)
+        }
+        Effect::PlayRemembered {
+            filter,
+            grant,
+            duration,
+            limit,
+        } => {
+            super::play_remembered::exec(state, res, filter, grant, duration, limit);
+            None
         }
         Effect::PlayerScries { player, amount } => {
             let player = players_of(player, state, you, res).first().copied()?;
@@ -2556,6 +2602,17 @@ pub(super) fn exec_immediate(
             None
         }
         Effect::ModifyTargets { modifier, duration } => {
+            // A card that is not in exile is never cast from there.
+            let duration = if duration == baylee_cards_dsl::Duration::UntilCastFromExile
+                && !subjects::source(state, res)
+                    .filter(|source| subjects::is_current(state, *source))
+                    .and_then(|source| state.object(source.object))
+                    .is_some_and(|source| source.zone == crate::zone::Zone::Exile)
+            {
+                baylee_cards_dsl::Duration::Indefinitely
+            } else {
+                duration
+            };
             if !super::continuous_subjects::source_duration_starts(state, res, duration) {
                 return None;
             }
@@ -3614,7 +3671,12 @@ pub(super) fn exec_immediate(
             who,
             ref count,
             permission,
-        } => permissions::exile_top_with_permission(state, res, who, count, permission),
+        } => permissions::exile_top_with_permission(state, res, who, count, permission, false),
+        Effect::ExileTopFaceDown {
+            who,
+            ref count,
+            permission,
+        } => permissions::exile_top_with_permission(state, res, who, count, permission, true),
         Effect::ExileWithPermission {
             target,
             until,
@@ -4762,6 +4824,40 @@ pub(super) fn exec_immediate(
         }
         Effect::CaptureAffected { first, then } => {
             super::remembered::exec_capture_affected(state, res, first, then, op)
+        }
+        // The same instruction with nothing left to carry out closes it.
+        Effect::EntersWith { effects: &[], .. } => {
+            state.entries.close_counters(res.on_stack);
+            None
+        }
+        Effect::EntersWith {
+            filter,
+            kind,
+            amount,
+            effects,
+        } => {
+            let count = u16::try_from(amount2(&amount, state, you, res)).unwrap_or(u16::MAX);
+            let mut body = flatten(effects);
+            if count > 0 {
+                state
+                    .entries
+                    .open_counters(crate::entry::scoped::EntersWith {
+                        on_stack: res.on_stack,
+                        controller: you,
+                        filter,
+                        kind,
+                        count,
+                    });
+                body.push(Effect::EntersWith {
+                    filter,
+                    kind,
+                    amount,
+                    effects: &[],
+                });
+            }
+            let next = res.pc + 1;
+            res.effects.splice(next..next, body);
+            None
         }
         Effect::ForEachRemembered { filter, effects } => {
             super::remembered::exec_for_each_remembered(state, res, filter, effects, op)
