@@ -14,10 +14,11 @@ remaining" claim was incorrect. This complete inventory supersedes those counts.
 
 ## The second bundle of the reader lanes — 2026-12-23
 
-- **277 cards enter as `Generated`**, read by the lanes for zones, statics,
-  values and tools. A review compared each definition with its Oracle text
-  clause by clause, and `xtask oracle-check` asked once more for every printed
-  word no part of a definition answers.
+- **277 cards enter**, read by the lanes for zones, statics, values and tools,
+  four of them `Implemented` with their tests of the day before. A review
+  compared each definition with its Oracle text clause by clause, and `xtask
+  oracle-check` asked once more for every printed word no part of a definition
+  answers.
 - **26 cards that read in full are held back** by the reviews and by that
   check, with their cause (`docs/generated-held-back.md`). Disembowel, Molder,
   Repeal and Reroute, held back the day before, are in: the client previews
@@ -27,6 +28,7 @@ remaining" claim was incorrect. This complete inventory supersedes those counts.
 - Cards that one instruction moves enter together from rules revision 6, all
   of a zone and several targets alike. Eleven of the new cards and Michelangelo,
   Improviser needed it.
+- The reader takes 28,377 of 34,484 scripts in full, 28,027 before.
 - `xtask validate`: 28,228 of 28,642 cards finished, 2,751 of them hand-owned
   and 25,477 machine-owned; 414 stubs.
 - 38 more precons are offered (439), six more of them in training.
