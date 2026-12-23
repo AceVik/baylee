@@ -370,10 +370,10 @@ impl Client {
                         self.statics.as_ref().map_or(&[][..], |s| &s.seats),
                         baylee_client::cardart::registry(),
                     ));
-                    // Twenty seconds a view: the stingers' grace is over with the
-                    // first one, however short the game is.
+                    // Ten seconds a view: the stingers' grace is over after the
+                    // second one, however short the game is.
                     let request =
-                        music::direct(music::Place::Table, Some(&v), None, &mut self.heard, 20.0);
+                        music::direct(music::Place::Table, Some(&v), None, &mut self.heard, 10.0);
                     self.music.push(request);
                     self.view = Some(*v);
                 }
@@ -1315,7 +1315,11 @@ fn a_whole_game_can_be_won_through_the_clients_combat_path() {
 /// fetched.
 #[test]
 fn the_music_follows_a_house_game_offline() {
-    let (client, _) = run(&combat_preset(9), 4_000, Fight::Always);
+    // The squad is worth twenty: at thirty life the first attack decides
+    // nothing, and the next turn everything.
+    let mut preset = combat_preset(9);
+    preset.seats[1].starting_life = Some(30);
+    let (client, _) = run(&preset, 4_000, Fight::Always);
     let Some(Pending::GameOver(result)) = &client.pending else {
         panic!("the game never ended: {:?}", client.pending);
     };
