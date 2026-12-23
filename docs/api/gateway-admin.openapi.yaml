@@ -2996,7 +2996,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
         "413":
-          description: The body is over 16 KiB
+          description: The body is over 260 KiB
         "429":
           description: >-
             Ten wrong tokens in five minutes, or 600 requests in a minute; the right token

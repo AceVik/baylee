@@ -73,7 +73,8 @@ const MAX_FAILURES: usize = 10;
 /// fifteen seconds asks four times a minute per open page.
 const MAX_REQUESTS: usize = 600;
 
-/// The largest body a console request may carry.
+/// The largest body a console request may carry; publishing terms of use
+/// alone has a larger one of its own (`termsadmin.rs`).
 const MAX_BODY_BYTES: usize = 16 * 1024;
 
 /// The limiter's one key: the listener is loopback only, so there is no

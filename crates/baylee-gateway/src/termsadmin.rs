@@ -7,20 +7,36 @@
 
 use axum::Router;
 use axum::body::Bytes;
-use axum::extract::State;
+use axum::extract::{DefaultBodyLimit, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Json, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use serde::{Deserialize, Serialize};
 
 use crate::admin::{Actor, Admin, Refusal, iso};
-use crate::terms::Terms;
+use crate::terms::{MAX_TERMS_BYTES, Terms};
 use crate::{err, err_saying};
 
+/// The largest body `POST /admin/terms` may carry, 260 KiB where every other
+/// console request has 16: two texts at [`MAX_TERMS_BYTES`], which JSON at
+/// most doubles (a quote, a backslash and a newline take two bytes each, and
+/// every other control character is refused), and 4 KiB for what stands
+/// around them.
+const MAX_PUBLISH_BYTES: usize = 2 * 2 * MAX_TERMS_BYTES + 4 * 1024;
+
 /// The console's routes for the terms of use.
+///
+/// The larger limit belongs to the one method that needs it. It is reached
+/// only behind the console's guard, which reads the head alone: whoever is
+/// not an admin is refused before a byte of the body is read.
 pub(crate) fn console_routes() -> Router<Admin> {
     Router::new()
-        .route("/admin/terms", get(current).post(publish))
+        .route(
+            "/admin/terms",
+            post(publish)
+                .layer(DefaultBodyLimit::max(MAX_PUBLISH_BYTES))
+                .get(current),
+        )
         .route("/admin/terms/versions", get(versions))
 }
 
@@ -175,7 +191,7 @@ struct PublishBody {
 /// @return 401: `$ErrorBody` "The bearer token is neither `BAYLEE_ADMIN_TOKEN` nor a live Central admin session"
 /// @return 403: `$ErrorBody` "A browser's request (`Origin`, `Sec-Fetch-Site` or `Sec-Fetch-Mode`) or a `Host` that is not this machine, refused before the token is read"
 /// @return 409: `$ErrorBody` "The version was published before, or is the one in force"
-/// @return 413: "The body is over 16 KiB"
+/// @return 413: "The body is over 260 KiB"
 /// @return 429: `$ErrorBody` "Ten wrong tokens in five minutes, or 600 requests in a minute; the right token is refused too until the window passes"
 /// @return-header 429 Retry-After: u64 "Seconds to wait: 300"
 /// @return 503: `$ErrorBody` "The gateway's database is unavailable"

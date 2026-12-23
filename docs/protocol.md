@@ -4652,7 +4652,10 @@ the port, written before `BAYLEE_PORT_FILE`, for tests with
    (1–64 of `A–Z a–z 0–9 . - _`, the feedback service's rule for an admin's
    name); without one, `400`.
 
-Every answer is `Cache-Control: no-store`. Bodies are at most 16 KiB.
+Every answer is `Cache-Control: no-store`. Bodies are at most 16 KiB; only
+`POST /admin/terms` takes 260 KiB, two texts at their limit of 64 KiB however
+JSON escapes them. The guard above reads the head alone, so a request it
+refuses is answered before its body is read.
 
 | route | answer |
 | --- | --- |
