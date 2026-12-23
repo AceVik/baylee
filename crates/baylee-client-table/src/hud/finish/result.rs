@@ -5,6 +5,7 @@ use super::{
     tf_bold,
 };
 use crate::challenge_art::Scene;
+use baylee_client_core::aiplayers::AiKind;
 use baylee_client_core::interaction::outcome;
 use baylee_engine::win::GameResult;
 use baylee_view::SeatIdentity;
@@ -305,7 +306,8 @@ pub(super) fn roster(
             continue;
         };
         let won = outcome(&result, seat.player, seat.team).won() == Some(true);
-        let card = player(commands, fonts, lang, seat, data, won);
+        let ai = duel.ai_mark(seat.player);
+        let card = player(commands, fonts, lang, seat, ai, data, won);
         commands.entity(summary).add_child(card);
         commands.queue(move |world: &mut World| super::capture_colours(world, card));
     }
@@ -315,12 +317,13 @@ fn player_heading(
     commands: &mut Commands,
     fonts: &UiFonts,
     seat: &SeatIdentity,
+    ai: Option<AiKind>,
     won: bool,
 ) -> (Entity, Entity) {
     let name = seat.display_name.as_str();
-    let model = glyph::model_seat(name);
+    let model = ai == Some(AiKind::Model);
     let shown = glyph::mcp_roster_profile(name).map_or_else(|| name.to_owned(), |(_, n)| n);
-    let handle = (!seat.is_ai && !seat.guest).then_some(name);
+    let handle = (ai.is_none() && !seat.guest).then_some(name);
     #[cfg(not(target_arch = "wasm32"))]
     let handle = handle.filter(|s| crate::shellkit::avatar::valid_handle(s));
     let portrait = crate::rank_art::table::portrait_socket(
@@ -330,11 +333,7 @@ fn player_heading(
         handle,
         39.0,
         false,
-        if seat.is_ai {
-            glyph::AI_OTHER
-        } else {
-            glyph::PERSON
-        },
+        ai.map_or(glyph::PERSON, crate::aibadge::glyph),
     );
     commands
         .entity(portrait)
@@ -471,10 +470,11 @@ fn player(
     fonts: &UiFonts,
     lang: Lang,
     seat: &SeatIdentity,
+    ai: Option<AiKind>,
     data: &baylee_view::SeatView,
     won: bool,
 ) -> Entity {
-    let (portrait, label) = player_heading(commands, fonts, seat, won);
+    let (portrait, label) = player_heading(commands, fonts, seat, ai, won);
     let stats = stat_line(commands, fonts, lang, data);
     let body = commands
         .spawn((
@@ -595,6 +595,7 @@ mod tests {
                     serif_italic: Handle::default(),
                     icons: Handle::default(),
                     mana: Handle::default(),
+                    signs: Handle::default(),
                 },
                 Lang::En,
                 data,

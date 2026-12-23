@@ -661,6 +661,17 @@ impl Plugin for DuelPlugin {
                     .after(bevy::text::load_font_assets_into_font_collection)
                     .before(bevy::text::detect_text_needs_rerender),
             )
+            .add_systems(
+                PostUpdate,
+                baylee_client_kit::fonts::dress_signs.before(bevy::ui::UiSystems::Prepare),
+            )
+            // The roster's words follow what the host said of it this frame.
+            .add_systems(
+                Update,
+                crate::participant_names::tell_the_names
+                    .after(DuelSet::Sync)
+                    .before(DuelSet::Present),
+            )
             // The one door between a symbol's glyph and its fallback letters,
             // before UI and text layout so nothing flashes the other form.
             .add_systems(

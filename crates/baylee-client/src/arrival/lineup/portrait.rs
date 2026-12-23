@@ -1,5 +1,6 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
+use baylee_client_kit::fonts::mark_size;
 
 /// Only painted badges have a silhouette to illuminate. The procedural
 /// unranked glow is a white hotspot behind the small fallback glyphs.
@@ -164,7 +165,7 @@ pub(super) fn spawn_portrait(
             .with_children(|disc| {
                 disc.spawn((
                     Text::new(crate::aibadge::glyph(kind).to_string()),
-                    icon_tf(fonts, size * 0.40),
+                    icon_tf(fonts, mark_size(crate::aibadge::glyph(kind), size, 0.40)),
                     TextColor(tint),
                     Pickable::IGNORE,
                 ));

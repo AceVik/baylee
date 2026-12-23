@@ -12,6 +12,7 @@ fn fonts() -> UiFonts {
         serif: default(),
         serif_italic: default(),
         icons: default(),
+        signs: default(),
         mana: default(),
     }
 }

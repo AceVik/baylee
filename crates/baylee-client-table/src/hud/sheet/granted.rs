@@ -129,7 +129,7 @@ fn recipient(
             view: duel.view.as_ref(),
             texts: Some(faces),
         },
-        duel.display_statics(),
+        duel.told_statics(),
     );
     Some(Phrase::GrantedRecipient.fill(lang, &[&label]))
 }
@@ -484,6 +484,7 @@ mod tests {
                 serif_italic: Handle::default(),
                 icons: Handle::default(),
                 mana: Handle::default(),
+                signs: Handle::default(),
             })
             .init_resource::<crate::cardtext::CardTexts>()
             .init_resource::<crate::settings::ClientSettings>()

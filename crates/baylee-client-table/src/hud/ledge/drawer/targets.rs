@@ -25,11 +25,7 @@ pub(super) fn target_filters(duel: &Duel, lang: Lang) -> Vec<crate::choices::Cho
     let row = |player, label| {
         crate::choices::ChoiceOption::text(targeting::filter_index(player), label)
             .marked(
-                if player.is_some() {
-                    glyph::PERSON
-                } else {
-                    glyph::FRIENDS
-                },
+                player.map_or(glyph::FRIENDS, |player| duel.figure(player)),
                 None,
             )
             .chosen(duel.target_filter == player)
@@ -247,7 +243,7 @@ pub(super) fn target_reading(
     let say = |lines: &mut Vec<Line>, text: String| lines.push(line(text, palette::DOCK_INK));
     // Under a sheet's head the source and its sentence are the head's.
     if !headed {
-        for line in crate::choices::target_question(i, view, lang, texts, duel.display_statics()) {
+        for line in crate::choices::target_question(i, view, lang, texts, duel.told_statics()) {
             say(lines, line);
         }
     }
@@ -372,7 +368,7 @@ pub(super) fn target_reading(
             use baylee_core::types::TypeSet;
             let target = offer.target;
             let icon = match target {
-                Target::Player(_) => glyph::PERSON,
+                Target::Player(player) => duel.figure(player),
                 Target::Object(id) => view.object(id).map_or(glyph::BULLSEYE, |object| {
                     if object.types.contains(TypeSet::PLANESWALKER) {
                         glyph::CROWN

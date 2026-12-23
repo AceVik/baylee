@@ -51,6 +51,7 @@ pub fn layout_app() -> (App, UiFonts) {
         serif_italic: load("Faustina-Italic.ttf"),
         icons: load("fa-solid-900.ttf"),
         mana: load("mana.ttf"),
+        signs: load("BayleeSigns.ttf"),
     };
     (app, fonts)
 }

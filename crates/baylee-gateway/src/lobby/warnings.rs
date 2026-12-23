@@ -359,6 +359,10 @@ impl Lobby {
 /// table that changes again meanwhile is asked again, a few times: the next
 /// hand-over and the start of a game ask anyway.
 pub(crate) async fn catch_up(state: Shared) {
+    // One at a time: whoever leaves and joins in a hurry asks for many, and
+    // the first does the work of all.
+    static ONE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _one = ONE.lock().await;
     let open = |game: &LobbyGame| game.judged == Judged::No;
     if !state.lobby.lock().games.values().any(open) {
         return;
@@ -445,8 +449,10 @@ impl LobbyGame {
         let giant = self.setup.two_headed_giant;
         let sixty = self.setup.starting_life == 60;
         // Whoever changes something between a hand-over and [`catch_up`]
-        // does not work it out under the lock instead.
-        let unjudged = self.judged == Judged::No;
+        // does not work it out under the lock instead: what is known is
+        // shown, and of the rest only the deck just chosen is asked, so it
+        // has its warning even where no [`catch_up`] came through.
+        let unjudged = (self.judged == Judged::No).then(|| self.terms());
         for seat in &mut self.seats {
             seat.resolve();
             let confirmed = confirmed == Some(seat.seat);
@@ -457,7 +463,10 @@ impl LobbyGame {
                 if confirmed {
                     review.confirmed = Some((format.to_owned(), giant));
                 }
-                if unjudged {
+                if let Some(terms) = &unjudged
+                    && !confirmed
+                    && !review.deck.knows(terms, declared, facts)
+                {
                     return;
                 }
                 review.check(format, facts);

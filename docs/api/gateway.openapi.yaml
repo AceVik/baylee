@@ -13994,7 +13994,7 @@ components:
           description: The seat's number.
         who:
           type: string
-          description: "Who sat there, to the asking account: `you`, `player`, `former` (a player whose account is gone), `house` (the house AI) or `model` (a seat bridge)."
+          description: "Who sat there, to the asking account: `you`, `player`, `former` (a player whose account is gone), `house` (the house AI) or `model` (a seat bridge, or an AI's own account at a ranked table)."
           enum:
           - you
           - player
@@ -14003,7 +14003,7 @@ components:
           - model
         name:
           type: string
-          description: "What the seat is called: a player's handle (`Name#tag`), `House AI`, `Language model` or `Former player`."
+          description: "What the seat is called: a player's or an AI account's handle (`Name#tag`), `House AI`, `Language model` or `Former player`."
         colours:
           type: string
           description: >-

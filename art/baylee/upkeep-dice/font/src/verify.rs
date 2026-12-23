@@ -1,4 +1,4 @@
-use crate::{ASCENT, EM, FIRST, NAMES, Result, TILE};
+use crate::{ASCENT, EM, Face, Result, TILE};
 use resvg::{
     tiny_skia::{Pixmap, Transform},
     usvg::Tree,
@@ -11,7 +11,7 @@ use swash::{
 
 /// Compare all alpha values at the same origin and baseline used by the game.
 /// A shifted glyph, inverted winding or a lost hole must fail before writing.
-pub fn compare(bytes: &[u8], svg: &Tree) -> Result<()> {
+pub fn compare(face: &Face, bytes: &[u8], svg: &Tree) -> Result<()> {
     let mut reference = Pixmap::new(2048, 1024).unwrap();
     resvg::render(svg, Transform::identity(), &mut reference.as_mut());
     let font = FontRef::from_index(bytes, 0).ok_or("invalid font")?;
@@ -19,8 +19,8 @@ pub fn compare(bytes: &[u8], svg: &Tree) -> Result<()> {
     let mut scaler = context.builder(font).size(TILE as f32).hint(false).build();
     let metrics = font.glyph_metrics(&[]);
     let mut render = Render::new(&[Source::Outline]);
-    for (i, name) in NAMES.iter().enumerate() {
-        let glyph = font.charmap().map(FIRST + i as u16);
+    for (i, name) in face.names.iter().enumerate() {
+        let glyph = font.charmap().map(face.first + i as u16);
         assert_eq!(metrics.advance_width(glyph), f32::from(EM));
         let mask = render
             .format(Format::Alpha)

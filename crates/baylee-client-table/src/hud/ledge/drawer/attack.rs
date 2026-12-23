@@ -95,8 +95,8 @@ pub(super) fn reading(
             Phrase::AttackAim.fill(lang, &[&name, &count.to_string()]),
         )
         .marked(
-            if matches!(d, Defender::Player(_)) {
-                glyph::PERSON
+            if let Defender::Player(player) = d {
+                duel.figure(player)
             } else {
                 icon
             },

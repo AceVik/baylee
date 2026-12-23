@@ -10,7 +10,7 @@
 /// Typed out a second time on purpose. The point is to hold the loader's
 /// strings against the directory, and a list built from the loader could
 /// only ever agree with it.
-const SHIPPED: [&str; 14] = [
+const SHIPPED: [&str; 15] = [
     "AlegreyaSans-Regular.ttf",
     "AlegreyaSans-Medium.ttf",
     "AlegreyaSans-Bold.ttf",
@@ -19,6 +19,7 @@ const SHIPPED: [&str; 14] = [
     "Faustina.ttf",
     "Faustina-Italic.ttf",
     "fa-solid-900.ttf",
+    "BayleeSigns.ttf",
     "NotoSans-picker-han.ttf",
     "NotoSans-picker-hangul.ttf",
     "NotoSans-ja.ttf",
@@ -293,7 +294,6 @@ fn every_mark_the_overlay_names_is_in_the_icon_face() {
         ("INFINITY", glyph::INFINITY),
         ("COMMANDER_DAMAGE", glyph::COMMANDER_DAMAGE),
         ("HOUSE", glyph::HOUSE),
-        ("AI_MODEL", glyph::AI_MODEL),
         ("AI_NET", glyph::AI_NET),
         ("AI_OTHER", glyph::AI_OTHER),
         ("PERSON", glyph::PERSON),
@@ -320,6 +320,11 @@ fn every_mark_the_overlay_names_is_in_the_icon_face() {
             mark as u32
         );
     }
+
+    // Ours is in our own face, and in no other: the icons' never draws it.
+    let signs = std::fs::read(path("BayleeSigns.ttf")).expect("our signs");
+    assert!(glyph(&signs, glyph::AI_MODEL as u32) > 0);
+    assert_eq!(glyph(&face, glyph::AI_MODEL as u32), 0);
 
     // The three view marks have to differ from one another as well as
     // exist: they are one control with three answers, and two segments

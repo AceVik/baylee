@@ -393,7 +393,13 @@ fn choices(
     let lang = kit.lang();
     let panel = super::panel(c, parent, kit, tokens::ACCENT);
     let line = parts::row(c, kit, true);
-    let label = parts::glyph_line(c, kit, '\u{f007}', &name(game, kit, p.from), tokens::ACCENT);
+    let label = parts::glyph_line(
+        c,
+        kit,
+        super::seat::figure(source),
+        &name(game, kit, p.from),
+        tokens::ACCENT,
+    );
     let width = kit.m.px(210.);
     c.entity(label).entry::<Node>().and_modify(move |mut n| {
         n.width = width;

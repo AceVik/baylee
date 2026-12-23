@@ -134,7 +134,7 @@ pub(super) fn draw(
                 s.seat + 1,
                 Phrase::RoomPlayerDetails.text(lang)
             ),
-            '\u{f007}',
+            super::seat::figure(s),
         )
     } else if let Some(editor) = &state.room_target
         && editor.current(state)

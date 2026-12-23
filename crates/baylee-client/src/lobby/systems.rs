@@ -1054,12 +1054,13 @@ pub(super) fn leave_clicks(
     parents: Query<&ChildOf>,
     mut state: ResMut<LobbyState>,
     mut closes: crate::arrival::return_trip::Exit,
-    host: Option<Res<InstalledHost>>,
+    (host, duel): (Option<Res<InstalledHost>>, Option<Res<crate::Duel>>),
     mailbox: Res<Mailbox>,
 ) {
     for click in pointer.read() {
         if let Some(way) = in_lineage(click.entity, &presses, &parents) {
-            take_the_way_out(*way, &mut state, &mut closes, host.as_deref(), &mailbox);
+            let table = (host.as_deref(), duel.as_deref());
+            take_the_way_out(*way, &mut state, &mut closes, table, &mailbox);
         }
     }
 }
@@ -1089,7 +1090,7 @@ pub(super) fn leave_keys(
     mut state: ResMut<LobbyState>,
     mut closes: crate::arrival::return_trip::Exit,
     outside: Option<Res<crate::outside::OuterKeys>>,
-    host: Option<Res<InstalledHost>>,
+    (host, duel): (Option<Res<InstalledHost>>, Option<Res<crate::Duel>>),
     mailbox: Res<Mailbox>,
 ) {
     use baylee_client_core::prefs::Action;
@@ -1123,7 +1124,8 @@ pub(super) fn leave_keys(
     } else {
         return;
     };
-    take_the_way_out(way, &mut state, &mut closes, host.as_deref(), &mailbox);
+    let table = (host.as_deref(), duel.as_deref());
+    take_the_way_out(way, &mut state, &mut closes, table, &mailbox);
 }
 
 /// Takes one of the end screen's exits, whatever asked for it.
@@ -1136,7 +1138,7 @@ fn take_the_way_out(
     way: Press,
     state: &mut LobbyState,
     closes: &mut crate::arrival::return_trip::Exit,
-    host: Option<&InstalledHost>,
+    (host, duel): (Option<&InstalledHost>, Option<&crate::Duel>),
     mailbox: &Mailbox,
 ) {
     if closes.blocked() {
@@ -1151,7 +1153,8 @@ fn take_the_way_out(
             return;
         }
         Press::End(end @ (EndPress::Replay | EndPress::WatchAgain | EndPress::WatchFrom)) => {
-            super::replays::from_the_end(end, state, host);
+            let ai_seats = duel.map(crate::Duel::ai_accounts).unwrap_or_default();
+            super::replays::from_the_end(end, state, host, &ai_seats);
         }
         Press::End(EndPress::PlayAgain) => {
             let played = match state.lobby.screen() {

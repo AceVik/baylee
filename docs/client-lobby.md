@@ -164,13 +164,14 @@ An unnamed account stays anonymous in the profile.
 ### AI players
 
 AI players (`docs/proposals/ai-players.md`) are full players with their own
-names (an administrator names each account, such as `KI-Haus-Expert#6699`),
-profiles and ratings, and they are always labelled. So an AI is named exactly
-as a person is, handle and portrait included, and one badge component
-(`aibadge`) stands beside the name on the same line, never in its place: the
-kind's mark from the shipped icon face (the robot for a house level, a speech
-bubble for a language model, linked circles for Baylee AI, a chip for a kind
-this build does not know) and the label Central relays, cleaned of hidden
+names (an administrator names each account; since 0.5.0 the name says nothing
+of an AI), profiles and ratings, and they are always labelled. So an AI is
+named exactly as a person is, but every disc of its handle wears its kind's
+figure and neither letters nor a picture (`Portraits::wear_figure`, from the
+profile), and one badge component (`aibadge`) stands beside the name on the same line, never in its place: the
+kind's mark (the robot for a house level, our own spark for a language model
+(`art/baylee/ai-mark`), linked circles for Baylee AI, a chip for a kind this
+build does not know) and the label Central relays, cleaned of hidden
 characters and capped at 40 characters (`client_core::aiplayers::label`), in
 a compact chip of the kind's ink, read aloud as "AI player: label (kind)" with
 a hint that says it plays from its own view and, for a language model, that

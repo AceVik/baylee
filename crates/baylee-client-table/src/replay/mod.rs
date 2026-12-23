@@ -42,7 +42,7 @@ pub mod local {
 }
 mod rewind;
 #[cfg(test)]
-mod status_tests;
+pub(crate) mod status_tests;
 #[cfg(test)]
 mod tests;
 
@@ -91,6 +91,8 @@ pub struct Origin {
     /// REPLAY-DESIGN §18): seen from such a seat its hidden cards stay
     /// hidden, and the bar says so. Local records hold every hand whole.
     pub unshared: Vec<PlayerId>,
+    /// The seats the gateway recorded as an AI's own account.
+    pub ai_seats: Vec<PlayerId>,
 }
 
 impl Default for Origin {
@@ -100,6 +102,7 @@ impl Default for Origin {
             started: None,
             viewer: PlayerId::new(0),
             unshared: Vec::new(),
+            ai_seats: Vec::new(),
         }
     }
 }

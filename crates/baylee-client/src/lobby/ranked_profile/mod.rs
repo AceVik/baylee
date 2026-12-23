@@ -2,7 +2,7 @@
 use super::{LobbyState, central};
 use crate::DuelPhase;
 use crate::rank_art::RankArt;
-use crate::shellkit::avatar::Avatar;
+use crate::shellkit::avatar::{Avatar, Portraits};
 use crate::shellkit::focus::{Activated, Stop, TabOrder};
 use crate::ui_button::Clicks;
 use baylee_account::ranked::{Format, Id, Request, Standing, Track};
@@ -381,7 +381,7 @@ pub(super) fn install(app: &mut App) {
         })
         .add_systems(
             PostUpdate,
-            (wear_frames, compact_ranks, ribbon::refresh)
+            (wear_figures, wear_frames, compact_ranks, ribbon::refresh)
                 .before(crate::rank_art::Dress)
                 .before(bevy::ui::UiSystems::Prepare),
         );
@@ -817,6 +817,23 @@ type FramedDiscs<'w, 's> = Query<
         Without<crate::rank_art::table::TablePortrait>,
     ),
 >;
+
+/// An account whose profile says an AI plays it wears that AI's figure in
+/// every disc, a chat's and a list's too, which know the handle alone.
+fn wear_figures(book: Res<Book>, mut seen: Local<u64>, mut portraits: ResMut<Portraits>) {
+    if *seen == book.revision {
+        return;
+    }
+    *seen = book.revision;
+    for (handle, entry) in &book.known {
+        let ai = entry.profile.as_ref().and_then(|p| p.ai.as_ref());
+        if let Some(kind) = ai.map(|badge| badge.kind)
+            && portraits.is_ai(handle) != Some(kind)
+        {
+            portraits.wear_figure(handle, kind);
+        }
+    }
+}
 
 fn wear_frames(
     mut commands: Commands,

@@ -1295,6 +1295,7 @@ mod tests {
                 serif_italic: Handle::default(),
                 icons: Handle::default(),
                 mana: Handle::default(),
+                signs: Handle::default(),
             })
             .insert_resource(Hovered {
                 card: Some(card),

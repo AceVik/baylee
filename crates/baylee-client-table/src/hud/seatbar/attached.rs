@@ -785,7 +785,7 @@ pub(super) fn spawn(
     statics: Option<&GameStatic>,
     seat: &SeatView,
     role: baylee_client_core::board::SeatRole,
-    ai: Option<&baylee_client_core::aiplayers::AiBadge>,
+    ai: Option<crate::participant_names::AiSign<'_>>,
     compact: bool,
     orders: &PhaseOrders,
     fonts: &UiFonts,
@@ -1062,16 +1062,10 @@ fn plate_hint(
     plate: &SeatPlate,
     lang: Lang,
     called: &str,
-    ai: Option<&baylee_client_core::aiplayers::AiBadge>,
+    ai: Option<crate::participant_names::AiSign<'_>>,
 ) -> String {
-    let words = plate.describe(lang, called);
-    match ai {
-        Some(badge) => format!(
-            "{words}\n{}",
-            baylee_client_core::aiplayers::spoken(badge, lang)
-        ),
-        None => words,
-    }
+    let words = |name: &str| plate.describe(lang, name);
+    ai.map_or_else(|| words(called), |ai| ai.hint(called, lang, words))
 }
 
 /// The mirrored plate with an optional row of floating mana.
@@ -1085,7 +1079,7 @@ fn spawn_identity(
     statics: Option<&GameStatic>,
     seat: &SeatView,
     role: baylee_client_core::board::SeatRole,
-    ai: Option<&baylee_client_core::aiplayers::AiBadge>,
+    ai: Option<crate::participant_names::AiSign<'_>>,
     fonts: &UiFonts,
     compact: bool,
 ) {
@@ -1094,9 +1088,7 @@ fn spawn_identity(
     };
     let size = PLATE_SIZE;
     let called = super::called(lang, reader, statics, seat.player, role);
-    let called = ai.map_or(called.as_str(), |_| {
-        baylee_client_core::aiplayers::display_name(&called)
-    });
+    let called = called.as_str();
     let identity = frame(commands, root, seat.player, Panel::Identity);
     commands.entity(identity).insert((
         PlateTab {
@@ -1141,14 +1133,12 @@ fn spawn_identity(
         commands,
         fonts,
         seat.player,
-        crate::hud::ledge::players::portrait_of(statics, seat.player).as_deref(),
+        crate::hud::ledge::players::portrait_of(statics, seat.player)
+            .filter(|_| ai.is_none())
+            .as_deref(),
         SOCKET,
         lost || away,
-        if ai.is_some() || role == baylee_client_core::board::SeatRole::House {
-            glyph::HOUSE
-        } else {
-            glyph::PERSON
-        },
+        ai.map_or(glyph::PERSON, |ai| crate::aibadge::glyph(ai.kind)),
     );
     let edge = commands
         .spawn((
@@ -1188,7 +1178,7 @@ fn spawn_identity(
         ))
         .id();
     commands.entity(identity).add_children(&[socket, column]);
-    let kind = ai.map(|badge| badge.kind);
+    let kind = ai.map(|ai| ai.kind);
     let first = plate_first_line(
         commands, fonts, &plate, seat, view, called, role, kind, ink, compact,
     );
@@ -1972,11 +1962,7 @@ pub(super) fn update_in_place(
             tab.player,
             role,
         );
-        let ai = duel.ai_badge(tab.player);
-        let called = ai.map_or(called.as_str(), |_| {
-            baylee_client_core::aiplayers::display_name(&called)
-        });
-        let want = plate_hint(&plate, lang, called, ai);
+        let want = plate_hint(&plate, lang, &called, duel.ai_sign(tab.player));
         if hint.0 != want {
             hint.0 = want;
         }

@@ -179,6 +179,13 @@ fn only_a_linked_person_is_named() {
         ai.name = Some(("Alice".into(), 1));
         assert_eq!(name(&ai), want);
     }
+    // An AI's own account goes by its name, and is said to be one.
+    let mut account = person(0, Some(FRIEND), false);
+    account.seated = Seated::Model;
+    assert_eq!(who(&account, ME), "model");
+    assert_eq!(name(&account), crate::handle::handle("P2", 0xAF03));
+    assert!(shared(&account, who(&account, ME)), "nobody's secret hand");
+    assert_eq!(who(&account, FRIEND), "you", "its own list is as before");
     let mut nameless = person(0, Some(FRIEND), false);
     nameless.name = None;
     assert_eq!(name(&nameless), FORMER);

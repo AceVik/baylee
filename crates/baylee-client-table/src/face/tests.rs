@@ -34,6 +34,7 @@ fn test_fonts() -> UiFonts {
         serif: uuid_handle!("b259f0c1-0000-4000-8000-000000000006"),
         serif_italic: uuid_handle!("b259f0c1-0000-4000-8000-000000000007"),
         icons: uuid_handle!("b259f0c1-0000-4000-8000-000000000008"),
+        signs: uuid_handle!("b259f0c1-0000-4000-8000-00000000000a"),
         mana: uuid_handle!("b259f0c1-0000-4000-8000-000000000009"),
     }
 }

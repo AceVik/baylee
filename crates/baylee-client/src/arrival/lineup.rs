@@ -665,6 +665,9 @@ fn collect_seats(
                         }
                     }
                 }
+                if s.ai.is_none() {
+                    s.ai = duel.ai_mark(identity.player);
+                }
                 #[cfg(not(target_arch = "wasm32"))]
                 if duel.replay.is_none() && !identity.guest {
                     enrich.seat(

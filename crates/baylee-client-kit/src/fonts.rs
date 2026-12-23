@@ -65,6 +65,8 @@ pub struct UiFonts {
     /// Mana symbols (the `mana` font, SIL OFL). `docs/legal.md` §2 names it
     /// as the one symbol font this project may bundle.
     pub mana: Handle<Font>,
+    /// The signs we drew ourselves: [`crate::glyph::AI_MODEL`].
+    pub signs: Handle<Font>,
 }
 
 /// Loads the bundled fonts at startup.
@@ -79,7 +81,41 @@ pub fn setup_fonts(mut commands: Commands, assets: Res<AssetServer>) {
         serif_italic: assets.load("fonts/Faustina-Italic.ttf"),
         icons: assets.load("fonts/fa-solid-900.ttf"),
         mana: assets.load("fonts/mana.ttf"),
+        signs: assets.load("fonts/BayleeSigns.ttf"),
     });
+}
+
+/// Draws our own sign in its own face wherever an icon is written, and the
+/// icon that replaces it in the icons' again. Here and not at each place, so
+/// that none of them can draw it as an empty box.
+pub fn dress_signs(
+    fonts: Option<Res<UiFonts>>,
+    mut texts: Query<(&Text, &mut TextFont), Changed<Text>>,
+) {
+    let Some(fonts) = fonts else { return };
+    for (text, mut font) in &mut texts {
+        let own = text.0.chars().eq([crate::glyph::AI_MODEL]);
+        let (from, to) = if own {
+            (&fonts.icons, &fonts.signs)
+        } else {
+            (&fonts.signs, &fonts.icons)
+        };
+        if matches!(&font.font, bevy::text::FontSource::Handle(face) if face == from) {
+            font.font = bevy::text::FontSource::Handle(to.clone());
+        }
+    }
+}
+
+/// How large `mark` is written in a round slot of `disc` logical pixels
+/// where the other marks take `share` of it. The spark is thin at its tips:
+/// it fills more, and most in the smallest slots.
+#[must_use]
+pub fn mark_size(mark: char, disc: f32, share: f32) -> f32 {
+    disc * match mark {
+        crate::glyph::AI_MODEL if disc < 24.0 => 0.70,
+        crate::glyph::AI_MODEL => 0.64,
+        _ => share,
+    }
 }
 
 /// What a nominal size is multiplied by before Alegreya Sans is asked for it.
@@ -258,4 +294,48 @@ pub fn table_icon_tf(fonts: &UiFonts, glyph: char, size: f32) -> TextFont {
         font.font = bevy::text::FontSource::Handle(fonts.mana.clone());
     }
     font
+}
+
+#[cfg(test)]
+mod sign_tests {
+    use super::*;
+    use crate::glyph;
+
+    /// Our sign is drawn in our face and any other icon in the icons', also
+    /// where one replaces the other in a node that stays.
+    #[test]
+    fn our_sign_has_its_own_face_wherever_it_is_written() {
+        let mut app = App::new();
+        app.add_plugins((bevy::app::TaskPoolPlugin::default(), AssetPlugin::default()))
+            .init_asset::<Font>()
+            .add_systems(PostUpdate, dress_signs);
+        let store = app.world_mut().resource_mut::<Assets<Font>>();
+        let fonts = UiFonts {
+            icons: store.reserve_handle(),
+            signs: store.reserve_handle(),
+            ..default()
+        };
+        app.insert_resource(fonts.clone());
+        let spawn = |app: &mut App, mark: char| {
+            let icon = (Text::new(mark.to_string()), icon_tf(&fonts, 12.0));
+            app.world_mut().spawn(icon).id()
+        };
+        let (spark, robot) = (
+            spawn(&mut app, glyph::AI_MODEL),
+            spawn(&mut app, glyph::HOUSE),
+        );
+        let words = (Text::new(glyph::AI_MODEL.to_string()), tf(&fonts, 12.0));
+        let words = app.world_mut().spawn(words).id();
+        let face = |app: &App, at: Entity| app.world().get::<TextFont>(at).unwrap().font.clone();
+        let of = |face: &Handle<Font>| bevy::text::FontSource::Handle(face.clone());
+        app.update();
+        assert_eq!(face(&app, spark), of(&fonts.signs));
+        assert_eq!(face(&app, robot), of(&fonts.icons));
+        assert_eq!(face(&app, words), of(&fonts.text), "only an icon's node");
+        app.world_mut().get_mut::<Text>(spark).unwrap().0 = glyph::PERSON.to_string();
+        app.world_mut().get_mut::<Text>(robot).unwrap().0 = glyph::AI_MODEL.to_string();
+        app.update();
+        assert_eq!(face(&app, spark), of(&fonts.icons));
+        assert_eq!(face(&app, robot), of(&fonts.signs));
+    }
 }

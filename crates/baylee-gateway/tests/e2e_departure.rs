@@ -30,6 +30,14 @@ fn make_deck(port: u16, token: &str) -> String {
     json_field(&body, "deck_id").to_string()
 }
 
+/// The same in `format`, too small for any.
+fn short_deck(port: u16, token: &str, format: &str) -> String {
+    let body = format!("{{\"name\":\"s\",\"cards\":[\"40 Forest\"],\"format\":\"{format}\"}}");
+    let (status, body) = http(port, "POST", "/decks", Some(token), &body);
+    assert_eq!(status, 200, "create deck: {body}");
+    json_field(&body, "deck_id").to_string()
+}
+
 /// A three-chair room `host` opened and `guest` joined; its id.
 fn room_of_two(port: u16, host: &str, guest: &str) -> String {
     let deck = make_deck(port, host);
@@ -102,6 +110,36 @@ async fn until(secs: u64, what: &str, mut check: impl FnMut() -> bool) {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     panic!("{what}: not within {secs} s");
+}
+
+/// A room that goes by its host's deck is read by the next host's format
+/// once the first one's connection is lost for good.
+#[tokio::test]
+async fn a_lost_host_has_the_decks_judged_again() {
+    let gw = gateway("depart-judged");
+    let port = gw.port;
+    let host = login(port, "gone-judge", "Gone");
+    let guest = login(port, "stay-judge", "Stay");
+    let id = room_of_two(port, &host, &guest);
+    for (seat, token, format) in [(0, &host, "standard"), (1, &guest, "legacy")] {
+        let deck = short_deck(port, token, format);
+        let path = format!("/lobby/games/{id}/seats/{seat}");
+        let body = format!("{{\"deck_id\":\"{deck}\"}}");
+        let (status, body) = http(port, "POST", &path, Some(token), &body);
+        assert_eq!(status, 200, "{body}");
+    }
+    let warned = || {
+        let room = room(port, &guest, &id).expect("listed");
+        room["seats"][1]["deck_warning"]["format"].clone()
+    };
+    assert_eq!(warned(), "standard");
+    let host_socket = lobby_socket(port, &host).await;
+    until(5, "the host online", || online(port, &guest) == 1).await;
+    drop(host_socket);
+    until(GRACE + 5, "judged by the guest's format", || {
+        warned() == "legacy"
+    })
+    .await;
 }
 
 /// (a) The host's client goes away: after the grace the host has left the

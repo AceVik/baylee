@@ -986,7 +986,8 @@ fn choice_rows(
     texts: &crate::cardtext::CardTexts,
     waiting: bool,
 ) -> Vec<crate::choices::ChoiceOption> {
-    duel.interaction
+    let mut rows = duel
+        .interaction
         .as_ref()
         .filter(|_| !waiting)
         .map(baylee_client_core::Interaction::prompt)
@@ -995,7 +996,7 @@ fn choice_rows(
             crate::choices::options(
                 &p,
                 lang,
-                duel.display_statics(),
+                duel.told_statics(),
                 duel.chooser_search(),
                 crate::choices::FaceNames {
                     view: duel.view.as_ref(),
@@ -1003,7 +1004,19 @@ fn choice_rows(
                 },
             )
         })
-        .unwrap_or_default()
+        .unwrap_or_default();
+    let prompt = duel
+        .interaction
+        .as_ref()
+        .map(baylee_client_core::Interaction::prompt);
+    if let Some(Prompt::ChoosePlayer { options }) = prompt {
+        for (row, player) in rows.iter_mut().zip(options) {
+            if let Some(mark) = &mut row.glyph {
+                mark.glyph = duel.figure(player);
+            }
+        }
+    }
+    rows
 }
 
 fn resolving_lines(
@@ -1016,7 +1029,7 @@ fn resolving_lines(
         && matches!(i.prompt(), Prompt::TextReplacement { .. })
     {
         lines.extend(
-            crate::choices::target_question(i, view, lang, texts, duel.display_statics())
+            crate::choices::target_question(i, view, lang, texts, duel.told_statics())
                 .into_iter()
                 .map(|text| Line {
                     text,
@@ -1351,7 +1364,7 @@ fn combat_lines(
         .interaction
         .as_ref()
         .filter(|i| i.is_combat() && !waiting)
-        .and_then(|i| crate::hud::rail::combat_line(i, view, duel.display_statics(), texts, lang))
+        .and_then(|i| crate::hud::rail::combat_line(i, view, duel.told_statics(), texts, lang))
     {
         lines.push(Line {
             text: aim,
@@ -1377,7 +1390,7 @@ fn combat_lines(
         duel.reader(),
         view,
         duel.interaction.as_ref(),
-        duel.display_statics(),
+        duel.told_statics(),
         texts,
         lang,
     ) {
@@ -1987,13 +2000,7 @@ pub(crate) fn target_seat_name(
         .as_ref()
         .and_then(|s| s.seats.iter().find(|s| s.player == seat))
         .map_or(SeatRole::Present, SeatRole::of);
-    let called =
-        crate::hud::seatbar::called(lang, duel.reader(), duel.display_statics(), seat, role);
-    if duel.ai_badge(seat).is_some() {
-        baylee_client_core::aiplayers::display_name(&called).to_owned()
-    } else {
-        called
-    }
+    crate::hud::seatbar::called(lang, duel.reader(), duel.told_statics(), seat, role)
 }
 
 fn prevention_line(
@@ -2014,7 +2021,7 @@ fn prevention_line(
                 &effect,
                 &[],
                 lang,
-                duel.display_statics(),
+                duel.told_statics(),
                 crate::choices::FaceNames {
                     view: duel.view.as_ref(),
                     texts: Some(texts),

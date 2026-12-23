@@ -131,7 +131,7 @@ fn seats(duel: &Duel, lang: Lang, everybody: &[Traveller]) -> Vec<Seat> {
             let name = crate::hud::seatbar::called(
                 lang,
                 duel.reader(),
-                duel.display_statics(),
+                duel.told_statics(),
                 at.player,
                 role,
             );

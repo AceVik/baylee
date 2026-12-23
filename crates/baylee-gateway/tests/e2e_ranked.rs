@@ -211,6 +211,15 @@ async fn a_person_facing_an_ai_is_shown_no_clock() {
     })
     .await
     .expect("the game is scored");
+    // The person's list of replays names the AI's account and says it is one.
+    let (out, list) = common::http(gw.port, "GET", "/replays", Some(&home[0]), "");
+    assert_eq!(out, 200, "{list}");
+    let list: serde_json::Value = serde_json::from_str(&list).expect("json");
+    let seats = &list["games"][0]["seats"];
+    let of = |seat: usize| (seats[seat]["who"].as_str(), seats[seat]["shared"].as_bool());
+    assert_eq!(of(0).0, Some("you"), "{list}");
+    assert_eq!(of(1), (Some("model"), Some(true)), "{list}");
+    assert!(seats[1]["name"].as_str().unwrap().contains('#'), "{list}");
 }
 
 /// How long a seat is told it has to answer, from its opening payload.

@@ -16,6 +16,7 @@ fn fonts() -> UiFonts {
         serif_italic: Handle::default(),
         icons: Handle::default(),
         mana: Handle::default(),
+        signs: Handle::default(),
     }
 }
 

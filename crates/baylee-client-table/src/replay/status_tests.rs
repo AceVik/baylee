@@ -39,7 +39,12 @@ fn names(count: u8) -> Vec<SeatName> {
 
 /// A status of a hosted game of `seats` seats, viewed by `viewer`, showing
 /// `perspective`, with no tape header yet.
-fn status(viewer: u8, seats: u8, perspective: Perspective, offers: Perspectives) -> ReplayStatus {
+pub(crate) fn status(
+    viewer: u8,
+    seats: u8,
+    perspective: Perspective,
+    offers: Perspectives,
+) -> ReplayStatus {
     ReplayStatus {
         header: None,
         step: 0,

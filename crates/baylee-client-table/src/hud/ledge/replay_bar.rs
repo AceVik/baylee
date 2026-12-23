@@ -279,8 +279,7 @@ pub fn where_words(duel: &Duel, status: &ReplayStatus, lang: Lang) -> String {
 
 /// What the table calls a seat.
 fn seat_name(duel: &Duel, seat: PlayerId) -> String {
-    duel.statics
-        .as_ref()
+    duel.told_statics()
         .and_then(|s| s.seats.iter().find(|s| s.player == seat))
         .map_or_else(|| format!("{}", seat.get() + 1), |s| s.display_name.clone())
 }

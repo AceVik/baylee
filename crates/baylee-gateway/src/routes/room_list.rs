@@ -795,6 +795,38 @@ mod tests {
         }
     }
 
+    /// Where nothing ever comes to judge a table that was handed on, the
+    /// deck a player then chooses still has its warning, and only that one
+    /// is worked out.
+    #[test]
+    fn a_deck_chosen_at_an_unjudged_table_is_warned_of() {
+        use crate::lobby::warnings::VALIDATED;
+        let mut game = LobbyGame::blank("table".into(), 1);
+        game.host = Some("ada".into());
+        for (at, account) in ["ada", "ben", "eve"].into_iter().enumerate() {
+            let mut seat = LobbySeat::open(at);
+            seat.account_id = Some(account.into());
+            seat.joined_seq = Some(at as u64);
+            seat.seat_token_hash = Some("test".into());
+            seat.deck = Some(plain("59 Island"));
+            game.seats.push(seat);
+        }
+        if let Some(deck) = &mut game.seats[1].deck {
+            deck.format = "modern".into();
+        }
+        assert!(game.hand_over_host());
+        VALIDATED.set(0);
+        game.review_decks(None, Some(2));
+        assert_eq!(VALIDATED.get(), 1);
+        let warned = |at: usize| {
+            let seat = game.seats[at].clone();
+            game.warning_for(&seat, "eve").map(|one| one.format)
+        };
+        assert_eq!(warned(2).as_deref(), Some("modern"));
+        assert_eq!(warned(1), None);
+        assert_eq!(game.judged, crate::lobby::warnings::Judged::No);
+    }
+
     fn plain(cards: &str) -> Deck {
         Deck {
             id: cards.into(),
