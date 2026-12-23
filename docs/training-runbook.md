@@ -1468,8 +1468,34 @@ known spell can have four zeros. The report retains the per-list tables,
 per-game coverage counts and the first matching frame. Observations include
 mulligans and opponent turns and may repeat. The projection is diagnostic.
 It leaves the frozen policy, action selection, trial criteria and active
-G2 runs unchanged. Before training a policy on these inputs, define the
-training and export contract and verify parity with this projection.
+G2 runs unchanged.
+
+On neural decisions the probe also uses the pilot's actual policy encoding,
+including the pending question. It assigns visible cards to entity rows by
+object identity and verifies the active card, face, zone, control and group.
+Ambiguous groups stay masked. `neural_decisions` excludes passive frames and
+forced actions. `with_entity_input` counts decisions with a match and
+`first_entity_match.entities` retains one such input in packed row order.
+
+The offline PyTorch module `deck_plan4.DeckPlanProjection` adds a learned
+offset to each eligible entity of an encoded board before thinking and
+scoring. Its separate mask column preserves known zeros. Zero weights
+preserve the baseline. The Rust probe does not run this layer. Neither the
+released graph nor the PPO trainer reads these inputs. The following tests
+use a small frozen network and an optional completed neural trial.
+
+```bash
+cargo build --locked -p baylee-train-ops --bin trajectory_cache4
+cd tools/trainer
+BAYLEE_DECK_PLAN_REPORT=/absolute/trial/result.json uv run --frozen python -m unittest -v test_deck_plan4
+```
+
+The trial checks the first eligible frames against their respective decks
+and verifies the tensor and mask layout. It cannot certify full trajectories
+or stronger play. A policy trial still needs a versioned per-decision dataset,
+matching catalog, export parity and an independent comparison.
+
+### Reading and continuing a trial
 
 `proposal.json` records the hypotheses. Only a complete run has `result.json`.
 The reported mean is the paired score difference averaged over tables,
