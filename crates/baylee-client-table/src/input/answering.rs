@@ -253,6 +253,10 @@ pub(super) fn answer_the_question(fired: Fired, duel: &mut Duel, prefs: &mut cra
         if duel.recall.is_answering() {
             // Before anything else on the screen: it goes out in a moment.
             duel.stop_remembered(true);
+        } else if duel.dungeons.open.is_some() && !crate::hud::sheet_asked(duel) {
+            // A map the player opened to look at, over everything they left
+            // standing. A question's own sheet covers it and has the key.
+            super::dungeon::show(duel, None);
         } else if duel.hovered.is_some() && !aimed_by_hand(duel) {
             duel.hovered = None;
             duel.hovered_at = None;

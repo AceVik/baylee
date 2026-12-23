@@ -64,6 +64,18 @@ impl KeyClaims<'_, '_> {
     }
 }
 
+/// Whether one of the keys that press what the cursor is on went down.
+fn acts_on_a_card(fired: Fired) -> bool {
+    [
+        Action::Confirm,
+        Action::Primary,
+        Action::ActivateCard,
+        Action::ActivateGroup,
+    ]
+    .into_iter()
+    .any(|key| fired.has(key))
+}
+
 /// Keyboard handling: every key comes from the account's keymap.
 ///
 /// The handler asks *actions*, never keys. That is what makes rebinding work
@@ -130,6 +142,7 @@ pub fn keyboard(
         || crate::hud::granted_keys(fired, &mut duel)
         || damage_keys(fired, &mut duel)
         || pile_keys(fired, &mut duel)
+        || super::dungeon::keys(fired, &mut duel)
     {
         return;
     }
@@ -174,12 +187,7 @@ pub fn keyboard(
     }
     // And the same for a table tearing (the owner's of 07.10.2026): the
     // keys that act on a card under the cursor wait until it has docked.
-    if (duel.tear.is_some() || duel.regroup.is_some())
-        && (fired.has(Action::Confirm)
-            || fired.has(Action::Primary)
-            || fired.has(Action::ActivateCard)
-            || fired.has(Action::ActivateGroup))
-    {
+    if (duel.tear.is_some() || duel.regroup.is_some()) && acts_on_a_card(fired) {
         return;
     }
     // The keyboard's half of the same rule as the pointer's: any bound key
@@ -253,7 +261,9 @@ fn between_questions(fired: Fired, duel: &mut Duel) {
     if !fired.has(Action::Cancel) {
         return;
     }
-    if duel.hovered.is_some() {
+    if duel.dungeons.open.is_some() {
+        super::dungeon::show(duel, None);
+    } else if duel.hovered.is_some() {
         duel.hovered = None;
         duel.hovered_at = None;
     } else if duel.reveals.current().is_some() {

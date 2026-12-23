@@ -364,6 +364,8 @@ impl Duel {
         self.strikes.extend(strikes);
         let changes = self.life_flash.read(&view.seats);
         self.cues.note_life(&changes, view.seat);
+        self.ring_signs.read(&view.seats);
+        self.dungeons.walks.read(&view);
         // The same edge, the second reading: a card that arrived in this hand
         // and a creature that grew exist only as the difference between this
         // view and the last, and a frame later the last one is gone. Unlike
@@ -1669,7 +1671,14 @@ impl Duel {
         }
         let combat_before = self.interaction.as_ref().is_some_and(my_combat_question);
         let asked_before = self.interaction.as_ref().map(Interaction::subject);
+        // An answer sent takes its question with it, so one that finds its
+        // own kind standing is that question sent again.
+        let again = self.interaction.as_ref().is_some_and(|before| {
+            before.is_mine()
+                && std::mem::discriminant(before.pending()) == std::mem::discriminant(&pending)
+        });
         let label_before = self.install_question(pending, note, seat);
+        self.dungeons.asked |= !again && self.is_my_turn_to_act();
         self.follow_the_decision(asked_before);
         self.cap_x();
         self.refresh_owed_plan();

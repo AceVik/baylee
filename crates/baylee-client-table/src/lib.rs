@@ -968,6 +968,11 @@ pub struct Duel {
     /// live somewhere that outlives the seat bar, which is rebuilt by the
     /// very change it is animating — see [`crate::lifeflash`].
     pub life_flash: baylee_client_core::lifeflash::Ledger,
+    /// How often the Ring had tempted every seat last time a view arrived,
+    /// and the signs of the times since, for the same reason beside the view.
+    pub ring_signs: baylee_client_core::ringsign::Ledger,
+    /// The map of a dungeon opened to look at, and the markers moving on it.
+    pub dungeons: crate::hud::dungeonmap::Dungeons,
     /// What this seat's hand and the table's counters were last time a view
     /// arrived — the ear's half of the same idea.
     ///

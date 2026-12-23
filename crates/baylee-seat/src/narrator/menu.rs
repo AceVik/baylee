@@ -2571,7 +2571,11 @@ fn mode_label(
         }
         CastModeKind::Dungeon(dungeon) => format!("Enter {}", dungeon.name()),
         CastModeKind::DungeonRoom { dungeon, room } => {
-            format!("Enter {}", dungeon.rooms()[usize::from(room)])
+            let at = usize::from(room);
+            match (dungeon.rooms().get(at), dungeon.room_effects().get(at)) {
+                (Some(name), Some(effect)) => format!("Enter {name}: {effect}"),
+                _ => "Enter a room".to_string(),
+            }
         }
         CastModeKind::MutatePosition(top) => {
             if top { "Put on top" } else { "Put underneath" }.to_string()

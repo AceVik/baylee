@@ -823,7 +823,11 @@ feature widths. The observable view includes `active_partner` only during
 shared turns, preserving prior observation hashes.
 
 A seat's experience counters (`SeatView::experience`, view 118) are not a
-feature yet; poison, energy and rad are.
+feature yet; poison, energy and rad are. Neither are the Ring and completed
+dungeons (`ring_temptations`, `ring_bearer`, `dungeons_completed`, view 118):
+the seat slots that are still free have been zero in every game the shipped
+nets learned from, so a value there would be noise to them. They belong into
+the next encoder, with games that carry them.
 
 ### PR #410's questions in Encoders 4 and 7–9 (1 November 2026)
 

@@ -775,12 +775,24 @@ impl AIProfile {
     /// `baylee_ai::mana::house` pins each generation to its net, and its
     /// test fails when the shipped net changes without a new generation.
     pub const MANA_NET_P7: u16 = 36;
+    /// The Ring is read off the seats (`SeatView::ring_bearer`, CR 701.54c):
+    /// a Ring-bearer can't be blocked by a creature with greater power and,
+    /// from the third ability on, costs whoever blocks it that creature. The
+    /// filter that asks for a Ring-bearer and the amount that counts how
+    /// often the Ring tempted a player are answered too. Before it the house
+    /// saw none of this.
+    pub const RING_BEARER: u16 = 37;
+    /// The marks a permanent carries are read (`PublicObject::marks`): what
+    /// is harnessed or monstrous already is not paid for again, and a filter
+    /// that asks for a monstrous, renowned, saddled or solved permanent is
+    /// answered. Before it the house saw no mark.
+    pub const PERMANENT_MARKS: u16 = 38;
     /// What every level a player is offered plays: the newest generation.
     /// Generations are cumulative, so from [`Self::SOUND_ROOTS`] the named
     /// levels also play the Tower policies 20 to 23, which they skipped while
     /// this was [`Self::CHOSEN_AND_LINKED_FILTERS`]; a Tower contract keeps
     /// the generation it names ([`Self::TOWER_EXPERT`]).
-    pub const GENERATION: u16 = Self::MANA_NET_P7;
+    pub const GENERATION: u16 = Self::PERMANENT_MARKS;
 
     /// The widest noise a level plays with from [`Self::NOISE_BAND`]: the
     /// band of every level but `novice` before it.

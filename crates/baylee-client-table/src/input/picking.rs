@@ -247,6 +247,9 @@ pub fn pick_choice(duel: &mut Duel, index: usize) {
     if super::mode_picks::press_mode_row(duel, index) {
         return;
     }
+    if super::dungeon::press_answer(duel, index) {
+        return;
+    }
     // This client's own chooser first, because while it stands it *is* the
     // question on the bar — the engine is still holding an ordinary priority
     // window behind it. See [`take_cast_row`].

@@ -5,8 +5,8 @@ use baylee_core::ids::{Defender, ObjectId, PlayerId};
 use baylee_core::mana::ManaColor;
 use baylee_core::types::{SubtypeSet, TypeSet};
 use baylee_view::{
-    DayNight, HandObject, ManaPoolView, ObjectStatus, OrderedTrigger, PublicObject, StackItem,
-    Step, TargetRef,
+    DayNight, HandObject, ManaPoolView, ObjectStatus, OrderedTrigger, PublicObject, SeatView,
+    StackItem, Step, TargetRef,
 };
 use std::fmt::Write as _;
 
@@ -57,6 +57,13 @@ pub(super) fn seats(table: &Table<'_>, out: &mut String) {
         if seat.energy > 0 {
             facts.push(format!("energy {}", seat.energy));
         }
+        if let Some(ring) = ring(table, seat) {
+            facts.push(ring);
+        }
+        if seat.dungeons_completed > 0 {
+            let done = words::count(usize::from(seat.dungeons_completed), "dungeon");
+            facts.push(format!("{done} completed"));
+        }
         // An empty pool, which a pool almost always is at a decision, is
         // said by saying nothing.
         if !seat.mana_pool.is_empty() {
@@ -100,21 +107,47 @@ pub(super) fn seats(table: &Table<'_>, out: &mut String) {
         Some(DayNight::Night) => out.push_str("It is night.\n"),
         None => {}
     }
-    if !view.held_choices.is_empty() {
-        let items: Vec<String> = view
-            .held_choices
-            .iter()
-            .map(|choice| {
-                let who = table.player(choice.player);
-                let verb = chosen_action_verb(choice.action);
-                match choice.object {
-                    Some(id) => format!("{who} to {verb} {}", table.named(id)),
-                    None => format!("{who} to {verb} a card"),
-                }
-            })
-            .collect();
-        let _ = writeln!(out, "Choices held so far: {}.", items.join(", "));
+    held_choices(table, out);
+}
+
+/// What the players chose for the action that is being carried out, while it
+/// is held back.
+fn held_choices(table: &Table<'_>, out: &mut String) {
+    let view = table.view;
+    if view.held_choices.is_empty() {
+        return;
     }
+    let items: Vec<String> = view
+        .held_choices
+        .iter()
+        .map(|choice| {
+            let who = table.player(choice.player);
+            let verb = chosen_action_verb(choice.action);
+            match choice.object {
+                Some(id) => format!("{who} to {verb} {}", table.named(id)),
+                None => format!("{who} to {verb} a card"),
+            }
+        })
+        .collect();
+    let _ = writeln!(out, "Choices held so far: {}.", items.join(", "));
+}
+
+/// What the Ring is to a player it has tempted: how often, who bears it, and
+/// what its abilities in force say (CR 701.54c), which no card on the table
+/// says.
+fn ring(table: &Table<'_>, seat: &SeatView) -> Option<String> {
+    if seat.ring_temptations == 0 {
+        return None;
+    }
+    let times = words::count(usize::from(seat.ring_temptations), "time");
+    let bearer = seat.ring_bearer.map_or_else(
+        || "no Ring-bearer".to_string(),
+        |id| format!("Ring-bearer {}", table.named(id)),
+    );
+    Some(format!(
+        "tempted by the Ring {times}, {bearer}, the Ring says to its owner: \"{}\"",
+        baylee_core::ring::in_force(seat.ring_level()).join(" ")
+    ))
 }
 
 const fn chosen_action_verb(action: baylee_view::ChosenAction) -> &'static str {
@@ -453,6 +486,10 @@ fn details(table: &Table<'_>, object: &PublicObject) -> Vec<String> {
     }
     if object.suspected {
         out.push("suspected".into());
+    }
+    out.extend(object.marks.iter().map(|mark| words::mark(mark).into()));
+    if let Some(seat) = table.view.seat_of_ring_bearer(object.id) {
+        out.push(format!("{} Ring-bearer", table.whose(seat.player)));
     }
     if object.does_not_untap {
         out.push("doesn't untap during its controller's next untap step".into());

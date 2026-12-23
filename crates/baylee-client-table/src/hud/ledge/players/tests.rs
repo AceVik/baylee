@@ -210,6 +210,7 @@ fn seat_facts(view: &mut PlayerView, at: u8, name: &str, busy: bool) -> SeatFact
         seat.library_count = 100;
         seat.graveyard_count = 44;
         seat.poison = 9;
+        seat.ring_temptations = 4;
         seat.commander_damage.push(baylee_view::CommanderDamage {
             source: baylee_core::ids::ObjectId::new(9, 0),
             amount: 20,

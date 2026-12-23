@@ -132,6 +132,9 @@ pub fn sheet_asked(duel: &Duel) -> bool {
         && duel.interaction.as_ref().is_some_and(|i| match i.prompt() {
             Prompt::DeclareAttackers => duel.view.is_some() && !i.attack_options().is_empty(),
             Prompt::DeclareBlockers { .. } => duel.view.is_some() && !i.block_rows().is_empty(),
+            Prompt::CastMode { options, .. } => {
+                baylee_client_core::dungeonmap::Question::of(&options).is_some()
+            }
             prompt => is_sheet(&prompt),
         })
 }
@@ -240,7 +243,7 @@ pub(in crate::hud) fn spawn_head(
     )
 }
 
-pub(super) fn spawn_choice_head(
+pub(in crate::hud) fn spawn_choice_head(
     commands: &mut Commands,
     fonts: &UiFonts,
     head: &Head,

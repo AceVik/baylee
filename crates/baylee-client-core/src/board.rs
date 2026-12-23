@@ -305,6 +305,9 @@ pub enum Individual {
     Targeted,
     /// Chosen in an in-progress simultaneous APNAP sequence (CR 101.4b).
     Chosen,
+    /// It bears its controller's Ring (CR 701.54a), which its identical twin
+    /// does not.
+    RingBearer,
 }
 
 /// What the answer being built says about one permanent, before it is sent.
@@ -414,6 +417,10 @@ pub struct CardGroup {
     /// group with an ordinary copy of itself in the first place, and every
     /// member of a group answers this the same way.
     pub commander: bool,
+    /// Whether it is a player's Ring-bearer (CR 701.54a). The view says so on
+    /// the seat, so a bearer never merges ([`Individual::RingBearer`]) and
+    /// the card group is told once the view is at hand.
+    pub ring_bearer: bool,
     /// Why this card was kept separate, if it was.
     pub individual: Option<Individual>,
     /// What the answer being built says about every member, if anything.
@@ -2186,6 +2193,9 @@ pub(crate) fn separate_objects(
             map.entry(id).or_insert(Individual::Chosen);
         }
     }
+    for bearer in view.seats.iter().filter_map(|seat| seat.ring_bearer) {
+        map.entry(bearer).or_insert(Individual::RingBearer);
+    }
     map
 }
 
@@ -2312,9 +2322,11 @@ fn build_pod(
                     .collect();
             }
             // A copy wears its original's printing where this view shows
-            // it (report 02), which the grouping above has no view to ask.
+            // it (report 02), which the grouping above has no view to ask;
+            // nor has it the seats, which say who bears the Ring.
             for group in &mut groups {
                 wear_shown_prints(group, view, reg);
+                group.ring_bearer = view.seat_of_ring_bearer(group.representative).is_some();
             }
             Lane { kind, groups }
         })
@@ -2470,6 +2482,7 @@ fn card_group(
         summoning_sick: asleep(obj),
         activatable,
         commander: obj.commander,
+        ring_bearer: false,
         individual,
         proposed,
         section,
