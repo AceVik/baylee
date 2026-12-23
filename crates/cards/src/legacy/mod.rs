@@ -138,13 +138,17 @@ mod r4_primitive_etchings;
 mod r4_replenish;
 mod r4_rowen;
 mod r5_abeyance;
+mod r5_academy_wall;
 mod r5_agonizing_memories;
+mod r5_ajani_s_aid;
 mod r5_angrath_the_flame_chained;
 mod r5_apprentice_necromancer;
 mod r5_arcum_dagsson;
 mod r5_arms_race;
+mod r5_ashiok_s_forerunner;
 mod r5_ashling_the_limitless;
 mod r5_assassin_s_trophy;
+mod r5_astor_bearer_of_blades;
 mod r5_attack_in_the_box;
 mod r5_author_of_shadows;
 mod r5_avengers_disassembled;
@@ -164,6 +168,7 @@ mod r5_cabal_conditioning;
 mod r5_cabaretti_confluence;
 mod r5_carrion_cruiser;
 mod r5_chandra_flameshaper;
+mod r5_chandra_s_firemaw;
 mod r5_charmed_griffin;
 mod r5_chimeric_coils;
 mod r5_chrome_dome;
@@ -178,6 +183,7 @@ mod r5_coral_fighters;
 mod r5_corpse_harvester;
 mod r5_corrupting_licid;
 mod r5_courier_of_comestibles;
+mod r5_cryptoplasm;
 mod r5_dark_supplicant;
 mod r5_deathknell_kami;
 mod r5_demolition_field;
@@ -186,16 +192,19 @@ mod r5_determined_iteration;
 mod r5_devout_invocation;
 mod r5_discordant_dirge;
 mod r5_dominion_infiltration;
+mod r5_domri_s_nodorog;
 mod r5_dream_cache;
 mod r5_dusk_legion_sergeant;
 mod r5_earth_king_s_lieutenant;
 mod r5_electroduplicate;
+mod r5_elspeth_s_devotee;
 mod r5_emperor_of_bones;
 mod r5_enduring_sliver;
 mod r5_energy_field;
 mod r5_enraging_licid;
 mod r5_enslaved_horror;
 mod r5_ensnare;
+mod r5_ethereal_elk;
 mod r5_exhume;
 mod r5_falling_timber;
 mod r5_fatal_frenzy;
@@ -208,14 +217,18 @@ mod r5_flagstones_of_trokair;
 mod r5_flamekin_harbinger;
 mod r5_flameshadow_conjuring;
 mod r5_footsteps_of_the_goryo;
+mod r5_forging_the_anchor;
 mod r5_fugitive_druid;
 mod r5_gaea_s_blessing;
 mod r5_gallifrey_stands;
+mod r5_garruk_s_warsteed;
 mod r5_general_tazri;
 mod r5_geomancer_s_gambit;
 mod r5_ghost_quarter;
+mod r5_gideon_s_resolve;
 mod r5_gisa_and_geralf;
 mod r5_gliding_licid;
+mod r5_goldmane_griffin;
 mod r5_grand_abolisher;
 mod r5_griffin_rider;
 mod r5_guidelight_pathmaker;
@@ -250,6 +263,7 @@ mod r5_johan;
 mod r5_joraga_bard;
 mod r5_jungle_wayfinder;
 mod r5_junkyo_bell;
+mod r5_kamahl_s_druidic_vow;
 mod r5_kami_of_industry;
 mod r5_kazuul_warlord;
 mod r5_killer_instinct;
@@ -269,6 +283,7 @@ mod r5_mischievous_quanar;
 mod r5_molten_echoes;
 mod r5_momo_s_heist;
 mod r5_mwonvuli_ooze;
+mod r5_niambi_faithful_healer;
 mod r5_nightshade_seer;
 mod r5_noble_benefactor;
 mod r5_nurturing_licid;
@@ -289,15 +304,19 @@ mod r5_planar_void;
 mod r5_planebound_accomplice;
 mod r5_plargg_dean_of_chaos;
 mod r5_port_inspector;
+mod r5_powerbalance;
 mod r5_price_of_freedom;
+mod r5_priest_of_the_wakening_sun;
 mod r5_primeval_titan;
 mod r5_prophecy;
 mod r5_psionic_sliver;
 mod r5_purphoros_bronze_blooded;
 mod r5_ranger_captain_of_eos;
 mod r5_rapid_decay;
+mod r5_raven_clan_war_axe;
 mod r5_recantation;
 mod r5_recruiter_of_the_guard;
+mod r5_redcap_melee;
 mod r5_redeem;
 mod r5_repopulate;
 mod r5_reprocess;
@@ -306,10 +325,14 @@ mod r5_reward_the_faithful;
 mod r5_rionya_fire_dancer;
 mod r5_rivaz_of_the_claw;
 mod r5_rootwater_thief;
+mod r5_rowan_s_stalwarts;
 mod r5_rumbling_crescendo;
+mod r5_runeforge_champion;
 mod r5_sacred_guide;
+mod r5_sage_of_the_falls;
 mod r5_saheeli_rai;
 mod r5_saheeli_the_sun_s_brilliance;
+mod r5_sanctum_of_all;
 mod r5_sandworm;
 mod r5_scalding_salamander;
 mod r5_scouting_trek;
@@ -330,13 +353,16 @@ mod r5_sneak_attack;
 mod r5_soldevi_sage;
 mod r5_solemn_simulacrum;
 mod r5_soothsaying;
+mod r5_sorin_s_guide;
 mod r5_soulshriek;
 mod r5_spellseeker;
 mod r5_stinging_licid;
 mod r5_storm_cauldron;
 mod r5_streambed_aquitects;
+mod r5_sun_blessed_mount;
 mod r5_supernatural_rescue;
 mod r5_teferi_s_puzzle_box;
+mod r5_teferi_s_wavecaster;
 mod r5_tempestra_dame_of_games;
 mod r5_temporary_insanity;
 mod r5_tempting_licid;
@@ -344,6 +370,7 @@ mod r5_tempting_wurm;
 mod r5_through_the_breach;
 mod r5_thwart;
 mod r5_tidal_bore;
+mod r5_timeless_witness;
 mod r5_tomb_tyrant;
 mod r5_torch_courier;
 mod r5_totentanz_swarm_piper;
@@ -354,12 +381,14 @@ mod r5_venser_fervent_forger;
 mod r5_veteran_explorer;
 mod r5_vile_requiem;
 mod r5_village_cannibals;
+mod r5_visage_of_bolas;
 mod r5_volatile_fault;
 mod r5_volrath_s_dungeon;
 mod r5_wall_of_diffusion;
 mod r5_wan_shi_tong_librarian;
 mod r5_wheel_and_deal;
 mod r5_white_orchid_phantom;
+mod r5_yanling_s_harbinger;
 mod r5_yavimaya_granger;
 mod r5_zuberi_golden_feather;
 
@@ -379,9 +408,19 @@ static ROWS: &[Row] = &[
         old: &r5_abeyance::CARD,
     },
     Row {
+        card: baylee_core::generated::index::ACADEMY_WALL,
+        fixed_in: 6,
+        old: &r5_academy_wall::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::AGONIZING_MEMORIES,
         fixed_in: 6,
         old: &r5_agonizing_memories::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::AJANI_S_AID,
+        fixed_in: 6,
+        old: &r5_ajani_s_aid::CARD,
     },
     Row {
         card: baylee_core::generated::index::ANGRATH_THE_FLAME_CHAINED,
@@ -419,6 +458,11 @@ static ROWS: &[Row] = &[
         old: &r2_arrester_s_zeal::CARD,
     },
     Row {
+        card: baylee_core::generated::index::ASHIOK_S_FORERUNNER,
+        fixed_in: 6,
+        old: &r5_ashiok_s_forerunner::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::ASHLING_THE_LIMITLESS,
         fixed_in: 6,
         old: &r5_ashling_the_limitless::CARD,
@@ -427,6 +471,9 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::ASSASSIN_S_TROPHY,
         fixed_in: 6,
         old: &r5_assassin_s_trophy::CARD,
+        card: baylee_core::generated::index::ASTOR_BEARER_OF_BLADES,
+        fixed_in: 6,
+        old: &r5_astor_bearer_of_blades::CARD,
     },
     Row {
         card: baylee_core::generated::index::ATTACK_IN_THE_BOX,
@@ -559,6 +606,11 @@ static ROWS: &[Row] = &[
         old: &r5_chandra_flameshaper::CARD,
     },
     Row {
+        card: baylee_core::generated::index::CHANDRA_S_FIREMAW,
+        fixed_in: 6,
+        old: &r5_chandra_s_firemaw::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::CHARMED_GRIFFIN,
         fixed_in: 6,
         old: &r5_charmed_griffin::CARD,
@@ -657,6 +709,9 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::COURIER_OF_COMESTIBLES,
         fixed_in: 6,
         old: &r5_courier_of_comestibles::CARD,
+        card: baylee_core::generated::index::CRYPTOPLASM,
+        fixed_in: 6,
+        old: &r5_cryptoplasm::CARD,
     },
     Row {
         card: baylee_core::generated::index::D_7_BATTLE_CRUISER,
@@ -732,6 +787,11 @@ static ROWS: &[Row] = &[
         old: &r5_dominion_infiltration::CARD,
     },
     Row {
+        card: baylee_core::generated::index::DOMRI_S_NODOROG,
+        fixed_in: 6,
+        old: &r5_domri_s_nodorog::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::DOROTHEA_VENGEFUL_VICTIM,
         fixed_in: 1,
         old: &r0_dorothea_vengeful_victim::CARD,
@@ -775,6 +835,9 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::ENDURING_SLIVER,
         fixed_in: 6,
         old: &r5_enduring_sliver::CARD,
+        card: baylee_core::generated::index::ELSPETH_S_DEVOTEE,
+        fixed_in: 6,
+        old: &r5_elspeth_s_devotee::CARD,
     },
     Row {
         card: baylee_core::generated::index::ENERGY_FIELD,
@@ -795,6 +858,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::ENSNARE,
         fixed_in: 6,
         old: &r5_ensnare::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::ETHEREAL_ELK,
+        fixed_in: 6,
+        old: &r5_ethereal_elk::CARD,
     },
     Row {
         card: baylee_core::generated::index::EXHUME,
@@ -887,6 +955,11 @@ static ROWS: &[Row] = &[
         old: &r0_force_of_rage::CARD,
     },
     Row {
+        card: baylee_core::generated::index::FORGING_THE_ANCHOR,
+        fixed_in: 6,
+        old: &r5_forging_the_anchor::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::FORUM_FAMILIAR,
         fixed_in: 3,
         old: &r2_forum_familiar::CARD,
@@ -905,6 +978,9 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::GALLIFREY_STANDS,
         fixed_in: 6,
         old: &r5_gallifrey_stands::CARD,
+        card: baylee_core::generated::index::GARRUK_S_WARSTEED,
+        fixed_in: 6,
+        old: &r5_garruk_s_warsteed::CARD,
     },
     Row {
         card: baylee_core::generated::index::GEMINI_ENGINE,
@@ -930,6 +1006,9 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::GISA_AND_GERALF,
         fixed_in: 6,
         old: &r5_gisa_and_geralf::CARD,
+        card: baylee_core::generated::index::GIDEON_S_RESOLVE,
+        fixed_in: 6,
+        old: &r5_gideon_s_resolve::CARD,
     },
     Row {
         card: baylee_core::generated::index::GLIDING_LICID,
@@ -940,6 +1019,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::GOBLIN_LOCKSMITH,
         fixed_in: 3,
         old: &r2_goblin_locksmith::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::GOLDMANE_GRIFFIN,
+        fixed_in: 6,
+        old: &r5_goldmane_griffin::CARD,
     },
     Row {
         card: baylee_core::generated::index::GRAND_ABOLISHER,
@@ -1172,6 +1256,11 @@ static ROWS: &[Row] = &[
         old: &r5_junkyo_bell::CARD,
     },
     Row {
+        card: baylee_core::generated::index::KAMAHL_S_DRUIDIC_VOW,
+        fixed_in: 6,
+        old: &r5_kamahl_s_druidic_vow::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::KAMI_OF_INDUSTRY,
         fixed_in: 6,
         old: &r5_kami_of_industry::CARD,
@@ -1347,6 +1436,11 @@ static ROWS: &[Row] = &[
         old: &r2_myr_reservoir::CARD,
     },
     Row {
+        card: baylee_core::generated::index::NIAMBI_FAITHFUL_HEALER,
+        fixed_in: 6,
+        old: &r5_niambi_faithful_healer::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::NIGHTSHADE_SEER,
         fixed_in: 6,
         old: &r5_nightshade_seer::CARD,
@@ -1490,6 +1584,16 @@ static ROWS: &[Row] = &[
         old: &r5_primeval_titan::CARD,
     },
     Row {
+        card: baylee_core::generated::index::POWERBALANCE,
+        fixed_in: 6,
+        old: &r5_powerbalance::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::PRIEST_OF_THE_WAKENING_SUN,
+        fixed_in: 6,
+        old: &r5_priest_of_the_wakening_sun::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::PRIMITIVE_ETCHINGS,
         fixed_in: 5,
         old: &r4_primitive_etchings::CARD,
@@ -1535,6 +1639,11 @@ static ROWS: &[Row] = &[
         old: &r5_rapid_decay::CARD,
     },
     Row {
+        card: baylee_core::generated::index::RAVEN_CLAN_WAR_AXE,
+        fixed_in: 6,
+        old: &r5_raven_clan_war_axe::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::RAZIA_BOROS_ARCHANGEL,
         fixed_in: 3,
         old: &r2_razia_boros_archangel::CARD,
@@ -1558,6 +1667,9 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::REDEEM,
         fixed_in: 6,
         old: &r5_redeem::CARD,
+        card: baylee_core::generated::index::REDCAP_MELEE,
+        fixed_in: 6,
+        old: &r5_redcap_melee::CARD,
     },
     Row {
         card: baylee_core::generated::index::RELENTLESS_ASSAULT,
@@ -1620,6 +1732,11 @@ static ROWS: &[Row] = &[
         old: &r5_rootwater_thief::CARD,
     },
     Row {
+        card: baylee_core::generated::index::ROWAN_S_STALWARTS,
+        fixed_in: 6,
+        old: &r5_rowan_s_stalwarts::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::ROWEN,
         fixed_in: 5,
         old: &r4_rowen::CARD,
@@ -1628,6 +1745,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::RUMBLING_CRESCENDO,
         fixed_in: 6,
         old: &r5_rumbling_crescendo::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::RUNEFORGE_CHAMPION,
+        fixed_in: 6,
+        old: &r5_runeforge_champion::CARD,
     },
     Row {
         card: baylee_core::generated::index::RUTHLESS_INVASION,
@@ -1653,6 +1775,9 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::SAHEELI_THE_SUN_S_BRILLIANCE,
         fixed_in: 6,
         old: &r5_saheeli_the_sun_s_brilliance::CARD,
+        card: baylee_core::generated::index::SAGE_OF_THE_FALLS,
+        fixed_in: 6,
+        old: &r5_sage_of_the_falls::CARD,
     },
     Row {
         card: baylee_core::generated::index::SALT_ROAD_SKIRMISH,
@@ -1663,6 +1788,9 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::SANDWORM,
         fixed_in: 6,
         old: &r5_sandworm::CARD,
+        card: baylee_core::generated::index::SANCTUM_OF_ALL,
+        fixed_in: 6,
+        old: &r5_sanctum_of_all::CARD,
     },
     Row {
         card: baylee_core::generated::index::SCALDING_SALAMANDER,
@@ -1793,6 +1921,11 @@ static ROWS: &[Row] = &[
         old: &r5_soothsaying::CARD,
     },
     Row {
+        card: baylee_core::generated::index::SORIN_S_GUIDE,
+        fixed_in: 6,
+        old: &r5_sorin_s_guide::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::SOULSHRIEK,
         fixed_in: 6,
         old: &r5_soulshriek::CARD,
@@ -1833,6 +1966,11 @@ static ROWS: &[Row] = &[
         old: &r2_student_of_elements::CARD,
     },
     Row {
+        card: baylee_core::generated::index::SUN_BLESSED_MOUNT,
+        fixed_in: 6,
+        old: &r5_sun_blessed_mount::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::SUPERNATURAL_RESCUE,
         fixed_in: 6,
         old: &r5_supernatural_rescue::CARD,
@@ -1871,6 +2009,9 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::TEMPESTRA_DAME_OF_GAMES,
         fixed_in: 6,
         old: &r5_tempestra_dame_of_games::CARD,
+        card: baylee_core::generated::index::TEFERI_S_WAVECASTER,
+        fixed_in: 6,
+        old: &r5_teferi_s_wavecaster::CARD,
     },
     Row {
         card: baylee_core::generated::index::TEMPORARY_INSANITY,
@@ -1951,6 +2092,9 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::TORCH_COURIER,
         fixed_in: 6,
         old: &r5_torch_courier::CARD,
+        card: baylee_core::generated::index::TIMELESS_WITNESS,
+        fixed_in: 6,
+        old: &r5_timeless_witness::CARD,
     },
     Row {
         card: baylee_core::generated::index::TOTENTANZ_SWARM_PIPER,
@@ -2021,6 +2165,11 @@ static ROWS: &[Row] = &[
         old: &r5_volatile_fault::CARD,
     },
     Row {
+        card: baylee_core::generated::index::VISAGE_OF_BOLAS,
+        fixed_in: 6,
+        old: &r5_visage_of_bolas::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::VOLRATH_S_DUNGEON,
         fixed_in: 6,
         old: &r5_volrath_s_dungeon::CARD,
@@ -2064,6 +2213,9 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::YAVIMAYA_GRANGER,
         fixed_in: 6,
         old: &r5_yavimaya_granger::CARD,
+        card: baylee_core::generated::index::YANLING_S_HARBINGER,
+        fixed_in: 6,
+        old: &r5_yanling_s_harbinger::CARD,
     },
     Row {
         card: baylee_core::generated::index::YOUR_TEMPLE_IS_UNDER_ATTACK,

@@ -11847,7 +11847,7 @@ impl Tx<'_> {
             Some(_) => return None,
         };
         let haste_until_eot = CopyHaste::take(p)?;
-        let cleanup = match p.take("AtEOT").or_else(|| p.take("AtEOTTrig")).as_deref() {
+        let cleanup = match p.take("AtEOT").as_deref() {
             None => "CopyCleanup::None",
             Some("Sacrifice") => "CopyCleanup::SacrificeAtNextEndStep",
             Some("Exile") => "CopyCleanup::ExileAtNextEndStep",

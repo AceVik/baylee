@@ -265,8 +265,10 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   controls the ability, and only while they control the permanent (CR
 ///   701.21a); before, whoever controlled it by then sacrificed it. The
 ///   tokens of four cards end themselves by an ability of their own. Six
-///   cards got back a word their script leaves out (`docs/protocol.md`
-///   §"Rules revision"). Each keeps its old definition.
+///   cards got back a word their script leaves out, 24 ask their "you may"
+///   once instead of twice, Redcap Melee counts a token as a permanent, and
+///   Timeless Witness is complete (`docs/protocol.md` §"Rules revision").
+///   Each keeps its old definition.
 ///   The cards that one instruction moves, all of a zone (Synod Sanctum) or
 ///   several targets (Ever After, Return to the Ranks, Brought Back), enter
 ///   together, so an Aura among them can't enchant another (CR 303.4f), and

@@ -164,11 +164,31 @@ fn the_printed_word_decides_between_casting_and_playing_an_exiled_card() {
 #[test]
 fn a_copy_that_says_to_end_itself_has_that_ability() {
     let read = |parameter: &str, deed: &str| {
-        let script = format!(
-            "Name:Copy Probe\nManaCost:2 R\nTypes:Sorcery\n\
-             A:SP$ CopyPermanent | ValidTgts$ Creature.YouCtrl | AddKeywords$ Haste | {parameter}$ {deed}"
-        );
-        read_w26e(&script).abilities[0].clone()
+        let sentence = if parameter == "AtEOTTrig" {
+            format!(
+                "Create a token that's a copy of target creature you control, except it has haste and \"At the beginning of the end step, {} this token.\"",
+                deed.to_ascii_lowercase()
+            )
+        } else {
+            format!(
+                "Create a token that's a copy of target creature you control, except it has haste. {deed} it at the beginning of the next end step."
+            )
+        };
+        [
+            format!(
+                "Name:Copy Probe\nManaCost:2 R\nTypes:Sorcery\n\
+                 A:SP$ CopyPermanent | ValidTgts$ Creature.YouCtrl | AddKeywords$ Haste | {parameter}$ {deed}\n\
+                 Oracle:{sentence}"
+            ),
+            // The same words on a card that copies what it exiled.
+            format!(
+                "Name:Copy Probe\nManaCost:2 R\nTypes:Sorcery\n\
+                 A:SP$ ChangeZone | Origin$ Graveyard | Destination$ Exile | ValidTgts$ Creature | RememberChanged$ True | SubAbility$ Copy\n\
+                 SVar:Copy:DB$ CopyPermanent | Defined$ Remembered | AddKeywords$ Haste | {parameter}$ {deed} | SubAbility$ End\n\
+                 SVar:End:DB$ Cleanup | ClearRemembered$ True\n\
+                 Oracle:{sentence}"
+            ),
+        ]
     };
     for (deed, effect, cleanup) in [
         (
@@ -182,13 +202,19 @@ fn a_copy_that_says_to_end_itself_has_that_ability() {
             "CopyCleanup::ExileAtNextEndStep",
         ),
     ] {
-        let own = read("AtEOTTrig", deed);
-        assert!(own.contains("CopyMod::GrantAbility(&triggered!("), "{own}");
-        assert!(own.contains(effect), "{own}");
-        assert!(own.contains("CopyCleanup::None"), "{own}");
-        let delayed = read("AtEOT", deed);
-        assert!(!delayed.contains("GrantAbility"), "{delayed}");
-        assert!(delayed.contains(cleanup), "{delayed}");
+        for script in read("AtEOTTrig", deed) {
+            let own = read_w26e(&script).abilities[0].clone();
+            assert!(own.contains("CopyMod::GrantAbility(&triggered!("), "{own}");
+            assert!(own.contains(effect), "{own}");
+            assert!(own.contains("CopyCleanup::None"), "{own}");
+            // The parameter without the printed ability says nothing.
+            assert!(refused_w26e(&script.replace(['"'], "")), "{script}");
+        }
+        for script in read("AtEOT", deed) {
+            let delayed = read_w26e(&script).abilities[0].clone();
+            assert!(!delayed.contains("GrantAbility"), "{delayed}");
+            assert!(delayed.contains(cleanup), "{delayed}");
+        }
     }
 }
 

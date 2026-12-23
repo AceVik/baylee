@@ -444,13 +444,26 @@ that Minion Reflector, Chandra, Flameshaper and Electroduplicate make has
 "sacrifice this token" as its own ability from revision 6, so whoever controls
 it sacrifices it, and Heat Shimmer's has "exile this token"; a copy of such a
 token has the ability too (CR 707.9a). Below it a delayed ability of whoever
-made the token did it, and only to that token. Six more cards follow their printed words from revision
-6: Skyclave Apparition takes no token, Supernatural Rescue enchants and
-Totentanz, Swarm Piper strengthens only your own creature, Carrion Cruiser must
-return a card if there is one, Sigarda, Champion of Light puts the rest on the
-bottom in a random order, and Author of Shadows lets you cast the exiled card
-and not play its land face. All 37 keep their old definitions in
-`crates/cards/src/legacy`.
+made the token did it, and only to that token. Six more cards follow their
+printed words from revision 6: Skyclave Apparition takes no token, Supernatural
+Rescue enchants and Totentanz, Swarm Piper strengthens only your own creature,
+Carrion Cruiser must return a card if there is one, Sigarda, Champion of Light
+puts the rest on the bottom in a random order, and Author of Shadows lets you
+cast the exiled card and not play its land face.
+From revision 6 the "you may" of a triggered ability is one question (CR 603.5)
+on 24 cards that put it twice below it, one question inside the other: Academy
+Wall, Cryptoplasm, Powerbalance, Priest of the Wakening Sun, Sage of the Falls,
+Sanctum of All, Runeforge Champion and the 17 cards that search the library and
+the graveyard for a named card when they enter (Ajani's Aid, Ashiok's
+Forerunner, Chandra's Firemaw, Domri's Nodorog, Elspeth's Devotee, Ethereal
+Elk, Garruk's Warsteed, Gideon's Resolve, Goldmane Griffin, Niambi, Faithful
+Healer, Raven Clan War Axe, Rowan's Stalwarts, Sorin's Guide, Sun-Blessed
+Mount, Teferi's Wavecaster, Visage of Bolas, Yanling's Harbinger). Redcap Melee
+costs a land for a nonred token as well, and Timeless Witness, a stub below it,
+plays. Astor, Bearer of Blades, Forging the Anchor and Kamahl's Druidic Vow look
+at the top cards of the library from revision 6 and show the table only those
+the player takes; below it they revealed every card they looked at. All 66 of
+these cards keep their old definitions in `crates/cards/src/legacy`.
 From revision 6 a spell, an activated or a loyalty ability that prints "for
 each opponent, … up to one target … that player controls"
 (`TargetSpec::ObjectOfEachOpponent`: Mass Mutiny, Tempted by the Oriq, Mega

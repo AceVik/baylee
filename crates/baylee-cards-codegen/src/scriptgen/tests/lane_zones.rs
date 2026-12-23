@@ -204,6 +204,119 @@ fn players_who_may_search_all_decide_first() {
     );
 }
 
+/// A reminder speaks of "their graveyards" and says nothing about who chooses:
+/// the sentence before it lets one player take one card.
+#[test]
+fn a_reminder_does_not_say_whose_graveyard_a_card_leaves() {
+    let line = "DB$ ChangeZone | ChangeType$ Card | Origin$ Graveyard | Optional$ True | Hidden$ True | Destination$ Exile";
+    for reminder in ["", " (Cards in their graveyards count as well.)"] {
+        assert_reads(
+            &enters(
+                line,
+                &format!(
+                    "When this creature enters, you may exile a card from a graveyard.{reminder}"
+                ),
+            ),
+            &["chooser: PlayerRel::You, zone: ChooseZone::Graveyard(PlayerRel::EachPlayer)"],
+        );
+    }
+    assert_reads(
+        &enters(
+            line,
+            "When this creature enters, each player may exile a card from their graveyard.",
+        ),
+        &[
+            "RepeatDomain::EachPlayer",
+            "chooser: PlayerRel::EventPlayer, zone: ChooseZone::Graveyard(PlayerRel::EventPlayer)",
+        ],
+    );
+}
+
+/// The trigger's own "you may" and the one its line reads from the same
+/// sentence are one question.
+#[test]
+fn a_card_you_may_exile_from_your_hand_is_asked_for_once() {
+    let source = enters(
+        "DB$ ChangeZone | Imprint$ True | Origin$ Hand | Destination$ Exile | ChangeType$ Creature | ChangeNum$ 1",
+        "Imprint — When this creature enters, you may exile a creature card from your hand.",
+    )
+    .replace("Execute$ Do", "OptionalDecider$ You | Execute$ Do");
+    assert_reads(
+        &source,
+        &[
+            "&[Effect::MayDo { effects: &[Effect::ExileChosenFromHandWithSource(&Filter::CREATURE)] }]",
+        ],
+    );
+    assert_eq!(text(&source).matches("Effect::MayDo {").count(), 1);
+}
+
+/// "If a creature card is put into a graveyard this way" leaves a token out;
+/// "if a nonred permanent is dealt damage this way", "if a Goblin is sacrificed
+/// this way" and "if you do" count it. The script writes the same condition for
+/// all of them.
+#[test]
+fn a_token_counts_unless_the_sentence_asks_for_a_card() {
+    let reads = |first: &str, then: &str, clause: &str| {
+        text(&format!(
+            "Name:Crossing\nManaCost:2 B\nTypes:Sorcery\n\
+             A:SP$ {first} | SubAbility$ Then\n\
+             SVar:Then:DB$ {then} | ConditionDefined$ Remembered | SubAbility$ End\n\
+             SVar:End:DB$ Cleanup | ClearRemembered$ True\n\
+             Oracle:{clause}"
+        ))
+    };
+    let returned = |clause: &str| {
+        reads(
+            "Destroy | ValidTgts$ Creature | RememberDestroyed$ True",
+            "ChangeZone | Origin$ Graveyard | Destination$ Battlefield | Defined$ Remembered | GainControl$ True | ConditionPresent$ Card.Creature",
+            &format!(
+                "Destroy target creature. {clause}, return it to the battlefield under your control."
+            ),
+        )
+    };
+    let burnt = |clause: &str| {
+        reads(
+            "DealDamage | ValidTgts$ Creature | NumDmg$ 4 | RememberDamaged$ True",
+            "Sacrifice | SacValid$ Land | Defined$ You | ConditionPresent$ Card.nonRed | ConditionCompare$ GE1",
+            &format!("Crossing deals 4 damage to target creature. {clause}, you sacrifice a land."),
+        )
+    };
+    let sacrificed = |clause: &str| {
+        reads(
+            "Sacrifice | ValidTgts$ Player | SacValid$ Creature | RememberSacrificed$ True",
+            "LoseLife | Defined$ Targeted | LifeAmount$ 2 | ConditionPresent$ Card.Goblin | ConditionCompare$ GE1",
+            &format!("Target player sacrifices a creature. {clause}, that player loses 2 life."),
+        )
+    };
+    for (got, leaves_tokens_out) in [
+        (
+            returned("If a creature card is put into a graveyard this way"),
+            true,
+        ),
+        (
+            burnt("If a nonred permanent card is dealt damage this way"),
+            true,
+        ),
+        (
+            burnt("If a nonred permanent is dealt damage this way"),
+            false,
+        ),
+        (
+            sacrificed("If a Goblin card is put into a graveyard this way"),
+            true,
+        ),
+        (sacrificed("If a Goblin is sacrificed this way"), false),
+        (sacrificed("If you do"), false),
+    ] {
+        assert!(got.contains("Effect::ForEachRemembered"), "{got}");
+        assert_eq!(
+            got.contains("NONTOKEN") || got.contains("IsToken"),
+            leaves_tokens_out,
+            "{got}"
+        );
+    }
+}
+
 #[test]
 fn cards_chosen_from_a_hand_go_on_top_of_that_library() {
     let yours = spell(
