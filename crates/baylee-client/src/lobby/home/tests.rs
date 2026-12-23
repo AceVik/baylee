@@ -349,6 +349,7 @@ fn lit(says: Says, still: bool) -> App {
         .insert_resource(super::Home {
             fit: Some(fit((1280.0, 720.0))),
             front: true,
+            ..super::Home::default()
         })
         .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
             std::time::Duration::from_millis(20),
@@ -356,8 +357,8 @@ fn lit(says: Says, still: bool) -> App {
         .add_systems(Update, (feel, move_in).chain());
     let film = app.world_mut().spawn(Node::default()).id();
     super::scene::stage(&mut app.world_mut().commands(), film);
-    for place in Place::ALL {
-        app.world_mut().spawn(super::places::On(place));
+    for thing in Thing::ALL {
+        app.world_mut().spawn(super::places::On(thing));
     }
     app.update();
     app

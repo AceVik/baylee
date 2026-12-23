@@ -239,7 +239,7 @@ fn play_opens_the_tables_and_escape_comes_back_to_it() {
 
 /// Tables that wait for a player, by name and chairs taken of four.
 fn waiting(app: &mut App, tables: &[(&str, usize)]) {
-    let games = tables
+    let games: Vec<GameSummary> = tables
         .iter()
         .map(|(name, taken)| GameSummary {
             id: format!("id-{name}"),
@@ -256,7 +256,7 @@ fn waiting(app: &mut App, tables: &[(&str, usize)]) {
         })
         .collect();
     let mut state = app.world_mut().resource_mut::<LobbyState>();
-    state.lobby.apply(LobbyEvent::Games(games));
+    state.lobby.apply(LobbyEvent::Games(GameListing::of(games)));
     app.update();
     app.update();
 }
