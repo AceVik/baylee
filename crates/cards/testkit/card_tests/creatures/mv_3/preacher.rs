@@ -122,3 +122,35 @@ fn preacher_dying_gives_the_creature_back() {
     assert!(in_graveyard(&engine, P0, preacher()).is_some());
     assert_eq!(controller(&engine, ogre), P1);
 }
+
+/// With two opponents I name one of them, and they name a creature of their
+/// own; below rules revision 6 they could name the other opponent's
+/// (`COMPAT(rules_revision 6)`).
+#[test]
+fn preacher_takes_a_creature_of_the_opponent_who_chooses() {
+    let p2 = PlayerId::new(2);
+    for revision in [baylee_core::preset::RULES_REVISION, 5] {
+        let mut engine = Duel::table(SEED, forest(), 3)
+            .battlefield(0, &[preacher()])
+            .battlefield(1, &[gray_ogre()])
+            .battlefield(2, &[quiet_creature()])
+            .house_rules(baylee_core::preset::HouseRules {
+                rules_revision: revision,
+                ..baylee_core::preset::HouseRules::default()
+            })
+            .start();
+        keep_mulligans(&mut engine);
+        reach_main_phase(&mut engine, P0);
+        let ogre = on_battlefield(&engine, P1, gray_ogre()).expect("the Ogre");
+        let elf = on_battlefield(&engine, p2, quiet_creature()).expect("the Elf");
+        activate(&mut engine, P0, preacher(), 1);
+        engine
+            .apply(P0, PlayerAction::ChoosePlayer(p2))
+            .expect("I name who chooses");
+        let menu = aim_at(&mut engine, p2, elf);
+        assert_eq!(menu.contains(&ogre), revision == 5, "revision {revision}");
+        pass_until(&mut engine, stack_is_empty);
+        assert_eq!(controller(&engine, elf), P0);
+        assert_eq!(controller(&engine, ogre), P1);
+    }
+}

@@ -148,6 +148,7 @@ mod directed_search;
 #[cfg(test)]
 mod directed_search_tests;
 mod discard_any;
+mod distribute;
 pub mod dungeon;
 mod event_actions;
 mod hand_transfer;
@@ -2189,7 +2190,8 @@ fn filter_reads_resolution_player_at(filter: &baylee_cards_dsl::Filter, depth: u
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
         | Filter::SharesNameWithPermanent(f)
-        | Filter::TargetsYouControl(f) => filter_reads_resolution_player_at(f, depth),
+        | Filter::TargetsYouControl(f)
+        | Filter::TargetsPermanent(f) => filter_reads_resolution_player_at(f, depth),
         _ => false,
     }
 }
@@ -3219,6 +3221,7 @@ fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<Pendi
         | Effect::PayManaOrLose { .. }
         | Effect::PlayerMayPayManaThen { .. }
         | Effect::MayPayEnergyOr { .. }
+        | Effect::MayPayEnergyAmountOr { .. }
         | Effect::PlayerMayPayLifeOr { .. }
         | Effect::PlayerMayPayLifeThen { .. }
         | Effect::PlayerMayGetPoisonOr { .. }

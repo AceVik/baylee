@@ -10,6 +10,11 @@ static CREATURE_WITH_FLYING: Filter = Filter::And(&[Filter::CREATURE, FLYING]);
 static CREATURE_WITHOUT_FLYING: Filter = Filter::And(&[Filter::CREATURE, Filter::Not(&FLYING)]);
 static TARGETS_MINE: Filter = Filter::TargetsPermanentYouControl;
 static TARGETS_MY_LAND: Filter = Filter::TargetsYouControl(&Filter::LAND);
+static TARGETS_CREATURE: Filter = Filter::TargetsPermanent(&Filter::CREATURE);
+static TARGETS_ME: Filter = Filter::TargetsPlayer(baylee_cards_dsl::PlayerRel::You);
+static TARGETS_SOMEONE: Filter = Filter::TargetsPlayer(baylee_cards_dsl::PlayerRel::EachPlayer);
+static ABILITY: Filter = Filter::AbilityFrom(&Filter::Any);
+static FROM_ARTIFACT: Filter = Filter::AbilityFrom(&Filter::ARTIFACT);
 static ACTIVATED_FROM_ARTIFACT: Filter = Filter::ActivatedAbilityFrom(&Filter::ARTIFACT);
 static BY_POWER: Filter = Filter::PowerAtMostAmount(&baylee_cards_dsl::Amount::X);
 
@@ -927,4 +932,96 @@ fn a_toughness_bound_counts_what_the_board_shows() {
     assert_eq!(matches(&view, &land(1), &AT_MOST), Some(false));
     // Whose toughness that is, the filter alone does not say.
     assert_eq!(matches(&view, &even, &OWN), None);
+}
+
+#[test]
+fn a_mana_value_is_measured_by_its_controllers_graveyard() {
+    let body = |id, seat| {
+        let mut body = printed(id, seat, "Grizzly Bears", id);
+        body.mana_value = 2;
+        body
+    };
+    let (mine, theirs) = (body(1, 0), body(2, 1));
+    let view = ViewBuilder::new(2)
+        .with_battlefield(0, vec![mine.clone()])
+        .with_battlefield(1, vec![theirs.clone()])
+        .with_graveyard(0, vec![body(3, 0)])
+        .with_graveyard(1, vec![body(4, 1), body(5, 1)])
+        .build();
+    let measured = &Filter::CmcAtMostControllersGraveyard;
+    assert_eq!(matches(&view, &mine, measured), Some(false));
+    assert_eq!(matches(&view, &theirs, measured), Some(true));
+}
+
+/// "Target spell that targets a creature", "… that targets you": whoever
+/// controls the creature, and a permanent of another kind is none.
+#[test]
+fn a_spell_is_lit_for_what_it_targets() {
+    let theirs = printed(1, 1, "Their creature", 1);
+    let mut land = printed(2, 0, "My land", 2);
+    land.types = TypeSet::LAND;
+    for (aim, creature, me, someone) in [
+        (target(theirs.id), true, false, false),
+        (target(land.id), false, false, false),
+        (TargetRef::Player(PlayerId::new(0)), false, true, true),
+        (TargetRef::Player(PlayerId::new(1)), false, false, true),
+    ] {
+        let object = spell(vec![aim]);
+        let view = ViewBuilder::new(3)
+            .with_battlefield(0, vec![land.clone()])
+            .with_battlefield(1, vec![theirs.clone()])
+            .with_stack(vec![object.clone()])
+            .build();
+        for (filter, expected) in [
+            (&TARGETS_CREATURE, creature),
+            (&TARGETS_ME, me),
+            (&TARGETS_SOMEONE, someone),
+        ] {
+            assert_eq!(
+                matches(&view, &object, filter),
+                Some(expected),
+                "{filter:?}"
+            );
+            assert_eq!(
+                legal_targets(&view, &TargetSpec::Spell(filter)),
+                Some(usize::from(expected))
+            );
+        }
+    }
+    // A creature that has died is no creature it targets.
+    let object = spell(vec![target(theirs.id)]);
+    let mut view = ViewBuilder::new(2)
+        .with_battlefield(1, vec![theirs.clone()])
+        .with_stack(vec![object.clone()])
+        .build();
+    view.target_objects = vec![target_snapshot(&theirs, LogZone::Graveyard)];
+    assert_eq!(matches(&view, &object, &TARGETS_CREATURE), Some(false));
+}
+
+/// An ability on the stack is told from a spell, so "target activated or
+/// triggered ability, or legendary spell" offers no plain spell.
+#[test]
+fn an_ability_on_the_stack_is_told_from_a_spell() {
+    let source = printed(1, 1, "Source", 1);
+    let mut ability = printed(5, 1, "Ability", 1);
+    ability.stack_item = Some(StackItem::Ability {
+        source: source.id,
+        ability: None,
+        rules: None,
+        token: None,
+        text: None,
+    });
+    let plain = spell(Vec::new());
+    let view = ViewBuilder::new(2)
+        .with_battlefield(1, vec![source.clone()])
+        .with_stack(vec![plain.clone(), ability.clone()])
+        .build();
+    for (object, any, from_an_artifact) in [
+        (&ability, Some(true), None),
+        (&plain, Some(false), Some(false)),
+        (&source, Some(false), Some(false)),
+    ] {
+        assert_eq!(matches(&view, object, &ABILITY), any);
+        assert_eq!(matches(&view, object, &FROM_ARTIFACT), from_an_artifact);
+    }
 }

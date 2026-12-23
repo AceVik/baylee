@@ -377,6 +377,16 @@ pub enum Prompt {
         /// The engine's question.
         reason: NumberPrompt,
     },
+    /// Choose who gets some of the counters that are distributed, which the
+    /// engine asks as it asks for any cards ([`Self::ChooseCards`]).
+    CountersAmong {
+        /// Fewest allowed.
+        min: u8,
+        /// Most allowed.
+        max: u8,
+        /// The counters.
+        kind: baylee_engine::object::CounterKind,
+    },
 }
 
 /// Whose turn it is, for the one line that has to know.
@@ -1015,6 +1025,20 @@ impl Interaction {
     pub fn prompt_in(&self, view: &PlayerView) -> Prompt {
         let mut prompt = self.prompt();
         match &mut prompt {
+            Prompt::ChooseCards {
+                reason: ChoicePrompt::Generic,
+                min,
+                max,
+                ..
+            } if crate::division::distributed(view).is_some() => {
+                if let Some(kind) = crate::division::distributed(view) {
+                    prompt = Prompt::CountersAmong {
+                        min: *min,
+                        max: *max,
+                        kind,
+                    };
+                }
+            }
             Prompt::Arrange { library, .. } | Prompt::ChooseCards { library, .. } => {
                 *library = self.library_in(view);
             }

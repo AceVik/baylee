@@ -841,3 +841,143 @@ fn a_second_group_of_players_each_draws() {
         assert_eq!(turned, tapped);
     }
 }
+
+/// "Return any number of target creatures to their owners' hands. At the
+/// beginning of the next upkeep, you gain 1 life for each creature returned
+/// this way": the trigger brings the number with it, counted as it is made
+/// (CR 603.7), and does its work once.
+#[test]
+fn a_delayed_trigger_brings_a_number_with_it() {
+    use baylee_cards_dsl::{DelayedStep, DelayedTriggerWhen, ThisWay, TriggerRemember};
+    static ABILITIES: &[AbilityDef] = &[spell!(
+        &[
+            Effect::bounce(TargetSpec::Object(&Filter::CREATURE)),
+            Effect::RegisterDelayedTrigger {
+                when: DelayedTriggerWhen::AtStep {
+                    step: DelayedStep::Upkeep,
+                    whose: None,
+                    this_turn_only: false,
+                    recurring: false,
+                },
+                condition: None,
+                targets: None,
+                remember: TriggerRemember::Count(&Amount::ThisWay(ThisWay::ReturnedToHand(
+                    &Filter::Any,
+                ))),
+                effects: &[Effect::GainLife {
+                    amount: Amount::EventAmount,
+                }],
+            },
+        ],
+        targets = Some(TargetReq::up_to(TargetSpec::Object(&Filter::CREATURE), 3))
+    )];
+    for returned in [0_usize, 2, 3] {
+        let mut engine = board(
+            7416,
+            instant(ABILITIES),
+            [
+                Seat::with(&[BODY, BODY]).holding(&[SOURCE]),
+                Seat::with(&[BODY]),
+            ],
+        );
+        let bodies = objects(&engine, ZoneLocation::Battlefield, BODY);
+        let before = life(&engine, me());
+        cast(&mut engine);
+        name(&mut engine, &bodies[..returned], &[]);
+        settle(&mut engine, me());
+        assert_eq!(life(&engine, me()), before, "not in this turn");
+        assert_eq!(engine.state().delayed.len(), 1);
+        to_main(&mut engine, them());
+        assert_eq!(life(&engine, me()) - before, returned as i32);
+        to_main(&mut engine, me());
+        assert_eq!(life(&engine, me()) - before, returned as i32, "once");
+    }
+}
+
+/// "Exile the top card of two target players' libraries. For each nonland
+/// card exiled this way, its owner loses life equal to its mana value and it
+/// becomes plotted": a land does neither, whoever chose the players, and the
+/// owner of the plotted card may cast it for nothing on a later turn of
+/// theirs (CR 702.170d).
+#[test]
+fn the_tops_of_two_libraries_are_exiled_and_the_nonland_ones_plotted() {
+    use crate::object::Rider;
+    const COSTLY: u32 = 99_719;
+    static ABILITIES: &[AbilityDef] = &[spell!(
+        &[Effect::CaptureAffected {
+            first: &[Effect::ExileTop {
+                who: PlayerRel::Chosen,
+                count: Amount::Fixed(1),
+            }],
+            then: &[Effect::ForEachRemembered {
+                filter: &Filter::NONLAND,
+                effects: &[
+                    Effect::LoseLife {
+                        amount: Amount::EventManaValue,
+                        target: PlayerRel::EventPlayer,
+                    },
+                    Effect::Plot {
+                        target: TargetSpec::EventObject,
+                    },
+                ],
+            }],
+        }],
+        targets = Some(TargetReq::exactly(TargetSpec::AnyPlayer, 2))
+    )];
+    static GAIN: &[AbilityDef] = &[spell!(&[Effect::GainLife {
+        amount: Amount::Fixed(1)
+    }])];
+    let costly = card(
+        COSTLY,
+        face("Lane Costly", "{2}{B}{B}", TypeSet::SORCERY),
+        KeywordSet::EMPTY,
+        GAIN,
+    );
+    let mut engine = bench(
+        7417,
+        vec![instant(ABILITIES), costly],
+        [
+            Seat::with(&[]).holding(&[SOURCE]),
+            Seat::with(&[]).holding(&[COSTLY]),
+        ],
+    );
+    to_main(&mut engine, me());
+    let theirs = the(&engine, ZoneLocation::Hand(them()), COSTLY);
+    engine
+        .state
+        .move_object(
+            theirs,
+            ZoneLocation::Library(them()),
+            crate::zone::ZonePosition::Top,
+            crate::event::Cause::Effect,
+        )
+        .expect("onto the library");
+    let mine = *engine
+        .state()
+        .zones
+        .list(ZoneLocation::Library(me()))
+        .last()
+        .expect("a library");
+    let before = [me(), them()].map(|player| life(&engine, player));
+    cast(&mut engine);
+    name(&mut engine, &[], &[me(), them()]);
+    settle(&mut engine, me());
+    let plotted = |engine: &Bench, id: ObjectId| {
+        let object = engine.state().object(id).expect("it is a card");
+        assert_eq!(object.zone, crate::zone::Zone::Exile);
+        object.riders.contains(&Rider::Plotted)
+    };
+    assert!(plotted(&engine, theirs));
+    assert!(!plotted(&engine, mine));
+    assert_eq!(
+        [me(), them()].map(|player| life(&engine, player)),
+        [before[0], before[1] - 4]
+    );
+    let may_cast = |engine: &Bench| {
+        let (_, legal) = offer(engine);
+        legal.castable.contains(&theirs)
+    };
+    assert!(!may_cast(&engine), "it is its owner's");
+    to_main(&mut engine, them());
+    assert!(may_cast(&engine));
+}

@@ -89,6 +89,11 @@ TargetingFor = Targets for { $source }
 # Target selection explanation or explicit shortcut.
 TargetingSecond = Second target clause
 
+# The target of another player's spell or ability, which the card has you
+# choose ("target creature of an opponent's choice").
+# Arguments: player
+TargetingForAnother = { $player } controls the source; you choose the target.
+
 # Target selection explanation or explicit shortcut.
 # Exact target count, available choices and current selection.
 # Arguments: min, max, count, selected

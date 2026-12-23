@@ -245,6 +245,7 @@ pub(super) fn target_filter(spec: TargetSpec) -> Option<&'static Filter> {
         | TargetSpec::PlayerWhoAttackedThisTurn
         | TargetSpec::OpponentWithMoreThanActivePlayer(_)
         | TargetSpec::OpponentWithMoreThanPlayer(..)
+        | TargetSpec::OpponentAgainst(..)
         | TargetSpec::AnyTarget => None,
     }
 }
@@ -356,7 +357,8 @@ pub(super) fn can_target_an_object(spec: TargetSpec) -> bool {
         | TargetSpec::AnyOpponent
         | TargetSpec::PlayerWhoAttackedThisTurn
         | TargetSpec::OpponentWithMoreThanActivePlayer(_)
-        | TargetSpec::OpponentWithMoreThanPlayer(..) => false,
+        | TargetSpec::OpponentWithMoreThanPlayer(..)
+        | TargetSpec::OpponentAgainst(..) => false,
     }
 }
 

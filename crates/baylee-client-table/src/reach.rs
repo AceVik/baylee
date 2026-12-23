@@ -233,7 +233,7 @@ pub(super) fn reachable(duel: &Duel) -> std::collections::HashSet<ObjectId> {
                         .iter()
                         .any(|a| {
                             a.modal_spell().is_some_and(|(modes, choose, _)| {
-                                !choose.is_one()
+                                choose.is_a_set_of(modes)
                                     && modes.iter().any(|m| m.additional_cost.is_some())
                             })
                         })

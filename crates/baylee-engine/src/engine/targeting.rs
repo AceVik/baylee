@@ -45,10 +45,25 @@ fn bind_to_first_targets_player(
     obj: &crate::object::GameObject,
     spec: baylee_cards_dsl::TargetSpec,
 ) -> baylee_cards_dsl::TargetSpec {
-    let player = obj.target_players.iter().next().or_else(|| {
-        obj.targets
-            .first()
-            .and_then(|id| state.object_or_departed(*id))
+    bind_to_player_of(
+        state,
+        obj.target_players.iter().next(),
+        obj.targets.first().copied(),
+        spec,
+    )
+}
+
+/// [`bind_to_first_targets_player`] for the first target itself, which an
+/// activation has chosen before its ability is on the stack (CR 601.2c).
+pub(super) fn bind_to_player_of(
+    state: &crate::state::GameState,
+    first_player: Option<PlayerId>,
+    first_object: Option<ObjectId>,
+    spec: baylee_cards_dsl::TargetSpec,
+) -> baylee_cards_dsl::TargetSpec {
+    let player = first_player.or_else(|| {
+        first_object
+            .and_then(|id| state.object_or_departed(id))
             .map(|o| o.controller)
     });
     match (spec, player) {
@@ -276,9 +291,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             baylee_cards_dsl::TargetChooser::EventPlayer => {
                 event_player.expect("event-player target chooser requires a captured event player")
             }
-            baylee_cards_dsl::TargetChooser::Opponent => {
-                panic!("opponent chooser requires an activation announcement")
-            }
+            other => self.later_trigger_chooser(top, other),
         };
         let reference = obj
             .targets
@@ -508,9 +521,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             baylee_cards_dsl::TargetChooser::EventPlayer => {
                 event_player.expect("event-player target chooser requires a captured event player")
             }
-            baylee_cards_dsl::TargetChooser::Opponent => {
-                panic!("opponent chooser requires an activation announcement")
-            }
+            other => self.later_trigger_chooser(top, other),
         };
         let reference = obj
             .second_targets()
@@ -1037,6 +1048,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 ));
             }
             baylee_cards_dsl::TargetChooser::Opponent => {}
+            baylee_cards_dsl::TargetChooser::FirstTargetController => {
+                return self.first_target_controller(&plan).map(Some);
+            }
+            baylee_cards_dsl::TargetChooser::DefendingPlayer => {
+                return Err(EngineError::IllegalAction(
+                    "an activation has no defending player",
+                ));
+            }
         }
         if let Some(opponent) = self.activation_target_choice.opponent {
             return Ok(Some(opponent));

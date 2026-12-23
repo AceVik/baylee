@@ -1237,13 +1237,16 @@ fn wave1_target_min_sound_unlocks_and_refusals() {
         "{:?}",
         prot.abilities
     );
+    let choice = read_w28a(
+        "Name:ChoiceProt\nManaCost:X W\nTypes:Instant\n\
+         A:SP$ Protection | ValidTgts$ Creature | Gains$ Choice | Choices$ AnyColor | TargetMin$ X | TargetMax$ X\n\
+         SVar:X:Count$xPaid",
+    );
     assert!(
-        refused_w28a(
-            "Name:BadChoiceProt\nManaCost:X W\nTypes:Instant\n\
-             A:SP$ Protection | ValidTgts$ Creature | Gains$ Choice | Choices$ AnyColor | TargetMin$ X | TargetMax$ X\n\
-             SVar:X:Count$xPaid"
-        ),
-        "Choice protection must stay refused on multi-target"
+        choice.abilities[0].contains("&[Effect::ChooseColor, ")
+            && choice.abilities[0].contains("TargetReq::x_targets("),
+        "one color for all of them: {:?}",
+        choice.abilities
     );
 
     let equip_multi = read_w28a(

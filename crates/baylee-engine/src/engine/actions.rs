@@ -697,6 +697,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                                 | resolve::AwaitingOp::RemoveUpToCountersTarget { .. }
                                 | resolve::AwaitingOp::MoveCounters(_)
                                 | resolve::AwaitingOp::RemoveCountersChoice(_)
+                                | resolve::AwaitingOp::DistributeCounters(_)
                                 | resolve::AwaitingOp::DamagePayment { .. }
                                 | resolve::AwaitingOp::TextReplacement { .. }
                                 | resolve::AwaitingOp::RemoveCountersSelfCreateTokens { .. }

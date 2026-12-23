@@ -14,7 +14,7 @@ fn reads_player(value: PlayerRel) -> bool {
 fn reads_filter(filter: &baylee_cards_dsl::Filter) -> bool {
     use baylee_cards_dsl::Filter as F;
     match filter {
-        F::ControlledBy(who) => reads_player(*who),
+        F::ControlledBy(who) | F::TargetsPlayer(who) => reads_player(*who),
         F::And(parts) | F::Or(parts) => parts.iter().any(reads_filter),
         F::Not(inner)
         | F::AttachedTo(inner)
@@ -26,7 +26,8 @@ fn reads_filter(filter: &baylee_cards_dsl::Filter) -> bool {
         | F::SharesCreatureTypeWith(inner)
         | F::ControllerControls(inner)
         | F::SharesNameWithPermanent(inner)
-        | F::TargetsYouControl(inner) => reads_filter(inner),
+        | F::TargetsYouControl(inner)
+        | F::TargetsPermanent(inner) => reads_filter(inner),
         _ => false,
     }
 }
@@ -642,7 +643,8 @@ fn reads_event(effect: &Effect) -> bool {
                 remember,
                 baylee_cards_dsl::TriggerRemember::EventObject
                     | baylee_cards_dsl::TriggerRemember::EventSubject
-            ) || targets.is_some_and(|req| reads_target(req.spec))
+            ) || matches!(remember, baylee_cards_dsl::TriggerRemember::Count(n) if reads_amount(**n))
+                || targets.is_some_and(|req| reads_target(req.spec))
         }
         Effect::SetPTFilter {
             power, toughness, ..
@@ -714,6 +716,9 @@ fn reads_event(effect: &Effect) -> bool {
         Effect::SoulbondPair { with_event_object } => *with_event_object,
         Effect::ReduceNextSpellCost { who, generic, .. } => {
             reads_player(*who) || reads_amount(*generic)
+        }
+        Effect::DistributeCounters { among, amount, .. } => {
+            reads_filter(among.filter()) || reads_amount(*amount)
         }
         Effect::MultiplyCounters { subject, .. } => match subject {
             baylee_cards_dsl::CounterSubject::EventObject => true,

@@ -1,6 +1,7 @@
 //! Amounts known when a damage distribution is announced (CR 601.2d).
 
 use super::{Amount, Effect};
+use crate::Filter;
 
 /// A divided total must be settled before paying costs, not re-evaluated
 /// from the battlefield when the spell resolves.
@@ -47,6 +48,33 @@ impl Amount {
             Self::EventAmount => false,
             Self::Plus { base, .. } => base.known_when_damage_is_divided(),
             _ => self.known_when_targets_are_chosen(),
+        }
+    }
+}
+
+/// Whom something is distributed among where nobody is targeted
+/// ([`Effect::DistributeCounters`]).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum Recipients {
+    /// "Among creatures you control": somebody, if there is anybody.
+    Of(&'static Filter),
+    /// "Among any number of creatures you control": perhaps nobody, and then
+    /// there are no counters either (CR 107.1c).
+    AnyNumberOf(&'static Filter),
+    /// "Among it and any number of commanders": this permanent beside them
+    /// while it is on the battlefield. Of those the player chooses each gets
+    /// at least one (CR 608.2d), and this one all that is left.
+    ThisAndAnyNumberOf(&'static Filter),
+}
+
+impl Recipients {
+    /// Which permanents they are, this one aside.
+    #[must_use]
+    pub const fn filter(&self) -> &'static Filter {
+        match self {
+            Self::Of(filter) | Self::AnyNumberOf(filter) | Self::ThisAndAnyNumberOf(filter) => {
+                filter
+            }
         }
     }
 }

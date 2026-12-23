@@ -14,6 +14,7 @@ mod names;
 mod protection;
 pub(crate) mod related;
 mod relations;
+mod spell_targets;
 mod stack_filters;
 pub(crate) mod target_count;
 pub(crate) mod target_domain;
@@ -421,6 +422,10 @@ pub(crate) fn matches_projected_with_choices(
                             && matches_with_context(filter, state, target, you, context)
                     }) && (pre_stack_projection || state.targets_current_object(obj.id, *id))
                 })
+        }
+        Filter::TargetsPlayer(who) => spell_targets::targets_player(state, obj, you, context, *who),
+        Filter::TargetsPermanent(filter) => {
+            spell_targets::targets_permanent(state, obj, you, context, filter)
         }
         Filter::WithSingleTarget => {
             let players = obj.target_players.len()
@@ -888,6 +893,12 @@ pub(crate) fn matches_projected_with_choices(
                     .intersection(reference.characteristics().types)
                     .intersects(*types)
             }),
+        Filter::CmcAtMostControllersGraveyard => {
+            let cards = state
+                .zones
+                .list(crate::zone::ZoneLocation::Graveyard(obj.controller));
+            chars.mana_value() as usize <= cards.len()
+        }
         Filter::PowerAtMostReference => context
             .reference
             .and_then(|reference| state.object(reference))

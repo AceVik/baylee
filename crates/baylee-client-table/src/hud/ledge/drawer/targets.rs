@@ -192,6 +192,10 @@ pub(super) fn target_reading(
     {
         say(Phrase::TargetingSecond.text(lang).to_string());
     }
+    if let Some(whose) = targeting::for_another(i.pending(), view) {
+        let who = baylee_client_core::i18n::seat_name(lang, duel.display_statics(), whose);
+        say(Phrase::TargetingForAnother.fill(lang, &[&who]));
+    }
     let options = targeting::options(i.pending());
     let lookup = baylee_client_core::board::Lookup::new(view);
     let label = |target: Target| target_label(duel, lang, texts, target, &options, &lookup);

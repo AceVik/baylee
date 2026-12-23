@@ -100,6 +100,7 @@ NameChooserHint = 名前を入力し、クリックするかEnterを押してく
 NameChosenHint = 「{ $name }」を選択中。Enterまたはクリックで指定します。
 DamageShare = 対象{ $position } / { $total }へのダメージ、残り{ $remaining }点（{ $min }～{ $max }）
 DividedShieldShare = 対象{ $position } / { $total }への軽減するダメージ、残り{ $remaining }点（{ $min }～{ $max }）
+CountersAmong = { $counter }の割り振り：1個以上置くパーマネントを選ぶ（{ $min }～{ $max }）
 ReplicateHowOften = 複製{ $cost }：何回支払う？（{ $min }～{ $max }）
 MultikickerHowOften = 多重キッカー{ $cost }：何回支払う？（{ $min }～{ $max }）
 SquadHowOften = 分隊{ $price }：何回支払う？（{ $min }～{ $max }）

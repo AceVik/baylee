@@ -1056,13 +1056,19 @@ fn wave3_must_block_exile_until_and_trigger_prices() {
         "{}",
         banisher.abilities[0]
     );
-    // Multi-target `UntilHostLeavesPlay` stays refused (`ExileLinked` stores one target).
-    assert!(refused(
-        "Name:BadCage\nManaCost:4 W\nTypes:Creature\nPT:2/2\n\
+    // Several targets are all exiled with the source, and all return.
+    let cage = read(
+        "Name:WideCage\nManaCost:4 W\nTypes:Creature\nPT:2/2\n\
          T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigExile\n\
          SVar:TrigExile:DB$ ChangeZone | ValidTgts$ Creature.OppCtrl | TargetMin$ 2 | TargetMax$ 2 \
-         | Origin$ Battlefield | Destination$ Exile | Duration$ UntilHostLeavesPlay"
-    ));
+         | Origin$ Battlefield | Destination$ Exile | Duration$ UntilHostLeavesPlay",
+    );
+    assert!(
+        cage.abilities[0].contains("Effect::exile_until(")
+            && cage.abilities[0].contains("TargetReq::exactly("),
+        "{}",
+        cage.abilities[0]
+    );
 
     // Trigger-executed `AB$` with single object cost or `Sac<1/CARDNAME>` lowers to `PlayerMayPayCostThen`.
     let sac_trig = read(
@@ -5808,7 +5814,13 @@ fn exchange_control_modal_target_groups_stay_scoped_to_one_mode() {
          A:SP$ Charm | CharmNum$ 2 | Choices$ M1,M2\n\
          SVar:M1:DB$ ExchangeControl | TargetMin$ 2 | TargetMax$ 2 | ValidTgts$ Creature\n\
          SVar:M2:DB$ ExchangeControl | TargetMin$ 2 | TargetMax$ 2 | ValidTgts$ Artifact";
-    assert!(refused(pairs));
+    // Each mode has the one group of its own two targets.
+    assert_eq!(
+        read(pairs).abilities[0]
+            .matches("Effect::ExchangeControl")
+            .count(),
+        2
+    );
 
     let single = read(&pairs.replace("CharmNum$ 2", "CharmNum$ 1"));
     assert_eq!(

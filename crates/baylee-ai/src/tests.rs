@@ -16,6 +16,7 @@ mod foresight_tests;
 mod worth_tests;
 
 mod activations_tests;
+mod aimed_tests;
 mod announced_cost_tests;
 mod attacks_tests;
 mod blocks_tests;

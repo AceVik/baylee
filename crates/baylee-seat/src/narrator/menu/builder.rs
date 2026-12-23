@@ -318,6 +318,16 @@ impl Builder<'_, '_> {
                             None => asked,
                         }
                     }
+                    baylee_engine::choice::ChoicePrompt::Generic => {
+                        match baylee_client_core::division::distributed(self.table.view) {
+                            Some(kind) => self.table.for_decider(&words::distribution_prompt(
+                                kind,
+                                options.len(),
+                                (*min, *max),
+                            )),
+                            None => self.table.for_decider(&words::choice_prompt(*prompt)),
+                        }
+                    }
                     _ => self.table.for_decider(&words::choice_prompt(*prompt)),
                 };
                 self.line(format!("QUESTION: {question}."));
@@ -1997,6 +2007,14 @@ impl Builder<'_, '_> {
                     ));
                 }
                 self.already_named();
+                if let Some(whose) =
+                    baylee_client_core::targeting::for_another(&self.request.pending, view)
+                {
+                    self.line(format!(
+                        "{} controls it, and the card has you choose this target.",
+                        table.player(whose)
+                    ));
+                }
             }
         }
         if let Some(t) = source.filter(|t| t.batch_count > 1) {
@@ -2418,12 +2436,18 @@ impl Builder<'_, '_> {
                 of,
                 left,
             } => format!(
-                "Distribute {}: how many go to {} (target {} of {of})? {left} left to distribute",
+                "Distribute {}: how many go to {} ({} {} of {of})? {left} left to distribute",
                 baylee_client_core::interaction::counter_label(
                     *kind,
                     baylee_client_core::i18n::Lang::En
                 ),
                 self.division_target_label(table, *target),
+                // Nothing is targeted where the choice is made on resolution.
+                if baylee_client_core::division::distributed(table.view).is_some() {
+                    "recipient"
+                } else {
+                    "target"
+                },
                 u16::from(*index) + 1
             ),
             _ => String::new(),

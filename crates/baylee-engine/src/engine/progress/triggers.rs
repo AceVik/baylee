@@ -1586,7 +1586,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     | baylee_cards_dsl::TargetChooser::AtRandom
                     | baylee_cards_dsl::TargetChooser::ConstrainedController(_) => t.controller,
                     baylee_cards_dsl::TargetChooser::Opponent => {
-                        panic!("opponent chooser requires an activation announcement")
+                        let Some(opponent) = self.choosing_opponent_of(&t) else {
+                            return;
+                        };
+                        opponent
+                    }
+                    baylee_cards_dsl::TargetChooser::FirstTargetController => t.controller,
+                    baylee_cards_dsl::TargetChooser::DefendingPlayer => {
+                        self.defending_chooser(t.source, t.controller)
                     }
                 };
                 let (etb_x, div_total) =

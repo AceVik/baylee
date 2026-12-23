@@ -686,11 +686,28 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // before the cost, which may remove what is counted; the passes after
         // it find the questions answered and read no bound.
         let [first, second, third] = [first, second, third].map(|req| {
-            req.map(|req| self.settle_activation_count(player, source, ability_index, req))
+            req.map(|req| {
+                self.of_the_choosing_opponent(self.settle_activation_count(
+                    player,
+                    source,
+                    ability_index,
+                    req,
+                ))
+            })
         });
         if !self.activation_targets_answered
             && let Some(req) = first
         {
+            let Some(req) =
+                self.ask_choosing_opponent(req, player, base_context, wall_only, || {
+                    PlanKind::ActivateAbility {
+                        source,
+                        ability_index,
+                    }
+                })?
+            else {
+                return Ok(());
+            };
             // The count is read, and is no longer assumed to be one: "tap
             // two target lands" is two, and "up to one" is none or one
             // (CR 601.2c, by CR 602.2b). X is answered by now (CR 601.2b
@@ -883,6 +900,24 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             // "that shares one of those types with it") reads it here.
             let mut context = base_context;
             context.reference = targets.first().copied();
+            let Some(mut req) =
+                self.ask_choosing_opponent(req, player, context, wall_only, || {
+                    PlanKind::ActivateAbilitySecondTargets {
+                        source,
+                        ability_index,
+                        targets: targets.clone(),
+                        target_players: chosen_players.clone(),
+                    }
+                })?
+            else {
+                return Ok(());
+            };
+            req.spec = super::super::targeting::bind_to_player_of(
+                &self.state,
+                chosen_players.first().copied(),
+                targets.first().copied(),
+                req.spec,
+            );
             let (min, max) = req.bounds(self.activation_x.unwrap_or(0));
             let mut options = eval::target_options_in_domain(
                 &req.spec,

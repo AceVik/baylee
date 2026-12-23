@@ -1990,6 +1990,8 @@ pub enum AwaitingOp {
         /// Whether only what leaves the hand is remembered.
         from_hand: bool,
     },
+    /// After `DistributeCounters`: who gets some, then how many each.
+    DistributeCounters(Box<super::distribute::Distribution>),
 }
 
 /// Work to resume after an optional life payment.
@@ -2872,6 +2874,9 @@ impl AwaitingOp {
             } => {
                 crate::state::structural_fingerprint(&(255_u8, 868_u16, player, buried, from_hand))
                     .max(1)
+            }
+            Self::DistributeCounters(plan) => {
+                crate::state::structural_fingerprint(&(255_u8, 702_u16, plan)).max(1)
             }
             _ => 0,
         }

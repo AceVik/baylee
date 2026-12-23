@@ -143,3 +143,47 @@ fn arena_fights_the_creature_the_opponent_chose() {
         0
     );
 }
+
+/// With two opponents the one I name offers a creature of their own; below
+/// rules revision 6 they could offer the other opponent's
+/// (`COMPAT(rules_revision 6)`).
+#[test]
+fn arena_is_answered_with_a_creature_of_the_opponent_who_chooses() {
+    let (p0, p1, p2) = (PlayerId::new(0), PlayerId::new(1), PlayerId::new(2));
+    for revision in [baylee_core::preset::RULES_REVISION, 5] {
+        let mut engine = Duel::table(SEED, mountain(), 3)
+            .battlefield(
+                0,
+                &[
+                    arena(),
+                    mountain(),
+                    mountain(),
+                    mountain(),
+                    obsianus_golem(),
+                ],
+            )
+            .battlefield(1, &[grizzly_bears()])
+            .battlefield(2, &[obsianus_golem()])
+            .house_rules(baylee_core::preset::HouseRules {
+                rules_revision: revision,
+                ..baylee_core::preset::HouseRules::default()
+            })
+            .start();
+        keep_mulligans(&mut engine);
+        assert!(walk_to_own_main(&mut engine, p0), "p0 reaches its own main");
+        let land = on_battlefield(&engine, p0, arena()).expect("Arena is out");
+        let mine = on_battlefield(&engine, p0, obsianus_golem()).expect("my Golem is out");
+        let bears = on_battlefield(&engine, p1, grizzly_bears()).expect("the Bears are out");
+        let golem = on_battlefield(&engine, p2, obsianus_golem()).expect("their Golem is out");
+        tap_mana_except(&mut engine, p0, land);
+        activate(&mut engine, p0, arena(), 0);
+        aim_at(&mut engine, p0, mine);
+        engine
+            .apply(p0, PlayerAction::ChoosePlayer(p2))
+            .expect("p0 names who chooses");
+        let menu = aim_at(&mut engine, p2, golem);
+        assert_eq!(menu.contains(&bears), revision == 5, "revision {revision}");
+        pass_until(&mut engine, stack_is_empty);
+        assert_eq!(engine.state().object(golem).expect("a 4/6").damage, 4);
+    }
+}

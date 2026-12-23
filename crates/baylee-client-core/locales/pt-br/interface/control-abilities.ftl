@@ -106,6 +106,7 @@ NameChooserHint = Digite um nome e clique nele ou pressione Enter.
 NameChosenHint = “{ $name }” foi escolhido: pressione Enter ou clique para nomeá-lo.
 DamageShare = Dano ao alvo { $position } de { $total }, restam { $remaining } para dividir ({ $min }–{ $max })
 DividedShieldShare = Dano prevenido ao alvo { $position } de { $total }, restam { $remaining } para dividir ({ $min }–{ $max })
+CountersAmong = Distribuir { $counter }: escolha quem recebe ao menos um ({ $min }–{ $max })
 ReplicateHowOften = Replicar { $cost }: pagar quantas vezes? ({ $min }–{ $max })
 MultikickerHowOften = Multirreforço { $cost }: pagar quantas vezes? ({ $min }–{ $max })
 SquadHowOften = Esquadrão { $price }: pagar quantas vezes? ({ $min }–{ $max })

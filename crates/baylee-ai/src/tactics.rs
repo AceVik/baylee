@@ -1,7 +1,9 @@
 //! Effect-based choices, shared by targeting, planeswalkers and deck analysis.
 //! Unknown effects retain the general policy; new cards need no name table.
 
-use baylee_cards_dsl::{AbilityDef, Amount, CounterKind, DivisionAmount, Effect, KeywordSet};
+use baylee_cards_dsl::{
+    AbilityDef, Amount, CounterKind, DivisionAmount, Effect, Filter, KeywordSet, TargetSpec,
+};
 use baylee_core::ids::{CardIndex, ObjectId, PlayerId, SubtypeId};
 use baylee_core::types::TypeSet;
 use baylee_engine::choice::PlayerAction;
@@ -282,6 +284,41 @@ pub(crate) fn stack_meaning(view: &PlayerView, o: &PublicObject, x: u32) -> Mean
     m
 }
 
+/// What a sweep of a target and its namesakes does to the target ("target
+/// creature and all other creatures with the same name as that creature get
+/// +2/+2"): said of the target alone, whose side decides whom it is for.
+fn share_of_the_target(effect: &Effect) -> Option<Effect> {
+    let holds_it = |filter: &Filter| match filter {
+        Filter::IsRemembered => true,
+        Filter::Or(parts) => parts.contains(&Filter::IsRemembered),
+        _ => false,
+    };
+    let target = TargetSpec::Object(&Filter::Any);
+    Some(match *effect {
+        Effect::DealDamageEach { amount, filter } if holds_it(filter) => {
+            Effect::DealDamage { amount, target }
+        }
+        Effect::PumpFilter {
+            filter,
+            controlled_by: None,
+            power,
+            toughness,
+            keywords,
+            duration,
+        } if holds_it(filter) => Effect::PumpTarget {
+            power,
+            toughness,
+            keywords,
+            duration,
+        },
+        Effect::ExileAll { filter, .. } if holds_it(filter) => Effect::exile(target),
+        Effect::ReturnAllToHand { filter, .. } if holds_it(filter) => {
+            Effect::ReturnToHand { target }
+        }
+        _ => return None,
+    })
+}
+
 /// A deliberately partial evaluation vocabulary. Unsupported effects are not
 /// mistaken for removal; the coverage ledger records what remains to model.
 #[allow(clippy::too_many_lines)] // the partial effect vocabulary stays in one auditable table
@@ -450,6 +487,11 @@ pub(crate) fn meaning(effects: &[Effect], x: u32) -> Meaning {
             | Effect::RevealTopAndSort { .. }
             | Effect::LookAtTopMayPut { .. } => m.value = 350,
             Effect::GainLife { .. } => m.value = 80,
+            Effect::RememberTargetsThen { then } => {
+                for share in then.iter().filter_map(share_of_the_target) {
+                    m.absorb(meaning(&[share], x));
+                }
+            }
             _ => {}
         }
         result.absorb(m);
@@ -812,6 +854,16 @@ impl HeuristicAgent {
         if let Some(action) = crate::copying::copy_target(view, objects, context) {
             return Some(action);
         }
+        let offer = Offer {
+            objects,
+            players,
+            min,
+            max,
+        };
+        // What an opponent's ability is given by this seat's choice.
+        if let Some(action) = self.chosen_for_another(view, offer, context) {
+            return Some(action);
+        }
         // A fight's two questions are answered by what the fight would do,
         // and never by the spell's overall sign — see `fight`.
         if let Some(action) = self.fight_targets(view, objects, min, max, context) {
@@ -822,12 +874,6 @@ impl HeuristicAgent {
         if let Some(action) = self.aura_target(view, objects, players, min, context) {
             return Some(action);
         }
-        let offer = Offer {
-            objects,
-            players,
-            min,
-            max,
-        };
         // Who exchanges life totals is one choice of two players.
         if let Some(action) = self.life_exchange_targets(view, offer, context) {
             return Some(action);

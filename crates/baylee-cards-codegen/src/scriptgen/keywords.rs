@@ -379,6 +379,9 @@ impl Tx<'_> {
         if line.trim() == "Spree" {
             return self.spree_keyword();
         }
+        if line.trim() == "Tiered" {
+            return self.lane_tiered_keyword();
+        }
         if let Some(rest) = line.strip_prefix("Strive:") {
             return self.strive_keyword(rest);
         }
@@ -3745,6 +3748,13 @@ impl Tx<'_> {
     }
 
     pub(super) fn rule(&mut self, kind: char, spec: &str) -> Option<()> {
+        let written = (self.body.abilities.len(), self.body.statics.len());
+        self.lane_choosers_read = false;
+        self.rule_inner(kind, spec)?;
+        self.lane_choosers_kept(written.0, written.1)
+    }
+
+    fn rule_inner(&mut self, kind: char, spec: &str) -> Option<()> {
         self.has_x = kind == 'A';
         self.on_a_spell = kind == 'A' && spec.trim_start().starts_with("SP$");
         self.trigger_mode = None;

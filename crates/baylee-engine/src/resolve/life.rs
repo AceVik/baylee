@@ -1797,7 +1797,8 @@ pub(super) fn recipients(
         | TargetSpec::AnyOpponent
         | TargetSpec::PlayerWhoAttackedThisTurn
         | TargetSpec::OpponentWithMoreThanActivePlayer(_)
-        | TargetSpec::OpponentWithMoreThanPlayer(..) => players(res.target_players).collect(),
+        | TargetSpec::OpponentWithMoreThanPlayer(..)
+        | TargetSpec::OpponentAgainst(..) => players(res.target_players).collect(),
         // "This creature": the source, which nothing chose (#147, the rule
         // `zones::spec_object` keeps for the moving effects). Rock Hydra's
         // "prevent the next 1 damage that would be dealt to this creature"

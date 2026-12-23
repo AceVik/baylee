@@ -661,6 +661,9 @@ impl HeuristicAgent {
                 Aim::Source,
             ));
         };
+        if let Some(chosen) = self.aimed_by_another(view, origin, effects, req, x) {
+            return chosen;
+        }
         let mut aims = self.aims(view, origin, &req.spec)?;
         if req.min == 0 {
             aims.push(Aim::Nothing);
@@ -2196,7 +2199,9 @@ impl HeuristicAgent {
                         | baylee_cards_dsl::TriggerRemember::EachCreatedToken
                         | baylee_cards_dsl::TriggerRemember::SacrificedObject
                         | baylee_cards_dsl::TriggerRemember::EachExiledThisWay
-                        | baylee_cards_dsl::TriggerRemember::TargetController,
+                        | baylee_cards_dsl::TriggerRemember::TargetController
+                        | baylee_cards_dsl::TriggerRemember::Count(_)
+                        | baylee_cards_dsl::TriggerRemember::EventPlayer,
                     ..
                 }
                 | Effect::RegisterDelayedTrigger {
@@ -2212,7 +2217,9 @@ impl HeuristicAgent {
                         | baylee_cards_dsl::TriggerRemember::EachCreatedToken
                         | baylee_cards_dsl::TriggerRemember::SacrificedObject
                         | baylee_cards_dsl::TriggerRemember::EachExiledThisWay
-                        | baylee_cards_dsl::TriggerRemember::TargetController,
+                        | baylee_cards_dsl::TriggerRemember::TargetController
+                        | baylee_cards_dsl::TriggerRemember::Count(_)
+                        | baylee_cards_dsl::TriggerRemember::EventPlayer,
                     ..
                 }
                 | Effect::RegisterDelayedTrigger {
@@ -3386,7 +3393,8 @@ impl HeuristicAgent {
                     | TargetSpec::AnyOpponent
                     | TargetSpec::PlayerWhoAttackedThisTurn
                     | TargetSpec::OpponentWithMoreThanActivePlayer(_)
-                    | TargetSpec::OpponentWithMoreThanPlayer(..) => match aim {
+                    | TargetSpec::OpponentWithMoreThanPlayer(..)
+                    | TargetSpec::OpponentAgainst(..) => match aim {
                         Aim::Player(p) => Some(vec![p]),
                         _ => Some(Vec::new()),
                     },
@@ -3664,6 +3672,22 @@ impl HeuristicAgent {
                     .into_iter()
                     .map(|o| self.counters(view, o, *kind, n))
                     .sum::<Option<i64>>()?
+            }
+            // All of them on whoever is served best by one.
+            Effect::DistributeCounters {
+                among,
+                kind,
+                amount,
+            } => {
+                let n = count(*amount)?;
+                if n <= 0 {
+                    return Some(0);
+                }
+                on_their_board(among.filter())?
+                    .into_iter()
+                    .filter_map(|o| self.counters(view, o, *kind, n))
+                    .max()
+                    .unwrap_or(0)
             }
             // At least the damage exchange is known; prevention and replacement
             // effects can reduce the incidental life gain, so do not rely on it.

@@ -644,7 +644,7 @@ impl Tx<'_> {
                 ])
             }
             Some("Targeted")
-                if targets_here
+                if (targets_here || self.exchanged)
                     && single_target
                     && target.is_some_and(|t| t.starts_with("TargetSpec::Object(")) =>
             {

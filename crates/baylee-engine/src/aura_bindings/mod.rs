@@ -59,7 +59,8 @@ fn restriction_from_target_spec(
         | TargetSpec::Player(_)
         | TargetSpec::PlayerWhoAttackedThisTurn
         | TargetSpec::OpponentWithMoreThanActivePlayer(_)
-        | TargetSpec::OpponentWithMoreThanPlayer(..)) => Some(EnchantRestriction::Player(spec)),
+        | TargetSpec::OpponentWithMoreThanPlayer(..)
+        | TargetSpec::OpponentAgainst(..)) => Some(EnchantRestriction::Player(spec)),
         TargetSpec::PlayerOrObject(filter) => Some(EnchantRestriction::PlayerOrPermanent {
             any_player: true,
             filter,
@@ -242,7 +243,7 @@ fn can_enchant_player_with(
                 .attacked
                 .iter()
                 .any(|&(_, _, who)| who == player),
-            TargetSpec::OpponentWithMoreThanActivePlayer(_) => {
+            TargetSpec::OpponentWithMoreThanActivePlayer(_) | TargetSpec::OpponentAgainst(..) => {
                 state.is_opponent(player, aura_obj.controller)
             }
             TargetSpec::OpponentWithMoreThanPlayer(filter, reference) => {
@@ -421,7 +422,7 @@ pub(crate) fn can_attach_prospective_player(
                 .attacked
                 .iter()
                 .any(|&(_, _, who)| who == player),
-            TargetSpec::OpponentWithMoreThanActivePlayer(_) => {
+            TargetSpec::OpponentWithMoreThanActivePlayer(_) | TargetSpec::OpponentAgainst(..) => {
                 state.is_opponent(player, aura.controller)
             }
             _ => false,

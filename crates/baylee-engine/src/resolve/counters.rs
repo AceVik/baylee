@@ -57,6 +57,14 @@ fn signed(a: &Amount, state: &GameState, you: PlayerId, res: &Resolution) -> i16
             .and_then(|s| s.characteristics().toughness)
             .unwrap_or(0);
     }
+    // Tripling adds twice what is there, or takes it away where that is below
+    // zero (CR 701.11b-c).
+    if let Amount::Times { base, factor } = a
+        && matches!(base, Amount::TargetPower | Amount::TargetToughness)
+    {
+        let times = i16::try_from(*factor).unwrap_or(i16::MAX);
+        return signed(base, state, you, res).saturating_mul(times);
+    }
     let v = i16::try_from(amount2(a, state, you, res)).unwrap_or(i16::MAX);
     if a.is_negative() { -v } else { v }
 }

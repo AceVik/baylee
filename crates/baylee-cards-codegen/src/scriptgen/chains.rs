@@ -42,6 +42,7 @@ impl Tx<'_> {
         let saved_name = std::mem::replace(&mut self.has_resolution_chosen_name, chosen_name);
         let saved_single_player = self.current_single_player_rel;
         let saved_opponent_target = self.current_opponent_target;
+        let saved_several = self.lane_several_players;
         let saved_obj_target = self.current_object_target;
         let saved_spell_target = self.current_spell_target;
         let had_lose_life = chain
@@ -74,6 +75,7 @@ impl Tx<'_> {
         self.current_object_target = saved_obj_target;
         self.current_single_player_rel = saved_single_player;
         self.current_opponent_target = saved_opponent_target;
+        self.lane_several_players = saved_several;
         self.has_resolution_chosen_name = saved_name;
         self.has_resolution_chosen_color = saved_color;
         self.has_resolution_chosen_number = saved;
@@ -222,6 +224,22 @@ impl Tx<'_> {
             self.wave18a_try_special_chain(&api, &p, graveyard_description.as_deref(), chain)
         {
             return outcome.into_option();
+        }
+        self.lane_keeps_its_target(&api, &mut p);
+        if api == "ExchangeControl" && p.has("RememberExchanged") {
+            return self.lane_exchanged(p, chain);
+        }
+        if Self::lane_shared(&api, &p) {
+            return self.lane_shared_counters(p, chain);
+        }
+        if Self::lane_counter_on_one(&api, &p, chain) {
+            return self.lane_counter_on_one_target(p, chain);
+        }
+        if self.lane_swept_targets(&api, &p) {
+            return self.lane_sweep_targets(&api, p, chain);
+        }
+        if self.lane_namesakes(&api, &p) {
+            return self.lane_namesakes_share(&api, p, chain);
         }
         if api == "PutCounter"
             && p.has("DividedAsYouChoose")
@@ -408,6 +426,7 @@ impl Tx<'_> {
         } else {
             None
         };
+        self.lane_several_players = super::several_players::names_several(chain);
         let chain_spell_target = chain
             .target
             .as_deref()
@@ -3282,7 +3301,7 @@ impl Tx<'_> {
                 } else if api == "ChangeZone"
                     && !self.on_a_spell
                     && targets_here
-                    && chain.target_constraint == Some("TargetConstraint::OnePerPlayer")
+                    && self.lane_group_exiled(chain)
                     && p.peek("Origin") == Some("Battlefield")
                     && p.peek("Destination") == Some("Exile")
                     && p.peek("Duration") == Some("UntilHostLeavesPlay")
@@ -3705,6 +3724,7 @@ impl Tx<'_> {
         target: Option<&str>,
         effects: Vec<String>,
     ) -> Option<Vec<String>> {
+        Self::lane_targeted_condition(p);
         if Self::is_discarded_artifact_untap(api, p) {
             for key in ["ConditionDefined", "ConditionPresent", "ConditionCompare"] {
                 p.take(key);
@@ -3866,6 +3886,7 @@ impl Tx<'_> {
                     .or_else(|| self.wave11_amount_compare_condition(&var, &cmp, true))
                     .or_else(|| self.wave28_dice_svar_condition(&var, &cmp))
                     .or_else(|| self.wave28b_inline_svar_condition(&var, &cmp))
+                    .or_else(|| self.lane_targeted_or(&var, &cmp, target))
                 {
                     p.take("ConditionCheckSVar");
                     p.take("ConditionSVarCompare");
@@ -4353,7 +4374,9 @@ impl Tx<'_> {
             // is.
             match p.take("TgtZone").as_deref() {
                 None | Some("Battlefield") => {
-                    if api == "Counter"
+                    if let Some(spec) = self.lane_stack_kinds(api, valid, p) {
+                        Some(spec)
+                    } else if api == "Counter"
                         && valid == "Card.OppCtrl"
                         && p.peek("TargetType") == Some("Spell,Activated,Triggered")
                         && p.peek("TargetValidTargeting")
@@ -4377,7 +4400,10 @@ impl Tx<'_> {
                         p.entries
                             .push(("TargetType".to_string(), "Spell".to_string()));
                         Some(spell)
+                    } else if Self::lane_aimed(api, p) {
+                        self.lane_aimed_target(valid, p)
                     } else if api == "CopySpellAbility" {
+                        Self::lane_copied_spell(valid, p);
                         self.counter_or_stack_target(valid, p.peek("TargetType"), false)
                     } else if api == "ChangeTargets" {
                         self.change_targets_target(valid, p.peek("TargetType"))
@@ -4394,6 +4420,10 @@ impl Tx<'_> {
                         && let Some(spec) = self.lane_filter_second_target(api, valid, p, chain)
                     {
                         Some(spec)
+                    } else if chain.target.is_some()
+                        && let Some(other) = Self::lane_other_target(api, valid, p)
+                    {
+                        Some(other)
                     } else if chain.target.is_some()
                         && (chain.target_unique
                             || matches!(api, "Fight" | "DealDamage" | "Clone" | "Tap" | "Untap"))
@@ -4440,7 +4470,11 @@ impl Tx<'_> {
                         && valid.contains("inZoneStack")
                         && !valid.split(',').any(|a| a.trim() == "Card.inZoneStack")
                     {
-                        return self.deny(format!("restricted stack/battlefield target `{valid}`"));
+                        let Some(both) = self.lane_spell_or_permanent(valid) else {
+                            return self
+                                .deny(format!("restricted stack/battlefield target `{valid}`"));
+                        };
+                        return self.lane_group_measured(both, valid, p);
                     }
                     self.spell_or_permanent_target(valid)
                 }
@@ -4450,7 +4484,7 @@ impl Tx<'_> {
         let Some(spec) = spec else {
             return self.deny(format!("target `{valid}`"));
         };
-        Some(spec)
+        self.lane_group_measured(spec, valid, p)
     }
 
     pub(super) fn counter_or_stack_target(
@@ -4531,6 +4565,9 @@ impl Tx<'_> {
         chain: &mut Chain,
         graveyard_description: Option<&str>,
     ) -> Option<()> {
+        if self.lane_choosers_target(api, p, valid, chain, graveyard_description)? {
+            return Some(());
+        }
         let has_target_unique = p.peek("TargetUnique").is_some();
         // A target is chosen before resolution, even if its effect follows
         // an instruction that chooses a number during resolution.
@@ -4809,6 +4846,7 @@ impl Tx<'_> {
                                             .iter()
                                             .all(|k| sp.peek(k).is_none()))
                                     || Self::can_target_only_group_followup(&sub_api, &sp)
+                                    || self.lane_one_of_follows(&sub_api, &sp)
                                     || self.wave30b_target_only_multi_safe(&sub_api, &sp)
                             })
                     });
@@ -4833,6 +4871,7 @@ impl Tx<'_> {
                     || (api == "Protection"
                         && !p.has("Choices")
                         && p.peek("Gains") != Some("Choice"))
+                    || (api == "Protection" && Self::lane_group_protection(p))
                     || (api == "MoveCounter"
                         && p.peek("TargetMin") == Some("2")
                         && p.peek("TargetMax") == Some("2"))
@@ -5187,6 +5226,14 @@ impl Tx<'_> {
         {
             Price::Part(format!("__PAY_ENERGY__:{n}"))
         } else if payer == "PlayerRel::You"
+            && let Some(name) = raw_cost
+                .strip_prefix("PayEnergy<")
+                .and_then(|s| s.strip_suffix('>'))
+            && targets_a_controlled_object
+            && self.svars.get(name).map(|def| def.trim()) == Some("Targeted$CardManaCost")
+        {
+            Price::Part("__PAY_ENERGY_OF__:Amount::TargetCmc".to_string())
+        } else if payer == "PlayerRel::You"
             && switched
             && (raw_cost == "Discard<1/Random>"
                 || (raw_cost.starts_with("Discard<1/Random/")
@@ -5484,6 +5531,8 @@ impl Tx<'_> {
             (Price::Part(part), false) => {
                 if let Some(n) = part.strip_prefix("__PAY_ENERGY__:") {
                     format!("Effect::MayPayEnergyOr {{ amount: {n}, effect: &{one} }}")
+                } else if let Some(amount) = part.strip_prefix("__PAY_ENERGY_OF__:") {
+                    format!("Effect::MayPayEnergyAmountOr {{ amount: {amount}, effect: &{one} }}")
                 } else if let Some(n) = part.strip_prefix("__MILL__:") {
                     format!(
                         "Effect::PlayerMayMillOr {{ player: {payer}, count: {n}, effect: &{one} }}"
@@ -5520,6 +5569,8 @@ impl Tx<'_> {
                          pay_cost: Some(VariablePayKind::Energy), then: &[{list}] }}] }}], \
                          otherwise: &[] }}"
                     )
+                } else if part == "__PAY_ENERGY_OF__:Amount::TargetCmc" {
+                    format!("Effect::MayPayEnergyEqualToTargetCmcThen {{ then: &[{list}] }}")
                 } else if part == "__DISCARD_RANDOM_1__" {
                     format!(
                         "Effect::IfCondition {{ condition: Condition::AmountAtLeast(\
@@ -7180,6 +7231,10 @@ impl Tx<'_> {
                         {
                             vec![self.values_delayed_sacrifice().to_string()]
                         }
+                        kept if self.lane_sacrifices_kept(kept) => vec![
+                            "Effect::RememberTargetsThen { then: &[Effect::SacrificeAll { filter: &Filter::IsRemembered }] }"
+                                .to_string(),
+                        ],
                         other => self.wave30_top_sacrifice_all_defined(
                             other,
                             target,
@@ -7395,6 +7450,8 @@ impl Tx<'_> {
                         self.wave28d_damage_all_target_controller_filter(&valid)?
                     } else if let Some(filter) = self.lane_filter_chosen_players(&valid) {
                         filter
+                    } else if let Some(theirs) = self.lane_targeted_players_cards(&valid) {
+                        theirs
                     } else {
                         self.filter_expr(&valid)?
                     };
@@ -7729,7 +7786,13 @@ impl Tx<'_> {
             // (Twiddle): one of the two choices always does nothing, so
             // the choice is a yes or a no (`Effect::ToggleTapTarget`).
             "TapOrUntap" if target.is_some() && p.take("Defined").is_none() => {
-                vec!["Effect::MayDo { effects: &[Effect::ToggleTapTarget] }".to_string()]
+                vec![match p.take("Tapper") {
+                    None => "Effect::MayDo { effects: &[Effect::ToggleTapTarget] }".to_string(),
+                    Some(who) => format!(
+                        "Effect::MayDoFor {{ player: {}, effects: &[Effect::ToggleTapTarget] }}",
+                        self.player_rel(Some(who.trim()))?
+                    ),
+                }]
             }
             "Tap" => {
                 if !targets_here
@@ -7762,6 +7825,7 @@ impl Tx<'_> {
                 match (p.take("Defined").as_deref(), target) {
                     (None, Some(t))
                         if t.starts_with("TargetSpec::Object(")
+                            || t.starts_with("TargetSpec::ObjectOfEventPlayer(")
                             || t.starts_with("TargetSpec::ObjectOfEachOpponent(") =>
                     {
                         vec!["Effect::TapTarget".to_string()]
@@ -7769,6 +7833,7 @@ impl Tx<'_> {
                     (None, None) | (Some("Self"), _) => vec!["Effect::TapSelf".to_string()],
                     (Some("Targeted" | "ParentTarget"), Some(t))
                         if t.starts_with("TargetSpec::Object(")
+                            || t.starts_with("TargetSpec::ObjectOfEventPlayer(")
                             || t.starts_with("TargetSpec::ObjectOfEachOpponent(") =>
                     {
                         vec!["Effect::TapTarget".to_string()]
@@ -7968,6 +8033,9 @@ impl Tx<'_> {
                     Some("Permanent") => "Duration::Indefinitely",
                     Some(_) => return None,
                 };
+                if !single_target && target.is_some() && Self::lane_group_protection(p) {
+                    return Some(Self::lane_group_protected(p));
+                }
                 let effs = self.wave30_top_protection_effect(p, duration)?;
                 if !single_target && target.is_some() {
                     effs.into_iter()
@@ -9309,6 +9377,9 @@ impl Tx<'_> {
         }
 
         // 4. Deliver Unto Evil: `TargetOnly (Graveyard, You)` -> `Branch` (condition -> return all vs opponent chooses K to stay and rest return) -> optional self-exile
+        if self.lane_one_of_follows(&sub_api, &sp) {
+            return self.lane_one_of_targets(p, sub, chain);
+        }
         if is_gy_you && !p.has("RememberTargets") && sub_api == "Branch" {
             let cond_var = sp.take("BranchConditionSVar")?;
             let true_name = sp.take("TrueSubAbility")?;
@@ -10956,6 +11027,7 @@ impl Tx<'_> {
     #[allow(clippy::too_many_lines)]
     fn wave24a_divided_counters_chain(&mut self, mut p: Params, chain: &mut Chain) -> Option<()> {
         if self.trigger_mode.is_some()
+            && !self.divides_by_consent
             && self
                 .oracle
                 .to_ascii_lowercase()

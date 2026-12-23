@@ -3,7 +3,8 @@
 use crate::eval::players_for_source;
 use crate::object::GameObject;
 use crate::state::GameState;
-use baylee_cards_dsl::{PlayerRel, TargetSpec};
+use crate::zone::ZoneLocation;
+use baylee_cards_dsl::{Filter, PlayerRel, Standing, TargetSpec};
 use baylee_core::ids::PlayerId;
 
 fn effect_players(
@@ -101,6 +102,40 @@ pub fn target_player_options(state: &GameState, spec: &TargetSpec, you: PlayerId
     )
 }
 
+/// Whether `player` is an opponent of `reference` and stands against them as
+/// the target words ask ([`TargetSpec::OpponentAgainst`]).
+pub(crate) fn stands_against(
+    state: &GameState,
+    standing: Standing,
+    player: PlayerId,
+    reference: PlayerId,
+    you: PlayerId,
+    context: crate::text_changes::RuleContext,
+) -> bool {
+    let life = |seat: PlayerId| state.players[usize::from(seat.get())].life;
+    let cards = |zone: ZoneLocation, filter: &Filter| {
+        state
+            .zones
+            .list(zone)
+            .iter()
+            .filter_map(|&id| state.object(id))
+            .filter(|card| crate::eval::matches_with_context(filter, state, card, you, context))
+            .count()
+    };
+    state.is_opponent(player, reference)
+        && match standing {
+            Standing::MoreLife => life(player) > life(reference),
+            Standing::MoreCardsInHand => {
+                state.zones.list(ZoneLocation::Hand(player)).len()
+                    > state.zones.list(ZoneLocation::Hand(reference)).len()
+            }
+            Standing::FewerInGraveyard(filter) => {
+                cards(ZoneLocation::Graveyard(player), filter)
+                    < cards(ZoneLocation::Graveyard(reference), filter)
+            }
+        }
+}
+
 /// Source-aware player targets. Protection from a quality is asked of the
 /// actual spell or ability source, with the granting permanent as `this`.
 #[must_use]
@@ -120,6 +155,7 @@ pub fn target_player_options_from(
             | TargetSpec::PlayerWhoAttackedThisTurn
             | TargetSpec::OpponentWithMoreThanActivePlayer(_)
             | TargetSpec::OpponentWithMoreThanPlayer(..)
+            | TargetSpec::OpponentAgainst(..)
             | TargetSpec::OpponentOrObject(_)
             | TargetSpec::PlayerOrObject(_)
     ) {
@@ -127,7 +163,10 @@ pub fn target_player_options_from(
     }
     // Only the bound form can compare with the player whose step triggered
     // the ability, rather than accidentally with its controller.
-    if matches!(spec, TargetSpec::OpponentWithMoreThanActivePlayer(_)) {
+    if matches!(
+        spec,
+        TargetSpec::OpponentWithMoreThanActivePlayer(_) | TargetSpec::OpponentAgainst(_, None)
+    ) {
         return Vec::new();
     }
     let comparison = match spec {
@@ -169,6 +208,11 @@ pub fn target_player_options_from(
                     || crate::eval::count_controlled_by(state, p.id, you, filter, context)
                         <= reference_count
             }) {
+                return false;
+            }
+            if let TargetSpec::OpponentAgainst(standing, Some(reference)) = spec
+                && !stands_against(state, *standing, p.id, *reference, you, context)
+            {
                 return false;
             }
             if attacked_only
@@ -299,6 +343,7 @@ pub fn targeted_players(obj: &GameObject, spec: &TargetSpec) -> baylee_core::ids
             | TargetSpec::PlayerWhoAttackedThisTurn
             | TargetSpec::OpponentWithMoreThanActivePlayer(_)
             | TargetSpec::OpponentWithMoreThanPlayer(..)
+            | TargetSpec::OpponentAgainst(..)
             | TargetSpec::OpponentOrObject(_)
             | TargetSpec::PlayerOrObject(_)
     ) {

@@ -752,11 +752,6 @@ fn wave28d_repeat_player_and_targeted_base_filters() {
 #[test]
 fn wave28d_filter_copy_and_pump_refusals() {
     for bad in [
-        // Multi-player target with TargetedPlayerCtrl (Call the Coppercoats) MUST refuse!
-        "Name:MultiPlayerCtrl\nManaCost:2 W\nTypes:Instant\n\
-         A:SP$ Draw | Defined$ You | ValidTgts$ Opponent | TargetMin$ 0 | TargetMax$ MaxTargets | NumCards$ X\n\
-         SVar:MaxTargets:PlayerCountOpponents$Amount\n\
-         SVar:X:Count$Valid Creature.TargetedPlayerCtrl",
         // Targeted.sameName (Echoing Courage) and Targeted.PairedWith (Joint Assault) MUST refuse!
         "Name:UnevenEcho\nManaCost:1 G\nTypes:Instant\n\
          A:SP$ Pump | ValidTgts$ Creature | NumAtt$ +2 | NumDef$ +2 | SubAbility$ DBPumpAll\n\

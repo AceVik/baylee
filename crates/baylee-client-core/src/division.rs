@@ -5,7 +5,7 @@
 
 use baylee_cards_dsl::{AbilityDef, CounterKind, Effect};
 use baylee_core::ids::CardIndex;
-use baylee_view::{PlayerView, PublicObject, StackItem};
+use baylee_view::{PlayerView, PublicObject, RulesFace, StackItem};
 
 /// What is divided.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -54,11 +54,48 @@ fn divided_by(abilities: &[AbilityDef]) -> Option<Divided> {
 /// says so.
 #[must_use]
 pub fn of_stack_object(object: &PublicObject) -> Option<Divided> {
-    let rules = match object.stack_item {
+    let rules = stack_rules(object)?;
+    printed(rules.card, usize::from(rules.face))
+}
+
+/// The card face whose words an object on the stack has.
+fn stack_rules(object: &PublicObject) -> Option<RulesFace> {
+    match object.stack_item {
         Some(StackItem::Ability { rules, .. }) => rules,
         _ => object.rules,
-    }?;
-    printed(rules.card, usize::from(rules.face))
+    }
+}
+
+/// The counters the spell or ability that is resolving distributes among
+/// permanents nobody targeted (`Effect::DistributeCounters`), where its card
+/// distributes one kind. The engine asks who gets some with the question of
+/// any choice of cards.
+#[must_use]
+pub fn distributed(view: &PlayerView) -> Option<CounterKind> {
+    let rules = stack_rules(view.stack.last()?)?;
+    let face = baylee_cards::by_index(rules.card)?.abilities_for_face(usize::from(rules.face));
+    distributed_by(face)
+}
+
+fn distributed_by(abilities: &[AbilityDef]) -> Option<CounterKind> {
+    let mut kinds = Vec::new();
+    for ability in abilities {
+        let (AbilityDef::Spell { effects, .. }
+        | AbilityDef::Activated { effects, .. }
+        | AbilityDef::ActivatedConditional { effects, .. }
+        | AbilityDef::Triggered { effects, .. }
+        | AbilityDef::Loyalty { effects, .. }) = ability
+        else {
+            continue;
+        };
+        Effect::walk(effects, &mut 0, &mut |effect| {
+            if let Effect::DistributeCounters { kind, .. } = effect {
+                kinds.push(*kind);
+            }
+        });
+    }
+    let first = *kinds.first()?;
+    kinds.iter().all(|kind| *kind == first).then_some(first)
 }
 
 /// What the share the deciding seat is asked for is a share of: read off the
@@ -103,6 +140,33 @@ mod tests {
     const PREVENTS: &[Effect] = &[Effect::PreventDamageDivided {
         amount: DivisionAmount::Fixed(5),
     }];
+
+    /// A distribution is found behind a "you may" and in a second target's
+    /// instructions; two kinds of counter on one face name neither.
+    #[test]
+    fn a_face_says_which_counters_it_distributes() {
+        const fn shares(kind: CounterKind) -> Effect {
+            Effect::DistributeCounters {
+                among: baylee_cards_dsl::Recipients::Of(&baylee_cards_dsl::Filter::CREATURE),
+                kind,
+                amount: Amount::Fixed(3),
+            }
+        }
+        const GROWS: &[Effect] = &[shares(CounterKind::P1P1)];
+        static MAY: &[AbilityDef] = &[triggered!(
+            Trigger::ETB,
+            &[Effect::MayDo { effects: GROWS }]
+        )];
+        static THEIRS: &[AbilityDef] = &[spell!(&[Effect::WithSecondTarget(GROWS)])];
+        static BOTH: &[AbilityDef] = &[
+            spell!(GROWS),
+            triggered!(Trigger::ETB, &[shares(CounterKind::Stun)]),
+        ];
+        assert_eq!(distributed_by(MAY), Some(CounterKind::P1P1));
+        assert_eq!(distributed_by(THEIRS), Some(CounterKind::P1P1));
+        assert_eq!(distributed_by(BOTH), None);
+        assert_eq!(divided_by(MAY), None);
+    }
 
     /// Damage, prevention and counters are told apart, in a kicker's branch
     /// too; a face that divides two things says neither.

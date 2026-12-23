@@ -116,10 +116,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     if affordable(&cost) && mode_set_reachable(modes, set) {
                         options.push(CastModeDesc {
                             index: u32::try_from(options.len()).expect("bounded modes"),
-                            kind: if choose.is_one() {
-                                CastModeKind::Mode(set.trailing_zeros() as usize)
-                            } else {
+                            kind: if choose.is_a_set_of(modes) {
                                 CastModeKind::Modes(set)
+                            } else {
+                                CastModeKind::Mode(set.trailing_zeros() as usize)
                             },
                             cost,
                         });

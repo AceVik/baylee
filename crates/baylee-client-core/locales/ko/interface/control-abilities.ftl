@@ -101,6 +101,7 @@ NameChooserHint = 이름을 입력하고 클릭하거나 Enter를 누르세요.
 NameChosenHint = “{ $name }” 선택됨: Enter를 누르거나 클릭하여 지정하세요.
 DamageShare = 목표 { $position } / { $total }에 피해 배분, { $remaining }점 남음 ({ $min }~{ $max })
 DividedShieldShare = 목표 { $position } / { $total }에 방지할 피해 배분, { $remaining }점 남음 ({ $min }~{ $max })
+CountersAmong = { $counter } 배분: 하나 이상 받을 지속물을 선택하세요 ({ $min }~{ $max })
 ReplicateHowOften = 복제 { $cost }: 몇 번 지불할까요? ({ $min }~{ $max })
 MultikickerHowOften = 다중키커 { $cost }: 몇 번 지불할까요? ({ $min }~{ $max })
 SquadHowOften = 분대 { $price }: 몇 번 지불할까요? ({ $min }~{ $max })

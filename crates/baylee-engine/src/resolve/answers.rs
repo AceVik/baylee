@@ -189,6 +189,12 @@ pub(super) fn resume_with_number_inner(
         };
         return counter_removal::resume_generic_number(state, res, *plan, number);
     }
+    if matches!(res.awaiting, Some(AwaitingOp::DistributeCounters(_))) {
+        let Some(AwaitingOp::DistributeCounters(plan)) = res.awaiting.take() else {
+            unreachable!("just matched DistributeCounters")
+        };
+        return super::distribute::share(state, res, *plan, number);
+    }
     if matches!(
         res.awaiting,
         Some(AwaitingOp::RemoveUpToCountersTarget { .. })

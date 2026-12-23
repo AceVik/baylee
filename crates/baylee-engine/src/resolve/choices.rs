@@ -65,9 +65,8 @@ fn counter_choice_recipients(
         | TargetSpec::AnyOpponent
         | TargetSpec::PlayerWhoAttackedThisTurn
         | TargetSpec::OpponentWithMoreThanActivePlayer(_)
-        | TargetSpec::OpponentWithMoreThanPlayer(..) => {
-            (Vec::new(), live_players(res.target_players))
-        }
+        | TargetSpec::OpponentWithMoreThanPlayer(..)
+        | TargetSpec::OpponentAgainst(..) => (Vec::new(), live_players(res.target_players)),
         TargetSpec::AnyTarget | TargetSpec::OpponentOrObject(_) | TargetSpec::PlayerOrObject(_) => {
             (
                 valid_targets(&res.targets),
@@ -1078,6 +1077,19 @@ pub(super) fn exec_choice(
             if state.players[usize::from(you.get())].energy < amount {
                 return run_nested(state, res, std::slice::from_ref(effect));
             }
+            res.awaiting = Some(AwaitingOp::PayEnergy { amount, effect });
+            Some(Pending::YesNo {
+                player: you,
+                prompt: YesNoPrompt::PayEnergy { amount },
+                source: resolving_ability(state, res),
+            })
+        }
+        Effect::MayPayEnergyAmountOr { amount, effect } => {
+            let price = amount2(&amount, state, you, res);
+            let held = u32::from(state.players[usize::from(you.get())].energy);
+            let Some(amount) = u16::try_from(price).ok().filter(|_| price <= held) else {
+                return run_nested(state, res, std::slice::from_ref(effect));
+            };
             res.awaiting = Some(AwaitingOp::PayEnergy { amount, effect });
             Some(Pending::YesNo {
                 player: you,

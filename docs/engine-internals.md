@@ -2381,6 +2381,16 @@ the targets that break them, the ones all have in common
 group it ends with (`resolve::retarget::related`, CR 115.7), so a step of it
 offers what the later steps can still complete.
 
+**Who names a target** (`TargetReq::chooser`, `engine::choosing`) is one more
+player in the question, and nothing else: the options are computed for the
+controller, `Pending::ChooseTargets::player` is the chooser. An opponent is
+named by the controller first (`Pending::ChoosePlayer`, skipped with one);
+where they choose among what they control the requirement becomes
+`ObjectControlledBy` that opponent, is kept so on the stack object, and is
+judged so again on resolution. An object whose targets somebody else chose is marked
+(`targets_chosen_by_another`), because "becomes the target" and a change of
+targets still belong to the controller.
+
 **Several target players** ("any number of target players each …") are asked
 as `Pending::ChooseTargets` with `player_options` and their bounds, and kept in
 `GameObject::target_players`; only "target player", one exactly, is

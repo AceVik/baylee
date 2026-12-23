@@ -336,6 +336,10 @@ DamageShare = Damage to target { $position } of { $total }, { $remaining } left 
 # Arguments: position, total, remaining, min, max
 DividedShieldShare = Damage prevented for target { $position } of { $total }, { $remaining } left to divide ({ $min }–{ $max })
 
+# Who gets some of the counters that are distributed on resolution.
+# Arguments: counter, min, max
+CountersAmong = Distribute { $counter }: choose who gets at least one ({ $min }–{ $max })
+
 # Replicate $cost: pay it how many times? ($min–$max)
 # Arguments: cost, min, max
 ReplicateHowOften = Replicate { $cost }: pay it how many times? ({ $min }–{ $max })

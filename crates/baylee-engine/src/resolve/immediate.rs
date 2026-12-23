@@ -809,6 +809,11 @@ pub(super) fn exec_immediate(
         | Effect::DoublePT { .. }
         | Effect::PutCountersOnChosenControlled { .. }
         | Effect::PutCountersDivided { .. } => counters::exec(state, res, op),
+        Effect::DistributeCounters {
+            among,
+            kind,
+            amount,
+        } => super::distribute::start(state, res, among, kind, &amount),
         Effect::MarkLandWithCounter { .. }
         | Effect::ScheduleLinkedCounterCleanup { .. }
         | Effect::CleanLinkedCounters { .. } => linked_counters::exec(state, res, op),
@@ -852,8 +857,13 @@ pub(super) fn exec_immediate(
         }
         Effect::ExchangeControl => {
             // Both legs use the same pre-exchange board; neither is applied on failure.
-            // "Two target …" in a relation is one group of two.
-            let second = res.second_targets.first().or_else(|| res.targets.get(1));
+            // "Two target …" in a relation, or in one of several modes, is one
+            // group of two.
+            let second = if several_players::one_group(state, res) {
+                res.targets.get(1)
+            } else {
+                res.second_targets.first().or_else(|| res.targets.get(1))
+            };
             if let (Some(&a), Some(&b)) = (res.targets.first(), second) {
                 control::exchange(state, a, b);
             }
@@ -4309,6 +4319,7 @@ pub(super) fn exec_immediate(
         Effect::ChangeTargetToPlayerIfTargetsYou => {
             retarget::start_player_if_targets_you(state, res)
         }
+        Effect::ChangeTargetToPlayer => retarget::start_player(state, res),
         Effect::WhenTargetLeavesBattlefieldThisTurn { effects } => {
             let &card = res.targets.first()?;
             let version = state
@@ -4673,6 +4684,7 @@ pub(super) fn exec_immediate(
         | Effect::MayExileFromYourGraveyardThen { .. }
         | Effect::ReturnChosenLinkedToBattlefield { .. }
         | Effect::MayPayEnergyOr { .. }
+        | Effect::MayPayEnergyAmountOr { .. }
         | Effect::ChooseOne { .. }
         | Effect::ChooseOneRestricted { .. }
         | Effect::PlayerMayPayOneOfCostsOr { .. }

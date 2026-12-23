@@ -24,6 +24,7 @@ Attack = 攻撃
 Block = ブロック
 TargetingFor = { $source }の対象
 TargetingSecond = 2つ目の対象指定
+TargetingForAnother = 発生源は{ $player }がコントロールしていますが、対象はあなたが選びます。
 TargetingExactly =
     選択：{ $selected }/{ $min } • 対象候補{ $count ->
        *[other] { $count }個

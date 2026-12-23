@@ -24,6 +24,7 @@ Attack = Atacar
 Block = Bloquear
 TargetingFor = Objetivos de { $source }
 TargetingSecond = Segunda cláusula de objetivo
+TargetingForAnother = { $player } controla la fuente; tú eliges el objetivo.
 TargetingExactly =
     Seleccionados: { $selected }/{ $min } • { $count } { $count ->
         [one] objetivo disponible

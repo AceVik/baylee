@@ -255,6 +255,14 @@ impl Prompt {
             Self::ChooseColor { .. } => Phrase::ChooseColour.text(lang).to_string(),
             Self::ChooseNumber { min, max, reason } => open_number(lang, *min, *max, *reason)
                 .unwrap_or_else(|| number_line(lang, *min, *max, *reason, &name)),
+            Self::CountersAmong { min, max, kind } => Phrase::CountersAmong.fill(
+                lang,
+                &[
+                    &counter_label(*kind, lang),
+                    &min.to_string(),
+                    &max.to_string(),
+                ],
+            ),
             Self::PreventionShare { min, max, reason } => {
                 prevention_line(lang, *min, *max, *reason, &name)
             }

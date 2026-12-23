@@ -331,6 +331,8 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   turn" (Thrilling Encore, Myojin of Grim Betrayal, Supper for Spiders) the
 ///   moves of the turn are part of the state's hash. Before, they were read
 ///   and not hashed.
+///   Where an opponent chooses the target "they control" (Arena, Preacher),
+///   it is one of their own; before, of any opponent's.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.

@@ -309,6 +309,7 @@ impl Tx<'_> {
             // The engine asks a trigger for the shares of its second group.
             "PutCounter" => p.has("DividedAsYouChoose") && self.trigger_mode.is_some(),
             "MultiplyCounter" => true,
+            "TargetOnly" => self.lane_shared_follows(p),
             _ => false,
         };
         if !(players || fits && one_first) {

@@ -314,15 +314,21 @@ fn triggered_divided_counters_fixed_continuation_and_counters_on_source() {
 }
 
 #[test]
-fn triggered_divided_counters_refusals() {
-    // Optional triggered divided counters (Jugan, the Rising Star):
-    // `MayDo` around `PutCountersDivided` is forbidden by engine division shapes.
-    assert!(refused(
+fn triggered_divided_counters_consent_and_refusals() {
+    // "You may distribute": the shares are announced with the targets, and the
+    // consent is asked as the ability resolves (`lane_shared.rs`).
+    let jugan = read(
         "Name:Jugan, the Rising Star\nManaCost:3 G G G\nTypes:Legendary Creature\nPT:5/5\n\
          T:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Card.Self | Execute$ TrigPutCounter | OptionalDecider$ TriggeredCardController\n\
          SVar:TrigPutCounter:DB$ PutCounter | ValidTgts$ Creature | CounterType$ P1P1 | CounterNum$ 5 | TargetMin$ 0 | TargetMax$ 5 | DividedAsYouChoose$ 5\n\
          Oracle:When Jugan, the Rising Star dies, you may distribute five +1/+1 counters among any number of target creatures.",
-    ));
+    );
+    assert!(
+        jugan.abilities[0].contains("Effect::MayDo")
+            && jugan.abilities[0].contains("Effect::PutCountersDivided"),
+        "{}",
+        jugan.abilities[0]
+    );
     // Mismatched total, player counters, unsupported bounds, zero total.
     assert!(refused(
         "Name:Mismatched\nManaCost:2 G\nTypes:Creature\nPT:2/2\n\

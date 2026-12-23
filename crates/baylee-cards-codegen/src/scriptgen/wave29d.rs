@@ -1010,7 +1010,12 @@ impl Tx<'_> {
             }
             _ => return None,
         };
-        let Some(targets_clause) = self.targets_you_control_filter(&raw_tv) else {
+        let targets_clause = if strip_battlefield_you_ctrl_alts(&raw_tv).is_some() {
+            self.targets_you_control_filter(&raw_tv)
+        } else {
+            self.lane_aimed_at(&raw_tv)
+        };
+        let Some(targets_clause) = targets_clause else {
             rollback(self);
             return None;
         };

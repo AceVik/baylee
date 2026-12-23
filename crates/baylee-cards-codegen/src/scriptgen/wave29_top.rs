@@ -515,6 +515,9 @@ impl Tx<'_> {
                 self.player_rel(Some("TriggeredTarget")) == Some("PlayerRel::DamagedPlayer")
             }
             ("BecomesTarget", "TriggeredSourceController") => true,
+            // "At the beginning of each opponent's upkeep, … target creature
+            // they control": a step trigger carries whose step it is.
+            ("Phase", "TriggeredPlayer") => true,
             _ => false,
         };
         if !valid_binding {

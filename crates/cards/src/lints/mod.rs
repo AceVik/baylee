@@ -53,12 +53,14 @@ use crate::dsl::static_ability::{Layer, Modifier};
 use crate::dsl::{CardDef, Color, ColorSet, FaceDef, ManaColor, ManaCost, TypeSet};
 
 mod branches;
+mod choosers;
 mod costs;
 mod faces;
 mod layers;
 mod shapes;
 
 use branches::*;
+use choosers::*;
 use costs::*;
 use faces::*;
 use layers::*;

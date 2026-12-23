@@ -228,6 +228,12 @@ pub enum TriggerRemember {
     /// registered when that player has left the game (`CR 800.4a`).
     /// Appended to preserve replay identities.
     TargetController,
+    // Lane "targets", December 2026.
+    /// A number this resolution knows and the trigger could no longer count:
+    /// "at the beginning of the next upkeep, create a token for each creature
+    /// returned to your hand this way". Counted as the trigger is made, and
+    /// its [`Amount::EventAmount`] when it resolves.
+    Count(&'static Amount),
 }
 
 /// What gates an on-resolution reflexive stack trigger (CR 603.12).
@@ -7281,6 +7287,31 @@ pub enum Effect {
         /// What is divided.
         amount: DivisionAmount,
     },
+    /// "Distribute three +1/+1 counters among any number of creatures you
+    /// control": nothing is targeted, so the controller chooses as the effect
+    /// is applied which permanents get some and how many each, at least one
+    /// each (CR 608.2d). All of them are put there at once.
+    DistributeCounters {
+        /// The permanents to choose among.
+        among: Recipients,
+        /// The kind of counter.
+        kind: CounterKind,
+        /// How many counters there are to distribute.
+        amount: Amount,
+    },
+    /// "… unless you pay an amount of {E} equal to its mana value": the amount
+    /// is counted as the effect is applied, and one that cannot be paid is not
+    /// asked for. [`Self::MayPayEnergyOr`] is the printed amount.
+    MayPayEnergyAmountOr {
+        /// Energy to pay.
+        amount: Amount,
+        /// Unpaid consequence.
+        effect: &'static Effect,
+    },
+    /// "Change the target of target spell that targets only a player. The new
+    /// target must be a player" (Rebound): [`Self::ChangeTarget`] with players
+    /// alone to change to.
+    ChangeTargetToPlayer,
 }
 
 /// The creatures of an [`Effect::ReselectAttacked`].

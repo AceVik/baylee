@@ -1131,6 +1131,51 @@ fn a_related_group_says_what_is_named() {
     }
 }
 
+/// "Target creature of an opponent's choice": the seat that names it for
+/// somebody else's ability is told whose ability it is, and no other seat is
+/// told anything of the kind.
+#[test]
+fn a_target_named_for_somebody_else_says_whose_ability_asks() {
+    for theirs in [false, true] {
+        let (mut view, _) = board();
+        let mut source = card(60, "Preacher");
+        source.controller = if theirs { THEM } else { ME };
+        view.battlefield.push(source.clone());
+        view.targeting = Some(baylee_view::TargetingContext {
+            source,
+            text: None,
+            whole_spell: false,
+            second: false,
+            batch_count: 1,
+            side: None,
+        });
+        let pending = Pending::ChooseTargets {
+            player: ME,
+            options: vec![id(30), id(31)],
+            player_options: Vec::new(),
+            min: 1,
+            max: 1,
+            reason: baylee_engine::choice::TargetPrompt::Targets,
+        };
+        let request = request(
+            view,
+            pending,
+            LogTail {
+                from: 0,
+                entries: Vec::new(),
+            },
+        );
+        let text = Narrator::new(&request.context)
+            .wake(&request, &[], None)
+            .text;
+        assert_eq!(
+            text.contains("P2 controls it, and the card has you choose this target."),
+            theirs,
+            "{text}"
+        );
+    }
+}
+
 /// Lightning Bolt on the stack asks for its target: the question quotes the
 /// sentence the targets are for, and players answer as `P2`.
 #[test]

@@ -531,3 +531,81 @@ fn divided_counters_beside_team_pump_is_allowed_but_lone_team_pump_is_caught() {
         "a lone sweep without divided counters is still caught"
     );
 }
+
+/// Every target somebody else than the controller names is one the engine
+/// asks them for. Preacher and The Abyss are why the sweep finds any.
+#[test]
+fn every_target_is_asked_of_who_names_it() {
+    let (mut wrong, mut found) = (Vec::new(), 0_usize);
+    for def in crate::all() {
+        let faces = def.faces.iter().flat_map(|face| face.abilities.iter());
+        for ability in def.abilities.iter().chain(faces) {
+            if let AbilityDef::Triggered {
+                targets,
+                second_targets,
+                ..
+            }
+            | AbilityDef::Activated {
+                targets,
+                second_targets,
+                ..
+            } = ability
+            {
+                found += [targets, second_targets]
+                    .into_iter()
+                    .flatten()
+                    .filter(|req| req.chooser == baylee_cards_dsl::TargetChooser::Opponent)
+                    .count();
+            }
+            if let Some(fault) = chooser_fault(ability) {
+                wrong.push(format!("{} {fault}", def.name()));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(found >= 2, "only {found} targets of an opponent's choice");
+}
+
+/// The sweep above passes, and this shows passing means something.
+#[test]
+fn a_chooser_fault_fires_on_each_bad_shape() {
+    const ONE: TargetReq = TargetReq::one(TargetSpec::Object(&Filter::CREATURE));
+    const THEIRS: TargetReq = TargetReq::one(TargetSpec::ObjectOfEventPlayer(&Filter::CREATURE));
+    static NOTHING: &[Effect] = &[];
+    let trigger = |targets, second_targets| AbilityDef::Triggered {
+        trigger: crate::dsl::ability::Trigger::ETB,
+        zone: crate::dsl::ability::TriggerZone::Battlefield,
+        effects: NOTHING,
+        targets: Some(targets),
+        second_targets,
+        third_targets: None,
+        once_per_turn: false,
+        condition: None,
+        resolves_if_targets_illegal: false,
+    };
+    let loyalty = |targets| AbilityDef::Loyalty {
+        cost: 1,
+        effects: NOTHING,
+        targets: Some(targets),
+        second_targets: None,
+        third_targets: None,
+    };
+    for (ability, faulty) in [
+        (trigger(ONE.chosen_by_opponent(), None), false),
+        (trigger(THEIRS.chosen_by_opponent(), None), true),
+        (trigger(ONE, Some(ONE.chosen_by_opponent())), true),
+        (trigger(ONE, Some(ONE.chosen_by_event_player())), false),
+        (
+            trigger(ONE, Some(ONE.chosen_by_first_targets_controller())),
+            false,
+        ),
+        (
+            trigger(ONE.chosen_by_first_targets_controller(), None),
+            true,
+        ),
+        (loyalty(ONE), false),
+        (loyalty(ONE.chosen_by_opponent()), true),
+    ] {
+        assert_eq!(chooser_fault(&ability).is_some(), faulty, "{ability:?}");
+    }
+}

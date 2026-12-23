@@ -101,6 +101,7 @@ NameChooserHint = 輸入名稱，然後點選或按 Enter。
 NameChosenHint = 已選擇「{ $name }」：按 Enter 或點選以指定。
 DamageShare = 目標 { $position } / { $total } 的傷害，剩餘 { $remaining } 點待分配（{ $min }–{ $max }）
 DividedShieldShare = 為目標 { $position } / { $total } 防止的傷害，剩餘 { $remaining } 點待分配（{ $min }–{ $max }）
+CountersAmong = 分配{ $counter }：選擇至少獲得一個的永久物（{ $min }–{ $max }）
 ReplicateHowOften = 複製 { $cost }：支付幾次？（{ $min }–{ $max }）
 MultikickerHowOften = 多重增幅 { $cost }：支付幾次？（{ $min }–{ $max }）
 SquadHowOften = 小隊 { $price }：支付幾次？（{ $min }–{ $max }）

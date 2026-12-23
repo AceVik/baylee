@@ -317,7 +317,7 @@ impl HeuristicAgent {
     /// ordinary answer reads better: a fight's or a redirect's second word,
     /// a clone's copy, a division of damage.
     #[allow(clippy::too_many_arguments)] // the engine's target offer, plus its explanation
-    fn targets_against(
+    pub(crate) fn targets_against(
         &self,
         theirs: &PlayerView,
         objects: &[ObjectId],

@@ -1926,7 +1926,9 @@ const fn pick_hint(prompt: &Prompt) -> Option<Phrase> {
         // The seat's own hand, which the engine does not enumerate because it
         // is already private — `Interaction::selectable` is empty for both.
         Prompt::Discard { .. } | Prompt::BottomCards { .. } => Some(Phrase::HintClickHand),
-        Prompt::ChooseCards { .. } | Prompt::LegendRule => Some(Phrase::HintClickBoard),
+        Prompt::ChooseCards { .. } | Prompt::CountersAmong { .. } | Prompt::LegendRule => {
+            Some(Phrase::HintClickBoard)
+        }
         Prompt::ChooseSubtype { .. } | Prompt::ChooseCardName { .. } => {
             Some(Phrase::HintTypeToFilter)
         }

@@ -103,7 +103,7 @@ pub(crate) fn ordinary_face_kind(
     let single = def.abilities_for_face(face).iter().any(|ability| {
         ability
             .modal_spell()
-            .is_some_and(|(_, choose, can_repeat)| choose.is_one() && !can_repeat)
+            .is_some_and(|(modes, choose, can_repeat)| !choose.is_a_set_of(modes) && !can_repeat)
     });
     if modes.is_power_of_two() && single {
         CastModeKind::Mode(modes.trailing_zeros() as usize)

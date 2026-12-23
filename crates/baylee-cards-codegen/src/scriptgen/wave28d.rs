@@ -1694,7 +1694,9 @@ impl Tx<'_> {
     /// *Villainous Wrath*, *Chaotic Backlash*, *Kithkin Zealot*, *Renewing Dawn*,
     /// *Starlight*, *The Motherlode, Excavator*.
     pub(super) fn wave28d_count_valid_targeted_player(&mut self, base_raw: &str) -> Option<String> {
-        let who = self.current_single_player_rel?;
+        let Some(who) = self.current_single_player_rel else {
+            return self.total_of_target_players(base_raw);
+        };
         let valid = base_raw.strip_prefix("Count$Valid ")?.trim();
         if valid.contains('$') {
             return None;

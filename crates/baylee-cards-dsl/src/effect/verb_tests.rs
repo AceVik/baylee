@@ -723,6 +723,19 @@ fn energy_payment_fallback_is_visited() {
 }
 
 #[test]
+fn an_amount_of_energy_not_paid_is_visited() {
+    static EFFECTS: &[Effect] = &[Effect::MayPayEnergyAmountOr {
+        amount: Amount::TargetCmc,
+        effect: &Effect::draw(1),
+    }];
+    let mut drawn = false;
+    Effect::walk(EFFECTS, &mut 0, &mut |effect| {
+        drawn |= *effect == Effect::draw(1);
+    });
+    assert!(drawn);
+}
+
+#[test]
 fn sacrifice_outcomes_are_visited() {
     static EFFECTS: &[Effect] = &[
         Effect::PlayerMaySacrificeNOr {

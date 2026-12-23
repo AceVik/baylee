@@ -130,3 +130,25 @@ fn a_cast_using_teamwork_names_the_creatures_beside_the_mana() {
         "{cost}"
     );
 }
+
+/// Whoever is asked who gets some of the counters is told that this is not
+/// yet how many, and whether nobody may.
+#[test]
+fn a_distribution_says_what_is_chosen_and_what_comes_next() {
+    use baylee_engine::object::CounterKind;
+    let few = words::distribution_prompt(CounterKind::P1P1, 5, (0, 3));
+    for part in [
+        "+1/+1",
+        "at least one",
+        "there are 3",
+        "how many each",
+        "none",
+    ] {
+        assert!(few.contains(part), "{part} in {few}");
+    }
+    let many = words::distribution_prompt(CounterKind::P1P1, 2, (1, 2));
+    assert!(
+        !many.contains("there are") && !many.contains("none"),
+        "{many}"
+    );
+}

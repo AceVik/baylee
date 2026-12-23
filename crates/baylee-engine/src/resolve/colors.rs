@@ -27,6 +27,7 @@ pub(super) fn choose(
             .targets
             .first()
             .and_then(|id| subjects::target(state, res, *id)),
+        ColorSubject::EachTarget => targets(state, res).next(),
         ColorSubject::Attached => crate::eval::attached_for_ability(
             state,
             res.source,
@@ -82,6 +83,17 @@ pub(super) fn choose(
     Some(question)
 }
 
+/// The targets still on the battlefield.
+fn targets<'a>(
+    state: &'a GameState,
+    res: &'a Resolution,
+) -> impl Iterator<Item = DamageSourceRef> + 'a {
+    res.targets
+        .iter()
+        .filter_map(|id| subjects::target(state, res, *id))
+        .filter(|target| subjects::on_battlefield(state, *target))
+}
+
 pub(super) fn resume(state: &mut GameState, res: &mut Resolution, index: usize) -> Flow {
     let Some(AwaitingOp::Colors {
         target,
@@ -92,7 +104,21 @@ pub(super) fn resume(state: &mut GameState, res: &mut Resolution, index: usize) 
         unreachable!("color choice")
     };
     let colors = *options.get(index).expect("offered combination");
-    if subjects::on_battlefield(state, target) {
+    let together = matches!(
+        res.effects.get(res.pc),
+        Some(baylee_cards_dsl::Effect::ChooseColors {
+            subject: ColorSubject::EachTarget,
+            ..
+        })
+    );
+    let recolored: smallvec::SmallVec<[DamageSourceRef; 4]> = if together {
+        targets(state, res).collect()
+    } else {
+        std::iter::once(target)
+            .filter(|target| subjects::on_battlefield(state, *target))
+            .collect()
+    };
+    for target in recolored {
         let timestamp = state.next_timestamp();
         state.effects.register(ContinuousEffect {
             id: EffectId::new(0),

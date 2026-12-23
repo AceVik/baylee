@@ -215,6 +215,10 @@ impl Tx<'_> {
         let owner = match raw_owner.as_deref() {
             Some("You") => "PlayerRel::You",
             Some("TriggeredCardController") if self.trigger_is_self => "PlayerRel::You",
+            // Lane "targets": "you and target opponent each create".
+            Some("TargetedAndYou") if targets_a_player && self.current_opponent_target => {
+                "PlayerRel::YouAndTargetOpponent"
+            }
             other => match self.wave11_player_of_line(other, target, targets_a_player) {
                 Some(rel) => rel,
                 None => {
@@ -1043,11 +1047,15 @@ impl Tx<'_> {
         }
         let power = match p.take("NumAtt").as_deref().map(str::trim) {
             Some("Double") if single_target_double_ok => "Amount::TargetPower".to_string(),
+            Some("Triple") if single_target_double_ok => super::lane_tiered::twice("TargetPower"),
             Some(raw) => self.pump_side_ext(raw)?,
             None => "Amount::Fixed(0)".to_string(),
         };
         let toughness = match p.take("NumDef").as_deref().map(str::trim) {
             Some("Double") if single_target_double_ok => "Amount::TargetToughness".to_string(),
+            Some("Triple") if single_target_double_ok => {
+                super::lane_tiered::twice("TargetToughness")
+            }
             Some(raw) => self.pump_side_ext(raw)?,
             None => "Amount::Fixed(0)".to_string(),
         };
@@ -11105,6 +11113,9 @@ impl Tx<'_> {
     }
 
     pub(super) fn amount_or_count_ext(&mut self, raw: &str) -> Option<String> {
+        if self.carried_count.as_deref() == Some(raw.trim()) {
+            return Some("Amount::EventAmount".to_string());
+        }
         if raw.trim() == "AFLifeLost"
             && self.chain_prev_lose_life
             && self.svars.get("AFLifeLost").map(|s| s.trim()) == Some("Number$0")
@@ -18593,6 +18604,9 @@ impl Tx<'_> {
         targets_here: bool,
         single_target: bool,
     ) -> Option<Vec<String>> {
+        if targets_here && p.has("TargetRestriction") {
+            return self.lane_aimed_change(p, target, single_target);
+        }
         if (targets_here && !single_target)
             || p.has("RandomTarget")
             || p.has("Chooser")
@@ -19927,8 +19941,9 @@ impl Tx<'_> {
                 continue;
             }
             let next_sub = sp.take("SubAbility");
-            if let Some(step_effects) =
-                self.try_remembered_this_way_counted(&s_api, &mut sp, kind, chain)
+            let carried = self.lane_carried_count(&s_api, &mut sp, kind);
+            if let Some(step_effects) = carried
+                .or_else(|| self.try_remembered_this_way_counted(&s_api, &mut sp, kind, chain))
             {
                 if let Some(prev) = pending_cond.take() {
                     out.push(format!(
@@ -20916,7 +20931,7 @@ impl Tx<'_> {
         }
     }
 
-    fn remembered_this_way_amount(
+    pub(super) fn remembered_this_way_amount(
         &mut self,
         raw: &str,
         kind: RememberedThisWay,
@@ -24415,7 +24430,7 @@ impl Tx<'_> {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum RememberedThisWay {
+pub(super) enum RememberedThisWay {
     Destroyed,
     Milled,
     Discarded,

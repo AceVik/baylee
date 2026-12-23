@@ -177,6 +177,7 @@ pub(super) fn resolve_spec_host(
         | TargetSpec::PlayerWhoAttackedThisTurn
         | TargetSpec::OpponentWithMoreThanActivePlayer(_)
         | TargetSpec::OpponentWithMoreThanPlayer(..)
+        | TargetSpec::OpponentAgainst(..)
         | TargetSpec::AnyTarget
         | TargetSpec::PlayerOrObject(_)
         | TargetSpec::OpponentOrObject(_) => res.target_players.iter().next().or(res.chosen_player),

@@ -1048,7 +1048,11 @@ impl GameState {
             req.is_some_and(|req| {
                 matches!(
                     req.chooser,
-                    TargetChooser::Opponent | TargetChooser::EventPlayer | TargetChooser::AtRandom
+                    TargetChooser::Opponent
+                        | TargetChooser::EventPlayer
+                        | TargetChooser::AtRandom
+                        | TargetChooser::DefendingPlayer
+                        | TargetChooser::FirstTargetController
                 )
             })
         };

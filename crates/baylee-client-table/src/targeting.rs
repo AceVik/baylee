@@ -778,6 +778,18 @@ fn matches_at(
             }
             return (!unknown).then_some(false);
         }
+        Filter::TargetsPlayer(who) => return targets_player(view, object, *who),
+        // Which incarnation of its source an ability belongs to is not in the
+        // view, so a source with a quality is not told (see below).
+        Filter::AbilityFrom(source) => match &object.stack_item {
+            Some(baylee_view::StackItem::Ability { .. }) if !matches!(source, Filter::Any) => {
+                return None;
+            }
+            item => matches!(item, Some(baylee_view::StackItem::Ability { .. })),
+        },
+        Filter::TargetsPermanent(filter) => {
+            return targets_permanent_matching(view, object, filter);
+        }
         Filter::HasKeyword(keywords) => {
             // `KeywordSet::contains` means ANY requested bit, not all bits.
             let present = object.keywords & keywords.bits();
@@ -903,6 +915,10 @@ fn matches_at(
         }
         Filter::CmcAtMost(n) => object.mana_value <= *n,
         Filter::ManaValueParity { odd } => (object.mana_value % 2 == 1) == *odd,
+        Filter::CmcAtMostControllersGraveyard => {
+            let cards = view.graveyards.get(usize::from(object.controller.get()))?;
+            object.mana_value as usize <= cards.len()
+        }
         Filter::CmcAtLeast(n) => object.mana_value >= *n,
         // The view marks a suspended card in exile (CR 702.62b).
         Filter::Suspended => object.suspended,
@@ -998,7 +1014,6 @@ fn matches_at(
         | Filter::Flipped
         // A triggered ability on the stack names no source incarnation a
         // filter could be held against.
-        | Filter::AbilityFrom(_)
         | Filter::TriggeredAbilityFrom(_)
         | Filter::HasRampage
         | Filter::HasToxic
@@ -1231,6 +1246,53 @@ fn targets_you_control_matching(
                 Some(false) => {}
                 None => unknown = true,
             }
+        }
+    }
+    (!unknown).then_some(false)
+}
+
+/// Whether any target is a player who is `who` to you.
+fn targets_player(
+    view: &PlayerView,
+    object: &PublicObject,
+    who: baylee_cards_dsl::PlayerRel,
+) -> Option<bool> {
+    let mut unknown = false;
+    for target in &object.targets {
+        if let baylee_core::ids::TargetRef::Player(player) = target {
+            match player_rel_matches(view, *player, who) {
+                Some(true) => return Some(true),
+                Some(false) => {}
+                None => unknown = true,
+            }
+        }
+    }
+    (!unknown).then_some(false)
+}
+
+/// Whether any current target is a permanent matching `filter`, whoever
+/// controls it. A target this seat may not look at stays unknown.
+fn targets_permanent_matching(
+    view: &PlayerView,
+    object: &PublicObject,
+    filter: &'static baylee_cards_dsl::Filter,
+) -> Option<bool> {
+    let mut unknown = false;
+    for target in &object.targets {
+        let baylee_core::ids::TargetRef::Object(reference) = target else {
+            continue;
+        };
+        let known = view.target_object(*reference);
+        if known.is_some_and(|t| !t.is_current || t.zone != baylee_view::LogZone::Battlefield) {
+            continue;
+        }
+        match known
+            .and_then(|_| view.object(reference.object))
+            .and_then(|target| matches(view, target, filter))
+        {
+            Some(true) => return Some(true),
+            Some(false) => {}
+            None => unknown = true,
         }
     }
     (!unknown).then_some(false)

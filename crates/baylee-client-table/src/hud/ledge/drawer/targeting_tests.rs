@@ -839,3 +839,24 @@ fn target_chooser_localizes_tokens_in_german_and_never_draws_blank_selected_box(
         "fallback slot must show P/T instead of a blank box: {labels:?}"
     );
 }
+
+/// A player who names a target for somebody else's ability reads whose it is.
+#[test]
+fn a_target_named_for_another_players_ability_says_whose_it_is() {
+    for (controller, said) in [(0, false), (1, true)] {
+        let mut duel = choices();
+        duel.view.as_mut().unwrap().targeting = Some(baylee_view::TargetingContext {
+            source: token(100, controller, "Asking source", 0, 0),
+            text: None,
+            whole_spell: false,
+            second: false,
+            batch_count: 1,
+            side: None,
+        });
+        let who =
+            baylee_client_core::i18n::seat_name(Lang::En, duel.display_statics(), PlayerId::new(1));
+        let line = Phrase::TargetingForAnother.fill(Lang::En, &[&who]);
+        let (lines, _) = read(&duel);
+        assert_eq!(lines.iter().any(|l| l.text == line), said);
+    }
+}

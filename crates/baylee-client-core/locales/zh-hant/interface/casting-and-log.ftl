@@ -24,6 +24,7 @@ Attack = 攻擊
 Block = 阻擋
 TargetingFor = { $source } 的目標
 TargetingSecond = 第二個目標條款
+TargetingForAnother = 來源由{ $player }操控，但目標由你選擇。
 TargetingExactly =
     已選：{ $selected }/{ $min } • { $count } { $count ->
        *[other] 個可用目標

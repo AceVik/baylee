@@ -281,6 +281,10 @@ pub enum TargetSpec {
     /// that much damage to target planeswalker that player controls"). The
     /// engine binds it to [`Self::ObjectControlledBy`] as the trigger is
     /// put on the stack.
+    ///
+    /// Where an opponent chooses ([`TargetChooser::Opponent`]), "that player"
+    /// is that opponent: "target creature of an opponent's choice they
+    /// control".
     ObjectOfEventPlayer(&'static Filter),
     /// A spell on the stack matching the filter.
     Spell(&'static Filter),
@@ -349,6 +353,23 @@ pub enum TargetSpec {
     AnyTarget,
     /// A player or a permanent matching the filter, chosen from one union.
     PlayerOrObject(&'static Filter),
+    // Lane "targets", December 2026.
+    /// An opponent of the player whose step it is, who stands against them as
+    /// the [`Standing`] says ("target player who has more life than they do
+    /// and is their opponent"). The trigger names that player as it is put on
+    /// the stack; unnamed, the target is offered to nobody.
+    OpponentAgainst(Standing, Option<baylee_core::ids::PlayerId>),
+}
+
+/// How a targeted player stands against the player they are measured by.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum Standing {
+    /// They have more life.
+    MoreLife,
+    /// They have more cards in hand.
+    MoreCardsInHand,
+    /// Fewer cards in their graveyard match.
+    FewerInGraveyard(&'static Filter),
 }
 
 /// The permanent whose colors an instruction changes.
@@ -360,6 +381,9 @@ pub enum ColorSubject {
     Target,
     /// The source's currently attached host, with departure LKI when needed.
     Attached,
+    /// Every target, all with the one choice: "any number of target creatures
+    /// become the color of your choice".
+    EachTarget,
 }
 
 /// Relational constraint across multiple objects chosen within a single
@@ -446,6 +470,14 @@ pub enum TargetChooser {
     /// What may be targeted is what the ability's controller could have
     /// chosen among.
     AtRandom,
+    // Lane "targets", December 2026.
+    /// The player the source attacks chooses ("target creature of defending
+    /// player's choice").
+    DefendingPlayer,
+    /// The controller of the first target chooses an activated ability's
+    /// second one ("target creature an opponent controls, and that opponent
+    /// chooses target creature").
+    FirstTargetController,
 }
 
 /// How many targets an ability/spell requires.
@@ -519,6 +551,20 @@ impl TargetReq {
         self
     }
 
+    /// Have the player the source attacks choose this trigger's targets.
+    #[must_use]
+    pub const fn chosen_by_defending_player(mut self) -> Self {
+        self.chooser = TargetChooser::DefendingPlayer;
+        self
+    }
+
+    /// Have the first target's controller choose these second targets.
+    #[must_use]
+    pub const fn chosen_by_first_targets_controller(mut self) -> Self {
+        self.chooser = TargetChooser::FirstTargetController;
+        self
+    }
+
     /// Require all chosen target objects in this instance to satisfy `constraint`.
     #[must_use]
     pub const fn with_constraint(mut self, constraint: TargetConstraint) -> Self {
@@ -541,6 +587,7 @@ impl TargetReq {
             | TargetChooser::EventPlayer
             | TargetChooser::AtRandom => None,
             TargetChooser::ConstrainedController(constraint) => Some(constraint),
+            TargetChooser::DefendingPlayer | TargetChooser::FirstTargetController => None,
         }
     }
 

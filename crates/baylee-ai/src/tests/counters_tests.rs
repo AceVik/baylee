@@ -493,3 +493,56 @@ fn choose_counter_kind_skips_redundant_keywords_on_targeted_friendly_creature() 
         "creature already has Flying, so AI picks FirstStrike instead of redundant Flying"
     );
 }
+
+/// "Distribute three +1/+1 counters among any number of creatures": those
+/// they serve this seat on, the best first; stun counters go across the
+/// table, and with nobody to serve nobody is chosen unless somebody must be.
+#[test]
+fn distributed_counters_go_where_each_of_them_serves() {
+    use baylee_cards_dsl::{Amount, CounterKind, Effect, Filter, Recipients};
+    use baylee_engine::choice::ChoicePrompt;
+    const fn shares(kind: CounterKind) -> Effect {
+        Effect::DistributeCounters {
+            among: Recipients::AnyNumberOf(&Filter::CREATURE),
+            kind,
+            amount: Amount::Fixed(3),
+        }
+    }
+    static GROWS: &[Effect] = &[Effect::MayDo {
+        effects: &[shares(CounterKind::P1P1)],
+    }];
+    static STUNS: &[Effect] = &[shares(CounterKind::Stun)];
+    let (mine, theirs) = (PlayerId::new(0), PlayerId::new(1));
+    let view = view(
+        0,
+        &[20, 20],
+        vec![
+            permanent(obj(1), mine, 2),
+            permanent(obj(2), theirs, 5),
+            permanent(obj(3), mine, 4),
+        ],
+    );
+    let ask = |options: &[u32], min, effects| {
+        let pending = Pending::ChooseCards {
+            player: mine,
+            options: options.iter().map(|&id| obj(id)).collect(),
+            min,
+            max: u8::try_from(options.len()).expect("a few"),
+            prompt: ChoicePrompt::Generic,
+            total: None,
+        };
+        let context = baylee_engine::engine::DecisionContext {
+            effects,
+            source: Some(obj(9)),
+            ..Default::default()
+        };
+        match agent().act_with_context(&view, &pending, &context) {
+            PlayerAction::ChooseObjects { objects } => objects,
+            other => panic!("cards, not {other:?}"),
+        }
+    };
+    assert_eq!(ask(&[1, 2, 3], 0, GROWS), vec![obj(3), obj(1)]);
+    assert_eq!(ask(&[1, 2, 3], 0, STUNS), vec![obj(2)]);
+    assert_eq!(ask(&[2], 0, GROWS), Vec::new());
+    assert_eq!(ask(&[2], 1, GROWS), vec![obj(2)]);
+}

@@ -71,6 +71,22 @@ pub fn asked_for(view: &PlayerView, pending: &Pending) -> Option<PlayerId> {
         .then_some(player)
 }
 
+/// Whose spell or ability asks, where the card has this player choose its
+/// targets for somebody else ("target creature of an opponent's choice").
+#[must_use]
+pub fn for_another(pending: &Pending, view: &PlayerView) -> Option<PlayerId> {
+    let Pending::ChooseTargets {
+        player,
+        reason: TargetPrompt::Targets,
+        ..
+    } = pending
+    else {
+        return None;
+    };
+    let source = &view.targeting.as_ref()?.source;
+    (source.controller != *player).then_some(source.controller)
+}
+
 /// Two-stage confirmation: a selection must already be valid. A batch is
 /// explicitly confirmed each time and never persisted as a preference.
 #[must_use]
@@ -145,7 +161,6 @@ pub fn filtered(
 mod tests {
     use super::*;
     use crate::test_support::{ViewBuilder, token};
-    use baylee_engine::choice::TargetPrompt;
 
     fn pending() -> Pending {
         Pending::ChooseTargets {
@@ -298,6 +313,26 @@ mod tests {
         assert_eq!(asked(Some(1), 0), None, "+1");
         assert_eq!(asked(Some(2), 1), Some(PlayerId::new(1)), "-2");
         assert_eq!(asked(None, 1), None, "which of the two is not known");
+    }
+
+    /// Only a source somebody else controls is said to be theirs, and only
+    /// while it asks for targets.
+    #[test]
+    fn whose_ability_asks_is_said_where_it_is_another_players() {
+        for (controller, whose) in [(0, None), (2, Some(PlayerId::new(2)))] {
+            let mut view = ViewBuilder::new(6).build();
+            view.targeting = Some(baylee_view::TargetingContext {
+                source: token(20, controller, "source", 2, 2),
+                text: None,
+                whole_spell: false,
+                second: false,
+                batch_count: 1,
+                side: None,
+            });
+            assert_eq!(for_another(&pending(), &view), whose);
+            view.targeting = None;
+            assert_eq!(for_another(&pending(), &view), None);
+        }
     }
 
     #[test]

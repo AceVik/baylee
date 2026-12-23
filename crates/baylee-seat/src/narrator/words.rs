@@ -321,6 +321,32 @@ pub fn band_prompt_with_one_unbanded() -> String {
         .into()
 }
 
+/// Who gets some of the counters a resolving effect distributes among
+/// permanents nobody targeted (`bounds` of the `offered` ones). How many each
+/// gets is the next question.
+pub(super) fn distribution_prompt(
+    kind: baylee_engine::object::CounterKind,
+    offered: usize,
+    (least, most): (u8, u8),
+) -> String {
+    let counters =
+        baylee_client_core::interaction::counter_label(kind, baylee_client_core::i18n::Lang::En);
+    let bound = if usize::from(most) < offered {
+        format!(" (there are {most} to distribute)")
+    } else {
+        String::new()
+    };
+    let none = if least == 0 {
+        "; choose none and no counters are put"
+    } else {
+        ""
+    };
+    format!(
+        "Distribute {counters}: choose every permanent that gets at least one of them{bound}; you \
+         are asked how many each one gets after that{none}"
+    )
+}
+
 /// What a [`ChoicePrompt`] asks, as an instruction.
 #[must_use]
 #[allow(clippy::too_many_lines)] // flat exhaustive dispatch over every ChoicePrompt variant

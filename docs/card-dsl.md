@@ -1897,7 +1897,9 @@ where the oracle sentence it encodes is a line above it.
 one to `max` colors during resolution, then replaces the exact subject's
 colors for the duration. `ColorSubject::Source` names the resolving ability's
 source incarnation independently of its targets (Shyft); `Target` names the
-first target, and `Attached` names the source's host. A source that has left
+first target, `EachTarget` every target with the one choice ("any number of
+target creatures become the color of your choice"), and `Attached` names the
+source's host. A source that has left
 and returned is a different subject and is not recolored.
 
 **The common ones have a verb**, and the verb is the word the card prints:
@@ -2145,7 +2147,8 @@ activated or triggered ability and the source is still on the battlefield;
 it does nothing for spells or uncounterable abilities), `SacrificeFilter`, `ReturnToHand`,
 `ReturnAllToHand`, `ReturnChosenToHand`, `ChangeTarget { to }` ("change the
 target of target spell", CR 115.7a: Misdirection with `Filter::Any`,
-Hydroelectric Specimen's "to this creature" with `Filter::This`) and
+Hydroelectric Specimen's "to this creature" with `Filter::This`;
+`ChangeTargetToPlayer` where "the new target must be a player") and
 `ChooseNewTargets` ("you may choose new targets for target spell or ability",
 CR 115.7d: Deflecting Swat). The two are different sentences: the first must
 move every target to another legal one or none, the second may leave any.
@@ -2298,7 +2301,20 @@ A spell "with a single target" is `TargetSpec::Spell(&Filter::WithSingleTarget)`
 A spell or ability "that targets a [matching] permanent you control" uses
 `Filter::TargetsYouControl(&FILTER)`: at least one current target incarnation
 must still be a permanent on the battlefield under your control and match the
-nested filter (CR 115.1, CR 608.2b).
+nested filter (CR 115.1, CR 608.2b). Where the card asks for no controller of
+yours ("target spell that targets a creature", "that targets you or a permanent
+you control") it is `Filter::TargetsPermanent(&FILTER)` and
+`Filter::TargetsPlayer(PlayerRel)`, joined by `Filter::Or`; "that targets only
+this creature" is `Filter::And` of `Filter::WithSingleTarget` and
+`Filter::TargetsPermanent(&Filter::This)`. A target that has left is no
+permanent any more.
+"Target activated ability, triggered ability, or legendary spell" is
+`TargetSpec::SpellOrAbility(&Or[AbilityFrom(&Any), And[Not(AbilityFrom(&Any)),
+FILTER]])`: `Filter::AbilityFrom(SOURCE)` is an ability on the stack and no spell
+(CR 113.3) whose source matches as it is or last was ("from an artifact
+source"), and the second half keeps a filter that an ability would pass
+(noncreature, colourless) to spells. A triggered ability alone is
+`TriggeredAbilityFrom(SOURCE)`, an activated one `ActivatedAbilityFrom(SOURCE)`.
 "If this would be put into a graveyard from anywhere, exile it instead" (every
 disturb back) is `AbilityDef::Replacement(ReplacementRule::ExileSelfInsteadOfGraveyard)`
 on that face: registered on the battlefield, carried on the stack by the cast.
@@ -3094,7 +3110,11 @@ Choosing modes:
   spree's "+ {1} —" (CR 700.2h). It is added to the card's cost when the
   mode is chosen. It is not an alternative cost, so a spell cast without
   paying its mana cost still pays it (CR 118.9d). It never goes with
-  `cost_override` (overload), and only on a spell that chooses several.
+  `cost_override` (overload). A spell that chooses one mode may have it too:
+  that is tiered (CR 702.183a), whose cheapest mode prints `{0}`. Its modes
+  are then offered as sets of one (`ModeCount::is_a_set_of`), so that every
+  reader of a set of modes prices them; tiered is no `KeywordSet` bit, since
+  the modes say all of it. A division is not asked for a mode of such a set.
   Codegen reads the "+ {cost} —" lines as that card's list of modes, the way
   it reads bullets.
 
@@ -3166,6 +3186,17 @@ Effects:
   asked with `NumberPrompt::DivideDamage`, which does not say that the damage
   is prevented; the client and the seats read that off the card
   (`baylee_client_core::division`).
+- **`Effect::DistributeCounters { among, kind, amount }`** is "distribute
+  three +1/+1 counters among any number of creatures you control" (Blessing of
+  Frost): no targets, so who gets some and how many each are chosen as the
+  effect is applied (CR 608.2d), and all of them are put there at once.
+  `Recipients::AnyNumberOf` may be nobody (CR 107.1c), `Recipients::Of`
+  ("among creatures you control") is somebody if there is anybody, and
+  `Recipients::ThisAndAnyNumberOf` ("among it and any number of commanders")
+  has the source beside them while it is on the battlefield. The two
+  questions are a choice of cards without a name of its own and
+  `NumberPrompt::DivideCounters`; the client and the seats read what is
+  distributed off the card (`baylee_client_core::division::distributed`).
 - **`Effect::Discover { mana_value }`** is discover N (Trumpeting
   Carnosaur, CR 701.57a). The cast is offered after the resolution, before
   anyone gets priority. A modal spell cast this way picks its mode, and a
@@ -4162,12 +4193,40 @@ that reads the first target as `Reference`: `SharesCardTypeWithReference`,
 target creature that player controls". A first target without a partner is not
 offered (a spell's since rules revision 6, a trigger's always).
 
+`Effect::ExchangeControl` reads "two target …" of one mode as one group of two
+as well (`TargetReq::exactly(spec, 2)` with no constraint): each of several
+modes then has its own pair, and an object may be in two of them (CR 115.3).
+
+`Filter::CmcAtMostControllersGraveyard` is "with mana value less than or equal
+to the number of cards in its controller's graveyard": each candidate, a spell
+or a permanent, is measured by the graveyard of its own controller, as it is
+chosen and again on resolution (CR 608.2b).
+
+A target somebody other than the controller names is the requirement with a
+chooser: `.chosen_by_opponent()` ("of an opponent's choice"),
+`.chosen_by_event_player()` ("of that player's choice", triggers),
+`.chosen_by_defending_player()` (triggers of an attacking creature),
+and `.chosen_by_first_targets_controller()` (the second targets, "then that
+creature's controller chooses …"). Only who names it changes: what
+is legal stays the controller's question, so an opponent may be made to name a
+creature of theirs with protection from nothing you have, and never one with
+hexproof. "Of an opponent's choice **they control**" is
+`TargetReq::one(TargetSpec::ObjectOfEventPlayer(filter)).chosen_by_opponent()`
+on an activated ability: the opponent is named first, among those who have
+enough. With several opponents the controller names the one who chooses
+(`Pending::ChoosePlayer`). Of a spell none of these is built, and of a
+trigger's second targets not `chosen_by_opponent`. "Target opponent who has
+more life than that player" is `TargetSpec::OpponentAgainst(Standing::MoreLife,
+None)` with `.chosen_by_event_player()`; `MoreCardsInHand` and
+`FewerInGraveyard(filter)` are its other standings, and it is asked again on
+resolution (CR 608.2b).
+
 "Any number of target players" is `TargetReq::up_to(TargetSpec::AnyPlayer,
 255)`, "two target opponents" `exactly(TargetSpec::AnyOpponent, 2)`; the
 effects then name them all as `PlayerRel::Chosen`. `DrawCardsFor`,
 `DiscardHand`, `DiscardForPlayers`, `DiscardAmountForPlayers`, `Mill`,
-`LoseLife`, `GainLifeFor`, `SacrificeFilter`, `SacrificeAmountForPlayers` and
-`ExileGraveyard` act on each of them in turn order. What acts on one player
+`LoseLife`, `GainLifeFor`, `SacrificeFilter`, `SacrificeAmountForPlayers`,
+`ExileGraveyard` and `ExileTop` act on each of them in turn order. What acts on one player
 (`SearchLibraryOf`, `ScryFor`, a coin, `YouAndTargetOpponent`) goes inside
 `ForEachPlayer { players: PlayerRel::Chosen, .. }` with
 `PlayerRel::EventPlayer`, and so does an amount that differs from one player
@@ -4438,6 +4497,8 @@ pool and survive phase changes. The activation cost parts `PayEnergy` (fixed amo
 activation-only parts. `Effect::MayPayEnergyOr { amount, effect }` asks during
 resolution if the fixed payment is affordable, and runs its fallback on refusal
 or insufficient energy. Earlier instructions have already happened when asked.
+`Effect::MayPayEnergyAmountOr { amount, effect }` is the same for an amount that
+is counted then ("unless you pay an amount of {E} equal to its mana value").
 
 `Effect::Proliferate` chooses counter-bearing permanents without targeting, then
 players. It gathers all choices before putting one more counter of every kind
@@ -6238,7 +6299,13 @@ resolves:
 - `remember`: `TriggerRemember` (`None`, `Source`, `FirstTarget`, `EachTarget`,
   `EventObject`, `EventSubject`, `EachCreatedToken`, `SacrificedObject`,
   `EachExiledThisWay`), binding `TargetSpec::EventObject` and LKI power /
-  toughness / mana value / controller onto the reflexive stack object.
+  toughness / mana value / controller onto the reflexive stack object. Or
+  `Count(&Amount)`: a number only this resolution can count, which the trigger
+  has as its `Amount::EventAmount` ("at the beginning of the next upkeep,
+  create a token for each creature returned to your hand this way"). Or
+  `EventPlayer`: the player the making ability's own event was about, for a
+  target `ObjectOfEventPlayer(&FILTER)` ("when you do, destroy target creature
+  that player controls", after combat damage).
 
 **Generalized delayed triggers (`CR 603.7`, `CR 603.4`).**
 `Effect::RegisterDelayedTrigger { when, condition, targets, remember, effects }`

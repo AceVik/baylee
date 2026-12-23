@@ -963,9 +963,15 @@ impl HeuristicAgent {
     ) -> Option<Vec<ObjectId>> {
         use baylee_engine::choice::ChoicePrompt;
         if prompt == ChoicePrompt::Generic
+            && let Some(answer) = self.sharers(view, options, min, max, context)
+        {
+            return Some(answer);
+        }
+        if prompt == ChoicePrompt::Generic
             && min == 1
             && max == 1
             && let Some(answer) = library_exile::choose(self, view, options, context)
+                .or_else(|| self.one_of_the_targets(view, options, context))
         {
             return Some(answer);
         }
@@ -2995,7 +3001,7 @@ fn counter(effect: &Effect) -> bool {
 fn redirect(effect: &Effect) -> bool {
     matches!(
         effect,
-        Effect::ChangeTarget { .. } | Effect::ChooseNewTargets
+        Effect::ChangeTarget { .. } | Effect::ChangeTargetToPlayer | Effect::ChooseNewTargets
     )
 }
 /// An effect that takes a permanent off the battlefield for good.

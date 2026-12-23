@@ -4233,6 +4233,20 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
             h.u8(255);
             h.u16(700);
         }
+        F::CmcAtMostControllersGraveyard => {
+            h.u8(255);
+            h.u16(701);
+        }
+        F::TargetsPlayer(who) => {
+            h.u8(255);
+            h.u16(703);
+            who.hash(h);
+        }
+        F::TargetsPermanent(filter) => {
+            h.u8(255);
+            h.u16(704);
+            filter_hash(h, filter);
+        }
         F::ManaFromSpentAtLeast(kind, count) => {
             h.u8(255);
             h.u16(614);
@@ -4430,6 +4444,7 @@ fn filter_amount_depth_exceeds(filter: &baylee_cards_dsl::Filter, depth: u8) -> 
         | F::ControllerControls(inner)
         | F::SharesNameWithPermanent(inner)
         | F::TargetsYouControl(inner)
+        | F::TargetsPermanent(inner)
         | F::FirstMatchingSpellThisTurn(inner)
         | F::NthMatchingSpellThisTurn(_, inner)
         | F::ActivatedAbilityFrom(inner)

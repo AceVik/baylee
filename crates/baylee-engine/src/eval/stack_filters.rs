@@ -68,7 +68,8 @@ pub(super) fn activated_source_matches(
     activated && source_matches(filter, state, object, ability, you, context)
 }
 
-/// "Target activated or triggered ability from a … source".
+/// "Target activated or triggered ability [from a … source]". The game's own
+/// abilities (the monarch's draw) have no source to ask.
 pub(super) fn ability_source_matches(
     filter: &Filter,
     state: &GameState,
@@ -76,8 +77,10 @@ pub(super) fn ability_source_matches(
     you: PlayerId,
     context: RuleContext,
 ) -> bool {
-    on_stack(object)
-        .is_some_and(|ability| source_matches(filter, state, object, ability, you, context))
+    on_stack(object).is_some_and(|ability| {
+        matches!(filter, Filter::Any)
+            || source_matches(filter, state, object, ability, you, context)
+    })
 }
 
 /// "Target triggered ability [from a … source]". A keyword, a grant and an

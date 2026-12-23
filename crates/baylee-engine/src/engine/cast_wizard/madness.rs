@@ -101,7 +101,7 @@ pub(super) fn modes_with_base<L: CardLookup>(
             }
             continue;
         }
-        if !choose.is_one() {
+        if choose.is_a_set_of(modes) {
             // For a set of modes, each mode's own cost is additional to the
             // alternative base (CR 118.9d), not another alternative cost.
             for set in casting::mode_sets(modes, choose) {

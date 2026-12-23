@@ -24,6 +24,7 @@ Attack = Attacca
 Block = Blocca
 TargetingFor = Bersagli per { $source }
 TargetingSecond = Seconda clausola di bersaglio
+TargetingForAnother = { $player } controlla la fonte; il bersaglio lo scegli tu.
 TargetingExactly =
     Selezionati: { $selected }/{ $min } • { $count } { $count ->
         [one] bersaglio disponibile

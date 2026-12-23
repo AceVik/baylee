@@ -154,11 +154,12 @@ pub use effect::{
     ModalRestriction, MoveCounterCount, MoveCounterDest, MoveCounterSource, MoveSubject,
     MultiPlayerChoice, MultiPlayerChoiceAggregate, NumberChoiceKind, PeekPickDest, PeekRestDest,
     PlayCostMode, PlayCount, PlaySource, PlayWindow, PlayerFilter, PlayerRel, PriceTogether,
-    ReflexiveEvent, ReflexiveWhen, RemoveCounterCount, RemoveCounterSubject, RepeatDomain,
-    RevealUntilFound, RevealUntilRest, SearchDest, SecretNumberChoice, SourceLeaveAction,
-    SpendRider, StateSubject, StateTransition, SubtypeKind, TargetChooser, TargetConstraint,
-    TargetRelation, TargetReq, TargetSlot, TargetSpec, ThisWay, TokenDef, TriggerRemember,
-    TurnDeed, VariablePayKind, VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
+    Recipients, ReflexiveEvent, ReflexiveWhen, RemoveCounterCount, RemoveCounterSubject,
+    RepeatDomain, RevealUntilFound, RevealUntilRest, SearchDest, SecretNumberChoice,
+    SourceLeaveAction, SpendRider, Standing, StateSubject, StateTransition, SubtypeKind,
+    TargetChooser, TargetConstraint, TargetRelation, TargetReq, TargetSlot, TargetSpec, ThisWay,
+    TokenDef, TriggerRemember, TurnDeed, VariablePayKind, VoteObjectAction, VoteOption,
+    VoteOutcome, ZoneSel,
 };
 // Lane "zones", 22.12.2026.
 pub use effect::{AskNeeds, CardPick, LibraryPlace, PickFrom, SearchShuffle, SpellDetour};

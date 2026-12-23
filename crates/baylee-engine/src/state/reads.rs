@@ -79,12 +79,14 @@ pub(crate) fn filter_reads_board_state(filter: &baylee_cards_dsl::Filter) -> boo
         | Filter::AttachedHostOfRemembered
         | Filter::BlockedByRemembered
         | Filter::SharesNameWithPermanent(_)
-        | Filter::SharesNameWithAnotherPermanent => true,
+        | Filter::SharesNameWithAnotherPermanent
+        | Filter::CmcAtMostControllersGraveyard => true,
         Filter::And(parts) | Filter::Or(parts) => parts.iter().any(filter_reads_board_state),
         Filter::Not(f)
         | Filter::HasAttached(f)
         | Filter::ControllerControls(f)
-        | Filter::TargetsYouControl(f) => filter_reads_board_state(f),
+        | Filter::TargetsYouControl(f)
+        | Filter::TargetsPermanent(f) => filter_reads_board_state(f),
         _ => false,
     }
 }
@@ -133,7 +135,8 @@ fn filter_reads_reference_at(filter: &baylee_cards_dsl::Filter, depth: u8) -> bo
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
         | Filter::SharesNameWithPermanent(f)
-        | Filter::TargetsYouControl(f) => filter_reads_reference_at(f, depth),
+        | Filter::TargetsYouControl(f)
+        | Filter::TargetsPermanent(f) => filter_reads_reference_at(f, depth),
         _ => false,
     }
 }
@@ -491,7 +494,8 @@ fn filter_reads_crime(filter: &baylee_cards_dsl::Filter, depth: u8) -> bool {
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
         | Filter::SharesNameWithPermanent(f)
-        | Filter::TargetsYouControl(f) => filter_reads_crime(f, depth),
+        | Filter::TargetsYouControl(f)
+        | Filter::TargetsPermanent(f) => filter_reads_crime(f, depth),
         _ => false,
     }
 }
@@ -799,7 +803,8 @@ fn filter_reads_expend(filter: &baylee_cards_dsl::Filter, depth: u8) -> bool {
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
         | Filter::SharesNameWithPermanent(f)
-        | Filter::TargetsYouControl(f) => filter_reads_expend(f, depth),
+        | Filter::TargetsYouControl(f)
+        | Filter::TargetsPermanent(f) => filter_reads_expend(f, depth),
         _ => false,
     }
 }
@@ -985,6 +990,7 @@ fn effect_reads_expend_amount(effect: &baylee_cards_dsl::Effect) -> bool {
         | Effect::DealDamage { amount, .. }
         | Effect::AddCounter { amount, .. }
         | Effect::PutCountersDivided { amount, .. }
+        | Effect::DistributeCounters { amount, .. }
         | Effect::PutCounterChoice { amount, .. }
         | Effect::CountersInExile { amount, .. }
         | Effect::AddCounterSource { amount, .. }
@@ -1766,7 +1772,8 @@ fn filter_matches(
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
         | Filter::SharesNameWithPermanent(f)
-        | Filter::TargetsYouControl(f) => filter_matches(f, cond_pred, amt_pred, depth),
+        | Filter::TargetsYouControl(f)
+        | Filter::TargetsPermanent(f) => filter_matches(f, cond_pred, amt_pred, depth),
         _ => false,
     }
 }
@@ -1967,6 +1974,7 @@ fn effects_match(
             | Effect::AddCounterFilter { amount, .. }
             | Effect::AddCounterSource { amount, .. }
             | Effect::PutCountersDivided { amount, .. }
+            | Effect::DistributeCounters { amount, .. }
             | Effect::PutCounterChoice { amount, .. }
             | Effect::CountersInExile { amount, .. }
             | Effect::CreateTokenN { amount, .. }
@@ -2302,6 +2310,7 @@ fn filter_reads_cast_origin_zone(filter: &baylee_cards_dsl::Filter, depth: u8) -
         | Filter::ControllerControls(f)
         | Filter::SharesNameWithPermanent(f)
         | Filter::TargetsYouControl(f)
+        | Filter::TargetsPermanent(f)
         | Filter::ActivatedAbilityFrom(f)
         | Filter::AbilityFrom(f)
         | Filter::TriggeredAbilityFrom(f) => filter_reads_cast_origin_zone(f, depth + 1),
@@ -2420,7 +2429,7 @@ fn amt_reads_cast_origin_zone(amount: &baylee_cards_dsl::Amount, depth: u8) -> b
 }
 
 fn target_spec_reads_cast_origin_zone(spec: &baylee_cards_dsl::TargetSpec) -> bool {
-    use baylee_cards_dsl::TargetSpec;
+    use baylee_cards_dsl::{Standing, TargetSpec};
     match spec {
         TargetSpec::Object(f)
         | TargetSpec::ObjectOfEachOpponent(f)
@@ -2440,6 +2449,7 @@ fn target_spec_reads_cast_origin_zone(spec: &baylee_cards_dsl::TargetSpec) -> bo
         | TargetSpec::SpellOrAbility(f)
         | TargetSpec::OpponentWithMoreThanActivePlayer(f)
         | TargetSpec::OpponentWithMoreThanPlayer(f, _)
+        | TargetSpec::OpponentAgainst(Standing::FewerInGraveyard(f), _)
         | TargetSpec::PlayerOrObject(f) => filter_reads_cast_origin_zone(f, 0),
         _ => false,
     }
@@ -2818,7 +2828,8 @@ fn filter_has_surveilled(filter: &baylee_cards_dsl::Filter, depth: u8) -> bool {
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
         | Filter::SharesNameWithPermanent(f)
-        | Filter::TargetsYouControl(f) => filter_has_surveilled(f, depth + 1),
+        | Filter::TargetsYouControl(f)
+        | Filter::TargetsPermanent(f) => filter_has_surveilled(f, depth + 1),
         _ => false,
     }
 }

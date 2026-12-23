@@ -2191,6 +2191,9 @@ impl PendingTrigger {
                     None => spec,
                 }
             }
+            baylee_cards_dsl::TargetSpec::OpponentAgainst(standing, None) => {
+                baylee_cards_dsl::TargetSpec::OpponentAgainst(standing, self.event_player)
+            }
             baylee_cards_dsl::TargetSpec::CardInGraveyard(
                 filter,
                 PlayerRel::EventPlayer | PlayerRel::DamagedPlayer,

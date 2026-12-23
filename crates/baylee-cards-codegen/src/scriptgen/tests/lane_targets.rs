@@ -289,3 +289,51 @@ fn a_bar_without_its_space_still_separates() {
     let prose = "Draw$ 1 | Description$ a| b $ c";
     assert_eq!(super::super::lane_effects::bars_apart(prose), prose);
 }
+
+/// "Target land that player controls. That land doesn't untap …", and "that
+/// player loses 1 life and you put a counter on up to one target creature
+/// they control": the player is the event's, and the target stays the one the
+/// following sentences speak of.
+#[test]
+fn a_target_of_the_events_player_carries_what_follows() {
+    let skimmer = read(
+        "Name:Test Skimmer\nManaCost:3 B\nTypes:Creature Leech\nPT:2/2\n\
+         T:Mode$ DamageDone | ValidSource$ Card.Self | ValidTarget$ Player | Execute$ TapTarget \
+         | TriggerZones$ Battlefield | TriggerDescription$ Whenever this deals damage to a \
+         player, tap target land that player controls. That land doesn't untap.\n\
+         SVar:TapTarget:DB$ Tap | ValidTgts$ Land | TargetsWithDefinedController$ \
+         TriggeredTarget | SubAbility$ DBPump\n\
+         SVar:DBPump:DB$ Pump | Defined$ Targeted | KW$ HIDDEN This card doesn't untap during \
+         your next untap step. | Duration$ Permanent",
+    );
+    let text = format!("{:?}", (&skimmer.statics, &skimmer.abilities));
+    let tap = text.find("Effect::TapTarget").expect("the tap");
+    let stun = text.rfind("ntap").expect("the untap step");
+    assert!(tap < stun, "{text}");
+    assert!(
+        text.contains(
+            "targets = Some(TargetReq::one(TargetSpec::ObjectOfEventPlayer(&Filter::LAND)))"
+        ),
+        "{text}"
+    );
+
+    let constrictor = read(
+        "Name:Test Constrictor\nManaCost:4 B\nTypes:Creature Zombie Snake\nPT:5/3\n\
+         T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ Opponent | Execute$ TrigLoseLife \
+         | TriggerZones$ Battlefield | TriggerDescription$ At the beginning of each opponent's \
+         upkeep, they lose 1 life and you put a -1/-1 counter on up to one target creature they \
+         control.\n\
+         SVar:TrigLoseLife:DB$ LoseLife | LifeAmount$ 1 | Defined$ TriggeredPlayer \
+         | SubAbility$ DBPutCounter\n\
+         SVar:DBPutCounter:DB$ PutCounter | ValidTgts$ Creature | TargetMin$ 0 | TargetMax$ 1 \
+         | CounterType$ M1M1 | CounterNum$ 1 | TargetsWithDefinedController$ TriggeredPlayer",
+    );
+    let text = format!("{:?}", (&constrictor.statics, &constrictor.abilities));
+    for part in [
+        "whose: PlayerRel::Opponent",
+        "Effect::LoseLife { amount: Amount::Fixed(1), target: PlayerRel::ActivePlayer }",
+        "targets = Some(TargetReq::up_to_one(TargetSpec::ObjectOfEventPlayer(&Filter::CREATURE)))",
+    ] {
+        assert!(text.contains(part), "{part} in {text}");
+    }
+}

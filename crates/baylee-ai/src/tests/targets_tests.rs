@@ -844,7 +844,7 @@ fn with_second_and_third_target_chains_aim_each_slot_by_its_own_effect() {
 /// card fixes is filled up from the table.
 #[test]
 fn several_target_players_are_named_by_side() {
-    use baylee_cards_dsl::{Amount, Effect, Filter, PlayerRel, effect::Find};
+    use baylee_cards_dsl::{Amount, Effect, Filter, PlayerRel, ZoneSel, effect::Find};
     let seats = |ids: &[u8]| -> Vec<PlayerId> { ids.iter().map(|id| PlayerId::new(*id)).collect() };
     let v = view(0, &[20, 20, 20, 20], vec![]);
     let harm: &[Effect] = &[
@@ -893,6 +893,15 @@ fn several_target_players_are_named_by_side() {
         assert_eq!(objects, vec![]);
         players
     };
+    // "Where X is the number of creatures those opponents control": every
+    // one of them counts for this seat.
+    let counted: &[Effect] = &[Effect::GainLife {
+        amount: Amount::CountOf {
+            filter: &Filter::And(&[Filter::CREATURE, Filter::ControlledBy(PlayerRel::Chosen)]),
+            zone: ZoneSel::Battlefield,
+        },
+    }];
+    assert_eq!(named(counted, &[1, 2, 3], 0, 3), seats(&[1, 2, 3]));
     assert_eq!(named(harm, &[1, 2, 3], 0, 3), seats(&[1, 2, 3]));
     assert_eq!(named(harm, &[0, 1, 2, 3], 0, 4), seats(&[1, 2, 3]));
     assert_eq!(named(good, &[0, 1, 2, 3], 0, 4), seats(&[0]));
@@ -1333,6 +1342,160 @@ fn a_divided_prevention_goes_where_it_saves() {
             agent().act_with_context(&v, &asked, &context),
             PlayerAction::ChooseNumber(share),
             "{why}"
+        );
+    }
+}
+
+/// A creature of its own that an opponent's ability takes is the least it
+/// has ("target creature of an opponent's choice they control"), and the one
+/// sent into a bout against a creature already named is the one it goes best
+/// for.
+#[test]
+fn a_target_named_for_an_opponent_is_the_least_they_can_take() {
+    let (me, them) = (PlayerId::new(0), PlayerId::new(1));
+    let v = view(
+        0,
+        &[20, 20],
+        vec![
+            permanent(obj(1), me, 5),
+            permanent(obj(2), me, 1),
+            permanent(obj(3), me, 3),
+            permanent(obj(4), them, 2),
+        ],
+    );
+    let asked = |name: &str, first: &[ObjectId]| {
+        let card = baylee_cards::decks::by_name(name).expect("the card is in the pool");
+        let (index, effects) = baylee_cards::by_index(card)
+            .expect("a card")
+            .abilities_for_face(0)
+            .iter()
+            .enumerate()
+            .find_map(|(index, ability)| match ability {
+                AbilityDef::Activated { effects, .. } => Some((index, *effects)),
+                _ => None,
+            })
+            .expect("an activated ability");
+        let pending = Pending::ChooseTargets {
+            player: me,
+            options: vec![obj(1), obj(2), obj(3)],
+            player_options: vec![],
+            min: 1,
+            max: 1,
+            reason: baylee_engine::choice::TargetPrompt::Targets,
+        };
+        let context = baylee_engine::engine::DecisionContext {
+            effects,
+            source: Some(obj(9)),
+            actor: Some(them),
+            printed: baylee_engine::object::PrintedFace::new(card, 0),
+            ability_index: Some(u32::try_from(index).expect("a small index")),
+            second_instance: !first.is_empty(),
+            first_targets: first,
+            ..Default::default()
+        };
+        let PlayerAction::ChooseTargets { objects, .. } =
+            agent().act_with_context(&v, &pending, &context)
+        else {
+            panic!("a target answer")
+        };
+        objects
+    };
+    assert_eq!(asked("Preacher", &[]), [obj(2)], "the 1/1 is given up");
+    assert_eq!(
+        asked("Arena", &[obj(4)]),
+        [obj(1)],
+        "the 5/5 kills the 2/2 and lives"
+    );
+}
+
+/// An ability whose target an opponent offers is worth the least of what the
+/// best opponent has.
+#[test]
+fn a_target_this_seat_does_not_name_is_not_worth_its_best() {
+    use baylee_cards_dsl::{Effect, Filter, TargetReq, TargetSpec};
+    const CREATURES: TargetSpec = TargetSpec::Object(&Filter::CREATURE);
+    static DESTROY: &[Effect] = &[Effect::destroy(CREATURES)];
+    let (me, them) = (PlayerId::new(0), PlayerId::new(1));
+    let v = view(
+        0,
+        &[20, 20],
+        vec![
+            permanent(obj(1), me, 3),
+            permanent(obj(2), them, 5),
+            permanent(obj(3), them, 1),
+        ],
+    );
+    let origin = crate::worth::Origin {
+        id: obj(9),
+        object: None,
+    };
+    let worth = |req: TargetReq| {
+        agent()
+            .aimed_by_another(&v, origin, DESTROY, &req, 0)
+            .map(|aimed| aimed.expect("a readable effect").0)
+    };
+    let alone = |id: u32| {
+        agent()
+            .effects_worth(&v, origin, DESTROY, crate::worth::Aim::Object(obj(id)), 0)
+            .expect("a readable effect")
+    };
+    assert_eq!(worth(TargetReq::one(CREATURES)), None);
+    let (big, small) = (alone(2), alone(3));
+    assert!(small > 0 && big > small, "{big} {small}");
+    let theirs = TargetSpec::ObjectOfEventPlayer(&Filter::CREATURE);
+    assert_eq!(
+        worth(TargetReq::one(theirs).chosen_by_opponent()),
+        Some(small)
+    );
+}
+
+/// Which of its two creatures an opponent's spell harms is the one it can
+/// spare; its own spell harms the better of an opponent's two.
+#[test]
+fn one_of_two_targets_is_named_for_what_happens_to_each() {
+    use baylee_cards_dsl::{ChooseMove, ChooseZone, Effect, Filter, PlayerRel, TargetSpec};
+    static ONE_DIES: &[Effect] = &[Effect::RememberTargetsThen {
+        then: &[Effect::ChooseCardEx {
+            chooser: PlayerRel::ControllerOfTarget,
+            zone: ChooseZone::Remembered,
+            filter: &Filter::Any,
+            min: 1,
+            max: Amount::Fixed(1),
+            reveal_chosen: false,
+            movement: ChooseMove::None,
+            not_chosen_movement: ChooseMove::None,
+            then: &[Effect::DealDamage {
+                target: TargetSpec::EventObject,
+                amount: Amount::Fixed(5),
+            }],
+            for_unchosen: &[],
+        }],
+    }];
+    let (me, them) = (PlayerId::new(0), PlayerId::new(1));
+    for (whose, expected) in [(me, obj(2)), (them, obj(1))] {
+        let v = view(
+            0,
+            &[20, 20],
+            vec![permanent(obj(1), whose, 5), permanent(obj(2), whose, 1)],
+        );
+        let context = baylee_engine::engine::DecisionContext {
+            effects: ONE_DIES,
+            source: Some(obj(9)),
+            ..Default::default()
+        };
+        let asked = Pending::ChooseCards {
+            player: me,
+            options: vec![obj(1), obj(2)],
+            min: 1,
+            max: 1,
+            prompt: baylee_engine::choice::ChoicePrompt::Generic,
+            total: None,
+        };
+        assert_eq!(
+            agent().act_with_context(&v, &asked, &context),
+            PlayerAction::ChooseObjects {
+                objects: vec![expected]
+            }
         );
     }
 }

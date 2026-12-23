@@ -227,6 +227,7 @@ const NESTING_FIELDS: usize = 148;
 /// `ExtraTurnWithEndStep` and `AtNextEndStepIfStillExiled` bring it to 129
 /// (`turn_bound_and_conditional_end_step_bodies_are_visited`).
 /// `AsPlayer` brings it to 130 (`another_players_instructions_are_visited`).
+/// `MayPayEnergyAmountOr` brings it to 131 (`an_amount_of_energy_not_paid_is_visited`).
 const CARRYING_VARIANTS: usize = 130;
 
 /// The floor under the reader itself.

@@ -642,7 +642,8 @@ impl TargetMatchCtx<'_> {
             | TargetSpec::AnyOpponent
             | TargetSpec::PlayerWhoAttackedThisTurn
             | TargetSpec::OpponentWithMoreThanActivePlayer(_)
-            | TargetSpec::OpponentWithMoreThanPlayer(..) => false,
+            | TargetSpec::OpponentWithMoreThanPlayer(..)
+            | TargetSpec::OpponentAgainst(..) => false,
         }
     }
 }

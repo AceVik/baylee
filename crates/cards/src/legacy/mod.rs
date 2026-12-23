@@ -142,6 +142,7 @@ mod r5_agonizing_memories;
 mod r5_angrath_the_flame_chained;
 mod r5_apprentice_necromancer;
 mod r5_arcum_dagsson;
+mod r5_arena;
 mod r5_arms_race;
 mod r5_ashling_the_limitless;
 mod r5_assassin_s_trophy;
@@ -278,6 +279,7 @@ mod r5_pedantic_learning;
 mod r5_planar_void;
 mod r5_planebound_accomplice;
 mod r5_port_inspector;
+mod r5_preacher;
 mod r5_price_of_freedom;
 mod r5_primeval_titan;
 mod r5_prophecy;
@@ -389,6 +391,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::ARCANE_DENIAL,
         fixed_in: 3,
         old: &r2_arcane_denial::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::ARENA,
+        fixed_in: 6,
+        old: &r5_arena::CARD,
     },
     Row {
         card: baylee_core::generated::index::ARCUM_DAGSSON,

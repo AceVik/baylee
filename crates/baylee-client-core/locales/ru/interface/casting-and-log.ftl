@@ -24,6 +24,7 @@ Attack = Атаковать
 Block = Блокировать
 TargetingFor = Цели для { $source }
 TargetingSecond = Второе условие цели
+TargetingForAnother = Источником управляет { $player }, но цель выбираете вы.
 TargetingExactly =
     Выбрано: { $selected }/{ $min } • { $count } { $count ->
         [one] доступная цель

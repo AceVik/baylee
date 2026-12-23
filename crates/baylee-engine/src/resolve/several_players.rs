@@ -30,9 +30,20 @@ pub(super) fn targeted(state: &GameState, res: &Resolution) -> Vec<PlayerId> {
 /// Whether the targets being acted on were asked for by a requirement that
 /// names players only and more than one of them, however many were named.
 pub(super) fn asked_for(state: &GameState, res: &Resolution) -> bool {
-    let Some(object) = state.object(res.on_stack) else {
-        return false;
-    };
+    group_req(state, res).is_some_and(|req| eval::names_only_players(&req.spec))
+}
+
+/// Whether the targets being acted on are one group that may hold several,
+/// however many are left of it: what stands in the second group then belongs
+/// to another mode.
+pub(super) fn one_group(state: &GameState, res: &Resolution) -> bool {
+    group_req(state, res).is_some()
+}
+
+/// The requirement behind the targets being acted on, where it may name more
+/// than one.
+fn group_req(state: &GameState, res: &Resolution) -> Option<TargetReq> {
+    let object = state.object(res.on_stack)?;
     let several = |req: &TargetReq| req.max > 1 || req.count_is_x || req.count_is_times_kicked;
     let group = res
         .subject
@@ -50,12 +61,12 @@ pub(super) fn asked_for(state: &GameState, res: &Resolution) -> bool {
         |asked| asked.0,
     );
     let req = match group {
-        Some(ActiveTargetGroup::All) => return false,
+        Some(ActiveTargetGroup::All) => return None,
         None => first,
         Some(ActiveTargetGroup::Second) => second,
         Some(ActiveTargetGroup::Third) => third,
     };
-    req.is_some_and(|req| several(&req) && eval::names_only_players(&req.spec))
+    req.filter(several)
 }
 
 /// Two players exchange life totals (CR 701.12c): both changes happen, or

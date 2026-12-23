@@ -1425,6 +1425,7 @@ KeepHand
 TakeMulligan
 TargetingFor
 TargetingSecond
+TargetingForAnother
 TargetingExactly
 TargetingChoices
 TargetingBatch
@@ -5204,3 +5205,4 @@ SideDoubt
 SideNcr
 SideLegion
 OptionWithCounters
+CountersAmong

@@ -536,8 +536,26 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let Some(req) = targets else {
             return true;
         };
-        if req.chooser == baylee_cards_dsl::TargetChooser::EventPlayer {
+        if matches!(
+            req.chooser,
+            baylee_cards_dsl::TargetChooser::EventPlayer
+                | baylee_cards_dsl::TargetChooser::DefendingPlayer
+        ) {
             return false;
+        }
+        if crate::engine::choosing::they_control(req) {
+            return self
+                .opponents_in_turn_order(player)
+                .into_iter()
+                .any(|opponent| {
+                    self.ability_has_target_in_domain(
+                        player,
+                        source,
+                        ability_index,
+                        Some(crate::engine::choosing::controlled_by(req, opponent)),
+                        wall_only,
+                    )
+                });
         }
         if req.chooser == baylee_cards_dsl::TargetChooser::Opponent
             && self.opponents_in_turn_order(player).is_empty()

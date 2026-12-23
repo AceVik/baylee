@@ -540,6 +540,11 @@ fn a_modes_fault_fires_on_each_bad_shape() {
                 mode(None, None, None),
             ]),
         ),
+        // Tiered (CR 702.183a): one mode, for the cost it prints.
+        spell(
+            ModeCount::ONE,
+            leak(vec![mode(CREATURE, None, one), mode(None, None, one)]),
+        ),
     ] {
         assert_eq!(modes_fault(&valid), None);
     }
@@ -556,8 +561,11 @@ fn a_modes_fault_fires_on_each_bad_shape() {
             spell(ModeCount::TWO, leak(vec![mode(None, None, None)])),
         ),
         (
-            "a mode cost on a choose-one",
-            spell(ModeCount::ONE, leak(vec![mode(None, None, one)])),
+            "a mode cost beside an overload on a choose-one",
+            spell(
+                ModeCount::ONE,
+                leak(vec![mode(None, None, one), mode(None, one, None)]),
+            ),
         ),
         (
             "an overload among several",

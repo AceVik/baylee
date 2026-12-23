@@ -57,7 +57,9 @@ fn reads_target(req: TargetReq) -> bool {
     active_target_filter(req.spec).is_some()
         || matches!(
             req.spec,
-            TargetSpec::ObjectOfEventPlayer(_) | TargetSpec::OpponentWithMoreThanActivePlayer(_)
+            TargetSpec::ObjectOfEventPlayer(_)
+                | TargetSpec::OpponentWithMoreThanActivePlayer(_)
+                | TargetSpec::OpponentAgainst(..)
         )
 }
 

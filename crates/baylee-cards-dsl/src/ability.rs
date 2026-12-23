@@ -3211,6 +3211,14 @@ impl ModeCount {
     pub const fn is_one(self) -> bool {
         self.min == 1 && self.max == 1
     }
+
+    /// Whether what is chosen of `modes` is offered and priced as a set: more
+    /// than one may be chosen, or the one that is has a cost of its own to add
+    /// (tiered, CR 702.183a), as each mode of a spree spell has.
+    #[must_use]
+    pub fn is_a_set_of(self, modes: &[SpellMode]) -> bool {
+        !self.is_one() || modes.iter().any(|mode| mode.additional_cost.is_some())
+    }
 }
 
 /// "Choose one. If [condition] as you cast this spell, you may choose both

@@ -1088,6 +1088,7 @@ impl Effect {
             }
             | Effect::SacrificeAndIf { effect, .. }
             | Effect::MayPayEnergyOr { effect, .. }
+            | Effect::MayPayEnergyAmountOr { effect, .. }
             | Effect::PlayerMayPayLifeOr { effect, .. }
             | Effect::PlayerMayPayCostThen { player: _, cost: _, effect }
             | Effect::PlayerMayPayCostOr {
@@ -1555,6 +1556,7 @@ impl Effect {
             | Effect::FlipCoinLifeExchangeRepeat { .. }
             | Effect::DiscardUpToForPlayers { .. }
             | Effect::ChangeTargetToPlayerIfTargetsYou
+            | Effect::ChangeTargetToPlayer
             | Effect::TargetDamagedCreaturesCantRegenerateThisTurn
             | Effect::ExileCreaturesDamagedByTargetIfTheyDieThisTurn
             | Effect::SwapBlockers
@@ -1670,6 +1672,7 @@ impl Effect {
             | Effect::AttachChosen { .. }
             | Effect::DiscardDefined { .. }
             | Effect::PutCountersOnChosenControlled { .. }
+            | Effect::DistributeCounters { .. }
             | Effect::Empower { .. }
             | Effect::PutAllCountersFrom { .. }
             | Effect::PutAllCountersFromIntoFound { .. }

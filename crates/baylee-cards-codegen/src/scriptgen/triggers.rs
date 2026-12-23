@@ -1168,6 +1168,7 @@ impl Tx<'_> {
             }
         }
         let zoned = zone_taken || zones.is_some();
+        Self::lane_group_one_on_the_trigger(p);
         match mode {
             "AttackerBlockedByCreature" => self.block_trigger(p),
             "AttackerBlocked" => self.attacker_blocked_trigger(p),
@@ -3512,6 +3513,7 @@ impl Tx<'_> {
             return Some(());
         }
         let mut chain = Chain::default();
+        self.keeps_target = false;
         self.trigger_is_self = trigger_is_self;
         self.in_graveyard_trigger = zone == ", zone = TriggerZone::Graveyard";
         self.is_etb_self_trigger = trigger == "Trigger::ETB";
@@ -3568,6 +3570,8 @@ impl Tx<'_> {
         };
         let saved_statics = self.body.statics.len();
         let saved_unclaimed = self.unclaimed.borrow().clone();
+        self.divides_by_consent =
+            may && Self::lane_shield_behind(price.as_ref()) && !mandatory_sac_self;
         let mut chain_ok = if self.wave29c_is_sac_dependent_ab_dig_until(&body) {
             self.wave29c_trigger_sac_dig_until(&body, &mut chain)
         } else if is_exact_attack {
@@ -3577,6 +3581,7 @@ impl Tx<'_> {
         } else {
             self.chain(&body, &mut chain)
         };
+        self.divides_by_consent = false;
         if chain_ok.is_none() && is_attackers_at_target {
             let mut at_chain = Chain::default();
             let after_first_statics = self.body.statics.len();
@@ -7533,7 +7538,7 @@ impl Tx<'_> {
         ))
     }
 
-    fn effect_phase_delayed_trigger(
+    pub(super) fn effect_phase_delayed_trigger(
         &mut self,
         tp: &mut Params,
         dur_raw: Option<&str>,

@@ -511,7 +511,7 @@ fn offer_modal_override_modes(
         }
         return;
     }
-    if !choose.is_one() {
+    if choose.is_a_set_of(modes) {
         for set in baylee_engine::casting::mode_sets(modes, choose) {
             if baylee_engine::casting::chosen_modes(modes, set).all(|(_, mode)| {
                 mode.targets

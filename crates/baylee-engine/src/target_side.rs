@@ -134,6 +134,11 @@ pub fn effect_benefit(effect: &Effect, x: u32) -> Option<i32> {
         Effect::AddCounterFilter { filter, kind, .. } if asks_the_targeted_player(filter) => {
             counter_benefit(*kind)
         }
+        Effect::DistributeCounters { among, kind, .. }
+            if asks_the_targeted_player(among.filter()) =>
+        {
+            counter_benefit(*kind)
+        }
         Effect::PhaseOutFilter(filter) if asks_the_targeted_player(filter) => Some(-1),
         Effect::PumpTarget {
             power,

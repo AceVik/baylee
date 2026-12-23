@@ -2141,6 +2141,7 @@ impl Tx<'_> {
             format!("TargetReq::one({spec})")
         };
         match constraint {
+            Some(c) if let Some(chosen) = super::lane_choosers::chosen_req(&base, c) => chosen,
             Some(c) => format!("{base}.with_constraint({c})"),
             None => base,
         }

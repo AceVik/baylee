@@ -23,7 +23,10 @@ impl Summary {
             Prompt::ChooseTargets { max, .. } => {
                 (glyph::BULLSEYE, Some(format!("{} / {max}", picked())))
             }
-            Prompt::Discard { .. } | Prompt::BottomCards { .. } | Prompt::ChooseCards { .. } => (
+            Prompt::Discard { .. }
+            | Prompt::BottomCards { .. }
+            | Prompt::ChooseCards { .. }
+            | Prompt::CountersAmong { .. } => (
                 glyph::HAND,
                 Some(match question.power_tally() {
                     Some((have, need)) => format!("{have} / {need}"),

@@ -948,6 +948,9 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::ControlledByPlayerWhoChoseMode(_)
         | Filter::NotControlledByReferenceController
         | Filter::ControlledSinceTurnBegan => matches!(modifier, Modifier::GainControl),
+        Filter::CmcAtMostControllersGraveyard => {
+            matches!(modifier, Modifier::GainControl | Modifier::BecomeCopyOf(_))
+        }
         Filter::Historic => {
             matches!(
                 modifier,
@@ -997,6 +1000,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         Filter::TargetsYouControl(filter) => {
             matches!(layer, Layer::Control) || could_change_match(modifier, filter, layer)
         }
+        Filter::TargetsPermanent(filter) => could_change_match(modifier, filter, layer),
         Filter::PairedWithSource | Filter::RingBearer | Filter::Modified => {
             matches!(layer, Layer::Control | Layer::Type)
         }
@@ -1016,6 +1020,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::Another
         | Filter::IsToken
         | Filter::WithSingleTarget
+        | Filter::TargetsPlayer(_)
         | Filter::OwnedBySourceOwner
         | Filter::OwnedByYou
         | Filter::Tapped

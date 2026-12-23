@@ -73,19 +73,32 @@ mod horse_johan;
 mod imprison;
 mod keywords;
 mod kicker;
+mod lane_aimed;
+mod lane_carried_count;
+mod lane_choosers;
 mod lane_effects;
+mod lane_exchanged;
+mod lane_exiled_tops;
 mod lane_faults;
 mod lane_filter;
 mod lane_filters;
+mod lane_groups;
 mod lane_mixed2;
+mod lane_namesakes;
+mod lane_one_of;
+mod lane_other_target;
 mod lane_related;
+mod lane_shared;
 mod lane_shield;
+mod lane_stack;
 mod lane_static;
 mod lane_static_decks;
 mod lane_static_haunt;
 mod lane_static_loses;
 mod lane_static_rules;
+mod lane_swept_targets;
 mod lane_targets;
+mod lane_tiered;
 mod lane_triggers;
 mod lane_triggers2;
 mod lane_values;
@@ -897,6 +910,19 @@ struct Tx<'a> {
     /// The `ConditionPresent$` of the reflexive trigger being read, where it
     /// fires once for all that was done this way: "up to that many".
     reflexive_counts_this_way: Option<String>,
+    /// The name of a number the delayed trigger being read brings with it
+    /// (`lane_carried_count.rs`).
+    carried_count: Option<String>,
+    /// Whether the trigger being read asks for the consent its "you may" is,
+    /// so that a division behind it is one (`lane_shared.rs`).
+    divides_by_consent: bool,
+    /// Whether the face prints tiered (`lane_tiered.rs`).
+    tiered: bool,
+    /// Whether the line stands behind an exchange of control and speaks of
+    /// what was exchanged.
+    exchanged: bool,
+    /// Whether a line in front keeps its one target for "then sacrifice it".
+    keeps_target: bool,
     /// Set when such a body read `ControlledBy DelayTriggerRemembered` as the
     /// active player, so the remembered player may be dropped.
     reflexive_active_player_read: std::cell::Cell<bool>,
@@ -960,6 +986,11 @@ struct Tx<'a> {
     paired_may_play: zone_grants::PairedMayPlayState,
     paired_gy_etb: wave29_modal_mana::PairedGyEtbState,
     unclaimed: std::cell::RefCell<Option<String>>,
+    /// Whether the rule being read has a target somebody else than the
+    /// controller chooses (`lane_choosers`).
+    lane_choosers_read: bool,
+    /// Whether the chain being read targets several players (`several_players.rs`).
+    lane_several_players: bool,
 }
 
 impl<'a> Tx<'a> {
@@ -1136,6 +1167,11 @@ impl<'a> Tx<'a> {
             delayed_remembers_player: false,
             reflexive_remembers_active_player: false,
             reflexive_counts_this_way: None,
+            carried_count: None,
+            divides_by_consent: false,
+            tiered: false,
+            exchanged: false,
+            keeps_target: false,
             reflexive_active_player_read: std::cell::Cell::new(false),
             vote_option_idx: None,
             wave30a_allow_clear_imprinted: false,
@@ -1166,6 +1202,8 @@ impl<'a> Tx<'a> {
             paired_may_play: zone_grants::PairedMayPlayState::detect(script),
             paired_gy_etb: wave29_modal_mana::PairedGyEtbState::detect(script),
             unclaimed: std::cell::RefCell::new(None),
+            lane_choosers_read: false,
+            lane_several_players: false,
         }
     }
 

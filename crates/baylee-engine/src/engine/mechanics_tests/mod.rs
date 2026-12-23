@@ -15,6 +15,7 @@
 //! Where a test sets a board up directly it says so, and it is the board and
 //! never the rule that is set.
 
+mod aimed_spells;
 mod alone_attack;
 mod alternate_casting_wave3;
 mod amplify;
@@ -62,6 +63,7 @@ mod delayed_target_controller;
 mod departed;
 mod destruction_order;
 mod destruction_receipts;
+mod distributed_counters;
 mod divided_triggers;
 mod draw_instead;
 mod draw_memory;
@@ -92,6 +94,7 @@ mod grantor;
 mod graveyard_and_facedown_casting;
 mod greatest_power;
 mod greatest_toughness;
+mod grouped_targets;
 mod hand_to_library;
 mod haunt;
 mod instead_of;
@@ -129,6 +132,7 @@ mod more_static_rules;
 mod name_and_chosen_color;
 mod named_subjects;
 mod names;
+mod namesakes;
 mod noncombat_damage;
 mod once_each_turn_choice;
 mod once_each_turn_copy;
@@ -155,9 +159,12 @@ mod sagas_and_reflexive_triggers;
 mod several_modes;
 mod several_player_targets;
 mod spells_cast_by_one_player;
+mod stack_kinds;
 mod stated_restrictions;
 mod static_rules;
 mod storm;
+mod target_choosers;
+mod tiered;
 mod tokens;
 mod top_face_down;
 mod transforms;

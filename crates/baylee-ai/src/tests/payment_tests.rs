@@ -66,6 +66,33 @@ fn a_filter_the_view_cannot_answer_is_not_answered_no() {
     assert_eq!(read(&Filter::CREATURE, None), Some(true));
 }
 
+/// A mana value measured by a graveyard is measured by its own controller's,
+/// whoever asks.
+#[test]
+fn a_mana_value_is_measured_by_its_controllers_graveyard() {
+    use baylee_cards_dsl::{Filter, ZoneRef};
+    let mut bodies: Vec<_> = (0..2)
+        .map(|seat| permanent(obj(1 + u32::from(seat)), PlayerId::new(seat), 2))
+        .collect();
+    for body in &mut bodies {
+        body.mana_value = 2;
+    }
+    let mut v = view(0, &[20, 20], bodies.clone());
+    v.graveyards[1] = vec![bodies[0].clone(), bodies[0].clone()];
+    for (body, within) in bodies.iter().zip([false, true]) {
+        assert_eq!(
+            agent().filter_matches(
+                &Filter::CmcAtMostControllersGraveyard,
+                &v,
+                body,
+                ZoneRef::Battlefield,
+                None
+            ),
+            Some(within)
+        );
+    }
+}
+
 /// The chosen type is on the source, in the view, and public: a source that
 /// chose none matches nothing, as `eval::matches` says, and only a missing
 /// source leaves the question open.

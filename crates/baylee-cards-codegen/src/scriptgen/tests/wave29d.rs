@@ -274,10 +274,10 @@ fn wave29d_triggers_and_stubs() {
         elfhame.abilities[0]
     );
 
-    // Non-`YouCtrl` `TargetValidTargeting$` and across-turn `SkipPhase` stay refused.
+    // `TargetValidTargeting$` that names no zone and across-turn `SkipPhase` stay refused.
     assert!(refused(
         "Name:ConfoundProbe\nManaCost:1 U\nTypes:Instant\n\
-         A:SP$ Counter | TargetType$ Spell | ValidTgts$ Card | TargetValidTargeting$ Creature.inRealZoneBattlefield"
+         A:SP$ Counter | TargetType$ Spell | ValidTgts$ Card | TargetValidTargeting$ Creature"
     ));
     assert!(refused(
         "Name:FatigueProbe\nManaCost:1 U\nTypes:Sorcery\n\

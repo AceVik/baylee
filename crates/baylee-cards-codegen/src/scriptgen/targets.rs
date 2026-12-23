@@ -194,7 +194,11 @@ impl Tx<'_> {
                 valid.as_str()
             };
             chain.target = Some(self.target_spec(scoped, "Animate")?);
-            "ColorSubject::Target"
+            if self.lane_group_recolored(&valid, &mut animate, chain) {
+                "ColorSubject::EachTarget"
+            } else {
+                "ColorSubject::Target"
+            }
         } else {
             match animate.take("Defined").as_deref() {
                 Some("Self") => "ColorSubject::Source",

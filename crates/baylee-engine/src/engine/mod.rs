@@ -2640,6 +2640,7 @@ mod ascend;
 mod attack_sacrifice;
 mod banding;
 mod camouflage;
+pub(crate) mod choosing;
 mod combat_costs;
 #[cfg(feature = "test-support")]
 pub mod decision;

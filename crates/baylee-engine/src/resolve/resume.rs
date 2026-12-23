@@ -1855,6 +1855,11 @@ pub(super) fn resume_inner(
                 crate::replacement::counter_order::enqueue_batch(state, plans, Vec::new());
             }
         }
+        AwaitingOp::DistributeCounters(plan) => {
+            if let Some(pending) = super::distribute::chosen(state, res, *plan, chosen) {
+                return next_choice(state, res, since, pending);
+            }
+        }
         AwaitingOp::SacrificeAnyNumber {
             asked,
             filter,

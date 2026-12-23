@@ -2677,12 +2677,6 @@ fn w20_switch_block_and_target_only_refusals() {
 
     // Honest refusal boundaries for Wave 20 multi-target / TargetOnly / SwitchBlock:
     for bad in [
-        // Cannibalize / Retribution (`AddCounter` only handles single `res.targets`)
-        "Name:CannibalizeLike\nManaCost:1 B\nTypes:Sorcery\n\
-         A:SP$ TargetOnly | ValidTgts$ Creature | TargetMin$ 2 | TargetMax$ 2 | TargetsWithSameController$ True | IsCurse$ True | SubAbility$ DBChoose\n\
-         SVar:DBChoose:DB$ ChooseCard | DefinedCards$ Targeted | Amount$ 1 | Mandatory$ True | SubAbility$ DBExile\n\
-         SVar:DBExile:DB$ ChangeZone | Defined$ ChosenCard | Origin$ Battlefield | Destination$ Exile | SubAbility$ DBCounters\n\
-         SVar:DBCounters:DB$ PutCounter | Defined$ Targeted.!ChosenCard | CounterType$ P1P1 | CounterNum$ 2",
         // Single-target TargetOnly with TargetUnique$ True cannot skip second-slot restriction
         "Name:SingleTargetUnique\nManaCost:1 U\nTypes:Instant\n\
          A:SP$ TargetOnly | ValidTgts$ Creature | TargetUnique$ True | SubAbility$ DBDraw\n\

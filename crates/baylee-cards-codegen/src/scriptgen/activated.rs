@@ -894,7 +894,9 @@ impl Tx<'_> {
                 format!(", condition = Some({forecast_cond})")
             };
         }
-        let is_divided_counters = api == "PutCounter" && probe.has("DividedAsYouChoose");
+        let is_divided_counters = api == "PutCounter"
+            && probe.has("DividedAsYouChoose")
+            && !Self::lane_shared(&api, &probe);
         let is_divided_damage =
             is_activated && api == "DealDamage" && probe.has("DividedAsYouChoose");
         let is_excess_damage = api == "DealDamage" && probe.has("ExcessSVar");
@@ -1019,6 +1021,7 @@ impl Tx<'_> {
                 })
                 .collect();
             let mut chain = Chain::default();
+            self.keeps_target = false;
             self.cost_sacrifices_self = is_activated
                 && cost
                     .as_deref()
@@ -1077,6 +1080,7 @@ impl Tx<'_> {
             })
             .collect();
         let mut chain = Chain::default();
+        self.keeps_target = false;
         self.cost_sacrifices_self = is_activated
             && cost.is_some_and(|c| cost_parts(c).iter().any(|t| Self::is_sac_self_token(t)));
         self.cost_sacrifices_other =
@@ -1699,6 +1703,11 @@ impl Tx<'_> {
                 counted
             }
             Some(super::lane_zones::AT_RANDOM) => format!("{base}.chosen_at_random()"),
+            Some(chooser)
+                if let Some(chosen) = super::lane_choosers::chosen_req(&base, chooser) =>
+            {
+                chosen
+            }
             Some(constraint) => format!("{base}.with_constraint({constraint})"),
             None => base,
         };
@@ -1790,13 +1799,17 @@ impl Tx<'_> {
             let additional_cost = match mode_cost_raw {
                 Some(raw) => {
                     if !allow_mode_cost {
-                        return self.deny("`ModeCost$` on a non-Spree charm mode".to_string());
+                        return self.deny(
+                            "`ModeCost$` on a charm mode without spree or tiered".to_string(),
+                        );
                     }
                     let mana = self.parse_fixed_spree_mana(&raw)?;
                     format!(", additional_cost = Some(mana!(\"{mana}\"))")
                 }
                 None if allow_mode_cost => {
-                    return self.deny(format!("a `Spree` mode `{name}` without `ModeCost$`"));
+                    return self.deny(format!(
+                        "a mode `{name}` without the `ModeCost$` its keyword prints"
+                    ));
                 }
                 None => String::new(),
             };
@@ -1881,6 +1894,7 @@ impl Tx<'_> {
                     .is_some_and(modal_target_may_include_permanent);
             if multiplicity != ModalMultiplicity::Single
                 && distinct_permanent_target
+                && !chain.pair_in_one_group()
                 && (prior_permanent_target || multiplicity == ModalMultiplicity::Repeated)
             {
                 return self.deny(
@@ -2007,16 +2021,19 @@ impl Tx<'_> {
         if has_spree && (max == 1 || can_repeat_modes) {
             return self.deny("a `Spree` charm with unsupported mode selection".to_string());
         }
+        if self.tiered && (max != 1 || can_repeat_modes || optional_cost_entwine || has_spree) {
+            return self.deny("a tiered charm that chooses other than one mode".to_string());
+        }
         if let Some(raw) = raw_cost.as_deref() {
             self.spell_mana_cost(raw)?;
         }
         self.cost_sacrifices_other = raw_cost
             .as_deref()
             .is_some_and(|c| cost_parts(c).iter().any(|t| Self::is_sac_other_token(t)));
-        let allow_divided_counters = min == 1 && max == 1 && !can_repeat_modes;
+        let allow_divided_counters = min == 1 && max == 1 && !can_repeat_modes && !self.tiered;
         let parsed = self.read_charm_modes_with(
             &choices,
-            has_spree && max > 1,
+            has_spree && max > 1 || self.tiered,
             allow_divided_counters,
             if can_repeat_modes && max > 1 {
                 ModalMultiplicity::Repeated

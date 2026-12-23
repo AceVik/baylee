@@ -103,7 +103,7 @@ impl HeuristicAgent {
     /// less — by what the fighter is worth — when the two trade. A fight that
     /// kills nothing is worth nothing, and one that kills only my own
     /// creature costs it.
-    fn bout(
+    pub(crate) fn bout(
         &self,
         view: &PlayerView,
         fighter: &PublicObject,

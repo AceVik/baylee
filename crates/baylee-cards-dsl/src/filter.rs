@@ -773,8 +773,9 @@ pub enum Filter {
     /// An activated or a triggered ability on the stack whose exact source
     /// matches this filter: "target activated or triggered ability you control
     /// from an artifact source" (*Scientist Supreme of A.I.M.*). The source is
-    /// read as it is, or as it last existed (CR 113.7a). Appended to preserve
-    /// replay identities.
+    /// read as it is, or as it last existed (CR 113.7a); under [`Self::Any`] it
+    /// is not asked for, as with [`Self::TriggeredAbilityFrom`]. Appended to
+    /// preserve replay identities.
     AbilityFrom(&'static Filter),
     /// A triggered ability on the stack whose exact source matches this filter:
     /// "target triggered ability you control" (*Strionic Resonator*). Under
@@ -861,6 +862,19 @@ pub enum Filter {
     /// printed numbers are, so a negative power is less than 0. Appended to
     /// preserve replay identities.
     PowerAtMostReference,
+    /// A spell or a permanent whose mana value is at most the number of cards
+    /// in the graveyard of whoever controls it: each candidate is measured by
+    /// its own controller's.
+    CmcAtMostControllersGraveyard,
+    /// A spell or ability that targets a player who stands so to you, among
+    /// whatever else it targets ("target spell that targets a player",
+    /// Outwit). With [`Self::WithSingleTarget`] it targets nothing else.
+    TargetsPlayer(crate::PlayerRel),
+    /// A spell or ability that targets a permanent the filter names, whoever
+    /// controls it ("target spell that targets a creature", Confound); where
+    /// "you control" is part of the sentence, so it is of the filter. A target
+    /// that has left the battlefield is no permanent any more.
+    TargetsPermanent(&'static Filter),
 }
 
 /// What a creature is attacking ([`Filter::AttackingDefender`]), or what the

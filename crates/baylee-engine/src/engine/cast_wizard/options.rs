@@ -1383,7 +1383,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 }
                 continue;
             }
-            if !choose.is_one() {
+            if choose.is_a_set_of(modes) {
                 for set in casting::mode_sets(modes, choose) {
                     let cost = casting::mode_set_cost(modal_base, modes, set);
                     let affordable = if plot_only {

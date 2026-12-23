@@ -514,6 +514,10 @@ impl HeuristicAgent {
             Filter::HasKeyword(k) => Some(object.keywords & k.bits() != 0),
             Filter::CmcAtMost(n) => Some(object.mana_value <= *n),
             Filter::ManaValueParity { odd } => Some((object.mana_value % 2 == 1) == *odd),
+            Filter::CmcAtMostControllersGraveyard => {
+                let cards = view.graveyards.get(usize::from(object.controller.get()))?;
+                Some(object.mana_value as usize <= cards.len())
+            }
             Filter::CmcAtLeast(n) => Some(object.mana_value >= *n),
             Filter::Suspended => Some(object.suspended),
             // The printed cost of the face up: no effect here changes a mana
@@ -551,6 +555,27 @@ impl HeuristicAgent {
             }),
             // The view lists every instance's targets and every player on a
             // stack object, which is the count CR 115.9a asks for.
+            Filter::TargetsPlayer(who) => {
+                crate::aimed::at_player(object, zone, |seat| {
+                    player_rel_for_seat(self, view, seat, *who, this)
+                })
+            }
+            Filter::TargetsPermanent(filter) => {
+                crate::aimed::at_permanent(view, object, zone, |target| {
+                    self.filter_matches(filter, view, target, ZoneRef::Battlefield, this)
+                })
+            }
+            Filter::AbilityFrom(filter) => match &object.stack_item {
+                Some(baylee_view::StackItem::Ability { .. }) if matches!(filter, Filter::Any) => {
+                    Some(true)
+                }
+                // A source that has left is not in the view as it last was.
+                Some(baylee_view::StackItem::Ability { source, .. }) => {
+                    let source = view.battlefield.iter().find(|o| o.id == *source)?;
+                    self.filter_matches(filter, view, source, ZoneRef::Battlefield, this)
+                }
+                _ => Some(false),
+            },
             Filter::WithSingleTarget => {
                 Some(zone == ZoneRef::Stack && object.targets.len() == 1)
             }
@@ -643,7 +668,6 @@ impl HeuristicAgent {
         | Filter::CanTransform
         | Filter::Flipped
         | Filter::ActivatedAbilityFrom(_)
-        | Filter::AbilityFrom(_)
         | Filter::TriggeredAbilityFrom(_)
         | Filter::TargetsPermanentYouControl
         | Filter::TargetsYouControl(_)

@@ -2198,7 +2198,7 @@ pub(crate) fn can_cast_form_paying(
                                 state, lookup, player, card, packed,
                             )
                     })
-                } else if !choose.is_one() {
+                } else if choose.is_a_set_of(modes) {
                     mode_sets(modes, choose).any(|set| {
                         probe_plot(&mode_set_cost(ManaCost::ZERO, modes, set).with_x(0))
                             && mode_set_has_legal_targets(state, lookup, player, card, set)
@@ -2222,7 +2222,7 @@ pub(crate) fn can_cast_form_paying(
                     repeated_mode_sets(modes, choose).into_iter().any(|packed| {
                         repeated_mode_set_has_legal_targets(state, lookup, player, card, packed)
                     })
-                } else if !choose.is_one() {
+                } else if choose.is_a_set_of(modes) {
                     mode_sets(modes, choose)
                         .any(|set| mode_set_has_legal_targets(state, lookup, player, card, set))
                 } else {
@@ -2344,7 +2344,7 @@ pub(crate) fn can_cast_form_paying(
                                 state, lookup, player, card, packed,
                             )
                     })
-                } else if !choose.is_one() {
+                } else if choose.is_a_set_of(modes) {
                     mode_sets(modes, choose).any(|set| {
                         probe(&mode_set_cost(free_base, modes, set))
                             && mode_set_has_legal_targets(state, lookup, player, card, set)
@@ -3056,7 +3056,7 @@ pub(crate) fn can_cast_form_paying(
                                 state, lookup, player, card, packed,
                             )
                     })
-                } else if !choose.is_one() {
+                } else if choose.is_a_set_of(modes) {
                     mode_sets(modes, choose).any(|set| {
                         (!flashback_only
                             || mana_cost_mode(def, 0, crate::choice::CastModeKind::Modes(set)))
@@ -3329,7 +3329,7 @@ pub(crate) fn can_cast_form_paying(
                                 &repeated_mode_set_cost(face.mana_cost, modes, packed).with_x(0),
                             )
                         })
-                    } else if !choose.is_one() {
+                    } else if choose.is_a_set_of(modes) {
                         mode_sets(modes, choose).any(|set| {
                             probe_normal(&mode_set_cost(face.mana_cost, modes, set).with_x(0))
                         })

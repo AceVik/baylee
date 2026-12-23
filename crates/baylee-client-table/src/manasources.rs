@@ -938,7 +938,8 @@ fn keeps_a_target(
         | TargetSpec::AnyOpponent
         | TargetSpec::PlayerWhoAttackedThisTurn
         | TargetSpec::OpponentWithMoreThanActivePlayer(_)
-        | TargetSpec::OpponentWithMoreThanPlayer(..) => !shields_targets(view),
+        | TargetSpec::OpponentWithMoreThanPlayer(..)
+        | TargetSpec::OpponentAgainst(..) => !shields_targets(view),
         TargetSpec::Spell(_)
         | TargetSpec::AbilityOnStack(_)
         | TargetSpec::SpellOrAbility(_)

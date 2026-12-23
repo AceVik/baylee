@@ -341,6 +341,17 @@ fn prompt_headlines_are_written_for_a_player_not_a_developer() {
         "Verhinderter Schaden für Ziel 1 von 3, noch 4 zu verteilen (1–2)"
     );
 
+    // Who gets some of the counters a resolving effect distributes.
+    let among = Prompt::CountersAmong {
+        min: 0,
+        max: 3,
+        kind: baylee_engine::object::CounterKind::P1P1,
+    };
+    assert_eq!(
+        among.headline(Lang::En, Turn::Mine, None, false),
+        "Distribute +1/+1 counters: choose who gets at least one (0–3)"
+    );
+
     // Banding's division of a creature's combat damage says it is combat
     // damage, and which creature of how many the share is for.
     let i = interaction(Pending::ChooseNumber {

@@ -51,7 +51,7 @@ use crate::tactics::{Meaning, Offer, material, stack_meaning};
 enum Kind {
     /// "Change the target" or "choose new targets".
     Redirect,
-    /// "Copy target spell".
+    /// "Copy target spell", "copy target triggered ability you control".
     Copy,
 }
 
@@ -59,9 +59,12 @@ enum Kind {
 /// "you may" too: Hydroelectric Specimen's is.
 fn kind(effects: &[Effect]) -> Option<Kind> {
     effects.iter().find_map(|effect| match effect {
-        Effect::ChangeTarget { .. } | Effect::ChooseNewTargets => Some(Kind::Redirect),
+        Effect::ChangeTarget { .. } | Effect::ChangeTargetToPlayer | Effect::ChooseNewTargets => {
+            Some(Kind::Redirect)
+        }
         Effect::CopyTargetSpell { .. }
         | Effect::CopyThisSpell { .. }
+        | Effect::CopyTargetAbility
         | Effect::CopySpellOrAbility { .. } => Some(Kind::Copy),
         _ => {
             let (then, otherwise) = effect.branches();
@@ -117,10 +120,12 @@ impl HeuristicAgent {
     }
 
     /// What a copy of `o` is worth to this seat, which controls the copy
-    /// whoever controls `o`: an instant's or sorcery's effect on this board,
-    /// or a permanent spell's body.
+    /// whoever controls `o`: an instant's, a sorcery's or an ability's effect
+    /// on this board, or a permanent spell's body.
     fn copy_worth(&self, view: &PlayerView, o: &PublicObject) -> i64 {
-        if o.types.intersects(TypeSet::INSTANT.union(TypeSet::SORCERY)) {
+        if o.types.intersects(TypeSet::INSTANT.union(TypeSet::SORCERY))
+            || matches!(o.stack_item, Some(StackItem::Ability { .. }))
+        {
             self.meaning_value(view, stack_meaning(view, o, 0))
         } else {
             material(o)

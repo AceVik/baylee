@@ -309,6 +309,7 @@ fn close_face(tx: &mut Tx<'_>) -> Option<()> {
     {
         return tx.deny("linked-exile `MayPlay` beside an unlinked exile producer".to_string());
     }
+    tx.lane_tiered_has_modes()?;
     tx.block_halves_paired()?;
     tx.commander_tax_pair_complete()?;
     tx.align_dual_kicker_order();

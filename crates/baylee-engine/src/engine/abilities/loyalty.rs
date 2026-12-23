@@ -723,6 +723,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     req.spec,
                     baylee_cards_dsl::TargetSpec::OpponentWithMoreThanActivePlayer(_)
                         | baylee_cards_dsl::TargetSpec::OpponentWithMoreThanPlayer(..)
+                        | baylee_cards_dsl::TargetSpec::OpponentAgainst(..)
                 )
             {
                 let mut options = eval::target_player_options_from(

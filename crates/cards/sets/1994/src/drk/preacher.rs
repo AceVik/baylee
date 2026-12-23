@@ -32,7 +32,8 @@ card!(
                 },
             }],
             targets = Some(
-                TargetReq::one(TargetSpec::Object(&Filter::OPPONENT_CREATURE)).chosen_by_opponent()
+                TargetReq::one(TargetSpec::ObjectOfEventPlayer(&Filter::CREATURE))
+                    .chosen_by_opponent()
             ),
         ),
     ],

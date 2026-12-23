@@ -93,6 +93,20 @@ pub(super) fn start_player_if_targets_you(
     res: &mut Resolution,
 ) -> Option<Pending> {
     let &spell = res.targets.first()?;
+    let aims_at_you = state.object(spell).is_some_and(|obj| {
+        obj.target_req
+            .is_some_and(|req| eval::targeted_players(obj, &req.spec).contains(res.controller))
+    });
+    if !aims_at_you {
+        return None;
+    }
+    start_player(state, res)
+}
+
+/// "Change the target of target spell that targets only a player. The new
+/// target must be a player."
+pub(super) fn start_player(state: &mut GameState, res: &mut Resolution) -> Option<Pending> {
+    let &spell = res.targets.first()?;
     begin(state, res, spell, Some(&Filter::Any), false, true)
 }
 
@@ -209,9 +223,6 @@ fn begin(
         )
         .collect();
     if was.is_empty() || (change_to.is_some() && was.len() != 1) {
-        return None;
-    }
-    if players_only && was.first() != Some(&(0, Aim::Player(res.controller))) {
         return None;
     }
     ask(

@@ -24,6 +24,7 @@ Attack = 공격
 Block = 방어
 TargetingFor = { $source }의 목표
 TargetingSecond = 두 번째 목표 조건
+TargetingForAnother = { $player } 님이 발생원을 조종하지만 목표는 당신이 선택합니다.
 TargetingExactly =
     선택: { $selected }/{ $min } • { $count ->
        *[other] 선택 가능한 목표 { $count }개
