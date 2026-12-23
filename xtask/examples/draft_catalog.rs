@@ -14,9 +14,7 @@ use std::fs;
 use std::path::PathBuf;
 
 const INPUT: &str = "data/mtgjson-cache/sets/AllSetFiles";
-const OUTPUT: &str = "crates/cards/src/draft/packs/catalog.tsv";
-/// Cards with a file in the registry, one name per line.
-const POOL: &str = "data/card-pool.txt";
+const OUTPUT: &str = "crates/baylee-draft/src/packs/catalog.tsv";
 /// Cards that are never built, with the reason.
 const UNPLAYABLE: &str = "data/unplayable.tsv";
 /// The reasons a pack takes another card of the same sheet for. An Un-set
@@ -26,7 +24,6 @@ const REPLACED: [&str; 3] = ["ante", "dexterity", "subgame"];
 const HEAD: &str = "\
 # Written by xtask/examples/draft_catalog.rs, never by hand. Tab-separated:
 # !  index, name, reason: a card no table can play as printed.
-# ?  index, name: a card on a sheet below without a file in the registry.
 # =  code, name, release day, product, names the ledger does not know.
 # s  one print sheet of the set above: its slot (c u r m, l land, a any rarity,
 #    s special), then `f` fixed, `b` colours balanced or `-` neither, then its
@@ -62,7 +59,7 @@ fn main() -> Result<()> {
         }
     }
     let mut out = format!("# MTGJSON {} (MIT, see NOTICE).\n{HEAD}", archive.version);
-    append_names(&mut out, &dealt)?;
+    append_replaced(&mut out, &dealt)?;
     out.push_str(&sheets);
     fs::write(OUTPUT, &out)?;
     println!("{OUTPUT}: {} KB", out.len() / 1024);
@@ -134,9 +131,8 @@ fn count(value: &Value) -> Result<u64> {
     value.as_u64().context("not a count")
 }
 
-/// The cards the sheets below name and no card file does, and the ones no
-/// table can play.
-fn append_names(out: &mut String, dealt: &BTreeSet<u32>) -> Result<()> {
+/// The cards on the sheets below that no table can play.
+fn append_replaced(out: &mut String, dealt: &BTreeSet<u32>) -> Result<()> {
     let by_oracle: BTreeMap<_, _> = baylee_cards_index::ROWS
         .iter()
         .map(|r| (r.oracle_id, r))
@@ -156,18 +152,6 @@ fn append_names(out: &mut String, dealt: &BTreeSet<u32>) -> Result<()> {
     }
     for (id, (name, reason)) in &replaced {
         writeln!(out, "!\t{id}\t{name}\t{reason}")?;
-    }
-    let pool = fs::read_to_string(POOL)?;
-    let pool: BTreeSet<_> = pool.lines().map(str::trim).collect();
-    for row in baylee_cards_index::ROWS {
-        let id = row.index.get();
-        if dealt.contains(&id)
-            && !replaced.contains_key(&id)
-            && !pool.contains(row.name)
-            && !pool.contains(row.front_face())
-        {
-            writeln!(out, "?\t{id}\t{}", row.name)?;
-        }
     }
     Ok(())
 }

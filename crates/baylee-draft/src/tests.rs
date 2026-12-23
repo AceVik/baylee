@@ -1,8 +1,10 @@
 use super::*;
+use baylee_cards::draft::{DraftRoom, DraftSet, MatchResult, PackKind, SlotKind};
 use baylee_core::generated::index::{
     COUNTERSPELL, DARK_RITUAL, GRIZZLY_BEARS, LIGHTNING_BOLT, SERRA_ANGEL, SNOW_COVERED_FOREST,
     WASTES,
 };
+use baylee_core::generated::index::{FOREST, ISLAND, MOUNTAIN};
 
 fn pick(draft: &Draft, index: usize) -> DraftAction {
     DraftAction::Pick {
@@ -209,4 +211,159 @@ fn six_historical_boosters_conserve_every_copy_across_the_table() {
     dealt.sort_unstable();
     used.sort_unstable();
     assert_eq!(dealt, used);
+}
+
+fn complete_sets() -> impl Iterator<Item = DraftSource> {
+    draft_sets(|_| true)
+        .sets
+        .into_iter()
+        .filter(DraftSet::complete)
+        .map(|set| DraftSource::Booster { set: set.code })
+}
+
+/// The house drafts every complete set and registers a deck it can cast:
+/// each spell pays with the colours of the deck's own lands.
+#[test]
+fn the_house_builds_a_castable_deck_from_every_complete_set() {
+    for source in complete_sets() {
+        for seed in 0..3 {
+            let pod = Draft::new(&source, vec![true; 8], seed).unwrap();
+            for (seat, deck) in pod.decks().unwrap().iter().enumerate() {
+                let main: Vec<_> = deck.main.iter().map(|card| card.index).collect();
+                let at = format!("{source:?} seed {seed} seat {seat}");
+                assert_eq!(main.len(), MIN_MAIN, "{at}");
+                let land = |&&id: &&CardIndex| {
+                    let face = &baylee_cards::by_index(id).unwrap().faces[0];
+                    face.types.contains(baylee_core::types::TypeSet::LAND)
+                };
+                let lands: Vec<_> = main.iter().filter(land).collect();
+                assert!(
+                    (16..=20).contains(&lands.len()),
+                    "{at}: {} lands",
+                    lands.len()
+                );
+                let made: String = lands
+                    .iter()
+                    .map(|&&id| {
+                        baylee_cards::produces::produces(baylee_cards::by_index(id).unwrap())
+                    })
+                    .collect();
+                let mut creatures = 0;
+                for &id in main.iter().filter(|id| !land(id)) {
+                    let def = baylee_cards::by_index(id).unwrap();
+                    creatures += usize::from(
+                        def.faces[0]
+                            .types
+                            .contains(baylee_core::types::TypeSet::CREATURE),
+                    );
+                    assert!(bot::casts(id, &made), "{at}: {} off {made}", def.name());
+                }
+                assert!(creatures >= 7, "{at}: {creatures} creatures");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_drafter_takes_removal_early_and_its_own_colours_late() {
+    let index = |name| baylee_cards::decks::by_name(name).unwrap();
+    let removal = index("Terror");
+    let body = index("Grizzly Bears");
+    assert_eq!(bot::pick(&[], &[body, removal, FOREST]), 1);
+    let green = vec![body; 12];
+    assert_eq!(bot::pick(&green, &[removal, index("Craw Wurm"), FOREST]), 1);
+    // A basic land is free later, so it goes last even against a useless card.
+    assert_eq!(bot::pick(&green, &[FOREST, removal]), 1);
+}
+
+/// A new field of the private view has to be meant: another seat's pack or
+/// pool must never slip into it.
+#[test]
+fn a_view_holds_the_seats_own_cards_and_nothing_else() {
+    let source = DraftSource::Booster { set: "DRK".into() };
+    let mut draft = Draft::new(&source, vec![false; 4], 11).unwrap();
+    for _ in 0..3 {
+        for seat in 0..4 {
+            let view = draft.view(seat).unwrap();
+            assert_eq!(view.pack, draft.packs[seat]);
+            assert_eq!(view.pool, draft.chairs[seat].pool);
+            let json = serde_json::to_value(&view).unwrap();
+            let fields: Vec<_> = json.as_object().unwrap().keys().cloned().collect();
+            let mut known = [
+                "seat", "seats", "round", "rounds", "pick", "phase", "ready", "pack", "pool",
+                "main", "basics",
+            ];
+            known.sort_unstable();
+            assert_eq!(fields, known);
+        }
+        draft.timeout();
+    }
+}
+
+/// The records of 0.4.4, as its client and gateway read and write them.
+#[test]
+fn records_of_an_older_build_and_of_this_one_read_each_other() {
+    #[derive(serde::Deserialize)]
+    #[allow(dead_code)]
+    struct OldRoom {
+        id: String,
+        name: String,
+        seats: usize,
+        players: Vec<String>,
+    }
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    #[allow(dead_code)]
+    enum OldSource {
+        Baylee { set: Option<String> },
+        Edition { set: String },
+        Cube { cards: Vec<String> },
+    }
+    let room = DraftRoom {
+        id: "a".into(),
+        name: "Friday".into(),
+        seats: 2,
+        players: vec!["Ada".into()],
+        product: Some(product(&DraftSource::Booster { set: "drk".into() })),
+    };
+    let json = serde_json::to_string(&room).unwrap();
+    assert_eq!(
+        serde_json::from_str::<OldRoom>(&json).unwrap().name,
+        "Friday"
+    );
+    let old = r#"{"id":"a","name":"Friday","seats":2,"players":["Ada"]}"#;
+    assert_eq!(
+        serde_json::from_str::<DraftRoom>(old).unwrap().product,
+        None
+    );
+    let product = room.product.unwrap();
+    assert_eq!(product.set.as_deref(), Some("DRK"));
+    assert_eq!(product.name.as_deref(), Some("The Dark"));
+    // What this build sends for the old sources is what 0.4.4 knows.
+    for source in [
+        DraftSource::Baylee { set: None },
+        DraftSource::Edition {
+            set: "CHAOS".into(),
+        },
+        cube(),
+    ] {
+        let json = serde_json::to_string(&source).unwrap();
+        assert!(serde_json::from_str::<OldSource>(&json).is_ok(), "{json}");
+        assert_eq!(serde_json::from_str::<DraftSource>(&json).unwrap(), source);
+    }
+    // A later build's kinds do not make a record unreadable.
+    for (json, kind) in [
+        (r#""Collector""#, PackKind::Other),
+        (r#""Play""#, PackKind::Play),
+    ] {
+        assert_eq!(serde_json::from_str::<PackKind>(json).unwrap(), kind);
+    }
+    assert_eq!(
+        serde_json::from_str::<SlotKind>(r#""Token""#).unwrap(),
+        SlotKind::Other
+    );
+    assert_eq!(
+        serde_json::from_str::<MatchResult>(r#""Bye""#).unwrap(),
+        MatchResult::Other
+    );
 }

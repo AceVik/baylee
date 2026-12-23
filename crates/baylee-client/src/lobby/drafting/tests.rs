@@ -3,7 +3,8 @@ use crate::lobby::{
     Hub, LobbyEvent, Press,
     tests::{headless, press},
 };
-use baylee_cards::draft::{Draft, DraftPhase, DraftRoom, DraftTable};
+use baylee_cards::draft::{DraftPhase, DraftRoom, DraftTable};
+use baylee_draft::Draft;
 use bevy::prelude::*;
 
 fn desk() -> App {

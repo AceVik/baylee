@@ -32,7 +32,7 @@ fn same_seed_same_packs_and_no_duplicate_identities_except_cube_copies() {
         let packs = pods(7);
         assert_eq!(packs, pods(7));
         assert_ne!(packs, pods(8));
-        assert_eq!(packs.len(), source.rounds() * 8);
+        assert_eq!(packs.len(), crate::rounds(&source) * 8);
         for pack in packs {
             assert_eq!(pack.len(), size);
             assert_eq!(pack.iter().collect::<BTreeSet<_>>().len(), size);
@@ -44,11 +44,16 @@ fn same_seed_same_packs_and_no_duplicate_identities_except_cube_copies() {
 #[test]
 fn baylee_packs_balance_colors_without_dealing_basics() {
     for pack in deal(&DraftSource::Baylee { set: None }, 2, 0, |_| true).unwrap() {
-        assert!(!pack.iter().copied().any(crate::formats::is_basic_land));
+        assert!(
+            !pack
+                .iter()
+                .copied()
+                .any(baylee_cards::formats::is_basic_land)
+        );
         for color in Color::ALL {
             assert!(
                 pack.iter()
-                    .any(|&id| crate::formats::identity(id) == Some(ColorSet::of(color)))
+                    .any(|&id| baylee_cards::formats::identity(id) == Some(ColorSet::of(color)))
             );
         }
     }
@@ -58,7 +63,6 @@ fn baylee_packs_balance_colors_without_dealing_basics() {
 fn baylee_sets_use_printed_membership_including_reprints_and_filter_blocks() {
     let m11 = sheets::pool(Some("M11"), &playable).unwrap();
     assert!(m11.common.contains(&LIGHTNING_BOLT));
-    assert!(DraftSource::baylee_sets().any(|code| code == "M11"));
     let source = DraftSource::Baylee {
         set: Some("M11".into()),
     };

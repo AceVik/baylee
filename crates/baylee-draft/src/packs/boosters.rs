@@ -4,7 +4,7 @@
 
 use super::sheets::{self, Product, Sheet};
 use super::{Pack, shuffle};
-use crate::deckgen::Rng;
+use baylee_cards::deckgen::Rng;
 use baylee_core::color::{Color, ColorSet};
 use baylee_core::ids::CardIndex;
 
@@ -125,7 +125,7 @@ fn shows_every_color(cards: &[CardIndex]) -> bool {
     Color::ALL.into_iter().all(|color| {
         cards
             .iter()
-            .any(|&id| crate::formats::identity(id) == Some(ColorSet::of(color)))
+            .any(|&id| baylee_cards::formats::identity(id) == Some(ColorSet::of(color)))
     })
 }
 

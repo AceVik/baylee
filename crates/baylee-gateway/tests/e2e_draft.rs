@@ -2,9 +2,9 @@
 //! and both seat sockets. Neither player owns a constructed deck.
 
 use crate::common::{self, http, login};
-use baylee_cards::draft::DraftLobby;
+use baylee_cards::draft::{DraftLobby, DraftSets, DraftStandings, MatchResult, ProductKind};
 use baylee_core::{generated::index::FOREST, preset::SeatController};
-use baylee_protocol::v1::envelope::Msg;
+use baylee_protocol::v1::{self, Envelope, envelope::Msg};
 use serde_json::{Value, json};
 
 const PATH: &str = "/lobby/draft";
@@ -129,5 +129,142 @@ async fn connect_players(port: u16, game: &str, players: [&str; 2], stranger: &s
             .await
             .expect("opening");
         assert!(matches!(frame, Some(Msg::GameStatic(_))));
+    }
+}
+
+/// Concede the game this account was paired in, and wait until the pod knows.
+async fn lose(port: u16, token: &str, id: &str, round: usize) -> DraftStandings {
+    let play = json!({"Play":{"id":id,"round":round}});
+    let game = request(port, token, &play)
+        .current
+        .unwrap()
+        .game_id
+        .expect("the house sits down at once");
+    let (status, body) = http(
+        port,
+        "POST",
+        &format!("/lobby/games/{game}/seat"),
+        Some(token),
+        "",
+    );
+    assert_eq!(status, 200, "{body}");
+    let mut ws = common::dial_seat(port, &game, common::json_field(&body, "seat_token")).await;
+    let opening = tokio::time::timeout(common::WAIT_BUDGET, common::next_msg(&mut ws)).await;
+    assert!(matches!(opening, Ok(Some(Msg::GameStatic(_)))));
+    let concede = Envelope {
+        msg: Some(Msg::PlayerAction(v1::PlayerActionMsg {
+            game_id: String::new(),
+            seat_token: String::new(),
+            action: baylee_core::wire::encode(&baylee_engine::choice::PlayerAction::Concede),
+        })),
+    };
+    common::send(&mut ws, &concede).await;
+    let deadline = tokio::time::Instant::now() + common::WAIT_BUDGET;
+    loop {
+        let table = standings(port, token, id);
+        let mine = table.rows.iter().find(|row| row.seat == 0).unwrap();
+        if mine.matches[round - 1].result == MatchResult::Lost {
+            return table;
+        }
+        assert!(tokio::time::Instant::now() < deadline, "{table:?}");
+        tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+    }
+}
+
+fn standings(port: u16, token: &str, id: &str) -> DraftStandings {
+    let path = format!("{PATH}/{id}/standings");
+    let (status, body) = http(port, "GET", &path, Some(token), "");
+    assert_eq!(status, 200, "{body}");
+    serde_json::from_str(&body).expect("standings")
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn one_player_drafts_real_boosters_with_the_house_and_plays_every_round_to_done() {
+    let gateway = common::spawn_gateway("draft_house");
+    let port = gateway.port;
+    let _agent = common::attach_agent(&gateway).await;
+    let ada = login(port, "draft-solo", "Ada");
+    let stranger = login(port, "draft-other", "Other");
+    let sets = format!("{PATH}/sets");
+    assert_eq!(http(port, "GET", &sets, None, "").0, 401);
+    let (status, body) = http(port, "GET", &sets, Some(&ada), "");
+    assert_eq!(status, 200, "{body}");
+    let sets: DraftSets = serde_json::from_str(&body).expect("the sets");
+    let dark = sets.sets.iter().find(|set| set.code == "DRK").unwrap();
+    assert!(dark.complete());
+    assert_eq!((dark.packs, dark.size), (6, 8));
+
+    let create = json!({"Create":{"name":"Solo","seats":4,"source":{"Booster":{"set":"drk"}}}});
+    let room = request(port, &ada, &create).current.unwrap().room;
+    let id = room.id;
+    let product = room.product.unwrap();
+    assert_eq!(product.kind, ProductKind::Booster);
+    assert_eq!(product.name.as_deref(), Some("The Dark"));
+    let theirs = format!("{PATH}/{id}/standings");
+    assert_eq!(http(port, "GET", &theirs, Some(&stranger), "").0, 404);
+    let mut now = request(port, &ada, &json!({"Start":{"id":id}}));
+    assert!(standings(port, &ada, &id).rows.is_empty());
+    for round in 1..=6 {
+        for pick in 1..=8 {
+            let view = now.current.unwrap().view.unwrap();
+            assert_eq!((view.round, view.pick), (round, pick));
+            assert_eq!(view.pack.len(), usize::from(9 - pick));
+            now = request(
+                port,
+                &ada,
+                &json!({"Act":{"id":id,"action":{"Pick":{"round":round,"pick":pick,"index":0}}}}),
+            );
+            // The account may make sixty draft requests in ten seconds.
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        }
+    }
+    request(port, &ada, &json!({"Act":{"id":id,"action":"AutoBuild"}}));
+    for round in 1..=3 {
+        let table = lose(port, &ada, &id, round).await;
+        assert_eq!(table.rows.last().map(|row| row.seat), Some(0));
+        assert_eq!(table.rows[0].wins, 1);
+    }
+    let end = request(port, &ada, &Value::Null).current.unwrap();
+    assert!(end.done, "{end:?}");
+    let mine = standings(port, &ada, &id).rows.pop().unwrap();
+    assert_eq!((mine.wins, mine.losses, mine.draws), (0, 3, 0));
+}
+
+#[tokio::test]
+async fn a_hostile_or_impossible_source_is_refused_and_leaves_no_table() {
+    let gateway = common::spawn_gateway("draft_hostile");
+    let port = gateway.port;
+    let eve = login(port, "draft-eve", "Eve");
+    let create =
+        |source: Value| json!({"Create":{"name":"x","seats":2,"source":source}}).to_string();
+    for source in [
+        json!({"Booster":{"set":"../../etc"}}),
+        json!({"Booster":{"set":""}}),
+        json!({"Booster":{"set":"\u{1F600}"}}),
+        json!({"Booster":{"set":"ZZZ"}}),
+        // Its playtest cards are in no build.
+        json!({"Booster":{"set":"MBC"}}),
+        json!({"Booster":{"set":"DRK","seed":7}}),
+        json!({"Booster":{}}),
+        json!({"Unheard":{"set":"DRK"}}),
+    ] {
+        let (status, body) = http(port, "POST", PATH, Some(&eve), &create(source.clone()));
+        assert_eq!(status, 400, "{source}: {body}");
+        assert!(body.len() < 400, "{body}");
+    }
+    let long = create(json!({"Booster":{"set":"D".repeat(70_000)}}));
+    assert_eq!(http(port, "POST", PATH, Some(&eve), &long).0, 413);
+    let sets = format!("{PATH}/none/standings");
+    assert_eq!(http(port, "GET", &sets, Some(&eve), "").0, 404);
+    assert_eq!(request(port, &eve, &Value::Null), DraftLobby::default());
+    // What a client of 0.4.4 sends still opens a table.
+    for source in [
+        json!({"Edition":{"set":"FEM"}}),
+        json!({"Baylee":{"set":null}}),
+    ] {
+        let (status, body) = http(port, "POST", PATH, Some(&eve), &create(source));
+        assert_eq!(status, 200, "{body}");
+        let id = common::json_field(&body, "id").to_owned();
+        request(port, &eve, &json!({"Leave":{"id":id}}));
     }
 }

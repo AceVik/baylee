@@ -4,9 +4,8 @@
 use std::{collections::BTreeSet, sync::Arc, time::Duration};
 
 use axum::{body::Bytes, extract::Path, http::header, response::IntoResponse};
-use baylee_cards::draft::{
-    Draft, DraftLobby, DraftProduct, DraftRequest, DraftSets, DraftSource, draft_sets,
-};
+use baylee_cards::draft::{DraftLobby, DraftRequest, DraftSets, DraftSource};
+use baylee_draft::{Draft, draft_sets};
 use parking_lot::Mutex;
 
 use crate::{ErrorBody, HeaderMap, Json, Shared, State, StatusCode, auth, authed, err, err_saying};
@@ -221,7 +220,7 @@ pub(crate) async fn change_draft(
         } => {
             super::rooms::may_make_a_game(&state, &account)?;
             check_space(&state.drafts.pods.lock(), &account)?;
-            let product = DraftProduct::from(&source);
+            let product = baylee_draft::product(&source);
             let draft = deal(&state, source, seats).await?;
             let host = player(&state, &account).await?;
             let mut pods = state.drafts.pods.lock();

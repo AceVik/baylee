@@ -278,7 +278,8 @@ fn read_lobby(bytes: &[u8]) -> Option<DraftLobby> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use baylee_cards::draft::{Draft, DraftTable};
+    use baylee_cards::draft::DraftTable;
+    use baylee_draft::Draft;
 
     #[test]
     fn only_known_card_names_and_counts_leave_the_selected_revision() {

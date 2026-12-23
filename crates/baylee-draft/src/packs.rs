@@ -7,67 +7,15 @@ pub(super) mod sheets;
 #[cfg(test)]
 mod tests;
 
-use crate::deckgen::Rng;
+use baylee_cards::deckgen::Rng;
+use baylee_cards::draft::DraftSource;
 use baylee_core::card_metadata::DeckChoices;
 use baylee_core::color::{Color, ColorSet};
 use baylee_core::ids::CardIndex;
 use baylee_core::types::TypeSet;
-use serde::{Deserialize, Serialize};
 
 const SIZE: usize = 15;
 const MAX_CUBE: usize = 1_000;
-
-/// What a host wants to open. Never sent to another seat.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub enum DraftSource {
-    /// Fifteen distinct supported cards per pack, with colour balancing.
-    Baylee {
-        /// A set code to use its printed rarities, or the whole registry.
-        set: Option<String>,
-    },
-    /// Historical eight-card boosters with complete weighted sheets.
-    Edition {
-        /// One of the codes in [`DraftSource::EDITIONS`].
-        set: String,
-    },
-    /// A finite pool, shuffled once and dealt without replacement.
-    Cube {
-        /// English card names or counted deck rows, up to 1,000 copies.
-        cards: Vec<String>,
-    },
-    /// The boosters a set was sold in, for a set whose every card is here.
-    /// A gateway up to 0.4.4 refuses this name; it also has no list of sets.
-    Booster {
-        /// A code from [`super::DraftSets`].
-        set: String,
-    },
-}
-
-impl DraftSource {
-    /// Edition codes and product names for the lobby. CHAOS mixes three
-    /// boosters of each edition for each chair.
-    pub const EDITIONS: &'static [(&'static str, &'static str)] = &[
-        ("DRK", "The Dark"),
-        ("FEM", "Fallen Empires"),
-        ("CHAOS", "The Dark + Fallen Empires"),
-    ];
-
-    /// Set codes with enough supported cards for the Baylee recipe.
-    pub fn baylee_sets() -> impl Iterator<Item = &'static str> {
-        sheets::baylee_sets()
-    }
-
-    /// Number of boosters each chair opens.
-    #[must_use]
-    pub fn rounds(&self) -> usize {
-        match self {
-            Self::Edition { .. } => 6,
-            Self::Booster { set } => sheets::product(set).map_or(3, sheets::Product::rounds),
-            Self::Baylee { .. } | Self::Cube { .. } => 3,
-        }
-    }
-}
 
 type Pack = Vec<CardIndex>;
 
@@ -78,7 +26,7 @@ pub(super) fn deal(
     allowed: impl Fn(CardIndex) -> bool,
 ) -> Result<Vec<Pack>, String> {
     let mut rng = Rng::new(seed);
-    let count = source.rounds() * seats;
+    let count = crate::rounds(source) * seats;
     let eligible = |id| playable(id) && allowed(id);
     match source {
         DraftSource::Edition { set }
@@ -99,12 +47,12 @@ pub(super) fn deal(
 }
 
 pub(super) fn playable(id: CardIndex) -> bool {
-    crate::by_index(id).is_some_and(|def| {
+    baylee_cards::by_index(id).is_some_and(|def| {
         let types = def.faces[0].types;
         def.is_fully_read()
             && (types.is_permanent() || types.is_instant_or_sorcery())
             && !types.contains(TypeSet::ATTRACTION)
-            && crate::print_rules::validate_choices(id, DeckChoices::default()).is_ok()
+            && baylee_cards::print_rules::validate_choices(id, DeckChoices::default()).is_ok()
     })
 }
 
@@ -141,7 +89,7 @@ impl Pool {
             common
                 .iter()
                 .copied()
-                .filter(|&id| crate::formats::identity(id) == Some(ColorSet::of(color)))
+                .filter(|&id| baylee_cards::formats::identity(id) == Some(ColorSet::of(color)))
                 .collect()
         });
         Self {
@@ -190,7 +138,7 @@ fn cube(
     for (i, row) in rows.iter().enumerate() {
         let number = i + 1;
         let row = row.trim();
-        let (id, count) = if let Some(id) = crate::decks::by_name(row) {
+        let (id, count) = if let Some(id) = baylee_cards::decks::by_name(row) {
             (id, 1)
         } else {
             let parsed =
@@ -198,7 +146,7 @@ fn cube(
             if parsed.print.choices != DeckChoices::default() {
                 return Err(format!("Cube row {number} requires unsupported choices."));
             }
-            let id = crate::decks::by_name(&parsed.name)
+            let id = baylee_cards::decks::by_name(&parsed.name)
                 .ok_or_else(|| format!("Unknown card in cube row {number}."))?;
             (id, parsed.count as usize)
         };

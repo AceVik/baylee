@@ -22,7 +22,7 @@ fn pod(n: usize) -> Pod {
     let mut pod = Pod::new(
         player("Ada"),
         "Draft".to_owned(),
-        (&source).into(),
+        baylee_draft::product(&source),
         n,
         draft,
         0,

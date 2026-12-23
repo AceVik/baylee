@@ -65,8 +65,8 @@ come from the draft, as specified by
 
 Baylee seats two, four, six or eight players. A set is drafted with the
 boosters it was sold in as soon as every card on their print sheets is
-playable in the build (`draft::draft_sets` computes it, no list is kept by
-hand). `crates/cards/src/draft/packs/catalog.tsv` holds the weighted pack layouts
+playable in the build (`baylee_draft::draft_sets` computes it, no list is kept by
+hand). `crates/baylee-draft/src/packs/catalog.tsv` holds the weighted pack layouts
 and print sheets of every set that had a booster: the draft booster where there
 was one, else the play booster, else the only one. A layout is drawn by its
 weight, then every slot takes cards from its sheet by weight, never the same
@@ -90,7 +90,7 @@ picks one card at a time. When everyone has picked, the remaining cards
 pass left in odd-numbered boosters and right in even-numbered boosters
 ([Booster Draft](https://magic.wizards.com/en/formats/booster-draft)).
 
-`baylee_cards::draft::Draft` checks the submitted list against the private
+`baylee_draft::Draft` checks the submitted list against the private
 pool and freezes it for match play. A player can edit the suggested deck
 before submitting it. The house drafter scores the cards in its own pack
 using its previous picks: what the card does (removal, evasion, cards drawn),

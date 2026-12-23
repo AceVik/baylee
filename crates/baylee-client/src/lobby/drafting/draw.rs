@@ -180,7 +180,6 @@ fn setup(c: &mut Commands, parent: Entity, kit: Kit, state: &LobbyState) {
                 toggle(desk.selected.is_none()),
                 Action::Select(usize::MAX),
             );
-            page(c, options, kit, desk, DraftSource::baylee_sets());
         }
         Source::Cube => {
             button(

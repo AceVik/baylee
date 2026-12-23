@@ -1,6 +1,7 @@
 use super::*;
-use baylee_cards::draft::{Draft, DraftRoom, DraftSource, DraftTable};
+use baylee_cards::draft::{DraftRoom, DraftSource, DraftTable};
 use baylee_core::generated::index::{FOREST, GRIZZLY_BEARS, PLAINS, WASTES};
+use baylee_draft::Draft;
 
 fn pod() -> Draft {
     let source = DraftSource::Cube {

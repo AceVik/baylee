@@ -1,6 +1,7 @@
 use super::*;
-use crate::draft::packs::playable;
-use crate::draft::{DraftSource, draft_sets};
+use crate::packs::playable;
+use crate::{draft_sets, rounds};
+use baylee_cards::draft::DraftSource;
 use baylee_core::generated::index::{DELIF_S_CONE, HIGH_TIDE, MAZE_OF_ITH, PLAINS};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -89,7 +90,7 @@ fn a_complete_set_deals_its_own_layouts_from_its_own_sheets() {
         for seed in 0..20 {
             let seats = [2, 4, 6, 8][seed as usize % 4];
             let packs = boosters(&code, seats, &playable, &mut Rng::new(seed)).unwrap();
-            assert_eq!(packs.len(), source.rounds() * seats, "{code}");
+            assert_eq!(packs.len(), rounds(&source) * seats, "{code}");
             for pack in packs {
                 assert_eq!(pack.len(), product.size(), "{code}");
                 for &id in &pack {
@@ -255,4 +256,24 @@ fn an_alpha_common_sheet_can_give_two_pictures_of_a_basic_land() {
         })
         .max();
     assert_eq!(most, Some(2));
+}
+
+/// New card files need nothing here: the registry alone says what is missing.
+/// Two things are read at import. When one turned stale, refresh them.
+#[test]
+fn what_the_import_took_for_unplayable_still_is() {
+    const REFRESH: &str = "refresh with `cargo run --release -p xtask --example draft_catalog \
+                           -- <folder of MTGJSON's unpacked AllSetFiles>`";
+    for (code, product) in &sheets::catalog().sets {
+        for name in &product.unknown {
+            let known = baylee_cards::decks::by_name(name).is_some();
+            assert!(!known, "{code}: {name} has a card now; {REFRESH}");
+        }
+        for sheet in &product.sheets {
+            for &id in sheet.groups.iter().flat_map(|group| &group.cards) {
+                let stale = Sheet::is_replaced(id) && playable(id);
+                assert!(!stale, "{code}: {} plays now; {REFRESH}", sheets::name(id));
+            }
+        }
+    }
 }

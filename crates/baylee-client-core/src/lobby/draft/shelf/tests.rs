@@ -1,7 +1,12 @@
 use super::*;
+use baylee_draft::draft_sets;
 
 fn answer() -> Vec<u8> {
-    serde_json::to_vec(&draft_sets(|_| true)).unwrap()
+    let sets = DraftSets {
+        pick_seconds: 60,
+        ..draft_sets(|_| true)
+    };
+    serde_json::to_vec(&sets).unwrap()
 }
 
 #[test]
@@ -18,12 +23,28 @@ fn a_gateway_with_a_list_opens_real_boosters_and_an_older_one_what_it_knows() {
     assert!(real.iter().all(|set| set.missing == 0));
     assert!(unfinished.iter().all(|set| set.missing > 0));
 
+    assert_eq!(
+        (shelf.pick_seconds(), shelf.build_seconds()),
+        (Some(60), None)
+    );
+
     shelf.older_gateway();
+    assert_eq!(shelf.pick_seconds(), None);
     let edition = DraftSource::Edition { set: "DRK".into() };
     assert_eq!(shelf.source(&dark), Some(edition));
-    for set in shelf.search("").iter().flatten() {
+    let [editions, unfinished] = shelf.search("");
+    assert_eq!(editions.len(), 2);
+    assert!(unfinished.is_empty());
+    let listed = draft_sets(|_| true);
+    for set in editions {
+        let same = listed.sets.iter().find(|s| s.code == set.code).unwrap();
+        assert!(shelf.real(set));
+        assert_eq!(set.name, same.name);
+        assert_eq!(set.released, same.released);
+        assert_eq!((set.packs, set.size), (same.packs, same.size));
+        assert_eq!(set.slots, same.slots);
         let source = shelf.source(set).unwrap();
-        assert!(!matches!(source, DraftSource::Booster { .. }), "{source:?}");
+        assert!(matches!(source, DraftSource::Edition { .. }), "{source:?}");
     }
 }
 
