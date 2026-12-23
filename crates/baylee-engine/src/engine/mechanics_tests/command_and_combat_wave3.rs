@@ -99,7 +99,7 @@ pub(super) fn commander_bench<const N: usize>(
         seed,
         house_rules: HouseRules {
             starting_player: Some(0),
-            ..HouseRules::default()
+            ..crate::engine::testkit::house_rules()
         },
         modifiers: vec![],
         prints: vec![PrintInfo {

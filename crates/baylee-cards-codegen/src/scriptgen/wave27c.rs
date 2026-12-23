@@ -136,7 +136,7 @@ impl Tx<'_> {
                     .strip_prefix("Remembered$Valid ")
                     .or_else(|| trimmed.strip_prefix("RememberedLKI$Valid "))?
                     .trim();
-                Self::scope_guarantees_present(scope, valid)
+                Self::scope_guarantees_present(scope, valid, true)
                     .then(|| "Amount::RememberedCount".to_string())
             }
         }
@@ -637,9 +637,40 @@ impl Tx<'_> {
         }
     }
 
+    /// Whether the condition on what an instruction did speaks of a *card*:
+    /// "if a creature card is put into a graveyard this way". A token is no
+    /// card (CR 111.6), so it does not meet such a condition. "If a Goblin is
+    /// sacrificed this way" and "if you do" are met by a token as well, and the
+    /// script writes `Card.<Type>` for all of them.
+    fn this_way_names_a_card(&self) -> bool {
+        let oracle = crate::lines::without_reminder(self.oracle).to_ascii_lowercase();
+        oracle.split(['.', '\n']).any(|sentence| {
+            let Some((clause, _)) = sentence.split_once("this way") else {
+                return false;
+            };
+            let condition = ["if ", "when ", "whenever "]
+                .iter()
+                .filter_map(|word| clause.rfind(word))
+                .max()
+                .map(|at| &clause[at..]);
+            condition.is_some_and(|condition| {
+                condition
+                    .split(|c: char| !c.is_ascii_alphabetic())
+                    .any(|word| matches!(word, "card" | "cards"))
+            })
+        })
+    }
+
     /// True if every object remembered in `scope` is guaranteed to satisfy
     /// Forge's `ConditionPresent$` / `Remembered$Valid` string `present`.
-    fn scope_guarantees_present(scope: &CaptureScope, present: &str) -> bool {
+    ///
+    /// `card_is_no_token` says how `Card.<Type>` reads for what was on the
+    /// battlefield: see [`Self::this_way_names_a_card`].
+    fn scope_guarantees_present(
+        scope: &CaptureScope,
+        present: &str,
+        card_is_no_token: bool,
+    ) -> bool {
         let present = present.trim();
         if matches!(present, "Card" | "Card.All") {
             return true;
@@ -654,9 +685,10 @@ impl Tx<'_> {
             if present == guaranteed {
                 return true;
             }
-            // On the battlefield, `Card.<Type>` excludes tokens (CR 111.8), so
-            // a bare `<Type>` guarantee does NOT guarantee `Card.<Type>`.
-            let present_card_only = scope.from_battlefield
+            // Where the sentence speaks of a card, `Card.<Type>` leaves tokens
+            // out, so a bare `<Type>` guarantee does not guarantee it.
+            let present_card_only = card_is_no_token
+                && scope.from_battlefield
                 && present.starts_with("Card.")
                 && !guaranteed.starts_with("Card.")
                 && !guaranteed.contains("!token")
@@ -1995,7 +2027,8 @@ impl Tx<'_> {
 
         // Path A: every remembered object is guaranteed to satisfy `present` ->
         // compare `Amount::RememberedCount` directly!
-        if Self::scope_guarantees_present(&scope, &present) {
+        let names_a_card = self.this_way_names_a_card();
+        if Self::scope_guarantees_present(&scope, &present, names_a_card) {
             let cmp = cmp.trim();
             if cmp.len() < 3 {
                 return None;
@@ -2025,7 +2058,8 @@ impl Tx<'_> {
         // (e.g. Shredder's Technique: Destroy Creature,Enchantment -> if Enchantment, lose 2 life).
         if scope.single_object && matches!(cmp.trim(), "GE1" | "EQ1" | "GT0") {
             let mut filter_expr = self.filter_expr_in_zone(&present, !scope.from_battlefield)?;
-            if scope.from_battlefield
+            if names_a_card
+                && scope.from_battlefield
                 && present.starts_with("Card.")
                 && !present.contains("nonToken")
             {

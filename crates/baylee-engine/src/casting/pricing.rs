@@ -3964,7 +3964,7 @@ mod tests {
         use baylee_core::color::{Color, ColorSet};
         use baylee_core::generated::subtypes;
         use baylee_core::ids::CardIndex;
-        use baylee_core::preset::{FormatId, GamePreset, HouseRules, SeatController, SeatSpec};
+        use baylee_core::preset::{FormatId, GamePreset, SeatController, SeatSpec};
         use baylee_core::types::TypeSet;
 
         struct EmptyLookup;
@@ -4033,7 +4033,7 @@ mod tests {
                 rules: baylee_core::card_metadata::RulesMetadata::default(),
                 format: FormatId::Freeform,
                 seed: 1,
-                house_rules: HouseRules::default(),
+                house_rules: crate::engine::testkit::house_rules(),
                 modifiers: vec![],
                 prints: vec![],
                 seats: vec![seat(), seat()],

@@ -52,6 +52,9 @@ fn an_opponent_takes(e: &mut Game, creature: ObjectId) {
     lk::cast_at(e, P1, index::RAY_OF_COMMAND, &[creature], &[]);
 }
 
+/// How an opponent gets control of the permanent.
+type Taking<'a> = &'a dyn Fn(&mut Game, ObjectId);
+
 /// Plays `effect` at `revision`, has player 1 get the permanent it returns with
 /// `taken` if there is one, and answers the zone the permanent is in once the
 /// delayed ability of the end step has resolved.
@@ -59,7 +62,7 @@ fn an_opponent_takes(e: &mut Game, creature: ObjectId) {
 fn zone_after_the_end_step(
     effect: &impl Fn(u16) -> (Game, ObjectId),
     revision: u16,
-    taken: Option<&dyn Fn(&mut Game, ObjectId)>,
+    taken: Option<Taking<'_>>,
 ) -> Zone {
     let (mut e, permanent) = effect(revision);
     let controller = |e: &Game| e.state().object(permanent).expect("it exists").controller;
@@ -346,6 +349,33 @@ fn brackwater_elemental_is_not_sacrificed_while_an_opponent_controls_it() {
         lk::settle(&mut e);
         (e, attacker)
     });
+}
+
+/// The same trigger for a block, in player 1's turn: they have priority first
+/// and take the blocker themselves.
+#[test]
+fn brackwater_elemental_that_blocked_is_not_sacrificed_while_an_opponent_controls_it() {
+    let elemental = card_index("a8af4d61-1aed-415d-8d8e-7384194ee3e2");
+    only_its_controller_sacrifices_what_was_taken(
+        |revision| {
+            let mut e = game(revision, &[elemental], &[index::GRIZZLY_BEARS], &[]);
+            let blocker = lk::obj(&e, P0, elemental);
+            let bears = lk::obj(&e, P1, index::GRIZZLY_BEARS);
+            pass_until(&mut e, |e| {
+                e.state().turn.active == P1
+                    && matches!(e.pending(), Pending::ChooseAttackers { .. })
+            });
+            lk::declare(&mut e, &[bears]);
+            lk::block(&mut e, &[(blocker, bears)]);
+            assert!(!stack_is_empty(&e), "it blocked");
+            lk::settle(&mut e);
+            (e, blocker)
+        },
+        |e, blocker| {
+            lk::float(e, P1, &[(ManaColor::Colorless, 3), (ManaColor::Blue, 1)]);
+            lk::cast_at(e, P1, index::RAY_OF_COMMAND, &[blocker], &[]);
+        },
+    );
 }
 
 /// "Return target creature card from your graveyard to the battlefield.

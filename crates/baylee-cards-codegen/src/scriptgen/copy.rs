@@ -6,6 +6,36 @@ use super::Params;
 use super::Tx;
 
 impl Tx<'_> {
+    /// "Except it has […] 'At the beginning of the end step, sacrifice (exile)
+    /// this token'": an ability of the copy itself. Whoever controls the token
+    /// by then has the trigger, and a copy of the token has the ability too
+    /// (CR 707.9a).
+    ///
+    /// Only the quotation marks say so. The script writes `AtEOTTrig$` for it,
+    /// and `AtEOT$` for the delayed ability of whoever made the token; but one
+    /// script has `AtEOTTrig$` for a delayed "sacrifice it at the beginning of
+    /// your next end step" as well, so without the printed ability it is
+    /// refused.
+    pub(super) fn copy_ending(&self, p: &mut Params, mods: &mut Vec<String>) -> Option<()> {
+        let Some(deed) = p.take("AtEOTTrig") else {
+            return Some(());
+        };
+        let (verb, effect) = match deed.as_str() {
+            "Sacrifice" => ("sacrifice", "Effect::SacrificeSelf"),
+            "Exile" => ("exile", "Effect::exile(TargetSpec::ThisObject)"),
+            _ => return self.deny(format!("`AtEOTTrig$ {deed}`")),
+        };
+        let printed = format!("\"at the beginning of the end step, {verb} this ");
+        if !self.oracle.to_ascii_lowercase().contains(&printed) {
+            return self.deny("`AtEOTTrig$` for what is no ability of the copy".to_string());
+        }
+        mods.push(format!(
+            "CopyMod::GrantAbility(&triggered!(Trigger::StepBegin {{ step: StepKind::End, \
+             whose: PlayerRel::EachPlayer }}, &[{effect}]))"
+        ));
+        Some(())
+    }
+
     /// Lower `Clone` with `Choices$` (`Cytoshape`, `Deepfathom Echo`,
     /// `Lazav, Wearer of Faces`, `Reflection Net`) into `Effect::ChooseCardEx`
     /// followed by `Effect::BecomeCopy { original: TargetSpec::EventObject, .. }`.

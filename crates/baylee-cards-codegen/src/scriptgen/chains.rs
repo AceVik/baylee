@@ -7747,8 +7747,10 @@ impl Tx<'_> {
                     p.take("AnyNumber");
                     p.take("ChoiceAmount");
                     let filter_name = self.body.filter_static("TAP_CHOICE", &expr);
+                    // `then` runs once, with the first of the chosen as its
+                    // event object: each of them is tapped in its own round.
                     return Some(vec![format!(
-                        "Effect::ChooseCardEx {{ chooser: PlayerRel::You, zone: ChooseZone::Battlefield, filter: &{filter_name}, min: 0, max: Amount::Fixed(255), reveal_chosen: false, movement: ChooseMove::None, not_chosen_movement: ChooseMove::None, then: &[Effect::TapEventObject], for_unchosen: &[] }}"
+                        "Effect::ChooseCardEx {{ chooser: PlayerRel::You, zone: ChooseZone::Battlefield, filter: &{filter_name}, min: 0, max: Amount::Fixed(255), reveal_chosen: false, movement: ChooseMove::None, not_chosen_movement: ChooseMove::None, then: &[Effect::RepeatEachObject {{ zone: ZoneSel::Battlefield, filter: &Filter::Any, only_found: true, then: &[Effect::TapEventObject] }}], for_unchosen: &[] }}"
                     )]);
                 }
                 match (p.take("Defined").as_deref(), target) {
@@ -11845,7 +11847,7 @@ impl Tx<'_> {
             Some(_) => return None,
         };
         let haste_until_eot = CopyHaste::take(p)?;
-        let cleanup = match p.take("AtEOT").or_else(|| p.take("AtEOTTrig")).as_deref() {
+        let cleanup = match p.take("AtEOT").as_deref() {
             None => "CopyCleanup::None",
             Some("Sacrifice") => "CopyCleanup::SacrificeAtNextEndStep",
             Some("Exile") => "CopyCleanup::ExileAtNextEndStep",

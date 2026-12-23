@@ -380,7 +380,7 @@ fn preset_bf(seed: u64, bf0: &[u32], hand0: &[u32]) -> GamePreset {
         seed,
         house_rules: HouseRules {
             starting_player: Some(0),
-            ..Default::default()
+            ..crate::engine::testkit::house_rules()
         },
         modifiers: vec![],
         prints: vec![PrintInfo {

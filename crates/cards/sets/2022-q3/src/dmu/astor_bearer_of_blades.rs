@@ -36,17 +36,11 @@ card!(
     abilities = &[
         triggered!(
             Trigger::ETB,
-            &[Effect::PeekAndReveal {
-                library: PlayerRel::You,
-                count: Amount::Fixed(7),
-                reveal_all: true,
-                reveal_chosen: false,
+            &[Effect::LookAtTopFind {
+                found: Find::HAND,
+                count: 7,
                 filter: &DIG1,
-                min_pick: 0,
-                max_pick: 1,
-                picked: PeekPickDest::Hand,
-                rest: PeekRestDest::BottomOfLibrary { random: true },
-                if_picked: &[]
+                random: true
             }]
         ),
         static_ability!(

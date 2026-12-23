@@ -648,3 +648,30 @@ fn an_offer_to_every_player_is_taken_for_this_seats_own_gain() {
     assert!(!ask(&TRADE, &[20, 20], 2, 40), "a card each in a duel");
     assert!(ask(&TRADE, &[20, 20, 20, 20], 2, 40), "a card each of four");
 }
+
+/// "Its controller may search their library" is read as the search it is, so
+/// that whoever is asked takes it; beside another "you may" of the same ability
+/// it is not, because the context does not say which of the two is asked.
+#[test]
+fn an_offered_search_is_read_only_where_nothing_else_is_offered() {
+    use baylee_cards_dsl::{Filter, Find};
+    const OTHERS: PlayerRel = PlayerRel::ControllerOfTarget;
+    static SEARCH: [Effect; 1] = [Effect::SearchLibraryOf {
+        library: OTHERS,
+        owner_searches: true,
+        filter: &Filter::BASIC_LAND,
+        mana_value: None,
+        finds: &[Find::BATTLEFIELD],
+        optional: false,
+    }];
+    static DRAW: [Effect; 1] = [Effect::draw(1)];
+    let offer = Effect::MayDoFor {
+        player: OTHERS,
+        effects: &SEARCH,
+    };
+    let other = Effect::MayDo { effects: &DRAW };
+    assert_eq!(optional::may_branch(&[offer]), Some(Ok(&SEARCH[..])));
+    assert_eq!(optional::may_branch(&[offer, offer]), Some(Ok(&SEARCH[..])));
+    assert_eq!(optional::may_branch(&[offer, other]), Some(Err(())));
+    assert_eq!(optional::may_branch(&[other, offer]), Some(Ok(&DRAW[..])));
+}

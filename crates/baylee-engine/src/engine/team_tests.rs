@@ -63,7 +63,7 @@ fn table_with(
         seed,
         house_rules: HouseRules {
             starting_player: Some(0),
-            ..Default::default()
+            ..crate::engine::testkit::house_rules()
         },
         modifiers: vec![],
         prints: vec![PrintInfo {

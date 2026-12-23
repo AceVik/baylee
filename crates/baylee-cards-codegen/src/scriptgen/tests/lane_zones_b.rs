@@ -443,6 +443,12 @@ fn a_card_comes_from_outside_the_game_and_not_from_exile() {
         &decided,
         &["triggered!(Trigger::ETB, &[Effect::WishFromOutside {"],
     );
+    // An ability that is this one offer asks no question before it either.
+    let activated = "Name:Wanderer\nManaCost:2 G\nTypes:Creature God\nPT:2/2\nA:AB$ ChangeZone | Cost$ 5 | Hidden$ True | Reveal$ True | Origin$ Sideboard | Destination$ Hand | ChangeType$ Creature.YouOwn | ChangeNum$ 1 | SpellDescription$ You may reveal a creature card you own from outside the game and put it into your hand.\nOracle:{5}: You may reveal a creature card you own from outside the game and put it into your hand.";
+    assert_reads(
+        activated,
+        &["activated!(cost!(\"{5}\"), &[Effect::WishFromOutside {"],
+    );
     // Whether it may be left, and whether it is shown, is what is printed.
     assert_refused_without(shown, &[("Reveal$ True | ", "")]);
     assert_refused_without(shown, &[("Reveal$ True", "Mandatory$ True")]);

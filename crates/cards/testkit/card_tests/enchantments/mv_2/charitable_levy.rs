@@ -36,3 +36,25 @@ fn the_third_noncreature_spell_trades_the_levy_for_a_card_and_a_plains() {
     assert_eq!(kit::zone_of(&e, plains), Zone::Battlefield);
     assert!(is_tapped(&e, plains));
 }
+
+/// "If you do, draw a card, then you **may** search": who declines keeps the
+/// card drawn, sees nothing of the library and does not shuffle it.
+#[test]
+fn who_declines_the_levys_search_has_not_searched() {
+    let bolts = [index::LIGHTNING_BOLT; 3];
+    let mut e = kit::game_now(SEED, &[index::CHARITABLE_LEVY], &[], &bolts, &[]);
+    for _ in 0..3 {
+        kit::float(&mut e, P0, &[(ManaColor::Red, 2)]);
+        cast_with_floating(&mut e, P0, index::LIGHTNING_BOLT);
+        kit::aim(&mut e, &[], &[P1]);
+        pass_until(&mut e, |e| {
+            stack_is_empty(e) || matches!(e.pending(), Pending::YesNo { .. })
+        });
+    }
+    let library = e.state().zones.list(ZoneLocation::Library(P0)).clone();
+    kit::yes_no(&mut e, false);
+    kit::settle(&mut e);
+    assert_eq!(*e.state().zones.list(ZoneLocation::Library(P0)), library);
+    assert_eq!(kit::cards_in_hand(&e, P0), 1, "the card drawn before");
+    assert!(on_battlefield(&e, P0, index::CHARITABLE_LEVY).is_none());
+}

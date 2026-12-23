@@ -55,6 +55,48 @@ fn cards() -> Vec<&'static CardDef> {
     ]
 }
 
+/// The cards the sentence names can be cycled, and neither another card, nor
+/// one on the battlefield, nor one in the hand of a player it is not said of
+/// has the ability.
+#[test]
+fn the_named_cards_in_the_hand_can_be_cycled() {
+    // COMPAT(rules_revision 6): below it "when you cycle" missed it.
+    for (revision, heard) in [(5, 0), (6, 1)] {
+        cycle_a_pebble(revision, heard);
+    }
+}
+
+fn cycle_a_pebble(revision: u16, heard: i32) {
+    let mut engine = bench_at(
+        revision,
+        9_961,
+        cards(),
+        [
+            Seat::with(&[GIVER, PEBBLE]).holding(&[PEBBLE, BEAR]),
+            Seat::with(&[]).holding(&[PEBBLE]),
+        ],
+    );
+    to_main(&mut engine, me());
+    let (_, legal) = offer(&engine);
+    let pebble = the(&engine, ZoneLocation::Hand(me()), PEBBLE);
+    let offered: Vec<_> = legal.abilities.iter().map(|(card, _)| *card).collect();
+    assert_eq!(offered, [pebble]);
+    let slot = legal.abilities[0].1;
+    let start = life(&engine, me());
+    let hand = engine.state().zones.list(ZoneLocation::Hand(me())).len();
+    activate(&mut engine, me(), pebble, slot);
+    settle(&mut engine, me());
+    assert_eq!(life(&engine, me()), start + heard, "revision {revision}");
+    assert_eq!(
+        engine.state().zones.list(ZoneLocation::Hand(me())).len(),
+        hand
+    );
+    assert_eq!(
+        objects(&engine, ZoneLocation::Graveyard(me()), PEBBLE),
+        [pebble]
+    );
+}
+
 /// Without the permanent that gives it the ability is gone.
 #[test]
 fn the_ability_goes_with_its_giver() {
