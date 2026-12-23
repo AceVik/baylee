@@ -365,9 +365,11 @@ fn a_teammate_counts_as_the_players_own_side() {
         3,
         vec![permanent(11, 1, index::SOL_RING)],
     );
-    let mut table = statics(3);
+    let mut table = statics(0);
     table.seats[0].team = Some(1);
-    table.seats[1].team = Some(1);
+    let mut partner = table.seats[0].clone();
+    partner.player = THEM;
+    table.seats.push(partner);
     let count = allies(1);
     let team = Situation::new(&view, Some(&table), &count);
     assert!(team.is_own(Pick::Seat(THEM)));

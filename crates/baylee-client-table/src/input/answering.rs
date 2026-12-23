@@ -297,7 +297,10 @@ pub(super) fn answer_the_question(fired: Fired, duel: &mut Duel, prefs: &mut cra
         } else if let Some(i) = duel.interaction.as_mut() {
             // Targets one at a time: a slip on the third of four is no
             // reason to lose the other two.
-            if matches!(i.pending(), Pending::ChooseTargets { .. }) {
+            if matches!(
+                i.pending(),
+                baylee_engine::choice::Pending::ChooseTargets { .. }
+            ) {
                 i.take_back();
             } else {
                 i.cancel();
