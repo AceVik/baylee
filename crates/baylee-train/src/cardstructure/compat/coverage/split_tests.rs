@@ -1,7 +1,7 @@
 use crate::cardstructure::{
     Forest,
     compat::{Compared, superset},
-    digest,
+    digest, digest_bytes,
 };
 use serde_json::{Value, json};
 
@@ -70,20 +70,13 @@ fn split_by_card_counts_faces_and_excludes_other_roots() -> anyhow::Result<()> {
 
 #[test]
 fn face_masks_bind_to_label_order_even_for_shared_nodes() -> anyhow::Result<()> {
-    use sha2::{Digest, Sha256};
     let (compared, mut labels) = fixture()?;
     let before = serde_json::to_vec(&labels)?;
     labels["faces"].as_array_mut().unwrap().swap(1, 4);
     let bytes = serde_json::to_vec(&labels)?;
     let result = serde_json::to_value(compared.card_stage_coverage(&bytes, 10)?)?;
-    assert_eq!(
-        result["labels_sha256"],
-        format!("{:x}", Sha256::digest(&bytes))
-    );
-    assert_ne!(
-        result["labels_sha256"],
-        format!("{:x}", Sha256::digest(before))
-    );
+    assert_eq!(result["labels_sha256"], digest_bytes(&bytes));
+    assert_ne!(result["labels_sha256"], digest_bytes(&before));
     assert_eq!(result["train_tag_faces"], json!([0, 2, 3, 4]));
     assert_eq!(result["validation_only_tag_faces"], json!([4]));
     Ok(())

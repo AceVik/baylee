@@ -2,12 +2,11 @@
 //! ability, token or identity root can be absent from every training face.
 use super::{Compared, Coverage};
 use crate::cardstructure::{
-    digest,
+    digest, digest_bytes,
     labels::{LABELS_VERSION, tags_under},
 };
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 
 #[derive(Deserialize)]
@@ -88,7 +87,7 @@ impl Compared {
             "empty card split"
         );
         let mut split = Split {
-            labels_sha256: format!("{:x}", Sha256::digest(labels)),
+            labels_sha256: digest_bytes(labels),
             holdout_every,
             train_faces: train.len(),
             validation_faces: validation.len(),
