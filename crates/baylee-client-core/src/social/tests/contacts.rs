@@ -111,6 +111,7 @@ fn a_snapshot_makes_the_whole_graph_and_starts_the_invite_countdowns() {
         group_invites: vec![group_invite("g3")],
         tables: Vec::new(),
         invites: vec![table_invite("i1", 600)],
+        draft_invites: Vec::new(),
         settings,
     };
     let contacts = Contacts::from_snapshot(&snapshot, 1_000_000);

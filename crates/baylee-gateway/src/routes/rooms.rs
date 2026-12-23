@@ -230,9 +230,7 @@ pub(crate) async fn create_game(
         game.review_decks(facts.as_ref(), Some(0));
         game.house_rules = house_rules;
         game.allow_spectators = body.allow_spectators.unwrap_or(true);
-        if !body.password.is_empty() {
-            game.password_hash = Some(auth::token_hash(&body.password));
-        }
+        game.password_hash = crate::door::lock(&body.password);
         lobby.games.insert(game_id.clone(), game);
     }
     state.lobby_moved();
@@ -340,8 +338,7 @@ pub(crate) async fn join_game(
         if game.state != LobbyState::Waiting {
             return Err(err(StatusCode::CONFLICT, "game already started"));
         }
-        // Before anything else is checked, and answered the same way whether
-        // the password was wrong or missing: a locked room should not tell a
+        // Before anything else is checked: a locked room should not tell a
         // stranger how full it is.
         let invited = body.invite.as_deref().is_some_and(|invite| {
             state
@@ -350,19 +347,13 @@ pub(crate) async fn join_game(
                 .lock()
                 .fits(invite, &account_id, &id, std::time::Instant::now())
         });
-        if let Some(want) = game.password_hash.as_ref().filter(|_| !invited) {
-            // Per account and room, and asked before the password is: spent
-            // is spent, or guessing would go on and only the answer change.
-            let tries = format!("room:{account_id}:{id}");
-            if state.sign_in_limiter.spent(&tries) {
-                return Err(err(StatusCode::TOO_MANY_REQUESTS, "too many attempts"));
-            }
-            let given = body.password.as_deref().unwrap_or_default();
-            if &auth::token_hash(given) != want {
-                state.sign_in_limiter.allow(&tries);
-                return Err(err(StatusCode::FORBIDDEN, "wrong password"));
-            }
-        }
+        crate::door::pass(
+            &state.sign_in_limiter,
+            (&account_id, &id),
+            game.password_hash.as_deref(),
+            body.password.as_deref(),
+            invited,
+        )?;
         if game
             .seats
             .iter()

@@ -47770,12 +47770,29 @@ components:
       - $ref: "#/components/schemas/DownMembers"
       - $ref: "#/components/schemas/DownKeysChanged"
       - $ref: "#/components/schemas/DownInvite"
+      - $ref: "#/components/schemas/DownDraftInvite"
       - $ref: "#/components/schemas/DownInviteGone"
       - $ref: "#/components/schemas/DownNotice"
       discriminator: t
       description: >-
         A frame the gateway sends on the social socket, one JSON object per text frame,
         tagged by `t`.
+    DownDraftInvite:
+      type: object
+      properties:
+        t:
+          type: string
+          enum:
+          - draft_invite
+          description: "Discriminator: draft_invite"
+      required:
+      - t
+      allOf:
+      - $ref: "#/components/schemas/DraftInvite"
+      description: >-
+        An invite to a draft that still waits for players, its fields beside `t`.
+        `invite_gone` closes it too. A client from before drafts had invites does not know
+        this message and passes over it.
     DownFriend:
       type: object
       properties:
@@ -48116,6 +48133,43 @@ components:
       - device
       - guest
       description: "The answer to `hello`: who this socket is. A `snapshot` follows."
+    DraftInvite:
+      type: object
+      properties:
+        id:
+          type: string
+          description: The invite's id; `Join` at `POST /lobby/draft` takes it as `invite`.
+        from:
+          $ref: "#/components/schemas/Person"
+          description: Who invited.
+        draft:
+          type: string
+          description: The draft, as `Join` names it.
+        table:
+          $ref: "#/components/schemas/TableBrief"
+          description: The draft's table as it was when invited; its `state` is `waiting`.
+        opens:
+          type:
+          - string
+          - "null"
+          description: >-
+            English name of what the draft opens, such as a set; absent for a cube and for
+            packs of every card.
+        expires_in:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: Seconds until it lapses.
+      required:
+      - id
+      - from
+      - draft
+      - table
+      - expires_in
+      description: >-
+        An invite to a draft that still waits for players. It lives ten minutes, and
+        ends with the draft's start.
     Fallbacks:
       anyOf:
       - type: string
@@ -49885,6 +49939,13 @@ components:
           items:
             $ref: "#/components/schemas/TableInvite"
           description: Open table invites to this account.
+        draft_invites:
+          type: array
+          items:
+            $ref: "#/components/schemas/DraftInvite"
+          description: >-
+            Open invites of this account to drafts; absent when there are none, and from a
+            gateway without them.
         settings:
           $ref: "#/components/schemas/SocialSettings"
           description: The account's social settings.

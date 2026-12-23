@@ -29,6 +29,7 @@ mod challenges;
 mod clock;
 mod cosmetics;
 mod departure;
+mod door;
 mod engine;
 mod factsexport;
 mod handle;

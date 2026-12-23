@@ -1074,6 +1074,8 @@ impl Social {
                 }
             }
             Down::Invite(invite) => self.invite(invite, now_ms, &mut out),
+            // Shown with the client half of draft invites.
+            Down::DraftInvite(_) => {}
             Down::InviteGone { id, answer } => {
                 self.contacts.invites.retain(|i| i.invite.id != id);
                 if let Some(person) = self.sent_invites.remove(&id)

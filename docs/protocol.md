@@ -5221,7 +5221,7 @@ built only by `baylee_protocol::social::social_socket_path`. JSON text
 frames, tagged by `"t"`: `Up` from the client (`hello`, `send`, `ack`,
 `presence`), `Down` from the gateway (`welcome`, `snapshot`, `msg`, `sent`,
 `refused`, `presence`, `friend`, `group`, `members`, `keys_changed`,
-`invite`, `invite_gone`, `notice`).
+`invite`, `draft_invite`, `invite_gone`, `notice`).
 
 The client's **first frame is `hello`** `{device, presence}`, naming one of
 its account's registered devices; nothing else is accepted before it, and a
@@ -5229,7 +5229,7 @@ device that is not this account's is answered `refused {why:"device"}` and
 the socket closes (the client registers again). The gateway answers
 `welcome`, then a whole `snapshot` (friends with their presence, requests
 both ways, blocks, groups, group invites, the table and team conversations
-the account is in, open table invites, settings), then up to 256 pending
+the account is in, open invites to tables and to drafts, settings), then up to 256 pending
 deliveries.
 
 - **One socket per device.** A second `hello` for a device closes the older
@@ -5383,6 +5383,7 @@ its one device, fetch keys, block, set its settings and report.
 | `POST /social/groups/{id}/owner` | `{tag}` | `204` | `403`, `404` |
 | `DELETE /social/groups/{id}` | — | `204` | `403` anyone but the owner |
 | `POST /social/invites` | `{tag, game}` | `201 {id}` | `403` unless friends and the caller sits in `game`: a waiting room with an open person's chair (`join`) or a running table that allows spectators (`watch`); `429` past 30 an hour |
+| `POST /social/invites/draft` | `{tag, draft}` | `201 {id}` | `403` unless friends and the caller sits in `draft`, a waiting one with a free seat; `429` past the same 30 an hour |
 | `DELETE /social/invites/{id}` | `{"answer":"declined"}` or nothing | `204` | `404` |
 | `POST /social/reports` | `{conv, sealed, mk, body, note}` | `201 {report_id}` | `400`; `429` past 10 an hour; `503` without reports configured |
 
@@ -5406,6 +5407,15 @@ to both ends. `watch` invites and invites to other rooms are left as they
 are. A
 `watch` invite is only a pointer: watching uses the spectator door as
 always.
+
+An invite to a **draft** follows the rules of a `join` invite, with `Join` at
+`POST /lobby/draft` in place of the room's route. It is a message of its own,
+`draft_invite` (`DraftInvite`: `draft`, `table` and in `opens` what the packs
+are of), and a list of its own in the snapshot, `draft_invites`, absent when
+empty. It is never an `invite` or in `invites`: a client up to 0.4.4 passes
+over a message it does not know, but would lose the whole snapshot over an
+unknown `kind`, and would join a game that is none. That client's player is
+not told of the invite. `invite_gone` ends both sorts.
 
 ### Reporting a message
 
@@ -6404,8 +6414,8 @@ externally tagged object, for example
 
 | Command | Accepted fields and effect |
 |---|---|
-| `Create` | `name`, `seats` (2, 4, 6 or 8), `source`. The gateway validates and shuffles independently before publishing the table. |
-| `Join` | `id`. Take a free seat in a waiting draft. |
+| `Create` | `name`, `seats` (2, 4, 6 or 8), `source` and optionally `password`. The gateway validates and shuffles independently before publishing the table. |
+| `Join` | `id` and optionally `password` or `invite`. Take a free seat in a waiting draft. |
 | `Start` | `id`. Only the host can start. The house fills empty chairs. |
 | `Leave` | `id`. A waiting host hands the table to the next player. After dealing the house takes the chair for the remainder of the draft. Leaving a draft does not concede a running duel. |
 | `Act` | `id`, `action`. Send `{"Pick":{"round":1,"pick":1,"index":0}}` with the current one-based booster and pick and zero-based card position. During construction send `{"Submit":{"main":[…]}}` with one card index per copy, or `"AutoBuild"` to register the suggestion. |
@@ -6436,8 +6446,15 @@ its match in every round. No release up to 0.4.4 has drafts, so its gateway answ
 these two routes is a build from before them: a client then offers Baylee packs
 of every card, the two editions and cubes, and shows no standings.
 
+A draft has a room's door (§"Rooms"): open, or locked with a `password`, which
+is kept and checked the same way, stops an account after eight wrong ones in
+five minutes, and gives way to an invite of the caller to this draft. A
+gateway of 0.5.0 knows neither field and refuses a command that has one with
+400, so it never opens a table its host wanted locked.
+
 `DraftLobby.rooms` gives the identifier, name, size and handles in seating
-order, and in `product` what the table opens. A cube's product names no card.
+order, in `locked` whether joining needs a password, and in `product` what the
+table opens. A cube's product names no card.
 Only a participant receives `current`, including `room` and `host`.
 After the deal, `current.view` carries only that chair's pack, pool and main
 deck beside the basic lands, progress and ready flags. No request chooses

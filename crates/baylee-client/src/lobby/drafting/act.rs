@@ -238,6 +238,7 @@ impl Action {
                     name,
                     seats: state.draft.seats(),
                     source,
+                    password: String::new(),
                 }
             }
             Self::Join(index, version) => {
@@ -252,6 +253,8 @@ impl Action {
                 what = What::Join(room.id.clone());
                 DraftRequest::Join {
                     id: room.id.clone(),
+                    password: None,
+                    invite: None,
                 }
             }
             _ => {

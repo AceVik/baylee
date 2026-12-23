@@ -750,6 +750,14 @@ pub enum Down {
     /// @internal
     /// An invite to a table.
     Invite(TableInvite),
+    /// @description An invite to a draft that still waits for players, its
+    /// fields beside `t`. `invite_gone` closes it too. A client from before
+    /// drafts had invites does not know this message and passes over it.
+    /// @internal
+    /// An invite to a draft. A message of its own and no [`InviteKind`]: a
+    /// client up to 0.4.4 would lose its whole [`Snapshot`] over a kind it
+    /// does not know, and would join a game that is none.
+    DraftInvite(DraftInvite),
     /// @description A table invite is no longer open.
     /// @internal
     /// An invite is no longer open.
@@ -945,6 +953,12 @@ pub struct Snapshot {
     pub tables: Vec<TableConv>,
     /// @description Open table invites to this account.
     pub invites: Vec<TableInvite>,
+    /// @description Open invites of this account to drafts; absent when there
+    /// are none, and from a gateway without them.
+    /// @internal
+    /// Open invites to drafts.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub draft_invites: Vec<DraftInvite>,
     /// @description The account's social settings.
     pub settings: SocialSettings,
 }
@@ -1047,6 +1061,31 @@ pub struct TableInvite {
     pub kind: InviteKind,
     /// @description The table as it was when invited.
     pub table: TableBrief,
+    /// @description Seconds until it lapses.
+    pub expires_in: u32,
+}
+
+/// An invite to a draft that still waits for players.
+///
+/// @description An invite to a draft that still waits for players. It lives
+/// ten minutes, and ends with the draft's start.
+/// @openapi
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DraftInvite {
+    /// @description The invite's id; `Join` at `POST /lobby/draft` takes it
+    /// as `invite`.
+    pub id: String,
+    /// @description Who invited.
+    pub from: Person,
+    /// @description The draft, as `Join` names it.
+    pub draft: String,
+    /// @description The draft's table as it was when invited; its `state` is
+    /// `waiting`.
+    pub table: TableBrief,
+    /// @description English name of what the draft opens, such as a set;
+    /// absent for a cube and for packs of every card.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opens: Option<String>,
     /// @description Seconds until it lapses.
     pub expires_in: u32,
 }
@@ -1495,6 +1534,18 @@ pub struct InviteRequest {
     pub game: String,
 }
 
+/// `POST /social/invites/draft`.
+///
+/// @description An invite to the caller's waiting draft.
+/// @openapi
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DraftInviteRequest {
+    /// @description The friend to invite, by tag.
+    pub tag: String,
+    /// @description The draft the caller sits in.
+    pub draft: String,
+}
+
 /// `DELETE /social/invites/{id}`'s optional body.
 ///
 /// @description What the invitee says when it closes an invite.
@@ -1693,6 +1744,103 @@ mod tests {
             serde_json::to_value(&notice).expect("ser"),
             serde_json::json!({"t":"notice","conv":"grp:x","notice":{"kind":"renamed","name":"Crew"}})
         );
+    }
+
+    /// What a client of 0.4.4 reads of a message. It drops one whose tag it
+    /// does not know and keeps its connection.
+    #[test]
+    fn a_draft_invite_costs_a_client_of_0_4_4_nothing_it_had() {
+        use serde::de::IgnoredAny as Read;
+        // Every message that client knows.
+        #[derive(Deserialize)]
+        #[serde(tag = "t", rename_all = "snake_case")]
+        #[allow(dead_code)]
+        enum OldDown {
+            Welcome(Read),
+            Snapshot(OldSnapshot),
+            Msg(Read),
+            Global(Read),
+            Sent(Read),
+            Refused(Read),
+            Presence(Read),
+            Friend(Read),
+            Group(Read),
+            Members(Read),
+            KeysChanged(Read),
+            Invite(Read),
+            InviteGone(Read),
+            Notice(Read),
+        }
+        #[derive(Deserialize)]
+        struct OldSnapshot {
+            invites: Vec<OldInvite>,
+        }
+        #[derive(Deserialize)]
+        struct OldInvite {
+            id: String,
+            kind: OldKind,
+        }
+        #[derive(Debug, PartialEq, Deserialize)]
+        #[serde(rename_all = "snake_case")]
+        enum OldKind {
+            Join,
+            Watch,
+        }
+        let table = TableBrief {
+            name: "Kitchen".into(),
+            seats: 4,
+            taken: 1,
+            state: "waiting".into(),
+            locked: true,
+        };
+        let from = Person {
+            tag: "1".into(),
+            handle: "Ada#0001".into(),
+            guest: false,
+        };
+        let draft = DraftInvite {
+            id: "b".into(),
+            from: from.clone(),
+            draft: "pod".into(),
+            table: table.clone(),
+            opens: Some("The Dark".into()),
+            expires_in: 600,
+        };
+        let frame = serde_json::to_string(&Down::DraftInvite(draft.clone())).unwrap();
+        assert!(
+            frame.starts_with(r#"{"t":"draft_invite","id":"b""#),
+            "{frame}"
+        );
+        assert!(serde_json::from_str::<OldDown>(&frame).is_err());
+        let snapshot = Snapshot {
+            invites: vec![TableInvite {
+                id: "a".into(),
+                from,
+                game: "room".into(),
+                kind: InviteKind::Watch,
+                table,
+                expires_in: 600,
+            }],
+            draft_invites: vec![draft],
+            ..Snapshot::default()
+        };
+        let text = serde_json::to_string(&Down::Snapshot(snapshot.clone())).unwrap();
+        let Ok(OldDown::Snapshot(old)) = serde_json::from_str(&text) else {
+            panic!("the whole snapshot is lost: {text}");
+        };
+        assert_eq!(old.invites.len(), 1, "the draft is not among the tables");
+        assert_eq!(
+            (&*old.invites[0].id, &old.invites[0].kind),
+            ("a", &OldKind::Watch)
+        );
+        assert_eq!(
+            serde_json::from_str::<Down>(&text).unwrap(),
+            Down::Snapshot(snapshot)
+        );
+        // A gateway from before it sends no such field.
+        let before = serde_json::to_value(Snapshot::default()).unwrap();
+        assert_eq!(before.get("draft_invites"), None);
+        assert!(serde_json::from_value::<Snapshot>(before).is_ok());
     }
 
     #[test]

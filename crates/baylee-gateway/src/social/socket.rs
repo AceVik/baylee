@@ -261,6 +261,10 @@ pub(crate) async fn snapshot(state: &Shared, account: &str) -> anyhow::Result<Sn
             requests_open: s.requests_open,
             share_table: s.share_table,
         });
+    let tables = presence::tables_of(state, account).await;
+    let open = state.social.invites.lock();
+    let (invites, draft_invites) = open.open_for(account, Instant::now());
+    drop(open);
     Ok(Snapshot {
         friends,
         incoming,
@@ -268,12 +272,9 @@ pub(crate) async fn snapshot(state: &Shared, account: &str) -> anyhow::Result<Sn
         blocked,
         groups,
         group_invites,
-        tables: presence::tables_of(state, account).await,
-        invites: state
-            .social
-            .invites
-            .lock()
-            .open_for(account, Instant::now()),
+        tables,
+        invites,
+        draft_invites,
         settings,
     })
 }

@@ -4,7 +4,7 @@
 //! table invites (`403`); it may register its one device, fetch keys, block
 //! and set its settings.
 
-use super::invites::Invite;
+use super::invites::{Draft, Invite};
 use super::{members, person, presence, refresh_friends, socket::group_info, tag_number, uid};
 use crate::{ErrorBody, Shared, authed_session, db_down, err, store};
 use axum::Router;
@@ -17,9 +17,9 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use baylee_db::social::{self as db, Who};
 use baylee_protocol::social::{
     self as wire, AccountKeys, Conv, Created, DeviceKey, DeviceList, DeviceRegistration, DeviceRow,
-    Down, FriendEvent, FriendRequest, GroupEvent, GroupName, InviteDecline, InviteKind,
-    InviteRequest, KeysAnswer, Notice, PlayerLookup, RequestAnswer, RequestState, SocialSettings,
-    TableBrief, TagBody,
+    Down, DraftInviteRequest, FriendEvent, FriendRequest, GroupEvent, GroupName, InviteDecline,
+    InviteKind, InviteRequest, KeysAnswer, Notice, PlayerLookup, RequestAnswer, RequestState,
+    SocialSettings, TableBrief, TagBody,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
@@ -56,6 +56,7 @@ pub(crate) fn routes() -> Router<Shared> {
         .route("/social/groups/{id}/members/{tag}", delete(remove_member))
         .route("/social/groups/{id}/owner", post(hand_over))
         .route("/social/invites", post(invite_to_table))
+        .route("/social/invites/draft", post(invite_to_draft))
         .route("/social/invites/{id}", delete(close_invite))
         .route("/social/reports", post(super::report::post_report))
 }
@@ -1449,14 +1450,7 @@ async fn invite_to_table(
 ) -> Answer<(StatusCode, Json<Created>)> {
     let caller = caller(&state, &headers).await?;
     registered(&caller)?;
-    let invitee = by_tag(&state, &body.tag).await?;
-    let friend = db::relation(&state.db, caller.id, invitee.id)
-        .await
-        .map_err(down)?
-        .friend;
-    if !friend {
-        return Err(err(StatusCode::FORBIDDEN, "only friends are invited"));
-    }
+    let invitee = invitee(&state, &caller, &body.tag).await?;
     let (kind, table) = {
         let lobby = state.lobby.lock();
         let game = lobby
@@ -1500,29 +1494,108 @@ async fn invite_to_table(
             },
         )
     };
+    let invite = Offer {
+        game: body.game,
+        kind,
+        draft: None,
+        table,
+    };
+    send_invite(&state, &caller, invitee, invite).await
+}
+
+/// `POST /social/invites/draft`: to the caller's waiting draft.
+///
+/// @route POST /social/invites/draft
+/// @scope public
+/// @operation-id `social_invite_to_draft`
+/// @summary Invite a friend to the caller's draft
+/// @description Invites a friend to the draft the caller sits in, while it
+/// waits for players and has a free seat. It stands ten minutes, ends with
+/// the draft's start and replaces an earlier invite of that friend to that
+/// draft. It stands in for the draft's password as `invite` of `Join` at
+/// `POST /lobby/draft`. Older gateways have no such route.
+/// @tag Social
+/// @security bearer
+/// @insert `SessionRefusals`
+/// @return 201: `$Created` "The invite's id"
+/// @return 403: `$ErrorBody` "This gateway has no chat, the caller is a guest (who has no friends list), the invitee is not a friend, the caller does not sit in that draft, or it has started or no free seat, or the account is banned (`ban`) or must accept the terms in force first (`terms_required`)"
+/// @return 404: `$ErrorBody` "No such player"
+/// @return 429: `$ErrorBody` "Past 30 invites an hour (group and table invites together)"
+async fn invite_to_draft(
+    State(state): State<Shared>,
+    headers: HeaderMap,
+    Json(body): Json<DraftInviteRequest>,
+) -> Answer<(StatusCode, Json<Created>)> {
+    let caller = caller(&state, &headers).await?;
+    registered(&caller)?;
+    let invitee = invitee(&state, &caller, &body.tag).await?;
+    let (table, opens) = state
+        .drafts
+        .invitable(&body.draft, &caller.account)
+        .ok_or_else(|| {
+            err(
+                StatusCode::FORBIDDEN,
+                "you do not sit in a waiting draft with a free seat",
+            )
+        })?;
+    let invite = Offer {
+        game: body.draft,
+        kind: InviteKind::Join,
+        draft: Some(Draft { opens }),
+        table,
+    };
+    send_invite(&state, &caller, invitee, invite).await
+}
+
+/// The friend of the caller's with this tag. Nobody else is invited.
+async fn invitee(state: &Shared, caller: &Caller, tag: &str) -> Answer<Uuid> {
+    let invitee = by_tag(state, tag).await?.id;
+    let relation = db::relation(&state.db, caller.id, invitee)
+        .await
+        .map_err(down)?;
+    if relation.friend {
+        Ok(invitee)
+    } else {
+        Err(err(StatusCode::FORBIDDEN, "only friends are invited"))
+    }
+}
+
+/// What an invite is to.
+struct Offer {
+    game: String,
+    kind: InviteKind,
+    draft: Option<Draft>,
+    table: TableBrief,
+}
+
+async fn send_invite(
+    state: &Shared,
+    caller: &Caller,
+    invitee: Uuid,
+    offer: Offer,
+) -> Answer<(StatusCode, Json<Created>)> {
     if !state.social.invite_limiter.allow(&caller.account) {
         return Err(err(StatusCode::TOO_MANY_REQUESTS, "too many invites"));
     }
-    let me = me(&state, &caller).await?;
+    let me = me(state, caller).await?;
     let now = std::time::Instant::now();
     let invite = Invite {
         id: Uuid::now_v7().to_string(),
         from: caller.account.clone(),
         from_person: person(&me),
-        to: invitee.id.to_string(),
-        game: body.game,
-        kind,
-        table,
+        to: invitee.to_string(),
+        game: offer.game,
+        kind: offer.kind,
+        draft: offer.draft,
+        table: offer.table,
         issued: now,
     };
     let id = invite.id.clone();
-    let frame = Down::Invite(invite.wire(now));
-    let to = invite.to.clone();
+    let news = (invite.to.clone(), invite.frame(now));
     let tell = state.social.invites.lock().add(invite);
-    for (account, frame) in tell {
+    for (account, frame) in tell.into_iter().chain([news]) {
         state.social.push(&account, &frame);
     }
-    state.social.push(&to, &frame);
     Ok((StatusCode::CREATED, Json(Created { id })))
 }
 

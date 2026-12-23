@@ -1,14 +1,21 @@
 //! Account-owned draft pods. Packs never enter the public lobby. Only the
 //! two frozen decks of a confirmed pairing cross into an ordinary game.
 
-use std::{collections::BTreeSet, sync::Arc, time::Duration};
+use std::{
+    collections::BTreeSet,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use axum::{body::Bytes, extract::Path, http::header, response::IntoResponse};
 use baylee_cards::draft::{DraftLobby, DraftRequest, DraftSets, DraftSource};
 use baylee_draft::{Draft, draft_sets};
+use baylee_protocol::social::TableBrief;
 use parking_lot::Mutex;
 
-use crate::{ErrorBody, HeaderMap, Json, Shared, State, StatusCode, auth, authed, err, err_saying};
+use crate::{
+    ErrorBody, HeaderMap, Json, Shared, State, StatusCode, auth, authed, door, err, err_saying,
+};
 use pod::{Player, Pod};
 
 mod matches;
@@ -56,6 +63,21 @@ impl Host {
             }
             !pod.empty()
         });
+    }
+
+    /// The waiting draft `id` as `account`, who sits in it, invites to it, and
+    /// what it opens. `None` for everybody else, and without a free seat.
+    pub(crate) fn invitable(
+        &self,
+        id: &str,
+        account: &str,
+    ) -> Option<(TableBrief, Option<String>)> {
+        let now = auth::now_secs();
+        let pods = self.pods.lock();
+        pods.iter()
+            .find(|pod| pod.id == id && !pod.expired(now))
+            .filter(|pod| pod.open() && pod.seat(account).is_some())
+            .map(Pod::brief)
     }
 
     /// The engine named the winners of a game. Call without the lobby lock.
@@ -200,9 +222,10 @@ pub(crate) async fn standings(
 /// @body `$DraftRequest` "One externally tagged draft command"
 /// @return 200: `$DraftLobby` "The caller's refreshed draft lobby"
 /// @return 400: `$ErrorBody` "Invalid source or request"
+/// @return 403: `$ErrorBody` "The draft is locked and the password wrong or missing (`wrong password`)"
 /// @return 404: `$ErrorBody` "Draft unavailable to this player"
 /// @return 409: `$ErrorBody` "Stale action or unavailable seat"
-/// @return 429: `$ErrorBody` "Draft or game limit reached"
+/// @return 429: `$ErrorBody` "Draft or game limit reached, or eight wrong passwords for this draft by this account in five minutes"
 /// @return 503: `$ErrorBody` "No engine or account store available"
 pub(crate) async fn change_draft(
     State(state): State<Shared>,
@@ -219,6 +242,7 @@ pub(crate) async fn change_draft(
             name,
             seats,
             source,
+            password,
         } => {
             super::rooms::may_make_a_game(&state, &account)?;
             check_space(&state.drafts.pods.lock(), &account)?;
@@ -228,16 +252,22 @@ pub(crate) async fn change_draft(
             let mut pods = state.drafts.pods.lock();
             check_space(&pods, &account)?;
             super::participation::account(&state.lobby.lock(), &account, None)?;
-            pods.push(Pod::new(
+            let mut pod = Pod::new(
                 host,
                 super::rooms::listed_name(&name),
                 product,
                 seats,
                 draft,
                 auth::now_secs(),
-            ));
+            );
+            pod.lock = door::lock(&password);
+            pods.push(pod);
         }
-        DraftRequest::Join { id } => {
+        DraftRequest::Join {
+            id,
+            password,
+            invite,
+        } => {
             let joining = player(&state, &account).await?;
             let mut pods = state.drafts.pods.lock();
             check_free(&pods, &account)?;
@@ -247,11 +277,32 @@ pub(crate) async fn change_draft(
                 .iter_mut()
                 .find(|pod| pod.id == id && pod.open() && !pod.expired(now))
                 .ok_or_else(missing)?;
+            let asked = Instant::now();
+            let invites = &state.social.invites;
+            let invite = invite.filter(|invite| invites.lock().fits(invite, &account, &id, asked));
+            door::pass(
+                &state.sign_in_limiter,
+                (&account, &id),
+                pod.lock.as_deref(),
+                password.as_deref(),
+                invite.is_some(),
+            )?;
             pod.join(joining);
+            drop(pods);
+            let tell = invites
+                .lock()
+                .spend_joined(invite.as_deref(), &account, &id, asked);
+            tell_all(&state, tell);
         }
         request => apply(&state, &account, request)?,
     }
     Ok((PRIVATE, Json(state.drafts.snapshot(&state, &account))))
+}
+
+fn tell_all(state: &Shared, tell: crate::social::invites::Tell) {
+    for (account, frame) in tell {
+        state.social.push(&account, &frame);
+    }
 }
 
 /// Cards this gateway keeps out of play now.
@@ -339,10 +390,18 @@ fn apply(state: &Shared, account: &str, request: DraftRequest) -> Result<(), Fai
     let seat = pod.seat(account).ok_or_else(missing)?;
     pod.tick(now);
     match request {
-        DraftRequest::Start { .. } => pod.start(seat, now)?,
-        DraftRequest::Leave { .. } => {
+        DraftRequest::Start { .. } => {
+            pod.start(seat, now)?;
+            let tell = state.social.invites.lock().close_started(&pod.id);
+            tell_all(state, tell);
+        }
+        DraftRequest::Leave { id } => {
             pod.leave(seat, now);
-            pods.retain(|pod| !pod.empty());
+            if pod.empty() {
+                pods.retain(|pod| !pod.empty());
+                let tell = state.social.invites.lock().close_started(&id);
+                tell_all(state, tell);
+            }
         }
         DraftRequest::Act { action, .. } => pod.act(seat, action, now)?,
         DraftRequest::Play { round, .. } => {

@@ -3638,9 +3638,9 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
         "403":
-          description: >-
-            The account is banned (`ban`) or must accept the terms in force first
-            (`terms_required`)
+          description: |-
+            - The account is banned (`ban`) or must accept the terms in force first (`terms_required`)
+            - The draft is locked and the password wrong or missing (`wrong password`)
           content:
             application/json:
               schema:
@@ -3658,7 +3658,9 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
         "429":
-          description: Draft or game limit reached
+          description: >-
+            Draft or game limit reached, or eight wrong passwords for this draft by this
+            account in five minutes
           content:
             application/json:
               schema:
@@ -7497,6 +7499,65 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
+  /social/invites/draft:
+    post:
+      summary: Invite a friend to the caller's draft
+      description: |-
+        Invites a friend to the draft the caller sits in, while it
+        waits for players and has a free seat. It stands ten minutes, ends with
+        the draft's start and replaces an earlier invite of that friend to that
+        draft. It stands in for the draft's password as `invite` of `Join` at
+        `POST /lobby/draft`. Older gateways have no such route.
+      operationId: social_invite_to_draft
+      tags:
+      - Social
+      security:
+      - bearer: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DraftInviteRequest"
+        required: true
+      responses:
+        "201":
+          description: The invite's id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Created"
+        "401":
+          description: No bearer token, or one that is invalid or expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: |-
+            - The account is banned (`ban`) or must accept the terms in force first (`terms_required`)
+            - This gateway has no chat, the caller is a guest (who has no friends list), the invitee is not a friend, the caller does not sit in that draft, or it has started or no free seat, or the account is banned (`ban`) or must accept the terms in force first (`terms_required`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "404":
+          description: No such player
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: Past 30 invites an hour (group and table invites together)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "503":
+          description: The account store is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
   "/social/invites/{id}":
     delete:
       summary: Close a table invite
@@ -9900,6 +9961,19 @@ components:
       description: CardIndex from this build's registry.
       minimum: 0
       maximum: 4294967295
+    DraftInviteRequest:
+      type: object
+      properties:
+        tag:
+          type: string
+          description: The friend to invite, by tag.
+        draft:
+          type: string
+          description: The draft the caller sits in.
+      required:
+      - tag
+      - draft
+      description: An invite to the caller's waiting draft.
     DraftLobby:
       type: object
       required:
@@ -10017,8 +10091,30 @@ components:
               $ref: "#/components/schemas/DraftSeatCount"
             source:
               $ref: "#/components/schemas/DraftSource"
+            password:
+              type: string
+              description: Locks the table unless empty. A gateway from before it answers 400.
         Join:
-          $ref: "#/components/schemas/DraftRoomCommand"
+          type: object
+          additionalProperties: false
+          required:
+          - id
+          properties:
+            id:
+              type: string
+              format: uuid
+            password:
+              type:
+              - string
+              - "null"
+              description: For a locked table.
+            invite:
+              type:
+              - string
+              - "null"
+              description: >-
+                An invite of the caller to this draft. It stands in for the password and is
+                spent by joining.
         Start:
           $ref: "#/components/schemas/DraftRoomCommand"
         Leave:
@@ -10089,6 +10185,11 @@ components:
             type: string
         product:
           $ref: "#/components/schemas/DraftProduct"
+        locked:
+          type: boolean
+          description: >-
+            Whether joining needs a password or an invite. Absent from a gateway where
+            every draft is open.
     DraftRoomCommand:
       type: object
       additionalProperties: false
