@@ -504,9 +504,10 @@ stand). Until it is known there is no tile, no Tower collection in the account
 menu and Ranked takes its row alone; a yes keeps its connection for the first
 visit. Where the lane has no modes' rows (a guest, a browser) finding or
 opening a table comes first, then Ranked. Booster draft and the Planechase
-practice are two small equal entries of one row, below that or below the
-modes and the Adventure; on a phone they stand one under the other. Tab walks
-the lane from top to bottom (`lobby/tests/play_lane.rs`). The Daily and
+practice are two small entries of equal width, below that or below the modes
+and the Adventure: side by side where the words fit, else one under the other
+(`play/activities/tests.rs`). Tab walks the lane from top to bottom
+(`lobby/tests/play_lane.rs`). The Daily and
 the Weekly counting down what is left of their task under its name. There is no
 Tasks navigation tab. Each new Echoes run chooses one of five 39+1 Commander
 starters and enters its own shop. The current shop displays six equipment

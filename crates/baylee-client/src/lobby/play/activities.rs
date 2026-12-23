@@ -4,6 +4,9 @@ use super::*;
 use crate::{challenge_art::Scene, hud::glyph};
 use baylee_client_core::challenges::{Action, api};
 
+#[cfg(test)]
+mod tests;
+
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 pub(super) fn adventure(commands: &mut Commands, parent: Entity, state: &LobbyState, kit: Kit) {
     let switch;
@@ -126,6 +129,12 @@ pub(super) fn small(
         return;
     }
     let row = pair(commands, parent, kit);
+    // One beside the other where the words fit, else one under the other;
+    // the buttons' own touch height is the air between them then.
+    commands.entity(row).entry::<Node>().and_modify(|mut node| {
+        node.flex_wrap = FlexWrap::Wrap;
+        node.row_gap = px(0);
+    });
     let entries = [
         (
             draft,
@@ -144,7 +153,7 @@ pub(super) fn small(
         if !shown {
             continue;
         }
-        let button = controls::button_compact(
+        let button = controls::button_compact_wide(
             commands,
             kit,
             Some(icon),
@@ -158,10 +167,10 @@ pub(super) fn small(
             commands
                 .entity(button)
                 .entry::<Node>()
-                .and_modify(|mut node| {
+                .and_modify(move |mut node| {
                     node.flex_grow = 1.0;
-                    node.flex_basis = px(0);
-                    node.min_width = px(0);
+                    node.flex_shrink = 1.0;
+                    node.flex_basis = kit.m.px(210.0);
                 });
         }
         commands.entity(row).add_child(button);

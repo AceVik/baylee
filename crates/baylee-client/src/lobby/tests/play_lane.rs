@@ -99,21 +99,3 @@ fn an_accounts_modes_lead_and_draft_and_planes_stand_below_them() {
         assert_eq!(ids[ids.len() - 2..], ["draft", "planes"], "{ids:?}");
     }
 }
-
-#[test]
-fn draft_and_planes_are_two_equal_entries_of_one_row() {
-    let mut app = online();
-    settle(&mut app);
-    let lane = lane(&mut app);
-    let of = |id| lane.iter().find(|(s, _)| *s == id).unwrap().1;
-    let (draft, planes) = (of("draft"), of("planes"));
-    let world = app.world();
-    let row = |e| world.get::<ChildOf>(e).unwrap().parent();
-    assert_eq!(row(draft), row(planes));
-    let share = |e| {
-        let node = world.get::<Node>(e).unwrap();
-        (node.flex_grow, node.flex_basis, node.width, node.height)
-    };
-    assert_eq!(share(draft), share(planes));
-    assert!(share(draft).0 > 0.0, "they share the row between them");
-}
