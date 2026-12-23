@@ -19,3 +19,5 @@ pub mod gargantos_the_endbringer;
 pub mod penance_stare;
 #[path = "mdd/rise_from_the_nether.rs"]
 pub mod rise_from_the_nether;
+#[path = "mdd/temple_of_khonshu.rs"]
+pub mod temple_of_khonshu;

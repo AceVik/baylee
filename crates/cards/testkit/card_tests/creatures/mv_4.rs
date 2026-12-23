@@ -59,6 +59,7 @@ mod barishi;
 mod battlewise_aven;
 mod benalish_heralds;
 mod benthic_explorers;
+mod bilbo_unexpected_adventurer;
 mod blastoderm;
 mod blessed_orator;
 mod blinking_spirit;

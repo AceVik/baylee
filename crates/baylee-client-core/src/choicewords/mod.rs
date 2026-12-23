@@ -56,7 +56,16 @@ pub fn option_words(
         let modes = printed_modes(card, face);
         offered.iter().all(|i| *i < modes)
     };
-    if resolving.is_none() && holder.is_some_and(announces) {
+    // A permanent spell announces no mode: what it asks on the stack is what it
+    // enters as, whatever modes an ability of the permanent prints.
+    let enters = |(card, face)| {
+        !entering(card, face).is_empty()
+            && view
+                .stack
+                .iter()
+                .any(|item| item.id == object && item.stack_item == Some(StackItem::Spell))
+    };
+    if resolving.is_none() && holder.is_some_and(|it| announces(it) && !enters(it)) {
         return None;
     }
     let one_reading = |choices: Vec<Options>| {

@@ -983,6 +983,8 @@ pub mod spatial_anomaly;
 pub mod species_8472;
 #[path = "fra/sphinx_of_false_conclusions.rs"]
 pub mod sphinx_of_false_conclusions;
+#[path = "fra/sphinx_s_approach.rs"]
+pub mod sphinx_s_approach;
 #[path = "trc/spock_voice_of_reason.rs"]
 pub mod spock_voice_of_reason;
 #[path = "trc/spot_felis_catus.rs"]

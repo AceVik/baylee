@@ -51,6 +51,8 @@ pub mod bilbo_s_burglaring;
 pub mod bilbo_s_deadly_slice;
 #[path = "hob/bilbo_s_gambit.rs"]
 pub mod bilbo_s_gambit;
+#[path = "hoc/bilbo_unexpected_adventurer.rs"]
+pub mod bilbo_unexpected_adventurer;
 #[path = "hob/bofur_reliable_guardian.rs"]
 pub mod bofur_reliable_guardian;
 #[path = "hoc/bolg_erebor_s_reckoning.rs"]
@@ -173,6 +175,8 @@ pub mod gnashing_of_teeth;
 pub mod goblin_town;
 #[path = "hob/goblin_town_flunkies.rs"]
 pub mod goblin_town_flunkies;
+#[path = "hob/gollum_riddle_master.rs"]
+pub mod gollum_riddle_master;
 #[path = "hob/gollum_silent_slinker.rs"]
 pub mod gollum_silent_slinker;
 #[path = "hob/gollum_the_abandoned.rs"]
@@ -223,6 +227,8 @@ pub mod long_lake_nuisance;
 pub mod long_lost_lances;
 #[path = "hob/magnificent_end.rs"]
 pub mod magnificent_end;
+#[path = "hob/master_s_councillors.rs"]
+pub mod master_s_councillors;
 #[path = "hob/mirkwood.rs"]
 pub mod mirkwood;
 #[path = "hob/mirkwood_meditator.rs"]

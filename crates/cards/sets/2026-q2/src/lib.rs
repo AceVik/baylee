@@ -135,6 +135,8 @@ pub mod avengers_under_siege;
 pub mod aziza_mage_tower_captain;
 #[path = "sos/banishing_betrayal.rs"]
 pub mod banishing_betrayal;
+#[path = "msh/baron_helmut_zemo.rs"]
+pub mod baron_helmut_zemo;
 #[path = "msc/bast_panther_goddess.rs"]
 pub mod bast_panther_goddess;
 #[path = "msc/batroc_the_leaper.rs"]
@@ -1553,6 +1555,8 @@ pub mod white_widow_yelena_belova;
 pub mod wiccan_rising_magician;
 #[path = "sos/wild_hypothesis.rs"]
 pub mod wild_hypothesis;
+#[path = "msc/willie_lumpkin_postman.rs"]
+pub mod willie_lumpkin_postman;
 #[path = "sos/wilt_in_the_heat.rs"]
 pub mod wilt_in_the_heat;
 #[path = "msc/winter_soldier_bucky_barnes.rs"]
