@@ -3550,6 +3550,8 @@ impl Tx<'_> {
             trigger.starts_with("Trigger::DiesOrExiled(");
         self.trigger_blocks_creature = trigger.starts_with("Trigger::BlocksCreature(");
         self.trigger_becomes_blocked = trigger == "Trigger::BecomesBlocked";
+        self.counters_put_by_you =
+            trigger.starts_with("Trigger::CountersPut { by: PlayerRel::You,");
         self.damage_trigger_binds_source = Self::wave28b_trigger_binds_damage_source(&trigger)
             || super::lane_triggers::binds_damage_source(&trigger);
         self.damage_trigger_binds_single_source =

@@ -738,6 +738,9 @@ struct Tx<'a> {
     /// `EventObject` is a creature that blocks it: `TriggeredAttacker` is the
     /// source there.
     trigger_becomes_blocked: bool,
+    /// Set while reading "whenever you put one or more counters on ...": the
+    /// event's player is the ability's controller.
+    counters_put_by_you: bool,
     /// Set by `changes_zone_trigger` when `ValidCard$` is `Card.Self+kicked`,
     /// so `triggered()` still sets `trigger_is_self = true` even though the
     /// filter was hoisted into a static.
@@ -1043,6 +1046,7 @@ impl<'a> Tx<'a> {
             is_etb_self_trigger: false,
             trigger_blocks_creature: false,
             trigger_becomes_blocked: false,
+            counters_put_by_you: false,
             trigger_self_etb_kicked: false,
             trigger_self_etb_kicked_with: None,
             trigger_self_spell_cond: None,

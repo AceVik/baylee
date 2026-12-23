@@ -37,6 +37,7 @@ fn collect_madness(
             continue;
         };
         triggers.push(PendingTrigger {
+            event_counters: None,
             text: TextChangeMap::IDENTITY,
             source: object,
             source_version: Some(version),
@@ -132,6 +133,7 @@ fn collect_opponent_discards(
                 ),
             };
             triggers.push(PendingTrigger {
+                event_counters: None,
                 text: TextChangeMap::IDENTITY,
                 source: object,
                 source_version: Some(version),

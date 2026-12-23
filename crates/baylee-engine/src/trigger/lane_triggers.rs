@@ -242,13 +242,36 @@ pub(super) fn names(
         .is_some_and(|seats| seats.contains(&player))
 }
 
+/// The counters of [`Trigger::CountersPut`] by kind, for an ability that goes
+/// on about them.
+pub(super) fn counters_just_put(
+    trigger: &Trigger,
+    event: &GameEvent,
+    batch: &[JournalEntry],
+) -> Option<std::sync::Arc<Vec<(CounterKind, u16)>>> {
+    matches!(trigger, Trigger::CountersPut { .. })
+        .then(|| placement(event, batch))
+        .flatten()
+        .map(|kinds| std::sync::Arc::new(kinds.into_vec()))
+}
+
 /// How many counters the placement `event` begins puts on its permanent, or
-/// nothing where `event` is a later row of it. One instruction that puts
+/// nothing where `event` is a later row of it.
+fn counters_put(event: &GameEvent, batch: &[JournalEntry]) -> Option<u32> {
+    let kinds = placement(event, batch)?;
+    Some(kinds.iter().map(|(_, n)| u32::from(*n)).sum())
+}
+
+/// The counters the placement `event` begins puts on its permanent, by kind,
+/// or nothing where `event` is a later row of it. One instruction that puts
 /// counters of several kinds on a permanent writes a row for each kind, all
 /// but the first marked as going on with the placement
 /// ([`JournalEntry::same_damage`]); a kind that comes a second time and
 /// another player's counters are placements of their own.
-fn counters_put(event: &GameEvent, batch: &[JournalEntry]) -> Option<u32> {
+fn placement(
+    event: &GameEvent,
+    batch: &[JournalEntry],
+) -> Option<smallvec::SmallVec<[(CounterKind, u16); 4]>> {
     let GameEvent::CounterChanged {
         object,
         version,
@@ -269,9 +292,8 @@ fn counters_put(event: &GameEvent, batch: &[JournalEntry]) -> Option<u32> {
         .iter()
         .position(|entry| is_counters(entry) && !entry.same_damage)
         .map_or(batch.len(), |next| at + 1 + next);
-    let mut kinds: smallvec::SmallVec<[CounterKind; 4]> = smallvec::SmallVec::new();
+    let mut kinds: smallvec::SmallVec<[(CounterKind, u16); 4]> = smallvec::SmallVec::new();
     let mut first = start;
-    let mut sum = 0_u32;
     for (index, entry) in batch.iter().enumerate().take(end).skip(start) {
         let GameEvent::CounterChanged {
             object: other,
@@ -288,18 +310,16 @@ fn counters_put(event: &GameEvent, batch: &[JournalEntry]) -> Option<u32> {
         if (other, incarnation, by) != (object, version, placer) || new <= old {
             continue;
         }
-        if kinds.is_empty() || kinds.contains(&kind) {
+        if kinds.is_empty() || kinds.iter().any(|(had, _)| *had == kind) {
             if index > at {
                 break;
             }
             kinds.clear();
             first = index;
-            sum = 0;
         }
-        kinds.push(kind);
-        sum = sum.saturating_add(u32::from(new - old));
+        kinds.push((kind, new - old));
     }
-    (first == at && sum > 0).then_some(sum)
+    (first == at && !kinds.is_empty()).then_some(kinds)
 }
 
 /// The damage dealt at one time that `event` is the first matching row of:

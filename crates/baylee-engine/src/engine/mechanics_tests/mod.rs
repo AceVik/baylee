@@ -69,6 +69,7 @@ mod greatest_power;
 mod greatest_toughness;
 mod land_transformations;
 mod lane_attached_deaths;
+mod lane_counters_put;
 mod lane_entries;
 mod lane_loses;
 mod lane_removed;

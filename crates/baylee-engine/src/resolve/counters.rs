@@ -1218,6 +1218,19 @@ fn donor_all_counters(
     donor: baylee_cards_dsl::CounterDonor,
 ) -> Vec<(baylee_cards_dsl::CounterKind, u16)> {
     let donor_obj = match donor {
+        baylee_cards_dsl::CounterDonor::JustPut { one_of_each } => {
+            let riders = state.object(res.on_stack).map(|o| o.riders.iter());
+            return riders
+                .into_iter()
+                .flatten()
+                .filter_map(|rider| match *rider {
+                    crate::object::Rider::CounterJustPut(kind, n) => {
+                        Some((kind, if one_of_each { 1 } else { n }))
+                    }
+                    _ => None,
+                })
+                .collect();
+        }
         baylee_cards_dsl::CounterDonor::Source => {
             state.damage_source(res.source, source_version(state, res))
         }

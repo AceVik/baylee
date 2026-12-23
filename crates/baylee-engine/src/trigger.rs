@@ -103,6 +103,10 @@ pub struct PendingTrigger {
     /// rides on the stack object (`Rider::EventSubject`) and on to the
     /// delayed triggers it makes (`Effect::AtNextEndStepAboutSubject`).
     pub event_subject: Option<baylee_core::ids::DamageSourceRef>,
+    /// The counters the event put, by kind, for an ability that puts "the same
+    /// number and kind" ([`baylee_cards_dsl::CounterDonor::JustPut`]); they
+    /// ride on the stack object (`Rider::CounterJustPut`).
+    pub event_counters: Option<std::sync::Arc<Vec<(baylee_cards_dsl::CounterKind, u16)>>>,
     /// Source incarnation at the triggering event, including battlefield LKI.
     pub source_version: Option<u32>,
     /// Index into the source card's abilities.
@@ -534,6 +538,7 @@ fn build_off_battlefield_trigger(
     let owner = object.owner;
     let event_object = event_object_for(firing.trigger, &entry.event, source, state);
     PendingTrigger {
+        event_counters: None,
         source,
         text: TextChangeMap::IDENTITY,
         source_version: Some(object.version),
@@ -889,6 +894,7 @@ fn cast_this_spell_triggers(
                 continue;
             }
             triggers.push(PendingTrigger {
+                event_counters: None,
                 text: TextChangeMap::IDENTITY,
                 source_version: Some(spell.version),
                 related_objects: None,
@@ -1165,6 +1171,7 @@ fn collect_for_objects(
                         Some(entry),
                     ) {
                         triggers.push(PendingTrigger {
+                            event_counters: None,
                             text: TextChangeMap::IDENTITY,
                             source_version: Some(source.version),
                             related_objects: None,
@@ -1234,6 +1241,7 @@ fn collect_for_objects(
                 ));
                 for _ in 0..count {
                     triggers.push(PendingTrigger {
+                        event_counters: None,
                         text: TextChangeMap::IDENTITY,
                         source_version: Some(source.version),
                         related_objects: None,
@@ -1508,6 +1516,7 @@ fn collect_for_objects(
                                         ),
                                     };
                                 triggers.push(PendingTrigger {
+                                    event_counters: None,
                                     text,
                                     source_version: Some(source.version),
                                     related_objects: None,
@@ -1559,6 +1568,8 @@ fn collect_for_objects(
                         )
                     } * hit;
                     let event_subject = event_subject_for(trigger, &entry.event, permanent, state);
+                    let event_counters =
+                        lane_triggers::counters_just_put(trigger, &entry.event, events);
                     let event_ability = activated_stack_ability(&entry.event);
                     let event_object_identity =
                         event_object.and_then(|id| event_identity_for(trigger, entry, id, state));
@@ -1599,6 +1610,7 @@ fn collect_for_objects(
                                 ),
                             };
                         triggers.push(PendingTrigger {
+                            event_counters: event_counters.clone(),
                             text,
                             source_version: Some(source.version),
                             related_objects: None,
@@ -1731,6 +1743,7 @@ fn collect_for_objects(
                     ) * hit;
                     for _ in 0..times {
                         triggers.push(PendingTrigger {
+                            event_counters: None,
                             text: TextChangeMap::IDENTITY,
                             source_version: Some(departed.version),
                             related_objects: None,
@@ -1819,6 +1832,7 @@ fn collect_for_objects(
                         Some(entry),
                     ) {
                         triggers.push(PendingTrigger {
+                            event_counters: None,
                             text: TextChangeMap::IDENTITY,
                             source_version: Some(source.version),
                             related_objects: None,
@@ -1988,6 +2002,7 @@ fn collect_for_objects(
                                 .and_then(|id| state.event_object_identity(id, entry.seq));
                             for _ in 0..mult {
                                 triggers.push(PendingTrigger {
+                                    event_counters: None,
                                     text: TextChangeMap::IDENTITY,
                                     source_version: Some(source.version),
                                     related_objects: None,
@@ -2046,6 +2061,8 @@ fn collect_for_objects(
                     let event_damage =
                         event_amount_for(trigger, &entry.event, events, state, controller, context);
                     let event_subject = event_subject_for(trigger, &entry.event, permanent, state);
+                    let event_counters =
+                        lane_triggers::counters_just_put(trigger, &entry.event, events);
                     let event_ability = activated_stack_ability(&entry.event);
                     let event_object_identity =
                         event_object.and_then(|id| event_identity_for(trigger, entry, id, state));
@@ -2076,6 +2093,7 @@ fn collect_for_objects(
                         event_found_for(trigger, &entry.event, events, state, controller, context);
                     for _ in 0..times {
                         triggers.push(PendingTrigger {
+                            event_counters: event_counters.clone(),
                             text: TextChangeMap::IDENTITY,
                             source_version: Some(source.version),
                             related_objects: None,

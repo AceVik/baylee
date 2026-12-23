@@ -56,6 +56,7 @@ pub(super) fn arm(
     let timestamp = state.object(res.source).map_or(0, |o| o.timestamp);
     for _ in 0..times {
         state.reflexive.push(PendingTrigger {
+            event_counters: None,
             text: res.text,
             source_version: None,
             related_objects: None,
@@ -280,6 +281,7 @@ pub(super) fn arm_general(
             continue;
         }
         state.reflexive.push(PendingTrigger {
+            event_counters: None,
             text: res.text,
             source_version,
             related_objects: None,

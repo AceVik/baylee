@@ -364,10 +364,18 @@ fn reads_event(effect: &Effect) -> bool {
             subj_reads || trans_reads || if_cant.iter().any(reads_event)
         }
         Effect::PutAllCountersFrom { donor, target } => {
-            matches!(donor, baylee_cards_dsl::CounterDonor::Event) || reads_target(*target)
+            matches!(
+                donor,
+                baylee_cards_dsl::CounterDonor::Event
+                    | baylee_cards_dsl::CounterDonor::JustPut { .. }
+            ) || reads_target(*target)
         }
         Effect::PutAllCountersFromIntoFound { donor } => {
-            matches!(donor, baylee_cards_dsl::CounterDonor::Event)
+            matches!(
+                donor,
+                baylee_cards_dsl::CounterDonor::Event
+                    | baylee_cards_dsl::CounterDonor::JustPut { .. }
+            )
         }
         Effect::ChooseDistinctPowersOnBattlefield {
             chooser,

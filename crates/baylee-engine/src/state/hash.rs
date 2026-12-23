@@ -2309,6 +2309,12 @@ fn hash_acquired_rider(h: &mut Hasher, rider: &crate::object::Rider) {
             h.u8(255);
             h.u16(606);
         }
+        crate::object::Rider::CounterJustPut(kind, n) => {
+            h.u8(255);
+            h.u16(1028);
+            kind.hash(h);
+            h.u16(*n);
+        }
         crate::object::Rider::BattleProtector(player) => {
             h.u8(79);
             player.hash(h);
@@ -3294,6 +3300,12 @@ fn hash_object(h: &mut Hasher, obj: &GameObject) {
             Rider::MiracleTrigger => {
                 h.u8(255);
                 h.u16(606);
+            }
+            Rider::CounterJustPut(kind, n) => {
+                h.u8(255);
+                h.u16(1028);
+                kind.hash(h);
+                h.u16(*n);
             }
             Rider::ExileInsteadOfGraveyard => h.u8(12),
             Rider::Buyback => h.u8(92),

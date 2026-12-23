@@ -102,6 +102,44 @@ fn counters_put_on_a_permanent_say_who_puts_them() {
 }
 
 #[test]
+fn the_counters_just_put_are_put_again() {
+    let on = |source: &str, valid: &str, rest: &str| {
+        format!(
+            "Name:Test Echo\nManaCost:2 W\nTypes:Creature Human\nPT:2/2\n\
+             T:Mode$ CounterPlayerAddedAll | ValidSource$ {source} | ValidObject$ {valid} | \
+             TriggerZones$ Battlefield | Execute$ Again | TriggerDescription$ Test.\n\
+             SVar:Again:DB$ PutCounter | Placer$ TriggeredSource | TriggeredCounterMap$ True | \
+             {rest}\nSVar:X:TriggeredObject$Valid Goblin\nOracle:Test."
+        )
+    };
+    let other = "Creature.inRealZoneBattlefield+Other+nonGoblin";
+    says(
+        &on(
+            "You",
+            other,
+            "Defined$ Self | Optional$ True | ConditionCheckSVar$ X | ConditionSVarCompare$ EQ0",
+        ),
+        &[
+            "Trigger::CountersPut { by: PlayerRel::You,",
+            "condition: Condition::Not(&Condition::ObjectMatches { what: &TargetSpec::EventObject, filter: &",
+            "then: &[Effect::MayDo { effects: &[Effect::PutAllCountersFrom { donor: CounterDonor::JustPut { one_of_each: false }, target: TargetSpec::ThisObject }] }], otherwise: &[]",
+        ],
+    );
+    says(
+        &on(
+            "You",
+            "Card.Self+inRealZoneBattlefield",
+            "CounterMapValues$ 1 | TargetMin$ 0 | TargetMax$ 1 | ValidTgts$ Creature.Other",
+        ),
+        &[
+            "Effect::PutAllCountersFrom { donor: CounterDonor::JustPut { one_of_each: true }, target: TargetSpec::Object(",
+        ],
+    );
+    // The opponent who put them would put these as well.
+    refused(&on("Opponent", other, "Defined$ Self"));
+}
+
+#[test]
 fn damage_dealt_at_once_is_heard_for_each_player_or_for_all_of_them() {
     says(
         &when("DamageDoneOnce | ValidSource$ Goblin.YouCtrl | ValidTarget$ Player"),

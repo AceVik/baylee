@@ -659,6 +659,76 @@ impl Tx<'_> {
         ))
     }
 
+    /// `TriggeredCounterMap$ True` on `PutCounter`: "you may put the same
+    /// number and kind of counters on it", and with `CounterMapValues$ 1`
+    /// "put one of each of those kinds of counters on", of the counters
+    /// [`baylee_cards_dsl::Trigger::CountersPut`] was about.
+    pub(super) fn lane_triggers_just_put(
+        &mut self,
+        p: &mut Params,
+        target: Option<&str>,
+        aimed: bool,
+    ) -> Option<Vec<String>> {
+        if self.trigger_mode.as_deref() != Some("CounterPlayerAddedAll")
+            || self.in_delayed
+            || p.take("TriggeredCounterMap").as_deref() != Some("True")
+        {
+            return self.deny("counters of an event that puts none".to_string());
+        }
+        // The ability's controller puts them, so it has to be the player who
+        // did.
+        if !self.counters_put_by_you
+            || !matches!(p.take("Placer").as_deref(), None | Some("TriggeredSource"))
+        {
+            return self.deny("counters another player puts again".to_string());
+        }
+        let one_of_each = match p.take("CounterMapValues").as_deref() {
+            None => false,
+            Some("1") => true,
+            Some(_) => return None,
+        };
+        let on = match p.take("Defined").as_deref() {
+            Some("Self") if target.is_none() => "TargetSpec::ThisObject".to_string(),
+            None if aimed && target.is_some_and(|t| t.starts_with("TargetSpec::Object(")) => {
+                target?.to_string()
+            }
+            _ => return None,
+        };
+        let mut effect = format!(
+            "Effect::PutAllCountersFrom {{ donor: CounterDonor::JustPut {{ \
+             one_of_each: {one_of_each} }}, target: {on} }}"
+        );
+        match p.take("Optional").as_deref() {
+            None => {}
+            Some("True") => effect = format!("Effect::MayDo {{ effects: &[{effect}] }}"),
+            Some(_) => return None,
+        }
+        // "If it's not a Kree", asked again as the ability resolves (CR
+        // 603.4) and of the creature as it last was where it has left.
+        if let Some(var) = p.take("ConditionCheckSVar") {
+            let valid = self
+                .svars
+                .get(var.trim())?
+                .trim()
+                .strip_prefix("TriggeredObject$Valid ")?
+                .to_string();
+            let expr = self.filter_expr(valid.trim())?;
+            let filter = self.body.filter_static("IT_WAS", &expr);
+            let is = format!(
+                "Condition::ObjectMatches {{ what: &TargetSpec::EventObject, filter: &{filter} }}"
+            );
+            let condition = match p.take("ConditionSVarCompare").as_deref() {
+                Some("EQ0") => format!("Condition::Not(&{is})"),
+                None | Some("GE1") => is,
+                Some(_) => return None,
+            };
+            effect = format!(
+                "Effect::IfCondition {{ condition: {condition}, then: &[{effect}], otherwise: &[] }}"
+            );
+        }
+        Some(vec![effect])
+    }
+
     fn lane_triggers_combat(p: &mut Params) -> Option<&'static str> {
         match p.take("CombatDamage").as_deref() {
             None => Some("None"),

@@ -47,6 +47,7 @@ fn push_soulbond_triggers(
         ));
     for _ in 0..count {
         triggers.push(PendingTrigger {
+            event_counters: None,
             text: TextChangeMap::IDENTITY,
             source_version: Some(source.version),
             related_objects: None,

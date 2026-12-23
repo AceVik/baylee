@@ -22,8 +22,8 @@
 //! about the table and not about the board.
 
 use baylee_cards_dsl::{
-    AbilityDef, Amount, Cost, CostPart, CounterKind, Duration, Effect, Filter, KeywordSet,
-    Modifier, PlayerRel, TargetReq, TargetSpec, Trigger, ZoneRef, ZoneSel,
+    AbilityDef, Amount, Cost, CostPart, CounterDonor, CounterKind, Duration, Effect, Filter,
+    KeywordSet, Modifier, PlayerRel, TargetReq, TargetSpec, Trigger, ZoneRef, ZoneSel,
 };
 use baylee_core::ids::{Defender, ObjectId, PlayerId};
 use baylee_core::types::TypeSet;
@@ -3513,6 +3513,14 @@ impl HeuristicAgent {
                     .sum(),
                 _ => 0,
             },
+            // What was put is not told; most often it is a +1/+1 counter.
+            Effect::PutAllCountersFrom {
+                donor: CounterDonor::JustPut { .. },
+                ..
+            } => subject.map_or(0, |target| {
+                self.counters(view, target, CounterKind::P1P1, 1)
+                    .unwrap_or(0)
+            }),
             Effect::PutAllCountersFrom { .. } => match (subject, origin.object) {
                 (Some(target), Some(src)) => src
                     .counters

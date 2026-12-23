@@ -14,6 +14,7 @@ pub(super) fn trigger(state: &GameState, watch: &DelayedTrigger) -> Option<Pendi
             version,
             subject,
         } => Some(PendingTrigger {
+            event_counters: None,
             source: *source,
             source_version: Some(*source_version),
             controller: watch.controller,
@@ -93,6 +94,7 @@ fn general_trigger(
         (ver, live_power.unwrap_or(old_power))
     });
     Some(PendingTrigger {
+        event_counters: None,
         source: spec.source,
         source_version: Some(spec.source_version),
         controller,

@@ -617,6 +617,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     ) {
         self.trigger_queue
             .push_back(crate::trigger::PendingTrigger {
+                event_counters: None,
                 text,
                 source_version,
                 related_objects: None,

@@ -7043,6 +7043,13 @@ pub enum CounterDonor {
     Source,
     /// The triggering event object (or its LKI if it died or left the battlefield).
     Event,
+    // Lane "triggers", appended to preserve replay identities.
+    /// No object, but the counters the event of [`crate::Trigger::CountersPut`]
+    /// put: "put the same number and kind of counters on this".
+    JustPut {
+        /// "One of each of those kinds" instead of as many.
+        one_of_each: bool,
+    },
 }
 
 /// Subject whose counters are multiplied by [`Effect::MultiplyCounters`].

@@ -299,6 +299,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     .riders
                     .push(crate::object::Rider::EventSubject(subject));
             }
+            if let Some(counters) = &trigger.event_counters {
+                let put = counters.iter();
+                object
+                    .riders
+                    .extend(put.map(|&(kind, n)| crate::object::Rider::CounterJustPut(kind, n)));
+            }
             if let Some(related) = &trigger.related_objects {
                 object.riders.extend(
                     related
@@ -2299,6 +2305,7 @@ fn synthetic_copy_etb_trigger(
     amount: Option<u32>,
 ) -> crate::trigger::PendingTrigger {
     crate::trigger::PendingTrigger {
+        event_counters: None,
         text: crate::text_changes::TextChangeMap::IDENTITY,
         source_version: Some(entrant.version),
         related_objects: None,

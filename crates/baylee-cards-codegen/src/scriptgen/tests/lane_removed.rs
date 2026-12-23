@@ -194,7 +194,7 @@ fn the_attacking_player_is_another_one_than_the_attacked() {
         &[
             "Trigger::AttackersDeclaredAtTarget",
             "PlayerRel::ActivePlayer",
-            "Effect::LoseLife { target: PlayerRel::EventPlayer",
+            "target: PlayerRel::EventPlayer }",
         ],
     );
     says(

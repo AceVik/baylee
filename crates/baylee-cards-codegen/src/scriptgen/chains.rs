@@ -6356,6 +6356,10 @@ impl Tx<'_> {
                 {
                     return Some(fx);
                 }
+                if p.has("TriggeredCounterMap") {
+                    let aimed = targets_here && !targets_a_player;
+                    return self.lane_triggers_just_put(p, target, aimed);
+                }
                 if let Some(monstrosity) = p.take("Monstrosity") {
                     if self.on_a_spell
                         || target.is_some()

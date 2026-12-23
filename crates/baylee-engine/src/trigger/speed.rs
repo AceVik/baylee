@@ -14,6 +14,7 @@ pub(super) fn collect(events: &[JournalEntry], triggers: &mut Vec<PendingTrigger
             continue;
         };
         triggers.push(PendingTrigger {
+            event_counters: None,
             text: TextChangeMap::IDENTITY,
             source_version: None,
             related_objects: None,

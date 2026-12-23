@@ -174,6 +174,7 @@ fn saga_trigger(
     once_per_turn: bool,
 ) -> PendingTrigger {
     PendingTrigger {
+        event_counters: None,
         source: source.id,
         counter_source_version: Some(version),
         related_objects: None,
