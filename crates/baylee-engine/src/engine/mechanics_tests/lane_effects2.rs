@@ -3,11 +3,16 @@
 //! question per target, each offering what still fits.
 
 mod captured;
+mod charms;
+mod exiled;
 mod faced;
 mod first_tap;
+mod harness;
+mod may_draw;
 mod minus_x;
 mod modes;
 mod next_spell;
+mod prepared;
 mod spread;
 
 use super::*;

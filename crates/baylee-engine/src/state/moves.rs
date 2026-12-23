@@ -1027,6 +1027,7 @@ impl GameState {
                             | crate::object::Rider::ClassLevel(_)
                             | crate::object::Rider::Suspected
                             | crate::object::Rider::Solved
+                            | crate::object::Rider::Harnessed
                             | crate::object::Rider::RiotHaste
                             | crate::object::Rider::ExhaustedAbility(_)
                             | crate::object::Rider::OncePerPermanentUsedMask { .. }

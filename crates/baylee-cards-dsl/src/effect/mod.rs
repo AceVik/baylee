@@ -7445,6 +7445,19 @@ pub enum Effect {
         /// Who can't attack.
         players: PlayerRel,
     },
+    // Lane "effects2", 23.12.2026.
+    /// "Harness this" (CR 701.64a): the ability's source, if it is still the
+    /// permanent it was, becomes harnessed until it leaves the battlefield.
+    /// One that is harnessed already stays so and nothing happens.
+    HarnessSource,
+    /// "Each creature you control becomes prepared" (CR 723.3a): every
+    /// permanent that matches, of those that have a prepare spell and are not
+    /// prepared yet.
+    PrepareAll(&'static Filter),
+    /// "You may play those cards": the permission on each card the trigger
+    /// found that is still where it was exiled to. A card exiled face down is
+    /// played as what it is.
+    GrantFoundExilePermission(ExilePermission),
 }
 
 /// What [`Effect::Conjure`] brings into the game.

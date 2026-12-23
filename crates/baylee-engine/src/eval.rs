@@ -1300,6 +1300,10 @@ pub(crate) fn matches_projected_with_choices(
         Filter::ColorInManaCost(color) => {
             mana_symbols_of(obj, baylee_core::color::ColorSet::from_slice(&[*color])) > 0
         }
+        Filter::PreparedSpell => obj
+            .riders
+            .iter()
+            .any(|rider| matches!(rider, crate::object::Rider::PrepareSpellFace(_))),
         Filter::XInManaCost => chars.mana_cost.has_variable(),
         Filter::LoyaltyAbility => stack_filters::is_loyalty_ability(state, obj),
         // Off the spell's own payment (CR 601.2h), which it gives up at its

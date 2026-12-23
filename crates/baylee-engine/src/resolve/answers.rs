@@ -686,7 +686,9 @@ pub(super) fn resume_cast_question(
 #[must_use]
 pub fn resume_yes_no(state: &mut GameState, res: &mut Resolution, answer: bool) -> Flow {
     subjects::begin_resume(state, res);
-    let flow = resume_yes_no_inner(state, res, answer);
+    let flow = super::lane_effects2::answered(state, res, |state, res| {
+        resume_yes_no_inner(state, res, answer)
+    });
     subjects::flush(state, res);
     flow
 }
@@ -1429,7 +1431,9 @@ pub fn resume_arranged(
     piles: &[Vec<ObjectId>],
 ) -> Flow {
     subjects::begin_resume(state, res);
-    let flow = resume_arranged_inner(state, res, piles);
+    let flow = super::lane_effects2::answered(state, res, |state, res| {
+        resume_arranged_inner(state, res, piles)
+    });
     subjects::flush(state, res);
     flow
 }

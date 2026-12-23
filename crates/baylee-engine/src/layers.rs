@@ -1090,6 +1090,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::CmcAtLeast(_)
         | Filter::ManaCostIs(_)
         | Filter::XInManaCost
+        | Filter::PreparedSpell
         | Filter::LoyaltyAbility
         | Filter::InZone(_)
         | Filter::Kicked

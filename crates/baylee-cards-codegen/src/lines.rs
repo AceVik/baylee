@@ -790,6 +790,7 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         | T::DieRolledInRange { .. }
         | T::DieRolledHighestNatural { .. } => &["roll"],
         T::Exerted(_) => &["exert"],
+        T::ExiledFromLibraryBy { .. } => &["exile"],
         T::ChangesZoneAll { .. } => &["one or more", "enter", "leave", "die", "put into"],
         T::Sacrificed { .. } => &["sacrifice"],
         T::PlayerAttacked(_) => &["is attacked", "attack"],
@@ -1133,6 +1134,8 @@ fn effect_words(effect: &Effect) -> &'static [&'static str] {
         Effect::TimeTravel => &["time travel"],
         Effect::Conjure(_) => &["conjure"],
         Effect::BecomeDayOrNight(_) => &["becomes day", "becomes night"],
+        Effect::PrepareAll(_) => &["prepared"],
+        Effect::HarnessSource => &["harness"],
         Effect::BecomeUnprepared { .. } => &["unprepared"],
         Effect::EndTheTurn => &["end the turn"],
         Effect::EndCombatPhase => &["end the combat phase"],

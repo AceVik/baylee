@@ -238,6 +238,18 @@ pub(super) fn event_found_for(
     if let Trigger::DamageAtOnce { .. } = trigger {
         return super::lane_triggers::found(trigger, event, batch, state, you, context);
     }
+    if let Trigger::ExiledFromLibraryBy { by, whose } = trigger {
+        return super::lane_effects2::exiled_from_library(
+            event,
+            batch,
+            state,
+            you,
+            context.source,
+            *by,
+            *whose,
+        )
+        .map(std::sync::Arc::new);
+    }
     let Trigger::AttackersDeclaredAtTarget {
         attackers,
         attacked,

@@ -437,6 +437,9 @@ pub enum AskNeeds {
     CardsInHand(u8),
     /// "May search their library": being able to search it.
     Search,
+    /// "May draw [some] cards": nobody who can't draw a card now chooses to
+    /// (CR 121.3).
+    Draw,
 }
 
 /// Who shuffles after [`super::Effect::PlayersSearch`].

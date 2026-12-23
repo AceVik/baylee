@@ -327,7 +327,7 @@ pub(super) const fn changes_zone_all_looks_back(
             ))
 }
 
-const fn breaks_zone_run(event: &GameEvent) -> bool {
+pub(super) const fn breaks_zone_run(event: &GameEvent) -> bool {
     matches!(
         event,
         GameEvent::CardsDrawn { .. }

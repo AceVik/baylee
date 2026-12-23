@@ -357,6 +357,7 @@ fn condition_refers_to_subject(condition: &baylee_cards_dsl::Condition) -> bool 
         | C::ClassLevelAtLeast(_)
         | C::IsSuspected
         | C::IsSolved
+        | C::IsHarnessed
         | C::ChosenMode(_)
         | C::SoulbondSelfCanPair
         | C::SoulbondEventCanPair => true,

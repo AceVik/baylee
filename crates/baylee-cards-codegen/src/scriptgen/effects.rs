@@ -331,7 +331,7 @@ impl Tx<'_> {
             return self.deny("an attacking token with unsupported entry modifiers".to_string());
         }
         if owner != "PlayerRel::You" && tapped && !attacking && !haste {
-            return self.lane_effects2_tapped_tokens(p, &owner);
+            return self.lane_effects2_tapped_tokens(p, owner);
         }
         if owner != "PlayerRel::You" && (tapped || attacking || haste) {
             return self
@@ -12841,9 +12841,15 @@ impl Tx<'_> {
             {
                 "Effect::BecomeTargetPrepared"
             }
+            ("Prepared", false, Some(all)) if all.starts_with("Valid ") && !optional => {
+                let which = self.filter_expr(all.strip_prefix("Valid ")?)?;
+                let which = self.body.filter_static("PREPARED", &which);
+                return Some(vec![format!("Effect::PrepareAll(&{which})")]);
+            }
             ("Prepared", false, None | Some("Self")) => "Effect::BecomePrepared",
             ("Saddled", false, None | Some("Self")) => "Effect::BecomeSaddled",
             ("Solved", false, None | Some("Self")) => "Effect::SolveSource",
+            ("Harnessed", false, None | Some("Self")) => "Effect::HarnessSource",
             _ => return None,
         };
         Some(vec![if optional {

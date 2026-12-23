@@ -3464,6 +3464,13 @@ Filters, conditions, modifiers and durations:
   (Captain America, Living Legend). Each permanent is counted for itself,
   whoever taps it and whether or not the trigger's source was there; one
   that left and came back is a new object (CR 400.7) and starts again.
+- **`Trigger::ExiledFromLibraryBy { by, whose }`** is "whenever a spell or
+  ability `by` controls causes one or more cards to be exiled from `whose`
+  library": once for each player whose cards were exiled together, with exactly
+  those cards found. A cost is nothing an ability causes as it
+  resolves. "You may play those cards" is
+  **`Effect::GrantFoundExilePermission(permission)`**, on each of them that is
+  still the same object in exile (The Madcap Jester).
 - **`Effect::ToggleTapTarget`** taps each untapped target and untaps each
   tapped one. "Tap or untap target permanent" is `MayDo { effects:
   &[Effect::ToggleTapTarget] }` (Twiddle), with or without a printed "may":
@@ -4357,8 +4364,10 @@ zone. The latter excludes the five basic land types, not the Basic supertype.
 the entering and leaving sets are captured before either changes.
 
 `Effect::BecomeTargetPrepared` prepares the selected permanent only if it has
-a prepare spell. `BecomePrepared` applies the same rule to the source. Neither
-adds another prepared designation to an already prepared permanent.
+a prepare spell. `BecomePrepared` applies the same rule to the source, and
+`PrepareAll(filter)` to every permanent the filter matches ("each creature you
+control becomes prepared", Codie, Ravenous Codex). None of them adds another
+prepared designation to an already prepared permanent.
 
 `AbilityDef::Prepared { card, face }` points at the exact prepare-spell face.
 It can reference a separate spell definition or an inset face of the same card;
@@ -4877,7 +4886,11 @@ The verbs that go with it:
   `RememberedOpponent` (those of them who are your opponents) or
   `UnrememberedPlayer` (everybody else, also those who were not asked). A
   player who cannot do it is not asked: `AskNeeds::CardsInHand(1)` for "may
-  discard a card", `AskNeeds::Search` for "may search their library".
+  discard a card", `AskNeeds::Search` for "may search their library",
+  `AskNeeds::Draw` for "may draw four cards" (nobody who can't draw a card
+  now chooses to, CR 121.3). "If they do, … If they don't, …" about one target
+  is an `IfCondition` on `Amount::Players(PlayerRel::RememberedPlayer)`
+  (Kuroki, Thief of Talents).
 - `Effect::CantAttackYouNextTurn { players }` — "can't attack you during
   their next turn": one restriction for each player named. It waits
   (`Duration::DuringAffectedPlayersNextTurn`) until that player's next turn
@@ -5054,6 +5067,9 @@ Filters:
   its owner's control, a land tapped.
 - `Filter::Prepared` — is prepared (CR 723.3a). The client and the house AI read
   it off the prepared spell a view shows.
+- `Filter::PreparedSpell` — the copy of a prepare spell that was cast because its
+  permanent was prepared (CR 723.3c), for "whenever you cast a prepared spell";
+  the same card cast from a hand is none.
 - `Filter::NthMatchingSpellThisTurn(n, filter)` — the `n`th spell matching
   `filter` its caster cast this turn, "your fourth noncreature spell each turn";
   the spell itself must match `filter` too, which the reader writes beside it.
@@ -6712,6 +6728,7 @@ Each triggers once per keyword instance (`layers::keyword_instances`):
 ## Wave 30 — Cases, Eerie, Surveil Triggers & Ingest
 
 - `Filter::Solved`, `Condition::IsSolved`, `Effect::SolveSource`: Murders at Karlov Manor Case solved designation (`CR 720.3a`–`CR 720.3c`).
+- `Effect::HarnessSource`, `Condition::IsHarnessed` (`CR 701.64`, `CR 702.186b`): "Harness [this]" marks the permanent for as long as it is this object; a copy of it is not harnessed. Its ∞ ability is a triggered ability with `Condition::TriggerOnly(&Condition::IsHarnessed)`: the permanent has it only while harnessed, and nothing asks again as it resolves (*The Mind Stone*).
 - `Trigger::RoomFullyUnlocked { who }`: Duskmourn Eerie / Room full-unlock trigger (`CR 709.5i`, `CR 207.2c`).
 - `Trigger::Surveilled { who, first_this_turn }`: fires after `who` completes surveilling one or more cards (`CR 701.25a–d`), binding `Amount::EventAmount` to the surveilled count.
 - `KeywordSet::INGEST`: Battle for Zendikar ingest keyword (`CR 702.115`).
