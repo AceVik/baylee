@@ -4,6 +4,7 @@ use super::{EntityZone4, aligned_card, pack_object_id, visible};
 use baylee_cards::dsl::{
     AbilityDef, Amount, CounterKind, Effect, Filter, KeywordSet, Trigger, TriggerZone,
 };
+use baylee_core::ids::CardIndex;
 use baylee_core::types::{SubtypeSet, TypeSet};
 use baylee_engine::choice::{Pending, PlayerAction};
 use baylee_train::card_revision::card;
@@ -82,21 +83,26 @@ fn counts_keep_known_misses_separate_from_unknowns_and_missing_rows() {
 }
 
 fn creature_types(held: &HandObject) -> Option<SubtypeSet> {
-    let def = card(held.card.index)?;
+    let (types, subtypes) = printed_creature(held.card.index)?;
+    (held.card.face == 0 && held.types == types).then_some(subtypes)
+}
+
+fn printed_creature(index: CardIndex) -> Option<(TypeSet, SubtypeSet)> {
+    let def = card(index)?;
     let [face] = def.faces else { return None };
     if !def.is_fully_read()
-        || held.card.face != 0
         || !face.types.contains(TypeSet::CREATURE)
-        || held.types != face.types
         || face.disguise.is_some()
         || face.prototype.is_some()
     {
         return None;
     }
-    if def.keywords_for_face(0).contains(KeywordSet::CHANGELING) {
-        return Some(SubtypeSet::ALL_CREATURE);
-    }
-    Some(SubtypeSet::from_slice(face.subtypes).intersection(SubtypeSet::ALL_CREATURE))
+    let subtypes = if def.keywords_for_face(0).contains(KeywordSet::CHANGELING) {
+        SubtypeSet::ALL_CREATURE
+    } else {
+        SubtypeSet::from_slice(face.subtypes).intersection(SubtypeSet::ALL_CREATURE)
+    };
+    Some((face.types, subtypes))
 }
 
 // Never infer a stack value from mana paid or from an unresolved X.
@@ -105,7 +111,7 @@ fn fixed_mana_value(held: &HandObject) -> Option<u32> {
     (held.card.face == 0 && types == held.types && mana == held.mana_value).then_some(mana)
 }
 
-fn printed_cost(index: baylee_core::ids::CardIndex) -> Option<(TypeSet, u32)> {
+fn printed_cost(index: CardIndex) -> Option<(TypeSet, u32)> {
     let def = card(index)?;
     let [face] = def.faces else { return None };
     (def.is_fully_read()

@@ -1598,8 +1598,16 @@ without drawing cards, simulating turns or consulting outcomes.
 
 ```bash
 cargo test --locked -p baylee-train --features deck-lab --bin deck_lab -- \
-  training_mana_support --ignored --nocapture
+  training_mana_support training_entry_support --ignored --nocapture
 ```
+
+The second check measures shared creature types and printed entry
+triggers separately. Reserve one copy of the source and count a contrast
+only when one other creature matches and another misses against that
+same source. The shared-type report includes spare copies of the source
+and also counts lists with a match between distinct card identities.
+It uses the same printed creature types as the hand probe, including
+changeling. No validation or test decks enter either count.
 
 The separate artifact probe covers pure artifacts with fixed mana costs.
 Its counts stay outside the creature totals. In the frozen E11 test,
