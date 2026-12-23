@@ -32,8 +32,6 @@ never a reason to edit a card by hand.
 - **Foreshadow** stays played in part: naming the right half of a split card ("Ice" for Fire // Ice) does not match, because the object keeps its left half's name off the stack (CR 709.4a gives it both). `Filter::NamedBySource` has the gap for every card that uses it (Predict, Cabal Therapy and others already in the pool); `resolve/names.rs` (`matches_name`) already compares Rooms by both names.
 - All 12 previously listed pure-paper engine-gap cards (`Comet Storm`, `Strength of the Tajuru`, `Zethi, Arcane Blademaster`, `Kolaghan's Command`, `Silumgar's Command`, `Behold the Beyond`, `Keldon Warcaller`, `Mind Unbound`, `Cruel Sadist`, `Geistflame Reservoir`, `Ayula, Queen Among Bears`, `Hourglass of the Lost`) are now resolved and promoted to `Coverage::Implemented` via `TargetReq::count_is_times_kicked`, `Effect::ExileTargetsWithCounters`, `counters::KICK`, non-mana/targeted `RemoveCounterSelfX` (CR 601.2b–c), `#166` lore-counter AI regressions, and full behavioral card tests.
 - Found by the reviews of 22.12.2026. These cards read in full and do not play as printed yet:
-  - "Each creature deals damage" is one damage event per dealer inside `ForEachMatching` instead of one for all: Moonlight Hunt, Case of the Gateway Express, Bartz and Boko, The Bears of Littjara.
-  - Damage to a player or creature and to others at once is dealt as two events: Chandra's Flame Wave, Chandra, Bold Pyromancer, Chandra, Flame's Fury.
   - `AltCostPaid` is true after any alternative cost, not only after the one the card names: Rix Maadi Reveler (spectacle).
   - Last known information is missing: Denry Klin, Editor in Chief (its counters), Breathkeeper Seraph (its pair).
   - Several mana replacements on one tap apply in list order, where the controller chooses (CR 616.1): Reality Twist, Naked Singularity.
@@ -48,6 +46,7 @@ never a reason to edit a card by hand.
   - Myrkul, Lord of Bones keeps the subtypes of types its copy no longer has. Decaying Soil's granted trigger sees the creature that switched it on (the stub says so, so a full run leaves it alone). Wildfire Howl's gift deals its damage as two events. Inferno Hellion's intervening "if" also asks that it is still on the battlefield. A "when you do" inside Shaun & Rebecca, Agents' mana ability never triggers. Worlds Within Worlds also counts what came back while it exiled.
   - The client can't preview the targets of Reciprocate: no view says which creature dealt damage to you this turn.
 - Found by the reviews of the third bundle of 23.12.2026: the cards under "Third bundle" in `data/held-back.tsv`, each with its cause.
+- Found by the reviews of the fourth bundle of 23.12.2026: the cards under "Fourth bundle" in `data/held-back.tsv`, each with its cause.
 
 ## Identity clashes
 

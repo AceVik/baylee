@@ -52,13 +52,6 @@ a26288bc-3bb2-483d-80a1-fb99961be971	A-Mightstone's Animation	identity-clash: Al
 c428cbe2-17fd-4bd2-9810-de2561519f14	Hydra Trainer	engine-gap: the reader puts optional exert on a resolving attack trigger. Exert is chosen as an attack cost before the linked targeted trigger is stacked (CR 508.1g, 607.2h, 701.43d)
 9216c2e5-4cfe-4945-b45f-20a1e0d308a0	Durkwood Tracker	engine-gap: no resolution condition asks whether the source is still the same permanent on the battlefield; SourceInZone ignores its version and ObjectMatches reads its last known information (CR 400.7, 608.2h)
 06607cba-76ba-4145-a5b5-24d3428142ac	Rhuk, Hexgold Nabber	engine-gap: Filter::Equipped reads live attachments only, so an equipped creature that died no longer matches Trigger::Dies (CR 603.10a)
-9f84fc91-8647-4cc8-9b57-d23a83f85ab1	Chandra's Flame Wave	engine-gap: "that player and each creature they control" is dealt as two damage events instead of one
-1cdba3c1-19e1-43c3-a0d8-5fb2b88060d8	Chandra, Bold Pyromancer	engine-gap: "that player and each creature and planeswalker they control" is dealt as two damage events instead of one
-408966d2-08c0-4531-a3b4-e666840ee95c	Chandra, Flame's Fury	engine-gap: damage to a creature and its controller, and to a player and each creature they control, is dealt as two damage events instead of one
-f38a6cb4-79dd-4c12-9896-8c6655e275f8	Moonlight Hunt	engine-gap: "each creature deals damage" inside ForEachMatching is one damage event per dealer instead of one for all
-42a9aeac-5b9c-4675-8c96-7c8ce7e9098c	Case of the Gateway Express	engine-gap: "each creature you control deals 1 damage" inside ForEachMatching is one damage event per dealer instead of one for all
-2d995c47-e548-4fc4-9182-fef46af20ca5	Bartz and Boko	engine-gap: "each other Bird deals damage" inside ForEachMatching is one damage event per dealer instead of one for all
-697f3fd9-1577-4f69-bdf8-db1f673d3505	The Bears of Littjara	engine-gap: "each deals damage" inside ForEachMatching is one damage event per dealer instead of one for all
 2c6f9fdb-ee27-4cd8-9d4d-1ea8b2830f73	Reality Twist	engine-gap: several mana replacements on one tap apply in list order, and the land's controller has to choose the order (CR 616.1)
 fb5ec55d-4a35-432a-be6e-c295f1b2e603	Naked Singularity	engine-gap: several mana replacements on one tap apply in list order, and the land's controller has to choose the order (CR 616.1)
 a41e632f-9d36-44d2-b1dd-e17df0d2486e	Breathkeeper Seraph	engine-gap: PairedWithSource asks the live pairing, which is gone once either creature left, so the partner's dies trigger is missing (CR 603.10a)
@@ -139,3 +132,4 @@ c7a50ece-4fe4-4e54-9319-b92a4144445d	Vampiric Embrace	reader-gap: the Aura's own
 9f84fc91-8647-4cc8-9b57-d23a83f85ab1	Chandra's Flame Wave	reader-gap: "search your library and/or graveyard" is no "you may", and the reader asks
 5b8b1f03-9e2e-40f2-97e0-c9fb8d780d56	Wave of Vitriol	reader-gap: each land's search shuffles by itself, and the printed text shuffles once after all of them
 e4f4c41b-2533-497f-96bb-7083ef597268	Kinzu of the Bleak Coven	reader-gap: the token copies the card in exile and not the creature as it died
+42a9aeac-5b9c-4675-8c96-7c8ce7e9098c	Case of the Gateway Express	engine-gap: "three or more creatures attacked this turn" counts its controller's attackers and not a teammate's
