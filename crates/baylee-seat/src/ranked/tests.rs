@@ -444,3 +444,24 @@ fn the_carousel_asks_first_in_the_format_with_the_fewest_matches() {
         [Format::Commander, Format::Standard]
     );
 }
+
+/// An account named by its handle keeps its runner when it takes another
+/// name: the id found first is kept. Another handle is another account.
+#[tokio::test]
+async fn a_renamed_account_is_still_found() {
+    let dir = Scratch::new();
+    let kept = dir.0.join("account.json");
+    // A closed port: nobody can be asked.
+    let endpoint = baylee_account::Endpoint::development("http://127.0.0.1:9").unwrap();
+    let id = uuid::Uuid::now_v7();
+    let line = serde_json::to_vec(&("KI-Alt#00ab", id)).unwrap();
+    std::fs::write(&kept, line).unwrap();
+    assert_eq!(
+        resolve(&endpoint, "KI-Alt#00ab", Some(&kept))
+            .await
+            .unwrap(),
+        *id.as_bytes()
+    );
+    assert!(resolve(&endpoint, "Neu#00ac", Some(&kept)).await.is_err());
+    assert!(resolve(&endpoint, "KI-Alt#00ab", None).await.is_err());
+}

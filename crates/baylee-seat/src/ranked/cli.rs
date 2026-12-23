@@ -29,7 +29,9 @@ pub struct RankedArgs {
     #[arg(long, default_value = "live")]
     pub central: String,
     /// The AI account: its id, or its whole public handle with the tag
-    /// (`KI-Haus-Expert#00ab`). The runner token must list it.
+    /// (`KI-Haus-Expert#00ab`). The runner token must list it. A handle is
+    /// looked up once and its id kept beneath --state, so an AI that takes
+    /// another name later is still found.
     #[arg(long)]
     pub account: String,
     /// A file whose first line is the AI runner token (`bat_…`), readable
@@ -199,7 +201,8 @@ pub async fn play(
         ),
         (None, None) => bail!("--token-file or --token-key says where the runner token is"),
     };
-    let account = super::resolve(&endpoint, &args.account).await?;
+    let kept = args.beneath(None, "account.json");
+    let account = super::resolve(&endpoint, &args.account, kept.as_deref()).await?;
     let player = Player::open(endpoint, account, token).await?;
     say!(
         "playing {} ({}) with {}",
