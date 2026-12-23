@@ -757,6 +757,8 @@ pub mod knight_of_wundagore;
 pub mod kree_commandos;
 #[path = "msh/kree_sentinel.rs"]
 pub mod kree_sentinel;
+#[path = "msc/lady_loki_agent_of_chaos.rs"]
+pub mod lady_loki_agent_of_chaos;
 #[path = "msc/lady_spider_maybelle_reilly.rs"]
 pub mod lady_spider_maybelle_reilly;
 #[path = "sos/landscape_painter.rs"]
@@ -911,6 +913,8 @@ pub mod namor_scourge_of_the_seas;
 pub mod namora_the_sea_queen;
 #[path = "msc/negative_zone_portal.rs"]
 pub mod negative_zone_portal;
+#[path = "msh/nick_fury_agent_of_s_h_i_e_l_d.rs"]
+pub mod nick_fury_agent_of_s_h_i_e_l_d;
 #[path = "msc/nick_fury_spymaster.rs"]
 pub mod nick_fury_spymaster;
 #[path = "msc/nico_minoru_runaway.rs"]
@@ -1495,6 +1499,8 @@ pub mod voltaic_whip;
 pub mod voracious_brood;
 #[path = "msc/w_kabi_shield_of_the_nation.rs"]
 pub mod w_kabi_shield_of_the_nation;
+#[path = "msc/wakanda_forever.rs"]
+pub mod wakanda_forever;
 #[path = "msh/wakandan_drone_flock.rs"]
 pub mod wakandan_drone_flock;
 #[path = "msh/wakandan_royal_guard.rs"]

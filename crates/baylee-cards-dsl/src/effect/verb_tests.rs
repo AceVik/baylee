@@ -1601,3 +1601,23 @@ fn choices_and_players_effect_bodies_are_visited() {
     assert_eq!(seen, 5 + 12);
     assert_eq!(visited_secret_branches, 12);
 }
+
+#[test]
+fn face_down_and_face_up_pile_branches_are_visited() {
+    static EFFECTS: &[Effect] = &[Effect::SeparateFaceDownAndFaceUp {
+        separator: crate::PlayerRel::You,
+        pile_chooser: crate::PlayerRel::Opponent,
+        library: crate::PlayerRel::You,
+        count: Amount::Fixed(4),
+        chosen_pile: &[Effect::draw(1)],
+        unchosen_pile: &[Effect::gain_life(3)],
+    }];
+    let mut seen = 0;
+    let (mut drew, mut gained) = (false, false);
+    Effect::walk(EFFECTS, &mut seen, &mut |effect| {
+        drew |= matches!(effect, Effect::DrawCards { .. });
+        gained |= matches!(effect, Effect::GainLife { .. });
+    });
+    assert_eq!(seen, 3);
+    assert!(drew && gained);
+}

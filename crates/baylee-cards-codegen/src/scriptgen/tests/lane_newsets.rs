@@ -31,8 +31,7 @@ fn cards_looked_at_go_into_a_face_down_and_a_face_up_pile() {
         ],
     );
     let theirs = format!(
-        "{} | NoPeek$ True\nSVar:Heaps:DB$ TwoPiles | ValidTgts$ Opponent | Separator$ Targeted | Chooser$ You | DefinedCards$ Remembered | {PILES}",
-        look
+        "{look} | NoPeek$ True\nSVar:Heaps:DB$ TwoPiles | ValidTgts$ Opponent | Separator$ Targeted | Chooser$ You | DefinedCards$ Remembered | {PILES}"
     );
     holds(
         &sorcery(&theirs),

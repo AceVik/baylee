@@ -287,6 +287,8 @@ pub mod ravening_warg;
 pub mod reverent_howl;
 #[path = "hob/rhovanion_rampager.rs"]
 pub mod rhovanion_rampager;
+#[path = "hob/riddles_in_the_dark.rs"]
+pub mod riddles_in_the_dark;
 #[path = "hob/roads_go_ever_ever_on.rs"]
 pub mod roads_go_ever_ever_on;
 #[path = "hob/roll_roll_roll_roll.rs"]

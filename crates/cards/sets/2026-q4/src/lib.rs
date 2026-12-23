@@ -547,6 +547,8 @@ pub mod interstellar_effigy;
 pub mod isolinear_processor;
 #[path = "mbc/istvan_butcher_of_eln.rs"]
 pub mod istvan_butcher_of_eln;
+#[path = "mbc/itazura_lingering_wick.rs"]
+pub mod itazura_lingering_wick;
 #[path = "mbc/jabs_mistress_of_mockery.rs"]
 pub mod jabs_mistress_of_mockery;
 #[path = "trk/jadzia_dax_living_legacy.rs"]
@@ -687,6 +689,8 @@ pub mod marooned;
 pub mod marwyn_the_clearcutter;
 #[path = "fra/marwyn_the_preserver.rs"]
 pub mod marwyn_the_preserver;
+#[path = "mbc/matoc_lavamancer.rs"]
+pub mod matoc_lavamancer;
 #[path = "trc/maturation_chamber.rs"]
 pub mod maturation_chamber;
 #[path = "trc/mc_coy_not_a_bricklayer.rs"]
@@ -1105,6 +1109,8 @@ pub mod the_theorist_jace_beleren;
 pub mod the_traveler;
 #[path = "trk/the_unicomplex.rs"]
 pub mod the_unicomplex;
+#[path = "mbc/the_weaver_king.rs"]
+pub mod the_weaver_king;
 #[path = "fra/theoretical_necromancer.rs"]
 pub mod theoretical_necromancer;
 #[path = "fra/theorist_s_proxy.rs"]

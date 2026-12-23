@@ -125,6 +125,8 @@ pub mod aspect_of_lamprey;
 pub mod aspect_of_manticore;
 #[path = "thb/athreos_shroud_veiled.rs"]
 pub mod athreos_shroud_veiled;
+#[path = "pthb/atris_oracle_of_half_truths.rs"]
+pub mod atris_oracle_of_half_truths;
 #[path = "m21/aven_gagglemaster.rs"]
 pub mod aven_gagglemaster;
 #[path = "c20/avenging_huntbonder.rs"]
