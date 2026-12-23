@@ -379,26 +379,10 @@ pub fn show_the_temptation(
                 continue;
             };
             let ink = piece.ink(pose, *sign);
-            // Every node of the interface has a ground and an edge, also the
-            // ones that are pictures: each piece is inked where it is drawn.
-            match piece {
-                Piece::Spark(number) => {
-                    at.translation = drift(*number, pose, big);
-                    if let Some(mut ground) = ground {
-                        ground.0 = ink;
-                    }
-                }
-                Piece::Circle => {
-                    if let Some(mut edge) = edge {
-                        *edge = BorderColor::all(ink);
-                    }
-                }
-                Piece::Band | Piece::Old(_) | Piece::New(_) => {
-                    if let Some(mut image) = image {
-                        image.color = ink;
-                    }
-                }
+            if let Piece::Spark(number) = piece {
+                at.translation = drift(*number, pose, big);
             }
+            piece.draw(ink, image, ground, edge);
         }
     }
     for sign in signs.signs() {
@@ -525,6 +509,34 @@ fn drift(number: usize, pose: Pose, big: f32) -> Val2 {
 }
 
 impl Piece {
+    /// Inks it where it is drawn. Every node of the interface has a ground
+    /// and an edge, also the ones that are pictures.
+    fn draw(
+        self,
+        ink: Color,
+        image: Option<Mut<ImageNode>>,
+        ground: Option<Mut<BackgroundColor>>,
+        edge: Option<Mut<BorderColor>>,
+    ) {
+        match self {
+            Self::Spark(_) => {
+                if let Some(mut ground) = ground {
+                    ground.0 = ink;
+                }
+            }
+            Self::Circle => {
+                if let Some(mut edge) = edge {
+                    *edge = BorderColor::all(ink);
+                }
+            }
+            Self::Band | Self::Old(_) | Self::New(_) => {
+                if let Some(mut image) = image {
+                    image.color = ink;
+                }
+            }
+        }
+    }
+
     /// Its colour now.
     fn ink(self, pose: Pose, sign: Sign) -> Color {
         let [old, new] = sign.levels.map(ringsign::stage);

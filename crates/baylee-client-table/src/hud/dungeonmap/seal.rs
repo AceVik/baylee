@@ -26,7 +26,7 @@ const SIZE: f32 = 64.0;
 const SMALL: f32 = 48.0;
 /// The wax, the lines pressed into it and the light round it.
 const WAX: Color = Color::srgb(0.59, 0.12, 0.09);
-const LINE: Color = Color::srgb(1.0, 0.86, 0.6);
+const LINE: Color = Color::srgb(1.0, 0.76, 0.38);
 const LIGHT: Color = Color::srgba(1.0, 0.69, 0.29, 0.6);
 
 /// A completed dungeon's seal, by its age.

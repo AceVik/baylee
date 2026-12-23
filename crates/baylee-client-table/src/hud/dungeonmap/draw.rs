@@ -965,13 +965,16 @@ impl Pen<'_, '_, '_> {
     }
 
     /// The button that enters what is chosen. Its place is kept while nothing
-    /// is, so the answers beside it stand still.
+    /// is, so the answers beside it stand still. A finger's is no wider for a
+    /// long name, which then takes two lines.
     fn enter(&mut self, row: Entity) {
         let reading = self.reading;
+        let wide = px(self.u(if reading.paper.small { 190.0 } else { 220.0 }));
         let place = self.put(
             row,
             Node {
-                min_width: px(self.u(if reading.paper.small { 190.0 } else { 220.0 })),
+                min_width: wide,
+                max_width: if reading.finger { wide } else { Val::Auto },
                 flex_shrink: 0.0,
                 justify_content: JustifyContent::FlexEnd,
                 ..default()
@@ -987,6 +990,12 @@ impl Pen<'_, '_, '_> {
             Weight::Candle,
             reading.enter_cap.as_deref(),
         );
+        if reading.finger {
+            self.commands
+                .entity(button)
+                .entry::<Node>()
+                .and_modify(|mut node| node.max_width = percent(100));
+        }
         self.commands.entity(button).insert((
             PromptButton {
                 action: PromptAction::Confirm,
