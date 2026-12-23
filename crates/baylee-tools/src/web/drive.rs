@@ -160,6 +160,7 @@ impl Drive {
                 let seconds: f64 = rest.parse()?;
                 Ok(serde_json::to_string(&self.cost(seconds)?)?)
             }
+            "profile" => self.profile(rest),
             "log" => Ok(self.browser.log(&self.tab)),
             "complaints" => Ok(self.browser.complaints(&self.tab).join("\n")),
             "files" => Ok(format!(
@@ -170,6 +171,29 @@ impl Drive {
             )),
             _ => bail!("no such order"),
         }
+    }
+
+    /// `profile seconds [order]`: samples the main thread for so long, from
+    /// just before `order` is obeyed.
+    fn profile(&mut self, rest: &str) -> Result<String> {
+        let (seconds, order) = rest.split_once(' ').unwrap_or((rest, ""));
+        let seconds: f64 = seconds.parse()?;
+        let tab = Some(&self.tab);
+        self.browser.call(tab, "Profiler.enable", &json!({}))?;
+        let often = json!({"interval": 500});
+        self.browser
+            .call(tab, "Profiler.setSamplingInterval", &often)?;
+        self.browser.call(tab, "Profiler.start", &json!({}))?;
+        let said = if order.is_empty() {
+            String::new()
+        } else {
+            self.order(order)?
+        };
+        std::thread::sleep(Duration::from_secs_f64(seconds));
+        let answer = self
+            .browser
+            .call(Some(&self.tab), "Profiler.stop", &json!({}))?;
+        Ok(said + &super::profile::read(&answer["profile"])?)
     }
 
     pub(super) fn drawn(&mut self, patience: Duration) -> Result<String> {

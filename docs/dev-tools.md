@@ -110,6 +110,9 @@ it and for measuring it: `go`, `drawn`, `click x y`, `drag`, `wheel`, `key`,
 `watch SECONDS` says what the pictures drawn meanwhile cost: how many a second
 beside the display's own refreshes, the time between them, the main thread's and
 the GPU's time for each (median, 95th, 99th percentile, most) and the long tasks.
+`profile SECONDS [ORDER]` samples the main thread, from just before `ORDER` is
+obeyed, and says what each function cost and what the longest stretches of work
+were made of; a build has names when `wasm-opt` is given `-g`.
 Requests outside `/play/` go to the gateway, which has to be on this machine.
 `--scale 2` is a display of two pixels to each logical one.
 
