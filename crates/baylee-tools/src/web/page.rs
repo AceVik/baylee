@@ -23,6 +23,9 @@ struct Seen {
     bytes: u64,
     /// How often the game itself was asked for.
     games: usize,
+    /// How many films went out, and whether they go out with one byte changed.
+    films: usize,
+    forged: bool,
     missing: BTreeSet<String>,
     signed_in: Vec<Value>,
     cookies: usize,
@@ -127,6 +130,18 @@ impl Server {
     /// How many bytes they came to as they were sent.
     pub(super) fn bytes(&self) -> u64 {
         self.seen(|seen| seen.bytes)
+    }
+
+    /// From now on every film has one byte changed, or none any more.
+    pub(super) fn forges_films(&self, forged: bool) {
+        let mut seen = self.site.seen.lock().expect("nothing panics holding it");
+        seen.forged = forged;
+        seen.films = 0;
+    }
+
+    /// How many films the page was sent since then.
+    pub(super) fn films(&self) -> usize {
+        self.seen(|seen| seen.films)
     }
 
     /// How often the game's WebAssembly was fetched.
@@ -248,8 +263,14 @@ impl Site {
                 ))
             });
         let (from, headers) = packed.unwrap_or_else(|| (found.clone(), self.headers.clone()));
-        let body = std::fs::read(from)?;
+        let mut body = std::fs::read(from)?;
+        let film = rest.contains("/loops/");
         let mut seen = self.seen.lock().expect("nothing panics holding it");
+        if film && seen.forged {
+            // Among the pictures: the container's head stays a film's.
+            let middle = body.len() / 2;
+            body[middle] ^= 1;
+        }
         seen.files += 1;
         seen.bytes += body.len() as u64;
         seen.games += usize::from(found.extension().is_some_and(|end| end == "wasm"));
@@ -258,7 +279,12 @@ impl Site {
         // A browser reads a recording in parts.
         let Some((from, to)) = part(wanted, body.len()) else {
             let headers = format!("Accept-Ranges: bytes\r\n{headers}");
-            return send(stream, "200 OK", kind, &headers, &body);
+            send(stream, "200 OK", kind, &headers, &body)?;
+            if film {
+                let mut seen = self.seen.lock().expect("nothing panics holding it");
+                seen.films += 1;
+            }
+            return Ok(());
         };
         let headers = format!(
             "Content-Range: bytes {from}-{to}/{}\r\n{headers}",

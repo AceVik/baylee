@@ -6,7 +6,7 @@
   const drawn = [];
   const tasks = [];
   const work = [];
-  window.__watch = { drawn, tasks, work, refresh: [] };
+  window.__watch = { drawn, tasks, work, refresh: [], film: 0 };
   let busy = 0;
   const keep = (list, entry) => {
     list.push(entry);
@@ -61,6 +61,15 @@
         last = now;
       }
       return take.apply(this, args);
+    };
+  }
+  // The pictures of a film the client draws.
+  if (window.GPUDevice?.prototype.importExternalTexture) {
+    const take = GPUDevice.prototype.importExternalTexture;
+    GPUDevice.prototype.importExternalTexture = function (what) {
+      // Its trial with four pixels is no film.
+      if (what.source.displayWidth > 2) window.__watch.film += 1;
+      return take.call(this, what);
     };
   }
   // How long the GPU takes over what a frame hands it.

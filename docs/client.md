@@ -13800,7 +13800,9 @@ has no route under `/play` and a test keeps it so
   anything while a desktop is not. The release runs it before the server
   package is packed (`server-package` in `ci.yml`).
 - **The first turns.** `cargo tools web play <dist> --gateway 127.0.0.1:PORT`
-  plays them on a test gateway of this machine that takes guests: a guest signs
+  first opens the page with one byte of every film changed, of which it may draw
+  no picture, and again with the films as they are, which have to run. Then it
+  plays on a test gateway of this machine that takes guests: a guest signs
   in, takes a starter deck, opens a table with three house players and passes
   until turn 5. It believes no press: each step has to lead to its request, and
   the game is followed by the views its socket brings the page. An error in the
