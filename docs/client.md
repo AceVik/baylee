@@ -13616,6 +13616,10 @@ without the other. So:
 - **A new feature takes the same path everywhere.** What a platform cannot do is
   asked at run time, as an account that is not signed in is, and not compiled
   away: the types, the match arms and the buttons then exist once.
+- **Asked at run time also answers at run time.** What a page cannot do refuses
+  there by itself, before it starts a thread, a process or a system clock
+  (`seatbin::KeyRunner`), so that a caller who forgets to ask gets the refusal
+  and not a panic.
 - **What stays out for safety stays out of the build.** Asking at run time is for
   types, states and interfaces. Code that signs in at Central or opens the
   system's keyring is native only, and a page gets a back end that answers "not
@@ -13641,14 +13645,17 @@ without the other. So:
   same condition.
 
 `cargo tools platform` counts the places per crate and `cargo tools platform
-list` shows each with where it stands. An import, a silenced lint, the second
-half of a pair and a test follow another place and are not counted.
+list` shows each with where it stands. An import, a manifest's target table, a
+silenced lint, the second half of a pair and a test follow another place and are
+not counted.
 `baylee-tools`' test `the_platforms_only_grow_together` holds
 `platform/ceilings.toml` against the count from both sides: more places, or more
 without a marker, are refused, and fewer have to be written down with
 `cargo tools platform lower`. A place that swaps an old unmarked one for a new
-unmarked one passes; a review has to see that. After a merge of two branches
-that both lowered a number, take either side and run `lower`.
+unmarked one passes; a review has to see that. A ceiling that has to rise above
+`main`'s says why in its own entry (`raised = "<reason>"`), and the test names the
+old number until it does. After a merge of two branches that both lowered a
+number, take either side and run `lower`.
 
 What the browser still leaves out is in §"In the browser".
 
