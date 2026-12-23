@@ -17694,7 +17694,7 @@ pub static RARE: [CardIndex; 7931] = [
 ];
 
 /// Cards whose reference printing is mythic rare.
-pub static MYTHIC: [CardIndex; 1433] = [
+pub static MYTHIC: [CardIndex; 1434] = [
     CardIndex::new(6),
     CardIndex::new(10),
     CardIndex::new(14),

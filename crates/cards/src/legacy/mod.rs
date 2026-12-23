@@ -476,6 +476,8 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::ASSASSIN_S_TROPHY,
         fixed_in: 6,
         old: &r5_assassin_s_trophy::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::ASTOR_BEARER_OF_BLADES,
         fixed_in: 6,
         old: &r5_astor_bearer_of_blades::CARD,
@@ -714,6 +716,8 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::COURIER_OF_COMESTIBLES,
         fixed_in: 6,
         old: &r5_courier_of_comestibles::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::CRYPTOPLASM,
         fixed_in: 6,
         old: &r5_cryptoplasm::CARD,
@@ -782,6 +786,8 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::DISCORDANT_DIRGE,
         fixed_in: 6,
         old: &r5_discordant_dirge::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::DEVOUT_INVOCATION,
         fixed_in: 6,
         old: &r5_devout_invocation::CARD,
@@ -840,6 +846,8 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::ENDURING_SLIVER,
         fixed_in: 6,
         old: &r5_enduring_sliver::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::ELSPETH_S_DEVOTEE,
         fixed_in: 6,
         old: &r5_elspeth_s_devotee::CARD,
@@ -983,6 +991,8 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::GALLIFREY_STANDS,
         fixed_in: 6,
         old: &r5_gallifrey_stands::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::GARRUK_S_WARSTEED,
         fixed_in: 6,
         old: &r5_garruk_s_warsteed::CARD,
@@ -1011,6 +1021,8 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::GISA_AND_GERALF,
         fixed_in: 6,
         old: &r5_gisa_and_geralf::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::GIDEON_S_RESOLVE,
         fixed_in: 6,
         old: &r5_gideon_s_resolve::CARD,
@@ -1574,6 +1586,8 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::PORT_INSPECTOR,
         fixed_in: 6,
         old: &r5_port_inspector::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::PLARGG_DEAN_OF_CHAOS,
         fixed_in: 6,
         old: &r5_plargg_dean_of_chaos::CARD,
@@ -1672,6 +1686,8 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::REDEEM,
         fixed_in: 6,
         old: &r5_redeem::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::REDCAP_MELEE,
         fixed_in: 6,
         old: &r5_redcap_melee::CARD,
@@ -1780,6 +1796,8 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::SAHEELI_THE_SUN_S_BRILLIANCE,
         fixed_in: 6,
         old: &r5_saheeli_the_sun_s_brilliance::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::SAGE_OF_THE_FALLS,
         fixed_in: 6,
         old: &r5_sage_of_the_falls::CARD,
@@ -1793,6 +1811,8 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::SANDWORM,
         fixed_in: 6,
         old: &r5_sandworm::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::SANCTUM_OF_ALL,
         fixed_in: 6,
         old: &r5_sanctum_of_all::CARD,
@@ -1851,6 +1871,8 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::SHOW_AND_TELL,
         fixed_in: 6,
         old: &r5_show_and_tell::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::SIEGE_STRIKER,
         fixed_in: 6,
         old: &r5_siege_striker::CARD,
@@ -2014,6 +2036,8 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::TEMPESTRA_DAME_OF_GAMES,
         fixed_in: 6,
         old: &r5_tempestra_dame_of_games::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::TEFERI_S_WAVECASTER,
         fixed_in: 6,
         old: &r5_teferi_s_wavecaster::CARD,
@@ -2097,6 +2121,8 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::TORCH_COURIER,
         fixed_in: 6,
         old: &r5_torch_courier::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::TIMELESS_WITNESS,
         fixed_in: 6,
         old: &r5_timeless_witness::CARD,
@@ -2160,6 +2186,8 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::VILE_REQUIEM,
         fixed_in: 6,
         old: &r5_vile_requiem::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::VILLAGE_CANNIBALS,
         fixed_in: 6,
         old: &r5_village_cannibals::CARD,
@@ -2218,6 +2246,8 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::YAVIMAYA_GRANGER,
         fixed_in: 6,
         old: &r5_yavimaya_granger::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::YANLING_S_HARBINGER,
         fixed_in: 6,
         old: &r5_yanling_s_harbinger::CARD,
