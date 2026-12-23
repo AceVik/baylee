@@ -251,11 +251,11 @@ fn a_copy_of_the_trigger_asks_for_the_same_permanent() {
     }
 }
 
-/// "Exile target creature until this leaves the battlefield" and "gain control
-/// of target creature for as long as you control this": over before they
-/// begin (CR 610.3b, 611.2b). Older games knew that of a source that left
-/// while the trigger waited, and the exile did not know it of one that left
-/// before.
+/// "Exile target creature until this leaves the battlefield", "target creature
+/// phases out until this leaves the battlefield" and "gain control of target
+/// creature for as long as you control this": over before they begin
+/// (CR 610.3b, 610.4, 611.2b). Older games knew that of a source that left
+/// while the trigger waited, and only the last of one that left before.
 #[test]
 fn what_lasts_as_long_as_the_source_does_not_begin_for_the_new_one() {
     static EXILES: &[AbilityDef] = &[triggered!(
@@ -277,18 +277,27 @@ fn what_lasts_as_long_as_the_source_does_not_begin_for_the_new_one() {
         }],
         targets = Some(TargetReq::one(THEIRS))
     )];
-    for (seed, asks) in [(7453, EXILES), (7454, TAKES)] {
+    static PHASES: &[AbilityDef] = &[triggered!(
+        LOSS,
+        &[Effect::PhaseOutUntilSourceLeaves {
+            tap_on_phase_in: false,
+        }],
+        targets = Some(TargetReq::one(THEIRS))
+    )];
+    for (seed, asks) in [(7453, EXILES), (7454, TAKES), (7459, PHASES)] {
         for revision in [5, RULES_REVISION] {
             for goes in WAYS {
                 let mut engine = table(revision, seed, asks);
                 let body = the(&engine, ZoneLocation::Battlefield, BODY);
                 play(&mut engine, goes, Some(body));
                 let object = engine.state().object(body).expect("a card");
-                let taken = object.zone == Zone::Exile || object.controller == me();
+                let taken = object.zone == Zone::Exile
+                    || object.controller == me()
+                    || object.status.contains(crate::object::Status::PHASED_OUT);
                 let expected = match goes {
                     Goes::Never => true,
                     Goes::Waiting => false,
-                    Goes::Before => revision < 6 && seed == 7453,
+                    Goes::Before => revision < 6 && seed != 7454,
                 };
                 assert_eq!(
                     taken, expected,
@@ -367,14 +376,17 @@ fn a_card_of_a_hand_is_not_held_by_the_one_that_came_back() {
         &[Effect::IfCondition {
             condition: HERE,
             then: &[Effect::CaptureAffected {
-                first: &[Effect::ChooseCard {
+                first: &[Effect::ChooseCardEx {
                     chooser: PlayerRel::You,
                     zone: ChooseZone::Hand(PlayerRel::Chosen),
                     filter: &Filter::Any,
                     min: 1,
                     max: Amount::Fixed(1),
+                    reveal_chosen: false,
                     movement: ChooseMove::Exile,
+                    not_chosen_movement: ChooseMove::None,
                     then: &[],
+                    for_unchosen: &[],
                 }],
                 then: &[Effect::HoldRemembered(ZoneRef::Hand)],
             }],

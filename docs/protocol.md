@@ -526,9 +526,10 @@ no for a permanent that left and came back: that one is a new object (CR 400.7,
 The same words as a trigger's own condition, and a permanent that is put into a
 library after them, knew the difference at every revision. Also from revision 6
 "until this leaves the battlefield" (`ExileUntil::SourceLeavesBattlefield`,
-`Effect::PhaseOutUntilSourceLeaves`) is over for a trigger whose source left
-after it triggered and before it was put on the stack. Below it only a source
-that left while the ability waited on the stack counted.
+`Effect::PhaseOutUntilSourceLeaves`) and a pump "for as long as this remains
+tapped" are over for a trigger whose source left after it triggered and before
+it was put on the stack. Below it only a source that left while the ability
+waited on the stack counted.
 From revision 6 an instruction that moves every matching card of a zone
 (`MoveSubject::AllInZone`, such as Synod Sanctum, Pyrrhic Revival and Storm of
 Souls) or several targets (such as Ever After and Relive the Past, with
