@@ -679,3 +679,48 @@ fn a_card_being_cast_from_outside_the_game_opens_no_sheet() {
     b.follow(&view, None);
     assert!(!b.is_open());
 }
+
+/// The tab of cards the seat may play from outside the game, or is casting
+/// from there, says where they are; cards a question is about stay "Shown".
+#[test]
+fn a_tab_of_cards_from_outside_the_game_says_so() {
+    use crate::Phrase;
+    use baylee_engine::choice::{LegalActions, NumberPrompt};
+
+    let mut view = ViewBuilder::new(2)
+        .with_looking_at(vec![printed(10, 0, "Walking Ballista", 1)])
+        .build();
+    let card = view.looking_at[0].id;
+    let names = |view: &PlayerView, pending| {
+        let it = Interaction::new(pending, me());
+        let zone = BrowseZone::Looking;
+        (
+            zone.label_in(view, Some(&it)),
+            zone.badge_in(view, Some(&it)),
+        )
+    };
+    let outside = (Phrase::BrowseOutside, Phrase::BrowseOutsideShort);
+    let priority = Pending::Priority {
+        player: me(),
+        legal: Box::new(LegalActions {
+            castable: vec![card],
+            ..LegalActions::default()
+        }),
+    };
+    assert_eq!(names(&view, priority), outside);
+
+    let number = || Pending::ChooseNumber {
+        player: me(),
+        min: 0,
+        max: 3,
+        reason: NumberPrompt::X,
+    };
+    let shown = (Phrase::BrowseLooking, Phrase::BrowseLooking);
+    assert_eq!(names(&view, number()), shown);
+    view.casting = Some(card);
+    assert_eq!(names(&view, number()), outside);
+    assert_eq!(
+        BrowseZone::Graveyard(me()).label_in(&view, None),
+        Phrase::BrowseGraveyard
+    );
+}

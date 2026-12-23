@@ -1044,6 +1044,41 @@ fn search_zone_labels_count_eligible_cards_but_manual_labels_count_the_inspectio
     }
 }
 
+/// Cards The Holodeck lets the seat play at priority are not "shown".
+#[test]
+fn cards_offered_from_outside_the_game_have_a_tab_of_that_name() {
+    use baylee_engine::choice::{LegalActions, Pending};
+
+    let view = ViewBuilder::new(2)
+        .with_looking_at(vec![printed(10, 0, "Grizzly Bears", 1)])
+        .build();
+    let it = baylee_client_core::Interaction::new(
+        Pending::Priority {
+            player: view.seat,
+            legal: Box::new(LegalActions::default()),
+        },
+        view.seat,
+    );
+    let mut browser = Browser::new();
+    browser.open_at(BrowseZone::Looking);
+    for (lang, says) in [
+        (Lang::En, "Outside the game (1)"),
+        (Lang::De, "Außerhalb der Partie (1)"),
+    ] {
+        assert_eq!(
+            zone_label(
+                lang,
+                BrowseZone::Looking,
+                &view,
+                &statics(),
+                &browser,
+                Some(&it)
+            ),
+            says
+        );
+    }
+}
+
 fn spawn_test_tray(app: &mut App, view: &PlayerView, syntax_open: bool) -> Entity {
     bevy::tasks::IoTaskPool::get_or_init(Default::default);
     if app.world().get_resource::<Assets<Image>>().is_none() {

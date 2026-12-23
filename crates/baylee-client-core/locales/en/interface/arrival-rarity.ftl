@@ -175,6 +175,12 @@ CouldNotReachTable = could not reach the table: { $error }
 # Cards the engine is showing this seat — a search, a scry, a reveal.
 BrowseLooking = Shown
 
+# The same tab while its cards are from outside the game and may be played from there (The Holodeck).
+BrowseOutside = Outside the game
+
+# The same, on the small badge of a card's row: one short word.
+BrowseOutsideShort = Outside
+
 # The zone sheet's name for a card still in this seat's own hand.
 BrowseHand = Hand
 
