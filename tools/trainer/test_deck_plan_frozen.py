@@ -105,7 +105,9 @@ class FrozenDeckPlanTests(unittest.TestCase):
             with self.subTest(case="cast_margin"):
                 self._check_cast_margin(net, cases, samples["casts"], samples["elf_casts"])
             self._check_batch(net, session, list(samples.values()))
-        self._check_payoff(net, session, cases)
+        margins = self._check_payoff(net, session, cases, samples)
+        if len(samples) == 9 and len(margins) == 4:
+            self._check_cast_batch(net, cases, samples, margins)
 
     def _cast_indices(self, casts, inputs, known):
         # Rust supplies the legal CastSpell rows in Bear, Elf order.
@@ -157,21 +159,26 @@ class FrozenDeckPlanTests(unittest.TestCase):
             self.assertIs(link["shared_type"], candidate == b)
             self.assertIs(link["entry_counter"], vanguard and candidate == b)
 
-    def _check_cast_projection(self, net, inputs, counts, baseline, a, b, vanguard):
+    def _score_casts(self, net, inputs, rows):
         args = tuple(inputs[name] for name in M4.INPUT_NAMES)
         board, pad = net.encode_board(*args[:8], inputs["entity_rules"])
         read = {}
-        net.forward_with_seat_logits(*args, encoded_board=(board, pad), readouts=read)
+        baseline = net.forward_with_seat_logits(*args, encoded_board=(board, pad), readouts=read)
         hidden = read["candidate_hidden"]
         width = hidden.size(1)
         mask = inputs["cand_mask"][:, :width]
-        self.assertEqual(len(counts), width)
-        self.assertEqual(counts[a], [1, 0, 1, 0])
-        self.assertEqual(counts[b], [1, 1, 1, int(vanguard)])
-        known = torch.tensor([[row is not None for row in counts]])
-        self.assertEqual(known.sum().item(), 2)
-        x = hidden.new_tensor([[row if row is not None else [float("nan")] * 4
-                                for row in counts]])
+        x = hidden.new_full((*mask.shape, 4), float("nan"))
+        # Deliberately mark padding as known. Active casts without links
+        # (and pass priority) still need the independent known mask.
+        known = ~mask
+        for n, counts in enumerate(rows):
+            self.assertEqual(len(counts), mask[n].sum().item())
+            for idx, values in enumerate(counts):
+                self.assertTrue(mask[n, idx].item())
+                if values is not None:
+                    known[n, idx] = True
+                    x[n, idx] = hidden.new_tensor(values)
+        self.assertTrue(torch.isnan(x[~(known & mask)]).all().item())
         layer = CastRelationProjection(hidden.size(-1))
         projected = layer(hidden, x, known, mask)
         self.assertTrue(torch.equal(projected, hidden))
@@ -179,6 +186,14 @@ class FrozenDeckPlanTests(unittest.TestCase):
         z = torch.cat((read["g_ref"][:, None], read["s_ref"]), dim=1)
         logits = score_candidate_hidden(net, projected, mask, net.thinking_keys(z, board, pad),
                                         inputs["thinking_steps"])
+        self.assertTrue(torch.equal(logits.view(torch.int32), baseline[1].view(torch.int32)))
+        return logits, layer, projected, x
+
+    def _check_cast_projection(self, net, inputs, counts, baseline, a, b, vanguard):
+        self.assertEqual(counts[a], [1, 0, 1, 0])
+        self.assertEqual(counts[b], [1, 1, 1, int(vanguard)])
+        self.assertEqual(sum(row is not None for row in counts), 2)
+        logits, layer, projected, x = self._score_casts(net, inputs, [counts])
         self.assertTrue(torch.equal(logits.view(torch.int32), baseline[1].view(torch.int32)))
         grad, signal = torch.autograd.grad(logits[0, b] - logits[0, a], (layer.weight, projected))
         self.assertTrue(torch.isfinite(grad).all().item())
@@ -188,8 +203,42 @@ class FrozenDeckPlanTests(unittest.TestCase):
         self.assertEqual(grad[:, 3].count_nonzero().item() > 0, vanguard)
         print(f"cast_type_grad={grad[:, 1].norm().item():.8g} "
               f"cast_trigger_grad={grad[:, 3].norm().item():.8g}", flush=True)
+        return grad
 
-    def _check_payoff(self, net, session, cases):
+    def _check_cast_batch(self, net, cases, samples, margins):
+        rows = [sample[0] for sample in samples.values()]
+        inputs = {name: torch.from_numpy(padded_stack([row[name][0].numpy() for row in rows]))
+                  for name in M4.INPUT_NAMES}
+        counts = [cases[key]["counts"] for key in samples]
+        missing = ~inputs["cand_mask"]
+        self.assertTrue(missing.any().item())
+        expected = torch.stack([grad for _, _, grad in margins.values()]).sum(0)
+        self.assertGreater(expected.norm().item(), 0)
+        for sentinel in (0, -1):
+            for name in ("cand_entity_idx", "cand_seat_idx"):
+                inputs[name][missing] = sentinel
+            logits, layer, _, _ = self._score_casts(net, inputs, counts)
+            mask = inputs["cand_mask"][:, :logits.size(1)]
+            self.assertTrue((logits[~mask] < -1e8).all().item())
+            contrasts = []
+            for n, (key, sample) in enumerate(samples.items()):
+                ref = sample[3][1][0]
+                active = sample[0]["cand_mask"][0, :ref.numel()]
+                torch.testing.assert_close(logits[n, mask[n]], ref[active], rtol=1e-5, atol=2e-5)
+                if key in margins:
+                    a, b, _ = margins[key]
+                    contrasts.append(logits[n, b] - logits[n, a])
+            grad, = torch.autograd.grad(torch.stack(contrasts).sum(), layer.weight)
+            self.assertTrue(torch.isfinite(grad).all().item())
+            torch.testing.assert_close(grad, expected, rtol=1e-4, atol=1e-7)
+            rel = (grad - expected).norm() / expected.norm()
+            self.assertLess(rel.item(), 1e-4)
+            print(f"cast_batch={len(rows)} sentinel={sentinel} padded={missing.sum().item()} "
+                  f"relative_gradient_error={rel.item():.8g}", flush=True)
+        self.assertTrue(all(p.grad is None for p in net.parameters()))
+
+    def _check_payoff(self, net, session, cases, samples):
+        cast_margins = {}
         hand = None
         for suffix in ("", "_reversed"):
             margins = {}
@@ -197,13 +246,14 @@ class FrozenDeckPlanTests(unittest.TestCase):
             for board in ("vanguard", "willow"):
                 key = board + suffix
                 with self.subTest(case=key):
-                    inputs, features, known, baseline, _, _ = self._check_decision(
-                        net, session, cases[key], key)
+                    samples[key] = self._check_decision(net, session, cases[key], key)
+                    inputs, features, known, baseline, _, _ = samples[key]
                     a, b, i, j = self._cast_indices(cases[key]["casts"], inputs, known)
                     self._check_links(cases[key]["links"], inputs, known, a, b, i, j,
                                       board == "vanguard")
-                    self._check_cast_projection(net, inputs, cases[key]["counts"], baseline,
-                                                a, b, board == "vanguard")
+                    grad = self._check_cast_projection(net, inputs, cases[key]["counts"], baseline,
+                                                       a, b, board == "vanguard")
+                    cast_margins[key] = (a, b, grad)
                     rows = features[0, [i, j]]
                     if hand is None:
                         hand = rows
@@ -224,6 +274,8 @@ class FrozenDeckPlanTests(unittest.TestCase):
                     print(f"order={suffix[1:] or 'original'} part={part} "
                           f"feature_grad_delta={values[:, :-1].norm().item():.8g} "
                           f"known_grad_delta={values[:, -1].norm().item():.8g}", flush=True)
+
+        return cast_margins
 
     def _check_decision(self, net, session, fixture, case):
         inputs = self._inputs(fixture["tensors"])

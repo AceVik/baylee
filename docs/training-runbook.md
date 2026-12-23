@@ -1670,6 +1670,10 @@ including passing priority. At zero weights the four cast positions must
 reproduce the frozen policy's logits bit for bit. Check the derivative of
 the Elf minus Bear margin against the two candidate rows. Only the two
 Vanguard positions can produce a gradient on the trigger-match column.
+Batch all nine positions, including five without links. For both reference
+padding values (0 and −1), compare legal logits with the individual results
+and check that the gradient of the four summed margins matches the sum of
+their individual gradients.
 Run `uv run --frozen python -m unittest -v test_cast_relation4` from
 `tools/trainer` for direct CPU checks without a checkpoint.
 
