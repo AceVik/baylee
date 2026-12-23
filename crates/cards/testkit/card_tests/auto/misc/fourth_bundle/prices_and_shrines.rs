@@ -42,25 +42,22 @@ fn aven_shrine_counts_both_graveyards_for_the_caster() {
     assert_eq!((lk::life(&e, P0), lk::life(&e, P1)), (18, 22));
 }
 
-/// Cabal Shrine (ODY #121): "… that player discards X cards …"
+/// Cabal Shrine (ODY #121): "… that player discards X cards …": two of three,
+/// asked as the one the caster keeps.
 #[test]
 fn cabal_shrine_takes_two_cards_of_the_caster() {
     let mut e = third_shock(index::CABAL_SHRINE, 0);
-    let hands = [P0, P1].map(|seat| lk::cards_in_hand(&e, seat));
-    pass_until(&mut e, |e| {
-        matches!(e.pending(), Pending::DiscardChoice { .. })
-    });
-    let Pending::DiscardChoice { player, count } = e.pending().clone() else {
-        unreachable!()
-    };
-    assert_eq!((player, count), (P1, 2), "the caster chooses two");
-    let hand = e.state().zones.list(ZoneLocation::Hand(P1));
-    let objects: Vec<_> = hand.iter().copied().take(2).collect();
-    e.apply(P1, PlayerAction::ChooseObjects { objects })
-        .unwrap();
+    let mine = lk::cards_in_hand(&e, P0);
+    let (player, hand) = lk::card_choice(&mut e);
+    assert_eq!((player, hand.len()), (P1, 3), "the caster chooses");
+    lk::choose(&mut e, &hand[..1]);
     lk::settle(&mut e);
-    let left = [P0, P1].map(|seat| lk::cards_in_hand(&e, seat));
-    assert_eq!(left, [hands[0], hands[1] - 2]);
+    assert_eq!(lk::cards_in_hand(&e, P0), mine);
+    let kept = e.state().zones.list(ZoneLocation::Hand(P1));
+    assert_eq!(kept, &hand[..1]);
+    for &gone in &hand[1..] {
+        assert_eq!(lk::zone_of(&e, gone), Zone::Graveyard);
+    }
 }
 
 /// Cephalid Shrine (ODY #75): "… counter that spell unless that player pays
