@@ -104,21 +104,47 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
         out
     }
 
+    /// `envelope` for whoever watches, if anybody does. While no spectator is
+    /// counted it is for the unseen watchers alone and says so: a spectator
+    /// who arrives a moment later must not find a stream already running.
+    pub(crate) fn for_watchers(&self, envelope: &Envelope) -> Option<Envelope> {
+        if self.spectators > 0 {
+            Some(frames::spectator_frame(envelope))
+        } else if self.unseen > 0 {
+            Some(frames::unseen_frame(envelope))
+        } else {
+            None
+        }
+    }
+
     /// The gateway's count of spectator sockets moved. Every seat is told
     /// the number; a spectator who has just arrived is sent the whole
     /// public table, with the curtain up at once: a spectator is never
     /// waited for. Moves nothing in the game, so no pump and no clock.
+    ///
+    /// [`v1::SpectatorsChanged::unseen`] watchers are said to nobody. They are
+    /// sent the spectators' stream while there is one, and otherwise a stream of
+    /// their own ([`Session::unseen_envelopes`]) which leaves no trace in what
+    /// a spectator, a seat or the record is told.
     pub(crate) fn spectators_changed(&mut self, changed: v1::SpectatorsChanged) -> Vec<Envelope> {
+        // Said only when it moved: a socket that fell behind, or one nobody
+        // is told of (`unseen`), is no news to a seat.
+        let moved = self.spectators != changed.count;
+        let followed = self.spectators > 0;
         self.spectators = changed.count;
+        self.unseen = changed.unseen;
         let Some(session) = self.session.as_mut() else {
             return Vec::new();
         };
         session.set_spectators(changed.count);
-        let mut out: Vec<Envelope> = seat_frames(
-            self.attached.iter().copied(),
-            &frames::spectators(changed.count),
-        )
-        .collect();
+        session.set_unseen(changed.unseen);
+        let mut out: Vec<Envelope> = Vec::new();
+        if moved {
+            out.extend(seat_frames(
+                self.attached.iter().copied(),
+                &frames::spectators(changed.count),
+            ));
+        }
         if changed.joined {
             out.extend(
                 session
@@ -128,8 +154,26 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
             );
             out.push(frames::spectator_frame(&frames::spectators(changed.count)));
             out.push(frames::spectator_frame(&curtain()));
-        } else if changed.count > 0 {
+        } else if moved && changed.count > 0 {
             out.push(frames::spectator_frame(&frames::spectators(changed.count)));
+        }
+        // They need the whole table when one of them arrives, and all of them
+        // when they change streams: from their own to a spectator's, whose
+        // snapshot above is theirs too, or back when the last one leaves.
+        let changes = followed != (changed.count > 0) && !changed.joined;
+        if changed.unseen_joined || (changes && changed.unseen > 0) {
+            let table = if changed.count == 0 {
+                session.unseen_snapshot()
+            } else {
+                // The spectators hold the stream already and are sent nothing.
+                let held = (followed || changed.joined)
+                    .then(|| session.spectator_catch_up())
+                    .flatten();
+                held.unwrap_or_else(|| session.spectator_snapshot())
+            };
+            out.extend(table.iter().map(frames::unseen_frame));
+            out.push(frames::unseen_frame(&frames::spectators(changed.count)));
+            out.push(frames::unseen_frame(&curtain()));
         }
         out
     }
@@ -310,7 +354,7 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
             .iter()
             .filter_map(|(p, env)| {
                 if *p == baylee_gamehost::view::SPECTATOR {
-                    (self.spectators > 0).then(|| frames::spectator_frame(env))
+                    self.for_watchers(env)
                 } else {
                     self.attached
                         .contains(&p.get())

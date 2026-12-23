@@ -484,11 +484,15 @@ pub struct LobbyGame {
     pub engine_local: bool,
     /// The engine process, once it has dialled in.
     pub engine: Option<EngineLink>,
+    /// The engine link that process speaks (`EngineHello.link`).
+    pub engine_link: u32,
     /// That process's id, from its hello, kept only when the engine runs on
     /// this machine (`engine_local`): the server metrics read its CPU and
     /// memory off `/proc` for the admin console (`metrics.rs`). A pid on
     /// another machine names nothing here, so it is not kept.
     pub engine_pid: Option<u32>,
+    /// What passes through this game, counted (`metrics/traffic.rs`).
+    pub traffic: std::sync::Arc<crate::metrics::Traffic>,
     /// Flips to true when an engine is attached. A seat socket may open the
     /// moment the lobby says "playing", which is before the engine exists;
     /// this is what it waits on rather than polling.
@@ -558,6 +562,26 @@ pub struct LobbyGame {
     /// How many spectator sockets are open: the listing's count and the
     /// number the seats are told.
     pub watching: u32,
+    /// The accounts of the administrators who follow this game unseen, one
+    /// entry per socket (`manage.rs`). In no listing, count, log or record.
+    pub(crate) unseen: Vec<String>,
+    /// What the engine sends those: the spectators' stream, and what brings
+    /// one of them up to it.
+    pub(crate) unseen_outbox: broadcast::Sender<Bytes>,
+    /// How far this game is on its way to its end.
+    pub(crate) ending: Ending,
+}
+
+/// What is known of a game's end before its engine says `GameEnded`.
+#[derive(Default)]
+pub(crate) struct Ending {
+    /// An administrator's order to end the game while its engine has it
+    /// (`moderation::close`): told whether the order ended it, or dropped when
+    /// the game is over without a word of the engine.
+    pub(crate) ordered: Option<tokio::sync::oneshot::Sender<bool>>,
+    /// Whether the engine sent the last piece of its record, behind which only
+    /// `GameEnded` comes.
+    pub(crate) recorded: bool,
 }
 
 impl LobbyGame {
@@ -858,7 +882,9 @@ impl LobbyGame {
             agent_id: None,
             engine_local: false,
             engine: None,
+            engine_link: 0,
             engine_pid: None,
+            traffic: std::sync::Arc::default(),
             ready: watch::channel(false).0,
             outboxes: Vec::new(),
             created_at,
@@ -873,6 +899,9 @@ impl LobbyGame {
             judged: warnings::Judged::Yes,
             spectator_outbox: broadcast::channel(OUTBOX_DEPTH).0,
             watching: 0,
+            unseen: Vec::new(),
+            unseen_outbox: broadcast::channel(OUTBOX_DEPTH).0,
+            ending: Ending::default(),
         }
     }
 
@@ -932,6 +961,7 @@ impl LobbyGame {
             self.finished_at = Some(now);
         }
         self.engine = None;
+        self.ending.ordered = None;
         // The socket drains its queued views before broadcast reports
         // Closed. Retaining a sender here would leave a read-only seat
         // waiting for another view after the engine died without a result.

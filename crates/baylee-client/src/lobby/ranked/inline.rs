@@ -252,13 +252,9 @@ pub(super) fn reveal_focus(
         {
             continue;
         }
-        let top = at.translation.y - control.size().y * 0.5;
-        let bottom = at.translation.y + control.size().y * 0.5;
-        let view_top = origin.translation.y - view.size().y * 0.5;
-        let view_bottom = origin.translation.y + view.size().y * 0.5;
-        let delta = (top - view_top).min(0.0) + (bottom - view_bottom).max(0.0);
-        if delta.abs() > 0.5 {
-            scroll.y = (scroll.y + delta * view.inverse_scale_factor()).max(0.0);
+        let delta = crate::lobby::focusing::out_of_view((control, at), (view, origin));
+        if delta != 0.0 {
+            scroll.y = (scroll.y + delta).max(0.0);
             memory.set(list.0, scroll.y);
         }
         return;

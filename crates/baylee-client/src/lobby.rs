@@ -120,6 +120,14 @@ pub struct LobbyState {
     pub(crate) gateway_selected: bool,
     pub(super) left_central: LeftCentral,
     gateway_epoch: u64,
+    /// Whether Central calls this account an administrator of this gateway,
+    /// which opens the header's door to their page (`manage`); the gateway
+    /// itself decides about everything behind it.
+    pub(crate) administers: bool,
+    /// Their page was asked for, and opens.
+    pub(crate) administration: bool,
+    /// The game followed unseen, while its table stands.
+    pub(crate) unseen: Option<crate::net::Unseen>,
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     pub(crate) adventure: destination::Entry,
     /// What each address said when asked about itself, by address.
@@ -730,6 +738,9 @@ impl LobbyState {
             stack_gateway: gateway::stack_gateway(&configured),
             left_central: LeftCentral::No,
             gateway_epoch: 0,
+            administers: false,
+            administration: false,
+            unseen: None,
             #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
             adventure: destination::Entry::default(),
             #[cfg(not(target_arch = "wasm32"))]
@@ -1400,6 +1411,11 @@ mod languages;
 mod library_ui;
 #[cfg(not(target_arch = "wasm32"))]
 mod links;
+// PLATFORM-TODO(browser): the page asks through Central's account worker,
+// which a browser does not have yet, and the gateway refuses a browser's
+// requests at `/manage`; the header's popover stands there for everybody.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod manage;
 pub(crate) mod offline;
 pub(crate) mod outside;
 mod poolfacts;

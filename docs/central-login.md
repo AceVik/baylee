@@ -775,9 +775,12 @@ projections follow `BAYLEE_REGISTRATION`; existing users and explicitly named
 gateway admins remain subject to local bans and forced-reset policy.
 
 Gateway admin SSO exchanges a purpose-bound Admin ticket at
-`/auth/central/admin` for a separate local bearer. That bearer works only on the
-existing loopback admin listener, whose browser/header restrictions still apply.
-Every admin request checks both the active Central session and current gateway
+`/auth/central/admin` for a separate local bearer. That bearer works on the
+loopback admin listener, whose browser/header restrictions still apply, and on
+the smaller set of `/manage/…` routes the game client asks
+(`docs/protocol.md` §"Administration from the client"). On the official gateway
+Central's own administrators get such a token, and it opens `/manage/…` only:
+the official gateway's console takes none. Every admin request checks both the active Central session and current gateway
 admin membership. Removing a member invalidates existing admin bearers. The
 audit actor is the Central UUID, not an asserted header. The operator bootstrap
 token remains a separate administrative route; neither mode receives a Central
@@ -803,7 +806,10 @@ within seconds where it cannot.
   session, gateway and purpose, so two gateways cannot correlate a session (`sub`,
   `name` and `tag` are the same at every gateway, so they can correlate an account). It says
   who the account is, the name and tag, and the newest terms of this gateway the
-  account accepted; Central's own terms are a condition of issue. It is good at no
+  account accepted; Central's own terms are a condition of issue. What an
+  administrator does to one game takes a token for that act and that game, which
+  lives a minute at most and opens no session (`GatewayActToken`,
+  `docs/protocol.md` §"Administration from the client"). It is good at no
   other gateway and never at Central.
 - **Session token.** What the client presents from then on. It is known only to this
   gateway, by its digest, and renews without Central (`POST /auth/session/renew`).

@@ -25,7 +25,7 @@ mod transport;
 mod trust;
 mod webplay;
 pub(crate) use link::{console_routes, restore};
-pub(crate) use routes::router;
+pub(crate) use routes::{Word, proves, router};
 pub(crate) use sync::spawn as spawn_sync;
 pub(crate) use webplay::{Door as CodeDoor, NextKey, spawn as spawn_web_play_look};
 
@@ -874,7 +874,8 @@ pub(crate) async fn resolve_digest(
             .await
             .map_err(|_| StatusCode::SERVICE_UNAVAILABLE);
     };
-    // An admin session works on the admin listener and nowhere else.
+    // An admin session works on the admin listener and at `/manage`, and
+    // nowhere else.
     if live.signed().is_none_or(|signed| signed.admin) {
         return Ok(None);
     }
@@ -972,14 +973,42 @@ pub(crate) async fn admin_actor(
     state: &Shared,
     bearer: &str,
 ) -> Result<Option<String>, StatusCode> {
+    // The official gateway is administered from the client alone
+    // (`manage.rs`): its console on this machine knows no Central session.
+    if state.central.get().is_none_or(|bridge| bridge.legacy) {
+        return Ok(None);
+    }
     let digest = crate::auth::token_digest(bearer);
     let Some(live) = state.sessions.by_bearer(&digest, crate::sessions::now()) else {
         return Ok(None);
     };
-    let Some(signed) = live.signed().filter(|signed| signed.admin) else {
+    Ok(administrator(state, live).await?.map(|admin| admin.central))
+}
+
+/// A gateway administrator, as Central vouched for them.
+#[derive(Clone)]
+pub(crate) struct Administrator {
+    /// Their `admin` session.
+    pub(crate) live: Arc<crate::sessions::Live>,
+    /// Their account at Central, which an audit line names.
+    pub(crate) central: String,
+}
+
+/// Who administers this gateway with the session `live`: `None` for a session
+/// that is no `admin` one, for an account that is gone, banned here or owes a
+/// new password, and for a gateway without Central.
+pub(crate) async fn administrator(
+    state: &Shared,
+    live: Arc<crate::sessions::Live>,
+) -> Result<Option<Administrator>, StatusCode> {
+    let Some(central) = live
+        .signed()
+        .filter(|signed| signed.admin)
+        .map(|signed| signed.central)
+    else {
         return Ok(None);
     };
-    if state.central.get().is_none_or(|bridge| bridge.legacy) {
+    if !state.central.is_some() {
         return Ok(None);
     }
     let account = crate::store::account(&state.db, live.account())
@@ -991,7 +1020,10 @@ pub(crate) async fn admin_actor(
     if account.ban_in_force(crate::auth::now_secs()).is_some() || account.must_change_password {
         return Ok(None);
     }
-    Ok(Some(uuid::Uuid::from_bytes(signed.central).to_string()))
+    Ok(Some(Administrator {
+        live,
+        central: uuid::Uuid::from_bytes(central).to_string(),
+    }))
 }
 
 /// Bind a seat capability to the session which authorized its creation: a

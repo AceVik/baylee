@@ -155,6 +155,10 @@ pub struct EngineRunner<
     /// are no seat: not in `attached`, never waited for by the curtain,
     /// never on a clock (`docs/protocol.md` §"Spectators").
     spectators: u32,
+    /// How many sockets watch that nobody at the table is told of
+    /// (`docs/protocol.md` §"Watching as an administrator"). They get the
+    /// public table and nothing else.
+    unseen: u32,
     /// Seats whose connection was lost (not left on purpose) and that have
     /// not come back, so their return can be told.
     lost: Vec<u8>,
@@ -220,6 +224,7 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Defau
             attached: Vec::new(),
             guarded_receipts: Vec::new(),
             spectators: 0,
+            unseen: 0,
             lost: Vec::new(),
             ended: false,
             held: false,

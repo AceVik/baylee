@@ -35,6 +35,20 @@ pub fn spectator_frame(envelope: &Envelope) -> Envelope {
     Envelope {
         msg: Some(v1::envelope::Msg::SpectatorFrame(v1::SpectatorFrame {
             envelope: prost::Message::encode_to_vec(envelope).into(),
+            unseen: false,
+        })),
+    }
+}
+
+/// One frame for the watchers nobody is told of alone (`SpectatorFrame.unseen`): what
+/// brings one of them up to the stream, and all they are sent while no
+/// spectator is counted.
+#[must_use]
+pub fn unseen_frame(envelope: &Envelope) -> Envelope {
+    Envelope {
+        msg: Some(v1::envelope::Msg::SpectatorFrame(v1::SpectatorFrame {
+            envelope: prost::Message::encode_to_vec(envelope).into(),
+            unseen: true,
         })),
     }
 }

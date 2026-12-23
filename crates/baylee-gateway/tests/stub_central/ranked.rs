@@ -8,6 +8,8 @@ pub struct Reservation {
     aliases: [(u8, Uuid); 2],
     claimed: [bool; 2],
     finished: Option<Outcome>,
+    /// The match was given back without a result, after so many reports of one.
+    voided: Option<usize>,
     attempts: usize,
     /// What `HostRequest::AiSeats` is answered, or `None` to refuse it as a
     /// Central built before the question does.
@@ -87,15 +89,29 @@ impl Stub {
             aliases,
             claimed: [false; 2],
             finished: None,
+            voided: None,
             attempts: 0,
             ai_seats,
         });
         id
     }
+    /// The match a game was started for.
+    pub(super) fn ranked_match_of(&self, game: Uuid) -> Option<Uuid> {
+        let held = self.shared.ranked.lock().unwrap();
+        let assignment = &held.as_ref()?.assignment;
+        (assignment.game == Some(game.into_bytes())).then(|| Uuid::from_bytes(assignment.match_id))
+    }
+
     pub fn ranked_result(&self) -> Option<(Outcome, usize)> {
         let held = self.shared.ranked.lock().unwrap();
         let r = held.as_ref()?;
         Some((r.finished?, r.attempts))
+    }
+
+    /// Whether the match was given back without a result: how many results its
+    /// host had reported by then.
+    pub fn ranked_voided(&self) -> Option<usize> {
+        self.shared.ranked.lock().unwrap().as_ref()?.voided
     }
 }
 
@@ -171,6 +187,10 @@ pub(super) fn reply(shared: &Shared, request: HostRequest) -> Option<HostRespons
             }
             assert!(r.finished.is_none_or(|old| old == outcome));
             r.finished = Some(outcome);
+            Some(HostResponse::Done)
+        }
+        HostRequest::Void { match_id } if match_id == r.assignment.match_id => {
+            r.voided = Some(r.attempts);
             Some(HostResponse::Done)
         }
         HostRequest::AiSeats { match_id } if match_id == r.assignment.match_id => {

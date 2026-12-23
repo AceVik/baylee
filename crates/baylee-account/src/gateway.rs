@@ -20,6 +20,14 @@ mod ranked;
 pub use ranked::{RankedDeck, RankedSeat};
 
 #[cfg(feature = "client")]
+#[path = "gateway/manage.rs"]
+mod manage;
+#[cfg(feature = "client")]
+pub(crate) use manage::listed;
+#[cfg(feature = "client")]
+pub use manage::{Administration, ListedGateway, Reading};
+
+#[cfg(feature = "client")]
 #[path = "gateway/tower.rs"]
 mod tower;
 #[cfg(feature = "client")]

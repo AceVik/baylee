@@ -149,6 +149,7 @@ pub(crate) async fn game_ws(
                 wsticket::Grant::Lobby { .. }
                 | wsticket::Grant::Chair { .. }
                 | wsticket::Grant::Watch { .. }
+                | wsticket::Grant::Unseen { .. }
                 | wsticket::Grant::Social { .. },
             ) => {
                 return Err(err(StatusCode::UNAUTHORIZED, TICKET_REFUSED));
@@ -550,8 +551,8 @@ async fn attach(
 /// WebSocket flush. Returns `Ok(Some(n))` if `rx` reported lagging by `n`
 /// messages after the batch, `Ok(None)` if flushed normally, or `Err(())` if
 /// the socket failed.
-pub(crate) async fn send_broadcast_batch(
-    socket: &mut WebSocket,
+pub(crate) async fn send_broadcast_batch<S: futures_util::Sink<Message> + Unpin>(
+    socket: &mut S,
     first: bytes::Bytes,
     rx: &mut tokio::sync::broadcast::Receiver<bytes::Bytes>,
 ) -> Result<Option<u64>, ()> {

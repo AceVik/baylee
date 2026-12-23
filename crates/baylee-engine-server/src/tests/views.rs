@@ -569,6 +569,7 @@ fn under_heavy_engine_load_sliced_pumping_streams_live_views_and_answers_control
                 v1::SpectatorsChanged {
                     count: 1,
                     joined: true,
+                    ..v1::SpectatorsChanged::default()
                 },
             )),
         },

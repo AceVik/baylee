@@ -372,7 +372,7 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
     }
 
     /// From here on every frame carries its view whole, for every seat and
-    /// the spectators.
+    /// every watcher.
     ///
     /// For frames that are not a stream: a replay's moments, which a reader
     /// jumps between, and a test that reads one frame on its own. A debug build
@@ -387,6 +387,7 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
             sent.tell_whole();
         }
         self.gallery.sent.tell_whole();
+        self.unseen.sent.tell_whole();
     }
 
     /// Tells the session the time, in milliseconds since the Unix epoch: the

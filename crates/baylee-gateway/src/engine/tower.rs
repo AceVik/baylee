@@ -118,6 +118,7 @@ async fn attached(
         sealed: false,
     };
     let mut outboxes = Vec::new();
+    let traffic = crate::metrics::traffic_of(state, id);
     loop {
         tokio::select! {
             outbound = rx.recv() => {
@@ -131,7 +132,10 @@ async fn attached(
                         if session.control(socket, control, bytes).await? { return Ok(()); }
                     }
                     Incoming::Msg(v1::envelope::Msg::SeatFrame(frame)) if frame.seat == 0 => {
-                        if let Some(outbox) = outbox_of(state, id, &mut outboxes, 0) { let _ = outbox.send(as_current_view(frame.envelope)); }
+                        traffic.seat_told(0, &frame.envelope);
+                        if let Some(outbox) = outbox_of(state, id, &mut outboxes, 0) {
+                            let _ = outbox.send(as_current_view(frame.envelope));
+                        }
                     }
                     Incoming::Msg(v1::envelope::Msg::SeatParticipationEnded(ended)) if session.sealed => {
                         let mut lobby = state.lobby.lock();

@@ -1,7 +1,7 @@
 use crate::{
     CentralHttp, Endpoint, Error, GatewayHttp,
     data::{AccountData, LegacyData},
-    wire::{Discovery, GatewayPurpose},
+    wire::{Discovery, GatewayAct, GatewayPurpose},
 };
 use central_api::legacy::LegacySnapshot;
 use central_client::Session;
@@ -368,6 +368,64 @@ impl Account {
     /// A token for `gateway`, with the transport to present it there.
     fn gateway_token(&self, gateway: &str) -> Result<(GatewayHttp, crate::SignedToken), Error> {
         self.gateway_token_for(gateway, GatewayPurpose::Admit)
+    }
+
+    /// Whether Central lets this account administer `gateway`, by asking it for
+    /// the token that says so and throwing the token away: no session begins
+    /// anywhere. `None` while Central does not say, as during a ranked match.
+    #[must_use]
+    pub fn administers(&self, gateway: &str) -> Option<bool> {
+        match self.administrator_token(gateway) {
+            Ok(_) => Some(true),
+            Err(Error::Rejected) => Some(false),
+            Err(_) => None,
+        }
+    }
+
+    /// Opens an administrator's session at `gateway`.
+    ///
+    /// # Errors
+    /// `Rejected` for an account that does not administer it, `Conflict` while
+    /// the account plays a ranked match, and as [`Account::admit_saying`].
+    pub fn administer(&self, gateway: &str) -> Result<crate::Administration, crate::Turned> {
+        let (source, token) = self.gateway_token_for(gateway, GatewayPurpose::Admin)?;
+        source.administer(&token)
+    }
+
+    /// Central's word of this moment that this account administers `gateway`,
+    /// for what a gateway asks that of.
+    ///
+    /// # Errors
+    /// As [`Account::administer`].
+    pub fn administrator_token(&self, gateway: &str) -> Result<crate::SignedToken, Error> {
+        self.gateway_token_for(gateway, GatewayPurpose::Admin)
+            .map(|(_, token)| token)
+    }
+
+    /// Central's word of this moment that this account may do `act` to `game`
+    /// at `gateway`, good for that and nothing else, once.
+    ///
+    /// # Errors
+    /// `Conflict` for a ranked match the account plays in, and while it plays
+    /// any; as [`Account::administer`].
+    pub fn act_token(
+        &self,
+        gateway: &str,
+        act: GatewayAct,
+        game: &str,
+    ) -> Result<crate::SignedToken, Error> {
+        let game = uuid::Uuid::parse_str(game).map_err(|_| Error::Unavailable)?;
+        self.session
+            .gateway_act_token(&self.http, gateway.into(), act, game.into_bytes())
+            .map(|(token, _)| token)
+    }
+
+    /// The gateways Baylee Central lists, with their own counts.
+    ///
+    /// # Errors
+    /// Failed network calls.
+    pub fn listed_gateways(&self) -> Result<Vec<crate::ListedGateway>, Error> {
+        crate::admission::listed(&self.http)
     }
 
     fn gateway_token_for(

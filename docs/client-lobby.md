@@ -934,6 +934,56 @@ proof files remain in the run's restricted evidence directory and must not be
 read during a blind difficulty check. Monitor selection follows the current
 workstation's dedicated-display requirement.
 
+## Administration
+
+The gateway pill in the header is the same for everybody. For somebody who
+administers this gateway a press opens a page over the lobby instead of the
+popover (`lobby/manage/`, owner, 22.12.2026). Whether they do is Central's
+answer: once per sign-in and gateway the account's worker asks for an `admin`
+gateway token (`Account::administers`), and only then is there a page. What it
+asks and what the gateway allows is `docs/protocol.md` §"Administration from the
+client"; the page hides and shows, the gateway decides.
+
+- **The head** says which gateway it is about and as what one looks: as an
+  administrator of Baylee Central, or of this gateway.
+- **Overview**: players, people at a table, running games, open tables, games
+  today, how long the gateway has run, its version, and two charts of the last
+  hour (processor and how long a game takes to answer).
+- **Players**: who is here, since when, and where: in the lobby, at which
+  table, or watching which. Searchable, sorted by name, time or place.
+- **Games**: what is played, by whom, since when, and what this one game uses
+  of the processor and of memory. *Watch unseen* follows it; where the
+  gateway's operator switched that off (`BAYLEE_ADMIN_WATCH=off`), no row offers
+  it and the foot of the page says so. *End game* asks for a reason, which the
+  players are told; an Adventure encounter and a Tower run are not ended from
+  here. A game that cannot be followed or ended
+  says why under its name, "started before the update" among it. A ranked
+  player is shown under the name of the match, as the gateway knows no other.
+- **Server**: the machine and the gateway side by side, and the machines the
+  engines run on.
+- **Gateways**, for Baylee Central's administrators only: the public directory
+  with what each says of itself. *Switch gateway*, under every tab, leads to
+  another one; what is played there is seen only by who administers it.
+
+People and games are read every five seconds, the counts every thirty, each a
+question of the worker's own thread, never of a frame. A row stays the entity it
+was and only changes its words (`rows::Kept`), so nothing flickers, the wheel
+keeps its place and a button keeps its focus. Without an answer the page keeps
+what it had, and its foot says what went wrong and how old that is, until the
+answer the tab shows comes again (`Page::trouble`). Only a refused session
+(`401`) is a right that ended: then everything read under it is gone from the
+page. A list longer than the gateway sends or the page draws says how many there
+are in all. `/seed {"manage":40,"manage_tab":"games"}` stands the
+page over made-up answers (`lobby/manage/seed.rs`).
+
+Following a game hands the table a ticket the page has bought already, so a
+refusal is said on the page; every later dial asks for a new one, and with it
+for the right (`manage::followed`). The table shows what a spectator's does,
+joins no table chat and tells Central no table. Leaving it returns to the page.
+
+The page is not in the browser yet: the gateway refuses anything a web page
+sends there. The browser shows the popover.
+
 ## Player profiles and ranked portrait frames
 
 The native client opens a player's profile from the account menu, an occupied

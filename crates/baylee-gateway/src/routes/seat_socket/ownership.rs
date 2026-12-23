@@ -165,7 +165,12 @@ impl Connection {
             .lock()
             .games
             .get(&self.game)
-            .is_some_and(|game| self.ownership.relay(game, self.seat, &self.link, msg))
+            .is_some_and(|game| {
+                if let v1::envelope::Msg::SeatFrame(frame) = &msg {
+                    game.traffic.seat_sent(self.seat, &frame.envelope);
+                }
+                self.ownership.relay(game, self.seat, &self.link, msg)
+            })
     }
 }
 

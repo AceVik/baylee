@@ -9,7 +9,7 @@ use axum::{
     routing::post,
 };
 use baylee_protocol::refusal::Refusal;
-use central_crypto::jwt::{GatewayClaims, Kind, Purpose};
+use central_crypto::jwt::{ActClaim, GatewayClaims, Kind, Purpose};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{net::SocketAddr, sync::Arc, time::Duration};
@@ -169,6 +169,7 @@ fn opened_around(
         .map_err(|sessions::Full| StatusCode::SERVICE_UNAVAILABLE)?;
     if let Some(signed) = live.signed() {
         signed.set_terms(claims.terms.clone());
+        signed.vouch(claims.iat);
     }
     between();
     if trust.revoked(&claims.sid) {
@@ -447,19 +448,21 @@ async fn ranked_login(State(state): State<Shared>, body: Bytes) -> Response {
 /// @route POST /auth/central/admin
 /// @scope public
 /// @operation-id `central_admin_login`
-/// @summary Sign in to the admin console with Baylee Central
+/// @summary Sign in as a gateway's administrator with Baylee Central
 /// @description Trades an `admin` gateway token from Baylee Central for a
-/// bearer that works on the admin listener only. It lasts as long as the token
-/// and is not renewed; Central revokes it when the account stops being an
-/// admin here. Not on the migration gateway. A ban and `426` carry a refusal,
-/// every other refusal is a bare status.
+/// bearer for this gateway's administration: `/manage/…` here, and the admin
+/// listener, which takes none on the official gateway. It plays no game and
+/// opens no other route. It lasts as long as the token, and a later token of
+/// the same session carries it on (`POST /auth/central/refresh`); Central
+/// revokes it when the account stops being an administrator here. A ban and
+/// `426` carry a refusal, every other refusal is a bare status.
 /// @tag Central
 /// @security none
 /// @body `$CentralSignIn`
 /// @return 200: `$CentralAdminSession` "The admin bearer"
 /// @return 400: "The body is no sign-in"
 /// @return 401: "The token is not good here, its session was revoked, or the account is a guest"
-/// @return 403: `$RefusalBody` "The account is banned here: `banned`. Bare: this is the migration gateway, or the account must choose a new password first"
+/// @return 403: `$RefusalBody` "The account is banned here: `banned`. Bare: the account must choose a new password first"
 /// @return 413: String text/plain "The body is over 8 KiB"
 /// @return 426: `$RefusalBody` "A client from before gateway tokens: `update_required`"
 /// @return 429: "Too many sign-ins from this address"
@@ -473,15 +476,49 @@ async fn admin_login(
     if !within_budget(&state, addr, &headers) {
         return StatusCode::TOO_MANY_REQUESTS.into_response();
     }
-    match bridge(&state) {
-        Ok(bridge) if bridge.legacy => return StatusCode::FORBIDDEN.into_response(),
-        Ok(_) => {}
-        Err(status) => return status.into_response(),
+    if let Err(status) = bridge(&state) {
+        return status.into_response();
     }
     match read_token(&body) {
         Ok(token) => answered(sign_in(&state, &token, Purpose::Admin).await),
         Err(refused) => *refused,
     }
+}
+
+/// Central's word that an administrator may do one thing to one game.
+pub(crate) struct Word {
+    /// The ranked match Central knows the game as. It gives no word to a player
+    /// of that match.
+    pub(crate) ranked_match: Option<[u8; 16]>,
+}
+
+/// Whether Central signed `token` for exactly the `admin` session `live` and
+/// for `act`, no more than `within` seconds ago: Central asked itself then
+/// whether the account, its session and its right stand. It proves that once:
+/// the token is spent with this answer, or was with an earlier one. Proves
+/// nothing about any other session, act or game, and opens none.
+pub(crate) async fn proves(
+    state: &Shared,
+    live: &sessions::Live,
+    token: &str,
+    within: i64,
+    act: ActClaim,
+) -> Result<Option<Word>, StatusCode> {
+    let bridge = bridge(state)?;
+    let claims = checked(&bridge, token).await?;
+    let now = sessions::now();
+    let proven = claims.purpose == Purpose::AdminAct
+        && claims.act == Some(act)
+        && live.key() == key_of(&claims.sid).as_slice()
+        && live
+            .signed()
+            .is_some_and(|signed| signed.admin && claims.account() == Some(signed.central))
+        && now - claims.iat <= within
+        && live.stands(now)
+        && state.manage.first_use(&claims, now);
+    Ok(proven.then_some(Word {
+        ranked_match: claims.ranked_match,
+    }))
 }
 
 /// A later gateway token of a session this gateway holds.
@@ -494,9 +531,12 @@ async fn refreshed(state: &Shared, token: &str) -> Result<Json<Value>, StatusCod
         .get(&key_of(&claims.sid), now)
         .ok_or(StatusCode::UNAUTHORIZED)?;
     let signed = live.signed().ok_or(StatusCode::UNAUTHORIZED)?;
-    let admin = claims.purpose == Purpose::Admin;
-    if claims.purpose == Purpose::Ranked
-        || claims.ranked_match.is_some()
+    let admin = match claims.purpose {
+        Purpose::Admit => false,
+        Purpose::Admin => true,
+        Purpose::Ranked | Purpose::AdminAct => return Err(StatusCode::UNAUTHORIZED),
+    };
+    if claims.ranked_match.is_some()
         || signed.ranked_match.is_some()
         || claims.account() != Some(signed.central)
         || admin != signed.admin
@@ -505,6 +545,7 @@ async fn refreshed(state: &Shared, token: &str) -> Result<Json<Value>, StatusCod
     }
     live.extend(claims.exp);
     signed.set_terms(claims.terms);
+    signed.vouch(claims.iat);
     let issued = state
         .sessions
         .issue(&live, now)
@@ -901,6 +942,7 @@ mod tests {
                 purpose: Purpose::Admit,
                 ranked_match: None,
                 ranked_generation: None,
+                act: None,
                 name: None,
                 tag: None,
                 legacy_id: None,

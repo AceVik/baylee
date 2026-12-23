@@ -41,6 +41,7 @@ mod lab;
 mod launch;
 mod llmaccess;
 mod lobby;
+mod manage;
 mod mcp;
 mod metrics;
 mod moderation;

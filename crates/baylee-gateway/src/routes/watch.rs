@@ -6,6 +6,8 @@
 //! engine: a spectator has nothing to say to a game. The gateway's count of
 //! open watch sockets is the number the listing and the seats are told.
 
+pub(crate) mod unseen;
+
 use super::seat_socket::{
     MAX_SEAT_FRAME, PLAYER_READ_BUFFER, engine_ready, refuse_seat, table_protocol,
 };
@@ -92,15 +94,15 @@ pub(crate) async fn watch_ws(
         .ticket
         .as_deref()
         .ok_or_else(|| err(StatusCode::UNAUTHORIZED, "missing ticket"))?;
-    let wsticket::Grant::Watch { session, world, .. } = spend_ticket(
-        &state,
-        ticket,
-        &wsticket::Door::Watch {
-            game_id: id.clone(),
-        },
-    )?
-    else {
-        return Err(err(StatusCode::UNAUTHORIZED, TICKET_REFUSED));
+    let door = wsticket::Door::Watch {
+        game_id: id.clone(),
+    };
+    let (session, world) = match spend_ticket(&state, ticket, &door)? {
+        wsticket::Grant::Watch { session, world, .. } => (session, world),
+        wsticket::Grant::Unseen { session, .. } => {
+            return unseen::open(state, id, params.protocol, &session, ws).await;
+        }
+        _ => return Err(err(StatusCode::UNAUTHORIZED, TICKET_REFUSED)),
     };
     {
         let lobby = state.lobby.lock();
@@ -148,6 +150,24 @@ pub(crate) async fn watch_ws(
         }))
 }
 
+/// Tells the engine who watches `game`: the spectators everybody is told of
+/// and the unseen. `joined` asks for the whole public table for all of them,
+/// `unseen_joined` for the unseen alone.
+fn tell_engine(game: &lobby::LobbyGame, joined: bool, unseen_joined: bool) {
+    let Some(link) = &game.engine else {
+        return;
+    };
+    let changed = v1::SpectatorsChanged {
+        count: game.watching,
+        joined,
+        unseen: u32::try_from(game.unseen.len()).unwrap_or(u32::MAX),
+        unseen_joined,
+    };
+    let _ = link.send(v1::Envelope {
+        msg: Some(v1::envelope::Msg::SpectatorsChanged(changed)),
+    });
+}
+
 /// Moves the game's spectator count by `by` and tells its engine; `joined`
 /// asks the engine for a whole snapshot. Returns the engine's link.
 fn recount(state: &Shared, game_id: &str, joined: bool) -> Option<lobby::EngineLink> {
@@ -159,18 +179,19 @@ fn recount(state: &Shared, game_id: &str, joined: bool) -> Option<lobby::EngineL
         } else {
             game.watching = game.watching.saturating_sub(1);
         }
-        let changed = v1::envelope::Msg::SpectatorsChanged(v1::SpectatorsChanged {
-            count: game.watching,
-            joined,
-        });
-        let link = game.engine.clone();
-        if let Some(link) = &link {
-            let _ = link.send(v1::Envelope { msg: Some(changed) });
-        }
-        link
+        tell_engine(game, joined, false);
+        game.engine.clone()
     };
     state.lobby_moved();
     link
+}
+
+/// Whether a spectator who has just arrived is sent `envelope`: the opening
+/// payload, with which the table they asked for begins (field 13 of
+/// `Envelope`), or the word that the game was closed (field 39). Whatever else
+/// comes before the payload belongs to a stream that was running without them.
+fn begins_a_table(envelope: &[u8]) -> bool {
+    envelope.starts_with(&[0x6a]) || envelope.starts_with(&[0xba, 0x02])
 }
 
 /// One spectator's socket: the game's public stream out, nothing in.
@@ -214,6 +235,8 @@ pub(crate) async fn run_watch_socket(
     let mut allowance =
         seatrate::Allowance::new(std::time::Instant::now(), seatrate::RATE, seatrate::BURST);
     let mut over = false;
+    // Whether the table they asked for has begun to come.
+    let mut begun = false;
     loop {
         tokio::select! {
             biased;
@@ -232,6 +255,8 @@ pub(crate) async fn run_watch_socket(
                 let lagged = match update {
                     Ok(bytes) => {
                         if !live.stands(crate::sessions::now()) { break; }
+                        begun |= begins_a_table(&bytes);
+                        if !begun { continue; }
                         let Ok(lagged) =
                             super::seat_socket::send_broadcast_batch(&mut socket, bytes, &mut rx)
                                 .await
@@ -247,14 +272,8 @@ pub(crate) async fn run_watch_socket(
                 // shares the stream, so they all get it; it is idempotent.
                 if lagged {
                     let lobby = state.lobby.lock();
-                    if let Some(game) = lobby.games.get(&game_id)
-                        && let Some(link) = &game.engine
-                    {
-                        let _ = link.send(v1::Envelope {
-                            msg: Some(v1::envelope::Msg::SpectatorsChanged(
-                                v1::SpectatorsChanged { count: game.watching, joined: true },
-                            )),
-                        });
+                    if let Some(game) = lobby.games.get(&game_id) {
+                        tell_engine(game, true, false);
                     }
                 }
             },
@@ -276,4 +295,25 @@ pub(crate) async fn run_watch_socket(
     }
     recount(&state, &game_id, false);
     tracing::info!(game_id, "spectator socket closed");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use prost::Message as _;
+
+    #[test]
+    fn a_spectator_is_sent_nothing_before_their_table() {
+        use v1::envelope::Msg;
+        let begins = |msg| begins_a_table(&v1::Envelope { msg: Some(msg) }.encode_to_vec());
+        assert!(begins(Msg::GameStatic(v1::GameStaticMsg {
+            statics: vec![1],
+            ..v1::GameStaticMsg::default()
+        })));
+        assert!(begins(Msg::GameClosed(v1::GameClosed::default())));
+        assert!(!begins(Msg::StateDelta(v1::StateDelta::default())));
+        assert!(!begins(Msg::ChoiceRequest(v1::ChoiceRequest::default())));
+        assert!(!begins(Msg::Spectators(v1::Spectators { count: 0 })));
+        assert!(!begins(Msg::Curtain(v1::Curtain::default())));
+    }
 }

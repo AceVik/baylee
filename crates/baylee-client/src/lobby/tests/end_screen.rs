@@ -742,6 +742,11 @@ fn waits_for(heard: &Heard, line: &str) -> bool {
 /// A signed-in player seated at a gateway's table, the gateway at `base`,
 /// who comes back to the lobby holding `duel`.
 fn came_back_from_a_gateway_table(base: &str, duel: crate::Duel) -> App {
+    came_back_from_a_table(base, 0, duel)
+}
+
+/// The same from `seat`, which may be a spectator's.
+fn came_back_from_a_table(base: &str, seat: u32, duel: crate::Duel) -> App {
     let mut app = headless();
     stocked(&mut app);
     {
@@ -750,7 +755,7 @@ fn came_back_from_a_gateway_table(base: &str, duel: crate::Duel) -> App {
         state.lobby.host(GameMode::Ai);
         state.lobby.apply(LobbyEvent::Seated(SeatHandover {
             game_id: "g1".to_string(),
-            seat: 0,
+            seat,
             seat_token: "st".to_string(),
             local: false,
         }));
@@ -809,6 +814,25 @@ fn a_player_who_left_the_table_tells_the_gateway_with_their_session() {
     assert!(
         !told.iter().any(|(l, _)| l.contains("/lobby/depart")),
         "nobody left, nothing was told: {told:?}"
+    );
+
+    // A spectator who leaves has no chair here: saying they left would give up
+    // the one they hold at another table.
+    let (base, heard) = listening_gateway();
+    let _app = came_back_from_a_table(
+        &base,
+        SeatHandover::WATCH,
+        crate::Duel {
+            departing: true,
+            ..crate::Duel::default()
+        },
+    );
+    assert!(waits_for(&heard, "GET /decks"));
+    let told = heard.lines();
+    heard.let_go();
+    assert!(
+        !told.iter().any(|(l, _)| l.contains("/lobby/depart")),
+        "a spectator left, nothing was told: {told:?}"
     );
 }
 

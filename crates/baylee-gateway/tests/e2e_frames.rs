@@ -197,6 +197,28 @@ async fn closed(socket: &mut Socket) -> Option<u16> {
         .expect("a socket over its frame allowance stayed open")
 }
 
+/// Holds that every frame `socket` is sent counts, and that too many end it.
+pub async fn counted(socket: &mut Socket, name: &str) {
+    // A burst passes.
+    for _ in 0..400 {
+        let pong = Message::Pong(Vec::new().into());
+        socket.feed(pong).await.expect("within the allowance");
+    }
+    let still = Message::Ping(b"here"[..].into());
+    socket.send(still).await.expect("within the allowance");
+    loop {
+        match socket.next().await {
+            Some(Ok(Message::Pong(_))) => break,
+            Some(Ok(Message::Close(why))) => panic!("{name}: {why:?}"),
+            Some(Ok(_)) => {}
+            gone => panic!("{name}: {gone:?}"),
+        }
+    }
+    let pongs = PONG.repeat(10_000);
+    socket.get_mut().write_all(&pongs).await.expect("sent");
+    assert_eq!(closed(socket).await, Some(1008), "{name}");
+}
+
 #[tokio::test]
 async fn frames_nobody_answers_count_for_a_watcher_and_in_the_lobby() {
     let gateway = spawn_gateway("frames-count");
@@ -210,23 +232,6 @@ async fn frames_nobody_answers_count_for_a_watcher_and_in_the_lobby() {
             "watcher" => watch(port, &ada, &game).await,
             _ => dial(&common::lobby_url(port, &ada, "")).await,
         };
-        // A burst passes.
-        for _ in 0..400 {
-            let pong = Message::Pong(Vec::new().into());
-            socket.feed(pong).await.expect("within the allowance");
-        }
-        let still = Message::Ping(b"here"[..].into());
-        socket.send(still).await.expect("within the allowance");
-        loop {
-            match socket.next().await {
-                Some(Ok(Message::Pong(_))) => break,
-                Some(Ok(Message::Close(why))) => panic!("{name}: {why:?}"),
-                Some(Ok(_)) => {}
-                gone => panic!("{name}: {gone:?}"),
-            }
-        }
-        let pongs = PONG.repeat(10_000);
-        socket.get_mut().write_all(&pongs).await.expect("sent");
-        assert_eq!(closed(&mut socket).await, Some(1008), "{name}");
+        counted(&mut socket, name).await;
     }
 }

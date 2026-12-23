@@ -14,8 +14,9 @@
 
 use crate::common;
 
+use crate::e2e_engine_lifecycle::{agent, create, engine, next, ordered};
 use baylee_protocol::v1;
-use common::{Gateway, attach_agent, http, json_field, login, spawn_gateway_with};
+use common::{Gateway, Socket, attach_agent, http, json_field, login, spawn_gateway_with};
 
 /// The token every console here is started with.
 const TOKEN: &str = "e2e-admin-token-0123456789abcdef0123456789";
@@ -60,11 +61,15 @@ fn console(label: &str) -> Console {
 
 /// One console request as the feedback service sends it: status and body.
 fn admin(c: &Console, method: &str, path: &str, body: &str) -> (u16, String) {
+    ask(c.port, method, path, body)
+}
+
+fn ask(console: u16, method: &str, path: &str, body: &str) -> (u16, String) {
     use std::io::{Read, Write};
-    let mut stream = std::net::TcpStream::connect(("127.0.0.1", c.port)).expect("connect");
+    let mut stream = std::net::TcpStream::connect(("127.0.0.1", console)).expect("connect");
     let request = format!(
         "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nAuthorization: Bearer {TOKEN}\r\nX-Baylee-Admin: {ADMIN}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-        c.port,
+        console,
         body.len()
     );
     stream.write_all(request.as_bytes()).expect("write");
@@ -445,6 +450,11 @@ async fn an_ended_game_tells_every_seat_why_and_is_over() {
     let game = json_field(&body, "game_id").to_owned();
     let seat_token = json_field(&body, "seat_token").to_owned();
     let mut seat = common::dial_seat(port, &game, &seat_token).await;
+    // Only an attached seat is told, and the socket opens before it is one.
+    assert!(
+        common::next_msg(&mut seat).await.is_some(),
+        "the seat is there"
+    );
     assert_eq!(running(port), 1);
 
     for (order, why) in [
@@ -559,4 +569,103 @@ async fn every_act_is_audited_without_a_token_or_the_reason() {
     ] {
         assert!(!logs.contains(secret), "{secret} in the log:\n{logs}");
     }
+}
+
+/// Hands over the last of a stand-in engine's record, then the game's end.
+async fn over(engine: &mut Socket, game: &str, winners: Vec<u32>, reason: &str) {
+    use std::io::Write as _;
+    let mut gzip = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    gzip.write_all(b"{\"type\":\"header\"}\n{\"type\":\"end\"}\n")
+        .expect("packed");
+    let record = v1::GameRecordChunk {
+        game_id: game.to_owned(),
+        seq: 0,
+        data: gzip.finish().expect("packed"),
+        last: true,
+    };
+    let ended = v1::GameEnded {
+        game_id: game.to_owned(),
+        winners,
+        reason: reason.to_owned(),
+        turn: 7,
+        ..v1::GameEnded::default()
+    };
+    for msg in [
+        v1::envelope::Msg::GameRecordChunk(record),
+        v1::envelope::Msg::GameEnded(ended),
+    ] {
+        common::send(engine, &v1::Envelope { msg: Some(msg) }).await;
+    }
+}
+
+/// Orders the end of `game` from a thread of its own, once its engine has the
+/// order: the answer waits for what the engine does with it.
+async fn order(
+    console: u16,
+    engine: &mut Socket,
+    game: &str,
+) -> tokio::task::JoinHandle<(u16, String)> {
+    let path = format!("/admin/games/{game}/close");
+    let answer =
+        tokio::task::spawn_blocking(move || ask(console, "POST", &path, r#"{"reason":"stuck"}"#));
+    while !matches!(next(engine).await, v1::envelope::Msg::CloseGame(_)) {}
+    answer
+}
+
+fn audited(c: &Console) -> bool {
+    plain(&c.gw.logs()).contains("game.close")
+}
+
+/// A game that ended by its rules just before the order came was ended by
+/// nobody: its result stands, and no line says otherwise.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_game_that_had_just_ended_keeps_its_result() {
+    let c = console("mod_late");
+    let mut agent = agent(&c.gw).await;
+    let (_, game) = create(&c.gw, "nora");
+    let mut engine = engine(&ordered(&mut agent, &game).await).await;
+    let answer = order(c.port, &mut engine, &game).await;
+    over(&mut engine, &game, vec![1], "won by its rules").await;
+    let (status, body) = answer.await.expect("answered");
+    assert_eq!(status, 409, "{body}");
+    assert!(!audited(&c), "{}", c.gw.logs());
+    let kept = format!(
+        "SELECT count(*) FROM game_record WHERE game_id='{game}' AND complete
+         AND winners = '{{1}}' AND turn = 7 AND end_reason = 'won by its rules'"
+    );
+    tokio::time::timeout(common::WAIT_BUDGET, async {
+        while c.gw.scalar(&kept) != 1 {
+            tokio::time::sleep(common::WAIT_STEP).await;
+        }
+    })
+    .await
+    .expect("the result is stored");
+}
+
+/// An engine that takes its time: nobody is told that the game ended before it
+/// did, a second order goes nowhere, and the line is written when it ends.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_order_is_answered_with_what_came_of_it() {
+    let c = console("mod_slow");
+    let mut agent = agent(&c.gw).await;
+    let (_, game) = create(&c.gw, "olga");
+    let mut engine = engine(&ordered(&mut agent, &game).await).await;
+    let answer = order(c.port, &mut engine, &game).await;
+    let again = format!("/admin/games/{game}/close");
+    let (status, body) = admin(&c, "POST", &again, r#"{"reason":"stuck"}"#);
+    assert_eq!(status, 409, "{body}");
+    let (status, body) = answer.await.expect("answered");
+    assert_eq!(status, 504, "{body}");
+    assert!(!audited(&c), "it is not over yet");
+    assert_eq!(running(c.gw.port), 1);
+    let reason = baylee_protocol::CLOSED_BY_ADMIN;
+    over(&mut engine, &game, Vec::new(), reason).await;
+    tokio::time::timeout(common::WAIT_BUDGET, async {
+        while !audited(&c) {
+            tokio::time::sleep(common::WAIT_STEP).await;
+        }
+    })
+    .await
+    .expect("a line once it ended");
+    assert_eq!(running(c.gw.port), 0);
 }

@@ -4114,6 +4114,8 @@ count of open watch sockets).
   gateway tells the engine its count (`SpectatorsChanged { count, joined }`);
   `joined` asks for a whole snapshot (payload, view, every log line, and an
   open curtain). A lagging watch socket asks the same.
+  From engine link 2 it also says how many administrators follow the game
+  unseen (`unseen`, `unseen_joined`; §"Watching as an administrator").
 - **What it is.** The view is built as a `SpectatorView`
   (`baylee-view`): a type with no field for a private hand,
   a question, a looked-at card, a clock or a policy. `revealed_hands` holds
@@ -4135,6 +4137,55 @@ count of open watch sockets).
 - **Spectators are told too.** The watch socket is sent the same
   `Spectators { count }` after a snapshot and whenever the count moves while
   anybody watches.
+
+### Watching as an administrator
+
+An administrator of a gateway may follow a running game there without anybody
+at the table being told (owner, 22.12.2026), a table closed to spectators
+included. They are shown what a spectator is shown, built from the same
+`SpectatorView`: no hand, no face-down card, no chat, and nothing they send
+is read.
+
+**It is on unless the gateway's operator sets `BAYLEE_ADMIN_WATCH=off`** (owner,
+23.12.2026), apart from the rest of the administration: then
+`POST /manage/games/{id}/watch` answers `409` to everybody, `/manage/live` says
+`switched_off` for every table, and no socket opens this way.
+
+- **Door.** `POST /manage/games/{id}/watch` (§"Administration from the
+  client") answers the ticket; `POST /ws-ticket` gives none. The socket is
+  `/games/{id}/watch`, as a spectator's.
+- **Nobody is told.** The gateway counts these sockets apart
+  (`SpectatorsChanged.unseen`): they are in no `Spectators { count }`, no
+  listing, no presence and no friends list, not even in `/admin/live`.
+  Beside a spectator they are sent the spectators' stream, and the snapshot that
+  brings them up to it is a `SpectatorFrame` marked `unseen`, which the gateway
+  hands to these sockets alone. **While no spectator is counted every such frame
+  is marked so**, from a stream of its own: the spectators' channel stays
+  silent, and whoever arrives next begins with a snapshot, as at any table (a
+  watch socket passes over whatever comes before its `GameStatic`). The rules,
+  the record, the clocks and every engine hash are what they would have been.
+- **No trace in the log.** A line that was told somebody no longer takes a
+  repeat in (`GameLog::seal`), and the record notes how far that went. Telling
+  the unseen settles nothing: when a line they hold grows, they are told it
+  again. `an_unseen_watcher_changes_no_byte_for_anybody_else`,
+  `an_unseen_watcher_leaves_no_trace_in_the_record` and
+  `nobody_notices_an_administrator_who_follows_a_game` hold all this byte for
+  byte.
+- **Not every game.** `409` for a game that is not being played or whose
+  engine is still coming, one whose engine speaks an engine link below 2
+  (started before the update that brought this: it would count the socket as
+  a spectator), one the administrator has a chair in, a ranked match two hosts
+  run together, and an Adventure encounter, a Tower run or a challenge, whose
+  own rules say who sees them.
+- **Bounds.** Two games for an administrator, two administrators for a game,
+  eight sockets for a gateway (`429`).
+- **The end of the right.** The socket is bound to the administrator's
+  session: it closes when Central revokes that, and when Central's last word on
+  it is 15 minutes old. A frame waits five seconds for a watcher who does not
+  read, so they do not outlast it either. Every dial takes a new ticket, and with
+  it Central's word of that moment.
+- Watching this way is not logged, as no reading by an administrator is
+  (owner, 18.12.2026).
 
 ## The curtain: prepare together, enter together (#256)
 
@@ -4317,7 +4368,9 @@ how an engine is started. `EngineHello.link` says which revision an engine
 speaks (`ENGINE_LINK`): from 1 it resumes a game from its record, and a
 restored game is not given to an engine below that (it would start the game
 anew), which ends the game with "this engine cannot pick a game up from its
-record". A client from before #271
+record"; from 2 it knows a spectator nobody is told of
+(`SpectatorsChanged.unseen`, §"Watching as an administrator"), which a game on
+an engine below that does not get. A client from before #271
 says no protocol and is refused. It does not know `HelloAck`, so it sees a
 socket that closed, dials again on its schedule and gives up as unreachable.
 A client that is already shipped cannot be taught more than that.
@@ -4790,6 +4843,23 @@ engine on another machine is read nowhere). **No protocol bump** for the
 field, as for `GameRecordChunk` above: only an engine sends it and only a
 gateway reads it, and an older engine says 0.
 
+Since 22.12.2026 a sample also says what the gateway's own process uses
+(`gateway_cpu` in cores, `gateway_rss`), how long its database took to answer
+`SELECT 1` and how many of its connections are busy (`db_ms`, `db_busy`; never
+two such questions at once), the frames and bytes a second between engines and
+players (`frames`, `frame_bytes`), the mean time a game took from a player's
+answer to its next frame (`answer_ms`), and per game the same three in `relay`
+(`[{"game_id", "frames", "bytes", "answer_ms"}]`). `history` has a column for
+each but `relay`, and `host.db_size` is the database's size, read every ten
+minutes. An engine on another machine is measured by its agent, which sends its
+engines' processor time and memory every five seconds (`EngineUsage`, envelope
+field 54, at most 512 engines a message; an older gateway passes over it, and a
+gateway hears nothing from an older agent and shows no number). Nothing is
+counted inside an engine. A round over 200 games takes the gateway 9 ms of one
+core and an agent 15 ms (23.12.2026, unoptimized builds), 0.2 and 0.3 percent of
+it; a test holds each below one percent. `?since=<unix secs>` answers only the
+samples after that moment, and `?game=<id>` only that game's column.
+
 **The pool** (`GET /admin/sets`, `crates/baylee-gateway/src/sets.rs`):
 how far this build is through each set, from one source of truth in two
 halves the gateway already links, the ledger (`baylee_cards_index::ROWS`,
@@ -4826,6 +4896,12 @@ confirmed), a deck's cards or a record's bytes (`baylee_db::console`).
   are the table's id. `tables` are the waiting rooms first, then the
   running games, newest first. `locked` says whether a room has a
   password, never what.
+  Also `since` for a player (when their first socket of this visit opened;
+  absent for somebody who is only seated) and `watching` (the games they watch
+  as spectators); for a table its `kind` (`room`, `ranked`, `adventure`,
+  `challenge`, `tower` or `lab`), `started_at` and `spectators`; for an agent
+  the machine's `cores`, `cpu`, `mem_total` and `mem_used`. `since` is kept in
+  memory for as long as the visit lasts and nowhere else.
 - `GET /admin/accounts`: `{"total", "online", "accounts": [{"id",
   "username", "display_name", "tag", "handle", "guest", "created_at",
   "has_email", "confirmed", "lang", "terms_version",
@@ -4921,17 +4997,24 @@ owner hands that player a new client.
 `POST /admin/games/{id}/close {"reason"}` (1–200 characters, one line)
 ends a running game the way games end, through its engine and never by a
 process killed by hand: `404` for no such table, `409` for one that is
-not being played, else `202`. The gateway sends the game's engine
+not being played. The gateway sends the game's engine
 `CloseGame { game_id, reason }` (envelope field 38, engine link only). The
 engine (`EngineRunner::close`) sends every attached seat and the
 spectators `GameClosed { reason }` (field 39), the rest of the record as
 its last piece, and `GameEnded` with no winners and the reason `closed by
 an admin`; the gateway then ends the game and stops the engine as for any
-other end. The rules are not asked: nobody won or lost, nothing is
+other end. The answer says what came of it: `202` once the game ended by this
+order, and only then is there an audit line; `409` when it had ended by its
+rules before the order came, whose result stands, or when another order for it
+is on its way; `504` when the engine has not answered within seven seconds,
+which changes nothing about the order. The rules are not asked: nobody won or lost, nothing is
 journaled, and the record ends where the game was closed. An engine that
-has not ended the game after 10 seconds (one from before `CloseGame`
-passes over it), or a game with no engine attached, is ended by the
-gateway itself, as a lost engine's is.
+has not ended the game after two minutes, or a game with no engine attached,
+is ended by the gateway itself, as a lost engine's is; one that sent the last
+piece of its record has as long again, for its `GameEnded` is next on the link. A ranked match two hosts run together
+is `409`: one of them cannot end it for both. An administrator's client asks
+for the same, for fewer kinds of game, through `POST /manage/games/{id}/close`
+(§"Administration from the client").
 
 The client shows `GameClosed` on the end screen: "The game was ended",
 and under it "An admin ended it: <reason>" (`HostMessage::Closed`), with
@@ -4939,6 +5022,93 @@ the end screen's way back to the lobby. `PROTOCOL_VERSION` does not move,
 as it did not for `AiLog`: a client or engine from before these messages
 decodes an envelope with no message and passes over it (that client sees
 its table's socket go quiet and the game marked over in the lobby).
+
+## Administration from the client
+
+What an administrator of a gateway sees and does from the game client (owner,
+22.12.2026; `crates/baylee-gateway/src/manage.rs`; the client's page is
+`docs/client-lobby.md` §"Administration"). It is a door of its own on the public
+port, and a smaller one than the console's: the console stays on its loopback
+listener as strict as it was, and `/admin/…` on the public port still names
+nothing. **This is deliberate**: what is reachable from the internet is only the
+list below. Accounts, bans, card blocks, who may come in, the link to Central,
+model keys and terms are not in it, and nothing in it answers a hand, a chat
+line, an e-mail or an address.
+
+**Who.** On the official gateway Baylee Central's administrators; on any other
+the accounts its owner lists as administrators at Central. Central says so in an
+`admin` gateway token, which `POST /auth/central/admin` trades for a session of
+its own (`docs/central-login.md`). A player's session is never one, and
+`BAYLEE_ADMIN_TOKEN` opens nothing here.
+
+**Checks, in order.** Each on every request, by the gateway; the client only
+shows or hides.
+
+1. `Origin` or any `Sec-Fetch-*` present: `403`. No page drives this door, and
+   no answer carries a CORS header. So the client in a browser does not have the
+   page yet.
+2. A bearer this gateway does not know: `401`, and after ten of them from one
+   address in five minutes `429`. Nothing else counts there, and a bearer it
+   knows is looked at whatever else came from that address, so junk behind a
+   shared address locks no administrator out.
+3. 240 requests a minute for a session: `429`.
+4. The bearer is a live `admin` session, and Central vouched for it within the
+   last 15 minutes: `401` otherwise. The client renews the session with a new
+   token every few minutes while its page is open
+   (`POST /auth/central/refresh`), so a stolen bearer is worth minutes. A member
+   removed at Central, a disabled account and a sign-out everywhere revoke it at
+   once.
+
+Ending a game and following one ask for more: a `token` in the body, which
+Central signed for this very session, **for this act and this game**
+(`Request::GatewayActToken`, purpose `admin_act`), **within the last 30
+seconds**, and which was not used before, else `403`. **One token, one act, one
+game**: one signed for following ends nothing, one for another game does nothing
+here, the `admin` token of a sign-in does neither, and a token for an act opens
+and renews no session. Central looks at the account, its session and its right
+as it signs, so an administrator whose account was disabled or who was signed
+out everywhere gets no such token from that moment on, and one signed just before
+is worth nothing half a minute later, even where the revocation has not reached
+this gateway. Ten such acts a minute (`429`). Bodies are at most
+4 KiB, unknown fields are `400`, and every answer is `Cache-Control: no-store`.
+
+| route | answer |
+| --- | --- |
+| `GET /manage/overview` | `{"role", "stats"}`: as what the caller looks (`central` or `gateway`) and the numbers of `GET /admin/stats` |
+| `GET /manage/live` | `GET /admin/live` for at most 1000 people and 500 tables (waiting rooms and the newest games first), `more_players` and `more_tables` with how many it leaves out, and `acts`: `[{"id", "watch", "close"}]`, for each table why the caller may not follow or end it, `null` where they may: `switched_off`, `not_playing`, `starting`, `before_update`, `seated`, `two_hosts`, `own_rules` |
+| `GET /manage/metrics?since=&game=` | `GET /admin/metrics`, without the games' columns unless one is named; `now` lists the newest 500 games and `more_games` counts the others |
+| `POST /manage/games/{id}/close` | `{"reason", "token"}`: ends it as §"Acting on a game" says; `202`; `404`, `409` as there, and `409` for a game the caller has a chair in, an Adventure encounter and a Tower run |
+| `POST /manage/games/{id}/watch` | `{"token"}`: `{"ticket", "expires_in"}` for §"Watching as an administrator" |
+
+One reading of the lobby or of the measurements answers everybody who asks
+within the next second; what the caller may do at a table (`acts`) is looked up
+for each answer. So however many pages are open, the lobby's lock is taken for a
+list once a second.
+
+**What may be ended**, by what it does to the players:
+
+| kind | from the client | what becomes of it |
+| --- | --- | --- |
+| a room, a table of the lab | yes | nobody wins or loses |
+| a ranked match | yes, where one host runs it | it has no result, and Central voids it within two minutes; nobody's rating moves |
+| a Daily or Weekly challenge | yes | the engine reports it `VOID`, not `ABANDONED`, and Central counts a void attempt as none |
+| an Adventure encounter, a Tower run | no (`own_rules`) | the player would lose what they carry through it |
+
+The console may end those two as well: it is the operator's means for a game that
+hangs.
+
+**A ranked match of one's own.** The chairs of a ranked match hold pseudonyms, so
+a gateway cannot see that an administrator plays there. Central can: it knows the
+match by the game's id, signs neither act for one of its two players
+(`Conflict`), and names the match in every token it does sign for it
+(`ranked_match`). The gateway takes a token for a ranked game only with that
+match's name, and one that names a match only for a ranked game (`403`).
+
+**Audit.** Ending a game is a line on `baylee_gateway::audit` with
+`action=game.close`, the game and `admin=<the account's id at Central>`, never
+the reason. Reading is not logged, and neither is following a game (owner,
+18.12.2026: reading by administrators is not logged, changes are).
+
 ## Blocked cards
 
 The operator may take a card out of play on one gateway, for good or until

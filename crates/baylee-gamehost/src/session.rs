@@ -304,6 +304,9 @@ pub struct Session<
     retold: Vec<(u64, u8)>,
     /// What the spectators have been told, together (`spectators.rs`).
     gallery: spectators::Gallery,
+    /// What the watchers nobody is told of were sent while no spectator is
+    /// there (`spectators.rs`).
+    unseen: spectators::Unseen,
     /// When true, even a level that peeks (`seer`) is told only its own
     /// decklist, never an opponent's decklist or hand or any library order,
     /// so a whole table is fair whatever its chairs play at. Every other level

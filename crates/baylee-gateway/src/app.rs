@@ -27,6 +27,8 @@ pub(super) struct AppState {
     pub(super) player_sockets: crate::connection::Places,
     /// Large request bodies on their way, per address (`whole_body`).
     pub(super) bodies: auth::Gauge,
+    /// What administration from the client may cost (`manage.rs`).
+    pub(super) manage: crate::manage::Limits,
     /// Spectators' tickets, per account: thirty a minute.
     pub(super) watch_tickets: auth::RateLimiter,
     /// Who is reading its whole shelf of decks now (`GET /decks`), per

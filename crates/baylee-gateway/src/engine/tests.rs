@@ -78,6 +78,7 @@ fn agent(games: usize, capacity: u32) -> Agent {
         )],
         tx: mpsc::unbounded_channel().0,
         games: (0..games).map(|i| i.to_string()).collect(),
+        usage: None,
     }
 }
 

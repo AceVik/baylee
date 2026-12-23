@@ -3040,3 +3040,27 @@ mod notices;
 mod older;
 mod room;
 mod stops;
+
+// ── The table one is at ─────────────────────────────────────────────────
+
+/// A game followed unseen is no table for the chat and for Central: nobody
+/// hears that somebody is there.
+#[test]
+fn whoever_follows_a_game_unseen_is_at_no_table() {
+    use baylee_client_core::lobby::{GameListing, LobbyEvent};
+    let mut lobby =
+        crate::lobby::LobbyState::from_settings(crate::settings::ClientSettings::default());
+    lobby.lobby.apply(LobbyEvent::LoggedIn {
+        token: "tok".into(),
+        username: None,
+    });
+    lobby.lobby.apply(LobbyEvent::Games(GameListing::default()));
+    assert!(lobby.lobby.watch_table("g1"));
+    let at = super::context_of(&lobby, None, true).expect("a spectator's table");
+    assert!(at.watching && at.game == "g1");
+    lobby.unseen = Some(crate::net::Unseen {
+        game: "g1".into(),
+        tickets: std::sync::Arc::new(|| crate::net::PendingTicket::promised().0),
+    });
+    assert!(super::context_of(&lobby, None, true).is_none());
+}

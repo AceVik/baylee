@@ -529,3 +529,22 @@ pub(super) fn down_from_search(
         kept.0 = Some(*stop);
     }
 }
+
+/// How far a list has to be scrolled, in its own pixels, until a control in it
+/// stands in view; `0` where it does.
+pub(super) fn out_of_view(
+    (control, at): (&ComputedNode, &UiGlobalTransform),
+    (view, origin): (&ComputedNode, &UiGlobalTransform),
+) -> f32 {
+    let edges = |node: &ComputedNode, at: &UiGlobalTransform| {
+        let half = node.size().y * 0.5;
+        (at.translation.y - half, at.translation.y + half)
+    };
+    let ((top, bottom), (first, last)) = (edges(control, at), edges(view, origin));
+    let delta = (top - first).min(0.0) + (bottom - last).max(0.0);
+    if delta.abs() > 0.5 {
+        delta * view.inverse_scale_factor()
+    } else {
+        0.0
+    }
+}

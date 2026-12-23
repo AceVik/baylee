@@ -178,6 +178,9 @@ pub(super) struct Believed<'w, 's> {
     /// The friend-invite sheet: whether it stands and what it shows, never
     /// a link or a code.
     invites: Option<Res<'w, crate::lobby::invites::Invites>>,
+    /// The administrator's page: whether it stands and what it shows, never
+    /// a name.
+    manage: Option<Res<'w, crate::lobby::manage::Page>>,
     /// Keyboard stop identifiers in published node geometry for native UI drivers.
     stops: Query<'w, 's, &'static crate::shellkit::focus::Stop>,
     advent_light: crate::lobby::advent::ShaderProbe<'w, 's>,
@@ -1216,6 +1219,12 @@ fn account_json(believed: &Believed) -> String {
                         .filter_map(|&slot| state.lobby.builder().card(slot))
                         .map(|card| card.identity.as_str()).collect::<String>(),
                 },
+                "manage": believed.manage.as_deref().map(|page| serde_json::json!({
+                    "open": page.is_open(),
+                    "tab": format!("{:?}", page.tab),
+                    "tables": page.live.as_ref().map(|live| live.tables.len()),
+                    "ending": page.ending.is_some(),
+                })),
                 "invites": believed.invites.as_deref().map(|sheet| serde_json::json!({
                     "open": sheet.open(),
                     "busy": sheet.busy().map(|kind| format!("{kind:?}")),

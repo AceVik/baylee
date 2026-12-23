@@ -3209,7 +3209,7 @@ paths:
         required: true
       responses:
         "202":
-          description: Asked; the engine ends the game
+          description: The game ended by this order
         "400":
           description: Not a game's id, not a reason, or the gateway's own refusal of it
           content:
@@ -3237,7 +3237,9 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
         "409":
-          description: That table is not being played (the gateway's)
+          description: >-
+            That table is not being played, or its game ended by its rules before the order
+            came (the gateway's)
           content:
             application/json:
               schema:
@@ -3254,6 +3256,12 @@ paths:
           description: >-
             The database is unavailable, the gateway's console is shut after too many wrong
             tokens, or the gateway's own `503`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "504":
+          description: The game's engine has the order and has not answered yet (the gateway's)
           content:
             application/json:
               schema:

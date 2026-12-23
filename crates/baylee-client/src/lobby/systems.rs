@@ -681,7 +681,17 @@ pub(super) fn poll(
     let event_seat = (state.challenges.playing.is_none() && state.echoes.playing.is_none())
         .then(|| super::advent_table::HomeSeat::from_ticket(&ticket, state.gateway_epoch))
         .flatten();
-    match NetworkHost::connect(ticket) {
+    // A game an administrator follows unseen buys its own tickets.
+    let followed = state
+        .unseen
+        .as_ref()
+        .filter(|followed| watch && followed.game == ticket.game_id)
+        .map(|followed| followed.tickets.clone());
+    let host = match followed {
+        Some(tickets) => Ok(NetworkHost::followed(ticket, tickets)),
+        None => NetworkHost::connect(ticket),
+    };
+    match host {
         Ok(host) => {
             #[cfg(not(target_arch = "wasm32"))]
             if let Some(seat) = event_seat {
@@ -1214,14 +1224,15 @@ pub(super) fn came_back(
     // the lobby's.
     let tower_duel = super::echoes::current(&state);
     let departed = duel.as_deref().is_some_and(|duel| duel.departing);
+    let watched = matches!(state.lobby.screen(), Screen::Seated(h) if h.watching());
     // Stepping away from an active Tower duel pauses the seat so the player can
     // return to the table from the merchant view; never send POST /lobby/depart,
-    // which is for abandoning casual rooms/challenges.
-    if departed && !tower_duel {
+    // which is for abandoning casual rooms/challenges. A spectator has no chair
+    // here, and saying so would give up the one they hold at another table.
+    if departed && !tower_duel && !watched {
         let departing = state.lobby.depart();
         dispatch(&mut state, &mailbox, departing);
     }
-    let watched = matches!(state.lobby.screen(), Screen::Seated(h) if h.watching());
     match ended_as(duel.as_deref()).filter(|_| !watched) {
         _ if watched => state.lobby.stand_up(Phrase::StoppedWatching, &[]),
         None if tower_duel => state.lobby.stand_up(Phrase::LeftTowerTable, &[]),

@@ -5656,7 +5656,9 @@ backing behind it. The lobby adds Play · Decks · Replays. The right end
 carries the gateway pill with the gateway name, online players, waiting
 tables and running games. The narrow layout keeps the online count. Its
 popover separates gateway totals from seats on the current page. Unknown
-counts stay distinct from zero. The other controls are the settings gear, the
+counts stay distinct from zero. For an administrator of the gateway the
+pill opens their page instead (`docs/client-lobby.md` §"Administration").
+The other controls are the settings gear, the
 bell, and the account pill (`GET /me`'s handle; offline, no account: the
 gateway pill's menu is the way back to the gateways). `/me` and the stats
 are side questions off the lobby's one-request chain (`http::ask_aside`,
