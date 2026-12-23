@@ -14,7 +14,7 @@ static GREEN: Filter = Filter::HasColor(ColorSet::from_slice(&[Color::Green]));
 
 // "You and each permanent you control gain protection from" that color "until end
 // of turn", one list for each color.
-static FROM_WHITE: &[Effect] = &[
+const FROM_WHITE: &[Effect] = &[
     Effect::ModifyFilter {
         filter: &Filter::ControlledByYou,
         controlled_by: None,
@@ -30,7 +30,7 @@ static FROM_WHITE: &[Effect] = &[
         Duration::UntilEndOfTurn,
     ),
 ];
-static FROM_BLUE: &[Effect] = &[
+const FROM_BLUE: &[Effect] = &[
     Effect::ModifyFilter {
         filter: &Filter::ControlledByYou,
         controlled_by: None,
@@ -46,7 +46,7 @@ static FROM_BLUE: &[Effect] = &[
         Duration::UntilEndOfTurn,
     ),
 ];
-static FROM_BLACK: &[Effect] = &[
+const FROM_BLACK: &[Effect] = &[
     Effect::ModifyFilter {
         filter: &Filter::ControlledByYou,
         controlled_by: None,
@@ -62,7 +62,7 @@ static FROM_BLACK: &[Effect] = &[
         Duration::UntilEndOfTurn,
     ),
 ];
-static FROM_RED: &[Effect] = &[
+const FROM_RED: &[Effect] = &[
     Effect::ModifyFilter {
         filter: &Filter::ControlledByYou,
         controlled_by: None,
@@ -78,7 +78,7 @@ static FROM_RED: &[Effect] = &[
         Duration::UntilEndOfTurn,
     ),
 ];
-static FROM_GREEN: &[Effect] = &[
+const FROM_GREEN: &[Effect] = &[
     Effect::ModifyFilter {
         filter: &Filter::ControlledByYou,
         controlled_by: None,

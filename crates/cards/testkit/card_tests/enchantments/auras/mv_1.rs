@@ -90,3 +90,4 @@ mod white_scarab;
 mod white_ward;
 mod wild_growth;
 mod withering_hex;
+mod writ_of_passage;

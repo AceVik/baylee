@@ -45,6 +45,7 @@ mod momentum;
 mod pariah;
 mod phyrexian_boon;
 mod quicksilver_dagger;
+mod reality_acid;
 mod relic_bind;
 mod ritual_of_steel;
 mod scavenged_weaponry;

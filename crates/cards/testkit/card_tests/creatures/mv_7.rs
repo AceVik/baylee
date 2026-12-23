@@ -5,6 +5,7 @@ use super::*;
 
 mod diluvian_primordial;
 mod iridescent_angel;
+mod lim_dul_the_necromancer;
 mod murktide_regent;
 mod resolute_archangel;
 

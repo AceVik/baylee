@@ -5,11 +5,14 @@ use super::*;
 
 mod chain_of_plasma;
 mod chemister_s_trick;
+mod crush_underfoot;
 mod disturbed_slumber;
 mod elemental_uprising;
 mod final_fortune;
 mod jaded_response;
+mod might_of_the_nephilim;
 mod reroute;
+mod trial;
 mod unexpectedly_absent;
 
 mod abeyance;

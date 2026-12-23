@@ -96,6 +96,7 @@ mod rejuvenation_chamber;
 mod ring_of_gix;
 mod runed_arch;
 mod sandstone_deadfall;
+mod sarpadian_empires_vol_vii;
 mod scale_of_chiss_goria;
 mod scepter_of_insight;
 mod scrapheap;

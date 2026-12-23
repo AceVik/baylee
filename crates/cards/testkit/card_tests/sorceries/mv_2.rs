@@ -74,6 +74,7 @@ mod rampant_growth;
 mod recoup;
 mod regrowth;
 mod reshape;
+mod rise;
 mod rolling_thunder;
 mod sacred_nectar;
 mod savage_offensive;

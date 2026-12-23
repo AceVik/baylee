@@ -127,6 +127,7 @@ mod shrieking_specter;
 mod sibilant_spirit;
 mod sima_yi_wei_field_marshal;
 mod sire_of_the_storm;
+mod skizzik_surger;
 mod sliptide_serpent;
 mod stangg;
 mod storm_elemental;
