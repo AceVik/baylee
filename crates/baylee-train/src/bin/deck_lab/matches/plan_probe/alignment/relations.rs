@@ -15,6 +15,7 @@ use std::collections::BTreeMap;
 #[cfg(test)]
 mod corpus;
 mod coverage;
+mod hand;
 mod lord;
 mod mana_counts;
 mod sources;
@@ -315,6 +316,22 @@ enum Spells {
     ArtifactsOnly,
 }
 
+fn aligned_spell(
+    state: &EncodedState4,
+    objects: &BTreeMap<u64, Option<super::Identity>>,
+    menu: &EncodedCandidates4,
+    index: usize,
+    held: &HandObject,
+) -> bool {
+    let item = &menu.candidates[index];
+    let Ok(row) = usize::try_from(item.entity_idx) else {
+        return false;
+    };
+    state.find_entity(held.id) == Some(row)
+        && item.card_id == held.card.index.get()
+        && aligned_card(state, row, objects) == Some(held.card.index)
+}
+
 fn links_for(
     view: &PlayerView,
     pending: &Pending,
@@ -352,13 +369,7 @@ fn links_for(
             Spells::ArtifactsOnly if held.types == TypeSet::ARTIFACT => None,
             Spells::ArtifactsOnly => continue,
         };
-        let Ok(row) = usize::try_from(item.entity_idx) else {
-            continue;
-        };
-        if !legal.castable.contains(&card)
-            || state.find_entity(card) != Some(row)
-            || item.card_id != held.card.index.get()
-            || aligned_card(state, row, &objects) != Some(held.card.index)
+        if !legal.castable.contains(&card) || !aligned_spell(state, &objects, menu, candidate, held)
         {
             continue;
         }

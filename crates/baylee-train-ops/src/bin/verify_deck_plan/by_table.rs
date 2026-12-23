@@ -35,6 +35,7 @@ pub(super) fn summarize(trial: &Value, games: usize) -> Result<Vec<Value>> {
             let mut totals = Totals::default();
             let mut seats = Vec::new();
             let mut sources = Vec::new();
+            let mut hands = Vec::new();
             for game in pair {
                 let receipt = &game["plan_probe"]["trace"];
                 let rows = serde_json::from_value(receipt["rows"].clone())?;
@@ -42,6 +43,9 @@ pub(super) fn summarize(trial: &Value, games: usize) -> Result<Vec<Value>> {
                 seats.push(bonus.context("missing subtype counters")?);
                 if let Some(counts) = receipt["e11_cast_coverage"].get("subtype_sources") {
                     sources.push(counts);
+                }
+                if let Some(counts) = receipt["e11_cast_coverage"].get("subtype_hand") {
+                    hands.push(counts);
                 }
             }
             let mut report = json!({
@@ -51,6 +55,9 @@ pub(super) fn summarize(trial: &Value, games: usize) -> Result<Vec<Value>> {
             });
             if !sources.is_empty() {
                 report["sources_by_seat"] = json!(sources);
+            }
+            if !hands.is_empty() {
+                report["hand_by_seat"] = json!(hands);
             }
             result.push(report);
         }
@@ -101,6 +108,7 @@ fn retain_zero_games_and_reject_switched_tables() -> Result<()> {
     assert_eq!(pairs[2]["combined"]["subtype_bonus"]["menus_with_match"], 2);
     assert_eq!(pairs[3]["seed"], 41);
     assert!(pairs[0].get("sources_by_seat").is_none());
+    assert!(pairs[0].get("hand_by_seat").is_none());
     let mut latest = trial.clone();
     for table in latest["comparison"]["tables"].as_array_mut().unwrap() {
         for key in ["base_by_seat", "challenger_by_seat", "control_by_seat"] {
@@ -111,6 +119,11 @@ fn retain_zero_games_and_reject_switched_tables() -> Result<()> {
                     "menus_with_source":count,"source_copies":count,
                     "menus_with_cast":count,"menus_with_alternatives":0
                 });
+                coverage["subtype_hand"] = json!({
+                    "menus_with_source":count,"source_copies":count,
+                    "menus_with_legal":count,"legal_copies":count,
+                    "menus_with_candidate":count,"candidate_copies":count
+                });
             }
         }
     }
@@ -118,6 +131,9 @@ fn retain_zero_games_and_reject_switched_tables() -> Result<()> {
     assert_eq!(pairs[0]["sources_by_seat"][0]["menus_with_cast"], 0);
     assert_eq!(pairs[0]["sources_by_seat"][1]["menus_with_cast"], 1);
     assert_eq!(pairs[2]["combined"]["subtype_sources"]["source_copies"], 2);
+    assert_eq!(pairs[0]["hand_by_seat"][0]["source_copies"], 0);
+    assert_eq!(pairs[0]["hand_by_seat"][1]["legal_copies"], 1);
+    assert_eq!(pairs[2]["combined"]["subtype_hand"]["candidate_copies"], 2);
     assert!(summarize(&trial, 10).is_err());
     let last = &mut trial["comparison"]["tables"][1];
     last["seed"] = json!(40);

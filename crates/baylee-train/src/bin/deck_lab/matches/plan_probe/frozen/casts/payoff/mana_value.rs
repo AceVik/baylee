@@ -76,6 +76,63 @@ pub(in crate::matches::plan_probe::frozen) fn positions()
     .map(|(name, partner, reversed)| (name, partner, position(partner, reversed)))
 }
 
+#[test]
+fn subtype_source_in_hand_requires_legal_and_aligned_cast() -> Result<()> {
+    use baylee_core::generated::index::ELVISH_ARCHDRUID;
+    for reversed in [false, true] {
+        let (_, preset) = pair_position(
+            WILLOW_ELF,
+            reversed,
+            [
+                (ELVISH_ARCHDRUID, "Elvish Archdruid"),
+                (GIANT_SPIDER, "Giant Spider"),
+            ],
+        );
+        let mut game = Session::new(&preset).context("hand source")?;
+        ensure!(game.take_over(PILOT) && game.take_over(PlayerId::new(1)));
+        let mut coverage = relations::CastCoverage::default();
+        let (pending, view) = game
+            .view_for_with_announcement_context(PILOT)
+            .context("before mana")?;
+        let state = encode_state11(&view, Some(&pending), None, &[None, None]);
+        let menu = encode_candidates11(&state, &view, &pending);
+        coverage.observe(&view, &pending, &state, &menu)?;
+        assert_eq!(
+            serde_json::to_value(&coverage)?["subtype_hand"]["legal_copies"],
+            0
+        );
+        CourserSpider.tap_forests(&mut game, PILOT, |_| Ok(()))?;
+        let (pending, view) = game
+            .view_for_with_announcement_context(PILOT)
+            .context("after mana")?;
+        let state = encode_state11(&view, Some(&pending), None, &[None, None]);
+        let mut menu = encode_candidates11(&state, &view, &pending);
+        coverage.observe(&view, &pending, &state, &menu)?;
+        let index = menu
+            .candidates
+            .iter()
+            .position(|c| {
+                c.card_id == ELVISH_ARCHDRUID.get()
+                    && matches!(c.action, Some(PlayerAction::CastSpell { .. }))
+            })
+            .context("source missing from menu")?;
+        menu.candidates[index].entity_idx = -1;
+        coverage.observe(&view, &pending, &state, &menu)?;
+        menu.candidates.remove(index);
+        coverage.observe(&view, &pending, &state, &menu)?;
+        let totals = serde_json::to_value(coverage)?;
+        assert_eq!(
+            totals["subtype_hand"],
+            serde_json::json!({
+                "menus_with_source":4, "source_copies":4, "menus_with_legal":3,
+                "legal_copies":3, "menus_with_candidate":1, "candidate_copies":1
+            })
+        );
+        assert_eq!(totals["subtype_sources"]["source_copies"], 0);
+    }
+    Ok(())
+}
+
 fn creature_coverage(
     view: &PlayerView,
     pending: &Pending,
