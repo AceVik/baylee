@@ -4,7 +4,7 @@
 use super::*;
 
 /// The window's presses.
-#[allow(clippy::too_many_lines)] // one arm per control, read top to bottom
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)] // one arm per control, read top to bottom
 pub(super) fn presses(
     mut clicks: Clicks<ChatPress>,
     mut host: ResMut<SocialHost>,
@@ -12,8 +12,12 @@ pub(super) fn presses(
     mut duel: Option<ResMut<Duel>>,
     mut prefs: Option<ResMut<crate::prefs::Prefs>>,
     lobby: Option<Res<crate::lobby::LobbyState>>,
+    mut keyed: MessageReader<crate::shellkit::focus::Activated>,
+    stops: Query<&ChatPress, With<stops::Walks>>,
 ) {
     let mut clicked: Vec<ChatPress> = clicks.read();
+    let by_key = keyed.read().filter(|activated| activated.by_key);
+    clicked.extend(by_key.filter_map(|activated| stops.get(activated.entity).ok().cloned()));
     clicked.dedup();
     let ui = &mut *ui;
     for press in clicked {
@@ -22,6 +26,13 @@ pub(super) fn presses(
             ChatPress::Share | ChatPress::ShareNext(_) | ChatPress::ShareConfirm
         ) {
             ui.share = None;
+        }
+        // What the cursor does not walk to is not the cursor's.
+        if !matches!(
+            press,
+            ChatPress::Older(_) | ChatPress::Larger | ChatPress::Close
+        ) {
+            ui.walking = false;
         }
         if !matches!(press, ChatPress::Older(_)) {
             ui.older_armed = None;

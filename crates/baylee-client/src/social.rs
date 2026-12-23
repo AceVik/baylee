@@ -351,6 +351,9 @@ pub struct ChatUi {
     /// The frame the composer let go of the keys: they are swallowed so the
     /// `Esc` or `Enter` that closed it does not reach the table.
     pub swallow: bool,
+    /// The keyboard cursor walks the window's own buttons and the older
+    /// tables (`window::stops`): asked for from the composer, never by itself.
+    pub walking: bool,
     /// The lobby panel is minimised to its tab row.
     pub minimised: bool,
     /// One-line messages with colour bars instead of portraits.
@@ -425,6 +428,7 @@ impl Default for ChatUi {
             last_chat_tab: None,
             typing: false,
             swallow: false,
+            walking: false,
             minimised: false,
             compact: false,
             history_find: None,
@@ -458,10 +462,18 @@ impl Default for ChatUi {
 }
 
 impl ChatUi {
-    /// Whether the chat holds every key this frame (the composer or one of
-    /// the chat's boxes has the caret, or let go of it this frame).
+    /// Whether the chat holds every key this frame: the composer or one of
+    /// the chat's boxes has the caret, or let go of it this frame, or the
+    /// keyboard cursor walks its buttons.
     #[must_use]
     pub fn holds_keyboard(&self) -> bool {
+        self.has_the_caret() || self.walking
+    }
+
+    /// Whether one of its boxes has them: `Enter` is that box's then, never
+    /// a button's.
+    #[must_use]
+    pub fn has_the_caret(&self) -> bool {
         self.typing || self.swallow || self.vault_open
     }
 

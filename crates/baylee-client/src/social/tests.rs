@@ -3026,3 +3026,4 @@ mod badge {
 mod dock;
 mod notices;
 mod older;
+mod stops;

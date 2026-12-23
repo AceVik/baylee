@@ -322,11 +322,22 @@ fn append_tools(
     out: &mut Vec<Entity>,
 ) {
     let tool = |commands: &mut Commands, glyph: char, press: ChatPress, tip: String| {
+        let walks = match press {
+            ChatPress::Older(_) => Some(stops::one("older")),
+            ChatPress::Larger => Some(stops::one("larger")),
+            ChatPress::Fold => Some(stops::one("fold")),
+            ChatPress::Close => Some(stops::one("close")),
+            _ => None,
+        };
         let marked = (press == ChatPress::Gear && style.filter != Filter::Default)
             || (press == ChatPress::Compact && style.compact)
             || (press == ChatPress::Search && style.searching)
             || (matches!(press, ChatPress::Older(_)) && style.older.1);
-        tool(commands, fonts, inks, marked, (glyph, press, tip))
+        let button = tool(commands, fonts, inks, marked, (glyph, press, tip));
+        if let Some(walks) = walks {
+            commands.entity(button).insert(walks);
+        }
+        button
     };
     if style.older.0 {
         let mark = tool(

@@ -14,7 +14,7 @@ use crate::ui_button::testing;
 use crate::{ChatDoor, Duel, DuelPhase};
 
 /// Seated at a table being played, in a window `width` wide.
-fn at_a_table(width: f32) -> Rig {
+pub(super) fn at_a_table(width: f32) -> Rig {
     let mut rig = rig();
     let world = rig.app.world_mut();
     world.insert_resource(ClientSettings::default());

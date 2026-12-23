@@ -29,7 +29,7 @@ pub(crate) enum OlderPress {
 }
 
 /// Carries out a press.
-pub(super) fn press(host: &mut SocialHost, ui: &mut ChatUi, press: OlderPress) {
+pub(in crate::social) fn press(host: &mut SocialHost, ui: &mut ChatUi, press: OlderPress) {
     let armed = ui.older_armed.take();
     match press {
         OlderPress::List => ui.older = Some(Older::List),
@@ -124,14 +124,16 @@ pub(super) fn bar(
     };
     let delete =
         delete.or_else(|| (*view == Older::List && machine.has_older_tables()).then_some(None));
-    let mut kids = vec![icon_button(
+    let back = icon_button(
         commands,
         fonts,
         glyph::ARROW_LEFT,
         ChatPress::Older(press),
         tip.text(lang),
         inks.ink,
-    )];
+    );
+    commands.entity(back).insert(stops::one("back"));
+    let mut kids = vec![back];
     kids.push(
         commands
             .spawn((
@@ -151,7 +153,9 @@ pub(super) fn bar(
             .id(),
     );
     if let Some(what) = delete {
-        kids.push(delete_button(commands, fonts, lang, ui, what, inks));
+        let delete = delete_button(commands, fonts, lang, ui, what, inks);
+        commands.entity(delete).insert(stops::one("delete"));
+        kids.push(delete);
     }
     kids
 }
@@ -275,7 +279,7 @@ pub(super) fn list_rows(
                 .id()
         })
         .collect();
-    for table in tables {
+    for (at, table) in tables.iter().enumerate() {
         let words = commands
             .spawn((
                 Node {
@@ -302,29 +306,32 @@ pub(super) fn list_rows(
             ))
             .id();
         let delete = delete_button(commands, fonts, lang, ui, Some(table.game.clone()), inks);
-        kids.push(
-            commands
-                .spawn((
-                    UiButton,
-                    ChatPress::Older(OlderPress::Open(table.game.clone())),
-                    Node {
-                        flex_direction: FlexDirection::Row,
-                        align_items: AlignItems::Center,
-                        column_gap: zpx(8.0),
-                        flex_shrink: 0.0,
-                        padding: UiRect::axes(zpx(8.0), zpx(5.0)),
-                        margin: UiRect::bottom(zpx(2.0)),
-                        border_radius: BorderRadius::all(Val::Px(
-                            crate::shellkit::tokens::RADIUS_CONTROL,
-                        )),
-                        ..default()
-                    },
-                    BackgroundColor(inks.accent.with_alpha(0.05)),
-                    Feel::tinting_to(inks.accent.with_alpha(0.05), inks.accent.with_alpha(0.13)),
-                ))
-                .add_children(&[words, delete])
-                .id(),
-        );
+        // The row's bin is `Delete` on the row: one stop a table, not two.
+        let row = commands
+            .spawn((
+                UiButton,
+                ChatPress::Older(OlderPress::Open(table.game.clone())),
+                Node {
+                    flex_direction: FlexDirection::Row,
+                    align_items: AlignItems::Center,
+                    column_gap: zpx(8.0),
+                    flex_shrink: 0.0,
+                    padding: UiRect::axes(zpx(8.0), zpx(5.0)),
+                    margin: UiRect::bottom(zpx(2.0)),
+                    border_radius: BorderRadius::all(Val::Px(
+                        crate::shellkit::tokens::RADIUS_CONTROL,
+                    )),
+                    ..default()
+                },
+                BackgroundColor(inks.accent.with_alpha(0.05)),
+                Feel::tinting_to(inks.accent.with_alpha(0.05), inks.accent.with_alpha(0.13)),
+            ))
+            .add_children(&[words, delete])
+            .id();
+        if let Some(walks) = stops::row(at) {
+            commands.entity(row).insert(walks);
+        }
+        kids.push(row);
     }
     kids
 }

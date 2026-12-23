@@ -130,7 +130,9 @@ pub struct FocusReport {
     pub field: bool,
 }
 
-pub(super) fn install(app: &mut App) {
+/// The walker alone, for a screen's own tests; the client installs the kit
+/// ([`super::ShellKitPlugin`]).
+pub fn install(app: &mut App) {
     // The shell's own tables; the screens add theirs.
     register(
         app,

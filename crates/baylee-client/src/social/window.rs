@@ -310,6 +310,7 @@ impl Frame {
 /// Installs the window's systems.
 pub(crate) fn install(app: &mut App) {
     crate::ui_button::install(app);
+    stops::install(app);
     app.add_systems(
         PostUpdate,
         restack
@@ -336,7 +337,11 @@ pub(crate) fn install(app: &mut App) {
                 stamp_arrivals,
                 note_the_marker,
                 mark_read,
-                (presses, composer::composer_cursor_drag).chain(),
+                (
+                    presses.after(crate::shellkit::focus::FocusSystems),
+                    composer::composer_cursor_drag,
+                )
+                    .chain(),
                 panel_follows_the_window,
                 pop_the_lobby_chat,
                 arrive,
@@ -346,6 +351,7 @@ pub(crate) fn install(app: &mut App) {
                     sync_lobby_window
                         .after(crate::hud::sync_log)
                         .before(crate::hud::follow_the_log),
+                    (stops::wear, stops::land, stops::keep_in_view).chain(),
                     place::round_the_foot,
                     age_encryption_note,
                     show_scrollbars_only_on_overflow,
@@ -562,6 +568,7 @@ mod presses;
 pub(crate) mod preview;
 mod reading;
 mod resize;
+pub(crate) mod stops;
 mod tabs;
 #[cfg(test)]
 mod tests;

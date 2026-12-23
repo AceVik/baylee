@@ -14,7 +14,7 @@ use crate::ui_button::testing;
 /// Three games in the order they were played.
 pub(super) const FIRST: &str = "0199c000-0000-7000-8000-000000000001";
 pub(super) const SECOND: &str = "0199d000-0000-7000-8000-000000000002";
-const THIRD: &str = "0199e000-0000-7000-8000-000000000003";
+pub(super) const THIRD: &str = "0199e000-0000-7000-8000-000000000003";
 
 /// The window with real presses.
 pub(super) fn rig() -> Rig {

@@ -1,7 +1,9 @@
 //! The chat's keys (the beta.8 social design §12.1, the chat window design
 //! §4.2): the doors at the table (`/`, `R`, `Ctrl`/`Cmd`+`Enter`), and,
 //! while the composer (or one of the chat's boxes) has the caret, every key
-//! but the F-keys.
+//! but the F-keys. From the composer `Alt`+`↑` leads to the chat's own
+//! buttons and the older tables, which the shell's cursor walks
+//! ([`window::stops`]).
 //!
 //! Who else may hold the keys asks [`super::ChatUi::holds_keyboard`]: the
 //! table's `KeyClaims`, the shell's `KitHolds`, its walker and its stack.
@@ -13,7 +15,7 @@ use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::prelude::*;
 use bevy::ui::RelativeCursorPosition;
 
-use super::window::{self, ChatSurface};
+use super::window::{self, ChatPress, ChatSurface, Older, OlderPress, older};
 use super::{ChatUi, Entry, Field, OsEntropy, SocialHost, now_ms};
 use crate::{Duel, DuelPhase};
 
@@ -35,6 +37,10 @@ pub(crate) fn install(app: &mut App) {
                     .run_if(profile_allows_keys),
                 feed_candidates,
                 typing
+                    .before(crate::outside::TellTheTable)
+                    .before(crate::input::keyboard)
+                    .run_if(profile_allows_keys),
+                walking
                     .before(crate::outside::TellTheTable)
                     .before(crate::input::keyboard)
                     .run_if(profile_allows_keys),
@@ -135,6 +141,7 @@ fn doors_by_key(
         machine.open_composer(prefix);
     }
     ui.typing = true;
+    ui.walking = false;
     ui.field = Field::Composer;
     // The key that opened the box is not a key for the table.
     ui.swallow = true;
@@ -244,6 +251,11 @@ fn typing(
             other_box(&mut host, ui, &key, command, shift);
             continue;
         }
+        if alt && key.logical_key == Key::ArrowUp {
+            ui.typing = false;
+            ui.walking = true;
+            return;
+        }
         if let Some(composer_key) = composer_key(&key.logical_key, command, shift, alt) {
             let Some(machine) = host.machine.as_mut() else {
                 return;
@@ -292,6 +304,72 @@ fn typing(
             {
                 machine.composer_mut().typed(&printable);
             }
+        }
+    }
+}
+
+/// The keys the walker does not know while the cursor walks the chat's own
+/// buttons: `Esc` goes back a step at a time and then lets go, `Alt`+`↓` is
+/// the way back into the box, and `Delete` on an older table asks and, once
+/// more, deletes its chat.
+#[allow(clippy::too_many_arguments)] // a Bevy system: the cursor and what may stand over the chat
+fn walking(
+    codes: Res<ButtonInput<KeyCode>>,
+    mut typed: MessageReader<KeyboardInput>,
+    mut host: ResMut<SocialHost>,
+    mut ui: ResMut<ChatUi>,
+    focus: Option<Res<bevy::input_focus::InputFocus>>,
+    controls: Query<&ChatPress>,
+    desk: Option<Res<crate::report::ReportDesk>>,
+    questions: Option<Res<crate::log_assistant::dialog::Held>>,
+    lobby: Option<Res<crate::LobbyState>>,
+) {
+    if !ui.walking {
+        typed.clear();
+        return;
+    }
+    let ui = &mut *ui;
+    if ui.typing
+        || ui.vault_open
+        || ui.sheet.is_some()
+        || !host.active()
+        || questions.is_some_and(|held| held.0)
+        || desk.is_some_and(|desk| desk.holds_keyboard())
+        || lobby.is_some_and(|lobby| lobby.settings_over_table())
+    {
+        ui.walking = false;
+        typed.clear();
+        return;
+    }
+    let alt = codes.any_pressed([KeyCode::AltLeft, KeyCode::AltRight]);
+    for key in typed.read() {
+        if !key.state.is_pressed() || key.repeat {
+            continue;
+        }
+        match &key.logical_key {
+            Key::Escape if ui.older_armed.is_some() => ui.older_armed = None,
+            Key::Escape => match ui.older {
+                Some(Older::Table(_)) => older::press(&mut host, ui, OlderPress::List),
+                Some(Older::List) => older::press(&mut host, ui, OlderPress::Back),
+                None => {
+                    ui.walking = false;
+                    ui.swallow = true;
+                }
+            },
+            Key::ArrowDown if alt => {
+                ui.close_older();
+                ui.walking = false;
+                ui.typing = true;
+                ui.field = Field::Composer;
+            }
+            Key::Delete | Key::Backspace => {
+                let row = focus.as_deref().and_then(|at| controls.get(at.get()?).ok());
+                if let Some(ChatPress::Older(OlderPress::Open(game))) = row {
+                    let what = OlderPress::Delete(Some(game.clone()));
+                    older::press(&mut host, ui, what);
+                }
+            }
+            _ => {}
         }
     }
 }
@@ -455,7 +533,7 @@ fn let_go_on_a_press_elsewhere(
     mut ui: ResMut<ChatUi>,
 ) {
     let pressed = mouse.is_some_and(|m| m.just_pressed(MouseButton::Left));
-    if !ui.typing || !pressed {
+    if !(ui.typing || ui.walking) || !pressed {
         return;
     }
     let inside = surfaces
@@ -463,6 +541,7 @@ fn let_go_on_a_press_elsewhere(
         .any(|(at, seen)| seen.get() && at.cursor_over());
     if !inside {
         ui.typing = false;
+        ui.walking = false;
         if ui.field == Field::Entry {
             ui.entry = None;
         }
