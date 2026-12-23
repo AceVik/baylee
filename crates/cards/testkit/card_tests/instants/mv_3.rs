@@ -132,6 +132,7 @@ mod silundi_vision;
 mod sink_into_stupor;
 mod smash;
 mod solfatara;
+mod special_move;
 mod spoils_of_evil;
 mod spontaneous_combustion;
 mod spore_cloud;

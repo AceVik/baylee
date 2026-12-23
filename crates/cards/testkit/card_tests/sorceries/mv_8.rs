@@ -4,6 +4,7 @@
 use super::*;
 
 mod coalition_victory;
+mod dance_with_calamity;
 mod death_mutation;
 mod obliterate;
 mod ondu_inversion;

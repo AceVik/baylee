@@ -218,6 +218,7 @@ mod sabertooth_wyvern;
 mod sadistic_hypnotist;
 mod sandbar_crocodile;
 mod sandbar_serpent;
+mod sauron_the_necromancer;
 mod savage_firecat;
 mod savage_gorilla;
 mod sawback_manticore;

@@ -58,6 +58,7 @@ mod brood_of_cockroaches;
 mod broodhatch_nantuko;
 mod cabal_inquisitor;
 mod cackling_witch;
+mod callous_sell_sword;
 mod canopy_spider;
 mod capashen_knight;
 mod capashen_unicorn;

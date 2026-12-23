@@ -15,6 +15,7 @@ mod alchor_s_tomb;
 mod amber_prison;
 mod anchovy_banana_pizza;
 mod arcane_spyglass;
+mod ark_of_hunger;
 mod barl_s_cage;
 mod barrin_s_codex;
 mod birthing_pod;

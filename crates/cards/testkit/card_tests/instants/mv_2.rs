@@ -3,12 +3,14 @@
 #[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
 use super::*;
 
+mod brazen_bluff;
 mod chain_of_plasma;
 mod disturbed_slumber;
 mod elemental_uprising;
 mod final_fortune;
 mod jaded_response;
 mod reroute;
+mod ripples_of_potential;
 mod unexpectedly_absent;
 
 mod abeyance;
