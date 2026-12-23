@@ -9,7 +9,7 @@
 
 #[allow(clippy::wildcard_imports)] // the lane's own vocabulary
 use super::*;
-use crate::hud::{HAND_ZONE_H, MenuAction, MenuButton, palette, tf_bold};
+use crate::hud::{HAND_ZONE_H, MenuAction, MenuButton, UI_SCALE, palette, tf_bold};
 use baylee_protocol::social::Conv;
 use bevy::picking::hover::{HoverMap, Hovered, PreviousHoverMap};
 use bevy::ui::UiGlobalTransform;
@@ -251,7 +251,7 @@ fn spawn(
                 flex_shrink: 1.0,
                 min_width: px_fixed(0.0),
                 // Two lines, and nothing of a third.
-                max_height: px_fixed(kit.m.small * 2.4 + 1.0),
+                max_height: px_fixed((kit.m.small * UI_SCALE * 2.4).ceil()),
                 overflow: Overflow::clip(),
                 ..default()
             },

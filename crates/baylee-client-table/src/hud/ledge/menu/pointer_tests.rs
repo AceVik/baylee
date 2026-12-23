@@ -108,3 +108,68 @@ fn the_follow_switch_says_its_state_and_a_click_flips_it() {
     app.update();
     assert_eq!(words(&app), "Table follows the turn: off");
 }
+
+/// Seen in a whole draft on 23.12.2026: the house cast a spell while the
+/// player's press on "Concede? Press again" was down, the menu was drawn
+/// anew, and the press went nowhere.
+#[test]
+fn a_press_on_a_menu_row_outlives_a_change_of_the_table() {
+    let duel = Duel {
+        game_menu: true,
+        ..Duel::default()
+    };
+    let mut app = crate::input::tests::pointer_app(duel);
+    testing::install(&mut app);
+    app.init_resource::<MenuRevision>()
+        .init_resource::<UiFonts>()
+        .add_systems(Update, sync_menu.after(crate::input::pointer));
+    spawn_menu_panel(&mut app.world_mut().commands());
+    app.world_mut().flush();
+    app.update();
+    // The panel shows as it unfolds, which another system does.
+    let panel = app
+        .world_mut()
+        .query_filtered::<Entity, With<MenuPanel>>()
+        .single(app.world())
+        .expect("one panel");
+    app.world_mut()
+        .entity_mut(panel)
+        .insert(Visibility::Inherited);
+    let concede = |app: &mut App| {
+        let mut rows = app.world_mut().query::<(Entity, &MenuButton)>();
+        let mut found = rows.iter(app.world());
+        found
+            .find(|(_, row)| row.action == MenuAction::Concede)
+            .map(|(row, _)| row)
+            .expect("a way to concede")
+    };
+    let row = concede(&mut app);
+    testing::frame(
+        &mut app,
+        PointerId::Mouse,
+        Some(row),
+        &[PointerAction::Press(PointerButton::Primary)],
+    );
+    // What the menu drew last is no longer what the table says.
+    app.world_mut()
+        .resource_mut::<MenuRevision>()
+        .can_offer_draw = true;
+    app.update();
+    assert_eq!(concede(&mut app), row, "the row under the pointer stands");
+    testing::frame(
+        &mut app,
+        PointerId::Mouse,
+        Some(row),
+        &[PointerAction::Release(PointerButton::Primary)],
+    );
+    assert!(
+        app.world().resource::<Duel>().concede_armed,
+        "the press was a click"
+    );
+    app.update();
+    assert_ne!(
+        concede(&mut app),
+        row,
+        "and the menu is drawn anew after it"
+    );
+}

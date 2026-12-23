@@ -54,7 +54,8 @@ pub(in crate::lobby) struct Ways {
     pub(in crate::lobby) ranked: Option<Way>,
     pub(in crate::lobby) adventure: Option<Way>,
     pub(in crate::lobby) profile: Option<Way>,
-    pub(in crate::lobby) customize: Option<Way>,
+    /// Whether the profile's look can be opened now.
+    pub(in crate::lobby) customize: Option<fn(&LobbyState) -> bool>,
 }
 
 /// What a press on this thing does now.

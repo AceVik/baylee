@@ -547,7 +547,7 @@ fn slide_the_drawer(
 
 /// What the machine asked of the shell: open a conversation, the drawer,
 /// join or watch a table.
-fn asks(
+pub(super) fn asks(
     mut host: ResMut<SocialHost>,
     mut ui: ResMut<ChatUi>,
     mut duel: Option<ResMut<crate::Duel>>,

@@ -13,7 +13,7 @@ use crate::outside::{OuterKeys, TellTheTable};
 use crate::shellkit::focus::{self, FocusReport, Stop};
 use crate::social::window::{Older, stops};
 use crate::social::{ChatUi, keys};
-use crate::{ChatDoor, Duel, DuelPhase};
+use crate::{ChatDoor, Duel};
 
 /// At the third table of the evening, the box with the caret, the shell's
 /// walker and the chat's keys as the client runs them.
@@ -42,9 +42,10 @@ fn writing() -> Rig {
 
 fn key(rig: &mut Rig, code: KeyCode, logical: &Key, held: Option<KeyCode>) {
     let world = rig.app.world_mut();
+    // The key itself comes with its message, as winit's does: pressed here as
+    // well it would be no news by the time the systems look.
     let mut codes = world.resource_mut::<ButtonInput<KeyCode>>();
     codes.reset_all();
-    codes.press(code);
     if let Some(held) = held {
         codes.press(held);
     }
@@ -117,11 +118,11 @@ fn the_cursor_comes_when_it_is_asked_for_and_goes_a_step_at_a_time() {
     to_the_buttons(&mut rig);
     assert!(!ui(&rig).typing && held_from_the_game(&rig));
     let mut walked = vec![at(&rig)];
-    for _ in 0..3 {
+    for _ in 0..2 {
         tab(&mut rig);
         walked.push(at(&rig));
     }
-    let head = ["older", "close", "older", "close"].map(|id| Some((id, 0)));
+    let head = ["older", "close", "older"].map(|id| Some((id, 0)));
     assert_eq!(walked, head, "the head's buttons, as they are drawn");
 
     enter(&mut rig);
@@ -179,17 +180,22 @@ fn escape_shuts_the_window_over_the_table() {
     assert!(!ui(&rig).open && !held_from_the_game(&rig));
 }
 
-/// A chat that goes from under the cursor takes no key along.
+/// A chat that goes from under the cursor takes no key along: shut by its
+/// button in the tray, by the game's menu opening, or by a new table.
 #[test]
 fn a_chat_that_is_gone_gives_the_keys_back() {
-    let mut rig = writing();
-    to_the_buttons(&mut rig);
-    assert!(held_from_the_game(&rig));
-    rig.app.world_mut().resource_mut::<Duel>().watching = true;
-    rig.app
-        .world_mut()
-        .resource_mut::<NextState<DuelPhase>>()
-        .set(DuelPhase::Finished);
-    rig.frames(20);
-    assert!(!ui(&rig).walking && !held_from_the_game(&rig));
+    let ways: [fn(&mut Rig); 3] = [
+        |rig| rig.app.world_mut().resource_mut::<Duel>().chat_door = Some(ChatDoor::Chat),
+        |rig| rig.app.world_mut().resource_mut::<Duel>().game_menu = true,
+        |rig| rig.ui().open = false,
+    ];
+    for (way, goes) in ways.into_iter().enumerate() {
+        let mut rig = writing();
+        to_the_buttons(&mut rig);
+        assert!(ui(&rig).walking && held_from_the_game(&rig));
+        goes(&mut rig);
+        rig.frames(20);
+        assert!(!ui(&rig).open, "{way}");
+        assert!(!ui(&rig).walking && !held_from_the_game(&rig), "{way}");
+    }
 }

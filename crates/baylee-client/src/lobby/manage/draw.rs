@@ -553,7 +553,7 @@ pub(super) fn reveal(
     *last = Some(*stop);
     for (slot, view, origin, mut scroll) in &mut bodies {
         if *slot == Slot::Body {
-            let delta = crate::lobby::focusing::out_of_view((control, at), (view, origin));
+            let delta = crate::shellkit::focus::out_of_view((control, at), (view, origin));
             if delta != 0.0 {
                 scroll.y = (scroll.y + delta).max(0.0);
             }

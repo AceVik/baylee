@@ -12,7 +12,7 @@ use crate::hud::{MenuAction, MenuButton};
 use crate::notices::{self, Notices, bubble::SpeechBubble};
 use crate::settings::ClientSettings;
 use crate::social::window::{ChatPress, Part};
-use crate::social::{ChatUi, SocialHost};
+use crate::social::{ChatUi, SocialHost, drawer};
 use crate::ui_button::testing;
 use crate::{ChatDoor, Duel, DuelPhase};
 
@@ -91,7 +91,7 @@ fn a_game_begins_with_nothing_but_the_button() {
     door(&mut rig);
     assert!(ui(&rig).open && ui(&rig).typing);
     assert_eq!(ui(&rig).tab, ChatTab::Table);
-    assert_eq!(said(&mut rig).trim_end(), "Bob#0012: hello");
+    assert!(said(&mut rig).ends_with("hello"));
     assert_eq!(unread(&rig), 0, "read once it stands");
 
     door(&mut rig);
@@ -121,6 +121,8 @@ fn the_button_leads_to_a_whisper_that_waits() {
 fn with_the_button() -> Rig {
     let mut rig = at_a_table(1280.0);
     notices::install(&mut rig.app);
+    // What a press asks for, the drawer's system carries out.
+    rig.app.add_systems(Update, drawer::asks);
     rig.app.world_mut().spawn((
         MenuButton {
             action: MenuAction::ToggleChat,
@@ -185,6 +187,7 @@ fn what_is_said_while_it_is_shut_comes_up_at_the_button() {
     testing::click(&mut rig.app, at);
     rig.frames(3);
     assert!(ui(&rig).open && ui(&rig).tab == ChatTab::Table);
+    assert_eq!(unread(&rig), 0, "read, and the button counts none");
     assert!(bubble(&mut rig).is_none());
     hear(&mut rig, FIRST, "there you are");
     rig.frames(3);

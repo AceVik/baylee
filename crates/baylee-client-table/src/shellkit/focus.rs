@@ -30,6 +30,7 @@ use bevy::input::ButtonState;
 use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::input_focus::{FocusCause, InputFocus, InputFocusVisible};
 use bevy::prelude::*;
+use bevy::ui::UiGlobalTransform;
 
 use super::look::Kept;
 use super::metrics::px_fixed;
@@ -696,6 +697,24 @@ fn report(
     }
 }
 
+/// How far a list has to be scrolled, in its own pixels, until a control in it
+/// stands in view: below it is more, above it less, and `0` where it does.
+/// What is higher than the list comes to stand in its middle.
+#[must_use]
+pub fn out_of_view(
+    (control, at): (&ComputedNode, &UiGlobalTransform),
+    (list, middle): (&ComputedNode, &UiGlobalTransform),
+) -> f32 {
+    let room = ((list.size().y - control.size().y) * 0.5).max(0.0);
+    let off = at.translation.y - middle.translation.y;
+    let hidden = off - off.clamp(-room, room);
+    if hidden.abs() > 0.5 {
+        hidden * list.inverse_scale_factor()
+    } else {
+        0.0
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -832,5 +851,22 @@ mod tests {
             commands.entity(transient).try_despawn();
         });
         app.update();
+    }
+
+    /// A control wholly in the list leaves it lying; one past an edge scrolls it by
+    /// just what is hidden.
+    #[test]
+    fn a_control_out_of_the_list_is_scrolled_in_by_what_is_hidden() {
+        let node = |high| ComputedNode {
+            size: Vec2::new(10.0, high),
+            ..ComputedNode::DEFAULT
+        };
+        let at = |y| UiGlobalTransform::from_xy(0.0, y);
+        let of = |y, high| out_of_view((&node(high), &at(y)), (&node(100.0), &at(100.0)));
+        let by = |y| of(y, 20.0);
+        assert!(by(100.0).abs() < 1e-3 && by(60.0).abs() < 1e-3 && by(140.0).abs() < 1e-3);
+        assert!((by(155.0) - 15.0).abs() < 1e-3, "below: down");
+        assert!((by(45.0) + 15.0).abs() < 1e-3, "above: up");
+        assert!((of(110.0, 160.0) - 10.0).abs() < 1e-3, "higher: its middle");
     }
 }

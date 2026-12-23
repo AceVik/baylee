@@ -9,12 +9,6 @@ use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_client_core::lobby::LobbyEvent;
 
 impl Room {
-    /// The formats the host named, by key.
-    pub(super) fn admitted_keys(&self) -> Vec<String> {
-        let formats = self.rules.formats.iter();
-        formats.map(|one| one.format.clone()).collect()
-    }
-
     /// The admitted format this deck is held to, where the host named any.
     pub(super) fn admitted(&self, deck: &StoredDeck, declared: &str) -> Option<&FormatPick> {
         let count = |rows: &[String]| -> usize {

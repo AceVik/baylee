@@ -23,7 +23,6 @@ mod sounds;
 mod tests;
 mod words;
 
-pub(super) use baylee_client_core::lobby::home::{Stand, Why};
 pub(super) use book::Seals;
 pub(crate) use book::{BookPress, Opened};
 pub(super) use facts::Rank;
