@@ -46,7 +46,9 @@ impl std::fmt::Debug for SetCode {
 impl SetCode {
     pub(super) fn of(code: &str) -> Option<Self> {
         let mut bytes = [0; 5];
-        bytes.get_mut(..code.len())?.copy_from_slice(code.as_bytes());
+        bytes
+            .get_mut(..code.len())?
+            .copy_from_slice(code.as_bytes());
         Some(Self(bytes))
     }
 

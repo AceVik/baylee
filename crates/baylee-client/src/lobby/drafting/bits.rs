@@ -63,15 +63,7 @@ pub(super) fn button(
     action: Action,
     stop: &'static str,
 ) -> Entity {
-    let child = controls::button(
-        c,
-        page.kit,
-        text,
-        weight,
-        live,
-        None,
-        Press::Draft(action),
-    );
+    let child = controls::button(c, page.kit, text, weight, live, None, Press::Draft(action));
     orders::stop(c, child, &orders::DRAFT, stop);
     c.entity(parent).add_child(child);
     child

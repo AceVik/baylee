@@ -12,8 +12,8 @@ use crate::lobby::{
 use baylee_cards::draft::{
     DraftAction, DraftLobby, DraftPhase, DraftRequest, DraftRoom, DraftSource, DraftTable,
 };
-use baylee_draft::Draft;
 use baylee_client_core::lobby::{DeckSummary, GameMode, SeatHandover};
+use baylee_draft::Draft;
 use bevy::prelude::*;
 use std::sync::{Arc, Mutex};
 
@@ -164,9 +164,7 @@ fn the_clock_ticks_where_it_stands_and_another_session_sees_no_draft() {
     data.current.as_mut().unwrap().seconds_left = Some(30);
     answer(&mut app, What::Read, Ok(data.clone()));
     app.update();
-    let mut clocks = app
-        .world_mut()
-        .query_filtered::<Entity, With<DraftClock>>();
+    let mut clocks = app.world_mut().query_filtered::<Entity, With<DraftClock>>();
     let clock = clocks.single(app.world()).unwrap();
     data.current.as_mut().unwrap().seconds_left = Some(20);
     answer(&mut app, What::Read, Ok(data));
@@ -265,7 +263,15 @@ fn mine(app: &App) -> Vec<baylee_core::ids::CardIndex> {
 #[test]
 fn a_draft_deck_survives_a_look_into_the_library() {
     let (mut app, data) = building(300);
-    let mut suggested = data.current.as_ref().unwrap().view.as_ref().unwrap().main.clone();
+    let mut suggested = data
+        .current
+        .as_ref()
+        .unwrap()
+        .view
+        .as_ref()
+        .unwrap()
+        .main
+        .clone();
     suggested.sort_unstable();
     let before = mine(&app);
     assert_eq!(before.len(), suggested.len() + 1);
@@ -339,7 +345,15 @@ fn ready_and_the_suggestion_ask_before_they_act() {
     assert!(super::builds(lobby(&app)), "still building");
     press(&mut app, Press::Draft(Action::Ask(Ask::Suggest)));
     press(&mut app, Press::Shared(SharedPress::ConfirmDestructive));
-    let mut suggested = data.current.as_ref().unwrap().view.as_ref().unwrap().main.clone();
+    let mut suggested = data
+        .current
+        .as_ref()
+        .unwrap()
+        .view
+        .as_ref()
+        .unwrap()
+        .main
+        .clone();
     suggested.sort_unstable();
     assert_eq!(mine(&app), suggested);
 }

@@ -315,7 +315,12 @@ pub(super) fn draw(commands: &mut Commands, holder: Entity, env: &Env) {
             ),
         ));
     }
-    if deck.adventure() && !deck.drafted() && roomy && deck.dirty() && env.ui().save != SaveState::Saving {
+    if deck.adventure()
+        && !deck.drafted()
+        && roomy
+        && deck.dirty()
+        && env.ui().save != SaveState::Saving
+    {
         let (_, color, status, _) = save::sentence(env);
         kids.push(controls::label(commands, kit, &status, m.small, color));
     }

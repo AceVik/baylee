@@ -103,10 +103,7 @@ impl Bench {
     /// again.
     fn settle(&mut self) {
         self.draw();
-        let mut areas = self
-            .app
-            .world_mut()
-            .query_filtered::<Entity, With<Area>>();
+        let mut areas = self.app.world_mut().query_filtered::<Entity, With<Area>>();
         let area = areas.single(self.app.world()).expect("the pack's room");
         self.state.draft.area = Some(bounds(self.app.world(), area).size());
         self.draw();
@@ -232,12 +229,8 @@ fn the_pool_keeps_to_its_rail_and_a_phone_has_room_for_a_finger() {
     for window in WINDOWS {
         for lang in Lang::ALL {
             let mut bench = Bench::new(window, lang);
-            let mut draft = Draft::new(
-                &DraftSource::Baylee { set: None },
-                vec![false, true],
-                42,
-            )
-            .unwrap();
+            let mut draft =
+                Draft::new(&DraftSource::Baylee { set: None }, vec![false, true], 42).unwrap();
             for _ in 0..20 {
                 draft.timeout();
             }

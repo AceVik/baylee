@@ -79,13 +79,7 @@ pub(super) fn draw(c: &mut Commands, panel: Entity, page: Page, table: &DraftTab
         );
     }
     if !table.host {
-        notice(
-            c,
-            foot,
-            page,
-            page.say(Phrase::DraftWaiting),
-            palette::INK,
-        );
+        notice(c, foot, page, page.say(Phrase::DraftWaiting), palette::INK);
     }
 }
 
@@ -139,15 +133,7 @@ fn chip(c: &mut Commands, parent: Entity, page: Page, table: &DraftTable, seat: 
         ))
         .id();
     c.entity(parent).add_child(face);
-    disc(
-        c,
-        face,
-        page,
-        24.,
-        &(seat + 1).to_string(),
-        own,
-        false,
-    );
+    disc(c, face, page, 24., &(seat + 1).to_string(), own, false);
     if taken {
         label(
             c,

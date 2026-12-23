@@ -7,7 +7,7 @@ use super::page::{away, head, trouble};
 use super::pool;
 use super::prints::{Area, Beside, LastSlot, PackCard, Print, Sideways};
 use crate::hud::{glyph, palette};
-use crate::lobby::{LobbyState, focusing, orders, parts, preview, press::Press};
+use crate::lobby::{LobbyState, focusing, orders, parts, press::Press, preview};
 use crate::shellkit::{
     Role, controls,
     controls::{Live, Weight},

@@ -26,8 +26,8 @@ mod tests;
 
 pub(crate) use act::Action;
 pub(super) use act::{answer, escape};
-pub(crate) use desk::Ask;
 pub(super) use build::{press as build_press, standing as builds};
+pub(crate) use desk::Ask;
 pub(super) use desk::Desk;
 pub(super) use live::update;
 pub(crate) use page::clock;

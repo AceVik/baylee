@@ -143,10 +143,9 @@ impl Action {
                     send(state, None, None, What::Read);
                 }
             }
-            Self::Create
-            | Self::Join(..)
-            | Self::Start
-            | Self::Play(_) => self.ask_the_gateway(state, cx.mailbox),
+            Self::Create | Self::Join(..) | Self::Start | Self::Play(_) => {
+                self.ask_the_gateway(state, cx.mailbox)
+            }
         }
     }
 
@@ -333,10 +332,7 @@ pub(in crate::lobby) fn escape(
     if state.confirmation.is_some() || state.settings_open() {
         return false;
     }
-    if codes.just_pressed(KeyCode::KeyP)
-        && state.draft.single
-        && state.draft.picking().is_some()
-    {
+    if codes.just_pressed(KeyCode::KeyP) && state.draft.single && state.draft.picking().is_some() {
         let desk = &mut state.draft;
         desk.pool_open = !desk.pool_open;
         return true;

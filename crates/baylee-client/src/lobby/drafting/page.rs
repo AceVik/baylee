@@ -62,20 +62,18 @@ pub(in crate::lobby) fn strip(c: &mut Commands, root: Entity, state: &LobbyState
         }
         return;
     }
-    if desk.visible(state) || table.done || !super::Desk::reachable(state)
-    {
+    if desk.visible(state) || table.done || !super::Desk::reachable(state) {
         return;
     }
     let lang = kit.lang();
     let said = match table.view.as_ref() {
         None => Phrase::DraftNowPod.text(lang).to_owned(),
         Some(view) => match view.phase {
-            DraftPhase::Picking => Phrase::DraftNowPick
-                .fill(lang, &[&view.round.to_string(), &view.pick.to_string()]),
-            DraftPhase::Building => Phrase::DraftNowBuild.text(lang).to_owned(),
-            DraftPhase::Complete => {
-                Phrase::DraftNowRound.fill(lang, &[&table.round.to_string()])
+            DraftPhase::Picking => {
+                Phrase::DraftNowPick.fill(lang, &[&view.round.to_string(), &view.pick.to_string()])
             }
+            DraftPhase::Building => Phrase::DraftNowBuild.text(lang).to_owned(),
+            DraftPhase::Complete => Phrase::DraftNowRound.fill(lang, &[&table.round.to_string()]),
         },
     };
     let back = controls::button_compact(
@@ -300,7 +298,10 @@ pub(super) fn away(c: &mut Commands, panel: Entity, page: Page) {
     let lang = page.lang();
     let away = desk.journey.away();
     if !away.is_empty() {
-        let names: Vec<String> = away.iter().map(|card| pack::title(page.state, *card)).collect();
+        let names: Vec<String> = away
+            .iter()
+            .map(|card| pack::title(page.state, *card))
+            .collect();
         let line = row(c, panel, page, false);
         let said = column(c, line, 0.);
         c.entity(said)

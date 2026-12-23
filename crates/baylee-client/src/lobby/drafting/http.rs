@@ -97,7 +97,10 @@ pub(super) fn send(
     }
     let lang = state.lobby.lang();
     let Some(token) = state.lobby.token() else {
-        deliver(&reply, Err(Fault::said(Phrase::SignedOut.text(lang).to_owned())));
+        deliver(
+            &reply,
+            Err(Fault::said(Phrase::SignedOut.text(lang).to_owned())),
+        );
         return;
     };
     let target = Destination {
@@ -238,9 +241,8 @@ impl Destination {
             let Some(response) = self.response(answer) else {
                 return;
             };
-            let result = read_lobby(&response.bytes).ok_or_else(|| {
-                Fault::said(Phrase::DraftNewer.text(self.lang).to_owned())
-            });
+            let result = read_lobby(&response.bytes)
+                .ok_or_else(|| Fault::said(Phrase::DraftNewer.text(self.lang).to_owned()));
             self.finish(result);
         });
     }

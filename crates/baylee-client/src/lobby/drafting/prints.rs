@@ -109,7 +109,11 @@ fn load(
     if settings.is_some_and(|settings| settings.prefer_text_view) {
         return;
     }
-    if prints.0.keys().any(|url| !shown.iter().any(|(_, print, _)| print.0 == *url)) {
+    if prints
+        .0
+        .keys()
+        .any(|url| !shown.iter().any(|(_, print, _)| print.0 == *url))
+    {
         prints
             .0
             .retain(|url, _| shown.iter().any(|(_, print, _)| print.0 == *url));
@@ -182,7 +186,6 @@ fn rect_of(node: &ComputedNode, place: &UiGlobalTransform) -> Rect {
 /// The finger that rests on a card.
 #[derive(Default)]
 struct Resting {
-    at: Vec2,
     card: Option<Entity>,
     slot: Option<Slot>,
     age: f32,
@@ -214,7 +217,6 @@ fn pin(
         .find_map(|e| cards.get(e).ok());
         if let Some((entity, card, ..)) = card {
             *finger = Resting {
-                at: press.pointer.position,
                 card: Some(entity),
                 slot: Some(card.slot),
                 ..default()
@@ -405,10 +407,15 @@ fn glide(
             let hover = crate::lobby::preview::hover_of_index(pick.card.get());
             let picture = hover.url.zip(assets).map(|(url, assets)| assets.load(url));
             // Into a button the card goes small; into its place it fits.
-            let height = to.height().min(to.width() / baylee_client_core::lobby::draft::grid::RATIO);
+            let height = to
+                .height()
+                .min(to.width() / baylee_client_core::lobby::draft::grid::RATIO);
             let to = Rect::from_center_size(
                 to.center(),
-                Vec2::new(height * baylee_client_core::lobby::draft::grid::RATIO, height),
+                Vec2::new(
+                    height * baylee_client_core::lobby::draft::grid::RATIO,
+                    height,
+                ),
             );
             let mut card = commands.spawn((
                 Glide { from, to, age: 0. },

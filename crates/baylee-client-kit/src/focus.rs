@@ -27,7 +27,11 @@ impl Stop {
     /// Item `item` of the composite `id`.
     #[must_use]
     pub const fn item(table: &'static str, id: &'static str, item: u8) -> Self {
-        Self { table, id, item: item as u16 }
+        Self {
+            table,
+            id,
+            item: item as u16,
+        }
     }
 
     /// As [`Self::item`], for a list that may be longer than 256.

@@ -1,8 +1,8 @@
 use super::{MIN_MAIN, Zone};
 use crate::{deckbuilder::DeckBuilder, i18n::Lang};
 use baylee_cards::draft::{DraftPhase, DraftSource, DraftView};
-use baylee_draft::Draft;
 use baylee_core::ids::CardIndex;
+use baylee_draft::Draft;
 
 fn view() -> DraftView {
     let mut draft = Draft::new(&DraftSource::Baylee { set: None }, vec![false, true], 7).unwrap();

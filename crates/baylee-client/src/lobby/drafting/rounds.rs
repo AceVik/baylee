@@ -86,10 +86,7 @@ fn deck(c: &mut Commands, panel: Entity, page: Page, view: &DraftView) {
                 ..default()
             },
             crate::lobby::Scrollable(crate::lobby::List::Draft),
-            ScrollPosition(Vec2::new(
-                0.,
-                page.scroll.get(crate::lobby::List::Draft),
-            )),
+            ScrollPosition(Vec2::new(0., page.scroll.get(crate::lobby::List::Draft))),
         ))
         .id();
     c.entity(panel).add_child(list);
@@ -271,7 +268,10 @@ fn standings(
             rank: page.say(Phrase::DraftRank).to_owned(),
             name: page.say(Phrase::DraftPlayer).to_owned(),
             record: page.say(Phrase::DraftRecord).to_owned(),
-            rounds: heads.into_iter().map(|head| (head, palette::MUTED)).collect(),
+            rounds: heads
+                .into_iter()
+                .map(|head| (head, palette::MUTED))
+                .collect(),
             head: true,
             own: false,
             first: false,

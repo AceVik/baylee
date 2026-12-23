@@ -44,7 +44,10 @@ fn a_whole_draft_is_played_by_the_keyboard() {
     let (mut app, pod) = with_a_gateway();
     tab_to(&mut app, "sets");
     enter(&mut app);
-    assert!(lobby(&app).draft.chosen_set().is_some(), "Enter chose a set");
+    assert!(
+        lobby(&app).draft.chosen_set().is_some(),
+        "Enter chose a set"
+    );
     tab_to(&mut app, "seats");
     arrow(&mut app, KeyCode::ArrowLeft, Key::ArrowLeft);
     enter(&mut app);
@@ -79,7 +82,10 @@ fn a_whole_draft_is_played_by_the_keyboard() {
     press(&mut app, Press::Shared(SharedPress::ConfirmDestructive));
     app.update();
     assert_eq!(phase_of(&app), Some(DraftPhase::Complete));
-    assert!(!super::super::builds(lobby(&app)), "back on the draft's page");
+    assert!(
+        !super::super::builds(lobby(&app)),
+        "back on the draft's page"
+    );
 
     let mut rounds = 0;
     while !lobby(&app).draft.data.current.as_ref().unwrap().done {
@@ -186,5 +192,9 @@ fn a_card_the_clock_took_is_said_to_be_the_houses() {
     lobby_mut(&mut app).draft.interval = f32::MAX;
     app.update();
     app.update();
-    assert!(said(&mut app).contains("Picked for you"), "{}", said(&mut app));
+    assert!(
+        said(&mut app).contains("Picked for you"),
+        "{}",
+        said(&mut app)
+    );
 }

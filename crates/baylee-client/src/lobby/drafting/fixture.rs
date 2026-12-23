@@ -4,8 +4,8 @@
 use super::http::Fault;
 use crate::lobby::LobbyState;
 use baylee_cards::draft::{
-    DraftAction, DraftLobby, DraftMatch, DraftPhase, DraftProduct, DraftRequest, DraftRoom,
-    DraftSource, DraftStanding, DraftStandings, DraftTable, MatchResult, ProductKind,
+    DraftLobby, DraftMatch, DraftPhase, DraftProduct, DraftRequest, DraftRoom, DraftSource,
+    DraftStanding, DraftStandings, DraftTable, MatchResult, ProductKind,
 };
 use baylee_draft::{Draft, draft_sets};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -78,7 +78,9 @@ impl Pod {
     /// The time of this step runs out: the house acts for whoever did not.
     pub(crate) fn time_out(&self) {
         let mut inner = self.inner();
-        let Some(table) = &mut inner.table else { return };
+        let Some(table) = &mut inner.table else {
+            return;
+        };
         if let Some(draft) = &mut table.draft {
             draft.timeout();
             if draft.phase() == DraftPhase::Complete {
@@ -253,7 +255,13 @@ impl Table {
     fn meets(&self, seat: usize, round: usize) -> usize {
         let last = self.room.seats - 1;
         let spin = round - 1;
-        let on = |at: usize| if at == 0 { 0 } else { (at - 1 + spin) % last + 1 };
+        let on = |at: usize| {
+            if at == 0 {
+                0
+            } else {
+                (at - 1 + spin) % last + 1
+            }
+        };
         (0..=last)
             .find(|at| on(*at) == seat)
             .map_or(0, |at| on(last - at))
@@ -364,7 +372,7 @@ pub(crate) fn stage(state: &mut LobbyState, scene: &str) -> bool {
                 };
                 act(DraftRequest::Act {
                     id: id(),
-                    action: DraftAction::Pick {
+                    action: baylee_cards::draft::DraftAction::Pick {
                         round: view.round,
                         pick: view.pick,
                         index: 0,

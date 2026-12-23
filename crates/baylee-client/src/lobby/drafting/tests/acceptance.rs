@@ -154,7 +154,11 @@ fn the_lands_fill_up_to_forty_and_one_card_less_is_not_ready() {
     app.update();
     assert_eq!(mine(&app).len(), 39);
     assert!(!ready(&mut app));
-    assert!(said(&mut app).contains("Add 1 more card"), "{}", said(&mut app));
+    assert!(
+        said(&mut app).contains("Add 1 more card"),
+        "{}",
+        said(&mut app)
+    );
 }
 
 /// The table of the rounds stands from the first one on; a gateway that has
@@ -200,7 +204,11 @@ fn a_gateway_without_drafts_is_said_to_have_none() {
         app.update();
     }
     assert!(said(&mut app).contains("This server has no drafts yet."));
-    assert_eq!(actions(&mut app), [Action::Close], "nothing to press but back");
+    assert_eq!(
+        actions(&mut app),
+        [Action::Close],
+        "nothing to press but back"
+    );
     assert!(lobby(&app).draft.error.is_empty());
     lobby_mut(&mut app).draft.interval = 1000.;
     app.update();
@@ -214,4 +222,43 @@ fn a_gateway_without_drafts_is_said_to_have_none() {
     }
     assert!(!lobby(&app).draft.absent, "the server learned it meanwhile");
     assert!(actions(&mut app).len() > 3);
+}
+
+/// Someone else's pod stands on the list; a guest waits in it and has
+/// nothing to start.
+#[test]
+fn a_guest_joins_an_open_pod_and_waits() {
+    let mut app = desk();
+    let pod = Pod::default();
+    pod.invite("Dominaria");
+    lobby_mut(&mut app).draft_fixture = Some(pod.clone());
+    lobby_mut(&mut app).draft.interval = f32::MAX;
+    for _ in 0..4 {
+        app.update();
+    }
+    assert!(said(&mut app).contains("Dominaria"));
+    let join = actions(&mut app)
+        .into_iter()
+        .find(|action| matches!(action, Action::Join(_)))
+        .expect("the pod can be joined");
+    press(&mut app, Press::Draft(join));
+    app.update();
+    let shown = said(&mut app);
+    assert!(shown.contains("Ben") && shown.contains("Tomas"), "{shown}");
+    let offered = actions(&mut app);
+    assert!(!offered.contains(&Action::Start), "{offered:?}");
+}
+
+/// The seconds come from the server and stand on the page as it says them.
+#[test]
+fn the_page_shows_the_time_the_server_gives() {
+    let (mut app, pod) = picking();
+    pod.seconds(Some(9));
+    lobby_mut(&mut app).draft.interval = f32::MAX;
+    for _ in 0..3 {
+        app.update();
+    }
+    assert!(said(&mut app).contains("0:0"), "{}", said(&mut app));
+    let clock = lobby(&app).draft.clock.expect("the clock runs");
+    assert!((8. ..=9.).contains(&clock), "{clock}");
 }

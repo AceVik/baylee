@@ -14,7 +14,7 @@ pub(in crate::lobby) struct DraftClock;
 
 /// The clock's bar, as long as the time that is left.
 #[derive(Component)]
-pub(super) struct ClockBar;
+pub(in crate::lobby) struct ClockBar;
 
 /// Seconds between two readings while the page stands open: of a draft that
 /// runs, of the list of open pods, and of a draft nobody looks at.
@@ -72,16 +72,16 @@ pub(in crate::lobby) fn update(
     let delta = time.delta_secs();
     {
         let raw = state.bypass_change_detection();
-        if (raw.draft.epoch, raw.draft.session)
-            != (raw.gateway_epoch, raw.lobby.session_serial())
-        {
+        if (raw.draft.epoch, raw.draft.session) != (raw.gateway_epoch, raw.lobby.session_serial()) {
             raw.draft = Desk {
                 epoch: raw.gateway_epoch,
                 session: raw.lobby.session_serial(),
                 ..default()
             };
         }
-        raw.draft.touch = touch.as_deref().is_some_and(crate::ui_button::TouchHelp::active);
+        raw.draft.touch = touch
+            .as_deref()
+            .is_some_and(crate::ui_button::TouchHelp::active);
         raw.draft.since += delta;
         if let Some(window) = windows.iter().next() {
             raw.draft.window = window.size();
@@ -93,10 +93,15 @@ pub(in crate::lobby) fn update(
     if state.is_changed() {
         super::build::sync(state.bypass_change_detection());
     }
-    let undone = state.bypass_change_detection().draft.undo.as_mut().is_some_and(|undo| {
-        undo.1 -= delta;
-        undo.1 <= 0.
-    });
+    let undone = state
+        .bypass_change_detection()
+        .draft
+        .undo
+        .as_mut()
+        .is_some_and(|undo| {
+            undo.1 -= delta;
+            undo.1 <= 0.
+        });
     if undone {
         state.draft.undo = None;
     }
@@ -245,12 +250,7 @@ fn poll(state: &mut ResMut<LobbyState>, delta: f32, mailbox: &Mailbox) {
     }
 }
 
-fn arrived(
-    state: &mut ResMut<LobbyState>,
-    mut data: DraftLobby,
-    what: &What,
-    mailbox: &Mailbox,
-) {
+fn arrived(state: &mut ResMut<LobbyState>, mut data: DraftLobby, what: &What, mailbox: &Mailbox) {
     let raw = state.bypass_change_detection();
     let left = data.current.as_mut().and_then(|t| t.seconds_left.take());
     if raw.draft.absent {
@@ -380,7 +380,11 @@ fn lists(state: &mut ResMut<LobbyState>, delta: f32) {
         .data
         .current
         .as_ref()
-        .filter(|t| t.view.as_ref().is_some_and(|v| v.phase == DraftPhase::Complete))
+        .filter(|t| {
+            t.view
+                .as_ref()
+                .is_some_and(|v| v.phase == DraftPhase::Complete)
+        })
         .map(|t| t.room.id.clone());
     let Some(id) = id.filter(|_| !raw.draft.board.missing) else {
         return;

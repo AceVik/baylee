@@ -1,7 +1,5 @@
 use super::{Journey, neighbour, passes_left};
-use baylee_cards::draft::{
-    DraftAction, DraftPhase, DraftRoom, DraftSource, DraftTable, DraftView,
-};
+use baylee_cards::draft::{DraftAction, DraftPhase, DraftRoom, DraftSource, DraftTable, DraftView};
 use baylee_draft::Draft;
 
 fn pod(seats: usize) -> Draft {

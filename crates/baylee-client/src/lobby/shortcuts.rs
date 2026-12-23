@@ -125,9 +125,7 @@ pub(crate) fn modal_by(state: &LobbyState, screen: Context) -> Vec<&'static str>
         ("deck_preview", state.decks.preview.is_some()),
         (
             state.draft.sheet().unwrap_or("draft_set"),
-            screen == Context::Play
-                && state.draft.visible(state)
-                && state.draft.sheet().is_some(),
+            screen == Context::Play && state.draft.visible(state) && state.draft.sheet().is_some(),
         ),
         (
             "create_sheet",

@@ -86,10 +86,7 @@ pub(super) fn draw(c: &mut Commands, root: Entity, panel: Entity, page: Page) {
         .position(|(tab, _)| *tab == desk.door.tab)
         .unwrap_or(0);
     let bar = controls::segmented(c, kit, &names, at, |i| {
-        (
-            Press::Draft(Action::Tab(tabs[i].0)),
-            Current(i == at),
-        )
+        (Press::Draft(Action::Tab(tabs[i].0)), Current(i == at))
     });
     orders::items_of(c, bar, &orders::DRAFT, "segments");
     c.entity(tools).add_child(bar);
@@ -151,8 +148,8 @@ pub(super) fn draw(c: &mut Commands, root: Entity, panel: Entity, page: Page) {
             page.say(Phrase::DraftYearAll),
             Press::Draft(Action::Decade(None)),
         )];
-        let decades = DECADES
-            .map(|decade| Phrase::DraftDecade.fill(page.lang(), &[&decade.to_string()]));
+        let decades =
+            DECADES.map(|decade| Phrase::DraftDecade.fill(page.lang(), &[&decade.to_string()]));
         for (decade, name) in DECADES.into_iter().zip(&decades) {
             items.push(menus::item(
                 name,
@@ -276,9 +273,9 @@ fn sets(c: &mut Commands, parent: Entity, page: Page) {
     if found.is_empty() && (narrowed || !baylee) {
         let (said, act, way) = if narrowed {
             let what = if query.is_empty() {
-                desk.door
-                    .decade
-                    .map_or_else(String::new, |d| Phrase::DraftDecade.fill(page.lang(), &[&d.to_string()]))
+                desk.door.decade.map_or_else(String::new, |d| {
+                    Phrase::DraftDecade.fill(page.lang(), &[&d.to_string()])
+                })
             } else {
                 query
             };
@@ -387,7 +384,10 @@ fn tile(c: &mut Commands, parent: Entity, page: Page, at: usize, set: Option<&Dr
     let chosen = desk.door.chosen == code && (set.is_some() || desk.door.tab == Tab::Baylee);
     let ground = if chosen {
         // Over the tile's own dark, or the pane would shine through it.
-        parts::tinted(palette::SELECTION.with_alpha(1.), palette::SELECTION.alpha())
+        parts::tinted(
+            palette::SELECTION.with_alpha(1.),
+            palette::SELECTION.alpha(),
+        )
     } else {
         palette::PANEL_LIT
     };
@@ -450,10 +450,7 @@ fn tile(c: &mut Commands, parent: Entity, page: Page, at: usize, set: Option<&Dr
     );
     let Some(set) = set else { return };
     let (said, ink) = if set.complete() {
-        (
-            page.say(Phrase::DraftComplete).to_owned(),
-            palette::HEAL,
-        )
+        (page.say(Phrase::DraftComplete).to_owned(), palette::HEAL)
     } else {
         (
             Phrase::DraftMissing.text_count(page.lang(), usize::from(set.missing)),
@@ -572,10 +569,7 @@ fn about(c: &mut Commands, parent: Entity, page: Page) {
             c,
             card,
             page,
-            &Phrase::DraftNotBuilt.fill(
-                lang,
-                &[&set.missing.to_string(), &set.cards.to_string()],
-            ),
+            &Phrase::DraftNotBuilt.fill(lang, &[&set.missing.to_string(), &set.cards.to_string()]),
             kit.m.small,
             palette::ACTIVE,
         );
@@ -627,15 +621,9 @@ fn create(c: &mut Commands, parent: Entity, page: Page) {
         palette::MUTED,
     );
     let counts = [2, 4, 6, 8];
-    let at = counts
-        .iter()
-        .position(|n| *n == desk.seats())
-        .unwrap_or(3);
+    let at = counts.iter().position(|n| *n == desk.seats()).unwrap_or(3);
     let chairs = controls::segmented(c, kit, &["2", "4", "6", "8"], at, |i| {
-        (
-            Press::Draft(Action::Seats(counts[i])),
-            Current(i == at),
-        )
+        (Press::Draft(Action::Seats(counts[i])), Current(i == at))
     });
     orders::items_of(c, chairs, table(page), "seats");
     c.entity(line).add_child(chairs);
@@ -644,8 +632,7 @@ fn create(c: &mut Commands, parent: Entity, page: Page) {
         let need = desk.seats() * CUBE_EACH;
         match desk.cube_cards(page.state) {
             Some(cards) => {
-                short = Phrase::DraftCubeSmall
-                    .text_count(page.lang(), need.saturating_sub(cards));
+                short = Phrase::DraftCubeSmall.text_count(page.lang(), need.saturating_sub(cards));
                 short.as_str()
             }
             None => page.say(Phrase::DraftCubeHelp),
@@ -746,10 +733,7 @@ fn cube(c: &mut Commands, parent: Entity, page: Page) {
             c,
             line,
             page,
-            &Phrase::DraftCubeCount.fill(
-                page.lang(),
-                &[&cards.to_string(), &need.to_string()],
-            ),
+            &Phrase::DraftCubeCount.fill(page.lang(), &[&cards.to_string(), &need.to_string()]),
             kit.m.text,
             if cards < need {
                 palette::ACTIVE
@@ -784,7 +768,10 @@ fn cube(c: &mut Commands, parent: Entity, page: Page) {
     for (at, deck) in page.state.lobby.decks().iter().enumerate() {
         let on = desk.door.deck.as_deref() == Some(deck.id.as_str());
         let ground = if on {
-            parts::tinted(palette::SELECTION.with_alpha(1.), palette::SELECTION.alpha())
+            parts::tinted(
+                palette::SELECTION.with_alpha(1.),
+                palette::SELECTION.alpha(),
+            )
         } else {
             palette::PANEL_LIT
         };

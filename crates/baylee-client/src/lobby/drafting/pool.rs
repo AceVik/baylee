@@ -5,7 +5,7 @@ use super::bits::{Page, column, label, row, words};
 use super::pack::{CORNER, title};
 use super::prints::{Beside, LastSlot};
 use crate::hud::palette;
-use crate::lobby::{List, Scrollable, orders, preview, press::Press, thumbnails};
+use crate::lobby::{List, Scrollable, orders, press::Press, preview, thumbnails};
 use crate::shellkit::{
     Role, controls,
     focus::{Current, Stop, TabOrder},
@@ -75,13 +75,7 @@ pub(super) fn sheet(c: &mut Commands, root: Entity, page: Page, view: &DraftView
     c.entity(root).add_child(sheet);
 }
 
-fn fill(
-    c: &mut Commands,
-    side: Entity,
-    page: Page,
-    view: &DraftView,
-    table: &'static TabOrder,
-) {
+fn fill(c: &mut Commands, side: Entity, page: Page, view: &DraftView, table: &'static TabOrder) {
     let kit = page.kit;
     let desk = &page.state.draft;
     last(c, side, page);
@@ -379,13 +373,7 @@ fn heading(c: &mut Commands, list: Entity, page: Page, group: &Group) {
     label(c, line, page, &said, page.kit.m.small, palette::MUTED);
 }
 
-fn card_row(
-    c: &mut Commands,
-    list: Entity,
-    page: Page,
-    card: CardIndex,
-    copies: usize,
-) -> Entity {
+fn card_row(c: &mut Commands, list: Entity, page: Page, card: CardIndex, copies: usize) -> Entity {
     let kit = page.kit;
     let line = c
         .spawn((
