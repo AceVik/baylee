@@ -419,6 +419,17 @@ trigger while its source's controller has taken the action this turn (CR
 countered, leaves it triggering, and the source's next controller has a go of
 their own. Below it the ability triggers every time, asks for its targets and
 does nothing once the action was taken.
+Revision 6 also follows each chosen mode of a spell on its own (CR 700.2c,
+608.2c, `Resolution::begin_mode`): a mode sees its own targets, also
+where it has none, and counts "this way" from its own beginning. Below it a
+mode with one target could see the target of the mode after it. "Any player
+may" pay (`Effect::AnyPlayerMayPayCost`) asks every player from revision 6,
+carries out what they chose at once and does what follows one time; below it
+the first player who did it ended the asking. Changeling defines a
+characteristic, so it applies before every other effect of the type layer (CR
+613.3, 702.73a) and an effect that sets or takes creature types is no longer
+undone by it. An effect that gives a player control for good is not
+registered again while that player has it from the last such effect.
 Also from revision 6, Abeyance, Avenging Druid, Bestial Fury, Bone Harvest,
 Brine Seer, Broken Visage, Cinder Seer, Coral Fighters, Corrupting Licid,
 Dream Cache, Enraging Licid, Ensnare, Ferocity, Fugitive Druid, Gliding Licid,

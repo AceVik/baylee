@@ -395,6 +395,7 @@ pub(crate) fn ability_reads_crime(ability: &baylee_cards_dsl::AbilityDef) -> boo
         } => {
             matches!(trigger, Trigger::CommittedCrime { .. })
                 || condition.as_ref().is_some_and(condition_reads_crime)
+                || ability.chosen_if().is_some_and(condition_reads_crime)
                 || modes.iter().any(|m| effects_read_crime(m.effects))
         }
         AbilityDef::Spell {
@@ -726,6 +727,7 @@ pub(crate) fn ability_reads_expend(ability: &baylee_cards_dsl::AbilityDef) -> bo
         } => {
             matches!(trigger, Trigger::Expended { .. })
                 || condition.as_ref().is_some_and(condition_reads_expend)
+                || ability.chosen_if().is_some_and(condition_reads_expend)
                 || modes.iter().any(|m| effects_read_expend(m.effects))
         }
         AbilityDef::Spell {
@@ -1232,6 +1234,29 @@ pub(crate) fn card_reads_first_targeted_each_turn(def: &CardDef) -> bool {
     })
 }
 
+/// Whether `def` asks if a permanent becomes tapped for the first time in
+/// the turn, itself or through an ability it grants.
+pub(crate) fn card_reads_first_tap_each_turn(def: &CardDef) -> bool {
+    fn reads(ability: &baylee_cards_dsl::AbilityDef) -> bool {
+        use baylee_cards_dsl::{AbilityDef, Modifier, Trigger};
+        let first_tap =
+            |trigger: &Trigger| matches!(trigger, Trigger::BecomesTappedFirstTimeEachTurn(_));
+        match ability {
+            AbilityDef::Triggered { trigger, .. } | AbilityDef::ModalTriggered { trigger, .. } => {
+                first_tap(trigger)
+            }
+            AbilityDef::Static(sa) => match &sa.modifier {
+                Modifier::GrantTriggered { trigger, .. }
+                | Modifier::GrantTriggeredUpToOne { trigger, .. } => first_tap(trigger),
+                Modifier::GrantTriggeredDefinition(def) => reads(def),
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+    (0..def.faces.len().max(1)).any(|face| def.abilities_for_face(face).iter().any(reads))
+}
+
 fn trigger_reads_first_targeted(trigger: &baylee_cards_dsl::Trigger) -> bool {
     matches!(
         trigger,
@@ -1644,6 +1669,9 @@ fn ability_matches(
             condition
                 .as_ref()
                 .is_some_and(|c| cond_matches(c, cond_pred, amt_pred, 0))
+                || ability
+                    .chosen_if()
+                    .is_some_and(|c| cond_matches(c, cond_pred, amt_pred, 0))
                 || modes
                     .iter()
                     .any(|m| effects_match(m.effects, cond_pred, amt_pred))
@@ -2697,6 +2725,9 @@ fn ability_reads_cast_origin_zone(ability: &baylee_cards_dsl::AbilityDef) -> boo
         } => {
             trigger_reads_cast_origin_zone(trigger)
                 || condition.is_some_and(|c| cond_reads_cast_origin_zone(&c, 0))
+                || ability
+                    .chosen_if()
+                    .is_some_and(|c| cond_reads_cast_origin_zone(c, 0))
                 || modes.iter().any(|m| {
                     req_hit(m.targets)
                         || req_hit(m.second_targets)
@@ -3202,6 +3233,9 @@ fn ability_reads_attacked_players(ability: &baylee_cards_dsl::AbilityDef) -> boo
             condition
                 .as_ref()
                 .is_some_and(|c| condition_reads_attacked_players(c, 0))
+                || ability
+                    .chosen_if()
+                    .is_some_and(|c| condition_reads_attacked_players(c, 0))
                 || modes
                     .iter()
                     .any(|m| effects_read_attacked_players(m.effects))

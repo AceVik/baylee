@@ -29,6 +29,7 @@ pub(super) fn collect_emblems(
     }
 }
 
+#[allow(clippy::too_many_lines)]
 fn collect_emblem_triggers(
     state: &GameState,
     lookup: &impl CardLookup,

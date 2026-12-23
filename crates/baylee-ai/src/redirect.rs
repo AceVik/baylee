@@ -59,7 +59,10 @@ enum Kind {
 /// "you may" too: Hydroelectric Specimen's is.
 fn kind(effects: &[Effect]) -> Option<Kind> {
     effects.iter().find_map(|effect| match effect {
-        Effect::ChangeTarget { .. } | Effect::ChooseNewTargets => Some(Kind::Redirect),
+        Effect::ChangeTarget { .. }
+        | Effect::ChooseNewTargets
+        | Effect::ChangeOneTarget { .. }
+        | Effect::ChooseNewTargetsOfEvent => Some(Kind::Redirect),
         Effect::CopyTargetSpell { .. }
         | Effect::CopyThisSpell { .. }
         | Effect::CopySpellOrAbility { .. } => Some(Kind::Copy),
@@ -87,6 +90,19 @@ fn resolving_about<'v>(
         .iter()
         .find(|o| matches!(o.stack_item, Some(StackItem::Ability { source: s, .. }) if s == source))
         .or_else(|| view.stack.iter().find(|o| o.id == source))?;
+    // "That spell" is the one its source became the target of.
+    if context
+        .effects
+        .iter()
+        .any(|effect| matches!(effect, Effect::ChooseNewTargetsOfEvent))
+    {
+        return view.stack.iter().rev().find(|o| {
+            !matches!(o.stack_item, Some(StackItem::Ability { .. }))
+                && o.targets
+                    .iter()
+                    .any(|target| matches!(target, TargetRef::Object(at) if at.object == source))
+        });
+    }
     let &TargetRef::Object(spell) = resolving.targets.first()? else {
         return None;
     };

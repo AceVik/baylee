@@ -147,7 +147,7 @@ pub(super) fn any_player_pay_mana_amount_offer(
     None
 }
 
-fn any_player_cost_options(
+pub(super) fn any_player_cost_options(
     state: &GameState,
     res: &Resolution,
     player: PlayerId,
@@ -155,7 +155,21 @@ fn any_player_cost_options(
 ) -> Vec<ObjectId> {
     let ctx = res.rule_context();
     match cost {
-        AnyPlayerCost::DamageToYou(_) => Vec::new(),
+        AnyPlayerCost::DamageToYou(_)
+        | AnyPlayerCost::PayLife(_)
+        | AnyPlayerCost::OfOpponents(_) => Vec::new(),
+        AnyPlayerCost::Discard(_) => state.zones.list(ZoneLocation::Hand(player)).clone(),
+        AnyPlayerCost::Tap { filter, .. } => state
+            .battlefield_view()
+            .into_iter()
+            .filter(|&id| {
+                state.object(id).is_some_and(|o| {
+                    o.controller == player
+                        && !o.status.contains(crate::object::Status::TAPPED)
+                        && eval::matches_with_context(filter, state, o, player, ctx)
+                })
+            })
+            .collect(),
         AnyPlayerCost::Sacrifice { filter, .. } => state
             .battlefield_view()
             .into_iter()
@@ -189,6 +203,18 @@ pub(super) fn any_player_pay_cost_offer(
     on_payment: bool,
     effects: &'static [Effect],
 ) -> Option<Pending> {
+    // COMPAT(rules_revision 6): below it the first player who did it ended the
+    // asking. What only later cards offer has no older games to repeat.
+    if state.rules_revision >= 6
+        || !matches!(
+            cost,
+            AnyPlayerCost::DamageToYou(_)
+                | AnyPlayerCost::Sacrifice { .. }
+                | AnyPlayerCost::ExileFromGraveyard { .. }
+        )
+    {
+        return super::any_player_pays::start(state, res, cost, on_payment, effects);
+    }
     let remaining = crate::eval::living_players_in_turn_order(state);
     any_player_pay_cost_advance(state, res, remaining, cost, on_payment, effects)
 }
@@ -209,6 +235,11 @@ pub(super) fn any_player_pay_cost_advance(
         }
         let can_pay = match cost {
             AnyPlayerCost::DamageToYou(_) => true,
+            // `any_player_pays` asks for these in every game.
+            AnyPlayerCost::PayLife(_)
+            | AnyPlayerCost::Discard(_)
+            | AnyPlayerCost::Tap { .. }
+            | AnyPlayerCost::OfOpponents(_) => false,
             AnyPlayerCost::Sacrifice { count, .. }
             | AnyPlayerCost::ExileFromGraveyard { count, .. } => {
                 count == 0
@@ -271,6 +302,10 @@ pub(super) fn any_player_pay_cost_yesno(
                 res.pc += 1;
                 return run(state, res);
             }
+            AnyPlayerCost::PayLife(_)
+            | AnyPlayerCost::Discard(_)
+            | AnyPlayerCost::Tap { .. }
+            | AnyPlayerCost::OfOpponents(_) => {}
             AnyPlayerCost::Sacrifice { count, .. }
             | AnyPlayerCost::ExileFromGraveyard { count, .. } => {
                 if count == 0 {
@@ -294,7 +329,7 @@ pub(super) fn any_player_pay_cost_yesno(
                     let prompt = match cost {
                         AnyPlayerCost::Sacrifice { .. } => ChoicePrompt::CostSacrifice,
                         AnyPlayerCost::ExileFromGraveyard { .. } => ChoicePrompt::CostExile,
-                        AnyPlayerCost::DamageToYou(_) => unreachable!(),
+                        _ => unreachable!(),
                     };
                     return Flow::Wait(Pending::ChooseCards {
                         player: asked,
@@ -335,7 +370,7 @@ pub(super) fn any_player_pay_cost_cards(
     let expected = match cost {
         AnyPlayerCost::Sacrifice { count, .. }
         | AnyPlayerCost::ExileFromGraveyard { count, .. } => count,
-        AnyPlayerCost::DamageToYou(_) => 0,
+        _ => 0,
     };
     let options = any_player_cost_options(state, res, asked, cost);
     let distinct = chosen
@@ -364,7 +399,7 @@ pub(super) fn any_player_pay_cost_cards(
                         )
                         .is_ok()
                 }
-                AnyPlayerCost::DamageToYou(_) => false,
+                _ => false,
             };
             if ok {
                 paid_count = paid_count.saturating_add(1);

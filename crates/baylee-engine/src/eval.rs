@@ -17,6 +17,7 @@ mod stack_filters;
 pub(crate) mod target_count;
 pub(crate) mod target_domain;
 pub(crate) mod target_pair;
+pub(crate) mod target_total;
 mod targets;
 mod upkeep_history;
 
@@ -783,6 +784,20 @@ pub(crate) fn matches_projected_with_choices(
                     .min()
                     .is_some_and(|lowest| chars.mana_value() == lowest)
         }
+        // Of each player's own, whoever asks: "a creature with the greatest
+        // power among creatures that player controls", ties included.
+        Filter::GreatestPowerOfItsController(inner) => {
+            matches(inner)
+                && chars.power.is_some_and(|power| {
+                    state
+                        .battlefield_seen()
+                        .filter_map(|id| state.object(id))
+                        .filter(|other| other.controller == obj.controller)
+                        .filter(|other| matches_with_context(inner, state, other, you, context))
+                        .filter_map(|other| other.characteristics().power)
+                        .all(|other| other <= power)
+                })
+        }
         Filter::SameNameAsLinkedExile => {
             linked_exile_cards(state, you, context, None, &Filter::Any)
                 .into_iter()
@@ -1285,6 +1300,8 @@ pub(crate) fn matches_projected_with_choices(
         Filter::ColorInManaCost(color) => {
             mana_symbols_of(obj, baylee_core::color::ColorSet::from_slice(&[*color])) > 0
         }
+        Filter::XInManaCost => chars.mana_cost.has_variable(),
+        Filter::LoyaltyAbility => stack_filters::is_loyalty_ability(state, obj),
         // Off the spell's own payment (CR 601.2h), which it gives up at its
         // next zone change: what a cast trigger asks as the spell becomes cast.
         Filter::ManaFromSpentAtLeast(kind, n) => obj.paid.as_ref().is_some_and(|paid| {

@@ -1060,6 +1060,9 @@ pub(super) fn resume_yes_no_inner(
         res.pc += 1;
         return run(state, res);
     }
+    if matches!(res.awaiting, Some(AwaitingOp::AnyPlayersPay(_))) {
+        return super::any_player_pays::yes_or_no(state, res, answer);
+    }
     if matches!(res.awaiting, Some(AwaitingOp::AnyPlayerPayCost { .. })) {
         return super::wave18c::any_player_pay_cost_yesno(state, res, answer);
     }
@@ -1191,8 +1194,11 @@ pub(super) fn resume_yes_no_inner(
             unreachable!("just matched")
         };
         if answer {
-            super::attachments::attach_selected(state, &objects, host);
+            super::lane_effects2::attach_selected(state, res, &objects, host);
+        } else {
+            super::lane_effects2::remember_only(res, &[]);
         }
+
         res.pc += 1;
         return run(state, res);
     }
@@ -1929,7 +1935,8 @@ pub fn resume_effect_choice(state: &mut GameState, res: &mut Resolution, index: 
         {
             let bit = 1u64 << orig_idx;
             match restriction {
-                baylee_cards_dsl::ModalRestriction::None => {}
+                baylee_cards_dsl::ModalRestriction::None
+                | baylee_cards_dsl::ModalRestriction::AtRandomUnless(_) => {}
                 baylee_cards_dsl::ModalRestriction::OncePerTurn => {
                     *state
                         .per_turn

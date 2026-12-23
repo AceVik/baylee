@@ -21,18 +21,10 @@ pub(super) struct SeveralModes {
 
 impl SeveralModes {
     /// Puts the targets of the modes into `res`, which was built with every
-    /// target of the ability.
-    pub(super) fn bind(self, res: &mut Resolution) {
+    /// target of the ability and begins where the journal has come to `now`.
+    pub(super) fn bind(self, res: &mut Resolution, now: usize) {
         if let Some(step) = self.first {
-            res.targets = step.targets;
-            res.target_players = step.target_players;
-            if let Some(player) = step.target_players.iter().next() {
-                res.chosen_player = (step.target_players.len() == 1).then_some(player);
-            }
-            res.second_targets = step.second_targets;
-            res.subject.set_second_players(step.second_players);
-            res.subject.set_third_targets(step.third_targets);
-            res.subject.set_third_players(step.third_players);
+            res.begin_mode(step, now);
         }
         res.subject.set_modal_steps(self.later);
     }
@@ -44,7 +36,14 @@ impl<L: super::CardLookup, D: super::LoopDetection> Engine<L, D> {
     /// modes chosen before that may not be chosen again.
     ///
     /// Nothing is offered where no mode can be chosen, and the ability is
-    /// removed from the stack (CR 603.3c).
+    /// removed from the stack (CR 603.3c). A mode without a legal target
+    /// cannot be chosen (CR 700.2a), and neither can fewer modes than the
+    /// ability says: "choose both instead" with one of the two illegal
+    /// chooses nothing, and the ability is removed (Depth Defiler kicked
+    /// while no creature is on the battlefield).
+    ///
+    /// Choosing none stands last: a seat that takes the first offer it is
+    /// given chooses modes.
     pub(in crate::engine) fn trigger_mode_sets(
         &self,
         t: &PendingTrigger,
@@ -72,9 +71,8 @@ impl<L: super::CardLookup, D: super::LoopDetection> Engine<L, D> {
             .collect();
         let none = (choose.optional || min == 0) && !sets.is_empty();
         Some(
-            none.then_some(0)
-                .into_iter()
-                .chain(sets)
+            sets.into_iter()
+                .chain(none.then_some(0))
                 .zip(0..)
                 .map(|(set, index)| CastModeDesc {
                     index,
@@ -141,9 +139,13 @@ impl<L: super::CardLookup, D: super::LoopDetection> Engine<L, D> {
 
     /// The front trigger's controller chose none of its modes: the ability is
     /// removed from the stack (CR 603.3c). It has triggered all the same.
-    pub(in crate::engine) fn no_mode_chosen(&mut self) {
+    pub(in crate::engine) fn no_mode_chosen(&mut self, source: ObjectId, ability_index: u32) {
         self.cleanup_check_acted();
         if let Some(t) = self.trigger_queue.pop_front() {
+            debug_assert!(
+                t.source == source && t.ability_index == ability_index,
+                "the modal plan and the queue's front are the same trigger",
+            );
             self.record_trigger_fired(&t);
         }
     }
@@ -186,7 +188,8 @@ impl<L: super::CardLookup, D: super::LoopDetection> Engine<L, D> {
         let (program, _, _, first, later) = Self::build_multi_modal_steps(
             &self.state,
             obj,
-            crate::casting::chosen_modes(modes, obj.modes).map(|(_, mode)| mode),
+            true,
+            crate::casting::chosen_modes(modes, obj.modes),
         );
         Some(SeveralModes {
             program,

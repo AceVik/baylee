@@ -24,6 +24,7 @@ Attack = Attaquer
 Block = Bloquer
 TargetingFor = Cibles pour { $source }
 TargetingSecond = Deuxième clause de cible
+TargetingTotal = Choisissez une cible à la fois. Seules celles qui tiennent encore dans le total sont proposées ; n’en choisissez aucune pour terminer.
 TargetingExactly =
     Sélection : { $selected }/{ $min } • { $count } { $count ->
         [one] cible disponible

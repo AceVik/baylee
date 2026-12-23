@@ -1026,6 +1026,11 @@ impl Tx<'_> {
         let Some(body) = self.svars.get(name).cloned() else {
             return self.deny(format!("chapter SVar `{name}` missing"));
         };
+        if let Some((api, charm)) = Params::parse(&body)
+            && api == "Charm"
+        {
+            return self.lane_effects2_modal_chapter(charm, chapters);
+        }
         let (chain, effects) = self.wave28b_read_chapter_chain(&body, name)?;
         let targets =
             Self::target_req_expr(&chain).map_or_default(|req| format!(", targets = Some({req})"));

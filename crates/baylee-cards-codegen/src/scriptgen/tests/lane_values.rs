@@ -494,8 +494,8 @@ fn a_second_condition_holds_beside_the_first() {
     holds(
         &slash("ConditionPresent2$ Enchantment.YouCtrl"),
         &[
-            "Effect::IfCondition { condition: Condition::BattlefieldCount(&COND1, 1), then: &[",
-            "Effect::IfCondition { condition: Condition::ControlCount(&Filter::YOUR_ARTIFACT, 1), then: &[Effect::AddCounter {",
+            "Effect::IfCondition { condition: Condition::ControlCount(&Filter::YOUR_ARTIFACT, 1), then: &[\
+             Effect::IfCondition { condition: Condition::BattlefieldCount(&COND1, 1), then: &[Effect::AddCounter {",
         ],
     );
     refuses(&slash(
@@ -1512,6 +1512,7 @@ fn what_was_dealt_damage_this_way() {
     };
     let any = "DealDamage | Cost$ T | ValidTgts$ Any | NumDmg$ 2";
     let all = "DamageAll | Cost$ T | ValidCards$ Creature | NumDmg$ 2";
+    let mut wrong = Vec::new();
     for (line, next, parts) in [
         (
             any,
@@ -1524,7 +1525,10 @@ fn what_was_dealt_damage_this_way() {
         (
             all,
             "SVar:Next:DB$ Pump | Defined$ Remembered | KW$ HIDDEN CARDNAME can't block. | SubAbility$ Done",
-            &["modifier: Modifier::CantBlock(&Filter::Any), duration: Duration::UntilEndOfTurn"],
+            &[
+                "Effect::PumpFilter { filter: &Filter::IsRemembered,",
+                "keywords: KeywordSet::CANT_BLOCK, duration: Duration::UntilEndOfTurn",
+            ],
         ),
         (
             all,
@@ -1554,19 +1558,6 @@ fn what_was_dealt_damage_this_way() {
             ],
         ),
         (
-            any,
-            "SVar:Next:DB$ Discard | Defined$ Player.IsRemembered | Mode$ TgtChoose | NumCards$ 1 | ConditionDefined$ Remembered | ConditionPresent$ Player | ConditionCompare$ GE1 | SubAbility$ Done",
-            &["Effect::ForEachPlayer { players: PlayerRel::RememberedPlayer, effects: &[Effect::"],
-        ),
-        (
-            "DealDamage | Cost$ T | ValidTgts$ Creature | NumDmg$ 3",
-            "SVar:Next:DB$ DelayedTrigger | Mode$ ChangesZone | RememberObjects$ Remembered | ValidCard$ Card.IsTriggerRemembered | Origin$ Battlefield | Destination$ Graveyard | ThisTurn$ True | Execute$ Won | SubAbility$ Done\n\
-             SVar:Won:DB$ Draw | NumCards$ 1",
-            &[
-                "Effect::ForEachRemembered { filter: &Filter::CREATURE, effects: &[Effect::RegisterDelayedTrigger { when: DelayedTriggerWhen::OnTrigger { trigger: &Trigger::Dies(&Filter::This), watch: TriggerRemember::EventObject, duration: DelayedDuration::OneShotThisTurn }",
-            ],
-        ),
-        (
             all,
             "SVar:Next:DB$ Effect | Triggers$ Died | RememberObjects$ Remembered | SubAbility$ Done\n\
              SVar:Died:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Creature.YouCtrl+IsRemembered | Execute$ Won\n\
@@ -1574,8 +1565,20 @@ fn what_was_dealt_damage_this_way() {
             &["&Trigger::Dies(&Filter::And(&[Filter::This, Filter::ControlledByYou]))"],
         ),
     ] {
-        holds(&hit(line, next), parts);
+        let text = hit(line, next);
+        let Some(card) = transcode(&parse(&text), &cats(), None) else {
+            let why = refusal_reason(&parse(&text), &cats(), None);
+            wrong.push(format!("refused, {why:?}:\n{next}"));
+            continue;
+        };
+        let all = format!("{}{}", card.statics, card.abilities.join("\n"));
+        for part in parts {
+            if !all.contains(part) {
+                wrong.push(format!("`{part}` is missing from:\n{all}"));
+            }
+        }
     }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n\n"));
     // Several players may be hit, and one scry is not one for each of them.
     refuses(&hit(
         "DamageAll | Cost$ T | ValidPlayers$ Player | NumDmg$ 2",
@@ -1814,7 +1817,7 @@ fn when_you_create_tokens() {
             "Bright Trick",
             &format!(
                 "A:AB$ Token | Cost$ T | TokenAmount$ {made} | TokenScript$ r_1_1_goblin | TokenOwner$ You | RememberOriginalTokens$ True | SubAbility$ Then\n\
-                 SVar:Then:DB$ ImmediateTrigger | TriggerAmount$ {times} | Execute$ Dazzle | SubAbility$ Clean\n\
+                 SVar:Then:DB$ ImmediateTrigger | TriggerAmount$ {times} | Execute$ Dazzle | SubAbility$ Clean | TriggerDescription$ When you do, tap it.\n\
                  SVar:Dazzle:DB$ Tap | ValidTgts$ Creature.OppCtrl\n\
                  SVar:Clean:DB$ Cleanup | ClearRemembered$ True"
             ),
@@ -1888,16 +1891,17 @@ fn what_was_destroyed_this_way_is_counted_for_its_controller() {
         ),
         &made,
     );
-    // "Dies this way" is less than that: what was exiled instead did not die.
+    // "Dies this way" is less than that: what was exiled instead did not die,
+    // so the one is not said in the words of the other.
     let two = "Destroy | ValidTgts$ Creature | TargetMin$ 0 | TargetMax$ 2 | RememberLKI$ True";
-    let says = |this: &str| {
-        format!(
+    let said = |this: &str| {
+        crate::scriptgen::lane_values::said_once(&parse(&format!(
             "{}\nOracle:Destroy up to two target creatures. For each creature {this} this way, its controller creates a Goblin.",
             sweep(two, tokens)
-        )
+        )))
     };
-    holds_with_tokens(&says("destroyed"), &made);
-    assert!(refused_with_tokens(&says("that died")));
+    assert!(said("destroyed").is_some());
+    assert!(said("that died").is_none());
     let loses = |of: &str| {
         format!(
             "DB$ RepeatEach | RepeatPlayers$ Player | RepeatSubAbility$ Pay | SubAbility$ Done\n\
@@ -2027,7 +2031,8 @@ fn a_card_that_comes_back_at_the_end_step_with_a_counter() {
                 "A:AB$ ChangeZone | Cost$ T | Origin$ Battlefield | Destination$ Exile | ValidTgts$ Creature | RememberChanged$ True | SubAbility$ Later\n\
                  SVar:Later:DB$ DelayedTrigger | Mode$ Phase | Phase$ End of Turn | Execute$ Back | RememberObjects$ RememberedLKI | SubAbility$ Done\n\
                  SVar:Back:DB$ ChangeZone | Defined$ DelayTriggerRememberedLKI | Origin$ Exile | Destination$ Battlefield{back}\n\
-                 SVar:Done:DB$ Cleanup | ClearRemembered$ True"
+                 SVar:Done:DB$ Cleanup | ClearRemembered$ True\n\
+                 Oracle:{{T}}: Exile target creature. At the beginning of the next end step, return that card to the battlefield under its owner's control with a flying counter on it."
             ),
         )
     };

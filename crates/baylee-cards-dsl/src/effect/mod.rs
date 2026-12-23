@@ -21,6 +21,7 @@ mod play;
 mod search;
 mod state;
 mod target_count;
+mod target_total;
 mod targets;
 mod verbs;
 
@@ -32,6 +33,7 @@ pub use mana::*;
 pub use play::*;
 pub use search::*;
 pub use state::*;
+pub use target_total::*;
 pub use targets::*;
 
 /// A damage prevention or replacement instruction sequence that commits
@@ -228,6 +230,12 @@ pub enum TriggerRemember {
     /// registered when that player has left the game (`CR 800.4a`).
     /// Appended to preserve replay identities.
     TargetController,
+    // Lane "effects".
+    /// Everything targeted, in one trigger that handles all of it together
+    /// ("those planeswalkers phase out at the beginning of the next end
+    /// step"), where [`Self::EachTarget`] makes one trigger for each.
+    /// [`Effect::WithRememberedObjects`] says what happens to them.
+    TargetsTogether,
 }
 
 /// What gates an on-resolution reflexive stack trigger (CR 603.12).
@@ -362,6 +370,12 @@ pub enum ModalRestriction {
     /// ("choose one that hasn't been chosen"); cleared on zone change per
     /// `CR 400.7`.
     OncePerPermanent,
+    // Lane effects2.
+    /// No repeat restriction, and the mode is chosen at random among those
+    /// that can be chosen ("choose one at random") unless the condition
+    /// holds as the choice is made: then the controller chooses. [`None`] is
+    /// always at random.
+    AtRandomUnless(Option<&'static crate::ability::Condition>),
 }
 
 /// A single effect operation.
@@ -7352,6 +7366,122 @@ pub enum Effect {
         /// Effects on the other pile, bound as `Found`.
         unchosen_pile: &'static [Effect],
     },
+    /// Airbend (CR 701.65a): exile them, permanents or spells, and for as
+    /// long as each card stays exiled, its owner may cast it by paying {2}
+    /// rather than its mana cost. A land is never cast, and a token is gone.
+    Airbend {
+        /// What is exiled.
+        what: MoveSubject,
+    },
+    /// "Gain control of target spell" (*Commandeer*). A permanent spell's
+    /// permanent enters under its new controller (CR 608.3a), and "you" in
+    /// the spell is that player from here on.
+    GainControlOfSpell {
+        /// The spell.
+        target: TargetSpec,
+    },
+    /// "Exchange \[player\]'s life total with this creature's toughness" or
+    /// its power (CR 701.12g; *Tree of Perdition*). All of it happens or none
+    /// (CR 701.12a): the creature is on the battlefield, and the player may
+    /// gain or lose the difference. The value it sets lasts.
+    ExchangeLifeWithSource {
+        /// Whose life total.
+        player: PlayerRel,
+        /// Its toughness, or its power.
+        toughness: bool,
+    },
+    /// "Change a target of target spell or ability to this creature"
+    /// (*Spellskite*, CR 115.7b) and "if target spell has only one target and
+    /// that target is a creature, change that spell's target to another
+    /// creature" (*Meddle*): one of the first target's targets moves to
+    /// another that is legal for it, or none does.
+    ChangeOneTarget {
+        /// What a target must be to be changed. Only `Filter::Any` lets a
+        /// player through.
+        from: &'static Filter,
+        /// What the new target must match, beside being legal for the spell.
+        to: &'static Filter,
+        /// Whether a spell with more targets than one is left alone.
+        sole: bool,
+    },
+    /// "You may choose new targets for that spell" (CR 115.7d), about the
+    /// spell the trigger is about (*Speedball, New Warrior*).
+    ChooseNewTargetsOfEvent,
+    /// Time travel (CR 701.56a): for each permanent you control with a time
+    /// counter on it and each suspended card you own, you may add a time
+    /// counter or remove one.
+    TimeTravel,
+    /// It becomes day, or night, or the other of the two (CR 732.1).
+    /// Appended to preserve replay identities.
+    BecomeDayOrNight(DayOrNight),
+    /// Choose one of these card types and carry out what stands beside it
+    /// (CR 205.2a, CR 608.2d): "choose creature or land", then what the card
+    /// says of "the chosen type", written out for each. Appended to preserve
+    /// replay identities.
+    ChooseCardType {
+        /// The types on offer, in the order they are listed.
+        types: &'static [baylee_core::types::TypeSet],
+        /// What is done for each of them, one for one.
+        choices: &'static [Effect],
+    },
+    /// "Conjure a card named …": a new card from outside the game, owned by
+    /// this ability's controller and a card in every respect, not a token.
+    /// Appended to preserve replay identities.
+    Conjure(&'static Conjure),
+    /// [`Self::Earthbend`] with a number counted as the ability resolves
+    /// ("earthbend X, where X is the number of Forests you control").
+    EarthbendAmount(Amount),
+    /// These instructions with everything the resolving delayed trigger
+    /// remembers ([`TriggerRemember::TargetsTogether`]) in the place of
+    /// their targets. An object that has become another one since is left
+    /// out (CR 603.7c, 400.7).
+    WithRememberedObjects(&'static [Effect]),
+    // Lane "effects2", 22.12.2026.
+    /// "Each opponent who does can't attack you during their next turn":
+    /// one restriction for each player named, which holds while that player
+    /// takes the next turn of theirs and ends with it (CR 508.1c).
+    CantAttackYouNextTurn {
+        /// Who can't attack.
+        players: PlayerRel,
+    },
+}
+
+/// What [`Effect::Conjure`] brings into the game.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub struct Conjure {
+    /// The card; where there are several, one of them at random each time.
+    pub cards: &'static [baylee_core::ids::CardIndex],
+    /// How many. [`ConjureTo::AttachedToEach`] counts for itself.
+    pub count: Amount,
+    /// Where they go.
+    pub to: ConjureTo,
+    /// Whether they are revealed.
+    pub reveal: bool,
+}
+
+/// Where a conjured card goes.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum ConjureTo {
+    /// Onto the battlefield under the conjurer's control.
+    Battlefield,
+    /// Onto the battlefield, one for each of these permanents and attached
+    /// to it. One that may not be attached there is not conjured (CR 303.4g).
+    AttachedToEach(&'static Filter),
+    /// Into the conjurer's hand.
+    Hand,
+    /// Into the conjurer's library, which is then shuffled.
+    Library,
+}
+
+/// What [`Effect::BecomeDayOrNight`] makes it.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum DayOrNight {
+    /// "It becomes day."
+    Day,
+    /// "It becomes night."
+    Night,
+    /// "If it's night, it becomes day. Otherwise, it becomes night."
+    TheOther,
 }
 
 /// The creatures of an [`Effect::ReselectAttacked`].
@@ -7480,6 +7610,21 @@ pub enum AnyPlayerCost {
         /// Exact number of matching graveyard cards to exile.
         count: u8,
     },
+    // Lane effects.
+    /// Pay that much life.
+    PayLife(u16),
+    /// Discard that many cards.
+    Discard(u8),
+    /// Tap `count` untapped permanents matching `filter`.
+    Tap {
+        /// Permanents eligible to be tapped.
+        filter: &'static Filter,
+        /// Exact number of matching permanents to tap.
+        count: u8,
+    },
+    /// "Any opponent may …": the same price, offered only to the opponents
+    /// of the effect's controller. Written around one of the others.
+    OfOpponents(&'static AnyPlayerCost),
 }
 
 /// Which kinds of stack objects [`Effect::CounterAll`] can counter.

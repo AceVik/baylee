@@ -1438,6 +1438,9 @@ impl Tx<'_> {
             "!ChosenColor" | "nonChosenColor" => {
                 "Filter::Not(&Filter::OfSourceChosenColor)".to_string()
             }
+            "ChosenType" if let Some(kind) = self.chosen_card_type => {
+                format!("Filter::HasType({kind})")
+            }
             "ChosenType"
                 if self.has_chosen_creature_type()
                     || (self.has_chosen_basic_land_type()
@@ -1476,6 +1479,8 @@ impl Tx<'_> {
             "withToxic" => "Filter::HasToxic".to_string(),
             "HauntedBy" => "Filter::HauntedBySource".to_string(),
             "sameName" => "Filter::SameNameAsSource".to_string(),
+            "hasXCost" => "Filter::XInManaCost".to_string(),
+            "!hasXCost" => "Filter::Not(&Filter::XInManaCost)".to_string(),
             "!withToxic" | "withoutToxic" => "Filter::Not(&Filter::HasToxic)".to_string(),
             "ThisTurnEntered" if !card_zone => "Filter::EnteredThisTurn".to_string(),
             "!ThisTurnEntered" if !card_zone => "Filter::Not(&Filter::EnteredThisTurn)".to_string(),
@@ -2312,7 +2317,15 @@ impl Tx<'_> {
             return self.deny("a target loyalty ability".to_string());
         }
         let source = self.filter_expr(valid)?;
-        let expr = format!("Filter::ActivatedAbilityFrom(&{source})");
+        let mut expr = format!("Filter::ActivatedAbilityFrom(&{source})");
+        // The script names the permanent only; the print names the ability.
+        if self
+            .oracle
+            .to_ascii_lowercase()
+            .contains("target loyalty ability")
+        {
+            expr = format!("Filter::And(&[Filter::LoyaltyAbility, {expr}])");
+        }
         let name = self.body.filter_static("TARGET", &expr);
         Some(format!("TargetSpec::AbilityOnStack(&{name})"))
     }

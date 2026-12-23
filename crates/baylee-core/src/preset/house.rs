@@ -352,6 +352,10 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   the power of the card before it entered, without Gaea's Anthem), and the
 ///   owner of a token that is no more is still known (Dead Man's Chest on a
 ///   token; before, no card was exiled).
+///   Of a spell that chooses several modes, each mode sees only its own
+///   target (Cosmium Confluence: "this creature" of one mode is not the land
+///   another mode targets), and a branch inside a mode keeps that mode's.
+///   Before, a mode without a target saw the last one's.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.

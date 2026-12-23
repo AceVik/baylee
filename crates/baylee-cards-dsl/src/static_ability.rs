@@ -2658,6 +2658,10 @@ pub enum Modifier {
     /// until the end of your next turn, target creature attacks that player
     /// each combat if able"). The engine writes it; no card prints it.
     MustAttackSeats(baylee_core::ids::SeatSet),
+    // Lane "effects".
+    /// "[It] loses all creature types" (Nameless Inversion). A type another
+    /// effect gives it afterwards stays (CR 613.7).
+    LoseAllCreatureTypes,
 }
 
 /// What happens to a permanent instead of being destroyed
@@ -3287,6 +3291,7 @@ impl Modifier {
             | Self::AddSubtype(_)
             | Self::AllCreatureTypes
             | Self::ReplaceCreatureTypes(_)
+            | Self::LoseAllCreatureTypes
             | Self::AllBasicLandTypes
             | Self::SetLandType(_)
             | Self::SetLandTypeToChosen
@@ -3780,6 +3785,17 @@ pub enum Duration {
     /// own card. A source that leaves exile another way is no longer that
     /// card (CR 400.7), and the effect then never ends.
     UntilCastFromExile,
+    // Lane effects2.
+    /// "The next spell you cast this turn ...": until the effect's
+    /// controller casts a spell its filter matches, and no longer than this
+    /// turn. Only an effect with a filter can last like this
+    /// ([`crate::Effect::AddGlobalTempModifier`]).
+    UntilNextMatchingSpell,
+    /// "During their next turn", about one player's creatures: it begins with
+    /// the next turn of the player the effect is about and ends with it.
+    /// Until then the effect waits. [`crate::Effect::CantAttackYouNextTurn`]
+    /// registers it.
+    DuringAffectedPlayersNextTurn,
 }
 
 impl Duration {

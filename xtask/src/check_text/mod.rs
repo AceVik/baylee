@@ -1056,6 +1056,8 @@ fn names_you_in_a_field(built: &str) -> bool {
         "controller_lki: Some(You)",
         "SpellsCantBeCountered { who: You",
         "SacrificeAnyNumber { who: You",
+        // The player who chooses puts them on a permanent of their own.
+        "PutCountersOnChosenControlled { who: You",
         // Devotion / Chroma counts mana symbols on permanents controlled by `who`.
         "Devotion { who: You",
         "source_controller: Some(You)",

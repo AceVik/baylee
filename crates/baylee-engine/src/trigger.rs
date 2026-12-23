@@ -19,6 +19,7 @@ mod emblems;
 mod entry_keywords;
 mod event_groups;
 mod events;
+pub(crate) mod first_tap;
 mod flanking;
 mod lane_triggers;
 mod matching;
@@ -1431,6 +1432,7 @@ fn collect_for_objects(
             let observes_tap = matches!(
                 trigger,
                 Trigger::BecomesTapped(_)
+                    | Trigger::BecomesTappedFirstTimeEachTurn(_)
                     | Trigger::BecomesUntapped(_)
                     | Trigger::TappedForTeamwork(_)
                     | Trigger::OneOrMoreBecomeTapped(_)
@@ -1922,6 +1924,7 @@ fn collect_for_objects(
             let observes_tap = matches!(
                 trigger,
                 Trigger::BecomesTapped(_)
+                    | Trigger::BecomesTappedFirstTimeEachTurn(_)
                     | Trigger::BecomesUntapped(_)
                     | Trigger::TappedForTeamwork(_)
                     | Trigger::OneOrMoreBecomeTapped(_)

@@ -487,7 +487,10 @@ pub(super) fn exec_choice(
             if spec.labels.is_empty() {
                 return None;
             }
-            let mut seats = eval::players(spec.players, state, you).unwrap_or_default();
+            // Who is asked may be known to this resolution alone: its target,
+            // or the player its event was about.
+            let mut seats = eval::players(spec.players, state, you)
+                .unwrap_or_else(|| players_of(spec.players, state, you, res));
             seats.sort_by_key(|p| crate::battle::sba::apnap_distance(state, *p));
             seats.retain(|&p| !state.has_left(p));
             let (&first, rest) = seats.split_first()?;
@@ -530,7 +533,12 @@ pub(super) fn exec_choice(
                 .and_then(|o| o.ability)
                 .map_or(0, |a| a.index);
             let used_mask = match (restriction, source) {
-                (baylee_cards_dsl::ModalRestriction::None, _) | (_, None) => 0,
+                (
+                    baylee_cards_dsl::ModalRestriction::None
+                    | baylee_cards_dsl::ModalRestriction::AtRandomUnless(_),
+                    _,
+                )
+                | (_, None) => 0,
                 (baylee_cards_dsl::ModalRestriction::OncePerTurn, Some(src)) => state
                     .per_turn
                     .modal_modes_this_turn

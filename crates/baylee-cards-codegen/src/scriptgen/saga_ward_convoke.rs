@@ -1625,6 +1625,7 @@ impl Tx<'_> {
     /// Extended `S: Mode$ Continuous` handlers for Station thresholds, Leveler
     /// bands, Library/Graveyard/Hand rules, Layer 4/5/6 characteristic rules,
     /// and extra `CheckSVar$` conditions not yet in `activated::svar_condition`.
+    #[allow(clippy::too_many_lines)]
     fn try_extra_continuous(&mut self, spec: &str, p: Params) -> ExtraOutcome {
         if p.peek("AffectedDefined") == Some("Self") {
             if let Some(min) = p

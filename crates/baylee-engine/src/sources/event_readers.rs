@@ -21,6 +21,7 @@ fn reads_filter(filter: &baylee_cards_dsl::Filter) -> bool {
         | F::HasAttached(inner)
         | F::BlockedThisTurnBy(inner)
         | F::LowestManaValueOnBattlefield(inner)
+        | F::GreatestPowerOfItsController(inner)
         | F::SharesAColorWith(inner)
         | F::SharesColorWithMostCommon(inner)
         | F::SharesCreatureTypeWith(inner)
@@ -385,13 +386,17 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::Unsuspect { target }
         | Effect::ConniveObject { target, .. }
         | Effect::BecomeUnprepared { target }
+        | Effect::GainControlOfSpell { target }
         | Effect::AddTempModifier { target, .. }
         | Effect::BecomeChosenBasicLandType { target, .. }
         | Effect::PutEachCounterKindFromSource { target }
         | Effect::AnotherCounterOfEachKind { target }
         | Effect::BecomesBlocked(target)
         | Effect::SacrificeObject { target, .. }
-        | Effect::Unattach { target } => reads_target(*target),
+        | Effect::Unattach { target }
+        | Effect::Airbend {
+            what: baylee_cards_dsl::MoveSubject::Target(target),
+        } => reads_target(*target),
         Effect::SetState {
             subject,
             transition,

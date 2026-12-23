@@ -1063,7 +1063,7 @@ fn inspirit_s_two_modes_say_the_card_s_own_words() {
 /// filed, so a row can only come from the compiled English Oracle —
 /// through the printed sentence a mode is, or the words it is inside a
 /// sentence. The effect-less mode a player declines "choose up to one" with
-/// is printed on no card and says that it does nothing.
+/// is printed on no card and says that it is none of them.
 #[test]
 fn every_mode_in_the_pool_is_a_row_in_the_card_s_words() {
     let mut modes_seen = 0usize;
@@ -1090,7 +1090,12 @@ fn every_mode_in_the_pool_is_a_row_in_the_card_s_words() {
         for (at, (mode, row)) in modes.iter().zip(&rows).enumerate() {
             let number = Phrase::CastModeNumber.fill(Lang::De, &[&(at + 1).to_string()]);
             if mode.effects.is_empty() {
-                assert_eq!(row.label, "Nichts tun", "{} mode {at}", def.name());
+                assert_eq!(
+                    row.label,
+                    Phrase::NoneOfTheModes.text(Lang::De),
+                    "{} mode {at} declines, and is printed nowhere",
+                    def.name()
+                );
                 declined += 1;
                 continue;
             }

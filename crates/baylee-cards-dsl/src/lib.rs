@@ -157,8 +157,8 @@ pub use effect::{
     PlayerFilter, PlayerRel, PriceTogether, ReflexiveEvent, ReflexiveWhen, RemoveCounterCount,
     RemoveCounterSubject, RepeatDomain, RevealUntilFound, RevealUntilRest, SearchDest,
     SecretNumberChoice, SkippedPart, SourceLeaveAction, SpendRider, StateSubject, StateTransition,
-    SubtypeKind, TargetChooser, TargetConstraint, TargetReq, TargetSlot, TargetSpec, ThisWay,
-    TokenDef, TriggerRemember, TurnDeed, VariablePayKind, VoteObjectAction, VoteOption,
+    SubtypeKind, TargetChooser, TargetConstraint, TargetMeasure, TargetReq, TargetSlot, TargetSpec,
+    ThisWay, TokenDef, TriggerRemember, TurnDeed, VariablePayKind, VoteObjectAction, VoteOption,
     VoteOutcome, ZoneSel,
 };
 // Lane "zones", 22.12.2026.
@@ -168,7 +168,7 @@ pub use filter::{
 };
 // Lane "effects".
 pub use ability::ModesInstead;
-pub use effect::ReselectedAttackers;
+pub use effect::{Conjure, ConjureTo, DayOrNight, Likeness, ReselectedAttackers};
 pub use manaread::{
     BranchedMana, Conversion, SimpleMana, mana_branched, mana_bundle, mana_conversion, mana_made,
     mana_of_each_color, mana_offer, mana_shape, mana_with_riders, mana_written, simple_mana,

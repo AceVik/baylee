@@ -1017,7 +1017,9 @@ pub struct JournalEntry {
     #[serde(default, skip_serializing_if = "is_zero_u32")]
     pub excess_damage: u32,
     /// Noncombat damage dealt at the same time as the damage entry before it
-    /// (`CR 120.4`): the two are one event.
+    /// (`CR 120.4`): the two are one event. On counters, that no instruction
+    /// began since the entry before that put counters or took them off, so
+    /// both belong to one placement.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub same_damage: bool,
 }
@@ -1042,9 +1044,38 @@ pub struct TapObservation {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Journal {
     entries: Arc<Vec<JournalEntry>>,
+    /// Whether the next counters are part of the placement recorded last:
+    /// no instruction has begun since ([`Self::begin_counters`]).
+    #[serde(skip)]
+    counters_go_on: bool,
+}
+
+/// Where a journal stands: what a return to an earlier moment needs. The
+/// entries are not kept, because the journal only grows until then.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct JournalMark {
+    /// How many entries there are.
+    pub(crate) entries: usize,
+    /// As in [`Journal`].
+    counters_go_on: bool,
 }
 
 impl Journal {
+    /// Where the journal stands now, for [`Self::return_to`].
+    pub(crate) fn mark(&self) -> JournalMark {
+        JournalMark {
+            entries: self.entries.len(),
+            counters_go_on: self.counters_go_on,
+        }
+    }
+
+    /// Drops what was recorded since `mark` and goes on as it would have
+    /// then: counters put now belong to the same placement as at first.
+    pub(crate) fn return_to(&mut self, mark: JournalMark) {
+        self.cancel_from(mark.entries);
+        self.counters_go_on = mark.counters_go_on;
+    }
+
     /// Combat membership of this exact permanent immediately before it left.
     pub(crate) fn was_attacking_on_departure(&self, id: ObjectId, version: u32) -> bool {
         self.entries()
@@ -1094,6 +1125,8 @@ impl Journal {
         tap_observation: Option<TapObservation>,
     ) -> u64 {
         let seq = self.entries.len() as u64 + 1;
+        let same_damage = matches!(event, GameEvent::CounterChanged { .. })
+            && std::mem::replace(&mut self.counters_go_on, true);
         Arc::make_mut(&mut self.entries).push(JournalEntry {
             seq,
             event,
@@ -1101,9 +1134,15 @@ impl Journal {
             tap_observation,
             damage_source_version: None,
             excess_damage: 0,
-            same_damage: false,
+            same_damage,
         });
         seq
+    }
+
+    /// An instruction begins: the counters it puts are a placement of their
+    /// own.
+    pub(crate) fn begin_counters(&mut self) {
+        self.counters_go_on = false;
     }
 
     /// Appends a damage event with the source incarnation that dealt it.
@@ -1240,6 +1279,42 @@ mod tests {
         journal.record(started(4));
         assert_eq!(saved.len(), 2);
         assert_eq!(journal.len(), 3);
+    }
+
+    /// What was undone happens again exactly as it did: the first counters
+    /// after the mark began a placement of their own, and do so again.
+    #[test]
+    fn a_return_to_an_earlier_moment_forgets_the_placement_that_began_since() {
+        let put = |new| GameEvent::CounterChanged {
+            object: ObjectId::new(3, 0),
+            version: 0,
+            by: None,
+            first_this_turn: false,
+            kind: CounterKind::P1P1,
+            old: new - 1,
+            new,
+        };
+        let mut journal = Journal::default();
+        journal.record(started(1));
+        journal.begin_counters();
+        let before = journal.mark();
+        let same = |journal: &Journal| -> Vec<bool> {
+            journal.entries()[1..]
+                .iter()
+                .map(|e| e.same_damage)
+                .collect()
+        };
+        journal.record(put(1));
+        let between = journal.mark();
+        journal.record(put(2));
+        assert_eq!(same(&journal), [false, true]);
+        journal.return_to(between);
+        journal.record(put(2));
+        assert_eq!(same(&journal), [false, true], "the second goes on");
+        journal.return_to(before);
+        assert_eq!(journal.len(), 1);
+        journal.record(put(1));
+        assert_eq!(same(&journal), [false], "and the first begins");
     }
 
     /// A sequence number is how everything else addresses an entry — a

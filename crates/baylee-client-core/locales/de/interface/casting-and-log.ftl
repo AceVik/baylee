@@ -46,6 +46,7 @@ Attack = Angreifen
 Block = Blocken
 TargetingFor = Ziele für { $source }
 TargetingSecond = Zweites Ziel des Effekts
+TargetingTotal = Wähle ein Ziel nach dem anderen. Angeboten wird nur, was noch in die Summe passt; ohne weiteres Ziel ist die Wahl fertig.
 TargetingExactly =
     Ausgewählt: { $selected }/{ $min } • { $count } { $count ->
         [one] mögliches Ziel

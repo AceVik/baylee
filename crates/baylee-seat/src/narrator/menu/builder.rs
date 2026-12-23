@@ -1972,6 +1972,12 @@ impl Builder<'_, '_> {
                 match source.and_then(targeting_sentence) {
                     Some(sentence) => {
                         let _ = write!(line, ": \"{sentence}\"");
+                        if baylee_cards::oracle::limits_target_total(&sentence) {
+                            line.push_str(
+                                " Targets are asked for one at a time: only what still fits \
+                                 the total is offered, and choosing none ends the group.",
+                            );
+                        }
                     }
                     None => line.push('.'),
                 }
@@ -2248,11 +2254,12 @@ impl Builder<'_, '_> {
             .max()
             .unwrap_or(0);
         let mut others = after_modes;
+        let asking = self.request.note.as_ref().and_then(|note| note.ability);
         for (at, option) in options.iter().enumerate() {
             let label = words
                 .as_ref()
                 .and_then(|words| words.get(at).cloned())
-                .unwrap_or_else(|| cast_mode_label(card, option));
+                .unwrap_or_else(|| mode_label(card, option, asking));
             let number = match option.kind {
                 // A secret number is its own option: `m3` beside "3".
                 CastModeKind::Mode(i) if label == i.to_string() => i,

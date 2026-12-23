@@ -320,7 +320,10 @@ pub(in crate::hud) fn stack_choice_chips(
         if let Some((rules, set)) = item.modes {
             for i in (0..8_usize).filter(|i| set & (1 << i) != 0) {
                 let words = crate::choices::mode_words(Some(faces.texts), rules.card, i)
-                    .unwrap_or_else(|| Phrase::CastModeNumber.fill(lang, &[&(i + 1).to_string()]));
+                    .unwrap_or_else(|| {
+                        let face = (rules.card, usize::from(rules.face));
+                        baylee_client_core::unprinted_mode::unprinted_mode(lang, Some(face), i)
+                    });
                 chips.push((None, super::fit(&format!("\u{2022} {words}"), 180.0, 11.0)));
             }
         }

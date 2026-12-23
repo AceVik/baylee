@@ -71,9 +71,13 @@ mod guardian52;
 mod hand_and_draw;
 mod horse_johan;
 mod imprison;
+mod instead;
 mod keywords;
 mod kicker;
 mod lane_effects;
+mod lane_effects2;
+mod lane_effects2_faced;
+mod lane_effects2_hand;
 mod lane_faults;
 mod lane_filter;
 mod lane_filters;
@@ -753,6 +757,9 @@ struct Tx<'a> {
     trigger_about_self_attacking: bool,
     /// "That player" while the body of an `ImmediateTrigger` is read.
     lane_filter_reflexive_player: std::cell::Cell<Option<lane_filter::ReflexivePlayer>>,
+    /// The variable that counts the players who said yes to the offer whose
+    /// second half is being read ([`Self::lane_effects2_each_may`]).
+    lane_effects2_yes: Option<String>,
     /// Whether the triggered ability being read is a dies / battlefield-to-graveyard
     /// trigger (`Trigger::Dies(...)` / `Trigger::DiesThis`).
     trigger_changes_zone_to_graveyard: bool,
@@ -816,6 +823,9 @@ struct Tx<'a> {
     /// Whether the chain being read follows `ChooseType | Type$ Creature`,
     /// enabling `ChosenType` filter atoms for resolution-chosen creature types.
     in_chosen_creature_type: bool,
+    /// The card type `ChosenType` means in the lines being read, while a
+    /// choice among card types is read once for each (lane "effects").
+    chosen_card_type: Option<&'static str>,
     /// Whether the activated cost being read is activated from the graveyard
     /// (`ActivationZone$ Graveyard`), allowing `ExileFromGrave<1/CARDNAME>`.
     pub(super) in_graveyard_activation: bool,
@@ -852,6 +862,9 @@ struct Tx<'a> {
     /// Lane zones: how many time counters the exile just read puts on its
     /// card, for the step behind it that gives the card suspend.
     time_counters: Option<String>,
+    /// The line before this one gives this permanent away, and this one
+    /// happens if it did.
+    given_away: Option<lane_effects::Given>,
     /// Player relation naming the chain's single targeted player while lowering
     /// a line (`Some("PlayerRel::Chosen")` on Slot 1, or
     /// `Some("PlayerRel::FirstTargetPlayerOrController")` inside Slot 2's
@@ -1099,6 +1112,7 @@ impl<'a> Tx<'a> {
             trigger_is_self: false,
             trigger_about_self_attacking: false,
             lane_filter_reflexive_player: std::cell::Cell::new(None),
+            lane_effects2_yes: None,
             trigger_changes_zone_to_graveyard: false,
             trigger_changes_zone_to_graveyard_or_exile: false,
             in_alternative_cost: false,
@@ -1117,6 +1131,7 @@ impl<'a> Tx<'a> {
             kicked_branch_used: std::cell::Cell::new(false),
             counter_on_source: false,
             in_chosen_creature_type: false,
+            chosen_card_type: None,
             in_graveyard_activation: false,
             in_hand_activation: false,
             in_forecast_activation: false,
@@ -1131,6 +1146,7 @@ impl<'a> Tx<'a> {
             values_attached_to_this: false,
             capture_scope: None,
             time_counters: None,
+            given_away: None,
             current_single_player_rel: None,
             current_opponent_target: false,
             current_object_target: false,

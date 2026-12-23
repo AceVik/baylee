@@ -61,6 +61,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// fired as *combat* began: a Saga took its lore counter a whole phase
     /// late and Mana Drain's mana arrived after the main phase it was cast
     /// to pay for.
+    #[allow(clippy::too_many_lines)]
     pub(crate) fn advance_step(&mut self) {
         // The step that is ending, ends: every player's mana pool empties
         // (CR 500.5, and CR 106.4 from the other side). This is the only

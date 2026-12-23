@@ -940,6 +940,7 @@ impl GameState {
         placements.sort_unstable();
         placements.hash(h);
         self.hash_must_block_pairs(h, position);
+        self.hash_tapped_this_turn(h, position);
         self.hash_extra_turn_tallies(h, position);
         self.game_facts.hash_by_place(h, position);
     }
@@ -1244,6 +1245,24 @@ impl GameState {
                     cast.version,
                 ));
             }
+        }
+    }
+
+    /// What has become tapped this turn, while a card asks for the first
+    /// time. Lane "effects2".
+    fn hash_tapped_this_turn(&self, h: &mut Hasher, position: &impl Fn(ObjectId) -> u32) {
+        let tapped = &self.per_turn.tapped_this_turn;
+        if !tapped.tracked || tapped.items.is_empty() {
+            return;
+        }
+        h.u16(821);
+        h.usize(tapped.items.len());
+        for object in &tapped.items {
+            h.u32(position(object.object));
+            h.u8(moves_since(
+                self.object_or_departed(object.object),
+                object.version,
+            ));
         }
     }
 
@@ -4424,6 +4443,11 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
             h.u16(985);
         }
         // Lane "effects": tags 780 to 819.
+        F::GreatestPowerOfItsController(inner) => {
+            h.u8(255);
+            h.u16(786);
+            filter_hash(h, inner);
+        }
         F::ManaValueParity { odd } => {
             h.u8(255);
             h.u16(780);
@@ -4437,6 +4461,15 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
         F::HasDealtDamage => {
             h.u8(255);
             h.u16(1102);
+        }
+        // Lane effects2.
+        F::XInManaCost => {
+            h.u8(255);
+            h.u16(822);
+        }
+        F::LoyaltyAbility => {
+            h.u8(255);
+            h.u16(826);
         }
     }
 }
@@ -4478,6 +4511,7 @@ fn filter_amount_depth_exceeds(filter: &baylee_cards_dsl::Filter, depth: u8) -> 
         | F::HasAttached(inner)
         | F::BlockedThisTurnBy(inner)
         | F::LowestManaValueOnBattlefield(inner)
+        | F::GreatestPowerOfItsController(inner)
         | F::SharesAColorWith(inner)
         | F::SharesColorWithMostCommon(inner)
         | F::SharesCreatureTypeWith(inner)

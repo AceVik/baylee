@@ -854,6 +854,24 @@ pub enum Filter {
     /// new object (CR 400.7). Recorded only while a card in the game asks.
     /// Appended to preserve replay identities.
     HasDealtDamage,
+    /// Matches the inner filter, with the greatest power among the
+    /// permanents its controller controls that do, ties included ("a creature
+    /// with the greatest power among creatures that player controls",
+    /// *Crackling Doom*).
+    GreatestPowerOfItsController(&'static Filter),
+    // Lane effects2.
+    /// Has {X} in its mana cost (CR 107.3): "whenever you cast a spell with
+    /// {X} in its mana cost" (*Zaxara, the Exemplary*). The printed cost and
+    /// not what was paid: an X announced as 0 and a spell cast without paying
+    /// its mana cost keep it, and an additional or alternative cost with {X}
+    /// does not give it. Appended to preserve replay identities.
+    XInManaCost,
+    /// A loyalty ability on the stack (CR 606.2): "counter target loyalty
+    /// ability of a planeswalker" (*Verdant Command*), beside
+    /// [`Filter::ActivatedAbilityFrom`] for whose it is. Not every activated
+    /// ability of a planeswalker is one. Appended to preserve replay
+    /// identities.
+    LoyaltyAbility,
 }
 
 /// What a creature is attacking ([`Filter::AttackingDefender`]), or what the

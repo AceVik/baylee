@@ -600,8 +600,8 @@ fn strict_refusals_for_ambiguous_atoms_and_non_paper_scripts() {
         // Alchemy, Un-Set/Acorn, and Planechase scripts stay strictly refused.
         "Name:BadAlchemySeek\nManaCost:1 U\nTypes:Instant\n\
          A:SP$ Seek | Type$ Creature\n",
-        "Name:BadAlchemyConjure\nManaCost:1 U\nTypes:Sorcery\n\
-         A:SP$ MakeCard | Conjure$ True | Name$ Lightning Bolt | Zone$ Hand\n",
+        "Name:BadAlchemyDraft\nManaCost:1 U\nTypes:Sorcery\n\
+         A:SP$ Draft | Spellbook$ Lightning Bolt | Zone$ Hand\n",
         "Name:BadUnSticker\nManaCost:2 R\nTypes:Creature\nPT:2/2\n\
          K:StickerSheet\n",
         "Name:BadUnSilver\nManaCost:2 W\nTypes:Sorcery\n\

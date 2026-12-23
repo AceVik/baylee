@@ -39,9 +39,11 @@ pub(super) fn entries<'a>(state: &'a GameState, res: &Resolution) -> &'a [Journa
     };
     match all[start].event {
         GameEvent::StackObjectResolved { object } if object == res.on_stack => {
-            // One pass of a repeated process counts from where it began.
+            // One pass of a repeated process counts from where it began, and
+            // so does one of several modes.
             let from = res
                 .this_way_from
+                .or(res.subject.mode_from())
                 .map_or(start + 1, |from| from.max(start + 1))
                 .min(all.len());
             &all[from..]
@@ -73,6 +75,9 @@ pub(super) fn count(
         } else {
             0
         };
+    }
+    if let ThisWay::Alike { of, by } = what {
+        return super::alike::count(state, res, of, by, only);
     }
     let mine = |player: PlayerId| only.is_none_or(|p| p == player);
     if matches!(what, ThisWay::GreatestRevealedManaValue) {
@@ -269,6 +274,30 @@ pub(super) fn count(
                 },
                 ThisWay::CountersPut(kind),
             ) if *event_kind == kind && mine(*player) && new > old => u32::from(new - old),
+            (
+                GameEvent::ZoneChanged {
+                    object,
+                    from:
+                        Zone::Library
+                        | Zone::Graveyard
+                        | Zone::Hand
+                        | Zone::Exile
+                        | Zone::Stack
+                        | Zone::Command,
+                    to: Zone::Battlefield,
+                    ..
+                },
+                ThisWay::PutOntoBattlefield(filter),
+            ) => u32::from(state.object(*object).is_some_and(|card| {
+                mine(card.controller)
+                    && eval::matches_with_context(
+                        filter,
+                        state,
+                        card,
+                        res.controller,
+                        res.rule_context(),
+                    )
+            })),
             (GameEvent::ControllerChanged { .. }, ThisWay::ControlChanged)
             | (GameEvent::SpellCountered { .. }, ThisWay::Countered) => 1,
             (

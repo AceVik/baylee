@@ -1591,7 +1591,6 @@ pub(super) fn said_once(script: &CardScript) -> Option<CardScript> {
     for form in [
         without_locked_words,
         without_unread_memory,
-        without_counted_tokens,
         with_targets_named,
         with_first_target_bitten,
         with_same_name_set,
@@ -1629,63 +1628,6 @@ fn without_locked_words(script: &CardScript) -> Option<CardScript> {
         }
     }
     found.then_some(out)
-}
-
-/// "Create two … tokens. When you do, …": the reference counts the tokens
-/// the instruction asked for and divides by as many, so that what a
-/// replacement effect adds triggers nothing more. That is one reflexive
-/// trigger, which the reader makes of a plain "when you do". A script that
-/// speaks of the tokens in any other place keeps its words.
-fn without_counted_tokens(script: &CardScript) -> Option<CardScript> {
-    const FLAG: &str = "RememberOriginalTokens$ True";
-    let value = |body: &str, key: &str| {
-        body.split(" | ")
-            .find_map(|part| part.trim().strip_prefix(key).map(|v| v.trim().to_string()))
-    };
-    let without = |body: &str, start: &str| {
-        body.split(" | ")
-            .filter(|part| !part.trim().starts_with(start))
-            .collect::<Vec<_>>()
-            .join(" | ")
-    };
-    let mut out = script.clone();
-    let mut then = None;
-    for body in out
-        .rules
-        .iter_mut()
-        .map(|(_, body)| body)
-        .chain(out.svars.values_mut())
-    {
-        if body.split(" | ").any(|part| part.trim() == FLAG) {
-            let made = value(body, "TokenAmount$").unwrap_or_else(|| "1".to_string());
-            let next = value(body, "SubAbility$")?;
-            if then.replace((made, next)).is_some() {
-                return None;
-            }
-            *body = without(body, FLAG);
-        }
-    }
-    let (made, next) = then?;
-    let reflexive = out.svars.get_mut(&next)?;
-    let times = value(reflexive, "TriggerAmount$")?;
-    let once = match times.strip_prefix("Remembered$Amount")? {
-        "" => made == "1",
-        rest => rest.strip_prefix("/DivideEvenlyDown.") == Some(made.as_str()),
-    };
-    if !once || !reflexive.starts_with("DB$ ImmediateTrigger") {
-        return None;
-    }
-    *reflexive = without(reflexive, "TriggerAmount$");
-    let asked = out
-        .rules
-        .iter()
-        .map(|(_, body)| body)
-        .chain(out.svars.values())
-        .any(|body| {
-            body.split(" | ")
-                .any(|part| part.contains("emember") && !part.contains("Clear"))
-        });
-    (!asked).then_some(out)
 }
 
 /// An activated ability that remembers the tokens it made, or the card it
@@ -2837,7 +2779,6 @@ impl Tx<'_> {
     /// each is its last controller's. "For each creature destroyed this way,
     /// its controller creates a … token" is [`Self::for_each_captured`]'s.
     fn values_each_destroyed(&mut self, line: &mut Params) -> Option<Vec<String>> {
-        let is_true = |p: &mut Params, key: &str| p.take(key).as_deref() == Some("True");
         let inner = line.take("RepeatSubAbility")?;
         let (api, mut each) = Params::parse(self.svars.get(inner.trim())?)?;
         each.drop_prose();

@@ -383,6 +383,8 @@ impl Tx<'_> {
             "DealDamage" | "DamageAll" => "RememberDamaged",
             "PutCounter" => "RememberPut",
             "TargetOnly" => "RememberTargets",
+            "Amass" => "RememberAmass",
+            "Attach" => "RememberAttached",
             _ => return None,
         };
         if p.peek(primary) == Some("True") {
@@ -461,6 +463,8 @@ impl Tx<'_> {
                 | "DamageAll"
                 | "Token"
                 | "CopyPermanent"
+                | "Amass"
+                | "Attach"
         ) || (matches!(api, "ChangeZone" | "ChangeZoneAll")
             && p.peek("Origin") == Some("Battlefield"));
 
@@ -554,6 +558,8 @@ impl Tx<'_> {
                         ))
             }
             "Token" => matches!(p.peek("TokenAmount"), None | Some("1")),
+            "Amass" => true,
+            "Attach" => flags.targets_here && flags.single_target,
             "Discard" => {
                 matches!(p.peek("NumCards"), None | Some("1"))
                     && (flags.targets_a_player || matches!(p.peek("Defined"), None | Some("You")))
@@ -1307,6 +1313,7 @@ impl Tx<'_> {
     /// Walk `then` sub-abilities inside an open `CaptureAffected` scope until
     /// `Cleanup | ClearRemembered$ True` (returning `(true, after_cleanup)`) or
     /// end-of-chain (returning `(false, None)`).
+    #[allow(clippy::too_many_lines)]
     pub(super) fn wave27c_walk_capture_then(
         &mut self,
         start_svar: &str,
@@ -1459,7 +1466,7 @@ impl Tx<'_> {
     }
 
     /// Remove a single `Key$ Value` segment from a Forge ability line.
-    fn strip_param_key(spec: &str, key: &str) -> String {
+    pub(super) fn strip_param_key(spec: &str, key: &str) -> String {
         let mut parts = spec.split(" | ");
         let Some(head) = parts.next() else {
             return spec.to_string();
@@ -2178,7 +2185,9 @@ impl Tx<'_> {
         if let Some(counted) = super::target_count::counted_req(spec, constraint) {
             return counted;
         }
-        let base = if let Some(max) = up_to {
+        let base = if range == Some(super::lane_effects::IF_PAID) {
+            format!("TargetReq::times_kicked_plus({spec}, 0)")
+        } else if let Some(max) = up_to {
             if max == 1 {
                 format!("TargetReq::up_to_one({spec})")
             } else {
