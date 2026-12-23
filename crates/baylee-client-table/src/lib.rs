@@ -48,6 +48,11 @@
 #[cfg(test)]
 use baylee_cards_pool as _;
 
+// PLATFORM(browser): the harness is a loopback HTTP server, and a page cannot listen. Said once
+// here, so that what belongs to the harness asks for the feature alone.
+#[cfg(all(feature = "dev-control", target_arch = "wasm32"))]
+compile_error!("the `dev-control` harness needs a socket to listen on; build the page without it");
+
 pub mod abilities;
 pub mod aibadge;
 pub mod ambience;

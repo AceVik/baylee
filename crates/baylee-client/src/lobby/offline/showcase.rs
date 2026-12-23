@@ -19,7 +19,7 @@
 use super::{StoredDeck, builtin};
 
 /// The variable that names them.
-#[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+#[cfg(feature = "dev-control")]
 pub(super) const VARIABLE: &str = "BAYLEE_DEV_DECKS";
 
 /// Every showcase deck by key, the file's stem: embedded, because a harness

@@ -3,7 +3,7 @@
 //! (`crate::arrival`, which draws it and stands above the table and the lobby
 //! alike).
 
-#[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+#[cfg(feature = "dev-control")]
 use baylee_client_core::i18n::Lang;
 use baylee_client_core::i18n::{Phrase, Refusal};
 use bevy::prelude::*;
@@ -102,7 +102,7 @@ impl Journey {
     }
 
     /// The journey's state as JSON at `now`, for the dev-control harness.
-    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+    #[cfg(feature = "dev-control")]
     pub fn diagnostic(&self, now: f64) -> serde_json::Value {
         serde_json::json!({
             "destination": match self.destination { Destination::Login => "login", Destination::Table => "table", Destination::Hidden => "hidden" },
@@ -138,7 +138,7 @@ impl Journey {
     }
 
     /// Holds the cover at its table preview for the harness while `active`, and lets it go again after.
-    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+    #[cfg(feature = "dev-control")]
     pub fn hold_table_preview(&mut self, active: bool) {
         self.resuming = false;
         self.lineup_since = None;
