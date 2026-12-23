@@ -246,8 +246,11 @@ fn unaccounted<'a>(text: &'a str, named: &[&str]) -> Vec<&'a str> {
             if listed || (card.is_none() && named.iter().any(|name| stands_in(name, entry))) {
                 return false;
             }
+            // There is a card called Conspiracy: the word by itself is the
+            // category, once, and a longer name that holds it is a card.
+            let word = card.is_none() || !entry.trim().contains(' ');
             match category(entry) {
-                Some(at) if card.is_none() && !categories[at] => {
+                Some(at) if word && !categories[at] => {
                     categories[at] = true;
                     false
                 }

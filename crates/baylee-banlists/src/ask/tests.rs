@@ -96,6 +96,25 @@ fn an_entry_left_out_is_not_believed_and_said() {
     assert!(said.contains("Every card of last year"), "{said}");
 }
 
+/// There is a card called Conspiracy, and the page means the category.
+#[test]
+fn a_category_that_is_also_a_cards_name_is_the_category() {
+    let (mut question, read) = case();
+    question.text = question.text.replace("- Conspiracies\n", "- Conspiracy\n");
+    assert!(question.text.contains("- Conspiracy\n"));
+    asked(&question, read).unwrap();
+    // A second entry of the name is the card, and one left out.
+    let (_, read) = case();
+    question.text.push_str("- Conspiracy\n");
+    assert!(why(&question, read).contains("Conspiracy"));
+    // So is a card whose name only holds the word.
+    let (mut question, read) = case();
+    question.text = question
+        .text
+        .replace("- Conspiracies\n", "- Conspiracy Theorist\n");
+    assert!(why(&question, read).contains("Conspiracy Theorist"));
+}
+
 #[test]
 fn a_card_twice_and_a_missing_category_are_not_believed() {
     let (question, mut read) = case();
