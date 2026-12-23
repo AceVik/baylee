@@ -100,7 +100,14 @@ impl CastCoverage {
             }
         }
         self.missing_from_menu += hand.len() as u64;
-        fingerprint(&(links, counts, mana, &*self)).map(Some)
+        // Bind the separate artifact probe to exact replay without mixing
+        // its candidates or partner copies into the creature denominators.
+        let artifacts = view
+            .hand
+            .iter()
+            .any(|c| c.types == super::TypeSet::ARTIFACT && legal.castable.contains(&c.id))
+            .then(|| super::artifact_mana_counts(view, pending, state, menu));
+        fingerprint(&(links, counts, mana, artifacts, &*self)).map(Some)
     }
 }
 

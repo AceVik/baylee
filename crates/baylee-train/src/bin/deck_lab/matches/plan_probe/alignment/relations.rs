@@ -104,7 +104,7 @@ fn fixed_mana_value(held: &HandObject) -> Option<u32> {
     (def.is_fully_read()
         && held.card.face == 0
         && face.types == held.types
-        && face.types.contains(TypeSet::CREATURE)
+        && (face.types.contains(TypeSet::CREATURE) || face.types == TypeSet::ARTIFACT)
         && face.prototype.is_none()
         && face.disguise.is_none()
         && face.morph.is_none()
@@ -213,7 +213,7 @@ struct Partner {
 
 fn partner_features(
     obj: &PublicObject,
-    incoming: SubtypeSet,
+    incoming: Option<SubtypeSet>,
     mana: Option<u32>,
 ) -> Option<Partner> {
     let rules = obj.rules?;
@@ -237,8 +237,8 @@ fn partner_features(
     }
     let abilities = def.abilities_for_face(face);
     Some(Partner {
-        shared_type: obj.subtypes.intersects(incoming),
-        entry_counter: entry_counter(abilities, incoming),
+        shared_type: incoming.is_some_and(|types| obj.subtypes.intersects(types)),
+        entry_counter: incoming.and_then(|types| entry_counter(abilities, types)),
         mana_cast_counter: mana_cast_counter(abilities, mana),
     })
 }
@@ -248,6 +248,34 @@ pub(in crate::matches::plan_probe) fn links(
     pending: &Pending,
     state: &EncodedState4,
     menu: &EncodedCandidates4,
+) -> Vec<Link> {
+    links_for(view, pending, state, menu, Spells::Creatures)
+}
+
+/// Isolate fixed-cost, single-face artifacts from the creature experiment.
+/// A creature that is also an artifact belongs only to the original sample.
+pub(in crate::matches::plan_probe) fn artifact_mana_counts(
+    view: &PlayerView,
+    pending: &Pending,
+    state: &EncodedState4,
+    menu: &EncodedCandidates4,
+) -> Vec<Option<[usize; 2]>> {
+    let links = links_for(view, pending, state, menu, Spells::ArtifactsOnly);
+    mana_cast_counts(&links, menu.candidates.len())
+}
+
+#[derive(Clone, Copy)]
+enum Spells {
+    Creatures,
+    ArtifactsOnly,
+}
+
+fn links_for(
+    view: &PlayerView,
+    pending: &Pending,
+    state: &EncodedState4,
+    menu: &EncodedCandidates4,
+    spells: Spells,
 ) -> Vec<Link> {
     let Pending::Priority { legal, .. } = pending else {
         return vec![];
@@ -269,8 +297,15 @@ pub(in crate::matches::plan_probe) fn links(
         let Some(held) = view.hand.iter().find(|c| c.id == card) else {
             continue;
         };
-        let Some(incoming) = creature_types(held) else {
-            continue;
+        let incoming = match spells {
+            Spells::Creatures => {
+                let Some(types) = creature_types(held) else {
+                    continue;
+                };
+                Some(types)
+            }
+            Spells::ArtifactsOnly if held.types == TypeSet::ARTIFACT => None,
+            Spells::ArtifactsOnly => continue,
         };
         let Ok(row) = usize::try_from(item.entity_idx) else {
             continue;

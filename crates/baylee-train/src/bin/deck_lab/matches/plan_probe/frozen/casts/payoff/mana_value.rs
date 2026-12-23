@@ -89,6 +89,10 @@ fn play(plan: &Plan, preset: &GamePreset, partner: CardIndex, selected: CardInde
     let spells = CourserSpider.locate(&pending, &view, &state, &menu)?;
     let frame = project(plan, &view, &state);
     assert_eq!(legal.castable.len(), 2);
+    assert_eq!(
+        relations::artifact_mana_counts(&view, &pending, &state, &menu),
+        vec![None; menu.candidates.len()]
+    );
     let before = permanent(&view, partner)?;
     let partner_row = state.find_entity(before.id).context("partner entity")?;
     let features = frame.entities[partner_row].context("missing partner features")?;
@@ -206,6 +210,12 @@ fn mana_value_trigger_transfers_to_artifacts_in_both_hand_orders() -> Result<()>
                 let menu = encode_candidates11(&state, &view, &pending);
                 let before = permanent(&view, partner)?;
                 assert_eq!(before.counter_count(PLUS_ONE), 0);
+                let links = relations::links(&view, &pending, &state, &menu);
+                let n = menu.candidates.len();
+                assert!(links.is_empty());
+                assert_eq!(relations::candidate_counts(&links, n), vec![None; n]);
+                assert_eq!(relations::mana_cast_counts(&links, n), vec![None; n]);
+                let mut expected = vec![None; n];
                 let mut chosen = None;
                 for (id, value) in [(DARKSTEEL_INGOT, 3), (JAYEMDAE_TOME, 4)] {
                     let spell = view
@@ -219,16 +229,59 @@ fn mana_value_trigger_transfers_to_artifacts_in_both_hand_orders() -> Result<()>
                     let mut options = menu
                         .candidates
                         .iter()
-                        .filter(|v| v.action.as_ref() == Some(&action));
-                    let entry = options.next().context("missing legal artifact")?;
+                        .enumerate()
+                        .filter(|(_, v)| v.action.as_ref() == Some(&action));
+                    let (candidate, entry) = options.next().context("missing legal artifact")?;
                     assert!(options.next().is_none());
                     assert_eq!(usize::try_from(entry.entity_idx)?, row);
                     assert_eq!(entry.card_id, id.get());
+                    let hit = partner == LURKING_LIZARDS && id == JAYEMDAE_TOME;
+                    expected[candidate] = Some([1, usize::from(hit)]);
                     if id == selected {
-                        chosen = Some((spell.id, action));
+                        chosen = Some((spell.id, action, candidate));
                     }
                 }
-                let (card, action) = chosen.context("chosen artifact")?;
+                assert_eq!(
+                    relations::artifact_mana_counts(&view, &pending, &state, &menu),
+                    expected
+                );
+                let (card, action, candidate) = chosen.context("chosen artifact")?;
+                // Corrupt only the selected spell. The other legal choice must
+                // retain its exact counts, and non-cast rows must stay masked.
+                expected[candidate] = None;
+                let mut changed = view.clone();
+                let held = changed
+                    .hand
+                    .iter_mut()
+                    .find(|c| c.id == card)
+                    .context("selected spell")?;
+                held.mana_value = if selected == DARKSTEEL_INGOT { 4 } else { 3 };
+                assert_eq!(
+                    relations::artifact_mana_counts(&changed, &pending, &state, &menu),
+                    expected
+                );
+                let other = view
+                    .hand
+                    .iter()
+                    .find(|c| c.id != card)
+                    .context("other spell")?;
+                let mut wrong = menu.clone();
+                wrong.candidates[candidate].entity_idx =
+                    i16::try_from(state.find_entity(other.id).context("other row")?)?;
+                assert_eq!(
+                    relations::artifact_mana_counts(&view, &pending, &state, &wrong),
+                    expected
+                );
+                let mut stale = pending.clone();
+                let Pending::Priority { legal, .. } = &mut stale else {
+                    anyhow::bail!("expected priority before artifact cast");
+                };
+                assert_eq!(legal.castable.len(), 2);
+                legal.castable.retain(|id| *id != card);
+                assert_eq!(
+                    relations::artifact_mana_counts(&view, &stale, &state, &menu),
+                    expected
+                );
                 game.act_slice(PILOT, action, 0)
                     .map_err(anyhow::Error::msg)?;
                 let grows = partner == LURKING_LIZARDS && selected == JAYEMDAE_TOME;
