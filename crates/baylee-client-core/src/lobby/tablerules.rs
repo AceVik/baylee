@@ -236,7 +236,7 @@ pub enum RulesPress {
 impl super::play::TableDraft {
     /// Holds every deck to one list, as the room's assistant is asked to: an
     /// official one with its format, an own one for all, both to be kept.
-    /// `None` lifts every ban and leaves the rest.
+    /// `None` lifts every ban and turns no deck away, whatever its format.
     pub fn hold_to(&mut self, list: Option<&ListRow>) {
         let rules = &mut self.rules;
         for one in &mut rules.formats {
@@ -246,6 +246,7 @@ impl super::play::TableDraft {
         rules.list_id = None;
         let Some(list) = list else {
             rules.bans = BansFrom::None;
+            rules.strict = false;
             return;
         };
         rules.strict = true;

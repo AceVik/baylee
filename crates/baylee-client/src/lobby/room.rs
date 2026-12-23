@@ -369,8 +369,9 @@ pub(crate) enum RoomPress {
     Rules(table_rules::RulesTap),
     /// Send what it says of this room.
     ApplyRules,
-    /// Hold this host's room to the list at that place, or to none.
-    ChooseList(Option<usize>),
+    /// Hold the room at this place, which this player hosts, to the list at
+    /// that one, or to none.
+    ChooseList(usize, Option<usize>),
     /// Read the list of the table at this place, for the admitted format at
     /// that one.
     ReadList(usize, Option<usize>),
@@ -780,8 +781,10 @@ impl RoomPress {
             RoomPress::CloseLists => table_rules::close(state),
             RoomPress::Rules(tap) => table_rules::press(state, tap),
             RoomPress::ApplyRules => table_rules::apply(state, mailbox),
-            RoomPress::ChooseList(at) => {
-                let request = state.lobby.room_as_draft().and_then(|mut draft| {
+            RoomPress::ChooseList(index, at) => {
+                let ours = state.lobby.games().get(index).is_some_and(|g| g.yours);
+                let draft = state.lobby.room_as_draft().filter(|_| ours);
+                let request = draft.and_then(|mut draft| {
                     let list = at.and_then(|at| state.lobby.builder().lists().get(at));
                     draft.hold_to(list);
                     state.lobby.apply_rules(&draft)

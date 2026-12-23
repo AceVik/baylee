@@ -244,7 +244,7 @@ fn table_button(
         }
         T::Lists if state.can_use_banlists() => action(Phrase::RulesOpen, Button::OpenLists),
         T::ClearList if state.can_use_banlists() && game.rules.all().strict => {
-            action(Phrase::ListNone, Button::ChooseList(None))
+            action(Phrase::ListNone, Button::ChooseList(index, None))
         }
         T::Invite if state.can_play_online() => {
             action(Phrase::RoomCopyInvite, Button::CopyInvite(index))
@@ -351,7 +351,7 @@ fn resolve(state: &LobbyState, game: &GameSummary, plan: &RoomPlan) -> Option<Re
             Some(
                 Resolved::new(
                     format!("{} · {name}", Phrase::RulesBans.text(lang)),
-                    Button::ChooseList(Some(at)),
+                    Button::ChooseList(index, Some(at)),
                 )
                 .bind(&db.lists()[at].id),
             )

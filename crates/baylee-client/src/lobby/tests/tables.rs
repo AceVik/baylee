@@ -1375,6 +1375,51 @@ fn a_deck_off_the_list_is_not_said_to_fit() {
     assert!(!drawn.iter().any(|l| l == "fits"), "{drawn:?}");
 }
 
+/// What the Create-table sheet says of formats and bans is what the room it
+/// opens says of itself, also where no other rule of the table goes out first.
+#[test]
+fn a_new_table_keeps_the_rules_its_sheet_was_given() {
+    use crate::lobby::room::table_rules::RulesTap;
+
+    let mut app = headless();
+    app.insert_resource(crate::settings::ClientSettings::default());
+    app.world_mut().resource_mut::<LobbyState>().offline =
+        Some(super::offline::Offline::without_a_file());
+    tap_control(&mut app, "play offline", |p| {
+        *p == Press::Front(FrontPress::PlayOffline)
+    });
+    press(&mut app, Press::Play(PlayPress::CreateTable));
+    app.update();
+    press(&mut app, Press::Room(RoomPress::OpenLists));
+    app.update();
+    let modern = {
+        let lobby = &app.world().resource::<LobbyState>().lobby;
+        let formats = lobby.admittable_formats();
+        formats.iter().position(|format| format == "modern")
+    };
+    for tap in [
+        RulesTap::Format(modern.expect("Modern is offered")),
+        RulesTap::Strict(true),
+    ] {
+        press(&mut app, Press::Room(RoomPress::Rules(tap)));
+        app.update();
+    }
+    press(&mut app, Press::Room(RoomPress::CloseLists));
+    app.update();
+    let drawn = labels(&mut app);
+    let line = "Modern \u{b7} Ban list: Official \u{b7} Must be kept";
+    assert!(drawn.iter().any(|l| l == line), "{drawn:?}");
+    press(&mut app, Press::Play(PlayPress::Open));
+    for _ in 0..6 {
+        app.update();
+    }
+    let lobby = &app.world().resource::<LobbyState>().lobby;
+    let rules = lobby.games()[0].rules.all();
+    assert!(rules.strict);
+    assert_eq!(rules.formats.len(), 1);
+    assert_eq!(rules.formats[0].format, "modern");
+}
+
 /// A room says what it holds a deck to, its host may choose where a gateway
 /// holds lists, and those at the table read the list.
 #[test]

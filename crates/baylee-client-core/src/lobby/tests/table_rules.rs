@@ -238,3 +238,28 @@ fn a_format_is_offered_the_lists_that_can_hold_for_it() {
     assert_eq!(names(Some("pauper")), ["House rules"]);
     assert_eq!(names(None), ["House rules", "No rings"]);
 }
+
+#[test]
+fn one_list_for_the_room_replaces_what_each_format_had() {
+    let mut draft = TableDraft::default();
+    for key in ["modern", "legacy"] {
+        assert!(draft.press_rules(&format(key), &rows()));
+    }
+    let own = RulesPress::Bans(Some("legacy".into()), BansChoice::None);
+    assert!(draft.press_rules(&own, &rows()));
+    // An own list for a format the table admits holds for all of them.
+    draft.hold_to(Some(&rows()[2]));
+    assert_eq!(draft.rules.formats.len(), 2);
+    assert_eq!(draft.rules.formats[1].bans, None);
+    assert_eq!(draft.rules.list_id.as_deref(), Some("m1"));
+    assert!(draft.rules.strict);
+    // An official one is its format, and none turns no deck away.
+    draft.hold_to(Some(&rows()[0]));
+    assert_eq!(
+        serde_json::to_value(&draft.rules).expect("wire"),
+        json!({"formats": [{"format": "modern"}], "bans": "format", "strict": true})
+    );
+    draft.hold_to(None);
+    assert_eq!(draft.rules.bans, BansFrom::None);
+    assert!(!draft.rules.strict);
+}
