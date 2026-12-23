@@ -17,6 +17,7 @@ use bevy::prelude::*;
 use std::sync::{Arc, Mutex};
 
 mod journey;
+mod layout;
 
 fn lobby(app: &App) -> &LobbyState {
     app.world().resource::<LobbyState>()
