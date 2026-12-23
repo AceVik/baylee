@@ -38,7 +38,7 @@ fn spark_elemental_tramples_with_haste_the_turn_it_enters() {
 
 #[test]
 fn spark_elemental_is_sacrificed_at_beginning_of_end_step() {
-    let mut e = lk::game(SEED, &[], &[], &[spark_elemental()], &[]);
+    let mut e = lk::game_now(SEED, &[], &[], &[spark_elemental()], &[]);
     lk::float(&mut e, lk::P0, &[(ManaColor::Red, 1)]);
     cast_with_floating(&mut e, lk::P0, spark_elemental());
     lk::settle(&mut e);
@@ -55,12 +55,37 @@ fn spark_elemental_is_sacrificed_at_beginning_of_end_step() {
     assert_eq!(lk::zone_of(&e, spark), Zone::Graveyard);
 }
 
+/// `COMPAT(rules_revision 6)`: a game below it asks which one to sacrifice.
+#[test]
+fn spark_elemental_is_asked_for_in_an_older_game() {
+    let mut e = lk::game_at(5, SEED, &[], &[], &[spark_elemental()], &[]);
+    lk::float(&mut e, lk::P0, &[(ManaColor::Red, 1)]);
+    cast_with_floating(&mut e, lk::P0, spark_elemental());
+    lk::settle(&mut e);
+    let spark = lk::obj(&e, lk::P0, spark_elemental());
+    pass_until(&mut e, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
+    let Pending::ChooseCards { options, .. } = e.pending().clone() else {
+        unreachable!();
+    };
+    assert_eq!(options, vec![spark]);
+    e.apply(
+        lk::P0,
+        PlayerAction::ChooseObjects {
+            objects: vec![spark],
+        },
+    )
+    .unwrap();
+    assert_eq!(lk::zone_of(&e, spark), Zone::Graveyard);
+}
+
 /// CR 400.7: exiled and returned above its own trigger, it is a new creature,
 /// which came after the end step had begun and stays until the next one.
 #[test]
 fn spark_elemental_that_came_back_is_not_the_one_to_sacrifice() {
     let cloudshift = card_index("6879f5ce-7a1b-4606-bad1-885779b0d456");
-    let mut e = lk::game(SEED, &[], &[], &[spark_elemental(), cloudshift], &[]);
+    let mut e = lk::game_now(SEED, &[], &[], &[spark_elemental(), cloudshift], &[]);
     lk::float(&mut e, lk::P0, &[(ManaColor::Red, 1)]);
     cast_with_floating(&mut e, lk::P0, spark_elemental());
     lk::settle(&mut e);

@@ -14,7 +14,7 @@ fn blistering_firecat() -> CardIndex {
 /// "Morph {R}{R}"
 #[test]
 fn blistering_firecat_attacks_with_haste_and_sacrifices_at_end_step() {
-    let mut e = lk::game(SEED, &[], &[], &[blistering_firecat()], &[]);
+    let mut e = lk::game_now(SEED, &[], &[], &[blistering_firecat()], &[]);
     lk::float(
         &mut e,
         lk::P0,
@@ -70,7 +70,7 @@ fn blistering_firecat_tramples_over_blocker() {
 
 #[test]
 fn blistering_firecat_morph_survives_end_step_face_down_then_sacrifices_after_flip() {
-    let mut e = lk::game(SEED, &[], &[], &[blistering_firecat()], &[]);
+    let mut e = lk::game_now(SEED, &[], &[], &[blistering_firecat()], &[]);
     lk::float(&mut e, lk::P0, &[(ManaColor::Colorless, 3)]);
     cast_with_floating(&mut e, lk::P0, blistering_firecat());
     if matches!(e.pending(), Pending::ChooseCastMode { .. }) {
