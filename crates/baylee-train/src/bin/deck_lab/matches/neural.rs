@@ -94,7 +94,7 @@ pub(super) fn step(
     {
         let frame = super::plan_probe::project(plan, &view, &state);
         if let Some(writer) = &mut observations.trace {
-            writer.record(decision_seq, &pending, &state, &menu, &frame)?;
+            writer.record(decision_seq, &view, &pending, &state, &menu, &frame)?;
         }
         coverage.note_decision(frame);
     }

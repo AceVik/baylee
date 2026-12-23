@@ -6,7 +6,6 @@ use baylee_core::ids::CardIndex;
 use baylee_train::features4::{ENTITY_FEAT_WIDTH, EncodedState4, EntityZone4, pack_object_id};
 use std::collections::{BTreeMap, BTreeSet};
 
-#[cfg(all(test, feature = "onnx"))]
 pub(super) mod relations;
 
 type Identity = (EntityZone4, CardIndex, u8);
