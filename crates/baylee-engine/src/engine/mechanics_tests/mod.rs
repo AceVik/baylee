@@ -138,6 +138,7 @@ mod lane_triggers2_history;
 mod lane_triggers2_that_player;
 mod lane_whole;
 mod lane_zones2;
+mod lane_zones2_faces;
 mod lane_zones2_finds;
 mod lane_zones2_kept;
 mod lane_zones2_pair;

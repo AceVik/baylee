@@ -41,3 +41,37 @@ fn scarlet_witch_casts_a_hero_or_a_noncreature_spell_she_exiled() {
     assert_eq!(lk::zone_of(&e, hero), Zone::Battlefield, "for nothing");
     assert!(kit::hidden(&e, sorcery), "one spell");
 }
+
+/// "A Hero or noncreature spell" is the spell that is cast, not the front of
+/// its card: Magik is a Hero and Darkchild on her back is none, Gandalf is
+/// neither and his Adventure is a sorcery.
+#[test]
+fn scarlet_witch_casts_only_the_faces_that_qualify() {
+    let hand = [index::MAGIK_ILLYANA_RASPUTIN, index::GANDALF_GOBLINS_BANE];
+    let witch = index::SCARLET_WITCH_CHAOTIC_AVENGER;
+    for take_magik in [true, false] {
+        let mut e = kit::table_now(SEED, &[(&[witch], &hand), (&[], &[])]);
+        let witch = lk::obj(&e, lk::P0, witch);
+        lk::next_main(&mut e, lk::P0);
+        let [magik, gandalf] = hand.map(|card| lk::put_on_top(&mut e, lk::P0, card));
+        kit::hit(&mut e, &[witch]);
+        let (asked, options) = lk::card_choice(&mut e);
+        assert_eq!((asked, options.len()), (lk::P0, 2));
+        assert!(options.contains(&magik) && options.contains(&gandalf));
+        lk::choose(&mut e, &[if take_magik { magik } else { gandalf }]);
+        let which = matches!(e.pending(), Pending::ChooseCastMode { .. });
+        assert!(!which, "of either card only one face qualifies");
+        kit::second_main(&mut e);
+        if take_magik {
+            assert_eq!(lk::zone_of(&e, magik), Zone::Battlefield);
+            let magik = e.state().object(magik).expect("she was cast");
+            assert_eq!(magik.face_index, 0, "Magik, not Darkchild");
+            assert!(kit::hidden(&e, gandalf));
+        } else {
+            assert_eq!(lk::zone_of(&e, gandalf), Zone::Exile, "on an Adventure");
+            assert!(!kit::hidden(&e, gandalf) && kit::hidden(&e, magik));
+            let exiled = e.state().zones.list(ZoneLocation::Exile(lk::P0));
+            assert_eq!(exiled.len(), 4, "Flameshape exiled two more");
+        }
+    }
+}

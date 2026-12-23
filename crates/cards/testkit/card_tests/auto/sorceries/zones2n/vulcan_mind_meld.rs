@@ -32,6 +32,15 @@ fn each_of_the_two_may_play_what_they_exiled() {
 
     let exiled = [crow, theirs[0], theirs[1]];
     assert!(exiled.iter().all(|id| kit::hidden(&e, *id)));
+    // Each knows what they exiled themselves, and nobody else does.
+    for (seat, known) in [
+        (lk::P0, [false, true, true]),
+        (lk::P1, [false; 3]),
+        (p2, [true, false, false]),
+    ] {
+        let object = |id| e.state().object(id).expect("object exists");
+        assert_eq!(exiled.map(|id| object(id).may_look_at_exile(seat)), known);
+    }
     for left in [below, theirs[2], spared] {
         assert_eq!(lk::zone_of(&e, left), Zone::Library);
     }

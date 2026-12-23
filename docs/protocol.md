@@ -527,6 +527,10 @@ the target chosen for that opponent: it is illegal once another player
 controls it (CR 608.2b), and a copy of the trigger that chooses new targets
 takes one of the same opponent's (CR 115.7d). Below it any opponent's would
 do.
+From revision 6 a spell cast "from among cards exiled with" its source is asked
+face by face whether it qualifies (CR 601.3e): Jeleva, Nephalia's Scourge,
+Boiling Rock Rioter, Summon: Esper Valigarmanda, Kylox's Voltstrider and Kaho,
+Minamo Historian. Below it the front of the card answered for every face.
 From revision 6 "that many" of a trigger on counters being put is the number
 put (none was known below it), "you may remove a time counter from this card"
 is asked for a card in exile (below it the question was skipped), and a

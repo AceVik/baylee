@@ -57,3 +57,26 @@ fn dack_gives_each_opponent_a_goaded_creature() {
         lk::next_main(&mut e, lk::P0);
     }
 }
+
+/// With no creature card in the library there is no permanent to give away,
+/// and nobody is chosen for the cards that were only revealed.
+#[test]
+fn dack_finds_no_creature_and_asks_nothing() {
+    let hand = [index::DACK_FAYDEN_HELPING_HAND, index::DIVINATION];
+    let mut e = kit::table_now(SEED, &[(&[], &hand), (&[], &[]), (&[], &[])]);
+    lk::put_on_top(&mut e, lk::P0, index::DIVINATION);
+    let library = kit::library(&e, lk::P0).len();
+    kit::cast_rich(&mut e, lk::P0, index::DACK_FAYDEN_HELPING_HAND);
+    pass_until(&mut e, |e| {
+        assert!(!matches!(e.pending(), Pending::ChoosePlayer { .. }));
+        stack_is_empty(e) && on_battlefield(e, lk::P0, index::DACK_FAYDEN_HELPING_HAND).is_some()
+    });
+    let cards = kit::library(&e, lk::P0);
+    assert_eq!(cards.len(), library, "shuffled back");
+    for card in cards {
+        let object = e.state().object(card).expect("object exists");
+        assert_eq!(object.controller, lk::P0);
+        let goaders = baylee_engine::combat::goad::goaders_of(e.state(), card);
+        assert!(goaders.is_empty(), "it is no permanent");
+    }
+}
