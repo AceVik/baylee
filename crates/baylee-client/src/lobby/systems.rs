@@ -234,6 +234,9 @@ pub(super) fn poll(
                 Reply::LibrarySession(_, _) => {}
                 #[cfg(not(target_arch = "wasm32"))]
                 Reply::PlayDeck(prepared) => prepared.send(&mut state, &mailbox),
+                // PLATFORM(browser): lent decks come with the account code.
+                #[cfg(not(target_arch = "wasm32"))]
+                Reply::PlayDecks(prepared) => prepared.send(&mut state, &mailbox),
                 #[cfg(not(target_arch = "wasm32"))]
                 Reply::SubmittedLook(_, _) => {}
                 #[cfg(not(target_arch = "wasm32"))]

@@ -83,6 +83,8 @@ pub const HEART: char = '\u{f004}';
 pub const HAND: char = '\u{f256}';
 /// Layer group (library).
 pub const LIBRARY: char = '\u{f5fd}';
+/// Dice: one of several, by chance.
+pub const DICE: char = '\u{f522}';
 /// Paintbrush beside a printing's illustration credit.
 pub const ARTIST: char = '\u{f1fc}';
 /// Skull (graveyard).

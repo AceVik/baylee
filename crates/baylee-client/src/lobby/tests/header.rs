@@ -11,7 +11,7 @@ use crate::shellkit::header::SeatStrip;
 use crate::tableseats::ChairPress;
 use baylee_client_core::lobby::hosted::HostedProfile;
 use baylee_client_core::lobby::strips::{LobbyStats, Me};
-use baylee_client_core::lobby::{GameSeat, GameSummary};
+use baylee_client_core::lobby::{GameSeat, GameSummary, Reading};
 
 /// The window at a size, both sides.
 fn window(app: &mut App, width: f32, height: f32) {
@@ -120,6 +120,10 @@ fn answered_with(app: &mut App, hosted: Vec<HostedProfile>) {
         if host {
             state.lobby.apply(LobbyEvent::HostedProfiles(hosted));
         }
+        // It is from before an AI's chair could have several decks.
+        state
+            .lobby
+            .apply(LobbyEvent::ChairDecks(Reading::Unsupported));
     }
     app.update();
     assert!(!app.world().resource::<LobbyState>().lobby.busy());

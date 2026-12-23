@@ -418,6 +418,7 @@ impl Plugin for LobbyPlugin {
                     #[cfg(not(target_arch = "wasm32"))]
                     decks::paste_or_drop,
                     play::ask_for_house,
+                    room::aidecks::tend,
                     play::follow_the_room,
                     // The Replays tab reads its lists, and a replay asked
                     // for is opened (after the mailbox, before the tree).
@@ -441,6 +442,7 @@ impl Plugin for LobbyPlugin {
                             .after(bevy::ui::UiSystems::Layout)
                             .before(bevy::ui::UiSystems::PostLayout),
                         crate::buildui::focus::elide_cells.after(bevy::ui::UiSystems::Layout),
+                        room::fit_set_faces.after(bevy::ui::UiSystems::Layout),
                         crate::buildui::sample_hand::reveal.after(bevy::ui::UiSystems::Layout),
                         memorial::return_focus
                             .after(focusing::follow_focus)

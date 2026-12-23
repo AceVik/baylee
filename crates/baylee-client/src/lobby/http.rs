@@ -359,6 +359,30 @@ fn build_with_deck(
             ehttp::Request::get(format!("{base}/lobby/games/{game_id}/list")),
             Expect::RoomList,
         ),
+        LobbyRequest::LoadChairDecks { game_id } => (
+            ehttp::Request::get(format!("{base}/lobby/games/{game_id}/decks")),
+            Expect::ChairDecks,
+        ),
+        LobbyRequest::SetChairDecks {
+            game_id,
+            seat,
+            decks,
+        } => {
+            // A private library's decks come with their rows (`submitted`).
+            let decks = submitted.unwrap_or_else(|| {
+                decks
+                    .iter()
+                    .map(|id| serde_json::json!({ "deck_id": id }))
+                    .collect()
+            });
+            (
+                json_post(
+                    &format!("{base}/lobby/games/{game_id}/chairs/{seat}/decks"),
+                    &serde_json::json!({ "decks": decks }),
+                ),
+                Expect::ChairChoice,
+            )
+        }
         LobbyRequest::DeleteDeck { deck_id } => (
             ehttp::Request {
                 method: ehttp::Method::DELETE,
@@ -617,7 +641,12 @@ pub(super) fn bearer(mut request: ehttp::Request, token: Option<&str>) -> ehttp:
 }
 
 /// Interprets an unsuccessful response in the context of the original request.
-fn refused_reply(response: &ehttp::Response, expect: &Expect, signed: bool, lang: Lang) -> Reply {
+pub(super) fn refused_reply(
+    response: &ehttp::Response,
+    expect: &Expect,
+    signed: bool,
+    lang: Lang,
+) -> Reply {
     // Only a signed 401 ends a session. The sign-in form may simply have
     // submitted the wrong password.
     if signed && response.status == 401 {
@@ -632,6 +661,19 @@ fn refused_reply(response: &ehttp::Response, expect: &Expect, signed: bool, lang
         404 if matches!(expect, Expect::HostedProfiles) => {
             Reply::Event(LobbyEvent::HostedProfiles(Vec::new()))
         }
+        // A route the gateway does not have answers with no body; everything
+        // it refuses itself says why.
+        404 if matches!(expect, Expect::ChairChoice) && response.bytes.is_empty() => Reply::Event(
+            LobbyEvent::ChairDecks(client_core::lobby::Reading::Unsupported),
+        ),
+        // Asked quietly, so refused quietly.
+        status if matches!(expect, Expect::ChairDecks) => Reply::Event(LobbyEvent::ChairDecks(
+            if status == 404 && response.bytes.is_empty() {
+                client_core::lobby::Reading::Unsupported
+            } else {
+                client_core::lobby::Reading::Unread
+            },
+        )),
         _ => Reply::Event(deck_refusal(response).map_or_else(
             || LobbyEvent::Failed(gateway_error(lang, response)),
             LobbyEvent::DeckRefused,
@@ -837,6 +879,10 @@ pub(super) fn decode(lang: Lang, expect: Expect, response: &ehttp::Response) -> 
             |_| unreadable(lang, Phrase::TheDeckList),
             |list| LobbyEvent::RoomList(Some(list)),
         ),
+        Expect::ChairDecks => LobbyEvent::ChairDecks(serde_json::from_str(body).map_or(
+            client_core::lobby::Reading::Unread,
+            client_core::lobby::Reading::Table,
+        )),
         Expect::BanlistDeleted(id) => LobbyEvent::BanlistDeleted(id),
         Expect::DeckDeleted => LobbyEvent::DeckDeleted,
         Expect::AccountDeleted => LobbyEvent::AccountDeleted,
@@ -874,7 +920,7 @@ pub(super) fn decode(lang: Lang, expect: Expect, response: &ehttp::Response) -> 
         Expect::Seats => client_core::lobby::resume::Listing::parse(body)
             .map_or_else(|| unreadable(lang, Phrase::TheGameList), LobbyEvent::Seats),
         // The body is the whole lobby, which is not what is being read.
-        Expect::Moved => LobbyEvent::Moved,
+        Expect::Moved | Expect::ChairChoice => LobbyEvent::Moved,
         #[cfg(not(target_arch = "wasm32"))]
         Expect::Submitted(selection) => decode(lang, selection.expects(), response),
         Expect::Seat => seat::decode(body).unwrap_or_else(|| unreadable(lang, Phrase::TheSeat)),

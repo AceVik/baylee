@@ -613,6 +613,8 @@ pub(in crate::lobby) fn draw(
     } else if state.chair_sheet.is_some() {
         chair::sheet(commands, root, state, m, kit, scroll, index);
     }
+    // Over the chair's sheet, which opens it too.
+    seat::picker::draw(commands, root, state, kit, scroll, index);
     if state.lists_sheet {
         rules::chooser(commands, root, state, kit, index);
     }

@@ -5,21 +5,12 @@
 //! The sheet holds a draft. Nothing it changes starts or stops a bridge:
 //! only *Seat* hands the draft to [`super::seating::Seating`], so a host
 //! can try an adapter, a model and an effort without a bridge being started
-//! again at every choice.
+//! again at every choice. The deck is the chair's and not the draft's: the
+//! room's own picker chooses it (`docs/client-lobby.md` §"Several decks for
+//! an AI").
 
 use super::seating::{ChairModel, Planned, Preset};
 use super::{Profile, SeatSettings};
-
-/// The deck the sheet chose for the chair.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DraftDeck {
-    /// The one the chair has: nothing chosen in the sheet.
-    Kept,
-    /// The account's deck at this place of the lobby's decks.
-    Account(usize),
-    /// The acceptance deck at this place of [`super::seating::DECKS`].
-    Acceptance(usize),
-}
 
 /// What the chair's sheet holds while it is open.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -29,8 +20,6 @@ pub struct ChairDraft {
     /// The profile, model and effort chosen; `None` while the settings
     /// file has no profile to play.
     pub model: Option<ChairModel>,
-    /// The deck chosen.
-    pub deck: DraftDeck,
 }
 
 impl ChairDraft {
@@ -44,11 +33,7 @@ impl ChairDraft {
                 .and_then(first_profile)
                 .map(|(name, profile)| ChairModel::of(name, profile))
         });
-        Self {
-            chair,
-            model,
-            deck: DraftDeck::Kept,
-        }
+        Self { chair, model }
     }
 
     /// Fits the draft to the file as it now reads: a profile that is gone
@@ -78,15 +63,14 @@ impl ChairDraft {
     }
 
     /// Whether *Seat* would change what `planned` already plays: another
-    /// profile, model or effort, or a deck chosen in the sheet. A chair
-    /// with no plan always changes (it gains one) while the draft has a
-    /// model.
+    /// profile, model or effort. A chair with no plan always changes (it
+    /// gains one) while the draft has a model.
     #[must_use]
     pub fn changes(&self, planned: Option<&Planned>) -> bool {
         match (&self.model, planned) {
             (None, _) => false,
             (Some(_), None) => true,
-            (Some(model), Some(planned)) => *model != planned.model || self.deck != DraftDeck::Kept,
+            (Some(model), Some(planned)) => *model != planned.model,
         }
     }
 }
@@ -172,9 +156,6 @@ mod tests {
         let mut draft = ChairDraft::open(1, Some(&planned), Some(&file));
         assert_eq!(draft.model.as_ref(), Some(&planned.model));
         assert!(!draft.changes(Some(&planned)));
-        draft.deck = DraftDeck::Acceptance(1);
-        assert!(draft.changes(Some(&planned)), "a deck chosen is a change");
-        draft.deck = DraftDeck::Kept;
         draft.pick("sonnet", &file.profiles["sonnet"]);
         assert!(draft.changes(Some(&planned)), "another profile is one");
         // Picking the profile it already plays keeps the model chosen over it.
