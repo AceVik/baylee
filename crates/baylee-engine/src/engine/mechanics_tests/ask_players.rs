@@ -6,8 +6,8 @@ use super::*;
 use crate::choice::{ArrangePlace, YesNoPrompt};
 use crate::event::Cause;
 use baylee_cards_dsl::{
-    ActivationZone, Amount, Duration, Filter, Find, Modifier, MoveSubject, PlayerRel, StaticRule,
-    TargetReq, TargetSpec, Trigger, ZoneRef, static_ability, triggered,
+    ActivationZone, Amount, AskNeeds, Duration, Filter, Find, Modifier, MoveSubject, PlayerRel,
+    SearchShuffle, StaticRule, TargetReq, TargetSpec, Trigger, ZoneRef, static_ability, triggered,
 };
 
 const DRIVER: u32 = 99_770;
@@ -21,12 +21,17 @@ const WHEEL: u32 = 0;
 const TOLL: u32 = 1;
 const OMEN: u32 = 2;
 const QUEST: u32 = 3;
+const ALL_SEARCH: u32 = 4;
+const SEARCHERS_SHUFFLE: u32 = 5;
+const ANY_CARD: u32 = 6;
+const MAY_SEARCH: u32 = 7;
+const SETTLE: u32 = 8;
 static DRIVE: &[AbilityDef] = &[
     free(
         &[Effect::CaptureAffected {
             first: &[Effect::AskPlayers {
                 players: PlayerRel::EachPlayer,
-                hand: 0,
+                needs: AskNeeds::Nothing,
             }],
             then: &[
                 Effect::DiscardHand {
@@ -51,7 +56,7 @@ static DRIVE: &[AbilityDef] = &[
         &[Effect::CaptureAffected {
             first: &[Effect::AskPlayers {
                 players: PlayerRel::EachPlayer,
-                hand: 1,
+                needs: AskNeeds::CardsInHand(1),
             }],
             then: &[
                 Effect::DiscardForPlayers {
@@ -80,18 +85,64 @@ static DRIVE: &[AbilityDef] = &[
         &[Effect::CaptureAffected {
             first: &[Effect::AskPlayers {
                 players: PlayerRel::EachPlayer,
-                hand: 0,
+                needs: AskNeeds::Search,
             }],
-            then: &[Effect::PlayersSearch {
-                players: PlayerRel::RememberedPlayer,
+            then: &[
+                Effect::PlayersSearch {
+                    players: PlayerRel::RememberedPlayer,
+                    filter: &Filter::LAND,
+                    count: Amount::Fixed(2),
+                    find: &Find::BATTLEFIELD_TAPPED,
+                    shuffle: SearchShuffle::Searched,
+                },
+                Effect::GainLife {
+                    amount: Amount::Players(PlayerRel::RememberedPlayer),
+                },
+            ],
+        }],
+        None,
+    ),
+    free(
+        &[everybody_searches(&Filter::LAND, SearchShuffle::Named)],
+        None,
+    ),
+    free(
+        &[everybody_searches(&Filter::LAND, SearchShuffle::Searched)],
+        None,
+    ),
+    free(
+        &[everybody_searches(&Filter::Any, SearchShuffle::Named)],
+        None,
+    ),
+    free(
+        &[Effect::MayDo {
+            effects: &[Effect::SearchLibrary {
                 filter: &Filter::LAND,
-                count: Amount::Fixed(2),
-                find: &Find::BATTLEFIELD_TAPPED,
+                finds: &[Find::HAND],
+                optional: false,
             }],
         }],
         None,
     ),
+    free(
+        &[Effect::ExileAttackingForThenMaySearchBasicLands {
+            player: PlayerRel::You,
+        }],
+        None,
+    ),
 ];
+
+/// "Each player searches their library for a card and puts it into their
+/// hand", and who shuffles then.
+const fn everybody_searches(filter: &'static Filter, shuffle: SearchShuffle) -> Effect {
+    Effect::PlayersSearch {
+        players: PlayerRel::EachPlayer,
+        filter,
+        count: Amount::Fixed(1),
+        find: &Find::HAND,
+        shuffle,
+    }
+}
 static RETURNS: &[AbilityDef] = &[AbilityDef::Activated {
     cost: Cost::FREE,
     effects: &[Effect::MoveAndModify {
@@ -321,24 +372,33 @@ fn a_player_who_concedes_is_passed_over() {
     }
 }
 
+/// The driver beside an opponent's `seal`, from rules revision 6 on or before.
+fn sealed_table(seed: u64, seal: u32, now: bool) -> Bench {
+    let start = if now { bench_now } else { bench };
+    let mut engine = start(
+        seed,
+        cards(),
+        [Seat::with(&[DRIVER]), Seat::default(), Seat::with(&[seal])],
+    );
+    to_main(&mut engine, me());
+    engine
+}
+
 /// "Your opponents can't search libraries" stops every opponent, also one whom
 /// another player's ability tells to search. "Can't cause their controller to
-/// search" stops the controller of that ability alone.
+/// search" stops the controller of that ability alone. A player who can't
+/// search can't choose to (CR 608.2d): not asked, not counted, no shuffle.
 #[test]
-fn a_player_who_cannot_search_does_not_search_for_anybody() {
-    for (index, searchers) in [
+fn a_player_who_cannot_search_is_not_asked_whether_to() {
+    for (seal, searchers) in [
         (SEALED, &[third()][..]),
         (OWN_SEALED, &[them(), third()][..]),
     ] {
-        let mut engine = bench(
-            779,
-            cards(),
-            [Seat::with(&[DRIVER]), Seat::default(), Seat::with(&[index])],
-        );
-        to_main(&mut engine, me());
+        let mut engine = sealed_table(779, seal, false);
         let before = seats().map(|seat| library(&engine, seat));
+        let lives = life(&engine, me());
         use_driver(&mut engine, QUEST);
-        for seat in seats() {
+        for &seat in searchers {
             assert_eq!(answer(&mut engine, true), seat);
         }
         for &seat in searchers {
@@ -352,6 +412,95 @@ fn a_player_who_cannot_search_does_not_search_for_anybody() {
                 "{seat:?} shuffles only after a search"
             );
         }
+        let counted = i32::try_from(searchers.len()).expect("three seats");
+        assert_eq!(life(&engine, me()), lives + counted);
+    }
+}
+
+/// "Each player searches ..., then shuffles" shuffles also the library that
+/// can't be searched (CR 101.3); "each player who searched this way" does not.
+#[test]
+fn a_player_who_cannot_search_still_shuffles_where_everybody_does() {
+    for (ability, shuffled) in [
+        (ALL_SEARCH, [true, true, true]),
+        (SEARCHERS_SHUFFLE, [false, false, true]),
+    ] {
+        let mut engine = sealed_table(774, SEALED, false);
+        let before = seats().map(|seat| library(&engine, seat));
+        use_driver(&mut engine, ability);
+        assert_eq!(search_in_vain(&mut engine), third());
+        settle(&mut engine, me());
+        let mut after = seats().map(|seat| library(&engine, seat));
+        for (seat, before) in before.iter().enumerate() {
+            assert_eq!(after[seat] != *before, shuffled[seat], "seat {seat}");
+            // The same cards in another order.
+            let mut before = before.clone();
+            before.sort_unstable();
+            after[seat].sort_unstable();
+            assert_eq!(after[seat], before);
+        }
+    }
+}
+
+/// CR 701.23d: a search for "a card", without a stated quality, finds one.
+#[test]
+fn a_search_for_any_card_finds_one() {
+    let mut engine = table(775, [0, 0, 0]);
+    let before = seats().map(|seat| hand(&engine, seat));
+    use_driver(&mut engine, ANY_CARD);
+    for seat in seats() {
+        let Pending::ChooseCards {
+            player,
+            options,
+            min: 1,
+            max: 1,
+            ..
+        } = engine.pending().clone()
+        else {
+            panic!("exactly one card, not {:?}", engine.pending())
+        };
+        assert_eq!(player, seat);
+        engine
+            .apply(
+                player,
+                PlayerAction::ChooseObjects {
+                    objects: vec![options[0]],
+                },
+            )
+            .expect("a card found");
+    }
+    settle(&mut engine, me());
+    assert_eq!(
+        seats().map(|seat| hand(&engine, seat)),
+        before.map(|cards| cards + 1)
+    );
+}
+
+/// "You may search your library ..., then shuffle" for a player who can't
+/// search: no question and no shuffle from rules revision 6 on. Older games
+/// asked where the card did, and shuffled.
+#[test]
+fn an_offer_to_search_is_not_made_to_a_player_who_cannot() {
+    for (ability, asked_before) in [(MAY_SEARCH, true), (SETTLE, false)] {
+        let mut engine = sealed_table(780, SEALED, true);
+        let before = library(&engine, me());
+        let driver = the(&engine, ZoneLocation::Battlefield, DRIVER);
+        activate(&mut engine, me(), driver, ability);
+        settle(&mut engine, me());
+        assert_eq!(library(&engine, me()), before, "ability {ability}");
+
+        let mut engine = sealed_table(780, SEALED, false);
+        let before = library(&engine, me());
+        let driver = the(&engine, ZoneLocation::Battlefield, DRIVER);
+        activate(&mut engine, me(), driver, ability);
+        if asked_before {
+            walk_until(&mut engine, |e| {
+                !matches!(e.pending(), Pending::Priority { .. })
+            });
+            assert_eq!(answer(&mut engine, true), me());
+        }
+        settle(&mut engine, me());
+        assert_ne!(library(&engine, me()), before, "ability {ability}");
     }
 }
 

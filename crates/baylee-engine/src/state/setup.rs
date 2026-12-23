@@ -145,6 +145,7 @@ impl GameState {
             resolution_remembered: None,
             resolution_remembered_players: None,
             active_exiler: None,
+            linked_returns: Vec::new(),
             discovered: Vec::new(),
             ending: None,
             divided: Vec::new(),

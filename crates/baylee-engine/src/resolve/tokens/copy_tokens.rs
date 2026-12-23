@@ -95,6 +95,42 @@ pub(in crate::resolve) fn any_choice(
     choices(state, res, filter).next().is_some()
 }
 
+/// Copies the event's object as it left the battlefield. It is found by the
+/// event alone: what this resolution did with the card does not matter.
+pub(super) fn create_of_departed(
+    state: &mut GameState,
+    res: &mut Resolution,
+    amount: Amount,
+    mods: &'static [CopyMod],
+) -> Option<Pending> {
+    let you = res.controller;
+    let count = amount2(&amount, state, you, res);
+    let event = res
+        .subject
+        .event_identity()
+        .map(|(event, _)| event.object)
+        .or(res.event_object);
+    let seen = super::super::event_object_identity(state, res).map(|(version, _)| version);
+    let departed = event.zip(seen).and_then(|(event, seen)| {
+        state
+            .ltb_versions
+            .iter()
+            .find(|&&(object, version)| {
+                // The event names what died, its card in the graveyard, or
+                // that card where this resolution has exiled it.
+                object == event && (0..=2).any(|moves| version.wrapping_add(moves) == seen)
+            })
+            .map(|&(object, version)| DamageSourceRef { object, version })
+    });
+    let Some(original) = departed.filter(|_| count > 0) else {
+        res.subject.found.clear();
+        return None;
+    };
+    let made = super::create_modified_token_copies_for(state, res, you, original, mods, count);
+    super::remember_created_tokens(state, res, &made);
+    None
+}
+
 pub(super) fn choose_and_create(
     state: &mut GameState,
     res: &mut Resolution,

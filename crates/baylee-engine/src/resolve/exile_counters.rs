@@ -119,8 +119,41 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                 total: None,
             })
         }
+        Effect::CountersInExile { card, kind, amount } => {
+            let n = u16::try_from(amount2(&amount, state, res.controller, res)).unwrap_or(u16::MAX);
+            for id in cards_in_exile(state, res, card)
+                .into_iter()
+                .filter(|_| n > 0)
+            {
+                crate::replacement::put_counters_by(state, res.controller, id, kind, n);
+            }
+            None
+        }
+        Effect::GainSuspend { card } => {
+            for id in cards_in_exile(state, res, card) {
+                if let Some(object) = state.object_mut(id)
+                    && !object.riders.contains(&crate::object::Rider::Suspend)
+                {
+                    object.riders.push(crate::object::Rider::Suspend);
+                }
+            }
+            None
+        }
         _ => unreachable!("only exile-counter operations are dispatched here"),
     }
+}
+
+/// The cards `card` names that are in exile; a token or a copy of a spell is
+/// no card and does not stay there.
+fn cards_in_exile(state: &GameState, res: &Resolution, card: TargetSpec) -> Vec<ObjectId> {
+    zones::moving_objects(state, res, card)
+        .into_iter()
+        .filter(|id| {
+            state
+                .object(*id)
+                .is_some_and(|object| object.zone == crate::zone::Zone::Exile && object.is_card())
+        })
+        .collect()
 }
 
 /// Refuse an answer whose public-zone card ceased to be a legal choice.

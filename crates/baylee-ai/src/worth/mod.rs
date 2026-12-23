@@ -39,6 +39,7 @@ mod landwalk;
 mod lane_effects;
 mod linked_exile;
 mod permissions;
+mod play_remembered;
 mod run_charges;
 mod tokens;
 
@@ -1891,6 +1892,7 @@ impl HeuristicAgent {
             Duration::Indefinitely
                 | Duration::WhileSourceOnBattlefield
                 | Duration::WhileYouControlSource
+                | Duration::UntilCastFromExile
         ) {
             let each = i64::from(power) * 110
                 + i64::from(toughness) * 30
@@ -2531,7 +2533,7 @@ impl HeuristicAgent {
             let then = self.effects_worth_in(view, then, &mut yes)?;
             let otherwise = self.effects_worth_in(view, otherwise, &mut no)?;
             evaluation.created_tokens = match effect {
-                Effect::Sequence(_) => yes.created_tokens,
+                Effect::Sequence(_) | Effect::EntersWith { .. } => yes.created_tokens,
                 Effect::MayDo { .. } | Effect::MayDoOnceEachTurn { .. } => {
                     if then > 0 {
                         yes.created_tokens
@@ -2542,7 +2544,7 @@ impl HeuristicAgent {
                 _ => i64::midpoint(yes.created_tokens, no.created_tokens),
             };
             return Some(match effect {
-                Effect::Sequence(_) => then,
+                Effect::Sequence(_) | Effect::EntersWith { .. } => then,
                 // This seat's own "may": taken when it helps.
                 Effect::MayDo { .. } | Effect::MayDoOnceEachTurn { .. } => then.max(0),
                 Effect::FlipCoins {
@@ -2810,6 +2812,12 @@ impl HeuristicAgent {
                 }
                 total
             }
+            // What died is not on the view any more; a creature is made.
+            Effect::CreateTokenCopyOfDeparted { amount, .. } => {
+                let n = count(*amount)?.max(0);
+                evaluation.created_tokens = evaluation.created_tokens.saturating_add(n);
+                n.saturating_mul(200)
+            }
             Effect::ChooseAndCreateTokenCopy {
                 filter,
                 amount,
@@ -3020,6 +3028,8 @@ impl HeuristicAgent {
             | Effect::SearchLibrary { .. }
             | Effect::SearchLibraryUpTo { .. }
             | Effect::WishToHand { .. }
+            | Effect::WishFromOutside { .. }
+            | Effect::RevealTwoFromOutside { .. }
             | Effect::Learn
             | Effect::LookAtTopPick { .. }
             | Effect::LookAtTopPickThenReorder { .. }
@@ -3029,6 +3039,11 @@ impl HeuristicAgent {
                 tokens::exile_selection(view, *count, *cast_types)
             }
             Effect::ExileTopWithPermission {
+                count: cards,
+                permission,
+                ..
+            }
+            | Effect::ExileTopFaceDown {
                 count: cards,
                 permission,
                 ..
@@ -3262,6 +3277,29 @@ impl HeuristicAgent {
             },
             Effect::GraveyardToHand { .. } => {
                 subject.map_or(0, |o| if self.hostile(o.owner, me) { -350 } else { 350 })
+            }
+            Effect::PlayRemembered { grant, limit, .. } => play_remembered::worth(grant, *limit),
+            // A permanent goes away; a card comes back to be drawn again.
+            Effect::PutInLibrary {
+                card: TargetSpec::Object(_) | TargetSpec::EventObject,
+                departed: false,
+                ..
+            } => subject.map_or(0, |o| self.removal(view, o)),
+            Effect::PutInLibrary { .. } => {
+                subject.map_or(100, |o| if self.hostile(o.owner, me) { -100 } else { 100 })
+            }
+            // The other copies of a card, wherever they are.
+            Effect::ExileNamed { whose, .. } => {
+                self.players(view, *whose, aim).map_or(100, |players| {
+                    players
+                        .into_iter()
+                        .map(|p| if self.hostile(p, me) { 150 } else { -150 })
+                        .sum()
+                })
+            }
+            // Its owner casts it for nothing some turns later.
+            Effect::GainSuspend { .. } => {
+                subject.map_or(200, |o| if self.hostile(o.owner, me) { -200 } else { 200 })
             }
             Effect::AttachSelf { .. } => subject.map_or(0, |c| self.attach(view, origin, c)),
             Effect::UntapTarget => subject.map_or(0, |o| self.untap_worth(view, o)),
@@ -3788,6 +3826,11 @@ impl HeuristicAgent {
             | Effect::ExileEventCardFromGraveyard
             | Effect::ChooseColor
             | Effect::NoteActivationMana
+            // The spell does what it does; only its card goes elsewhere.
+            | Effect::InsteadOfGraveyard { .. }
+            | Effect::LinkRemembered
+            | Effect::HoldRemembered(_)
+            | Effect::NameOf { .. }
             | Effect::ExileChosenFromHandWithSourceAndCast(_) => 0,
             _ => return None,
         })
@@ -4047,7 +4090,7 @@ impl HeuristicAgent {
                 self.pump(view, objects, (i32::from(*p), i32::from(*t), 0), duration)
             }
             Modifier::AddKeyword(k) => self.pump(view, objects, (0, 0, k.bits()), duration),
-            Modifier::Goaded | Modifier::MustAttackPlayer(_) => {
+            Modifier::Goaded | Modifier::MustAttackPlayer(_) | Modifier::MustAttackSeats(_) => {
                 objects.iter().map(|o| self.goad_worth(view, o)).sum()
             }
             Modifier::AssignsNoCombatDamage => objects

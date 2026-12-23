@@ -670,6 +670,7 @@ const fn rider_object(rider: &Rider) -> Option<ObjectId> {
         | Rider::Suspend
         | Rider::Flashback
         | Rider::ExileInsteadOfGraveyard
+        | Rider::BottomInsteadOfGraveyard
         | Rider::Buyback
         | Rider::Uncounterable
         | Rider::EntryP1P1(_)

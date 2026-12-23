@@ -51,6 +51,7 @@ pub(super) fn start(state: &GameState, res: &mut Resolution, op: &Effect) -> Opt
     else {
         unreachable!("Effect::Play expected");
     };
+    super::remembered::open_play_receipt(res);
     let remaining_plays = match count {
         PlayCount::One => Some(1),
         PlayCount::UpTo(0) => return None,
@@ -93,6 +94,12 @@ pub(super) fn start(state: &GameState, res: &mut Resolution, op: &Effect) -> Opt
             optional,
         },
     )
+}
+
+/// The offer `res` made was taken up with `card`: "if you cast a spell this
+/// way" is about this one.
+pub(crate) fn played(res: &mut Resolution, card: ObjectId) {
+    super::remembered::note_played(res, card);
 }
 
 pub(crate) fn continue_play(
