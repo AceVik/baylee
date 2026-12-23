@@ -5291,7 +5291,9 @@ A networked table does not start until every seat has drawn it
   acknowledgement only for an embedding with no renderer. The table's own
   shaders come to the renderer one a frame (`pipelines.rs`): a browser and
   macOS translate every shader that became due within the frame, and a dozen
-  at once stopped the picture.
+  at once stopped the picture. Where only pipelines are missing and their
+  number has stood still for 15 seconds, the table opens without them and the
+  log names them (`arrival::Stalled`).
 - **It enters on server time.** `ClockProbe` estimates the server clock;
   `TableLoading` schedules the shared portal after all human seats are ready.
   `Opening` draws the covered table and holds input throughout the flight.
