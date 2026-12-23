@@ -242,7 +242,8 @@ we nor a gateway nor Central takes part or hears of it.
 | --- | --- | --- | --- |
 | The name a guest typed, their decks, their moves | the host's computer, in memory | until the party ends | the end of the party |
 | Party name and the host's typed name | everybody on the host's network who asks | while the party is open | locking does not hide them, ending does |
-| A guest's local address | the host's computer, in memory, to count wrong codes | until the next code or the end | either |
+| A guest's local address | the host's computer, in memory: shown to the host, and to count wrong codes and connections | until the end | the end of the party |
+| Of a chosen deck: its name, format, size and what breaks the format, which can name single cards | everybody at the party | until the end, or another deck | either |
 | A pass (32 random bytes), the host's key | the guest's computer, in memory; the host keeps only its digest | until the party ends or the client closes | either |
 | The record of a game, with every hand and the typed names | the host's computer, as for a game against the house | as those records | the player |
 
