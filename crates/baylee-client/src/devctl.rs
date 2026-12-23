@@ -41,6 +41,8 @@
 //! POST /text     {"text":"dev@baylee.local"}
 //! POST /pointer  {"x":100,"y":200,"button":"left","press":true,"hold":false,"release":false}
 //! POST /pointer/native {}          (after release: return to physical mouse movement)
+//! POST /pointer/glide  {"x":100,"y":200,"ms":900}   (travels there, answers on arrival)
+//! POST /pointer/draw   {"on":true}                   (draws it, for a film or somebody watching)
 //! POST /touch    {"id":1,"phase":"start","x":100,"y":200} (start, move, end or cancel)
 //! POST /scroll   {"y":-3}   (wheel lines, over wherever the pointer is; "x" turns it sideways)
 //! POST /screenshot {"path":"/tmp/table.png"}   (replies once written)
@@ -79,6 +81,7 @@
 
 mod changed;
 mod filming;
+mod hand;
 mod images;
 mod music;
 mod perf;
@@ -938,6 +941,7 @@ impl Plugin for DevControlPlugin {
         perf::install(app);
         recording::install(app);
         filming::install(app);
+        hand::install(app);
         app.init_resource::<changed::Tally>()
             .add_systems(Last, changed::watch);
     }
@@ -1630,6 +1634,10 @@ fn pump(
                         continue;
                     }
                 }
+            }
+            "/pointer/glide" | "/pointer/draw" => {
+                hand::enqueue(&mut commands, job);
+                continue;
             }
             "/touch" => {
                 touch::enqueue(&mut commands, job);

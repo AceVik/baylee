@@ -14244,6 +14244,12 @@ clicks or held mouse buttons: finish the requests and send
 switching back. Passive mode remains click-through. Use it for isolated
 automation; physical input can still enter an interactive client.
 
+`POST /pointer/glide {"x":100,"y":200,"ms":900}` moves the same pointer there
+over that time, slow at both ends, and answers on arrival, so whatever a hover
+shows on the way is shown. `POST /pointer/draw {"on":true}` draws it, for a
+film or for somebody who watches: until it is taken off again
+(`{"on":false}`), a passive window also stays above the others.
+
 Set `BAYLEE_DEV_MONITOR=1` before starting the harness to centre its window
 on native monitor index 1, including when maximized. `primary` selects the
 primary display; leaving it unset preserves the platform default. With
