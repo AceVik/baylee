@@ -223,7 +223,7 @@ pub(crate) fn check_player_targets_match_the_printing(
         && !bare.contains("target player")
         && !bare.contains("any target")
     {
-        if names(&["AnyOpponent", "OpponentOrObject"]) {
+        if names(&["AnyOpponent", "ActiveOpponent", "OpponentOrObject"]) {
             return;
         }
         println!(
@@ -237,6 +237,7 @@ pub(crate) fn check_player_targets_match_the_printing(
     if names(&[
         "AnyPlayer",
         "AnyOpponent",
+        "ActiveOpponent",
         "AnyTarget",
         "OpponentOrObject",
         "PlayerOrObject",
@@ -530,6 +531,8 @@ pub(crate) const OFFERS_A_CHOICE: &[&str] = &[
     "AlternativeActivationCost",
     // "You may tap two untapped creatures …": one question for the whole price.
     "PlayerMayPayTogether",
+    // "You may pay {1} up to three times": each payment is a question.
+    "PayAnyNumberOfTimes",
     // Permissions to activate at instant speed, and twice.
     "EquipsAsAnInstant",
     "LoyaltyTwice",
