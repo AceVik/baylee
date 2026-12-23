@@ -342,12 +342,14 @@ pub(crate) fn watch_trial(
 
 /// Draws the audio section again when a recording arrives or is still to be
 /// fetched (the browser build), because the music's row says so.
-pub(crate) fn follow_music(state: Option<ResMut<LobbyState>>, mut last: Local<bool>) {
-    let loading = crate::music::loading();
-    if *last == loading {
+pub(crate) fn follow_music(
+    state: Option<ResMut<LobbyState>>,
+    mut last: Local<Option<crate::music::Coming>>,
+) {
+    let coming = crate::music::coming();
+    if last.replace(coming) == Some(coming) {
         return;
     }
-    *last = loading;
     if let Some(mut state) = state
         && state.settings_open()
         && state.settings_section() == Section::Audio

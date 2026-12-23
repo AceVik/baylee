@@ -15,7 +15,7 @@ use std::{cell::Cell, rc::Rc, time::Duration};
 use wasm_bindgen::{JsCast as _, JsValue, closure::Closure};
 use web_sys::{AudioContext, AudioContextState, GainNode, HtmlAudioElement, HtmlMediaElement};
 
-use super::{Gain, Heard, SILENT_GAIN, set_loading};
+use super::{Coming, Gain, Heard, SILENT_GAIN, say};
 use crate::settings::ClientSettings;
 
 /// How fast a gain follows its value, in seconds: well above a frame, far
@@ -23,6 +23,8 @@ use crate::settings::ClientSettings;
 const GLIDE: f64 = 0.02;
 /// How long a player that did not start is left alone.
 const AGAIN: Duration = Duration::from_secs(5);
+/// How often a recording is asked for. The next scene's is asked for anew.
+const TRIES: u8 = 3;
 /// The knee takes −1 to 1 and the voices' sum may pass that, so they go
 /// through it at half their level.
 const HEADROOM: f32 = 2.0;
@@ -33,6 +35,7 @@ struct Voice {
     gain: GainNode,
     start: Option<u32>,
     asked: Option<Instant>,
+    tries: u8,
 }
 
 pub(super) struct Players {
@@ -49,7 +52,7 @@ pub(super) struct Players {
 pub(super) enum Page {
     #[default]
     Unasked,
-    Plays(SendWrapper<Players>),
+    Plays(Box<SendWrapper<Players>>),
     /// This browser would not make them.
     Refused,
 }
@@ -70,10 +73,10 @@ pub(super) fn perform(
     }
     if matches!(*page, Page::Unasked) {
         *page = match Players::new() {
-            Ok(players) => Page::Plays(SendWrapper::new(players)),
+            Ok(players) => Page::Plays(Box::new(SendWrapper::new(players))),
             Err(error) => {
                 warn!(?error, "this browser plays no music");
-                set_loading(false);
+                say(Coming::GivenUp);
                 Page::Refused
             }
         };
@@ -115,6 +118,7 @@ impl Players {
                 gain,
                 start: None,
                 asked: None,
+                tries: 0,
             })
         };
         let voices = [voice()?, voice()?, voice()?];
@@ -133,25 +137,31 @@ impl Players {
         // Before the first press a browser lets no page sound at all, and what
         // cannot be heard is not fetched.
         if self.context.state() != AudioContextState::Running {
-            set_loading(false);
+            say(Coming::There);
             return;
         }
         let now = self.context.current_time();
         glide(&self.volume, gain, now);
         let progress = self.voices.each_ref().map(Voice::progress);
         self.desk.advance(request, dt, progress);
-        let mut coming = false;
+        let mut coming = Coming::There;
         for (i, voice) in self.voices.iter_mut().enumerate() {
             let wanted = self.desk.voice(i);
             voice.follow(wanted);
-            coming |= wanted.is_some() && voice.progress() == Progress::Coming;
+            if wanted.is_some() && voice.progress() == Progress::Coming {
+                coming = coming.max(if voice.gave_up() {
+                    Coming::GivenUp
+                } else {
+                    Coming::Fetched
+                });
+            }
             glide(
                 &voice.gain,
                 wanted.map_or(0.0, |wanted| wanted.amplitude / HEADROOM),
                 now,
             );
         }
-        set_loading(coming);
+        say(coming);
     }
 
     /// Nobody hears it: nothing is fetched or decoded, and each voice stays
@@ -209,6 +219,11 @@ impl Voice {
         Progress::Left(if left.is_nan() { f32::INFINITY } else { left })
     }
 
+    /// Asked for often enough, and it did not come the last time either.
+    fn gave_up(&self) -> bool {
+        self.tries >= TRIES && (self.player.error().is_some() || self.player.paused())
+    }
+
     fn follow(&mut self, wanted: Option<Playing>) {
         let Some(wanted) = wanted else {
             if self.start.take().is_some() {
@@ -222,17 +237,26 @@ impl Voice {
         if self.start != Some(wanted.start) {
             self.start = Some(wanted.start);
             self.asked = None;
+            self.tries = 0;
             self.player.set_src(&url(wanted.track));
             // While the tab is hidden nothing hands the loop over to its own
             // head: the browser then starts it again by itself.
             self.player.set_loop(wanted.track.overlap().is_some());
         }
+        if self.player.ready_state() >= HtmlMediaElement::HAVE_FUTURE_DATA {
+            // It came, so standing still is a pause and not a failure.
+            self.tries = 0;
+        }
         let due = self.asked.is_none_or(|asked| asked.elapsed() >= AGAIN);
-        if !due || !self.player.paused() || self.player.ended() {
+        // A file that did not come leaves its player waiting, not paused.
+        let failed = self.player.error().is_some();
+        let stands = failed || self.player.paused() && !self.player.ended();
+        if !due || !stands || self.tries >= TRIES {
             return;
         }
         self.asked = Some(Instant::now());
-        if self.player.error().is_some() {
+        self.tries += 1;
+        if failed {
             // It did not come: ask for the file again.
             self.player.load();
         }

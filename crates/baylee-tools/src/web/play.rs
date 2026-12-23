@@ -10,7 +10,7 @@
 
 use std::time::{Duration, Instant};
 
-use anyhow::{Result, bail, ensure};
+use anyhow::{Context as _, Result, bail, ensure};
 
 use super::drive::Drive;
 
@@ -117,9 +117,44 @@ pub(super) fn play(drive: &mut Drive, limit: Duration) -> Result<()> {
     Ok(())
 }
 
-fn first_turns(drive: &mut Drive, began: Instant, limit: Duration) -> Result<()> {
+/// The moving background plays from the approved file and from no other.
+fn films(drive: &mut Drive, began: Instant, limit: Duration) -> Result<()> {
+    drive.server().forges_films(true);
+    obey(drive, &["go"])?;
+    drive.drawn(limit)?;
+    until(drive, "fetch a film", |drive| drive.server().films() > 0)?;
+    obey(drive, &["sleep 6"])?;
+    let shown = film(drive)?;
+    ensure!(shown == 0, "{shown} pictures of a film with a wrong digest");
+    println!("no forged film ({:.0} s)", began.elapsed().as_secs_f64());
+
+    drive.server().forges_films(false);
     obey(drive, &["go"])?;
     println!("{}", drive.drawn(limit)?);
+    let asked = Instant::now();
+    // More than the first: they follow one another.
+    while film(drive)? < 30 {
+        ensure!(
+            asked.elapsed() < PATIENCE,
+            "the moving background does not move"
+        );
+        obey(drive, &["sleep 1"])?;
+    }
+    println!("the film runs ({:.0} s)", began.elapsed().as_secs_f64());
+    Ok(())
+}
+
+/// How many of a film's pictures the page has drawn.
+fn film(drive: &mut Drive) -> Result<u32> {
+    let shown = drive.order("eval window.__watch.film")?;
+    shown
+        .trim()
+        .parse()
+        .with_context(|| format!("no number of pictures: {shown}"))
+}
+
+fn first_turns(drive: &mut Drive, began: Instant, limit: Duration) -> Result<()> {
+    films(drive, began, limit)?;
     obey(drive, &["sleep 3"])?;
     for step in &TO_THE_TABLE {
         let before = drive.server().answered(step.asks);

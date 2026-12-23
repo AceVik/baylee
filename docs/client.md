@@ -5760,7 +5760,10 @@ where the decoder left it into one RGB texture (`vista/loops/paint.rs`): the
 copy `wgpu` offers takes WebKit 15 ms of the page's one thread for a 2160p
 picture, the drawing 1.4 ms, and Firefox refuses it, over which `wgpu` ends the
 program. The page tries the drawing once, with four pixels on a device of its
-own; a browser that cannot do it keeps the stills.
+own; a browser that cannot do it keeps the stills. On the game's own device
+every picture is drawn inside error scopes, and the still stands until the
+device has taken the first decoded one. A refusal, then or later, leaves the
+still.
 The page fetches the film from beside itself, behind everything else it loads
 (`assets/loops/<SHA-256>.<ending>`, laid out by `cargo dev web-staging` and kept
 by the browser for good; same origin, so the policy is unchanged), reads at most
@@ -5769,7 +5772,12 @@ built with before a byte of the container is read. It takes the 2160p60 film
 where the machine decodes AV1 or HEVC in hardware; other machines (there the
 browser's software decoder would take the page's own processors), phones and a
 machine with 4 GB of memory or less, where the browser tells, take the 720p30
-one. A page opens on
+one. What a browser says of its hardware is not always so. When the pictures
+are a quarter of a second late for most of three seconds
+(`graphics::FilmWindow`), or the page itself cannot keep up under the full film
+(`quality::FilmOnly`), the small ones take their place for the session, and a
+small one that is late leaves the still. A tab hidden for 4 s gives the decoder
+and its pictures back. A page opens on
 the still at once: a film never holds its loading screen. It fetches none, a
 pair being some 33 MB, where the browser saves data or is on a mobile network
 (no page learns whether a network is metered), or the system asks for less
@@ -10369,8 +10377,9 @@ plays, so no long frame of the page's one thread is a gap in the music. Nothing 
 fetched before the player's first press, which is when a browser lets a page
 sound, nor while the music is off. A hidden tab plays on like a window in the
 background, or falls silent where the settings say so. While a recording is still
-to come (`music::loading`), the music's row in the settings says so. Rows and
-levels are the same in every build.
+to come (`music::coming`), the music's row in the settings says so. One that does
+not come is asked for three times and then again with the next scene, which the
+row says too. Rows and levels are the same in every build.
 
 `POST /music` of the harness plays any scene by its name.
 
@@ -13895,7 +13904,9 @@ has no route under `/play` and a test keeps it so
   anything while a desktop is not. The release runs it before the server
   package is packed (`server-package` in `ci.yml`).
 - **The first turns.** `cargo tools web play <dist> --gateway 127.0.0.1:PORT`
-  plays them on a test gateway of this machine that takes guests: a guest signs
+  first opens the page with one byte of every film changed, of which it may draw
+  no picture, and again with the films as they are, which have to run. Then it
+  plays on a test gateway of this machine that takes guests: a guest signs
   in, takes a starter deck, opens a table with three house players and passes
   until turn 5. It believes no press: each step has to lead to its request, and
   the game is followed by the views its socket brings the page. An error in the
