@@ -10,6 +10,7 @@ use super::*;
 #[must_use]
 #[allow(clippy::too_many_lines)]
 pub fn resume(state: &mut GameState, res: &mut Resolution, chosen: &[ObjectId]) -> Flow {
+    state.note_trigger_rules();
     state
         .entries
         .begin_event(state.journal.last_seq(), Some(res.controller));

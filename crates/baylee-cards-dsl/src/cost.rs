@@ -4,7 +4,7 @@ use crate::filter::Filter;
 use baylee_core::mana::ManaCost;
 
 /// A non-mana cost part (tap, sacrifice, life, …).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum CostPart {
     /// Tap the source (`{T}`).
     TapSelf,
@@ -396,7 +396,7 @@ pub enum CostPart {
 /// activated abilities (Boseiju's channel). It takes generic mana only
 /// (CR 118.7a), never below {0}, and is read once, as the total cost is
 /// determined (CR 601.2f; CR 602.2b for an ability).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum CostReduction {
     /// A self-reduction whose condition is checked while fixing total cost.
     If {
@@ -447,7 +447,7 @@ pub enum CostReduction {
 }
 
 /// When an alternative cost may be used.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum AltCondition {
     /// Always (Force of Will, evoke).
     Always,
@@ -461,7 +461,7 @@ pub enum AltCondition {
 }
 
 /// An alternative way to pay a spell's cost (CR 601.2b).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub struct AlternativeCost {
     /// What you pay instead of the mana cost.
     pub cost: Cost,
@@ -517,7 +517,7 @@ impl AlternativeCost {
 }
 
 /// A complete cost: a mana part plus non-mana parts.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub struct Cost {
     /// The mana part (`ManaCost::ZERO` for none).
     pub mana: baylee_core::mana::ManaCost,

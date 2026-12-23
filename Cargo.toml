@@ -75,6 +75,7 @@ baylee-client-table = { path = "crates/baylee-client-table" }
 baylee-client-kit = { path = "crates/baylee-client-kit" }
 baylee-engine = { path = "crates/baylee-engine" }
 baylee-cards-dsl = { path = "crates/baylee-cards-dsl" }
+baylee-cards-dsl-derive = { path = "crates/baylee-cards-dsl-derive" }
 baylee-cards = { path = "crates/cards" }
 baylee-cards-base = { path = "crates/cards/base" }
 baylee-cards-pool = { path = "crates/cards/pool" }
@@ -147,6 +148,7 @@ heck = "0.5"
 # through the derive macros.
 syn = { version = "3", features = ["full", "visit"] }
 proc-macro2 = { version = "1", features = ["span-locations"] }
+quote = "1"
 # Native maintenance/asset tools, independent of the renderer.
 regex = "1"
 icu_casemap = "=2.4.0"

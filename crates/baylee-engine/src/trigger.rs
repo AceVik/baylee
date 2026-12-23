@@ -22,6 +22,7 @@ mod matching;
 mod provoke;
 mod radiation;
 mod return_keywords;
+pub(crate) mod rules_then;
 mod sagas;
 pub(crate) mod shared_step;
 mod soulbond;

@@ -137,6 +137,7 @@ impl GameState {
             ltb_combat: Vec::new(),
             ltb_attachments: Vec::new(),
             ceased: Vec::new(),
+            trigger_rules: crate::trigger::rules_then::TriggerRules::default(),
             reflexive: Vec::new(),
             resolution_chosen_color: None,
             resolution_chosen_number: None,
@@ -512,6 +513,7 @@ impl GameState {
                 super::reads::card_reads_life_lost_last_turn(def);
             self.per_turn.counter_placement_facts.tracked |=
                 super::reads::card_reads_counter_placement_facts(def);
+            self.per_turn.track_base_pt.0 |= super::reads::card_reads_base_pt(def);
             for face in 0..def.faces.len() {
                 for ability in def.abilities_for_face(face) {
                     if let baylee_cards_dsl::AbilityDef::Prepared { card, .. } = ability

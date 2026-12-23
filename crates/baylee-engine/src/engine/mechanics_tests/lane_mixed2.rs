@@ -1018,25 +1018,30 @@ fn power_up_abilities_of_your_other_creatures_cost_less() {
         cost_reduction = Some(CostReduction::OwnManaCostIfEnteredThisTurn)
     );
     static OTHERS: Filter = Filter::And(&[Filter::YOUR_CREATURE, Filter::Another]);
-    static MENTOR_ABILITIES: &[AbilityDef] = &[
-        baylee_cards_dsl::static_ability!(
-            OTHERS,
-            Modifier::ActivatedAbilitiesWithKeywordCostLess {
-                who: PlayerRel::You,
-                keyword: ActivatedAbilityKind::PowerUp,
-                amount: Amount::Fixed(3),
-            }
-        ),
-        POWER_UP,
-    ];
+    // The reader names every player and leaves "you control" to the filter.
+    const fn mentor(who: PlayerRel) -> [AbilityDef; 2] {
+        [
+            baylee_cards_dsl::static_ability!(
+                OTHERS,
+                Modifier::ActivatedAbilitiesWithKeywordCostLess {
+                    who,
+                    keyword: ActivatedAbilityKind::PowerUp,
+                    amount: Amount::Fixed(3),
+                }
+            ),
+            POWER_UP,
+        ]
+    }
+    static MENTOR_ABILITIES: [&[AbilityDef]; 2] =
+        [&mentor(PlayerRel::You), &mentor(PlayerRel::EachPlayer)];
     static HERO_ABILITIES: &[AbilityDef] = &[POWER_UP, baylee_cards_dsl::activated!(FOUR, GAIN)];
-    let cards = || {
+    let cards = |form: usize| {
         vec![
             card(
                 MENTOR,
                 creature_face("Mentor", "{0}", 6, 5),
                 KeywordSet::EMPTY,
-                MENTOR_ABILITIES,
+                MENTOR_ABILITIES[form],
             ),
             card(
                 CHAMPION,
@@ -1046,11 +1051,13 @@ fn power_up_abilities_of_your_other_creatures_cost_less() {
             ),
         ]
     };
-    for (mine, theirs, offered) in [
-        (vec![MENTOR, CHAMPION], vec![], vec![(CHAMPION, 0)]),
-        (vec![CHAMPION], vec![MENTOR], vec![]),
+    for (form, mine, theirs, offered) in [
+        (0, vec![MENTOR, CHAMPION], vec![], vec![(CHAMPION, 0)]),
+        (0, vec![CHAMPION], vec![MENTOR], vec![]),
+        (1, vec![MENTOR, CHAMPION], vec![], vec![(CHAMPION, 0)]),
+        (1, vec![CHAMPION], vec![MENTOR], vec![]),
     ] {
-        let mut engine = bench_now(9780, cards(), [Seat::with(&mine), Seat::with(&theirs)]);
+        let mut engine = bench_now(9780, cards(form), [Seat::with(&mine), Seat::with(&theirs)]);
         to_main(&mut engine, me());
         engine.dev_state_mut(me()).expect("dev commands").players[0]
             .mana_pool
@@ -1097,10 +1104,18 @@ fn creature_spells_and_cards_elsewhere_are_bigger() {
             Filter::Not(&Filter::InZone(ZoneRef::Stack)),
         ]),
     ]);
-    static GANG_ABILITIES: &[AbilityDef] = &[baylee_cards_dsl::static_ability!(
-        ELSEWHERE,
-        Modifier::ModifyPT(3, 3)
-    )];
+    static HERE: Filter = Filter::And(&[
+        Filter::CREATURE,
+        Filter::Another,
+        Filter::ControlledByYou,
+        Filter::Not(&Filter::Attacking),
+        Filter::Not(&Filter::Blocking),
+        Filter::InZone(ZoneRef::Battlefield),
+    ]);
+    static GANG_ABILITIES: &[AbilityDef] = &[
+        baylee_cards_dsl::static_ability!(HERE, Modifier::ModifyPT(3, 3)),
+        baylee_cards_dsl::static_ability!(ELSEWHERE, Modifier::ModifyPT(3, 3)),
+    ];
     let cards = vec![
         card(
             GANG,
@@ -1133,7 +1148,7 @@ fn creature_spells_and_cards_elsewhere_are_bigger() {
     let out = the(&engine, ZoneLocation::Battlefield, BEAST);
     assert_eq!(size(&engine, mine[0]), (5, 5), "in my hand");
     assert_eq!(size(&engine, theirs), (2, 2), "in their hand");
-    assert_eq!(size(&engine, out), (2, 2), "on the battlefield");
+    assert_eq!(size(&engine, out), (5, 5), "on the battlefield");
     engine
         .dev_state_mut(me())
         .expect("dev commands")
@@ -1156,7 +1171,7 @@ fn creature_spells_and_cards_elsewhere_are_bigger() {
         .expect("a free creature is cast");
     assert_eq!(size(&engine, top(&engine)), (5, 5), "as a spell");
     settle(&mut engine, me());
-    assert_eq!(size(&engine, mine[0]), (2, 2), "once it entered");
+    assert_eq!(size(&engine, mine[0]), (5, 5), "once it entered");
 }
 
 const TWICE: u32 = 9800;
@@ -1274,6 +1289,83 @@ fn a_flashback_cost_may_discard_a_card() {
         engine.state().object(twice).unwrap().zone,
         crate::zone::Zone::Exile
     );
+}
+
+const EXCRUCIATOR: u32 = 9812;
+
+/// "When this creature enters, if it was cast, each player exiles all but the
+/// bottom six cards of their library face down", with the creature gone before
+/// the ability resolves (CR 113.7a).
+#[test]
+fn a_library_is_exiled_by_a_creature_that_is_gone() {
+    use baylee_cards_dsl::PlayerRel;
+    static ABILITIES: &[AbilityDef] = &[triggered!(
+        Trigger::ETB,
+        &[Effect::ExileAllButBottom {
+            who: PlayerRel::EachPlayer,
+            keep: 6,
+            face_down: true,
+        }],
+        condition = Some(Condition::SourceWasCast)
+    )];
+    static KILL: &[AbilityDef] = &[spell!(
+        &[Effect::destroy(TargetSpec::Object(&Filter::CREATURE))],
+        targets = Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE)))
+    )];
+    for killed in [false, true] {
+        let cards = vec![
+            card(
+                EXCRUCIATOR,
+                creature_face("Excruciator", "{0}", 6, 6),
+                KeywordSet::FLYING,
+                ABILITIES,
+            ),
+            card(
+                RAPTURE,
+                face("Kill", "{0}", TypeSet::INSTANT),
+                KeywordSet::EMPTY,
+                KILL,
+            ),
+        ];
+        let mut engine = bench_now(
+            9812,
+            cards,
+            [
+                Seat::default().holding(&[EXCRUCIATOR, RAPTURE]),
+                Seat::default(),
+            ],
+        );
+        to_main(&mut engine, me());
+        let demon = cast(&mut engine, EXCRUCIATOR);
+        walk_until(&mut engine, |e| triggered(e, demon) == 1);
+        walk_until(
+            &mut engine,
+            |e| matches!(e.pending(), Pending::Priority { player, .. } if *player == me()),
+        );
+        if killed {
+            cast(&mut engine, RAPTURE);
+            choose(&mut engine, demon);
+            walk_until(&mut engine, |e| {
+                e.state().object(demon).unwrap().zone == crate::zone::Zone::Graveyard
+            });
+            assert_eq!(triggered(&engine, demon), 1, "its ability is still there");
+        }
+        settle(&mut engine, me());
+        for seat in [me(), them()] {
+            let zones = &engine.state().zones;
+            assert_eq!(
+                zones.list(ZoneLocation::Library(seat)).len(),
+                6,
+                "killed: {killed}"
+            );
+            let exiled = zones.list(ZoneLocation::Exile(seat));
+            assert!(exiled.len() > 6);
+            assert!(exiled.iter().all(|id| {
+                let status = engine.state().object(*id).unwrap().status;
+                status.contains(crate::object::Status::FACE_DOWN)
+            }));
+        }
+    }
 }
 
 const RAPTURE: u32 = 9810;
