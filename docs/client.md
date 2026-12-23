@@ -276,7 +276,8 @@ frame: the seat across the table shows the same hand point-mirrored and a
 flank seat shows it a quarter round, as their boards are (the owner,
 12.11.2026). The card under the pointer rises over the rest without moving
 sideways, which keeps it under the cursor. The pile's remaining cards stay
-where they lie, as a stack under the hand. A library does not fan: it has no
+where they lie, as a stack under the hand, and a press on the card they show
+opens the zone browser as one on the top card does. A library does not fan: it has no
 cards to show (CR 401.2), and the number beside it says what a fan of backs
 said. Authorized search/scry cards continue to appear through the choice
 interface. Command slots never fan. All movement uses the existing card

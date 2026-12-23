@@ -93,6 +93,18 @@ TapWithPower = Gira cualquier cantidad de tus criaturas enderezadas con fuerza t
 PowerTally = Fuerza total elegida: { $have } de { $need }
 CollectEvidenceWithManaValue = Recopilar pruebas { $mv }: exilia cualquier cantidad de cartas de tu cementerio con valor de maná total de { $mv } o más
 ExileForSymbols = Exilia cartas de tu cementerio que sumen { $need } o más símbolos de maná { $color } (elegidos: { $have } de { $need })
+SymbolsTally = { $have } de { $need } símbolos de maná { $color }
+SymbolsMissing =
+    { $missing ->
+        [one] Falta { $missing } símbolo
+       *[other] Faltan { $missing } símbolos
+    }
+ManaValueTally = Valor de maná total elegido: { $have } de { $need }
+TotalMissing =
+    { $missing ->
+        [one] Falta { $missing }
+       *[other] Faltan { $missing }
+    }
 RetargetContext = Objetivo { $position } de { $total }: { $target }. { $question }
 TargetForPlayer = { $question } (solo de { $player })
 RetargetOriginal = Objetivo anterior { $position } de { $total }: { $target }

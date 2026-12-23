@@ -359,9 +359,6 @@ ArmedSuspend = Pay { $cost } and suspend
 # name at most, the badge is that wide.
 # Arguments: count
 TraySuspended = Suspended { $count }
-# The same place while a price counted in mana symbols is paid: how many of them the card has.
-# Arguments: count
-TraySymbols = Symbols: { $count }
 
 # Confirm a suspend action with no outstanding mana payment.
 ArmedSuspendNow = Suspend this card

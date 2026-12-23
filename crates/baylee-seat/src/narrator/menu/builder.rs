@@ -241,12 +241,12 @@ impl Builder<'_, '_> {
                 self.objects(options, 1, 1);
             }
             Pending::ChooseCards {
+                player,
                 options,
                 min,
                 max,
                 prompt,
                 total,
-                ..
             } => {
                 let reselects = baylee_client_core::interaction::reselects(
                     &self.request.pending,
@@ -348,7 +348,7 @@ impl Builder<'_, '_> {
                     _ => self.table.for_decider(&words::choice_prompt(*prompt)),
                 };
                 self.line(format!("QUESTION: {question}."));
-                if let Some(wanted) = self.symbols_wanted(*prompt, options) {
+                if let Some(wanted) = self.symbols_wanted(*player, *prompt, options) {
                     self.line(wanted);
                 }
                 if options.is_empty() || *max == 0 {
@@ -1142,6 +1142,7 @@ impl Builder<'_, '_> {
     /// each of them has: the question itself states no sum.
     fn symbols_wanted(
         &self,
+        player: PlayerId,
         prompt: baylee_engine::choice::ChoicePrompt,
         options: &[ObjectId],
     ) -> Option<String> {
@@ -1154,19 +1155,27 @@ impl Builder<'_, '_> {
         let each: Vec<String> = options
             .iter()
             .filter_map(|&id| {
-                let card = self.table.view.object(id)?.card?;
-                let symbols = crate::wake::printed_cost(card)?
-                    .symbols()
-                    .filter(|symbol| symbol.colors().contains(color))
-                    .count();
+                let card = self.table.view.object(id)?;
+                let symbols = baylee_client_core::decision::symbols_in_cost(card, color);
                 Some(format!("{} {symbols}", self.table.named(id)))
             })
             .collect();
+        let before = match baylee_client_core::decision::symbols_given(
+            self.table.view,
+            player,
+            options,
+            color,
+        ) {
+            0 => String::new(),
+            given => format!(
+                " The cards you chose for it before have {given} of them, count and are not \
+                 offered again."
+            ),
+        };
         Some(format!(
             "The cards exiled for this cost must have {least} or more {word} mana symbols among \
-             their mana costs in all; more is allowed. Cards you chose for it before count and \
-             are not offered again; if the sum is still short, you are asked for more. {word} \
-             symbols: {}.",
+             their mana costs in all; more is allowed.{before} If the sum is still short, you are \
+             asked for more. {word} symbols: {}.",
             each.join(", ")
         ))
     }
