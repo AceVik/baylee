@@ -4748,6 +4748,19 @@ fn wave20d_token_replacement_variants() {
         bonus_flat.abilities
     );
 
+    // "Those tokens plus that many Soldiers": the amount is left out.
+    let bonus_left_out = read_tok(
+        "Name:EchoCaptain\nTypes:Creature\nPT:2/2\n\
+         R:Event$ CreateToken | ActiveZones$ Battlefield | ValidToken$ Card.YouCtrl | ReplaceWith$ PlusSol\n\
+         SVar:PlusSol:DB$ ReplaceToken | Type$ AddToken | TokenScript$ tok_soldier",
+    );
+    assert!(
+        bonus_left_out.abilities[0]
+            .contains("bonus_token: &generated_tokens::SOLDIER_1_1_WHITE, match_count: true"),
+        "{:?}",
+        bonus_left_out.abilities
+    );
+
     let substitute = read_tok(
         "Name:AngelMirror\nTypes:Enchantment\n\
          R:Event$ CreateToken | ActiveZones$ Battlefield | ValidToken$ Creature.nonAngel+YouCtrl | ReplaceWith$ SubAng\n\

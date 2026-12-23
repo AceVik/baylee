@@ -492,12 +492,13 @@ that Minion Reflector, Chandra, Flameshaper and Electroduplicate make has
 "sacrifice this token" as its own ability from revision 6, so whoever controls
 it sacrifices it, and Heat Shimmer's has "exile this token"; a copy of such a
 token has the ability too (CR 707.9a). Below it a delayed ability of whoever
-made the token did it, and only to that token. Six more cards follow their
+made the token did it, and only to that token. Seven more cards follow their
 printed words from revision 6: Skyclave Apparition takes no token, Supernatural
 Rescue enchants and Totentanz, Swarm Piper strengthens only your own creature,
 Carrion Cruiser must return a card if there is one, Sigarda, Champion of Light
-puts the rest on the bottom in a random order, and Author of Shadows lets you
-cast the exiled card and not play its land face.
+puts the rest on the bottom in a random order, Author of Shadows lets you cast
+the exiled card and not play its land face, and Chatterfang, Squirrel General
+adds as many Squirrels as there are tokens, not one.
 From revision 6 the "you may" of a triggered ability is one question (CR 603.5)
 on 24 cards that put it twice below it, one question inside the other: Academy
 Wall, Cryptoplasm, Powerbalance, Priest of the Wakening Sun, Sage of the Falls,

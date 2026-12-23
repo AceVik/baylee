@@ -189,6 +189,7 @@ mod r5_cephalid_shrine;
 mod r5_chandra_flameshaper;
 mod r5_chandra_s_firemaw;
 mod r5_charmed_griffin;
+mod r5_chatterfang_squirrel_general;
 mod r5_chimeric_coils;
 mod r5_chrome_dome;
 mod r5_cinder_seer;
@@ -785,6 +786,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::CHARMED_GRIFFIN,
         fixed_in: 6,
         old: &r5_charmed_griffin::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::CHATTERFANG_SQUIRREL_GENERAL,
+        fixed_in: 6,
+        old: &r5_chatterfang_squirrel_general::CARD,
     },
     Row {
         card: baylee_core::generated::index::CHIMERIC_COILS,
