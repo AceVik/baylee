@@ -155,6 +155,7 @@ pub(crate) struct PictureWork {
     pictures: HashMap<PictureKey, Picture>,
     seen_social: u64,
     seen_presence: u64,
+    seen_changes: u32,
     next_look: f64,
     next_stills: f64,
     /// The near accounts by tag, each with the handle Central knows it by:
@@ -390,6 +391,12 @@ fn ask_for_keys(
         }
     }
     known_as(work, names, &mut portraits.reborrow());
+    // The player's own account page changed their picture.
+    let changes = lobby.as_ref().map_or(0, |lobby| lobby.account.changes);
+    if changes != work.seen_changes {
+        work.seen_changes = changes;
+        work.book.stale();
+    }
     look(
         work,
         handle,

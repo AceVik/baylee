@@ -211,6 +211,10 @@ pub struct LobbyState {
     /// What the import and export dialogs asked of the clipboard and the
     /// file system this frame, for `buildui::transfer::act` to carry out.
     pub(crate) transfer_asks: Vec<crate::buildui::transfer::Ask>,
+    /// The system's file dialog: what is asked of it, and its answer.
+    pub(crate) files: crate::filepick::Desk,
+    /// The account page: what was read of the account, the picture being cut.
+    pub(crate) account: crate::account::Desk,
     /// The assistant over the builder's search and the Create-table form
     /// (`assistant`).
     pub(crate) assist: assistant::Assist,
@@ -460,6 +464,16 @@ impl LobbyState {
         self.central.as_ref().and_then(|state| state.handle.clone())
     }
 
+    /// The settings screen, open at `section`.
+    #[cfg(test)]
+    pub(crate) fn open_settings_for_test(
+        &mut self,
+        section: baylee_client_core::settings_map::Section,
+    ) {
+        self.settings = SettingsPane::Open;
+        crate::settingsui::show(self, section);
+    }
+
     /// Whether there is no other gateway to go to: a page plays at the one that
     /// served it.
     #[cfg_attr(not(target_arch = "wasm32"), allow(clippy::unused_self))]
@@ -525,6 +539,7 @@ impl LobbyState {
     ) -> bool {
         if section == baylee_client_core::settings_map::Section::Account
             && self.lobby.token().is_none()
+            && !self.central_ready()
         {
             return false;
         }
@@ -720,6 +735,8 @@ impl LobbyState {
             drafts: crate::buildui::draft::Drafts::default(),
             deck_saves: baylee_client_core::deckbuilder::saves::SaveLine::default(),
             transfer_asks: Vec::new(),
+            files: crate::filepick::Desk::default(),
+            account: crate::account::Desk::default(),
             assist: assistant::Assist::default(),
             commander_pick: None,
             hub: Hub::Play,
@@ -1298,7 +1315,7 @@ mod build_press;
 pub(crate) mod card_fill;
 mod challenges;
 mod clicks;
-mod confirm;
+pub(crate) mod confirm;
 pub(crate) mod decks;
 pub(crate) mod decksave;
 mod drafting;
@@ -1313,7 +1330,7 @@ mod planes;
 #[cfg(target_arch = "wasm32")]
 mod websign;
 pub(crate) use focusing::Primary;
-mod header;
+pub(crate) mod header;
 pub(crate) use header::Notice;
 pub(crate) mod front;
 #[cfg(not(target_arch = "wasm32"))]
@@ -1360,7 +1377,8 @@ pub(crate) mod shortcuts;
 mod source;
 /// Profile pictures come from the website's origin (`portraits`).
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
-pub(crate) use source::{CENTRAL_WEBSITE_URL, central_website_url};
+pub(crate) use source::CENTRAL_WEBSITE_URL;
+pub(crate) use source::{central_website_url, open_address};
 mod systems;
 pub(crate) mod table_settings;
 pub(crate) mod thumbnails;

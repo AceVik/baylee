@@ -109,6 +109,7 @@ pub mod paystage;
 pub mod peekchips;
 pub mod phasepace;
 pub mod phyrexian;
+pub mod picture;
 pub mod portrait;
 pub mod prefs;
 pub mod prose;

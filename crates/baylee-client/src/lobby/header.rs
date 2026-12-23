@@ -76,8 +76,8 @@ pub(crate) enum HeaderPress {
     TowerBadges,
     #[cfg(not(target_arch = "wasm32"))]
     PlayerProfile,
-    /// Copy the signed-in player's public handle, including its discriminator.
-    CopyHandle,
+    /// The account page of the settings.
+    YourAccount,
     /// The account menu: quit / close the client.
     Quit,
 }
@@ -265,7 +265,7 @@ pub(crate) fn handle(state: &LobbyState) -> Option<String> {
 }
 
 /// The public identity, excluding the placeholder drawn while it loads.
-fn copyable_handle(state: &LobbyState) -> Option<&str> {
+pub(crate) fn own_handle(state: &LobbyState) -> Option<&str> {
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(handle) = state
         .central
@@ -976,12 +976,12 @@ pub(super) fn popover(
                     action: Press::Header(HeaderPress::TowerBadges),
                 });
             }
-            if copyable_handle(state).is_some() {
+            if state.settings_offered(baylee_client_core::settings_map::Section::Account) {
                 items.push(MenuItem {
-                    text: Phrase::ShellCopyHandle.text(lang),
+                    text: Phrase::ShellYourAccount.text(lang),
                     keys: None,
                     destructive: false,
-                    action: Press::Header(HeaderPress::CopyHandle),
+                    action: Press::Header(HeaderPress::YourAccount),
                 });
             }
             items.extend([

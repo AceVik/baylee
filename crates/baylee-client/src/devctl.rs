@@ -625,10 +625,11 @@ fn shell_knobs(
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(lobby) = lobby.as_mut() {
             use crate::lobby::ranked::visual_fixture;
-            if field(body, "central_lobby") == Some("true") {
-                crate::lobby::central::demo_central_lobby(lobby);
-                said.push("\"central_lobby\":true".to_string());
-            }
+            // `central_lobby` signs a made-up account in at Baylee Central,
+            // `account_page` says what its account page read.
+            let sign_in = field(body, "central_lobby") == Some("true");
+            let page = field(body, "account_page");
+            said.extend(crate::account::show_sample(lobby, sign_in, page));
             if field(body, "ranked_lobby") == Some("true") {
                 let populated = visual_fixture::populate(lobby);
                 said.push(format!("\"ranked_lobby\":{populated}"));
@@ -1635,6 +1636,7 @@ fn pump(
                 Some(entity) => turn_the_wheel(&job.body, entity, &mut wheels, &mut window_events),
                 None => "{\"error\":\"no primary window\"}".to_string(),
             },
+            "/drop" => drop_a_file(&job.body, window, &mut commands),
             "/recording/start" | "/recording/status" | "/recording/stop" => {
                 recording::enqueue(&mut commands, job);
                 continue;
@@ -1706,6 +1708,20 @@ fn turn_the_wheel(
     wheels.write(wheel);
     window_events.write(WindowEvent::MouseWheel(wheel));
     format!("{{\"ok\":true,\"lines\":{lines},\"x\":{across}}}")
+}
+
+/// Drops the file at `path` on the window, as a hand from the system's file
+/// manager does: the one gesture no pointer route can make.
+fn drop_a_file(body: &str, window: Option<Entity>, commands: &mut Commands) -> String {
+    let path = field(body, "path").map(std::path::PathBuf::from);
+    match (window, path.filter(|path| path.is_file())) {
+        (Some(window), Some(path_buf)) => {
+            commands.write_message(bevy::window::FileDragAndDrop::DroppedFile { window, path_buf });
+            "{\"ok\":true}".to_string()
+        }
+        (None, _) => "{\"error\":\"no primary window\"}".to_string(),
+        (_, None) => "{\"error\":\"path names no file\"}".to_string(),
+    }
 }
 
 /// Types a line of text as keyboard events.

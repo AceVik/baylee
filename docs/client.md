@@ -6604,9 +6604,9 @@ it (`.claude/skills/bevy/SKILL.md`; the layout test is
 `a_filled_sheet_gives_a_growing_child_the_rest_and_scrolls_by_nothing_undrawn`).
 
 - **Nothing read yet.** The frame is an empty state: what a paste may be,
-  the Paste button (`Ctrl/Cmd+V`), the formats read, and on a desktop that a
-  file may be dropped on the window (`FileDragAndDrop::DroppedFile`, read in
-  `buildui::transfer::act`). A text that is no deck stands in the frame as
+  the Paste button (`Ctrl/Cmd+V`), *Choose file…* (`filepick`: desktop and
+  browser), the formats read, and on a desktop that a file may be dropped on
+  the window (`FileDragAndDrop::DroppedFile`, read in `buildui::transfer::act`). A text that is no deck stands in the frame as
   it came, with what is wrong with it under it.
 - **The review.** The read rows stand under the headings of their lists
   (commander, main deck, sideboard, maybeboard, each with its copies) as the
@@ -11548,11 +11548,11 @@ answered that there is no store.
 `.claude/ux-b6/DESIGN-v5.md` §12 is the design; this is how it stands.
 What decides is pure and tested in client-core: `settings_map` names the
 eleven sections, every row with its section, its storage (`Scope`: this
-device, your account, this machine — the tag drawn beside it) and the
+device, your account, this machine; the panel's head says it once, and a row
+has a tag only where it is kept elsewhere) and the
 builds it is drawn on (`Builds`: no Updates in a browser or on a phone,
 no VSync, frame limits or display mode in a browser), and the search over the rows' words in either language
-(umlauts folded). A row without a mechanism is not drawn (principle 5):
-there is no Interface slider, because no lobby cue exists.
+(umlauts folded). A row without a mechanism is not drawn (principle 5).
 
 The screen is a sidebar (Wide, Vast; 180 px on a phone, which keeps the
 list and three rows in view at 844 × 390) or a chip row (Narrow, Compact)
@@ -11566,6 +11566,9 @@ walked with the arrows, letters typed there are type-ahead; focus
 walking onto a section shows it. `settingsui/keys.rs` holds its
 `TabOrder` and the systems that read controls back (the search field,
 the sliders, the display trial, the copies).
+A slider stands beside its row's words, 440 px wide in every row, and has a
+line of its own only under 760 px of width; the sound page stands in
+1920 × 1080 without scrolling (`the_sound_page_fits_a_full_hd_window`).
 
 Graphics and Audio bind to `client-core::graphics` and `audiomix` in
 `ClientSettings` — the one model `quality.rs` applies, never a copy. A
@@ -11652,6 +11655,79 @@ has its `Esc` first. Back does the same. The table being put down
 (finished, or left) puts it down with it, and the lobby comes back on its
 own screen. A client seated straight into its game has no lobby: the row
 is dead there and says so.
+
+### The account page
+
+Settings › Account is the one place for the player's own account
+(`settingsui::account` draws it, `crate::account` is what it stands on); the
+account menu's *Your account* leads there. It is offered to whoever is
+signed in at the gateway or at Baylee Central (`LobbyState::settings_offered`).
+
+- **Who you are to others**: the disc others see, the handle and *Copy my
+  handle*. *Choose picture…* opens the system's file dialog (`filepick`, the
+  one way to choose a file, which the deck import uses too); a file dropped on
+  the window while the page is open is the same. The picture is then cut on
+  the page itself: drag it under the square or move it with the arrow keys
+  (Shift: ten times as far), zoom, turn; two discs show it as others will see
+  it. Nothing is sent before *Use this picture*, and *Remove picture* asks
+  first. An account without a display name has a box for one. Central takes a
+  name once and knows no renaming, so the client asks before it sends it, and
+  says under a chosen name that it stays.
+- **What Central keeps**: the public page's switch, the e-mail address (with
+  one that waits for its code, and until when), where the account is signed
+  in, and a download: what Central keeps for the account and its address, as a
+  file only the player can open. Central asks for a password sign-in of the
+  last 30 minutes. The private details and the reports of pictures are in the
+  website's file alone, and a button beside it leads there. Only the session
+  that asked is *This device*; the website, each browser at a gateway, and,
+  after a question that says how many, all of them together are signed out
+  here.
+- **On the website**: the password, the recovery key, personal details and
+  gateways. A client's session must not do these, so a button opens the page.
+
+It is read once when the page opens and again after a change, each part with a
+question of its own (`baylee_account::Own`, `Part`):
+
+| Central said | `Part` | The row |
+| --- | --- | --- |
+| an answer | `Told` | the control |
+| `401`, or `404` for the picture's own route | `Website` | a button that opens the website |
+| nothing, `403`, `429`, `409`, `5xx` | `Failed` | why, and *Retry* |
+
+A Central from before 22.12.2026 refuses all of it but the address with `401`,
+both for a request it does not know (it cannot be decoded) and for one it
+keeps to its browser listener; so the page works before and after. `401` is
+also what an ended session gets. When every part is refused, and when a change
+is, the client asks whether the session still stands (`check_active`) and says
+which of the two it is.
+
+What was read before is drawn while the page is read again, and never after
+that failed. A change that Central confirmed is drawn at once; one that got no
+answer makes its row *unanswered*, because nobody knows whether it was done.
+What Central decided is said here in full: why a picture was not taken, why an
+administrator removed one, and until when none is taken. A search in the
+settings lies over the page and does not leave it.
+
+Every question gets a reply (`account::desk::Owed`), also when a decoder
+panicked or the worker is gone, and a reply for an earlier visit of the page
+changes what is known and nothing on the page. Names and addresses from
+Central and from other gateways become one plain line of at most 80 characters
+(254 for an address), and the list of browsers ends at Central's own 100.
+
+The chosen file is untrusted (`account::photo`, `client-core::picture`): at
+most 25 MB are read, only PNG, JPEG and WebP by their first bytes, the claimed
+sides (16 to 16,384, at most 64 megapixels) are checked before a pixel is
+decoded, and the decoder's memory is bounded. It is decoded, turned and
+encoded off the main thread. What is sent is a new PNG of 256 to 512 pixels
+made from the pixels alone, so nothing else in the file leaves the device,
+the place it was taken included
+(`a_photo_is_turned_upright_and_loses_its_metadata`).
+
+`filepick` opens the dialog on the main thread, as macOS asks, and polls it
+once a frame. On Linux the desktop portal shows it, without GTK; where no
+portal answers, the page says that dropping the file still works. Phones have
+no dialog yet, so the button leads to the website. In the browser the page
+has no session at Central: it shows the handle and the way to the website.
 
 ## The interface's own words
 
@@ -14150,6 +14226,7 @@ curl -s -XPOST localhost:28770/pointer   -d '{"x":509,"y":966,"press":true,"hold
 curl -s -XPOST localhost:28770/pointer   -d '{"release":true}'
 curl -s -XPOST localhost:28770/key       -d '{"name":"Space","shift":false}'
 curl -s -XPOST localhost:28770/scroll    -d '{"y":-6}'
+curl -s -XPOST localhost:28770/drop      -d '{"path":"/tmp/me.png"}'   # a file dropped on the window
 curl -s -XPOST localhost:28770/screenshot -d '{"path":"/tmp/table.png"}'
 curl -s -XPOST localhost:28770/timescale -d '{"speed":0.1}'
 curl -s -XPOST localhost:28770/pause     -d '{}'
