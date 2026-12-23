@@ -220,9 +220,10 @@ pub(super) fn a_key(
             window,
         });
     app.update();
-    app.world_mut()
-        .resource_mut::<ButtonInput<KeyCode>>()
-        .clear();
+    // Up again, or the same key pressed next would be one held down.
+    let mut held = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+    held.release(code);
+    held.clear();
 }
 
 /// The library search a tutor opened (beta.6 QA): its filter box held the
