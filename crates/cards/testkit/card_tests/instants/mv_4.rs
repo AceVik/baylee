@@ -62,6 +62,7 @@ mod repel;
 mod reverberation;
 mod reverent_mantra;
 mod rewind;
+mod sail_into_the_west;
 mod scour;
 mod settle_the_wreckage;
 mod sewers_of_estark;

@@ -26,6 +26,7 @@ mod crippling_fatigue;
 mod cruel_bargain;
 mod cruel_tutor;
 mod cry_of_the_carnarium;
+mod curse_of_the_werefox;
 mod death_s_duet;
 mod deconstruct;
 mod deep_reconnaissance;

@@ -164,6 +164,7 @@ mod subversion;
 mod sunken_hope;
 mod teferi_s_moat;
 mod tornado;
+mod urza_assembles_the_titans;
 mod where_ancients_tread;
 mod worms_of_the_earth;
 mod wrath_of_marit_lage;

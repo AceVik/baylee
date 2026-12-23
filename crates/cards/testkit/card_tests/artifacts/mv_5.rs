@@ -21,6 +21,7 @@ mod citanul_flute;
 mod coat_of_arms;
 mod dawnsire_sunstar_dreadnought;
 mod debris_field_crusher;
+mod doors_of_durin;
 mod dragon_arch;
 mod eldrazi_monument;
 mod farsight_mask;

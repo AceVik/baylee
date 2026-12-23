@@ -69,4 +69,5 @@ mod urborg_uprising;
 mod visions_of_glory;
 mod void;
 mod wave_of_reckoning;
+mod will_of_the_sultai;
 mod winds_of_rath;
