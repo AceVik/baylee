@@ -1272,7 +1272,14 @@ New cards keep arriving; this is the repeatable procedure, as run on
    probes. `--train new-tags` moves only operators the old model never had,
    so every other card keeps its embedding bit for bit; `--train encoder`
    moves the whole encoder with every unchanged root anchored to the old
-   model's value. A card stage leaves the trunk as it was, so it cannot move
+   model's value. For `new-tags`, `--face-batch-size N` limits the active
+   rule subtrees for each backward pass to those needed by N training
+   faces. The default 0 keeps the full catalog. Each step still accumulates
+   gradients from every training face before clipping once and updating
+   once. Numeric heads weight each batch by its share of faces with that
+   stat. Probe warm-up and measurement still use the full catalog. The
+   checkpoint records a positive batch size in `card_stage.face_batch_size`.
+   A card stage leaves the trunk as it was, so it cannot move
    play by itself; it is judged on the held-out probes, with play not worse,
    and its worth in play shows only through a fine-tune that starts from it.
 8. **Game fine-tune** with fresh memory and optimizer: `train5.py --init

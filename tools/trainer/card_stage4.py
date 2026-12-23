@@ -184,7 +184,42 @@ def restrict_to_new_tags(rules, reference_tags):
     return new
 
 
+def partial_loss(rules, probes, targets, rows, train_rows):
+    """One batch's contribution to the full training loss, including sparse stats."""
+    if targets.validation[rows].any():
+        raise ValueError("held-out card in gradient batch")
+    roots = targets.node[rows]
+    rules.clear()
+    try:
+        # encode_active takes (id, role) pairs. The probes need the raw
+        # embedding, before role gating, at the *current* compact index.
+        refs = torch.stack((roots, torch.zeros_like(roots)), dim=1)
+        table = rules.encode_active([refs])
+        indices = rules._remap[roots]
+        if (indices == 0).any():
+            raise ValueError("unmapped face root")
+        parts = probes.losses(table[indices], targets, rows)
+        loss = 0
+        for name, value in parts.items():
+            # The numeric heads average over faces with the stat present.
+            # A head absent from this batch is omitted by Probes.losses.
+            if name in targets.numbers:
+                present = targets.numbers[name][0]
+                scale = present[rows].sum() / present[train_rows].sum()
+            else:
+                scale = len(rows) / len(train_rows)
+            loss = loss + value * scale
+        if not torch.isfinite(loss):
+            raise FloatingPointError("nonfinite probe loss")
+        return loss
+    finally:
+        rules.clear()
+
+
 def run(args):
+    face_batch_size = getattr(args, "face_batch_size", 0)
+    if face_batch_size < 0 or (face_batch_size and args.train != "new-tags"):
+        raise ValueError("--face-batch-size must be nonnegative and is only supported for new-tags")
     if args.out.exists():
         raise ValueError("Output exists; keep previous stages immutable")
     torch.manual_seed(args.seed)
@@ -240,16 +275,22 @@ def run(args):
         optimizer = torch.optim.AdamW(parameters, lr=args.lr, weight_decay=0.0)
         for step in range(1, steps + 1):
             rules.train()
-            table = rules.encode_catalog() if phase == "joint" else start_table
-            parts = probes.losses(table[targets.node[train_rows]], targets, train_rows)
-            loss = sum(parts.values())
-            if with_anchor and len(anchor_ids):
-                loss = loss + args.anchor_weight * (table[anchor_ids] - anchor_values).square().mean()
-            if not torch.isfinite(loss):
-                raise FloatingPointError("non-finite card-stage loss")
             optimizer.zero_grad(set_to_none=True)
-            loss.backward()
-            nn.utils.clip_grad_norm_([p for group in optimizer.param_groups for p in group["params"]], 1.0)
+            if phase == "joint" and face_batch_size:
+                # Release each graph before building the next. All faces
+                # still contribute to one clipped, full training update.
+                for rows in train_rows.split(face_batch_size):
+                    partial_loss(rules, probes, targets, rows, train_rows).backward()
+            else:
+                table = rules.encode_catalog() if phase == "joint" else start_table
+                parts = probes.losses(table[targets.node[train_rows]], targets, train_rows)
+                loss = sum(parts.values())
+                if with_anchor and len(anchor_ids):
+                    loss = loss + args.anchor_weight * (table[anchor_ids] - anchor_values).square().mean()
+                if not torch.isfinite(loss):
+                    raise FloatingPointError("non-finite card-stage loss")
+                loss.backward()
+            nn.utils.clip_grad_norm_(parameters, 1.0, error_if_nonfinite=bool(face_batch_size))
             optimizer.step()
             if step % args.measure_every == 0 or step == steps:
                 measure(phase, step)
@@ -284,6 +325,8 @@ def run(args):
                    roots_moved=int(moved.sum()), metrics_before=before, metrics_after=after,
                    playing_strength="not evaluated; decide by paired eval4")
     payload = {**checkpoint, "state_dict": net.state_dict(), "card_stage": lineage}
+    if face_batch_size:
+        lineage["face_batch_size"] = face_batch_size
     if "card_stage" in checkpoint:
         lineage["previous_card_stage"] = checkpoint["card_stage"]
     metadata_path = args.model / "meta.json"
@@ -307,6 +350,9 @@ def main():
     ap.add_argument("--labels", type=Path, required=True, help="card_structure4 --labels of this catalog")
     ap.add_argument("--out", type=Path, required=True, help="New checkpoint directory")
     ap.add_argument("--train", choices=MODES, required=True)
+    ap.add_argument("--face-batch-size", type=int, default=0,
+                    help="For new-tags, accumulate joint gradients over this many faces at a time "
+                         "(0 encodes the full catalog)")
     ap.add_argument("--steps", type=int, default=1500)
     ap.add_argument("--probe-steps", type=int, default=1500)
     ap.add_argument("--lr", type=float, default=1e-3)

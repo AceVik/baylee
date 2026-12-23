@@ -7,42 +7,12 @@ import unittest
 
 import torch
 
-from card_stage4 import Probes, Targets, restrict_to_new_tags
+from card_stage4 import Probes, Targets, partial_loss, restrict_to_new_tags
 from export_onnx4 import load_export_checkpoint
 from model4.structure import RuleEncoder
 from refresh_structure4 import refresh_encoder
 from test_card_stage4 import forest_with_roots, labels_for
 from torch_io4 import file_digest
-
-
-def partial_loss(rules, probes, targets, rows, train_rows):
-    """One batch's contribution to the full training loss, including sparse stats."""
-    if targets.validation[rows].any():
-        raise ValueError("held-out card in gradient batch")
-    roots = targets.node[rows]
-    rules.clear()
-    try:
-        # encode_active takes (id, role) pairs. The probes need the raw
-        # embedding, before role gating, at the *current* compact index.
-        refs = torch.stack((roots, torch.zeros_like(roots)), dim=1)
-        table = rules.encode_active([refs])
-        indices = rules._remap[roots]
-        if (indices == 0).any():
-            raise ValueError("unmapped face root")
-        parts = probes.losses(table[indices], targets, rows)
-        loss = 0
-        for name, value in parts.items():
-            if name in targets.numbers:
-                present = targets.numbers[name][0]
-                scale = present[rows].sum() / present[train_rows].sum()
-            else:
-                scale = len(rows) / len(train_rows)
-            loss = loss + value * scale
-        if not torch.isfinite(loss):
-            raise FloatingPointError("nonfinite probe loss")
-        return loss
-    finally:
-        rules.clear()
 
 
 def partial_gradient(rules, probes, targets, rows, train_rows):
