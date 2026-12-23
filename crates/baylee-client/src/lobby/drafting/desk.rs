@@ -370,7 +370,7 @@ impl Desk {
         let id = |data: &DraftLobby| data.current.as_ref().map(|t| t.room.id.clone());
         let (before, after) = (id(&self.data), id(&data));
         if before != after {
-            self.vanished = before.filter(|_| after.is_none()).map(|_| {
+            self.vanished = before.as_ref().filter(|_| after.is_none()).map(|_| {
                 if self.dealt() {
                     Phrase::DraftGone
                 } else {
