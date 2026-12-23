@@ -8,6 +8,8 @@ use baylee_cards_dsl::{CounterKind, Modifier};
 use baylee_core::ids::{DamageSourceRef, EffectId, ObjectId};
 use std::collections::VecDeque;
 
+use super::destroyed_instead::{self, Replacements};
+
 #[derive(Clone, Debug)]
 pub(crate) struct DamageClearingAttempt {
     pub(crate) reference: DamageSourceRef,
@@ -15,6 +17,9 @@ pub(crate) struct DamageClearingAttempt {
     pub(crate) regeneratable: bool,
     pub(crate) by_effect: bool,
     pub(crate) departure: Option<BattlefieldDeparture>,
+    /// Other replacements to choose among, the next one asked about first.
+    /// Empty for the damage-clearing effect `effect`.
+    pub(crate) instead: Replacements,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -110,11 +115,102 @@ pub(super) fn replace_destroy(
                 regeneratable,
                 by_effect,
                 departure: departure.cloned(),
+                instead: Replacements::new(),
             });
     } else {
         clear(state, reference, effect);
     }
     true
+}
+
+/// Has the permanent's controller choose among `attempt.instead` and
+/// whatever else replaces its destruction.
+pub(super) fn choose_among(state: &mut GameState, attempt: DamageClearingAttempt) {
+    state
+        .damage_clearing_choices
+        .0
+        .get_or_insert_with(Box::default)
+        .entries
+        .push_back(attempt);
+}
+
+/// Whether anything but `instead` replaces the destruction: regeneration, a
+/// shield counter, a damage-clearing effect.
+pub(super) fn others(
+    state: &GameState,
+    id: ObjectId,
+    regeneratable: bool,
+    by_effect: bool,
+) -> bool {
+    state.object(id).is_some_and(|object| {
+        (by_effect && object.counters.get(CounterKind::Shield) > 0)
+            || (regeneratable && object.regeneration_shields > 0)
+            || (state.effects.may_change_player_or_sba_rules()
+                && state.effects.iter().any(|effect| {
+                    (effect.modifier == Modifier::NextDestructionClearsDamage
+                        || (regeneratable
+                            && effect.modifier == Modifier::RegenerateInsteadOfDestroy))
+                        && crate::effects::applies_to(state, effect, object)
+                }))
+    })
+}
+
+/// The next replacement of `attempt` to ask about; `None` once the attempt is
+/// settled, by the only one left or because the permanent is gone.
+fn next_instead(state: &mut GameState) -> Option<Pending> {
+    let attempt = state.damage_clearing_choices.pop()?;
+    let id = attempt.reference.object;
+    let player = state
+        .object(id)
+        .filter(|object| {
+            object.version == attempt.reference.version
+                && object.zone == crate::zone::Zone::Battlefield
+                && !object
+                    .characteristics()
+                    .keywords
+                    .contains(baylee_cards_dsl::KeywordSet::INDESTRUCTIBLE)
+        })
+        .map(|object| object.controller)?;
+    let next = *attempt.instead.first()?;
+    let choice =
+        attempt.instead.len() > 1 || others(state, id, attempt.regeneratable, attempt.by_effect);
+    if !choice || state.has_left(player) {
+        destroyed_instead::apply(state, id, next);
+        return None;
+    }
+    let question = destroyed_instead::question(state, player, id, next);
+    state
+        .damage_clearing_choices
+        .0
+        .get_or_insert_with(Box::default)
+        .entries
+        .push_front(attempt);
+    Some(question)
+}
+
+fn answer_instead(state: &mut GameState, mut attempt: DamageClearingAttempt, use_it: bool) {
+    let id = attempt.reference.object;
+    let next = attempt.instead.remove(0);
+    if use_it {
+        destroyed_instead::apply(state, id, next);
+    } else if attempt.instead.is_empty() {
+        super::destroy_with_replacements(
+            state,
+            id,
+            attempt.regeneratable,
+            attempt.departure,
+            attempt.by_effect,
+            super::Asks::NotInstead,
+            None,
+        );
+    } else {
+        state
+            .damage_clearing_choices
+            .0
+            .get_or_insert_with(Box::default)
+            .entries
+            .push_front(attempt);
+    }
 }
 
 pub(crate) fn damage_clearing_choice(state: &mut GameState) -> Option<Pending> {
@@ -130,7 +226,14 @@ pub(crate) fn damage_clearing_choice(state: &mut GameState) -> Option<Pending> {
         });
         let attempt = queue.entries.front().expect("nonempty queue");
         let (reference, effect) = (attempt.reference, attempt.effect);
+        let among_others = !attempt.instead.is_empty();
         state.damage_clearing_choices.0 = Some(queue);
+        if among_others {
+            if let Some(question) = next_instead(state) {
+                return Some(question);
+            }
+            continue;
+        }
         if applies(state, reference, effect)
             && let Some(object) = state.object(reference.object)
             && !state.has_left(object.controller)
@@ -168,6 +271,10 @@ pub(crate) fn answer_damage_clearing_choice(state: &mut GameState, use_clear: bo
         .object(attempt.reference.object)
         .is_none_or(|object| object.version != attempt.reference.version)
     {
+        return;
+    }
+    if !attempt.instead.is_empty() {
+        answer_instead(state, attempt, use_clear);
         return;
     }
     if use_clear && applies(state, attempt.reference, attempt.effect) {

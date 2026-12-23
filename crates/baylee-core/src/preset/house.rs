@@ -279,6 +279,11 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   "Sacrifice this" is only ever the permanent the ability came from
 ///   (CR 400.7), and asks nothing. Before, the card that came back was
 ///   offered for sacrifice too.
+///   What is destroyed at once, by state-based actions or as several targets
+///   of one instruction, is judged as it was before any of it went (CR 608.2f,
+///   704.3), and a permanent's controller chooses among several replacements
+///   of its destruction, umbra armor among them (CR 616.1). Before, the
+///   targets went one by one and the order of the replacements was fixed.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.

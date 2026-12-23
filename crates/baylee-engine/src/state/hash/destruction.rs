@@ -18,6 +18,10 @@ pub(super) fn hash_choices(h: &mut Hasher, choices: &crate::sba::DamageClearingC
                 hash_death(h, death);
             }
         }
+        if !attempt.instead.is_empty() {
+            749_u16.hash(h);
+            attempt.instead.hash(h);
+        }
     }
 }
 

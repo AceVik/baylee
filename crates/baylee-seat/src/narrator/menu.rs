@@ -1564,7 +1564,10 @@ fn yes_no_words(
         YesNoPrompt::UseRegenerationShield { .. } => regeneration_words(),
         YesNoPrompt::UseShieldCounter { permanent } => shield_counter_words(table, *permanent),
         YesNoPrompt::UseDamageClearingReplacement { permanent } => {
-            damage_clearing_words(table, *permanent)
+            match source.and_then(|source| baylee_cards::by_index(source.card)) {
+                Some(card) => replacement_words(table, *permanent, card.faces[0].name),
+                None => damage_clearing_words(table, *permanent),
+            }
         }
         YesNoPrompt::ApplyAdditionalCountersNext {
             permanent,
@@ -1962,6 +1965,22 @@ fn pact_words(table: &Table<'_>, cost: &baylee_core::mana::ManaCost) -> (String,
         format!("Pay {cost} for the pact? If you don't, you lose the game."),
         format!("pay {cost}"),
         "don't pay, and lose the game".into(),
+    )
+}
+
+/// Which of several replacements of one destruction (CR 616.1).
+fn replacement_words(
+    table: &Table<'_>,
+    permanent: ObjectId,
+    card: &str,
+) -> (String, String, String) {
+    (
+        format!(
+            "{} would be destroyed: do what {card} says instead?",
+            table.named(permanent)
+        ),
+        format!("do what {card} says instead of destroying it"),
+        "use another applicable destruction replacement".into(),
     )
 }
 

@@ -1,10 +1,28 @@
-//! A question whose words the engine's prompt does not carry, read off what it
-//! asks about: what a creature that enters attacking attacks. The prompt
-//! itself stays as it is: a new one would move the frozen protocol.
+//! Two questions whose words the engine's prompt does not carry, read off what
+//! it asks about: the card that would replace a destruction, and what a
+//! creature that enters attacking attacks. The prompts themselves stay as they
+//! are: a new one would move the frozen protocol.
 
 use baylee_core::types::TypeSet;
-use baylee_engine::choice::{ChoicePrompt, Pending};
+use baylee_engine::choice::{ChoicePrompt, Pending, YesNoPrompt};
 use baylee_view::{Phase, PlayerView};
+
+/// The card that does something instead of the destruction this question is
+/// about (CR 616.1): umbra armor's Aura, a Dr. McCoy. `None` for the effect
+/// that only removes the damage, which names nothing.
+#[must_use]
+pub fn replaces_destruction(pending: &Pending) -> Option<&'static str> {
+    let Pending::YesNo {
+        prompt: YesNoPrompt::UseDamageClearingReplacement { .. },
+        source: Some(source),
+        ..
+    } = pending
+    else {
+        return None;
+    };
+    let def = baylee_cards::by_index(source.card)?;
+    def.faces.first().map(|face| face.name)
+}
 
 /// Whether this asks which planeswalker or battle a creature that enters
 /// attacking attacks, where none means the player (CR 508.4): during combat,
@@ -42,13 +60,37 @@ mod tests {
     use super::*;
     use crate::test_support::{ViewBuilder, token};
     use crate::{Interaction, Lang, Turn};
-    use baylee_core::ids::PlayerId;
+    use baylee_core::ids::{AbilityRef, PlayerId};
 
     fn line(pending: Pending, view: &PlayerView) -> String {
         let interaction = Interaction::new(pending, view.seat);
         interaction
             .prompt_in(view)
             .headline(Lang::En, Turn::Mine, None, false)
+    }
+
+    /// The card is named where the engine names one; without a source it is
+    /// the effect that only removes the damage.
+    #[test]
+    fn a_replaced_destruction_names_the_card() {
+        let view = ViewBuilder::new(2).build();
+        let card = baylee_cards::by_index(baylee_core::ids::CardIndex::new(1)).expect("a card");
+        let ask = |source| Pending::YesNo {
+            player: PlayerId::new(0),
+            prompt: YesNoPrompt::UseDamageClearingReplacement {
+                permanent: token(1, 0, "Bear", 2, 2).id,
+            },
+            source,
+        };
+        let named = line(
+            ask(Some(AbilityRef::new(
+                baylee_core::ids::CardIndex::new(1),
+                AbilityRef::SYNTHETIC,
+            ))),
+            &view,
+        );
+        assert!(named.contains(card.faces[0].name), "{named}");
+        assert!(line(ask(None), &view).contains("all marked damage"));
     }
 
     /// Only the choice among an opponent's planeswalkers and battles in

@@ -60,6 +60,7 @@ CommanderInsteadOfLibrary = Dein Commander käme in die Bibliothek. Stattdessen 
 UseRegenerationShield = Einen Regenerationsschild verbrauchen? „Nein“ nutzt die eigene Regeneration des Permanents und bewahrt den Schild.
 UseShieldCounter = Eine Schildmarke statt Regeneration einsetzen?
 UseDamageClearingReplacement = Zerstörung ersetzen und stattdessen allen markierten Schaden entfernen? „Nein“ nutzt einen anderen anwendbaren Ersatzeffekt.
+ReplaceDestructionBy = Zerstörung durch das ersetzen, was { $card } stattdessen tut? „Nein“ nutzt einen anderen anwendbaren Ersatzeffekt.
 AttackInstead = Was greift sie an? Wähle eins davon oder keins, dann greift sie den Spieler an.
 ApplyAdditionalCountersNext =
     Als Nächstes { $count } { $count ->

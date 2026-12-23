@@ -430,6 +430,12 @@ A cost that puts a counter on what can't have one cannot be paid (CR 118.3);
 below it the cost was paid with nothing. "Sacrifice this" is only the permanent
 the ability came from (CR 400.7) and no question; below it one `ChooseCards`
 offered it, and the card that had left and come back as well.
+Several targets of one instruction are destroyed at once (CR 608.2f), and
+several replacements of one destruction, umbra armor among them, are chosen
+among by the permanent's controller (CR 616.1): one
+`YesNoPrompt::UseDamageClearingReplacement` each, whose `source` names the card
+that would do it (no source: the effect that only removes the damage). Below it
+the targets went one by one and the order was fixed.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,

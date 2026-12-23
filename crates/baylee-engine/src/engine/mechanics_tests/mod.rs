@@ -90,6 +90,7 @@ mod promo_w3w4_defects;
 mod provoke;
 mod put_into_graveyard;
 mod regeneration_prohibitions;
+mod replacement_choices;
 mod replacements_and_prevention;
 mod runtime_fixes_w1w2;
 mod sacrifice_this;

@@ -5098,4 +5098,5 @@ PlaneDice
 PlaneDestroy
 PlaneGrant
 PlaneSafe
+ReplaceDestructionBy
 AttackInstead
