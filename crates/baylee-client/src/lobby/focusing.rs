@@ -63,8 +63,7 @@ pub(super) fn keys_press(
     mut clicks: MessageReader<PointerClick>,
     parents: Query<&ChildOf>,
     presses: Query<&Press>,
-    primaries: Query<&Primary>,
-    spaces: Query<&OnSpace>,
+    primaries: Query<(Option<&Primary>, Option<&OnSpace>)>,
     disabled: Query<(), With<crate::shellkit::controls::Disabled>>,
     focus: Res<InputFocus>,
     stops: Query<&Stop>,
@@ -101,13 +100,11 @@ pub(super) fn keys_press(
             if enter && radio(&a.stop, presses.get(a.entity).ok()) {
                 return Some(Press::Play(super::play::PlayPress::Open));
             }
-            if !enter && let Ok(space) = spaces.get(a.entity) {
-                return Some(space.0);
-            }
-            primaries
-                .get(a.entity)
+            let (primary, space) = primaries.get(a.entity).unwrap_or_default();
+            space
+                .filter(|_| !enter)
                 .map(|p| p.0)
-                .ok()
+                .or_else(|| primary.map(|p| p.0))
                 .or_else(|| presses.get(a.entity).ok().copied())
         })
         .collect();

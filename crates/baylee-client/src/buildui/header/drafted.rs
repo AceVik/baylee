@@ -10,7 +10,7 @@ use crate::lobby::drafting::{self, Action, Ask};
 const LEAST: usize = 40;
 
 /// How far the deck is, the time left, the suggestion and Ready.
-pub(super) fn controls(commands: &mut Commands, env: &Env) -> Vec<Entity> {
+pub(super) fn ways(commands: &mut Commands, env: &Env) -> Vec<Entity> {
     let kit = env.kit;
     let deck = env.deck();
     let lang = env.lang();

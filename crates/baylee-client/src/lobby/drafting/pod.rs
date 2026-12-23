@@ -49,12 +49,13 @@ pub(super) fn draw(c: &mut Commands, panel: Entity, page: Page, table: &DraftTab
     } else {
         2
     };
-    let seats = column(c, panel, kit.m.gap);
-    c.entity(seats).entry::<Node>().and_modify(|mut n| {
+    let air = kit.m.gap;
+    let seats = column(c, panel, air);
+    c.entity(seats).entry::<Node>().and_modify(move |mut n| {
         n.width = percent(100);
         n.max_width = px_fixed(960.);
         n.align_self = AlignSelf::Center;
-        n.margin = UiRect::vertical(px_fixed(kit.m.gap));
+        n.margin = UiRect::vertical(px_fixed(air));
     });
     let all: Vec<usize> = (0..table.room.seats).collect();
     for line in all.chunks(wide) {

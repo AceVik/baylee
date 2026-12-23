@@ -354,7 +354,7 @@ fn line(c: &mut Commands, grid: Entity, page: Page, cells: &Cells) {
         ))
         .id();
     c.entity(grid).add_child(line);
-    let mut cell = |c: &mut Commands, text: &str, width: Option<f32>, right: bool, ink| {
+    let cell = |c: &mut Commands, text: &str, width: Option<f32>, right: bool, ink: Color| {
         let held = c
             .spawn((
                 Node {

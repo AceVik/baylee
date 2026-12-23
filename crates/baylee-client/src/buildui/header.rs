@@ -320,7 +320,7 @@ pub(super) fn draw(commands: &mut Commands, holder: Entity, env: &Env) {
         kids.push(controls::label(commands, kit, &status, m.small, color));
     }
     if deck.drafted() {
-        kids.extend(drafted::controls(commands, env));
+        kids.extend(drafted::ways(commands, env));
     } else {
         kids.push(save_button(commands, env));
     }

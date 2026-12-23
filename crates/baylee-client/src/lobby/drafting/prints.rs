@@ -240,6 +240,7 @@ fn pin(
 fn slide(
     time: Res<Time>,
     prefs: Option<Res<crate::prefs::Prefs>>,
+    ui: Option<Res<UiScale>>,
     mut drags: MessageReader<PointerDrag>,
     mut ends: MessageReader<PointerDragEnd>,
     mut wheels: MessageReader<PointerScroll>,
@@ -267,7 +268,7 @@ fn slide(
     let mut x = at.x;
     let mut rest = false;
     for drag in drags.read().filter(|drag| inside(drag.entity)) {
-        x -= drag.delta.x;
+        x -= drag.delta.x / ui.as_deref().map_or(1., |ui| ui.0);
         *target = None;
     }
     for _ in ends.read().filter(|end| inside(end.entity)) {

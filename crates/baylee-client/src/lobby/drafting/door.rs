@@ -416,10 +416,7 @@ fn tile(c: &mut Commands, parent: Entity, page: Page, at: usize, set: Option<&Dr
     c.entity(parent).add_child(face);
     let letters = set.map_or("∞", |set| set.code.as_str());
     let round = disc(c, face, page, 40., letters, false, false);
-    c.entity(round)
-        .entry::<Node>()
-        .and_modify(|mut n| n.overflow = Overflow::visible());
-    letters_fit(c, face, page, round, letters);
+    letters_fit(c, page, round, letters);
     let text = column(c, face, 2.);
     c.entity(text).entry::<Node>().and_modify(|mut n| {
         n.flex_grow = 1.;
@@ -465,7 +462,7 @@ fn tile(c: &mut Commands, parent: Entity, page: Page, at: usize, set: Option<&Dr
 }
 
 /// Sets the code's letters so that five of them fit the round as three do.
-fn letters_fit(c: &mut Commands, _face: Entity, page: Page, round: Entity, letters: &str) {
+fn letters_fit(c: &mut Commands, page: Page, round: Entity, letters: &str) {
     let size = match letters.chars().count() {
         0..=3 => 14.,
         4 => 12.,
@@ -853,7 +850,7 @@ fn pods(c: &mut Commands, parent: Entity, page: Page) {
                 overflow: Overflow::scroll_y(),
                 ..default()
             },
-            crate::shellkit::scroll::WheelScrolls,
+            baylee_client_kit::scroll::WheelScrolls,
         ))
         .id();
     c.entity(parent).add_child(list);
