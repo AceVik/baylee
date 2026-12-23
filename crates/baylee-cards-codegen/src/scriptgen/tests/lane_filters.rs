@@ -20,8 +20,8 @@ fn each_new_filter_word_and_its_opposite() {
         ("!IsRenowned", "Filter::Not(&Filter::Renowned)"),
         ("Transformed", "Filter::Transformed"),
         ("nonTransformed", "Filter::Not(&Filter::Transformed)"),
-        ("cmcEven", "Filter::EvenManaValue"),
-        ("cmcOdd", "Filter::Not(&Filter::EvenManaValue)"),
+        ("cmcEven", "Filter::ManaValueParity { odd: false }"),
+        ("cmcOdd", "Filter::ManaValueParity { odd: true }"),
     ] {
         let text = written(&format!(
             "Name:Sweep\nManaCost:B B\nTypes:Sorcery\nA:SP$ DestroyAll | ValidCards$ Creature.{word}"

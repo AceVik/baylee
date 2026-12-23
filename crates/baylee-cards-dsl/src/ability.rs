@@ -979,12 +979,6 @@ pub enum Condition {
     /// battlefield attacking was never declared (CR 508.4) and does not
     /// count.
     YouWereAttackedThisCombat,
-    /// "If you've scried this turn" (CR 701.22): completed at least one scry,
-    /// an empty library included (CR 701.22d); "scry 0" is none (CR 701.22b).
-    ScriedThisTurn,
-    /// "If you've surveilled this turn" (CR 701.25), as
-    /// [`Self::ScriedThisTurn`].
-    SurveilledThisTurn,
 }
 
 /// Trigger conditions for triggered abilities.

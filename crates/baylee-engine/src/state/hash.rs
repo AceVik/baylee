@@ -1046,13 +1046,6 @@ impl GameState {
                 h.u8(seat.get());
             }
         }
-        if self.per_turn.scried_seats.tracked && !self.per_turn.scried_seats.items.is_empty() {
-            h.u16(783);
-            h.usize(self.per_turn.scried_seats.items.len());
-            for &seat in &self.per_turn.scried_seats.items {
-                h.u8(seat.get());
-            }
-        }
         if self.per_turn.surveilled_cards.tracked
             && !self.per_turn.surveilled_cards.items.is_empty()
         {
@@ -4247,10 +4240,6 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
             h.u8(255);
             h.u16(623);
         }
-        F::EvenManaValue => {
-            h.u8(255);
-            h.u16(624);
-        }
         F::CastUsingTeamwork => {
             h.u8(255);
             h.u16(625);
@@ -4276,6 +4265,7 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
         F::SharesNameWithPermanent(inner) => {
             h.u8(255);
             h.u16(741);
+            filter_hash(h, inner);
         }
         // Lane "triggers2".
         F::AttackingDefender(what) => {

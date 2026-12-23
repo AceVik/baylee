@@ -2726,7 +2726,7 @@ impl Tx<'_> {
             );
         }
         self.wave16a_trigger_svar_condition(&raw, cmp)
-            .or_else(|| self.lane_effects_looked_ahead_condition(&raw, cmp))
+            .or_else(|| self.lane_triggers2_history_condition(&raw, cmp))
     }
 
     /// Unified `CheckSVar$` + `SVarCompare$` entry point across activated,

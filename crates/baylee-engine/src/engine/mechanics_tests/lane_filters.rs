@@ -124,6 +124,8 @@ fn turner() -> &'static CardDef {
         fuse: false,
         coverage: Coverage::Implemented,
         abilities: &[],
+        copies: baylee_cards_dsl::CopyLimit::Format,
+        deck_rules: &[],
     }))
 }
 
@@ -422,10 +424,16 @@ fn an_even_mana_value_counts_zero_and_the_chosen_x() {
     let taunt = the(&engine, ZoneLocation::Battlefield, TAUNT);
     let bear = the(&engine, ZoneLocation::Battlefield, BEAR);
     let spell = the(&engine, ZoneLocation::Hand(me()), X_SPELL);
-    assert!(is(&engine, &Filter::EvenManaValue, taunt), "zero");
-    assert!(!is(&engine, &Filter::EvenManaValue, bear), "three");
     assert!(
-        !is(&engine, &Filter::EvenManaValue, spell),
+        is(&engine, &Filter::ManaValueParity { odd: false }, taunt),
+        "zero"
+    );
+    assert!(
+        !is(&engine, &Filter::ManaValueParity { odd: false }, bear),
+        "three"
+    );
+    assert!(
+        !is(&engine, &Filter::ManaValueParity { odd: false }, spell),
         "one in the hand"
     );
     let state = engine.dev_state_mut(me()).expect("dev commands");
@@ -435,7 +443,10 @@ fn an_even_mana_value_counts_zero_and_the_chosen_x() {
     state.object_mut(moved).expect("the spell").x_value = 3;
     state.invalidate_projections();
     state.refresh_characteristics();
-    assert!(is(&engine, &Filter::EvenManaValue, moved), "X is three");
+    assert!(
+        is(&engine, &Filter::ManaValueParity { odd: false }, moved),
+        "X is three"
+    );
 }
 
 /// CR 702.179f: no speed is zero, and it is your own.

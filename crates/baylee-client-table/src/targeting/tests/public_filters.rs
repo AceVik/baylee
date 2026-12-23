@@ -874,8 +874,14 @@ fn parity_and_suspension_are_read_and_unmarked_states_stay_unknown() {
     let view = ViewBuilder::new(2)
         .with_battlefield(0, vec![even.clone(), odd.clone()])
         .build();
-    assert_eq!(matches(&view, &even, &Filter::EvenManaValue), Some(true));
-    assert_eq!(matches(&view, &odd, &Filter::EvenManaValue), Some(false));
+    assert_eq!(
+        matches(&view, &even, &Filter::ManaValueParity { odd: false }),
+        Some(true)
+    );
+    assert_eq!(
+        matches(&view, &odd, &Filter::ManaValueParity { odd: false }),
+        Some(false)
+    );
     assert_eq!(matches(&view, &even, &Filter::Suspended), Some(false));
     assert_eq!(matches(&view, &odd, &Filter::Suspended), Some(true));
     for filter in [

@@ -770,7 +770,7 @@ fn matches_at(
                 .iter()
                 .filter(|other| !other.name.is_empty() && other.name == object.name)
             {
-                match matches_at(view, other, inner, depth + 1) {
+                match matches_at(view, other, inner, walk.deeper()) {
                     Some(true) => return Some(true),
                     Some(false) => {}
                     None => unknown = true,
@@ -904,7 +904,6 @@ fn matches_at(
         Filter::CmcAtMost(n) => object.mana_value <= *n,
         Filter::ManaValueParity { odd } => (object.mana_value % 2 == 1) == *odd,
         Filter::CmcAtLeast(n) => object.mana_value >= *n,
-        Filter::EvenManaValue => object.mana_value.is_multiple_of(2),
         // The view marks a suspended card in exile (CR 702.62b).
         Filter::Suspended => object.suspended,
         Filter::ManaCostIs(cost) => object.card.is_none_or(|card| {
@@ -1131,11 +1130,11 @@ fn matches_at(
             object.toughness.is_some_and(|t| i32::from(t) == target)
         }
         Filter::ToughnessAtMostAmount(amt) => {
-            let max = eval_amount_at(view, amt, depth + 1)?;
+            let max = eval_amount_at(view, amt, walk.deeper())?;
             object.toughness.is_some_and(|t| i32::from(t) <= max)
         }
         Filter::ToughnessAtLeastAmount(amt) => {
-            let min = eval_amount_at(view, amt, depth + 1)?;
+            let min = eval_amount_at(view, amt, walk.deeper())?;
             object.toughness.is_some_and(|t| i32::from(t) >= min)
         }
         Filter::ControlledBy(rel) => player_rel_matches(view, object.controller, *rel)?,

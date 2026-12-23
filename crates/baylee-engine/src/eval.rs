@@ -968,7 +968,6 @@ pub(crate) fn matches_projected_with_choices(
         }
         Filter::Suspended => state.is_suspended(obj),
         Filter::Transformed => state.is_transformed_permanent(obj),
-        Filter::EvenManaValue => chars.mana_value().is_multiple_of(2),
         Filter::BlockedThisTurn => state
             .per_turn
             .blocks

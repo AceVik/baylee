@@ -496,8 +496,6 @@ pub struct PerTurn {
     /// Seats that have already surveilled one or more cards this turn
     /// (`Trigger::Surveilled { first_this_turn: true, .. }`).
     pub surveilled_seats: PerTurnTracked<PlayerId>,
-    /// Seats that have scried this turn (`Condition::ScriedThisTurn`).
-    pub scried_seats: PerTurnTracked<PlayerId>,
     /// Per-player count of cards foretold via the foretell special action this
     /// turn (`Modifier::ForetellActionCostsLess { first_each_turn_only: true, .. }`).
     pub cards_foretold: PerTurnTracked<(PlayerId, u32)>,
@@ -1122,7 +1120,6 @@ impl PerTurn {
             track_base_pt: PerTurnTrackedFlag::default(),
             surveilled_cards: PerTurnTracked::default(),
             surveilled_seats: PerTurnTracked::default(),
-            scried_seats: PerTurnTracked::default(),
             cards_foretold: PerTurnTracked::default(),
             discard_history: PerTurnTracked::default(),
             extra_draw_occurred: PerTurnExtraDraws::default(),
@@ -1310,7 +1307,6 @@ impl PerTurn {
         self.cast_spells_this_turn.items.clear();
         self.surveilled_cards.items.clear();
         self.surveilled_seats.items.clear();
-        self.scried_seats.items.clear();
         self.cards_foretold.items.clear();
         self.discard_history.items.clear();
         self.extra_draw_occurred.seats.clear();
@@ -1410,7 +1406,6 @@ impl PerTurn {
             track_base_pt: _,
             surveilled_cards: _,
             surveilled_seats: _,
-            scried_seats: _,
             cards_foretold: _,
             discard_history: _,
             extra_draw_occurred: _,
