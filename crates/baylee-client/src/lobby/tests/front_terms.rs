@@ -1097,6 +1097,7 @@ fn toast_layout_app(w: u16, h: u16) -> (App, UiFonts) {
         .insert_resource(InputClass::Pointer)
         .insert_resource(crate::settings::ClientSettings::default())
         .init_resource::<Notices>()
+        .init_resource::<crate::notices::bubble::Bubble>()
         .add_systems(Update, (gather, draw, stand_over_the_update_card).chain())
         .add_systems(
             PostUpdate,
