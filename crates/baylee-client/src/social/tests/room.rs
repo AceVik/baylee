@@ -27,6 +27,8 @@ fn in_the_room(height: f32) -> Rig {
     let world = rig.app.world_mut();
     let mut window = world.query::<&mut Window>().single_mut(world).unwrap();
     window.resolution.set(1280.0, height);
+    // A page is scaled down to fit a small window, as on a phone.
+    world.insert_resource(UiScale((height / 720.0).min(1.0)));
     take_a_seat(&mut rig, Some(FIRST), false);
     page(&mut rig);
     rig
@@ -152,7 +154,7 @@ fn it_goes_with_the_page_and_comes_back_as_it_was_left() {
 }
 
 #[test]
-fn a_low_window_starts_with_its_head_alone() {
+fn a_low_window_starts_with_its_head_alone_however_small_the_page_is_drawn() {
     let mut rig = in_the_room(390.0);
     assert_eq!(folded(&rig), Some(true));
     assert!(!ui(&rig).shown());

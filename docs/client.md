@@ -12390,11 +12390,12 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   over it, because the page is drawn anew and the window is not. Beside the
   rules it takes all the height that is left and never less than five lines;
   seats and warnings, and the rules beside them, then scroll by themselves
-  (`List::Table`, `List::RoomRules`). On a phone, and in a window lower than
-  600, it starts folded to its head beneath the seats, with the count of what
-  is unread; a press opens it. How the player left it holds for that room. It
-  takes no key by itself: a press into its field, `Enter` or the header's chat
-  button does. While one of the lobby's sheets is up it has no keys, and what
+  (`List::Table`, `List::RoomRules`). In a window lower than 600, as on a
+  phone held sideways, and in the shell's phone layout it starts folded to its
+  head beneath the seats, with the count of what is unread; a press opens it.
+  How the player left it holds for that room. It takes no key by itself: a
+  press into its field, `Enter` or the header's chat button does, and only
+  then the first explanation of the encryption comes up. While one of the lobby's sheets is up it has no keys, and what
   is said behind it stays unread. On another page it is not there. The game
   goes on with the same conversation. A room on this device has no chat, and
   its place stays free.

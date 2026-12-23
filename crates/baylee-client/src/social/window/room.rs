@@ -15,8 +15,9 @@ use bevy::ui::UiGlobalTransform;
 /// What the least height has room for: the head, the line about who can read
 /// it, five lines of chat and the field.
 const LEAST: f32 = 224.0;
-/// A window lower than this has no room for the chat beside its seats: there
-/// it starts folded, as on a phone.
+/// A window lower than this has no room for the chat beside its seats, however
+/// far the page is scaled down for it: there it starts folded, as on a phone
+/// held sideways.
 const LOW: f32 = 600.0;
 
 /// The empty place in the room's page.
@@ -100,7 +101,6 @@ pub(super) fn stand(
     slots: Query<(&ComputedNode, &UiGlobalTransform), With<RoomSlot>>,
     sheets: Option<Res<crate::shellkit::keys::ShellStack>>,
     windows: Query<&Window>,
-    scale: Option<Res<UiScale>>,
     mut left: Local<Option<RoomChat>>,
 ) {
     let (Some(mut lobby), Some(shell)) = (lobby, shell) else {
@@ -112,9 +112,7 @@ pub(super) fn stand(
         .filter(|_| waiting && lobby.can_use_contacts())
         .and_then(|machine| room_of(machine.table(), lobby.lobby.offline()));
     let same = left.as_ref().map(|l| l.game.as_str()) == game;
-    let window_h = windows.iter().next().map_or(720.0, |w| {
-        crate::hud::scale::desktop_space(w, scale.as_deref()).y
-    });
+    let window_h = windows.iter().next().map_or(720.0, Window::height);
     if !same {
         *left = game.map(|game| RoomChat::at(game, shell.0, window_h));
     } else if let Some(left) = left.as_mut()
