@@ -1244,3 +1244,16 @@ pub static VAMPIRE_1_1_BLACK_LIFELINK_OF_SORIN: TokenDef = TokenDef {
     scryfall_id: "0d6abdaa-7be5-48a1-acc9-b3cba4c10619", // TDKA 2
     ..TokenDef::DEFAULT
 };
+
+/// Kaldra, a legendary 4/4 colorless Avatar (Helm of Kaldra). No token card of it
+/// has been printed.
+pub static KALDRA_LEGENDARY_4_4: TokenDef = TokenDef {
+    name: "Kaldra",
+    colors: ColorSet::EMPTY,
+    types: TypeSet::CREATURE,
+    supertypes: baylee_core::types::SupertypeSet::LEGENDARY,
+    subtypes: &[creature::AVATAR],
+    power: Some(4),
+    toughness: Some(4),
+    ..TokenDef::DEFAULT
+};
