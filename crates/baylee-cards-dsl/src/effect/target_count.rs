@@ -10,7 +10,7 @@
 
 use super::{
     Amount, DivisionAmount, Effect, PlayerRel, TargetChooser, TargetConstraint, TargetReq,
-    TargetSpec, ZoneSel,
+    TargetSpec, TriggerRemember, ZoneSel,
 };
 use crate::{AbilityDef, Condition};
 
@@ -147,10 +147,20 @@ impl Effect {
         match self {
             Self::DealDamageDivided {
                 amount: DivisionAmount::Counted(total),
+            }
+            | Self::PreventDamageDivided {
+                amount: DivisionAmount::Counted(total),
             } => test(total),
-            Self::ReflexiveTrigger { targets, .. }
-            | Self::RegisterDelayedTrigger { targets, .. }
-            | Self::WheneverCombatEventThisTurn { targets, .. } => {
+            Self::ReflexiveTrigger {
+                targets, remember, ..
+            }
+            | Self::RegisterDelayedTrigger {
+                targets, remember, ..
+            } => {
+                targets.is_some_and(|req| req.counts_by(&test))
+                    || matches!(remember, TriggerRemember::Counting(amount) if test(amount))
+            }
+            Self::WheneverCombatEventThisTurn { targets, .. } => {
                 targets.is_some_and(|req| req.counts_by(test))
             }
             _ => false,

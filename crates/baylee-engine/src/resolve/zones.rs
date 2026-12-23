@@ -127,6 +127,7 @@ pub(super) fn spec_object(
         | TargetSpec::AnyPlayer
         | TargetSpec::AnyOpponent
         | TargetSpec::PlayerWhoAttackedThisTurn
+        | TargetSpec::ActiveOpponent
         | TargetSpec::OpponentWithMoreThanActivePlayer(_)
         | TargetSpec::OpponentWithMoreThanPlayer(..)
         | TargetSpec::AnyTarget => res.targets.first().copied(),

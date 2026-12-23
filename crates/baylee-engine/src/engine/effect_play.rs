@@ -2,6 +2,7 @@
 
 use super::{CardLookup, Engine, EngineError, ObjectId, PlayerId};
 use crate::resolve::{AwaitingOp, Flow, Resolution};
+use baylee_cards_dsl::PlayCostMode;
 
 /// A nested cast has not finished the spell or ability that instructed it.
 #[derive(Clone, Debug)]
@@ -597,6 +598,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 crate::resolve::play_cards::played(&mut parent.resolution, attempt.target.object);
                 if let Some(rem) = offer.remaining_plays.as_mut() {
                     *rem = rem.saturating_sub(1);
+                }
+                if let PlayCostMode::WithoutPayingWithinTotal(left) = &mut offer.cost {
+                    // The mana value of the spell as it was cast (CR 202.3).
+                    let taken = [attempt.target, attempt.original]
+                        .iter()
+                        .find_map(|spell| self.state.object(spell.object))
+                        .map_or(0, |spell| spell.characteristics().mana_value());
+                    *left = left.saturating_sub(u8::try_from(taken).unwrap_or(u8::MAX));
                 }
             }
         }

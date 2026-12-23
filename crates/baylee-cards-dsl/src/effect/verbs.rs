@@ -1340,6 +1340,7 @@ impl Effect {
             | Effect::MoveTargetAuraToAnother { .. }
             | Effect::ExchangeLifeTotals { .. }
             | Effect::TargetPlayersExchangeLifeTotals
+            | Effect::PreventDamageDivided { .. }
             | Effect::GainControlAll { .. }
             | Effect::DestroyAurasOnTargets
             | Effect::ReturnPerBlockedDeath { .. }
@@ -1563,6 +1564,7 @@ impl Effect {
             | Effect::WishFromOutside { .. }
             | Effect::LinkRemembered
             | Effect::HoldRemembered(_)
+            | Effect::HoldRememberedWhereFound
             | Effect::RevealTwoFromOutside { .. }
             | Effect::NameOf { .. }
             | Effect::ExileNamed { .. }

@@ -1647,3 +1647,84 @@ fn any_number_of_cards_for_nothing_is_every_card() {
         assert_eq!(objects, cards, "{prompt:?}");
     }
 }
+
+/// "Exile a nonland card from their hand or the chosen creature": the best an
+/// opponent has of both, a permanent before the same card still in hand; and
+/// nothing where the only thing offered is this side's own.
+#[test]
+fn a_choice_over_a_hand_and_a_target_takes_the_opponents_best() {
+    use baylee_cards_dsl::{Amount, ChooseMove, ChooseZone, Effect, Filter, PlayerRel};
+    const THEM: PlayerId = PlayerId::new(1);
+    static ASKS: &[Effect] = &[Effect::IfCondition {
+        condition: baylee_cards_dsl::Condition::SourceInZone(
+            baylee_cards_dsl::ZoneRef::Battlefield,
+        ),
+        then: &[Effect::CaptureAffected {
+            first: &[Effect::ChooseCard {
+                chooser: PlayerRel::You,
+                zone: ChooseZone::HandOrTargets(PlayerRel::Chosen),
+                filter: &Filter::NONLAND,
+                min: 0,
+                max: Amount::Fixed(1),
+                movement: ChooseMove::Exile,
+                then: &[],
+            }],
+            then: &[Effect::HoldRememberedWhereFound],
+        }],
+        otherwise: &[],
+    }];
+    let context = baylee_engine::engine::DecisionContext {
+        source: Some(obj(90)),
+        effects: ASKS,
+        ..Default::default()
+    };
+    // "Up to one target creature they control" is one to name: naming none
+    // leaves the hand alone to choose from.
+    let v = view(0, &[20, 20], vec![permanent(obj(1), THEM, 3)]);
+    let named = agent().act_with_context(
+        &v,
+        &Pending::ChooseTargets {
+            player: v.seat,
+            options: vec![obj(1)],
+            player_options: vec![],
+            min: 0,
+            max: 1,
+            reason: baylee_engine::choice::TargetPrompt::Targets,
+        },
+        &baylee_engine::engine::DecisionContext {
+            second_instance: true,
+            ..context
+        },
+    );
+    assert_eq!(
+        named,
+        PlayerAction::ChooseTargets {
+            objects: vec![obj(1)],
+            players: vec![],
+        }
+    );
+    for (held, out, owner, expected) in [
+        (3, 3, THEM, Some(obj(1))),
+        (5, 1, THEM, Some(obj(2))),
+        (0, 3, PlayerId::new(0), None),
+    ] {
+        let mut v = view(0, &[20, 20], vec![permanent(obj(1), owner, out)]);
+        let mut options = vec![obj(1)];
+        if held > 0 {
+            v.looking_at = vec![permanent(obj(2), THEM, held)];
+            options.push(obj(2));
+        }
+        assert_eq!(
+            agent().select_cards(
+                &v,
+                &options,
+                0,
+                1,
+                baylee_engine::choice::ChoicePrompt::Generic,
+                &context
+            ),
+            Some(expected.into_iter().collect()),
+            "{held} in hand, {out} on the table"
+        );
+    }
+}

@@ -5783,6 +5783,13 @@ fn exchange_control_two_distinct_targets() {
     assert!(unique.abilities[0].contains("TargetConstraint::DistinctFromPriorTargetGroups"));
     let controlled = read(&creature.replace("Creature", "Creature.YouCtrl"));
     assert!(controlled.abilities[0].contains("Filter::YOUR_CREATURE"));
+    // "You may exchange" is asked as the exchange resolves.
+    let optional = read(&format!("{creature} | Optional$ True"));
+    assert!(
+        optional.abilities[0].contains("Effect::MayDo { effects: &[Effect::ExchangeControl] }"),
+        "{}",
+        optional.abilities[0]
+    );
 
     for modifier in [
         " | Defined$ Self",
@@ -5791,7 +5798,7 @@ fn exchange_control_two_distinct_targets() {
         " | TargetsWithDifferentControllers$ True",
         " | TargetingPlayer$ Opponent",
         " | TargetsWithDefinedController$ Opponent",
-        " | Optional$ True",
+        " | TargetsWithoutSameCreatureType$ True",
         " | SubAbility$ Follow",
         " | RememberExchanged$ True",
     ] {

@@ -74,10 +74,12 @@ mod imprison;
 mod instead;
 mod keywords;
 mod kicker;
+mod lane_carried_count;
 mod lane_effects;
 mod lane_effects2;
 mod lane_effects2_faced;
 mod lane_effects2_hand;
+mod lane_exiled_tops;
 mod lane_faults;
 mod lane_faults_damage;
 mod lane_faults_deeds;
@@ -88,6 +90,8 @@ mod lane_filters;
 mod lane_mixed2;
 mod lane_newsets;
 mod lane_reflexive;
+mod lane_related;
+mod lane_shield;
 mod lane_static;
 mod lane_static_decks;
 mod lane_static_haunt;
@@ -97,6 +101,7 @@ mod lane_targets;
 mod lane_triggers;
 mod lane_triggers2;
 mod lane_values;
+mod lane_whole;
 mod lane_zones;
 mod lane_zones_by_name;
 mod lane_zones_exiled_with;
@@ -936,6 +941,9 @@ struct Tx<'a> {
     /// The `ConditionPresent$` of the reflexive trigger being read, where it
     /// fires once for all that was done this way: "up to that many".
     reflexive_counts_this_way: Option<String>,
+    /// The name of a number the delayed trigger being read brings with it
+    /// (`lane_carried_count.rs`).
+    carried_count: Option<String>,
     /// Set when such a body read `ControlledBy DelayTriggerRemembered` as the
     /// active player, so the remembered player may be dropped.
     reflexive_active_player_read: std::cell::Cell<bool>,
@@ -1185,6 +1193,7 @@ impl<'a> Tx<'a> {
             delayed_remembers_player: false,
             reflexive_remembers_active_player: false,
             reflexive_counts_this_way: None,
+            carried_count: None,
             reflexive_active_player_read: std::cell::Cell::new(false),
             vote_option_idx: None,
             wave30a_allow_clear_imprinted: false,

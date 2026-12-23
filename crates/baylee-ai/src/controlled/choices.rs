@@ -329,12 +329,7 @@ impl HeuristicAgent {
         if context.second_instance
             || context.copying.is_some()
             || context.effects.is_empty()
-            || context.effects.iter().any(|e| {
-                matches!(
-                    e,
-                    Effect::DealDamageDivided { .. } | Effect::PutCountersDivided { .. }
-                )
-            })
+            || Effect::announced_division(context.effects, context.kicked).is_some()
         {
             return None;
         }

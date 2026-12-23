@@ -8,12 +8,7 @@ use super::*;
 pub(super) fn divisions_in(effects: &'static [Effect]) -> usize {
     let (mut found, mut seen) = (0_usize, 0_usize);
     Effect::walk(effects, &mut seen, &mut |effect| {
-        if matches!(
-            effect,
-            Effect::DealDamageDivided { .. } | Effect::PutCountersDivided { .. }
-        ) {
-            found += 1;
-        }
+        found += usize::from(effect.divides());
     });
     found
 }
@@ -38,11 +33,12 @@ fn later_lists(
     lists
 }
 
-/// The divisions this list announces itself.
+/// The divisions this list announces itself. Each later list counts its own
+/// here, and one inside another is among [`later_lists`] too.
 fn own_divisions(effects: &'static [Effect]) -> usize {
     let later: usize = later_lists(effects)
         .iter()
-        .map(|(effects, _)| divisions_in(effects))
+        .map(|(effects, _)| own_divisions(effects))
         .sum();
     divisions_in(effects).saturating_sub(later)
 }
@@ -87,20 +83,20 @@ fn division_list_fault(
     if found == 0 {
         return None;
     }
-    let top_level: Vec<&Effect> = effects
-        .iter()
-        .filter(|effect| {
-            matches!(
-                effect,
-                Effect::DealDamageDivided { .. } | Effect::PutCountersDivided { .. }
-            )
-        })
-        .collect();
-    if top_level.len() != found {
-        return Some("divides inside a carrier, where the division is not read");
-    }
-    if top_level.len() > 1 {
+    let (kicked, unkicked) = (announced(effects, true), announced(effects, false));
+    if kicked.len() > 1 || unkicked.len() > 1 {
         return Some("divides twice in one ability");
+    }
+    // One division behind a price or a "you may" is found with and without a
+    // kicker, and each branch of a kicker has its own.
+    let mut divisions = kicked;
+    for one in unkicked {
+        if !divisions.iter().any(|&other| std::ptr::eq(one, other)) {
+            divisions.push(one);
+        }
+    }
+    if divisions.len() != found {
+        return Some("divides inside a carrier, where the division is not read");
     }
     let Some(req) = targets else {
         return Some("divides among no targets");
@@ -108,8 +104,43 @@ fn division_list_fault(
     if req.max == 0 {
         return Some("asks for zero targets when dividing");
     }
-    match top_level[0] {
-        Effect::DealDamageDivided { amount } => {
+    // Those are asked player by player, and no share is asked for after them.
+    if req.constraint() == Some(baylee_cards_dsl::TargetConstraint::OnePerPlayer)
+        || matches!(
+            req.spec,
+            baylee_cards_dsl::TargetSpec::ObjectOfEachOpponent(_)
+        )
+    {
+        return Some("divides among one target of each player");
+    }
+    divisions
+        .into_iter()
+        .find_map(|division| share_fault(division, req, trigger))
+}
+
+/// Every division `effects` announce, with the spell kicked or not
+/// (`Effect::announces`).
+fn announced(effects: &'static [Effect], kicked: bool) -> Vec<&'static Effect> {
+    effects
+        .iter()
+        .flat_map(|effect| {
+            if effect.divides() {
+                vec![effect]
+            } else {
+                announced(effect.announces(kicked), kicked)
+            }
+        })
+        .collect()
+}
+
+/// How one division and the targets that share it do not fit.
+fn share_fault(
+    division: &Effect,
+    req: baylee_cards_dsl::TargetReq,
+    trigger: bool,
+) -> Option<&'static str> {
+    match division {
+        Effect::DealDamageDivided { amount } | Effect::PreventDamageDivided { amount } => {
             if let baylee_cards_dsl::DivisionAmount::Counted(counted) = amount {
                 if !counted.known_when_damage_is_divided() {
                     return Some("divides a total that is unknown when it is announced");

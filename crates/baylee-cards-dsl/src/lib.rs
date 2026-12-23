@@ -157,9 +157,9 @@ pub use effect::{
     PlayerFilter, PlayerRel, PriceTogether, ReflexiveEvent, ReflexiveWhen, RemoveCounterCount,
     RemoveCounterSubject, RepeatDomain, RevealUntilFound, RevealUntilRest, SearchDest,
     SecretNumberChoice, SkippedPart, SourceLeaveAction, SpendRider, StateSubject, StateTransition,
-    SubtypeKind, TargetChooser, TargetConstraint, TargetMeasure, TargetReq, TargetSlot, TargetSpec,
-    ThisWay, TokenDef, TriggerRemember, TurnDeed, VariablePayKind, VoteObjectAction, VoteOption,
-    VoteOutcome, ZoneSel,
+    SubtypeKind, TargetChooser, TargetConstraint, TargetMeasure, TargetRelation, TargetReq,
+    TargetSlot, TargetSpec, ThisWay, TokenDef, TriggerRemember, TurnDeed, VariablePayKind,
+    VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
 };
 // Lane "zones", 22.12.2026.
 pub use effect::{AskNeeds, CardPick, LibraryPlace, PickFrom, SearchShuffle, SpellDetour};

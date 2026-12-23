@@ -889,6 +889,13 @@ pub enum Filter {
     /// "each Aura attached to you", "Curses attached to that player" (CR
     /// 303.4b). [`Self::AttachedTo`] asks the same about an object.
     AttachedToPlayer(crate::effect::PlayerRel),
+    // Lane "targets", December 2026.
+    /// Power no greater than the reference object's, which is the first target
+    /// where a second one is measured against it ("target creature with power
+    /// less than or equal to that creature's power", Spawnbroker). Compared as
+    /// printed numbers are, so a negative power is less than 0. Appended to
+    /// preserve replay identities.
+    PowerAtMostReference,
 }
 
 /// What a creature is attacking ([`Filter::AttackingDefender`]), or what the

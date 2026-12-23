@@ -257,6 +257,12 @@ pub enum ChooseZone {
     /// incarnation currently occupies (`CR 400.7`). Appended to preserve replay
     /// identities.
     Remembered,
+    // Lane "targets", appended to preserve replay identities.
+    /// Cards in the hand of the player and, beside them, the permanents this
+    /// spell or ability targets, in one choice: "a nonland card from their
+    /// hand or the chosen creature". The filter is asked of the hand alone;
+    /// what was targeted has been asked already.
+    HandOrTargets(super::PlayerRel),
 }
 
 /// Optional zone movement applied to each card or permanent chosen (or left

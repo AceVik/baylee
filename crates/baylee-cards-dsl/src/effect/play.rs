@@ -255,4 +255,9 @@ pub enum PlayCostMode {
     /// being cast, with X = 0 (CR 107.3b, 202.3d), not of the card. Appended
     /// to preserve replay identities.
     WithoutPayingIfManaValueAtMost(u8),
+    // Lane "targets", appended to preserve replay identities.
+    /// "Any number of spells with total mana value N or less … without paying
+    /// their mana costs": as [`Self::WithoutPayingIfManaValueAtMost`], and
+    /// what one spell takes of the number the next one no longer has.
+    WithoutPayingWithinTotal(u8),
 }

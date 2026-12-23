@@ -2293,7 +2293,8 @@ Battle Cry's "it gets +0/+1"), all of which carry a `KeywordSet` so
 "+2/+2 and gains trample" is one effect,
 `SetPTFilter`, `ChangeController`, `AllCreaturesToOwner`,
 `ExchangeControlOrSacrifice` (Gilded Drake), `ExchangeControl` (the first
-target's controller and the second's swap them, CR 701.12a–b: all or
+target's controller and the second's swap them, whether the second is a group
+of its own or the other of one group of two, CR 701.12a–b: all or
 nothing, and nothing between two permanents of one player),
 `ExchangeControlOfSourceAndTarget` (the resolving source and first target,
 indefinitely, under the same all-or-nothing rule), `PhaseOut`,
@@ -3163,14 +3164,30 @@ Effects:
   redistribution (608.2b); copies preserve all shares, including when a new
   player target replaces an object or vice versa (707.10, 115.7f).
   A trigger divides among permanents first and then players, in seat order,
-  as a spell and an activation do. The shape lint admits one top-level
-  distribution; a trigger's total is printed or counted, never an announced X.
+  as a spell and an activation do. One ability divides once; a trigger's total
+  is printed or counted, never an announced X. The division stands at the top
+  of the list, or behind what is settled or left open when it is announced
+  (`Effect::announces`): in a branch of `Effect::IfKicked` ("if this spell was
+  kicked, it deals 10 damage divided … instead", with `kicked_targets` where
+  the kicked spell has other targets, and a different total with the same
+  targets otherwise), behind a "you may" or behind a price paid on resolution
+  ("you may sacrifice an artifact. If you do, …"). The targets and shares are
+  announced all the same, and lost where the price is not paid. A reader of an
+  effect list finds the division with `Effect::announced_division`; the lint
+  refuses it anywhere else.
   A delayed or reflexive trigger ("when you do, it deals 5 damage divided …")
   is asked the same way as it goes on the stack. A triggered ability may
   instead divide among its *second* group of targets, inside
   `Effect::WithSecondTarget` ("and distribute two +1/+1 counters among up to
   two other target creatures"); its first requirement then has at most one
   target, and only one of the two groups divides.
+- **`Effect::PreventDamageDivided { amount }`** is "prevent the next 5 damage
+  that would be dealt this turn to any number of targets, divided as you
+  choose" (Remedy): announced as `DealDamageDivided` is, and on resolution one
+  shield of its share on each target that is still legal (CR 615.7). It is
+  asked with `NumberPrompt::DivideDamage`, which does not say that the damage
+  is prevented; the client and the seats read that off the card
+  (`baylee_client_core::division`).
 - **`Effect::Discover { mana_value }`** is discover N (Trumpeting
   Carnosaur, CR 701.57a). The cast is offered after the resolution, before
   anyone gets priority. A modal spell cast this way picks its mode, and a
@@ -4184,12 +4201,32 @@ widest range possible. A count cannot be combined with another
 `TargetConstraint`. A kicked spell with another requirement keeps
 `FaceDef::kicked_targets`, and one target per kick `times_kicked_plus`.
 
+Targets of one group that stand in a relation to one another ("two target
+creatures controlled by different players", "that share a creature type",
+"with equal toughness") are `TargetReq::exactly(spec, 2)` or `up_to(spec, n)`
+`.with_constraint(TargetConstraint::Related(TargetRelation::…))`:
+`DifferentControllers`, `SharesCardType` (kindred counts),
+`SharesPermanentType` (kindred doesn't), `SharesCreatureType`,
+`DifferentNames`, `SameToughness`, `OneOfEachCardType` ("up to one target
+nonland card of each card type": every target can be given a card type no other
+target takes, so an artifact creature stands for the artifact or for the
+creature, and `up_to(spec, 8)` is one of each of the eight types a nonland card
+can have). Permanents and cards only, never players. The controller names them one at a time, each step
+offering only what still leads to a complete group; an effect on every target
+of the group acts on all of them, and `Effect::ExchangeControl` takes the first
+two. A relation between two *different* groups is a filter of the second one
+that reads the first target as `Reference`: `SharesCardTypeWithReference`,
+`PowerAtMostReference`, `CmcAtMostAmount(&GreatestManaValueAmong(&Reference))`,
+`Not(&NotControlledByReferenceController)` with `Not(&Reference)` for "another
+target creature that player controls". A first target without a partner is not
+offered (a spell's since rules revision 6, a trigger's always).
+
 "Any number of target players" is `TargetReq::up_to(TargetSpec::AnyPlayer,
 255)`, "two target opponents" `exactly(TargetSpec::AnyOpponent, 2)`; the
 effects then name them all as `PlayerRel::Chosen`. `DrawCardsFor`,
 `DiscardHand`, `DiscardForPlayers`, `DiscardAmountForPlayers`, `Mill`,
-`LoseLife`, `GainLifeFor`, `SacrificeFilter`, `SacrificeAmountForPlayers` and
-`ExileGraveyard` act on each of them in turn order. What acts on one player
+`LoseLife`, `GainLifeFor`, `SacrificeFilter`, `SacrificeAmountForPlayers`,
+`ExileGraveyard` and `ExileTop` act on each of them in turn order. What acts on one player
 (`SearchLibraryOf`, `ScryFor`, a coin, `YouAndTargetOpponent`) goes inside
 `ForEachPlayer { players: PlayerRel::Chosen, .. }` with
 `PlayerRel::EventPlayer`, and so does an amount that differs from one player
@@ -5572,6 +5609,11 @@ the resolving source permanent's incarnation remains on the battlefield.
   The link holds while the permanent stays the same object, whatever it is and
   whoever controls it, and the source's last ability still finds it after the
   source has left.
+- `ChooseZone::HandOrTargets(player)` — one choice over the player's hand and
+  the permanents the ability targets: "you may exile a nonland card from their
+  hand or the chosen creature". The filter is asked of the hand alone. With
+  `Effect::HoldRememberedWhereFound` in the place of `HoldRemembered(from)`,
+  each card goes back to the zone it was exiled from.
 - `Filter::AttachedToBySource` in `ExileAll`, `ReturnAllToHand`,
   `ReturnAllOwnedToHand` and `PutInLibrary` — "exile enchanted creature", said by
   an ability whose cost sacrifices the Aura: the permanent the source is attached
@@ -6322,7 +6364,10 @@ resolves:
 - `remember`: `TriggerRemember` (`None`, `Source`, `FirstTarget`, `EachTarget`,
   `EventObject`, `EventSubject`, `EachCreatedToken`, `SacrificedObject`,
   `EachExiledThisWay`), binding `TargetSpec::EventObject` and LKI power /
-  toughness / mana value / controller onto the reflexive stack object.
+  toughness / mana value / controller onto the reflexive stack object. Or
+  `Counting(&Amount)`: a number only this resolution can count, which the
+  trigger has as its `Amount::EventAmount` ("at the beginning of the next
+  upkeep, create a token for each creature returned to your hand this way").
 
 **Generalized delayed triggers (`CR 603.7`, `CR 603.4`).**
 `Effect::RegisterDelayedTrigger { when, condition, targets, remember, effects }`
@@ -7067,3 +7112,27 @@ player": Auras and Curses on a player, whoever controls them (CR 303.4b).
 "For each Aura attached to you, attach it to an opponent of your choice" is
 `Effect::ForEachMatching` over it, with `Effect::ChoosePlayerEx` and
 `Effect::AttachObject { object: TargetSpec::EventObject, .. }` inside.
+
+### The opponent whose turn it is, and casts within a total (23.12.2026)
+
+- `TargetSpec::ActiveOpponent` is "target opponent whose turn it is": the
+  active player, if that is an opponent of the chooser. On the chooser's own
+  turn an ability that needs it has no target and can't be activated.
+- A player other than the controller casts mid-resolution with
+  `Effect::Play { source: PlaySource::Zone { zone, owner: PlayerRel::Chosen },
+  controller: PlayerRel::Chosen, .. }`. "If they do, you copy that spell" is
+  `CopySpellOrAbility` with `TargetSpec::EventObject` in an
+  `Effect::ForEachRemembered` behind it, inside the capture described under
+  "if you cast a spell this way".
+- `PlayCostMode::WithoutPayingWithinTotal(n)` is "you may cast any number of
+  spells with total mana value n or less from among them without paying their
+  mana costs", with `PlayCount::All`: each offer lists what still fits, by the
+  mana value of the face being cast with X = 0, and each spell cast takes its
+  mana value from what is left.
+- A −X loyalty ability with `TargetReq::x_targets(spec)` or `up_to_x(spec)`
+  ("[−X]: Untap X target artifacts") asks for X first and then for the targets;
+  `x_targets` offers no greater X than there are targets for.
+- `Amount::PlayersWho(rel, DefenderIs)` counts the players of a relation that
+  are what the second part says. "For each graveyard with seven or more cards
+  in it" is `PlayersWho(EachPlayer, PlayerWithGraveyardOf(7))`, every player
+  having one graveyard; tokens on their way out are not cards and not counted.

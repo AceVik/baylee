@@ -236,6 +236,11 @@ pub enum TriggerRemember {
     /// step"), where [`Self::EachTarget`] makes one trigger for each.
     /// [`Effect::WithRememberedObjects`] says what happens to them.
     TargetsTogether,
+    // Lane "targets", spelled as lane triggers2 spells it.
+    /// How many, counted once as the trigger is made (CR 608.2h) and read by
+    /// it as [`Amount::EventAmount`]: "you gain 1 life for each creature
+    /// returned to your hand this way".
+    Counting(&'static Amount),
 }
 
 /// What gates an on-resolution reflexive stack trigger (CR 603.12).
@@ -7593,6 +7598,22 @@ pub enum Effect {
         /// "At the beginning of that turn's end step, …"; nothing when empty.
         end_step: &'static [Effect],
     },
+    // Lane "targets", December 2026.
+    /// "Prevent the next 5 damage that would be dealt this turn to any number
+    /// of targets, divided as you choose" (Remedy): a shield on each target of
+    /// the share it was given as the targets were announced (CR 601.2d, 615.7).
+    /// The total is known then, as [`Self::DealDamageDivided`]'s is, and an
+    /// illegal target takes its share with it (CR 608.2b).
+    PreventDamageDivided {
+        /// What is divided.
+        amount: DivisionAmount,
+    },
+    /// As [`Self::HoldRemembered`], each card going back to the zone it was
+    /// exiled from ("exile a nonland card from their hand or the chosen
+    /// creature until this creature leaves the battlefield"): a permanent to
+    /// the battlefield under its owner's control, a card from a hand or a
+    /// graveyard to that zone (CR 610.3, 610.3c).
+    HoldRememberedWhereFound,
 }
 
 /// What [`Effect::Conjure`] brings into the game.

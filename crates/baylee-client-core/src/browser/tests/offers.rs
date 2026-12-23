@@ -303,6 +303,55 @@ fn a_hand_inspection_shows_every_card_without_making_it_selectable() {
     assert!(it.can_confirm());
 }
 
+/// "You may exile a nonland card from their hand or the chosen creature": the
+/// creature stands on the table and is a row beside the cards of the hand, so
+/// either can be taken, and taking none is an answer.
+#[test]
+fn a_choice_over_a_shown_hand_and_a_creature_lists_both() {
+    let view = ViewBuilder::new(2)
+        .with_battlefield(
+            1,
+            vec![printed(1, 1, "Hill Giant", 1), printed(2, 1, "Forest", 2)],
+        )
+        .with_looking_at(vec![
+            printed(10, 1, "Lightning Bolt", 3),
+            printed(11, 1, "Island", 4),
+        ])
+        .build();
+    let pending = Pending::ChooseCards {
+        player: me(),
+        options: vec![obj(10), obj(1)],
+        min: 0,
+        max: 1,
+        prompt: ChoicePrompt::Generic,
+        total: None,
+    };
+    let mut interaction = Interaction::new(pending.clone(), me());
+    let mut browser = Browser::new();
+    browser.follow(&view, Some(&interaction));
+    assert!(browser.answers_here(Some(&interaction)));
+    let rows = browser.rows(&view, Some(&interaction), Names::projected());
+    let mut takeable: Vec<_> = rows
+        .iter()
+        .filter(|row| row.standing.selectable)
+        .map(|row| (row.id, row.zone))
+        .collect();
+    takeable.sort_by_key(|(id, _)| *id != obj(1));
+    assert_eq!(
+        takeable,
+        [
+            (obj(1), BrowseZone::Battlefield),
+            (obj(10), BrowseZone::Looking)
+        ]
+    );
+    for (id, _) in takeable {
+        interaction.toggle(id);
+        assert_eq!(pending.answer_fault(&interaction.confirm().unwrap()), None);
+        interaction.cancel();
+    }
+    assert!(interaction.can_confirm(), "taking none is an answer");
+}
+
 /// Reverse Damage can offer a permanent and a spell in the same source question.
 #[test]
 fn mixed_battlefield_and_stack_card_choice_keeps_every_legal_source_reachable() {

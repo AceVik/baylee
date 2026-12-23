@@ -36,6 +36,7 @@ fn reads_choose_zone(zone: baylee_cards_dsl::ChooseZone) -> bool {
     match zone {
         baylee_cards_dsl::ChooseZone::Graveyard(p)
         | baylee_cards_dsl::ChooseZone::Hand(p)
+        | baylee_cards_dsl::ChooseZone::HandOrTargets(p)
         | baylee_cards_dsl::ChooseZone::Exile(p) => reads_player(p),
         baylee_cards_dsl::ChooseZone::Battlefield
         | baylee_cards_dsl::ChooseZone::LinkedExile
@@ -682,7 +683,8 @@ fn reads_event(effect: &Effect) -> bool {
                 remember,
                 baylee_cards_dsl::TriggerRemember::EventObject
                     | baylee_cards_dsl::TriggerRemember::EventSubject
-            ) || targets.is_some_and(|req| reads_target(req.spec))
+            ) || matches!(remember, baylee_cards_dsl::TriggerRemember::Counting(n) if reads_amount(**n))
+                || targets.is_some_and(|req| reads_target(req.spec))
         }
         Effect::ReflexiveAbility { remember, .. } => matches!(
             remember,

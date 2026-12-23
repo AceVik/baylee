@@ -38,6 +38,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             return false;
         }
         let max = (i32::from(loyalty) + i32::from(at_zero)).clamp(0, i32::from(i8::MAX));
+        let max = self.targets_for_loyalty_x(player, source, ability_index, max.unsigned_abs());
         self.pending_plan = Some(PlanKind::ChooseActivationX {
             source,
             ability_index,
@@ -45,10 +46,49 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         self.pending = Pending::ChooseNumber {
             player,
             min: 0,
-            max: max.unsigned_abs(),
+            max,
             reason: crate::choice::NumberPrompt::X,
         };
         self.awaiting_answer = true;
         true
+    }
+
+    /// The greatest X up to `most` for which "X target ..." finds X targets:
+    /// a greater one could be announced, and the ability would then be taken
+    /// back (CR 601.2c, 601.2e).
+    fn targets_for_loyalty_x(
+        &self,
+        player: PlayerId,
+        source: ObjectId,
+        ability_index: u32,
+        most: u32,
+    ) -> u32 {
+        let Some(AbilityDef::Loyalty {
+            targets: Some(req), ..
+        }) = self.activation_definition(source, ability_index)
+        else {
+            return most;
+        };
+        if req.bounds(1).0 == req.bounds(0).0 {
+            return most;
+        }
+        let context = self.ability_rule_context(source, ability_index);
+        let wall_only = self.activation_wall_only(source, ability_index);
+        (0..=most)
+            .rev()
+            .find(|&x| {
+                let objects = eval::target_options_in_domain(
+                    &req.spec,
+                    &self.state,
+                    player,
+                    context,
+                    Some(x),
+                    wall_only,
+                );
+                let players =
+                    eval::target_player_options_from(&self.state, &req.spec, player, context);
+                objects.len() + players.len() >= req.bounds(x).0 as usize
+            })
+            .unwrap_or(0)
     }
 }

@@ -10,11 +10,11 @@ use baylee_cards_dsl::{
     Amount, CounterKind, DivisionAmount, Filter, Modifier, TargetSpec, Trigger, ZoneSel,
 };
 
-const SOURCE: u32 = 99_620;
-const BODY: u32 = 99_621;
-const RIG: u32 = 99_622;
+pub(super) const SOURCE: u32 = 99_620;
+pub(super) const BODY: u32 = 99_621;
+pub(super) const RIG: u32 = 99_622;
 
-const fn seat(n: u8) -> PlayerId {
+pub(super) const fn seat(n: u8) -> PlayerId {
     PlayerId::new(n)
 }
 
@@ -27,7 +27,7 @@ const ANY_CREATURES: Option<TargetReq> =
     Some(TargetReq::up_to(TargetSpec::Object(&Filter::CREATURE), 255));
 
 /// A 1/9 that can be sacrificed for nothing, or grow by four.
-fn body() -> &'static CardDef {
+pub(super) fn body() -> &'static CardDef {
     static ABILITIES: &[AbilityDef] = &[
         free(&[Effect::SacrificeSelf], None),
         free(
@@ -46,14 +46,18 @@ fn body() -> &'static CardDef {
     )
 }
 
-/// Copies a spell with new targets, or without, or is sacrificed.
-fn rig() -> &'static CardDef {
+/// Copies a spell with new targets, is sacrificed, or copies an ability.
+pub(super) fn rig() -> &'static CardDef {
     static ABILITIES: &[AbilityDef] = &[
         free(
             &[Effect::CopyTargetSpell { mods: &[] }],
             Some(TargetReq::one(TargetSpec::Spell(&Filter::Any))),
         ),
         free(&[Effect::SacrificeSelf], None),
+        free(
+            &[Effect::CopyTargetAbility],
+            Some(TargetReq::one(TargetSpec::AbilityOnStack(&Filter::Any))),
+        ),
     ];
     card(
         RIG,
@@ -64,7 +68,7 @@ fn rig() -> &'static CardDef {
 }
 
 /// The card under test: a 2/2 for nothing with these abilities.
-fn source(abilities: &'static [AbilityDef]) -> &'static CardDef {
+pub(super) fn source(abilities: &'static [AbilityDef]) -> &'static CardDef {
     card(
         SOURCE,
         creature_face("Divided Source", "{0}", 2, 2),
@@ -73,13 +77,17 @@ fn source(abilities: &'static [AbilityDef]) -> &'static CardDef {
     )
 }
 
-fn board<const N: usize>(seed: u64, source: &'static CardDef, seats: [Seat; N]) -> Bench {
+pub(super) fn board<const N: usize>(
+    seed: u64,
+    source: &'static CardDef,
+    seats: [Seat; N],
+) -> Bench {
     let mut engine = bench(seed, vec![source, body(), rig()], seats);
     to_main(&mut engine, me());
     engine
 }
 
-fn cast(engine: &mut Bench) -> ObjectId {
+pub(super) fn cast(engine: &mut Bench) -> ObjectId {
     let held = the(engine, ZoneLocation::Hand(me()), SOURCE);
     engine
         .apply(me(), PlayerAction::CastSpell { card: held })
@@ -89,7 +97,7 @@ fn cast(engine: &mut Bench) -> ObjectId {
 
 /// Walks to the target question and gives its bounds.
 #[track_caller]
-fn bounds(engine: &mut Bench) -> (u32, u32) {
+pub(super) fn bounds(engine: &mut Bench) -> (u32, u32) {
     walk_until(engine, |e| {
         matches!(e.pending(), Pending::ChooseTargets { .. })
     });
@@ -100,7 +108,7 @@ fn bounds(engine: &mut Bench) -> (u32, u32) {
 }
 
 #[track_caller]
-fn name(engine: &mut Bench, objects: &[ObjectId], players: &[PlayerId]) {
+pub(super) fn name(engine: &mut Bench, objects: &[ObjectId], players: &[PlayerId]) {
     engine
         .apply(
             me(),
@@ -115,14 +123,18 @@ fn name(engine: &mut Bench, objects: &[ObjectId], players: &[PlayerId]) {
 /// Answers every share question with the next of `shares`, and gives what
 /// was asked: who it is for, and the least and the most it may get.
 #[track_caller]
-fn divide(engine: &mut Bench, shares: &[u32]) -> Vec<(Result<ObjectId, PlayerId>, u32, u32)> {
+pub(super) fn divide(
+    engine: &mut Bench,
+    shares: &[u32],
+) -> Vec<(Result<ObjectId, PlayerId>, u32, u32)> {
     let mut asked = Vec::new();
     for share in shares {
         let Pending::ChooseNumber {
             player,
             min,
             max,
-            reason: NumberPrompt::DivideDamage { target, .. },
+            reason:
+                NumberPrompt::DivideDamage { target, .. } | NumberPrompt::DivideCounters { target, .. },
         } = engine.pending().clone()
         else {
             panic!("expected a share question, got {:?}", engine.pending())
@@ -145,11 +157,11 @@ fn divide(engine: &mut Bench, shares: &[u32]) -> Vec<(Result<ObjectId, PlayerId>
     asked
 }
 
-fn lives<const N: usize>(engine: &Bench) -> [i32; N] {
+pub(super) fn lives<const N: usize>(engine: &Bench) -> [i32; N] {
     std::array::from_fn(|n| life(engine, seat(n as u8)))
 }
 
-fn marked(engine: &Bench, id: ObjectId) -> u32 {
+pub(super) fn marked(engine: &Bench, id: ObjectId) -> u32 {
     u32::from(engine.state().object(id).expect("it lives").damage)
 }
 
@@ -412,33 +424,198 @@ fn a_spell_and_its_copy_keep_the_division_they_were_cast_with() {
     );
 }
 
+/// "It deals 1 damage to target creature. Distribute three +1/+1 counters
+/// among up to three target creatures": a copy that takes another creature for
+/// one of the second targets gives it that one's share (CR 707.10c), and the
+/// first target has none to give.
+#[test]
+fn a_copy_gives_its_new_second_target_the_share_of_the_old_one() {
+    static ABILITIES: &[AbilityDef] = &[triggered!(
+        Trigger::ETB,
+        &[
+            Effect::DealDamage {
+                amount: Amount::Fixed(1),
+                target: TargetSpec::Object(&Filter::CREATURE),
+            },
+            Effect::WithSecondTarget(&[Effect::PutCountersDivided {
+                kind: CounterKind::P1P1,
+                amount: Amount::Fixed(3),
+            }]),
+        ],
+        targets = Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE))),
+        second_targets = Some(TargetReq::up_to(TargetSpec::Object(&Filter::CREATURE), 3))
+    )];
+    let mut engine = board(
+        7313,
+        source(ABILITIES),
+        [
+            Seat::with(&[RIG, BODY, BODY, BODY, BODY]).holding(&[SOURCE]),
+            Seat::with(&[]),
+        ],
+    );
+    let bodies = objects(&engine, ZoneLocation::Battlefield, BODY);
+    cast(&mut engine);
+    bounds(&mut engine);
+    name(&mut engine, &bodies[..1], &[]);
+    assert_eq!(bounds(&mut engine), (0, 3));
+    name(&mut engine, &bodies[1..3], &[]);
+    assert_eq!(divide(&mut engine, &[2]), vec![(Ok(bodies[1]), 1, 2)]);
+    copy_the_ability(&mut engine);
+    for new in [&[][..], &bodies[3..], &[]] {
+        bounds(&mut engine);
+        name(&mut engine, new, &[]);
+    }
+    settle(&mut engine, me());
+    let grown = |id: ObjectId| {
+        engine
+            .state()
+            .object(id)
+            .expect("it lives")
+            .counters
+            .get(CounterKind::P1P1)
+    };
+    assert_eq!(
+        bodies.iter().map(|&id| grown(id)).collect::<Vec<_>>(),
+        [0, 2, 2, 2]
+    );
+    assert_eq!(
+        marked(&engine, bodies[0]),
+        2,
+        "1 of the ability, 1 of its copy"
+    );
+}
+
+/// "It deals 4 damage divided as you choose among up to one target creature.
+/// Tap up to two other target creatures": the first target has the shares,
+/// however many second ones there may be, and a copy's new first target gets
+/// the share of the old one.
+#[test]
+fn a_copy_moves_the_share_of_whoever_has_it() {
+    static ABILITIES: &[AbilityDef] = &[triggered!(
+        Trigger::ETB,
+        &[
+            Effect::DealDamageDivided {
+                amount: DivisionAmount::Fixed(4),
+            },
+            Effect::WithSecondTarget(&[Effect::TapTarget]),
+        ],
+        targets = Some(TargetReq::up_to(TargetSpec::Object(&Filter::CREATURE), 1)),
+        second_targets = Some(TargetReq::up_to(TargetSpec::Object(&Filter::CREATURE), 2))
+    )];
+    let mut engine = board(
+        7314,
+        source(ABILITIES),
+        [
+            Seat::with(&[RIG, BODY, BODY, BODY]).holding(&[SOURCE]),
+            Seat::with(&[]),
+        ],
+    );
+    let bodies = objects(&engine, ZoneLocation::Battlefield, BODY);
+    cast(&mut engine);
+    bounds(&mut engine);
+    name(&mut engine, &bodies[..1], &[]);
+    bounds(&mut engine);
+    name(&mut engine, &bodies[1..2], &[]);
+    assert_eq!(divide(&mut engine, &[]), vec![]);
+    copy_the_ability(&mut engine);
+    for new in [&bodies[2..3], &[]] {
+        bounds(&mut engine);
+        name(&mut engine, new, &[]);
+    }
+    settle(&mut engine, me());
+    assert_eq!(
+        bodies
+            .iter()
+            .map(|id| marked(&engine, *id))
+            .collect::<Vec<_>>(),
+        [4, 0, 4]
+    );
+}
+
+/// Copies the ability on top of the stack with the rig.
+#[track_caller]
+fn copy_the_ability(engine: &mut Bench) {
+    let rig = the(engine, ZoneLocation::Battlefield, RIG);
+    let ability = *engine
+        .state()
+        .zones
+        .list(ZoneLocation::Stack)
+        .last()
+        .expect("the ability is on the stack");
+    activate(engine, me(), rig, 2);
+    name(engine, &[ability], &[]);
+}
+
+const fn when_you_do(targets: Option<TargetReq>, effects: &'static [Effect]) -> [Effect; 1] {
+    [Effect::ReflexiveTrigger {
+        when: baylee_cards_dsl::ReflexiveWhen::Always,
+        once: true,
+        condition: None,
+        targets,
+        remember: baylee_cards_dsl::TriggerRemember::None,
+        effects,
+    }]
+}
+
+static SEVEN: &[AbilityDef] = &[triggered!(
+    Trigger::ETB,
+    &when_you_do(
+        Some(TargetReq {
+            min: 1,
+            ..TargetReq::up_to(TargetSpec::AnyTarget, 2)
+        }),
+        &[Effect::DealDamageDivided {
+            amount: DivisionAmount::Fixed(7),
+        }],
+    )
+)];
+
+/// What a reflexive trigger divided stays divided: the share of a target that
+/// is gone is dealt to nobody (CR 608.2b), and a copy of the trigger has the
+/// same shares for the targets it takes instead (CR 707.10c).
+#[test]
+fn a_reflexive_division_outlives_its_targets_and_is_copied() {
+    let on_the_stack = |seed| {
+        let mut engine = board(
+            seed,
+            source(SEVEN),
+            [
+                Seat::with(&[RIG, BODY, BODY]).holding(&[SOURCE]).at(20),
+                Seat::with(&[]).at(20),
+            ],
+        );
+        let bodies = objects(&engine, ZoneLocation::Battlefield, BODY);
+        cast(&mut engine);
+        bounds(&mut engine);
+        name(&mut engine, &bodies[..1], &[seat(1)]);
+        assert_eq!(divide(&mut engine, &[3]), vec![(Ok(bodies[0]), 1, 6)]);
+        (engine, bodies)
+    };
+    let (mut engine, bodies) = on_the_stack(7315);
+    activate(&mut engine, me(), bodies[0], 0);
+    settle(&mut engine, me());
+    assert_eq!(lives(&engine), [20, 16]);
+    assert_eq!(marked(&engine, bodies[1]), 0);
+
+    let (mut engine, bodies) = on_the_stack(7316);
+    copy_the_ability(&mut engine);
+    bounds(&mut engine);
+    name(&mut engine, &bodies[1..], &[]);
+    bounds(&mut engine);
+    name(&mut engine, &[], &[]);
+    settle(&mut engine, me());
+    assert_eq!(
+        [marked(&engine, bodies[0]), marked(&engine, bodies[1])],
+        [3, 3]
+    );
+    assert_eq!(lives(&engine), [20, 12], "4, twice");
+}
+
 /// "When you do, it deals 7 damage divided as you choose among one or two
 /// targets": a reflexive trigger is asked as it goes on the stack
 /// (CR 603.12, 603.3d), and its counted total caps its targets too.
 #[test]
 fn a_reflexive_trigger_divides_as_it_goes_on_the_stack() {
-    const fn when_you_do(targets: Option<TargetReq>, effects: &'static [Effect]) -> [Effect; 1] {
-        [Effect::ReflexiveTrigger {
-            when: baylee_cards_dsl::ReflexiveWhen::Always,
-            once: true,
-            condition: None,
-            targets,
-            remember: baylee_cards_dsl::TriggerRemember::None,
-            effects,
-        }]
-    }
-    static SEVEN: &[AbilityDef] = &[triggered!(
-        Trigger::ETB,
-        &when_you_do(
-            Some(TargetReq {
-                min: 1,
-                ..TargetReq::up_to(TargetSpec::AnyTarget, 2)
-            }),
-            &[Effect::DealDamageDivided {
-                amount: DivisionAmount::Fixed(7),
-            }],
-        )
-    )];
     static PER_ARTIFACT: &[AbilityDef] = &[triggered!(
         Trigger::ETB,
         &when_you_do(

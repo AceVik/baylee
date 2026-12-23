@@ -482,6 +482,7 @@ pub(super) fn choose_card_start(
             })
             .collect(),
         ChooseZone::Hand(_)
+        | ChooseZone::HandOrTargets(_)
         | ChooseZone::Exile(_)
         | ChooseZone::LinkedExile
         | ChooseZone::Found
@@ -535,6 +536,10 @@ pub(super) fn choose_card_finish(
                 ChooseZone::Battlefield => o.zone == crate::zone::Zone::Battlefield,
                 ChooseZone::Graveyard(_) => o.zone == crate::zone::Zone::Graveyard,
                 ChooseZone::Hand(_) => o.zone == crate::zone::Zone::Hand,
+                ChooseZone::HandOrTargets(_) => matches!(
+                    o.zone,
+                    crate::zone::Zone::Hand | crate::zone::Zone::Battlefield
+                ),
                 ChooseZone::Exile(_) | ChooseZone::LinkedExile => {
                     o.zone == crate::zone::Zone::Exile
                 }

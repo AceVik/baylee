@@ -106,6 +106,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 TargetSpec::CardInGraveyard(_, baylee_cards_dsl::PlayerRel::Chosen)
             );
         if !constrained {
+            eval::related::retain(&self.state, req, min, options);
             return GroupNarrow::Ready;
         }
         if let Some(chosen) = wizard.target_group_player.take() {
@@ -528,6 +529,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     return WizardStep::Continue;
                 }
                 let mut options = self.wizard_target_options(&wizard, &spec);
+                self.retain_partnered(&wizard, req, &mut options);
                 let mut wizard = wizard;
                 match self.advance_wizard_one_per_player(&mut wizard, req, &options) {
                     OnePerPlayerStep::NotApplicable => {}
@@ -636,6 +638,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     reason,
                 };
                 self.awaiting_answer = true;
+                self.relate_targets(req);
                 self.begin_total(total);
                 WizardStep::Yield(Ok(()))
             }
@@ -744,6 +747,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     reason: TargetPrompt::Targets,
                 };
                 self.awaiting_answer = true;
+                self.relate_targets(req);
                 self.begin_total(total);
                 WizardStep::Yield(Ok(()))
             }
@@ -859,6 +863,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     reason,
                 };
                 self.awaiting_answer = true;
+                self.relate_targets(req);
                 self.begin_total(total);
                 WizardStep::Yield(Ok(()))
             }

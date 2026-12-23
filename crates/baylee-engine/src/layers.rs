@@ -870,6 +870,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::SharesCardTypeWithRemembered
         | Filter::SharesCardTypeWithReference
         | Filter::SharesNameWithReference
+        | Filter::PowerAtMostReference
         | Filter::SharesSubtypeWithCommander => {
             matches!(
                 modifier,

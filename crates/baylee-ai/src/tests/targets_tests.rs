@@ -1097,3 +1097,242 @@ fn an_exchange_of_life_totals_is_made_where_it_gains() {
         assert_eq!(worth.map(|worth| worth > 0), Some(gains), "{lives:?}");
     }
 }
+
+/// "Exchange control of two target permanents that share a card type", named
+/// one at a time (CR 601.2c): the best of theirs for the least of this seat's
+/// own that can go for it, whichever of the two is asked for first, and
+/// never two of one player, which exchanges nothing (CR 701.12b).
+#[test]
+fn an_exchange_of_control_names_the_best_pair() {
+    use baylee_cards_dsl::Effect;
+    static EXCHANGE: &[Effect] = &[Effect::ExchangeControl];
+    let (me, them) = (PlayerId::new(0), PlayerId::new(1));
+    let mut relic = permanent(obj(6), me, 0);
+    relic.types = TypeSet::ARTIFACT;
+    relic.power = None;
+    relic.toughness = None;
+    let v = view(
+        0,
+        &[20, 20],
+        vec![
+            permanent(obj(1), me, 1),
+            permanent(obj(2), me, 6),
+            permanent(obj(3), them, 2),
+            permanent(obj(4), them, 5),
+            relic,
+        ],
+    );
+    let asked = |options: &[u32], first: &[ObjectId]| {
+        let pending = Pending::ChooseTargets {
+            player: v.seat,
+            options: options.iter().map(|&id| obj(id)).collect(),
+            player_options: vec![],
+            min: 1,
+            max: 1,
+            reason: baylee_engine::choice::TargetPrompt::Targets,
+        };
+        let context = baylee_engine::engine::DecisionContext {
+            effects: EXCHANGE,
+            source: Some(obj(9)),
+            first_targets: first,
+            ..Default::default()
+        };
+        let action = agent().act_with_context(&v, &pending, &context);
+        let PlayerAction::ChooseTargets { objects, players } = action else {
+            panic!("a target answer")
+        };
+        assert!(players.is_empty());
+        objects
+    };
+    let first = asked(&[1, 2, 3, 4, 6], &[]);
+    assert!(
+        first == [obj(1)] || first == [obj(4)],
+        "one side of the best exchange: {first:?}"
+    );
+    assert_eq!(asked(&[2, 3, 4], &[obj(1)]), [obj(4)]);
+    assert_eq!(asked(&[1, 2, 3], &[obj(4)]), [obj(1)]);
+}
+
+/// "Return two target creatures controlled by different players": theirs by
+/// choice, and the cheapest of its own where the second has to be one. A
+/// second target that does not have to be named is not.
+#[test]
+fn a_second_related_target_costs_the_least() {
+    use baylee_cards_dsl::{Effect, Filter, TargetSpec};
+    static BOUNCE: &[Effect] = &[Effect::ReturnToHand {
+        target: TargetSpec::Object(&Filter::CREATURE),
+    }];
+    let (me, them) = (PlayerId::new(0), PlayerId::new(1));
+    let v = view(
+        0,
+        &[20, 20],
+        vec![
+            permanent(obj(1), me, 6),
+            permanent(obj(2), me, 1),
+            permanent(obj(3), them, 5),
+        ],
+    );
+    for (options, first, min, named) in [
+        (&[1, 2, 3][..], &[][..], 1, &[3][..]),
+        (&[1, 2], &[obj(3)], 1, &[2]),
+        (&[1, 2], &[obj(3)], 0, &[]),
+    ] {
+        let pending = Pending::ChooseTargets {
+            player: v.seat,
+            options: options.iter().map(|&id| obj(id)).collect(),
+            player_options: vec![],
+            min,
+            max: 1,
+            reason: baylee_engine::choice::TargetPrompt::Targets,
+        };
+        let context = baylee_engine::engine::DecisionContext {
+            effects: BOUNCE,
+            source: Some(obj(9)),
+            first_targets: first,
+            ..Default::default()
+        };
+        assert_eq!(
+            agent().act_with_context(&v, &pending, &context),
+            PlayerAction::ChooseTargets {
+                objects: named.iter().map(|&id| obj(id)).collect(),
+                players: vec![],
+            },
+            "{options:?} after {first:?}, at least {min}"
+        );
+    }
+}
+
+/// "You may exchange control of …", asked as it resolves: taken where what
+/// comes over is worth what goes, whichever of the two was named first.
+#[test]
+fn an_optional_exchange_is_taken_where_it_pays() {
+    use baylee_cards_dsl::Effect;
+    use baylee_core::ids::{DamageSourceRef, TargetRef};
+    static EXCHANGE: &[Effect] = &[Effect::MayDo {
+        effects: &[Effect::ExchangeControl],
+    }];
+    let (me, them) = (PlayerId::new(0), PlayerId::new(1));
+    for (mine, theirs, taken) in [(1, 5, true), (5, 1, false)] {
+        for mine_first in [true, false] {
+            let mut item = permanent(obj(8), me, 0);
+            item.stack_item = Some(baylee_view::StackItem::Spell);
+            let mut named = [obj(1), obj(2)];
+            if !mine_first {
+                named.reverse();
+            }
+            item.targets = named
+                .map(|object| TargetRef::Object(DamageSourceRef { object, version: 0 }))
+                .to_vec();
+            let mut v = view(
+                0,
+                &[20, 20],
+                vec![permanent(obj(1), me, mine), permanent(obj(2), them, theirs)],
+            );
+            v.stack = vec![item];
+            let context = baylee_engine::engine::DecisionContext {
+                effects: EXCHANGE,
+                source: Some(obj(8)),
+                ..Default::default()
+            };
+            assert_eq!(
+                agent().may_do(&v, None, &context),
+                taken,
+                "{mine} for {theirs}, mine first: {mine_first}"
+            );
+        }
+    }
+}
+
+/// "Prevent the next 5 damage … divided as you choose": the creature a share
+/// saves in combat gets that share, this seat's life the damage still coming,
+/// and nobody across the table anything. With nothing in danger the shield is
+/// this seat's own and worth nothing.
+#[test]
+fn a_divided_prevention_goes_where_it_saves() {
+    use baylee_cards_dsl::{DivisionAmount, Effect};
+    use baylee_core::ids::TargetRef;
+    use baylee_engine::choice::NumberPrompt;
+    static PREVENTS: &[Effect] = &[Effect::PreventDamageDivided {
+        amount: DivisionAmount::Fixed(5),
+    }];
+    let (me, them) = (PlayerId::new(0), PlayerId::new(1));
+    let mut v = view(
+        0,
+        &[20, 20],
+        vec![
+            permanent(obj(1), me, 3),
+            permanent(obj(2), me, 6),
+            permanent(obj(3), them, 4),
+            permanent(obj(4), them, 2),
+        ],
+    );
+    let context = baylee_engine::engine::DecisionContext {
+        effects: PREVENTS,
+        source: Some(obj(9)),
+        ..Default::default()
+    };
+    let targets = Pending::ChooseTargets {
+        player: v.seat,
+        options: [1, 2, 3, 4].map(obj).to_vec(),
+        player_options: vec![me, them],
+        min: 0,
+        max: 5,
+        reason: baylee_engine::choice::TargetPrompt::Targets,
+    };
+    assert_eq!(
+        agent().act_with_context(&v, &targets, &context),
+        PlayerAction::ChooseTargets {
+            objects: vec![],
+            players: vec![me]
+        },
+        "nothing is in danger"
+    );
+    assert_eq!(agent().divided_prevention_worth(&v, 5), 0);
+
+    // The 4/4 is blocked by the 3/3, and the 2/2 comes through.
+    v.step = baylee_view::Step::DeclareBlockers;
+    v.combat.attackers = [(3, true), (4, false)]
+        .map(|(id, blocked)| baylee_view::AttackerView {
+            creature: obj(id),
+            defending: Defender::Player(me),
+            blocked,
+        })
+        .to_vec();
+    v.combat.blockers.push(baylee_view::BlockerView {
+        blocker: obj(1),
+        attacker: obj(3),
+    });
+    assert_eq!(
+        agent().act_with_context(&v, &targets, &context),
+        PlayerAction::ChooseTargets {
+            objects: vec![obj(1)],
+            players: vec![me]
+        }
+    );
+    assert!(agent().divided_prevention_worth(&v, 5) > 0);
+    let creature = TargetRef::Object(baylee_core::ids::DamageSourceRef {
+        object: obj(1),
+        version: 0,
+    });
+    for (target, share, why) in [
+        (creature, 2, "4 damage to a toughness of 3"),
+        (TargetRef::Player(me), 2, "the attacker nobody blocks"),
+    ] {
+        let asked = Pending::ChooseNumber {
+            player: v.seat,
+            min: 1,
+            max: 4,
+            reason: NumberPrompt::DivideDamage {
+                target,
+                index: 0,
+                of: 2,
+                left: 5,
+            },
+        };
+        assert_eq!(
+            agent().act_with_context(&v, &asked, &context),
+            PlayerAction::ChooseNumber(share),
+            "{why}"
+        );
+    }
+}

@@ -834,7 +834,7 @@ pub(super) fn stack_line(table: &Table<'_>, object: &PublicObject) -> String {
             .targets
             .iter()
             .map(|target| match share(target) {
-                Some(share) => format!("{} ({share} damage)", name(*target)),
+                Some(share) => format!("{} ({})", name(*target), share_words(object, share)),
                 None => name(*target),
             })
             .collect();
@@ -854,6 +854,24 @@ pub(super) fn stack_line(table: &Table<'_>, object: &PublicObject) -> String {
         let _ = write!(line, " · divides its damage: {}", unnamed.join(", "));
     }
     line
+}
+
+/// One target's share of what `object` divides: damage, unless its card says
+/// that it is damage prevented or counters.
+fn share_words(object: &PublicObject, share: u32) -> String {
+    use baylee_client_core::division::{Divided, of_stack_object};
+    match of_stack_object(object) {
+        Some(Divided::Prevention) => format!("{share} damage prevented"),
+        Some(Divided::Counters(kind)) => format!(
+            "{share} {}",
+            baylee_client_core::interaction::counter_label_counted(
+                kind,
+                baylee_client_core::i18n::Lang::En,
+                share as usize,
+            )
+        ),
+        Some(Divided::Damage) | None => format!("{share} damage"),
+    }
 }
 
 /// Whether the objects a stack ability carries as its targets are ones it

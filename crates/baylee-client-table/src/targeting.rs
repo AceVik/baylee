@@ -1089,6 +1089,7 @@ fn matches_at(
         // engine/resolution context not readable from PlayerView alone.
         | Filter::SharesCardTypeWithReference
         | Filter::SharesNameWithReference
+        | Filter::PowerAtMostReference
         | Filter::CastForBlitz
         | Filter::FirstMatchingSpellThisTurn(_)
         | Filter::NthMatchingSpellThisTurn(..)

@@ -185,6 +185,12 @@ pub(super) fn resolve_remembered(
             ..RememberedContext::default()
         })
         .collect(),
+        // Nothing done this way is a count too: the trigger was made, and it
+        // does its instructions for none.
+        TriggerRemember::Counting(amount) => smallvec![RememberedContext {
+            amount: Some(super::amount2(amount, state, res.controller, res)),
+            ..RememberedContext::default()
+        }],
     }
 }
 

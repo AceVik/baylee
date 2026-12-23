@@ -527,6 +527,9 @@ impl HeuristicAgent {
         if let [Effect::EventXBecomes { value }] = then {
             return self.raises_x(view, id, *value, context);
         }
+        if let Some(taken) = self.takes_control_exchange(view, then, id) {
+            return taken;
+        }
         // The resolving object's own target, when it has one: what "it" is
         // in the yes. For a triggered or activated ability on the stack,
         // `context.source` is the originating permanent (`res.source`), while

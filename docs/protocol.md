@@ -531,6 +531,11 @@ blocking creature that dies is remembered as blocking (CR 603.10a). A view
 shows a card as suspended where it has suspend, is in exile and has a time
 counter (CR 702.62b), whatever put it there; the views of a game below
 revision 6 show only what its own suspend action exiled.
+From revision 6 "if this is on the battlefield" inside an ability
+(`Condition::SourceInZone` in `Effect::IfCondition`: Blitz Hellion, Cerulean
+Sphinx, Gandalf, Wandering Wizard, Lightning Shrieker) is no for a permanent
+that left while the ability waited and came back: that one is a new object
+(CR 400.7, 610.3b). Below it the new one was taken for the old.
 From revision 6 an instruction that moves every matching card of a zone
 (`MoveSubject::AllInZone`, such as Synod Sanctum, Pyrrhic Revival and Storm of
 Souls) or several targets (such as Ever After and Relive the Past, with

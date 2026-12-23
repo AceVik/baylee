@@ -31,6 +31,11 @@ static WALKER: &[AbilityDef] = &[
         }],
         targets = Some(TargetReq::one(OF_VALUE_X))
     ),
+    loyalty!(
+        AbilityDef::LOYALTY_MINUS_X,
+        &[Effect::TapTarget],
+        targets = Some(TargetReq::x_targets(ANY_BODY))
+    ),
 ];
 
 fn walker(loyalty: u16) -> &'static CardDef {
@@ -154,6 +159,45 @@ fn a_target_with_mana_value_x_fits_the_announced_x() {
     settle(&mut engine, me());
     assert_eq!(zone_of(&engine, two), Zone::Battlefield);
     assert_eq!(loyalty_on(&engine, source), 2);
+}
+
+/// "−X: Tap X target creatures": exactly X of them, and no greater X than
+/// there are targets for (CR 601.2c). For X = 0 there is nothing to choose.
+#[test]
+fn as_many_targets_as_the_announced_x() {
+    let start = || {
+        let (mut engine, _) = game(walker(5), true, &[], &[BODY, BODY + 1, BODY + 2]);
+        let source = the(&engine, ZoneLocation::Battlefield, SPELL);
+        activate(&mut engine, me(), source, 4);
+        assert_eq!(asked_for_x(&engine), (0, 3), "three creatures there are");
+        (engine, source)
+    };
+    let (mut engine, source) = start();
+    announce_x(&mut engine, 2);
+    let Pending::ChooseTargets {
+        min, max, options, ..
+    } = engine.pending()
+    else {
+        panic!("expected targets, got {:?}", engine.pending())
+    };
+    assert_eq!((*min, *max, options.len()), (2, 2, 3));
+    let chosen = [options[0], options[2]];
+    let left = options[1];
+    choose(&mut engine, &chosen);
+    settle(&mut engine, me());
+    let tapped = |id: ObjectId| {
+        engine
+            .state()
+            .object(id)
+            .is_some_and(|o| o.status.contains(Status::TAPPED))
+    };
+    assert!(chosen.iter().all(|&id| tapped(id)) && !tapped(left));
+    assert_eq!(loyalty_on(&engine, source), 3);
+
+    let (mut engine, source) = start();
+    announce_x(&mut engine, 0);
+    settle(&mut engine, me());
+    assert_eq!(loyalty_on(&engine, source), 5);
 }
 
 /// "Counter target loyalty ability of a planeswalker": not any other ability

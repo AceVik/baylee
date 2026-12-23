@@ -4407,6 +4407,10 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
             filter_hash(h, ordinary);
             filter_hash(h, promised);
         }
+        F::PowerAtMostReference => {
+            h.u8(255);
+            h.u16(700);
+        }
         F::ManaFromSpentAtLeast(kind, count) => {
             h.u8(255);
             h.u16(614);
