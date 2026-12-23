@@ -49,6 +49,29 @@ fn words(object: &baylee_view::PublicObject, lang: Lang, detail: bool) -> Option
     words_with(object, lang, detail, true)
 }
 
+/// What the rules made of a permanent beside its characteristics: suspected, and
+/// the marks it carries.
+fn designations(object: &baylee_view::PublicObject, lang: Lang) -> impl Iterator<Item = String> {
+    object
+        .suspected
+        .then_some(Phrase::HudSuspected)
+        .into_iter()
+        .chain(object.marks.iter().map(mark_name))
+        .map(move |name| name.text(lang).to_string())
+}
+
+/// A mark the rules put on a permanent, in a word.
+const fn mark_name(mark: baylee_view::PermanentMark) -> Phrase {
+    use baylee_view::PermanentMark;
+    match mark {
+        PermanentMark::Monstrous => Phrase::HudMonstrous,
+        PermanentMark::Renowned => Phrase::HudRenowned,
+        PermanentMark::Saddled => Phrase::HudSaddled,
+        PermanentMark::Solved => Phrase::HudSolved,
+        PermanentMark::Harnessed => Phrase::HudHarnessed,
+    }
+}
+
 /// The label's words. `own_types` says whether it says the permanent's
 /// changed card types itself ("Now: Artifact — Treasure"): not where a
 /// notice at the table's middle already says the whole change
@@ -65,9 +88,7 @@ fn words_with(
     if object.status.has_no_abilities() {
         parts.push(Phrase::NoAbilities.text(lang).to_string());
     }
-    if object.suspected {
-        parts.push(Phrase::HudSuspected.text(lang).to_string());
-    }
+    parts.extend(designations(object, lang));
     // Card types its print no longer says (report 01a27b3afa14): a creature
     // card Vraska, the Silencer brought back as a Treasure artifact stood in
     // the artifacts' row with a creature's print and nothing to say why.
@@ -773,6 +794,28 @@ mod tests {
         let german = wanted_labels(&duel, &changes_of(&duel), Lang::De, false);
         assert!(german[0].1.contains("Verteidigung 4"));
         assert!(german[0].1.contains("Beschützt von"));
+    }
+
+    /// Every mark the rules put on a permanent is a word of its label, in
+    /// every language, and no two are the same word.
+    #[test]
+    fn the_label_names_every_mark() {
+        use baylee_view::PermanentMark;
+        let mut object = baylee_client_core::test_support::token(1, 0, "Bear", 2, 2);
+        assert_eq!(words(&object, Lang::En, false), None);
+        object.marks = PermanentMark::ALL.into_iter().collect();
+        let said = words(&object, Lang::En, false).expect("five words");
+        let mut at = 0;
+        for name in ["Monstrous", "Renowned", "Saddled", "Solved", "Harnessed"] {
+            at += said[at..].find(name).expect(name);
+        }
+        for lang in Lang::ALL {
+            let names: std::collections::BTreeSet<_> = PermanentMark::ALL
+                .into_iter()
+                .map(|mark| mark_name(mark).text(lang))
+                .collect();
+            assert_eq!(names.len(), PermanentMark::ALL.len(), "{lang:?}");
+        }
     }
 
     #[test]
