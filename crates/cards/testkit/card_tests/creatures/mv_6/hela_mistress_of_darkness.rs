@@ -4,6 +4,7 @@ use super::*;
 use baylee_card_testkit::card_tests::legends_kit as kit;
 use baylee_core::color::{Color, ColorSet};
 use baylee_core::generated::index;
+use baylee_engine::event::GameEvent;
 use kit::{P0, P1};
 
 const HELA: CardIndex = index::HELA_MISTRESS_OF_DARKNESS;
@@ -92,6 +93,9 @@ fn the_tutor_waits_in_the_graveyard() {
         let (player, options) = kit::card_choice(&mut e);
         assert_eq!(player, P0);
         assert!(options.contains(&wanted) && options.len() > 1);
+        // "a card" is there to be found (CR 701.23b).
+        let nothing = PlayerAction::ChooseObjects { objects: vec![] };
+        assert!(e.apply(P0, nothing).is_err());
         kit::choose(&mut e, &[wanted]);
         assert_eq!(kit::zone_of(&e, wanted), Zone::Library, "still to be put");
         let (_, options) = kit::card_choice(&mut e);
@@ -105,5 +109,35 @@ fn the_tutor_waits_in_the_graveyard() {
         assert_eq!(kit::zone_of(&e, wanted), there);
         assert_eq!(kit::zone_of(&e, tutor), Zone::Exile);
         assert_eq!((kit::life(&e, P0), zombies(&e)), (17, 3));
+        // Nobody is shown the card: the spell does not say so.
+        let mut events = e.state().journal.entries().iter();
+        assert!(!events.any(|it| matches!(it.event, GameEvent::Revealed { .. })));
     }
+}
+
+/// With no card left nothing is found and nothing asked, and the 3 life are
+/// lost all the same.
+#[test]
+fn an_empty_library_still_costs_the_life() {
+    let mut e = kit::game_now(SEED, &[], &[], &[HELA], &[]);
+    let tutor = kit::into_graveyard(&mut e, P0, HELA);
+    let library = e.state().zones.list(ZoneLocation::Library(P0)).to_vec();
+    for card in library {
+        let to = ZoneLocation::Exile(P0);
+        let (top, setup) = (
+            baylee_engine::zone::ZonePosition::Top,
+            baylee_engine::event::Cause::Setup,
+        );
+        let state = e.dev_state_mut(P0).unwrap();
+        state.move_object(card, to, top, setup).unwrap();
+    }
+    kit::float(&mut e, P0, &[(ManaColor::Black, 3)]);
+    e.apply(P0, PlayerAction::CastSpell { card: tutor })
+        .unwrap();
+    pass_until(&mut e, |e| {
+        assert!(!matches!(e.pending(), Pending::ChooseCards { .. }));
+        stack_is_empty(e)
+    });
+    assert_eq!(kit::zone_of(&e, tutor), Zone::Exile);
+    assert_eq!(kit::life(&e, P0), 17);
 }

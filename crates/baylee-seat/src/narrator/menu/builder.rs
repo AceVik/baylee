@@ -284,6 +284,17 @@ impl Builder<'_, '_> {
                             words::choice_prompt(*prompt)
                         ))
                     }
+                    baylee_engine::choice::ChoicePrompt::PutIntoHand
+                        if baylee_client_core::interaction::rest_to_graveyard(
+                            &self.request.pending,
+                            self.table.view,
+                        ) =>
+                    {
+                        self.table.for_decider(&format!(
+                            "{}; what is not chosen goes to your graveyard",
+                            words::choice_prompt(*prompt)
+                        ))
+                    }
                     baylee_engine::choice::ChoicePrompt::Delve => self.delve_prompt(),
                     // Whose library a search or a put-back is about: the
                     // cards' owner's (Bribery searches an opponent's). A

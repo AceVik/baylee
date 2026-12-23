@@ -228,8 +228,16 @@ impl Prompt {
                 min,
                 max,
                 library,
+                rest_to_graveyard,
                 ..
-            } => choose_cards_line(lang, *reason, *min, *max, *library, statics, &name),
+            } => {
+                let line = choose_cards_line(lang, *reason, *min, *max, *library, statics, &name);
+                if *rest_to_graveyard {
+                    Phrase::RestToYourGraveyard.fill(lang, &[&line])
+                } else {
+                    line
+                }
+            }
             Self::ChooseTargets { .. } => self.targets_headline(lang, statics, target_name),
             // Landwalk choices may offer nonbasic land subtypes too. Keep
             // their question distinct from creature-type choices.

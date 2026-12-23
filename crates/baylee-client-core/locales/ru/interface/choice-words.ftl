@@ -236,3 +236,4 @@ ChoosePileDestroyed = Выберите стопку, которая будет �
 ChoosePileSacrificed = Выберите стопку, которая будет принесена в жертву
 ChoosePileExiled = Выберите стопку, которая будет изгнана; другая выйдет на поле битвы
 ChooseOnePile = Выберите одну из двух стопок
+RestToYourGraveyard = { $selection }; то, что не выбрано, отправится на кладбище

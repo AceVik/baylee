@@ -19,6 +19,7 @@ mod activations_tests;
 mod announced_cost_tests;
 mod attacks_tests;
 mod blocks_tests;
+mod bury_tests;
 mod choices_tests;
 mod combat_tests;
 mod counters_tests;

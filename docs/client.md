@@ -12128,6 +12128,18 @@ priority are therefore an **offer** and no question
   on no stack until it is paid for: the client reads its name and its price
   there, and no sheet opens for it (`Browser::asks_nothing_of_the_shown`).
 
+### A choice for the hand whose rest goes to the graveyard (23.12.2026)
+
+"Put it into your hand or graveyard" (Dark Tutor) is asked as "which cards go
+to your hand", and choosing none is an answer with a consequence. The line
+says it: "Choose up to 1 card to put into your hand; what you don't choose
+goes to your graveyard" (`Prompt::ChooseCards::rest_to_graveyard`). It is read
+off the definition of what resolves (`interaction::rest_to_graveyard`), as the
+use of a pile is, and only of cards the asked player owns. The language-model
+seat's question says the same, and the house takes the graveyard for a creature
+out of reach of its lands that a spell in its hand can return
+(`policy::bury`).
+
 ### Another seat's reveal is held up (07.10.2026)
 
 A reveal shows a card to every player "for a brief time" (CR 701.20a), and

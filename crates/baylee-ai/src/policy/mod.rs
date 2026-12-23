@@ -16,6 +16,7 @@ use baylee_view::{CardIdentity, PlayerView};
 
 use crate::HeuristicAgent;
 
+mod bury;
 mod full_casts;
 mod library_exile;
 mod mana_effects;
@@ -1120,6 +1121,16 @@ impl HeuristicAgent {
             {
                 crate::worth::price_copies::dearest_first(view, &mut ranked);
                 usize::from(max)
+            }
+            // "Put it into your hand or graveyard": the hand, unless the card
+            // is worth more buried.
+            ChoicePrompt::PutIntoHand
+                if baylee_client_core::interaction::left_to_graveyard(view, view.seat, options) =>
+            {
+                let buried = |id: &ObjectId| self.better_buried(view, *id);
+                ranked.sort_by_cached_key(|id| (buried(id), std::cmp::Reverse(value(id)), *id));
+                let kept = ranked.iter().filter(|id| !buried(id)).count();
+                kept.max(usize::from(min)).min(usize::from(max))
             }
             ChoicePrompt::SearchLibrary
             | ChoicePrompt::SearchLibraryOrGraveyard

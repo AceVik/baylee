@@ -140,3 +140,4 @@ ChoosePileDestroyed = 파괴할 더미 선택
 ChoosePileSacrificed = 희생할 더미 선택
 ChoosePileExiled = 추방할 더미 선택; 다른 더미는 전장으로 갑니다
 ChooseOnePile = 두 더미 중 하나 선택
+RestToYourGraveyard = { $selection }; 선택하지 않은 카드는 무덤으로 갑니다
