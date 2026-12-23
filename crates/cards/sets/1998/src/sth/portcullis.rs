@@ -30,32 +30,39 @@ card!(
     ),],
     abilities = &[triggered!(
         Trigger::EntersBattlefield(&Filter::CREATURE),
-        &[
-            Effect::exile(TargetSpec::EventObject),
-            Effect::RegisterDelayedTrigger {
-                when: DelayedTriggerWhen::OnTrigger {
-                    trigger: &Trigger::LeavesBattlefield(&Filter::This),
-                    watch: TriggerRemember::Source,
-                    duration: DelayedDuration::OneShot
-                },
-                condition: None,
-                targets: None,
-                remember: TriggerRemember::EachExiledThisWay,
-                effects: &[Effect::MoveAndModify {
-                    subject: MoveSubject::Target(TargetSpec::EventObject),
-                    expected_origin: Some(ZoneRef::Exile),
-                    blink: false,
-                    owner_control: true,
-                    tapped: false,
-                    face: None,
-                    counters: None,
-                    modifiers: &[],
-                    duration: Duration::Indefinitely,
-                    attach_source: false,
-                    when_source_leaves: None
-                }]
-            }
-        ],
+        &[Effect::CaptureAffected {
+            first: &[Effect::exile(TargetSpec::EventObject)],
+            then: &[Effect::IfCondition {
+                condition: Condition::SourceInZone(ZoneRef::Battlefield),
+                then: &[Effect::ForEachRemembered {
+                    filter: &Filter::Any,
+                    effects: &[Effect::RegisterDelayedTrigger {
+                        when: DelayedTriggerWhen::OnTrigger {
+                            trigger: &Trigger::LeavesBattlefield(&Filter::This),
+                            watch: TriggerRemember::Source,
+                            duration: DelayedDuration::OneShot
+                        },
+                        condition: None,
+                        targets: None,
+                        remember: TriggerRemember::EventObject,
+                        effects: &[Effect::MoveAndModify {
+                            subject: MoveSubject::Target(TargetSpec::EventObject),
+                            expected_origin: Some(ZoneRef::Exile),
+                            blink: false,
+                            owner_control: true,
+                            tapped: false,
+                            face: None,
+                            counters: None,
+                            modifiers: &[],
+                            duration: Duration::Indefinitely,
+                            attach_source: false,
+                            when_source_leaves: None
+                        }]
+                    }]
+                }],
+                otherwise: &[]
+            }]
+        }],
         condition = Some(TWO_OTHER_CREATURES)
     ),],
 );

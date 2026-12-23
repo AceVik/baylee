@@ -33,6 +33,8 @@ fn the_third_counter_destroys_the_land_and_burns_its_controller() {
     kit::settle(&mut e);
     assert_eq!(ore(&e), 1, "my upkeep");
 
+    // Past my upkeep first: P1 gets priority in it too, with the land still tapped.
+    kit::to_step(&mut e, P0, Step::Draw);
     kit::to_step(&mut e, P1, Step::Upkeep);
     tap_all_mana(&mut e, P1);
     kit::settle(&mut e);
