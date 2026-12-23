@@ -12,7 +12,9 @@ use baylee_view::{HandObject, PlayerView, PublicObject};
 use std::collections::BTreeMap;
 
 mod coverage;
+mod mana_counts;
 pub(in crate::matches::plan_probe) use coverage::CastCoverage;
+pub(in crate::matches::plan_probe) use mana_counts::mana_cast_counts;
 
 #[derive(Debug, PartialEq, Eq, serde::Serialize)]
 pub(in crate::matches::plan_probe) struct Link {

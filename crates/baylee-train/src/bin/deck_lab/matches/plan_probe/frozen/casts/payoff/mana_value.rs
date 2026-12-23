@@ -62,6 +62,8 @@ fn play(partner: CardIndex, reversed: bool, selected: CardIndex) -> Result<()> {
     let before = permanent(&view, partner)?;
     let links = relations::links(&view, &pending, &state, &menu);
     assert_eq!(links.len(), 2);
+    let counts = relations::mana_cast_counts(&links, menu.candidates.len());
+    assert_eq!(counts.iter().flatten().count(), 2);
     assert_eq!(before.counter_count(PLUS_ONE), 0);
     let mut choice = None;
     for (incoming, value) in [(CENTAUR_COURSER, 3), (GIANT_SPIDER, 4)] {
@@ -86,10 +88,9 @@ fn play(partner: CardIndex, reversed: bool, selected: CardIndex) -> Result<()> {
             .context("link")?;
         assert_eq!(Some(link.partner), state.find_entity(before.id));
         assert_eq!(link.entry_counter, (partner == WILLOW_ELF).then_some(false));
-        assert_eq!(
-            link.mana_cast_counter,
-            Some(partner == LURKING_LIZARDS && value == 4)
-        );
+        let matches = partner == LURKING_LIZARDS && value == 4;
+        assert_eq!(link.mana_cast_counter, Some(matches));
+        assert_eq!(counts[candidate], Some([1, usize::from(matches)]));
         let mut changed = view.clone();
         changed
             .hand
@@ -98,6 +99,12 @@ fn play(partner: CardIndex, reversed: bool, selected: CardIndex) -> Result<()> {
             .unwrap()
             .mana_value ^= 1;
         let altered = relations::links(&changed, &pending, &state, &menu);
+        let mut expected = counts.clone();
+        expected[candidate] = None;
+        assert_eq!(
+            relations::mana_cast_counts(&altered, menu.candidates.len()),
+            expected
+        );
         assert_eq!(
             altered
                 .iter()
