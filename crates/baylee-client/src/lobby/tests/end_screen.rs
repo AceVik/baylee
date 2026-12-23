@@ -120,6 +120,48 @@ fn a_keyboard_answers_the_lead_way_out_and_escape_still_leaves() {
     }
 }
 
+/// The chat stays open over the result: people say thank you there. A space
+/// between two words must not deal them the next game, nor `Enter`, which
+/// sends the line, nor the `Esc` that lets go of the box.
+#[test]
+fn a_line_typed_into_the_chat_is_no_answer_to_the_result() {
+    for key in [KeyCode::Space, KeyCode::Enter, KeyCode::Escape] {
+        let mut app = headless();
+        app.init_resource::<crate::social::ChatUi>();
+        stocked(&mut app);
+        {
+            let mut state = app.world_mut().resource_mut::<LobbyState>();
+            state.lobby.host(GameMode::Ai);
+            state.lobby.apply(LobbyEvent::Seated(SeatHandover {
+                game_id: "g1".to_string(),
+                seat: 0,
+                seat_token: "st".to_string(),
+                local: false,
+            }));
+            state.connected = true;
+        }
+        phase(&mut app, DuelPhase::Finished);
+        let closes = |app: &mut App, typing: bool| {
+            app.world_mut()
+                .resource_mut::<crate::social::ChatUi>()
+                .typing = typing;
+            app.world_mut()
+                .resource_mut::<Messages<DuelCommand>>()
+                .clear();
+            let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+            keys.reset_all();
+            keys.press(key);
+            app.update();
+            app.world_mut()
+                .resource_mut::<Messages<DuelCommand>>()
+                .drain()
+                .any(|c| matches!(c, DuelCommand::Close))
+        };
+        assert!(!closes(&mut app, true), "{key:?} was the chat's");
+        assert!(closes(&mut app, false), "{key:?} is the sheet's again");
+    }
+}
+
 /// And coming back from it leaves the lobby as it found it.
 ///
 /// The finished offline table used to stay in the list as `yours` and
@@ -1048,6 +1090,40 @@ fn pressing_the_consent_flips_it_and_redraws_without_closing_the_table() {
         None,
         "and asked for no rematch"
     );
+}
+
+/// The gateway did not take the choice (the line was down as the game ended):
+/// the box goes back to what still holds there. It stayed unticked before,
+/// over a hand the others could go on seeing.
+#[test]
+fn a_consent_the_gateway_refused_is_drawn_as_it_still_stands() {
+    let mut app = headless();
+    seated_at(&mut app, hosted("g1"));
+    let (_, _) = finished_sheet(&mut app);
+    press(&mut app, Press::End(EndPress::Share));
+    let refuse = |app: &mut App, game: &str| {
+        let epoch = app.world().resource::<LobbyState>().gateway_epoch;
+        let mailbox = app.world().resource::<Mailbox>().clone();
+        mailbox.0.lock().unwrap().push(Reply::Remote(
+            epoch,
+            Box::new(Reply::ReplayRefused {
+                why: "timed out".to_string(),
+                consent: Some((game.to_string(), false)),
+            }),
+        ));
+        for _ in 0..4 {
+            app.update();
+        }
+    };
+    // Another game's answer changes nothing here.
+    refuse(&mut app, "g0");
+    let found = consents(&mut app);
+    assert_eq!(box_of(&app, found[0]), UNTICKED);
+
+    refuse(&mut app, "g1");
+    let found = consents(&mut app);
+    assert_eq!(found.len(), 1);
+    assert_eq!(box_of(&app, found[0]), TICKED, "still shared, and says so");
 }
 
 /// A box left unticked on another game says nothing of this one: this

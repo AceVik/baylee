@@ -58,6 +58,31 @@ not submit a win. The independent replay check runs with
 `cargo test -p baylee-gamehost --lib door_eight` and also covers a refused
 second mana click, two pump timings, two priority settings and both land choices.
 
+### Whole games
+
+`cargo dev e2e whole_` plays games against the house to their end and goes back
+to the lobby, with keys only (`baylee_client_e2e::player`): a duel, a four-seat
+Commander table in German while the window changes size, a Highlander duel in
+Japanese with a deck saved in the run before, and a duel on a table with more
+than forty permanents and a hand of twenty. A key that changes nothing for
+ninety presses fails the test with the question that stood, which is how a
+question no key answers shows itself. Each takes two to eight minutes.
+
+### Losing the connection
+
+The tests in `tests/lost_connection.rs` play on a local guest stack through a
+wire they can break (`baylee_client_e2e::wire`): cut, so every connection
+closes, or quiet, so nothing arrives any more. One plays a whole game over
+four such breaks, the other closes the client in the middle and opens it
+again. Without `BAYLEE_E2E_STACK_PORT` they are skipped, and a server that
+takes accounts or has terms is refused.
+
+```bash
+BAYLEE_TERMS_PATH=off cargo dev stack up --no-client --gateway-port 28776 --state-dir target/wire-stack
+BAYLEE_E2E_STACK_PORT=28776 cargo dev e2e lost_connection
+cargo dev stack down --state-dir target/wire-stack
+```
+
 ## Upkeep dice preview
 
 Run `cargo dev e2e upkeep_dice` to test the preview at a 1920 × 1080

@@ -1380,6 +1380,21 @@ pub(super) fn ask_aside<T: serde::de::DeserializeOwned + Send + 'static>(
     mailbox: &Mailbox,
     reply: impl FnOnce(T) -> Reply + Send + 'static,
 ) {
+    ask_aside_or(gateway, path, token, epoch, mailbox, reply, None);
+}
+
+/// [`ask_aside`] for a question somebody waits on: `missed` is said when no
+/// answer came or the gateway failed (a `5xx`). An older gateway's `404`
+/// stays unsaid, as there.
+pub(super) fn ask_aside_or<T: serde::de::DeserializeOwned + Send + 'static>(
+    gateway: &str,
+    path: &str,
+    token: &str,
+    epoch: u64,
+    mailbox: &Mailbox,
+    reply: impl FnOnce(T) -> Reply + Send + 'static,
+    missed: Option<Reply>,
+) {
     let url = format!("{}{path}", gateway.trim_end_matches('/'));
     let request = bearer(
         ehttp::Request::get(url).with_timeout(Some(PROBE_TIMEOUT)),
@@ -1387,10 +1402,12 @@ pub(super) fn ask_aside<T: serde::de::DeserializeOwned + Send + 'static>(
     );
     let box_ = Arc::clone(&mailbox.0);
     crate::transport::fetch(request, move |answer| {
-        let said = match read_side::<T>(&answer) {
-            Side::Said(body) => reply(body),
-            Side::Expired => Reply::Expired,
-            Side::Nothing => return,
+        let failed = answer.as_ref().map_or(true, |said| said.status >= 500);
+        let said = match (read_side::<T>(&answer), missed) {
+            (Side::Said(body), _) => reply(body),
+            (Side::Expired, _) => Reply::Expired,
+            (Side::Nothing, Some(missed)) if failed => missed,
+            (Side::Nothing, _) => return,
         };
         if let Ok(mut box_) = box_.lock() {
             box_.push(Reply::Remote(epoch, Box::new(said)));

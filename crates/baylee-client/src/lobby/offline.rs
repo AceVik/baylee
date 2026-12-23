@@ -188,6 +188,12 @@ fn read_decks() -> Vec<StoredDeck> {
         .collect()
 }
 
+/// A change the disk refused, in the player's language with the system's
+/// own reason.
+fn not_saved(why: &str, lang: Lang) -> LobbyEvent {
+    LobbyEvent::Failed(Phrase::SeatNotSaved.fill(lang, &[why]))
+}
+
 /// One chair at the offline table.
 #[derive(Clone, Debug)]
 struct Chair {
@@ -294,6 +300,9 @@ impl Room {
     }
 }
 
+/// Writes one named document, or says why it could not.
+type Keep = fn(&str, &str) -> Result<(), String>;
+
 /// Everything offline play holds.
 pub(crate) struct Offline {
     /// Decks the player built here, plus the two the acceptance file carries.
@@ -307,13 +316,12 @@ pub(crate) struct Offline {
     /// that no longer parses is a refusal the player should read on the room
     /// screen, not a black window after the lobby has already gone away.
     started: Option<GamePreset>,
-    /// Whether a change is written back to the deck file.
+    /// What writes a change back to the deck file: the client's own store.
     ///
-    /// False only in this module's own tests. A test that wrote the store
-    /// would edit the decks of whoever ran it, which is a thing a test suite
-    /// may never do — and the alternative, mocking the file away, would
-    /// leave the one line that actually persists untested in both directions.
-    persist: bool,
+    /// `None` only for a catalogue nobody edits and in tests. A test that
+    /// wrote the store would edit the decks of whoever ran it, which is a
+    /// thing a test suite may never do; one hands in a store that refuses.
+    keep: Option<Keep>,
 }
 
 impl Offline {
@@ -323,7 +331,7 @@ impl Offline {
             decks: builtin_decks(),
             room: None,
             started: None,
-            persist: false,
+            keep: None,
         }
     }
 
@@ -337,7 +345,7 @@ impl Offline {
             decks,
             room: None,
             started: None,
-            persist: true,
+            keep: Some(crate::settings::store::keep_named),
         }
     }
 
@@ -383,10 +391,15 @@ impl Offline {
     /// The built-ins are filtered out rather than written: they come from the
     /// acceptance file, they would be re-added on the next start, and a copy
     /// in the store would quietly stop tracking the file it was copied from.
-    fn save(&self) {
-        if !self.persist {
-            return;
-        }
+    ///
+    /// # Errors
+    ///
+    /// What the disk said when it refused them: a full one, a folder that may
+    /// not be written. The file then holds what it held before.
+    fn save(&self) -> Result<(), String> {
+        let Some(keep) = self.keep else {
+            return Ok(());
+        };
         let file = DeckFile {
             decks: self
                 .decks
@@ -395,17 +408,19 @@ impl Offline {
                 .cloned()
                 .collect(),
         };
-        if let Ok(text) = serde_json::to_string_pretty(&file) {
-            crate::settings::store::write_named(DECKS, &text);
-            let portraits: std::collections::BTreeMap<_, _> = file
-                .decks
-                .iter()
-                .map(|deck| (deck.portrait_key(), deck.portrait()))
-                .collect();
-            if let Ok(text) = serde_json::to_string(&portraits) {
-                crate::settings::store::write_named(PORTRAITS, &text);
-            }
+        let text = serde_json::to_string_pretty(&file).map_err(|e| e.to_string())?;
+        keep(DECKS, &text)?;
+        // The portraits are read off the decks again where they are missing,
+        // so a disk that refuses these loses nothing.
+        let portraits: std::collections::BTreeMap<_, _> = file
+            .decks
+            .iter()
+            .map(|deck| (deck.portrait_key(), deck.portrait()))
+            .collect();
+        if let Ok(text) = serde_json::to_string(&portraits) {
+            let _ = keep(PORTRAITS, &text);
         }
+        Ok(())
     }
 
     /// Answers one request, the way the gateway would have.
@@ -487,11 +502,15 @@ impl Offline {
                 sideboard,
                 commanders,
                 format,
-            } => self.save_deck(deck_id, name, cards, sideboard, commanders, format),
+            } => self.save_deck(deck_id, name, cards, sideboard, commanders, format, lang),
             LobbyRequest::DeleteDeck { deck_id } => {
+                let before = self.decks.clone();
                 self.decks.retain(|d| d.id != deck_id);
+                if let Err(why) = self.save() {
+                    self.decks = before;
+                    return not_saved(&why, lang);
+                }
                 self.forget_deck(&deck_id);
-                self.save();
                 LobbyEvent::DeckDeleted
             }
             LobbyRequest::ListGames(_) => LobbyEvent::Games(GameListing::of(
@@ -635,7 +654,10 @@ impl Offline {
         }
     }
 
-    /// Creates or overwrites one deck.
+    /// Creates or overwrites one deck. One the disk refused is not kept in
+    /// memory either: the list would show a deck that is gone at the next
+    /// start.
+    #[allow(clippy::too_many_arguments)] // the fields of `LobbyRequest::SaveDeck`
     fn save_deck(
         &mut self,
         deck_id: Option<String>,
@@ -644,6 +666,7 @@ impl Offline {
         sideboard: Vec<String>,
         commanders: Vec<String>,
         format: Option<String>,
+        lang: Lang,
     ) -> LobbyEvent {
         // An edit of a built-in becomes a deck of the player's own. The file
         // it came from is read every launch, so writing over it would be a
@@ -668,11 +691,15 @@ impl Offline {
             portrait: std::sync::OnceLock::new(),
         };
         deck.portrait();
+        let before = self.decks.clone();
         match self.decks.iter_mut().find(|d| d.id == id) {
             Some(slot) => *slot = deck,
             None => self.decks.push(deck),
         }
-        self.save();
+        if let Err(why) = self.save() {
+            self.decks = before;
+            return not_saved(&why, lang);
+        }
         LobbyEvent::DeckSaved {
             // The same shape the gateway answers with: an id for a new deck,
             // nothing for an edit, because the editor already has one.
@@ -754,8 +781,18 @@ impl Offline {
             Request::Copy(id) => {
                 if let Some(d) = self.deck(&id).cloned() {
                     let name = self.copy_name(&d.name, lang);
-                    match self.save_deck(None, name, d.cards, d.sideboard, d.commanders, d.format) {
+                    let saved = self.save_deck(
+                        None,
+                        name,
+                        d.cards,
+                        d.sideboard,
+                        d.commanders,
+                        d.format,
+                        lang,
+                    );
+                    match saved {
                         LobbyEvent::DeckSaved { deck_id: Some(id) } => Reply::Copied(id),
+                        LobbyEvent::Failed(why) => Reply::Failed(why),
                         _ => Reply::Failed(Phrase::LibraryReadFailed.text(lang).into()),
                     }
                 } else {
@@ -1404,7 +1441,15 @@ impl Offline {
             decks: builtin_decks(),
             room: None,
             started: None,
-            persist: false,
+            keep: None,
+        }
+    }
+
+    /// The same lobby on a disk that takes nothing.
+    pub(crate) fn on_a_full_disk() -> Self {
+        Self {
+            keep: Some(|_, _| Err("the disk is full".to_string())),
+            ..Self::without_a_file()
         }
     }
 }
@@ -1694,8 +1739,47 @@ mod tests {
             decks: offline.decks.clone(),
             room: offline.room.clone(),
             started: None,
-            persist: false,
+            keep: None,
         }
+    }
+
+    /// A deck the disk refused is said to be unsaved and is not listed, and
+    /// one it would not forget is still there: the list is what the next
+    /// start will show.
+    #[test]
+    fn a_disk_that_refuses_a_deck_is_not_called_a_save() {
+        let mut offline = Offline::on_a_full_disk();
+        let save = LobbyRequest::SaveDeck {
+            deck_id: None,
+            name: "Mine".into(),
+            cards: vec!["60 Forest".into()],
+            sideboard: Vec::new(),
+            commanders: Vec::new(),
+            format: None,
+        };
+        let listed = |offline: &mut Offline| {
+            let LobbyEvent::Decks(decks) = offline.perform(LobbyRequest::ListDecks, Lang::En)
+            else {
+                panic!("a list")
+            };
+            decks.into_iter().any(|d| d.name == "Mine")
+        };
+        let LobbyEvent::Failed(why) = offline.perform(save.clone(), Lang::En) else {
+            panic!("the disk took nothing")
+        };
+        assert!(why.contains("the disk is full"), "{why}");
+        assert!(!listed(&mut offline));
+
+        offline.keep = None;
+        let LobbyEvent::DeckSaved { deck_id: Some(id) } = offline.perform(save, Lang::En) else {
+            panic!("a new deck has an id")
+        };
+        offline.keep = Offline::on_a_full_disk().keep;
+        assert!(matches!(
+            offline.perform(LobbyRequest::DeleteDeck { deck_id: id }, Lang::En),
+            LobbyEvent::Failed(_)
+        ));
+        assert!(listed(&mut offline));
     }
 
     /// The builder's pool offline is the registry, whole.

@@ -1483,16 +1483,22 @@ impl Duel {
         {
             self.priority_legal = Some((player, legal.clone()));
         }
-        self.interaction = Some(
-            Interaction::new_keeping(
-                pending,
-                self.view
-                    .as_ref()
-                    .map_or(seat, baylee_client_core::decision::resource_player),
-                self.interaction.as_ref(),
-            )
-            .about(note),
-        );
+        let mut asked = Interaction::new_keeping(
+            pending,
+            self.view
+                .as_ref()
+                .map_or(seat, baylee_client_core::decision::resource_player),
+            self.interaction.as_ref(),
+        )
+        .about(note);
+        let hand = self
+            .view
+            .as_ref()
+            .map_or_default(baylee_client_core::decision::hand);
+        if !hand.is_empty() {
+            asked.know_the_hand(hand.iter().map(|card| card.id));
+        }
+        self.interaction = Some(asked);
         label_before
     }
 

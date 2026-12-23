@@ -554,7 +554,8 @@ pub struct Library {
     entries: Vec<Entry>,
     /// The online games the gateway has in all, as its last page said.
     pub online_total: u64,
-    /// How many online games are held.
+    /// How far that list has been read: where its next page begins. One game
+    /// too low repeats a game, which adding it drops; one too high skips one.
     pub online_held: u64,
 }
 
@@ -571,15 +572,14 @@ impl Library {
         if offset == 0 {
             // The archived ones are their own list's (`add_archived_page`).
             self.entries.retain(|e| e.is_local() || e.archived);
-            self.online_held = 0;
         }
         for game in &page.games {
             let entry = Entry::hosted(gateway, game);
             if !self.entries.iter().any(|e| e.source == entry.source) {
                 self.entries.push(entry);
-                self.online_held += 1;
             }
         }
+        self.online_held = offset + page.games.len() as u64;
         self.online_total = page.total;
         self.sort();
     }
@@ -601,11 +601,23 @@ impl Library {
         self.sort();
     }
 
-    /// Archives an entry, or brings it back.
+    /// Archives an entry, or brings it back. A hosted one leaves the gateway's
+    /// list or returns to it, so the games behind it move by one place.
     pub fn set_archived(&mut self, source: &EntrySource, archived: bool) {
         for entry in &mut self.entries {
-            if &entry.source == source {
-                entry.archived = archived;
+            if &entry.source != source || entry.archived == archived {
+                continue;
+            }
+            entry.archived = archived;
+            if entry.is_local() {
+                continue;
+            }
+            if archived {
+                self.online_held = self.online_held.saturating_sub(1);
+                self.online_total = self.online_total.saturating_sub(1);
+            } else {
+                // Where in the list it stands is not known here.
+                self.online_total += 1;
             }
         }
     }
