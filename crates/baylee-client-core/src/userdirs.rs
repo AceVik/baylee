@@ -37,6 +37,7 @@ impl Os {
             Self::Apple
         } else if cfg!(windows) {
             Self::Windows
+        // PLATFORM(android): the one place that says so for every folder.
         } else if cfg!(target_os = "android") {
             Self::Android
         } else {

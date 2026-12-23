@@ -57,8 +57,6 @@ impl Stoppers {
                 ctrl_shutdown: ctrl_shutdown().ok(),
             }
         }
-        #[cfg(not(any(unix, windows)))]
-        Self {}
     }
 
     /// The first of these already-armed listeners to fire; forever on one
@@ -117,13 +115,6 @@ impl Stoppers {
                 by = on!(ctrl_close, "the console closing") => by,
                 by = on!(ctrl_logoff, "the user logging off") => by,
                 by = on!(ctrl_shutdown, "the machine shutting down") => by,
-            }
-        }
-        #[cfg(not(any(unix, windows)))]
-        {
-            match tokio::signal::ctrl_c().await {
-                Ok(_) => "ctrl-c",
-                Err(_) => std::future::pending().await,
             }
         }
     }

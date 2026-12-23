@@ -5,6 +5,7 @@ use baylee_client_core::lobby::gateway_info::Warning;
 use baylee_client_core::lobby::gateway_list;
 
 pub(super) fn stack_gateway(configured: &str) -> Option<String> {
+    // PLATFORM(browser, mobile): a stack on this computer is a desktop developer's.
     if !cfg!(all(
         debug_assertions,
         not(any(
