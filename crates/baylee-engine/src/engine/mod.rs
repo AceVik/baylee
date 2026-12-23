@@ -2629,6 +2629,7 @@ mod announcement_context;
 mod buyback_tests;
 mod cancel_cast;
 pub(crate) mod cast_wizard;
+mod chance;
 #[cfg(feature = "test-support")]
 pub mod checkpoint;
 #[cfg(not(feature = "test-support"))]
@@ -2636,8 +2637,10 @@ mod checkpoint;
 #[cfg(test)]
 mod checkpoint_tests;
 mod constrained_mana;
+pub(crate) mod cost_deeds;
 pub(crate) mod cost_wizard;
 mod crime;
+mod dilemma;
 mod effect_play;
 mod foretell;
 mod granted;
@@ -2664,6 +2667,7 @@ mod plot;
 pub mod progress;
 #[cfg(not(feature = "test-support"))]
 mod progress;
+mod several_modes;
 // Lookahead in copies of the game (`Engine::fork_for`); feature `fork`: the
 // house's bounded search at a host, and training and evaluation.
 #[cfg(any(test, feature = "fork"))]

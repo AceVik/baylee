@@ -17,6 +17,7 @@ use baylee_cards_dsl::{Effect, Filter, PlayerRel, SpellMode, TargetReq, TargetSp
 use baylee_core::ids::{AbilityRef, SeatSet};
 
 mod delayed;
+mod ending;
 mod entering;
 mod future_attacks;
 mod lifetimes;
@@ -720,6 +721,15 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             if self.day_night_statics() {
                 continue;
             }
+            // 2d. The turn or the combat phase is being ended: with nothing
+            //     left for state-based actions, the next step begins, and
+            //     what triggered on the way waits for it (CR 725.1c-f).
+            if self.state.ending.is_some() {
+                if self.begin_step_after_ending() {
+                    return; // the cleanup step's discard is asked for
+                }
+                continue;
+            }
             // 3. All simultaneously due triggers share the APNAP batch.
             self.queue_due_delayed_triggers();
             self.collect_triggers();
@@ -1029,7 +1039,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             }
             let max_free = rules.max_free_requirement_score(id, &defenders);
             if max_free > 0 {
-                allowed.retain(|&d| rules.requirement_score(id, d) >= max_free);
+                if !rules.caps_a_defender() {
+                    allowed.retain(|&d| rules.requirement_score(id, d) >= max_free);
+                }
                 scored_required.push((id, max_free));
             }
             if allowed.len() < defenders.len() {
@@ -1047,6 +1059,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         }
         let (required, minimum) =
             rules.required_plan_with_pool(&scored_required, attacker, &defenders);
+        rules.seat_the_required_first(&required, &defenders, &mut limits);
         let minimum_required = Some(minimum);
         let alone = attackers
             .iter()

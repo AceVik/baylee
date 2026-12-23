@@ -40,6 +40,23 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         })
     }
 
+    /// The most targets an X may announce for "8 damage divided as you
+    /// choose among X targets": each of them is dealt at least 1 (CR 601.2d).
+    /// `None` where X counts no targets, or is the damage itself.
+    pub(super) fn shares_for_x_targets(&self, wizard: &CastWizard) -> Option<u32> {
+        let req = self.wizard_target_req(wizard)?;
+        if !req.count_is_x || req.bounds(1).0 == 0 {
+            return None;
+        }
+        let mut probe = wizard.clone();
+        let mut total = |x| {
+            probe.x = x;
+            self.wizard_divided_amount(&probe)
+        };
+        let shares = total(0)?;
+        (total(1) == Some(shares)).then_some(shares)
+    }
+
     pub(super) fn wizard_divided_amount(&self, wizard: &CastWizard) -> Option<u32> {
         self.wizard_divided_spec(wizard).map(|(_, total)| total)
     }

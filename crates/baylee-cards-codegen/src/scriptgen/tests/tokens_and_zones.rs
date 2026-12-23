@@ -489,6 +489,10 @@ fn a_token_parameter_with_no_rule_refuses_the_card() {
             "token owner `Targeted`",
         ),
         (
+            "A:SP$ Token | TokenScript$ r_1_1_goblin | TokenOwner$ You | TokenAttacking$ Targeted",
+            "token `TokenAttacking$ Targeted`",
+        ),
+        (
             "A:SP$ Token | TokenScript$ r_1_1_goblin | TokenOwner$ You | TokenAmount$ X",
             "token amount `X`",
         ),

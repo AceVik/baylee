@@ -19,14 +19,18 @@ mod alone_attack;
 mod alternate_casting_wave3;
 mod amplify;
 mod animate_and_attach;
+mod ascend_on_a_spell;
+mod ask_players;
 mod assignment_restrictions;
 mod attacking_tokens;
 mod aura_graveyard_cohort;
 mod aura_library_search;
+mod bans;
 mod battle_sba;
 mod blocked_defender;
 mod blocks;
 mod branches;
+mod caps_and_limits;
 mod choices_players_untap_tax;
 mod chosen_count_entry;
 mod class_levels;
@@ -34,7 +38,10 @@ mod color_source;
 mod combat_and_keywords_wave4;
 mod combat_memory;
 mod command_and_combat_wave3;
+mod compleated;
 mod control;
+mod cost_deeds;
+mod cost_paid_instead;
 mod cost_reductions_and_kicker;
 mod costs;
 mod costs_hexproof_counters;
@@ -43,6 +50,7 @@ mod counter_payment;
 mod counter_removal;
 mod crew_saddle;
 mod cycling;
+mod damage_sentences;
 mod damage_to_players_and_toxic;
 mod damaged_object;
 mod delayed_departure;
@@ -50,9 +58,14 @@ mod delayed_target_controller;
 mod departed;
 mod destruction_order;
 mod destruction_receipts;
+mod divided_triggers;
+mod draw_instead;
 mod draw_memory;
 mod draw_replacements;
 mod effects;
+mod ending_turns;
+mod enters_attacking;
+mod escalate;
 mod exile_counters;
 mod exile_event_card;
 mod exile_trig_and_dig_hand;
@@ -60,36 +73,70 @@ mod first_attack_and_combat;
 mod first_draw_and_found_face_down;
 mod first_matching_spell;
 mod flanking;
+mod flash_then_sacrifice;
 mod flip_omen_set_state_meld;
 mod granted_abilities_and_phasing;
+mod granted_cycling;
+mod granted_replicate;
 mod grantor;
 mod graveyard_and_facedown_casting;
 mod greatest_power;
 mod greatest_toughness;
 mod hand_to_library;
+mod haunt;
+mod instead_of;
 mod land_transformations;
+mod lane_effects;
+mod lane_mixed2;
+mod lane_mixed2_help;
+mod lane_mixed2_paid;
+mod lane_mixed2_rules;
+mod lane_mixed2_vengeance;
+mod lane_targets;
+mod lane_triggers;
+mod lane_triggers2_attacks;
+mod lane_triggers2_chance;
+mod lane_triggers2_counters;
+mod lane_triggers2_events;
+mod lane_triggers2_history;
+mod lane_triggers2_that_player;
+mod last_known;
+mod library_costs;
 mod library_top;
 mod life_gain;
 mod looks_and_prompts;
+mod loses_all_other;
 mod mana;
 mod mana_from_creatures;
+mod mana_on_named_spells;
 mod modal_activated;
+mod modes_instead;
+mod more_static_rules;
+mod name_and_chosen_color;
+mod named_subjects;
 mod names;
 mod noncombat_damage;
 mod once_each_turn_choice;
+mod once_each_turn_copy;
+mod own_alternative_cost;
+mod paradigm;
 mod pick_each;
 mod powerstone;
 mod preparation;
 mod prevention_shields;
+mod price_together;
 mod promo_w3w4_defects;
 mod provoke;
 mod put_into_graveyard;
 mod regeneration_prohibitions;
 mod replacements_and_prevention;
+mod reselect_attacked;
 mod runtime_fixes_w1w2;
 mod sagas_and_reflexive_triggers;
+mod several_modes;
 mod several_player_targets;
 mod spells_cast_by_one_player;
+mod stated_restrictions;
 mod static_rules;
 mod storm;
 mod tokens;
@@ -149,6 +196,7 @@ mod wave8b_retrace_scry_monstrosity_suspect_riot_unleash;
 mod wave9a_umbra_mobilize_toughness_detain_locks;
 mod wave9b_crime_expend_clash_addphase_transmute_scavenge;
 mod wave9c_either_openinghand_ring_strive_firebending;
+mod wearer_and_kept_haste;
 mod zone_moves_together;
 mod zones;
 mod zones_and_filters;
@@ -528,5 +576,40 @@ pub(super) fn float_all(engine: &mut Bench, seat: PlayerId) {
 }
 
 mod goal_mem_slice_a;
+mod granted_emerge;
+mod has_dealt_damage;
+mod lane_filters;
+mod lane_filters_combat;
+mod lane_filters_counts;
+mod lane_filters_targets;
+mod lane_filters_teamwork;
+mod lane_values_copies;
+mod lane_values_counts;
+mod lane_values_damage;
 mod lane_values_sacrifice;
+mod lane_values_tokens;
 mod mech_engine_gaps_w29;
+
+/// `n` mana of `color` in the pool of `seat`, and what it can do with it.
+pub(super) fn add_pool(
+    engine: &mut Bench,
+    seat: PlayerId,
+    color: baylee_core::mana::ManaColor,
+    n: u32,
+) {
+    engine.state.players[usize::from(seat.get())]
+        .mana_pool
+        .add(color, n);
+    engine.refresh_offer();
+}
+
+/// `card` put into the graveyard of its owner `seat`.
+pub(super) fn move_to_graveyard(engine: &mut Bench, seat: PlayerId, card: ObjectId) {
+    let _ = engine.state.move_object(
+        card,
+        ZoneLocation::Graveyard(seat),
+        crate::zone::ZonePosition::Top,
+        crate::event::Cause::Effect,
+    );
+    engine.refresh_offer();
+}

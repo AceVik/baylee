@@ -1403,6 +1403,8 @@ pub mod war_cadence;
 pub mod war_tax;
 #[path = "mmq/warpath.rs"]
 pub mod warpath;
+#[path = "ptk/warrior_s_oath.rs"]
+pub mod warrior_s_oath;
 #[path = "mmq/waterfront_bouncer.rs"]
 pub mod waterfront_bouncer;
 #[path = "mmq/wave_of_reckoning.rs"]

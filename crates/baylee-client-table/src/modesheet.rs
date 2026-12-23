@@ -53,6 +53,8 @@ pub struct ModeSheet {
     /// The face whose modes these are, and the modes as it prints them,
     /// where the card is known ([`spell_face`]).
     pub printed: Option<(usize, &'static [baylee_cards_dsl::SpellMode])>,
+    /// Whether they are a triggered ability's modes: nothing is cast.
+    pub trigger: bool,
     /// The rows, in the order they are drawn.
     pub rows: Vec<CastRow>,
     /// What is ticked and where the cursor stands.
@@ -60,6 +62,20 @@ pub struct ModeSheet {
 }
 
 impl ModeSheet {
+    /// The words of the row that takes what is ticked. A triggered ability's
+    /// modes are not cast: its row confirms them, or chooses none.
+    #[must_use]
+    pub fn take_words(&self) -> baylee_client_core::i18n::Phrase {
+        use baylee_client_core::i18n::Phrase;
+        if !self.trigger {
+            Phrase::CastNormally
+        } else if self.ticks.set == 0 && self.answer().is_some() {
+            Phrase::BrowseNone
+        } else {
+            Phrase::BrowseConfirm
+        }
+    }
+
     /// The option the ticks are, if they are one the engine offered.
     #[must_use]
     pub fn answer(&self) -> Option<usize> {
@@ -85,10 +101,20 @@ impl ModeSheet {
         self.printed.map_or(0, |(face, _)| face)
     }
 
-    /// What mode `mode` adds to the price, as its row draws it.
+    /// What mode `mode` adds to the price, as its row draws it. The first
+    /// mode of an escalate spell adds nothing (CR 702.120a), so its cost
+    /// stands on a row only beside another ticked one.
     #[must_use]
     pub fn extra(&self, mode: usize) -> Option<String> {
-        mode_extra(self.printed?.1, mode)
+        let modes = self.printed?.1;
+        let alone = u8::try_from(mode)
+            .ok()
+            .and_then(|m| 1_u8.checked_shl(u32::from(m)))
+            .is_none_or(|bit| self.ticks.set & !bit == 0);
+        if alone && modes.get(mode)?.escalate {
+            return None;
+        }
+        mode_extra(modes, mode)
     }
 
     /// The row the cursor stands on, kept inside the list.
@@ -152,7 +178,11 @@ pub fn standing(duel: &Duel) -> Option<ModeSheet> {
         return None;
     };
     let sets = ModeSets::of_options(&options)?;
-    let printed = printed_modes(duel, object);
+    let shown = shown_face(duel, object);
+    let spell = shown.and_then(|(def, face)| spell_face(def, face));
+    let ability = shown.and_then(|(def, face)| trigger_face(def, face));
+    let trigger = engine && spell.is_none() && ability.is_some();
+    let printed = spell.or(ability);
     let modes = printed.map_or_else(
         || sets.reach().bit_width() as usize,
         |(_, modes)| modes.len().min(u8::BITS as usize),
@@ -182,17 +212,17 @@ pub fn standing(duel: &Duel) -> Option<ModeSheet> {
         sets,
         modes,
         printed,
+        trigger,
         rows,
         ticks,
     })
 }
 
-/// The face of the card being cast whose modes the sheet ticks, and those
-/// modes, off its definition.
-fn printed_modes(
+/// The card whose modes the sheet ticks, and the face it shows.
+fn shown_face(
     duel: &Duel,
     object: ObjectId,
-) -> Option<(usize, &'static [baylee_cards_dsl::SpellMode])> {
+) -> Option<(&'static baylee_cards_dsl::CardDef, usize)> {
     // The card and the face it shows from one reading, in the order
     // `choices::cast_card` reads the card: the rules the object answers to,
     // else what is known of it.
@@ -205,7 +235,22 @@ fn printed_modes(
             .or_else(|| view.object(object).and_then(|o| o.card))
             .map(|card| (card.index, card.face))?,
     };
-    spell_face(baylee_cards::by_index(card)?, usize::from(shown))
+    Some((baylee_cards::by_index(card)?, usize::from(shown)))
+}
+
+/// The face whose triggered ability chooses several modes, and its modes,
+/// read as [`spell_face`] reads a spell's.
+pub(crate) fn trigger_face(
+    def: &baylee_cards_dsl::CardDef,
+    shown: usize,
+) -> Option<(usize, &'static [baylee_cards_dsl::SpellMode])> {
+    let modal = |face: usize| {
+        def.abilities_for_face(face)
+            .iter()
+            .find_map(baylee_cards_dsl::AbilityDef::several_trigger_modes)
+            .map(|(modes, _)| (face, modes))
+    };
+    modal(shown).or_else(|| (0..def.faces.len().max(1)).find_map(modal))
 }
 
 /// The face whose modal spell a sheet's sets of modes are, and its modes:

@@ -1210,11 +1210,12 @@ fn schedule_two_branches(
         }
         (true, false) => {
             bind_refs(state, res, &first_refs);
-            res.effects.splice(at..at, super::flatten(first_effects));
+            res.effects
+                .splice(at..at, super::program(state, first_effects));
         }
         (false, true) => {
             bind_refs(state, res, &second_refs);
-            let mut spliced = super::flatten(second_effects);
+            let mut spliced = super::program(state, second_effects);
             spliced.push(sentinel_op);
             res.subject.branch_frames.push(BranchFrame {
                 tail_from_end: after_len,
@@ -1226,7 +1227,7 @@ fn schedule_two_branches(
         }
         (true, true) => {
             bind_refs(state, res, &first_refs);
-            let mut spliced = super::flatten(first_effects);
+            let mut spliced = super::program(state, first_effects);
             spliced.push(sentinel_op);
             res.subject.branch_frames.push(BranchFrame {
                 tail_from_end: after_len,
@@ -1261,7 +1262,7 @@ fn advance_branch_frame(state: &GameState, res: &mut Resolution, sentinel_op: Ef
             }
             bind_refs(state, res, &live_second);
             let at = res.pc + 1;
-            let mut spliced = super::flatten(second_effects);
+            let mut spliced = super::program(state, second_effects);
             spliced.push(sentinel_op);
             res.subject.branch_frames.push(BranchFrame {
                 tail_from_end: frame.tail_from_end,

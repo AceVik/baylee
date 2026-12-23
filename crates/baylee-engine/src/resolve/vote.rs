@@ -328,7 +328,7 @@ fn advance_objects(state: &mut GameState, res: &mut Resolution, mut vote: Vote) 
         if !vote.if_no_votes.is_empty() {
             let insert = res.pc + 1;
             res.effects
-                .splice(insert..insert, flatten(vote.if_no_votes));
+                .splice(insert..insert, program(state, vote.if_no_votes));
         }
         return None;
     }
@@ -644,7 +644,8 @@ fn finalize_option_vote(
             if let Some(opt) = vote.options.get(chosen_idx)
                 && !opt.effects.is_empty()
             {
-                res.effects.splice(insert..insert, flatten(opt.effects));
+                res.effects
+                    .splice(insert..insert, program(state, opt.effects));
             }
         }
         VoteOutcome::AllWinners => {
@@ -653,7 +654,7 @@ fn finalize_option_vote(
                 let mut spliced = Vec::new();
                 for (i, opt) in vote.options.iter().enumerate() {
                     if counts[i] == max_votes && !opt.effects.is_empty() {
-                        spliced.extend(flatten(opt.effects));
+                        spliced.extend(program(state, opt.effects));
                     }
                 }
                 if !spliced.is_empty() {
@@ -665,7 +666,7 @@ fn finalize_option_vote(
             let mut spliced = Vec::new();
             for (i, opt) in vote.options.iter().enumerate() {
                 if counts[i] > 0 && !opt.effects.is_empty() {
-                    spliced.extend(flatten(opt.effects));
+                    spliced.extend(program(state, opt.effects));
                 }
             }
             if !spliced.is_empty() {
@@ -713,7 +714,7 @@ fn step_vote_queue(state: &GameState, res: &mut Resolution, op: Effect) {
             continue;
         }
         res.subject.set_event_player(Some(voter));
-        let mut program = flatten(effects);
+        let mut program = program(state, effects);
         program.push(op);
         let insert = res.pc + 1;
         res.effects.splice(insert..insert, program);

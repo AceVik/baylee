@@ -1054,7 +1054,15 @@ pub(crate) fn payment_spending(
         SpendFor::Spell(card)
         | SpendFor::SpellAs(card, _)
         | SpendFor::SpellOnFace(card, _)
-        | SpendFor::KickedSpell(card, ..) => spell_mana_spending(state, player, card),
+        | SpendFor::KickedSpell(card, ..) => {
+            let mut spending = spell_mana_spending(state, player, card);
+            if state.effects.may_change_mana_spending()
+                && let Some(spell) = spending_object(state, what)
+            {
+                super::pricing::allow_named_spending(state, player, &spell, true, &mut spending);
+            }
+            spending
+        }
         SpendFor::Ability(source) => ability_mana_spending(state, player, source),
         _ => mana_spending(state, player),
     }

@@ -618,6 +618,11 @@ fn a_script_is_found_by_the_whole_name_and_by_the_front_face() {
     );
     // A card nobody scripted is a miss and never the nearest thing.
     assert_eq!(script_for(&index, "Black Lotus"), None);
+    let typed = BTreeMap::from([("Ends in . . .".to_string(), "e.txt".to_string())]);
+    assert!(
+        script_for(&typed, "Ends in...").is_some(),
+        "the reference types this name with other signs"
+    );
 }
 
 /// `transcode-report --names` reads a worklist of Scryfall names, and
@@ -916,6 +921,8 @@ fn two_stems_are_one_row_only_when_they_read_as_one_token() {
         doc: "1/1 black Skeleton.".to_string(),
         literal: literal.to_string(),
         modules: vec!["creature".to_string()],
+        says: Vec::new(),
+        card: None,
     };
     let plain = body("SKELETON_1_1_BLACK", "TokenDef { a }");
     let same = body("SKELETON_1_1_BLACK", "TokenDef { a }");
@@ -1208,6 +1215,7 @@ fn modal_activated_and_zone_grant_optional_checks_accept_printed_shapes() {
         second_targets: None,
         cost_override: None,
         additional_cost: None,
+        escalate: false,
     }];
     static MODAL_ABILITIES: [AbilityDef; 1] =
         [modal_activated!(cost!("{4}", TapSelf), &MODAL_MODES)];

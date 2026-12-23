@@ -41,7 +41,9 @@ card!(
                 duration: Duration::Indefinitely
             },
             Effect::AtNextEndStep {
-                effects: &[Effect::SacrificeEvent]
+                effects: &[Effect::SacrificeObject {
+                    target: TargetSpec::EventObject
+                }]
             }
         ]
     ),],

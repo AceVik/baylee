@@ -32,7 +32,9 @@ card!(
                 target: TargetSpec::Object(&YOUR_FACE_DOWN_CREATURE),
             },
             Effect::AtNextEndStep {
-                effects: &[Effect::SacrificeEvent],
+                effects: &[Effect::SacrificeObject {
+                    target: TargetSpec::EventObject,
+                }],
             },
         ],
         target = Some(TargetSpec::Object(&YOUR_FACE_DOWN_CREATURE)),

@@ -1184,7 +1184,7 @@ fn flashback_reads_its_complete_supported_cost() {
     for script in [
         "Name:X\nTypes:Instant\nK:Flashback:",
         "Name:X\nTypes:Instant\nK:Flashback:T",
-        "Name:X\nTypes:Instant\nK:Flashback:Discard<1/Card>",
+        "Name:X\nTypes:Instant\nK:Flashback:Reveal<1/Card>",
         "Name:X\nTypes:Instant\nK:Flashback:Return<1/CARDNAME>",
         "Name:X\nTypes:Instant\nK:Flashback:1 R:Unexpected",
     ] {
@@ -5037,7 +5037,8 @@ fn wave18a_planeswalker_loyalty_modifier_refusals() {
         ),
         (
             "Name:BadCond\nTypes:Legendary Planeswalker\nLoyalty:3\n\
-             A:AB$ Draw | Cost$ AddCounter<1/LOYALTY> | Planeswalker$ True | Condition$ Threshold | NumCards$ 1",
+             A:AB$ Draw | Cost$ AddCounter<1/LOYALTY> | Planeswalker$ True | CheckSVar$ X | SVarCompare$ GE3 | NumCards$ 1\n\
+             SVar:X:Count$LifeYouLostThisTurn",
             "an activation condition on a loyalty ability",
         ),
         (

@@ -453,6 +453,7 @@ pub(crate) const OFFERS_A_CHOICE: &[&str] = &[
     "RevealTopOnePerType",
     "RevealTopPutOntoBattlefield",
     "PickEach",
+    "AskPlayers",
     "ExileTopMayCast",
     "ExileTopToPlay",
     "ExileTopWithPermission",

@@ -430,6 +430,35 @@ Timber, Hunted Wumpus, Information Dealer, Insidious Dreams, Overburden,
 Pedantic Learning, Planar Void, Port Inspector, Reviving Vapors, Reward the
 Faithful, Scouting Trek, Serra Avatar, Show and Tell, Soothsaying, Storm
 Cauldron, Teferi's Puzzle Box, Tempting Wurm, Vile Requiem and Wheel and Deal.
+From revision 6 a delayed "sacrifice it" is done only by the player who
+controls the delayed ability, and only while they control the permanent (CR
+701.21a): Angrath, the Flame-Chained, Apprentice Necromancer, Arms Race,
+Ashling, the Limitless, Attack-in-the-Box, Brackwater Elemental, Chimeric
+Coils, Come Back Wrong, Deathknell Kami, Fatal Frenzy, Footsteps of the Goryo,
+Hazoret's Favor, Impromptu Raid, Incandescent Soulstoke, Junkyo Bell, Kami of
+Industry, Killer Instinct, Krovikan Elementalist, Krovikan Vampire, Momo's
+Heist, Planebound Accomplice, Purphoros, Bronze-Blooded, Skirk Alarmist, Slave
+of Bolas, Sneak Attack, Soulshriek and Through the Breach. Below it whoever
+controlled the permanent by then sacrificed it. The other way round, the token
+that Minion Reflector, Chandra, Flameshaper and Electroduplicate make has
+"sacrifice this token" as its own ability from revision 6, so whoever controls
+it sacrifices it, and Heat Shimmer's has "exile this token"; a copy of such a
+token has the ability too (CR 707.9a). Below it a delayed ability of whoever
+made the token did it, and only to that token. Six more cards follow their printed words from revision
+6: Skyclave Apparition takes no token, Supernatural Rescue enchants and
+Totentanz, Swarm Piper strengthens only your own creature, Carrion Cruiser must
+return a card if there is one, Sigarda, Champion of Light puts the rest on the
+bottom in a random order, and Author of Shadows lets you cast the exiled card
+and not play its land face. All 37 keep their old definitions in
+`crates/cards/src/legacy`.
+From revision 6 a spell, an activated or a loyalty ability that prints "for
+each opponent, … up to one target … that player controls"
+(`TargetSpec::ObjectOfEachOpponent`: Mass Mutiny, Tempted by the Oriq, Mega
+Flare, Dismantling Wave, Windgrace's Judgment, Bilbo's Burglaring, Elminster's
+Simulacrum, The Theorist, Jace Beleren and Venser, Visionary Traveler) asks
+opponent by opponent, as a trigger with those words always has (CR 601.2c).
+Below it one question ran over the permanents of all opponents and took
+several of one opponent's.
 From revision 6 an instruction that moves every matching card of a zone
 (`MoveSubject::AllInZone`, such as Synod Sanctum, Pyrrhic Revival and Storm of
 Souls) or several targets (such as Ever After and Relive the Past, with
@@ -448,6 +477,27 @@ not two creatures that give +1/+1; `entry/timestamps.rs`). Below it one arrival
 with a choice was enough, so a tapland beside a plain creature asked for an
 order that changed nothing, and two static abilities alone were never asked
 about.
+From revision 6 a filter that compares with the greatest power or toughness
+among creatures reads a negative one as it is (CR 107.1b,
+`eval::signed_greatest`): Topple can target a lone Char-Rumbler. Below it the
+greatest was never less than 0, so no creature of negative power had it.
+A restriction an effect states on a creature ("can't attack or block", "can't
+be blocked") applies after every ability is gained or lost (CR 613.11,
+`layers::restrictions`), so losing all abilities no longer lifts it; a
+creature's own printed restriction still goes with its abilities. Below it both
+went. The damage one sentence deals is one event (CR 120.4,
+`resolve::damage_together`): adjacent damage instructions of one list, and an
+iteration that only deals damage, count every part first and deal them
+together. Damage dealt together outside combat, by one instruction or by
+several, is also one event to "deals damage" and "is dealt damage"
+(CR 603.2c, `trigger::damage_events`), as a step's combat damage was before.
+Below it each part was dealt, and seen by triggers and prevention, on its own.
+"If its prowl cost was paid" and evoke's sacrifice ask for the card's own
+alternative cost (CR 118.9); below it one another card offers (Omniscience,
+Fist of Suns) counted as well. An ability that asks about its source after it
+left ("if it has a counter on it") and "an equipped or enchanted creature dies"
+read the permanent as it left the battlefield (CR 603.10a, 608.2h,
+`eval::last_known`); below it they read the card where it went.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,

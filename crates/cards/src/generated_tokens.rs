@@ -8642,6 +8642,17 @@ pub static ROBOT_WARRIOR_ARTIFACT_3_3_BLUE: TokenDef = TokenDef {
     ..TokenDef::DEFAULT
 };
 
+/// 2/2 white enchantment Nymph.
+pub static NYMPH_ENCHANTMENT_2_2_WHITE: TokenDef = TokenDef {
+    name: "Nymph",
+    colors: ColorSet::from_slice(&[Color::White]),
+    types: TypeSet::ENCHANTMENT.union(TypeSet::CREATURE),
+    subtypes: &[creature::NYMPH],
+    power: Some(2),
+    toughness: Some(2),
+    ..TokenDef::DEFAULT
+};
+
 /// Every token there is, in the order ids were assigned.
 pub static ALL: &[&TokenDef] = &[
     &tokens::ALLY_1_1_WHITE,
@@ -10091,6 +10102,7 @@ pub static ALL: &[&TokenDef] = &[
     &ELEMENTAL_SHAMAN_3_1_RED_HASTE,
     &STONEFORGED_BLADE_EQUIP_0_INDESTRUCTIBLE_A1757195B,
     &ROBOT_WARRIOR_ARTIFACT_3_3_BLUE,
+    &NYMPH_ENCHANTMENT_2_2_WHITE,
 ];
 
 /// The entries a reader wrote, as a subset of [`ALL`] — never a second
@@ -10748,6 +10760,7 @@ pub static GENERATED: &[&TokenDef] = &[
     &ELEMENTAL_SHAMAN_3_1_RED_HASTE,
     &STONEFORGED_BLADE_EQUIP_0_INDESTRUCTIBLE_A1757195B,
     &ROBOT_WARRIOR_ARTIFACT_3_3_BLUE,
+    &NYMPH_ENCHANTMENT_2_2_WHITE,
 ];
 
 /// Legacy duplicate ids and the canonical ids they now resolve to.

@@ -76,17 +76,26 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // for an instant in the opponent's end step — and it silently
         // propped up any test that spent mana in a later step than it made
         // it in.
+        let special = self.state.effects.may_change_player_or_sba_rules();
         for player in &mut self.state.players {
-            if self.state.turn.step == Step::CombatEnd {
+            if self.state.turn.step == Step::CombatEnd
+                || self.state.ending.is_some() && self.state.turn.phase == Phase::Combat
+            {
                 player.mana_pool.expire_combat_retention();
             }
-            player.mana_pool.empty_at_step_end();
+            if !special {
+                player.mana_pool.empty_at_step_end();
+            }
+        }
+        if special {
+            self.state.lose_unspent_mana_at_step_end();
         }
         // CR 702.57b: a card revealed in hand to pay a forecast cost remains
         // revealed until it leaves the hand or until that step or phase ends.
         self.clear_opening_hand_reveals();
         let (phase, step) = (self.state.turn.phase, self.state.turn.step);
         let (next_phase, next_step) = match (phase, step) {
+            _ if self.state.ending.is_some() => self.step_after_ending(),
             (_, Step::Untap) => {
                 self.queue_upkeep_delayed();
                 (Phase::Beginning, Step::Upkeep)
@@ -241,7 +250,17 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         self.state.players[usize::from(mate.get())].last_combat_attacked = theirs;
     }
 
-    fn finish_combat_end(&mut self) -> (Phase, Step) {
+    pub(super) fn finish_combat_end(&mut self) -> (Phase, Step) {
+        self.leave_combat();
+        if self.state.per_turn.phase_stack_active.0 {
+            self.pop_next_phase()
+        } else {
+            self.enter_second_main_or_skip()
+        }
+    }
+
+    /// Everything that ends with a combat phase, however it ends.
+    pub(super) fn leave_combat(&mut self) {
         self.state.delayed.retain(|watch| {
             !matches!(
                 watch.when,
@@ -281,11 +300,6 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     .retain(|r| !matches!(r, crate::object::Rider::MustAttackPlayerThisCombat(_)));
             },
         );
-        if self.state.per_turn.phase_stack_active.0 {
-            self.pop_next_phase()
-        } else {
-            self.enter_second_main_or_skip()
-        }
     }
 
     fn enter_first_main_or_skip(&mut self) -> (Phase, Step) {
@@ -601,17 +615,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // let the next pass register the printed ones from the reverted list.
         // Without it a Mirror that spent a turn as a Karmic Guide would still
         // have protection from black as an artifact on the next.
-        if !reverted.is_empty() {
-            self.state.effects.remove_where(|fx| {
-                matches!(
-                    fx.duration,
-                    baylee_cards_dsl::Duration::WhileSourceOnBattlefield
-                ) && fx.source.is_some_and(|s| reverted.contains(&s))
-            });
-            self.state
-                .replacement_rules
-                .retain(|r| !reverted.contains(&r.source));
-        }
+        crate::copiable_abilities::temporary::drop_copied_statics(&mut self.state, &reverted);
         self.state.invalidate_projections();
         // What a player who has left controls by default is exiled as the
         // last effect giving it to somebody else ends (CR 800.4c), which for

@@ -50,6 +50,9 @@ impl Tx<'_> {
         ) {
             return Some(effs);
         }
+        if let Some(effs) = Self::lane_mixed2_library_exile_all_but_bottom(p) {
+            return Some(effs);
+        }
         if let Some(effs) =
             Self::wave28_zones_cza_library_to_exile(p, target, targets_a_player, prior_target_used)
         {

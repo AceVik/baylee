@@ -3,6 +3,7 @@
 
 use baylee_core::types::SubtypeKind;
 
+use super::copy_haste::CopyHaste;
 use super::trace::{self, Reader};
 use super::{
     BlockRole, CLUE_TOKEN_SCRIPT, Chain, Params, Price, Tx, Unless, asks_for_an_object,
@@ -95,6 +96,23 @@ impl Tx<'_> {
                 None
             };
         p.drop_prose();
+        if self.outgrown_check.is_some()
+            && p.peek("ConditionCheckSVar") == self.outgrown_check.as_deref()
+        {
+            p.take("ConditionCheckSVar");
+        }
+        if api != "Pump" && p.has("ConditionPresent2") {
+            return self.lane_mixed2_second_condition(spec, p, chain);
+        }
+        if Self::lane_mixed2_asks_cast_from_hand(&api, &p) {
+            return self.lane_mixed2_cast_from_hand_step(spec, p, chain);
+        }
+        if let Some(whom) = self.lane_triggers2_take_attacked(&mut p) {
+            chain.effects.push(whom);
+        }
+        if api == "Dig" && p.has("Attacking") {
+            return self.lane_triggers2_dig_attacking(p, chain);
+        }
         if api == "Pump" && Self::is_bare_target_only_pump(&p) {
             api = "TargetOnly".to_string();
         }
@@ -111,6 +129,9 @@ impl Tx<'_> {
             && !p.has("KW")
         {
             api = "Pump".to_string();
+        }
+        if self.damage_trigger_finds_sources && p.peek("Defined") == Some("TriggeredSources") {
+            return self.lane_triggers_those_sources(&api, p, chain);
         }
         chain.could_add_mana |= api == "Mana";
         chain.moves_library |= Self::line_moves_library(&api, &p);
@@ -302,11 +323,19 @@ impl Tx<'_> {
         {
             return Some(());
         }
+        if self
+            .lane_targets_second_group(&api, &p, spec, chain)
+            .is_some()
+        {
+            return Some(());
+        }
         let mut local_kicked_target: Option<String> = None;
         let (targets_here, mut sub) = if let Some(child_sub) =
             self.try_kicked_target_replacement(&api, &mut p, chain)
         {
             (true, child_sub)
+        } else if self.lane_targets_kicked_instead(&api, &p, chain).is_some() {
+            return Some(());
         } else if let Some(kicked_target) = self.try_kicked_only_target(&api, &mut p, chain) {
             local_kicked_target = Some(kicked_target);
             (true, p.take("SubAbility"))
@@ -723,6 +752,13 @@ impl Tx<'_> {
             chain.effects.extend(effects);
             return Some(());
         }
+        if api == "RepeatEach"
+            && chain.target.is_none()
+            && let Some(effect) = self.lane_mixed2_each_exiles_all_but(&p)
+        {
+            chain.effects.push(effect);
+            return self.chain_sub_ability(sub, chain);
+        }
         if api == "RepeatEach" {
             if let Some(effect) = self.for_each_captured(&p, chain) {
                 chain.effects.push(effect);
@@ -789,6 +825,9 @@ impl Tx<'_> {
             && p.take("Expression").as_deref() == Some("0")
             && p.exhausted()
         {
+            return self.chain_sub_ability(sub, chain);
+        }
+        if api == "StoreSVar" && self.lane_mixed2_sets_switch(&p, "0") {
             return self.chain_sub_ability(sub, chain);
         }
         if api == "Vote" {
@@ -1000,6 +1039,17 @@ impl Tx<'_> {
                     let saved_unclaimed = self.unclaimed.borrow().clone();
                     let saved_statics_len = self.body.statics.len();
                     let saved_target = chain.target.clone();
+                    if self
+                        .values_each_reveals_chain(&p, sub.as_deref(), chain)
+                        .or_else(|| self.values_reveal_to_draw_chain(&p, sub.as_deref(), chain))
+                        .is_some()
+                    {
+                        return Some(());
+                    }
+                    chain.target.clone_from(&saved_target);
+                    chain.effects.truncate(saved_effects_len);
+                    self.unclaimed.borrow_mut().clone_from(&saved_unclaimed);
+                    self.body.statics.truncate(saved_statics_len);
                     if let Some(()) = self.peek_capture_affected_chain(
                         &p,
                         sub.as_deref(),
@@ -1151,6 +1201,15 @@ impl Tx<'_> {
         let mut wrap_in_second_target = false;
         let mut wave27c_multi_wrap: Option<super::wave27c::MultiTargetAction> = None;
         let effects = if !second_target_here
+            && unless.is_none()
+            && dying.is_none()
+            && at_end.is_none()
+            && !optional_counter
+            && let Some(effects) =
+                self.lane_effects_chain(&api, &mut p, &mut sub, target.as_deref(), targets_here)
+        {
+            effects
+        } else if !second_target_here
             && chain.second_target.is_none()
             && api != "Branch"
             && let Some(split) = self
@@ -2331,6 +2390,19 @@ impl Tx<'_> {
             if special_effects.is_none()
                 && !second_target_here
                 && api == "Counter"
+                && p.peek("ConditionSVarCompare") == Some("EQ0")
+                && unless.is_none()
+                && dying.is_none()
+                && at_end.is_none()
+                && !optional_counter
+                && let Some(effects) =
+                    self.values_counter_by_kind(&mut p, &mut sub, target.as_deref())
+            {
+                special_effects = Some(effects);
+            }
+            if special_effects.is_none()
+                && !second_target_here
+                && api == "Counter"
                 && p.peek("Destination") == Some("Exile")
                 && p.peek("RememberCountered") == Some("True")
                 && sub.is_some()
@@ -2377,7 +2449,8 @@ impl Tx<'_> {
                         || p.peek("RememberAmount") == Some("True")))
                     || (api == "MoveCounter"
                         && (p.peek("RememberPut") == Some("True")
-                            || p.peek("RememberAmount") == Some("True"))))
+                            || p.peek("RememberAmount") == Some("True")))
+                    || self.values_counts_for_later(&api, &p, sub.as_deref()))
                 && sub.is_some()
                 && !self.sub_is_api(sub.as_deref(), "ImmediateTrigger")
                 && !self.sub_is_api(sub.as_deref(), "DelayedTrigger")
@@ -2831,6 +2904,18 @@ impl Tx<'_> {
                 && had_second_target
                 && !had_third_target
                 && !targets_here
+                && unless.is_none()
+                && dying.is_none()
+                && at_end.is_none()
+                && !optional_counter
+                && let Some(effects) = self.values_about_second_target(&api, &mut p, chain)
+            {
+                effects
+            } else if !second_target_here
+                && !third_target_here
+                && had_second_target
+                && !had_third_target
+                && !targets_here
                 && api == "Effect"
                 && p.peek("RememberObjects") == Some("Targeted")
                 && matches!(
@@ -2901,6 +2986,7 @@ impl Tx<'_> {
             {
                 effects
             } else {
+                self.values_claim_counted(&api, &mut p, sub.as_deref());
                 self.claim_followed_remember_flag(&api, &mut p, sub.as_deref());
                 if matches!(api.as_str(), "CopyPermanent" | "Token") {
                     self.wave28d_claim_unused_remember_tokens(&mut p, sub.is_some());
@@ -2982,6 +3068,15 @@ impl Tx<'_> {
                                 && !optional_counter =>
                         {
                             self.wave24a_bite_excess_damage_chain(&mut p, &mut sub, chain)
+                        }
+                        "DealDamage" if p.has(super::lane_values::BITES_FIRST) => {
+                            p.take(super::lane_values::BITES_FIRST);
+                            (second_single && no_line_riders).then(|| {
+                                vec![
+                                    "Effect::DamageEqualToPower { dealer: TargetSlot::Second, to: TargetSlot::First }"
+                                        .to_string(),
+                                ]
+                            })
                         }
                         "DealDamage" if p.peek("DamageSource") == Some("ParentTarget") => {
                             let mut probe = p.clone();
@@ -4235,7 +4330,7 @@ impl Tx<'_> {
             && !change_zone_targets_player)
             || (matches!(
                 api,
-                "Clone" | "CopyPermanent" | "TargetOnly" | "Play" | "Branch"
+                "Clone" | "CopyPermanent" | "TargetOnly" | "Play" | "Branch" | "Assimilate"
             ) && p.peek("TgtZone") == Some("Graveyard"))
             || (api == "Pump"
                 && p.peek("TgtZone") == Some("Graveyard")
@@ -4417,6 +4512,7 @@ impl Tx<'_> {
                 "TargetSpec::SpellOrAbility({})",
                 ctrl.as_deref().unwrap_or("&Filter::Any")
             )),
+            (false, _, _) => self.lane_mixed2_ability_target(valid, ctrl, activated, triggered),
             _ => None,
         }
     }
@@ -4496,6 +4592,9 @@ impl Tx<'_> {
                                 && p.peek("AtEOT").is_none()
                                 && p.peek("ReplaceDyingDefined") == Some("ThisTargetedCard")))
                 }
+                "DealDamage" if p.has(super::lane_values::BITES_FIRST) => {
+                    is_obj_spec && single_object_first
+                }
                 "DealDamage" if p.peek("DamageSource") == Some("ParentTarget") => {
                     ((is_obj_spec || spec == "TargetSpec::CreatureOrPlaneswalker")
                         && single_object_first
@@ -4533,9 +4632,21 @@ impl Tx<'_> {
                         && chain.target_constraint.is_none()
                         && chain.target_up_to.is_none_or(|n| n == 1);
                     is_obj_spec
-                        && clone_first_ok
-                        && p.peek("CloneTarget") == Some("ParentTarget")
                         && no_riders(p)
+                        && (clone_first_ok && p.peek("CloneTarget") == Some("ParentTarget")
+                            || chain.effects.is_empty()
+                                && chain.target_up_to.is_none()
+                                && chain.target_exact.is_none()
+                                && chain.target_range.is_none()
+                                && !chain.target_is_x
+                                && chain.target_constraint.is_none()
+                                && Self::values_second_becomes_first(
+                                    p.peek("CloneTarget"),
+                                    p.peek("Defined"),
+                                    chain.target.as_deref(),
+                                    p.peek("Duration") == Some("UntilYourNextTurn"),
+                                )
+                                .is_some())
                 }
                 "ExchangeControl" => {
                     is_obj_spec
@@ -4711,7 +4822,10 @@ impl Tx<'_> {
                         | "Animate"
                         | "SwitchBlock"
                         | "BecomesBlocked"
+                        | "Assimilate"
+                        | "ChangeCombatants"
                 ) || api == "MultiplyCounter"
+                    || Self::lane_targets_counters_several(api, p)
                     || (api == "Protection"
                         && !p.has("Choices")
                         && p.peek("Gains") != Some("Choice"))
@@ -5083,7 +5197,7 @@ impl Tx<'_> {
         } else if p.has("UnlessColor") {
             self.wave29_modal_mana_unless_color_price(raw_cost, p)?
         } else {
-            self.values_price_of_unless(raw_cost)?
+            self.values_price_of_unless(raw_cost, payer)?
         };
         if payer == "ANY_PLAYER" {
             let valid_any_player = match &price {
@@ -5098,7 +5212,7 @@ impl Tx<'_> {
                     .and_then(|s| s.strip_suffix(')'))
                     .and_then(|s| s.parse::<u32>().ok())
                     .is_some(),
-                Price::RepeatedMana { .. } => false,
+                Price::RepeatedMana { .. } | Price::Together(_) => false,
             };
             if !valid_any_player {
                 return self.deny("an unless-cost paid by `Player`".to_string());
@@ -5234,7 +5348,15 @@ impl Tx<'_> {
         {
             return Some(Price::Part("Sacrifice(&Filter::This)".to_string()));
         }
+        if let Some(price) = self.lane_faults_price_with_draws(raw) {
+            return price;
+        }
         let (mana, parts) = self.cost_pieces(raw)?;
+        if mana.is_empty()
+            && let Some(together) = super::lane_faults::Together::of_parts(&parts)
+        {
+            return Some(Price::Together(together));
+        }
         match (mana.as_str(), parts.as_slice()) {
             (m, []) if !m.is_empty() => Some(match generic_mana(m) {
                 Some(n) => Price::Generic(format!("Amount::Fixed({n})")),
@@ -5351,6 +5473,8 @@ impl Tx<'_> {
                 "Effect::PlayerMayPayManaEachThenElse {{ player: {payer}, each: mana!(\"{each}\"), \
                  times: {times}, paid: &[{list}], unpaid: &[] }}"
             ),
+            (Price::Together(price), false) => price.effect(payer, "", &list),
+            (Price::Together(price), true) => price.effect(payer, &list, ""),
             (Price::Part(part), false) => {
                 if let Some(n) = part.strip_prefix("__PAY_ENERGY__:") {
                     format!("Effect::MayPayEnergyOr {{ amount: {n}, effect: &{one} }}")
@@ -5529,12 +5653,18 @@ impl Tx<'_> {
                 Self::wave30_top_change_text_effect(p, target, targets_here, single_target)?
             }
             "ExchangeLife" => {
-                Self::wave30_top_exchange_life_effect(p, target, targets_here, single_target)?
+                Self::wave30_top_exchange_life_effect(p, target, targets_here, single_target)
+                    .or_else(|| Self::lane_targets_life_exchange(p, target, targets_here))?
             }
             "Nothing" => {
                 Self::wave30_top_nothing_effect(p, target, targets_here, prior_target_used)?
             }
             "Amass" => self.amass_effect(p, target, targets_a_player)?,
+            "EndTurn" => Self::lane_effects_end_turn(p, targets_here)?,
+            "EndCombatPhase" => Self::lane_effects_end_combat_phase(p, targets_here)?,
+            "GainControlVariant" => self.lane_effects_to_owners(p, targets_here)?,
+            "Assimilate" => Self::lane_effects_assimilate(p, target, targets_here)?,
+            "ChangeCombatants" => self.lane_effects_reselect(p, target, targets_here)?,
             "Empower" => self.wave17b_empower_effect(p, target, targets_a_player)?,
             "Incubate" => self.incubate_effect(p, target, targets_a_player)?,
             "MultiplyCounter" => self.multiply_counter_effect(
@@ -6628,6 +6758,9 @@ impl Tx<'_> {
                 }
                 emit_target()
             }
+            "PutCounterAll" if targets_here && targets_a_player => {
+                self.lane_targets_counters_on_their_permanents(p)?
+            }
             "PutCounterAll" => {
                 if targets_here || (target.is_some() && !prior_target_used) {
                     return None;
@@ -6759,11 +6892,24 @@ impl Tx<'_> {
                 }
             }
             "Scry" => {
-                if !matches!(p.take("Defined").as_deref(), None | Some("You")) {
+                // "Target player scries" is that player's own library and
+                // choice (CR 701.22a), never the controller's.
+                if (targets_here && targets_a_player)
+                    || !matches!(p.take("Defined").as_deref(), None | Some("You"))
+                {
                     return None;
                 }
                 let raw = p.take("ScryNum").unwrap_or_else(|| "1".to_string());
-                if let Some(n) = self.plain_num(&raw) {
+                if targets_here {
+                    // "Target player scries 3" is the target's library.
+                    if !target.is_some_and(super::lane_triggers::is_player_target) {
+                        return self.deny("a `Scry` that targets no player".to_string());
+                    }
+                    let n = self.amount_or_count_ext(&raw)?;
+                    vec![format!(
+                        "Effect::ScryFor {{ player: PlayerRel::Chosen, amount: {n} }}"
+                    )]
+                } else if let Some(n) = self.plain_num(&raw) {
                     vec![format!("Effect::scry({n})")]
                 } else {
                     let n = self.amount_or_count_ext(&raw)?;
@@ -7402,7 +7548,11 @@ impl Tx<'_> {
                 let saved_unclaimed = self.unclaimed.borrow().clone();
                 let saved_statics_len = self.body.statics.len();
                 if let Some(effects) = self.static_effect(p, target) {
-                    effects
+                    if targets_here && !single_target {
+                        Self::lane_targets_modify_each(effects)
+                    } else {
+                        effects
+                    }
                 } else {
                     p.clone_from(&snapshot);
                     self.unclaimed.borrow_mut().clone_from(&saved_unclaimed);
@@ -7977,6 +8127,9 @@ impl Tx<'_> {
         targets_here: bool,
         single_target: bool,
     ) -> Option<Vec<String>> {
+        if let Some(effects) = self.lane_effects_connive_named(p, target, targets_here) {
+            return Some(effects);
+        }
         let defined = p.take("Defined");
         let player_only_target = target.is_some_and(|t| {
             matches!(
@@ -8137,14 +8290,19 @@ impl Tx<'_> {
             }
             ("TargetSlot::First", "TargetSlot::Second")
         } else {
-            match p.take("Defined").as_deref() {
-                Some("Self") if !self.on_a_spell => {}
+            let fighter = match p.take("Defined").as_deref() {
+                Some("Self") if !self.on_a_spell => "TargetSlot::This",
                 Some("TriggeredCardLKICopy" | "TriggeredCard")
-                    if self.is_etb_self_trigger || self.trigger_self_etb_kicked => {}
-                Some("TriggeredTargetLKICopy" | "TriggeredTarget") if self.trigger_is_self => {}
-                _ => return None,
-            }
-            ("TargetSlot::This", "TargetSlot::First")
+                    if self.is_etb_self_trigger || self.trigger_self_etb_kicked =>
+                {
+                    "TargetSlot::This"
+                }
+                Some("TriggeredTargetLKICopy" | "TriggeredTarget") if self.trigger_is_self => {
+                    "TargetSlot::This"
+                }
+                other => self.values_fighter(other)?,
+            };
+            (fighter, "TargetSlot::First")
         };
         let effect = format!("Effect::Fight {{ fighter: {fighter}, foe: {foe} }}");
         Some(if may {
@@ -8171,9 +8329,12 @@ impl Tx<'_> {
             Some("You") => true,
             Some(_) => return None,
         };
-        let effect =
+        let effect = if p.has("ExcessDamage") {
+            Self::values_bite_excess(p)?.to_string()
+        } else {
             "Effect::DamageEqualToPower { dealer: TargetSlot::First, to: TargetSlot::Second }"
-                .to_string();
+                .to_string()
+        };
         Some(if may {
             vec![format!("Effect::MayDo {{ effects: &[{effect}] }}")]
         } else {
@@ -8310,6 +8471,9 @@ impl Tx<'_> {
                     | "Triggered,Activated"
                     | "Activated.YouCtrl,Triggered.YouCtrl"
                     | "Triggered.YouCtrl,Activated.YouCtrl"
+                    | "Triggered"
+                    | "Triggered.YouCtrl"
+                    | "Activated.YouCtrl"
                     | "Spell,Activated,Triggered"
                     | "Activated,Triggered,Spell"
                     | "Spell,Triggered,Activated",
@@ -8383,7 +8547,10 @@ impl Tx<'_> {
                     | "Activated,Triggered"
                     | "Triggered,Activated"
                     | "Activated.YouCtrl,Triggered.YouCtrl"
-                    | "Triggered.YouCtrl,Activated.YouCtrl",
+                    | "Triggered.YouCtrl,Activated.YouCtrl"
+                    | "Triggered"
+                    | "Triggered.YouCtrl"
+                    | "Activated.YouCtrl",
                 ),
                 None,
             ) if targets_here
@@ -11665,7 +11832,7 @@ impl Tx<'_> {
         )])
     }
 
-    fn wave24a_take_copy_riders(p: &mut Params) -> Option<(bool, bool, bool, &'static str)> {
+    fn wave24a_take_copy_riders(p: &mut Params) -> Option<(bool, bool, CopyHaste, &'static str)> {
         let tapped = match p
             .take("TokenTapped")
             .or_else(|| p.take("Tapped"))
@@ -11680,14 +11847,7 @@ impl Tx<'_> {
             Some("True") => true,
             Some(_) => return None,
         };
-        let haste_until_eot = match (
-            p.take("PumpKeywords").as_deref(),
-            p.take("PumpDuration").as_deref(),
-        ) {
-            (None, None) => false,
-            (Some("Haste"), None | Some("EOT" | "UntilEndOfTurn")) => true,
-            _ => return None,
-        };
+        let haste_until_eot = CopyHaste::take(p)?;
         let cleanup = match p.take("AtEOT").or_else(|| p.take("AtEOTTrig")).as_deref() {
             None => "CopyCleanup::None",
             Some("Sacrifice") => "CopyCleanup::SacrificeAtNextEndStep",
@@ -11777,15 +11937,17 @@ impl Tx<'_> {
             return None;
         }
         self.wave24a_take_optional_cleanup(after, sub)?;
+        let copy = haste_until_eot.on(&format!(
+            "Effect::CreateTokenCopy {{ target: {copy_target}, controller: {controller}, \
+             amount: {amount}, mods: &[{mods_list}], tapped: {tapped}, attacking: {attacking}, \
+             haste_until_eot: {haste_until_eot}, cleanup: {cleanup} }}"
+        ));
         Some(vec![
             format!("Effect::exile({target})"),
             format!(
                 "Effect::IfCondition {{ \
                  condition: Condition::AmountAtLeast(Amount::ThisWay(ThisWay::ExiledFromGraveyard(&Filter::Any)), 1), \
-                 then: &[Effect::CreateTokenCopy {{ target: {copy_target}, controller: {controller}, \
-                 amount: {amount}, mods: &[{mods_list}], tapped: {tapped}, attacking: {attacking}, \
-                 haste_until_eot: {haste_until_eot}, cleanup: {cleanup} }}], \
-                 otherwise: &[] }}"
+                 then: &[{copy}], otherwise: &[] }}"
             ),
         ])
     }
@@ -12022,6 +12184,12 @@ impl Tx<'_> {
             } else {
                 format!("Condition::All(&[{}])", clauses.join(", "))
             };
+            let copy = haste_until_eot.on(&format!(
+                "Effect::CreateTokenCopy {{ target: {target}, controller: {controller}, \
+                 amount: {amount}, mods: &[{mods_list}], tapped: {cp_tapped}, \
+                 attacking: {attacking}, haste_until_eot: {haste_until_eot}, \
+                 cleanup: {cleanup} }}"
+            ));
             return Some(vec![
                 format!(
                     "Effect::GraveyardToBattlefield {{ target: {target}, \
@@ -12029,11 +12197,7 @@ impl Tx<'_> {
                 ),
                 format!(
                     "Effect::IfCondition {{ condition: {full_cond}, \
-                     then: &[Effect::CreateTokenCopy {{ target: {target}, \
-                     controller: {controller}, amount: {amount}, mods: &[{mods_list}], \
-                     tapped: {cp_tapped}, attacking: {attacking}, \
-                     haste_until_eot: {haste_until_eot}, cleanup: {cleanup} }}], \
-                     otherwise: &[] }}"
+                     then: &[{copy}], otherwise: &[] }}"
                 ),
             ]);
         }

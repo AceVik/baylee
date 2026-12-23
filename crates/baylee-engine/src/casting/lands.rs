@@ -576,7 +576,14 @@ pub fn play_permission(
 /// Whether a continuous effect forbids playing `obj` as a land ("Players
 /// can't play cards originally printed in the Arabian Nights expansion",
 /// CR 101.2 / 305.2b).
-pub(crate) fn land_play_is_forbidden(state: &GameState, obj: &crate::object::GameObject) -> bool {
+pub(crate) fn land_play_is_forbidden(
+    state: &GameState,
+    player: PlayerId,
+    obj: &crate::object::GameObject,
+) -> bool {
+    if crate::static_rules::cant_play_land(state, player, obj) {
+        return true;
+    }
     if obj.zone == crate::zone::Zone::Hand
         && obj
             .riders
@@ -607,7 +614,7 @@ pub fn land_card_open(state: &GameState, player: PlayerId, card: ObjectId) -> bo
     let Some(obj) = state.object(card) else {
         return false;
     };
-    if land_play_is_forbidden(state, obj) {
+    if land_play_is_forbidden(state, player, obj) {
         return false;
     }
     if state

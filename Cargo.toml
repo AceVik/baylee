@@ -237,6 +237,8 @@ time = { version = "0.3", features = ["serde"] }
 # Scryfall ships its bulk data gzipped; the ingest streams it rather than
 # holding 400 MB of JSON in memory.
 flate2 = "1"
+# A `Retry-After` may be a date (RFC 9110); already in the tree through hyper.
+httpdate = "1"
 # The recorded soundtrack (`client-core::music::recorded`): pure-Rust Opus,
 # RFC 8251 conformant, no FFI and no unsafe (MIT OR Apache-2.0). The Ogg pages
 # around it are read by our own bounded reader; nothing else decodes audio.

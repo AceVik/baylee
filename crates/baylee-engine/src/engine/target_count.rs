@@ -9,6 +9,7 @@
 
 use super::cast_wizard::CastWizard;
 use super::{CardLookup, Engine};
+use crate::choice::{NumberPrompt, Pending};
 use crate::eval::target_count::{Announcement, CastFacts, settle};
 use crate::text_changes::RuleContext;
 use baylee_cards_dsl::{AbilityDef, TargetReq, Trigger};
@@ -42,6 +43,65 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 cast: Some(wizard.cast_facts()),
             },
         )
+    }
+
+    /// The least X that lets this cast name as many of `offered` targets as
+    /// any X does, for a requirement that counts its targets by X; `None`
+    /// where X is not in the count. A house or a seat announcing X reads it
+    /// (`DecisionContext::x_targets`), so it is `None` for every other
+    /// question of the cast.
+    pub(super) fn wizard_x_for_targets(
+        &self,
+        wizard: &CastWizard,
+        req: TargetReq,
+        offered: u32,
+    ) -> Option<u32> {
+        const MOST: u32 = u8::MAX as u32;
+        let Pending::ChooseNumber {
+            max: greatest,
+            reason: NumberPrompt::X,
+            ..
+        } = self.pending
+        else {
+            return None;
+        };
+        let bounds = |x: u32| {
+            settle(
+                req,
+                &self.state,
+                &Announcement {
+                    you: wizard.player,
+                    context: crate::eval::live_context(&self.state, wizard.card),
+                    source_version: None,
+                    x: Some(x),
+                    event_amount: None,
+                    cast: Some(wizard.cast_facts()),
+                },
+            )
+            .bounds(x)
+        };
+        let greatest = greatest.min(MOST);
+        let (none, all) = (bounds(0), bounds(greatest));
+        if none == all {
+            return None;
+        }
+        // The count is settled anew for each X, so the search ends at the
+        // first that names as many as the greatest X on offer.
+        let enough = offered.min(all.1);
+        let mut best = (0, 0);
+        for x in 0..=greatest {
+            let (min, max) = bounds(x);
+            if min > offered {
+                break;
+            }
+            if max > best.0 {
+                best = (max, x);
+            }
+            if max >= enough {
+                break;
+            }
+        }
+        Some(best.1)
     }
 
     /// Whether a target of this cast is counted, and the targets it would

@@ -1306,6 +1306,8 @@ pub enum AwaitingOp {
     HalfSpell(Box<super::half_damage::Spells>),
     /// Where the tokens of `Effect::CreateTokenAttacking` attack.
     AttackingTokens(Box<super::attacking_tokens::Tokens>),
+    /// What the creatures of `Effect::ReselectAttacked` attack from now on.
+    ReselectAttacked(Box<super::reselect_attacked::Reselection>),
     /// Which tapped permanents `Effect::UntapChosenPayingEach` pays for.
     UntapPayingEach {
         /// Who chooses and pays.
@@ -1672,6 +1674,20 @@ pub enum AwaitingOp {
         /// Contingent branch effect.
         effect: &'static Effect,
     },
+    /// Whether the price of [`Effect::PlayerMayPayTogether`] is paid.
+    ConfirmPriceTogether {
+        /// Who decides and pays.
+        player: PlayerId,
+        /// The whole price.
+        price: &'static baylee_cards_dsl::PriceTogether,
+    },
+    /// The objects that pay [`Effect::PlayerMayPayTogether`], all of them.
+    PriceTogether {
+        /// Who pays.
+        player: PlayerId,
+        /// The whole price.
+        price: &'static baylee_cards_dsl::PriceTogether,
+    },
     /// Initial yes/no confirmation when `res.x` was already announced for a
     /// counted `PlayerMayPayCostOr`/`Then` (`required >= 1`).
     ConfirmCountedCost {
@@ -1945,6 +1961,13 @@ pub enum AwaitingOp {
     // Lane "zones", 22.12.2026.
     /// One pick of `Effect::PickEach`.
     PickEach(Box<super::pick_each::Picking>),
+    /// One answer of `Effect::AskPlayers`.
+    AskPlayers {
+        /// Who is asked now.
+        asked: PlayerId,
+        /// Who is asked after them, in reverse turn order.
+        left: Vec<PlayerId>,
+    },
 }
 
 /// Work to resume after an optional life payment.
@@ -2385,6 +2408,12 @@ impl AwaitingOp {
             } => crate::state::structural_fingerprint(&(
                 125_u8, on_payment, player, cost, required, effect,
             )),
+            Self::ConfirmPriceTogether { player, price } => {
+                crate::state::structural_fingerprint(&(742_u16, player, price))
+            }
+            Self::PriceTogether { player, price } => {
+                crate::state::structural_fingerprint(&(743_u16, player, price))
+            }
             Self::ConfirmCountedCost {
                 on_payment,
                 player,
@@ -2804,6 +2833,9 @@ impl AwaitingOp {
             }
             Self::PickEach(picking) => {
                 crate::state::structural_fingerprint(&(255_u8, 860_u16, picking)).max(1)
+            }
+            Self::AskPlayers { asked, left } => {
+                crate::state::structural_fingerprint(&(255_u8, 861_u16, asked, left)).max(1)
             }
             _ => 0,
         }

@@ -4,6 +4,7 @@
 use super::subjects::ActiveTargetGroup;
 use super::{Resolution, chosen};
 use crate::eval;
+use crate::event::Cause;
 use crate::state::GameState;
 use baylee_cards_dsl::TargetReq;
 use baylee_core::ids::PlayerId;
@@ -38,23 +39,42 @@ pub(super) fn asked_for(state: &GameState, res: &Resolution) -> bool {
         .target_restore_frames
         .last()
         .map(|frame| frame.active_group);
+    let [first, second, third] = res.subject.asked().map_or_else(
+        || {
+            [
+                object.target_req,
+                object.second_target_req(),
+                object.third_target_req(),
+            ]
+        },
+        |asked| asked.0,
+    );
     let req = match group {
         Some(ActiveTargetGroup::All) => return false,
-        // The modes of a spell cast with several take the object's groups in
-        // turn, and the resolution does not say whose this one is. The answer
-        // is known where every requirement for several names players only.
-        _ if object.modes.count_ones() > 1 => {
-            let mut asked = [object.target_req, object.second_target_req()]
-                .into_iter()
-                .chain(object.extra_target_instances().iter().map(|inst| inst.req))
-                .flatten()
-                .filter(several)
-                .peekable();
-            return asked.peek().is_some() && asked.all(|req| eval::names_only_players(&req.spec));
-        }
-        None => object.target_req,
-        Some(ActiveTargetGroup::Second) => object.second_target_req(),
-        Some(ActiveTargetGroup::Third) => object.third_target_req(),
+        None => first,
+        Some(ActiveTargetGroup::Second) => second,
+        Some(ActiveTargetGroup::Third) => third,
     };
     req.is_some_and(|req| several(&req) && eval::names_only_players(&req.spec))
+}
+
+/// Two players exchange life totals (CR 701.12c): both changes happen, or
+/// neither does where a player's life can't make its own (CR 701.12a).
+pub(super) fn exchange_life_totals(state: &mut GameState, one: PlayerId, other: PlayerId) {
+    // CR 810.9e: teammates cannot exchange a shared life total.
+    if other == one || state.other_head(one) == Some(other) {
+        return;
+    }
+    let mine = state.players[usize::from(one.get())].life;
+    let theirs = state.players[usize::from(other.get())].life;
+    let can = |player: PlayerId, delta: i32| {
+        delta == 0
+            || (!state.life_total_cant_change(player)
+                && (delta >= 0 || !state.cant_lose_life(player))
+                && (delta <= 0 || !state.cant_gain_life(player)))
+    };
+    if can(one, theirs - mine) && can(other, mine - theirs) {
+        state.change_life(one, theirs - mine, Cause::Effect);
+        state.change_life(other, mine - theirs, Cause::Effect);
+    }
 }

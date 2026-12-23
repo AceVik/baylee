@@ -210,7 +210,7 @@ impl CounterKind {
 /// the same [`crate::AbilityDef`] slice a card face carries, so a Treasure's
 /// "{T}, Sacrifice this artifact: Add one mana of any color" is written and
 /// executed exactly like the identical ability printed on a real card.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct TokenDef {
     /// Token name.
     pub name: &'static str,
@@ -252,6 +252,42 @@ pub struct TokenDef {
     /// CR 701.27a, CR 712.7: Incubator // Phyrexian). `None` for single-faced
     /// tokens.
     pub back_face: Option<&'static TokenDef>,
+    /// The mana cost of a token named after a card (CR 111.11: "create a
+    /// Giant Badger token"); every other token has none.
+    pub mana_cost: baylee_core::mana::ManaCost,
+    /// What the rules box of a token named after a card says of each of
+    /// [`Self::abilities`], from that card's English text. Every other
+    /// token's words stand beside the registry. Words and no rules: neither
+    /// `Hash` nor `Debug` says them.
+    pub words: &'static [&'static str],
+}
+
+/// As derived, with the mana cost only where there is one: the structure keys
+/// the trained AI reads off this text stay what they were for every token
+/// without.
+// `words` is no part of the definition the replay identities are made of.
+#[allow(clippy::missing_fields_in_debug)]
+impl core::fmt::Debug for TokenDef {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let mut out = f.debug_struct("TokenDef");
+        out.field("name", &self.name)
+            .field("colors", &self.colors)
+            .field("types", &self.types)
+            .field("supertypes", &self.supertypes)
+            .field("subtypes", &self.subtypes)
+            .field("power", &self.power)
+            .field("toughness", &self.toughness)
+            .field("loyalty", &self.loyalty)
+            .field("defense", &self.defense)
+            .field("keywords", &self.keywords)
+            .field("abilities", &self.abilities)
+            .field("scryfall_id", &self.scryfall_id)
+            .field("back_face", &self.back_face);
+        if !self.mana_cost.is_empty() {
+            out.field("mana_cost", &self.mana_cost);
+        }
+        out.finish()
+    }
 }
 
 impl core::hash::Hash for TokenDef {
@@ -271,6 +307,10 @@ impl core::hash::Hash for TokenDef {
         // Hashed only when present so existing single-faced token replay hashes stay unchanged.
         if let Some(back) = self.back_face {
             back.hash(state);
+        }
+        // Likewise.
+        if !self.mana_cost.is_empty() {
+            self.mana_cost.hash(state);
         }
     }
 }
@@ -295,6 +335,8 @@ impl TokenDef {
         abilities: &[],
         scryfall_id: "",
         back_face: None,
+        mana_cost: baylee_core::mana::ManaCost::ZERO,
+        words: &[],
     };
 
     /// Active face of this token (`0` front, `1+` back face when double-faced,

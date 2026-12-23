@@ -10,10 +10,13 @@ pub mod ability;
 pub mod build;
 pub mod cost;
 pub mod counters;
+pub mod deck_rule;
 pub mod effect;
 pub mod filter;
+mod lane_filters;
 pub mod mana_rule;
 pub mod manaread;
+mod per_player;
 pub mod special;
 pub mod static_ability;
 pub mod static_rule;
@@ -126,15 +129,19 @@ pub static SPIRIT_X_X_WHITE: TokenDef = TokenDef {
 
 pub use ability::{
     AbilityDef, ActivationLimit, ActivationTiming, ActivationX, ActivationZone, AmountCmp,
-    AttackedTargetKind, Condition, CopyMod, CounterPlacementSubject, LifeTotalOperand, ModeCount,
-    SpellMode, StepKind, TargetSourceKind, Trigger, TriggerEventKind, TriggerZone,
+    AttackedTargetKind, Condition, CopyMod, CounterPlacementSubject, DealtTo, KeywordAction,
+    LifeTotalOperand, ModeCount, OncePer, SpellMode, StepKind, TargetSourceKind, Trigger,
+    TriggerEventKind, TriggerModes, TriggerZone,
 };
 pub use build::prelude;
 pub use build::{
     ActivatedParts, EQUIP_TARGET, LoyaltyParts, ModalTriggeredParts, SagaChapterParts, SpellParts,
     StaticParts, TriggeredParts,
 };
-pub use cost::{AltCondition, AlternativeCost, Cost, CostPart, CostReduction};
+pub use cost::{
+    AltCondition, AlternativeCost, Cost, CostDeed, CostFrom, CostPart, CostReduction, CostTo,
+    MoveCost,
+};
 pub use effect::{
     Amount, AnyPlayerCost, AttachHost, AttachmentSource, ChooseMove, ChooseZone, ColorSubject,
     CombatWatchEvent, CopyCleanup, CounterDestination, CounterDonor, CounterKind, CounterScope,
@@ -144,15 +151,21 @@ pub use effect::{
     LookRest, ManaDistribution, ManaRestriction, ManaSource, ManaUse, ManaValueBound, ManaValueCmp,
     ModalRestriction, MoveCounterCount, MoveCounterDest, MoveCounterSource, MoveSubject,
     MultiPlayerChoice, MultiPlayerChoiceAggregate, NumberChoiceKind, PeekPickDest, PeekRestDest,
-    PlayCostMode, PlayCount, PlaySource, PlayWindow, PlayerFilter, PlayerRel, ReflexiveEvent,
-    ReflexiveWhen, RemoveCounterCount, RemoveCounterSubject, RepeatDomain, RevealUntilFound,
-    RevealUntilRest, SearchDest, SecretNumberChoice, SourceLeaveAction, SpendRider, StateSubject,
-    StateTransition, TargetChooser, TargetConstraint, TargetReq, TargetSlot, TargetSpec, ThisWay,
-    TokenDef, TriggerRemember, VariablePayKind, VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
+    PlayCostMode, PlayCount, PlaySource, PlayWindow, PlayerFilter, PlayerRel, PriceTogether,
+    ReflexiveEvent, ReflexiveWhen, RemoveCounterCount, RemoveCounterSubject, RepeatDomain,
+    RevealUntilFound, RevealUntilRest, SearchDest, SecretNumberChoice, SourceLeaveAction,
+    SpendRider, StateSubject, StateTransition, SubtypeKind, TargetChooser, TargetConstraint,
+    TargetReq, TargetSlot, TargetSpec, ThisWay, TokenDef, TriggerRemember, TurnDeed,
+    VariablePayKind, VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
 };
 // Lane "zones", 22.12.2026.
 pub use effect::{CardPick, PickFrom};
-pub use filter::{Filter, OriginalExpansion, SpentManaSource, ZoneRef, ZoneRef as ZoneKind};
+pub use filter::{
+    DefenderIs, Filter, OriginalExpansion, SpentManaSource, ZoneRef, ZoneRef as ZoneKind,
+};
+// Lane "effects".
+pub use ability::ModesInstead;
+pub use effect::ReselectedAttackers;
 pub use manaread::{
     BranchedMana, Conversion, SimpleMana, mana_branched, mana_bundle, mana_conversion, mana_made,
     mana_of_each_color, mana_offer, mana_shape, mana_with_riders, mana_written, simple_mana,
@@ -165,16 +178,20 @@ pub use baylee_core::ids::{CardIndex, SubtypeId};
 pub use baylee_core::mana;
 pub use baylee_core::mana::{ManaColor, ManaCost};
 pub use baylee_core::types::{SupertypeSet, TypeSet};
+pub use deck_rule::{CardPhrase, DeckRule};
 pub use static_ability::{
     AbilityDonorZone, ActivatedAbilityKind, AltCastPrice, AltCastZones, AttackTaxTarget,
     CounterReplaceOp, DamageAmountReplacement, DamageRecipients, DamageRiderScope, DamagedByScope,
-    Duration, EntryInsteadZone, EntryPredicate, EquipTargetMetric, GraveyardAltKind,
-    GraveyardExileRider, GraveyardRedirectDest, LAYERS, Layer, LifeGainOp, MiracleGrant, Modifier,
-    MultiDrawReplacementKind, NextDrawReplacement, PtCount, ReplacementRule, SpellCastMetric,
-    StaticAbility, TargetCostCheck, TriggerCause, ZonePlayCastRider, ZonePlayGrant,
-    ZonePlayManaSpending,
+    DestructionInstead, DrawInstead, Duration, EntryInsteadZone, EntryPredicate, EquipTargetMetric,
+    GraveyardAltKind, GraveyardExileRider, GraveyardRedirectDest, HandSizeChange, LAYERS, Layer,
+    LifeGainOp, MiracleGrant, Modifier, MultiDrawReplacementKind, NextDrawReplacement, PtCount,
+    ReplacementRule, SpellCastMetric, StaticAbility, TargetCostCheck, TriggerCause,
+    ZonePlayCastRider, ZonePlayGrant, ZonePlayManaSpending,
 };
-pub use static_rule::StaticRule;
+pub use static_rule::{
+    Activations, StaticRule, TapPower, TapUse, cant_be_copied, cost_or_instead, harmonize_cost,
+    is_compleated, sacrificed_after_flash,
+};
 
 /// A compiled card definition: zero-cost, `'static`, registry-resident.
 #[derive(Debug)]
@@ -207,6 +224,9 @@ pub struct CardDef {
     /// How many copies one deck may hold, where the card prints a number of
     /// its own. Deck construction only: `baylee_cards::formats` reads it.
     pub copies: CopyLimit,
+    /// What a deck led by this card can hold that its format would refuse.
+    /// Deck construction only, as [`Self::copies`] is.
+    pub deck_rules: &'static [DeckRule],
 }
 
 impl CardDef {
@@ -380,8 +400,8 @@ impl CardDef {
     }
 
     /// Whether this is a double-faced card under CR 712.1 (transforming DFC,
-    /// modal DFC, or meld card). Split, Adventure, Omen, Flip, and Prepare
-    /// cards are single-faced physical cards.
+    /// modal DFC, or meld card). Split, Adventure, Omen, Vengeance, Flip, and
+    /// Prepare cards are single-faced physical cards.
     #[must_use]
     pub fn is_double_faced(&self) -> bool {
         self.is_meld_card()
@@ -390,6 +410,7 @@ impl CardDef {
                 && !self.is_flip_card()
                 && !self.is_omen_card()
                 && !self.faces[1].adventure
+                && !self.faces[1].aftermath
                 && !self.is_prepare_card())
     }
 
@@ -597,6 +618,7 @@ impl CardDef {
         abilities: &[],
         fuse: false,
         copies: CopyLimit::Format,
+        deck_rules: &[],
     };
 }
 
@@ -879,13 +901,17 @@ pub struct FaceDef {
     /// Jump-start (CR 702.133a): cast from owner's graveyard by discarding a card in addition to
     /// its other costs, and exile it instead of putting it anywhere else when leaving the stack.
     pub jump_start: bool,
-    /// Aftermath (CR 702.127a): this split-card half can only be cast from its owner's graveyard,
+    /// Aftermath (CR 702.127a), and the inset Vengeance spell of a creature card, which says the
+    /// same without the keyword: this half can only be cast from its owner's graveyard,
     /// and is exiled instead of put anywhere else when leaving the stack.
     pub aftermath: bool,
     /// Mutate cost to cast this creature spell merging with a non-Human creature you own (CR 702.140).
     pub mutate: Option<ManaCost>,
     /// Entwine cost to choose all modes of this modal spell (CR 702.42).
     pub entwine: Option<crate::cost::Cost>,
+    /// How many modes are chosen instead of the printed count while a
+    /// condition holds.
+    pub modes_instead: Option<crate::ability::ModesInstead>,
     /// Madness (CR 702.35): discard this card into exile instead, then its
     /// owner may cast it for this cost as that triggered ability resolves.
     pub madness: Option<crate::cost::Cost>,
@@ -1035,6 +1061,7 @@ impl FaceDef {
         aftermath: false,
         mutate: None,
         entwine: None,
+        modes_instead: None,
         madness: None,
         bargain: false,
         emerge: None,
@@ -1956,6 +1983,13 @@ pub enum PartnerKind {
     FriendsForever,
     /// "Doctor's companion".
     DoctorsCompanion,
+    /// "Partner—Survivors" (CR 702.124i: only with another of the same words,
+    /// as [`Self::FriendsForever`] is). Appended to preserve definition hashes.
+    Survivors,
+    /// "Partner—Father & son".
+    FatherAndSon,
+    /// "Partner—Character select".
+    CharacterSelect,
 }
 
 /// Implementation coverage of a card (shown in the deckbuilder).

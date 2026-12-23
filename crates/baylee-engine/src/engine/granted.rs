@@ -300,6 +300,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         {
             return false;
         }
+        if super::cost_deeds::spends_the_grantor(&cost.parts)
+            && !super::cost_deeds::grantor_is_worn(&self.state, source, cost.grantor)
+        {
+            return false;
+        }
         let reserved =
             cost.parts
                 .iter()

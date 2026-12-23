@@ -41,7 +41,7 @@ card!(
                     otherwise: &[Effect::ExileWithPermission {
                         target: TargetSpec::ThisObject,
                         until: None,
-                        permission: ExilePermission::play(PlayWindow::ThisTurn)
+                        permission: ExilePermission::cast(PlayWindow::ThisTurn)
                     }]
                 }
             ]

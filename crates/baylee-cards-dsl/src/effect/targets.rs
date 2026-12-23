@@ -223,6 +223,19 @@ pub enum PlayerRel {
     /// Living owner(s) of the object(s) remembered by `Effect::CaptureAffected`
     /// (`CR 108.3`, `CR 608.2h`). Appended to preserve replay identities.
     RememberedOwner,
+    // Lane "zones", 22.12.2026.
+    /// The players of [`Self::RememberedPlayer`] who are opponents of "you":
+    /// "each opponent who discarded their hand this way".
+    RememberedOpponent,
+    /// Every player still in the game whom [`Self::RememberedPlayer`] does
+    /// not name: "each player who doesn't".
+    UnrememberedPlayer,
+    // --- lane "statics" ---
+    /// Each player whose turn it is not ("players can cast spells only during
+    /// their own turns", City of Solitude). Appended to preserve replay
+    /// identities.
+    NonactivePlayers,
+    // --- end of lane "statics" ---
 }
 
 impl PlayerRel {
@@ -423,6 +436,33 @@ pub struct TargetReq {
     pub count_is_times_kicked: bool,
     /// Every chosen object must have a different mana value (Agadeem's Awakening).
     pub distinct_mana_values: bool,
+}
+
+impl TargetSpec {
+    /// The filter of a target whose restriction a cost announced before it can
+    /// replace (`Filter::ByGift`, `Filter::ByOptionalCost`): a permanent, a
+    /// spell, or a card in a graveyard. Any other kind has none here.
+    #[must_use]
+    pub const fn announced_filter(self) -> Option<&'static Filter> {
+        match self {
+            Self::Object(filter) | Self::Spell(filter) | Self::CardInGraveyard(filter, _) => {
+                Some(filter)
+            }
+            _ => None,
+        }
+    }
+
+    /// This kind of target under another filter; unchanged where
+    /// [`Self::announced_filter`] is none.
+    #[must_use]
+    pub const fn refiltered(self, filter: &'static Filter) -> Self {
+        match self {
+            Self::Object(_) => Self::Object(filter),
+            Self::Spell(_) => Self::Spell(filter),
+            Self::CardInGraveyard(_, whose) => Self::CardInGraveyard(filter, whose),
+            other => other,
+        }
+    }
 }
 
 impl TargetReq {
@@ -656,6 +696,13 @@ pub enum TargetSlot {
     /// The object chosen for its third instance
     /// (`third_targets` on the ability).
     Third,
+    // Lane values, appended to preserve replay identities.
+    /// What the source Aura or Equipment is attached to, or last was if it has
+    /// left (CR 608.2h): "enchanted creature fights up to one target creature".
+    Attached,
+    /// The object the trigger's event named, while it is that object (CR
+    /// 400.7): "that creature fights target creature an opponent controls".
+    EventObject,
 }
 
 /// Which battlefield attachment [`crate::Effect::RelocateAttachment`] moves.

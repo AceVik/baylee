@@ -11,7 +11,7 @@ card!(
     oracle_id = "8bad4e43-4375-4e7f-897e-d28be72308d7",
     scryfall_id = "95b5fc08-5c50-4ec9-9788-54f95c4ce916",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Author of Shadows",
         mana_cost = mana!("{4}{B}"),
@@ -38,7 +38,7 @@ card!(
                 then: &[Effect::ExileWithPermission {
                     target: TargetSpec::EventObject,
                     until: None,
-                    permission: ExilePermission::play(PlayWindow::WhileExiled)
+                    permission: ExilePermission::cast(PlayWindow::WhileExiled)
                         .spend_mana_as_any_color()
                 }],
                 for_unchosen: &[]

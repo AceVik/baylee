@@ -170,13 +170,32 @@ pub(super) fn exec_choice(
             amount,
         } => {
             let n = u16::try_from(amount2(&amount, state, you, res)).unwrap_or(u16::MAX);
-            if n == 0 || choices.is_empty() {
+            if n == 0 {
                 return None;
             }
             let (objects, players) = counter_choice_recipients(state, res, you, target);
             if objects.is_empty() && players.is_empty() {
                 return None;
             }
+            let own_kinds: Vec<baylee_cards_dsl::CounterKind>;
+            let choices = if choices.is_empty() {
+                let [only] = objects.as_slice() else {
+                    return None;
+                };
+                own_kinds = state
+                    .object(only.object)?
+                    .counters
+                    .iter()
+                    .filter(|(_, count)| *count > 0)
+                    .map(|(kind, _)| kind)
+                    .collect();
+                if own_kinds.is_empty() {
+                    return None;
+                }
+                own_kinds.as_slice()
+            } else {
+                choices
+            };
             let mut unique_choices = Vec::with_capacity(choices.len());
             for &kind in choices {
                 if !unique_choices.contains(&kind) {
@@ -409,6 +428,7 @@ pub(super) fn exec_choice(
             res.awaiting = Some(AwaitingOp::ChooseEffect { choices });
             Some(pending)
         }
+        Effect::PlayerMayPayTogether(price) => super::price_together::offer(state, res, price),
         Effect::PlayerMayPayOneOfCostsOr {
             player,
             costs,
@@ -732,31 +752,7 @@ pub(super) fn exec_choice(
         }
         Effect::Scry { amount } => {
             let raw = amount2(&amount, state, you, res);
-            // CR 701.22b: scry 0 is not a scry event.
-            if raw == 0 {
-                return None;
-            }
-            let count = u8::try_from(raw).unwrap_or(u8::MAX);
-            let n = raw as usize;
-            let looked: Vec<ObjectId> = state
-                .zones
-                .list(ZoneLocation::Library(you))
-                .iter()
-                .rev()
-                .take(n)
-                .copied()
-                .collect();
-            if looked.is_empty() {
-                // CR 701.22d: scry triggers fire after the process completes,
-                // even if looking/reordering was impossible on an empty library.
-                state.record_player_scried(you, count);
-                return None;
-            }
-            res.awaiting = Some(AwaitingOp::Scry {
-                player: you,
-                scried_count: Some(count),
-            });
-            Some(look_question(you, looked, ArrangePlace::LibraryBottom))
+            super::ask_players::scry(state, res, you, raw)
         }
         Effect::Surveil { amount } => {
             let raw = eval::amount_with_context(&amount, state, you, res.rule_context(), res.x);
@@ -1502,6 +1498,15 @@ pub(super) fn exec_choice(
             })
         }
         Effect::MayDoOnceEachTurn { effects } => {
+            // Nothing to copy is an impossible option (CR 608.2d): not asked,
+            // and the turn's go stays (Calix, Guided by Fate). Said here and
+            // not in `may_clause_possible`, whose plain "you may" asks of a
+            // choice like this in every recorded game.
+            if let [Effect::ChooseAndCreateTokenCopy { filter, .. }, ..] = effects
+                && !tokens::copy_tokens::any_choice(state, res, filter)
+            {
+                return None;
+            }
             // The ability on the stack names its source and its index; a
             // spell has neither, and no spell prints the sentence.
             let key = state
@@ -1947,6 +1952,7 @@ pub(super) fn cost_part_names_this(part: &baylee_cards_dsl::CostPart) -> bool {
         | CostPart::TapX(f)
         | CostPart::ReturnToHand(f)
         | CostPart::ExileFromGraveyard(f)
+        | CostPart::MoveCard(baylee_cards_dsl::MoveCost { filter: f, .. })
         | CostPart::ExileFromGraveyardX(f)
         | CostPart::ExileFromSingleGraveyard { filter: f, .. } => filter_names_this(f),
         _ => false,

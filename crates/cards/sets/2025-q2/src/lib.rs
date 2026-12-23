@@ -241,6 +241,8 @@ pub mod dark_knight_s_greatsword;
 pub mod deadly_embrace;
 #[path = "ptdm/death_begets_life.rs"]
 pub mod death_begets_life;
+#[path = "tdc/deceptive_frostkite.rs"]
+pub mod deceptive_frostkite;
 #[path = "tdm/defibrillating_current.rs"]
 pub mod defibrillating_current;
 #[path = "fin/delivery_moogle.rs"]
@@ -535,6 +537,8 @@ pub mod knockout_maneuver;
 pub mod kotis_sibsig_champion;
 #[path = "ptdm/kotis_the_fangkeeper.rs"]
 pub mod kotis_the_fangkeeper;
+#[path = "fic/krile_baldesion.rs"]
+pub mod krile_baldesion;
 #[path = "tdm/krotiq_nestguard.rs"]
 pub mod krotiq_nestguard;
 #[path = "fin/kuja_genome_sorcerer.rs"]
@@ -997,6 +1001,8 @@ pub mod thief_s_knife;
 pub mod thunder_of_unity;
 #[path = "fin/tidus_blitzball_star.rs"]
 pub mod tidus_blitzball_star;
+#[path = "fic/tidus_yuna_s_guardian.rs"]
+pub mod tidus_yuna_s_guardian;
 #[path = "tdc/tip_the_scales.rs"]
 pub mod tip_the_scales;
 #[path = "fin/tonberry.rs"]

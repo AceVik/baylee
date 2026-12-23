@@ -1,4 +1,5 @@
 //! Entry replacements which must finish before an object reaches the battlefield.
+mod attacking;
 mod auras;
 mod battles;
 mod choices;
@@ -121,6 +122,9 @@ struct Attempt {
     counters: Vec<(Option<PlayerId>, CounterKind, u16)>,
     counter_plans: Vec<crate::replacement::counter_order::CounterPlacementPlan>,
     counters_prepared: bool,
+    /// Loyalty counters a compleated planeswalker still loses once every other
+    /// replacement has applied ([`counters::take_compleated`]).
+    compleated_minus: u16,
     counter_caps: Vec<(CounterKind, u16)>,
     next_counter: usize,
     copy: CopyStatus,
@@ -137,6 +141,8 @@ struct Attempt {
     applied_self_replace: bool,
     applied_own_control: bool,
     zone_play_rider: baylee_cards_dsl::ZonePlayCastRider,
+    /// "Instead it enters tapped and attacking".
+    attacking: attacking::Attacking,
 }
 
 impl Attempt {
@@ -182,6 +188,7 @@ impl Attempt {
             counters: Vec::new(),
             counter_plans: Vec::new(),
             counters_prepared: false,
+            compleated_minus: 0,
             counter_caps: Vec::new(),
             next_counter: 0,
             copy: if lost {
@@ -197,6 +204,7 @@ impl Attempt {
             applied_self_replace: false,
             applied_own_control: false,
             zone_play_rider: baylee_cards_dsl::ZonePlayCastRider::None,
+            attacking: attacking::Attacking::No,
         }
     }
 
@@ -238,6 +246,7 @@ impl Hash for Attempt {
             counters,
             counter_plans,
             counters_prepared,
+            compleated_minus,
             counter_caps,
             next_counter,
             copy,
@@ -249,6 +258,7 @@ impl Hash for Attempt {
             applied_self_replace,
             applied_own_control,
             zone_play_rider,
+            attacking,
         } = self;
         object.hash(h);
         version.hash(h);
@@ -336,6 +346,12 @@ impl Hash for Attempt {
         // entry hashes bit-identical (reserved tag 573).
         if *zone_play_rider != baylee_cards_dsl::ZonePlayCastRider::None {
             (573_u16, zone_play_rider).hash(h);
+        }
+        if *attacking != attacking::Attacking::No {
+            (255_u8, 744_u16, attacking).hash(h);
+        }
+        if *compleated_minus > 0 {
+            (987_u16, compleated_minus).hash(h);
         }
     }
 }
@@ -459,6 +475,10 @@ enum Question {
     EntrySubtypeTie {
         options: Vec<baylee_core::ids::SubtypeId>,
     },
+    // Lane "faults": which player, then which permanent of theirs, a creature
+    // entering attacking attacks.
+    AttackPlayer,
+    AttackPermanent,
 }
 
 impl Hash for Entries {

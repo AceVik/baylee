@@ -229,6 +229,11 @@ impl Tx<'_> {
         if matches!(def, "ParentTargeted$CardPower" | "Targeted$CardPower") {
             return Some("Amount::EventPower".to_string());
         }
+        // "… deals damage equal to its loyalty": of the target that deals it.
+        if let Some(code) = def.strip_prefix("ParentTargeted$CardCounters.") {
+            let kind = super::counter_kind(code)?;
+            return Some(format!("Amount::EventCounters({kind})"));
+        }
         if let Some(var) = def.strip_prefix("SVar$") {
             let inner = self.svars.get(var.trim())?.trim().to_string();
             return self.wave29b_dealer_power_amount(&inner, depth + 1);

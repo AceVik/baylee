@@ -22,8 +22,8 @@
 //! about the table and not about the board.
 
 use baylee_cards_dsl::{
-    AbilityDef, Amount, Cost, CostPart, CounterKind, Duration, Effect, Filter, KeywordSet,
-    Modifier, PlayerRel, TargetReq, TargetSpec, Trigger, ZoneRef, ZoneSel,
+    AbilityDef, Amount, Cost, CostDeed, CostPart, CounterKind, Duration, Effect, Filter,
+    KeywordSet, Modifier, PlayerRel, TargetReq, TargetSpec, Trigger, ZoneRef, ZoneSel,
 };
 use baylee_core::ids::{Defender, ObjectId, PlayerId};
 use baylee_core::types::TypeSet;
@@ -34,7 +34,9 @@ use crate::activate::printed_list;
 use crate::combat::{self, Fighter};
 use crate::tactics::material;
 
+pub(crate) mod ask_players;
 mod landwalk;
+mod lane_effects;
 mod linked_exile;
 mod permissions;
 mod run_charges;
@@ -369,7 +371,7 @@ fn can_attack(o: &PublicObject) -> bool {
 }
 
 /// Whether `o` makes mana when tapped, so a tap of it is a mana spent.
-fn makes_mana(o: &PublicObject) -> bool {
+pub(crate) fn makes_mana(o: &PublicObject) -> bool {
     o.granted_mana.is_some()
         || baylee_client_core::manaplan::basic_land_color(&o.subtypes).is_some()
         || printed_list(o).iter().any(|a| {
@@ -921,7 +923,7 @@ impl HeuristicAgent {
     }
 
     /// The seat's reading of an amount; `None` where the view cannot say.
-    fn count(
+    pub(crate) fn count(
         &self,
         view: &PlayerView,
         origin: Origin<'_>,
@@ -997,6 +999,26 @@ impl HeuristicAgent {
                     })
                     .len(),
             ),
+            Amount::SubtypesAmong { kind, filter } => {
+                use baylee_core::generated::subtypes;
+                let of_kind = match kind {
+                    baylee_cards_dsl::SubtypeKind::Creature => subtypes::ALL_CREATURE_TYPES,
+                    baylee_cards_dsl::SubtypeKind::Planeswalker => subtypes::ALL_PLANESWALKER_TYPES,
+                };
+                let among: Vec<_> = view
+                    .battlefield
+                    .iter()
+                    .filter(|o| {
+                        self.filter_matches(filter, view, o, ZoneRef::Battlefield, Some(origin.id))
+                            == Some(true)
+                    })
+                    .collect();
+                let types = of_kind
+                    .iter()
+                    .filter(|kind| among.iter().any(|o| o.subtypes.contains(*kind)))
+                    .count();
+                i64::try_from(types).unwrap_or(i64::MAX)
+            }
             Amount::GreatestPowerAmong(filter) => {
                 self.greatest_on_battlefield(view, origin, filter, |object| {
                     i64::from(object.power.unwrap_or(0).max(0))
@@ -1619,16 +1641,10 @@ impl HeuristicAgent {
             .flat_map(|watcher| printed_list(watcher).iter().map(move |a| (watcher, a)))
             .filter_map(|(watcher, ability)| match ability {
                 AbilityDef::Triggered {
-                    trigger: Trigger::ExiledFromBattlefield(filter) | Trigger::DiesOrExiled(filter),
-                    effects,
-                    ..
-                } if self.filter_matches(
-                    filter,
-                    view,
-                    o,
-                    ZoneRef::Battlefield,
-                    Some(watcher.id),
-                ) == Some(true) =>
+                    trigger, effects, ..
+                } if watches_exile(trigger).and_then(|filter| {
+                    self.filter_matches(filter, view, o, ZoneRef::Battlefield, Some(watcher.id))
+                }) == Some(true) =>
                 {
                     Some(
                         effects
@@ -2150,6 +2166,11 @@ impl HeuristicAgent {
         {
             return None;
         }
+        if let std::ops::ControlFlow::Break(worth) =
+            self.lane_effects_worth(view, effect, evaluation)
+        {
+            return worth;
+        }
         // These need resolution metadata the valuation context does not
         // carry: the original controller/chooser, cast origin, or independent event subjects.
         // Do not turn a nested clause into a concrete value for this seat.
@@ -2223,6 +2244,11 @@ impl HeuristicAgent {
                     then,
                     evaluation,
                 );
+            }
+            // "That token gains haste": what a keyword is worth on an object the
+            // sentence before made is part of that sentence's own worth.
+            if only_grants_keywords(then) {
+                return Some(0);
             }
             return self.effects_worth_in(view, then, evaluation);
         }
@@ -2464,6 +2490,14 @@ impl HeuristicAgent {
         if let Effect::PutOntoBattlefieldAttacking { .. } = effect {
             return Some(450);
         }
+        // Lane "triggers2": whom an attacker attacks is worth nothing by
+        // itself; one more attacker is worth its attack.
+        if let Effect::AttacksWhom { .. } = effect {
+            return Some(0);
+        }
+        if let Effect::JoinAttack(_) = effect {
+            return Some(100);
+        }
         if let Effect::AttachChosen { max, .. } = effect {
             let n = self.count(view, origin, *max, aim, x)?.clamp(0, 4);
             return Some(n.saturating_mul(220));
@@ -2586,6 +2620,15 @@ impl HeuristicAgent {
                 Some(all)
             })
         };
+        // "Each creature target player controls": of the player this aims at.
+        let on_their_board = |filter: &Filter| match (filter, aim) {
+            (Filter::And([base, Filter::ControlledBy(PlayerRel::Chosen)]), Aim::Player(player)) => {
+                let mut all = on_board(base)?;
+                all.retain(|o| o.controller == player);
+                Some(all)
+            }
+            _ => on_board(filter),
+        };
         let hostile_subject = subject.is_some_and(|o| self.hostile(o.controller, me));
         Some(match effect {
             Effect::DrawCards { amount } => self.draw_worth(view, me, count(*amount)?),
@@ -2606,6 +2649,15 @@ impl HeuristicAgent {
             // cannot say: half a draw, the even odds.
             Effect::DrawRevealDiscardUnless { .. } => self.draw_worth(view, me, 1) / 2,
             Effect::PutFromHandOnTop { count } => -i64::from(*count) * 250,
+            Effect::TargetPlayersExchangeLifeTotals => {
+                let playing: Vec<_> = view
+                    .seats
+                    .iter()
+                    .filter(|seat| !seat.has_lost())
+                    .map(|seat| seat.player)
+                    .collect();
+                self.best_life_exchange(view, &playing)?.0
+            }
             Effect::GainLife { amount } => count(*amount)? * life_price(view, me),
             Effect::GainLifeFor { amount, who } => {
                 let n = count(*amount)?;
@@ -3077,7 +3129,7 @@ impl HeuristicAgent {
                     -10_000
                 }
             }
-            Effect::CreateEmblem { .. } => 1_000,
+            Effect::CreateEmblem { .. } | Effect::Paradigm => 1_000,
             Effect::Destroy { target, .. } => {
                 let object = if matches!(target, TargetSpec::ThisObject) {
                     origin.object
@@ -3124,7 +3176,7 @@ impl HeuristicAgent {
                 self.phase_out_worth(view, target_obj)
             }
             Effect::PhaseOutFilter(filter) => {
-                let matched = on_board(filter)?;
+                let matched = on_their_board(filter)?;
                 if matched.is_empty() && origin.object.is_none() {
                     return None;
                 }
@@ -3178,6 +3230,12 @@ impl HeuristicAgent {
                     }
                 }),
                 (baylee_cards_dsl::MoveSubject::AllInZone { .. }, false) => 450,
+                (baylee_cards_dsl::MoveSubject::SourceAndTargets(_), _) => {
+                    let one = |o: Option<&PublicObject>| {
+                        o.map_or(200, |o| Self::permanent_worth(view, o))
+                    };
+                    one(origin.object) + one(subject)
+                }
             },
             Effect::GraveyardToHand { .. } => {
                 subject.map_or(0, |o| if self.hostile(o.owner, me) { -350 } else { 350 })
@@ -3375,9 +3433,10 @@ impl HeuristicAgent {
                 let target = match slot {
                     baylee_cards_dsl::TargetSlot::This => origin.object,
                     baylee_cards_dsl::TargetSlot::First => subject,
-                    baylee_cards_dsl::TargetSlot::Second | baylee_cards_dsl::TargetSlot::Third => {
-                        return None;
-                    }
+                    baylee_cards_dsl::TargetSlot::Second
+                    | baylee_cards_dsl::TargetSlot::Third
+                    | baylee_cards_dsl::TargetSlot::Attached
+                    | baylee_cards_dsl::TargetSlot::EventObject => return None,
                 };
                 let objects: Vec<&PublicObject> = target.into_iter().collect();
                 let p = i32::try_from(count(*power)?).unwrap_or(0);
@@ -3452,7 +3511,7 @@ impl HeuristicAgent {
                 kind: CounterKind::Charge,
                 amount: Amount::TappedPower,
             } if self.profile.plays(crate::AIProfile::STATION_ACTIVATION) => match subject {
-                Some(o) => self.station_charge_worth(view, o, count(Amount::TappedPower)?),
+                Some(o) => self.station_charge_worth(view, o, self.best_station_power(view, o)),
                 None => 0,
             },
             Effect::AddCounter { kind, amount } | Effect::PutCountersDivided { kind, amount } => {
@@ -3466,9 +3525,19 @@ impl HeuristicAgent {
             } => match subject {
                 Some(o) => {
                     let n = count(*amount)?;
-                    choices
-                        .iter()
-                        .filter_map(|kind| self.counters(view, o, *kind, n))
+                    // None written: one of the kinds it already has.
+                    let kinds: Vec<_> = if choices.is_empty() {
+                        o.counters
+                            .iter()
+                            .filter(|entry| entry.count > 0)
+                            .filter_map(|entry| counter_from_view(entry.kind))
+                            .collect()
+                    } else {
+                        choices.to_vec()
+                    };
+                    kinds
+                        .into_iter()
+                        .filter_map(|kind| self.counters(view, o, kind, n))
                         .max()
                         .unwrap_or(0)
                 }
@@ -3530,7 +3599,7 @@ impl HeuristicAgent {
                 amount,
             } => {
                 let n = count(*amount)?;
-                on_board(filter)?
+                on_their_board(filter)?
                     .into_iter()
                     .map(|o| self.counters(view, o, *kind, n))
                     .sum::<Option<i64>>()?
@@ -3557,6 +3626,30 @@ impl HeuristicAgent {
                     }
                     _ => subject.map_or(0, |o| self.damage_object(view, o, n)),
                 }
+            }
+            // The spell's own damage: what would not be lethal stays on the
+            // creature, the rest reaches its controller.
+            Effect::DealDamageExcessToController {
+                dealer: baylee_cards_dsl::TargetSlot::This,
+                amount,
+                only_with_trample: false,
+                ..
+            } => {
+                let Some(o) = subject else {
+                    return Some(0);
+                };
+                let n = count(*amount)?;
+                let excess = hurt(
+                    view,
+                    o.controller,
+                    n - crate::tactics::damage_to_finish(o).min(n),
+                );
+                self.damage_object(view, o, n)
+                    + if self.hostile(o.controller, me) {
+                        excess
+                    } else {
+                        -excess
+                    }
             }
             Effect::DamagePermanentAndController {
                 target,
@@ -3622,10 +3715,28 @@ impl HeuristicAgent {
             Effect::SacrificeSelf | Effect::ExileSource => {
                 -origin.object.map_or(0, |o| Self::permanent_worth(view, o))
             }
+            // Haunt moves a card that is in the graveyard already.
+            Effect::ExileSourceHaunting => 0,
+            // The view does not say who has the blessing already.
+            Effect::Ascend => 0,
             // Back on top: the card comes again next draw, for its price.
             Effect::PutSourceOnTopOfLibrary => {
                 -(origin.object.map_or(0, |o| i64::from(o.mana_value)) * 60 + 60)
             }
+            Effect::ActivateOnlyIf { .. } => 0,
+            // An opponent with that few cards left has as many draws to live.
+            Effect::ExileAllButBottom { who, keep, .. } => self
+                .players(view, *who, aim)?
+                .into_iter()
+                .map(|p| {
+                    let lost = view
+                        .seat(p)
+                        .map_or(0, |s| s.library_count.saturating_sub(*keep));
+                    let worth =
+                        i64::from(lost) * 10 + if lost > 0 && *keep < 10 { 5_000 } else { 0 };
+                    if self.hostile(p, me) { worth } else { -worth }
+                })
+                .sum(),
             Effect::Mill { amount, target } => {
                 let n = count(*amount)?;
                 self.players(view, *target, aim)?
@@ -4016,7 +4127,8 @@ impl HeuristicAgent {
             | Modifier::AddSubtype(_)
             | Modifier::AllCreatureTypes
             | Modifier::AddColor(_)
-            | Modifier::SetColor(_) => 0,
+            | Modifier::SetColor(_)
+            | Modifier::SetColorToChosen => 0,
             _ => return None,
         })
     }
@@ -4265,7 +4377,7 @@ impl HeuristicAgent {
                 }
                 CostPart::DiscardHand => Self::discard_hand_cost(view),
                 CostPart::DiscardSelf => card_value(&origin.id).max(0),
-                CostPart::ExileSelf => origin
+                CostPart::ExileSelf | CostPart::PutSelfOnLibraryBottom => origin
                     .object
                     .filter(|o| view.battlefield.iter().any(|b| b.id == o.id))
                     .map_or(50, |o| Self::permanent_worth(view, o)),
@@ -4316,7 +4428,19 @@ impl HeuristicAgent {
                 | CostPart::ExileFromGraveyard(_)
                 | CostPart::ExileFromSingleGraveyard { .. }
                 | CostPart::PayAttachedManaCost => 20,
+                CostPart::MoveCard(moved) => match moved.from {
+                    baylee_cards_dsl::CostFrom::YourHand => 60,
+                    baylee_cards_dsl::CostFrom::YourGraveyard => 20,
+                    baylee_cards_dsl::CostFrom::AnyGraveyard
+                    | baylee_cards_dsl::CostFrom::Exile
+                    | baylee_cards_dsl::CostFrom::ExiledWithThis => 5,
+                },
                 CostPart::ExileTopOfLibrary(n) => i64::from(*n) * 5,
+                CostPart::Do(deed) => match deed {
+                    CostDeed::Mill(n) => i64::from(*n) * 2,
+                    CostDeed::UnattachSelf | CostDeed::UnattachGrantor => 10,
+                    CostDeed::OthersGainLife(n) => i64::from(*n) * 4,
+                },
                 CostPart::TapOther(filter) => own(filter, &|o| {
                     o.id != origin.id && !o.status.contains(ObjectStatus::TAPPED)
                 })
@@ -4332,7 +4456,7 @@ impl HeuristicAgent {
                 })
                 .min()?,
                 CostPart::TapN { .. } => return None,
-                CostPart::Crew(_) | CostPart::Saddle(_) => 80,
+                CostPart::Crew(_) | CostPart::Saddle(_) | CostPart::Teamwork(_) => 80,
                 CostPart::Waterbend(n) => i64::from(*n) * 15,
                 CostPart::CraftMaterials { min, .. } => i64::from(*min) * 80,
                 CostPart::CollectEvidence(mv) => i64::from(*mv) * 5,
@@ -5012,6 +5136,21 @@ fn top_score_sum(scores: &mut [i64], min: u8, max_n: usize) -> i64 {
 }
 
 /// A stable order for ties: objects before players, each by handle.
+/// Whether `effects` do no more than give the object at hand keywords.
+fn only_grants_keywords(effects: &[Effect]) -> bool {
+    !effects.is_empty()
+        && effects.iter().all(|effect| {
+            matches!(
+                effect,
+                Effect::PumpEventObject {
+                    power: Amount::Fixed(0),
+                    toughness: Amount::Fixed(0),
+                    ..
+                }
+            )
+        })
+}
+
 fn aim_key(aim: Aim) -> (u8, u64) {
     match aim {
         Aim::Object(id) => (0, u64::from(id.slot())),
@@ -5076,4 +5215,15 @@ pub(crate) fn hand_matches(filter: &Filter, h: &baylee_view::HandObject) -> Opti
         Filter::Not(inner) => !hand_matches(inner, h)?,
         _ => return None,
     })
+}
+
+/// What a trigger that a permanent's exile sets off watches: "is exiled from
+/// the battlefield", "dies or is put into exile" and "leaves the battlefield
+/// without dying".
+fn watches_exile(trigger: &Trigger) -> Option<&'static Filter> {
+    match trigger {
+        Trigger::ExiledFromBattlefield(filter) | Trigger::DiesOrExiled(filter) => Some(filter),
+        Trigger::LeavesBattlefieldTo { to, filter } if to.contains(&ZoneRef::Exile) => Some(filter),
+        _ => None,
+    }
 }

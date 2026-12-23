@@ -349,6 +349,8 @@ pub mod ezio_brash_novice;
 pub mod fear_of_abduction;
 #[path = "dsk/fear_of_being_hunted.rs"]
 pub mod fear_of_being_hunted;
+#[path = "dsk/fear_of_burning_alive.rs"]
+pub mod fear_of_burning_alive;
 #[path = "dsk/fear_of_exposure.rs"]
 pub mod fear_of_exposure;
 #[path = "dsk/fear_of_failed_tests.rs"]
@@ -821,6 +823,8 @@ pub mod raccoon_rallier;
 pub mod ragged_playmate;
 #[path = "blb/ral_crackling_wit.rs"]
 pub mod ral_crackling_wit;
+#[path = "acr/ratonhnhake_ton.rs"]
+pub mod ratonhnhake_ton;
 #[path = "dsk/raucous_carnival.rs"]
 pub mod raucous_carnival;
 #[path = "acr/raven_clan_war_axe.rs"]

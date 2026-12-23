@@ -84,7 +84,7 @@ pub(super) fn take(
             .contains(&card)
         {
             let next = res.pc + 1;
-            res.effects.splice(next..next, then.iter().copied());
+            res.effects.splice(next..next, super::program(state, then));
         }
         return None;
     }

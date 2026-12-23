@@ -275,6 +275,8 @@ pub mod chamber_sentry;
 pub mod champion_of_dusk;
 #[path = "dom/champion_of_the_flame.rs"]
 pub mod champion_of_the_flame;
+#[path = "grn/chance_for_glory.rs"]
+pub mod chance_for_glory;
 #[path = "dom/chandra_s_outburst.rs"]
 pub mod chandra_s_outburst;
 #[path = "m19/chaos_wand.rs"]
@@ -1339,6 +1341,8 @@ pub mod saproling_migration;
 pub mod sarkhan_dragonsoul;
 #[path = "m19/sarkhan_fireblood.rs"]
 pub mod sarkhan_fireblood;
+#[path = "m19/sarkhan_s_dragonfire.rs"]
+pub mod sarkhan_s_dragonfire;
 #[path = "m19/sarkhan_s_unsealing.rs"]
 pub mod sarkhan_s_unsealing;
 #[path = "m19/sarkhan_s_whelp.rs"]
@@ -1667,6 +1671,8 @@ pub mod truefire_captain;
 pub mod trusty_packbeast;
 #[path = "c18/turntimber_sower.rs"]
 pub mod turntimber_sower;
+#[path = "c18/tuvasa_the_sunlit.rs"]
+pub mod tuvasa_the_sunlit;
 #[path = "prix/twilight_prophet.rs"]
 pub mod twilight_prophet;
 #[path = "m19/two_headed_zombie.rs"]

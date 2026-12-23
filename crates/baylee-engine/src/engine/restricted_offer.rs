@@ -64,15 +64,15 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         {
             let base = casting::mana_spending(&self.state, player);
             for (spend, what) in self.spends(player, legal) {
-                let card = match what {
-                    SpendFor::Spell(card)
-                    | SpendFor::SpellOnFace(card, _)
-                    | SpendFor::SpellAs(card, _)
-                    | SpendFor::KickedSpell(card, ..) => Some(card),
-                    _ => None,
-                };
-                if let Some(card) = card {
-                    let specific = casting::spell_mana_spending(&self.state, player, card);
+                let casts = matches!(
+                    what,
+                    SpendFor::Spell(_)
+                        | SpendFor::SpellOnFace(..)
+                        | SpendFor::SpellAs(..)
+                        | SpendFor::KickedSpell(..)
+                );
+                if casts {
+                    let specific = casting::payment_spending(&self.state, player, what);
                     if specific != base {
                         legal.spell_spending.push((spend, specific));
                     }

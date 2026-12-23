@@ -78,6 +78,7 @@ fn removes_one(effect: &Effect) -> bool {
         | Effect::ExileTargetsCreateTokens { .. }
         | Effect::DealDamageDivided { .. }
         | Effect::DamageEqualToPower { .. }
+        | Effect::DealDamageExcessToController { .. }
         | Effect::Fight { .. }
         | Effect::PutTargetOnTopOfLibrary
         | Effect::PutTargetOnBottomOfLibrary

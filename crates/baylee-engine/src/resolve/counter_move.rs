@@ -71,7 +71,9 @@ pub struct MoveCountersPlan {
 
 fn subject(state: &GameState, res: &Resolution, slot: TargetSlot) -> Option<DamageSourceRef> {
     match slot {
-        TargetSlot::This => subjects::source(state, res),
+        TargetSlot::This | TargetSlot::Attached | TargetSlot::EventObject => {
+            subjects::slot(state, res, slot)
+        }
         other => subjects::target(state, res, *res.slot_targets(other).first()?),
     }
 }

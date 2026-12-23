@@ -51,10 +51,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 | CostPart::DiscardX(filter)
                 | CostPart::RevealFromHandX(filter)
                 | CostPart::ExileFromGraveyardX(filter) => (
-                    u32::try_from(
-                        cost_wizard::menu(&self.state, player, source, &price.parts, part).len(),
-                    )
-                    .unwrap_or(u32::MAX),
+                    u32::try_from(self.cost_menu(player, source, &price.parts, part).len())
+                        .unwrap_or(u32::MAX),
                     price
                         .parts
                         .iter()

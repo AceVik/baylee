@@ -27,6 +27,11 @@
 //! None of it needs the card's own "choose N": the offer already is that
 //! rule, applied to this board.
 //!
+//! A triggered ability that chooses several modes is asked the same way
+//! (CR 603.3c), its sets offered at no price. "Choose up to one" and "you
+//! may choose two" offer the empty set beside them, which nothing ticked
+//! answers.
+//!
 //! `RepeatedModes` (a mode chosen more than once, CR 700.2d) is a count per
 //! mode rather than a tick, and stays one row per option.
 
@@ -60,6 +65,8 @@ pub fn tick_of(index: usize) -> Option<usize> {
 pub struct ModeSets {
     /// `(mask, option index)`, in the offer's order.
     offered: Vec<(u8, usize)>,
+    /// The option that chooses no mode at all, if it is offered.
+    none: Option<usize>,
 }
 
 impl ModeSets {
@@ -76,6 +83,10 @@ impl ModeSets {
         {
             return None;
         }
+        let none = options
+            .iter()
+            .find(|(_, kind)| *kind == CastModeKind::Modes(0))
+            .map(|(at, _)| *at);
         let offered: Vec<(u8, usize)> = options
             .into_iter()
             .filter_map(|(at, kind)| match kind {
@@ -83,7 +94,7 @@ impl ModeSets {
                 _ => None,
             })
             .collect();
-        (!offered.is_empty()).then_some(Self { offered })
+        (!offered.is_empty()).then_some(Self { offered, none })
     }
 
     /// The same, read off a `Prompt::CastMode`'s options.
@@ -111,6 +122,7 @@ impl ModeSets {
             .iter()
             .find(|(set, _)| *set == ticked)
             .map(|(_, at)| *at)
+            .or(self.none.filter(|_| ticked == 0))
     }
 
     /// Whether `mode` may be added to `ticked`: some offered set holds both.
@@ -144,7 +156,7 @@ impl ModeSets {
     #[must_use]
     pub fn start(&self) -> u8 {
         match self.offered.as_slice() {
-            [(set, _)] => *set,
+            [(set, _)] if self.none.is_none() => *set,
             _ => 0,
         }
     }
@@ -355,6 +367,27 @@ mod tests {
             ])
             .is_none()
         );
+    }
+
+    /// "Choose up to one" of a triggered ability: nothing ticked is the
+    /// answer that chooses none, and a lone set is no longer the only one.
+    #[test]
+    fn nothing_ticked_answers_where_no_mode_is_offered_as_a_choice() {
+        let sets = ModeSets::of([
+            (0, CastModeKind::Modes(0)),
+            (1, CastModeKind::Modes(0b01)),
+            (2, CastModeKind::Modes(0b10)),
+        ])
+        .expect("sets of modes");
+        assert_eq!((sets.start(), sets.answer(0)), (0, Some(0)));
+        assert_eq!(sets.answer(0b10), Some(2));
+        assert_eq!(sets.reach(), 0b11);
+        assert!(!sets.may_tick(0b01, 1), "up to one");
+        let both = ModeSets::of([(0, CastModeKind::Modes(0)), (1, CastModeKind::Modes(0b11))])
+            .expect("both or none");
+        assert_eq!((both.start(), both.answer(0)), (0, Some(0)));
+        assert_eq!(both.answer(0b01), None, "one of the two is no answer");
+        assert!(ModeSets::of([(0, CastModeKind::Modes(0))]).is_none());
     }
 
     /// One offered set is the only answer, so it stands ticked from the

@@ -1,0 +1,6 @@
+# Card package 1 (22.12.2026).
+note	Cosmic Crucible makes mana in the first main phase; Discreet Retreat grants its land a mana ability
+playable_eligible	+2
+playable_readable	+2
+granted_lines	+1
+triggered_lines	+1

@@ -18,12 +18,72 @@ pub(super) fn divisions_in(effects: &'static [Effect]) -> usize {
     found
 }
 
+/// The lists inside `effects` that go on the stack as an ability of their own,
+/// with targets of their own: reflexive and delayed triggers (CR 603.7, 603.12).
+fn later_lists(
+    effects: &'static [Effect],
+) -> Vec<(&'static [Effect], Option<baylee_cards_dsl::TargetReq>)> {
+    let (mut lists, mut seen) = (Vec::new(), 0_usize);
+    Effect::walk(effects, &mut seen, &mut |effect| {
+        if let Effect::ReflexiveTrigger {
+            targets, effects, ..
+        }
+        | Effect::RegisterDelayedTrigger {
+            targets, effects, ..
+        } = effect
+        {
+            lists.push((*effects, *targets));
+        }
+    });
+    lists
+}
+
+/// The divisions this list announces itself.
+fn own_divisions(effects: &'static [Effect]) -> usize {
+    let later: usize = later_lists(effects)
+        .iter()
+        .map(|(effects, _)| divisions_in(effects))
+        .sum();
+    divisions_in(effects).saturating_sub(later)
+}
+
+/// What the second targets of this list share: `WithSecondTarget`.
+fn second_lists(effects: &'static [Effect]) -> impl Iterator<Item = &'static [Effect]> {
+    effects.iter().filter_map(|effect| match effect {
+        Effect::WithSecondTarget(inner) => Some(*inner),
+        _ => None,
+    })
+}
+
+fn second_divisions(effects: &'static [Effect]) -> usize {
+    second_lists(effects).map(own_divisions).sum()
+}
+
+/// The faults of a trigger's list, whose second targets may share what the
+/// first ones do not (`StackDivision::second`).
+fn trigger_division_fault(
+    effects: &'static [Effect],
+    targets: Option<baylee_cards_dsl::TargetReq>,
+    second_targets: Option<baylee_cards_dsl::TargetReq>,
+) -> Option<&'static str> {
+    let shared = second_divisions(effects);
+    if shared > 0 && own_divisions(effects) > shared {
+        return Some("divides twice in one ability");
+    }
+    if shared > 0 && targets.is_none_or(|req| req.max != 1) {
+        return Some("divides among second targets beside several first ones");
+    }
+    division_list_fault(effects, targets, true).or_else(|| {
+        second_lists(effects).find_map(|inner| division_list_fault(inner, second_targets, true))
+    })
+}
+
 fn division_list_fault(
     effects: &'static [Effect],
     targets: Option<baylee_cards_dsl::TargetReq>,
     trigger: bool,
 ) -> Option<&'static str> {
-    let found = divisions_in(effects);
+    let found = own_divisions(effects).saturating_sub(second_divisions(effects));
     if found == 0 {
         return None;
     }
@@ -50,14 +110,23 @@ fn division_list_fault(
     }
     match top_level[0] {
         Effect::DealDamageDivided { amount } => {
-            if trigger && !objects_only(req.spec) {
-                return Some("triggered division currently requires object targets");
-            }
-            if trigger && !matches!(amount, baylee_cards_dsl::DivisionAmount::Fixed(_)) {
-                return Some("a triggered distribution needs a fixed announced total");
-            }
-            if trigger && u32::from(req.max) > amount.total(0) {
-                return Some("asks for more targets than there is damage to give each one");
+            if let baylee_cards_dsl::DivisionAmount::Counted(counted) = amount {
+                if !counted.known_when_damage_is_divided() {
+                    return Some("divides a total that is unknown when it is announced");
+                }
+                if req.min > 0 {
+                    return Some("asks for a target where the counted damage may be none");
+                }
+            } else if trigger {
+                if !matches!(amount, baylee_cards_dsl::DivisionAmount::Fixed(_)) {
+                    return Some("a triggered distribution needs a total without an announced X");
+                }
+                if amount
+                    .total(0)
+                    .is_some_and(|total| u32::from(req.max) > total)
+                {
+                    return Some("asks for more targets than there is damage to give each one");
+                }
             }
         }
         Effect::PutCountersDivided { amount, .. } => {
@@ -78,17 +147,34 @@ fn division_list_fault(
 /// Whether an ability that divides damage or counters sits where the engine
 /// asks the division (`CR 601.2d`), and how not.
 pub(super) fn division_fault(ability: &AbilityDef) -> Option<&'static str> {
-    let found: usize = resolving_lists(ability)
+    let lists = resolving_lists(ability);
+    if let Some(fault) = lists
         .iter()
-        .map(|(effects, _, _)| divisions_in(effects))
+        .flat_map(|(effects, _, _)| later_lists(effects))
+        .find_map(|(effects, targets)| division_list_fault(effects, targets, true))
+    {
+        return Some(fault);
+    }
+    let found: usize = lists
+        .iter()
+        .map(|(effects, _, _)| own_divisions(effects))
         .sum();
     if found == 0 {
         return None;
     }
     match ability {
         AbilityDef::Triggered {
-            effects, targets, ..
-        } => division_list_fault(effects, *targets, true),
+            effects,
+            targets,
+            second_targets,
+            ..
+        } => trigger_division_fault(effects, *targets, *second_targets),
+        _ if lists
+            .iter()
+            .any(|(effects, _, _)| second_divisions(effects) > 0) =>
+        {
+            Some("only a triggered ability divides among its second targets")
+        }
         AbilityDef::Spell {
             effects, targets, ..
         }
@@ -229,6 +315,26 @@ pub(super) fn chosen_then_fault(effects: &'static [Effect]) -> Option<&'static s
         }
     });
     fault
+}
+
+/// Why the answers to an effect list's "each player may …" could be lost, or
+/// [`None`] when they cannot.
+///
+/// `Effect::AskPlayers` hands who said yes to the `Effect::CaptureAffected`
+/// around it. Outside one nobody is remembered, and the yes of every player
+/// does nothing.
+pub(super) fn asked_players_fault(effects: &'static [Effect]) -> Option<&'static str> {
+    let asks = |effect: &Effect| matches!(effect, Effect::AskPlayers { .. });
+    let (mut asked, mut kept, mut seen) = (0_usize, 0_usize, 0_usize);
+    Effect::walk(effects, &mut seen, &mut |effect| {
+        asked += usize::from(asks(effect));
+        if let Effect::CaptureAffected { first, then } = effect
+            && !then.is_empty()
+        {
+            kept += first.iter().filter(|effect| asks(effect)).count();
+        }
+    });
+    (asked != kept).then_some("asks each player and forgets who said yes")
 }
 
 /// How many reflexive triggers an effect list writes, at any depth.

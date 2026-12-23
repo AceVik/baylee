@@ -220,8 +220,76 @@ impl Tx<'_> {
                 .push("its own number of copies in a deck".to_string());
             return true;
         }
+        if let Some(rule) = line.strip_prefix("DeckRule:") {
+            return self.lane_deck_rule(rule).is_some();
+        }
         if let Some(mana) = line.strip_prefix("Beam me up:") {
             return self.printed_beam_cost(mana);
+        }
+        if let Some(cost) = line.strip_prefix("Web-slinging:") {
+            return self.lane_web_slinging(cost).is_some();
+        }
+        if let Some(cost) = line.strip_prefix("Escalate:") {
+            return self.lane_escalate(cost).is_some();
+        }
+        if line == "MayFlashSac" {
+            self.body.abilities.push(
+                "static_ability!(Filter::This, Modifier::GrantFlash { \
+                 who: PlayerRel::You, filter: &Filter::This }, \
+                 zone = ZoneRef::NotBattlefield)"
+                    .to_string(),
+            );
+            self.body.abilities.push(Self::static_expr(
+                "Filter::This",
+                "Modifier::Rule(StaticRule::SacrificedAfterFlash)",
+            ));
+            self.body
+                .notes
+                .push("flash at the price of a sacrifice".to_string());
+            return true;
+        }
+        if line == "Haunt" {
+            self.lane_haunt();
+            return true;
+        }
+        if line == "Paradigm" && self.is_spell_card_type() {
+            self.lane_paradigm = true;
+            return true;
+        }
+        if line == "Compleated" {
+            self.body.abilities.push(Self::static_expr(
+                "Filter::This",
+                "Modifier::Rule(StaticRule::Compleated)",
+            ));
+            return true;
+        }
+        if line == "Gravestorm" {
+            self.body.abilities.push(
+                "triggered!(Trigger::SpellCast(&Filter::This), \
+                 &[Effect::CopySpellOrAbility { target: TargetSpec::EventObject, \
+                 controller: PlayerRel::You, \
+                 amount: Amount::EnteredThisTurn { filter: &Filter::Any, \
+                 from: Some(ZoneRef::Battlefield), to: ZoneRef::Graveyard, \
+                 owner_or_ctrl: PlayerRel::EachPlayer, exclude_source: false }, \
+                 mods: &[], may_choose_new_targets: true }])"
+                    .to_string(),
+            );
+            return true;
+        }
+        if line == "Increment" {
+            self.body.abilities.push(
+                "triggered!(Trigger::SpellCast(&Filter::ControlledByYou), \
+                 &[Effect::AddCounter { kind: CounterKind::P1P1, amount: Amount::Fixed(1) }], \
+                 condition = Some(Condition::EventManaSpentAboveStats))"
+                    .to_string(),
+            );
+            return true;
+        }
+        if let Some(cost) = line.strip_prefix("Recover:") {
+            return self.lane_recover(cost).is_some();
+        }
+        if let Some(cost) = line.strip_prefix("Harmonize:") {
+            return self.lane_harmonize(cost).is_some();
         }
         if line == "Demonstrate" {
             self.push_keyword_once("KeywordSet::DEMONSTRATE");
@@ -797,6 +865,9 @@ impl Tx<'_> {
         };
         if tapped {
             mods.push("CopyMod::EnterTapped".to_string());
+        }
+        if self.lane_mixed2_copied_counters(p) {
+            mods.push("CopyMod::AddCountersOfCopied".to_string());
         }
         Some((target, mods))
     }

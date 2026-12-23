@@ -459,6 +459,8 @@ pub mod moment_of_defiance;
 pub mod monoxa_midway_manager;
 #[path = "40k/mortarion_daemon_primarch.rs"]
 pub mod mortarion_daemon_primarch;
+#[path = "bro/myrel_shield_of_argive.rs"]
+pub mod myrel_shield_of_argive;
 #[path = "unf/nearby_planet.rs"]
 pub mod nearby_planet;
 #[path = "40k/necron_deathmark.rs"]

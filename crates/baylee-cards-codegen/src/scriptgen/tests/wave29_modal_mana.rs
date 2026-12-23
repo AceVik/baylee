@@ -356,14 +356,6 @@ fn wave29_modal_mana_unless_then_else_and_conditional_counter() {
          ConditionCompare$ GE2 | UnlessCost$ 1 G | UnlessPayer$ You | UnlessSwitched$ True | \
          UnlessResolveSubs$ WhenNotPaid | SubAbility$ DBGain\n\
          SVar:DBGain:DB$ GainLife | Defined$ You | LifeAmount$ 1",
-        // Non-mana cost with two-branch `UnlessResolveSubs$`.
-        "Name:BadNonManaUnless\nManaCost:2 W\nTypes:Enchantment\n\
-         T:Mode$ Phase | Phase$ End of Turn | ValidPlayer$ You | TriggerZones$ Battlefield | \
-         Execute$ TrigDraw\n\
-         SVar:TrigDraw:DB$ Draw | Defined$ You | NumCards$ 1 | UnlessCost$ Sac<1/Creature> | \
-         UnlessPayer$ You | UnlessSwitched$ True | UnlessResolveSubs$ WhenNotPaid | \
-         SubAbility$ DBSac\n\
-         SVar:DBSac:DB$ Sacrifice | SacValid$ Self",
     ] {
         assert!(refused(bad), "must refuse:\n{bad}");
     }

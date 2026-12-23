@@ -1854,6 +1854,7 @@ fn spell_matches_cast_filter(
         Filter::LacksType(ts) => !spell_types.intersects(*ts),
         Filter::CmcAtMost(max_c) => spell_cmc <= *max_c,
         Filter::CmcAtLeast(min_c) => spell_cmc >= *min_c,
+        Filter::ManaValueParity { odd } => (spell_cmc % 2 == 1) == *odd,
         Filter::And(list) => list
             .iter()
             .all(|f| spell_matches_cast_filter(actor, perm_controller, spell_types, spell_cmc, f)),
@@ -4040,8 +4041,12 @@ pub(super) fn is_hostile_object_effects(effects: &[Effect]) -> bool {
             | Effect::MustBlockIfAble { .. }
             | Effect::Goad { .. }
             | Effect::GoadAll { .. }
+            | Effect::DealDamageExcessToController { .. }
             | Effect::Fight {
-                fighter: baylee_cards_dsl::TargetSlot::This,
+                fighter:
+                    baylee_cards_dsl::TargetSlot::This
+                    | baylee_cards_dsl::TargetSlot::Attached
+                    | baylee_cards_dsl::TargetSlot::EventObject,
                 ..
             }
             | Effect::PutCountersDivided {
