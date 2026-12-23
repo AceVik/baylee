@@ -91,6 +91,21 @@ fn the_words_have_a_ceiling_and_clip_below_it() {
     assert_eq!(node.overflow, Overflow::clip());
 }
 
+/// The harness's driver finds a card's cross by its spelling, and the
+/// release's profile training clears the lane with it.
+#[test]
+fn the_harness_knows_a_cards_cross_and_nothing_else_by_its_spelling() {
+    let mut app = app();
+    let crosses: Vec<_> = app
+        .world_mut()
+        .query::<&NoticePress>()
+        .iter(app.world())
+        .filter(|press| format!("{press:?}").starts_with(baylee_client_e2e::CLOSE_NOTICE))
+        .cloned()
+        .collect();
+    assert_eq!(crosses, [NoticePress::Close(1)]);
+}
+
 #[test]
 fn the_cross_waits_for_release_and_opens_nothing() {
     let mut app = app();

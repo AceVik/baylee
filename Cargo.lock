@@ -1872,6 +1872,7 @@ dependencies = [
  "baylee-cardtext",
  "baylee-client",
  "baylee-client-core",
+ "baylee-client-e2e",
  "baylee-client-kit",
  "baylee-client-mcp",
  "baylee-client-table",
