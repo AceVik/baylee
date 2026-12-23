@@ -1482,7 +1482,13 @@ mod tests {
             pub type Amounts = &'static [Amount];
             pub enum Effect { DealDamage { amount: Amount }, Gain { amounts: Amounts }, Draw, Mill, Scry, Tag(SubtypeId) }
             pub struct Cost { mana: u8 }
-            pub struct CardDef { effects: &'static [Effect], cost: Cost, mana: ManaSource, keywords: KeywordSet }
+            pub enum GiftKind { Card, Food }
+            pub struct CardDef { effects: &'static [Effect], cost: Cost, mana: ManaSource, keywords: KeywordSet, rare: &'static RareFace }
+            rare_face! {
+                /// Read out of the macro that declares it.
+                pub struct RareFace { /// A gift.
+                    pub gift: Option<GiftKind>, }
+            }
             pub struct KeywordSet(u128);
             keywords! { FLYING = 0, "Flying."; HASTE = 4, "Haste."; }
             "#,
@@ -1511,6 +1517,10 @@ mod tests {
         assert_eq!(
             d.resolve("effects>Draw"),
             Resolved::Mechanics(vec![m("Effect", "Draw")])
+        );
+        assert_eq!(
+            d.resolve("gift>Food"),
+            Resolved::Mechanics(vec![m("GiftKind", "Food")])
         );
         // Not a field: the one DSL enum with that variant.
         assert_eq!(
