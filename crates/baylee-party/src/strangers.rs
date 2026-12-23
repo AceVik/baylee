@@ -131,6 +131,14 @@ impl Strangers {
         }
     }
 
+    /// Deletes the addresses that count for nothing any more.
+    pub fn tidy(&self, now: Instant) {
+        let mut inner = self.inner();
+        let gone = |seen: &Seen| seen.away.is_some_and(|since| now >= since + REMEMBERED);
+        inner.people.retain(|_, seen| !gone(seen));
+        inner.pace.retain(|_, pace| !pace.whole(now));
+    }
+
     /// Somebody is not at the party any more.
     pub fn forget(&self, person: u32) {
         self.inner().people.remove(&person);
@@ -210,10 +218,14 @@ mod tests {
         strangers.know(1, address(200));
         assert!(known(now + 10 * REMEMBERED));
         strangers.away(1, now);
+        strangers.tidy(now + REMEMBERED / 2);
+        assert_eq!(strangers.inner().people.len(), 1);
         // Said again by a second connection that ends: it counts from the first.
         strangers.away(1, now + REMEMBERED / 2);
         assert!(known(now + REMEMBERED.mul_f32(0.99)));
         assert!(!known(now + REMEMBERED));
+        strangers.tidy(now + REMEMBERED);
+        assert!(strangers.inner().people.is_empty());
         // They came back.
         strangers.know(1, address(200));
         assert!(known(now + 10 * REMEMBERED));

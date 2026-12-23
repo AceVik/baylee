@@ -55,6 +55,9 @@ const EVENTS: usize = 64;
 /// How often the networks are looked at. They change when somebody moves.
 const LOOK_AROUND: Duration = Duration::from_secs(5);
 
+/// How often addresses that count for nothing any more are deleted.
+const TIDY: Duration = Duration::from_secs(30);
+
 /// How long everybody together has to take the last words.
 const GOODBYE: Duration = Duration::from_secs(3);
 
@@ -154,6 +157,7 @@ async fn begun(
     let (close, closed) = oneshot::channel();
     let orders = tokio::spawn(hear_orders(input, events.clone()));
     let watched = tokio::spawn(watch_networks(begin.reach, networks, events.clone()));
+    let tidied = tokio::spawn(tidy(strangers.clone()));
     let doors = Doors {
         own,
         outside: None,
@@ -164,6 +168,7 @@ async fn begun(
     party.run(port, pass, happened, went).await;
     orders.abort();
     watched.abort();
+    tidied.abort();
     let _ = close.send(());
     let _ = crowd.await;
     Ok(())
@@ -193,6 +198,14 @@ async fn watch_networks(reach: Reach, mut last: Vec<Network>, events: mpsc::Send
                 return;
             }
         }
+    }
+}
+
+/// Forgets who left on time, also when nobody knocks.
+async fn tidy(strangers: Strangers) {
+    loop {
+        tokio::time::sleep(TIDY).await;
+        strangers.tidy(Instant::now());
     }
 }
 
