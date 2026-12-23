@@ -95,6 +95,8 @@ pub struct Watch {
     scene: Option<(crate::vista::Stage, bool, f32)>,
     /// The game at the table as last seen: a change is activity.
     game: Option<TableMotion>,
+    /// Meant to stand behind other windows ([`watched_from_behind`]).
+    behind: bool,
 }
 
 /// Let the video supply all the moving pixels when the device is struggling.
@@ -120,7 +122,10 @@ pub struct QualityPlugin;
 impl Plugin for QualityPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<InUse>()
-            .init_resource::<Watch>()
+            .insert_resource(Watch {
+                behind: watched_from_behind(),
+                ..default()
+            })
             .init_resource::<FilmOnly>()
             .init_resource::<Resting>()
             .init_resource::<DisplayTrial>()
@@ -498,14 +503,14 @@ fn window_minimised(entity: Entity, window: &Window) -> bool {
 
 fn note_hidden(mut watch: ResMut<Watch>, mut occluded: MessageReader<WindowOccluded>) {
     if let Some(last) = occluded.read().last() {
-        watch.hidden = last.occluded && !watched_from_behind();
+        watch.hidden = last.occluded && !watch.behind;
     }
 }
 
 /// A dev-control window opened passive (`BAYLEE_DEV_PASSIVE=1`) is *meant* to
 /// stand behind everything else while a harness drives it, so being covered
 /// is not being hidden: at 0 fps a click or screenshot would never advance.
-/// Never in a shipped build.
+/// Never in a shipped build. Read once, as the client starts.
 fn watched_from_behind() -> bool {
     #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
     {
@@ -780,7 +785,7 @@ fn pace(
     film: Option<Res<crate::vista::Moving>>,
     mut resting: ResMut<Resting>,
 ) {
-    let passive = watched_from_behind();
+    let passive = watch.behind;
     let exploring = position.as_ref().is_some_and(|p| p.0.is_some());
     if position.is_some_and(|p| p.is_changed()) {
         watch.last_input = time.elapsed_secs_f64();
@@ -866,6 +871,18 @@ fn mobile_film_pace(showing: Showing, pace: Pace, waking: bool) -> (Pace, bool) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The pacer of a window that nobody watches from behind, whatever the
+    /// environment says: a test run started from a harness's shell inherits
+    /// `BAYLEE_DEV_PASSIVE=1`, and such a window never rests.
+    struct Untouched;
+
+    impl Plugin for Untouched {
+        fn build(&self, app: &mut App) {
+            app.add_plugins(QualityPlugin);
+            app.world_mut().resource_mut::<Watch>().behind = false;
+        }
+    }
 
     /// A page whose text field has the keyboard is still in front: its canvas
     /// alone would say otherwise, and the front door ran at the background's
@@ -1036,7 +1053,7 @@ mod tests {
             .add_message::<WindowOccluded>()
             .insert_resource(WinitSettings::game())
             .insert_resource(ClientSettings::default())
-            .add_plugins(QualityPlugin);
+            .add_plugins(Untouched);
         let win = app
             .world_mut()
             .spawn((
@@ -1102,7 +1119,7 @@ mod tests {
             .add_message::<WindowOccluded>()
             .insert_resource(WinitSettings::game())
             .insert_resource(ClientSettings::default())
-            .add_plugins(QualityPlugin);
+            .add_plugins(Untouched);
         let win = app
             .world_mut()
             .spawn((
@@ -1155,7 +1172,7 @@ mod tests {
             .add_message::<WindowOccluded>()
             .insert_resource(WinitSettings::game())
             .insert_resource(ClientSettings::default())
-            .add_plugins(QualityPlugin);
+            .add_plugins(Untouched);
         app.world_mut().spawn((Window::default(), PrimaryWindow));
         let wait = |app: &App| match app.world().resource::<WinitSettings>().focused_mode {
             UpdateMode::Reactive { wait, .. } => wait,
@@ -1208,7 +1225,7 @@ mod tests {
                     graphics: Some(Graphics::of(preset)),
                     ..default()
                 })
-                .add_plugins(QualityPlugin);
+                .add_plugins(Untouched);
             let win = app
                 .world_mut()
                 .spawn((
@@ -1256,6 +1273,44 @@ mod tests {
         }
     }
 
+    /// A window a harness watches from behind neither rests nor stops when it
+    /// is covered: a click or a picture would never come.
+    #[test]
+    fn a_window_watched_from_behind_never_rests() {
+        use baylee_client_core::graphics::Preset;
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .add_plugins(bevy::input::InputPlugin)
+            .add_message::<CursorMoved>()
+            .add_message::<WindowOccluded>()
+            .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+                Duration::from_mins(5),
+            ))
+            .insert_resource(WinitSettings::game())
+            .insert_resource(ClientSettings {
+                graphics: Some(Graphics::of(Preset::Medium)),
+                ..default()
+            })
+            .add_plugins(QualityPlugin);
+        app.world_mut().resource_mut::<Watch>().behind = true;
+        let window = app
+            .world_mut()
+            .spawn((Window::default(), PrimaryWindow))
+            .id();
+        app.update();
+        app.world_mut().write_message(WindowOccluded {
+            window,
+            occluded: true,
+        });
+        for _ in 0..3 {
+            app.update();
+            assert!((focused_wait(&app) - 1.0 / 60.0).abs() < 1e-4);
+        }
+        app.world_mut().resource_mut::<Watch>().behind = false;
+        app.update();
+        assert!((focused_wait(&app) - 1.0 / 30.0).abs() < 1e-4, "untouched");
+    }
+
     /// Active menu pacing respects `Monitor` refresh rate (`60 Hz`, `75 Hz` via
     /// `video_modes` fallback, `120 Hz` `ProMotion`, and `240 Hz` capped at
     /// `120` fps).
@@ -1277,7 +1332,7 @@ mod tests {
                 graphics: Some(graphics),
                 ..default()
             })
-            .add_plugins(QualityPlugin);
+            .add_plugins(Untouched);
         let mon = app
             .world_mut()
             .spawn((
@@ -1360,7 +1415,7 @@ mod tests {
                 view: Some(ViewBuilder::new(2).build()),
                 ..default()
             })
-            .add_plugins(QualityPlugin);
+            .add_plugins(Untouched);
         app.world_mut().spawn((
             Window {
                 focused: true,
