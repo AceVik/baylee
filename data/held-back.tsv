@@ -132,3 +132,8 @@ c7a50ece-4fe4-4e54-9319-b92a4144445d	Vampiric Embrace	reader-gap: the Aura's own
 258921f2-df26-4d8a-ad34-8f44d0158ae7	Varchild's War-Riders	reader-gap: the cumulative upkeep is chosen as it goes on the stack and not as it resolves (CR 702.24a)
 86851bdb-9b2f-4407-97a1-a6a9f2e0ef66	Vronos, Masked Inquisitor	engine-gap: the phasing of the two targets is two delayed abilities, one after another
 3aeb28ac-8ed2-4a90-a631-d84361ac6acc	Zirilan of the Claw	reader-gap: "permanent card" is dropped, so a Dragon instant is offered
+# Fourth bundle of the reader lanes (23.12.2026)
+ce70f16c-ea45-4f1d-aafb-34a5d05d31e7	Kuroki, Thief of Talents	engine-gap: a player who can draw only one card this turn is still asked to draw four (CR 121.2b)
+380429d5-82db-449c-b9b9-3e82ab987972	Orim's Thunder	reader-gap: the damage counts the second target's mana value, not the destroyed permanent's
+021b4745-4a15-462c-a6b0-2dee1dc9d196	Tamiyo, Compleated Sage	reader-gap: the abilities of its Notebook token are not checked
+17975a20-2c13-4325-be1e-0bcda5063a2d	Terastodon	reader-gap: "you may destroy" is decided as the ability is put on the stack and not as it resolves
