@@ -10322,6 +10322,11 @@ segments at the right end of the controls row, and the sideways axis is a
 click rather than a refusal.
 
 Three things fix those three shapes, and none of them is a taste. **The
+Only the name gives way on a `Detailed` row. Where the sheet is too narrow for
+a name of twenty characters with the type line beside it (`tray::type_beside`,
+a window 1280 wide with the stack open), the type line stands under the name
+in the same row height.
+
 picture has one size.** Card art is fetched at `ArtSize::Small`, 146 × 204
 device pixels, so a 73-logical-pixel card is one texel to one pixel at
 scale 2 and the next size up costs eleven times the texture — a hundred-card

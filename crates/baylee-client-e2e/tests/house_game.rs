@@ -296,3 +296,41 @@ fn the_order_of_triggers_is_asked_and_enter_sends_the_suggestion() {
             .expect_not_shown("Top resolves first")
     });
 }
+
+/// A library is searched by name. With the stack's panel open beside it the
+/// list is 503 wide in a window of 1280, and its rows showed a thumbnail and
+/// a type line and no name at all.
+#[test]
+#[ignore = "opens a client window: cargo dev e2e"]
+fn a_searched_library_names_its_cards_at_every_size() {
+    const LANDS: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
+    let launch = Launch::new().viewport(Viewport::DESKTOP_FLOOR).env(
+        "BAYLEE_DEV_SEAT_BOARD",
+        "Land Tax;1:Plains;1:Plains;1:Plains",
+    );
+    e2e::run_with(launch, |client| {
+        client.play_the_house()?;
+        client.press("K")?;
+        client.wait_until("Land Tax asks", |s| {
+            !s.at("/interaction/pending/YesNo").is_null()
+        })?;
+        client.press("Y")?;
+        client.wait_until("the search", |s| {
+            !s.at("/interaction/pending/ChooseCards").is_null()
+        })?;
+        for &size in Viewport::ALL {
+            client.resize(size)?;
+            let screen = client.settled()?;
+            client.screenshot(size.name)?;
+            // A row's name stands in the box that clips it.
+            let seen = screen
+                .nodes()
+                .iter()
+                .filter(|n| !n.hidden && n.text.as_deref().is_some_and(|t| LANDS.contains(&t)))
+                .filter_map(|n| Some(screen.nodes()[n.parent?].rect.w.min(n.rect.w)))
+                .fold(0.0_f32, f32::max);
+            ensure!(seen > 20.0, "{}: {seen} px of a name", size.name);
+        }
+        Ok(())
+    });
+}
