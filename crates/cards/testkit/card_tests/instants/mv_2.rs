@@ -3,10 +3,13 @@
 #[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
 use super::*;
 
+mod aether_gust;
 mod chain_of_plasma;
 mod disturbed_slumber;
 mod elemental_uprising;
 mod final_fortune;
+mod fumble;
+mod jace_s_defeat;
 mod jaded_response;
 mod reroute;
 mod unexpectedly_absent;

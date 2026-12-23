@@ -12,6 +12,7 @@ mod brilliant_plan;
 mod burning_fields;
 mod cave_in;
 mod cone_of_flame;
+mod confiscation_coup;
 mod demon_s_grasp;
 mod devastate;
 mod doomskar;

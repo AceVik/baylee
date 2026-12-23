@@ -94,6 +94,7 @@ mod saproling_cluster;
 mod saproling_infestation;
 mod seal_of_cleansing;
 mod search_for_azcanta;
+mod sentinel_s_mark;
 mod serra_s_blessing;
 mod shared_triumph;
 mod shivan_harvest;

@@ -24,6 +24,7 @@ mod council_s_judgment;
 mod crippling_fatigue;
 mod cruel_bargain;
 mod cruel_tutor;
+mod cry_of_the_carnarium;
 mod death_s_duet;
 mod deconstruct;
 mod deep_reconnaissance;

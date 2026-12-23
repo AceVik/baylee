@@ -7,6 +7,7 @@ mod aether_spellbomb;
 mod aether_vial;
 mod arcum_s_sleigh;
 mod ashnod_s_transmogrant;
+mod bag_of_holding;
 mod barbed_sextant;
 mod bear_trap;
 mod black_vise;
