@@ -1293,6 +1293,41 @@ fn the_next_words_go_with_what_became_of_the_last() {
     assert!(earlier.steps.iter().all(|past| past.fate == Fate::Refused));
 }
 
+/// A removal still open is told with what hangs on it, and goes with the
+/// words that no longer want it.
+#[test]
+fn a_removal_is_told_again_until_the_words_take_it_back() {
+    let room = removable(&[0, 0, 0]);
+    let table = Table::of(&room, false);
+    let it = proposal(
+        &room,
+        "Remove Bruno and put an AI there",
+        vec![
+            Step::RemovePlayer { seat: 2 },
+            Step::House {
+                seats: vec![2],
+                level: None,
+            },
+        ],
+    );
+    let next = |words: &str| super::ask(words, &table, &facts(), Some((&it, false))).0;
+    let ask = next("And 30 life for all");
+    let steps = ask.earlier.as_ref().unwrap().steps.iter();
+    let steps: Vec<&Step> = steps.map(|past| &past.step).collect();
+    assert!(matches!(
+        steps[..],
+        [Step::RemovePlayer { seat: 2 }, Step::House { .. }]
+    ));
+    assert!(ask.asks_to_remove(2));
+    assert!(!next("But Bruno stays").asks_to_remove(2));
+    // Once Bruno is gone there is nobody to remove.
+    let gone = walked(&it);
+    let (ask, _) = super::ask("30 life", &gone, &facts(), Some((&it, false)));
+    let left = ask.earlier.map(|earlier| earlier.steps).unwrap_or_default();
+    let removal = |past: &Past| matches!(past.step, Step::RemovePlayer { .. });
+    assert!(!left.iter().any(removal));
+}
+
 /// After more sentences than an ask tells, what only the first one named goes
 /// out of the earlier proposal; the rest is still told.
 #[test]

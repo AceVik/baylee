@@ -10,7 +10,9 @@ use super::lines::Facts;
 use super::proposal::{Proposal, game_of};
 use super::table::{Kind, LEVEL, Table};
 use crate::assistant::Ask;
-use crate::assistant::steps::{Chair, Earlier, MAX_NAMED, Picture, Step, StepsAsk, Who};
+use crate::assistant::steps::{
+    Chair, Earlier, MAX_NAMED, Past, Picture, Step, StepsAsk, Who, freed,
+};
 use crate::assistant::{MAX_NAME_CHARS, TableLoops};
 use baylee_core::preset::{AIProfile, LoopPolicy};
 use ordinary::Ordinary;
@@ -415,16 +417,17 @@ pub fn ask(
         let mut prompts = earlier.prompts.clone();
         prompts.push(words.to_owned());
         let (room, names) = picture(table, facts, &prompts);
-        let steps = earlier
+        let mut steps: Vec<Past> = earlier
             .steps
             .into_iter()
             .filter_map(|mut past| {
                 past.step = renumber(past.step, before.names(), &names)?;
-                // Whose chair it is may have changed since.
-                let stands = past.step.misplaced(&room).next().is_none();
-                stands.then_some(past)
+                Some(past)
             })
             .collect();
+        // Whose chair it is may have changed since.
+        let freed = freed(steps.iter().map(|past| &past.step));
+        steps.retain(|past| past.step.misplaced(&room, &freed).next().is_none());
         let mut ask = StepsAsk {
             prompt: words.to_owned(),
             room,
