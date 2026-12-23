@@ -9214,6 +9214,18 @@ pub static BIRD_SOLDIER_4_4_WHITE_FLYING: TokenDef = TokenDef {
     ..TokenDef::DEFAULT
 };
 
+/// 0/1 white Human.
+pub static HUMAN_0_1_WHITE_A98EA4067: TokenDef = TokenDef {
+    name: "Human",
+    colors: ColorSet::from_slice(&[Color::White]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::HUMAN],
+    power: Some(0),
+    toughness: Some(1),
+    abilities: &[static_ability!(Filter::Any, Modifier::CantPhaseIn)],
+    ..TokenDef::DEFAULT
+};
+
 /// Every token there is, in the order ids were assigned.
 pub static ALL: &[&TokenDef] = &[
     &tokens::ALLY_1_1_WHITE,
@@ -10701,6 +10713,7 @@ pub static ALL: &[&TokenDef] = &[
     &PORTHOS_LEGENDARY_1_1_GREEN,
     &CONSTRUCT_ARTIFACT_3_1_RED_HASTE,
     &BIRD_SOLDIER_4_4_WHITE_FLYING,
+    &HUMAN_0_1_WHITE_A98EA4067,
 ];
 
 /// The entries a reader wrote, as a subset of [`ALL`] — never a second
@@ -11395,6 +11408,7 @@ pub static GENERATED: &[&TokenDef] = &[
     &PORTHOS_LEGENDARY_1_1_GREEN,
     &CONSTRUCT_ARTIFACT_3_1_RED_HASTE,
     &BIRD_SOLDIER_4_4_WHITE_FLYING,
+    &HUMAN_0_1_WHITE_A98EA4067,
 ];
 
 /// Legacy duplicate ids and the canonical ids they now resolve to.
