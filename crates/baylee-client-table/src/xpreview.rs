@@ -60,9 +60,9 @@ impl Lit {
 
 /// The spell whose X this seat is being asked for, and the number on the dial.
 ///
-/// `None` for a mana ability's X inside the payment of a spell: the view
-/// names no spell being cast then, because the cast can no longer be taken
-/// back by an answer to that question.
+/// `None` for the X of a mana ability activated to pay for the spell (CR
+/// 601.2g): each has an X of its own (CR 107.3a). The view names no spell while
+/// such an ability asks, and the host's note names the permanent that does.
 fn on_the_dial(duel: &Duel) -> Option<(ObjectId, u32)> {
     let (interaction, view) = (duel.interaction.as_ref()?, duel.view.as_ref()?);
     let Pending::ChooseNumber {
@@ -78,7 +78,10 @@ fn on_the_dial(duel: &Duel) -> Option<(ObjectId, u32)> {
     if *player != resource_player(view) {
         return None;
     }
-    Some((view.casting?, interaction.number()))
+    let spell = view.casting?;
+    let asks = interaction.note().and_then(|note| note.source);
+    asks.is_none_or(|source| source == spell)
+        .then(|| (spell, interaction.number()))
 }
 
 /// The dial is turned among the inputs, and every card drawn after them in
@@ -475,5 +478,136 @@ pub(crate) mod tests {
         });
         dial(&mut duel, 2);
         assert!(!would_be_target(&duel, obj(31)));
+    }
+
+    /// The X of an ability that pays for the spell is not the spell's, even
+    /// where the view names the spell beside it: the note says who asks.
+    #[test]
+    fn another_objects_x_is_not_the_spells() {
+        let asked_by = |source: ObjectId| {
+            let mut duel = dialled(
+                "Repeal",
+                2,
+                |view| view.with_battlefield(1, vec![of(31, 1, TypeSet::CREATURE, 2)]),
+                |_| {},
+            );
+            duel.receive_question(
+                Pending::ChooseNumber {
+                    player: ME,
+                    min: 0,
+                    max: 9,
+                    reason: NumberPrompt::X,
+                },
+                Some(Box::new(baylee_engine::engine::DecisionNote {
+                    source: Some(source),
+                    ..Default::default()
+                })),
+            );
+            dial(&mut duel, 2);
+            would_be_target(&duel, obj(31))
+        };
+        assert!(asked_by(SPELL));
+        assert!(!asked_by(obj(32)));
+    }
+
+    /// The same on a real table: Repeal is announced with X = 2 at Grizzly
+    /// Bears, and Saprazzan Cove, tapped to pay for it, asks how many storage
+    /// counters to remove. Repeal's X lights the Bears and the Cove's does
+    /// not, though both dials stand at two.
+    #[test]
+    fn a_storage_lands_x_lights_nothing_while_it_pays_for_the_spell() {
+        use baylee_core::preset::{DeckEntry, SeatController, StartingCounter, StartingCounters};
+        use baylee_engine::choice::PlayerAction;
+
+        let entry = |name: &str| DeckEntry {
+            card: baylee_cards::decks::by_name(name).expect("a pool card"),
+            print: baylee_core::ids::PrintRef::new(0),
+            rule_print: None,
+            choices: baylee_core::card_metadata::DeckChoices::default(),
+        };
+        let mut preset =
+            baylee_cards::decks::probe_preset(41, entry("Island").card).expect("a preset");
+        preset.house_rules.starting_player = Some(0);
+        preset.house_rules.starting_counters = vec![StartingCounters {
+            seat: 0,
+            permanent: 0,
+            counters: vec![StartingCounter {
+                // `counters::STORAGE`.
+                kind: "custom:4".into(),
+                amount: 2,
+            }],
+        }];
+        for seat in &mut preset.seats {
+            seat.controller = SeatController::Human { user_id: 0 };
+            seat.starting_hand = Some(Vec::new());
+        }
+        preset.seats[0].starting_hand = Some(vec![entry("Repeal")]);
+        preset.seats[0].starting_battlefield = vec![entry("Saprazzan Cove"), entry("Island")];
+        preset.seats[1].starting_battlefield = vec![entry("Grizzly Bears")];
+        let mut session = baylee_gamehost::Session::new(&preset).expect("a table");
+
+        let mut lit_at_two = Vec::new();
+        for _ in 0..60 {
+            let pending = session.pending().clone();
+            let player = pending.asked().expect("someone is asked");
+            let (pending, view) = session
+                .view_for_with_context(player)
+                .expect("their question");
+            let named = |name: &str| {
+                view.battlefield
+                    .iter()
+                    .find(|o| o.name == name)
+                    .map(|o| o.id)
+            };
+            let (bears, cove) = (named("Grizzly Bears"), named("Saprazzan Cove"));
+            let action = match &pending {
+                Pending::Mulligan { .. } => PlayerAction::MulliganKeep,
+                Pending::ChooseTargets { .. } => PlayerAction::ChooseTargets {
+                    objects: bears.into_iter().collect(),
+                    players: Vec::new(),
+                },
+                Pending::ChooseNumber { .. } => {
+                    let note = session.question_note(ME).expect("the host says who asks");
+                    let source = note.source.expect("and names it");
+                    let mut duel = Duel::default();
+                    duel.receive_view(view.clone());
+                    duel.receive_question(pending.clone(), Some(Box::new(note)));
+                    dial(&mut duel, 2);
+                    let bears = bears.expect("the Bears stay on the table");
+                    lit_at_two.push((Some(source) == cove, would_be_target(&duel, bears)));
+                    if lit_at_two.len() == 2 {
+                        break;
+                    }
+                    PlayerAction::ChooseNumber(2)
+                }
+                Pending::Priority { legal, .. } if view.casting.is_some() => {
+                    let cove = cove.expect("the Cove");
+                    match legal.abilities.iter().find(|(source, _)| *source == cove) {
+                        Some((source, index)) => PlayerAction::ActivateAbility {
+                            source: *source,
+                            ability_index: *index,
+                        },
+                        None => PlayerAction::ActivateManaAbility { source: cove },
+                    }
+                }
+                Pending::Priority { .. }
+                    if player == ME && view.phase == baylee_view::Phase::FirstMain =>
+                {
+                    PlayerAction::CastSpell {
+                        card: view.hand[0].id,
+                    }
+                }
+                Pending::Priority { .. } => PlayerAction::PassPriority,
+                other => panic!("unexpected question: {other:?}"),
+            };
+            session
+                .act_slice(player, action, 0)
+                .expect("an offered answer");
+        }
+        assert_eq!(
+            lit_at_two,
+            [(false, true), (true, false)],
+            "(the Cove asks, the Bears are lit), for Repeal's X and then the Cove's"
+        );
     }
 }
