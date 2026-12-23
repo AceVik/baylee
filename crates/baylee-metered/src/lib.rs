@@ -27,6 +27,11 @@ pub use served::{Accepting, keep_pace};
 /// A message that comes in one read and is no shorter costs nothing more.
 pub const LEAST_A_READ: u32 = 256;
 
+/// How many reads below [`LEAST_A_READ`] in a row a connection is given while
+/// more than half of what may come at once is used up. The next one is an
+/// error and ends it: whoever is within the pace is long back below the half.
+pub const SHORT_READS: u32 = 4096;
+
 /// How fast somebody may send.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Pace {
@@ -110,6 +115,8 @@ pub struct Metered<S> {
     paid: Instant,
     /// Nothing is read before this.
     pause: Pin<Box<Sleep>>,
+    /// The reads counted towards [`SHORT_READS`].
+    short: u32,
 }
 
 impl<S> Metered<S> {
@@ -129,6 +136,7 @@ impl<S> Metered<S> {
             switch: Switch::default(),
             paid: now,
             pause: Box::pin(sleep_until(now)),
+            short: 0,
         }
     }
 
@@ -149,12 +157,22 @@ impl<S: AsyncRead + Unpin> AsyncRead for Metered<S> {
         let Some(pace) = this.switch.pace() else {
             return Pin::new(&mut this.stream).poll_read(context, into);
         };
+        if this.short > SHORT_READS {
+            return Poll::Ready(Err(io::Error::other("too many short reads in a row")));
+        }
         ready!(this.pause.as_mut().poll(context));
         let before = into.filled().len();
         ready!(Pin::new(&mut this.stream).poll_read(context, into))?;
         let read = u32::try_from(into.filled().len() - before).unwrap_or(u32::MAX);
-        let read = read.max(LEAST_A_READ);
         let now = Instant::now();
+        // By what is used up and not by whether this read had to wait: a timer
+        // wakes late, and what comes right after it does not wait.
+        if this.paid.saturating_duration_since(now) <= pace.ahead() / 2 {
+            this.short = 0;
+        } else if read < LEAST_A_READ {
+            this.short += 1;
+        }
+        let read = read.max(LEAST_A_READ);
         this.paid = this.paid.max(now) + pace.byte().saturating_mul(read);
         if this.paid > now + pace.ahead() {
             this.pause.as_mut().reset(this.paid - pace.ahead());
@@ -252,6 +270,52 @@ mod tests {
         stream.read_exact(&mut vec![0; 9 * at_once]).await.unwrap();
         let took = started.elapsed().as_secs_f64();
         assert!((7.5..8.5).contains(&took), "{took}");
+    }
+
+    /// The pace of a seat at the gateway.
+    const SEAT: Pace = Pace::new(512, 4096);
+
+    /// Reads `messages` of `bytes` each, one every `apart`, and whether the
+    /// connection was still read at the end of them.
+    async fn lasts(messages: u32, bytes: usize, apart: Duration) -> bool {
+        let (mut sender, stream) = duplex(bytes);
+        tokio::spawn(async move {
+            let mut next = Instant::now();
+            for _ in 0..messages {
+                if sender.write_all(&vec![0; bytes]).await.is_err() {
+                    return;
+                }
+                next += apart;
+                sleep_until(next).await;
+            }
+        });
+        let mut stream = Metered::new(stream, SEAT);
+        let mut into = vec![0; 8 << 10];
+        loop {
+            match stream.read(&mut into).await {
+                Ok(0) => return true,
+                Ok(_) => {}
+                Err(_) => return false,
+            }
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_connection_that_goes_on_with_short_reads_above_the_pace_ends() {
+        // At once 16,384 of them, half of that until they count.
+        assert!(lasts(8192 + SHORT_READS, 6, Duration::ZERO).await);
+        assert!(!lasts(100_000, 6, Duration::ZERO).await);
+        // Longer ones only wait.
+        assert!(lasts(100_000, LEAST_A_READ as usize, Duration::ZERO).await);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_seat_within_its_limits_never_gets_there() {
+        // 240 messages a second for ten minutes, short and of a kibibyte.
+        let apart = Duration::from_secs(1) / 240;
+        for bytes in [6, 40, 1024] {
+            assert!(lasts(240 * 600, bytes, apart).await, "{bytes}");
+        }
     }
 
     #[tokio::test]

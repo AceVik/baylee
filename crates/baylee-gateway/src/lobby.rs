@@ -547,8 +547,10 @@ pub struct LobbyGame {
     pub parent: Option<String>,
     /// Whether people who hold no chair may watch the table
     /// (`docs/protocol.md` §"Spectators"). The host's choice; on unless
-    /// they say otherwise.
+    /// they say otherwise or lock the room.
     pub allow_spectators: bool,
+    /// What the host said about it, if anything ([`Self::settle_spectators`]).
+    pub(crate) spectators_said: Option<bool>,
     /// Whether the decks' warnings are those of the table as it stands.
     pub(crate) judged: warnings::Judged,
     /// What the engine sends every spectator, one stream for all of them.
@@ -817,6 +819,13 @@ impl LobbyGame {
         }
     }
 
+    /// Whether it may be watched, after its password changed: what the host
+    /// said, and else only an open room.
+    pub(crate) fn settle_spectators(&mut self) {
+        let open = self.password_hash.is_none();
+        self.allow_spectators = self.spectators_said.unwrap_or(open);
+    }
+
     /// The fields every game starts with, whatever else is true of it.
     pub(crate) fn blank(id: String, created_at: u64) -> Self {
         Self {
@@ -860,6 +869,7 @@ impl LobbyGame {
             rematch: None,
             parent: None,
             allow_spectators: true,
+            spectators_said: None,
             judged: warnings::Judged::Yes,
             spectator_outbox: broadcast::channel(OUTBOX_DEPTH).0,
             watching: 0,
@@ -908,6 +918,7 @@ impl LobbyGame {
             next_seq: parent.next_seq,
             parent: Some(parent.id.clone()),
             allow_spectators: parent.allow_spectators,
+            spectators_said: parent.spectators_said,
             ..Self::blank(id, created_at)
         }
     }

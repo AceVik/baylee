@@ -154,3 +154,42 @@ async fn a_table_that_allows_no_spectators_refuses_one() {
     assert_eq!(status, 403, "{body}");
     assert_eq!(listed_spectators(port, &player, &game), "false/0");
 }
+
+#[tokio::test]
+async fn a_room_with_a_password_is_watched_only_if_its_host_says_so() {
+    let gw = spawn_gateway("spectate-locked");
+    let port = gw.port;
+    let host = login(port, "spectate-host", "Host");
+    let room = |password: &str, said: Option<bool>| {
+        let mut body = serde_json::json!({ "name": "Kitchen", "password": password });
+        if let Some(said) = said {
+            body["allow_spectators"] = said.into();
+        }
+        let (status, answer) = http(port, "POST", "/lobby/games", Some(&host), &body.to_string());
+        assert_eq!(status, 200, "{answer}");
+        json_field(&answer, "game_id").to_owned()
+    };
+    let configure = |game: &str, password: &str| {
+        let body = serde_json::json!({
+            "name": "Kitchen", "chairs": 2, "password": password, "setup": {}
+        });
+        let path = format!("/lobby/games/{game}/configure");
+        http(port, "POST", &path, Some(&host), &body.to_string())
+    };
+    let watched = |game: &str| listed_spectators(port, &host, game);
+    let open = room("", None);
+    assert_eq!(watched(&open), "true/0");
+    assert_eq!(watched(&room("word", None)), "false/0");
+    assert_eq!(watched(&room("word", Some(true))), "true/0");
+    assert_eq!(watched(&room("", Some(false))), "false/0");
+    for (password, expected) in [("word", "false/0"), ("", "true/0")] {
+        let (status, body) = configure(&open, password);
+        assert_eq!(status, 200, "{body}");
+        assert_eq!(watched(&open), expected);
+    }
+    let long = "x".repeat(129);
+    assert_eq!(configure(&open, &long).0, 400);
+    let body = serde_json::json!({ "password": long }).to_string();
+    let (status, _) = http(port, "POST", "/lobby/games", Some(&host), &body);
+    assert_eq!(status, 400);
+}

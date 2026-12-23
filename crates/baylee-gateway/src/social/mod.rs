@@ -379,6 +379,13 @@ impl Social {
         }
     }
 
+    /// Closes the invites of `account` to `table`, a room or a draft it sits
+    /// at no more. Both sides of each are told.
+    pub(crate) fn close_invites_of(&self, table: &str, account: &str) {
+        let tell = self.invites.lock().close_left(table, account);
+        self.tell(tell);
+    }
+
     /// Pushes to each what a change of the invites says to them.
     pub(crate) fn tell(&self, tell: invites::Tell) {
         for (account, frame) in tell {

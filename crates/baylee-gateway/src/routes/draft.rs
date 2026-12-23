@@ -234,7 +234,7 @@ pub(crate) async fn standings(
 /// @insert `SessionRefusals`
 /// @body `$DraftRequest` "One externally tagged draft command"
 /// @return 200: `$DraftLobby` "The caller's refreshed draft lobby"
-/// @return 400: `$ErrorBody` "Invalid source or request"
+/// @return 400: `$ErrorBody` "Invalid source or request, or a password over 128 bytes"
 /// @return 403: `$ErrorBody` "The draft is locked and the password wrong or missing (`wrong password`)"
 /// @return 404: `$ErrorBody` "Draft unavailable to this player"
 /// @return 409: `$ErrorBody` "Stale action or unavailable seat"
@@ -259,6 +259,7 @@ pub(crate) async fn change_draft(
             source,
             password,
         } => {
+            let lock = door::lock(&password)?;
             super::rooms::may_make_a_game(&state, &account)?;
             check_space(&state.drafts.pods.lock(), &account, guest)?;
             let product = baylee_draft::product(&source);
@@ -275,7 +276,7 @@ pub(crate) async fn change_draft(
                 draft,
                 auth::now_secs(),
             );
-            pod.lock = door::lock(&password);
+            pod.lock = lock;
             pod.guest = guest;
             pods.push(pod);
         }
@@ -413,8 +414,7 @@ fn apply(state: &Shared, account: &str, request: DraftRequest) -> Result<(), Fai
             pod.leave(seat, now);
             pods.retain(|pod| !pod.empty());
             // An empty one has no others: whoever left before took theirs.
-            let tell = state.social.invites.lock().close_left(&id, account);
-            state.social.tell(tell);
+            state.social.close_invites_of(&id, account);
         }
         DraftRequest::Act { action, .. } => pod.act(seat, action, now)?,
         DraftRequest::Play { round, .. } => {

@@ -2652,7 +2652,8 @@ at 512 KiB a second at most, after 4 MiB at once; the chat's at 256 KiB, after
 2 MiB; the Adventure's at 128 KiB, after 256 KiB; the lobby's and a
 spectator's, which have nothing to say, at 16 KiB, after 256 KiB. What comes
 in one read counts for 256 bytes at least. A client
-that sends more is read later and not closed. A seat or an Adventure link
+that sends more is read later and not closed, unless some 4,000 reads in a row
+above the pace bring less than that. A seat or an Adventure link
 within its own limits never waits, nor does a chat within what it may send at
 once. An address may hold 256 players' sockets, beside the 32 of an account
 or seat token; past that the upgrade is refused with 429. Changing a sharing setting still
@@ -4086,8 +4087,10 @@ client <──200 tape── gateway         (the engine exits; the agent report
 ## Spectators (protocol 26)
 
 A signed-in player may watch a running table whose host allowed it
-(`allow_spectators` on `POST /lobby/games`, default on; the listing says
-`spectators_allowed` and `spectators`, the count of open watch sockets).
+(`allow_spectators` on `POST /lobby/games`; when it is absent, an open room may
+be watched and one with a password may not, also when `configure` sets or takes
+the password later; the listing says `spectators_allowed` and `spectators`, the
+count of open watch sockets).
 
 - **Door.** `POST /ws-ticket` with the session and
   `{"socket":"watch","game":"<id>"}`: `403` at a table that allows no
@@ -5523,8 +5526,8 @@ join, with or without one named, also spends every other live `join` invite
 the caller holds to that room, each answered the same way. `watch` invites
 and invites to other rooms are left as they are. An invite also ends with
 what it stands on, as `invite_gone {answer:null}` to both ends: a room's
-`join` invites once it starts or is given up, those of a player who leaves
-their chair in it, and every invite between two players, both ways, when
+`join` invites once it starts or is given up, those of a player who gives up
+their chair in it, on purpose or because their client stayed away, and every invite between two players, both ways, when
 their friendship ends or one blocks the other. A
 `watch` invite is only a pointer: watching uses the spectator door as
 always.
@@ -6734,7 +6737,8 @@ falls back to the host's display name. Eight is `GamePreset::validate`'s own
 bound, so a room the gateway opens is never one the engine would then refuse
 to build.
 
-`password` locks the room: a non-empty one is stored as a SHA-256 hash and
+`password` locks the room: a non-empty one, of at most 128 bytes (a longer one
+is `400`), is stored as a SHA-256 hash and
 every `POST …/join` has to carry it or get a `403` — checked before anything
 else about the room, so a stranger with the wrong password cannot learn how
 full it is. Argon2 guards an account; this guards a table for an evening and
@@ -8066,7 +8070,8 @@ as acknowledgment of an uncertain command.
 
 A socket is read at 16 KiB a second at most, after 272 KiB at once, in whatever
 pieces a message comes, and what comes in one read counts for 256 bytes at
-least; more is read later and closes nothing.
+least; more is read later and closes nothing, unless some 4,000 reads in a row
+above the pace bring less than that.
 There are at most 256 sockets and two per account; ordinary operation admission
 and account budgets still apply. Identity is rechecked on every request/push and
 every 15-second heartbeat. Unresponsive peers expire after 45 seconds; sends have
