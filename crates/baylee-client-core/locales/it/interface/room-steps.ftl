@@ -58,6 +58,7 @@ RoomStepsNoCardDetails = Segnalini e immagini delle carte iniziali li imposti a 
 RoomStepsNoOwnModel = La tua IA la colleghi e scolleghi a mano.
 RoomStepsNoLeave = La stanza la lasci tu.
 RoomStepsNoUnclear = Una parte non era chiara. Dilla in un altro modo.
+RoomStepsNoStart = La partita inizia solo se lo dici chiaramente.
 RoomStepsNoOther = La stanza non ha un’impostazione per questo.
 RoomStepsNoSeat = Questo posto non esiste.
 RoomStepsNoGone = Nel frattempo il posto è di qualcun altro.

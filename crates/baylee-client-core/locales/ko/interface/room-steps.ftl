@@ -56,6 +56,7 @@ RoomStepsNoCardDetails = 시작 카드의 카운터와 그림은 직접 설정�
 RoomStepsNoOwnModel = 내 AI는 직접 연결하고 끊습니다.
 RoomStepsNoLeave = 방은 직접 나가야 합니다.
 RoomStepsNoUnclear = 한 부분이 분명하지 않습니다. 다르게 말해 주세요.
+RoomStepsNoStart = 게임은 분명히 말할 때만 시작됩니다.
 RoomStepsNoOther = 방에 그런 설정이 없습니다.
 RoomStepsNoSeat = 그런 자리는 없습니다.
 RoomStepsNoGone = 그사이 다른 사람이 앉았습니다.

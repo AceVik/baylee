@@ -762,6 +762,7 @@ fn every_line_reads_in_every_language() {
             Cannot::OwnModel,
             Cannot::Leave,
             Cannot::Unclear,
+            Cannot::Start,
             Cannot::Other,
         ]
         .map(What::Cannot),

@@ -13,7 +13,12 @@ use std::fmt::Write as _;
 const NAME: usize = 24;
 
 fn change(lang: Lang, what: &str, from: &str, to: &str) -> String {
-    Phrase::RoomStepsChange.fill(lang, &[what, from, to])
+    let words = Phrase::RoomStepsChange.fill(lang, &[what, from, to]);
+    if from.is_empty() {
+        // Nothing is known of what was before.
+        return words.replacen(" → ", "", 1);
+    }
+    words
 }
 
 fn seat(lang: Lang, at: u8) -> String {
@@ -185,7 +190,10 @@ pub(super) fn line(lang: Lang, table: &Table, what: &What) -> String {
             };
             number(
                 Phrase::CreateLoops,
-                loops(setup.loop_policy).text(lang).to_owned(),
+                setup
+                    .loop_policy
+                    .map(|policy| loops(policy).text(lang).to_owned())
+                    .unwrap_or_default(),
                 to.text(lang).to_owned(),
             )
         }
@@ -274,6 +282,7 @@ fn cannot(lang: Lang, what: Cannot) -> String {
         Cannot::OwnModel => Phrase::RoomStepsNoOwnModel,
         Cannot::Leave => Phrase::RoomStepsNoLeave,
         Cannot::Unclear => Phrase::RoomStepsNoUnclear,
+        Cannot::Start => Phrase::RoomStepsNoStart,
         Cannot::Other => Phrase::RoomStepsNoOther,
     }
     .text(lang)

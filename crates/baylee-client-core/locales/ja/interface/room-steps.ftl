@@ -56,6 +56,7 @@ RoomStepsNoCardDetails = 開始時のカードのカウンターとイラスト�
 RoomStepsNoOwnModel = 自分のAIの接続と切断は手動で行います。
 RoomStepsNoLeave = 退室は自分で行います。
 RoomStepsNoUnclear = わからない部分がありました。別の言い方でどうぞ。
+RoomStepsNoStart = ゲームは、はっきり指示したときだけ始まります。
 RoomStepsNoOther = 部屋にその設定はありません。
 RoomStepsNoSeat = その席はありません。
 RoomStepsNoGone = その席にはもう別の人がいます。

@@ -59,6 +59,7 @@ RoomStepsNoCardDetails = Жетоны и изображения начальны
 RoomStepsNoOwnModel = Свой ИИ вы подключаете и отключаете вручную.
 RoomStepsNoLeave = Из комнаты вы выходите сами.
 RoomStepsNoUnclear = Одна часть непонятна. Скажите иначе.
+RoomStepsNoStart = Игра начнётся, только если вы ясно это скажете.
 RoomStepsNoOther = В комнате нет такой настройки.
 RoomStepsNoSeat = Такого места нет.
 RoomStepsNoGone = Это место уже занял кто-то другой.

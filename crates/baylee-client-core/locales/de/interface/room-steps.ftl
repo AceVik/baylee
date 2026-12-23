@@ -57,6 +57,7 @@ RoomStepsNoCardDetails = Marken und Bilder von Startkarten stellst du von Hand e
 RoomStepsNoOwnModel = Deine eigene KI verbindest und trennst du von Hand.
 RoomStepsNoLeave = Den Raum verlässt du selbst.
 RoomStepsNoUnclear = Ein Teil war nicht klar. Sag es bitte anders.
+RoomStepsNoStart = Das Spiel startet nur, wenn du es deutlich sagst.
 RoomStepsNoOther = Dafür hat der Raum keine Einstellung.
 RoomStepsNoSeat = Diesen Platz gibt es nicht.
 RoomStepsNoGone = Auf dem Platz sitzt inzwischen jemand anderes.

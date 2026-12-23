@@ -426,11 +426,13 @@ pub fn ask(
                 Some(past)
             })
             .collect();
-        let ask = StepsAsk {
+        let mut ask = StepsAsk {
             prompt: words.to_owned(),
             room,
             earlier: Some(Earlier { steps, ..earlier }),
         };
+        // A sentence too old to be told takes its steps with it.
+        ask.trim();
         if Ask::RoomSteps(ask.clone()).check().is_ok() {
             return (ask, names);
         }

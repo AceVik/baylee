@@ -112,7 +112,13 @@ impl Proposal {
             seats.iter().map(|seat| line(who(seat))).collect()
         };
         match step {
-            Step::Seating { order } => vec![What::Seats(order.iter().map(who).collect())],
+            Step::Seating { order } => {
+                // A room that shrinks may be told as it is then: whoever is
+                // not in the list stays.
+                let rest = order.len()..self.base.chairs.len();
+                let rest = rest.filter_map(|at| u8::try_from(at).ok());
+                vec![What::Seats(order.iter().map(who).chain(rest).collect())]
+            }
             Step::SpreadTeams {} => vec![What::Spread],
             Step::Teams { teams } => teams
                 .iter()

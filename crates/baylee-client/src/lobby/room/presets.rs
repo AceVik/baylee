@@ -75,7 +75,7 @@ pub(in crate::lobby) struct State {
     preview: Option<Proposal>,
     undo: Option<Proposal>,
     found: Vec<(usize, String)>,
-    problem: Option<Phrase>,
+    pub(super) problem: Option<Phrase>,
 }
 
 struct Request {

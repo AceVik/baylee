@@ -58,6 +58,7 @@ RoomStepsNoCardDetails = Você ajusta à mão os marcadores e as imagens das car
 RoomStepsNoOwnModel = Você conecta e desconecta a sua própria IA à mão.
 RoomStepsNoLeave = Você mesmo sai da sala.
 RoomStepsNoUnclear = Uma parte não ficou clara. Diga de outro jeito.
+RoomStepsNoStart = A partida só começa se você disser isso com clareza.
 RoomStepsNoOther = A sala não tem ajuste para isso.
 RoomStepsNoSeat = Este lugar não existe.
 RoomStepsNoGone = Outra pessoa já ocupa esse lugar.

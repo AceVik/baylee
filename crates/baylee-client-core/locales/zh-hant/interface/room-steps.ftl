@@ -56,6 +56,7 @@ RoomStepsNoCardDetails = 起始牌的指示物和圖像由你手動設定。
 RoomStepsNoOwnModel = 你自己的 AI 由你手動連接和中斷。
 RoomStepsNoLeave = 離開房間要由你自己操作。
 RoomStepsNoUnclear = 有一部分不清楚，請換個說法。
+RoomStepsNoStart = 只有明確說明時，對局才會開始。
 RoomStepsNoOther = 房間沒有這項設定。
 RoomStepsNoSeat = 沒有這個座位。
 RoomStepsNoGone = 這個座位現在已有別人。

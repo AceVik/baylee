@@ -1,5 +1,5 @@
 use super::*;
-use crate::assistant::steps::{Cannot, Fate, GameKind, Step, Steps, StepsAsk, Who};
+use crate::assistant::steps::{Cannot, Fate, GameKind, Past, Step, Steps, StepsAsk, Who};
 use crate::assistant::{Answer, Ask, TableLoops};
 use crate::lobby::{GameSeat, GameSummary, SeatKind};
 use baylee_core::preset::RoomSeatSetup;
@@ -830,6 +830,69 @@ fn the_next_words_go_with_what_became_of_the_last() {
     let (ask, _) = super::ask("No, by strength", &table, &facts(), Some((&it, true)));
     let earlier = ask.earlier.unwrap();
     assert!(earlier.steps.iter().all(|past| past.fate == Fate::Refused));
+}
+
+/// After more sentences than an ask tells, what only the first one named goes
+/// out of the earlier proposal; the rest is still told.
+#[test]
+fn a_sentence_too_old_to_be_told_takes_only_its_own_step_along() {
+    let room = people(&[1, 1, 2, 2]);
+    let table = Table::of(&room, false);
+    let steps = || {
+        vec![
+            Step::Name {
+                name: "River Night".into(),
+            },
+            Step::SpreadTeams {},
+        ]
+    };
+    let mut it = proposal(&room, "Call it River Night and spread the teams", steps());
+    for words in ["faster", "slower", "faster", "as before"] {
+        let (ask, names) = super::ask(words, &table, &facts(), Some((&it, false)));
+        assert!(Ask::RoomSteps(ask.clone()).check().is_ok());
+        let mut prompts = ask.earlier.unwrap().prompts;
+        prompts.push(words.into());
+        it = Proposal::new(
+            table.clone(),
+            facts(),
+            names,
+            prompts,
+            &Steps { steps: steps() },
+        );
+    }
+    let (ask, _) = super::ask("once more", &table, &facts(), Some((&it, false)));
+    let earlier = ask.earlier.as_ref().unwrap();
+    assert!(!earlier.prompts.iter().any(|words| words.contains("River")));
+    assert!(matches!(
+        earlier.steps[..],
+        [Past {
+            step: Step::SpreadTeams {},
+            ..
+        }]
+    ));
+    assert!(Ask::RoomSteps(ask).check().is_ok());
+}
+
+#[test]
+fn a_room_that_shrinks_may_be_told_as_it_is_then() {
+    let mut room = people(&[0, 0, 0]);
+    room.seats.push(free(3));
+    let it = proposal(
+        &room,
+        "Three seats, Clio first",
+        vec![
+            Step::Chairs { count: 3 },
+            Step::Seating {
+                order: vec![3, 1, 2],
+            },
+            Step::Teams {
+                teams: vec![1, 2, 7],
+            },
+        ],
+    );
+    let after = walked(&it);
+    assert_eq!(who(&after), ["Clio", "Ava", "Bruno"]);
+    assert_eq!(sides(&after), [7, 1, 2]);
 }
 
 /// Small numbers from a seed, the same in every run.

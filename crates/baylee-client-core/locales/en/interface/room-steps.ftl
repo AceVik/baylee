@@ -61,6 +61,7 @@ RoomStepsNoCardDetails = You set counters and artwork of starting cards by hand.
 RoomStepsNoOwnModel = You connect and disconnect your own AI by hand.
 RoomStepsNoLeave = You leave the room yourself.
 RoomStepsNoUnclear = One part wasn’t clear. Try saying it differently.
+RoomStepsNoStart = The game starts only when you say so plainly.
 RoomStepsNoOther = The room has no setting for this.
 RoomStepsNoSeat = There is no such seat.
 RoomStepsNoGone = Someone else has the seat by now.

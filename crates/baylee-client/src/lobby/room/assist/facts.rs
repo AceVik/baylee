@@ -18,8 +18,8 @@ pub(super) fn table(state: &LobbyState) -> Option<Table> {
         // PLATFORM(browser, mobile): a companion pairs on a desktop only.
         #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
         {
-            chair.paired = u8::try_from(seat.seat)
-                .is_ok_and(|at| state.online_mcp.chair(&game.id, at).is_some());
+            chair.paired =
+                u8::try_from(seat.seat).is_ok_and(|at| state.online_mcp.seats(&game.id, at));
         }
         if seat.unmanned() {
             chair.decks = Some(aidecks::given(state, game, seat.seat)).filter(|decks| {

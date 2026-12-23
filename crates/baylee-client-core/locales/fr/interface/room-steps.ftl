@@ -57,6 +57,7 @@ RoomStepsNoCardDetails = Vous réglez à la main les marqueurs et les illustrati
 RoomStepsNoOwnModel = Vous connectez et déconnectez votre propre IA à la main.
 RoomStepsNoLeave = Vous quittez le salon vous-même.
 RoomStepsNoUnclear = Une partie n’était pas claire. Dites-le autrement.
+RoomStepsNoStart = La partie ne démarre que si vous le dites clairement.
 RoomStepsNoOther = Le salon n’a pas de réglage pour cela.
 RoomStepsNoSeat = Cette place n’existe pas.
 RoomStepsNoGone = Quelqu’un d’autre a pris cette place entre-temps.
