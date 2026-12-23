@@ -598,11 +598,7 @@ fn shell_layer_keys(codes: &ButtonInput<KeyCode>, state: &mut ResMut<LobbyState>
             return true;
         }
     }
-    if escape && super::home::escapes(state) {
-        super::home::come_back(state);
-        return true;
-    }
-    false
+    escape && super::home::come_back(state)
 }
 
 /// Whether the focused field is one the table screen draws now: the

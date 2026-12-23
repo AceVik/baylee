@@ -173,7 +173,7 @@ pub(crate) fn view_of(state: &LobbyState) -> View {
 /// Whether Escape leaves the page in front for the home: one of the lobby's
 /// own pages, with nothing open on it and no caret in a field. Challenges,
 /// the Tower and Ranked answer their own Escape.
-pub(super) fn escapes(state: &LobbyState) -> bool {
+fn escapes(state: &LobbyState) -> bool {
     state.covered
         && !in_front(state)
         && matches!(state.lobby.screen(), Screen::Table)
@@ -187,8 +187,12 @@ pub(super) fn escapes(state: &LobbyState) -> bool {
 }
 
 /// Back to the home from a page that is one of its places, and to Play's
-/// step or the guest book from one that hangs on it.
-pub(super) fn come_back(state: &mut LobbyState) {
+/// step or the guest book from one that hangs on it. Says whether there was
+/// a way back to take.
+pub(super) fn come_back(state: &mut LobbyState) -> bool {
+    if !escapes(state) {
+        return false;
+    }
     state.planes = None;
     if state.hub == Hub::Play {
         state.book.open = false;
@@ -197,6 +201,7 @@ pub(super) fn come_back(state: &mut LobbyState) {
     } else {
         state.hub = Hub::Play;
     }
+    true
 }
 
 /// Follows the window and the page.

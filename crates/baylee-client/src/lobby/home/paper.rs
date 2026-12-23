@@ -160,6 +160,6 @@ mod tests {
     fn the_grain_is_faint() {
         let grain = speckled();
         assert_eq!(grain.len(), (GRAIN * GRAIN * 4) as usize);
-        assert!(grain.chunks_exact(4).all(|dot| dot[3] <= 51));
+        assert!(grain.as_chunks::<4>().0.iter().all(|dot| dot[3] <= 51));
     }
 }

@@ -69,6 +69,7 @@ pub(super) fn middle(fit: &Fit, at: (f32, f32)) -> (f32, f32) {
 }
 
 /// Writes the slips whose sentence or window changed.
+#[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
 pub(super) fn write(
     mut commands: Commands,
     home: Res<Home>,

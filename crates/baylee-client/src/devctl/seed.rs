@@ -124,7 +124,7 @@ impl SeededBook {
         let seal = |of, tier, count| Seal { of, tier, count };
         Book {
             connected: !self.offline,
-            name: page.map(|page| page.name.clone()).unwrap_or_default(),
+            name: page.map_or_default(|page| page.name.clone()),
             tag: self.tag,
             rank: page.and_then(|page| page.rank.clone()),
             waits: news

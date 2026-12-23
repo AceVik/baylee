@@ -237,7 +237,8 @@ mod tests {
 
     #[test]
     fn a_glide_starts_and_ends_slowly() {
-        assert!(eased(0.0) == 0.0 && eased(1.0) == 1.0 && eased(2.0) == 1.0);
+        let ends = [0.0, 1.0, 2.0].map(|at| eased(at).to_bits());
+        assert_eq!(ends, [0.0_f32, 1.0, 1.0].map(f32::to_bits));
         assert!(eased(0.1) < 0.1 && eased(0.9) > 0.9);
     }
 }

@@ -289,6 +289,18 @@ fn in_the_book(
     }
 }
 
+/// Whether a key is held that makes a command of an arrow.
+fn commands(codes: &ButtonInput<KeyCode>) -> bool {
+    codes.any_pressed([
+        KeyCode::ControlLeft,
+        KeyCode::ControlRight,
+        KeyCode::AltLeft,
+        KeyCode::AltRight,
+        KeyCode::SuperLeft,
+        KeyCode::SuperRight,
+    ])
+}
+
 /// The arrows go from object to object, as they lie on the table, and up
 /// onto the beam over it.
 #[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
@@ -307,16 +319,7 @@ pub(super) fn arrows(
         keys.clear();
         return;
     }
-    let command = codes.as_deref().is_some_and(|c| {
-        c.any_pressed([
-            KeyCode::ControlLeft,
-            KeyCode::ControlRight,
-            KeyCode::AltLeft,
-            KeyCode::AltRight,
-            KeyCode::SuperLeft,
-            KeyCode::SuperRight,
-        ])
-    });
+    let command = codes.as_deref().is_some_and(commands);
     // What hangs there out of its season is no way to go.
     let shown = |entity: Entity| seen.get(entity).map_or(true, |seen| seen.get());
     for key in keys.read() {

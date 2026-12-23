@@ -151,12 +151,14 @@ fn misfits(app: &mut App, what: &str) -> Vec<String> {
                 continue;
             };
             seen += 1;
-            if lies.max.x > page.max.x + 0.5 || lies.min.x < page.min.x - 0.5 {
+            // A box and what ends on its edge are rounded to pixels apart.
+            if lies.max.x > page.max.x + 1.05 || lies.min.x < page.min.x - 1.05 {
                 wrong.push(format!(
-                    "{what} {part:?}: {:?} is {:.0} wide on a page of {:.0}",
+                    "{what} {part:?}: {:?} is {:.0} wide on a page of {:.0}, {:.1} beside it",
                     text.0,
                     lies.width(),
-                    page.width()
+                    page.width(),
+                    (lies.max.x - page.max.x).max(page.min.x - lies.min.x)
                 ));
             }
         }

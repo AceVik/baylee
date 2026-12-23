@@ -234,19 +234,7 @@ fn draw(
     }
     head(commands, fonts, paper, &m, lang, count);
     if count == 0 {
-        let text = Phrase::StepNobody.text(lang);
-        commands.spawn((
-            ChildOf(paper),
-            Node {
-                margin: UiRect::horizontal(px(m.margin)),
-                height: px(m.text * NOBODY),
-                ..default()
-            },
-            Text::new(text),
-            font_of(fonts, Face::Slant, text, m.text),
-            TextColor(INK),
-            Pickable::IGNORE,
-        ));
+        nobody(commands, fonts, paper, &m, lang);
     } else {
         let list = commands
             .spawn((
@@ -302,6 +290,23 @@ fn draw(
         words(fonts, Face::Slant, &text, m.text * 0.92, INK),
     ));
     commands.entity(paper).insert(sheet);
+}
+
+/// What the sheet says while no table waits.
+fn nobody(commands: &mut Commands, fonts: &UiFonts, paper: Entity, m: &Measures, lang: Lang) {
+    let text = Phrase::StepNobody.text(lang);
+    commands.spawn((
+        ChildOf(paper),
+        Node {
+            margin: UiRect::horizontal(px(m.margin)),
+            height: px(m.text * NOBODY),
+            ..default()
+        },
+        Text::new(text),
+        font_of(fonts, Face::Slant, text, m.text),
+        TextColor(INK),
+        Pickable::IGNORE,
+    ));
 }
 
 fn head(
@@ -442,6 +447,11 @@ fn row(
             words(fonts, Face::Sign, &lock, m.text * 0.85, INK),
         ));
     }
+    plate(commands, fonts, row, m, lang);
+}
+
+/// The brass plate at a line's end that says what the press does.
+fn plate(commands: &mut Commands, fonts: &UiFonts, row: Entity, m: &Measures, lang: Lang) {
     let plate = commands
         .spawn((
             ChildOf(row),

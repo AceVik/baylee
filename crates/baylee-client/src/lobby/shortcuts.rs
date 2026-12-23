@@ -262,6 +262,7 @@ fn hub_sheet_open(state: &LobbyState) -> bool {
 
 /// The press a shell action means on the lobby's current screen, if it has
 /// a door there yet.
+#[allow(clippy::too_many_lines)] // one arm per action, read top to bottom
 pub(super) fn press_for(state: &LobbyState, action: ShellAction) -> Option<Press> {
     #[cfg(not(target_arch = "wasm32"))]
     if state.hub == Hub::Ranked && state.ranked.show_decks {

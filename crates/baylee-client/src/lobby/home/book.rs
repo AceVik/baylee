@@ -626,11 +626,11 @@ fn numbers(commands: &mut Commands, pen: &Pen, parent: Entity, book: &Book) {
 fn wax(commands: &mut Commands, pen: &Pen, parent: Entity, seal: Seal) {
     use baylee_client_core::challenges::api::Tier;
     let (light, dark, ink) = match seal.tier {
-        Tier::Bronze => ((0.827, 0.541, 0.318), (0.478, 0.267, 0.125), LIGHT_WAX),
+        Tier::Bronze => ((0.827, 0.541, 0.319), (0.478, 0.267, 0.125), LIGHT_WAX),
         Tier::Silver => ((0.875, 0.890, 0.902), (0.545, 0.576, 0.604), INK),
         Tier::Gold => ((0.906, 0.780, 0.408), (0.604, 0.455, 0.125), INK),
         Tier::Platinum => ((0.784, 0.898, 0.878), (0.424, 0.580, 0.565), INK),
-        Tier::Obsidian => ((0.353, 0.318, 0.388), (0.086, 0.071, 0.110), LIGHT_WAX),
+        Tier::Obsidian => ((0.353, 0.319, 0.388), (0.086, 0.071, 0.110), LIGHT_WAX),
     };
     let tone = |(r, g, b)| Color::srgb(r, g, b);
     let across = pen.text * 1.9;

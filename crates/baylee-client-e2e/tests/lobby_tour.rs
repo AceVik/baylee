@@ -177,8 +177,14 @@ fn people(stack: Stack, words: &Words) -> Result<Vec<Guest>> {
     Ok(vec![mira, jonas, juni, toma, selin])
 }
 
+/// How long the walk takes its time, as a share of what somebody watching
+/// needs: a rehearsal is over sooner.
+fn pace() -> f32 {
+    asked("BAYLEE_TOUR_PACE", "1").parse().expect("a number")
+}
+
 fn rest(seconds: f32) {
-    std::thread::sleep(Duration::from_secs_f32(seconds));
+    std::thread::sleep(Duration::from_secs_f32(seconds * pace()));
 }
 
 /// The client in the hands of somebody who takes their time.
@@ -208,7 +214,7 @@ impl Walk<'_> {
     fn glide(&self, (x, y): (f32, f32), ms: u32) -> Result<()> {
         self.client.devctl().post_within(
             "pointer/glide",
-            &json!({"x": x, "y": y, "ms": ms}),
+            &json!({"x": x, "y": y, "ms": f64::from(ms) * f64::from(pace())}),
             Duration::from_secs(20),
         )?;
         Ok(())

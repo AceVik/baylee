@@ -246,7 +246,7 @@ mod tests {
         for a in [oval, WHO, LEFT] {
             assert!(a.x0 >= 19.5 && a.x1 <= 49.5 && a.y0 >= 11.0 && a.y1 <= 88.0);
         }
-        assert!(RIGHT.x0 >= 50.5 && RIGHT.x1 <= 81.0);
+        const { assert!(RIGHT.x0 >= 50.5 && RIGHT.x1 <= 81.0) };
     }
 
     #[test]

@@ -266,7 +266,7 @@ fn waiting(app: &mut App, tables: &[(&str, usize)]) {
 }
 
 /// The sheet's lines, as what their press leads to.
-fn lines(app: &mut App) -> Vec<(u8, Press)> {
+fn lines(app: &mut App) -> Vec<(u16, Press)> {
     let mut query = app.world_mut().query::<(&Stop, &Press)>();
     let mut lines: Vec<_> = query
         .iter(app.world())
@@ -496,11 +496,9 @@ fn a_page_out_of_the_book_leads_back_to_it() {
     press_key(&mut app, KeyCode::Escape, Key::Escape, &[]);
     app.update();
     assert!(in_book(&app), "Escape goes back one page");
-    press(&mut app, Press::Hub(HubPress::Tab(Hub::Tables)));
-    app.update();
     press_key(&mut app, KeyCode::Escape, Key::Escape, &[]);
     app.update();
-    assert!(in_front(&app), "Play leads back to the table");
+    assert!(in_front(&app), "and from the book to the table");
 }
 
 /// The deck is chosen over the open book, which is there again afterwards.

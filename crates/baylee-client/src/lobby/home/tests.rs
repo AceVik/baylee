@@ -193,6 +193,8 @@ fn every_slip_lies_on_the_table() {
                     let rim = match place.view() {
                         View::Home => TABLE,
                         View::Close => step::ROOM_ENDS,
+                        // An open book has no slips.
+                        View::Book => continue,
                     };
                     let (Some(text), Some(at)) = (says.note(place, lang), place.slip()) else {
                         continue;
