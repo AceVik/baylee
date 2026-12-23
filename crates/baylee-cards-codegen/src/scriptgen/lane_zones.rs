@@ -13,7 +13,7 @@ use super::{Chain, Params, Tx, counter_kind};
 use std::collections::BTreeSet;
 
 /// What a refused line left behind, put back before the next attempt.
-struct Mark {
+pub(super) struct Mark {
     chain: Chain,
     statics: String,
     unclaimed: Option<String>,
@@ -154,7 +154,7 @@ impl Tx<'_> {
         }
     }
 
-    fn mark(&self, chain: &Chain) -> Mark {
+    pub(super) fn mark(&self, chain: &Chain) -> Mark {
         Mark {
             chain: chain.clone(),
             statics: self.body.statics.clone(),
@@ -162,7 +162,7 @@ impl Tx<'_> {
         }
     }
 
-    fn put_back(&mut self, mark: &Mark, chain: &mut Chain) {
+    pub(super) fn put_back(&mut self, mark: &Mark, chain: &mut Chain) {
         chain.clone_from(&mark.chain);
         self.body.statics.clone_from(&mark.statics);
         self.unclaimed.borrow_mut().clone_from(&mark.unclaimed);
@@ -684,6 +684,10 @@ impl Tx<'_> {
             targets_here,
             one_target,
         };
+        if let Some(effects) = self.lane_mixed2_moved(&api, &p, &mut sub, chain) {
+            chain.effects.extend(effects);
+            return self.chain_sub_ability(sub, chain);
+        }
         if let Some(effects) = self.zones_remembering(&api, &p, &mut sub, line, chain) {
             chain.effects.extend(effects);
             return self.chain_sub_ability(sub, chain);
@@ -2581,6 +2585,29 @@ impl Tx<'_> {
             }
             ("Hand", "Battlefield") if line.targets_one_player() => {
                 self.zones_put_from_their_hand(p)
+            }
+            // "That player may exile it", of a spell.
+            ("Stack", "Exile")
+                if p.peek("Chooser") == Some("TargetedController")
+                    && line
+                        .target
+                        .is_some_and(|target| target.starts_with("TargetSpec::Spell(")) =>
+            {
+                p.take("Origin");
+                p.take("Destination");
+                p.take("Chooser");
+                if p.take("Defined").as_deref() != Some("Targeted")
+                    || p.take("DefinedPlayer").as_deref() != Some("TargetedController")
+                    || p.take("Optional").as_deref() != Some("True")
+                {
+                    return None;
+                }
+                let exile = format!(
+                    "Effect::MayDoFor {{ player: PlayerRel::ControllerOfTarget, \
+                     effects: &[Effect::exile({})] }}",
+                    line.target?
+                );
+                Some((vec![], vec![exile]))
             }
             ("Battlefield", "Library") if p.peek("Chooser") == Some("TargetedOwner") => {
                 Some((vec![], self.zones_owner_may_keep_on_top(p, line)?))

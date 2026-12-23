@@ -24,6 +24,7 @@ const EACH_OF_THEM: &[&str] = &[
     "Effect::SacrificeFilter {",
     "Effect::SacrificeAmountForPlayers {",
     "Effect::ExileGraveyard {",
+    "Effect::CaptureAffected { first: &[Effect::ExileTop {",
 ];
 
 /// What two of them do with each other: read only for exactly two.

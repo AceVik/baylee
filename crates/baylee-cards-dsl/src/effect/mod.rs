@@ -14,6 +14,7 @@ use baylee_core::types::{SupertypeSet, TypeSet};
 
 mod amount;
 mod counters;
+mod dealt_instead;
 mod division;
 mod entry;
 mod mana;
@@ -26,6 +27,7 @@ mod verbs;
 
 pub use amount::*;
 pub use counters::*;
+pub use dealt_instead::*;
 pub use division::*;
 pub use entry::*;
 pub use mana::*;
@@ -7007,6 +7009,38 @@ pub enum Effect {
     /// 701.12a), so with one of them gone nothing happens. Its requirement
     /// is `TargetReq::exactly(TargetSpec::AnyPlayer, 2)`.
     TargetPlayersExchangeLifeTotals,
+
+    // Lane mixed2, second block.
+    /// Damage that would be dealt to one is dealt to another instead, for the
+    /// rest of the turn or the next time (*Karona's Zealot*, *Sivvi's Valor*,
+    /// *Glarecaster*).
+    DealtInstead(&'static DealtInstead),
+    /// "Target opponent gets an emblem with …": [`Self::CreateEmblem`] for
+    /// somebody else, who owns and controls it (CR 114.2), so that "you" in
+    /// its abilities is that player.
+    CreateEmblemFor {
+        /// Who gets one each.
+        who: PlayerRel,
+        /// The emblem's abilities.
+        abilities: &'static [crate::ability::AbilityDef],
+    },
+    /// Put what this names on the bottom of its owner's library, from wherever
+    /// it is and if it is still that object (CR 400.7). Nothing is targeted
+    /// (*U.S.S. Farragut*: "put it on the bottom of your library").
+    PutOnBottomOfLibrary {
+        /// What is put there.
+        target: TargetSpec,
+    },
+    /// "[Permanents] that player controls don't untap during their next untap
+    /// step": also those that player comes to control before then, because
+    /// nothing about a permanent is changed (CR 611.2c, *Exhaustion*).
+    DontUntapNextUntap {
+        /// Whose untap step.
+        who: PlayerRel,
+        /// Which of that player's permanents.
+        filter: &'static Filter,
+    },
+    // End of lane mixed2, second block.
 }
 
 /// How kept results of [`Effect::RollDiceEx`] combine before modifiers (`CR 706.2`, `CR 706.6`).

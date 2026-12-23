@@ -238,6 +238,7 @@ const fn always_moves_library(effect: &Effect) -> bool {
             | Effect::Surveil { .. }
             | Effect::ExileLibraryAndShuffleHand { .. }
             | Effect::ExileAllButBottom { .. }
+            | Effect::PutOnBottomOfLibrary { .. }
             | Effect::ActivateOnlyIf { .. }
             | Effect::Mill { .. }
             | Effect::PlayerMayMillOr { .. }

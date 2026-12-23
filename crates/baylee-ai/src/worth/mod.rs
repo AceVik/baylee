@@ -3126,6 +3126,13 @@ impl HeuristicAgent {
                 }
             }
             Effect::CreateEmblem { .. } => 1_000,
+            // What somebody is given to their harm is aimed at an opponent by
+            // the card, or by whoever chooses the target.
+            Effect::CreateEmblemFor { who, .. } => self
+                .players(view, *who, aim)?
+                .into_iter()
+                .map(|p| if p == me || self.hostile(p, me) { 1_000 } else { -1_000 })
+                .sum(),
             Effect::Destroy { target, .. } => {
                 let object = if matches!(target, TargetSpec::ThisObject) {
                     origin.object
@@ -3163,6 +3170,32 @@ impl HeuristicAgent {
                 }
             }),
             Effect::PutTargetOnBottomOfLibrary => subject.map_or(0, |o| self.removal(view, o)),
+            Effect::PutOnBottomOfLibrary { target } => {
+                let moved = if matches!(target, TargetSpec::ThisObject) {
+                    origin.object
+                } else {
+                    subject
+                };
+                moved.map_or(0, |o| self.removal(view, o))
+            }
+            // A turn of what stays tapped.
+            Effect::DontUntapNextUntap { who, .. } => self
+                .players(view, *who, aim)?
+                .into_iter()
+                .map(|p| if self.hostile(p, me) { 200 } else { -200 })
+                .sum(),
+            // Worth as much as what is dealt while it stands, which nobody
+            // knows yet; damage sent to this seat is worth less than nothing.
+            Effect::DealtInstead(what) => match (what.from, what.to) {
+                (_, baylee_cards_dsl::DealtInsteadTo::You) => -40,
+                (
+                    baylee_cards_dsl::DealtTo::You
+                    | baylee_cards_dsl::DealtTo::YouAnd(_)
+                    | baylee_cards_dsl::DealtTo::YouAndYours(_),
+                    _,
+                ) => 120,
+                _ => 40,
+            },
             // The owner draws it again next turn at the soonest.
             Effect::ReturnToHand { .. } | Effect::OwnerPutsSecondFromTopOrBottom { .. } => {
                 subject.map_or(0, |o| self.bounce(view, o))

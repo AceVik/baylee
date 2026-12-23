@@ -18,6 +18,7 @@ mod batch57;
 mod candidates;
 mod commit;
 mod counter_result;
+mod dealt_instead;
 mod ice_combat;
 mod life_result;
 #[cfg(test)]
@@ -1074,6 +1075,7 @@ impl DamageWork {
                             ShieldKind::RedirectSource { next: false, .. }
                                 | ShieldKind::RedirectCombat { .. }
                                 | ShieldKind::AllFromWithLifeCondition { .. }
+                                | ShieldKind::DealtInstead { next: false, .. }
                         )
                     {
                         if matches!(
@@ -1083,6 +1085,9 @@ impl DamageWork {
                         ) && matches!(
                             state.shields[i].kind,
                             ShieldKind::NextFrom { .. } | ShieldKind::NextWithThen { .. }
+                        ) || matches!(
+                            state.shields[i].kind,
+                            ShieldKind::DealtInstead { .. }
                         ) {
                             if !self.consumed_shields.contains(&id) {
                                 self.consumed_shields.push(id);

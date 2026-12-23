@@ -178,6 +178,19 @@ fn reads_event(effect: &Effect) -> bool {
             reads_target(*source)
                 || matches!(to, baylee_cards_dsl::DamageRedirectTo::Target(target) if reads_target(*target))
         }
+        Effect::PutOnBottomOfLibrary { target } => reads_target(*target),
+        Effect::DealtInstead(what) => {
+            matches!(
+                what.from,
+                baylee_cards_dsl::DealtTo::Permanent(target)
+                    | baylee_cards_dsl::DealtTo::YouAnd(target)
+                    if reads_target(target)
+            ) || matches!(what.by, baylee_cards_dsl::DealtBy::Object(target) if reads_target(target))
+                || matches!(
+                    what.to,
+                    baylee_cards_dsl::DealtInsteadTo::Target(target) if reads_target(target)
+                )
+        }
         Effect::PreventNextDamageFromSource { to, .. } => reads_player(*to),
         Effect::RedirectCombatDamageToYouThisTurn { to, .. } => {
             matches!(to, baylee_cards_dsl::DamageRedirectTo::Target(target) if reads_target(*target))
@@ -585,6 +598,8 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::LoseUnspentMana { who, .. }
         | Effect::ExileTopToPlay { who, .. }
         | Effect::ExileAllButBottom { who, .. }
+        | Effect::CreateEmblemFor { who, .. }
+        | Effect::DontUntapNextUntap { who, .. }
         | Effect::ExileTopMayCast { who, .. } => reads_player(*who),
         Effect::ExileTopWithPermission { who, count, .. }
         | Effect::ManifestTop { who, count }

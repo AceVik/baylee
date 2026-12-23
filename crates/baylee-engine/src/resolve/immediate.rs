@@ -606,6 +606,7 @@ pub(super) fn exec_immediate(
         | Effect::SacrificeObject { .. }
         | Effect::PutTargetOnTopOfLibrary
         | Effect::PutTargetOnBottomOfLibrary
+        | Effect::PutOnBottomOfLibrary { .. }
         | Effect::RollDiePutTargetIntoLibraryBeneathTop { .. }
         | Effect::PutTargetIntoLibraryBeneathTop { .. }
         | Effect::PutOnBottomOfLibraryFromGraveyard { .. }
@@ -2367,6 +2368,7 @@ pub(super) fn exec_immediate(
         // (CR 707.10), so neither is created (CR 800.4d); nothing changes to
         // their control (CR 800.4b).
         Effect::CreateEmblem { .. }
+        | Effect::CreateEmblemFor { .. }
         | Effect::CopyTargetSpell { .. }
         | Effect::CopyTargetAbility
         | Effect::CopyEventSpellOrAbility
@@ -3438,20 +3440,21 @@ pub(super) fn exec_immediate(
             None
         }
         Effect::CreateEmblem { abilities } => {
-            let name = match state.object(res.source) {
-                Some(o) => o.base.name,
-                None => state.names.intern("emblem"),
-            };
-            let id = state.create_bare(you, ObjectKind::Emblem, name, ZoneLocation::Command(you));
-            if let Some(obj) = state.object_mut(id) {
-                // No card prints an emblem's list.
-                obj.take_abilities(crate::object::AbilityList {
-                    acquisition: 0,
-                    token: None,
-                    abilities: abilities.into(),
-                    printed: None,
-                });
+            super::lane_mixed2::create_emblem(state, res, you, abilities);
+            None
+        }
+        Effect::CreateEmblemFor { who, abilities } => {
+            for player in players_of(who, state, you, res) {
+                super::lane_mixed2::create_emblem(state, res, player, abilities);
             }
+            None
+        }
+        Effect::DealtInstead(what) => {
+            super::life::dealt_instead::exec(state, res, what);
+            None
+        }
+        Effect::DontUntapNextUntap { who, filter } => {
+            super::lane_mixed2::dont_untap_next(state, res, who, filter);
             None
         }
         Effect::GrantFlashback => {

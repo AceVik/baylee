@@ -1205,6 +1205,32 @@ fn hash_shields(h: &mut Hasher, state: &GameState, position: &dyn Fn(ObjectId) -
                 h.u8(1);
                 h.u8(p.get());
             }
+            // Lane mixed2.
+            crate::prevention::Shielded::PlayerAndObject(p, id, version) => {
+                h.u8(255);
+                h.u16(692);
+                h.u8(1);
+                h.u8(p.get());
+                h.u32(position(id));
+                h.u8(moves_since(state.object(id), version));
+            }
+            crate::prevention::Shielded::PlayerAndMatching(p, filter, context) => {
+                h.u8(255);
+                h.u16(692);
+                h.u8(2);
+                h.u8(p.get());
+                filter_hash(h, filter);
+                context.text.hash(h);
+                h.u32(position(context.source));
+                context.resolved_name.hash(h);
+                context.reference.map(position).hash(h);
+            }
+            crate::prevention::Shielded::OpponentsOf(p) => {
+                h.u8(255);
+                h.u16(692);
+                h.u8(3);
+                h.u8(p.get());
+            }
         }
         hash_shield_kind(h, state, &shield.kind, position);
         h.u8(shield.controller.get());
@@ -1236,6 +1262,40 @@ fn hash_shield_kind(
             hash_damage_source(h, state, reflection.object, reflection.version);
         }
         crate::prevention::ShieldKind::TargetingCauses => h.u8(8),
+        // Lane mixed2.
+        crate::prevention::ShieldKind::DealtInstead {
+            source,
+            combat_only,
+            next,
+            to,
+        } => {
+            h.u8(255);
+            h.u16(692);
+            match source {
+                None => h.u8(0),
+                Some(crate::prevention::ShieldSourceFilter::Exact(chosen)) => {
+                    h.u8(1);
+                    hash_chosen_source(h, state, &chosen, position);
+                }
+                Some(crate::prevention::ShieldSourceFilter::Matching {
+                    sources,
+                    chosen_color,
+                    chosen_subtype,
+                    text,
+                    this,
+                }) => {
+                    h.u8(2);
+                    filter_hash(h, sources);
+                    chosen_color.hash(h);
+                    chosen_subtype.hash(h);
+                    text.hash(h);
+                    h.u32(position(this));
+                }
+            }
+            h.boolean(combat_only);
+            h.boolean(next);
+            hash_redirect_dest(h, state, to, position);
+        }
         crate::prevention::ShieldKind::RedirectCombat {
             sources,
             to,
@@ -1406,6 +1466,12 @@ fn hash_redirect_dest(
             ));
         }
         crate::prevention::RedirectDestination::SourceController => h.u8(1),
+        // Lane mixed2.
+        crate::prevention::RedirectDestination::Player(player) => {
+            h.u8(255);
+            h.u16(692);
+            h.u8(player.get());
+        }
     }
 }
 

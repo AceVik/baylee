@@ -1,9 +1,10 @@
 //! Effects of the lane "mixed2".
 
 use super::{Resolution, players_of};
+use crate::object::ObjectKind;
 use crate::state::GameState;
 use crate::zone::ZoneLocation;
-use baylee_cards_dsl::{PlayerRel, SearchDest};
+use baylee_cards_dsl::{Duration, Modifier, PlayerRel, SearchDest};
 use baylee_core::ids::{ObjectId, PlayerId};
 
 /// "Exile all but the bottom card of target player's library": the cards are
@@ -36,6 +37,58 @@ pub(super) fn exile_all_but_bottom(
         } else {
             super::search::put_found(state, player, card, SearchDest::Exile);
         }
+    }
+}
+
+/// "… don't untap during their next untap step".
+pub(super) fn dont_untap_next(
+    state: &mut GameState,
+    res: &Resolution,
+    who: PlayerRel,
+    filter: &'static baylee_cards_dsl::Filter,
+) {
+    for player in players_of(who, state, res.controller, res) {
+        let timestamp = state.next_timestamp();
+        state.effects.register(crate::effects::ContinuousEffect {
+            id: baylee_core::ids::EffectId::new(0),
+            source: Some(res.source),
+            controller: player,
+            origin: crate::effects::EffectOrigin::Resolution,
+            layer: Modifier::DoesNotUntap.layer(),
+            timestamp,
+            duration: Duration::UntilYourNextUntapStep,
+            filter: crate::effects::EffectFilter::Dsl(filter),
+            modifier: Modifier::DoesNotUntap,
+        });
+    }
+}
+
+/// "[Player] gets an emblem with …": owned and controlled by whoever gets it
+/// (CR 114.2).
+pub(super) fn create_emblem(
+    state: &mut GameState,
+    res: &Resolution,
+    player: PlayerId,
+    abilities: &'static [baylee_cards_dsl::AbilityDef],
+) {
+    let name = match state.object(res.source) {
+        Some(o) => o.base.name,
+        None => state.names.intern("emblem"),
+    };
+    let id = state.create_bare(
+        player,
+        ObjectKind::Emblem,
+        name,
+        ZoneLocation::Command(player),
+    );
+    if let Some(obj) = state.object_mut(id) {
+        // No card prints an emblem's list.
+        obj.take_abilities(crate::object::AbilityList {
+            acquisition: 0,
+            token: None,
+            abilities: abilities.into(),
+            printed: None,
+        });
     }
 }
 

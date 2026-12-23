@@ -10,6 +10,7 @@ use baylee_core::types::TypeSet;
 
 mod attached_shield;
 pub(super) mod batch57;
+pub(super) mod dealt_instead;
 #[cfg(test)]
 mod damage_pair_tests;
 pub(super) mod ice_combat;

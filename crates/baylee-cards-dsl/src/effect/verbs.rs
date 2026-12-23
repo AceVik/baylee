@@ -1174,6 +1174,7 @@ impl Effect {
             | Effect::GrantSpecialActionUntilEndOfTurn { .. }
             | Effect::CopyResolvingSpell { .. }
             | Effect::RedirectTargetSourceDamageThisTurn { .. }
+            | Effect::DealtInstead(_)
             | Effect::PreventNextDamageFromSource { .. }
             | Effect::RedirectCombatDamageToYouThisTurn { .. }
             | Effect::RedirectNextChosenSourceDamageToTarget { .. }
@@ -1557,6 +1558,9 @@ impl Effect {
             | Effect::AtNextUpkeepPrinted { .. }
             | Effect::PayManaOrLose { .. }
             | Effect::CreateEmblem { .. }
+            | Effect::CreateEmblemFor { .. }
+            | Effect::PutOnBottomOfLibrary { .. }
+            | Effect::DontUntapNextUntap { .. }
             | Effect::BecomeMonarch(_)
             | Effect::TakeInitiative(_)
             | Effect::IncreaseSpeed

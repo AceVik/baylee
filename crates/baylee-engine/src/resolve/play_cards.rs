@@ -9,6 +9,9 @@ use crate::zone::Zone;
 use baylee_cards_dsl::{Filter, PlayCostMode, PlayCount, PlaySource, TargetSpec, ZoneRef};
 use baylee_core::ids::{DamageSourceRef, PlayerId};
 
+/// More copies than there are creature types to count (CR 205.3m).
+const REPEATED_CAP: u32 = 1_000;
+
 /// Per-play mode flags carried by [`PlayOffer`].
 #[derive(Clone, Copy, Debug, Hash)]
 pub struct PlayFlags {
@@ -57,6 +60,8 @@ pub(super) fn start(state: &GameState, res: &mut Resolution, op: &Effect) -> Opt
         PlayCount::UpTo(0) => return None,
         PlayCount::UpTo(n) => Some(n),
         PlayCount::All => None,
+        // How often stands in the list of candidates.
+        PlayCount::Repeated(_) => None,
     };
     let player = *players_of(controller, state, res.controller, res).first()?;
     if state.has_left(player) {
@@ -100,6 +105,10 @@ pub(super) fn start(state: &GameState, res: &mut Resolution, op: &Effect) -> Opt
             cards.push(candidate);
         }
     }
+    if let PlayCount::Repeated(times) = count {
+        let times = super::amount2(times, state, res.controller, res).min(REPEATED_CAP);
+        cards = cards.repeat(times as usize);
+    }
     continue_play(
         state,
         res,
@@ -134,7 +143,9 @@ pub(crate) fn continue_play(
     if offer.cards.is_empty() {
         return None;
     }
-    let options: Vec<ObjectId> = offer.cards.iter().map(|r| r.object).collect();
+    let mut options: Vec<ObjectId> = offer.cards.iter().map(|r| r.object).collect();
+    let mut seen = std::collections::BTreeSet::new();
+    options.retain(|&card| seen.insert(card));
     let player = offer.player;
     let min = u8::from(!offer.optional);
     res.awaiting = Some(AwaitingOp::PlayCards(Box::new(offer)));

@@ -1094,7 +1094,9 @@ impl GameState {
             }
         }
         for (_, shield, _) in self.shields.identified() {
-            if let Shielded::Object(object, version) = shield.protects {
+            if let Shielded::Object(object, version)
+            | Shielded::PlayerAndObject(_, object, version) = shield.protects
+            {
                 out.insert(DamageSourceRef { object, version });
             }
             if let ShieldKind::AllFrom { source }
@@ -1102,7 +1104,11 @@ impl GameState {
             | ShieldKind::NextFrom { source, .. }
             | ShieldKind::RedirectNextFrom { source, .. }
             | ShieldKind::RedirectSource { source, .. }
-            | ShieldKind::ReflectNextSource { source, .. } = shield.kind
+            | ShieldKind::ReflectNextSource { source, .. }
+            | ShieldKind::DealtInstead {
+                source: Some(crate::prevention::ShieldSourceFilter::Exact(source)),
+                ..
+            } = shield.kind
             {
                 out.insert(DamageSourceRef {
                     object: source.id,
@@ -1124,6 +1130,10 @@ impl GameState {
                     ..
                 }
                 | ShieldKind::RedirectCombat {
+                    to: crate::prevention::RedirectDestination::Object(reference),
+                    ..
+                }
+                | ShieldKind::DealtInstead {
                     to: crate::prevention::RedirectDestination::Object(reference),
                     ..
                 } => {

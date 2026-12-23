@@ -27,6 +27,13 @@ pub enum Shielded {
     Everything,
     /// A player and/or any permanent that player controls at damage time (*Harm's Way*).
     PlayerOrControlledPermanents(PlayerId),
+    /// A player and one permanent, as the object it was when the shield was
+    /// made.
+    PlayerAndObject(PlayerId, ObjectId, u32),
+    /// A player and every permanent that matches as the damage would be dealt.
+    PlayerAndMatching(PlayerId, &'static Filter, RuleContext),
+    /// Every opponent of a player.
+    OpponentsOf(PlayerId),
 }
 
 /// Destination fixed by a resolved redirection effect.
@@ -36,6 +43,8 @@ pub enum RedirectDestination {
     Object(DamageSourceRef),
     /// Controller of the source actually dealing damage, using its last known information.
     SourceController,
+    /// A player fixed when the effect resolved.
+    Player(PlayerId),
 }
 
 /// How a [`ShieldKind::NextWithThen`] shield identifies which damage source(s)
@@ -211,6 +220,20 @@ pub enum ShieldKind {
         to_version: Option<u32>,
         /// Optional exact chosen damage source (*Harm's Way*).
         source: Option<ChosenSource>,
+    },
+    /// Every matching damage event until cleanup, or all that the next moment
+    /// of damage holds, is dealt to somebody else (CR 614.9;
+    /// [`baylee_cards_dsl::DealtInstead`]). Appended to preserve replay
+    /// discriminants.
+    DealtInstead {
+        /// What has to deal it; `None` for whatever source.
+        source: Option<ShieldSourceFilter>,
+        /// Only combat damage.
+        combat_only: bool,
+        /// Used up by the first moment of damage it applies to.
+        next: bool,
+        /// Who is dealt the damage.
+        to: RedirectDestination,
     },
 }
 
@@ -420,6 +443,20 @@ impl Shielded {
             (Self::PlayerOrControlledPermanents(p), DamageTarget::Object(target)) => state
                 .object(target)
                 .is_some_and(|o| o.zone == Zone::Battlefield && o.controller == p),
+            (
+                Self::PlayerAndObject(p, ..) | Self::PlayerAndMatching(p, ..),
+                DamageTarget::Player(q),
+            ) => p == q,
+            (Self::PlayerAndObject(_, id, version), DamageTarget::Object(target)) => {
+                id == target && state.object(target).is_some_and(|o| o.version == version)
+            }
+            (Self::PlayerAndMatching(p, filter, context), DamageTarget::Object(target)) => {
+                state.object(target).is_some_and(|o| {
+                    o.zone == Zone::Battlefield
+                        && crate::eval::matches_with_context(filter, state, o, p, context)
+                })
+            }
+            (Self::OpponentsOf(p), DamageTarget::Player(q)) => state.is_opponent(q, p),
             _ => false,
         }
     }

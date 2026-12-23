@@ -70,6 +70,7 @@ mod kicker;
 mod lane_filter;
 mod lane_filters;
 mod lane_mixed2;
+mod lane_mixed2_moved;
 mod lane_static;
 mod lane_static_rules;
 mod lane_zones;

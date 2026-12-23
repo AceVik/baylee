@@ -205,6 +205,11 @@ pub enum PlayCount {
     UpTo(u8),
     /// Play/cast any number of matching cards from the candidate set (`Amount$ All`).
     All,
+    // Lane mixed2 (appended to preserve replay identities).
+    /// "Copy that card X times. You may cast the copies": each candidate as
+    /// often as this counts when the instruction begins, until the player
+    /// declines. For copies only: a card itself is cast once.
+    Repeated(&'static super::Amount),
 }
 
 /// Cost regime used by [`super::Effect::Play`] (`CR 118.9`, `CR 608.2g`).

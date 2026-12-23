@@ -28,6 +28,20 @@ pub(super) fn refers_to_subject(effects: &'static [Effect], implicit_source: boo
                     || matches!(original, TargetSpec::ThisObject)
                     || subject_filter.is_some_and(|f| implicit_source && matches!(f, Filter::This))
             }
+            Effect::DealtInstead(what) => {
+                matches!(
+                    what.from,
+                    baylee_cards_dsl::DealtTo::Permanent(TargetSpec::ThisObject)
+                        | baylee_cards_dsl::DealtTo::YouAnd(TargetSpec::ThisObject)
+                ) || matches!(
+                    what.by,
+                    baylee_cards_dsl::DealtBy::Object(TargetSpec::ThisObject)
+                        | baylee_cards_dsl::DealtBy::Matching(_)
+                ) || matches!(
+                    what.to,
+                    baylee_cards_dsl::DealtInsteadTo::Target(TargetSpec::ThisObject)
+                )
+            }
             Effect::RedirectTargetSourceDamageThisTurn { source, to, .. } => {
                 matches!(source, TargetSpec::ThisObject)
                     || matches!(to, baylee_cards_dsl::DamageRedirectTo::ThisObject)
@@ -50,6 +64,7 @@ pub(super) fn refers_to_subject(effects: &'static [Effect], implicit_source: boo
             | Effect::RedirectNextFromChosenSource { target, .. }
             | Effect::Destroy { target, .. }
             | Effect::PutOnBottomOfLibraryFromGraveyard { target, .. }
+            | Effect::PutOnBottomOfLibrary { target }
             | Effect::OwnerPutsOnTopOrBottom { target, .. }
             | Effect::OwnerPutsSecondFromTopOrBottom { target, .. }
             | Effect::ExileIfDiesThisTurn { target, .. }
