@@ -551,9 +551,10 @@ fn every_self_return_comes_back_under_the_control_its_sentence_prints() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
-    // Raised for the 13,335+ card pool as additional self-returners arrive.
+    // Raised as more self-returners arrive: 126 of them in the 29,545 cards of
+    // the third bundle, each held to its sentence above.
     assert!(
-        (7..=120).contains(&checked),
-        "read {checked} self-returns out of the pool; expected the range 7–120"
+        (7..=140).contains(&checked),
+        "read {checked} self-returns out of the pool; expected the range 7–140"
     );
 }
