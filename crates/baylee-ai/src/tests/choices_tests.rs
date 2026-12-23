@@ -845,6 +845,64 @@ fn a_price_that_may_be_declined_is_paid_with_the_least_valuable_card() {
     }
 }
 
+/// The mana value of what is sacrificed counts only towards an emerge cost
+/// (CR 702.119a), and towards the one of two that was chosen: over Xeketh,
+/// whose emerge is the spell's mana cost, the Elves would leave Elder
+/// Deep-Fiend a price of seven that six lands do not pay. The emerge it
+/// prints is one mana cheaper, and a spell cast in any other way asks for the
+/// creature worth least.
+#[test]
+fn a_creature_is_priced_by_its_mana_value_only_for_the_emerge_that_was_chosen() {
+    use baylee_core::mana::ManaCost;
+    use baylee_engine::choice::{CastModeKind, ChoicePrompt};
+    let me = PlayerId::new(0);
+    let (elves, wurm) = (obj(1), obj(2));
+    let of = |id, power, mana_value, name| {
+        let mut creature = carded(permanent(id, me, power), name, TypeSet::CREATURE);
+        creature.mana_value = mana_value;
+        creature
+    };
+    let mut board = vec![
+        of(elves, 1, 1, "Llanowar Elves"),
+        of(wurm, 6, 6, "Craw Wurm"),
+        of(obj(3), 4, 4, "Xeketh, Revenist Faithful"),
+    ];
+    board.extend((10..16).map(|id| carded(permanent(obj(id), me, 0), "Forest", TypeSet::LAND)));
+    let mut v = view(0, &[20, 20], board);
+    v.hand = vec![hand_card(20, "Elder Deep-Fiend")];
+    v.casting = Some(v.hand[0].id);
+    for (mode, price, goes) in [
+        (CastModeKind::Emerge, "{2}", wurm),
+        (CastModeKind::Emerge, "{U}{U}", elves),
+        (CastModeKind::Normal, "{8}", elves),
+    ] {
+        let action = HeuristicAgent::new(AIProfile::EXPERT).act_with_context(
+            &v,
+            &Pending::ChooseCards {
+                player: me,
+                options: vec![elves, wurm],
+                min: 1,
+                max: 1,
+                prompt: ChoicePrompt::CostSacrifice,
+                total: None,
+            },
+            &baylee_engine::engine::DecisionContext {
+                source: v.casting,
+                cast_mode: Some(mode),
+                cost: Some(ManaCost::parse(price)),
+                ..Default::default()
+            },
+        );
+        assert_eq!(
+            action,
+            PlayerAction::ChooseObjects {
+                objects: vec![goes]
+            },
+            "{mode:?} at {price}"
+        );
+    }
+}
+
 /// Escape's "exile five other cards from your graveyard" (CR 702.138a)
 /// is the same price asked with `min == max`: exactly that many go, and
 /// they are the least valuable, so the Elves listed first stay.

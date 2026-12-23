@@ -222,6 +222,9 @@ fn a_printed_and_a_given_emerge_are_two_ways_and_each_pays_its_own_cost() {
         assert_eq!(emerges(&engine, fiend), prices);
         cast(&mut engine, fiend);
         take(&mut engine, |desc| desc.cost == ManaCost::parse(way));
+        let context = engine.decision_context();
+        assert_eq!(context.cast_mode, Some(CastModeKind::Emerge));
+        assert_eq!(context.cost, Some(ManaCost::parse(way)), "the one chosen");
         let ox = on_board(&engine, OX);
         choose(&mut engine, ox);
         let pool = &engine.state.players[0].mana_pool;

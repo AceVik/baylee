@@ -1052,7 +1052,11 @@ impl GameState {
             // creature blinked or bounced and put back has had no dash cost
             // paid for it, and one that escaped and was blinked did not
             // escape. The cast writes the rider before the card moves to the
-            // stack, so that move keeps it too.
+            // stack, so that move keeps it too. No card in the pool moves a
+            // spell onto the battlefield without resolving it. One that does
+            // (Desertion's second sentence is not written yet) has to drop
+            // these first: that permanent is not what the spell became
+            // (CR 400.7d).
             if to.zone() != Zone::Stack
                 && !(from_zone == Zone::Stack && to.zone() == Zone::Battlefield)
             {

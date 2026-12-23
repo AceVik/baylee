@@ -371,11 +371,54 @@ pub(crate) fn identity(view: &PlayerView, id: ObjectId) -> Option<CardIdentity> 
         .or_else(|| view.object(id).and_then(|o| o.card))
 }
 
-/// The emerge an effect of this seat's gives the spell `face` makes, at its
-/// mana cost (Xeketh, Herigast): the view names no grant, so any permanent
-/// of the seat that prints one stands for it. Only the order of what is
-/// sacrificed is read off this; the engine names what may be.
-fn given_emerge(view: &PlayerView, face: &FaceDef) -> Option<baylee_cards_dsl::Emerge> {
+/// The emerge cost the spell being cast is paid with, before anything is
+/// sacrificed for it; `None` for a spell cast any other way.
+///
+/// A card can have two, the one it prints and its mana cost where an effect
+/// gives it that (Elder Deep-Fiend beside Xeketh), and the question names
+/// the chosen one only by what is left of it after the best sacrifice
+/// (`DecisionContext::cost`). So the one of the two is meant whose coloured
+/// part is the same and whose generic part comes nearest then.
+fn chosen_emerge_cost(
+    view: &PlayerView,
+    options: &[ObjectId],
+    context: &DecisionContext<'_>,
+) -> Option<ManaCost> {
+    if context.cast_mode != Some(baylee_engine::choice::CastModeKind::Emerge) {
+        return None;
+    }
+    let face = view
+        .casting
+        .or(context.source)
+        .and_then(|card| identity(view, card))
+        .and_then(face)?;
+    let mut costs = face
+        .emerge
+        .map(|emerge| emerge.cost)
+        .into_iter()
+        .chain(given_emerge(view, face));
+    let Some(paid) = context.cost else {
+        return costs.next();
+    };
+    let coloured = |cost: ManaCost| cost.with_less_generic(u32::MAX);
+    let best = options
+        .iter()
+        .filter_map(|id| view.object(*id))
+        .map(|o| o.mana_value)
+        .max()
+        .unwrap_or(0);
+    costs.min_by_key(|cost| {
+        (
+            coloured(*cost) != coloured(paid),
+            cost.with_less_generic(best).cmc().abs_diff(paid.cmc()),
+        )
+    })
+}
+
+/// The emerge cost an effect of this seat's may give the spell `face` makes,
+/// which is its mana cost (Xeketh, Herigast): the view names no grant, so any
+/// permanent of the seat that prints one stands for it.
+fn given_emerge(view: &PlayerView, face: &FaceDef) -> Option<ManaCost> {
     view.battlefield_of(resource_player(view))
         .filter_map(|permanent| permanent.card)
         .filter_map(|card| Some((baylee_cards::by_index(card.index)?, usize::from(card.face))))
@@ -387,7 +430,7 @@ fn given_emerge(view: &PlayerView, face: &FaceDef) -> Option<baylee_cards_dsl::E
                     if matches!(sa.modifier, baylee_cards_dsl::Modifier::GrantEmergeCardManaCost)
             )
         })
-        .then(|| baylee_cards_dsl::Emerge::creature(face.mana_cost))
+        .then_some(face.mana_cost)
 }
 
 /// Everything this seat could cast before any mana floats: its hand, its
@@ -918,13 +961,10 @@ impl HeuristicAgent {
         options: &[ObjectId],
         min: u8,
         max: u8,
+        context: &DecisionContext<'_>,
     ) -> Vec<ObjectId> {
         let mut ranked = options.to_vec();
-        if let Some(emerge) = view
-            .casting
-            .and_then(|c| identity(view, c))
-            .and_then(face)
-            .and_then(|f| f.emerge.or_else(|| given_emerge(view, f)))
+        if let Some(emerge) = chosen_emerge_cost(view, options, context)
             && let Some(seat) = view.seat(resource_player(view))
         {
             let untapped_mana = view
@@ -939,7 +979,7 @@ impl HeuristicAgent {
                 let Some(o) = view.object(*id) else {
                     return (true, 0_i64, *id);
                 };
-                let remaining = u64::from(emerge.cost.with_less_generic(o.mana_value).cmc());
+                let remaining = u64::from(emerge.with_less_generic(o.mana_value).cmc());
                 let short = remaining > avail;
                 let net = self.given_up(view, o) - i64::from(o.mana_value) * 40;
                 (short, net, *id)
@@ -1003,7 +1043,7 @@ impl HeuristicAgent {
                 .iter()
                 .all(|id| view.battlefield.iter().any(|o| o.id == *id))
         {
-            return Some(self.cost_sacrifice_answer(view, options, min, max));
+            return Some(self.cost_sacrifice_answer(view, options, min, max, context));
         }
         if prompt == ChoicePrompt::KeepPermanents
             && min == 1

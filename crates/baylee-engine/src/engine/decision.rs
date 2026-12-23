@@ -664,7 +664,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             cost: wizard
                 .options
                 .iter()
-                .find(|o| Some(o.kind) == wizard.announced.or(wizard.option))
+                // Two emerge costs are two options of one kind.
+                .find(|o| {
+                    Some(o.kind) == wizard.announced.or(wizard.option)
+                        && (o.kind != CastModeKind::Emerge
+                            || wizard
+                                .chosen_option_index
+                                .is_none_or(|at| u32::from(at) == o.index))
+                })
                 .map(|o| {
                     let mut cost = o.cost;
                     if wizard.kicked

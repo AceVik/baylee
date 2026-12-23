@@ -404,8 +404,10 @@ fn emerge_modes(
 }
 
 /// What of `ways` was picked, as a position: the way of this kind, and where
-/// two are of one kind (two emerge costs) the one at the price picked, or
-/// failing that at its coloured part, which no sacrifice changes.
+/// two are of one kind (two emerge costs) the one at the price picked. Failing
+/// that the one with its coloured part, which no sacrifice changes, and of two
+/// that share it (Crabomination beside Herigast) the one whose price is
+/// nearest.
 #[must_use]
 pub fn way_at_price(
     ways: impl IntoIterator<Item = (CastModeKind, ManaCost)>,
@@ -417,9 +419,11 @@ pub fn way_at_price(
         .enumerate()
         .filter(|(_, (way, _))| *way == kind)
         .min_by_key(|(_, (_, cost))| match price {
-            Some(price) if *cost == price => 0,
-            Some(price) if coloured(*cost) == coloured(price) => 1,
-            _ => 2,
+            Some(price) if *cost == price => (0, 0),
+            Some(price) if coloured(*cost) == coloured(price) => {
+                (1, cost.cmc().abs_diff(price.cmc()))
+            }
+            _ => (2, 0),
         })
         .map(|(at, _)| at)
 }
@@ -1493,6 +1497,16 @@ mod tests {
             (CastModeKind::Bestow, Some("{4}"), None),
         ] {
             assert_eq!(way_at_price(ways, kind, price.map(cost)), at, "{price:?}");
+        }
+        // The same coloured part twice: the nearer price is meant.
+        let ways = [(emerge, cost("{3}{B}{B}")), (emerge, cost("{1}{B}{B}"))];
+        for (price, at) in [
+            ("{3}{B}{B}", 0),
+            ("{1}{B}{B}", 1),
+            ("{4}{B}{B}", 0),
+            ("{B}{B}", 1),
+        ] {
+            assert_eq!(way_at_price(ways, emerge, Some(cost(price))), Some(at));
         }
     }
 

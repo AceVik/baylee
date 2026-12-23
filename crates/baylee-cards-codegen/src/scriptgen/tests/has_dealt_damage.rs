@@ -10,9 +10,10 @@ fn a_creature_that_has_not_dealt_damage_yet_is_read_as_a_fact_of_its_object() {
          AddToughness$ 1",
     );
     assert!(
-        shy.abilities[0].contains("Filter::This")
-            && shy.abilities[0].contains("Filter::Not(&Filter::HasDealtDamage)")
-            && shy.abilities[0].contains("Modifier::ModifyPT(1, 1)"),
+        shy.abilities[0].contains(
+            "Filter::And(&[Filter::This, Filter::Not(&Filter::HasDealtDamage)]), \
+             Modifier::ModifyPT(1, 1)"
+        ),
         "{:?}",
         shy.abilities
     );

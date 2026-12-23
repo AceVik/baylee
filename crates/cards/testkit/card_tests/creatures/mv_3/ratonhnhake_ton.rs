@@ -97,9 +97,11 @@ fn hexproof_and_unblockable_until_it_has_dealt_damage() {
 #[test]
 fn the_assassin_takes_up_an_equipment_card_of_your_graveyard() {
     let (axe, bolt) = (index::BONESPLITTER, index::LIGHTNING_BOLT);
-    let mut e = kit::game_now(SEED, &[card()], &[], &[axe, bolt], &[axe]);
+    let blade = index::LEONIN_SCIMITAR;
+    let mut e = kit::game_now(SEED, &[card()], &[], &[axe, blade, bolt], &[axe]);
     let connor = kit::obj(&e, P0, card());
     let mine = bury(&mut e, P0, axe);
+    let other = bury(&mut e, P0, blade);
     bury(&mut e, P0, bolt);
     bury(&mut e, P1, axe);
     attack_alone(&mut e, connor);
@@ -112,13 +114,18 @@ fn the_assassin_takes_up_an_equipment_card_of_your_graveyard() {
     else {
         unreachable!()
     };
-    assert_eq!((*player, options.as_slice()), (P0, &[mine][..]));
+    let mut offered = options.clone();
+    offered.sort_unstable();
+    let mut wanted = vec![mine, other];
+    wanted.sort_unstable();
+    assert_eq!((*player, offered), (P0, wanted));
     let made = tokens(&e);
     assert_eq!(made.len(), 1, "the token is there before the target");
     assert_eq!(pt(&e, made[0]), (1, 1));
     kit::aim(&mut e, &[mine], &[]);
     kit::settle(&mut e);
     assert_eq!(kit::zone_of(&e, mine), Zone::Battlefield);
+    assert_eq!(kit::zone_of(&e, other), Zone::Graveyard, "only the target");
     let assassin = e.state().object(made[0]).unwrap().characteristics();
     assert!(assassin.keywords.contains(KeywordSet::MENACE));
     assert!(assassin.colors.contains(baylee_core::color::Color::Black));
