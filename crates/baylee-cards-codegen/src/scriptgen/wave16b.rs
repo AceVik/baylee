@@ -104,6 +104,28 @@ impl Tx<'_> {
         ))
     }
 
+    /// `Creature.<Kind>` as `<Kind>` where the card prints "a <kind> card" and
+    /// never "<kind> creature card". Such a card need not be a creature: a
+    /// kindred card has creature types as well (CR 308.2), and changeling works
+    /// in a hand (CR 702.73a).
+    fn kind_printed_without_creature(&self, valid: &str) -> String {
+        let Some(kind) = valid
+            .strip_prefix("Creature.")
+            .filter(|kind| self.cats.creature.iter().any(|known| known == kind))
+        else {
+            return valid.to_string();
+        };
+        let oracle = crate::lines::without_reminder(self.oracle).to_ascii_lowercase();
+        let kind_word = kind.to_ascii_lowercase();
+        if oracle.contains(&format!(" {kind_word} card"))
+            && !oracle.contains(&format!("{kind_word} creature card"))
+        {
+            kind.to_string()
+        } else {
+            valid.to_string()
+        }
+    }
+
     /// Parses `Reveal<<count>/<valid>[/<desc>]>` into:
     /// - `RevealSelfFromHand` when `count == "1"`, `valid` is `CARDNAME`/`NICKNAME`,
     ///   and `self.in_hand_activation` holds (`CR 702.57b` Forecast).
@@ -157,7 +179,7 @@ impl Tx<'_> {
         {
             return self.deny(format!("cost `{token}`"));
         }
-        let normalized = valid.replace(';', ",");
+        let normalized = self.kind_printed_without_creature(&valid.replace(';', ","));
         let expr = self.filter_expr_in_zone(&normalized, true)?;
         let filter_name = self.body.filter_static("COST", &expr);
         if count_str == "X" {

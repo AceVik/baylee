@@ -295,6 +295,7 @@ mod r5_johan;
 mod r5_joraga_bard;
 mod r5_jungle_wayfinder;
 mod r5_junkyo_bell;
+mod r5_kalitas_bloodchief_of_ghet;
 mod r5_kamahl_s_druidic_vow;
 mod r5_kami_of_industry;
 mod r5_katabatic_winds;
@@ -1474,6 +1475,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::JUNKYO_BELL,
         fixed_in: 6,
         old: &r5_junkyo_bell::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::KALITAS_BLOODCHIEF_OF_GHET,
+        fixed_in: 6,
+        old: &r5_kalitas_bloodchief_of_ghet::CARD,
     },
     Row {
         card: baylee_core::generated::index::KAMAHL_S_DRUIDIC_VOW,

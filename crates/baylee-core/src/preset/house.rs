@@ -266,7 +266,9 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   701.21a); before, whoever controlled it by then sacrificed it. The
 ///   tokens of four cards end themselves by an ability of their own. Six
 ///   cards got back a word their script leaves out, 24 ask their "you may"
-///   once instead of twice, Redcap Melee counts a token as a permanent, and
+///   once instead of twice, Redcap Melee counts a token as a permanent, three
+///   show the table only the cards their player takes from a look at the
+///   library, Kalitas, Bloodchief of Ghet asks whether the creature died, and
 ///   Timeless Witness is complete (`docs/protocol.md` §"Rules revision").
 ///   Each keeps its old definition.
 ///   The cards that one instruction moves, all of a zone (Synod Sanctum) or
@@ -276,7 +278,9 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   on its own. The order of entry is asked where it can matter: two arrivals
 ///   of the player have something to settle, or their timestamps decide
 ///   between two static abilities (CR 613.7m). Before, one arrival with a
-///   choice was enough, and static abilities alone never were.
+///   choice was enough, and static abilities alone never were. What a return
+///   says of a card that then can't enter is over; before, it waited for the
+///   next permanent that card became.
 ///   A filter that compares a creature with the greatest power or toughness
 ///   among creatures (Topple) uses a negative one as it is (CR 107.1b), so a
 ///   lone -1/3 has the greatest power. Before, the greatest was never below 0

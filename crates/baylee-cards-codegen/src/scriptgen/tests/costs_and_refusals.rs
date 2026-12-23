@@ -1322,6 +1322,36 @@ fn morph_refuses_non_mana_x_extra_and_megamorph_with_honest_reasons() {
     ));
 }
 
+/// Scripts name the battlefield in this filter or leave it out, and both say
+/// the same: what is turned face up is a permanent.
+#[test]
+fn a_card_turned_face_up_is_on_the_battlefield_whether_the_script_says_so_or_not() {
+    for (without, with) in [
+        ("Permanent", "Permanent.inZoneBattlefield"),
+        ("Permanent.YouCtrl", "Permanent.YouCtrl+inZoneBattlefield"),
+        (
+            "Permanent.Creature+YouCtrl",
+            "Permanent.Creature+inZoneBattlefield+YouCtrl",
+        ),
+        ("Creature.YouCtrl", "Creature.inZoneBattlefield+YouCtrl"),
+        (
+            "Card.Self,Creature.Other+YouCtrl",
+            "Card.Self,Creature.Other+YouCtrl+inZoneBattlefield",
+        ),
+    ] {
+        let reads = |valid: &str| {
+            let body = read(&format!(
+                "Name:X\nTypes:Creature\nPT:2/2\n\
+                 T:Mode$ TurnFaceUp | ValidCard$ {valid} | TriggerZones$ Battlefield | Execute$ TrigDraw\n\
+                 SVar:TrigDraw:DB$ Draw | Defined$ You | NumCards$ 1"
+            ));
+            (body.statics, body.abilities)
+        };
+        assert!(reads(without).1[0].contains("Trigger::TurnedFaceUpMatching("));
+        assert_eq!(reads(with), reads(without), "{with}");
+    }
+}
+
 /// `T:Mode$ TurnFaceUp` on `Card.Self` emits `Trigger::TurnedFaceUp`, while
 /// triggers watching other permanents, non-battlefield zones, unclaimed keys or
 /// `R:Event$ TurnFaceUp` replacement effects stay refused.
