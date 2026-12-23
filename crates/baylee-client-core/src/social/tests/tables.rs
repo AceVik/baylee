@@ -14,12 +14,12 @@ use crate::social::{
 
 const ALICE: &str = "af03";
 const BOB: &str = "0012";
-const DAY: u64 = 86_400_000;
+pub(super) const DAY: u64 = 86_400_000;
 /// 01.12.2026.
-const START: u64 = 1_796_083_200_000;
+pub(super) const START: u64 = 1_796_083_200_000;
 
 /// The id of the `n`th game, a minute after the one before it.
-fn game(n: u64) -> String {
+pub(super) fn game(n: u64) -> String {
     let ms = format!("{:012x}", START + n * 60_000);
     format!("{}-{}-7000-8000-{n:012x}", &ms[..8], &ms[8..])
 }
@@ -45,7 +45,7 @@ fn table(game: &str, others: &[&str]) -> TableContext {
 }
 
 /// Alice alone with her disk read, keeping `history_days` of history.
-fn alice(history_days: u16) -> (Gateway, Client) {
+pub(super) fn alice(history_days: u16) -> (Gateway, Client) {
     let mut gw = Gateway::default();
     // Nothing is sealed for a table whose other chair has no device.
     let _bob = Client::new(&mut gw, BOB, "Bob#0012", 3);
@@ -60,7 +60,7 @@ fn alice(history_days: u16) -> (Gateway, Client) {
 }
 
 /// `who` sits at `game` with Alice and Bob, and the gateway says so.
-fn sit(gw: &mut Gateway, who: &mut Client, game: &str) {
+pub(super) fn sit(gw: &mut Gateway, who: &mut Client, game: &str) {
     let conv = format!("tbl:{game}");
     gw.tables
         .insert(conv.clone(), vec![ALICE.into(), BOB.into()]);
@@ -71,7 +71,7 @@ fn sit(gw: &mut Gateway, who: &mut Client, game: &str) {
 }
 
 /// Alice sits at `game` with Bob and writes `text` there.
-fn sit_and_say(gw: &mut Gateway, alice: &mut Client, game: &str, text: &str) {
+pub(super) fn sit_and_say(gw: &mut Gateway, alice: &mut Client, game: &str, text: &str) {
     sit(gw, alice, game);
     gw.clock = gw.clock.max(alice.now);
     alice.say(gw, &format!("/t {text}"));
@@ -84,7 +84,7 @@ fn sit_and_say(gw: &mut Gateway, alice: &mut Client, game: &str, text: &str) {
     assert_eq!(sent, [(text, LineState::Final)]);
 }
 
-fn tab(alice: &Client) -> Vec<String> {
+pub(super) fn tab(alice: &Client) -> Vec<String> {
     alice
         .social
         .lines_where(&TabFilter::standard(ChatTab::Table), 100)
@@ -93,7 +93,7 @@ fn tab(alice: &Client) -> Vec<String> {
         .collect()
 }
 
-fn older(alice: &Client) -> Vec<String> {
+pub(super) fn older(alice: &Client) -> Vec<String> {
     alice
         .social
         .older_tables()

@@ -37,6 +37,8 @@ struct ArchiveState {
     v: u32,
     device_id: String,
     convs: Vec<StoredConv>,
+    #[serde(default)]
+    forgotten: super::tables::Forgotten,
 }
 
 struct ImportedConversation {
@@ -101,7 +103,11 @@ impl Social {
             let id = stored.id.parse::<Conv>().map_err(|_| ArchiveError)?;
             let path = history::file_path(device.vault_key(), &id);
             if let Some(bytes) = folder.files.get(&path) {
-                logs.push((after_the_private(&id), Reverse(newest(device, &id, bytes)), path));
+                logs.push((
+                    after_the_private(&id),
+                    Reverse(newest(device, &id, bytes)),
+                    path,
+                ));
             }
         }
         logs.sort_unstable();
@@ -133,6 +139,7 @@ impl Social {
     /// `current` must contain the complete local logs, including lines outside the UI
     /// window. Apply the returned disk effects before importing the next archive.
     /// Only local state/history effects are returned; no registration, send or ACK.
+    /// A table's chat the player deleted on either side is deleted on both.
     ///
     /// # Errors
     /// Rejects damaged/truncated records, unknown files, mismatched keys/device IDs,
@@ -152,22 +159,35 @@ impl Social {
         let Some((state, state_bytes)) = state else {
             return Ok(Vec::new());
         };
+        let mut forgotten = self.state.forgotten.clone();
+        forgotten.learn(&state.forgotten, now_ms);
+        let learned = |id: &Conv| forgotten.until(id) != self.state.forgotten.until(id);
+        // Deleted elsewhere, and only here is there still a log of it.
+        let ours = self.state.convs.iter().filter(|ours| {
+            ours.id.parse().is_ok_and(|id| learned(&id))
+                && !state.convs.iter().any(|theirs| theirs.id == ours.id)
+        });
+        let ours: Vec<StoredConv> = ours.cloned().collect();
+        let mut deleted = Vec::new();
         let mut remaining = MAX_ARCHIVE_BYTES - state_bytes;
         let mut output_remaining = MAX_ARCHIVE_BYTES;
         let mut imported = Vec::new();
         let mut effects = Vec::new();
-        for stored in state.convs {
+        for stored in state.convs.into_iter().chain(ours) {
             let id = stored.id.parse::<Conv>().map_err(|_| ArchiveError)?;
             if matches!(id, Conv::Dm { .. }) && id.partner(&self.me.tag).is_none() {
                 return Err(ArchiveError);
             }
-            let Some(records) = read_log(archived_device, archive, &id, &mut remaining)? else {
-                continue;
+            let records = match read_log(archived_device, archive, &id, &mut remaining)? {
+                Some(records) => records,
+                None if learned(&id) => Vec::new(),
+                None => continue,
             };
             if self.prefs.history_days == 0 {
                 continue;
             }
-            let (records, changed) = self.merge_archive_records(current, &id, &records, now_ms)?;
+            let (records, changed) =
+                self.merge_archive_records(current, &id, &records, &forgotten, now_ms)?;
             let mut bytes = Vec::new();
             for record in records.iter().filter(|_| changed) {
                 bytes.extend(
@@ -185,6 +205,10 @@ impl Social {
                     bytes,
                 });
             }
+            if records.is_empty() && forgotten.until(&id).is_some() && !self.is_current(&id) {
+                deleted.push(id);
+                continue;
+            }
             let visible = records
                 .into_iter()
                 .rev()
@@ -196,12 +220,16 @@ impl Social {
                 visible,
             });
         }
-        if imported.is_empty() {
+        if imported.is_empty() && deleted.is_empty() && forgotten == self.state.forgotten {
             return Ok(effects);
         }
         // Seal the resulting conversation index before any in-memory mutation.
         // Other state fields remain exactly the current device's values.
         let mut state = self.state.clone();
+        state.forgotten = forgotten;
+        for id in &deleted {
+            super::tables::unlist(&mut state, id);
+        }
         for item in &imported {
             if !state.convs.iter().any(|conv| conv.id == item.stored.id) {
                 state.convs.push(StoredConv {
@@ -223,6 +251,8 @@ impl Social {
             effects.push(Effect::SaveState(sealed));
         }
         self.state = state;
+        self.drop_conversations(&deleted);
+        self.drop_forgotten_lines();
         self.install_archive(imported, now_ms);
         self.dirty = false;
         self.bump();
@@ -234,6 +264,7 @@ impl Social {
         current: &dyn ChatDisk,
         id: &Conv,
         records: &[Record],
+        forgotten: &super::tables::Forgotten,
         now_ms: u64,
     ) -> Result<(Vec<Record>, bool), ArchiveError> {
         let mut remaining = MAX_ARCHIVE_BYTES;
@@ -262,7 +293,7 @@ impl Social {
         let keep_after = now_ms.saturating_sub(u64::from(self.prefs.history_days) * 86_400_000);
         let mut records: Vec<_> = merged
             .into_values()
-            .filter(|record| record.at >= keep_after)
+            .filter(|record| record.at >= keep_after && forgotten.keeps(id, record.at))
             .collect();
         records.sort_by(|a, b| (a.at, &a.id).cmp(&(b.at, &b.id)));
         let changed = !records.iter().copied().eq(local.iter());
@@ -320,8 +351,7 @@ fn newest(device: &DeviceSecrets, id: &Conv, log: &[u8]) -> u64 {
         .into_iter()
         .rev()
         .find_map(|frame| {
-            let plain =
-                at_rest_open(device.vault_key(), RestKind::History, &name, frame).ok()?;
+            let plain = at_rest_open(device.vault_key(), RestKind::History, &name, frame).ok()?;
             serde_json::from_slice::<Record>(&plain).ok()
         })
         .map_or(0, |record| record.at)

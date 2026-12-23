@@ -101,6 +101,10 @@ struct StoredState {
     /// Do not disturb: no sounds and no passing toasts on this device.
     #[serde(default)]
     quiet: bool,
+    /// The tables' chats the player deleted. It travels with the archive, so
+    /// another copy of the same chat goes as well.
+    #[serde(skip_serializing_if = "tables::Forgotten::is_empty")]
+    forgotten: tables::Forgotten,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -402,6 +406,7 @@ impl Social {
         };
         social.list_kept_convs(now_ms);
         social.prune_seen(now_ms);
+        social.state.forgotten.prune(now_ms);
         if social.state.registered {
             out.push(Effect::Dial);
         } else {
@@ -453,7 +458,7 @@ impl Social {
                 loaded
                     .records
                     .into_iter()
-                    .filter(|r| r.at >= keep_after)
+                    .filter(|r| r.at >= keep_after && self.state.forgotten.keeps(&id, r.at))
                     .collect()
             };
             if kept.len() != total || loaded.skipped > 0 {

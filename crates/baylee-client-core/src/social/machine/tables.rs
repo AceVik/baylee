@@ -16,7 +16,7 @@ use zeroize::Zeroizing;
 use super::super::convs::{ChatLine, ConvId, LineKind};
 use super::super::disk::{ChatDisk, TABLES_FILE};
 use super::super::{Effect, history, sealing};
-use super::Social;
+use super::{Social, StoredState};
 
 /// What is written down of one table.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -40,6 +40,57 @@ pub(super) struct TableNotes {
     dirty: bool,
     /// How many tables the file names.
     written: usize,
+}
+
+/// How long a deletion is remembered: past the longest history there is
+/// ([`crate::social::ChatPrefs::HISTORY_DAYS`]) every copy has dropped the
+/// lines by itself.
+const REMEMBERED_MS: u64 = 366 * 86_400_000;
+
+/// The tables whose chat the player deleted, by game, with the time of the
+/// deletion: no line up to then is kept or taken from another copy of the
+/// history. One made only by the player: a chat that is merely missing
+/// somewhere has no entry.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub(super) struct Forgotten(BTreeMap<String, u64>);
+
+impl Forgotten {
+    pub(super) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Whether a line of `conv` written `at` may be kept.
+    pub(super) fn keeps(&self, conv: &ConvId, at: u64) -> bool {
+        self.until(conv).is_none_or(|until| at > until)
+    }
+
+    /// Up to when `conv`'s chat was deleted, if it was.
+    pub(super) fn until(&self, conv: &ConvId) -> Option<u64> {
+        game_of(conv).and_then(|game| self.0.get(game)).copied()
+    }
+
+    fn add(&mut self, game: &str, until: u64) {
+        let known = self.0.entry(game.to_owned()).or_default();
+        *known = until.max(*known);
+    }
+
+    /// Takes in what another copy knows of deletions.
+    pub(super) fn learn(&mut self, other: &Self, now_ms: u64) {
+        for (game, until) in &other.0 {
+            if remembered(*until, now_ms) {
+                self.add(game, *until);
+            }
+        }
+    }
+
+    pub(super) fn prune(&mut self, now_ms: u64) {
+        self.0.retain(|_, until| remembered(*until, now_ms));
+    }
+}
+
+const fn remembered(until: u64, now_ms: u64) -> bool {
+    until.saturating_add(REMEMBERED_MS) >= now_ms
 }
 
 /// A table sat at before, as the list shows it.
@@ -228,8 +279,9 @@ impl Social {
         }
     }
 
-    /// Removes one older table's chat from this device, or every one
-    /// (`None`). The table the player is at stays.
+    /// Deletes one older table's chat, or every one in the list (`None`),
+    /// here at once and everywhere else as soon as the archive gets there.
+    /// The table the player is at stays.
     pub(super) fn forget_tables(&mut self, game: Option<&str>, out: &mut Vec<Effect>) {
         let gone: Vec<ConvId> = self
             .convs
@@ -240,12 +292,41 @@ impl Social {
             .cloned()
             .collect();
         for id in &gone {
+            // The gateway's clock may be ahead of this one.
+            let newest = self
+                .conversation(id)
+                .and_then(|c| c.lines.iter().map(|l| l.at).max());
+            if let Some(game) = game_of(id) {
+                let until = self.last_now.max(newest.unwrap_or_default());
+                self.state.forgotten.add(game, until);
+            }
             out.push(Effect::RewriteHistory {
                 file: history::file_path(self.device.vault_key(), id),
                 bytes: Vec::new(),
             });
         }
         self.drop_conversations(&gone);
+    }
+
+    /// Takes the deleted lines of a chat that went on after its deletion off
+    /// the list.
+    pub(super) fn drop_forgotten_lines(&mut self) {
+        let forgotten = &self.state.forgotten;
+        if forgotten.is_empty() {
+            return;
+        }
+        for conv in &mut self.convs {
+            if let Some(until) = forgotten.until(&conv.id) {
+                conv.drop_until(until);
+            }
+        }
+        self.evidence.retain(|key, _| {
+            forgotten.until(&key.conv).is_none()
+                || self
+                    .convs
+                    .iter()
+                    .any(|c| c.id == key.conv && c.line(&key.id).is_some())
+        });
     }
 
     /// Takes the conversations `gone` off the list and out of the index.
@@ -256,10 +337,8 @@ impl Social {
             return;
         }
         for id in gone {
-            let text = id.to_string();
+            unlist(&mut self.state, id);
             self.convs.retain(|c| c.id != *id);
-            self.state.convs.retain(|c| c.id != text);
-            self.state.muted.remove(&text);
             self.evidence.retain(|key, _| key.conv != *id);
         }
         let convs = &self.convs;
@@ -271,6 +350,13 @@ impl Social {
         self.dirty = true;
         self.bump();
     }
+}
+
+/// Takes a conversation out of the index of logs.
+pub(super) fn unlist(state: &mut StoredState, id: &ConvId) {
+    let text = id.to_string();
+    state.convs.retain(|c| c.id != text);
+    state.muted.remove(&text);
 }
 
 /// A message, not a notice or a line of the gateway's.

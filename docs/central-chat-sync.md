@@ -105,6 +105,15 @@ chats and groups first, then teams, then tables, each by its newest line. The do
 takes 1024 logs and every released client refuses one with more. The tables' chats left
 out stay on the device that has them, are listed there as before, and are not deleted
 anywhere: an import only adds. The list of older tables says so while it applies.
+
+A table's chat the player deletes is deleted on every copy. The device notes the game and
+the time in its sealed state (`forgotten`), which goes up with the archive; a merge takes
+in the deletions of both sides and drops what was written up to then from the archive's
+copy and from its own. So neither the other device's folder, nor the account's copy after
+a failed upload, brings the chat back; what is said at that table later stays. The note
+goes after 366 days, past the longest history. A device that runs at the same time drops
+the chat at its next start, and a client from before this (up to 0.4.4) neither reads nor
+keeps the note: the chat can show there, and is dropped again by the next newer client.
 Conflicting keys, retired-only archives, corrupt Central data and unavailable Central storage
 fail closed. Gateway-only device removal and "forget this device" are disabled for
 Central identities; account sign-out disconnects the installation. Global identity

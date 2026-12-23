@@ -371,6 +371,15 @@ impl Conversation {
         self.unread = 0;
     }
 
+    /// Drops the lines written up to `until`.
+    pub(super) fn drop_until(&mut self, until: u64) {
+        self.lines.retain(|line| line.at > until);
+        let lines = &self.lines;
+        self.unread_ids
+            .retain(|id| lines.iter().any(|line| line.key.id == *id));
+        self.unread = self.unread_ids.len() as u32;
+    }
+
     pub(super) fn remove_hidden_unread(&mut self) {
         for line in self.lines.iter().filter(|l| l.hidden) {
             self.unread_ids.remove(&line.key.id);
