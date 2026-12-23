@@ -2,7 +2,7 @@
 
 use super::Home;
 use crate::vista::{FrontScene, Inset, Settled, Vista};
-use baylee_client_core::lobby::home::{Ellipse, FILM, Fit, MASTER};
+use baylee_client_core::lobby::home::{Ellipse, FILM, Fit, MASTER, Material, Place, Says};
 use baylee_client_kit::motion::ReduceMotion;
 use bevy::asset::embedded_asset;
 use bevy::prelude::*;
@@ -19,6 +19,9 @@ const PICTURES: [&str; 4] = [
 
 /// How many lights fall on the table at once.
 pub(super) const LIGHTS: usize = 10;
+
+/// How many plates of brass the shader keeps readable.
+pub(super) const PLATES: usize = 3;
 
 /// The film's soft edge: the shares of its width and height that fade out.
 const FEATHER: Inset = Inset {
@@ -45,8 +48,12 @@ pub(super) struct HomeParams {
     /// Each light's strength: at rest, from the flicker, from the slow
     /// breath, from the invitation.
     pub(super) powers: [Vec4; LIGHTS],
-    /// When the wait for the next invitation began.
+    /// When the wait for the next invitation began, and how much of the words
+    /// is there.
     pub(super) since: Vec4,
+    /// Where raised letters stand on brass ([`plates`]).
+    pub(super) plates: [Vec4; PLATES],
+    pub(super) turns: [Vec4; PLATES],
 }
 
 /// The scene as one picture.
@@ -264,6 +271,7 @@ fn paint(
     };
     let moves = f32::from(!ReduceMotion::on(reduce.as_deref()));
     let (shapes, powers) = heat.lights(&said);
+    let (plates, turns) = plates(&said.0);
     for (computed, handle) in &picture {
         let high = computed.size().y;
         if high <= 0.0 {
@@ -279,7 +287,9 @@ fn paint(
             ),
             shapes,
             powers,
-            since: Vec4::X * heat.waiting_since(),
+            since: Vec4::new(heat.waiting_since(), heat.words_shown(), 0.0, 0.0),
+            plates,
+            turns,
         };
         if materials.get(&handle.0).is_some_and(|m| m.params != params)
             && let Some(mut material) = materials.get_mut(&handle.0)
@@ -287,6 +297,32 @@ fn paint(
             material.params = params;
         }
     }
+}
+
+/// The plates whose letters stand on brass, as the shader reads them: where
+/// each lies, and what lays the picture straight for its letters.
+pub(super) fn plates(says: &Says) -> ([Vec4; PLATES], [Vec4; PLATES]) {
+    let (mut plates, mut turns) = ([Vec4::ZERO; PLATES], [Vec4::ZERO; PLATES]);
+    let brass = Place::ALL
+        .into_iter()
+        .filter(|place| says.stand(*place).offered())
+        .flat_map(|place| place.carriers().iter())
+        .filter(|carrier| carrier.material == Material::Brass);
+    for ((carrier, plate), turn) in brass.zip(&mut plates).zip(&mut turns) {
+        let (x, y) = carrier.area.centre();
+        let share = |of: f32, all: f32| of / 100.0 * all;
+        *plate = Vec4::new(
+            share(x, MASTER.0),
+            share(y, MASTER.1),
+            // A little past the letters' own box, for the soft edge.
+            share(carrier.area.width(), MASTER.0) * 0.6,
+            share(carrier.area.height(), MASTER.1) * 0.65,
+        );
+        // Turns and shears keep the area, so this is the matrix's inverse.
+        let [[xx, xy], [yx, yy]] = carrier.tilt.matrix();
+        *turn = Vec4::new(yy, -xy, -yx, xx);
+    }
+    (plates, turns)
 }
 
 /// Where the master lies, as shares of the window.

@@ -180,6 +180,11 @@ impl Heat {
             .map(|age| 1.0 - ((age - PAGE_WAIT) / PAGE_IN).clamp(0.0, 1.0))
     }
 
+    /// How much of the words is there.
+    pub(super) fn words_shown(&self) -> f32 {
+        self.words.now()
+    }
+
     /// When the wait for the next invitation began.
     pub(super) const fn waiting_since(&self) -> f32 {
         self.cold
@@ -401,7 +406,6 @@ pub(super) fn colour(
     mut fresh: Query<(Entity, &mut super::words::Fresh)>,
     parents: Query<&ChildOf>,
     mut letters: Query<(Entity, &Letter, &mut TextColor, Option<&mut TextShadow>)>,
-    mut halos: Query<(&super::words::Halo, &mut BoxShadow)>,
     mut commands: Commands,
 ) {
     let shown = heat.words.now();
@@ -457,12 +461,6 @@ pub(super) fn colour(
             if shadow.color != edge {
                 shadow.color = edge;
             }
-        }
-    }
-    for (halo, mut shadow) in &mut halos {
-        let next = super::words::halo(*halo, heat.light(halo.place), shown);
-        if *shadow != next {
-            *shadow = next;
         }
     }
 }

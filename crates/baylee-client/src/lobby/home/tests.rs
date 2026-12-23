@@ -221,12 +221,42 @@ fn every_slip_lies_on_the_table() {
 /// dwarf's coat reaches furthest down, to 78.3 per cent.
 const TABLE: f32 = 78.3;
 
+/// Every plate with raised letters keeps its highlights off them, and a
+/// blank one keeps its shine.
+#[test]
+fn every_plate_with_letters_is_known_to_the_shader() {
+    use super::scene::{PLATES, plates};
+    use baylee_client_core::lobby::home::Material;
+
+    let brass = |place: Place| {
+        place
+            .carriers()
+            .iter()
+            .filter(|c| c.material == Material::Brass)
+            .count()
+    };
+    assert_eq!(Place::ALL.into_iter().map(brass).sum::<usize>(), PLATES);
+    let mut says = Says {
+        stands: [Stand::Open; 6],
+        ..Says::default()
+    };
+    let known = |says: &Says| plates(says).0.iter().filter(|p| p.z > 0.0).count();
+    assert_eq!(known(&says), PLATES);
+    says.stands[Place::Tower as usize] = Stand::Missing;
+    assert_eq!(known(&says), PLATES - 1);
+}
+
 /// The shader is WGSL once its imports are taken in, and its list of lights
 /// is as long as ours.
 #[test]
 fn the_scene_shader_compiles() {
     let source = include_str!("scene.wesl");
     assert!(source.contains(&format!("const LIGHTS: i32 = {};", super::scene::LIGHTS)));
+    assert!(source.contains(&format!("const PLATES: i32 = {};", super::scene::PLATES)));
+    for list in ["plates", "turns"] {
+        let declared = format!("{list}: array<vec4<f32>, {}>", super::scene::PLATES);
+        assert!(source.contains(&declared), "{declared}");
+    }
     let prelude = "struct UiVertexOutput { @location(0) uv: vec2<f32>, \
         @builtin(position) position: vec4<f32> };\n\
         struct Globals { time: f32 };\n";

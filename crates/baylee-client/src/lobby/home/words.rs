@@ -200,31 +200,6 @@ pub(super) struct Set {
 #[derive(Component)]
 pub(super) struct Fresh(pub(super) f32);
 
-/// What lies behind raised letters: a dark recess in the brass, which keeps
-/// them readable where the painting has a highlight, and a glow in its place
-/// while their own is lit.
-#[derive(Component, Clone, Copy)]
-pub(super) struct Halo {
-    pub(super) place: Place,
-    blur: f32,
-}
-
-/// How dark the recess is, and how bright the glow.
-const RECESS: Color = Color::srgba(0.16, 0.09, 0.02, 0.5);
-const GLOW: Color = Color::srgba(1.0, 0.863, 0.549, 0.42);
-
-/// That, this far into the light and this much there.
-pub(super) fn halo(halo: Halo, light: f32, shown: f32) -> BoxShadow {
-    let colour = RECESS.mix(&GLOW, light);
-    BoxShadow::new(
-        colour.with_alpha(colour.alpha() * shown),
-        px(0),
-        px(0),
-        px(-halo.blur * 0.4),
-        px(halo.blur),
-    )
-}
-
 /// The words' own tree, a child of the stage.
 #[derive(Component)]
 pub(super) struct Words;
@@ -540,21 +515,8 @@ fn set(
                 Pickable::IGNORE,
             );
             if carrier.material == Material::Brass {
-                let glow = Halo {
-                    place: next.place,
-                    blur: 9.0 * fit.u * SHARP,
-                };
                 let cell = commands
-                    .spawn((
-                        ChildOf(row),
-                        Node {
-                            border_radius: BorderRadius::MAX,
-                            ..default()
-                        },
-                        halo(glow, 0.0, 0.0),
-                        glow,
-                        Pickable::IGNORE,
-                    ))
+                    .spawn((ChildOf(row), Node::default(), Pickable::IGNORE))
                     .id();
                 commands.spawn((
                     ChildOf(cell),

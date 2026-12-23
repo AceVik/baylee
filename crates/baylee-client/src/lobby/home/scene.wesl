@@ -10,6 +10,7 @@ import bevy_render::globals::Globals;
 import bevy_ui_render::ui_vertex_output::UiVertexOutput;
 
 const LIGHTS: i32 = 10;
+const PLATES: i32 = 3;
 
 struct HomeParams {
     // Where the master lies in this node: left, top, width, height, each a
@@ -25,8 +26,14 @@ struct HomeParams {
     // The same light's strength: at rest, what the flame's flicker adds,
     // what the slow breath adds, and what the invitation adds.
     powers: array<vec4<f32>, 10>,
-    // When the wait for the next invitation began, in the renderer's clock.
+    // When the wait for the next invitation began, in the renderer's clock,
+    // and how much of the words is there.
     since: vec4<f32>,
+    // Where raised letters stand on brass: the plate's middle and half its
+    // size in the master's pixels (nothing: no letters), and the rows of the
+    // matrix that lays the picture straight for them.
+    plates: array<vec4<f32>, 3>,
+    turns: array<vec4<f32>, 3>,
 }
 
 @group(0) @binding(1) var<uniform> globals: Globals;
@@ -59,6 +66,11 @@ const DUST_OVER: vec2<f32> = vec2<f32>(843.0, 184.0);
 const DUST_DRIFT: vec2<f32> = vec2<f32>(-6.6, -5.4);
 const DUST_LIGHT: vec3<f32> = vec3<f32>(1.0, 0.75, 0.40);
 const MOTES: i32 = 12;
+
+// The brightest that brass gets behind raised letters, and how much of what
+// lies above that is kept: a highlight there would swallow them.
+const BRASS: f32 = 0.19;
+const GLEAM: f32 = 0.1;
 
 const TAU: f32 = 6.2831853;
 
@@ -151,6 +163,27 @@ fn dust(at: vec2<f32>, t: f32) -> f32 {
     return lit;
 }
 
+// Takes the highlights off the brass where letters stand on it.
+fn behind_letters(rgb: vec3<f32>, at: vec2<f32>) -> vec3<f32> {
+    var kept = 1.0;
+    let bright = dot(rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
+    if bright <= BRASS || params.since.y <= 0.0 {
+        return rgb;
+    }
+    let dimmed = (BRASS + (bright - BRASS) * GLEAM) / bright;
+    for (var i = 0; i < PLATES; i = i + 1) {
+        let plate = params.plates[i];
+        if plate.z > 0.0 {
+            let turn = params.turns[i];
+            let across = at - plate.xy;
+            let off = abs(vec2<f32>(dot(across, turn.xy), dot(across, turn.zw))) / plate.zw;
+            let inside = 1.0 - smoothstep(vec2<f32>(0.7), vec2<f32>(1.0), off);
+            kept = min(kept, mix(1.0, dimmed, inside.x * inside.y * params.since.y));
+        }
+    }
+    return rgb * kept;
+}
+
 fn painted(at: vec2<f32>, shown: f32) -> vec3<f32> {
     var rgb = room(at);
     if shown > 0.0 {
@@ -188,6 +221,9 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     if params.look.y > 0.5
         && all(over_the_table > vec2<f32>(0.0)) && all(over_the_table < DUST_OVER) {
         rgb = rgb + DUST_LIGHT * dust(at, globals.time);
+    }
+    if at.y > LIT_TOP {
+        rgb = behind_letters(rgb, at);
     }
     return vec4<f32>(rgb, params.look.x);
 }
