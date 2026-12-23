@@ -93,7 +93,7 @@ pub(super) fn matches(
                     crate::eval::matches_damage_source_with_context(source, state, o, you, context)
                 })
         }
-        _ => cast_or_activated(trigger, event, batch, state, you, context),
+        _ => cast_or_activated(trigger, event, state, you, context),
     }
 }
 
@@ -101,7 +101,6 @@ pub(super) fn matches(
 fn cast_or_activated(
     trigger: &Trigger,
     event: &GameEvent,
-    batch: &[JournalEntry],
     state: &GameState,
     you: PlayerId,
     context: RuleContext,
