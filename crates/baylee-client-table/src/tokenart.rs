@@ -138,9 +138,9 @@ mod tests {
         assert_eq!(super::of(id), Some("18f0436e-9328-4266-9cf8-80b557a0c17c"));
     }
 
-    /// The tie `wearing` documents is real, and it is the first of the four.
+    /// The tie `wearing` documents is real, and it is the first of the five.
     ///
-    /// Four tokens are printed "Shapeshifter". A copy of any is drawn as
+    /// Five tokens are printed "Shapeshifter". A copy of any is drawn as
     /// the first, because a projected name is all a copy carries — and the
     /// chits themselves are drawn from their own ids, so the *tokens* are
     /// never confused with each other. That is the whole reason `name`
@@ -152,12 +152,13 @@ mod tests {
             .filter(|id| super::name(*id) == Some("Shapeshifter"))
             .collect();
         // Pass E14 (2026-11-22) adds the */* Shapeshifter (changeling, deathtouch) token.
-        assert_eq!(twins.len(), 4, "the pool mints four Shapeshifters");
+        // The third bundle (2026-12-23) adds the 3/2 one.
+        assert_eq!(twins.len(), 5, "the pool mints five Shapeshifters");
         assert_eq!(super::wearing("Shapeshifter"), Some(twins[0]));
-        assert_ne!(super::of(twins[0]), super::of(twins[1]), "and own pictures");
-        assert_ne!(super::of(twins[1]), super::of(twins[2]), "and own pictures");
-        assert_ne!(super::of(twins[0]), super::of(twins[2]), "and own pictures");
-        assert_ne!(super::of(twins[0]), super::of(twins[3]), "and own pictures");
-        assert_ne!(super::of(twins[1]), super::of(twins[3]), "and own pictures");
+        for (at, twin) in twins.iter().enumerate() {
+            for other in &twins[at + 1..] {
+                assert_ne!(super::of(*twin), super::of(*other), "and own pictures");
+            }
+        }
     }
 }

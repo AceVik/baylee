@@ -2308,22 +2308,23 @@ impl Tx<'_> {
     /// "Target activated ability [from a <valid> source]":
     /// `TargetSpec::AbilityOnStack` over `Filter::ActivatedAbilityFrom`.
     pub(super) fn activated_ability_target(&mut self, valid: &str) -> Option<String> {
-        // Beside a planeswalker the printed word is "loyalty ability", and the
-        // filter knows the source of an ability, not which kind it is.
+        // The script names the permanent only; the print names the ability.
+        let printed = self.oracle.to_ascii_lowercase();
+        let loyalty = printed.contains("target loyalty ability");
+        let named = loyalty || printed.contains("target activated ability");
+        // Beside a planeswalker the printed word is "loyalty ability": where the
+        // print names neither, or other permanents stand in the same list, this
+        // would say too much.
         if valid
             .split(',')
             .any(|alt| alt.trim().starts_with("Planeswalker"))
+            && (!named || valid.contains(','))
         {
             return self.deny("a target loyalty ability".to_string());
         }
         let source = self.filter_expr(valid)?;
         let mut expr = format!("Filter::ActivatedAbilityFrom(&{source})");
-        // The script names the permanent only; the print names the ability.
-        if self
-            .oracle
-            .to_ascii_lowercase()
-            .contains("target loyalty ability")
-        {
+        if loyalty {
             expr = format!("Filter::And(&[Filter::LoyaltyAbility, {expr}])");
         }
         let name = self.body.filter_static("TARGET", &expr);

@@ -41,9 +41,10 @@ impl SetShelf {
         true
     }
 
-    /// A gateway up to 0.4.4 answers 404. The only real boosters it knows are
-    /// the two editions of 1994. Baylee packs of every card and cubes need no
-    /// list, so the host still finds those.
+    /// A gateway that drafts but answers 404 here is a build from before this
+    /// list; no release up to 0.4.4 drafts at all. The only real boosters it
+    /// knows are the two editions of 1994. Baylee packs of every card and
+    /// cubes need no list, so the host still finds those.
     pub fn older_gateway(&mut self) {
         *self = Self {
             sets: [("FEM", "1994-11-01"), ("DRK", "1994-08-01")]
@@ -124,7 +125,7 @@ fn edition_name(code: &str) -> Option<&'static str> {
         .map(|&(_, name)| name)
 }
 
-/// The eight cards 0.4.4 deals under [`DraftSource::Edition`].
+/// The eight cards such a gateway deals under [`DraftSource::Edition`].
 fn edition(code: &str, released: &str) -> DraftSet {
     let slot = |kind, cards| PackSlot {
         kind,

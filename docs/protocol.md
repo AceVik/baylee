@@ -6412,8 +6412,8 @@ Both deal three boosters of 15 per seat. `Edition` takes `set` (DRK, FEM
 or CHAOS) and deals six boosters of eight per seat. `Booster` takes `set`
 and deals the boosters that set was sold in: three per seat, or six where a
 booster holds eight cards. The gateway refuses it with 400 unless every card
-those boosters can hold is playable in its build and not blocked. A gateway up
-to 0.4.4 does not know `Booster` and refuses the request. The request limit is
+those boosters can hold is playable in its build and not blocked. A gateway
+from before the list of sets below refuses `Booster` as an invalid request. The request limit is
 64 KiB. Up to 128 pods can be held concurrently. Each account can make 60
 requests in ten seconds. Creating a draft and launching a game each use the
 normal game allowance.
@@ -6426,8 +6426,10 @@ as printed. A set without missing cards is opened with `Booster`, the others
 with `Baylee` where `baylee` says so. The answer also names the whole time of a
 pick and of deck construction. `GET /lobby/draft/{id}/standings` gives a
 participant the round robin (`DraftStandings`): every chair, best first, with
-its match in every round. Both routes are newer than 0.4.4. A client that gets
-404 offers Baylee packs, the two editions and cubes, and shows no standings.
+its match in every round. No release up to 0.4.4 has drafts, so its gateway answers
+404 to `GET /lobby/draft` itself. A gateway that has drafts but answers 404 to
+these two routes is a build from before them: a client then offers Baylee packs
+of every card, the two editions and cubes, and shows no standings.
 
 `DraftLobby.rooms` gives the identifier, name, size and handles in seating
 order, and in `product` what the table opens. A cube's product names no card.

@@ -164,7 +164,10 @@ fn an_aura_that_enters_attached_becomes_attached() {
 fn nobody_watching_leaves_the_journal_as_it_was() {
     for watched in [false, true] {
         let none = KeywordSet::EMPTY;
-        let straps = face("Straps", "{0}", TypeSet::ARTIFACT);
+        let straps = FaceDef {
+            subtypes: &[EQUIPMENT],
+            ..face("Straps", "{0}", TypeSet::ARTIFACT)
+        };
         let mut engine = bench_now(
             3,
             vec![

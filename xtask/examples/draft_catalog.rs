@@ -75,7 +75,9 @@ impl Archive {
         let mut version: Option<String> = None;
         let mut prints = HashMap::new();
         let mut sets = BTreeMap::new();
-        for entry in fs::read_dir(input).with_context(|| format!("no archive at {input:?}"))? {
+        for entry in
+            fs::read_dir(input).with_context(|| format!("no archive at {}", input.display()))?
+        {
             let path = entry?.path();
             if path.extension().is_none_or(|ext| ext != "json") {
                 continue;
