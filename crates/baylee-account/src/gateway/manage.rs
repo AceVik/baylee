@@ -55,7 +55,22 @@ fn named(game: &str) -> Result<&str, Error> {
         && game
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-');
-    plain.then_some(game).ok_or(Error::Rejected)
+    plain.then_some(game).ok_or(Error::Conflict)
+}
+
+/// What a status of this door says went wrong; `None` where it did as asked
+/// (`202`: the engine was told, and ends the game a moment later). Only a `401`
+/// says that the right or the session is over.
+const fn refused(status: u16) -> Option<Error> {
+    match status {
+        200 | 202 => None,
+        401 => Some(Error::Rejected),
+        403 => Some(Error::TermsRequired),
+        404 | 409 => Some(Error::Conflict),
+        429 => Some(Error::Busy),
+        central_api::UPDATE_REQUIRED_STATUS => Some(Error::UpdateRequired),
+        _ => Some(Error::Unavailable),
+    }
 }
 
 /// An open administrator's session at one gateway. Never Debug-printed.
@@ -103,7 +118,7 @@ impl Administration {
     ///
     /// # Errors
     /// `Rejected` when the right or the session ended, `Busy` past the
-    /// gateway's budgets, `Unavailable` without an answer.
+    /// gateway's budgets, `Unavailable` without an answer that can be used.
     pub fn read(&self, what: Reading<'_>) -> Result<Vec<u8>, Error> {
         let mut response = self
             .http
@@ -112,7 +127,7 @@ impl Administration {
             .header("Authorization", self.header().as_str())
             .call()
             .map_err(|_| Error::Unavailable)?;
-        if let Some(error) = crate::http::status_error(response.status().as_u16()) {
+        if let Some(error) = refused(response.status().as_u16()) {
             return Err(error);
         }
         let mut body = Vec::new();
@@ -123,7 +138,7 @@ impl Administration {
             .read_to_end(&mut body)
             .map_err(|_| Error::Unavailable)?;
         if body.len() as u64 > MOST {
-            return Err(Error::Rejected);
+            return Err(Error::Unavailable);
         }
         Ok(body)
     }
@@ -132,8 +147,8 @@ impl Administration {
     /// signed for this at this moment.
     ///
     /// # Errors
-    /// With what the gateway said: `Conflict` for a game that cannot be ended
-    /// from here, `Rejected` when the right ended.
+    /// With what the gateway said: `Conflict` for a game that is over or
+    /// cannot be ended from here, `Rejected` when the right ended.
     pub fn end_game(&self, game: &str, reason: &str, token: &SignedToken) -> Result<(), Turned> {
         #[derive(serde::Serialize)]
         struct Order<'a> {
@@ -152,13 +167,14 @@ impl Administration {
     pub fn follow(&self, game: &str, token: &SignedToken) -> Result<Zeroizing<String>, Turned> {
         let path = format!("/manage/games/{}/watch", named(game)?);
         let response = self.post(&path, &super::Presented { token })?;
-        let ticket: Ticket = crate::http::decode_response(response)?;
+        let ticket: Ticket =
+            crate::http::decode_response(response).map_err(|_| Error::Unavailable)?;
         let plain =
             ticket.ticket.len() == 64 && ticket.ticket.bytes().all(|byte| byte.is_ascii_hexdigit());
         if plain {
             Ok(ticket.ticket)
         } else {
-            Err(Error::Rejected.into())
+            Err(Error::Unavailable.into())
         }
     }
 
@@ -176,7 +192,7 @@ impl Administration {
         path: &str,
         body: &impl serde::Serialize,
     ) -> Result<ureq::http::Response<ureq::Body>, Turned> {
-        let bytes = Zeroizing::new(serde_json::to_vec(body).map_err(|_| Error::Rejected)?);
+        let bytes = Zeroizing::new(serde_json::to_vec(body).map_err(|_| Error::Unavailable)?);
         let mut response = self
             .http
             .agent
@@ -185,10 +201,7 @@ impl Administration {
             .header("Authorization", self.header().as_str())
             .send(bytes.as_slice())
             .map_err(|_| Error::Unavailable)?;
-        let status = response.status().as_u16();
-        // `202`: the engine was told; it ends the game a moment later.
-        let refused = crate::http::status_error(status).filter(|_| status != 202);
-        if let Some(error) = refused {
+        if let Some(error) = refused(response.status().as_u16()) {
             let mut said = Vec::new();
             let body = response.body_mut().as_reader();
             let _ = body.take(super::MOST_SAID + 1).read_to_end(&mut said);
@@ -254,9 +267,9 @@ mod tests {
     fn a_games_id_never_leaves_its_place_in_an_address() {
         assert!(named("019f0000-0000-7000-8000-000000000001").is_ok());
         for id in ["", "../close", "a/b", "a?x=1", "a&game=b", "a b", "a%2f"] {
-            assert_eq!(named(id), Err(Error::Rejected), "{id}");
+            assert_eq!(named(id), Err(Error::Conflict), "{id}");
         }
-        assert_eq!(named(&"a".repeat(65)), Err(Error::Rejected));
+        assert_eq!(named(&"a".repeat(65)), Err(Error::Conflict));
         let metrics = |since, game| Reading::Metrics { since, game }.path();
         assert_eq!(
             metrics(Some(7), Some("g-1")).unwrap(),
@@ -320,5 +333,43 @@ mod tests {
         assert!(heard.starts_with("POST /manage/games/g-1/close "));
         assert!(heard.contains("Bearer admin-bearer"));
         assert!(heard.contains(r#"{"reason":"stuck","token":"aGVhZA.Ym9keQ.c2ln"}"#));
+    }
+
+    /// Whoever is told that their right is over loses the page: no other refusal
+    /// may say so.
+    #[test]
+    fn only_a_refused_session_says_that_the_right_is_over() {
+        let said = |status: &str| {
+            let head = format!("HTTP/1.1 {status} x");
+            let rest = "Content-Length: 2\r\nConnection: close\r\n\r\n{}";
+            &*format!("{head}\r\n{rest}").leak()
+        };
+        for (status, error) in [
+            ("401", Error::Rejected),
+            ("403", Error::TermsRequired),
+            ("404", Error::Conflict),
+            ("409", Error::Conflict),
+            ("429", Error::Busy),
+            ("400", Error::Unavailable),
+            ("413", Error::Unavailable),
+            ("502", Error::Unavailable),
+        ] {
+            let (open, served) = answering(vec![said(status), said(status)]);
+            let token = serde_json::from_str(r#""aGVhZA.Ym9keQ.c2ln""#).expect("a token");
+            let turned = open.end_game("g-1", "stuck", &token).unwrap_err();
+            assert_eq!(turned.error, error, "{status} to an order");
+            assert_eq!(open.read(Reading::Live), Err(error), "{status} to a read");
+            served.join().expect("the gateway");
+        }
+    }
+
+    #[test]
+    fn an_answer_beyond_all_bounds_is_none_and_ends_no_right() {
+        let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n", MOST + 1);
+        let body = "x".repeat(usize::try_from(MOST).unwrap() + 1);
+        let answer: &str = format!("{head}Connection: close\r\n\r\n{body}").leak();
+        let (open, served) = answering(vec![answer]);
+        assert_eq!(open.read(Reading::Live), Err(Error::Unavailable));
+        served.join().expect("the gateway");
     }
 }
