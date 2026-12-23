@@ -1,5 +1,5 @@
-<!-- version: 2026-12-09 -->
-<!-- updated: 2026-12-09 -->
+<!-- version: 2026-12-23 -->
+<!-- updated: 2026-12-23 -->
 
 # Nutzungsbedingungen dieses Gateways
 
@@ -122,7 +122,10 @@ Baylee-Konto meldest du dich an; das Gateway erhält dabei deine Konto-ID
 und deinen Anzeigenamen, nicht dein Passwort. Um das Gateway zu betreiben
 und zu moderieren, sehen der Betreiber und seine Administratoren, wer
 gerade spielt, an welchem Tisch und mit wem, und die letzten Partien eines
-Kontos.
+Kontos. Administratoren können einer laufenden Partie folgen, auch wenn der
+Gastgeber keine Zuschauer erlaubt, und der Tisch erfährt davon nichts. Auch
+sie sehen nur, was ein Zuschauer sieht: den offenen Tisch, keine Hand,
+nichts Verdecktes und keinen Chat.
 
 ## 10. Änderungen
 
