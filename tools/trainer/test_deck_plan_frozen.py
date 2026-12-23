@@ -368,10 +368,15 @@ class FrozenDeckPlanTests(unittest.TestCase):
         grad, signal = torch.autograd.grad(loss, (layer.weight, projected[0]))
         self.assertTrue(torch.isfinite(grad).all().item())
         self.assertGreater(grad[:, -1].abs().max().item(), 0)
-        if case != "alone":
-            self.assertGreater(grad[:, mechanical].abs().max().item(), 0)
-        else:
+        # The static deck score has no mechanical link for the mana cases.
+        # Their cast-time evidence lives on candidates, not entity rows.
+        if case.startswith(("lizards", "mana_willow")):
+            self.assertEqual(features[known][:, mechanical].count_nonzero().item(), 0)
+            self.assertEqual(grad[:, mechanical].count_nonzero().item(), 0)
+        elif case == "alone":
             self.assertEqual(grad[:, :-1].count_nonzero().item(), 0)
+        else:
+            self.assertGreater(grad[:, mechanical].abs().max().item(), 0)
 
         if case == "mixed":
             # Keep the board, spell mask, menu and target fixed. At zero
