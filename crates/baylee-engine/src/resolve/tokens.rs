@@ -1113,6 +1113,23 @@ impl ProspectiveToken {
         }
     }
 
+    /// What these tokens are, for the player who is asked about them.
+    fn kind(&self) -> super::token_offer::OfferedToken {
+        use super::token_offer::OfferedToken;
+        match self {
+            Self::Copy { base, .. } if base.name == crate::state::NAMELESS => OfferedToken::Unnamed,
+            Self::Def { token, .. }
+            | Self::Copy {
+                token: Some(token), ..
+            } => OfferedToken::Def(token),
+            Self::Copy {
+                face: Some((card, face)),
+                ..
+            } => OfferedToken::Card(*card, *face),
+            Self::Copy { .. } => OfferedToken::Unnamed,
+        }
+    }
+
     /// Whether these are the same tokens as `other`'s, however many.
     fn is_like(&self, other: &Self) -> bool {
         match (self, other) {

@@ -9,7 +9,7 @@
 //! two come to the same tokens the offer is made once. Where they do not it is
 //! made before the others, and after a no once more behind them.
 
-use super::super::token_offer::{self, Answer};
+use super::super::token_offer::{self, Answer, OfferedToken, OfferedTokens, TokenOfferOrder};
 use super::{Applied, ProspectiveToken, TokenEntry, apply_rules, token_rule_controller_matches};
 use crate::state::GameState;
 use baylee_cards_dsl::{ReplacementRule, TokensInstead};
@@ -39,9 +39,10 @@ pub(super) fn apply(
             if batch.iter().all(|item| item.count() == 0) {
                 continue;
             }
-            let again = !put_off.contains(&offer.key)
-                && order_matters(state, controller, offer, batch, applied);
-            let answer = token_offer::answer(state, controller, offer.key.0, offer.instead);
+            let asked_before = put_off.contains(&offer.key);
+            let tokens = outcome(state, controller, offer, batch, applied, asked_before);
+            let again = tokens.order == TokenOfferOrder::Before;
+            let answer = token_offer::answer(state, controller, offer.key.0, offer.instead, tokens);
             if answer != Answer::No {
                 let original = copied(state, offer, answer);
                 *batch = replaced(state, offer.instead, original, batch);
@@ -111,15 +112,16 @@ fn copied(state: &GameState, offer: Offer, answer: Answer) -> Option<ObjectId> {
     }
 }
 
-/// Whether taking the offer before the other replacements comes to other
-/// tokens than taking it after them.
-fn order_matters(
+/// What a no and a yes to the offer come to, and whether taking it before the
+/// other replacements comes to other tokens than taking it after them.
+fn outcome(
     state: &mut GameState,
     controller: PlayerId,
     offer: Offer,
     batch: &[ProspectiveToken],
     applied: &Applied,
-) -> bool {
+    asked_before: bool,
+) -> OfferedTokens {
     // Any permanent stands for the one that would be chosen.
     let original = match offer.instead {
         TokensInstead::Token(_) => None,
@@ -130,24 +132,63 @@ fn order_matters(
                 .copied()
         }
     };
-    let mut trial = |first: bool| {
-        let mut applied = applied.trial();
-        applied.rules.push(offer.key);
-        let mut batch = batch.to_vec();
-        if first {
-            batch = replaced(state, offer.instead, original, &batch);
+    let mut rest = applied.trial();
+    rest.rules.push(offer.key);
+    let taken = replaced(state, offer.instead, original, batch);
+    let chosen = matches!(offer.instead, TokensInstead::CopiesOfChosen(_))
+        .then(|| taken.first().map(ProspectiveToken::kind))
+        .flatten();
+    let first = with_the_others(state, controller, taken, &rest).map(|(batch, _)| batch);
+    let declined = with_the_others(state, controller, batch.to_vec(), &rest);
+    let order = if asked_before {
+        TokenOfferOrder::After
+    } else {
+        let after = declined.as_ref().and_then(|(batch, applied)| {
+            let taken = replaced(state, offer.instead, original, batch);
+            with_the_others(state, controller, taken, applied)
+        });
+        match (&first, &after) {
+            (Some(first), Some((after, _))) if same(first, after) => TokenOfferOrder::Only,
+            _ => TokenOfferOrder::Before,
         }
-        apply_rules(state, controller, &mut batch, &mut applied)?;
-        if !first {
-            batch = replaced(state, offer.instead, original, &batch);
-            apply_rules(state, controller, &mut batch, &mut applied)?;
-        }
-        Some(batch)
     };
-    match (trial(true), trial(false)) {
-        (Some(before), Some(after)) => !same(&before, &after),
-        _ => true,
+    let mut accepted = kinds(&first.unwrap_or_default());
+    for (kind, _) in &mut accepted {
+        if Some(*kind) == chosen {
+            *kind = OfferedToken::Chosen;
+        }
     }
+    OfferedTokens {
+        declined: declined.map_or_else(Vec::new, |(batch, _)| kinds(&batch)),
+        accepted,
+        order,
+    }
+}
+
+/// `batch` after the replacements that ask nothing, and which have been
+/// applied by then. `None` when it is more tokens than the game can hold.
+fn with_the_others(
+    state: &mut GameState,
+    controller: PlayerId,
+    mut batch: Vec<ProspectiveToken>,
+    applied: &Applied,
+) -> Option<(Vec<ProspectiveToken>, Applied)> {
+    let mut applied = applied.clone();
+    apply_rules(state, controller, &mut batch, &mut applied)?;
+    Some((batch, applied))
+}
+
+/// The kinds of token in `batch`, each once, in the order they come.
+fn kinds(batch: &[ProspectiveToken]) -> Vec<(OfferedToken, u32)> {
+    let mut kinds: Vec<(OfferedToken, u32)> = Vec::new();
+    for item in batch.iter().filter(|item| item.count() > 0) {
+        let kind = item.kind();
+        match kinds.iter_mut().find(|(known, _)| *known == kind) {
+            Some((_, count)) => *count = count.saturating_add(item.count()),
+            None => kinds.push((kind, item.count())),
+        }
+    }
+    kinds
 }
 
 /// Whether two batches are the same tokens, in whatever order they are listed.

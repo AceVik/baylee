@@ -7,6 +7,7 @@ use baylee_cards_pool as _;
 use baylee_core::wire;
 use baylee_engine::{
     choice::{Pending, PlayerAction},
+    engine::DecisionNote,
     win::Victor,
 };
 use baylee_protocol::v1::{self, Envelope, envelope::Msg};
@@ -167,7 +168,7 @@ fn answer(
         return Ok(PlayerAction::Concede);
     }
     let note = (!q.context.is_empty())
-        .then(|| wire::decode(&q.context))
+        .then(|| DecisionNote::from_wire(&q.context).context("a note that does not read"))
         .transpose()?;
     Ok(answer_as_seated(
         player,

@@ -1680,6 +1680,16 @@ not yet asked about it (CR 614.5) and draws it when none is left. The skip
 is offered with an empty library too (CR 614.11), and nobody draws for a
 player who has left (CR 800.4a: what they own has left with them).
 
+#### Tokens that wait to be offered (CR 614.1a)
+`GameState::owed_tokens` is the same queue for tokens that no instruction
+creates (the rider of an exiled creature, a draw replaced by a token) while a
+permanent makes the offer of `ReplacementRule::MayCreateTokensInstead`
+(`resolve/token_offer.rs`): `create_or_owe` puts them there, and `settle_owed`
+creates them in order with the offer, from a resolution before its next
+instruction (`AwaitingOp::TokenOffer`) and from the machine with
+`PlanKind::OwedTokens`. Hashed when it is not empty; what is owed to a player
+who has left is dropped.
+
 #### Every replacement of a draw (K12: dredge, Chains, Lamp)
 The same queue carries every replacement of a draw, card by card:
 Island Sanctuary's skip, dredge from the drawing player's graveyard

@@ -7518,7 +7518,15 @@ ability has run (`done`), the cast route (`cast_mode`, `alternative_cost`,
 `cost`), the X (`x`, `life_x`, `x_targets`), the second instance of
 "target" and what the first chose (`second_instance`, `first_targets`),
 and whether the question is what a clone enters as a copy of (`copying`,
-`copy_mods`). A seat that answers as the house does rebuilds the context
+`copy_mods`). An offer of other tokens than those about to be created
+(`YesNoPrompt::MayDo`, or `TargetPrompt::CopyOf` where the original is chosen)
+has `tokens_instead`: everything that is created after a no (`declined`) and
+after a yes (`accepted`), what the other replacements of the same tokens add
+included, and whether the offer stands alone, `Before` those (a no brings it
+once more behind them) or `After` them. A kind of token is a registry number as
+in `PublicObject::token`, a card face it is a copy of, the permanent chosen with
+the question, or unnamed; each stands once with its count, first what the offer
+is about. A seat that answers as the house does rebuilds the context
 from the card registry (`baylee_ai::noted`), so `baylee-seat --mind house`
 and its house fallback answer from the context the table's own house reads
 (`docs/house-ai.md` §"The seated house").
@@ -7539,7 +7547,8 @@ It tells the seat nothing its view does not:
   source: in a zone its view shows, read as the player entitled to look
   (its own hand, a controlled player's hand, the public zones), and not
   face down to it (`view::may_name`). And only where the seat is shown every
-  card the note points into (`view::card_shown`): a granted ability's text
+  card the note points into (`view::card_shown`; a card in `tokens_instead` it
+  is not shown reads as unnamed): a granted ability's text
   is printed on its grantor, a copy's modifications on the copy's card, so
   a grantor in an opponent's hand is never named through the ability it
   granted. Otherwise the note keeps the route, the X and the targets the
@@ -7547,9 +7556,13 @@ It tells the seat nothing its view does not:
   (`DecisionNote::without_identity`). The targeting context of the view
   (`targeting`) follows the same two rules.
 - **What a reader accepts.** A note that does not read is no note; the
-  question stands as before. `first_targets` reads at most
-  `DecisionNote::MAX_FIRST_TARGETS` (64) and a frame that names more does
-  not read; the house reads an X or a target count past `u16::MAX` as that,
+  question stands as before. `tokens_instead` is the last field, and an engine
+  from before it (the frozen version-113 workers among them) ends its note ahead
+  of it: `DecisionNote::from_wire` reads both, and every reader goes through it.
+  `first_targets` reads at most `DecisionNote::MAX_FIRST_TARGETS` (64) and a
+  list of tokens at most `TokensInsteadNote::MAX_KINDS` (16, past which the
+  writer puts the rest together as one unnamed kind); a frame that names more
+  does not read; the house reads an X or a target count past `u16::MAX` as that,
   and an index past its list, a card or token the registry does not hold or
   a card with no face as nothing (`baylee_ai::noted::Noted`).
 

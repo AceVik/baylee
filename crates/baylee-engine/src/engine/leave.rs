@@ -78,7 +78,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if matches!(self.pending_plan, Some(PlanKind::OwedTokens)) {
             self.pending_plan = None;
             self.awaiting_answer = false;
-            resolve::token_offer::asked_player_left(&mut self.state);
+            resolve::token_offer::drop_waiting(&mut self.state);
             self.run_until_choice();
             return;
         }
@@ -508,6 +508,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// resolution there: nobody else can make it for them.
     fn decline_for_the_departed(&mut self, mut res: Resolution) {
         let state = &mut self.state;
+        if let Some(flow) = resolve::token_offer::resume_without(state, &mut res) {
+            self.go_on_with(res, flow);
+            return;
+        }
         let flow = match (&self.pending, &res.awaiting) {
             (_, Some(AwaitingOp::RegenerationChoice)) => {
                 res.awaiting = None;

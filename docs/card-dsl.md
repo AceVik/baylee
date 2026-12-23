@@ -6972,6 +6972,10 @@ Sentences the reader learned with those cards (19.12.2026), each general and non
   effect that creates tokens is named there; what it asked before is answered
   again from what the player said. The questions are `YesNoPrompt::MayDo`
   naming the replacing ability, and `TargetPrompt::CopyOf` with nothing or one.
+  What a no and a yes come to, and where the offer stands among the other
+  replacements, is `DecisionContext::tokens_instead` (`docs/protocol.md` §"What
+  a question is about"). An answer counts for the offer it was given to: who
+  leaves instead of answering has answered nobody else's.
 - Tokens another replacement creates (a creature that dies is exiled and a
   Zombie created, a draw step's draw is replaced by a Bear) are owed
   (`token_offer::create_or_owe`) and created, with the offer, before anything

@@ -19,7 +19,8 @@ use crate::copiable_abilities::AbilityProvenance;
 use crate::state::GameState;
 use baylee_cards_dsl::parts::{Part, Parts};
 use baylee_cards_dsl::{AbilityDef, Amount, Effect, ReplacementRule, TokenDef, TokensInstead};
-use baylee_core::ids::{ObjectId, PlayerId};
+use baylee_core::ids::{CardIndex, ObjectId, PlayerId};
+use serde::{Deserialize, Serialize};
 
 /// What the player said to one offer.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -32,6 +33,45 @@ pub(crate) enum Answer {
     CopyOf(ObjectId),
 }
 
+/// A kind of token an offer is about.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum OfferedToken {
+    /// A token of this definition, or a copy of one.
+    Def(&'static TokenDef),
+    /// A copy of this face of a card.
+    Card(CardIndex, u8),
+    /// A copy of the permanent the player chooses with the question.
+    Chosen,
+    /// A copy of something without a name, as of a face-down permanent (CR
+    /// 708.2a, 707.2).
+    Unnamed,
+}
+
+/// Where an offer stands among the other replacements of the same tokens
+/// (CR 616.1e).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
+pub enum TokenOfferOrder {
+    /// No other replacement makes a difference: it is made once.
+    Only,
+    /// Before the others. After a no it is made again behind them.
+    Before,
+    /// Behind the others, after a no before them.
+    After,
+}
+
+/// What an offer comes to: every token that is created after a no and after a
+/// yes, the other replacements included. Each kind once, those the offer is
+/// about first.
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
+pub struct OfferedTokens {
+    /// After a no, and a no to every other offer.
+    pub declined: Vec<(OfferedToken, u32)>,
+    /// After a yes.
+    pub accepted: Vec<(OfferedToken, u32)>,
+    /// Where the offer stands.
+    pub order: TokenOfferOrder,
+}
+
 /// The question an instruction has run into.
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
 struct Asked {
@@ -39,13 +79,22 @@ struct Asked {
     source: ObjectId,
     /// The permanents one of which would be copied; empty for a yes or no.
     copyable: Vec<ObjectId>,
+    tokens: OfferedTokens,
+}
+
+/// An answer and whose offer to whom it is about.
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
+struct Answered {
+    player: PlayerId,
+    source: ObjectId,
+    answer: Answer,
 }
 
 /// The offers of the instruction being carried out.
 #[derive(Clone, PartialEq, Eq, Hash, Debug, Default)]
 pub struct TokenOffer {
     /// The answers so far, in the order the instruction meets the offers.
-    answers: Vec<Answer>,
+    answers: Vec<Answered>,
     /// How many of them this run has used.
     used: usize,
     asked: Option<Asked>,
@@ -125,21 +174,27 @@ pub(crate) fn settle_owed(state: &mut GameState) -> Option<Pending> {
             return Some(question);
         }
     }
+    drop_waiting(state);
     None
 }
 
-/// The answer to the question of [`settle_owed`]; it has to be called again.
+/// The answer to the question that waits; what met the offer runs again.
 pub(crate) fn answered(state: &mut GameState, answer: Answer) {
-    state
-        .token_offer
-        .get_or_insert_default()
-        .answers
-        .push(answer);
+    if let Some(offer) = &mut state.token_offer
+        && let Some(Asked { player, source, .. }) = offer.asked.take()
+    {
+        offer.answers.push(Answered {
+            player,
+            source,
+            answer,
+        });
+    }
 }
 
-/// Forgets the question of [`settle_owed`], whose player has left the game.
-pub(crate) fn asked_player_left(state: &mut GameState) {
-    state.token_offer = None;
+/// Forgets the question that waits and the answers before it: its player has
+/// left the game, or what asked it is gone.
+pub(crate) fn drop_waiting(state: &mut GameState) {
+    state.token_offer.take_if(|offer| !offer.running);
 }
 
 /// Begins a run of an instruction, with the answers given before it. Returns
@@ -216,6 +271,7 @@ pub(super) fn carry_out(
 ) -> Option<Pending> {
     // A mana ability asks nothing it does not print.
     if res.mana_ability || !may_come(state) {
+        drop_waiting(state);
         return instruction(state, res, op);
     }
     if !creates_a_token(&op) {
@@ -261,16 +317,29 @@ fn ability(state: &GameState, source: ObjectId) -> Option<AbilityProvenance> {
     Some(list.entry(index)?.provenance)
 }
 
-/// The player an offer has been made to, the permanent that makes it and where
-/// it says so, if they choose what is copied or if the tokens are owed: no
-/// ability resolves then that would explain the question.
-pub(crate) fn asking(state: &GameState) -> Option<(PlayerId, ObjectId, Option<AbilityProvenance>)> {
+/// An offer that waits for its answer.
+pub(crate) struct Waiting<'a> {
+    pub(crate) player: PlayerId,
+    /// The permanent that makes it, and where it says so.
+    pub(crate) source: ObjectId,
+    pub(crate) provenance: Option<AbilityProvenance>,
+    /// Whether the player chooses what is copied.
+    pub(crate) chooses: bool,
+    pub(crate) tokens: &'a OfferedTokens,
+}
+
+/// The offer that waits for its answer. The permanent that makes it explains
+/// the question, not what creates the tokens.
+pub(crate) fn asking(state: &GameState) -> Option<Waiting<'_>> {
     let offer = state.token_offer.as_ref().filter(|offer| !offer.running)?;
-    let asked = offer
-        .asked
-        .as_ref()
-        .filter(|asked| !asked.copyable.is_empty() || !state.owed_tokens.is_empty())?;
-    Some((asked.player, asked.source, ability(state, asked.source)))
+    let asked = offer.asked.as_ref()?;
+    Some(Waiting {
+        player: asked.player,
+        source: asked.source,
+        provenance: ability(state, asked.source),
+        chooses: !asked.copyable.is_empty(),
+        tokens: &asked.tokens,
+    })
 }
 
 /// An answer an instruction was given before it met the offer, to be given
@@ -314,12 +383,26 @@ pub(super) fn after_answer(
 
 /// The answer; the instruction runs again from where it was taken back to.
 pub(super) fn resume(state: &mut GameState, res: &mut Resolution, answer: Answer) -> Option<Flow> {
+    go_on(state, res, |state| answered(state, answer))
+}
+
+/// Goes on without an answer: who was asked has left the game. Their no would
+/// be taken for that of the next player who is asked.
+pub(crate) fn resume_without(state: &mut GameState, res: &mut Resolution) -> Option<Flow> {
+    go_on(state, res, drop_waiting)
+}
+
+fn go_on(
+    state: &mut GameState,
+    res: &mut Resolution,
+    settle: impl FnOnce(&mut GameState),
+) -> Option<Flow> {
     let Some(AwaitingOp::TokenOffer(rest)) = &mut res.awaiting else {
         return None;
     };
     let rest = rest.take();
     res.awaiting = None;
-    answered(state, answer);
+    settle(state);
     let Some((awaiting, given)) = rest.map(|rest| *rest) else {
         return Some(super::run(state, res));
     };
@@ -330,14 +413,6 @@ pub(super) fn resume(state: &mut GameState, res: &mut Resolution, answer: Answer
         Given::Objects(chosen) => super::resume(state, res, &chosen),
         Given::Player(player) => super::resume_chosen_player(state, res, player),
     })
-}
-
-/// The tokens that are owed to a question asked now, as what creates them.
-pub(crate) fn owed(state: &GameState) -> &[Effect] {
-    state
-        .owed_tokens
-        .front()
-        .map_or(&[], |owed| owed.create.as_slice())
 }
 
 /// The permanents `player` may choose one of to be copied by the offer of
@@ -366,6 +441,7 @@ pub(super) fn answer(
     player: PlayerId,
     source: ObjectId,
     instead: TokensInstead,
+    tokens: OfferedTokens,
 ) -> Answer {
     let copyable = match instead {
         TokensInstead::CopiesOfChosen(filter) => {
@@ -380,14 +456,19 @@ pub(super) fn answer(
     let Some(offer) = state.token_offer.as_mut().filter(|offer| offer.running) else {
         return Answer::No;
     };
-    if let Some(answer) = offer.answers.get(offer.used) {
-        offer.used += 1;
-        return *answer;
+    while let Some(given) = offer.answers.get(offer.used) {
+        if (given.player, given.source) == (player, source) {
+            offer.used += 1;
+            return given.answer;
+        }
+        // Of an offer that is not made any more: who was asked has left.
+        offer.answers.remove(offer.used);
     }
     offer.asked.get_or_insert(Asked {
         player,
         source,
         copyable,
+        tokens,
     });
     Answer::No
 }

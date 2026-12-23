@@ -3,9 +3,19 @@
 use super::*;
 use baylee_card_testkit::card_tests::legends_kit as lk;
 use baylee_core::generated::index;
+use baylee_engine::engine::{NotedToken, TokenOfferOrder};
 
 fn flitwing() -> CardIndex {
     card_index("e8a9dddd-4527-46cd-8b7e-4f83c5b51e48")
+}
+
+/// The registry's names of what a note lists.
+fn names(tokens: &[(NotedToken, u32)]) -> Vec<(&'static str, u32)> {
+    let name = |kind| match kind {
+        NotedToken::Token(id) => baylee_cards::tokens::by_token_id(id).map_or("?", |t| t.name),
+        NotedToken::Card(..) | NotedToken::Chosen | NotedToken::Unnamed => "?",
+    };
+    tokens.iter().map(|&(kind, n)| (name(kind), n)).collect()
 }
 
 fn alarm(e: &mut Engine<RegistryLookup>, seat: PlayerId) {
@@ -31,6 +41,13 @@ fn flitwing_turns_two_soldiers_into_two_clues_if_you_like() {
 
     alarm(&mut e, lk::P0);
     assert_eq!(lk::token_names(&e, lk::P0), Vec::<String>::new());
+    let note = e.decision_note_for(lk::P0).expect("asked");
+    assert_eq!(note.source, Some(flitwing_id));
+    assert_eq!(note.printed, Some((flitwing(), 0)));
+    let offer = note.tokens_instead.expect("what it comes to");
+    assert_eq!(names(&offer.declined), [("Soldier", 2)]);
+    assert_eq!(names(&offer.accepted), [("Clue", 2)]);
+    assert_eq!(offer.order, TokenOfferOrder::Only);
     lk::may(&mut e, lk::P0, true);
     assert_eq!(lk::token_names(&e, lk::P0), ["Clue"; 2]);
 

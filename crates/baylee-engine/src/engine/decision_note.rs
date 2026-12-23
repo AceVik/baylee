@@ -14,8 +14,9 @@
 
 use super::{DecisionContext, Engine};
 use crate::choice::CastModeKind;
+use crate::resolve::token_offer::{OfferedToken, OfferedTokens, TokenOfferOrder};
 use crate::state::CardLookup;
-use baylee_cards_dsl::AbilityDef;
+use baylee_cards_dsl::{AbilityDef, TokenDef};
 use baylee_core::ids::{CardIndex, ObjectId, PlayerId};
 use baylee_core::mana::ManaCost;
 use serde::{Deserialize, Serialize};
@@ -90,9 +91,111 @@ pub struct DecisionNote {
     /// copy ability's place in that face's list.
     #[serde(default, skip_serializing_if = "baylee_core::wire::left_out")]
     pub copy_mods: Option<(CardIndex, u8, u32)>,
+    /// What an offer of other tokens than those about to be created comes to.
+    /// The last field: an engine from before it writes a note without it
+    /// ([`DecisionNote::from_wire`]).
+    #[serde(default, skip_serializing_if = "baylee_core::wire::left_out")]
+    pub tokens_instead: Option<TokensInsteadNote>,
+}
+
+/// What a no and a yes to an offer of other tokens come to, the other
+/// replacements of the same tokens included, and where the offer stands among
+/// those (CR 614.5, 616.1e).
+///
+/// Each kind of token once, with its count: first those the offer is about,
+/// then what the others add. Past [`Self::MAX_KINDS`] kinds the last entry is
+/// [`NotedToken::Unnamed`] with the count of all the rest.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TokensInsteadNote {
+    /// What is created after a no.
+    #[serde(deserialize_with = "at_most_max_kinds")]
+    pub declined: Vec<(NotedToken, u32)>,
+    /// What is created after a yes.
+    #[serde(deserialize_with = "at_most_max_kinds")]
+    pub accepted: Vec<(NotedToken, u32)>,
+    /// Where the offer stands among the other replacements.
+    pub order: TokenOfferOrder,
+}
+
+/// A kind of token as a note names it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum NotedToken {
+    /// A registry token, in the numbering of `PublicObject::token`.
+    Token(u16),
+    /// A copy of this face of a card.
+    Card(CardIndex, u8),
+    /// A copy of the permanent the seat chooses with this question.
+    Chosen,
+    /// One the registry has no name for or the seat may not be told, or
+    /// several kinds together.
+    Unnamed,
+}
+
+impl TokensInsteadNote {
+    /// The most kinds a list names.
+    pub const MAX_KINDS: usize = 16;
+
+    fn of(tokens: &OfferedTokens, token_id: impl Fn(&TokenDef) -> Option<u16>) -> Self {
+        let list = |kinds: &[(OfferedToken, u32)]| {
+            let mut noted: Vec<(NotedToken, u32)> = kinds
+                .iter()
+                .map(|&(kind, count)| {
+                    let kind = match kind {
+                        OfferedToken::Def(token) => {
+                            token_id(token).map_or(NotedToken::Unnamed, NotedToken::Token)
+                        }
+                        OfferedToken::Card(card, face) => NotedToken::Card(card, face),
+                        OfferedToken::Chosen => NotedToken::Chosen,
+                        OfferedToken::Unnamed => NotedToken::Unnamed,
+                    };
+                    (kind, count)
+                })
+                .collect();
+            if noted.len() > Self::MAX_KINDS {
+                let rest = noted.split_off(Self::MAX_KINDS - 1);
+                let rest = rest
+                    .iter()
+                    .fold(0, |sum: u32, (_, n)| sum.saturating_add(*n));
+                noted.push((NotedToken::Unnamed, rest));
+            }
+            noted
+        };
+        Self {
+            declined: list(&tokens.declined),
+            accepted: list(&tokens.accepted),
+            order: tokens.order,
+        }
+    }
+
+    /// The note with every card `shown` says no to left unnamed.
+    #[must_use]
+    pub fn naming_only(mut self, shown: impl Fn(CardIndex) -> bool) -> Self {
+        for (kind, _) in self.declined.iter_mut().chain(&mut self.accepted) {
+            if matches!(kind, NotedToken::Card(card, _) if !shown(*card)) {
+                *kind = NotedToken::Unnamed;
+            }
+        }
+        self
+    }
 }
 
 impl DecisionNote {
+    /// The note in a question's bytes (`ChoiceRequest.context`), `None` where
+    /// they are none. The frozen engines (view version 113) and every engine
+    /// before `tokens_instead` end their notes ahead of that field, which is
+    /// then absent: what is missing is the one byte that says so.
+    #[must_use]
+    pub fn from_wire(bytes: &[u8]) -> Option<Self> {
+        if bytes.is_empty() {
+            return None;
+        }
+        baylee_core::wire::decode(bytes).ok().or_else(|| {
+            baylee_core::wire::decode(&[bytes, &[0]].concat())
+                .ok()
+                .filter(|note: &Self| note.tokens_instead.is_none())
+        })
+    }
+
     /// The most first-instance targets a note names. A second "target" is
     /// asked of spells and abilities whose first names one or two; the bound
     /// is what a reader allocates for a note at most, whatever a frame
@@ -119,6 +222,7 @@ impl DecisionNote {
             whole_spell: false,
             done: None,
             copy_mods: None,
+            tokens_instead: None,
             ..self
         }
     }
@@ -168,7 +272,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             .copying
             .zip(context.source)
             .and_then(|(mods, source)| self.copy_mods_origin(source, mods));
-        Some(note_of(&context, done, copy_mods))
+        let mut note = note_of(&context, done, copy_mods);
+        note.tokens_instead = context
+            .tokens_instead
+            .map(|tokens| TokensInsteadNote::of(tokens, |token| self.lookup.token_id(token)));
+        Some(note)
     }
 
     /// The card, face and ability that print `mods` for `source`, where
@@ -226,42 +334,52 @@ fn note_of(
             .collect(),
         copying: context.copying.is_some(),
         copy_mods,
+        tokens_instead: None,
     }
 }
 
-/// Reads `first_targets` one by one and refuses the note at the first past
-/// [`DecisionNote::MAX_FIRST_TARGETS`], so a frame that claims more costs
-/// the reader no more than the bound.
+/// Reads `first_targets`, at most [`DecisionNote::MAX_FIRST_TARGETS`].
 fn at_most_max_first_targets<'de, D: serde::Deserializer<'de>>(
     reader: D,
 ) -> Result<Vec<ObjectId>, D::Error> {
-    struct AtMost;
-    impl<'de> serde::de::Visitor<'de> for AtMost {
-        type Value = Vec<ObjectId>;
+    at_most::<_, _, { DecisionNote::MAX_FIRST_TARGETS }>(reader)
+}
+
+/// Reads a list of token kinds, at most [`TokensInsteadNote::MAX_KINDS`].
+fn at_most_max_kinds<'de, D: serde::Deserializer<'de>>(
+    reader: D,
+) -> Result<Vec<(NotedToken, u32)>, D::Error> {
+    at_most::<_, _, { TokensInsteadNote::MAX_KINDS }>(reader)
+}
+
+/// Reads a list one by one and refuses the note at the first entry past
+/// `MAX`, so a frame that claims more costs the reader no more than the bound.
+fn at_most<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>, const MAX: usize>(
+    reader: D,
+) -> Result<Vec<T>, D::Error> {
+    struct AtMost<T, const MAX: usize>(std::marker::PhantomData<T>);
+    impl<'de, T: Deserialize<'de>, const MAX: usize> serde::de::Visitor<'de> for AtMost<T, MAX> {
+        type Value = Vec<T>;
 
         fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-            write!(f, "at most {} objects", DecisionNote::MAX_FIRST_TARGETS)
+            write!(f, "at most {MAX} entries")
         }
 
         fn visit_seq<A: serde::de::SeqAccess<'de>>(
             self,
             mut seq: A,
         ) -> Result<Self::Value, A::Error> {
-            let mut targets = Vec::with_capacity(
-                seq.size_hint()
-                    .unwrap_or(0)
-                    .min(DecisionNote::MAX_FIRST_TARGETS),
-            );
-            while let Some(target) = seq.next_element()? {
-                if targets.len() == DecisionNote::MAX_FIRST_TARGETS {
-                    return Err(serde::de::Error::invalid_length(targets.len() + 1, &self));
+            let mut entries = Vec::with_capacity(seq.size_hint().unwrap_or(0).min(MAX));
+            while let Some(entry) = seq.next_element()? {
+                if entries.len() == MAX {
+                    return Err(serde::de::Error::invalid_length(entries.len() + 1, &self));
                 }
-                targets.push(target);
+                entries.push(entry);
             }
-            Ok(targets)
+            Ok(entries)
         }
     }
-    reader.deserialize_seq(AtMost)
+    reader.deserialize_seq(AtMost::<T, MAX>(std::marker::PhantomData))
 }
 
 #[cfg(test)]
@@ -322,5 +440,81 @@ mod tests {
         let json = serde_json::to_string(&naming(DecisionNote::MAX_FIRST_TARGETS + 1))
             .expect("a note writes as JSON");
         assert!(serde_json::from_str::<DecisionNote>(&json).is_err());
+    }
+
+    fn soldiers(count: u32) -> Vec<(NotedToken, u32)> {
+        vec![(NotedToken::Token(3), count)]
+    }
+
+    /// The frozen engines and every one before `tokens_instead` end their
+    /// notes where that field would begin.
+    #[test]
+    fn a_note_from_before_the_token_offer_reads_without_one() {
+        let note = DecisionNote {
+            source: Some(ObjectId::new(7, 1)),
+            copy_mods: Some((CardIndex::new(47), 0, 1)),
+            ..DecisionNote::default()
+        };
+        let bytes = baylee_core::wire::encode(&note);
+        assert_eq!(DecisionNote::from_wire(&bytes), Some(note.clone()));
+        let (last, before) = bytes.split_last().expect("a note");
+        assert_eq!(*last, 0, "no offer is one byte");
+        assert_eq!(DecisionNote::from_wire(before), Some(note.clone()));
+        assert_eq!(DecisionNote::from_wire(&before[..before.len() - 1]), None);
+        assert_eq!(DecisionNote::from_wire(&[]), None);
+        assert_eq!(DecisionNote::from_wire(&[&bytes[..], &[0]].concat()), None);
+
+        let offered = DecisionNote {
+            tokens_instead: Some(TokensInsteadNote {
+                declined: soldiers(2),
+                accepted: vec![(NotedToken::Card(CardIndex::new(47), 1), 2)],
+                order: TokenOfferOrder::Before,
+            }),
+            ..note
+        };
+        let bytes = baylee_core::wire::encode(&offered);
+        assert_eq!(DecisionNote::from_wire(&bytes), Some(offered));
+        for short in 1..bytes.len() {
+            let read = DecisionNote::from_wire(&bytes[..short]);
+            assert!(read.is_none_or(|note| note.tokens_instead.is_none()));
+        }
+    }
+
+    /// More kinds than a list names are one entry with their sum, and a frame
+    /// that names more is no note.
+    #[test]
+    fn the_kinds_past_the_bound_are_counted_together() {
+        let kinds = |n: u32| -> Vec<(OfferedToken, u32)> {
+            (0..n)
+                .map(|card| (OfferedToken::Card(CardIndex::new(card), 0), card + 1))
+                .collect()
+        };
+        let noted = |n: u32| {
+            let tokens = OfferedTokens {
+                declined: kinds(n),
+                accepted: kinds(1),
+                order: TokenOfferOrder::Only,
+            };
+            TokensInsteadNote::of(&tokens, |_| None).declined
+        };
+        assert_eq!(
+            noted(16).last(),
+            Some(&(NotedToken::Card(CardIndex::new(15), 0), 16))
+        );
+        assert_eq!(noted(18).len(), TokensInsteadNote::MAX_KINDS);
+        assert_eq!(noted(18).last(), Some(&(NotedToken::Unnamed, 16 + 17 + 18)));
+
+        let over = DecisionNote {
+            tokens_instead: Some(TokensInsteadNote {
+                declined: soldiers(1).repeat(TokensInsteadNote::MAX_KINDS + 1),
+                accepted: soldiers(1),
+                order: TokenOfferOrder::Only,
+            }),
+            ..DecisionNote::default()
+        };
+        assert_eq!(
+            DecisionNote::from_wire(&baylee_core::wire::encode(&over)),
+            None
+        );
     }
 }

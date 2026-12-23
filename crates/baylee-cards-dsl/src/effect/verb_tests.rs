@@ -1696,20 +1696,33 @@ fn face_down_and_face_up_pile_branches_are_visited() {
     assert!(drew && gained);
 }
 
-/// An effect with a token in its definition or its name creates one, or stands
-/// here with the reason why it does not.
+/// An effect that speaks of tokens, in its name, its fields or its description,
+/// creates one or stands here with the reason why it does not.
 #[test]
 fn every_effect_with_a_token_says_whether_it_creates_one() {
     const CREATES_NONE: &[&str] = &[
         // About tokens that are there already.
         "AddCounterCreatedTokens",
         "AtNextEndStepForCreatedTokens",
+        "ExileIfDiesThisTurn",
         "MayExileTokensCreatedWithThisForCounters",
+        "PutAllCountersFromIntoFound",
+        "TransformSource",
         "WhenCreatedTokenLeavesBattlefield",
         "WhenSourceLeavesBattlefieldForCreatedTokens",
         // The card two others become; a token's definition holds its values.
         "MeldPair",
         "MeldWithNamed",
+        // A copy of a permanent spell becomes a token, and none is created
+        // (CR 707.10f).
+        "Demonstrate",
+        // What it holds is asked for itself.
+        "AsPlayer",
+        // Tokens are what it is not about.
+        "Airbend",
+        "Conjure",
+        "ExileSourceAndSacrificed",
+        "SacrificeAmountOrLose",
     ];
     let declared = include_str!("mod.rs");
     let declared = declared
@@ -1721,25 +1734,42 @@ fn every_effect_with_a_token_says_whether_it_creates_one() {
     let table = table.split_once("fn creates_a_token").expect("the table").1;
     let table = table.split_once("\n    }\n").expect("its end").0;
     let creates = |name: &str| {
-        ["{ .. }", "(_)"]
-            .iter()
-            .any(|rest| table.contains(&format!("Effect::{name}{rest}")))
-            || table.contains(&format!("Effect::{name} {{ .. }}"))
-            || table.contains(&format!("Effect::{name}\n"))
+        table.match_indices(name).any(|(at, _)| {
+            table[..at].ends_with("Effect::")
+                && !table[at + name.len()..].starts_with(|c: char| c.is_alphanumeric())
+        })
     };
-    let (mut name, mut seen) = ("", 0);
+    let (mut about, mut creating) = (Vec::new(), 0);
+    // The lines before a variant's own are its description.
+    let (mut name, mut speaks) = ("", false);
+    let mut told = false;
     for line in declared.lines() {
         let text = line.trim_start();
-        if text.starts_with("//") {
+        let outer = line.len() - text.len() == 4;
+        let says = text.to_lowercase().contains("token");
+        if outer && text.starts_with("///") {
+            told |= says;
             continue;
         }
-        if line.len() - text.len() == 4 && text.starts_with(|c: char| c.is_ascii_uppercase()) {
+        if outer && text.starts_with(|c: char| c.is_ascii_uppercase()) {
+            if speaks {
+                about.push(name);
+            }
             name = text.split([' ', '(', '{', ',']).next().unwrap_or(text);
+            speaks = std::mem::take(&mut told);
         }
-        if text.contains("TokenDef") || name.contains("Token") {
-            seen += 1;
-            assert_ne!(creates(name), CREATES_NONE.contains(&name), "`{name}`");
-        }
+        speaks |= says && !text.starts_with("//");
     }
-    assert!(seen > 30, "{seen} lines about tokens is not the enum");
+    if speaks {
+        about.push(name);
+    }
+    for name in &about {
+        assert_ne!(creates(name), CREATES_NONE.contains(name), "`{name}`");
+        creating += usize::from(creates(name));
+    }
+    assert_eq!(
+        creating,
+        table.matches("Effect::").count(),
+        "an effect in the table does not say that it creates a token: {about:?}"
+    );
 }

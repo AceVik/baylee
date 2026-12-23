@@ -406,8 +406,8 @@ impl HeuristicAgent {
                 .source
                 .is_some_and(|source| self.joins(view, source, then, context.x));
         }
-        if let Some(takes) = self.takes_tokens_instead(view, source, context) {
-            return takes;
+        if let Some(offer) = context.tokens_instead {
+            return crate::worth::better_instead(view, offer, 0);
         }
         let then = match may_branch(context.effects) {
             Some(Ok(then)) => then,

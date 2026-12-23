@@ -55,7 +55,7 @@ fn note(session: &mut Session, seat: PlayerId) -> Option<DecisionNote> {
         .into_iter()
         .find_map(|envelope| match envelope.msg {
             Some(v1::envelope::Msg::ChoiceRequest(request)) if !request.context.is_empty() => {
-                baylee_core::wire::decode(&request.context).ok()
+                DecisionNote::from_wire(&request.context)
             }
             _ => None,
         })

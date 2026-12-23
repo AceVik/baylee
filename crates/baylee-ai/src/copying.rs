@@ -10,7 +10,7 @@
 //! copy is this seat's whoever controls the original, so what counts is only
 //! what is worth having twice.
 
-use baylee_cards_dsl::{AbilityDef, CopyMod, ReplacementRule};
+use baylee_cards_dsl::CopyMod;
 use baylee_core::ids::ObjectId;
 use baylee_core::types::SupertypeSet;
 use baylee_engine::choice::PlayerAction;
@@ -30,46 +30,25 @@ pub(crate) fn copy_target(
     context: &DecisionContext<'_>,
 ) -> Option<PlayerAction> {
     let mods = context.copying?;
-    // Tokens that need not be copies of anything (`TokensInstead`) are not
-    // made copies of what the legend rule would take at once.
-    if offers_tokens_instead(context)
-        && objects
-            .iter()
-            .all(|&id| view.object(id).is_none_or(|o| worth(view, o, mods) <= 0))
+    let value = |id| view.object(id).map_or(i64::MIN, |o| worth(view, o, mods));
+    let best = objects
+        .iter()
+        .copied()
+        .max_by_key(|&id| (value(id), std::cmp::Reverse(id)))?;
+    // Tokens that need not be copies of anything are not made copies of what
+    // is worth less than they are, or of what the legend rule takes at once.
+    if let Some(offer) = context.tokens_instead
+        && !crate::worth::better_instead(view, offer, value(best).max(0))
     {
         return Some(PlayerAction::ChooseTargets {
             objects: vec![],
             players: vec![],
         });
     }
-    let best = objects.iter().copied().max_by_key(|&id| {
-        (
-            view.object(id).map_or(i64::MIN, |o| worth(view, o, mods)),
-            std::cmp::Reverse(id),
-        )
-    })?;
     Some(PlayerAction::ChooseTargets {
         objects: vec![best],
         players: vec![],
     })
-}
-
-/// Whether the question is an offer of tokens instead of others, and not a
-/// clone's, whose choice stays what it was.
-fn offers_tokens_instead(context: &DecisionContext<'_>) -> bool {
-    let ability = || {
-        let printed = context.printed?;
-        let index = usize::try_from(context.ability_index?).ok()?;
-        baylee_cards::by_index(printed.card())?
-            .abilities_for_face(usize::from(printed.face()))
-            .get(index)
-    };
-    matches!(
-        ability(),
-        Some(AbilityDef::Replacement(
-            ReplacementRule::MayCreateTokensInstead { .. }
-        ))
-    )
 }
 
 /// What a copy of `original` is worth to the seat that makes it.

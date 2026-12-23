@@ -1291,6 +1291,12 @@ fn as_shown(
     seat: PlayerId,
     controlled: baylee_core::ids::SeatSet,
 ) -> baylee_engine::engine::DecisionNote {
+    let note = baylee_engine::engine::DecisionNote {
+        tokens_instead: note
+            .tokens_instead
+            .map(|tokens| tokens.naming_only(|card| card_shown(state, card, seat, controlled))),
+        ..note
+    };
     let named = note
         .source
         .and_then(|id| state.object(id))

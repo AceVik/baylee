@@ -14,6 +14,7 @@
 
 use baylee_client_core::gamelog::LogBook;
 use baylee_engine::choice::Pending;
+use baylee_engine::engine::DecisionNote;
 use baylee_protocol::v1::{self, Envelope};
 use baylee_view::{GameStatic, LogEntry, LogTail, PlayerView, StaticReader, ViewReader};
 use prost::Message as _;
@@ -39,7 +40,7 @@ pub enum Heard {
         raw: Vec<u8>,
         /// What it is about, where the table said (`ChoiceRequest::context`);
         /// a note that does not read is no note, and the question stands.
-        note: Option<Box<baylee_engine::engine::DecisionNote>>,
+        note: Option<Box<DecisionNote>>,
     },
     /// The table opened: questions may follow.
     Curtain,
@@ -135,10 +136,7 @@ impl TableMemory {
                         seq: request.seq,
                         pending: Box::new(pending),
                         raw: request.pending,
-                        note: (!request.context.is_empty())
-                            .then(|| baylee_core::wire::decode(&request.context).ok())
-                            .flatten()
-                            .map(Box::new),
+                        note: DecisionNote::from_wire(&request.context).map(Box::new),
                     },
                     Err(e) => Heard::Unreadable(format!("unreadable question: {e}")),
                 }

@@ -20,6 +20,10 @@ pub(super) const KILL: u32 = 8183;
 /// Creates a Curse attached to target opponent, then gains 1 life for each
 /// permanent attached to one.
 pub(super) const CURSE: u32 = 8184;
+/// Destroys all creatures.
+pub(super) const SWEEP: u32 = 8185;
+/// "Destroy target creature. Create a Spirit."
+pub(super) const AVENGE: u32 = 8186;
 
 static RAT: TokenDef = TokenDef {
     name: "Rat",
@@ -100,6 +104,18 @@ pub(super) static CURSES: &[AbilityDef] = &[spell!(
     targets = Some(TargetReq::one(TargetSpec::AnyOpponent))
 )];
 
+pub(super) static SWEEPS: &[AbilityDef] = &[spell!(&[Effect::destroy_all(&Filter::CREATURE)])];
+pub(super) static AVENGES: &[AbilityDef] = &[spell!(
+    &[
+        Effect::destroy(TargetSpec::Object(&Filter::CREATURE)),
+        Effect::CreateTokenN {
+            token: &SPIRIT,
+            amount: Amount::Fixed(1),
+        },
+    ],
+    targets = Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE)))
+)];
+
 fn count(e: &Bench, name: &str) -> usize {
     tokens(e).iter().filter(|token| *token == name).count()
 }
@@ -116,8 +132,14 @@ fn the_offer_stands_before_the_other_replacements_and_after_them() {
         ] {
             let mut e = board(seed, &mine, &[], &[RISE]);
             cast(&mut e, RISE, None);
-            for &answer in answers {
+            let outcomes = [
+                (&[("Marker", 2), ("Rat", 2)][..], TokenOfferOrder::Before),
+                (&[("Marker", 4)][..], TokenOfferOrder::After),
+            ];
+            for (&answer, (accepted, order)) in answers.iter().zip(outcomes) {
                 asks_about(&e, MARKS);
+                let declined = named(&[("Spirit", 2), ("Rat", 2)]);
+                assert_eq!(told(&e), (declined, named(accepted), order));
                 assert_eq!(tokens(&e), Vec::<String>::new());
                 say(&mut e, answer);
             }
@@ -135,6 +157,8 @@ fn doubling_before_or_after_is_one_question() {
     let mut e = board(8182, &[DOUBLER, MARKS], &[], &[RISE]);
     cast(&mut e, RISE, None);
     asks_about(&e, MARKS);
+    let (declined, accepted) = (named(&[("Spirit", 4)]), named(&[("Marker", 4)]));
+    assert_eq!(told(&e), (declined, accepted, TokenOfferOrder::Only));
     say(&mut e, false);
     assert!(!asked(&e), "{:?}", e.pending());
     assert_eq!(tokens(&e), ["Spirit"; 4]);
@@ -191,14 +215,16 @@ fn a_token_for_a_creature_that_died_in_combat_is_offered() {
         let context = e.decision_context();
         assert_eq!(context.ability_index, Some(0));
         assert!(context.printed.is_some(), "whose offer it is");
-        assert_eq!(context.effects.len(), 1, "what would be created is told");
+        assert_eq!(told(&e).0, named(&[("Husk", 1)]), "what would be created");
         assert_eq!(objects(&e, ZoneLocation::Exile(them()), ENDURER).len(), 1);
         while asked(&e) {
             assert_eq!(tokens(&e), Vec::<String>::new());
             if matches!(e.pending(), Pending::YesNo { .. }) {
                 asks_about(&e, MARKS);
+                assert_eq!(told(&e).1, named(&[("Marker", 1)]));
                 say(&mut e, answer);
             } else {
+                assert_eq!(told(&e).1, named(&[("chosen", 1)]));
                 choose(&mut e, vec![]);
             }
         }
@@ -253,6 +279,76 @@ fn a_leaver_owes_no_answer() {
             say(&mut e, true);
             assert_eq!(tokens(&e), ["Marker"]);
         }
+    }
+}
+
+/// Two creatures that die at once leave two tokens, each with its own offer.
+#[test]
+fn each_of_two_owed_tokens_is_offered() {
+    for answers in [[true, false], [false, true]] {
+        let mut e = board(8188, &[MARKS, HUNTER], &[GIANT, ENDURER], &[SWEEP]);
+        cast(&mut e, SWEEP, None);
+        for answer in answers {
+            asks_about(&e, MARKS);
+            say(&mut e, answer);
+        }
+        assert!(!asked(&e), "{:?}", e.pending());
+        let expected = answers.map(|taken| if taken { "Marker" } else { "Husk" });
+        assert_eq!(tokens(&e), expected);
+        assert!(e.state().token_offer.is_none() && !e.state().owes_tokens());
+    }
+}
+
+/// An owed token meets the other replacements as any other does.
+#[test]
+fn an_owed_token_is_offered_before_and_after_the_other_replacements() {
+    for (answers, made) in [
+        (&[true][..], &["Marker", "Rat"][..]),
+        (&[false, true][..], &["Marker", "Marker"][..]),
+        (&[false, false][..], &["Husk", "Rat"][..]),
+    ] {
+        let mut e = board(8189, &[MARKS, HUNTER, PIPER], &[GIANT], &[KILL]);
+        let giant = the(&e, ZoneLocation::Battlefield, GIANT);
+        cast(&mut e, KILL, Some(giant));
+        for &answer in answers {
+            asks_about(&e, MARKS);
+            say(&mut e, answer);
+        }
+        assert!(!asked(&e), "{answers:?}: {:?}", e.pending());
+        assert_eq!(tokens(&e), made, "{answers:?}");
+        assert_eq!(life(&e, me()), 21, "once");
+    }
+}
+
+/// Who leaves instead of answering has not answered for the next player: the
+/// token that was owed to them is gone, and the spell goes on to its own.
+#[test]
+fn a_leavers_silence_is_no_answer_to_another_offer() {
+    let third = PlayerId::new(2);
+    for (answer, name) in [(true, "Marker"), (false, "Spirit")] {
+        let seats = [
+            Seat::with(&[MARKS]).holding(&[AVENGE]),
+            Seat::with(&[MARKS, HUNTER]),
+            Seat::with(&[GIANT]),
+        ];
+        let mut e = bench_now(8190, pool(), seats);
+        to_main(&mut e, me());
+        let giant = the(&e, ZoneLocation::Battlefield, GIANT);
+        cast(&mut e, AVENGE, Some(giant));
+        assert_eq!(objects(&e, ZoneLocation::Exile(third), GIANT).len(), 1);
+        assert!(
+            matches!(e.pending(), Pending::YesNo { player, .. } if *player == them()),
+            "{:?}",
+            e.pending()
+        );
+        e.apply(them(), PlayerAction::Concede).expect("may leave");
+        asks_about(&e, MARKS);
+        let (declined, accepted) = (named(&[("Spirit", 1)]), named(&[("Marker", 1)]));
+        assert_eq!(told(&e), (declined, accepted, TokenOfferOrder::Only));
+        assert_eq!(tokens(&e), Vec::<String>::new());
+        say(&mut e, answer);
+        assert_eq!(tokens(&e), [name]);
+        assert!(e.state().token_offer.is_none() && !e.state().owes_tokens());
     }
 }
 
