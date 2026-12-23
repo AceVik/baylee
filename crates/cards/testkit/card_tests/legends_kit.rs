@@ -675,3 +675,55 @@ pub fn cast_prepared(e: &mut Engine<RegistryLookup>, seat: PlayerId, source: Obj
     )
     .expect("the prepared spell is offered");
 }
+
+/// Passes to the next question about cards: who is asked and what is offered.
+#[track_caller]
+pub fn card_choice(e: &mut Engine<RegistryLookup>) -> (PlayerId, Vec<ObjectId>) {
+    pass_until(e, |e| matches!(e.pending(), Pending::ChooseCards { .. }));
+    let Pending::ChooseCards {
+        player, options, ..
+    } = e.pending().clone()
+    else {
+        unreachable!()
+    };
+    (player, options)
+}
+
+/// Answers the pending question about cards with these.
+#[track_caller]
+pub fn choose(e: &mut Engine<RegistryLookup>, objects: &[ObjectId]) {
+    let Pending::ChooseCards { player, .. } = e.pending().clone() else {
+        panic!("a choice of cards was expected, got {:?}", e.pending());
+    };
+    e.apply(
+        player,
+        PlayerAction::ChooseObjects {
+            objects: objects.to_vec(),
+        },
+    )
+    .expect("the cards came out of the offer");
+}
+
+/// Passes to the question for an order, gives this one and returns who was
+/// asked.
+#[track_caller]
+pub fn arrange(e: &mut Engine<RegistryLookup>, order: &[ObjectId]) -> PlayerId {
+    pass_until(e, |e| matches!(e.pending(), Pending::Arrange { .. }));
+    let Pending::Arrange { player, .. } = e.pending().clone() else {
+        unreachable!()
+    };
+    e.apply(
+        player,
+        PlayerAction::Arrange {
+            piles: vec![order.to_vec()],
+        },
+    )
+    .expect("an order of the cards asked about");
+    player
+}
+
+/// The top `n` cards of a library, the top one first.
+pub fn top_of(e: &Engine<RegistryLookup>, seat: PlayerId, n: usize) -> Vec<ObjectId> {
+    let library = e.state().zones.list(ZoneLocation::Library(seat));
+    library.iter().rev().take(n).copied().collect()
+}
