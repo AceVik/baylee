@@ -1,5 +1,5 @@
 //! Where the table's chat stands on the page: under the seats, with room
-//! for five lines however many warnings there are, inside the window.
+//! for five lines, inside the window; and what holds the start up.
 
 use super::*;
 use crate::shellkit::{ShellMetrics, TextSize, Viewport};
@@ -13,7 +13,7 @@ struct Page {
     root: Rect,
     /// The place kept for the chat.
     chat: Option<Rect>,
-    /// The list of seats and warnings, and the rules' where it has its own.
+    /// The list of seats, and the rules' where it has its own.
     seats: Rect,
     rules: Option<Rect>,
     scale: f32,
@@ -103,7 +103,7 @@ fn page(width: f32, height: f32, warned: usize, chat: Option<bool>) -> Page {
 }
 
 #[test]
-fn few_warnings_leave_the_chat_the_room_and_many_leave_it_five_lines() {
+fn the_chat_has_five_lines_and_deck_warnings_take_none_of_its_room() {
     for (width, height) in [(1920.0, 1080.0), (1280.0, 720.0), (1000.0, 720.0)] {
         let few = page(width, height, 0, Some(false));
         let many = page(width, height, 4, Some(false));
@@ -117,11 +117,49 @@ fn few_warnings_leave_the_chat_the_room_and_many_leave_it_five_lines() {
             assert!(chat.height() >= 224.0 * page.scale - 0.5, "{at}");
             assert!(seats.height() >= 150.0, "the seats stay in sight: {at}");
         }
-        assert!(few.chat.unwrap().height() >= many.chat.unwrap().height());
+        let (few, many) = (few.chat.unwrap(), many.chat.unwrap());
+        let same = (few.min - many.min).abs().cmplt(Vec2::splat(0.5)).all();
+        assert!(same, "a warning stands at its deck: {few:?} {many:?}");
     }
-    let few = page(1920.0, 1080.0, 0, Some(false)).chat.unwrap();
-    let many = page(1920.0, 1080.0, 4, Some(false)).chat.unwrap();
-    assert!(few.height() > many.height() + 100.0, "{few:?} {many:?}");
+}
+
+/// The gateway turns a start away while a deck is off the table's list; the
+/// button says which chair before anyone presses it.
+#[test]
+fn a_deck_that_blocks_the_start_is_named_at_the_button() {
+    let reason = |off_list: bool, warned: bool| {
+        let mut state = LobbyState::default();
+        let seat = |at: u32| GameSeat {
+            seat: at,
+            taken: true,
+            ready: true,
+            you: at == 0,
+            host: at == 0,
+            deck: "Deck".into(),
+            off_list: off_list && at == 1,
+            deck_warning: warned.then(baylee_cardtext::DeckWarning::default),
+            ..default()
+        };
+        state
+            .lobby
+            .apply(LobbyEvent::Games(GameListing::of(vec![GameSummary {
+                id: TABLE.into(),
+                state: "waiting".into(),
+                yours: true,
+                startable: true,
+                seats: (0..2).map(seat).collect(),
+                ..default()
+            }])));
+        // The host's room has asked for its profiles.
+        state.lobby.apply(LobbyEvent::HostedProfiles(Vec::new()));
+        let game = state.lobby.games()[0].clone();
+        start_reason(&state, &game, Lang::De)
+    };
+    assert_eq!(reason(false, true), None, "a warning alone starts");
+    assert_eq!(
+        reason(true, true).as_deref(),
+        Some("Platz 2 · von der Liste abgelehnt")
+    );
 }
 
 #[test]

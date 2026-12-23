@@ -198,6 +198,7 @@ impl Plugin for LobbyPlugin {
                     scrollbars::remember.run_if(table_settings::lobby_or_over_table),
                     (
                         crate::seatpanel::poll.run_if(in_state(LobbyShown)),
+                        room::reasons::tend.run_if(in_state(LobbyShown)),
                         // Before the kit's walker reads the same keys: an
                         // Enter that activates a focused control (which may
                         // put the caret in a field) is not also the field's.

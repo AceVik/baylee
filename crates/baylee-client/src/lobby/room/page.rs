@@ -679,7 +679,6 @@ pub(in crate::lobby) fn draw(
         presets::editor(commands, details, state, kit, m, game);
     }
     let anchors = seat::grid::draw(commands, seats, details, state, kit, m, index);
-    rules::warnings(commands, seats, state, kit, game);
     panes::draw(commands, root, details, state, kit, m, scroll, index);
     // The open seat menu, hung from its `⋯` or caret.
     for (seat, anchor, ai) in anchors {

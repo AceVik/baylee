@@ -219,6 +219,8 @@ pub struct LobbyState {
     /// Shared search/filter/sort state for the reusable `DeckPicker` widget.
     pub(crate) deck_picker: deck_picker::State,
     pub(crate) room_deck_seat: Option<u32>,
+    /// The chair whose deck's warnings the player keeps in view or put away.
+    room_reasons: room::reasons::Held,
     /// The seat whose optional starting-position editor is expanded.
     pub(crate) room_setup_seat: Option<u8>,
     starts: room::presets::State,
@@ -725,6 +727,7 @@ impl LobbyState {
             hub: Hub::Play,
             deck_picker: deck_picker::State::default(),
             room_deck_seat: None,
+            room_reasons: None,
             room_setup_seat: None,
             starts: room::presets::State::default(),
             team_batch: None,
