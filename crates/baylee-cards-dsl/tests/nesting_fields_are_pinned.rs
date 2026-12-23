@@ -125,7 +125,8 @@
 // AttachChosenThen (`then_if_attached`) and RelocateAttachment (`then_if_moved`) add 2 bodies.
 // Each conditional or turn-bound end step adds one effects slice.
 // AsPlayer (`effects`) adds one walker-tested body.
-const NESTING_FIELDS: usize = 148;
+// CaptureAttachments (`then`) and ExtraTurnWith (`end_step`) add one walker-tested body each.
+const NESTING_FIELDS: usize = 150;
 
 /// How many variants contain those fields.
 ///
@@ -227,7 +228,9 @@ const NESTING_FIELDS: usize = 148;
 /// `ExtraTurnWithEndStep` and `AtNextEndStepIfStillExiled` bring it to 129
 /// (`turn_bound_and_conditional_end_step_bodies_are_visited`).
 /// `AsPlayer` brings it to 130 (`another_players_instructions_are_visited`).
-const CARRYING_VARIANTS: usize = 130;
+/// `CaptureAttachments` and `ExtraTurnWith` bring it to 132
+/// (`former_attachments_and_a_ruled_extra_turn_are_visited`).
+const CARRYING_VARIANTS: usize = 132;
 
 /// The floor under the reader itself.
 ///

@@ -6726,3 +6726,15 @@ Sentences the reader learned with those cards (19.12.2026), each general and non
 - "You may reselect which player or permanent that creature is attacking" is `Effect::ReselectAttacked { creatures, players_only }` (`CR 508.7`). Write no `MayDo` around it for the "may": what the creature attacks now is among the answers. What it was declared against stays what it attacked.
 - "Until end of turn, you may activate loyalty abilities of [these] any time you could cast an instant" is `Effect::continuous` with `Modifier::MayActivateLoyaltyAsInstant`; a planeswalker that arrives later counts too.
 - "Choose one. If you control a commander as you cast this spell, you may choose both instead" is `ModeCount::ONE` in the ability and the higher count in the face: `modes_instead = Some(ModesInstead { condition, choose: ModeCount { min: 1, max: 2 } })`. The condition is asked as the modes are chosen and never again. "Choose both instead" without a "may" is not this.
+
+## Moves and entries (package d2-5, 23.12.2026)
+
+- "Return this card to the battlefield transformed under your control attached to target opponent" is `Effect::ReturnSourceAttachedAs { face, host }`: the source's own card, followed to the zone it went to, enters with that face up. A host the face can't be attached to leaves the card where it is (`CR 303.4i`).
+- "… attached to enchanted creature / to the permanent this is attached to" is `AttachHost::HostOfSource`. What an earlier instruction of the same resolution remembered is `DefinedObjects::Remembered`, for every effect that takes `DefinedObjects`.
+- A token "that's blocking that creature" is the token effect and then `Effect::JoinBlock { creatures: DefinedObjects::Found, attacker }`. It blocks and never "blocked"; the attacker becomes blocked (`CR 509.3a` to `509.3d`, `509.4`). No restriction on the declaration of blockers applies. The controller must be the defending player for that attacker, otherwise the token only stays.
+- "Each Aura you controlled that was attached to it" is `Effect::CaptureAttachments { of, filter, controlled_by, then }`, with `Amount::RememberedCount` or `DefinedObjects::Remembered` inside `then`. It reads what was attached as the permanent left, so it works for a "dies" trigger.
+- "Take an extra turn after this one. During that turn …" is `Effect::ExtraTurnWith { during, end_step }`: the modifiers hold for that turn and no other, also when another extra turn comes first.
+- "The top [creature] card of [a player]'s graveyard" is `Effect::TopOfGraveyard { of, filter, only_the_top }`; `only_the_top: true` is "if the top card is a [creature] card". The card is then named like a chosen target: go on with `TargetSpec::Object(&Filter::Any)`. Nothing is targeted.
+- "Becomes saddled" without the cost is `StateTransition::BecomeSaddled`.
+- `ChooseZone::AnyOf(&[…])` is one choice from several zones ("from your hand and/or graveyard", "from among cards you own in exile and in your hand"); `ChooseZone::Command(who)` is the command zone.
+- `TargetCostCheck::TargetsPlayer(who)` is "costs {N} less to cast if it targets [that player]".

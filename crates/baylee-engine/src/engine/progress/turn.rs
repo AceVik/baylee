@@ -34,6 +34,20 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     fn start_extra_turn_triggers(&mut self) {
         use crate::state::DelayedWhen;
         let pending = DelayedWhen::ExtraTurnPending(self.state.extra_turns.len());
+        let mut rules = Vec::new();
+        self.state.delayed.retain(|trigger| {
+            let crate::state::DelayedAction::RulesForTurn { source, during } = trigger.action
+            else {
+                return true;
+            };
+            if trigger.when == pending {
+                rules.push((trigger.controller, source, during));
+            }
+            trigger.when != pending
+        });
+        for (controller, source, during) in rules {
+            crate::resolve::apply_turn_rules(&mut self.state, controller, source, during);
+        }
         for trigger in &mut self.state.delayed {
             if trigger.when == pending {
                 trigger.when = DelayedWhen::AtStep {

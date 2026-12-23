@@ -83,6 +83,7 @@ mod landwalk;
 mod target_groups;
 mod untap_suppression;
 pub use damage_together::{printed_width, program};
+pub(crate) use extra_turns::apply_rules as apply_turn_rules;
 pub use landwalk::resume_with_subtype;
 mod any_player_payment;
 mod attacking_tokens;
@@ -161,6 +162,7 @@ mod private_library;
 #[cfg(test)]
 mod private_library_tests;
 pub mod proliferate;
+mod put_blocking;
 mod repeated_graveyard_choice;
 #[cfg(test)]
 mod repeated_graveyard_tests;
@@ -171,6 +173,9 @@ pub mod tap_energy;
 pub(crate) mod tap_group;
 use permissions::grant_play;
 mod each_search;
+mod enters_attached;
+mod extra_turns;
+mod former_attachments;
 mod graveyard_top;
 pub(crate) mod hidden_exile;
 pub(crate) mod play_cards;
@@ -3375,6 +3380,20 @@ fn may_clause_possible(state: &GameState, res: &Resolution, effects: &[Effect]) 
             },
             ..,
         ] => subjects::event_in_graveyard(state, res).is_some(),
+        // "You may put the top creature card of that graveyard …" where there
+        // is none.
+        [
+            Effect::TopOfGraveyard {
+                of,
+                filter,
+                only_the_top,
+            },
+            ..,
+        ] => players_of(*of, state, res.controller, res)
+            .first()
+            .is_some_and(|owner| {
+                graveyard_top::find(state, res, *owner, filter, *only_the_top).is_some()
+            }),
         [Effect::RemoveCountersFromChosenExile { owner, kind, n }, ..] => {
             !exile_counters::candidates(state, res, *owner, *kind, *n).is_empty()
         }

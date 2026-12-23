@@ -742,6 +742,10 @@ impl Effect {
             | Effect::AtNextTurnsUpkeep { effects }
             | Effect::CreateDelayedObserver { effects, .. }
             | Effect::ExtraTurnWithEndStep { effects }
+            | Effect::ExtraTurnWith {
+                during: _,
+                end_step: effects,
+            }
             | Effect::AtNextEndStepIfStillExiled { effects }
             | Effect::AtNextEndStep { effects }
             | Effect::AtNextEndStepAboutSubject { effects }
@@ -937,6 +941,12 @@ impl Effect {
             }
             | Effect::MayPayEnergyEqualToTargetCmcThen { then }
             | Effect::CaptureMatching { filter: _, then }
+            | Effect::CaptureAttachments {
+                of: _,
+                filter: _,
+                controlled_by: _,
+                then,
+            }
             | Effect::RememberTargetsThen { then }
             | Effect::ChooseNumberAtRandom {
                 min: _,
@@ -1382,6 +1392,8 @@ impl Effect {
             | Effect::BecomePrepared
             | Effect::AttacksWhom { .. }
             | Effect::JoinAttack(_)
+            | Effect::JoinBlock { .. }
+            | Effect::ReturnSourceAttachedAs { .. }
             | Effect::ReturnExiledGroupLandsTapped
             | Effect::GainLifeDoubleX
             | Effect::SearchLibrary { .. }
@@ -1485,6 +1497,7 @@ impl Effect {
             | Effect::ChangeTextWord { .. }
             | Effect::ChangeTextWordThisTurn { .. }
             | Effect::TopOfYourGraveyard { .. }
+            | Effect::TopOfGraveyard { .. }
             | Effect::CopyThisSpell { .. }
             | Effect::RemoveAllCountersSelf { .. }
             | Effect::AttachSelf { .. }

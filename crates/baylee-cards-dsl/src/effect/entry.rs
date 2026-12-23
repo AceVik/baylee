@@ -27,6 +27,11 @@ pub enum DefinedObjects {
         /// Filter each candidate must match there.
         filter: &'static Filter,
     },
+    // Package d2-5 (appended to preserve replay identities).
+    /// Every object remembered by the innermost enclosing
+    /// [`super::Effect::CaptureAffected`] that is still where it left it
+    /// (CR 400.7).
+    Remembered,
 }
 
 /// What an Aura, Equipment or Fortification entering the battlefield
@@ -54,4 +59,8 @@ pub enum AttachHost {
     /// A player the relation names, chosen as the Aura enters by the player
     /// putting it onto the battlefield (an enchant-player Aura, CR 303.4f).
     ChosenPlayer(PlayerRel),
+    // Package d2-5 (appended to preserve replay identities).
+    /// What the source is attached to, or last was if it has left the
+    /// battlefield (CR 608.2h): "attached to enchanted creature".
+    HostOfSource,
 }

@@ -483,7 +483,9 @@ pub(super) fn choose_card_start(
         | ChooseZone::Exile(_)
         | ChooseZone::LinkedExile
         | ChooseZone::Found
-        | ChooseZone::Remembered => {
+        | ChooseZone::Remembered
+        | ChooseZone::AnyOf(_)
+        | ChooseZone::Command(_) => {
             super::wave13a::collect_choose_zone_candidates(state, res, zone, filter, ask_player)
                 .into_iter()
                 .map(|(id, _, _)| id)
@@ -512,6 +514,27 @@ pub(super) fn choose_card_start(
     })
 }
 
+/// Whether an object offered from `zone` is still there.
+fn still_in_choose_zone(res: &Resolution, o: &crate::object::GameObject, zone: ChooseZone) -> bool {
+    match zone {
+        ChooseZone::Battlefield => o.zone == crate::zone::Zone::Battlefield,
+        ChooseZone::Graveyard(_) => o.zone == crate::zone::Zone::Graveyard,
+        ChooseZone::Hand(_) => o.zone == crate::zone::Zone::Hand,
+        ChooseZone::Exile(_) | ChooseZone::LinkedExile => o.zone == crate::zone::Zone::Exile,
+        ChooseZone::Command(_) => o.zone == crate::zone::Zone::Command,
+        ChooseZone::AnyOf(zones) => zones.iter().any(|&zone| still_in_choose_zone(res, o, zone)),
+        ChooseZone::Found => res
+            .subject
+            .found
+            .iter()
+            .any(|r| r.object == o.id && r.version == o.version),
+        ChooseZone::Remembered => res.subject.remembered().is_some_and(|list| {
+            list.iter()
+                .any(|r| r.reference.object == o.id && r.reference.version == o.version)
+        }),
+    }
+}
+
 /// Complete [`Effect::ChooseCard`] once the player selects `chosen`.
 pub(super) fn choose_card_finish(
     state: &mut GameState,
@@ -529,23 +552,9 @@ pub(super) fn choose_card_finish(
         .iter()
         .copied()
         .filter(|&id| {
-            state.object(id).is_some_and(|o| match zone {
-                ChooseZone::Battlefield => o.zone == crate::zone::Zone::Battlefield,
-                ChooseZone::Graveyard(_) => o.zone == crate::zone::Zone::Graveyard,
-                ChooseZone::Hand(_) => o.zone == crate::zone::Zone::Hand,
-                ChooseZone::Exile(_) | ChooseZone::LinkedExile => {
-                    o.zone == crate::zone::Zone::Exile
-                }
-                ChooseZone::Found => res
-                    .subject
-                    .found
-                    .iter()
-                    .any(|r| r.object == id && r.version == o.version),
-                ChooseZone::Remembered => res.subject.remembered().is_some_and(|list| {
-                    list.iter()
-                        .any(|r| r.reference.object == id && r.reference.version == o.version)
-                }),
-            })
+            state
+                .object(id)
+                .is_some_and(|o| still_in_choose_zone(res, o, zone))
         })
         .collect();
     if valid.is_empty() {

@@ -921,6 +921,36 @@ fn trigger_cause_matches(
     }
 }
 
+/// Whether `trigger` stays silent about a creature that was put onto the
+/// battlefield blocking: it never "blocked" (CR 509.3a, 509.3b), and an
+/// attacker that was blocked before it came doesn't become blocked again
+/// (CR 509.3c). "Becomes blocked by a creature" hears it (CR 509.3d).
+fn unheard_of_entered_blocker(
+    trigger: &Trigger,
+    state: &GameState,
+    source: ObjectId,
+    blocker: ObjectId,
+    attacker: ObjectId,
+    batch: &[crate::event::JournalEntry],
+) -> bool {
+    match trigger {
+        Trigger::Blocks(_) | Trigger::BlocksCreature(_) => true,
+        Trigger::BlocksOrBecomesBlockedBy(_) | Trigger::BlocksOrBecomesBlockedByOneOrMore(_) => {
+            blocker == source
+        }
+        Trigger::AttachedBlocksOrBecomesBlockedBy(_)
+        | Trigger::AttachedBlocksOrBecomesBlockedByOneOrMore(_) => state
+            .object(source)
+            .is_some_and(|object| object.attached_to == Some(blocker)),
+        Trigger::BecomesBlocked | Trigger::ControlledBecomesBlocked(_) => {
+            !batch.iter().any(|entry| {
+                matches!(entry.event, GameEvent::AttackerBlocked { object } if object == attacker)
+            })
+        }
+        _ => false,
+    }
+}
+
 #[allow(clippy::too_many_lines)] // the trigger×event matrix is naturally one flat table
 fn matches(
     trigger: &Trigger,
@@ -944,6 +974,14 @@ fn matches(
         }
         baylee_cards_dsl::ZoneRef::NotBattlefield => from != Zone::Battlefield,
     };
+    if let GameEvent::BecameBlocker { object, attacker } = event
+        && state
+            .source_identity(*object)
+            .is_some_and(|blocker| state.combat.entered_blocking(blocker))
+        && unheard_of_entered_blocker(trigger, state, source, *object, *attacker, batch)
+    {
+        return false;
+    }
     match (trigger, event) {
         // CR 701.27f for the second: the ability is read off the face the
         // permanent shows right after it turned over, which is the face that

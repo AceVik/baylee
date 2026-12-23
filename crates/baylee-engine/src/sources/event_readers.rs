@@ -34,7 +34,11 @@ fn reads_choose_zone(zone: baylee_cards_dsl::ChooseZone) -> bool {
     match zone {
         baylee_cards_dsl::ChooseZone::Graveyard(p)
         | baylee_cards_dsl::ChooseZone::Hand(p)
-        | baylee_cards_dsl::ChooseZone::Exile(p) => reads_player(p),
+        | baylee_cards_dsl::ChooseZone::Exile(p)
+        | baylee_cards_dsl::ChooseZone::Command(p) => reads_player(p),
+        baylee_cards_dsl::ChooseZone::AnyOf(zones) => {
+            zones.iter().any(|&zone| reads_choose_zone(zone))
+        }
         baylee_cards_dsl::ChooseZone::Battlefield
         | baylee_cards_dsl::ChooseZone::LinkedExile
         | baylee_cards_dsl::ChooseZone::Found
@@ -53,7 +57,9 @@ fn reads_target(value: TargetSpec) -> bool {
 fn reads_defined_objects(value: baylee_cards_dsl::DefinedObjects) -> bool {
     match value {
         baylee_cards_dsl::DefinedObjects::Spec(spec) => reads_target(spec),
-        baylee_cards_dsl::DefinedObjects::Found => false,
+        baylee_cards_dsl::DefinedObjects::Found | baylee_cards_dsl::DefinedObjects::Remembered => {
+            false
+        }
         baylee_cards_dsl::DefinedObjects::AllInZone { zone, filter } => {
             reads_filter(filter)
                 || matches!(
@@ -71,6 +77,7 @@ fn reads_attach_host(value: baylee_cards_dsl::AttachHost) -> bool {
         baylee_cards_dsl::AttachHost::Spec(spec) => reads_target(spec),
         baylee_cards_dsl::AttachHost::ChosenPermanent(filter) => reads_filter(filter),
         baylee_cards_dsl::AttachHost::ChosenPlayer(who) => reads_player(who),
+        baylee_cards_dsl::AttachHost::HostOfSource => false,
     }
 }
 fn reads_amount(value: Amount) -> bool {
@@ -477,6 +484,18 @@ fn reads_event(effect: &Effect) -> bool {
             reads_amount(*amount) || reads_attach_host(*host)
         }
         Effect::AttacksWhom { whom, .. } => reads_player(*whom),
+        Effect::ReturnSourceAttachedAs { host, .. } => reads_target(*host),
+        Effect::JoinBlock {
+            creatures,
+            attacker,
+        } => reads_defined_objects(*creatures) || reads_target(*attacker),
+        Effect::CaptureAttachments {
+            of,
+            filter,
+            controlled_by,
+            ..
+        } => reads_target(*of) || reads_filter(filter) || controlled_by.is_some_and(reads_player),
+        Effect::TopOfGraveyard { of, filter, .. } => reads_player(*of) || reads_filter(filter),
         Effect::PutOntoBattlefieldAttacking {
             subject: defined, ..
         }

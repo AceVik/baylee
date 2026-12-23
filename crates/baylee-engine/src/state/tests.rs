@@ -1432,6 +1432,16 @@ fn a_delayed_action_keeps_the_number_a_written_record_holds() {
                 subject: None,
             },
         ),
+        (
+            21,
+            DelayedAction::RulesForTurn {
+                source: baylee_core::ids::DamageSourceRef {
+                    object: card,
+                    version: 0,
+                },
+                during: &[],
+            },
+        ),
     ];
     for (number, action) in actions {
         assert_eq!(first_number(&action), Some(number), "{action:?}");

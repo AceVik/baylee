@@ -1616,3 +1616,28 @@ fn choices_and_players_effect_bodies_are_visited() {
     assert_eq!(seen, 5 + 12);
     assert_eq!(visited_secret_branches, 12);
 }
+
+#[test]
+fn former_attachments_and_a_ruled_extra_turn_are_visited() {
+    const EFFECTS: &[Effect] = &[
+        Effect::CaptureAttachments {
+            of: TargetSpec::EventObject,
+            filter: &crate::Filter::Any,
+            controlled_by: Some(crate::PlayerRel::You),
+            then: &[Effect::draw(1)],
+        },
+        Effect::ExtraTurnWith {
+            during: &[],
+            end_step: &[Effect::SacrificeSelf],
+        },
+    ];
+    let mut seen = 0;
+    let mut bodies = 0;
+    Effect::walk(EFFECTS, &mut seen, &mut |effect| {
+        bodies += usize::from(matches!(
+            effect,
+            Effect::DrawCards { .. } | Effect::SacrificeSelf
+        ));
+    });
+    assert_eq!((seen, bodies), (4, 2));
+}

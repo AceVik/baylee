@@ -7115,6 +7115,69 @@ pub enum Effect {
         /// (*Capricopian*).
         players_only: bool,
     },
+    // Package d2-5, 23.12.2026 (appended to preserve replay identities).
+    /// "Return this card to the battlefield transformed under your control
+    /// attached to target opponent" (*Radiant Grace*, *Accursed Witch*): the
+    /// source's card, from the zone its ability followed it to, enters with
+    /// face `face` up (CR 712.11a), attached to `host`. When that face can't
+    /// be attached there, the card stays where it is (CR 303.4i).
+    ReturnSourceAttachedAs {
+        /// The face that is up as it enters.
+        face: u8,
+        /// What it enters attached to.
+        host: TargetSpec,
+    },
+    /// "… that's blocking that creature" (*Brimaz, King of Oreskos*): these
+    /// creatures, put onto the battlefield just before, are now blocking
+    /// `attacker` (CR 509.4). They never "blocked", and no restriction on the
+    /// declaration of blockers applies to them (CR 509.4b). One whose
+    /// controller isn't the defending player for that attacker, or that isn't
+    /// a creature, only stays on the battlefield (CR 506.3a, 509.4a).
+    JoinBlock {
+        /// The creatures that block.
+        creatures: DefinedObjects,
+        /// The attacking creature they block.
+        attacker: TargetSpec,
+    },
+    /// What was attached to `of` as it left the battlefield, or is attached
+    /// to it while it is there, remembered while `then` runs as
+    /// [`Self::CaptureAffected`] remembers ("each Aura you controlled that
+    /// was attached to it", *Hateful Eidolon*). An attachment that went to
+    /// the graveyard with it is followed there (CR 400.7).
+    CaptureAttachments {
+        /// The permanent, usually the event's.
+        of: TargetSpec,
+        /// Which attachments, as each last existed on the battlefield.
+        filter: &'static Filter,
+        /// Who controlled them then; `None` for anybody.
+        controlled_by: Option<PlayerRel>,
+        /// What happens with them.
+        then: &'static [Effect],
+    },
+    /// "Take an extra turn after this one. Skip the untap step of that turn"
+    /// (*Savor the Moment*), "During that turn, damage can't be prevented"
+    /// (*Alchemist's Gambit*): [`Self::TakeExtraTurn`] with rules that hold
+    /// for that turn alone and an ability for its end step
+    /// ([`Self::ExtraTurnWithEndStep`]).
+    ExtraTurnWith {
+        /// Rules of the game that hold during that turn and end with it.
+        during: &'static [crate::Modifier],
+        /// "At the beginning of that turn's end step, …"; nothing when empty.
+        end_step: &'static [Effect],
+    },
+    /// "The top [filter] card of defending player's graveyard" (*Bone
+    /// Dancer*) and "if the top card of target player's graveyard is a
+    /// [filter] card, … that card" (*Guiding Spirit*):
+    /// [`Self::TopOfYourGraveyard`] of another player's graveyard (CR 404.2).
+    TopOfGraveyard {
+        /// Whose graveyard.
+        of: PlayerRel,
+        /// What the card must be.
+        filter: &'static Filter,
+        /// Whether only the very top card is asked: with another card on
+        /// top, there is none.
+        only_the_top: bool,
+    },
 }
 
 /// The creatures of an [`Effect::ReselectAttacked`].

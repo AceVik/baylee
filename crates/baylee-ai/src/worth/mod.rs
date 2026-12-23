@@ -3113,10 +3113,13 @@ impl HeuristicAgent {
                     }
                 })
             }
-            Effect::ExtraTurnWithEndStep { effects } if effects.contains(&Effect::LoseGame) => {
-                -10_000
-            }
-            Effect::TakeExtraTurn | Effect::ExtraTurnWithEndStep { .. } => 10_000,
+            Effect::ExtraTurnWithEndStep { effects }
+            | Effect::ExtraTurnWith {
+                end_step: effects, ..
+            } if effects.contains(&Effect::LoseGame) => -10_000,
+            Effect::TakeExtraTurn
+            | Effect::ExtraTurnWithEndStep { .. }
+            | Effect::ExtraTurnWith { .. } => 10_000,
             Effect::TakeInitiative(who) => self
                 .players(view, *who, aim)?
                 .iter()
@@ -4732,7 +4735,11 @@ impl HeuristicAgent {
                 return self
                     .choose_own_hand_worth(view, filter, min, max_n, movement, then, evaluation);
             }
-            ChooseZone::Hand(_) | ChooseZone::Found | ChooseZone::Remembered => return Some(180),
+            ChooseZone::Hand(_)
+            | ChooseZone::Found
+            | ChooseZone::Remembered
+            | ChooseZone::AnyOf(_)
+            | ChooseZone::Command(_) => return Some(180),
             _ => {}
         }
         let candidates = self.choose_public_candidates(view, zone, filter, origin, aim)?;
@@ -4857,7 +4864,11 @@ impl HeuristicAgent {
                     }
                 }
             }
-            ChooseZone::Hand(_) | ChooseZone::Found | ChooseZone::Remembered => {}
+            ChooseZone::Hand(_)
+            | ChooseZone::Found
+            | ChooseZone::Remembered
+            | ChooseZone::AnyOf(_)
+            | ChooseZone::Command(_) => {}
         }
         Some(candidates)
     }

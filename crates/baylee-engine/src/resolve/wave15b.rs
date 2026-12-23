@@ -141,6 +141,13 @@ pub(super) fn resolve_defined_objects(
                 }
             }
         }
+        DefinedObjects::Remembered => {
+            for item in res.subject.remembered_objects.iter().flat_map(|o| o.iter()) {
+                if subjects::is_current(state, item.reference) {
+                    push_unique(&mut out, item.reference);
+                }
+            }
+        }
         DefinedObjects::AllInZone { zone, filter } => {
             for id in super::reanimation::zone_sel_candidates(state, res, zone, filter) {
                 if let Some(r) = state.source_identity(id) {
@@ -427,8 +434,8 @@ fn drive_put_attached(
             continue;
         }
         match host {
-            AttachHost::Spec(spec) => {
-                let target_host = resolve_spec_host(state, res, spec);
+            AttachHost::Spec(_) | AttachHost::HostOfSource => {
+                let target_host = super::enters_attached::named_host(state, res, host);
                 if let Some((ent_ref, def)) =
                     enter_card_attached(state, card, entering_ctrl, is_aura, tapped, target_host)
                 {
@@ -748,8 +755,8 @@ pub(super) fn create_token_attached(
     }
     let is_aura = token.subtypes.contains(&subtypes::enchantment::AURA);
     match host {
-        AttachHost::Spec(spec) => {
-            let target_host = resolve_spec_host(state, res, spec);
+        AttachHost::Spec(_) | AttachHost::HostOfSource => {
+            let target_host = super::enters_attached::named_host(state, res, host);
             finish_create_token_attached(state, res, token, count, is_aura, target_host);
             None
         }

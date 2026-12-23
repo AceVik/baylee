@@ -91,6 +91,10 @@ pub(super) fn refers_to_subject(effects: &'static [Effect], implicit_source: boo
                 ..
             }
             | Effect::JoinAttack(baylee_cards_dsl::DefinedObjects::Spec(target))
+            | Effect::JoinBlock {
+                attacker: target, ..
+            }
+            | Effect::CaptureAttachments { of: target, .. }
             | Effect::DiscardDefined {
                 cards: baylee_cards_dsl::DefinedObjects::Spec(target),
             }
@@ -166,6 +170,7 @@ pub(super) fn refers_to_subject(effects: &'static [Effect], implicit_source: boo
                 ) || matches!(
                     host,
                     baylee_cards_dsl::AttachHost::Spec(TargetSpec::ThisObject)
+                        | baylee_cards_dsl::AttachHost::HostOfSource
                 )
             }
             Effect::CreateContinuousEffect { filter, .. }
@@ -282,6 +287,7 @@ pub(super) fn refers_to_subject(effects: &'static [Effect], implicit_source: boo
             | Effect::Endure(_)
             | Effect::ReturnCraftedTransformed
             | Effect::ReturnSourceFromGraveyard { .. }
+            | Effect::ReturnSourceAttachedAs { .. }
             | Effect::SacrificeSelf
             | Effect::UntapSelf
             | Effect::TapSelf
@@ -373,6 +379,7 @@ pub(super) fn moves_subject(effects: &'static [Effect]) -> bool {
                 | Effect::MeldWithNamed { .. }
                 | Effect::MeldPair { .. }
                 | Effect::ReturnSourceFromGraveyard { .. }
+                | Effect::ReturnSourceAttachedAs { .. }
                 | Effect::ReturnToHand {
                     target: TargetSpec::ThisObject
                 }

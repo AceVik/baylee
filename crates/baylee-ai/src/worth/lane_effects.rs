@@ -59,6 +59,11 @@ impl HeuristicAgent {
                     .map(|attacker| self.sent_elsewhere(view, attacker))
                     .sum(),
             ),
+            // Package d2-5. A card named for the instructions after it, a
+            // permanent that comes back attached, one more blocker.
+            Effect::TopOfGraveyard { .. } => Some(0),
+            Effect::ReturnSourceAttachedAs { .. } => Some(400),
+            Effect::JoinBlock { .. } => Some(120),
             _ => return ControlFlow::Continue(()),
         })
     }

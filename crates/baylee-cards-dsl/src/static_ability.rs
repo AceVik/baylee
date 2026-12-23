@@ -2780,6 +2780,10 @@ pub enum TargetCostCheck {
     /// At least one chosen stack target (spell or ability) targets a permanent
     /// matching `Filter` controlled by the spell's caster (*Not of This World*).
     TargetedStackTargetsYouControl(&'static Filter),
+    // Package d2-5 (appended to preserve replay identities).
+    /// It targets a player the relation names, "enchanted player" (*Infectious
+    /// Curse*).
+    TargetsPlayer(crate::effect::PlayerRel),
 }
 
 /// Keyword alternative-cost modes opened from a graveyard by

@@ -1,4 +1,5 @@
-//! Ordered graveyard targets, with command-zone choices before any card moves.
+//! Ordered graveyard targets, with command-zone choices before any card
+//! moves, and the top card of a graveyard named without a target (CR 404.2).
 #[allow(clippy::wildcard_imports)]
 use super::*;
 
@@ -61,4 +62,50 @@ pub(super) fn place(
         );
     }
     None
+}
+
+/// The top card of `owner`'s graveyard that `filter` matches; with
+/// `only_the_top`, only if it is the graveyard's very top card.
+pub(super) fn find(
+    state: &GameState,
+    res: &Resolution,
+    owner: PlayerId,
+    filter: &Filter,
+    only_the_top: bool,
+) -> Option<ObjectId> {
+    let cards = state.zones.list(ZoneLocation::Graveyard(owner));
+    let asked = if only_the_top { 1 } else { cards.len() };
+    cards
+        .iter()
+        .rev()
+        .take(asked)
+        .filter_map(|id| state.object(*id))
+        .find(|card| {
+            eval::matches_with_context(filter, state, card, res.controller, res.rule_context())
+        })
+        .map(|card| card.id)
+}
+
+/// Names that card for the rest of the resolution, as a chosen target would
+/// be, though nothing was targeted (CR 115.1).
+pub(super) fn name_it(
+    state: &GameState,
+    res: &mut Resolution,
+    owner: PlayerId,
+    filter: &Filter,
+    only_the_top: bool,
+) {
+    let Some(card) =
+        find(state, res, owner, filter, only_the_top).and_then(|card| state.object(card))
+    else {
+        return;
+    };
+    let lki = TargetLki {
+        id: card.id,
+        version: card.version,
+        controller: card.controller,
+        chars: card.characteristics().clone(),
+    };
+    res.targets.push(lki.id);
+    res.target_lki.get_or_insert_default().push(lki);
 }

@@ -501,6 +501,37 @@ pub(super) fn exec_capture_matching(
     then: &'static [Effect],
     op: Effect,
 ) -> Option<Pending> {
+    remember_while(state, res, then, op, |state, res| {
+        state.refresh_characteristics();
+        let you = res.controller;
+        state
+            .battlefield_seen()
+            .filter_map(|id| {
+                let obj = state.object(id)?;
+                matches_in_resolution(filter, state, obj, you, res, None).then(|| {
+                    RememberedObject {
+                        reference: DamageSourceRef {
+                            object: id,
+                            version: obj.version,
+                        },
+                        lki: RememberedLki::from_object(state, obj),
+                    }
+                })
+            })
+            .collect()
+    })
+}
+
+/// Runs `then` with what `what` names remembered, and gives back what was
+/// remembered before once it is through. `op` is the instruction itself: it
+/// stands behind `then` and is met a second time there.
+pub(super) fn remember_while(
+    state: &mut GameState,
+    res: &mut Resolution,
+    then: &'static [Effect],
+    op: Effect,
+    what: impl FnOnce(&mut GameState, &Resolution) -> Vec<RememberedObject>,
+) -> Option<Pending> {
     let after_len = res.instructions_left();
     let top_matches = res
         .subject
@@ -517,22 +548,7 @@ pub(super) fn exec_capture_matching(
     if then.is_empty() {
         return None;
     }
-    let you = res.controller;
-    state.refresh_characteristics();
-    let captured_vec: Vec<RememberedObject> = state
-        .battlefield_seen()
-        .filter_map(|id| {
-            let obj = state.object(id)?;
-            matches_in_resolution(filter, state, obj, you, res, None).then(|| RememberedObject {
-                reference: DamageSourceRef {
-                    object: id,
-                    version: obj.version,
-                },
-                lki: RememberedLki::from_object(state, obj),
-            })
-        })
-        .collect();
-    let captured: Arc<[RememberedObject]> = Arc::from(captured_vec);
+    let captured: Arc<[RememberedObject]> = Arc::from(what(state, res));
     let saved_remembered = res.subject.remembered_objects.replace(captured);
     let saved_remembered_players = res.subject.remembered_players.clone();
     sync_state_remembered(state, res);

@@ -81,11 +81,29 @@ fn reads_order(condition: &Condition) -> bool {
     }
 }
 
+/// Whether an instruction anywhere in `effects` names the top card of a
+/// graveyard that may be somebody else's.
+fn names_a_top_card(effects: &'static [Effect]) -> bool {
+    let mut named = false;
+    Effect::walk(effects, &mut 0, &mut |effect| {
+        named |= matches!(effect, Effect::TopOfGraveyard { .. });
+    });
+    named
+}
+
 pub(crate) fn card_reads_order(card: &CardDef) -> bool {
     (0..card.faces.len()).any(|face| {
         card.abilities_for_face(face)
             .iter()
             .any(|ability| match ability {
+                AbilityDef::Triggered { effects, .. }
+                | AbilityDef::Activated { effects, .. }
+                | AbilityDef::ActivatedConditional { effects, .. }
+                | AbilityDef::Spell { effects, .. }
+                    if names_a_top_card(effects) =>
+                {
+                    true
+                }
                 AbilityDef::Triggered { condition, .. }
                 | AbilityDef::ModalTriggered { condition, .. }
                 | AbilityDef::ModalActivated { condition, .. } => {

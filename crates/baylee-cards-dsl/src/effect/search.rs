@@ -257,6 +257,13 @@ pub enum ChooseZone {
     /// incarnation currently occupies (`CR 400.7`). Appended to preserve replay
     /// identities.
     Remembered,
+    // Package d2-5 (appended to preserve replay identities).
+    /// Several zones as one choice: "a card from your hand or graveyard", "any
+    /// number of Aura cards from your graveyard and/or hand".
+    AnyOf(&'static [ChooseZone]),
+    /// Cards the players own in the command zone, commanders among them
+    /// (*Campfire*, *Hellkite Courser*).
+    Command(super::PlayerRel),
 }
 
 /// Optional zone movement applied to each card or permanent chosen (or left

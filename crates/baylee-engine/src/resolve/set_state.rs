@@ -246,6 +246,20 @@ fn collect_linked_exile(state: &GameState, res: &Resolution) -> Vec<ObjectId> {
     out
 }
 
+/// The permanent becomes saddled until end of turn (CR 702.171b). Whether it
+/// did: one that is saddled stays so.
+pub(super) fn saddle(state: &mut GameState, id: ObjectId) -> bool {
+    let Some(object) = state.object_mut(id).filter(|object| {
+        object.zone == crate::zone::Zone::Battlefield
+            && !object.riders.contains(&crate::object::Rider::Saddled)
+    }) else {
+        return false;
+    };
+    object.riders.push(crate::object::Rider::Saddled);
+    state.invalidate_projections();
+    true
+}
+
 fn apply_immediate(
     state: &mut GameState,
     res: &Resolution,
@@ -327,6 +341,7 @@ fn apply_immediate(
         StateTransition::RevealAndTurnFaceUpIf { .. } => {
             unreachable!("handled by process_reveal_turn_up")
         }
+        StateTransition::BecomeSaddled => saddle(state, id),
     }
 }
 

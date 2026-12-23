@@ -1381,7 +1381,8 @@ pub(crate) fn delayed_references(action: &DelayedAction, out: &mut BTreeSet<Dama
             out.insert(affected);
         }
         DelayedAction::DrawStepLifeLoss { source, .. }
-        | DelayedAction::PrintedTrigger { source, .. } => {
+        | DelayedAction::PrintedTrigger { source, .. }
+        | DelayedAction::RulesForTurn { source, .. } => {
             out.insert(source);
         }
         DelayedAction::ReturnExiledGroup {

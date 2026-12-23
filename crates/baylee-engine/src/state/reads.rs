@@ -3371,7 +3371,8 @@ fn effects_read_fm(
         baylee_cards_dsl::AttachHost::ChosenPermanent(filter) => {
             filter_reads_fm(filter, filter_pred, 0)
         }
-        baylee_cards_dsl::AttachHost::ChosenPlayer(_) => false,
+        baylee_cards_dsl::AttachHost::ChosenPlayer(_)
+        | baylee_cards_dsl::AttachHost::HostOfSource => false,
     };
     let req_hit = |req: Option<baylee_cards_dsl::TargetReq>| {
         req.is_some_and(|r| target_spec_reads_fm(&r.spec, filter_pred))

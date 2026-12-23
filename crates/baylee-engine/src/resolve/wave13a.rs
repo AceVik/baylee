@@ -167,6 +167,23 @@ pub(super) fn collect_choose_zone_candidates(
             });
             cards
         }
+        ChooseZone::Command(owner_rel) => {
+            super::wave12a::apnap_seats_of(state, players_of(owner_rel, state, you, res))
+                .into_iter()
+                .flat_map(|p| state.zones.list(ZoneLocation::Command(p)).iter().copied())
+                .collect()
+        }
+        ChooseZone::AnyOf(zones) => {
+            let mut out: Vec<(ObjectId, u32, Zone)> = Vec::new();
+            for &zone in zones {
+                for card in collect_choose_zone_candidates(state, res, zone, filter, ask_player) {
+                    if !out.iter().any(|&(seen, _, _)| seen == card.0) {
+                        out.push(card);
+                    }
+                }
+            }
+            return out;
+        }
         ChooseZone::Found | ChooseZone::Remembered => {
             let mut out = Vec::new();
             let refs: Vec<baylee_core::ids::DamageSourceRef> = match zone {

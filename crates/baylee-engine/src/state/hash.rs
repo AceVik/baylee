@@ -1857,6 +1857,13 @@ fn hash_waiting_turn_effects(
                     moves_since(state.object_or_departed(aura.object), aura.version).hash(h);
                 }
             }
+            crate::state::DelayedAction::RulesForTurn { during, .. } => {
+                h.u8(255);
+                h.u16(1301);
+                delayed.controller.hash(h);
+                delayed.when.hash(h);
+                during.hash(h);
+            }
             _ => {}
         }
     }

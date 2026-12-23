@@ -567,4 +567,13 @@ pub enum DelayedAction {
         /// Exact exiled Aura incarnations.
         auras: Vec<baylee_core::ids::DamageSourceRef>,
     },
+    /// Rules that hold during the extra turn awaited
+    /// (`Effect::ExtraTurnWith`): no ability of its own and never on the
+    /// stack, they take hold as that turn begins.
+    RulesForTurn {
+        /// The spell or ability that created that turn.
+        source: baylee_core::ids::DamageSourceRef,
+        /// The rules.
+        during: &'static [baylee_cards_dsl::Modifier],
+    },
 }

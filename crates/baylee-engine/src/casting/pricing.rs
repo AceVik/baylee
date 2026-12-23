@@ -1214,7 +1214,26 @@ fn target_object_satisfies_check(
                     })
                 })
         }
+        baylee_cards_dsl::TargetCostCheck::TargetsPlayer(_) => false,
     }
+}
+
+/// Whether `seat` is a player that [`TargetCostCheck::TargetsPlayer`] asks
+/// for.
+///
+/// [`TargetCostCheck::TargetsPlayer`]: baylee_cards_dsl::TargetCostCheck::TargetsPlayer
+fn is_the_player_asked_for(
+    state: &GameState,
+    seat: PlayerId,
+    you: PlayerId,
+    check: baylee_cards_dsl::TargetCostCheck,
+    context: crate::text_changes::RuleContext,
+) -> bool {
+    let baylee_cards_dsl::TargetCostCheck::TargetsPlayer(who) = check else {
+        return false;
+    };
+    crate::eval::players_for_source(who, state, you, Some(context.source))
+        .is_some_and(|players| players.contains(&seat))
 }
 
 fn spell_targets_satisfy_check(
@@ -1248,7 +1267,10 @@ fn spell_targets_satisfy_check(
                 .chosen_player
                 .is_some_and(|p| state.zones.list(ZoneLocation::Graveyard(p)).len() >= min_len);
     }
-    false
+    state.players.iter().any(|p| {
+        is_the_player_asked_for(state, p.id, you, check, context)
+            && spell_targets_player(spell, p.id)
+    })
 }
 
 fn spell_targets_matching(
@@ -3178,6 +3200,10 @@ pub(crate) fn preview_cast_metric_bounds_for(
                                 })
                                 .count();
                         }
+                        matching += players
+                            .iter()
+                            .filter(|p| is_the_player_asked_for(state, **p, player, check, ctx))
+                            .count();
                         matching
                     },
                 )

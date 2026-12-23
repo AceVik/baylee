@@ -1483,21 +1483,16 @@ pub(super) fn exec_immediate(
         // is what lets the next instruction return it and the one after follow
         // it. `res.targeted` stays false: nothing was targeted (CR 115.1).
         Effect::TopOfYourGraveyard { filter } => {
-            let card = state
-                .zones
-                .list(ZoneLocation::Graveyard(you))
-                .iter()
-                .rev()
-                .filter_map(|id| state.object(*id))
-                .find(|o| eval::matches_with_context(filter, state, o, you, res.rule_context()))?;
-            let lki = TargetLki {
-                id: card.id,
-                version: card.version,
-                controller: card.controller,
-                chars: card.characteristics().clone(),
-            };
-            res.targets.push(lki.id);
-            res.target_lki.get_or_insert_default().push(lki);
+            super::graveyard_top::name_it(state, res, you, filter, false);
+            None
+        }
+        Effect::TopOfGraveyard {
+            of,
+            filter,
+            only_the_top,
+        } => {
+            let owner = players_of(of, state, you, res).first().copied()?;
+            super::graveyard_top::name_it(state, res, owner, filter, only_the_top);
             None
         }
         // As `WhenTargetDiesThisTurn`, about the source.
@@ -2767,11 +2762,8 @@ pub(super) fn exec_immediate(
         Effect::BecomeSaddled => {
             if let Some(source) = subjects::source(state, res)
                 .filter(|source| subjects::on_battlefield(state, *source))
-                && let Some(object) = state.object_mut(source.object)
-                && !object.riders.contains(&crate::object::Rider::Saddled)
             {
-                object.riders.push(crate::object::Rider::Saddled);
-                state.invalidate_projections();
+                super::set_state::saddle(state, source.object);
             }
             None
         }
@@ -3468,21 +3460,25 @@ pub(super) fn exec_immediate(
             None
         }
         Effect::ExtraTurnWithEndStep { effects } => {
-            if !state.has_left(you) {
-                state.delayed.push(crate::state::DelayedTrigger {
-                    controller: you,
-                    when: crate::state::DelayedWhen::ExtraTurnPending(state.extra_turns.len()),
-                    action: crate::state::DelayedAction::Trigger {
-                        source: res.source,
-                        source_version: source_version(state, res).unwrap_or(0),
-                        effects,
-                        text: res.text,
-                    },
-                });
-                state.extra_turns.push_front(you);
-            }
+            super::extra_turns::take(state, res, &[], effects);
             None
         }
+        Effect::ExtraTurnWith { during, end_step } => {
+            super::extra_turns::take(state, res, during, end_step);
+            None
+        }
+        Effect::ReturnSourceAttachedAs { face, host } => {
+            super::enters_attached::return_source_as(state, res, face, host);
+            None
+        }
+        Effect::JoinBlock {
+            creatures,
+            attacker,
+        } => {
+            super::put_blocking::join(state, res, creatures, attacker);
+            None
+        }
+        Effect::CaptureAttachments { .. } => super::former_attachments::capture(state, res, op),
         Effect::TakeExtraTurn => {
             let beneficiary = res
                 .chosen_player

@@ -876,7 +876,11 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::GraveyardToBattlefieldModified { .. }
         | Effect::YourGraveyardToBattlefield { .. }
         | Effect::PutOntoBattlefieldAttacking { .. }
-        | Effect::JoinAttack(_) => facts.makes.add(Stuff::BOARD),
+        | Effect::JoinAttack(_)
+        | Effect::JoinBlock { .. }
+        | Effect::ReturnSourceAttachedAs { .. } => facts.makes.add(Stuff::BOARD),
+        Effect::TopOfGraveyard { .. } => facts.reads.add(Stuff::GRAVEYARD),
+        Effect::CaptureAttachments { .. } => facts.reads.add(Stuff::BOARD),
         Effect::DeliverGift(kind) => match kind {
             baylee_cards::dsl::GiftKind::Card => facts.makes.add(Stuff::HAND),
             baylee_cards::dsl::GiftKind::Food

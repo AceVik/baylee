@@ -73,4 +73,8 @@ pub enum StateTransition {
     },
     /// Turn a face-up non-DFC permanent face down with the given characteristics (CR 708.2, CR 712.16).
     TurnFaceDown(FaceDownSpec),
+    // Package d2-5 (appended to preserve replay identities).
+    /// "Becomes saddled until end of turn" (CR 702.171b): a permanent that
+    /// is saddled already stays so.
+    BecomeSaddled,
 }
