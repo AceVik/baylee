@@ -28,6 +28,14 @@ use std::path::{Path, PathBuf};
 enum ProbeMode {
     Summary,
     Trace,
+    /// Also reconstruct every accepted neural input through Encoder 11 conversion.
+    Replay,
+}
+
+impl ProbeMode {
+    fn writes_trace(self) -> bool {
+        matches!(self, Self::Trace | Self::Replay)
+    }
 }
 
 /// Learn affinities, build or refine a legal deck and optionally play both versions.
@@ -164,8 +172,9 @@ fn opponents(a: &Args, d: &Designer<'_>, confirm: bool) -> Result<Vec<Rows>> {
 
 fn validate(a: &Args) -> Result<Format> {
     ensure!(
-        a.plan_probe != Some(ProbeMode::Trace) || (a.model.is_some() && a.confirm_tables == 0),
-        "--plan-probe=trace requires a neural pilot and a separate diagnostic run"
+        !a.plan_probe.is_some_and(ProbeMode::writes_trace)
+            || (a.model.is_some() && a.confirm_tables == 0),
+        "tracing requires a neural pilot and a separate diagnostic run"
     );
     ensure!(!a.out.try_exists()?, "choose a new research directory");
     ensure!(!a.control || a.swaps == 1, "--control requires --swaps 1");
@@ -189,7 +198,7 @@ fn validate(a: &Args) -> Result<Format> {
 fn should_compare(a: &Args, unchanged: bool) -> Result<bool> {
     let play = a.tables > 0 && !unchanged;
     ensure!(
-        play || a.plan_probe != Some(ProbeMode::Trace),
+        play || !a.plan_probe.is_some_and(ProbeMode::writes_trace),
         "no distinct decks to trace, see proposal.json"
     );
     Ok(play)
@@ -249,7 +258,7 @@ fn run(a: &Args) -> Result<Value> {
         .map(|(list, _)| save(&a.out, "control.txt", &d, list))
         .transpose()?;
     let plans = a.plan_probe.map(|mode| matches::Plans {
-        trace_dir: (mode == ProbeMode::Trace).then(|| a.out.clone()),
+        trace: mode.writes_trace().then(|| (a.out.clone(), mode)),
         base: Plan::build(&d, baseline),
         challenger: Plan::build(&d, &child),
         control: alternative.as_ref().map(|(list, _)| Plan::build(&d, list)),

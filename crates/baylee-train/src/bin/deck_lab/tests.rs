@@ -114,7 +114,7 @@ fn legal_builds_and_swaps_preserve_limits_and_round_trip() -> Result<()> {
 // On/off parity for a complete paired table, including the matched control.
 fn check_probe(d: &Designer<'_>, base: &List, child: &List, control: &List) -> Result<()> {
     let plans = matches::Plans {
-        trace_dir: None,
+        trace: None,
         base: Plan::build(d, base),
         challenger: Plan::build(d, child),
         control: Some(Plan::build(d, control)),
@@ -167,16 +167,18 @@ fn trace_is_explicit_and_never_part_of_confirmation() -> Result<()> {
     assert!(args.plan_probe == Some(ProbeMode::Summary));
     validate(&args)?;
     assert!(!should_compare(&args, true)?);
-    let mut trace = parse("--plan-probe=trace")?;
-    trace.out.clone_from(&args.out);
-    assert!(validate(&trace).is_err());
-    trace.model = Some(PathBuf::from("net"));
-    validate(&trace)?;
-    assert!(should_compare(&trace, false)?);
-    assert!(should_compare(&trace, true).is_err());
-    trace.confirm_tables = 1;
-    assert!(validate(&trace).is_err());
-    assert!(!trace.out.exists());
+    for flag in ["--plan-probe=trace", "--plan-probe=replay"] {
+        let mut trace = parse(flag)?;
+        trace.out.clone_from(&args.out);
+        assert!(validate(&trace).is_err());
+        trace.model = Some(PathBuf::from("net"));
+        validate(&trace)?;
+        assert!(should_compare(&trace, false)?);
+        assert!(should_compare(&trace, true).is_err());
+        trace.confirm_tables = 1;
+        assert!(validate(&trace).is_err());
+        assert!(!trace.out.exists());
+    }
     Ok(())
 }
 

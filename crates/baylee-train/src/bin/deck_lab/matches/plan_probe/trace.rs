@@ -13,6 +13,8 @@ use std::fs::File;
 use std::io::{BufWriter, Write};
 use std::path::Path;
 
+mod replay;
+
 pub(in crate::matches) fn fingerprint(value: &impl Serialize) -> Result<String> {
     Ok(sha(&serde_json::to_vec(value)?))
 }
@@ -35,6 +37,8 @@ pub(in crate::matches) struct Receipt {
     rows: u32,
     sha256: String,
     exact_record_sha256: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    replayed_e11_rows: Option<u32>,
 }
 
 /// Check the engine trajectory separately from the policy input hashes.
@@ -54,10 +58,30 @@ pub(in crate::matches) struct Writer {
     digest: Sha256,
     rows: u32,
     last: Option<u64>,
+    replay: Option<replay::Expected>,
+}
+
+// Include ordered group members, question and menu. Identical boards
+// alone do not identify a decision. Replay rebuilds this row from scratch.
+fn row(
+    ordinal: u32,
+    decision_seq: u64,
+    pending: &Pending,
+    state: &EncodedState4,
+    menu: &EncodedCandidates4,
+    frame: &EntityFrame,
+) -> Result<serde_json::Value> {
+    Ok(serde_json::json!({
+        "ordinal":ordinal, "decision_seq":decision_seq,
+        "pending_sha256":fingerprint(pending)?,
+        "encoded_state_sha256":fingerprint(state)?,
+        "candidates_sha256":fingerprint(menu)?,
+        "frame":frame,
+    }))
 }
 
 impl Writer {
-    pub(in crate::matches) fn open(dir: &Path, header: &Header<'_>) -> Result<Self> {
+    pub(in crate::matches) fn open(dir: &Path, header: &Header<'_>, replay: bool) -> Result<Self> {
         let file = format!("plan-{}-{}-{}.jsonl", header.table, header.arm, header.seat);
         let mut writer = Self {
             sink: BufWriter::new(File::create_new(dir.join(&file))?),
@@ -65,6 +89,7 @@ impl Writer {
             digest: Sha256::new(),
             rows: 0,
             last: None,
+            replay: replay.then(|| replay::Expected::new(header.seat)),
         };
         writer.line(&serde_json::json!({"schema":"deck_plan_trace_v1", "game":header}))?;
         Ok(writer)
@@ -94,23 +119,30 @@ impl Writer {
             frame.entities.len() == state.entity_feat.len().max(1),
             "wrong entity axis"
         );
-        // Hash the unpadded state including ordered group members. Even two
-        // identical boards can have different pending actions and menus.
-        self.line(&serde_json::json!({
-            "ordinal":self.rows, "decision_seq":decision_seq,
-            "pending_sha256":fingerprint(pending)?,
-            "encoded_state_sha256":fingerprint(state)?,
-            "candidates_sha256":fingerprint(menu)?,
-            "frame":frame,
-        }))?;
+        let row = row(self.rows, decision_seq, pending, state, menu, frame)?;
+        self.line(&row)?;
+        if let Some(replay) = &mut self.replay {
+            replay.record(decision_seq, fingerprint(&row)?);
+        }
         self.last = Some(decision_seq);
         self.rows += 1;
         Ok(())
     }
 
-    pub(in crate::matches) fn finish(mut self, count: u32, record: &[u8]) -> Result<Receipt> {
+    pub(in crate::matches) fn finish(
+        mut self,
+        count: u32,
+        record: &[u8],
+        plan: &crate::Plan,
+    ) -> Result<Receipt> {
         ensure!(self.rows == count, "incomplete plan trace");
-        let exact_record_sha256 = exact_record(record)?;
+        let replayed_e11_rows = self.replay.map(|r| r.verify(record, plan)).transpose()?;
+        let exact_record_sha256 = if let Some(rows) = replayed_e11_rows {
+            ensure!(rows == count, "incomplete E11 replay");
+            sha(record)
+        } else {
+            exact_record(record)?
+        };
         self.sink.flush()?;
         self.sink.get_ref().sync_all()?;
         Ok(Receipt {
@@ -118,6 +150,7 @@ impl Writer {
             rows: self.rows,
             sha256: baylee_train_ops::files::hex(&self.digest.finalize()),
             exact_record_sha256,
+            replayed_e11_rows,
         })
     }
 }

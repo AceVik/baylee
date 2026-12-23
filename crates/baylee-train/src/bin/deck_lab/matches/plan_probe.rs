@@ -14,7 +14,7 @@ pub(super) use alignment::project;
 pub(super) mod trace;
 
 pub(crate) struct Plans {
-    pub trace_dir: Option<std::path::PathBuf>,
+    pub trace: Option<(std::path::PathBuf, crate::ProbeMode)>,
     pub base: Plan,
     pub challenger: Plan,
     pub control: Option<Plan>,
@@ -25,7 +25,7 @@ impl Plans {
         serde_json::json!({
             "affects_policy":false,"base":self.base.report(),"challenger":self.challenger.report(),
             "control":self.control.as_ref().map(Plan::report),
-            "trace_requested":self.trace_dir.is_some(),
+            "trace_requested":self.trace.is_some(),
         })
     }
 }
@@ -167,7 +167,7 @@ mod tests {
     use baylee_train::features11::encode_state11;
     use std::collections::BTreeSet;
 
-    fn bear_preset() -> (Plan, baylee_core::preset::GamePreset) {
+    pub(super) fn bear_preset() -> (Plan, baylee_core::preset::GamePreset) {
         let deck = registration(
             "standard",
             &["24 Forest".into(), "36 Grizzly Bears".into()],
@@ -304,7 +304,7 @@ mod tests {
         }
     }
 
-    fn finished_record() -> Vec<u8> {
+    pub(super) fn finished_record() -> Vec<u8> {
         let (_, preset) = bear_preset();
         let mut session = Session::new_recorded(&preset, baylee_build::short()).unwrap();
         session.discard_frames();
@@ -346,8 +346,8 @@ mod tests {
             plan_sha256: trace::fingerprint(&plan.report())?,
             export_sha256: "example",
         };
-        let mut writer = trace::Writer::open(dir.path(), &header)?;
-        assert!(trace::Writer::open(dir.path(), &header).is_err());
+        let mut writer = trace::Writer::open(dir.path(), &header, false)?;
+        assert!(trace::Writer::open(dir.path(), &header, false).is_err());
         let frame = alignment::project(&plan, &view, &state);
         writer.record(2, pending, &state, &menu, &frame)?;
         assert!(writer.record(2, pending, &state, &menu, &frame).is_err());
@@ -357,7 +357,7 @@ mod tests {
         let second = alignment::project(&plan, &view, &state);
         writer.record(8, pending, &state, &menu, &second)?;
         let record = finished_record();
-        let receipt = serde_json::to_value(writer.finish(2, &record)?)?;
+        let receipt = serde_json::to_value(writer.finish(2, &record, &plan)?)?;
         assert_eq!(receipt["exact_record_sha256"], sha(&record));
         let data = fs::read_to_string(dir.path().join("plan-0-base-0.jsonl"))?;
         assert_eq!(receipt["sha256"], sha(data.as_bytes()));
