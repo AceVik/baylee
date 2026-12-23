@@ -1,0 +1,35 @@
+[package]
+name = "baylee-party-trust"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "How a guest knows a LAN party's host and the host knows the guest: a fresh host key under TLS 1.3 and a six-digit code proven with OPAQUE. No I/O of its own."
+
+[lints]
+workspace = true
+
+[features]
+# The host's half: the key, the server's TLS settings and the lock the code
+# opens. The client that only joins links none of it.
+host = ["central-crypto/server", "dep:ring"]
+
+[dependencies]
+central-crypto.workspace = true
+getrandom.workspace = true
+# Makes the host's key. The same `ring` rustls already runs on.
+ring = { workspace = true, optional = true }
+# TLS 1.3 only is chosen in code (`tls.rs`); the feature list adds nothing.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+sha2.workspace = true
+subtle.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+baylee-party-trust = { path = ".", features = ["host"] }
+# The try-out of the whole stack: a WebSocket inside the TLS session.
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }

@@ -109,6 +109,7 @@ baylee-update = { path = "crates/baylee-update" }
 baylee-seat = { path = "crates/baylee-seat" }
 baylee-seathost = { path = "crates/baylee-seathost" }
 baylee-seal = { path = "crates/baylee-seal" }
+baylee-party-trust = { path = "crates/baylee-party-trust" }
 # Without `play` by default: its one dependent, xtask, reads only the card rule.
 baylee-train = { path = "crates/baylee-train", default-features = false }
 
@@ -259,6 +260,9 @@ base64 = "0.23"
 # lzma or AES.
 semver = "1"
 ed25519-dalek = { version = "3", default-features = false, features = ["fast", "zeroize"] }
+# A LAN party's host key (`baylee-party-trust`): the `ring` that rustls already
+# runs on, named because the host makes an Ed25519 key with it.
+ring = "0.17"
 # Chat's end-to-end encryption (`baylee-seal`, beta.8 social design §4):
 # X25519 key agreement, XChaCha20-Poly1305 and HKDF-SHA256, all RustCrypto or
 # dalek, pure Rust. Default features off on both: their `getrandom` would

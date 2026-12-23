@@ -2613,6 +2613,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "baylee-party-trust"
+version = "0.4.4-beta.o1"
+dependencies = [
+ "baylee-party-trust",
+ "central-crypto",
+ "getrandom 0.4.4",
+ "ring",
+ "rustls",
+ "sha2 0.11.3",
+ "subtle",
+ "thiserror 2.0.21",
+ "tungstenite 0.30.0",
+ "uuid",
+ "zeroize",
+]
+
+[[package]]
 name = "baylee-perf"
 version = "0.4.4-beta.o1"
 dependencies = [
