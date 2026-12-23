@@ -331,6 +331,9 @@ pub struct LobbyState {
     /// The Play screen's own choices and sheets (WP2).
     pub(crate) play: play::PlayUi,
     draft: drafting::Desk,
+    /// A pretended gateway for the draft, in tests and in the harness.
+    #[cfg(any(test, feature = "dev-control"))]
+    draft_fixture: Option<drafting::fixture::Pod>,
     planes: Option<planes::Practice>,
     /// The Replays tab, and a replay being opened.
     pub(crate) replays: replays::ReplaysUi,
@@ -793,6 +796,8 @@ impl LobbyState {
             deck_import: decks::migration::Ui::default(),
             play: play::PlayUi::default(),
             draft: drafting::Desk::default(),
+            #[cfg(any(test, feature = "dev-control"))]
+            draft_fixture: None,
             planes: None,
             replays: replays::ReplaysUi::default(),
             challenges: challenges::Ui::default(),
@@ -1318,7 +1323,7 @@ mod clicks;
 pub(crate) mod confirm;
 pub(crate) mod decks;
 pub(crate) mod decksave;
-mod drafting;
+pub(crate) mod drafting;
 pub(crate) mod echoes;
 mod editing;
 mod end_screen;

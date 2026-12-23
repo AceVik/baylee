@@ -7,6 +7,7 @@ use baylee_core::{deckrow::PrintChoice, ids::CardIndex};
 use std::collections::BTreeMap;
 
 mod adventure;
+mod draft;
 
 #[cfg(test)]
 mod tests;
@@ -39,12 +40,14 @@ pub(super) enum Collection {
     Tower(Commander),
     Adventure { limits: Commander, minimum: u16 },
     Expedition { limits: Commander, extras: u16 },
+    Draft(Commander),
 }
 
 impl Collection {
     pub(super) const fn limits(&self) -> &Commander {
         match self {
             Self::Tower(limits)
+            | Self::Draft(limits)
             | Self::Adventure { limits, .. }
             | Self::Expedition { limits, .. } => limits,
         }
@@ -92,6 +95,14 @@ impl Collection {
                 }
                 problems
             }
+            Self::Draft(_) => {
+                let need = u32::try_from(baylee_cards::draft::MIN_MAIN).unwrap_or(u32::MAX);
+                if have < need {
+                    vec![Problem::TooFew { have, need }]
+                } else {
+                    Vec::new()
+                }
+            }
             Self::Expedition { .. } if have != u32::from(limits.total) => {
                 vec![Problem::WrongSize {
                     have,
@@ -106,7 +117,7 @@ impl Collection {
                 limit: u32::from(limits.side),
             });
         }
-        if leaders.len() != usize::from(!matches!(self, Self::Adventure { .. })) {
+        if leaders.len() != usize::from(!matches!(self, Self::Adventure { .. } | Self::Draft(_))) {
             problems.push(Problem::Leaders {
                 have: u32::try_from(leaders.len()).unwrap_or(u32::MAX),
             });

@@ -6110,6 +6110,39 @@ room's systems that run the bridges touch the lobby's state only when a
 bridge, a listing or a key answer moved it (`bypass_change_detection`, then
 `set_changed`), so an idle room rebuilds nothing.
 
+### The booster draft
+
+`lobby/drafting/` draws the draft; its rules, packs and wire types are
+`baylee_cards::draft`, and what a drafter's page has to work out is in
+`client-core::lobby::draft` (`grid`, `pool`, `journey`, `shelf`).
+
+- **Every card of a pack is seen at once.** `PackLayout::of` measures the
+  cards from the room they have: among four to eight columns the widest card
+  wins, at most 260 wide. Under 120 px, and on a phone, they stand in one row
+  that moves sideways and rests on a card. A running draft takes the window
+  below the header; the memorial's footer gives its room to the pack.
+- **Choosing is not taking.** A card is taken only by a press that means it:
+  the button, Enter, a double click or a second tap. One pick is in flight at
+  a time and none is sent again by itself: a pack that moved on holds other
+  cards.
+- **Nothing the gateway did not say.** The page shows the own pack and pool.
+  It asks for the pictures of the current pack only; a picture request for a
+  hidden pack would tell what is in it.
+- **A picture never moves anything.** The card's text stands at the print's
+  size until the print is there, and where the player reads text. Prints are
+  shown as they are printed, with nothing drawn on them.
+- **The clock is written in place** (`DraftClock`, `ClockBar`): a second that
+  passes rebuilds nothing. It runs on while the line is down.
+- **The deck builder is the lobby's own**, scoped to the drafted copies
+  (`DeckBuilder::for_draft`). `drafting::build` hands every change to
+  `DraftDesk`, which registers the deck.
+- **Leaving the page leaves nothing behind.** The desk belongs to one session
+  of one gateway. `draft-seen.json` keeps the id of the draft and how much of
+  its pool this player saw, so a return can name what the house picked.
+- Tests and the harness put `drafting::fixture::Pod` behind the page's one
+  seam, `drafting::http`: the real packs and house drafters without a
+  gateway. `POST /shell {"draft": "door"}` stages it after `ranked_lobby`.
+
 ## The deck builder
 
 Tower refits reuse this screen with `DeckBuilder::limited::Commander`: an

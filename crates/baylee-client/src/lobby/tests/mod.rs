@@ -30,7 +30,7 @@ mod end_screen;
 mod entrance;
 mod feed;
 mod frame;
-mod front_keys;
+pub(in crate::lobby) mod front_keys;
 mod front_terms;
 mod gateway;
 mod guests;
@@ -417,7 +417,7 @@ fn press_target(app: &mut App, wanted: Press) -> Entity {
     let found = query.iter(app.world()).find(|(_, press)| **press == wanted);
     match found {
         Some((entity, _)) => entity,
-        None => panic!("{wanted:?} is on screen"),
+        None => panic!("{wanted:?} is not on screen: {:?}", presses(app)),
     }
 }
 

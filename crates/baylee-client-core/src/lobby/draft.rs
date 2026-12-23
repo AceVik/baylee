@@ -1,5 +1,8 @@
 //! Editing one Limited deck, independently of the saved-deck library.
 
+pub mod grid;
+pub mod journey;
+pub mod pool;
 mod shelf;
 
 use super::{Lobby, LobbyRequest};
@@ -144,6 +147,14 @@ impl DraftDesk {
             return true;
         }
         false
+    }
+
+    /// Take the deck over from the editor it is built in. The server checks
+    /// every copy again, so this holds whatever the editor laid out.
+    pub fn compose(&mut self, main: Vec<CardIndex>) {
+        if self.editable() {
+            self.main = main;
+        }
     }
 
     /// Restore the suggested deck without submitting it.

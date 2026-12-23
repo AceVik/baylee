@@ -124,6 +124,10 @@ pub(crate) fn modal_by(state: &LobbyState, screen: Context) -> Vec<&'static str>
         ),
         ("deck_preview", state.decks.preview.is_some()),
         (
+            state.draft.sheet().unwrap_or("draft_set"),
+            screen == Context::Play && state.draft.visible(state) && state.draft.sheet().is_some(),
+        ),
+        (
             "create_sheet",
             state.play.sheet.is_some() || state.play.password_for.is_some(),
         ),
@@ -300,6 +304,9 @@ pub(super) fn press_for(state: &LobbyState, action: ShellAction) -> Option<Press
         }
         ShellAction::Search if table && state.hub == Hub::Replays && !in_room => {
             Some(Press::Shared(SharedPress::Focus(Field::ReplaySearch)))
+        }
+        ShellAction::Search if table && !in_room && state.draft.searches(state) => {
+            Some(Press::Shared(SharedPress::Focus(Field::DraftSearch)))
         }
         ShellAction::Undo if state.undo.is_some() => {
             Some(Press::Decks(super::decks::DecksPress::Undo))
