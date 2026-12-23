@@ -3,7 +3,8 @@
 //! Never evaluate an opponent's private deck against a host-written blacklist
 //! for the public warning. That would let a host query every card in the deck.
 
-use super::{LobbyGame, LobbySeat, LobbyState, SeatKind, giant};
+use super::{Lobby, LobbyGame, LobbySeat, LobbyState, SeatKind, giant};
+use crate::Shared;
 use crate::store::Deck;
 use baylee_cards::decks::LoadedDeck;
 use baylee_cards::formats::{self, FREEFORM, PoolFacts, Rules};
@@ -79,6 +80,20 @@ impl Verdicts {
         let alone = giant::Alone::of(&self.deck, format, sixty);
         keep(&mut self.giants.lock(), alone.clone());
         alone
+    }
+
+    /// Whether all that a table with these terms asks is kept.
+    fn knows(&self, terms: &Terms, declared: &str, facts: Option<&Arc<PoolFacts>>) -> bool {
+        let format = seat_format(terms.table_format(), declared, terms.giant);
+        let known =
+            |one: &Verdict| one.format == format && same_catalog(one.catalog.as_ref(), facts);
+        self.formats.lock().iter().any(known)
+            && (!terms.giant
+                || self
+                    .giants
+                    .lock()
+                    .iter()
+                    .any(|alone| alone.is_for(format, terms.sixty)))
     }
 
     /// Asks all that a table with these terms asks of the deck.
@@ -171,6 +186,13 @@ impl Ahead {
         for (deck, declared) in &self.decks {
             deck.judge(&self.terms, declared, facts);
         }
+    }
+
+    /// Whether [`Self::judge`] has nothing left to work out.
+    fn known(&self, facts: Option<&Arc<PoolFacts>>) -> bool {
+        let known =
+            |(deck, declared): &(Arc<Verdicts>, String)| deck.knows(&self.terms, declared, facts);
+        self.decks.iter().all(known)
     }
 
     /// The decks themselves, for a list to be held against them.
@@ -302,6 +324,64 @@ impl Review {
     }
 }
 
+/// Whether the warnings a table shows are of the format it plays now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Judged {
+    Yes,
+    /// Its host changed ([`LobbyGame::hand_to`]) and [`catch_up`] is to come.
+    No,
+}
+
+impl Lobby {
+    /// Reviews the decks of every table whose host changed, where that is
+    /// only looked up; the others are answered, to be judged beside the
+    /// lobby first.
+    pub(crate) fn unjudged(&mut self, facts: Option<&Arc<PoolFacts>>) -> Vec<Ahead> {
+        let mut open = Vec::new();
+        for game in self
+            .games
+            .values_mut()
+            .filter(|game| game.judged == Judged::No)
+        {
+            let table = game.ahead();
+            if table.known(facts) {
+                game.judged = Judged::Yes;
+                game.review_decks(facts, None);
+            } else {
+                open.push(table);
+            }
+        }
+        open
+    }
+}
+
+/// Judges the decks of the tables whose host changed, beside the lobby. A
+/// table that changes again meanwhile is asked again, a few times: the next
+/// hand-over and the start of a game ask anyway.
+pub(crate) async fn catch_up(state: Shared) {
+    let open = |game: &LobbyGame| game.judged == Judged::No;
+    if !state.lobby.lock().games.values().any(open) {
+        return;
+    }
+    let facts = state.pool_table().await;
+    for _ in 0..8 {
+        let open = state.lobby.lock().unjudged(facts.as_ref());
+        if open.is_empty() {
+            break;
+        }
+        let facts = facts.clone();
+        let judged = tokio::task::spawn_blocking(move || {
+            for table in open {
+                table.judge(facts.as_ref());
+            }
+        });
+        if judged.await.is_err() {
+            break;
+        }
+    }
+    state.lobby_moved();
+}
+
 impl LobbyGame {
     /// What the host's own deck plays.
     fn host_format(&self) -> Option<&str> {
@@ -364,6 +444,9 @@ impl LobbyGame {
         let table_format = self.warning_format().map(str::to_owned);
         let giant = self.setup.two_headed_giant;
         let sixty = self.setup.starting_life == 60;
+        // Whoever changes something between a hand-over and [`catch_up`]
+        // does not work it out under the lock instead.
+        let unjudged = self.judged == Judged::No;
         for seat in &mut self.seats {
             seat.resolve();
             let confirmed = confirmed == Some(seat.seat);
@@ -373,6 +456,9 @@ impl LobbyGame {
                 let format = seat_format(table_format.as_deref(), declared, giant);
                 if confirmed {
                     review.confirmed = Some((format.to_owned(), giant));
+                }
+                if unjudged {
+                    return;
                 }
                 review.check(format, facts);
                 if giant && review.alone(format, sixty).is_none() {
@@ -390,21 +476,10 @@ impl LobbyGame {
         }
     }
 
-    /// A disconnect can change the table format without an HTTP request.
-    /// Reuse the current snapshot if available, without I/O under the lock.
-    pub(super) fn review_after_handover(&mut self) {
-        let facts = self
-            .seats
-            .iter()
-            .flat_map(LobbySeat::reviewed)
-            .find_map(|(_, review)| review.catalog.as_ref()?.upgrade());
-        self.review_decks(facts.as_ref(), None);
-    }
-
     /// Called only for a participant with a claimed chair in this waiting
     /// room. For a set, what any of its decks is warned of, as far as they
     /// are held to one format: the chair may play any of them.
-    pub(super) fn warning_for(&self, seat: &LobbySeat, me: &str) -> Option<DeckWarning> {
+    pub(crate) fn warning_for(&self, seat: &LobbySeat, me: &str) -> Option<DeckWarning> {
         let mut whole: Option<DeckWarning> = None;
         // Twelve decks may have a thousand problems between them, and every
         // listing asks: looked up, not searched for.

@@ -737,6 +737,61 @@ mod tests {
         assert_eq!(counted(&mut || game.review_decks(None, None)), 2);
     }
 
+    /// The format of a table that goes by its host's deck changes with the
+    /// host. Two players who hand it to and fro with a new format each time
+    /// make nobody wait: the lock is held to look the answers up, and
+    /// whoever changes the table meanwhile works nothing out either.
+    #[test]
+    fn a_table_handed_on_validates_no_deck_under_the_lock() {
+        use crate::lobby::warnings::VALIDATED;
+        let counted = |run: &mut dyn FnMut()| {
+            VALIDATED.set(0);
+            run();
+            VALIDATED.get()
+        };
+        let mut game = LobbyGame::blank("table".into(), 1);
+        game.host = Some("ada".into());
+        for (at, account) in ["ada", "ben"].into_iter().enumerate() {
+            let mut seat = LobbySeat::open(at);
+            seat.account_id = Some(account.into());
+            seat.joined_seq = Some(at as u64);
+            seat.deck = Some(plain("60 Forest"));
+            game.seats.push(seat);
+        }
+        for at in 2..8 {
+            let mut seat = LobbySeat::open(at);
+            seat.kind = lobby::SeatKind::Ai;
+            seat.give_set(vec![plain("60 Forest"), plain("59 Island")]);
+            game.seats.push(seat);
+        }
+        let mut lobby = lobby::Lobby::default();
+        lobby.games.insert("table".into(), game);
+        let formats = ["modern", "legacy", "vintage", "pauper", "pioneer", "modern"];
+        for (turn, format) in formats.into_iter().enumerate() {
+            let next = (turn + 1) % 2;
+            let mut open = Vec::new();
+            let under = counted(&mut || {
+                let game = lobby.games.get_mut("table").expect("the table");
+                if let Some(deck) = &mut game.seats[next].deck {
+                    deck.format = format.into();
+                }
+                assert!(game.hand_over_host());
+                game.review_decks(None, None);
+                open = lobby.unjudged(None);
+            });
+            assert_eq!((under, open.len()), (0, 1), "{format}");
+            let beside = counted(&mut || open[0].judge(None));
+            assert!(beside >= 12, "{format}: {beside}");
+            assert_eq!(counted(&mut || open = lobby.unjudged(None)), 0);
+            assert!(open.is_empty(), "{format}");
+            let game = lobby.games.get_mut("table").expect("the table");
+            assert_eq!(game.judged, crate::lobby::warnings::Judged::Yes);
+            let short = game.seats[2].clone();
+            let warning = game.warning_for(&short, "ada");
+            assert_eq!(warning.map(|one| one.format).as_deref(), Some(format));
+        }
+    }
+
     fn plain(cards: &str) -> Deck {
         Deck {
             id: cards.into(),
