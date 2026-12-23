@@ -29,7 +29,7 @@ pub use account::{
     PairedSession, PairingClaim, friend_invite_info, funding_read, plausible_email,
 };
 #[cfg(feature = "client")]
-pub use account::{Own, OwnPicture, Sent, SignedIn};
+pub use account::{AccountSummary, Own, OwnPicture, Part, Sent, SignedIn};
 #[cfg(feature = "client")]
 pub use account::{
     RankedConsent, RankedHost, RankedHostDocument, RankedHostDocuments, RankedModelPlay,

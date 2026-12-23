@@ -28,6 +28,9 @@ mod central {
         Vec::new()
     }
     pub(super) fn picture(_: &mut Out, _: &View) {}
+    pub(super) fn name_stands(_: &View) -> bool {
+        false
+    }
     pub(super) fn rows(_: &mut Out, _: &View) {}
 }
 
@@ -118,8 +121,12 @@ fn identity(out: &mut Out, view: &View) {
     );
     let name = controls::label(out.commands, out.kit, handle, out.kit.m.h1, tokens::INK);
     out.commands.entity(name).insert(RowMark(Row::Handle));
-    let help = settings_map::of(Row::Handle).help.text(lang);
-    let help = out.words(help, true);
+    let help = if central::name_stands(view) {
+        Phrase::NameStands
+    } else {
+        settings_map::of(Row::Handle).help
+    };
+    let help = out.words(help.text(lang), true);
     let copy = out.button(
         "copy-handle",
         Phrase::CopyHandle.text(lang),
@@ -157,4 +164,124 @@ fn on_website(out: &mut Out) {
         act(AccountPress::Open(site)),
     );
     out.row(Row::OnWebsite, go);
+}
+
+// PLATFORM(browser): a page has no session at Central.
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::*;
+    use crate::lobby::LobbyState;
+    use crate::shellkit::focus::Stop;
+    use crate::shellkit::header::testing::{bounds, layout_app};
+    use crate::shellkit::{ShellMetrics, TextSize, Viewport};
+    use baylee_account::{Error, Own, Part};
+    use baylee_client_core::i18n::Lang;
+
+    /// In a small window and on a phone every control and every sentence of
+    /// the page is inside it, whatever Central answered.
+    #[test]
+    fn the_page_fits_a_small_window() {
+        let (mut app, fonts) = layout_app();
+        let failed = Own {
+            email: Part::Failed(Error::Unavailable),
+            summary: Part::Failed(Error::Busy),
+            picture: Part::Failed(Error::TermsRequired),
+            public_page: Part::Failed(Error::Unavailable),
+            signed_in: Part::Failed(Error::Unavailable),
+        };
+        let mut long = crate::account::sample();
+        long.signed_in.told_mut().expect("told").plays[0].name = "Gateway".repeat(11);
+        long.email.told_mut().expect("told").pending =
+            Some(format!("{}@example.org", "robin".repeat(12)));
+        for (what, own) in [
+            ("long", long),
+            ("failed", failed),
+            ("website", Own::default()),
+        ] {
+            let mut state = LobbyState::from_settings(crate::settings::ClientSettings::default());
+            crate::lobby::central::restored_for_test(&mut state, Vec::new());
+            state.central.as_mut().expect("signed in").profile_handle =
+                Some("Sixteen-Letters1#7fffffff".to_owned());
+            state.account.own = Some(own);
+            state.account.page = crate::account::Page::Read;
+            for lang in [Lang::En, Lang::De, Lang::Ru] {
+                state.lobby.set_lang(lang);
+                for (width, height, room) in [(390.0, 844.0, 340.0), (1024.0, 640.0, 640.0)] {
+                    let kit = controls::Kit {
+                        fonts: &fonts,
+                        m: ShellMetrics::of(Viewport::desktop(width, height), TextSize::M),
+                        language: lang,
+                    };
+                    let root = page(&mut app, &state, kit, room);
+                    let within = bounds(app.world(), root);
+                    let mut drawn = app
+                        .world_mut()
+                        .query_filtered::<Entity, Or<(With<Stop>, With<Text>)>>();
+                    let drawn: Vec<_> = drawn.iter(app.world()).collect();
+                    assert!(drawn.len() > 12, "{what}: only {} drawn", drawn.len());
+                    for entity in drawn {
+                        let at = bounds(app.world(), entity);
+                        assert!(
+                            at.min.x >= within.min.x - 1.0 && at.max.x <= within.max.x + 1.0,
+                            "{what}, {lang:?}, {width}: {:?} {:?} at {at:?} in {within:?}",
+                            app.world().get::<Stop>(entity),
+                            app.world().get::<Text>(entity),
+                        );
+                        // The glyphs too, not only their box.
+                        if let (Some(node), Some(glyphs)) = (
+                            app.world().get::<ComputedNode>(entity),
+                            app.world().get::<bevy::text::TextLayoutInfo>(entity),
+                        ) {
+                            assert!(
+                                glyphs.size.x <= node.size.x + 1.0,
+                                "{what}, {lang:?}, {width}: {:?} is {} wide in {}",
+                                app.world().get::<Text>(entity),
+                                glyphs.size.x,
+                                node.size.x,
+                            );
+                        }
+                    }
+                    app.world_mut().entity_mut(root).despawn();
+                }
+            }
+        }
+    }
+
+    /// The section in a column `room` wide, laid out.
+    fn page(app: &mut App, state: &LobbyState, kit: controls::Kit, room: f32) -> Entity {
+        let prefs = baylee_client_core::prefs::Preferences::default();
+        let view = View {
+            state,
+            prefs: &prefs,
+            settings: None,
+            graphics: baylee_client_core::graphics::Graphics::default(),
+            trial: None,
+            builds: super::super::builds(),
+            metrics: crate::lobby::front::faces::field_metrics(kit),
+            scroll: 0.0,
+            sheet_scroll: 0.0,
+            nav_scroll: 0.0,
+        };
+        let mut commands = app.world_mut().commands();
+        let column = commands
+            .spawn(Node {
+                width: px_fixed(room),
+                flex_direction: FlexDirection::Column,
+                ..default()
+            })
+            .id();
+        let mut out = Out {
+            commands: &mut commands,
+            kit,
+            lang: state.lobby.lang(),
+            said: settings_map::Scope::Account,
+            signed_in: true,
+            column,
+        };
+        account(&mut out, &view);
+        app.world_mut().flush();
+        app.update();
+        app.update();
+        column
+    }
 }

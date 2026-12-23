@@ -300,11 +300,9 @@ pub(super) fn keyboard(
             state.set_settings_query(String::new());
             return;
         }
-        // The search, a lobby field like the username (owner, 09.10.2026).
-        if state.lobby.typing_here()
-            && state.lobby.focus() == Field::SettingsSearch
-            && !codes.just_pressed(KeyCode::Escape)
-        {
+        // The search and the account page's name, lobby fields like the
+        // username (owner, 09.10.2026).
+        if state.lobby.typing_here() && !codes.just_pressed(KeyCode::Escape) {
             if !keys.is_empty() && !SoftKeyboard::owns_typing() {
                 text_field_keys(
                     &mut keys,
@@ -761,7 +759,8 @@ enum Form {
     Door,
     /// The table screen: Play, Decks, the room.
     Table,
-    /// The settings screen's search, which filters as it is typed.
+    /// The settings screen: its search, which filters as it is typed, and the
+    /// account page's name.
     Settings,
 }
 
@@ -838,6 +837,7 @@ fn text_field_keys(
             state.lobby.focus(),
             Field::Username
                 | Field::DisplayName
+                | Field::OwnName
                 | Field::Password
                 | Field::PasswordAgain
                 | Field::GuestName
@@ -891,6 +891,9 @@ fn text_field_keys(
             // In the gateway form Enter chooses the row the arrows are on,
             // and otherwise is the Save button beside the address: that face
             // has no sign-in form to submit.
+            Key::Enter if form == Form::Settings && state.lobby.focus() == Field::OwnName => {
+                crate::account::AccountPress::TakeName.handle(state);
+            }
             // The settings search filters as it is typed: Enter asks nothing.
             Key::Enter | Key::ArrowUp | Key::ArrowDown | Key::Escape if form == Form::Settings => {}
             Key::Escape

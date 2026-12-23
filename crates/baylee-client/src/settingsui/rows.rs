@@ -273,8 +273,19 @@ impl Out<'_, '_, '_> {
     }
 
     /// A line of words, muted or not.
+    ///
+    /// A word longer than its line (an address, a folder) is broken where the
+    /// line ends, and the words give way to what stands beside them.
     pub(crate) fn words(&mut self, text: &str, muted: bool) -> Entity {
-        surfaces::prose(self.commands, self.kit, text, muted)
+        let words = surfaces::prose(self.commands, self.kit, text, muted);
+        self.commands.entity(words).insert((
+            TextLayout::linebreak(bevy::text::LineBreak::WordOrCharacter),
+            Node {
+                min_width: px_fixed(0.0),
+                ..default()
+            },
+        ));
+        words
     }
 
     /// A rule across the panel with a caption on it (Graphics' account
@@ -382,10 +393,10 @@ impl Out<'_, '_, '_> {
                 Pickable::IGNORE,
             ))
             .id();
-        let name = surfaces::prose(self.commands, self.kit, words, false);
+        let name = self.words(words, false);
         self.commands.entity(column).add_child(name);
         if let Some(help) = help {
-            let help = surfaces::prose(self.commands, self.kit, help, true);
+            let help = self.words(help, true);
             self.commands.entity(column).add_child(help);
         }
         self.commands.entity(line).add_child(column);

@@ -29,7 +29,7 @@ pub use gateway_import::GatewayDeckImport;
 pub use invites::{
     CreatedInvite, FriendInvites, MAX_INVITE_EMAIL, NewInvite, friend_invite_info, plausible_email,
 };
-pub use own::{Own, OwnPicture, Sent, SignedIn};
+pub use own::{AccountSummary, Own, OwnPicture, Part, Sent, SignedIn};
 pub use pairing::{PairedSession, PairingClaim};
 pub use ranked::{
     RankedConsent, RankedHost, RankedHostDocument, RankedHostDocuments, RankedModelPlay,

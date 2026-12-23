@@ -11,7 +11,7 @@ PictureRemoveHint = Nobody will see it any more. Your initials take its place.
 # Under the button: what is taken, and the other way in.
 PictureDropHint = PNG, JPEG or WebP. You can also drop a file onto this window.
 # Under the square that is cut out.
-PictureDragHint = Drag the picture to move it.
+PictureDragHint = Drag the picture to move it, or use the arrow keys.
 PictureZoom = Zoom
 # Turns the picture a quarter to the right.
 PictureTurn = Turn
@@ -27,7 +27,7 @@ PictureSides = This picture is too small or too large. Each side may have 16 to 
 PictureTooLarge = This file is larger than 25 MB.
 PictureBlocked = You can't set a picture at the moment. The website tells you why.
 PictureTakenDown = An administrator removed your last picture. The website tells you why.
-PictureTooOften = Too many changes in a short time. Try again later.
+AccountTooOften = Too many requests in a short time. Try again later.
 # No file window opened (Linux without a desktop portal): dropping still works.
 PictureNoDialog = No file window opened. Drop the picture onto this window instead.
 ImportNoDialog = No file window opened. Drop the deck file onto this window or paste the list.
@@ -61,3 +61,18 @@ HelpOnWebsite = Password, recovery key, personal details and your gateways.
 HelpOnWebsiteBrowser = Profile picture, e-mail address, password, recovery key and your devices.
 OpenOnWebsite = Open website
 AccountSilent = Baylee Central didn't answer.
+# The box for a display name, while the account has none.
+RowDisplayName = Display name
+HelpDisplayName = 3 to 16 letters (A–Z) and digits, with - and _ between them. You choose it once.
+NameTake = Use this name
+NameRefused = Baylee Central doesn't allow this name. Choose another one.
+# Arguments: name
+NameQuestion = Take the name { $name }?
+NameHint = Other players see it from now on. You can't change it later.
+# Under the handle, once a display name was chosen.
+NameStands = What other players see you as. You can't change it.
+AccountTerms = Accept Baylee Central's current terms on the website first.
+AccountRefused = Baylee Central doesn't allow this here. Open the website to do it.
+# A line of the signed-in devices: Baylee's client elsewhere.
+SignedInClient = Game on another device
+SignOutOthers = Sign out everywhere else

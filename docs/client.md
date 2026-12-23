@@ -11558,21 +11558,45 @@ signed in at the gateway or at Baylee Central (`LobbyState::settings_offered`).
   handle*. *Choose picture…* opens the system's file dialog (`filepick`, the
   one way to choose a file, which the deck import uses too); a file dropped on
   the window while the page is open is the same. The picture is then cut on
-  the page itself: drag it under the square, zoom, turn; two discs show it as
-  others will see it. Nothing is sent before *Use this picture*, and *Remove
-  picture* asks first.
+  the page itself: drag it under the square or move it with the arrow keys
+  (Shift: ten times as far), zoom, turn; two discs show it as others will see
+  it. Nothing is sent before *Use this picture*, and *Remove picture* asks
+  first. An account without a display name has a box for one. Central takes a
+  name once and knows no renaming, so the client asks before it sends it, and
+  says under a chosen name that it stays.
 - **What Central keeps**: the public page's switch, the e-mail address, where
-  the account is signed in with *Sign out* for the website and for each
-  browser, and the download of what is stored (a file in the player's
-  downloads; Central asks for a password sign-in of the last 30 minutes).
+  the account is signed in, and the download of what is stored (a file in the
+  player's downloads that only the player can open; Central asks for a password
+  sign-in of the last 30 minutes). Only the session that asked is *This
+  device*; the website, each browser at a gateway, and all of them together
+  are signed out here.
 - **On the website**: the password, the recovery key, personal details and
   gateways. A client's session must not do these, so a button opens the page.
 
-It is read once when the page opens and again after a change
-(`baylee_account::Own`). What Central answers on its website alone
-(`Rejected`) is `None` there, and its row has a button that opens the website
-in its place, so the page works with a Central from before and after
-22.12.2026.
+It is read once when the page opens and again after a change, each part with a
+question of its own (`baylee_account::Own`, `Part`):
+
+| Central said | `Part` | The row |
+| --- | --- | --- |
+| an answer | `Told` | the control |
+| `401`, or `404` for the picture's own route | `Website` | a button that opens the website |
+| nothing, `403`, `429`, `409`, `5xx` | `Failed` | why, and *Retry* |
+
+A Central from before 22.12.2026 refuses all of it but the address with `401`,
+both for a request it does not know (it cannot be decoded) and for one it
+keeps to its browser listener; so the page works before and after. `401` is
+also what an ended session gets. When every part is refused, and when a change
+is, the client asks whether the session still stands (`check_active`) and says
+which of the two it is.
+
+What was read before is drawn while the page is read again, and never after
+that failed. A change that Central confirmed is drawn at once; one that got no
+answer makes its row *unanswered*, because nobody knows whether it was done.
+Every question gets a reply (`account::desk::Owed`), also when a decoder
+panicked or the worker is gone, and a reply for an earlier visit of the page
+changes what is known and nothing on the page. Names and addresses from
+Central and from other gateways become one plain line of at most 80 characters
+(254 for an address), and the list of browsers ends at Central's own 100.
 
 The chosen file is untrusted (`account::photo`, `client-core::picture`): at
 most 25 MB are read, only PNG, JPEG and WebP by their first bytes, the claimed

@@ -303,6 +303,8 @@ pub enum Row {
     Picture,
     /// The handle, and copying it.
     Handle,
+    /// The display name, while the account has none.
+    DisplayName,
     /// Whether the website shows a page about the player.
     PublicProfile,
     /// The account's e-mail address.
@@ -643,6 +645,13 @@ pub const ROWS: &[RowDef] = &[
     def(Row::Picture, S::Account, A, P::RowPicture, P::HelpPicture),
     def(Row::Handle, S::Account, A, P::RowHandle, P::HelpHandle),
     def(
+        Row::DisplayName,
+        S::Account,
+        A,
+        P::RowDisplayName,
+        P::HelpDisplayName,
+    ),
+    def(
         Row::PublicProfile,
         S::Account,
         A,
@@ -827,9 +836,12 @@ pub fn offered(row: Row, builds: Builds) -> bool {
         | Row::CheckNow => builds.desktop,
         // A page has no session of its own at Central: `OnWebsite` opens the
         // website for all of these.
-        Row::Picture | Row::PublicProfile | Row::AccountEmail | Row::SignedIn | Row::DataExport => {
-            !builds.web
-        }
+        Row::Picture
+        | Row::DisplayName
+        | Row::PublicProfile
+        | Row::AccountEmail
+        | Row::SignedIn
+        | Row::DataExport => !builds.web,
         // A browser caches for itself, and a phone's disk and data plan are
         // not filled behind its owner's back.
         Row::CardFill | Row::CardFillPace | Row::CardFillReach | Row::CardFillBudget => {

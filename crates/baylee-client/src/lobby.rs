@@ -455,6 +455,16 @@ impl LobbyState {
         self.central.as_ref().and_then(|state| state.handle.clone())
     }
 
+    /// The settings screen, open at `section`.
+    #[cfg(test)]
+    pub(crate) fn open_settings_for_test(
+        &mut self,
+        section: baylee_client_core::settings_map::Section,
+    ) {
+        self.settings = SettingsPane::Open;
+        crate::settingsui::show(self, section);
+    }
+
     /// Whether there is no other gateway to go to: a page plays at the one that
     /// served it.
     #[cfg_attr(not(target_arch = "wasm32"), allow(clippy::unused_self))]

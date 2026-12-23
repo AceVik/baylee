@@ -182,14 +182,31 @@ mod tests {
         assert_eq!(read(&large).expect("reads").dimensions(), (3072, 768));
     }
 
+    /// A PNG's header, sealed with its own checksum, over no pixels.
+    fn claims(width: u32, height: u32) -> Vec<u8> {
+        let mut png = encoded(&halves(16, 16), ImageFormat::Png);
+        png[16..20].copy_from_slice(&width.to_be_bytes());
+        png[20..24].copy_from_slice(&height.to_be_bytes());
+        let sum = png[12..29].iter().fold(u32::MAX, |sum, byte| {
+            (0..8).fold(sum ^ u32::from(*byte), |sum, _| {
+                (sum >> 1) ^ (0xedb8_8320 & (sum & 1).wrapping_neg())
+            })
+        });
+        png[29..33].copy_from_slice(&(!sum).to_be_bytes());
+        png
+    }
+
     /// Nothing is decoded that claims impossible sides, and nothing that is
     /// no picture gets further than its first bytes.
     #[test]
     fn a_hostile_file_is_refused() {
-        // A PNG header that claims 60 000 × 60 000 pixels over no data.
-        let mut bomb = encoded(&halves(16, 16), ImageFormat::Png);
-        bomb[16..24].copy_from_slice(&[0, 0, 0xea, 0x60, 0, 0, 0xea, 0x60]);
-        assert!(read(&bomb).is_err());
+        // Too long a side, and sides that are fine alone and together 256
+        // megapixels. The checksum is right, so it is the size that refuses.
+        for (width, height) in [(60_000, 60_000), (16_385, 16), (16_000, 16_000)] {
+            let bomb = claims(width, height);
+            assert_eq!(read(&bomb), Err(Trouble::Sides), "{width} × {height}");
+        }
+        assert!(read(&claims(16, 16)).is_ok(), "the checksum is a right one");
         let small = encoded(&halves(8, 200), ImageFormat::Png);
         assert_eq!(read(&small), Err(Trouble::Sides));
         let good = encoded(&halves(64, 64), ImageFormat::Jpeg);

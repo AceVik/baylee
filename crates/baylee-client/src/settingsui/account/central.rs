@@ -1,10 +1,14 @@
 //! What only a build with a session at Baylee Central has on the account
-//! page: the picture and its cutting, the public page, the e-mail address,
-//! where the account is signed in, and the download.
+//! page: the picture and its cutting, the display name, the public page, the
+//! e-mail address, where the account is signed in, and the download.
+//!
+//! Each part is drawn for what Central said of it ([`Part`]): its control, a
+//! button that opens the website, or that there was no answer, with *Retry*.
 
-use baylee_account::SignedIn;
 use baylee_account::owner::SessionKind;
+use baylee_account::{Error, Own, Part, SignedIn};
 use baylee_client_core::i18n::Phrase;
+use baylee_client_core::lobby::Field;
 use baylee_client_core::settings_map::Row;
 use bevy::prelude::*;
 
@@ -12,11 +16,19 @@ use super::super::View;
 use super::super::rows::{Out, item, stop};
 use super::{DISC, act, column, run};
 use crate::account::{
-    AccountPress, CropView, Page, Photo, Site, Work, ZoomSlider, cut_out, start_dragging,
+    AccountPress, CropView, Page, Photo, Site, Work, ZoomSlider, cut_out, start_dragging, words,
 };
+use crate::lobby::{Press, SharedPress};
 use crate::shellkit::controls::{self, Live, Weight};
 use crate::shellkit::metrics::px_fixed;
 use crate::shellkit::tokens;
+
+/// Whether the head shows a display name that Central keeps for good.
+pub(super) fn name_stands(view: &View) -> bool {
+    let own = view.state.account.own.as_ref();
+    own.and_then(|own| own.summary.told())
+        .is_some_and(|summary| summary.display_name.is_some())
+}
 
 /// Choosing and removing the picture. While one is being cut its own
 /// buttons stand under it instead.
@@ -25,35 +37,39 @@ pub(super) fn picture_buttons(out: &mut Out, view: &View) -> Vec<Entity> {
     if !view.state.central_ready() || desk.photo.is_some() {
         return Vec::new();
     }
-    let mut buttons = Vec::new();
-    // A Central that takes pictures on its website alone, or an upload it
-    // blocked: the button leads there.
+    let mine = desk.own.as_ref().map(|own| &own.picture);
     let here = desk.takes_pictures() && crate::filepick::AVAILABLE;
-    let (text, press) = if here || desk.own.is_none() {
-        (Phrase::PictureChoose, AccountPress::Choose)
-    } else {
-        (Phrase::PictureOnWebsite, AccountPress::Open(Site::Profile))
+    let (text, weight, press) = match mine {
+        // The line under the head says it for all of the page.
+        None if matches!(desk.page, Page::Silent(_)) => return Vec::new(),
+        Some(Part::Failed(_)) => (Phrase::ShellRetry, Weight::Secondary, AccountPress::Retry),
+        // Not known yet: the button waits.
+        None => (Phrase::PictureChoose, Weight::Primary, AccountPress::Choose),
+        Some(_) if here => (Phrase::PictureChoose, Weight::Primary, AccountPress::Choose),
+        // A Central that takes pictures on its website alone, or an upload it
+        // blocked: the button leads there.
+        Some(_) => (
+            Phrase::PictureOnWebsite,
+            Weight::Primary,
+            AccountPress::Open(Site::Profile),
+        ),
     };
-    buttons.push(waiting_button(
+    let mut buttons = vec![waiting_button(
         out,
         view,
-        "picture",
-        0,
+        ("picture", 0),
         text,
-        Weight::Primary,
+        weight,
         press,
-    ));
-    let worn = desk
-        .own
-        .as_ref()
-        .and_then(|own| own.picture.as_ref())
-        .is_some_and(|own| own.picture.is_some());
-    if worn {
+    )];
+    if mine
+        .and_then(Part::told)
+        .is_some_and(|mine| mine.picture.is_some())
+    {
         buttons.push(waiting_button(
             out,
             view,
-            "picture",
-            1,
+            ("picture", 1),
             Phrase::PictureRemove,
             Weight::Secondary,
             AccountPress::Remove,
@@ -66,19 +82,21 @@ pub(super) fn picture_buttons(out: &mut Out, view: &View) -> Vec<Entity> {
 fn waiting_button(
     out: &mut Out,
     view: &View,
-    id: &'static str,
-    at: usize,
+    (id, at): (&'static str, usize),
     text: Phrase,
     weight: Weight,
     press: AccountPress,
 ) -> Entity {
     let desk = &view.state.account;
+    // What was read before stands while it is read again; nothing, and what
+    // got no answer, waits for it.
+    let asked = matches!(desk.page, Page::Due | Page::Asked)
+        && (desk.own.is_none() || press == AccountPress::Retry);
     let wait = match desk.work {
         Some(Work::Reading | Work::Turning) => Some(Phrase::PictureReading),
         Some(Work::Sending) => Some(Phrase::PictureSending),
         Some(Work::Asking) => Some(Phrase::VeilTalking),
-        None if desk.own.is_none() && desk.page != Page::Silent => Some(Phrase::VeilTalking),
-        None => None,
+        None => asked.then_some(Phrase::VeilTalking),
     };
     let live = wait.map_or(Live::Yes, |why| Live::No(why.text(out.lang)));
     controls::button(
@@ -107,14 +125,17 @@ pub(super) fn picture(out: &mut Out, view: &View) {
         Some(Work::Sending) => Some(Phrase::PictureSending),
         _ => None,
     };
-    let own = desk.own.as_ref().and_then(|own| own.picture.as_ref());
-    let (words, ink) = if let Some(phrase) = under_way {
+    let mine = desk.own.as_ref().map(|own| &own.picture);
+    let own = mine.and_then(Part::told);
+    let (line, ink) = if let Some(phrase) = under_way {
         (phrase.text(lang).to_owned(), tokens::MUTED)
     } else if let Some((said, wrong)) = &desk.said
         && desk.about == Row::Picture
     {
         let ink = if *wrong { tokens::DANGER } else { tokens::INK };
         (said.clone(), ink)
+    } else if let Some(Part::Failed(error)) = mine {
+        (words(*error).text(lang).to_owned(), tokens::MUTED)
     } else if own.is_some_and(|own| own.block.is_some()) {
         (Phrase::PictureBlocked.text(lang).to_owned(), tokens::DANGER)
     } else if own.is_some_and(|own| own.picture.is_none() && own.notice.is_some()) {
@@ -127,14 +148,17 @@ pub(super) fn picture(out: &mut Out, view: &View) {
     } else {
         return;
     };
-    sentence(out, &words, ink);
+    sentence(out, &line, ink);
 }
 
-/// How the last thing about `row` went, under it.
-fn said(out: &mut Out, view: &View, row: Row) {
+/// How the last thing about `row` went, under it. A row that got no answer
+/// says that itself.
+fn said<T>(out: &mut Out, view: &View, row: Row, part: &Part<T>) {
     let desk = &view.state.account;
+    let unanswered = matches!(part, Part::Failed(Error::Unavailable));
     if let Some((said, wrong)) = &desk.said
         && desk.about == row
+        && !unanswered
     {
         let ink = if *wrong { tokens::DANGER } else { tokens::INK };
         sentence(out, said, ink);
@@ -182,7 +206,9 @@ fn cutting(out: &mut Out, view: &View) {
     };
     let factor = out.kit.m.factor.max(1.0);
     let square = cut_view(out, photo, 264.0 * factor, false);
-    out.commands.entity(square).insert(Pickable::default());
+    out.commands
+        .entity(square)
+        .insert((Pickable::default(), stop("picture-crop")));
     start_dragging(out.commands, square);
     let heading = out.words(Phrase::PictureAsOthers.text(lang), true);
     let large = cut_view(out, photo, DISC * factor, true);
@@ -202,8 +228,7 @@ fn cutting(out: &mut Out, view: &View) {
     let save = waiting_button(
         out,
         view,
-        "picture-go",
-        0,
+        ("picture-go", 0),
         Phrase::PictureSave,
         Weight::Primary,
         AccountPress::Save,
@@ -211,8 +236,7 @@ fn cutting(out: &mut Out, view: &View) {
     let turn = waiting_button(
         out,
         view,
-        "picture-go",
-        1,
+        ("picture-go", 1),
         Phrase::PictureTurn,
         Weight::Secondary,
         AccountPress::Turn,
@@ -220,8 +244,7 @@ fn cutting(out: &mut Out, view: &View) {
     let cancel = waiting_button(
         out,
         view,
-        "picture-go",
-        2,
+        ("picture-go", 2),
         Phrase::ActCancel,
         Weight::Secondary,
         AccountPress::Cancel,
@@ -241,85 +264,164 @@ fn cutting(out: &mut Out, view: &View) {
     out.commands.entity(out.column).add_child(both);
 }
 
-/// What Baylee Central keeps: the public page, the e-mail address, where the
-/// account is signed in, the download. What this Central only answers on its
-/// website has the button that opens it there.
+/// What Baylee Central keeps: a display name for an account without one, the
+/// public page, the e-mail address, where the account is signed in, the
+/// download. What this Central answers on its website alone has the button
+/// that opens it there.
 pub(super) fn rows(out: &mut Out, view: &View) {
-    let lang = out.lang;
     let desk = &view.state.account;
     let Some(own) = &desk.own else {
         // Nothing read yet: only that it did not work is worth a line.
-        if desk.page == Page::Silent {
-            let said = out.words(Phrase::AccountSilent.text(lang), true);
-            let again = out.button_item(
-                "email",
-                0,
-                Phrase::ShellRetry.text(lang),
-                Weight::Secondary,
-                act(AccountPress::Retry),
-            );
-            let line = run(out, 12.0, &[said, again]);
+        if let Page::Silent(why) = desk.page {
+            let line = unanswered(out, view, "email", why);
             out.commands.entity(out.column).add_child(line);
         }
         return;
     };
-    let see = |out: &mut Out, id: &'static str, at: usize, site: Site| {
-        out.button_item(
-            id,
-            at,
-            Phrase::OpenOnWebsite.text(lang),
-            Weight::Secondary,
-            act(AccountPress::Open(site)),
-        )
-    };
-    let public = if let Some(shown) = own.public_page {
-        out.toggle("public-page", shown, act(AccountPress::PublicPage(!shown)))
-    } else {
-        see(out, "public-page", 0, Site::Profile)
+    name(out, view, own);
+
+    let public = match &own.public_page {
+        Part::Told(shown) => {
+            out.toggle("public-page", *shown, act(AccountPress::PublicPage(!shown)))
+        }
+        Part::Website => on_website(out, "public-page", Site::Profile),
+        Part::Failed(error) => unanswered(out, view, "public-page", words(*error)),
     };
     out.row(Row::PublicProfile, public);
-    said(out, view, Row::PublicProfile);
+    said(out, view, Row::PublicProfile, &own.public_page);
 
-    if let Some(email) = &own.email {
-        let now = match (&email.address, &email.pending) {
-            (_, Some(waiting)) => Phrase::EmailWaiting.fill(lang, &[waiting]),
-            (Some(address), None) => address.clone(),
-            (None, None) => Phrase::EmailNone.text(lang).to_owned(),
-        };
-        let now = out.words(&now, email.address.is_none());
-        let change = see(out, "email", 0, Site::Profile);
-        let both = run(out, 12.0, &[now, change]);
-        out.commands
-            .entity(both)
-            .entry::<Node>()
-            .and_modify(|mut node| node.width = Val::Auto);
-        out.row(Row::AccountEmail, both);
-    } else {
-        let change = see(out, "email", 0, Site::Profile);
-        out.row(Row::AccountEmail, change);
-    }
+    let email = match &own.email {
+        Part::Told(email) => {
+            let now = match (&email.address, &email.pending) {
+                (_, Some(waiting)) => Phrase::EmailWaiting.fill(out.lang, &[waiting]),
+                (Some(address), None) => address.clone(),
+                (None, None) => Phrase::EmailNone.text(out.lang).to_owned(),
+            };
+            let now = out.words(&now, email.address.is_none());
+            let change = on_website(out, "email", Site::Profile);
+            pair(out, &[now, change])
+        }
+        Part::Website => on_website(out, "email", Site::Profile),
+        Part::Failed(error) => unanswered(out, view, "email", words(*error)),
+    };
+    out.row(Row::AccountEmail, email);
 
-    if let Some(signed_in) = &own.signed_in {
-        let lines = devices(out, view, signed_in);
-        let list = beneath(out, &lines);
-        out.block(Row::SignedIn, &[list]);
-    } else {
-        let list = see(out, "signed-in", 0, Site::Security);
-        out.row(Row::SignedIn, list);
+    match &own.signed_in {
+        Part::Told(signed_in) => {
+            let lines = devices(out, view, signed_in);
+            let list = beneath(out, &lines);
+            out.block(Row::SignedIn, &[list]);
+        }
+        Part::Website => {
+            let list = on_website(out, "signed-in", Site::Security);
+            out.row(Row::SignedIn, list);
+        }
+        Part::Failed(error) => {
+            let line = unanswered(out, view, "signed-in", words(*error));
+            out.row(Row::SignedIn, line);
+        }
     }
-    said(out, view, Row::SignedIn);
+    said(out, view, Row::SignedIn, &own.signed_in);
 
     let save = waiting_button(
         out,
         view,
-        "export",
-        0,
+        ("export", 0),
         Phrase::ExportSave,
         Weight::Secondary,
         AccountPress::Export,
     );
     out.row(Row::DataExport, save);
-    said(out, view, Row::DataExport);
+    said(out, view, Row::DataExport, &Part::Told(()));
+}
+
+/// The box for a display name, while the account has none: it is chosen once.
+/// One that was chosen stands in the page's head.
+fn name(out: &mut Out, view: &View, own: &Own) {
+    let state = view.state;
+    if let Part::Failed(error) = &own.summary {
+        let line = unanswered(out, view, "name", words(*error));
+        out.row(Row::DisplayName, line);
+        return;
+    }
+    if state.account.chooses_name() {
+        let lobby = &state.lobby;
+        let look = crate::lobby::FieldLook {
+            buffer: lobby.buffer(Field::OwnName),
+            focused: lobby.focus() == Field::OwnName && lobby.typing_here(),
+            mask: None,
+            press: Press::Shared(SharedPress::Focus(Field::OwnName)),
+            lead: None,
+            hint: None,
+            tail: None,
+        };
+        let field = crate::lobby::text_field_with(
+            out.commands,
+            out.kit.fonts,
+            crate::lobby::front::faces::field_metrics(out.kit),
+            "",
+            &look,
+            Some(crate::lobby::FieldStops {
+                field: stop("name"),
+                typed: Some(Field::OwnName),
+                eye: None,
+            }),
+        );
+        let width = out.kit.m.px(220.0);
+        out.commands
+            .entity(field)
+            .entry::<Node>()
+            .and_modify(move |mut node| node.width = width);
+        let take = waiting_button(
+            out,
+            view,
+            ("name-go", 0),
+            Phrase::NameTake,
+            Weight::Secondary,
+            AccountPress::TakeName,
+        );
+        let both = pair(out, &[field, take]);
+        out.row(Row::DisplayName, both);
+    }
+    said(out, view, Row::DisplayName, &own.summary);
+}
+
+/// The button of a row that the website has.
+fn on_website(out: &mut Out, id: &'static str, site: Site) -> Entity {
+    out.button_item(
+        id,
+        0,
+        Phrase::OpenOnWebsite.text(out.lang),
+        Weight::Secondary,
+        act(AccountPress::Open(site)),
+    )
+}
+
+/// Why nothing is known here, and asking again.
+fn unanswered(out: &mut Out, view: &View, id: &'static str, why: Phrase) -> Entity {
+    let why = out.words(why.text(out.lang), true);
+    let again = waiting_button(
+        out,
+        view,
+        (id, 0),
+        Phrase::ShellRetry,
+        Weight::Secondary,
+        AccountPress::Retry,
+    );
+    pair(out, &[why, again])
+}
+
+/// Things that stand beside each other at the end of a row.
+fn pair(out: &mut Out, both: &[Entity]) -> Entity {
+    let both = run(out, 12.0, both);
+    out.commands
+        .entity(both)
+        .entry::<Node>()
+        .and_modify(|mut node| {
+            node.width = Val::Auto;
+            node.max_width = Val::Percent(100.0);
+        });
+    both
 }
 
 /// Lines that belong to the row over them, set in from it.
@@ -343,7 +445,8 @@ fn beneath(out: &mut Out, lines: &[Entity]) -> Entity {
     list
 }
 
-/// One line for each place the account is signed in, this one first.
+/// One line for each place the account is signed in, this one first. Every
+/// button is an item of its own, in the order drawn.
 fn devices(out: &mut Out, view: &View, signed_in: &SignedIn) -> Vec<Entity> {
     let lang = out.lang;
     let offset = crate::lobby::invites::link::local_offset();
@@ -352,38 +455,35 @@ fn devices(out: &mut Out, view: &View, signed_in: &SignedIn) -> Vec<Entity> {
         Phrase::SignedInSince.fill(lang, &[&when])
     };
     let mut lines = Vec::new();
+    let mut others = 0;
     for session in &signed_in.sessions {
-        let line = match session.kind {
-            SessionKind::Native => out.line(
-                Phrase::SignedInHere.text(lang),
-                Some(&since(session.signed_in_at)),
-                &[],
+        let (what, end) = match session.kind {
+            _ if session.current => (Phrase::SignedInHere, None),
+            SessionKind::Browser => (Phrase::SignedInWebsite, Some(AccountPress::EndWebsite)),
+            // Another client's session ends on the website alone.
+            SessionKind::Native => (
+                Phrase::SignedInClient,
+                Some(AccountPress::Open(Site::Security)),
             ),
-            SessionKind::Browser => {
-                let end = waiting_button(
-                    out,
-                    view,
-                    "signed-in",
-                    0,
-                    Phrase::ShellSignOut,
-                    Weight::Secondary,
-                    AccountPress::EndWebsite,
-                );
-                out.line(
-                    Phrase::SignedInWebsite.text(lang),
-                    Some(&since(session.signed_in_at)),
-                    &[end],
-                )
-            }
         };
-        lines.push(line);
+        let end = end.map(|press| {
+            others += 1;
+            let text = match press {
+                AccountPress::Open(_) => Phrase::OpenOnWebsite,
+                _ => Phrase::ShellSignOut,
+            };
+            let at = ("signed-in", lines.len());
+            waiting_button(out, view, at, text, Weight::Secondary, press)
+        });
+        let since = since(session.signed_in_at);
+        lines.push(out.line(what.text(lang), Some(&since), end.as_slice()));
     }
-    for (i, play) in signed_in.plays.iter().enumerate() {
+    for play in &signed_in.plays {
+        others += 1;
         let end = waiting_button(
             out,
             view,
-            "signed-in",
-            i + 1,
+            ("signed-in", lines.len()),
             Phrase::ShellSignOut,
             Weight::Secondary,
             AccountPress::EndBrowser(play.id),
@@ -393,6 +493,17 @@ fn devices(out: &mut Out, view: &View, signed_in: &SignedIn) -> Vec<Entity> {
             Some(&since(play.started_at)),
             &[end],
         ));
+    }
+    if others > 1 {
+        let end = waiting_button(
+            out,
+            view,
+            ("signed-in", lines.len()),
+            Phrase::SignOutOthers,
+            Weight::Secondary,
+            AccountPress::EndOthers,
+        );
+        lines.push(out.wrap(&[end]));
     }
     lines
 }

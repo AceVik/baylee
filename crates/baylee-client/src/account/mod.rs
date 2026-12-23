@@ -21,18 +21,28 @@ mod desk {
     #[derive(Default)]
     pub(crate) struct Desk {}
 
+    impl Desk {
+        #[allow(clippy::unused_self)]
+        pub(crate) const fn chooses_name(&self) -> bool {
+            false
+        }
+    }
+
     pub(super) fn press(_: AccountPress, state: &mut LobbyState) {
         let Desk {} = state.account;
     }
     pub(crate) fn remove_picture(_: &mut LobbyState) {}
+    pub(crate) fn take_name(_: &mut LobbyState, _: String) {}
     pub(super) fn install(_: &mut bevy::prelude::App) {}
 }
 
 #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
 pub(crate) use desk::show_sample;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+pub(crate) use desk::tests::all as sample;
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) use desk::{CropView, Page, Photo, Work, ZoomSlider, cut_out, start_dragging};
-pub(crate) use desk::{Desk, remove_picture};
+pub(crate) use desk::{CropView, Page, Photo, Work, ZoomSlider, cut_out, start_dragging, words};
+pub(crate) use desk::{Desk, remove_picture, take_name};
 
 use crate::lobby::LobbyState;
 use baylee_client_core::i18n::Lang;
@@ -69,7 +79,7 @@ impl Site {
 pub(crate) enum AccountPress {
     /// Opens the website's page in the player's browser.
     Open(Site),
-    /// Asks Central again after it did not answer.
+    /// Asks Central again for what it did not answer.
     Retry,
     /// Lets the player choose a picture.
     Choose,
@@ -81,12 +91,16 @@ pub(crate) enum AccountPress {
     Cancel,
     /// Asks before the picture is removed.
     Remove,
+    /// Asks before the name in the box becomes the display name.
+    TakeName,
     /// Shows the public page, or hides it.
     PublicPage(bool),
     /// Signs the account out on the website.
     EndWebsite,
     /// Signs it out in the browser with this play session.
     EndBrowser([u8; 16]),
+    /// Signs it out everywhere but here.
+    EndOthers,
     /// Saves what Central stores as a file.
     Export,
 }
@@ -110,6 +124,7 @@ pub(crate) fn drawn(row: Row, state: &LobbyState) -> bool {
         Row::Picture | Row::PublicProfile | Row::AccountEmail | Row::SignedIn | Row::DataExport => {
             state.central_ready()
         }
+        Row::DisplayName => state.central_ready() && state.account.chooses_name(),
         Row::OnWebsite => state.central_ready() || state.lobby.central_bound(),
         // Asked of the gateway. An account of Central's ends on the website,
         // and a page in the browser cannot ask for it.

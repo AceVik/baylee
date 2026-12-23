@@ -3,25 +3,15 @@
 //! page"). Passwords, the recovery key, the private details and the account's
 //! gateways stay on the website.
 //!
-//! A Central that answers one of these on its website alone says `Rejected`;
-//! [`Own`] keeps that as `None`, and the client then opens the website's page
-//! for it.
+//! Every part is asked on its own ([`Part`]): a Central from before
+//! 22.12.2026 answers all but the address on its website alone, and one part
+//! that gets no answer says nothing about the others.
 use super::Account;
 use crate::Error;
 use central_api::email::{EmailRequest, EmailState};
-use central_api::owner::{PlaySession, SessionInfo};
-use central_api::picture::{Picture, PictureNotice, UploadBlock};
-
-/// The account's own picture, and what an administrator said of it.
-#[derive(Debug)]
-pub struct OwnPicture {
-    /// The current one.
-    pub picture: Option<Picture>,
-    /// An administrator's last removal: when and why.
-    pub notice: Option<PictureNotice>,
-    /// Until when no picture is taken.
-    pub block: Option<UploadBlock>,
-}
+use central_api::owner::{PlaySession, SessionInfo, SessionKind};
+use central_api::picture::PictureUpload;
+pub use central_client::{AccountSummary, OwnPicture};
 
 /// Where the account is signed in.
 #[derive(Debug)]
@@ -43,26 +33,106 @@ pub enum Sent {
     Refused,
 }
 
-/// Everything the page shows, read at once. `None` is what this Central
-/// answers on its website alone.
+/// What Central said of one part of the page.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub enum Part<T> {
+    /// This is so.
+    Told(T),
+    /// This Central has it on its website alone.
+    #[default]
+    Website,
+    /// It gave no answer this time: nothing is known, and it may be asked
+    /// again.
+    Failed(Error),
+}
+
+impl<T> Part<T> {
+    /// What Central told, if it did.
+    pub const fn told(&self) -> Option<&T> {
+        match self {
+            Self::Told(value) => Some(value),
+            Self::Website | Self::Failed(_) => None,
+        }
+    }
+
+    /// [`Self::told`], to be changed.
+    pub const fn told_mut(&mut self) -> Option<&mut T> {
+        match self {
+            Self::Told(value) => Some(value),
+            Self::Website | Self::Failed(_) => None,
+        }
+    }
+
+    const fn failed(&self) -> Option<Error> {
+        match self {
+            Self::Failed(error) => Some(*error),
+            Self::Told(_) | Self::Website => None,
+        }
+    }
+}
+
+/// Everything the page shows, read at once.
 #[derive(Debug, Default)]
 pub struct Own {
     /// The e-mail address and one that waits for its code.
-    pub email: Option<EmailState>,
+    pub email: Part<EmailState>,
+    /// Its names and its tag.
+    pub summary: Part<AccountSummary>,
     /// The profile picture.
-    pub picture: Option<OwnPicture>,
+    pub picture: Part<OwnPicture>,
     /// Whether the public page is shown.
-    pub public_page: Option<bool>,
+    pub public_page: Part<bool>,
     /// Where the account is signed in.
-    pub signed_in: Option<SignedIn>,
+    pub signed_in: Part<SignedIn>,
 }
 
-/// `None` where this Central has the answer on its website alone.
-fn offered<T>(answer: Result<T, Error>) -> Result<Option<T>, Error> {
-    match answer {
-        Ok(value) => Ok(Some(value)),
-        Err(Error::Rejected) => Ok(None),
-        Err(error) => Err(error),
+impl Own {
+    /// `Name#Tag`, as others see the player; the username while there is no
+    /// display name.
+    #[must_use]
+    pub fn handle(&self) -> Option<String> {
+        let summary = self.summary.told()?;
+        let name = summary.display_name.as_ref().unwrap_or(&summary.username);
+        Some(super::format_profile_handle(name.clone(), summary.tag))
+    }
+
+    /// Whether any part was told.
+    const fn told_any(&self) -> bool {
+        self.email.told().is_some()
+            || self.summary.told().is_some()
+            || self.picture.told().is_some()
+            || self.public_page.told().is_some()
+            || self.signed_in.told().is_some()
+    }
+
+    /// Why the first part without an answer has none.
+    fn failure(&self) -> Option<Error> {
+        self.email
+            .failed()
+            .or_else(|| self.summary.failed())
+            .or_else(|| self.picture.failed())
+            .or_else(|| self.public_page.failed())
+            .or_else(|| self.signed_in.failed())
+    }
+}
+
+/// Asks for one part. After one question got no answer at all the rest are
+/// not asked: each would wait its ten seconds for the same.
+///
+/// A Central that does not know a request, and one that keeps it to its
+/// website, both answer `401`, and so does a listener without the route
+/// (`404`): `Rejected` for this client (`http::status_error`).
+fn part<T>(silent: &mut bool, ask: impl FnOnce() -> Result<T, Error>) -> Part<T> {
+    if *silent {
+        return Part::Failed(Error::Unavailable);
+    }
+    match ask() {
+        Ok(value) => Part::Told(value),
+        Err(Error::Rejected) => Part::Website,
+        Err(error) => {
+            *silent = error == Error::Unavailable;
+            Part::Failed(error)
+        }
     }
 }
 
@@ -70,15 +140,29 @@ impl Account {
     /// Reads the page.
     ///
     /// # Errors
-    /// Whatever keeps Central from answering; an ended session is told by
-    /// [`Account::check_active`].
+    /// Only when no part was told: what kept Central from answering, and
+    /// `Rejected` for a session that has ended.
     pub fn own(&self) -> Result<Own, Error> {
-        Ok(Own {
-            email: offered(self.session.email(&self.http, EmailRequest::Status))?,
-            picture: offered(self.own_picture())?,
-            public_page: offered(self.public_page())?,
-            signed_in: offered(self.signed_in())?,
-        })
+        let silent = &mut false;
+        let own = Own {
+            email: part(silent, || {
+                self.session.email(&self.http, EmailRequest::Status)
+            }),
+            summary: part(silent, || self.session.account_summary(&self.http)),
+            picture: part(silent, || self.session.own_picture(&self.http)),
+            public_page: part(silent, || self.session.public_page(&self.http)),
+            signed_in: part(silent, || self.signed_in()),
+        };
+        if own.told_any() {
+            return Ok(own);
+        }
+        if let Some(error) = own.failure() {
+            return Err(error);
+        }
+        // Every Central there is answers the address: an ended session is what
+        // refuses all of it.
+        self.check_active()?;
+        Ok(own)
     }
 
     /// What Central stores about the account, as a file for the player: the
@@ -94,92 +178,164 @@ impl Account {
             .map_err(|_| Error::Unavailable)
     }
 
-    // The native listener of the pinned Central (2a5c64f2) answers none of
-    // the following; the calls exist in the next one (`central_client`
-    // `Session::{own_picture, upload_picture, remove_picture, public_page,
-    // show_public_page, sessions, play_sessions, end_play_session,
-    // end_browser_session}`) and replace these bodies when the pin moves.
-    // Until then each says what that Central says.
-
-    #[allow(clippy::unused_self)]
-    fn own_picture(&self) -> Result<OwnPicture, Error> {
-        Err(Error::Rejected)
-    }
-
-    #[allow(clippy::unused_self)]
-    fn public_page(&self) -> Result<bool, Error> {
-        Err(Error::Rejected)
-    }
-
-    #[allow(clippy::unused_self)]
-    fn signed_in(&self) -> Result<SignedIn, Error> {
-        Err(Error::Rejected)
+    /// Chooses the display name of an account that has none; it is not
+    /// changed later.
+    ///
+    /// # Errors
+    /// `Rejected` for a name a person may not choose, `Conflict` when the
+    /// account has another one by now.
+    pub fn set_display_name(&self, name: &str) -> Result<(), Error> {
+        self.session.set_display_name(&self.http, name)
     }
 
     /// Makes `png` the account's picture.
     ///
     /// # Errors
-    /// `Busy` when the account sent too many, `TermsRequired` before
-    /// Central's terms are accepted, `Rejected` from a Central that takes
-    /// pictures on its website alone.
-    #[allow(clippy::unused_self)]
+    /// `Busy` when the account sent too many, `Conflict` when a block began
+    /// meanwhile, `TermsRequired` before Central's terms are accepted.
     pub fn send_picture(&self, png: &[u8]) -> Result<Sent, Error> {
-        let _ = png;
-        Err(Error::Rejected)
+        Ok(match self.session.upload_picture(&self.http, png)? {
+            PictureUpload::Stored { .. } => Sent::Stored,
+            PictureUpload::Blocked => Sent::Blocked,
+            PictureUpload::Refused { .. } => Sent::Refused,
+        })
     }
 
     /// Removes the account's picture; nobody sees it from then on.
     ///
     /// # Errors
     /// As [`Self::send_picture`].
-    #[allow(clippy::unused_self)]
     pub fn remove_picture(&self) -> Result<(), Error> {
-        Err(Error::Rejected)
+        self.session.remove_picture(&self.http)
     }
 
     /// Shows the public page, or hides it.
     ///
     /// # Errors
     /// As [`Self::send_picture`].
-    #[allow(clippy::unused_self)]
     pub fn show_public_page(&self, shown: bool) -> Result<(), Error> {
-        let _ = shown;
-        Err(Error::Rejected)
+        self.session.show_public_page(&self.http, shown)
     }
 
     /// Signs the account out on the website.
     ///
     /// # Errors
     /// As [`Self::send_picture`].
-    #[allow(clippy::unused_self)]
     pub fn end_browser_session(&self) -> Result<(), Error> {
-        Err(Error::Rejected)
+        self.session.end_browser_session(&self.http)
     }
 
     /// Signs the account out in one browser that plays at a gateway.
     ///
     /// # Errors
     /// As [`Self::send_picture`].
-    #[allow(clippy::unused_self)]
     pub fn end_play_session(&self, id: [u8; 16]) -> Result<(), Error> {
-        let _ = id;
-        Err(Error::Rejected)
+        self.session.end_play_session(&self.http, id)
     }
+
+    /// Signs the account out everywhere but here: wherever it is signed in
+    /// now, not where a page drawn earlier said it was. One that could not be
+    /// ended keeps none of the others.
+    ///
+    /// # Errors
+    /// The first one, once every session was tried; without any answer at
+    /// once.
+    pub fn end_others(&self) -> Result<(), Error> {
+        let signed_in = self.signed_in()?;
+        let website = signed_in
+            .sessions
+            .iter()
+            .any(|session| !session.current && session.kind == SessionKind::Browser);
+        every(
+            website
+                .then_some(None)
+                .into_iter()
+                .chain(signed_in.plays.iter().map(|play| Some(play.id))),
+            |at| match at {
+                None => self.end_browser_session(),
+                Some(id) => self.end_play_session(id),
+            },
+        )
+    }
+
+    fn signed_in(&self) -> Result<SignedIn, Error> {
+        Ok(SignedIn {
+            sessions: self.session.sessions(&self.http)?,
+            plays: self.session.play_sessions(&self.http)?,
+        })
+    }
+}
+
+/// Does `end` for every one of `all`, and answers the first error at the end.
+/// Only without any answer it stops.
+fn every<T>(
+    all: impl Iterator<Item = T>,
+    mut end: impl FnMut(T) -> Result<(), Error>,
+) -> Result<(), Error> {
+    let mut first = Ok(());
+    for one in all {
+        let ended = end(one);
+        if ended == Err(Error::Unavailable) {
+            return ended;
+        }
+        first = first.and(ended);
+    }
+    first
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// A Central that answers on its website alone is no failure, and a
-    /// Central that cannot be reached is.
+    /// A Central that answers on its website alone is no failure; a part that
+    /// got no answer is one, and the other parts do not wait for it again.
     #[test]
-    fn a_refusal_means_the_website_and_silence_means_trouble() {
-        assert_eq!(offered(Ok(1)), Ok(Some(1)));
-        assert_eq!(offered::<u8>(Err(Error::Rejected)), Ok(None));
+    fn each_part_is_told_refused_or_failed_on_its_own() {
+        let silent = &mut false;
+        assert_eq!(part(silent, || Ok(1)), Part::Told(1));
+        assert_eq!(part::<u8>(silent, || Err(Error::Rejected)), Part::Website);
         assert_eq!(
-            offered::<u8>(Err(Error::Unavailable)),
-            Err(Error::Unavailable)
+            part::<u8>(silent, || Err(Error::Busy)),
+            Part::Failed(Error::Busy)
         );
+        assert_eq!(part(silent, || Ok(2)), Part::Told(2), "the next is asked");
+        assert_eq!(
+            part::<u8>(silent, || Err(Error::Unavailable)),
+            Part::Failed(Error::Unavailable)
+        );
+        assert_eq!(
+            part::<u8>(silent, || panic!("asked again")),
+            Part::Failed(Error::Unavailable)
+        );
+    }
+
+    #[test]
+    fn a_page_with_one_answer_is_a_page() {
+        let mut own = Own::default();
+        assert_eq!((own.told_any(), own.failure()), (false, None));
+        own.picture = Part::Failed(Error::TermsRequired);
+        assert_eq!(
+            (own.told_any(), own.failure()),
+            (false, Some(Error::TermsRequired))
+        );
+        own.public_page = Part::Told(false);
+        assert!(own.told_any());
+    }
+
+    /// One session that cannot be ended does not keep the others.
+    #[test]
+    fn every_other_session_is_tried() {
+        let mut tried = Vec::new();
+        let ended = every([1, 2, 3].into_iter(), |at| {
+            tried.push(at);
+            if at == 1 { Err(Error::Busy) } else { Ok(()) }
+        });
+        assert_eq!((ended, tried), (Err(Error::Busy), vec![1, 2, 3]));
+        let mut tried = Vec::new();
+        let ended = every([1, 2, 3].into_iter(), |at| {
+            tried.push(at);
+            Err(Error::Unavailable)
+        });
+        assert_eq!((ended, tried), (Err(Error::Unavailable), vec![1]));
     }
 }

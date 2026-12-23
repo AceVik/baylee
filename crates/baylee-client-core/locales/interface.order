@@ -5285,7 +5285,7 @@ PictureSides
 PictureTooLarge
 PictureBlocked
 PictureTakenDown
-PictureTooOften
+AccountTooOften
 PictureNoDialog
 ImportNoDialog
 ImportChooseFile
@@ -5312,3 +5312,14 @@ HelpOnWebsite
 HelpOnWebsiteBrowser
 OpenOnWebsite
 AccountSilent
+RowDisplayName
+HelpDisplayName
+NameTake
+NameRefused
+NameQuestion
+NameHint
+NameStands
+AccountTerms
+AccountRefused
+SignedInClient
+SignOutOthers

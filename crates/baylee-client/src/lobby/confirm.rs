@@ -45,6 +45,10 @@ pub(crate) enum Destructive {
     // PLATFORM(browser): asked by the account page of a Central session.
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     RemovePicture,
+    /// This display name, which is the account's for good (`account`).
+    // PLATFORM(browser): asked by the account page of a Central session.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    TakeName(String),
 }
 
 impl Destructive {
@@ -62,6 +66,7 @@ impl Destructive {
             Destructive::FriendInvite(_) => "friend-invite",
             Destructive::ResetSettingsSection(_) => "reset-settings-section",
             Destructive::RemovePicture => "remove-picture",
+            Destructive::TakeName(_) => "take-name",
         }
     }
 }
@@ -112,6 +117,10 @@ pub(super) fn accept(state: &mut LobbyState) -> Option<LobbyRequest> {
         Destructive::LeaveHosting(game) => state.lobby.leave_table(&game),
         Destructive::RemovePicture => {
             crate::account::remove_picture(state);
+            None
+        }
+        Destructive::TakeName(name) => {
+            crate::account::take_name(state, name);
             None
         }
     }
@@ -202,16 +211,22 @@ pub(super) fn draw(
         Destructive::RemovePicture => {
             (Phrase::PictureRemoveQuestion, "", Phrase::PictureRemoveHint)
         }
+        Destructive::TakeName(name) => (Phrase::NameQuestion, name.as_str(), Phrase::NameHint),
         Destructive::AddGateway(_) => unreachable!("drawn by `draw_proposal`"),
         #[cfg(not(target_arch = "wasm32"))]
         Destructive::FriendInvite(_) => unreachable!("drawn by `draw_invite`"),
+    };
+    // A name is taken for good, but nothing is deleted.
+    let (kind, tone) = match action {
+        Destructive::TakeName(_) => (DialogKind::Warning, SplitTone::Accent),
+        _ => (DialogKind::Destructive, SplitTone::Danger),
     };
     let panel = modal(
         commands,
         root,
         metrics,
         Press::Shared(SharedPress::CancelDestructive),
-        DialogKind::Destructive,
+        kind,
     );
     let subtitle = match action {
         Destructive::ForgetGateway(url) if chosen != *url => Some(url.as_str()),
@@ -224,7 +239,7 @@ pub(super) fn draw(
         metrics,
         &phrase.fill(lang, &[name]),
         subtitle,
-        DialogKind::Destructive,
+        kind,
     );
     let hint = dialog_body(commands, fonts, metrics, said.text(lang));
     let cancel = split_button(
@@ -241,6 +256,7 @@ pub(super) fn draw(
         Destructive::DeleteBuildDeck(_) => Phrase::Delete,
         Destructive::SignOutGuest { to_gateways: true } => Phrase::ShellSwitchGateway,
         Destructive::RemovePicture => Phrase::PictureRemove,
+        Destructive::TakeName(_) => Phrase::NameTake,
         Destructive::ResetSettingsSection(_) => Phrase::SettingsResetSectionConfirm,
         _ => Phrase::ConfirmOk,
     };
@@ -251,7 +267,7 @@ pub(super) fn draw(
         metrics,
         yes_phrase.text(lang),
         Press::Shared(SharedPress::ConfirmDestructive),
-        SplitTone::Danger,
+        tone,
         can_confirm,
     );
     if !can_confirm {

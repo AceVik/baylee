@@ -3,16 +3,13 @@
 
 #[allow(clippy::wildcard_imports)]
 use super::*;
-use crate::account::{AccountPress, Page, Site, Work};
+use crate::account::{AccountPress, Page, Site, Work, sample as all};
 use crate::filepick::{Answer, Kind};
-use baylee_account::email::EmailState;
-use baylee_account::owner::{PlaySession, SessionInfo, SessionKind};
-use baylee_account::{Own, OwnPicture, SignedIn};
+use baylee_account::owner::SessionKind;
+use baylee_account::{Error, Own, Part};
 use baylee_client_core::settings_map::Section;
 use bevy::window::FileDragAndDrop;
 use std::sync::mpsc;
-
-const PLAY: [u8; 16] = [9; 16];
 
 fn act(press: AccountPress) -> Press {
     Press::Settings(SettingsPress::Account(press))
@@ -51,10 +48,11 @@ fn page_with(gateway: impl Fn(&mut App)) -> (App, mpsc::Receiver<central::Job>) 
     (app, jobs)
 }
 
-/// The worker's queue holds four: what other parts of the lobby asked is taken
-/// out, so that the page's next question finds room.
+/// The worker's queue holds four: what was asked is taken out, so that the next
+/// question finds room. It is never answered; a job that is dropped answers for
+/// itself.
 fn drain(jobs: &mpsc::Receiver<central::Job>) {
-    while jobs.try_recv().is_ok() {}
+    jobs.try_iter().for_each(std::mem::forget);
 }
 
 fn answered(app: &mut App, own: Own) {
@@ -63,45 +61,6 @@ fn answered(app: &mut App, own: Own) {
     state.account.own = Some(own);
     state.account.page = Page::Read;
     app.update();
-}
-
-/// What a Central answers that has all of it for a client.
-fn all() -> Own {
-    Own {
-        email: Some(EmailState {
-            mail: true,
-            address: Some("robin@example.org".to_string()),
-            confirmed_at: Some(1),
-            pending: None,
-            pending_until: None,
-        }),
-        picture: Some(OwnPicture {
-            picture: None,
-            notice: None,
-            block: None,
-        }),
-        public_page: Some(false),
-        signed_in: Some(SignedIn {
-            sessions: [SessionKind::Native, SessionKind::Browser]
-                .map(|kind| SessionInfo {
-                    current: kind == SessionKind::Native,
-                    kind,
-                    signed_in_at: 1_790_000_000,
-                    expires_at: 1_790_100_000,
-                    gateways: Vec::new(),
-                })
-                .into(),
-            plays: vec![PlaySession {
-                id: PLAY,
-                origin: "https://play.example.org".to_string(),
-                name: "Example".to_string(),
-                official: false,
-                started_at: 1_790_000_000,
-                expires_at: 1_790_100_000,
-                ends_at: 1_790_200_000,
-            }],
-        }),
-    }
 }
 
 /// Runs frames until the work off the main thread is back.
@@ -169,7 +128,8 @@ fn the_page_offers_what_central_answers() {
         AccountPress::Choose,
         AccountPress::PublicPage(true),
         AccountPress::EndWebsite,
-        AccountPress::EndBrowser(PLAY),
+        AccountPress::EndBrowser(browser(&all())),
+        AccountPress::EndOthers,
         AccountPress::Export,
     ] {
         assert!(found.contains(&act(wanted)), "{wanted:?}: {found:?}");
@@ -263,7 +223,7 @@ fn a_dropped_file_is_a_picture_only_on_the_page() {
 fn removing_asks_first_and_signing_out_forgets() {
     let (mut app, jobs) = page();
     let mut own = all();
-    own.picture.as_mut().expect("set").picture = Some(baylee_account::picture::Picture {
+    own.picture.told_mut().expect("told").picture = Some(baylee_account::picture::Picture {
         key: [1; 16],
         side: 256,
         avif_bytes: 1,
@@ -299,4 +259,124 @@ fn the_page_needs_no_gateway() {
     let found = presses(&mut app);
     assert!(found.contains(&act(AccountPress::Export)));
     assert!(!found.contains(&Press::Settings(SettingsPress::AskToDeleteAccount)));
+}
+
+/// The first browser signed in at a gateway.
+fn browser(own: &Own) -> [u8; 16] {
+    own.signed_in.told().expect("told").plays[0].id
+}
+
+/// While Central is silent the page says so once, with *Retry*, and offers
+/// nothing it does not know to be offered.
+#[test]
+fn a_silent_central_is_said_once() {
+    let (mut app, _jobs) = page();
+    let mut state = app.world_mut().resource_mut::<LobbyState>();
+    state.account.page = Page::Silent(Phrase::AccountSilent);
+    app.update();
+    let found = presses(&mut app);
+    for none in [AccountPress::Choose, AccountPress::Export] {
+        assert!(!found.contains(&act(none)), "{none:?}");
+    }
+    let retries = |found: &[Press]| {
+        let again = act(AccountPress::Retry);
+        found.iter().filter(|press| **press == again).count()
+    };
+    assert_eq!(retries(&found), 1);
+    let silent = Phrase::AccountSilent.text(Lang::En);
+    let said = |app: &mut App| labels(app).iter().filter(|s| *s == silent).count();
+    assert_eq!(said(&mut app), 1);
+
+    // Asked again, it knows a part: only the others say so.
+    press(&mut app, act(AccountPress::Retry));
+    app.update();
+    let mut own = all();
+    own.picture = Part::Failed(Error::Unavailable);
+    own.public_page = Part::Failed(Error::Unavailable);
+    own.signed_in = Part::Failed(Error::Unavailable);
+    answered(&mut app, own);
+    let found = presses(&mut app);
+    assert!(!found.contains(&act(AccountPress::Choose)));
+    assert!(!found.contains(&act(AccountPress::PublicPage(true))));
+    assert!(!found.contains(&act(AccountPress::PublicPage(false))));
+    assert!(found.contains(&act(AccountPress::Export)));
+    assert_eq!((retries(&found), said(&mut app)), (3, 3));
+}
+
+/// Only the session that asked is *This device*, whatever its kind; every
+/// other one has a way out and a place of its own for the keys.
+#[test]
+fn every_other_device_is_signed_out_on_its_own() {
+    let (mut app, _jobs) = page();
+    let mut own = all();
+    let signed_in = own.signed_in.told_mut().expect("told");
+    signed_in.sessions[0].current = false;
+    signed_in.sessions[1].current = true;
+    assert_eq!(signed_in.sessions[0].kind, SessionKind::Native);
+    let plays: Vec<_> = signed_in.plays.iter().map(|play| play.id).collect();
+    answered(&mut app, own);
+    let said = labels(&mut app);
+    let count = |phrase: Phrase| said.iter().filter(|s| *s == phrase.text(Lang::En)).count();
+    assert_eq!(count(Phrase::SignedInHere), 1);
+    assert_eq!(count(Phrase::SignedInClient), 1);
+    assert_eq!(count(Phrase::SignedInWebsite), 0, "that one is here");
+    let found = presses(&mut app);
+    assert!(!found.contains(&act(AccountPress::EndWebsite)));
+    for id in plays {
+        assert!(found.contains(&act(AccountPress::EndBrowser(id))));
+    }
+    let mut stops = app
+        .world_mut()
+        .query::<(&crate::shellkit::focus::Stop, &Press)>();
+    let mut places: Vec<_> = stops
+        .iter(app.world())
+        .filter(|(stop, _)| stop.id == "signed-in")
+        .map(|(stop, _)| stop.item)
+        .collect();
+    places.sort_unstable();
+    assert_eq!(places, [0, 2, 3, 4], "the client, two browsers, all others");
+}
+
+/// An account without a display name chooses one, once: the box takes keys, a
+/// name nobody may have is refused here, and a good one is asked about before
+/// Central is.
+#[test]
+fn a_display_name_is_chosen_once() {
+    let (mut app, jobs) = page();
+    answered(&mut app, all());
+    press(&mut app, Press::Shared(SharedPress::Focus(Field::OwnName)));
+    let write = |app: &mut App, text: &str| {
+        for ch in text.chars() {
+            app.world_mut().write_message(typed(ch));
+            app.update();
+        }
+    };
+    write(&mut app, "ki");
+    press(&mut app, act(AccountPress::TakeName));
+    let said = labels(&mut app);
+    let refused = Phrase::NameRefused.text(Lang::En);
+    assert!(said.iter().any(|s| s == refused), "{said:?}");
+    write(&mut app, "wi");
+    press(&mut app, act(AccountPress::TakeName));
+    let state = app.world().resource::<LobbyState>();
+    assert_eq!(state.lobby.field(Field::OwnName), "kiwi");
+    assert!(state.confirmation.is_some() && state.account.work.is_none());
+    drain(&jobs);
+    press(&mut app, Press::Shared(SharedPress::ConfirmDestructive));
+    let state = app.world().resource::<LobbyState>();
+    assert_eq!(state.account.work, Some(Work::Asking));
+
+    // Chosen: no box any more, and nothing is typed into it.
+    let mut state = app.world_mut().resource_mut::<LobbyState>();
+    state.account.work = None;
+    let own = state.account.own.as_mut().expect("read");
+    own.summary.told_mut().expect("told").display_name = Some("kiwi".to_string());
+    app.update();
+    app.update();
+    assert!(!presses(&mut app).contains(&act(AccountPress::TakeName)));
+    let state = app.world().resource::<LobbyState>();
+    assert!(!state.lobby.typing_here());
+    let said = labels(&mut app);
+    let stands = Phrase::NameStands.text(Lang::En);
+    assert!(said.iter().any(|s| s == stands), "{said:?}");
 }
