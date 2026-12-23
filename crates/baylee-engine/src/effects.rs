@@ -2718,6 +2718,8 @@ mod tests {
             Modifier::GrantCascade(1),
             Modifier::GrantCasualty(2),
             Modifier::GrantReplicateCardManaCost,
+            Modifier::GrantReplicate(baylee_core::mana::ManaCost::ZERO),
+            Modifier::Harmonize(baylee_core::mana::ManaCost::ZERO),
             Modifier::GrantRipple(4),
             Modifier::GrantBlitzCardManaCost,
             Modifier::GrantEmergeCardManaCost,
@@ -2953,7 +2955,7 @@ mod tests {
 
         assert_eq!(
             declared.len(),
-            350,
+            357,
             "read {} variants out of the declaration, which is not the enum",
             declared.len()
         );
@@ -3097,8 +3099,11 @@ mod tests {
         // source's characteristics or locking in a set of permanents.
         assert!(!locks_its_set(&Modifier::OpponentsCantActivate));
         // PlayerShroud and MaxHandSize are about players (+2 rules-only);
-        // MustAttackDefender says what has to be attacked (+1).
-        assert_eq!((locking, all.len() - locking), (95, 260));
+        // MustAttackDefender says what has to be attacked (+1), and
+        // SpendManaOn what mana pays for (+1). BecomeOnly, LoseLandTypes,
+        // SetColorToChosen, LoseAllOtherAbilities, GrantReplicate and Harmonize
+        // change types, colours and abilities (+6 locking).
+        assert_eq!((locking, all.len() - locking), (101, 261));
     }
 
     /// An `ObjectId` alone is not an identity: an id is stable for a whole
