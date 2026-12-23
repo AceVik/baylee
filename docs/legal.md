@@ -1995,6 +1995,14 @@ tracks and encoder. The client includes neither the x265 encoder nor
 FFmpeg binaries. On Linux it can use an existing system FFmpeg installation
 for hardware decoding. Other supported native platforms use system APIs.
 
+### The system's file dialog · 22 December 2026
+
+The client opens the file dialog of the player's own system through `rfd`
+0.18 (MIT), with `pollster` (MIT OR Apache-2.0) and, on macOS,
+`objc2-uniform-type-identifiers` (Zlib OR Apache-2.0 OR MIT): "the Rust
+crates, under their own" licences, as every other. On Linux it speaks to the
+desktop portal and links no GTK. It ships no picture, font or text of its own.
+
 ### Vista loops from Higgsfield · 4 December 2026
 
 At the owner's request both vista loops were made anew a third time

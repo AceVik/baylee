@@ -288,6 +288,9 @@ pub const LISTED: usize = 8;
 /// large, and a clipboard holding a film is not copied into the builder.
 const KEPT: usize = baylee_deckio::MAX_DOCUMENT_BYTES + 1;
 
+/// The largest deck file that is read.
+pub const MAX_FILE: u64 = baylee_deckio::MAX_DOCUMENT_BYTES as u64;
+
 /// The format's name as a player would say it.
 #[must_use]
 pub fn format_label(format: FormatId, lang: Lang) -> &'static str {
@@ -384,10 +387,19 @@ impl DeckBuilder {
     /// text is read as a paste is. A file that is no text is said to be
     /// none, and never costs a list that was already read.
     pub fn import_file(&mut self, text: Option<&str>) {
-        if let Some(text) = text {
-            self.import_paste(text);
-            return;
+        match text {
+            Some(text) => self.import_paste(text),
+            None => self.refuse_file(Stage::NotText),
         }
+    }
+
+    /// Says that a file is larger than any deck ([`MAX_FILE`]). As with a file
+    /// that is no text, a list that was already read stays.
+    pub fn import_too_large(&mut self) {
+        self.refuse_file(Stage::Refused(ReadError::TooLarge { bytes: KEPT }));
+    }
+
+    fn refuse_file(&mut self, why: Stage) {
         let Some(Transfer::Import(importing)) = &mut self.transfer else {
             return;
         };
@@ -395,7 +407,7 @@ impl DeckBuilder {
             return;
         }
         *importing = Importing {
-            stage: Stage::NotText,
+            stage: why,
             ..Importing::default()
         };
         self.import_blur();
@@ -1142,7 +1154,8 @@ pub fn read_deck_file(path: &std::path::Path) -> std::io::Result<Option<String>>
 }
 
 /// A file's bytes as text, unless they are no text.
-fn file_text(bytes: &[u8]) -> Option<String> {
+#[must_use]
+pub fn file_text(bytes: &[u8]) -> Option<String> {
     if bytes.contains(&0) {
         return None;
     }

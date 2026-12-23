@@ -246,6 +246,10 @@ httpdate = "1"
 # RFC 8251 conformant, no FFI and no unsafe (MIT OR Apache-2.0). The Ogg pages
 # around it are read by our own bounded reader; nothing else decodes audio.
 opus-decoder = "=0.1.1"
+# The system's "choose a file" dialog (`baylee-client`'s `filepick`; PM,
+# 22.12.2026), MIT. On Linux through the desktop portal: libdbus is opened at
+# run time and GTK is never linked.
+rfd = { version = "0.18", default-features = false, features = ["file-handle-inner", "xdg-portal"] }
 # ONNX Runtime for the trained AI's own player (`baylee-train`, feature
 # `onnx`, trainer-only). Pinned exactly: 2.0 is still a release candidate.
 # Nothing builds it by default, so CI never downloads the runtime.
