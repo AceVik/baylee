@@ -103,9 +103,10 @@ fn copies_are_counted_by_the_spells_of_the_turn() {
         let mut engine = table(revision, seed, dancer(), &[CARD, BEAR, forest(), forest()]);
         cast_two(&mut engine);
         let bear = the(&engine, ZoneLocation::Battlefield, BEAR);
-        walk_until(&mut engine, |e| {
-            matches!(e.pending(), Pending::ChooseTargets { player, .. } if *player == me())
-        });
+        walk_until(
+            &mut engine,
+            |e| matches!(e.pending(), Pending::ChooseTargets { player, .. } if *player == me()),
+        );
         engine
             .apply(
                 me(),
