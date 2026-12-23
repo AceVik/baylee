@@ -92,6 +92,7 @@ OptionControllerDraws =
     }
 OptionErupt = opfern: je { $counter } 1 Schaden für jeden Spieler und jede Kreatur ohne Flugfähigkeit
 OptionSacrificeSelf = opfern
+OptionPayUpkeep = die kumulativen Versorgungskosten bezahlen
 OptionHandToTop =
     { $count ->
         [one] eine Karte aus der Hand oben auf die Bibliothek legen

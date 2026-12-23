@@ -119,6 +119,7 @@ OptionControllerDraws =
 # Arguments: counter
 OptionErupt = sacrifice it: 1 damage per { $counter } to each player and each creature without flying
 OptionSacrificeSelf = sacrifice it
+OptionPayUpkeep = pay the cumulative upkeep
 # Arguments: count
 OptionHandToTop =
     { $count ->

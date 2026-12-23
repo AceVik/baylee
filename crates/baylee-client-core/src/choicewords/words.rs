@@ -11,8 +11,8 @@
 
 use baylee_cards_dsl::ability::Trigger;
 use baylee_cards_dsl::{
-    Amount, ChooseMove, ChooseZone, CopyMod, CostPart, CounterKind, Effect, Filter, KeywordSet,
-    Modifier, PlayerRel, SearchDest, TargetSpec, TextWordKind,
+    Amount, ChooseMove, ChooseZone, CopyMod, CostPart, CounterDestination, CounterKind, Effect,
+    Filter, KeywordSet, Modifier, PlayerRel, SearchDest, TargetSpec, TextWordKind, counters,
 };
 use baylee_core::color::{Color, ColorSet};
 use baylee_core::generated::subtypes;
@@ -228,10 +228,30 @@ fn effect_words(
         Effect::GraveyardToBattlefield { counters: None, .. } => one(Phrase::OptionToBattlefield),
         Effect::GraveyardToHand { .. }
         | Effect::ReturnToHand {
-            target: TargetSpec::ThisObject,
+            target: TargetSpec::ThisObject | TargetSpec::Object(_),
         } => one(Phrase::OptionToHand),
-        Effect::GraveyardToTop { .. } => one(Phrase::OptionToLibraryTop),
-        Effect::PutOnBottomOfLibraryFromGraveyard { .. } => one(Phrase::OptionToLibraryBottom),
+        Effect::GraveyardToTop { .. }
+        | Effect::PutTargetOnTopOfLibrary
+        | Effect::CounterTargetSpellTo(CounterDestination::TopOfLibrary) => {
+            one(Phrase::OptionToLibraryTop)
+        }
+        Effect::PutOnBottomOfLibraryFromGraveyard { .. }
+        | Effect::CounterTargetSpellTo(CounterDestination::BottomOfLibrary) => {
+            one(Phrase::OptionToLibraryBottom)
+        }
+        Effect::SacrificeAmountForPlayers {
+            who: PlayerRel::You,
+            amount: Amount::CountersOnSource(counters::AGE),
+            ..
+        }
+        | Effect::DiscardAmountForPlayers {
+            who: PlayerRel::You,
+            amount: Amount::CountersOnSource(counters::AGE),
+        }
+        | Effect::Repeat {
+            times: Amount::CountersOnSource(counters::AGE),
+            ..
+        } => one(Phrase::OptionPayUpkeep),
         Effect::CreateToken { token } => {
             Phrase::OptionCreateToken.fill(lang, &[crate::type_names::name(token.name, lang)])
         }

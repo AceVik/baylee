@@ -68,6 +68,7 @@ OptionTakeDamage = 피해 { $count }점 받기
 OptionControllerDraws = 아무것도 지불하지 않기: 조종자가 카드 { $count }장을 뽑음
 OptionErupt = 희생: { $counter } 한 개당 피해 1점을 각 플레이어와 비행이 없는 각 생물에게 입히기
 OptionSacrificeSelf = 희생
+OptionPayUpkeep = 누적 유지비 지불
 OptionHandToTop = 손에 있는 카드 { $count }장을 서고 맨 위에 놓기
 OptionHandToBottom = 손에 있는 카드 { $count }장을 서고 맨 밑에 놓기
 OptionWithCounters = { $counter } { $count }개

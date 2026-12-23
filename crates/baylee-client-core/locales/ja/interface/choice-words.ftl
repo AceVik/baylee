@@ -68,6 +68,7 @@ OptionTakeDamage = { $count }点のダメージを受ける
 OptionControllerDraws = 何も支払わず、コントローラーがカード{ $count }枚を引く
 OptionErupt = 生け贄に捧げ、{ $counter }１個につき１点を各プレイヤーと飛行を持たない各クリーチャーに与える
 OptionSacrificeSelf = 生け贄に捧げる
+OptionPayUpkeep = 累加アップキープを支払う
 OptionHandToTop = 手札のカード{ $count }枚をライブラリーの一番上に置く
 OptionHandToBottom = 手札のカード{ $count }枚をライブラリーの一番下に置く
 OptionWithCounters = { $counter }{ $count }個

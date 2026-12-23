@@ -68,6 +68,7 @@ OptionTakeDamage = 受到{ $count }点伤害
 OptionControllerDraws = 什么都不支付：其操控者抓{ $count }张牌
 OptionErupt = 牺牲它：其上每有一个{ $counter }，便对每位牌手和每个不具飞行异能的生物造成1点伤害
 OptionSacrificeSelf = 牺牲它
+OptionPayUpkeep = 支付累积维持费用
 OptionHandToTop = 将{ $count }张手牌置于你的牌库顶
 OptionHandToBottom = 将{ $count }张手牌置于你的牌库底
 OptionWithCounters = { $count }个{ $counter }

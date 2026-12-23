@@ -5173,6 +5173,7 @@ OptionTakeDamage
 OptionControllerDraws
 OptionErupt
 OptionSacrificeSelf
+OptionPayUpkeep
 OptionHandToTop
 OptionHandToBottom
 OptionNothing

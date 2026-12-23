@@ -92,6 +92,7 @@ OptionControllerDraws =
     }
 OptionErupt = sacrificarla: 1 de daño por { $counter } a cada jugador y a cada criatura sin volar
 OptionSacrificeSelf = sacrificar
+OptionPayUpkeep = pagar el mantenimiento acumulativo
 OptionHandToTop =
     { $count ->
         [one] poner una carta de tu mano en la parte superior de tu biblioteca

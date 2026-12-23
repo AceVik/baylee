@@ -122,6 +122,7 @@ OptionControllerDraws =
     }
 OptionErupt = пожертвовать: каждому игроку и каждому существу без полёта 1 повреждение за каждый { $counter }
 OptionSacrificeSelf = пожертвовать
+OptionPayUpkeep = заплатить за накопленную поддержку
 OptionHandToTop =
     { $count ->
         [one] положить { $count } карту из руки на верх библиотеки
