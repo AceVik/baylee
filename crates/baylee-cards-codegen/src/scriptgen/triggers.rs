@@ -1254,9 +1254,8 @@ impl Tx<'_> {
                 .or_else(|| self.counter_put_trigger(p)),
             "CounterRemoved" => Self::wave29_modal_mana_counter_removed_trigger(p, zoned)
                 .or_else(|| self.lane_removed_event(mode, p)),
-            "CounterRemovedOnce" | "BecomesCrewed" | "Foretell" | "Fight" | "LifeLostAll" => {
-                self.lane_removed_event(mode, p)
-            }
+            "CounterRemovedOnce" | "BecomesCrewed" | "Foretell" | "Fight" | "LifeLostAll"
+            | "ExcessDamage" | "ExcessDamageAll" => self.lane_removed_event(mode, p),
             "PhaseIn" => self.phase_trigger(p, false),
             "PhaseOut" => self.phase_trigger(p, true),
             "FlippedCoin" => self.flipped_coin_trigger(p),
@@ -2219,6 +2218,14 @@ impl Tx<'_> {
         let attacking_player = p.take("AttackingPlayer");
         let valid_attackers = p.take("ValidAttackers");
         let attacked_target = p.take("AttackedTarget");
+        if let Some(number) = self.attackers_at_you_or_yours(p) {
+            return self.attackers_number_trigger(
+                Some("Creature.attackingYouOrYourPW"),
+                attacking_player.as_deref(),
+                None,
+                &number,
+            );
+        }
         if let Some(amount_raw) = p.take("ValidAttackersAmount") {
             if attacked_target.is_some() || attacking_player.as_deref() != Some("You") {
                 return self.attackers_number_trigger(

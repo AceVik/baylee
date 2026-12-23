@@ -340,6 +340,21 @@ impl Tx<'_> {
         None
     }
 
+    /// "If two or more of those creatures are attacking you and/or
+    /// planeswalkers you control": how many, asked of the attackers as they
+    /// were declared.
+    pub(super) fn attackers_at_you_or_yours(&self, p: &mut Params) -> Option<String> {
+        if p.has("ValidAttackers") || p.has("ValidAttackersAmount") || p.has("AttackedTarget") {
+            return None;
+        }
+        let count = self.svars.get(p.peek("CheckSVar")?)?.trim();
+        if count != "Count$ValidAll Creature.attackingYouOrYourPWLKI" {
+            return None;
+        }
+        p.take("CheckSVar");
+        Some(p.take("SVarCompare").unwrap_or_else(|| "GE1".into()))
+    }
+
     /// "Whenever an opponent attacks you with two or more creatures".
     pub(super) fn attackers_number_trigger(
         &mut self,

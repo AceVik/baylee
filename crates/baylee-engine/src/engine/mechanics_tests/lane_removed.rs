@@ -1,5 +1,6 @@
-//! Triggers on counters that come off a permanent, life lost at one time, a
-//! Vehicle that becomes crewed, a card foretold and creatures that fight.
+//! Triggers on counters that come off a permanent, life lost at one time,
+//! excess damage, a Vehicle that becomes crewed, a card foretold and creatures
+//! that fight.
 
 use super::*;
 use crate::choice::PlayerAction;
@@ -352,4 +353,92 @@ fn life_lost_at_one_time_is_one_event_and_each_player_s_loss_its_sum() {
         holds_priority_in(e, me(), crate::turn::Step::End)
     });
     assert_eq!(fired(&engine, watch), [5, 3]);
+}
+
+#[test]
+fn excess_damage_is_counted_for_each_permanent_and_once_for_all() {
+    const THEIRS: Filter = Filter::ControlledBy(PlayerRel::EachOpponent);
+    static WATCHES: &[AbilityDef] = &[
+        triggered!(
+            Trigger::ExcessDamage {
+                to: &THEIRS,
+                combat: Some(false),
+                together: false,
+            },
+            &[Effect::GainLife {
+                amount: Amount::EventAmount,
+            }],
+        ),
+        triggered!(
+            Trigger::ExcessDamage {
+                to: &THEIRS,
+                combat: None,
+                together: true,
+            },
+            &[Effect::gain_life(100)],
+        ),
+        activated!(
+            Cost::FREE,
+            &[
+                Effect::damage_each(11, &Filter::CREATURE),
+                Effect::DestroyAll {
+                    filter: &Filter::CREATURE,
+                    no_regen: false,
+                },
+            ]
+        ),
+    ];
+    let mut engine = bench_now(
+        99_794,
+        vec![
+            card(
+                WATCH,
+                face("Watcher", "{2}", TypeSet::ENCHANTMENT),
+                KeywordSet::EMPTY,
+                WATCHES,
+            ),
+            bear(),
+        ],
+        [Seat::with(&[WATCH, BEAR]), Seat::with(&[BEAR, BEAR])],
+    );
+    let watch = the(&engine, ZoneLocation::Battlefield, WATCH);
+    to_main(&mut engine, me());
+    activate(&mut engine, me(), watch, 2);
+    settle(&mut engine, me());
+    assert_eq!(fired(&engine, watch), [2, 1]);
+    assert_eq!(life(&engine, me()), 20 + 2 + 2 + 100);
+}
+
+#[test]
+fn exactly_lethal_damage_is_no_excess() {
+    static WATCHES: &[AbilityDef] = &[
+        triggered!(
+            Trigger::ExcessDamage {
+                to: &Filter::CREATURE,
+                combat: None,
+                together: false,
+            },
+            &[],
+        ),
+        activated!(Cost::FREE, &[Effect::damage_each(9, &Filter::CREATURE)]),
+    ];
+    let mut engine = bench_now(
+        99_795,
+        vec![
+            card(
+                WATCH,
+                face("Watcher", "{2}", TypeSet::ENCHANTMENT),
+                KeywordSet::EMPTY,
+                WATCHES,
+            ),
+            bear(),
+        ],
+        [Seat::with(&[WATCH]), Seat::with(&[BEAR])],
+    );
+    let watch = the(&engine, ZoneLocation::Battlefield, WATCH);
+    to_main(&mut engine, me());
+    activate(&mut engine, me(), watch, 1);
+    settle(&mut engine, me());
+    assert_eq!(fired(&engine, watch), [0]);
+    assert!(objects(&engine, ZoneLocation::Battlefield, BEAR).is_empty());
 }

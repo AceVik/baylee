@@ -499,6 +499,7 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::BlockedByAtLeast { .. }
         | Trigger::CountersRemoved { .. }
         | Trigger::LifeLostAtOnce { .. }
+        | Trigger::ExcessDamage { .. }
         | Trigger::Cycled { .. } => dst[9] = 1.0,
         _ => dst[8] = 0.5,
     }

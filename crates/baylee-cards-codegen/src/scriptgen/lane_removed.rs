@@ -1,5 +1,5 @@
 //! Triggers about counters that come off a permanent, life lost at one time,
-//! a Vehicle that becomes crewed, a card that is foretold and a creature that
+//! excess damage, a Vehicle that becomes crewed, a card that is foretold and a creature that
 //! fights.
 
 use super::{Params, Tx, counter_kind};
@@ -35,6 +35,19 @@ impl Tx<'_> {
                 };
                 Some(format!(
                     "Trigger::LifeLostAtOnce {{ who: {who}, exactly: {exactly} }}"
+                ))
+            }
+            "ExcessDamage" | "ExcessDamageAll" => {
+                let to = self.lane_events_filter("ValidTarget", p)?;
+                let combat = match p.take("CombatDamage").as_deref() {
+                    None => "None",
+                    Some("True") => "Some(true)",
+                    Some("False") => "Some(false)",
+                    Some(other) => return self.deny(format!("`CombatDamage$ {other}`")),
+                };
+                let together = mode == "ExcessDamageAll";
+                Some(format!(
+                    "Trigger::ExcessDamage {{ to: {to}, combat: {combat}, together: {together} }}"
                 ))
             }
             "Foretell" => self.done_by_player("Foretell", p),

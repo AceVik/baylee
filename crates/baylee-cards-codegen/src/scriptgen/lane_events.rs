@@ -19,6 +19,7 @@ pub(super) fn words_of(mode: &str) -> Option<&'static str> {
         | "Milled" | "MilledOnce" => "SearchedLibrary",
         "SpellCopy" => "SpellCast",
         "Exiled" => "ChangesZone",
+        "ExcessDamage" => "DamageDoneOnce",
         _ => return None,
     })
 }

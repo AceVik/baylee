@@ -197,6 +197,9 @@ pub(super) fn amount(
         Trigger::CountersRemoved { each: false, .. } => {
             super::lane_removed::counters(trigger, event, batch, state, you, context)
         }
+        Trigger::ExcessDamage { .. } => {
+            super::lane_removed::excess(trigger, event, batch, state, you, context)
+        }
         Trigger::LifeLostAtOnce { who, exactly } => {
             super::lane_removed::life(*who, *exactly, event, batch, state, you, context)
         }
@@ -394,7 +397,7 @@ fn damage_at_once(
 /// Whether the permanent that was dealt damage was `filter` then: as it last
 /// was on the battlefield where it left in one of the rows `after` the damage
 /// (CR 603.10a), the creature a land had become or a token among them.
-pub(super) fn damaged_matches(
+pub(super) pub(super) fn damaged_matches(
     filter: &Filter,
     state: &GameState,
     after: &[JournalEntry],

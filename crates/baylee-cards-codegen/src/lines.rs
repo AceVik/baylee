@@ -821,6 +821,7 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         T::BlockedByAtLeast { .. } => &["blocked by", "blocks"],
         T::CountersRemoved { .. } => &["removed"],
         T::LifeLostAtOnce { .. } => &["lose", "loses"],
+        T::ExcessDamage { .. } => &["excess"],
     }
 }
 

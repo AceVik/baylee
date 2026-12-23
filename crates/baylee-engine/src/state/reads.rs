@@ -2279,6 +2279,7 @@ fn trigger_reads_cast_origin_zone(trigger: &baylee_cards_dsl::Trigger) -> bool {
         | Trigger::CountersPut { filter: f, .. }
         | Trigger::CounterPut { filter: f, .. }
         | Trigger::CountersRemoved { filter: f, .. }
+        | Trigger::ExcessDamage { to: f, .. }
         | Trigger::CardsMilled { filter: f, .. }
         | Trigger::Crews { crew: f, .. }
         | Trigger::EntersFrom { filter: f, .. }
@@ -2816,6 +2817,7 @@ fn trigger_reads_fm(
         | Trigger::CountersPut { filter: f, .. }
         | Trigger::CounterPut { filter: f, .. }
         | Trigger::CountersRemoved { filter: f, .. }
+        | Trigger::ExcessDamage { to: f, .. }
         | Trigger::CardsMilled { filter: f, .. }
         | Trigger::Crews { crew: f, .. }
         | Trigger::EntersFrom { filter: f, .. }

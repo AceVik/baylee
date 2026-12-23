@@ -1,5 +1,5 @@
-//! Triggers about counters that are removed from a permanent, and about life
-//! players lose at one time.
+//! Triggers about counters that are removed from a permanent, about life
+//! players lose at one time, and about excess damage.
 
 use crate::event::{DamageTarget, GameEvent, JournalEntry};
 use crate::state::GameState;
@@ -183,4 +183,61 @@ fn lost_together(batch: &[JournalEntry], at: usize) -> Vec<usize> {
     (start..end)
         .filter(|&index| lost(&batch[index].event).is_some() && by_damage(index).is_none())
         .collect()
+}
+
+/// The excess damage (CR 120.10) of the row `event`, which stands with the
+/// first damage its permanent is dealt at that time; with `together` that of
+/// all such permanents, told of by the first.
+pub(super) fn excess(
+    trigger: &Trigger,
+    event: &GameEvent,
+    batch: &[JournalEntry],
+    state: &GameState,
+    you: PlayerId,
+    context: RuleContext,
+) -> Option<u32> {
+    let Trigger::ExcessDamage {
+        to,
+        combat,
+        together,
+    } = trigger
+    else {
+        return None;
+    };
+    let of = |index: usize| match batch[index].event {
+        GameEvent::DamageDealt {
+            target: DamageTarget::Object(object),
+            is_combat,
+            ..
+        } if batch[index].excess_damage > 0
+            && combat.is_none_or(|wanted| wanted == is_combat)
+            && super::lane_triggers::damaged_matches(
+                to,
+                state,
+                &batch[index + 1..],
+                object,
+                you,
+                context,
+            ) =>
+        {
+            Some((batch[index].excess_damage, is_combat))
+        }
+        _ => None,
+    };
+    let at = super::event_groups::index_of_event(event, batch)?;
+    let (here, is_combat) = of(at)?;
+    if !together {
+        return Some(here);
+    }
+    let mut sum = 0_u32;
+    for index in super::lane_triggers::dealt_together(batch, at, is_combat) {
+        let Some((more, _)) = of(index) else {
+            continue;
+        };
+        if index < at {
+            return None;
+        }
+        sum = sum.saturating_add(more);
+    }
+    Some(sum)
 }

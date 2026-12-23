@@ -65,6 +65,41 @@ fn life_lost_at_one_time_may_have_to_be_an_exact_amount() {
 }
 
 #[test]
+fn excess_damage_is_that_of_one_permanent_or_of_all_at_once() {
+    says(
+        &format!(
+            "T:Mode$ ExcessDamage | ValidTarget$ Creature.OppCtrl | CombatDamage$ False | \
+             TriggerZones$ Battlefield | Execute$ Life\n\
+             SVar:Life:DB$ GainLife | Defined$ You | LifeAmount$ X\n\
+             SVar:X:TriggerCount$DamageAmount"
+        ),
+        &[
+            "combat: Some(false), together: false }",
+            "Amount::EventAmount",
+        ],
+    );
+    says(
+        &when("ExcessDamageAll | ValidTarget$ Creature.OppCtrl"),
+        &["combat: None, together: true }"],
+    );
+}
+
+#[test]
+fn attackers_at_you_or_your_planeswalkers_are_counted() {
+    let line = "T:Mode$ AttackersDeclared | AttackingPlayer$ Player.Opponent | CheckSVar$ X | \
+                SVarCompare$ GE2 | TriggerZones$ Battlefield | Execute$ Life\nSVar:X:Count$ValidAll ";
+    says(
+        &format!("{line}Creature.attackingYouOrYourPWLKI\n{LIFE}"),
+        &[
+            "Trigger::AttackersNumber { attackers: &TRIGGER",
+            "min: 2, max: None }",
+            "Filter::AttackingYouOrYourPlaneswalker",
+        ],
+    );
+    refused(&format!("{line}Creature.attackingTheirPWLKI\n{LIFE}"));
+}
+
+#[test]
 fn deeds_are_heard_of_whom_the_script_names() {
     for (event, needle) in [
         (

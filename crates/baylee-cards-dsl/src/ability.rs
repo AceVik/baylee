@@ -2012,6 +2012,18 @@ pub enum Trigger {
         /// Only that of a player who loses exactly this much then.
         exactly: Option<u8>,
     },
+    /// Such a permanent is dealt excess damage (CR 120.10): once for each
+    /// permanent, by all the damage dealt to it at that time. `EventObject`
+    /// is the permanent, `EventAmount` the excess.
+    ExcessDamage {
+        /// What it is dealt to.
+        to: &'static Filter,
+        /// `Some(false)` for "excess noncombat damage".
+        combat: Option<bool>,
+        /// Once for all of them: "whenever one or more creatures are dealt
+        /// excess damage". `EventObject` is then none of them.
+        together: bool,
+    },
 }
 
 /// How often [`Trigger::CardsMilled`] triggers for cards milled at once.

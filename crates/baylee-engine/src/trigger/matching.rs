@@ -2172,6 +2172,9 @@ fn matches(
         (Trigger::CountersRemoved { .. }, _) => {
             super::lane_removed::counters(trigger, event, batch, state, you, context).is_some()
         }
+        (Trigger::ExcessDamage { .. }, _) => {
+            super::lane_removed::excess(trigger, event, batch, state, you, context).is_some()
+        }
         (Trigger::LifeLostAtOnce { who, exactly }, _) => {
             super::lane_removed::life(*who, *exactly, event, batch, state, you, context).is_some()
         }
