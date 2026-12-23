@@ -54,6 +54,8 @@ pub(crate) enum Online {
     Asking(u64),
     /// Read.
     Read,
+    /// The first page did not come: the list offers to ask for it again.
+    Missed,
 }
 
 /// Sort order for the Replays list.
@@ -247,7 +249,8 @@ pub(crate) enum ReplaysPress {
     /// Flip whether the viewer shares their hand and deck in entry `i`'s
     /// replays (§18.2; a hosted game).
     Share(usize),
-    /// The next page of online games.
+    /// The next page of online games, or the first one again after it was
+    /// missed.
     Older,
 }
 
@@ -306,7 +309,13 @@ impl ReplaysPress {
                 }
             }
             Self::Older => {
-                let offset = state.replays.library.online_held;
+                // The pages of an earlier visit may still be held: a first
+                // page that was missed is asked for from its beginning.
+                let offset = if state.replays.online == Online::Missed {
+                    0
+                } else {
+                    state.replays.library.online_held
+                };
                 ask_online(state, cx.mailbox, offset);
             }
         }
@@ -647,7 +656,10 @@ pub(super) fn unread(state: &mut LobbyState, archived: bool) {
     if archived {
         state.replays.archived = Online::Unasked;
     } else {
-        state.replays.online = Online::Read;
+        state.replays.online = match state.replays.online {
+            Online::Asking(0) => Online::Missed,
+            _ => Online::Read,
+        };
     }
     let lang = state.lobby.lang();
     state
@@ -1648,12 +1660,18 @@ pub(super) fn draw(
         let row = entry_row(commands, root, kit, state, i, entry, offset, lang);
         commands.entity(scroll).add_child(row);
     }
-    if ui.library.more_online() && ui.filters.source != SourceFilter::House {
+    let missed = ui.online == Online::Missed;
+    if (missed || ui.library.more_online()) && ui.filters.source != SourceFilter::House {
+        let (icon, words) = if missed {
+            (crate::hud::glyph::REFRESH, Phrase::ShellRetry.text(lang))
+        } else {
+            ('\u{f017}', ReplayPhrase::OlderOnline.text(lang))
+        };
         let older = controls::button_with_icon(
             commands,
             kit,
-            '\u{f017}',
-            ReplayPhrase::OlderOnline.text(lang),
+            icon,
+            words,
             Weight::Secondary,
             if matches!(ui.online, Online::Asking(_)) {
                 Live::No(Phrase::VeilTalking.text(lang))

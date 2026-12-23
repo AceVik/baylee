@@ -4878,7 +4878,8 @@ driven by a tape instead of a socket.
   came and the hand may be visible. Until the gateway has said so the box
   holds a clock and *Sending …*, never an empty square; why a change was not
   taken stands behind its words until the next press. A page of the list that
-  did not come is said and can be asked for again. A replay opens as `Screen::Replay`, never
+  did not come is said and can be asked for again, the first one with *Retry*
+  under the list. A replay opens as `Screen::Replay`, never
   `Screen::Seated`; leaving it comes back to the tab. *Watch replay* stands
   on a finished game's end sheet (a local game, a hosted one the player sat
   in); a replay's end sheet offers *Watch again*, *Watch from…* and *Back to
