@@ -35,3 +35,8 @@ tar.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+
+# An importer with tests of its own, which an example runs only when told.
+[[example]]
+name = "draft_catalog"
+test = true

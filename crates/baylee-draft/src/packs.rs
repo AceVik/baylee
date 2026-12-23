@@ -1,98 +1,103 @@
 //! Deal in round order, then seat order. Only the server (or local pod)
-//! has the seed. Edition sheets and cubes are validated in full before
-//! any pack opens. Only Baylee packs may omit unavailable cards.
+//! has the seeds, one for each round, so that no pack says anything about
+//! the packs of a later round. Real boosters and cubes are validated in full
+//! before any pack opens. Only Baylee packs may omit unavailable cards.
 
-mod sheets;
+mod boosters;
+pub(super) mod sheets;
 #[cfg(test)]
 mod tests;
 
-use crate::deckgen::Rng;
+use baylee_cards::deckgen::Rng;
+use baylee_cards::draft::DraftSource;
 use baylee_core::card_metadata::DeckChoices;
 use baylee_core::color::{Color, ColorSet};
 use baylee_core::ids::CardIndex;
 use baylee_core::types::TypeSet;
-use serde::{Deserialize, Serialize};
 
 const SIZE: usize = 15;
 const MAX_CUBE: usize = 1_000;
-
-/// What a host wants to open. Never sent to another seat.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub enum DraftSource {
-    /// Fifteen distinct supported cards per pack, with colour balancing.
-    Baylee {
-        /// A set code to use its printed rarities, or the whole registry.
-        set: Option<String>,
-    },
-    /// Historical eight-card boosters with complete weighted sheets.
-    Edition {
-        /// One of the codes in [`DraftSource::EDITIONS`].
-        set: String,
-    },
-    /// A finite pool, shuffled once and dealt without replacement.
-    Cube {
-        /// English card names or counted deck rows, up to 1,000 copies.
-        cards: Vec<String>,
-    },
-}
-
-impl DraftSource {
-    /// Edition codes and product names for the lobby. CHAOS mixes three
-    /// boosters of each edition for each chair.
-    pub const EDITIONS: &'static [(&'static str, &'static str)] = &[
-        ("DRK", "The Dark"),
-        ("FEM", "Fallen Empires"),
-        ("CHAOS", "The Dark + Fallen Empires"),
-    ];
-
-    /// Set codes with enough supported cards for the Baylee recipe.
-    pub fn baylee_sets() -> impl Iterator<Item = &'static str> {
-        sheets::baylee_sets()
-    }
-
-    /// Number of boosters each chair opens.
-    pub const fn rounds(&self) -> usize {
-        match self {
-            Self::Edition { .. } => 6,
-            Self::Baylee { .. } | Self::Cube { .. } => 3,
-        }
-    }
-}
 
 type Pack = Vec<CardIndex>;
 
 pub(super) fn deal(
     source: &DraftSource,
     seats: usize,
-    seed: u64,
+    seeds: &mut impl FnMut() -> u64,
     allowed: impl Fn(CardIndex) -> bool,
 ) -> Result<Vec<Pack>, String> {
-    let mut rng = Rng::new(seed);
-    let count = source.rounds() * seats;
+    let rounds = crate::rounds(source);
     let eligible = |id| playable(id) && allowed(id);
     match source {
-        DraftSource::Edition { set } | DraftSource::Baylee { set: Some(set) }
+        DraftSource::Edition { set }
+        | DraftSource::Booster { set }
+        | DraftSource::Baylee { set: Some(set) }
             if set.len() > 5 || !set.bytes().all(|c| c.is_ascii_alphanumeric()) =>
         {
             Err("Invalid draft set code.".into())
         }
-        DraftSource::Edition { set } => sheets::edition(set, seats, &eligible, &mut rng),
-        DraftSource::Cube { cards } => cube(cards, count * SIZE, &eligible, &mut rng),
+        DraftSource::Edition { set } => boosters::edition(set, seats, &eligible, seeds),
+        DraftSource::Booster { set } => boosters::boosters(set, seats, &eligible, seeds),
+        DraftSource::Cube { cards } => {
+            let mut left = cube(cards, rounds * seats * SIZE, &eligible)?;
+            each_round(rounds, seats, seeds, |_, seat, rng| {
+                if seat == 0 {
+                    shuffle(&mut left, rng);
+                }
+                Ok(left.split_off(left.len() - SIZE))
+            })
+        }
         DraftSource::Baylee { set } => {
             let mut pool = sheets::pool(set.as_deref(), &eligible)?;
-            Ok((0..count).map(|_| pool.pack(&mut rng)).collect())
+            each_round(rounds, seats, seeds, |_, _, rng| Ok(pool.pack(rng)))
         }
     }
 }
 
-fn playable(id: CardIndex) -> bool {
-    crate::by_index(id).is_some_and(|def| {
+/// `pack` is asked for every chair's pack of a round, the first round first.
+fn each_round(
+    rounds: usize,
+    seats: usize,
+    seeds: &mut impl FnMut() -> u64,
+    mut pack: impl FnMut(usize, usize, &mut Rng) -> Result<Pack, String>,
+) -> Result<Vec<Pack>, String> {
+    let mut packs = Vec::with_capacity(rounds * seats);
+    for round in 0..rounds {
+        let mut rng = Rng::new(seeds());
+        for seat in 0..seats {
+            packs.push(pack(round, seat, &mut rng)?);
+        }
+    }
+    Ok(packs)
+}
+
+/// The seeds of every round from one, for a deal that can be repeated.
+pub(super) fn seeds(seed: u64) -> impl FnMut() -> u64 {
+    let mut rng = Rng::new(seed);
+    move || rng.next()
+}
+
+/// Sets whose every card the ledger knows, playable or not.
+#[cfg(test)]
+pub(super) fn known_codes() -> impl Iterator<Item = &'static str> {
+    let sets = sheets::catalog().sets.iter();
+    sets.filter(|(_, product)| product.unknown.is_empty())
+        .map(|(&code, _)| code)
+}
+
+/// A set's real boosters, with the cards this build cannot play yet.
+#[cfg(test)]
+pub(super) fn rehearse(set: &str, seats: usize, seed: u64) -> Vec<Pack> {
+    boosters::boosters(set, seats, &|_| true, &mut seeds(seed)).expect(set)
+}
+
+pub(super) fn playable(id: CardIndex) -> bool {
+    baylee_cards::by_index(id).is_some_and(|def| {
         let types = def.faces[0].types;
         def.is_fully_read()
             && (types.is_permanent() || types.is_instant_or_sorcery())
             && !types.contains(TypeSet::ATTRACTION)
-            && crate::print_rules::validate_choices(id, DeckChoices::default()).is_ok()
+            && baylee_cards::print_rules::validate_choices(id, DeckChoices::default()).is_ok()
     })
 }
 
@@ -102,8 +107,7 @@ fn shuffle<T>(values: &mut [T], rng: &mut Rng) {
     }
 }
 
-// Partial Fisher–Yates. Repeated sheet entries give a card its weight,
-// but picking one copy excludes its other entries for this pack.
+// Partial Fisher–Yates, passing over what a colour already put in the pack.
 fn draw(pack: &mut Pack, sheet: &mut [CardIndex], until: usize, rng: &mut Rng) {
     for i in 0..sheet.len() {
         if pack.len() == until {
@@ -130,7 +134,7 @@ impl Pool {
             common
                 .iter()
                 .copied()
-                .filter(|&id| crate::formats::identity(id) == Some(ColorSet::of(color)))
+                .filter(|&id| baylee_cards::formats::identity(id) == Some(ColorSet::of(color)))
                 .collect()
         });
         Self {
@@ -170,8 +174,7 @@ fn cube(
     rows: &[String],
     needed: usize,
     eligible: &impl Fn(CardIndex) -> bool,
-    rng: &mut Rng,
-) -> Result<Vec<Pack>, String> {
+) -> Result<Pack, String> {
     if rows.len() > MAX_CUBE || rows.iter().map(String::len).sum::<usize>() > 256 * 1024 {
         return Err("Cube list too large.".into());
     }
@@ -179,7 +182,7 @@ fn cube(
     for (i, row) in rows.iter().enumerate() {
         let number = i + 1;
         let row = row.trim();
-        let (id, count) = if let Some(id) = crate::decks::by_name(row) {
+        let (id, count) = if let Some(id) = baylee_cards::decks::by_name(row) {
             (id, 1)
         } else {
             let parsed =
@@ -187,7 +190,7 @@ fn cube(
             if parsed.print.choices != DeckChoices::default() {
                 return Err(format!("Cube row {number} requires unsupported choices."));
             }
-            let id = crate::decks::by_name(&parsed.name)
+            let id = baylee_cards::decks::by_name(&parsed.name)
                 .ok_or_else(|| format!("Unknown card in cube row {number}."))?;
             (id, parsed.count as usize)
         };
@@ -202,11 +205,5 @@ fn cube(
     if copies.len() < needed {
         return Err(format!("This pod needs at least {needed} cube cards."));
     }
-    shuffle(&mut copies, rng);
-    Ok(copies[..needed]
-        .as_chunks::<SIZE>()
-        .0
-        .iter()
-        .map(|pack| pack.to_vec())
-        .collect())
+    Ok(copies)
 }

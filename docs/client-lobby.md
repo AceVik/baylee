@@ -209,8 +209,10 @@ the separate network path through Central and the assigned game host.
 ## Booster draft
 
 Open Draft in online play to join an open pod or host one for two, four,
-six or eight seats. The host chooses the Baylee pool (optionally filtered
-by set), an edition with supported booster collation, or a cube. To build
+six or eight seats. The host chooses a complete set with the boosters it was
+sold in, Baylee packs (every card, or an unfinished set, which says how many
+cards are missing) or a cube. The gateway lists the sets, because its build
+deals them; an older one without the list offers Baylee packs and cubes. To build
 a cube, paste deck rows or select a saved deck. Starting fills empty seats
 with house drafters.
 
@@ -227,7 +229,9 @@ current pairing to enter each duel. Its end leads back to the draft, and
 offers no other game at that table. Reopen Draft on the same account to
 return to a pod. Closing the panel preserves
 the seat and timers. Confirming Leave gives up the seat. A gateway restart
-discards pods. See [draft lifetime and privacy](privacy.md) and
+ends every draft, and the page says that it is gone. In the standings equal
+results share a place. A match nobody has been at for ten minutes is lost for
+everybody missing. See [draft lifetime and privacy](privacy.md) and
 [commands and timeouts](protocol.md#booster-drafts).
 
 ## Tables and teams

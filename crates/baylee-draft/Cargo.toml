@@ -1,0 +1,22 @@
+[package]
+name = "baylee-draft"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Dealing a booster draft: the print sheets of every set, the pod, and the house drafter. For whoever hosts a draft, never for a client"
+
+[lints]
+workspace = true
+
+[dependencies]
+baylee-core.workspace = true
+baylee-cards.workspace = true
+# Names of the cards a set still misses, which the registry has no file for.
+baylee-cards-index.workspace = true
+
+[dev-dependencies]
+# The tests look cards up, so they link the pool.
+baylee-cards-pool.workspace = true
+serde.workspace = true
+serde_json.workspace = true

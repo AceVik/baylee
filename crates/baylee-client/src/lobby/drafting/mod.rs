@@ -192,12 +192,8 @@ impl Desk {
         let name = |p: Phrase| p.text(lang).to_owned();
         Some(match self.source {
             Source::Baylee => {
-                let set = match self.selected {
-                    None => None,
-                    Some(index) => Some(DraftSource::baylee_sets().nth(index)?.to_owned()),
-                };
-                let title = set.clone().unwrap_or_else(|| name(Phrase::DraftBaylee));
-                (DraftSource::Baylee { set }, title, None)
+                let title = name(Phrase::DraftBaylee);
+                (DraftSource::Baylee { set: None }, title, None)
             }
             Source::Edition => {
                 let &(set, title) = DraftSource::EDITIONS.get(self.selected.unwrap_or(0))?;

@@ -84,6 +84,8 @@ baylee-engine-local.workspace = true
 [dev-dependencies]
 baylee-media = { workspace = true, features = ["fixture-art"] }
 baylee-gamehost.workspace = true
+# A draft's host. The client never links it or its print sheets.
+baylee-draft.workspace = true
 baylee-client = { path = ".", features = ["embedded-host"] }
 # The table's test helpers (`test_pointer`, `shellkit::header::testing`, `ui_button::testing`)
 # that this crate's own tests build on.

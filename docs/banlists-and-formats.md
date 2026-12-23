@@ -63,19 +63,48 @@ Mountain and Forest can be added freely. A snow basic or Wastes must
 come from the draft, as specified by
 [MTR 7.2](https://media.wizards.com/ContentResources/WPN/MTG_MTR_2026_Feb27_EN.pdf#page=37).
 
-Baylee seats two, four, six or eight players. A Baylee pool or custom cube
-deals three boosters of 15 cards per player. Historical eight-card products
-use six boosters per player so each player drafts 48 cards. Each player
+Baylee seats two, four, six or eight players. A set is drafted with the
+boosters it was sold in as soon as every card on their print sheets is
+playable in the build (`baylee_draft::draft_sets` computes it, no list is kept by
+hand). `crates/baylee-draft/src/packs/catalog.tsv` holds the weighted pack layouts
+and print sheets of every set that had a booster made for drafting: the draft
+booster where there was one, else the play booster, else the only one. Boosters
+of 8 to 16 cards count as such. Commander boosters (CMR, CLB, CMM, CLU, MBC),
+the small ones of MAT and ACR, and boxes and spellbooks of reprints do not, so
+these sets are never offered. The importer
+(`xtask/examples/draft_catalog.rs`) prints every set it leaves out with the
+reason. A layout is drawn by its
+weight, then every slot takes cards from its sheet by weight, never the same
+place of a sheet twice. So a second copy of a card stands in a pack only where
+the real one can hold it: from another slot, such as a foil beside a common, or
+in another picture, where the sheet prints several of a card. More than a
+quarter of all Fallen Empires boosters hold such a pair. A foil slot deals an
+ordinary card. Where MTGJSON marks a common sheet as balanced, every pack shows
+all five colours.
+
+A card that no table can play as printed does not keep its set from being
+complete: ante cards (CR 407.3), Chaos Orb and Falling Star, and Shahrazad
+(`data/unplayable.tsv`, without its Un-set rows). The pack takes another card of
+the same sheet, and the list of sets names what was replaced. Nothing else is
+ever left out of a real booster.
+
+Three boosters are opened per player, six where a booster holds fewer than
+twelve cards, so those players draft 48 or more. An unfinished set can be drafted with Baylee packs, 15
+playable cards from the ones it has, and says how many are missing. The whole
+registry and custom cubes deal three packs of 15 as well. Each player
 picks one card at a time. When everyone has picked, the remaining cards
 pass left in odd-numbered boosters and right in even-numbered boosters
 ([Booster Draft](https://magic.wizards.com/en/formats/booster-draft)).
 
-`baylee_cards::draft::Draft` checks the submitted list against the private
+`baylee_draft::Draft` checks the submitted list against the private
 pool and freezes it for match play. A player can edit the suggested deck
 before submitting it. The house drafter scores the cards in its own pack
-using its previous picks, favouring two colours and a mix of mana costs.
-Its suggested deck aims for 23 spells and 17 lands and allocates basics
-according to the selected spells’ mana symbols. A timeout delegates only
+using its previous picks: what the card does (removal, evasion, cards drawn),
+its body for its cost, the curve and the number of creatures. It settles on the
+two colours its pool is strongest in, freely at first and firmly later. Its
+suggested deck takes the best 23 spells those two colours cast, helped out by a
+third colour only when they are too few, and 17 lands, basics according to the
+selected spells’ mana symbols. A timeout delegates only
 the outstanding decision to the house.
 
 ## Ranked duels

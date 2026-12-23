@@ -3,8 +3,9 @@ use crate::lobby::{
     DuelPhase, EndPress, Hub, LobbyEvent, Press, Screen,
     tests::{headless, phase, press},
 };
-use baylee_cards::draft::{Draft, DraftPhase, DraftRoom, DraftTable};
+use baylee_cards::draft::{DraftPhase, DraftRoom, DraftTable};
 use baylee_client_core::lobby::{DeckSummary, GameMode, SeatHandover};
+use baylee_draft::Draft;
 use bevy::prelude::*;
 
 fn desk() -> App {
@@ -37,6 +38,7 @@ fn table(draft: &Draft) -> DraftLobby {
                 name: "The Dark".into(),
                 seats: 2,
                 players: vec!["Host".into(), "AI".into()],
+                product: None,
             },
             host: true,
             view: draft.view(0),

@@ -67,6 +67,7 @@ central-postgres = { git = "https://github.com/AceVik/baylee-central.git", rev =
 baylee-core = { path = "crates/baylee-core" }
 baylee-cardtext = { path = "crates/baylee-cardtext" }
 baylee-deckio = { path = "crates/baylee-deckio" }
+baylee-draft = { path = "crates/baylee-draft" }
 baylee-protocol = { path = "crates/baylee-protocol" }
 baylee-view = { path = "crates/baylee-view" }
 baylee-client-core = { path = "crates/baylee-client-core" }

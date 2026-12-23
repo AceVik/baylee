@@ -1893,6 +1893,7 @@ dependencies = [
  "baylee-client-world",
  "baylee-client-world-ui",
  "baylee-core",
+ "baylee-draft",
  "baylee-engine",
  "baylee-engine-local",
  "baylee-gamehost",
@@ -1973,6 +1974,7 @@ dependencies = [
  "baylee-cardtext",
  "baylee-core",
  "baylee-deckio",
+ "baylee-draft",
  "baylee-engine",
  "baylee-keyring",
  "baylee-protocol",
@@ -2258,6 +2260,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "baylee-draft"
+version = "0.4.4-beta.o1"
+dependencies = [
+ "baylee-cards",
+ "baylee-cards-index",
+ "baylee-cards-pool",
+ "baylee-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "baylee-driver"
 version = "0.4.4-beta.o1"
 dependencies = [
@@ -2400,6 +2414,7 @@ dependencies = [
  "baylee-cards-pool",
  "baylee-client-core",
  "baylee-core",
+ "baylee-draft",
  "baylee-engine",
  "baylee-gamehost",
  "baylee-protocol",
@@ -2430,6 +2445,7 @@ dependencies = [
  "baylee-client-core",
  "baylee-core",
  "baylee-db",
+ "baylee-draft",
  "baylee-engine",
  "baylee-engine-server",
  "baylee-feedback",
