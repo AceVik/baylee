@@ -267,6 +267,11 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   (CR 120.4), and "whenever this creature deals damage" or "is dealt
 ///   damage" triggers once for it. Before, each instruction, each creature and
 ///   each recipient was its own.
+///   "This ability triggers only once each turn" behind two events ("when
+///   MACH-1 enters and whenever you gain life", Moonstone Harbinger's
+///   "whenever you gain or lose life") is one ability with one limit. Before,
+///   each event had an ability and a limit of its own. Both cards keep their
+///   old definition in `crates/cards/src/legacy`.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.

@@ -312,6 +312,7 @@ mod mistform_wall;
 mod moaning_spirit;
 mod mogg_assassin;
 mod mole_worms;
+mod moonstone_harbinger;
 mod moonwing_moth;
 mod morgue_thrull;
 mod morgue_toad;

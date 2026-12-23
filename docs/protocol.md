@@ -420,6 +420,10 @@ together. Damage dealt together outside combat, by one instruction or by
 several, is also one event to "deals damage" and "is dealt damage"
 (CR 603.2c, `trigger::damage_events`), as a step's combat damage was before.
 Below it each part was dealt, and seen by triggers and prevention, on its own.
+MACH-1, Swooping Scoundrel and Moonstone Harbinger name two events in one
+sentence that "triggers only once each turn": that is one ability with one
+limit (`Trigger::AnyOf`). Below revision 6 each event has an ability and a
+limit of its own.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,

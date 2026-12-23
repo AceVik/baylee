@@ -27,32 +27,20 @@ card!(
         power = Some(1),
         toughness = Some(3),
     ),],
-    abilities = &[
-        triggered!(
+    abilities = &[triggered!(
+        Trigger::AnyOf(&[
             Trigger::GainsLife(PlayerRel::You),
-            &[Effect::PumpFilter {
-                filter: &PUMP_ALL1,
-                controlled_by: None,
-                power: Amount::Fixed(1),
-                toughness: Amount::Fixed(0),
-                keywords: KeywordSet::DEATHTOUCH,
-                duration: Duration::UntilEndOfTurn
-            }],
-            once_per_turn = true,
-            condition = Some(Condition::YourTurn)
-        ),
-        triggered!(
-            Trigger::LosesLife(PlayerRel::You),
-            &[Effect::PumpFilter {
-                filter: &PUMP_ALL1,
-                controlled_by: None,
-                power: Amount::Fixed(1),
-                toughness: Amount::Fixed(0),
-                keywords: KeywordSet::DEATHTOUCH,
-                duration: Duration::UntilEndOfTurn
-            }],
-            once_per_turn = true,
-            condition = Some(Condition::YourTurn)
-        ),
-    ],
+            Trigger::LosesLife(PlayerRel::You)
+        ]),
+        &[Effect::PumpFilter {
+            filter: &PUMP_ALL1,
+            controlled_by: None,
+            power: Amount::Fixed(1),
+            toughness: Amount::Fixed(0),
+            keywords: KeywordSet::DEATHTOUCH,
+            duration: Duration::UntilEndOfTurn
+        }],
+        once_per_turn = true,
+        condition = Some(Condition::YourTurn)
+    ),],
 );

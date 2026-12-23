@@ -188047,8 +188047,8 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
     // Moonstone Harbinger
     &[FaceLines {
         sentences: 2,
-        stackable: 2,
-        lines: &[None, Some(1)],
+        stackable: 1,
+        lines: &[Some(1)],
         modes: &[],
         alternatives: &[],
     }],
@@ -213703,8 +213703,8 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
     // MACH-1, Swooping Scoundrel
     &[FaceLines {
         sentences: 2,
-        stackable: 2,
-        lines: &[Some(1), Some(1)],
+        stackable: 1,
+        lines: &[Some(1)],
         modes: &[],
         alternatives: &[],
     }],

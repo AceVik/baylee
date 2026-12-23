@@ -139,6 +139,8 @@ mod r4_replenish;
 mod r4_rowen;
 mod r5_final_fortune;
 mod r5_grand_abolisher;
+mod r5_mach_1_swooping_scoundrel;
+mod r5_moonstone_harbinger;
 mod r5_wan_shi_tong_librarian;
 
 /// One card's definition below the revision that changed it.
@@ -432,6 +434,11 @@ static ROWS: &[Row] = &[
         old: &r0_love_song_of_night_and_day::CARD,
     },
     Row {
+        card: baylee_core::generated::index::MACH_1_SWOOPING_SCOUNDREL,
+        fixed_in: 6,
+        old: &r5_mach_1_swooping_scoundrel::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::MAGMATIC_CHASM,
         fixed_in: 3,
         old: &r2_magmatic_chasm::CARD,
@@ -460,6 +467,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::MIRKWOOD_TRAPPER,
         fixed_in: 3,
         old: &r2_mirkwood_trapper::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::MOONSTONE_HARBINGER,
+        fixed_in: 6,
+        old: &r5_moonstone_harbinger::CARD,
     },
     Row {
         card: baylee_core::generated::index::MORDOR_TREBUCHET,
