@@ -2659,6 +2659,21 @@ impl core::hash::Hash for AbilityDef {
 }
 
 impl AbilityDef {
+    /// The condition under which the controller of a mode picked at random
+    /// chooses it instead (`ModalRestriction::AtRandomUnless`). Read as the
+    /// ability goes on the stack, so whoever looks for what a card asks has to
+    /// look here too.
+    #[must_use]
+    pub const fn chosen_if(&self) -> Option<&'static Condition> {
+        match self {
+            Self::ModalTriggered {
+                restriction: crate::effect::ModalRestriction::AtRandomUnless(unless),
+                ..
+            } => *unless,
+            _ => None,
+        }
+    }
+
     /// The loyalty cost "−X" (CR 606.4), beside the costs printed as a
     /// number: [`AbilityDef::Loyalty::cost`] of an ability whose player
     /// announces X.

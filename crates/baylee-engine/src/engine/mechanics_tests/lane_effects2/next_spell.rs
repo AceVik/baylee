@@ -19,10 +19,10 @@ const fn promise(filter: &'static Filter, modifier: Modifier) -> Effect {
     }
 }
 
+// No "you cast" in it: whose spell it is belongs to the promise.
 const MINE_ON_STACK: Filter = Filter::And(&[
     Filter::InZone(ZoneRef::Stack),
     Filter::HasType(TypeSet::INSTANT),
-    Filter::ControlledByYou,
 ]);
 const CASCADE: AbilityDef = free(&[promise(&MINE_ON_STACK, Modifier::GrantCascade(1))], None);
 const STORM: AbilityDef = free(
@@ -260,4 +260,71 @@ fn a_price_is_changed_for_one_spell() {
     activate(&mut engine, me(), source, 0);
     walk_until(&mut engine, |e| stacked(e) == 0);
     assert!(castable(&engine, me(), COLOSSUS), "one opponent, one less");
+}
+
+/// "The next instant spell you cast this turn costs {1} less for each
+/// opponent" and "has affinity for artifacts": the other player pays for
+/// theirs what it says, with an opponent and an artifact of their own, and
+/// casting it does not use the promise up.
+#[test]
+fn the_price_of_another_players_spell_stays() {
+    const PRICED: u32 = 99_743;
+    const RELIC: u32 = 99_744;
+    static LESS: &[AbilityDef] = &[free(
+        &[promise(
+            &MINE_ON_STACK,
+            Modifier::SpellsCostLessByAmount(Amount::Players(PlayerRel::EachOpponent)),
+        )],
+        None,
+    )];
+    static AFFINITY: &[AbilityDef] = &[free(
+        &[promise(
+            &MINE_ON_STACK,
+            Modifier::GrantAffinity(&Filter::ARTIFACT),
+        )],
+        None,
+    )];
+    static GAIN: &[AbilityDef] = &[spell!(&[Effect::gain_life(1)])];
+    for ability in [LESS, AFFINITY] {
+        let mut engine = bench(
+            7401,
+            vec![
+                permanent("{0}", ability),
+                card(
+                    PRICED,
+                    face("Priced Trick", "{1}", TypeSet::INSTANT),
+                    KeywordSet::EMPTY,
+                    GAIN,
+                ),
+                card(
+                    RELIC,
+                    face("Relic", "{0}", TypeSet::ARTIFACT),
+                    KeywordSet::EMPTY,
+                    &[],
+                ),
+            ],
+            [
+                Seat::with(&[SPELL, RELIC]).holding(&[PRICED, PRICED]),
+                Seat::with(&[RELIC]).holding(&[PRICED]),
+            ],
+        );
+        to_main(&mut engine, me());
+        let source = the(&engine, ZoneLocation::Battlefield, SPELL);
+        assert!(!castable(&engine, me(), PRICED));
+        wait_for_it(&mut engine, source);
+        assert!(castable(&engine, me(), PRICED), "nothing left to pay");
+        engine
+            .apply(me(), PlayerAction::PassPriority)
+            .expect("I pass");
+        assert!(!castable(&engine, them(), PRICED), "it is not their spell");
+        settle(&mut engine, me());
+        if !castable(&engine, me(), PRICED) {
+            // Both passed, and the turn went on to my next step with priority.
+            to_main(&mut engine, me());
+        }
+        assert!(castable(&engine, me(), PRICED));
+        cast_one(&mut engine, me(), PRICED);
+        settle(&mut engine, me());
+        assert!(!castable(&engine, me(), PRICED), "the promise was kept");
+    }
 }

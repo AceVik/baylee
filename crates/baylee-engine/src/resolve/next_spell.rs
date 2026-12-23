@@ -4,7 +4,7 @@
 //! the cast.
 
 use baylee_cards_dsl::{Duration, Filter, Modifier};
-use baylee_core::ids::{EffectId, ObjectId};
+use baylee_core::ids::{EffectId, ObjectId, SeatSet};
 
 use super::Resolution;
 use crate::effects::{ContinuousEffect, EffectFilter, EffectOrigin};
@@ -12,12 +12,21 @@ use crate::state::GameState;
 
 /// Registers `modifier` for the resolving player's next spell matching
 /// `filter`. It ends with the turn if no such spell is cast.
+///
+/// "You cast" is kept with the filter, so that nothing that reads the effect
+/// can give it to another player's spell. A permission to cast names its
+/// player itself and is asked of a card, which may be another player's.
 pub(super) fn register(
     state: &mut GameState,
     res: &Resolution,
     filter: &'static Filter,
     modifier: Modifier,
 ) {
+    let caster = (!is_permission(modifier)).then(|| {
+        let mut caster = SeatSet::new();
+        caster.insert(res.controller);
+        caster
+    });
     let filter = if crate::eval::filter_reads_chosen_subtype(filter) {
         let chosen = res.rule_context().resolved_subtype.or_else(|| {
             state
@@ -25,9 +34,11 @@ pub(super) fn register(
                 .and_then(|source| source.chosen_subtype)
         });
         let Some(subtype) = chosen else { return };
-        EffectFilter::DslWithSubtype(filter, subtype, None)
+        EffectFilter::DslWithSubtype(filter, subtype, caster)
     } else {
-        EffectFilter::Dsl(filter)
+        caster.map_or(EffectFilter::Dsl(filter), |caster| {
+            EffectFilter::DslControlledBy(filter, caster)
+        })
     };
     let timestamp = state.next_timestamp();
     state.effects.register(ContinuousEffect {
@@ -47,11 +58,15 @@ pub(super) fn register(
 /// Whether what `modifier` says was used up by casting the spell: what it
 /// cost, when it could be cast. Anything else is said of the spell itself.
 fn is_about_the_cast(modifier: Modifier) -> bool {
-    crate::casting::is_spell_cost_modifier(modifier)
-        || matches!(
-            modifier,
-            Modifier::GrantFlash { .. } | Modifier::MayCastWithAltCost { .. }
-        )
+    crate::casting::is_spell_cost_modifier(modifier) || is_permission(modifier)
+}
+
+/// Whether `modifier` says when or for what a card may be cast.
+fn is_permission(modifier: Modifier) -> bool {
+    matches!(
+        modifier,
+        Modifier::GrantFlash { .. } | Modifier::MayCastWithAltCost { .. }
+    )
 }
 
 /// Ends the wait of `spent`, the effects that waited for `spell`: what they
