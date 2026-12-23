@@ -1314,6 +1314,7 @@ fn apply_single_token_rule(
     }
 }
 
+#[allow(clippy::too_many_lines)]
 fn apply_extended_token_rule(
     state: &mut GameState,
     controller: PlayerId,

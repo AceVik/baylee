@@ -1307,6 +1307,7 @@ impl Tx<'_> {
     /// Walk `then` sub-abilities inside an open `CaptureAffected` scope until
     /// `Cleanup | ClearRemembered$ True` (returning `(true, after_cleanup)`) or
     /// end-of-chain (returning `(false, None)`).
+    #[allow(clippy::too_many_lines)]
     pub(super) fn wave27c_walk_capture_then(
         &mut self,
         start_svar: &str,

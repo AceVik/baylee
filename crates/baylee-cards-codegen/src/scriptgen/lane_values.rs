@@ -2837,7 +2837,6 @@ impl Tx<'_> {
     /// each is its last controller's. "For each creature destroyed this way,
     /// its controller creates a … token" is [`Self::for_each_captured`]'s.
     fn values_each_destroyed(&mut self, line: &mut Params) -> Option<Vec<String>> {
-        let is_true = |p: &mut Params, key: &str| p.take(key).as_deref() == Some("True");
         let inner = line.take("RepeatSubAbility")?;
         let (api, mut each) = Params::parse(self.svars.get(inner.trim())?)?;
         each.drop_prose();

@@ -139,7 +139,7 @@ fn graveyard(engine: &Bench) -> Vec<ObjectId> {
         .state()
         .zones
         .list(ZoneLocation::Graveyard(me()))
-        .to_vec()
+        .clone()
 }
 
 /// The undermost `n` cards of my library, the bottom one first.
