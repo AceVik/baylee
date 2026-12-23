@@ -1927,6 +1927,7 @@ impl Tx<'_> {
             && !optional_counter
             && let Some(effects) = self
                 .wave29c_each_opp_may_sac_or(&mut p, &mut sub)
+                .or_else(|| self.sacrificed_for_free_spells(&mut p, &mut sub, targets_here))
                 .or_else(|| self.wave29c_each_player_sac_or_cant(&mut p, &mut sub))
                 .or_else(|| {
                     self.wave30c_sac_remember_sacrificed_chain(&mut p, &mut sub, targets_here)

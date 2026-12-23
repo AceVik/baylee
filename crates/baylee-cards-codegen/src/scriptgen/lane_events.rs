@@ -167,10 +167,10 @@ impl Tx<'_> {
             return self.deny("trigger mode `CounterAdded`".to_string());
         }
         let filter = self.lane_events_filter("ValidCard", p)?;
-        self.counter_put_trigger(&filter, p)
+        self.each_counter_put(&filter, p)
     }
 
-    fn counter_put_trigger(&self, filter: &str, p: &mut Params) -> Option<String> {
+    fn each_counter_put(&self, filter: &str, p: &mut Params) -> Option<String> {
         let by = self.lane_events_player("ValidSource", p)?;
         let kind = match p.take("CounterType") {
             None => "None".to_string(),

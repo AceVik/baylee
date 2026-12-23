@@ -1313,6 +1313,11 @@ impl Tx<'_> {
             return None;
         }
         if api == "PutCounterAll"
+            && let Some(fx) = self.counters_on_the_event_and_this(p, targets_here)
+        {
+            return Some(fx);
+        }
+        if api == "PutCounterAll"
             && (p.has("ValidCardsDesc")
                 || p.has("ValidCards2")
                 || p.has("CounterType2")

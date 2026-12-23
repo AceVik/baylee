@@ -4,7 +4,7 @@
 use super::read;
 
 #[track_caller]
-fn says(lines: &str, needles: &[&str]) {
+pub(super) fn says(lines: &str, needles: &[&str]) {
     let body = read(&format!(
         "Name:Ledger Keeper\nManaCost:2 G\nTypes:Creature Goblin\nPT:2/2\n{lines}"
     ));
@@ -15,7 +15,7 @@ fn says(lines: &str, needles: &[&str]) {
 }
 
 #[track_caller]
-fn refused(lines: &str) {
+pub(super) fn refused(lines: &str) {
     let script =
         format!("Name:Ledger Keeper\nManaCost:2 G\nTypes:Creature Goblin\nPT:2/2\n{lines}");
     assert!(super::refused(&script), "{lines}");
