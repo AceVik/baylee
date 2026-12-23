@@ -1258,7 +1258,8 @@ pub mod prelude {
     // Lane "zones", 22.12.2026.
     pub use crate::effect::{CardPick, PickFrom};
     pub use crate::filter::{
-        DefenderIs, Filter, OriginalExpansion, SpentManaSource, ZoneRef, ZoneRef as ZoneKind,
+        ComparedWith, DefenderIs, Filter, OriginalExpansion, PlayerMeasure, SpentManaSource,
+        ZoneRef, ZoneRef as ZoneKind,
     };
     pub use crate::static_ability::{
         AbilityDonorZone, ActivatedAbilityKind, AltCastPrice, AltCastZones, AttackTaxTarget,

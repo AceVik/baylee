@@ -161,7 +161,8 @@ pub use effect::{
 // Lane "zones", 22.12.2026.
 pub use effect::{CardPick, PickFrom};
 pub use filter::{
-    DefenderIs, Filter, OriginalExpansion, SpentManaSource, ZoneRef, ZoneRef as ZoneKind,
+    ComparedWith, DefenderIs, Filter, OriginalExpansion, PlayerMeasure, SpentManaSource, ZoneRef,
+    ZoneRef as ZoneKind,
 };
 // Lane "effects".
 pub use ability::ModesInstead;

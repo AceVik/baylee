@@ -1938,38 +1938,36 @@ pub(crate) fn counters_placed_on_source_this_turn(
 /// Whether `you` control at least `min_count` creatures on the battlefield
 /// that all share at least one creature subtype.
 fn you_control_sharing_creature_type(state: &GameState, you: PlayerId, min_count: u32) -> bool {
-    let min = usize::try_from(min_count).unwrap_or(usize::MAX);
-    if min == 0 {
-        return true;
-    }
+    most_creatures_sharing_a_type(state, you) >= min_count
+}
+
+/// The most creatures `player` controls that share one creature type. A
+/// creature alone is one, whether it has a type or not.
+pub(super) fn most_creatures_sharing_a_type(state: &GameState, player: PlayerId) -> u32 {
     let mut types_per_creature: smallvec::SmallVec<[baylee_core::types::SubtypeSet; 8]> =
         smallvec::SmallVec::new();
+    let mut any_of_them = baylee_core::types::SubtypeSet::EMPTY;
     for id in state.battlefield_seen() {
-        let Some(obj) = state.object(id) else {
-            continue;
-        };
-        if obj.controller == you
+        if let Some(obj) = state.object(id)
+            && obj.controller == player
             && obj
                 .characteristics()
                 .types
                 .contains(baylee_core::types::TypeSet::CREATURE)
         {
-            types_per_creature.push(obj.characteristics().subtypes);
+            let subtypes = obj.characteristics().subtypes;
+            types_per_creature.push(subtypes);
+            any_of_them.union_with(subtypes);
         }
     }
-    if types_per_creature.len() < min {
-        return false;
-    }
-    if min == 1 {
-        return true;
-    }
-    let mut candidate_types = baylee_core::types::SubtypeSet::EMPTY;
-    for &subtypes in &types_per_creature[..=types_per_creature.len() - min] {
-        candidate_types.union_with(subtypes);
-    }
     let all_creature_types = baylee_core::generated::subtypes::ALL_CREATURE_TYPES;
-    candidate_types.iter().any(|t| {
-        all_creature_types.contains(t)
-            && types_per_creature.iter().filter(|s| s.contains(t)).count() >= min
-    })
+    any_of_them
+        .iter()
+        .filter(|t| all_creature_types.contains(*t))
+        .map(|t| types_per_creature.iter().filter(|s| s.contains(t)).count())
+        .max()
+        .unwrap_or(0)
+        .max(usize::from(!types_per_creature.is_empty()))
+        .try_into()
+        .unwrap_or(u32::MAX)
 }

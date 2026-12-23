@@ -2785,6 +2785,10 @@ fn filter_reads_fm(
         | Filter::FirstMatchingSpellThisTurn(f)
         | Filter::NthMatchingSpellThisTurn(_, f)
         | Filter::AttackingDefender(baylee_cards_dsl::DefenderIs::PlayerControlling(f, _))
+        | Filter::AttackingDefender(baylee_cards_dsl::DefenderIs::Compared {
+            what: baylee_cards_dsl::PlayerMeasure::Controls(f),
+            ..
+        })
         | Filter::ActivatedAbilityFrom(f)
         | Filter::AbilityFrom(f)
         | Filter::TriggeredAbilityFrom(f) => filter_reads_fm(f, filter_pred, depth + 1),

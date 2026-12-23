@@ -1,11 +1,12 @@
 //! What an attacked player, planeswalker or battle is
 //! ([`baylee_cards_dsl::DefenderIs`]): the words of "whenever a creature
 //! attacks the monarch" and of "if that player is the monarch".
-use baylee_cards_dsl::{DefenderIs, PlayerRel};
+use baylee_cards_dsl::{ComparedWith, DefenderIs, PlayerMeasure, PlayerRel};
 use baylee_core::ids::{Defender, ObjectId, PlayerId};
 
 use crate::state::GameState;
 use crate::text_changes::RuleContext;
+use crate::zone::ZoneLocation;
 
 /// Whether `creature` is attacking what `what` describes. An attack on a
 /// planeswalker or a battle is no attack on its controller or protector
@@ -35,6 +36,14 @@ pub(super) fn fits(
         (DefenderIs::PlaneswalkerOf(rel), Defender::Planeswalker(walker)) => state
             .last_known_controller(walker)
             .is_some_and(|player| names(rel, state, player, you, context)),
+        // CR 508.5: the attacked player, the planeswalker's controller, or
+        // the battle's protector.
+        (DefenderIs::DefendingPlayer(what), defender) => match defender {
+            Defender::Player(player) => Some(player),
+            Defender::Planeswalker(walker) => state.last_known_controller(walker),
+            Defender::Battle(battle) => crate::battle::protector(state, battle),
+        }
+        .is_some_and(|player| player_is(*what, state, player, you, context)),
         (_, Defender::Player(player)) => player_is(what, state, player, you, context),
         _ => false,
     }
@@ -88,7 +97,68 @@ pub(super) fn player_is(
                 .count()
                 == usize::from(least)
         }
+        DefenderIs::Compared { what, op, with } => {
+            let of = |seat| measured(what, state, seat, you, context);
+            let mine = of(player);
+            let against = |seat| op.holds_ordering(mine.cmp(&of(seat)));
+            let others = |only_opponents: bool| {
+                state
+                    .players
+                    .iter()
+                    .filter(|other| other.id != player && !other.has_lost())
+                    .filter(|other| !only_opponents || state.is_opponent(other.id, player))
+                    .all(|other| against(other.id))
+            };
+            match with {
+                ComparedWith::Number(n) => op.holds_ordering(mine.cmp(&i64::from(n))),
+                ComparedWith::You => against(you),
+                ComparedWith::EachOtherPlayer => others(false),
+                ComparedWith::EachOpponentOfThatPlayer => others(true),
+            }
+        }
+        DefenderIs::Not(what) => !player_is(*what, state, player, you, context),
+        DefenderIs::DefendingPlayer(what) => player_is(*what, state, player, you, context),
         DefenderIs::PlaneswalkerOf(_) | DefenderIs::Battle => false,
+    }
+}
+
+/// The number [`PlayerMeasure`] names, read off `player` now.
+fn measured(
+    what: PlayerMeasure,
+    state: &GameState,
+    player: PlayerId,
+    you: PlayerId,
+    context: RuleContext,
+) -> i64 {
+    let cards =
+        |zone: ZoneLocation| i64::try_from(state.zones.list(zone).len()).unwrap_or(i64::MAX);
+    match what {
+        PlayerMeasure::Life => state
+            .players
+            .get(usize::from(player.get()))
+            .map_or(0, |seat| i64::from(seat.life)),
+        PlayerMeasure::CardsInHand => cards(ZoneLocation::Hand(player)),
+        PlayerMeasure::CardsInGraveyard => cards(ZoneLocation::Graveyard(player)),
+        PlayerMeasure::Counters(kind) => {
+            i64::from(super::amounts::player_counter_count(state, player, kind))
+        }
+        PlayerMeasure::Controls(filter) => state
+            .battlefield_seen()
+            .filter(|&id| {
+                state.object(id).is_some_and(|object| {
+                    object.controller == player
+                        && super::matches_with_context(filter, state, object, you, context)
+                })
+            })
+            .fold(0, |n, _| n + 1),
+        PlayerMeasure::LifeLostThisTurn => state
+            .per_turn
+            .life_lost_amount
+            .get(usize::from(player.get()))
+            .map_or(0, |&lost| i64::from(lost)),
+        PlayerMeasure::CreaturesSharingAType => i64::from(
+            super::conditions::most_creatures_sharing_a_type(state, player),
+        ),
     }
 }
 

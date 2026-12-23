@@ -57,6 +57,7 @@ mod delayed_departure;
 mod delayed_target_controller;
 mod departed;
 mod destruction_order;
+mod d2_player_compared;
 mod destruction_receipts;
 mod divided_triggers;
 mod draw_instead;

@@ -4913,6 +4913,19 @@ Filters:
   the most life" as `Condition::PlayerIs(who, what)`. The reader writes them for
   `Attacked$`; no card targets by them, so the client and the house AI answer
   unknown.
+- `DefenderIs::Compared { what, op, with }` — a number of one player, compared:
+  `PlayerMeasure` is their life, cards in hand or graveyard, counters of a kind
+  ("is poisoned" is one or more poison counters), permanents that match, life
+  lost this turn, or the most creatures of theirs that share a creature type;
+  `ComparedWith` is a printed number, "you", each other player, or each of that
+  player's opponents. "If defending player has two or fewer cards in hand" is
+  `Condition::PlayerIs(PlayerRel::DefendingPlayer, …)`, "if that player controls
+  more lands than you" the same of the event's player. `DefenderIs::Not(&…)` is
+  a player the other does not describe. `DefenderIs::DefendingPlayer(&…)` is
+  said of whatever is attacked and asks its defending player (CR 508.5), the
+  controller of an attacked planeswalker among them: "can't attack unless
+  defending player is the monarch" needs it, since `Monarch` alone is an attack
+  on the player.
 - `Amount::TimesDoneThisTurn(who, &[TurnDeed])` — how often a player has done
   any of these things this turn, added up: scry and surveil (with at least one
   card), a loyalty ability, a cycling ability, an ability of a card in a

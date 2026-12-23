@@ -875,6 +875,63 @@ pub enum DefenderIs {
     PlaneswalkerOf(crate::effect::PlayerRel),
     /// A battle.
     Battle,
+    // --- d2-2 (23.12.2026): what a player is, compared ---
+    /// A player of whom a number compares so with another: "a player with
+    /// two or fewer cards in hand" (*Reaper of Night*), "who controls more
+    /// lands than you" (*Cartographer's Hawk*), "who has more cards in hand
+    /// than each other player" (*Battle Angels of Tyr*). Appended to preserve
+    /// replay identities.
+    Compared {
+        /// What is counted of the player.
+        what: PlayerMeasure,
+        /// How it compares: player, operator, other side.
+        op: crate::AmountCmp,
+        /// The other side.
+        with: ComparedWith,
+    },
+    /// A player the other does not describe. It says nothing of a
+    /// planeswalker or a battle. Appended to preserve replay identities.
+    Not(&'static Self),
+    /// Whatever is attacked, its "defending player" is what the other says
+    /// (CR 508.5): the player, the controller of the planeswalker, or the
+    /// protector of the battle. "This creature can't attack unless defending
+    /// player is the monarch" holds for that player's planeswalkers too.
+    /// Appended to preserve replay identities.
+    DefendingPlayer(&'static Self),
+}
+
+/// A number read off one player ([`DefenderIs::Compared`]).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum PlayerMeasure {
+    /// Their life total.
+    Life,
+    /// The cards in their hand.
+    CardsInHand,
+    /// The cards in their graveyard.
+    CardsInGraveyard,
+    /// The counters of this kind they have: "is poisoned" is one or more
+    /// poison counters (CR 122.1f).
+    Counters(crate::CounterKind),
+    /// The permanents they control that match, the filter's "you" being the
+    /// ability's controller.
+    Controls(&'static Filter),
+    /// The life they lost this turn, whatever they gained (CR 119.3).
+    LifeLostThisTurn,
+    /// The most creatures they control that share one creature type.
+    CreaturesSharingAType,
+}
+
+/// The other side of [`DefenderIs::Compared`].
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum ComparedWith {
+    /// A printed number.
+    Number(i32),
+    /// The same number of "you".
+    You,
+    /// The same number of every other player still in the game, one by one.
+    EachOtherPlayer,
+    /// The same number of each of that player's opponents, one by one.
+    EachOpponentOfThatPlayer,
 }
 
 /// What kind of source produced mana a spell was cast with
