@@ -111,6 +111,16 @@ outside CI and release requirements
 CI's `cargo dev gate shipped-features` only checks that test hooks cannot
 reach shipped feature graphs.
 
+## One client on every platform
+
+```bash
+cargo tools platform                  # places per crate against their ceilings; fails like the test
+cargo tools platform list --unmarked --krate baylee-client
+cargo tools platform lower            # after removing places: writes the lower numbers
+```
+
+What counts and why: `docs/client.md` §"One client on every platform".
+
 ## Tower preparation
 
 `cargo tools prints --catalog PATH --cache PATH --output PATH [--fetch]` builds

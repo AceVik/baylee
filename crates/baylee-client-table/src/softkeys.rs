@@ -67,6 +67,7 @@ impl SoftKeyboard {
     /// character would be entered twice.
     #[must_use]
     pub fn owns_typing() -> bool {
+        // PLATFORM(browser, mobile): the system's keyboard writes into a field of its own.
         cfg!(any(
             target_arch = "wasm32",
             target_os = "android",
@@ -90,36 +91,30 @@ impl SoftKeyboard {
     }
 }
 
+// PLATFORM(browser, android, ios): each system brings its own keyboard and its own way to ask for
+// it, and a desktop has a real one. One module each, with the same `Inner`.
 #[cfg(target_os = "android")]
 mod android;
 #[cfg(target_os = "android")]
 use android::Inner;
-
-#[cfg(target_os = "ios")]
-pub(crate) mod ios;
 #[cfg(target_os = "android")]
 pub(crate) use android::forward_keypad;
+// PLATFORM(ios): as above.
+#[cfg(target_os = "ios")]
+pub(crate) mod ios;
 #[cfg(target_os = "ios")]
 use ios::Inner;
-
-/// The no-op back end: platforms using the ordinary key-event path.
-#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
-#[derive(Default)]
-struct Inner;
-
-#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
-#[allow(clippy::unused_self)] // the wasm back end below needs every one of them
-impl Inner {
-    fn open(&mut self, _kind: FieldKind, _value: &str) {}
-    fn close(&mut self) {}
-    fn drain(&mut self) -> Vec<SoftKey> {
-        Vec::new()
-    }
-}
-
-#[cfg(any(test, target_arch = "wasm32"))]
-mod browser_actions;
+// PLATFORM(browser): as above.
 #[cfg(target_arch = "wasm32")]
 mod web;
 #[cfg(target_arch = "wasm32")]
 use web::Inner;
+// PLATFORM(browser, mobile): as above, the desktop's.
+#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+mod none;
+#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+use none::Inner;
+
+// PLATFORM(browser): what `web` does with an event, apart from the page so that it can be tested.
+#[cfg(any(test, target_arch = "wasm32"))]
+mod browser_actions;

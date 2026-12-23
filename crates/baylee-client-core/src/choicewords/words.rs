@@ -22,18 +22,56 @@ use baylee_core::types::TypeSet;
 use crate::i18n::{Lang, Phrase};
 use crate::interaction::{cost_words, counter_label_counted, sacrifice_words};
 
-/// Where `Effect::AddCounter` puts its counters: on what the ability aims at
-/// (CR 115.1), or on the ability's own source when it aims at nothing.
+/// Where `Effect::AddCounter` puts its counters: on the object the ability
+/// aims at (CR 115.1), or on the ability's own source when it aims at none.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Onto {
     Target,
     Source,
+    /// On the object chosen, or on the source where a player was: which of
+    /// them is not known from the card, so the option gets no words.
+    Either,
 }
 
 impl Onto {
-    /// For an ability that has targets, or has none.
-    pub(super) const fn of(aims: bool) -> Self {
-        if aims { Self::Target } else { Self::Source }
+    /// For an ability whose first instance of the word "target" is `spec`.
+    ///
+    /// A player gets no counter from this instruction: an ability that aims
+    /// at a player and nothing else puts them on its source (Jinxed Choker's
+    /// "target opponent gains control of this artifact and puts a charge
+    /// counter on it"), as the engine's `subjects::names_targets` reads it.
+    pub(super) const fn of(spec: Option<&TargetSpec>) -> Self {
+        let Some(spec) = spec else {
+            return Self::Source;
+        };
+        match spec {
+            TargetSpec::Player(_)
+            | TargetSpec::AnyPlayer
+            | TargetSpec::PlayerWhoAttackedThisTurn
+            | TargetSpec::AnyOpponent
+            | TargetSpec::OpponentWithMoreThanActivePlayer(_)
+            | TargetSpec::OpponentWithMoreThanPlayer(..) => Self::Source,
+            TargetSpec::AnyTarget
+            | TargetSpec::PlayerOrObject(_)
+            | TargetSpec::OpponentOrObject(_) => Self::Either,
+            TargetSpec::Object(_)
+            | TargetSpec::ObjectOfEachOpponent(_)
+            | TargetSpec::ObjectOfFirstTargetsPlayer(_)
+            | TargetSpec::ObjectControlledBy(..)
+            | TargetSpec::ObjectOfEventPlayer(_)
+            | TargetSpec::Spell(_)
+            | TargetSpec::StackOrBattlefield(_)
+            | TargetSpec::ObjectOrCardInAnyGraveyard(_)
+            | TargetSpec::CardInGraveyard(..)
+            | TargetSpec::CardInFirstTargetsGraveyard(_)
+            | TargetSpec::CardInPlayersGraveyard(..)
+            | TargetSpec::CardInGraveyardBelowEvent(..)
+            | TargetSpec::CardInGraveyardBelowValue(..)
+            | TargetSpec::ThisObject
+            | TargetSpec::AbilityOnStack(_)
+            | TargetSpec::SpellOrAbility(_)
+            | TargetSpec::EventObject => Self::Target,
+        }
     }
 }
 
@@ -193,12 +231,12 @@ fn effect_words(
         Effect::AddCounter {
             kind,
             amount: Amount::Fixed(n),
-        } if onto == Onto::Target => counters(lang, Phrase::OptionPutCounters, *kind, *n)?,
-        Effect::AddCounter {
-            kind,
-            amount: Amount::Fixed(n),
-        }
-        | Effect::AddCounterSource {
+        } => match onto {
+            Onto::Target => counters(lang, Phrase::OptionPutCounters, *kind, *n)?,
+            Onto::Source => counters(lang, Phrase::OptionPutCountersHere, *kind, *n)?,
+            Onto::Either => return None,
+        },
+        Effect::AddCounterSource {
             kind,
             amount: Amount::Fixed(n),
         } => counters(lang, Phrase::OptionPutCountersHere, *kind, *n)?,

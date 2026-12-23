@@ -1,0 +1,1 @@
+TargetsMustHaveDifferentManaValues = 目标的法术力值必须各不相同

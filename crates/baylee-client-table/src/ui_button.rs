@@ -126,8 +126,10 @@ fn pointer_click(
         clicks.write(ButtonClick(event.entity));
         // The accepted owner gets one tick. Neither virtual mouse clicks nor
         // cancelled touch drags should make a phone vibrate.
+        // PLATFORM(mobile): each system has its own call for it.
         #[cfg(any(target_os = "android", target_os = "ios"))]
         if event.pointer.id.is_touch() {
+            // PLATFORM(android, ios): as above.
             #[cfg(target_os = "android")]
             crate::hud::scale::android::selection_feedback();
             #[cfg(target_os = "ios")]

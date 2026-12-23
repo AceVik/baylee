@@ -415,6 +415,50 @@ fn a_counter_says_which_permanent_gets_it() {
     );
 }
 
+/// An ability that aims at a player and at nothing else puts its counters on
+/// its source, and one that may aim at either is given no words rather than
+/// the wrong ones. No card asks a choice in these shapes yet.
+#[test]
+fn a_counter_never_lands_on_a_player_in_words() {
+    use baylee_cards_dsl::prelude::*;
+
+    static CHOICE: &[Effect] = &[Effect::ChooseOne {
+        choices: &[Effect::AddCounter {
+            kind: CounterKind::P1P1,
+            amount: Amount::Fixed(1),
+        }],
+    }];
+    static AT_NOTHING: AbilityDef = activated!(Cost::TAP, CHOICE);
+    static AT_A_PLAYER: AbilityDef = activated!(
+        Cost::TAP,
+        CHOICE,
+        targets = Some(TargetReq::one(TargetSpec::AnyOpponent))
+    );
+    static AT_A_CREATURE: AbilityDef = activated!(
+        Cost::TAP,
+        CHOICE,
+        targets = Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE)))
+    );
+    static AT_EITHER: AbilityDef = activated!(
+        Cost::TAP,
+        CHOICE,
+        targets = Some(TargetReq::one(TargetSpec::AnyTarget))
+    );
+    let words = |ability: &'static AbilityDef| {
+        let choices = asked::as_it_resolves(ability);
+        assert_eq!(choices.len(), 1);
+        choices[0].words(Lang::En, &[0], None)
+    };
+    let here = Some(vec!["Put 1 +1/+1 counter on this permanent".to_owned()]);
+    assert_eq!(words(&AT_NOTHING), here);
+    assert_eq!(words(&AT_A_PLAYER), here);
+    assert_eq!(
+        words(&AT_A_CREATURE),
+        Some(vec!["Put 1 +1/+1 counter on the target".to_owned()])
+    );
+    assert_eq!(words(&AT_EITHER), None);
+}
+
 /// A side is called by its name in the player's language, and one that has a
 /// sentence instead says what it does. None of them is the definition's own
 /// English.

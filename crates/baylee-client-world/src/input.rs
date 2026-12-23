@@ -89,7 +89,7 @@ pub(super) struct Pointer<'w, 's> {
     battlefields: Option<Res<'w, Battlefields>>,
     mouse: Res<'w, ButtonInput<MouseButton>>,
     keys: Option<Res<'w, ButtonInput<KeyCode>>>,
-    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+    #[cfg(feature = "dev-control")]
     passive: Option<Res<'w, super::PassiveInput>>,
     wheel: MessageReader<'w, 's, MouseWheel>,
 }
@@ -153,7 +153,7 @@ impl Pointer<'_, '_> {
     fn primary(&self) -> Option<(&Window, bool)> {
         let window = self.window.single().ok()?;
         let focused = window.focused;
-        #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+        #[cfg(feature = "dev-control")]
         let focused = focused || self.passive.is_some();
         Some((window, focused))
     }

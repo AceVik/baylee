@@ -32,7 +32,7 @@ pub mod avatar;
 pub use baylee_client_kit::controls;
 pub mod entry;
 pub mod focus;
-#[cfg(any(test, all(feature = "dev-control", not(target_arch = "wasm32"))))]
+#[cfg(any(test, feature = "dev-control"))]
 pub mod gallery;
 pub use baylee_client_kit::glass;
 pub mod header;
@@ -113,7 +113,7 @@ impl Plugin for ShellKitPlugin {
         overlay::install(app);
         sheen::install(app);
         crate::chatglass::install(app);
-        #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+        #[cfg(feature = "dev-control")]
         gallery::install(app);
     }
 }
@@ -130,15 +130,13 @@ fn hold_the_keyboard(
     overlay: Res<overlay::Overlay>,
     focus: Option<Res<bevy::input_focus::InputFocus>>,
     fields: Query<(), With<focus::ShellField>>,
-    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))] gallery: Option<
-        Res<gallery::Gallery>,
-    >,
+    #[cfg(feature = "dev-control")] gallery: Option<Res<gallery::Gallery>>,
     outside: Option<Res<crate::outside::OuterKeys>>,
     mut holds: ResMut<KitHolds>,
 ) {
-    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+    #[cfg(feature = "dev-control")]
     let gallery = gallery.is_some_and(|g| g.open);
-    #[cfg(not(all(feature = "dev-control", not(target_arch = "wasm32"))))]
+    #[cfg(not(feature = "dev-control"))]
     let gallery = false;
     let typing = focus
         .as_deref()

@@ -223,11 +223,11 @@ ActCursorUp = Cursor up
 # Cursor down
 ActCursorDown = Cursor down
 
-# Aim at the next defender
-ActCombatFocusNext = Aim at the next defender
+# Aim at the next defender, or at the next thing or player a question offers
+ActCombatFocusNext = Aim at the next defender or target
 
-# Aim at the previous defender
-ActCombatFocusPrev = Aim at the previous defender
+# Aim at the previous one
+ActCombatFocusPrev = Aim at the previous defender or target
 
 # Declare nothing
 ActCombatNone = Declare nothing
