@@ -2237,6 +2237,20 @@ impl HeuristicAgent {
             then,
         } = effect
         {
+            // "That token gains haste": no part of a token's value, as the
+            // copy effects' own `haste_until_eot` is none.
+            if *only_found
+                && matches!(
+                    then,
+                    [Effect::PumpEventObject {
+                        power: Amount::Fixed(0),
+                        toughness: Amount::Fixed(0),
+                        ..
+                    }]
+                )
+            {
+                return Some(0);
+            }
             if matches!(zone, baylee_cards_dsl::ZoneSel::Battlefield) && !*only_found {
                 return self.repeat_each_worth(
                     view,

@@ -45,13 +45,16 @@ card!(
             cost!("{1}{G}", DiscardSelf),
             &[
                 Effect::destroy(TargetSpec::Object(&DESTROY_TARGETS)),
-                Effect::SearchLibraryOf {
-                    library: PlayerRel::ControllerOfTarget,
-                    owner_searches: true,
-                    filter: &BASIC_TYPED_LAND,
-                    mana_value: None,
-                    finds: &[Find::BATTLEFIELD],
-                    optional: true,
+                Effect::MayDoFor {
+                    player: PlayerRel::ControllerOfTarget,
+                    effects: &[Effect::SearchLibraryOf {
+                        library: PlayerRel::ControllerOfTarget,
+                        owner_searches: true,
+                        filter: &BASIC_TYPED_LAND,
+                        mana_value: None,
+                        finds: &[Find::BATTLEFIELD],
+                        optional: false,
+                    }],
                 },
             ],
             zone = ActivationZone::Hand,

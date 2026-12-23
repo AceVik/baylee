@@ -27,13 +27,16 @@ card!(
             effects: &[Effect::PlayerMayPayCostThen {
                 player: PlayerRel::EventPlayer,
                 cost: &CostPart::Discard(&Filter::Any),
-                effect: &Effect::SearchLibraryOf {
-                    library: PlayerRel::EventPlayer,
-                    owner_searches: true,
-                    filter: &Filter::BASIC_LAND,
-                    mana_value: None,
-                    finds: &[Find::HAND],
-                    optional: true,
+                effect: &Effect::MayDoFor {
+                    player: PlayerRel::EventPlayer,
+                    effects: &[Effect::SearchLibraryOf {
+                        library: PlayerRel::EventPlayer,
+                        owner_searches: true,
+                        filter: &Filter::BASIC_LAND,
+                        mana_value: None,
+                        finds: &[Find::HAND],
+                        optional: false,
+                    }]
                 },
             }]
         }]

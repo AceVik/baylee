@@ -175,7 +175,8 @@ fn each_other_player_searches_their_own_library() {
         &[
             "players: PlayerRel::EachOtherPlayer",
             "owner_searches: true",
-            "optional: true",
+            "Effect::MayDoFor { player: PlayerRel::EventPlayer",
+            "optional: false",
         ],
     );
     assert_refused_without(

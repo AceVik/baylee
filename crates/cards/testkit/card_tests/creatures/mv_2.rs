@@ -115,6 +115,7 @@ mod elvish_warmaster;
 mod emberwilde_augur;
 mod emerald_dragonfly;
 mod emeritus_of_conflict;
+mod emperor_of_bones;
 mod enraging_licid;
 mod erg_raiders;
 mod ertai_s_familiar;

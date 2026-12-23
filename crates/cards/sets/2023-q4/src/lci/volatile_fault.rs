@@ -27,13 +27,16 @@ card!(
             cost!("{1}", TapSelf, SacrificeSelf),
             &[
                 Effect::destroy(TargetSpec::Object(&OPPONENT_NONBASIC_LAND)),
-                Effect::SearchLibraryOf {
-                    library: PlayerRel::ControllerOfTarget,
-                    owner_searches: true,
-                    filter: &Filter::BASIC_LAND,
-                    mana_value: None,
-                    finds: &[Find::BATTLEFIELD],
-                    optional: true,
+                Effect::MayDoFor {
+                    player: PlayerRel::ControllerOfTarget,
+                    effects: &[Effect::SearchLibraryOf {
+                        library: PlayerRel::ControllerOfTarget,
+                        owner_searches: true,
+                        filter: &Filter::BASIC_LAND,
+                        mana_value: None,
+                        finds: &[Find::BATTLEFIELD],
+                        optional: false,
+                    }],
                 },
                 Effect::CreateToken { token: &TREASURE },
             ],

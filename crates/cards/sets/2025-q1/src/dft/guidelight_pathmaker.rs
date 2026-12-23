@@ -29,10 +29,12 @@ card!(
         crew!(2),
         triggered!(
             Trigger::ETB,
-            &[Effect::SearchLibrary {
-                filter: &Filter::ARTIFACT,
-                finds: &[Find::HAND.when_matching(&SEARCH_COND1, &Find::BATTLEFIELD)],
-                optional: true
+            &[Effect::MayDo {
+                effects: &[Effect::SearchLibrary {
+                    filter: &Filter::ARTIFACT,
+                    finds: &[Find::HAND.when_matching(&SEARCH_COND1, &Find::BATTLEFIELD)],
+                    optional: false
+                }]
             }]
         ),
     ],

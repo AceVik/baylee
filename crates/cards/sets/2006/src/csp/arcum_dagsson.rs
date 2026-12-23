@@ -34,13 +34,16 @@ card!(
                     filter: &Filter::IsRemembered
                 }]
             },
-            Effect::SearchLibraryOf {
-                library: PlayerRel::ControllerOfTarget,
-                owner_searches: true,
-                filter: &SEARCH2,
-                mana_value: None,
-                finds: &[Find::BATTLEFIELD],
-                optional: true
+            Effect::MayDoFor {
+                player: PlayerRel::ControllerOfTarget,
+                effects: &[Effect::SearchLibraryOf {
+                    library: PlayerRel::ControllerOfTarget,
+                    owner_searches: true,
+                    filter: &SEARCH2,
+                    mana_value: None,
+                    finds: &[Find::BATTLEFIELD],
+                    optional: false
+                }]
             }
         ],
         target = Some(TargetSpec::Object(&TARGET1))

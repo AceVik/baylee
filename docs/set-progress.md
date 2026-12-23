@@ -1,5 +1,45 @@
 # Set progress — 2026-10-04
 
+## Finished cards played as printed — 2026-12-23
+
+Faults `oracle-check` found in cards that were finished. The reader has each
+rule now, except where a card is hand-owned. Games below rules revision 6 keep
+the old definitions.
+
+- **Another target, the others, may draw**: Immovable Rod; Jirina Kudro;
+  Martha Jones; Skeletal Swarming; Solemn Simulacrum; Torch Courier.
+- **A gain without a printed end stays**: Blastoneuron; Cabaretti
+  Confluence; Chrome Dome; Cogwork Assembler; Depthshaker Titan; Determined
+  Iteration; Dominion Infiltration; Emperor of Bones; Feldon of the Third
+  Path; Felhide Spiritbinder; Flameshadow Conjuring; Hate Mirage; Helm of the
+  Host; Inalla, Archmage Ritualist; Jaxis, the Troublemaker; Kindred Charge;
+  Mirror March; Molten Echoes; Orthion, Hero of Lavabrink; Rionya, Fire
+  Dancer; Saheeli Rai; Saheeli, the Sun's Brilliance; Tempestra, Dame of
+  Games; Venser, Fervent Forger. Emperor of Bones and Depthshaker Titan also
+  sacrifice only what their controller controls, and the Titan every target
+  instead of the first.
+- **"May search" is asked first** (`MayDo`, `MayDoFor`): 70,000 Light-Years
+  from Home; Arcum Dagsson; Assassin's Trophy; Avengers Disassembled; Boldwyr
+  Heavyweights; Borderland Explorer; Boseiju, Who Endures; Charitable Levy;
+  Cleansing Wildfire; Courier of Comestibles; Demolition Field; Dune Mover;
+  Flagstones of Trokair; Flamekin Harbinger; General Tazri; Geomancer's
+  Gambit; Ghost Quarter; Guidelight Pathmaker; Jungle Wayfinder; Myr
+  Kinsmith; Noble Benefactor; Oath of Lieges; Old Thrush; Old-Growth Dryads;
+  One with Nature; Price of Freedom; Primeval Titan; Ranger-Captain of Eos;
+  Recruiter of the Guard; Sandworm; Sift Through Sands; Spellseeker; Veteran
+  Explorer; Volatile Fault; White Orchid Phantom; Yavimaya Granger.
+  Charitable Levy, Dune Mover and Myr Kinsmith have no old copy: no released
+  build knows them.
+- **"Goblin creature" is a creature, "you control" is yours**: Avengers
+  Quinjet; Cloud, Ex-SOLDIER; Dusk Legion Sergeant; Earth King's Lieutenant;
+  Enduring Sliver; Firewake Sliver; Gallifrey Stands; Gisa and Geralf; Henry
+  Wu, InGen Geneticist; Highland Berserker; Intrepid Paleontologist; Jandor,
+  Fortuned Traveler; Joraga Bard; Kazuul Warlord; Lowland Oaf; Orchard
+  Warden; Origin of the Avengers; Psionic Sliver; Rivaz of the Claw; Seascape
+  Aerialist; Streambed Aquitects; Tomb Tyrant; Urge to Feed; Uugguu, the
+  Omniplasm; Zuberi, Golden Feather. Lowland Oaf also sacrifices only what
+  its controller controls.
+
 ## Scope and evidence
 
 Use first-printing Oracle identities from the generated set index, then read

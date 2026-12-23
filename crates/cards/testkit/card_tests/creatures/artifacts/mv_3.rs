@@ -278,6 +278,7 @@ mod bronze_walrus;
 mod cathodion;
 mod chrome_cat;
 mod chrome_prowler;
+mod cogwork_assembler;
 mod coiled_tinviper;
 mod custodian_of_the_trove;
 mod darksteel_myr;

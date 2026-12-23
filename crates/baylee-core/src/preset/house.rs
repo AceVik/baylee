@@ -300,6 +300,15 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   "If it has a counter on it" of a source that left, and "an equipped
 ///   creature dies", read the permanent as it left the battlefield (CR 603.10a,
 ///   608.2h). Before, they read the card where it went.
+///   "May search" is asked before the search begins. Who declines has not
+///   searched: nobody sees the library, it is not shuffled, and nothing that
+///   waits for a search triggers. Before, the search began unasked and could
+///   end with nothing found.
+///   "Another target", "each other", "Goblin creature" and "you control" leave
+///   out what they say on more cards, a haste or an animation with no
+///   printed end outlasts the turn (CR 611.2a), and "sacrifice it" is said to
+///   the ability's controller, who can sacrifice only what they control
+///   (CR 701.21a). Earlier games keep the old definitions of all of them.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.

@@ -29,22 +29,35 @@ card!(
             step: StepKind::CombatBegin,
             whose: PlayerRel::You
         },
-        &[Effect::CreateTokenCopy {
-            target: TargetSpec::Object(&TARGET1),
-            controller: PlayerRel::You,
-            amount: Amount::Plus {
-                base: &Amount::SpellsCastMatchingThisTurn {
-                    filter: &Filter::INSTANT_OR_SORCERY,
-                    caster: PlayerRel::You
+        &[Effect::Sequence(&[
+            Effect::CreateTokenCopy {
+                target: TargetSpec::Object(&TARGET1),
+                controller: PlayerRel::You,
+                amount: Amount::Plus {
+                    base: &Amount::SpellsCastMatchingThisTurn {
+                        filter: &Filter::INSTANT_OR_SORCERY,
+                        caster: PlayerRel::You
+                    },
+                    offset: 1
                 },
-                offset: 1
+                mods: &[],
+                tapped: false,
+                attacking: false,
+                haste_until_eot: false,
+                cleanup: CopyCleanup::ExileAtNextEndStep
             },
-            mods: &[],
-            tapped: false,
-            attacking: false,
-            haste_until_eot: true,
-            cleanup: CopyCleanup::ExileAtNextEndStep
-        }],
+            Effect::RepeatEachObject {
+                zone: ZoneSel::Battlefield,
+                filter: &Filter::Any,
+                only_found: true,
+                then: &[Effect::PumpEventObject {
+                    power: Amount::Fixed(0),
+                    toughness: Amount::Fixed(0),
+                    keywords: KeywordSet::HASTE,
+                    duration: Duration::Indefinitely
+                }]
+            }
+        ])],
         targets = Some(TargetReq::one(TargetSpec::Object(&TARGET1)))
     ),],
 );

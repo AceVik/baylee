@@ -110,6 +110,10 @@ fn a_search_offered_after_another_step_may_be_declined() {
         ));
         body.abilities[0].clone()
     };
-    assert!(search("you may ").contains("optional: true"));
-    assert!(search("").contains("optional: false"));
+    let offered = search("you may ");
+    assert!(
+        offered.contains("Effect::MayDo { effects: &[Effect::SearchLibrary {"),
+        "{offered}"
+    );
+    assert!(!search("").contains("MayDo"));
 }
