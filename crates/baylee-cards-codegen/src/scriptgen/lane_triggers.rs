@@ -174,15 +174,14 @@ impl Tx<'_> {
                 "Condition::ObjectMatches {{ what: &TargetSpec::EventObject, filter: &{filter} }}"
             ));
         }
-        if !trigger.starts_with("Trigger::EntersBattlefield(") {
-            return None;
-        }
-        if p.peek("Condition") == Some("Evolve") {
+        if trigger.starts_with("Trigger::EntersBattlefield(")
+            && p.peek("Condition") == Some("Evolve")
+        {
             p.take("Condition");
             return Some("Condition::EvolveFromEvent".to_string());
         }
         let color = p.peek("Adamant")?;
-        if trigger != "Trigger::EntersBattlefield(&Filter::This)" {
+        if trigger != "Trigger::ETB" {
             return None;
         }
         let clause = Self::wave16a_adamant_condition(color)?;
@@ -950,6 +949,10 @@ impl Tx<'_> {
                 return self.deny(format!("a modal trigger choosing `{def}` modes"));
             }
             return Some("Amount::X".to_string());
+        }
+        // "Choose up to that many": the number a reflexive ability keeps.
+        if let Some(kept) = self.reflexive_amount(raw) {
+            return Some(kept);
         }
         let Some(rest) = def.strip_prefix("Count$") else {
             return self.deny(format!("a modal trigger choosing `{def}` modes"));

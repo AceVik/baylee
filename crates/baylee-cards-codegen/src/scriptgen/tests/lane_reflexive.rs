@@ -147,3 +147,51 @@ fn excess_damage_of_a_spell_is_kept() {
         &["ReflexiveWhen::Number(Amount::ThisWay(ThisWay::ExcessDamage))"],
     );
 }
+
+#[test]
+fn a_reflexive_trigger_with_modes_stands_after_the_one_that_makes_it() {
+    let script = |step: &str, more: &str| {
+        format!(
+            "Name:Test Tinkerer\nManaCost:1 R\nTypes:Creature Human\nPT:2/2\n\
+             T:Mode$ Taps | ValidCard$ Card.Self | Execute$ Pay\n\
+             SVar:Pay:{step} | Execute$ Modes\n\
+             SVar:Modes:DB$ Charm | Choices$ Life,Burn{more}\n\
+             SVar:Life:DB$ GainLife | LifeAmount$ 3\n\
+             SVar:Burn:DB$ DealDamage | ValidTgts$ Creature | NumDmg$ 2"
+        )
+    };
+    let read = read(&script("AB$ ImmediateTrigger | Cost$ 1", ""));
+    assert_eq!(read.abilities.len(), 2, "{:?}", read.abilities);
+    assert!(
+        read.abilities[0].contains("Effect::ReflexiveAbility { when: ReflexiveWhen::Always"),
+        "{}",
+        read.abilities[0]
+    );
+    assert!(
+        read.abilities[1].starts_with("modal_triggered!(Trigger::WhenYouDo, &[")
+            && !read.abilities[1].contains("choose"),
+        "{}",
+        read.abilities[1]
+    );
+    let up_to = script(
+        "AB$ ImmediateTrigger | Cost$ Mana<G\\NumTimes> | Announce$ NumTimes | AnnounceMax$ 3 | \
+         ConditionCheckSVar$ NumTimes | RememberSVarAmount$ NumTimes",
+        " | MinCharmNum$ 0 | CharmNum$ Count$TriggerRememberAmount",
+    );
+    let read = super::read(&up_to);
+    assert!(
+        read.abilities[0].contains("most: Some(3), then: &[Effect::ReflexiveAbility {")
+            && read.abilities[1].contains("choose = &TriggerModes::up_to(Amount::EventAmount)"),
+        "{:?}",
+        read.abilities
+    );
+    // A spell has no list of its own abilities on the stack to keep it in.
+    refused(
+        "Name:Test Rite\nManaCost:1 R\nTypes:Sorcery\n\
+         A:SP$ Draw | SubAbility$ Do\n\
+         SVar:Do:DB$ ImmediateTrigger | Execute$ Modes\n\
+         SVar:Modes:DB$ Charm | Choices$ Life,Card\n\
+         SVar:Life:DB$ GainLife | LifeAmount$ 3\n\
+         SVar:Card:DB$ Draw",
+    );
+}

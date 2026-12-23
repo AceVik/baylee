@@ -4,6 +4,7 @@
 //! "when it deals excess damage this way"; and which earlier instruction a
 //! "when you do" looks at.
 
+use super::lane_triggers::Choice;
 use super::{Chain, Params, Tx};
 
 /// The number a reflexive trigger keeps.
@@ -94,6 +95,100 @@ impl Tx<'_> {
             amount: amount.to_string(),
             price: None,
         })
+    }
+
+    /// "When you do, choose one —": the modes of an `ImmediateTrigger` that
+    /// executes a `Charm`, as the arguments of a `modal_triggered!`. `None`
+    /// where it executes anything else, which `p` still names then.
+    pub(super) fn reflexive_modes(
+        &mut self,
+        p: &mut Params,
+        optional: bool,
+    ) -> Result<Option<String>, ()> {
+        let Some((_, mut charm)) = p
+            .peek("Execute")
+            .and_then(|name| self.svars.get(name.trim()))
+            .and_then(|body| Params::parse(body))
+            .filter(|(api, _)| api == "Charm")
+        else {
+            return Ok(None);
+        };
+        p.take("Execute");
+        if optional {
+            self.note("an optional `ImmediateTrigger` with modes".to_string());
+            return Err(());
+        }
+        let outer = self.trigger_mode.take();
+        let in_delayed = std::mem::replace(&mut self.in_delayed, true);
+        let is_self = std::mem::replace(&mut self.trigger_is_self, false);
+        let read = self.charm_of_a_reflexive(&mut charm);
+        self.trigger_mode = outer;
+        self.in_delayed = in_delayed;
+        self.trigger_is_self = is_self;
+        read.map(Some).ok_or(())
+    }
+
+    fn charm_of_a_reflexive(&mut self, charm: &mut Params) -> Option<String> {
+        charm.drop_prose();
+        let Some(choices) = charm.take("Choices") else {
+            return self.deny("a modal trigger with no `Choices$`".to_string());
+        };
+        let several = self.several_trigger_modes(charm, &choices, "Trigger::WhenYouDo")?;
+        if let Some(key) = charm.first_key() {
+            return self.deny(format!("unclaimed parameter `Charm.{key}`"));
+        }
+        let modes = match &several {
+            Choice::One => self.read_charm_modes(&choices),
+            Choice::Several(several) => {
+                self.read_several_modes(&choices, several.different_players)
+            }
+        }?;
+        if modes.len() < 2 {
+            return self.deny("a modal trigger with one mode".to_string());
+        }
+        let choose = match &several {
+            Choice::One => String::new(),
+            Choice::Several(several) => self.several_modes_choice(several, &modes)?,
+        };
+        let modes: Vec<String> = modes.into_iter().map(|(mode, _, _, _)| mode).collect();
+        Some(format!("&[{}]{choose}", modes.join(", ")))
+    }
+
+    /// The instruction that makes the ability with `modes` trigger, which is
+    /// written after the ability being read.
+    pub(super) fn reflexive_with_modes(
+        &mut self,
+        when: &str,
+        once: bool,
+        condition: &str,
+        remember: &str,
+        modes: String,
+    ) -> Option<String> {
+        if condition != "None" {
+            return self.deny("a condition on a reflexive trigger with modes".to_string());
+        }
+        // Only what a card prints as its own ability has a list the modes
+        // can stand in, and one after each.
+        if !self.reflexive_may_follow || self.reflexive_ability.is_some() {
+            return self.deny("a reflexive trigger with modes in another ability".to_string());
+        }
+        self.reflexive_ability = Some(format!("modal_triggered!(Trigger::WhenYouDo, {modes})"));
+        Some(format!(
+            "Effect::ReflexiveAbility {{ when: {when}, once: {once}, remember: {remember} }}"
+        ))
+    }
+
+    /// Writes the triggered `ability` and, after it, the reflexive one with
+    /// modes that it makes trigger.
+    pub(super) fn push_with_its_reflexive(&mut self, ability: String) -> Option<()> {
+        let reflexive = self.reflexive_ability.take();
+        let makes = ability.matches("Effect::ReflexiveAbility {").count();
+        if makes != usize::from(reflexive.is_some()) || (makes > 0 && ability.contains("Grant")) {
+            return self.deny("a reflexive trigger with modes in another ability".to_string());
+        }
+        self.body.abilities.push(ability);
+        self.body.abilities.extend(reflexive);
+        Some(())
     }
 
     /// "That many" and "that card's mana value" in the body of a reflexive

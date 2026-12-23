@@ -45,7 +45,7 @@ static MANA_SPENT: &[AbilityDef] = &[
 ];
 static RITE: &[AbilityDef] = &[spell!(&[Effect::gain_life(0)])];
 
-fn rite(index: u32, cost: &str, flashback: Option<&str>) -> &'static CardDef {
+fn rite(index: u32, cost: &'static str, flashback: Option<&'static str>) -> &'static CardDef {
     card(
         index,
         FaceDef {

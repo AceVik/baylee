@@ -2673,6 +2673,14 @@ pub(super) fn exec_immediate(
             reflexive::arm(state, res, when, effects, target);
             None
         }
+        Effect::ReflexiveAbility {
+            when,
+            once,
+            remember,
+        } => {
+            reflexive::arm_ability(state, res, when, once, remember);
+            None
+        }
         Effect::ReflexiveTrigger {
             when,
             once,

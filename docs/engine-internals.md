@@ -3613,6 +3613,14 @@ before it moves, so its last battlefield version is what a filter sees
 `PerTurn::cards_played` (player, zone it was played from, whether the player
 owned it there) are kept and hashed only where a card asks for them.
 
+## A reflexive ability with modes
+
+`Effect::ReflexiveAbility` queues the ability that stands after the resolving
+one in the list the resolving one was put on the stack with, so it is an
+ordinary trigger from there on: its modes are asked for, its targets chosen
+and its words shown by its place in that list, also when the source has left
+or changed meanwhile. `Trigger::WhenYouDo` matches no event.
+
 ## A price paid any number of times
 
 `Effect::PayAnyNumberOfTimes` (`resolve/repeated_payment.rs`) suspends the

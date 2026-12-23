@@ -590,6 +590,11 @@ fn reads_event(effect: &Effect) -> bool {
                     | baylee_cards_dsl::TriggerRemember::EventSubject
             ) || targets.is_some_and(|req| reads_target(req.spec))
         }
+        Effect::ReflexiveAbility { remember, .. } => matches!(
+            remember,
+            baylee_cards_dsl::TriggerRemember::EventObject
+                | baylee_cards_dsl::TriggerRemember::EventSubject
+        ),
         Effect::SetPTFilter {
             power, toughness, ..
         }

@@ -3549,11 +3549,14 @@ impl Tx<'_> {
         };
         let saved_statics = self.body.statics.len();
         let saved_unclaimed = self.unclaimed.borrow().clone();
+        self.reflexive_ability = None;
+        self.reflexive_may_follow = true;
         let mut chain_ok = if self.wave29c_is_sac_dependent_ab_dig_until(&body) {
             self.wave29c_trigger_sac_dig_until(&body, &mut chain)
         } else {
             self.chain(&body, &mut chain)
         };
+        self.reflexive_may_follow = false;
         if chain_ok.is_none() && is_attackers_at_target {
             let mut at_chain = Chain::default();
             let after_first_statics = self.body.statics.len();
@@ -3988,8 +3991,7 @@ impl Tx<'_> {
                 return Some(());
             }
         }
-        self.body.abilities.push(ability);
-        Some(())
+        self.push_with_its_reflexive(ability)
     }
 
     /// Strips `Cost$ Mandatory Sac<1/CARDNAME>` from a trigger-executed `AB$`
@@ -4636,7 +4638,12 @@ impl Tx<'_> {
                 || (once && when.starts_with("ReflexiveWhen::ThisWay(")),
             one_card: once && self.reflexive_moves_one_card(&when, chain),
         });
-        let body = self.parse_delayed_body(p, None, optional);
+        let modes = self.reflexive_modes(p, optional);
+        let body = match &modes {
+            Ok(Some(modes)) => Some((modes.clone(), None)),
+            Ok(None) => self.parse_delayed_body(p, None, optional),
+            Err(()) => None,
+        };
         self.reflexive_kept.set(saved_kept);
         let keeps_player = self.lane_filter_reflexive_player.replace(saved_player)
             == Some(super::lane_filter::ReflexivePlayer::DamagedAsked);
@@ -4676,6 +4683,13 @@ impl Tx<'_> {
             return self.deny(format!("unclaimed parameter `ImmediateTrigger.{key}`"));
         }
         let targets_expr = targets.map_or_else(|| "None".to_string(), |req| format!("Some({req})"));
+        if let Ok(Some(modes)) = modes {
+            let effect = self.reflexive_with_modes(&when, once, &cond, remember, modes)?;
+            return Some(match number {
+                Some(number) => number.behind_its_price(effect),
+                None => effect,
+            });
+        }
         let trigger = format!(
             "Effect::ReflexiveTrigger {{ when: {when}, once: {once}, condition: {cond}, \
              targets: {targets_expr}, remember: {remember}, effects: &[{effects}] }}"

@@ -1213,6 +1213,12 @@ pub fn map(abilities: &[AbilityDef], oracle: &str) -> Mapping {
     let mut ambiguous = 0usize;
     let mut found = Vec::with_capacity(abilities.len());
     for ability in abilities {
+        // "When you do, choose one" is printed in the sentence of the ability
+        // that makes it trigger, the one before it.
+        if ability.is_reflexive() {
+            found.push(found.last().copied().flatten());
+            continue;
+        }
         let want = ability_shape(ability);
         if want == LineShape::Other {
             found.push(None);

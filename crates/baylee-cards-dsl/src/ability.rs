@@ -1967,6 +1967,9 @@ pub enum Trigger {
         /// Only "during your main phase".
         in_your_main_phase: bool,
     },
+    /// "When you do": no event is heard for it. The ability before it in the
+    /// list makes it trigger ([`crate::Effect::ReflexiveAbility`]).
+    WhenYouDo,
 }
 
 /// How often [`Trigger::CardsMilled`] triggers for cards milled at once.
@@ -3072,6 +3075,22 @@ impl AbilityDef {
             } => Some((modes, choose, can_repeat_modes)),
             _ => None,
         }
+    }
+
+    /// Whether only [`crate::Effect::ReflexiveAbility`] makes this ability
+    /// trigger.
+    #[must_use]
+    pub const fn is_reflexive(&self) -> bool {
+        matches!(
+            self,
+            Self::Triggered {
+                trigger: Trigger::WhenYouDo,
+                ..
+            } | Self::ModalTriggered {
+                trigger: Trigger::WhenYouDo,
+                ..
+            }
+        )
     }
 
     /// The modes of a triggered ability that chooses several of them, or

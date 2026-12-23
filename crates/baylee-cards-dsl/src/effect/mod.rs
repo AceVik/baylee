@@ -6872,6 +6872,20 @@ pub enum Effect {
         /// What the payments buy together.
         then: &'static [Effect],
     },
+    /// "When you do, choose one —": the ability that stands after the
+    /// resolving one in the list of its source triggers, once or for each
+    /// time `when` happened (CR 603.12). It is the way to a reflexive
+    /// ability with modes, which are chosen as it goes on the stack
+    /// (CR 603.3c). That ability is written with [`crate::Trigger::WhenYouDo`],
+    /// and its own `condition` is its intervening "if".
+    ReflexiveAbility {
+        /// What was done earlier in this resolution.
+        when: ReflexiveWhen,
+        /// Once, however often it was done.
+        once: bool,
+        /// What the ability keeps from this resolution.
+        remember: TriggerRemember,
+    },
     // --- end of lane "triggers" ---
 }
 

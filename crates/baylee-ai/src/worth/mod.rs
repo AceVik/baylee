@@ -2160,6 +2160,7 @@ impl HeuristicAgent {
                 | Effect::WhenTargetLeavesBattlefieldThisTurn { .. }
                 | Effect::WhenSourceLeavesBattlefieldThisTurn { .. }
                 | Effect::CreateDelayedObserver { .. }
+                | Effect::ReflexiveAbility { .. }
                 | Effect::ReflexiveTrigger {
                     targets: Some(_),
                     ..

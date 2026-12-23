@@ -21,7 +21,7 @@
 //! `Resolution` literal in the crate.
 
 use baylee_cards_dsl::{
-    Condition, Effect, ReflexiveEvent, ReflexiveWhen, TargetReq, TargetSpec, ThisWay,
+    AbilityDef, Condition, Effect, ReflexiveEvent, ReflexiveWhen, TargetReq, TargetSpec, ThisWay,
     TriggerRemember,
 };
 use baylee_core::ids::{AbilityRef, DamageSourceRef};
@@ -309,6 +309,42 @@ pub(super) fn arm_general(
             chosen_mode: None,
             in_chosen_order: false,
         });
+    }
+}
+
+/// `Effect::ReflexiveAbility`: what [`arm_general`] makes, with the ability
+/// after the resolving one in the source's list in place of a body.
+pub(super) fn arm_ability(
+    state: &mut GameState,
+    res: &Resolution,
+    when: ReflexiveWhen,
+    once: bool,
+    remember: TriggerRemember,
+) {
+    let Some((list, index)) = state.object(res.on_stack).and_then(|on_stack| {
+        let index = on_stack.ability?.index.checked_add(1)?;
+        Some((state.printed_ability_list(on_stack.id)?, index))
+    }) else {
+        return;
+    };
+    let ability = list.abilities.get(index as usize);
+    debug_assert!(
+        ability.is_some_and(AbilityDef::is_reflexive),
+        "the ability after one that makes it trigger is a reflexive one",
+    );
+    let condition = match ability {
+        Some(
+            AbilityDef::Triggered { condition, .. } | AbilityDef::ModalTriggered { condition, .. },
+        ) => condition.as_ref(),
+        _ => return,
+    };
+    let before = state.reflexive.len();
+    arm_general(state, res, when, once, condition, None, remember, &[]);
+    for trigger in &mut state.reflexive[before..] {
+        trigger.ability_index = index;
+        trigger.abilities = Some(list.clone());
+        trigger.synthetic_effects = None;
+        trigger.synthetic_condition = None;
     }
 }
 

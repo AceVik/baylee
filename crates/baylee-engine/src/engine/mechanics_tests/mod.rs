@@ -74,6 +74,7 @@ mod life_gain;
 mod mana;
 mod mana_from_creatures;
 mod modal_activated;
+mod modal_reflexives;
 mod names;
 mod noncombat_damage;
 mod numbered_reflexives;

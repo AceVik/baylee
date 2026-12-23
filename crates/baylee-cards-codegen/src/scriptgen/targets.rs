@@ -2596,7 +2596,12 @@ impl Tx<'_> {
             // who cast it, read off the cast (CR 112.2: the player who put
             // it on the stack). Not "each opponent", which is what the
             // hand-written cards had said (Rhystic Study).
-            "TriggeredActivator" if matches!(trigger, Some("SpellCast" | "AbilityCast")) => {
+            "TriggeredActivator"
+                if matches!(
+                    trigger,
+                    Some("SpellCast" | "AbilityCast" | "LoyaltyAbilityActivated")
+                ) =>
+            {
                 "PlayerRel::EventPlayer"
             }
             // "That spell's controller": the spell is the event's object,

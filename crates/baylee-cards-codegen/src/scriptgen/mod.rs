@@ -696,6 +696,11 @@ struct Tx<'a> {
     lane_filter_reflexive_player: std::cell::Cell<Option<lane_filter::ReflexivePlayer>>,
     /// What the body of an `ImmediateTrigger` may ask while it is read.
     reflexive_kept: std::cell::Cell<lane_reflexive::Kept>,
+    /// Whether the body of a printed triggered ability is being read, which
+    /// a reflexive ability with modes may stand after.
+    reflexive_may_follow: bool,
+    /// That ability, read and not yet written after the one that makes it.
+    reflexive_ability: Option<String>,
     /// The name a damage instruction gives its excess damage, while what
     /// follows it is read.
     excess_damage_var: Option<String>,
@@ -1010,6 +1015,8 @@ impl<'a> Tx<'a> {
             trigger_is_self: false,
             trigger_about_self_attacking: false,
             lane_filter_reflexive_player: std::cell::Cell::new(None),
+            reflexive_may_follow: false,
+            reflexive_ability: None,
             reflexive_kept: std::cell::Cell::default(),
             excess_damage_var: None,
             trigger_changes_zone_to_graveyard: false,
