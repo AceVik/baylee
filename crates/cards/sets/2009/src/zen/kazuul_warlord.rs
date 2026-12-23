@@ -16,6 +16,7 @@ static TRIGGER1: Filter = Filter::Or(&[
 ]);
 
 static COUNTERS2: Filter = Filter::And(&[
+    Filter::CREATURE,
     Filter::HasSubtype(subtypes::creature::ALLY),
     Filter::ControlledByYou,
 ]);

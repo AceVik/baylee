@@ -48,6 +48,7 @@ mod offered_search;
 mod player_count;
 mod prevention_rules;
 mod printed;
+mod printed_creature;
 mod probe;
 mod promo_defects_w1w2;
 mod put_into_graveyard;

@@ -85,6 +85,7 @@ mod offered_search;
 mod player_count;
 mod prevention;
 mod printed;
+mod printed_creature;
 mod protection52;
 mod put_into_graveyard;
 mod regeneration;
@@ -326,6 +327,7 @@ fn parse_face(lines: &[&str]) -> CardScript {
         }
     }
     as_printed::correct(&mut out);
+    printed_creature::correct(&mut out);
     out
 }
 

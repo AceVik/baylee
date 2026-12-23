@@ -8,6 +8,7 @@ use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
 static PUMP_ALL1: Filter = Filter::And(&[
+    Filter::CREATURE,
     Filter::HasSubtype(subtypes::creature::VAMPIRE),
     Filter::Not(&Filter::IsToken),
     Filter::ControlledByYou,

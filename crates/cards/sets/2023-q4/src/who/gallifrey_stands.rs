@@ -9,7 +9,10 @@ use baylee_core::generated::subtypes;
 
 static GRAVE_TO_HAND1: Filter = Filter::HasSubtype(subtypes::creature::DOCTOR);
 
-static PUT_FROM_HAND2: Filter = Filter::HasSubtype(subtypes::creature::DOCTOR);
+static PUT_FROM_HAND2: Filter = Filter::And(&[
+    Filter::CREATURE,
+    Filter::HasSubtype(subtypes::creature::DOCTOR),
+]);
 
 static CHECK3: Filter = Filter::And(&[
     Filter::HasSubtype(subtypes::creature::DOCTOR),

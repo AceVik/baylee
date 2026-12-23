@@ -250,6 +250,7 @@ mod littjara_kinseekers;
 mod llawan_cephalid_empress;
 mod lord_of_tresserhorn;
 mod lost_order_of_jarkeld;
+mod lowland_oaf;
 mod loxodon_punisher;
 mod lu_xun_scholar_general;
 mod lumengrid_augur;

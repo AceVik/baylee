@@ -30,6 +30,15 @@ the old definitions.
   Explorer; Volatile Fault; White Orchid Phantom; Yavimaya Granger.
   Charitable Levy, Dune Mover and Myr Kinsmith have no old copy: no released
   build knows them.
+- **"Goblin creature" is a creature, "you control" is yours**: Avengers
+  Quinjet; Cloud, Ex-SOLDIER; Dusk Legion Sergeant; Earth King's Lieutenant;
+  Enduring Sliver; Firewake Sliver; Gallifrey Stands; Gisa and Geralf; Henry
+  Wu, InGen Geneticist; Highland Berserker; Intrepid Paleontologist; Jandor,
+  Fortuned Traveler; Joraga Bard; Kazuul Warlord; Lowland Oaf; Orchard
+  Warden; Origin of the Avengers; Psionic Sliver; Rivaz of the Claw; Seascape
+  Aerialist; Streambed Aquitects; Tomb Tyrant; Urge to Feed; Uugguu, the
+  Omniplasm; Zuberi, Golden Feather. Lowland Oaf also sacrifices only what
+  its controller controls.
 
 ## Scope and evidence
 
