@@ -71,6 +71,8 @@ const MOTES: i32 = 12;
 // lies above that is kept: a highlight there would swallow them.
 const BRASS: f32 = 0.19;
 const GLEAM: f32 = 0.1;
+// The plates' own colour where no light falls on them, at a brightness of one.
+const METAL: vec3<f32> = vec3<f32>(1.74, 0.86, 0.21);
 
 const TAU: f32 = 6.2831853;
 
@@ -163,14 +165,17 @@ fn dust(at: vec2<f32>, t: f32) -> f32 {
     return lit;
 }
 
-// Takes the highlights off the brass where letters stand on it.
+// Takes the highlights off the brass where letters stand on it. A highlight is
+// nearly white, and white made darker is a green spot on brass: the further one
+// is taken down, the more it gets the colour of the metal beside it.
 fn behind_letters(rgb: vec3<f32>, at: vec2<f32>) -> vec3<f32> {
     var kept = 1.0;
     let bright = dot(rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
     if bright <= BRASS || params.since.y <= 0.0 {
         return rgb;
     }
-    let dimmed = (BRASS + (bright - BRASS) * GLEAM) / bright;
+    let level = BRASS + (bright - BRASS) * GLEAM;
+    let dimmed = level / bright;
     for (var i = 0; i < PLATES; i = i + 1) {
         let plate = params.plates[i];
         if plate.z > 0.0 {
@@ -181,7 +186,8 @@ fn behind_letters(rgb: vec3<f32>, at: vec2<f32>) -> vec3<f32> {
             kept = min(kept, mix(1.0, dimmed, inside.x * inside.y * params.since.y));
         }
     }
-    return rgb * kept;
+    let share = (1.0 - kept) / (1.0 - dimmed);
+    return mix(rgb, mix(METAL * level, rgb * dimmed, dimmed * dimmed), share);
 }
 
 fn painted(at: vec2<f32>, shown: f32) -> vec3<f32> {
