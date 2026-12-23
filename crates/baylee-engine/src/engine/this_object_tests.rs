@@ -649,6 +649,9 @@ const EVENT_OBJECT_READ: &[&str] = &[
     // inside (Loki, God of Lies), played in
     // `mechanics_tests::cast_and_attack_triggers`.
     "WithEventObject(",
+    // `resolve::player_number_choices` asks who the event's Aura can enchant
+    // (The Unluckiest Planeswalker), played in its card test.
+    "EnchantableByEventObject(",
 ];
 
 /// How many of a definition's `EventObject`s stand where the engine reads
