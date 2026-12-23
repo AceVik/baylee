@@ -13,9 +13,19 @@ pub enum SumTally {
     /// Mana symbols of one color ([`Interaction::know_the_symbols`]).
     Symbols(SymbolTally),
     /// The total power of creatures (crew, saddle, teamwork).
-    Power { have: i64, need: i64 },
+    Power {
+        /// What the picked creatures have.
+        have: i64,
+        /// What the question asks for at least.
+        need: i64,
+    },
     /// The total mana value of cards (collect evidence, CR 701.59a).
-    ManaValue { have: i64, need: i64 },
+    ManaValue {
+        /// What the picked cards have.
+        have: i64,
+        /// What the question asks for at least.
+        need: i64,
+    },
 }
 
 impl SumTally {
