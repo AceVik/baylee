@@ -1660,6 +1660,23 @@ as the designer's manifest. Keep every selected list and its games
 outside confirmation. This selection favors decks with ingredients
 for an interaction and cannot estimate prevalence in normal play.
 
+For each fixed base, save one unplayed proposal with its screened
+`train.json`, `--control --swaps 1 --tables 0 --confirm-tables 0
+--plan-probe=summary` and a predeclared diagnostic seed. Record SHA-256
+of `screen.json` and each `result.json` independently. Retain the same
+catalog and screen paths for the following read-only check.
+
+```bash
+BAYLEE_DECK_FACTS=/absolute/facts.json BAYLEE_DECK_SCREEN_OUT=/absolute/new-screen \
+  BAYLEE_DECK_PROPOSAL=/absolute/unplayed BAYLEE_SCREEN_SHA256="$screen_digest" \
+  BAYLEE_PROPOSAL_SHA256="$result_digest" cargo test --locked -p baylee-train \
+  --features deck-lab --bin deck_lab -- check_training_lord_proposal --ignored --nocapture
+```
+
+The check reloads all three lists and reports printed support separately.
+Keep a missing contrast in the record. Do not draw another proposal.
+Only replay can show whether a real menu contains both choices.
+
 The separate artifact probe covers pure artifacts with fixed mana costs.
 Its counts stay outside the creature totals. In the frozen E11 test,
 fix the direction for the mana-match column on the creature menu with
