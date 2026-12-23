@@ -1,6 +1,55 @@
 use super::super::tests::admitted_fixture;
 use super::*;
 
+#[test]
+fn each_encoder_observes_its_seat_before_either_action() -> Result<()> {
+    let plan = admitted_fixture()?;
+    for context in [
+        ViewContext4::Plain,
+        ViewContext4::Choice,
+        ViewContext4::Payment,
+        ViewContext4::Announcement,
+    ] {
+        for seat in [0, 1] {
+            let mut duel = plan.duel(0, Opponent::Sharp, seat, 64)?;
+            let mut observations = 0;
+            let mut answered = false;
+            let viewer = PlayerId::new(seat);
+            while !answered {
+                let house = duel.session.needs_pump();
+                let before = duel.session.decision_seq();
+                assert!(before < 32);
+                assert!(!duel.advance(context, |passive, asked| {
+                    observations += 1;
+                    assert_eq!(passive.seat, viewer);
+                    assert_eq!(asked.is_none(), house);
+                    let Some((pending, active)) = asked else {
+                        return Ok(None);
+                    };
+                    assert_eq!(pending.asked(), Some(viewer));
+                    assert_eq!(active.seat, viewer);
+                    assert_eq!(active.turn, passive.turn);
+                    answered = true;
+                    Ok(Some(PlayerAction::MulliganKeep))
+                })?);
+                assert_eq!(observations, duel.session.decision_seq());
+            }
+            assert!(observations >= 2);
+            let before = duel.session.decision_seq();
+            assert!(
+                duel.advance(context, |_, _| anyhow::bail!("observation failed"))
+                    .is_err()
+            );
+            assert_eq!(duel.session.decision_seq(), before);
+            assert!(
+                duel.advance(context, |_, _| panic!("retry after lost observation"))
+                    .is_err()
+            );
+        }
+    }
+    Ok(())
+}
+
 fn until_network(duel: &mut Duel) -> Result<()> {
     while duel.session.needs_pump() {
         let seat = duel.network;

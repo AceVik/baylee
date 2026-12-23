@@ -2068,6 +2068,17 @@ deck names, printing metadata and per-copy choices. The host retains the
 physical registration for play. Never pass the shared preset to the net.
 The first authorized observation supplies starting life in each format.
 
+For a strict raw diagnostic, use `Duel::bind_raw` on a fresh host with a
+dedicated raw player and its independently pinned `ModelIdentity`. It
+performs the initialization itself and holds that player for the game.
+Before every decision `RawDuel::step` feeds the passive seat view to
+the encoder's recurrent observation path. The encoder handles duplicate
+views. A network question still receives its own deciding view. Only
+strict neural and verified forced answers are accepted. The private
+answer list includes their zero-based host decision positions. This
+diagnostic does not select a policy for confirmation. In particular the
+measured tactical configuration needs separate evaluation.
+
 `Duel::step` checks the settings and both house counters before and
 after a single decision. When both seats owe an answer, the house goes
 first. The callback receives only the network seat's view. With no question
