@@ -52,9 +52,9 @@ pub(super) fn asked_for(state: &GameState, res: &Resolution) -> bool {
     let req = match group {
         // What a delayed trigger remembers was no requirement's answer, and
         // neither is the event's object.
-        Some(
-            ActiveTargetGroup::All | ActiveTargetGroup::Remembered | ActiveTargetGroup::Event,
-        ) => return false,
+        Some(ActiveTargetGroup::All | ActiveTargetGroup::Remembered | ActiveTargetGroup::Event) => {
+            return false;
+        }
         None => first,
         Some(ActiveTargetGroup::Second) => second,
         Some(ActiveTargetGroup::Third) => third,
