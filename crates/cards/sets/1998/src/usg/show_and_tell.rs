@@ -17,7 +17,7 @@ card!(
     oracle_id = "b83a3ba0-249e-4c39-bbf0-cb005413f7d2",
     scryfall_id = "4b851c17-55ed-4671-b471-dc7b34944432",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Show and Tell",
         mana_cost = mana!("{2}{U}"),

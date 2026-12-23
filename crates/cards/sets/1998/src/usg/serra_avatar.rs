@@ -12,7 +12,7 @@ card!(
     oracle_id = "c363725f-15cf-4955-aaf1-536b1f8daaed",
     scryfall_id = "288b0976-78e8-4fbe-8607-2e55d8761d3e",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Serra Avatar",
         mana_cost = mana!("{4}{W}{W}{W}"),

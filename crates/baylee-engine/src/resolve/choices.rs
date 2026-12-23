@@ -449,7 +449,7 @@ pub(super) fn exec_choice(
             })
         }
         Effect::PlayersChooseMode(spec) => {
-            let after_len = res.effects.len().saturating_sub(res.pc + 1);
+            let after_len = res.instructions_left();
             if res
                 .subject
                 .repeat_frames

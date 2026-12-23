@@ -9,7 +9,7 @@ card!(
     index = index::TEFERI_S_PUZZLE_BOX,
     oracle_id = "37abcc92-9466-47ea-9e0b-5eda2eb62c8e",
     scryfall_id = "415e81e9-ca65-4bc0-8aab-d905d58fe6cc",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Teferi's Puzzle Box",
         mana_cost = mana!("{4}"),

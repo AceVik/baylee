@@ -15,7 +15,7 @@ card!(
     oracle_id = "4681bcc2-8a46-44cd-8b04-6ab140904dea",
     scryfall_id = "91fc8eca-7549-45b5-b3db-89a58d7d2a4a",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Compost",
         mana_cost = mana!("{1}{G}"),

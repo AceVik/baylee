@@ -16,7 +16,7 @@ card!(
     oracle_id = "997f5a5a-9ee1-4b66-9ffc-d1a2e996e615",
     scryfall_id = "42794e10-ddcd-4d2d-ab0c-a6b99b6d4662",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Reroute",
         mana_cost = mana!("{1}{R}"),

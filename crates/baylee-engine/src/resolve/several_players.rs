@@ -44,7 +44,7 @@ pub(super) fn asked_for(state: &GameState, res: &Resolution) -> bool {
         // turn, and the resolution does not say whose this one is. The answer
         // is known where every requirement for several names players only.
         _ if object.modes.count_ones() > 1 => {
-            let mut asked = [object.target_req, object.second_target_req()]
+            let mut asked = [object.target_req(), object.second_target_req()]
                 .into_iter()
                 .chain(object.extra_target_instances().iter().map(|inst| inst.req))
                 .flatten()
@@ -52,7 +52,7 @@ pub(super) fn asked_for(state: &GameState, res: &Resolution) -> bool {
                 .peekable();
             return asked.peek().is_some() && asked.all(|req| eval::names_only_players(&req.spec));
         }
-        None => object.target_req,
+        None => object.target_req(),
         Some(ActiveTargetGroup::Second) => object.second_target_req(),
         Some(ActiveTargetGroup::Third) => object.third_target_req(),
     };

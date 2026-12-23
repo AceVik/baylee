@@ -113,7 +113,7 @@ fn event_player_chooses_with_captured_controller_after_source_changes_or_leaves(
         let ability = engine.state.object(*stack.last().unwrap()).unwrap();
         assert_eq!(ability.controller, A);
         assert!(matches!(
-            ability.target_req.unwrap().spec,
+            ability.target_req().unwrap().spec,
             TargetSpec::ObjectControlledBy(_, B)
         ));
         pass_until(&mut engine, |e| {

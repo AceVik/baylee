@@ -10,7 +10,7 @@ card!(
     index = index::STORM_CAULDRON,
     oracle_id = "5a51b168-02d1-4eb4-8ccc-614ab6f6cffa",
     scryfall_id = "0bb5bdd3-6ecd-49cd-bfa2-e7da1ee85d88",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Storm Cauldron",
         mana_cost = mana!("{5}"),

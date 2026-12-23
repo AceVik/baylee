@@ -945,7 +945,7 @@ pub(crate) fn distinct_target_count(spell: &crate::object::GameObject) -> u32 {
             objects.push(id);
         }
     }
-    let mut players = spell.target_req.map_or(spell.target_players, |req| {
+    let mut players = spell.target_req().map_or(spell.target_players, |req| {
         crate::eval::targeted_players(spell, &req.spec)
     });
     for p in spell.second_target_players().iter() {

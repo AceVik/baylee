@@ -10,7 +10,7 @@ card!(
     oracle_id = "7fb7c848-377c-4476-9b3f-d95d145137f1",
     scryfall_id = "df6e8844-3736-4fb1-bedb-6a6bfa6ccdc8",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Reward the Faithful",
         mana_cost = mana!("{W}"),

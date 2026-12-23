@@ -16,7 +16,7 @@ card!(
     oracle_id = "a72213e7-16f0-4fbe-91d3-750ca51a4336",
     scryfall_id = "2be44b37-2383-4bf4-ba30-d8d4e2cb8939",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Vile Requiem",
         mana_cost = mana!("{2}{B}{B}"),

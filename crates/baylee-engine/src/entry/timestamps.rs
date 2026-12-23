@@ -64,7 +64,7 @@ fn reach(state: &GameState, id: ObjectId) -> (Reach, Reach) {
     let Some(object) = state.object(id) else {
         return (wide, own);
     };
-    for ability in object.printed_abilities(state.bases.as_ref()).iter() {
+    for ability in &object.printed_abilities(state.bases.as_ref()) {
         let AbilityDef::Static(ability) = ability else {
             continue;
         };

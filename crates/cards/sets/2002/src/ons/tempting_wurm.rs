@@ -18,7 +18,7 @@ card!(
     oracle_id = "a2976426-108b-43a6-ab04-f71afac79893",
     scryfall_id = "857c2b6c-cfdf-4c88-a334-2937cb7db603",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Tempting Wurm",
         mana_cost = mana!("{1}{G}"),

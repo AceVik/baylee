@@ -2834,7 +2834,9 @@ fn run_inner(state: &mut GameState, res: &mut Resolution) -> Flow {
                 .into_iter()
                 .collect();
         }
-        while let Some(step) = res.subject.take_modal_step(res.effects.len() - res.pc) {
+        // Counted with what follows a branch, as a frame is.
+        let left = res.effects.len() - res.pc + res.subject.outer_left;
+        while let Some(step) = res.subject.take_modal_step(left) {
             res.targets = step.targets;
             res.target_players = step.target_players;
             res.chosen_player = (res.target_players.len() == 1)
@@ -3322,7 +3324,20 @@ fn run_nested_with(
     let frames_before = res.subject.target_restore_frames.len();
     let capture_before = res.subject.capture_frames.len();
     let repeat_before = res.subject.repeat_frames.len();
-    let outer_after_len = res.effects.len().saturating_sub(res.pc + 1);
+    // COMPAT(rules_revision 6): below it a branch counted only its own
+    // instructions, and an effect that comes back to itself, last in the
+    // branch, took the frame of the one around the branch for its own and did
+    // nothing; that one then began again. Last Light of Durin's Day never
+    // searched for it, once in a resolution. A second time would go on without
+    // end (Swift Warkite), and no recorded game has one: from then on an older
+    // game counts right as well.
+    let whole = state.rules_revision >= 6 || res.subject.frame_taken;
+    let outer_left = res.subject.outer_left;
+    let outer_after_len = if whole {
+        0
+    } else {
+        res.effects.len().saturating_sub(res.pc + 1)
+    };
     let mut nested = Resolution {
         source: res.source,
         on_stack: res.on_stack,
@@ -3349,8 +3364,15 @@ fn run_nested_with(
         this_way_from: res.this_way_from,
         coin_stake: None,
     };
+    if whole {
+        nested.subject.outer_left = res.instructions_left();
+    }
     let flow = run(state, &mut nested);
     res.subject = nested.subject.clone();
+    res.subject.outer_left = outer_left;
+    res.subject.frame_taken |= res.subject.target_restore_frames.len() < frames_before
+        || res.subject.capture_frames.len() < capture_before
+        || res.subject.repeat_frames.len() < repeat_before;
     state.resolution_chosen_color = res.subject.chosen_color.map(|c| (res.source, c));
     state.resolution_chosen_number = res.subject.chosen_number.map(|n| (res.source, n));
     state.resolution_remembered = res
@@ -3375,7 +3397,7 @@ fn run_nested_with(
                     frame.tail_from_end += outer_after_len;
                 }
             }
-            for frame in &mut res.subject.capture_frames[capture_before..] {
+            for frame in res.subject.capture_frames.iter_mut().skip(capture_before) {
                 frame.tail_from_end += outer_after_len;
             }
             if res.subject.repeat_frames.len() > repeat_before {
@@ -3405,7 +3427,7 @@ fn run_nested_with(
                     frame.tail_from_end += outer_after_len;
                 }
             }
-            for frame in &mut res.subject.capture_frames[capture_before..] {
+            for frame in res.subject.capture_frames.iter_mut().skip(capture_before) {
                 frame.tail_from_end += outer_after_len;
             }
             if res.subject.repeat_frames.len() > repeat_before {
@@ -3426,6 +3448,17 @@ fn run_nested_with(
 }
 
 impl Resolution {
+    /// How many instructions follow the current one: its own program's, and
+    /// those of the programs it runs inside of as a branch.
+    ///
+    /// An effect that comes back to itself (a capture, a repetition, a change
+    /// of target group) knows its frame by this number. It is the same before
+    /// and after a question splices the branch into the program around it, and
+    /// no two effects open at once share it.
+    fn instructions_left(&self) -> usize {
+        self.effects.len().saturating_sub(self.pc + 1) + self.subject.outer_left
+    }
+
     /// Object IDs currently bound to an explicit [`TargetSlot`] (`First`,
     /// `Second`, or `Third`).
     pub(super) fn slot_targets(&self, slot: TargetSlot) -> &[ObjectId] {
