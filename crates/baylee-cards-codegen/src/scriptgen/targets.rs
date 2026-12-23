@@ -1861,10 +1861,10 @@ impl Tx<'_> {
 
     #[allow(clippy::too_many_lines)]
     fn filter_expr_in_zone_inner(&self, valid: &str, card_zone: bool) -> Option<String> {
+        const EXILED_WITH_THIS: &str = "sharesNameWith ValidExile Card.ExiledWithSource";
         if let Some((which, named)) = valid.split_once("+sharesNameWith Valid ") {
             return self.lane_faults_shares_a_name(which, named, card_zone);
         }
-        const EXILED_WITH_THIS: &str = "sharesNameWith ValidExile Card.ExiledWithSource";
         if valid.contains(EXILED_WITH_THIS) {
             let said = valid.replace(EXILED_WITH_THIS, "sharesNameWith ExiledWith");
             return self.filter_expr_in_zone_inner(&said, card_zone);

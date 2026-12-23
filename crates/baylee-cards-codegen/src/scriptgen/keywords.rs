@@ -905,7 +905,7 @@ impl Tx<'_> {
         if rest.contains(':') {
             return self.deny(format!("disguise `{rest}`"));
         }
-        let Some(mana) = super::printed_mana(rest) else {
+        let Some(mana) = super::lane_faults_prices::printed_mana_and_hybrid(rest) else {
             return self.deny(format!("non-mana disguise `{rest}`"));
         };
         self.body.disguise = Some(format!("Some(mana!(\"{mana}\"))"));

@@ -3283,6 +3283,19 @@ fn may_clause_possible(state: &GameState, res: &Resolution, effects: &[Effect]) 
         [Effect::RemoveCountersFromChosenExile { owner, kind, n }, ..] => {
             !exile_counters::candidates(state, res, *owner, *kind, *n).is_empty()
         }
+        // COMPAT(rules_revision 6): below it both were offered with nothing
+        // there, and a yes bought what follows.
+        [Effect::SacrificeEvent, ..] if state.rules_revision >= 6 => {
+            crate::aura_bindings::can_sacrifice_event(state, res)
+        }
+        [
+            Effect::RemoveCounters {
+                subject,
+                kind,
+                count: baylee_cards_dsl::RemoveCounterCount::Exact(_),
+            },
+            ..,
+        ] if state.rules_revision >= 6 => counter_removal::possible(state, res, subject, *kind),
         [
             Effect::GraveyardToBattlefield {
                 target: TargetSpec::EventObject,

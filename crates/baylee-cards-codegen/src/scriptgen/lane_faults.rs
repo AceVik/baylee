@@ -155,14 +155,14 @@ impl Tx<'_> {
         Some(())
     }
 
-    /// The line an SVar holds, without its prose.
+    /// The line an `SVar` holds, without its prose.
     pub(super) fn lane_faults_step(&self, name: &str) -> Option<(String, Params)> {
         let (api, mut body) = Params::parse(self.svars.get(name.trim())?)?;
         body.drop_prose();
         Some((api, body))
     }
 
-    /// "Your life total becomes" what this SVar says, at the end of a chain.
+    /// "Your life total becomes" what this `SVar` says, at the end of a chain.
     fn lane_faults_life_becomes(&self, name: &str) -> Option<String> {
         let (api, mut body) = self.lane_faults_step(name)?;
         let yours = api == "SetLife" && body.take("Defined").as_deref() == Some("You");
@@ -867,8 +867,19 @@ impl Tx<'_> {
     }
 }
 
-/// Prices that have another player draw.
+/// Prices that remove a counter of any kind, or have another player draw.
 impl Tx<'_> {
+    /// "Unless you remove a counter from a permanent you control".
+    pub(super) fn lane_faults_price_of_a_counter(&mut self, raw: &str) -> Option<Option<Price>> {
+        let alone =
+            raw.starts_with("RemoveAnyCounter<1/Any/") && raw.find('>') == Some(raw.len() - 1);
+        if !alone || !self.oracle.contains("unless you remove a counter") {
+            return None;
+        }
+        let first = self.lane_faults_done_first(raw);
+        Some(first.map(|first| Price::Together(Together::effects_only(first))))
+    }
+
     /// `Draw<N/Player.X>` in an `UnlessCost$`, alone or beside other parts:
     /// "have target opponent draw three cards", "that player may draw a card".
     /// Those cards are drawn once the rest is paid.
@@ -1001,6 +1012,11 @@ impl Together {
         Some(price)
     }
 
+    /// Whether what dealt the event's damage is sacrificed for it.
+    pub(super) fn sacrifices_the_event(&self) -> bool {
+        self.first == "Effect::SacrificeEvent"
+    }
+
     /// The same price with `first` done before anything it buys.
     fn with_first(self, first: String) -> Option<Self> {
         self.first.is_empty().then_some(Self { first, ..self })
@@ -1017,9 +1033,10 @@ impl Together {
         } else {
             format!("cost!({})", parts.join(", "))
         };
+        // "You may collect evidence 4" alone buys nothing.
         let paid = [self.first.as_str(), paid]
             .into_iter()
-            .filter(|effects| !effects.is_empty())
+            .filter(|effects| !effects.is_empty() && *effects != "Effect::Sequence(&[])")
             .collect::<Vec<_>>()
             .join(", ");
         format!(
@@ -1064,16 +1081,7 @@ impl Tx<'_> {
             } else {
                 token
             };
-            let done = if token.starts_with("ExileAnyGrave<1/Card.TriggeredNewCard") {
-                Some("Effect::ExileEventCardFromGraveyard".to_string())
-            } else {
-                token
-                    .strip_prefix("Draw<")
-                    .and_then(|rest| rest.strip_suffix("/You>"))
-                    .and_then(|n| n.parse::<u8>().ok())
-                    .map(|n| format!("Effect::draw({n})"))
-            };
-            match done {
+            match self.lane_faults_done_first(&token) {
                 Some(_) if first.is_some() => return None,
                 Some(done) => first = Some(done),
                 None => asked.push(token),
@@ -1162,7 +1170,7 @@ pub(super) fn granted_rule(bit: &str, duration: &str) -> String {
 }
 
 /// One part of a line, taken apart where the bar before the next parameter
-/// has no blank in front of it ("… you control>| NumCards$ 2"): read as one,
+/// has no blank in front of it (`… you control>| NumCards$ 2`): read as one,
 /// the second parameter would be lost in the first one's text.
 pub(super) fn closed_up(part: &str) -> impl Iterator<Item = &str> {
     let mut rest = Some(part);

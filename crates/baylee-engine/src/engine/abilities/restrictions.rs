@@ -349,6 +349,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// first (`Filter::Reference` and its family, Gauntlets of Chaos) needs a
     /// legal first target that leaves enough second ones, read with that
     /// first target as the reference.
+    #[allow(clippy::too_many_lines)] // one block per instance of "target"
     pub(super) fn ability_has_targets(
         &self,
         player: PlayerId,

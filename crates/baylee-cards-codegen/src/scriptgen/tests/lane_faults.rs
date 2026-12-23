@@ -958,3 +958,65 @@ fn a_deed_is_done_another_way() {
     ));
     refused(&line("BeginTurn", "ValidPlayer$ You | Skip$ True", "Draw"));
 }
+
+#[test]
+fn a_price_that_is_done_first() {
+    // The Slumbering Walker's and Sanctuary Warden's shape.
+    let upkeep = |cost: &str| {
+        body(&format!(
+            "T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Battlefield | Execute$ Pay\nSVar:Pay:AB$ GainLife | Cost$ {cost} | LifeAmount$ 2"
+        ))
+    };
+    says(
+        &upkeep("RemoveAnyCounter<1/Any/CARDNAME/this creature>"),
+        &[
+            "cost: Cost::FREE, paid: &[Effect::RemoveCounters { subject: RemoveCounterSubject::Source, kind: None, count: RemoveCounterCount::Exact(Amount::Fixed(1)) }, Effect::GainLife",
+        ],
+    );
+    let mine = said(&upkeep("RemoveAnyCounter<1/Any/Creature;Planeswalker>"));
+    assert!(
+        mine.contains("RemoveCounterSubject::Choice(&") && mine.contains("ControlledByYou"),
+        "{mine}"
+    );
+    refused(&upkeep("RemoveAnyCounter<2/Any/CARDNAME>"));
+    refused(&upkeep("RemoveAnyCounter<1/P1P1/CARDNAME>"));
+    // "You may sacrifice it" where it dealt combat damage, and nowhere else.
+    let hit = "T:Mode$ DamageDone | ValidSource$ Creature.YouCtrl | ValidTarget$ Player | CombatDamage$ True | TriggerZones$ Battlefield | Execute$ Pay\nSVar:Pay:AB$ GainLife | Cost$ Sac<1/Card.TriggeredSource> | LifeAmount$ 2";
+    says(
+        &body(hit),
+        &["cost: Cost::FREE, paid: &[Effect::SacrificeEvent, Effect::GainLife"],
+    );
+    refused(&upkeep("Sac<1/Card.TriggeredSource>"));
+}
+
+#[test]
+fn a_price_that_buys_nothing() {
+    let entering = |cost: &str| {
+        body(&format!(
+            "T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ Pay\nSVar:Pay:AB$ Nothing | Cost$ {cost} | AILogic$ Always"
+        ))
+    };
+    says(
+        &entering("CollectEvidence<4>"),
+        &["cost: cost!(CollectEvidence(4)), paid: &[], unpaid: &[]"],
+    );
+}
+
+#[test]
+fn a_disguise_cost_with_hybrid_mana() {
+    says(&body("K:Disguise:3 GW GW"), &["\"{3}{G/W}{G/W}\""]);
+}
+
+#[test]
+fn unless_a_counter_is_removed() {
+    let line = "T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Battlefield | Execute$ Go\nSVar:Go:DB$ Sacrifice | UnlessPayer$ You | UnlessCost$ RemoveAnyCounter<1/Any/Permanent>";
+    says(
+        &body(&format!(
+            "{line}\nOracle:At the beginning of your upkeep, sacrifice this creature unless you remove a counter from a permanent you control."
+        )),
+        &[
+            "unpaid: &[Effect::SacrificeSelf]",
+            "RemoveCounterSubject::Choice(&",
+        ],
+    );
+}

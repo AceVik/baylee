@@ -212,7 +212,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// amount than its ability says (CR 106.12b), so no cost is refused on
     /// what the abilities say.
     ///
-    /// COMPAT(rules_revision 6): below it a cost was refused all the same.
+    /// `COMPAT(rules_revision 6)`: below it a cost was refused all the same.
     fn taps_make_other_mana(&self) -> bool {
         self.state.rules_revision >= 6 && self.state.effects.may_replace_mana()
     }

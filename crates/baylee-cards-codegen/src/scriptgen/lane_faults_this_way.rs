@@ -81,6 +81,7 @@ impl Tx<'_> {
 
     /// "Then each player who searched their library this way shuffles": the
     /// search itself ends with it. The step after the shuffle goes on.
+    #[allow(clippy::option_option)] // is it that step, and what follows it
     fn after_their_shuffle(&self, name: &str) -> Option<Option<String>> {
         let (api, mut p) = Params::parse(self.svars.get(name)?)?;
         p.drop_prose();

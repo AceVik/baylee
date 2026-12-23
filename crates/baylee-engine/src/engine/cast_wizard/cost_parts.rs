@@ -58,6 +58,7 @@ fn expand_either_part(
     }
 }
 
+#[allow(clippy::too_many_lines)] // one arm per way of casting it
 fn raw_mandatory_parts(
     face: &baylee_cards_dsl::FaceDef,
     choice: CostChoice,

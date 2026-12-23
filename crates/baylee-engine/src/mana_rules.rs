@@ -28,7 +28,7 @@ pub(crate) fn life_price(state: &GameState, source: ObjectId) -> u32 {
 
 /// Caller establishes that this production is a tap-symbol mana activation.
 ///
-/// COMPAT(rules_revision 6): from it on [`produced`] answers, with every
+/// `COMPAT(rules_revision 6)`: from it on [`produced`] answers, with every
 /// effect once.
 pub(crate) fn replace(state: &GameState, object: &GameObject, mut color: ManaColor) -> ManaColor {
     if !state.effects.may_replace_mana() {
@@ -236,7 +236,7 @@ fn most_of_each(all: Vec<(ManaColor, u32)>) -> Vec<(ManaColor, u32)> {
 /// types that can come of it and how much of each. The player who taps it
 /// chooses among them before the cost, as among the types themselves.
 ///
-/// COMPAT(rules_revision 6): below it `colors`, whatever comes of them.
+/// `COMPAT(rules_revision 6)`: below it `colors`, whatever comes of them.
 pub(crate) fn for_one(
     state: &GameState,
     source: ObjectId,

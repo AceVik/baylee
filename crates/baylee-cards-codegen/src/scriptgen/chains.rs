@@ -656,8 +656,8 @@ impl Tx<'_> {
             return Some(());
         }
         if api == "Nothing"
-            && self.on_a_spell
-            && spec.trim_start().starts_with("SP$")
+            && (self.on_a_spell && spec.trim_start().starts_with("SP$")
+                || spec.trim_start().starts_with("AB$") && self.trigger_mode.is_some())
             && !targets_here
             && chain.target.is_none()
             && chain.effects.is_empty()
@@ -5176,7 +5176,8 @@ impl Tx<'_> {
             return Some(Price::Part("Sacrifice(&Filter::This)".to_string()));
         }
         if let Some(price) = self
-            .lane_faults_price_with_draws(raw)
+            .lane_faults_price_of_a_counter(raw)
+            .or_else(|| self.lane_faults_price_with_draws(raw))
             .or_else(|| self.lane_faults_price_with_this_spell(raw))
         {
             return price;
