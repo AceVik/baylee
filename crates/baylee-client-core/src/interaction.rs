@@ -47,7 +47,9 @@ mod block;
 pub use block::BlockRow;
 mod cost_choice;
 pub use cost_choice::{cost_choice_labels, either_cost_branch, nonmana_price};
+mod combat_and_fate;
 mod opening_hand;
+pub use combat_and_fate::asks_what_it_attacks;
 pub use opening_hand::{luck_offer, luck_offer_card, luck_offer_labels, luck_offer_line};
 mod ending;
 pub use ending::{
@@ -344,6 +346,10 @@ pub enum Prompt {
         /// The card, in the pool's English.
         card: &'static str,
     },
+    /// Which of these a creature that enters attacking attacks, none for the
+    /// player. Only [`Interaction::prompt_in`] says so: it is read off what
+    /// the view shows the cards to be.
+    AttackInstead,
     /// A yes-or-no question.
     YesNo {
         /// What is being decided.
@@ -957,6 +963,9 @@ impl Interaction {
     /// table of Plains said neither which land nor whose.
     #[must_use]
     pub fn prompt_in(&self, view: &PlayerView) -> Prompt {
+        if asks_what_it_attacks(&self.pending, view) {
+            return Prompt::AttackInstead;
+        }
         let mut prompt = self.prompt();
         match &mut prompt {
             Prompt::Arrange { library, .. } | Prompt::ChooseCards { library, .. } => {

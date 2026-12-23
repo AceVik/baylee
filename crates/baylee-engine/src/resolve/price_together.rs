@@ -14,8 +14,29 @@ use crate::choice::{Pending, YesNoPrompt};
 use crate::engine::cost_wizard;
 use crate::event::Cause;
 use crate::state::GameState;
-use baylee_cards_dsl::PriceTogether;
+use baylee_cards_dsl::{CostPart, PriceTogether};
 use baylee_core::ids::{ObjectId, PlayerId};
+
+/// The part that pays one object of `price`, and how many it asks for.
+fn objects(price: &'static PriceTogether) -> Option<(&'static CostPart, u8)> {
+    let mut named = price
+        .cost
+        .parts
+        .iter()
+        .filter(|part| !matches!(part, CostPart::PayLife(_)));
+    let part = named.next()?;
+    debug_assert!(named.clone().all(|other| other == part));
+    let count = u8::try_from(1 + named.count()).unwrap_or(u8::MAX);
+    Some((part, count))
+}
+
+/// The life `price` asks for beside them.
+fn life(price: &PriceTogether) -> i32 {
+    price.cost.parts.iter().fold(0, |sum, part| match part {
+        CostPart::PayLife(n) => sum + i32::from(*n),
+        _ => sum,
+    })
+}
 
 /// What `player` may pay the objects of `price` with, `None` when that or the
 /// life does not suffice.
@@ -23,13 +44,15 @@ fn payable(
     state: &GameState,
     res: &Resolution,
     player: PlayerId,
-    price: &PriceTogether,
+    price: &'static PriceTogether,
 ) -> Option<Vec<ObjectId>> {
-    let life = price.life == 0 || state.can_pay_life(player, i32::from(price.life));
-    let options = price.objects.map_or_else(Vec::new, |(part, _)| {
+    let life = life(price);
+    let life = life == 0 || state.can_pay_life(player, life);
+    let objects = objects(price);
+    let options = objects.map_or_else(Vec::new, |(part, _)| {
         super::choices::resolution_cost_options(state, res, player, part)
     });
-    let count = price.objects.map_or(0, |(_, count)| count);
+    let count = objects.map_or(0, |(_, count)| count);
     (life && options.len() >= usize::from(count)).then_some(options)
 }
 
@@ -65,7 +88,7 @@ pub(super) fn answer(
     let Some(options) = options else {
         return run_fallback(state, res, price.unpaid);
     };
-    let Some((part, count)) = price.objects else {
+    let Some((part, count)) = objects(price) else {
         let since = state.journal.last_seq();
         return pay(state, res, player, price, &[], since);
     };
@@ -89,7 +112,8 @@ pub(super) fn pay(
     chosen: &[ObjectId],
     since: u64,
 ) -> Flow {
-    if let Some((part, _)) = price.objects
+    let objects = objects(price);
+    if let Some((part, _)) = objects
         && replaceable_payment(part)
         && let Some(question) = commander_first(
             state,
@@ -101,16 +125,17 @@ pub(super) fn pay(
     {
         return next_choice(state, res, since, question);
     }
-    if chosen.len() != price.objects.map_or(0, |(_, count)| usize::from(count)) {
+    if chosen.len() != objects.map_or(0, |(_, count)| usize::from(count)) {
         return run_fallback(state, res, price.unpaid);
     }
-    if price.life > 0 {
-        state.change_life(player, -i32::from(price.life), Cause::Effect);
+    let life = life(price);
+    if life > 0 {
+        state.change_life(player, -life, Cause::Effect);
     }
-    if let Some((baylee_cards_dsl::CostPart::Sacrifice(_), _)) = price.objects {
+    if let Some((CostPart::Sacrifice(_), _)) = objects {
         let by = Some(res.controller);
         let _ = super::sacrifice_in_resolution(state, res, chosen, by);
-    } else if let Some((part, _)) = price.objects {
+    } else if let Some((part, _)) = objects {
         let mut batch = crate::graveyard_order::PaymentBatch::new(state);
         batch.before_part(state, part);
         for &card in chosen {

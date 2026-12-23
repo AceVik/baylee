@@ -422,6 +422,10 @@ pub(crate) fn options_with_context(
         part,
         CostPart::Sacrifice(_) | CostPart::SacrificeX(_) | CostPart::SacrificeAll(_)
     );
+    let counter = match part {
+        CostPart::PutCounterOnOther { kind, .. } => Some(*kind),
+        _ => None,
+    };
     listed
         .iter()
         .filter(|id| {
@@ -430,6 +434,8 @@ pub(crate) fn options_with_context(
                     && (!untapped || !o.status.contains(Status::TAPPED))
                     && (!is_sacrifice || state.can_be_sacrificed(**id, None))
                     && eval::matches_with_context(filter, state, o, player, context)
+            }) && counter.is_none_or(|kind| {
+                crate::replacement::can_be_put_as_a_cost(state, player, **id, kind)
             })
         })
         .copied()
@@ -448,7 +454,11 @@ fn cards_in(
             .players
             .iter()
             .flat_map(|p| state.zones.list(zone(p.id)).iter().copied())
-            .filter(|id| state.object(*id).is_some_and(|o| o.is_card()))
+            .filter(|id| {
+                state
+                    .object(*id)
+                    .is_some_and(crate::object::GameObject::is_card)
+            })
             .collect()
     };
     match from {

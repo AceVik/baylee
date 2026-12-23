@@ -274,6 +274,8 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   "If it has a counter on it" of a source that left, and "an equipped
 ///   creature dies", read the permanent as it left the battlefield (CR 603.10a,
 ///   608.2h). Before, they read the card where it went.
+///   A cost that puts a counter where none can be put cannot be paid
+///   (CR 118.3). Before, it was paid with nothing.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.

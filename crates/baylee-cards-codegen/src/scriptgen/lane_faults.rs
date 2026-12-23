@@ -654,19 +654,26 @@ impl Together {
 
     /// The effect, with what follows each answer.
     pub(super) fn effect(&self, payer: &str, paid: &str, unpaid: &str) -> String {
-        let objects = self.objects.as_ref().map_or_else(
-            || "None".to_string(),
-            |(part, count)| format!("Some((&CostPart::{part}, {count}))"),
-        );
+        let mut parts = self
+            .objects
+            .as_ref()
+            .map_or_else(Vec::new, |(part, count)| vec![part.clone(); *count]);
+        if self.life > 0 {
+            parts.push(format!("PayLife({})", self.life));
+        }
+        let cost = if parts.is_empty() {
+            "Cost::FREE".to_string()
+        } else {
+            format!("cost!({})", parts.join(", "))
+        };
         let paid = [self.first.as_str(), paid]
             .into_iter()
             .filter(|effects| !effects.is_empty())
             .collect::<Vec<_>>()
             .join(", ");
         format!(
-            "Effect::PlayerMayPayTogether(&PriceTogether {{ player: {payer}, objects: {objects}, \
-             life: {}, paid: &[{paid}], unpaid: &[{unpaid}] }})",
-            self.life
+            "Effect::PlayerMayPayTogether(&PriceTogether {{ player: {payer}, cost: {cost}, \
+             paid: &[{paid}], unpaid: &[{unpaid}] }})"
         )
     }
 }
@@ -681,4 +688,33 @@ pub(super) fn granted_rule(bit: &str, duration: &str) -> String {
     } else {
         format!("Modifier::GrantStatic {{ filter: &Filter::This, modifier: &{rule} }}")
     }
+}
+
+/// A cost is paid in the order it is written, so what taps the source or
+/// touches its counters goes before what moves it, whatever order the script
+/// names them in ("{T}, Return this to its owner's hand").
+pub(super) fn the_source_leaves_last(parts: &mut Vec<String>) {
+    let moves = |part: &String| {
+        matches!(
+            part.as_str(),
+            "SacrificeSelf"
+                | "DiscardSelf"
+                | "ExileSelf"
+                | "PutSelfOnLibraryBottom"
+                | "ReturnSelfToHand"
+        )
+    };
+    let needs = |part: &String| {
+        matches!(
+            part.as_str(),
+            "TapSelf" | "UntapSelf" | "ExertSelf" | "RevealChosenPlayer" | "PayAttachedManaCost"
+        ) || part.starts_with("RemoveCounterSelf")
+            || part.starts_with("PutCounterSelf")
+    };
+    let Some(leaves) = parts.iter().position(moves) else {
+        return;
+    };
+    let (first, last): (Vec<_>, Vec<_>) = parts.drain(leaves..).partition(needs);
+    parts.extend(first);
+    parts.extend(last);
 }

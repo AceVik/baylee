@@ -2470,6 +2470,7 @@ mod carbon_b8;
 mod central_reports_1208;
 pub(crate) mod controlled;
 mod either_cost;
+mod enters_attacking;
 mod event_object;
 mod foretell;
 mod hybrid_colors;

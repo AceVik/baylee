@@ -249,6 +249,16 @@ impl Builder<'_, '_> {
                 ..
             } => {
                 let question = match prompt {
+                    baylee_engine::choice::ChoicePrompt::Generic
+                        if baylee_client_core::interaction::asks_what_it_attacks(
+                            &self.request.pending,
+                            self.table.view,
+                        ) =>
+                    {
+                        "The creature enters attacking: choose the planeswalker or battle it \
+                         attacks, or none to attack the player"
+                            .into()
+                    }
                     baylee_engine::choice::ChoicePrompt::SacrificeFor { player } => format!(
                         "Choose the permanents that {} sacrifices",
                         self.table.player(*player)

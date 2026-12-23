@@ -57,6 +57,7 @@ CommanderInsteadOfLibrary = 你的 Commander 将进入你的牌库。改为置�
 UseRegenerationShield = 用掉一个重生护盾？选否则使用该永久物自身的重生并保留护盾。
 UseShieldCounter = 使用护盾指示物代替重生？
 UseDamageClearingReplacement = 改为移去所有标记的伤害来替代消灭？选否则使用其他适用的替代效应。
+AttackInstead = 它攻击什么？从中选择一个，不选则攻击该牌手。
 ApplyAdditionalCountersNext =
     接下来每种额外放置 { $count } 个{ $count ->
        *[other] 指示物

@@ -882,6 +882,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         if adj_cost < 0 && loyalty < (-i16::from(adj_cost)) as u16 {
                             continue;
                         }
+                        if adj_cost > 0 && !self.takes_loyalty(player, id) {
+                            continue;
+                        }
                         let price = self.activation_price(player, id, i, &Cost::FREE, None);
                         let payable = self.activation_affordable(player, id, &price, &[], 0);
                         self.offer_activation_payment(

@@ -60,6 +60,7 @@ CommanderInsteadOfLibrary = Il tuo comandante starebbe per andare nel grimorio. 
 UseRegenerationShield = Usi una protezione da rigenerazione? No usa la rigenerazione del permanente e conserva la protezione.
 UseShieldCounter = Usi un segnalino scudo invece di rigenerare?
 UseDamageClearingReplacement = Sostituisci la distruzione rimuovendo tutti i danni assegnati? No usa un’altra sostituzione applicabile.
+AttackInstead = Che cosa attacca? Scegli uno di questi, o nessuno per attaccare il giocatore.
 ApplyAdditionalCountersNext =
     Applichi ora { $count } { $count ->
         [one] segnalino addizionale

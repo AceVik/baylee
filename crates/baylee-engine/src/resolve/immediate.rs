@@ -3907,10 +3907,8 @@ pub(super) fn exec_immediate(
         // effect empties it and not a step ending (`ManaFlags::NO_EMPTY`
         // answers only CR 500.5).
         Effect::LoseUnspentMana { who } => {
-            for seat in players_of(who, state, you, res) {
-                state.lose_unspent_mana(seat);
-            }
-            None
+            let players = players_of(who, state, you, res);
+            super::unspent::lose(state, res, players)
         }
         Effect::UntapAll { filter } => {
             let you = res.controller;

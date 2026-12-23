@@ -1948,7 +1948,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     PlanKind::ChooseCardType { .. } => {
                         unreachable!("card-type plans are answered via ChooseCardType")
                     }
-                    PlanKind::ChooseColor { .. } | PlanKind::IntrinsicMana { .. } => {
+                    PlanKind::ChooseColor { .. }
+                    | PlanKind::IntrinsicMana { .. }
+                    | PlanKind::UnspentMana { .. } => {
                         unreachable!("color plans are answered via ChooseColor")
                     }
                     PlanKind::PlayLandFace { .. } => {
@@ -2157,6 +2159,18 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 #[cfg(any(test, feature = "test-support"))]
                 crate::ability_log::intrinsic_mana(&self.state, &self.lookup, source, color);
                 self.after_action(player);
+                Ok(())
+            }
+            (Pending::ChooseColor { player: p, .. }, PlayerAction::ChooseColor(color))
+                if *p == player
+                    && matches!(self.pending_plan, Some(PlanKind::UnspentMana { .. })) =>
+            {
+                let Some(PlanKind::UnspentMana { player, mut turned }) = self.pending_plan.take()
+                else {
+                    unreachable!("guarded above");
+                };
+                turned.push((player, color));
+                self.end_step(turned);
                 Ok(())
             }
             (Pending::ChooseColor { player: p, .. }, PlayerAction::ChooseColor(color))

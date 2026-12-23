@@ -227,12 +227,14 @@ fn several_objects_are_one_price() {
     says(
         &entering("Return<2/Forest>"),
         &[
-            "Effect::PlayerMayPayTogether(&PriceTogether { player: PlayerRel::You, objects: Some((&CostPart::ReturnToHand(&COST1), 2)), life: 0, paid: &[], unpaid: &[Effect::Sacrifice",
+            "Effect::PlayerMayPayTogether(&PriceTogether { player: PlayerRel::You, cost: cost!(ReturnToHand(&COST1), ReturnToHand(&COST1)), paid: &[], unpaid: &[Effect::Sacrifice",
         ],
     );
     says(
         &entering("Sac<3/Creature> PayLife<3>"),
-        &["Some((&CostPart::Sacrifice(&Filter::YOUR_CREATURE), 3)), life: 3"],
+        &[
+            "cost!(Sacrifice(&Filter::YOUR_CREATURE), Sacrifice(&Filter::YOUR_CREATURE), Sacrifice(&Filter::YOUR_CREATURE), PayLife(3))",
+        ],
     );
     // Two kinds of object are not one price.
     refused(&entering("Sac<1/Creature> Discard<1/Card>"));
@@ -242,8 +244,9 @@ fn several_objects_are_one_price() {
             "T:Mode$ Phase | Phase$ End of Turn | ValidPlayer$ You | TriggerZones$ Battlefield | Execute$ Rent\nSVar:Rent:DB$ Draw | UnlessCost$ tapXType<2/Creature> | UnlessPayer$ You | UnlessSwitched$ True | UnlessResolveSubs$ WhenNotPaid | SubAbility$ Evict\nSVar:Evict:DB$ Sacrifice",
         ),
         &[
-            "Some((&CostPart::TapOther(&Filter::",
-            ", 2)), life: 0, paid: &[Effect::draw(1)], unpaid: &[Effect::Sacrifice",
+            "cost: cost!(TapOther(&Filter::",
+            "), TapOther(&Filter::",
+            ")), paid: &[Effect::draw(1)], unpaid: &[Effect::Sacrifice",
         ],
     );
 }
@@ -259,13 +262,13 @@ fn another_players_draw_is_part_of_the_price() {
     says(
         &price("Sac<3/Creature> PayLife<3> Draw<3/Player.targetedBy>"),
         &[
-            "Sacrifice(&Filter::YOUR_CREATURE), 3)), life: 3, paid: &[",
+            "Sacrifice(&Filter::YOUR_CREATURE), PayLife(3)), paid: &[",
             draw,
         ],
     );
     says(
         &price("Draw<3/Player.targetedBy>"),
-        &["objects: None, life: 0, paid: &[", draw],
+        &["cost: Cost::FREE, paid: &[", draw],
     );
 }
 
@@ -339,4 +342,23 @@ fn draws_that_become_something_else() {
         ),
         &["ReplacementRule::DrawInstead { optional: true, instead: DrawInstead::Counter("],
     );
+}
+
+/// Whatever order a script names them in, the source is tapped before it goes
+/// (the pool's own lint refuses the other order).
+#[test]
+fn the_source_leaves_after_what_needs_it() {
+    for (cost, written) in [
+        ("Return<1/CARDNAME> T", "cost!(TapSelf, ReturnSelfToHand)"),
+        ("Sac<1/CARDNAME> T", "cost!(TapSelf, SacrificeSelf)"),
+        (
+            "1 T Sac<1/CARDNAME>",
+            "cost!(\"{1}\", TapSelf, SacrificeSelf)",
+        ),
+    ] {
+        says(
+            &body(&format!("A:AB$ Draw | Cost$ {cost} | NumCards$ 1")),
+            &[written],
+        );
+    }
 }

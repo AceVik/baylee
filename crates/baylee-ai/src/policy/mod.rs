@@ -4308,6 +4308,7 @@ fn can_tap_other_helper(
     }
 }
 
+#[allow(clippy::too_many_lines)] // one arm for each part of a cost
 fn mandatory_part_readable(
     view: &PlayerView,
     agent: &HeuristicAgent,

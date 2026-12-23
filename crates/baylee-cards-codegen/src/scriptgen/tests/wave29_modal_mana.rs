@@ -346,19 +346,15 @@ fn wave29_modal_mana_unless_then_else_and_conditional_counter() {
         kicked_counter.abilities
     );
 
-    // Soundness refusal pins:
-    for bad in [
-        // Line condition beside two-branch `UnlessResolveSubs$` gates the offer, not just `paid`.
-        "Name:BadCondUnless\nManaCost:1 G\nTypes:Creature\nPT:1/1\n\
+    // A line condition beside two-branch `UnlessResolveSubs$` gates the offer, not just `paid`.
+    let bad = "Name:BadCondUnless\nManaCost:1 G\nTypes:Creature\nPT:1/1\n\
          T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Land.YouCtrl | \
          TriggerZones$ Battlefield | Execute$ TrigPay\n\
          SVar:TrigPay:DB$ Draw | Defined$ You | NumCards$ 1 | ConditionPresent$ Creature.YouCtrl | \
          ConditionCompare$ GE2 | UnlessCost$ 1 G | UnlessPayer$ You | UnlessSwitched$ True | \
          UnlessResolveSubs$ WhenNotPaid | SubAbility$ DBGain\n\
-         SVar:DBGain:DB$ GainLife | Defined$ You | LifeAmount$ 1",
-    ] {
-        assert!(refused(bad), "must refuse:\n{bad}");
-    }
+         SVar:DBGain:DB$ GainLife | Defined$ You | LifeAmount$ 1";
+    assert!(refused(bad), "must refuse:\n{bad}");
 }
 
 #[test]

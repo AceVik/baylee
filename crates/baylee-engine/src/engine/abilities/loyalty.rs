@@ -141,6 +141,16 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         self.after_action(player);
     }
 
+    /// Whether `player` can put loyalty counters on `source` as a cost.
+    pub(crate) fn takes_loyalty(&self, player: PlayerId, source: ObjectId) -> bool {
+        crate::replacement::can_be_put_as_a_cost(
+            &self.state,
+            player,
+            source,
+            baylee_cards_dsl::CounterKind::Loyalty,
+        )
+    }
+
     /// The loyalty cost of `source`'s ability at `ability_index` (CR 606.4),
     /// or `None` when that ability is not a loyalty ability.
     ///
@@ -580,6 +590,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if cost < 0 && old < (-cost) as u16 {
             return Err(EngineError::IllegalAction("not enough loyalty"));
         }
+        if cost > 0 && !self.takes_loyalty(player, source) {
+            return Err(EngineError::IllegalAction("it can't have counters"));
+        }
         let price = self.activation_price(player, source, ability_index, &Cost::FREE, None);
         self.loyalty_paid = Some(self.pay_priced_cost(player, source, &price, &[], 0)?);
         if cost >= 0 {
@@ -655,6 +668,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         });
         if cost < 0 && old < (-cost) as u16 {
             return Err(EngineError::IllegalAction("not enough loyalty"));
+        }
+        if cost > 0 && !self.takes_loyalty(player, source) {
+            return Err(EngineError::IllegalAction("it can't have counters"));
         }
         let price = self.activation_price(player, source, ability_index, &Cost::FREE, None);
         if !self.can_pay_activation_price(player, source, &price) {

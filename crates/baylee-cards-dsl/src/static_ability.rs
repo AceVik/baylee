@@ -2563,7 +2563,7 @@ pub enum Modifier {
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum DestructionInstead {
     /// All its counters of a kind are removed, and all damage dealt to it is
-    /// healed (Dr. McCoy).
+    /// healed.
     RemoveCountersAndHeal(crate::CounterKind),
     /// The source of the effect is sacrificed, and the permanent gains
     /// indestructible until end of turn (Harmonious Emergence).

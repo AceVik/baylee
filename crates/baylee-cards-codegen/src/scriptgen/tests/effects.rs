@@ -2888,7 +2888,7 @@ fn mirrodin_batch_two_reader_patterns() {
         "Name:Printed tap correction after sacrifice\nTypes:Artifact\n\
          A:AB$ Draw | Cost$ 6 Sac<1/CARDNAME> | Defined$ You | NumCards$ 1\n\
          Oracle:{6}, Sacrifice this artifact, {T}: Draw a card.",
-        &["cost!(\"{6}\", SacrificeSelf, TapSelf)"],
+        &["cost!(\"{6}\", TapSelf, SacrificeSelf)"],
     );
     assert_reads(
         "Name:Linked instant\nTypes:Artifact\n\

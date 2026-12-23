@@ -139,7 +139,7 @@ fn graveyard(engine: &Bench) -> Vec<ObjectId> {
         .state()
         .zones
         .list(ZoneLocation::Graveyard(me()))
-        .to_vec()
+        .clone()
 }
 
 /// The undermost `n` cards of my library, the bottom one first.
@@ -279,6 +279,50 @@ fn a_commander_that_pays_may_go_home() {
         assert_eq!(undermost(&engine, 1) == [agent], !home);
         assert_eq!(life(&engine, me()), 22);
     }
+}
+
+/// From the hand on top of the library is the library too: the question says
+/// where the card would go, not where it comes from.
+#[test]
+fn a_commander_from_the_hand_is_asked_about_the_library() {
+    let mut engine = board(&[AGENT]);
+    let agent = the(&engine, ZoneLocation::Graveyard(me()), AGENT);
+    engine
+        .state
+        .move_object(
+            agent,
+            ZoneLocation::Hand(me()),
+            crate::zone::ZonePosition::Top,
+            crate::event::Cause::Effect,
+        )
+        .expect("the card moves");
+    let arrived = engine.state().object(agent).expect("the card").timestamp;
+    engine.state.commanders[0].push(crate::state::Commander {
+        object: agent,
+        casts: 0,
+        answered: arrived,
+    });
+    engine.refresh_offer();
+    let digger = the(&engine, ZoneLocation::Battlefield, DIGGER);
+    activate(&mut engine, me(), digger, HAND_ON_TOP);
+    if matches!(engine.pending(), Pending::ChooseCards { .. }) {
+        engine
+            .apply(
+                me(),
+                PlayerAction::ChooseObjects {
+                    objects: vec![agent],
+                },
+            )
+            .expect("the card pays");
+    }
+    let Pending::YesNo {
+        prompt: crate::choice::YesNoPrompt::CommanderReplace { card, to_library },
+        ..
+    } = engine.pending()
+    else {
+        panic!("where the commander goes, not {:?}", engine.pending());
+    };
+    assert_eq!((*card, *to_library), (agent, true));
 }
 
 /// Puts the top card of `owner`'s library into exile.

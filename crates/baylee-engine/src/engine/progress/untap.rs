@@ -119,7 +119,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // why this goes straight on and not through `finish_untap_step`.
         if heads.iter().any(|head| self.state.skips_untap_step(head)) {
             self.advance_step();
-            return false;
+            return self.asks_what_mana_becomes();
         }
         let arena = &self.state.arena;
         self.state.effects.remove_where(|effect| {
@@ -430,7 +430,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             self.expire_untap_effects(head);
         }
         self.advance_step();
-        false
+        self.asks_what_mana_becomes()
     }
 
     fn expire_untap_effects(&mut self, active: PlayerId) {

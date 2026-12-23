@@ -1771,12 +1771,17 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 // or a mana part beside it, which is what
                 // `baylee_ai::activate::consumes` reads.
                 //
-                // `PutCounterSelf` is the third reason in the same list: a
-                // permanent can always take a counter, so there is nothing
-                // to check. What bounds it is the counter, not the offer —
-                // Devoted Druid's second -1/-1 leaves a 0/0 that CR 704.5f
-                // puts in the graveyard, and a permanent in a graveyard is
-                // offered nothing.
+                // `PutCounterSelf` asks only whether a counter can be put
+                // there. What bounds it otherwise is the counter, not the
+                // offer: Devoted Druid's second -1/-1 leaves a 0/0 that
+                // CR 704.5f puts in the graveyard, and a permanent in a
+                // graveyard is offered nothing.
+                CostPart::PutCounterSelf { kind, .. } => {
+                    if !crate::replacement::can_be_put_as_a_cost(&self.state, player, source, *kind)
+                    {
+                        return false;
+                    }
+                }
                 CostPart::TapSelf
                 | CostPart::UntapSelf
                 | CostPart::ExertSelf
@@ -1795,7 +1800,6 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 | CostPart::ReturnSelfToHand
                 | CostPart::Do(_)
                 | CostPart::RemoveCounterSelfX { .. }
-                | CostPart::PutCounterSelf { .. }
                 | CostPart::PayLifeX
                 | CostPart::PayEnergyX
                 | CostPart::DealDamageToYou(_)

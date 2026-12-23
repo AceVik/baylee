@@ -1963,6 +1963,7 @@ impl Tx<'_> {
         self.pt_count_base(trimmed)
     }
 
+    #[allow(clippy::too_many_lines)] // one arm for each count a printed P/T names
     fn pt_count_base(&mut self, count: &str) -> Option<String> {
         if let Some(counter) = count.strip_prefix("Count$CardCounters.") {
             let Some(kind) = super::counter_kind(counter) else {

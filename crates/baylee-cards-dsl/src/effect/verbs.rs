@@ -662,8 +662,7 @@ impl Effect {
         match self {
             Effect::PlayerMayPayTogether(crate::effect::PriceTogether {
                 player: _,
-                objects: _,
-                life: _,
+                cost: _,
                 paid,
                 unpaid,
             }) => (paid, unpaid),

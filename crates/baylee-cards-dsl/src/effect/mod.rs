@@ -7075,11 +7075,10 @@ pub enum MoveCounterCount {
 pub struct PriceTogether {
     /// Who decides and pays.
     pub player: PlayerRel,
-    /// The objects paid and how many of them, each paid by this part, which
-    /// names an object; `None` where only `paid` and life make the price.
-    pub objects: Option<(&'static crate::CostPart, u8)>,
-    /// The life paid with them.
-    pub life: u8,
+    /// The objects paid, one part for each and all of them alike ("sacrifice
+    /// three creatures" is one question), and life; nothing where only `paid`
+    /// makes the price.
+    pub cost: crate::Cost,
     /// What happens once the price is paid; what else the card has the
     /// player do as part of the price ("have target opponent draw three
     /// cards") stands first in it.

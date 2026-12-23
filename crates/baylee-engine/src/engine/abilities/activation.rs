@@ -98,43 +98,47 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         self.start_activation_with_price(player, source, ability_index, targets, None)
     }
 
-    /// The first commander this activation's cost would return to its
-    /// owner's hand (`CostPart::ReturnSelfToHand`, and the objects answered
-    /// for `ReturnToHand` and ninjutsu's `ReturnUnblockedAttacker`) whose
-    /// owner has not said yet whether it goes to the command zone instead
-    /// (CR 903.9b, from rules revision 1: `GameState::commander_to_ask_home`),
-    /// with that owner.
+    /// The first commander this activation's cost would put into its owner's
+    /// hand or library whose owner has not said yet whether it goes to the
+    /// command zone instead (CR 903.9b, from rules revision 1:
+    /// `GameState::commander_to_ask_home`), with that owner and whether it is
+    /// the library.
     pub(super) fn cost_commander_to_ask(
         &self,
         source: ObjectId,
         parts: &[CostPart],
-    ) -> Option<(PlayerId, ObjectId)> {
-        let mut returned: SmallVec<[ObjectId; 2]> = SmallVec::new();
-        if parts.iter().any(|part| {
-            matches!(
-                part,
-                CostPart::ReturnSelfToHand | CostPart::PutSelfOnLibraryBottom
-            )
-        }) {
-            returned.push(source);
-        }
+    ) -> Option<(PlayerId, ObjectId, bool)> {
+        use baylee_cards_dsl::{CostTo, MoveCost};
+        let mut returned: SmallVec<[(ObjectId, bool); 2]> = parts
+            .iter()
+            .filter_map(|part| match part {
+                CostPart::ReturnSelfToHand => Some((source, false)),
+                CostPart::PutSelfOnLibraryBottom => Some((source, true)),
+                _ => None,
+            })
+            .take(1)
+            .collect();
         for (part, answer) in
             cost_wizard::asking_parts(parts).zip(self.activation_cost_choices.iter())
         {
-            if matches!(
-                part,
-                CostPart::ReturnToHand(_)
-                    | CostPart::ReturnUnblockedAttacker
-                    | CostPart::MoveCard(baylee_cards_dsl::MoveCost {
-                        to: baylee_cards_dsl::CostTo::LibraryTop
-                            | baylee_cards_dsl::CostTo::LibraryBottom,
-                        ..
-                    })
-            ) {
-                returned.extend(answer.iter().copied());
-            }
+            let to_library = match part {
+                CostPart::ReturnToHand(_) | CostPart::ReturnUnblockedAttacker => false,
+                CostPart::MoveCard(MoveCost {
+                    to: CostTo::LibraryTop | CostTo::LibraryBottom,
+                    ..
+                }) => true,
+                _ => continue,
+            };
+            returned.extend(answer.iter().map(|id| (*id, to_library)));
         }
-        self.state.commander_to_ask_home(returned)
+        let (owner, card) = self
+            .state
+            .commander_to_ask_home(returned.iter().map(|(id, _)| *id))?;
+        let to_library = returned
+            .iter()
+            .find(|(id, _)| self.state.merged_components(*id).contains(&card))
+            .is_some_and(|(_, to_library)| *to_library);
+        Some((owner, card, to_library))
     }
 
     #[allow(clippy::too_many_lines)] // activation is a staged checklist; extraction would obscure it
@@ -1676,13 +1680,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // waits in `commander_redirect` for the payment's move to spend.
         // Asked here, once the price is known to be payable, so nothing
         // stands in `commander_redirect` across a mana window.
-        if let Some((owner, card)) = self.cost_commander_to_ask(source, cost.parts.as_slice()) {
-            // A cost that takes it out of the graveyard puts it under its
-            // owner's library; from the battlefield it goes to the hand.
-            let to_library = self
-                .state
-                .object(card)
-                .is_some_and(|o| o.zone == crate::zone::Zone::Graveyard);
+        if let Some((owner, card, to_library)) =
+            self.cost_commander_to_ask(source, cost.parts.as_slice())
+        {
             self.pending = self
                 .state
                 .commander_replace_question(owner, card, to_library);

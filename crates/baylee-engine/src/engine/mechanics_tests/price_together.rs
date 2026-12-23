@@ -2,7 +2,7 @@
 //! (`Effect::PlayerMayPayTogether`).
 
 use super::*;
-use baylee_cards_dsl::{Amount, CostPart, Filter, PlayerRel, PriceTogether, Trigger, triggered};
+use baylee_cards_dsl::{Amount, Filter, PlayerRel, PriceTogether, Trigger, cost, triggered};
 
 const LORD: u32 = 99_790;
 const GOAT: u32 = 99_791;
@@ -13,8 +13,12 @@ static LORDS: &[AbilityDef] = &[
     free(
         &[Effect::PlayerMayPayTogether(&PriceTogether {
             player: PlayerRel::You,
-            objects: Some((&CostPart::Sacrifice(&Filter::YOUR_CREATURE), 3)),
-            life: 3,
+            cost: cost!(
+                Sacrifice(&Filter::YOUR_CREATURE),
+                Sacrifice(&Filter::YOUR_CREATURE),
+                Sacrifice(&Filter::YOUR_CREATURE),
+                PayLife(3)
+            ),
             paid: &[Effect::DrawCardsFor {
                 amount: Amount::Fixed(1),
                 who: PlayerRel::Opponent,
@@ -27,8 +31,7 @@ static LORDS: &[AbilityDef] = &[
     free(
         &[Effect::PlayerMayPayTogether(&PriceTogether {
             player: PlayerRel::You,
-            objects: None,
-            life: 0,
+            cost: Cost::FREE,
             paid: &[
                 Effect::DrawCardsFor {
                     amount: Amount::Fixed(1),

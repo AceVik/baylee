@@ -2299,6 +2299,7 @@ pub(super) fn resume_inner(
         | AwaitingOp::RepeatProcess { .. }
         | AwaitingOp::PlayerMayPayDamageToYou { .. }
         | AwaitingOp::ConfirmCountedCost { .. }
+        | AwaitingOp::UnspentMana { .. }
         | AwaitingOp::ConfirmPriceTogether { .. }
         | AwaitingOp::Endure { .. }
         | AwaitingOp::DemonstrateConfirm

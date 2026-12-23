@@ -619,6 +619,8 @@ impl RuleHints {
     const LOSE_ABILITY: u32 = 1 << 24;
     const GRANT_ENCHANT: u32 = 1 << 25;
     const SET_NAME: u32 = 1 << 26;
+    // 27 is taken on another branch.
+    const COUNTS_UNSPENT_MANA: u32 = 1 << 28;
 
     const fn contains(&self, bit: u32) -> bool {
         self.0 & bit != 0
@@ -723,6 +725,11 @@ impl EffectTable {
 
     pub(crate) const fn may_read_board_state(&self) -> bool {
         self.hints.contains(RuleHints::BOARD_STATE_FILTER)
+    }
+
+    /// Whether a power or toughness may count unspent mana.
+    pub(crate) const fn may_count_unspent_mana(&self) -> bool {
+        self.hints.contains(RuleHints::COUNTS_UNSPENT_MANA)
     }
 
     pub(crate) const fn may_change_player_or_sba_rules(&self) -> bool {
@@ -1050,6 +1057,10 @@ impl EffectTable {
                     | EffectFilter::DslWithSubtype(f, ..)
                     if crate::state::filter_reads_board_state(f)
             ) || crate::state::modifier_reads_combat(fx.modifier),
+        );
+        self.hints.insert_if(
+            RuleHints::COUNTS_UNSPENT_MANA,
+            crate::state::unspent_mana::reads_a_pool(fx.modifier),
         );
         self.hints.insert_if(
             RuleHints::PLAYER_OR_SBA_RULE,

@@ -2756,6 +2756,7 @@ impl Tx<'_> {
                 return self.deny(format!("cost `{head}`"));
             }
         }
+        super::lane_faults::the_source_leaves_last(&mut parts);
         Some((mana, parts))
     }
 

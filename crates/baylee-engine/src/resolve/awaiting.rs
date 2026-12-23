@@ -1686,6 +1686,14 @@ pub enum AwaitingOp {
         /// The whole price.
         price: &'static baylee_cards_dsl::PriceTogether,
     },
+    /// What `player`'s unspent mana becomes instead of being lost
+    /// (`super::unspent`), and who loses theirs after them.
+    UnspentMana {
+        /// Whose mana it is.
+        player: PlayerId,
+        /// Those asked after them.
+        others: Vec<PlayerId>,
+    },
     /// Initial yes/no confirmation when `res.x` was already announced for a
     /// counted `PlayerMayPayCostOr`/`Then` (`required >= 1`).
     ConfirmCountedCost {
@@ -2401,6 +2409,9 @@ impl AwaitingOp {
             }
             Self::PriceTogether { player, price } => {
                 crate::state::structural_fingerprint(&(743_u16, player, price))
+            }
+            Self::UnspentMana { player, others } => {
+                crate::state::structural_fingerprint(&(750_u16, player, others))
             }
             Self::ConfirmCountedCost {
                 on_payment,

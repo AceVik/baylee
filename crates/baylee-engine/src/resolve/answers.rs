@@ -281,6 +281,7 @@ pub fn resume_with_color(state: &mut GameState, res: &mut Resolution, color: Man
     flow
 }
 
+#[allow(clippy::too_many_lines)] // one arm for each question a color answers
 pub(super) fn resume_with_color_inner(
     state: &mut GameState,
     res: &mut Resolution,
@@ -289,6 +290,13 @@ pub(super) fn resume_with_color_inner(
     let awaiting = res.awaiting.take().expect("resume without awaiting op");
     if let AwaitingOp::SourceColor { source } = awaiting {
         super::source_color::remember(state, source, color);
+        res.pc += 1;
+        return run(state, res);
+    }
+    if let AwaitingOp::UnspentMana { player, others } = awaiting {
+        if let Some(pending) = super::unspent::chosen(state, res, player, others, color) {
+            return Flow::Wait(pending);
+        }
         res.pc += 1;
         return run(state, res);
     }

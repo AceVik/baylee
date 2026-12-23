@@ -1862,9 +1862,15 @@ impl GameState {
                 {
                     return None;
                 }
-                let owner = self.object(id)?.owner;
-                self.commander_owner(id, ZoneLocation::Hand(owner))
-                    .map(|owner| (owner, id))
+                let object = self.object(id)?;
+                // What pays from the hand goes to the library; to the hand it
+                // would go nowhere.
+                let to = if object.zone == Zone::Hand {
+                    ZoneLocation::Library(object.owner)
+                } else {
+                    ZoneLocation::Hand(object.owner)
+                };
+                self.commander_owner(id, to).map(|owner| (owner, id))
             });
         if !revision_4 {
             // COMPAT(rules_revision 3): below revision 4 the owners were

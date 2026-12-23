@@ -57,6 +57,7 @@ CommanderInsteadOfLibrary = 커맨더가 서고로 들어갑니다. 대신 커�
 UseRegenerationShield = 재생 보호막을 사용할까요? 아니요를 선택하면 지속물 자신의 재생을 사용하고 보호막은 유지합니다.
 UseShieldCounter = 재생 대신 방패 카운터를 사용할까요?
 UseDamageClearingReplacement = 피해 표시를 모두 제거하여 파괴를 대체할까요? 아니요를 선택하면 적용 가능한 다른 대체 효과를 사용합니다.
+AttackInstead = 무엇을 공격할까요? 이 중 하나를 선택하거나, 선택하지 않으면 플레이어를 공격합니다.
 ApplyAdditionalCountersNext =
     다음으로 각 종류의 카운터를 { $count }개씩 추가할까요? { $count ->
        *[other] 추가 카운터

@@ -941,6 +941,14 @@ enum PlanKind {
         /// The land that was tapped.
         source: ObjectId,
     },
+    /// Choosing what unspent mana becomes instead of being lost as a step
+    /// ends (`Modifier::UnspentManaBecomes`, CR 616.1).
+    UnspentMana {
+        /// Whose mana it is.
+        player: PlayerId,
+        /// The players who have chosen before.
+        turned: SmallVec<[(PlayerId, baylee_core::mana::ManaColor); 2]>,
+    },
     /// Choosing which land face of an MDFC to play (pathways).
     PlayLandFace {
         /// The card being played.

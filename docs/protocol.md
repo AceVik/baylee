@@ -426,6 +426,8 @@ Fist of Suns) counted as well. An ability that asks about its source after it
 left ("if it has a counter on it") and "an equipped or enchanted creature dies"
 read the permanent as it left the battlefield (CR 603.10a, 608.2h,
 `eval::last_known`); below it they read the card where it went.
+A cost that puts a counter on what can't have one cannot be paid (CR 118.3);
+below it the cost was paid with nothing.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,
