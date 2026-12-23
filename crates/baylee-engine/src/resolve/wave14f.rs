@@ -48,7 +48,7 @@ pub(super) fn choose_number_ex_start(
         });
     }
     let effective_max = match pay_cost {
-        None => raw_max,
+        None => super::lane_effects2::most_to_draw(state, res, chooser_seat, raw_max, then),
         Some(VariablePayKind::Energy) => {
             let avail = u32::from(state.players[usize::from(chooser_seat.get())].energy);
             raw_max.min(avail)
@@ -169,7 +169,7 @@ pub(super) fn choose_number_ex_resume(
                 } else if let Ok(life) = i32::try_from(number)
                     && state.can_pay_life(chooser, life)
                 {
-                    state.change_life(chooser, -life, Cause::Cost);
+                    state.change_life_for(res.controller, chooser, -life, Cause::Cost);
                     true
                 } else {
                     false
@@ -180,7 +180,7 @@ pub(super) fn choose_number_ex_resume(
             res.subject.chosen_number = Some(number);
             if !then.is_empty() {
                 let next = res.pc + 1;
-                res.effects.splice(next..next, super::flatten(then));
+                res.effects.splice(next..next, super::program(state, then));
             }
         }
     }
@@ -311,6 +311,6 @@ pub(super) fn move_attachment_resume(
     {
         let next = res.pc + 1;
         res.effects
-            .splice(next..next, super::flatten(then_if_moved));
+            .splice(next..next, super::program(state, then_if_moved));
     }
 }

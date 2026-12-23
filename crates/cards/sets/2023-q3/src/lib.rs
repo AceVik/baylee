@@ -15,6 +15,8 @@ pub use baylee_cards_base::{filters, generated_tokens, tokens};
 
 #[path = "pwoe/a_tale_for_the_ages.rs"]
 pub mod a_tale_for_the_ages;
+#[path = "cmm/abstruse_archaic.rs"]
+pub mod abstruse_archaic;
 #[path = "pwoe/agatha_of_the_vile_cauldron.rs"]
 pub mod agatha_of_the_vile_cauldron;
 #[path = "woe/agatha_s_champion.rs"]
@@ -25,6 +27,8 @@ pub mod agatha_s_soul_cauldron;
 pub mod alela_cunning_conqueror;
 #[path = "cmm/anikthea_hand_of_erebos.rs"]
 pub mod anikthea_hand_of_erebos;
+#[path = "woe/aquatic_alchemist.rs"]
+pub mod aquatic_alchemist;
 #[path = "woe/archive_dragon.rs"]
 pub mod archive_dragon;
 #[path = "woc/archmage_of_echoes.rs"]
@@ -65,6 +69,8 @@ pub mod bespoke_battlegarb;
 pub mod bestial_bloodline;
 #[path = "woe/bitter_chill.rs"]
 pub mod bitter_chill;
+#[path = "woc/blightwing_bandit.rs"]
+pub mod blightwing_bandit;
 #[path = "pwoe/blossoming_tortoise.rs"]
 pub mod blossoming_tortoise;
 #[path = "cmm/boon_of_the_spirit_realm.rs"]
@@ -73,10 +79,14 @@ pub mod boon_of_the_spirit_realm;
 pub mod boundary_lands_ranger;
 #[path = "pwoe/bramble_familiar.rs"]
 pub mod bramble_familiar;
+#[path = "woe/brave_the_wilds.rs"]
+pub mod brave_the_wilds;
 #[path = "woe/break_the_spell.rs"]
 pub mod break_the_spell;
 #[path = "cmm/cacophony_unleashed.rs"]
 pub mod cacophony_unleashed;
+#[path = "cmm/calamity_of_the_titans.rs"]
+pub mod calamity_of_the_titans;
 #[path = "woe/candy_grapple.rs"]
 pub mod candy_grapple;
 #[path = "woe/candy_trail.rs"]
@@ -119,8 +129,12 @@ pub mod cursed_courtier;
 pub mod cut_in;
 #[path = "cmm/darksteel_monolith.rs"]
 pub mod darksteel_monolith;
+#[path = "pwoe/decadent_dragon.rs"]
+pub mod decadent_dragon;
 #[path = "cmm/demon_of_fate_s_design.rs"]
 pub mod demon_of_fate_s_design;
+#[path = "cmm/desecrate_reality.rs"]
+pub mod desecrate_reality;
 #[path = "pwoe/devouring_sugarmaw.rs"]
 pub mod devouring_sugarmaw;
 #[path = "woe/diminisher_witch.rs"]
@@ -211,6 +225,8 @@ pub mod grabby_giant;
 pub mod grand_ball_guest;
 #[path = "woe/greta_sweettooth_scourge.rs"]
 pub mod greta_sweettooth_scourge;
+#[path = "pwoe/gruff_triplets.rs"]
+pub mod gruff_triplets;
 #[path = "pwoe/gumdrop_poisoner.rs"]
 pub mod gumdrop_poisoner;
 #[path = "woc/gylwain_casting_director.rs"]
@@ -281,6 +297,8 @@ pub mod lord_skitter_s_butcher;
 pub mod lord_skitter_sewer_king;
 #[path = "woe/malevolent_witchkite.rs"]
 pub mod malevolent_witchkite;
+#[path = "woc/malleable_impostor.rs"]
+pub mod malleable_impostor;
 #[path = "woe/merfolk_coralsmith.rs"]
 pub mod merfolk_coralsmith;
 #[path = "woe/merry_bards.rs"]
@@ -291,6 +309,8 @@ pub mod minecart_daredevil;
 pub mod mintstrosity;
 #[path = "woe/misleading_motes.rs"]
 pub mod misleading_motes;
+#[path = "woc/misleading_signpost.rs"]
+pub mod misleading_signpost;
 #[path = "woe/mocking_sprite.rs"]
 pub mod mocking_sprite;
 #[path = "woe/moment_of_valor.rs"]
@@ -317,8 +337,12 @@ pub mod obyra_s_attendants;
 pub mod ogre_chitterlord;
 #[path = "woe/old_flitterfang.rs"]
 pub mod old_flitterfang;
+#[path = "cmm/omarthis_ghostfire_initiate.rs"]
+pub mod omarthis_ghostfire_initiate;
 #[path = "cmm/onakke_oathkeeper.rs"]
 pub mod onakke_oathkeeper;
+#[path = "cmm/ondu_spiritdancer.rs"]
+pub mod ondu_spiritdancer;
 #[path = "woc/ox_drover.rs"]
 pub mod ox_drover;
 #[path = "woe/pests_of_honor.rs"]
@@ -335,6 +359,8 @@ pub mod pollen_shield_hare;
 pub mod protective_parents;
 #[path = "woe/provisions_merchant.rs"]
 pub mod provisions_merchant;
+#[path = "pwoe/questing_druid.rs"]
+pub mod questing_druid;
 #[path = "woe/quick_study.rs"]
 pub mod quick_study;
 #[path = "pwoe/raging_battle_mouse.rs"]
@@ -467,6 +493,8 @@ pub mod tattered_ratter;
 pub mod taunting_sliver;
 #[path = "woc/tegwyll_duke_of_splendor.rs"]
 pub mod tegwyll_duke_of_splendor;
+#[path = "woc/tegwyll_s_scouring.rs"]
+pub mod tegwyll_s_scouring;
 #[path = "woe/tempest_hart.rs"]
 pub mod tempest_hart;
 #[path = "woe/tenacious_tomeseeker.rs"]
@@ -487,6 +515,10 @@ pub mod the_witch_s_vanity;
 pub mod threadbind_clique;
 #[path = "pwoe/three_blind_mice.rs"]
 pub mod three_blind_mice;
+#[path = "woe/three_bowls_of_porridge.rs"]
+pub mod three_bowls_of_porridge;
+#[path = "pwoe/thunderous_debut.rs"]
+pub mod thunderous_debut;
 #[path = "woc/timber_paladin.rs"]
 pub mod timber_paladin;
 #[path = "cmm/titan_of_littjara.rs"]
@@ -501,6 +533,8 @@ pub mod totentanz_swarm_piper;
 pub mod tough_cookie;
 #[path = "woe/troublemaker_ouphe.rs"]
 pub mod troublemaker_ouphe;
+#[path = "woe/troyan_gutsy_explorer.rs"]
+pub mod troyan_gutsy_explorer;
 #[path = "woe/tuinvale_guide.rs"]
 pub mod tuinvale_guide;
 #[path = "pwoe/twining_twins.rs"]
@@ -521,12 +555,16 @@ pub mod up_the_beanstalk;
 pub mod vantress_transmuter;
 #[path = "woe/verdant_outrider.rs"]
 pub mod verdant_outrider;
+#[path = "pwoe/virtue_of_courage.rs"]
+pub mod virtue_of_courage;
 #[path = "pwoe/virtue_of_knowledge.rs"]
 pub mod virtue_of_knowledge;
 #[path = "pwoe/virtue_of_loyalty.rs"]
 pub mod virtue_of_loyalty;
 #[path = "pwoe/virtue_of_persistence.rs"]
 pub mod virtue_of_persistence;
+#[path = "pwoe/virtue_of_strength.rs"]
+pub mod virtue_of_strength;
 #[path = "woe/voracious_vermin.rs"]
 pub mod voracious_vermin;
 #[path = "woe/warehouse_tabby.rs"]

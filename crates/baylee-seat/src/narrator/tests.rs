@@ -1088,6 +1088,49 @@ fn a_decision_is_read_leniently_where_the_meaning_is_plain() {
     assert_eq!(concede.concede.as_deref(), Some("no outs"));
 }
 
+/// Targets that stand in a relation are asked for one at a time: the second
+/// question says what the first answer was, as it says for a second group
+/// that it is one.
+#[test]
+fn a_related_group_says_what_is_named() {
+    let ask = |second_instance: bool, first_targets: Vec<baylee_core::ids::ObjectId>| {
+        let (view, _) = board();
+        let pending = Pending::ChooseTargets {
+            player: ME,
+            options: vec![id(45), id(46)],
+            player_options: Vec::new(),
+            min: 1,
+            max: 1,
+            reason: baylee_engine::choice::TargetPrompt::Targets,
+        };
+        let mut request = request(
+            view,
+            pending,
+            LogTail {
+                from: 0,
+                entries: Vec::new(),
+            },
+        );
+        request.note = Some(baylee_engine::engine::DecisionNote {
+            second_instance,
+            first_targets,
+            ..Default::default()
+        });
+        Narrator::new(&request.context)
+            .wake(&request, &[], None)
+            .text
+    };
+    let told = ask(false, vec![id(30)]);
+    let line = told
+        .lines()
+        .find(|line| line.contains("Named so far"))
+        .unwrap_or_else(|| panic!("nothing is said of the first target: {told}"));
+    assert!(line.contains("#30") && line.contains("(yours)"), "{line}");
+    for (second, first) in [(false, Vec::new()), (true, vec![id(30)])] {
+        assert!(!ask(second, first).contains("Named so far"));
+    }
+}
+
 /// Lightning Bolt on the stack asks for its target: the question quotes the
 /// sentence the targets are for, and players answer as `P2`.
 #[test]
@@ -1625,6 +1668,41 @@ fn a_choice_made_on_the_board_is_not_a_way_to_cast() {
     view.casting = Some(object);
     let text = ask(view);
     assert!(text.contains("How do you cast"), "{text}");
+}
+
+/// The third choice of Ertai's "choose up to one" is none of the two, and a
+/// number would not say so.
+#[test]
+fn choosing_no_mode_is_said() {
+    use baylee_engine::choice::{CastModeDesc, CastModeKind};
+    let (mut view, _) = board();
+    let ertai = card(95, "Ertai Resurrected");
+    let object = ertai.id;
+    view.battlefield.push(ertai);
+    let pending = Pending::ChooseCastMode {
+        player: ME,
+        object,
+        options: (0..3)
+            .map(|index| CastModeDesc {
+                index: u32::try_from(index).unwrap(),
+                kind: CastModeKind::Mode(index),
+                cost: baylee_core::mana::ManaCost::ZERO,
+            })
+            .collect(),
+    };
+    let log = LogTail {
+        from: 0,
+        entries: Vec::new(),
+    };
+    let request = request(view, pending, log);
+    let text = Narrator::new(&request.context)
+        .wake(&request, &[], None)
+        .text;
+    assert!(
+        text.contains("Choose none of these modes: nothing happens"),
+        "{text}"
+    );
+    assert!(!text.contains("Mode 3"), "{text}");
 }
 
 /// A resolved spell's ending is not a way to cast it: the question says the
@@ -2329,6 +2407,50 @@ fn damage_clearing_menu_distinguishes_the_alternative_replacement() {
     );
 }
 
+/// What unspent mana becomes is asked in words about mana (CR 616.1).
+#[test]
+fn unspent_mana_names_the_card_that_changes_it() {
+    use baylee_core::ids::AbilityRef;
+    let (view, log) = board();
+    let index = baylee_core::ids::CardIndex::new(1);
+    let card = baylee_cards::by_index(index).expect("a card").faces[0].name;
+    let pending = Pending::YesNo {
+        player: ME,
+        prompt: baylee_engine::choice::YesNoPrompt::MayDo,
+        source: Some(AbilityRef::new(index, AbilityRef::UNSPENT_MANA)),
+    };
+    let request = request(view, pending, log);
+    let wake = Narrator::new(&request.context).wake(&request, &[], None);
+    let words = format!("change it as {card} says");
+    assert!(wake.text.contains(&words), "{}", wake.text);
+    assert!(wake.text.contains("unspent mana"), "{}", wake.text);
+}
+
+/// A card that does something instead is named (CR 616.1).
+#[test]
+fn a_replaced_destruction_names_the_card_that_replaces_it() {
+    use baylee_core::ids::AbilityRef;
+    let (view, log) = board();
+    let index = baylee_core::ids::CardIndex::new(1);
+    let card = baylee_cards::by_index(index).expect("a card").faces[0].name;
+    let pending = Pending::YesNo {
+        player: ME,
+        prompt: baylee_engine::choice::YesNoPrompt::UseDamageClearingReplacement {
+            permanent: ObjectId::new(1, 0),
+        },
+        source: Some(AbilityRef::new(index, AbilityRef::SYNTHETIC)),
+    };
+    let request = request(view, pending, log);
+    let wake = Narrator::new(&request.context).wake(&request, &[], None);
+    let words = format!("do what {card} says instead of destroying it");
+    assert!(wake.text.contains(&words), "{}", wake.text);
+    assert!(
+        !wake.text.contains("remove all marked damage"),
+        "{}",
+        wake.text
+    );
+}
+
 #[test]
 fn large_life_payment_names_the_exact_cost_in_the_seat_menu() {
     let (view, log) = board();
@@ -2373,6 +2495,38 @@ fn optional_exact_tap_menu_rejects_partial_payments() {
         assert_eq!(
             wake.menu.resolve(&decision).is_ok(),
             count == 0 || count == 5
+        );
+    }
+}
+
+/// Teamwork N (CR 601.2b): the reason is the plain tap, so the words take the
+/// total power from the question, also where one creature alone is offered.
+#[test]
+fn a_tap_with_a_total_power_names_the_power() {
+    use baylee_engine::choice::{CardTotal, ChoicePrompt, Measure};
+    for weights in [vec![2, 2, -1], vec![3]] {
+        let (view, log) = board();
+        let options: Vec<_> = (21..).map(id).take(weights.len()).collect();
+        let pending = Pending::ChooseCards {
+            player: ME,
+            min: 1,
+            max: u8::try_from(options.len()).expect("few"),
+            options,
+            prompt: ChoicePrompt::CostTap,
+            total: Some(CardTotal {
+                of: Measure::Power,
+                weights,
+                at_least: Some(3),
+                at_most: None,
+            }),
+        };
+        let request = request(view, pending, log);
+        let wake = Narrator::new(&request.context).wake(&request, &[], None);
+        assert!(
+            wake.text
+                .contains("Choose creatures to tap to pay the cost (total power 3 or more)"),
+            "{}",
+            wake.text
         );
     }
 }
@@ -2468,8 +2622,10 @@ mod carbon_b6;
 mod carbon_b7;
 mod carbon_b8;
 mod central_reports_1208;
+mod choice_words;
 pub(crate) mod controlled;
 mod either_cost;
+mod enters_attacking;
 mod event_object;
 mod foretell;
 mod hybrid_colors;
@@ -2484,6 +2640,7 @@ mod pay_life;
 mod power_surge;
 mod raised;
 mod suspend;
+mod symbols_price;
 mod triage;
 mod trigger_order;
 mod upkeep_payments;
@@ -2575,6 +2732,63 @@ fn a_melded_permanent_is_not_called_a_token() {
     assert!(line.ends_with(" token"), "{line}");
 }
 
+/// The Ring is an emblem no card shows, so the seat's line says how often it
+/// tempted the player, who bears it and what the abilities in force do, for
+/// an opponent as for the seat itself; and the bearer's own line says so.
+#[test]
+fn the_ring_and_completed_dungeons_are_narrated_for_every_seat() {
+    let (mut view, log) = board();
+    let frodo = card(70, "Grizzly Bears");
+    let seat = |view: &mut PlayerView, player: PlayerId| {
+        view.seats.iter().position(|s| s.player == player).unwrap()
+    };
+    let (mine, theirs) = (seat(&mut view, ME), seat(&mut view, THEM));
+    view.seats[mine].ring_temptations = 2;
+    view.seats[mine].ring_bearer = Some(frodo.id);
+    view.seats[theirs].ring_temptations = 5;
+    view.seats[theirs].dungeons_completed = 1;
+    view.battlefield.push(frodo);
+    let request = request(
+        view,
+        Pending::Priority {
+            player: ME,
+            legal: Box::new(baylee_engine::choice::LegalActions {
+                can_pass: true,
+                ..Default::default()
+            }),
+        },
+        log,
+    );
+    let text = Narrator::new(&request.context)
+        .wake(&request, &[], None)
+        .text;
+    let line = |start: &str| {
+        text.lines()
+            .find(|line| line.starts_with(start) && line.contains("life"))
+            .unwrap_or_else(|| panic!("no line of {start}: {text}"))
+    };
+    let you = line("You (");
+    assert!(
+        you.contains("tempted by the Ring 2 times, Ring-bearer Grizzly Bears"),
+        "{you}"
+    );
+    assert!(
+        you.contains("draw a card") && !you.contains("sacrifices it"),
+        "{you}"
+    );
+    let them = text
+        .lines()
+        .find(|line| line.contains("(opponent)") && line.contains("life"))
+        .expect("the opponent's line");
+    assert!(
+        them.contains("tempted by the Ring 5 times, no Ring-bearer"),
+        "{them}"
+    );
+    assert!(them.contains("each opponent loses 3 life"), "{them}");
+    assert!(them.contains("1 dungeon completed"), "{them}");
+    assert!(text.contains("your Ring-bearer"), "{text}");
+}
+
 #[test]
 fn class_level_and_level_counters_are_narrated_independently() {
     let (mut view, log) = board();
@@ -2585,6 +2799,9 @@ fn class_level_and_level_counters_are_narrated_independently() {
         count: 1,
     });
     view.battlefield.push(class);
+    let mut marked = card(71, "Grizzly Bears");
+    marked.marks = baylee_view::PermanentMark::ALL.into_iter().collect();
+    view.battlefield.push(marked);
     let request = request(
         view,
         Pending::Priority {
@@ -2600,6 +2817,10 @@ fn class_level_and_level_counters_are_narrated_independently() {
         .wake(&request, &[], None)
         .text;
     assert!(text.contains("Class level 3, 1 level counter"), "{text}");
+    assert!(
+        text.contains("monstrous, renowned, saddled, solved, harnessed"),
+        "{text}"
+    );
 }
 
 #[test]

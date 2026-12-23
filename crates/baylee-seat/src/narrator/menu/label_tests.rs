@@ -116,3 +116,40 @@ fn a_non_mana_flashback_names_its_printed_cost_instead_of_zero_mana() {
     assert!(label.contains("Sacrifice a Mountain"), "{label}");
     assert!(!label.contains("{0}"), "{label}");
 }
+
+#[test]
+fn a_cast_using_teamwork_names_the_creatures_beside_the_mana() {
+    assert_eq!(
+        using_teamwork(3, "{1}{R}"),
+        "using teamwork for {1}{R} and tapping any number of untapped creatures you control \
+         with total power 3 or more"
+    );
+    let cost = describe_cost(&baylee_cards_dsl::cost!("{G}", Teamwork(2)));
+    assert!(
+        cost.contains("tap any number of untapped creatures with total power 2 or more"),
+        "{cost}"
+    );
+}
+
+/// "Choose up to one": the mode that chooses nothing is printed nowhere, and
+/// "Mode 3 for {0}" did not say that it declines.
+#[test]
+fn the_mode_that_chooses_nothing_says_so() {
+    let index = baylee_cards::decks::by_name("Hullbreaker Horror").expect("a pool card");
+    let label = |mode| {
+        cast_mode_label(
+            Some(baylee_view::CardIdentity {
+                index,
+                print: PrintRef::new(0),
+                face: 0,
+            }),
+            &CastModeDesc {
+                index: 0,
+                kind: CastModeKind::Mode(mode),
+                cost: ManaCost::ZERO,
+            },
+        )
+    };
+    assert_eq!(label(2), "Choose none of these modes: nothing happens");
+    assert!(label(0).contains("Return target spell"), "{}", label(0));
+}

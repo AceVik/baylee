@@ -2,6 +2,10 @@ NounCardsToHand =
     { $count ->
        *[other] 张要置于你手上的牌
     }
+NounCardsToHandOf =
+    { $count ->
+       *[other] 张要置于 { $player } 手上的牌
+    }
 NounCardsToBottom =
     { $count ->
        *[other] 张要置于你牌库底的牌
@@ -213,6 +217,8 @@ ChooseMode = 选择一个模式
 ChooseModes = 勾选模式，然后施放
 ChooseCardAction = 选择如何处理此牌
 CastNormally = 施放
+CastWithoutModes = 不选择模式施放
+NoneOfTheModes = 都不选
 ChoosePileForHand = 选择一堆置于你手上；另一堆进入你的坟墓场
 CastModeNumber = 模式 { $number }
 CastBackFace = 背面
@@ -226,6 +232,7 @@ CastImpending = 临兆
 CastAwaken = 觉醒
 CastBeamMeUp = 传送我
 CastMayhem = 混乱
+CastHarmonize = 调和
 CastDash = 突袭
 CastBlitz = 疾袭
 CastWarp = 扭曲

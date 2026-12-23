@@ -27,8 +27,12 @@ pub(crate) struct Board<'a> {
     /// handle, in handle order.
     aims: Vec<(ObjectId, Defender)>,
     /// Whether any permanent on `view.battlefield` has a static
-    /// `AssignCombatDamageUsingToughness*` ability (`CR 510.1c`).
+    /// `AssignCombatDamageUsingToughness*` ability or reads a negative power as
+    /// a positive one (`CR 510.1a`, `CR 510.1c`).
     has_toughness_damage: bool,
+    /// Whether a fighter is read with what the Ring gives its bearer
+    /// ([`Self::played_by`]).
+    ring: bool,
 }
 
 impl<'a> Board<'a> {
@@ -62,7 +66,26 @@ impl<'a> Board<'a> {
             objects,
             aims,
             has_toughness_damage,
+            ring: false,
         }
+    }
+
+    /// The board as `profile` reads it: from
+    /// [`AIProfile::RING_BEARER`](crate::AIProfile::RING_BEARER) a
+    /// Ring-bearer fights as one.
+    pub(crate) const fn played_by(mut self, profile: crate::AIProfile) -> Self {
+        self.ring = profile.plays(crate::AIProfile::RING_BEARER);
+        self
+    }
+
+    /// Whether this board reads the Ring.
+    pub(crate) const fn reads_ring(&self) -> bool {
+        self.ring
+    }
+
+    /// `object` as a fighter, with the Ring where this board reads it.
+    pub(crate) fn read(&self, object: &PublicObject) -> Option<Fighter> {
+        Fighter::in_view(self.view, self.ring, object)
     }
 
     /// [`PlayerView::object`], by binary search.
@@ -77,7 +100,7 @@ impl<'a> Board<'a> {
     /// view does not name it or cannot say its power and toughness.
     pub(crate) fn fighter(&self, id: ObjectId) -> Option<Fighter> {
         let obj = self.object(id)?;
-        let mut fighter = Fighter::from_object(obj)?;
+        let mut fighter = self.read(obj)?;
         if self.has_toughness_damage {
             apply_toughness_combat_damage(self.view, obj, &mut fighter);
         }
@@ -111,6 +134,9 @@ fn permanent_has_toughness_rule(perm: &PublicObject) -> bool {
                         sa.modifier,
                         baylee_cards_dsl::Modifier::AssignCombatDamageUsingToughness
                             | baylee_cards_dsl::Modifier::AssignCombatDamageUsingToughnessIfToughnessGreater
+                            | baylee_cards_dsl::Modifier::Rule(
+                                baylee_cards_dsl::StaticRule::NegativePowerDealsDamage
+                            )
                     )
             )
         })
@@ -144,6 +170,7 @@ fn toughness_filter_matches(
 fn apply_toughness_combat_damage(view: &PlayerView, target: &PublicObject, fighter: &mut Fighter) {
     let mut use_toughness = false;
     let mut use_greater = false;
+    let mut use_negative = false;
     for perm in &view.battlefield {
         let Some(card) = perm.card else {
             continue;
@@ -166,6 +193,11 @@ fn apply_toughness_combat_damage(view: &PlayerView, target: &PublicObject, fight
                 {
                     use_greater = true;
                 }
+                baylee_cards_dsl::Modifier::Rule(
+                    baylee_cards_dsl::StaticRule::NegativePowerDealsDamage,
+                ) if toughness_filter_matches(&sa.filter, perm, target) => {
+                    use_negative = true;
+                }
                 _ => {}
             }
         }
@@ -174,6 +206,8 @@ fn apply_toughness_combat_damage(view: &PlayerView, target: &PublicObject, fight
         fighter.power = fighter.toughness.max(0);
     } else if use_greater {
         fighter.power = fighter.power.max(fighter.toughness).max(0);
+    } else if use_negative && target.power.is_some_and(|power| power < 0) {
+        fighter.power = target.power.map_or(0, |power| i32::from(power).abs());
     }
 }
 

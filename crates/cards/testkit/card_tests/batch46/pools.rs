@@ -223,7 +223,7 @@ fn batch46_pools_recognizes_mana_produced_before_it_gained_the_ability() {
             target: original,
             mods: &[],
             copy_index: 0,
-            until_eot: true,
+            lasts: baylee_engine::copiable_abilities::CopyLasts::UntilEndOfTurn,
             resolving: None,
             text: baylee_engine::text_changes::TextChangeMap::IDENTITY,
         }
@@ -309,7 +309,7 @@ fn batch46_pools_cleanup_restores_a_previous_permanent_copy_and_its_activated_bo
             target: tome,
             mods: &[],
             copy_index: 0,
-            until_eot: false,
+            lasts: baylee_engine::copiable_abilities::CopyLasts::Indefinitely,
             resolving: None,
             text: baylee_engine::text_changes::TextChangeMap::IDENTITY,
         }
@@ -462,7 +462,7 @@ fn batch46_pools_cleanup_does_not_restore_old_copy_rules_onto_a_returned_recipie
             target: tome,
             mods: &[],
             copy_index: 0,
-            until_eot: false,
+            lasts: baylee_engine::copiable_abilities::CopyLasts::Indefinitely,
             resolving: None,
             text: baylee_engine::text_changes::TextChangeMap::IDENTITY,
         }

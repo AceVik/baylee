@@ -78,7 +78,8 @@ validate
 ledger [--check]                  # assign CardIndex; --check writes nothing
 adopt --name "<card>"             # hand-own a generated card
 refresh-oracle
-scryfall-cache                    # fill the payload cache (bulk)
+scryfall-cache                    # fill the payload cache for the pool (bulk)
+scryfall-cache --names <names.txt>   # exactly these cards, in the pool or not (bulk first)
 explain --name "<card>" [--blockers]
 batch --count 25 [--dry-run]
 batch --card "<card>" [--card "<card>"] [--dry-run | --check]
@@ -95,7 +96,9 @@ dev-table --seats 4 --ai sharp [--play] [--teams 1,1,2] [--bridge house|scripted
 - `dev-table` skips only sign-in and deck-pick (username `dev`, gateway HTTP, sends `ready`/`start`, real sockets). `--teams`: sides in seat order (`0` = alone), three chairs minimum. `--bridge profile:<name>` seats `baylee-seat join --profile <name>`: that profile of the seat's settings file, under its caps (`docs/llm-seat.md`).
 - `codegen`/`explain`/`card-batch` read the external GPL card-script reference (`NOTICE`): `--scripts`, `BAYLEE_CARD_SCRIPTS`, or a `cardsfolder` within five levels of the repo's parent (hidden dirs, `target`, `node_modules` skipped), preferring one in a checkout whose git `origin` is github.com/Card-Forge/forge over a fork, else the first hit; stderr names the choice. A fork beside upstream: name the upstream one with `BAYLEE_CARD_SCRIPTS`. Never copy it in.
 - `cr-check` finds the Comprehensive Rules the same three ways (`--rules`, `BAYLEE_COMP_RULES`, `MagicCompRules*.txt`); none = no check. Never vendor it (`docs/legal.md`). A line using a heading word must cite under it (keyword action `701.N`, keyword ability `702.N`). Sections renumber: look numbers up, never recall them. Record an old wrong citation without `CR`.
-- Scryfall: `fetch_named` answers cached payloads from disk, else fetches one card. Fill a cold cache in bulk (`scryfall::fill_from_bulk`, `oracle_cards`), matched on ledger `oracle_id`, never name. Bulk never fails; gaps fetch singly.
+- Scryfall: `fetch_named` answers cached payloads from disk, else fetches one card. Every command that asks for a list of names (`codegen`, `batch`, `card-batch`, `land-report`, `scryfall-cache`) first fills the cache in bulk when 50 or more are missing (`scryfall::fill_from_bulk`, `oracle_cards`), matched on ledger `oracle_id`, never name. Bulk never fails; gaps fetch singly.
+- The pause before a request follows Scryfall's limits (`scryfall/pace.rs`, `docs/legal.md` item 3): 500 ms before `/cards/named`, `/cards/search`, `/cards/random` and `/cards/collection`, 100 ms before the rest. A 429 waits as long as its `Retry-After` says, else 60 s; past ten minutes the run stops. The pause holds within one process: never run two fetchers at once.
+- `scryfall-cache --names <names.txt>`: one name per line (`A // B` or the front face, filed under the whole name; `#` comments), for cards on their way into the pool. It leaves held payloads alone, asks singly only for what the feed lacks and by exact name only, and lists the names Scryfall does not know at the end (exit 0). A failed download or a refusing API ends the run non-zero; run it again later.
 - `data/scryfall-cache` (`--cache` default) is gitignored; copy it into a fresh worktree or codegen fails at the lines stage.
 - Never run full `codegen` without the corpus: it rewrites every machine-owned card as a stub. `--tables` regenerates the four compiled-pool tables after a hand-edited card or a `baylee_cards_codegen::lines` change. A newly added hand-owned card first needs `--registry`: it reconciles placement, the card module list and registry, and preserves every existing implementation. Rebuild and run `--tables` afterwards so the compiled-pool tables include the new card.
 - `batch --count N` measures the current reader's reach and selects eligible
@@ -180,6 +183,7 @@ DATABASE_URL=… ./target/debug/baylee-gateway records export --out <new dir>   
 BAYLEE_PUBLIC_URL=https://<host> DATABASE_URL=… ./target/debug/baylee-gateway pool-facts --out <file>   # the legality facts (the /pool/facts table and the blocked cards) an AI runner's --facts file holds, written on a host that takes no guests; reads the database as it stands, opens no port, mode 0644 (docs/llm-seat.md §"Deck building")
 trunk build index.html --release --locked --public-url /play/   # in crates/baylee-client/: the web build baylee-deploy stages and finish installs to /opt/baylee/web/play (trunk 0.21.14; Caddy: scripts/server/play.caddy; docs/client.md §"Serving it at /play/")
 cargo tools web smoke <dist>              # that build in headless Chrome, behind play.caddy's headers: it draws, finishes a sign-in, one tab plays, a phone is asked first (--software as CI)
+cargo tools web play <dist> --gateway 127.0.0.1:PORT   # that build plays the first turns against the house on a test gateway of this machine (guests on)
 adb forward tcp:28773 tcp:28770           # Android dev-control
 cp .env.example .env                      # the client's BAYLEE_GATEWAY and DATABASE_URL
 ```

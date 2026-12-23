@@ -24,6 +24,7 @@ Attack = Atacar
 Block = Bloquear
 TargetingFor = Objetivos de { $source }
 TargetingSecond = Segunda cláusula de objetivo
+TargetingTotal = Elige un objetivo cada vez. Solo se ofrecen los que aún caben en el total; no elijas ninguno para terminar.
 TargetingExactly =
     Seleccionados: { $selected }/{ $min } • { $count } { $count ->
         [one] objetivo disponible
@@ -60,9 +61,7 @@ StackAlwaysPass = Pasar siempre
 StackAsk = Preguntar siempre
 StackAlwaysYes = Siempre sí
 StackAlwaysNo = Siempre no
-StackResetRules = Restablecer automatización de habilidad
 StackNoPolicy = Esta entrada no tiene una habilidad de carta reutilizable.
-StackPolicyHint = Los objetivos y pagos siguen requiriendo tu decisión.
 StackRuleName = { $card } · Habilidad { $number }
 StackTitle = Pila
 StackSpell = Hechizo

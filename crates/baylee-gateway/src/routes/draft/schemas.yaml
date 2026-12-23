@@ -65,6 +65,13 @@ components:
           required: [set]
           properties:
             set: { type: string, description: DRK or FEM or a CHAOS mix of three boosters each. }
+        Booster:
+          description: The boosters a complete set was sold in. DraftSets says how many each chair opens. Unknown to a gateway without /lobby/draft/sets.
+          type: object
+          additionalProperties: false
+          required: [set]
+          properties:
+            set: { type: string, description: Code of a set without missing cards. }
         Cube:
           description: At least 45 copies per chair and at most 1000 in total. Dealt without replacement.
           type: object
@@ -91,8 +98,8 @@ components:
               required: [round, pick, index]
               properties:
                 round: { type: integer, minimum: 1, maximum: 6, description: Booster number from DraftView. }
-                pick: { type: integer, minimum: 1, maximum: 15, description: Current pick within the booster. }
-                index: { type: integer, minimum: 0, maximum: 14, description: Position in your open pack. }
+                pick: { type: integer, minimum: 1, maximum: 20, description: Current pick within the booster. }
+                index: { type: integer, minimum: 0, maximum: 19, description: Position in your open pack. }
         - type: object
           required: [Submit]
           additionalProperties: false
@@ -139,6 +146,58 @@ components:
           minItems: 1
           maxItems: 8
           items: { type: string }
+        product: { $ref: '#/components/schemas/DraftProduct' }
+    DraftProduct:
+      description: What the table opens. A cube names no card. Absent from a gateway without /lobby/draft/sets.
+      type: object
+      required: [kind, set, name]
+      properties:
+        kind: { type: string, enum: [Baylee, Booster, Edition, Cube], description: How the packs are made. Read an unknown value as another kind. }
+        set: { type: [string, 'null'], description: Set or edition code. }
+        name: { type: [string, 'null'], description: English name of the set or edition. }
+    DraftSets:
+      type: object
+      required: [sets, pick_seconds, build_seconds]
+      properties:
+        pick_seconds: { type: integer, description: The whole time of one pick. }
+        build_seconds: { type: integer, description: The whole time to register a deck. }
+        sets:
+          description: Newest set first.
+          type: array
+          items: { $ref: '#/components/schemas/DraftSet' }
+    DraftSet:
+      type: object
+      required: [code, name, released, kind, packs, size, slots, cards, missing, missing_names, replaced, baylee]
+      properties:
+        code: { type: string, maxLength: 5 }
+        name: { type: string, description: English product name. }
+        released: { type: string, format: date }
+        kind: { type: string, enum: [Play, Draft, Classic], description: Which booster it is. Classic is the only one an old set had. }
+        packs: { type: integer, minimum: 3, maximum: 6, description: Boosters each chair opens. }
+        size: { type: integer, minimum: 1, maximum: 20, description: Cards in one booster. }
+        slots:
+          description: What one booster holds.
+          type: array
+          items: { $ref: '#/components/schemas/DraftPackSlot' }
+        cards: { type: integer, minimum: 0, description: Different cards the boosters can hold. }
+        missing: { type: integer, minimum: 0, description: Cards this gateway cannot deal. Zero opens the set as Booster. }
+        missing_names:
+          description: The first of the missing cards by name.
+          type: array
+          maxItems: 40
+          items: { type: string }
+        replaced:
+          description: Cards no table can play as printed. A pack takes another card of the same sheet.
+          type: array
+          items: { type: string }
+        baylee: { type: boolean, description: Whether Baylee packs of this set can be dealt. }
+    DraftPackSlot:
+      type: object
+      required: [kind, min, max]
+      properties:
+        kind: { type: string, enum: [Common, Uncommon, Rare, RareOrMythic, Any, Special, Land] }
+        min: { type: integer, minimum: 0, maximum: 20, description: The fewest a pack holds. }
+        max: { type: integer, minimum: 0, maximum: 20, description: The most a pack holds. }
     DraftTable:
       type: object
       required: [room, host, view, game_id, seconds_left, round, rounds, opponent, waiting, done]
@@ -163,6 +222,36 @@ components:
         opponent: { type: [integer, 'null'], minimum: 0, maximum: 7, description: Paired chair index. }
         waiting: { type: boolean, description: Awaiting confirmation or another pairing's result. }
         done: { type: boolean, description: All rounds have ended. }
+    DraftStandings:
+      type: object
+      required: [rows]
+      properties:
+        rows:
+          description: Every chair, best first by matches won, then fewer lost, then drawn. A chair that has not played stands below every one that has. Empty until all decks are registered.
+          type: array
+          maxItems: 8
+          items: { $ref: '#/components/schemas/DraftStanding' }
+    DraftStanding:
+      type: object
+      required: [seat, place, wins, losses, draws, matches]
+      properties:
+        seat: { type: integer, minimum: 0, maximum: 7, description: Chair in DraftRoom.players. }
+        place: { type: integer, minimum: 1, maximum: 8, description: 'Equal results share a place and the next one is left out, as in 1, 2, 2, 4.' }
+        wins: { type: integer, minimum: 0, maximum: 7 }
+        losses: { type: integer, minimum: 0, maximum: 7 }
+        draws: { type: integer, minimum: 0, maximum: 7 }
+        matches:
+          description: This chair's single-game match in every round, first round first.
+          type: array
+          maxItems: 7
+          items: { $ref: '#/components/schemas/DraftMatch' }
+    DraftMatch:
+      type: object
+      required: [opponent, result, away]
+      properties:
+        opponent: { type: integer, minimum: 0, maximum: 7 }
+        result: { type: string, enum: [Open, Running, Won, Lost, Drawn, Skipped], description: Skipped is a round that went on without this match. }
+        away: { type: boolean, description: This chair lost because its player was away from the match for ten minutes. }
     DraftView:
       type: object
       required: [seat, seats, round, rounds, pick, phase, ready, pack, pool, main, basics]
@@ -171,7 +260,7 @@ components:
         seats: { $ref: '#/components/schemas/DraftSeatCount' }
         round: { type: integer, minimum: 1, maximum: 6, description: Booster number. }
         rounds: { type: integer, enum: [3, 6], description: Total boosters per chair. }
-        pick: { type: integer, minimum: 1, maximum: 15 }
+        pick: { type: integer, minimum: 1, maximum: 20 }
         phase: { type: string, enum: [Picking, Building, Complete] }
         ready:
           type: array
@@ -181,12 +270,12 @@ components:
           items: { type: boolean }
         pack:
           type: array
-          maxItems: 15
+          maxItems: 20
           description: Your current pack. Empty after your pick until the next pass.
           items: { $ref: '#/components/schemas/DraftCard' }
         pool:
           type: array
-          maxItems: 48
+          maxItems: 60
           description: Your own picks in order.
           items: { $ref: '#/components/schemas/DraftCard' }
         main:

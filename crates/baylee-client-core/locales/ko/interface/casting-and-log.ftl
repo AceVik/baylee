@@ -24,6 +24,7 @@ Attack = 공격
 Block = 방어
 TargetingFor = { $source }의 목표
 TargetingSecond = 두 번째 목표 조건
+TargetingTotal = 목표를 하나씩 고르세요. 합계에 아직 들어가는 것만 표시되며, 아무것도 고르지 않으면 끝납니다.
 TargetingExactly =
     선택: { $selected }/{ $min } • { $count ->
        *[other] 선택 가능한 목표 { $count }개
@@ -58,9 +59,7 @@ StackAlwaysPass = 항상 패스
 StackAsk = 항상 묻기
 StackAlwaysYes = 항상 예
 StackAlwaysNo = 항상 아니요
-StackResetRules = 능력 자동화 초기화
 StackNoPolicy = 이 항목에는 재사용 가능한 카드 능력이 없습니다.
-StackPolicyHint = 목표와 비용 지불은 여전히 직접 결정해야 합니다.
 StackRuleName = { $card } · 능력 { $number }
 StackTitle = 스택
 StackSpell = 주문

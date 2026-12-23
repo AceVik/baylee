@@ -1,3 +1,4 @@
+mod granted_sentences;
 mod modal_subsets;
 mod spell_grants;
 mod targeted_mana;
@@ -78,6 +79,8 @@ fn modal_activation_keeps_its_shared_cost_and_refuses_a_different_cost() {
             second_targets: None,
             cost_override: None,
             additional_cost: None,
+            escalate: false,
+            pawprints: 0,
         }]
     );
     assert_eq!(ability_shape(&ability), LineShape::Activated);
@@ -1109,6 +1112,20 @@ fn a_keyword_line_beside_the_body_refuses_the_plain_mode() {
     assert_eq!(map_modes(&modes, text), vec![None, None]);
 }
 
+/// A cleaved spell goes on after the sentence its cost changes: the mode is
+/// the sentence with the words in square brackets.
+#[test]
+fn a_cleaved_card_with_a_second_sentence_finds_the_bracketed_one() {
+    let text = "Cleave {3}{U} (You may cast this spell for its cleave cost. If \
+                you do, remove the words in square brackets.)\n\
+                Return target [Wolf or Werewolf] creature to its owner's hand.\n\
+                Draw a card.";
+    let modes = [mode(None), mode(Some(baylee_core::mana!("{3}{U}")))];
+    assert_eq!(map_modes(&modes, text), vec![Some(1), Some(0)]);
+    let plain = text.replace(['[', ']'], "");
+    assert_eq!(map_modes(&modes, &plain), vec![None, None]);
+}
+
 /// The two ways a card prints an alternative cost, and a sentence that
 /// is neither.
 #[test]
@@ -1130,6 +1147,25 @@ fn an_alternative_cost_is_found_as_a_sentence_or_as_a_keyword_line() {
         map_alternatives(&[alt(pitch_only(), AltCondition::Always)], evoke),
         vec![Some(3)],
         "the trigger names an exile too, and says nothing about a hand"
+    );
+}
+
+/// Web-slinging prints its mana, and only the reminder names the creature that
+/// is returned (Silk, Web Weaver).
+#[test]
+fn a_web_slinging_line_is_the_alternative_cost() {
+    let cost = baylee_cards_dsl::cost!("{1}{G}{W}", ReturnToHand(&Filter::CREATURE));
+    let text = "Web-slinging {1}{G}{W} (You may cast this spell for {1}{G}{W} if \
+                you also return a tapped creature you control to its owner's \
+                hand.)\n\
+                Whenever you cast a creature spell, draw a card.";
+    let of = |cost, text| map_alternatives(&[alt(cost, AltCondition::Always)], text);
+    assert_eq!(of(cost, text), vec![Some(0)]);
+    let other = text.replace("Web-slinging", "Evoke");
+    assert_eq!(
+        of(cost, &other),
+        vec![None],
+        "no other keyword hides a part"
     );
 }
 
@@ -1293,6 +1329,8 @@ fn mode(cost_override: Option<baylee_core::mana::ManaCost>) -> SpellMode {
         second_targets: None,
         cost_override,
         additional_cost: None,
+        escalate: false,
+        pawprints: 0,
     }
 }
 
@@ -1305,6 +1343,8 @@ fn decline() -> SpellMode {
         second_targets: None,
         cost_override: None,
         additional_cost: None,
+        escalate: false,
+        pawprints: 0,
     }
 }
 
@@ -1756,4 +1796,93 @@ fn add_mana_choice_for_and_player_mana_triggers_align_under_cr_605_1() {
         ),
         LineShape::Triggered
     );
+}
+
+/// "Whenever you gain or lose life": the sentence is found by either event.
+#[test]
+fn a_trigger_with_two_events_finds_its_sentence_by_either() {
+    use baylee_cards_dsl::effect::PlayerRel;
+    use baylee_cards_dsl::{Trigger, triggered};
+    static EITHER: [Trigger; 2] = [
+        Trigger::GainsLife(PlayerRel::You),
+        Trigger::LosesLife(PlayerRel::You),
+    ];
+    let ability = triggered!(Trigger::AnyOf(&EITHER), draw(1), once_per_turn = true);
+    let text = "Flying\nWhenever you gain or lose life during your turn, draw a card. This ability triggers only once each turn.";
+    assert_eq!(map(&[ability], text).lines, vec![Some(1)]);
+}
+
+/// Milling is a cost here, so the ability uses the stack (CR 605.1a) and the
+/// sentence that makes mana is still the one it prints.
+#[test]
+fn a_cost_that_mills_keeps_the_mana_ability_s_sentence() {
+    use baylee_cards_dsl::{CostDeed, activated, cost};
+    use baylee_core::mana::ManaColor;
+    const MANA: &[Effect] = &[Effect::mana(ManaColor::Colorless, 1)];
+    let ability = activated!(cost!(TapSelf, Do(CostDeed::Mill(1))), MANA);
+    let text = "{T}, Mill a card: Add {C}. (To mill a card, put the top card of your library into your graveyard.)";
+    assert_eq!(line_shape(text), LineShape::Activated);
+    assert_eq!(ability_shape(&ability), LineShape::Activated);
+    assert_eq!(map(&[ability], text).lines, vec![Some(0)]);
+}
+
+/// The symbols in what the mana may be spent on are none it makes.
+#[test]
+fn a_spending_restriction_that_names_x_hides_no_mana() {
+    use baylee_cards_dsl::effect::SpendRider;
+    use baylee_cards_dsl::{ALL_MANA_COLORS, mana_ability};
+    use baylee_core::mana::ManaColor;
+    static SPEND: Filter = Filter::Or(&[Filter::XInManaCost, Filter::CmcAtLeast(5)]);
+    const FIXED: &[Effect] = &[
+        Effect::mana(ManaColor::Green, 1).restricted(&SPEND, SpendRider::None),
+        Effect::mana(ManaColor::Blue, 1).restricted(&SPEND, SpendRider::None),
+    ];
+    const CHOICE: &[Effect] = &[
+        Effect::mana_choice_dynamic(ALL_MANA_COLORS, Amount::SourcePower)
+            .restricted(&SPEND, SpendRider::None),
+    ];
+    const GREEN: &[Effect] = &[Effect::mana(ManaColor::Green, 1)];
+    let text = "{T}: Add {G}{U}. Spend this mana only to cast spells with mana value 5 or greater or spells with {X} in their mana costs.";
+    assert_eq!(map(&[mana_ability!(FIXED)], text).lines, vec![Some(0)]);
+    let text = "{T}: Add X mana of any one color, where X is Helga's power. Spend this mana only to cast creature spells with mana value 4 or greater or creature spells with {X} in their mana costs.";
+    assert_eq!(map(&[mana_ability!(CHOICE)], text).lines, vec![Some(0)]);
+    let other =
+        "{T}: Add {R}{G}. Spend this mana only to cast spells with {X} in their mana costs.";
+    assert_eq!(map(&[mana_ability!(GREEN)], other).lines, vec![None]);
+}
+
+/// A cost told in prose may be long: the Baron's names its cards, where they are
+/// and what they are counted by. Its row in the client was empty without it.
+#[test]
+fn a_long_prose_cost_is_still_a_cost() {
+    let line = "Boast — Exile any number of black cards from your graveyard with fifteen or \
+                more black mana symbols among their mana costs: Copy those exiled cards.";
+    assert_eq!(line_shape(line), LineShape::Activated);
+}
+
+/// "Add {B}{B} or {G}{G}" is two abilities of one sentence (Cadaverous Bloom),
+/// "Add {G} or {U}" one ability with a choice.
+#[test]
+fn each_arm_of_two_symbols_finds_the_one_sentence() {
+    use baylee_cards_dsl::{Cost, CostFrom, CostTo, MoveCost, cost, mana_ability};
+    use baylee_core::mana::ManaColor;
+    const FROM_HAND: Cost = cost!(MoveCard(&MoveCost {
+        from: CostFrom::YourHand,
+        to: CostTo::Exile,
+        filter: &Filter::Any,
+    }));
+    const BLACK: &[Effect] = &[Effect::mana(ManaColor::Black, 2)];
+    const GREEN: &[Effect] = &[Effect::mana(ManaColor::Green, 2)];
+    const RED: &[Effect] = &[Effect::mana(ManaColor::Red, 2)];
+    const ONE: &[Effect] = &[Effect::mana(ManaColor::Green, 1)];
+    let paid = |effects| mana_ability!(FROM_HAND, effects);
+    let text = "Exile a card from your hand: Add {B}{B} or {G}{G}.";
+    let lines = |effects| map(&[paid(effects)], text).lines;
+    assert_eq!(
+        map(&[paid(BLACK), paid(GREEN)], text).lines,
+        vec![Some(0), Some(0)]
+    );
+    assert_eq!(lines(RED), vec![None]);
+    let choice = "{T}: Add {G} or {U}.";
+    assert_eq!(map(&[mana_ability!(ONE)], choice).lines, vec![None]);
 }

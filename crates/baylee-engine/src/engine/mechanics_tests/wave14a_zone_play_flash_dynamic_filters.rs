@@ -267,7 +267,7 @@ fn top_of_library_normal_cost_casts_creatures_x_spells_lands_and_preserves_priva
         seed: 14010,
         house_rules: HouseRules {
             starting_player: Some(0),
-            ..HouseRules::default()
+            ..crate::engine::testkit::house_rules()
         },
         modifiers: vec![],
         prints: vec![PrintInfo {

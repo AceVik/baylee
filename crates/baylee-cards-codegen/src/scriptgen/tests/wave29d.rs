@@ -274,15 +274,22 @@ fn wave29d_triggers_and_stubs() {
         elfhame.abilities[0]
     );
 
-    // Non-`YouCtrl` `TargetValidTargeting$` and across-turn `SkipPhase` stay refused.
+    // Non-`YouCtrl` `TargetValidTargeting$` stays refused; `SkipPhase` with no
+    // duration waits for that player's next such step.
     assert!(refused(
         "Name:ConfoundProbe\nManaCost:1 U\nTypes:Instant\n\
          A:SP$ Counter | TargetType$ Spell | ValidTgts$ Card | TargetValidTargeting$ Creature.inRealZoneBattlefield"
     ));
-    assert!(refused(
+    let fatigue = read(
         "Name:FatigueProbe\nManaCost:1 U\nTypes:Sorcery\n\
-         A:SP$ SkipPhase | ValidTgts$ Player | Step$ Draw"
-    ));
+         A:SP$ SkipPhase | ValidTgts$ Player | Step$ Draw",
+    );
+    assert!(
+        fatigue.abilities[0].contains(
+            "Effect::SkipNext { player: PlayerRel::Chosen, part: SkippedPart::DrawStep }"
+        ),
+        "{fatigue:?}"
+    );
 }
 
 #[test]
@@ -397,7 +404,7 @@ fn wave29d_prevention_stagger_and_statics() {
     assert!(refused(
         "Name:UnmodeledExpProbe\nManaCost:R W B\nTypes:Creature Wizard\nPT:2/2\n\
          S:Mode$ Continuous | AffectedDefined$ Self | AddPower$ X\n\
-         SVar:X:Count$YourCountersExperience"
+         SVar:X:Count$YourCountersTICKET"
     ));
 
     let nerd_rage = read(
@@ -543,9 +550,9 @@ fn wave29d_unless_costs_and_choose_number() {
          A:SP$ Counter | TargetType$ Spell | ValidTgts$ Card | UnlessCost$ PayEnergy<2>"
     ));
     assert!(refused(
-        "Name:BadUnswitchedRandomDiscard\nManaCost:1 B\nTypes:Enchantment\n\
+        "Name:BadForeignRandomDiscard\nManaCost:1 B\nTypes:Enchantment\n\
          T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Battlefield | Execute$ TrigLose\n\
-         SVar:TrigLose:DB$ LoseLife | Defined$ You | LifeAmount$ 2 | UnlessCost$ Discard<1/Random> | UnlessPayer$ You"
+         SVar:TrigLose:DB$ LoseLife | Defined$ You | LifeAmount$ 2 | UnlessCost$ Discard<1/Random> | UnlessPayer$ Opponent"
     ));
     assert!(refused(
         "Name:BadLimitMinZeroDmg\nManaCost:1 R\nTypes:Sorcery\n\

@@ -6,7 +6,7 @@
 //! `bugreport::retention` (count and weight). They stay on this machine:
 //! a record leaves it only with a report the player ticked it for, and
 //! the form reads the one in memory, never these files. In a browser
-//! there is no such folder, and nothing is kept.
+//! there is no such folder (`settings::store::folder`), and nothing is kept.
 //!
 //! **Written as the game is played, not when it ends.** The record used to
 //! reach the disk at the game's end or when the table was left, from
@@ -26,17 +26,14 @@
 //! file another running client holds its lock on is left alone.
 
 /// The folder the records live in, beside the settings.
-#[cfg(not(target_arch = "wasm32"))]
 const FOLDER: &str = "records";
 
-#[cfg(not(target_arch = "wasm32"))]
 pub mod file;
 
 /// The record of the game being played, on disk as it is played.
-#[cfg(not(target_arch = "wasm32"))]
 pub struct LiveRecord {
-    /// Its file; `None` in a process that has not opened the settings store
-    /// (a test), which writes nothing, as everything the store writes.
+    /// Its file; `None` in a page, and in a process that has not opened the
+    /// settings store (a test): both write nothing.
     path: Option<std::path::PathBuf>,
     /// The file, open for appending and locked, from the first step on.
     file: Option<std::fs::File>,
@@ -47,7 +44,6 @@ pub struct LiveRecord {
     finished: bool,
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 impl LiveRecord {
     /// The kept record `name` (`bugreport::record_file_name`), in the
     /// settings store's records folder.
@@ -90,12 +86,6 @@ impl LiveRecord {
     /// No `fsync` per step: a process that dies keeps what its `write`
     /// handed the system, and only a machine that loses power loses the
     /// last steps, which `finish` syncs.
-    #[cfg(any(
-        test,
-        feature = "embedded-host",
-        target_os = "android",
-        target_os = "ios"
-    ))]
     pub fn write(&mut self, record: &[u8]) {
         if self.finished || self.written >= record.len() || !past_header(record) {
             return;
@@ -188,7 +178,6 @@ impl LiveRecord {
 }
 
 /// Whether `record` holds a line past its header.
-#[cfg(not(target_arch = "wasm32"))]
 fn past_header(record: &[u8]) -> bool {
     record
         .iter()
@@ -197,7 +186,6 @@ fn past_header(record: &[u8]) -> bool {
 }
 
 /// Deletes the oldest records in `folder` past the bounds.
-#[cfg(not(target_arch = "wasm32"))]
 fn retain(folder: &std::path::Path) {
     for doomed in baylee_client_core::bugreport::retention(&records_in(folder)) {
         let _ = std::fs::remove_file(folder.join(doomed));
@@ -205,7 +193,6 @@ fn retain(folder: &std::path::Path) {
 }
 
 /// Every file in `folder` with its size.
-#[cfg(not(target_arch = "wasm32"))]
 fn records_in(folder: &std::path::Path) -> Vec<(String, u64)> {
     let Ok(entries) = std::fs::read_dir(folder) else {
         return Vec::new();
@@ -222,13 +209,11 @@ fn records_in(folder: &std::path::Path) -> Vec<(String, u64)> {
 
 /// The kept record `name` as the record it holds, every whole line of it;
 /// `None` for a name that is not a record's, or a file that is not there.
-#[cfg(not(target_arch = "wasm32"))]
 pub fn read_kept(name: &str) -> Option<Vec<u8>> {
     read_kept_in(crate::settings::store::folder(FOLDER)?.as_path(), name)
 }
 
 /// [`read_kept`] in `folder`.
-#[cfg(not(target_arch = "wasm32"))]
 pub fn read_kept_in(folder: &std::path::Path, name: &str) -> Option<Vec<u8>> {
     if !baylee_client_core::bugreport::is_record_file_name(name) {
         return None;
@@ -238,7 +223,6 @@ pub fn read_kept_in(folder: &std::path::Path, name: &str) -> Option<Vec<u8>> {
 }
 
 /// Repairs what a crash left of the kept records, once, at start.
-#[cfg(not(target_arch = "wasm32"))]
 pub fn recover() {
     if let Some(folder) = crate::settings::store::folder(FOLDER) {
         recover_in(&folder);
@@ -248,7 +232,6 @@ pub fn recover() {
 /// [`recover`] in `folder`: each record cut short is cut back to its whole
 /// lines, and one with nothing past its header removed. A whole file, and
 /// one another client holds the lock on, is left as it is.
-#[cfg(not(target_arch = "wasm32"))]
 pub fn recover_in(folder: &std::path::Path) {
     use baylee_client_core::bugreport::{ReadBack, gzip, is_record_file_name, read_back};
     for (name, _) in records_in(folder) {
@@ -256,16 +239,19 @@ pub fn recover_in(folder: &std::path::Path) {
             continue;
         }
         let path = folder.join(&name);
-        let Ok(mut file) = std::fs::File::open(&path) else {
-            continue;
+        // Closed, and its lock given back, before anything is done to it.
+        let bytes = {
+            let Ok(mut file) = std::fs::File::open(&path) else {
+                continue;
+            };
+            if let Err(std::fs::TryLockError::WouldBlock) = file.try_lock() {
+                continue;
+            }
+            let Ok(bytes) = self::file::read_open(&mut file) else {
+                continue;
+            };
+            bytes
         };
-        if let Err(std::fs::TryLockError::WouldBlock) = file.try_lock() {
-            continue;
-        }
-        let Ok(bytes) = self::file::read_open(&mut file) else {
-            continue;
-        };
-        drop(file);
         match read_back(&bytes) {
             ReadBack::Whole | ReadBack::TooLarge => {}
             ReadBack::Torn(lines) => crate::settings::store::write_at(&path, gzip(&lines)),
@@ -276,32 +262,7 @@ pub fn recover_in(folder: &std::path::Path) {
     }
 }
 
-/// A browser keeps no records.
-#[cfg(target_arch = "wasm32")]
-pub struct LiveRecord;
-
-#[cfg(target_arch = "wasm32")]
-// Matches the native `LiveRecord` method signatures.
-#[allow(clippy::unused_self)]
-impl LiveRecord {
-    /// Makes the stand-in for the record named `_name`, which keeps nothing.
-    pub fn new(_name: &str) -> Self {
-        Self
-    }
-
-    /// Makes the stand-in for the continuation of the record named `_name`, which keeps nothing.
-    pub fn continuing(_name: &str, _written: usize) -> Self {
-        Self
-    }
-
-    /// Drops `_record`, as a browser keeps none.
-    pub fn write(&mut self, _record: &[u8]) {}
-
-    /// Drops `_record`, as a browser keeps none.
-    pub fn finish(&mut self, _record: &[u8]) {}
-}
-
-#[cfg(all(test, not(target_arch = "wasm32")))]
+#[cfg(test)]
 mod tests {
     use super::*;
     use baylee_client_core::bugreport::{ReadBack, gzip, read_back, record_file_name};

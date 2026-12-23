@@ -160,22 +160,52 @@ pub struct QueuedTrigger {
 }
 
 impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
-    /// Whether `t` has fired already this turn and will not go on the stack:
-    /// "this ability triggers only once each turn."
+    /// Whether `t` will not go on the stack this turn any more: "this ability
+    /// triggers only once each turn" and it has fired, or "do this only once
+    /// each turn" and its controller has done it (CR 603.2h: such an ability
+    /// "triggers only if its source's controller has not yet taken the
+    /// indicated action that turn").
+    ///
+    /// The second is asked here rather than as the event is matched, which
+    /// comes to the same: only a resolution of this very ability takes the
+    /// action, and the queue is emptied before the next one resolves.
     pub(super) fn trigger_spent(&self, t: &PendingTrigger) -> bool {
-        let version = t
+        let Some(version) = t
             .source_version
-            .or_else(|| self.state.object(t.source).map(|o| o.version));
-        t.once_per_turn
-            && version.is_some_and(|version| {
-                self.state.ability_fires.contains_key(&(
-                    baylee_core::ids::DamageSourceRef {
-                        object: t.source,
-                        version,
-                    },
-                    t.fire_key(),
-                ))
-            })
+            .or_else(|| self.state.object(t.source).map(|o| o.version))
+        else {
+            return false;
+        };
+        let key = (
+            baylee_core::ids::DamageSourceRef {
+                object: t.source,
+                version,
+            },
+            t.fire_key(),
+        );
+        if t.once_per_turn
+            && (self.state.ability_fires.contains_key(&key)
+                || (self.triggers_only_once(t)
+                    && self.state.object(t.source).is_some_and(|source| {
+                        source.version == version
+                            && crate::trigger::had_its_go(source, t.fire_key())
+                    })))
+        {
+            return true;
+        }
+        // COMPAT(rules_revision 6): below it the ability triggers again,
+        // takes its targets and does nothing as it resolves.
+        self.state.rules_revision >= 6
+            && self.state.once_each_turn_taken(key, t.controller)
+            && self
+                .trigger_abilities(t)
+                .get(t.ability_index as usize)
+                .is_some_and(|ability| match ability {
+                    AbilityDef::Triggered { effects, .. } => effects
+                        .iter()
+                        .any(|effect| matches!(effect, Effect::MayDoOnceEachTurn { .. })),
+                    _ => false,
+                })
     }
 
     /// Asks the player at the front of the queue what order their triggers
@@ -498,6 +528,7 @@ fn same_event(a: &PendingTrigger, b: &PendingTrigger) -> bool {
         && a.event_object_identity == b.event_object_identity
         && a.event_ability == b.event_ability
         && a.event_subject == b.event_subject
+        && a.event_counters == b.event_counters
         && a.event_player == b.event_player
         && a.event_amount == b.event_amount
         && a.event_mana_value == b.event_mana_value

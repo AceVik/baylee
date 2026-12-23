@@ -137,12 +137,6 @@ fn an_as_enters_colour_choice_is_read_together_with_what_taps_for_it() {
         "{:?}",
         artifact.abilities
     );
-    // Vesuvan Doppelganger's colour and granted trigger are refused.
-    assert!(refused(
-        "Name:X\nTypes:Creature Shapeshifter\nPT:0/0\n\
-         K:ETBReplacement:Copy:CC:Optional\n\
-         SVar:CC:DB$ Clone | Choices$ Creature.Other | SetColor$ Blue"
-    ));
     // "As this enters, choose a color" is its controller's choice, and a
     // card handing it to somebody else is a different sentence.
     assert!(refused(
@@ -615,16 +609,6 @@ fn a_may_on_a_trigger_wraps_the_whole_clause() {
             "a `may` decided by `TriggeredCardController`",
         ),
         (
-            // Mixed mana + sacrifice on a trigger-executed `AB$` cannot be
-            // carried by a single `PlayerMayPay*Then` effect and stays refused.
-            "T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield \
-             | ValidCard$ Card.Self | OptionalDecider$ You | Execute$ TrigGain \
-             | TriggerDescription$ x.\n\
-             SVar:TrigGain:AB$ GainLife | Cost$ 1 Sac<1/Creature.YouCtrl/a creature> \
-             | LifeAmount$ 5",
-            "unclaimed parameter `GainLife.Cost`",
-        ),
-        (
             "T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield \
              | ValidCard$ Card.Self | Execute$ TrigGain | TriggerDescription$ x.\n\
              SVar:TrigGain:DB$ GainLife | LifeAmount$ 2 | OptionalDecider$ You",
@@ -714,15 +698,21 @@ fn a_may_with_a_generic_price_is_a_payment_that_buys_the_clause() {
         "{mana_and_life_text}"
     );
 
-    let script = parse(
+    let three_parts = read(
         "Name:X\nManaCost:1\nTypes:Artifact\n\
          T:Mode$ SpellCast | ValidCard$ Card.Blue | TriggerZones$ Battlefield \
          | OptionalDecider$ You | Execute$ TrigGainLife | TriggerDescription$ x.\n\
          SVar:TrigGainLife:AB$ GainLife | Cost$ 1 PayLife<1> Discard<1/Card> | Defined$ You | LifeAmount$ 1",
-    );
-    assert_eq!(
-        refusal_reason(&script, &cats(), None).as_deref(),
-        Some("unclaimed parameter `GainLife.Cost`")
+    )
+    .abilities
+    .join("\n");
+    assert!(
+        three_parts.contains(
+            "Effect::PlayerMayPayTogether(&PriceTogether { player: PlayerRel::You, \
+             cost: cost!(\"{1}\", PayLife(1), Discard(&Filter::Any)), \
+             paid: &[Effect::gain_life(1)]"
+        ),
+        "{three_parts}"
     );
 }
 
@@ -2965,8 +2955,6 @@ fn spell_cast_granted_valid_sa_and_trigger_refusals() {
          T:Mode$ SpellCast | ValidCard$ Card | ValidActivatingPlayer$ Opponent | TriggerZones$ Battlefield | ValidSA$ Spell.ManaSpent EQ0 | Execute$ D\nSVar:D:DB$ Draw | NumCards$ 1",
         "Name:BadBecomesTargetUnsupportedSource\nManaCost:2 R\nTypes:Creature\nPT:4/3\n\
          T:Mode$ BecomesTarget | ValidTarget$ Card.Self | ValidSource$ Spell.withMaxTargets 1 | TriggerZones$ Battlefield | Execute$ D\nSVar:D:DB$ Draw | NumCards$ 1",
-        "Name:BadAnyToGraveyard\nManaCost:1 G\nTypes:Creature\nPT:2/2\n\
-         T:Mode$ ChangesZone | Origin$ Any | Destination$ Graveyard | ValidCard$ Land.!token+YouOwn | TriggerZones$ Battlefield | Execute$ D\nSVar:D:DB$ GainLife | LifeAmount$ 1",
         "Name:BadGrantedSelfSpellCast\nManaCost:1 W\nTypes:Enchantment\n\
          S:Mode$ Continuous | Affected$ Creature.YouCtrl | AddTrigger$ BadT\n\
          SVar:BadT:Mode$ SpellCast | ValidCard$ Card.Self | ValidActivatingPlayer$ You | Execute$ D\nSVar:D:DB$ Draw | NumCards$ 1",
@@ -3137,9 +3125,29 @@ fn reduce_cost_check_svar_turn_history_and_refusals() {
         "Name:BadGyCtrl\nManaCost:2 R W\nTypes:Instant\nS:Mode$ ReduceCost | ValidCard$ Card.Self | Type$ Spell | Amount$ 2 | EffectZone$ All | CheckSVar$ X\nA:SP$ Draw | NumCards$ 1\nSVar:X:Count$LeftGraveyardThisTurn Card.YouCtrl",
         "Name:BadSacOpp\nManaCost:4 R\nTypes:Sorcery\nS:Mode$ ReduceCost | ValidCard$ Card.Self | Type$ Spell | Amount$ 2 | EffectZone$ All | CheckSVar$ X\nA:SP$ Draw | NumCards$ 1\nSVar:X:PlayerCountPropertyYou$SacrificedThisTurn Artifact.OppCtrl",
         "Name:BadSacSelf\nManaCost:4 R\nTypes:Sorcery\nS:Mode$ ReduceCost | ValidCard$ Card.Self | Type$ Spell | Amount$ 2 | EffectZone$ All | CheckSVar$ X\nA:SP$ Draw | NumCards$ 1\nSVar:X:PlayerCountPropertyYou$SacrificedThisTurn Permanent.Self",
-        "Name:BadContinuousArtifactSac\nManaCost:1 R\nTypes:Enchantment\nS:Mode$ Continuous | AffectedDefined$ Self | AddKeyword$ Flying | CheckSVar$ X | SVarCompare$ GE1\nSVar:X:PlayerCountPropertyYou$SacrificedThisTurn Artifact",
+        "Name:BadContinuousSacOpp\nManaCost:1 R\nTypes:Enchantment\nS:Mode$ Continuous | AffectedDefined$ Self | AddKeyword$ Flying | CheckSVar$ X | SVarCompare$ GE1\nSVar:X:PlayerCountPropertyYou$SacrificedThisTurn Artifact.OppCtrl",
         "Name:BadHandGrant\nManaCost:U\nTypes:Enchantment\nS:Mode$ Continuous | AffectedZone$ Hand | Affected$ Card.OppOwn | AddKeyword$ Flying",
     ] {
         assert!(refused(bad), "must refuse:\n{bad}");
     }
+}
+
+#[test]
+fn a_header_said_twice_is_said_once() {
+    let twice = |again: &str| {
+        format!(
+            "Name:Front\nManaCost:R\nTypes:Creature Goblin\nPT:1/1\n\
+             AlternateMode:DoubleFaced\n{again}\nALTERNATE\n\
+             Name:Back\nTypes:Creature Goblin\nPT:2/2\nK:Trample\n"
+        )
+    };
+    assert!(
+        parse(&twice("AlternateMode:DoubleFaced"))
+            .unknown_lines
+            .is_empty()
+    );
+    assert_eq!(
+        parse(&twice("AlternateMode:Split")).unknown_lines,
+        ["AlternateMode:Split"]
+    );
 }

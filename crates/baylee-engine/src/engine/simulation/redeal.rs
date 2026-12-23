@@ -592,6 +592,7 @@ fn references(object: &GameObject) -> SmallVec<[ObjectId; 4]> {
     named.extend(object.ability.as_ref().map(|ability| ability.source));
     if let Some(paid) = &object.paid {
         named.extend(paid.discarded.iter().map(|card| card.object));
+        named.extend(paid.exiled.iter().map(|card| card.object));
         named.extend(paid.source_after_cost.map(|source| source.object));
         named.extend(paid.sacrificed.map(|(id, _)| id));
         named.extend(paid.sacrificed_many.iter().map(|&(id, _, _)| id));
@@ -611,6 +612,7 @@ const fn rider_object(rider: &Rider) -> Option<ObjectId> {
         | Rider::EventSubject(source)
         | Rider::EventAbility(source)
         | Rider::CreatedBy(source)
+        | Rider::LinkedPermanent(source)
         | Rider::ReanimatedCreature {
             creature: source, ..
         }
@@ -633,6 +635,7 @@ const fn rider_object(rider: &Rider) -> Option<ObjectId> {
         | Rider::MergedInto(object)
         | Rider::PairedWith(object, _)
         | Rider::CipherEncodedOn { host: object, .. }
+        | Rider::Haunting(baylee_core::ids::DamageSourceRef { object, .. })
         | Rider::ChampionedBy { host: object, .. }
         | Rider::NinjutsuDefender(
             baylee_core::ids::Defender::Planeswalker(object)
@@ -644,6 +647,8 @@ const fn rider_object(rider: &Rider) -> Option<ObjectId> {
         | Rider::TriggerSourceVersion(_)
         | Rider::AbilitySourceVersion(_)
         | Rider::GrantedActivated
+        | Rider::CompleatedWithLife(_)
+        | Rider::Paradigm(..)
         | Rider::SourceAuraSuccessor(_)
         | Rider::SourceAttachmentVersion(_)
         | Rider::AttachmentHostLeft
@@ -662,11 +667,13 @@ const fn rider_object(rider: &Rider) -> Option<ObjectId> {
         | Rider::ClassLevel(_)
         | Rider::Suspected
         | Rider::Solved
+        | Rider::Harnessed
         | Rider::RiotHaste
         | Rider::RevealedFromOpeningHand
         | Rider::Suspend
         | Rider::Flashback
         | Rider::ExileInsteadOfGraveyard
+        | Rider::BottomInsteadOfGraveyard
         | Rider::Buyback
         | Rider::Uncounterable
         | Rider::EntryP1P1(_)
@@ -730,12 +737,15 @@ const fn rider_object(rider: &Rider) -> Option<ObjectId> {
         | Rider::TributePaid
         | Rider::RepeatedModes(_)
         | Rider::OptionalCostPaid
+        | Rider::CastUsingTeamwork
         | Rider::OncePerPermanentUsedMask { .. }
         | Rider::ControlledSubtypeOnCast(_)
         | Rider::BeheldCostPower(None, _, _)
         | Rider::EncoreAbility
         | Rider::CastOriginZone(_)
         | Rider::MayhemPaid
+        | Rider::Emerged
+        | Rider::HasDealtDamage
         | Rider::UnearthAbility
         | Rider::ChosenMode(_)
         | Rider::PlayerChosenMode(_, _)
@@ -750,6 +760,7 @@ const fn rider_object(rider: &Rider) -> Option<ObjectId> {
         | Rider::SecondChosenPlayer(_)
         | Rider::SecretChosenPlayer { .. }
         | Rider::SecretChosenNumber { .. }
-        | Rider::UsedChosenNumbers(_) => None,
+        | Rider::UsedChosenNumbers(_)
+        | Rider::CounterJustPut(..) => None,
     }
 }

@@ -35,7 +35,12 @@ card!(
                 reveal_chosen: false,
                 movement: ChooseMove::None,
                 not_chosen_movement: ChooseMove::None,
-                then: &[Effect::TapEventObject],
+                then: &[Effect::RepeatEachObject {
+                    zone: ZoneSel::Battlefield,
+                    filter: &Filter::Any,
+                    only_found: true,
+                    then: &[Effect::TapEventObject]
+                }],
                 for_unchosen: &[]
             }],
             then: &[Effect::PumpFilter {

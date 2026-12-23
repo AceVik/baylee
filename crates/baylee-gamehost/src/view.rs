@@ -845,6 +845,18 @@ fn seat_views(state: &GameState, house_answered: &[Option<HouseAnswer>]) -> Vec<
             poison: p.poison,
             energy: p.energy,
             rad: p.rad,
+            experience: p.experience,
+            named_counters: p
+                .named_counters
+                .iter()
+                .map(|(&id, &count)| baylee_view::CounterEntry {
+                    kind: counter(baylee_cards_dsl::CounterKind::Custom(id)),
+                    count,
+                })
+                .collect(),
+            ring_temptations: p.ring_temptations,
+            ring_bearer: p.ring_bearer,
+            dungeons_completed: p.dungeons_completed,
             speed: p.speed,
             hand_count: state.zones.list(ZoneLocation::Hand(p.id)).len() as u32,
             no_max_hand_size: state.no_max_hand_size(p.id),

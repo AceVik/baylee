@@ -110,7 +110,7 @@ pub(super) fn resolve_remembered(
                 SmallVec::new()
             }
         }
-        TriggerRemember::EachTarget => {
+        TriggerRemember::EachTarget | TriggerRemember::TargetsTogether => {
             if res.targets.is_empty() {
                 res.target_players
                     .iter()
@@ -185,6 +185,12 @@ pub(super) fn resolve_remembered(
             ..RememberedContext::default()
         })
         .collect(),
+        // Nothing done this way is a count too: the trigger was made, and it
+        // does its instructions for none.
+        TriggerRemember::Counting(amount) => smallvec![RememberedContext {
+            amount: Some(super::amount2(amount, state, res.controller, res)),
+            ..RememberedContext::default()
+        }],
     }
 }
 
@@ -276,6 +282,12 @@ fn sacrificed_contexts(state: &GameState, res: &Resolution) -> SmallVec<[Remembe
                 out.push(ctx);
             }
         } else if let Some((id, ver)) = paid.sacrificed {
+            // The cost noted the permanent as it was before it left, and what
+            // comes back later is the card it became.
+            // COMPAT(rules_revision 6): below it the note was kept as it is,
+            // and "return that card at the beginning of the next end step"
+            // found nothing.
+            let ver = ver.wrapping_add(u32::from(state.rules_revision >= 6));
             let mut ctx = context_from_object(state, id, Some(ver));
             if let Some(power) = state
                 .object(res.on_stack)
@@ -443,7 +455,10 @@ fn register_at_step(
             when: delayed_when,
             action: build_spec(None),
         });
-    } else if remember == TriggerRemember::TargetAndSacrificed {
+    } else if matches!(
+        remember,
+        TriggerRemember::TargetAndSacrificed | TriggerRemember::TargetsTogether
+    ) {
         let objects: Vec<DamageSourceRef> = resolve_remembered(state, res, remember)
             .into_iter()
             .filter_map(|ctx| {
@@ -496,6 +511,29 @@ fn register_at_step(
     }
 }
 
+/// The chosen name a delayed trigger is made with: one named in this
+/// resolution, else the one chosen earlier for the ability's source (Medomai's
+/// Prophecy names in chapter II and listens from chapter III on). It is fixed
+/// here because the trigger outlives its source (CR 603.7), and read from the
+/// source as it last existed if that has already left (CR 113.7a). Only a
+/// trigger that asks for the name takes the source's, so every other context
+/// hashes as it did.
+fn chosen_name(
+    state: &GameState,
+    res: &Resolution,
+    trigger: &baylee_cards_dsl::Trigger,
+) -> Option<baylee_core::ids::NameRef> {
+    if let Some((_, name)) = res.subject.named {
+        return Some(name);
+    }
+    if !crate::state::trigger_reads_chosen_name(trigger) {
+        return None;
+    }
+    state
+        .damage_source(res.source, super::source_version(state, res))
+        .and_then(crate::eval::chosen_name)
+}
+
 #[allow(clippy::too_many_arguments)] // Direct unpack of Effect::RegisterDelayedTrigger fields.
 fn register_on_trigger(
     state: &mut GameState,
@@ -507,11 +545,12 @@ fn register_on_trigger(
     after: u64,
     build_spec: &impl Fn(Option<RememberedContext>) -> DelayedAction,
 ) {
+    let resolved_name = chosen_name(state, res, trigger);
     if watch == TriggerRemember::None {
         let context = RuleContext {
             source: res.source,
             text: res.text,
-            resolved_name: res.subject.named.map(|(_, name)| name),
+            resolved_name,
             resolved_subtype: res.subject.chosen_subtype,
             reference: res.event_object,
             event_mana_value: None,
@@ -562,7 +601,7 @@ fn register_on_trigger(
         let context = RuleContext {
             source: w_obj,
             text: res.text,
-            resolved_name: res.subject.named.map(|(_, name)| name),
+            resolved_name,
             resolved_subtype: res.subject.chosen_subtype,
             reference: res.event_object,
             event_mana_value: None,

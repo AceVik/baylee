@@ -71,44 +71,79 @@ impl GameState {
         }
     }
 
-    /// The latest applicable hand-size setting, or the normal seven-card limit.
-    /// Removing the maximum is itself a timestamped setting (CR 613.11).
+    /// The maximum hand size of `player`: the normal seven, changed by every
+    /// effect about it in timestamp order (CR 402.2, 613.11). `None` is no
+    /// maximum, which a number added later does not end and a later setting
+    /// does.
     #[must_use]
     pub fn maximum_hand_size(&self, player: PlayerId) -> Option<usize> {
-        use baylee_cards_dsl::Modifier;
-        let setting = if self.effects.may_reveal_or_change_hand_size() {
-            self.effects
+        use baylee_cards_dsl::{HandSizeChange, Modifier};
+        let normal = 7i32 + i32::from(self.players[player.get() as usize].hand_modifier);
+        let mut limit = Some(normal);
+        if self.effects.may_reveal_or_change_hand_size() {
+            let mut changes: smallvec::SmallVec<[_; 4]> = self
+                .effects
                 .iter()
                 .filter_map(|fx| {
-                    let value =
-                        match fx.modifier {
-                            Modifier::NoMaxHandSize if fx.controller == player => None,
-                            Modifier::ChosenPlayerMaxHandSize(size)
-                                if fx.source.and_then(|id| self.object(id)).and_then(
-                                    crate::object::GameObject::chosen_opponent_for_rules,
-                                ) == Some(player) =>
-                            {
-                                Some(usize::from(size))
-                            }
-                            _ => return None,
-                        };
-                    Some((fx.timestamp, fx.id, value))
+                    let change = match fx.modifier {
+                        Modifier::NoMaxHandSize if fx.controller == player => {
+                            HandSizeChange::Unlimited
+                        }
+                        Modifier::ChosenPlayerMaxHandSize(size)
+                            if fx
+                                .source
+                                .and_then(|id| self.object(id))
+                                .and_then(crate::object::GameObject::chosen_opponent_for_rules)
+                                == Some(player) =>
+                        {
+                            HandSizeChange::Set(baylee_cards_dsl::PtCount::Fixed(u16::from(size)))
+                        }
+                        Modifier::MaxHandSize { who, change }
+                            if crate::casting::player_locks::affects_player(
+                                self, fx, who, player,
+                            ) =>
+                        {
+                            change
+                        }
+                        _ => return None,
+                    };
+                    Some((fx.timestamp, fx.id, fx, change))
                 })
-                .max_by_key(|(timestamp, id, _)| (*timestamp, *id))
-        } else {
-            None
-        };
-        setting.map_or_else(
-            || {
-                Some(
-                    usize::try_from(
-                        7i32 + i32::from(self.players[player.get() as usize].hand_modifier),
-                    )
-                    .unwrap_or(0),
-                )
-            },
-            |(_, _, value)| value,
-        )
+                .collect();
+            changes.sort_by_key(|(timestamp, id, ..)| (*timestamp, *id));
+            for (_, _, fx, change) in changes {
+                limit = match change {
+                    HandSizeChange::Unlimited => None,
+                    HandSizeChange::Set(count) => Some(self.hand_size_count(fx, count)),
+                    HandSizeChange::Plus(n) => limit.map(|now| now + i32::from(n)),
+                    HandSizeChange::Minus(n) => limit.map(|now| now - i32::from(n)),
+                };
+            }
+        }
+        limit.map(|limit| usize::try_from(limit).unwrap_or(0))
+    }
+
+    /// The number a hand size is set to, counted for the effect's source and
+    /// controller.
+    fn hand_size_count(
+        &self,
+        fx: &crate::effects::ContinuousEffect,
+        count: baylee_cards_dsl::PtCount,
+    ) -> i32 {
+        if let baylee_cards_dsl::PtCount::Fixed(n) = count {
+            return i32::from(n);
+        }
+        fx.source
+            .and_then(|source| self.object(source))
+            .map_or(0, |source| {
+                i32::from(crate::layers::counts::live_pt_count(
+                    self,
+                    source,
+                    fx.controller,
+                    count,
+                ))
+                .max(0)
+            })
     }
 
     /// Whether the currently applicable setting removes this player's limit.
@@ -432,7 +467,8 @@ impl GameState {
         if amount == 0 {
             return;
         }
-        self.change_life(player, -i32::try_from(amount).unwrap_or(i32::MAX), cause);
+        let loss = self.life_lost_instead(player, i32::try_from(amount).unwrap_or(i32::MAX));
+        self.change_life_by_exactly(player, -loss, cause);
         self.record_player_damage_result(source, None, player, amount, is_combat);
     }
 

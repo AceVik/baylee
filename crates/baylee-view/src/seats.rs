@@ -1,3 +1,4 @@
+use crate::counters::CounterEntry;
 use crate::objects::CardIdentity;
 use baylee_core::ids::{ObjectId, PlayerId};
 use serde::{Deserialize, Serialize};
@@ -16,6 +17,12 @@ pub(crate) fn is_legacy_omitted_field(key: &str) -> bool {
                 | "does_not_untap"
                 | "colorless_first"
                 | "active_partner"
+                | "experience"
+                | "named_counters"
+                | "ring_temptations"
+                | "ring_bearer"
+                | "dungeons_completed"
+                | "marks"
         )
 }
 
@@ -30,49 +37,24 @@ pub(crate) fn with_legacy_mana<T>(read: impl FnOnce() -> T) -> T {
     read()
 }
 
-#[allow(clippy::trivially_copy_pass_by_ref, clippy::ref_option)] // serde supplies a reference
-pub(crate) fn omit_partner(value: &Option<PlayerId>) -> bool {
+/// Whether a value the frozen version-113 layout does not have is left out:
+/// always there, and otherwise like any default (`wire::left_out`).
+#[allow(clippy::trivially_copy_pass_by_ref, clippy::ref_option)] // serde's hook hands a reference
+pub(crate) fn omit_legacy<T: Default + PartialEq>(value: &T) -> bool {
     LEGACY_MANA.get() || baylee_core::wire::left_out(value)
 }
 
-pub(crate) fn read_partner<'de, D: serde::Deserializer<'de>>(
-    reader: D,
-) -> Result<Option<PlayerId>, D::Error> {
-    if LEGACY_MANA.get() {
-        Ok(None)
-    } else {
-        Option::deserialize(reader)
-    }
-}
-
-fn omit_carried_mana(value: &[u32; 6]) -> bool {
-    LEGACY_MANA.get() || baylee_core::wire::left_out(value)
-}
-
-fn read_carried_mana<'de, D: serde::Deserializer<'de>>(reader: D) -> Result<[u32; 6], D::Error> {
-    if LEGACY_MANA.get() {
-        Ok([0; 6])
-    } else {
-        <[u32; 6]>::deserialize(reader)
-    }
-}
-
-/// A flag the frozen version-113 layout does not have: never written there,
-/// and otherwise left out like any default (`wire::left_out`).
-#[allow(clippy::trivially_copy_pass_by_ref)] // serde's `skip_serializing_if` hands a reference
-pub(crate) fn omit_legacy_flag(value: &bool) -> bool {
-    LEGACY_MANA.get() || baylee_core::wire::left_out(value)
-}
-
-/// Reads a flag the frozen version-113 layout does not have as `false`
+/// Reads a value the frozen version-113 layout does not have: its default
 /// there, without consuming a byte.
-pub(crate) fn read_legacy_flag<'de, D: serde::Deserializer<'de>>(
-    reader: D,
-) -> Result<bool, D::Error> {
+pub(crate) fn read_legacy<'de, D, T>(reader: D) -> Result<T, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Default + Deserialize<'de>,
+{
     if LEGACY_MANA.get() {
-        Ok(false)
+        Ok(T::default())
     } else {
-        bool::deserialize(reader)
+        T::deserialize(reader)
     }
 }
 
@@ -123,8 +105,8 @@ pub struct ManaPoolView {
     /// included in the color counts above (`CR 500.5`).
     #[serde(
         default,
-        skip_serializing_if = "omit_carried_mana",
-        deserialize_with = "read_carried_mana"
+        skip_serializing_if = "omit_legacy",
+        deserialize_with = "read_legacy"
     )]
     pub until_end_of_turn: [u32; 6],
     /// Mana floating per color (`ManaColor::index`) that stays until end of
@@ -132,8 +114,8 @@ pub struct ManaPoolView {
     /// already included in the color counts above (`CR 500.5`).
     #[serde(
         default,
-        skip_serializing_if = "omit_carried_mana",
-        deserialize_with = "read_carried_mana"
+        skip_serializing_if = "omit_legacy",
+        deserialize_with = "read_legacy"
     )]
     pub until_end_of_combat: [u32; 6],
     /// The engine spends this pool's colorless mana on a generic cost before
@@ -148,8 +130,8 @@ pub struct ManaPoolView {
     /// table plays by.
     #[serde(
         default,
-        skip_serializing_if = "omit_legacy_flag",
-        deserialize_with = "read_legacy_flag"
+        skip_serializing_if = "omit_legacy",
+        deserialize_with = "read_legacy"
     )]
     pub colorless_first: bool,
 }
@@ -237,6 +219,47 @@ pub struct SeatView {
     /// Radiation counters.
     #[serde(default)]
     pub rad: u16,
+    /// Experience counters.
+    #[serde(
+        default,
+        skip_serializing_if = "omit_legacy",
+        deserialize_with = "read_legacy"
+    )]
+    pub experience: u16,
+    /// Counters of the kinds cards name themselves, contract counters say.
+    #[serde(
+        default,
+        skip_serializing_if = "omit_legacy",
+        deserialize_with = "read_legacy"
+    )]
+    pub named_counters: Vec<CounterEntry>,
+    /// How often the Ring has tempted this player this game (CR 701.54c).
+    /// Which of the Ring's four abilities are in force is
+    /// [`Self::ring_level`]; the count itself goes on past four.
+    #[serde(
+        default,
+        skip_serializing_if = "omit_legacy",
+        deserialize_with = "read_legacy"
+    )]
+    pub ring_temptations: u8,
+    /// The creature this player chose as their Ring-bearer (CR 701.54a),
+    /// `None` while they have none. A designation every player sees and no
+    /// characteristic of the permanent, so it stands here and not on the
+    /// object.
+    #[serde(
+        default,
+        skip_serializing_if = "omit_legacy",
+        deserialize_with = "read_legacy"
+    )]
+    pub ring_bearer: Option<ObjectId>,
+    /// How many dungeons this player has completed this game (CR 309.7). The
+    /// dungeon they are in stands in the command zone and names its room.
+    #[serde(
+        default,
+        skip_serializing_if = "omit_legacy",
+        deserialize_with = "read_legacy"
+    )]
+    pub dungeons_completed: u8,
     /// Cards in hand. Contents are only in [`PlayerView::hand`], and only for
     /// the viewing seat.
     ///
@@ -288,6 +311,13 @@ pub struct SeatView {
 }
 
 impl SeatView {
+    /// How many of the Ring's abilities are in force for this player: none
+    /// before it tempts them, then the first one to all four (CR 701.54c).
+    #[must_use]
+    pub const fn ring_level(&self) -> u8 {
+        baylee_core::ring::level(self.ring_temptations)
+    }
+
     /// Whether the seat has lost the game.
     #[must_use]
     pub const fn has_lost(&self) -> bool {

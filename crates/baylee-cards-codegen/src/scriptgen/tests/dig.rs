@@ -89,6 +89,43 @@ fn a_dig_after_a_targeted_line_still_digs_in_your_library() {
     assert!(line.contains("targets = Some(TargetReq::one(TargetSpec::AnyTarget))"));
 }
 
+/// Astor, Bearer of Blades and Forging the Anchor: the script says `Reveal$`
+/// of the cards that are picked, and the card says "look at".
+#[test]
+fn a_look_shows_only_what_is_picked_whatever_the_script_says() {
+    let one = |oracle: &str| {
+        ability(&format!(
+            "Name:Look for a creature\nManaCost:1 W\nTypes:Sorcery\n\
+             A:SP$ Dig | DigNum$ 7 | ChangeNum$ 1 | Optional$ True | ChangeValid$ Creature | RestRandomOrder$ True | Reveal$ True\n\
+             Oracle:{oracle}"
+        ))
+    };
+    let any = |oracle: &str| {
+        ability(&format!(
+            "Name:Look for artifacts\nManaCost:2 U\nTypes:Sorcery\n\
+             A:SP$ Dig | DigNum$ 5 | Reveal$ True | ChangeValid$ Artifact | ChangeNum$ Any | DestinationZone$ Hand | DestinationZone2$ Library | RestRandomOrder$ True\n\
+             Oracle:{oracle}"
+        ))
+    };
+    let looks = "Look at the top cards of your library. You may reveal a card from among them.";
+    assert!(one(looks).contains("Effect::LookAtTopFind { found: Find::HAND, count: 7,"));
+    assert!(any(looks).contains("reveal_all: false, reveal_chosen: true"));
+    // Where the card reveals them, everyone sees them: as an instruction, of
+    // another player, and beside a reminder that looks.
+    for reveals in [
+        "Reveal the top cards of your library.",
+        "Target player reveals the top cards of their library.",
+        "Look at the top card of your library. Reveal the top cards of your library.",
+        "Reveal the top cards of your library. Scry 1. (Look at the top card of your library.)",
+        "Reveal cards from the top of your library. (To scry 1, look at the top card of your library.)",
+    ] {
+        assert!(
+            any(reveals).contains("reveal_all: true, reveal_chosen: false"),
+            "{reveals}"
+        );
+    }
+}
+
 #[test]
 fn a_look_may_take_one_matching_card() {
     let line = ability(
@@ -252,10 +289,6 @@ const REFUSED_DIG_SHAPES: &[(&str, &str)] = &[
     (
         "DigNum$ 3 | ChangeNum$ All | ChangeValid$ Land | DestinationZone$ Exile",
         "a `Dig` that exiles some of the cards",
-    ),
-    (
-        "DigNum$ 3 | DestinationZone$ Exile",
-        "a `Dig` that exiles the cards it picks",
     ),
     (
         "DigNum$ 2 | ChangeNum$ 1 | DestinationZone$ Graveyard",
@@ -563,12 +596,9 @@ fn wave19b_dig_peek_rest_any_and_face_down_exile() {
         "{scout_pw}"
     );
 
-    // Refusals: face-down exile on spell / opponent / without matching static / with look-at Oracle,
+    // Refusals: face-down exile whose Oracle lets somebody look and whose script does not,
     // multi-card `TopOfLibrary`, undefined `DigNum$ X`.
     for bad in [
-        "Name:BadSpellFaceDown\nManaCost:U\nTypes:Sorcery\nA:SP$ Dig | Defined$ You | DigNum$ 2 | ChangeNum$ All | DestinationZone$ Exile | ExileFaceDown$ True | NoReveal$ True",
-        "Name:BadOppFaceDown\nManaCost:2 B\nTypes:Artifact\nA:AB$ Dig | Cost$ T | ValidTgts$ Opponent | DigNum$ 2 | ChangeNum$ All | DestinationZone$ Exile | ExileFaceDown$ True",
-        "Name:BadLookFaceDown\nManaCost:2\nTypes:Artifact\nA:AB$ Dig | Cost$ T | Defined$ You | DigNum$ 1 | ChangeNum$ All | DestinationZone$ Exile | ExileFaceDown$ True | WithMayLook$ True",
         "Name:BadOracleLookFaceDown\nManaCost:2\nTypes:Artifact\nA:AB$ Dig | Cost$ T | Defined$ You | DigNum$ 1 | ChangeNum$ All | DestinationZone$ Exile | ExileFaceDown$ True\nOracle:Look at the top card of your library, then exile it face down.",
         "Name:BadMultiTop\nManaCost:1 W\nTypes:Sorcery\nA:SP$ Dig | DigNum$ 4 | ChangeNum$ Any | ChangeValid$ Soldier | DestinationZone$ Library | LibraryPosition$ 0",
         "Name:BadUndefX\nManaCost:1 G\nTypes:Sorcery\nA:SP$ Dig | DigNum$ X | Reveal$ True | ChangeValid$ Creature | DestinationZone2$ Graveyard | Optional$ True",
@@ -1193,9 +1223,9 @@ fn wave23a_refusal_edge_cases() {
         // Planechase / non-Paper `DigZone$ PlanarDeck`.
         "Name:BadPlanarDig\nManaCost:2 U\nTypes:Sorcery\n\
          A:SP$ DigUntil | DigZone$ PlanarDeck | Valid$ Plane | FoundDestination$ Command",
-        // Unmodelled `MinTotalCMC$`, `Attacking$`, `AttachedTo$`.
+        // `MinTotalCMC$` anywhere but in exile, unmodelled `Attacking$`, `AttachedTo$`.
         "Name:BadMinCmc\nManaCost:4 R\nTypes:Sorcery\n\
-         A:SP$ DigUntil | Valid$ Card | MinTotalCMC$ 5 | FoundDestination$ Exile | RevealedDestination$ Exile",
+         A:SP$ DigUntil | Valid$ Card | MinTotalCMC$ 5 | FoundDestination$ Hand | RevealedDestination$ Exile",
         "Name:BadAttackingDig\nManaCost:4 R\nTypes:Sorcery\n\
          A:SP$ DigUntil | Valid$ Creature | FoundDestination$ Battlefield | Attacking$ True | RevealedDestination$ Library | RevealedLibraryPosition$ -1",
         "Name:BadAttachedDig\nManaCost:3 W\nTypes:Sorcery\n\
@@ -1720,7 +1750,9 @@ SVar:IsForest:Remembered$Valid Forest",
     );
     assert!(
         woods_proxy.abilities[0].contains("Condition::RememberedMatches(")
-            && woods_proxy.abilities[0].contains("Effect::RemoveFromCombat")
+            && !woods_proxy.abilities[0].contains("Effect::RevealTop {")
+            && woods_proxy.abilities[0]
+                .contains("Effect::RemoveEventObjectFromCombat { unblock: false }")
             && woods_proxy.abilities[0].contains("ChooseMove::BottomOfLibrary"),
         "{:?}",
         woods_proxy.abilities

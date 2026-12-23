@@ -67,6 +67,7 @@ central-postgres = { git = "https://github.com/AceVik/baylee-central.git", rev =
 baylee-core = { path = "crates/baylee-core" }
 baylee-cardtext = { path = "crates/baylee-cardtext" }
 baylee-deckio = { path = "crates/baylee-deckio" }
+baylee-draft = { path = "crates/baylee-draft" }
 baylee-protocol = { path = "crates/baylee-protocol" }
 baylee-view = { path = "crates/baylee-view" }
 baylee-client-core = { path = "crates/baylee-client-core" }
@@ -75,6 +76,7 @@ baylee-client-table = { path = "crates/baylee-client-table" }
 baylee-client-kit = { path = "crates/baylee-client-kit" }
 baylee-engine = { path = "crates/baylee-engine" }
 baylee-cards-dsl = { path = "crates/baylee-cards-dsl" }
+baylee-cards-dsl-derive = { path = "crates/baylee-cards-dsl-derive" }
 baylee-cards = { path = "crates/cards" }
 baylee-cards-base = { path = "crates/cards/base" }
 baylee-cards-pool = { path = "crates/cards/pool" }
@@ -108,6 +110,7 @@ baylee-update = { path = "crates/baylee-update" }
 baylee-seat = { path = "crates/baylee-seat" }
 baylee-seathost = { path = "crates/baylee-seathost" }
 baylee-seal = { path = "crates/baylee-seal" }
+baylee-metered = { path = "crates/baylee-metered" }
 # Without `play` by default: its one dependent, xtask, reads only the card rule.
 baylee-train = { path = "crates/baylee-train", default-features = false }
 
@@ -147,6 +150,7 @@ heck = "0.5"
 # through the derive macros.
 syn = { version = "3", features = ["full", "visit"] }
 proc-macro2 = { version = "1", features = ["span-locations"] }
+quote = "1"
 # Native maintenance/asset tools, independent of the renderer.
 regex = "1"
 icu_casemap = "=2.4.0"
@@ -208,6 +212,7 @@ half = "2.7"
 # the one bevy already resolves for wasm, so this adds no second copy.
 web-sys = "0.3"
 wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
 sha2 = "0.11"
 # The feedback service's TOTP second factor (RFC 6238 uses HMAC-SHA-1).
 sha1 = "0.11"
@@ -237,10 +242,16 @@ time = { version = "0.3", features = ["serde"] }
 # Scryfall ships its bulk data gzipped; the ingest streams it rather than
 # holding 400 MB of JSON in memory.
 flate2 = "1"
+# A `Retry-After` may be a date (RFC 9110); already in the tree through hyper.
+httpdate = "1"
 # The recorded soundtrack (`client-core::music::recorded`): pure-Rust Opus,
 # RFC 8251 conformant, no FFI and no unsafe (MIT OR Apache-2.0). The Ogg pages
 # around it are read by our own bounded reader; nothing else decodes audio.
 opus-decoder = "=0.1.1"
+# The system's "choose a file" dialog (`baylee-client`'s `filepick`; PM,
+# 22.12.2026), MIT. On Linux through the desktop portal: libdbus is opened at
+# run time and GTK is never linked.
+rfd = { version = "0.18", default-features = false, features = ["file-handle-inner", "xdg-portal"] }
 # ONNX Runtime for the trained AI's own player (`baylee-train`, feature
 # `onnx`, trainer-only). Pinned exactly: 2.0 is still a release candidate.
 # Nothing builds it by default, so CI never downloads the runtime.
@@ -625,6 +636,40 @@ opt-level = 1
 opt-level = 1
 
 [profile.gate.package.baylee-train]
+opt-level = 1
+
+# The crates beside them that a slow test lives in (23.12.2026): the tower's
+# catalog and ladder, the views and frames a record is written and compared
+# with, the card lookup and the Mana-AI's net. The tower's ladder test went from
+# 338 to 49 CPU seconds on the MacBook, the net's two fuzz tests from 104 to 11.
+# Debug assertions and overflow checks stay on.
+[profile.gate.package.baylee-tower]
+opt-level = 1
+
+[profile.gate.package.baylee-tower-content]
+opt-level = 1
+
+[profile.gate.package.baylee-view]
+opt-level = 1
+
+[profile.gate.package.baylee-protocol]
+opt-level = 1
+
+[profile.gate.package.baylee-record]
+opt-level = 1
+
+[profile.gate.package.baylee-mana-net]
+opt-level = 1
+
+[profile.gate.package.baylee-cards]
+opt-level = 1
+
+[profile.gate.package.baylee-engine-server]
+opt-level = 1
+
+# Every third-party crate: serialising, hashing and password derivation run
+# in them unoptimised otherwise. They are compiled once per lock file.
+[profile.gate.package."*"]
 opt-level = 1
 
 # The engine hashes its state on every step, and unoptimised xxh3 was the top

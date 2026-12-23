@@ -21,6 +21,7 @@ use super::{Tx, counter_kind};
 pub(super) fn static_amount_atom(head: &str) -> Option<&'static str> {
     Some(match head.trim() {
         "PlayerCountOpponents$HighestCardsInHand" => "Amount::HighestOpponentHandSize",
+        "PlayerCountPlayers$HighestLifeTotal" => "Amount::LifeTotal(PlayerRel::MostLifeOrTied)",
         "Count$DifferentCounterKinds_Card.Self" | "Count$DifferentCounterKinds_Self" => {
             "Amount::DistinctCounterKindsOnSource"
         }
@@ -186,7 +187,8 @@ fn extract_uniform_other(valid: &str) -> Option<(String, bool)> {
 }
 
 fn has_unmodelled_turn_atom(valid: &str) -> bool {
-    valid.contains(['$', '/', ';'])
+    valid.contains(['$', '/'])
+        || super::lane_static::semicolon_outside_a_name(valid)
         || valid.split(',').any(|alt| {
             let (base, atoms) = split_valid_alt(alt);
             base.is_empty()

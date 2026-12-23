@@ -87,6 +87,7 @@ fn collect_granted_state_triggers(
             continue;
         }
         triggers.push(PendingTrigger {
+            event_counters: None,
             text,
             source_version: Some(obj.version),
             related_objects: None,
@@ -172,6 +173,7 @@ fn collect_printed_state_triggers(
             continue;
         }
         triggers.push(PendingTrigger {
+            event_counters: None,
             text: TextChangeMap::IDENTITY,
             source_version: Some(obj.version),
             related_objects: None,
@@ -348,6 +350,7 @@ pub(super) fn cast_copy_triggers(
         .chain(std::iter::repeat_n(1_u32, conspire_copies))
         {
             collected.push(PendingTrigger {
+                event_counters: None,
                 text: TextChangeMap::IDENTITY,
                 source_version: Some(spell.version),
                 related_objects: None,
@@ -380,6 +383,7 @@ pub(super) fn cast_copy_triggers(
         }
         let mut push_keyword_trigger = |effects: &'static [baylee_cards_dsl::Effect]| {
             collected.push(PendingTrigger {
+                event_counters: None,
                 text: TextChangeMap::IDENTITY,
                 source_version: Some(spell.version),
                 related_objects: None,
@@ -502,6 +506,17 @@ pub(super) fn watch_triggers(
             }
             continue;
         }
+        if let crate::state::DelayedWhen::PlayerLoses { player, after, .. } = watch.when {
+            let lost = events.iter().any(|entry| {
+                entry.seq > after
+                    && matches!(entry.event, GameEvent::PlayerLost { player: who, .. } if who == player)
+            });
+            triggers.extend(
+                lost.then(|| observers::about_a_lost_board(state, watch))
+                    .flatten(),
+            );
+            continue;
+        }
         if let crate::state::DelayedWhen::OnEvent { .. } = watch.when {
             recurring::collect_general(state, events, watch, triggers);
             continue;
@@ -529,6 +544,7 @@ pub(super) fn watch_triggers(
                 });
             if fired {
                 triggers.push(PendingTrigger {
+                    event_counters: None,
                     text: TextChangeMap::IDENTITY,
                     source_version: Some(source.version),
                     event_ability: None,
@@ -647,6 +663,7 @@ pub(super) fn watch_triggers(
             ),
         };
         triggers.push(PendingTrigger {
+            event_counters: None,
             text,
             source_version: Some(source_version),
             event_ability: None,
@@ -699,6 +716,7 @@ fn synthetic_watch_trigger(
         return None;
     };
     Some(PendingTrigger {
+        event_counters: None,
         text,
         source_version: Some(source_version),
         event_ability: None,
@@ -772,6 +790,7 @@ pub(super) fn damage_watch_triggers(
                     };
                     if eval::matches(by, state, dealer, watch.controller, base.source) {
                         triggers.push(PendingTrigger {
+                            event_counters: None,
                             event_amount: Some(amount),
                             event_object: Some(damager),
                             ..base.clone()
@@ -811,6 +830,7 @@ pub(super) fn damage_watch_triggers(
                 }
                 for damaged_player in damaged_players {
                     triggers.push(PendingTrigger {
+                        event_counters: None,
                         event_player: Some(damaged_player),
                         ..base.clone()
                     });
@@ -850,6 +870,7 @@ pub(super) fn attack_watch_triggers(
                     });
                 if attacked {
                     triggers.push(PendingTrigger {
+                        event_counters: None,
                         event_player: Some(watch.controller),
                         ..base
                     });
@@ -871,6 +892,7 @@ pub(super) fn attack_watch_triggers(
                     };
                     if attacks_you_or_yours {
                         triggers.push(PendingTrigger {
+                            event_counters: None,
                             event_object_identity: state.event_object_identity(object, entry.seq),
                             event_object: Some(object),
                             implicit_target: Some(object),
@@ -905,6 +927,7 @@ pub(super) fn attack_watch_triggers(
                         })
                     {
                         triggers.push(PendingTrigger {
+                            event_counters: None,
                             event_player: Some(player),
                             event_object: Some(tapped),
                             event_mana: produced_mana(&entry.event, events),
@@ -925,6 +948,7 @@ pub(super) fn attack_watch_triggers(
                     if matches!(entry.event, GameEvent::AttackerUnblocked { object } if object == card)
                     {
                         triggers.push(PendingTrigger {
+                            event_counters: None,
                             event_object_identity: state.event_object_identity(card, entry.seq),
                             event_object: Some(card),
                             ..base.clone()
@@ -975,6 +999,41 @@ pub(super) fn first_mana_of_a_tap(
             GameEvent::ManaProduced {
                 source: Some(made), ..
             } if made == object => Some(false),
+            _ => None,
+        })
+        .unwrap_or(false)
+}
+
+/// Whether `event` is the first mana of this type the tap of `object`
+/// produced: [`first_mana_of_a_tap`] that looks past the tap's other mana.
+pub(super) fn first_of_this_mana(
+    event: &GameEvent,
+    batch: &[crate::event::JournalEntry],
+    object: ObjectId,
+    mana: baylee_core::mana::ManaColor,
+) -> bool {
+    let Some(at) = event_groups::index_of_event(event, batch) else {
+        return false;
+    };
+    batch[..at]
+        .iter()
+        .rev()
+        .find_map(|entry| match entry.event {
+            GameEvent::AbilityActivated {
+                source,
+                tap_cost,
+                mana_ability,
+                ..
+            } if source.object == object => Some(tap_cost && mana_ability),
+            GameEvent::ObjectTapped {
+                object: tapped,
+                cause: crate::event::Cause::Cost,
+            } if tapped == object => Some(true),
+            GameEvent::ManaProduced {
+                source: Some(made),
+                color,
+                ..
+            } if made == object && color == mana => Some(false),
             _ => None,
         })
         .unwrap_or(false)
@@ -1125,6 +1184,7 @@ pub(super) fn monarch_triggers(
         return;
     };
     let inherent = |effects, event_object| PendingTrigger {
+        event_counters: None,
         text: TextChangeMap::IDENTITY,
         source_version: None,
         related_objects: None,
@@ -1193,6 +1253,7 @@ pub(super) fn initiative_triggers(
     triggers: &mut Vec<PendingTrigger>,
 ) {
     let inherent = |controller, effects, event_player| PendingTrigger {
+        event_counters: None,
         text: TextChangeMap::IDENTITY,
         source_version: None,
         related_objects: None,
@@ -1302,6 +1363,7 @@ pub(super) fn ring_triggers(
     let inherent = |controller: PlayerId,
                     effects: &'static [baylee_cards_dsl::Effect],
                     event_object| PendingTrigger {
+        event_counters: None,
         text: TextChangeMap::IDENTITY,
         source_version: None,
         related_objects: None,
@@ -1463,6 +1525,7 @@ pub(super) fn cipher_triggers(
             }
             for _ in 0..mult {
                 triggers.push(PendingTrigger {
+                    event_counters: None,
                     text: TextChangeMap::IDENTITY,
                     source_version: Some(dealer.version),
                     related_objects: None,

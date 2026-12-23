@@ -7,6 +7,7 @@ mod installers;
 mod package;
 mod perf;
 mod pgo;
+mod platform;
 mod prints;
 mod recording;
 mod release;
@@ -32,6 +33,8 @@ struct Cli {
 enum Command {
     /// Compare the European Highlander council's current bans with this checkout.
     Highlander,
+    /// Count and list where the client differs between desktop, browser and phone.
+    Platform(platform::Args),
     /// Resolve exact-edition German print IDs for the frozen Tower palette.
     Prints(prints::Args),
     /// Capture and inspect dev-control recordings (GIF, WebP, contact sheets).
@@ -82,7 +85,7 @@ enum Command {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
-    /// Build original scene assets and the pinned orchestra sample bank.
+    /// Build original scene assets.
     #[command(disable_help_flag = true)]
     Art {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
@@ -146,6 +149,7 @@ fn main() -> anyhow::Result<()> {
         Command::Web { args } => web::run(root, &args),
         Command::Forge { args } => forge::run(root, &args),
         Command::Prints(args) => prints::run(&args),
+        Command::Platform(args) => platform::run(root, &args),
         Command::Art { args } => art::run(root, &args),
         Command::Hooks { args } => hooks::run(root, &args),
         Command::Perf { args } => perf::run(root, &args),

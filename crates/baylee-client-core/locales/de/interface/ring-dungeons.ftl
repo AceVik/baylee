@@ -1,0 +1,15 @@
+LogRingYou = Der Ring führt { $you_object } in Versuchung; Ringträger: { $bearer }
+LogRing = Der Ring führt { $player } in Versuchung; Ringträger: { $bearer }
+LogRingNoBearerYou = Der Ring führt { $you_object } in Versuchung
+LogRingNoBearer = Der Ring führt { $player } in Versuchung
+RingTitle = Der Ring · Stufe { $level } von 4
+RingPlate = der Ring, Stufe { $level }
+RingBearerNamed = Ringträger: { $name }
+RingNoBearer = kein Ringträger
+RingBearerLevel = Ringträger · Stufe { $level }
+ChooseRingBearer = Wähle deinen Ringträger
+DungeonHere = (hier)
+DungeonCompleted = Abgeschlossen: { $count }
+DungeonsCompleted = Gewölbe abgeschlossen: { $count }
+DungeonOffered = { $dungeon } · { $count } Räume
+DungeonEnter = { $place } betreten

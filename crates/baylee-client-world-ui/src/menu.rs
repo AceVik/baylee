@@ -57,7 +57,6 @@ impl Switch {
 pub(crate) enum Level {
     Master,
     Score,
-    Effects,
     Trim(Channel),
     Dialogue,
     Bloom,
@@ -71,7 +70,6 @@ impl Level {
             Self::Master => s.audio.master(),
             Self::Score if s.music.muted() => 0.,
             Self::Score => s.music.volume(),
-            Self::Effects => s.audio.effects(),
             Self::Trim(c) => s.audio.channel(c),
             Self::Dialogue => return s.adventure.dialogue.min(100),
             Self::Bloom => return s.adventure.bloom.min(100),
@@ -88,7 +86,6 @@ impl Level {
                 s.music.set_volume(level);
                 s.music.set_muted(false);
             }
-            Self::Effects => s.audio.set_effects(level),
             Self::Trim(c) => s.audio.set_channel(c, level),
             Self::Dialogue => s.adventure.dialogue = v,
             Self::Bloom => s.adventure.bloom = v,
@@ -253,7 +250,6 @@ impl Canvas<'_, '_, '_> {
                 Level::Trim(Channel::Atmosphere),
             ),
             ("dialogue", Phrase::WorldVoice, Level::Dialogue),
-            ("effects", Phrase::WorldEffects, Level::Effects),
             (
                 "interface",
                 Phrase::RowInterfaceLevel,
@@ -388,7 +384,7 @@ mod tests {
             (Level::Score, 31),
             (Level::Dialogue, 87),
             (Level::Trim(Channel::Atmosphere), 42),
-            (Level::Effects, 0),
+            (Level::Trim(Channel::Battlefield), 0),
         ] {
             level.set(&mut settings, value);
         }
@@ -399,7 +395,7 @@ mod tests {
         assert_eq!(Level::Score.value(&settings), 31);
         assert_eq!(Level::Dialogue.value(&settings), 87);
         assert_eq!(Level::Trim(Channel::Atmosphere).value(&settings), 42);
-        assert_eq!(Level::Effects.value(&settings), 0);
+        assert_eq!(Level::Trim(Channel::Battlefield).value(&settings), 0);
     }
 
     #[test]

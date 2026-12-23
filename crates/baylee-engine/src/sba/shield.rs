@@ -83,7 +83,11 @@ pub(crate) fn answer_shield_choice(state: &mut GameState, shield: bool) {
     }
     if shield {
         crate::replacement::remove_counters(state, reference.object, CounterKind::Shield, 1);
+    } else if state.rules_revision >= 6 {
+        // Everything else was offered before the counter and declined.
+        super::destroy_without_damage_clearing(state, reference.object, true, None, false);
     } else {
+        // COMPAT(rules_revision 6): below it those were offered once more.
         super::destroy_with(state, reference.object, true, None, false);
     }
 }

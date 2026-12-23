@@ -58,6 +58,7 @@ pub const fn acts_elsewhere(effect: &Effect) -> bool {
         effect,
         Effect::CreateDelayedObserver { .. }
             | Effect::ReflexiveTrigger { .. }
+            | Effect::ReflexiveAbility { .. }
             | Effect::RegisterDelayedTrigger { .. }
             | Effect::DestroyAllThenForEachDestroyed { .. }
             | Effect::ForEachCreatureDamagedBySourceThatDiedThisTurn { .. }
@@ -107,6 +108,19 @@ const fn counter_benefit(kind: CounterKind) -> Option<i32> {
     }
 }
 
+/// Whether `filter` asks who the targeted player is ("each creature target
+/// player controls"): only the resolution, and whoever weighs its target,
+/// knows.
+#[must_use]
+pub fn asks_the_targeted_player(filter: &Filter) -> bool {
+    match filter {
+        Filter::ControlledBy(PlayerRel::Chosen) | Filter::OwnedBy(PlayerRel::Chosen) => true,
+        Filter::And(parts) | Filter::Or(parts) => parts.iter().any(asks_the_targeted_player),
+        Filter::Not(inner) => asks_the_targeted_player(inner),
+        _ => false,
+    }
+}
+
 /// What `effect` itself does to what it names: `1` helps, `-1` hurts, `0` has
 /// no sign of its own; `None` where this reading has no row, and what the
 /// effect runs inside itself ([`Effect::branches`]) keeps its word.
@@ -118,6 +132,10 @@ pub fn effect_benefit(effect: &Effect, x: u32) -> Option<i32> {
             counter_benefit(*kind)
         }
         Effect::PutCounterChoice { choices, .. } => put_counter_choice_benefit(choices),
+        Effect::AddCounterFilter { filter, kind, .. } if asks_the_targeted_player(filter) => {
+            counter_benefit(*kind)
+        }
+        Effect::PhaseOutFilter(filter) if asks_the_targeted_player(filter) => Some(-1),
         Effect::PumpTarget {
             power,
             toughness,
@@ -173,6 +191,7 @@ pub fn effect_benefit(effect: &Effect, x: u32) -> Option<i32> {
         | Effect::DealDamage { .. }
         | Effect::TargetDealsDamageToController { .. }
         | Effect::DamagePermanentAndController { .. }
+        | Effect::DealDamageExcessToController { .. }
         | Effect::DealDamageEvenly { .. }
         | Effect::DealDamageWithCappedLifeGain { .. }
         | Effect::DealDamageWithLimitedLifeGain { .. }
@@ -211,8 +230,10 @@ pub fn effect_benefit(effect: &Effect, x: u32) -> Option<i32> {
         | Effect::AttachLtbAttachments { .. }
         | Effect::PutOntoBattlefieldAttached { .. }
         | Effect::PutOntoBattlefieldAttacking { .. }
+        | Effect::JoinAttack(_)
         | Effect::CreateTokenAttached { .. }
         | Effect::CreateTokenCopy { .. }
+        | Effect::CreateTokenCopyOfDeparted { .. }
         | Effect::GrantFlashback
         | Effect::GraveyardToHand { .. }
         | Effect::GraveyardToTop { .. }
@@ -223,7 +244,8 @@ pub fn effect_benefit(effect: &Effect, x: u32) -> Option<i32> {
         | Effect::DrawCardsFor {
             who: PlayerRel::Chosen,
             ..
-        } => Some(1),
+        }
+        | Effect::PreventDamageDivided { .. } => Some(1),
         _ => None,
     }
 }
@@ -247,7 +269,12 @@ fn modifier_benefit(modifier: &Modifier) -> i32 {
         Modifier::ModifyPT(p, t) => (i32::from(*p) + i32::from(*t)).signum(),
         Modifier::AddKeyword(_) | Modifier::SpellsCantBeCountered { .. } => 1,
         Modifier::PlayerCantCast { .. } | Modifier::PlayerCantActivateNonMana { .. } => -1,
-        Modifier::Goaded | Modifier::MustBlock | Modifier::MustAttackPlayer(_) => -2,
+        Modifier::Goaded
+        | Modifier::MustBlock
+        | Modifier::MustAttackPlayer(_)
+        | Modifier::MustAttackDefender(_)
+        | Modifier::MustAttackSeats(_)
+        | Modifier::CantPhaseIn => -2,
         _ => 0,
     }
 }
@@ -276,6 +303,7 @@ fn hurts(effect: &Effect, x: u32) -> bool {
         | Effect::PhaseOutUntilSourceLeaves { .. } => true,
         Effect::DealDamage { amount: n, .. }
         | Effect::DealDamageEvenly { amount: n, .. }
+        | Effect::DealDamageExcessToController { amount: n, .. }
         | Effect::DealDamageWithCappedLifeGain { amount: n }
         | Effect::DealDamageWithLimitedLifeGain { amount: n, .. } => amount(*n, x) > 0,
         Effect::DamagePermanentAndController {
@@ -283,7 +311,10 @@ fn hurts(effect: &Effect, x: u32) -> bool {
             controller_amount,
             ..
         } => amount(*permanent_amount, x) > 0 || amount(*controller_amount, x) > 0,
-        Effect::DealDamageDivided { amount: n } => n.total(x) > 0,
+        Effect::DealDamageDivided { amount: n } => match n {
+            baylee_cards_dsl::DivisionAmount::Counted(n) => amount(**n, x) > 0,
+            announced => announced.total(x).is_some_and(|total| total > 0),
+        },
         _ => false,
     }
 }
@@ -342,6 +373,8 @@ fn turns_a_spell(effects: &[Effect]) -> bool {
             effect,
             Effect::ChangeTarget { .. }
                 | Effect::ChooseNewTargets
+                | Effect::ChangeOneTarget { .. }
+                | Effect::ChooseNewTargetsOfEvent
                 | Effect::CopyTargetSpell { .. }
                 | Effect::CopyThisSpell { .. }
         ) || {
@@ -478,6 +511,7 @@ fn effect_sign_for_enchanted_player(effects: &[Effect]) -> i32 {
 /// row here (a control Aura, a mana Aura's trigger) and for one that nets out
 /// at nothing.
 #[must_use]
+#[allow(clippy::too_many_lines)] // one row for each modifier
 pub fn aura_side(abilities: &[AbilityDef]) -> Option<TargetSide> {
     let mut sign = 0_i32;
     for ability in abilities {
@@ -499,7 +533,9 @@ pub fn aura_side(abilities: &[AbilityDef]) -> Option<TargetSide> {
                     Modifier::CantAttack
                     | Modifier::CantBlock(_)
                     | Modifier::CantAttackYouOrYourPlaneswalkers => -1,
-                    Modifier::Goaded | Modifier::MustAttackPlayer(_) => -2,
+                    Modifier::Goaded
+                    | Modifier::MustAttackPlayer(_)
+                    | Modifier::MustAttackSeats(_) => -2,
                     _ => return None,
                 };
             }
@@ -531,8 +567,14 @@ pub fn aura_side(abilities: &[AbilityDef]) -> Option<TargetSide> {
                     who: PlayerRel::EnchantedPlayer,
                 }
                 | Modifier::PlayersCantGainLife(PlayerRel::EnchantedPlayer)
-                | Modifier::PlayersCantWin(PlayerRel::EnchantedPlayer) => sign -= 1,
+                | Modifier::PlayersCantWin(PlayerRel::EnchantedPlayer)
+                | Modifier::DoesInstead(baylee_cards_dsl::DeedInstead::LoseTwiceTheLife {
+                    who: PlayerRel::EnchantedPlayer,
+                }) => sign -= 1,
                 Modifier::PlayerHexproof {
+                    who: PlayerRel::EnchantedPlayer,
+                }
+                | Modifier::PlayerShroud {
                     who: PlayerRel::EnchantedPlayer,
                 }
                 | Modifier::PlayerProtectionFrom {

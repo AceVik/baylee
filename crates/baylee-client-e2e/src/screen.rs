@@ -194,6 +194,11 @@ pub struct Control {
     pub list: ControlList,
 }
 
+/// How the cross of a notice's card is spelled, up to the card's number. The
+/// client's notice tests hold a drawn card to it, so a rename there fails
+/// before a release's profile training does.
+pub const CLOSE_NOTICE: &str = "Close(";
+
 /// What a test points at.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Target {
@@ -511,6 +516,13 @@ impl Screen {
         self.controls.iter().find(|c| c.press == name)
     }
 
+    /// The cross of the first notice standing, wherever the player is.
+    pub fn notice_cross(&self) -> Option<&Control> {
+        self.controls
+            .iter()
+            .find(|c| c.list == ControlList::Chat && c.press.starts_with(CLOSE_NOTICE))
+    }
+
     /// Where a target is, refusing a target that matches nothing or more
     /// than one thing: a click must never be a guess.
     pub fn locate(&self, target: &Target) -> Result<Rect> {
@@ -800,6 +812,17 @@ fn controls(state: &Value) -> Vec<Control> {
             list: ControlList::Chat,
         });
     }
+    // A way out of the result sheet stands in the lobby's list and in the
+    // table's: one control, not two that could be mistaken for each other.
+    let mut seen: Vec<(String, Rect)> = Vec::new();
+    out.retain(|control| {
+        let key = (control.press.clone(), control.rect);
+        let new = !seen.contains(&key);
+        if new {
+            seen.push(key);
+        }
+        new
+    });
     out
 }
 

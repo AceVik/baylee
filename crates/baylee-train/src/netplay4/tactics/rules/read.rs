@@ -252,6 +252,8 @@ pub(in crate::netplay4) fn hits_for_value(object: &PublicObject) -> bool {
             };
             match trigger {
                 Trigger::DealsCombatDamageToPlayer(source)
+                | Trigger::DealsCombatDamageToPlayerWithout { source, .. }
+                | Trigger::DealsCombatDamageToPlayerOrBattle(source)
                 | Trigger::DealsCombatDamageToOpponent(source)
                 | Trigger::DealsDamageToOpponent(source)
                 | Trigger::DealsDamageToPlayer { source, .. } => matches!(*source, Filter::This),

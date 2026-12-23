@@ -430,6 +430,10 @@ it explicitly with `BAYLEE_CHALLENGE_BINARY`. The launcher resolves its absolute
 path before starting the database and passes it only to the fixture. The owner
 and cleanup rules are unchanged (`../tower.md`).
 
+## Engine, card and harness tests (`baylee-engine`, `baylee-card-tests-*`, `baylee-gamehost`)
+
+- `BAYLEE_TEST_RULES_REVISION` (default 0): the rules revision of every test game whose test names none (`engine/testkit/revision.rs`), and of the games `baylee-gamehost`'s harness plays with the whole pool and the acceptance decks. A new table plays the current revision, so a change behind `COMPAT(rules_revision N)` is tested only where a test names the revision or the suites run a second time with it: `BAYLEE_TEST_RULES_REVISION=6 cargo test --no-fail-fast -p baylee-engine --lib -p 'baylee-card-tests-*'`, and `BAYLEE_TEST_RULES_REVISION=6 cargo test --no-fail-fast -p baylee-gamehost --lib harness`. A value that is no revision fails the tests. A test about an older revision names it (`bench_at`, `Duel::house_rules`).
+
 ## House AI tests (`baylee-gamehost`)
 
 - `BAYLEE_REFERENCE_RERECORD` (set: `reference_profile`'s test plays the frozen `sharp-2026-11` tables and writes their answers to its fixture instead of checking them; only in a commit of its own that says why the reference had to move, `docs/house-ai.md` §"The frozen reference").

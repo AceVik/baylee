@@ -4,7 +4,7 @@
 
 use crate::ids::CardIndex;
 
-/// `"The Ignoble Serpent"` — oracle id `71112e61-a9af-47a9-9798-5bace5b2886c`.
+/// `The Noble Serpent` — oracle id `71112e61-a9af-47a9-9798-5bace5b2886c`.
 pub const THE_IGNOBLE_SERPENT: CardIndex = CardIndex::new(34223);
-/// `"Zekes, Acid Rock Fan"` — oracle id `b08dc5e4-04fc-48ae-a5f8-7d6cbad00a74`.
+/// `Xeketh, Revenist Faithful` — oracle id `b08dc5e4-04fc-48ae-a5f8-7d6cbad00a74`.
 pub const ZEKES_ACID_ROCK_FAN: CardIndex = CardIndex::new(34224);

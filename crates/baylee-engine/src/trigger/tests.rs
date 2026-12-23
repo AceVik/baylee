@@ -2,6 +2,7 @@ use super::events::event_object_of;
 use super::matching::{hits, repeats};
 use super::watches::first_mana_of_a_tap;
 use super::*;
+mod lane_mixed2;
 mod speed;
 mod ward;
 use crate::object::ObjectKind;
@@ -9,8 +10,8 @@ use crate::state::ReplacementEntry;
 use baylee_cards_dsl::{Filter, ReplacementRule, TriggerEventKind};
 use baylee_core::ids::CardIndex;
 use baylee_core::preset::{
-    AIProfile, DeckEntry, FormatId, GamePreset, HouseRules, PrintInfo, SeatCapabilities,
-    SeatController, SeatSpec,
+    AIProfile, DeckEntry, FormatId, GamePreset, PrintInfo, SeatCapabilities, SeatController,
+    SeatSpec,
 };
 
 static RED_DAMAGE_SOURCE: Filter = Filter::HasColor(baylee_core::color::ColorSet::from_slice(&[
@@ -230,7 +231,7 @@ fn state() -> GameState {
         rules: baylee_core::card_metadata::RulesMetadata::default(),
         format: FormatId::Freeform,
         seed: 12,
-        house_rules: HouseRules::default(),
+        house_rules: crate::engine::testkit::house_rules(),
         modifiers: vec![],
         prints: vec![PrintInfo {
             scryfall_id: uuid::Uuid::nil(),
@@ -471,6 +472,8 @@ fn damage_to_an_opponent_and_damage_dealt_to_this_count_their_events() {
         departure: None,
         damage_source_version: None,
         excess_damage: 0,
+        same_damage: false,
+        aside: false,
     };
     let blocked = vec![
         entry(1, dealt(one, DamageTarget::Object(fungusaur), 1, true)),
@@ -532,6 +535,8 @@ fn being_dealt_damage_is_one_event_per_combat_step_and_counts_all_of_it() {
         departure: None,
         damage_source_version: None,
         excess_damage: 0,
+        same_damage: false,
+        aside: false,
     };
     let you = Trigger::PlayerDealtDamage(PlayerRel::You);
     let fired =
@@ -1063,6 +1068,8 @@ fn step_begin_each_other_player_fires_on_other_players_steps_and_not_yours() {
                 departure: None,
                 damage_source_version: None,
                 excess_damage: 0,
+                same_damage: false,
+                aside: false,
             },
             &state,
         ),

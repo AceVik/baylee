@@ -51,11 +51,13 @@ pub mod buildui;
 pub mod cosmetic_frames;
 pub(crate) mod cursor;
 // How the player paid for things, sent to the game's gateway for the Mana-AI (#574).
+pub(crate) mod account;
 pub(crate) mod adventure_marks;
 /// The dev-control harness. Native dev builds only; see the module docs for
 /// why it is a compile-time feature rather than a runtime switch.
 #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
 pub mod devctl;
+pub(crate) mod filepick;
 /// `baylee:` links from the website: how they reach the client.
 pub mod links;
 pub mod lobby;
@@ -63,7 +65,12 @@ mod log_assistant;
 pub(crate) mod mana_compare_sender;
 pub(crate) mod mana_sender;
 pub mod music;
+pub(crate) mod notices;
 // Profile pictures from Baylee Central, where `baylee-avif` builds.
+// PLATFORM-TODO(android): a moving picture is a stranger's file, decoded in a child process for
+// safety (`portraits/helper.rs`), and a phone starts none; the still picture could be shown.
+// PLATFORM-TODO(browser): a page starts no process either, but the browser's own decoder is as
+// good a wall; until then a seat shows letters, and no rank badge on arrival.
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 pub mod portraits;
 pub mod report;
@@ -71,7 +78,8 @@ pub mod report;
 pub(crate) mod reward;
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 mod seat_api;
-#[cfg(not(target_arch = "wasm32"))]
+// PLATFORM-TODO(browser): the bridge program `tableseats` starts, which is still left out there.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub(crate) mod seatbin;
 pub mod seatpanel;
 pub mod settingsui;

@@ -82,6 +82,9 @@ impl GameState {
             discard_answers,
             discards_on_top,
             extra_turns: _,
+            // Public, and by incarnation: a card that went back to a hidden
+            // zone is another object by now.
+            game_facts: _,
             turn_controls: _,
             resume_after: _,
             skip_followups: _,
@@ -104,13 +107,18 @@ impl GameState {
             ltb_characteristics: _,
             ltb_combat: _,
             ceased: _,
+            // Which rule stood at which event; no card is named that is not on
+            // the battlefield.
+            trigger_rules: _,
             reflexive,
             resolution_chosen_color: _,
             resolution_chosen_number: _,
             resolution_remembered: _,
             resolution_remembered_players: _,
             active_exiler: _,
+            linked_returns: _,
             discovered,
+            ending: _,
             divided: _,
             synthetic_copies: _,
             commanders,
@@ -122,6 +130,7 @@ impl GameState {
             day_night: _,
             previous_turn: _,
             last_turn_attacked_players: _,
+            first_spells: _,
             starting_player: _,
             // Rewritten: entries naming a dealt card's old id are dropped.
             ability_fires: _,
@@ -147,8 +156,11 @@ impl GameState {
             effect_text_overrides: _,
             copy_snapshots: _,
             temporary_copy_origins: _,
+            pending_skips: _,
+            lasting_copies: _,
             face_down_copied_bases: _,
             numeric_failure,
+            token_offer,
             constrained_payments,
             // Sources on the battlefield, re-synced by the settle.
             replacement_rules: _,
@@ -165,6 +177,7 @@ impl GameState {
             source_memory: _,
             // Rewritten: invalidated and refreshed by the settle.
             characteristics_generation: _,
+            projected_mana: _,
             // The refresh's scratch, rebuilt by every refresh.
             projection_ids: _,
             projected_cross_zone: _,
@@ -237,6 +250,7 @@ impl GameState {
         idle(&|| pending_copied_faces.is_empty(), "pending_copied_faces")?;
         idle(&|| reflexive.is_empty(), "reflexive")?;
         idle(&|| numeric_failure.is_none(), "numeric_failure")?;
+        idle(&|| token_offer.is_none(), "token_offer")?;
         idle(&|| token_cleanup.is_empty(), "token_cleanup")?;
 
         let named = |what: &'static str, ids: Vec<ObjectId>| {
@@ -402,6 +416,7 @@ const fn delayed_when_object(when: &DelayedWhen) -> Option<ObjectId> {
         | DelayedWhen::NextMain
         | DelayedWhen::NextFirstMain
         | DelayedWhen::ExtraTurnPending(_)
+        | DelayedWhen::PlayerLoses { .. }
         | DelayedWhen::NextEndStep
         | DelayedWhen::NextYourEndStep
         | DelayedWhen::EndOfCombat

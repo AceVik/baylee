@@ -190,8 +190,8 @@ fn ward_refuses_unsupported_and_composite_costs() {
         "K:Ward:Sac<0/Creature>",
         "K:Ward:Sac<1/CARDNAME>",
         "K:Ward:Sac<1/Creature.YouCtrl>",
-        "K:Ward:2 PayLife<2>",
-        "K:Ward:Discard<1/Card>:2",
+        "K:Ward:2 Discard<1/Card>",
+        "K:Ward:Discard<2/Card>:2",
         "K:Ward:Waterbend<0>",
     ] {
         assert!(
@@ -243,6 +243,9 @@ fn partner_with_and_commander_deckbuilding_keywords() {
         ("K:Choose a Background", "choose a background"),
         ("K:Doctor's companion", "doctor's companion"),
         ("K:Partner:Friends forever", "friends forever"),
+        ("K:Partner:Survivors", "survivors"),
+        ("K:Partner:Father & Son", "father & son"),
+        ("K:Partner:Character select", "character select"),
         ("K:CARDNAME can be your commander.", "can be your commander"),
     ] {
         let body = read(&format!(
@@ -256,7 +259,7 @@ fn partner_with_and_commander_deckbuilding_keywords() {
     }
 
     assert!(refused(
-        "Name:CharSel\nTypes:Legendary Creature\nPT:2/2\nK:Partner:Character select"
+        "Name:CharSel\nTypes:Legendary Creature\nPT:2/2\nK:Partner:Odd text"
     ));
     assert!(refused(
         "Name:Surv\nTypes:Legendary Creature\nPT:2/2\nK:Partner:Survivors"
@@ -273,12 +276,6 @@ fn storied_ascend_flanking_and_combat_keyword_sentences() {
 
     let ascend = read("Name:AscendPerm\nTypes:Creature\nPT:2/2\nK:Ascend");
     assert_eq!(ascend.keywords, ["KeywordSet::ASCEND"]);
-    assert!(refused(
-        "Name:AscendInstant\nTypes:Instant\nK:Ascend\nA:SP$ Draw | NumCards$ 1"
-    ));
-    assert!(refused(
-        "Name:AscendSorcery\nTypes:Sorcery\nK:Ascend\nA:SP$ Draw | NumCards$ 1"
-    ));
 
     let double_flank = read("Name:DoubleFlank\nTypes:Creature\nPT:2/2\nK:Flanking\nK:Flanking");
     assert_eq!(double_flank.keywords, ["KeywordSet::FLANKING"]);
@@ -491,15 +488,9 @@ fn extra_statics_cant_attack_block_flash_panharmonicon_and_suppress() {
              Modifier::SpellsHaveFlash(Some(TypeSet::ARTIFACT.union(TypeSet::CREATURE))))"]
     );
 
-    for bad in [
-        "S:Mode$ CastWithFlash | ValidSA$ Activated.Equip | Caster$ You",
-        "S:Mode$ CastWithFlash | ValidCard$ Card.Self | ValidSA$ Spell | EffectZone$ All | Caster$ You",
-    ] {
-        assert!(
-            refused(&format!("Name:BadFlash\nTypes:Enchantment\n{bad}")),
-            "expected refusal for `{bad}`"
-        );
-    }
+    let bad = "S:Mode$ CastWithFlash | ValidCard$ Card.Self | ValidSA$ Spell | EffectZone$ All \
+               | Caster$ You";
+    assert!(refused(&format!("Name:BadFlash\nTypes:Enchantment\n{bad}")));
 }
 
 #[test]
@@ -571,7 +562,8 @@ fn extra_statics_panharmonicon_and_disable_triggers() {
              source_filter: &Filter::ControlledByOpponent, event: TriggerEventKind::EntersBattlefield })"
         ]
     );
-    assert!(refused(
+    // What entered decides: see `scriptgen/tests/lane_mixed2.rs`.
+    assert!(!refused(
         "Name:NarrowSuppress\nTypes:Artifact\n\
          S:Mode$ DisableTriggers | ValidCause$ Creature | \
          ValidMode$ ChangesZone,ChangesZoneAll | Destination$ Battlefield"
@@ -1048,7 +1040,7 @@ fn extra_statics_life_lock_search_lock_and_life_gain_draw() {
             "static_ability!(Filter::Any, Modifier::CombatDamageCantBePrevented)",
             "static_ability!(Filter::Any, Modifier::CantLoseLife { who: PlayerRel::You })",
             "static_ability!(Filter::Any, Modifier::LifeTotalCantChange { who: PlayerRel::EachPlayer })",
-            "static_ability!(Filter::Any, Modifier::OpponentsCantSearch)",
+            "static_ability!(Filter::Any, Modifier::Rule(StaticRule::CantSearchLibraries { who: PlayerRel::EachOpponent }))",
             "static_ability!(Filter::Any, Modifier::LifeGainDrawsInstead { who: PlayerRel::You })",
         ]
     );
@@ -1064,8 +1056,21 @@ fn extra_statics_life_lock_search_lock_and_life_gain_draw() {
     assert!(refused(
         "Name:TargetScopedDmgNoPrevent\nTypes:Enchantment\nS:Mode$ CantPreventDamage | ValidTarget$ Creature.YouCtrl"
     ));
+    for (who, rel) in [("Player", "EachPlayer"), ("Opponent", "EachOpponent")] {
+        assert_eq!(
+            read(&format!(
+                "Name:NoSearch\nTypes:Artifact\n\
+                 S:Mode$ Continuous | Affected$ {who} | AddKeyword$ CantSearchLibrary"
+            ))
+            .abilities,
+            [format!(
+                "static_ability!(Filter::Any, Modifier::Rule(StaticRule::CantSearchLibraries {{ who: PlayerRel::{rel} }}))"
+            )]
+        );
+    }
     assert!(refused(
-        "Name:AllCantSearch\nTypes:Enchantment\nS:Mode$ CantSearchLibrary | ValidPlayer$ Player"
+        "Name:PaidSearch\nTypes:Artifact\n\
+         S:Mode$ Continuous | Affected$ Player | AddKeyword$ CantSearchLibrary | IgnoreEffectCost$ 2"
     ));
 }
 
@@ -1390,15 +1395,29 @@ fn cant_attach_and_tap_power_value_statics() {
         ["static_ability!(Filter::This, Modifier::CrewSaddlePowerBonus(2))"]
     );
 
-    // Crew-only and toughness-based TapPowerValue stay refused.
+    // Of crewing alone, or by toughness, it is a rule of its own.
+    for line in [
+        "S:Mode$ TapPowerValue | ValidSA$ Activated.Crew+Vehicle | ValidCard$ Card.Self | Value$ 2",
+        "S:Mode$ TapPowerValue | ValidSA$ Activated.Crew+Vehicle,Activated.Saddle+Mount | \
+         ValidCard$ Card.Self | Value$ Toughness",
+    ] {
+        let pilot = read(&format!("Name:OddPilot\nTypes:Creature\nPT:1/1\n{line}"));
+        assert!(
+            pilot.abilities[0].contains("StaticRule::TapsWithPower"),
+            "{:?}",
+            pilot.abilities
+        );
+    }
+    // Another act than these, and another value than power or toughness, stay
+    // refused.
     assert!(refused(
-        "Name:CrewOnly\nTypes:Creature\nPT:1/1\n\
-         S:Mode$ TapPowerValue | ValidSA$ Activated.Crew+Vehicle | ValidCard$ Card.Self | Value$ 2"
+        "Name:TapsForMore\nTypes:Creature\nPT:1/1\n\
+         S:Mode$ TapPowerValue | ValidSA$ Activated.Outlast | ValidCard$ Card.Self | Value$ 2"
     ));
     assert!(refused(
-        "Name:ToughCrew\nTypes:Creature\nPT:0/6\n\
+        "Name:CostlyCrew\nTypes:Creature\nPT:0/6\n\
          S:Mode$ TapPowerValue | ValidSA$ Activated.Crew+Vehicle,Activated.Saddle+Mount | \
-         ValidCard$ Card.Self | Value$ Toughness"
+         ValidCard$ Card.Self | Value$ CardManaCost"
     ));
 }
 
@@ -1670,11 +1689,17 @@ fn wave5_characteristic_continuous_and_lose_abilities() {
             .any(|a| a.contains("Modifier::SetColor(ColorSet::EMPTY)"))
     );
 
-    // Same-line RemoveAllAbilities + AddKeyword stays refused (timestamp wipe guard).
-    assert!(refused(
+    // Same-line RemoveAllAbilities + a granted ability: all others are lost.
+    let wipe = read(
         "Name:WipeAndGrant\nTypes:Enchantment\n\
-         S:Mode$ Continuous | Affected$ Creature | RemoveAllAbilities$ True | AddKeyword$ Flying"
-    ));
+         S:Mode$ Continuous | Affected$ Creature | RemoveAllAbilities$ True | AddKeyword$ Flying | \
+         AddAbility$ Tap\nSVar:Tap:AB$ Draw | Cost$ T | NumCards$ 1",
+    );
+    assert!(
+        wipe.abilities[0].contains("Modifier::LoseAllOtherAbilities"),
+        "{:?}",
+        wipe.abilities
+    );
     // Mixed card types with BecomeType stay refused (would clear artifact subtypes).
     assert!(refused(
         "Name:MixedBecome\nTypes:Enchantment Aura\nK:Enchant:Creature\n\
@@ -1730,14 +1755,22 @@ fn wave5_combat_draw_hexproof_ward_legend_and_mana_convert_statics() {
         "Name:ZeroBlocker\nTypes:Creature\nPT:3/3\n\
          S:Mode$ MinMaxBlocker | ValidCard$ Card.Self | Max$ 0"
     ));
-    assert!(refused(
-        "Name:GlobalMirror\nTypes:Artifact\n\
-         S:Mode$ IgnoreLegendRule | ValidCard$ Permanent"
-    ));
-    assert!(refused(
-        "Name:PersonalCrawlspace\nTypes:Artifact\n\
-         S:Mode$ AttackRestrict | MaxAttackers$ 2 | ValidDefender$ You"
-    ));
+    assert!(
+        read(
+            "Name:GlobalMirror\nTypes:Artifact\n\
+             S:Mode$ IgnoreLegendRule | ValidCard$ Permanent"
+        )
+        .abilities[0]
+            .contains("Modifier::Rule(StaticRule::NoLegendRule)")
+    );
+    assert!(
+        read(
+            "Name:PersonalCrawlspace\nTypes:Artifact\n\
+             S:Mode$ AttackRestrict | MaxAttackers$ 2 | ValidDefender$ You"
+        )
+        .abilities[0]
+            .contains("Modifier::Rule(StaticRule::YouAreAttackedByAtMost(2))")
+    );
 }
 
 #[test]
@@ -1877,10 +1910,16 @@ fn combat_activation_lock_keeps_mana_abilities_and_reaches_all_zones() {
             "static_ability!(Filter::Any, Modifier::CantActivateNonMana)",
         ]
     );
-    assert!(refused(
+    let graveyard = read(
         "Name:Graveyard Lock\nTypes:Artifact\n\
-         S:Mode$ CantBeActivated | ValidSA$ Activated | AffectedZone$ Graveyard | ValidCard$ Card"
-    ));
+         S:Mode$ CantBeActivated | ValidSA$ Activated | AffectedZone$ Graveyard | ValidCard$ Card",
+    );
+    assert!(
+        graveyard.abilities[0].contains("StaticRule::CantActivate")
+            && graveyard.abilities[0].contains("which: Activations::Every"),
+        "{:?}",
+        graveyard.abilities
+    );
 }
 
 #[test]
@@ -2222,7 +2261,7 @@ fn wave6_filter_atoms_and_mana_restrictions() {
     );
     assert!(refused(
         "Name:BadPair\nTypes:Artifact\n\
-         A:AB$ Mana | Cost$ T | Produced$ G | RestrictValid$ Spell.Creature,Activated.Equip"
+         A:AB$ Mana | Cost$ T | Produced$ G | RestrictValid$ Spell.Creature,Activated.NoSuchKind"
     ));
 }
 
@@ -2360,19 +2399,30 @@ fn wave6_player_statics_and_conditions() {
         ["static_ability!(Filter::Any, Modifier::ChosenPlayerMaxHandSize(4))"]
     );
 
-    // Refusals: global NoMaxHandSize/ExtraLandDrops, player Shroud, unchosen rack.
-    assert!(refused(
+    // Everybody without a maximum hand size.
+    let nobody = read(
         "Name:GlobalHand\nTypes:Artifact\n\
-         S:Mode$ Continuous | Affected$ Player | SetMaxHandSize$ Unlimited"
-    ));
-    assert!(refused(
-        "Name:GlobalLands\nTypes:Enchantment\n\
-         S:Mode$ Continuous | Affected$ Player | AdjustLandPlays$ 1"
-    ));
-    assert!(refused(
+         S:Mode$ Continuous | Affected$ Player | SetMaxHandSize$ Unlimited",
+    );
+    assert_eq!(
+        nobody.abilities,
+        [
+            "static_ability!(Filter::Any, Modifier::MaxHandSize { who: PlayerRel::EachPlayer, change: HandSizeChange::Unlimited })"
+        ]
+    );
+
+    // "You have shroud."
+    let shroud = read(
         "Name:PlayerShroud\nTypes:Enchantment\n\
-         S:Mode$ Continuous | Affected$ You | AddKeyword$ Shroud"
-    ));
+         S:Mode$ Continuous | Affected$ You | AddKeyword$ Shroud",
+    );
+    assert!(
+        shroud.abilities[0].contains("Modifier::PlayerShroud { who: PlayerRel::You }"),
+        "{:?}",
+        shroud.abilities
+    );
+
+    // Refusal: unchosen rack.
     assert!(refused(
         "Name:UnchosenRack\nTypes:Artifact\n\
          S:Mode$ Continuous | Affected$ Player.Chosen | SetMaxHandSize$ 4"
@@ -2994,7 +3044,7 @@ fn wave8_prevention_redirect_and_moved_enter_modifiers() {
     );
     assert!(
         self_shield.abilities[0].contains(
-            "PreventAllDamageFromMatchingThisTurn { target: Some(TargetSpec::Source), sources: &Filter::ARTIFACT, combat_only: false }"
+            "PreventAllDamageFromMatchingThisTurn { target: Some(TargetSpec::ThisObject), sources: &Filter::ARTIFACT, combat_only: false }"
         )
     );
 
@@ -3190,7 +3240,7 @@ fn wave9_svar_flags_prevention_and_replacements() {
          SVar:ExSelf:DB$ ChangeZone | Defined$ Self | Origin$ Command | Destination$ Exile",
     );
     assert!(prev.abilities[0].contains("target: Some(TargetSpec::AnyTarget)"));
-    assert!(prev.abilities[1].contains("target: Some(TargetSpec::Source)"));
+    assert!(prev.abilities[1].contains("target: Some(TargetSpec::ThisObject)"));
     assert!(prev.abilities[2].contains("Modifier::NextDestructionClearsDamage"));
 
     let repl = read(
@@ -3919,9 +3969,6 @@ fn wave13b_refusal_boundaries() {
         "Name:BadEnteredFromUnknown\nManaCost:1 B\nTypes:Sorcery\n\
          A:SP$ GainLife | Defined$ You | LifeAmount$ X\n\
          SVar:X:Count$ValidGraveyard Creature.ThisTurnEnteredFrom_Nowhere",
-        "Name:BadActivatedPayLifeX\nTypes:Artifact\n\
-         A:AB$ Draw | Cost$ PayLife<X> | NumCards$ 1\n\
-         SVar:X:Count$xPaid",
         "Name:BadPayLifeXComputed\nManaCost:1 B\nTypes:Instant\n\
          A:SP$ Draw | Cost$ 1 B PayLife<X> Discard<0/Hand> | NumCards$ 1\n\
          SVar:X:Count$xPaid\n\
@@ -4545,7 +4592,7 @@ fn wave19d_moved_tap_counters_and_kicked_etb() {
     }
 }
 
-fn wave20d_cats_and_tokens() -> (SubtypeCatalogs, TokenLookup) {
+pub(super) fn wave20d_cats_and_tokens() -> (SubtypeCatalogs, TokenLookup) {
     let mut c = cats();
     c.creature.push("Angel".into());
     c.creature.push("Soldier".into());
@@ -4699,6 +4746,19 @@ fn wave20d_token_replacement_variants() {
             .contains("bonus_token: &generated_tokens::TREASURE, match_count: false"),
         "{:?}",
         bonus_flat.abilities
+    );
+
+    // "Those tokens plus that many Soldiers": the amount is left out.
+    let bonus_left_out = read_tok(
+        "Name:EchoCaptain\nTypes:Creature\nPT:2/2\n\
+         R:Event$ CreateToken | ActiveZones$ Battlefield | ValidToken$ Card.YouCtrl | ReplaceWith$ PlusSol\n\
+         SVar:PlusSol:DB$ ReplaceToken | Type$ AddToken | TokenScript$ tok_soldier",
+    );
+    assert!(
+        bonus_left_out.abilities[0]
+            .contains("bonus_token: &generated_tokens::SOLDIER_1_1_WHITE, match_count: true"),
+        "{:?}",
+        bonus_left_out.abilities
     );
 
     let substitute = read_tok(

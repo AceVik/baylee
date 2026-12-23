@@ -68,14 +68,25 @@ pub(super) fn bind_remembered_object(state: &GameState, res: &mut Resolution, id
     res.event_object = Some(id);
     if let Some(obj) = state.object_or_departed(id) {
         let power = obj.characteristics().power.unwrap_or(0);
-        res.subject.set_event_identity(Some((
-            DamageSourceRef {
-                object: id,
-                version: obj.version,
-            },
-            power,
-        )));
+        let reference = still_entering(state, id).unwrap_or(DamageSourceRef {
+            object: id,
+            version: obj.version,
+        });
+        res.subject.set_event_identity(Some((reference, power)));
     }
+}
+
+/// The permanent a card becomes that this instruction puts onto the battlefield,
+/// while something about its entry (a counter doubler, a choice made as it
+/// enters) is still to be settled (CR 400.7).
+// lane triggers2
+pub(super) fn still_entering(state: &GameState, id: ObjectId) -> Option<DamageSourceRef> {
+    // COMPAT(rules_revision 6): below it "it" stayed the card it was before it
+    // entered, so the rest of the sentence missed the permanent.
+    if state.rules_revision < 6 {
+        return None;
+    }
+    crate::entry::battlefield_reference(state, id)
 }
 
 /// Grant protection from `res.source_chosen_color(state)` until end of turn to
@@ -157,7 +168,7 @@ pub(super) fn repeat_each(
     effects: &'static [Effect],
     op: Effect,
 ) -> Option<Pending> {
-    let after_len = res.effects.len().saturating_sub(res.pc + 1);
+    let after_len = res.instructions_left();
     let resuming = res
         .subject
         .repeat_frames
@@ -342,7 +353,7 @@ pub(super) fn advance_repeat_frame(
                 return None;
             }
         };
-        let mut pass = flatten(step_effects);
+        let mut pass = program(state, step_effects);
         pass.push(op);
         let at = res.pc + 1;
         res.effects.splice(at..at, pass);
@@ -358,7 +369,7 @@ pub(super) fn exec_for_each_player(
     effects: &'static [Effect],
     op: Effect,
 ) -> Option<Pending> {
-    let after_len = res.effects.len().saturating_sub(res.pc + 1);
+    let after_len = res.instructions_left();
     let resuming = res
         .subject
         .repeat_frames
@@ -369,7 +380,20 @@ pub(super) fn exec_for_each_player(
             return None;
         }
         let cap = super::immediate::REPEAT_CAP as usize;
-        let mut seats = eval::players(players, state, res.controller).unwrap_or_default();
+        // Who the resolution remembers, and which players "two target players"
+        // are, only the resolution can say.
+        let mut seats = if matches!(
+            players,
+            PlayerRel::RememberedPlayer
+                | PlayerRel::RememberedOpponent
+                | PlayerRel::UnrememberedPlayer
+                | PlayerRel::Chosen
+                | PlayerRel::ControllerOfTarget
+        ) {
+            super::players_of(players, state, res.controller, res)
+        } else {
+            eval::players(players, state, res.controller).unwrap_or_default()
+        };
         seats.sort_by_key(|p| crate::battle::sba::apnap_distance(state, *p));
         seats.truncate(cap);
         seats.reverse();
@@ -384,7 +408,7 @@ pub(super) fn exec_for_each_player(
             saved_event_player: res.subject.event_player(),
         });
     }
-    advance_repeat_frame(state, res, effects, op)
+    damage_together::advance(state, res, effects, op)
 }
 
 /// Start executing ordered `(player, branch_index)` steps for [`Effect::PlayersChooseMode`].
@@ -397,7 +421,7 @@ pub(super) fn exec_players_choose_branches(
     if steps.is_empty() {
         return None;
     }
-    let after_len = res.effects.len().saturating_sub(res.pc + 1);
+    let after_len = res.instructions_left();
     steps.reverse();
     res.subject.repeat_frames.push(RepeatFrame {
         tail_from_end: after_len,
@@ -458,6 +482,7 @@ pub(super) fn choose_card_start(
             })
             .collect(),
         ChooseZone::Hand(_)
+        | ChooseZone::HandOrTargets(_)
         | ChooseZone::Exile(_)
         | ChooseZone::LinkedExile
         | ChooseZone::Found
@@ -474,7 +499,7 @@ pub(super) fn choose_card_start(
     let avail = u8::try_from(options.len()).unwrap_or(u8::MAX);
     let max_clamped = u8::try_from(max_n).unwrap_or(u8::MAX).min(avail);
     let min_clamped = min.min(max_clamped);
-    let prompt = super::wave13a::choose_prompt_for(zone, movement);
+    let prompt = super::wave13a::choose_prompt_in(res, zone, movement, then);
     res.awaiting = Some(AwaitingOp::ChooseCardOp {
         zone,
         movement,
@@ -511,6 +536,10 @@ pub(super) fn choose_card_finish(
                 ChooseZone::Battlefield => o.zone == crate::zone::Zone::Battlefield,
                 ChooseZone::Graveyard(_) => o.zone == crate::zone::Zone::Graveyard,
                 ChooseZone::Hand(_) => o.zone == crate::zone::Zone::Hand,
+                ChooseZone::HandOrTargets(_) => matches!(
+                    o.zone,
+                    crate::zone::Zone::Hand | crate::zone::Zone::Battlefield
+                ),
                 ChooseZone::Exile(_) | ChooseZone::LinkedExile => {
                     o.zone == crate::zone::Zone::Exile
                 }
@@ -724,14 +753,14 @@ fn schedule_chosen_then(
 ) {
     if chosen.len() == 1 {
         let next = res.pc + 1;
-        res.effects.splice(next..next, flatten(then));
+        res.effects.splice(next..next, program(state, then));
         return;
     }
     let sentinel = Effect::RepeatEach {
         domain: RepeatDomain::Times(Amount::Fixed(0)),
         effects: then,
     };
-    let after_len = res.effects.len().saturating_sub(res.pc + 1);
+    let after_len = res.instructions_left();
     let mut steps: Vec<RepeatStep> = chosen
         .iter()
         .filter_map(|&(id, controller)| {
@@ -812,7 +841,12 @@ pub(super) fn peek_and_reveal_start(
             })
             .collect()
     };
-    if max_pick == 0 && !reveal_all && matches!(rest, PeekRestDest::StayInOrder) {
+    // One card to put back has no order to ask about, and is seen all the same.
+    if max_pick == 0
+        && !reveal_all
+        && (matches!(rest, PeekRestDest::StayInOrder)
+            || (matches!(rest, PeekRestDest::TopAnyOrder) && top.len() == 1))
+    {
         res.awaiting = Some(AwaitingOp::InspectHand);
         return Some(Pending::ChooseCards {
             player: you,
@@ -844,7 +878,10 @@ pub(super) fn peek_and_reveal_start(
     } else {
         min_pick.min(max)
     };
-    if reveal_all && min == max && usize::from(min) == options.len() {
+    let takes_all = min_pick == u8::MAX
+        && matches!(filter, Filter::Any)
+        && matches!(picked, PeekPickDest::ExileFaceDown { .. });
+    if takes_all || (reveal_all && min == max && usize::from(min) == options.len()) {
         return peek_and_reveal_finish_inner(
             state, res, lib_owner, top, false, picked, rest, if_picked, &options, false,
         );
@@ -872,9 +909,10 @@ const fn peek_choice_prompt(picked: PeekPickDest) -> ChoicePrompt {
         PeekPickDest::Hand => ChoicePrompt::PutIntoHand,
         PeekPickDest::Battlefield { .. } => ChoicePrompt::PutOntoBattlefield,
         PeekPickDest::TopOfLibrary => ChoicePrompt::PutBackOnTop,
-        PeekPickDest::StayOnTop | PeekPickDest::Graveyard | PeekPickDest::Exile => {
-            ChoicePrompt::Generic
-        }
+        PeekPickDest::StayOnTop
+        | PeekPickDest::Graveyard
+        | PeekPickDest::Exile
+        | PeekPickDest::ExileFaceDown { .. } => ChoicePrompt::Generic,
     }
 }
 
@@ -964,7 +1002,11 @@ fn peek_and_reveal_finish_inner(
         return Some(pending);
     }
     for &card in chosen {
-        place_peek_picked(state, res.controller, lib_owner, card, picked);
+        if let PeekPickDest::ExileFaceDown { seen_by } = picked {
+            super::hidden_exile::exile_from_library(state, res, card, seen_by);
+        } else {
+            place_peek_picked(state, res.controller, lib_owner, card, picked);
+        }
     }
     if !chosen.is_empty() {
         res.subject.note_captured_ids(chosen);
@@ -981,7 +1023,7 @@ fn peek_and_reveal_finish_inner(
     }
     if !chosen.is_empty() && !if_picked.is_empty() {
         let next = res.pc + 1;
-        res.effects.splice(next..next, flatten(if_picked));
+        res.effects.splice(next..next, program(state, if_picked));
     }
     place_peek_rest(state, res, lib_owner, remaining, rest)
 }
@@ -1006,7 +1048,9 @@ fn planned_peek_moves(
             }
             PeekPickDest::Battlefield { .. } => moves.push((card, ZoneLocation::Battlefield)),
             PeekPickDest::Graveyard => moves.push((card, ZoneLocation::Graveyard(owner))),
-            PeekPickDest::Exile => moves.push((card, ZoneLocation::Exile(owner))),
+            PeekPickDest::Exile | PeekPickDest::ExileFaceDown { .. } => {
+                moves.push((card, ZoneLocation::Exile(owner)));
+            }
         }
     }
     match rest {
@@ -1045,7 +1089,9 @@ fn place_peek_picked(
 ) {
     let owner = state.object(card).map_or(lib_owner, |o| o.owner);
     match picked {
-        PeekPickDest::StayOnTop => {}
+        // A face-down card is linked to the ability that exiles it, so
+        // `peek_and_reveal_finish_inner` moves it.
+        PeekPickDest::StayOnTop | PeekPickDest::ExileFaceDown { .. } => {}
         PeekPickDest::TopOfLibrary => {
             let lib = ZoneLocation::Library(lib_owner);
             if state.zones.list(lib).contains(&card) {
@@ -1315,7 +1361,7 @@ fn advance_hand_reveal(
     }
     if any_revealed && !if_revealed.is_empty() {
         let next = res.pc + 1;
-        res.effects.splice(next..next, flatten(if_revealed));
+        res.effects.splice(next..next, program(state, if_revealed));
     }
     None
 }

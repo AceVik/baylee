@@ -39,11 +39,14 @@ mod arming;
 mod cancel_cast;
 mod combat;
 mod dialog_keys;
+mod dungeon;
+mod granted_in_a_pile;
 mod hover;
 mod keep_targets;
 mod keyboard;
 mod menu;
 mod pay_keys;
+mod recall_keys;
 mod taps;
 mod targets;
 mod tray;
@@ -554,7 +557,7 @@ fn duel_in_main_phase() -> (crate::Duel, crate::host::LocalHost) {
             match message {
                 HostMessage::Static(s) => duel.statics = Some(*s),
                 HostMessage::View(v, _) => duel.view = Some(*v),
-                HostMessage::Choice(p) => {
+                HostMessage::Choice(p, _) => {
                     duel.interaction = Some(Interaction::new(*p, seat));
                 }
                 HostMessage::Failed(why) => panic!("the host refused: {why}"),

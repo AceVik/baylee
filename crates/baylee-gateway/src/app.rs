@@ -33,6 +33,9 @@ pub(super) struct AppState {
     /// account, and how many may be at once on the gateway.
     pub(super) deck_shelves: auth::Gauge,
     pub(super) shelf_turns: tokio::sync::Semaphore,
+    /// Which decks of the shared shelf break their format, for the hosts
+    /// who choose from it (`routes/chair_decks.rs`).
+    pub(super) shelf_verdicts: crate::routes::ShelfVerdicts,
     /// Past states of decks written, per account: each is kept, so six
     /// hundred an hour, far past what a builder session comes to.
     pub(super) deck_states: auth::RateLimiter,

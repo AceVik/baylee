@@ -24,6 +24,18 @@ fn lobby_tables() -> Router<Shared> {
                 .post(routes::draft::change_draft)
                 .layer(axum::extract::DefaultBodyLimit::max(64 * 1024)),
         )
+        .route("/lobby/draft/sets", get(routes::draft::list_sets))
+        .route("/lobby/draft/{id}/standings", get(routes::draft::standings))
+}
+
+/// Every socket a player opens but the Adventure's, which its own routes hold.
+fn player_sockets() -> Router<Shared> {
+    Router::new()
+        .route("/social/ws", get(social::socket::social_ws))
+        .route("/lobby/ws", get(lobby_ws))
+        .route("/games/{id}/ws", get(game_ws))
+        .route("/games/{id}/watch", get(watch_ws))
+        .route_layer(axum::middleware::from_fn(crate::connection::keep_pace))
 }
 
 /// Everything the public port answers.
@@ -45,7 +57,7 @@ fn public(state: &Shared) -> Router {
         .merge(report::direct::routes())
         .merge(routes::mana::routes())
         .merge(social::routes::routes())
-        .route("/social/ws", get(social::socket::social_ws))
+        .merge(player_sockets())
         .merge(lobby_tables())
         .route("/lab/tables", post(crate::lab::create))
         .route("/lab/tables/{id}", get(crate::lab::status))
@@ -96,9 +108,6 @@ fn public(state: &Shared) -> Router {
         .route("/lobby/llm-profiles", get(seathost::profiles))
         .route("/seathost/ws", get(seathost::socket))
         .route("/ws-ticket", post(ws_ticket))
-        .route("/lobby/ws", get(lobby_ws))
-        .route("/games/{id}/ws", get(game_ws))
-        .route("/games/{id}/watch", get(watch_ws))
         .route("/games/{id}/cosmetics", get(game_cosmetics))
         .route(
             "/games/{id}/event-look",
@@ -192,6 +201,13 @@ fn chair_routes() -> Router<Shared> {
             "/lobby/games/{id}/chairs/{seat}/redeem",
             post(chair::redeem),
         )
+        .route(
+            "/lobby/games/{id}/chairs/{seat}/decks",
+            post(routes::set_chair_decks).layer(axum::extract::DefaultBodyLimit::max(
+                routes::MAX_CHAIR_DECKS_BODY,
+            )),
+        )
+        .route("/lobby/games/{id}/decks", get(routes::read_chair_decks))
         .route("/lobby/games/{id}/chair", get(chair::status))
         .route("/lobby/games/{id}/chair/leave", post(chair::leave))
         .route("/lobby/games/{id}/chair/ready", post(chair::ready))

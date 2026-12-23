@@ -10,6 +10,26 @@ type Lettering<'w> = (
     Option<Res<'w, UiScale>>,
 );
 
+/// The cards of the hand and the rows of the stack the question standing in
+/// front of this seat is about: those it takes, and the spells the one being
+/// cast could target at the X on the dial ([`crate::xpreview`]), which are lit
+/// and take no press.
+pub fn lit_by_the_question(
+    duel: &Duel,
+    board: &baylee_client_core::board::BoardModel,
+) -> Vec<ObjectId> {
+    let Some(question) = duel.interaction.as_ref() else {
+        return Vec::new();
+    };
+    board
+        .hand
+        .iter()
+        .map(|c| c.id)
+        .chain(board.stack.iter().map(|item| item.id))
+        .filter(|id| question.is_selectable(*id) || crate::xpreview::would_be_target(duel, *id))
+        .collect()
+}
+
 /// Rebuilds the overlay when anything it shows changes.
 #[allow(clippy::too_many_arguments)]
 #[allow(clippy::too_many_lines)] // one retained-UI rebuild, sectioned by comments
@@ -152,8 +172,8 @@ pub fn sync_overlay(
     if revision.seq == seq
         && revision.lang == Some(lang)
         && revision.stack_selected == duel.stack_selected
-        && revision.ability_orders == prefs.all().ability_orders
-        && revision.game_orders == duel.game_orders
+        && revision.remembered.0 == prefs.all().recall
+        && revision.remembered.1 == duel.recall.session
         && revision.stack_window == stack_window
         && revision.hand_order == duel.hand_order
         && revision.prompt == prompt
@@ -187,10 +207,8 @@ pub fn sync_overlay(
     revision.seq = seq;
     revision.lang = Some(lang);
     revision.stack_selected = duel.stack_selected;
-    revision.game_orders.clone_from(&duel.game_orders);
-    revision
-        .ability_orders
-        .clone_from(&prefs.all().ability_orders);
+    revision.remembered.0.clone_from(&prefs.all().recall);
+    revision.remembered.1.clone_from(&duel.recall.session);
     revision.stack_window = stack_window;
     revision.hand_order = duel.hand_order;
     revision.prompt.clone_from(&prompt);
@@ -239,15 +257,7 @@ pub fn sync_overlay(
     // The stack joined it by the same road. Every card in the game that says
     // "target spell" points at a row of that panel, and until those rows
     // became clickable there was nothing there to light.
-    let selectable: Vec<ObjectId> = duel.interaction.as_ref().map_or_default(|i| {
-        board
-            .hand
-            .iter()
-            .map(|c| c.id)
-            .chain(board.stack.iter().map(|item| item.id))
-            .filter(|id| i.is_selectable(*id))
-            .collect()
-    });
+    let selectable = lit_by_the_question(&duel, board);
 
     // The rebuild, which is no longer a clean sweep: the root and the shelf
     // stand, everything else is torn down and written again.
@@ -375,7 +385,12 @@ pub fn sync_overlay(
         let available = hand_available(
             crate::hud::scale::window_space(&windows, ui.as_deref()).map_or(1200.0, |w| w.x),
         );
-        let layout = grouped_hand_layout(board.hand.len(), available, &duel.hand_groups);
+        let layout = hand_beside(
+            board.hand.len(),
+            available,
+            &duel.hand_groups,
+            duel.chat_dock,
+        );
         let hand_selected: Vec<ObjectId> = selected
             .iter()
             .copied()
@@ -422,6 +437,7 @@ pub fn sync_overlay(
             order: duel.hand_order,
             groups: duel.hand_groups.iter().map(|g| (g.start, g.key)).collect(),
             available_bits: available.to_bits(),
+            taken_bits: duel.chat_dock.to_bits(),
             perspective_other: duel.perspective.other(),
             perspective_epoch: duel.perspective_epoch,
             lang,
@@ -471,6 +487,7 @@ pub fn sync_overlay(
                     &mut commands,
                     &fonts,
                     &Phrase::ControlHandOf.fill(lang, &[&name]),
+                    duel.chat_dock,
                 );
                 commands.entity(hand_zone).insert_children(1, &frame);
             }
@@ -611,8 +628,10 @@ pub fn sync_overlay(
             let impact = hovered
                 .filter(|_| !over && duel.hovered_log.is_none() && duel.is_my_turn_to_act())
                 .and_then(|id| {
-                    use baylee_client_core::targeting::{Target, preview::Impact};
-                    Impact::read(view, duel.interaction.as_ref()?, Target::Object(id))
+                    crate::recall::foretold(
+                        &duel,
+                        baylee_client_core::targeting::Target::Object(id),
+                    )
                 });
             let impact_h = impact.map_or(0.0, |_| super::preview::impact::HEIGHT);
             let slip = super::slip::says(board, view, statics, lang, &faces, hovered);
@@ -638,7 +657,13 @@ pub fn sync_overlay(
             };
             let shells = group.map_or_default(|group| duel.protections.shells(group));
             let edge = object
-                .map(crate::marksmat::strip_of)
+                .map(|object| {
+                    let bearer = duel
+                        .view
+                        .as_ref()
+                        .is_some_and(|view| view.seat_of_ring_bearer(object.id).is_some());
+                    crate::marksmat::strip_of(object, bearer)
+                })
                 .filter(|strip| !strip.is_empty())
                 .and_then(|strip| {
                     let material = surfaces.strip(strip)?;
@@ -1376,7 +1401,7 @@ pub fn sync_overlay(
         let stack = spawn_stack_panel(
             &mut commands,
             duel.stack_selected,
-            (&prefs.all().ability_orders, &duel.game_orders),
+            (&prefs.all().recall, &duel.recall.session),
             stack_scroll,
             (full_height, text_lines, room),
             lang,

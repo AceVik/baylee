@@ -264,6 +264,12 @@ fn greatest_power_filter(valid: &str) -> Option<&'static str> {
     })
 }
 
+/// Power equal to the greatest among all creatures on the battlefield. Only
+/// a creature is asked this (`Tx::push_filter_atom`), so it is always beside
+/// `Filter::CREATURE`.
+pub(super) const GREATEST_POWER_ON_BATTLEFIELD: &str =
+    "Filter::PowerEqualsAmount(&Amount::GreatestPowerAmong(&Filter::CREATURE))";
+
 pub(super) fn greatest_toughness_among(valid: &str) -> Option<String> {
     let valid = valid.strip_suffix("$GreatestCardToughness")?;
     let filter = match valid.trim() {

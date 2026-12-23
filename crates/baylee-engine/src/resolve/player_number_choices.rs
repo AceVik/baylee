@@ -62,6 +62,22 @@ fn evaluate_player_filter(
             .into_iter()
             .filter(|p| !res.subject.remembered_players.contains(p))
             .collect(),
+        PlayerFilter::Remembered(rel) => players_of(rel, state, you, res)
+            .into_iter()
+            .filter(|p| res.subject.remembered_players.contains(p))
+            .collect(),
+        PlayerFilter::EnchantableByEventObject(rel) => {
+            let aura = super::subjects::event(state, res)
+                .filter(|identity| super::subjects::is_current(state, *identity));
+            players_of(rel, state, you, res)
+                .into_iter()
+                .filter(|player| {
+                    aura.is_some_and(|aura| {
+                        crate::aura_bindings::can_attach_player(state, aura.object, *player)
+                    })
+                })
+                .collect()
+        }
         PlayerFilter::OpponentNotAttackedBySourceLastCombat => {
             let src_ref = source_version(state, res)
                 .map(|version| baylee_core::ids::DamageSourceRef {
@@ -152,7 +168,7 @@ pub(super) fn resume_choose_player_ex(
     }
     if !then.is_empty() {
         let next = res.pc + 1;
-        res.effects.splice(next..next, super::flatten(then));
+        res.effects.splice(next..next, super::program(state, then));
     }
     super::advance_program(res);
     super::run(state, res)
@@ -186,7 +202,7 @@ pub(super) fn choose_number_at_random(
 /// (always re-appending `op` so the final exit restores outer bindings),
 /// binding `PlayerRel::EventPlayer` and `Amount::ResolutionChosenNumber`
 /// without clobbering `res.chosen_player`. Returns whether any step was spliced.
-fn splice_next_queued_step(res: &mut Resolution, op: Effect) -> bool {
+fn splice_next_queued_step(state: &GameState, res: &mut Resolution, op: Effect) -> bool {
     while let Some((seat, num, body)) = res.subject.queued_player_number_steps.pop_front() {
         if body.is_empty() {
             continue;
@@ -197,7 +213,7 @@ fn splice_next_queued_step(res: &mut Resolution, op: Effect) -> bool {
         }
         res.subject.set_event_player(Some(seat));
         res.subject.chosen_number = Some(num);
-        let mut program = super::flatten(body);
+        let mut program = super::program(state, body);
         program.push(op);
         let next = res.pc + 1;
         res.effects.splice(next..next, program);
@@ -222,7 +238,7 @@ pub(super) fn secret_choose_numbers_exec(
     if !res.subject.queued_player_number_steps.is_empty()
         || res.subject.queued_player_number_saved.is_some()
     {
-        splice_next_queued_step(res, op);
+        splice_next_queued_step(state, res, op);
         return None;
     }
     let you = res.controller;
@@ -357,7 +373,7 @@ pub(super) fn resume_secret_numbers(
                 ));
             }
         }
-        splice_next_queued_step(res, op);
+        splice_next_queued_step(state, res, op);
     }
     super::advance_program(res);
     super::run(state, res)
@@ -571,7 +587,8 @@ pub(super) fn resume_secret_guess_answer(
     };
     if !branch.is_empty() {
         let next = res.pc + 1;
-        res.effects.splice(next..next, super::flatten(branch));
+        res.effects
+            .splice(next..next, super::program(state, branch));
     }
     super::advance_program(res);
     super::run(state, res)
@@ -690,7 +707,7 @@ pub(super) fn repeat_pay_until_none_exec(
     if !res.subject.queued_player_number_steps.is_empty()
         || res.subject.queued_player_number_saved.is_some()
     {
-        splice_next_queued_step(res, op);
+        splice_next_queued_step(state, res, op);
         return None;
     }
     let cycle: VecDeque<PlayerId> = turn_order_starting_with(state, res.controller).into();
@@ -706,7 +723,7 @@ pub(super) fn repeat_pay_until_none_exec(
         op,
     );
     if pending.is_none() {
-        splice_next_queued_step(res, op);
+        splice_next_queued_step(state, res, op);
     }
     pending
 }
@@ -732,7 +749,7 @@ pub(super) fn resume_repeat_pay_until_none(
                 if let Ok(life) = i32::try_from(amount)
                     && state.can_pay_life(current, life)
                 {
-                    state.change_life(current, -life, Cause::Cost);
+                    state.change_life_for(res.controller, current, -life, Cause::Cost);
                     true
                 } else {
                     false
@@ -767,7 +784,7 @@ pub(super) fn resume_repeat_pay_until_none(
     ) {
         return Flow::Wait(pending);
     }
-    splice_next_queued_step(res, op);
+    splice_next_queued_step(state, res, op);
     super::advance_program(res);
     super::run(state, res)
 }

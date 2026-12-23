@@ -199,7 +199,7 @@ fn a_missing_announcement_reference_never_binds_to_the_current_object_at_resolut
     );
     let obj = engine.state.object_mut(ability).unwrap();
     obj.targets.push(target);
-    obj.target_req = Some(TARGET);
+    obj.set_target_req(Some(TARGET));
     obj.ability = Some(crate::object::AbilityLoc {
         source: target,
         card: Some(CardIndex::new(PROBE)),

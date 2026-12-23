@@ -7,10 +7,7 @@
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
-static COST1: Filter = Filter::And(&[
-    Filter::CREATURE,
-    Filter::HasSubtype(subtypes::creature::DINOSAUR),
-]);
+static COST1: Filter = Filter::HasSubtype(subtypes::creature::DINOSAUR);
 
 static SEARCH2: Filter = Filter::HasSubtype(subtypes::creature::DINOSAUR);
 
@@ -19,7 +16,7 @@ card!(
     oracle_id = "cc11efa2-27ca-4745-8178-31576539512a",
     scryfall_id = "051dc73e-f04a-4901-b0ed-3b33c33ac72f",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Priest of the Wakening Sun",
         mana_cost = mana!("{W}"),
@@ -34,12 +31,10 @@ card!(
                 step: StepKind::Upkeep,
                 whose: PlayerRel::You
             },
-            &[Effect::MayDo {
-                effects: &[Effect::PlayerMayPayCostThen {
-                    player: PlayerRel::You,
-                    cost: &CostPart::RevealFromHand(&COST1),
-                    effect: &Effect::gain_life(2)
-                }]
+            &[Effect::PlayerMayPayCostThen {
+                player: PlayerRel::You,
+                cost: &CostPart::RevealFromHand(&COST1),
+                effect: &Effect::gain_life(2)
             }]
         ),
         activated!(

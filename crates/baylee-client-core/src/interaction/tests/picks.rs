@@ -19,6 +19,44 @@ fn only_offered_targets_can_be_selected() {
     assert_eq!(i.selected().collect::<Vec<_>>(), vec![obj(1)]);
 }
 
+/// "Target player" offers no card, and a question that offers none is not
+/// one that takes any: a permanent clicked there was counted as the target
+/// ("Selected: 1/1"), took the player's place, and was refused by the engine.
+#[test]
+fn a_target_player_question_takes_no_card() {
+    let mut i = interaction(Pending::ChooseTargets {
+        player: me(),
+        options: vec![],
+        player_options: vec![me(), PlayerId::new(1)],
+        min: 1,
+        max: 1,
+        reason: TargetPrompt::Targets,
+    });
+    assert!(!i.is_selectable(obj(9)));
+    assert_eq!(i.toggle(obj(9)), SelectionOutcome::Rejected);
+    assert_eq!(i.toggle_player(PlayerId::new(1)), SelectionOutcome::Added);
+    assert_eq!(i.toggle(obj(9)), SelectionOutcome::Rejected);
+    assert_eq!(i.picks(), [Pick::Seat(PlayerId::new(1))]);
+
+    // A search that found nothing offers nothing either.
+    let mut i = interaction(Pending::ChooseCards {
+        player: me(),
+        options: vec![],
+        min: 0,
+        max: 1,
+        prompt: ChoicePrompt::Generic,
+        total: None,
+    });
+    assert_eq!(i.toggle(obj(9)), SelectionOutcome::Rejected);
+
+    // The own hand is the one list the engine leaves unsaid.
+    let mut i = interaction(Pending::DiscardChoice {
+        player: me(),
+        count: 1,
+    });
+    assert_eq!(i.toggle(obj(9)), SelectionOutcome::Added);
+}
+
 /// The keyboard's half of a list of cards: one key walks the offer, the
 /// other acts where it stopped. Without the second there is no way to
 /// answer a search from the keyboard at all — which is how the confirm
@@ -90,6 +128,36 @@ fn a_face_is_a_target_like_any_other() {
             players: vec![PlayerId::new(1)],
         })
     );
+}
+
+/// "Any number of target players": no permanent is on offer, nobody is a
+/// legal answer, and the aim keys walk the seats and tick several.
+#[test]
+fn several_seats_are_ticked_with_the_aim_keys() {
+    let seats = [PlayerId::new(0), PlayerId::new(1), PlayerId::new(2)];
+    let mut i = interaction(target_choice(vec![], seats.to_vec(), 0, 3));
+    let answer = |i: &Interaction| match i.confirm() {
+        Some(PlayerAction::ChooseTargets { objects, players }) if objects.is_empty() => players,
+        Some(PlayerAction::ChooseObjects { objects }) if objects.is_empty() => Vec::new(),
+        other => panic!("not an answer with players: {other:?}"),
+    };
+    assert_eq!(answer(&i), vec![], "any number may be none");
+    assert_eq!(i.aim(), Some(Pick::Seat(seats[0])));
+    i.cycle_focus(1);
+    assert_eq!(i.toggle_focused(), SelectionOutcome::Added);
+    i.cycle_focus(1);
+    assert_eq!(i.toggle_focused(), SelectionOutcome::Added);
+    assert_eq!(answer(&i), vec![seats[1], seats[2]]);
+    // A second tick takes one back; the other stays.
+    assert_eq!(i.toggle_focused(), SelectionOutcome::Removed);
+    assert_eq!(answer(&i), vec![seats[1]]);
+    // "Two target players" holds at two, and one is not enough.
+    let mut i = interaction(target_choice(vec![], seats.to_vec(), 2, 2));
+    assert_eq!(i.toggle_player(seats[0]), SelectionOutcome::Added);
+    assert!(!i.can_confirm());
+    assert_eq!(i.toggle_player(seats[2]), SelectionOutcome::Added);
+    assert_eq!(i.toggle_player(seats[1]), SelectionOutcome::Full);
+    assert_eq!(answer(&i), vec![seats[0], seats[2]]);
 }
 
 #[test]

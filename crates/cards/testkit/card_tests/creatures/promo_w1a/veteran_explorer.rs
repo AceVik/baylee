@@ -13,7 +13,7 @@ fn veteran_explorer() -> CardIndex {
 /// basic land cards, put them onto the battlefield, then shuffle."
 #[test]
 fn veteran_explorer_fetches_up_to_two_basic_lands_untapped_for_each_player() {
-    let mut e = lk::game(
+    let mut e = lk::game_now(
         SEED,
         &[veteran_explorer()],
         &[],
@@ -72,6 +72,8 @@ fn veteran_explorer_fetches_up_to_two_basic_lands_untapped_for_each_player() {
     .unwrap();
 
     // P1 searches next and picks one basic land ("up to two").
+    assert_eq!(lk::until_asked(&mut e), lk::P1);
+    lk::yes_no(&mut e, true);
     let Pending::ChooseCards {
         player,
         options,
@@ -104,4 +106,28 @@ fn veteran_explorer_fetches_up_to_two_basic_lands_untapped_for_each_player() {
     assert_eq!(p1_land.zone, Zone::Battlefield);
     assert_eq!(p1_land.controller, lk::P1);
     assert!(!lk::tapped(&e, p1_pick));
+}
+
+/// Below rules revision 6 neither player was asked: both libraries were
+/// searched and shuffled.
+#[test]
+fn veteran_explorer_searched_both_libraries_unasked_before() {
+    let board = [veteran_explorer()];
+    let mut e = lk::game_at(5, SEED, &board, &[], &[lightning_bolt()], &[]);
+    let explorer = lk::obj(&e, lk::P0, veteran_explorer());
+    lk::float(&mut e, lk::P0, &[(ManaColor::Red, 1)]);
+    cast_with_floating(&mut e, lk::P0, lightning_bolt());
+    lk::aim(&mut e, &[explorer], &[]);
+    for seat in [lk::P0, lk::P1] {
+        let order = e.state().zones.list(ZoneLocation::Library(seat)).clone();
+        pass_until(&mut e, |e| !matches!(e.pending(), Pending::Priority { .. }));
+        let Pending::ChooseCards { player, min, .. } = *e.pending() else {
+            panic!("the search itself was expected, got {:?}", e.pending());
+        };
+        assert_eq!((player, min), (seat, 0));
+        let objects = vec![];
+        e.apply(seat, PlayerAction::ChooseObjects { objects })
+            .unwrap();
+        assert_ne!(*e.state().zones.list(ZoneLocation::Library(seat)), order);
+    }
 }

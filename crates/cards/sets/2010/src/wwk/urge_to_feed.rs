@@ -7,6 +7,7 @@ use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
 static TAP_CHOICE1: Filter = Filter::And(&[
+    Filter::CREATURE,
     Filter::HasSubtype(subtypes::creature::VAMPIRE),
     Filter::ControlledByYou,
     Filter::Untapped,
@@ -41,7 +42,12 @@ card!(
                     reveal_chosen: false,
                     movement: ChooseMove::None,
                     not_chosen_movement: ChooseMove::None,
-                    then: &[Effect::TapEventObject],
+                    then: &[Effect::RepeatEachObject {
+                        zone: ZoneSel::Battlefield,
+                        filter: &Filter::Any,
+                        only_found: true,
+                        then: &[Effect::TapEventObject]
+                    }],
                     for_unchosen: &[]
                 }],
                 then: &[Effect::AddCounterFilter {

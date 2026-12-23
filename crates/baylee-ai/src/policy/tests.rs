@@ -258,6 +258,7 @@ fn test_public_object(
         plotted: false,
         warped: false,
         suspected: false,
+        marks: baylee_view::PermanentMarks::NONE,
         class_level: None,
         token: None,
         colors: face.mana_cost.colors().union(face.color_indicator),
@@ -296,6 +297,11 @@ fn base_view() -> super::PlayerView {
         energy: 0,
         speed: 0,
         rad: 0,
+        experience: 0,
+        named_counters: Vec::new(),
+        ring_temptations: 0,
+        ring_bearer: None,
+        dungeons_completed: 0,
         hand_count: 0,
         no_max_hand_size: false,
         library_count: 40,
@@ -463,6 +469,29 @@ fn apply_triggered_mana_bonus_adds_mana_from_wild_growth_and_mana_flare() {
         s_elves.amount, 1,
         "Mana Flare only triggers when a land is tapped for mana"
     );
+}
+
+/// A plan reads a land under Contamination or Mana Reflection as the engine
+/// will tap it, and never as more than that.
+#[test]
+fn a_tap_is_planned_as_what_it_produces_instead() {
+    use baylee_cards_dsl::TappedProduction as P;
+    use baylee_core::mana::ManaColor::{Black, Blue, Colorless, Red, White};
+    let one_black = P::One {
+        color: Black,
+        at_least: 1,
+    };
+    let planned = super::mana_effects::chosen_instead;
+    assert_eq!(planned(&[one_black], &[White, Blue], 2), (vec![Black], 1));
+    assert_eq!(
+        planned(&[P::Times(2)], &[White, Blue], 1),
+        (vec![White, Blue], 2)
+    );
+    assert_eq!(
+        planned(&[P::Type(Red), P::Type(Blue)], &[Colorless], 1),
+        (vec![Blue, Red], 1)
+    );
+    assert_eq!(planned(&[P::ColorOfChoice], &[White], 1).0.len(), 5);
 }
 
 #[test]
@@ -1171,4 +1200,27 @@ fn tinker_cost_guard_retries_multi_lotus_petal_exhaustion() {
         "at least one Lotus Petal must stay on the battlefield for Tinker: {:?}",
         retry_plan.steps
     );
+}
+
+/// A gift that adds a target is worth what a gifted clause is, and one that
+/// takes a target away or leaves the number alone adds nothing.
+#[test]
+fn a_gift_is_worth_the_targets_it_adds() {
+    use baylee_cards_dsl::{Amount, Condition, Filter, TargetReq, TargetSpec};
+    const fn told(with: &'static Amount, without: &'static Amount) -> Amount {
+        Amount::IfCondition {
+            condition: &Condition::GiftWasPromised,
+            then: with,
+            otherwise: without,
+        }
+    }
+    const WHAT: TargetSpec = TargetSpec::Object(&Filter::CREATURE);
+    const MORE: Amount = told(&Amount::Fixed(3), &Amount::Fixed(1));
+    const FEWER: Amount = told(&Amount::Fixed(0), &Amount::Fixed(1));
+    let more = Some(TargetReq::exactly_amount(WHAT, &MORE));
+    let fewer = Some(TargetReq::exactly_amount(WHAT, &FEWER));
+    let one = Some(TargetReq::one(WHAT));
+    assert_eq!(super::gift_targets_upside([more, one, None]), 440);
+    assert_eq!(super::gift_targets_upside([more, fewer, None]), 220);
+    assert_eq!(super::gift_targets_upside([fewer, one, None]), 0);
 }

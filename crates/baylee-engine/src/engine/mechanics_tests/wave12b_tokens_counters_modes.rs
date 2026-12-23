@@ -54,6 +54,8 @@ static CONFLUENCE_MODES: &[SpellMode] = &[
         second_targets: None,
         cost_override: None,
         additional_cost: None,
+        escalate: false,
+        pawprints: 0,
     },
     SpellMode {
         effects: &[Effect::AddCounter {
@@ -64,6 +66,8 @@ static CONFLUENCE_MODES: &[SpellMode] = &[
         second_targets: None,
         cost_override: None,
         additional_cost: None,
+        escalate: false,
+        pawprints: 0,
     },
     SpellMode {
         effects: &[Effect::draw(1)],
@@ -71,6 +75,8 @@ static CONFLUENCE_MODES: &[SpellMode] = &[
         second_targets: None,
         cost_override: None,
         additional_cost: None,
+        escalate: false,
+        pawprints: 0,
     },
 ];
 

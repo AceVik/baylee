@@ -1,10 +1,16 @@
 //! Editing one Limited deck, independently of the saved-deck library.
 
+pub mod grid;
+pub mod journey;
+pub mod pool;
+mod shelf;
+
 use super::{Lobby, LobbyRequest};
 use baylee_cards::draft::{
-    DraftAction, DraftLobby, DraftPhase, DraftRequest, DraftView, MAX_MAIN, MIN_MAIN,
+    DraftAction, DraftLobby, DraftPhase, DraftRequest, DraftTable, DraftView, MAX_MAIN, MIN_MAIN,
 };
 use baylee_core::ids::CardIndex;
+pub use shelf::SetShelf;
 
 /// Private desk for the latest seated player. The shell resets it when a
 /// session ends, and feeds it the snapshot returned by each draft request.
@@ -31,6 +37,22 @@ fn progress(view: &DraftView) -> (u8, u8, u8, bool) {
         view.pick,
         view.ready.get(view.seat) == Some(&true),
     )
+}
+
+/// A pick from the pack as it is `shown`: the page can be behind this desk,
+/// which also hears what arrives while the player sits at a table. Pass the
+/// resulting request through unchanged so it can never target a later pack.
+#[must_use]
+pub fn pick(shown: &DraftTable, index: usize) -> Option<DraftRequest> {
+    let view = shown.view.as_ref()?;
+    (pending(view, DraftPhase::Picking) && index < view.pack.len()).then(|| DraftRequest::Act {
+        id: shown.room.id.clone(),
+        action: DraftAction::Pick {
+            round: view.round,
+            pick: view.pick,
+            index,
+        },
+    })
 }
 
 impl DraftDesk {
@@ -65,6 +87,12 @@ impl DraftDesk {
         self.view = Some(next.clone());
     }
 
+    /// The draft this desk is at, empty while there is none.
+    #[must_use]
+    pub fn room(&self) -> &str {
+        &self.room
+    }
+
     /// Main deck in its current order, one index per copy.
     #[must_use]
     pub fn main(&self) -> &[CardIndex] {
@@ -77,6 +105,20 @@ impl DraftDesk {
         self.view
             .as_ref()
             .is_some_and(|v| pending(v, DraftPhase::Building))
+    }
+
+    /// Whether the deck differs from the one the server registers by itself
+    /// once the time is up.
+    #[must_use]
+    pub fn changed(&self) -> bool {
+        let sorted = |deck: &[CardIndex]| {
+            let mut deck = deck.to_vec();
+            deck.sort_unstable();
+            deck
+        };
+        self.view
+            .as_ref()
+            .is_some_and(|view| sorted(&self.main) != sorted(&view.main))
     }
 
     /// Main-deck copies of a card.
@@ -123,6 +165,14 @@ impl DraftDesk {
         false
     }
 
+    /// Take the deck over from the editor it is built in. The server checks
+    /// every copy again, so this holds whatever the editor laid out.
+    pub fn compose(&mut self, main: Vec<CardIndex>) {
+        if self.editable() {
+            self.main = main;
+        }
+    }
+
     /// Restore the suggested deck without submitting it.
     pub fn reset(&mut self) {
         if let Some(view) = self
@@ -132,21 +182,6 @@ impl DraftDesk {
         {
             self.main.clone_from(&view.main);
         }
-    }
-
-    /// Snapshot a pick for the displayed pack. Pass the resulting request
-    /// through unchanged so it can never target a later pack.
-    #[must_use]
-    pub fn pick(&self, index: usize) -> Option<DraftRequest> {
-        let view = self.view.as_ref()?;
-        (pending(view, DraftPhase::Picking) && index < view.pack.len()).then(|| DraftRequest::Act {
-            id: self.room.clone(),
-            action: DraftAction::Pick {
-                round: view.round,
-                pick: view.pick,
-                index,
-            },
-        })
     }
 
     /// Register the edited main deck once it reaches Limited size.

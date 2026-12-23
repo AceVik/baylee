@@ -1,0 +1,631 @@
+//! Cards taken off the top of a library, and what is counted of a discard,
+//! where the older readers know neither the word nor the piece it needs.
+//!
+//! These rules run where [`Tx::chain_once`] and the rules of
+//! [`super::lane_zones`] have refused a line, so a line that already reads
+//! keeps its reading. A parameter no rule names stays on the line and
+//! refuses it.
+
+use super::{Chain, Params, Tx};
+
+/// What this lane keeps while it reads a card.
+#[derive(Default)]
+pub(super) struct State {
+    /// The variable a damage line stores its excess in, for the line below.
+    excess: Option<String>,
+    /// The card whose permission is being read lies face down, so the right
+    /// to look at it is part of how it was exiled.
+    looks: bool,
+}
+
+/// What a line's instruction aims at.
+#[derive(Clone, Copy)]
+pub(super) struct Aim<'a> {
+    target: Option<&'a str>,
+    /// The line itself names one player as its target.
+    player_here: bool,
+}
+
+impl<'a> Aim<'a> {
+    /// Nothing is targeted.
+    pub(super) const fn is_nobody(self) -> bool {
+        self.target.is_none()
+    }
+
+    /// The target as an effect names it: a targeted player is the chosen one.
+    fn named(self) -> Option<&'a str> {
+        match self.target {
+            Some("TargetSpec::AnyPlayer" | "TargetSpec::AnyOpponent") => {
+                Some("TargetSpec::Player(PlayerRel::Chosen)")
+            }
+            target => target,
+        }
+    }
+}
+
+/// Who looks at a card as it is exiled face down.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Look {
+    Nobody,
+    By(&'static str),
+}
+
+/// Whose libraries a line takes cards from.
+pub(super) struct Libraries {
+    /// The players an effect walks through one by one, if they are several.
+    each: Option<&'static str>,
+    /// Which of those players take part.
+    only: Option<&'static str>,
+    /// The player whose library one pass looks at.
+    library: &'static str,
+}
+
+impl Libraries {
+    /// The player whose library one pass looks at.
+    pub(super) const fn library(&self) -> &'static str {
+        self.library
+    }
+
+    /// Whether only one library is meant.
+    pub(super) const fn is_one(&self) -> bool {
+        self.each.is_none()
+    }
+
+    pub(super) fn around(&self, effect: String) -> String {
+        let Some(each) = self.each else {
+            return effect;
+        };
+        let effect = match self.only {
+            None => effect,
+            Some(condition) => format!(
+                "Effect::IfCondition {{ condition: {condition}, then: &[{effect}], otherwise: &[] }}"
+            ),
+        };
+        format!("Effect::ForEachPlayer {{ players: {each}, effects: &[{effect}] }}")
+    }
+}
+
+/// CR 207.2c, "corrupted": three or more poison counters.
+const CORRUPTED: &str = "Condition::AmountAtLeast(Amount::PlayerCounters { player: \
+                         PlayerRel::EventPlayer, kind: CounterKind::Poison }, 3)";
+
+impl Tx<'_> {
+    /// Whether the card whose exile permission is being read may be looked
+    /// at because of how it was exiled.
+    pub(super) fn zones2_looks_at_exile(&self) -> bool {
+        self.zones2.looks
+    }
+
+    /// "Whenever you play a land from exile", and from anywhere other than
+    /// your hand: that is one line for the zones no hand is and one for the
+    /// hand of another player.
+    pub(super) fn zones2_land_played_from(&self, p: &mut Params, valid: &str) -> Option<String> {
+        let mut from: Vec<String> = p
+            .take("Origin")?
+            .split(',')
+            .map(|zone| zone.trim().to_string())
+            .collect();
+        from.sort_unstable();
+        let from: Vec<&str> = from.iter().map(String::as_str).collect();
+        let (who, origin) = match (valid, from.as_slice()) {
+            ("Land", ["Exile"]) => ("EachPlayer", "Exile"),
+            ("Land.YouCtrl", ["Exile"]) => ("You", "Exile"),
+            ("Land.OppCtrl", ["Exile"]) => ("EachOpponent", "Exile"),
+            ("Land.YouCtrl", ["Ante", "Command", "Exile", "Graveyard", "Library"]) => {
+                ("You", "NoHand")
+            }
+            ("Land.YouCtrl+YouDontOwn", ["Hand"]) => ("You", "AnotherHand"),
+            _ => return self.deny("a `LandPlayed` trigger from other zones".to_string()),
+        };
+        Some(format!(
+            "Trigger::PlaysLandFrom {{ who: PlayerRel::{who}, from: LandOrigin::{origin} }}"
+        ))
+    }
+
+    pub(super) fn zones2_prints(&self, any: &[&str]) -> bool {
+        let oracle = self.oracle.to_ascii_lowercase();
+        any.iter().any(|words| oracle.contains(words))
+    }
+
+    /// Reads one line with the rules below and hands the rest of the chain
+    /// back to the reader.
+    pub(super) fn zones2_line(&mut self, spec: &str, chain: &mut Chain) -> Option<()> {
+        let (api, mut p) = Params::parse(spec)?;
+        p.drop_prose();
+        if api == "ChangeZone" && p.has("TargetsWithSameCreatureType") {
+            return self.zones2_pair_to_the_hand(&mut p, chain);
+        }
+        let mut player_here = false;
+        if p.has("ValidTgts") {
+            if chain.target.is_some()
+                || self.line_is_gated_on_kicking(&p)
+                || !matches!(p.peek("ValidTgts"), Some("Opponent" | "Player"))
+                || p.has("TargetMin")
+                || p.has("TargetMax")
+            {
+                return None;
+            }
+            p.claim_label("ValidTgtsDesc", "ValidTgts");
+            let valid = p.take("ValidTgts")?;
+            self.chain_target(&api, &mut p, &valid, chain, None)?;
+            player_here = true;
+        }
+        let target = chain.target.clone();
+        let aim = Aim {
+            target: target.as_deref(),
+            player_here,
+        };
+        let mut sub = p.take("SubAbility");
+        let effects = match api.as_str() {
+            "ChangeZone" if p.peek("Destination") == Some("Library") => {
+                self.zones2_search(&mut p, &mut sub, aim, chain)?
+            }
+            "ChangeZoneAll" if aim.is_nobody() => self.zones2_sweep_into_library(&mut p)?,
+            "Dig" if p.peek("Defined") == Some("Player.Opponent") => {
+                self.zones2_exile_then_choose_each(&mut p, &mut sub, aim)?
+            }
+            "Dig" if p.peek("DestinationZone") == Some("Exile") => {
+                let (kept, after) = (p.clone(), sub.clone());
+                if let Some(effects) = self.zones2_exile_from_top(&mut p, &mut sub, aim) {
+                    effects
+                } else if aim.is_nobody() {
+                    (p, sub) = (kept.clone(), after.clone());
+                    if let Some(effects) = self.zones2_exile_among(&mut p, &mut sub) {
+                        effects
+                    } else {
+                        (p, sub) = (kept, after);
+                        self.zones2_kept_playable_while(&mut p, &mut sub)?
+                    }
+                } else {
+                    return None;
+                }
+            }
+            "Dig" if aim.is_nobody() => self.zones2_dig_onto_battlefield(&mut p)?,
+            "PeekAndReveal" if aim.is_nobody() => self.zones2_peek_among(&mut p, &mut sub)?,
+            "Mill" if aim.is_nobody() => self.zones2_mill_then_cast(&mut p, &mut sub)?,
+            "DelayedTrigger" if aim.is_nobody() => self.zones2_return_sacrificed(&mut p)?,
+            "Sacrifice" if aim.is_nobody() => self.zones2_sacrifice_self_then(&mut p, &mut sub)?,
+            "Discard" if p.peek("Mode") == Some("Hand") => {
+                self.zones2_discard_hands_then_draw(&mut p, &mut sub, aim)?
+            }
+            "DigUntil"
+                if aim.is_nobody()
+                    && p.peek("ImprintFound") == Some("True")
+                    && p.peek("FoundDestination") == Some("Battlefield") =>
+            {
+                self.zones2_found_for_each_opponent(&mut p, &mut sub)?
+            }
+            "DigUntil" => self.zones2_reveal_until(&mut p, &mut sub, aim)?,
+            "RepeatEach" => self.zones2_each_exiles_all_but(&mut p)?,
+            _ => return None,
+        };
+        let effects = self.wrap_line_condition(&api, &mut p, &mut sub, aim.named(), effects)?;
+        if !p.exhausted() {
+            return None;
+        }
+        chain.effects.extend(effects);
+        self.chain_sub_ability(sub, chain)
+    }
+
+    /// "Look at the top X cards of your library, where X is the excess damage
+    /// dealt this way": the line after the damage, which `chain` already has.
+    pub(super) fn zones2_excess_then(
+        &mut self,
+        excess: &str,
+        line: &str,
+        chain: &mut Chain,
+    ) -> Option<()> {
+        let before = self.zones2.excess.replace(excess.to_string());
+        let read = self.chain_sub_ability(Some(line.trim().to_string()), chain);
+        self.zones2.excess = before;
+        read
+    }
+
+    fn zones2_amount(&mut self, raw: &str) -> Option<String> {
+        if self.zones2.excess.as_deref() == Some(raw.trim()) {
+            return Some("Amount::ThisWay(ThisWay::ExcessDamage)".to_string());
+        }
+        self.amount_or_count_ext(raw)
+    }
+
+    /// Whose top cards a line speaks of.
+    pub(super) fn zones2_libraries(
+        &self,
+        defined: Option<&str>,
+        aim: Aim<'_>,
+    ) -> Option<Libraries> {
+        if !aim.player_here && defined == Some("Opponent.IsCorrupted") {
+            return Some(Libraries {
+                each: Some("PlayerRel::EachOpponent"),
+                only: Some(CORRUPTED),
+                library: "PlayerRel::EventPlayer",
+            });
+        }
+        let who = self.wave11_player_of_line(defined, aim.named(), aim.player_here)?;
+        let several = |each| Libraries {
+            each: Some(each),
+            only: None,
+            library: "PlayerRel::EventPlayer",
+        };
+        Some(match who {
+            "PlayerRel::EachPlayer" => several("PlayerRel::EachPlayer"),
+            "PlayerRel::Opponent" | "PlayerRel::EachOpponent" => several("PlayerRel::EachOpponent"),
+            one if Self::is_single_player_rel(one) => Libraries {
+                each: None,
+                only: None,
+                library: one,
+            },
+            _ => return None,
+        })
+    }
+
+    /// "Return two target creature cards that share a creature type from your
+    /// graveyard to your hand": two targets, each restricted by the other.
+    fn zones2_pair_to_the_hand(&mut self, p: &mut Params, chain: &mut Chain) -> Option<()> {
+        let two = p.take("TargetMin").as_deref() == Some("2")
+            && p.take("TargetMax").as_deref() == Some("2");
+        if !two
+            || p.take("TargetsWithSameCreatureType")? != "True"
+            || p.take("Origin")? != "Graveyard"
+            || p.take("Destination")? != "Hand"
+            || !matches!(p.take("Mandatory").as_deref(), None | Some("True"))
+            || chain.target.is_some()
+            || !chain.effects.is_empty()
+            || !self.zones2_prints(&["two target creature cards that share a creature type"])
+        {
+            return None;
+        }
+        let valid = p.take("ValidTgts")?;
+        let expr = self.filter_expr_in_zone(valid.strip_suffix(".YouOwn")?, true)?;
+        let pair = self.body.filter_static(
+            "PAIR",
+            &format!("Filter::And(&[{expr}, Filter::SharesCreatureTypeWithOtherTarget])"),
+        );
+        let sub = p.take("SubAbility");
+        if !p.exhausted() {
+            return None;
+        }
+        let spec = format!("TargetSpec::CardInGraveyard(&{pair}, PlayerRel::You)");
+        let effect = format!("Effect::GraveyardToHand {{ target: {spec} }}");
+        chain.effects.push(effect.clone());
+        chain
+            .effects
+            .push(format!("Effect::WithSecondTarget(&[{effect}])"));
+        chain.target = Some(spec.clone());
+        chain.second_target = Some(spec);
+        self.chain_sub_ability(sub, chain)
+    }
+
+    /// "Put all creatures on the bottom of their owners' libraries."
+    fn zones2_sweep_into_library(&mut self, p: &mut Params) -> Option<Vec<String>> {
+        if (p.take("Origin")?.as_str(), p.take("Destination")?.as_str())
+            != ("Battlefield", "Library")
+        {
+            return None;
+        }
+        let top = match p.take("LibraryPosition")?.as_str() {
+            "0" => true,
+            "-1" => false,
+            _ => return None,
+        };
+        let valid = p.take("ChangeType")?;
+        let expr = self.filter_expr(&valid)?;
+        let filter = self.body.filter_static("TUCKED", &expr);
+        Some(vec![format!(
+            "Effect::PutAllInLibrary {{ filter: &{filter}, top: {top} }}"
+        )])
+    }
+
+    /// "Look at the top card of that player's library, then exile it face
+    /// down. You may play that card for as long as it remains exiled", and
+    /// the same for some of several cards, face down or face up.
+    fn zones2_exile_from_top(
+        &mut self,
+        p: &mut Params,
+        sub: &mut Option<String>,
+        aim: Aim<'_>,
+    ) -> Option<Vec<String>> {
+        p.take("DestinationZone")?;
+        p.take("IsCurse");
+        let defined = p.take("Defined");
+        let libraries = self.zones2_libraries(defined.as_deref(), aim)?;
+        let raw_count = p.take("DigNum")?;
+        let count = self.zones2_amount(&raw_count)?;
+        let face_down = match p.take("ExileFaceDown").as_deref() {
+            None => false,
+            Some("True") => true,
+            Some(_) => return None,
+        };
+        let silent = face_down && !p.has("NoReveal");
+        let seen_by = self.zones2_who_looks(p, aim, face_down)?;
+        // Neither a look nor "no one looks": short, once the card may be played.
+        let silent = silent && seen_by == Look::Nobody;
+        let valid = p.take("ChangeValid").filter(|valid| valid != "Card");
+        let filter = match &valid {
+            None => "Filter::Any".to_string(),
+            Some(valid) => {
+                let expr = self.filter_expr_in_zone(valid, true)?;
+                self.body.filter_static("DIG", &expr)
+            }
+        };
+        let optional = match p.take("Optional").as_deref() {
+            None => false,
+            Some("True") => true,
+            Some(_) => return None,
+        };
+        let (min, max) = match p.take("ChangeNum").as_deref() {
+            Some("All") if !optional && valid.is_none() => {
+                ("u8::MAX".to_string(), "u8::MAX".to_string())
+            }
+            raw => {
+                let n = u8::try_from(self.plain_num(raw.unwrap_or("1"))?)
+                    .ok()
+                    .filter(|n| *n > 0)?;
+                (if optional { 0 } else { n }.to_string(), n.to_string())
+            }
+        };
+        let all = max == "u8::MAX";
+        // Every card face up is what the older readers say with a sweep.
+        if all && !face_down {
+            return None;
+        }
+        // A card nobody is shown cannot be picked from among others.
+        if !all && face_down && seen_by != Look::By("PlayerRel::You") {
+            return None;
+        }
+        // "You may exile the top card" says nothing of a card left there.
+        if optional
+            && count == "Amount::Fixed(1)"
+            && !["DestinationZone2", "LibraryPosition2"]
+                .iter()
+                .any(|key| p.has(key))
+        {
+            return None;
+        }
+        let rest = Self::zones2_rest(p, all)?;
+        let dest = if face_down {
+            let seen_by = match seen_by {
+                Look::Nobody => "None".to_string(),
+                Look::By(who) => format!("Some({who})"),
+            };
+            format!("PeekPickDest::ExileFaceDown {{ seen_by: {seen_by} }}")
+        } else {
+            "PeekPickDest::Exile".to_string()
+        };
+        let library = libraries.library;
+        let effect = libraries.around(format!(
+            "Effect::PeekAndReveal {{ library: {library}, count: {count}, reveal_all: false, \
+             reveal_chosen: false, filter: &{filter}, min_pick: {min}, max_pick: {max}, \
+             picked: {dest}, rest: {rest}, if_picked: &[] }}"
+        ));
+        match p.take("RememberChanged").as_deref() {
+            None => return Some(vec![effect]),
+            Some("True") if !silent => {}
+            Some(_) => return None,
+        }
+        let permission = self.zones2_permission(sub, aim, face_down, library)?;
+        Some(vec![format!(
+            "Effect::CaptureAffected {{ first: &[{effect}], then: \
+             &[Effect::GrantRememberedExilePermission {{ filter: &Filter::Any, \
+             permission: {permission} }}] }}"
+        )])
+    }
+
+    /// "Each player exiles all but the bottom six cards of their library face
+    /// down."
+    fn zones2_each_exiles_all_but(&self, p: &mut Params) -> Option<Vec<String>> {
+        if p.take("RepeatPlayers")? != "Player" {
+            return None;
+        }
+        let (api, mut dig) = self.named_step(p.take("RepeatSubAbility").as_deref())?;
+        if api != "Dig"
+            || dig.take("Defined")? != "Player.IsRemembered"
+            || dig.take("DestinationZone")? != "Exile"
+            || dig.take("ChangeNum")? != "All"
+            || dig.take("ExileFaceDown")? != "True"
+            || dig.take("NoReveal")? != "True"
+        {
+            return None;
+        }
+        let kept: u32 = self
+            .svars
+            .get(dig.take("DigNum")?.trim())?
+            .trim()
+            .strip_prefix("Count$ValidLibrary Card.RememberedPlayerCtrl/Minus.")?
+            .parse()
+            .ok()?;
+        dig.exhausted().then(|| {
+            vec![format!(
+                "Effect::ForEachPlayer {{ players: PlayerRel::EachPlayer, effects: \
+                 &[Effect::PeekAndReveal {{ library: PlayerRel::EventPlayer, count: \
+                 Amount::SaturatingSub {{ base: &Amount::LibrarySize(PlayerRel::EventPlayer), \
+                 subtract: {kept} }}, reveal_all: false, reveal_chosen: false, \
+                 filter: &Filter::Any, min_pick: u8::MAX, max_pick: u8::MAX, \
+                 picked: PeekPickDest::ExileFaceDown {{ seen_by: None }}, \
+                 rest: PeekRestDest::StayInOrder, if_picked: &[] }}] }}"
+            )]
+        })
+    }
+
+    /// Who looks at a card exiled face down.
+    fn zones2_who_looks(&self, p: &mut Params, aim: Aim<'_>, face_down: bool) -> Option<Look> {
+        let you = [p.take("WithMayLook"), p.take("ForceRevealToController")];
+        if you.iter().flatten().any(|value| value != "True") {
+            return None;
+        }
+        let looks = you.iter().flatten().count() > 0;
+        // "Target opponent looks at the top card …, then exiles it".
+        let other = p.take("ForceReveal");
+        let exiler = p.take("DefinedExiler");
+        if let Some(other) = other {
+            if looks || exiler.as_deref() != Some(other.as_str()) {
+                return None;
+            }
+            let who = self.wave11_player_of_line(Some(&other), aim.named(), false)?;
+            return (face_down && Self::is_single_player_rel(who)).then_some(Look::By(who));
+        }
+        if exiler.is_some() {
+            return None;
+        }
+        if looks {
+            return (face_down && !p.has("NoReveal")).then_some(Look::By("PlayerRel::You"));
+        }
+        // A look the script grants nobody and the card speaks of is a word
+        // the script dropped.
+        (matches!(p.take("NoReveal").as_deref(), None | Some("True"))
+            && !(face_down && self.zones2_prints(&["look at "])))
+        .then_some(Look::Nobody)
+    }
+
+    /// Where the cards go that were not picked.
+    fn zones2_rest(p: &mut Params, all: bool) -> Option<&'static str> {
+        let zone = p.take("DestinationZone2");
+        // The place of the picked cards, which exile does not have.
+        if !matches!(p.take("LibraryPosition").as_deref(), None | Some("-1")) {
+            return None;
+        }
+        let place = p.take("LibraryPosition2");
+        let random = match p.take("RestRandomOrder").as_deref() {
+            None => false,
+            Some("True") => true,
+            Some(_) => return None,
+        };
+        if all {
+            return (zone.is_none() && place.is_none() && !random)
+                .then_some("PeekRestDest::StayInOrder");
+        }
+        match zone.as_deref() {
+            None | Some("Library") if matches!(place.as_deref(), None | Some("-1")) => {
+                Some(if random {
+                    "PeekRestDest::BottomOfLibrary { random: true }"
+                } else {
+                    "PeekRestDest::BottomOfLibrary { random: false }"
+                })
+            }
+            Some("Graveyard") if place.is_none() && !random => {
+                p.take("SkipReorder");
+                Some("PeekRestDest::Graveyard")
+            }
+            _ => None,
+        }
+    }
+
+    /// The permission to play what was just exiled, as an `ExilePermission`,
+    /// and the cleanup after it.
+    pub(super) fn zones2_permission(
+        &mut self,
+        sub: &mut Option<String>,
+        aim: Aim<'_>,
+        looks: bool,
+        library: &str,
+    ) -> Option<String> {
+        let (api, mut effect) = self.named_step(sub.take().as_deref())?;
+        if api != "Effect"
+            || !matches!(
+                effect.take("RememberObjects").as_deref(),
+                Some("Remembered" | "RememberedCard")
+            )
+        {
+            return None;
+        }
+        let permission = self.zones2_permission_of(&mut effect, sub, aim, looks, library)?;
+        if let Some(name) = sub.take() {
+            self.consume_optional_remember_cleanup(name, sub)?;
+        }
+        Some(permission)
+    }
+
+    /// The permission an `Effect` line gives, whatever cards it is for.
+    pub(super) fn zones2_permission_of(
+        &mut self,
+        effect: &mut Params,
+        sub: &mut Option<String>,
+        aim: Aim<'_>,
+        looks: bool,
+        library: &str,
+    ) -> Option<String> {
+        // The permission is for this object and ends when it moves (CR 400.7).
+        for key in ["ForgetOnMoved", "ExileOnMoved"] {
+            if !matches!(effect.take(key).as_deref(), None | Some("Exile")) {
+                return None;
+            }
+        }
+        let owner = match effect.take("EffectOwner").as_deref() {
+            None | Some("You") => None,
+            Some(other) => {
+                let who = self.wave11_player_of_line(Some(other), aim.named(), false)?;
+                Some(who).filter(|who| Self::is_single_player_rel(who) && *who != "PlayerRel::You")
+            }
+        };
+        let duration = effect.take("Duration");
+        let name = effect.take("StaticAbilities")?;
+        *sub = effect.take("SubAbility");
+        if name.contains(',') || !effect.exhausted() {
+            return None;
+        }
+        self.zones2.looks = looks;
+        let spec = self.parse_exile_play_static(
+            &name,
+            super::effects::ExileAffectedMarker::Remembered,
+            library == "PlayerRel::You",
+            duration.as_deref(),
+        );
+        self.zones2.looks = false;
+        let mut spec = spec.filter(|spec| !spec.has_extra_filter())?;
+        // Any type covers colorless as well (CR 106.1b); the card's own word
+        // decides where the script says more than it.
+        if self.zones2_prints(&["mana of any color to cast"])
+            && !self.zones2_prints(&["mana of any type"])
+        {
+            spec.any_type_is_any_color();
+        }
+        let mut permission = spec.to_expr();
+        if let Some(owner) = owner {
+            if permission.contains(".for_player(") {
+                return None;
+            }
+            permission = format!("{permission}.for_player({owner})");
+        }
+        Some(permission)
+    }
+
+    /// "Each player discards their hand, then draws cards equal to the
+    /// greatest number of cards a player discarded this way."
+    fn zones2_discard_hands_then_draw(
+        &mut self,
+        p: &mut Params,
+        sub: &mut Option<String>,
+        aim: Aim<'_>,
+    ) -> Option<Vec<String>> {
+        p.take("Mode")?;
+        if aim.player_here
+            || p.take("Defined")? != "Player"
+            || p.take("RememberDiscarded")? != "True"
+            || !self.zones2_prints(&["equal to the greatest number of cards a player discarded"])
+        {
+            return None;
+        }
+        let (api, mut draw) = self.named_step(sub.take().as_deref())?;
+        let counted = self.svars.get(draw.take("NumCards")?.trim())?;
+        if api != "Draw"
+            || draw.take("Defined")? != "Player"
+            || !counted
+                .trim()
+                .strip_prefix("PlayerCountPlayers$HighestValid")
+                .is_some_and(|rest| rest.ends_with(" Card.IsRemembered+YouOwn"))
+        {
+            return None;
+        }
+        if let Some(name) = draw.take("SubAbility") {
+            self.consume_optional_remember_cleanup(name, sub)?;
+        }
+        draw.exhausted().then(|| {
+            vec![
+                "Effect::DiscardHand { who: PlayerRel::EachPlayer }".to_string(),
+                "Effect::DrawCardsFor { amount: Amount::HighestThisWay(ThisWay::Discarded), \
+                 who: PlayerRel::EachPlayer }"
+                    .to_string(),
+            ]
+        })
+    }
+}

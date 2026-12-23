@@ -241,14 +241,40 @@ impl Builder<'_, '_> {
                 self.objects(options, 1, 1);
             }
             Pending::ChooseCards {
+                player,
                 options,
                 min,
                 max,
                 prompt,
                 total,
-                ..
             } => {
+                let reselects = baylee_client_core::interaction::reselects(
+                    &self.request.pending,
+                    self.table.view,
+                );
                 let question = match prompt {
+                    _ if let Some(about) = reselects => {
+                        self.table.for_decider(words::reselect_prompt(about))
+                    }
+                    baylee_engine::choice::ChoicePrompt::FirstPile
+                        if baylee_client_core::interaction::first_pile_lies_face_down(
+                            self.table.view,
+                        ) =>
+                    {
+                        "Separate the cards into two piles: choose the cards of the face-down \
+                         pile (the rest form the face-up pile, which everybody sees)"
+                            .into()
+                    }
+                    baylee_engine::choice::ChoicePrompt::Generic
+                        if baylee_client_core::interaction::asks_what_it_attacks(
+                            &self.request.pending,
+                            self.table.view,
+                        ) =>
+                    {
+                        "The creature enters attacking: choose the planeswalker or battle it \
+                         attacks, or none to attack the player"
+                            .into()
+                    }
                     baylee_engine::choice::ChoicePrompt::SacrificeFor { player } => format!(
                         "Choose the permanents that {} sacrifices",
                         self.table.player(*player)
@@ -277,7 +303,8 @@ impl Builder<'_, '_> {
                     | baylee_engine::choice::ChoicePrompt::SearchLibraryOrGraveyard
                     | baylee_engine::choice::ChoicePrompt::SearchLibraryTappedAndHand
                     | baylee_engine::choice::ChoicePrompt::PutBackOnTop
-                    | baylee_engine::choice::ChoicePrompt::PutOnBottom) => {
+                    | baylee_engine::choice::ChoicePrompt::PutOnBottom
+                    | baylee_engine::choice::ChoicePrompt::PutIntoHand) => {
                         let shown: Vec<ObjectId> = options
                             .iter()
                             .copied()
@@ -294,6 +321,13 @@ impl Builder<'_, '_> {
                     {
                         self.table
                             .for_decider(&words::band_prompt_with_one_unbanded())
+                    }
+                    // Teamwork's reason is the plain tap: the total it asks
+                    // for is the question's own.
+                    baylee_engine::choice::ChoicePrompt::CostTap
+                        if let Some(power) = words::power_asked_for(total.as_ref()) =>
+                    {
+                        self.table.for_decider(&words::tap_for_power(power))
                     }
                     // One of several questions of one cost part's kind:
                     // Gush's two Islands are asked one at a time, and
@@ -314,6 +348,9 @@ impl Builder<'_, '_> {
                     _ => self.table.for_decider(&words::choice_prompt(*prompt)),
                 };
                 self.line(format!("QUESTION: {question}."));
+                if let Some(wanted) = self.symbols_wanted(*player, *prompt, options) {
+                    self.line(wanted);
+                }
                 if options.is_empty() || *max == 0 {
                     self.line("No matching cards are available; submit pick=[].");
                 }
@@ -347,6 +384,7 @@ impl Builder<'_, '_> {
                 usize::try_from(*min).unwrap_or(usize::MAX),
                 usize::try_from(*max).unwrap_or(usize::MAX),
                 reason,
+                baylee_client_core::targeting::asked_for(self.table.view, &pending),
             ),
             Pending::ChooseSubtype { options, .. } => self.subtype(options),
             Pending::ChooseCardType { options, .. } => {
@@ -449,27 +487,46 @@ impl Builder<'_, '_> {
                 ..
             } => self.arrange(cards, piles, *prompt),
             Pending::ChoosePile { piles, label, .. } => {
-                match label {
-                    Some(attacker) => {
-                        let attacker = self.table.named(*attacker);
-                        self.line(self.table.for_decider(&format!(
-                            "QUESTION: Raging River: choose \"left\" (pile1) or \"right\" \
+                if let Some(attacker) = label {
+                    let attacker = self.table.named(*attacker);
+                    self.line(self.table.for_decider(&format!(
+                        "QUESTION: Raging River: choose \"left\" (pile1) or \"right\" \
                              (pile2) for your attacking {attacker}. This combat only \
                              creatures with flying and creatures in the chosen pile may \
                              block it."
-                        )));
-                    }
-                    None => self.line(self.table.for_decider(
-                        "QUESTION: Choose one pile: it goes into your hand, and the other pile \
-                         goes into the graveyard.",
-                    )),
+                    )));
+                } else {
+                    let used = baylee_client_core::interaction::pile_use(
+                        &self.request.pending,
+                        self.table.view,
+                    );
+                    let becomes = words::pile_use(used, |player| self.table.player(player));
+                    self.line(
+                        self.table
+                            .for_decider(&format!("QUESTION: Choose one pile: {becomes}")),
+                    );
                 }
+                let face_down = label.is_none()
+                    && baylee_client_core::interaction::first_pile_lies_face_down(self.table.view);
                 for (i, pile) in piles.iter().enumerate() {
-                    let names: Vec<String> = pile.iter().map(|&o| self.table.named(o)).collect();
-                    let label = if names.is_empty() {
-                        "(an empty pile)".into()
+                    let label = if face_down && i == 0 {
+                        format!(
+                            "the face-down pile, {} that only the player who made it saw",
+                            words::count(pile.len(), "card")
+                        )
                     } else {
-                        names.join(", ")
+                        let names: Vec<String> =
+                            pile.iter().map(|&o| self.table.named(o)).collect();
+                        let cards = if names.is_empty() {
+                            "(an empty pile)".into()
+                        } else {
+                            names.join(", ")
+                        };
+                        if face_down {
+                            format!("the face-up pile: {cards}")
+                        } else {
+                            cards
+                        }
                     };
                     self.option(
                         format!("pile{}", i + 1),
@@ -1079,6 +1136,48 @@ impl Builder<'_, '_> {
         let sentence = ability_sentence(self.table, step.source, index)?;
         let (cost, _) = sentence.split_once(':')?;
         Some(cost.trim())
+    }
+
+    /// What a price counted in mana symbols wants of the cards, and how many
+    /// each of them has: the question itself states no sum.
+    fn symbols_wanted(
+        &self,
+        player: PlayerId,
+        prompt: baylee_engine::choice::ChoicePrompt,
+        options: &[ObjectId],
+    ) -> Option<String> {
+        if prompt != baylee_engine::choice::ChoicePrompt::CostExile {
+            return None;
+        }
+        let note = self.request.note.as_ref()?;
+        let (color, least) = baylee_client_core::decision::symbols_wanted(note)?;
+        let word = words::color_name(ManaColor::from_color(color));
+        let each: Vec<String> = options
+            .iter()
+            .filter_map(|&id| {
+                let card = self.table.view.object(id)?;
+                let symbols = baylee_client_core::decision::symbols_in_cost(card, color);
+                Some(format!("{} {symbols}", self.table.named(id)))
+            })
+            .collect();
+        let before = match baylee_client_core::decision::symbols_given(
+            self.table.view,
+            player,
+            options,
+            color,
+        ) {
+            0 => String::new(),
+            given => format!(
+                " The cards you chose for it before have {given} of them, count and are not \
+                 offered again."
+            ),
+        };
+        Some(format!(
+            "The cards exiled for this cost must have {least} or more {word} mana symbols among \
+             their mana costs in all; more is allowed.{before} If the sum is still short, you are \
+             asked for more. {word} symbols: {}.",
+            each.join(", ")
+        ))
     }
 
     /// Which of several questions a cost asks of one kind this one is, where
@@ -1903,6 +2002,26 @@ impl Builder<'_, '_> {
         }
     }
 
+    /// The targets of the group being asked for that are named already, where
+    /// they stand in a relation and are named one at a time ("two target
+    /// creatures controlled by different players").
+    fn already_named(&mut self) {
+        let named: Vec<String> = self
+            .request
+            .note
+            .iter()
+            .filter(|note| !note.second_instance)
+            .flat_map(|note| &note.first_targets)
+            .map(|&id| self.describe(id))
+            .collect();
+        if !named.is_empty() {
+            self.line(format!(
+                "These targets are named one at a time. Named so far: {}.",
+                named.join("; ")
+            ));
+        }
+    }
+
     pub(super) fn targets(
         &mut self,
         options: &[ObjectId],
@@ -1910,6 +2029,7 @@ impl Builder<'_, '_> {
         min: usize,
         max: usize,
         reason: &TargetPrompt,
+        asked: Option<PlayerId>,
     ) {
         let table = self.table;
         let view = table.view;
@@ -1956,10 +2076,24 @@ impl Builder<'_, '_> {
                 match source.and_then(targeting_sentence) {
                     Some(sentence) => {
                         let _ = write!(line, ": \"{sentence}\"");
+                        if baylee_cards::oracle::limits_target_total(&sentence) {
+                            line.push_str(
+                                " Targets are asked for one at a time: only what still fits \
+                                 the total is offered, and choosing none ends the group.",
+                            );
+                        }
                     }
                     None => line.push('.'),
                 }
                 self.line(line);
+                if let Some(player) = asked {
+                    self.line(format!(
+                        "It asks once for each player it speaks of. This is the question \
+                         about {}: only their objects are choices now.",
+                        table.player(player)
+                    ));
+                }
+                self.already_named();
             }
         }
         if let Some(t) = source.filter(|t| t.batch_count > 1) {
@@ -2177,6 +2311,15 @@ impl Builder<'_, '_> {
                 .find(|c| c.id == object)
                 .map(|c| c.card)
         });
+        // A choice made while something resolves or enters is asked as modes
+        // are, and no sentence is printed per option.
+        let words = baylee_client_core::choicewords::option_words(
+            baylee_client_core::Lang::En,
+            table.view,
+            object,
+            options,
+            self.request.note.as_ref(),
+        );
         if options
             .iter()
             .any(|option| matches!(option.kind, CastModeKind::SpellEnding(_)))
@@ -2194,7 +2337,7 @@ impl Builder<'_, '_> {
                 "QUESTION: Cast your vote for {}:",
                 table.named(object)
             ));
-        } else if chooses_on_the_table(table.view, object, options) {
+        } else if words.is_some() || chooses_on_the_table(table.view, object, options) {
             self.line(format!("QUESTION: Choose one for {}:", table.named(object)));
         } else {
             self.line(format!(
@@ -2216,13 +2359,20 @@ impl Builder<'_, '_> {
             .max()
             .unwrap_or(0);
         let mut others = after_modes;
+        let asking = self.request.note.as_ref().and_then(|note| note.ability);
         for (at, option) in options.iter().enumerate() {
-            let label = cast_mode_label(card, option);
-            let number = if let CastModeKind::Mode(i) = option.kind {
-                i + 1
-            } else {
-                others += 1;
-                others
+            let label = words
+                .as_ref()
+                .and_then(|words| words.get(at).cloned())
+                .unwrap_or_else(|| mode_label(card, option, asking));
+            let number = match option.kind {
+                // A secret number is its own option: `m3` beside "3".
+                CastModeKind::Mode(i) if label == i.to_string() => i,
+                CastModeKind::Mode(i) => i + 1,
+                _ => {
+                    others += 1;
+                    others
+                }
             };
             self.option(
                 format!("m{number}"),
@@ -2334,6 +2484,21 @@ impl Builder<'_, '_> {
     fn division_words(&self, table: &Table<'_>, reason: &NumberPrompt) -> String {
         match reason {
             NumberPrompt::CombatDamage { .. } => combat_division_words(table, reason),
+            NumberPrompt::DivideDamage {
+                target,
+                index,
+                of,
+                left,
+            } if baylee_client_core::division::asked(table.view)
+                == Some(baylee_client_core::division::Divided::Prevention) =>
+            {
+                format!(
+                    "Divide the prevention: how much damage is prevented for {} (target {} of \
+                     {of})? {left} is left to divide",
+                    self.division_target_label(table, *target),
+                    u16::from(*index) + 1
+                )
+            }
             NumberPrompt::DivideDamage {
                 target,
                 index,

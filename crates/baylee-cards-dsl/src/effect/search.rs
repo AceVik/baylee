@@ -12,7 +12,7 @@ use super::{CounterKind, Filter};
 /// Soul Cauldron ("when a creature card is exiled this way") needs
 /// `Exiled(&Filter)`. Both come with their cards, and each brings its own
 /// action clause to the placement lint.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum ReflexiveEvent {
     /// "Sacrifice it. When you do, …" / "Then you may sacrifice this land.
     /// When you do, …": this resolution sacrificed its own source.
@@ -37,7 +37,7 @@ pub enum ReflexiveEvent {
 }
 
 /// Where a searched card goes.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum SearchDest {
     /// Into your hand.
     Hand,
@@ -60,7 +60,7 @@ pub enum SearchDest {
 /// Cards are matched to finds positionally, so a search that produces fewer
 /// cards than it allows fills the finds from the front — the order in the
 /// slice is the order the card text names them.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, crate::Parts)]
 pub struct Find {
     /// Where this card goes.
     pub dest: SearchDest,
@@ -195,7 +195,7 @@ impl Find {
 
 /// The event an "exile … until …" sentence waits for (CR 610.3), read by
 /// [`Effect::ExileLinked`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum ExileUntil {
     /// "until this creature leaves the battlefield" (Werefox Bodyguard):
     /// the source, as the object it was when the ability triggered or was
@@ -209,7 +209,7 @@ pub enum ExileUntil {
 }
 
 /// Domain iterated by [`super::Effect::RepeatEach`] (CR 101.4, CR 608.2h).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum RepeatDomain {
     /// Each living player in APNAP turn order (CR 101.4), binding
     /// `PlayerRel::EventPlayer` to the current player on each pass.
@@ -233,7 +233,7 @@ pub enum RepeatDomain {
 
 /// Which zone [`super::Effect::ChooseCard`] or [`super::Effect::ChooseCardEx`]
 /// offers selectable objects/cards from.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum ChooseZone {
     /// Permanents on the battlefield (`filter` narrows controller/owner/qualities).
     Battlefield,
@@ -257,11 +257,17 @@ pub enum ChooseZone {
     /// incarnation currently occupies (`CR 400.7`). Appended to preserve replay
     /// identities.
     Remembered,
+    // Lane "targets", appended to preserve replay identities.
+    /// Cards in the hand of the player and, beside them, the permanents this
+    /// spell or ability targets, in one choice: "a nonland card from their
+    /// hand or the chosen creature". The filter is asked of the hand alone;
+    /// what was targeted has been asked already.
+    HandOrTargets(super::PlayerRel),
 }
 
 /// Optional zone movement applied to each card or permanent chosen (or left
 /// unchosen) by [`super::Effect::ChooseCard`] or [`super::Effect::ChooseCardEx`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum ChooseMove {
     /// Leave chosen object(s) in place; bind to `EventObject` and run `then`.
     None,
@@ -297,7 +303,7 @@ pub enum ChooseMove {
 }
 
 /// Destination for cards chosen during [`super::Effect::PeekAndReveal`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum PeekPickDest {
     /// Leave chosen card(s) on top of the library (CR 701.20b).
     StayOnTop,
@@ -315,10 +321,18 @@ pub enum PeekPickDest {
     Graveyard,
     /// Exile chosen card(s).
     Exile,
+    // Lane zones2 (appended to preserve replay identities).
+    /// Exile chosen card(s) face down (CR 406.3). With `min_pick: u8::MAX`
+    /// and `Filter::Any` every inspected card goes and nothing is asked.
+    ExileFaceDown {
+        /// Who looks at the card(s) and may go on looking for as long as they
+        /// stay exiled; `None`: nobody sees them.
+        seen_by: Option<super::PlayerRel>,
+    },
 }
 
 /// Destination for unchosen inspected cards in [`super::Effect::PeekAndReveal`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum PeekRestDest {
     /// Leave unchosen card(s) in their existing order on top of the library.
     StayInOrder,
@@ -343,7 +357,7 @@ pub enum PeekRestDest {
 
 /// Destination for matching card(s) found by [`super::Effect::RevealUntilThen`]
 /// (`CR 701.20a`).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum RevealUntilFound {
     /// Leave matched card(s) in the revealed batch so [`RevealUntilRest`]
     /// places every revealed card together (*Treasure Hunt*, *Mutant's Prey*).
@@ -377,7 +391,7 @@ pub enum RevealUntilFound {
 /// Destination for non-matching card(s) turned over by
 /// [`super::Effect::RevealUntilThen`] (and matched card(s) when
 /// [`RevealUntilFound::SameAsRest`] is used).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum RevealUntilRest {
     /// Leave the cards in the library without moving them.
     StayInLibrary,
@@ -396,4 +410,91 @@ pub enum RevealUntilRest {
     Graveyard,
     /// Exile the cards.
     Exile,
+}
+
+// Lane "zones", 22.12.2026.
+
+/// The cards [`super::Effect::PickEach`] offers.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum PickFrom {
+    /// The top cards of your library, revealed to every player.
+    RevealedTop(super::Amount),
+    /// The top cards of your library, which you alone look at.
+    LookedTop {
+        /// How many cards.
+        count: super::Amount,
+        /// "You may reveal ...": the picked cards are shown as they move.
+        reveal_picked: bool,
+    },
+    /// The cards of a zone.
+    Zone(ChooseZone),
+}
+
+/// One optional pick of [`super::Effect::PickEach`]: up to one card the
+/// filter matches, and where it goes.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub struct CardPick {
+    /// What may be picked.
+    pub filter: &'static Filter,
+    /// Where the card goes.
+    pub to: ChooseMove,
+}
+
+/// What it takes to say yes to [`super::Effect::AskPlayers`]. Nobody can
+/// choose what is impossible (CR 608.2d): a player who lacks it is not asked
+/// and counts as one who said no.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum AskNeeds {
+    /// Everybody can.
+    Nothing,
+    /// That many cards in hand.
+    CardsInHand(u8),
+    /// "May search their library": being able to search it.
+    Search,
+    /// "May draw [that many] cards": nobody who can't draw all of them now
+    /// chooses to (CR 121.2b, 121.3).
+    Draw(u8),
+}
+
+/// Who shuffles after [`super::Effect::PlayersSearch`].
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum SearchShuffle {
+    /// "Each player searches ..., then shuffles": every player named, also
+    /// one who can't search (CR 101.3).
+    Named,
+    /// "Then each player who searched their library this way shuffles."
+    Searched,
+}
+
+/// How many cards [`super::Effect::SearchAndReveal`] finds.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum SearchCount {
+    /// "Up to four".
+    UpTo(u8),
+    /// "Three cards": as many as there are, except that cards of a stated
+    /// quality may always be missed (CR 701.23b, 701.23d).
+    Of(u8),
+    /// "Exactly two cards": fewer is none at all.
+    Exactly(u8),
+}
+
+impl SearchCount {
+    /// The most cards found.
+    #[must_use]
+    pub const fn most(self) -> u8 {
+        match self {
+            Self::UpTo(n) | Self::Of(n) | Self::Exactly(n) => n,
+        }
+    }
+}
+
+/// In what the cards of one [`super::Effect::SearchAndReveal`] differ.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum SearchDistinct {
+    /// Nothing is asked of them.
+    Nothing,
+    /// "With different names".
+    Names,
+    /// "With different powers".
+    Powers,
 }

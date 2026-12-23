@@ -752,7 +752,10 @@ impl Tx<'_> {
             Price::Generic(mana) => Some(vec![format!(
                 "Effect::PlayerMayPayOr {{ player: PlayerRel::You, mana: {mana}, effect: &{seq} }}"
             )]),
-            Price::Part(_) | Price::RepeatedMana { .. } => None,
+            Price::Part(_)
+            | Price::RepeatedMana { .. }
+            | Price::Together(_)
+            | Price::ItsManaCost => None,
         }
     }
 

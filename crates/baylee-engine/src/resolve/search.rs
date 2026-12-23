@@ -67,7 +67,32 @@ pub(super) fn most_found(
     most.min(matching)
 }
 
-/// Ashiok reaches only a search by an opposing spell/ability's own controller.
+/// Whether a continuous effect stops `searcher` from searching `library` as an
+/// effect of `cause` tells them to.
+///
+/// Ashiok reaches only a search by an opposing spell/ability's own controller;
+/// "can't search libraries" reaches the player who searches, whoever asks.
+pub(crate) fn forbidden(
+    state: &GameState,
+    cause: PlayerId,
+    library: PlayerId,
+    searcher: PlayerId,
+) -> bool {
+    crate::static_rules::cant_search_libraries(state, searcher)
+        || (searcher == cause
+            && library == cause
+            && state.effects.iter().any(|fx| {
+                matches!(fx.modifier, baylee_cards_dsl::Modifier::OpponentsCantSearch)
+                    && state.is_opponent(fx.controller, cause)
+            }))
+}
+
+/// Whether the search `res` asks of `searcher` can happen at all.
+///
+/// "May search ..., then shuffle" is an offer that a player who can't search
+/// can't take (CR 608.2d): it is not made, and nobody shuffles either.
+/// "Search ..., then shuffle" shuffles all the same (CR 101.3), which
+/// [`begin_search`] sees to. The rulings on Leonin Arbiter say both.
 pub(super) fn allowed(
     state: &GameState,
     res: &Resolution,
@@ -77,12 +102,7 @@ pub(super) fn allowed(
     if state.has_left(searcher) || state.has_left(library) {
         return false;
     }
-    !(searcher == res.controller
-        && library == res.controller
-        && state.effects.iter().any(|fx| {
-            matches!(fx.modifier, baylee_cards_dsl::Modifier::OpponentsCantSearch)
-                && state.is_opponent(fx.controller, res.controller)
-        }))
+    !forbidden(state, res.controller, library, searcher)
 }
 
 pub(super) fn basic_land(
@@ -141,7 +161,11 @@ fn graveyard_matches(
         .collect()
 }
 
-fn inspected_cards(state: &GameState, library: PlayerId, searcher: PlayerId) -> Vec<ObjectId> {
+pub(super) fn inspected_cards(
+    state: &GameState,
+    library: PlayerId,
+    searcher: PlayerId,
+) -> Vec<ObjectId> {
     let library_cards = state.zones.list(ZoneLocation::Library(library));
     let limit = state
         .effects
@@ -634,7 +658,10 @@ pub(super) fn finish_shuffle(state: &mut GameState, res: &Resolution, library: P
         Some(
             Effect::SearchLibraryBeforeShuffle { .. }
                 | Effect::EachPlayerSearchBeforeShuffle { .. }
+                // Everybody shuffles once all cards have moved.
+                | Effect::PlayersSearch { .. }
                 | Effect::SearchWithManaDifference { .. }
+                | Effect::SearchAndReveal { .. }
         )
     ) {
         state.shuffle_library(library);
@@ -795,6 +822,33 @@ pub(super) fn resume_consent(
     Some(finish_choice(state, res, since))
 }
 
+/// Whether the search that `offer` begins with can be chosen ([`allowed`]);
+/// `None` when it begins with something else.
+pub(super) fn offer_possible(
+    state: &GameState,
+    res: &Resolution,
+    offer: &[Effect],
+) -> Option<bool> {
+    let you = res.controller;
+    let (library, searcher) = match offer.first()? {
+        Effect::SearchLibrary { .. }
+        | Effect::SearchLibraryBeforeShuffle { .. }
+        | Effect::SearchLibraryUpTo { .. }
+        | Effect::SearchLibraryEach { .. }
+        | Effect::SearchLibraryDistinctNames { .. } => (you, you),
+        Effect::SearchLibraryOf {
+            library,
+            owner_searches,
+            ..
+        } => {
+            let library = players_of(*library, state, you, res).first().copied()?;
+            (library, if *owner_searches { library } else { you })
+        }
+        _ => return None,
+    };
+    Some(allowed(state, res, library, searcher))
+}
+
 /// The opponent whose Opposition Agent takes `searcher`'s search of their
 /// own library over, if one does (CR 724.2). Multiple player-control effects
 /// overwrite in timestamp order; the newest Agent gets the searching
@@ -817,8 +871,14 @@ pub(super) fn taken_over_by(state: &GameState, searcher: PlayerId) -> Option<Pla
 /// searching player's, decided before the search begins and so before the
 /// Agent controls anything (CR 724.2). The Agent's controller was handed
 /// the whole search, with "find nothing" the only way left to decline, and
-/// Spellseeker's controller was never asked (report 01a234ee). Without an
-/// Agent the search's own `min: 0` is the "may", as it always was.
+/// Spellseeker's controller was never asked (report 01a234ee).
+///
+/// This is the question of a definition that has the "may" in the search's own
+/// `optional`. Without an Agent such a search begins unasked, which is not
+/// what "may search" says: who declines has not searched, sees no card of the
+/// library and does not shuffle it. A definition asks with
+/// [`Effect::MayDo`](baylee_cards_dsl::Effect::MayDo) around a search that is
+/// not `optional`; the older ones have not all been changed.
 /// From rules revision 1 (`HouseRules::rules_revision`): below it (every
 /// record from before the fix) the Agent's controller is handed the search
 /// at once, as it was played.

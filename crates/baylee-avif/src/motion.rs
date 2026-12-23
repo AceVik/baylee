@@ -12,21 +12,11 @@ mod probe;
 mod tests;
 
 use crate::{
-    AlignedPlanes, Bounds, CosmeticTracks, Error, Frame, Hevc, Player, Sequence, Track, cosmetics,
+    AlignedPlanes, Backend, Bounds, CosmeticTracks, Error, Frame, Hevc, Player, Sequence, Track,
+    cosmetics,
 };
 pub use probe::{preferred_backend, probe_backend};
 use std::sync::Arc;
-
-/// The decoder currently serving a loop.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Backend {
-    /// Platform AV1 hardware, from the primary AVIF.
-    HardwareAv1,
-    /// Platform HEVC hardware.
-    HardwareHevc,
-    /// Bounded rav1d on the CPU, from the primary AVIF.
-    SoftwareAv1,
-}
 
 enum Media {
     Embedded {

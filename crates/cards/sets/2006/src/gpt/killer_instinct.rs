@@ -10,7 +10,7 @@ card!(
     oracle_id = "bbf90463-280a-413e-b8a3-4577dcf11e54",
     scryfall_id = "c808a8ec-895c-4777-9e11-e83ce34eddef",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Killer Instinct",
         mana_cost = mana!("{4}{R}{G}"),
@@ -51,7 +51,9 @@ card!(
                         condition: None,
                         targets: None,
                         remember: TriggerRemember::EventObject,
-                        effects: &[Effect::SacrificeEvent]
+                        effects: &[Effect::SacrificeObject {
+                            target: TargetSpec::EventObject
+                        }]
                     }
                 ]
             }]

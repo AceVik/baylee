@@ -2,6 +2,10 @@ NounCardsToHand =
     { $count ->
        *[other] 손으로 가져올 카드
     }
+NounCardsToHandOf =
+    { $count ->
+       *[other] { $player } 님의 손으로 가져갈 카드
+    }
 NounCardsToBottom =
     { $count ->
        *[other] 내 서고 맨 밑에 놓을 카드
@@ -213,6 +217,8 @@ ChooseMode = 모드 선택
 ChooseModes = 모드를 체크한 뒤 발동
 ChooseCardAction = 이 카드로 할 일 선택
 CastNormally = 발동
+CastWithoutModes = 모드를 선택하지 않고 발동
+NoneOfTheModes = 아무것도 선택하지 않기
 ChoosePileForHand = 손으로 가져올 더미 선택; 다른 더미는 무덤으로 갑니다
 CastModeNumber = 모드 { $number }
 CastBackFace = 뒷면
@@ -226,6 +232,7 @@ CastImpending = 임박
 CastAwaken = 각성
 CastBeamMeUp = 전송
 CastMayhem = 대혼란
+CastHarmonize = 조화
 CastDash = 질주
 CastBlitz = 전격
 CastWarp = 왜곡

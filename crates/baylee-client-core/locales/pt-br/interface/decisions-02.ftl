@@ -3,6 +3,11 @@ NounCardsToHand =
         [one] card para colocar na sua mão
        *[other] cards para colocar na sua mão
     }
+NounCardsToHandOf =
+    { $count ->
+        [one] card para colocar na mão de { $player }
+       *[other] cards para colocar na mão de { $player }
+    }
 NounCardsToBottom =
     { $count ->
         [one] card para colocar no fundo do seu grimório
@@ -258,6 +263,8 @@ ChooseMode = Escolha um modo
 ChooseModes = Marque os modos e conjure
 ChooseCardAction = Escolha o que fazer com este card
 CastNormally = Conjurar
+CastWithoutModes = Conjurar sem nenhum modo
+NoneOfTheModes = Nenhum destes
 ChoosePileForHand = Escolha um montão para sua mão; o outro vai para seu cemitério
 CastModeNumber = Modo { $number }
 CastBackFace = Face posterior
@@ -271,6 +278,7 @@ CastImpending = Iminência
 CastAwaken = Despertar
 CastBeamMeUp = Teletransporte-me
 CastMayhem = Tumulto
+CastHarmonize = Harmonizar
 CastDash = Investida
 CastBlitz = Ímpeto
 CastWarp = Distorção

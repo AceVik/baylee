@@ -13,6 +13,75 @@ and transcripts) record how things were done until the owner's rule of
 over MCP (`docs/llm-seat.md` §"An agent over MCP"). What they learned about
 cards, readers and review stays valid.
 
+## 2026-12-22 — The reader's version of 37 cards
+
+- A script read in full is not a card that plays. Two of 39 read cleanly
+  and played wrong at the very clause that had been missing (Metalworker,
+  Foreshadow). Only a test that presses that clause showed it.
+- "It has the shape of a finished card" proves nothing if that card's test
+  does not press the ability. Metalworker matches Sacellum Godspeaker, whose
+  reveal makes no mana either.
+- A test at the default house rules plays rules revision 0, so it plays the
+  legacy copy. Pass the current revision, or the new definition is never
+  played.
+- A finished card moves lists elsewhere: the house AI's counter gate and
+  activation census both changed.
+
+## 2026-12-22 — The cards that were held back
+
+- **A clause-by-clause comparison is not a game.** All 95 definitions had been
+  read against their Oracle text and passed every lint. Playing 29 of them
+  found three that did nothing: Lost in the Woods, Durkwood Tracker and Rhuk,
+  Hexgold Nabber. Each said the right words. What was wrong is what the engine
+  binds them to. Play a card before its hold is lifted.
+- **`Effect::RevealTop` takes the event over.** It makes the revealed card the
+  event's object, so "that creature" after it is a card in a library. Where
+  the sentence still speaks of the event, reveal with `PeekAndReveal`.
+- **A question about the source is asked of its last known information.**
+  `Condition::ObjectMatches` on `ThisObject` finds the incarnation that
+  activated the ability, on the battlefield for ever.
+  `Condition::SourceInZone` asks the live object, whichever incarnation it is.
+- **Read what a test board does before its first main phase.** An upkeep
+  trigger, a Saga's first chapter and a melded 0/0 without lands each looked
+  like a broken card and were the rules. Cast the card, or settle the stack,
+  before the assertion.
+- **The reference scripts say less than the cards.** "In a random order", "you
+  may" and "whenever you put" were missing or added. Where the script and the
+  printed line disagree, the reader takes the line, and the dump shows which
+  other cards that moves.
+- **A hold's reason goes stale.** Of the 106 entries that are not Alchemy cards, 93
+  were held for a lint, an identity check or a reader rule that had
+  since changed, or that a small general fix could teach.
+## 2026-12-22 — The first reader package (57 cards)
+
+- A comparison with "each other" read as an equality of two counts holds only
+  while the creature is on the battlefield. Selvala, Heart of the Wilds, was
+  read in full and denied a draw it owed once the 6/4 had left. Play "if it
+  left in response" for every sentence that compares the event's object with
+  the board (CR 608.2h).
+- A Card-Forge zone change to the battlefield without `GainControl$` puts the
+  card there under its owner's control. The reader takes it as yours, which
+  only shows for a card from another player's graveyard (Bilbo, Unexpected
+  Adventurer).
+- A delayed trigger that names a choice of its source needs that choice after
+  the source has left, so it is made with the choice in it. Medomai's Prophecy
+  drew nothing once the Saga was destroyed after chapter III, or in response to
+  it. Test a Saga's last chapter with the Saga gone.
+- "You may" with nothing to do it to is not asked (CR 608.2d). For "do this
+  only once each turn" the question also spent the turn's go: play the card
+  once with no candidate and again when there is one.
+- A test that asserts "only this one is offered" needs something else in the
+  same zone that must not be.
+- A linked worktree has its own `data/scryfall-cache`. `xtask batch` stopped at
+  a card that has nothing to do with the batch ("no cached printing") until the
+  payloads missing there were copied from the main checkout.
+- `xtask batch` and `validate` do not run the censuses that walk the pool. Run
+  `baylee-ai` (activations), `baylee-engine` (mana of the other permanents) and
+  `baylee-cards` (back faces) before the admission is committed, and give each
+  admission commit its own delta file.
+- `KeywordSet::contains` asks whether any of the keywords is there, not all of
+  them, and is false for `EMPTY`. A test of several keywords asks for each.
+
 ## 2026-12-21 — Jadzia Dax, Living Legacy
 
 - For mana counted on the source, read every counter at the point the
@@ -5285,8 +5354,9 @@ land type"; both are convention tests that fire on a first try.
 - Pool-wide tests must distinguish genuine rule failures from stale census bounds.
   Count independently where possible; retain negative controls and existing guarantees.
 - Exclude Bloodhall Ooze and Graceful Antelope until optional effects are preserved.
-  Disembowel, Molder and Repeal are deferred by owner decision: do not increase the
-  client target-preview blind-spot ceiling to admit them.
+  Disembowel, Molder and Repeal were deferred by owner decision: do not increase the
+  client target-preview blind-spot ceiling to admit them. (Since 2026-12-22 the client
+  reads an unannounced X, and none of the three is blind.)
 - Aura-granted mana fixtures must attach their aura before state-based actions.
   Split triggers must test targeted and untargeted clauses independently; Changeling
   fixtures must include all creature types when comparing printed characteristics.
@@ -9270,10 +9340,10 @@ main of 09.12.2026:
   sacrificed to make mana is gone by the time the spell is cast; the fact
   is captured as the mana is made, like `from_treasure`. Hashing it would
   have moved the hash of every recorded game in which a creature made
-  mana; it is hashed from rules revision 3 only (`COMPAT(rules_revision
-  3)`), kept and read at every revision, and an engine test holds that the
-  hash ignores it at 0 and 2 and not at 3. 61 of 61 live records replayed
-  exactly (`BAYLEE_REPLAY_DIR`, `tests/replay_dir.rs`).
+  mana; it is hashed from rules revision 3 only
+  (`COMPAT(rules_revision 3)`), kept and read at every revision, and an engine
+  test holds that the hash ignores it at 0 and 2 and not at 3. 61 of 61 live
+  records replayed exactly (`BAYLEE_REPLAY_DIR`, `tests/replay_dir.rs`).
 - **Completing a held stub raises the rules revision.** Revision 2 had
   shipped with 0.4.1, so Arcane Denial's stub went to
   `crates/cards/src/legacy` with `fixed_in` 3 and `RULES_REVISION` became 3.
@@ -9389,8 +9459,8 @@ main of 09.12.2026:
   The nontoken reading comes from the reader's assumption that `Card.<type>` on
   the battlefield excludes tokens. That holds for "a creature card is put into
   a graveyard this way" and not for "if you do" or "a Goblin is sacrificed
-  this way". These three keep their files; the reader rule is open
-  (`docs/generated-held-back.md`). Four imprint cards (Isochron Scepter,
+  this way". These three keep their files; the reader reads them right since
+  23.12.2026 (`docs/generated-held-back.md`). Four imprint cards (Isochron Scepter,
   Soul Foundry, Spellbinder, Prototype Portal) would nest one `MayDo` in
   another and ask "may" twice; they keep their files too.
 - **A card test at the default house rules plays revision 0.** Every
@@ -9482,3 +9552,324 @@ refused at, and completed Replenish (rules revision 5).
 - For an intervening condition, remove the last matching object in response.
   Check the non-resolution event. The original test checked only where the
   cards ended up and missed a spuriously resolving trigger.
+
+## 2026-12-22 — "When you do" and loops over captured objects
+
+- **A count can stand for one.** The reference creates a reflexive trigger
+  `TriggerAmount$` times and divides by what the line makes, so that "create
+  two …. When you do" comes out at one. The number alone does not say "when"
+  or "whenever": the reader asks the number and the printed words, and refuses
+  where they disagree or the amount is open.
+- **"When you do" needs the deed.** `ReflexiveWhen::Always` fires even where
+  the instruction did nothing. After tokens, remember them
+  (`TriggerRemember::EachCreatedToken` arms nothing when there are none);
+  after a counter, capture the instruction and ask `RememberedCount`. Play it
+  with the source gone.
+- **A loop's current object has two names.** With `UseImprinted$ True` it is
+  `Imprinted` and `Remembered` is still the whole set; without it the two are
+  one word. `EventPlayer` is the controller from before it left, never the
+  owner.
+- **A script can lack a printed word.** Soul of Emancipation's says "nonland
+  permanent" where the card says "other": the reader read it faithfully and
+  the card would be wrong. Compare each new read with the Oracle text, clause
+  by clause.
+
+## 2026-12-22 — Three reader lanes merged into one
+
+- **Two lanes read one sentence, and the first asked wins.** "If exactly one
+  creature is attacking" and "for each counter on this" had a reader in two
+  lanes each. No conflict marker shows it: the dump before and after each
+  merge does. Compare the corpus after every merge, and the reviewed
+  definitions one by one.
+- **A second reader can open an older one.** The filter lane let pumps ask an
+  older rule that counts the subject's counters; the values lane's own test
+  then found the wrong amount. Ask the narrower reader first.
+- **Write the name of an effect in full.** `PlayerMaySacrificeN{outcome}` hid
+  both names from the test that checks the reader's words against the DSL.
+- **A review holds what the reader takes.** 35 of the cards read in full play
+  wrong in the engine or in the script. A row in `data/held-back.tsv` keeps
+  the next batch from offering them.
+
+## 2026-12-22 — Finished cards that played wrong
+
+- **"Sacrifice it" names who does it.** `Effect::SacrificeEvent` has whoever
+  controls the permanent sacrifice it. A delayed "sacrifice it" is its own
+  controller's to do, and only while they control the permanent (CR 701.21a):
+  write `Effect::SacrificeObject { target: TargetSpec::EventObject }`.
+- **Quotation marks change whose ability it is.** "It has 'At the beginning of
+  the end step, sacrifice this token'" is the token's: whoever controls it
+  sacrifices it, and a copy of the token has it (CR 707.9a). The script says
+  `AtEOTTrig$` for it, but one card has the same parameter for a delayed
+  "sacrifice it at the beginning of your next end step". Read the quotation
+  marks, and refuse the parameter without them.
+- **One printed "you may" is one question.** The script can say it twice, as
+  `OptionalDecider$` on the trigger and as `Optional$` on its line. 24 finished
+  cards asked twice, and no test noticed, because saying yes to everything
+  works. Count the questions in the test.
+- **"Card" in a condition leaves tokens out, no other word does.** "If a
+  creature card is put into a graveyard this way" and "if a Goblin is
+  sacrificed this way" are the same `Card.<type>` in the script (CR 111.6).
+- **"A Dinosaur card" need not be a creature.** The script says
+  `Creature.Dinosaur` for *Priest of the Wakening Sun*'s reveal, and Crib Swap
+  is a Dinosaur card in a hand (CR 308.2, 702.73a). The printed noun decides.
+- **"Dies this way" is not "is destroyed this way".** `RememberLKI$` on a
+  `Destroy` remembers the creature that was exiled instead as well (Rest in
+  Peace), and Kalitas, Bloodchief of Ghet made a Vampire of it. Play such a card
+  once with Rest in Peace on the table.
+- **Read the sentence without its reminder text.** "(… cards in their
+  graveyards is a crime.)" made every player exile a card for *Lazav, Familiar
+  Stranger*.
+- **Take the permanent away in the test.** Every one of the first fourteen had
+  a green test, because the ability's controller still had the permanent. The
+  shared shape (`card_tests/auto/misc/delayed_sacrifice.rs`) lets an opponent
+  take it first.
+- **Where the script leaves a printed word out, the card is written by hand.**
+  "In a random order", "you control", "nontoken" and a missing "you may" are
+  one word each and no reader rule; the header says which word it is.
+- **One parameter, two permissions.** `MayPlay$` stands for "you may cast" and
+  for "you may play". Only the sentence tells them apart, and it matters for a
+  card with a land on its other face.
+
+## 2026-12-22 — Four sentences for old sets, engine and reader only
+
+"Do this only once each turn", "put into a graveyard from anywhere", "dealt
+damage to you this turn" and "exile that card", without a card admitted.
+
+- **"Do this only once each turn" counts what was done.** The ability triggers
+  until its action was taken, not until it triggered once: a "no", a countered
+  ability and a new controller each leave the action to take (CR 603.2h). A
+  test that only says "yes" cannot tell the two readings apart.
+- **A token leaves by two ways.** A destroyed token and one a state-based
+  action puts into the graveyard reach the trigger collection in different
+  states, and the mutation "a token there has no trigger" survived until the
+  test killed the token both ways.
+- **Freeze the incarnation the event made, not the one there is now.** One
+  instruction can mill a land and return it. The trigger is collected after
+  both, and "that card" is then the one that was milled, which no longer
+  exists; the version is counted back from the moves made since.
+- **After an exile the event's object is the card in exile.** So "a copy of
+  that card" (Myrkul) reads, and "a copy of that creature" (Nightmare Shepherd,
+  Brenard) does not: they differ when a copy of another creature died. Which
+  noun is printed decides (`docs/observed-faults.md` 91).
+- **Three pinned refusals were only old limits.** Two said "no such trigger
+  yet" and one "only this creature exiles itself". A new trigger should make
+  such a test fail; read what it protects, then replace it with what is still
+  refused.
+- **A name twice is not two abilities.** A script lists a granted trigger's
+  body under `AddAbility$` too so that it can reach it (Decaying Soil). Read
+  literally that is a second, activated ability no one printed.
+
+## 2026-12-23 — The second bundle: entering together, and what a check can't see
+
+- **"Together" has more than one door.** `MoveAndModify` with a whole zone,
+  the same with several targets and `GraveyardToBattlefield` each moved their
+  cards in a loop of their own. After fixing one, search every `move_object`
+  onto the battlefield for a loop around it.
+- **A question that seems idle may decide a timestamp.** The order of entry
+  was left out where no arrival had a choice, and that was wrong for two
+  static abilities (CR 613.7) and for an Aura that has to choose its host.
+  Name every case that can matter before a question goes, each with a test.
+- **A third card hid the missing question.** The test for the order of two
+  static abilities had a tapland beside them, and only the tapland made the
+  engine ask. Test a rule with nothing on the board that it does not need.
+- **An expectation about old behaviour is a claim too.** "Below revision 6 a
+  copy could take the other card" was written into the protocol from reading
+  the code. The test at revision 5 said no: earlier arrivals of an event were
+  left out for copies already, and only an Aura could take one.
+- **"Another" needs an answer even after the first card has moved.** Blood for
+  Bones reads as two returns, and the first card has left the graveyard by
+  then, unless it could not enter the battlefield (Grafdigger's Cage).
+- **A new way to say a count has to be taught to `validate`.** It compares
+  "up to X target" with the source and knew no `up_to_amount`, so 14 right
+  cards came out as wrong ones.
+## 2026-12-22 — Filter words, hand sizes and counted powers, reader only
+
+States of a permanent as filters, a player with shroud, maximum hand sizes as
+numbers and powers from any amount, without a card admitted.
+
+- **A new filter can open a rule nobody asked for.** `cmcEven` was written for
+  "destroy each creature with even mana value" and at once a ban on casting
+  even spells read too. That ban is asked before X is chosen, so it would stop
+  too much or too little. Compare every newly read card with its text, not
+  only the cards the piece was written for.
+- **"Dies" asks a creature that is gone.** Attacking had a memory of its
+  departure and blocking had none, so "a blocking creature dies" never
+  matched. A filter used in a leaves trigger needs its last known answer.
+- **A helper that moves a card behind the engine collects no trigger.** The
+  test failed and the engine was right: the creature had been moved while a
+  player already held priority. Let a card of the test do it.
+- **A loop over the opponents is not "each opponent".** Reading a sacrifice as
+  `RepeatEach` lets the second opponent see what the first one lost.
+
+## 2026-12-22 — Teamwork N, reader only
+
+- **A new cost may be an old one with another price.** Teamwork is the optional
+  additional cost of its face, so its condition, its flash and its "both
+  instead" were there; new were the price itself, two watchers and the words.
+  The reader rewrites the script's own words into the older ones once, on
+  faces with the keyword, and no reader behind it learned a word.
+- **The question carries the number, not its reason.** A new `ChoicePrompt`
+  cannot be sent to older clients. The plain tap with a stated total says all,
+  if client, seats and house AI read the total.
+- **A creature named for a cost can still be a mana source.** Creatures are
+  named before the mana is made (CR 601.2b, 601.2g), so the payment window has
+  to leave out the mana abilities that would tap them.
+
+## 2026-12-22 — Numbers an event carries, reader only
+
+- **One script line may say one sentence twice.** "If you control at least five
+  other Forests" is written as six when it triggers and five others when it
+  resolves. Read apart, both halves were refused; put together before reading,
+  they are one intervening "if" the engine already had.
+- **"While" beside "whenever" is no "if".** "Whenever this creature attacks
+  while you control another …" is asked at the event and not again on
+  resolution (CR 603.4), so it goes into the trigger's own filter.
+- **A fact about the whole game is kept only for who asks.** Written down for
+  everybody it would change every replay hash.
+## 2026-12-22 — Cards without a script, and an emerge that is given
+
+The Noble Serpent, Xeketh, Revenist Faithful and Ratonhnhaké꞉ton written from
+their Oracle text, and what they needed from the engine.
+
+- **A way to cast can come twice.** Xeketh gives Elder Deep-Fiend emerge at
+  its mana cost beside the emerge it prints (CR 702.119a), and a player may
+  want either: two generic mana less or two blue ones less. Every place that
+  looked for "the emerge way" by its kind alone took the first of the two:
+  the wizard's price, the client's chooser, its payment and its answer to the
+  engine's question. The engine keeps the chosen cost with the option; the
+  client matches kind and price (`castmodes::way_at_price`), because the
+  question carries no more than those two.
+- **The giver may be the creature sacrificed.** The way was announced while
+  it stood there (CR 601.2b), so the cost stays with the cast and is not
+  looked up again when it is paid.
+- **"It emerged" and "it hasn't dealt damage yet" are facts of an object, not
+  of a turn.** Both are riders that a zone change drops (CR 400.7), written
+  only when a card of the game asks, so that every other game keeps its
+  hashes. A static ability that reads such a fact needs
+  `invalidate_projections` where the fact is written; nothing else tells the
+  layers that it changed.
+- **A test that stays green under the fault it names tests nothing.** The
+  first "blinked creatures did not emerge" looked at the board before the
+  trigger could have gone on the stack, and passed with the rider left on. One
+  more action after the move made it fail.
+- **A missing script can be a missing letter.** The scripts type
+  Ratonhnhaké꞉ton with an ordinary colon and "All Good Things..." with spaced
+  dots. `ScriptLookup` now asks for the typed name when the printed one is
+  not in the index. Compare the names under a loose fold before writing a
+  card by hand.
+- **The ledger keeps a name's first spelling until it is told.** Both Nauctis
+  cards were assigned under the names of their first preview. `ledger
+  --corpus` with a two-line list renames the rows; index and constant stay,
+  so `THE_IGNOBLE_SERPENT` is The Noble Serpent for good.
+
+## 2026-12-23 — "Look at" and "reveal" are different promises
+
+- **`Reveal$ True` does not always mean "reveal the top cards".** On Astor,
+  Bearer of Blades, Forging the Anchor and Kamahl's Druidic Vow the script says
+  it of a look; the card shows only what is picked. Read as written it gave
+  hidden cards away to the whole table, and the card test passed, because it
+  asked where the cards went and not who saw them. The Oracle text decides.
+- **Test hidden information from the other seat.** Ask that seat's view and
+  its log (`baylee-gamehost`, `view/tests/revealed.rs`) at the moment of the
+  choice and afterwards, and once with nothing taken.
+
+## 2026-12-23 — The newest sets: piles, exact damage and cards written by hand
+
+- **Face down is an id, not a flag.** A pile the chooser may not see has to
+  reach them without a name, an order or an index that gives a card away. Ids
+  that name no object do this for the client, a seat and the house AI at once;
+  a flag beside the real ids would have to be honoured in three places.
+- **An AI that counts a hidden pile needs a price for a card it cannot see.**
+  With none it took every face-up card over three hidden ones. The price is a
+  constant of the unseen, not a look at the card.
+- **"Was dealt exactly 2 of that damage" counts events, not rows.** The journal
+  has a row for each recipient. One instruction may write several with counters,
+  life and speed between them, and a combat step is one event for all sources
+  together (CR 510.2).
+- **Damage is not "a spell or ability causes you to lose life".** CR 120.3a
+  makes the loss a result of the damage and CR 119.3 names spells and abilities
+  apart from it. Read both before a card with either sentence is written.
+- **The batch command admits only what the reader reads.** A card written by
+  hand is a file in its place and a name in `data/card-pool.txt`, then
+  `codegen --registry` and `codegen --tables`.
+- **A remembered player outlives the question.** "An opponent with the highest
+  number" is a choice among those the comparison recorded, and "that much
+  damage" is the number they share: added up over the tied players it doubles.
+
+## 2026-12-23 — The third bundle: eight lanes in one reader
+
+- **Compare the union, not the lanes.** Each lane's reader was right about its
+  own cards. What a review signs is a definition, so the merged reader dumps
+  the corpus once and every reviewed card is compared with the definition its
+  review saw. A card that reads differently is named with its cause or held.
+- **A reader that writes a type has to be compiled once.** `CopyTie` and
+  `TappedMana` were read, tested and reviewed, and no generated card compiled:
+  the prelude did not export them. Reader tests compare text. Compile one card
+  file for each new type.
+- **`xtask batch` refuses a name that stands in `data/held-back.tsv`.** One
+  such name stops the whole list before a card is written. Take the row out
+  with the review that lifts it, not at the admission.
+- **Teach `validate` a new offer in the commit that adds it.** Thirty correct
+  cards were reported as "you may, and the code never asks", because the
+  effect that asks was new to the check.
+- **Pins are recounted after a merge, never added up.** Two lanes that each
+  add one variant to 130 both write 131.
+
+## 2026-12-23 — The newest sets, second part: tokens instead of tokens
+
+- **An instruction that has to ask in its middle can be taken back whole.** Many
+  instructions create tokens and none stops halfway. Carrying one out, putting
+  the state back and carrying it out again with the answer gives every one of
+  them the offer without a change to any; the player is asked about the board
+  as it was before.
+- **What replaces a copy is no copy.** A token created instead of one took the
+  haste and the sacrifice of the copy's exceptions, because the list of what was
+  created was read as the list of the copies.
+- **A refusal needs a sentence that would be read without the change.** A test
+  that "`Aura.AttachedTo Player` is refused" passed while the catalogue of the
+  test knew no Aura at all. Assert the plain `Aura` too.
+- **Script counts get their condition in one place.** "The first time each turn"
+  is `EQ0` on a count; the reader of conditions had the amount in two dialects
+  and not in the third.
+- **A word without a rule still has a page.** "Perpetually" is digital-only: no
+  Comprehensive Rule names it, so its meaning is quoted from where it is
+  documented and the doc says so.
+- **What is one event is recorded, not guessed.** "Dealt exactly 2" took the
+  damage rows before it for the same event as long as only life and counters lay
+  between. Two instructions of one spell look the same there. The journal marks
+  damage dealt together (`same_damage`); ask it.
+- **A rule kept from the exact path is a rule lost.** Doubling the loss before
+  the prohibitions are asked let damage change a life total that can't change.
+  Double first, then ask everything a loss is asked.
+
+## 2026-12-22 — Cards off the top of a library, exiled face down
+
+- **Exiled face down is two rights, not one.** Who may look and who may play
+  are printed apart, and in one card they are different people (Vulcan
+  Mind-Meld). The exile names the looker, the permission names the player; a
+  script that grants neither look nor "no one looks" is short and is refused.
+- **A blank card is "noncreature".** "You may cast a Hero or noncreature spell
+  from among cards exiled with it" asked of the face-down object lets every
+  hidden creature through and stops every hidden Hero. The filter has to see
+  the card, and only for a player who may look at it, or the list of offers
+  tells what is hidden.
+- **Script and card disagree on "any color" and "any type".** Colorless is a
+  type and not a color (CR 106.1b); the card's word decides.
+- **"The greatest number a player discarded" is counted per player from what
+  was discarded**, not from hand sizes: a card replaced into exile was
+  discarded, and the count of one player is never the sum.
+- **"If you don't" also follows what could not be done.** The other half of
+  "you may …; if you don't, …" happens on a no and where the option was never
+  possible (CR 608.2d), so the offer is dropped and the rest still runs.
+- **An Aura that was found and has nothing to enchant is still a found card.**
+  "You may put it onto the battlefield. If you don't, put it into your hand"
+  is two moves: the second takes whatever is still in the library.
+- **An opponent splits what you found against you.** The house AI valued the
+  cards with its own lands in play; the lands that count are those of the
+  player who searched.
+- **Two targets that share a creature type are offered together.** A card
+  without a partner is no target at all, and a changeling is everyone's.
+- **A later reader can take over an older card.** A rule that only runs where
+  the chain was refused still changes a card whose trigger-level reader comes
+  after the chain (Herald of Amity). "Nothing lost" is not enough: compare the
+  bodies.

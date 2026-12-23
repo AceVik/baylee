@@ -61,15 +61,26 @@ pub(crate) fn fingerprint(view: &PlayerView) -> u64 {
     )
         .hash(&mut h);
     for seat in &view.seats {
+        for held in &seat.named_counters {
+            (held.kind, held.count).hash(&mut h);
+        }
         (
             seat.player,
             seat.life,
             seat.poison,
             seat.energy,
             seat.rad,
+            seat.experience,
             seat.hand_count,
             seat.library_count,
             seat.graveyard_count,
+        )
+            .hash(&mut h);
+        let bearer = seat.ring_bearer.and_then(|id| view.object(id));
+        (
+            seat.ring_temptations,
+            seat.dungeons_completed,
+            bearer.map(|bearer| bearer.name.as_str()),
         )
             .hash(&mut h);
         format!("{:?}", seat.mana_pool).hash(&mut h);

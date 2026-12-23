@@ -18,6 +18,7 @@ pub(super) const fn needs_the_source(part: &CostPart) -> bool {
         | CostPart::SacrificeSelf
         | CostPart::DiscardSelf
         | CostPart::ExileSelf
+        | CostPart::PutSelfOnLibraryBottom
         | CostPart::ReturnSelfToHand
         | CostPart::RemoveCounterSelf { .. }
         | CostPart::RemoveCounterSelfX { .. }
@@ -46,6 +47,8 @@ pub(super) const fn needs_the_source(part: &CostPart) -> bool {
         | CostPart::Saddle(_)
         | CostPart::ReturnToHand(_)
         | CostPart::ExileFromGraveyard(_)
+        | CostPart::MoveCard(_)
+        | CostPart::UntapOther(_)
         | CostPart::ExileFromSingleGraveyard { .. }
         | CostPart::ExilePermanent(_)
         | CostPart::PutCounterOnOther { .. }
@@ -54,6 +57,7 @@ pub(super) const fn needs_the_source(part: &CostPart) -> bool {
         | CostPart::ExileFromHand(_)
         | CostPart::ReturnUnblockedAttacker
         | CostPart::ExileTopOfLibrary(_)
+        | CostPart::Do(_)
         | CostPart::DealDamageToYou(_)
         | CostPart::DiscardX(_)
         | CostPart::ExileFromGraveyardX(_)
@@ -64,6 +68,8 @@ pub(super) const fn needs_the_source(part: &CostPart) -> bool {
         | CostPart::RevealFromHand(_)
         | CostPart::RevealFromHandX(_)
         | CostPart::CollectEvidence(_)
+        | CostPart::ExileForSymbols { .. }
+        | CostPart::Teamwork(_)
         | CostPart::Waterbend(_)
         | CostPart::WaterbendX => false,
         CostPart::RemoveAnyCounter { filter, .. } | CostPart::RemoveAnyCounterX { filter, .. } => {
@@ -91,6 +97,7 @@ pub(super) const fn moves_the_source(part: &CostPart) -> bool {
         CostPart::SacrificeSelf
         | CostPart::DiscardSelf
         | CostPart::ExileSelf
+        | CostPart::PutSelfOnLibraryBottom
         | CostPart::ReturnSelfToHand => true,
         CostPart::TapSelf
         | CostPart::UntapSelf
@@ -121,6 +128,8 @@ pub(super) const fn moves_the_source(part: &CostPart) -> bool {
         | CostPart::ReturnUnblockedAttacker
         | CostPart::CraftMaterials { .. }
         | CostPart::ExileFromGraveyard(_)
+        | CostPart::MoveCard(_)
+        | CostPart::UntapOther(_)
         | CostPart::ExileFromSingleGraveyard { .. }
         | CostPart::ExilePermanent(_)
         | CostPart::PutCounterOnOther { .. }
@@ -129,6 +138,7 @@ pub(super) const fn moves_the_source(part: &CostPart) -> bool {
         | CostPart::PayLifeX
         | CostPart::ExileFromHand(_)
         | CostPart::ExileTopOfLibrary(_)
+        | CostPart::Do(_)
         | CostPart::DealDamageToYou(_)
         | CostPart::DiscardX(_)
         | CostPart::ExileFromGraveyardX(_)
@@ -139,6 +149,8 @@ pub(super) const fn moves_the_source(part: &CostPart) -> bool {
         | CostPart::RevealFromHandX(_)
         | CostPart::RevealSelfFromHand
         | CostPart::CollectEvidence(_)
+        | CostPart::ExileForSymbols { .. }
+        | CostPart::Teamwork(_)
         | CostPart::Waterbend(_)
         | CostPart::WaterbendX => false,
         CostPart::Either(a, b) => any_moves_the_source(a.parts) || any_moves_the_source(b.parts),

@@ -34,6 +34,7 @@ card!(
             Filter::Or(&[
                 Filter::This,
                 Filter::And(&[
+                    Filter::CREATURE,
                     Filter::HasSubtype(subtypes::creature::HUMAN),
                     Filter::ControlledByYou
                 ])

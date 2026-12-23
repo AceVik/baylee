@@ -63,6 +63,8 @@ pub mod airdrop_aeronauts;
 pub mod ajani_s_aid;
 #[path = "aer/ajani_s_comrade.rs"]
 pub mod ajani_s_comrade;
+#[path = "aer/ajani_unyielding.rs"]
+pub mod ajani_unyielding;
 #[path = "aer/ajani_valiant_protector.rs"]
 pub mod ajani_valiant_protector;
 #[path = "aer/alley_evasion.rs"]
@@ -107,6 +109,8 @@ pub mod archfiend_of_ifnir;
 pub mod arguel_s_blood_fast;
 #[path = "akh/as_foretold.rs"]
 pub mod as_foretold;
+#[path = "pxln/ashes_of_the_abhorrent.rs"]
+pub mod ashes_of_the_abhorrent;
 #[path = "xln/atzocan_archer.rs"]
 pub mod atzocan_archer;
 #[path = "aer/audacious_infiltrator.rs"]
@@ -123,6 +127,8 @@ pub mod aven_reedstalker;
 pub mod aven_wind_guide;
 #[path = "hou/avid_reclaimer.rs"]
 pub mod avid_reclaimer;
+#[path = "pxln/axis_of_mortality.rs"]
+pub mod axis_of_mortality;
 #[path = "akh/baleful_ammit.rs"]
 pub mod baleful_ammit;
 #[path = "hou/banewhip_punisher.rs"]
@@ -145,6 +151,8 @@ pub mod belligerent_brontodon;
 pub mod bellowing_aegisaur;
 #[path = "hou/beneath_the_sands.rs"]
 pub mod beneath_the_sands;
+#[path = "akh/benefaction_of_rhonas.rs"]
+pub mod benefaction_of_rhonas;
 #[path = "akh/binding_mummy.rs"]
 pub mod binding_mummy;
 #[path = "pxln/bishop_of_rebirth.rs"]
@@ -229,6 +237,8 @@ pub mod cartouche_of_ambition;
 pub mod cartouche_of_knowledge;
 #[path = "akh/cartouche_of_solidarity.rs"]
 pub mod cartouche_of_solidarity;
+#[path = "akh/cartouche_of_strength.rs"]
+pub mod cartouche_of_strength;
 #[path = "akh/cartouche_of_zeal.rs"]
 pub mod cartouche_of_zeal;
 #[path = "akh/cascading_cataracts.rs"]
@@ -419,6 +429,8 @@ pub mod disallow;
 pub mod dispersal_technician;
 #[path = "hou/disposal_mummy.rs"]
 pub mod disposal_mummy;
+#[path = "akh/dispossess.rs"]
+pub mod dispossess;
 #[path = "c17/disrupt_decorum.rs"]
 pub mod disrupt_decorum;
 #[path = "akh/dissenter_s_deliverance.rs"]
@@ -503,6 +515,8 @@ pub mod entrancing_melody;
 pub mod eternal_of_harsh_truths;
 #[path = "akh/exemplar_of_strength.rs"]
 pub mod exemplar_of_strength;
+#[path = "aer/exquisite_archangel.rs"]
+pub mod exquisite_archangel;
 #[path = "akh/failure.rs"]
 pub mod failure;
 #[path = "akh/faith_of_the_devoted.rs"]
@@ -577,6 +591,8 @@ pub mod frontline_rebel;
 pub mod galecaster_colossus;
 #[path = "akh/galestrike.rs"]
 pub mod galestrike;
+#[path = "akh/gate_to_the_afterlife.rs"]
+pub mod gate_to_the_afterlife;
 #[path = "aer/ghirapur_osprey.rs"]
 pub mod ghirapur_osprey;
 #[path = "akh/gideon_martial_paragon.rs"]
@@ -677,6 +693,8 @@ pub mod hazoret_the_fervent;
 pub mod headstrong_brute;
 #[path = "xln/headwater_sentries.rs"]
 pub mod headwater_sentries;
+#[path = "aer/heart_of_kiran.rs"]
+pub mod heart_of_kiran;
 #[path = "akh/heart_piercer_manticore.rs"]
 pub mod heart_piercer_manticore;
 #[path = "xln/heartless_pillage.rs"]
@@ -807,6 +825,8 @@ pub mod izzet_chemister;
 pub mod jace_cunning_castaway;
 #[path = "xln/jace_ingenious_mind_mage.rs"]
 pub mod jace_ingenious_mind_mage;
+#[path = "hou/jace_s_defeat.rs"]
+pub mod jace_s_defeat;
 #[path = "xln/jace_s_sentinel.rs"]
 pub mod jace_s_sentinel;
 #[path = "xln/jade_guardian.rs"]
@@ -911,6 +931,8 @@ pub mod luxa_river_shrine;
 pub mod magmaroth;
 #[path = "c17/magus_of_the_mind.rs"]
 pub mod magus_of_the_mind;
+#[path = "hou/majestic_myriarch.rs"]
+pub mod majestic_myriarch;
 #[path = "xln/makeshift_munitions.rs"]
 pub mod makeshift_munitions;
 #[path = "akh/manglehorn.rs"]
@@ -925,10 +947,14 @@ pub mod marauding_boneslasher;
 pub mod marauding_looter;
 #[path = "xln/march_of_the_drowned.rs"]
 pub mod march_of_the_drowned;
+#[path = "aer/maulfist_revolutionary.rs"]
+pub mod maulfist_revolutionary;
 #[path = "aer/maverick_thopterist.rs"]
 pub mod maverick_thopterist;
 #[path = "pxln/mavren_fein_dusk_apostle.rs"]
 pub mod mavren_fein_dusk_apostle;
+#[path = "aer/mechanized_production.rs"]
+pub mod mechanized_production;
 #[path = "aer/merchant_s_dockhand.rs"]
 pub mod merchant_s_dockhand;
 #[path = "hou/merciless_eternal.rs"]
@@ -955,6 +981,8 @@ pub mod mirror_of_the_forebears;
 pub mod moaning_wall;
 #[path = "aer/mobile_garrison.rs"]
 pub mod mobile_garrison;
+#[path = "aer/monstrous_onslaught.rs"]
+pub mod monstrous_onslaught;
 #[path = "akh/mouth.rs"]
 pub mod mouth;
 #[path = "hou/mummy_paramount.rs"]
@@ -977,12 +1005,16 @@ pub mod nef_crop_entangler;
 pub mod neheb_the_eternal;
 #[path = "akh/neheb_the_worthy.rs"]
 pub mod neheb_the_worthy;
+#[path = "akh/nest_of_scarabs.rs"]
+pub mod nest_of_scarabs;
 #[path = "xln/nest_robber.rs"]
 pub mod nest_robber;
 #[path = "akh/never.rs"]
 pub mod never;
 #[path = "xln/new_horizons.rs"]
 pub mod new_horizons;
+#[path = "akh/new_perspectives.rs"]
+pub mod new_perspectives;
 #[path = "hou/nicol_bolas_god_pharaoh.rs"]
 pub mod nicol_bolas_god_pharaoh;
 #[path = "hou/nicol_bolas_the_deceiver.rs"]
@@ -1053,6 +1085,8 @@ pub mod paladin_of_the_bloodstained;
 pub mod path_of_ancestry;
 #[path = "akh/pathmaker_initiate.rs"]
 pub mod pathmaker_initiate;
+#[path = "c17/patron_of_the_vein.rs"]
+pub mod patron_of_the_vein;
 #[path = "aer/peacewalker_colossus.rs"]
 pub mod peacewalker_colossus;
 #[path = "aer/peema_aether_seer.rs"]
@@ -1075,6 +1109,8 @@ pub mod pirate_s_prize;
 pub mod pitiless_vizier;
 #[path = "akh/plague_belcher.rs"]
 pub mod plague_belcher;
+#[path = "c17/portal_mage.rs"]
+pub mod portal_mage;
 #[path = "xln/pounce.rs"]
 pub mod pounce;
 #[path = "akh/pouncing_cheetah.rs"]
@@ -1133,12 +1169,16 @@ pub mod rags;
 pub mod raiders_wake;
 #[path = "xln/rallying_roar.rs"]
 pub mod rallying_roar;
+#[path = "c17/ramos_dragon_engine.rs"]
+pub mod ramos_dragon_engine;
 #[path = "pxln/rampaging_ferocidon.rs"]
 pub mod rampaging_ferocidon;
 #[path = "hou/rampaging_hippo.rs"]
 pub mod rampaging_hippo;
 #[path = "hou/ramunap_excavator.rs"]
 pub mod ramunap_excavator;
+#[path = "hou/ramunap_hydra.rs"]
+pub mod ramunap_hydra;
 #[path = "hou/ramunap_ruins.rs"]
 pub mod ramunap_ruins;
 #[path = "xln/ranging_raptors.rs"]
@@ -1345,6 +1385,8 @@ pub mod silkweaver_elite;
 pub mod sinuous_striker;
 #[path = "xln/siren_lookout.rs"]
 pub mod siren_lookout;
+#[path = "xln/siren_s_ruse.rs"]
+pub mod siren_s_ruse;
 #[path = "akh/sixth_sense.rs"]
 pub mod sixth_sense;
 #[path = "xln/skittering_heartstopper.rs"]
@@ -1357,6 +1399,8 @@ pub mod sky_terror;
 pub mod skyblade_of_the_legion;
 #[path = "xln/skymarch_bloodletter.rs"]
 pub mod skymarch_bloodletter;
+#[path = "aer/skyship_plunderer.rs"]
+pub mod skyship_plunderer;
 #[path = "xln/slash_of_talons.rs"]
 pub mod slash_of_talons;
 #[path = "xln/sleek_schooner.rs"]
@@ -1485,6 +1529,8 @@ pub mod tenacious_hunter;
 pub mod territorial_hammerskull;
 #[path = "c17/territorial_hellkite.rs"]
 pub mod territorial_hellkite;
+#[path = "aer/tezzeret_master_of_metal.rs"]
+pub mod tezzeret_master_of_metal;
 #[path = "aer/tezzeret_s_betrayal.rs"]
 pub mod tezzeret_s_betrayal;
 #[path = "aer/tezzeret_s_simulacrum.rs"]
@@ -1523,6 +1569,8 @@ pub mod tilonalli_s_knight;
 pub mod tishana_s_wayfinder;
 #[path = "pxln/tishana_voice_of_thunder.rs"]
 pub mod tishana_voice_of_thunder;
+#[path = "pxln/tocatli_honor_guard.rs"]
+pub mod tocatli_honor_guard;
 #[path = "hou/torment_of_hailfire.rs"]
 pub mod torment_of_hailfire;
 #[path = "hou/torment_of_scarabs.rs"]
@@ -1595,6 +1643,8 @@ pub mod verdant_rebirth;
 pub mod verdant_sun_s_avatar;
 #[path = "xln/vicious_conquistador.rs"]
 pub mod vicious_conquistador;
+#[path = "c17/vindictive_lich.rs"]
+pub mod vindictive_lich;
 #[path = "xln/vineshaper_mystic.rs"]
 pub mod vineshaper_mystic;
 #[path = "akh/violent_impact.rs"]
@@ -1605,6 +1655,8 @@ pub mod visage_of_bolas;
 pub mod vizier_of_deferment;
 #[path = "akh/vizier_of_remedies.rs"]
 pub mod vizier_of_remedies;
+#[path = "akh/vizier_of_the_menagerie.rs"]
+pub mod vizier_of_the_menagerie;
 #[path = "hou/vizier_of_the_true.rs"]
 pub mod vizier_of_the_true;
 #[path = "akh/vizier_of_tumbling_sands.rs"]

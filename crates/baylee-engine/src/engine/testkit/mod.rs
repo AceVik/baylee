@@ -17,6 +17,18 @@ use baylee_engine::state::CardLookup;
 
 mod main_phase;
 pub use main_phase::walk_to_own_main;
+mod revision;
+pub use revision::rules_revision;
+
+/// The default house rules at [`rules_revision`], for every test game whose
+/// revision is not what the test is about.
+#[must_use]
+pub fn house_rules() -> HouseRules {
+    HouseRules {
+        rules_revision: rules_revision(),
+        ..HouseRules::default()
+    }
+}
 
 /// Registry lookup backed by the compiled card pool.
 #[derive(Clone, Copy)]
@@ -134,7 +146,7 @@ impl Duel {
             life: vec![None; seats],
             team: vec![None; seats],
             library_filler,
-            rules: HouseRules::default(),
+            rules: house_rules(),
         }
     }
 

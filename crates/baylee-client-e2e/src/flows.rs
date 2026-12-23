@@ -40,6 +40,12 @@ impl Client {
     /// From the front door to a local table with one or more house players,
     /// after keeping the opening hand and the camera settling.
     pub fn play_local_table(&self, seats: usize) -> Result<()> {
+        self.play_local_table_from(seats, None)
+    }
+
+    /// [`Self::play_local_table`] with one of the sheet's starting life
+    /// totals (20, 25, 30, 40, 60, 100); a duel keeps its own.
+    pub fn play_local_table_from(&self, seats: usize, life: Option<u32>) -> Result<()> {
         anyhow::ensure!((2..=8).contains(&seats), "expected 2 to 8 seats");
         if seats == 2 {
             self.play_the_house()?;
@@ -47,6 +53,9 @@ impl Client {
             self.play_offline()?;
             self.click(press("Play(CreateTable)"))?;
             self.click(press(format!("Play(Players({seats}))")))?;
+            if let Some(life) = life {
+                self.click(press(format!("Play(LifePreset({life}))")))?;
+            }
             self.click(press("Play(Open)"))?;
             let last = format!("Room(Inspect({}))", seats - 1);
             self.wait_until("all requested chairs", |s| s.control(&last).is_some())?;

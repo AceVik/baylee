@@ -359,6 +359,30 @@ fn build_with_deck(
             ehttp::Request::get(format!("{base}/lobby/games/{game_id}/list")),
             Expect::RoomList,
         ),
+        LobbyRequest::LoadChairDecks { game_id } => (
+            ehttp::Request::get(format!("{base}/lobby/games/{game_id}/decks")),
+            Expect::ChairDecks,
+        ),
+        LobbyRequest::SetChairDecks {
+            game_id,
+            seat,
+            decks,
+        } => {
+            // A private library's decks come with their rows (`submitted`).
+            let decks = submitted.unwrap_or_else(|| {
+                decks
+                    .iter()
+                    .map(|id| serde_json::json!({ "deck_id": id }))
+                    .collect()
+            });
+            (
+                json_post(
+                    &format!("{base}/lobby/games/{game_id}/chairs/{seat}/decks"),
+                    &serde_json::json!({ "decks": decks }),
+                ),
+                Expect::ChairChoice,
+            )
+        }
         LobbyRequest::DeleteDeck { deck_id } => (
             ehttp::Request {
                 method: ehttp::Method::DELETE,
@@ -617,7 +641,12 @@ pub(super) fn bearer(mut request: ehttp::Request, token: Option<&str>) -> ehttp:
 }
 
 /// Interprets an unsuccessful response in the context of the original request.
-fn refused_reply(response: &ehttp::Response, expect: &Expect, signed: bool, lang: Lang) -> Reply {
+pub(super) fn refused_reply(
+    response: &ehttp::Response,
+    expect: &Expect,
+    signed: bool,
+    lang: Lang,
+) -> Reply {
     // Only a signed 401 ends a session. The sign-in form may simply have
     // submitted the wrong password.
     if signed && response.status == 401 {
@@ -632,6 +661,19 @@ fn refused_reply(response: &ehttp::Response, expect: &Expect, signed: bool, lang
         404 if matches!(expect, Expect::HostedProfiles) => {
             Reply::Event(LobbyEvent::HostedProfiles(Vec::new()))
         }
+        // A route the gateway does not have answers with no body; everything
+        // it refuses itself says why.
+        404 if matches!(expect, Expect::ChairChoice) && response.bytes.is_empty() => Reply::Event(
+            LobbyEvent::ChairDecks(client_core::lobby::Reading::Unsupported),
+        ),
+        // Asked quietly, so refused quietly.
+        status if matches!(expect, Expect::ChairDecks) => Reply::Event(LobbyEvent::ChairDecks(
+            if status == 404 && response.bytes.is_empty() {
+                client_core::lobby::Reading::Unsupported
+            } else {
+                client_core::lobby::Reading::Unread
+            },
+        )),
         _ => Reply::Event(deck_refusal(response).map_or_else(
             || LobbyEvent::Failed(gateway_error(lang, response)),
             LobbyEvent::DeckRefused,
@@ -837,6 +879,10 @@ pub(super) fn decode(lang: Lang, expect: Expect, response: &ehttp::Response) -> 
             |_| unreadable(lang, Phrase::TheDeckList),
             |list| LobbyEvent::RoomList(Some(list)),
         ),
+        Expect::ChairDecks => LobbyEvent::ChairDecks(serde_json::from_str(body).map_or(
+            client_core::lobby::Reading::Unread,
+            client_core::lobby::Reading::Table,
+        )),
         Expect::BanlistDeleted(id) => LobbyEvent::BanlistDeleted(id),
         Expect::DeckDeleted => LobbyEvent::DeckDeleted,
         Expect::AccountDeleted => LobbyEvent::AccountDeleted,
@@ -874,7 +920,7 @@ pub(super) fn decode(lang: Lang, expect: Expect, response: &ehttp::Response) -> 
         Expect::Seats => client_core::lobby::resume::Listing::parse(body)
             .map_or_else(|| unreadable(lang, Phrase::TheGameList), LobbyEvent::Seats),
         // The body is the whole lobby, which is not what is being read.
-        Expect::Moved => LobbyEvent::Moved,
+        Expect::Moved | Expect::ChairChoice => LobbyEvent::Moved,
         #[cfg(not(target_arch = "wasm32"))]
         Expect::Submitted(selection) => decode(lang, selection.expects(), response),
         Expect::Seat => seat::decode(body).unwrap_or_else(|| unreadable(lang, Phrase::TheSeat)),
@@ -1317,6 +1363,13 @@ pub(super) fn read_side<T: serde::de::DeserializeOwned>(
     }
 }
 
+/// Whether a question [`read_side`] had nothing to say to may be asked again:
+/// everything but the `404` of a gateway that does not know it, the `429` of
+/// one that is asked too much included.
+fn went_unanswered(answer: &Result<ehttp::Response, String>) -> bool {
+    answer.as_ref().map_or(true, |said| said.status != 404)
+}
+
 /// Asks `GET {gateway}{path}` with the session, off the lobby's one-request
 /// chain (WP0b-3: `/me`, `/lobby/stats`): nothing waits for it, and an
 /// answer for a gateway since left is dropped by its epoch.
@@ -1380,6 +1433,21 @@ pub(super) fn ask_aside<T: serde::de::DeserializeOwned + Send + 'static>(
     mailbox: &Mailbox,
     reply: impl FnOnce(T) -> Reply + Send + 'static,
 ) {
+    ask_aside_or(gateway, path, token, epoch, mailbox, reply, None);
+}
+
+/// [`ask_aside`] for a question somebody waits on: `missed` is said when no
+/// answer came, or none that can be read. An older gateway's `404` stays
+/// unsaid, as there.
+pub(super) fn ask_aside_or<T: serde::de::DeserializeOwned + Send + 'static>(
+    gateway: &str,
+    path: &str,
+    token: &str,
+    epoch: u64,
+    mailbox: &Mailbox,
+    reply: impl FnOnce(T) -> Reply + Send + 'static,
+    missed: Option<Reply>,
+) {
     let url = format!("{}{path}", gateway.trim_end_matches('/'));
     let request = bearer(
         ehttp::Request::get(url).with_timeout(Some(PROBE_TIMEOUT)),
@@ -1387,13 +1455,73 @@ pub(super) fn ask_aside<T: serde::de::DeserializeOwned + Send + 'static>(
     );
     let box_ = Arc::clone(&mailbox.0);
     crate::transport::fetch(request, move |answer| {
-        let said = match read_side::<T>(&answer) {
-            Side::Said(body) => reply(body),
-            Side::Expired => Reply::Expired,
-            Side::Nothing => return,
+        let failed = went_unanswered(&answer);
+        let said = match (read_side::<T>(&answer), missed) {
+            (Side::Said(body), _) => reply(body),
+            (Side::Expired, _) => Reply::Expired,
+            (Side::Nothing, Some(missed)) if failed => missed,
+            (Side::Nothing, _) => return,
         };
         if let Ok(mut box_) = box_.lock() {
             box_.push(Reply::Remote(epoch, Box::new(said)));
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Lang, gateway_error, went_unanswered};
+
+    /// What a table with no other game to give answers to "play again". The
+    /// sentences reached the player in English in every language.
+    #[test]
+    fn a_rematch_that_cannot_be_is_refused_in_the_players_language() {
+        for (said, german) in [
+            (
+                "return to the draft for its next round",
+                "Weiter geht es im Draft mit der nächsten Runde.",
+            ),
+            (
+                "join the ranked queue to play again",
+                "Ein weiteres Ranglistenspiel beginnt über die Gegnersuche.",
+            ),
+            (
+                "return to Adventure to play again",
+                "Kehr in die Welt zurück, um noch einmal zu spielen.",
+            ),
+        ] {
+            let answer = ehttp::Response {
+                url: String::new(),
+                ok: false,
+                status: 409,
+                status_text: "Conflict".to_owned(),
+                headers: ehttp::Headers::default(),
+                bytes: serde_json::json!({ "error": said })
+                    .to_string()
+                    .into_bytes(),
+            };
+            assert_eq!(gateway_error(Lang::De, &answer), german);
+        }
+    }
+
+    /// A page the gateway was too busy for (`429`) counted as one it does not
+    /// know: nothing was said, and "older games" stayed grey for the visit.
+    #[test]
+    fn only_an_unknown_question_is_left_unsaid() {
+        let said = |status: u16| {
+            went_unanswered(&Ok(ehttp::Response {
+                url: String::new(),
+                ok: (200..300).contains(&status),
+                status,
+                status_text: String::new(),
+                headers: ehttp::Headers::default(),
+                bytes: Vec::new(),
+            }))
+        };
+        assert!(!said(404), "an older gateway");
+        for status in [200, 403, 429, 500, 503] {
+            assert!(said(status), "{status}");
+        }
+        assert!(went_unanswered(&Err("timed out".to_owned())));
+    }
 }

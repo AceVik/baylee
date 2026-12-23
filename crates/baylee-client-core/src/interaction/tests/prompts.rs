@@ -278,6 +278,7 @@ fn optional_costs_say_what_they_cost_in_both_languages() {
 }
 
 #[test]
+#[allow(clippy::too_many_lines)] // one table of prompts and their words
 fn prompt_headlines_are_written_for_a_player_not_a_developer() {
     let i = interaction(Pending::ChooseTargets {
         player: me(),
@@ -325,6 +326,19 @@ fn prompt_headlines_are_written_for_a_player_not_a_developer() {
     assert_eq!(
         i.prompt().headline(Lang::De, Turn::Mine, None, false),
         "Schaden an Ziel 1 von 3, noch 4 zu verteilen (1–2)"
+    );
+    // The same question of a prevention (`Interaction::prompt_in`).
+    let Prompt::ChooseNumber { min, max, reason } = i.prompt() else {
+        panic!("a number is asked")
+    };
+    let prevention = Prompt::PreventionShare { min, max, reason };
+    assert_eq!(
+        prevention.headline(Lang::En, Turn::Mine, None, false),
+        "Damage prevented for target 1 of 3, 4 left to divide (1–2)"
+    );
+    assert_eq!(
+        prevention.headline(Lang::De, Turn::Mine, None, false),
+        "Verhinderter Schaden für Ziel 1 von 3, noch 4 zu verteilen (1–2)"
     );
 
     // Banding's division of a creature's combat damage says it is combat
@@ -1258,6 +1272,24 @@ fn a_look_or_a_search_through_another_players_library_names_that_player() {
             line(Lang::De)
         );
     }
+    // Intuition's opponent puts a card into the hand of whoever searched.
+    let hand = interaction(Pending::ChooseCards {
+        player: me(),
+        options: vec![obj(2)],
+        min: 1,
+        max: 1,
+        prompt: ChoicePrompt::PutIntoHand,
+        total: None,
+    });
+    let line = |lang| {
+        hand.prompt_in(&theirs)
+            .headline(lang, Turn::Mine, Some(&roster), false)
+    };
+    assert_eq!(line(Lang::En), "Choose 1 card to put into Mira's hand");
+    assert_eq!(
+        line(Lang::De),
+        "Wähle 1 Karte, die auf die Hand von Mira kommt"
+    );
     let (roster, mine) = looking_at_cards_of(0);
     let line =
         search(vec![obj(2)])
@@ -1530,6 +1562,82 @@ fn crew_question_names_the_total_power() {
         assert!(text.contains(crew), "{text}");
         assert!(text.contains(total), "{text}");
     }
+}
+
+/// Teamwork N asks with the plain reason for a tapped permanent, so the line
+/// takes the total from the question, in every language; a tap without one
+/// keeps its ordinary line.
+#[test]
+fn a_tap_with_a_total_power_names_the_power() {
+    let ask = |total| {
+        interaction(Pending::ChooseCards {
+            player: me(),
+            options: vec![obj(1), obj(2), obj(3)],
+            min: 1,
+            max: 3,
+            prompt: ChoicePrompt::CostTap,
+            total,
+        })
+    };
+    let teamwork = ask(Some(baylee_engine::choice::CardTotal {
+        of: baylee_engine::choice::Measure::Power,
+        weights: vec![2, 2, 1],
+        at_least: Some(4),
+        at_most: None,
+    }));
+    let plain = ask(None);
+    for lang in Lang::ALL {
+        let headline = |i: &Interaction| i.prompt().headline(lang, Turn::Mine, None, false);
+        let text = headline(&teamwork);
+        assert!(text.contains('4'), "{lang:?}: {text}");
+        assert_ne!(text, headline(&plain), "{lang:?}");
+    }
+    let text = teamwork
+        .prompt()
+        .headline(Lang::En, Turn::Mine, None, false);
+    assert!(text.contains("total power 4 or more"), "{text}");
+}
+
+/// While creatures are chosen for a total power the client says how much is
+/// reached: by the question's own weights, not by the number of creatures.
+#[test]
+fn a_total_power_is_counted_while_choosing() {
+    let ask = |of| {
+        interaction(Pending::ChooseCards {
+            player: me(),
+            options: vec![obj(1), obj(2), obj(3)],
+            min: 1,
+            max: 3,
+            prompt: ChoicePrompt::CostTap,
+            total: Some(baylee_engine::choice::CardTotal {
+                of,
+                weights: vec![5, 2, -1],
+                at_least: Some(6),
+                at_most: None,
+            }),
+        })
+    };
+    let mut i = ask(baylee_engine::choice::Measure::Power);
+    assert_eq!(i.power_tally(), Some((0, 6)));
+    i.toggle(obj(1));
+    i.toggle(obj(3));
+    assert_eq!(i.power_tally(), Some((4, 6)));
+    assert!(!i.can_confirm());
+    i.toggle(obj(2));
+    assert_eq!(i.power_tally(), Some((6, 6)));
+    let say = |lang| Phrase::PowerTally.fill(lang, &["4", "6"]);
+    assert_eq!(say(Lang::En), "Total power chosen: 4 of 6");
+    for lang in Lang::ALL {
+        let text = say(lang);
+        assert!(text.contains('4') && text.contains('6'), "{lang:?}: {text}");
+    }
+    let mut values = ask(baylee_engine::choice::Measure::ManaValue);
+    assert_eq!(values.power_tally(), None);
+    values.toggle(obj(1));
+    let sum = values.sum_tally().expect("a sum of mana values");
+    assert_eq!(sum.said(Lang::En), "Total mana value chosen: 5 of 6");
+    assert_eq!(sum.missing(Lang::En).as_deref(), Some("1 more needed"));
+    assert_eq!(sum.missing(Lang::De).as_deref(), Some("Noch 1 nötig"));
 }
 
 #[test]

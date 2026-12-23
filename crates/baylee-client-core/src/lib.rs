@@ -63,6 +63,8 @@ pub mod cardrail;
 pub mod cardsearch;
 pub mod caretspot;
 pub mod challenges;
+/// Words for the options of a choice made while something resolves or enters.
+pub mod choicewords;
 pub mod combat;
 pub mod combat_auto;
 pub mod commanderdamage;
@@ -74,6 +76,8 @@ pub mod deckcheck;
 pub mod deeplink;
 pub mod depart;
 pub mod dial;
+pub mod division;
+pub mod dungeonmap;
 pub mod echoes;
 pub mod feltveins;
 pub mod feltwarp;
@@ -102,9 +106,12 @@ pub mod manapool;
 pub mod memorial;
 pub mod modepick;
 pub mod music;
+pub mod notices;
 pub mod paystage;
 pub mod peekchips;
 pub mod phasepace;
+pub mod phyrexian;
+pub mod picture;
 pub mod portrait;
 pub mod prefs;
 pub mod prose;
@@ -114,6 +121,7 @@ pub mod refusal;
 pub mod replay;
 pub mod resume;
 pub mod reveals;
+pub mod ringsign;
 pub mod rowscroll;
 pub mod seatbar;
 pub mod seatplate;
@@ -135,6 +143,7 @@ pub mod tower;
 pub mod type_names;
 pub mod typechange;
 pub mod typechooser;
+pub mod unprinted_mode;
 pub mod usage;
 pub mod userdirs;
 pub mod webpage;
@@ -189,6 +198,8 @@ pub mod text_choice;
 /// Separate decision actor, resource owner and entitled private hands.
 pub mod decision;
 pub mod decisionfold;
+/// What the client remembers of a player's answers to their triggers.
+pub mod recall;
 /// The order a player's own simultaneous triggers go on the stack.
 pub mod triggerorder;
 

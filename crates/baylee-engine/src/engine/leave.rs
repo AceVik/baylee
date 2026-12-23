@@ -33,6 +33,9 @@ use crate::resolve::{AwaitingOp, Flow, Resolution};
 use crate::state::CardLookup;
 use baylee_core::ids::{ObjectId, PlayerId};
 
+/// How many questions in a row a resolution skips for players who have left.
+const QUESTIONS_SKIPPED: usize = 10_000;
+
 impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// `player` concedes (CR 104.3a).
     pub(crate) fn concede(&mut self, player: PlayerId) {
@@ -41,6 +44,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             return;
         }
         let asked = self.pending.asked();
+        // Targets named one at a time are asked for again as a group: what
+        // was named may have left with its owner.
+        let relation = self.whole_related();
         // A pass the leaver made earlier in the round is not a pass by a
         // player still in the game (CR 117.4), as in #275's path. The round
         // is only paused under this question: a refused draw offer hands it
@@ -89,9 +95,15 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             self.awaiting_answer = true;
             return;
         }
+        if self.ask_the_board_again(asked == Some(player)) {
+            return;
+        }
         if asked == Some(player) {
             self.drop_the_leavers_question(player);
-        } else if !self.refresh_attack_sacrifice() && !self.forget_the_departed(&exiled) {
+        } else if !self.refresh_attack_sacrifice()
+            && (!self.forget_the_departed(&exiled)
+                || relation.is_some_and(|relation| !self.relate_again(relation)))
+        {
             self.cannot_comply();
         }
     }
@@ -114,6 +126,41 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     || self.state.entries.waiting()
             }
         }
+    }
+
+    /// A question the state asks and nobody's spell or ability is asked
+    /// again from the board the leaver left, of whoever is still in the game:
+    /// an effect it names may have gone with its owner.
+    ///
+    /// A step that waits to end until somebody has said what their unspent
+    /// mana becomes goes on ending. Running the machine instead would hand
+    /// out priority in it a second time.
+    fn ask_the_board_again(&mut self, theirs: bool) -> bool {
+        if let Some(PlanKind::UnspentMana { said, .. }) = self
+            .pending_plan
+            .take_if(|plan| matches!(plan, PlanKind::UnspentMana { .. }))
+        {
+            self.awaiting_answer = false;
+            // What the leaver took along no longer says anything.
+            self.sync_static_effects();
+            self.end_step(said);
+            self.run_until_choice();
+            return true;
+        }
+        // The leaver's own is declined with every other question of theirs.
+        // COMPAT(rules_revision 6): below it a question of somebody else's
+        // stood as it was.
+        if theirs || self.state.rules_revision < 6 {
+            return false;
+        }
+        let Some(res) = self
+            .resolution
+            .take_if(|res| resolve::departed::asked_by_the_board(res, &self.pending))
+        else {
+            return false;
+        };
+        self.decline_for_the_departed(res);
+        true
     }
 
     fn refresh_damage_question(&mut self) -> bool {
@@ -221,6 +268,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let state = &self.state;
         let here = |id: &ObjectId| state.object(*id).is_some() && !exiled.contains(id);
         let playing = |p: &PlayerId| !state.players[usize::from(p.get())].has_lost();
+        if let Some(total) = &mut self.target_total {
+            total.retain(here);
+        }
         if let Some(PlanKind::DrawOffer { remaining, .. }) = &mut self.pending_plan {
             remaining.retain(playing);
         }
@@ -238,8 +288,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             }
             Pending::ChoosePlayer { options, .. } => options.retain(playing),
             Pending::ChoosePile { piles, .. } => {
+                // A face-down card is named by no object. One leaves with
+                // its owner, and with them the effect that separated it.
                 for pile in piles {
-                    pile.retain(here);
+                    pile.retain(|id| id.is_face_down_in_pile() || here(id));
                 }
             }
             Pending::Arrange { cards, .. } => cards.retain(here),
@@ -395,6 +447,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // trigger waiting on its mode or its targets is the queue's front,
         // and is never put on the stack (CR 800.4d); a synthetic one is
         // carried by the plan itself.
+        self.target_total = None;
         let plan = self.pending_plan.take();
         if let Some(PlanKind::Trigger { .. } | PlanKind::ModalTrigger { .. }) = plan {
             self.trigger_queue.pop_front();
@@ -491,42 +544,38 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// clause is not taken, and cards looked at stay where they are. A
     /// question with no empty answer (a colour, a number, a player) ends the
     /// resolution there: nobody else can make it for them.
+    /// `resolve::departed` says which question is which, for every one.
     fn decline_for_the_departed(&mut self, mut res: Resolution) {
-        let state = &mut self.state;
-        let flow = match (&self.pending, &res.awaiting) {
-            (_, Some(AwaitingOp::RegenerationChoice)) => {
-                res.awaiting = None;
-                resolve::run(state, &mut res)
-            }
-            (_, None) => Flow::Complete,
-            (Pending::YesNo { .. }, Some(AwaitingOp::PlayerMayPay { .. })) => {
-                resolve::resume_tax_choice(state, &mut res, false)
-            }
-            (Pending::YesNo { .. }, Some(AwaitingOp::MayDo { .. })) => {
-                resolve::resume_may_do(state, &mut res, false)
-            }
-            (Pending::YesNo { .. }, _) => resolve::resume_yes_no(state, &mut res, false),
-            (Pending::ChooseCards { .. }, _) => resolve::resume(state, &mut res, &[]),
-            (Pending::ChooseCastMode { .. }, Some(AwaitingOp::OptionVote(_))) => {
-                resolve::vote::skip_departed_option_voter(state, &mut res)
-            }
-            (Pending::ChooseDamageSource { .. }, _) => {
-                resolve::resume_source(state, &mut res, None)
-            }
-            (Pending::ChooseTargets { .. }, _) => {
-                resolve::resume_targets(state, &mut res, &[], &[])
-            }
-            (Pending::Arrange { piles, .. }, _) => {
-                resolve::resume_arranged(state, &mut res, &vec![Vec::new(); piles.len()])
-            }
-            _ => Flow::Complete,
-        };
+        // What the leaver took along no longer says anything.
+        // COMPAT(rules_revision 6): below it the next question still named it.
+        if self.state.rules_revision >= 6
+            && resolve::departed::asked_by_the_board(&res, &self.pending)
+        {
+            self.sync_static_effects();
+        }
+        let flow = resolve::departed::go_on_without(&mut self.state, &mut res, &self.pending);
         self.go_on_with(res, flow);
     }
 
     /// Where a resumed resolution goes next: its next question, or the end.
-    fn go_on_with(&mut self, res: Resolution, flow: Flow) {
+    fn go_on_with(&mut self, mut res: Resolution, mut flow: Flow) {
         self.awaiting_answer = false;
+        // Nor does a later question of a chain wait for somebody who has left.
+        // Each one skipped is an instruction or an object further, so the
+        // bound is only there for a chain that would ask the same for ever.
+        for _ in 0..QUESTIONS_SKIPPED {
+            let Flow::Wait(question) = &flow else { break };
+            if !question.asked().is_some_and(|p| self.state.has_left(p)) {
+                break;
+            }
+            flow = resolve::departed::go_on_without(&mut self.state, &mut res, question);
+        }
+        if let Flow::Wait(question) = &flow
+            && question.asked().is_some_and(|p| self.state.has_left(p))
+        {
+            debug_assert!(false, "a resolution waits for a player who left");
+            flow = Flow::Complete;
+        }
         match flow {
             Flow::Enter => {
                 self.resolution = Some(res);

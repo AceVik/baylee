@@ -76,6 +76,7 @@ pub(crate) fn card_batch(
         wanted.len(),
         out.display()
     );
+    scryfall::fill_from_bulk(&wanted, &agent, &cache, false);
     for name in &wanted {
         let slug = front_face_slug(name);
         let dir = out.join(&slug);
@@ -95,7 +96,7 @@ pub(crate) fn card_batch(
             .to_string();
         // 2. Reference script (ground truth).
         let mut has_script = false;
-        if let Some(rel) = script_index.get(name) {
+        if let Some(rel) = crate::batch::script_for(&script_index, name) {
             let script = scripts_root(root, scripts_dir).join(rel);
             if script.exists() {
                 fs::write(dir.join("SCRIPT.txt"), fs::read_to_string(script)?)?;
@@ -229,16 +230,19 @@ pub(crate) fn land_report(
     let mut not_a_land: Vec<String> = Vec::new();
     let mut shapes: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let files = card_files(&root.join(crate::layout::SETS_DIR))?;
-    for name in &names {
-        // A finished card is nobody's worklist, whoever finished it — and a
-        // card with no file at all is not one either.
-        let is_stub = files
-            .get(&front_face_slug(name))
-            .and_then(|p| fs::read_to_string(p).ok())
-            .is_some_and(|c| c.contains("// GENERATED STUB"));
-        if !is_stub {
-            continue;
-        }
+    // A finished card is nobody's worklist, whoever finished it — and a card
+    // with no file at all is not one either.
+    let stubs: Vec<String> = names
+        .into_iter()
+        .filter(|name| {
+            files
+                .get(&front_face_slug(name))
+                .and_then(|p| fs::read_to_string(p).ok())
+                .is_some_and(|c| c.contains("// GENERATED STUB"))
+        })
+        .collect();
+    scryfall::fill_from_bulk(&stubs, &agent, &cache, false);
+    for name in &stubs {
         let card = scryfall::fetch_named(name, &agent, &cache)?;
         match landgen::read(&card, &cats) {
             // A stub `landgen` can read is a codegen run away from being a

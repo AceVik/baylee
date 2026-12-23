@@ -147,6 +147,15 @@ reaches Central, so nobody's load can cost another account its session.
 
 ## Bigint advisory scope
 
+On 23.12.2026 Baylee pins Central `1b0d09b7aa4140cd026ec76d83fe956b215c546b`
+(Central #191, #193 and #192). The client's account page needs #191: its
+picture, display name, sessions and public page. The others change Central's
+own ranked rules and its administration; on the wire they add four optional
+fields to the ranked export. The central-crypto tree remains
+`09c4427e0baa415cb689a9e5da58f80222d23d7d`. The manifests of the crates
+Baylee builds are unchanged from the pin below, and so are the locked
+dependencies and the reviewed crypto consumers.
+
 On 21.12.2026 Baylee pins Central `2a5c64f248a6ab9f669fe0a1625aba8ceff647fb`.
 The SDK adds the personal gift label and negotiates inherited placement
 progress in ranked table summaries. The central-crypto tree remains

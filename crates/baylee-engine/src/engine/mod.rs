@@ -561,6 +561,10 @@ pub struct Engine<L: CardLookup, D: LoopDetection = DetectLoops> {
     /// activation is reversed. It is in the snapshot hash, so an activator
     /// left standing moved every hash after it.
     activation_target_choice: targeting::ActivationTargetChoice,
+    /// A group of targets being chosen under a limit on its total
+    /// ([`target_total`]), between one of its questions and the next. It
+    /// belongs to the target question on the table and goes with it.
+    target_total: Option<Box<target_total::TargetTotal>>,
     /// Incarnations fixed at target announcement, before cost payment.
     activation_target_references: crate::sources::TargetReferences,
     /// Whether a pending activation's **first** "target" question has its
@@ -592,6 +596,9 @@ pub struct Engine<L: CardLookup, D: LoopDetection = DetectLoops> {
     /// and taken by the target question it narrows, so it never outlives
     /// the activation that asked for it.
     activation_graveyard: Option<PlayerId>,
+    /// A target question asked one target at a time ([`related`]), while one
+    /// of its steps stands.
+    related: Option<Box<related::RelatedTargets>>,
     /// How this activation pays its Phyrexian symbols, one answer per
     /// symbol in the cost's order: `true` is 2 life, `false` its mana
     /// (CR 107.4f, announced by CR 601.2b through CR 602.2b). Asked after the
@@ -718,21 +725,31 @@ pub(super) struct PerOpponent {
     min_per_player: u32,
     /// Seat currently being prompted (recorded into `groups` on answer).
     current: Option<PlayerId>,
-    /// Player group bound to each target in `gathered` (populated for `OnePerPlayer`).
+    /// Player group bound to each target in `gathered` (populated where
+    /// `use_zone_group` is set).
     groups: SmallVec<[PlayerId; 4]>,
-    /// When `true`, filter candidates via `eval::same_controller_group`
-    /// (`TargetConstraint::OnePerPlayer`); when `false`, filter by battlefield
-    /// `o.controller` (`TargetSpec::ObjectOfEachOpponent`).
+    /// When `true`, filter candidates via `eval::same_controller_group` and
+    /// record each answer's player; when `false`, filter by battlefield
+    /// `o.controller` and record nobody
+    /// ([`Self::for_each_opponent`] below rules revision 6).
     use_zone_group: bool,
     /// Who answers each prompt.
     chooser: PlayerId,
 }
 
 impl PerOpponent {
+    /// A trigger's "for each opponent, up to one target creature that player
+    /// controls". The player each target was chosen for stays with it, so
+    /// it is illegal once somebody else controls it (CR 608.2b) and a copy's
+    /// new target is that player's too (CR 707.10c, 115.7d).
+    ///
+    /// `COMPAT(rules_revision 6)`: below it (`revision`) a trigger recorded
+    /// no player for its targets.
     fn for_each_opponent(
         spec: baylee_cards_dsl::TargetSpec,
         remaining: Vec<PlayerId>,
         chooser: PlayerId,
+        revision: u16,
     ) -> Self {
         Self {
             spec,
@@ -741,7 +758,7 @@ impl PerOpponent {
             min_per_player: 0,
             current: None,
             groups: SmallVec::new(),
-            use_zone_group: false,
+            use_zone_group: revision >= 6,
             chooser,
         }
     }
@@ -940,6 +957,16 @@ enum PlanKind {
     IntrinsicMana {
         /// The land that was tapped.
         source: ObjectId,
+    },
+    /// Choosing what unspent mana becomes instead of being lost as a step
+    /// ends (`Modifier::UnspentManaBecomes`, CR 616.1).
+    UnspentMana {
+        /// Whose mana it is.
+        player: PlayerId,
+        /// The type they are asked about.
+        color: baylee_core::mana::ManaColor,
+        /// What has been answered before, theirs and others'.
+        said: crate::state::ManaTurns,
     },
     /// Choosing which land face of an MDFC to play (pathways).
     PlayLandFace {
@@ -1358,11 +1385,13 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
             activation_target_players: Vec::new(),
             activation_second_targets: None,
             activation_target_choice: targeting::ActivationTargetChoice::default(),
+            target_total: None,
             activation_target_references: crate::sources::TargetReferences::default(),
             activation_targets_answered: false,
             activation_cost_choices: Vec::new(),
             activation_x: None,
             activation_graveyard: None,
+            related: None,
             activation_phyrexian: Vec::new(),
             activation_either_branches: Vec::new(),
             activation_counter_removals: Vec::new(),
@@ -1558,6 +1587,7 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
                 resolve::AwaitingOp::TakeTop { looked, .. }
                 | resolve::AwaitingOp::RestTop { looked, .. },
             ) => looked,
+            Some(resolve::AwaitingOp::PickEach(picking)) => picking.looked(),
             _ => &[],
         }
     }
@@ -1799,6 +1829,11 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
         if let Some(PlanKind::BlockTapCost(work)) = self.pending_plan.as_ref() {
             extra = extra.wrapping_mul(31).wrapping_add(work.fingerprint());
         }
+        if let Some(total) = &self.target_total {
+            extra = extra
+                .wrapping_mul(31)
+                .wrapping_add(crate::state::structural_fingerprint(&(820_u16, total)));
+        }
         if let Some(wizard) = &self.cast_wizard {
             extra = extra
                 .wrapping_mul(31)
@@ -1854,6 +1889,13 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
                     )));
             }
         }
+        // What an earlier step named decides what the next one offers. Folded
+        // in only while such a question stands, which no old record has.
+        if let Some(asking) = &self.related {
+            extra = extra
+                .wrapping_mul(31)
+                .wrapping_add(crate::state::structural_fingerprint(asking));
+        }
         if self.library_announcement_open() {
             for top in self.library_action_tops.iter().flatten() {
                 extra = extra.wrapping_mul(31).wrapping_add(top.map_or(0, |id| {
@@ -1875,6 +1917,11 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
             extra = extra
                 .wrapping_mul(31)
                 .wrapping_add(crate::state::structural_fingerprint(&trigger.event_subject));
+            if let Some(counters) = &trigger.event_counters {
+                extra = extra
+                    .wrapping_mul(31)
+                    .wrapping_add(crate::state::structural_fingerprint(counters));
+            }
             extra = extra.wrapping_mul(31).wrapping_add(
                 trigger
                     .abilities
@@ -2209,10 +2256,12 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
             activation_cost_choices,
             activation_second_targets,
             activation_target_choice,
+            target_total,
             activation_target_references,
             activation_targets_answered,
             activation_x,
             activation_graveyard,
+            related,
             activation_phyrexian,
             activation_either_branches,
             activation_counter_removals,
@@ -2260,6 +2309,7 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
             ("mana_window", format!("{mana_window:?}")),
             ("trigger_scan_seq", format!("{trigger_scan_seq:?}")),
             ("pending_plan", format!("{pending_plan:?}")),
+            ("target_total", format!("{target_total:?}")),
             ("library_action_tops", format!("{library_action_tops:?}")),
             (
                 "loyalty_player_choice",
@@ -2315,6 +2365,9 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
             ("agreed_draw", format!("{agreed_draw:?}")),
             ("automation", format!("{automation:?}")),
         ]);
+        if let Some(asking) = related {
+            out.push(("related", format!("{asking:?}")));
+        }
         out.extend(loop_control.fingerprint_fields());
         Fingerprint(out)
     }
@@ -2337,7 +2390,9 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
     /// [`EngineError`] on mismatched/illegal actions.
     pub fn apply(&mut self, player: PlayerId, action: PlayerAction) -> Result<(), EngineError> {
         let checkpoint = checkpoint::Checkpoint::capture(self);
-        let result = self.take_answer(player, action);
+        let result = self
+            .take_answer(player, action)
+            .and_then(|()| self.draw_random_targets());
         let result = self
             .state
             .numeric_failure
@@ -2390,6 +2445,7 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
     }
 
     /// [`Self::apply`], less the restoring of what an answer's arrival moved.
+    #[allow(clippy::too_many_lines)] // one answer's checks, in their order
     fn take_answer(&mut self, player: PlayerId, action: PlayerAction) -> Result<(), EngineError> {
         if let PlayerAction::ChooseTargetBatch {
             objects,
@@ -2484,6 +2540,10 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
         if let PlayerAction::PayWindow { steps } = action {
             return self.pay_window(actor, player, steps);
         }
+        // One target of a group in a relation; the group is the answer.
+        let Some(action) = self.take_related(action)? else {
+            return Ok(());
+        };
         let answered_priority =
             matches!(self.pending, Pending::Priority { player: holder, .. } if holder == player);
         let old_tops = self.library_action_tops.clone();
@@ -2615,9 +2675,13 @@ mod decision;
 mod decision_note;
 pub(crate) mod disguise;
 pub(crate) mod division;
+mod related;
 mod room;
 mod storied;
+mod target_count;
+mod target_total;
 mod targeting;
+pub(crate) mod that_player;
 pub use decision::{DecisionContext, ability_effects};
 pub use decision_note::DecisionNote;
 pub use progress::QueuedTrigger;
@@ -2627,6 +2691,7 @@ mod announcement_context;
 mod buyback_tests;
 mod cancel_cast;
 pub(crate) mod cast_wizard;
+mod chance;
 #[cfg(feature = "test-support")]
 pub mod checkpoint;
 #[cfg(not(feature = "test-support"))]
@@ -2634,8 +2699,10 @@ mod checkpoint;
 #[cfg(test)]
 mod checkpoint_tests;
 mod constrained_mana;
+pub(crate) mod cost_deeds;
 pub(crate) mod cost_wizard;
 mod crime;
+mod dilemma;
 mod effect_play;
 mod foretell;
 mod granted;
@@ -2662,6 +2729,8 @@ mod plot;
 pub mod progress;
 #[cfg(not(feature = "test-support"))]
 mod progress;
+mod random_targets;
+mod several_modes;
 // Lookahead in copies of the game (`Engine::fork_for`); feature `fork`: the
 // house's bounded search at a host, and training and evaluation.
 #[cfg(any(test, feature = "fork"))]

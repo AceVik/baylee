@@ -40,14 +40,18 @@ pub mod devctl;
 pub mod flows;
 pub mod layout;
 pub mod monitor;
+pub mod player;
 pub mod screen;
 pub mod viewport;
+pub mod wire;
 
 pub use client::{Client, Key, Launch};
 pub use devctl::{Devctl, Refused};
 pub use layout::{Issue, Layout};
 pub use monitor::Monitor;
-pub use screen::{Card, Clip, Control, ControlList, Node, Reach, Rect, Screen, Target};
+pub use screen::{
+    CLOSE_NOTICE, Card, Clip, Control, ControlList, Node, Reach, Rect, Screen, Target,
+};
 pub use viewport::{TextStep, Viewport};
 
 use anyhow::Result;

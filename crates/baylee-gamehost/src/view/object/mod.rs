@@ -392,6 +392,17 @@ fn linked_exile_of(
     }
 }
 
+/// Whether the card is shown as suspended (CR 702.62b).
+///
+/// `COMPAT(rules_revision 6)`: below it only a card its own suspend action had
+/// exiled was, and not one that prints suspend and was exiled with time
+/// counters by something else. The views of an old game stay what they were.
+fn shown_as_suspended(state: &GameState, obj: &GameObject) -> bool {
+    state.is_suspended(obj)
+        && (state.rules_revision >= 6
+            || obj.riders.contains(&baylee_engine::object::Rider::Suspend))
+}
+
 #[allow(clippy::too_many_lines)] // Single flat PublicObject projection literal.
 pub(super) fn public_object(
     board: &ViewBoard<'_>,
@@ -409,8 +420,12 @@ pub(super) fn public_object(
         && !obj
             .status
             .contains(baylee_engine::object::Status::FACE_DOWN);
-    // Permanents and graveyard cards (e.g. granted Encore/Embalm).
-    let grants = if obj.kind == ObjectKind::Permanent || obj.zone == Zone::Graveyard {
+    // Permanents, graveyard cards (e.g. granted Encore/Embalm) and cards that
+    // lie face up in exile (one that gained an ability it is used from there).
+    let grants = if obj.kind == ObjectKind::Permanent
+        || obj.zone == Zone::Graveyard
+        || (obj.zone == Zone::Exile && public_face)
+    {
         grants(board, id, seat)
     } else {
         Vec::new()
@@ -460,10 +475,7 @@ pub(super) fn public_object(
             .doors
             .is_room()
             .then(|| [obj.doors.is_unlocked(0), obj.doors.is_unlocked(1)]),
-        suspended: known
-            && obj.zone == Zone::Exile
-            && obj.riders.contains(&baylee_engine::object::Rider::Suspend)
-            && obj.counters.get(baylee_cards_dsl::CounterKind::Time) > 0,
+        suspended: known && shown_as_suspended(state, obj),
         plotted: known
             && obj.zone == Zone::Exile
             && obj.riders.contains(&baylee_engine::object::Rider::Plotted),
@@ -480,6 +492,7 @@ pub(super) fn public_object(
             && obj
                 .riders
                 .contains(&baylee_engine::object::Rider::Suspected),
+        marks: marks_of(obj),
         class_level: (obj.zone == Zone::Battlefield)
             .then(|| obj.class_level())
             .filter(|&level| {
@@ -525,14 +538,7 @@ pub(super) fn public_object(
             .flatten(),
         mana_value: chars.mana_value(),
         damage: obj.damage,
-        counters: obj
-            .counters
-            .iter()
-            .map(|(kind, count)| CounterEntry {
-                kind: counter(kind),
-                count,
-            })
-            .collect(),
+        counters: counters_shown(obj),
         attached_to: obj.attached_to,
         // `TargetRef` has had a `Player` arm since the view was written and
         // never carried one, because the engine's target list was objects
@@ -588,6 +594,32 @@ pub(super) fn public_object(
         flashback: graveyard_price(state, id, obj, seat, chars.mana_cost),
         grants,
     })
+}
+
+/// The marks a permanent carries, all of them public (CR 701.37b, 701.64b,
+/// 702.112b, 702.171b, 720.3b), read as the engine's own filters read them:
+/// on the battlefield and not phased out.
+fn marks_of(obj: &GameObject) -> baylee_view::PermanentMarks {
+    use baylee_engine::object::Rider;
+    use baylee_view::PermanentMark as Mark;
+    if obj.zone != Zone::Battlefield
+        || obj
+            .status
+            .contains(baylee_engine::object::Status::PHASED_OUT)
+    {
+        return baylee_view::PermanentMarks::NONE;
+    }
+    obj.riders
+        .iter()
+        .filter_map(|rider| match rider {
+            Rider::Monstrous => Some(Mark::Monstrous),
+            Rider::Renowned => Some(Mark::Renowned),
+            Rider::Saddled => Some(Mark::Saddled),
+            Rider::Solved => Some(Mark::Solved),
+            Rider::Harnessed => Some(Mark::Harnessed),
+            _ => None,
+        })
+        .collect()
 }
 
 fn prepared_spell_of(
@@ -952,4 +984,20 @@ fn visible_printing(obj: &GameObject, known: bool) -> Option<CardIdentity> {
             print: card.print,
             face: obj.face_index,
         })
+}
+
+/// The counters on `obj`, or those the ability it is goes on about.
+pub(super) fn counters_shown(obj: &GameObject) -> Vec<CounterEntry> {
+    let on_it = obj.counters.iter();
+    let about = obj.riders.iter().filter_map(|rider| match *rider {
+        baylee_engine::object::Rider::CounterJustPut(kind, count) => Some((kind, count)),
+        _ => None,
+    });
+    on_it
+        .chain(about.filter(|_| obj.zone == Zone::Stack))
+        .map(|(kind, count)| CounterEntry {
+            kind: counter(kind),
+            count,
+        })
+        .collect()
 }

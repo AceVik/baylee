@@ -120,7 +120,7 @@ fn wave30_top_balance_and_exchange_life_and_nothing() {
         "Name:BadBalTgt\nManaCost:W\nTypes:Sorcery\n\
          A:SP$ Balance | Valid$ Land | ValidTgts$ Player",
         "Name:BadTwoPlayerExchange\nManaCost:6\nTypes:Artifact\n\
-         A:AB$ ExchangeLife | Cost$ T | ValidTgts$ Player | TargetMin$ 2 | TargetMax$ 2",
+         A:AB$ ExchangeLife | Cost$ T | ValidTgts$ Player | TargetMin$ 1 | TargetMax$ 2",
         "Name:BadExchangeRemember\nManaCost:3 B\nTypes:Sorcery\n\
          A:SP$ ExchangeLife | ValidTgts$ Opponent | RememberOwnLoss$ True",
         "Name:BadNothingDefined\nManaCost:1\nTypes:Sorcery\n\
@@ -251,9 +251,6 @@ fn wave30_top_targeted_player_damage_all_and_protection() {
     );
 
     for bad in [
-        // Targeted DamageAll with ValidPlayers$ must stay refused (no simultaneous player+creature fusion on targeted resolution).
-        "Name:BadTargetedPlayerAndCreatures\nManaCost:3 R\nTypes:Sorcery\n\
-         A:SP$ DamageAll | ValidTgts$ Player | ValidPlayers$ Targeted | ValidCards$ Creature.TargetedPlayerCtrl | NumDmg$ 2",
         // Non-creature permanent filter must stay refused for DealDamageEach.
         "Name:BadArtifactSweep\nManaCost:2 R\nTypes:Sorcery\n\
          A:SP$ DamageAll | ValidTgts$ Opponent | ValidCards$ Artifact | NumDmg$ 2",
@@ -441,11 +438,9 @@ fn wave30_top_domain_mill_unless_destroy_unless_token_ltb_copy_and_change_target
          T:Mode$ AbilityCast | ValidCard$ Creature.EquippedBy+inRealZoneBattlefield | ValidSA$ SpellAbility.!ManaAbility | TriggerZones$ Battlefield | Execute$ TrigCopy | OptionalDecider$ You\n\
          SVar:TrigCopy:DB$ CopySpellAbility | Defined$ TriggeredSpellAbility | MayChooseTarget$ True\n\
          Oracle:Whenever an attached creature activates a nonmana ability, copy it. You may pick new targets.",
-        // Mill<N> unless-cost with opponent payer or switched must stay refused.
+        // Mill<N> unless-cost with opponent payer must stay refused.
         "Name:BadOppMillUnless\nManaCost:2 U\nTypes:Sorcery\n\
          A:SP$ Draw | NumCards$ 2 | UnlessPayer$ Opponent | UnlessCost$ Mill<2>",
-        "Name:BadSwitchedMillUnless\nManaCost:2 U\nTypes:Sorcery\n\
-         A:SP$ Draw | NumCards$ 2 | UnlessPayer$ You | UnlessCost$ Mill<2> | UnlessSwitched$ True",
         // TriggeredPlayer$DomainPlayer outside Phase trigger must stay refused.
         "Name:BadDomainSpell\nManaCost:2 G\nTypes:Sorcery\n\
          A:SP$ GainLife | Defined$ You | LifeAmount$ Dom\n\

@@ -37,7 +37,7 @@ fn offer_life_payment(
     })
 }
 
-fn counter_choice_recipients(
+pub(super) fn counter_choice_recipients(
     state: &GameState,
     res: &Resolution,
     you: PlayerId,
@@ -64,6 +64,7 @@ fn counter_choice_recipients(
         TargetSpec::AnyPlayer
         | TargetSpec::AnyOpponent
         | TargetSpec::PlayerWhoAttackedThisTurn
+        | TargetSpec::ActiveOpponent
         | TargetSpec::OpponentWithMoreThanActivePlayer(_)
         | TargetSpec::OpponentWithMoreThanPlayer(..) => {
             (Vec::new(), live_players(res.target_players))
@@ -170,13 +171,38 @@ pub(super) fn exec_choice(
             amount,
         } => {
             let n = u16::try_from(amount2(&amount, state, you, res)).unwrap_or(u16::MAX);
-            if n == 0 || choices.is_empty() {
+            if n == 0 {
                 return None;
             }
             let (objects, players) = counter_choice_recipients(state, res, you, target);
             if objects.is_empty() && players.is_empty() {
                 return None;
             }
+            let own_kinds: Vec<baylee_cards_dsl::CounterKind>;
+            let choices = if choices.is_empty() {
+                own_kinds = match (objects.as_slice(), players.as_slice()) {
+                    ([only], []) => state
+                        .object(only.object)?
+                        .counters
+                        .iter()
+                        .filter(|(_, count)| *count > 0)
+                        .map(|(kind, _)| kind)
+                        .collect(),
+                    ([], [only]) => state.players[usize::from(only.get())]
+                        .counters()
+                        .into_iter()
+                        .filter(|(_, count)| *count > 0)
+                        .map(|(kind, _)| kind)
+                        .collect(),
+                    _ => return None,
+                };
+                if own_kinds.is_empty() {
+                    return None;
+                }
+                own_kinds.as_slice()
+            } else {
+                choices
+            };
             let mut unique_choices = Vec::with_capacity(choices.len());
             for &kind in choices {
                 if !unique_choices.contains(&kind) {
@@ -409,6 +435,7 @@ pub(super) fn exec_choice(
             res.awaiting = Some(AwaitingOp::ChooseEffect { choices });
             Some(pending)
         }
+        Effect::PlayerMayPayTogether(price) => super::price_together::offer(state, res, price),
         Effect::PlayerMayPayOneOfCostsOr {
             player,
             costs,
@@ -449,7 +476,7 @@ pub(super) fn exec_choice(
             })
         }
         Effect::PlayersChooseMode(spec) => {
-            let after_len = res.effects.len().saturating_sub(res.pc + 1);
+            let after_len = res.instructions_left();
             if res
                 .subject
                 .repeat_frames
@@ -461,7 +488,10 @@ pub(super) fn exec_choice(
             if spec.labels.is_empty() {
                 return None;
             }
-            let mut seats = eval::players(spec.players, state, you).unwrap_or_default();
+            // Who is asked may be known to this resolution alone: its target,
+            // or the player its event was about.
+            let mut seats = eval::players(spec.players, state, you)
+                .unwrap_or_else(|| players_of(spec.players, state, you, res));
             seats.sort_by_key(|p| crate::battle::sba::apnap_distance(state, *p));
             seats.retain(|&p| !state.has_left(p));
             let (&first, rest) = seats.split_first()?;
@@ -504,7 +534,12 @@ pub(super) fn exec_choice(
                 .and_then(|o| o.ability)
                 .map_or(0, |a| a.index);
             let used_mask = match (restriction, source) {
-                (baylee_cards_dsl::ModalRestriction::None, _) | (_, None) => 0,
+                (
+                    baylee_cards_dsl::ModalRestriction::None
+                    | baylee_cards_dsl::ModalRestriction::AtRandomUnless(_),
+                    _,
+                )
+                | (_, None) => 0,
                 (baylee_cards_dsl::ModalRestriction::OncePerTurn, Some(src)) => state
                     .per_turn
                     .modal_modes_this_turn
@@ -588,6 +623,16 @@ pub(super) fn exec_choice(
             find,
             optional,
         } => each_search::begin(state, res, filters, find, optional),
+        Effect::SearchAndReveal {
+            library,
+            graveyard,
+            filter,
+            count,
+            distinct,
+            reveal,
+        } => search_revealed::begin(
+            state, res, library, graveyard, filter, count, distinct, reveal,
+        ),
         Effect::SearchLibrary {
             filter,
             finds,
@@ -732,31 +777,7 @@ pub(super) fn exec_choice(
         }
         Effect::Scry { amount } => {
             let raw = amount2(&amount, state, you, res);
-            // CR 701.22b: scry 0 is not a scry event.
-            if raw == 0 {
-                return None;
-            }
-            let count = u8::try_from(raw).unwrap_or(u8::MAX);
-            let n = raw as usize;
-            let looked: Vec<ObjectId> = state
-                .zones
-                .list(ZoneLocation::Library(you))
-                .iter()
-                .rev()
-                .take(n)
-                .copied()
-                .collect();
-            if looked.is_empty() {
-                // CR 701.22d: scry triggers fire after the process completes,
-                // even if looking/reordering was impossible on an empty library.
-                state.record_player_scried(you, count);
-                return None;
-            }
-            res.awaiting = Some(AwaitingOp::Scry {
-                player: you,
-                scried_count: Some(count),
-            });
-            Some(look_question(you, looked, ArrangePlace::LibraryBottom))
+            super::ask_players::scry(state, res, you, raw)
         }
         Effect::Surveil { amount } => {
             let raw = eval::amount_with_context(&amount, state, you, res.rule_context(), res.x);
@@ -1077,6 +1098,9 @@ pub(super) fn exec_choice(
                 prompt: YesNoPrompt::PayTax { mana },
                 source: resolving_ability(state, res),
             })
+        }
+        Effect::PayAnyNumberOfTimes { cost, most, then } => {
+            super::repeated_payment::offer(state, res, cost, 0, most, then)
         }
         Effect::MayPayEnergyOr { amount, effect } => {
             if state.players[usize::from(you.get())].energy < amount {
@@ -1427,7 +1451,9 @@ pub(super) fn exec_choice(
                 }
                 _ => you,
             };
-            if !may_clause_possible(state, res, effects) {
+            if !may_clause_possible(state, res, effects)
+                || !lane_effects2::draw_can_be_offered(state, res, player, effects)
+            {
                 return None;
             }
             res.awaiting = Some(AwaitingOp::MayDo {
@@ -1451,7 +1477,25 @@ pub(super) fn exec_choice(
                 source: resolving_ability(state, res),
             })
         }
-        Effect::OwnerPutsOnTopOrBottom { target } => {
+        Effect::MayDoElse { then, otherwise } => {
+            let gone = matches!(then, [Effect::AddCounterSource { .. }, ..])
+                && !subjects::source(state, res)
+                    .is_some_and(|source| subjects::on_battlefield(state, source));
+            if gone || !may_clause_possible(state, res, then) {
+                return run_nested(state, res, otherwise);
+            }
+            res.awaiting = Some(AwaitingOp::MayDo {
+                effects: then,
+                once_each_turn: None,
+            });
+            Some(Pending::YesNo {
+                player: you,
+                prompt: YesNoPrompt::MayDo,
+                source: resolving_ability(state, res),
+            })
+        }
+        Effect::OwnerPutsOnTopOrBottom { target }
+        | Effect::OwnerPutsSecondFromTopOrBottom { target } => {
             // The chosen target (or event object inside ForEachRemembered);
             // CR 608.2b has already dropped the ability if a target is gone.
             let card = match target {
@@ -1502,6 +1546,15 @@ pub(super) fn exec_choice(
             })
         }
         Effect::MayDoOnceEachTurn { effects } => {
+            // Nothing to copy is an impossible option (CR 608.2d): not asked,
+            // and the turn's go stays (Calix, Guided by Fate). Said here and
+            // not in `may_clause_possible`, whose plain "you may" asks of a
+            // choice like this in every recorded game.
+            if let [Effect::ChooseAndCreateTokenCopy { filter, .. }, ..] = effects
+                && !tokens::copy_tokens::any_choice(state, res, filter)
+            {
+                return None;
+            }
             // The ability on the stack names its source and its index; a
             // spell has neither, and no spell prints the sentence.
             let key = state
@@ -1518,8 +1571,9 @@ pub(super) fn exec_choice(
                         loc.index,
                     )
                 });
-            if key.is_some_and(|key| state.ability_fires.contains_key(&key))
+            if key.is_some_and(|key| state.once_each_turn_taken(key, you))
                 || !may_clause_possible(state, res, effects)
+                || !lane_effects2::draw_can_be_offered(state, res, you, effects)
             {
                 return None;
             }
@@ -1947,6 +2001,8 @@ pub(super) fn cost_part_names_this(part: &baylee_cards_dsl::CostPart) -> bool {
         | CostPart::TapX(f)
         | CostPart::ReturnToHand(f)
         | CostPart::ExileFromGraveyard(f)
+        | CostPart::MoveCard(baylee_cards_dsl::MoveCost { filter: f, .. })
+        | CostPart::UntapOther(f)
         | CostPart::ExileFromGraveyardX(f)
         | CostPart::ExileFromSingleGraveyard { filter: f, .. } => filter_names_this(f),
         _ => false,

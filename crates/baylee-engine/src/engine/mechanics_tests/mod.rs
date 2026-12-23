@@ -15,17 +15,33 @@
 //! Where a test sets a board up directly it says so, and it is the board and
 //! never the rule that is set.
 
+mod a_card_type_is_chosen;
+mod airbend;
+mod alike_and_repeated;
 mod alone_attack;
 mod alternate_casting_wave3;
 mod amplify;
 mod animate_and_attach;
+mod any_player_may;
+mod ascend_on_a_spell;
+mod ask_players;
 mod assignment_restrictions;
+mod attached_host;
+mod attack_bans;
+mod attack_that_player;
 mod attacking_tokens;
 mod aura_graveyard_cohort;
 mod aura_library_search;
+mod bans;
 mod battle_sba;
+mod blocked_defender;
 mod blocks;
 mod branches;
+mod by_name;
+mod came_back;
+mod caps_and_limits;
+mod carried_divisions;
+mod cast_and_attack_triggers;
 mod choices_players_untap_tax;
 mod chosen_count_entry;
 mod class_levels;
@@ -33,55 +49,187 @@ mod color_source;
 mod combat_and_keywords_wave4;
 mod combat_memory;
 mod command_and_combat_wave3;
+mod compleated;
+mod conjured_cards;
 mod control;
+mod cost_deeds;
+mod cost_paid_instead;
 mod cost_reductions_and_kicker;
 mod costs;
 mod costs_hexproof_counters;
+mod counted_targets;
 mod counter_payment;
 mod counter_removal;
 mod crew_saddle;
 mod cycling;
+mod damage_sentences;
+mod damage_to_players_and_toxic;
 mod damaged_object;
+mod day_by_instruction;
+mod deeds_instead;
+mod deeds_this_way;
 mod delayed_departure;
 mod delayed_target_controller;
 mod departed;
+mod departed_choices;
+mod departed_stand_ins;
 mod destruction_order;
 mod destruction_receipts;
+mod divided_triggers;
+mod done_first;
+mod draw_instead;
 mod draw_memory;
 mod draw_replacements;
+mod each_graveyard;
+mod each_mode_once;
+mod each_of_the_moved;
+mod earth_bent_by_a_count;
 mod effects;
+mod ending_turns;
+mod enters_attacking;
+mod enters_with;
+mod escalate;
+mod exchanges_and_taken_spells;
+mod exile_activation;
 mod exile_counters;
+mod exile_event_card;
+mod exile_for_symbols;
 mod exile_trig_and_dig_hand;
+mod exiled_with;
 mod first_attack_and_combat;
 mod first_draw_and_found_face_down;
+mod first_matching_spell;
 mod flanking;
+mod flash_then_sacrifice;
 mod flip_omen_set_state_meld;
+mod forbidden_counters;
+mod fought;
+mod gains_suspend;
 mod granted_abilities_and_phasing;
+mod granted_cycling;
+mod granted_replicate;
 mod grantor;
 mod graveyard_and_facedown_casting;
+mod greatest_power;
 mod greatest_toughness;
+mod hand_to_library;
+mod harmonize;
+mod haunt;
+mod increment_and_recover;
+mod instead_of;
 mod land_transformations;
+mod lane_counters_put;
+mod lane_effects;
+mod lane_effects2;
+mod lane_mixed2;
+mod lane_mixed2_base;
+mod lane_mixed2_entry_rules;
+mod lane_mixed2_help;
+mod lane_mixed2_paid;
+mod lane_mixed2_rules;
+mod lane_mixed2_vengeance;
+mod lane_targets;
+mod lane_triggers;
+mod lane_triggers2_attacks;
+mod lane_triggers2_chance;
+mod lane_triggers2_counters;
+mod lane_triggers2_events;
+mod lane_triggers2_history;
+mod lane_triggers2_phasing;
+mod lane_triggers2_that_player;
+mod lane_whole;
+mod lane_zones2;
+mod lane_zones2_faces;
+mod lane_zones2_finds;
+mod lane_zones2_kept;
+mod lane_zones2_pair;
+mod lane_zones2_search;
+mod lane_zones2_tuck;
+mod last_known;
+mod later_sacrifice;
+mod library_costs;
+mod library_place;
 mod library_top;
 mod life_gain;
+mod linked_top;
+mod looks_and_prompts;
+mod loses_all_other;
+mod loss_and_life;
+mod lost_boards;
+mod loyalty_paid;
 mod mana;
 mod mana_from_creatures;
+mod mana_on_named_spells;
+mod mill_cost;
 mod modal_activated;
+mod modal_reflexives;
+mod modes_instead;
+mod more_static_rules;
+mod name_and_chosen_color;
+mod named_subjects;
 mod names;
+mod new_set_triggers;
+mod newsets_attached_to_a_player;
+mod newsets_exact_damage;
+mod newsets_face_down_piles;
+mod newsets_perpetual;
+mod newsets_triggering_spell_and_remembered_players;
+mod newsets_twice_the_life;
+mod newsets_x_becomes;
+mod no_mode_at_all;
+mod noncombat_damage;
+mod numbered_reflexives;
+mod odd_costs;
+mod once_each_turn_choice;
+mod once_each_turn_copy;
+mod one_target_changed;
+mod opponents_price;
+mod outside;
+mod own_alternative_cost;
+mod own_targets_of_each_mode;
+mod paradigm;
+mod pick_each;
+mod play_receipts;
+mod play_remembered;
 mod powerstone;
 mod preparation;
 mod prevention_shields;
+mod price_together;
 mod promo_w3w4_defects;
 mod provoke;
+mod put_into_graveyard;
+mod random_targets;
+mod readings_that_rest_on_old_parts;
 mod regeneration_prohibitions;
+mod related_targets;
+mod replacement_choices;
 mod replacements_and_prevention;
+mod reselect_attacked;
 mod runtime_fixes_w1w2;
+mod sacrifice_this;
 mod sagas_and_reflexive_triggers;
+mod several_modes;
+mod several_player_targets;
 mod spells_cast_by_one_player;
+mod stack_costs;
+mod stated_restrictions;
+mod static_rules;
 mod storm;
+mod tapped_mana;
+mod targets_once_paid;
+mod that_player;
+mod the_second_target_dies;
+mod three_of_a_name;
+mod time_travels;
+mod together_at_the_end_step;
 mod tokens;
+mod top_face_down;
 mod transforms;
 mod triggers;
+mod turned_face_up;
+mod unspent_mana_choices;
 pub(super) mod untap_scope;
+mod until_cast;
 mod wave10a_freerunning_sneak_sunburst_ravenous_graft_endure;
 mod wave10b_splice_awaken_conspire_cipher_champion_tribute;
 mod wave11a_fixes_and_replacements;
@@ -135,8 +283,11 @@ mod wave8b_retrace_scry_monstrosity_suspect_riot_unleash;
 mod wave9a_umbra_mobilize_toughness_detain_locks;
 mod wave9b_crime_expend_clash_addphase_transmute_scavenge;
 mod wave9c_either_openinghand_ring_strive_firebending;
+mod wearer_and_kept_haste;
+mod zone_moves_together;
 mod zones;
 mod zones_and_filters;
+mod zones_linked_and_remembered;
 
 use super::synthetic::{SyntheticLookup, forest, land_face, walk_past};
 use super::*;
@@ -217,9 +368,9 @@ pub(super) fn card(
         keywords,
         commander: CommanderRule::NotEligible,
         partner: PartnerKind::None,
-        fuse: false,
         coverage: Coverage::Implemented,
         abilities,
+        ..CardDef::DEFAULT
     }))
 }
 
@@ -297,7 +448,8 @@ fn entry(card: u32) -> DeckEntry {
 
 /// [`bench`] at the current rules revision
 /// ([`baylee_core::preset::RULES_REVISION`]), as a new table plays it;
-/// [`bench`] plays revision 0, as training and every older record do.
+/// [`bench`] plays revision 0, as training and every older record do, unless
+/// the run says another (`testkit::rules_revision`).
 pub(super) fn bench_now<const N: usize>(
     seed: u64,
     cards: Vec<&'static CardDef>,
@@ -314,7 +466,7 @@ pub(super) fn bench<const N: usize>(
     cards: Vec<&'static CardDef>,
     seats: [Seat; N],
 ) -> Bench {
-    bench_at(0, seed, cards, seats)
+    bench_at(crate::engine::testkit::rules_revision(), seed, cards, seats)
 }
 
 /// [`bench`] at rules revision `revision`.
@@ -513,4 +665,63 @@ pub(super) fn float_all(engine: &mut Bench, seat: PlayerId) {
 }
 
 mod goal_mem_slice_a;
+mod granted_emerge;
+mod has_dealt_damage;
+mod lane_filters;
+mod lane_filters_combat;
+mod lane_filters_counts;
+mod lane_filters_targets;
+mod lane_filters_teamwork;
+mod lane_values_at_once;
+mod lane_values_attached;
+mod lane_values_auras;
+mod lane_values_copies;
+mod lane_values_counts;
+mod lane_values_damage;
+mod lane_values_destroyed;
+mod lane_values_exact_loss;
+mod lane_values_exiled_cost;
+mod lane_values_experience;
+mod lane_values_last_known;
+mod lane_values_life;
+mod lane_values_mana;
+mod lane_values_payments;
+mod lane_values_players_counted;
+mod lane_values_redirect;
+mod lane_values_returns;
+mod lane_values_sacrifice;
+mod lane_values_shields;
+mod lane_values_skips;
+mod lane_values_spells;
+mod lane_values_spread;
+mod lane_values_this_way;
+mod lane_values_thresholds;
+mod lane_values_tied_copies;
+mod lane_values_tokens;
 mod mech_engine_gaps_w29;
+
+/// `n` mana of `color` in the pool of `seat`, and what it can do with it.
+pub(super) fn add_pool(
+    engine: &mut Bench,
+    seat: PlayerId,
+    color: baylee_core::mana::ManaColor,
+    n: u32,
+) {
+    engine.state.players[usize::from(seat.get())]
+        .mana_pool
+        .add(color, n);
+    engine.refresh_offer();
+}
+
+/// `card` put into the graveyard of its owner `seat`.
+pub(super) fn move_to_graveyard(engine: &mut Bench, seat: PlayerId, card: ObjectId) {
+    let _ = engine.state.move_object(
+        card,
+        ZoneLocation::Graveyard(seat),
+        crate::zone::ZonePosition::Top,
+        crate::event::Cause::Effect,
+    );
+    engine.refresh_offer();
+}
+mod newsets_tokens_instead;
+mod whom_a_trigger_means;

@@ -60,6 +60,7 @@ fn face(name: &'static str, cost: &'static str, types: TypeSet, pt: Option<(i16,
         miracle: None,
         madness: None,
         entwine: None,
+        modes_instead: None,
         flashback: None,
         flashback_parts: &[],
         beam_me_up: None,
@@ -109,9 +110,9 @@ fn def(index: u32, face: FaceDef, abilities: &'static [AbilityDef]) -> CardDef {
         keywords: KeywordSet::EMPTY,
         commander: CommanderRule::NotEligible,
         partner: PartnerKind::None,
-        fuse: false,
         coverage: Coverage::Implemented,
         abilities,
+        ..CardDef::DEFAULT
     }
 }
 
@@ -379,7 +380,7 @@ fn preset_bf(seed: u64, bf0: &[u32], hand0: &[u32]) -> GamePreset {
         seed,
         house_rules: HouseRules {
             starting_player: Some(0),
-            ..Default::default()
+            ..crate::engine::testkit::house_rules()
         },
         modifiers: vec![],
         prints: vec![PrintInfo {

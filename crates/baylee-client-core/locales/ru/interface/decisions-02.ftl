@@ -5,6 +5,13 @@ NounCardsToHand =
         [many] карт для помещения в руку
        *[other] карты для помещения в руку
     }
+NounCardsToHandOf =
+    { $count ->
+        [one] карта для помещения в руку игрока { $player }
+        [few] карты для помещения в руку игрока { $player }
+        [many] карт для помещения в руку игрока { $player }
+       *[other] карты для помещения в руку игрока { $player }
+    }
 NounCardsToBottom =
     { $count ->
         [one] карта для помещения вниз библиотеки
@@ -348,6 +355,8 @@ ChooseMode = Выберите режим
 ChooseModes = Отметьте режимы и разыграйте
 ChooseCardAction = Выберите, что сделать с этой картой
 CastNormally = Разыграть
+CastWithoutModes = Разыграть без режимов
+NoneOfTheModes = Ничего из этого
 ChoosePileForHand = Выберите стопку для руки; другая отправится на кладбище
 CastModeNumber = Режим { $number }
 CastBackFace = Обратная сторона
@@ -361,6 +370,7 @@ CastImpending = Грядущее
 CastAwaken = Пробуждение
 CastBeamMeUp = Телепортация
 CastMayhem = Хаос
+CastHarmonize = Гармонизация
 CastDash = Рывок
 CastBlitz = Блиц
 CastWarp = Варп

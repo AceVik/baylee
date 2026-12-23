@@ -40,6 +40,7 @@ use baylee_view::{PlayerView, PublicObject, StackItem};
 
 use crate::worth::{Origin, THRESHOLD};
 
+mod exile_grant;
 mod floating;
 mod payment;
 
@@ -112,6 +113,11 @@ fn best(
             }
             if let Some(slot) = baylee_engine::choice::granted_slot(index)
                 && let Some(worth) = graveyard_grant_worth(view, source, slot, None)
+            {
+                return (worth > THRESHOLD.max(minimum)).then_some((worth, (source, index)));
+            }
+            if let Some(slot) = baylee_engine::choice::granted_slot(index)
+                && let Some(worth) = exile_grant::worth(view, source, slot)
             {
                 return (worth > THRESHOLD.max(minimum)).then_some((worth, (source, index)));
             }
@@ -368,6 +374,8 @@ fn consumes(cost: &Cost) -> bool {
         | CostPart::PayEnergyX
             | CostPart::DiscardSelf
             | CostPart::ExileSelf
+            | CostPart::PutSelfOnLibraryBottom
+            | CostPart::Do(_)
             | CostPart::ExileFromHand(_)
             | CostPart::ReturnSelfToHand
             | CostPart::PayLife(_)
@@ -400,9 +408,13 @@ fn consumes(cost: &Cost) -> bool {
             // A card exiled out of the graveyard is gone for good, so the
             // pile that pays for the next activation is one card shorter.
             | CostPart::ExileFromGraveyard(_)
+            | CostPart::MoveCard(_)
+            | CostPart::UntapOther(_)
             | CostPart::ExileFromSingleGraveyard { .. }
             | CostPart::Forage
             | CostPart::CollectEvidence(_)
+            | CostPart::ExileForSymbols { .. }
+            | CostPart::Teamwork(_)
             | CostPart::BeholdAndExile(_)
             | CostPart::CraftMaterials { .. }
             | CostPart::PutCounterOnOther { .. }
@@ -543,13 +555,19 @@ fn loyalty(view: &PlayerView, legal: &LegalActions) -> Option<(ObjectId, u32)> {
         let Some(AbilityDef::Loyalty { cost, .. }) = printed(view, source, index) else {
             continue;
         };
+        // How far to take a "−X" is weighed, not read off the card.
+        if *cost == AbilityDef::LOYALTY_MINUS_X {
+            continue;
+        }
         // Is this the walker's own ultimate — the most expensive thing it
         // prints, whether or not anything else is on offer today?
         let ultimate = view.object(source).is_some_and(|o| {
             printed_list(o)
                 .iter()
                 .filter_map(|a| match a {
-                    AbilityDef::Loyalty { cost, .. } => Some(*cost),
+                    AbilityDef::Loyalty { cost, .. } if *cost != AbilityDef::LOYALTY_MINUS_X => {
+                        Some(*cost)
+                    }
                     _ => None,
                 })
                 .min()

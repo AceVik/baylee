@@ -16,7 +16,7 @@ card!(
     oracle_id = "eb0b5b5f-54d3-49c6-9ad8-d44a5551acdb",
     scryfall_id = "3e7dc7f0-ba05-4a13-b8e0-7f536fbf0f34",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kindred Charge",
         mana_cost = mana!("{4}{R}{R}"),
@@ -28,16 +28,29 @@ card!(
             zone: ZoneSel::Battlefield,
             filter: &COPY_EACH1,
             only_found: false,
-            then: &[Effect::CreateTokenCopy {
-                target: TargetSpec::EventObject,
-                controller: PlayerRel::You,
-                amount: Amount::Fixed(1),
-                mods: &[],
-                tapped: false,
-                attacking: false,
-                haste_until_eot: true,
-                cleanup: CopyCleanup::ExileAtNextEndStep
-            }]
+            then: &[Effect::Sequence(&[
+                Effect::CreateTokenCopy {
+                    target: TargetSpec::EventObject,
+                    controller: PlayerRel::You,
+                    amount: Amount::Fixed(1),
+                    mods: &[],
+                    tapped: false,
+                    attacking: false,
+                    haste_until_eot: false,
+                    cleanup: CopyCleanup::ExileAtNextEndStep
+                },
+                Effect::RepeatEachObject {
+                    zone: ZoneSel::Battlefield,
+                    filter: &Filter::Any,
+                    only_found: true,
+                    then: &[Effect::PumpEventObject {
+                        power: Amount::Fixed(0),
+                        toughness: Amount::Fixed(0),
+                        keywords: KeywordSet::HASTE,
+                        duration: Duration::Indefinitely
+                    }]
+                }
+            ])]
         }
     ]),],
 );

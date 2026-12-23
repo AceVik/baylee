@@ -45,23 +45,8 @@ fn bind_to_first_targets_player(
     obj: &crate::object::GameObject,
     spec: baylee_cards_dsl::TargetSpec,
 ) -> baylee_cards_dsl::TargetSpec {
-    let player = obj.target_players.iter().next().or_else(|| {
-        obj.targets
-            .first()
-            .and_then(|id| state.object_or_departed(*id))
-            .map(|o| o.controller)
-    });
-    match (spec, player) {
-        (baylee_cards_dsl::TargetSpec::ObjectOfFirstTargetsPlayer(filter), Some(player)) => {
-            baylee_cards_dsl::TargetSpec::ObjectControlledBy(filter, player)
-        }
-        (baylee_cards_dsl::TargetSpec::CardInFirstTargetsGraveyard(filter), Some(player)) => {
-            baylee_cards_dsl::TargetSpec::CardInPlayersGraveyard(filter, player)
-        }
-        // Nobody was named, so there is no "that player" and nothing to
-        // offer; left unbound, it enumerates empty.
-        _ => spec,
-    }
+    let named = super::that_player::named(state, obj.target_players.iter(), &obj.targets);
+    super::that_player::bind(spec, named)
 }
 
 impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
@@ -257,6 +242,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let Some(mut req) = self.stack_second_target_req(top) else {
             return self.ask_trigger_third_target();
         };
+        req = self.settle_stacked_count(top, req);
         req.spec = bind_to_first_targets_player(&self.state, obj, req.spec);
         let event_player = obj.riders.iter().find_map(|rider| match rider {
             crate::object::Rider::EventPlayer(player) => Some(*player),
@@ -270,6 +256,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let controller = obj.controller;
         let chooser = match req.chooser {
             baylee_cards_dsl::TargetChooser::Controller
+            | baylee_cards_dsl::TargetChooser::AtRandom
             | baylee_cards_dsl::TargetChooser::ConstrainedController(_) => controller,
             baylee_cards_dsl::TargetChooser::EventPlayer => {
                 event_player.expect("event-player target chooser requires a captured event player")
@@ -290,6 +277,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             .stack_third_target_req(top)
             .into_iter()
             .map(|r3| {
+                let r3 = self.settle_stacked_count(top, r3);
                 let mut spec3 = bind_to_first_targets_player(&self.state, obj, r3.spec);
                 if let (baylee_cards_dsl::TargetSpec::ObjectOfEventPlayer(filter), Some(player)) =
                     (spec3, event_player)
@@ -351,6 +339,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             }
             return true;
         }
+        eval::related::retain(&self.state, req, min, &mut options);
         if req.constraint() == Some(baylee_cards_dsl::TargetConstraint::SameController) {
             if let Some(chosen) = self.activation_graveyard.take() {
                 options.retain(|id| eval::same_controller_group(&self.state, *id) == Some(chosen));
@@ -379,7 +368,16 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if let Some(obj) = self.state.object_mut(top) {
             obj.set_second(SmallVec::new(), Some(req));
         }
-        if options.len() + player_options.len() < usize::from(req.min) {
+        let mut max =
+            max.min(u32::try_from(options.len() + player_options.len()).unwrap_or(u32::MAX));
+        // What is divided among them gives each at least 1 (CR 601.2d).
+        if let Some(division) = self.stack_divided_spec(top)
+            && division.second
+        {
+            max = max.min(division.total);
+        }
+        let total = self.limit_total_on_stack(top, req, max, &mut options);
+        if max < u32::from(req.min) || options.len() + player_options.len() < usize::from(req.min) {
             // No legal choice for a required target: "the ability is simply
             // removed from the stack" (CR 603.3d).
             self.cleanup_check_acted();
@@ -389,11 +387,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             let _ = self.state.arena.remove(top);
             return false;
         }
-        if (options.is_empty() && player_options.is_empty()) || req.max == 0 {
+        if max == 0 {
             // "Up to one" with nothing to point at: nothing to decide.
             return self.ask_trigger_third_target();
         }
-        let max = max.min(u32::try_from(options.len() + player_options.len()).unwrap_or(u32::MAX));
         self.pending_plan = Some(PlanKind::TriggerSecondTarget {
             on_stack: top,
             per_opponent: None,
@@ -407,6 +404,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             reason: TargetPrompt::Targets,
         };
         self.awaiting_answer = true;
+        self.relate_targets(req);
+        self.begin_total(total);
         true
     }
 
@@ -477,6 +476,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let Some(mut req) = self.stack_third_target_req(top) else {
             return false;
         };
+        req = self.settle_stacked_count(top, req);
         req.spec = bind_to_first_targets_player(&self.state, obj, req.spec);
         let event_player = obj.riders.iter().find_map(|rider| match rider {
             crate::object::Rider::EventPlayer(player) => Some(*player),
@@ -490,6 +490,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let controller = obj.controller;
         let chooser = match req.chooser {
             baylee_cards_dsl::TargetChooser::Controller
+            | baylee_cards_dsl::TargetChooser::AtRandom
             | baylee_cards_dsl::TargetChooser::ConstrainedController(_) => controller,
             baylee_cards_dsl::TargetChooser::EventPlayer => {
                 event_player.expect("event-player target chooser requires a captured event player")
@@ -559,6 +560,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             }
             return true;
         }
+        eval::related::retain(&self.state, req, min, &mut options);
         if req.constraint() == Some(baylee_cards_dsl::TargetConstraint::SameController) {
             if let Some(chosen) = self.activation_graveyard.take() {
                 options.retain(|id| eval::same_controller_group(&self.state, *id) == Some(chosen));
@@ -587,6 +589,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if let Some(obj) = self.state.object_mut(top) {
             obj.set_third(SmallVec::new(), Some(req));
         }
+        let total = self.limit_total_on_stack(top, req, max, &mut options);
         if options.len() + player_options.len() < usize::from(req.min) {
             self.cleanup_check_acted();
             self.state
@@ -612,6 +615,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             reason: TargetPrompt::Targets,
         };
         self.awaiting_answer = true;
+        self.relate_targets(req);
+        self.begin_total(total);
         true
     }
 
@@ -620,9 +625,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// qualify. Only the already collected queue is examined.
     #[must_use]
     pub fn target_batch_count(&self) -> u32 {
-        // A question per opponent is one trigger's several answers, never
+        // A question per opponent, or per target of a group in a relation or
+        // with a limited total, is one trigger's several answers, never
         // several triggers' one.
-        if !matches!(self.pending, Pending::ChooseTargets { .. })
+        if self.related.is_some()
+            || self.target_total.is_some()
+            || !matches!(self.pending, Pending::ChooseTargets { .. })
             || !matches!(
                 self.pending_plan,
                 Some(PlanKind::Trigger {
@@ -1010,6 +1018,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     ) -> Result<Option<PlayerId>, EngineError> {
         match req.chooser {
             baylee_cards_dsl::TargetChooser::Controller
+            | baylee_cards_dsl::TargetChooser::AtRandom
             | baylee_cards_dsl::TargetChooser::ConstrainedController(_) => {
                 return Ok(Some(controller));
             }

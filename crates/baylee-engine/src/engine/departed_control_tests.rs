@@ -700,16 +700,7 @@ fn every_card_that_controls_a_player_has_a_departure_rule() {
                 .abilities
                 .iter()
                 .chain(def.faces.iter().flat_map(|f| f.abilities.iter()))
-                .any(|a| {
-                    matches!(a, baylee_cards_dsl::AbilityDef::Activated { effects, .. }
-                    | baylee_cards_dsl::AbilityDef::ActivatedConditional { effects, .. }
-                    | baylee_cards_dsl::AbilityDef::Spell { effects, .. }
-                    | baylee_cards_dsl::AbilityDef::Loyalty { effects, .. }
-                    if effects.iter().any(|e| matches!(
-                        e,
-                        baylee_cards_dsl::Effect::ControlPlayerNextTurn { .. }
-                    )))
-                });
+                .any(schedules_a_turn);
             if schedules {
                 scheduled_cards.push(def.faces[face].name);
                 continue;
@@ -758,11 +749,50 @@ fn every_card_that_controls_a_player_has_a_departure_rule() {
     );
 }
 
+/// Whether an ability schedules control of a player's next turn, in its own
+/// list or in one it makes later ("When you do, you control target opponent
+/// during their next turn"). One operation schedules it wherever it stands,
+/// and one rule ends it, so the depth does not matter here.
+fn schedules_a_turn(ability: &baylee_cards_dsl::AbilityDef) -> bool {
+    format!("{ability:?}").contains("ControlPlayerNextTurn {")
+}
+
+#[test]
+fn a_turn_scheduled_by_a_later_trigger_is_found() {
+    use baylee_cards_dsl::{
+        AbilityDef, Effect, PlayerRel, ReflexiveEvent, ReflexiveWhen, TargetReq, TargetSpec,
+        Trigger, TriggerRemember, triggered,
+    };
+    const TAKE: &[Effect] = &[Effect::ControlPlayerNextTurn {
+        player: PlayerRel::Chosen,
+    }];
+    static LATER: AbilityDef = triggered!(
+        Trigger::ETB,
+        &[
+            Effect::SacrificeSelf,
+            Effect::ReflexiveTrigger {
+                when: ReflexiveWhen::Event(ReflexiveEvent::Sacrificed(
+                    &baylee_cards_dsl::Filter::Any
+                )),
+                once: true,
+                condition: None,
+                targets: Some(TargetReq::one(TargetSpec::AnyOpponent)),
+                remember: TriggerRemember::None,
+                effects: TAKE,
+            },
+        ]
+    );
+    static NEVER: AbilityDef = triggered!(Trigger::ETB, &[Effect::SacrificeSelf]);
+    assert!(schedules_a_turn(&LATER));
+    assert!(!schedules_a_turn(&NEVER));
+}
+
 /// Whether Oracle text says somebody controls a player: "you control target
 /// player", "gain control of target opponent", "you control your
 /// opponents", "you control that player". One clause at a time, so that
 /// "…an opponent controls. That player…" and "…you control: Target
-/// player…" are two.
+/// player…" are two. "Under the control of an opponent" says who controls the
+/// object that enters, and no player is controlled.
 fn controls_a_player(text: &str) -> bool {
     text.split(['.', ';', ':', ',', '\n']).any(|sentence| {
         let words: Vec<String> = sentence
@@ -773,9 +803,11 @@ fn controls_a_player(text: &str) -> bool {
             })
             .chain([String::new(), String::new()])
             .collect();
-        words.windows(4).any(|w| {
+        words.windows(4).enumerate().any(|(at, w)| {
             let rest = if w[1] == "of" { &w[2..] } else { &w[1..3] };
-            matches!(w[0].as_str(), "control" | "controls" | "controlled")
+            let of_an_object = at >= 2 && words[at - 2] == "under";
+            !of_an_object
+                && matches!(w[0].as_str(), "control" | "controls" | "controlled")
                 && matches!(
                     rest[0].as_str(),
                     "target" | "that" | "each" | "your" | "a" | "an" | "all"
@@ -805,6 +837,7 @@ fn the_player_control_reader_reads_the_printed_forms() {
         "You control that player's creatures.",
         "Destroy target nonbasic land an opponent controls. That player may search their library.",
         "Tap an untapped creature you control: Target player mills a card.",
+        "This enchantment enters under the control of an opponent of your choice.",
     ] {
         assert!(!controls_a_player(text), "{text}");
     }

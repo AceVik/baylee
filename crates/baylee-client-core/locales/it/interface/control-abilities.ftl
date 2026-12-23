@@ -89,8 +89,24 @@ TapToHelpPay = TAPpa permanenti per aiutare a pagare – ognuno paga per uno
 DelveToHelpPay = Esilia carte dal tuo cimitero per aiutare a pagare – ognuna paga per uno
 CrewWithPower = Manovrare { $power }: TAPpa un qualsiasi numero di altre creature STAPpate che controlli con forza totale pari o superiore a { $power }
 SaddleWithPower = Sellare { $power }: TAPpa un qualsiasi numero di altre creature STAPpate che controlli con forza totale pari o superiore a { $power }
+TapWithPower = TAPpa un qualsiasi numero di creature STAPpate che controlli con forza totale pari o superiore a { $power }
+PowerTally = Forza totale scelta: { $have } su { $need }
 CollectEvidenceWithManaValue = Raccogliere prove { $mv }: esilia dal tuo cimitero un qualsiasi numero di carte con valore di mana totale pari o superiore a { $mv }
+ExileForSymbols = Esilia dal tuo cimitero carte con in totale { $need } o più simboli di mana { $color } (scelti: { $have } su { $need })
+SymbolsTally = { $have } su { $need } simboli di mana { $color }
+SymbolsMissing =
+    { $missing ->
+        [one] Manca ancora { $missing } simbolo
+       *[other] Mancano ancora { $missing } simboli
+    }
+ManaValueTally = Valore di mana totale scelto: { $have } su { $need }
+TotalMissing =
+    { $missing ->
+        [one] Manca ancora { $missing }
+       *[other] Mancano ancora { $missing }
+    }
 RetargetContext = Bersaglio { $position } di { $total }: { $target }. { $question }
+TargetForPlayer = { $question } (solo di { $player })
 RetargetOriginal = Bersaglio precedente { $position } di { $total }: { $target }
 PreviousTarget = bersaglio precedente
 KeepCurrentTarget = Mantieni bersaglio attuale
@@ -102,6 +118,7 @@ KeepTargetsForAllCopies = Mantieni per tutte le copie
 NameChooserHint = Scrivi un nome, poi cliccalo o premi Enter.
 NameChosenHint = «{ $name }» è selezionato: premi Enter o cliccalo per nominarlo.
 DamageShare = Danni al bersaglio { $position } di { $total }, { $remaining } da distribuire ({ $min }–{ $max })
+DividedShieldShare = Danno prevenuto al bersaglio { $position } di { $total }, { $remaining } da distribuire ({ $min }–{ $max })
 ReplicateHowOften = Replicare { $cost }: quante volte paghi? ({ $min }–{ $max })
 MultikickerHowOften = Multipotenziamento { $cost }: quante volte paghi? ({ $min }–{ $max })
 SquadHowOften = Squadra { $price }: quante volte paghi? ({ $min }–{ $max })

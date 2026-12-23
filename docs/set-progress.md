@@ -1,5 +1,52 @@
 # Set progress — 2026-10-04
 
+## Finished cards played as printed — 2026-12-23
+
+Faults `oracle-check` found in cards that were finished. The reader has each
+rule now, except where a card is hand-owned. Games below rules revision 6 keep
+the old definitions.
+
+- **Another target, the others, may draw**: Immovable Rod; Jirina Kudro;
+  Martha Jones; Skeletal Swarming; Solemn Simulacrum; Torch Courier.
+- **A gain without a printed end stays**: Blastoneuron; Cabaretti
+  Confluence; Chrome Dome; Cogwork Assembler; Depthshaker Titan; Determined
+  Iteration; Dominion Infiltration; Emperor of Bones; Feldon of the Third
+  Path; Felhide Spiritbinder; Flameshadow Conjuring; Hate Mirage; Helm of the
+  Host; Inalla, Archmage Ritualist; Jaxis, the Troublemaker; Kindred Charge;
+  Mirror March; Molten Echoes; Orthion, Hero of Lavabrink; Rionya, Fire
+  Dancer; Saheeli Rai; Saheeli, the Sun's Brilliance; Tempestra, Dame of
+  Games; Venser, Fervent Forger. Emperor of Bones and Depthshaker Titan also
+  sacrifice only what their controller controls, and the Titan every target
+  instead of the first.
+- **"May search" is asked first** (`MayDo`, `MayDoFor`): 70,000 Light-Years
+  from Home; Arcum Dagsson; Assassin's Trophy; Avengers Disassembled; Boldwyr
+  Heavyweights; Borderland Explorer; Boseiju, Who Endures; Charitable Levy;
+  Cleansing Wildfire; Courier of Comestibles; Demolition Field; Dune Mover;
+  Flagstones of Trokair; Flamekin Harbinger; General Tazri; Geomancer's
+  Gambit; Ghost Quarter; Guidelight Pathmaker; Jungle Wayfinder; Myr
+  Kinsmith; Noble Benefactor; Oath of Lieges; Old Thrush; Old-Growth Dryads;
+  One with Nature; Price of Freedom; Primeval Titan; Ranger-Captain of Eos;
+  Recruiter of the Guard; Sandworm; Sift Through Sands; Spellseeker; Veteran
+  Explorer; Volatile Fault; White Orchid Phantom; Yavimaya Granger.
+  Charitable Levy, Dune Mover and Myr Kinsmith have no old copy: no released
+  build knows them.
+- **"Goblin creature" is a creature, "you control" is yours**: Avengers
+  Quinjet; Cloud, Ex-SOLDIER; Dusk Legion Sergeant; Earth King's Lieutenant;
+  Enduring Sliver; Firewake Sliver; Gallifrey Stands; Gisa and Geralf;
+  Griffin Rider; Henry Wu, InGen Geneticist; Highland Berserker; Intrepid
+  Paleontologist; Jandor, Fortuned Traveler; Joraga Bard; Kazuul Warlord;
+  Lowland Oaf; Orchard Warden; Origin of the Avengers; Psionic Sliver; Rivaz
+  of the Claw; Seascape Aerialist; Streambed Aquitects; Tomb Tyrant; Urge to
+  Feed; Uugguu, the Omniplasm; Village Cannibals; Zuberi, Golden Feather.
+  Lowland Oaf also sacrifices only what its controller controls.
+- **"Tap any number" taps every one chosen**: Devout Invocation; Guild Summit;
+  Harmony of Nature; Jaddi Lifestrider; Ledev Champion; Marshaling the Troops;
+  Minas Tirith Garrison; Orphans of the Wheat; Plargg, Dean of Chaos; Siege
+  Striker; Urge to Feed.
+
+`card_tests/auto/misc/pool_rules_revision_6` plays each kind through its whole
+list at both revisions. A card found later goes into the list of its kind.
+
 ## Scope and evidence
 
 Use first-printing Oracle identities from the generated set index, then read
@@ -11,6 +58,185 @@ maintainer claim; behavioral tests and remaining Oracle clauses still need revie
 The earlier feedback handoff's "seven Alpha Partials" tracked only seven cards
 whose cast-only tests were backfilled, not the entire set. Its subsequent "one
 remaining" claim was incorrect. This complete inventory supersedes those counts.
+
+## The fourth bundle of the reader lanes — 2026-12-23
+
+- **245 cards enter.** 45 of them are played in a card test of their own, 15 of
+  those written by hand. The other 200 are the reader's, and the sweeps over
+  the whole pool play them. A review compared each definition with its Oracle
+  text, and `xtask oracle-check` asked once more for every printed word no part
+  of a definition answers.
+- **20 stubs and 4 cards played in part are complete** from rules revision 6
+  (`docs/protocol.md` names them). Each is played in its own test.
+- **What the reviews hold back** has its cause in `data/held-back.tsv` under
+  "Fourth bundle" and "Newest sets".
+- The union of the lanes was read over the whole corpus after each group of
+  merges and compared with the reading before it: no script was lost, and no
+  finished card reads differently without a decision.
+- The reader takes 29,713 of 34,491 scripts in full, 29,472 before. A card
+  that reads and has had no review stays out of the pool.
+- `xtask validate`: 29,440 of 29,790 cards finished, 2,753 of them
+  hand-owned and 26,687 machine-owned; 350 stubs.
+
+## The third bundle of the reader lanes — 2026-12-23
+
+- **904 cards enter**, read by the lanes for triggers, targets, statics,
+  values, effects, zones, filters and the newest sets, eleven of them written
+  by hand with a played test each. A review compared each definition with its
+  Oracle text clause by clause, and `xtask oracle-check` asked once more for
+  every printed word no part of a definition answers.
+- **41 cards that read in full are held back** by the reviews, with their
+  cause (`data/held-back.tsv`, "Third bundle").
+- **44 stubs and 24 cards played in part are complete** from rules revision 6
+  (`docs/protocol.md` names them). Each is played in its own test.
+- The union of the lanes was read over the whole corpus and compared with the
+  definitions the reviews had read, card by card: eleven are written
+  otherwise, none means anything else.
+- The reader takes 29,472 of 34,491 scripts in full, 28,377 before.
+- `xtask validate`: 29,175 of 29,545 cards finished, 2,742 of them hand-owned
+  and 26,433 machine-owned; 370 stubs.
+- 80 more precons are offered, three more of them in training.
+
+## The second bundle of the reader lanes — 2026-12-23
+
+- **276 cards enter**, read by the lanes for zones, statics, values and tools,
+  four of them `Implemented` with their tests of the day before. A review
+  compared each definition with its Oracle text clause by clause, and `xtask
+  oracle-check` asked once more for every printed word no part of a definition
+  answers.
+- **27 cards that read in full are held back** by the reviews and by that
+  check, with their cause (`docs/generated-held-back.md`). Disembowel, Molder,
+  Repeal and Reroute, held back the day before, are in: the client previews
+  the targets of an X now.
+- **27 stubs and 10 cards played in part are complete** from rules revision 6
+  (`docs/protocol.md` names them). Each is played in its own test.
+- Cards that one instruction moves enter together from rules revision 6, all
+  of a zone and several targets alike. Eleven of the new cards and Michelangelo,
+  Improviser needed it.
+- The reader takes 28,377 of 34,484 scripts in full, 28,027 before.
+- `xtask validate`: 28,227 of 28,641 cards finished, 2,751 of them hand-owned
+  and 25,476 machine-owned; 414 stubs.
+- 38 more precons are offered (439), six more of them in training.
+
+## Finished cards that played wrong — 2026-12-22
+
+- **63 cards play as printed from rules revision 6** and keep their old
+  definition below it (`docs/protocol.md` §"Rules revision"): 27 had an
+  opponent sacrifice a permanent that opponent had taken, the tokens of four
+  lacked the ability to end themselves, six had lost a printed word, 24 asked
+  their "you may" twice, *Redcap Melee* did not count a token, and *Timeless
+  Witness* was a stub. Each is played at both revisions.
+- **The reader writes seven more files as the pool has them.** *Isochron
+  Scepter*, *Soul Foundry*, *Spellbinder* and *Prototype Portal* are asked
+  once, a sacrificed token counts for *Warren Weirding* and *Yuna's Decision*,
+  and *Lazav, Familiar Stranger* exiles one card from one graveyard. A full
+  codegen run no longer has to restore them. *Decaying Soil* stays a stub and
+  says why (`engine-gap`).
+- **Nine cards name one target for each opponent** from rules revision 6. The
+  engine asks differently and their definitions are the same; each is played
+  at both revisions.
+- *Sigarda, Champion of Light*, *Carrion Cruiser*, *Totentanz, Swarm Piper* and
+  *Supernatural Rescue* are hand-owned now, because their scripts leave the
+  word out.
+- *Sarkhan's Dragonfire* joins the pool, hand-owned for the same
+  reason. The precon *M19/sarkhan* is complete with it and is offered.
+- `xtask validate`, with the 276 cards of the second bundle: 28,229 of 28,642
+  cards finished, 2,756 of them hand-owned and 25,473 machine-owned; 413
+  stubs.
+
+## Held-back cards and three reader lanes — 2026-12-22
+
+- **89 cards held back until now are in**: every card of
+  `data/held-back.tsv` whose cause was fixed. Disembowel, Molder, Repeal and
+  Reroute read in full too and stay out, because the client's target preview
+  shows nothing for them. Chittering Host, Titania, Gaea Incarnate and
+  Ragnarok, Divine Deliverance are shared tokens now, as every other melded
+  face is.
+- **240 cards enter as `Generated`**, read by three new lanes of the reader
+  (`scriptgen/lane_static.rs`, `lane_filter.rs`, `lane_values.rs`) and by
+  package 3: 94, 74, 65 and 7. A review compared each definition with its
+  Oracle text clause by clause.
+- **35 cards that read in full are held back** by that review, 31 for an
+  engine gap and 4 because the script says less than the card prints
+  (`docs/generated-held-back.md`).
+- **4 stubs and 2 cards played in part are complete** from rules revision 6:
+  Corpse Harvester, Hunter Sliver, Mischievous Quanar, Temporary Insanity,
+  Hakim, Loreweaver and Mwonvuli Ooze. Each is played in its own test.
+- The reader takes 28,027 of 34,484 scripts in full, 27,735 before.
+- `xtask validate`: 27,924 of 28,365 cards finished, 2,761 of them hand-owned
+  and 25,163 machine-owned; 441 stubs.
+- 21 more precons are offered.
+
+## Cards played in part, finished by the reader — 2026-12-22
+
+The reader now reads cards that were written by hand with a clause missing.
+Its version replaced them from rules revision 6 (Card-Forge d5ae75d13e3).
+
+- **36 cards played in part are complete**: Abeyance, Avenging Druid,
+  Bestial Fury, Bone Harvest, Brine Seer, Broken Visage, Cinder Seer, Coral
+  Fighters, Corrupting Licid, Dream Cache, Enraging Licid, Ensnare,
+  Ferocity, Fugitive Druid, Gliding Licid, Haunting Misery, Ivy Seer,
+  Jasmine Seer, Leeching Licid, Mind Maggots, Nightshade Seer, Nurturing
+  Licid, Prophecy, Rapid Decay, Repopulate, Reprocess, Rootwater Thief,
+  Sacred Guide, Scalding Salamander, Shadow Guildmage, Soldevi Sage,
+  Stinging Licid, Tempting Licid, Thwart, Tidal Bore and Transmogrifying
+  Licid.
+- **1 stub is complete**: Pack Hunt.
+- Each plays the clause that was missing in its own test, and all 37 are
+  `Implemented`.
+- **Two were taken back** after their tests failed: Foreshadow and
+  Metalworker (`docs/generated-held-back.md`).
+- `xtask validate`, before and after: 27,590 and 27,591 of 28,036 finished,
+  2,796 and 2,760 of them hand-owned, 24,794 and 24,831 machine-owned; 446
+  and 445 stubs.
+- Eight more precons are offered: Aerodoom, Breakdown Enhanced, Replicator
+  Enhanced, The Spikes, Radiant's Revenge Enhanced, and the decks of Janosch
+  Kühn (1997), Brian Hacker (1998) and Jakub Šlemr (1999).
+## The first reader package — 2026-12-22
+
+Five sentence blocks (the greatest power among creatures, noncombat damage,
+combat damage to a player or battle, the first such spell each turn, "do this
+only once each turn") were taught to the reader. It then read 46 more cards of
+Card-Forge d5ae75d13e3 that the pool lacked, and 13 it could already read were
+still missing. `validate` counted 28,036 cards before (27,590 finished and 446
+stubs) and 28,093 after (27,647 finished and 446 stubs).
+
+- **44 cards admitted** for the new sentences: Chandra's Spitfire, Might Makes
+  Right, Tuvasa the Sunlit, Wildfire Elemental, Sevinne, the Chronoclasm,
+  Medomai's Prophecy, Primal Empathy, Chandra's Incinerator, Chandra's Pyreling,
+  Double Vision, Nykthos Paragon, Donal, Herald of Wings, Historian's Wisdom,
+  Riveteers Ascendancy, Aetherblade Agent, Archpriest of Shadows, Attentive
+  Skywarden, Beamtown Beatstick, Deeproot Wayfinder, Doomskar Warrior, Furnace
+  Reins, Invasion of Kamigawa, Calix, Guided by Fate, Legolas, Counter of Kills,
+  Éomer of the Riddermark, Ondu Spiritdancer, Aquatic Alchemist, Virtue of
+  Courage, Pantlaza, Sun-Favored, Discreet Retreat, Getaway Glamer, Fear of
+  Burning Alive, Niv-Mizzet, Visionary, Psemilla, Meletian Poet, Krile
+  Baldesion, Tidus, Yuna's Guardian, High Score, Asgardian Inspiration, Cosmic
+  Crucible, Iron Man, Bleeding Edge, Jennifer Walters, Thor, Guardian of
+  Midgard, Thorin, Company's Leader and Massacre Girl, Most Wanted.
+- **13 cards admitted** that were readable before: Last Chance, Warrior's Oath,
+  Sakashima's Student, Dack's Duplicate, Ob Nixilis, Unshackled, Chance for
+  Glory, Myrel, Shield of Argive, Malleable Impostor, Nardole, Resourceful
+  Cyborg, Synth Infiltrator, Visage Bandit, Deceptive Frostkite and
+  Omni-Changeling.
+- **10 are `Implemented`**, each with a card test of its own: Might Makes Right,
+  Chandra's Spitfire, Deeproot Wayfinder, Tuvasa the Sunlit, Nykthos Paragon,
+  Historian's Wisdom, Wildfire Elemental, Furnace Reins, Donal, Herald of Wings,
+  and Medomai's Prophecy. The other 47 are `Generated`.
+- **2 held back** because they read and would play wrong: Selvala, Heart of the
+  Wilds, and Bilbo, Unexpected Adventurer (`docs/generated-held-back.md`).
+- Three more precons are offered: M11 Breath of Fire and Red Deck A, M21
+  Chandra, Flame's Catalyst.
+- **Closed in the engine after the review**, with a test each:
+  - Medomai's Prophecy keeps the chosen name when the Saga leaves before the
+    named spell: the delayed trigger is made with it.
+  - An ability that says "do this only once each turn" does not trigger again
+    for the player who has done it (CR 603.2h, rules revision 6), and a new
+    controller of the permanent has it to do.
+  - Calix, Guided by Fate asks nothing while there is no enchantment to copy,
+    and keeps the turn's go.
+  - A creature of negative power can have the greatest power (CR 107.1b, rules
+    revision 6), for the six new cards that compare with it and for Topple.
 
 ## The seven Esika cards' sentences — 2026-12-19
 
@@ -62,7 +288,7 @@ at their old reading), the ability-line table and the script index:
   reason it is held back for.
 - **Kept or held back:** Dodecapod stays a held stub. Seven cards keep
   their older reading, because the review found the current reader
-  worse (`docs/generated-held-back.md`): Lazav, Familiar Stranger,
+  worse, which it no longer is (above, 22.12.2026): Lazav, Familiar Stranger,
   Yuna's Decision and Warren Weirding, and four imprint cards that would
   ask "may" twice (Isochron Scepter, Soul Foundry, Spellbinder, Prototype
   Portal).

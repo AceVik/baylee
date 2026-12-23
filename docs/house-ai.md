@@ -154,7 +154,9 @@ An exact mana-value X target is not monotone in the amount paid. The house
 planner and its subsequent number answer restrict ordinary object-targeting
 X spells to matching visible mana values at or below the payable bound,
 including zero. They do not repeatedly cast Detonate at X=6 when only an
-artifact of mana value 3 is available. Shroud, opposing hexproof and phased-out
+artifact of mana value 3 is available. An alternative counts as exact when every
+branch reads X ("artifact or enchantment with mana value X", Molder), and one
+branch without it makes the spell an ordinary one. Shroud, opposing hexproof and phased-out
 objects are excluded; the engine still makes the authoritative target check.
 `x_target_tests.rs` covers affordable, zero, unaffordable and protected targets.
 The reproduced training fault is duel seed 1400020 (`next-duels-0000019`).
@@ -1881,6 +1883,19 @@ asks `profile.plays(...)`. The generations so far:
     test fails while the shipped net is not the newest row's. A host set to
     `heuristic` or `off` still says generation 36; Tower's frozen
     generations are not covered.
+37. `RING_BEARER`: the Ring is read off the seats (`SeatView::ring_bearer`,
+    `ring_temptations`, view 118, CR 701.54c). In every combat reading a
+    Ring-bearer can't be blocked by a creature with greater power, and from
+    the third ability on a creature that blocks it counts as lost. A filter
+    that asks for a Ring-bearer on the battlefield and an amount that counts
+    how often the Ring tempted a player are answered. The mana net is still
+    generation 36's.
+38. `PERMANENT_MARKS`: the marks a permanent carries are read
+    (`PublicObject::marks`, view 118). An ability that harnesses its source
+    (CR 701.64b) or makes it monstrous (CR 701.37b) is worth nothing once it
+    is, so its price is not paid a second time, The Soul Stone's creature
+    among it. A filter that asks for a monstrous, renowned, saddled or solved
+    permanent is answered. The mana net is still generation 36's.
 
 Generations 24 to 31 were built on 12.11.2026 as 18 to 25, on a base whose
 newest generation was 17 (`CARD_SKILL`), and renumbered in the same order

@@ -381,6 +381,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         self.compute_legal_inner(player, true)
     }
 
+    /// [`Self::compute_legal`] for a caller that reads its mana alone. The
+    /// ways to cast each card are left out: whether one can be paid for asks
+    /// this very list.
     pub(in crate::engine) fn compute_legal_for_mana(&self, player: PlayerId) -> LegalActions {
         self.compute_legal_inner(player, false)
     }
@@ -671,10 +674,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             {
                 if self.can_pay_mana(
                     player,
-                    casting::SpendFor::OtherFrom(baylee_core::ids::DamageSourceRef {
-                        object: id,
-                        version: obj.version,
-                    }),
+                    casting::SpendFor::Special(
+                        baylee_core::ids::DamageSourceRef {
+                            object: id,
+                            version: obj.version,
+                        },
+                        casting::PaidAction::TurnFaceUp,
+                    ),
                     &cost.with_x(0),
                 ) {
                     legal.abilities.push((id, crate::choice::TURN_FACE_UP));
@@ -693,10 +699,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     };
                     if self.can_pay_mana(
                         player,
-                        casting::SpendFor::OtherFrom(baylee_core::ids::DamageSourceRef {
-                            object: id,
-                            version: obj.version,
-                        }),
+                        casting::SpendFor::Special(
+                            baylee_core::ids::DamageSourceRef {
+                                object: id,
+                                version: obj.version,
+                            },
+                            casting::PaidAction::UnlockDoor,
+                        ),
                         &cost,
                     ) {
                         legal.abilities.push((id, crate::choice::unlock_door(half)));
@@ -768,7 +777,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         } {
                             continue; // hand-zone abilities are scanned below
                         }
-                        if *timing == ActivationTiming::SorcerySpeed && !sorcery_timing {
+                        if *timing == ActivationTiming::SorcerySpeed
+                            && !sorcery_timing
+                            && !(baylee_cards_dsl::ActivatedAbilityKind::Equip.names(ability)
+                                && crate::static_rules::equips_as_an_instant(&self.state, player))
+                        {
                             continue;
                         }
                         if self.activation_limit_spent(player, id, i, *limit) {
@@ -867,19 +880,31 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         targets,
                         second_targets,
                         third_targets,
-                        ..
+                        effects,
                     } => {
                         // Loyalty abilities: sorcery timing (unless granted
                         // instant timing), once per turn per walker, enough
                         // loyalty for negative costs.
                         let loyalty_timing =
                             sorcery_timing || self.may_activate_loyalty_as_instant(player, id);
-                        if obj.controller != player || !loyalty_timing || self.loyalty_used(id) {
+                        if obj.controller != player
+                            || !loyalty_timing
+                            || self.loyalty_used(id)
+                            || !crate::resolve::lane_mixed2::activation_allowed(
+                                &self.state,
+                                player,
+                                id,
+                                effects,
+                            )
+                        {
                             continue;
                         }
                         let loyalty = obj.counters.get(baylee_cards_dsl::CounterKind::Loyalty);
                         let adj_cost = self.loyalty_cost(id, i).unwrap_or(*cost);
                         if adj_cost < 0 && loyalty < (-i16::from(adj_cost)) as u16 {
+                            continue;
+                        }
+                        if adj_cost > 0 && !self.takes_loyalty(player, id) {
                             continue;
                         }
                         let price = self.activation_price(player, id, i, &Cost::FREE, None);
@@ -919,17 +944,23 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             (ZoneLocation::Command(player), ActivationZone::Command),
             (ZoneLocation::Hand(player), ActivationZone::Hand),
             (ZoneLocation::Graveyard(player), ActivationZone::Graveyard),
+            (ZoneLocation::Exile(player), ActivationZone::Exile),
         ] {
             for &card in self.state.zones.list(from_zone) {
                 let Some(obj) = self.state.object(card) else {
                     continue;
                 };
-                if obj.is_merged_component() {
+                if obj.is_merged_component()
+                    || (from == ActivationZone::Exile && !self.works_from_exile(player, card))
+                {
                     continue;
                 }
                 // Command-zone emblems may carry their own abilities without
                 // a printed card. The activation path reads this same list.
-                let granted = if matches!(from, ActivationZone::Hand | ActivationZone::Graveyard) {
+                let granted = if matches!(
+                    from,
+                    ActivationZone::Hand | ActivationZone::Graveyard | ActivationZone::Exile
+                ) {
                     Some(
                         crate::effects::granted_activated_among(
                             &self.state,
@@ -978,6 +1009,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                                     ))
                                 && !(from == ActivationZone::Hand
                                     && *zone == ActivationZone::HandOrCommand)
+                                && !(matches!(
+                                    from,
+                                    ActivationZone::Graveyard | ActivationZone::Exile
+                                ) && *zone == ActivationZone::GraveyardOrExile)
                             {
                                 continue;
                             }
@@ -1046,6 +1081,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                                     ))
                                 && !(from == ActivationZone::Hand
                                     && *zone == ActivationZone::HandOrCommand)
+                                && !(matches!(
+                                    from,
+                                    ActivationZone::Graveyard | ActivationZone::Exile
+                                ) && *zone == ActivationZone::GraveyardOrExile)
                             {
                                 continue;
                             }
@@ -1195,7 +1234,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         });
         // Only now is `abilities` the list a payment window narrows.
         self.settle_granted_offers(player, &mut legal);
-        self.offer_cast_ways(player, &mut legal);
+        if check_assist {
+            self.offer_cast_ways(player, &mut legal);
+        }
         self.offer_restricted_mana(player, &mut legal);
         legal
     }
@@ -1236,6 +1277,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             .is_some()
                             || casting::effective_warp_cost(&self.state, object, &d.faces[0])
                                 .is_some()
+                            || !casting::effective_emerge_costs(
+                                &self.state,
+                                player,
+                                card,
+                                &d.faces[0],
+                                0,
+                            )
+                            .is_empty()
                     }) || !casting::granted_stack_alternatives(&self.state, player, card, 0)
                         .is_empty()))
                 || casting::has_alt_cast_grant(&self.state, &self.lookup, player, card);

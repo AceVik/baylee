@@ -246,10 +246,6 @@ fn wave28d_discard_tgt_choose_and_refusals() {
 
     // Refusals:
     for bad in [
-        // Optional RevealYouChoose on private "look at" Oracle (Cracked Skull / Oildeep Gearhulk) MUST refuse!
-        "Name:CrackedSkull\nManaCost:2 B\nTypes:Sorcery\n\
-         A:SP$ Discard | ValidTgts$ Player | Mode$ RevealYouChoose | Optional$ True | DiscardValid$ Card.nonLand | DiscardValidDesc$ nonland card\n\
-         Oracle:Look at target player's hand. You may choose a nonland card from it. That player discards that card.",
         // Optional LookYouChoose MUST refuse!
         "Name:OptLook\nManaCost:B\nTypes:Sorcery\n\
          A:SP$ Discard | ValidTgts$ Opponent | Mode$ LookYouChoose | Optional$ True | NumCards$ 1",
@@ -407,17 +403,25 @@ fn wave28d_change_zone_all_and_refusals() {
         rand_bottom.abilities[0]
     );
 
+    // 7. Into the libraries of several owners, each ordering their own (CR 401.4).
+    for (what, position, top) in [("Creature", "-1", false), ("Enchantment", "0", true)] {
+        let all = read_w28d(&format!(
+            "Name:EachToItsOwner\nManaCost:3 W W\nTypes:Sorcery\n\
+             A:SP$ ChangeZoneAll | ChangeType$ {what} | Origin$ Battlefield | Destination$ Library | LibraryPosition$ {position}"
+        ));
+        assert!(
+            all.abilities[0].contains("Effect::PutAllInLibrary {")
+                && all.abilities[0].contains(&format!("top: {top}")),
+            "{}",
+            all.abilities[0]
+        );
+    }
+
     // Refusals:
     for bad in [
         // Face-down exile (Memory Jar / Ghastly Conscription) MUST refuse!
         "Name:FaceDownCza\nManaCost:5\nTypes:Sorcery\n\
          A:SP$ ChangeZoneAll | ChangeType$ Card | Origin$ Hand | Destination$ Exile | ExileFaceDown$ True",
-        // Multi-owner chosen-order library bottom (Hallowed Burial) MUST refuse (CR 401.4)!
-        "Name:HallowedBurial\nManaCost:3 W W\nTypes:Sorcery\n\
-         A:SP$ ChangeZoneAll | ChangeType$ Creature | Origin$ Battlefield | Destination$ Library | LibraryPosition$ -1",
-        // Multi-owner library top (Harmonic Convergence) MUST refuse!
-        "Name:HarmonicConvergence\nManaCost:2 G\nTypes:Instant\n\
-         A:SP$ ChangeZoneAll | ChangeType$ Enchantment | Origin$ Battlefield | Destination$ Library | LibraryPosition$ 0",
         // Duration$ UntilHostLeavesPlay (Banishment) MUST refuse!
         "Name:BanishLike\nManaCost:3 W\nTypes:Enchantment\n\
          T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ E\n\
@@ -762,9 +766,9 @@ fn wave28d_filter_copy_and_pump_refusals() {
          SVar:MaxTargets:PlayerCountOpponents$Amount\n\
          SVar:X:Count$Valid Creature.TargetedPlayerCtrl",
         // Targeted.sameName (Echoing Courage) and Targeted.PairedWith (Joint Assault) MUST refuse!
-        "Name:EchoingCourage\nManaCost:1 G\nTypes:Instant\n\
+        "Name:UnevenEcho\nManaCost:1 G\nTypes:Instant\n\
          A:SP$ Pump | ValidTgts$ Creature | NumAtt$ +2 | NumDef$ +2 | SubAbility$ DBPumpAll\n\
-         SVar:DBPumpAll:DB$ PumpAll | ValidCards$ Targeted.sameName+Other | NumAtt$ +2 | NumDef$ +2",
+         SVar:DBPumpAll:DB$ PumpAll | ValidCards$ Targeted.sameName+Other | NumAtt$ +1 | NumDef$ +1",
         "Name:JointAssault\nManaCost:G\nTypes:Instant\n\
          A:SP$ Pump | ValidTgts$ Creature | NumAtt$ +2 | NumDef$ +2 | SubAbility$ DBPumpAll\n\
          SVar:DBPumpAll:DB$ PumpAll | ValidCards$ Targeted.PairedWith | NumAtt$ +2 | NumDef$ +2",
@@ -775,14 +779,24 @@ fn wave28d_filter_copy_and_pump_refusals() {
         "Name:BracersLike\nManaCost:2\nTypes:Artifact\n\
          T:Mode$ AbilityCast | ValidCard$ Creature.YouCtrl | ValidSA$ SpellAbility.!ManaAbility | TriggerZones$ Battlefield | Execute$ TrigCopy\n\
          SVar:TrigCopy:DB$ CopySpellAbility | Defined$ TriggeredSpellAbility | CopyAmount$ 2 | MayChooseTarget$ True",
-        // Gravitic Punch (DamageEqualToPower only supports battlefield objects, not players) MUST refuse!
+    ] {
+        assert!(refused_w28d(bad), "must refuse:\n{bad}");
+    }
+    // Gravitic Punch: `DamageEqualToPower` names battlefield objects only, so
+    // the creature deals its damage to a player as the object of a loop.
+    let punch = read_w28d(
         "Name:GraviticPunch\nManaCost:3 R\nTypes:Sorcery\n\
          A:SP$ TargetOnly | ValidTgts$ Creature.YouCtrl | SubAbility$ SoulsDamage\n\
          SVar:SoulsDamage:DB$ DealDamage | ValidTgts$ Player | TargetUnique$ True | NumDmg$ X | DamageSource$ ParentTarget\n\
          SVar:X:ParentTargeted$CardPower",
-    ] {
-        assert!(refused_w28d(bad), "must refuse:\n{bad}");
-    }
+    );
+    assert!(
+        punch.abilities[0].contains(
+            "Effect::EventObjectDealsDamageEqualToPower { target: TargetSpec::Player(PlayerRel::Chosen) }"
+        ) && !punch.abilities[0].contains("Effect::DamageEqualToPower"),
+        "{}",
+        punch.abilities[0]
+    );
 }
 
 #[test]
@@ -1252,16 +1266,9 @@ fn wave28d_p2_refusals() {
         "Name:Tunnel Vision\nManaCost:5 U\nTypes:Sorcery\n\
          A:SP$ NameCard | Defined$ You | SubAbility$ Find\n\
          SVar:Find:DB$ DigUntil | ValidTgts$ Player | Valid$ Card.NamedCard | NoMoveFound$ True | FoundDestination$ Library | FoundLibraryPosition$ 0 | RevealedDestination$ Graveyard | NoneFoundDestination$ Library | NoneFoundLibraryPosition$ 0 | Shuffle$ True | ShuffleCondition$ NoneFound",
-        // Rivals' Duel: TargetsWithoutSameCreatureType$ -> MUST refuse!
-        "Name:RivalsDuel\nManaCost:3 R\nTypes:Sorcery\n\
-         A:SP$ Fight | ValidTgts$ Creature | TargetMin$ 2 | TargetMax$ 2 | TargetsWithoutSameCreatureType$ True",
         // GainControl with unsupported LoseControl$ Never -> MUST refuse!
         "Name:TreasureNabberLike\nManaCost:2 R\nTypes:Sorcery\n\
          A:SP$ GainControl | ValidTgts$ Artifact | LoseControl$ Never",
-        // Radiating Lightning (DamageAll Creature.TargetedPlayerCtrl) -> MUST refuse!
-        "Name:RadiatingLike\nManaCost:3 R\nTypes:Instant\n\
-         A:SP$ DealDamage | ValidTgts$ Player | NumDmg$ 3 | SubAbility$ DBAll\n\
-         SVar:DBAll:DB$ DamageAll | ValidCards$ Creature.TargetedPlayerCtrl | NumDmg$ 1",
         // Vaan, Street Thief: ForgetPlayed$ True + ConditionDefined$ Remembered ("If you don't") -> MUST refuse!
         "Name:VaanLike\nManaCost:2 R\nTypes:Legendary Creature Human Scout\nPT:2/2\n\
          T:Mode$ DamageDoneOnce | ValidSource$ Scout.YouCtrl | TriggerZones$ Battlefield | ValidTarget$ Player | CombatDamage$ True | Execute$ TrigDig\n\
@@ -1536,9 +1543,6 @@ fn wave28d_p3_refusals() {
          SVar:DBDraw:DB$ Draw | NumCards$ X | Defined$ TriggeredPlayer | SubAbility$ DBCleanup\n\
          SVar:DBCleanup:DB$ Cleanup | ClearRemembered$ True\n\
          SVar:X:Remembered$Amount",
-        // Player Shroud (no Modifier::PlayerShroud in DSL) -> MUST refuse!
-        "Name:GildedLightLike\nManaCost:1 W\nTypes:Instant\n\
-         A:SP$ Pump | Defined$ You | KW$ Shroud",
         // Token.Cost PayEnergy / compound Mana+Sac -> MUST refuse!
         "Name:AetherChaserLike\nManaCost:1 R\nTypes:Creature Human Artificer\nPT:2/1\n\
          T:Mode$ Attacks | ValidCard$ Card.Self | Execute$ TrigToken\n\

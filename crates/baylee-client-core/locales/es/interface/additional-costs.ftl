@@ -1,4 +1,4 @@
-CostChoiceHeading = Elige un coste adicional
+CostChoiceHeading = Elige cómo pagar
 CostChoiceMana = Pagar { $mana }
 CostChoiceCreature = Sacrificar una criatura
 CostChoiceArtifact = Sacrificar un artefacto
@@ -10,3 +10,4 @@ CostChoiceReveal = Mostrar una carta de tu mano · { $subtype }
 CostChoiceExileTwo = Exiliar dos cartas de tu cementerio
 CostChoiceForage = Buscar alimento
 CostChoiceBlight = Poner { $amount } contadores −1/−1 sobre una criatura que controlas
+CostChoiceLoyalty = Retirar un contador de lealtad de tu planeswalker

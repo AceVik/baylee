@@ -11,7 +11,8 @@ pub(crate) mod unseen;
 use super::seat_socket::{MAX_SEAT_FRAME, engine_ready, refuse_seat, table_protocol};
 use crate::{
     ErrorBody, Json, LobbyState, Message, Path, Query, RecvError, Shared, State, StatusCode,
-    TICKET_REFUSED, WebSocket, WebSocketUpgrade, WsParams, err, lobby, spend_ticket, v1, wsticket,
+    TICKET_REFUSED, WebSocket, WebSocketUpgrade, WsParams, err, lobby, seatrate, spend_ticket, v1,
+    wsticket,
 };
 
 /// Ordinary tables follow the host's public flag. A private world table
@@ -60,7 +61,10 @@ pub(crate) fn may_watch(
 /// the whole public log, and `Curtain`); a socket that falls behind asks for
 /// the same. A spectator is never waited for by the curtain, never on a
 /// clock, and may leave at any time. A frame the spectator sends is dropped,
-/// and one over 64 KiB ends the connection; there is no rate bound. An account
+/// and one over 64 KiB ends the connection. More than 512 frames at once, or
+/// 240 a second after that, close the socket with 1008 and `too many frames`,
+/// frames of every kind counted; its bytes are read as a seat's are
+/// (`/games/{id}/ws`). An account
 /// holding 32 sockets is refused `429` until one closes. The socket watches its
 /// session: the moment it is signed out, revoked or banned, or it lapses, the
 /// socket closes with a refusal (close code 4000, `docs/protocol.md`
@@ -225,6 +229,9 @@ pub(crate) async fn run_watch_socket(
         state.social.watch_start(account, &game_id);
     }
     tracing::info!(game_id, "spectator socket opened");
+    let mut allowance =
+        seatrate::Allowance::new(std::time::Instant::now(), seatrate::RATE, seatrate::BURST);
+    let mut over = None;
     // Whether the table they asked for has begun to come.
     let mut begun = false;
     loop {
@@ -234,7 +241,11 @@ pub(crate) async fn run_watch_socket(
             () = &mut revoked => break,
             frame = socket.recv() => match frame {
                 // A spectator answers nothing: whatever it sends is dropped.
-                Some(Ok(_)) => {}
+                Some(Ok(_)) if allowance.admit(std::time::Instant::now()) => {}
+                Some(Ok(_)) => {
+                    over = Some(super::seat_socket::too_many_frames());
+                    break;
+                }
                 Some(Err(_)) | None => break,
             },
             update = rx.recv() => {
@@ -263,14 +274,18 @@ pub(crate) async fn run_watch_socket(
                     }
                 }
             },
-            over = ready.changed() => {
-                if over.is_err() || !*ready.borrow() {
+            ended = ready.changed() => {
+                if ended.is_err() || !*ready.borrow() {
                     break;
                 }
             }
         }
     }
-    let _ = socket.send(Message::Close(live.close_frame())).await;
+    let _ = tokio::time::timeout(
+        std::time::Duration::from_secs(1),
+        socket.send(Message::Close(over.or_else(|| live.close_frame()))),
+    )
+    .await;
     if let Some(account) = &watcher {
         state.social.watch_end(account, &game_id);
     }

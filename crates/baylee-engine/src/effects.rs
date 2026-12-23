@@ -11,6 +11,7 @@ use baylee_cards_dsl::{Duration, Filter, Layer, Modifier};
 use baylee_core::ids::{EffectId, ObjectId, PlayerId, SeatSet};
 
 mod grants;
+mod shared_uses;
 pub use grants::{GrantedAbility, granted_definition, sync_granted_activated};
 
 /// Which objects a continuous effect applies to.
@@ -145,6 +146,7 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::AddSubtype(_)
         | Modifier::AllCreatureTypes
         | Modifier::ReplaceCreatureTypes(_)
+        | Modifier::LoseAllCreatureTypes
         | Modifier::AllBasicLandTypes
         | Modifier::SetLandType(_)
         | Modifier::SetLandTypeToChosen
@@ -153,8 +155,11 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::AddChosenSubtype
         | Modifier::BecomeType { .. }
         | Modifier::BecomeTypes { .. }
+        | Modifier::BecomeOnly { .. }
+        | Modifier::LoseLandTypes
         | Modifier::AddColor(_)
         | Modifier::SetColor(_)
+        | Modifier::SetColorToChosen
         | Modifier::AddKeyword(_)
         | Modifier::RemoveKeyword(_)
         | Modifier::LoseKeywords
@@ -162,6 +167,7 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::LoseAllBandsWithOther
         | Modifier::CantHaveKeywords(_)
         | Modifier::LoseAllAbilities
+        | Modifier::LoseAllOtherAbilities
         | Modifier::GrantEnchant(_)
         | Modifier::LoseAbility(_)
         | Modifier::GrantBloodthirst(_)
@@ -187,8 +193,11 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::GrantCascade(_)
         | Modifier::GrantCasualty(_)
         | Modifier::GrantReplicateCardManaCost
+        | Modifier::GrantReplicate(_)
+        | Modifier::Harmonize(_)
         | Modifier::GrantRipple(_)
         | Modifier::GrantBlitzCardManaCost
+        | Modifier::GrantEmergeCardManaCost
         | Modifier::GrantProwl(_)
         | Modifier::GrantFreerunning(_)
         | Modifier::GrantMiracle(_)
@@ -292,6 +301,19 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::ExtraLandDrops(_)
         | Modifier::CantActivateArtifacts
         | Modifier::OpponentsCantActivate
+        | Modifier::UnspentManaStays { .. }
+        | Modifier::UnspentManaBecomes(_)
+        | Modifier::TappedManaInstead(_)
+        | Modifier::CantBeTurnedFaceUp
+        | Modifier::CantAttackPlayer { .. }
+        | Modifier::InsteadOfLosing(_)
+        | Modifier::DoesInstead(_)
+        | Modifier::SkipExtraTurns { .. }
+        | Modifier::SkipUpkeepStep { .. }
+        | Modifier::CantBecomeUntapped
+        | Modifier::InsteadOfDestruction(_)
+        | Modifier::DrawBeforeConniving
+        | Modifier::MustAttackDefender(_)
         | Modifier::CantActivate
         | Modifier::ChosenNameCantActivate
         | Modifier::OpponentsCastAsSorcery
@@ -383,11 +405,14 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::SpellCastLimitPerTurn { .. }
         | Modifier::MatchingSpellCastLimitPerTurn { .. }
         | Modifier::PlayerHexproof { .. }
+        | Modifier::PlayerShroud { .. }
+        | Modifier::MaxHandSize { .. }
         | Modifier::SpellsHaveFlash(_)
         | Modifier::SorceriesHaveFlash
         | Modifier::ManaIsAnyColor
         | Modifier::SpendManaAs { .. }
         | Modifier::SpendManaAsAnyColor
+        | Modifier::SpendManaOn { .. }
         | Modifier::RevealsFirstDrawOnOwnTurns
         | Modifier::RevealsFirstDrawEachTurn
         | Modifier::SearchTakeover
@@ -398,6 +423,7 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::DoesNotUntap
         | Modifier::MayChooseNotToUntap
         | Modifier::CantPhaseOut
+        | Modifier::CantPhaseIn
         | Modifier::Goaded
         | Modifier::UntapAtMost { .. }
         // A permission read as the attack is declared: whatever matches the
@@ -457,6 +483,7 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::ActivatedAbilitiesCostLess { .. }
         | Modifier::FirstSpellEachTurnCostAdjust { .. }
         | Modifier::MustAttackPlayer(_)
+        | Modifier::MustAttackSeats(_)
         | Modifier::ModifyLifeGain { .. }
         | Modifier::PreventDamageRemovingCounters { .. }
         | Modifier::PreventDamageToAffectedIfAtMost(_)
@@ -494,7 +521,9 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::CommanderTaxReplacedWithLife { .. }
         | Modifier::RaiseCostIfTargetsYouOrPermanent { .. }
         | Modifier::AdjustSpellCostBeyondFirstTarget { .. }
-        | Modifier::ReduceCostIfTargetsCheck { .. } => false,
+        | Modifier::ReduceCostIfTargetsCheck { .. }
+        // Lane "statics": a rule reads whatever matches when it is asked.
+        | Modifier::Rule(_) => false,
     }
 }
 
@@ -577,10 +606,16 @@ pub struct EffectTable {
     next_id: u32,
     /// Derived monotone hints; absent bits prove the corresponding scan unnecessary.
     hints: RuleHints,
+    /// Which kinds of [`Modifier::Rule`] this game has had
+    /// (`StaticRule::bit`). A derived cache like the hints beside it: it only
+    /// ever grows, and no hash reads it.
+    rules: u64,
     /// Derived cache: uncapped counter kinds skip the limit scan entirely.
     counter_limit_kinds: Vec<baylee_cards_dsl::CounterKind>,
     /// Bumped on every add/remove — the projection cache key.
     pub generation: u64,
+    /// The grants that share their uses.
+    shared: Vec<shared_uses::SharedUses>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -614,6 +649,8 @@ impl RuleHints {
     const LOSE_ABILITY: u32 = 1 << 24;
     const GRANT_ENCHANT: u32 = 1 << 25;
     const SET_NAME: u32 = 1 << 26;
+    const GOADED: u32 = 1 << 27;
+    const COUNTS_UNSPENT_MANA: u32 = 1 << 28;
 
     const fn contains(&self, bit: u32) -> bool {
         self.0 & bit != 0
@@ -626,6 +663,11 @@ impl RuleHints {
 }
 
 impl EffectTable {
+    /// Whether any static ability in this game has changed a rule of the kinds
+    /// in `bits` (`StaticRule::bit`).
+    pub(crate) const fn may_have_rules(&self, bits: u64) -> bool {
+        self.rules & bits != 0
+    }
     pub(crate) const fn may_continue_song(&self) -> bool {
         self.hints.contains(RuleHints::SONG)
     }
@@ -720,6 +762,11 @@ impl EffectTable {
         self.hints.contains(RuleHints::BOARD_STATE_FILTER)
     }
 
+    /// Whether a power or toughness may count unspent mana.
+    pub(crate) const fn may_count_unspent_mana(&self) -> bool {
+        self.hints.contains(RuleHints::COUNTS_UNSPENT_MANA)
+    }
+
     pub(crate) const fn may_change_player_or_sba_rules(&self) -> bool {
         self.hints.contains(RuleHints::PLAYER_OR_SBA_RULE)
     }
@@ -738,6 +785,11 @@ impl EffectTable {
 
     pub(crate) const fn may_grant_enchant(&self) -> bool {
         self.hints.contains(RuleHints::GRANT_ENCHANT)
+    }
+
+    /// Whether any effect in this game has said that creatures are goaded.
+    pub(crate) const fn may_goad(&self) -> bool {
+        self.hints.contains(RuleHints::GOADED)
     }
 
     pub(crate) const fn may_set_name(&self) -> bool {
@@ -796,7 +848,10 @@ impl EffectTable {
         );
         self.hints.insert_if(
             RuleHints::MANA_REPLACEMENT,
-            matches!(fx.modifier, Modifier::ReplaceTappedMana { .. }),
+            matches!(
+                fx.modifier,
+                Modifier::ReplaceTappedMana { .. } | Modifier::TappedManaInstead(_)
+            ),
         );
         self.hints.insert_if(
             RuleHints::PERMANENT_GUARD,
@@ -827,6 +882,8 @@ impl EffectTable {
             RuleHints::SET_NAME,
             matches!(fx.modifier, Modifier::SetName(_)),
         );
+        self.hints
+            .insert_if(RuleHints::GOADED, fx.modifier == Modifier::Goaded);
         self.hints.insert_if(
             RuleHints::GRANT_LINKED_EXILE,
             matches!(
@@ -864,7 +921,7 @@ impl EffectTable {
         );
         self.hints.insert_if(
             RuleHints::INDEFINITE_OBJECT,
-            matches!(fx.duration, Duration::Indefinitely)
+            matches!(fx.duration, Duration::Indefinitely | Duration::Perpetual)
                 && matches!(fx.filter, EffectFilter::ObjectIs(..)),
         );
         self.hints.insert_if(
@@ -873,6 +930,7 @@ impl EffectTable {
                 fx.modifier,
                 Modifier::ManaIsAnyColor
                     | Modifier::SpendManaAsAnyColor
+                    | Modifier::SpendManaOn { .. }
                     | Modifier::SpendManaAs { .. }
                     | Modifier::CreatureAbilityManaAnyColor
                     | Modifier::OneSpellManaAnyType
@@ -911,6 +969,7 @@ impl EffectTable {
                     | Modifier::FirstSpellEachTurnCostAdjust { .. }
                     | Modifier::GrantAffinity(_)
                     | Modifier::GrantBlitzCardManaCost
+                    | Modifier::GrantEmergeCardManaCost
                     | Modifier::GrantProwl(_)
                     | Modifier::GrantFreerunning(_)
                     | Modifier::GrantMiracle(_)
@@ -1006,6 +1065,7 @@ impl EffectTable {
                     | Modifier::RevealOpponentsHands
                     | Modifier::NoMaxHandSize
                     | Modifier::ChosenPlayerMaxHandSize(_)
+                    | Modifier::MaxHandSize { .. }
             ),
         );
         self.hints.insert_if(
@@ -1028,6 +1088,7 @@ impl EffectTable {
                     | Modifier::MayCastWithAltCost { .. }
                     | Modifier::MayCastFromGraveyardUsingAlt(_)
                     | Modifier::GrantsHarmonizeManaCost
+                    | Modifier::Harmonize(_)
                     | Modifier::MayCastFromGraveyardTargeted { .. }
                     | Modifier::GrantEvoke(_)
                     | Modifier::GrantsMayhemManaCost
@@ -1047,6 +1108,10 @@ impl EffectTable {
             ) || crate::state::modifier_reads_combat(fx.modifier),
         );
         self.hints.insert_if(
+            RuleHints::COUNTS_UNSPENT_MANA,
+            crate::state::unspent_mana::reads_a_pool(fx.modifier),
+        );
+        self.hints.insert_if(
             RuleHints::PLAYER_OR_SBA_RULE,
             matches!(
                 fx.modifier,
@@ -1061,12 +1126,21 @@ impl EffectTable {
                     | Modifier::PlayersCantLose
                     | Modifier::NamedPlayersCantLose(_)
                     | Modifier::ReplaceNextGameLoss { .. }
+                    | Modifier::InsteadOfLosing(_)
+                    | Modifier::DoesInstead(_)
+                    | Modifier::SkipExtraTurns { .. }
+                    | Modifier::SkipUpkeepStep { .. }
                     | Modifier::PlayersCantWin(_)
                     | Modifier::DrawLimitPerTurn { .. }
                     | Modifier::SkipUntapStep { .. }
                     | Modifier::SkipDrawStep { .. }
                     | Modifier::LegendRuleOff
                     | Modifier::RegenerateInsteadOfDestroy
+                    | Modifier::UnspentManaStays { .. }
+                    | Modifier::UnspentManaBecomes(_)
+                    | Modifier::CantBecomeUntapped
+                    | Modifier::InsteadOfDestruction(_)
+                    | Modifier::DrawBeforeConniving
             ),
         );
         self.hints.insert_if(
@@ -1080,6 +1154,9 @@ impl EffectTable {
                 Modifier::DamageFromColoredSourcesIsColorless(_)
             ),
         );
+        if let Modifier::Rule(rule) = fx.modifier {
+            self.rules |= rule.bit();
+        }
         self.effects.push(fx);
         self.generation += 1;
         id
@@ -1104,7 +1181,15 @@ impl EffectTable {
     pub(crate) fn begin_turn(&mut self, active: PlayerId) {
         let mut changed = false;
         for effect in self.effects.iter_mut().chain(&mut self.parked) {
-            if effect.controller == active && effect.duration == Duration::UntilEndOfYourNextTurn {
+            let theirs = match effect.duration {
+                Duration::UntilEndOfYourNextTurn => effect.controller == active,
+                Duration::DuringAffectedPlayersNextTurn => matches!(
+                    effect.filter,
+                    EffectFilter::DslControlledBy(_, seats) if seats.contains(active)
+                ),
+                _ => false,
+            };
+            if theirs {
                 effect.duration = Duration::UntilEndOfTurn;
                 changed = true;
             }
@@ -1155,6 +1240,41 @@ impl EffectTable {
         self.parked.retain(|fx| !pred(fx));
         if self.effects.len() + self.parked.len() != before {
             self.generation += 1;
+            self.drop_ended_shares();
+        }
+    }
+
+    /// Ends what lasts "until this card is cast from exile".
+    pub(crate) fn end_with_cast_from_exile(&mut self, card: ObjectId) {
+        self.remove_where(|fx| {
+            fx.duration == Duration::UntilCastFromExile && fx.source == Some(card)
+        });
+    }
+
+    /// The card left exile without being cast, and what was to last until its
+    /// cast from there lasts for good.
+    pub(crate) fn outlive_exile(&mut self, card: ObjectId) {
+        for fx in self.effects.iter_mut().chain(&mut self.parked) {
+            if fx.duration == Duration::UntilCastFromExile && fx.source == Some(card) {
+                fx.duration = Duration::Indefinitely;
+                self.generation += 1;
+            }
+        }
+    }
+
+    /// What applies to a card perpetually goes on applying to the object it
+    /// becomes in its new zone ([`Duration::Perpetual`]).
+    pub(crate) fn follow_perpetual(&mut self, id: ObjectId, from: u32, to: u32) {
+        if !self.may_have_indefinite_object() {
+            return;
+        }
+        for fx in &mut self.effects {
+            if fx.duration == Duration::Perpetual
+                && matches!(fx.filter, EffectFilter::ObjectIs(of, at) if (of, at) == (id, from))
+            {
+                fx.filter = EffectFilter::ObjectIs(id, to);
+                self.generation += 1;
+            }
         }
     }
 
@@ -1318,6 +1438,9 @@ impl EffectTable {
             hints: _,
             generation,
             grants: _,
+            rules: _,
+            // Hashed through `shared_uses`, while there is any.
+            shared: _,
         } = self;
         (effects, parked, *next_id, *generation)
     }
@@ -1481,10 +1604,26 @@ pub fn applies_to(
 /// Found once by a reader that asks about many permanents, such as a view
 /// of the whole board, and handed to [`keeps_tapped`] for each.
 pub fn untap_holds(state: &crate::state::GameState) -> impl Iterator<Item = &ContinuousEffect> {
-    state
-        .effects
-        .iter()
-        .filter(|fx| matches!(fx.modifier, Modifier::DoesNotUntap))
+    state.effects.iter().filter(|fx| {
+        matches!(
+            fx.modifier,
+            Modifier::DoesNotUntap | Modifier::CantBecomeUntapped
+        )
+    })
+}
+
+/// Whether nothing can untap `obj` (`Modifier::CantBecomeUntapped`), in its
+/// controller's untap step or out of it.
+#[must_use]
+pub fn cant_become_untapped(
+    state: &crate::state::GameState,
+    obj: &crate::object::GameObject,
+) -> bool {
+    state.effects.may_change_player_or_sba_rules()
+        && state
+            .effects
+            .iter()
+            .any(|fx| fx.modifier == Modifier::CantBecomeUntapped && applies_to(state, fx, obj))
 }
 
 /// Whether one of `holds` keeps `obj` from untapping during `untapping`'s
@@ -1561,7 +1700,10 @@ pub(crate) fn applies_to_snapshot(
             .characteristics()
             .abilities_lost
             .is_some_and(|lost| crate::object::Characteristics::lost_at(fx.timestamp) <= lost)
-        && !matches!(fx.modifier, Modifier::LoseAllAbilities)
+        && !matches!(
+            fx.modifier,
+            Modifier::LoseAllAbilities | Modifier::LoseAllOtherAbilities
+        )
     {
         return false;
     }
@@ -1586,7 +1728,7 @@ pub(crate) fn applies_to_snapshot(
                 Modifier::GrantActivatedDefinition(baylee_cards_dsl::AbilityDef::Activated {
                     zone: baylee_cards_dsl::ActivationZone::Graveyard,
                     ..
-                }),
+                }) | Modifier::Harmonize(_),
                 crate::zone::Zone::Graveyard
             )
         )
@@ -1772,8 +1914,8 @@ mod tests {
     use baylee_cards_dsl::{Duration, Filter, Layer};
     use baylee_core::ids::CardIndex;
     use baylee_core::preset::{
-        AIProfile, DeckEntry, FormatId, GamePreset, HouseRules, PrintInfo, SeatCapabilities,
-        SeatController, SeatSpec,
+        AIProfile, DeckEntry, FormatId, GamePreset, PrintInfo, SeatCapabilities, SeatController,
+        SeatSpec,
     };
     use std::collections::BTreeSet;
 
@@ -1814,7 +1956,7 @@ mod tests {
             rules: baylee_core::card_metadata::RulesMetadata::default(),
             format: FormatId::Freeform,
             seed: 8,
-            house_rules: HouseRules::default(),
+            house_rules: crate::engine::testkit::house_rules(),
             modifiers: vec![],
             prints: vec![PrintInfo {
                 scryfall_id: uuid::Uuid::nil(),
@@ -2079,6 +2221,7 @@ mod tests {
             },
             Modifier::AddColor(ColorSet::of(Color::Red)),
             Modifier::SetColor(ColorSet::EMPTY),
+            Modifier::SetColorToChosen,
             Modifier::AddKeyword(KeywordSet::FLYING),
             Modifier::RemoveKeyword(KeywordSet::FLYING),
             Modifier::LoseKeywords,
@@ -2088,6 +2231,7 @@ mod tests {
             Modifier::AttackWithoutTappingWhileSourceUntapped { source_version: 0 },
             Modifier::CantHaveKeywords(KeywordSet::HEXPROOF),
             Modifier::LoseAllAbilities,
+            Modifier::LoseAllOtherAbilities,
             Modifier::AddKeywordIfCountersAtLeast {
                 kind: CounterKind::Charge,
                 at_least: 8,
@@ -2199,6 +2343,31 @@ mod tests {
             Modifier::ExtraLandDrops(2),
             Modifier::CantActivateArtifacts,
             Modifier::OpponentsCantActivate,
+            Modifier::UnspentManaStays {
+                who: PlayerRel::You,
+                color: Some(baylee_core::mana::ManaColor::Red),
+            },
+            Modifier::UnspentManaBecomes(baylee_core::mana::ManaColor::Colorless),
+            Modifier::TappedManaInstead(baylee_cards_dsl::TappedProduction::Times(2)),
+            Modifier::CantBeTurnedFaceUp,
+            Modifier::CantAttackPlayer {
+                player: baylee_core::ids::PlayerId::new(0),
+                permanents: false,
+            },
+            Modifier::InsteadOfLosing(baylee_cards_dsl::LossInstead::ExileSource { life: None }),
+            Modifier::DoesInstead(baylee_cards_dsl::DeedInstead::ProliferateTwice),
+            Modifier::SkipExtraTurns {
+                who: PlayerRel::EachPlayer,
+            },
+            Modifier::SkipUpkeepStep {
+                who: PlayerRel::EachPlayer,
+            },
+            Modifier::CantBecomeUntapped,
+            Modifier::InsteadOfDestruction(
+                baylee_cards_dsl::DestructionInstead::SacrificeSourceForIndestructible,
+            ),
+            Modifier::DrawBeforeConniving,
+            Modifier::MustAttackDefender(baylee_cards_dsl::DefenderIs::Monarch),
             Modifier::CantActivate,
             Modifier::ChosenNameCantActivate,
             Modifier::OpponentsCastAsSorcery,
@@ -2348,11 +2517,25 @@ mod tests {
             Modifier::PlayerHexproof {
                 who: PlayerRel::You,
             },
+            Modifier::PlayerShroud {
+                who: PlayerRel::You,
+            },
+            Modifier::MaxHandSize {
+                who: PlayerRel::EachOpponent,
+                change: baylee_cards_dsl::HandSizeChange::Minus(1),
+            },
             Modifier::BoastTwice,
             Modifier::SpellsHaveFlash(None),
             Modifier::SorceriesHaveFlash,
             Modifier::ManaIsAnyColor,
             Modifier::SpendManaAsAnyColor,
+            Modifier::SpendManaOn {
+                filter: &Filter::This,
+                spells: false,
+                abilities: true,
+                from: None,
+                any_type: true,
+            },
             Modifier::RevealsFirstDrawOnOwnTurns,
             Modifier::RevealsFirstDrawEachTurn,
             Modifier::SpendManaAs {
@@ -2429,6 +2612,7 @@ mod tests {
                 &const { baylee_cards_dsl::triggered!(baylee_cards_dsl::Trigger::ETB, &[]) },
             ),
             Modifier::CantPhaseOut,
+            Modifier::CantPhaseIn,
             Modifier::RollAdditionalDieIgnoreLowest,
             Modifier::Goaded,
             Modifier::MaxBlockers(1),
@@ -2465,6 +2649,11 @@ mod tests {
                 count: 1,
                 optional: false,
             },
+            Modifier::BecomeOnly {
+                types: TypeSet::LAND,
+                subtypes: &[],
+            },
+            Modifier::LoseLandTypes,
             Modifier::BecomeTypes {
                 types: baylee_core::types::TypeSet::CREATURE,
                 subtypes: &[],
@@ -2519,6 +2708,7 @@ mod tests {
                 who: baylee_cards_dsl::PlayerRel::EachOpponent,
                 filter: &Filter::Any,
             },
+            Modifier::LoseAllCreatureTypes,
             Modifier::PlayerCantActivateNonMana {
                 who: baylee_cards_dsl::PlayerRel::EachOpponent,
             },
@@ -2619,8 +2809,11 @@ mod tests {
             Modifier::GrantCascade(1),
             Modifier::GrantCasualty(2),
             Modifier::GrantReplicateCardManaCost,
+            Modifier::GrantReplicate(baylee_core::mana::ManaCost::ZERO),
+            Modifier::Harmonize(baylee_core::mana::ManaCost::ZERO),
             Modifier::GrantRipple(4),
             Modifier::GrantBlitzCardManaCost,
+            Modifier::GrantEmergeCardManaCost,
             Modifier::GrantProwl(baylee_core::mana::ManaCost::ZERO),
             Modifier::GrantFreerunning(baylee_core::mana::ManaCost::ZERO),
             Modifier::GrantsHarmonizeManaCost,
@@ -2814,6 +3007,8 @@ mod tests {
             },
             Modifier::CantAttackUnlessGreaterPowerAttacks,
             Modifier::CantBlockUnlessGreaterPowerBlocks,
+            Modifier::Rule(baylee_cards_dsl::StaticRule::NoLegendRule),
+            Modifier::MustAttackSeats(baylee_core::ids::SeatSet::new()),
         ]
     }
 
@@ -2852,7 +3047,7 @@ mod tests {
 
         assert_eq!(
             declared.len(),
-            340,
+            367,
             "read {} variants out of the declaration, which is not the enum",
             declared.len()
         );
@@ -2995,7 +3190,15 @@ mod tests {
         // OpponentsCantActivate restricts a player without changing the
         // source's characteristics or locking in a set of permanents.
         assert!(!locks_its_set(&Modifier::OpponentsCantActivate));
-        assert_eq!((locking, all.len() - locking), (94, 251));
+        // PlayerShroud and MaxHandSize are about players (+2 rules-only);
+        // MustAttackDefender says what has to be attacked (+1), and
+        // SpendManaOn what mana pays for (+1). BecomeOnly, LoseLandTypes,
+        // SetColorToChosen, LoseAllOtherAbilities, GrantReplicate and Harmonize
+        // change types, colours and abilities (+6 locking).
+        // MustAttackSeats is a rule about attacking (+1 -> 262).
+        // LoseAllCreatureTypes takes types away (+1 locking -> 102).
+        // CantPhaseIn modifies a rule, as CantPhaseOut does (+1 -> 270).
+        assert_eq!((locking, all.len() - locking), (102, 270));
     }
 
     /// An `ObjectId` alone is not an identity: an id is stable for a whole

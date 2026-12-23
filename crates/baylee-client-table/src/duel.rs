@@ -3,6 +3,7 @@
 
 #[allow(clippy::wildcard_imports)] // the crate root's own vocabulary
 use super::*;
+use baylee_engine::engine::DecisionNote;
 
 impl Duel {
     /// The result, once the game has one.
@@ -120,6 +121,11 @@ impl Duel {
                 .text(lang)
                 .to_string();
         }
+        if let Some(line) = self.view.as_ref().and_then(|view| {
+            baylee_client_core::interaction::second_from_the_top_line(&prompt, view, lang)
+        }) {
+            headline = line;
+        }
         // A vote in progress tells every ballot cast so far, to the voter
         // and to every seat waiting on it alike (CR 608.2d, 701.38a); an
         // in-progress APNAP choice sequence tells earlier held choices the
@@ -176,7 +182,7 @@ impl Duel {
     /// one system boundary, which is what lets input handlers stay plain
     /// functions of the board model.
     pub fn submit(&mut self, action: PlayerAction) {
-        if self.link_note.is_some() {
+        if self.link_note.is_some() || self.refuses_unsettled(&action) {
             return;
         }
         if self.trigger_sheet.is_some()
@@ -184,6 +190,7 @@ impl Duel {
         {
             self.trigger_answer = piles.first().cloned();
         }
+        self.note_answer(&action);
         if !action.is_automation_setting()
             && self
                 .interaction
@@ -357,6 +364,8 @@ impl Duel {
         self.strikes.extend(strikes);
         let changes = self.life_flash.read(&view.seats);
         self.cues.note_life(&changes, view.seat);
+        self.ring_signs.read(&view.seats);
+        self.dungeons.walks.read(&view);
         // The same edge, the second reading: a card that arrived in this hand
         // and a creature that grew exist only as the difference between this
         // view and the last, and a frame later the last one is gone. Unlike
@@ -404,6 +413,7 @@ impl Duel {
         }
         self.follow_the_turn(&view);
         self.end_a_controlled_decision(&view);
+        self.follow_moved_grants(&view);
         self.table_mana = manasources::table_mana(&view);
         self.protections.read(&view);
         // A chair shown that this seat no longer controls is shown no
@@ -411,6 +421,10 @@ impl Duel {
         if self.perspective.read(&view) {
             self.perspective_epoch = self.perspective_epoch.wrapping_add(1);
         }
+        let statics = self.statics.as_ref();
+        self.recall
+            .responses
+            .see(&view, |a, b| crate::hud::same_team(statics, a, b));
         self.view = Some(view);
         if self.ending().is_some() {
             self.hovered = None;
@@ -431,6 +445,59 @@ impl Duel {
         // ever lowers, so asking on both edges is safe.
         self.cap_x();
         self.refresh_owed_plan();
+    }
+
+    /// Points everything chosen but not yet sent at an equal ability where
+    /// the permanent that granted it is gone from `next`
+    /// ([`crate::abilities::grants::moved`]): one of two Great Divide Guides
+    /// sacrificed for mana leaves the land its "any color" from the other,
+    /// and the tap the player lit or the row they armed is still that tap.
+    /// Without an equal one the old index stands and is refused as before.
+    fn follow_moved_grants(&mut self, next: &PlayerView) {
+        let Some(last) = self.view.as_ref() else {
+            return;
+        };
+        let moved = |object, index| crate::abilities::grants::moved(last, next, object, index);
+        let retap = |source, tap| match tap {
+            baylee_client_core::manaplan::Tap::Ability(index) => {
+                moved(source, index).map(baylee_client_core::manaplan::Tap::Ability)
+            }
+            baylee_client_core::manaplan::Tap::Intrinsic => None,
+        };
+        self.pay_staged.retap(&retap);
+        if let Some(run) = self.mana_run.as_mut() {
+            run.retap(&retap);
+        }
+        if let Some(armed) = self.armed.as_mut() {
+            let object = armed.object;
+            match &mut armed.deed {
+                Deed::Ability(PlayerAction::ActivateAbility {
+                    source,
+                    ability_index,
+                }) => {
+                    if let Some(index) = moved(*source, *ability_index) {
+                        *ability_index = index;
+                    }
+                }
+                Deed::Run { plan, then } => {
+                    for step in &mut plan.steps {
+                        if let Some(tap) = retap(step.source, step.tap) {
+                            step.tap = tap;
+                        }
+                    }
+                    if let RunEnd::Ability(index) = then
+                        && let Some(now) = moved(object, *index)
+                    {
+                        // The draft is this deed's and stays its own.
+                        if self.pay_for == Some(PayFor::Armed(object, RunEnd::Ability(*index))) {
+                            self.pay_for = Some(PayFor::Armed(object, RunEnd::Ability(now)));
+                        }
+                        *index = now;
+                    }
+                }
+                _ => {}
+            }
+        }
     }
 
     /// Lets go of what this seat held for a player it controlled once `next`
@@ -462,6 +529,7 @@ impl Duel {
             self.interaction = None;
             self.mana_run = None;
             self.cast_answer = None;
+            self.life_answers = None;
             self.cast_menu = None;
             self.ability_menu = None;
         }
@@ -755,8 +823,8 @@ impl Duel {
 
     /// [`Self::payment_inputs`] for an armed deed: the price it was armed
     /// with (`Plan::cost`, which a commander's tax or a chosen way is already
-    /// in), and the mana the engine names for that deed — a cast's, or an
-    /// activation's, whose own permanent is never one of its sources.
+    /// in) less what the player pays with life, and the mana the engine names
+    /// for that deed ([`Self::spend_window`]).
     fn armed_inputs(
         &self,
         object: ObjectId,
@@ -772,9 +840,23 @@ impl Duel {
         else {
             return None;
         };
+        // Each Phyrexian symbol as the player has it: its mana, or gone from
+        // the price where they pay it with life (`phyrexian`).
+        let price = self.pay_staged.price(&plan.cost);
+        Some((price, self.spend_window(object, then)?))
+    }
+
+    /// The mana the engine says may pay for doing `then` with `object`: what
+    /// floats and every source but the permanent itself, which an activation
+    /// may be about to tap.
+    pub(crate) fn spend_window(
+        &self,
+        object: ObjectId,
+        then: RunEnd,
+    ) -> Option<baylee_client_core::paystage::WindowMana> {
         let view = self.view.as_ref()?;
         let legal = self.interaction.as_ref()?.legal_actions()?;
-        let pool = view
+        let mut pool = view
             .seat(baylee_client_core::decision::resource_player(view))?
             .mana_pool;
         let spend = match then {
@@ -786,14 +868,16 @@ impl Duel {
                         kind
                     }),
             ),
-            RunEnd::Ability(_) | RunEnd::Suspend | RunEnd::Foretell => {
+            RunEnd::Ability(_) => {
+                pool = abilities::pool_for(view, object)?;
                 baylee_engine::choice::Spend::Activate(object)
             }
+            RunEnd::Suspend | RunEnd::Foretell => baylee_engine::choice::Spend::Activate(object),
             RunEnd::Float => return None,
         };
         let mut window = manasources::spend_inputs(view, legal, &pool, spend);
         window.sources.retain(|source| source.id != object);
-        Some((plan.cost, window))
+        Some(window)
     }
 
     /// The suggestion of the payment being drafted: for an armed deed nobody
@@ -817,6 +901,21 @@ impl Duel {
         let (cost, window) = self.payment_inputs()?;
         self.carried_and_the_rest(&cost, &window)
             .or_else(|| self.suggest_around_struck(&cost, &window))
+            .or_else(|| self.suggest_all_but_phyrexian(&window))
+    }
+
+    /// Where a Phyrexian symbol has no mana left and the player has not
+    /// switched it to life: the taps for everything else. They stay lit
+    /// while the symbol stands open on the pay row, and Pay stays shut.
+    fn suggest_all_but_phyrexian(
+        &self,
+        window: &baylee_client_core::paystage::WindowMana,
+    ) -> Option<baylee_client_core::manaplan::Plan> {
+        let cost = self.phyrexian_cost()?;
+        let by_life = self.pay_staged.by_life();
+        baylee_client_core::phyrexian::with_more_life(by_life, cost.phyrexian_count())
+            .filter(|&way| way != by_life)
+            .find_map(|way| self.suggest_around_struck(&cost.with_phyrexian_settled(way), window))
     }
 
     /// The taps of the plan a cast-first cast was armed with
@@ -1026,7 +1125,7 @@ impl Duel {
 
     /// What every edit of the draft does after it: the last refusal was about
     /// the draft before, and the suggestion is planned again around it.
-    fn draft_changed(&mut self) {
+    pub(crate) fn draft_changed(&mut self) {
         self.last_error = None;
         self.pay_colours = None;
         self.owed_plan = self.compute_owed_plan();
@@ -1309,6 +1408,7 @@ impl Duel {
         self.mana_run = None;
         self.armed = None;
         self.cast_answer = None;
+        self.life_answers = None;
         self.submit(PlayerAction::CancelCast);
     }
 
@@ -1385,8 +1485,14 @@ impl Duel {
     /// cast, an ability to activate — because a pile card is not a
     /// permanent, and `activatable` alone would leave the Opt that Snapcaster
     /// Mage made castable dark once its `{U}` was floating.
+    ///
+    /// While an X is being dialled nothing is offered, and a card the spell
+    /// could target at that X says so instead ([`crate::xpreview`]).
     #[must_use]
     pub fn reach_of(&self, object: ObjectId) -> Option<Reach> {
+        if crate::xpreview::would_be_target(self, object) {
+            return Some(Reach::AtThisX);
+        }
         let offered = self.activatable.contains(&object)
             || self
                 .interaction
@@ -1451,7 +1557,12 @@ impl Duel {
 
     /// Makes `pending` the question, keeping what the last one carries over,
     /// and returns the attacker the last one was a river label for.
-    fn install_question(&mut self, pending: Pending, seat: PlayerId) -> Option<ObjectId> {
+    fn install_question(
+        &mut self,
+        pending: Pending,
+        note: Option<Box<DecisionNote>>,
+        seat: PlayerId,
+    ) -> Option<ObjectId> {
         let label_before = self.interaction.as_ref().and_then(river_label);
         self.mulligans.observe(
             &pending,
@@ -1471,13 +1582,25 @@ impl Duel {
         {
             self.priority_legal = Some((player, legal.clone()));
         }
-        self.interaction = Some(Interaction::new_keeping(
+        let mut asked = Interaction::new_keeping(
             pending,
             self.view
                 .as_ref()
                 .map_or(seat, baylee_client_core::decision::resource_player),
             self.interaction.as_ref(),
-        ));
+        )
+        .about(note);
+        let hand = self
+            .view
+            .as_ref()
+            .map_or_default(baylee_client_core::decision::hand);
+        if !hand.is_empty() {
+            asked.know_the_hand(hand.iter().map(|card| card.id));
+        }
+        if let Some(view) = self.view.as_ref() {
+            asked.know_the_symbols(view);
+        }
+        self.interaction = Some(asked);
         label_before
     }
 
@@ -1505,6 +1628,7 @@ impl Duel {
             pool: self.naming.pool.as_ref().map(|pool| pool.as_slice()),
             facts: self.pool_facts.as_deref(),
             lists: self.list_shelf.as_deref(),
+            asks: self.interaction.as_ref().and_then(Interaction::note),
         }
     }
 
@@ -1521,10 +1645,22 @@ impl Duel {
 
     /// Takes a new question from the engine: resets the target paging and filters, installs it as the interaction and follows the decision with the camera, the browser and the cues.
     pub fn receive_choice(&mut self, pending: Pending) {
+        self.receive_question(pending, None);
+    }
+
+    /// [`Self::receive_choice`], with what the host says the question is
+    /// about: which printed ability asks, where the view alone leaves it
+    /// open.
+    pub fn receive_question(&mut self, pending: Pending, note: Option<Box<DecisionNote>>) {
         self.clear_hover_for_source_choice(&pending);
         self.target_page = 0;
         self.target_filter = None;
         let seat = self.seat().unwrap_or(PlayerId::new(0));
+        if matches!(&pending, Pending::Priority { player, .. } if *player == seat)
+            && self.view.as_ref().is_some_and(|view| view.stack.is_empty())
+        {
+            self.recall.responses.settle();
+        }
         if !matches!(
             pending,
             Pending::ChooseSubtype { .. } | Pending::ChooseCardName { .. }
@@ -1535,7 +1671,14 @@ impl Duel {
         }
         let combat_before = self.interaction.as_ref().is_some_and(my_combat_question);
         let asked_before = self.interaction.as_ref().map(Interaction::subject);
-        let label_before = self.install_question(pending, seat);
+        // An answer sent takes its question with it, so one that finds its
+        // own kind standing is that question sent again.
+        let again = self.interaction.as_ref().is_some_and(|before| {
+            before.is_mine()
+                && std::mem::discriminant(before.pending()) == std::mem::discriminant(&pending)
+        });
+        let label_before = self.install_question(pending, note, seat);
+        self.dungeons.asked |= !again && self.is_my_turn_to_act();
         self.follow_the_decision(asked_before);
         self.cap_x();
         self.refresh_owed_plan();
@@ -2159,10 +2302,17 @@ pub fn mark_ahead(marked: Option<ObjectId>, view: &PlayerView) -> Option<ObjectI
 /// The printed face of `card`, the spell being cast: in the hand it was cast
 /// from, or wherever the view shows it now.
 fn casting_face(view: &PlayerView, card: ObjectId) -> Option<&'static baylee_cards_dsl::FaceDef> {
-    let identity = baylee_client_core::decision::hand(view)
+    reach::printed_face(casting_identity(view, card)?)
+}
+
+/// Which card, and which face of it, `card` is being cast as.
+pub(crate) fn casting_identity(
+    view: &PlayerView,
+    card: ObjectId,
+) -> Option<baylee_view::CardIdentity> {
+    baylee_client_core::decision::hand(view)
         .iter()
         .find(|held| held.id == card)
         .map(|held| held.card)
-        .or_else(|| view.object(card).and_then(|object| object.card))?;
-    reach::printed_face(identity)
+        .or_else(|| view.object(card).and_then(|object| object.card))
 }

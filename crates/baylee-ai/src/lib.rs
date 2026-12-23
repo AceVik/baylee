@@ -14,6 +14,7 @@
 use baylee_cards_pool as _;
 
 mod activate;
+mod attack_caps;
 mod board;
 pub mod combat;
 mod constrained;
@@ -21,6 +22,7 @@ mod controlled;
 mod copying;
 mod damage;
 mod endings;
+mod exchange;
 mod fight;
 mod filter;
 pub mod foresight;
@@ -29,6 +31,7 @@ mod growth;
 mod held;
 pub mod intelligence;
 mod land;
+mod lane_mixed2;
 pub mod mana;
 pub mod noted;
 mod optional;
@@ -37,10 +40,12 @@ mod proliferate;
 mod redirect;
 mod restricted;
 pub mod search;
+mod shielding;
 mod sides;
 pub mod spend;
 mod stall;
 mod tactics;
+mod teamwork;
 mod timing;
 mod work;
 mod worth;
@@ -316,7 +321,7 @@ impl HeuristicAgent {
         let victim = self.pick_defender(view, &opponents);
         // Indexed once for the whole decision: every step below
         // looks creatures up by handle, one per creature.
-        let board = board::Board::new(view);
+        let board = board::Board::new(view).played_by(self.profile);
         let report = search::attackers_on(
             &board,
             squad,
@@ -529,6 +534,7 @@ impl HeuristicAgent {
                     &limits,
                     &defenders,
                 );
+                let obeyed = attack_caps::keep(self, view, obeyed, &required, &limits, &defenders);
                 PlayerAction::DeclareAttackers {
                     attackers: combat::enforce_co_attackers(
                         self,
@@ -557,7 +563,7 @@ impl HeuristicAgent {
                     self.work.nodes(self.profile.node_budget()),
                 );
                 self.work.spend(u64::from(nodes));
-                let board = board::Board::new(view);
+                let board = board::Board::new(view).played_by(self.profile);
                 combat::keep_bounds(&board, &blockers, &bounds, &mut pairs);
                 let demand_of = |b: ObjectId, a: ObjectId| -> u64 {
                     demands
@@ -591,6 +597,12 @@ impl HeuristicAgent {
                 // A total the question states (crew's power, CR 702.122a) is
                 // a price the seat already chose to pay: the fewest cards
                 // that reach it, by the weights the engine counts.
+                if prompt == ChoicePrompt::CostTap
+                    && let Some(total) = &total
+                    && let Some(objects) = teamwork::idle_payers(view, &options, min, max, total)
+                {
+                    return PlayerAction::ChooseObjects { objects };
+                }
                 if let Some(total) = &total
                     && let Some(objects) = policy::reach_total(&options, min, max, total)
                 {
@@ -606,6 +618,12 @@ impl HeuristicAgent {
                     return PlayerAction::ChooseObjects {
                         objects: choice.copied().into_iter().collect(),
                     };
+                }
+                // Which creature is to attack something else (CR 508.7).
+                if prompt == ChoicePrompt::Generic
+                    && let Some(objects) = self.reselected(view, &options, context.effects)
+                {
+                    return PlayerAction::ChooseObjects { objects };
                 }
                 // A discard an effect asks as a plain choice.
                 if prompt == ChoicePrompt::Generic
@@ -654,9 +672,12 @@ impl HeuristicAgent {
                             }
                         )
                     })
-                    && let Some(id) = tapped_power_choice(view, &options)
+                    && let Some(id) = self.tapped_power_choice(view, &options, context)
                 {
                     return PlayerAction::ChooseObjects { objects: vec![id] };
+                }
+                if let Some(objects) = Self::time_travels(view, &options, prompt, context) {
+                    return PlayerAction::ChooseObjects { objects };
                 }
                 if let ChoicePrompt::TappedForCounters { kind } = prompt {
                     return PlayerAction::ChooseObjects {
@@ -880,6 +901,11 @@ impl HeuristicAgent {
                 worth::subtype_choice(self, view, &options, context)
                     .unwrap_or_else(|| self.subtype(view, &options)),
             ),
+            Pending::ChooseCardType { options, .. }
+                if let Some(best) = self.card_type_worth_most(view, &options, context) =>
+            {
+                PlayerAction::ChooseCardType(best)
+            }
             Pending::ChooseCardType { options, .. } => {
                 let preferred = [
                     baylee_core::types::TypeSet::CREATURE,
@@ -976,6 +1002,17 @@ impl HeuristicAgent {
                 // A share of a division: what the target needs to die, if it
                 // is an opponent's, within what the question allows; the
                 // least for anything else.
+                baylee_engine::choice::NumberPrompt::DivideDamage { target, .. }
+                    if matches!(
+                        baylee_cards_dsl::Effect::announced_division(
+                            context.effects,
+                            context.kicked
+                        ),
+                        Some(baylee_cards_dsl::Effect::PreventDamageDivided { .. })
+                    ) =>
+                {
+                    Self::prevention_share(view, target, min, max)
+                }
                 baylee_engine::choice::NumberPrompt::DivideDamage { target, .. } => match target {
                     baylee_core::ids::TargetRef::Object(reference) => {
                         self.damage_share(view, reference.object, min, max)
@@ -1017,7 +1054,10 @@ impl HeuristicAgent {
             }
             Pending::ChooseCastMode {
                 object, options, ..
-            } => PlayerAction::ChooseMode(self.cast_mode(view, object, &options, context.effects)),
+            } => PlayerAction::ChooseMode(
+                optional::land_or_nonland(view, object, &options)
+                    .unwrap_or_else(|| self.cast_mode(view, object, &options, context.effects)),
+            ),
             // Raging River's label: the side that stops this attacker least.
             Pending::ChoosePile {
                 piles,
@@ -1252,6 +1292,14 @@ impl HeuristicAgent {
                 YesNoPrompt::Assist
                 | YesNoPrompt::UseRegenerationShield { .. }
                 | YesNoPrompt::UseShieldCounter { .. } => PlayerAction::YesNo(false),
+                // Only the damage goes where no card is named: the permanent
+                // stays untapped and in combat, and what else would save it is
+                // kept. A card that is named takes something for it, an Aura
+                // or counters, and declining leaves the rest to save it: the
+                // last one left applies unasked.
+                YesNoPrompt::UseDamageClearingReplacement { .. } => {
+                    PlayerAction::YesNo(source.is_none())
+                }
                 YesNoPrompt::MayDo => PlayerAction::YesNo(self.may_do(view, source, context)),
                 YesNoPrompt::ClashBottom { card } => {
                     let lands = view
@@ -1273,6 +1321,11 @@ impl HeuristicAgent {
                             });
                     PlayerAction::YesNo(is_excess_land)
                 }
+                YesNoPrompt::Generic
+                    if let Some(pays) = self.pays_any_player_cost(view, context) =>
+                {
+                    PlayerAction::YesNo(pays)
+                }
                 YesNoPrompt::SacrificeToEnter { .. }
                 | YesNoPrompt::CommanderZone { .. }
                 | YesNoPrompt::TopOfLibrary { .. }
@@ -1288,9 +1341,6 @@ impl HeuristicAgent {
                 // Every kind is offered at most once. Continuing after an
                 // unwanted kind merely skips it with the numeric zero choice.
                 | YesNoPrompt::ContinueRemovingCounters { .. }
-                // Clear damage without tapping or removing the permanent from
-                // combat; preserve any competing regeneration/shield resource.
-                | YesNoPrompt::UseDamageClearingReplacement { .. }
                 // This selects one mandatory untap replacement; declining
                 // only offers another replacement, never a free untap.
                 | YesNoPrompt::RemoveCountersInsteadOfUntapping { .. }
@@ -1488,10 +1538,11 @@ pub fn mana_converters(
 
 /// The life activating mana ability `index` of `id` costs the seat, damage
 /// included (a painland's 1), as the seat's readers weigh it: a source the
-/// seat's life could not survive is no source.
+/// seat's life could not survive is no source. `None` is a basic land's own
+/// tap, which has no index.
 #[must_use]
-pub fn mana_ability_harm(view: &PlayerView, id: ObjectId, index: u32) -> i32 {
-    policy::mana_ability_harm(view, id, Some(index))
+pub fn mana_ability_harm(view: &PlayerView, id: ObjectId, index: impl Into<Option<u32>>) -> i32 {
+    policy::mana_ability_harm(view, id, index.into())
 }
 
 /// Whether `object` on the battlefield may match `filter`, a filter written on
@@ -2205,6 +2256,7 @@ pub fn ability_taps_its_source(view: &PlayerView, source: ObjectId, index: u32) 
                     | baylee_cards_dsl::CostPart::ExertSelf
                     | baylee_cards_dsl::CostPart::SacrificeSelf
                     | baylee_cards_dsl::CostPart::ExileSelf
+                    | baylee_cards_dsl::CostPart::PutSelfOnLibraryBottom
                     | baylee_cards_dsl::CostPart::ReturnSelfToHand
                     | baylee_cards_dsl::CostPart::RevealChosenPlayer
             )
@@ -2273,18 +2325,6 @@ fn enlist_choice(view: &PlayerView, options: &[ObjectId]) -> Vec<ObjectId> {
         Some((id, power, _)) if power > 0 || has_payoff => vec![id],
         _ => Vec::new(),
     }
-}
-
-fn tapped_power_choice(view: &PlayerView, options: &[ObjectId]) -> Option<ObjectId> {
-    options
-        .iter()
-        .copied()
-        .filter_map(|id| {
-            let o = view.object(id)?;
-            Some((id, o.power.unwrap_or(0), o.summoning_sick, o.mana_value))
-        })
-        .max_by_key(|&(_, power, sick, mv)| (power, sick, std::cmp::Reverse(mv)))
-        .map(|(id, _, _, _)| id)
 }
 
 #[cfg(test)]

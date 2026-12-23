@@ -22,6 +22,7 @@ struct PlayerProtection<'a> {
     specific: Vec<&'a crate::effects::ContinuousEffect>,
     hexproof_from: Vec<&'a crate::effects::ContinuousEffect>,
     hexproof: baylee_core::ids::SeatSet,
+    shroud: baylee_core::ids::SeatSet,
     everything: baylee_core::ids::SeatSet,
     ignores_hexproof: bool,
 }
@@ -32,6 +33,7 @@ impl<'a> PlayerProtection<'a> {
             specific: Vec::new(),
             hexproof_from: Vec::new(),
             hexproof: baylee_core::ids::SeatSet::new(),
+            shroud: baylee_core::ids::SeatSet::new(),
             everything: baylee_core::ids::SeatSet::new(),
             ignores_hexproof: false,
         };
@@ -61,6 +63,11 @@ impl<'a> PlayerProtection<'a> {
                 baylee_cards_dsl::Modifier::PlayerHexproof { who } => {
                     for player in effect_players(effect, who, state) {
                         protection.hexproof.insert(player);
+                    }
+                }
+                baylee_cards_dsl::Modifier::PlayerShroud { who } => {
+                    for player in effect_players(effect, who, state) {
+                        protection.shroud.insert(player);
                     }
                 }
                 baylee_cards_dsl::Modifier::IgnoreOpponentsHexproof
@@ -111,6 +118,7 @@ pub fn target_player_options_from(
             | TargetSpec::AnyPlayer
             | TargetSpec::AnyOpponent
             | TargetSpec::PlayerWhoAttackedThisTurn
+            | TargetSpec::ActiveOpponent
             | TargetSpec::OpponentWithMoreThanActivePlayer(_)
             | TargetSpec::OpponentWithMoreThanPlayer(..)
             | TargetSpec::OpponentOrObject(_)
@@ -133,8 +141,9 @@ pub fn target_player_options_from(
     };
     let opponents_only = matches!(
         spec,
-        TargetSpec::AnyOpponent | TargetSpec::OpponentOrObject(_)
+        TargetSpec::AnyOpponent | TargetSpec::ActiveOpponent | TargetSpec::OpponentOrObject(_)
     );
+    let active_only = matches!(spec, TargetSpec::ActiveOpponent);
     let self_only = matches!(spec, TargetSpec::Player(PlayerRel::You));
     let attacked_only = matches!(spec, TargetSpec::PlayerWhoAttackedThisTurn);
     // Build the small seat sets once instead of rescanning all effects for
@@ -147,10 +156,16 @@ pub fn target_player_options_from(
             if p.has_lost() || protection.everything.contains(p.id) || (self_only && p.id != you) {
                 return false;
             }
+            // Shroud stops every chooser, that player included (CR 702.18a).
+            if protection.shroud.contains(p.id) {
+                return false;
+            }
             // "Target opponent" is a choice over a smaller set, not a
             // different kind of choice (CR 115.1) — and the set is the
             // opponents, so a teammate is out of it as surely as you are.
-            if opponents_only && !state.is_opponent(p.id, you) {
+            if opponents_only && !state.is_opponent(p.id, you)
+                || active_only && p.id != state.turn.active
+            {
                 return false;
             }
             if comparison.is_some_and(|(filter, reference, reference_count)| {
@@ -227,6 +242,24 @@ pub fn target_player_options_from(
         .collect()
 }
 
+/// Whether `spec` can only ever name players: "target player", "target
+/// opponent".
+#[must_use]
+pub(crate) const fn names_only_players(spec: &TargetSpec) -> bool {
+    matches!(spec, TargetSpec::AnyPlayer | TargetSpec::AnyOpponent)
+}
+
+/// Whether a requirement within these bounds is "target player" and one
+/// player exactly, which is asked as `Pending::ChoosePlayer`.
+///
+/// Any other number of them ("up to one", "two", "any number of target
+/// players") is asked the way every other target is, with its bounds, and
+/// its players are kept in `target_players`.
+#[must_use]
+pub(crate) const fn asks_for_one_player(spec: &TargetSpec, bounds: (u32, u32)) -> bool {
+    names_only_players(spec) && matches!(bounds, (1, 1))
+}
+
 /// Every player the first instance of "target" of `obj` named, read off
 /// the requirement the object carries: `target_players`, and
 /// `chosen_player` where that requirement can name a player
@@ -240,7 +273,7 @@ pub fn target_player_options_from(
 #[must_use]
 pub fn first_target_players(obj: &GameObject) -> baylee_core::ids::SeatSet {
     let mut players = obj.target_players;
-    if let Some(req) = obj.target_req {
+    if let Some(req) = obj.target_req() {
         for player in targeted_players(obj, &req.spec).iter() {
             players.insert(player);
         }
@@ -268,6 +301,7 @@ pub fn targeted_players(obj: &GameObject, spec: &TargetSpec) -> baylee_core::ids
             | TargetSpec::AnyPlayer
             | TargetSpec::AnyOpponent
             | TargetSpec::PlayerWhoAttackedThisTurn
+            | TargetSpec::ActiveOpponent
             | TargetSpec::OpponentWithMoreThanActivePlayer(_)
             | TargetSpec::OpponentWithMoreThanPlayer(..)
             | TargetSpec::OpponentOrObject(_)

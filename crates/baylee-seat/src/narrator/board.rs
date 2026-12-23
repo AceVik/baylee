@@ -5,8 +5,8 @@ use baylee_core::ids::{Defender, ObjectId, PlayerId};
 use baylee_core::mana::ManaColor;
 use baylee_core::types::{SubtypeSet, TypeSet};
 use baylee_view::{
-    DayNight, HandObject, ManaPoolView, ObjectStatus, OrderedTrigger, PublicObject, StackItem,
-    Step, TargetRef,
+    DayNight, HandObject, ManaPoolView, ObjectStatus, OrderedTrigger, PublicObject, SeatView,
+    StackItem, Step, TargetRef,
 };
 use std::fmt::Write as _;
 
@@ -47,8 +47,22 @@ pub(super) fn seats(table: &Table<'_>, out: &mut String) {
         if seat.rad > 0 {
             facts.push(format!("radiation {}", seat.rad));
         }
+        if seat.experience > 0 {
+            facts.push(format!("experience {}", seat.experience));
+        }
+        for held in &seat.named_counters {
+            let noun = format!("{} counter", words::counter(held.kind));
+            facts.push(words::count(usize::from(held.count), &noun));
+        }
         if seat.energy > 0 {
             facts.push(format!("energy {}", seat.energy));
+        }
+        if let Some(ring) = ring(table, seat) {
+            facts.push(ring);
+        }
+        if seat.dungeons_completed > 0 {
+            let done = words::count(usize::from(seat.dungeons_completed), "dungeon");
+            facts.push(format!("{done} completed"));
         }
         // An empty pool, which a pool almost always is at a decision, is
         // said by saying nothing.
@@ -93,21 +107,47 @@ pub(super) fn seats(table: &Table<'_>, out: &mut String) {
         Some(DayNight::Night) => out.push_str("It is night.\n"),
         None => {}
     }
-    if !view.held_choices.is_empty() {
-        let items: Vec<String> = view
-            .held_choices
-            .iter()
-            .map(|choice| {
-                let who = table.player(choice.player);
-                let verb = chosen_action_verb(choice.action);
-                match choice.object {
-                    Some(id) => format!("{who} to {verb} {}", table.named(id)),
-                    None => format!("{who} to {verb} a card"),
-                }
-            })
-            .collect();
-        let _ = writeln!(out, "Choices held so far: {}.", items.join(", "));
+    held_choices(table, out);
+}
+
+/// What the players chose for the action that is being carried out, while it
+/// is held back.
+fn held_choices(table: &Table<'_>, out: &mut String) {
+    let view = table.view;
+    if view.held_choices.is_empty() {
+        return;
     }
+    let items: Vec<String> = view
+        .held_choices
+        .iter()
+        .map(|choice| {
+            let who = table.player(choice.player);
+            let verb = chosen_action_verb(choice.action);
+            match choice.object {
+                Some(id) => format!("{who} to {verb} {}", table.named(id)),
+                None => format!("{who} to {verb} a card"),
+            }
+        })
+        .collect();
+    let _ = writeln!(out, "Choices held so far: {}.", items.join(", "));
+}
+
+/// What the Ring is to a player it has tempted: how often, who bears it, and
+/// what its abilities in force say (CR 701.54c), which no card on the table
+/// says.
+fn ring(table: &Table<'_>, seat: &SeatView) -> Option<String> {
+    if seat.ring_temptations == 0 {
+        return None;
+    }
+    let times = words::count(usize::from(seat.ring_temptations), "time");
+    let bearer = seat.ring_bearer.map_or_else(
+        || "no Ring-bearer".to_string(),
+        |id| format!("Ring-bearer {}", table.named(id)),
+    );
+    Some(format!(
+        "tempted by the Ring {times}, {bearer}, the Ring says to its owner: \"{}\"",
+        baylee_core::ring::in_force(seat.ring_level()).join(" ")
+    ))
 }
 
 const fn chosen_action_verb(action: baylee_view::ChosenAction) -> &'static str {
@@ -447,6 +487,10 @@ fn details(table: &Table<'_>, object: &PublicObject) -> Vec<String> {
     if object.suspected {
         out.push("suspected".into());
     }
+    out.extend(object.marks.iter().map(|mark| words::mark(mark).into()));
+    if let Some(seat) = table.view.seat_of_ring_bearer(object.id) {
+        out.push(format!("{} Ring-bearer", table.whose(seat.player)));
+    }
     if object.does_not_untap {
         out.push("doesn't untap during its controller's next untap step".into());
     }
@@ -739,6 +783,19 @@ pub(super) fn trigger_line(
     line
 }
 
+/// The counters an ability on the stack goes on about: "3 -1/-1 counters".
+pub(super) fn counters_about(ability: &PublicObject) -> String {
+    let named: Vec<_> = ability
+        .counters
+        .iter()
+        .map(|entry| {
+            let noun = format!("{} counter", words::counter(entry.kind));
+            words::count(usize::from(entry.count), &noun)
+        })
+        .collect();
+    named.join(", ")
+}
+
 /// A stack object: a spell with its targets, or an ability with its text,
 /// and the X announced for either (CR 601.2b, 107.3a: the value stands
 /// while it is on the stack, and every player may know it).
@@ -770,6 +827,9 @@ pub(super) fn stack_line(table: &Table<'_>, object: &PublicObject) -> String {
         }
         if let Some(x) = object.chosen_x {
             let _ = write!(line, " · X is {x}");
+        }
+        if !object.counters.is_empty() {
+            let _ = write!(line, " · about {}", counters_about(object));
         }
         line
     } else {
@@ -827,7 +887,7 @@ pub(super) fn stack_line(table: &Table<'_>, object: &PublicObject) -> String {
             .targets
             .iter()
             .map(|target| match share(target) {
-                Some(share) => format!("{} ({share} damage)", name(*target)),
+                Some(share) => format!("{} ({})", name(*target), share_words(object, share)),
                 None => name(*target),
             })
             .collect();
@@ -847,6 +907,24 @@ pub(super) fn stack_line(table: &Table<'_>, object: &PublicObject) -> String {
         let _ = write!(line, " · divides its damage: {}", unnamed.join(", "));
     }
     line
+}
+
+/// One target's share of what `object` divides: damage, unless its card says
+/// that it is damage prevented or counters.
+fn share_words(object: &PublicObject, share: u32) -> String {
+    use baylee_client_core::division::{Divided, of_stack_object};
+    match of_stack_object(object) {
+        Some(Divided::Prevention) => format!("{share} damage prevented"),
+        Some(Divided::Counters(kind)) => format!(
+            "{share} {}",
+            baylee_client_core::interaction::counter_label_counted(
+                kind,
+                baylee_client_core::i18n::Lang::En,
+                share as usize,
+            )
+        ),
+        Some(Divided::Damage) | None => format!("{share} damage"),
+    }
 }
 
 /// Whether the objects a stack ability carries as its targets are ones it

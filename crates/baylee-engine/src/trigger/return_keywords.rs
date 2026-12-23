@@ -83,7 +83,9 @@ pub(crate) fn return_keyword_counts(state: &GameState, object: &GameObject) -> [
                     counts[index] = counts[index].saturating_add(1);
                 }
                 Modifier::RemoveKeyword(keywords) if keywords.contains(*kind) => counts[index] = 0,
-                Modifier::LoseAllAbilities | Modifier::LoseKeywords => counts[index] = 0,
+                Modifier::LoseAllAbilities
+                | Modifier::LoseAllOtherAbilities
+                | Modifier::LoseKeywords => counts[index] = 0,
                 _ => {}
             }
         }
@@ -141,6 +143,7 @@ pub(super) fn collect(
             ));
             for _ in 0..times {
                 triggers.push(PendingTrigger {
+                    event_counters: None,
                     text: TextChangeMap::IDENTITY,
                     source_version: Some(source.version),
                     related_objects: None,
@@ -217,6 +220,7 @@ pub(super) fn collect_modular(
         ));
         for _ in 0..times {
             triggers.push(PendingTrigger {
+                event_counters: None,
                 text: TextChangeMap::IDENTITY,
                 source_version: Some(source.version),
                 related_objects: None,
@@ -288,6 +292,7 @@ pub(super) fn collect_granted_death(
             );
             for _ in 0..times {
                 triggers.push(PendingTrigger {
+                    event_counters: None,
                     text: TextChangeMap::IDENTITY,
                     source_version: Some(source.version),
                     related_objects: None,

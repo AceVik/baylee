@@ -43,6 +43,7 @@ use std::sync::Arc;
 mod index;
 mod keyword_instances;
 mod projection;
+mod restrictions;
 pub(crate) use keyword_instances::{keyword_instances, keyword_instances_with_plan};
 pub(crate) use projection::recompute_cow;
 
@@ -143,6 +144,8 @@ impl LayerPlan {
                     .enumerate()
                     .filter(|(_, fx)| {
                         include(fx)
+                            // It waits for a spell and is about nothing yet.
+                            && fx.origin != crate::effects::EffectOrigin::NextMatchingSpell
                             && (fx.layer == layer
                                 || crate::artifact_animation::continues_in(fx.modifier, layer))
                     })
@@ -786,7 +789,7 @@ fn could_change_keywords(modifier: &Modifier) -> bool {
         Modifier::BecomeType { types, subtype } => {
             return types.contains(TypeSet::LAND) && !basic_land_color(*subtype).is_empty();
         }
-        Modifier::BecomeTypes { types, subtypes } => {
+        Modifier::BecomeTypes { types, subtypes } | Modifier::BecomeOnly { types, subtypes } => {
             return types.contains(TypeSet::LAND)
                 && subtypes
                     .iter()
@@ -802,6 +805,7 @@ fn could_change_keywords(modifier: &Modifier) -> bool {
             | Modifier::LoseAllLandwalk
             | Modifier::CantHaveKeywords(_)
             | Modifier::LoseAllAbilities
+            | Modifier::LoseAllOtherAbilities
             | Modifier::AnimateNoncreatureArtifactWithoutAbilitiesUntilEndOfTurnAfterDeparture
             | Modifier::SetLandType(_)
             | Modifier::SetLandTypeToChosen
@@ -829,22 +833,32 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         // Another object's characteristics decide these, so any modifier
         // may move them.
         Filter::AttachedTo(_)
+        | Filter::HasAttached(_)
         | Filter::BlockedThisTurnBy(_)
+        | Filter::GreatestPowerOfItsController(_)
         | Filter::SharesNameWithAnotherPermanent
+        | Filter::SharesNameWithPermanent(_)
+        | Filter::SharesNameWithCardInGraveyard(_)
         | Filter::SharesAColorWith(_)
         | Filter::SharesColorWithMostCommon(_)
         | Filter::SharesCreatureTypeWith(_)
         | Filter::SharesColorWithExiledWithSource
         | Filter::SharesColorWithSource
+        | Filter::SameNameAsSource
         | Filter::CmcAtMostAmount(_)
         | Filter::CmcEqualsAmount(_)
         | Filter::PowerAtMostAmount(_)
         | Filter::PowerAtLeastAmount(_)
         | Filter::PowerEqualsAmount(_)
-        | Filter::ToughnessEqualsAmount(_) => true,
+        | Filter::ToughnessEqualsAmount(_)
+        | Filter::ToughnessAtMostAmount(_)
+        | Filter::ToughnessAtLeastAmount(_) => true,
         Filter::OfSourceChosenColor | Filter::ChosenColor => matches!(
             modifier,
-            Modifier::AddColor(_) | Modifier::SetColor(_) | Modifier::BecomeCopyOf(_)
+            Modifier::AddColor(_)
+                | Modifier::SetColor(_)
+                | Modifier::SetColorToChosen
+                | Modifier::BecomeCopyOf(_)
         ),
         Filter::HasType(_)
         | Filter::LacksType(_)
@@ -855,6 +869,8 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::SharesTypeWithReference(_)
         | Filter::SharesCardTypeWithRemembered
         | Filter::SharesCardTypeWithReference
+        | Filter::SharesNameWithReference
+        | Filter::PowerAtMostReference
         | Filter::SharesSubtypeWithCommander => {
             matches!(
                 modifier,
@@ -863,6 +879,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
                     | Modifier::AddSubtype(_)
                     | Modifier::AllCreatureTypes
                     | Modifier::ReplaceCreatureTypes(_)
+                    | Modifier::LoseAllCreatureTypes
                     | Modifier::AllBasicLandTypes
                     | Modifier::SetLandType(_)
                     | Modifier::SetLandTypeToChosen
@@ -871,6 +888,8 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
                     | Modifier::AddChosenSubtype
                     | Modifier::BecomeType { .. }
                     | Modifier::BecomeTypes { .. }
+                    | Modifier::BecomeOnly { .. }
+                    | Modifier::LoseLandTypes
                     | Modifier::AddTypeIfCountersAtLeast { .. }
                     | Modifier::CopyLastExiledCreaturePTAndSubtypes
                     | Modifier::BecomeCopyOf(_)
@@ -878,12 +897,18 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         }
         Filter::HasColor(_) | Filter::IsColorless | Filter::Monocolored => matches!(
             modifier,
-            Modifier::AddColor(_) | Modifier::SetColor(_) | Modifier::BecomeCopyOf(_)
+            Modifier::AddColor(_)
+                | Modifier::SetColor(_)
+                | Modifier::SetColorToChosen
+                | Modifier::BecomeCopyOf(_)
         ),
         Filter::HasKeyword(_) => could_change_keywords(modifier),
         Filter::ToughnessAtMost(_)
         | Filter::ToughnessAtLeast(_)
         | Filter::PowerAtLeast(_)
+        | Filter::BasePower(..)
+        | Filter::BaseToughness(..)
+        | Filter::PowerAgainstBase(_)
         | Filter::PowerAtMost(_)
         | Filter::PowerAtMostSourcePower
         | Filter::PowerLessThanSourcePower
@@ -939,6 +964,8 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
                     | Modifier::AddSubtype(_)
                     | Modifier::BecomeType { .. }
                     | Modifier::BecomeTypes { .. }
+                    | Modifier::BecomeOnly { .. }
+                    | Modifier::LoseLandTypes
                     | Modifier::AddTypeIfCountersAtLeast { .. }
                     | Modifier::CopyLastExiledCreaturePTAndSubtypes
                     | Modifier::BecomeCopyOf(_)
@@ -963,12 +990,15 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
             Modifier::AddSupertype(_) | Modifier::RemoveSupertype(_)
         ),
         Filter::HasRampage
+        | Filter::HasToxic
         | Filter::HasCumulativeUpkeep
         | Filter::HasManaAbility
         | Filter::HasNonManaActivatedAbility => {
             matches!(layer, Layer::Ability | Layer::Type)
         }
-        Filter::ActivatedAbilityFrom(filter) => could_change_match(modifier, filter, layer),
+        Filter::ActivatedAbilityFrom(filter)
+        | Filter::AbilityFrom(filter)
+        | Filter::TriggeredAbilityFrom(filter) => could_change_match(modifier, filter, layer),
         Filter::TargetsPermanentYouControl => matches!(layer, Layer::Control),
         Filter::TargetsYouControl(filter) => {
             matches!(layer, Layer::Control) || could_change_match(modifier, filter, layer)
@@ -1000,6 +1030,9 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::AttackingYouOrYourPlaneswalker
         | Filter::DefendingPlayerIsYou
         | Filter::Attacking
+        | Filter::AttackingAlone
+        | Filter::HasDealtCombatDamage
+        | Filter::ColorInManaCost(_)
         | Filter::BandedWithSource
         | Filter::NotTargetedByAnotherNamed(_)
         | Filter::Blocking
@@ -1008,6 +1041,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::EnteredThisTurn
         | Filter::PutIntoGraveyardThisTurn
         | Filter::SurveilledByYouThisTurn
+        | Filter::YouPutCounterOnThisTurn(_)
         | Filter::EnteredCurrentZoneThisTurn(_)
         | Filter::ExiledByYou
         | Filter::AttackedThisTurn
@@ -1028,7 +1062,12 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::IsRemembered
         | Filter::NotRemembered
         | Filter::CastForBlitz
+        | Filter::Emerged
+        | Filter::HasDealtDamage
         | Filter::FirstMatchingSpellThisTurn(_)
+        | Filter::NthMatchingSpellThisTurn(..)
+        | Filter::AttackingDefender(_)
+        | Filter::Prepared
         | Filter::BlockingReference
         | Filter::BlockedByReferenceThisTurn
         | Filter::BlockedReferenceThisTurn
@@ -1042,17 +1081,23 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::BlockedByRemembered
         | Filter::IsAttached
         | Filter::CmcAtMost(_)
+        | Filter::ManaValueParity { .. }
         | Filter::CmcAtMostX
         | Filter::CmcExactlyX
         | Filter::CmcAtMostColorsSpent
         | Filter::ByGift { .. }
+        | Filter::ByOptionalCost { .. }
         | Filter::CmcAtMostSnowManaSpent
         | Filter::SameManaValueAsSource
         | Filter::WarpedInExile
         | Filter::CmcAtLeast(_)
         | Filter::ManaCostIs(_)
+        | Filter::XInManaCost
+        | Filter::PreparedSpell
+        | Filter::LoyaltyAbility
         | Filter::InZone(_)
         | Filter::Kicked
+        | Filter::CastUsingTeamwork
         | Filter::CastFromHand
         | Filter::WasCast
         | Filter::WasCastByYou
@@ -1061,6 +1106,12 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::SharesWatermarkWithSource
         | Filter::BlockedByReference
         | Filter::DealtDamageThisTurn
+        | Filter::DealtDamageToPlayerThisTurn(_)
+        | Filter::Goaded
+        | Filter::Renowned
+        | Filter::Suspended
+        | Filter::Transformed
+        | Filter::AttachedToPlayer(_)
         | Filter::BlockedThisTurn
         | Filter::AttackedDuringControllersLastTurn
         | Filter::TwiceCmcExactlyX
@@ -1070,6 +1121,8 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::CastForFlashback
         | Filter::CastForDash
         | Filter::ManaFromSpentAtLeast(..)
+        | Filter::HauntedBySource
+        | Filter::LastResolved
         | Filter::UnCard => false,
     }
 }
@@ -1152,6 +1205,47 @@ fn replace_card_types(c: &mut Characteristics, types: TypeSet, subtypes: Subtype
         if !colors.is_empty() {
             replace_land_rules_text(c, colors);
         }
+    }
+}
+
+/// CR 205.1a: the new card types replace the old ones (an instant or a sorcery
+/// stays one), the named subtypes replace those of their own set, and of the
+/// other subtypes those stay that belong to a card type the object has now.
+fn become_only(c: &mut Characteristics, types: TypeSet, subtypes: SubtypeSet) {
+    use baylee_core::generated::subtypes as sets;
+    let kept = c
+        .types
+        .intersection(TypeSet::INSTANT.union(TypeSet::SORCERY));
+    let types = types.union(kept);
+    let mut now = subtypes;
+    for (owners, set) in [
+        (
+            TypeSet::CREATURE.union(TypeSet::KINDRED),
+            sets::ALL_CREATURE_TYPES,
+        ),
+        (TypeSet::ARTIFACT, sets::ALL_ARTIFACT_TYPES),
+        (TypeSet::ENCHANTMENT, sets::ALL_ENCHANTMENT_TYPES),
+        (TypeSet::LAND, sets::ALL_LAND_TYPES),
+        (TypeSet::PLANESWALKER, sets::ALL_PLANESWALKER_TYPES),
+        (
+            TypeSet::INSTANT.union(TypeSet::SORCERY),
+            sets::ALL_SPELL_TYPES,
+        ),
+        (TypeSet::BATTLE, sets::ALL_BATTLE_TYPES),
+    ] {
+        if types.intersects(owners) && subtypes.intersection(set).is_empty() {
+            now = now.union(c.subtypes.intersection(set));
+        }
+    }
+    let basics = subtypes
+        .iter()
+        .fold(baylee_core::color::ColorSet::EMPTY, |colors, subtype| {
+            colors.union(basic_land_color(subtype))
+        });
+    c.types = types;
+    c.subtypes = now;
+    if types.contains(TypeSet::LAND) && !basics.is_empty() {
+        replace_land_rules_text(c, basics);
     }
 }
 
@@ -1351,6 +1445,9 @@ fn apply(
         Modifier::RemoveType(t) => c.types = c.types.difference(*t),
         Modifier::AddSubtype(s) => c.subtypes.insert(*s),
         Modifier::AllCreatureTypes => c.subtypes = c.subtypes.union(SubtypeSet::ALL_CREATURE),
+        Modifier::LoseAllCreatureTypes => {
+            c.subtypes = c.subtypes.difference(SubtypeSet::ALL_CREATURE);
+        }
         Modifier::ReplaceCreatureTypes(s) => {
             c.subtypes = c.subtypes.difference(SubtypeSet::ALL_CREATURE);
             c.subtypes.insert(*s);
@@ -1361,6 +1458,13 @@ fn apply(
         Modifier::BecomeTypes { types, subtypes } => {
             let subtypes = context.text.land_types(SubtypeSet::from_slice(subtypes));
             replace_card_types(c, *types, subtypes);
+        }
+        Modifier::BecomeOnly { types, subtypes } => {
+            let subtypes = context.text.land_types(SubtypeSet::from_slice(subtypes));
+            become_only(c, *types, subtypes);
+        }
+        Modifier::LoseLandTypes => {
+            c.subtypes = c.subtypes.difference(baylee_core::generated::subtypes::ALL_LAND_TYPES);
         }
         Modifier::AllBasicLandTypes => c.subtypes = c.subtypes.union(SubtypeSet::BASIC_LANDS),
         // CR 305.7: the old land types go and the new one comes, and the
@@ -1398,6 +1502,15 @@ fn apply(
         }
         Modifier::AddColor(col) => c.colors = c.colors.union(*col),
         Modifier::SetColor(col) => c.colors = *col,
+        // A source that is gone or chose nothing changes no colour.
+        Modifier::SetColorToChosen => {
+            if let Some(color) = fx.source.and_then(|id| state.object(id))
+                .and_then(|source| source.chosen_color)
+                .and_then(crate::eval::color_of_mana)
+            {
+                c.colors = baylee_cards_dsl::ColorSet::of(color);
+            }
+        }
         Modifier::AddKeyword(k) => c.keywords = c.keywords.union(*k),
         Modifier::RemoveKeyword(k) => c.keywords = c.keywords.difference(*k),
         Modifier::LoseKeywords => c.keywords = KeywordSet::EMPTY,
@@ -1409,6 +1522,12 @@ fn apply(
         Modifier::LoseAllAbilities => {
             c.keywords = KeywordSet::EMPTY;
             c.abilities_lost = Some(Characteristics::lost_at(fx.timestamp));
+        }
+        // One below its own timestamp: whatever compares with it reads what
+        // this source grants as granted after the loss.
+        Modifier::LoseAllOtherAbilities => {
+            c.keywords = KeywordSet::EMPTY;
+            c.abilities_lost = Some(Characteristics::lost_at(fx.timestamp.saturating_sub(1)));
         }
         Modifier::SetName(name) => {
             if let Some(interned) = state.names.find(name) {
@@ -1448,6 +1567,7 @@ fn apply(
         | Modifier::RaiseCostIfTargetsYouOrPermanent { .. }
         | Modifier::AdjustSpellCostBeyondFirstTarget { .. }
         | Modifier::ReduceCostIfTargetsCheck { .. }
+        | Modifier::Rule(_)
         | Modifier::MayCastFromGraveyardUsingAlt(_)
         | Modifier::GrantsUnearth(_)
         | Modifier::GrantsScavengeManaCost
@@ -1457,8 +1577,11 @@ fn apply(
         | Modifier::GrantCascade(_)
         | Modifier::GrantCasualty(_)
         | Modifier::GrantReplicateCardManaCost
+        | Modifier::GrantReplicate(_)
+        | Modifier::Harmonize(_)
         | Modifier::GrantRipple(_)
         | Modifier::GrantBlitzCardManaCost
+        | Modifier::GrantEmergeCardManaCost
         | Modifier::GrantProwl(_)
         | Modifier::GrantFreerunning(_)
         | Modifier::GrantMiracle(_)
@@ -1498,6 +1621,19 @@ fn apply(
         | Modifier::ExtraLandDrops(_)
         | Modifier::CantActivateArtifacts
         | Modifier::OpponentsCantActivate
+        | Modifier::UnspentManaStays { .. }
+        | Modifier::UnspentManaBecomes(_)
+        | Modifier::TappedManaInstead(_)
+        | Modifier::CantBeTurnedFaceUp
+        | Modifier::CantAttackPlayer { .. }
+        | Modifier::InsteadOfLosing(_)
+        | Modifier::DoesInstead(_)
+        | Modifier::SkipExtraTurns { .. }
+        | Modifier::SkipUpkeepStep { .. }
+        | Modifier::CantBecomeUntapped
+        | Modifier::InsteadOfDestruction(_)
+        | Modifier::DrawBeforeConniving
+        | Modifier::MustAttackDefender(_)
         | Modifier::CantActivate
         | Modifier::ChosenNameCantActivate
         | Modifier::OpponentsCastAsSorcery
@@ -1625,6 +1761,8 @@ fn apply(
         | Modifier::SpellCastLimitPerTurn { .. }
         | Modifier::MatchingSpellCastLimitPerTurn { .. }
         | Modifier::PlayerHexproof { .. }
+        | Modifier::PlayerShroud { .. }
+        | Modifier::MaxHandSize { .. }
         | Modifier::GrantActivated { .. }
         | Modifier::GrantActivatedDefinition(_)
         | Modifier::GrantActivatedFromLinkedExile(_)
@@ -1645,6 +1783,7 @@ fn apply(
         | Modifier::ActivatedAbilitiesCostLess { .. }
         | Modifier::FirstSpellEachTurnCostAdjust { .. }
         | Modifier::MustAttackPlayer(_)
+        | Modifier::MustAttackSeats(_)
         | Modifier::ModifyLifeGain { .. }
         | Modifier::PreventDamageRemovingCounters { .. }
         | Modifier::PreventDamageToAffectedIfAtMost(_)
@@ -1656,10 +1795,12 @@ fn apply(
         | Modifier::GrantTriggeredUpToOne { .. }
         | Modifier::GrantTriggeredDefinition(_)
         | Modifier::CantPhaseOut
+        | Modifier::CantPhaseIn
         | Modifier::Goaded
         | Modifier::ManaIsAnyColor
         | Modifier::SpendManaAs { .. }
         | Modifier::SpendManaAsAnyColor
+        | Modifier::SpendManaOn { .. }
         | Modifier::RevealsFirstDrawOnOwnTurns
         | Modifier::RevealsFirstDrawEachTurn
         | Modifier::SearchTakeover

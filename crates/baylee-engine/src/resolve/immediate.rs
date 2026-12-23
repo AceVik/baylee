@@ -191,6 +191,34 @@ pub(super) fn exec_immediate(
             None
         }
         Effect::Proliferate => super::proliferate::start(state, res),
+        Effect::AnotherCounterOfEachKind { target } => {
+            super::proliferate::targets(state, res, target)
+        }
+        Effect::TimeTravel => super::time_travel::start(state, res),
+        Effect::MoveRemembered(to) => super::move_remembered::start(state, res, to, op),
+        Effect::GrantAboutRemembered { target, ability } => {
+            super::grant_about::grant(state, res, target, ability);
+            None
+        }
+        Effect::LinkPermanent { target } => {
+            super::linked_permanents::link(state, res, target);
+            None
+        }
+        Effect::EarthbendAmount(amount) => {
+            let n = u16::try_from(super::amount2(&amount, state, you, res)).unwrap_or(u16::MAX);
+            exec_immediate(state, res, Effect::Earthbend(n))
+        }
+        Effect::Conjure(what) => {
+            super::lane_effects::conjure(state, res, what);
+            None
+        }
+        Effect::BecomeDayOrNight(what) => {
+            super::lane_effects::become_day_or_night(state, what);
+            None
+        }
+        Effect::ChooseCardType { types, choices } => {
+            super::lane_effects::choose_card_type(res, types, choices)
+        }
         Effect::Hideaway(count) => super::hidden_exile::hideaway(state, res, count),
         Effect::LookAtTopExileFaceDown { count, cast_types } => {
             super::hidden_exile::look_at_top(state, res, count, cast_types)
@@ -201,6 +229,11 @@ pub(super) fn exec_immediate(
         }
         Effect::MayPlayLinkedExile => super::hidden_exile::offer_play(state, res),
         Effect::MayCopyCastLinkedExile => super::hidden_exile::offer_copy(state, res),
+        Effect::Paradigm => {
+            super::paradigm::begin(state, res, you);
+            None
+        }
+        Effect::CastParadigmCopy => super::paradigm::offer(state, res),
         Effect::ReturnLinkedExile { to } => super::hidden_exile::return_cards(state, res, to),
         Effect::SacrificeSelfThen { then } => {
             if super::zones::can_sacrifice_self(state, res) {
@@ -213,7 +246,7 @@ pub(super) fn exec_immediate(
             None
         }
 
-        Effect::Sequence(_) => unreachable!("sequences are flattened"),
+        Effect::Sequence(parts) => damage_together::sentence(state, res, parts),
         Effect::TakklemaggotDeath => takklemaggot_death(state, res),
         op @ (Effect::MeldWithNamed { .. } | Effect::MeldPair { .. }) => {
             let spec = super::meld::MeldSpec::from_effect(op).expect("meld effect");
@@ -244,12 +277,14 @@ pub(super) fn exec_immediate(
         }
         Effect::Poison { who, amount }
         | Effect::Energy { who, amount }
-        | Effect::Rad { who, amount } => {
+        | Effect::Rad { who, amount }
+        | Effect::PlayerCounters { who, amount, .. } => {
             let amount = amount2(&amount, state, you, res);
             let kind = match op {
                 Effect::Poison { .. } => baylee_cards_dsl::CounterKind::Poison,
                 Effect::Energy { .. } => baylee_cards_dsl::CounterKind::Energy,
                 Effect::Rad { .. } => baylee_cards_dsl::CounterKind::Rad,
+                Effect::PlayerCounters { kind, .. } => kind,
                 _ => unreachable!("matched player counter effect"),
             };
             for player in players_of(who, state, you, res) {
@@ -318,7 +353,7 @@ pub(super) fn exec_immediate(
                     target,
                     mods,
                     copy_index: loc.map_or(0, |loc| loc.index),
-                    until_eot,
+                    lasts: crate::copiable_abilities::CopyLasts::until_eot(until_eot),
                     resolving,
                     text: res.text,
                 },
@@ -341,7 +376,49 @@ pub(super) fn exec_immediate(
                     subject_filter,
                     original,
                     original_is_second_target,
-                    until_eot,
+                    lasts: crate::copiable_abilities::CopyLasts::until_eot(until_eot),
+                    mods,
+                },
+            );
+            None
+        }
+        Effect::BecomeCopyUntilYourNextTurn {
+            subject,
+            original,
+            original_is_second_target,
+            mods,
+        } => {
+            super::copying::become_copy(
+                state,
+                res,
+                super::copying::BecomeCopySpec {
+                    subject,
+                    subject_filter: None,
+                    original,
+                    original_is_second_target,
+                    lasts: crate::copiable_abilities::CopyLasts::UntilNextTurnOf(res.controller),
+                    mods,
+                },
+            );
+            None
+        }
+        Effect::BecomeCopyWhile {
+            subject,
+            original,
+            original_is_second_target,
+            tie,
+            mods,
+        } => {
+            super::copying::become_copy_while(
+                state,
+                res,
+                tie,
+                super::copying::BecomeCopySpec {
+                    subject,
+                    subject_filter: None,
+                    original,
+                    original_is_second_target,
+                    lasts: crate::copiable_abilities::CopyLasts::Indefinitely,
                     mods,
                 },
             );
@@ -483,6 +560,8 @@ pub(super) fn exec_immediate(
         | Effect::LoseLife { .. }
         | Effect::DealDamageToBothTargetInstances { .. }
         | Effect::DamagePermanentAndController { .. }
+        | Effect::DealDamageToAttackedBy { .. }
+        | Effect::DealDamageExcessToController { .. }
         | Effect::DealDamage { .. }
         | Effect::GrantorDealsDamage { .. }
         | Effect::DealDamageWithoutPreventionOrRedirection { .. }
@@ -502,11 +581,13 @@ pub(super) fn exec_immediate(
         | Effect::DealDamageToTargetController { .. }
         | Effect::DealDamageToAttached { .. }
         | Effect::DealDamageDivided { .. }
+        | Effect::PreventDamageDivided { .. }
         | Effect::DealDamageEach { .. }
         | Effect::GrantSpecialActionUntilEndOfTurn { .. }
         | Effect::RedirectNextDamage { .. }
         | Effect::LoseHalfLife { .. }
         | Effect::PreventNextDamage { .. }
+        | Effect::PreventNextAmountWithThen { .. }
         | Effect::PreventNextDamageFromTarget { .. }
         | Effect::PreventAllCombatDamageThisTurn
         | Effect::ChooseDamageSourcePreventAllThisTurn
@@ -557,12 +638,53 @@ pub(super) fn exec_immediate(
             None
         }
         Effect::ExileEventFromGraveyardWithCounters { .. }
+        | Effect::ExileEventCardFromGraveyard
         | Effect::ExileTargetsWithCounters { .. }
+        | Effect::CountersInExile { .. }
+        | Effect::GainSuspend { .. }
         | Effect::RemoveCountersFromChosenExile { .. } => exile_counters::exec(state, res, op),
+        Effect::PutInLibrary {
+            card,
+            departed,
+            place,
+        } => library_place::exec(state, res, card, departed, place),
+        Effect::NameOf { card } => {
+            by_name::name_of(state, res, card);
+            None
+        }
+        Effect::ExileNamed {
+            whose,
+            most,
+            all,
+            from_hand,
+        } => by_name::search(state, res, whose, most, all, from_hand),
+        Effect::RevealTwoFromOutside { filter } => outside::ask_for_two(state, res, filter, None),
+        Effect::LinkRemembered => {
+            exiled_with::link_remembered(state, res);
+            None
+        }
+        Effect::HoldRemembered(from) => {
+            exiled_with::hold_remembered(state, res, from);
+            None
+        }
+        Effect::HoldRememberedWhereFound => {
+            exiled_with::hold_remembered_where_found(state, res);
+            None
+        }
+        Effect::WishFromOutside {
+            filter,
+            may,
+            reveal,
+        } => outside::ask(state, res, filter, may, reveal),
+        Effect::InsteadOfGraveyard { spell, to } => {
+            spell_detour::exec(state, res, spell, to);
+            None
+        }
         Effect::Exile { .. }
         | Effect::Blink { .. }
         | Effect::ReturnToHand { .. }
         | Effect::ReturnAllToHand { .. }
+        | Effect::PutAllInLibrary { .. }
         | Effect::ReturnAllOwnedToHand { .. }
         | Effect::DestroyAllWithManaValue { .. }
         | Effect::DestroyAll { .. }
@@ -586,6 +708,7 @@ pub(super) fn exec_immediate(
         | Effect::PutSelfOntoBattlefield
         | Effect::PutSourceFromHandOntoBattlefield
         | Effect::ShuffleTargetsIntoOwnersLibraries
+        | Effect::ShuffleSourceAndTargetsIntoOwnersLibraries
         | Effect::ShuffleTargetsIntoYourLibrary
         | Effect::ShuffleGraveyardIntoLibrary
         | Effect::ShuffleGraveyardMatchingIntoLibrary { .. }
@@ -601,12 +724,14 @@ pub(super) fn exec_immediate(
         | Effect::SacrificeGrantor
         | Effect::SacrificeAll { .. }
         | Effect::SacrificeObject { .. }
+        | Effect::SacrificeDelayedObjects
         | Effect::PutTargetOnTopOfLibrary
         | Effect::PutTargetOnBottomOfLibrary
         | Effect::RollDiePutTargetIntoLibraryBeneathTop { .. }
         | Effect::PutTargetIntoLibraryBeneathTop { .. }
         | Effect::PutOnBottomOfLibraryFromGraveyard { .. }
         | Effect::ExileSource
+        | Effect::ExileSourceHaunting
         | Effect::ExileWarped
         | Effect::ExileAndReturnAtEndStep
         | Effect::ExileAndReturnTappedAtEndStep
@@ -768,6 +893,7 @@ pub(super) fn exec_immediate(
         | Effect::CreateToken { .. }
         | Effect::Incubate { .. }
         | Effect::CreateTokenCopy { .. }
+        | Effect::CreateTokenCopyOfDeparted { .. }
         | Effect::ChooseAndCreateTokenCopy { .. }
         | Effect::CreateTokenFromLinked { .. }
         | Effect::CreateTokenSized { .. } => tokens::exec(state, res, op),
@@ -785,7 +911,9 @@ pub(super) fn exec_immediate(
         }
         Effect::ExchangeControl => {
             // Both legs use the same pre-exchange board; neither is applied on failure.
-            if let (Some(&a), Some(&b)) = (res.targets.first(), res.second_targets.first()) {
+            // "Two target …" in a relation is one group of two.
+            let second = res.second_targets.first().or_else(|| res.targets.get(1));
+            if let (Some(&a), Some(&b)) = (res.targets.first(), second) {
                 control::exchange(state, a, b);
             }
             None
@@ -856,6 +984,14 @@ pub(super) fn exec_immediate(
             private_library::hand_on_top(state, res, player, count)
         }
         Effect::ExileTop { who, count } => names::exile_top(state, res, who, count),
+        Effect::ExileAllButBottom {
+            who,
+            keep,
+            face_down,
+        } => {
+            super::lane_mixed2::exile_all_but_bottom(state, res, who, keep, face_down);
+            None
+        }
         Effect::RevealUntilNamed {
             player,
             matched,
@@ -925,6 +1061,44 @@ pub(super) fn exec_immediate(
             super::discard::discard_or_ask(state, res, &[(card, you)])
         }
         Effect::Connive { amount } => loot::start(state, res, amount, None),
+        // Lane "effects".
+        Effect::ConniveObject { target, amount } => loot::start_named(state, res, amount, target),
+        Effect::BecomeUnprepared { target } => {
+            super::lane_effects::unprepare(state, res, target);
+            None
+        }
+        Effect::AsPlayer { who, effects } => {
+            super::lane_effects::as_player(state, res, who, effects, op);
+            None
+        }
+        Effect::EndTheTurn => {
+            state.ending = Some(crate::state::Ending::Turn);
+            None
+        }
+        Effect::EndCombatPhase => {
+            super::lane_effects::end_combat_phase(state);
+            None
+        }
+        Effect::PermanentsToOwners { filter } => {
+            super::lane_effects::to_owners(state, res, filter);
+            None
+        }
+        Effect::ReselectAttacked {
+            creatures,
+            players_only,
+        } => super::reselect_attacked::start(state, res, creatures, players_only),
+        Effect::Airbend { what } => {
+            super::airbend::airbend(state, res, what);
+            None
+        }
+        Effect::GainControlOfSpell { target } => {
+            super::lane_effects::gain_control_of_spell(state, res, target);
+            None
+        }
+        Effect::ExchangeLifeWithSource { player, toughness } => {
+            super::lane_effects::exchange_life_with_source(state, res, player, toughness);
+            None
+        }
         Effect::Recruit { token } => loot::start(state, res, Amount::Fixed(1), Some(token)),
         Effect::DrawCardsFor { amount, who } => {
             // Every count is read before anybody draws: a draw is a later
@@ -966,6 +1140,14 @@ pub(super) fn exec_immediate(
         | Effect::ReflectNextChosenSourceDamage
         | Effect::PreventDamageFromTargetingCausesThisTurn { .. } => {
             life::batch57::exec(state, res, op)
+        }
+        Effect::SuspendCard { target, counters } => {
+            library_finds::suspend(state, res, target, counters);
+            None
+        }
+        Effect::ExileUntilManaValue { library, at_least } => {
+            library_finds::exile_until_mana_value(state, res, library, at_least);
+            None
         }
         Effect::IfKicked { then, otherwise } => {
             let kicked = state
@@ -1479,6 +1661,54 @@ pub(super) fn exec_immediate(
             let n = amount2(&count, state, you, res);
             super::reveal_put::start(state, res, n, picks)
         }
+        Effect::PickEach { from, picks, rest } => {
+            super::pick_each::start(state, res, from, picks, rest, op)
+        }
+        Effect::CantAttackPlayer {
+            who,
+            player,
+            permanents,
+            duration,
+        } => {
+            let player = players_of(player, state, you, res).first().copied()?;
+            let attackers = players_of(who, state, you, res);
+            crate::combat::attack_bans::impose(
+                state, res.source, &attackers, player, permanents, duration,
+            );
+            None
+        }
+        Effect::CantAttackYouNextTurn { players } => {
+            super::lane_effects2::cant_attack_you_next_turn(state, res, players);
+            None
+        }
+        Effect::AskPlayers { players, needs } => {
+            super::ask_players::start(state, res, players, needs)
+        }
+        Effect::PlayersSearch {
+            players,
+            filter,
+            count,
+            find,
+            shuffle,
+        } => {
+            let count = u8::try_from(amount2(&count, state, you, res)).unwrap_or(u8::MAX);
+            let players = players_of(players, state, you, res);
+            super::search_group::begin_for(state, res, players, filter, count, find, shuffle)
+        }
+        Effect::PlayRemembered {
+            filter,
+            grant,
+            duration,
+            limit,
+        } => {
+            super::play_remembered::exec(state, res, filter, grant, duration, limit);
+            None
+        }
+        Effect::PlayerScries { player, amount } => {
+            let player = players_of(player, state, you, res).first().copied()?;
+            let n = amount2(&amount, state, you, res);
+            super::ask_players::scry(state, res, player, n)
+        }
         // Sword of the Ages: "then exile this artifact and those creature
         // cards", each from where its cost put it and only while it is still
         // that card there (CR 400.7).
@@ -1800,21 +2030,12 @@ pub(super) fn exec_immediate(
         // one its player's life can make.
         Effect::ExchangeLifeTotals { with } => {
             let other = players_of(with, state, you, res).first().copied()?;
-            // CR 810.9e: teammates cannot exchange a shared life total.
-            if other == you || state.other_head(you) == Some(other) {
-                return None;
-            }
-            let mine = state.players[usize::from(you.get())].life;
-            let theirs = state.players[usize::from(other.get())].life;
-            let can = |player: PlayerId, delta: i32| {
-                delta == 0
-                    || (!state.life_total_cant_change(player)
-                        && (delta >= 0 || !state.cant_lose_life(player))
-                        && (delta <= 0 || !state.cant_gain_life(player)))
-            };
-            if can(you, theirs - mine) && can(other, mine - theirs) {
-                state.change_life(you, theirs - mine, Cause::Effect);
-                state.change_life(other, mine - theirs, Cause::Effect);
+            super::several_players::exchange_life_totals(state, you, other);
+            None
+        }
+        Effect::TargetPlayersExchangeLifeTotals => {
+            if let [one, other] = super::several_players::targeted(state, res)[..] {
+                super::several_players::exchange_life_totals(state, one, other);
             }
             None
         }
@@ -1931,6 +2152,9 @@ pub(super) fn exec_immediate(
             }
             None
         }
+        Effect::PlayerMayPayItsManaCostOr { player, effect } => {
+            super::own_mana_cost::offer(state, res, player, effect)
+        }
         Effect::DestroyAllExceptChosen { filter, keep } => {
             let options: Vec<ObjectId> = state
                 .battlefield_seen()
@@ -1962,7 +2186,7 @@ pub(super) fn exec_immediate(
             // Read once, as the instruction begins (CR 608.2c). Bounded so a
             // nonsense count is a number and not an allocation.
             let n = amount2(&times, state, you, res).min(REPEAT_CAP);
-            let once = flatten(effects);
+            let once = program(state, effects);
             let mut program = Vec::with_capacity(once.len() * n as usize);
             for _ in 0..n {
                 program.extend_from_slice(&once);
@@ -1984,7 +2208,7 @@ pub(super) fn exec_immediate(
             };
             if again {
                 res.this_way_from = Some(state.journal.len());
-                let mut pass = flatten(effects);
+                let mut pass = program(state, effects);
                 pass.push(op);
                 let next = res.pc + 1;
                 res.effects.splice(next..next, pass);
@@ -2055,12 +2279,9 @@ pub(super) fn exec_immediate(
             then,
             otherwise,
         } => {
-            let branch = if resolution_condition(state, res, condition) {
-                then
-            } else {
-                otherwise
-            };
-            run_nested(state, res, branch)
+            let holds = resolution_condition(state, res, condition)
+                && !super::asks_for_a_source_that_left(state, res, condition);
+            run_nested(state, res, if holds { then } else { otherwise })
         }
         // CR 705.1, 705.2: one flip, from the seeded stream, won or lost
         // by the player who flipped; the journal says which, so the log
@@ -2275,6 +2496,24 @@ pub(super) fn exec_immediate(
             unchosen_pile,
             op,
         ),
+        Effect::SeparateFaceDownAndFaceUp {
+            separator,
+            pile_chooser,
+            library,
+            count,
+            chosen_pile,
+            unchosen_pile,
+        } => super::wave13a::separate_face_down_and_face_up(
+            state,
+            res,
+            separator,
+            pile_chooser,
+            library,
+            count,
+            chosen_pile,
+            unchosen_pile,
+            op,
+        ),
         Effect::PeekAndReveal {
             library,
             count,
@@ -2324,7 +2563,8 @@ pub(super) fn exec_immediate(
                 .unwrap_or(0);
             let branch = if power >= n { then } else { otherwise };
             let targets: SmallVec<[ObjectId; 2]> = res.event_object.into_iter().collect();
-            run_nested_with(state, res, flatten(branch), targets)
+            let ops = program(state, branch);
+            run_nested_with(state, res, ops, targets)
         }
         // --- Effects, emblems, and the misc tail -------------------------
         // A departed player's resolution goes on without them (CR 608.2m),
@@ -2533,6 +2773,17 @@ pub(super) fn exec_immediate(
             None
         }
         Effect::ModifyTargets { modifier, duration } => {
+            // A card that is not in exile is never cast from there.
+            let duration = if duration == baylee_cards_dsl::Duration::UntilCastFromExile
+                && !subjects::source(state, res)
+                    .filter(|source| subjects::is_current(state, *source))
+                    .and_then(|source| state.object(source.object))
+                    .is_some_and(|source| source.zone == crate::zone::Zone::Exile)
+            {
+                baylee_cards_dsl::Duration::Indefinitely
+            } else {
+                duration
+            };
             if !super::continuous_subjects::source_duration_starts(state, res, duration) {
                 return None;
             }
@@ -2552,7 +2803,7 @@ pub(super) fn exec_immediate(
             }
             let timestamp = state.next_timestamp();
             for &target in &res.targets {
-                let Some(reference) = super::continuous_subjects::target(state, res, target) else {
+                let Some(reference) = super::continuous_subjects::target_said(state, res, target, modifier) else {
                     continue;
                 };
                 let filter =
@@ -2645,6 +2896,7 @@ pub(super) fn exec_immediate(
                 && (1..4).contains(&player.speed)
             {
                 player.speed += 1;
+                state.board_state_changed();
             }
             None
         }
@@ -2671,6 +2923,14 @@ pub(super) fn exec_immediate(
             reflexive::arm(state, res, when, effects, target);
             None
         }
+        Effect::ReflexiveAbility {
+            when,
+            once,
+            remember,
+        } => {
+            reflexive::arm_ability(state, res, when, once, remember);
+            None
+        }
         Effect::ReflexiveTrigger {
             when,
             once,
@@ -2693,6 +2953,29 @@ pub(super) fn exec_immediate(
                 object.riders.push(crate::object::Rider::Saddled);
                 state.invalidate_projections();
             }
+            None
+        }
+        Effect::ReturnExiledGroupLandsTapped => {
+            super::delayed_returns::return_exiled(state, res, |card| {
+                card.characteristics()
+                    .types
+                    .contains(baylee_core::types::TypeSet::LAND)
+            });
+            None
+        }
+        Effect::JoinAttack(who) => {
+            let creatures = super::wave15b::resolve_defined_objects(state, res, who)
+                .into_iter()
+                .map(|creature| creature.object)
+                .collect();
+            super::attacking_tokens::start_for_active(state, res, creatures)
+        }
+        Effect::AttacksWhom {
+            whom,
+            or_planeswalker,
+        } => {
+            let player = players_of(whom, state, you, res).first().copied();
+            res.subject.attacks_whom = Some((player, or_planeswalker));
             None
         }
         Effect::BecomePrepared | Effect::BecomeTargetPrepared => {
@@ -3317,6 +3600,10 @@ pub(super) fn exec_immediate(
         // The new targets are chosen at resolution (CR 115.7).
         Effect::ChangeTarget { to } => retarget::start(state, res, Some(to)),
         Effect::ChooseNewTargets => retarget::start(state, res, None),
+        Effect::ChangeOneTarget { from, to, sole } => {
+            retarget::start_one(state, res, from, to, sole)
+        }
+        Effect::ChooseNewTargetsOfEvent => retarget::start_event(state, res),
         // Added directly after this turn, ahead of any already queued:
         // "The most recently created turn will be taken first" (CR 500.7).
         Effect::LoseLifeAtNextDrawUnlessPaidBefore {
@@ -3351,6 +3638,24 @@ pub(super) fn exec_immediate(
             }
             None
         }
+        Effect::SkipNext { player, part } => {
+            // As above: one instruction, one skip for a team.
+            let mut covered = baylee_core::ids::SeatSet::new();
+            for player in players_of(player, state, you, res) {
+                if covered.contains(player) {
+                    continue;
+                }
+                if let Some(partner) = state.other_head(player) {
+                    covered.insert(partner);
+                }
+                state.pending_skips.push((player, part));
+            }
+            None
+        }
+        Effect::Ascend => {
+            state.ascend(you);
+            None
+        }
         Effect::SkipNextTurn => {
             let skips = &mut state.players[usize::from(you.get())].turns_to_skip;
             if let Some(next) = skips.checked_add(1) {
@@ -3361,18 +3666,32 @@ pub(super) fn exec_immediate(
             None
         }
         Effect::ExtraTurnWithEndStep { effects } => {
-            if !state.has_left(you) {
-                state.delayed.push(crate::state::DelayedTrigger {
-                    controller: you,
-                    when: crate::state::DelayedWhen::ExtraTurnPending(state.extra_turns.len()),
-                    action: crate::state::DelayedAction::Trigger {
-                        source: res.source,
-                        source_version: source_version(state, res).unwrap_or(0),
-                        effects,
-                        text: res.text,
-                    },
-                });
-                state.extra_turns.push_front(you);
+            super::extra_turns::take(state, res, &[], effects);
+            None
+        }
+        Effect::ExtraTurnWith { during, end_step } => {
+            super::extra_turns::take(state, res, during, end_step);
+            None
+        }
+        Effect::WhenPlayerLoses {
+            who,
+            while_counter,
+            remember,
+            effects,
+        } => {
+            super::player_loses::register(state, res, who, while_counter, remember, effects);
+            None
+        }
+        Effect::CreateCopyOfEachRemembered => {
+            super::tokens::copy_each_remembered(state, res);
+            None
+        }
+        Effect::EventXBecomes { value } => {
+            let value = amount2(&value, state, you, res);
+            if let Some(id) = super::wave18c::event_on_stack(state, res)
+                && let Some(object) = state.object_mut(id)
+            {
+                object.x_value = value;
             }
             None
         }
@@ -3462,6 +3781,12 @@ pub(super) fn exec_immediate(
                     .map(|s| s.object)
                     .into_iter()
                     .collect(),
+                baylee_cards_dsl::TargetSlot::Attached
+                | baylee_cards_dsl::TargetSlot::EventObject => subjects::slot(state, res, slot)
+                    .filter(|r| subjects::on_battlefield(state, *r))
+                    .map(|r| r.object)
+                    .into_iter()
+                    .collect(),
                 other => res.slot_targets(other).iter().copied().collect(),
             };
             for target in targets {
@@ -3474,6 +3799,12 @@ pub(super) fn exec_immediate(
                 baylee_cards_dsl::TargetSlot::This => subjects::source(state, res)
                     .filter(|s| subjects::on_battlefield(state, *s))
                     .map(|s| s.object)
+                    .into_iter()
+                    .collect(),
+                baylee_cards_dsl::TargetSlot::Attached
+                | baylee_cards_dsl::TargetSlot::EventObject => subjects::slot(state, res, slot)
+                    .filter(|r| subjects::on_battlefield(state, *r))
+                    .map(|r| r.object)
                     .into_iter()
                     .collect(),
                 other => res.slot_targets(other).iter().copied().collect(),
@@ -3591,7 +3922,12 @@ pub(super) fn exec_immediate(
             who,
             ref count,
             permission,
-        } => permissions::exile_top_with_permission(state, res, who, count, permission),
+        } => permissions::exile_top_with_permission(state, res, who, count, permission, false),
+        Effect::ExileTopFaceDown {
+            who,
+            ref count,
+            permission,
+        } => permissions::exile_top_with_permission(state, res, who, count, permission, true),
         Effect::ExileWithPermission {
             target,
             until,
@@ -3905,10 +4241,8 @@ pub(super) fn exec_immediate(
         // effect empties it and not a step ending (`ManaFlags::NO_EMPTY`
         // answers only CR 500.5).
         Effect::LoseUnspentMana { who } => {
-            for seat in players_of(who, state, you, res) {
-                state.players[seat.get() as usize].mana_pool = baylee_core::mana::ManaPool::new();
-            }
-            None
+            let players = players_of(who, state, you, res);
+            super::unspent::lose(state, res, players, crate::state::ManaTurns::default())
         }
         Effect::UntapAll { filter } => {
             let you = res.controller;
@@ -4069,6 +4403,7 @@ pub(super) fn exec_immediate(
         }
         Effect::CopyTargetSpell { mods } => {
             let &original = res.targets.first()?;
+            super::deeds_instead::copies_again(state, res, you);
             let copy = copy_spell(state, state.source_identity(original)?, you, mods, res.text)?;
             retarget::start_copy(state, res, copy)
         }
@@ -4079,7 +4414,15 @@ pub(super) fn exec_immediate(
             None
         }
         Effect::CopyThisSpell { amount } => {
-            let count = amount2(&amount, state, you, res);
+            let mut count = amount2(&amount, state, you, res);
+            let settled = super::deeds_instead::settled(res);
+            if settled || count == 0 {
+                res.subject.settled_deeds = u32::from(count > 1);
+            } else {
+                let more = super::deeds_instead::more_copies(state, you);
+                count = count.saturating_add(more);
+                res.subject.settled_deeds = u32::from(more > 0);
+            }
             // Decrement before a target choice can suspend. The next program
             // advance repeats this slot only while copies remain.
             res.effects[res.pc] = Effect::CopyThisSpell {
@@ -4097,6 +4440,7 @@ pub(super) fn exec_immediate(
                 res.effects[res.pc] = Effect::CopyThisSpell {
                     amount: Amount::Fixed(0),
                 };
+                res.subject.settled_deeds = 0;
                 return None;
             };
             retarget::start_copy(state, res, copy)
@@ -4121,7 +4465,7 @@ pub(super) fn exec_immediate(
             None
         }
         Effect::AttachSelf { target } => {
-            super::attachments::attach(state, res, target, false);
+            super::lane_effects2::attach_self(state, res, target);
             None
         }
         Effect::ChangeTargetToPlayerIfTargetsYou => {
@@ -4454,9 +4798,12 @@ pub(super) fn exec_immediate(
                 eval::players(PlayerRel::EachPlayer, state, state.turn.active).unwrap_or_default();
             any_player_sac_or_damage_advance(state, res, remaining, filter, count, damage, effects)
         }
-        Effect::GrantSubtype { .. } => None, // M2 (continuous effects)
+        Effect::GrantSubtype { .. } // M2 (continuous effects)
+        // Asked as the ability was activated.
+        | Effect::ActivateOnlyIf { .. } => None,
         Effect::SearchLibrary { .. }
         | Effect::SearchLibraryBeforeShuffle { .. }
+        | Effect::SearchAndReveal { .. }
         | Effect::SearchLibraryEach { .. }
         | Effect::SearchSharedLandType
         | Effect::SearchWithManaDifference { .. }
@@ -4482,6 +4829,7 @@ pub(super) fn exec_immediate(
         | Effect::UntapChosenPayingEach { .. }
         | Effect::PlayerMayPayManaOr { .. }
         | Effect::PlayerMayPayManaThen { .. }
+        | Effect::PayAnyNumberOfTimes { .. }
         | Effect::PayManaOrLose { .. }
         | Effect::PlayerMayPayLifeOr { .. }
         | Effect::PlayerMayPayLifeThen { .. }
@@ -4492,6 +4840,7 @@ pub(super) fn exec_immediate(
         | Effect::ChooseOne { .. }
         | Effect::ChooseOneRestricted { .. }
         | Effect::PlayerMayPayOneOfCostsOr { .. }
+        | Effect::PlayerMayPayTogether(_)
         | Effect::PlayersChooseMode(_)
         | Effect::CreepingDread { .. }
         | Effect::PhyrexianGrimoire { .. }
@@ -4531,7 +4880,9 @@ pub(super) fn exec_immediate(
         | Effect::MayDo { .. }
         | Effect::MayDoFor { .. }
         | Effect::MayDoOnceEachTurn { .. }
+        | Effect::MayDoElse { .. }
         | Effect::OwnerPutsOnTopOrBottom { .. }
+        | Effect::OwnerPutsSecondFromTopOrBottom { .. }
         | Effect::MayRemoveCountersSelfCreateTokens { .. }
         | Effect::MayExileTokensCreatedWithThisForCounters { .. }
         | Effect::EachPlayerMayPutFromHandOntoBattlefieldRepeatUntilNone { .. }
@@ -4704,6 +5055,14 @@ pub(super) fn exec_immediate(
             wave4_combat::become_renowned(state, res, count);
             None
         }
+        Effect::HarnessSource => {
+            super::lane_effects2::harness_source(state, res);
+            None
+        }
+        Effect::PrepareAll(filter) => {
+            super::lane_effects2::prepare_all(state, res, filter);
+            None
+        }
         Effect::SolveSource => {
             let expected_version = source_version(state, res);
             let can_solve = state.object(res.source).is_some_and(|o| {
@@ -4726,19 +5085,91 @@ pub(super) fn exec_immediate(
             None
         }
         Effect::WithSecondTarget(effects) => {
-            with_target_group(res, op, effects, super::subjects::ActiveTargetGroup::Second);
+            with_target_group(
+                state,
+                res,
+                op,
+                effects,
+                super::subjects::ActiveTargetGroup::Second,
+            );
             None
         }
         Effect::WithThirdTarget(effects) => {
-            with_target_group(res, op, effects, super::subjects::ActiveTargetGroup::Third);
+            with_target_group(
+                state,
+                res,
+                op,
+                effects,
+                super::subjects::ActiveTargetGroup::Third,
+            );
             None
         }
         Effect::WithAllTargets(effects) => {
-            with_target_group(res, op, effects, super::subjects::ActiveTargetGroup::All);
+            with_target_group(
+                state,
+                res,
+                op,
+                effects,
+                super::subjects::ActiveTargetGroup::All,
+            );
+            None
+        }
+        Effect::WithRememberedObjects(effects) => {
+            with_target_group(
+                state,
+                res,
+                op,
+                effects,
+                super::subjects::ActiveTargetGroup::Remembered,
+            );
+            None
+        }
+        Effect::WithEventObject(effects) => {
+            with_target_group(
+                state,
+                res,
+                op,
+                effects,
+                super::subjects::ActiveTargetGroup::Event,
+            );
             None
         }
         Effect::CaptureAffected { first, then } => {
             super::remembered::exec_capture_affected(state, res, first, then, op)
+        }
+        // The same instruction with nothing left to carry out closes it.
+        Effect::EntersWith { effects: &[], .. } => {
+            state.entries.close_counters(res.on_stack);
+            None
+        }
+        Effect::EntersWith {
+            filter,
+            kind,
+            amount,
+            effects,
+        } => {
+            let count = u16::try_from(amount2(&amount, state, you, res)).unwrap_or(u16::MAX);
+            let mut body = flatten(effects);
+            if count > 0 {
+                state
+                    .entries
+                    .open_counters(crate::entry::scoped::EntersWith {
+                        on_stack: res.on_stack,
+                        controller: you,
+                        filter,
+                        kind,
+                        count,
+                    });
+                body.push(Effect::EntersWith {
+                    filter,
+                    kind,
+                    amount,
+                    effects: &[],
+                });
+            }
+            let next = res.pc + 1;
+            res.effects.splice(next..next, body);
+            None
         }
         Effect::ForEachRemembered { filter, effects } => {
             super::remembered::exec_for_each_remembered(state, res, filter, effects, op)
@@ -4910,6 +5341,10 @@ pub(super) fn exec_immediate(
                 source: resolving_ability(state, res),
             })
         }
+        Effect::GrantFoundExilePermission(permission) => {
+            super::lane_effects2::grant_found_permission(state, res, permission);
+            None
+        }
         Effect::GrantExiledThisWayPermission(permission) => {
             for card in super::delayed_general::still_exiled(state, res) {
                 super::permissions::grant_exile_permission(state, res, card.object, permission);
@@ -5062,6 +5497,10 @@ pub(super) fn exec_immediate(
 fn demonstrate_start(state: &mut GameState, res: &mut Resolution) -> Option<Pending> {
     let you = res.controller;
     if let Some((original, opp)) = res.subject.demonstrate_opp.take() {
+        super::deeds_instead::copies_again(state, res, opp);
+        if res.subject.settled_deeds > 0 {
+            res.subject.demonstrate_opp = Some((original, opp));
+        }
         let copy = copy_spell(state, original, opp, &[], res.text)?;
         return retarget::start_copy(state, res, copy);
     }
@@ -5111,6 +5550,16 @@ fn demonstrate_begin_copies(
     if let Some(opp) = opp {
         res.subject.demonstrate_opp = Some((original, opp));
         res.effects.insert(res.pc + 1, Effect::Demonstrate);
+    }
+    let more = super::deeds_instead::more_copies(state, you);
+    if more > 0 {
+        res.effects.insert(
+            res.pc + 1,
+            Effect::CopyThisSpell {
+                amount: Amount::Fixed(more),
+            },
+        );
+        res.subject.settled_deeds = 1;
     }
     if let Some(pending) = retarget::start_copy(state, res, your_copy) {
         return Flow::Wait(pending);
@@ -5219,12 +5668,13 @@ pub(super) fn resume_ripple_reveal(state: &mut GameState, res: &mut Resolution, 
 }
 
 fn with_target_group(
+    state: &GameState,
     res: &mut Resolution,
     op: Effect,
     effects: &'static [Effect],
     group: super::subjects::ActiveTargetGroup,
 ) {
-    let after_len = res.effects.len().saturating_sub(res.pc + 1);
+    let after_len = res.instructions_left();
     if let Some(frame) = res
         .subject
         .target_restore_frames
@@ -5277,6 +5727,18 @@ fn with_target_group(
                 }
                 (all_targets, all_players)
             }
+            super::subjects::ActiveTargetGroup::Remembered => (
+                super::lane_effects::remembered_together(state, res),
+                baylee_core::ids::SeatSet::new(),
+            ),
+            super::subjects::ActiveTargetGroup::Event => (
+                super::subjects::event(state, res)
+                    .filter(|&reference| super::subjects::is_current(state, reference))
+                    .map(|reference| reference.object)
+                    .into_iter()
+                    .collect(),
+                baylee_core::ids::SeatSet::new(),
+            ),
         };
     res.subject
         .target_restore_frames
@@ -5291,7 +5753,7 @@ fn with_target_group(
     res.chosen_player = (new_players.len() == 1)
         .then(|| new_players.iter().next())
         .flatten();
-    let mut body = flatten(effects);
+    let mut body = program(state, effects);
     body.push(op);
     let next = res.pc + 1;
     res.effects.splice(next..next, body);
@@ -5577,6 +6039,9 @@ pub(super) fn resolution_condition(
         Condition::IsSolved => state
             .damage_source(res.source, source_version(state, res))
             .is_some_and(|object| object.riders.contains(&crate::object::Rider::Solved)),
+        Condition::IsHarnessed => state
+            .damage_source(res.source, source_version(state, res))
+            .is_some_and(|object| object.riders.contains(&crate::object::Rider::Harnessed)),
         Condition::ChosenMode(mode) => state
             .damage_source(res.source, source_version(state, res))
             .is_some_and(|object| {
@@ -5804,9 +6269,20 @@ fn resolution_object_matches(
         return false;
     };
     let context = res.rule_context();
+    // A card that was chosen where it lay is asked about itself. The permanent
+    // it had been before is another object (CR 400.7).
+    // COMPAT(rules_revision 6): below it the permanent was asked.
+    let chosen_as_a_card = state.rules_revision >= 6
+        && !matches!(what, TargetSpec::ThisObject | TargetSpec::EventObject)
+        && res.target_lki.as_ref().is_some_and(|targets| {
+            targets
+                .iter()
+                .any(|target| target.id == r.object && target.version == r.version)
+        });
     if object.zone != crate::zone::Zone::Battlefield
         && let Some(&(_, ltb_ver)) = state.ltb_versions.iter().find(|&&(id, ver)| {
-            id == r.object && (ver == r.version || ver.wrapping_add(1) == r.version)
+            id == r.object
+                && (ver == r.version || !chosen_as_a_card && ver.wrapping_add(1) == r.version)
         })
     {
         // InZone reads the successor's location, while combat history is
@@ -5844,6 +6320,15 @@ pub(super) fn resolution_bound_seats(
     modifier: &baylee_cards_dsl::Modifier,
 ) -> Option<Vec<PlayerId>> {
     use baylee_cards_dsl::{DamageRecipients, Modifier};
+    let named_by_rule = match modifier {
+        Modifier::Rule(rule) => rule.players(),
+        _ => None,
+    };
+    if let Some(who) = named_by_rule {
+        return crate::eval::players_for_source(who, state, you, Some(res.source))
+            .is_none()
+            .then(|| players_of(who, state, you, res));
+    }
     let (Modifier::PlayersCantCast { who, .. }
     | Modifier::PlayerCantCast { who, .. }
     | Modifier::PlayerCantActivateNonMana { who }
@@ -5851,6 +6336,8 @@ pub(super) fn resolution_bound_seats(
     | Modifier::SpellCastLimitPerTurn { who, .. }
     | Modifier::MatchingSpellCastLimitPerTurn { who, .. }
     | Modifier::PlayerHexproof { who }
+    | Modifier::PlayerShroud { who }
+    | Modifier::MaxHandSize { who, .. }
     | Modifier::PlayerProtectionFrom { who, .. }
     | Modifier::PlayerProtectionFromEverything { who }
     | Modifier::PlayerProtectionFromOpponents { who }
@@ -5931,7 +6418,7 @@ fn repeat_process(
     optional_before_first: bool,
     per_pass_this_way: bool,
 ) -> Option<Pending> {
-    let after_len = res.effects.len().saturating_sub(res.pc + 1);
+    let after_len = res.instructions_left();
     let resuming = res
         .subject
         .repeat_processes
@@ -6017,7 +6504,7 @@ pub(super) fn start_repeat_process_pass(
     if per_pass_this_way {
         res.this_way_from = Some(state.journal.len());
     }
-    let mut pass = flatten(effects);
+    let mut pass = program(state, effects);
     pass.push(op);
     let next = res.pc + 1;
     res.effects.splice(next..next, pass);

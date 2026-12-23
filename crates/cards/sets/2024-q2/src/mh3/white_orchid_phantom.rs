@@ -28,13 +28,16 @@ card!(
         Trigger::ETB,
         &[
             Effect::destroy(TargetSpec::Object(&Filter::NONBASIC_LAND)),
-            Effect::SearchLibraryOf {
-                library: PlayerRel::ControllerOfTarget,
-                owner_searches: true,
-                filter: &SEARCH1,
-                mana_value: None,
-                finds: &[Find::BATTLEFIELD_TAPPED],
-                optional: false
+            Effect::MayDoFor {
+                player: PlayerRel::ControllerOfTarget,
+                effects: &[Effect::SearchLibraryOf {
+                    library: PlayerRel::ControllerOfTarget,
+                    owner_searches: true,
+                    filter: &SEARCH1,
+                    mana_value: None,
+                    finds: &[Find::BATTLEFIELD_TAPPED],
+                    optional: false
+                }]
             }
         ],
         targets = Some(TargetReq::up_to_one(TargetSpec::Object(

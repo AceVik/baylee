@@ -71,6 +71,9 @@ fn removes_one(effect: &Effect) -> bool {
     match effect {
         Effect::Destroy { target, .. }
         | Effect::Exile { target }
+        | Effect::Airbend {
+            what: baylee_cards_dsl::MoveSubject::Target(target),
+        }
         | Effect::DealDamage { target, .. }
         | Effect::DamagePermanentAndController { target, .. }
         | Effect::ReturnToHand { target } => reaches_permanents(target),
@@ -78,6 +81,7 @@ fn removes_one(effect: &Effect) -> bool {
         | Effect::ExileTargetsCreateTokens { .. }
         | Effect::DealDamageDivided { .. }
         | Effect::DamageEqualToPower { .. }
+        | Effect::DealDamageExcessToController { .. }
         | Effect::Fight { .. }
         | Effect::PutTargetOnTopOfLibrary
         | Effect::PutTargetOnBottomOfLibrary
@@ -85,6 +89,7 @@ fn removes_one(effect: &Effect) -> bool {
         | Effect::DestroyAll { .. }
         | Effect::ExileAll { .. }
         | Effect::ReturnAllToHand { .. }
+        | Effect::PutAllInLibrary { .. }
         | Effect::PutCountersDivided {
             kind: baylee_cards_dsl::CounterKind::Minus { .. },
             ..

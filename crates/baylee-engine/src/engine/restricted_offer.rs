@@ -64,15 +64,15 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         {
             let base = casting::mana_spending(&self.state, player);
             for (spend, what) in self.spends(player, legal) {
-                let card = match what {
-                    SpendFor::Spell(card)
-                    | SpendFor::SpellOnFace(card, _)
-                    | SpendFor::SpellAs(card, _)
-                    | SpendFor::KickedSpell(card, ..) => Some(card),
-                    _ => None,
-                };
-                if let Some(card) = card {
-                    let specific = casting::spell_mana_spending(&self.state, player, card);
+                let casts = matches!(
+                    what,
+                    SpendFor::Spell(_)
+                        | SpendFor::SpellOnFace(..)
+                        | SpendFor::SpellAs(..)
+                        | SpendFor::KickedSpell(..)
+                );
+                if casts {
+                    let specific = casting::payment_spending(&self.state, player, what);
                     if specific != base {
                         legal.spell_spending.push((spend, specific));
                     }
@@ -113,7 +113,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     break 'spends;
                 };
                 asks = left;
-                if casting::provenance_allows(&self.state, provenance, what, spell.as_deref()) {
+                if self.allows_every(legal, provenance, (spend, what), spell.as_deref()) {
                     class.spends.push(spend);
                     budget -= 1;
                 }
@@ -125,7 +125,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         break 'spends;
                     };
                     asks = left;
-                    if casting::provenance_allows(&self.state, provenance, what, spell.as_deref()) {
+                    if self.allows_every(legal, provenance, (spend, what), spell.as_deref()) {
                         for (sum, add) in by_colour.iter_mut().zip(amounts) {
                             *sum = sum.saturating_add(*add);
                         }
@@ -203,19 +203,46 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             }
         }
         for &(source, index, _) in &legal.unpaid_abilities {
-            let what = if crate::choice::is_special_action(index) {
-                self.state
-                    .source_identity(source)
-                    .map_or(SpendFor::Other, SpendFor::OtherFrom)
-            } else {
-                SpendFor::Ability(source)
-            };
-            add(Spend::Activate(source), what);
+            add(Spend::Activate(source), self.unpaid_spend(source, index));
         }
         if let Some(what) = self.window_spend(player) {
             add(Spend::Owed, what);
         }
         out
+    }
+
+    /// The payment of what `source` offers under `index`.
+    fn unpaid_spend(&self, source: ObjectId, index: u32) -> SpendFor {
+        if crate::choice::is_special_action(index) {
+            self.state
+                .source_identity(source)
+                .map_or(SpendFor::Other, |source| SpendFor::special(source, index))
+        } else {
+            SpendFor::AbilityOf(source, self.ability_kinds(source, index))
+        }
+    }
+
+    /// Whether mana of `provenance` pays for `spend`, first asked as `what`.
+    /// A seat is told of a source and not of its abilities, so mana that pays
+    /// only for some kinds of them (`ManaUse::Only`) must pay for each one
+    /// this source still owes: a tap for the wrong one is a tap thrown away.
+    fn allows_every(
+        &self,
+        legal: &LegalActions,
+        provenance: &ManaProvenance,
+        (spend, what): (Spend, SpendFor),
+        spell: Option<&crate::object::GameObject>,
+    ) -> bool {
+        let allows = |what| casting::provenance_allows(&self.state, provenance, what, spell);
+        allows(what)
+            && match (spend, provenance.restriction.uses) {
+                (Spend::Activate(source), baylee_cards_dsl::ManaUse::Only(_)) => legal
+                    .unpaid_abilities
+                    .iter()
+                    .filter(|(id, ..)| *id == source)
+                    .all(|&(_, index, _)| allows(self.unpaid_spend(source, index))),
+                _ => true,
+            }
     }
 
     /// The payment casting `card` the way `kind` makes, as the cast wizard
@@ -283,7 +310,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 super::cast_wizard::spend_for(&self.state, wizard, face)
             }
             PaymentContinuation::Cast { card, .. } => SpendFor::Spell(*card),
-            PaymentContinuation::Activation(payment) => SpendFor::Ability(payment.source()),
+            PaymentContinuation::Activation(payment) => payment.cost.spend(payment.source()),
             PaymentContinuation::LandMana(_)
             | PaymentContinuation::Tax(_)
             | PaymentContinuation::GrantedAction { .. }

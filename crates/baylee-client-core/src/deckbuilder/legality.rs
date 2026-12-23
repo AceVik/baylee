@@ -421,13 +421,16 @@ impl DeckBuilder {
     fn count_line(&self, lang: Lang) -> String {
         let have = self.counts().main;
         let have = have.to_string();
+        if self.drafted() {
+            return format!("{have} / {}", baylee_cards::draft::MIN_MAIN);
+        }
         if let Some(size) = self.adventure_size() {
             return format!("{have} / {}–{}", size.start(), size.end());
         }
         if let Some(limits) = self.limited() {
             return Phrase::CheckCountExactly.fill(lang, &[&have, &limits.total.to_string()]);
         }
-        if let Some(limits) = formats::limits_of(self.held_format()) {
+        if let Some(limits) = formats::limits_led_by(self.held_format(), &self.leader_indices()) {
             let phrase = if limits.exact {
                 Phrase::CheckCountExactly
             } else {
@@ -443,7 +446,9 @@ impl DeckBuilder {
     #[must_use]
     pub fn overview(&self, lang: Lang) -> Overview {
         let format = self.held_format();
-        let named = if self.adventure() {
+        let named = if self.drafted() {
+            Phrase::DraftTitle.text(lang).to_string()
+        } else if self.adventure() {
             Phrase::AdventureEntry.text(lang).to_string()
         } else if self.limited.is_some() {
             Phrase::EchoesTitle.text(lang).to_string()

@@ -497,7 +497,7 @@ impl GameLog {
         // targets, the card does not target it (CR 115.1, 603.2). A second
         // instance after it is a real one.
         let about_its_event = obj
-            .target_req
+            .target_req()
             .is_some_and(|req| matches!(req.spec, baylee_cards_dsl::TargetSpec::EventObject));
         Some(Aim {
             controller,
@@ -730,6 +730,7 @@ impl GameLog {
             | GameEvent::AbilityActivated { .. }
             | GameEvent::ManaProduced { .. }
             | GameEvent::ObjectTapped { .. }
+            | GameEvent::TappedForTeamwork { .. }
             | GameEvent::ObjectUntapped { .. }
             | GameEvent::PhaseChanged { .. }
             | GameEvent::StackObjectResolved { .. }
@@ -737,6 +738,10 @@ impl GameLog {
             // The discard it paid is a line of its own, and the draw is the
             // ability's.
             | GameEvent::Cycled { .. }
+            // The board shows what an Aura or Equipment is on.
+            | GameEvent::BecameAttached { .. }
+            // The life lost is a line of its own.
+            | GameEvent::LifeLostTo { .. }
             // Madness's discard and hand-to-exile move already have their own
             // public lines; this internal marker only arms the exact trigger.
             | GameEvent::MadnessExiled { .. }
@@ -772,9 +777,9 @@ impl GameLog {
             | GameEvent::PlayerSurveilled { .. }
             | GameEvent::RoomFullyUnlocked { .. }
             | GameEvent::BecameMonstrous { .. }
-            | GameEvent::RingTempted { .. }
             | GameEvent::PlayerFirebent { .. }
             | GameEvent::CommittedCrime { .. }
+            | GameEvent::Performed { .. }
             | GameEvent::ManaExpended { .. }
             | GameEvent::Clashed { .. }
             // Its `Revealed` is the line.
@@ -1127,6 +1132,21 @@ impl GameLog {
             }
             GameEvent::TookInitiative { player } => {
                 self.push(LogEvent::TookInitiative { player: *player }, Vec::new());
+            }
+            GameEvent::RingTempted {
+                player,
+                ring_bearer,
+                count,
+            } => {
+                let (bearer, sees) = ring_bearer.map(|id| self.refer(state, id)).unzip();
+                self.push(
+                    LogEvent::RingTempted {
+                        player: *player,
+                        bearer,
+                        count: *count,
+                    },
+                    sees.into_iter().collect(),
+                );
             }
             GameEvent::TurnedFaceUp { object } => {
                 let (object, sees) = self.refer(state, *object);

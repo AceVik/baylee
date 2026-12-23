@@ -25,6 +25,8 @@
 //! attacks, which is one of the assignments its controller could have chosen.
 
 mod attack;
+pub(crate) mod attack_bans;
+mod attack_caps;
 mod block;
 mod damage;
 mod defenders;
@@ -32,8 +34,8 @@ mod exchange;
 pub mod goad;
 use crate::object::Status;
 pub(crate) use defenders::{
-    active_damage_recipient, defending_player_for_incarnation, historical_defending_player,
-    recheck_defenders, remember_attack,
+    active_damage_recipient, attacked_player_or_planeswalker, defending_player_for_incarnation,
+    historical_defending_player, recheck_defenders, remember_attack,
 };
 pub(crate) use exchange::exchange_blockers;
 pub use goad::GoadEntry;
@@ -280,6 +282,8 @@ pub struct CombatState {
     /// `GameState::snapshot_hash` / `hash_loop_combat` only when
     /// `per_turn.track_last_combat_attacked` is active.
     pub(crate) declared_against_players: Vec<(baylee_core::ids::DamageSourceRef, PlayerId)>,
+    /// Some attacker's defender was reselected this combat (CR 508.7).
+    reselected: bool,
 }
 
 /// The declared lists and the chosen divisions: `attacking` is derived
@@ -347,6 +351,24 @@ impl CombatState {
         self.reindex();
     }
 
+    /// Makes `id` attack `defender` from now on (CR 508.7); what it was
+    /// declared against stays what it attacked (CR 508.7a).
+    pub(crate) fn reselect(&mut self, id: ObjectId, defender: Defender) {
+        for attacker in &mut self.attackers {
+            if attacker.creature == id {
+                attacker.defending = defender;
+            }
+        }
+        self.reselected = true;
+        self.reindex();
+    }
+
+    /// Whether an attacker attacks something else than it was declared
+    /// against, so that the declaration is worth hashing.
+    pub(crate) const fn was_reselected(&self) -> bool {
+        self.reselected
+    }
+
     /// Notes that `id`, as the object it is at `version`, attacks
     /// `defender` this combat (CR 508.5).
     pub fn remember_defender(&mut self, id: ObjectId, version: u32, defender: Defender) {
@@ -370,6 +392,19 @@ impl CombatState {
     #[must_use]
     pub fn opponents_attacked_by(&self, state: &GameState, player: PlayerId) -> u32 {
         let mut mask = 0_u64;
+        if self.reselected {
+            // What a creature attacks now is not what it attacked (CR 508.7a).
+            for &(creature, attacked) in &self.declared_against_players {
+                let was = (creature.object, creature.version);
+                if state.is_opponent(attacked, player)
+                    && self.participants.contains(&was)
+                    && state.per_turn.attacked.contains(&(was.0, was.1, player))
+                {
+                    mask |= 1_u64 << attacked.get();
+                }
+            }
+            return mask.count_ones();
+        }
         for &(id, version, defender) in &self.defended {
             let Defender::Player(opp) = defender else {
                 continue;
@@ -677,6 +712,7 @@ fn landwalk_removed(state: &GameState, object: &crate::object::GameObject, times
             removal.modifier,
             baylee_cards_dsl::Modifier::LoseAllLandwalk
                 | baylee_cards_dsl::Modifier::LoseAllAbilities
+                | baylee_cards_dsl::Modifier::LoseAllOtherAbilities
                 | baylee_cards_dsl::Modifier::LoseKeywords
         ) && removal.timestamp >= timestamp
             && crate::effects::applies_to(state, removal, object)
@@ -695,6 +731,7 @@ fn bands_with_other_removed(
                 removal.modifier,
                 baylee_cards_dsl::Modifier::LoseAllBandsWithOther
                     | baylee_cards_dsl::Modifier::LoseAllAbilities
+                    | baylee_cards_dsl::Modifier::LoseAllOtherAbilities
             ) && removal.timestamp >= timestamp
                 && crate::effects::applies_to(state, removal, object)
         })

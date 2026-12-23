@@ -815,12 +815,16 @@ fn wave5_triggers_zones_and_svar_conditions() {
         "{}",
         flurry.abilities[0]
     );
-    // Restricted ValidCard$ with ActivatorThisTurnCast$ EQ2 must refuse!
-    assert!(refused(
-        "Name:BadFlurry\nManaCost:2 W\nTypes:Creature\nPT:2/2\n\
+    // A restricted ValidCard$ counts the spells that match it.
+    let second_creature = read(
+        "Name:CreatureFlurry\nManaCost:2 W\nTypes:Creature\nPT:2/2\n\
          T:Mode$ SpellCast | ValidCard$ Creature | ValidActivatingPlayer$ You | ActivatorThisTurnCast$ EQ2 | TriggerZones$ Battlefield | Execute$ TrigDraw\n\
-         SVar:TrigDraw:DB$ Draw | NumCards$ 1"
-    ));
+         SVar:TrigDraw:DB$ Draw | NumCards$ 1",
+    );
+    assert!(
+        format!("{second_creature:?}").contains("Filter::NthMatchingSpellThisTurn(2, "),
+        "{second_creature:?}"
+    );
 
     // 3) OneOrMoreDealCombatDamageToPlayer, DealsCombatDamageToPlayerOrPlaneswalker,
     //    TargetedByOpponent with You + permanents, CounterAddedOnce.
@@ -1073,13 +1077,19 @@ fn wave3_must_block_exile_until_and_trigger_prices() {
         "{}",
         sac_trig.abilities[0]
     );
-    // Trailing mana after `Sac<1/CARDNAME/...>` must NOT be silently dropped.
-    assert!(refused(
-        "Name:BadSacTrig\nManaCost:1 B\nTypes:Creature\nPT:1/1\n\
+    // Trailing mana after `Sac<1/CARDNAME/...>` is part of the price.
+    let sac_and_mana = read(
+        "Name:SacManaTrig\nManaCost:1 B\nTypes:Creature\nPT:1/1\n\
          T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Battlefield \
          | OptionalDecider$ You | Execute$ TrigSac\n\
-         SVar:TrigSac:AB$ Draw | Cost$ Sac<1/CARDNAME/this creature> 2 | NumCards$ 2"
-    ));
+         SVar:TrigSac:AB$ Draw | Cost$ Sac<1/CARDNAME/this creature> 2 | NumCards$ 2",
+    );
+    assert!(
+        sac_and_mana.abilities[0]
+            .contains("cost: cost!(\"{2}\"), paid: &[Effect::SacrificeSelf, Effect::draw(2)]"),
+        "{}",
+        sac_and_mana.abilities[0]
+    );
 
     // Switched `UnlessCost$` with `PayLife` and `UnlessResolveSubs$ WhenPaid`.
     let life_unless = read(
@@ -1621,7 +1631,9 @@ fn wave6_copy_permanent_become_copy_and_copy_spell_ability() {
         "{a}"
     );
     assert!(
-        a.contains("tapped: true, attacking: true, haste_until_eot: true"),
+        a.contains("CopyMod::AddKeyword(KeywordSet::HASTE)")
+            && a.contains("tapped: true, attacking: true, haste_until_eot: false")
+            && a.contains("keywords: KeywordSet::HASTE, duration: Duration::Indefinitely"),
         "{a}"
     );
     assert!(
@@ -1964,10 +1976,14 @@ fn wave7_amass_and_prepare_rules() {
          A:AB$ AlterAttribute | Cost$ 2 | Defined$ Self | Attributes$ Saddled",
     );
     assert!(saddle_self.abilities[0].contains("Effect::BecomeSaddled"));
-    assert!(refused(
+    let unprepare = read(
         "Name:Unprepare\nTypes:Creature\nPT:2/2\n\
-         A:AB$ AlterAttribute | Cost$ 1 | Attributes$ Prepared | Activate$ False"
-    ));
+         A:AB$ AlterAttribute | Cost$ 1 | Attributes$ Prepared | Activate$ False",
+    );
+    assert!(
+        unprepare.abilities[0]
+            .contains("Effect::BecomeUnprepared { target: TargetSpec::ThisObject }")
+    );
     let suspector = read(
         "Name:Suspector\nTypes:Creature\nPT:2/2\n\
          A:AB$ AlterAttribute | Cost$ 1 | ValidTgts$ Creature | Attributes$ Suspected",
@@ -2871,10 +2887,18 @@ fn wave8b_change_zone_and_phase_check_svar_sweeps() {
         phase_svar.abilities[0]
     );
 
-    assert!(refused(
+    // An Aura that pays for the ability still names the creature it was on.
+    let paid = read(
         "Name:SacAuraExile\nManaCost:1 W\nTypes:Enchantment Aura\nK:Enchant:Creature\n\
-         A:AB$ ChangeZone | Cost$ 2 W Sac<1/CARDNAME> | Defined$ Enchanted | Origin$ Battlefield | Destination$ Exile"
-    ));
+         A:AB$ ChangeZone | Cost$ 2 W Sac<1/CARDNAME> | Defined$ Enchanted | Origin$ Battlefield | Destination$ Exile",
+    );
+    assert!(
+        paid.abilities
+            .iter()
+            .any(|a| a.contains("Effect::ExileAll { filter: &Filter::AttachedToBySource")),
+        "{:?}",
+        paid.abilities
+    );
     assert!(refused(
         "Name:BotTutor\nManaCost:G\nTypes:Instant\n\
          A:SP$ ChangeZone | Origin$ Library | Destination$ Library | LibraryPosition$ -1 | ChangeType$ Creature"
@@ -2938,12 +2962,17 @@ fn wave9b_exile_top_with_permission_windows_mana_and_variable_count() {
          SVar:Eff:DB$ Effect | RememberObjects$ Remembered | StaticAbilities$ ST | Duration$ Permanent\n\
          SVar:ST:Mode$ Continuous | MayPlay$ True | Affected$ Card.IsRemembered | AffectedZone$ Exile | Description$ You may play that card for as long as you control CARDNAME."
     ));
-    assert!(refused(
+    let end_step = read(
         "Name:NextEndStep\nManaCost:1 R\nTypes:Sorcery\n\
          A:SP$ Dig | Defined$ You | DigNum$ 1 | ChangeNum$ All | DestinationZone$ Exile | RememberChanged$ True | SubAbility$ Eff\n\
          SVar:Eff:DB$ Effect | RememberObjects$ Remembered | StaticAbilities$ ST | Duration$ UntilYourNextEndStep\n\
-         SVar:ST:Mode$ Continuous | MayPlay$ True | Affected$ Card.IsRemembered | AffectedZone$ Exile"
-    ));
+         SVar:ST:Mode$ Continuous | MayPlay$ True | Affected$ Card.IsRemembered | AffectedZone$ Exile",
+    );
+    assert!(
+        end_step.abilities[0].contains("PlayWindow::UntilYourNextEndStep"),
+        "{}",
+        end_step.abilities[0]
+    );
     assert!(refused(
         "Name:FaceDownExile\nManaCost:1 R\nTypes:Sorcery\n\
          A:SP$ Dig | Defined$ You | DigNum$ 1 | ChangeNum$ All | DestinationZone$ Exile | ExileFaceDown$ True | RememberChanged$ True | SubAbility$ Eff\n\
@@ -3525,19 +3554,25 @@ fn wave10b_pump_kwchoice_prevent_valid_and_self_lki_counters() {
         self_lki_counters.abilities[0]
     );
 
-    // Non-self TriggeredCard$CardCounters.P1P1 or CardCounters.ALL must stay refused.
+    // Another card's counters must stay refused; every counter of this card as
+    // it last was is `TotalCountersOnSource`.
     assert!(refused(
         "Name:OtherTracker\nManaCost:3 B\nTypes:Enchantment\n\
          T:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Creature.YouCtrl | TriggerZones$ Battlefield | Execute$ DrawN\n\
          SVar:DrawN:DB$ Draw | Defined$ You | NumCards$ X\n\
          SVar:X:TriggeredCard$CardCounters.P1P1"
     ));
-    assert!(refused(
+    let every_kind = read(
         "Name:AllCounterTracker\nManaCost:3 B\nTypes:Creature\nPT:2/2\n\
          T:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Card.Self | Execute$ DrawN\n\
          SVar:DrawN:DB$ Draw | Defined$ You | NumCards$ X\n\
-         SVar:X:TriggeredCard$CardCounters.ALL"
-    ));
+         SVar:X:TriggeredCard$CardCounters.ALL",
+    );
+    assert!(
+        every_kind.abilities[0].contains("Amount::TotalCountersOnSource"),
+        "{}",
+        every_kind.abilities[0]
+    );
 }
 
 #[test]
@@ -3775,7 +3810,7 @@ fn wave11b_manifest_turn_face_up_spell_locks_and_hooks() {
          Oracle:{T}: Copy target spell. Choose new targets for the copy."
     ));
 
-    // Dune Mover shape: ETB search saying "you may search your library" without Optional$ True sets optional: true.
+    // Dune Mover shape: ETB search saying "you may search your library" without Optional$ True is asked before the search.
     let dune = read(
         "Name:SandWalker\nManaCost:2\nTypes:Artifact Creature Golem\nPT:2/1\n\
          T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ Find | TriggerDescription$ When CARDNAME enters, you may search your library for a basic land card, reveal it, then shuffle and put that card on top.\n\
@@ -3783,7 +3818,7 @@ fn wave11b_manifest_turn_face_up_spell_locks_and_hooks() {
          Oracle:When SandWalker enters, you may search your library for a basic land card, reveal it, then shuffle and put that card on top.",
     );
     assert!(
-        dune.abilities[0].contains("optional: true"),
+        dune.abilities[0].contains("Effect::MayDo { effects: &[Effect::SearchLibrary {"),
         "{}",
         dune.abilities[0]
     );
@@ -4363,14 +4398,28 @@ fn wave13c_fix_374_permanent_spell_cast_and_token_copy_guard() {
         echo_mage.abilities[0]
     );
 
-    // #374 CR 111.10/111.13: CopySpellAbility must refuse cast triggers whose
-    // Oracle creates a token copy directly on the battlefield.
-    assert!(refused(
-        "Name:TokenCastDouble\nManaCost:3 U\nTypes:Legendary Creature\nPT:2/2\n\
-         T:Mode$ SpellCast | ValidCard$ Card.Self | Execute$ TrigCopy\n\
-         SVar:TrigCopy:DB$ CopySpellAbility | Defined$ TriggeredSpellAbility | NonLegendary$ True\n\
-         Oracle:When you cast this spell, create a token that's a copy of it, except it isn't legendary."
+    // #374 CR 111.10/111.13: a cast trigger whose Oracle creates a token copy
+    // directly on the battlefield is no copy of a spell. Read is the printed
+    // exception; the same line without it says something no card prints.
+    let cast_double = |sentence: &str| {
+        format!(
+            "Name:TokenCastDouble\nManaCost:3 U\nTypes:Legendary Creature\nPT:2/2\n\
+             T:Mode$ SpellCast | ValidCard$ Card.Self | Execute$ TrigCopy\n\
+             SVar:TrigCopy:DB$ CopySpellAbility | Defined$ TriggeredSpellAbility | NonLegendary$ True\n\
+             Oracle:When you cast this spell, {sentence}."
+        )
+    };
+    let made = read(&cast_double(
+        "create a token that's a copy of it, except it isn't legendary",
     ));
+    assert!(
+        made.abilities[0].contains("Effect::CreateTokenCopy { target: TargetSpec::EventObject,")
+            && made.abilities[0].contains("CopyMod::RemoveSupertype(SupertypeSet::LEGENDARY)")
+            && !made.abilities[0].contains("CopySpellOrAbility"),
+        "{}",
+        made.abilities[0]
+    );
+    assert!(refused(&cast_double("create a token that's a copy of it")));
     // A real spell-copying card that also has another token-copying sentence stays allowed.
     let real_copy = read(
         "Name:DualMirror\nManaCost:2 U R\nTypes:Instant\n\
@@ -5308,10 +5357,16 @@ fn wave16c_incubate_exploited_warped_snow_and_supported_apis() {
         "{}",
         inc_cast.abilities[0]
     );
-    assert!(refused(
-        "Name:BadIncTimes\nManaCost:X W\nTypes:Sorcery\n\
-         A:SP$ Incubate | Amount$ 2 | Times$ X\nSVar:X:Count$xPaid"
-    ));
+    let inc_x = read(
+        "Name:CountedHatch\nManaCost:X W\nTypes:Sorcery\n\
+         A:SP$ Incubate | Amount$ 2 | Times$ X\nSVar:X:Count$xPaid",
+    );
+    assert!(
+        inc_x.abilities[0]
+            .contains("Effect::Repeat { times: Amount::X, effects: &[Effect::incubate(2)] }"),
+        "{}",
+        inc_x.abilities[0]
+    );
 
     // Exploited self trigger + filtered exploiter/exploited + TriggeredExploited$CardPower.
     let exp_self = read(
@@ -5446,7 +5501,8 @@ fn wave16c_multiply_counter_and_earthbend() {
         dbl_multi.abilities[0]
     );
 
-    // Earthbend: implicit YOUR_LAND target; refuses Num$ X and chained double-Earthbend.
+    // Earthbend: implicit YOUR_LAND target. A counted number and a second
+    // earthbend are in `tests/lane_effects.rs`.
     let eb = read(
         "Name:LandBender\nManaCost:1 G\nTypes:Creature\nPT:2/2\n\
          T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ E\n\
@@ -5458,11 +5514,6 @@ fn wave16c_multiply_counter_and_earthbend() {
         "{}",
         eb.abilities[0]
     );
-    assert!(refused(
-        "Name:DoubleEarthbendBad\nManaCost:3 G\nTypes:Sorcery\n\
-         A:SP$ Earthbend | Num$ 1 | SubAbility$ E2\n\
-         SVar:E2:DB$ Earthbend | Num$ 1"
-    ));
 }
 
 #[test]
@@ -5499,11 +5550,16 @@ fn wave16c_change_targets_and_sweeps() {
         "{}",
         swat.abilities[0]
     );
-    assert!(refused(
-        "Name:NonSingleMagnetBad\nManaCost:2 U\nTypes:Creature\nPT:1/4\n\
+    let one_of_many = read(
+        "Name:OneOfManyMagnet\nManaCost:2 U\nTypes:Creature\nPT:1/4\n\
          T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ C\n\
-         SVar:C:DB$ ChangeTargets | TargetType$ Spell,Activated,Triggered | ValidTgts$ Card,Emblem | DefinedMagnet$ Self | ChangeSingleTarget$ True"
-    ));
+         SVar:C:DB$ ChangeTargets | TargetType$ Spell,Activated,Triggered | ValidTgts$ Card,Emblem | DefinedMagnet$ Self | ChangeSingleTarget$ True",
+    );
+    assert!(
+        one_of_many.abilities[0].contains("Effect::ChangeOneTarget {"),
+        "{}",
+        one_of_many.abilities[0]
+    );
 
     // DealDamage sweep: DamageSource$ TriggeredTarget on DamageDoneOnce.
     let reflect_dmg = read(
@@ -5680,10 +5736,16 @@ fn wave17c_radiation_exchange_move_lose_skip_and_sweeps() {
         "{}",
         lose_skip.abilities[0]
     );
-    assert!(refused(
-        "Name:SkipUntapBad\nManaCost:2 U\nTypes:Sorcery\n\
-         A:SP$ SkipPhase | ValidTgts$ Opponent | Step$ Untap"
-    ));
+    let skip_untap = read(
+        "Name:SkipUntap\nManaCost:2 U\nTypes:Sorcery\n\
+         A:SP$ SkipPhase | ValidTgts$ Opponent | Step$ Untap",
+    );
+    assert!(
+        skip_untap.abilities[0].contains(
+            "Effect::SkipNext { player: PlayerRel::Chosen, part: SkippedPart::UntapStep }"
+        ),
+        "{skip_untap:?}"
+    );
     let dyn_scry = read(
         "Name:SnowScry\nManaCost:3 U U\nTypes:Instant\n\
          A:SP$ Scry | ScryNum$ X | SubAbility$ D\n\
@@ -5721,6 +5783,13 @@ fn exchange_control_two_distinct_targets() {
     assert!(unique.abilities[0].contains("TargetConstraint::DistinctFromPriorTargetGroups"));
     let controlled = read(&creature.replace("Creature", "Creature.YouCtrl"));
     assert!(controlled.abilities[0].contains("Filter::YOUR_CREATURE"));
+    // "You may exchange" is asked as the exchange resolves.
+    let optional = read(&format!("{creature} | Optional$ True"));
+    assert!(
+        optional.abilities[0].contains("Effect::MayDo { effects: &[Effect::ExchangeControl] }"),
+        "{}",
+        optional.abilities[0]
+    );
 
     for modifier in [
         " | Defined$ Self",
@@ -5729,7 +5798,7 @@ fn exchange_control_two_distinct_targets() {
         " | TargetsWithDifferentControllers$ True",
         " | TargetingPlayer$ Opponent",
         " | TargetsWithDefinedController$ Opponent",
-        " | Optional$ True",
+        " | TargetsWithoutSameCreatureType$ True",
         " | SubAbility$ Follow",
         " | RememberExchanged$ True",
     ] {
@@ -6373,7 +6442,7 @@ fn wave18c_permanent_keywords_cipher_and_opening_hand() {
     );
     assert!(refused(
         "Name:BadFirebendExp\nManaCost:2 R\nTypes:Creature\nPT:2/2\nK:Firebending:X:prose\n\
-         SVar:X:Count$YourCountersExperience"
+         SVar:X:Count$YourCountersTICKET"
     ));
 
     // MayEffectFromOpeningHand: Leyline, Gemstone Caverns, Reveal at first upkeep + honest refusals.
@@ -7445,8 +7514,6 @@ fn wave21c_monarch_initiative_dungeon_etb_and_refusals() {
     );
 
     for bad in [
-        "Name:BadMostLife\nManaCost:2 B\nTypes:Creature\nPT:2/2\n\
-         T:Mode$ Attacks | ValidCard$ Card.Self | CheckDefinedPlayer$ You.withMostLife | TriggerZones$ Battlefield | Execute$ D\nSVar:D:DB$ Draw | NumCards$ 1",
         "Name:BadMostCreatures\nManaCost:2 G\nTypes:Creature\nPT:2/2\n\
          T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | CheckDefinedPlayer$ Player.withMostTypeCreatureOnly | TriggerZones$ Battlefield | Execute$ D\nSVar:D:DB$ Draw | NumCards$ 1",
         "Name:BadNoResolvingCheckFalse\nManaCost:2 W\nTypes:Creature\nPT:2/2\n\
@@ -7747,8 +7814,7 @@ fn wave23c_attached_target_self_dies_and_refusals() {
 
     // Refusals: `FirstCardInDrawStep$ True`, `Number$` + `FirstCardInDrawStep$`,
     // `Phase$ Main1,Main2` / `Untap`, non-Barren-Glory `PresentPlayer$ You`, lone filtered `Blocks`,
-    // non-self `ChangesZone.TriggerController`, `CounterAddedOnce` non-battlefield `inZone`,
-    // and `DamageDoneOnce` combat naming `ValidTarget$ Opponent`.
+    // non-self `ChangesZone.TriggerController` and `CounterAddedOnce` non-battlefield `inZone`.
     for bad in [
         "Name:BadFirstDrawTrue\nManaCost:2 U\nTypes:Enchantment\n\
          T:Mode$ Drawn | ValidCard$ Card.YouOwn | FirstCardInDrawStep$ True | TriggerZones$ Battlefield | Execute$ D\n\
@@ -7773,9 +7839,6 @@ fn wave23c_attached_target_self_dies_and_refusals() {
          SVar:D:DB$ Draw | NumCards$ 1",
         "Name:BadCounterZone\nManaCost:1 G\nTypes:Creature\nPT:1/1\n\
          T:Mode$ CounterAddedOnce | ValidCard$ Card.YouOwn+inZoneGraveyard | CounterType$ P1P1 | FirstTime$ True | TriggerZones$ Battlefield | Execute$ D\n\
-         SVar:D:DB$ Draw | NumCards$ 1",
-        "Name:BadCombatOppOnce\nManaCost:2 R\nTypes:Creature\nPT:2/2\n\
-         T:Mode$ DamageDoneOnce | CombatDamage$ True | ValidSource$ Goblin.YouCtrl | ValidTarget$ Opponent | TriggerZones$ Battlefield | Execute$ D\n\
          SVar:D:DB$ Draw | NumCards$ 1",
     ] {
         assert!(refused(bad), "must refuse:\n{bad}");
@@ -8080,7 +8143,7 @@ fn cg_player_static_zones_and_repeat_targeted_tokens() {
          T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigDestroy\n\
          SVar:TrigDestroy:DB$ Destroy | TargetMin$ 0 | TargetMax$ 3 | ValidTgts$ Permanent.nonCreature | SubAbility$ MakeTokens\n\
          SVar:MakeTokens:DB$ RepeatEach | RepeatSubAbility$ DBToken | DefinedCards$ Targeted | ChangeZoneTable$ True\n\
-         SVar:DBToken:DB$ Token | ConditionDefined$ Remembered | ConditionPresent$ Card.inRealZoneGraveyard | TokenScript$ walker | TokenOwner$ RememberedController"
+         SVar:DBToken:DB$ Token | ConditionDefined$ Remembered | ConditionPresent$ Card.inRealZoneExile | TokenScript$ walker | TokenOwner$ RememberedController"
     ));
 }
 
@@ -8337,6 +8400,22 @@ fn cg_damage_life_triggers_life_and_refusal_guards() {
         batwing.abilities[0]
     );
 
+    // Damage to an opponent and to their creatures stands as two parts of one
+    // sentence; the engine deals them as one event (`damage_together`).
+    let pair = read(
+        "Name:SimoonPlayerPairLike\nManaCost:R G\nTypes:Instant\n\
+         A:SP$ DamageAll | NumDmg$ 1 | ValidTgts$ Opponent | ValidPlayers$ Targeted | ValidCards$ Creature",
+    );
+    assert!(
+        pair.abilities[0].contains(
+            "&[Effect::DealDamage { amount: Amount::Fixed(1), \
+             target: TargetSpec::Player(PlayerRel::Chosen) }, \
+             Effect::DealDamageEach { amount: Amount::Fixed(1), filter: &EACH1 }]"
+        ),
+        "{}",
+        pair.abilities[0]
+    );
+
     // 6. Honest refusal boundaries (zero unsafe approximations).
     for bad in [
         // Spell-cost grave exile does NOT populate sacrificed_lki.power.
@@ -8351,9 +8430,6 @@ fn cg_damage_life_triggers_life_and_refusal_guards() {
          T:Mode$ DamageDealtOnce | ValidSource$ Sliver.inZoneBattlefield | Execute$ TrigGain | TriggerZones$ Battlefield\n\
          SVar:TrigGain:DB$ GainLife | Defined$ TriggeredSourceController | LifeAmount$ X\n\
          SVar:X:TriggerCount$DamageAmount",
-        // DamageAll targeting Opponent with ValidPlayers$ Targeted cannot fuse simultaneous player + creature damage.
-        "Name:SimoonPlayerPairLike\nManaCost:R G\nTypes:Instant\n\
-         A:SP$ DamageAll | NumDmg$ 1 | ValidTgts$ Opponent | ValidPlayers$ Targeted | ValidCards$ Creature",
         // Random damage remains refused.
         "Name:AshuzaLike\nManaCost:2 R\nTypes:Sorcery\n\
          A:SP$ RepeatEach | RepeatCards$ Creature | Zone$ Battlefield | RepeatSubAbility$ D\n\
@@ -8455,9 +8531,9 @@ fn legerdemain_exchange_shared_type_second_target() {
 }
 
 #[test]
-fn twisted_fates_and_contagion_engine_put_counter_all_stay_refused() {
-    // `Effect::AddCounterFilter` resolves via `matches_with_context`, where
-    // `Filter::ControlledBy(PlayerRel::Chosen)` evaluates to `false`.
+fn counters_on_each_creature_a_targeted_player_controls_name_that_player() {
+    // `Effect::AddCounterFilter` binds `PlayerRel::Chosen` to the targeted
+    // player, so the sweep must say whose creatures it means.
     let twisted = "Name:Twisted Fates\nManaCost:2 W W B\nTypes:Sorcery\n\
          A:SP$ Destroy | ValidTgts$ Permanent.nonLand | SubAbility$ DBPutCounterAll\n\
          SVar:DBPutCounterAll:DB$ PutCounterAll | ValidTgts$ Player | ValidCards$ Creature | CounterType$ P1P1 | CounterNum$ 1";
@@ -8468,9 +8544,28 @@ fn twisted_fates_and_contagion_engine_put_counter_all_stay_refused() {
     let meadowboon = "Name:Meadowboon\nManaCost:2 W W\nTypes:Creature Elemental\nPT:3/3\nK:Evoke:3 W\n\
          T:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Any | ValidCard$ Card.Self | Execute$ TrigPutCounterAll\n\
          SVar:TrigPutCounterAll:DB$ PutCounterAll | ValidTgts$ Player | TgtPrompt$ Select a player | ValidCards$ Creature | CounterType$ P1P1 | CounterNum$ 1";
-    assert!(refused(twisted));
-    assert!(refused(contagion));
-    assert!(refused(meadowboon));
+    for script in [twisted, contagion, meadowboon] {
+        let body = read(script);
+        assert!(
+            body.statics
+                .contains("Filter::ControlledBy(PlayerRel::Chosen)"),
+            "{}",
+            body.statics
+        );
+        assert!(
+            body.abilities
+                .iter()
+                .any(|a| a.contains("Effect::AddCounterFilter")
+                    && a.contains("TargetSpec::AnyPlayer")),
+            "{:?}",
+            body.abilities
+        );
+        // A second controller beside the targeted one is another sentence.
+        assert!(refused(&script.replace(
+            "ValidCards$ Creature |",
+            "ValidCards$ Creature.YouCtrl |"
+        )));
+    }
 }
 
 #[test]
@@ -8630,11 +8725,16 @@ fn present_zone_exile_graveyard_daytime_and_linked_exile_may_play_unlocks() {
 
 #[test]
 fn exile_present_and_linked_exile_soundness_refusal_guards() {
-    // 2HG soundness: OppOwn in PresentZone$ Exile stays refused.
-    assert!(refused(
-        "Name:Warden of the Beyond\nManaCost:2 W\nTypes:Creature Human Wizard\nPT:2/2\n\
-         S:Mode$ Continuous | AffectedDefined$ Self | AddPower$ 2 | AddToughness$ 2 | IsPresent$ Card.OppOwn | PresentZone$ Exile"
-    ));
+    // 2HG soundness: OppOwn in PresentZone$ Exile is a card an opponent owns,
+    // never one a teammate does; two such cards may be two opponents' ones.
+    let warden = "Name:Warden of the Beyond\nManaCost:2 W\nTypes:Creature Human Wizard\nPT:2/2\n\
+         S:Mode$ Continuous | AffectedDefined$ Self | AddPower$ 2 | AddToughness$ 2 | IsPresent$ Card.OppOwn | PresentZone$ Exile";
+    assert!(
+        read(warden)
+            .statics
+            .contains("Filter::OwnedBy(PlayerRel::EachOpponent)")
+    );
+    assert!(refused(&format!("{warden} | PresentCompare$ GE2")));
 
     // Linked-exile MayPlay beside an unlinked Dig -> ExileTop producer stays refused (Rona).
     assert!(refused(
@@ -8645,12 +8745,9 @@ fn exile_present_and_linked_exile_soundness_refusal_guards() {
          A:AB$ Dig | Cost$ 4 T | Defined$ You | DigNum$ 1 | ChangeNum$ All | DestinationZone$ Exile"
     ));
 
-    // Suspended self-present, Redemptor ExiledWithSource$CardPower, Intrepid CastSa Spell.MayPlaySource,
+    // Redemptor ExiledWithSource$CardPower, Intrepid CastSa Spell.MayPlaySource,
     // and Deathmist FaceDown GY return stay refused.
     for script in [
-        "Name:Curse of the Cabal\nManaCost:9 B\nTypes:Sorcery\nK:Suspend:2:2 B B\n\
-         T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ Player | Execute$ TrigCurse | TriggerZones$ Exile | IsPresent$ Card.suspended+Self | PresentZone$ Exile\n\
-         SVar:TrigCurse:DB$ Draw | Defined$ You | NumCards$ 1",
         "Name:Redemptor Dreadnought\nManaCost:5\nTypes:Artifact Creature\nPT:4/4\n\
          T:Mode$ Attacks | ValidCard$ Card.Self | Execute$ TrigPump | IsPresent$ Card.ExiledWithSource | PresentZone$ Exile\n\
          SVar:TrigPump:DB$ Pump | Defined$ Self | NumDef$ +Y | NumAtt$ +Y\n\

@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 pub(super) const LANDS: Bounds = Bounds {
     colors: 1400,
     routes: 950,
-    promises: 700..=1101,
+    promises: 700..=1103,
     opponents_lands: 1..=3,
     creature_promises: 1..=5,
     fully_read: 700,

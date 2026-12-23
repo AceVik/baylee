@@ -1439,7 +1439,11 @@ fn dies_self_damage_amount(obj: &PublicObject) -> i32 {
             trigger:
                 Trigger::Dies(Filter::This)
                 | Trigger::DiesOrExiled(Filter::This)
-                | Trigger::LeavesBattlefield(Filter::This),
+                | Trigger::LeavesBattlefield(Filter::This)
+                | Trigger::PutIntoGraveyard {
+                    origin: None,
+                    filter: Filter::This,
+                },
             effects,
             ..
         } = ab
@@ -1479,13 +1483,20 @@ fn is_protected_engine_or_catastrophic_ltb(view: &PlayerView, obj: &PublicObject
             trigger:
                 Trigger::LeavesBattlefield(Filter::This)
                 | Trigger::Dies(Filter::This)
-                | Trigger::DiesOrExiled(Filter::This),
+                | Trigger::DiesOrExiled(Filter::This)
+                | Trigger::PutIntoGraveyard {
+                    origin: None,
+                    filter: Filter::This,
+                },
             effects,
             ..
         } => effects.iter().any(|e| {
             matches!(
                 e,
-                Effect::ExileAll { .. } | Effect::DestroyAll { .. } | Effect::SacrificeAll { .. }
+                Effect::ExileAll { .. }
+                    | Effect::PutAllInLibrary { .. }
+                    | Effect::DestroyAll { .. }
+                    | Effect::SacrificeAll { .. }
             )
         }),
         AbilityDef::Triggered {
@@ -2748,9 +2759,8 @@ fn effects_draw_cards_for_actor(effects: &[Effect]) -> bool {
         } => true,
         Effect::MayDo { effects: inner }
         | Effect::PlayerMayPayThen { effects: inner, .. }
-        | Effect::PlayerMayPayManaThen { effects: inner, .. } => {
-            effects_draw_cards_for_actor(inner)
-        }
+        | Effect::PlayerMayPayManaThen { effects: inner, .. }
+        | Effect::PayAnyNumberOfTimes { then: inner, .. } => effects_draw_cards_for_actor(inner),
         _ => false,
     })
 }
@@ -2821,6 +2831,7 @@ fn should_pay_tax(
                 e,
                 Effect::PlayerMayPayThen { .. }
                     | Effect::PlayerMayPayManaThen { .. }
+                    | Effect::PayAnyNumberOfTimes { .. }
                     | Effect::PlayerMayPayThenElse { .. }
                     | Effect::PlayerMayPayManaEachThenElse { .. }
             )
@@ -2915,6 +2926,7 @@ fn is_discard_choose_cards(
                     | Effect::DiscardCount { .. }
                     | Effect::DiscardMatching { .. }
                     | Effect::Connive { .. }
+                    | Effect::ConniveObject { .. }
                     | Effect::Recruit { .. }
             )
         })
@@ -3166,7 +3178,12 @@ fn self_creature_death_payoff(obj: &PublicObject) -> i32 {
     if let Some(abs) = super::tactics::abilities_of_battlefield_object(obj) {
         for ab in abs {
             if let AbilityDef::Triggered {
-                trigger: Trigger::Dies(Filter::This),
+                trigger:
+                    Trigger::Dies(Filter::This)
+                    | Trigger::PutIntoGraveyard {
+                        origin: None,
+                        filter: Filter::This,
+                    },
                 effects,
                 ..
             } = ab
@@ -3194,7 +3211,12 @@ fn friendly_creature_death_payoff(
         };
         for ab in abs {
             if let AbilityDef::Triggered {
-                trigger: Trigger::Dies(filter),
+                trigger:
+                    Trigger::Dies(filter)
+                    | Trigger::PutIntoGraveyard {
+                        origin: None,
+                        filter,
+                    },
                 effects,
                 ..
             } = ab
@@ -3236,9 +3258,15 @@ fn sacrifice_card_tier(
             | AbilityDef::ActivatedConditional {
                 cost, mana_ability, ..
             } => !*mana_ability && !cost.parts.contains(&CostPart::SacrificeSelf),
-            AbilityDef::Triggered { trigger, .. } => {
-                !matches!(*trigger, Trigger::ETB | Trigger::Dies(Filter::This))
-            }
+            AbilityDef::Triggered { trigger, .. } => !matches!(
+                *trigger,
+                Trigger::ETB
+                    | Trigger::Dies(Filter::This)
+                    | Trigger::PutIntoGraveyard {
+                        filter: Filter::This,
+                        ..
+                    }
+            ),
             _ => false,
         });
         if is_engine {
@@ -3260,7 +3288,11 @@ pub(super) fn is_urgent_enchantment(obj: &PublicObject) -> bool {
     };
     abs.iter().any(|ab| match ab {
         AbilityDef::Triggered {
-            trigger: Trigger::SpellCast(_) | Trigger::StepBegin { .. } | Trigger::Dies(_),
+            trigger:
+                Trigger::SpellCast(_)
+                | Trigger::StepBegin { .. }
+                | Trigger::Dies(_)
+                | Trigger::PutIntoGraveyard { .. },
             effects,
             ..
         } => !effects
@@ -3426,7 +3458,10 @@ pub(super) fn active_source_fixed_damage(
             for ab in abs {
                 if let AbilityDef::Triggered {
                     trigger:
-                        Trigger::Dies(_) | Trigger::DiesOrExiled(_) | Trigger::LeavesBattlefield(_),
+                        Trigger::Dies(_)
+                        | Trigger::DiesOrExiled(_)
+                        | Trigger::LeavesBattlefield(_)
+                        | Trigger::PutIntoGraveyard { .. },
                     effects,
                     targets: Some(_),
                     ..

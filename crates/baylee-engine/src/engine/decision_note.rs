@@ -74,9 +74,10 @@ pub struct DecisionNote {
     /// The question is the second instance of the word "target".
     #[serde(default, skip_serializing_if = "baylee_core::wire::left_out")]
     pub second_instance: bool,
-    /// What the first instance chose, while the second is asked: at most
-    /// [`DecisionNote::MAX_FIRST_TARGETS`], and a note that names more does
-    /// not read.
+    /// What the first instance chose, while the second is asked, or what is
+    /// named already of a first one that is asked for one target at a time:
+    /// at most [`DecisionNote::MAX_FIRST_TARGETS`], and a note that names
+    /// more does not read.
     #[serde(
         default,
         skip_serializing_if = "baylee_core::wire::left_out",
@@ -155,6 +156,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             let size = std::mem::size_of::<baylee_cards_dsl::Effect>();
             (size > 0 && !res.effects.is_empty() && (list.contains(&at) || at == list.end))
                 .then(|| (at.addr() - list.start.addr()) / size)
+                // Counted as the printed list counts them: the reader has
+                // that list, not this game's rules revision.
+                // Of several modes, from where the one that asks began.
+                .map(|run| {
+                    let run = &res.effects[res.subject.mode_began().min(run)..run];
+                    run.iter().map(crate::resolve::printed_width).sum::<usize>()
+                })
                 .and_then(|done| u32::try_from(done).ok())
         });
         let copy_mods = context

@@ -1,9 +1,10 @@
 //! Renderer-independent target choices and bounded batch confirmation.
 use crate::Interaction;
 use baylee_core::ids::{ObjectId, PlayerId};
-use baylee_engine::choice::{Pending, PlayerAction};
+use baylee_engine::choice::{Pending, PlayerAction, TargetPrompt};
 use baylee_view::PlayerView;
 
+mod asking;
 pub mod preview;
 
 /// The two distinct namespaces legal targeting may name.
@@ -13,6 +14,24 @@ pub enum Target {
     Object(ObjectId),
     /// A seat (including self and teammates when legal).
     Player(PlayerId),
+}
+
+impl From<crate::interaction::Pick> for Target {
+    fn from(pick: crate::interaction::Pick) -> Self {
+        match pick {
+            crate::interaction::Pick::Object(id) => Self::Object(id),
+            crate::interaction::Pick::Seat(player) => Self::Player(player),
+        }
+    }
+}
+
+impl From<Target> for crate::interaction::Pick {
+    fn from(target: Target) -> Self {
+        match target {
+            Target::Object(id) => Self::Object(id),
+            Target::Player(player) => Self::Seat(player),
+        }
+    }
 }
 
 /// All legal options, without a client-side opponent filter.
@@ -33,13 +52,60 @@ pub fn options(pending: &Pending) -> Vec<Target> {
     }
 }
 
+/// The player a target question is about where its card asks once for each
+/// player or opponent ("for each opponent, up to one target creature that
+/// player controls", CR 601.2c). The same question comes again for the next
+/// one, and only the options tell them apart: they are this player's things.
+/// `None` for every other question.
+#[must_use]
+pub fn asked_for(view: &PlayerView, pending: &Pending) -> Option<PlayerId> {
+    let Pending::ChooseTargets {
+        options,
+        player_options,
+        max: 1,
+        reason: TargetPrompt::Targets,
+        ..
+    } = pending
+    else {
+        return None;
+    };
+    if !player_options.is_empty() || !asking::asks_player_by_player(view.targeting.as_ref()?) {
+        return None;
+    }
+    let whose = |id: ObjectId| {
+        let buried = view
+            .graveyards
+            .iter()
+            .position(|cards| cards.iter().any(|card| card.id == id));
+        match buried {
+            Some(seat) => u8::try_from(seat).ok().map(PlayerId::new),
+            None => view.object(id).map(|object| object.controller),
+        }
+    };
+    let (first, rest) = options.split_first()?;
+    let player = whose(*first)?;
+    rest.iter()
+        .all(|&id| whose(id) == Some(player))
+        .then_some(player)
+}
+
 /// Two-stage confirmation: a selection must already be valid. A batch is
 /// explicitly confirmed each time and never persisted as a preference.
+///
+/// It is one target for all of them, so a run whose triggers were aimed one
+/// by one is a batch only where the player named the same target for each.
 #[must_use]
 pub fn batch_answer(interaction: &Interaction, view: &PlayerView) -> Option<PlayerAction> {
     let count = view.targeting.as_ref()?.batch_count;
     if count < 2 {
         return None;
+    }
+    if interaction.series().is_some() {
+        let picks = interaction.picks();
+        let batch = picks.get(..usize::try_from(count).ok()?)?;
+        if batch.iter().any(|pick| *pick != batch[0]) {
+            return None;
+        }
     }
     let (objects, players) = match interaction.confirm()? {
         PlayerAction::ChooseTargets { objects, players } => (objects, players),
@@ -151,6 +217,117 @@ mod tests {
         }
     }
 
+    /// Mass Mutiny's question about seat 2 carries seat 2's creatures only,
+    /// and says so; the same options under a spell that asks once say no
+    /// player, and so does a question over several players' creatures.
+    #[test]
+    fn a_question_that_comes_once_for_each_opponent_names_this_one() {
+        use crate::{Turn, i18n::Lang};
+        use baylee_core::generated::index;
+        let me = PlayerId::new(0);
+        let asked = |card, options: &[u32], in_grave: bool| {
+            let mut view = ViewBuilder::new(3)
+                .with_battlefield(1, vec![token(10, 1, "Bear", 2, 2)])
+                .build();
+            let theirs = vec![token(11, 2, "Bear", 2, 2), token(12, 2, "Cat", 2, 2)];
+            if in_grave {
+                view.graveyards[2].extend(theirs);
+            } else {
+                view.battlefield.extend(theirs);
+            }
+            let mut source = token(20, 0, "source", 0, 0);
+            source.rules = Some(baylee_view::RulesFace { card, face: 0 });
+            view.targeting = Some(baylee_view::TargetingContext {
+                source,
+                text: None,
+                whole_spell: true,
+                second: false,
+                batch_count: 1,
+                side: None,
+            });
+            let pending = Pending::ChooseTargets {
+                player: me,
+                options: options.iter().map(|&n| ObjectId::new(n, 0)).collect(),
+                player_options: vec![],
+                min: 0,
+                max: 1,
+                reason: TargetPrompt::Targets,
+            };
+            let whose = asked_for(&view, &pending);
+            let line = Interaction::new(pending, me).prompt_in(&view).headline(
+                Lang::En,
+                Turn::Mine,
+                None,
+                false,
+            );
+            (whose, line)
+        };
+        let (nobody, plain) = asked(index::GIANT_GROWTH, &[11, 12], false);
+        assert_eq!(nobody, None);
+        let mut lines = std::collections::BTreeSet::new();
+        for (player, options) in [(1, &[10][..]), (2, &[11, 12][..])] {
+            let (whose, line) = asked(index::MASS_MUTINY, options, false);
+            assert_eq!(whose, Some(PlayerId::new(player)));
+            assert!(
+                line.starts_with(&format!("{plain} (only ")) && line.ends_with("'s)"),
+                "{line}"
+            );
+            lines.insert(line);
+        }
+        assert_eq!(lines.len(), 2, "each opponent is named: {lines:?}");
+        assert_eq!(asked(index::MASS_MUTINY, &[10, 11], false).0, None);
+        // Whose graveyard it is tells the player there.
+        assert_eq!(
+            asked(index::MASS_MUTINY, &[11, 12], true).0,
+            Some(PlayerId::new(2))
+        );
+    }
+
+    /// Venser, Visionary Traveler's -2 asks once for each opponent and the
+    /// +1 above it once in all, about what its controller controls. The line
+    /// the question came from tells the two apart, and where no line is
+    /// known it says no player.
+    #[test]
+    fn a_question_of_another_ability_of_the_card_names_nobody() {
+        use baylee_cards::lines;
+        use baylee_core::generated::index;
+        let card = index::VENSER_VISIONARY_TRAVELER;
+        let asked = |ability: Option<u32>, controller: u8| {
+            let mut view = ViewBuilder::new(3)
+                .with_battlefield(controller, vec![token(10, controller, "Bear", 2, 2)])
+                .build();
+            let mut source = token(20, 0, "source", 0, 0);
+            source.rules = Some(baylee_view::RulesFace { card, face: 0 });
+            let line = ability.map(|index| {
+                lines::ability_line(card, 0, index).expect("the ability's line is known")
+            });
+            view.targeting = Some(baylee_view::TargetingContext {
+                source,
+                text: line.map(|line| baylee_view::StackText {
+                    face: 0,
+                    line: line.line,
+                    of: line.of,
+                }),
+                whole_spell: false,
+                second: false,
+                batch_count: 1,
+                side: None,
+            });
+            let pending = Pending::ChooseTargets {
+                player: PlayerId::new(0),
+                options: vec![ObjectId::new(10, 0)],
+                player_options: vec![],
+                min: 0,
+                max: 1,
+                reason: TargetPrompt::Targets,
+            };
+            asked_for(&view, &pending)
+        };
+        assert_eq!(asked(Some(1), 0), None, "+1");
+        assert_eq!(asked(Some(2), 1), Some(PlayerId::new(1)), "-2");
+        assert_eq!(asked(None, 1), None, "which of the two is not known");
+    }
+
     #[test]
     fn batch_needs_valid_selection_and_explicit_current_series() {
         let mut view = ViewBuilder::new(6).build();
@@ -176,5 +353,43 @@ mod tests {
         assert!(batch_answer(&i, &view).is_none());
         view.targeting = None;
         assert!(batch_answer(&i, &view).is_none());
+    }
+
+    /// Triggers aimed one by one are not one target for all.
+    #[test]
+    fn a_run_with_different_targets_is_no_batch() {
+        let (one, two) = (PlayerId::new(1), PlayerId::new(2));
+        let mut view = crate::test_support::ViewBuilder::new(3).build();
+        view.targeting = Some(baylee_view::TargetingContext {
+            source: crate::test_support::token(2, 0, "source", 2, 2),
+            whole_spell: false,
+            text: None,
+            second: false,
+            batch_count: 2,
+            side: None,
+        });
+        let batch = |seats: &[PlayerId]| {
+            let mut i = Interaction::new(
+                Pending::ChooseTargets {
+                    player: PlayerId::new(0),
+                    options: vec![],
+                    player_options: vec![one, two],
+                    min: 0,
+                    max: 1,
+                    reason: baylee_engine::choice::TargetPrompt::Targets,
+                },
+                PlayerId::new(0),
+            );
+            assert!(i.open_series(crate::interaction::Series {
+                waiting: 3,
+                repeat: true
+            }));
+            for seat in seats {
+                i.toggle_player(*seat);
+            }
+            batch_answer(&i, &view).is_some()
+        };
+        assert!(!batch(&[one]) && !batch(&[one, two]) && !batch(&[two, one, one]));
+        assert!(batch(&[one, one]) && batch(&[one, one, two]));
     }
 }

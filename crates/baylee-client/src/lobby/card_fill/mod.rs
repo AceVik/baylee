@@ -17,7 +17,7 @@ use baylee_client_core::cachefill::{
 };
 use baylee_client_core::settings_map::Row;
 
-#[cfg(any(test, all(feature = "dev-control", not(target_arch = "wasm32"))))]
+#[cfg(any(test, feature = "dev-control"))]
 pub(crate) mod fixture;
 
 /// How often the fill's numbers are read.
@@ -90,8 +90,7 @@ impl FillPress {
                 view.fill.armed = false;
             }
             Self::Show => {
-                state.settings = SettingsPane::Open;
-                crate::settingsui::show(
+                super::table_settings::open_at(
                     state,
                     baylee_client_core::settings_map::of(Row::CardFill).section,
                 );
@@ -248,9 +247,7 @@ pub(super) fn read(
     time: Res<Time<bevy::time::Real>>,
     mut board: ResMut<FillBoard>,
     mut state: ResMut<LobbyState>,
-    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))] preview: Option<
-        Res<fixture::Preview>,
-    >,
+    #[cfg(feature = "dev-control")] preview: Option<Res<fixture::Preview>>,
 ) {
     let now = time.elapsed_secs_f64();
     if now < board.read_at {
@@ -258,13 +255,13 @@ pub(super) fn read(
     }
     board.bypass_change_detection().read_at = now + READ_EVERY;
     let second = time.elapsed().as_secs();
-    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+    #[cfg(feature = "dev-control")]
     let progress = preview
         .filter(|_| super::ranked::visual_fixture::fixture_session(&state))
         .map_or_else(crate::cachefill::read, |sample| {
             sample.read(board.bypass_change_detection(), second)
         });
-    #[cfg(not(all(feature = "dev-control", not(target_arch = "wasm32"))))]
+    #[cfg(not(feature = "dev-control"))]
     let progress = crate::cachefill::read();
     let reset = progress.bytes < board.progress.bytes || progress.status == Status::Off;
     let last = if reset { None } else { board.sample_second };
@@ -955,6 +952,7 @@ mod tests {
                     kit,
                     lang: Lang::En,
                     column,
+                    said: baylee_client_core::settings_map::Scope::Device,
                     signed_in: false,
                 };
                 let holder = block(&mut out, &state);

@@ -219,7 +219,7 @@ fn a_mana_ability_still_goes_through_on_one_tap() {
     for message in host.poll() {
         match message {
             crate::host::HostMessage::View(v, _) => duel.view = Some(*v),
-            crate::host::HostMessage::Choice(p) => {
+            crate::host::HostMessage::Choice(p, _) => {
                 duel.interaction = Some(Interaction::new(*p, PlayerId::new(0)));
             }
             _ => {}
@@ -266,7 +266,7 @@ fn pump(host: &mut LocalHost, duel: &mut crate::Duel) {
                 duel.receive_view(*v);
                 crate::rebuild_board(duel);
             }
-            HostMessage::Choice(p) => duel.receive_choice(*p),
+            HostMessage::Choice(p, _) => duel.receive_choice(*p),
             HostMessage::Failed(e) => panic!("the host refused: {e}"),
             HostMessage::Curtain => duel.curtain_up = true,
             HostMessage::Preparing { .. }

@@ -10,7 +10,7 @@ card!(
     oracle_id = "b8f05217-1f61-4d6d-be17-7fb15f1d1e32",
     scryfall_id = "bfc80abe-c36e-4a96-82d5-4d4c1a793ae4",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Momo's Heist",
         mana_cost = mana!("{2}{R}"),
@@ -27,7 +27,9 @@ card!(
                 duration: Duration::Indefinitely
             },
             Effect::AtNextEndStep {
-                effects: &[Effect::SacrificeEvent]
+                effects: &[Effect::SacrificeObject {
+                    target: TargetSpec::EventObject
+                }]
             }
         ],
         targets = Some(TargetReq::one(TargetSpec::Object(&Filter::ARTIFACT)))

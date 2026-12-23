@@ -1,10 +1,13 @@
 //! An unpublished deal, then stable seats. Only a waiting pod compacts on leave.
-use super::{Failure, matches::Round};
+use super::{Failure, matches::Round, standings::Results};
 use crate::{StatusCode, auth, err, err_saying, lobby::Lobby};
-use baylee_cards::draft::{Draft, DraftAction, DraftPhase, DraftRoom, DraftTable};
+use baylee_cards::draft::{
+    DraftAction, DraftPhase, DraftProduct, DraftRoom, DraftStandings, DraftTable,
+};
+use baylee_draft::Draft;
 
-const PICK: u64 = 60;
-const BUILD: u64 = 600;
+pub(super) const PICK: u64 = 60;
+pub(super) const BUILD: u64 = 600;
 
 pub(super) struct Player {
     pub account: String,
@@ -14,6 +17,7 @@ pub(super) struct Player {
 pub(super) struct Pod {
     pub id: String,
     name: String,
+    product: DraftProduct,
     seats: usize,
     created: u64,
     pub players: Vec<Option<Player>>,
@@ -21,13 +25,22 @@ pub(super) struct Pod {
     started: bool,
     deadline: Option<u64>,
     pub round: Round,
+    pub results: Results,
 }
 
 impl Pod {
-    pub fn new(host: Player, name: String, seats: usize, draft: Draft, now: u64) -> Self {
+    pub fn new(
+        host: Player,
+        name: String,
+        product: DraftProduct,
+        seats: usize,
+        draft: Draft,
+        now: u64,
+    ) -> Self {
         Self {
             id: auth::new_id(),
             name,
+            product,
             seats,
             created: now,
             players: vec![Some(host)],
@@ -35,6 +48,7 @@ impl Pod {
             started: false,
             deadline: None,
             round: Round::new(1, seats),
+            results: Results::new(seats),
         }
     }
 
@@ -123,6 +137,15 @@ impl Pod {
         };
     }
 
+    /// Empty while decks are still being made.
+    pub fn standings(&self) -> DraftStandings {
+        if self.draft.phase() == DraftPhase::Complete {
+            self.results.table()
+        } else {
+            DraftStandings::default()
+        }
+    }
+
     pub fn room(&self) -> DraftRoom {
         DraftRoom {
             id: self.id.clone(),
@@ -136,6 +159,7 @@ impl Pod {
                         .map_or_else(|| "AI".to_owned(), |p| p.handle.clone())
                 })
                 .collect(),
+            product: Some(self.product.clone()),
         }
     }
 

@@ -10,8 +10,12 @@
 //! parent's private items through `use super::*` and a **sibling** reaches
 //! nothing at all.
 
+// PLATFORM(browser): a page has no session at Central.
+#[cfg(not(target_arch = "wasm32"))]
+mod account;
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 mod adventure;
+mod ai_decks;
 mod builder;
 mod builder_wp4;
 mod card_fill;
@@ -26,13 +30,14 @@ mod end_screen;
 mod entrance;
 mod feed;
 mod frame;
-mod front_keys;
+pub(in crate::lobby) mod front_keys;
 mod front_terms;
 mod gateway;
 mod guests;
 mod header;
 mod legality;
 mod perf;
+mod play_lane;
 mod printings;
 #[cfg(not(target_arch = "wasm32"))]
 mod ranked;
@@ -174,7 +179,7 @@ pub(in crate::lobby) fn settle(app: &mut App) {
 
 /// The presses a player can make: every control drawn, less the kit's
 /// disabled ones (drawn and focusable for their reason, answering nothing).
-fn presses(app: &mut App) -> Vec<Press> {
+pub(in crate::lobby) fn presses(app: &mut App) -> Vec<Press> {
     let mut query = app
         .world_mut()
         .query_filtered::<&Press, Without<crate::shellkit::controls::Disabled>>();
@@ -300,7 +305,7 @@ fn collect_linked_sentence_text(world: &World, entity: Entity, out: &mut String)
 }
 
 /// Moves the app into a phase and lets that transition's systems run.
-fn phase(app: &mut App, next: DuelPhase) {
+pub(in crate::lobby) fn phase(app: &mut App, next: DuelPhase) {
     app.world_mut()
         .resource_mut::<NextState<DuelPhase>>()
         .set(next);
@@ -412,7 +417,7 @@ fn press_target(app: &mut App, wanted: Press) -> Entity {
     let found = query.iter(app.world()).find(|(_, press)| **press == wanted);
     match found {
         Some((entity, _)) => entity,
-        None => panic!("{wanted:?} is on screen"),
+        None => panic!("{wanted:?} is not on screen: {:?}", presses(app)),
     }
 }
 

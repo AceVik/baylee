@@ -16,6 +16,7 @@
 //!   remembered picks, `Graveyard,Exile` remembered `Play`, `Remembered$Valid` any-number).
 
 use super::chains::LineFlags;
+use super::copy_haste::CopyHaste;
 use super::{Chain, Params, Tx, counter_kind};
 
 impl Tx<'_> {
@@ -747,7 +748,9 @@ impl Tx<'_> {
             if !targets_a_player {
                 return None;
             }
-            return self.wave29c_crabomination_chain(p, sub, target);
+            return self
+                .lane_exiled_tops(p, sub, target)
+                .or_else(|| self.wave29c_crabomination_chain(p, sub, target));
         }
         if let Some(effs) = self.try_dig_exile_remembered_play_or_land(
             p,
@@ -1183,7 +1186,7 @@ impl Tx<'_> {
         mods_list: &str,
         tapped: bool,
         attacking: bool,
-        haste_until_eot: bool,
+        haste_until_eot: CopyHaste,
         cleanup: &str,
         wrap: &dyn Fn(&dyn Fn(&str) -> String) -> Vec<String>,
     ) -> Option<Vec<String>> {
@@ -1201,14 +1204,17 @@ impl Tx<'_> {
         ) || self.wave30c_allow_imprinted_copy_permanent(defined_copy)
         {
             return Some(wrap(&|amt| {
+                let copy = haste_until_eot.on(&format!(
+                    "Effect::CreateTokenCopy {{ target: TargetSpec::EventObject, \
+                     controller: PlayerRel::You, amount: {amt}, mods: &[{mods_list}], \
+                     tapped: {tapped}, attacking: {attacking}, haste_until_eot: {haste_until_eot}, \
+                     cleanup: {cleanup} }}"
+                ));
                 format!(
                     "Effect::ChooseCardEx {{ chooser: PlayerRel::You, zone: ChooseZone::LinkedExile, \
                      filter: &Filter::Any, min: 1, max: Amount::Fixed(1), reveal_chosen: false, \
                      movement: ChooseMove::None, not_chosen_movement: ChooseMove::None, \
-                     then: &[Effect::CreateTokenCopy {{ target: TargetSpec::EventObject, \
-                     controller: PlayerRel::You, amount: {amt}, mods: &[{mods_list}], \
-                     tapped: {tapped}, attacking: {attacking}, haste_until_eot: {haste_until_eot}, \
-                     cleanup: {cleanup} }}], for_unchosen: &[] }}"
+                     then: &[{copy}], for_unchosen: &[] }}"
                 )
             }));
         }
@@ -2127,6 +2133,9 @@ impl Tx<'_> {
             multi_player: false,
             captured_zone: None,
             dest_hand_you: false,
+            in_delayed: self.in_delayed,
+            target_before_it_moves: false,
+            destroyed: false,
         };
         let saved_scope = self.capture_scope.replace(scope);
         let mut inner_chain = Chain::default();
@@ -2701,6 +2710,11 @@ impl Tx<'_> {
 
         *p = probe;
         *sub = trailing;
+        if let Some(together) =
+            super::lane_filters::each_opponent_who_cannot_discards(domain, &sac_name, &fallback_eff)
+        {
+            return Some(together);
+        }
         Some(vec![format!(
             "Effect::RepeatEach {{ domain: {domain}, \
              effects: &[Effect::CaptureAffected {{ \

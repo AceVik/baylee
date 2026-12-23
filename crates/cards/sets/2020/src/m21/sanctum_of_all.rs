@@ -31,7 +31,7 @@ card!(
         Color::Blue,
         Color::White
     ]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sanctum of All",
         mana_cost = mana!("{W}{U}{B}{R}{G}"),
@@ -46,11 +46,9 @@ card!(
                 whose: PlayerRel::You
             },
             &[Effect::MayDo {
-                effects: &[Effect::MayDo {
-                    effects: &[Effect::SearchLibraryOrGraveyard {
-                        filter: &SEARCH1,
-                        find: &Find::BATTLEFIELD
-                    }]
+                effects: &[Effect::SearchLibraryOrGraveyard {
+                    filter: &SEARCH1,
+                    find: &Find::BATTLEFIELD
                 }]
             }]
         ),

@@ -6,7 +6,10 @@ use super::*;
 /// Resumes a bounded counter placement's numeric choice.
 pub fn resume_with_number(state: &mut GameState, res: &mut Resolution, number: u32) -> Flow {
     subjects::begin_resume(state, res);
-    let flow = resume_with_number_inner(state, res, number);
+    let given = || super::token_offer::Given::Number(number);
+    let flow = super::token_offer::after_answer(state, res, given, |state, res| {
+        resume_with_number_inner(state, res, number)
+    });
     subjects::flush(state, res);
     flow
 }
@@ -281,6 +284,7 @@ pub fn resume_with_color(state: &mut GameState, res: &mut Resolution, color: Man
     flow
 }
 
+#[allow(clippy::too_many_lines)] // one arm for each question a color answers
 pub(super) fn resume_with_color_inner(
     state: &mut GameState,
     res: &mut Resolution,
@@ -290,6 +294,15 @@ pub(super) fn resume_with_color_inner(
     if let AwaitingOp::SourceColor { source } = awaiting {
         super::source_color::remember(state, source, color);
         res.pc += 1;
+        return run(state, res);
+    }
+    if let AwaitingOp::TappedMana {
+        player,
+        options,
+        restriction,
+    } = awaiting
+    {
+        super::tapped_mana::chosen(state, res, player, &options, color, restriction);
         return run(state, res);
     }
     if matches!(awaiting, AwaitingOp::ChooseColor) {
@@ -680,13 +693,15 @@ pub(super) fn resume_cast_question(
 }
 
 /// Resumes a yes/no choice (shockland payment and friends).
-///
-/// # Panics
-/// When the suspended operation is not a yes/no choice.
 #[must_use]
 pub fn resume_yes_no(state: &mut GameState, res: &mut Resolution, answer: bool) -> Flow {
     subjects::begin_resume(state, res);
-    let flow = resume_yes_no_inner(state, res, answer);
+    let flow = super::lane_effects2::answered(state, res, |state, res| {
+        let given = || super::token_offer::Given::YesNo(answer);
+        super::token_offer::after_answer(state, res, given, |state, res| {
+            resume_yes_no_inner(state, res, answer)
+        })
+    });
     subjects::flush(state, res);
     flow
 }
@@ -783,6 +798,14 @@ pub(super) fn resume_yes_no_inner(
         res.pc += 1;
         return run(state, res);
     }
+    let tokens = if answer {
+        super::token_offer::Answer::Yes
+    } else {
+        super::token_offer::Answer::No
+    };
+    if let Some(flow) = super::token_offer::resume(state, res, tokens) {
+        return flow;
+    }
     if let Some(flow) = super::coin_stakes::answer(state, res, answer)
         .or_else(|| super::clash::resume_bottom(state, res, answer))
         .or_else(|| super::search::resume_consent(state, res, answer))
@@ -793,6 +816,8 @@ pub(super) fn resume_yes_no_inner(
         .or_else(|| resume_may_exile_graveyard(state, res, answer))
         .or_else(|| super::wave4_combat::resume_myriad_yes_no(state, res, answer))
         .or_else(|| super::set_state::resume_optional_turn_face_up(state, res, answer))
+        .or_else(|| super::ask_players::resume(state, res, answer))
+        .or_else(|| super::unspent::answer(state, res, Some(answer)))
     {
         return flow;
     }
@@ -860,7 +885,7 @@ pub(super) fn resume_yes_no_inner(
             None
         };
         if let Some(amount) = payment {
-            state.change_life(player, -amount, Cause::Cost);
+            state.change_life_for(res.controller, player, -amount, Cause::Cost);
         }
         match outcome {
             LifePaymentOutcome::Or(effect) if payment.is_none() => {
@@ -877,13 +902,20 @@ pub(super) fn resume_yes_no_inner(
     }
     if let Some(AwaitingOp::TopOrBottom { card, owner }) = res.awaiting {
         res.awaiting = None;
+        let second = matches!(
+            res.effects.get(res.pc),
+            Some(Effect::OwnerPutsSecondFromTopOrBottom { .. })
+        );
         if let Some(obj) = state.object_mut(card) {
             obj.kind = ObjectKind::Card;
         }
         let _ = state.move_object(
             card,
             ZoneLocation::Library(owner),
-            if answer {
+            if answer && second {
+                let library = state.zones.list(ZoneLocation::Library(owner)).len();
+                ZonePosition::Index(library.saturating_sub(1))
+            } else if answer {
                 ZonePosition::Top
             } else {
                 ZonePosition::Bottom
@@ -966,7 +998,7 @@ pub(super) fn resume_yes_no_inner(
             unreachable!("just matched")
         };
         if answer && state.can_pay_life(asked, i32::from(life)) {
-            state.change_life(asked, -i32::from(life), Cause::Effect);
+            state.change_life_for(res.controller, asked, -i32::from(life), Cause::Effect);
             current_idx += 1;
             remaining_players =
                 eval::players(PlayerRel::EachPlayer, state, state.turn.active).unwrap_or_default();
@@ -1042,7 +1074,8 @@ pub(super) fn resume_yes_no_inner(
         }
         if answer {
             let next = res.pc + 1;
-            res.effects.splice(next..next, effects.iter().copied());
+            res.effects
+                .splice(next..next, super::program(state, effects));
             if let Some(pending) = life::deal_to_players(state, res, &[(asked, u32::from(damage))])
             {
                 return Flow::Wait(pending);
@@ -1057,6 +1090,9 @@ pub(super) fn resume_yes_no_inner(
         }
         res.pc += 1;
         return run(state, res);
+    }
+    if matches!(res.awaiting, Some(AwaitingOp::AnyPlayersPay(_))) {
+        return super::any_player_pays::yes_or_no(state, res, answer);
     }
     if matches!(res.awaiting, Some(AwaitingOp::AnyPlayerPayCost { .. })) {
         return super::wave18c::any_player_pay_cost_yesno(state, res, answer);
@@ -1189,8 +1225,11 @@ pub(super) fn resume_yes_no_inner(
             unreachable!("just matched")
         };
         if answer {
-            super::attachments::attach_selected(state, &objects, host);
+            super::lane_effects2::attach_selected(state, res, &objects, host);
+        } else {
+            super::lane_effects2::remember_only(res, &[]);
         }
+
         res.pc += 1;
         return run(state, res);
     }
@@ -1205,7 +1244,10 @@ pub(super) fn resume_yes_no_inner(
         if answer {
             if on_payment {
                 let next = res.pc + 1;
-                res.effects.splice(next..next, core::iter::once(*effect));
+                res.effects.splice(
+                    next..next,
+                    super::program(state, core::slice::from_ref(effect)),
+                );
             }
             if let Some(pending) = life::deal_to_players(state, res, &[(player, u32::from(damage))])
             {
@@ -1219,6 +1261,10 @@ pub(super) fn resume_yes_no_inner(
         }
         res.pc += 1;
         return run(state, res);
+    }
+    if let Some(AwaitingOp::ConfirmPriceTogether { player, price }) = res.awaiting {
+        res.awaiting = None;
+        return super::price_together::answer(state, res, player, price, answer);
     }
     if let Some(AwaitingOp::ConfirmCountedCost {
         on_payment,
@@ -1303,15 +1349,22 @@ pub(super) fn resume_yes_no_inner(
         res.pc += 1;
         return run(state, res);
     }
-    let AwaitingOp::PayLifeOrTapSelf { amount } =
-        res.awaiting.take().expect("resume without awaiting op")
-    else {
-        panic!("resume_yes_no on non-yes/no choice");
-    };
-    if answer {
-        state.change_life(res.controller, -i32::from(amount), Cause::Effect);
-    } else {
-        state.set_tapped(res.source, true);
+    match res.awaiting.take() {
+        Some(AwaitingOp::PayLifeOrTapSelf { amount }) if answer => {
+            state.change_life_for(
+                res.controller,
+                res.controller,
+                -i32::from(amount),
+                Cause::Effect,
+            );
+        }
+        Some(AwaitingOp::PayLifeOrTapSelf { .. }) => {
+            state.set_tapped(res.source, true);
+        }
+        // No question a yes answers. Which ones a resolution is asked is
+        // fixed by the instruction; one that slipped through here ends with
+        // its instruction and not with the game.
+        other => debug_assert!(false, "{other:?} is not a yes-or-no question"),
     }
     res.pc += 1;
     run(state, res)
@@ -1346,9 +1399,18 @@ pub(super) fn resume_may_do_inner(state: &mut GameState, res: &mut Resolution, y
     // The yes uses the turn's one go, before the body runs: the body may
     // suspend, and the go is spent by choosing to do it.
     if yes && let Some(key) = once_each_turn {
-        state.ability_fires.insert(key, 1);
+        state.take_once_each_turn(key, res.controller);
     }
-    if yes && let Some(pending) = run_nested(state, res, effects) {
+    // A plain no runs nothing at all, not even an empty branch: a branch
+    // writes down what the resolution remembers, and that is hashed.
+    let branch = match res.effects.get(res.pc) {
+        _ if yes => Some(effects),
+        Some(Effect::MayDoElse { otherwise, .. }) => Some(*otherwise),
+        _ => None,
+    };
+    if let Some(branch) = branch
+        && let Some(pending) = run_nested(state, res, branch)
+    {
         return Flow::Wait(pending);
     }
     res.pc += 1;
@@ -1414,7 +1476,9 @@ pub fn resume_arranged(
     piles: &[Vec<ObjectId>],
 ) -> Flow {
     subjects::begin_resume(state, res);
-    let flow = resume_arranged_inner(state, res, piles);
+    let flow = super::lane_effects2::answered(state, res, |state, res| {
+        resume_arranged_inner(state, res, piles)
+    });
     subjects::flush(state, res);
     flow
 }
@@ -1669,8 +1733,15 @@ pub(super) fn resume_tax_choice_inner(
         }
         _ => true,
     };
+    let named_ok = match &outcome {
+        ManaPaymentOutcome::Together { price, chosen } if paid => {
+            super::price_together::still_payable(state, res, player, price, chosen)
+        }
+        _ => true,
+    };
     let actually_paid = paid
         && wb_taps_ok
+        && named_ok
         && super::mana_life_payment::life_payable(state, player, life)
         && crate::casting::pay_mana_for(state, player, what, &cost).is_some();
     if actually_paid && life != 0 {
@@ -1723,6 +1794,13 @@ pub(super) fn resume_tax_choice_inner(
             }
             return finish_choice(state, res, since);
         }
+        ManaPaymentOutcome::Together { price, chosen } => {
+            if !actually_paid {
+                return run_fallback(state, res, price.unpaid);
+            }
+            let since = state.journal.last_seq();
+            return super::price_together::pay(state, res, player, price, &chosen, since);
+        }
         ManaPaymentOutcome::ManaAndLife { paid, unpaid, .. }
         | ManaPaymentOutcome::Branches { paid, unpaid } => {
             return run_fallback(state, res, if actually_paid { paid } else { unpaid });
@@ -1762,6 +1840,19 @@ pub(super) fn resume_tax_choice_inner(
             let since = state.journal.last_seq();
             upgrade::place(state, res, card, player, actually_paid);
             return finish_choice(state, res, since);
+        }
+        ManaPaymentOutcome::Again { times, most, then } => {
+            let since = state.journal.last_seq();
+            let times = times.saturating_add(u32::from(actually_paid));
+            if actually_paid
+                && let Some(pending) =
+                    super::repeated_payment::offer(state, res, cost, times, most, then)
+            {
+                return next_choice(state, res, since, pending);
+            }
+            super::repeated_payment::bought(state, res, times, then);
+            res.pc += 1;
+            return run(state, res);
         }
         ManaPaymentOutcome::WaterbendEffects { effect, taps } => {
             if actually_paid {
@@ -1855,6 +1946,18 @@ pub fn resume_effect_choice(state: &mut GameState, res: &mut Resolution, index: 
     if matches!(res.awaiting, Some(AwaitingOp::MutatePosition)) {
         return mutate::resume(state, res, index);
     }
+    if let Some(AwaitingOp::SkipDraw { source }) = res.awaiting {
+        res.awaiting = None;
+        let flow = match state.draw_mode_answered(source, index, res.mana_ability) {
+            Some((player, next)) => {
+                res.awaiting = Some(AwaitingOp::SkipDraw { source: next });
+                Flow::Wait(state.draw_offer_question(player, next))
+            }
+            None => run(state, res),
+        };
+        subjects::flush(state, res);
+        return flow;
+    }
     if matches!(res.awaiting, Some(AwaitingOp::MoveCounter { .. })) {
         let flow = counter_move::resume(state, res, index);
         subjects::flush(state, res);
@@ -1908,7 +2011,8 @@ pub fn resume_effect_choice(state: &mut GameState, res: &mut Resolution, index: 
         {
             let bit = 1u64 << orig_idx;
             match restriction {
-                baylee_cards_dsl::ModalRestriction::None => {}
+                baylee_cards_dsl::ModalRestriction::None
+                | baylee_cards_dsl::ModalRestriction::AtRandomUnless(_) => {}
                 baylee_cards_dsl::ModalRestriction::OncePerTurn => {
                     *state
                         .per_turn
@@ -1945,7 +2049,7 @@ pub fn resume_effect_choice(state: &mut GameState, res: &mut Resolution, index: 
             if let baylee_cards_dsl::CostPart::PayLife(amount) = cost {
                 let amount = i32::from(*amount);
                 if state.can_pay_life(player, amount) {
-                    state.change_life(player, -amount, Cause::Cost);
+                    state.change_life_for(res.controller, player, -amount, Cause::Cost);
                     res.pc += 1;
                     run(state, res)
                 } else {
@@ -2009,7 +2113,7 @@ pub fn resume_effect_choice(state: &mut GameState, res: &mut Resolution, index: 
         let Some(AwaitingOp::PlayersChooseMode {
             spec,
             current,
-            mut remaining,
+            remaining,
             mut chosen,
         }) = res.awaiting.take()
         else {
@@ -2021,61 +2125,7 @@ pub fn resume_effect_choice(state: &mut GameState, res: &mut Resolution, index: 
             "offered mode index out of bounds"
         );
         chosen.push((current, mode_idx));
-        while let Some(next) = remaining.pop() {
-            if state.has_left(next) {
-                continue;
-            }
-            let options = (0..spec.labels.len())
-                .map(|i| crate::choice::CastModeDesc {
-                    index: u32::try_from(i).expect("mode choices fit u32"),
-                    kind: crate::choice::CastModeKind::Mode(i),
-                    cost: baylee_core::mana::ManaCost::ZERO,
-                })
-                .collect();
-            res.awaiting = Some(AwaitingOp::PlayersChooseMode {
-                spec,
-                current: next,
-                remaining,
-                chosen,
-            });
-            let flow = Flow::Wait(Pending::ChooseCastMode {
-                player: next,
-                object: res.source,
-                options,
-            });
-            subjects::flush(state, res);
-            return flow;
-        }
-        let steps: Vec<(PlayerId, u8)> = match spec.aggregate {
-            baylee_cards_dsl::MultiPlayerChoiceAggregate::PerModeChooser => {
-                chosen.sort_by_key(|&(_, mode)| mode);
-                chosen
-            }
-            baylee_cards_dsl::MultiPlayerChoiceAggregate::PrisonersDilemma => {
-                let all_silence = chosen.iter().all(|&(_, mode)| mode == 0);
-                let all_snitch = chosen.iter().all(|&(_, mode)| mode == 1);
-                if all_silence {
-                    chosen.into_iter().map(|(p, _)| (p, 0)).collect()
-                } else if all_snitch {
-                    chosen.into_iter().map(|(p, _)| (p, 1)).collect()
-                } else {
-                    chosen
-                        .into_iter()
-                        .filter(|&(_, mode)| mode == 0)
-                        .map(|(p, _)| (p, 2))
-                        .collect()
-                }
-            }
-        };
-        let flow = if steps.is_empty() {
-            res.pc += 1;
-            run(state, res)
-        } else {
-            let op = res.effects[res.pc];
-            let _ = wave3_ops::exec_players_choose_branches(state, res, op, steps);
-            res.pc += 1;
-            run(state, res)
-        };
+        let flow = next_mode_chooser(state, res, spec, remaining, chosen);
         subjects::flush(state, res);
         return flow;
     }
@@ -2086,6 +2136,67 @@ pub fn resume_effect_choice(state: &mut GameState, res: &mut Resolution, index: 
     let flow = run_fallback(state, res, std::slice::from_ref(selected));
     subjects::flush(state, res);
     flow
+}
+
+/// Asks the next player of [`Effect::PlayersChooseMode`] who is still in the
+/// game, or does what those who chose have chosen.
+pub(super) fn next_mode_chooser(
+    state: &mut GameState,
+    res: &mut Resolution,
+    spec: baylee_cards_dsl::MultiPlayerChoice,
+    mut remaining: Vec<PlayerId>,
+    mut chosen: Vec<(PlayerId, u8)>,
+) -> Flow {
+    while let Some(next) = remaining.pop() {
+        if state.has_left(next) {
+            continue;
+        }
+        let options = (0..spec.labels.len())
+            .map(|i| crate::choice::CastModeDesc {
+                index: u32::try_from(i).expect("mode choices fit u32"),
+                kind: crate::choice::CastModeKind::Mode(i),
+                cost: baylee_core::mana::ManaCost::ZERO,
+            })
+            .collect();
+        res.awaiting = Some(AwaitingOp::PlayersChooseMode {
+            spec,
+            current: next,
+            remaining,
+            chosen,
+        });
+        return Flow::Wait(Pending::ChooseCastMode {
+            player: next,
+            object: res.source,
+            options,
+        });
+    }
+    let steps: Vec<(PlayerId, u8)> = match spec.aggregate {
+        baylee_cards_dsl::MultiPlayerChoiceAggregate::PerModeChooser => {
+            chosen.sort_by_key(|&(_, mode)| mode);
+            chosen
+        }
+        baylee_cards_dsl::MultiPlayerChoiceAggregate::PrisonersDilemma => {
+            let all_silence = chosen.iter().all(|&(_, mode)| mode == 0);
+            let all_snitch = chosen.iter().all(|&(_, mode)| mode == 1);
+            if all_silence {
+                chosen.into_iter().map(|(p, _)| (p, 0)).collect()
+            } else if all_snitch {
+                chosen.into_iter().map(|(p, _)| (p, 1)).collect()
+            } else {
+                chosen
+                    .into_iter()
+                    .filter(|&(_, mode)| mode == 0)
+                    .map(|(p, _)| (p, 2))
+                    .collect()
+            }
+        }
+    };
+    if !steps.is_empty() {
+        let op = res.effects[res.pc];
+        let _ = wave3_ops::exec_players_choose_branches(state, res, op, steps);
+    }
+    res.pc += 1;
+    run(state, res)
 }
 
 /// Resume a counter-kind choice (`Effect::PutCounterChoice`, CR 122.1).

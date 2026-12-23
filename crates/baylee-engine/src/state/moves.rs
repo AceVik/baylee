@@ -64,30 +64,48 @@ impl GameState {
                 let ended = self.object(card).and_then(|o| {
                     o.riders.iter().find_map(|r| match *r {
                         crate::object::Rider::Linked { host, until } if ends(self, host, until) => {
-                            Some(host)
+                            Some((host, until))
                         }
                         _ => None,
                     })
                 });
-                if let Some(host) = ended {
-                    returning.push((card, host));
+                if let Some((host, until)) = ended {
+                    returning.push((card, host, until));
                 }
             }
         }
-        for (card, host) in returning {
+        for (card, host, until) in returning {
+            let owner = self.object(card).map(|card| card.owner);
+            let to = match (until, owner) {
+                (Some(crate::object::LinkUntil::HostLeavesToHand), Some(owner)) => {
+                    ZoneLocation::Hand(owner)
+                }
+                (Some(crate::object::LinkUntil::HostLeavesToGraveyard), Some(owner)) => {
+                    ZoneLocation::Graveyard(owner)
+                }
+                _ => ZoneLocation::Battlefield,
+            };
             if let Some(obj) = self.object_mut(card) {
-                obj.kind = crate::object::ObjectKind::Permanent;
+                if to == ZoneLocation::Battlefield {
+                    obj.kind = crate::object::ObjectKind::Permanent;
+                }
                 obj.riders.retain(
                     |r| !matches!(r, crate::object::Rider::Linked { host: h, .. } if *h == host),
                 );
                 obj.set_controller(obj.owner);
             }
-            let _ = self.move_object(
-                card,
-                ZoneLocation::Battlefield,
-                ZonePosition::Top,
-                Cause::Effect,
-            );
+            let since = self.journal.last_seq();
+            let _ = self.move_object(card, to, ZonePosition::Top, Cause::Effect);
+            // COMPAT(rules_revision 6): below it a card that came back while
+            // an effect resolved counted as moved by that effect.
+            if self.rules_revision >= 6 && self.active_exiler.is_some() {
+                let moved = self.journal.entries().iter().filter(|entry| {
+                    entry.seq > since
+                        && matches!(entry.event, GameEvent::ZoneChanged { object, .. } if object == card)
+                });
+                let moved: Vec<u64> = moved.map(|entry| entry.seq).collect();
+                self.linked_returns.extend(moved);
+            }
         }
     }
 
@@ -105,12 +123,24 @@ impl GameState {
     /// "is the host still there" enough: a host that was blinked is asked
     /// in the moment it is in exile, before it comes back as a new object.
     pub(crate) fn return_what_departed_hosts_held(&mut self) {
+        let before = self.journal.len();
         self.return_linked(|state, host, until| {
-            until == Some(crate::object::LinkUntil::HostLeaves)
-                && state
-                    .object(host)
-                    .is_none_or(|h| h.zone != Zone::Battlefield)
+            matches!(
+                until,
+                Some(
+                    crate::object::LinkUntil::HostLeaves
+                        | crate::object::LinkUntil::HostLeavesToHand
+                        | crate::object::LinkUntil::HostLeavesToGraveyard
+                )
+            ) && state
+                .object(host)
+                .is_none_or(|h| h.zone != Zone::Battlefield)
         });
+        // COMPAT(rules_revision 6): below it what came back counted as moved
+        // by the instruction that made the host leave.
+        if self.rules_revision >= 6 {
+            self.journal.set_aside(before);
+        }
         // phasing: returning held permanents must find the phased-out objects themselves.
         let phased: Vec<(ObjectId, bool)> = self
             .zones
@@ -138,7 +168,10 @@ impl GameState {
             .collect();
         for (card, tap_on_phase_in) in phased {
             self.phase_in(card);
-            if tap_on_phase_in && self.set_tapped(card, true) {
+            let is_back = self
+                .object(card)
+                .is_some_and(|o| !o.status.contains(crate::object::Status::PHASED_OUT));
+            if tap_on_phase_in && is_back && self.set_tapped(card, true) {
                 self.record_tap_event(card, true, Cause::Effect);
             }
         }
@@ -577,6 +610,10 @@ impl GameState {
             event: crate::event::Departure {
                 sacrificed: false,
                 was_attacking: self.combat.is_attacking(id),
+                // COMPAT(rules_revision 6): below it a blocker that died was
+                // no longer asked whether it had been blocking.
+                was_blocking: self.rules_revision >= 6
+                    && self.combat.blockers.iter().any(|b| b.blocker == id),
                 return_keywords: crate::trigger::return_keyword_counts(self, object),
                 modular_instances: crate::layers::keyword_instances(
                     self,
@@ -992,6 +1029,7 @@ impl GameState {
                         crate::object::Rider::AttachmentHostLeft
                             | crate::object::Rider::PhasedOutUntilHostLeaves { .. }
                             | crate::object::Rider::CreatedBy(_)
+                            | crate::object::Rider::LinkedPermanent(_)
                             | crate::object::Rider::Prepared
                             | crate::object::Rider::Saddled
                             | crate::object::Rider::Renowned
@@ -999,6 +1037,7 @@ impl GameState {
                             | crate::object::Rider::ClassLevel(_)
                             | crate::object::Rider::Suspected
                             | crate::object::Rider::Solved
+                            | crate::object::Rider::Harnessed
                             | crate::object::Rider::RiotHaste
                             | crate::object::Rider::ExhaustedAbility(_)
                             | crate::object::Rider::OncePerPermanentUsedMask { .. }
@@ -1092,12 +1131,15 @@ impl GameState {
                             | crate::object::Rider::ConspirePaid(_)
                             | crate::object::Rider::RepeatedModes(_)
                             | crate::object::Rider::OptionalCostPaid
+                            | crate::object::Rider::CastUsingTeamwork
                             | crate::object::Rider::SpellCostExile(_)
                             | crate::object::Rider::ControlledSubtypeOnCast(_)
                             | crate::object::Rider::BeheldCostPower(_, _, _)
                             | crate::object::Rider::EncoreAbility
                             | crate::object::Rider::CastOriginZone(_)
                             | crate::object::Rider::MayhemPaid
+                            | crate::object::Rider::Emerged
+                            | crate::object::Rider::HasDealtDamage
                             | crate::object::Rider::UnearthAbility
                             | crate::object::Rider::EvokedGrant
                             | crate::object::Rider::GrantDeathExileAndGainLife(_)
@@ -1207,6 +1249,10 @@ impl GameState {
                 // and a lie in the meantime.
                 obj.own_abilities_until_eot = false;
             }
+        }
+        if let Some(version) = self.object(id).map(|object| object.version) {
+            self.effects
+                .follow_perpetual(id, version.wrapping_sub(1), version);
         }
         if to.zone() != Zone::Battlefield
             && let Some(obj) = self.object_mut(id)
@@ -1544,7 +1590,11 @@ impl GameState {
         // table: a blink is back before any pass runs, and what returns is a
         // new object (CR 400.7) that the effect never named.
         if from_zone == Zone::Battlefield {
-            if self.effects.may_grant_triggered() {
+            if self.effects.may_grant_triggered()
+                || self
+                    .effects
+                    .may_have_rules(baylee_cards_dsl::StaticRule::TriggersAgain.bit())
+            {
                 for fx in self.effects.iter() {
                     if fx.source == Some(id)
                         && matches!(
@@ -1558,6 +1608,9 @@ impl GameState {
                             baylee_cards_dsl::Modifier::GrantTriggered { .. }
                                 | baylee_cards_dsl::Modifier::GrantTriggeredUpToOne { .. }
                                 | baylee_cards_dsl::Modifier::GrantTriggeredDefinition(_)
+                                | baylee_cards_dsl::Modifier::Rule(
+                                    baylee_cards_dsl::StaticRule::TriggersAgain
+                                )
                         )
                         && !self.ltb_trigger_grants.iter().any(|g| g.id == fx.id)
                     {
@@ -1574,6 +1627,9 @@ impl GameState {
                     && fx.origin == crate::effects::EffectOrigin::Resolution))
                     && fx.source == Some(id)
             });
+        }
+        if from_zone == Zone::Exile && to.zone() != Zone::Stack {
+            self.effects.outlive_exile(id);
         }
         if to.zone() == Zone::Graveyard {
             self.per_turn.entered_graveyard.push(id);
@@ -1623,6 +1679,19 @@ impl GameState {
             },
             departure,
         );
+        if from_zone == Zone::Library
+            && to.zone() == Zone::Exile
+            && self.per_turn.library_exiles.0.tracked
+            && let Some(exiler) = active_exiler
+            && let Some(card) = self.source_identity(id)
+        {
+            let seq = self.journal.last_seq();
+            let exiles = &mut self.per_turn.library_exiles.0;
+            exiles.items.push((seq, exiler, card));
+        }
+        if from_zone != Zone::Battlefield {
+            self.record_attachment(id);
+        }
         if to.zone() == Zone::Exile
             && let Some((host, host_version, host_acquisition)) = exile_link_source
         {
@@ -1862,9 +1931,15 @@ impl GameState {
                 {
                     return None;
                 }
-                let owner = self.object(id)?.owner;
-                self.commander_owner(id, ZoneLocation::Hand(owner))
-                    .map(|owner| (owner, id))
+                let object = self.object(id)?;
+                // What pays from the hand goes to the library; to the hand it
+                // would go nowhere.
+                let to = if object.zone == Zone::Hand {
+                    ZoneLocation::Library(object.owner)
+                } else {
+                    ZoneLocation::Hand(object.owner)
+                };
+                self.commander_owner(id, to).map(|owner| (owner, id))
             });
         if !revision_4 {
             // COMPAT(rules_revision 3): below revision 4 the owners were

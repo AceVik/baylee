@@ -11,7 +11,7 @@ use super::{Amount, Filter, ManaColor};
 /// `AddManaRestrictedCommanderIdentity`, `AddManaRestricted` and
 /// `AddManaLandColor`. Anything the printed cards combined differently had
 /// no way to be said.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum ManaSource {
     /// CR 305.6 abilities supplied by the source's current basic land types.
     /// This provenance is distinct from printed mana symbols.
@@ -69,7 +69,7 @@ pub enum ManaSource {
 }
 
 /// How an instruction distributes its amount among the available colors.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum ManaDistribution {
     /// Choose one color for the entire amount.
     OneColor,
@@ -80,7 +80,7 @@ pub enum ManaDistribution {
 }
 
 /// Whether a restriction names the spell being cast or an activated ability's source.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum ManaUse {
     /// Only casting matching spells.
     Spells,
@@ -98,11 +98,37 @@ pub enum ManaUse {
     /// Only casting the exact card incarnation most recently exiled by the
     /// producing source's linked ability. No other payment or same-named card qualifies.
     LastLinkedExile,
+    // --- lane "values" ---
+    /// Only the payments listed: "to cast an Equipment spell or activate an
+    /// equip ability", "to turn permanents face up".
+    Only(&'static [PaymentKind]),
+    // --- end of lane "values" ---
+}
+
+/// One kind of payment [`ManaUse::Only`] admits.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum PaymentKind {
+    /// Casting a spell the restriction's `filter` matches.
+    MatchingSpell,
+    /// Casting a spell face down (CR 708.4).
+    FaceDownSpell,
+    /// Casting a spell for its disturb cost (CR 702.146a).
+    DisturbSpell,
+    /// Activating an ability of this kind. The restriction's `ability_filter`,
+    /// where it has one, must match the ability's source.
+    Ability(crate::ActivatedAbilityKind),
+    /// Turning a permanent face up (CR 116.2b); `ability_filter`, where the
+    /// restriction has one, must match the permanent.
+    TurningFaceUp,
+    /// Unlocking a door (CR 116.2m, 709.5e).
+    UnlockingDoor,
+    /// Foretelling a card from the hand (CR 116.2h).
+    Foretelling,
 }
 
 /// What produced mana may be spent on (Cavern of Souls), or what spending
 /// it on something does (Path of Ancestry), CR 106.6.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub struct ManaRestriction {
     /// Which kind of payment the filter admits.
     pub uses: ManaUse,
@@ -124,7 +150,7 @@ pub struct ManaRestriction {
 }
 
 /// What happens when mana is spent on a spell its filter matches.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum SpendRider {
     /// Nothing extra (restriction only).
     None,
@@ -145,10 +171,15 @@ pub enum SpendRider {
     /// Copy the spell or nonmana activated ability this unit pays for.
     /// A separate delayed trigger belongs to each unit (CR 106.6a).
     Copy,
+    // Lane values, appended to preserve replay identities.
+    /// "When you spend this mana to cast …, draw a card": these effects as a
+    /// delayed trigger of the producing ability's controller, one for each
+    /// unit. They name no target and nothing of the spell.
+    Effects(&'static [super::Effect]),
 }
 
 /// How a card's mana value is compared with a [`ManaValueBound`]'s amount.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum ManaValueCmp {
     /// "With mana value X or less."
     AtMost,
@@ -162,7 +193,7 @@ pub enum ManaValueCmp {
 /// A `Filter` cannot carry it — a filter is asked with no resolution in
 /// hand, and the sacrificed creature is written on the stack object that is
 /// resolving, not on the source a filter can see.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub struct ManaValueBound {
     /// How the card's mana value is compared.
     pub cmp: ManaValueCmp,

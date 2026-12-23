@@ -145,7 +145,7 @@ pub fn of_object(
         .card
         .and_then(|c| baylee_cards::by_index(c.index).map(|def| (def, c)))
         .and_then(|(def, c)| def.faces.get(c.face as usize));
-    let cost = printed.map(|f| &f.mana_cost);
+    let cost = printed.map(|f| &f.mana_cost).or_else(|| named_cost(object));
     let card_face = card_of(object, view);
     let text = card_face.and_then(|(card, face)| texts.face(card, face));
     let mut face = CardFace::from_object(object, cost, printed.map(printed_types), text.as_ref());
@@ -245,6 +245,23 @@ fn localized_emblem_name(english: &str, texts: &crate::cardtext::CardTexts) -> S
         return text.name;
     }
     english.to_string()
+}
+
+/// The cost of a token named after a card (CR 111.11), which is printed on
+/// that card; every other token has none. `object.token` says what it was
+/// made as, so one that became a copy of something else, and has that name
+/// now, keeps nothing of it (CR 707.2).
+fn named_cost(object: &baylee_view::PublicObject) -> Option<&'static baylee_core::mana::ManaCost> {
+    let token = object.token.and_then(baylee_cards::tokens::by_token_id)?;
+    cost_of_token(token, &object.name)
+}
+
+fn cost_of_token<'a>(
+    token: &'a baylee_cards_dsl::TokenDef,
+    name: &str,
+) -> Option<&'a baylee_core::mana::ManaCost> {
+    // "{0}" is a cost and is printed; no cost at all is not.
+    (token.name == name && !token.mana_cost.is_empty()).then_some(&token.mana_cost)
 }
 
 /// What a registry token's rules box says: its keywords as a printed token

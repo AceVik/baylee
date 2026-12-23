@@ -143,14 +143,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                 // other object: a token that has left and been replaced is
                 // not "it" (CR 400.7), and the version says so.
                 if sacrifice_at_next_end_step {
-                    for id in made {
-                        let version = state.object(id).map_or(0, |o| o.version);
-                        state.delayed.push(crate::state::DelayedTrigger {
-                            controller: you,
-                            when: crate::state::DelayedWhen::NextEndStep,
-                            action: crate::state::DelayedAction::Sacrifice { card: id, version },
-                        });
-                    }
+                    copy_tokens::sacrifice_at_next_end_step(state, res, you, &made);
                 }
             } else {
                 res.subject.found.clear();
@@ -218,9 +211,15 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             token,
             amount,
         } => {
-            let count = amount2(&amount, state, you, res);
+            // Each player's own number, all of them counted before the first
+            // token is there ("its controller creates" one for each of them).
+            let counts: smallvec::SmallVec<[(PlayerId, u32); 4]> =
+                players_of(player, state, you, res)
+                    .into_iter()
+                    .map(|who| (who, amount_for_player(&amount, state, you, res, who)))
+                    .collect();
             let mut all_made = Vec::new();
-            for controller in players_of(player, state, you, res) {
+            for (controller, count) in counts {
                 all_made.extend(create_tokens_with_text(
                     state, controller, token, None, count, res.text,
                 ));
@@ -368,6 +367,9 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             remember_created_tokens(state, res, &all_made);
             None
         }
+        Effect::CreateTokenCopyOfDeparted { amount, mods } => {
+            copy_tokens::create_of_departed(state, res, amount, mods)
+        }
         Effect::CreateTokenCopy {
             target,
             controller,
@@ -465,6 +467,9 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                 temporary_haste_source: haste_until_eot.then_some(res.source),
                 attach: None,
             };
+            let has_size = token.types.contains(baylee_core::types::TypeSet::CREATURE)
+                || token.power.is_some()
+                || token.toughness.is_some();
             let mut all_made = Vec::new();
             let mut attacking_made = Vec::new();
             for recipient in players_of(who, state, you, res) {
@@ -472,7 +477,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                     state,
                     recipient,
                     token,
-                    Some((p, t)),
+                    has_size.then_some((p, t)),
                     count,
                     res.text,
                     entry,
@@ -527,13 +532,21 @@ pub(super) fn create_modified_token_copies_for(
         apply_copy_mod_with_names(&mut modified, modifier, res.text, Some(&mut state.names));
     }
     let types = modified.types;
-    let made = create_token_copies_from(
-        state,
-        controller,
-        reference,
-        &std::sync::Arc::new(modified),
-        count,
-    );
+    let modified = std::sync::Arc::new(modified);
+    let made = create_token_copies_from(state, controller, reference, &modified, count);
+    // What a replacement created beside the copies or instead of them is no
+    // copy and has none of the exceptions' abilities (CR 614.1a, 707.9a).
+    // COMPAT(rules_revision 6): below it every token made here took them.
+    let copies: Vec<ObjectId> = made
+        .iter()
+        .copied()
+        .filter(|id| {
+            state.rules_revision < 6
+                || state
+                    .object(*id)
+                    .is_some_and(|object| std::sync::Arc::ptr_eq(&object.base, &modified))
+        })
+        .collect();
     // Copy exceptions also suppress the abilities defining the replaced values
     // (CR 707.9d), before the next projection or entry trigger scan.
     let own = state
@@ -544,7 +557,7 @@ pub(super) fn create_modified_token_copies_for(
         .and_then(|o| o.ability)
         .map_or(0, |a| a.index);
     let abilities = crate::copiable_abilities::compose(copied, &own, index, mods, None);
-    for id in &made {
+    for id in &copies {
         if let Some(object) = state.object_mut(*id) {
             object.take_abilities(abilities.clone());
         }
@@ -866,6 +879,18 @@ pub(super) fn create_token_copies(
     create_token_copies_from(state, controller, reference, base, count)
 }
 
+/// `count` tokens that would be created as copies of `reference`, which has
+/// the copiable values `base`.
+fn prospective_copy(
+    state: &GameState,
+    reference: DamageSourceRef,
+    base: &std::sync::Arc<Characteristics>,
+    count: u32,
+) -> Option<ProspectiveToken> {
+    let object = state.source_object(reference)?;
+    Some(ProspectiveToken::copy_of(state, object, base, count))
+}
+
 fn create_token_copies_from(
     state: &mut GameState,
     controller: PlayerId,
@@ -877,28 +902,47 @@ fn create_token_copies_from(
     if count == 0 || state.has_left(controller) {
         return Vec::new();
     }
-    let Some(object) = state.source_object(reference) else {
+    let Some(copy) = prospective_copy(state, reference, base, count) else {
         return Vec::new();
     };
-    let token = object.token;
-    let dfc_token = object.card.is_none() && token.is_some_and(|t| t.back_face.is_some());
-    let token_face = if dfc_token { object.face_index } else { 0 };
-    let own = (!dfc_token || object.own_abilities.is_some())
-        .then(|| object.printed_ability_list(state.bases.as_ref()));
-    let face = object.card.map(|card| (card.index, object.face_index));
-    let batch = vec![ProspectiveToken::Copy {
-        base: base.clone(),
-        own,
-        token,
-        token_face,
-        face,
-        count,
-    }];
+    let batch = vec![copy];
     let Some((controller, batch)) = apply_token_replacements(state, controller, batch) else {
         state.numeric_failure = Some("token creation exceeds u32 objects");
         return Vec::new();
     };
     materialize_token_batch(state, controller, batch)
+}
+
+/// `Effect::CreateCopyOfEachRemembered`: one batch, so that all of the tokens
+/// are created and enter at the same time.
+pub(super) fn copy_each_remembered(state: &mut GameState, res: &mut Resolution) {
+    let remembered: Vec<_> = state
+        .object(res.on_stack)
+        .into_iter()
+        .flat_map(|ability| &ability.riders)
+        .filter_map(|rider| match *rider {
+            crate::object::Rider::DelayedReturnObject(reference) => Some(reference),
+            _ => None,
+        })
+        .collect();
+    let batch: Vec<_> = remembered
+        .into_iter()
+        .filter_map(|reference| {
+            let (base, _) = crate::copiable_abilities::copy_snapshot(state, reference)?;
+            prospective_copy(state, reference, &base, 1)
+        })
+        .collect();
+    let controller = res.controller;
+    if batch.is_empty() || state.has_left(controller) {
+        res.subject.found.clear();
+        return;
+    }
+    let Some((controller, batch)) = apply_token_replacements(state, controller, batch) else {
+        state.numeric_failure = Some("token creation exceeds u32 objects");
+        return;
+    };
+    let made = materialize_token_batch(state, controller, batch);
+    remember_created_tokens(state, res, &made);
 }
 
 /// Puts a freshly created token onto the battlefield, which is a permanent
@@ -953,6 +997,7 @@ fn arrive(state: &mut GameState, id: ObjectId) {
         cause: crate::event::Cause::Effect,
         place: None,
     });
+    state.record_attachment(id);
 }
 
 fn create_token_entering(
@@ -1049,14 +1094,7 @@ fn create_attacking_tokens(
     );
     remember_created_tokens(state, res, &made);
     if sacrifice_at_next_end_step {
-        for &id in &made {
-            let version = state.object(id).map_or(0, |o| o.version);
-            state.delayed.push(crate::state::DelayedTrigger {
-                controller: you,
-                when: crate::state::DelayedWhen::NextEndStep,
-                action: crate::state::DelayedAction::Sacrifice { card: id, version },
-            });
-        }
+        copy_tokens::sacrifice_at_next_end_step(state, res, you, &made);
     }
     super::attacking_tokens::start(state, res, made)
 }
@@ -1081,6 +1119,26 @@ enum ProspectiveToken {
 }
 
 impl ProspectiveToken {
+    /// `count` tokens that are copies of `object`, with these copiable values.
+    fn copy_of(
+        state: &GameState,
+        object: &GameObject,
+        base: &std::sync::Arc<Characteristics>,
+        count: u32,
+    ) -> Self {
+        let token = object.token;
+        let dfc_token = object.card.is_none() && token.is_some_and(|t| t.back_face.is_some());
+        Self::Copy {
+            base: base.clone(),
+            own: (!dfc_token || object.own_abilities.is_some())
+                .then(|| object.printed_ability_list(state.bases.as_ref())),
+            token,
+            token_face: if dfc_token { object.face_index } else { 0 },
+            face: object.card.map(|card| (card.index, object.face_index)),
+            count,
+        }
+    }
+
     fn count(&self) -> u32 {
         match self {
             Self::Def { count, .. } | Self::Copy { count, .. } => *count,
@@ -1310,6 +1368,7 @@ fn apply_single_token_rule(
     }
 }
 
+#[allow(clippy::too_many_lines)]
 fn apply_extended_token_rule(
     state: &mut GameState,
     controller: PlayerId,
@@ -1402,8 +1461,94 @@ fn apply_extended_token_rule(
             }
             Some(expand_manufactor_tokens(state, batch, clue, food, treasure))
         }
+        ReplacementRule::TokensBecomeOneOfEach {
+            controller_filter,
+            token_filter,
+            tokens,
+            condition,
+        } => {
+            if !token_rule_controller_matches(
+                state,
+                controller,
+                entry.source,
+                entry.controller,
+                controller_filter,
+                condition,
+            ) {
+                return Some(false);
+            }
+            Some(one_of_each(
+                state,
+                controller,
+                entry,
+                batch,
+                token_filter,
+                tokens,
+            ))
+        }
+        ReplacementRule::MayCreateTokensInstead {
+            controller_filter,
+            instead,
+            condition,
+        } => Some(
+            batch.iter().any(|item| item.count() > 0)
+                && token_rule_controller_matches(
+                    state,
+                    controller,
+                    entry.source,
+                    entry.controller,
+                    controller_filter,
+                    condition,
+                )
+                && create_instead_if_wanted(state, controller, entry.source, instead, batch),
+        ),
         _ => Some(false),
     }
+}
+
+/// Offers `player` the tokens of `instead`, one for each of `batch`. Whether
+/// the rule has had its one opportunity (CR 614.5), taken or not.
+fn create_instead_if_wanted(
+    state: &mut GameState,
+    player: PlayerId,
+    source: ObjectId,
+    instead: baylee_cards_dsl::TokensInstead,
+    batch: &mut [ProspectiveToken],
+) -> bool {
+    use super::token_offer::Answer;
+    use baylee_cards_dsl::TokensInstead;
+    let attached = state.object(source).and_then(|object| object.attached_to);
+    if instead == TokensInstead::CopiesOfAttached && attached.is_none() {
+        return false;
+    }
+    let original = match super::token_offer::answer(state, player, source, instead) {
+        Answer::No => return true,
+        Answer::CopyOf(original) => Some(original),
+        Answer::Yes => attached,
+    };
+    let copied = original
+        .and_then(|original| state.source_identity(original))
+        .and_then(|reference| crate::copiable_abilities::copy_snapshot(state, reference));
+    for item in batch {
+        let count = item.count();
+        *item = match (instead, original, &copied) {
+            (TokensInstead::Token(token), ..) => ProspectiveToken::Def {
+                token,
+                size: None,
+                text: TextChangeMap::IDENTITY,
+                entry: item.entry_state(),
+                count,
+            },
+            (_, Some(original), Some((base, _))) => {
+                let Some(object) = state.object(original) else {
+                    continue;
+                };
+                ProspectiveToken::copy_of(state, object, base, count)
+            }
+            _ => continue,
+        };
+    }
+    true
 }
 
 fn substitute_matching_tokens(
@@ -1433,6 +1578,42 @@ fn substitute_matching_tokens(
             any = true;
         }
     }
+    any
+}
+
+/// Each matching token of `batch` becomes one of each of `tokens`, entering
+/// the way it would have.
+fn one_of_each(
+    state: &mut GameState,
+    controller: PlayerId,
+    entry: &crate::state::ReplacementEntry,
+    batch: &mut Vec<ProspectiveToken>,
+    token_filter: &baylee_cards_dsl::Filter,
+    tokens: &'static [&'static baylee_cards_dsl::TokenDef],
+) -> bool {
+    let mut made = Vec::with_capacity(batch.len());
+    let mut any = false;
+    for item in batch.drain(..) {
+        if !item.matches_filter(
+            state,
+            controller,
+            token_filter,
+            entry.controller,
+            entry.source,
+        ) {
+            made.push(item);
+            continue;
+        }
+        any = true;
+        made.extend(tokens.iter().map(|&token| ProspectiveToken::Def {
+            token,
+            size: None,
+            text: TextChangeMap::IDENTITY,
+            entry: item.entry_state(),
+            count: item.count(),
+        }));
+    }
+    *batch = made;
     any
 }
 

@@ -89,7 +89,7 @@ impl HeuristicAgent {
                 .find(|l| l.creature == creature)
                 .map_or(defenders, |l| l.defenders.as_slice())
         };
-        let board = Board::new(view);
+        let board = Board::new(view).played_by(self.profile);
         let mut candidates: Vec<(ObjectId, Fighter)> = squad
             .iter()
             .copied()
@@ -104,7 +104,7 @@ impl HeuristicAgent {
             )
         });
         let eaten = eaten(view, &candidates);
-        let tapped = Self::tapped_down(view, subject, &candidates, &eaten);
+        let tapped = Self::tapped_down(&board, view, subject, &candidates, &eaten);
         let mut going: Vec<(ObjectId, Defender)> = eaten
             .into_iter()
             .chain(tapped)
@@ -163,6 +163,7 @@ impl HeuristicAgent {
     /// Their creatures worth tapping by an attack this seat lets through,
     /// out of `candidates` that are not `eaten`.
     fn tapped_down(
+        board: &Board,
         view: &PlayerView,
         subject: PlayerId,
         candidates: &[(ObjectId, Fighter)],
@@ -178,7 +179,7 @@ impl HeuristicAgent {
         let budget = (life - 10).min(life / 4).max(0);
         // What this seat swings with next turn: everything it has, untapped
         // by then (CR 502.3), none of it summoning sick (CR 302.6).
-        let next: Vec<Fighter> = combat::creatures(view, me, |_| true)
+        let next: Vec<Fighter> = combat::creatures(board, me, |_| true)
             .into_iter()
             .filter(|f| {
                 !f.has(KeywordSet::DEFENDER) && !f.has(KeywordSet::CANT_ATTACK) && f.power > 0
@@ -195,7 +196,7 @@ impl HeuristicAgent {
                 o.types.contains(TypeSet::CREATURE) && combat::ready(o) && !eaten.contains(&o.id)
             })
             .filter_map(|o| {
-                Fighter::from_object(o).map(|mut f| {
+                board.read(o).map(|mut f| {
                     f.toughness += i32::from(o.damage);
                     (o.id, f)
                 })
@@ -261,7 +262,7 @@ impl HeuristicAgent {
                 else {
                     return false;
                 };
-                match trigger {
+                trigger.events().iter().any(|event| match event {
                     Trigger::Attacks(filter)
                     | Trigger::OneOrMoreAttack(filter)
                     | Trigger::AttackersDeclaredAtTarget {
@@ -272,16 +273,18 @@ impl HeuristicAgent {
                         self.filter_matches(filter, view, a, ZoneRef::Battlefield, Some(o.id))
                             != Some(false)
                     }
-                    Trigger::AttackWithAtLeast(_) | Trigger::AttackWithAtLeastMatching { .. } => {
-                        true
-                    }
+                    Trigger::AttackWithAtLeast(_)
+                    | Trigger::AttackWithAtLeastMatching { .. }
+                    | Trigger::AttackWithExactly(_)
+                    | Trigger::AttackersNumber { .. }
+                    | Trigger::FirstAttackWithTotalPower(_) => true,
                     Trigger::BecomesBlocked
                     | Trigger::BecomesBlockedBy(_)
                     | Trigger::Rampage
                     | Trigger::BlocksOrBecomesBlockedBy(_)
                     | Trigger::BlocksOrBecomesBlockedByOneOrMore(_) => o.id == a.id,
                     _ => false,
-                }
+                })
             })
         })
     }

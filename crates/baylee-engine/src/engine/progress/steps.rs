@@ -2,6 +2,7 @@
 
 #[allow(clippy::wildcard_imports)] // the parent's vocabulary
 use super::*;
+use baylee_cards_dsl::SkippedPart;
 
 impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// Deals one combat damage step's damage, and what toxic adds to it.
@@ -60,7 +61,31 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// fired as *combat* began: a Saga took its lore counter a whole phase
     /// late and Mana Drain's mana arrived after the main phase it was cast
     /// to pay for.
+    #[allow(clippy::too_many_lines)]
     pub(crate) fn advance_step(&mut self) {
+        self.end_step(crate::state::ManaTurns::default());
+    }
+
+    /// Whether the step has not ended yet because of that question.
+    pub(crate) fn asks_what_mana_becomes(&self) -> bool {
+        matches!(self.pending_plan, Some(PlanKind::UnspentMana { .. }))
+    }
+
+    /// [`Self::advance_step`], once players have `said` what their unspent
+    /// mana becomes instead of being lost (CR 616.1). Asks the next one who
+    /// has a choice, and ends the step when nobody has.
+    #[allow(clippy::too_many_lines)] // the turn-based actions of each step, in the order of the turn
+    pub(crate) fn end_step(&mut self, said: crate::state::ManaTurns) {
+        if let Some((player, color)) = self.state.step_end_mana_choice(&said) {
+            self.pending = self.state.mana_turn_question(player, color);
+            self.pending_plan = Some(PlanKind::UnspentMana {
+                player,
+                color,
+                said,
+            });
+            self.awaiting_answer = true;
+            return;
+        }
         // The step that is ending, ends: every player's mana pool empties
         // (CR 500.5, and CR 106.4 from the other side). This is the only
         // place a step or phase ever changes, and it is *before* the match
@@ -76,17 +101,34 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // for an instant in the opponent's end step — and it silently
         // propped up any test that spent mana in a later step than it made
         // it in.
+        let special = self.state.effects.may_change_player_or_sba_rules();
         for player in &mut self.state.players {
-            if self.state.turn.step == Step::CombatEnd {
+            if self.state.turn.step == Step::CombatEnd
+                || self.state.ending.is_some() && self.state.turn.phase == Phase::Combat
+            {
                 player.mana_pool.expire_combat_retention();
             }
-            player.mana_pool.empty_at_step_end();
+            if !special {
+                player.mana_pool.empty_at_step_end();
+            }
+        }
+        if special {
+            self.state.lose_unspent_mana_at_step_end(&said);
         }
         // CR 702.57b: a card revealed in hand to pay a forecast cost remains
         // revealed until it leaves the hand or until that step or phase ends.
         self.clear_opening_hand_reveals();
-        let (phase, step) = (self.state.turn.phase, self.state.turn.step);
+        let (phase, mut step) = (self.state.turn.phase, self.state.turn.step);
+        if step == Step::Untap
+            && self
+                .active_heads()
+                .any(|head| self.state.skips_upkeep_step(head))
+        {
+            // The turn goes on as after an upkeep that never began.
+            step = Step::Upkeep;
+        }
         let (next_phase, next_step) = match (phase, step) {
+            _ if self.state.ending.is_some() => self.step_after_ending(),
             (_, Step::Untap) => {
                 self.queue_upkeep_delayed();
                 (Phase::Beginning, Step::Upkeep)
@@ -107,7 +149,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         .any(|head| self.state.skips_draw_step(head))
                     || (self.state.turn.number == 1
                         && (self.state.players.len() == 2 || self.state.two_headed_giant())
-                        && self.state.is_active_player(self.state.starting_player));
+                        && self.state.is_active_player(self.state.starting_player))
+                    || self.takes_waiting_skip(SkippedPart::DrawStep);
                 if skip {
                     // CR 103.8a and CR 810.6 skip the *step*, not only its draw: there is
                     // no beginning of it for "at the beginning of your draw
@@ -241,7 +284,17 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         self.state.players[usize::from(mate.get())].last_combat_attacked = theirs;
     }
 
-    fn finish_combat_end(&mut self) -> (Phase, Step) {
+    pub(super) fn finish_combat_end(&mut self) -> (Phase, Step) {
+        self.leave_combat();
+        if self.state.per_turn.phase_stack_active.0 {
+            self.pop_next_phase()
+        } else {
+            self.enter_second_main_or_skip()
+        }
+    }
+
+    /// Everything that ends with a combat phase, however it ends.
+    pub(super) fn leave_combat(&mut self) {
         self.state.delayed.retain(|watch| {
             !matches!(
                 watch.when,
@@ -281,11 +334,6 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     .retain(|r| !matches!(r, crate::object::Rider::MustAttackPlayerThisCombat(_)));
             },
         );
-        if self.state.per_turn.phase_stack_active.0 {
-            self.pop_next_phase()
-        } else {
-            self.enter_second_main_or_skip()
-        }
     }
 
     fn enter_first_main_or_skip(&mut self) -> (Phase, Step) {
@@ -311,7 +359,24 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 return true;
             }
         }
-        false
+        self.takes_waiting_skip(SkippedPart::CombatPhaseThisTurn)
+    }
+
+    /// Whether the active player has this part of a turn to skip, which it
+    /// does now. Asked last: what is skipped anyway uses nothing up
+    /// (CR 614.10a).
+    pub(crate) fn takes_waiting_skip(&mut self, part: SkippedPart) -> bool {
+        let at = self
+            .state
+            .pending_skips
+            .iter()
+            .position(|&(player, waiting)| {
+                waiting == part && self.active_heads().any(|head| head == player)
+            });
+        if let Some(at) = at {
+            self.state.pending_skips.remove(at);
+        }
+        at.is_some()
     }
 
     fn enter_combat_or_skip(&mut self) -> (Phase, Step) {
@@ -383,6 +448,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 self.state.effects.remove_where(|fx| {
                     matches!(fx.duration, baylee_cards_dsl::Duration::UntilYourNextUpkeep)
                         && fx.controller == active
+                });
+            }
+        }
+        // "Until your next end step" ends as that end step begins.
+        if next_step == Step::End {
+            for active in self.active_heads() {
+                self.state.play_permissions.retain(|permission| {
+                    permission.player != active || !permission.window.expires_at_end_step()
                 });
             }
         }
@@ -601,17 +674,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // let the next pass register the printed ones from the reverted list.
         // Without it a Mirror that spent a turn as a Karmic Guide would still
         // have protection from black as an artifact on the next.
-        if !reverted.is_empty() {
-            self.state.effects.remove_where(|fx| {
-                matches!(
-                    fx.duration,
-                    baylee_cards_dsl::Duration::WhileSourceOnBattlefield
-                ) && fx.source.is_some_and(|s| reverted.contains(&s))
-            });
-            self.state
-                .replacement_rules
-                .retain(|r| !reverted.contains(&r.source));
-        }
+        crate::copiable_abilities::temporary::drop_copied_statics(&mut self.state, &reverted);
         self.state.invalidate_projections();
         // What a player who has left controls by default is exiled as the
         // last effect giving it to somebody else ends (CR 800.4c), which for

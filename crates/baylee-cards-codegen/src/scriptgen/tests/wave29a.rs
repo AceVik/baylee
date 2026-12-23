@@ -592,6 +592,13 @@ fn pass3_lazav_endless_horizons_jacob_frye_and_multi_exile_condition() {
     let l_joined = lazav.abilities.join("\n");
     assert!(l_joined.contains("Effect::BecomeCopy"), "{l_joined}");
     assert!(l_joined.contains("until_eot: true"), "{l_joined}");
+    // One card from one graveyard, chosen by you.
+    assert!(
+        l_joined.contains(
+            "chooser: PlayerRel::You, zone: ChooseZone::Graveyard(PlayerRel::EachPlayer)"
+        ),
+        "{l_joined}"
+    );
 
     let endless = read_w29a(
         "Name:Endless Horizons\n\

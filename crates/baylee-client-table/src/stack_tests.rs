@@ -1,9 +1,10 @@
 //! Stack selection is navigation, not a target choice or a priority answer.
 use super::*;
-use baylee_client_core::automation::{AbilityOrder, set_ability_order};
+use baylee_client_core::automation::AbilityOrder;
+use baylee_client_core::recall as memory;
 use baylee_client_core::test_support::{ViewBuilder, printed, token};
 use baylee_core::ids::{AbilityRef, CardIndex};
-use baylee_engine::choice::{LegalActions, PriorityHold, StandingAnswer, TargetPrompt};
+use baylee_engine::choice::{LegalActions, PriorityHold, TargetPrompt};
 
 fn duel_with_stack() -> Duel {
     let mut view = ViewBuilder::new(2).build();
@@ -147,22 +148,37 @@ fn reaching_a_mark_does_not_fall_through_to_client_autopassing() {
     assert!(!duel.stack_stop_requested);
 }
 
+/// Passes one ability of `card` for this long.
+fn passes(card: u32, index: u32, span: memory::Span) -> memory::Entry {
+    memory::Entry {
+        pass: true,
+        ..memory::Entry::empty(AbilityRef::new(CardIndex::new(card), index).into(), span)
+    }
+}
+
+/// What the engine is told for it, or that it is over.
+fn policy(card: u32, index: u32, pass: bool) -> PlayerAction {
+    AbilityOrder {
+        pass,
+        ..AbilityOrder::manual(AbilityRef::new(CardIndex::new(card), index))
+    }
+    .action()
+}
+
+/// The pass goes out when its card is seen, and once: keeping it for longer
+/// tells the engine nothing new. The answer beside it never goes to the
+/// engine, which would give it before anybody has seen the question.
 #[test]
-fn stack_order_duration_never_leaks_unseen_cards_or_reissues_an_unchanged_rule() {
-    use baylee_client_core::automation::stack::Edit;
+fn a_pass_never_leaks_an_unseen_card_and_an_answer_never_leaves_the_client() {
     let mut duel = duel_with_stack();
     duel.interaction = None;
-    let ability = AbilityRef::new(CardIndex::new(12), 2);
-    let policy = AbilityOrder {
-        ability,
-        pass: false,
-        answer: Some(StandingAnswer::No),
+    let turn = duel.view.as_ref().unwrap().turn;
+    let entry = memory::Entry {
+        answer: Some(memory::Answer::No),
+        ..passes(12, 2, memory::Span::Game)
     };
-    assert_eq!(
-        duel.game_orders
-            .edit(&[], ability, Edit::Answer(policy.answer)),
-        None,
-    );
+    let mut kept = memory::Kept::default();
+    assert!(!duel.recall.session.learn(&mut kept, turn, entry.clone()));
     let mut app = App::new();
     app.insert_resource(duel)
         .init_resource::<prefs::Prefs>()
@@ -172,33 +188,24 @@ fn stack_order_duration_never_leaks_unseen_cards_or_reissues_an_unchanged_rule()
     shows(&mut app.world_mut().resource_mut::<Duel>(), &[12]);
     app.update();
     let mut duel = app.world_mut().resource_mut::<Duel>();
-    assert_eq!(duel.take_outbox(), [policy.action()]);
-    let saved = duel
-        .game_orders
-        .edit(&[], ability, Edit::Remember(true))
-        .unwrap();
-    set_ability_order(
-        &mut app
-            .world_mut()
-            .resource_mut::<prefs::Prefs>()
-            .edit()
-            .ability_orders,
-        saved,
+    assert_eq!(duel.take_outbox(), [policy(12, 2, true)]);
+    assert!(
+        duel.recall
+            .session
+            .respan(&mut kept, turn, &entry, memory::Span::Always)
     );
+    app.world_mut().resource_mut::<prefs::Prefs>().edit().recall = kept;
     app.update();
     assert!(app.world().resource::<Duel>().outbox().is_empty());
 }
 
 #[test]
-fn remembered_rules_are_installed_once_and_cleared_in_the_engine() {
-    let ability = AbilityRef::new(CardIndex::new(12), 2);
-    let order = AbilityOrder {
-        ability,
-        pass: true,
-        answer: Some(StandingAnswer::Yes),
-    };
+fn a_kept_pass_is_installed_once_and_cleared_in_the_engine() {
     let mut prefs = prefs::Prefs::default();
-    set_ability_order(&mut prefs.edit().ability_orders, order);
+    prefs
+        .edit()
+        .recall
+        .push(passes(12, 2, memory::Span::Always));
     let mut app = App::new();
     let mut duel = duel_with_stack();
     duel.interaction = None;
@@ -207,22 +214,17 @@ fn remembered_rules_are_installed_once_and_cleared_in_the_engine() {
         .insert_resource(prefs)
         .add_systems(Update, run_autopilot);
     app.update();
-    assert_eq!(
-        app.world_mut().resource_mut::<Duel>().take_outbox(),
-        [order.action()]
-    );
+    let sent = |app: &mut App| app.world_mut().resource_mut::<Duel>().take_outbox();
+    assert_eq!(sent(&mut app), [policy(12, 2, true)]);
     app.update();
-    assert!(app.world().resource::<Duel>().outbox().is_empty());
+    assert_eq!(sent(&mut app), []);
     app.world_mut()
         .resource_mut::<prefs::Prefs>()
         .edit()
-        .ability_orders
+        .recall
         .clear();
     app.update();
-    assert_eq!(
-        app.world_mut().resource_mut::<Duel>().take_outbox(),
-        [AbilityOrder::manual(ability).action()]
-    );
+    assert_eq!(sent(&mut app), [policy(12, 2, false)]);
 }
 
 /// The duel's view again, with a permanent of each of `cards` on the
@@ -240,14 +242,13 @@ fn shows(duel: &mut Duel, cards: &[u16]) {
 /// and a join sends only what this table can use.
 #[test]
 fn an_order_goes_out_the_view_its_card_first_shows_up_in() {
-    let order = |card| AbilityOrder {
-        ability: AbilityRef::new(CardIndex::new(card), 0),
-        pass: true,
-        answer: None,
-    };
     let mut prefs = prefs::Prefs::default();
-    set_ability_order(&mut prefs.edit().ability_orders, order(12));
-    set_ability_order(&mut prefs.edit().ability_orders, order(13));
+    for card in [12, 13] {
+        prefs
+            .edit()
+            .recall
+            .push(passes(card, 0, memory::Span::Always));
+    }
     let mut duel = duel_with_stack();
     duel.interaction = None;
     let mut app = App::new();
@@ -260,10 +261,10 @@ fn an_order_goes_out_the_view_its_card_first_shows_up_in() {
     assert_eq!(sent(&mut app), [], "neither card has been shown");
     shows(&mut app.world_mut().resource_mut::<Duel>(), &[12]);
     app.update();
-    assert_eq!(sent(&mut app), [order(12).action()]);
+    assert_eq!(sent(&mut app), [policy(12, 0, true)]);
     shows(&mut app.world_mut().resource_mut::<Duel>(), &[12, 13]);
     app.update();
-    assert_eq!(sent(&mut app), [order(13).action()], "only the new card's");
+    assert_eq!(sent(&mut app), [policy(13, 0, true)], "only the new card's");
     shows(&mut app.world_mut().resource_mut::<Duel>(), &[12, 13]);
     app.update();
     assert_eq!(sent(&mut app), [], "nothing twice");

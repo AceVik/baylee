@@ -68,7 +68,7 @@ impl Boon {
             power: f.power + self.power,
             toughness: f.toughness + self.toughness,
             keywords: f.keywords | self.keywords,
-            worth: f.worth,
+            ..f
         }
     }
 }
@@ -102,7 +102,8 @@ fn read(effects: &[Effect], x: u32, boon: &mut Boon, lasting: &mut bool, counter
             Effect::CounterTargetSpell
             | Effect::CounterTargetSpellToExile
             | Effect::CounterTargetAbility
-            | Effect::CounterTargetSpellOrAbility => *counter = true,
+            | Effect::CounterTargetSpellOrAbility
+            | Effect::GainControlOfSpell { .. } => *counter = true,
             Effect::PumpTarget {
                 power,
                 toughness,

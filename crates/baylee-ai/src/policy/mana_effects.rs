@@ -9,6 +9,7 @@ use baylee_core::ids::ObjectId;
 use baylee_core::mana::{ManaColor, ManaCost};
 use baylee_core::types::TypeSet;
 use baylee_engine::choice::{CastModeKind, LegalActions};
+use baylee_engine::mana_rules::{Settled, produced_by};
 use baylee_view::{CardIdentity, PlayerView, PublicObject, StackItem};
 
 use super::{card_as_object, effects_self_harm, face, player_rel_hits_you};
@@ -54,7 +55,9 @@ pub(super) fn tap_trigger_harm(view: &PlayerView, object: &baylee_view::PublicOb
         for ability in active_abilities(perm) {
             match ability {
                 AbilityDef::Triggered {
-                    trigger: baylee_cards_dsl::Trigger::BecomesTapped(filter),
+                    trigger:
+                        baylee_cards_dsl::Trigger::BecomesTapped(filter)
+                        | baylee_cards_dsl::Trigger::BecomesTappedFirstTimeEachTurn(filter),
                     effects,
                     ..
                 } if (perm.id == object.id && matches!(filter, Filter::This))
@@ -88,7 +91,9 @@ pub(crate) fn taps_set_off_a_trigger(
         matches!(
             ability,
             AbilityDef::Triggered {
-                trigger: baylee_cards_dsl::Trigger::BecomesTapped(filter),
+                trigger:
+                    baylee_cards_dsl::Trigger::BecomesTapped(filter)
+                    | baylee_cards_dsl::Trigger::BecomesTappedFirstTimeEachTurn(filter),
                 ..
             } if matches!(filter, Filter::This)
         )
@@ -100,7 +105,9 @@ pub(crate) fn taps_set_off_a_trigger(
         for ability in active_abilities(perm) {
             match ability {
                 AbilityDef::Triggered {
-                    trigger: baylee_cards_dsl::Trigger::BecomesTapped(filter),
+                    trigger:
+                        baylee_cards_dsl::Trigger::BecomesTapped(filter)
+                        | baylee_cards_dsl::Trigger::BecomesTappedFirstTimeEachTurn(filter),
                     ..
                 } if (perm.id == object.id && matches!(filter, Filter::This))
                     || tappers_filter_matches(view, filter, perm, object) =>
@@ -146,7 +153,9 @@ pub(super) fn tap_destroys_or_locks(view: &PlayerView, object: &baylee_view::Pub
     for perm in &view.battlefield {
         for ability in active_abilities(perm) {
             if let AbilityDef::Triggered {
-                trigger: baylee_cards_dsl::Trigger::BecomesTapped(filter),
+                trigger:
+                    baylee_cards_dsl::Trigger::BecomesTapped(filter)
+                    | baylee_cards_dsl::Trigger::BecomesTappedFirstTimeEachTurn(filter),
                 effects,
                 ..
             } = ability
@@ -167,8 +176,98 @@ pub(super) fn tap_destroys_or_locks(view: &PlayerView, object: &baylee_view::Pub
     false
 }
 
+/// What tapping `object` makes where something is produced instead
+/// (CR 106.12b: Contamination, Mana Reflection), as the engine works it out.
+/// A trigger's extra mana comes after it and stays what it is.
+fn tapped_instead(view: &PlayerView, object: &PublicObject, source: &mut Source) {
+    // Built only where such a permanent is on the battlefield: this is asked
+    // of every source of every assessment.
+    let agent = std::cell::LazyCell::new(|| HeuristicAgent::new(crate::AIProfile::default()));
+    let mut instead = Vec::new();
+    for perm in &view.battlefield {
+        for ability in active_abilities(perm) {
+            if let AbilityDef::Static(baylee_cards_dsl::StaticAbility {
+                filter,
+                modifier: baylee_cards_dsl::Modifier::TappedManaInstead(production),
+                ..
+            }) = ability
+                && agent.filter_matches(filter, view, object, ZoneRef::Battlefield, Some(perm.id))
+                    == Some(true)
+            {
+                instead.push(*production);
+            }
+        }
+    }
+    if instead.is_empty() {
+        return;
+    }
+    if source.bundle {
+        let mut mana = [0_u32; 6];
+        for color in &source.colors {
+            mana[color.index()] += 1;
+        }
+        match produced_by(&instead, mana) {
+            Settled::Mana(mana) => {
+                source.colors = ManaColor::ALL
+                    .into_iter()
+                    .flat_map(|color| {
+                        let amount = usize::try_from(mana[color.index()]).unwrap_or(0);
+                        std::iter::repeat_n(color, amount.min(usize::from(u8::MAX)))
+                    })
+                    .collect();
+                source.amount = u8::try_from(source.colors.len()).unwrap_or(u8::MAX);
+            }
+            Settled::Choice(options) => {
+                source.bundle = false;
+                (source.colors, source.amount) = as_choice(options);
+            }
+        }
+    } else {
+        (source.colors, source.amount) = chosen_instead(&instead, &source.colors, source.amount);
+    }
+    if let Some(dear) = &mut source.dear {
+        (dear.colors, dear.amount) = chosen_instead(&instead, &dear.colors, dear.amount);
+    }
+}
+
+/// A tap for `amount` mana of one of `colors`, once something is produced
+/// instead.
+pub(super) fn chosen_instead(
+    instead: &[baylee_cards_dsl::TappedProduction],
+    colors: &[ManaColor],
+    amount: u8,
+) -> (Vec<ManaColor>, u8) {
+    let mut made: Vec<(ManaColor, u32)> = Vec::new();
+    for color in colors {
+        let mut mana = [0_u32; 6];
+        mana[color.index()] = u32::from(amount);
+        let options = match produced_by(instead, mana) {
+            Settled::Choice(options) => options,
+            Settled::Mana(mana) => ManaColor::ALL
+                .into_iter()
+                .map(|color| (color, mana[color.index()]))
+                .filter(|(_, amount)| *amount > 0)
+                .collect(),
+        };
+        for option in options {
+            if !made.iter().any(|(color, _)| *color == option.0) {
+                made.push(option);
+            }
+        }
+    }
+    as_choice(made)
+}
+
+/// One of these: the least amount of them, which no plan can over-count.
+fn as_choice(options: Vec<(ManaColor, u32)>) -> (Vec<ManaColor>, u8) {
+    let least = options.iter().map(|(_, amount)| *amount).min().unwrap_or(0);
+    let colors = options.into_iter().map(|(color, _)| color).collect();
+    (colors, u8::try_from(least).unwrap_or(u8::MAX))
+}
+
 /// Applies bonus mana from triggered mana abilities (CR 605.1b: Wild Growth,
 /// Mana Flare, Vernal Bloom, Gauntlet of Might) when tapping `object`.
+#[allow(clippy::too_many_lines)]
 pub(crate) fn apply_triggered_mana_bonus(
     view: &PlayerView,
     object: &baylee_view::PublicObject,
@@ -177,6 +276,7 @@ pub(crate) fn apply_triggered_mana_bonus(
     if source.colors.is_empty() && source.dear.is_none() {
         return;
     }
+    tapped_instead(view, object, source);
     let add_fixed_color = |source: &mut Source, color: ManaColor, count: u8| {
         if count == 0 {
             return;
@@ -206,12 +306,19 @@ pub(crate) fn apply_triggered_mana_bonus(
         let same_side = perm.controller == object.controller;
         for ability in active_abilities(perm) {
             let AbilityDef::Triggered {
-                trigger: baylee_cards_dsl::Trigger::TappedForMana { by, filter },
-                effects,
-                ..
+                trigger, effects, ..
             } = ability
             else {
                 continue;
+            };
+            let (by, filter) = match trigger {
+                baylee_cards_dsl::Trigger::TappedForMana { by, filter } => (by, filter),
+                baylee_cards_dsl::Trigger::TappedForManaOf { by, filter, mana }
+                    if gives_only(source, wanted_mana(*mana, perm)) =>
+                {
+                    (by, filter)
+                }
+                _ => continue,
             };
             if !player_rel_hits_you(*by, same_side)
                 || !tappers_filter_matches(view, filter, perm, object)
@@ -253,11 +360,45 @@ pub(crate) fn apply_triggered_mana_bonus(
                         let count = u8::try_from(*n).unwrap_or(0);
                         add_fixed_color(source, *color, count);
                     }
+                    Effect::AddMana {
+                        source: ManaSource::Chosen,
+                        amount: baylee_cards_dsl::Amount::Fixed(n),
+                        restriction: None,
+                        ..
+                    } if same_side => {
+                        if let Some(color) = perm.chosen_color {
+                            let count = u8::try_from(*n).unwrap_or(0);
+                            add_fixed_color(source, color, count);
+                        }
+                    }
                     _ => {}
                 }
             }
         }
     }
+}
+
+/// The type of mana a `TappedForManaOf` trigger of `perm` waits for.
+fn wanted_mana(
+    mana: baylee_cards_dsl::TappedMana,
+    perm: &baylee_view::PublicObject,
+) -> Option<ManaColor> {
+    match mana {
+        baylee_cards_dsl::TappedMana::Of(color) => Some(color),
+        baylee_cards_dsl::TappedMana::Chosen => perm.chosen_color,
+    }
+}
+
+/// Whether tapping `source` is sure to produce this mana: a source with a
+/// choice of colours is not counted on.
+fn gives_only(source: &Source, wanted: Option<ManaColor>) -> bool {
+    wanted.is_some_and(|wanted| {
+        if source.bundle {
+            source.colors.contains(&wanted)
+        } else {
+            source.colors.as_slice() == [wanted]
+        }
+    })
 }
 
 pub(crate) fn spell_mana_increase(
@@ -641,6 +782,7 @@ impl TargetMatchCtx<'_> {
             | TargetSpec::AnyPlayer
             | TargetSpec::AnyOpponent
             | TargetSpec::PlayerWhoAttackedThisTurn
+            | TargetSpec::ActiveOpponent
             | TargetSpec::OpponentWithMoreThanActivePlayer(_)
             | TargetSpec::OpponentWithMoreThanPlayer(..) => false,
         }
@@ -835,7 +977,35 @@ pub(crate) fn ability_mana_price(
     let increased = base.with_more_generic(legal.activation_increase(source));
     let reduced = effective_activation_mana(view, source, def, increased);
     let target_reduction = ability_target_mana_reduction(view, source, def);
-    reduced.with_less_mana(&target_reduction, false)
+    let price = reduced.with_less_mana(&target_reduction, false);
+    if may_pay_nothing_instead(view, def) && !in_reach(view, source, &price) {
+        return ManaCost::ZERO.with_more_generic(legal.activation_increase(source));
+    }
+    price
+}
+
+/// Whether a permanent of the acting seat lets it pay {0} for an ability of this
+/// keyword (`StaticRule::AlternativeActivationCost`), its condition and "the
+/// first each turn" left open: no view says either. The engine offered the
+/// ability, though, so where its own price is out of reach this one is meant.
+fn may_pay_nothing_instead(view: &PlayerView, def: &AbilityDef) -> bool {
+    view.battlefield_of(resource_player(view)).any(|perm| {
+        active_abilities(perm).iter().any(|ability| {
+            matches!(ability, AbilityDef::Static(sa) if matches!(
+                sa.modifier,
+                baylee_cards_dsl::Modifier::Rule(
+                    baylee_cards_dsl::StaticRule::AlternativeActivationCost { kind, cost, .. },
+                ) if cost.mana == ManaCost::ZERO && kind.names(def)
+            ))
+        })
+    })
+}
+
+fn in_reach(view: &PlayerView, source: ObjectId, price: &ManaCost) -> bool {
+    let (sources, _) = crate::mana_sources_in_view_for(view, source);
+    view.seat(resource_player(view)).is_some_and(|seat| {
+        baylee_client_core::manaplan::plan_frozen(price, &seat.mana_pool, &sources).is_some()
+    })
 }
 
 /// Optimistic colored+generic mana reduction from battlefield

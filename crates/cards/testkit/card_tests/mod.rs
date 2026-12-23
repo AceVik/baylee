@@ -30,8 +30,12 @@
 pub mod aura_kit;
 pub mod battle_damage_kit;
 pub mod draw_kit;
+pub mod island_cost_kit;
 pub mod legends_ids;
 pub mod legends_kit;
+pub mod licid_kit;
+pub mod seer_kit;
+pub mod zones2_kit;
 
 pub use super::testkit::*;
 

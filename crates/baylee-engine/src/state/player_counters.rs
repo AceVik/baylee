@@ -2,14 +2,34 @@
 use super::{CounterKind, GameEvent, GameState, Player, PlayerId};
 
 impl Player {
-    /// Poison, energy and radiation: all player counter kinds used by this pool.
+    /// Every kind of counter a player of this pool can have, with how many
+    /// this one has.
     #[must_use]
-    pub const fn counters(&self) -> [(CounterKind, u16); 3] {
-        [
+    pub fn counters(&self) -> Vec<(CounterKind, u16)> {
+        let known = [
             (CounterKind::Poison, self.poison),
             (CounterKind::Energy, self.energy),
             (CounterKind::Rad, self.rad),
-        ]
+            (baylee_cards_dsl::counters::EXPERIENCE, self.experience),
+        ];
+        let named = self.named_counters.iter();
+        known
+            .into_iter()
+            .chain(named.map(|(&id, &n)| (CounterKind::Custom(id), n)))
+            .collect()
+    }
+
+    /// How many counters of `kind` this player has.
+    #[must_use]
+    pub fn counters_of(&self, kind: CounterKind) -> u16 {
+        match kind {
+            CounterKind::Poison => self.poison,
+            CounterKind::Energy => self.energy,
+            CounterKind::Rad => self.rad,
+            baylee_cards_dsl::counters::EXPERIENCE => self.experience,
+            CounterKind::Custom(id) => self.named_counters.get(&id).copied().unwrap_or(0),
+            _ => 0,
+        }
     }
 }
 
@@ -27,6 +47,8 @@ impl GameState {
             CounterKind::Poison => &mut seat.poison,
             CounterKind::Energy => &mut seat.energy,
             CounterKind::Rad => &mut seat.rad,
+            baylee_cards_dsl::counters::EXPERIENCE => &mut seat.experience,
+            CounterKind::Custom(id) => seat.named_counters.entry(id).or_default(),
             _ => {
                 self.numeric_failure = Some("unsupported player counter kind");
                 return;
@@ -39,6 +61,11 @@ impl GameState {
             return;
         };
         *count = next;
+        if next == 0
+            && let CounterKind::Custom(id) = kind
+        {
+            seat.named_counters.remove(&id);
+        }
         // CR 810.10: poison belongs to the team, but only the recipient
         // gets counters. Energy and radiation always belong to one seat.
         if kind == CounterKind::Poison
@@ -61,6 +88,9 @@ impl GameState {
             old,
             new: next,
         });
+        if next != old {
+            self.player_counters_changed();
+        }
     }
 
     /// Pays exactly the requested energy, without making a partial payment.

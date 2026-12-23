@@ -12,7 +12,7 @@ card!(
     oracle_id = "9e3f5d0b-103f-40e2-beb5-26b1fcb136f3",
     scryfall_id = "dfd08894-2534-4114-9365-40809ba95eb2",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Shrieking Affliction",
         mana_cost = mana!("{B}"),

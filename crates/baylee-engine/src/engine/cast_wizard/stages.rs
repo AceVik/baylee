@@ -29,7 +29,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         req: TargetReq,
         options: &[ObjectId],
     ) -> OnePerPlayerStep {
-        if req.constraint() != Some(baylee_cards_dsl::TargetConstraint::OnePerPlayer) {
+        if !eval::asks_player_by_player(&self.state, &req) {
             return OnePerPlayerStep::NotApplicable;
         }
         if wizard.one_per_player.is_none() {
@@ -106,6 +106,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 TargetSpec::CardInGraveyard(_, baylee_cards_dsl::PlayerRel::Chosen)
             );
         if !constrained {
+            eval::related::retain(&self.state, req, min, options);
             return GroupNarrow::Ready;
         }
         if let Some(chosen) = wizard.target_group_player.take() {
@@ -275,7 +276,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     return WizardStep::Continue;
                 }
                 let face = self.wizard_face(&wizard);
-                let Some(emerge) = face.emerge else {
+                let Some(emerge) = wizard.chosen_emerge() else {
                     self.cast_wizard = None;
                     return WizardStep::Yield(Err(EngineError::IllegalAction(
                         "no emerge cost on this spell",
@@ -352,6 +353,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 // part scales with it (Toxic Deluge's pay-X-life, SacrificeX, TapX, PayEnergyX).
                 let scales_mandatory = !disguised
                     && (mandatory_scales_with_x(face)
+                        || flashback_scales_with_x(face, wizard.cost_choice())
                         || wizard
                             .cost_choice()
                             .route_extra_parts
@@ -452,6 +454,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             });
                         }
                     }
+                    if let Some(shares) = self.shares_for_x_targets(&wizard) {
+                        max = max.min(shares);
+                    }
                     // With nothing left to tap, the pool is all that pays,
                     // so the question offers only the X that mana pays:
                     // `{X}{W}` with one {W} floating and no land untapped is
@@ -506,7 +511,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     )));
                 }
                 let spec = req.spec;
-                if matches!(spec, TargetSpec::AnyPlayer | TargetSpec::AnyOpponent) {
+                if eval::asks_for_one_player(&spec, (min, max)) {
                     let mut wizard = wizard;
                     wizard.stage = WizardStage::ChoosePlayer;
                     self.cast_wizard = Some(wizard);
@@ -524,6 +529,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     return WizardStep::Continue;
                 }
                 let mut options = self.wizard_target_options(&wizard, &spec);
+                self.retain_partnered(&wizard, req, &mut options);
                 let mut wizard = wizard;
                 match self.advance_wizard_one_per_player(&mut wizard, req, &options) {
                     OnePerPlayerStep::NotApplicable => {}
@@ -562,6 +568,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     wizard.player,
                     eval::live_context(&self.state, wizard.card),
                 );
+                crate::engine::that_player::retain_with_enough(
+                    &self.state,
+                    self.wizard_second_target_req(&wizard),
+                    &mut options,
+                    &mut player_options,
+                    |spec| self.wizard_target_options(&wizard, spec).len(),
+                );
                 let (prior_objs, prior_players, later_pools) =
                     self.wizard_prior_and_later_pools(&wizard, 0);
                 eval::retain_distinct_group_options(
@@ -575,6 +588,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 // "Any target" is one set: a burn spell with every creature
                 // hexproofed is still castable at a player's face, so the
                 // count that has to reach `min` spans both halves.
+                let total = self.limit_total(req, wizard.x, None, max, &mut options);
                 if options.len() + player_options.len() < min as usize {
                     self.cast_wizard = None;
                     return WizardStep::Yield(Err(EngineError::IllegalAction(
@@ -624,6 +638,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     reason,
                 };
                 self.awaiting_answer = true;
+                self.relate_targets(req);
+                self.begin_total(total);
                 WizardStep::Yield(Ok(()))
             }
             WizardStage::SecondTargets => {
@@ -654,7 +670,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 };
                 let mut options =
                     self.wizard_target_options_relative(&wizard, &req.spec, reference);
-                let (min, max) = req.bounds_with_kicks(wizard.x, u32::from(wizard.times_kicked()));
+                let (min, max) = req.bounds_with_kicks(wizard.x, wizard.times_paid());
                 let mut wizard = wizard;
                 match self.advance_wizard_one_per_player(&mut wizard, req, &options) {
                     OnePerPlayerStep::NotApplicable => {}
@@ -703,13 +719,16 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     prior_players,
                     &later_pools,
                 );
+                let total = self.limit_total(req, wizard.x, None, max, &mut options);
                 if options.len() + player_options.len() < min as usize {
                     self.cast_wizard = None;
                     return WizardStep::Yield(Err(EngineError::IllegalAction(
                         "not enough legal targets",
                     )));
                 }
-                if (options.is_empty() && player_options.is_empty()) || req.max == 0 {
+                if (options.is_empty() && player_options.is_empty())
+                    || (req.max == 0 && (max == 0 || !req.count_is_times_kicked))
+                {
                     // "Up to one" with nothing to point at: the empty answer
                     // is the only one, for the reason the first stage gives.
                     let mut wizard = wizard;
@@ -728,6 +747,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     reason: TargetPrompt::Targets,
                 };
                 self.awaiting_answer = true;
+                self.relate_targets(req);
+                self.begin_total(total);
                 WizardStep::Yield(Ok(()))
             }
             WizardStage::ExtraTargets => {
@@ -744,7 +765,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     .flatten();
                 let mut options =
                     self.wizard_target_options_relative(&wizard, &req.spec, reference);
-                let (min, max) = req.bounds_with_kicks(wizard.x, u32::from(wizard.times_kicked()));
+                let (min, max) = req.bounds_with_kicks(wizard.x, wizard.times_paid());
                 let mut wizard = wizard;
                 match self.advance_wizard_one_per_player(&mut wizard, req, &options) {
                     OnePerPlayerStep::NotApplicable => {}
@@ -799,13 +820,16 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     prior_players,
                     &later_pools,
                 );
+                let total = self.limit_total(req, wizard.x, None, max, &mut options);
                 if options.len() + player_options.len() < min as usize {
                     self.cast_wizard = None;
                     return WizardStep::Yield(Err(EngineError::IllegalAction(
                         "not enough legal targets",
                     )));
                 }
-                if (options.is_empty() && player_options.is_empty()) || req.max == 0 {
+                if (options.is_empty() && player_options.is_empty())
+                    || (req.max == 0 && (max == 0 || !req.count_is_times_kicked))
+                {
                     let mut wizard = wizard;
                     wizard.target_references.extra.push(Vec::new());
                     wizard
@@ -839,6 +863,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     reason,
                 };
                 self.awaiting_answer = true;
+                self.relate_targets(req);
+                self.begin_total(total);
                 WizardStep::Yield(Ok(()))
             }
             WizardStage::ChoosePlayer => {
@@ -855,6 +881,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     &spec,
                     wizard.player,
                     eval::live_context(&self.state, wizard.card),
+                );
+                crate::engine::that_player::retain_with_enough(
+                    &self.state,
+                    self.wizard_second_target_req(&wizard),
+                    &mut Vec::new(),
+                    &mut options,
+                    |spec| self.wizard_target_options(&wizard, spec).len(),
                 );
                 if let Some(req) = req_opt {
                     let (prior_objs, prior_players, later_pools) =
@@ -903,6 +936,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 if skip
                     || (face.additional_costs.len() == 1 && wizard.kicked)
                     || wizard.option == Some(CastModeKind::Kicked)
+                    || matches!(wizard.option, Some(CastModeKind::Mode(_)))
+                        && casting::modes_if_kicked(face).is_some()
                 {
                     let mut wizard = wizard;
                     wizard.stage = WizardStage::OptionalCost;
@@ -956,7 +991,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 }
                 let mut probe = wizard.clone();
                 probe.kicked = true;
-                if !self.announced_cost_payable(&probe) {
+                if !self.announced_cost_payable(&probe) || self.paid_target_missing(&probe) {
                     let mut wizard = wizard;
                     wizard.stage = WizardStage::OptionalCost;
                     self.cast_wizard = Some(wizard);
@@ -1070,9 +1105,15 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 }
                 let mut paying = wizard.clone();
                 paying.optional_cost_paid = true;
-                if !self.announced_cost_payable(&paying) {
+                let halves = self.targets_by_optional_cost(&wizard);
+                let payable =
+                    self.announced_cost_payable(&paying) && !self.paid_target_missing(&paying);
+                // With a target only one way there is nothing to decide.
+                if !payable || halves.is_some_and(|(ordinary, paid)| !ordinary || !paid) {
                     let mut wizard = wizard;
                     wizard.optional_cost_decided = true;
+                    wizard.optional_cost_paid =
+                        payable && halves.is_some_and(|(ordinary, paid)| !ordinary && paid);
                     wizard.stage = WizardStage::Buyback;
                     self.cast_wizard = Some(wizard);
                     return WizardStep::Continue;
@@ -1836,20 +1877,32 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             }
             WizardStage::CollectEvidence => {
                 let face = self.wizard_face(&wizard);
-                let evidence_parts: SmallVec<[u8; 2]> =
+                let group_parts: SmallVec<[CostPart; 2]> =
                     super::wizard_cost_parts(face, wizard.cost_choice())
-                        .filter_map(|p| match p {
-                            CostPart::CollectEvidence(mv) => Some(*mv),
-                            _ => None,
-                        })
+                        .filter(|part| super::teamwork::asks_for_a_group(part))
+                        .copied()
                         .collect();
                 let mut wizard = wizard;
-                while wizard.evidence_exiles.len() < evidence_parts.len() {
-                    let mv = evidence_parts[wizard.evidence_exiles.len()];
-                    if mv == 0 {
-                        wizard.evidence_exiles.push(Vec::new());
-                        continue;
-                    }
+                while wizard.evidence_exiles.len() < group_parts.len() {
+                    let mv = match group_parts[wizard.evidence_exiles.len()] {
+                        CostPart::CollectEvidence(mv) if mv > 0 => mv,
+                        CostPart::Teamwork(total) if total > 0 => {
+                            let Some(question) = self.ask_teamwork(&wizard, total) else {
+                                self.cast_wizard = None;
+                                return WizardStep::Yield(Err(EngineError::IllegalAction(
+                                    "nothing can pay this teamwork cost",
+                                )));
+                            };
+                            self.pending = question;
+                            self.cast_wizard = Some(wizard);
+                            self.awaiting_answer = true;
+                            return WizardStep::Yield(Ok(()));
+                        }
+                        _ => {
+                            wizard.evidence_exiles.push(Vec::new());
+                            continue;
+                        }
+                    };
                     let options: Vec<ObjectId> = self
                         .state
                         .zones

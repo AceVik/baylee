@@ -38,6 +38,14 @@ pub(super) struct CaptureScope {
     pub(super) captured_zone: Option<&'static str>,
     /// True when `first` moved remembered card(s) into `You`'s hand (`Destination$ Hand`).
     pub(super) dest_hand_you: bool,
+    /// Whether `first` runs inside a delayed or reflexive trigger. A body read
+    /// at another depth resolves on its own, where nothing is captured.
+    pub(super) in_delayed: bool,
+    /// True when `first` moves the line's one target out of a graveyard and
+    /// remembers it as it was there (`RememberLKI$`), moved or not.
+    pub(super) target_before_it_moves: bool,
+    /// True when `first` destroys, so "destroyed this way" is what it did.
+    pub(super) destroyed: bool,
 }
 
 /// Which target slot a `chain_step` line just declared or operates on.
@@ -111,6 +119,14 @@ impl Tx<'_> {
             "Remembered$Amount" | "Count$RememberedSize" => {
                 Some("Amount::RememberedCount".to_string())
             }
+            // The target's own mana value, which a card that could not move
+            // has as well; what the move captured would be nothing then.
+            "RememberedLKI$CardManaCost" if scope.target_before_it_moves => {
+                Some("Amount::TargetCmc".to_string())
+            }
+            "Remembered$Amount/Twice" | "Count$RememberedSize/Twice" => {
+                Some("Amount::Times { base: &Amount::RememberedCount, factor: 2 }".to_string())
+            }
             "Remembered$CardManaCost"
             | "RememberedLKI$CardManaCost"
             | "Remembered$CardManaCostLKI" => Some("Amount::RememberedManaValue".to_string()),
@@ -125,7 +141,7 @@ impl Tx<'_> {
                     .strip_prefix("Remembered$Valid ")
                     .or_else(|| trimmed.strip_prefix("RememberedLKI$Valid "))?
                     .trim();
-                Self::scope_guarantees_present(scope, valid)
+                Self::scope_guarantees_present(scope, valid, true)
                     .then(|| "Amount::RememberedCount".to_string())
             }
         }
@@ -372,6 +388,8 @@ impl Tx<'_> {
             "DealDamage" | "DamageAll" => "RememberDamaged",
             "PutCounter" => "RememberPut",
             "TargetOnly" => "RememberTargets",
+            "Amass" => "RememberAmass",
+            "Attach" => "RememberAttached",
             _ => return None,
         };
         if p.peek(primary) == Some("True") {
@@ -426,7 +444,7 @@ impl Tx<'_> {
 
     /// Derive the [`CaptureScope`] guaranteed by a `first` step.
     #[allow(clippy::too_many_lines)]
-    fn compute_capture_scope(
+    pub(super) fn compute_capture_scope(
         api: &str,
         p: &Params,
         target: Option<&str>,
@@ -450,6 +468,8 @@ impl Tx<'_> {
                 | "DamageAll"
                 | "Token"
                 | "CopyPermanent"
+                | "Amass"
+                | "Attach"
         ) || (matches!(api, "ChangeZone" | "ChangeZoneAll")
             && p.peek("Origin") == Some("Battlefield"));
 
@@ -543,6 +563,8 @@ impl Tx<'_> {
                         ))
             }
             "Token" => matches!(p.peek("TokenAmount"), None | Some("1")),
+            "Amass" => true,
+            "Attach" => flags.targets_here && flags.single_target,
             "Discard" => {
                 matches!(p.peek("NumCards"), None | Some("1"))
                     && (flags.targets_a_player || matches!(p.peek("Defined"), None | Some("You")))
@@ -614,6 +636,7 @@ impl Tx<'_> {
             && matches!(p.peek("DefinedPlayer"), None | Some("You"));
 
         CaptureScope {
+            target_before_it_moves: false,
             single_object,
             guaranteed_valid,
             from_battlefield,
@@ -621,12 +644,45 @@ impl Tx<'_> {
             multi_player,
             captured_zone,
             dest_hand_you,
+            in_delayed,
+            destroyed: matches!(api, "Destroy" | "DestroyAll"),
         }
+    }
+
+    /// Whether the condition on what an instruction did speaks of a *card*:
+    /// "if a creature card is put into a graveyard this way". A token is no
+    /// card (CR 111.6), so it does not meet such a condition. "If a Goblin is
+    /// sacrificed this way" and "if you do" are met by a token as well, and the
+    /// script writes `Card.<Type>` for all of them.
+    fn this_way_names_a_card(&self) -> bool {
+        let oracle = crate::lines::without_reminder(self.oracle).to_ascii_lowercase();
+        oracle.split(['.', '\n']).any(|sentence| {
+            let Some((clause, _)) = sentence.split_once("this way") else {
+                return false;
+            };
+            let condition = ["if ", "when ", "whenever "]
+                .iter()
+                .filter_map(|word| clause.rfind(word))
+                .max()
+                .map(|at| &clause[at..]);
+            condition.is_some_and(|condition| {
+                condition
+                    .split(|c: char| !c.is_ascii_alphabetic())
+                    .any(|word| matches!(word, "card" | "cards"))
+            })
+        })
     }
 
     /// True if every object remembered in `scope` is guaranteed to satisfy
     /// Forge's `ConditionPresent$` / `Remembered$Valid` string `present`.
-    fn scope_guarantees_present(scope: &CaptureScope, present: &str) -> bool {
+    ///
+    /// `card_is_no_token` says how `Card.<Type>` reads for what was on the
+    /// battlefield: see [`Self::this_way_names_a_card`].
+    fn scope_guarantees_present(
+        scope: &CaptureScope,
+        present: &str,
+        card_is_no_token: bool,
+    ) -> bool {
         let present = present.trim();
         if matches!(present, "Card" | "Card.All") {
             return true;
@@ -641,9 +697,10 @@ impl Tx<'_> {
             if present == guaranteed {
                 return true;
             }
-            // On the battlefield, `Card.<Type>` excludes tokens (CR 111.8), so
-            // a bare `<Type>` guarantee does NOT guarantee `Card.<Type>`.
-            let present_card_only = scope.from_battlefield
+            // Where the sentence speaks of a card, `Card.<Type>` leaves tokens
+            // out, so a bare `<Type>` guarantee does not guarantee it.
+            let present_card_only = card_is_no_token
+                && scope.from_battlefield
                 && present.starts_with("Card.")
                 && !guaranteed.starts_with("Card.")
                 && !guaranteed.contains("!token")
@@ -822,8 +879,13 @@ impl Tx<'_> {
         } else {
             None
         };
-        let scope =
+        let mut scope =
             Self::compute_capture_scope(api, &probe_p, target, flags, chain, self.in_delayed);
+        scope.target_before_it_moves = api == "ChangeZone"
+            && flag_key == "RememberLKI"
+            && flags.targets_here
+            && scope.single_object
+            && probe_p.peek("Origin") == Some("Graveyard");
 
         // `TargetOnly | RememberTargets$ True` wraps `then` directly in `Effect::RememberTargetsThen`.
         let is_remember_targets_only = api == "TargetOnly" && flag_key == "RememberTargets";
@@ -848,6 +910,7 @@ impl Tx<'_> {
         }
 
         // Now lower `then` inside `CaptureScope`, stopping at `Cleanup | ClearRemembered$ True`.
+        let single_object = scope.single_object;
         let saved_scope = self.capture_scope.replace(scope);
         let mut then_chain = Chain {
             target: chain.target.clone(),
@@ -882,6 +945,9 @@ impl Tx<'_> {
         }
         if then_chain.effects.is_empty() {
             return None;
+        }
+        if matches!(api, "Destroy" | "DestroyAll") {
+            then_chain.effects = self.wave27c_only_if_it_died(single_object, then_chain.effects)?;
         }
         // When `first` carried a line condition (e.g. `Daredevil Dragster`:
         // `Sacrifice | SacValid$ Self | RememberSacrificed$ True | ConditionPresent$ ...`),
@@ -1257,7 +1323,8 @@ impl Tx<'_> {
     /// Walk `then` sub-abilities inside an open `CaptureAffected` scope until
     /// `Cleanup | ClearRemembered$ True` (returning `(true, after_cleanup)`) or
     /// end-of-chain (returning `(false, None)`).
-    fn wave27c_walk_capture_then(
+    #[allow(clippy::too_many_lines)]
+    pub(super) fn wave27c_walk_capture_then(
         &mut self,
         start_svar: &str,
         then_chain: &mut Chain,
@@ -1272,7 +1339,9 @@ impl Tx<'_> {
             let (api, mut sp) = Params::parse(&body)?;
             sp.drop_prose();
             // Stop cleanly at `DB$ Cleanup | ClearRemembered$ True`!
-            if api == "Cleanup" && sp.peek("ClearRemembered") == Some("True") {
+            // Two scripts write the value in lower case, and only here is it
+            // known what it closes.
+            if api == "Cleanup" && matches!(sp.peek("ClearRemembered"), Some("True" | "true")) {
                 sp.take("ClearRemembered");
                 let after = sp.take("SubAbility");
                 if !sp.exhausted() {
@@ -1281,17 +1350,32 @@ impl Tx<'_> {
                 }
                 return Some((true, after));
             }
+            // Three searches for the cards of one name are one question.
+            if let Some((steps, after)) = self.zones_by_name_of_remembered(&name, then_chain) {
+                visited.extend(steps);
+                cursor = after;
+                continue;
+            }
             // Never allow persistent `Effect` or `DelayedTrigger` reading Remembered
             // inside resolution-scoped CaptureAffected, except verified per-card
             // `ExileWithPermission` (`wave29a_is_capture_exile_play_effect`) and
             // LKI-bound end-step/combat cleanup (`wave29a_is_capture_delayed_trigger`).
-            if ((api == "Effect" && !self.wave29a_is_capture_exile_play_effect(&sp))
-                || (api == "DelayedTrigger" && !self.wave29a_is_capture_delayed_trigger(&sp)))
+            if ((api == "Effect"
+                && !self.wave29a_is_capture_exile_play_effect(&sp)
+                && !self.zones_is_play_remembered(&sp)
+                && !self.zones_is_detour(&sp))
+                || (api == "DelayedTrigger"
+                    && !self.wave29a_is_capture_delayed_trigger(&sp)
+                    && !self.zones_is_later(&sp)))
                 && (sp.has("RememberObjects")
                     || sp.has("ForgetOnMoved")
                     || body.contains("Remembered"))
             {
-                return None;
+                then_chain
+                    .effects
+                    .extend(self.values_after_damage(&api, &sp)?);
+                cursor = sp.take("SubAbility");
+                continue;
             }
             // If this step itself starts a nested `CaptureAffected` (requires
             // `ForgetOtherRemembered$ True`, or non-battlefield `CopyPermanent`
@@ -1332,6 +1416,11 @@ impl Tx<'_> {
                 cursor = next_sub;
                 continue;
             }
+            if let Some((effect, next)) = self.lane_faults_captured_step(&api, &sp) {
+                then_chain.effects.push(effect);
+                cursor = next;
+                continue;
+            }
             // Refuse multi-player follow-up steps (`Defined$ Player|Opponent`) that
             // read `Remembered$Amount` when `first` was itself multi-player (e.g.
             // Wheel/Whirl effects where each player draws their *own* count, not the
@@ -1353,7 +1442,18 @@ impl Tx<'_> {
             } else {
                 body
             };
-            self.chain(&step_spec, then_chain)?;
+            let (effects, statics) = (then_chain.effects.len(), self.body.statics.len());
+            let unclaimed = self.unclaimed.borrow().clone();
+            if self.chain(&step_spec, then_chain).is_none() {
+                then_chain.effects.truncate(effects);
+                self.body.statics.truncate(statics);
+                let refused = self.unclaimed.replace(unclaimed);
+                let Some(read) = self.values_after_damage(&api, &sp) else {
+                    *self.unclaimed.borrow_mut() = refused;
+                    return None;
+                };
+                then_chain.effects.extend(read);
+            }
             if matches!(
                 api.as_str(),
                 "Play" | "ChangeZone" | "ChangeZoneAll" | "ChooseCard"
@@ -1381,7 +1481,7 @@ impl Tx<'_> {
     }
 
     /// Remove a single `Key$ Value` segment from a Forge ability line.
-    fn strip_param_key(spec: &str, key: &str) -> String {
+    pub(super) fn strip_param_key(spec: &str, key: &str) -> String {
         let mut parts = spec.split(" | ");
         let Some(head) = parts.next() else {
             return spec.to_string();
@@ -1401,7 +1501,7 @@ impl Tx<'_> {
     /// True if any unvisited `SVar` on this card references `Remembered` or
     /// `IsRemembered` (excluding `AI*` hints and `Remembered$Amount`-only `SVars`
     /// that were read as numeric amounts).
-    fn wave27c_has_unvisited_remembered(&self, visited: &BTreeSet<String>) -> bool {
+    pub(super) fn wave27c_has_unvisited_remembered(&self, visited: &BTreeSet<String>) -> bool {
         self.svars.iter().any(|(name, body)| {
             if visited.contains(name) || name.starts_with("AI") {
                 return false;
@@ -1609,7 +1709,13 @@ impl Tx<'_> {
             if !Self::only_condition_keys_left(&probe) {
                 return None;
             }
-            let filter_expr = self.filter_expr_in_zone(&stripped, true)?;
+            let mut filter_expr = self.filter_expr_in_zone(&stripped, true)?;
+            // "A creature card put into a graveyard this way": one that went to
+            // exile instead is remembered too, and is none.
+            if origin == "Graveyard" && scope.from_battlefield {
+                filter_expr =
+                    format!("Filter::And(&[{filter_expr}, Filter::InZone(ZoneRef::Graveyard)])");
+            }
             let filter_name = self.body.filter_static("CHOOSE", &filter_expr);
             *p = probe;
             return Some(vec![format!(
@@ -1926,6 +2032,51 @@ impl Tx<'_> {
         }
     }
 
+    /// "If that creature dies this way, …": what a destruction remembers is the
+    /// creature it destroyed, and one that a replacement exiled instead (Rest
+    /// in Peace) is among them although it did not die (CR 700.4).
+    fn wave27c_only_if_it_died(
+        &self,
+        single_object: bool,
+        then: Vec<String>,
+    ) -> Option<Vec<String>> {
+        let oracle = crate::lines::without_reminder(self.oracle).to_ascii_lowercase();
+        if !["dies this way", "die this way", "died this way"]
+            .iter()
+            .any(|words| oracle.contains(words))
+        {
+            return Some(then);
+        }
+        // Of several, each would have to be asked about on its own.
+        if !single_object {
+            return self.deny("several creatures that \"died this way\"".to_string());
+        }
+        let filter = if oracle.contains("creature dies this way") {
+            "&Filter::CREATURE"
+        } else {
+            "&Filter::Any"
+        };
+        let died = format!(
+            "Effect::IfCondition {{ condition: Condition::AmountCompare {{ \
+             left: &Amount::ThisWay(ThisWay::Died({filter})), op: AmountCmp::AtLeast, \
+             right: &Amount::Fixed(1) }}"
+        );
+        let destroyed = "Effect::IfCondition { condition: Condition::AmountCompare { \
+                         left: &Amount::RememberedCount, op: AmountCmp::AtLeast, \
+                         right: &Amount::Fixed(1) }";
+        if then.iter().all(|effect| effect.starts_with(destroyed)) {
+            return Some(
+                then.iter()
+                    .map(|effect| effect.replacen(destroyed, &died, 1))
+                    .collect(),
+            );
+        }
+        Some(vec![format!(
+            "{died}, then: &[{}], otherwise: &[] }}",
+            then.join(", ")
+        )])
+    }
+
     /// Lower `ConditionDefined$ Remembered[LKI] | ConditionPresent$ <P> | [ConditionCompare$ <C>]`
     /// inside `Effect::CaptureAffected::then`.
     pub(super) fn wave27c_wrap_remembered_condition(
@@ -1958,7 +2109,8 @@ impl Tx<'_> {
 
         // Path A: every remembered object is guaranteed to satisfy `present` ->
         // compare `Amount::RememberedCount` directly!
-        if Self::scope_guarantees_present(&scope, &present) {
+        let names_a_card = self.this_way_names_a_card();
+        if Self::scope_guarantees_present(&scope, &present, names_a_card) {
             let cmp = cmp.trim();
             if cmp.len() < 3 {
                 return None;
@@ -1988,7 +2140,8 @@ impl Tx<'_> {
         // (e.g. Shredder's Technique: Destroy Creature,Enchantment -> if Enchantment, lose 2 life).
         if scope.single_object && matches!(cmp.trim(), "GE1" | "EQ1" | "GT0") {
             let mut filter_expr = self.filter_expr_in_zone(&present, !scope.from_battlefield)?;
-            if scope.from_battlefield
+            if names_a_card
+                && scope.from_battlefield
                 && present.starts_with("Card.")
                 && !present.contains("nonToken")
             {
@@ -2089,7 +2242,12 @@ impl Tx<'_> {
         range: Option<(u8, u8)>,
         constraint: Option<&'static str>,
     ) -> String {
-        let base = if let Some(max) = up_to {
+        if let Some(counted) = super::target_count::counted_req(spec, constraint) {
+            return counted;
+        }
+        let base = if range == Some(super::lane_effects::IF_PAID) {
+            format!("TargetReq::times_kicked_plus({spec}, 0)")
+        } else if let Some(max) = up_to {
             if max == 1 {
                 format!("TargetReq::up_to_one({spec})")
             } else {
@@ -2109,7 +2267,7 @@ impl Tx<'_> {
     /// Parse `TargetMin$` / `TargetMax$` / `TargetUnique$` for Slot 2 or Slot 3.
     #[allow(clippy::type_complexity)]
     fn take_slot_bounds_and_unique(
-        &self,
+        &mut self,
         api: &str,
         p: &mut Params,
         valid: &str,
@@ -2132,6 +2290,18 @@ impl Tx<'_> {
             x: super::wave28a::XBoundsPolicy::from_flags(allow_multi && self.has_x, false),
         };
         let bounds = self.wave28a_parse_target_bounds(api, p, valid, spec, policy);
+        if constraint.is_none()
+            && let Some((most, counted)) = self.counted_target_bounds(
+                p,
+                spec,
+                super::target_count::CountPolicy {
+                    many: allow_multi,
+                    up_to_one: true,
+                },
+            )
+        {
+            return Some((false, Some(most), None, Some(counted)));
+        }
         if p.has("TargetMin") || p.has("TargetMax") {
             return None;
         }
@@ -2456,7 +2626,7 @@ impl Tx<'_> {
             "Phases" => !p.has("WontPhaseInNormal"),
             "DealDamage" => !p.has("DividedAsYouChoose") && !p.has("ExcessSVar"),
             "TapAll" | "UntapAll" | "PumpAll" | "DestroyAll" | "SacrificeAll" | "DamageAll"
-            | "AnimateAll" => {
+            | "AnimateAll" | "PutCounterAll" => {
                 matches!(spec, "TargetSpec::AnyPlayer" | "TargetSpec::AnyOpponent")
             }
             "Effect" => Self::slot_remembered_effect_ok(spec, p),

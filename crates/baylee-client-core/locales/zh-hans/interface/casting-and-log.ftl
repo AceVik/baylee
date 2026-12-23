@@ -24,6 +24,7 @@ Attack = 进攻
 Block = 阻挡
 TargetingFor = { $source } 的目标
 TargetingSecond = 第二个目标条件
+TargetingTotal = 逐个选择目标。只会列出总和仍容得下的目标；不选即结束。
 TargetingExactly =
     已选：{ $selected }/{ $min } • { $count } 个{ $count ->
        *[other] 可用目标
@@ -58,9 +59,7 @@ StackAlwaysPass = 始终让过
 StackAsk = 始终询问
 StackAlwaysYes = 始终选是
 StackAlwaysNo = 始终选否
-StackResetRules = 重置异能自动操作
 StackNoPolicy = 此项没有可重复使用的卡牌异能。
-StackPolicyHint = 目标和支付仍需由你决定。
 StackRuleName = { $card } · 异能 { $number }
 StackTitle = 堆叠
 StackSpell = 咒语

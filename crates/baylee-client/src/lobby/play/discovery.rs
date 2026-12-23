@@ -35,12 +35,8 @@ fn panel(commands: &mut Commands, parent: Entity, kit: Kit) -> Entity {
     panel
 }
 
-/// Discovery keeps attention on playable rooms. Connection facts live in the header popover.
-pub(super) fn sidebar(commands: &mut Commands, parent: Entity, state: &LobbyState, kit: Kit) {
-    next_table(commands, parent, state, kit);
-}
-
-fn next_table(commands: &mut Commands, parent: Entity, state: &LobbyState, kit: Kit) {
+/// What the lane is there for: finding a table, or opening one.
+pub(super) fn next_table(commands: &mut Commands, parent: Entity, state: &LobbyState, kit: Kit) {
     let lang = state.lobby.lang();
     let card = panel(commands, parent, kit);
     let title = parts::line(
@@ -50,9 +46,48 @@ fn next_table(commands: &mut Commands, parent: Entity, state: &LobbyState, kit: 
         kit.m.head,
         tokens::INK,
     );
-    let help =
-        crate::shellkit::surfaces::prose(commands, kit, Phrase::DiscoveryHelp.text(lang), false);
-    commands.entity(card).add_children(&[title, help]);
+    commands.entity(card).add_child(title);
+    // Where the modes' tiles follow, the lane has to fit without a scroll bar
+    // in a small window; the two buttons say it there by themselves.
+    if !state.draws_activities() {
+        let help = Phrase::DiscoveryHelp.text(lang);
+        let help = crate::shellkit::surfaces::prose(commands, kit, help, false);
+        commands.entity(card).add_child(help);
+    }
+    let row = commands
+        .spawn((
+            Node {
+                flex_wrap: FlexWrap::Wrap,
+                column_gap: px_fixed(kit.m.gap),
+                row_gap: px_fixed(kit.m.gap),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(card).add_child(row);
+    for button in [
+        create_button(commands, state, kit),
+        refresh_button(commands, state, kit),
+    ] {
+        commands
+            .entity(button)
+            .entry::<Node>()
+            .and_modify(move |mut node| {
+                node.flex_grow = 1.0;
+                node.flex_basis = kit.m.px(130.0);
+            });
+        commands.entity(row).add_child(button);
+    }
+    if let Some(reason) = starts_off(state, lang) {
+        let why = crate::shellkit::surfaces::prose(commands, kit, &reason, false);
+        commands.entity(card).add_child(why);
+    }
+}
+
+/// Opens a table; says why where none can be opened.
+pub(super) fn create_button(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Entity {
+    let lang = state.lobby.lang();
     let off = starts_off(state, lang);
     let create = controls::button_with_icon(
         commands,
@@ -72,11 +107,12 @@ fn next_table(commands: &mut Commands, parent: Entity, state: &LobbyState, kit: 
             ));
     }
     orders::stop(commands, create, &orders::PLAY, "create");
-    commands.entity(card).add_child(create);
-    if let Some(reason) = off {
-        let why = crate::shellkit::surfaces::prose(commands, kit, &reason, false);
-        commands.entity(card).add_child(why);
-    }
+    create
+}
+
+/// Asks for the tables again.
+pub(super) fn refresh_button(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Entity {
+    let lang = state.lobby.lang();
     let refresh = controls::button_with_icon(
         commands,
         kit,
@@ -103,14 +139,16 @@ fn next_table(commands: &mut Commands, parent: Entity, state: &LobbyState, kit: 
             ));
     }
     orders::stop(commands, refresh, &orders::PLAY, "refresh");
-    commands.entity(card).add_child(refresh);
-    // What the desktop has beside this and a browser leaves out.
-    #[cfg(target_arch = "wasm32")]
-    {
-        let said = Phrase::WebNotHere.text(lang);
-        let said = crate::shellkit::surfaces::prose(commands, kit, said, true);
-        commands.entity(card).add_child(said);
-    }
+    refresh
+}
+
+/// What the desktop has in this lane and a browser leaves out.
+#[cfg(target_arch = "wasm32")]
+pub(super) fn not_here(commands: &mut Commands, parent: Entity, kit: Kit) {
+    let card = panel(commands, parent, kit);
+    let said = Phrase::WebNotHere.text(kit.lang());
+    let said = crate::shellkit::surfaces::prose(commands, kit, said, true);
+    commands.entity(card).add_child(said);
 }
 
 /// Seat occupancy is a small structural diagram as well as a text count.

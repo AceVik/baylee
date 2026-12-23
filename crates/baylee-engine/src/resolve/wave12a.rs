@@ -42,6 +42,20 @@ pub(super) fn reveal_until_then(
         cap,
         exile_while_revealing,
     );
+    // COMPAT(rules_revision 6): below it "those permanents" were all the cards
+    // turned over where none was found, and each still lies in the library.
+    if hits.is_empty()
+        && state.rules_revision >= 6
+        && matches!(
+            (found, rest),
+            (
+                RevealUntilFound::Battlefield { .. },
+                RevealUntilRest::ShuffleIntoLibrary
+            )
+        )
+    {
+        super::remembered::note_captured_empty(res);
+    }
     if !matches!(found, RevealUntilFound::SameAsRest) {
         for &card in &hits {
             place_found_card(state, res, lib_owner, card, exile_while_revealing, found);
@@ -375,14 +389,16 @@ fn bind_hits_and_splice_then(
         return;
     }
     for &card in hits {
-        if let Some(id_ref) = state.source_identity(card) {
+        if let Some(id_ref) =
+            super::wave3_ops::still_entering(state, card).or_else(|| state.source_identity(card))
+        {
             res.subject.found.push(id_ref);
         }
     }
     super::wave3_ops::bind_remembered_object(state, res, hits[0]);
     if !then.is_empty() {
         let next = res.pc + 1;
-        res.effects.splice(next..next, super::flatten(then));
+        res.effects.splice(next..next, super::program(state, then));
     }
 }
 
@@ -396,7 +412,7 @@ pub(super) fn repeat_each_object(
     then: &'static [Effect],
     op: Effect,
 ) -> Option<Pending> {
-    let after_len = res.effects.len().saturating_sub(res.pc + 1);
+    let after_len = res.instructions_left();
     let resuming = res
         .subject
         .repeat_frames
@@ -420,7 +436,7 @@ pub(super) fn repeat_each_object(
                 saved_event_player: res.subject.event_player(),
             });
     }
-    super::wave3_ops::advance_repeat_frame(state, res, then, op)
+    super::damage_together::advance(state, res, then, op)
 }
 
 fn build_object_steps(
@@ -511,6 +527,7 @@ pub(super) fn snapshot_zone_candidates(
             });
             cards
         }
+        ZoneSel::LinkedPermanents => super::linked_permanents::of(state, res),
         ZoneSel::ExileAll => all_seats_apnap(state)
             .into_iter()
             .flat_map(|s| state.zones.list(ZoneLocation::Exile(s)).iter().copied())

@@ -658,6 +658,8 @@ pub enum AwaitingOp {
     SharedLandSearch(Box<super::shared_land::Selection>),
     /// Multi-bucket library search sharing one inspection, shuffle, and takeover.
     SearchLibraryEach(Box<super::each_search::Selection>),
+    /// A search whose finds stay where they are (`Effect::SearchAndReveal`).
+    SearchRevealed(Box<super::search_revealed::Selection>),
     /// Search result awaiting a comparison with a captured mana value.
     SearchUpgrade {
         /// Normal search, or Opposition Agent's replacement.
@@ -1306,6 +1308,19 @@ pub enum AwaitingOp {
     HalfSpell(Box<super::half_damage::Spells>),
     /// Where the tokens of `Effect::CreateTokenAttacking` attack.
     AttackingTokens(Box<super::attacking_tokens::Tokens>),
+    /// What the creatures of `Effect::ReselectAttacked` attack from now on.
+    ReselectAttacked(Box<super::reselect_attacked::Reselection>),
+    /// Which time counters `Effect::TimeTravel` adds and which it removes.
+    TimeTravel(Box<super::time_travel::Journey>),
+    /// Who does what `Effect::AnyPlayerMayPayCost` offers.
+    AnyPlayersPay(Box<super::any_player_pays::Offer>),
+    /// Which card type `Effect::ChooseCardType` goes on with.
+    ChooseCardType {
+        /// The types offered.
+        types: &'static [baylee_core::types::TypeSet],
+        /// What each of them does.
+        choices: &'static [Effect],
+    },
     /// Which tapped permanents `Effect::UntapChosenPayingEach` pays for.
     UntapPayingEach {
         /// Who chooses and pays.
@@ -1672,6 +1687,45 @@ pub enum AwaitingOp {
         /// Contingent branch effect.
         effect: &'static Effect,
     },
+    /// Whether the price of [`Effect::PlayerMayPayTogether`] is paid.
+    ConfirmPriceTogether {
+        /// Who decides and pays.
+        player: PlayerId,
+        /// The whole price.
+        price: &'static baylee_cards_dsl::PriceTogether,
+    },
+    /// The objects that pay [`Effect::PlayerMayPayTogether`], one question
+    /// after the other.
+    PriceTogether {
+        /// Who pays.
+        player: PlayerId,
+        /// The whole price.
+        price: &'static baylee_cards_dsl::PriceTogether,
+        /// What answered the questions so far.
+        chosen: Vec<Vec<ObjectId>>,
+    },
+    /// Which mana a tapped permanent makes, where the order of what happens
+    /// instead decides it (`super::tapped_mana`).
+    TappedMana {
+        /// Who makes the mana.
+        player: PlayerId,
+        /// How much of each type there would be.
+        options: Vec<(ManaColor, u32)>,
+        /// What it may be spent on.
+        restriction: Option<baylee_cards_dsl::ManaRestriction>,
+    },
+    /// What `player`'s unspent mana becomes instead of being lost
+    /// (`super::unspent`), and who loses theirs after them.
+    UnspentMana {
+        /// Whose mana it is.
+        player: PlayerId,
+        /// The type they are asked about.
+        color: baylee_core::mana::ManaColor,
+        /// What has been answered before.
+        said: crate::state::ManaTurns,
+        /// Those asked after them.
+        others: Vec<PlayerId>,
+    },
     /// Initial yes/no confirmation when `res.x` was already announced for a
     /// counted `PlayerMayPayCostOr`/`Then` (`required >= 1`).
     ConfirmCountedCost {
@@ -1937,11 +1991,60 @@ pub enum AwaitingOp {
     },
     /// CR 810.9d: computed changes still awaiting a team's choice of head.
     SetTeamLife(Vec<(PlayerId, i32)>),
+    /// Who makes the choice of a player who has left the game (CR 800.4g).
+    StandIn(Box<super::departed::StandIn>),
     /// CR 701.34b: choose one head per team to get the shared poison counter.
     ProliferatePoison(
         Box<super::proliferate::Selection>,
         baylee_core::ids::SeatSet,
     ),
+    // Lane "zones", 22.12.2026.
+    /// One pick of `Effect::PickEach`.
+    PickEach(Box<super::pick_each::Picking>),
+    /// One answer of `Effect::AskPlayers`.
+    AskPlayers {
+        /// Who is asked now.
+        asked: PlayerId,
+        /// Who is asked after them, in reverse turn order.
+        left: Vec<PlayerId>,
+    },
+    /// After `Effect::WishFromOutside`: the chosen card, if any, goes to its
+    /// owner's hand.
+    OutsideTheGame {
+        /// Whether every player sees it.
+        reveal: bool,
+    },
+    /// One of the two cards of `Effect::RevealTwoFromOutside`.
+    TwoFromOutside {
+        /// Which cards qualify.
+        filter: &'static baylee_cards_dsl::Filter,
+        /// The one chosen already.
+        first: Option<ObjectId>,
+    },
+    /// After `Effect::ExileNamed`: the cards chosen are exiled.
+    ExileNamed {
+        /// Whose zones were searched.
+        player: PlayerId,
+        /// The cards exiled without a choice.
+        buried: Vec<ObjectId>,
+        /// Whether only what leaves the hand is remembered.
+        from_hand: bool,
+    },
+    /// A commander's owner answers before the cards one instruction moves
+    /// leave together (`Effect::MoveRemembered`).
+    MoveTogether {
+        /// The cards, as the objects they were then.
+        cards: Vec<baylee_core::ids::DamageSourceRef>,
+        /// Where they go.
+        to: baylee_cards_dsl::ChooseMove,
+        /// The instruction that moves them.
+        op: Effect,
+    },
+    // --- lane "newsets" ---
+    /// Whether the tokens the current instruction creates are replaced
+    /// (`GameState::token_offer`), and the answer it was given before, if it
+    /// had asked something itself.
+    TokenOffer(Option<Box<(AwaitingOp, super::token_offer::Given)>>),
 }
 
 /// Work to resume after an optional life payment.
@@ -2028,6 +2131,23 @@ pub enum ManaPaymentOutcome {
         effect: &'static Effect,
         /// Permanents chosen to tap for `{1}` each.
         taps: Vec<ObjectId>,
+    },
+    /// The mana of a price with other parts ([`Effect::PlayerMayPayTogether`],
+    /// lane "faults"): the objects named for it are paid with it.
+    Together {
+        /// The whole price.
+        price: &'static baylee_cards_dsl::PriceTogether,
+        /// What pays its other parts.
+        chosen: Vec<Vec<ObjectId>>,
+    },
+    /// Offer the same price again (`Effect::PayAnyNumberOfTimes`).
+    Again {
+        /// How often it was paid before.
+        times: u32,
+        /// How often it may be paid.
+        most: Option<u8>,
+        /// What the payments buy together.
+        then: &'static [Effect],
     },
 }
 
@@ -2216,6 +2336,9 @@ impl AwaitingOp {
             Self::SearchGroup(selection) => {
                 selection.fingerprint().wrapping_mul(31).wrapping_add(2)
             }
+            Self::SearchRevealed(selection) => {
+                crate::state::structural_fingerprint(&((255_u8, 900_u16), selection.fingerprint()))
+            }
             Self::SearchUpgrade { operation, value } => {
                 crate::state::structural_fingerprint(&(5u8, operation.search_fingerprint(), value))
             }
@@ -2382,6 +2505,25 @@ impl AwaitingOp {
             } => crate::state::structural_fingerprint(&(
                 125_u8, on_payment, player, cost, required, effect,
             )),
+            Self::ConfirmPriceTogether { player, price } => {
+                crate::state::structural_fingerprint(&(742_u16, player, price))
+            }
+            Self::PriceTogether {
+                player,
+                price,
+                chosen,
+            } => crate::state::structural_fingerprint(&(743_u16, player, price, chosen)),
+            Self::TappedMana {
+                player,
+                options,
+                restriction,
+            } => crate::state::structural_fingerprint(&(746_u16, player, options, restriction)),
+            Self::UnspentMana {
+                player,
+                color,
+                said,
+                others,
+            } => crate::state::structural_fingerprint(&(750_u16, player, color, said, others)),
             Self::ConfirmCountedCost {
                 on_payment,
                 player,
@@ -2549,6 +2691,19 @@ impl AwaitingOp {
                 254_u8, asked, filter, kind, count, remaining, chosen,
             ))
             .max(1),
+            Self::AnyPlayersPay(offer) => {
+                crate::state::structural_fingerprint(&(255_u8, 785_u16, offer)).max(1)
+            }
+            Self::TimeTravel(journey) => {
+                crate::state::structural_fingerprint(&(255_u8, 787_u16, journey)).max(1)
+            }
+            Self::ReselectAttacked(asked) => {
+                crate::state::structural_fingerprint(&(255_u8, 789_u16, asked)).max(1)
+            }
+            Self::AttackingTokens(tokens) => tokens.fingerprint(),
+            Self::ChooseCardType { types, choices } => {
+                crate::state::structural_fingerprint(&(255_u8, 788_u16, types, choices)).max(1)
+            }
             Self::AnyPlayerPayCost {
                 asked,
                 remaining,
@@ -2571,6 +2726,12 @@ impl AwaitingOp {
             Self::DemonstrateOpponent => {
                 crate::state::structural_fingerprint(&(255_u8, 496_u16)).max(1)
             }
+            Self::StandIn(waiting) => crate::state::structural_fingerprint(&(
+                753_u16,
+                waiting.op.search_fingerprint(),
+                waiting.question.asked(),
+            ))
+            .max(1),
             Self::SetTeamLife(changes) => {
                 crate::state::structural_fingerprint(&("set-team-life", changes))
             }
@@ -2799,6 +2960,35 @@ impl AwaitingOp {
             Self::RemoveCountersChoice(plan) => {
                 crate::state::structural_fingerprint(&(255_u8, 600_u16, plan)).max(1)
             }
+            Self::PickEach(picking) => {
+                crate::state::structural_fingerprint(&(255_u8, 860_u16, picking)).max(1)
+            }
+            Self::MoveTogether { cards, to, op } => {
+                crate::state::structural_fingerprint(&(255_u8, 874_u16, cards, to, op)).max(1)
+            }
+            Self::AskPlayers { asked, left } => {
+                crate::state::structural_fingerprint(&(255_u8, 861_u16, asked, left)).max(1)
+            }
+            Self::OutsideTheGame { reveal } => {
+                crate::state::structural_fingerprint(&(255_u8, 866_u16, reveal)).max(1)
+            }
+            Self::TwoFromOutside { filter, first } => {
+                crate::state::structural_fingerprint(&(255_u8, 867_u16, filter, first)).max(1)
+            }
+            Self::ExileNamed {
+                player,
+                buried,
+                from_hand,
+            } => {
+                crate::state::structural_fingerprint(&(255_u8, 868_u16, player, buried, from_hand))
+                    .max(1)
+            }
+            Self::TokenOffer(rest) => {
+                let rest = rest
+                    .as_ref()
+                    .map(|rest| (rest.0.search_fingerprint(), &rest.1));
+                crate::state::structural_fingerprint(&(255_u8, 1381_u16, rest)).max(1)
+            }
             _ => 0,
         }
     }
@@ -2824,6 +3014,7 @@ impl AwaitingOp {
             Self::SharedLandSearch(selection) => selection.operation.search_operation(),
             Self::SearchLibraryEach(selection) => selection.operation.search_operation(),
             Self::SearchGroup(selection) => selection.operation.search_operation(),
+            Self::SearchRevealed(selection) => selection.operation.search_operation(),
             Self::SearchUpgrade { operation, .. } => operation.search_operation(),
             _ => self,
         }
@@ -2836,6 +3027,7 @@ impl AwaitingOp {
             Self::SharedLandSearch(selection) => selection.operation.search_operation_mut(),
             Self::SearchLibraryEach(selection) => selection.operation.search_operation_mut(),
             Self::SearchGroup(selection) => selection.operation.search_operation_mut(),
+            Self::SearchRevealed(selection) => selection.operation.search_operation_mut(),
             Self::SearchUpgrade { operation, .. } => operation.search_operation_mut(),
             _ => self,
         }

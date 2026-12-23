@@ -289,9 +289,10 @@ impl Dsl {
         if !by_field.is_empty() {
             return Resolved::Mechanics(by_field);
         }
-        // A struct's name, or a field holding no enum at all (a subtype id,
-        // a colour set): data.
+        // A struct's name, an id of the core (a card named by its index), or a
+        // field holding no enum at all (a subtype id, a colour set): data.
         if self.structs.contains(variant)
+            || (types.contains(variant) && !self.is_enum(variant))
             || (!types.is_empty() && !types.iter().any(|t| self.is_enum(t)))
         {
             return Resolved::Structure;

@@ -1,0 +1,17 @@
+# Third bundle of the reader lanes, 23.12.2026: 904 cards enter, 66 stubs and
+# partly played cards are complete. Counted by the sweep with no offender.
+note	third bundle of the reader lanes
+playable_eligible	+33
+other_eligible	-1
+playable_readable	+27
+colors	+17
+routes	+6
+promises	+4
+creatures	+21
+creature_promises	+1
+costly_lines	+4
+triggered_lines	+6
+granted_lines	+12
+unparsed	+6
+costly	+3
+unreadable	+4

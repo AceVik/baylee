@@ -541,7 +541,7 @@ fn give_up(state: &Shared, placed: &Placed, order: &str, note: &str) {
         if ours {
             let mut hosted = chair.hosted.clone();
             game.places.vacate(placed.seat);
-            chair.vacate();
+            chair.vacate_beside_the_set();
             if let Some(hosted) = hosted.as_mut() {
                 hosted.note = Some(note.chars().take(200).collect());
             }

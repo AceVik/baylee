@@ -89,9 +89,6 @@ fn wave30d_keeps_unsound_refusal_boundaries_strict() {
     );
 
     for bad in [
-        // Player shroud (DSL only has hexproof, not shroud).
-        "Name:IvoryMaskShape\nManaCost:2 W W\nTypes:Enchantment\n\
-         S:Mode$ Continuous | Affected$ You | AddKeyword$ Shroud",
         // Player-decided may counter placement with Placer$ TriggeredPlayer (AddCounter places as controller).
         "Name:LeyLineShape\nManaCost:3 G\nTypes:Enchantment\n\
          T:Mode$ Phase | Phase$ Upkeep | TriggerZones$ Battlefield | OptionalDecider$ TriggeredPlayer | Execute$ TrigPutCounter\n\

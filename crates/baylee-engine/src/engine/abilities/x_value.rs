@@ -51,10 +51,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 | CostPart::DiscardX(filter)
                 | CostPart::RevealFromHandX(filter)
                 | CostPart::ExileFromGraveyardX(filter) => (
-                    u32::try_from(
-                        cost_wizard::menu(&self.state, player, source, &price.parts, part).len(),
-                    )
-                    .unwrap_or(u32::MAX),
+                    u32::try_from(self.cost_menu(player, source, &price.parts, part).len())
+                        .unwrap_or(u32::MAX),
                     price
                         .parts
                         .iter()
@@ -81,6 +79,22 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         .parts
                         .iter()
                         .filter(|p| matches!(p, CostPart::PayEnergyX))
+                        .count(),
+                ),
+                CostPart::PayLifeX => (
+                    u32::try_from(self.state.life_payable(player)).unwrap_or(0),
+                    price
+                        .parts
+                        .iter()
+                        .map(|p| match p {
+                            CostPart::PayLife(n) => u32::from(*n),
+                            _ => 0,
+                        })
+                        .sum(),
+                    price
+                        .parts
+                        .iter()
+                        .filter(|p| matches!(p, CostPart::PayLifeX))
                         .count(),
                 ),
                 CostPart::RemoveCounterSelfX { kind } => (
@@ -224,11 +238,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             } else {
                 0
             };
-            let upper =
-                casting::spendable_units(&self.state, player, casting::SpendFor::Ability(source))
-                    .saturating_add(self.state.granted_colorless_capacity(player))
-                    .saturating_add(credit)
-                    .saturating_add(wb_cap);
+            let what = casting::SpendFor::AbilityOf(source, self.ability_kinds(source, index));
+            let upper = casting::spendable_units(&self.state, player, what)
+                .saturating_add(self.state.granted_colorless_capacity(player))
+                .saturating_add(credit)
+                .saturating_add(wb_cap);
             let additional_life =
                 i32::try_from(self.mana_activation_life(source, index)).map_err(|_| {
                     EngineError::IllegalAction("activation life exceeds available life")

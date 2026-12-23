@@ -3,6 +3,8 @@
 //! Oracle: Equip {5}
 //! Set: MSC #200 — Marvel Super Heroes Commander | Scryfall ID: 70ffc71f-328d-421d-926b-6f2e45ffb812 | Oracle ID: 83b43aba-bf9c-4da2-967d-9daa632e97d2
 // IMPLEMENTED — equipment + combat-begin token copy of the equipped creature.
+// "That token gains haste" is no exception of the copy, so a copy of the token
+// does not have it (CR 707.9a).
 
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes::artifact;
@@ -25,13 +27,23 @@ card!(
                 step: StepKind::CombatBegin,
                 whose: PlayerRel::You,
             },
-            &[Effect::CreateTokenCopyOfEquipped {
-                kicked_bonus: 0,
-                mods: &[
-                    CopyMod::RemoveSupertype(SupertypeSet::LEGENDARY),
-                    CopyMod::AddKeyword(KeywordSet::HASTE),
-                ],
-            }]
+            &[
+                Effect::CreateTokenCopyOfEquipped {
+                    kicked_bonus: 0,
+                    mods: &[CopyMod::RemoveSupertype(SupertypeSet::LEGENDARY)],
+                },
+                Effect::RepeatEachObject {
+                    zone: ZoneSel::Battlefield,
+                    filter: &Filter::Any,
+                    only_found: true,
+                    then: &[Effect::PumpEventObject {
+                        power: Amount::Fixed(0),
+                        toughness: Amount::Fixed(0),
+                        keywords: KeywordSet::HASTE,
+                        duration: Duration::Indefinitely,
+                    }],
+                },
+            ]
         ),
         equip!("{5}"),
     ],

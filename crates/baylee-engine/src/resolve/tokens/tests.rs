@@ -4,8 +4,8 @@ use crate::text_changes::TextChangeMap;
 use baylee_cards_dsl::{Filter, ReplacementRule};
 use baylee_core::ids::CardIndex;
 use baylee_core::preset::{
-    AIProfile, DeckEntry, FormatId, GamePreset, HouseRules, PrintInfo, SeatCapabilities,
-    SeatController, SeatSpec,
+    AIProfile, DeckEntry, FormatId, GamePreset, PrintInfo, SeatCapabilities, SeatController,
+    SeatSpec,
 };
 
 struct RegistryLookup;
@@ -54,7 +54,7 @@ fn state() -> GameState {
         rules: baylee_core::card_metadata::RulesMetadata::default(),
         format: FormatId::Freeform,
         seed: 6,
-        house_rules: HouseRules::default(),
+        house_rules: crate::engine::testkit::house_rules(),
         modifiers: vec![],
         prints: vec![PrintInfo {
             scryfall_id: uuid::Uuid::nil(),

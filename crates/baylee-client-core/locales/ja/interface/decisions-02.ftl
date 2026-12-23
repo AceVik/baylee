@@ -2,6 +2,10 @@ NounCardsToHand =
     { $count ->
        *[other] 手札に加えるカード
     }
+NounCardsToHandOf =
+    { $count ->
+       *[other] { $player }の手札に加えるカード
+    }
 NounCardsToBottom =
     { $count ->
        *[other] あなたのライブラリーの一番下に置くカード
@@ -213,6 +217,8 @@ ChooseMode = モードを選ぶ
 ChooseModes = モードを選んでから唱える
 ChooseCardAction = このカードの扱いを選ぶ
 CastNormally = 唱える
+CastWithoutModes = モードを選ばずに唱える
+NoneOfTheModes = どれも選ばない
 ChoosePileForHand = 手札に加える山を選ぶ。もう一方は墓地に置く
 CastModeNumber = モード{ $number }
 CastBackFace = 裏面
@@ -226,6 +232,7 @@ CastImpending = 到来
 CastAwaken = 覚醒
 CastBeamMeUp = ビーム・ミー・アップ
 CastMayhem = 大騒ぎ
+CastHarmonize = 調和
 CastDash = 疾駆
 CastBlitz = 電撃
 CastWarp = ワープ

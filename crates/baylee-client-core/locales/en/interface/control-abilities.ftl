@@ -266,13 +266,52 @@ CrewWithPower = Crew { $power }: tap any number of your other untapped creatures
 # Arguments: power
 SaddleWithPower = Saddle { $power }: tap any number of your other untapped creatures with total power { $power } or more
 
+# A cost paid by tapping creatures with total power $power or more (teamwork N).
+# Arguments: power
+TapWithPower = Tap any number of your untapped creatures with total power { $power } or more
+
+# Beside that question: the total power of the creatures chosen so far, and the total they have to reach.
+# Arguments: have, need
+PowerTally = Total power chosen: { $have } of { $need }
+
 # Collect evidence N (CR 701.59a): exile cards from your graveyard with total mana value $mv or greater.
 # Arguments: mv
 CollectEvidenceWithManaValue = Collect evidence { $mv }: exile any number of cards with total mana value { $mv } or greater from your graveyard
 
+# A price counted in mana symbols (Baron Helmut Zemo): $need or more of them, all of one $color, on the cards exiled; $have are chosen so far. The color comes in small letters.
+# Arguments: need, color, have
+ExileForSymbols = Exile cards from your graveyard with { $need } or more { $color } mana symbols among them (chosen: { $have } of { $need })
+
+# The same price above the cards to choose from: $have of the $need symbols are chosen. The color comes in small letters.
+# Arguments: have, need, color
+SymbolsTally = { $have } of { $need } { $color } mana symbols
+
+# On the button that sends the answer, while the chosen cards have too few symbols.
+# Arguments: missing
+SymbolsMissing =
+    { $missing ->
+        [one] { $missing } more symbol
+       *[other] { $missing } more symbols
+    }
+
+# Above the cards to choose from, for a price that sums mana values (collect evidence).
+# Arguments: have, need
+ManaValueTally = Total mana value chosen: { $have } of { $need }
+
+# On the button that sends the answer, while any other sum is not reached (power, mana value).
+# Arguments: missing
+TotalMissing = { $missing } more needed
+
 # Identifies the current target before asking whether to change it.
 # Arguments: position, total, target, question
 RetargetContext = Target { $position } of { $total }: { $target }. { $question }
+
+# A target question that comes once for each player or opponent ("for each
+# opponent, up to one target creature that player controls") and the one it is
+# about now: only what this player has may be chosen. Not to be read like
+# `ForPlayer`, which says for whom you decide.
+# Arguments: player, question
+TargetForPlayer = { $question } (only { $player }'s)
 
 # Identifies the original target without repeating selection instructions.
 # Arguments: position, total, target
@@ -316,6 +355,10 @@ NameChosenHint = “{ $name }” is chosen: press Enter, or click it, to name it
 # One target's share of damage divided as the player chooses (Fury).
 # Arguments: position, total, remaining, min, max
 DamageShare = Damage to target { $position } of { $total }, { $remaining } left to divide ({ $min }–{ $max })
+
+# One target's share of prevented damage divided as the player chooses (Remedy).
+# Arguments: position, total, remaining, min, max
+DividedShieldShare = Damage prevented for target { $position } of { $total }, { $remaining } left to divide ({ $min }–{ $max })
 
 # Replicate $cost: pay it how many times? ($min–$max)
 # Arguments: cost, min, max

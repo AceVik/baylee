@@ -42,6 +42,7 @@ pub(in crate::netplay4) fn swept(effect: &Effect, x: i32) -> Option<(&'static Fi
         Effect::DestroyAll { filter, .. }
         | Effect::DestroyAllThenForEachDestroyed { filter, .. }
         | Effect::ExileAll { filter, .. }
+        | Effect::PutAllInLibrary { filter, .. }
         | Effect::SacrificeAll { filter }
         | Effect::ReturnAllToHand {
             filter,

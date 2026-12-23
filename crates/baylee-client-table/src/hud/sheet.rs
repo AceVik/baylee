@@ -955,11 +955,14 @@ fn mode_opening(
             CastRow::Cast => SheetRow {
                 answer: MODE_CAST,
                 blocks: None,
-                line: Some(Phrase::CastNormally.text(lang).to_string()),
+                line: Some(sheet.take_words().text(lang).to_string()),
                 // The price once, on the row that pays it: the ticked set's,
                 // or before anything is ticked the cheapest set's, so the row
                 // never changes its width by losing its cost.
-                cost: sheet.cost().map(|cost| cost.to_string()),
+                cost: sheet
+                    .cost()
+                    .filter(|_| !sheet.trigger)
+                    .map(|cost| cost.to_string()),
                 mark: RowMark::Send {
                     ready: sheet.answer().is_some(),
                 },
@@ -1000,6 +1003,13 @@ pub fn sync_ability_sheet(
     settings: Res<crate::settings::ClientSettings>,
 ) {
     let lang = Lang::of(&settings.lang);
+    // Every row is worked out below, a payment plan and a printed sentence
+    // each: only where something they are read from has changed.
+    let same_words = revision.object.is_none()
+        || (revision.lang == Some(lang) && revision.texts == faces.generation());
+    if same_words && !duel.is_changed() {
+        return;
+    }
     // Cast first, for the reason `cast_opening` gives and `input::pick_choice`
     // already obeys. The two are never both open in practice — `activate_card`
     // clears one where it sets the other — and the order is written down

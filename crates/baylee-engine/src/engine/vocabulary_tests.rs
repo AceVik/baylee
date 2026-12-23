@@ -170,6 +170,8 @@ fn every_price_paid_by_naming_an_object_puts_a_menu_up() {
         "BeholdAndExile(",
         "RevealFromHand(",
         "RevealFromHandX(",
+        // Anurid Scavenger: `resolve::choices` offers the cards it may move.
+        "MoveCard(",
     ];
     let mut found = 0;
     for (oracle_id, def) in baylee_cards::generated::ALL {
@@ -214,7 +216,9 @@ fn every_price_paid_by_naming_an_object_puts_a_menu_up() {
 ///
 /// The transcoder still emits a multi-card search only where the script says
 /// `Optional$ True` or `Mandatory$ True`: Cultivate's "up to two" and this
-/// exact three-card search must not be collapsed into one behavior.
+/// exact three-card search must not be collapsed into one behavior. A search
+/// a `MayDo` offers (Primeval Titan) is not optional a second time: once it
+/// is begun, the stated quality lets it find fewer (`resolve::search`).
 #[test]
 fn only_a_quantity_only_search_may_require_an_exact_count() {
     let mut searches = 0;
@@ -244,8 +248,9 @@ fn only_a_quantity_only_search_may_require_an_exact_count() {
                     .split_once("optional: ")
                     .is_some_and(|(_, t)| t.starts_with("true"));
                 let quantity_only = rest.starts_with("SearchLibrary { filter: Any,");
+                let offered = !quantity_only && dump[..at].ends_with("MayDo { effects: [");
                 assert!(
-                    optional || quantity_only,
+                    optional || quantity_only || offered,
                     "{} ({oracle_id}) searches for {count} cards with a stated \
                      quality but may not settle for fewer (CR 701.23b)",
                     def.name(),

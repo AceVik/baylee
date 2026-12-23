@@ -560,7 +560,7 @@ fn wave22d_animate_static_grants_and_refusals() {
         "Name:BadHiddenAlone\nManaCost:1 R\nTypes:Instant\nA:SP$ Animate | ValidTgts$ Creature | HiddenKeywords$ CARDNAME can't attack alone.",
         "Name:BadSweepMixedCtrl\nManaCost:2 U\nTypes:Instant\nA:SP$ AnimateAll | ValidTgts$ Player | ValidCards$ Creature.TargetedPlayerCtrl,Artifact | Power$ 1 | Toughness$ 1",
         "Name:BadSweepWrongCtrl\nManaCost:2 U\nTypes:Instant\nA:SP$ AnimateAll | ValidTgts$ Player | ValidCards$ Creature.YouCtrl | Power$ 1 | Toughness$ 1",
-        "Name:BadTargetedStaticGrant\nManaCost:1 U\nTypes:Instant\nA:SP$ Animate | ValidTgts$ Creature | staticAbilities$ U\nSVar:U:Mode$ CantBlockBy | ValidAttacker$ Creature.Self",
+        "Name:BadTargetedStaticGrant\nManaCost:1 U\nTypes:Instant\nA:SP$ Animate | ValidTgts$ Creature | staticAbilities$ U\nSVar:U:Mode$ CantBlockBy | ValidAttacker$ Creature.Self | ValidDefender$ Player.isMonarch",
         "Name:BadUnlessMonarch\nManaCost:2 U\nTypes:Artifact\nA:AB$ Animate | Cost$ 1 | Defined$ Self | Types$ Creature | Power$ 2 | Toughness$ 2 | staticAbilities$ M\nSVar:M:Mode$ CantAttack | ValidCard$ Card.Self | UnlessDefender$ isMonarch",
     ] {
         assert!(refused(bad), "must refuse:\n{bad}");
@@ -1163,6 +1163,24 @@ fn wave28_lane3_pump_wrappers_and_pair_targets() {
     );
 }
 
+/// The card is another object once it has left the graveyard (CR 400.7), so
+/// the move itself says what the permanent gains.
+#[test]
+fn a_returned_card_gains_its_exile_replacement_as_it_moves() {
+    let back = read(
+        "Name:Borrowed Time\nManaCost:2 B\nTypes:Sorcery\n\
+         A:SP$ ChangeZone | Origin$ Graveyard | Destination$ Battlefield | ValidTgts$ Creature.YouCtrl | SubAbility$ DBAnim\n\
+         SVar:DBAnim:DB$ Animate | Defined$ Targeted | Duration$ Permanent | Replacements$ RLeave\n\
+         SVar:RLeave:Event$ Moved | ActiveZones$ Battlefield | Origin$ Battlefield | ValidCard$ Card.Self | ReplaceWith$ DBEx\n\
+         SVar:DBEx:DB$ ChangeZone | Origin$ Battlefield | Destination$ Exile | Defined$ ReplacedCard",
+    );
+    contains(&back, "Effect::GraveyardToBattlefieldModified {");
+    contains(
+        &back,
+        "modifiers: &[Modifier::ExileInsteadOfLeavingBattlefield]",
+    );
+}
+
 #[test]
 fn wave28_lane3_soundness_refusal_pins() {
     for bad in [
@@ -1190,12 +1208,6 @@ fn wave28_lane3_soundness_refusal_pins() {
         "Name:BadDiesOnlyRepl\nManaCost:1 W B\nTypes:Instant\n\
          A:SP$ Animate | ValidTgts$ Creature | Replacements$ RDies\n\
          SVar:RDies:Event$ Moved | ActiveZones$ Battlefield | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Card.Self | ReplaceWith$ DBEx\n\
-         SVar:DBEx:DB$ ChangeZone | Origin$ Battlefield | Destination$ Exile | Defined$ ReplacedCard",
-        // Graveyard-targeted Animate must NOT accept Replacements$ (CR 400.7 zone change loses target).
-        "Name:BadGyRepl\nManaCost:2 B\nTypes:Sorcery\n\
-         A:SP$ ChangeZone | Origin$ Graveyard | Destination$ Battlefield | ValidTgts$ Creature.YouCtrl | SubAbility$ DBAnim\n\
-         SVar:DBAnim:DB$ Animate | Defined$ Targeted | Duration$ Permanent | Replacements$ RLeave\n\
-         SVar:RLeave:Event$ Moved | ActiveZones$ Battlefield | Origin$ Battlefield | ValidCard$ Card.Self | ReplaceWith$ DBEx\n\
          SVar:DBEx:DB$ ChangeZone | Origin$ Battlefield | Destination$ Exile | Defined$ ReplacedCard",
         // Multi-zone AnimateAll count without YouOwn must stay refused.
         "Name:BadExileGyNoOwn\nManaCost:4 U\nTypes:Sorcery\n\

@@ -109,6 +109,9 @@ pub(crate) struct SourceMemory {
     resolved: BTreeMap<DamageSourceRef, DamageSourceRef>,
     resolving: BTreeSet<DamageSourceRef>,
     on_resolution: BTreeMap<DamageSourceRef, (PlayerId, &'static [baylee_cards_dsl::Effect])>,
+    /// Spells whose permanent is sacrificed at the next cleanup step, each with
+    /// the player who cast it.
+    sacrificed_at_cleanup: BTreeMap<DamageSourceRef, PlayerId>,
     pub(crate) linked: BTreeMap<DamageSourceRef, DamageSourceRef>,
     pub(crate) cache: SourceCaptureCache,
 }
@@ -126,6 +129,7 @@ impl std::fmt::Debug for SourceMemory {
             .field("resolved", &self.resolved)
             .field("resolving", &self.resolving)
             .field("on_resolution", &self.on_resolution)
+            .field("sacrificed_at_cleanup", &self.sacrificed_at_cleanup)
             .field("linked", &self.linked)
             .finish()
     }
@@ -144,6 +148,10 @@ impl std::hash::Hash for SourceMemory {
         self.linked.hash(state);
         if !self.target_groups.is_empty() {
             self.target_groups.hash(state);
+        }
+        if !self.sacrificed_at_cleanup.is_empty() {
+            984_u16.hash(state);
+            self.sacrificed_at_cleanup.hash(state);
         }
     }
 }
@@ -648,7 +656,7 @@ impl GameState {
             self.source_memory.event_readers.insert(holder);
         }
         if let Some(obj) = self.object(holder)
-            && subject_readers::refers_to_subject(effects, obj.target_req.is_none())
+            && subject_readers::refers_to_subject(effects, obj.target_req().is_none())
             && let Some(subject) = obj.paid.as_ref().and_then(|p| p.source_after_cost)
             && let Some(holder) = self.source_identity(holder)
         {
@@ -1017,6 +1025,16 @@ impl GameState {
         }
     }
 
+    /// `spell` was cast while no sorcery could have been: what it becomes is
+    /// sacrificed at the beginning of the next cleanup step.
+    pub(crate) fn sacrifice_after_flash(&mut self, spell: ObjectId, caster: PlayerId) {
+        if let Some(spell) = self.source_identity(spell) {
+            self.source_memory
+                .sacrificed_at_cleanup
+                .insert(spell, caster);
+        }
+    }
+
     pub(crate) fn source_moved(&mut self, previous: DamageSourceRef) {
         if self
             .source_object(previous)
@@ -1041,6 +1059,27 @@ impl GameState {
                     effects,
                     // Dash defines this return instruction; its keyword
                     // rules contain no replaceable color or land words.
+                    text: crate::text_changes::TextChangeMap::IDENTITY,
+                    object: permanent.object,
+                    version: permanent.version,
+                    subject: None,
+                },
+            });
+        }
+        if let Some(controller) = self.source_memory.sacrificed_at_cleanup.remove(&previous)
+            && let Some(permanent) = self.source_memory.resolved.get(&previous).copied()
+        {
+            static SACRIFICE: [baylee_cards_dsl::Effect; 1] =
+                [baylee_cards_dsl::Effect::SacrificeObject {
+                    target: baylee_cards_dsl::TargetSpec::EventObject,
+                }];
+            self.delayed.push(crate::state::DelayedTrigger {
+                controller,
+                when: DelayedWhen::NextCleanup,
+                action: DelayedAction::TriggerAbout {
+                    source: previous.object,
+                    source_version: previous.version,
+                    effects: &SACRIFICE,
                     text: crate::text_changes::TextChangeMap::IDENTITY,
                     object: permanent.object,
                     version: permanent.version,
@@ -1182,6 +1221,11 @@ impl GameState {
                     object: card,
                     version,
                 });
+            }
+            if let (DelayedWhen::PlayerLoses { .. }, DelayedAction::GeneralTrigger(spec)) =
+                (delayed.when, &delayed.action)
+            {
+                out.extend(spec.related_objects.iter().copied());
             }
             delayed_references(&delayed.action, &mut out);
         }
@@ -1342,7 +1386,8 @@ pub(crate) fn delayed_references(action: &DelayedAction, out: &mut BTreeSet<Dama
             out.insert(affected);
         }
         DelayedAction::DrawStepLifeLoss { source, .. }
-        | DelayedAction::PrintedTrigger { source, .. } => {
+        | DelayedAction::PrintedTrigger { source, .. }
+        | DelayedAction::RulesForTurn { source, .. } => {
             out.insert(source);
         }
         DelayedAction::ReturnExiledGroup {

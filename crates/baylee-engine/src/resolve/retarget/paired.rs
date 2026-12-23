@@ -1,12 +1,12 @@
 //! A new pair is checked jointly, never against its superseded counterpart.
-use super::{Aim, Retarget, TargetSpec};
+use super::{Aim, Retarget};
 use crate::{eval, object::GameObject, state::GameState};
 
 fn is_pair(obj: &GameObject) -> bool {
-    [obj.target_req, obj.second_target_req()]
+    [obj.target_req(), obj.second_target_req()]
         .into_iter()
         .flatten()
-        .any(|req| matches!(req.spec, TargetSpec::Object(filter) if eval::target_pair::reads_pair(filter)))
+        .any(|req| eval::target_pair::of_pair(&req.spec).is_some())
 }
 
 pub(super) fn can_finish(
@@ -67,7 +67,7 @@ mod tests {
     use crate::engine::synthetic::{SyntheticLookup, preset};
     use crate::object::ObjectKind;
     use crate::zone::ZoneLocation;
-    use baylee_cards_dsl::{Filter, TargetReq};
+    use baylee_cards_dsl::{Filter, TargetReq, TargetSpec};
     use baylee_core::generated::subtypes::creature::{BEAR, WOLF};
     use baylee_core::ids::{PlayerId, SubtypeId};
     use baylee_core::types::{SubtypeSet, TypeSet};
@@ -100,7 +100,7 @@ mod tests {
         let req = TargetReq::one(TargetSpec::Object(&PAIR));
         let object = state.object_mut(spell).unwrap();
         object.targets.push(wolf);
-        object.target_req = Some(req);
+        object.set_target_req(Some(req));
         object.set_second(smallvec::smallvec![other_wolf], Some(req));
         let aim = |id| Aim::Object(state.source_identity(id).unwrap());
         let mut retarget = Retarget {
@@ -110,6 +110,7 @@ mod tests {
             now: Vec::new(),
             copy: false,
             players_only: false,
+            one: None,
         };
         let object = state.object(spell).unwrap();
         assert!(

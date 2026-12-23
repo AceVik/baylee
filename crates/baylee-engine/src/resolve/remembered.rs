@@ -11,7 +11,7 @@ use baylee_core::{
 };
 
 use super::{
-    Pending, Resolution, flatten, matches_in_resolution, matches_in_resolution_with_chars, subjects,
+    Pending, Resolution, matches_in_resolution, matches_in_resolution_with_chars, program, subjects,
 };
 use crate::{
     event::{Cause, DamageTarget, Departure, GameEvent},
@@ -178,7 +178,49 @@ pub(super) fn note_captured_empty(res: &mut Resolution) {
     }
 }
 
-fn sync_state_remembered(state: &mut GameState, res: &Resolution) {
+/// What an [`Effect::CaptureAffected`] around a lone [`Effect::Play`] has
+/// written down: the cards played, and that nothing else counts.
+///
+/// "If you cast a spell this way" asks about the play alone, and between the
+/// offer and the answer lie the costs: a creature sacrificed to pay for the
+/// spell has changed zones too. An offer inside a longer instruction keeps
+/// the journal's answer, as recorded games have it.
+fn play_receipt(res: &mut Resolution) -> Option<(&mut Vec<ObjectId>, &mut bool)> {
+    let frame = res.subject.capture_frames.last_mut()?;
+    let at = res.effects.len().checked_sub(frame.tail_from_end + 1)?;
+    let CapturePhase::RunningFirst {
+        explicit_ids,
+        explicit_empty,
+        ..
+    } = &mut frame.phase
+    else {
+        return None;
+    };
+    matches!(
+        res.effects.get(at),
+        Some(Effect::CaptureAffected {
+            first: [Effect::Play { .. }],
+            ..
+        })
+    )
+    .then_some((explicit_ids, explicit_empty))
+}
+
+/// An offer to play begins: nothing has been played this way yet.
+pub(super) fn open_play_receipt(res: &mut Resolution) {
+    if let Some((_, empty)) = play_receipt(res) {
+        *empty = true;
+    }
+}
+
+/// `card` was played because of the offer that `res` made.
+pub(super) fn note_played(res: &mut Resolution, card: ObjectId) {
+    if let Some((played, _)) = play_receipt(res) {
+        push_unique(played, card);
+    }
+}
+
+pub(super) fn sync_state_remembered(state: &mut GameState, res: &Resolution) {
     state.resolution_remembered = res
         .subject
         .remembered_objects
@@ -191,7 +233,152 @@ fn sync_state_remembered(state: &mut GameState, res: &Resolution) {
     };
 }
 
-#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+/// What every one of some instructions does, where they do one thing only.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Deed {
+    Destruction,
+    Damage,
+}
+
+/// "Destroyed this way" and "dealt damage this way" name what the
+/// instruction did, not what came of it: a creature whose damage a shield
+/// turned into counters was not dealt damage.
+fn deed(effects: &[Effect]) -> Option<Deed> {
+    let mut all = effects.iter().map(|effect| match effect {
+        Effect::Destroy { .. }
+        | Effect::DestroyTargetSlots { .. }
+        | Effect::DestroyAll { .. }
+        | Effect::DestroyAllOf { .. }
+        | Effect::DestroyAllWithManaValue { .. }
+        | Effect::DestroyRandom { .. }
+        | Effect::DestroyTargetAndSameName { .. }
+        | Effect::DestroyAllAttachedToTarget { .. } => Some(Deed::Destruction),
+        Effect::DealDamage { .. }
+        | Effect::DealDamageEach { .. }
+        | Effect::DealDamageDivided { .. }
+        | Effect::EventObjectDealsDamage { .. }
+        | Effect::EventObjectDealsDamageEach { .. }
+        | Effect::EventObjectDealsDamageEqualToPower { .. } => Some(Deed::Damage),
+        Effect::WithSecondTarget(inner)
+        | Effect::WithThirdTarget(inner)
+        | Effect::WithAllTargets(inner)
+        | Effect::Sequence(inner)
+        | Effect::ForEachTarget { effects: inner }
+        | Effect::ForEachMatching { effects: inner, .. } => deed(inner),
+        _ => None,
+    });
+    let first = all.next()??;
+    all.all(|other| other == Some(first)).then_some(first)
+}
+
+/// What the captured instructions did, read from the journal: the first kind
+/// of change that happened at all, or the one kind they can make.
+fn captured_ids(
+    state: &GameState,
+    res: &Resolution,
+    since_seq: u64,
+    first: &[Effect],
+) -> Vec<ObjectId> {
+    // COMPAT(rules_revision 6): below it what a rule moved beside the
+    // instruction counted ([`crate::event::JournalEntry::aside`] is never
+    // set there), and so did whatever changed where nothing was destroyed or
+    // dealt damage.
+    let only = (state.rules_revision >= 6).then(|| deed(first)).flatten();
+    let entries = || {
+        state.journal.entries().iter().filter(|entry| {
+            entry.seq > since_seq && !entry.aside && !state.linked_returns.contains(&entry.seq)
+        })
+    };
+    let mut ids: Vec<ObjectId> = Vec::new();
+    if only != Some(Deed::Damage) {
+        for entry in entries() {
+            let GameEvent::ZoneChanged {
+                object,
+                from,
+                cause,
+                ..
+            } = entry.event
+            else {
+                continue;
+            };
+            let counts = match only {
+                Some(_) => from == Zone::Battlefield && matches!(cause, Cause::Destroy),
+                None => matches!(
+                    cause,
+                    Cause::Effect | Cause::Destroy | Cause::Spell | Cause::Ability
+                ),
+            };
+            if counts {
+                push_unique(&mut ids, object);
+            }
+        }
+        if only.is_some() {
+            return ids;
+        }
+    }
+    if only.is_none() {
+        if ids.is_empty() {
+            for entry in entries() {
+                if let GameEvent::Revealed { cards, .. } = &entry.event {
+                    for &card in cards {
+                        push_unique(&mut ids, card);
+                    }
+                }
+            }
+        }
+        if ids.is_empty() {
+            for entry in entries() {
+                if let GameEvent::ControllerChanged { object, .. } = entry.event {
+                    push_unique(&mut ids, object);
+                }
+            }
+        }
+    }
+    if ids.is_empty() {
+        for entry in entries() {
+            if let GameEvent::DamageDealt {
+                target: DamageTarget::Object(object),
+                amount,
+                ..
+            } = entry.event
+                && amount > 0
+            {
+                push_unique(&mut ids, object);
+            }
+        }
+    }
+    if only.is_some() {
+        return ids;
+    }
+    if ids.is_empty() {
+        for entry in entries() {
+            if let GameEvent::ObjectTapped { object, cause } = entry.event
+                && matches!(cause, Cause::Effect | Cause::Spell | Cause::Ability)
+            {
+                push_unique(&mut ids, object);
+            }
+        }
+    }
+    if ids.is_empty() {
+        for entry in entries() {
+            if let GameEvent::CounterChanged {
+                object, old, new, ..
+            } = entry.event
+                && new > old
+            {
+                push_unique(&mut ids, object);
+            }
+        }
+    }
+    if ids.is_empty() {
+        for &r in &res.subject.found {
+            push_unique(&mut ids, r.object);
+        }
+    }
+    ids
+}
+
+#[allow(clippy::too_many_arguments)]
 fn harvest_captured(
     state: &mut GameState,
     res: &mut Resolution,
@@ -202,6 +389,7 @@ fn harvest_captured(
     initial_remembered_players_len: usize,
     explicit_empty: bool,
     saved_found: Vec<DamageSourceRef>,
+    first: &[Effect],
 ) -> (Arc<[RememberedObject]>, smallvec::SmallVec<[PlayerId; 4]>) {
     state.refresh_characteristics();
     let mut ids: Vec<ObjectId> = Vec::new();
@@ -217,73 +405,27 @@ fn harvest_captured(
     }
 
     if explicit_ids.is_empty() && !explicit_empty {
-        for entry in state.journal.entries().iter().filter(|e| e.seq > since_seq) {
-            if let GameEvent::ZoneChanged { object, cause, .. } = entry.event
-                && matches!(
-                    cause,
-                    Cause::Effect | Cause::Destroy | Cause::Spell | Cause::Ability
-                )
-            {
-                push_unique(&mut ids, object);
-            }
-        }
-        if ids.is_empty() {
-            for entry in state.journal.entries().iter().filter(|e| e.seq > since_seq) {
-                if let GameEvent::Revealed { cards, .. } = &entry.event {
-                    for &card in cards {
-                        push_unique(&mut ids, card);
-                    }
-                }
-            }
-        }
-        if ids.is_empty() {
-            for entry in state.journal.entries().iter().filter(|e| e.seq > since_seq) {
-                if let GameEvent::ControllerChanged { object, .. } = entry.event {
-                    push_unique(&mut ids, object);
-                }
-            }
-        }
-        if ids.is_empty() {
-            for entry in state.journal.entries().iter().filter(|e| e.seq > since_seq) {
-                if let GameEvent::DamageDealt {
-                    target: DamageTarget::Object(object),
-                    amount,
-                    ..
-                } = entry.event
-                    && amount > 0
-                {
-                    push_unique(&mut ids, object);
-                }
-            }
-        }
-        if ids.is_empty() {
-            for entry in state.journal.entries().iter().filter(|e| e.seq > since_seq) {
-                if let GameEvent::ObjectTapped { object, cause } = entry.event
-                    && matches!(cause, Cause::Effect | Cause::Spell | Cause::Ability)
-                {
-                    push_unique(&mut ids, object);
-                }
-            }
-        }
-        if ids.is_empty() {
-            for entry in state.journal.entries().iter().filter(|e| e.seq > since_seq) {
-                if let GameEvent::CounterChanged {
-                    object, old, new, ..
-                } = entry.event
-                    && new > old
-                {
-                    push_unique(&mut ids, object);
-                }
-            }
-        }
-        if ids.is_empty() {
-            for &r in &res.subject.found {
-                push_unique(&mut ids, r.object);
-            }
-        }
+        ids = captured_ids(state, res, since_seq, first);
     } else {
+        let awaited: Vec<ObjectId> = res
+            .subject
+            .awaited_entries
+            .extract_if(.., |id| explicit_ids.contains(id))
+            .collect();
         for &id in explicit_ids {
-            push_unique(&mut ids, id);
+            let entered = || {
+                state.journal.entries().iter().any(|e| {
+                    e.seq > since_seq
+                        && matches!(
+                            e.event,
+                            GameEvent::ZoneChanged { object, to: Zone::Battlefield, .. }
+                                if object == id
+                        )
+                })
+            };
+            if !awaited.contains(&id) || entered() {
+                push_unique(&mut ids, id);
+            }
         }
     }
 
@@ -361,7 +503,7 @@ pub(super) fn exec_capture_affected(
     then: &'static [Effect],
     op: Effect,
 ) -> Option<Pending> {
-    let after_len = res.effects.len().saturating_sub(res.pc + 1);
+    let after_len = res.instructions_left();
     let top_matches = res
         .subject
         .capture_frames
@@ -402,6 +544,7 @@ pub(super) fn exec_capture_affected(
                 initial_remembered_players_len,
                 explicit_empty,
                 saved_found,
+                first,
             );
             res.subject.remembered_objects = Some(captured);
             res.subject.remembered_players = captured_players;
@@ -412,7 +555,7 @@ pub(super) fn exec_capture_affected(
                 saved_remembered_players,
                 phase: CapturePhase::RunningThen,
             });
-            let mut body = flatten(then);
+            let mut body = program(state, then);
             body.push(op);
             let next = res.pc + 1;
             res.effects.splice(next..next, body);
@@ -428,7 +571,7 @@ pub(super) fn exec_capture_affected(
     if then.is_empty() {
         if !first.is_empty() {
             let next = res.pc + 1;
-            res.effects.splice(next..next, flatten(first));
+            res.effects.splice(next..next, program(state, first));
         }
         return None;
     }
@@ -444,7 +587,7 @@ pub(super) fn exec_capture_affected(
             saved_remembered_players,
             phase: CapturePhase::RunningThen,
         });
-        let mut body = flatten(then);
+        let mut body = program(state, then);
         body.push(op);
         let next = res.pc + 1;
         res.effects.splice(next..next, body);
@@ -469,7 +612,7 @@ pub(super) fn exec_capture_affected(
             saved_found,
         },
     });
-    let mut body = flatten(first);
+    let mut body = program(state, first);
     body.push(op);
     let next = res.pc + 1;
     res.effects.splice(next..next, body);
@@ -484,7 +627,7 @@ pub(super) fn exec_capture_matching(
     then: &'static [Effect],
     op: Effect,
 ) -> Option<Pending> {
-    let after_len = res.effects.len().saturating_sub(res.pc + 1);
+    let after_len = res.instructions_left();
     let top_matches = res
         .subject
         .capture_frames
@@ -525,7 +668,7 @@ pub(super) fn exec_capture_matching(
         saved_remembered_players,
         phase: CapturePhase::RunningThen,
     });
-    let mut body = flatten(then);
+    let mut body = program(state, then);
     body.push(op);
     let next = res.pc + 1;
     res.effects.splice(next..next, body);
@@ -539,7 +682,7 @@ pub(super) fn exec_remember_targets_then(
     then: &'static [Effect],
     op: Effect,
 ) -> Option<Pending> {
-    let after_len = res.effects.len().saturating_sub(res.pc + 1);
+    let after_len = res.instructions_left();
     let top_matches = res
         .subject
         .capture_frames
@@ -583,7 +726,7 @@ pub(super) fn exec_remember_targets_then(
         saved_remembered_players,
         phase: CapturePhase::RunningThen,
     });
-    let mut body = flatten(then);
+    let mut body = program(state, then);
     body.push(op);
     let next = res.pc + 1;
     res.effects.splice(next..next, body);
@@ -631,7 +774,7 @@ pub(super) fn exec_for_each_remembered(
     effects: &'static [Effect],
     op: Effect,
 ) -> Option<Pending> {
-    let after_len = res.effects.len().saturating_sub(res.pc + 1);
+    let after_len = res.instructions_left();
     let resuming = res
         .subject
         .repeat_frames
@@ -771,6 +914,27 @@ pub(crate) fn remembered_owners(
         }
     }
     out
+}
+
+/// The remembered players who are opponents of `you`.
+pub(crate) fn remembered_opponents(
+    state: &GameState,
+    players: &[PlayerId],
+    you: PlayerId,
+) -> Vec<PlayerId> {
+    let mut out = remembered_players_live(state, players);
+    out.retain(|&p| state.is_opponent(p, you));
+    out
+}
+
+/// The players still in the game whom the memory does not name.
+pub(crate) fn unremembered_players(state: &GameState, players: &[PlayerId]) -> Vec<PlayerId> {
+    state
+        .players
+        .iter()
+        .map(|p| p.id)
+        .filter(|&p| !state.has_left(p) && !players.contains(&p))
+        .collect()
 }
 
 /// Deduplicated living seats of [`baylee_cards_dsl::PlayerRel::RememberedPlayer`]

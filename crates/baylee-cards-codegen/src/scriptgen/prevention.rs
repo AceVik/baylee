@@ -776,6 +776,12 @@ impl Tx<'_> {
             if has_you && has_you_perm {
                 return Some("DamageRecipients::PlayersOrTheirPermanents(PlayerRel::You)".into());
             }
+            if has_you && parts.contains(&"Creature.YouCtrl") {
+                return Some(
+                    "DamageRecipients::PlayersOrPermanents(PlayerRel::You, &Filter::YOUR_CREATURE)"
+                        .into(),
+                );
+            }
             if self.has_chosen_source_player() {
                 let has_chosen_player =
                     parts.contains(&"Player.Chosen") || parts.contains(&"ChosenPlayer");
@@ -1597,7 +1603,7 @@ impl Tx<'_> {
             }
             (None, None, true, Some("Card.IsRemembered" | "Creature.IsRemembered"))
             | (None, None, false, Some("Card.Self" | "Creature.Self")) => {
-                "Some(TargetSpec::Source)".to_string()
+                "Some(TargetSpec::ThisObject)".to_string()
             }
             (None, None, _, None) => "None".to_string(),
             (None, None, false, Some("You")) => {
@@ -1606,17 +1612,7 @@ impl Tx<'_> {
             (None, None, false, Some("Player")) => {
                 "Some(TargetSpec::Player(PlayerRel::EachPlayer))".to_string()
             }
-            (
-                None,
-                None,
-                false,
-                Some(
-                    "Card.EnchantedBy"
-                    | "Creature.EnchantedBy"
-                    | "Card.EquippedBy"
-                    | "Creature.EquippedBy",
-                ),
-            ) => "Some(TargetSpec::Attached)".to_string(),
+
             _ => return self.deny("an effect prevention with another recipient".into()),
         };
         Some(expr)
@@ -2740,7 +2736,16 @@ impl Tx<'_> {
         {
             return None;
         }
-        let recipients = self.damage_recipients_expr(valid_target.as_deref())?;
+        let recipients: Vec<String> = match valid_target
+            .as_deref()
+            .and_then(Self::lane_faults_you_and_permanents)
+        {
+            Some(each) => each
+                .iter()
+                .map(|who| self.damage_recipients_expr(Some(who)))
+                .collect::<Option<_>>()?,
+            None => vec![self.damage_recipients_expr(valid_target.as_deref())?],
+        };
         let source_ref = match valid_source.as_deref() {
             None => "&Filter::Any".to_string(),
             Some(vs) => {
@@ -2754,9 +2759,11 @@ impl Tx<'_> {
                 }
             }
         };
-        self.body.abilities.push(format!(
- "static_ability!(Filter::Any, Modifier::PreventAllButOneDamage {{ sources: {source_ref}, recipients: {recipients}, combat: {combat} }}{zone_arg}{cond})"
- ));
+        for recipients in recipients {
+            self.body.abilities.push(format!(
+                "static_ability!(Filter::Any, Modifier::PreventAllButOneDamage {{ sources: {source_ref}, recipients: {recipients}, combat: {combat} }}{zone_arg}{cond})"
+            ));
+        }
         Some(())
     }
 
@@ -3096,7 +3103,18 @@ impl Tx<'_> {
         &mut self,
         p: &mut Params,
     ) -> Option<String> {
-        if p.take("RememberObjects").as_deref() != Some("ChosenCard")
+        self.redirect_damage_onto(p, "ChosenCard", "TargetSpec::EventObject")
+    }
+
+    /// The same for the object the script remembers as `remembered`, which is
+    /// `onto` in this resolution.
+    pub(super) fn redirect_damage_onto(
+        &mut self,
+        p: &mut Params,
+        remembered: &str,
+        onto: &str,
+    ) -> Option<String> {
+        if p.take("RememberObjects").as_deref() != Some(remembered)
             || !matches!(
                 p.take("ExileOnMoved").as_deref(),
                 None | Some("Battlefield")
@@ -3168,7 +3186,7 @@ impl Tx<'_> {
             }
         };
         Some(format!(
-            "Effect::AddTempModifier {{ target: TargetSpec::EventObject, modifier: Modifier::RedirectDamageToAffected {{ sources: {source_ref}, recipients: {recipients}, combat: {combat} }}, duration: {duration} }}"
+            "Effect::AddTempModifier {{ target: {onto}, modifier: Modifier::RedirectDamageToAffected {{ sources: {source_ref}, recipients: {recipients}, combat: {combat} }}, duration: {duration} }}"
         ))
     }
 

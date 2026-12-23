@@ -1,17 +1,17 @@
 //! Gateway startup; individual transports remain separate modules.
 use super::{
     AppState, Arc, EnvFilter, GUESTS_A_DAY_PER_ADDRESS, LARGE_BODIES_PER_ADDRESS, Lobby, Mutex,
-    PathBuf, Router, Shared, SocketAddr, account, account_routes, admin, admission, announce,
-    archive_replay, art, auth, authmode, banlists, blocks, catalog_search, catalog_text, central,
-    chair, challenges, clock, connect_catalog, cors, cosmetics, create_game, deck_routes,
-    departure, display_name, engine, factsexport, game_cosmetics, game_ws, get, guest_cap,
-    hand_over, health, impressum_url, info, join_game, keep, launch, leave_game, list_games,
-    list_replays, list_seats, listen, lobby_stats, lobby_ws, metrics, namebook, open_database,
-    pool, poolfacts, post, presence, put, record, recordexport, registration, rematch, replay_tape,
-    replays, report, room, routes, seathost, sessions, set_ready, set_seat, share_replay, social,
-    source, source_url, spawn_cleanup, spawn_session_sweep, spawn_ticket_sweep, start_room,
-    switched_on, take_seat, terms, texts, tower, trusted_proxies, validate_the_dev_board, watch_ws,
-    whole_body, write_port_file, ws_ticket, wsticket,
+    PathBuf, Router, Shared, account, account_routes, admin, admission, announce, archive_replay,
+    art, auth, authmode, banlists, blocks, catalog_search, catalog_text, central, chair,
+    challenges, clock, connect_catalog, cors, cosmetics, create_game, deck_routes, departure,
+    display_name, engine, factsexport, game_cosmetics, game_ws, get, guest_cap, hand_over, health,
+    impressum_url, info, join_game, keep, launch, leave_game, list_games, list_replays, list_seats,
+    listen, lobby_stats, lobby_ws, metrics, namebook, open_database, pool, poolfacts, post,
+    presence, put, record, recordexport, registration, rematch, replay_tape, replays, report, room,
+    routes, seathost, sessions, set_ready, set_seat, share_replay, social, source, source_url,
+    spawn_cleanup, spawn_session_sweep, spawn_ticket_sweep, start_room, switched_on, take_seat,
+    terms, texts, tower, trusted_proxies, validate_the_dev_board, watch_ws, whole_body,
+    write_port_file, ws_ticket, wsticket,
 };
 use tracing_subscriber::{
     Layer as _, filter::filter_fn, layer::SubscriberExt as _, util::SubscriberInitExt as _,
@@ -229,6 +229,7 @@ pub(super) async fn run() {
         watch_tickets: auth::RateLimiter::new(std::time::Duration::from_mins(1), 30),
         deck_shelves: auth::Gauge::new(2),
         shelf_turns: tokio::sync::Semaphore::new(4),
+        shelf_verdicts: crate::routes::ShelfVerdicts::default(),
         deck_states: auth::RateLimiter::new(std::time::Duration::from_hours(1), 600),
         search_limiter: auth::RateLimiter::new(std::time::Duration::from_mins(1), 240),
         search_turns: tokio::sync::Semaphore::new(3),
@@ -375,8 +376,8 @@ pub(super) async fn run() {
     state.central.bound(port);
     announce(address);
     axum::serve(
-        listener,
-        app.into_make_service_with_connect_info::<SocketAddr>(),
+        crate::connection::Accepting(listener),
+        crate::connection::serving(app),
     )
     .await
     .expect("gateway serves");

@@ -1273,6 +1273,83 @@ fn a_format_change_retains_public_reasons_and_removes_private_names() {
     assert!(!private.contains(Phrase::RoomDeckUnchecked.text(Lang::En)));
 }
 
+/// A press keeps a deck's reasons in view, another one or `Esc` puts them
+/// away, and a press elsewhere lets them go. Without a ban list they say that
+/// the deck may be played.
+#[test]
+fn a_decks_reasons_stay_on_a_press_and_go_on_the_next_or_on_escape() {
+    use crate::shellkit::controls::TooltipHold;
+    let mut app = llm_deck_room(false, true);
+    let warn = |app: &mut App, list: Option<client_core::lobby::TableList>| {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        let mut games = state.lobby.games().to_vec();
+        games[0].rules.list = list;
+        games[0].seats[1].deck = "Visitor".into();
+        games[0].seats[1].deck_warning = Some(baylee_cardtext::DeckWarning {
+            format: "standard".into(),
+            unchecked: true,
+            ..baylee_cardtext::DeckWarning::default()
+        });
+        state.lobby.apply(LobbyEvent::Games(GameListing::of(games)));
+        app.update();
+        app.update();
+        labels(app)
+    };
+    let plays = Phrase::RoomDeckStillPlays.text(Lang::En).to_string();
+    assert!(warn(&mut app, None).contains(&plays));
+    let listed = client_core::lobby::TableList {
+        builtin: true,
+        name: Some("standard".into()),
+        version: None,
+        frozen: false,
+    };
+    assert!(!warn(&mut app, Some(listed)).contains(&plays));
+
+    let holds = |app: &mut App| {
+        let mut held = app.world_mut().query::<&TooltipHold>();
+        held.iter(app.world()).copied().collect::<Vec<_>>()
+    };
+    let tab = Press::Room(RoomPress::DeckReasons(1));
+    let keep = |app: &mut App| {
+        press(app, tab);
+        app.update();
+        assert_eq!(holds(app), [TooltipHold::Open]);
+    };
+    keep(&mut app);
+    press(&mut app, tab);
+    app.update();
+    app.update();
+    assert_eq!(holds(&mut app), [], "nothing rests on it any more");
+
+    keep(&mut app);
+    super::front_keys::press_key(&mut app, KeyCode::Escape, Key::Escape, &[]);
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .reset_all();
+    app.update();
+    assert_eq!(holds(&mut app), [], "Escape put it away");
+    assert!(
+        presses(&mut app).contains(&tab),
+        "and the room stands as before"
+    );
+
+    keep(&mut app);
+    let elsewhere = press_target(&mut app, Press::Room(RoomPress::RoomDeckPicker(1)));
+    app.world_mut()
+        .resource_mut::<Messages<bevy::picking::events::PointerPress>>()
+        .write(aimed(
+            elsewhere,
+            crate::test_pointer::Press {
+                button: bevy::picking::pointer::PointerButton::Primary,
+                hit: bevy::picking::backend::HitData::new(Entity::PLACEHOLDER, 0.0, None, None),
+                count: 1,
+            },
+        ));
+    app.update();
+    app.update();
+    assert_eq!(holds(&mut app), [], "a press elsewhere lets it go");
+}
+
 /// A deck the table's list would turn away does not stand there as fitting.
 #[test]
 fn a_deck_off_the_list_is_not_said_to_fit() {
@@ -1429,6 +1506,10 @@ fn llm_deck_room(hosted: bool, host: bool) -> App {
         } else {
             assert_eq!(followup, None);
         }
+        // Nor does this gateway know of several decks for one chair.
+        state.lobby.apply(LobbyEvent::ChairDecks(
+            client_core::lobby::Reading::Unsupported,
+        ));
         assert!(!state.lobby.busy());
     }
     app.update();

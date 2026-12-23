@@ -1,0 +1,15 @@
+LogRingYou = El Anillo te tienta a { $you_object }; portador del Anillo: { $bearer }
+LogRing = El Anillo tienta a { $player }; portador del Anillo: { $bearer }
+LogRingNoBearerYou = El Anillo te tienta a { $you_object }
+LogRingNoBearer = El Anillo tienta a { $player }
+RingTitle = El Anillo · nivel { $level } de 4
+RingPlate = el Anillo, nivel { $level }
+RingBearerNamed = Portador del Anillo: { $name }
+RingNoBearer = sin portador del Anillo
+RingBearerLevel = Portador del Anillo · nivel { $level }
+ChooseRingBearer = Elige a tu portador del Anillo
+DungeonHere = (aquí)
+DungeonCompleted = Completadas: { $count }
+DungeonsCompleted = Mazmorras completadas: { $count }
+DungeonOffered = { $dungeon } · { $count } salas
+DungeonEnter = Entrar en { $place }

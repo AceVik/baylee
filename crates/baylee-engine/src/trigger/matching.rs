@@ -1,6 +1,9 @@
 //! Whether an event matches a trigger, and how many times it fires.
 
-use super::watches::{first_combat_damage_by, first_combat_damage_to, first_mana_of_a_tap};
+use super::damage_events;
+use super::watches::{
+    first_combat_damage_by, first_combat_damage_to, first_mana_of_a_tap, first_of_this_mana,
+};
 use super::{activations, begins_step, event_groups, targeting};
 use crate::eval;
 use crate::event::GameEvent;
@@ -62,6 +65,11 @@ pub(super) fn hits_with_context(
             filter,
             you: counts_you,
         } => targeted_by_opponent(event, state, filter, *counts_you, context, you) * repeats(event),
+        Trigger::AnyOf(alternatives) => alternatives
+            .iter()
+            .map(|one| hits_with_context(one, event, batch, state, context, you))
+            .max()
+            .unwrap_or(0),
         Trigger::DrawsExceptFirst(rel) => match event {
             GameEvent::CardsDrawn {
                 player,
@@ -103,7 +111,13 @@ pub(super) fn hits_with_context(
             }
             _ => 0,
         },
-        _ => u32::from(matches(trigger, event, batch, state, context, you)) * repeats(event),
+        _ => {
+            let fires = matches(trigger, event, batch, state, context, you)
+                && (trigger_event_kind(trigger)
+                    != baylee_cards_dsl::TriggerEventKind::EntersBattlefield
+                    || !entry_is_silent(state, event, seq_in(event, batch)));
+            u32::from(fires) * repeats(event)
+        }
     }
 }
 
@@ -166,6 +180,7 @@ pub(super) const fn trigger_looks_back(trigger: &Trigger) -> bool {
         | Trigger::ExiledFromBattlefield(_)
         | Trigger::DiesOrExiled(_)
         | Trigger::LeavesBattlefield(_)
+        | Trigger::LeavesBattlefieldTo { .. }
         | Trigger::LinkedCreatureLeaves
         | Trigger::Sacrificed { .. }
         | Trigger::Exploited { .. } => true,
@@ -176,6 +191,36 @@ pub(super) const fn trigger_looks_back(trigger: &Trigger) -> bool {
         } => event_groups::changes_zone_all_looks_back(*origin, *destination),
         _ => false,
     }
+}
+
+/// Whether the permanent of this tap or untap matches, as it was controlled
+/// at that moment.
+pub(super) fn becomes_tapped_matches(
+    filter: &baylee_cards_dsl::Filter,
+    event: &GameEvent,
+    batch: &[crate::event::JournalEntry],
+    state: &GameState,
+    context: RuleContext,
+    you: PlayerId,
+) -> bool {
+    let Some(object) = super::events::tap_event_object(event) else {
+        return false;
+    };
+    let Some(index) = event_groups::index_of_event(event, batch) else {
+        return state
+            .object(object)
+            .is_some_and(|o| eval::matches_with_context(filter, state, o, you, context));
+    };
+    super::events::tap_subject_at_event(state, object, batch, index).is_some_and(
+        |(subject, controller)| {
+            if subject.controller == controller {
+                return eval::matches_with_context(filter, state, subject, you, context);
+            }
+            let mut subject = subject.clone();
+            subject.controller = controller;
+            eval::matches_with_context(filter, state, &subject, you, context)
+        },
+    )
 }
 
 pub(super) fn departed_matches(
@@ -410,7 +455,12 @@ pub(super) fn trigger_count_for_source_at(
     controller: PlayerId,
     entry: Option<&crate::event::JournalEntry>,
 ) -> u32 {
-    let event_kind = match trigger {
+    let _ = controller;
+    times_triggered_for_entry(state, trigger_event_kind(trigger), source, entry)
+}
+
+const fn trigger_event_kind(trigger: &Trigger) -> baylee_cards_dsl::TriggerEventKind {
+    match trigger {
         Trigger::EntersBattlefield(_)
         | Trigger::EntersBattlefieldEvoked
         | Trigger::EntersBattlefieldFromGraveyardOrCast(_)
@@ -423,14 +473,68 @@ pub(super) fn trigger_count_for_source_at(
         | Trigger::OneOrMoreAttack(_)
         | Trigger::AttackWithAtLeast(_)
         | Trigger::AttackWithAtLeastMatching { .. }
+        | Trigger::AttackWithExactly(_)
+        | Trigger::FirstAttackWithTotalPower(_)
         | Trigger::AttacksAlone(_)
         | Trigger::PlayerAttacked(_)
         | Trigger::AttackersDeclaredAtTarget { .. }
+        | Trigger::AttackersNumber { .. }
         | Trigger::AttackersDeclaredAgainst { .. } => baylee_cards_dsl::TriggerEventKind::Attack,
         _ => baylee_cards_dsl::TriggerEventKind::Any,
+    }
+}
+
+/// Where `event`, an event of `batch`, stands in the journal.
+fn seq_in(event: &GameEvent, batch: &[crate::event::JournalEntry]) -> Option<u64> {
+    super::event_groups::index_of_event(event, batch).map(|at| batch[at].seq)
+}
+
+/// Whether a rule keeps the entry `event` records from causing any ability to
+/// trigger (`ReplacementRule::EntryTriggerSuppress`). Both are asked as they
+/// were right after the event numbered `seq`: the rules that stood then, and the
+/// permanent as it was on the battlefield, every continuous effect applied.
+pub(super) fn entry_is_silent(state: &GameState, event: &GameEvent, seq: Option<u64>) -> bool {
+    let GameEvent::ZoneChanged {
+        object,
+        to: Zone::Battlefield,
+        ..
+    } = event
+    else {
+        return false;
     };
-    let _ = controller;
-    times_triggered_for_entry(state, event_kind, source, entry)
+    state.trigger_rules_at(seq).iter().any(|rule| {
+        let baylee_cards_dsl::ReplacementRule::EntryTriggerSuppress(entering) = rule.rule else {
+            return false;
+        };
+        let silent = entered_then(state, *object, seq).is_some_and(|entered| {
+            eval::matches(entering, state, entered, rule.controller, rule.source)
+        });
+        #[cfg(any(test, feature = "test-support"))]
+        if silent {
+            crate::ability_log::replaced(rule);
+        }
+        silent
+    })
+}
+
+/// The permanent `object` became in the entry numbered `seq`, its later moves
+/// taken back.
+fn entered_then(
+    state: &GameState,
+    object: ObjectId,
+    seq: Option<u64>,
+) -> Option<&crate::object::GameObject> {
+    let now = state.object_or_departed(object)?;
+    let later = seq.and_then(|seq| state.journal.entries().get(usize::try_from(seq).ok()?..));
+    let moves = later.unwrap_or_default().iter().filter(
+        |entry| matches!(entry.event, GameEvent::ZoneChanged { object: id, .. } if id == object),
+    );
+    let version = now
+        .version
+        .wrapping_sub(u32::try_from(moves.count()).expect("zone changes fit version"));
+    state
+        .source_object(baylee_core::ids::DamageSourceRef { object, version })
+        .or(Some(now))
 }
 
 pub(super) fn tap_trigger_count(
@@ -554,7 +658,7 @@ pub(crate) fn times_triggered_for_dying_victim(
             _ => {}
         }
     }
-    count
+    count + crate::static_rules::triggers_again(state, source_obj, None)
 }
 
 pub(super) fn times_triggered_for_entry(
@@ -564,7 +668,12 @@ pub(super) fn times_triggered_for_entry(
     journal_entry: Option<&crate::event::JournalEntry>,
 ) -> u32 {
     let mut count = 1u32;
-    for entry in &state.replacement_rules {
+    if event_kind == baylee_cards_dsl::TriggerEventKind::EntersBattlefield
+        && journal_entry.is_some_and(|entry| entry_is_silent(state, &entry.event, Some(entry.seq)))
+    {
+        return 0;
+    }
+    for entry in state.trigger_rules_at(journal_entry.map(|entry| entry.seq)) {
         match entry.rule {
             baylee_cards_dsl::ReplacementRule::TriggerMultiplier {
                 source_filter,
@@ -625,7 +734,7 @@ pub(super) fn times_triggered_for_entry(
             _ => {}
         }
     }
-    count
+    count + crate::static_rules::triggers_again(state, source_obj, journal_entry)
 }
 
 fn departed_cause_matches(
@@ -880,6 +989,14 @@ fn matches(
         (Trigger::TurnedFaceUpMatching(filter), GameEvent::TurnedFaceUp { object }) => state
             .object(*object)
             .is_some_and(|obj| eval::matches_with_context(filter, state, obj, you, context)),
+        (Trigger::BecomesAttached { what, to }, GameEvent::BecameAttached { object, host }) => {
+            let is = |id, filter| {
+                state
+                    .object(id)
+                    .is_some_and(|o| eval::matches_with_context(filter, state, o, you, context))
+            };
+            is(*object, what) && is(*host, to)
+        }
         (
             Trigger::ClassLevelGained(wanted),
             GameEvent::ClassLevelChanged {
@@ -943,6 +1060,26 @@ fn matches(
         ) => state.object_or_departed(*object).is_some_and(|card| {
             card.is_card() && eval::matches_with_context(filter, state, card, you, context)
         }),
+        // "Is put into a graveyard from anywhere" is no
+        // leaves-the-battlefield ability (CR 603.6c): the card is read as it
+        // is right after this move, whatever moved it on since.
+        (
+            Trigger::PutIntoGraveyard { origin, filter },
+            GameEvent::ZoneChanged {
+                object,
+                from,
+                to: Zone::Graveyard,
+                ..
+            },
+        ) => {
+            origin.is_none_or(|want| event_groups::zone_ref_matches(want, *from))
+                && event_groups::object_after_move(state, batch, event, *object).is_some_and(
+                    |card| {
+                        (card.is_card() || matches!(filter, baylee_cards_dsl::Filter::This))
+                            && eval::matches_with_context(filter, state, card, you, context)
+                    },
+                )
+        }
         // The three leaves-the-battlefield triggers look back (CR 603.10a).
         (
             Trigger::LeavesBattlefield(filter),
@@ -991,6 +1128,20 @@ fn matches(
             departed_matches(filter, state, entry, *object, you, context)
         }
         (
+            Trigger::LeavesBattlefieldTo { to, filter },
+            GameEvent::ZoneChanged {
+                object,
+                from: Zone::Battlefield,
+                to: went,
+                ..
+            },
+        ) => {
+            let entry = event_groups::index_of_event(event, batch).and_then(|i| batch.get(i));
+            to.iter()
+                .any(|zone| event_groups::zone_ref_matches(*zone, *went))
+                && departed_matches(filter, state, entry, *object, you, context)
+        }
+        (
             Trigger::PhasesIn(filter),
             GameEvent::PhaseChanged {
                 object,
@@ -1026,7 +1177,8 @@ fn matches(
                     && departed_matches(filter, state, Some(entry), *object, you, context)
             }),
         (
-            Trigger::OneOrMoreDealCombatDamageToPlayer(filter),
+            Trigger::OneOrMoreDealCombatDamageToPlayer(filter)
+            | Trigger::GroupDealsCombatDamageToPlayer(filter),
             GameEvent::DamageDealt {
                 target: crate::event::DamageTarget::Player(_),
                 is_combat: true,
@@ -1085,16 +1237,21 @@ fn matches(
             Trigger::DealsDamageToPlayer {
                 source: filter,
                 player: who,
+            }
+            | Trigger::DealsNoncombatDamageToPlayer {
+                source: filter,
+                player: who,
             },
             GameEvent::DamageDealt {
                 source: Some(damage_source),
                 target: crate::event::DamageTarget::Player(player),
                 amount,
-                ..
+                is_combat,
             },
         ) => {
             let entry = event_groups::index_of_event(event, batch).and_then(|i| batch.get(i));
             *amount > 0
+                && !(*is_combat && matches!(trigger, Trigger::DealsNoncombatDamageToPlayer { .. }))
                 && eval::players_for_source(*who, state, you, Some(source))
                     .is_some_and(|players| players.contains(player))
                 && damage_source_at_event(state, entry, batch, *damage_source).is_some_and(
@@ -1129,33 +1286,82 @@ fn matches(
             GameEvent::DamageDealt {
                 source: Some(damage_source),
                 amount,
-                is_combat,
                 ..
             },
         ) => {
             let entry = event_groups::index_of_event(event, batch).and_then(|i| batch.get(i));
             *amount > 0
-                && (!*is_combat || first_combat_damage_by(event, batch, *damage_source))
+                && damage_events::first_by(event, batch, *damage_source)
                 && damage_source_at_event(state, entry, batch, *damage_source).is_some_and(|o| {
                     eval::matches_damage_source_with_context(filter, state, o, you, context)
                 })
         }
         (
-            Trigger::DealtDamage(filter),
+            Trigger::DealsExactDamageToPlayer {
+                source: filter,
+                player: who,
+                amount: exactly,
+            },
+            GameEvent::DamageDealt {
+                source: Some(damage_source),
+                target: crate::event::DamageTarget::Player(player),
+                amount,
+                ..
+            },
+        ) => {
+            let entry = event_groups::index_of_event(event, batch).and_then(|i| batch.get(i));
+            amount == exactly
+                && eval::players_for_source(*who, state, you, Some(source))
+                    .is_some_and(|players| players.contains(player))
+                && damage_source_at_event(state, entry, batch, *damage_source).is_some_and(|o| {
+                    eval::matches_damage_source_with_context(filter, state, o, you, context)
+                })
+        }
+        (
+            Trigger::LosesExactLifeTo {
+                who,
+                by,
+                amount: exactly,
+            },
+            GameEvent::LifeLostTo {
+                player,
+                amount,
+                whose,
+            },
+        ) => {
+            let is = |rel, seat| {
+                eval::players_for_source(rel, state, you, Some(source))
+                    .is_some_and(|seats| seats.contains(seat))
+            };
+            amount == exactly && is(*who, player) && is(*by, whose)
+        }
+        (
+            Trigger::DealsDamageOfExactly { source, amount },
+            GameEvent::DamageDealt {
+                source: Some(damage_source),
+                amount: dealt,
+                ..
+            },
+        ) => {
+            let entry = event_groups::index_of_event(event, batch).and_then(|i| batch.get(i));
+            dealt == amount
+                && damage_events::first_of_its_amount(event, batch)
+                && damage_source_at_event(state, entry, batch, *damage_source).is_some_and(|o| {
+                    eval::matches_damage_source_with_context(source, state, o, you, context)
+                })
+        }
+        (
+            Trigger::DealtDamage(filter) | Trigger::DealtDamageFirstTimeEachTurn(filter),
             GameEvent::DamageDealt {
                 target: crate::event::DamageTarget::Object(dealt),
                 amount,
-                is_combat,
                 ..
             },
         ) => {
             *amount > 0
-                && (!*is_combat
-                    || first_combat_damage_to(
-                        event,
-                        batch,
-                        crate::event::DamageTarget::Object(*dealt),
-                    ))
+                && (!matches!(trigger, Trigger::DealtDamageFirstTimeEachTurn(_))
+                    || event_groups::first_damage_this_turn(event, batch, state, *dealt))
+                && damage_events::first_to(event, batch, crate::event::DamageTarget::Object(*dealt))
                 && state
                     .object(*dealt)
                     .is_some_and(|o| eval::matches_with_context(filter, state, o, you, context))
@@ -1176,9 +1382,10 @@ fn matches(
                     .is_some_and(|o| eval::matches_with_context(filter, state, o, you, context))
         }
         // The player's side of the arm above: once for a step's combat
-        // damage to that player, once for every other damage event.
+        // damage to that player, once for every other damage event. The
+        // noncombat form hears only the second kind.
         (
-            Trigger::PlayerDealtDamage(rel),
+            Trigger::PlayerDealtDamage(rel) | Trigger::PlayerDealtNoncombatDamage(rel),
             GameEvent::DamageDealt {
                 target: target @ crate::event::DamageTarget::Player(player),
                 amount,
@@ -1189,7 +1396,8 @@ fn matches(
             *amount > 0
                 && eval::players_for_source(*rel, state, you, Some(source))
                     .is_some_and(|seats| seats.contains(player))
-                && (!*is_combat || first_combat_damage_to(event, batch, *target))
+                && (!*is_combat || matches!(trigger, Trigger::PlayerDealtDamage(_)))
+                && damage_events::first_to(event, batch, *target)
         }
         (
             Trigger::CountersPlaced {
@@ -1277,6 +1485,29 @@ fn matches(
                     .object(*tapped)
                     .is_some_and(|o| eval::matches_with_context(filter, state, o, you, context))
         }
+        (
+            Trigger::TappedForManaOf { by, filter, mana },
+            GameEvent::ManaProduced {
+                player,
+                source: Some(tapped),
+                color,
+                ..
+            },
+        ) => {
+            let wanted = match mana {
+                baylee_cards_dsl::TappedMana::Of(wanted) => Some(*wanted),
+                baylee_cards_dsl::TappedMana::Chosen => {
+                    state.object(source).and_then(|object| object.chosen_color)
+                }
+            };
+            wanted == Some(*color)
+                && eval::players_for_source(*by, state, you, Some(source))
+                    .is_some_and(|seats| seats.contains(player))
+                && first_of_this_mana(event, state.journal.entries(), *tapped, *color)
+                && state
+                    .object(*tapped)
+                    .is_some_and(|o| eval::matches_with_context(filter, state, o, you, context))
+        }
         // Any permanent the filter matches: City of Brass's `Filter::This`
         // is its source, Lifetap's is a Forest an opponent controls, and
         // Psychic Venom's the land it enchants.
@@ -1314,6 +1545,26 @@ fn matches(
         ) => {
             eval::players_for_source(*who, state, you, Some(source))
                 .is_some_and(|players| players.contains(player))
+                && state.source_object(*activated).is_some_and(|object| {
+                    activations::source_matches(filter, state, object, you, context)
+                })
+        }
+        (
+            Trigger::LoyaltyAbilityActivatedFor {
+                filter,
+                who,
+                removed,
+            },
+            GameEvent::AbilityActivated {
+                source: activated,
+                player,
+                loyalty: true,
+                ..
+            },
+        ) => {
+            activations::loyalty_removed(event, batch) >= *removed
+                && eval::players_for_source(*who, state, you, Some(source))
+                    .is_some_and(|players| players.contains(player))
                 && state.source_object(*activated).is_some_and(|object| {
                     activations::source_matches(filter, state, object, you, context)
                 })
@@ -1357,23 +1608,26 @@ fn matches(
                         .contains(baylee_core::types::TypeSet::CREATURE)
                 })
         }
-        (Trigger::BecomesTapped(filter), GameEvent::ObjectTapped { object, .. })
-        | (Trigger::BecomesUntapped(filter), GameEvent::ObjectUntapped { object, .. }) => {
-            let Some(index) = event_groups::index_of_event(event, batch) else {
-                return state
-                    .object(*object)
-                    .is_some_and(|o| eval::matches_with_context(filter, state, o, you, context));
-            };
-            super::events::tap_subject_at_event(state, *object, batch, index).is_some_and(
-                |(subject, controller)| {
-                    if subject.controller == controller {
-                        return eval::matches_with_context(filter, state, subject, you, context);
-                    }
-                    let mut subject = subject.clone();
-                    subject.controller = controller;
-                    eval::matches_with_context(filter, state, &subject, you, context)
-                },
-            )
+        (Trigger::ExiledFromLibraryBy { by, whose }, GameEvent::ZoneChanged { .. }) => {
+            super::lane_effects2::exiled_from_library(event, batch, state, you, source, *by, *whose)
+                .is_some()
+        }
+        (Trigger::BecomesTappedFirstTimeEachTurn(_), GameEvent::ObjectTapped { .. })
+            if !event_groups::index_of_event(event, batch)
+                .is_some_and(|index| super::first_tap::is_first(state, batch, index)) =>
+        {
+            false
+        }
+        (
+            Trigger::BecomesTapped(filter) | Trigger::BecomesTappedFirstTimeEachTurn(filter),
+            GameEvent::ObjectTapped { .. },
+        )
+        | (Trigger::BecomesUntapped(filter), GameEvent::ObjectUntapped { .. })
+        | (Trigger::TappedForTeamwork(filter), GameEvent::TappedForTeamwork { .. }) => {
+            becomes_tapped_matches(filter, event, batch, state, context, you)
+        }
+        (Trigger::OneOrMoreBecomeTapped(filter), GameEvent::ObjectTapped { .. }) => {
+            super::compound::first_tapped_together(filter, event, batch, state, context, you)
         }
         (
             Trigger::SpellCast(filter) | Trigger::SpellCastOrCopied(filter),
@@ -1404,6 +1658,15 @@ fn matches(
                 && state
                     .object(*object)
                     .is_some_and(|o| eval::matches_with_context(filter, state, o, you, context))
+        }
+        (Trigger::SpellCastWithHelp(filter), GameEvent::SpellCast { object, .. }) => {
+            state.object(*object).is_some_and(|spell| {
+                spell
+                    .paid
+                    .as_ref()
+                    .is_some_and(|paid| paid.helped_by.is_some())
+                    && eval::matches_with_context(filter, state, spell, you, context)
+            })
         }
         (Trigger::SpellCastUsingSourceMana(filter), GameEvent::SpellCast { object, .. }) => {
             state.object(*object).is_some_and(|spell| {
@@ -1511,11 +1774,26 @@ fn matches(
             }
             _ => true,
         },
+        (Trigger::PlaysLandFrom { who, from }, GameEvent::LandPlayed { player, object }) => {
+            let theirs = match who {
+                PlayerRel::You => *player == you,
+                PlayerRel::Opponent | PlayerRel::EachOpponent => state.is_opponent(*player, you),
+                _ => true,
+            };
+            theirs && land_was_played_from(state, batch, event, *object, *player, *from)
+        }
         (Trigger::AttackWithAtLeast(minimum), GameEvent::BecameAttacker { .. }) => {
             event_groups::attack_threshold(event, batch, state, you, *minimum, None)
         }
+        (Trigger::AttackWithExactly(n), GameEvent::BecameAttacker { .. }) => {
+            event_groups::exact_attackers(event, batch, state, you, *n).is_some()
+        }
         (Trigger::AttackWithAtLeastMatching { n, filter }, GameEvent::BecameAttacker { .. }) => {
             event_groups::attack_threshold(event, batch, state, you, *n, Some((filter, context)))
+        }
+        (Trigger::FirstAttackWithTotalPower(least), GameEvent::BecameAttacker { .. }) => {
+            event_groups::attack_threshold(event, batch, state, you, 1, None)
+                && state.first_attack_of_power(you, *least)
         }
         (Trigger::Attacks(filter), GameEvent::BecameAttacker { object, .. }) => state
             .object(*object)
@@ -1803,6 +2081,17 @@ fn matches(
                 .is_some_and(|seats| seats.contains(player))
         }
         (
+            Trigger::LifeFirstTimeEachTurn { who, loses },
+            GameEvent::LifeChanged {
+                player, old, new, ..
+            },
+        ) => {
+            (if *loses { new < old } else { new > old })
+                && eval::players_for_source(*who, state, you, Some(source))
+                    .is_some_and(|seats| seats.contains(player))
+                && event_groups::first_life_change_this_turn(event, batch, state, *player, *loses)
+        }
+        (
             Trigger::DealsCombatDamage(filter),
             GameEvent::DamageDealt {
                 source: Some(damage_source),
@@ -1818,7 +2107,8 @@ fn matches(
                 })
         }
         (
-            Trigger::DealsCombatDamageToPlayerOrPlaneswalker(filter),
+            Trigger::DealsCombatDamageToPlayerOrPlaneswalker(filter)
+            | Trigger::DealsCombatDamageToPlayerOrBattle(filter),
             GameEvent::DamageDealt {
                 source: Some(damage_source),
                 target,
@@ -1827,15 +2117,17 @@ fn matches(
             },
         ) => {
             let entry = event_groups::index_of_event(event, batch).and_then(|i| batch.get(i));
+            let other_recipient =
+                if matches!(trigger, Trigger::DealsCombatDamageToPlayerOrBattle(_)) {
+                    baylee_core::types::TypeSet::BATTLE
+                } else {
+                    baylee_core::types::TypeSet::PLANESWALKER
+                };
             let valid_target = match target {
                 crate::event::DamageTarget::Player(_) => true,
-                crate::event::DamageTarget::Object(id) => {
-                    state.object_or_departed(*id).is_some_and(|o| {
-                        o.characteristics()
-                            .types
-                            .contains(baylee_core::types::TypeSet::PLANESWALKER)
-                    })
-                }
+                crate::event::DamageTarget::Object(id) => state
+                    .object_or_departed(*id)
+                    .is_some_and(|o| o.characteristics().types.contains(other_recipient)),
             };
             valid_target
                 && damage_source_at_event(state, entry, batch, *damage_source).is_some_and(|o| {
@@ -2077,10 +2369,10 @@ fn matches(
             (exploiter_filter, *exploiter),
             (exploited_filter, *exploited),
         ),
-        (Trigger::Scried { who }, GameEvent::PlayerScried { player, count }) => {
-            *count > 0
-                && eval::players_for_source(*who, state, you, Some(source))
-                    .is_some_and(|seats| seats.contains(player))
+        // A scry that looked at nothing is one all the same (CR 701.22d).
+        (Trigger::Scried { who }, GameEvent::PlayerScried { player, .. }) => {
+            eval::players_for_source(*who, state, you, Some(source))
+                .is_some_and(|seats| seats.contains(player))
         }
         (
             Trigger::Surveilled {
@@ -2114,6 +2406,20 @@ fn matches(
         (Trigger::DayNightChanges, GameEvent::DayNightChanged { previous, .. }) => {
             previous.is_some()
         }
+        (Trigger::CountersPutTogether { .. }, GameEvent::CounterChanged { .. }) => {
+            super::compound::counters_put_together(trigger, event, batch, state, context, you)
+                .is_some()
+        }
+        (
+            Trigger::Performs { .. }
+            | Trigger::CountersPut { .. }
+            | Trigger::DamageAtOnce { .. }
+            | Trigger::AttackersNumber { .. }
+            | Trigger::DealsCombatDamageToPlayerWithout { .. }
+            | Trigger::SpellCastAt { .. }
+            | Trigger::SpellOrAbility { .. },
+            _,
+        ) => super::lane_triggers::matches(trigger, event, batch, state, you, context),
         _ => false,
     }
 }
@@ -2222,7 +2528,7 @@ fn spell_cast_targeting_matches(
                 .flat_map(|inst| inst.players.iter()),
         )
         .collect();
-    if (spell_obj.target_req.is_some() || spell_obj.second_target_req().is_some())
+    if (spell_obj.target_req().is_some() || spell_obj.second_target_req().is_some())
         && let Some(p) = spell_obj.chosen_player
     {
         player_targets.push(p);
@@ -2240,4 +2546,40 @@ fn spell_cast_targeting_matches(
     });
     let any_player = targets_you && player_targets.contains(&you);
     (any_obj || any_player) && (!only || obj_targets.len() + player_targets.len() == 1)
+}
+
+/// Where the land of a [`GameEvent::LandPlayed`] was: the move that brought
+/// it onto the battlefield stands right before it (`play_land`).
+fn land_was_played_from(
+    state: &GameState,
+    batch: &[crate::event::JournalEntry],
+    event: &GameEvent,
+    land: ObjectId,
+    player: PlayerId,
+    wanted: baylee_cards_dsl::LandOrigin,
+) -> bool {
+    use baylee_cards_dsl::LandOrigin;
+    let before = event_groups::index_of_event(event, batch).unwrap_or(0);
+    let Some(from) = batch[..before]
+        .iter()
+        .rev()
+        .find_map(|entry| match entry.event {
+            GameEvent::ZoneChanged {
+                object,
+                from,
+                to: Zone::Battlefield,
+                ..
+            } if object == land => Some(from),
+            _ => None,
+        })
+    else {
+        return false;
+    };
+    match wanted {
+        LandOrigin::Exile => from == Zone::Exile,
+        LandOrigin::NoHand => from != Zone::Hand,
+        LandOrigin::AnotherHand => {
+            from == Zone::Hand && state.object(land).is_some_and(|o| o.owner != player)
+        }
+    }
 }

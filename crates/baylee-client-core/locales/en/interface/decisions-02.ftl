@@ -6,6 +6,15 @@ NounCardsToHand =
        *[other] cards to put into your hand
     }
 
+# card to put into $player's hand: an opponent chooses what goes to the hand of
+# the player who searched (Intuition)
+# Arguments: player, count
+NounCardsToHandOf =
+    { $count ->
+        [one] card to put into { $player }'s hand
+       *[other] cards to put into { $player }'s hand
+    }
+
 # card to put on the bottom of your library
 # Arguments: count
 NounCardsToBottom =
@@ -482,6 +491,17 @@ ChooseMode = Choose a mode
 ChooseModes = Tick the modes, then cast
 ChooseCardAction = Choose what to do with this card
 CastNormally = Cast
+
+# Cast with no mode
+#
+# The row that casts what is ticked while nothing is, where a card lets a
+# spell be cast with none of its modes ("choose up to one").
+CastWithoutModes = Cast with no mode
+
+# A row among the modes of an ability with "choose up to one": the choice of
+# no mode at all.
+NoneOfTheModes = None of these
+
 # Choose a pile to put into your hand (Fact or Fiction)
 ChoosePileForHand = Choose a pile for your hand; the other goes to your graveyard
 
@@ -524,6 +544,9 @@ CastBeamMeUp = Beam me up
 
 # Mayhem's graveyard casting option (CR 702.187a).
 CastMayhem = Mayhem
+
+# Harmonize (CR 702.180a), cast from the graveyard for its own cost
+CastHarmonize = Harmonize
 
 # Dash (CR 702.109a), the keyword as the German printing names it
 CastDash = Dash

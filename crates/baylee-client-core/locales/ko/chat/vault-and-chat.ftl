@@ -47,7 +47,6 @@ AmbiguousName = “{ $name }”의 후보: { $candidates }
 GuestsCannot = 게스트에게는 친구 목록이나 그룹이 없습니다
 PrivateCard = 해당 카드의 정체는 공유할 권한이 없습니다
 OwnCardHint = 나만 볼 수 있는 카드를 지정하고 있습니다
-NewTable = 새 테이블
 MemberJoined = { $player } 님이 그룹에 참가했습니다 (서버 알림)
 MemberLeft = { $player } 님이 그룹을 떠났습니다 (서버 알림)
 GroupRenamed = 그룹 이름이 { $group }으로 변경되었습니다 (서버 알림)

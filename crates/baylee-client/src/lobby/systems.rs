@@ -36,6 +36,7 @@ pub(super) fn lend_the_pool(
         return;
     };
     lend_the_facts(&mut state, &mailbox, &mut duel);
+    name_the_deck(&state, &mut duel);
     if !duel.naming_a_card() {
         return;
     }
@@ -50,6 +51,21 @@ pub(super) fn lend_the_pool(
     });
     if !same {
         duel.naming.pool = Some(std::sync::Arc::new(pool.to_vec()));
+    }
+}
+
+/// Tells the table which deck this seat plays, for what is remembered for
+/// one deck (`baylee_client_core::recall`). Kept once known: the listing may
+/// lose the table while the game goes on.
+fn name_the_deck(state: &LobbyState, duel: &mut ResMut<crate::Duel>) {
+    if duel.view.is_none() {
+        return;
+    }
+    let Some(deck) = state.lobby.played_deck() else {
+        return;
+    };
+    if duel.recall.session.deck.as_ref() != Some(&deck.id) {
+        duel.recall.session.deck = Some(deck.id.clone());
     }
 }
 
@@ -234,6 +250,9 @@ pub(super) fn poll(
                 Reply::LibrarySession(_, _) => {}
                 #[cfg(not(target_arch = "wasm32"))]
                 Reply::PlayDeck(prepared) => prepared.send(&mut state, &mailbox),
+                // PLATFORM(browser): lent decks come with the account code.
+                #[cfg(not(target_arch = "wasm32"))]
+                Reply::PlayDecks(prepared) => prepared.send(&mut state, &mailbox),
                 #[cfg(not(target_arch = "wasm32"))]
                 Reply::SubmittedLook(_, _) => {}
                 #[cfg(not(target_arch = "wasm32"))]
@@ -410,11 +429,12 @@ pub(super) fn poll(
                 }
                 Reply::Replays(page) => super::replays::online_page(&mut state, &page),
                 Reply::ReplaysArchived(page) => super::replays::archived_page(&mut state, &page),
-                Reply::ReplayRefused(why) => {
-                    // Read again: what the list shows came from this client's
-                    // own guess at the answer.
-                    state.replays.forget_visit();
-                    state.lobby.say(why);
+                Reply::ReplaysUnread { archived } => {
+                    super::replays::unread(&mut state, archived);
+                }
+                Reply::ReplayRefused { why } => super::replays::refused(&mut state, why),
+                Reply::ReplayShare(answer) => {
+                    super::replays::share_answered(&mut state, &mailbox, answer);
                 }
                 Reply::AutoSaved { deck_id, archived } => {
                     super::decksave::save_landed(
@@ -1054,10 +1074,10 @@ pub(super) fn leave_keys(
     search: Option<Res<crate::hud::log_search::LogSearch>>,
     assistant: Option<Res<crate::log_assistant::dialog::Held>>,
     prefs: Res<crate::prefs::Prefs>,
-    exits: Query<&Press, With<super::DuelExit>>,
+    exits: Query<(&Press, Has<super::end_screen::LeadExit>), With<super::DuelExit>>,
     mut state: ResMut<LobbyState>,
     mut closes: crate::arrival::return_trip::Exit,
-    desk: Option<Res<crate::report::ReportDesk>>,
+    outside: Option<Res<crate::outside::OuterKeys>>,
     host: Option<Res<InstalledHost>>,
     mailbox: Res<Mailbox>,
 ) {
@@ -1066,43 +1086,23 @@ pub(super) fn leave_keys(
         return;
     }
     // The report form opens over the end screen too (F8, the corner
-    // button): while it is up, `Esc` shuts the form and `Enter` is a line
-    // break in its text, and neither is an answer to this sheet.
-    if desk.is_some_and(|desk| desk.holds_keyboard()) {
+    // button), and the chat stays open over it: while one of them has the
+    // keys, `Esc` is its own, `Enter` breaks or sends a line and Space is a
+    // space, and none of them is an answer to this sheet.
+    if outside.is_some_and(|o| o.hold_the_table() || o.account) {
         return;
     }
     let fired = crate::keys::Fired::of(&keys, prefs.keymap());
     if fired.quiet() {
         return;
     }
-    let mut leave = false;
-    let mut again = false;
-    let mut rewatch = false;
-    let mut replay = false;
-    for press in &exits {
-        match press {
-            Press::End(EndPress::Leave) => leave = true,
-            Press::End(EndPress::PlayAgain) => again = true,
-            Press::End(EndPress::WatchAgain) => rewatch = true,
-            Press::End(EndPress::Replay) => replay = true,
-            _ => {}
-        }
-    }
-    // `ui::spawn_leave_button` puts *play again* first where there is one, and
-    // the first answer on a slip is the lead — so the lead is the rematch when
-    // the sheet has one and the way back otherwise. A replay's end sheet
-    // leads with Watch again.
-    let lead = if again {
-        Press::End(EndPress::PlayAgain)
-    } else if replay {
-        // Offline, Watch replay is the sheet's first answer, and the first
-        // is the lead.
-        Press::End(EndPress::Replay)
-    } else if rewatch {
-        Press::End(EndPress::WatchAgain)
-    } else if leave {
-        Press::End(EndPress::Leave)
-    } else {
+    let leave = exits
+        .iter()
+        .any(|(press, _)| *press == Press::End(EndPress::Leave));
+    let Some(lead) = exits
+        .iter()
+        .find_map(|(press, lead)| lead.then_some(*press))
+    else {
         return;
     };
     let way = if fired.has(Action::Cancel) && leave {
@@ -1132,19 +1132,10 @@ fn take_the_way_out(
         return;
     }
     match way {
-        Press::End(EndPress::Leave) => {}
+        Press::End(EndPress::Leave) => super::drafting::back(state),
         Press::End(EndPress::Share) => {
             if let Screen::Seated(handover) = state.lobby.screen().clone() {
-                let game = handover.game_id;
-                let shared = state
-                    .replays
-                    .end_share
-                    .as_ref()
-                    .filter(|(g, _)| *g == game)
-                    .is_none_or(|(_, shared)| *shared);
-                state.replays.end_share = Some((game.clone(), !shared));
-                state.replays.end_redraw = true;
-                super::replays::send_share(state, mailbox, &game, !shared);
+                super::replays::share_from_the_end(state, mailbox, handover.game_id);
             }
             return;
         }

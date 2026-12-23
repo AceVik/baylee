@@ -25,10 +25,50 @@ pub struct GuessOutcome {
     pub revealed: bool,
 }
 
+/// What one of the modes an ability or a spell chose says "target" about, as
+/// it was announced. It decides what "this" means in the mode (see
+/// [`names_targets`]) whatever the other modes chose.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ModeTargets {
+    /// The mode does not say "target": "this" is the source.
+    Nothing,
+    /// Players and no object: "this" is the source.
+    Players,
+    /// Objects, or nothing at all of an "up to one": "this" is the target.
+    Objects,
+}
+
+/// The mode being carried out, of several that were chosen.
+#[derive(Clone, Copy, Debug, Hash)]
+struct CurrentMode {
+    index: u8,
+    says: ModeTargets,
+    /// Where in the program it began.
+    began: usize,
+    /// Where in the journal it began, which is where "this way" begins for
+    /// it.
+    from: usize,
+}
+
+/// What asked for the first, second and third target group in force, where a
+/// spell's modes or its halves take turns with their targets. It follows from
+/// the spell and from where its program stands, which are hashed, so it adds
+/// nothing to a hash.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Asked(pub [Option<baylee_cards_dsl::TargetReq>; 3]);
+
+impl std::hash::Hash for Asked {
+    fn hash<H: std::hash::Hasher>(&self, _: &mut H) {}
+}
+
 /// Per-mode narrowed target bindings for modal spells with 3+ target clauses or
-/// within-mode `second_targets` (`CR 700.2c`, `CR 608.2b–c`).
-#[derive(Clone, Debug, Hash)]
+/// within-mode `second_targets` (`CR 700.2c`, `CR 608.2b–c`), and for every
+/// mode of what chose several where one mode must not see another's targets.
+#[derive(Clone, Debug)]
 pub struct ModalTargetStep {
+    /// The mode that begins here and what it says "target" about. `None` in
+    /// a game that reads modes without a target as it was recorded.
+    pub mode: Option<(u8, ModeTargets)>,
     /// Remaining effects from the end of `res.effects` at which this mode starts.
     pub left_from_end: usize,
     /// Legal object targets of this mode's first target clause.
@@ -43,6 +83,36 @@ pub struct ModalTargetStep {
     pub third_targets: smallvec::SmallVec<[baylee_core::ids::ObjectId; 2]>,
     /// Legal player targets of this segment's third target clause, if any.
     pub third_players: baylee_core::ids::SeatSet,
+    /// The requirements those three clauses answered.
+    pub asked: Asked,
+}
+
+/// Fed as derived but for `mode`, which an old game does not have.
+impl std::hash::Hash for ModalTargetStep {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        let Self {
+            mode,
+            left_from_end,
+            targets,
+            target_players,
+            second_targets,
+            second_players,
+            third_targets,
+            third_players,
+            // It follows from the rest (see `Asked`).
+            asked: _,
+        } = self;
+        left_from_end.hash(state);
+        targets.hash(state);
+        target_players.hash(state);
+        second_targets.hash(state);
+        second_players.hash(state);
+        third_targets.hash(state);
+        third_players.hash(state);
+        if let Some(mode) = mode {
+            mode.hash(state);
+        }
+    }
 }
 
 /// Per-nesting-level state for [`baylee_cards_dsl::Effect::RepeatProcess`].
@@ -60,6 +130,9 @@ pub(in crate::resolve) enum ActiveTargetGroup {
     Second,
     Third,
     All,
+    /// What the resolving delayed trigger remembers.
+    Remembered,
+    Event,
 }
 
 /// Saved outer target bindings pushed on entry to
@@ -115,6 +188,11 @@ pub struct SubjectContext {
     third_targets: smallvec::SmallVec<[baylee_core::ids::ObjectId; 2]>,
     third_target_players: baylee_core::ids::SeatSet,
     modal_steps: Vec<ModalTargetStep>,
+    /// The mode being carried out ([`ModalTargetStep::mode`]).
+    mode: Option<CurrentMode>,
+    /// What the step in force asked for; `None` where the spell's own
+    /// requirements are the ones in force.
+    asked: Option<Asked>,
     followed: Vec<DamageSourceRef>,
     pub(super) reanimation_links: Vec<super::linked_reanimation::PendingLink>,
     /// Exact future/current battlefield incarnations from the latest search.
@@ -123,6 +201,8 @@ pub struct SubjectContext {
     pub(super) inspected_library: Option<Vec<ObjectId>>,
     pub(super) guess: Option<GuessOutcome>,
     pub(super) named: Option<(crate::object::PrintedFace, baylee_core::ids::NameRef)>,
+    /// The name `Effect::NameOf` read during this resolution.
+    pub(super) called: Option<baylee_core::ids::NameRef>,
     pub(super) chosen_subtype: Option<baylee_core::ids::SubtypeId>,
     pub(super) chosen_color: Option<baylee_core::mana::ManaColor>,
     pub(super) sacrificed: Option<crate::object::SacrificedLki>,
@@ -132,9 +212,15 @@ pub struct SubjectContext {
     /// Original ability source, separate from any successor found by its costs.
     pub(super) source_version: Option<u32>,
     mana_tap_source: Option<DamageSourceRef>,
+    /// What the tapped permanent makes, while something is produced instead
+    /// (`super::tapped_mana`).
+    held_mana: Vec<super::tapped_mana::HeldMana>,
     event_player: Option<baylee_core::ids::PlayerId>,
     event_identity: Option<(DamageSourceRef, i16)>,
     pub(super) for_each_remaining: Option<Vec<DamageSourceRef>>,
+    /// Damage an iteration has determined and not dealt yet
+    /// (`resolve::damage_together`).
+    pub(super) held_damage: Option<Vec<crate::damage::Assignment>>,
     pub(super) destruction_batches: Vec<super::destruction_receipts::Batch>,
     pub(super) payment_batches: Vec<super::choices::PaymentBatch>,
     /// A `ForEachMatching` whose instructions sacrifice, from its count to
@@ -145,16 +231,30 @@ pub struct SubjectContext {
     pub(super) last_dice_stats: Option<[u32; 4]>,
     pub(super) coins_won: u32,
     pub(super) chosen_number: Option<u32>,
+    /// How many instructions of the programs this one runs inside of still
+    /// follow it (`Resolution::instructions_left`). Nought between two
+    /// questions, so no hash reads it.
+    pub(super) outer_left: usize,
+    /// `COMPAT(rules_revision 6)`: a branch has ended the frame of an effect
+    /// around it (`run_nested_with`). Always false from that revision on, and
+    /// no hash reads it, so an older record keeps the hashes it has.
+    pub(super) frame_taken: bool,
     pub(super) repeat_frames: Vec<super::wave3_ops::RepeatFrame>,
     pub(super) repeat_processes: Vec<RepeatProcessFrame>,
     pub(super) vote_queue: Option<Box<super::vote::VoteQueue>>,
     pub(super) branch_frames: Vec<super::wave13a::BranchFrame>,
     pub(super) target_restore_frames: Vec<TargetRestoreFrame>,
+    /// Players carrying out instructions in the controller's place,
+    /// innermost last ([`baylee_cards_dsl::Effect::AsPlayer`]).
+    pub(super) acting_frames: Vec<super::lane_effects::ActingFrame>,
     /// Objects remembered by the innermost enclosing
     /// [`baylee_cards_dsl::Effect::CaptureAffected`], active while its `then`
     /// runs (`CR 400.7`, `CR 608.2h`).
     pub(crate) remembered_objects: Option<std::sync::Arc<[super::remembered::RememberedObject]>>,
     pub(in crate::resolve) capture_frames: Vec<super::remembered::CaptureFrame>,
+    /// Captured cards that waited to enter together. One that never entered
+    /// is not counted when the capture is read.
+    pub(in crate::resolve) awaited_entries: Vec<ObjectId>,
     /// Damage prevented or replaced by an enclosing prevention/replacement-with-rider
     /// shield or static modifier (`ThisWay::DamagePrevented`, CR 615.5).
     pub(crate) damage_prevented: u32,
@@ -166,6 +266,9 @@ pub struct SubjectContext {
     pub(crate) counters_moved: u32,
     /// Stashed opponent copy target during `Effect::Demonstrate` (`CR 702.148a`).
     pub(crate) demonstrate_opp: Option<(DamageSourceRef, baylee_core::ids::PlayerId)>,
+    /// How many of the next instructions are what a replacement left of an
+    /// earlier one (`resolve::deeds_instead`).
+    pub(super) settled_deeds: u32,
     /// Running sum accumulated by `Effect::AccumulateChosenNumber` (Join forces).
     pub(super) accumulated_number: u32,
     /// Players remembered during this resolution (`ChoosePlayerEx`, `SecretChooseNumbers`).
@@ -180,6 +283,14 @@ pub struct SubjectContext {
     /// multi-player numeric choice steps, restored once the last step finishes.
     pub(super) queued_player_number_saved:
         Option<(Option<baylee_core::ids::PlayerId>, Option<u32>)>,
+    /// Whom a creature this resolution puts onto the battlefield attacking
+    /// attacks (`Effect::AttacksWhom`): the player, if they are still in the
+    /// game, and whether a planeswalker they control will do. Kept until the
+    /// instruction it is said of is done.
+    pub(super) attacks_whom: Option<(Option<baylee_core::ids::PlayerId>, bool)>,
+    /// How many coins of one instruction are still to be flipped, kept only
+    /// while something watches for what is left to chance.
+    pub(super) coins_to_flip: Option<u32>,
 }
 impl SubjectContext {
     /// Preserve the independent player targets of the second target instance.
@@ -191,10 +302,6 @@ impl SubjectContext {
     /// Current second-instance player targets, already narrowed for legality.
     pub(crate) fn second_players(&self) -> baylee_core::ids::SeatSet {
         self.second_target_players
-    }
-
-    pub(crate) fn set_second_players(&mut self, players: baylee_core::ids::SeatSet) {
-        self.second_target_players = players;
     }
 
     /// Preserve the independent object targets of the third target instance.
@@ -220,17 +327,6 @@ impl SubjectContext {
     /// Current third-instance player targets, already narrowed for legality.
     pub(crate) fn third_players(&self) -> baylee_core::ids::SeatSet {
         self.third_target_players
-    }
-
-    pub(crate) fn set_third_targets(
-        &mut self,
-        targets: smallvec::SmallVec<[baylee_core::ids::ObjectId; 2]>,
-    ) {
-        self.third_targets = targets;
-    }
-
-    pub(crate) fn set_third_players(&mut self, players: baylee_core::ids::SeatSet) {
-        self.third_target_players = players;
     }
 
     /// Original first-slot object targets even while nested inside
@@ -283,6 +379,22 @@ impl SubjectContext {
         }
     }
 
+    /// [`Self::note_captured_ids`] for a card that may still be waiting to
+    /// enter with others: it counts only if it does enter (an Aura with
+    /// nothing to enchant stays where it is, CR 303.4g).
+    pub(crate) fn note_captured_entry(&mut self, id: ObjectId) {
+        self.note_captured_ids(&[id]);
+        if matches!(
+            self.capture_frames.last(),
+            Some(super::remembered::CaptureFrame {
+                phase: super::remembered::CapturePhase::RunningFirst { .. },
+                ..
+            })
+        ) {
+            self.awaited_entries.push(id);
+        }
+    }
+
     /// Record explicit affected/chosen players into an enclosing
     /// `CaptureAffected`'s `first` phase (`ChoosePlayer*`, `Discard`, `DealDamage`).
     pub(crate) fn note_captured_players(&mut self, players: &[baylee_core::ids::PlayerId]) {
@@ -311,8 +423,43 @@ impl SubjectContext {
         self
     }
 
+    pub(super) fn set_asked(&mut self, asked: Asked) {
+        self.asked = Some(asked);
+    }
+
+    pub(super) fn asked(&self) -> Option<Asked> {
+        self.asked
+    }
+
+    pub(crate) fn set_modal_steps(&mut self, steps: Vec<ModalTargetStep>) {
+        self.modal_steps = steps;
+    }
+
     pub(crate) fn modal_steps(&self) -> &[ModalTargetStep] {
         &self.modal_steps
+    }
+
+    /// Takes the steps of the modes still to come out, for a program that
+    /// runs inside one mode and counts its own instructions.
+    pub(super) fn take_modal_steps(&mut self) -> Vec<ModalTargetStep> {
+        std::mem::take(&mut self.modal_steps)
+    }
+
+    /// Which of the chosen modes is being carried out, where one ability
+    /// chose several.
+    pub(crate) fn mode(&self) -> Option<u8> {
+        self.mode.map(|mode| mode.index)
+    }
+
+    /// Where in the program the mode being carried out began: at its start
+    /// for whatever has one body.
+    pub(crate) fn mode_began(&self) -> usize {
+        self.mode.map_or(0, |mode| mode.began)
+    }
+
+    /// Where in the journal the mode being carried out began.
+    pub(super) fn mode_from(&self) -> Option<usize> {
+        self.mode.map(|mode| mode.from)
     }
 
     pub(crate) fn take_modal_step(&mut self, left_from_end: usize) -> Option<ModalTargetStep> {
@@ -334,12 +481,15 @@ impl SubjectContext {
             third_targets: smallvec::SmallVec::new(),
             third_target_players: baylee_core::ids::SeatSet::new(),
             modal_steps: Vec::new(),
+            mode: None,
+            asked: None,
             followed: paid.source_after_cost.into_iter().collect(),
             reanimation_links: Vec::new(),
             found: Vec::new(),
             inspected_library: None,
             guess: None,
             named: None,
+            called: None,
             chosen_subtype: None,
             chosen_color: None,
             chosen_number: None,
@@ -349,9 +499,11 @@ impl SubjectContext {
             acquisition: None,
             source_version: None,
             mana_tap_source: None,
+            held_mana: Vec::new(),
             event_player: None,
             event_identity: None,
             for_each_remaining: None,
+            held_damage: None,
             destruction_batches: Vec::new(),
             payment_batches: Vec::new(),
             counted: None,
@@ -359,22 +511,29 @@ impl SubjectContext {
             last_die_roll: None,
             last_dice_stats: None,
             coins_won: 0,
+            outer_left: 0,
+            frame_taken: false,
             repeat_frames: Vec::new(),
             repeat_processes: Vec::new(),
             vote_queue: None,
             branch_frames: Vec::new(),
             target_restore_frames: Vec::new(),
+            acting_frames: Vec::new(),
             remembered_objects: None,
             capture_frames: Vec::new(),
+            awaited_entries: Vec::new(),
             damage_prevented: 0,
             damaged_object: None,
             event_source_version: None,
             counters_moved: 0,
             demonstrate_opp: None,
+            settled_deeds: 0,
             accumulated_number: 0,
             remembered_players: smallvec::SmallVec::new(),
             queued_player_number_steps: std::collections::VecDeque::new(),
             queued_player_number_saved: None,
+            attacks_whom: None,
+            coins_to_flip: None,
         }
     }
 
@@ -404,6 +563,14 @@ impl SubjectContext {
         self.mana_tap_source = source;
         self
     }
+    pub(super) fn hold_mana(&mut self, mana: super::tapped_mana::HeldMana) {
+        self.held_mana.push(mana);
+    }
+
+    pub(super) fn take_held_mana(&mut self) -> Vec<super::tapped_mana::HeldMana> {
+        std::mem::take(&mut self.held_mana)
+    }
+
     pub(super) fn mana_tap_source(&self) -> Option<DamageSourceRef> {
         self.mana_tap_source
     }
@@ -473,6 +640,14 @@ impl SubjectContext {
         h = h
             .wrapping_mul(31)
             .wrapping_add(crate::state::structural_fingerprint(&self.mana_tap_source));
+        if !self.held_mana.is_empty() {
+            h = h
+                .wrapping_mul(31)
+                .wrapping_add(crate::state::structural_fingerprint(&(
+                    745_u16,
+                    &self.held_mana,
+                )));
+        }
         h = h
             .wrapping_mul(31)
             .wrapping_add(crate::state::structural_fingerprint(&self.event_player));
@@ -497,6 +672,11 @@ impl SubjectContext {
                 .wrapping_mul(31)
                 .wrapping_add(crate::state::structural_fingerprint(&self.modal_steps));
         }
+        if let Some(mode) = self.mode {
+            h = h
+                .wrapping_mul(31)
+                .wrapping_add(crate::state::structural_fingerprint(&mode));
+        }
         h = mix_damage_refs(h, &self.followed);
         h = h.wrapping_mul(31).wrapping_add(self.found.len() as u64);
         h = mix_damage_refs(h, &self.found);
@@ -513,6 +693,11 @@ impl SubjectContext {
                 .wrapping_mul(31)
                 .wrapping_add(crate::state::structural_fingerprint(count));
         }
+        if let Some(held) = &self.held_damage {
+            h = h
+                .wrapping_mul(31)
+                .wrapping_add(crate::state::structural_fingerprint(&(740_u16, held)));
+        }
         h = self.fingerprint_tail(h);
         // Checkpoints exist only during synchronous resume calls. Every
         // public resume wrapper flushes before returning a held resolution.
@@ -525,6 +710,28 @@ impl SubjectContext {
         if let Some(inspected) = &self.inspected_library {
             let digest = crate::state::structural_fingerprint(&("inspected-library", inspected));
             h = h.wrapping_mul(31).wrapping_add(digest);
+        }
+        if let Some(left) = self.coins_to_flip {
+            h = h
+                .wrapping_mul(31)
+                .wrapping_add(crate::state::structural_fingerprint(&(
+                    255_u8, 1067_u16, left,
+                )));
+        }
+        if let Some(whom) = self.attacks_whom {
+            h = h
+                .wrapping_mul(31)
+                .wrapping_add(crate::state::structural_fingerprint(&(
+                    255_u8, 1066_u16, whom,
+                )));
+        }
+        // Lane "zones", 22.12.2026.
+        if let Some(name) = self.called {
+            h = h
+                .wrapping_mul(31)
+                .wrapping_add(crate::state::structural_fingerprint(&(
+                    255_u8, 869_u16, name,
+                )));
         }
         // Only once a creature type was chosen during this resolution, keeping
         // existing replay hashes unchanged for all other resolutions.
@@ -627,6 +834,14 @@ impl SubjectContext {
                     &self.target_restore_frames,
                 )));
         }
+        if !self.acting_frames.is_empty() {
+            h = h
+                .wrapping_mul(31)
+                .wrapping_add(crate::state::structural_fingerprint(&(
+                    781_u16,
+                    &self.acting_frames,
+                )));
+        }
         if !self.third_targets.is_empty() || !self.third_target_players.is_empty() {
             h = h
                 .wrapping_mul(31)
@@ -676,6 +891,14 @@ impl SubjectContext {
                     500_u16, original, opponent,
                 )));
         }
+        if self.settled_deeds > 0 {
+            h = h
+                .wrapping_mul(31)
+                .wrapping_add(crate::state::structural_fingerprint(&(
+                    751_u16,
+                    self.settled_deeds,
+                )));
+        }
         if self.accumulated_number > 0 {
             h = h
                 .wrapping_mul(31)
@@ -711,6 +934,16 @@ impl SubjectContext {
                 .wrapping_mul(31)
                 .wrapping_add(crate::state::structural_fingerprint(&(
                     255_u8, 553_u16, 4_u8, saved,
+                )));
+        }
+        if !self.awaited_entries.is_empty() {
+            h = h
+                .wrapping_mul(31)
+                .wrapping_add(crate::state::structural_fingerprint(&(
+                    255_u8,
+                    553_u16,
+                    5_u8,
+                    &self.awaited_entries,
                 )));
         }
         h
@@ -829,6 +1062,16 @@ pub(crate) fn event(state: &GameState, res: &Resolution) -> Option<DamageSourceR
 /// Only that exact transition is followed: a card which moved on, even back
 /// into the same graveyard, is a different object and cannot be reached.
 pub(super) fn event_in_graveyard(state: &GameState, res: &Resolution) -> Option<DamageSourceRef> {
+    event_departed_to(state, res, &[Zone::Graveyard])
+}
+
+/// The same for a permanent that went to one of `zones`: "when this creature
+/// dies or is put into exile from the battlefield" follows it to either.
+pub(super) fn event_departed_to(
+    state: &GameState,
+    res: &Resolution,
+    zones: &[Zone],
+) -> Option<DamageSourceRef> {
     let object = res
         .subject
         .event_identity
@@ -849,7 +1092,7 @@ pub(super) fn event_in_graveyard(state: &GameState, res: &Resolution) -> Option<
     let expected_version = if let Some(snapshot) = state.source_object(before) {
         match snapshot.zone {
             Zone::Battlefield => before.version.wrapping_add(1),
-            Zone::Graveyard => before.version,
+            zone if zones.contains(&zone) => before.version,
             _ => return None,
         }
     } else if let Some(subject) = event_subject(state, res)
@@ -860,7 +1103,7 @@ pub(super) fn event_in_graveyard(state: &GameState, res: &Resolution) -> Option<
     } else {
         return None;
     };
-    (current.zone == Zone::Graveyard && current.is_card() && current.version == expected_version)
+    (zones.contains(&current.zone) && current.is_card() && current.version == expected_version)
         .then_some(DamageSourceRef {
             object,
             version: current.version,
@@ -884,7 +1127,7 @@ pub(super) fn target(
             let stack = state.object(res.on_stack)?;
             if res.event_object != Some(object)
                 || (res.targeted
-                    && !stack.target_req.is_some_and(|req| {
+                    && !stack.target_req().is_some_and(|req| {
                         matches!(req.spec, baylee_cards_dsl::TargetSpec::EventObject)
                     }))
             {
@@ -919,6 +1162,35 @@ pub(super) fn this(state: &GameState, res: &Resolution) -> Option<DamageSourceRe
     }
 }
 
+impl Resolution {
+    /// Begins the mode `step` stands for: "target" and "this" mean what that
+    /// mode says from now on, and "this way" is about what it does itself,
+    /// which the journal has from `now` on.
+    pub(crate) fn begin_mode(&mut self, step: ModalTargetStep, now: usize) {
+        self.targets = step.targets;
+        self.target_players = step.target_players;
+        self.chosen_player = (self.target_players.len() == 1)
+            .then(|| self.target_players.iter().next())
+            .flatten();
+        self.second_targets = step.second_targets;
+        self.subject.second_target_players = step.second_players;
+        self.subject.third_targets = step.third_targets;
+        self.subject.third_target_players = step.third_players;
+        self.subject.set_asked(step.asked);
+        if let Some((index, says)) = step.mode {
+            self.targeted = says != ModeTargets::Nothing;
+            self.subject.counters_moved = 0;
+            self.subject.damage_prevented = 0;
+            self.subject.mode = Some(CurrentMode {
+                index,
+                says,
+                began: self.pc,
+                from: now,
+            });
+        }
+    }
+}
+
 /// The resolving ability's own source, if that exact incarnation is still
 /// current and phased in (`CR 400.7`, `CR 702.26e`). Used by self-named
 /// effects (`PumpFilter` with `Filter::This`, `TapSelf`) that must affect
@@ -941,12 +1213,19 @@ pub(crate) fn source_to_affect(state: &GameState, res: &Resolution) -> Option<Ob
 /// all was chosen (an "up to one" left empty: Karn's +1). Only a target that
 /// is a player and nothing else (Jinxed Choker's "target opponent gains
 /// control of this artifact and puts a charge counter on it") leaves "this"
-/// the source.
+/// the source; so does "any number of target players", with none of them
+/// too.
 pub(super) fn names_targets(state: &GameState, res: &Resolution) -> bool {
     if !res.targets.is_empty() {
         return true;
     }
+    if let Some(mode) = res.subject.mode
+        && res.subject.target_restore_frames.is_empty()
+    {
+        return mode.says == ModeTargets::Objects && !super::several_players::asked_for(state, res);
+    }
     res.targeted
+        && !super::several_players::asked_for(state, res)
         && (res.target_players.is_empty()
             || state.object(res.on_stack).is_some_and(|announced| {
                 match res
@@ -963,6 +1242,7 @@ pub(super) fn names_targets(state: &GameState, res: &Resolution) -> bool {
                             || !announced.second_targets().is_empty()
                             || !announced.third_targets().is_empty()
                     }
+                    Some(ActiveTargetGroup::Remembered | ActiveTargetGroup::Event) => true,
                 }
             }))
 }
@@ -983,6 +1263,32 @@ pub(crate) fn is_current(state: &GameState, reference: DamageSourceRef) -> bool 
         o.version == reference.version && !o.status.contains(crate::object::Status::PHASED_OUT)
     })
 }
+
+/// The object a slot names, in the incarnation this resolution means: its
+/// source, what that is or last was attached to, the trigger's event object,
+/// or a target that is still legal.
+pub(super) fn slot(
+    state: &GameState,
+    res: &Resolution,
+    slot: baylee_cards_dsl::TargetSlot,
+) -> Option<DamageSourceRef> {
+    use baylee_cards_dsl::TargetSlot;
+    match slot {
+        TargetSlot::This => source(state, res),
+        TargetSlot::Attached => crate::eval::attached_for_ability(
+            state,
+            res.source,
+            super::source_version(state, res),
+            super::source_attachment_lki(state, res.on_stack),
+        )
+        .and_then(|host| state.source_identity(host.id)),
+        TargetSlot::EventObject => event(state, res),
+        TargetSlot::First | TargetSlot::Second | TargetSlot::Third => {
+            target(state, res, *res.slot_targets(slot).first()?)
+        }
+    }
+}
+
 pub(super) fn on_battlefield(state: &GameState, reference: DamageSourceRef) -> bool {
     state.object(reference.object).is_some_and(|o| {
         o.version == reference.version

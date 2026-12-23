@@ -2,6 +2,7 @@
 
 #[allow(clippy::wildcard_imports)] // the input module's shared vocabulary
 use super::*;
+use baylee_client_core::BrowseZone;
 
 /// Visits the next seat in ring order (`F`), or the previous (`Shift+F`),
 /// coming home past either end (TABLE-KEYBOARD §9).
@@ -62,6 +63,10 @@ pub(super) fn cursor_grid(duel: &Duel) -> Vec<Vec<ObjectId>> {
                 rows.push(row);
             }
         }
+        let offered = offered_in_piles(duel, pod);
+        if !offered.is_empty() {
+            rows.push(offered);
+        }
     }
     // Top of the stack first, which is the order the panel draws and the
     // order the objects resolve in — so `A`/`D` walks the queue downwards.
@@ -70,6 +75,100 @@ pub(super) fn cursor_grid(duel: &Duel) -> Vec<Vec<ObjectId>> {
         rows.push(stack);
     }
     rows
+}
+
+/// The cards of `player`'s graveyard, exile, command zone and library top
+/// that a press does something with: a spell cast from there, an ability a
+/// card in exile was given. They lie in no lane, so the keyboard passed them
+/// by while the pointer reached them. What only lies there is no stop. The
+/// top card comes first, as the pile shows it.
+///
+/// A stop is a card the player can see. For the offered cards the pile covers
+/// the stop is the card a press opens the browser from ([`opens_its_pile`]),
+/// and once the browser lists them they are stops themselves. Where both such
+/// cards are offered too, a press on them is theirs, and the browser's own key
+/// is the way to the rest.
+fn offered_in_piles(duel: &Duel, pod: &baylee_client_core::SeatPod) -> Vec<ObjectId> {
+    let Some(view) = duel.view.as_ref() else {
+        return Vec::new();
+    };
+    let offered = |id: &ObjectId| {
+        matches!(
+            duel.reach_of(*id),
+            Some(crate::Reach::Offered | crate::Reach::Taps)
+        )
+    };
+    let mut stops = Vec::new();
+    for (zone, cards) in piles_of(view, pod.player) {
+        let listed = lists(duel, zone);
+        let (seen, covered): (Vec<_>, Vec<_>) = cards
+            .iter()
+            .rev()
+            .map(|card| card.id)
+            .filter(offered)
+            .partition(|id| listed || pod.piles.iter().any(|pile| pile.draws(*id)));
+        stops.extend(seen);
+        if !covered.is_empty() {
+            stops.extend(
+                pod.piles
+                    .iter()
+                    .filter(|pile| BrowseZone::of_pile(pile.kind, pod.player) == Some(zone))
+                    .flat_map(opens_its_pile)
+                    .find(|id| !offered(id)),
+            );
+        }
+    }
+    let tops = view.library_tops.iter();
+    stops.extend(
+        tops.filter(|top| top.owner == pod.player)
+            .map(|top| top.id)
+            .filter(offered),
+    );
+    stops
+}
+
+/// The zones of `player` whose cards lie in piles, and those cards.
+fn piles_of(
+    view: &baylee_view::PlayerView,
+    player: baylee_core::ids::PlayerId,
+) -> impl Iterator<Item = (BrowseZone, &[baylee_view::PublicObject])> {
+    [
+        (BrowseZone::Graveyard(player), &view.graveyards),
+        (BrowseZone::Exile(player), &view.exile),
+        (BrowseZone::Command(player), &view.command),
+    ]
+    .into_iter()
+    .filter_map(move |(zone, all)| Some((zone, all.get(usize::from(player.get()))?.as_slice())))
+}
+
+/// Whether the browser stands open with every card of `zone` in its list. A
+/// filter may leave any of them out, so a filtered list counts as none.
+fn lists(duel: &Duel, zone: BrowseZone) -> bool {
+    duel.browser.is_open() && duel.browser.shows(zone) && duel.browser.filter().is_empty()
+}
+
+/// The cards of a pile whose press opens the browser on it, where the press
+/// means nothing else: the one on top, and the one left lying when a hover
+/// lifts the hand off.
+pub(super) fn opens_its_pile(
+    pile: &baylee_client_core::ZonePile,
+) -> impl Iterator<Item = ObjectId> {
+    let rest = pile.rest.as_ref().map(|card| card.object);
+    pile.top.into_iter().chain(rest)
+}
+
+/// Whether the player can see `object` in a pile: the table draws it there, or
+/// does once the cursor on it lifts the hand off, or the open browser lists it.
+pub(super) fn seen_in_a_pile(duel: &Duel, object: ObjectId) -> bool {
+    let (Some(view), Some(board)) = (duel.view.as_ref(), duel.board.as_ref()) else {
+        return false;
+    };
+    board.pods.iter().any(|pod| {
+        pod.piles.iter().any(|pile| pile.draws(object))
+            || piles_of(view, pod.player).any(|(zone, cards)| {
+                lists(duel, zone) && cards.iter().any(|card| card.id == object)
+            })
+    })
 }
 
 /// Moves the card cursor; wraps inside a row and clamps the column when
@@ -146,6 +245,9 @@ pub fn pick_choice(duel: &mut Duel, index: usize) {
     // A "choose one or more" chooser's own rows: a tick, or the row that
     // casts what is ticked (`crate::modesheet`).
     if super::mode_picks::press_mode_row(duel, index) {
+        return;
+    }
+    if super::dungeon::press_answer(duel, index) {
         return;
     }
     // This client's own chooser first, because while it stands it *is* the
@@ -345,6 +447,18 @@ fn pick_block_choice(duel: &mut Duel, index: usize) -> bool {
     true
 }
 
+/// Where the way `old` named stands in a list of ways built again.
+fn same_way(
+    modes: &[crate::castmodes::ReachableMode],
+    old: &crate::castmodes::ReachableMode,
+) -> Option<usize> {
+    crate::castmodes::way_at_price(
+        modes.iter().map(|mode| (mode.kind, mode.cost)),
+        old.kind,
+        Some(old.cost),
+    )
+}
+
 /// Takes one row of the cast chooser: the way is remembered, the deed is
 /// armed, the chooser closes.
 ///
@@ -376,10 +490,10 @@ pub fn take_cast_row(duel: &mut Duel, at: usize) {
     }
     // A stale row must still name the same play even when another row has
     // appeared or disappeared in front of it.
-    let Some(mode) = menu
-        .mode(at)
-        .and_then(|old| fresh.modes.into_iter().find(|mode| mode.kind == old.kind))
-    else {
+    let Some(mode) = menu.mode(at).and_then(|old| {
+        let at = same_way(&fresh.modes, old)?;
+        fresh.modes.into_iter().nth(at)
+    }) else {
         duel.last_error = Some(Refusal::Said(Phrase::DeedWithdrawn));
         return;
     };
@@ -406,6 +520,7 @@ pub fn take_cast_row(duel: &mut Duel, at: usize) {
         return;
     }
     duel.cast_answer = Some((card, mode.kind));
+    duel.cast_price = Some(mode.cost);
     arm(
         duel,
         card,
@@ -457,11 +572,7 @@ pub fn cast_menu_keys(fired: Fired, duel: &mut Duel) -> bool {
     };
     let len = fresh.row_count();
     fresh.pick = if let Some(old) = menu.mode(menu.pick) {
-        fresh
-            .modes
-            .iter()
-            .position(|mode| mode.kind == old.kind)
-            .unwrap_or(0)
+        same_way(&fresh.modes, old).unwrap_or(0)
     } else if menu.suspend_cost.is_some() && fresh.suspend_cost.is_some() {
         fresh.modes.len()
     } else {

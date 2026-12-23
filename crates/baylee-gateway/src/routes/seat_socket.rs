@@ -54,7 +54,9 @@ use ownership::{Connection, Ownership};
 /// larger one ends the connection. A socket may send 512 frames at once
 /// and 240 a second after that (`seatrate`, frames of every kind counted),
 /// and 2 MiB of frames of a KiB or more at once and 256 KiB a second after
-/// that, and past either it is closed with 1008 and `too many frames`. Text frames
+/// that, and past either it is closed with 1008 and `too many frames`. Its
+/// bytes are read at 512 KiB a second at most, 4 MiB at once, in whatever
+/// pieces a message comes: more has to wait and closes nothing. Text frames
 /// are passed over. A seat token holding 32 sockets is refused `429` until
 /// one closes. If a participating seat falls behind the engine,
 /// the engine is asked to send it a fresh snapshot. A newer socket for the
@@ -428,6 +430,14 @@ pub(crate) fn holds_token(game: &lobby::LobbyGame, seat: usize) -> bool {
         .is_some_and(|chair| chair.seat_token_hash.is_some())
 }
 
+/// What a socket over its frame allowance is closed with.
+pub(super) fn too_many_frames() -> axum::extract::ws::CloseFrame {
+    axum::extract::ws::CloseFrame {
+        code: axum::extract::ws::close_code::POLICY,
+        reason: "too many frames".into(),
+    }
+}
+
 /// Closes a seat socket that sent more than its allowance (#284), with 1008
 /// and a line in the log.
 ///
@@ -447,10 +457,7 @@ pub(crate) async fn close_over_allowance(
         largest_burst = meter.largest_burst(),
         "seat socket over its frame allowance; closing"
     );
-    let over = axum::extract::ws::CloseFrame {
-        code: axum::extract::ws::close_code::POLICY,
-        reason: "too many frames".into(),
-    };
+    let over = too_many_frames();
     // Finish the closing handshake instead of resetting TCP with unread flood
     // data, which can erase the close reason on Windows. No drained message
     // reaches the engine. Bound time, work and bytes even for an uncooperative

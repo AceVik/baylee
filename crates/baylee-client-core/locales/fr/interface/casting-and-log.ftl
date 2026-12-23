@@ -24,6 +24,7 @@ Attack = Attaquer
 Block = Bloquer
 TargetingFor = Cibles pour { $source }
 TargetingSecond = Deuxième clause de cible
+TargetingTotal = Choisissez une cible à la fois. Seules celles qui tiennent encore dans le total sont proposées ; n’en choisissez aucune pour terminer.
 TargetingExactly =
     Sélection : { $selected }/{ $min } • { $count } { $count ->
         [one] cible disponible
@@ -60,9 +61,7 @@ StackAlwaysPass = Toujours passer
 StackAsk = Toujours demander
 StackAlwaysYes = Toujours oui
 StackAlwaysNo = Toujours non
-StackResetRules = Réinitialiser l’automatisation
 StackNoPolicy = Cette entrée n’a pas de capacité de carte réutilisable.
-StackPolicyHint = Les cibles et les paiements nécessitent toujours votre décision.
 StackRuleName = { $card } · Capacité { $number }
 StackTitle = Pile
 StackSpell = Sort

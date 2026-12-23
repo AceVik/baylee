@@ -14,7 +14,7 @@ card!(
     color_identity = ColorSet::from_slice(&[Color::Black]),
     commander = CommanderRule::Legendary,
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "MACH-1, Swooping Scoundrel",
         mana_cost = mana!("{1}{B}"),
@@ -24,12 +24,9 @@ card!(
         power = Some(1),
         toughness = Some(3),
     ),],
-    abilities = &[
-        triggered!(Trigger::ETB, &[Effect::surveil(1)], once_per_turn = true),
-        triggered!(
-            Trigger::GainsLife(PlayerRel::You),
-            &[Effect::surveil(1)],
-            once_per_turn = true
-        ),
-    ],
+    abilities = &[triggered!(
+        Trigger::AnyOf(&[Trigger::ETB, Trigger::GainsLife(PlayerRel::You)]),
+        &[Effect::surveil(1)],
+        once_per_turn = true
+    ),],
 );

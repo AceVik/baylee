@@ -152,7 +152,7 @@ pub(super) fn spawn_sheet(
         }
         for (at, option) in options.iter().enumerate() {
             let Some(pour) = option.pour else { continue };
-            let pip = spawn_pour(commands, fonts, at, pour.color, picked == at);
+            let pip = spawn_pour(commands, fonts, at, &pour, picked == at);
             commands.entity(sheet).add_child(pip);
         }
         return sheet;
@@ -857,7 +857,7 @@ fn spawn_pour_strip(
     }
     for (at, option) in options.iter().enumerate().take(split.pips) {
         let Some(pour) = option.pour else { continue };
-        let pip = spawn_pour(commands, fonts, at, pour.color, duel.ability_pick == at);
+        let pip = spawn_pour(commands, fonts, at, &pour, duel.ability_pick == at);
         commands.entity(strip).add_child(pip);
     }
     strip
@@ -877,7 +877,7 @@ fn prefix_of(
     crate::abilities::bubble_prefix(duel.view.as_ref()?, object, options)
 }
 
-/// `X×`, set before the pips it multiplies.
+/// `X×`, set before the pips it multiplies, or the number before one pip.
 ///
 /// Ink and not brass: it is part of the question, at the weight the row's own
 /// words are set in, and the two registers that are not ink on this sheet are
@@ -909,7 +909,8 @@ fn spawn_prefix(commands: &mut Commands, fonts: &UiFonts, text: &str) -> Entity 
 /// is simply not drawn; on a sheet it has no digit at all
 /// ([`crate::abilities::Split`]). Either way a number printed beside a `{W}`
 /// would be a second thing to look at on a control whose entire content is one
-/// mark.
+/// mark. The one number drawn is how much a press makes where that is more
+/// than one: `2×` before the `{C}` of a land whose other pips make one mana.
 ///
 /// The button is the disc plus [`POUR_RING`] of paper on every side. The disc
 /// itself is `Pickable::IGNORE` (see [`crate::manaui::spawn_pip`]), so the
@@ -918,7 +919,7 @@ fn spawn_pour(
     commands: &mut Commands,
     fonts: &UiFonts,
     index: usize,
-    color: baylee_core::mana::ManaColor,
+    pour: &baylee_client_core::manaplan::Pour,
     picked: bool,
 ) -> Entity {
     let button = commands
@@ -959,10 +960,14 @@ fn spawn_pour(
             Feel::lifting(Color::NONE, pressed(Color::NONE), POUR_LIFT),
         ))
         .id();
+    if let Some(amount) = pour.amount.filter(|amount| *amount > 1) {
+        let count = spawn_prefix(commands, fonts, &format!("{amount}\u{d7}"));
+        commands.entity(button).add_child(count);
+    }
     let pip = crate::manaui::spawn_pip(
         commands,
         fonts,
-        baylee_client_core::manapip::of_mana(color),
+        baylee_client_core::manapip::of_mana(pour.color),
         POUR_MARK,
     );
     commands.entity(button).add_child(pip);

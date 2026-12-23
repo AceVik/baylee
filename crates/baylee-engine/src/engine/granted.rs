@@ -258,6 +258,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         )
     }
 
+    #[allow(clippy::too_many_lines)]
     pub(super) fn can_plan_activation_with_x(
         &self,
         player: PlayerId,
@@ -300,6 +301,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         {
             return false;
         }
+        if super::cost_deeds::spends_the_grantor(&cost.parts)
+            && !super::cost_deeds::grantor_is_worn(&self.state, source, cost.grantor)
+        {
+            return false;
+        }
         let reserved =
             cost.parts
                 .iter()
@@ -320,7 +326,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         {
             return false;
         }
-        let what = crate::casting::SpendFor::Ability(source);
+        let what = cost.spend(source);
         if !self.can_afford_parts(
             player,
             source,
@@ -553,7 +559,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if self.state.source_identity(payment.source.object) != Some(payment.source)
             || !self.can_pay_mana(
                 player,
-                crate::casting::SpendFor::Ability(payment.source.object),
+                payment.cost.spend(payment.source.object),
                 &payment.cost.mana,
             )
         {

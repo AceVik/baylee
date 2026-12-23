@@ -548,6 +548,16 @@ pub const VOYAGE: CounterKind = CounterKind::Custom(207);
 pub const WINCH: CounterKind = CounterKind::Custom(208);
 /// Wreck counters.
 pub const WRECK: CounterKind = CounterKind::Custom(209);
+/// Experience counters, which players get (CR 122.1).
+pub const EXPERIENCE: CounterKind = CounterKind::Custom(210);
+/// Duty counters.
+pub const DUTY: CounterKind = CounterKind::Custom(211);
+/// Ingenuity counters.
+pub const INGENUITY: CounterKind = CounterKind::Custom(212);
+/// Necrodermis counters.
+pub const NECRODERMIS: CounterKind = CounterKind::Custom(213);
+/// Contract counters, which players get (Miss Highwater).
+pub const CONTRACT: CounterKind = CounterKind::Custom(214);
 
 /// Every id this module assigns, with the word it stands for.
 ///
@@ -764,6 +774,11 @@ pub const ASSIGNED: &[(&str, CounterKind)] = &[
     ("voyage", VOYAGE),
     ("winch", WINCH),
     ("wreck", WRECK),
+    ("experience", EXPERIENCE),
+    ("duty", DUTY),
+    ("ingenuity", INGENUITY),
+    ("necrodermis", NECRODERMIS),
+    ("contract", CONTRACT),
 ];
 
 #[cfg(test)]

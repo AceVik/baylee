@@ -288,6 +288,9 @@ pub const LISTED: usize = 8;
 /// large, and a clipboard holding a film is not copied into the builder.
 const KEPT: usize = baylee_deckio::MAX_DOCUMENT_BYTES + 1;
 
+/// The largest deck file that is read.
+pub const MAX_FILE: u64 = baylee_deckio::MAX_DOCUMENT_BYTES as u64;
+
 /// The format's name as a player would say it.
 #[must_use]
 pub fn format_label(format: FormatId, lang: Lang) -> &'static str {
@@ -380,14 +383,23 @@ impl DeckBuilder {
         self.review_resolve();
     }
 
-    /// Takes a file dropped on the import dialog ([`read_deck_file`]): its
+    /// Takes a file dropped on the import dialog ([`file_text`]): its
     /// text is read as a paste is. A file that is no text is said to be
     /// none, and never costs a list that was already read.
     pub fn import_file(&mut self, text: Option<&str>) {
-        if let Some(text) = text {
-            self.import_paste(text);
-            return;
+        match text {
+            Some(text) => self.import_paste(text),
+            None => self.refuse_file(Stage::NotText),
         }
+    }
+
+    /// Says that a file is larger than any deck ([`MAX_FILE`]). As with a file
+    /// that is no text, a list that was already read stays.
+    pub fn import_too_large(&mut self) {
+        self.refuse_file(Stage::Refused(ReadError::TooLarge { bytes: KEPT }));
+    }
+
+    fn refuse_file(&mut self, why: Stage) {
         let Some(Transfer::Import(importing)) = &mut self.transfer else {
             return;
         };
@@ -395,7 +407,7 @@ impl DeckBuilder {
             return;
         }
         *importing = Importing {
-            stage: Stage::NotText,
+            stage: why,
             ..Importing::default()
         };
         self.import_blur();
@@ -1122,27 +1134,12 @@ pub fn data_url(media_type: &str, text: &str) -> String {
     out
 }
 
-/// Reads a file dropped on the window as the text an import is pasted: at
-/// most one byte past the document limit, so a file that is too large is
-/// refused as too large and a film is never read into memory.
-///
-/// `None` for a file that is no text (it holds a zero byte: a picture, an
-/// archive, a spreadsheet). Whatever else it is, it is read: a list need not
-/// end in `.txt`, and a name in an older encoding only fails to be known.
-///
-/// # Errors
-/// The file system's, when the file cannot be opened or read.
-pub fn read_deck_file(path: &std::path::Path) -> std::io::Result<Option<String>> {
-    use std::io::Read as _;
-    let mut bytes = Vec::new();
-    std::fs::File::open(path)?
-        .take(KEPT as u64)
-        .read_to_end(&mut bytes)?;
-    Ok(file_text(&bytes))
-}
-
-/// A file's bytes as text, unless they are no text.
-fn file_text(bytes: &[u8]) -> Option<String> {
+/// A deck file's bytes as text, unless they are no text (they hold a zero
+/// byte: a picture, an archive, a spreadsheet). Whatever else it is, it is
+/// read: a list need not end in `.txt`, and a name in an older encoding only
+/// fails to be known.
+#[must_use]
+pub fn file_text(bytes: &[u8]) -> Option<String> {
     if bytes.contains(&0) {
         return None;
     }
@@ -1152,7 +1149,8 @@ fn file_text(bytes: &[u8]) -> Option<String> {
 }
 
 /// Writes an export into `dir` under `name`, never over a file that is
-/// already there: `Deck.txt`, then `Deck (2).txt`, and so on.
+/// already there: `Deck.txt`, then `Deck (2).txt`, and so on. One that could
+/// not be written whole is not left behind.
 ///
 /// # Errors
 /// The file system's, when the folder cannot be made or the file written.
@@ -1161,7 +1159,37 @@ pub fn save_to(
     name: &str,
     text: &str,
 ) -> std::io::Result<std::path::PathBuf> {
-    use std::io::Write as _;
+    save_new(dir, name, &mut std::fs::OpenOptions::new(), |file| {
+        fill(file, text)
+    })
+}
+
+/// [`save_to`] for what is the player's alone: nobody else who uses this
+/// computer can open the file, from the moment it is there.
+///
+/// # Errors
+/// As [`save_to`].
+pub fn save_private(
+    dir: &std::path::Path,
+    name: &str,
+    text: &str,
+) -> std::io::Result<std::path::PathBuf> {
+    let mut options = std::fs::OpenOptions::new();
+    // On Windows the player's own folder is closed to the others already.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        options.mode(0o600);
+    }
+    save_new(dir, name, &mut options, |file| fill(file, text))
+}
+
+pub(super) fn save_new(
+    dir: &std::path::Path,
+    name: &str,
+    options: &mut std::fs::OpenOptions,
+    write: impl FnOnce(std::fs::File) -> std::io::Result<()>,
+) -> std::io::Result<std::path::PathBuf> {
     std::fs::create_dir_all(dir)?;
     let path = std::path::Path::new(name);
     let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("deck");
@@ -1174,14 +1202,16 @@ pub fn save_to(
         };
         // `create_new` asks the file system, which is the one place the
         // question "is it there" and the act "make it" cannot be raced.
-        match std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&candidate)
-        {
-            Ok(mut file) => {
-                file.write_all(text.as_bytes())?;
-                return Ok(candidate);
+        match options.write(true).create_new(true).open(&candidate) {
+            Ok(file) => {
+                return match write(file) {
+                    Ok(()) => Ok(candidate),
+                    Err(error) => {
+                        // This call made it, so it is nobody else's.
+                        let _ = std::fs::remove_file(&candidate);
+                        Err(error)
+                    }
+                };
             }
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
             Err(error) => return Err(error),
@@ -1191,4 +1221,10 @@ pub fn save_to(
         std::io::ErrorKind::AlreadyExists,
         "a thousand exports of this deck are already there",
     ))
+}
+
+/// Writes all of `text`, and closes the file before it is spoken of.
+fn fill(mut to: impl std::io::Write, text: &str) -> std::io::Result<()> {
+    to.write_all(text.as_bytes())?;
+    to.flush()
 }

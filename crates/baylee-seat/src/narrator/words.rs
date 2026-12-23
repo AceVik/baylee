@@ -9,10 +9,12 @@
 //! second path, named as such.
 
 use baylee_cards_dsl::KeywordSet;
+use baylee_client_core::interaction::{PileUse, Reselect};
+use baylee_core::ids::PlayerId;
 use baylee_core::mana::ManaColor;
 use baylee_core::types::{SupertypeSet, TypeSet};
-use baylee_engine::choice::{ChoicePrompt, Measure};
-use baylee_view::{CounterKind, Phase, Step};
+use baylee_engine::choice::{CardTotal, ChoicePrompt, Measure};
+use baylee_view::{CounterKind, PermanentMark, Phase, Step};
 
 /// A step or phase by its name in the rules (CR 500.1, 505.1, 506.1).
 #[must_use]
@@ -73,7 +75,9 @@ pub const fn step_id(phase: Phase, step: Step) -> &'static str {
 /// A positive list, so `every_keyword_a_card_prints_has_a_name` holds it
 /// to the pool: a keyword a card carries and this table lacks fails there
 /// rather than going silent on a board.
-pub const KEYWORDS: [(KeywordSet, &str); 96] = [
+pub const KEYWORDS: [(KeywordSet, &str); 98] = [
+    (KeywordSet::CONVOKE, "convoke"),
+    (KeywordSet::DEMONSTRATE, "demonstrate"),
     (KeywordSet::STORM, "storm"),
     (KeywordSet::READ_AHEAD, "read ahead"),
     (KeywordSet::FLYING, "flying"),
@@ -195,6 +199,18 @@ pub fn keywords(bits: u128) -> Vec<&'static str> {
     words
 }
 
+/// A mark a permanent carries, as the rules call it.
+#[must_use]
+pub const fn mark(mark: PermanentMark) -> &'static str {
+    match mark {
+        PermanentMark::Monstrous => "monstrous",
+        PermanentMark::Renowned => "renowned",
+        PermanentMark::Saddled => "saddled",
+        PermanentMark::Solved => "solved",
+        PermanentMark::Harnessed => "harnessed",
+    }
+}
+
 /// A counter by its English name, singular ("+1/+1", "lore").
 #[must_use]
 pub fn counter(kind: CounterKind) -> String {
@@ -227,7 +243,13 @@ pub fn counter(kind: CounterKind) -> String {
         CounterKind::Shield => "shield".into(),
         CounterKind::Defense => "defense".into(),
         CounterKind::Level => "level".into(),
-        CounterKind::Custom(_) => "other".into(),
+        CounterKind::Custom(id) => baylee_cards_dsl::counters::ASSIGNED
+            .iter()
+            .find(|(_, assigned)| {
+                matches!(assigned, baylee_cards_dsl::CounterKind::Custom(own) if u32::from(*own) == id)
+            })
+            .map_or("other", |(name, _)| name)
+            .into(),
     }
 }
 
@@ -304,6 +326,7 @@ pub fn library_choice_prompt(prompt: ChoicePrompt, whose: &str) -> String {
         ChoicePrompt::PutOnBottom => {
             format!("Choose the cards to put on the bottom of {whose} library")
         }
+        ChoicePrompt::PutIntoHand => format!("Choose the cards to put into {whose} hand"),
         other => choice_prompt(other),
     }
 }
@@ -341,6 +364,9 @@ pub fn choice_prompt(prompt: ChoicePrompt) -> String {
             paid,
             fixed_cost,
         } => cast_face_down_prompt(x, paid, fixed_cost),
+        ChoicePrompt::TappedForCounters {
+            kind: baylee_cards_dsl::CounterKind::Time,
+        } => "Time travel: choose the permanents and suspended cards that each get one more time counter; which of the others lose one is asked next".into(),
         ChoicePrompt::TappedForCounters { kind } => format!("Choose permanents tapped this way to receive one {} each (not targets)", baylee_client_core::interaction::counter_label(kind, baylee_client_core::Lang::En)),
         ChoicePrompt::Proliferate => "Choose permanents to give one additional counter of each kind already present".into(),
         ChoicePrompt::RevealDiscard => "Choose discards to reveal with Nephalia Academy; unselected cards use Library of Leng and stay hidden".into(),
@@ -498,6 +524,58 @@ pub const fn hand_choice_prompt(max: u8) -> &'static str {
         "Inspect the hand, then confirm with no cards selected"
     } else {
         "Inspect the hand, then choose the cards for its owner to discard"
+    }
+}
+
+/// The total power a choice of cards asks for.
+pub(super) fn power_asked_for(total: Option<&CardTotal>) -> Option<i32> {
+    total
+        .filter(|total| total.of == Measure::Power)
+        .and_then(|total| total.at_least)
+}
+
+/// A cost paid by tapping creatures with a total power (teamwork N).
+pub(super) fn tap_for_power(power: i32) -> String {
+    format!("Choose creatures to tap to pay the cost (total power {power} or more)")
+}
+
+/// The two questions about objects of "you may reselect which player or
+/// permanent that creature is attacking" (CR 508.7).
+#[must_use]
+pub const fn reselect_prompt(about: Reselect) -> &'static str {
+    match about {
+        Reselect::Creature => {
+            "Choose an attacking creature that should attack something else; choose none to leave \
+             the rest as they are"
+        }
+        Reselect::Attacked => {
+            "Choose the planeswalker or battle the creature attacks instead; choose none to have \
+             it attack the player"
+        }
+    }
+}
+
+/// What becomes of the pile chosen, and of the other one, `named` saying a
+/// player.
+#[must_use]
+pub fn pile_use(used: Option<PileUse>, named: impl Fn(PlayerId) -> String) -> String {
+    match used {
+        Some(PileUse::Hand { of: Some(player) }) => {
+            let player = named(player);
+            format!(
+                "it goes into the hand of {player}, and the other pile goes into that player's \
+                 graveyard."
+            )
+        }
+        Some(PileUse::Hand { of: None }) => {
+            "it goes into your hand, and the other pile goes into the graveyard.".into()
+        }
+        Some(PileUse::Destroyed) => "its permanents are destroyed.".into(),
+        Some(PileUse::Sacrificed) => "its permanents are sacrificed.".into(),
+        Some(PileUse::Exiled) => {
+            "it is exiled, and the other pile goes onto the battlefield.".into()
+        }
+        Some(PileUse::Other) | None => "the ability or spell says what becomes of it.".into(),
     }
 }
 

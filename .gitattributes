@@ -5,3 +5,8 @@
 # default) failed them for the checkout and not for the code. Git decides
 # what is text; binaries are left alone.
 * text=auto eol=lf
+
+# The order of the interface's words: two branches that each add words keep
+# both. What this gets wrong, a word one side removed or one listed twice,
+# stops the build of baylee-client-core, which names it.
+crates/baylee-client-core/locales/*.order merge=union

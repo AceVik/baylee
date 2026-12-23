@@ -60,6 +60,16 @@ impl TabTables {
     pub fn table(&self, name: &str) -> Option<&'static TabOrder> {
         self.0.iter().copied().find(|t| t.name == name)
     }
+
+    /// Walks `order` from now on under its table's name: a screen whose
+    /// parts change places with the window reads in more than one order.
+    pub fn walk(&mut self, order: &'static TabOrder) {
+        for known in &mut self.0 {
+            if known.name == order.name {
+                *known = order;
+            }
+        }
+    }
 }
 
 /// Adds `tables` to the ones the walker knows. A table already known is
@@ -120,14 +130,16 @@ pub struct FocusReport {
     pub field: bool,
 }
 
-pub(super) fn install(app: &mut App) {
+/// The walker alone, for a screen's own tests; the client installs the kit
+/// ([`super::ShellKitPlugin`]).
+pub fn install(app: &mut App) {
     // The shell's own tables; the screens add theirs.
     register(
         app,
         &[
             &super::overlay::OVERLAY_ORDER,
             &crate::hud::tower::keys::ORDER,
-            #[cfg(any(test, all(feature = "dev-control", not(target_arch = "wasm32"))))]
+            #[cfg(any(test, feature = "dev-control"))]
             &super::gallery::GALLERY_ORDER,
         ],
     );

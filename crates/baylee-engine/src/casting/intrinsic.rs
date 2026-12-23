@@ -67,7 +67,12 @@ pub fn intrinsic_mana_offer(
     {
         return Vec::new();
     }
-    colors.to_vec()
+    // Which mana comes of it is the question where something is produced
+    // instead; the type tapped for is on no record.
+    crate::mana_rules::for_one(state, source, &colors)
+        .into_iter()
+        .map(|(color, _)| color)
+        .collect()
 }
 
 /// The colours `player` may tap `source` for through the CR 305.6 shortcut
@@ -149,7 +154,8 @@ pub fn can_activate_mana(state: &GameState, player: PlayerId, source: ObjectId) 
         // nothing; it is here for the land that is also a creature (Dryad
         // Arbor, an animated manland), whose intrinsic {T} is an activated
         // ability of a creature like any other (CR 302.6).
-        && !crate::combat::summoning_sick(state, obj)
+        && !crate::static_rules::too_new_to_tap(state, obj)
+        && !crate::static_rules::cant_activate(state, player, obj, None, true)
         && !intrinsic_mana_colors(state, source).is_empty()
         && i32::try_from(crate::mana_rules::life_price(state, source)).is_ok_and(|life| state.can_pay_life(player, life))
         && {
@@ -175,8 +181,8 @@ pub fn activate_mana(
     if !can_activate_mana(state, player, source) {
         return Err(CastFailure::Legality(CastError::BadTiming));
     }
-    let colors = intrinsic_mana_colors(state, source);
-    let [color] = colors.as_slice() else {
+    let colors = crate::mana_rules::for_one(state, source, &intrinsic_mana_colors(state, source));
+    let [(color, _)] = colors.as_slice() else {
         // Several basic types is a question, and this function cannot ask
         // one: `actions.rs` publishes `Pending::ChooseColor` to select an
         // ability before paying, then uses `add_intrinsic_mana`. Reaching
@@ -190,7 +196,8 @@ pub fn activate_mana(
     Ok(())
 }
 
-/// Taps a land for one mana of `color` and pays it into the pool — the half
+/// Taps a land for its mana of `color`, the type that comes of it
+/// ([`intrinsic_mana_offer`]), and pays it into the pool — the half
 /// of [`activate_mana`] that happens once the colour is settled.
 ///
 /// Its own function because the colour arrives two ways: straight out of the
@@ -208,13 +215,12 @@ pub fn add_intrinsic_mana(
     source: ObjectId,
     color: ManaColor,
 ) {
-    let color = state.object(source).map_or(color, |object| {
-        crate::mana_rules::replace(state, object, color)
-    });
+    let (color, amount) = crate::mana_rules::of_intrinsic(state, source, color);
     if state.players[player.get() as usize]
         .mana_pool
         .available(color)
-        == u32::MAX
+        .checked_add(u32::from(amount))
+        .is_none()
     {
         state.numeric_failure = Some("mana production exceeds u32 per color");
         return;
@@ -246,7 +252,7 @@ pub fn add_intrinsic_mana(
         player,
         None,
     );
-    if !crate::mana_provenance::deposit(state, player, color, 1, snow, provenance) {
+    if !crate::mana_provenance::deposit(state, player, color, amount, snow, provenance) {
         return;
     }
     if let Some(before) = obligation_before {
@@ -255,7 +261,7 @@ pub fn add_intrinsic_mana(
     state.journal.record(GameEvent::ManaProduced {
         player,
         color,
-        amount: 1,
+        amount,
         source: Some(source),
     });
 }

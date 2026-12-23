@@ -397,6 +397,16 @@ fn a_cost_is_not_split_inside_its_own_brackets() {
         body.abilities,
         ["activated!(cost!(\"{2}\", TapSelf, SacrificeSelf), &[Effect::gain_life(3)])"]
     );
+    // Ovinomancer's script names the return first; the source is tapped while
+    // it is still there.
+    let returned = read(
+        "Name:X\nManaCost:no cost\nTypes:Artifact\n\
+         A:AB$ GainLife | Cost$ Return<1/CARDNAME> T | LifeAmount$ 3\n",
+    );
+    assert_eq!(
+        returned.abilities,
+        ["activated!(cost!(TapSelf, ReturnSelfToHand), &[Effect::gain_life(3)])"]
+    );
 
     let quirion = read(
         "Name:Quirion Ranger\nManaCost:G\nTypes:Creature Elf Ranger\nPT:1/1\n\
@@ -800,7 +810,7 @@ fn a_static_ability_refuses_what_it_cannot_say() {
     assert!(refused(
         "Name:X\nTypes:Creature\n\
          S:Mode$ Continuous | Affected$ Creature.YouCtrl | AddPower$ 1 | \
-         IsPresent$ Island.YouCtrl | PresentCompare$ EQ2\n"
+         IsPresent$ Island.YouCtrl | PresentCompare$ NE2\n"
     ));
     // A mode that is not Continuous is not this rule.
     assert!(refused(
@@ -1184,7 +1194,7 @@ fn flashback_reads_its_complete_supported_cost() {
     for script in [
         "Name:X\nTypes:Instant\nK:Flashback:",
         "Name:X\nTypes:Instant\nK:Flashback:T",
-        "Name:X\nTypes:Instant\nK:Flashback:Discard<1/Card>",
+        "Name:X\nTypes:Instant\nK:Flashback:Reveal<1/Card>",
         "Name:X\nTypes:Instant\nK:Flashback:Return<1/CARDNAME>",
         "Name:X\nTypes:Instant\nK:Flashback:1 R:Unexpected",
     ] {
@@ -1312,6 +1322,36 @@ fn morph_refuses_non_mana_x_extra_and_megamorph_with_honest_reasons() {
     ));
 }
 
+/// Scripts name the battlefield in this filter or leave it out, and both say
+/// the same: what is turned face up is a permanent.
+#[test]
+fn a_card_turned_face_up_is_on_the_battlefield_whether_the_script_says_so_or_not() {
+    for (without, with) in [
+        ("Permanent", "Permanent.inZoneBattlefield"),
+        ("Permanent.YouCtrl", "Permanent.YouCtrl+inZoneBattlefield"),
+        (
+            "Permanent.Creature+YouCtrl",
+            "Permanent.Creature+inZoneBattlefield+YouCtrl",
+        ),
+        ("Creature.YouCtrl", "Creature.inZoneBattlefield+YouCtrl"),
+        (
+            "Card.Self,Creature.Other+YouCtrl",
+            "Card.Self,Creature.Other+YouCtrl+inZoneBattlefield",
+        ),
+    ] {
+        let reads = |valid: &str| {
+            let body = read(&format!(
+                "Name:X\nTypes:Creature\nPT:2/2\n\
+                 T:Mode$ TurnFaceUp | ValidCard$ {valid} | TriggerZones$ Battlefield | Execute$ TrigDraw\n\
+                 SVar:TrigDraw:DB$ Draw | Defined$ You | NumCards$ 1"
+            ));
+            (body.statics, body.abilities)
+        };
+        assert!(reads(without).1[0].contains("Trigger::TurnedFaceUpMatching("));
+        assert_eq!(reads(with), reads(without), "{with}");
+    }
+}
+
 /// `T:Mode$ TurnFaceUp` on `Card.Self` emits `Trigger::TurnedFaceUp`, while
 /// triggers watching other permanents, non-battlefield zones, unclaimed keys or
 /// `R:Event$ TurnFaceUp` replacement effects stay refused.
@@ -1421,13 +1461,14 @@ fn turn_face_up_trigger_reads_self_and_refuses_other_subjects_and_zones() {
         ),
         Some("unclaimed parameter `TurnFaceUp.FirstTime`".to_string())
     );
-    assert_eq!(
-        reason(
+    assert!(
+        read(
             "Name:X\nTypes:Creature\nPT:2/2\nK:Morph:2 G\n\
              R:Event$ TurnFaceUp | ValidCard$ Card.Self | ActiveZones$ Battlefield | ReplaceWith$ Add\n\
              SVar:Add:DB$ PutCounter | Defined$ Self | CounterNum$ 1 | CounterType$ P1P1"
-        ),
-        Some("replacement `R: Event$ TurnFaceUp`".to_string())
+        )
+        .abilities[0]
+            .contains("ReplacementRule::TurnedFaceUpWithCounters")
     );
 }
 
@@ -4151,7 +4192,6 @@ fn wave14a_modular_soulbond_renown_and_refusals() {
     );
 
     for bad in [
-        "Name:ModSun\nManaCost:3\nTypes:Artifact Creature\nPT:0/0\nK:Modular:Sunburst",
         "Name:ModBare\nManaCost:1\nTypes:Artifact Creature\nPT:0/0\nK:Modular",
         "Name:ModSpell\nManaCost:1\nTypes:Instant\nK:Modular:1\nA:SP$ Draw | NumCards$ 1",
         "Name:RenZero\nManaCost:W\nTypes:Creature\nPT:1/1\nK:Renown:0",
@@ -4232,8 +4272,6 @@ fn wave14a_forage_damage_you_and_x_object_costs() {
         "Name:NoXSVar\nManaCost:1 B\nTypes:Sorcery\nA:SP$ Draw | Cost$ 1 B Discard<X/Card> | NumCards$ 1",
         "Name:OracleXIs\nManaCost:1 B\nTypes:Artifact\nOracle:Discard X cards, where X is twice something.\n\
          A:AB$ Draw | Cost$ Discard<X/Card> | NumCards$ X\nSVar:X:Count$xPaid",
-        "Name:FbDiscardX\nManaCost:1 R\nTypes:Sorcery\nK:Flashback:1 R Discard<X/Card>\n\
-         A:SP$ Draw | NumCards$ X\nSVar:X:Count$xPaid",
         "Name:EscExileX\nManaCost:1 B\nTypes:Creature\nPT:2/2\nK:Escape:2 B ExileFromGrave<X/Card>\nSVar:X:Count$xPaid",
         "Name:TrigDiscX\nManaCost:1 B\nTypes:Creature\nPT:2/2\n\
          T:Mode$ Attacks | ValidCard$ Card.Self | OptionalDecider$ You | Execute$ Ex\n\
@@ -4945,7 +4983,7 @@ fn wave18a_planeswalker_loyalty_cost_refusals() {
     for (script, expected) in [
         (
             "Name:BadX\nTypes:Legendary Planeswalker\nLoyalty:3\n\
-             A:AB$ Draw | Cost$ SubCounter<X/LOYALTY> | Planeswalker$ True | NumCards$ X\n\
+             A:AB$ Draw | Cost$ AddCounter<X/LOYALTY> | Planeswalker$ True | NumCards$ X\n\
              SVar:X:Count$xPaid",
             "a variable-X loyalty cost",
         ),
@@ -5038,7 +5076,8 @@ fn wave18a_planeswalker_loyalty_modifier_refusals() {
         ),
         (
             "Name:BadCond\nTypes:Legendary Planeswalker\nLoyalty:3\n\
-             A:AB$ Draw | Cost$ AddCounter<1/LOYALTY> | Planeswalker$ True | Condition$ Threshold | NumCards$ 1",
+             A:AB$ Draw | Cost$ AddCounter<1/LOYALTY> | Planeswalker$ True | CheckSVar$ X | SVarCompare$ GE3 | NumCards$ 1\n\
+             SVar:X:Count$LifeYouLostThisTurn",
             "an activation condition on a loyalty ability",
         ),
         (
@@ -5614,7 +5653,7 @@ fn wave20a_mana_spend_riders_and_triggers_when_spent() {
         "Name:X\nTypes:Land\nA:AB$ Mana | Cost$ T | Produced$ G | AddsKeywords$ Riot | AddsKeywordsValid$ Spell.Creature",
         "Name:X\nTypes:Land\nA:AB$ Mana | Cost$ T | Produced$ G | RestrictValid$ Spell.Creature | AddsKeywords$ Haste | AddsKeywordsValid$ Spell.Creature",
         "Name:X\nTypes:Land\nA:AB$ Mana | Cost$ T | Produced$ Any | AddsCounters$ Card.Creature_M1M1_1",
-        "Name:X\nTypes:Land\nA:AB$ Mana | Cost$ T | Produced$ G | TriggersWhenSpent$ T\nSVar:T:Mode$ SpellCast | ValidCard$ Creature | Execute$ G\nSVar:G:DB$ GainLife | LifeAmount$ 2",
+        "Name:X\nTypes:Land\nA:AB$ Mana | Cost$ T | Produced$ G | TriggersWhenSpent$ T\nSVar:T:Mode$ SpellCast | ValidCard$ Creature | Execute$ G\nSVar:G:DB$ Mill | NumCards$ 2",
         "Name:X\nTypes:Land\nA:AB$ Mana | Cost$ T | Produced$ U | TriggersWhenSpent$ T\nSVar:T:Mode$ SpellAbilityCast | ValidSA$ Spell,Activated | Execute$ C\nSVar:C:DB$ CopySpellAbility | Defined$ TriggeredSpellAbility | MayChooseTarget$ True",
     ] {
         assert!(refused(bad), "must refuse: {bad}");

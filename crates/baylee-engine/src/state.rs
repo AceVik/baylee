@@ -18,8 +18,12 @@ use baylee_core::mana::{ManaPool, ManaSymbol};
 use baylee_core::preset::{FormatId, GamePreset, PresetError};
 use rustc_hash::FxHashMap;
 
+mod conjured;
+mod deeds;
+mod deeds_instead;
 mod delayed;
 mod discard;
+mod draw_instead;
 mod draw_offer;
 mod entry_history;
 pub use draw_offer::{DrawReplacement, FrontDraw};
@@ -29,15 +33,19 @@ mod draw_wish;
 mod fork;
 mod hash;
 mod hidden_exile;
+mod lane_mixed2;
+mod later_sacrifice;
 mod life_gain;
 mod lifetimes;
 pub use life_gain::PendingLifeGain;
 mod adventure;
 mod extensions;
+pub(crate) mod game_facts;
 mod giant;
 mod merged;
 mod moves;
 mod objects;
+mod once_each_turn;
 pub(crate) mod per_turn;
 mod player_counters;
 mod players;
@@ -47,7 +55,10 @@ mod setup;
 mod supplies;
 #[cfg(test)]
 mod tests;
+mod turned_face_up;
+pub(crate) mod unspent_mana;
 mod upkeep_history;
+mod who_says;
 
 pub(crate) use hash::{
     SnapshotMemo, characteristics_fingerprint, mana_cost_fingerprint, provenance_digest,
@@ -67,8 +78,9 @@ pub use per_turn::{
 use reads::printed_pt_cda;
 pub(crate) use reads::{
     filter_reaches_other_zones, filter_reads_board_state, filter_reads_reference,
-    modifier_reads_combat,
+    modifier_reads_combat, trigger_reads_chosen_name,
 };
+pub use unspent_mana::ManaTurns;
 
 /// Registry seam: the engine resolves card definitions through this trait
 /// and never depends on the compiled registry directly — a future runtime
@@ -178,6 +190,9 @@ pub struct Player {
     pub life: i32,
     /// Starting life total from the preset (CR 103.4), constant during the game.
     pub starting_life: i32,
+    /// Cards in the starting deck, commanders included (CR 103.2a, 702.139b),
+    /// constant during the game.
+    pub starting_deck: u32,
     /// Poison counters, likewise shared in Two-Headed Giant.
     pub poison: u16,
     /// Energy counters.
@@ -186,6 +201,11 @@ pub struct Player {
     pub speed: u8,
     /// Radiation counters (CR 729).
     pub rad: u16,
+    /// Experience counters.
+    pub experience: u16,
+    /// Counters without a rule of their own, by the id a card gave their kind
+    /// (`baylee_cards_dsl::counters`); only kinds the player has.
+    pub named_counters: std::collections::BTreeMap<u16, u16>,
     /// Persistent designation earned through storied (CR 702.195).
     pub enduring_story: bool,
     /// The city's blessing, earned through ascend and kept for the rest of
@@ -542,6 +562,15 @@ pub(crate) struct MiracleReveal {
     pub revealed: bool,
 }
 
+/// What an effect ends before its time (CR 725).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub(crate) enum Ending {
+    /// "End the turn" (CR 725.1).
+    Turn,
+    /// "End the combat phase" (CR 725.2).
+    CombatPhase,
+}
+
 /// The whole game world: cloneable for AI, hashable for determinism.
 #[derive(Clone, Debug)]
 pub struct GameState {
@@ -647,6 +676,8 @@ pub struct GameState {
     /// most recently created at the front. The front player takes the next
     /// turn instead of the normal successor.
     pub extra_turns: std::collections::VecDeque<PlayerId>,
+    /// What a few cards ask of the whole game, kept while one of them is in it.
+    pub game_facts: game_facts::GameFacts,
     /// Players controlling other players during their next actual turn
     /// (CR 724.1), waiting for that turn or in it.
     pub turn_controls: Vec<crate::state::PlayerTurnControl>,
@@ -860,6 +891,9 @@ pub struct GameState {
     /// never survives a priority grant, so hashing it would make a game state
     /// depend on when it was asked.
     pub ceased: Vec<GameObject>,
+    /// The rules about triggering as they stood after each instruction since
+    /// the last scan for triggers.
+    pub(crate) trigger_rules: crate::trigger::rules_then::TriggerRules,
     /// Reflexive triggered abilities (CR 603.12) created by the resolution
     /// in progress, waiting for the next time a player would receive
     /// priority (CR 603.3).
@@ -905,6 +939,11 @@ pub struct GameState {
     /// Transient player currently exiling cards during a resolution, cost payment,
     /// or special action (`Filter::ExiledByYou`); always `None` at rest.
     pub(crate) active_exiler: Option<PlayerId>,
+    /// Journal entries of cards that came back during this resolution because
+    /// what had exiled them left the battlefield. Another effect moved them
+    /// (CR 610.3), so they are not among the cards moved "this way". Written
+    /// from rules revision 6 on, and empty once the resolution ends.
+    pub(crate) linked_returns: Vec<u64>,
     /// Cards a resolving discover (CR 701.57a) exiled and stopped at:
     /// `(the discovering player, the card, its version in exile)`.
     ///
@@ -916,6 +955,10 @@ pub struct GameState {
     /// question with an entry here: `snapshot_hash` reads it, and
     /// `loop_signature`, taken only at priority grants, has nothing to read.
     pub discovered: Vec<(PlayerId, ObjectId, u32)>,
+    /// The turn or the combat phase is being ended (CR 725), from the
+    /// instruction that says so until the next step has begun. State-based
+    /// actions on the way can ask a player, so `snapshot_hash` reads it.
+    pub(crate) ending: Option<Ending>,
     /// Announced damage shares for live spells and abilities. Exact targets
     /// prevent a later incarnation receiving the old object's damage.
     /// `SourceMemory` retains these decisions while a departed spell can be copied.
@@ -969,6 +1012,9 @@ pub struct GameState {
     /// recently completed turn (`Condition::PlayerAttackedYouLastTurn`), gated
     /// by `PerTurnTracked`.
     pub last_turn_attacked_players: per_turn::PerTurnTracked<per_turn::LastTurnAttackedRecord>,
+    /// The first spell each player cast this game, kept only while a card asks
+    /// for it (`Condition::FirstSpellOfGame`).
+    pub first_spells: per_turn::PerTurnTracked<(PlayerId, baylee_core::ids::DamageSourceRef)>,
     /// The player who took the first turn (Surgical Metamorph & co.).
     pub starting_player: PlayerId,
     /// How often an ability of an object has been used this turn, cleared as
@@ -977,7 +1023,8 @@ pub struct GameState {
     /// Five clauses share it because each is one ability's count of one
     /// thing it does in a turn: "this ability triggers only once each turn"
     /// (Jin-Gitaxias), "activate only once each turn" (Wall of Roots), "do
-    /// this only once each turn" (The Reaper, King No More: set by the yes),
+    /// this only once each turn" (The Reaper, King No More: one bit for each
+    /// player who said yes, CR 603.2h, `once_each_turn_taken`),
     /// "if this is the first time this ability has resolved this turn"
     /// (Omnath, Locus of Creation: its resolutions) and "if this ability has
     /// been activated four or more times this turn" (Dragon Whelp: its
@@ -1016,12 +1063,20 @@ pub struct GameState {
     pub numeric_failure: Option<&'static str>,
     #[cfg(not(feature = "test-support"))]
     pub(crate) numeric_failure: Option<&'static str>,
+    /// What was answered to "you may create that many … instead" for the
+    /// instruction that creates the tokens.
+    pub(crate) token_offer: Option<Box<crate::resolve::token_offer::TokenOffer>>,
     /// Exact mana obligations of nested controlled card plays.
     pub(crate) constrained_payments: Vec<crate::constrained_payment::ConstrainedPayment>,
     /// Frozen copiable characteristics of temporary copy effects.
     pub copy_snapshots: Vec<(baylee_core::ids::EffectId, Arc<Characteristics>)>,
     /// Sparse original rules and casting decisions restored when temporary copies expire.
     pub(crate) temporary_copy_origins: Vec<(baylee_core::ids::DamageSourceRef, Box<GameObject>)>,
+    /// The parts of turns players have still to skip
+    /// (`baylee_cards_dsl::Effect::SkipNext`), one entry for each time.
+    pub(crate) pending_skips: Vec<(PlayerId, baylee_cards_dsl::SkippedPart)>,
+    /// The permanents that are copies until some player's next turn.
+    pub(crate) lasting_copies: Vec<crate::copiable_abilities::temporary::LastingCopies>,
     /// Copied base characteristics displaced while a permanent that was already
     /// copying another object (so `original_base` holds its printed card) is
     /// turned face down (`CR 708.2`, `CR 707.2`).
@@ -1052,6 +1107,8 @@ pub struct GameState {
     pub(crate) source_memory: crate::sources::SourceMemory,
     /// The effect generation the characteristic caches were computed at.
     pub characteristics_generation: u64,
+    /// The unspent mana that generation counted, where something counts it.
+    pub(crate) projected_mana: u64,
     /// Scratch list reused by [`GameState::refresh_characteristics`].
     ///
     /// A refresh runs after every effect-set change, so allocating its
@@ -1159,6 +1216,7 @@ impl GameState {
             discard_answers,
             discards_on_top,
             extra_turns,
+            game_facts,
             turn_controls,
             resume_after,
             skip_followups,
@@ -1179,13 +1237,16 @@ impl GameState {
             ltb_characteristics,
             ltb_combat,
             ceased,
+            trigger_rules,
             reflexive,
             resolution_chosen_color: _,
             resolution_chosen_number: _,
             resolution_remembered: _,
             resolution_remembered_players: _,
             active_exiler: _,
+            linked_returns,
             discovered,
+            ending,
             divided,
             synthetic_copies,
             commanders,
@@ -1196,6 +1257,7 @@ impl GameState {
             day_night,
             previous_turn,
             last_turn_attacked_players,
+            first_spells,
             starting_player,
             ability_fires,
             modal_modes_used,
@@ -1209,8 +1271,11 @@ impl GameState {
             effect_text_overrides,
             copy_snapshots,
             temporary_copy_origins,
+            pending_skips,
+            lasting_copies,
             face_down_copied_bases,
             numeric_failure,
+            token_offer,
             constrained_payments,
             replacement_rules,
             shields,
@@ -1221,6 +1286,7 @@ impl GameState {
             damage_sources,
             source_memory,
             characteristics_generation,
+            projected_mana: _,
             projection_ids,
             projected_cross_zone,
             token_cleanup,
@@ -1290,6 +1356,7 @@ impl GameState {
             ("state.discard_answers", format!("{discard_answers:?}")),
             ("state.discards_on_top", format!("{discards_on_top:?}")),
             ("state.extra_turns", format!("{extra_turns:?}")),
+            ("state.game_facts", format!("{game_facts:?}")),
             ("state.turn_controls", format!("{turn_controls:?}")),
             ("state.resume_after", format!("{resume_after:?}")),
             ("state.skip_followups", format!("{skip_followups:?}")),
@@ -1328,8 +1395,11 @@ impl GameState {
             ),
             ("state.ltb_combat", format!("{ltb_combat:?}")),
             ("state.ceased", format!("{ceased:?}")),
+            ("state.trigger_rules", format!("{trigger_rules:?}")),
             ("state.reflexive", format!("{reflexive:?}")),
+            ("state.linked_returns", format!("{linked_returns:?}")),
             ("state.discovered", format!("{discovered:?}")),
+            ("state.ending", format!("{ending:?}")),
             ("state.divided", format!("{divided:?}")),
             ("state.synthetic_copies", format!("{synthetic_copies:?}")),
             ("state.commanders", format!("{commanders:?}")),
@@ -1343,6 +1413,7 @@ impl GameState {
                 "state.last_turn_attacked_players",
                 format!("{last_turn_attacked_players:?}"),
             ),
+            ("state.first_spells", format!("{first_spells:?}")),
             ("state.starting_player", format!("{starting_player:?}")),
             ("state.ability_fires", format!("{fires:?}")),
             ("state.modal_modes_used", format!("{modal_modes_used:?}")),
@@ -1361,6 +1432,7 @@ impl GameState {
                 format!("{effect_text_overrides:?}"),
             ),
             ("state.numeric_failure", format!("{numeric_failure:?}")),
+            ("state.token_offer", format!("{token_offer:?}")),
             (
                 "state.constrained_payments",
                 format!("{constrained_payments:?}"),
@@ -1370,6 +1442,8 @@ impl GameState {
                 "state.temporary_copy_origins",
                 format!("{temporary_copy_origins:?}"),
             ),
+            ("state.pending_skips", format!("{pending_skips:?}")),
+            ("state.lasting_copies", format!("{lasting_copies:?}")),
             (
                 "state.face_down_copied_bases",
                 format!("{face_down_copied_bases:?}"),
@@ -1421,13 +1495,13 @@ impl GameState {
 /// cannot finish ([`GameState::checkpoint`]).
 pub(crate) struct Checkpoint {
     state: Box<GameState>,
-    journal: usize,
+    journal: crate::event::JournalMark,
 }
 
 impl Checkpoint {
     /// How long the journal was when the game was kept.
     pub(crate) const fn journal_len(&self) -> usize {
-        self.journal
+        self.journal.entries
     }
 }
 
@@ -1468,7 +1542,7 @@ impl GameState {
         self.journal = journal;
         Checkpoint {
             state,
-            journal: self.journal.len(),
+            journal: self.journal.mark(),
         }
     }
 
@@ -1480,14 +1554,14 @@ impl GameState {
     /// game is copied out of it.
     pub(crate) fn roll_back_to(&mut self, to: &Checkpoint) {
         let mut journal = std::mem::take(&mut self.journal);
-        journal.cancel_from(to.journal);
+        journal.return_to(to.journal);
         *self = (*to.state).clone();
         self.journal = journal;
     }
 
     pub(crate) fn roll_back(&mut self, to: Checkpoint) {
         let mut journal = std::mem::take(&mut self.journal);
-        journal.cancel_from(to.journal);
+        journal.return_to(to.journal);
         *self = *to.state;
         self.journal = journal;
     }
@@ -1527,6 +1601,64 @@ impl GameState {
     /// Applies a life change after any positive-gain replacement is settled.
     /// Also rechecks prohibitions when a queued gain reaches the front.
     pub(crate) fn change_life_now(&mut self, player: PlayerId, by: i32, cause: Cause) {
+        let by = if by < 0 {
+            -self.life_lost_instead(player, by.saturating_neg())
+        } else {
+            by
+        };
+        let lost = self.change_life_by_exactly(player, by, cause);
+        self.record_life_lost_to(player, lost, cause);
+    }
+
+    /// [`Self::change_life`] for what a spell or ability `whose` controls makes
+    /// a player gain or lose where an answer to its question is carried out,
+    /// outside of `resolve::run`.
+    pub(crate) fn change_life_for(
+        &mut self,
+        whose: PlayerId,
+        player: PlayerId,
+        by: i32,
+        cause: Cause,
+    ) {
+        let before = self.active_exiler.replace(whose);
+        self.change_life(player, by, cause);
+        self.active_exiler = before;
+    }
+
+    /// Tells the journal whose spell or ability made `player` lose `lost` life:
+    /// the one that is resolving, or else the one its controller pays for
+    /// (CR 119.4). Written only while a [`Trigger::LosesExactLifeTo`] watches,
+    /// as `record_attachment` does.
+    ///
+    /// [`Trigger::LosesExactLifeTo`]: baylee_cards_dsl::Trigger::LosesExactLifeTo
+    fn record_life_lost_to(&mut self, player: PlayerId, lost: u32, cause: Cause) {
+        let whose = match (self.active_exiler, cause) {
+            (Some(controller), _) => controller,
+            (None, Cause::Cost) => player,
+            (None, _) => return,
+        };
+        if lost > 0
+            && self.has_trigger_observer(|trigger| {
+                matches!(trigger, baylee_cards_dsl::Trigger::LosesExactLifeTo { .. })
+            })
+        {
+            self.journal.record(GameEvent::LifeLostTo {
+                player,
+                amount: lost,
+                whose,
+            });
+        }
+    }
+
+    /// [`Self::change_life_now`] once nothing is to happen instead any more:
+    /// how much was lost. Damage comes here too, since the damage causes that
+    /// loss (CR 120.3a), not the spell or ability that had a source deal it.
+    pub(crate) fn change_life_by_exactly(
+        &mut self,
+        player: PlayerId,
+        by: i32,
+        cause: Cause,
+    ) -> u32 {
         // A resolving instruction continues after its controller leaves
         // (CR 608.2m), but the departed seat's retained information must
         // remain what it was immediately before leaving (CR 800.4i).
@@ -1535,18 +1667,19 @@ impl GameState {
             || (by < 0 && self.cant_lose_life(player))
             || (by > 0 && self.cant_gain_life(player))
         {
-            return;
+            return 0;
         }
         let seat = player.get() as usize;
         let old = self.players[seat].life;
         let Some(new) = old.checked_add(by) else {
             self.numeric_failure = Some("life total exceeds i32");
-            return;
+            return 0;
         };
         // CR 810.9: one player's event and history, one shared total.
         for head in self.heads(player) {
             self.players[usize::from(head.get())].life = new;
         }
+        self.life_totals_changed();
         if new < old {
             self.per_turn.life_lost[seat] = true;
             let lost = u32::try_from(i64::from(old) - i64::from(new)).unwrap_or(u32::MAX);
@@ -1577,6 +1710,7 @@ impl GameState {
                 }
             }
         }
+        u32::try_from(i64::from(old) - i64::from(new)).unwrap_or(0)
     }
 
     /// Taps or untaps a permanent — **the** door, and the reason it is one.
@@ -1603,6 +1737,14 @@ impl GameState {
     /// needs in order to record an event only for a permanent that was
     /// tapped.
     pub fn set_tapped(&mut self, id: ObjectId, tapped: bool) -> bool {
+        // What can't happen is not replaced either: a stun counter stays.
+        if !tapped
+            && self.object(id).is_some_and(|o| {
+                o.zone == Zone::Battlefield && crate::effects::cant_become_untapped(self, o)
+            })
+        {
+            return false;
+        }
         if !tapped
             && self.object(id).is_some_and(|o| {
                 o.zone == Zone::Battlefield
@@ -1662,6 +1804,10 @@ impl GameState {
                         baylee_cards_dsl::Duration::WhileSourceTapped { .. }
                     )
             });
+        }
+        // Untapped and tapped again before the next pass is not "remains".
+        if !tapped && !self.lasting_copies.is_empty() {
+            crate::copiable_abilities::temporary::end_tied(self);
         }
         self.board_state_changed();
         true

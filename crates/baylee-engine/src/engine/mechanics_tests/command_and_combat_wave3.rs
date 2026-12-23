@@ -42,7 +42,7 @@ fn legendary_creature_face(
     }
 }
 
-fn commander_card(
+pub(super) fn commander_card(
     index: u32,
     face: FaceDef,
     keywords: KeywordSet,
@@ -58,21 +58,21 @@ fn commander_card(
         keywords,
         commander: CommanderRule::Legendary,
         partner: PartnerKind::None,
-        fuse: false,
         coverage: Coverage::Implemented,
         abilities,
+        ..CardDef::DEFAULT
     }))
 }
 
 #[derive(Default, Clone)]
-struct CommanderSeat {
-    commanders: Vec<u32>,
-    battlefield: Vec<u32>,
-    hand: Vec<u32>,
-    life: Option<i32>,
+pub(super) struct CommanderSeat {
+    pub commanders: Vec<u32>,
+    pub battlefield: Vec<u32>,
+    pub hand: Vec<u32>,
+    pub life: Option<i32>,
 }
 
-fn commander_bench<const N: usize>(
+pub(super) fn commander_bench<const N: usize>(
     seed: u64,
     cards: Vec<&'static CardDef>,
     seats: [CommanderSeat; N],
@@ -99,7 +99,7 @@ fn commander_bench<const N: usize>(
         seed,
         house_rules: HouseRules {
             starting_player: Some(0),
-            ..HouseRules::default()
+            ..crate::engine::testkit::house_rules()
         },
         modifiers: vec![],
         prints: vec![PrintInfo {

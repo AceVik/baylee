@@ -4,6 +4,10 @@ use crate::{Cost, CostPart, Effect, SearchDest};
 
 /// Whether a nonloyalty activated ability meets CR 605.1a.
 ///
+/// A cost that mills makes it no mana ability: the rules effective as of
+/// November 6, 2026 ask that "its cost and effect don't move any card to or
+/// from a library". Earlier texts of the rule do not say so.
+///
 /// Read its own cost and immediate effects, including conditional branches.
 /// Other abilities it grants or schedules are separate abilities. External
 /// replacements are deliberately not evaluated; a card's self-replacement
@@ -57,6 +61,7 @@ fn immediate_branches(effect: &Effect) -> (&'static [Effect], &'static [Effect])
         | Effect::CreateDelayedObserver { .. }
         | Effect::Reflexive { .. }
         | Effect::ReflexiveTrigger { .. }
+        | Effect::ReflexiveAbility { .. }
         | Effect::RegisterDelayedTrigger { .. }
         | Effect::ScheduleLinkedCounterCleanup { .. }
         | Effect::AtNextEndStep { .. }
@@ -126,17 +131,27 @@ fn cost_moves_library(part: &CostPart) -> bool {
         | CostPart::RemoveAnyCounterX { .. }
         | CostPart::Behold(_)
         | CostPart::CollectEvidence(_)
+        | CostPart::ExileForSymbols { .. }
+        | CostPart::Teamwork(_)
         | CostPart::RevealFromHand(_)
         | CostPart::RevealFromHandX(_)
         | CostPart::RevealSelfFromHand
         | CostPart::BeholdAndExile(_)
         | CostPart::Waterbend(_)
         | CostPart::WaterbendX
+        | CostPart::UntapOther(_)
         | CostPart::RevealChosenPlayer => false,
         CostPart::Either(a, b) => {
             a.parts.iter().any(cost_moves_library) || b.parts.iter().any(cost_moves_library)
         }
-        CostPart::ExileTopOfLibrary(_) => true,
+        CostPart::ExileTopOfLibrary(_) | CostPart::PutSelfOnLibraryBottom => true,
+        CostPart::MoveCard(moved) => {
+            matches!(
+                moved.to,
+                crate::CostTo::LibraryTop | crate::CostTo::LibraryBottom
+            )
+        }
+        CostPart::Do(deed) => matches!(deed, crate::CostDeed::Mill(_)),
     }
 }
 
@@ -190,10 +205,12 @@ const fn always_moves_library(effect: &Effect) -> bool {
             | Effect::DiscardUpToThenDraw { .. }
             | Effect::Learn
             | Effect::Connive { .. }
+            | Effect::ConniveObject { .. }
             | Effect::Recruit { .. }
             | Effect::LookAtTopPick { .. }
             | Effect::LookAtTopKeepBottomPlay { .. }
             | Effect::RevealAndSeparate { .. }
+            | Effect::SeparateFaceDownAndFaceUp { .. }
             | Effect::MillMayTakeOne { .. }
             | Effect::Cascade
             | Effect::Discover { .. }
@@ -202,9 +219,11 @@ const fn always_moves_library(effect: &Effect) -> bool {
             | Effect::ExileTopMayCast { .. }
             | Effect::ExileTopToPlay { .. }
             | Effect::ExileTopWithPermission { .. }
+            | Effect::ExileTopFaceDown { .. }
             | Effect::ExileWithPermission { .. }
             | Effect::GrantLinkedExilePermission { .. }
             | Effect::GrantRememberedExilePermission { .. }
+            | Effect::GrantFoundExilePermission(_)
             | Effect::SearchLibraryAttachedToEvent { .. }
             | Effect::TaintedPact
             | Effect::PhyrexianGrimoire { .. }
@@ -226,14 +245,18 @@ const fn always_moves_library(effect: &Effect) -> bool {
             | Effect::PutTargetOnBottomOfLibrary
             | Effect::PutOnBottomOfLibraryFromGraveyard { .. }
             | Effect::OwnerPutsOnTopOrBottom { .. }
+            | Effect::OwnerPutsSecondFromTopOrBottom { .. }
             | Effect::GraveyardToLibraryBottom { .. }
             | Effect::ShuffleTargetsIntoOwnersLibraries
+            | Effect::ShuffleSourceAndTargetsIntoOwnersLibraries
             | Effect::ShuffleTargetsIntoYourLibrary
             | Effect::ShuffleGraveyardIntoLibrary
             | Effect::ShuffleGraveyardMatchingIntoLibrary { .. }
             | Effect::ShuffleIntoLibrary { .. }
             | Effect::Surveil { .. }
             | Effect::ExileLibraryAndShuffleHand { .. }
+            | Effect::ExileAllButBottom { .. }
+            | Effect::ActivateOnlyIf { .. }
             | Effect::Mill { .. }
             | Effect::PlayerMayMillOr { .. }
             | Effect::GraveyardToTop { .. }
@@ -254,6 +277,7 @@ const fn always_moves_library(effect: &Effect) -> bool {
     )
 }
 
+#[allow(clippy::too_many_lines)]
 fn moves_library(effect: &Effect) -> bool {
     if always_moves_library(effect) {
         return true;
@@ -284,6 +308,7 @@ fn moves_library(effect: &Effect) -> bool {
             matched, otherwise, ..
         } => outside_library(matched.dest) || outside_library(*otherwise),
         Effect::SearchLibraryUpTo { find, .. }
+        | Effect::PlayersSearch { find, .. }
         | Effect::SearchLibraryEach { find, .. }
         | Effect::SearchLibraryDistinctNames { find, .. } => outside_library(find.dest),
         Effect::SearchLibrary { finds, .. }
@@ -307,6 +332,7 @@ fn moves_library(effect: &Effect) -> bool {
             ..
         } => choose_move_touches_library(*zone, *movement) || then.iter().any(moves_library),
         Effect::ChooseDistinctPowersOnBattlefield { then, .. } => then.iter().any(moves_library),
+        Effect::MoveRemembered(to) => choose_move_touches_library(crate::ChooseZone::Found, *to),
         Effect::PutOntoBattlefieldAttached { subject, .. }
         | Effect::PutOntoBattlefieldAttacking { subject, .. } => matches!(
             subject,
@@ -328,6 +354,16 @@ fn moves_library(effect: &Effect) -> bool {
                 || choose_move_touches_library(*zone, *not_chosen_movement)
                 || then.iter().any(moves_library)
                 || for_unchosen.iter().any(moves_library)
+        }
+        Effect::PickEach { from, picks, rest } => {
+            let zone = match from {
+                crate::PickFrom::Zone(zone) => *zone,
+                _ => crate::ChooseZone::Found,
+            };
+            choose_move_touches_library(zone, *rest)
+                || picks
+                    .iter()
+                    .any(|pick| choose_move_touches_library(zone, pick.to))
         }
         Effect::SeparateIntoTwoPiles {
             zone,

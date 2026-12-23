@@ -20,7 +20,8 @@ use super::*;
 
 pub(super) mod ai_log;
 mod controls;
-use controls::Controls;
+pub(in crate::hud) use controls::Controls;
+pub use controls::{HeldInput, InputNow};
 pub(super) mod drawer;
 pub mod log;
 pub(super) mod menu;
@@ -194,6 +195,9 @@ pub struct LedgeRevision {
     /// The shelf's two switches, on or off ([`switches::SWITCHES`]): a
     /// press here or on the settings' row redraws them on the next frame.
     pub(super) switches: [bool; 2],
+    /// What the memory has to say to the question, and how far a run of
+    /// equal triggers is picked: both follow the pointer and not the board.
+    pub(super) recall: crate::recall::Face,
 }
 
 impl LedgeRevision {

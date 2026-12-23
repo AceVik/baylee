@@ -177,6 +177,10 @@ impl AbilityRef {
     /// ordinary play, and a single standing answer would have made the
     /// cheap choice for a player who only ever agreed to the free one.
     pub const COMMANDER_REPLACE: u32 = u32::MAX - 7;
+    /// "If you would lose unspent mana, that mana becomes … instead", asked
+    /// about where several cards say so (CR 616.1): whether this card's is
+    /// the one that applies.
+    pub const UNSPENT_MANA: u32 = u32::MAX - 8;
 
     /// The lowest reserved index. Real ability indices are positions in a
     /// card's ability list and never come close; reserving the top of the
@@ -184,7 +188,7 @@ impl AbilityRef {
     /// shockland's entry choice, a kicker — be addressed by the same
     /// handle, so "always yes for this card's question" works for them
     /// too.
-    pub const FIRST_RESERVED: u32 = u32::MAX - 7;
+    pub const FIRST_RESERVED: u32 = u32::MAX - 8;
 
     /// Whether this handle names a real entry in the card's ability list.
     #[must_use]
@@ -250,6 +254,30 @@ impl ObjectId {
         } else {
             None
         }
+    }
+
+    /// A card in a pile that lies face down, at `place` in that pile, as a
+    /// question names it to a player who may not look at it (CR 700.3).
+    ///
+    /// A card keeps its handle across zones, so its own would tell a player
+    /// who has seen it before which card it is. This one names no object, as
+    /// [`Self::queued_trigger`] names none, and says only that a card is
+    /// there.
+    ///
+    /// # Panics
+    /// When `place` is past [`Self::MAX_SLOT`].
+    #[inline]
+    #[must_use]
+    pub const fn face_down_in_pile(place: u32) -> Self {
+        Self::new(Self::MAX_SLOT - 1 - place, u8::MAX - 1)
+    }
+
+    /// Whether [`Self::face_down_in_pile`] made this handle. The slots it
+    /// uses are at the far end, where the arena never comes.
+    #[inline]
+    #[must_use]
+    pub const fn is_face_down_in_pile(self) -> bool {
+        self.generation() == u8::MAX - 1 && self.slot() >= Self::MAX_SLOT / 2
     }
 
     /// Packs a slot and a generation into one handle.
@@ -382,6 +410,7 @@ fn position_in_u32_slice(haystack: &[ObjectId], needle: ObjectId) -> Option<usiz
         None
     }
     #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+    #[allow(clippy::cast_ptr_alignment)] // A v128 load or store takes any address.
     {
         use core::arch::wasm32::{u32x4_eq, u32x4_splat, v128, v128_any_true, v128_load};
         let len = haystack.len();
@@ -487,6 +516,7 @@ mod tests {
             ("SYNTHETIC", AbilityRef::SYNTHETIC),
             ("COMMANDER_ZONE", AbilityRef::COMMANDER_ZONE),
             ("COMMANDER_REPLACE", AbilityRef::COMMANDER_REPLACE),
+            ("UNSPENT_MANA", AbilityRef::UNSPENT_MANA),
         ];
         for (i, (name, value)) in reserved.iter().enumerate() {
             for (other, other_value) in &reserved[i + 1..] {

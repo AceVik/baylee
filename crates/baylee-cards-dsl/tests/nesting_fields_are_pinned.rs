@@ -124,7 +124,17 @@
 // SetState (`if_cant`) adds one walker-tested body.
 // AttachChosenThen (`then_if_attached`) and RelocateAttachment (`then_if_moved`) add 2 bodies.
 // Each conditional or turn-bound end step adds one effects slice.
-const NESTING_FIELDS: usize = 147;
+// PreventNextAmountWithThen (`then: DamageRider`) adds one walker-tested body.
+// AsPlayer (`effects`) adds one walker-tested body.
+// EntersWith (`effects`) adds one walker-tested body.
+// SeparateFaceDownAndFaceUp adds two walker-tested bodies.
+// ChooseCardType and WithRememberedObjects add one walker-tested body each.
+// WithEventObject and PayAnyNumberOfTimes (`then`) add one walker-tested body each.
+// ExtraTurnWith (`end_step`) adds one walker-tested body.
+// WhenPlayerLoses (`effects`) adds one walker-tested body.
+// MayDoElse (`then`, `otherwise`) adds two walker-tested bodies.
+// PlayerMayPayItsManaCostOr (`effect`) adds one walker-tested body.
+const NESTING_FIELDS: usize = 161;
 
 /// How many variants contain those fields.
 ///
@@ -225,7 +235,21 @@ const NESTING_FIELDS: usize = 147;
 /// `RepeatProcessFor` brings total carrying variants to 127 (`repeat_process_for_body_is_visited`).
 /// `ExtraTurnWithEndStep` and `AtNextEndStepIfStillExiled` bring it to 129
 /// (`turn_bound_and_conditional_end_step_bodies_are_visited`).
-const CARRYING_VARIANTS: usize = 129;
+/// `AsPlayer` brings it to 130 (`another_players_instructions_are_visited`),
+/// `EntersWith` to 131 (`what_enters_with_counters_is_visited`) and
+/// `PreventNextAmountWithThen` to 132 (`a_shields_and_spent_manas_bodies_are_visited`).
+/// `SeparateFaceDownAndFaceUp` brings it to 133 with two branches
+/// (`face_down_and_face_up_pile_branches_are_visited`), `ChooseCardType` and
+/// `WithRememberedObjects` to 135 (`a_choice_among_card_types_is_visited`,
+/// `capture_affected_for_each_remembered_and_with_all_targets_are_visited`).
+/// `WithEventObject` and `PayAnyNumberOfTimes` bring it to 137
+/// (`with_event_object_body_is_visited`, `what_repeated_payments_buy_is_visited`).
+/// `ExtraTurnWith` brings it to 138 (`a_ruled_extra_turn_is_visited`).
+/// `WhenPlayerLoses` brings it to 139 (`what_happens_when_a_player_loses_is_visited`).
+/// `MayDoElse` brings it to 140 (`both_optional_outcomes_are_visited`).
+/// `PlayerMayPayItsManaCostOr` brings it to 141
+/// (`what_an_unpaid_mana_cost_does_is_visited`).
+const CARRYING_VARIANTS: usize = 141;
 
 /// The floor under the reader itself.
 ///

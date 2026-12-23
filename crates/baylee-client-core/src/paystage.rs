@@ -82,6 +82,9 @@ pub struct Staging {
     /// The sources the player took out of this payment ([`Self::strike`]):
     /// never chosen and never suggested again until the draft is reset.
     struck: Vec<ObjectId>,
+    /// The Phyrexian symbols the player switched to 2 life each
+    /// ([`crate::phyrexian::bit`]). Only the player sets one.
+    by_life: u32,
 }
 
 /// How the colour of a tap the player chose by hand is settled
@@ -144,11 +147,36 @@ impl Staging {
     }
 
     /// Whether the player has touched this draft at all: chosen a tap,
-    /// staged a granted action or struck a source. An untouched draft over
-    /// an armed deed pays exactly the plan the deed was armed with.
+    /// staged a granted action, struck a source or switched a symbol to
+    /// life. An untouched draft over an armed deed pays exactly the plan the
+    /// deed was armed with.
     #[must_use]
     pub fn is_edited(&self) -> bool {
-        !self.is_empty() || !self.struck.is_empty()
+        !self.is_empty() || !self.struck.is_empty() || self.by_life != 0
+    }
+
+    /// The Phyrexian symbols the player pays with 2 life each, as
+    /// `ManaCost::with_phyrexian_settled` reads them.
+    #[must_use]
+    pub const fn by_life(&self) -> u32 {
+        self.by_life
+    }
+
+    /// Switches the Phyrexian symbols to `by_life`: those set are paid with
+    /// life, the others with their mana.
+    pub const fn pay_by_life(&mut self, by_life: u32) {
+        self.by_life = by_life;
+    }
+
+    /// The price the draft's mana has to pay: `cost` with each Phyrexian
+    /// symbol as the player has it.
+    #[must_use]
+    pub fn price(&self, cost: &ManaCost) -> ManaCost {
+        if cost.phyrexian_count() == 0 {
+            *cost
+        } else {
+            cost.with_phyrexian_settled(self.by_life)
+        }
     }
 
     /// The sources struck from this payment, in the order they were struck.
@@ -229,12 +257,14 @@ impl Staging {
         self.steps.len() != before
     }
 
-    /// Takes every tap back and forgets every struck source: the draft as
-    /// it was before the player touched it.
+    /// Takes every tap back, forgets every struck source and pays every
+    /// symbol with mana again: the draft as it was before the player touched
+    /// it.
     pub fn clear(&mut self) {
         self.steps.clear();
         self.granted.clear();
         self.struck.clear();
+        self.by_life = 0;
     }
 
     /// Appends a plan's taps behind what is staged, skipping any permanent
@@ -247,6 +277,16 @@ impl Staging {
         for step in &plan.steps {
             if !self.steps[..staged].iter().any(|s| s.source == step.source) {
                 self.steps.push(*step);
+            }
+        }
+    }
+
+    /// Rewrites the taps `to` names another action for: a granted ability
+    /// whose grantor left while an equal grant stays.
+    pub fn retap(&mut self, to: &impl Fn(ObjectId, Tap) -> Option<Tap>) {
+        for step in &mut self.steps {
+            if let Some(tap) = to(step.source, step.tap) {
+                step.tap = tap;
             }
         }
     }

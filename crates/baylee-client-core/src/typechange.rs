@@ -314,7 +314,8 @@ fn added_types(modifier: &Modifier) -> TypeSet {
         Modifier::AddType(types)
         | Modifier::AddTypeIfCountersAtLeast { types, .. }
         | Modifier::BecomeType { types, .. }
-        | Modifier::BecomeTypes { types, .. } => *types,
+        | Modifier::BecomeTypes { types, .. }
+        | Modifier::BecomeOnly { types, .. } => *types,
         Modifier::AnimateNoncreatureArtifact
         | Modifier::AnimateNoncreatureArtifactWithoutAbilitiesUntilEndOfTurnAfterDeparture => {
             TypeSet::ARTIFACT.union(TypeSet::CREATURE)

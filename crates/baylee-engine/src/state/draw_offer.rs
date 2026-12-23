@@ -81,6 +81,16 @@ pub enum DrawReplacement {
     /// instead (CR 903.9b; rules revision 1 on). Yes replaces that one draw,
     /// so no card is drawn for it (CR 614.6); no draws the commander.
     Commander(baylee_core::ids::DamageSourceRef),
+    // Lane "faults" (`ReplacementRule::DrawInstead`).
+    /// Choose land or nonland, which the revealing then looks for.
+    LandOrNonland {
+        /// The permanent whose replacement it is.
+        source: ObjectId,
+        /// Whether the other cards go to the bottom in a random order.
+        random_order: bool,
+    },
+    /// Return a card from the graveyard to the hand instead.
+    ReturnFromGraveyard(ObjectId),
 }
 
 /// What the replacements have done so far to the draw at the front of
@@ -242,6 +252,11 @@ enum Mandatory {
         source: Option<ObjectId>,
         replacement: baylee_cards_dsl::NextDrawReplacement,
     },
+    /// `ReplacementRule::DrawInstead` without "you may".
+    Instead {
+        source: ObjectId,
+        rule: ReplacementRule,
+    },
 }
 
 impl Mandatory {
@@ -262,7 +277,8 @@ impl Mandatory {
             | Self::RevealAllMatching { source, .. }
             | Self::ReplaceWithDrawsThen { source, .. }
             | Self::EmptyLibraryCounters { source, .. }
-            | Self::EmptyLibraryReanimateOrLose { source, .. } => Some(source),
+            | Self::EmptyLibraryReanimateOrLose { source, .. }
+            | Self::Instead { source, .. } => Some(source),
             Self::Lamp { source, .. }
             | Self::Wish { source, .. }
             | Self::NextDrawReplace { source, .. } => source,
@@ -382,6 +398,9 @@ impl GameState {
                                     crate::eval::condition_holds(self, r.controller, r.source, c)
                                 })
                         }
+                        ReplacementRule::DrawInstead { optional: true, .. } => {
+                            r.controller == player
+                        }
                         _ => false,
                     }
             })
@@ -399,7 +418,8 @@ impl GameState {
                 | ReplacementRule::ReplaceDrawRevealAllMatching { .. }
                 | ReplacementRule::ReplaceDrawEmptyLibraryWithCounters { .. }
                 | ReplacementRule::ReplaceDrawEmptyLibraryReanimateOrLose { .. }
-                | ReplacementRule::ReplaceDrawMaySearchToHand { .. } => r.controller == player,
+                | ReplacementRule::ReplaceDrawMaySearchToHand { .. }
+                | ReplacementRule::DrawInstead { .. } => r.controller == player,
                 ReplacementRule::OpponentsExtraDrawsYouDraw => {
                     self.is_opponent(player, r.controller)
                 }
@@ -414,6 +434,45 @@ impl GameState {
                 }
                 _ => false,
             }
+        })
+    }
+
+    /// The most cards one instruction to draw `count` can have `player` draw
+    /// after everything they own has left the battlefield, taking its
+    /// replacements with it.
+    pub(crate) fn most_draws_once_theirs_is_gone(&self, player: PlayerId, count: usize) -> usize {
+        if count == 0 {
+            return 0;
+        }
+        let rules = || {
+            self.replacement_rules.iter().filter(|r| {
+                self.object(r.source).is_some_and(|o| {
+                    o.zone == Zone::Battlefield
+                        && !o.status.contains(Status::PHASED_OUT)
+                        && o.owner != player
+                })
+            })
+        };
+        let affects = |who, controller| {
+            crate::eval::players(who, self, controller).is_some_and(|ps| ps.contains(&player))
+        };
+        // What changes the instruction comes before what changes each draw.
+        let cards = rules().fold(count, |cards, r| match r.rule {
+            ReplacementRule::ReplaceMultiDraw {
+                who,
+                kind: baylee_cards_dsl::MultiDrawReplacementKind::AddCards(add),
+                ..
+            } if affects(who, r.controller) => cards.saturating_add(usize::from(add)),
+            _ => cards,
+        });
+        rules().fold(cards, |cards, r| match r.rule {
+            ReplacementRule::ReplaceDrawWithDraws { who, count, .. }
+            | ReplacementRule::ReplaceDrawWithDrawsThen { who, count, .. }
+                if affects(who, r.controller) =>
+            {
+                cards.saturating_mul(usize::from(count).max(1))
+            }
+            _ => cards,
         })
     }
 
@@ -771,6 +830,12 @@ impl GameState {
                     filter,
                 })
             }
+            ReplacementRule::DrawInstead {
+                optional: false, ..
+            } if r.controller == player => Some(Mandatory::Instead {
+                source: r.source,
+                rule: r.rule,
+            }),
             _ => None,
         }
     }
@@ -935,6 +1000,7 @@ impl GameState {
             cards: vec![card.object],
         });
         self.reflexive.push(crate::trigger::PendingTrigger {
+            event_counters: None,
             text: crate::text_changes::TextChangeMap::IDENTITY,
             source: card.object,
             source_version: Some(card.version),
@@ -1360,6 +1426,7 @@ impl GameState {
                 self.apply_draw_win(player, source);
                 None
             }
+            Mandatory::Instead { source, rule } => self.apply_draw_instead(player, source, rule),
             Mandatory::LookTop {
                 source,
                 rule,
@@ -1583,8 +1650,9 @@ impl GameState {
                 .is_ok()
             {
                 if face_down {
-                    if let Some(obj) = self.object_mut(top) {
-                        obj.status.insert(Status::FACE_DOWN);
+                    if self.object(top).is_some_and(|o| o.zone == Zone::Exile) {
+                        self.blank_exiled_card(top);
+                        self.invalidate_projections();
                     }
                 } else if may_play_this_turn
                     && let Some(version) = self.object(top).map(|o| o.version)
@@ -1793,6 +1861,7 @@ impl GameState {
                     ReplacementRule::MaySkipDrawStepGainLife(_)
                     | ReplacementRule::MaySkipDrawStepDraw
                     | ReplacementRule::ReplaceDrawMaySearchToHand { .. }
+                    | ReplacementRule::DrawInstead { optional: true, .. }
                         if r.controller == player =>
                     {
                         Some(r.rule)
@@ -1816,14 +1885,18 @@ impl GameState {
                     crate::ability_log::replaced_by(source, rule);
                     self.draws_replaced = self.draws_replaced.wrapping_add(1);
                     self.draw_front.replaced = true;
-                    let cant_search = self.effects.iter().any(|fx| {
-                        matches!(fx.modifier, Modifier::OpponentsCantSearch)
-                            && self.is_opponent(fx.controller, player)
-                    });
+                    let cant_search =
+                        crate::resolve::search_forbidden(self, player, player, player);
                     if cant_search {
                         self.take_front_draw();
                     } else {
                         return Some((player, DrawReplacement::SearchLibrary(source)));
+                    }
+                }
+                Some(rule @ ReplacementRule::DrawInstead { .. }) => {
+                    self.draws_replaced = self.draws_replaced.wrapping_add(1);
+                    if let Some(next) = self.apply_draw_instead(player, source, rule) {
+                        return Some((player, next));
                     }
                 }
                 Some(ReplacementRule::MaySkipDrawStepGainLife(life)) => {
@@ -1877,7 +1950,11 @@ impl GameState {
             DrawReplacement::Skip(_)
             | DrawReplacement::Deny { .. }
             | DrawReplacement::MiracleReveal(_)
+            | DrawReplacement::LandOrNonland { .. }
             | DrawReplacement::Commander(_) => {}
+            DrawReplacement::ReturnFromGraveyard(_) => {
+                self.return_instead_of_draw(player, chosen.first().copied());
+            }
             DrawReplacement::Wish(effect) => {
                 self.draw_wish_answered(player, effect, chosen.first().copied());
             }
@@ -2153,6 +2230,7 @@ impl GameState {
     }
 
     /// The question about one draw.
+    #[allow(clippy::too_many_lines)]
     pub(crate) fn draw_offer_question(
         &self,
         player: PlayerId,
@@ -2210,7 +2288,7 @@ impl GameState {
                 let n = u8::try_from(looked.len().saturating_sub(1)).unwrap_or(u8::MAX);
                 choose(looked, n, n, ChoicePrompt::PutOnBottom)
             }
-            DrawReplacement::LookPick { .. } => choose(
+            DrawReplacement::LookPick { .. } | DrawReplacement::ReturnFromGraveyard(_) => choose(
                 self.draw_front.looked.clone(),
                 1,
                 1,
@@ -2249,6 +2327,9 @@ impl GameState {
                 1,
                 ChoicePrompt::PutOntoBattlefield,
             ),
+            DrawReplacement::LandOrNonland { source, .. } => {
+                Self::land_or_nonland_question(player, source)
+            }
             DrawReplacement::MultiOrder => {
                 let n = self.draws_to_offer.front().map_or(0, |&(_, n)| n);
                 let mut options = Vec::new();
@@ -2274,6 +2355,7 @@ impl GameState {
                             | ReplacementRule::MaySkipDrawStepGainLife(_)
                             | ReplacementRule::SkipDrawInstead { optional: true, .. }
                             | ReplacementRule::ReplaceDrawMaySearchToHand { .. }
+                            | ReplacementRule::DrawInstead { optional: true, .. }
                     )
                 )
             })?;

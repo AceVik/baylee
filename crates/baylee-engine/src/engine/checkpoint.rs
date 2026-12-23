@@ -15,7 +15,7 @@ pub struct Checkpoint<D: LoopDetection = DetectLoops> {
     /// `GameState::roll_back` does. A shared journal would be copied whole
     /// by the answer's first event, once per answer, as long as the game.
     state: GameState,
-    journal: usize,
+    journal: crate::event::JournalMark,
     pending: Pending,
     house_rules: HouseRules,
     passes: u8,
@@ -46,6 +46,7 @@ pub struct Checkpoint<D: LoopDetection = DetectLoops> {
     activation_targets_answered: bool,
     activation_x: Option<u32>,
     activation_graveyard: Option<PlayerId>,
+    related: Option<Box<super::related::RelatedTargets>>,
     activation_phyrexian: Vec<bool>,
     activation_either_branches: Vec<bool>,
     activation_counter_removals: Vec<(ObjectId, baylee_cards_dsl::CounterKind)>,
@@ -70,7 +71,7 @@ impl<D: LoopDetection> Checkpoint<D> {
     pub(super) fn payment_fingerprint(&self) -> u64 {
         crate::state::structural_fingerprint(&(
             self.state.snapshot_hash(),
-            self.journal,
+            self.journal.entries,
             self.trigger_scan_seq,
             self.trigger_queue.len(),
             self.priority_holder,
@@ -107,6 +108,7 @@ impl<D: LoopDetection> Checkpoint<D> {
             loyalty_player_choice,
             loyalty_paid,
             activation_target_choice: _,
+            target_total: _,
             activation_payment: _,
             activation_mode: _,
             activation_target_players,
@@ -116,6 +118,7 @@ impl<D: LoopDetection> Checkpoint<D> {
             activation_targets_answered,
             activation_x,
             activation_graveyard,
+            related,
             activation_phyrexian,
             activation_either_branches,
             activation_counter_removals,
@@ -136,7 +139,7 @@ impl<D: LoopDetection> Checkpoint<D> {
         } = engine;
         Self {
             state: clone_without_journal(state),
-            journal: state.journal.len(),
+            journal: state.journal.mark(),
             pending: pending.clone(),
             house_rules: house_rules.clone(),
             passes: *passes,
@@ -167,6 +170,7 @@ impl<D: LoopDetection> Checkpoint<D> {
             activation_targets_answered: *activation_targets_answered,
             activation_x: *activation_x,
             activation_graveyard: *activation_graveyard,
+            related: related.clone(),
             activation_phyrexian: activation_phyrexian.clone(),
             activation_either_branches: activation_either_branches.clone(),
             activation_counter_removals: activation_counter_removals.clone(),
@@ -216,6 +220,7 @@ impl<D: LoopDetection> Checkpoint<D> {
             loyalty_player_choice,
             loyalty_paid,
             activation_target_choice: _,
+            target_total: _,
             activation_payment: _,
             activation_mode: _,
             activation_target_players,
@@ -225,6 +230,7 @@ impl<D: LoopDetection> Checkpoint<D> {
             activation_targets_answered,
             activation_x,
             activation_graveyard,
+            related,
             activation_phyrexian,
             activation_either_branches,
             activation_counter_removals,
@@ -244,7 +250,7 @@ impl<D: LoopDetection> Checkpoint<D> {
             loop_control,
         } = engine;
         let mut journal = std::mem::take(&mut state.journal);
-        journal.cancel_from(self.journal);
+        journal.return_to(self.journal);
         *state = self.state;
         state.journal = journal;
         *pending = self.pending;
@@ -276,6 +282,7 @@ impl<D: LoopDetection> Checkpoint<D> {
         *activation_targets_answered = self.activation_targets_answered;
         *activation_x = self.activation_x;
         *activation_graveyard = self.activation_graveyard;
+        *related = self.related;
         *activation_phyrexian = self.activation_phyrexian;
         *activation_either_branches = self.activation_either_branches;
         *activation_counter_removals = self.activation_counter_removals;
@@ -308,6 +315,7 @@ fn clone_without_journal(state: &GameState) -> GameState {
 #[derive(Clone)]
 struct ActivationContinuations<D: LoopDetection> {
     target_choice: targeting::ActivationTargetChoice,
+    target_total: Option<Box<super::target_total::TargetTotal>>,
     payment: Option<abilities::ActivationPayment<D>>,
     mode: Option<abilities::ActivationMode>,
 }
@@ -316,6 +324,7 @@ impl<D: LoopDetection> ActivationContinuations<D> {
     fn capture<L: CardLookup>(engine: &Engine<L, D>) -> Self {
         Self {
             target_choice: engine.activation_target_choice.clone(),
+            target_total: engine.target_total.clone(),
             payment: engine.activation_payment.clone(),
             mode: engine.activation_mode,
         }
@@ -323,6 +332,7 @@ impl<D: LoopDetection> ActivationContinuations<D> {
 
     fn restore<L: CardLookup>(self, engine: &mut Engine<L, D>) {
         engine.activation_target_choice = self.target_choice;
+        engine.target_total = self.target_total;
         engine.activation_payment = self.payment;
         engine.activation_mode = self.mode;
     }

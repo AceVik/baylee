@@ -120,8 +120,36 @@ impl Prompt {
         self.headline_naming_targets(lang, turn, statics, owing, name, &|_| None)
     }
 
+    /// The question for targets, with the one player it is about when it
+    /// comes once for each.
+    fn targets_headline(
+        &self,
+        lang: Lang,
+        statics: Option<&GameStatic>,
+        target_name: &dyn Fn(baylee_core::ids::DamageSourceRef) -> Option<String>,
+    ) -> String {
+        let Self::ChooseTargets {
+            reason,
+            min,
+            max,
+            whose,
+        } = self
+        else {
+            return String::new();
+        };
+        let question = targets_line(lang, reason, *min, *max, statics, target_name);
+        match whose {
+            Some(player) => {
+                let player = seat_name(lang, statics, *player);
+                Phrase::TargetForPlayer.fill(lang, &[&player, &question])
+            }
+            None => question,
+        }
+    }
+
     /// Names historical retargets only through an exact-incarnation callback.
     #[must_use]
+    #[allow(clippy::too_many_lines)] // One line per question.
     pub fn headline_naming_targets(
         &self,
         lang: Lang,
@@ -190,14 +218,28 @@ impl Prompt {
             }
             Self::LegendRule => Phrase::LegendRule.text(lang).to_string(),
             Self::ChooseCards {
+                reason: ChoicePrompt::ChooseRingBearer,
+                ..
+            } => Phrase::ChooseRingBearer.text(lang).to_string(),
+            // How many creatures is not the question; their total power is.
+            Self::ChooseCards {
+                reason: ChoicePrompt::CostTap,
+                power: Some(power),
+                ..
+            } => Phrase::TapWithPower.fill(lang, &[&power.to_string()]),
+            // Nor how many cards here: the mana symbols on them are.
+            Self::ChooseCards {
+                symbols: Some(price),
+                ..
+            } => price.line(lang),
+            Self::ChooseCards {
                 reason,
                 min,
                 max,
                 library,
+                ..
             } => choose_cards_line(lang, *reason, *min, *max, *library, statics, &name),
-            Self::ChooseTargets { reason, min, max } => {
-                targets_line(lang, reason, *min, *max, statics, target_name)
-            }
+            Self::ChooseTargets { .. } => self.targets_headline(lang, statics, target_name),
             // Landwalk choices may offer nonbasic land subtypes too. Keep
             // their question distinct from creature-type choices.
             Self::ChooseSubtype { options }
@@ -223,11 +265,12 @@ impl Prompt {
             Self::ChooseColor { .. } => Phrase::ChooseColour.text(lang).to_string(),
             Self::ChooseNumber { min, max, reason } => open_number(lang, *min, *max, *reason)
                 .unwrap_or_else(|| number_line(lang, *min, *max, *reason, &name)),
+            Self::PreventionShare { min, max, reason } => {
+                prevention_line(lang, *min, *max, *reason, &name)
+            }
             Self::ChoosePlayer { .. } => Phrase::ChoosePlayer.text(lang).to_string(),
             Self::CastMode { options, .. } => cast_choice_headline(options, lang),
-            Self::ChoosePile { label: None, .. } => {
-                Phrase::ChoosePileForHand.text(lang).to_string()
-            }
+            Self::ChoosePile { label: None, .. } => Phrase::ChooseOnePile.text(lang).to_string(),
             // Raging River asks once per attacker, and the question can only
             // be answered when it says which attacker it is about.
             Self::ChoosePile {
@@ -244,6 +287,33 @@ impl Prompt {
             } => arrange_line(lang, *reason, *onto, *library, statics),
             Self::CostChoice => Phrase::CostChoiceHeading.text(lang).to_owned(),
             Self::LuckOffer { card } => super::opening_hand::luck_offer_line(card, lang),
+            Self::Reselect(about) => match about {
+                Reselect::Creature => Phrase::ReselectCreature,
+                Reselect::Attacked => Phrase::ReselectAttacked,
+            }
+            .text(lang)
+            .to_string(),
+            Self::FaceDownPile { min, max } => choose_line(
+                lang,
+                Phrase::NounCardsForFaceDownPile,
+                u32::from(*min),
+                u32::from(*max),
+            ),
+            Self::TakePile(used) => pile_line(lang, *used, statics),
+            Self::ReplaceDestruction { card } => Phrase::ReplaceDestructionBy.fill(lang, &[card]),
+            Self::UnspentMana { card } => Phrase::UnspentManaBy.fill(lang, &[card]),
+            Self::AttackInstead => Phrase::AttackInstead.text(lang).to_string(),
+            Self::MayDoWithCounters { counters } => {
+                let counters: Vec<_> = counters
+                    .iter()
+                    .map(|entry| {
+                        let n = usize::from(entry.count);
+                        format!("{n} {}", view_counter_label_counted(entry.kind, lang, n))
+                    })
+                    .collect();
+                let question = Phrase::UseTheOptionalAbility.text(lang);
+                format!("{question} ({})", counters.join(", "))
+            }
             Self::YesNo { question, whose } => yes_no_line(lang, *question, *whose, statics, &name),
             Self::GameOver => Phrase::TheGameIsOver.text(lang).to_string(),
         }
@@ -293,6 +363,22 @@ fn choose_cards_line(
     }
 }
 
+/// A choice of one of two piles, said by what becomes of it.
+fn pile_line(lang: Lang, used: PileUse, statics: Option<&GameStatic>) -> String {
+    match used {
+        PileUse::Hand { of: Some(player) } => {
+            return Phrase::ChoosePileForHandOf.fill(lang, &[&seat_name(lang, statics, player)]);
+        }
+        PileUse::Hand { of: None } => Phrase::ChoosePileForHand,
+        PileUse::Destroyed => Phrase::ChoosePileDestroyed,
+        PileUse::Sacrificed => Phrase::ChoosePileSacrificed,
+        PileUse::Exiled => Phrase::ChoosePileExiled,
+        PileUse::Other => Phrase::ChooseOnePile,
+    }
+    .text(lang)
+    .to_string()
+}
+
 /// A choice of cards from or onto another player's library, said with whose
 /// it is: Bribery searches an opponent's. `None` for every other choice, and
 /// for the deciding player's own library, which the plain noun says.
@@ -311,6 +397,7 @@ fn foreign_library_line(
         ChoicePrompt::SearchLibraryOrGraveyard => Phrase::NounCardsFromLibraryOrGraveyardOf,
         ChoicePrompt::PutBackOnTop => Phrase::NounCardsToTopOf,
         ChoicePrompt::PutOnBottom => Phrase::NounCardsToBottomOf,
+        ChoicePrompt::PutIntoHand => Phrase::NounCardsToHandOf,
         _ => return None,
     };
     let owner = seat_name(lang, statics, library?);
@@ -441,6 +528,10 @@ fn choice_noun(reason: ChoicePrompt) -> Phrase {
         ChoicePrompt::BlockWith { .. } => Phrase::NounAttackersToBlock,
         ChoicePrompt::LeftPile => Phrase::NounCreaturesForLeft,
         ChoicePrompt::CamouflagePile { .. } => Phrase::NounCreaturesForPile,
+        // Time travel gives time counters to what has them, tapped or not.
+        ChoicePrompt::TappedForCounters {
+            kind: baylee_cards_dsl::CounterKind::Time,
+        } => Phrase::NounForTimeCounter,
         ChoicePrompt::TappedForCounters { .. } => Phrase::NounTappedForCounters,
         ChoicePrompt::Amass => Phrase::NounArmiesToAmass,
         ChoicePrompt::Proliferate => Phrase::NounProliferatePermanents,
@@ -748,6 +839,33 @@ fn number_line(
     }
 }
 
+/// One target's share of prevented damage, which is asked as a share of
+/// damage is.
+fn prevention_line(
+    lang: Lang,
+    min: u32,
+    max: u32,
+    reason: NumberPrompt,
+    name: &dyn Fn(ObjectId) -> Option<String>,
+) -> String {
+    let NumberPrompt::DivideDamage {
+        index, of, left, ..
+    } = reason
+    else {
+        return number_line(lang, min, max, reason, name);
+    };
+    Phrase::DividedShieldShare.fill(
+        lang,
+        &[
+            &(u64::from(index) + 1).to_string(),
+            &of.to_string(),
+            &left.to_string(),
+            &min.to_string(),
+            &max.to_string(),
+        ],
+    )
+}
+
 fn counter_share_line(
     lang: Lang,
     min: &str,
@@ -904,6 +1022,7 @@ fn counters_named(
         CounterKind::Reach => say(Phrase::LogCountersReach, &[]),
         CounterKind::Trample => say(Phrase::LogCountersTrample, &[]),
         CounterKind::Vigilance => say(Phrase::LogCountersVigilance, &[]),
+        baylee_cards_dsl::counters::AGE => say(Phrase::LogCountersAge, &[]),
         CounterKind::Custom(id) => {
             let noun = say(Phrase::LogCountersOther, &[]);
             baylee_cards_dsl::counters::ASSIGNED

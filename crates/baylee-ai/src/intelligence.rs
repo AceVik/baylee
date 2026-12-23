@@ -149,6 +149,7 @@ fn sweeper(effects: &'static [Effect]) -> bool {
             effect,
             Effect::DestroyAll { .. }
                 | Effect::ReturnAllToHand { .. }
+                | Effect::PutAllInLibrary { .. }
                 | Effect::DealDamageEach { .. }
                 | Effect::PumpFilter {
                     toughness: baylee_cards_dsl::Amount::NegX,

@@ -147,7 +147,7 @@ pub(super) fn any_player_pay_mana_amount_offer(
     None
 }
 
-fn any_player_cost_options(
+pub(super) fn any_player_cost_options(
     state: &GameState,
     res: &Resolution,
     player: PlayerId,
@@ -155,7 +155,21 @@ fn any_player_cost_options(
 ) -> Vec<ObjectId> {
     let ctx = res.rule_context();
     match cost {
-        AnyPlayerCost::DamageToYou(_) => Vec::new(),
+        AnyPlayerCost::DamageToYou(_)
+        | AnyPlayerCost::PayLife(_)
+        | AnyPlayerCost::OfOpponents(_) => Vec::new(),
+        AnyPlayerCost::Discard(_) => state.zones.list(ZoneLocation::Hand(player)).clone(),
+        AnyPlayerCost::Tap { filter, .. } => state
+            .battlefield_view()
+            .into_iter()
+            .filter(|&id| {
+                state.object(id).is_some_and(|o| {
+                    o.controller == player
+                        && !o.status.contains(crate::object::Status::TAPPED)
+                        && eval::matches_with_context(filter, state, o, player, ctx)
+                })
+            })
+            .collect(),
         AnyPlayerCost::Sacrifice { filter, .. } => state
             .battlefield_view()
             .into_iter()
@@ -189,6 +203,18 @@ pub(super) fn any_player_pay_cost_offer(
     on_payment: bool,
     effects: &'static [Effect],
 ) -> Option<Pending> {
+    // COMPAT(rules_revision 6): below it the first player who did it ended the
+    // asking. What only later cards offer has no older games to repeat.
+    if state.rules_revision >= 6
+        || !matches!(
+            cost,
+            AnyPlayerCost::DamageToYou(_)
+                | AnyPlayerCost::Sacrifice { .. }
+                | AnyPlayerCost::ExileFromGraveyard { .. }
+        )
+    {
+        return super::any_player_pays::start(state, res, cost, on_payment, effects);
+    }
     let remaining = crate::eval::living_players_in_turn_order(state);
     any_player_pay_cost_advance(state, res, remaining, cost, on_payment, effects)
 }
@@ -209,6 +235,11 @@ pub(super) fn any_player_pay_cost_advance(
         }
         let can_pay = match cost {
             AnyPlayerCost::DamageToYou(_) => true,
+            // `any_player_pays` asks for these in every game.
+            AnyPlayerCost::PayLife(_)
+            | AnyPlayerCost::Discard(_)
+            | AnyPlayerCost::Tap { .. }
+            | AnyPlayerCost::OfOpponents(_) => false,
             AnyPlayerCost::Sacrifice { count, .. }
             | AnyPlayerCost::ExileFromGraveyard { count, .. } => {
                 count == 0
@@ -260,7 +291,8 @@ pub(super) fn any_player_pay_cost_yesno(
             AnyPlayerCost::DamageToYou(damage) => {
                 if on_payment {
                     let next = res.pc + 1;
-                    res.effects.splice(next..next, effects.iter().copied());
+                    res.effects
+                        .splice(next..next, super::program(state, effects));
                 }
                 if let Some(pending) =
                     life::deal_to_players(state, res, &[(asked, u32::from(damage))])
@@ -270,6 +302,10 @@ pub(super) fn any_player_pay_cost_yesno(
                 res.pc += 1;
                 return run(state, res);
             }
+            AnyPlayerCost::PayLife(_)
+            | AnyPlayerCost::Discard(_)
+            | AnyPlayerCost::Tap { .. }
+            | AnyPlayerCost::OfOpponents(_) => {}
             AnyPlayerCost::Sacrifice { count, .. }
             | AnyPlayerCost::ExileFromGraveyard { count, .. } => {
                 if count == 0 {
@@ -293,7 +329,7 @@ pub(super) fn any_player_pay_cost_yesno(
                     let prompt = match cost {
                         AnyPlayerCost::Sacrifice { .. } => ChoicePrompt::CostSacrifice,
                         AnyPlayerCost::ExileFromGraveyard { .. } => ChoicePrompt::CostExile,
-                        AnyPlayerCost::DamageToYou(_) => unreachable!(),
+                        _ => unreachable!(),
                     };
                     return Flow::Wait(Pending::ChooseCards {
                         player: asked,
@@ -334,7 +370,7 @@ pub(super) fn any_player_pay_cost_cards(
     let expected = match cost {
         AnyPlayerCost::Sacrifice { count, .. }
         | AnyPlayerCost::ExileFromGraveyard { count, .. } => count,
-        AnyPlayerCost::DamageToYou(_) => 0,
+        _ => 0,
     };
     let options = any_player_cost_options(state, res, asked, cost);
     let distinct = chosen
@@ -363,7 +399,7 @@ pub(super) fn any_player_pay_cost_cards(
                         )
                         .is_ok()
                 }
-                AnyPlayerCost::DamageToYou(_) => false,
+                _ => false,
             };
             if ok {
                 paid_count = paid_count.saturating_add(1);
@@ -421,46 +457,32 @@ fn move_countered_spell(
     true
 }
 
-/// Counter the triggering spell or ability (`Rider::EventAbility` or `res.event_object`).
-pub(super) fn counter_event_spell_or_ability(state: &mut GameState, res: &mut Resolution) {
-    let event_ability = state.object(res.on_stack).and_then(|stack| {
+/// The spell or ability that triggered this one (`Rider::EventAbility` or
+/// `res.event_object`), while it is still on the stack.
+pub(super) fn event_on_stack(state: &GameState, res: &Resolution) -> Option<ObjectId> {
+    let rider = state.object(res.on_stack).and_then(|stack| {
         stack.riders.iter().find_map(|rider| match rider {
-            crate::object::Rider::EventAbility(reference) => Some(*reference),
+            crate::object::Rider::EventAbility(reference) => Some(reference.object),
             _ => None,
         })
     });
-    if let Some(reference) = event_ability {
-        if let Some(obj) = state.object(reference.object)
-            && obj.zone == Zone::Stack
-        {
-            match obj.kind {
-                ObjectKind::Spell => {
-                    let _ = move_countered_spell(state, reference.object, res.controller, None);
-                }
-                ObjectKind::AbilityOnStack => {
-                    super::zones::counter_ability(state, res, reference.object);
-                }
-                _ => {}
-            }
-        }
-        return;
-    }
-    let Some(ev) = subjects::event(state, res) else {
+    let id = rider.or_else(|| subjects::event(state, res).map(|event| event.object))?;
+    state
+        .object(id)
+        .is_some_and(|object| object.zone == Zone::Stack)
+        .then_some(id)
+}
+
+/// Counter the triggering spell or ability.
+pub(super) fn counter_event_spell_or_ability(state: &mut GameState, res: &mut Resolution) {
+    let Some(id) = event_on_stack(state, res) else {
         return;
     };
-    let Some(obj) = state.object(ev.object) else {
-        return;
-    };
-    if obj.zone != Zone::Stack {
-        return;
-    }
-    match obj.kind {
-        ObjectKind::Spell => {
-            let _ = move_countered_spell(state, ev.object, res.controller, None);
+    match state.object(id).map(|object| object.kind) {
+        Some(ObjectKind::Spell) => {
+            let _ = move_countered_spell(state, id, res.controller, None);
         }
-        ObjectKind::AbilityOnStack => {
-            super::zones::counter_ability(state, res, ev.object);
-        }
+        Some(ObjectKind::AbilityOnStack) => super::zones::counter_ability(state, res, id),
         _ => {}
     }
 }

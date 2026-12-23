@@ -2,8 +2,9 @@
 //! cast, False Orders' re-block taken, and the piles split by strength.
 
 use super::*;
-use baylee_cards_dsl::{Amount, Effect, PlayerRel};
+use baylee_cards_dsl::{Amount, Effect, MultiPlayerChoice, MultiPlayerChoiceAggregate, PlayerRel};
 use baylee_core::ids::AbilityRef;
+use baylee_engine::choice::{CastModeDesc, CastModeKind};
 use baylee_engine::engine::DecisionContext;
 use baylee_view::AttackerView;
 
@@ -270,6 +271,38 @@ fn raging_river_labels_the_side_that_stops_the_attacker_least() {
         ask(vec![vec![obj(5), obj(6)], vec![obj(7)]]),
         PlayerAction::ChooseMode(0)
     );
+}
+
+/// A pile that lies face down is weighed by its number of cards and nothing
+/// else: it names no card this seat could read. The better pile is taken for
+/// the seat's own hand and the worse one given to an opponent's.
+#[test]
+fn a_face_down_pile_counts_its_cards() {
+    let hidden = |n: u32| (0..n).map(ObjectId::face_down_in_pile).collect::<Vec<_>>();
+    let ask = |mine: bool, down: u32, up: Vec<ObjectId>| {
+        let mut v = view(0, &[20, 20], vec![]);
+        v.looking_at = [20, 21]
+            .map(|slot| {
+                let card = permanent(obj(slot), ME, 2);
+                carded(card, "Grizzly Bears", TypeSet::CREATURE)
+            })
+            .to_vec();
+        v.stack = vec![permanent(obj(9), if mine { ME } else { THEM }, 0)];
+        agent().act(
+            &v,
+            &Pending::ChoosePile {
+                player: ME,
+                piles: vec![hidden(down), up],
+                label: None,
+            },
+        )
+    };
+    let (down, up) = (PlayerAction::ChooseMode(0), PlayerAction::ChooseMode(1));
+    assert_eq!(ask(true, 3, vec![obj(20)]), down);
+    assert_eq!(ask(true, 1, vec![obj(20), obj(21)]), up);
+    assert_eq!(ask(true, 0, vec![obj(20)]), up);
+    assert_eq!(ask(false, 3, vec![obj(20)]), up);
+    assert_eq!(ask(false, 0, vec![obj(20)]), down);
 }
 
 #[test]
@@ -566,4 +599,423 @@ fn graft_never_buffs_opponent_and_endure_favors_evasive_attackers_over_vanilla()
         ),
         PlayerAction::YesNo(false)
     );
+}
+
+/// "Each player may …", asked by an opponent's card: a new hand for a small
+/// one, life rather than a card only while there is enough of it, and a fair
+/// trade only where others pay for it too.
+#[test]
+fn an_offer_to_every_player_is_taken_for_this_seats_own_gain() {
+    const ASK: &[Effect] = &[Effect::AskPlayers {
+        players: PlayerRel::EachPlayer,
+        needs: baylee_cards_dsl::AskNeeds::Nothing,
+    }];
+    static WHEEL: [Effect; 1] = [Effect::CaptureAffected {
+        first: ASK,
+        then: &[
+            Effect::DiscardHand {
+                who: PlayerRel::RememberedPlayer,
+            },
+            Effect::DrawCardsFor {
+                amount: Amount::Fixed(5),
+                who: PlayerRel::RememberedPlayer,
+            },
+        ],
+    }];
+    static TOLL: [Effect; 1] = [Effect::CaptureAffected {
+        first: ASK,
+        then: &[
+            Effect::DiscardForPlayers {
+                who: PlayerRel::RememberedPlayer,
+                count: 1,
+            },
+            Effect::LoseLife {
+                amount: Amount::Fixed(3),
+                target: PlayerRel::UnrememberedPlayer,
+            },
+        ],
+    }];
+    static TRADE: [Effect; 1] = [Effect::CaptureAffected {
+        first: ASK,
+        then: &[
+            Effect::DrawCardsFor {
+                amount: Amount::Fixed(1),
+                who: PlayerRel::RememberedPlayer,
+            },
+            Effect::DrawCards {
+                amount: Amount::Players(PlayerRel::RememberedPlayer),
+            },
+        ],
+    }];
+    static QUEST: [Effect; 1] = [Effect::CaptureAffected {
+        first: ASK,
+        then: &[Effect::PlayersSearch {
+            players: PlayerRel::RememberedPlayer,
+            filter: &baylee_cards_dsl::Filter::LAND,
+            count: Amount::Fixed(1),
+            find: &baylee_cards_dsl::Find::BATTLEFIELD,
+            shuffle: baylee_cards_dsl::SearchShuffle::Searched,
+        }],
+    }];
+    let ask = |effects: &'static [Effect], lives: &[i32], hand: u32, library: u32| {
+        let mut v = view(0, lives, vec![creature(7, THEM, 1, 1)]);
+        v.seats[0].hand_count = hand;
+        v.seats[0].library_count = library;
+        let answer = agent().act_with_context(
+            &v,
+            &may(None),
+            &DecisionContext {
+                source: Some(obj(7)),
+                effects,
+                ..Default::default()
+            },
+        );
+        answer == PlayerAction::YesNo(true)
+    };
+    assert!(ask(&WHEEL, &[20, 20], 2, 40), "five cards for two");
+    assert!(!ask(&WHEEL, &[20, 20], 6, 40), "five cards for six");
+    assert!(!ask(&WHEEL, &[20, 20], 2, 5), "the last five cards");
+    assert!(!ask(&TOLL, &[20, 20], 2, 40), "a card for three life");
+    assert!(ask(&TOLL, &[3, 20], 2, 40), "or the game");
+    assert!(ask(&QUEST, &[20, 20], 2, 40), "a land for nothing");
+    assert!(!ask(&TRADE, &[20, 20], 2, 40), "a card each in a duel");
+    assert!(ask(&TRADE, &[20, 20, 20, 20], 2, 40), "a card each of four");
+}
+
+/// "Its controller may search their library" is read as the search it is, so
+/// that whoever is asked takes it; beside another "you may" of the same ability
+/// it is not, because the context does not say which of the two is asked.
+#[test]
+fn an_offered_search_is_read_only_where_nothing_else_is_offered() {
+    use baylee_cards_dsl::{Filter, Find};
+    const OTHERS: PlayerRel = PlayerRel::ControllerOfTarget;
+    static SEARCH: [Effect; 1] = [Effect::SearchLibraryOf {
+        library: OTHERS,
+        owner_searches: true,
+        filter: &Filter::BASIC_LAND,
+        mana_value: None,
+        finds: &[Find::BATTLEFIELD],
+        optional: false,
+    }];
+    static DRAW: [Effect; 1] = [Effect::draw(1)];
+    let offer = Effect::MayDoFor {
+        player: OTHERS,
+        effects: &SEARCH,
+    };
+    let other = Effect::MayDo { effects: &DRAW };
+    assert_eq!(optional::may_branch(&[offer]), Some(Ok(&SEARCH[..])));
+    assert_eq!(optional::may_branch(&[offer, offer]), Some(Ok(&SEARCH[..])));
+    assert_eq!(optional::may_branch(&[offer, other]), Some(Err(())));
+    assert_eq!(optional::may_branch(&[other, offer]), Some(Ok(&DRAW[..])));
+}
+
+/// "That player faces a villainous choice — they sacrifice a creature, or
+/// they lose 2 life and you draw a card": the creature is worth more than
+/// two life, until those are the last two.
+#[test]
+fn a_villainous_choice_is_answered_with_what_hurts_less() {
+    static FACED: [Effect; 1] = [Effect::PlayersChooseMode(MultiPlayerChoice {
+        players: PlayerRel::DamagedPlayer,
+        labels: &["They sacrifice a creature", "They lose 2 life"],
+        branches: &[
+            &[Effect::SacrificeFilter {
+                who: PlayerRel::EventPlayer,
+                filter: &baylee_cards_dsl::Filter::CREATURE,
+            }],
+            &[
+                Effect::LoseLife {
+                    amount: Amount::Fixed(2),
+                    target: PlayerRel::EventPlayer,
+                },
+                Effect::DrawCards {
+                    amount: Amount::Fixed(1),
+                },
+            ],
+        ],
+        secret: false,
+        aggregate: MultiPlayerChoiceAggregate::PerModeChooser,
+    })];
+    let answer = |life: i32, mine: Vec<PublicObject>| {
+        let mut board = vec![creature(7, THEM, 5, 5)];
+        board.extend(mine);
+        let v = view(0, &[life, 20], board);
+        let mode = |index: usize| CastModeDesc {
+            index: u32::try_from(index).expect("small"),
+            kind: CastModeKind::Mode(index),
+            cost: baylee_core::mana::ManaCost::ZERO,
+        };
+        agent().act_with_context(
+            &v,
+            &Pending::ChooseCastMode {
+                player: v.seat,
+                object: obj(7),
+                options: vec![mode(0), mode(1)],
+            },
+            &DecisionContext {
+                source: Some(obj(7)),
+                effects: &FACED,
+                ..Default::default()
+            },
+        )
+    };
+    assert_eq!(
+        answer(20, vec![creature(1, ME, 6, 6)]),
+        PlayerAction::ChooseMode(1)
+    );
+    assert_eq!(
+        answer(2, vec![creature(1, ME, 6, 6)]),
+        PlayerAction::ChooseMode(0)
+    );
+    assert_eq!(
+        answer(20, vec![]),
+        PlayerAction::ChooseMode(0),
+        "nothing to sacrifice"
+    );
+}
+
+/// "Target opponent may draw four cards. If they do, … you may cast a spell
+/// from their hand for free. If they don't, two +1/+1 counters": four cards
+/// are worth one spell, unless they are the last ones.
+#[test]
+fn four_cards_for_a_spell_out_of_this_seats_hand() {
+    static THIEF: [Effect; 1] = [Effect::CaptureAffected {
+        first: &[Effect::AskPlayers {
+            players: PlayerRel::Chosen,
+            needs: baylee_cards_dsl::AskNeeds::Draw(4),
+        }],
+        then: &[
+            Effect::DrawCardsFor {
+                amount: Amount::Fixed(4),
+                who: PlayerRel::RememberedPlayer,
+            },
+            Effect::IfCondition {
+                condition: baylee_cards_dsl::Condition::AmountCompare {
+                    left: &Amount::Players(PlayerRel::RememberedPlayer),
+                    op: baylee_cards_dsl::AmountCmp::AtLeast,
+                    right: &Amount::Fixed(1),
+                },
+                then: &[
+                    Effect::LookAtChosenHand,
+                    Effect::Play {
+                        source: baylee_cards_dsl::PlaySource::Zone {
+                            zone: baylee_cards_dsl::ZoneRef::Hand,
+                            owner: PlayerRel::Chosen,
+                        },
+                        filter: &baylee_cards_dsl::Filter::Any,
+                        controller: PlayerRel::You,
+                        count: baylee_cards_dsl::PlayCount::One,
+                        cost: baylee_cards_dsl::PlayCostMode::WithoutPayingManaCost,
+                        cast_only: true,
+                        copy: false,
+                        exile_instead_of_graveyard: false,
+                        optional: true,
+                    },
+                ],
+                otherwise: &[Effect::AddCounterFilter {
+                    filter: &baylee_cards_dsl::Filter::This,
+                    kind: baylee_cards_dsl::CounterKind::P1P1,
+                    amount: Amount::Fixed(2),
+                }],
+            },
+        ],
+    }];
+    let ask = |library: u32| {
+        let mut v = view(0, &[20, 20], vec![creature(7, THEM, 4, 4)]);
+        v.seats[0].hand_count = 2;
+        v.seats[0].library_count = library;
+        let answer = agent().act_with_context(
+            &v,
+            &may(None),
+            &DecisionContext {
+                source: Some(obj(7)),
+                effects: &THIEF,
+                ..Default::default()
+            },
+        );
+        answer == PlayerAction::YesNo(true)
+    };
+    assert!(ask(40));
+    assert!(!ask(4), "the last four cards");
+}
+
+/// What unspent mana becomes is asked about a color before colorless
+/// (CR 616.1), whatever is resolving.
+#[test]
+fn unspent_mana_becomes_the_color() {
+    let v = view(0, &[20, 20], vec![]);
+    let ask = may(Some(AbilityRef::new(
+        sanctuary().card,
+        AbilityRef::UNSPENT_MANA,
+    )));
+    for effects in [
+        &[][..],
+        &[Effect::LoseLife {
+            amount: Amount::Fixed(19),
+            target: PlayerRel::You,
+        }],
+    ] {
+        let context = DecisionContext {
+            effects,
+            ..DecisionContext::default()
+        };
+        assert_eq!(
+            agent().act_with_context(&v, &ask, &context),
+            PlayerAction::YesNo(true)
+        );
+    }
+}
+
+/// Seven new cards for the hand, offered by an opponent's trigger: taken for
+/// fewer cards than that, and never by who would run out of library.
+#[test]
+fn a_new_hand_is_taken_for_a_smaller_one() {
+    static OFFER: [Effect; 1] = [Effect::AsPlayer {
+        who: PlayerRel::EventPlayer,
+        effects: &[Effect::MayDo {
+            effects: &[
+                Effect::DiscardHand {
+                    who: PlayerRel::You,
+                },
+                Effect::DrawCards {
+                    amount: Amount::Fixed(7),
+                },
+                Effect::PlayerCounters {
+                    who: PlayerRel::You,
+                    kind: baylee_cards_dsl::counters::CONTRACT,
+                    amount: Amount::Fixed(1),
+                },
+            ],
+        }],
+    }];
+    for (hand, library, takes) in [(0, 40, true), (6, 40, true), (7, 40, false), (0, 7, false)] {
+        let mut v = view(0, &[20, 20], vec![creature(1, THEM, 5, 3)]);
+        v.seats[0].hand_count = hand;
+        v.seats[0].library_count = library;
+        let answer = agent().act_with_context(
+            &v,
+            &Pending::YesNo {
+                player: ME,
+                prompt: YesNoPrompt::MayDo,
+                source: None,
+            },
+            &DecisionContext {
+                source: Some(obj(1)),
+                effects: &OFFER,
+                ..Default::default()
+            },
+        );
+        assert_eq!(
+            answer,
+            PlayerAction::YesNo(takes),
+            "{hand} in hand, {library} left"
+        );
+    }
+}
+
+/// "You may put the same number and kind of counters on this": the row of the
+/// ability says which they are.
+#[test]
+fn counters_put_again_are_taken_for_what_they_are() {
+    use baylee_view::{CounterEntry, CounterKind, StackItem};
+    static AGAIN: [Effect; 1] = [Effect::MayDo {
+        effects: &[Effect::PutAllCountersFrom {
+            donor: baylee_cards_dsl::CounterDonor::JustPut { one_of_each: false },
+            target: baylee_cards_dsl::TargetSpec::ThisObject,
+        }],
+    }];
+    for (kind, takes) in [
+        (CounterKind::PLUS_ONE, true),
+        (CounterKind::MINUS_ONE, false),
+    ] {
+        let mut v = view(0, &[20, 20], vec![creature(1, ME, 4, 4)]);
+        let mut row = creature(9, ME, 0, 0);
+        row.stack_item = Some(StackItem::Ability {
+            source: obj(1),
+            ability: None,
+            text: None,
+            rules: None,
+            token: None,
+        });
+        row.counters = vec![CounterEntry { kind, count: 3 }];
+        v.stack = vec![row];
+        let answer = agent().act_with_context(
+            &v,
+            &may(None),
+            &DecisionContext {
+                source: Some(obj(1)),
+                effects: &AGAIN,
+                ..Default::default()
+            },
+        );
+        assert_eq!(answer, PlayerAction::YesNo(takes), "{kind:?}");
+    }
+}
+
+/// Its own spell, whose X it announced: five is worth taking when it paid for
+/// less and not when it paid for more.
+#[test]
+fn a_new_value_of_x_is_taken_only_when_it_is_higher() {
+    static BECOMES_FIVE: [Effect; 1] = [Effect::MayDoOnceEachTurn {
+        effects: &[Effect::EventXBecomes {
+            value: Amount::Fixed(5),
+        }],
+    }];
+    for (announced, takes) in [(0, true), (4, true), (5, false), (9, false)] {
+        let mut spell = creature(2, ME, 0, 0);
+        spell.chosen_x = Some(announced);
+        let v = view(0, &[20, 20], vec![creature(1, ME, 5, 5), spell]);
+        let answer = agent().act_with_context(
+            &v,
+            &Pending::YesNo {
+                player: ME,
+                prompt: YesNoPrompt::MayDo,
+                source: None,
+            },
+            &DecisionContext {
+                source: Some(obj(1)),
+                effects: &BECOMES_FIVE,
+                event_object: Some(obj(2)),
+                ..Default::default()
+            },
+        );
+        assert_eq!(answer, PlayerAction::YesNo(takes), "X = {announced}");
+    }
+}
+
+/// Copies of the best creature, and of nothing where every copy would go to
+/// the legend rule.
+#[test]
+fn tokens_that_may_be_copies_are_copies_of_the_best_creature() {
+    let legend = PublicObject {
+        supertypes: baylee_core::types::SupertypeSet::LEGENDARY,
+        ..creature(5, ME, 7, 7)
+    };
+    let mut small = creature(6, THEM, 2, 2);
+    small.name = "Small".into();
+    let ask = |board: Vec<PublicObject>| {
+        let options = board.iter().map(|o| o.id).collect();
+        agent().act_with_context(
+            &view(0, &[20, 20], board),
+            &Pending::ChooseTargets {
+                player: ME,
+                options,
+                player_options: vec![],
+                min: 0,
+                max: 1,
+                reason: baylee_engine::choice::TargetPrompt::CopyOf,
+            },
+            &DecisionContext {
+                source: Some(obj(7)),
+                ability_index: Some(0),
+                copying: Some(&[]),
+                ..Default::default()
+            },
+        )
+    };
+    let copies = |objects| PlayerAction::ChooseTargets {
+        objects,
+        players: vec![],
+    };
+    assert_eq!(ask(vec![legend.clone(), small]), copies(vec![obj(6)]));
+    assert_eq!(ask(vec![legend]), copies(vec![]));
 }

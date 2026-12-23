@@ -71,6 +71,66 @@ pub(super) fn create_for_target(
     }
 }
 
+/// The permanents `Effect::ChooseAndCreateTokenCopy` offers to copy.
+fn choices(
+    state: &GameState,
+    res: &Resolution,
+    filter: &'static Filter,
+) -> impl Iterator<Item = ObjectId> {
+    let context = res.rule_context();
+    let you = res.controller;
+    state.battlefield_seen().filter(move |&id| {
+        state
+            .object(id)
+            .is_some_and(|obj| eval::matches_with_context(filter, state, obj, you, context))
+    })
+}
+
+/// Whether there is a permanent to copy at all.
+pub(in crate::resolve) fn any_choice(
+    state: &GameState,
+    res: &Resolution,
+    filter: &'static Filter,
+) -> bool {
+    choices(state, res, filter).next().is_some()
+}
+
+/// Copies the event's object as it left the battlefield. It is found by the
+/// event alone: what this resolution did with the card does not matter.
+pub(super) fn create_of_departed(
+    state: &mut GameState,
+    res: &mut Resolution,
+    amount: Amount,
+    mods: &'static [CopyMod],
+) -> Option<Pending> {
+    let you = res.controller;
+    let count = amount2(&amount, state, you, res);
+    let event = res
+        .subject
+        .event_identity()
+        .map(|(event, _)| event.object)
+        .or(res.event_object);
+    let seen = super::super::event_object_identity(state, res).map(|(version, _)| version);
+    let departed = event.zip(seen).and_then(|(event, seen)| {
+        state
+            .ltb_versions
+            .iter()
+            .find(|&&(object, version)| {
+                // The event names what died, its card in the graveyard, or
+                // that card where this resolution has exiled it.
+                object == event && (0..=2).any(|moves| version.wrapping_add(moves) == seen)
+            })
+            .map(|&(object, version)| DamageSourceRef { object, version })
+    });
+    let Some(original) = departed.filter(|_| count > 0) else {
+        res.subject.found.clear();
+        return None;
+    };
+    let made = super::create_modified_token_copies_for(state, res, you, original, mods, count);
+    super::remember_created_tokens(state, res, &made);
+    None
+}
+
 pub(super) fn choose_and_create(
     state: &mut GameState,
     res: &mut Resolution,
@@ -84,15 +144,7 @@ pub(super) fn choose_and_create(
         res.subject.found.clear();
         return None;
     }
-    let context = res.rule_context();
-    let options: Vec<ObjectId> = state
-        .battlefield_seen()
-        .filter(|&id| {
-            state
-                .object(id)
-                .is_some_and(|obj| eval::matches_with_context(filter, state, obj, you, context))
-        })
-        .collect();
+    let options: Vec<ObjectId> = choices(state, res, filter).collect();
     match options.as_slice() {
         [] => {
             res.subject.found.clear();
@@ -187,7 +239,9 @@ fn filter_uses_created_by_source(filter: &Filter) -> bool {
         Filter::And(parts) | Filter::Or(parts) => parts.iter().any(filter_uses_created_by_source),
         Filter::Not(inner)
         | Filter::AttachedTo(inner)
-        | Filter::LowestManaValueOnBattlefield(inner) => filter_uses_created_by_source(inner),
+        | Filter::HasAttached(inner)
+        | Filter::LowestManaValueOnBattlefield(inner)
+        | Filter::GreatestPowerOfItsController(inner) => filter_uses_created_by_source(inner),
         _ => false,
     }
 }
@@ -253,21 +307,30 @@ pub(in crate::resolve) fn schedule_cleanup(
     if cleanup == CopyCleanup::None {
         return;
     }
-    let src_version = source_version(state, res)
-        .or_else(|| state.object(res.source).map(|o| o.version))
-        .unwrap_or(0);
+    let source = said_by(state, res);
+    let later = match cleanup {
+        CopyCleanup::SacrificeAtNextEndStep => Some(DelayedWhen::NextEndStep),
+        CopyCleanup::SacrificeAtEndOfCombat => Some(DelayedWhen::EndOfCombatThisTurn),
+        _ => None,
+    };
+    if let Some(when) = later {
+        let tokens = made
+            .iter()
+            .map(|&object| DamageSourceRef {
+                object,
+                version: state.object(object).map_or(0, |o| o.version),
+            })
+            .collect();
+        state.sacrifice_later(controller, when, source, res.text, tokens);
+        return;
+    }
+    let src_version = source.version;
     for &id in made {
         let version = state.object(id).map_or(0, |o| o.version);
         let delayed = match cleanup {
-            CopyCleanup::None => None,
-            CopyCleanup::SacrificeAtNextEndStep => Some((
-                DelayedWhen::NextEndStep,
-                DelayedAction::Sacrifice { card: id, version },
-            )),
-            CopyCleanup::SacrificeAtEndOfCombat => Some((
-                DelayedWhen::EndOfCombatThisTurn,
-                DelayedAction::Sacrifice { card: id, version },
-            )),
+            CopyCleanup::None
+            | CopyCleanup::SacrificeAtNextEndStep
+            | CopyCleanup::SacrificeAtEndOfCombat => None,
             CopyCleanup::ExileAtNextEndStep => Some((
                 DelayedWhen::NextEndStep,
                 DelayedAction::TriggerAbout {
@@ -301,4 +364,32 @@ pub(in crate::resolve) fn schedule_cleanup(
             });
         }
     }
+}
+
+/// The source, as the ability or spell came from it, that says what happens to
+/// the tokens later.
+fn said_by(state: &GameState, res: &Resolution) -> DamageSourceRef {
+    let version = source_version(state, res)
+        .or_else(|| state.object(res.source).map(|o| o.version))
+        .unwrap_or(0);
+    DamageSourceRef {
+        object: res.source,
+        version,
+    }
+}
+
+/// "Sacrifice them at the beginning of the next end step."
+pub(super) fn sacrifice_at_next_end_step(
+    state: &mut GameState,
+    res: &Resolution,
+    controller: PlayerId,
+    made: &[ObjectId],
+) {
+    schedule_cleanup(
+        state,
+        res,
+        controller,
+        made,
+        CopyCleanup::SacrificeAtNextEndStep,
+    );
 }

@@ -89,8 +89,24 @@ TapToHelpPay = Gira permanentes para ayudar a pagar – cada uno paga uno
 DelveToHelpPay = Exilia cartas de tu cementerio para ayudar a pagar – cada una paga uno
 CrewWithPower = Tripular { $power }: gira cualquier cantidad de tus otras criaturas enderezadas con fuerza total de { $power } o más
 SaddleWithPower = Ensillar { $power }: gira cualquier cantidad de tus otras criaturas enderezadas con fuerza total de { $power } o más
+TapWithPower = Gira cualquier cantidad de tus criaturas enderezadas con fuerza total de { $power } o más
+PowerTally = Fuerza total elegida: { $have } de { $need }
 CollectEvidenceWithManaValue = Recopilar pruebas { $mv }: exilia cualquier cantidad de cartas de tu cementerio con valor de maná total de { $mv } o más
+ExileForSymbols = Exilia cartas de tu cementerio que sumen { $need } o más símbolos de maná { $color } (elegidos: { $have } de { $need })
+SymbolsTally = { $have } de { $need } símbolos de maná { $color }
+SymbolsMissing =
+    { $missing ->
+        [one] Falta { $missing } símbolo
+       *[other] Faltan { $missing } símbolos
+    }
+ManaValueTally = Valor de maná total elegido: { $have } de { $need }
+TotalMissing =
+    { $missing ->
+        [one] Falta { $missing }
+       *[other] Faltan { $missing }
+    }
 RetargetContext = Objetivo { $position } de { $total }: { $target }. { $question }
+TargetForPlayer = { $question } (solo de { $player })
 RetargetOriginal = Objetivo anterior { $position } de { $total }: { $target }
 PreviousTarget = objetivo anterior
 KeepCurrentTarget = Conservar objetivo actual
@@ -102,6 +118,7 @@ KeepTargetsForAllCopies = Conservar para todas las copias
 NameChooserHint = Escribe un nombre y haz clic en él o pulsa Enter.
 NameChosenHint = «{ $name }» está elegido: pulsa Enter o haz clic para nombrarlo.
 DamageShare = Daño al objetivo { $position } de { $total }, quedan { $remaining } por dividir ({ $min }–{ $max })
+DividedShieldShare = Daño prevenido al objetivo { $position } de { $total }, quedan { $remaining } por dividir ({ $min }–{ $max })
 ReplicateHowOften = Replicar { $cost }: ¿cuántas veces pagar? ({ $min }–{ $max })
 MultikickerHowOften = Multiestímulo { $cost }: ¿cuántas veces pagar? ({ $min }–{ $max })
 SquadHowOften = Escuadrón { $price }: ¿cuántas veces pagar? ({ $min }–{ $max })
