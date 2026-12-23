@@ -8,6 +8,59 @@ fn digest(value: &impl Serialize) -> String {
 }
 
 #[test]
+fn inspecting_forced_inputs_preserves_every_emitted_frame_and_target() {
+    let (record, _) = net_game();
+    let (baseline, reference) = value_only_frames(&record, None).unwrap();
+    let mut frames = baseline.into_iter();
+    let forced = RefCell::new(BTreeSet::new());
+    let emitted = RefCell::new(BTreeSet::new());
+    let observed = stream_game4_asking(
+        &record,
+        17,
+        true,
+        None,
+        None,
+        None,
+        false,
+        11,
+        None,
+        TeamHands::Private,
+        Asks4 {
+            value_only: true,
+            probe: Some(&|p| {
+                assert!(emitted.borrow_mut().insert(p.decision_seq));
+            }),
+            forced_probe: Some(&|p| {
+                assert_eq!(p.seat, p.view.seat.get());
+                assert!(p.view.shared_hands.iter().all(|hand| hand.public));
+                assert!(forced.borrow_mut().insert(p.decision_seq));
+            }),
+            ..Asks4::default()
+        },
+        |step| {
+            let expected = frames.next().expect("probe introduced a frame");
+            // Compare the entire serialized frame including the target, plus
+            // the conversion-only metadata omitted from that representation.
+            assert_eq!(digest(&expected), digest(&step));
+            assert_eq!(expected.seat_input, step.seat_input);
+            assert_eq!(expected.record_input_n, step.record_input_n);
+            assert_eq!(expected.cand_classes, step.cand_classes);
+            assert!(expected.search_root.is_none() && step.search_root.is_none());
+            Ok(())
+        },
+    )
+    .unwrap();
+    assert!(frames.next().is_none(), "probe dropped a frame");
+    let (forced, emitted) = (forced.into_inner(), emitted.into_inner());
+    assert!(!forced.is_empty() && !emitted.is_empty());
+    assert!(forced.is_disjoint(&emitted));
+    assert_eq!(observed.coverage.counts, reference.coverage.counts);
+    assert_eq!(observed.unencoded_decisions, reference.unencoded_decisions);
+    assert_eq!(observed.steps, reference.steps);
+    assert_eq!(observed.replay_check, ReplayCheck::Exact);
+}
+
+#[test]
 fn probe_matches_private_e11_views_before_the_answer() {
     let (record, sidecar) = net_game();
     let actual = RefCell::new(Vec::new());
