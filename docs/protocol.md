@@ -460,8 +460,10 @@ Elk, Garruk's Warsteed, Gideon's Resolve, Goldmane Griffin, Niambi, Faithful
 Healer, Raven Clan War Axe, Rowan's Stalwarts, Sorin's Guide, Sun-Blessed
 Mount, Teferi's Wavecaster, Visage of Bolas, Yanling's Harbinger). Redcap Melee
 costs a land for a nonred token as well, and Timeless Witness, a stub below it,
-plays. All 63 of these cards keep their old definitions in
-`crates/cards/src/legacy`.
+plays. Astor, Bearer of Blades, Forging the Anchor and Kamahl's Druidic Vow look
+at the top cards of the library from revision 6 and show the table only those
+the player takes; below it they revealed every card they looked at. All 66 of
+these cards keep their old definitions in `crates/cards/src/legacy`.
 From revision 6 a spell, an activated or a loyalty ability that prints "for
 each opponent, … up to one target … that player controls"
 (`TargetSpec::ObjectOfEachOpponent`: Mass Mutiny, Tempted by the Oriq, Mega

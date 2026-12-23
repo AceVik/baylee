@@ -9646,3 +9646,14 @@ damage to you this turn" and "exile that card", without a card admitted.
 - **A new way to say a count has to be taught to `validate`.** It compares
   "up to X target" with the source and knew no `up_to_amount`, so 14 right
   cards came out as wrong ones.
+
+## 2026-12-23 — "Look at" and "reveal" are different promises
+
+- **`Reveal$ True` does not always mean "reveal the top cards".** On Astor,
+  Bearer of Blades, Forging the Anchor and Kamahl's Druidic Vow the script says
+  it of a look; the card shows only what is picked. Read as written it gave
+  hidden cards away to the whole table, and the card test passed, because it
+  asked where the cards went and not who saw them. The Oracle text decides.
+- **Test hidden information from the other seat.** Ask that seat's view and
+  its log (`baylee-gamehost`, `view/tests/revealed.rs`) at the moment of the
+  choice and afterwards, and once with nothing taken.

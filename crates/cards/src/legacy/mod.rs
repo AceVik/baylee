@@ -146,6 +146,7 @@ mod r5_apprentice_necromancer;
 mod r5_arms_race;
 mod r5_ashiok_s_forerunner;
 mod r5_ashling_the_limitless;
+mod r5_astor_bearer_of_blades;
 mod r5_attack_in_the_box;
 mod r5_author_of_shadows;
 mod r5_avenging_druid;
@@ -186,6 +187,7 @@ mod r5_fatal_frenzy;
 mod r5_ferocity;
 mod r5_final_fortune;
 mod r5_footsteps_of_the_goryo;
+mod r5_forging_the_anchor;
 mod r5_fugitive_druid;
 mod r5_gaea_s_blessing;
 mod r5_garruk_s_warsteed;
@@ -207,6 +209,7 @@ mod r5_insidious_dreams;
 mod r5_ivy_seer;
 mod r5_jasmine_seer;
 mod r5_junkyo_bell;
+mod r5_kamahl_s_druidic_vow;
 mod r5_kami_of_industry;
 mod r5_killer_instinct;
 mod r5_krovikan_elementalist;
@@ -353,6 +356,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::ASHLING_THE_LIMITLESS,
         fixed_in: 6,
         old: &r5_ashling_the_limitless::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::ASTOR_BEARER_OF_BLADES,
+        fixed_in: 6,
+        old: &r5_astor_bearer_of_blades::CARD,
     },
     Row {
         card: baylee_core::generated::index::ATTACK_IN_THE_BOX,
@@ -700,6 +708,11 @@ static ROWS: &[Row] = &[
         old: &r0_force_of_rage::CARD,
     },
     Row {
+        card: baylee_core::generated::index::FORGING_THE_ANCHOR,
+        fixed_in: 6,
+        old: &r5_forging_the_anchor::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::FORUM_FAMILIAR,
         fixed_in: 3,
         old: &r2_forum_familiar::CARD,
@@ -878,6 +891,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::JUNKYO_BELL,
         fixed_in: 6,
         old: &r5_junkyo_bell::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::KAMAHL_S_DRUIDIC_VOW,
+        fixed_in: 6,
+        old: &r5_kamahl_s_druidic_vow::CARD,
     },
     Row {
         card: baylee_core::generated::index::KAMI_OF_INDUSTRY,
