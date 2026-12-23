@@ -67,7 +67,7 @@ the form and its draft alone. Reduced motion skips the fade.
 | Walk the ability sheet: its column / its mana pips | `W` `S` / `A` `D` | implemented |
 | Turn the ability sheet's page | `0` | implemented |
 | Mulligan keep / bottom | `K` / `B` | implemented |
-| Yes / no; `N` is also *Don't pay* in a payment window that pays for no cast (an echo, a tax), and "Don't" where a trigger may go without a target | `Y` / `N` | implemented |
+| Yes / no; `N` is also *Don't pay* in a payment window that pays for no cast (an echo, a tax), pressed twice: the first press says that the card's consequence follows; and "Don't" where a trigger may go without a target | `Y` / `N` | implemented |
 | Remember this answer: this turn, this game, this deck, always, off (the bookmark beside the answers) | `⇧R` | implemented |
 | Take over from a remembered answer: hold any key to keep it waiting, `Esc` or *Stop* to answer everything yourself this turn | `Esc` | implemented |
 | Let the stack resolve (stop asking me) | `F6` | implemented |
@@ -620,7 +620,7 @@ key can never take a way out the sheet does not show.
 
 | Action | Default | What it does |
 |---|---|---|
-| The click / confirm | `Enter` / `Space` | presses the lead answer — *play again* at a gateway's table, *back to the lobby* offline |
+| The click / confirm | `Enter` / `Space` | presses the lead answer, the first on the sheet: *play again* at a gateway's table, *back to the draft* after a draft's match, else *watch replay* or *back to the lobby* |
 | Cancel | `Esc` | always the way back to the lobby |
 
 A replay's end sheet leads with *Watch again*; `Esc` is *Back to replays*.

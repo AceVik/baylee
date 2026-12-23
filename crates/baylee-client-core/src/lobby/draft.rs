@@ -65,6 +65,12 @@ impl DraftDesk {
         self.view = Some(next.clone());
     }
 
+    /// The draft this desk is at, empty while there is none.
+    #[must_use]
+    pub fn room(&self) -> &str {
+        &self.room
+    }
+
     /// Main deck in its current order, one index per copy.
     #[must_use]
     pub fn main(&self) -> &[CardIndex] {

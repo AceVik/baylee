@@ -4957,8 +4957,11 @@ driven by a tape instead of a socket.
   what still holds there, on the sheet as in the list. The sheet hears the
   answer while it stands (`replays::hear_share`; every other answer waits for
   the lobby), sends one change at a time, and says *shared* where no answer
-  came and the hand may be visible. A page of the list that
-  did not come is said and can be asked for again. A replay opens as `Screen::Replay`, never
+  came and the hand may be visible. Until the gateway has said so the box
+  holds a clock and *Sending …*, never an empty square; why a change was not
+  taken stands behind its words until the next press. A page of the list that
+  did not come is said and can be asked for again, the first one with *Retry*
+  under the list. A replay opens as `Screen::Replay`, never
   `Screen::Seated`; leaving it comes back to the tab. *Watch replay* stands
   on a finished game's end sheet (a local game, a hosted one the player sat
   in); a replay's end sheet offers *Watch again*, *Watch from…* and *Back to
@@ -10401,6 +10404,11 @@ for the same rows — `Detailed`, `Large`, `Grid` — chosen by three icon
 segments at the right end of the controls row, and the sideways axis is a
 click rather than a refusal.
 
+Only the name gives way on a `Detailed` row. Where the sheet is too narrow for
+a name of twenty characters with the type line beside it (`tray::type_beside`,
+a window 1280 wide with the stack open), the type line stands under the name
+in the same row height.
+
 Three things fix those three shapes, and none of them is a taste. **The
 picture has one size.** Card art is fetched at `ArtSize::Small`, 146 × 204
 device pixels, so a 73-logical-pixel card is one texel to one pixel at
@@ -11922,7 +11930,9 @@ a line the host sent never changes, and redrawing thousands of lines for
 each new one would write the whole log once per action. The list follows
 its newest line until the player scrolls up (`LogFollow`), and lines that
 arrive under a list scrolled up light a pill at its bottom that takes it
-back. The scrollbar is Bevy's own (`ScrollbarPlugin`), so its thumb drags.
+back. A card's text that arrives writes the lines again in place: whoever
+reads further up stays on their line, here and in the result sheet
+(`VirtualLog::reword`). The scrollbar is Bevy's own (`ScrollbarPlugin`), so its thumb drags.
 A line's sentence clips y on its own node (`TEXT_OWN_HEIGHT`). Bevy reports
 a text's content as the text set one word to a line, and taffy carries that
 into the list's scroll range: measured, the panel's range came to 776 pixels

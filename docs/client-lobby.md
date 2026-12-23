@@ -217,11 +217,15 @@ with house drafters.
 Each pick displays the current pack, pass direction, countdown and private
 pool. After the last pack, edit the suggested deck, adding basic lands as
 needed, then submit at least 40 cards. Changes stay while you look into the
-library or close the panel. If the time runs out while the panel is open, a
-changed deck of at least 40 cards is submitted as it stands five seconds
-before, and the page says so. Otherwise the suggested deck is played. The
-registered deck stays fixed for the round robin. Accept the current pairing to enter each duel. Reopen
-Draft on the same account to return to a pod. Closing the panel preserves
+library or close the panel. If the time runs out, a changed deck of at least
+40 cards is submitted as it stands five seconds before, and the lobby says
+so. This also happens with the panel closed or in another game, as long as
+the client runs and you stay signed in; the table of that game says nothing,
+the panel shows the submitted deck afterwards. Otherwise the suggested deck is
+played. The registered deck stays fixed for the round robin. Accept the
+current pairing to enter each duel. Its end leads back to the draft, and
+offers no other game at that table. Reopen Draft on the same account to
+return to a pod. Closing the panel preserves
 the seat and timers. Confirming Leave gives up the seat. A gateway restart
 discards pods. See [draft lifetime and privacy](privacy.md) and
 [commands and timeouts](protocol.md#booster-drafts).

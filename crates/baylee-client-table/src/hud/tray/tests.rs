@@ -1553,3 +1553,148 @@ fn the_footer_names_the_key_that_ticks_and_the_key_that_sends() {
         .count();
     assert_eq!(lines, 1, "only the library search's footer names the keys");
 }
+
+/// Only the name gives way on a row, and in a sheet 503 wide the type line
+/// beside it left it nothing: a library was searched without one name to
+/// read. Laid out with the shipped fonts, the name keeps the room of ten
+/// characters at every width a sheet can have, and the type line stays on the
+/// row, beside the name or under it.
+#[test]
+fn a_row_keeps_its_name_at_every_width() {
+    use baylee_core::ids::ObjectId;
+    const NAME: &str = "Sea Gate Loremaster";
+    bevy::tasks::IoTaskPool::get_or_init(Default::default);
+    let zone = BrowseZone::Graveyard(PlayerId::new(0));
+    let view = ViewBuilder::new(2)
+        .with_graveyard(0, vec![printed(10, 0, NAME, 1)])
+        .build();
+    let row = BrowseRow {
+        id: ObjectId::new(10, 0),
+        name: NAME.to_string(),
+        art: None,
+        zone,
+        standing: baylee_client_core::browser::RowStanding::default(),
+        place: None,
+        pile: None,
+        mana_value: 5,
+        types: baylee_core::types::TypeSet::EMPTY,
+        token: false,
+        time: None,
+    };
+    let texts = crate::cardtext::CardTexts::default();
+    let mode = crate::face::FaceMode::default();
+    let settings = crate::settings::ClientSettings::default();
+    let faces = crate::hud::FaceCtx {
+        view: Some(&view),
+        texts: &texts,
+        mode: &mode,
+        settings: &settings,
+        widths: crate::face::Widths::of(None),
+    };
+    let browser = Browser::default();
+    let table = statics();
+    for (width, beside) in [
+        (Placement::MIN_W, false),
+        (420.0, false),
+        (503.0, false),
+        (600.0, false),
+        (720.0, true),
+        (Placement::DEFAULT_W, true),
+    ] {
+        let (mut app, fonts) = crate::face::tests::layout_app();
+        let assets = app.world().resource::<AssetServer>().clone();
+        let mut textures = {
+            let mut images = app.world_mut().resource_mut::<Assets<Image>>();
+            CardTextures::new(&mut images, 1 << 20)
+        };
+        app.world_mut().spawn(Window {
+            resolution: bevy::window::WindowResolution::new(1280, 720)
+                .with_scale_factor_override(1.0),
+            ..default()
+        });
+        app.world_mut().spawn(Camera2d);
+        let list = app
+            .world_mut()
+            .spawn(Node {
+                width: px(width),
+                flex_direction: FlexDirection::Column,
+                ..default()
+            })
+            .id();
+        super::rows::spawn_rows(
+            &mut app.world_mut().commands(),
+            list,
+            Lang::De,
+            std::slice::from_ref(&row),
+            ViewMode::Detailed,
+            GridCtx {
+                browser: &browser,
+                interaction: None,
+                view: &view,
+                statics: &table,
+                fonts: &fonts,
+                measure: width - 2.0 * TRAY_SIDE,
+                headed: false,
+                lit: &[],
+            },
+            &faces,
+            &mut textures,
+            &assets,
+            &mut None,
+        );
+        app.world_mut().flush();
+        for _ in 0..3 {
+            app.update();
+        }
+
+        // What of each line can be seen: the box that clips it.
+        // Its words are in the spans below it.
+        let mut lines = app
+            .world_mut()
+            .query_filtered::<(Option<&Children>, &ChildOf), With<Text>>();
+        let seen: Vec<(String, Rect)> = lines
+            .iter(app.world())
+            .map(|(runs, boxed)| {
+                let words = runs
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|run| app.world().get::<TextSpan>(*run))
+                    .map(|run| run.0.as_str())
+                    .collect::<String>();
+                let at = boxed.parent();
+                let node = app.world().get::<ComputedNode>(at).unwrap();
+                let middle = app
+                    .world()
+                    .get::<bevy::ui::UiGlobalTransform>(at)
+                    .unwrap()
+                    .translation;
+                (words, Rect::from_center_size(middle, node.size()))
+            })
+            .collect();
+        let name = seen
+            .iter()
+            .find(|(text, _)| text == NAME)
+            .map(|(_, r)| *r)
+            .unwrap_or_else(|| panic!("{width}: no name in {seen:?}"));
+        assert!(
+            name.width() >= 10.0 * TRAY_CH * TRAY_NAME_SIZE,
+            "{width}: {} px of name",
+            name.width()
+        );
+        let kind = seen
+            .iter()
+            .find(|(text, _)| text.contains("Creature") || text.contains("Kreatur"))
+            .map(|(_, r)| *r)
+            .unwrap_or_else(|| panic!("{width}: no type line in {seen:?}"));
+        assert_eq!(kind.min.x > name.max.x, beside, "{width}: {seen:?}");
+        assert_eq!(kind.min.y >= name.max.y, !beside, "{width}: {seen:?}");
+        let row = app.world().get::<Children>(list).unwrap()[0];
+        let slot = app.world().get::<ComputedNode>(row).unwrap();
+        assert!(
+            (slot.size().y - TRAY_ROW_H).abs() <= 1.0,
+            "{width}: the row is {} high",
+            slot.size().y
+        );
+        assert!(kind.height() + name.height() <= TRAY_ROW_H || beside);
+    }
+}
