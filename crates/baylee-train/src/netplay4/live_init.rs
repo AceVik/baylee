@@ -32,11 +32,11 @@ impl NetPlayer4 {
         Ok(())
     }
 
-    /// Starts one live seat using its full [`baylee_seat::DeckList`] (`main`, `sideboard`, `commanders`).
+    /// Starts one seat using its full [`baylee_seat::DeckList`] (`main`, `sideboard`, `commanders`).
     ///
     /// # Errors
     /// Returns an error if the roster size or viewing seat is invalid.
-    #[cfg(feature = "live-seat")]
+    #[cfg(any(feature = "live-seat", feature = "deck-lab"))]
     pub fn init_own_deck_list(
         &mut self,
         viewer: PlayerId,

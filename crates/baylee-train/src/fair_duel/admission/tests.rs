@@ -57,8 +57,16 @@ fn fixture() -> (Facts, Lists) {
 }
 
 fn check(facts: &Facts, lists: &Lists, time: i64) -> Result<Admitted> {
+    check_shuffles(facts, lists, time, [[31], [32], [33]])
+}
+
+fn check_shuffles(
+    facts: &Facts,
+    lists: &Lists,
+    time: i64,
+    shuffles: [[u64; 1]; 3],
+) -> Result<Admitted> {
     let formats = [Format::Standard, Format::Highlander, Format::Commander];
-    let shuffles = [[31], [32], [33]];
     let pools = std::array::from_fn(|i| Pool {
         format: formats[i],
         lists: &lists[i],
@@ -71,6 +79,15 @@ fn check(facts: &Facts, lists: &Lists, time: i64) -> Result<Admitted> {
 pub(super) fn admitted_fixture() -> Result<Admitted> {
     let (facts, lists) = fixture();
     check(&facts, &lists, CAPTURED)
+}
+
+#[cfg(feature = "onnx")]
+pub(super) fn different_table(shuffle: u64, change_other: bool) -> Result<Admitted> {
+    let (facts, mut lists) = fixture();
+    if change_other {
+        lists[0][1][0] = vec!["60 Swamp".into()];
+    }
+    check_shuffles(&facts, &lists, CAPTURED, [[shuffle], [32], [33]])
 }
 
 #[test]
