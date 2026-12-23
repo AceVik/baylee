@@ -1471,6 +1471,7 @@ impl Effect {
             | Effect::CreateToken { .. }
             | Effect::CreateTokensFor { .. }
             | Effect::CantAttackYouNextTurn { .. }
+            | Effect::CantAttackPlayer { .. }
             | Effect::DealDamageToMatchingTargets { .. }
             | Effect::RandomGraveyardToHand { .. }
             | Effect::MoveCounter { .. }

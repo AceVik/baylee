@@ -337,6 +337,9 @@ impl Builder<'_, '_> {
                     _ => self.table.for_decider(&words::choice_prompt(*prompt)),
                 };
                 self.line(format!("QUESTION: {question}."));
+                if let Some(wanted) = self.symbols_wanted(*prompt, options) {
+                    self.line(wanted);
+                }
                 if options.is_empty() || *max == 0 {
                     self.line("No matching cards are available; submit pick=[].");
                 }
@@ -1122,6 +1125,39 @@ impl Builder<'_, '_> {
         let sentence = ability_sentence(self.table, step.source, index)?;
         let (cost, _) = sentence.split_once(':')?;
         Some(cost.trim())
+    }
+
+    /// What a price counted in mana symbols wants of the cards, and how many
+    /// each of them has: the question itself states no sum.
+    fn symbols_wanted(
+        &self,
+        prompt: baylee_engine::choice::ChoicePrompt,
+        options: &[ObjectId],
+    ) -> Option<String> {
+        if prompt != baylee_engine::choice::ChoicePrompt::CostExile {
+            return None;
+        }
+        let note = self.request.note.as_ref()?;
+        let (color, least) = baylee_client_core::decision::symbols_wanted(note)?;
+        let word = words::color_name(ManaColor::from_color(color));
+        let each: Vec<String> = options
+            .iter()
+            .filter_map(|&id| {
+                let card = self.table.view.object(id)?.card?;
+                let symbols = crate::wake::printed_cost(card)?
+                    .symbols()
+                    .filter(|symbol| symbol.colors().contains(color))
+                    .count();
+                Some(format!("{} {symbols}", self.table.named(id)))
+            })
+            .collect();
+        Some(format!(
+            "The cards exiled for this cost must have {least} or more {word} mana symbols among \
+             their mana costs in all; more is allowed. Cards you chose for it before count and \
+             are not offered again; if the sum is still short, you are asked for more. {word} \
+             symbols: {}.",
+            each.join(", ")
+        ))
     }
 
     /// Which of several questions a cost asks of one kind this one is, where

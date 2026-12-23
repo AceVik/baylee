@@ -44,6 +44,7 @@ mod loyalty_x;
 mod next_spell;
 mod permissions;
 mod play_remembered;
+pub(crate) mod price_copies;
 mod run_charges;
 mod tokens;
 
@@ -3302,6 +3303,11 @@ impl HeuristicAgent {
                 subject.map_or(0, |o| if self.hostile(o.owner, me) { -350 } else { 350 })
             }
             Effect::PlayRemembered { grant, limit, .. } => play_remembered::worth(grant, *limit),
+            Effect::Play {
+                source: baylee_cards_dsl::PlaySource::ExiledForCost,
+                count,
+                ..
+            } => price_copies::worth(view, *count),
             // A permanent goes away; a card comes back to be drawn again.
             Effect::PutInLibrary {
                 card: TargetSpec::Object(_) | TargetSpec::EventObject,
@@ -4571,6 +4577,8 @@ impl HeuristicAgent {
                 CostPart::Waterbend(n) => i64::from(*n) * 15,
                 CostPart::CraftMaterials { min, .. } => i64::from(*min) * 80,
                 CostPart::CollectEvidence(mv) => i64::from(*mv) * 5,
+                // Cards that come back as copies, one with every activation.
+                CostPart::ExileForSymbols { least, .. } => i64::from(*least) * 5,
                 CostPart::ReturnToHand(filter) => own(filter, &|_| true)
                     .into_iter()
                     .map(|o| i64::from(o.mana_value) * 60 + 50)

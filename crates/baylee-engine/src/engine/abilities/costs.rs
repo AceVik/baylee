@@ -1734,6 +1734,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         }
                     }
                 }
+                CostPart::ExileForSymbols { .. } => {
+                    let menu = self.cost_menu(player, source, parts, part);
+                    if !cost_wizard::symbols::enough(&self.state, part, &menu) {
+                        return false;
+                    }
+                }
                 // A cost that has to ask a question, asked of the board
                 // instead of refused outright. `cost_wizard::options` is the
                 // one reader of "what may pay this", and it is the same list
@@ -2574,6 +2580,32 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     }
                     for &card in cards {
                         cost_wizard::pay(&mut self.state, player, part, card)?;
+                    }
+                }
+                CostPart::ExileForSymbols { .. } => {
+                    let Some(cards) = answers.next() else {
+                        return Err(EngineError::IllegalAction("unanswered cost in cards"));
+                    };
+                    let options = cost_wizard::menu(&self.state, player, source, &cost.parts, part);
+                    if cards
+                        .iter()
+                        .enumerate()
+                        .any(|(i, id)| cards[..i].contains(id) || !options.contains(id))
+                        || !cost_wizard::symbols::enough(&self.state, part, cards)
+                    {
+                        return Err(EngineError::IllegalAction(
+                            "these cards do not pay this cost",
+                        ));
+                    }
+                    for &card in cards {
+                        cost_wizard::pay(&mut self.state, player, part, card)?;
+                        // Where the card is now: a new object (CR 400.7).
+                        paid.exiled.extend(
+                            self.state
+                                .object(card)
+                                .filter(|o| o.zone == crate::zone::Zone::Exile && o.is_card())
+                                .and_then(|_| self.state.source_identity(card)),
+                        );
                     }
                 }
                 // The parts that had to ask, paid with the answers in the

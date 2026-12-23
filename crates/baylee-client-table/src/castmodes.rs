@@ -906,6 +906,7 @@ fn parts_payable(view: &PlayerView, card: ObjectId, parts: &[CostPart]) -> bool 
         | CostPart::SacrificeX(_)
         | CostPart::SacrificeAll(_)
         | CostPart::ExileFromSingleGraveyard { .. }
+        | CostPart::ExileForSymbols { .. }
         | CostPart::ExileTopOfLibrary(_)
         | CostPart::PayAttachedManaCost
         | CostPart::ReturnUnblockedAttacker

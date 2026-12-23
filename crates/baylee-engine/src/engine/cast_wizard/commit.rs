@@ -473,6 +473,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 | CostPart::RevealFromHandX(_)
                 | CostPart::ExileFromGraveyardX(_)
                 | CostPart::CraftMaterials { .. }
+                | CostPart::ExileForSymbols { .. }
                 | CostPart::Either(_, _)
                 | CostPart::Waterbend(_)
                 | CostPart::WaterbendX
@@ -882,6 +883,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 | CostPart::PayAttachedManaCost
                 | CostPart::ReturnUnblockedAttacker
                 | CostPart::CraftMaterials { .. }
+                | CostPart::ExileForSymbols { .. }
                 | CostPart::Either(_, _)
                 | CostPart::SacrificeGrantor => {}
             }

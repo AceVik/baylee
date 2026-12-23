@@ -39,6 +39,8 @@ pub(super) fn named(lang: Lang, label: &str) -> Option<String> {
         "Doubt" => Phrase::SideDoubt,
         "NCR" => Phrase::SideNcr,
         "Legion" => Phrase::SideLegion,
+        "Odd" => Phrase::FilterOdd,
+        "Even" => Phrase::FilterEven,
         "Brotherhood" => Phrase::SideBrotherhood,
         "Enclave" => Phrase::SideEnclave,
         "Artifact" => Phrase::KindArtifact,

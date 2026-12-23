@@ -21,5 +21,7 @@ pub mod hela_s_arcanum;
 pub mod penance_stare;
 #[path = "mdd/rise_from_the_nether.rs"]
 pub mod rise_from_the_nether;
+#[path = "mdd/temple_of_khonshu.rs"]
+pub mod temple_of_khonshu;
 #[path = "mdd/the_darkhold.rs"]
 pub mod the_darkhold;

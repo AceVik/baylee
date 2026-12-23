@@ -275,6 +275,7 @@ pub(super) fn copy_spell(
             sacrificed_lki: paid.sacrificed_lki,
             sacrificed: paid.sacrificed,
             sacrificed_many: paid.sacrificed_many.clone(),
+            exiled: paid.exiled.clone(),
             source_after_cost: paid.source_after_cost,
             tapped: paid.tapped,
             ..crate::object::PaidRecord::default()

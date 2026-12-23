@@ -133,6 +133,7 @@ fn reads_effects(effects: &'static [Effect]) -> bool {
             }
             | Effect::CreateTokensFor { player: who, .. }
             | Effect::CantAttackYouNextTurn { players: who }
+            | Effect::CantAttackPlayer { who, .. }
             | Effect::MayDoFor { player: who, .. }
             | Effect::PlayerMayPayOr { player: who, .. }
             | Effect::PlayerMayPayLifeOr { player: who, .. }

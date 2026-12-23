@@ -1397,6 +1397,11 @@ fn describe_cost(cost: &baylee_cards_dsl::Cost) -> String {
             CostPart::ExileFromGraveyard(filter) => {
                 describe_card_cost("exile", filter, count, Some("from your graveyard"))
             }
+            CostPart::ExileForSymbols { color, least, .. } => format!(
+                "exile cards from your graveyard with {least} or more {} mana symbols among \
+                 their mana costs",
+                words::color_name(ManaColor::from_color(*color))
+            ),
             CostPart::MoveCard(moved) => {
                 let from = match moved.from {
                     CostFrom::YourGraveyard => "from your graveyard",

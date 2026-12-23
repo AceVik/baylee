@@ -67,6 +67,7 @@ pub(super) const fn needs_the_source(part: &CostPart) -> bool {
         | CostPart::RevealFromHand(_)
         | CostPart::RevealFromHandX(_)
         | CostPart::CollectEvidence(_)
+        | CostPart::ExileForSymbols { .. }
         | CostPart::Teamwork(_)
         | CostPart::Waterbend(_)
         | CostPart::WaterbendX => false,
@@ -146,6 +147,7 @@ pub(super) const fn moves_the_source(part: &CostPart) -> bool {
         | CostPart::RevealFromHandX(_)
         | CostPart::RevealSelfFromHand
         | CostPart::CollectEvidence(_)
+        | CostPart::ExileForSymbols { .. }
         | CostPart::Teamwork(_)
         | CostPart::Waterbend(_)
         | CostPart::WaterbendX => false,

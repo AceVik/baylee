@@ -346,6 +346,7 @@ fn encode_cost_into(cost: &Cost, dst: &mut [f32]) {
             | CostPart::CraftMaterials { .. }
             | CostPart::ExileTopOfLibrary(_)
             | CostPart::CollectEvidence(_)
+            | CostPart::ExileForSymbols { .. }
             | CostPart::BeholdAndExile(_) => dst[6] = 1.0,
             CostPart::Behold(_)
             | CostPart::RevealFromHand(_)

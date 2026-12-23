@@ -102366,7 +102366,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Create two 2/1 black Villain creature tokens with menace.\nII — This Saga deals 2 damage to each non-Villain creature and each opponent.\nIII — Create a Treasure token for each Villain you control.",
     ],
-    &[],
+    // Baron Helmut Zemo
+    &[
+        "Whenever you cast a black spell from your hand, Baron Helmut Zemo connives.\nBoast — Exile any number of black cards from your graveyard with fifteen or more black mana symbols among their mana costs: Copy those exiled cards. You may cast up to three of the copies without paying their mana costs. (Activate only if this creature attacked this turn and only once each turn.)",
+    ],
     // Baron Strucker, HYDRA Overlord
     &[
         "Villain spells you cast cost {1} less to cast.\nWhenever another Villain you control enters, you may have it connive. Do this only once each turn. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)",
@@ -104496,7 +104499,10 @@ pub static ORACLE: &[&[&str]] = &[
         "Whenever you cast a noncreature spell, exile the top card of your library. Until your next end step, you may play that card.",
     ],
     &[],
-    &[],
+    // Willie Lumpkin, Postman
+    &[
+        "Willie Lumpkin can't be blocked.\nWhenever Willie Lumpkin deals combat damage to an opponent, you draw a card and that player may draw a card. If they do, that player can't attack you or permanents you control during their next turn.",
+    ],
     // Winter Soldier, Bucky Barnes
     &["Winter Soldier enters tapped."],
     // Winter Soldier, Icy Assassin
@@ -104645,7 +104651,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Spells you cast from anywhere other than your hand cost {1} less to cast.\nWhenever Bilbo attacks, you may cast an artifact, instant, or sorcery spell from your graveyard. If an instant or sorcery spell cast this way would be put into your graveyard, exile it instead.",
     ],
-    &[],
+    // Bilbo, Unexpected Adventurer
+    &[
+        "Bilbo can't be blocked by creatures with power 3 or greater.\nWhenever Bilbo deals combat damage to a player or battle, put up to one target nonland permanent card with mana value 3 or less from a graveyard onto the battlefield under its owner's control.",
+    ],
     // Bofur, Reliable Guardian
     &[
         "Lifelink",
@@ -104892,7 +104901,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Gollum can't block.\nWhen Gollum enters, exile up to one target card from an opponent's graveyard. Each opponent loses 2 life.\n{2}, Sacrifice an artifact or creature: Return this card from your graveyard to your hand. Activate only as a sorcery.",
     ],
-    &[],
+    // Gollum, Riddle Master
+    &[
+        "As Gollum enters, choose odd or even. (Zero is even.)\nWhenever an opponent casts a spell with mana value of the chosen quality, choose one that hasn't been chosen —\n• Put a +1/+1 counter on Gollum.\n• Each opponent loses 2 life and you gain 2 life.\n• Draw a card.",
+    ],
     // Gollum, Silent Slinker
     &[
         "Menace (This creature can't be blocked except by two or more creatures.)",
@@ -105000,7 +105012,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "This spell costs {3} less to cast if it targets a tapped creature.\nMagnificent End deals 5 damage to target creature.",
     ],
-    &[],
+    // Master's Councillors
+    &[
+        "Vigilance\nThis creature gets +2/+0 for each graveyard with seven or more cards in it.\nWhenever you draw your second card each turn, target player mills three cards. (They put the top three cards of their library into their graveyard.)",
+    ],
     // Mirkwood
     &[
         "This land enters tapped.\n{T}: Add {B} or {G}.\n{2}{B}{G}, {T}, Sacrifice this land: Put two +1/+1 counters on target Bear, Spider, or Wolf you control. Activate only as a sorcery.",
@@ -106835,7 +106850,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "During your turn, this creature has first strike.\n{1}{R}: This creature gets +1/+0 until end of turn.",
     ],
-    &[],
+    // Sphinx's Approach
+    &[
+        "Draw two cards. Then you may exile this spell and four cards named Sphinx's Approach from your graveyard. If you do, search your library for a Sphinx creature card, put it onto the battlefield, then shuffle.\nA deck can have any number of cards named Sphinx's Approach.",
+    ],
     // Stingerquill Annex
     &["This land enters tapped unless you control a planeswalker.\n{T}: Add {B} or {R}."],
     // Sureshot Sower
@@ -108372,7 +108390,8 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Create a 3/1 black Mindless-One creature token for each noncreature, nonland card in your graveyard.",
     ],
-    &[],
+    // Temple of Khonshu
+    &["This land enters tapped unless you control a Dimension.\n{T}: Add {W} or {B}."],
     // The Darkhold
     &[
         "{T}: Put a sin counter on The Darkhold. Draw a card for each sin counter on it, then you lose 1 life for each card in your hand.\n{6}{B}{B}, {T}: Each player's life total becomes the lowest life total among all players. Activate only as a sorcery.",

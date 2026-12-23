@@ -1135,6 +1135,8 @@ pub mod spatial_anomaly;
 pub mod species_8472;
 #[path = "fra/sphinx_of_false_conclusions.rs"]
 pub mod sphinx_of_false_conclusions;
+#[path = "fra/sphinx_s_approach.rs"]
+pub mod sphinx_s_approach;
 #[path = "trk/spock_always_your_friend.rs"]
 pub mod spock_always_your_friend;
 #[path = "trc/spock_voice_of_reason.rs"]

@@ -92,7 +92,6 @@ a355908b-4359-4bfe-9bc4-ccf721ab3a13	Konda's Banner	engine-gap: SharesAColorWith
 fc7439ec-32e3-47db-9ff4-6eb84cb33d89	Blood for Bones	reader-gap: "another creature card" does not leave out the first one, so a card that could not enter the battlefield (Grafdigger's Cage) can be the second too
 # Card package 1 (22.12.2026)
 1d725121-e50c-42f0-9128-56802f07c89e	Selvala, Heart of the Wilds	reader-gap: "greater than each other creature's power" is read as an equality of two counts over the battlefield. When the entering creature has left before the trigger resolves, its last known power (CR 608.2h) is not among them: a 6/4 that died draws nothing, and one that only tied draws.
-1f4e4750-93e9-4aa2-b105-9482f7b287ec	Bilbo, Unexpected Adventurer	reader-gap: a ChangeZone from any graveyard to the battlefield without GainControl$ is read as entering under your control. The card says under its owner's control. The rule fix also changes Kenrith, the Returned King's generated text to what its hand-written file already says.
 
 # Third bundle of the reader lanes (23.12.2026)
 419b5b4f-cac7-44bf-b1e2-655b5a5d37b1	Brain Maggot	engine-gap: blinked with its trigger waiting, the new permanent holds the card (CR 610.3b)

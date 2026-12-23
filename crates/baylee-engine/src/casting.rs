@@ -3672,6 +3672,7 @@ fn alternative_parts_payable(
         | CostPart::Saddle(_)
         | CostPart::ReturnToHand(_)
         | CostPart::ExileFromGraveyard(_)
+        | CostPart::ExileForSymbols { .. }
         | CostPart::Do(_)
         | CostPart::MoveCard(_)
         | CostPart::DiscardSelf

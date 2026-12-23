@@ -1773,6 +1773,7 @@ fn apply(
         | Modifier::FirstSpellEachTurnCostAdjust { .. }
         | Modifier::MustAttackPlayer(_)
         | Modifier::MustAttackSeats(_)
+        | Modifier::CantAttackPlayer { .. }
         | Modifier::ModifyLifeGain { .. }
         | Modifier::PreventDamageRemovingCounters { .. }
         | Modifier::PreventDamageToAffectedIfAtMost(_)

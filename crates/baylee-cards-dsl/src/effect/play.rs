@@ -217,6 +217,11 @@ pub enum PlaySource {
         /// Player(s) whose zone is inspected.
         owner: super::PlayerRel,
     },
+    // Lane "statics", 23.12.2026.
+    /// The cards exiled to pay for the resolving ability
+    /// ([`crate::CostPart::ExileForSymbols`]), and no others its source ever
+    /// exiled ("those exiled cards"). Appended to preserve replay identities.
+    ExiledForCost,
 }
 
 /// How many candidate cards [`super::Effect::Play`] offers to play/cast.

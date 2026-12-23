@@ -829,6 +829,12 @@ pub enum Amount {
         caster: super::PlayerRel,
     },
     // --- end of lane "values" ---
+    // Lane "statics", 23.12.2026.
+    /// How many players of the relation are what the second part says: "for
+    /// each graveyard with seven or more cards in it" (Master's
+    /// Councillors), every player having one graveyard. Appended to preserve
+    /// replay identities.
+    PlayersWho(super::PlayerRel, crate::DefenderIs),
 }
 
 /// The kinds of subtype [`Amount::SubtypesAmong`] counts (CR 205.3).

@@ -2662,6 +2662,16 @@ pub enum Modifier {
     /// "[It] loses all creature types" (Nameless Inversion). A type another
     /// effect gives it afterwards stays (CR 613.7).
     LoseAllCreatureTypes,
+    // Lane "faults", taken over alone from a732d316c8.
+    /// The effect's controller can't attack this player, nor what they
+    /// control where `permanents` says so: never written on a card, made by
+    /// `Effect::CantAttackPlayer` with the player bound as it resolved.
+    CantAttackPlayer {
+        /// Who can't be attacked.
+        player: baylee_core::ids::PlayerId,
+        /// Whether their planeswalkers and battles can't be either.
+        permanents: bool,
+    },
 }
 
 /// What happens to a permanent instead of being destroyed
@@ -3589,6 +3599,7 @@ impl Modifier {
             | Self::FirstSpellEachTurnCostAdjust { .. }
             | Self::MustAttackPlayer(_)
             | Self::MustAttackSeats(_)
+            | Self::CantAttackPlayer { .. }
             | Self::ModifyLifeGain { .. }
             | Self::PreventDamageRemovingCounters { .. }
             | Self::PreventDamageToAffectedIfAtMost(_)
@@ -4944,6 +4955,10 @@ mod tests {
             Modifier::CantAttackUnlessDefenderControls(&Filter::LAND),
             Modifier::CantAttackPlayerIdleLastTurn,
             Modifier::CantAttackYou,
+            Modifier::CantAttackPlayer {
+                player: baylee_core::ids::PlayerId::new(0),
+                permanents: true,
+            },
             Modifier::AttackTaxLife { life: 2 },
             Modifier::CantAttackUnlessPayMana(3),
             Modifier::CantAttackUnlessPayManaPerCounter(crate::CounterKind::P1P1),

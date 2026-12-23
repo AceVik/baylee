@@ -217,6 +217,7 @@ impl Amount {
             Self::ControlledCount { who, .. }
             | Self::Devotion { who, .. }
             | Self::Players(who)
+            | Self::PlayersWho(who, _)
             | Self::HandSize(who)
             | Self::LifeGainedThisTurn(who) => player_is_known(*who),
             Self::Times { base, .. } | Self::Half { base, .. } | Self::Plus { base, .. } => {

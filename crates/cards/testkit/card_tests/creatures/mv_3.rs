@@ -40,6 +40,7 @@ mod balloon_peddler;
 mod balthor_the_stout;
 mod barbarian_guides;
 mod barbarian_lunatic;
+mod baron_helmut_zemo;
 mod barrin_master_wizard;
 mod barrowgoyf;
 mod battle_rampart;
