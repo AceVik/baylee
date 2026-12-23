@@ -1728,11 +1728,10 @@ impl GameState {
                 }
                 baylee_cards_dsl::GraveyardExileRider::CreateToken { token, count } => {
                     if count > 0 && !self.has_left(r_ctrl) {
-                        crate::resolve::tokens::create_tokens(
+                        crate::resolve::token_offer::create_or_owe(
                             self,
                             r_ctrl,
                             token,
-                            None,
                             u32::from(count),
                         );
                     }

@@ -1298,7 +1298,7 @@ impl GameState {
                     source,
                     ReplacementRule::OpponentsExtraDrawsCreateToken(token),
                 );
-                let _ = crate::resolve::tokens::create_tokens(self, controller, token, None, 1);
+                crate::resolve::token_offer::create_or_owe(self, controller, token, 1);
                 self.take_front_draw();
                 None
             }
@@ -1512,7 +1512,7 @@ impl GameState {
                         self.change_life(player, i32::from(life), Cause::Effect);
                     }
                     baylee_cards_dsl::NextDrawReplacement::CreateToken(token) => {
-                        let _ = crate::resolve::tokens::create_tokens(self, player, token, None, 1);
+                        crate::resolve::token_offer::create_or_owe(self, player, token, 1);
                     }
                 }
                 self.take_front_draw();

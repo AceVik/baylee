@@ -1695,3 +1695,51 @@ fn face_down_and_face_up_pile_branches_are_visited() {
     assert_eq!(seen, 3);
     assert!(drew && gained);
 }
+
+/// An effect with a token in its definition or its name creates one, or stands
+/// here with the reason why it does not.
+#[test]
+fn every_effect_with_a_token_says_whether_it_creates_one() {
+    const CREATES_NONE: &[&str] = &[
+        // About tokens that are there already.
+        "AddCounterCreatedTokens",
+        "AtNextEndStepForCreatedTokens",
+        "MayExileTokensCreatedWithThisForCounters",
+        "WhenCreatedTokenLeavesBattlefield",
+        "WhenSourceLeavesBattlefieldForCreatedTokens",
+        // The card two others become; a token's definition holds its values.
+        "MeldPair",
+        "MeldWithNamed",
+    ];
+    let declared = include_str!("mod.rs");
+    let declared = declared
+        .split_once("pub enum Effect {")
+        .expect("the enum")
+        .1;
+    let declared = declared.split_once("\n}\n").expect("its end").0;
+    let table = include_str!("verbs.rs");
+    let table = table.split_once("fn creates_a_token").expect("the table").1;
+    let table = table.split_once("\n    }\n").expect("its end").0;
+    let creates = |name: &str| {
+        ["{ .. }", "(_)"]
+            .iter()
+            .any(|rest| table.contains(&format!("Effect::{name}{rest}")))
+            || table.contains(&format!("Effect::{name} {{ .. }}"))
+            || table.contains(&format!("Effect::{name}\n"))
+    };
+    let (mut name, mut seen) = ("", 0);
+    for line in declared.lines() {
+        let text = line.trim_start();
+        if text.starts_with("//") {
+            continue;
+        }
+        if line.len() - text.len() == 4 && text.starts_with(|c: char| c.is_ascii_uppercase()) {
+            name = text.split([' ', '(', '{', ',']).next().unwrap_or(text);
+        }
+        if text.contains("TokenDef") || name.contains("Token") {
+            seen += 1;
+            assert_ne!(creates(name), CREATES_NONE.contains(&name), "`{name}`");
+        }
+    }
+    assert!(seen > 30, "{seen} lines about tokens is not the enum");
+}

@@ -533,6 +533,20 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         true
     }
 
+    /// Creates the tokens owed to what happened outside a resolution. Returns
+    /// `true` when a question was asked first.
+    pub(crate) fn offer_owed_tokens(&mut self) -> bool {
+        let since = self.state.journal.last_seq();
+        self.state.entries.begin_event(since, None);
+        let Some(question) = crate::resolve::token_offer::settle_owed(&mut self.state) else {
+            return false;
+        };
+        self.pending_plan = Some(PlanKind::OwedTokens);
+        self.pending = question;
+        self.awaiting_answer = true;
+        true
+    }
+
     /// Queues delayed actions (suspend finishes, a pact's price) when the
     /// upkeep step begins.
     /// Whether `object` has suspend (CR 702.62b): either granted via

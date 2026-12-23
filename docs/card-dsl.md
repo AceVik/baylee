@@ -6968,13 +6968,19 @@ Sentences the reader learned with those cards (19.12.2026), each general and non
 - The tokens are not there while the player is asked. No instruction can stop
   halfway, so one that meets the offer is carried out, taken back whole and
   carried out again with the answer (`resolve/token_offer.rs`). Every
-  instruction gets this, however it creates its tokens; what it asked before is
-  answered again from what the player said. The questions are
-  `YesNoPrompt::MayDo` naming the replacing ability, and
-  `TargetPrompt::CopyOf` with nothing or one.
-- Only an instruction can be taken back. Tokens that another replacement
-  creates outside of any (a draw step's draw replaced by a token) are created
-  without the offer.
+  instruction for which `Effect::creates_a_token` is true gets this, so a new
+  effect that creates tokens is named there; what it asked before is answered
+  again from what the player said. The questions are `YesNoPrompt::MayDo`
+  naming the replacing ability, and `TargetPrompt::CopyOf` with nothing or one.
+- Tokens another replacement creates (a creature that dies is exiled and a
+  Zombie created, a draw step's draw is replaced by a Bear) are owed
+  (`token_offer::create_or_owe`) and created, with the offer, before anything
+  else happens. A mana ability asks nothing, so its own tokens come without the
+  offer.
+- With other replacements of the same tokens ("plus that many Squirrels",
+  "twice that many") the offer is made before them and, after a no, once more
+  behind them (CR 616.1e), if the two come to different tokens. The others keep
+  the order of the list among themselves.
 - What is created instead of a copy is no copy: the abilities a copy's
   exceptions grant go to the copies alone, from rules revision 6 on.
 

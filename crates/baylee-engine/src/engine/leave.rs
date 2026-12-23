@@ -73,6 +73,15 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             }
             return;
         }
+        // Tokens that are owed are created without the leaver's answer, or
+        // not at all if they were the leaver's (CR 800.4a).
+        if matches!(self.pending_plan, Some(PlanKind::OwedTokens)) {
+            self.pending_plan = None;
+            self.awaiting_answer = false;
+            resolve::token_offer::asked_player_left(&mut self.state);
+            self.run_until_choice();
+            return;
+        }
         if self.state.entries.waiting() {
             crate::entry::refresh_after_departure(&mut self.state);
             self.awaiting_answer = false;

@@ -1741,6 +1741,52 @@ impl Effect {
         }
     }
 
+    /// Whether carrying this out can create a token of its own making; what an
+    /// effect holds is asked for itself.
+    ///
+    /// An offer to create other tokens instead is made only where this is true
+    /// ([`crate::ReplacementRule::MayCreateTokensInstead`]).
+    #[must_use]
+    pub const fn creates_a_token(&self) -> bool {
+        matches!(
+            self,
+            Effect::Amass { .. }
+                | Effect::ChooseAndCreateTokenCopy { .. }
+                | Effect::CreateToken { .. }
+                | Effect::CreateTokenAttached { .. }
+                | Effect::CreateTokenAttacking { .. }
+                | Effect::CreateTokenCopiesOfGraveyard { .. }
+                | Effect::CreateTokenCopy { .. }
+                | Effect::CreateTokenCopyOf { .. }
+                | Effect::CreateTokenCopyOfDeparted { .. }
+                | Effect::CreateTokenCopyOfEquipped { .. }
+                | Effect::CreateTokenCopyOfFirstToken
+                | Effect::CreateTokenCopyOfSource { .. }
+                | Effect::CreateTokenCopyOfTarget { .. }
+                | Effect::CreateTokenForTargetController { .. }
+                | Effect::CreateTokenFromLinked { .. }
+                | Effect::CreateTokenModified { .. }
+                | Effect::CreateTokenN { .. }
+                | Effect::CreateTokenPtPerCount { .. }
+                | Effect::CreateTokenSized { .. }
+                | Effect::CreateTokenThenAttachSelf { .. }
+                | Effect::CreateTokenThenCounters { .. }
+                | Effect::CreateTokensFor { .. }
+                | Effect::DeliverGift(_)
+                | Effect::Empower { .. }
+                | Effect::EmpowerJace { .. }
+                | Effect::Endure(_)
+                | Effect::ExileTargetsCreateTokens { .. }
+                | Effect::Fabricate { .. }
+                | Effect::Incubate { .. }
+                | Effect::MayRemoveCountersSelfCreateTokens { .. }
+                | Effect::Mobilize(_)
+                | Effect::Myriad
+                | Effect::Populate
+                | Effect::Recruit { .. }
+        )
+    }
+
     /// Every effect reachable from this one, itself included, depth first.
     ///
     /// The walk [`Self::branches`] exists for. `seen` is what a caller holds

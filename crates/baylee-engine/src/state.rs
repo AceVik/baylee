@@ -1059,6 +1059,9 @@ pub struct GameState {
     /// What was answered to "you may create that many … instead" for the
     /// instruction that creates the tokens.
     pub(crate) token_offer: Option<Box<crate::resolve::token_offer::TokenOffer>>,
+    /// Tokens created outside an instruction while somebody may create others
+    /// instead: created as soon as that can be asked.
+    pub(crate) owed_tokens: std::collections::VecDeque<crate::resolve::token_offer::OwedTokens>,
     /// Exact mana obligations of nested controlled card plays.
     pub(crate) constrained_payments: Vec<crate::constrained_payment::ConstrainedPayment>,
     /// Frozen copiable characteristics of temporary copy effects.
@@ -1269,6 +1272,7 @@ impl GameState {
             face_down_copied_bases,
             numeric_failure,
             token_offer,
+            owed_tokens,
             constrained_payments,
             replacement_rules,
             shields,
@@ -1426,6 +1430,7 @@ impl GameState {
             ),
             ("state.numeric_failure", format!("{numeric_failure:?}")),
             ("state.token_offer", format!("{token_offer:?}")),
+            ("state.owed_tokens", format!("{owed_tokens:?}")),
             (
                 "state.constrained_payments",
                 format!("{constrained_payments:?}"),

@@ -996,6 +996,9 @@ enum PlanKind {
     },
     /// Which complete replacement applies to the front waiting life gain.
     LifeGainReplacement,
+    /// Whether the tokens an event outside a resolution creates are replaced
+    /// (`resolve::token_offer::settle_owed`).
+    OwedTokens,
     /// Target choice for a synthetic trigger (granted triggered ability).
     SyntheticTriggerTarget {
         /// The queued trigger.

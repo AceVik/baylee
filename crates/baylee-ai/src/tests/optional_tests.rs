@@ -2,7 +2,9 @@
 //! cast, False Orders' re-block taken, and the piles split by strength.
 
 use super::*;
-use baylee_cards_dsl::{Amount, Effect, MultiPlayerChoice, MultiPlayerChoiceAggregate, PlayerRel};
+use baylee_cards_dsl::{
+    Amount, Effect, MultiPlayerChoice, MultiPlayerChoiceAggregate, PlayerRel, ReplacementRule,
+};
 use baylee_core::ids::AbilityRef;
 use baylee_engine::choice::{CastModeDesc, CastModeKind};
 use baylee_engine::engine::DecisionContext;
@@ -773,6 +775,55 @@ fn a_villainous_choice_is_answered_with_what_hurts_less() {
     );
 }
 
+/// The ability of `name` that offers other tokens.
+fn tokens_instead(name: &str) -> AbilityRef {
+    let card = baylee_cards::decks::by_name(name).expect("a card of that name in the pool");
+    let index = baylee_cards::by_index(card)
+        .expect("in the registry")
+        .abilities
+        .iter()
+        .position(|ability| {
+            matches!(
+                ability,
+                AbilityDef::Replacement(ReplacementRule::MayCreateTokensInstead { .. })
+            )
+        })
+        .expect("the offer");
+    AbilityRef::new(card, u32::try_from(index).expect("a short list"))
+}
+
+/// Tokens offered instead of others are taken when they are worth more: a
+/// Clue rather than a 0/1, not rather than an Angel.
+#[test]
+fn tokens_instead_of_others_are_taken_when_they_are_worth_more() {
+    static PLANT: baylee_cards_dsl::TokenDef = baylee_cards_dsl::TokenDef {
+        power: Some(0),
+        toughness: Some(1),
+        ..baylee_cards::tokens::SOLDIER_1_1_WHITE
+    };
+    const GIANTS: [Effect; 1] = [Effect::CreateTokenN {
+        token: &baylee_cards::tokens::ANGEL_4_4_WHITE_FLYING,
+        amount: Amount::Fixed(2),
+    }];
+    const PLANTS: [Effect; 1] = [Effect::CreateTokenN {
+        token: &PLANT,
+        amount: Amount::Fixed(3),
+    }];
+    let ask = |effects| {
+        agent().act_with_context(
+            &view(0, &[20, 20], vec![creature(7, ME, 1, 1)]),
+            &may(Some(tokens_instead("Flitwing, Lyev Detective"))),
+            &DecisionContext {
+                source: Some(obj(7)),
+                effects,
+                ..Default::default()
+            },
+        )
+    };
+    assert_eq!(ask(&GIANTS), PlayerAction::YesNo(false));
+    assert_eq!(ask(&PLANTS), PlayerAction::YesNo(true));
+}
+
 /// Copies of the best creature, and of nothing where every copy would go to
 /// the legend rule.
 #[test]
@@ -783,7 +834,8 @@ fn tokens_that_may_be_copies_are_copies_of_the_best_creature() {
     };
     let mut small = creature(6, THEM, 2, 2);
     small.name = "Small".into();
-    let ask = |board: Vec<PublicObject>| {
+    let offer = tokens_instead("Flitwing, Lyev Detective");
+    let ask = |board: Vec<PublicObject>, asking: Option<AbilityRef>| {
         let options = board.iter().map(|o| o.id).collect();
         agent().act_with_context(
             &view(0, &[20, 20], board),
@@ -797,7 +849,9 @@ fn tokens_that_may_be_copies_are_copies_of_the_best_creature() {
             },
             &DecisionContext {
                 source: Some(obj(7)),
-                ability_index: Some(0),
+                printed: asking
+                    .and_then(|ability| baylee_engine::object::PrintedFace::new(ability.card, 0)),
+                ability_index: Some(asking.map_or(0, |ability| ability.index)),
                 copying: Some(&[]),
                 ..Default::default()
             },
@@ -807,6 +861,9 @@ fn tokens_that_may_be_copies_are_copies_of_the_best_creature() {
         objects,
         players: vec![],
     };
-    assert_eq!(ask(vec![legend.clone(), small]), copies(vec![obj(6)]));
-    assert_eq!(ask(vec![legend]), copies(vec![]));
+    let both = vec![legend.clone(), small];
+    assert_eq!(ask(both, Some(offer)), copies(vec![obj(6)]));
+    assert_eq!(ask(vec![legend.clone()], Some(offer)), copies(vec![]));
+    // A clone answers as it always has.
+    assert_eq!(ask(vec![legend], None), copies(vec![obj(5)]));
 }

@@ -161,6 +161,7 @@ impl GameState {
             face_down_copied_bases: _,
             numeric_failure,
             token_offer,
+            owed_tokens,
             constrained_payments,
             // Sources on the battlefield, re-synced by the settle.
             replacement_rules: _,
@@ -251,6 +252,7 @@ impl GameState {
         idle(&|| reflexive.is_empty(), "reflexive")?;
         idle(&|| numeric_failure.is_none(), "numeric_failure")?;
         idle(&|| token_offer.is_none(), "token_offer")?;
+        idle(&|| owed_tokens.is_empty(), "owed_tokens")?;
         idle(&|| token_cleanup.is_empty(), "token_cleanup")?;
 
         let named = |what: &'static str, ids: Vec<ObjectId>| {

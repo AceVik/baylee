@@ -9,6 +9,8 @@ use baylee_cards_dsl::{
 use baylee_cards_dsl::{activated, cost, spell};
 use baylee_core::generated::subtypes::artifact;
 
+mod order_and_place;
+
 /// "… you may create that many Marker tokens instead."
 const MARKS: u32 = 8170;
 /// "The first time each turn … copies of a creature other than this one."
@@ -107,6 +109,16 @@ static ENDURES: &[AbilityDef] = &[activated!(
 )];
 
 fn board(seed: u64, mine: &[u32], theirs: &[u32], hand: &[u32]) -> Bench {
+    let mut e = bench_now(
+        seed,
+        pool(),
+        [Seat::with(mine).holding(hand), Seat::with(theirs)],
+    );
+    to_main(&mut e, me());
+    e
+}
+
+fn pool() -> Vec<&'static CardDef> {
     let permanent = |index, name, abilities| {
         card(
             index,
@@ -136,22 +148,21 @@ fn board(seed: u64, mine: &[u32], theirs: &[u32], hand: &[u32]) -> Bench {
             abilities,
         )
     };
-    let mut e = bench_now(
-        seed,
-        vec![
-            permanent(MARKS, "Marks", MARKING),
-            creature(MIRROR, "Mirror", 4, 4, MIRRORING),
-            card(CROWN, crown, KeywordSet::EMPTY, CROWNING),
-            permanent(DOUBLER, "Doubler", DOUBLING),
-            sorcery(RISE, RISES),
-            sorcery(FORGE, FORGES),
-            creature(GIANT, "Giant", 3, 5, &[]),
-            creature(ENDURER, "Endurer", 1, 1, ENDURES),
-        ],
-        [Seat::with(mine).holding(hand), Seat::with(theirs)],
-    );
-    to_main(&mut e, me());
-    e
+    vec![
+        permanent(MARKS, "Marks", MARKING),
+        creature(MIRROR, "Mirror", 4, 4, MIRRORING),
+        card(CROWN, crown, KeywordSet::EMPTY, CROWNING),
+        permanent(DOUBLER, "Doubler", DOUBLING),
+        sorcery(RISE, RISES),
+        sorcery(FORGE, FORGES),
+        creature(GIANT, "Giant", 3, 5, &[]),
+        creature(ENDURER, "Endurer", 1, 1, ENDURES),
+        permanent(order_and_place::PIPER, "Piper", order_and_place::PIPES),
+        permanent(order_and_place::HUNTER, "Hunter", order_and_place::HUNTS),
+        permanent(order_and_place::WORDS, "Words", order_and_place::SPEAKS),
+        sorcery(order_and_place::KILL, order_and_place::KILLS),
+        sorcery(order_and_place::CURSE, order_and_place::CURSES),
+    ]
 }
 
 /// Casts a free instant and walks to the first question it asks, or through it.

@@ -178,6 +178,7 @@ impl GameState {
             face_down_copied_bases: Vec::new(),
             numeric_failure: None,
             token_offer: None,
+            owed_tokens: std::collections::VecDeque::new(),
             constrained_payments: Vec::new(),
             replacement_rules: Vec::new(),
             shields: crate::prevention::ShieldStore::default(),

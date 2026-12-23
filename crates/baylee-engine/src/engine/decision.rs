@@ -560,18 +560,23 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 ..DecisionContext::default()
             };
         }
-        if let Some((actor, source, provenance)) =
-            crate::resolve::token_offer::choosing_original(&self.state)
+        if let Some((actor, source, provenance)) = crate::resolve::token_offer::asking(&self.state)
         {
             return DecisionContext {
                 actor: Some(actor),
                 source: Some(source),
                 printed: provenance
                     .and_then(|origin| origin.origin)
-                    .and_then(crate::object::AbilityOrigin::printed),
+                    .and_then(crate::object::AbilityOrigin::printed)
+                    .or_else(|| {
+                        let source = self.state.object(source);
+                        source.and_then(crate::object::GameObject::printed_face)
+                    }),
                 provenance,
                 ability_index: provenance.map(|origin| origin.index),
-                copying: Some(&[]),
+                effects: crate::resolve::token_offer::owed(&self.state),
+                copying: matches!(self.pending, crate::choice::Pending::ChooseTargets { .. })
+                    .then_some(&[]),
                 ..DecisionContext::default()
             };
         }

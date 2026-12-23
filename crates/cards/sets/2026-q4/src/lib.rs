@@ -447,6 +447,8 @@ pub mod first_contact;
 pub mod fleet_captain_christopher_pike;
 #[path = "fra/flickering_hound.rs"]
 pub mod flickering_hound;
+#[path = "mbc/flitwing_lyev_detective.rs"]
+pub mod flitwing_lyev_detective;
 #[path = "fra/flourishing_grapple.rs"]
 pub mod flourishing_grapple;
 #[path = "fra/formidable_commons.rs"]
