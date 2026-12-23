@@ -173,6 +173,7 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         | Effect::AddManaLikeEvent { .. }
         | Effect::AddCombatMana { .. }
         | Effect::DelayedManaAtNextMain { .. }
+        | Effect::DelayedManaAmountAtNextMain { .. }
         | Effect::AddManaUnlessAnyPlayerPays { .. }
         | Effect::ReduceNextSpellCost { .. } => {
             ch.mana_add += 1.5;

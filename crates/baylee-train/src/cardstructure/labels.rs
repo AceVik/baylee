@@ -146,7 +146,7 @@ fn zones_and_board(v: &str, add: &mut dyn FnMut(bool, &'static str)) {
     add(
         v.starts_with("AddMana")
             || v.starts_with("ManaFor")
-            || v == "DelayedManaAtNextMain"
+            || v.starts_with("DelayedMana")
             || v == "ActivateLandsAndTakeMana"
             || v == "Firebend",
         "mana",

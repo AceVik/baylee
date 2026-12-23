@@ -472,6 +472,7 @@ const fn trigger_event_kind(trigger: &Trigger) -> baylee_cards_dsl::TriggerEvent
         | Trigger::AttackWithAtLeast(_)
         | Trigger::AttackWithAtLeastMatching { .. }
         | Trigger::AttackWithExactly(_)
+        | Trigger::AttackWithThese { .. }
         | Trigger::FirstAttackWithTotalPower(_)
         | Trigger::AttacksAlone(_)
         | Trigger::PlayerAttacked(_)
@@ -1633,9 +1634,11 @@ fn matches(
         (Trigger::AttackWithExactly(n), GameEvent::BecameAttacker { .. }) => {
             event_groups::exact_attackers(event, batch, state, you, *n).is_some()
         }
-        (Trigger::AttackWithAtLeastMatching { n, filter }, GameEvent::BecameAttacker { .. }) => {
-            event_groups::attack_threshold(event, batch, state, you, *n, Some((filter, context)))
-        }
+        (
+            Trigger::AttackWithAtLeastMatching { n, filter }
+            | Trigger::AttackWithThese { n, filter },
+            GameEvent::BecameAttacker { .. },
+        ) => event_groups::attack_threshold(event, batch, state, you, *n, Some((filter, context))),
         (Trigger::FirstAttackWithTotalPower(least), GameEvent::BecameAttacker { .. }) => {
             event_groups::attack_threshold(event, batch, state, you, 1, None)
                 && state.first_attack_of_power(you, *least)

@@ -7162,6 +7162,22 @@ pub enum Effect {
         /// The modal ability it creates.
         ability: &'static crate::AbilityDef,
     },
+    /// Remove the source from combat (CR 506.4), said by an ability whose
+    /// targets are something else: "remove Bill Ferny from combat" beside a
+    /// target opponent and a target Horse. [`Self::RemoveTargetFromCombat`]
+    /// means the source only where nothing is targeted. Creatures it blocked
+    /// stay blocked. Appended to preserve replay identities.
+    RemoveSourceFromCombat,
+    /// [`Self::DelayedManaAtNextMain`] for an amount the card names, counted
+    /// now and not when the mana comes: "add an amount of {C} equal to the
+    /// amount of mana spent to cast that spell at the beginning of your next
+    /// main phase" (*Mana Sculpt*). Appended to preserve replay identities.
+    DelayedManaAmountAtNextMain {
+        /// Color of the mana.
+        color: ManaColor,
+        /// How much, read as this resolves.
+        amount: Amount,
+    },
 }
 
 /// The creatures of an [`Effect::ReselectAttacked`].

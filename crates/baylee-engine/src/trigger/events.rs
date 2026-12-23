@@ -174,6 +174,11 @@ pub(super) fn event_amount_for(
     if let Trigger::AttackWithExactly(n) = trigger {
         return Some(u32::from(*n));
     }
+    if let Trigger::AttackWithThese { n, filter } = trigger {
+        let these =
+            super::event_groups::these_attackers(event, batch, state, you, *n, (filter, context))?;
+        return Some(u32::try_from(these.len()).unwrap_or(u32::MAX));
+    }
     // "That many", of the counters that were put. COMPAT(rules_revision 6):
     // below it such a trigger carried no number.
     if state.rules_revision >= 6
@@ -229,6 +234,17 @@ pub(super) fn event_found_for(
     if let Trigger::AttackWithExactly(n) = trigger {
         return super::event_groups::exact_attackers(event, batch, state, you, *n)
             .map(std::sync::Arc::new);
+    }
+    if let Trigger::AttackWithThese { n, filter } = trigger {
+        return super::event_groups::these_attackers(
+            event,
+            batch,
+            state,
+            you,
+            *n,
+            (filter, context),
+        )
+        .map(std::sync::Arc::new);
     }
     if let Trigger::GroupDealsCombatDamageToPlayer(filter) = trigger {
         return Some(std::sync::Arc::new(super::event_groups::damage_dealers(

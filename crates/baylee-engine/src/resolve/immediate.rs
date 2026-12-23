@@ -740,6 +740,7 @@ pub(super) fn exec_immediate(
             None
         }
         Effect::DelayedManaAtNextMain { .. }
+        | Effect::DelayedManaAmountAtNextMain { .. }
         | Effect::NoteActivationMana
         | Effect::AddManaFor { .. }
         | Effect::AddManaAmountFor { .. }
@@ -3635,6 +3636,14 @@ pub(super) fn exec_immediate(
                 && subjects::on_battlefield(state, reference)
             {
                 super::event_actions::remove_from_combat(state, reference.object, unblock);
+            }
+            None
+        }
+        Effect::RemoveSourceFromCombat => {
+            if let Some(source) = subjects::source(state, res)
+                && subjects::on_battlefield(state, source)
+            {
+                super::event_actions::remove_from_combat(state, source.object, false);
             }
             None
         }

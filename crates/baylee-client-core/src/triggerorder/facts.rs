@@ -904,6 +904,7 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         Effect::Firebend(amount)
         | Effect::AddMana { amount, .. }
         | Effect::AddManaAmountFor { amount, .. }
+        | Effect::DelayedManaAmountAtNextMain { amount, .. }
         | Effect::AddManaChoiceFor { amount, .. } => {
             facts.reads.add(counted(amount));
             facts.makes.add(Stuff::MANA);

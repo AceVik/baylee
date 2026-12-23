@@ -4027,6 +4027,7 @@ fn effects_read_fm(
             | Effect::DealDamageToEachOpponentAndPlaneswalkerDamagedThisGame { amount }
             | Effect::SacrificeEventDealDamageToEachBlocker { amount }
             | Effect::AddManaAmountFor { amount, .. }
+            | Effect::DelayedManaAmountAtNextMain { amount, .. }
             | Effect::AddCounterCreatedTokens { amount, .. }
             | Effect::NextSpellThisTurnCostsLess(amount)
             | Effect::PlayerMayPayLifeThen { life: amount, .. }

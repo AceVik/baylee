@@ -419,6 +419,7 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::AttackWithAtLeast(_)
         | Trigger::AttackWithAtLeastMatching { .. }
         | Trigger::AttackWithExactly(_)
+        | Trigger::AttackWithThese { .. }
         | Trigger::FirstAttackWithTotalPower(_)
         | Trigger::AttacksAndIsntBlocked(_)
         | Trigger::AttacksAlone(_)

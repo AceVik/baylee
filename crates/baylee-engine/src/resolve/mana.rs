@@ -97,24 +97,37 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
         Effect::DelayedManaAtNextMain { color } => {
             // "That spell's mana value": the countered spell is in its
             // owner's graveyard by now, and is read as it was on the stack.
-            let amount = u16::try_from(super::target_mana_value(res, state)).unwrap_or(u16::MAX);
-            let source_version = super::source_version(state, res)
-                .or_else(|| state.object(res.source).map(|o| o.version))
-                .unwrap_or(0);
-            state.delayed.push(crate::state::DelayedTrigger {
-                controller: res.controller,
-                when: crate::state::DelayedWhen::NextMain,
-                action: crate::state::DelayedAction::AddMana {
-                    source: res.source,
-                    source_version,
-                    color,
-                    amount,
-                },
-            });
+            let amount = super::target_mana_value(res, state);
+            at_next_main(state, res, color, amount);
+            None
+        }
+        Effect::DelayedManaAmountAtNextMain { color, amount } => {
+            let you = res.controller;
+            let amount = super::amount_for_player(&amount, state, you, res, you);
+            at_next_main(state, res, color, amount);
             None
         }
         _ => unreachable!("not a mana effect"),
     }
+}
+
+/// `amount` mana for the controller at the beginning of their next main phase
+/// (CR 603.7): counted now, whatever becomes of what it was counted on.
+fn at_next_main(state: &mut GameState, res: &Resolution, color: ManaColor, amount: u32) {
+    let amount = u16::try_from(amount).unwrap_or(u16::MAX);
+    let source_version = super::source_version(state, res)
+        .or_else(|| state.object(res.source).map(|o| o.version))
+        .unwrap_or(0);
+    state.delayed.push(crate::state::DelayedTrigger {
+        controller: res.controller,
+        when: crate::state::DelayedWhen::NextMain,
+        action: crate::state::DelayedAction::AddMana {
+            source: res.source,
+            source_version,
+            color,
+            amount,
+        },
+    });
 }
 
 /// Produce ordinary mana whose lifetime extends through this combat.

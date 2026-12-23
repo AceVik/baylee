@@ -1941,6 +1941,17 @@ pub enum Trigger {
     /// ([`crate::Effect::ReflexiveModal`], CR 603.12). No event ever matches
     /// it. Appended to preserve replay identities.
     Reflexive,
+    /// [`Self::AttackWithAtLeastMatching`] for an ability that goes on about
+    /// "those creatures" or "among them": the attackers that match are its
+    /// found objects ([`crate::Effect::RepeatEachObject`],
+    /// [`crate::Amount::GreatestPowerFound`]) and their number its amount.
+    /// Appended to preserve replay identities.
+    AttackWithThese {
+        /// How many at least.
+        n: u8,
+        /// What each of them must be.
+        filter: &'static Filter,
+    },
 }
 
 /// Who or what is dealt the damage of [`Trigger::DamageAtOnce`].

@@ -54,6 +54,35 @@ pub(super) fn attack_threshold(
     })
 }
 
+/// The attacking creatures of `you` that match, on the first of them, when
+/// they are at least `n`.
+pub(super) fn these_attackers(
+    event: &GameEvent,
+    batch: &[JournalEntry],
+    state: &GameState,
+    you: PlayerId,
+    n: u8,
+    filter: (&Filter, RuleContext),
+) -> Option<Vec<baylee_core::ids::DamageSourceRef>> {
+    if !attack_threshold(event, batch, state, you, n, Some(filter)) {
+        return None;
+    }
+    let these = batch.iter().filter_map(|entry| {
+        let GameEvent::BecameAttacker { object, .. } = entry.event else {
+            return None;
+        };
+        let attacker = state.object(object).filter(|o| {
+            o.controller == you
+                && crate::eval::matches_with_context(filter.0, state, o, you, filter.1)
+        })?;
+        Some(baylee_core::ids::DamageSourceRef {
+            object,
+            version: attacker.version,
+        })
+    });
+    Some(these.collect())
+}
+
 /// The creatures of `you` that were declared as attackers, on the first of
 /// them, when they are exactly `n`: whomever each of them attacks.
 pub(super) fn exact_attackers(

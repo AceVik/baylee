@@ -816,6 +816,13 @@ pub enum Amount {
     /// later (CR 702.139b, 903.6). A constant of the game.
     StartingDeckSize(super::PlayerRel),
     // End of lane mixed2.
+
+    // --- lane hand (22.12.2026) ---
+    /// The greatest power among the trigger's found objects, `0` if it is
+    /// negative (CR 107.1b): "the greatest power among those creatures"
+    /// (*Shriekwood Devourer*). One that has left counts as it last was
+    /// (CR 608.2h). Appended to preserve replay identities.
+    GreatestPowerFound,
 }
 
 /// The kinds of subtype [`Amount::SubtypesAmong`] counts (CR 205.3).

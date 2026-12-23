@@ -644,6 +644,7 @@ pub(crate) fn amount_with_event_amount(
         | Amount::EventLastToughness
         | Amount::EventPower
         | Amount::EventCounters(_)
+        | Amount::GreatestPowerFound
         | Amount::EventManaSpentToCast
         | Amount::EventColors
         | Amount::EventManaSymbols(_)

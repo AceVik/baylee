@@ -914,6 +914,15 @@ pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &R
                 .and_then(|object| state.damage_source(object, version))
                 .map_or(0, |object| object.counters.count(Some(*kind)))
         }
+        Amount::GreatestPowerFound => {
+            let powers = res.subject.found.iter().filter_map(|found| {
+                let object = state.damage_source(found.object, Some(found.version))?;
+                object.characteristics().power
+            });
+            powers
+                .max()
+                .map_or(0, |power| u32::try_from(power).unwrap_or(0))
+        }
         Amount::EventPower => {
             let Some(source) = res.event_object else {
                 return 0;

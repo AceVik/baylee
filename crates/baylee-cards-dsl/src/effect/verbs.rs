@@ -1330,11 +1330,13 @@ impl Effect {
             | Effect::GraveyardToBattlefieldLinked { .. }
             | Effect::CounterEventAbility
             | Effect::RemoveEventObjectFromCombat { .. }
+            | Effect::RemoveSourceFromCombat
             | Effect::CounterTargetAbility
             | Effect::CounterTargetSpellOrAbility
             | Effect::TargetSourceLosesAbilities { .. }
             | Effect::DestroyCounteredAbilitySource
             | Effect::DelayedManaAtNextMain { .. }
+            | Effect::DelayedManaAmountAtNextMain { .. }
             | Effect::ChangeTarget { .. }
             | Effect::ChooseNewTargets
             | Effect::ExchangeGreatestManaValue { .. }

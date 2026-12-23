@@ -6698,6 +6698,14 @@ Sentences the reader learned with those cards (19.12.2026), each general and non
   object as the trigger saw it (CR 608.2h). `Amount::EventAmount` of a
   `Trigger::CountersPlaced` is the number of counters put, from rules
   revision 6 on; below it there was none.
+- `Trigger::AttackWithThese { n, filter }` is "whenever you attack with N or
+  more [creatures]" for an ability that goes on about "those creatures" or
+  "among them" (*Champions from Beyond*, *Shriekwood Devourer*): the matching
+  attackers are its found objects, their number its amount.
+  `Effect::RepeatEachObject { only_found: true, .. }` goes over them, and
+  `Amount::GreatestPowerFound` is the greatest power among them, with what has
+  left as it last was. An ability that names none of them again stays with
+  `AttackWithAtLeast` or `AttackWithAtLeastMatching`.
 - `Trigger::AttackWithExactly(n)` counts the creatures of the whole
   declaration, whomever each attacks, and has them as its found objects
   (`RepeatEachObject { only_found: true, .. }`).
@@ -6752,6 +6760,16 @@ Sentences the reader learned with those cards (19.12.2026), each general and non
   alone. `CopyMod::AddCountersOfCopied` is an entry action, no copiable value.
 - An inset "Vengeance" spell on a creature card is a second face with
   `aftermath = true` and `castable_from_hand = false`.
+
+## Two small effects (lane "hand", 23.12.2026)
+
+- "Remove [this creature] from combat" by an ability that targets something else
+  is `Effect::RemoveSourceFromCombat` (*Bill Ferny, Bree Swindler*).
+  `RemoveTargetFromCombat` means the source only where nothing is targeted.
+- "At the beginning of your next main phase, add an amount of {C} equal to …" is
+  `Effect::DelayedManaAmountAtNextMain { color, amount }` (*Mana Sculpt*); the
+  amount is counted as the effect resolves. `DelayedManaAtNextMain` stays the one
+  for the first target's mana value.
 
 ## Effects, modes and choices (lane "effects", 22.12.2026)
 
