@@ -729,6 +729,7 @@ pub fn disarm(duel: &mut Duel) {
     let Some(armed) = duel.armed.take() else {
         return;
     };
+    duel.forget_draft();
     if duel
         .cast_answer
         .is_some_and(|(card, _)| card == armed.object)

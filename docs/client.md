@@ -7436,8 +7436,21 @@ never paid unless the player chose it.**
   or an ability the engine offers as it stands is armed as `Deed::Run` like
   one that waits for mana, with the taps that pay as much of it as the board
   does. An ability that lacks only a colour is offered too
-  (`abilities::mana_for` plans round the symbol). A price the client does not
-  read (a cast without paying) is armed as it always was.
+  (`abilities::mana_for` plans round the symbol).
+- **The price is the most the engine may charge** (`phyrexian::price_now`).
+  An offered ability names no price, and Suppression Field makes `{R/P}` cost
+  `{2}{R/P}`: priced as printed, the red that floats went into the tax and the
+  symbol into the life total. So the engine's word counts where it gives one,
+  an ability offered with nothing floating costs its symbols alone, and one
+  offered with mana floating costs what it prints and every tax in sight. A
+  price that has risen by the time of Pay puts the deed down.
+- **A symbol nobody settled is never sent** (`Duel::refuses_unsettled`, asked
+  by `Duel::submit`): whatever road a cast or an activation took, it goes out
+  only right after `phyrexian::settle` let it. The shelf says that the price
+  is not clear.
+- **Every arming starts afresh** (`Duel::forget_draft`): the way out of a
+  deed, by the row's cross, `Esc`, another card or a lost connection, forgets
+  the life chosen for it.
 - **The symbol is a switch on the pay row** (`payrow::spawn_switch`): on
   mana it is the plain symbol of that mana on a light plate with a faint
   `♥ 2` beside it, on life `♥ −2` alone, so the two are told apart by what
@@ -7448,7 +7461,9 @@ never paid unless the player chose it.**
   switch is pressed, 24 px tall for a mouse and `tokens::HIT` each way for a
   finger. Beside the pips stands the life total, `20 → 18` once a symbol
   takes life, in the warning ink from five down (`phyrexian::Tone`, the seat
-  plate's threshold); a switch whose 2 life are not there says so. The room
+  plate's threshold). It counts what the taps cost as well (a Mana
+  Confluence, a painland), and where Pay would take the last life the shelf
+  says that the game is lost. A switch whose 2 life are not there says so. The room
   is the same whatever is switched.
 - **The suggestion pays every symbol the board has mana for.** The Mana-AI
   asks no mana for a Phyrexian symbol, so its own pick for Dismember beside
@@ -7466,8 +7481,10 @@ never paid unless the player chose it.**
   (`baylee_client_core::phyrexian::answers` is the engine's rule); where a
   symbol would be taken another way than chosen, nothing is sent.
   `take_the_chosen_life` answers `YesNoPrompt::PayLife` for that deed only,
-  and lets go at the next priority. Every other "pay 2 life?" (a shockland,
-  Norn's Annex) is asked as before.
+  and lets go at the next priority. An answer that a held link swallowed is
+  given again, never the next symbol's in its place; where it may have arrived
+  or not, the rest is asked. Every other "pay 2 life?" (a shockland, Norn's
+  Annex) is asked as before.
 - The mana stream keeps the printed cost; its contract has no event for the
   switch, so the life is read from the symbols the taps leave unpaid.
 
