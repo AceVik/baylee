@@ -9,7 +9,6 @@ const SECONDS: f32 = 1.65;
 /// The aperture in `vista.wesl` starts opening at 35%. Give the tavern
 /// its ordinary warm-up first. If it is still arriving, lengthen only the
 /// last part of the approach. A stalled download cannot stop the flight.
-#[cfg(not(target_arch = "wasm32"))]
 fn approach_delta(progress: f32, delta: f32, ready: bool) -> f32 {
     const BEGIN: f32 = 0.20 * SECONDS;
     const END: f32 = 0.35 * SECONDS;
@@ -57,7 +56,7 @@ pub(super) fn advance(
     state: Res<LobbyState>,
     prefs: Res<crate::prefs::Prefs>,
     surfaces: Query<&crate::vista::Vista>,
-    #[cfg(not(target_arch = "wasm32"))] loops: Option<Res<crate::vista::Loops>>,
+    loops: Option<Res<crate::vista::Loops>>,
     mut entrance: ResMut<Entrance>,
 ) {
     // An embedded/headless lobby without a scene has no visual flight to
@@ -69,7 +68,6 @@ pub(super) fn advance(
         && !state.central_ready()
         && !state.lobby.offline();
     let dt = time.delta_secs();
-    #[cfg(not(target_arch = "wasm32"))]
     let dt = if entrance.active() {
         approach_delta(
             entrance.progress(),
@@ -93,7 +91,6 @@ pub(super) fn advance(
 mod tests {
     use super::*;
 
-    #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn a_late_tavern_extends_only_the_approach_and_never_stops_the_flight() {
         for fps in [15.0, 60.0, 120.0] {

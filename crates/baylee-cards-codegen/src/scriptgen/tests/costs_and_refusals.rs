@@ -397,6 +397,16 @@ fn a_cost_is_not_split_inside_its_own_brackets() {
         body.abilities,
         ["activated!(cost!(\"{2}\", TapSelf, SacrificeSelf), &[Effect::gain_life(3)])"]
     );
+    // Ovinomancer's script names the return first; the source is tapped while
+    // it is still there.
+    let returned = read(
+        "Name:X\nManaCost:no cost\nTypes:Artifact\n\
+         A:AB$ GainLife | Cost$ Return<1/CARDNAME> T | LifeAmount$ 3\n",
+    );
+    assert_eq!(
+        returned.abilities,
+        ["activated!(cost!(TapSelf, ReturnSelfToHand), &[Effect::gain_life(3)])"]
+    );
 
     let quirion = read(
         "Name:Quirion Ranger\nManaCost:G\nTypes:Creature Elf Ranger\nPT:1/1\n\

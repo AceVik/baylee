@@ -119,15 +119,13 @@ fn pursuit_of_knowledge_saves_three_draws_for_seven() {
 #[test]
 fn forbidden_crypt_draws_from_the_graveyard_until_it_is_empty() {
     let bolt = index::LIGHTNING_BOLT;
-    let board = [index::FORBIDDEN_CRYPT, TOME, TOME];
-    let hand = [index::GRIZZLY_BEARS, bolt];
-    let mut e = lk::game_now(SEED, &board, &[], &hand, &[]);
-    let crypt = lk::obj(&e, P0, index::FORBIDDEN_CRYPT);
+    let hand = [index::FORBIDDEN_CRYPT, index::GRIZZLY_BEARS, bolt];
+    let mut e = lk::game_now(SEED, &[TOME, TOME], &[], &hand, &[]);
+    let tomes = list(&e, ZoneLocation::Battlefield);
+    // Before the Crypt is there, which would exile it.
     let bears = lk::into_graveyard(&mut e, P0, index::GRIZZLY_BEARS);
-    let tomes: Vec<_> = list(&e, ZoneLocation::Battlefield)
-        .into_iter()
-        .filter(|id| *id != crypt)
-        .collect();
+    lk::float(&mut e, P0, &[(ManaColor::Black, 5)]);
+    lk::cast_at(&mut e, P0, index::FORBIDDEN_CRYPT, &[], &[]);
 
     let spell = in_hand(&e, P0, bolt).unwrap();
     lk::float(&mut e, P0, &[(ManaColor::Red, 1)]);

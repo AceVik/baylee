@@ -172,8 +172,8 @@ pub fn sync_overlay(
     if revision.seq == seq
         && revision.lang == Some(lang)
         && revision.stack_selected == duel.stack_selected
-        && revision.ability_orders == prefs.all().ability_orders
-        && revision.game_orders == duel.game_orders
+        && revision.remembered.0 == prefs.all().recall
+        && revision.remembered.1 == duel.recall.session
         && revision.stack_window == stack_window
         && revision.hand_order == duel.hand_order
         && revision.prompt == prompt
@@ -207,10 +207,8 @@ pub fn sync_overlay(
     revision.seq = seq;
     revision.lang = Some(lang);
     revision.stack_selected = duel.stack_selected;
-    revision.game_orders.clone_from(&duel.game_orders);
-    revision
-        .ability_orders
-        .clone_from(&prefs.all().ability_orders);
+    revision.remembered.0.clone_from(&prefs.all().recall);
+    revision.remembered.1.clone_from(&duel.recall.session);
     revision.stack_window = stack_window;
     revision.hand_order = duel.hand_order;
     revision.prompt.clone_from(&prompt);
@@ -623,8 +621,10 @@ pub fn sync_overlay(
             let impact = hovered
                 .filter(|_| !over && duel.hovered_log.is_none() && duel.is_my_turn_to_act())
                 .and_then(|id| {
-                    use baylee_client_core::targeting::{Target, preview::Impact};
-                    Impact::read(view, duel.interaction.as_ref()?, Target::Object(id))
+                    crate::recall::foretold(
+                        &duel,
+                        baylee_client_core::targeting::Target::Object(id),
+                    )
                 });
             let impact_h = impact.map_or(0.0, |_| super::preview::impact::HEIGHT);
             let slip = super::slip::says(board, view, statics, lang, &faces, hovered);
@@ -1388,7 +1388,7 @@ pub fn sync_overlay(
         let stack = spawn_stack_panel(
             &mut commands,
             duel.stack_selected,
-            (&prefs.all().ability_orders, &duel.game_orders),
+            (&prefs.all().recall, &duel.recall.session),
             stack_scroll,
             (full_height, text_lines, room),
             lang,

@@ -89,6 +89,9 @@ fn no_granted_mana_ability_charges_more_than_the_tap() {
     // is Goldspan Dragon's shape, whose projection the board above checks.
     // `artifacts::mv_3::lotus_ring` plays Lotus Ring the same way: its wearer
     // is tapped and sacrificed for three mana of the colour named.
+    // `auto::misc::third_bundle::mana_at_a_price` plays Lithoform Blight (a life
+    // beside the tap), Minimus Containment and Vraska, Betrayal's Sting (the
+    // Treasure's price) on real boards.
     // None of these grants can be planned by the AI today;
     // docs/ai-coverage-todo.md records the price-aware planning debt.
     // Sort names so this is membership, independent of generated index order.
@@ -101,9 +104,12 @@ fn no_granted_mana_ability_charges_more_than_the_tap() {
             "Basal Sliver",
             "Forgotten Monument",
             "Goldspan Dragon",
+            "Lithoform Blight",
             "Lotus Ring",
+            "Minimus Containment",
             "Ninja Pizza",
-            "Rain of Filth"
+            "Rain of Filth",
+            "Vraska, Betrayal's Sting"
         ],
         "the pool's priced granted mana abilities have changed. Each one is \
          dropped from `PublicObject::granted_mana` rather than reported free \

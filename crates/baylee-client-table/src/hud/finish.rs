@@ -772,9 +772,8 @@ pub fn sync_finish_log(
                     .despawn_children()
                     .add_children(&[controls, topics]);
             }
+            let chosen_anew = log.texts.is_none() || log.search != search.revision();
             log.search = search.revision();
-            commands.entity(list).despawn_children();
-            log.rows.reset();
             let entries = if search.active() {
                 search.results(
                     &duel,
@@ -785,19 +784,27 @@ pub fn sync_finish_log(
             } else {
                 virtual_list::entries(&duel.log.lines(&words)).0
             };
-            log.empty = entries.is_empty();
-            if log.empty {
-                commands.entity(list).with_child((
-                    Text::new(Phrase::PanelLogNoMatches.text(lang)),
-                    tf(&fonts, LOG_PT),
-                    TextColor(palette::LOG_SOFT),
-                    Pickable::IGNORE,
-                ));
-            }
-            log.rows.replace(entries);
             log.texts = Some(generation);
-            scroll.y = 0.0;
-            follow.set = 0.0;
+            if chosen_anew || log.empty || entries.is_empty() {
+                commands.entity(list).despawn_children();
+                log.rows.reset();
+                log.empty = entries.is_empty();
+                if log.empty {
+                    commands.entity(list).with_child((
+                        Text::new(Phrase::PanelLogNoMatches.text(lang)),
+                        tf(&fonts, LOG_PT),
+                        TextColor(palette::LOG_SOFT),
+                        Pickable::IGNORE,
+                    ));
+                }
+                log.rows.replace(entries);
+                scroll.y = 0.0;
+                follow.set = 0.0;
+            } else {
+                // A card's text can still arrive after the last turn: the
+                // same lines in other words, read on where they were.
+                log.rows.reword(entries, scroll.y);
+            }
         }
         if veil.as_ref().is_some_and(|v| v.lit < 1.0) {
             let toolbar = log.controls;
@@ -1384,6 +1391,40 @@ mod tests {
         app.update();
         assert_eq!(before, under(&app, list));
         assert!((app.world().get::<ScrollPosition>(list).unwrap().y - 820.).abs() < 0.01);
+    }
+
+    /// Signed in nowhere, a card's text comes from Scryfall, one at a time
+    /// and seconds after the game's last turn. Each one threw whoever read
+    /// the log back to its first line.
+    #[test]
+    fn a_card_text_that_arrives_late_keeps_the_reading_position() {
+        use crate::cardtext::{CardTexts, fixture};
+        let mut app = App::new();
+        app.insert_resource(logged(180))
+            .insert_resource(crate::settings::ClientSettings::default())
+            .insert_resource(fonts())
+            .init_resource::<search::LogSearch>()
+            .init_resource::<CardTexts>()
+            .add_systems(Startup, spawn_finish)
+            .add_systems(Update, sync_finish_log);
+        app.update();
+        let list = the_log(&mut app).expect("finished book");
+        let at = |app: &App| app.world().get::<ScrollPosition>(list).unwrap().y;
+        app.world_mut().get_mut::<ScrollPosition>(list).unwrap().y = 820.;
+        app.update();
+        app.insert_resource(CardTexts::filed(fixture::german(
+            "Counterspell",
+            "Gegenzauber",
+            None,
+        )));
+        app.update();
+        app.update();
+        assert!((at(&app) - 820.).abs() < 0.01, "{}", at(&app));
+        // Another selection starts at its first line, as before.
+        app.world_mut().resource_mut::<search::LogSearch>().topic =
+            Some(baylee_client_core::gamelog::Topic::Damage);
+        app.update();
+        assert!(at(&app).abs() < 0.01, "{}", at(&app));
     }
 
     #[test]

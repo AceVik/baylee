@@ -29,7 +29,7 @@ pub(super) use act::{answer, escape};
 pub(super) use build::{press as build_press, standing as builds};
 pub(crate) use desk::Ask;
 pub(super) use desk::Desk;
-pub(super) use live::update;
+pub(super) use live::{back, keep_time, know_the_match, update};
 pub(crate) use page::clock;
 pub(super) use page::{draw, entry, strip};
 pub(crate) use prints::{Area, Beside, Pinned};

@@ -922,7 +922,7 @@ fn attached_aura_with_host(
     let seat = PlayerId::new(0);
     let def = baylee_cards::by_index(card).ok_or("is not in the pool")?;
     let mut boards = [vec![card], facing()];
-    boards[hosted_by.index()].push(host_card);
+    boards[usize::from(hosted_by.get())].push(host_card);
     let mut engine = Duel::new(7, basic_forest())
         .battlefield(0, &boards[0])
         .battlefield(1, &boards[1])

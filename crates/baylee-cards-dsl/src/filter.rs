@@ -1132,17 +1132,6 @@ impl Filter {
     // twenty-six chances to write `LacksType` by accident and no way to
     // grep for the ones that did.
 
-    /// `Some(true)` for a filter that asks for an odd mana value, on its own
-    /// or beside other clauses, `Some(false)` for an even one.
-    #[must_use]
-    pub fn mana_value_parity(&self) -> Option<bool> {
-        match self {
-            Self::ManaValueParity { odd } => Some(*odd),
-            Self::And(clauses) => clauses.iter().find_map(Self::mana_value_parity),
-            _ => None,
-        }
-    }
-
     /// A creature.
     pub const CREATURE: Self = Self::HasType(TypeSet::CREATURE);
     /// An artifact.

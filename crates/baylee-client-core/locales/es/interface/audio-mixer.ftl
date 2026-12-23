@@ -1,4 +1,4 @@
-SettingsChannels = Mezclador de efectos
+SettingsChannels = Volúmenes
 RowInterfaceLevel = Interfaz
 HelpInterfaceLevel = Menús, prioridad, reloj y avisos
 RowChatLevel = Chat
@@ -9,3 +9,4 @@ RowAtmosphereLevel = Ambiente
 HelpAtmosphereLevel = Cambios de turno, fin de partida y recompensas
 RowLowerMusic = Bajar la música automáticamente
 HelpLowerMusic = La música baja unos instantes para resaltar los sonidos importantes
+MusicLoading = La música aún se está cargando

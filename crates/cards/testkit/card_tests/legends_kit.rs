@@ -203,6 +203,17 @@ pub fn aim(e: &mut Engine<RegistryLookup>, objects: &[ObjectId], players: &[Play
     .expect("the target came out of the offer");
 }
 
+/// Answers what an announcement asks for its targets: one "target player" is
+/// a question for a player, everything else one for targets.
+#[track_caller]
+fn aim_if_asked(e: &mut Engine<RegistryLookup>, objects: &[ObjectId], players: &[PlayerId]) {
+    match (e.pending(), players) {
+        (Pending::ChooseTargets { .. }, _) => aim(e, objects, players),
+        (Pending::ChoosePlayer { .. }, [player]) => aim_player(e, *player),
+        _ => {}
+    }
+}
+
 /// Lets the stack empty (every pass is a pass; combat is declared empty).
 #[track_caller]
 pub fn settle(e: &mut Engine<RegistryLookup>) {
@@ -219,9 +230,7 @@ pub fn cast_at(
     players: &[PlayerId],
 ) {
     cast_with_floating(e, seat, card);
-    if matches!(e.pending(), Pending::ChooseTargets { .. }) {
-        aim(e, objects, players);
-    }
+    aim_if_asked(e, objects, players);
     settle(e);
 }
 
@@ -236,9 +245,7 @@ pub fn use_ability(
     players: &[PlayerId],
 ) {
     activate(e, seat, card, index);
-    if matches!(e.pending(), Pending::ChooseTargets { .. }) {
-        aim(e, objects, players);
-    }
+    aim_if_asked(e, objects, players);
     settle(e);
 }
 

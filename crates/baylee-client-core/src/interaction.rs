@@ -51,7 +51,11 @@ pub use cost_choice::{
     cost_choice_labels, cost_words, either_cost_branch, nonmana_price, sacrifice_words,
 };
 mod opening_hand;
+mod reselect;
 pub use opening_hand::{luck_offer, luck_offer_card, luck_offer_labels, luck_offer_line};
+pub use reselect::{Reselect, reselects};
+mod two_piles;
+pub use two_piles::{PileUse, first_pile_lies_face_down, pile_use};
 mod ending;
 pub use ending::{
     Outcome, ending_reason, loss_lines, loss_phrases, outcome, table_losses, verdict,
@@ -59,12 +63,14 @@ pub use ending::{
 mod headline;
 mod mulligan;
 pub mod piles;
+mod series;
 mod undo;
 pub use headline::{
     ballots_line, buyback_price, card_type_phrase, counter_label, counter_label_counted,
     held_choices_line, payment_line, view_counter_label_counted,
 };
 pub use mulligan::MulliganTally;
+pub use series::Series;
 pub use undo::UNDO;
 
 /// What a combat declaration is currently pointed at.
@@ -354,6 +360,21 @@ pub enum Prompt {
         /// The card, in the pool's English.
         card: &'static str,
     },
+    /// Which creature is to attack something else, or what it attacks instead
+    /// (CR 508.7). Only [`Interaction::prompt_in`] says so: the engine's
+    /// question is a plain choice of one or none.
+    Reselect(Reselect),
+    /// Which cards lie in the face-down one of two piles, the rest being the
+    /// face-up one (CR 700.3). Only [`Interaction::prompt_in`] says so.
+    FaceDownPile {
+        /// The fewest cards.
+        min: u8,
+        /// The most.
+        max: u8,
+    },
+    /// Which of two piles, said by what becomes of it. Only
+    /// [`Interaction::prompt_in`] says so, off what resolves.
+    TakePile(PileUse),
     /// A yes-or-no question.
     YesNo {
         /// What is being decided.
@@ -584,6 +605,8 @@ pub struct Interaction {
     /// Local detail view of this question. Never part of an answer.
     split_choices: bool,
     history: undo::History,
+    /// What the client did with the question (a series, a suggestion).
+    marks: series::Marks,
     /// The answer built here went to the host ([`Self::mark_sent`]).
     sent: bool,
     /// What the host says the question is about ([`Self::about`]).
@@ -610,6 +633,7 @@ impl Interaction {
             choice_index: matches!(mode, Mode::Prevention(_)).then_some(0),
             split_choices: false,
             history: undo::History::default(),
+            marks: series::Marks::default(),
             sent: false,
             note: None,
             mode,
@@ -683,6 +707,9 @@ impl Interaction {
                 (&mut next.mode, &old.mode)
         {
             *fresh = built.clone();
+        }
+        if let Some(old) = previous {
+            next.keep_targets_of(old);
         }
         next
     }
@@ -1007,6 +1034,11 @@ impl Interaction {
     /// table of Plains said neither which land nor whose.
     #[must_use]
     pub fn prompt_in(&self, view: &PlayerView) -> Prompt {
+        if self.is_mine()
+            && let Some(told) = self.told_by_the_stack(view)
+        {
+            return told;
+        }
         let mut prompt = self.prompt();
         match &mut prompt {
             Prompt::Arrange { library, .. } | Prompt::ChooseCards { library, .. } => {
@@ -1019,6 +1051,26 @@ impl Interaction {
             _ => {}
         }
         prompt
+    }
+
+    /// A question that the engine asks in a shape many effects share, said by
+    /// what is resolving.
+    fn told_by_the_stack(&self, view: &PlayerView) -> Option<Prompt> {
+        if let Pending::ChooseCards {
+            min,
+            max,
+            prompt: ChoicePrompt::FirstPile,
+            ..
+        } = &self.pending
+        {
+            return first_pile_lies_face_down(view).then_some(Prompt::FaceDownPile {
+                min: *min,
+                max: *max,
+            });
+        }
+        reselects(&self.pending, view)
+            .map(Prompt::Reselect)
+            .or_else(|| pile_use(&self.pending, view).map(Prompt::TakePile))
     }
 
     /// The one permanent this question is about, where it names one: the
@@ -1459,23 +1511,33 @@ impl Interaction {
                 {
                     *focus = at;
                 }
-                if let Some(pos) = self.picks.iter().position(|p| *p == Pick::Object(id)) {
-                    self.picks.remove(pos);
-                    return SelectionOutcome::Removed;
-                }
-                if self.picks.len() >= self.capacity() {
-                    // A choice of one takes the newer click: picking another
-                    // card replaces the one picked (owner, beta.7), rather
-                    // than asking for the first to be taken back.
-                    if self.capacity() != 1 {
-                        return SelectionOutcome::Full;
-                    }
-                    self.picks.clear();
-                }
-                self.picks.push(Pick::Object(id));
-                SelectionOutcome::Added
+                self.pick_or_let_go(Pick::Object(id))
             }
         }
+    }
+
+    /// A click on something this choice offers: picked, let go, or once more.
+    fn pick_or_let_go(&mut self, pick: Pick) -> SelectionOutcome {
+        self.marks_touched();
+        if let Some(outcome) = self.pick_again(pick) {
+            return outcome;
+        }
+        if let Some(at) = self.picks.iter().position(|p| *p == pick) {
+            self.picks.remove(at);
+            return SelectionOutcome::Removed;
+        }
+        let capacity = self.capacity();
+        if self.picks.len() >= capacity {
+            // A choice of one takes the newer click: picking another replaces
+            // the one picked (owner, beta.7), rather than asking for the
+            // first to be taken back.
+            if capacity != 1 {
+                return SelectionOutcome::Full;
+            }
+            self.picks.clear();
+        }
+        self.picks.push(pick);
+        SelectionOutcome::Added
     }
 
     /// How many picks this choice will take.
@@ -1508,6 +1570,13 @@ impl Interaction {
             pool_order(members).find(|id| self.is_selectable(*id) && !self.is_selected(*id))
         {
             return self.toggle(next);
+        }
+        // One of them again, where a run of triggers has hits left that add
+        // up, or where it was only suggested so far.
+        if self.takes_again()
+            && let Some(id) = members.iter().find(|id| self.is_selected(**id))
+        {
+            return self.toggle(*id);
         }
         // Nothing left to pick, so the click takes one back — the newest pick
         // this stack made, so an over-shot click is undone where it was made
@@ -1577,6 +1646,11 @@ impl Interaction {
     /// question. One pick at a time is what a player means by "no, not that
     /// one". Returns what was taken back, or `None` when nothing was picked.
     pub fn take_back(&mut self) -> Option<Pick> {
+        if std::mem::take(&mut self.marks.suggested) {
+            let first = self.picks.first().copied();
+            self.picks.clear();
+            return first;
+        }
         if let Mode::Arrange(arrangement) = &mut self.mode {
             let held = arrangement.held()?;
             arrangement.cancel();
@@ -1868,6 +1942,7 @@ impl Interaction {
 
     fn reset(&mut self) {
         self.picks.clear();
+        self.marks.suggested = false;
         self.choice_index = None;
         match &mut self.mode {
             Mode::TextReplacement(draft) => *draft = crate::text_choice::Draft::new(draft.kind),
@@ -2102,7 +2177,6 @@ impl Interaction {
         let Mode::Objects {
             options,
             player_options,
-            max,
             focus,
             ..
         } = &mut self.mode
@@ -2116,20 +2190,7 @@ impl Interaction {
             return SelectionOutcome::Rejected;
         };
         *focus = options.len() + at;
-        let max = *max;
-        if let Some(at) = self.picks.iter().position(|p| *p == Pick::Seat(player)) {
-            self.picks.remove(at);
-            return SelectionOutcome::Removed;
-        }
-        if self.picks.len() >= max {
-            // One to choose: the newer click replaces the pick.
-            if max != 1 {
-                return SelectionOutcome::Full;
-            }
-            self.picks.clear();
-        }
-        self.picks.push(Pick::Seat(player));
-        SelectionOutcome::Added
+        self.pick_or_let_go(Pick::Seat(player))
     }
 
     /// The seats currently chosen as targets, in the order they were picked.
@@ -2288,8 +2349,7 @@ impl Interaction {
         match &self.mode {
             Mode::TextReplacement(draft) => draft.answer(),
             Mode::Objects { min, .. } if self.picks.len() >= *min => {
-                let objects: Vec<ObjectId> = self.selected().collect();
-                let players: Vec<PlayerId> = self.selected_players().collect();
+                let (objects, players) = self.answered_picks();
                 // `Mode::Objects` also answers mulligan bottoming, a
                 // discard and the legend rule, none of which is a
                 // `Pending::ChooseTargets` — so the richer action is sent

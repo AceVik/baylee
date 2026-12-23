@@ -219,9 +219,10 @@ fn the_panel_survives_the_rebuild_the_arming_press_causes() {
     let (panel, shown, rows) = menu_panel(&mut app).expect("a panel");
     assert!(shown, "the menu is open");
     assert_eq!(
-        rows, 13,
+        rows, 14,
         "three ways out and what leaving costs, the report row, the \
-         settings' row, music controls, priority stops, the priority sound's switch, the \
+         settings' row, music controls, priority stops, the remembered \
+         answers, the priority sound's switch, the \
          updater's row (hidden with nothing to say), a rule, the version \
          and Scryfall's attribution"
     );

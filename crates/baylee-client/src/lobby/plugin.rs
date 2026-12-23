@@ -47,6 +47,13 @@ impl Plugin for LobbyPlugin {
                 .before(ui)
                 .run_if(in_state(DuelPhase::Closed)),
         );
+        app.add_systems(
+            Update,
+            (drafting::know_the_match, drafting::keep_time)
+                .chain()
+                .after(drafting::update)
+                .before(ui),
+        );
         #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
         app.add_systems(Update, room::mcp::sync.before(poll));
         // Closing the application only disconnects. Explicit table actions
@@ -141,6 +148,14 @@ impl Plugin for LobbyPlugin {
         crate::flip::install(app);
         app.init_resource::<thumbnails::Cache>()
             .init_resource::<thumbnails::ArtCache>()
+            .init_resource::<thumbnails::palette::Taken>()
+            .add_systems(
+                PostUpdate,
+                thumbnails::palette::take
+                    .after(bevy::asset::AssetEventSystems)
+                    .before(crate::pixels::HandOver)
+                    .run_if(resource_exists::<Messages<AssetEvent<Image>>>),
+            )
             .init_resource::<Mailbox>()
             .init_resource::<feed::Feed>()
             .init_resource::<ChatJoins>()

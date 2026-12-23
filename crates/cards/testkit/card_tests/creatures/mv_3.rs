@@ -571,6 +571,7 @@ mod urborg_mindsucker;
 mod urborg_panther;
 mod urborg_phantom;
 mod uro_titan_of_nature_s_wrath;
+mod urza_lord_protector;
 mod uthden_troll;
 mod vendilion_clique;
 mod venerable_monk;

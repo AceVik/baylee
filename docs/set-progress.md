@@ -68,14 +68,14 @@ remaining" claim was incorrect. This complete inventory supersedes those counts.
   every printed word no part of a definition answers.
 - **41 cards that read in full are held back** by the reviews, with their
   cause (`data/held-back.tsv`, "Third bundle").
-- **42 stubs and 24 cards played in part are complete** from rules revision 6
+- **44 stubs and 24 cards played in part are complete** from rules revision 6
   (`docs/protocol.md` names them). Each is played in its own test.
 - The union of the lanes was read over the whole corpus and compared with the
   definitions the reviews had read, card by card: eleven are written
   otherwise, none means anything else.
 - The reader takes 29,472 of 34,491 scripts in full, 28,377 before.
-- `xtask validate`: 29,175 of 29,545 cards finished, 2,741 of them hand-owned
-  and 26,434 machine-owned; 370 stubs.
+- `xtask validate`: 29,175 of 29,545 cards finished, 2,742 of them hand-owned
+  and 26,433 machine-owned; 370 stubs.
 - 80 more precons are offered, three more of them in training.
 
 ## The second bundle of the reader lanes — 2026-12-23

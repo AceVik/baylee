@@ -460,11 +460,12 @@ of Lights, played in part below it, and for the stubs Abundance, Alloy Golem,
 Ancient Ooze, Anurid Scavenger, Anvil of Bogardan, Battlefield Scrounger,
 Burning Wish, City of Solitude, Crawlspace, Cunning Wish, Death Wish, Fatigue,
 Flame of Anor, Forbidden Crypt, Gilded Light, Golden Wish, Hidden Retreat,
-Indentured Djinn, Ivory Gargoyle, Ivory Mask, Jeska's Will, Katabatic Winds,
-Living Wish, Millikin, Moment of Silence, New Frontiers, Pardic Miner, Path to
-Redemption, Recycle, Seven of Nine, Solitary Confinement, Soulless One,
-Stabilizer, Thought Devourer, Thought Eater, Thought Nibbler, True Believer,
-Turf Wound, Upwelling, Volcanic Wind, Warped Devotion and Weird Harvest.
+Hired Giant, Indentured Djinn, Ivory Gargoyle, Ivory Mask, Jeska's Will,
+Katabatic Winds, Living Wish, Millikin, Moment of Silence, New Frontiers,
+Pardic Miner, Path to Redemption, Recycle, Seven of Nine, Solitary Confinement,
+Soulless One, Stabilizer, Thought Devourer, Thought Eater, Thought Nibbler,
+True Believer, Turf Wound, Upwelling, Volcanic Wind, Warped Devotion and Weird
+Harvest.
 From revision 6 a delayed "sacrifice it" is done only by the player who
 controls the delayed ability, and only while they control the permanent (CR
 701.21a): Angrath, the Flame-Chained, Apprentice Necromancer, Arms Race,

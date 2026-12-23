@@ -9,6 +9,7 @@
 //! | The AV1 decoder (rav1d, the owner's choice of 12.11.2026) | [`Player`] over the private `dav1d` module | yes, through rav1d's C interface |
 //! | A decoded picture's planes and their conversion to RGBA | [`Frame`] | no |
 //! | Hardware loop selection and fallback | [`MotionPlayer`] | trusted backgrounds or the isolated cosmetic helper |
+//! | The browser's own decoder, outside the wasm | `browser::Decoder` over [`Packets`] | only films already approved by their digest |
 //!
 //! A picture from another player reaches this crate only after Central has
 //! decoded, bounded and re-encoded it itself (another player chooses pixels,
@@ -42,7 +43,11 @@
 mod android_video;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 mod apple;
+mod backend;
 mod boxes;
+// PLATFORM(browser): the browser's own decoder, off the page's one thread.
+#[cfg(target_arch = "wasm32")]
+pub mod browser;
 mod cosmetics;
 #[cfg(not(target_arch = "wasm32"))]
 mod dav1d;
@@ -61,17 +66,20 @@ mod motion;
     target_os = "android"
 ))]
 mod nv12;
+mod packets;
 #[cfg(not(target_arch = "wasm32"))]
 mod player;
 mod sequence;
 #[cfg(any(target_os = "windows", test))]
 mod windows_video;
 
+pub use backend::Backend;
 pub use cosmetics::{CosmeticTracks, cosmetic_loop, cosmetic_sequence, cosmetic_tracks};
 pub use frame::{AlignedPlanes, Frame, Matrix, ROW_ALIGNMENT};
 pub use hevc::Hevc;
 #[cfg(not(target_arch = "wasm32"))]
-pub use motion::{Backend, MotionPlayer, preferred_backend, probe_backend};
+pub use motion::{MotionPlayer, preferred_backend, probe_backend};
+pub use packets::Packets;
 #[cfg(not(target_arch = "wasm32"))]
 pub use player::Player;
 pub use sequence::{MIN_FRAME_MS, Sample, Sequence, Track};

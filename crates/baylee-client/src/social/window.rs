@@ -643,7 +643,7 @@ fn stamp_arrivals(
 
 /// Whether the client window is focused (or driven passively by `dev-control`).
 pub(super) fn window_focused(windows: &Query<&Window>) -> bool {
-    windows.iter().any(|w| w.focused)
+    windows.iter().any(crate::quality::in_front)
 }
 
 fn history_obscured(machine: &Social, ui: &ChatUi) -> bool {

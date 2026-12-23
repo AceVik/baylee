@@ -74,6 +74,12 @@ impl Out<'_, '_, '_> {
                 tokens::MUTED,
             )
         };
+        // The browser fetches each recording when it is first needed.
+        let help = if row == Row::Music && crate::music::loading() {
+            Phrase::MusicLoading
+        } else {
+            def.help
+        };
         // Accessibility remains adjustable before admission to a gateway.
         // Until then preferences are kept by the existing local prefs store.
         let scope = if matches!(row, Row::HoldStill | Row::MotionSpeed) && !self.signed_in {
@@ -89,7 +95,7 @@ impl Out<'_, '_, '_> {
             self.commands,
             self.kit,
             def.label.text(self.lang),
-            Some(def.help.text(self.lang)),
+            Some(help.text(self.lang)),
             control,
             Some((storage, scope.tag().text(self.lang))),
         );
@@ -377,8 +383,6 @@ pub(crate) enum Volume {
     Master,
     /// The music's own level.
     Music,
-    /// Master level for all four effects groups.
-    Effects,
-    /// Independent trim for a single effects group.
+    /// One of the four groups of sounds.
     Channel(baylee_client_core::audiomix::Channel),
 }

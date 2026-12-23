@@ -212,7 +212,6 @@ WorldGlow = 블룸
 WorldVignette = 비네트
 WorldShadows = 동적 그림자
 WorldAmbience = 환경음
-WorldEffects = 효과음
 
 LookSidePart = 옆 가르마
 LookPageboy = 바가지 머리

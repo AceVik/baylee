@@ -6,7 +6,7 @@ use super::{
     live::{self, DraftClock},
 };
 use crate::lobby::{
-    BuildPress, EndPress, Hub, LobbyEvent, LobbyState, Press, Screen, SharedPress,
+    BuildPress, DuelPhase, EndPress, Hub, LobbyEvent, LobbyState, Press, Screen, SharedPress,
     tests::{headless, phase, press, presses},
 };
 use baylee_cards::draft::{
@@ -16,6 +16,8 @@ use baylee_client_core::lobby::{DeckSummary, GameMode, SeatHandover};
 use baylee_draft::Draft;
 use bevy::prelude::*;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use web_time::Instant;
 
 mod acceptance;
 mod journey;
@@ -196,18 +198,49 @@ fn the_clock_reads_as_minutes_and_warns_twice() {
     assert_eq!(live::urgency(5.), palette::DANGER);
 }
 
+/// The ways on the end sheet in their order, less the consent over them.
+fn ways(app: &mut App) -> Vec<EndPress> {
+    let mut rows = app
+        .world_mut()
+        .query_filtered::<&Children, With<crate::hud::FinishExits>>();
+    let row: Vec<Entity> = rows.single(app.world()).unwrap().iter().collect();
+    row.into_iter()
+        .filter_map(|way| match app.world().get::<Press>(way) {
+            Some(Press::End(way)) => Some(*way),
+            _ => None,
+        })
+        .collect()
+}
+
 /// The match a draft started ends in the draft, whose next round is there.
-/// *Play again* would open a room with no deck in either chair.
+/// *Play again* would open a room with no deck in either chair, and with it
+/// gone Space opened the replay. A client started again in the middle of the
+/// match has never read the draft: it asks once, whose match this is.
 #[test]
 fn a_draft_match_ends_with_the_way_back_and_no_rematch() {
-    for (game, rematch) in [("the-match", false), ("another-table", true)] {
+    use EndPress::{Leave, PlayAgain, Replay};
+    // Takes the question and never answers.
+    let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let gateway = format!("http://{}", silent.local_addr().unwrap());
+    for (game, restarted, sheet) in [
+        ("the-match", false, vec![Leave, Replay]),
+        ("the-match", true, vec![Leave, Replay]),
+        ("another-table", false, vec![PlayAgain, Replay, Leave]),
+        ("another-table", true, vec![PlayAgain, Replay, Leave]),
+    ] {
         let mut app = desk();
         let draft = Draft::new(&DraftSource::Baylee { set: None }, vec![false, true], 7).unwrap();
+        let mut data = table(&draft);
+        data.current.as_mut().unwrap().game_id = Some("the-match".into());
         {
             let mut state = lobby_mut(&mut app);
-            let mut data = table(&draft);
-            data.current.as_mut().unwrap().game_id = Some("the-match".into());
-            state.draft.data = data;
+            state.gateway.clone_from(&gateway);
+            if restarted {
+                state.draft = Desk::default();
+            } else {
+                state.draft.noted(&data);
+                state.draft.apply(data.clone(), None);
+            }
             // A seat is taken up only when one was asked for, with a deck.
             state.lobby.apply(LobbyEvent::Decks(vec![DeckSummary {
                 id: "d1".into(),
@@ -227,15 +260,97 @@ fn a_draft_match_ends_with_the_way_back_and_no_rematch() {
             assert!(matches!(state.lobby.screen(), Screen::Seated(_)), "{game}");
             state.connected = true;
         }
+        phase(&mut app, DuelPhase::Playing);
+        if restarted {
+            assert!(lobby(&app).draft.request.is_some(), "the draft was asked");
+            answer(&mut app, What::Read, Ok(data));
+        }
         app.world_mut().spawn(crate::hud::FinishExits);
-        phase(&mut app, crate::DuelPhase::Finished);
-        let ways = presses(&mut app);
-        assert!(ways.contains(&Press::End(EndPress::Leave)), "{ways:?}");
+        phase(&mut app, DuelPhase::Finished);
+        app.update();
+        assert_eq!(ways(&mut app), sheet, "{game}, restarted: {restarted}");
+
+        // Space takes the first, and the draft's page is there again.
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::Space);
+        app.update();
+        let state = lobby(&app);
+        assert!(state.replays.next.is_none(), "Space opened the replay");
         assert_eq!(
-            ways.contains(&Press::End(EndPress::PlayAgain)),
-            rematch,
-            "{game}: {ways:?}"
+            state.lobby.rematch_wanted().is_some(),
+            game == "another-table"
         );
+        assert_eq!(state.draft.open, !restarted || game == "the-match");
+    }
+}
+
+/// The time runs out while the player looks into the library, has closed the
+/// page or plays another game: the deck they changed goes out all the same,
+/// once. It was the suggested one that was registered.
+#[test]
+fn a_changed_draft_deck_is_submitted_wherever_the_player_is() {
+    let sent = |app: &App| {
+        lobby(app)
+            .draft
+            .request
+            .as_ref()
+            .is_some_and(InFlight::writing)
+    };
+    let left = |app: &mut App, seconds: u64| {
+        lobby_mut(app).draft.ends = Instant::now().checked_add(Duration::from_secs(seconds));
+    };
+    for place in ["library", "closed", "game"] {
+        let (mut app, mut data) = building(300);
+        let mine = mine(&app);
+        if place != "game" {
+            press(&mut app, Press::Build(BuildPress::CloseBuilder));
+        }
+        match place {
+            "library" => lobby_mut(&mut app).hub = Hub::Decks,
+            "closed" => press(&mut app, Press::Draft(Action::Close)),
+            _ => phase(&mut app, DuelPhase::Playing),
+        }
+        app.update();
+        assert!(!sent(&app), "{place}: five minutes left");
+        left(&mut app, 4);
+        app.update();
+        assert!(sent(&app), "{place}: four seconds left");
+
+        // The gateway has it, and it does not go out again.
+        let view = data.current.as_mut().unwrap().view.as_mut().unwrap();
+        view.ready[0] = true;
+        view.main.clone_from(&mine);
+        answer(&mut app, What::Act, Ok(data));
+        left(&mut app, 4);
+        app.update();
+        assert!(!sent(&app), "{place}: sent twice");
+    }
+
+    // What the gateway refuses is said, also at another table.
+    let (mut app, _) = building(300);
+    phase(&mut app, DuelPhase::Playing);
+    let late = Fault {
+        text: "too late".into(),
+        line: false,
+        absent: false,
+    };
+    answer(&mut app, What::Act, Err(late));
+    assert_eq!(lobby(&app).lobby.status(), "too late");
+
+    // Another session's deck stays where it is, and so does one whose time
+    // is over.
+    for gone in [true, false] {
+        let (mut app, _) = building(300);
+        phase(&mut app, DuelPhase::Playing);
+        if gone {
+            left(&mut app, 4);
+            lobby_mut(&mut app).gateway_epoch += 1;
+        } else {
+            lobby_mut(&mut app).draft.ends = Instant::now().checked_sub(Duration::from_secs(1));
+        }
+        app.update();
+        assert!(!sent(&app), "another session: {gone}");
     }
 }
 
@@ -339,7 +454,7 @@ fn a_changed_draft_deck_is_submitted_before_the_time_runs_out() {
     // The suggested deck needs nobody to send it.
     let (mut app, _) = building(30);
     super::build::suggest(&mut lobby_mut(&mut app));
-    lobby_mut(&mut app).draft.clock = Some(4.);
+    lobby_mut(&mut app).draft.ends = Instant::now().checked_add(Duration::from_secs(4));
     app.update();
     assert!(!writing(&app));
 }

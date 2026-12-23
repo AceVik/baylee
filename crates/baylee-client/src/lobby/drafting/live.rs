@@ -2,11 +2,14 @@
 use super::act::{enter, send};
 use super::desk::{Desk, InFlight, Side, Tab, What};
 use super::http::{self, Fault};
+use crate::DuelPhase;
 use crate::hud::palette;
-use crate::lobby::{LobbyState, Mailbox, Screen};
+use crate::lobby::{Hub, LobbyState, Mailbox, Screen};
 use baylee_cards::draft::{DraftLobby, DraftPhase, DraftStandings};
 use baylee_client_core::{i18n::Phrase, lobby::draft::SetShelf};
 use bevy::prelude::*;
+use std::time::Duration;
+use web_time::Instant;
 
 /// The clock's words.
 #[derive(Component)]
@@ -64,9 +67,7 @@ pub(in crate::lobby) fn update(
         *pending = None;
         return;
     }
-    let at_home = matches!(state.lobby.screen(), Screen::Table | Screen::Build)
-        && state.lobby.awaiting().is_none();
-    if !at_home {
+    if !at_home(&state) {
         return;
     }
     let delta = time.delta_secs();
@@ -109,8 +110,94 @@ pub(in crate::lobby) fn update(
     poll(&mut state, delta, &mailbox);
     lists(&mut state, delta);
     wind(&state.draft, &mut clocks, &mut bars);
+}
+
+/// Whether the player is in the lobby, where the draft is read on.
+fn at_home(state: &LobbyState) -> bool {
+    matches!(state.lobby.screen(), Screen::Table | Screen::Build)
+        && state.lobby.awaiting().is_none()
+}
+
+/// The changed deck goes out before the time is up wherever the player is by
+/// then: on the page, in the library, or in another game. [`update`] reads
+/// only while they are in the lobby.
+pub(in crate::lobby) fn keep_time(mut state: ResMut<LobbyState>, phase: Res<State<DuelPhase>>) {
+    if !state.draft.owned(&state) || !Desk::reachable(&state) {
+        return;
+    }
+    if (*phase.get() != DuelPhase::Closed || !at_home(&state))
+        && let Some((what, answer)) = state.draft.request.as_ref().and_then(|request| {
+            let answer = request.reply.lock().ok()?.take()?;
+            Some((request.what.clone(), answer))
+        })
+    {
+        hear_away(&mut state, &what, answer);
+    }
     if out_of_time(&state.draft) {
         register_in_time(&mut state);
+    }
+}
+
+/// An answer that came while the player is at a table. What the page knows
+/// stays: it is compared with the next reading there, which leads into a match
+/// that has begun.
+fn hear_away(state: &mut LobbyState, what: &What, answer: Result<DraftLobby, Fault>) {
+    state.draft.request = None;
+    match answer {
+        Ok(data) => {
+            let before = state.draft.game.clone();
+            state.draft.noted(&data);
+            state.draft.edit.sync(&data);
+            // The end sheet may already offer another game at the table.
+            if state.draft.game != before {
+                state.replays.end_redraw = true;
+            }
+        }
+        // Nobody asked for a reading here, and the page will read again.
+        Err(fault) if *what != What::Read => state.lobby.say(fault.text),
+        Err(_) => (),
+    }
+}
+
+/// The way out of a draft's own match leads to its page, opened again where
+/// this client had none open.
+pub(in crate::lobby) fn back(state: &mut LobbyState) {
+    let ours = matches!(state.lobby.screen(), Screen::Seated(handover)
+        if state.draft.owned(state) && state.draft.plays(&handover.game_id));
+    if !ours || !Desk::reachable(state) {
+        return;
+    }
+    state.hub = Hub::Play;
+    if !state.draft.open {
+        state.draft = std::mem::take(&mut state.draft).reopened(state);
+        // Read at once, not after the first interval.
+        state.draft.interval = f32::MAX;
+    }
+}
+
+/// A client started again in the middle of a draft's match has not read the
+/// draft, and its end sheet offered another game at a table that has none.
+/// Asked once for each hosted game this player sits in.
+pub(in crate::lobby) fn know_the_match(mut state: ResMut<LobbyState>, mut asked: Local<String>) {
+    let Screen::Seated(handover) = state.lobby.screen() else {
+        return;
+    };
+    if handover.local || handover.watching() || *asked == handover.game_id {
+        return;
+    }
+    asked.clone_from(&handover.game_id);
+    if !Desk::reachable(&state) || state.draft.absent {
+        return;
+    }
+    if !state.draft.owned(&state) {
+        state.draft = Desk {
+            epoch: state.gateway_epoch,
+            session: state.lobby.session_serial(),
+            ..default()
+        };
+    }
+    if !state.draft.plays(&asked) && state.draft.request.is_none() {
+        send(&mut state, None, None, What::Read);
     }
 }
 
@@ -185,18 +272,22 @@ fn paste(
 
 /// Seconds before the end of the building time in which an unsent deck is
 /// registered: enough for a slow line, too little to be missed for building.
-const LAST_SECONDS: f32 = 5.;
+const LAST_SECONDS: Duration = Duration::from_secs(5);
 
 /// Whether the player's own deck would be lost with the next few seconds.
+/// Once they are over the gateway has registered its suggestion.
 fn out_of_time(desk: &Desk) -> bool {
     !desk.request.as_ref().is_some_and(InFlight::writing)
-        && !desk.in_time
+        && desk.in_time.as_deref() != Some(desk.edit.room())
         && desk.view().is_some_and(|v| v.phase == DraftPhase::Building)
-        && desk.clock.is_some_and(|left| left <= LAST_SECONDS)
+        && desk
+            .ends
+            .and_then(|ends| ends.checked_duration_since(Instant::now()))
+            .is_some_and(|left| left <= LAST_SECONDS)
         && desk.edit.changed()
 }
 
-/// Registers the deck as it stands on the page. When the time ran out, the
+/// Registers the deck as the player left it. When the time ran out, the
 /// server registered its own suggestion, and a whole draft was played with a
 /// deck the player had changed for ten minutes. One that is too small to be
 /// registered still goes that way.
@@ -204,7 +295,7 @@ fn register_in_time(state: &mut LobbyState) {
     let Some(request) = state.draft.edit.submit() else {
         return;
     };
-    state.draft.in_time = true;
+    state.draft.in_time = Some(state.draft.edit.room().to_owned());
     send(state, Some(request), None, What::Act);
     let note = Phrase::DraftInTime.text(state.lobby.lang());
     state.lobby.note_said(note);
@@ -252,6 +343,7 @@ fn poll(state: &mut ResMut<LobbyState>, delta: f32, mailbox: &Mailbox) {
 
 fn arrived(state: &mut ResMut<LobbyState>, mut data: DraftLobby, what: &What, mailbox: &Mailbox) {
     let raw = state.bypass_change_detection();
+    raw.draft.noted(&data);
     let left = data.current.as_mut().and_then(|t| t.seconds_left.take());
     if raw.draft.absent {
         state.draft.absent = false;

@@ -15,6 +15,8 @@ use baylee_client_core::{
 use baylee_core::ids::CardIndex;
 use bevy::math::Vec2;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use web_time::Instant;
 
 pub(super) type Reply = Arc<Mutex<Option<Result<DraftLobby, Fault>>>>;
 
@@ -177,9 +179,15 @@ pub(in crate::lobby) struct Desk {
     pub(super) absent: bool,
     /// Readings in a row that did not arrive.
     pub(super) failures: u8,
-    /// The changed deck was sent as the time ran out: once, whatever came of
-    /// it.
-    pub(super) in_time: bool,
+    /// The draft whose changed deck was sent as the time ran out: once,
+    /// whatever came of it.
+    pub(super) in_time: Option<String>,
+    /// When the time the gateway last named runs out, by this device's
+    /// clock: in another game nobody counts [`Self::clock`] down.
+    pub(super) ends: Option<Instant>,
+    /// The match the draft has put this player into, as last heard: what
+    /// follows it is the next round here.
+    pub(super) game: Option<String>,
     /// The building time ran out before the player was ready.
     pub(super) ran_out: bool,
     pub(super) journey: Journey,
@@ -221,7 +229,7 @@ pub(in crate::lobby) struct Desk {
 }
 
 impl Desk {
-    fn owned(&self, state: &LobbyState) -> bool {
+    pub(super) fn owned(&self, state: &LobbyState) -> bool {
         self.epoch == state.gateway_epoch && self.session == state.lobby.session_serial()
     }
 
@@ -249,10 +257,20 @@ impl Desk {
     /// Whether `game` is this draft's own match: what follows it is the next
     /// round here, never another game at the same table.
     pub(in crate::lobby) fn plays(&self, game: &str) -> bool {
-        self.data
-            .current
-            .as_ref()
-            .is_some_and(|table| table.game_id.as_deref() == Some(game))
+        self.game.as_deref() == Some(game)
+    }
+
+    /// Takes the time left and the match from an answer. The last match
+    /// stays known when the next round has none yet: its end may still be on
+    /// the screen.
+    pub(super) fn noted(&mut self, data: &DraftLobby) {
+        let table = data.current.as_ref();
+        self.ends = table
+            .and_then(|table| table.seconds_left)
+            .and_then(|left| Instant::now().checked_add(Duration::from_secs(left)));
+        if let Some(game) = table.and_then(|table| table.game_id.as_ref()) {
+            self.game = Some(game.clone());
+        }
     }
 
     /// Whether the chosen set stands in a sheet over the list.
@@ -377,7 +395,6 @@ impl Desk {
                     Phrase::DraftPodClosed
                 }
             });
-            self.in_time = false;
             self.ran_out = false;
             self.opened = false;
             self.undo = None;
@@ -428,7 +445,7 @@ impl Desk {
                 .is_some_and(|before| before.phase == DraftPhase::Building && !ready(before))
             && (view.phase == DraftPhase::Complete || ready(view))
             && self.clock.is_some_and(|left| left < 1.5)
-            && !self.in_time
+            && self.in_time.as_ref() != Some(&table.room.id)
         {
             self.ran_out = true;
         }

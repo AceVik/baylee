@@ -1,4 +1,4 @@
-SettingsChannels = Mixage des effets
+SettingsChannels = Volumes
 RowInterfaceLevel = Interface
 HelpInterfaceLevel = Menus, priorité, horloge et alertes
 RowChatLevel = Chat
@@ -9,3 +9,4 @@ RowAtmosphereLevel = Ambiance
 HelpAtmosphereLevel = Changements de tour, fin de partie et récompenses
 RowLowerMusic = Baisser la musique automatiquement
 HelpLowerMusic = La musique baisse brièvement pour faire ressortir les sons importants
+MusicLoading = La musique est encore en cours de chargement

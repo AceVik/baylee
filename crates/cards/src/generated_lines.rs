@@ -36956,7 +36956,7 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
     &[FaceLines {
         sentences: 1,
         stackable: 1,
-        lines: &[None],
+        lines: &[Some(0)],
         modes: &[],
         alternatives: &[],
     }],
@@ -83570,7 +83570,7 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
     &[FaceLines {
         sentences: 1,
         stackable: 1,
-        lines: &[None],
+        lines: &[Some(0)],
         modes: &[],
         alternatives: &[],
     }],
@@ -140899,7 +140899,7 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
     &[FaceLines {
         sentences: 2,
         stackable: 1,
-        lines: &[Some(0), None],
+        lines: &[Some(0), Some(1)],
         modes: &[],
         alternatives: &[],
     }],
@@ -158060,7 +158060,7 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
         sentences: 3,
         stackable: 0,
         lines: &[None],
-        modes: &[None, None],
+        modes: &[Some(1), Some(0)],
         alternatives: &[],
     }],
     &[],
@@ -181951,7 +181951,7 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
     &[FaceLines {
         sentences: 2,
         stackable: 1,
-        lines: &[None, Some(1)],
+        lines: &[Some(0), Some(1)],
         modes: &[],
         alternatives: &[],
     }],
@@ -195509,7 +195509,7 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
     &[FaceLines {
         sentences: 2,
         stackable: 1,
-        lines: &[Some(0), None],
+        lines: &[Some(0), Some(1)],
         modes: &[],
         alternatives: &[],
     }],
@@ -210947,7 +210947,7 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
         stackable: 2,
         lines: &[Some(1), Some(2)],
         modes: &[],
-        alternatives: &[None],
+        alternatives: &[Some(0)],
     }],
     // Silver Sable, Mercenary Leader
     &[FaceLines {
@@ -211045,7 +211045,7 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
         stackable: 1,
         lines: &[Some(1)],
         modes: &[],
-        alternatives: &[None],
+        alternatives: &[Some(0)],
     }],
     // Spider-Man No More
     &[FaceLines {
@@ -211062,7 +211062,7 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
         stackable: 1,
         lines: &[Some(1)],
         modes: &[],
-        alternatives: &[None],
+        alternatives: &[Some(0)],
     }],
     // Spider-Man, Web-Slinger
     &[FaceLines {
@@ -211070,7 +211070,7 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
         stackable: 0,
         lines: &[],
         modes: &[],
-        alternatives: &[None],
+        alternatives: &[Some(0)],
     }],
     // Spider-Mobile
     &[FaceLines {
@@ -211112,7 +211112,7 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
         stackable: 1,
         lines: &[Some(1)],
         modes: &[],
-        alternatives: &[None],
+        alternatives: &[Some(0)],
     }],
     &[],
     // Spider-Woman, Stunning Savior
@@ -221351,7 +221351,7 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
         stackable: 0,
         lines: &[],
         modes: &[],
-        alternatives: &[None],
+        alternatives: &[Some(0)],
     }],
     // Ancestral Communion
     &[FaceLines {

@@ -6,6 +6,7 @@
 
 #[allow(clippy::wildcard_imports)] // the lobby's own vocabulary
 use super::*;
+use crate::vista::Loops;
 
 // -------------------------------------------------------------------- UI
 
@@ -290,6 +291,7 @@ pub(super) type KitInputs<'w> = (
     Option<Res<'w, crate::quality::InUse>>,
     Option<Res<'w, crate::quality::DisplayTrial>>,
     Option<Res<'w, crate::hud::scale::SafeEdges>>,
+    Option<Res<'w, Loops>>,
 );
 
 /// What the lobby's tree was last built for, on the kit's side: the size
@@ -700,7 +702,7 @@ pub(super) fn ui(
     // the player left — including halfway through a deck.
     if state.settings.is_open() {
         super::header::draw(&mut commands, root, &state, kit, retained_header.as_ref());
-        let (_, _, in_use, trial, _) = &kit_inputs;
+        let (_, _, in_use, trial, _, scenes) = &kit_inputs;
         let settings = kit_inputs.1.as_deref();
         let view = crate::settingsui::View {
             state: &state,
@@ -710,6 +712,7 @@ pub(super) fn ui(
             trial: trial
                 .as_deref()
                 .and_then(|t| t.previous.map(|_| t.seconds())),
+            stands_still: scenes.as_deref().and_then(Loops::stands_still),
             builds: crate::settingsui::builds(),
             metrics,
             scroll: scrolled_to.get(List::Settings),

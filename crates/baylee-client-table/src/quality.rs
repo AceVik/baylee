@@ -49,6 +49,15 @@ use std::time::Duration;
 
 use crate::settings::ClientSettings;
 
+// PLATFORM(browser): a page finds out from its browser what a window is told.
+#[cfg(target_arch = "wasm32")]
+#[path = "quality/page.rs"]
+mod around;
+// PLATFORM(browser): the other half of the line above.
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "quality/window.rs"]
+mod around;
+
 /// The graphics settings in force this frame: the device's choice, or the
 /// preset its GPU picked when it never chose.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,6 +95,8 @@ pub struct Watch {
     scene: Option<(crate::vista::Stage, bool, f32)>,
     /// The game at the table as last seen: a change is activity.
     game: Option<TableMotion>,
+    /// Meant to stand behind other windows ([`watched_from_behind`]).
+    behind: bool,
 }
 
 /// Let the video supply all the moving pixels when the device is struggling.
@@ -111,7 +122,10 @@ pub struct QualityPlugin;
 impl Plugin for QualityPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<InUse>()
-            .init_resource::<Watch>()
+            .insert_resource(Watch {
+                behind: watched_from_behind(),
+                ..default()
+            })
             .init_resource::<FilmOnly>()
             .init_resource::<Resting>()
             .init_resource::<DisplayTrial>()
@@ -369,10 +383,31 @@ pub fn ambient_detail(in_use: Option<&InUse>) -> f32 {
     )
 }
 
-/// Whether the primary window has the focus; `true` without one (a test, an
-/// embedding host), which keeps everything audible and paced as in front.
+/// Whether the player is at this window: it has the keyboard, rather than
+/// standing beside or behind another one.
+///
+/// Everything that rests in the background asks here (the frame rate, the
+/// sound, what counts as read), never `Window::focused` itself.
+#[must_use]
+pub fn in_front(window: &Window) -> bool {
+    // In a page winit knows only whether the canvas has the keyboard, and
+    // while the player types it is the page's own text field (`softkeys`)
+    // that has it. The page knows whether it is the one in front.
+    // `Window::focused` stays as winit left it: writing it would take the
+    // keyboard back from the field.
+    in_front_of(window.focused, around::has_focus())
+}
+
+/// The window's focus, unless the page it stands in says otherwise.
+fn in_front_of(window: bool, page: Option<bool>) -> bool {
+    page.unwrap_or(window)
+}
+
+/// Whether the player is at the primary window ([`in_front`]); `true` without
+/// one (a test, an embedding host), which keeps everything audible and paced
+/// as in front.
 pub fn focused(windows: &Query<&Window, With<PrimaryWindow>>) -> bool {
-    windows.single().map_or(true, |w| w.focused)
+    windows.single().map_or(true, in_front)
 }
 
 #[allow(clippy::too_many_arguments)] // Bevy system: every input stream that wakes an idle window
@@ -463,31 +498,19 @@ fn window_minimised(entity: Entity, window: &Window) -> bool {
     if window.resolution.physical_width() == 0 || window.resolution.physical_height() == 0 {
         return true;
     }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        bevy::winit::WINIT_WINDOWS.with_borrow(|ww| {
-            ww.get_window(entity)
-                .and_then(|win| win.is_minimized())
-                .unwrap_or(false)
-        })
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        let _ = entity;
-        false
-    }
+    around::minimised(entity)
 }
 
 fn note_hidden(mut watch: ResMut<Watch>, mut occluded: MessageReader<WindowOccluded>) {
     if let Some(last) = occluded.read().last() {
-        watch.hidden = last.occluded && !watched_from_behind();
+        watch.hidden = last.occluded && !watch.behind;
     }
 }
 
 /// A dev-control window opened passive (`BAYLEE_DEV_PASSIVE=1`) is *meant* to
 /// stand behind everything else while a harness drives it, so being covered
 /// is not being hidden: at 0 fps a click or screenshot would never advance.
-/// Never in a shipped build.
+/// Never in a shipped build. Read once, as the client starts.
 fn watched_from_behind() -> bool {
     #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
     {
@@ -509,20 +532,33 @@ fn resolve(
 ) {
     let chosen = settings.as_deref().and_then(|s| s.graphics);
     let mut want = chosen.unwrap_or_else(|| {
-        let name = adapter.as_deref().map_or("", |info| info.name.as_str());
-        Graphics::of(Graphics::auto_preset(name, MOBILE))
+        let name = adapter.as_deref().map_or_default(around::gpu_name);
+        Graphics::of(Graphics::auto_preset(&name, MOBILE))
     });
-    let auto = chosen.is_none() && (MOBILE || cfg!(target_arch = "wasm32"));
+    let auto = chosen.is_none() && (MOBILE || around::WEB);
     if let Some(mut film) = film {
         film.set_if_neq(FilmOnly(
             auto && watch.as_ref().is_some_and(|w| w.lobby_load.constrained()),
         ));
     }
-    if auto && watch.is_some_and(|w| w.table_load.constrained()) && want.anti_aliasing.samples() > 1
-    {
-        want.anti_aliasing = AntiAliasing::Fxaa;
-    }
+    let dear = around::shades_every_sample();
+    want.anti_aliasing = smoothing(
+        want.anti_aliasing,
+        auto && (dear || watch.is_some_and(|w| w.table_load.constrained())),
+        around::WEB,
+    );
     in_use.set_if_neq(InUse(want));
+}
+
+/// The edge smoothing drawn for `asked`: samples only where they are to be had
+/// (`web` has no two), and none where the client chose them itself and they
+/// are too `dear`.
+fn smoothing(asked: AntiAliasing, dear: bool, web: bool) -> AntiAliasing {
+    if dear && asked.samples() > 1 {
+        AntiAliasing::Fxaa
+    } else {
+        asked.on(web)
+    }
 }
 
 /// The present mode `vsync` asks for. Each falls back by itself where the
@@ -641,7 +677,7 @@ pub fn update_mode_for_display(
                 UpdateMode::Continuous
             } else {
                 UpdateMode::Reactive {
-                    wait: frame_wait(fps, monitor_mhz),
+                    wait: until_asked(frame_wait(fps, monitor_mhz), monitor_mhz),
                     react_to_device_events: false,
                     react_to_user_events: true,
                     react_to_window_events: waking,
@@ -680,6 +716,44 @@ fn monitor_refresh_mhz(monitor: &Monitor) -> Option<u32> {
         })
 }
 
+/// How long to wait before asking for the picture that is due after `wait`.
+///
+/// A window's own timer ends when the picture is drawn. A page can only ask
+/// for its display's next refresh: a timer that ended with the refresh it
+/// meant would miss it, and a film at 60 on a 120 Hz display would run at 40.
+/// It ends half a refresh before.
+fn until_asked(wait: Duration, monitor_mhz: Option<u32>) -> Duration {
+    if around::WEB {
+        half_a_refresh_less(wait, monitor_mhz)
+    } else {
+        wait
+    }
+}
+
+fn half_a_refresh_less(wait: Duration, monitor_mhz: Option<u32>) -> Duration {
+    let half = monitor_mhz.map_or(Duration::ZERO, |mhz| {
+        Duration::from_nanos(500_000_000_000 / u64::from(mhz.max(1)))
+    });
+    wait.saturating_sub(half)
+}
+
+/// A display's refresh rate in millihertz from when its refreshes were seen,
+/// in milliseconds. The quicker half counts: a slow picture hides refreshes,
+/// and none comes early. Slower than any display is no answer.
+// PLATFORM(browser): a window is told the rate (`current_monitor_mhz`).
+#[cfg(any(test, target_arch = "wasm32"))]
+fn refresh_of(seen: &[f64]) -> Option<u32> {
+    let mut apart: Vec<f64> = seen.windows(2).map(|two| two[1] - two[0]).collect();
+    apart.sort_by(f64::total_cmp);
+    apart.truncate(apart.len().div_ceil(2));
+    #[allow(clippy::cast_precision_loss)] // A few dozen.
+    let mean = apart.iter().sum::<f64>() / apart.len().max(1) as f64;
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // Within the range.
+    (1.0..=21.0)
+        .contains(&mean)
+        .then(|| (1_000_000.0 / mean).round() as u32)
+}
+
 fn current_monitor_mhz(
     on_monitor: Option<&OnMonitor>,
     monitors: &Query<(&Monitor, Has<PrimaryMonitor>)>,
@@ -711,7 +785,7 @@ fn pace(
     film: Option<Res<crate::vista::Moving>>,
     mut resting: ResMut<Resting>,
 ) {
-    let passive = watched_from_behind();
+    let passive = watch.behind;
     let exploring = position.as_ref().is_some_and(|p| p.0.is_some());
     if position.is_some_and(|p| p.is_changed()) {
         watch.last_input = time.elapsed_secs_f64();
@@ -720,13 +794,14 @@ fn pace(
     let still = ambient_still(prefs.is_some_and(|p| p.all().reduce_motion), Some(&in_use));
     let (is_focused, shown, is_min, monitor_mhz) = match windows.single() {
         Ok((entity, w, on_mon)) => (
-            w.focused,
+            in_front(w),
             w.visible,
             window_minimised(entity, w),
             current_monitor_mhz(on_mon, &monitors),
         ),
         Err(_) => (true, true, false, current_monitor_mhz(None, &monitors)),
     };
+    let monitor_mhz = monitor_mhz.or_else(|| around::refresh_mhz(time.elapsed_secs_f64()));
     // A window not shown yet is drawing the frames it will be shown with
     // (`standalone::opening`), whatever the system said about it
     // meanwhile. Windows sends a hidden window no event at all, not even the
@@ -764,7 +839,7 @@ fn pace(
     } else {
         (pace, waking)
     };
-    if MOBILE || cfg!(target_arch = "wasm32") {
+    if MOBILE || around::WEB {
         let interactive =
             !hidden && !passive && is_focused && monitor_mhz.is_none_or(|hz| hz >= 55_000);
         let dt = time.delta_secs();
@@ -796,6 +871,68 @@ fn mobile_film_pace(showing: Showing, pace: Pace, waking: bool) -> (Pace, bool) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The pacer of a window that nobody watches from behind, whatever the
+    /// environment says: a test run started from a harness's shell inherits
+    /// `BAYLEE_DEV_PASSIVE=1`, and such a window never rests.
+    struct Untouched;
+
+    impl Plugin for Untouched {
+        fn build(&self, app: &mut App) {
+            app.add_plugins(QualityPlugin);
+            app.world_mut().resource_mut::<Watch>().behind = false;
+        }
+    }
+
+    /// A page whose text field has the keyboard is still in front: its canvas
+    /// alone would say otherwise, and the front door ran at the background's
+    /// thirty pictures a second.
+    #[test]
+    fn a_page_answers_for_the_canvas_inside_it() {
+        assert!(in_front_of(false, Some(true)));
+        assert!(!in_front_of(true, Some(false)));
+        assert!(in_front_of(true, None));
+        assert!(!in_front_of(false, None));
+    }
+
+    #[test]
+    fn dear_samples_give_way_and_a_page_never_asks_for_two() {
+        use AntiAliasing::{Fxaa, Msaa2, Msaa4, Off};
+        assert_eq!(smoothing(Msaa4, true, true), Fxaa);
+        assert_eq!(smoothing(Off, true, true), Off);
+        assert_eq!(smoothing(Msaa4, false, true), Msaa4);
+        assert_eq!(smoothing(Msaa2, false, true), Fxaa);
+        assert_eq!(smoothing(Msaa2, false, false), Msaa2);
+    }
+
+    /// Sixty pictures a second on a page: each is asked for in the middle of
+    /// the refresh before its own, whatever the display.
+    #[test]
+    fn a_page_asks_for_a_picture_before_the_refresh_it_is_for() {
+        let asked = |fps, mhz| half_a_refresh_less(frame_wait(fps, mhz), mhz).as_micros();
+        assert_eq!(asked(60, Some(120_000)), 12_500);
+        assert_eq!(asked(30, Some(120_000)), 29_166);
+        assert_eq!(asked(30, Some(60_000)), 25_000);
+        assert_eq!(asked(60, None), frame_wait(60, None).as_micros());
+    }
+
+    #[test]
+    fn a_display_s_refresh_rate_is_read_from_its_beats() {
+        let beats = |apart: f64, slow: usize| -> Vec<f64> {
+            let mut at = 0.0;
+            (0..25)
+                .map(|n| {
+                    at += if n % 5 < slow { apart * 2.0 } else { apart };
+                    at
+                })
+                .collect()
+        };
+        assert_eq!(refresh_of(&beats(8.0, 0)), Some(125_000));
+        assert_eq!(refresh_of(&beats(16.0, 2)), Some(62_500));
+        // A page too busy to see its display's refreshes says nothing.
+        assert_eq!(refresh_of(&beats(33.0, 0)), None);
+        assert_eq!(refresh_of(&[]), None);
+    }
 
     #[test]
     fn only_a_settled_mobile_movie_limits_the_window_to_the_track_rate() {
@@ -916,7 +1053,7 @@ mod tests {
             .add_message::<WindowOccluded>()
             .insert_resource(WinitSettings::game())
             .insert_resource(ClientSettings::default())
-            .add_plugins(QualityPlugin);
+            .add_plugins(Untouched);
         let win = app
             .world_mut()
             .spawn((
@@ -982,7 +1119,7 @@ mod tests {
             .add_message::<WindowOccluded>()
             .insert_resource(WinitSettings::game())
             .insert_resource(ClientSettings::default())
-            .add_plugins(QualityPlugin);
+            .add_plugins(Untouched);
         let win = app
             .world_mut()
             .spawn((
@@ -1035,7 +1172,7 @@ mod tests {
             .add_message::<WindowOccluded>()
             .insert_resource(WinitSettings::game())
             .insert_resource(ClientSettings::default())
-            .add_plugins(QualityPlugin);
+            .add_plugins(Untouched);
         app.world_mut().spawn((Window::default(), PrimaryWindow));
         let wait = |app: &App| match app.world().resource::<WinitSettings>().focused_mode {
             UpdateMode::Reactive { wait, .. } => wait,
@@ -1088,7 +1225,7 @@ mod tests {
                     graphics: Some(Graphics::of(preset)),
                     ..default()
                 })
-                .add_plugins(QualityPlugin);
+                .add_plugins(Untouched);
             let win = app
                 .world_mut()
                 .spawn((
@@ -1136,6 +1273,44 @@ mod tests {
         }
     }
 
+    /// A window a harness watches from behind neither rests nor stops when it
+    /// is covered: a click or a picture would never come.
+    #[test]
+    fn a_window_watched_from_behind_never_rests() {
+        use baylee_client_core::graphics::Preset;
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .add_plugins(bevy::input::InputPlugin)
+            .add_message::<CursorMoved>()
+            .add_message::<WindowOccluded>()
+            .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+                Duration::from_mins(5),
+            ))
+            .insert_resource(WinitSettings::game())
+            .insert_resource(ClientSettings {
+                graphics: Some(Graphics::of(Preset::Medium)),
+                ..default()
+            })
+            .add_plugins(QualityPlugin);
+        app.world_mut().resource_mut::<Watch>().behind = true;
+        let window = app
+            .world_mut()
+            .spawn((Window::default(), PrimaryWindow))
+            .id();
+        app.update();
+        app.world_mut().write_message(WindowOccluded {
+            window,
+            occluded: true,
+        });
+        for _ in 0..3 {
+            app.update();
+            assert!((focused_wait(&app) - 1.0 / 60.0).abs() < 1e-4);
+        }
+        app.world_mut().resource_mut::<Watch>().behind = false;
+        app.update();
+        assert!((focused_wait(&app) - 1.0 / 30.0).abs() < 1e-4, "untouched");
+    }
+
     /// Active menu pacing respects `Monitor` refresh rate (`60 Hz`, `75 Hz` via
     /// `video_modes` fallback, `120 Hz` `ProMotion`, and `240 Hz` capped at
     /// `120` fps).
@@ -1157,7 +1332,7 @@ mod tests {
                 graphics: Some(graphics),
                 ..default()
             })
-            .add_plugins(QualityPlugin);
+            .add_plugins(Untouched);
         let mon = app
             .world_mut()
             .spawn((
@@ -1240,7 +1415,7 @@ mod tests {
                 view: Some(ViewBuilder::new(2).build()),
                 ..default()
             })
-            .add_plugins(QualityPlugin);
+            .add_plugins(Untouched);
         app.world_mut().spawn((
             Window {
                 focused: true,

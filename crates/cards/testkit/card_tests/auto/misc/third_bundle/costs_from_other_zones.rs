@@ -57,8 +57,9 @@ fn battlefield_scrounger_eats_three_cards_once_a_turn() {
     seed_graveyard(&mut e, P0, 6);
     assert!(!lk::offered(&e, card, P0, 0), "six are no threshold");
     seed_graveyard(&mut e, P0, 4);
+    let food = list(&e, ZoneLocation::Graveyard(P0));
     activate(&mut e, P0, card, 0);
-    lk::walk_paying(&mut e, stack_is_empty);
+    lk::resolve_with(&mut e, &food);
     assert_eq!(pt(&e, scrounger), (6, 6));
     assert_eq!(list(&e, ZoneLocation::Graveyard(P0)).len(), 7);
     assert!(!lk::offered(&e, card, P0, 0), "once each turn");
@@ -98,7 +99,9 @@ fn hidden_retreat_stops_a_bolt_for_a_card() {
     assert_eq!(lk::life(&e, P0), 20);
 }
 
-/// Millikin (ODY #303): "{T}, Mill a card: Add {C}."
+/// Millikin (ODY #303): "{T}, Mill a card: Add {C}. (Activate only as an
+/// instant.)" A cost that moves a card of the library leaves it no mana ability
+/// (CR 605.1a), so it goes on the stack.
 #[test]
 fn millikin_mills_for_mana() {
     let card = index::MILLIKIN;
@@ -117,9 +120,10 @@ fn millikin_mills_for_mana() {
         }
     };
     e.apply(P0, action).expect("the ability is offered");
-    assert!(stack_is_empty(&e), "a mana ability");
+    assert!(!stack_is_empty(&e), "no mana ability");
     assert!(lk::tapped(&e, millikin));
-    assert_eq!(lk::zone_of(&e, top), Zone::Graveyard);
+    assert_eq!(lk::zone_of(&e, top), Zone::Graveyard, "paid at once");
+    lk::settle(&mut e);
     assert_eq!(lk::pool_of(&e, P0, ManaColor::Colorless), 1);
 }
 

@@ -8,6 +8,7 @@ use super::*;
 mod adventure;
 mod cards;
 mod hits;
+mod recall;
 use cards::cards_json;
 
 /// Where the table camera stands, read off its transform.
@@ -1317,11 +1318,7 @@ fn presentation_json(believed: &Believed) -> serde_json::Value {
 
 /// The music's last request, as the drivers decided it.
 fn score_json(r: baylee_client_core::music::ScoreRequest) -> serde_json::Value {
-    serde_json::json!({"scene":format!("{:?}", r.scene),"theme":r.theme,"samples":r.samples,"tension":r.tension,"combat":r.combat,
-        "big_spell":r.big_spell,"low_life":r.low_life,"lethal":r.lethal,"own_turn":r.own_turn,
-        "about_to_lose":r.about_to_lose,"hunts":r.hunts,"hunt_mine":r.hunt_mine,
-        "monarchs":r.monarchs,"spells":r.spells,"arrivals":r.arrivals,
-        "recorded":r.recorded,"stingers":r.stingers,"stinger_epic":r.stinger_epic})
+    serde_json::json!({"scene":r.scene,"stingers":r.stingers,"stinger_epic":r.stinger_epic})
 }
 
 fn loading_json(believed: &Believed) -> serde_json::Value {
@@ -1465,9 +1462,10 @@ pub(super) fn state_dump(believed: &Believed, window: Vec2) -> String {
          \"presentation\":{presentation},\"phase\":{phase},\"loading\":{loading},\"account\":{account},\"lobby_controls\":{lobby_controls},\"update_buttons\":{update_buttons},\"exits\":{exits},\"face_builds\":{face_builds},\
          \"adventure\":{adventure},\"ui_rebuilds\":{ui_rebuilds},\"shell_nodes\":{shell_nodes},\"ui_nodes\":{ui_nodes},\"desk_controls\":{desk_controls},\"report\":{report},\"chat\":{chat},\"draft\":{draft},\
          \"preview_border\":{preview_border},\
-         \"reveal\":{reveal},\"shell\":{shell},\"camera\":{camera},\"arrangement\":{arrangement},\"dial\":{dial},\"chips\":{chips},\"plates\":{plates},\"replay\":{replay},\"control\":{control},\"portraits\":{portraits}}}",
+         \"reveal\":{reveal},\"shell\":{shell},\"camera\":{camera},\"arrangement\":{arrangement},\"dial\":{dial},\"chips\":{chips},\"plates\":{plates},\"replay\":{replay},\"recall\":{recall},\"control\":{control},\"portraits\":{portraits}}}",
         portraits = portraits_json(believed),
         replay = replay_json(duel),
+        recall = recall::recall_json(duel),
         control = control_json(duel, settings.map_or(Lang::En, |s| Lang::of(&s.lang))),
         reveal = reveal_json(believed, duel),
         shell = shell_keys_json(believed),

@@ -507,6 +507,12 @@ fn mana_fits(effects: &[baylee_cards_dsl::Effect], line: &str) -> bool {
     let Some((_, body)) = line.split_once(':') else {
         return true;
     };
+    // What the mana may be spent on is no mana: Troyan's restriction names
+    // spells "with {X} in their mana costs".
+    let body = body
+        .to_lowercase()
+        .find("spend this mana")
+        .map_or(body, |at| body.get(..at).unwrap_or(body));
     let mut printed: Vec<String> = braced(body);
     if printed.is_empty() {
         return true;
@@ -1426,7 +1432,13 @@ fn alternative_fits(alt: &AlternativeCost, line: &str) -> bool {
             return false;
         }
     }
-    cost_fits(&alt.cost, &text) && parts_fit(alt.cost.parts, &rest.to_lowercase())
+    // Web-slinging's second part is the keyword's own (CR 702.188a): the line
+    // prints the mana, and only the reminder names the creature returned.
+    let said: &[CostPart] = match alt.cost.parts {
+        [CostPart::ReturnToHand(_)] if kw.eq_ignore_ascii_case("web-slinging") => &[],
+        parts => parts,
+    };
+    cost_fits(&alt.cost, &text) && parts_fit(said, &rest.to_lowercase())
 }
 
 /// A keyword line that prints a cost, split into the keyword and the cost.
@@ -1443,9 +1455,10 @@ fn keyword_cost(line: &str) -> Option<(&str, &str)> {
     (one_word(head) && rest.starts_with('{')).then_some((head, rest))
 }
 
-/// Is this the whole of one printed word?
+/// Is this the whole of one printed word? "Web-slinging" is one.
 fn one_word(head: &str) -> bool {
-    !head.is_empty() && head.chars().all(char::is_alphabetic)
+    head.split('-')
+        .all(|word| !word.is_empty() && word.chars().all(char::is_alphabetic))
 }
 
 /// Does the sentence state the condition the alternative cost carries?
