@@ -261,6 +261,12 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   48 cards played in part and 32 stubs take the reader's full version
 ///   (`docs/set-progress.md`, 22. and 23.12.2026); earlier games keep their
 ///   old definitions.
+///   A delayed "sacrifice it" on 27 cards is done only by the player who
+///   controls the ability, and only while they control the permanent (CR
+///   701.21a); before, whoever controlled it by then sacrificed it. The
+///   tokens of four cards end themselves by an ability of their own. Six
+///   cards got back a word their script leaves out (`docs/protocol.md`
+///   §"Rules revision"). Each keeps its old definition.
 ///   The cards that one instruction moves, all of a zone (Synod Sanctum) or
 ///   several targets (Ever After, Return to the Ranks, Brought Back), enter
 ///   together, so an Aura among them can't enchant another (CR 303.4f), and

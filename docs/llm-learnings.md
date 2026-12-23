@@ -9561,6 +9561,27 @@ refused at, and completed Replenish (rules revision 5).
   wrong in the engine or in the script. A row in `data/held-back.tsv` keeps
   the next batch from offering them.
 
+## 2026-12-22 — Finished cards that played wrong
+
+- **"Sacrifice it" names who does it.** `Effect::SacrificeEvent` has whoever
+  controls the permanent sacrifice it. A delayed "sacrifice it" is its own
+  controller's to do, and only while they control the permanent (CR 701.21a):
+  write `Effect::SacrificeObject { target: TargetSpec::EventObject }`.
+- **Quotation marks change whose ability it is.** "It has 'At the beginning of
+  the end step, sacrifice this token'" is the token's: whoever controls it
+  sacrifices it, and a copy of the token has it (CR 707.9a). The script says
+  `AtEOTTrig$` for it and `AtEOT$` for the delayed one.
+- **Take the permanent away in the test.** Every one of the first fourteen had
+  a green test, because the ability's controller still had the permanent. The
+  shared shape (`card_tests/auto/misc/delayed_sacrifice.rs`) lets an opponent
+  take it first.
+- **Where the script leaves a printed word out, the card is written by hand.**
+  "In a random order", "you control", "nontoken" and a missing "you may" are
+  one word each and no reader rule; the header says which word it is.
+- **One parameter, two permissions.** `MayPlay$` stands for "you may cast" and
+  for "you may play". Only the sentence tells them apart, and it matters for a
+  card with a land on its other face.
+
 ## 2026-12-22 — Four sentences for old sets, engine and reader only
 
 "Do this only once each turn", "put into a graveyard from anywhere", "dealt

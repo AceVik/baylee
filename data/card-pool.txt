@@ -28273,6 +28273,7 @@ Wojek Embermage
 Wojek Siren
 Wolf Strike
 Zurgo, Thunder's Decree
+Sarkhan's Dragonfire
 Adversary by Algorithm
 Adéwalé, Breaker of Chains
 Aether Web

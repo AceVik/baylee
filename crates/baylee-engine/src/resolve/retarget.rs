@@ -546,7 +546,10 @@ fn can_finish(state: &GameState, retarget: &Retarget, candidate: Aim) -> bool {
         Aim::Player(_) => None,
     };
     let same_ctrl = req.constraint() == Some(baylee_cards_dsl::TargetConstraint::SameController);
-    let one_per_player = req.constraint() == Some(baylee_cards_dsl::TargetConstraint::OnePerPlayer);
+    let one_per_player = req.constraint() == Some(baylee_cards_dsl::TargetConstraint::OnePerPlayer)
+        || state
+            .recorded_one_per_player_group(retarget.spell, group, 0)
+            .is_some();
     if one_per_player {
         let group_slot = u32::try_from(
             retarget.was[..slot]

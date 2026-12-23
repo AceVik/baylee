@@ -1339,6 +1339,8 @@ pub mod saproling_migration;
 pub mod sarkhan_dragonsoul;
 #[path = "m19/sarkhan_fireblood.rs"]
 pub mod sarkhan_fireblood;
+#[path = "m19/sarkhan_s_dragonfire.rs"]
+pub mod sarkhan_s_dragonfire;
 #[path = "m19/sarkhan_s_unsealing.rs"]
 pub mod sarkhan_s_unsealing;
 #[path = "m19/sarkhan_s_whelp.rs"]

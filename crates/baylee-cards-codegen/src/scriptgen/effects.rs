@@ -6377,13 +6377,22 @@ impl Tx<'_> {
             }
         };
         let affected = sp.take("Affected")?;
-        let Some((cast_only, spell_types, extra_filter)) =
+        let Some((mut cast_only, spell_types, extra_filter)) =
             self.parse_exile_affected(&affected, marker, allow_you_own)
         else {
             return self.deny(format!(
                 "exile play static ability with unsupported `Affected$ {affected}`"
             ));
         };
+        // `MayPlay$` is the script's word for both; the printed sentence says
+        // whether a land face may be played too (CR 305.1).
+        if !cast_only
+            && spell_types.is_none()
+            && desc_lower.contains("may cast")
+            && !desc_lower.contains("may play")
+        {
+            cast_only = true;
+        }
         let free = match sp.take("MayPlayWithoutManaCost").as_deref() {
             None | Some("False") => false,
             Some("True") => true,
@@ -11819,13 +11828,32 @@ impl Tx<'_> {
                 Some(raw) => self.amount_or_count_ext(&raw)?,
             }
         };
+        // `AtEOTTrig$` is an ability of the copy itself ("except it has […]
+        // \"At the beginning of the end step, sacrifice this token\""):
+        // whoever controls the token by then has the trigger, and a copy of the
+        // token has the ability too (CR 707.9a). `AtEOT$` is the delayed
+        // ability of whoever made the token.
+        let own_ending = match (p.peek("AtEOT"), p.peek("AtEOTTrig")) {
+            (None, Some("Sacrifice")) => Some("Effect::SacrificeSelf"),
+            (None, Some("Exile")) => Some("Effect::exile(TargetSpec::ThisObject)"),
+            _ => None,
+        };
+        if own_ending.is_some() {
+            p.take("AtEOTTrig");
+        }
         let (tapped, attacking, haste_until_eot, cleanup) = Self::take_copy_permanent_riders(p)?;
         let optional = match p.take("Optional").as_deref() {
             None | Some("False") => false,
             Some("True") => true,
             Some(_) => return None,
         };
-        let mods = self.copy_mods(p, false)?;
+        let mut mods = self.copy_mods(p, false)?;
+        if let Some(ending) = own_ending {
+            mods.push(format!(
+                "CopyMod::GrantAbility(&triggered!(Trigger::StepBegin {{ step: StepKind::End, \
+                 whose: PlayerRel::EachPlayer }}, &[{ending}]))"
+            ));
+        }
         let mods_list = mods.join(", ");
         let populate = match p.take("Populate").as_deref() {
             None | Some("False") => false,

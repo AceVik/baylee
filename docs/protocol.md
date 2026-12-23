@@ -430,6 +430,35 @@ Timber, Hunted Wumpus, Information Dealer, Insidious Dreams, Overburden,
 Pedantic Learning, Planar Void, Port Inspector, Reviving Vapors, Reward the
 Faithful, Scouting Trek, Serra Avatar, Show and Tell, Soothsaying, Storm
 Cauldron, Teferi's Puzzle Box, Tempting Wurm, Vile Requiem and Wheel and Deal.
+From revision 6 a delayed "sacrifice it" is done only by the player who
+controls the delayed ability, and only while they control the permanent (CR
+701.21a): Angrath, the Flame-Chained, Apprentice Necromancer, Arms Race,
+Ashling, the Limitless, Attack-in-the-Box, Brackwater Elemental, Chimeric
+Coils, Come Back Wrong, Deathknell Kami, Fatal Frenzy, Footsteps of the Goryo,
+Hazoret's Favor, Impromptu Raid, Incandescent Soulstoke, Junkyo Bell, Kami of
+Industry, Killer Instinct, Krovikan Elementalist, Krovikan Vampire, Momo's
+Heist, Planebound Accomplice, Purphoros, Bronze-Blooded, Skirk Alarmist, Slave
+of Bolas, Sneak Attack, Soulshriek and Through the Breach. Below it whoever
+controlled the permanent by then sacrificed it. The other way round, the token
+that Minion Reflector, Chandra, Flameshaper and Electroduplicate make has
+"sacrifice this token" as its own ability from revision 6, so whoever controls
+it sacrifices it, and Heat Shimmer's has "exile this token"; a copy of such a
+token has the ability too (CR 707.9a). Below it a delayed ability of whoever
+made the token did it, and only to that token. Six more cards follow their printed words from revision
+6: Skyclave Apparition takes no token, Supernatural Rescue enchants and
+Totentanz, Swarm Piper strengthens only your own creature, Carrion Cruiser must
+return a card if there is one, Sigarda, Champion of Light puts the rest on the
+bottom in a random order, and Author of Shadows lets you cast the exiled card
+and not play its land face. All 37 keep their old definitions in
+`crates/cards/src/legacy`.
+From revision 6 a spell, an activated or a loyalty ability that prints "for
+each opponent, … up to one target … that player controls"
+(`TargetSpec::ObjectOfEachOpponent`: Mass Mutiny, Tempted by the Oriq, Mega
+Flare, Dismantling Wave, Windgrace's Judgment, Bilbo's Burglaring, Elminster's
+Simulacrum, The Theorist, Jace Beleren and Venser, Visionary Traveler) asks
+opponent by opponent, as a trigger with those words always has (CR 601.2c).
+Below it one question ran over the permanents of all opponents and took
+several of one opponent's.
 From revision 6 an instruction that moves every matching card of a zone
 (`MoveSubject::AllInZone`, such as Synod Sanctum, Pyrrhic Revival and Storm of
 Souls) or several targets (such as Ever After and Relive the Past, with

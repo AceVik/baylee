@@ -8,7 +8,6 @@
 # Format: <oracle_id>\t<name>\t<reason>   (or <name>\t<reason>)
 
 # Reader gaps
-2a08d878-7816-4d0a-9532-4f2d3c8eee90	Sarkhan's Dragonfire	reader-gap: the script leaves out "in a random order". Reading it from the printed line also corrects the pool's Sigarda, Champion of Light, which needs a rules revision
 dcd8b9d4-c76a-4cad-8d43-13e42fb65bd6	Eladamri, Lord of Leaves Avatar	lint-gap: Vanguard card prints {G}{G} with empty Scryfall color_identity (CR 903.4), and no deck holds one
 c8714939-aaf9-4ede-a04f-61f0df5ea4d4	Bolshack Dragon	identity-gap: the creature type Armored is in no Scryfall catalog, and a new type changes every "choose a creature type" list
 271264fb-965c-4fe3-baec-2217de20f8b5	Omenpath to Naya	identity-gap: the land type Omenpath is in no Scryfall catalog

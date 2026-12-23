@@ -1154,7 +1154,7 @@ pub(crate) fn requirement_is_reachable_for(
         )
         .is_empty();
     }
-    if req.constraint() == Some(baylee_cards_dsl::TargetConstraint::OnePerPlayer) {
+    if crate::eval::asks_player_by_player(state, &req) {
         return crate::eval::one_per_player_satisfied(
             state,
             &req.spec,

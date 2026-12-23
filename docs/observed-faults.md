@@ -4290,13 +4290,13 @@ Hexgold Nabber* is held back for it. `Filter::AttachedToBySource` in the same
 file looks back into `ltb_attachments`; these two need the same fallback. It
 changes how recorded games play, so it belongs to a rules revision.
 
-### 89. Sigarda, Champion of Light orders cards that go down at random — KNOWN
+### 89. Sigarda, Champion of Light orders cards that go down at random — FIXED
 
 Her coven trigger puts the rest "on the bottom of your library in a random
-order", and her definition has `LookAtTopFind { …, random: false }`: the
-player orders them. The reference script leaves the words out, so the reader
-has to take them from the printed line, for games of a new rules revision
-only. *Sarkhan's Dragonfire* waits for the same rule.
+order", and her definition had `LookAtTopFind { …, random: false }`: the
+player ordered them. The reference script leaves the words out, so the card
+is written by hand now, for games from rules revision 6 on, and so is
+*Sarkhan's Dragonfire*, which prints the same words.
 
 ### 90. A legacy copy shows the sentences of the current definition — KNOWN
 

@@ -406,8 +406,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let (legal_objects, legal_players) =
             eval::stack_target_options_relative(&self.state, obj, &req.spec, reference);
         let group_u8 = u8::from(!players);
-        let one_per_player =
-            req.constraint() == Some(baylee_cards_dsl::TargetConstraint::OnePerPlayer);
+        let one_per_player = req.constraint()
+            == Some(baylee_cards_dsl::TargetConstraint::OnePerPlayer)
+            || self
+                .state
+                .recorded_one_per_player_group(obj.id, group_u8, 0)
+                .is_some();
         let mut seen_groups: SmallVec<[PlayerId; 4]> = SmallVec::new();
         let mut objects: SmallVec<[ObjectId; 2]> = chosen
             .iter()
@@ -493,8 +497,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         }
         let group = u32::try_from(group_idx).expect("extra target group");
         let group_u8 = u8::try_from(2 + group_idx).expect("extra target group");
-        let one_per_player =
-            req.constraint() == Some(baylee_cards_dsl::TargetConstraint::OnePerPlayer);
+        let one_per_player = req.constraint()
+            == Some(baylee_cards_dsl::TargetConstraint::OnePerPlayer)
+            || self
+                .state
+                .recorded_one_per_player_group(obj.id, group_u8, 0)
+                .is_some();
         let (legal_objects, legal_players) =
             eval::stack_target_options_relative(&self.state, obj, &req.spec, reference);
         let mut seen_groups: SmallVec<[PlayerId; 4]> = SmallVec::new();

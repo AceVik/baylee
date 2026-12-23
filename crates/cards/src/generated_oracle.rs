@@ -56032,7 +56032,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "When this creature enters, return target instant or sorcery card from your graveyard to your hand.",
     ],
-    &[],
+    // Sarkhan's Dragonfire
+    &[
+        "Sarkhan's Dragonfire deals 3 damage to any target.\nLook at the top five cards of your library. You may reveal a red card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.",
+    ],
     // Sarkhan's Unsealing
     &[
         "Whenever you cast a creature spell with power 4, 5, or 6, this enchantment deals 4 damage to any target.\nWhenever you cast a creature spell with power 7 or greater, this enchantment deals 4 damage to each opponent and each creature and planeswalker they control.",
