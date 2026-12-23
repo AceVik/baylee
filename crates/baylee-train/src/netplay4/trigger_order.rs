@@ -6,6 +6,20 @@ use baylee_engine::choice::{ArrangePile, ArrangePlace, ArrangePrompt, Pending, P
 use baylee_view::{OrderedTrigger, StackItem};
 
 const MAX_EXACT_TRIGGERS: usize = 6;
+
+/// Reconstruct only strict E11 ordering choices that require neural scoring.
+/// A provably equivalent order is answered before asking the network.
+#[must_use]
+pub fn strict_orderings11(
+    state: &EncodedState4,
+    pending: &Pending,
+    visible: &[OrderedTrigger],
+) -> Option<Vec<Candidate4>> {
+    if forced(pending, visible).is_some() {
+        return None;
+    }
+    candidates(state, pending, visible, super::abi::cand_width(11))
+}
 // Keep the scores on the existing two- through five-trigger menus comparable.
 const ORIGINAL_RANK_SCALE: usize = 5;
 
@@ -160,6 +174,12 @@ mod tests {
     fn strict_trigger_order_represents_each_legal_permutation_and_first_ability() {
         let (pending, mut rows) = fixture(3);
         assert!(forced(&pending, &rows).is_none());
+        assert_eq!(
+            strict_orderings11(&EncodedState4::default(), &pending, &rows)
+                .unwrap()
+                .len(),
+            6
+        );
         let choices = candidates(&EncodedState4::default(), &pending, &rows, 48).unwrap();
         assert_eq!(choices.len(), 6);
         for (index, candidate) in choices.iter().enumerate() {
@@ -185,6 +205,7 @@ mod tests {
         for row in &mut rows {
             row.twin = 0;
         }
+        assert!(strict_orderings11(&EncodedState4::default(), &pending, &rows).is_none());
         assert!(
             pending
                 .answer_fault(&forced(&pending, &rows).unwrap())

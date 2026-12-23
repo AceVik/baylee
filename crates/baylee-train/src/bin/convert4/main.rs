@@ -1204,7 +1204,7 @@ fn main() -> anyhow::Result<()> {
                 } else {
                     let asks = baylee_train::convert4::Asks4 { roots: search_roots.as_ref(), certified: gref.on_policy.is_some(),
                         contract: gref.on_policy.as_ref().map_or_else(ProbabilityContract::default, on_policy::GameBinding::contract),
-                        probability_coverage: probability_coverage.as_deref().zip(gref.on_policy.as_ref().and_then(on_policy::GameBinding::learner_seat)), live_model: None, value_only, value_prefix, probe: None };
+                        probability_coverage: probability_coverage.as_deref().zip(gref.on_policy.as_ref().and_then(on_policy::GameBinding::learner_seat)), live_model: None, value_only, value_prefix, ..Default::default() };
                     baylee_train::convert4::stream_game4_asking(&bytes,gref.game_id,include_passive,gref.sidecar.as_deref(),None,None,false,encoder_version,gref.producer_encoder.as_ref(),gref.team_hands,asks,emit)
                 };
                 let extracted = match result {

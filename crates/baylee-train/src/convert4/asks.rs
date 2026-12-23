@@ -48,6 +48,26 @@ pub struct Asks4<'a> {
     /// Called with every decision the replay turns into a frame, before the
     /// frame is emitted, with what the frame is made of. Reads nothing back.
     pub probe: Option<&'a dyn Fn(&DecisionProbe<'_>)>,
+    /// Optional input-only inspection of seat answers omitted as forced
+    /// by Encoder 11 conversion. Never supplies a label or changes a frame.
+    pub forced_probe: Option<&'a dyn Fn(&SeatInput11<'_>)>,
+}
+
+/// Pre-answer inputs for an externally controlled seat, including private
+/// cards. No target, outcome or policy provenance is implied by these inputs.
+pub struct SeatInput11<'a> {
+    /// Session decision clock before this answer.
+    pub decision_seq: u64,
+    /// Acting seat.
+    pub seat: u8,
+    /// The authorized question.
+    pub pending: &'a Pending,
+    /// The acting seat's view.
+    pub view: &'a baylee_view::PlayerView,
+    /// The encoder's state, with passive history.
+    pub state: &'a EncodedState4,
+    /// Conversion menu before any strict inference overrides.
+    pub cands: &'a EncodedCandidates4,
 }
 
 /// One decision frame's question and its answer, as the replay built them.

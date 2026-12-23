@@ -4,9 +4,41 @@ use super::{fingerprint, row};
 use crate::Plan;
 use anyhow::{Result, ensure};
 use baylee_engine::choice::{ArrangePrompt, Pending};
-use baylee_train::convert4::{DecisionProbe, ReplayCheck, TeamHands, probe_decisions4};
+use baylee_train::convert4::{
+    Asks4, DecisionProbe, ReplayCheck, SeatInput11, TeamHands, stream_game4_asking,
+};
 use baylee_train::features4::{EncodedCandidates4, HeadKind4, PendingKind4};
+use std::borrow::Cow;
 use std::cell::RefCell;
+
+/// Count real conversion frames separately from input-only comparisons.
+#[derive(Clone, Copy, Default, serde::Serialize)]
+pub(super) struct Counts {
+    converted: u32,
+    trigger_orders: u32,
+    single_groups: u32,
+}
+
+impl Counts {
+    pub(super) fn total(self) -> u32 {
+        self.converted + self.trigger_orders + self.single_groups
+    }
+}
+
+#[cfg(feature = "onnx")]
+fn order_menu(p: &SeatInput11<'_>) -> Result<EncodedCandidates4> {
+    let orderings =
+        baylee_train::netplay4::strict_orderings11(p.state, p.pending, &p.view.trigger_order)
+            .ok_or_else(|| anyhow::anyhow!("no strict neural ordering at {}", p.decision_seq))?;
+    let mut menu = p.cands.clone();
+    menu.candidates = orderings;
+    Ok(menu)
+}
+
+#[cfg(not(feature = "onnx"))]
+fn order_menu(_: &SeatInput11<'_>) -> Result<EncodedCandidates4> {
+    anyhow::bail!("strict order replay requires onnx")
+}
 
 // Strict inference can ask the network about an order or a single group
 // even when value-only conversion omits the decision. Report only the
@@ -65,53 +97,104 @@ impl Expected {
         )
     }
 
-    fn advance(&self, index: usize, p: &DecisionProbe<'_>, plan: &Plan) -> Result<usize> {
-        let Some(expected) = self.rows.get(index) else {
-            return Ok(index);
+    fn advance(
+        &self,
+        mut counts: Counts,
+        p: &SeatInput11<'_>,
+        plan: &Plan,
+        forced: bool,
+    ) -> Result<Counts> {
+        let index = counts.total();
+        let Some(expected) = self.rows.get(index as usize) else {
+            return Ok(counts);
         };
         let seq = expected.seq;
         if p.decision_seq < seq {
-            return Ok(index);
+            return Ok(counts);
         }
         if p.decision_seq != seq {
             return Err(Self::missing(expected));
         }
         ensure!(
-            p.seat == self.seat && p.view.seat.get() == self.seat && p.seat_input.is_some(),
+            p.seat == self.seat && p.view.seat.get() == self.seat,
             "wrong actor at decision {seq}"
         );
+        // Only reconstruct an omitted input when the live policy really
+        // used the net at this sequence. Never manufacture a training frame.
+        let menu = if !forced {
+            counts.converted += 1;
+            Cow::Borrowed(p.cands)
+        } else if expected.trigger_order {
+            counts.trigger_orders += 1;
+            Cow::Owned(order_menu(p)?)
+        } else if expected.single_group {
+            counts.single_groups += 1;
+            Cow::Borrowed(p.cands)
+        } else {
+            return Err(Self::missing(expected));
+        };
         let frame = super::super::alignment::project(plan, p.view, p.state);
-        let actual = row(
-            u32::try_from(index)?,
-            seq,
-            p.pending,
-            p.state,
-            p.cands,
-            &frame,
-        )?;
+        let actual = row(index, seq, p.pending, p.state, &menu, &frame)?;
         ensure!(
             fingerprint(&actual)? == expected.hash,
             "E11 input mismatch at decision {seq}"
         );
-        Ok(index + 1)
+        Ok(counts)
     }
 
-    pub(super) fn verify(self, record: &[u8], plan: &Plan) -> Result<u32> {
+    pub(super) fn verify(self, record: &[u8], plan: &Plan) -> Result<Counts> {
         ensure!(!self.rows.is_empty(), "no neural inputs to verify");
-        let progress = RefCell::new(Ok(0));
-        let check = probe_decisions4(record, 0, None, TeamHands::Private, &|p| {
+        let progress = RefCell::new(Ok(Counts::default()));
+        let inspect = |p: &SeatInput11<'_>, forced| {
             let mut result = progress.borrow_mut();
-            if let Ok(index) = *result {
-                *result = self.advance(index, p, plan);
+            if let Ok(counts) = *result {
+                *result = self.advance(counts, p, plan, forced);
             }
-        })
+        };
+        let emitted = |p: &DecisionProbe<'_>| {
+            if p.seat_input.is_some() {
+                inspect(
+                    &SeatInput11 {
+                        decision_seq: p.decision_seq,
+                        seat: p.seat,
+                        pending: p.pending,
+                        view: p.view,
+                        state: p.state,
+                        cands: p.cands,
+                    },
+                    false,
+                );
+            }
+        };
+        let check = stream_game4_asking(
+            record,
+            0,
+            true,
+            None,
+            None,
+            None,
+            false,
+            11,
+            None,
+            TeamHands::Private,
+            Asks4 {
+                value_only: true,
+                probe: Some(&emitted),
+                forced_probe: Some(&|p| inspect(p, true)),
+                ..Default::default()
+            },
+            |_| Ok(()),
+        )
         .map_err(|_| anyhow::anyhow!("E11 conversion failed"))?;
-        ensure!(check == ReplayCheck::Exact, "E11 replay must be exact");
+        ensure!(
+            check.replay_check == ReplayCheck::Exact,
+            "E11 replay must be exact"
+        );
         let checked = progress.into_inner()?;
-        if let Some(row) = self.rows.get(checked) {
+        if let Some(row) = self.rows.get(checked.total() as usize) {
             return Err(Self::missing(row));
         }
-        Ok(u32::try_from(checked)?)
+        Ok(checked)
     }
 }
 
@@ -122,6 +205,7 @@ mod tests {
         alignment,
         tests::{bear_preset, finished_record},
     };
+    use baylee_train::convert4::probe_decisions4;
 
     #[test]
     fn replay_binds_sequence_actor_and_projected_rows() -> Result<()> {
@@ -168,7 +252,9 @@ mod tests {
             });
             expected.verify(&record, &plan)
         };
-        assert_eq!(verify(seat, seq, good.clone())?, 1);
+        let counts = verify(seat, seq, good.clone())?;
+        assert_eq!(counts.converted, 1);
+        assert_eq!(counts.total(), 1);
         assert!(verify(seat ^ 1, seq, good.clone()).is_err());
         assert!(verify(seat, u64::MAX, good).is_err());
         assert!(verify(seat, seq, changed).is_err());

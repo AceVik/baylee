@@ -38,7 +38,7 @@ pub(in crate::matches) struct Receipt {
     sha256: String,
     exact_record_sha256: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    replayed_e11_rows: Option<u32>,
+    replayed_e11_rows: Option<replay::Counts>,
 }
 
 /// Check the engine trajectory separately from the policy input hashes.
@@ -138,7 +138,7 @@ impl Writer {
         ensure!(self.rows == count, "incomplete plan trace");
         let replayed_e11_rows = self.replay.map(|r| r.verify(record, plan)).transpose()?;
         let exact_record_sha256 = if let Some(rows) = replayed_e11_rows {
-            ensure!(rows == count, "incomplete E11 replay");
+            ensure!(rows.total() == count, "incomplete E11 replay");
             sha(record)
         } else {
             exact_record(record)?

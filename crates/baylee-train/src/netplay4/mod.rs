@@ -91,6 +91,7 @@ pub use tactics::guard::{ChoiceGuard4, GuardArm, TacticalParts};
 pub use tactics::reading;
 pub use tactics::rules::{RuleGroup, TacticRules4};
 pub use thinking::{AdaptiveThinking4, THINKING_CONTRACT, ThinkingUse4};
+pub use trigger_order::strict_orderings11;
 
 /// Number of recurrent memory tokens per seat (`1` Global + `8` Relative Seats).
 pub const RECURRENT_SLOTS: usize = 9;

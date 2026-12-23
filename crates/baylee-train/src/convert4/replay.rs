@@ -467,6 +467,21 @@ fn replay_feature_frames_with<D: baylee_engine::engine::LoopDetection>(
                         HeadKind4::ScalarValue => cands.max_choices <= cands.min_choices,
                     };
 
+                if is_forced
+                    && encoder_version == 11
+                    && matches!(by, Source::Seat)
+                    && let Some(probe) = asks.forced_probe
+                {
+                    probe(&super::SeatInput11 {
+                        decision_seq: session.decision_seq(),
+                        seat: seat_u8,
+                        pending: &pending,
+                        view: &view,
+                        state: &state,
+                        cands: &cands,
+                    });
+                }
+
                 let mut llm_label = if matches!(by, Source::Seat) {
                     llm.as_deref_mut()
                         .map(|labels| labels.input(input_n, seat_u8, &action, is_forced))
@@ -839,7 +854,7 @@ fn replay_feature_frames_with<D: baylee_engine::engine::LoopDetection>(
                 {
                     coverage.record(p_kind, SourceKind4::Forced);
                 } else {
-                    if asks.probe.is_some() {
+                    if asks.probe.is_some() || asks.forced_probe.is_some() {
                         eprintln!(
                             "[convert4] UNENCODED game_id={game_id} input={input_n} kind={p_kind:?}"
                         );
