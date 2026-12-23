@@ -39,11 +39,12 @@ fn unreadable_leaf_at<'f>(
             paid: other,
         } => unreadable_leaf_at(view, probe, ordinary, walk)
             .or_else(|| unreadable_leaf_at(view, probe, other, walk)),
-        Filter::Not(f) => unreadable_leaf_at(view, probe, f, walk),
+        Filter::Not(f) | Filter::SharesNameWithPermanent(f) => {
+            unreadable_leaf_at(view, probe, f, walk)
+        }
         Filter::AttachedTo(f) | Filter::HasAttached(f) => {
             unreadable_leaf_at(view, probe, f, Walk::STRICT)
         }
-        Filter::SharesNameWithPermanent(f) => unreadable_leaf_at(view, probe, f, walk),
         leaf => matches_at(view, probe, leaf, walk)
             .is_none()
             .then_some(leaf),
