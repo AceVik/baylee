@@ -269,6 +269,7 @@ fn client_app(training: bool) -> App {
     // knobs (`crate::quality`). After the plugins: it writes `WinitSettings`,
     // which `WinitPlugin` installs.
     app.add_plugins(crate::quality::QualityPlugin);
+    crate::pixels::install(&mut app);
     // Bevy's light work for a client with no light in it (`crate::unlit`).
     crate::unlit::install(&mut app);
     // A mouse switch that bounces clicks twice (`crate::chatter`).

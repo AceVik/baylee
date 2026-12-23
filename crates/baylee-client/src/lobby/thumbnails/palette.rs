@@ -42,27 +42,46 @@ fn sample(size: UVec2, read: impl Fn(u32, u32) -> Option<Color>) -> Option<Tones
     Some(Tones(tone(halves[0])?, tone(halves[1])?))
 }
 
-pub(in crate::lobby) fn paint(
-    mut commands: Commands,
+/// The tones of the art bands' pictures, by their addresses; `None` for one
+/// without a colour of its own.
+#[derive(Resource, Default)]
+pub(in crate::lobby) struct Taken(BTreeMap<String, Option<Tones>>);
+
+/// Takes a picture's tones as it arrives, before its pixels are the graphics
+/// card's alone (`crate::pixels`).
+pub(in crate::lobby) fn take(
+    mut events: MessageReader<AssetEvent<Image>>,
     art: Res<ArtCache>,
     images: Option<Res<Assets<Image>>>,
-    mut tones: Local<BTreeMap<String, Option<Tones>>>,
-    waiting: Query<(Entity, &Source)>,
+    mut taken: ResMut<Taken>,
 ) {
-    if waiting.is_empty() {
-        return;
-    }
     let Some(images) = images else { return };
-    if tones.len() >= super::ART_CACHED {
-        tones.retain(|url, _| art.images.contains_key(url));
-    }
-    for (entity, source) in &waiting {
-        let Some(image) = art.images.get(&source.0).and_then(|h| images.get(h)) else {
+    for event in events.read() {
+        let AssetEvent::Added { id } = event else {
             continue;
         };
-        let pair = tones
-            .entry(source.0.clone())
-            .or_insert_with(|| sample(image.size(), |x, y| image.get_color_at(x, y).ok()));
+        let Some((url, _)) = art.images.iter().find(|(_, handle)| handle.id() == *id) else {
+            continue;
+        };
+        if let Some(image) = images.get(*id) {
+            if taken.0.len() >= super::ART_CACHED {
+                taken.0.retain(|url, _| art.images.contains_key(url));
+            }
+            let tones = sample(image.size(), |x, y| image.get_color_at(x, y).ok());
+            taken.0.insert(url.clone(), tones);
+        }
+    }
+}
+
+pub(in crate::lobby) fn paint(
+    mut commands: Commands,
+    taken: Res<Taken>,
+    waiting: Query<(Entity, &Source)>,
+) {
+    for (entity, source) in &waiting {
+        let Some(pair) = taken.0.get(&source.0) else {
+            continue;
+        };
         if let Some(Tones(left, right)) = *pair {
             let shade = LinearGradient::to_right(vec![
                 parts::tinted(left, 0.20).into(),
