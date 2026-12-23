@@ -534,6 +534,31 @@ pub(super) fn line(commands: &mut Commands, kit: Kit, text: &str, size: f32, ink
     crate::shellkit::text::wrapping(commands, kit, text, size, ink)
 }
 
+/// The plate that marks a deck with something against it, wherever a deck
+/// stands: gold, with the warning triangle dark on it.
+pub(super) fn warning_plate(commands: &mut Commands, kit: Kit) -> Entity {
+    commands
+        .spawn((
+            Node {
+                width: kit.m.px(30.),
+                flex_shrink: 0.,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                border_radius: BorderRadius::left(kit.m.px(10.)),
+                ..default()
+            },
+            BackgroundColor(tokens::GOLD),
+            Pickable::IGNORE,
+        ))
+        .with_child((
+            Text::new(WARNING.to_string()),
+            icon_tf(kit.fonts, kit.m.scaled(20.)),
+            TextColor(tokens::OPAQUE),
+            Pickable::IGNORE,
+        ))
+        .id()
+}
+
 /// A row of nodes with a gap, wrapping where it must.
 pub(super) fn row(commands: &mut Commands, kit: Kit, wrap: bool) -> Entity {
     commands

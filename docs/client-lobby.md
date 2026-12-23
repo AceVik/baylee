@@ -988,10 +988,15 @@ whatever screen it came from (`confirm::draw_refusal`, `Lobby::refusal_lines`), 
 sentence a reason, in the same words the deck builder uses. Offline there are no
 lists: they live on a gateway. The rules are `docs/banlists-and-formats.md`.
 
-In casual rooms, a seat with format warnings carries a warning mark. The
-scrollable area below the seats shows each affected deck, the checked format
-and every reported problem in the reader's language. These warnings leave
-Ready and Start available. Seated players see the affected cards for the
+In casual rooms, a deck with format warnings carries a gold tab with the
+warning triangle on the leading edge of its field (`seat/reasons.rs`), and the
+deck list marks an unfit deck with the same plate. Its tooltip names the deck,
+the checked format and every reported problem in the reader's language, a line
+each; at a table without a ban list it adds that the deck may be played all
+the same. The pointer or the keyboard's focus opens it, a press or a tap keeps
+it open, `Esc`, a second press or a press elsewhere closes it. These warnings
+leave Ready and Start available; a deck the table's list turned away does not,
+and the Start button names its seat. Seated players see the affected cards for the
 deck's own format or a format confirmed by its owner. After a host changes
 formats, everyone sees the reasons and the owner sees card details. Choosing
 a deck again or marking it ready confirms that format. Host-defined list

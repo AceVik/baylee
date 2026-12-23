@@ -5291,7 +5291,9 @@ A networked table does not start until every seat has drawn it
   acknowledgement only for an embedding with no renderer. The table's own
   shaders come to the renderer one a frame (`pipelines.rs`): a browser and
   macOS translate every shader that became due within the frame, and a dozen
-  at once stopped the picture.
+  at once stopped the picture. Where only pipelines are missing and their
+  number has stood still for 15 seconds, the table opens without them and the
+  log names them (`arrival::Stalled`).
 - **It enters on server time.** `ClockProbe` estimates the server clock;
   `TableLoading` schedules the shared portal after all human seats are ready.
   `Opening` draws the covered table and holds input throughout the flight.
@@ -12795,12 +12797,12 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   half its height up shows the log's pill as "Back to the latest".
   `reduce_motion` ends every movement on its first frame.
 - **In the waiting room** (owner, 23.12.2026; `window/room.rs`). The same
-  window stands open on the room's page, under the seats and the deck
-  warnings, on the table's own tab. The page only keeps the place free
+  window stands open on the room's page, under the seats, on the table's
+  own tab. The page only keeps the place free
   (`RoomSlot`, asked for through `LobbyState::room_chat`) and the window is laid
   over it, because the page is drawn anew and the window is not. Beside the
   rules it takes all the height that is left and never less than five lines;
-  seats and warnings, and the rules beside them, then scroll by themselves
+  the seats, and the rules beside them, then scroll by themselves
   (`List::Table`, `List::RoomRules`). In a window lower than 600, as on a
   phone held sideways, and in the shell's phone layout it starts folded to its
   head beneath the seats, with the count of what is unread; a press opens it.

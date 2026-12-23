@@ -557,6 +557,21 @@ fn text_step(name: &str) -> Option<crate::shellkit::TextSize> {
     })
 }
 
+/// The stage of signing in `/shell` names; any other word ends the show.
+fn auth_stage(name: &str) -> Option<crate::lobby::front::progress::AuthDemo> {
+    use crate::lobby::front::progress::AuthDemo;
+    Some(match name {
+        "connecting" => AuthDemo::Connecting,
+        "authenticating" => AuthDemo::Authenticating,
+        "queued" => AuthDemo::Queued {
+            position: Some(3),
+            estimated_seconds: Some(12),
+        },
+        "opening" => AuthDemo::OpeningSession,
+        _ => return None,
+    })
+}
+
 /// `/shell {"text_size":"xl","lang":"de","input":"touch","gallery":"true","update_ready":"9.9.9"}`:
 /// the shell's knobs, for its checks (every field optional).
 ///
@@ -662,17 +677,7 @@ fn shell_knobs(
             }
         }
         if let (Some(stage), Some(mem)) = (field(body, "auth_demo"), auth_progress.as_mut()) {
-            use crate::lobby::front::progress::AuthDemo;
-            mem.demo = match stage {
-                "connecting" => Some(AuthDemo::Connecting),
-                "authenticating" => Some(AuthDemo::Authenticating),
-                "queued" => Some(AuthDemo::Queued {
-                    position: Some(3),
-                    estimated_seconds: Some(12),
-                }),
-                "opening" => Some(AuthDemo::OpeningSession),
-                _ => None,
-            };
+            mem.demo = auth_stage(stage);
             said.push(format!("\"auth_demo\":{}", quoted(stage)));
         }
         // A ready update, faked for the restart's live check: the notice

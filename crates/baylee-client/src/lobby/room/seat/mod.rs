@@ -13,6 +13,7 @@ pub(super) mod grid;
 mod identity;
 pub(in crate::lobby) mod motion;
 pub(super) mod picker;
+pub(in crate::lobby) mod reasons;
 pub(in crate::lobby) use deck::fit_set_faces;
 pub(super) use identity::display_name;
 #[derive(Clone, Copy)]

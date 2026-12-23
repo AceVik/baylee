@@ -271,6 +271,19 @@ fn paint_tile(
             Pickable::IGNORE,
         ))
         .id();
+    let warned = deck.legality.illegal()
+        || cfg
+            .extra_badge
+            .as_ref()
+            .is_some_and(|badge| badge.icon == Some(parts::WARNING));
+    if warned && cfg.compact {
+        let tab = parts::warning_plate(commands, kit);
+        commands
+            .entity(tab)
+            .entry::<Node>()
+            .and_modify(|mut node| node.align_self = AlignSelf::Stretch);
+        commands.entity(top).add_child(tab);
+    }
     commands.entity(top).add_children(&[thumb, words]);
     commands.entity(tile).add_child(top);
     if let Some(mark) = &cfg.league {
