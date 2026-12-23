@@ -788,7 +788,8 @@ impl Effect {
                 ..
             }
             | Effect::AsPlayer { who: _, effects }
-            | Effect::ForEachPlayer { players: _, effects } => (effects, NONE),
+            | Effect::ForEachPlayer { players: _, effects }
+            | Effect::EntersWith { filter: _, kind: _, amount: _, effects } => (effects, NONE),
             Effect::RevealTopByNameThen { otherwise_effects: then, .. }
             | Effect::IfCreaturesDiedAtLeast { n: _, then }
             | Effect::MayExileFromYourGraveyardThen {
@@ -1268,6 +1269,7 @@ impl Effect {
             | Effect::ExileTopMayCast { .. }
             | Effect::ExileTopToPlay { .. }
             | Effect::ExileTopWithPermission { .. }
+            | Effect::ExileTopFaceDown { .. }
             | Effect::ExileWithPermission { .. }
             | Effect::GrantLinkedExilePermission { .. }
             | Effect::ExileAndCastCopies { .. }
@@ -1531,6 +1533,17 @@ impl Effect {
             | Effect::ExileAllButBottom { .. }
             | Effect::ActivateOnlyIf { .. }
             | Effect::ExileTargetsWithCounters { .. }
+            | Effect::CountersInExile { .. }
+            | Effect::GainSuspend { .. }
+            | Effect::PlayRemembered { .. }
+            | Effect::InsteadOfGraveyard { .. }
+            | Effect::PutInLibrary { .. }
+            | Effect::WishFromOutside { .. }
+            | Effect::LinkRemembered
+            | Effect::HoldRemembered(_)
+            | Effect::RevealTwoFromOutside { .. }
+            | Effect::NameOf { .. }
+            | Effect::ExileNamed { .. }
             | Effect::RemoveCountersFromChosenExile { .. }
             | Effect::MoveSourceToOwnerGraveyard
             | Effect::EachPlayerGraveyardToBattlefield { .. }
@@ -1614,6 +1627,7 @@ impl Effect {
             | Effect::TapTargetSlot(_)
             | Effect::UntapTargetSlot(_)
             | Effect::CreateTokenCopy { .. }
+            | Effect::CreateTokenCopyOfDeparted { .. }
             | Effect::ChooseAndCreateTokenCopy { .. }
             | Effect::BecomeCopy { .. }
             | Effect::BecomeCopyUntilYourNextTurn { .. }

@@ -161,7 +161,7 @@ pub use effect::{
     VariablePayKind, VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
 };
 // Lane "zones", 22.12.2026.
-pub use effect::{CardPick, PickFrom};
+pub use effect::{AskNeeds, CardPick, LibraryPlace, PickFrom, SearchShuffle, SpellDetour};
 // Package d2-5.
 pub use effect::{HiddenCards, HiddenSight};
 pub use filter::{

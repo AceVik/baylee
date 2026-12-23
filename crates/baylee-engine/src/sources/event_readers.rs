@@ -192,7 +192,8 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::IfEventPowerAtLeast { .. }
         | Effect::MoveCounterToEvent { .. }
         | Effect::ExileEventFromGraveyardWithCounters { .. }
-        | Effect::ExileEventCardFromGraveyard => true,
+        | Effect::ExileEventCardFromGraveyard
+        | Effect::CreateTokenCopyOfDeparted { .. } => true,
         Effect::RedirectTargetSourceDamageThisTurn { source, to, .. } => {
             reads_target(*source)
                 || matches!(to, baylee_cards_dsl::DamageRedirectTo::Target(target) if reads_target(*target))
@@ -300,6 +301,7 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::PlayerMayPayManaThen { player, .. }
         | Effect::ExileAttackingForThenMaySearchBasicLands { player }
         | Effect::OptionalBasicLandSearchFor { player, .. }
+        | Effect::ExileNamed { whose: player, .. }
         | Effect::LookHandDiscard { player, .. } => reads_player(*player),
         Effect::PreventNextDamageToAttached { amount }
         | Effect::DealDamageToBothTargetInstances { amount }
@@ -363,6 +365,9 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::GraveyardToBattlefield { target, .. }
         | Effect::GraveyardToBattlefieldModified { target, .. }
         | Effect::Assimilate { target }
+        | Effect::GainSuspend { card: target }
+        | Effect::InsteadOfGraveyard { spell: target, .. }
+        | Effect::PutInLibrary { card: target, .. }
         | Effect::AttachSelf { target, .. }
         | Effect::ExileLinked { target, .. }
         | Effect::BecomeCopy {
@@ -414,15 +419,21 @@ fn reads_event(effect: &Effect) -> bool {
             max,
             ..
         } => reads_player(*chooser) || reads_filter(filter) || reads_amount(*max),
-        Effect::AddGlobalTempModifier { filter, .. } => reads_filter(filter),
+        Effect::AddGlobalTempModifier { filter, .. } | Effect::PlayRemembered { filter, .. } => {
+            reads_filter(filter)
+        }
         Effect::PreventNextDamageWithThen {
             sources,
             recipients,
             ..
         } => reads_target(*sources) || reads_target(*recipients),
+        Effect::CountersInExile { card, amount, .. } => {
+            reads_target(*card) || reads_amount(*amount)
+        }
         Effect::GainControlEx { target, to, .. } => reads_target(*target) || reads_player(*to),
         Effect::GainControlAllEx { filter, to, .. } => reads_filter(filter) || reads_player(*to),
         Effect::LookAtTopPick { count, .. }
+        | Effect::EntersWith { amount: count, .. }
         | Effect::SearchLibraryUpTo { count, .. }
         | Effect::FlipCoins { count, .. }
         | Effect::RollDice { count, .. }
@@ -633,6 +644,7 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::ExileAllButBottom { who, .. }
         | Effect::ExileTopMayCast { who, .. } => reads_player(*who),
         Effect::ExileTopWithPermission { who, count, .. }
+        | Effect::ExileTopFaceDown { who, count, .. }
         | Effect::ManifestTop { who, count }
         | Effect::PlotTop { who, count }
         | Effect::DiscardRandom { who, count, .. } => reads_player(*who) || reads_amount(*count),

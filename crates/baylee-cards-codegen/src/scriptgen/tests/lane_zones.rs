@@ -8,14 +8,14 @@ fn text(script: &str) -> String {
     format!("{}\n{}", card.statics, card.abilities.join("\n"))
 }
 
-fn assert_reads(script: &str, parts: &[&str]) {
+pub(super) fn assert_reads(script: &str, parts: &[&str]) {
     let got = text(script);
     for part in parts {
         assert!(got.contains(part), "{part} is missing from {got}");
     }
 }
 
-fn assert_refused_without(script: &str, swaps: &[(&str, &str)]) {
+pub(super) fn assert_refused_without(script: &str, swaps: &[(&str, &str)]) {
     for (from, to) in swaps {
         assert!(script.contains(from), "{from} is not in the script");
         assert!(refused(&script.replace(from, to)), "{from} -> {to} reads");
@@ -24,13 +24,13 @@ fn assert_refused_without(script: &str, swaps: &[(&str, &str)]) {
 
 const ENTERS: &str = "T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ Do\n";
 
-fn enters(body: &str, oracle: &str) -> String {
+pub(super) fn enters(body: &str, oracle: &str) -> String {
     format!(
         "Name:Ferryman\nManaCost:2 U\nTypes:Creature Wizard\nPT:2/2\n{ENTERS}SVar:Do:{body}\nOracle:{oracle}"
     )
 }
 
-fn spell(body: &str, oracle: &str) -> String {
+pub(super) fn spell(body: &str, oracle: &str) -> String {
     format!("Name:Crossing\nManaCost:2 U\nTypes:Sorcery\nA:SP$ {body}\nOracle:{oracle}")
 }
 
@@ -165,23 +165,42 @@ fn as_many_as_they_hold_is_any_number() {
 }
 
 #[test]
-fn each_other_player_searches_their_own_library() {
+fn players_who_may_search_all_decide_first() {
     let source = enters(
         "DB$ ChangeZone | Optional$ True | Origin$ Library | Destination$ Battlefield | ChangeType$ Land | DefinedPlayer$ Player.Other | ChangeNum$ 1 | ShuffleNonMandatory$ True",
-        "When this creature enters, each other player may search their library for a land card and put that card onto the battlefield.",
+        "When this creature enters, each other player may search their library for a land card and put that card onto the battlefield. Then each player who searched their library this way shuffles.",
     );
     assert_reads(
         &source,
         &[
-            "players: PlayerRel::EachOtherPlayer",
-            "owner_searches: true",
-            "Effect::MayDoFor { player: PlayerRel::EventPlayer",
-            "optional: false",
+            "first: &[Effect::AskPlayers { players: PlayerRel::EachOtherPlayer, needs: AskNeeds::Search }]",
+            "Effect::PlayersSearch { players: PlayerRel::RememberedPlayer",
+            "count: Amount::Fixed(1), find: &Find::BATTLEFIELD, shuffle: SearchShuffle::Searched }",
         ],
     );
     assert_refused_without(
         &source,
-        &[("ChangeNum$ 1", "ChangeNum$ 2"), ("may search", "searches")],
+        &[
+            ("ChangeNum$ 1", "ChangeNum$ 2"),
+            ("may search", "searches"),
+            (" | ShuffleNonMandatory$ True", ""),
+        ],
+    );
+    let several = with(
+        &spell(
+            "ChangeZone | Origin$ Library | Destination$ Hand | DefinedPlayer$ Player | ChangeType$ Artifact | Reveal$ True | Optional$ True | ShuffleNonMandatory$ True | ChangeNum$ X",
+            "Each player may search their library for up to X artifact cards, reveal those cards, put them into their hand, then shuffle.",
+        )
+        .replace("ManaCost:2 U", "ManaCost:X U"),
+        &[("X", "Count$xPaid")],
+    );
+    assert_reads(
+        &several,
+        &["count: Amount::X, find: &Find::HAND, shuffle: SearchShuffle::Searched }"],
+    );
+    assert_refused_without(
+        &several,
+        &[("for up to X artifact cards", "for X artifact cards")],
     );
 }
 
@@ -364,11 +383,14 @@ fn a_card_exiled_with_the_source_is_chosen_as_it_is_printed() {
         source,
         &[("Mandatory$ True | ", ""), (".ExiledWithSource", "")],
     );
-    // A graveyard is exiled without a link, so this would never find a card.
+    // The cards of a graveyard are exiled with it as well.
     let graveyard = format!(
         "{ENTERS}SVar:Do:DB$ ChangeZoneAll | ValidTgts$ Player | Origin$ Graveyard | Destination$ Exile | ChangeType$ Card\nOracle:"
     );
-    assert!(refused(&source.replace("Oracle:", &graveyard)));
+    assert_reads(
+        &source.replace("Oracle:", &graveyard),
+        &["then: &[Effect::LinkRemembered]"],
+    );
 }
 
 #[test]
@@ -534,7 +556,7 @@ fn the_top_cards_are_put_back_in_any_order() {
 }
 
 /// A script with the steps its first line names.
-fn with(script: &str, steps: &[(&str, &str)]) -> String {
+pub(super) fn with(script: &str, steps: &[(&str, &str)]) -> String {
     let mut out = script.to_string();
     for (name, body) in steps {
         out = format!("{out}\nSVar:{name}:{body}");
@@ -627,7 +649,10 @@ fn a_card_moves_with_its_target() {
     let source = "Name:Silt\nManaCost:2 G\nTypes:Creature Elemental\nPT:2/2\nA:AB$ ChangeZone | Cost$ 2 G | Origin$ Graveyard | Destination$ Battlefield | ActivationZone$ Graveyard | ValidTgts$ Land.YouOwn | ThisDefinedAndTgts$ Self | Tapped$ True\nOracle:{2}{G}: Return this card and target land card from your graveyard to the battlefield tapped.";
     assert_reads(
         source,
-        &["Effect::ReturnSourceFromGraveyard { face: None, tapped: true"],
+        &[
+            "subject: MoveSubject::SourceAndTargets(TargetSpec::CardInGraveyard(",
+            "expected_origin: Some(ZoneRef::Graveyard), blink: false, owner_control: false, tapped: true",
+        ],
     );
     assert_refused_without(
         source,
@@ -636,10 +661,7 @@ fn a_card_moves_with_its_target() {
     let shuffled = "Name:Eddy\nManaCost:2 U\nTypes:Creature Elemental\nPT:2/2\nA:AB$ ChangeZone | Cost$ 2 U T | ValidTgts$ Creature | ThisDefinedAndTgts$ Self | Origin$ Battlefield | Destination$ Library | LibraryPosition$ 0 | Shuffle$ True\nOracle:{2}{U}, {T}: Put Eddy and target creature on top of their owners' libraries, then those players shuffle.";
     assert_reads(
         shuffled,
-        &[
-            "ShuffleLibrary { who: PlayerRel::OwnerOfSource }",
-            "ShuffleTargetsIntoOwnersLibraries",
-        ],
+        &["Effect::ShuffleSourceAndTargetsIntoOwnersLibraries"],
     );
     assert_refused_without(shuffled, &[(" | Shuffle$ True", "")]);
 }
@@ -662,7 +684,7 @@ fn a_creature_and_a_land_enter_together() {
     );
     assert_reads(
         &source,
-        &["Effect::CaptureAffected", "zone: ZoneSel::HandYou"],
+        &["Effect::PickEach { from: PickFrom::Zone(ChooseZone::Hand(PlayerRel::You))"],
     );
     assert_refused_without(&source, &[("& Land", "& Instant"), ("and/or a", "or a")]);
 }
@@ -801,7 +823,10 @@ fn a_creature_that_was_a_wizard_draws_as_it_was() {
         .replace("Defined$ Imprinted | Origin$ All", "Defined$ Remembered | Origin$ Exile | RememberChanged$ True | ForgetOtherRemembered$ True")
         .replace("$ RememberedLKI", "$ Remembered");
     let got = text(&is);
-    assert_eq!(got.matches("Effect::Blink").count(), 1, "{got}");
+    assert!(
+        got.contains("blink: true") && got.contains("Effect::ForEachRemembered { filter: &WAS"),
+        "the new object is asked: {got}"
+    );
 }
 
 #[test]
@@ -886,11 +911,70 @@ fn every_hand_is_discarded_before_anyone_draws() {
         ),
         &[("Fill", "DB$ Draw | Defined$ Remembered | NumCards$ 5")],
     );
-    assert_reads(&may, &["Effect::MayDoFor { player: PlayerRel::EventPlayer"]);
+    assert_reads(
+        &may,
+        &[
+            "first: &[Effect::AskPlayers { players: PlayerRel::EachPlayer, needs: AskNeeds::Nothing }]",
+            "then: &[Effect::DiscardHand { who: PlayerRel::RememberedPlayer }, Effect::DrawCardsFor {",
+        ],
+    );
     assert_refused_without(
         &may,
         &[("Draw | Defined$ Remembered", "Draw | Defined$ You")],
     );
+    let hurts = with(
+        &spell(
+            "Discard | Mode$ Hand | Defined$ Player | Optional$ True | RememberDiscardingPlayers$ True | SubAbility$ Fill",
+            "Each player may discard their hand and draw five cards. Then Crossing deals 4 damage to each opponent who discarded their hand this way.",
+        ),
+        &[
+            (
+                "Fill",
+                "DB$ Draw | Defined$ Remembered | NumCards$ 5 | SubAbility$ Burn",
+            ),
+            (
+                "Burn",
+                "DB$ DamageAll | ValidPlayers$ Opponent.IsRemembered | NumDmg$ 4",
+            ),
+        ],
+    );
+    assert_reads(
+        &hurts,
+        &["target: TargetSpec::Player(PlayerRel::RememberedOpponent)"],
+    );
+    assert_refused_without(&hurts, &[("Opponent.IsRemembered", "Player.IsRemembered")]);
+}
+
+#[test]
+fn each_opponent_may_scry() {
+    let source = enters(
+        "DB$ Scry | ScryNum$ 1 | Defined$ Opponent | Optional$ True",
+        "When this creature enters, each opponent may scry 1.",
+    );
+    assert_reads(
+        &source,
+        &[
+            "Effect::AskPlayers { players: PlayerRel::EachOpponent, needs: AskNeeds::Nothing }",
+            "Effect::PlayerScries { player: PlayerRel::EventPlayer, amount: Amount::Fixed(1) }",
+        ],
+    );
+    assert_refused_without(&source, &[(" | Optional$ True", "")]);
+}
+
+/// Sentences the engine gets wrong keep the whole card closed.
+#[test]
+fn a_rule_here_does_not_complete_a_card_with_a_known_fault() {
+    let good = enters(
+        "DB$ Scry | ScryNum$ 1 | Defined$ Opponent | Optional$ True",
+        "When this creature enters, each opponent may scry 1.",
+    );
+    assert!(!refused(&good));
+    for more in [
+        "\\n{T}: Add {C}. When you do, mill two cards.",
+        "\\nEach artifact creature you control gets +1/+1 for each other artifact creature you control.",
+    ] {
+        assert!(refused(&format!("{good}{more}")), "{more}");
+    }
 }
 
 #[test]
@@ -1056,19 +1140,19 @@ fn cards_go_back_on_top_from_a_graveyard() {
     );
 }
 
-fn dies(body: &str, oracle: &str) -> String {
+pub(super) fn dies(body: &str, oracle: &str) -> String {
     format!(
         "Name:Keeper\nManaCost:2 B\nTypes:Creature Cleric\nPT:2/2\nT:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Creature.Other+YouCtrl+nonToken | TriggerZones$ Battlefield | Execute$ Do\nSVar:Do:{body}\nOracle:{oracle}"
     )
 }
 
-fn strikes(body: &str, oracle: &str) -> String {
+pub(super) fn strikes(body: &str, oracle: &str) -> String {
     format!(
         "Name:Raider\nManaCost:2 B\nTypes:Creature Rogue\nPT:2/2\nT:Mode$ DamageDone | ValidSource$ Card.Self | ValidTarget$ Player | CombatDamage$ True | TriggerZones$ Battlefield | Execute$ Do\nSVar:Do:{body}\nOracle:{oracle}"
     )
 }
 
-fn attacks(body: &str, oracle: &str) -> String {
+pub(super) fn attacks(body: &str, oracle: &str) -> String {
     format!(
         "Name:Drover\nManaCost:2 R\nTypes:Creature Human\nPT:2/2\nT:Mode$ Attacks | ValidCard$ Card.Self | Execute$ Do\nSVar:Do:{body}\nOracle:{oracle}"
     )
@@ -1172,18 +1256,8 @@ fn a_card_put_under_the_library_buys_the_effect() {
 }
 
 #[test]
-fn a_dead_creature_is_exiled_from_its_graveyard() {
-    let plain = dies(
-        "DB$ ChangeZone | Defined$ TriggeredNewCardLKICopy | Origin$ Graveyard | Destination$ Exile",
-        "Whenever another nontoken creature you control dies, exile it.",
-    );
-    assert_reads(&plain, &["Effect::ExileEventCardFromGraveyard"]);
-    assert_refused_without(&plain, &[("Origin$ Graveyard", "Origin$ Hand")]);
-    // The copy is of the creature as it died, which the card in exile is not
-    // when it was a copy or had its back face up
-    // (`a_copy_of_what_died_is_refused_after_the_exile`). No rule of this
-    // lane may read it past that refusal.
-    let copied = with(
+fn a_dead_creature_is_exiled_from_its_graveyard_and_copied() {
+    let source = with(
         &dies(
             "DB$ ChangeZone | Defined$ TriggeredNewCardLKICopy | Origin$ Graveyard | Destination$ Exile | RememberChanged$ True | SubAbility$ Copy",
             "Whenever another nontoken creature you control dies, exile it. If you do, create a token that's a copy of that creature.",
@@ -1196,7 +1270,25 @@ fn a_dead_creature_is_exiled_from_its_graveyard() {
             ("Done", "DB$ Cleanup | ClearRemembered$ True"),
         ],
     );
-    assert!(refused(&copied), "{copied}");
+    // By then the event's object is the card in exile, and "that creature" is
+    // what died: a copy of something else, where it was one.
+    assert_reads(
+        &source,
+        &[
+            "Amount::ThisWay(ThisWay::ExiledFromGraveyard(&Filter::Any))",
+            "Effect::CreateTokenCopyOfDeparted { amount: Amount::Fixed(1), mods: &[] }",
+        ],
+    );
+    assert_refused_without(
+        &source,
+        &[("a copy of that creature", "a copy of that card")],
+    );
+    let plain = dies(
+        "DB$ ChangeZone | Defined$ TriggeredNewCardLKICopy | Origin$ Graveyard | Destination$ Exile",
+        "Whenever another nontoken creature you control dies, exile it.",
+    );
+    assert_reads(&plain, &["Effect::ExileEventCardFromGraveyard"]);
+    assert_refused_without(&plain, &[("Origin$ Graveyard", "Origin$ Hand")]);
 }
 
 #[test]
@@ -1357,8 +1449,7 @@ fn a_kind_of_card_returns_with_more_on_it() {
     assert_reads(
         &source,
         &[
-            "Effect::IfTargetMatchesElse",
-            "counters: Some((CounterKind::P1P1, Amount::Fixed(1)))",
+            "Effect::EntersWith { filter: &Filter::CREATURE, kind: CounterKind::P1P1, amount: Amount::Fixed(1), effects: &[Effect::MoveAndModify",
         ],
     );
     assert_refused_without(
@@ -1782,15 +1873,72 @@ fn one_card_of_each_kind_is_taken_from_a_reveal() {
     assert_reads(
         &source,
         &[
-            "Filter::InZone(ZoneRef::Library)",
-            "not_chosen_movement: ChooseMove::Graveyard",
+            "Effect::PickEach { from: PickFrom::RevealedTop(Amount::Fixed(5))",
+            "to: ChooseMove::Hand }], rest: ChooseMove::Graveyard }",
         ],
     );
-    // Cards only looked at are not remembered.
     assert_refused_without(
         &source,
-        &[("Reveal$ True | ", ""), ("Creature,Land", "Creature")],
+        &[
+            ("Reveal$ True | ", ""),
+            ("Creature,Land", "Creature"),
+            ("Creature,Land", "Creature,Land,Artifact"),
+        ],
     );
+}
+
+#[test]
+fn looked_cards_of_several_kinds_are_picked_together() {
+    let three = enters(
+        "DB$ DigMultiple | DigNum$ 6 | ChangeValid$ Card.Goblin,Card.Wizard,Card.Clue | SourceZone$ Library | DestinationZone$ Hand | DestinationZone2$ Library | LibraryPosition$ -1 | RestRandomOrder$ True | Optional$ True",
+        "When this creature enters, look at the top six cards of your library. You may reveal a Goblin card, a Wizard card, and/or a Clue card from among them and put them into your hand. Put the rest on the bottom of your library in a random order.",
+    );
+    assert_reads(
+        &three,
+        &[
+            "PickFrom::LookedTop { count: Amount::Fixed(6), reveal_picked: true }",
+            "rest: ChooseMove::BottomOfLibraryRandom",
+        ],
+    );
+    assert_refused_without(&three, &[("RestRandomOrder$ True | ", "")]);
+    let hand = enters(
+        "DB$ ChangeZone | Origin$ Hand | Destination$ Battlefield | ChangeType$ EACH Creature & Land | Optional$ True",
+        "When this creature enters, you may put a creature card and/or a land card from your hand onto the battlefield.",
+    );
+    assert_reads(
+        &hand,
+        &[
+            "PickFrom::Zone(ChooseZone::Hand(PlayerRel::You))",
+            "to: ChooseMove::Battlefield { tapped: false } }], rest: ChooseMove::None",
+        ],
+    );
+}
+
+#[test]
+fn a_card_that_may_be_cast_is_not_played() {
+    for (sentence, permission) in [
+        ("You may cast that card", "Effect::ExileTopMayCast {"),
+        ("You may play that card", "Effect::ExileTopToPlay {"),
+    ] {
+        let source = with(
+            &spell(
+                "Dig | DigNum$ 1 | ChangeNum$ All | DestinationZone$ Exile | RememberChanged$ True | SubAbility$ May",
+                &format!("Exile the top card of your library. {sentence} this turn."),
+            ),
+            &[
+                (
+                    "May",
+                    "DB$ Effect | StaticAbilities$ Play | RememberObjects$ Remembered | ForgetOnMoved$ Exile | SubAbility$ Done",
+                ),
+                (
+                    "Play",
+                    "Mode$ Continuous | Affected$ Card.IsRemembered | MayPlay$ True | AffectedZone$ Exile",
+                ),
+                ("Done", "DB$ Cleanup | ClearRemembered$ True"),
+            ],
+        );
+        assert_reads(&source, &[permission]);
+    }
 }
 
 #[test]

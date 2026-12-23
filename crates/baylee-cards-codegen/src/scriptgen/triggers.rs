@@ -3887,7 +3887,8 @@ impl Tx<'_> {
             }))
             || (chain.effects.len() == 1
                 && (chain.effects[0] == "Effect::MayDo { effects: &[Effect::ToggleTapTarget] }"
-                    || chain.effects[0].starts_with("Effect::ReselectAttacked {")));
+                    || chain.effects[0].starts_with("Effect::ReselectAttacked {")))
+            || Self::zones_asks_by_itself(&chain.effects);
         if let Some(decider_rel) = may_decider {
             let decider_name = decider.as_deref().unwrap_or("?");
             if chain.target.is_some() || chain.second_target.is_some() {

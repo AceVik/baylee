@@ -1256,7 +1256,9 @@ pub mod prelude {
         TurnDeed, VariablePayKind, VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
     };
     // Lane "zones", 22.12.2026.
-    pub use crate::effect::{CardPick, PickFrom};
+    pub use crate::effect::{
+        AskNeeds, CardPick, LibraryPlace, PickFrom, SearchShuffle, SpellDetour,
+    };
     // Package d2-5, 23.12.2026.
     pub use crate::effect::{HiddenCards, HiddenSight};
     pub use crate::filter::{

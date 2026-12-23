@@ -234,6 +234,7 @@ pub fn effect_benefit(effect: &Effect, x: u32) -> Option<i32> {
         | Effect::JoinAttack(_)
         | Effect::CreateTokenAttached { .. }
         | Effect::CreateTokenCopy { .. }
+        | Effect::CreateTokenCopyOfDeparted { .. }
         | Effect::GrantFlashback
         | Effect::GraveyardToHand { .. }
         | Effect::GraveyardToTop { .. }
@@ -271,7 +272,8 @@ fn modifier_benefit(modifier: &Modifier) -> i32 {
         Modifier::Goaded
         | Modifier::MustBlock
         | Modifier::MustAttackPlayer(_)
-        | Modifier::MustAttackDefender(_) => -2,
+        | Modifier::MustAttackDefender(_)
+        | Modifier::MustAttackSeats(_) => -2,
         _ => 0,
     }
 }
@@ -527,7 +529,9 @@ pub fn aura_side(abilities: &[AbilityDef]) -> Option<TargetSide> {
                     Modifier::CantAttack
                     | Modifier::CantBlock(_)
                     | Modifier::CantAttackYouOrYourPlaneswalkers => -1,
-                    Modifier::Goaded | Modifier::MustAttackPlayer(_) => -2,
+                    Modifier::Goaded
+                    | Modifier::MustAttackPlayer(_)
+                    | Modifier::MustAttackSeats(_) => -2,
                     _ => return None,
                 };
             }
