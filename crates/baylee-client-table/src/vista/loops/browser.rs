@@ -228,7 +228,8 @@ const SMALL: (u32, u32) = (1280, 720);
 /// The films this browser plays. Hardware takes the full picture, as on the
 /// desktop. Without it the browser's software decoder does, off the main
 /// thread, where the machine has the cores the desktop's asks for, and the
-/// small AV1 track otherwise. A phone always takes the small ones.
+/// small AV1 track otherwise. A phone always takes the small ones, and so does
+/// a machine with little memory: the full picture takes some 150 MB of it.
 ///
 /// None of them is fetched against what the visitor asked of their browser:
 /// a pair is some 33 MB.
@@ -236,8 +237,8 @@ pub(super) async fn rendition() -> Result<Rendition, Still> {
     if let Some(still) = asked_not_to() {
         return Err(still);
     }
-    let phone = handheld();
-    let size = if phone { SMALL } else { FULL };
+    let modest = handheld() || little_memory();
+    let size = if modest { SMALL } else { FULL };
     for (backend, codec) in [
         (Backend::HardwareAv1, "av01.0.13M.08"),
         (Backend::HardwareHevc, "hvc1.1.6.L153.B0"),
@@ -245,7 +246,7 @@ pub(super) async fn rendition() -> Result<Rendition, Still> {
         if decodes(codec, size, true).await {
             return Ok(Rendition {
                 backend,
-                small: phone,
+                small: modest,
             });
         }
     }
@@ -255,7 +256,7 @@ pub(super) async fn rendition() -> Result<Rendition, Still> {
     }
     Ok(Rendition {
         backend: Backend::SoftwareAv1,
-        small: phone || cores < 8.0,
+        small: modest || cores < 8.0,
     })
 }
 
@@ -290,6 +291,15 @@ fn matches_media(query: &str) -> bool {
     web_sys::window()
         .and_then(|window| window.match_media(query).ok().flatten())
         .is_some_and(|query| query.matches())
+}
+
+/// Whether the machine has 4 GB or less, as far as the browser tells: Chrome
+/// and its kin round it down to a power of two, the others say nothing.
+fn little_memory() -> bool {
+    let gigabytes = web_sys::window()
+        .and_then(|window| Reflect::get(&window.navigator(), &"deviceMemory".into()).ok())
+        .and_then(|gigabytes| gigabytes.as_f64());
+    gigabytes.is_some_and(|gigabytes| gigabytes <= 4.0)
 }
 
 /// A telephone's screen: fingers, and a short side no window needs.
