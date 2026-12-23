@@ -4,6 +4,7 @@
 #[allow(clippy::wildcard_imports)] // this module's own vocabulary
 use super::*;
 
+mod mv_2;
 mod mv_3;
 mod mv_4;
 mod promo_w2;

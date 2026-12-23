@@ -186,7 +186,7 @@ fn watch_after_loss_keeps_the_three_seat_worker_streaming_until_exit() {
                         return;
                     }
                 }
-                HostMessage::Choice(_) | HostMessage::Interrupted | HostMessage::Failed(_) => {
+                HostMessage::Choice(_, _) | HostMessage::Interrupted | HostMessage::Failed(_) => {
                     panic!("expected live play after elimination, got {message:?}")
                 }
                 _ => {}
@@ -218,7 +218,9 @@ fn concrete_local_variants_play_resume_and_reap_without_opening_user_settings() 
         ));
         let opening = settled(&mut host);
         assert!(
-            opening.iter().any(|m| matches!(m, HostMessage::Choice(_))),
+            opening
+                .iter()
+                .any(|m| matches!(m, HostMessage::Choice(_, _))),
             "{opening:?}"
         );
         assert_eq!(host.own_deck().len(), 60);
@@ -284,7 +286,7 @@ fn concrete_local_variants_play_resume_and_reap_without_opening_user_settings() 
         let ended = settled(&mut resumed);
         assert!(
             ended.iter().any(
-                |m| matches!(m, HostMessage::Choice(p) if matches!(**p, Pending::GameOver(_)))
+                |m| matches!(m, HostMessage::Choice(p, _) if matches!(**p, Pending::GameOver(_)))
             ),
             "{ended:?}"
         );
@@ -333,7 +335,7 @@ fn a_saved_game_from_the_025_release_resumes_and_appends_in_both_engine_modes() 
         let ended = settled(&mut host);
         assert!(
             ended.iter().any(
-                |m| matches!(m, HostMessage::Choice(p) if matches!(**p, Pending::GameOver(_)))
+                |m| matches!(m, HostMessage::Choice(p, _) if matches!(**p, Pending::GameOver(_)))
             ),
             "{name}: {ended:?}"
         );
@@ -379,7 +381,7 @@ fn excess_local_commands_close_technically_and_never_create_a_winner() {
     assert!(
         !messages
             .iter()
-            .any(|m| matches!(m, HostMessage::Choice(p) if matches!(**p, Pending::GameOver(_))))
+            .any(|m| matches!(m, HostMessage::Choice(p, _) if matches!(**p, Pending::GameOver(_))))
     );
     assert!(host.resume_point().is_none());
 }

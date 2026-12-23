@@ -57,6 +57,7 @@ PlateGraveyard = { $count } no cemitério
 PlateExile = { $count } no exílio
 PlatePoison = { $count } de veneno
 PlateRad = { $count } de radiação
+PlateExperience = { $count } de experiência
 ProliferatePlayer = Dar a { $player } um marcador adicional de cada tipo que já possui?
 PlateSpeed = Velocidade { $speed }/4
 PlateMaxSpeed = Velocidade máxima (4/4)

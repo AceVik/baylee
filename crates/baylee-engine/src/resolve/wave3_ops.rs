@@ -68,14 +68,25 @@ pub(super) fn bind_remembered_object(state: &GameState, res: &mut Resolution, id
     res.event_object = Some(id);
     if let Some(obj) = state.object_or_departed(id) {
         let power = obj.characteristics().power.unwrap_or(0);
-        res.subject.set_event_identity(Some((
-            DamageSourceRef {
-                object: id,
-                version: obj.version,
-            },
-            power,
-        )));
+        let reference = still_entering(state, id).unwrap_or(DamageSourceRef {
+            object: id,
+            version: obj.version,
+        });
+        res.subject.set_event_identity(Some((reference, power)));
     }
+}
+
+/// The permanent a card becomes that this instruction puts onto the battlefield,
+/// while something about its entry (a counter doubler, a choice made as it
+/// enters) is still to be settled (CR 400.7).
+// lane triggers2
+pub(super) fn still_entering(state: &GameState, id: ObjectId) -> Option<DamageSourceRef> {
+    // COMPAT(rules_revision 6): below it "it" stayed the card it was before it
+    // entered, so the rest of the sentence missed the permanent.
+    if state.rules_revision < 6 {
+        return None;
+    }
+    crate::entry::battlefield_reference(state, id)
 }
 
 /// Grant protection from `res.source_chosen_color(state)` until end of turn to
@@ -157,7 +168,7 @@ pub(super) fn repeat_each(
     effects: &'static [Effect],
     op: Effect,
 ) -> Option<Pending> {
-    let after_len = res.effects.len().saturating_sub(res.pc + 1);
+    let after_len = res.instructions_left();
     let resuming = res
         .subject
         .repeat_frames
@@ -358,7 +369,7 @@ pub(super) fn exec_for_each_player(
     effects: &'static [Effect],
     op: Effect,
 ) -> Option<Pending> {
-    let after_len = res.effects.len().saturating_sub(res.pc + 1);
+    let after_len = res.instructions_left();
     let resuming = res
         .subject
         .repeat_frames
@@ -369,7 +380,20 @@ pub(super) fn exec_for_each_player(
             return None;
         }
         let cap = super::immediate::REPEAT_CAP as usize;
-        let mut seats = eval::players(players, state, res.controller).unwrap_or_default();
+        // Who the resolution remembers, and which players "two target players"
+        // are, only the resolution can say.
+        let mut seats = if matches!(
+            players,
+            PlayerRel::RememberedPlayer
+                | PlayerRel::RememberedOpponent
+                | PlayerRel::UnrememberedPlayer
+                | PlayerRel::Chosen
+                | PlayerRel::ControllerOfTarget
+        ) {
+            super::players_of(players, state, res.controller, res)
+        } else {
+            eval::players(players, state, res.controller).unwrap_or_default()
+        };
         seats.sort_by_key(|p| crate::battle::sba::apnap_distance(state, *p));
         seats.truncate(cap);
         seats.reverse();
@@ -384,17 +408,7 @@ pub(super) fn exec_for_each_player(
             saved_event_player: res.subject.event_player(),
         });
     }
-    // COMPAT(rules_revision 6): below it each player's damage was an event.
-    if state.rules_revision < 6 || !damage_together::only_damage(effects) {
-        return advance_repeat_frame(state, res, effects, op);
-    }
-    damage_together::collect(res);
-    let open = res.subject.repeat_frames.len();
-    let asked = advance_repeat_frame(state, res, effects, op);
-    if res.subject.repeat_frames.len() < open {
-        return damage_together::deal(state, res);
-    }
-    asked
+    damage_together::advance(state, res, effects, op)
 }
 
 /// Start executing ordered `(player, branch_index)` steps for [`Effect::PlayersChooseMode`].
@@ -407,7 +421,7 @@ pub(super) fn exec_players_choose_branches(
     if steps.is_empty() {
         return None;
     }
-    let after_len = res.effects.len().saturating_sub(res.pc + 1);
+    let after_len = res.instructions_left();
     steps.reverse();
     res.subject.repeat_frames.push(RepeatFrame {
         tail_from_end: after_len,
@@ -484,7 +498,7 @@ pub(super) fn choose_card_start(
     let avail = u8::try_from(options.len()).unwrap_or(u8::MAX);
     let max_clamped = u8::try_from(max_n).unwrap_or(u8::MAX).min(avail);
     let min_clamped = min.min(max_clamped);
-    let prompt = super::wave13a::choose_prompt_for(zone, movement);
+    let prompt = super::wave13a::choose_prompt_in(res, zone, movement, then);
     res.awaiting = Some(AwaitingOp::ChooseCardOp {
         zone,
         movement,
@@ -741,7 +755,7 @@ fn schedule_chosen_then(
         domain: RepeatDomain::Times(Amount::Fixed(0)),
         effects: then,
     };
-    let after_len = res.effects.len().saturating_sub(res.pc + 1);
+    let after_len = res.instructions_left();
     let mut steps: Vec<RepeatStep> = chosen
         .iter()
         .filter_map(|&(id, controller)| {
@@ -822,7 +836,12 @@ pub(super) fn peek_and_reveal_start(
             })
             .collect()
     };
-    if max_pick == 0 && !reveal_all && matches!(rest, PeekRestDest::StayInOrder) {
+    // One card to put back has no order to ask about, and is seen all the same.
+    if max_pick == 0
+        && !reveal_all
+        && (matches!(rest, PeekRestDest::StayInOrder)
+            || (matches!(rest, PeekRestDest::TopAnyOrder) && top.len() == 1))
+    {
         res.awaiting = Some(AwaitingOp::InspectHand);
         return Some(Pending::ChooseCards {
             player: you,

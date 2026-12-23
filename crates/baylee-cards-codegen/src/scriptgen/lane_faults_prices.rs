@@ -1,16 +1,7 @@
 //! What a price is made of beside mana and objects: something done first of
 //! what it buys, and costs printed with hybrid mana (lane "faults").
 
-use super::{Tx, cost_parts, printed_mana};
-
-/// A cost of mana symbols only, hybrid ones among them, as it is printed.
-pub(super) fn printed_mana_and_hybrid(cost: &str) -> Option<String> {
-    let symbols: Vec<String> = cost_parts(cost)
-        .iter()
-        .map(|part| printed_mana(part).or_else(|| super::atoms::hybrid_pair(part)))
-        .collect::<Option<_>>()?;
-    (!symbols.is_empty()).then(|| symbols.concat())
-}
+use super::Tx;
 
 impl Tx<'_> {
     /// The part of a price that is no cost of the DSL but something its payer

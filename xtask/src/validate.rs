@@ -294,6 +294,7 @@ pub(crate) fn validate(root: &Path) -> anyhow::Result<()> {
         check_player_targets_match_the_printing(
             &slug,
             &content,
+            def.copied(),
             &payload,
             &mut tally,
             &mut problems,

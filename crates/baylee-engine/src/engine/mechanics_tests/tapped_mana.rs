@@ -273,6 +273,6 @@ fn twice_the_mana_reaches_twice_the_cost() {
         let giant = the(&engine, ZoneLocation::Hand(me()), GIANT);
         let spend = crate::casting::SpendFor::Spell(giant);
         let cost = ManaCost::parse("{4}");
-        assert_eq!(engine.reaches_cast_mana(me(), giant, spend, &cost), reached);
+        assert_eq!(engine.reaches_cast_mana(me(), spend, &cost), reached);
     }
 }

@@ -306,12 +306,13 @@ pub fn ability_shape(ability: &baylee_cards_dsl::AbilityDef) -> LineShape {
     }
 }
 
-/// What a sentence prints inside its first pair of quotation marks.
+/// What a sentence prints inside each pair of quotation marks: one sentence
+/// may grant several abilities ("has "…" and "{4}: Draw a card."").
 ///
 /// The ASCII `"` for [`ability_colon`]'s reason: it is what the pool prints.
-fn quoted(line: &str) -> Option<&str> {
-    let (_, rest) = line.split_once('"')?;
-    rest.split_once('"').map(|(inside, _)| inside)
+fn quoted(line: &str) -> impl Iterator<Item = &str> {
+    let closed = line.matches('"').count() / 2;
+    line.split('"').skip(1).step_by(2).take(closed)
 }
 
 /// The loyalty cost a line prints, if it prints one.
@@ -325,7 +326,11 @@ fn quoted(line: &str) -> Option<&str> {
 pub fn loyalty_head(line: &str) -> Option<i8> {
     let line = without_reminder(line);
     let (head, _) = line.split_once(':')?;
-    head.trim().replace('\u{2212}', "-").parse().ok()
+    let head = head.trim().replace('\u{2212}', "-");
+    if head == "-X" {
+        return Some(baylee_cards_dsl::AbilityDef::LOYALTY_MINUS_X);
+    }
+    head.parse().ok()
 }
 
 /// A roman chapter numeral, as a saga prints it.
@@ -632,14 +637,22 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         T::EntersBattlefieldEvoked => &["evoke"],
         T::CycledThis | T::Cycled { .. } => &["cycle"],
         T::EnteredThisFrom(_) => &["enters"],
-        T::Discarded { .. } | T::DiscardedThisByOpponent | T::OneOrMoreCardsDiscarded { .. } => {
-            &["discard"]
-        }
+        T::Discarded { .. }
+        | T::DiscardedThis
+        | T::DiscardedThisByOpponent
+        | T::OneOrMoreCardsDiscarded { .. } => &["discard"],
         T::LeavesBattlefield(_) | T::LinkedCreatureLeaves => &["leave"],
         T::LeavesGraveyard(_) => &["leaves your graveyard", "leave your graveyard"],
         // "From anywhere" or "from your library": what tells it from a dies
         // trigger on the same card (Worldspine Wurm).
         T::PutIntoGraveyard { .. } => &["graveyard from"],
+        // "Leaves the battlefield without dying", "is returned to your hand".
+        T::LeavesBattlefieldTo { .. } => &["leave", "return", "put into"],
+        T::AnyOf(alternatives) => match alternatives.first() {
+            Some(first) => trigger_words(first),
+            None => &[],
+        },
+        T::OnlyOnce(event) => trigger_words(event),
         T::PhasesIn(_) => &["phases in", "phase in"],
         T::PhasesOut(_) | T::PhasesOutOrLeavesBattlefield(_) => &["phases out", "phase out"],
         T::Dies(_) | T::DiesNotSacrificed(_) | T::DiesAfterDamageByThis(_) => &[
@@ -652,6 +665,7 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         T::CastThisWithMana(_)
         | T::SpellCast(_)
         | T::SpellCastUsingSourceMana(_)
+        | T::SpellCastWithHelp(_)
         | T::SpellCastOrCopied(_)
         | T::InstantCastAfterFirst { .. }
         | T::NthSpellCast { .. }
@@ -662,6 +676,7 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         | T::TargetedByOpponent { .. }
         | T::BecomesTargetEx { .. } => &["becomes the target", "become the target"],
         T::TurnedFaceUp | T::TurnedFaceUpMatching(_) => &["turned face up"],
+        T::BecomesAttached { .. } => &["becomes attached"],
         T::TransformsIntoThis => &["transforms into"],
         T::Mutates => &["mutates"],
         T::UnlockThisDoor(_) => &["unlock this door"],
@@ -682,31 +697,43 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         | T::DealsCombatDamage(_)
         | T::DealsCombatDamageToYou(_)
         | T::OneOrMoreDealCombatDamageToPlayer(_)
+        | T::GroupDealsCombatDamageToPlayer(_)
+        | T::DealtDamageFirstTimeEachTurn(_)
         | T::DealsCombatDamageToOpponent(_)
         | T::DealsDamageToPlayer { .. }
         | T::DealsNoncombatDamageToPlayer { .. }
         | T::DealsDamageToObject { .. }
         | T::DealsDamageToOpponent(_)
         | T::DealsDamage(_)
+        | T::DealsDamageOfExactly { .. }
         | T::DealtDamage(_)
         | T::DealtCombatDamage(_) => &["damage"],
         // Living Artifact and Lich, "Whenever you're dealt damage".
         T::PlayerDealtDamage(_) => &["dealt damage"],
         // Wildfire Elemental, "Whenever an opponent is dealt noncombat damage".
         T::PlayerDealtNoncombatDamage(_) => &["dealt noncombat damage"],
-        T::BecomesTapped(_) => &["tap"],
+        T::BecomesTapped(_)
+        | T::OneOrMoreBecomeTapped(_)
+        | T::BecomesTappedFirstTimeEachTurn(_) => &["tap"],
         T::BecomesUntapped(_) => &["untap"],
+        T::TappedForTeamwork(_) => &["teamwork"],
         T::AbilityActivated { .. } => &["activates"],
         // Badgermole Cub, "Whenever you tap a creature for mana".
         T::TappedForMana { .. } => &["for mana"],
+        // Forsaken Monument, "Whenever you tap a permanent for {C}".
+        T::TappedForManaOf { .. } => &["for mana", "for {c}"],
         T::CountersPlaced { .. } | T::CountersReach { .. } => &["counter"],
         T::ClassLevelGained(_) => &["this class becomes level"],
         // Divine Intervention, "When you remove the last intervention counter".
         T::LastCounterRemoved { .. } => &["remove the last", "is removed"],
         T::Draws(_) | T::DrawsExceptFirst(_) | T::NthCardDrawnInTurn { .. } => &["draw"],
         T::SearchesLibrary(_) | T::SearchesOwnLibrary(_) => &["search"],
-        T::GainsLife(_) => &["gain life", "gains life"],
-        T::LosesLife(_) => &["lose life", "loses life"],
+        T::GainsLife(_) | T::LifeFirstTimeEachTurn { loses: false, .. } => {
+            &["gain life", "gains life"]
+        }
+        T::LosesLife(_) | T::LifeFirstTimeEachTurn { loses: true, .. } => {
+            &["lose life", "loses life"]
+        }
         // Fastbond, "Whenever you play a land".
         T::PlaysLand(_) => &["play a land"],
         T::PlaysAnotherLand => &["play another land"],
@@ -714,6 +741,8 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         | T::OneOrMoreAttack(_)
         | T::AttackWithAtLeast(_)
         | T::AttackWithAtLeastMatching { .. }
+        | T::AttackWithExactly(_)
+        | T::FirstAttackWithTotalPower(_)
         | T::AttackersDeclaredAtTarget { .. }
         | T::AttackersDeclaredAgainst { .. } => &["attack"],
         T::AttacksAlone(_) => &["exalted", "attacks alone"],
@@ -783,7 +812,26 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         T::LoyaltyAbilityActivated { .. } | T::LoyaltyAbilityActivatedFor { .. } => {
             &["activate", "loyalty ability"]
         }
+        T::Performs { action, .. } => match action {
+            baylee_cards_dsl::KeywordAction::FaceDilemma => &["a dilemma"],
+            baylee_cards_dsl::KeywordAction::Connive => &["connives"],
+            baylee_cards_dsl::KeywordAction::LeaveToChance => &["at random"],
+        },
+        T::CountersPut { .. } => &["put one or more counters", "puts one or more counters"],
+        T::CountersPutTogether { .. } => &["counters"],
+        T::DamageAtOnce { .. } => &["deal", "damage"],
     }
+}
+
+/// Whether the lowercase sentence `line` is `trigger`'s: any one event of a
+/// trigger with several ("whenever you gain or lose life") says it.
+fn trigger_fits(trigger: &Trigger, line: &str) -> bool {
+    if let Trigger::AnyOf(alternatives) = trigger {
+        return alternatives.iter().any(|one| trigger_fits(one, line));
+    }
+    let words = trigger_words(trigger);
+    (words.is_empty() || words.iter().any(|w| line.contains(w)))
+        && whose_trigger_fits(trigger, line)
 }
 
 /// Does the *subject* of a trigger fit the sentence?
@@ -845,6 +893,7 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::SearchesOwnLibrary(rel)
         | Trigger::GainsLife(rel)
         | Trigger::LosesLife(rel)
+        | Trigger::LifeFirstTimeEachTurn { who: rel, .. }
         | Trigger::PlaysLand(rel)
         | Trigger::InstantCastAfterFirst { who: rel }
         | Trigger::FirstNoncreatureSpellCast(rel)
@@ -864,6 +913,11 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::CommittedCrime { who: rel, .. }
         | Trigger::Expended { who: rel, .. }
         | Trigger::Clashed { who: rel, .. }
+        | Trigger::Performs {
+            who: rel,
+            filter: baylee_cards_dsl::Filter::Any,
+            ..
+        }
         | Trigger::StepBegin { whose: rel, .. } => match rel {
             PlayerRel::You => !lower.contains("opponent"),
             PlayerRel::Opponent | PlayerRel::EachOpponent => lower.contains("opponent"),
@@ -873,6 +927,8 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         Trigger::EntersBattlefield(filter)
         | Trigger::EntersBattlefieldFromGraveyardOrCast(filter)
         | Trigger::LeavesBattlefield(filter)
+        | Trigger::LeavesBattlefieldTo { filter, .. }
+        | Trigger::OneOrMoreBecomeTapped(filter)
         | Trigger::PutIntoGraveyard { filter, .. }
         | Trigger::Dies(filter)
         | Trigger::DiesNotSacrificed(filter)
@@ -887,7 +943,9 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::AttacksAndIsntBlocked(filter)
         | Trigger::AbilityActivated { filter, .. }
         | Trigger::BecomesTapped(filter)
+        | Trigger::BecomesTappedFirstTimeEachTurn(filter)
         | Trigger::TappedForMana { filter, .. }
+        | Trigger::TappedForManaOf { filter, .. }
         | Trigger::ExiledFromBattlefield(filter)
         | Trigger::DiesOrExiled(filter)
         | Trigger::DealsCombatDamageToCreature(filter)
@@ -896,19 +954,27 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::DealsCombatDamageToPlayerOrBattle(filter)
         | Trigger::DealsCombatDamage(filter)
         | Trigger::OneOrMoreDealCombatDamageToPlayer(filter)
+        | Trigger::GroupDealsCombatDamageToPlayer(filter)
+        | Trigger::DealtDamageFirstTimeEachTurn(filter)
         | Trigger::DealsCombatDamageToOpponent(filter)
         | Trigger::DealsDamageToPlayer { source: filter, .. }
         | Trigger::DealsNoncombatDamageToPlayer { source: filter, .. }
         | Trigger::DealsDamageToObject { source: filter, .. }
         | Trigger::DealsDamageToOpponent(filter)
         | Trigger::DealsDamage(filter)
+        | Trigger::DealsDamageOfExactly { source: filter, .. }
         | Trigger::DealtDamage(filter)
         | Trigger::DealtCombatDamage(filter)
+        | Trigger::Performs { filter, .. }
+        | Trigger::CountersPut { filter, .. }
+        | Trigger::CountersPutTogether { filter, .. }
         | Trigger::SpellCast(filter)
         | Trigger::SpellCastUsingSourceMana(filter)
+        | Trigger::SpellCastWithHelp(filter)
         | Trigger::SpellCastOrCopied(filter)
         | Trigger::Exerted(filter)
         | Trigger::Enlisted(filter)
+        | Trigger::TappedForTeamwork(filter)
         | Trigger::Exploited {
             exploiter: filter, ..
         } => {
@@ -1000,10 +1066,7 @@ pub fn content_fits(ability: &baylee_cards_dsl::AbilityDef, line: &str) -> bool 
                 == Some(*level)
         }
         A::Triggered { trigger, .. } => {
-            let lower = without_reminder(line).to_lowercase();
-            let words = trigger_words(trigger);
-            (words.is_empty() || words.iter().any(|w| lower.contains(w)))
-                && whose_trigger_fits(trigger, &lower)
+            trigger_fits(trigger, &without_reminder(line).to_lowercase())
         }
         // Echo prints as the keyword line `Echo {3}{W}{W}`, which is not a
         // sentence and is not shaped like one. Saying so is what stops it
@@ -1016,7 +1079,7 @@ pub fn content_fits(ability: &baylee_cards_dsl::AbilityDef, line: &str) -> bool 
         A::Static(_) | A::CopyOnEnter { .. } | A::CopyOnEnterUntilEot { .. } | A::Spell { .. } => {
             match granted_cost(ability) {
                 Some(cost) => {
-                    quoted(line).is_some_and(|inside| cost_fits(&cost, inside))
+                    quoted(line).any(|inside| cost_fits(&cost, inside))
                         || granted_crew_number(line).is_some_and(|n| {
                             cost.mana == baylee_core::mana::ManaCost::ZERO
                                 && cost.parts == [CostPart::Crew(n)]
@@ -1063,6 +1126,18 @@ fn effect_words(effect: &Effect) -> &'static [&'static str] {
         Effect::Monstrosity(_) => &["monstrosity"],
         Effect::Suspect { .. } => &["suspect"],
         Effect::Unsuspect { .. } => &["unsuspect", "no longer suspected"],
+        Effect::ConniveObject { .. } => &["connive"],
+        Effect::Airbend { .. } => &["airbend"],
+        Effect::GainControlOfSpell { .. } => &["gain control"],
+        Effect::ExchangeLifeWithSource { .. } => &["exchange"],
+        Effect::ChangeOneTarget { .. } => &["target"],
+        Effect::ChooseNewTargetsOfEvent => &["new targets"],
+        Effect::TimeTravel => &["time travel"],
+        Effect::Conjure(_) => &["conjure"],
+        Effect::BecomeDayOrNight(_) => &["becomes day", "becomes night"],
+        Effect::BecomeUnprepared { .. } => &["unprepared"],
+        Effect::EndTheTurn => &["end the turn"],
+        Effect::EndCombatPhase => &["end the combat phase"],
         Effect::RingTemptsYou => &["the ring tempts"],
         Effect::Firebend(_) => &["firebend", "add"],
         Effect::Mobilize(_) => &["mobilize", "warrior"],
@@ -1178,7 +1253,10 @@ pub fn map(abilities: &[AbilityDef], oracle: &str) -> Mapping {
             found.push(None);
             continue;
         }
-        let fits = |line: &str| line_shape(line) == want && content_fits(ability, line);
+        let fits = |line: &str| {
+            line_shape(line) == want && content_fits(ability, line)
+                || grants::max_speed_fits(ability, line)
+        };
         // Where several sentences fit, the one that says what the ability
         // does is the one. Only ever a tie-break: a line [`content_fits`]
         // takes is kept when none of them says so, so no ability loses its
@@ -1423,6 +1501,7 @@ fn part_named(part: &CostPart, lower: &str) -> Option<bool> {
         CostPart::TapSelf | CostPart::UntapSelf => true,
         CostPart::ExertSelf => lower.contains("exert"),
         CostPart::RevealChosenPlayer => lower.contains("reveal"),
+        CostPart::Teamwork(total) => lower.contains(&format!("teamwork {total}")),
         CostPart::PayLife(n) => lower.contains(&format!("pay {n} life")),
         CostPart::TapN { count, .. } => {
             let word = match *count {

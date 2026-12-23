@@ -7,7 +7,10 @@
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
-static TARGET1: Filter = Filter::HasSubtype(subtypes::creature::MERFOLK);
+static TARGET1: Filter = Filter::And(&[
+    Filter::CREATURE,
+    Filter::HasSubtype(subtypes::creature::MERFOLK),
+]);
 
 card!(
     index = index::STREAMBED_AQUITECTS,

@@ -35,5 +35,4 @@ fn run_stdio(server: impl Tools) -> Result<(), String> {
 #[cfg(feature = "dev-control")]
 struct Empty {}
 
-#[cfg(any(unix, windows))]
 pub mod seat;

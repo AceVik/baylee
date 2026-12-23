@@ -134,7 +134,7 @@ impl Tx<'_> {
                 }
                 let target_filter = self.body.filter_static(
                     "TARGET",
-                    "Filter::And(&[Filter::PERMANENT, Filter::ControlledByYou, Filter::Another])",
+                    "Filter::And(&[Filter::ControlledByYou, Filter::Another])",
                 );
                 format!(
                     "triggered!(Trigger::SpellCastUsingSourceMana(&{filter}), &[Effect::TargetsCopyEventSpellUntilEndOfTurn], targets = Some(TargetReq::up_to_one(TargetSpec::Object(&{target_filter}))))"

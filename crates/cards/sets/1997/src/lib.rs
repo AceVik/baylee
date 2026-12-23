@@ -87,6 +87,8 @@ pub mod armored_pegasus;
 pub mod army_ants;
 #[path = "por/arrogant_vampire.rs"]
 pub mod arrogant_vampire;
+#[path = "por/assassin_s_blade.rs"]
+pub mod assassin_s_blade;
 #[path = "wth/aura_of_silence.rs"]
 pub mod aura_of_silence;
 #[path = "tmp/auratog.rs"]
@@ -257,6 +259,8 @@ pub mod coiled_tinviper;
 pub mod coils_of_the_medusa;
 #[path = "tmp/cold_storage.rs"]
 pub mod cold_storage;
+#[path = "por/command_of_unsummoning.rs"]
+pub mod command_of_unsummoning;
 #[path = "tmp/commander_greven_il_vec.rs"]
 pub mod commander_greven_il_vec;
 #[path = "wth/cone_of_flame.rs"]
@@ -317,6 +321,10 @@ pub mod death_watch;
 pub mod debt_of_loyalty;
 #[path = "por/deep_sea_serpent.rs"]
 pub mod deep_sea_serpent;
+#[path = "por/deep_wood.rs"]
+pub mod deep_wood;
+#[path = "por/defiant_stand.rs"]
+pub mod defiant_stand;
 #[path = "por/deja_vu.rs"]
 pub mod deja_vu;
 #[path = "wth/dense_foliage.rs"]
@@ -443,6 +451,8 @@ pub mod eye_of_singularity;
 pub mod fallen_askari;
 #[path = "wth/fallow_wurm.rs"]
 pub mod fallow_wurm;
+#[path = "por/false_peace.rs"]
+pub mod false_peace;
 #[path = "wth/familiar_ground.rs"]
 pub mod familiar_ground;
 #[path = "wth/fatal_blow.rs"]
@@ -555,6 +565,8 @@ pub mod giant_caterpillar;
 pub mod giant_crab;
 #[path = "por/giant_octopus.rs"]
 pub mod giant_octopus;
+#[path = "por/gift_of_estates.rs"]
+pub mod gift_of_estates;
 #[path = "wth/goblin_bomb.rs"]
 pub mod goblin_bomb;
 #[path = "tmp/goblin_bombardment.rs"]
@@ -719,6 +731,8 @@ pub mod kookus;
 pub mod krakilin;
 #[path = "vis/kyscu_drake.rs"]
 pub mod kyscu_drake;
+#[path = "por/last_chance.rs"]
+pub mod last_chance;
 #[path = "por/lava_axe.rs"]
 pub mod lava_axe;
 #[path = "por/lava_flow.rs"]
@@ -969,6 +983,8 @@ pub mod phyrexian_marauder;
 pub mod phyrexian_splicer;
 #[path = "vis/phyrexian_walker.rs"]
 pub mod phyrexian_walker;
+#[path = "por/pillaging_horde.rs"]
+pub mod pillaging_horde;
 #[path = "vis/pillar_tombs_of_aku.rs"]
 pub mod pillar_tombs_of_aku;
 #[path = "tmp/pincher_beetles.rs"]
@@ -981,6 +997,8 @@ pub mod pit_imp;
 pub mod plant_elemental;
 #[path = "tmp/precognition.rs"]
 pub mod precognition;
+#[path = "por/primeval_force.rs"]
+pub mod primeval_force;
 #[path = "tmp/propaganda.rs"]
 pub mod propaganda;
 #[path = "vis/prosperity.rs"]
@@ -1133,6 +1151,8 @@ pub mod scorched_earth;
 pub mod scorched_ruins;
 #[path = "por/scorching_spear.rs"]
 pub mod scorching_spear;
+#[path = "por/scorching_winds.rs"]
+pub mod scorching_winds;
 #[path = "tmp/scragnoth.rs"]
 pub mod scragnoth;
 #[path = "tmp/screeching_harpy.rs"]
@@ -1397,6 +1417,8 @@ pub mod tradewind_rider;
 pub mod trained_armodon;
 #[path = "wth/tranquil_grove.rs"]
 pub mod tranquil_grove;
+#[path = "por/treetop_defense.rs"]
+pub mod treetop_defense;
 #[path = "vis/tremor.rs"]
 pub mod tremor;
 #[path = "vis/triangle_of_war.rs"]

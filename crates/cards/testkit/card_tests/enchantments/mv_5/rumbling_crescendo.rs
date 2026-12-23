@@ -83,3 +83,39 @@ fn rumbling_crescendo_partial_never_uses_a_target_without_a_verse_counter() {
         "up to one includes zero targets"
     );
 }
+/// "{R}, Sacrifice this enchantment: Destroy up to X target lands, where X is the
+/// number of verse counters on this enchantment."
+/// From rules revision 6 it names a target for each verse counter; below it
+/// one was all it could name.
+#[test]
+fn rumbling_crescendo_names_a_target_for_each_verse_counter() {
+    use baylee_card_testkit::card_tests::legends_kit as lk;
+    let mut e = lk::game_at_with(
+        baylee_core::preset::RULES_REVISION,
+        SEED,
+        &[rumbling_crescendo()],
+        &[forest(), island(), plains()],
+        &[],
+        &[],
+        |e| lk::yes_no(e, true),
+    );
+    let source = lk::obj(&e, lk::P0, rumbling_crescendo());
+    let verses = baylee_cards_dsl::counters::VERSE;
+    assert_eq!(e.state().object(source).unwrap().counters.get(verses), 1);
+    lk::set_counters(&mut e, source, verses, 2);
+    let targets = [forest(), island()].map(|card| lk::obj(&e, lk::P1, card));
+    let spared = lk::obj(&e, lk::P1, plains());
+    lk::float(&mut e, lk::P0, &[(ManaColor::Red, 1)]);
+    activate(&mut e, lk::P0, rumbling_crescendo(), 0);
+    let Pending::ChooseTargets { min, max, .. } = e.pending().clone() else {
+        panic!("the targets, got {:?}", e.pending());
+    };
+    assert_eq!((min, max), (0, 2));
+    lk::aim(&mut e, &targets, &[]);
+    lk::settle(&mut e);
+    for card in targets {
+        assert_eq!(lk::zone_of(&e, card), Zone::Graveyard);
+    }
+    assert_eq!(lk::zone_of(&e, spared), Zone::Battlefield);
+    assert_eq!(lk::zone_of(&e, source), Zone::Graveyard);
+}

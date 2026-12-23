@@ -42,8 +42,9 @@ pub(crate) fn payable(
         .sum();
     state.zones.list(ZoneLocation::Library(player)).len() >= from_library
         && deeds(parts).all(|deed| match deed {
-            // Which permanent grants the ability is known where the ability
-            // is planned ([`grantor_is_worn`]).
+            // The library was counted above, and which permanent grants the
+            // ability is known where the ability is planned
+            // ([`grantor_is_worn`]).
             CostDeed::Mill(_) | CostDeed::UnattachGrantor => true,
             CostDeed::UnattachSelf => is_worn(state, source),
             // "A cost that involves having that player gain life can't be

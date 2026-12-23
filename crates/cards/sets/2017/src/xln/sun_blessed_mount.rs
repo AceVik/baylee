@@ -13,7 +13,7 @@ card!(
     oracle_id = "139b0fd5-8aa7-4b36-ab5d-cbf398381c6d",
     scryfall_id = "6f06ac1f-0bae-4aaa-9ff4-28c806828c40",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sun-Blessed Mount",
         mana_cost = mana!("{3}{R}{W}"),
@@ -25,11 +25,9 @@ card!(
     abilities = &[triggered!(
         Trigger::ETB,
         &[Effect::MayDo {
-            effects: &[Effect::MayDo {
-                effects: &[Effect::SearchLibraryOrGraveyard {
-                    filter: &SEARCH1,
-                    find: &Find::HAND
-                }]
+            effects: &[Effect::SearchLibraryOrGraveyard {
+                filter: &SEARCH1,
+                find: &Find::HAND
             }]
         }]
     ),],

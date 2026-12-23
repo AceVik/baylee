@@ -750,6 +750,8 @@ static SPREE_MODES: &[SpellMode] = &[
         second_targets: None,
         cost_override: None,
         additional_cost: Some(ManaCost::parse("{1}")),
+        escalate: false,
+        pawprints: 0,
     },
     SpellMode {
         effects: &[Effect::GainLifeFor {
@@ -760,6 +762,8 @@ static SPREE_MODES: &[SpellMode] = &[
         second_targets: None,
         cost_override: None,
         additional_cost: Some(ManaCost::parse("{1}")),
+        escalate: false,
+        pawprints: 0,
     },
     SpellMode {
         effects: &[
@@ -779,6 +783,8 @@ static SPREE_MODES: &[SpellMode] = &[
         ))),
         cost_override: None,
         additional_cost: Some(ManaCost::parse("{G}")),
+        escalate: false,
+        pawprints: 0,
     },
 ];
 
@@ -1068,6 +1074,8 @@ static PLOT_SPREE_MODES: &[SpellMode] = &[
         second_targets: None,
         cost_override: None,
         additional_cost: Some(ManaCost::parse("{1}")),
+        escalate: false,
+        pawprints: 0,
     },
     SpellMode {
         effects: &[Effect::gain_life(6)],
@@ -1075,6 +1083,8 @@ static PLOT_SPREE_MODES: &[SpellMode] = &[
         second_targets: None,
         cost_override: None,
         additional_cost: Some(ManaCost::parse("{2}")),
+        escalate: false,
+        pawprints: 0,
     },
 ];
 

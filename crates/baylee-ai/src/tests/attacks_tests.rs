@@ -467,3 +467,38 @@ fn a_table_with_no_teams_chooses_as_it_did_before() {
         PlayerAction::ChoosePlayer(PlayerId::new(1))
     );
 }
+
+/// "No more than one creature can attack each combat" (Silent Arbiter,
+/// CR 508.1c): the question names every attacker, the answer only one.
+#[test]
+fn no_more_attack_together_than_the_table_allows() {
+    let attacks = |capped: bool| {
+        let mut board = vec![
+            permanent(obj(1), PlayerId::new(0), 4),
+            permanent(obj(2), PlayerId::new(0), 4),
+        ];
+        if capped {
+            board.push(carded(
+                permanent(obj(3), PlayerId::new(0), 1),
+                "Silent Arbiter",
+                TypeSet::ARTIFACT.union(TypeSet::CREATURE),
+            ));
+        }
+        let v = view(0, &[20, 20], board);
+        let pending = Pending::ChooseAttackers {
+            alone: Vec::new(),
+            minimum_required: None,
+            player: PlayerId::new(0),
+            attackers: vec![obj(1), obj(2)],
+            defenders: vec![Defender::Player(PlayerId::new(1))],
+            required: Vec::new(),
+            limits: Vec::new(),
+        };
+        let PlayerAction::DeclareAttackers { attackers } = agent().act(&v, &pending) else {
+            panic!("an attack declaration");
+        };
+        attackers.len()
+    };
+    assert_eq!(attacks(false), 2);
+    assert_eq!(attacks(true), 1);
+}

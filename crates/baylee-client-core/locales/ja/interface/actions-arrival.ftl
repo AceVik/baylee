@@ -57,6 +57,7 @@ PlateGraveyard = 墓地{ $count }枚
 PlateExile = 追放{ $count }枚
 PlatePoison = 毒{ $count }個
 PlateRad = 放射線{ $count }個
+PlateExperience = 経験{ $count }個
 ProliferatePlayer = { $player }がすでに持つ各種類のカウンターをそれぞれ追加で1個与える？
 PlateSpeed = 速度 { $speed }/4
 PlateMaxSpeed = 最高速度（4/4）

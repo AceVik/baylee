@@ -83,6 +83,8 @@ pub mod bygone_colossus;
 pub mod carnage_crimson_chaos;
 #[path = "eoe/cerebral_download.rs"]
 pub mod cerebral_download;
+#[path = "om1/chameleon_master_of_disguise.rs"]
+pub mod chameleon_master_of_disguise;
 #[path = "eoe/chorale_of_the_void.rs"]
 pub mod chorale_of_the_void;
 #[path = "eoe/chrome_companion.rs"]
@@ -153,6 +155,8 @@ pub mod doc_ock_s_tentacles;
 pub mod doc_ock_sinister_scientist;
 #[path = "eoe/dockworker_drone.rs"]
 pub mod dockworker_drone;
+#[path = "om1/doctor_octopus_master_planner.rs"]
+pub mod doctor_octopus_master_planner;
 #[path = "spe/double_trouble.rs"]
 pub mod double_trouble;
 #[path = "eoe/drill_too_deep.rs"]
@@ -189,6 +193,8 @@ pub mod eumidian_hatchery;
 pub mod eumidian_terrabotanist;
 #[path = "eoe/eusocial_engineering.rs"]
 pub mod eusocial_engineering;
+#[path = "eoc/evendo_brushrazer.rs"]
+pub mod evendo_brushrazer;
 #[path = "eoe/evendo_waking_haven.rs"]
 pub mod evendo_waking_haven;
 #[path = "eoe/exalted_sunborn.rs"]
@@ -209,6 +215,8 @@ pub mod famished_worldsire;
 pub mod fell_gravship;
 #[path = "eoc/festering_thicket.rs"]
 pub mod festering_thicket;
+#[path = "om1/flash_thompson_spider_fan.rs"]
+pub mod flash_thompson_spider_fan;
 #[path = "eoe/flight_deck_coordinator.rs"]
 pub mod flight_deck_coordinator;
 #[path = "om1/flying_octobot.rs"]
@@ -245,6 +253,8 @@ pub mod gigastorm_titan;
 pub mod glacier_godmaw;
 #[path = "eoc/glittering_massif.rs"]
 pub mod glittering_massif;
+#[path = "spe/grasping_tentacles.rs"]
+pub mod grasping_tentacles;
 #[path = "eoe/gravblade_heavy.rs"]
 pub mod gravblade_heavy;
 #[path = "eoe/gravkill.rs"]
@@ -353,6 +363,8 @@ pub mod kraven_proud_predator;
 pub mod kraven_s_cats;
 #[path = "om1/kraven_s_last_hunt.rs"]
 pub mod kraven_s_last_hunt;
+#[path = "om1/lady_octopus_inspired_inventor.rs"]
+pub mod lady_octopus_inspired_inventor;
 #[path = "eoe/larval_scoutlander.rs"]
 pub mod larval_scoutlander;
 #[path = "eoe/lashwhip_predator.rs"]
@@ -405,6 +417,8 @@ pub mod melded_moxite;
 pub mod meltstrider_eulogist;
 #[path = "eoe/meltstrider_s_gear.rs"]
 pub mod meltstrider_s_gear;
+#[path = "eoe/meltstrider_s_resolve.rs"]
+pub mod meltstrider_s_resolve;
 #[path = "eoe/memorial_team_leader.rs"]
 pub mod memorial_team_leader;
 #[path = "eoe/memorial_vault.rs"]
@@ -441,6 +455,8 @@ pub mod mouth_of_the_storm;
 pub mod moxite_refinery;
 #[path = "om1/multiversal_passage.rs"]
 pub mod multiversal_passage;
+#[path = "eoe/mutinous_massacre.rs"]
+pub mod mutinous_massacre;
 #[path = "om1/mysterio_master_of_illusion.rs"]
 pub mod mysterio_master_of_illusion;
 #[path = "om1/mysterio_s_phantasm.rs"]
@@ -525,6 +541,8 @@ pub mod rayblade_trooper;
 pub mod red_tiger_mechan;
 #[path = "eoe/remnant_elemental.rs"]
 pub mod remnant_elemental;
+#[path = "om1/rent_is_due.rs"]
+pub mod rent_is_due;
 #[path = "eoe/reroute_systems.rs"]
 pub mod reroute_systems;
 #[path = "eoe/rescue_skiff.rs"]
@@ -569,6 +587,8 @@ pub mod scorpion_seething_striker;
 pub mod scour_for_scrap;
 #[path = "eoc/scouring_swarm.rs"]
 pub mod scouring_swarm;
+#[path = "eoe/scout_for_survivors.rs"]
+pub mod scout_for_survivors;
 #[path = "om1/scout_the_city.rs"]
 pub mod scout_the_city;
 #[path = "eoe/scrounge_for_eternity.rs"]
@@ -595,6 +615,8 @@ pub mod shattered_wings;
 pub mod shocker_unshakable;
 #[path = "om1/shriek_treblemaker.rs"]
 pub mod shriek_treblemaker;
+#[path = "om1/silk_web_weaver.rs"]
+pub mod silk_web_weaver;
 #[path = "om1/silver_sable_mercenary_leader.rs"]
 pub mod silver_sable_mercenary_leader;
 #[path = "eoe/sinister_cryologist.rs"]
@@ -635,10 +657,18 @@ pub mod spider_ham_peter_porker;
 pub mod spider_islanders;
 #[path = "spe/spider_man_2099_miguel_o_hara.rs"]
 pub mod spider_man_2099_miguel_o_hara;
+#[path = "om1/spider_man_brooklyn_visionary.rs"]
+pub mod spider_man_brooklyn_visionary;
+#[path = "om1/spider_man_india.rs"]
+pub mod spider_man_india;
 #[path = "spe/spider_man_miles_morales.rs"]
 pub mod spider_man_miles_morales;
+#[path = "om1/spider_man_no_more.rs"]
+pub mod spider_man_no_more;
 #[path = "spe/spider_man_peter_parker.rs"]
 pub mod spider_man_peter_parker;
+#[path = "om1/spider_man_web_slinger.rs"]
+pub mod spider_man_web_slinger;
 #[path = "om1/spider_manifestation.rs"]
 pub mod spider_manifestation;
 #[path = "om1/spider_mobile.rs"]
@@ -649,6 +679,8 @@ pub mod spider_rex_daring_dino;
 pub mod spider_slayer_hatred_honed;
 #[path = "om1/spider_suit.rs"]
 pub mod spider_suit;
+#[path = "om1/spider_uk.rs"]
+pub mod spider_uk;
 #[path = "om1/spider_woman_stunning_savior.rs"]
 pub mod spider_woman_stunning_savior;
 #[path = "eoe/squire_s_lightblade.rs"]
@@ -723,12 +755,18 @@ pub mod szarel_genesis_shepherd;
 pub mod tannuk_memorial_ensign;
 #[path = "eoe/tannuk_steadfast_second.rs"]
 pub mod tannuk_steadfast_second;
+#[path = "eoe/tapestry_warden.rs"]
+pub mod tapestry_warden;
 #[path = "om1/taxi_driver.rs"]
 pub mod taxi_driver;
 #[path = "eoe/temporal_intervention.rs"]
 pub mod temporal_intervention;
 #[path = "eoe/terminal_velocity.rs"]
 pub mod terminal_velocity;
+#[path = "eoe/terrapact_intimidator.rs"]
+pub mod terrapact_intimidator;
+#[path = "eoe/terrasymbiosis.rs"]
+pub mod terrasymbiosis;
 #[path = "om1/terrific_team_up.rs"]
 pub mod terrific_team_up;
 #[path = "eoe/territorial_bruntar.rs"]
@@ -839,6 +877,8 @@ pub mod weftstalker_ardent;
 pub mod whoosh;
 #[path = "om1/wild_pack_squad.rs"]
 pub mod wild_pack_squad;
+#[path = "om1/wisecrack.rs"]
+pub mod wisecrack;
 #[path = "om1/with_great_power.rs"]
 pub mod with_great_power;
 #[path = "om1/wraith_vicious_vigilante.rs"]
@@ -849,5 +889,7 @@ pub mod wurmwall_sweeper;
 pub mod xu_ifit_osteoharmonist;
 #[path = "eoe/zealous_display.rs"]
 pub mod zealous_display;
+#[path = "eoe/zero_point_ballad.rs"]
+pub mod zero_point_ballad;
 #[path = "eoe/zookeeper_mechan.rs"]
 pub mod zookeeper_mechan;

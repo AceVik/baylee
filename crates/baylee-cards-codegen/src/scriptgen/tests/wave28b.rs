@@ -545,22 +545,10 @@ fn wave28b_honest_refusal_boundaries() {
          T:Mode$ SpellCast | ValidCard$ Card.Self | Execute$ TrigDraw\n\
          SVar:TrigDraw:DB$ Draw | NumCards$ X\n\
          SVar:X:Count$xPaid",
-        // CounterAddedOnce does not populate event_amount.
-        "Name:BadCounterAmount\nManaCost:2 G\nTypes:Enchantment\n\
-         T:Mode$ CounterAddedOnce | ValidCard$ Creature.YouCtrl | CounterType$ P1P1 | TriggerZones$ Battlefield | Execute$ TrigDmg\n\
-         SVar:TrigDmg:DB$ DealDamage | ValidTgts$ Opponent | NumDmg$ X\n\
-         SVar:X:TriggerCount$Amount",
         // Non-combat DamageDealtOnce does not bind event_object = damage_source.
         "Name:BadNonCombatDamageSource\nManaCost:2 W\nTypes:Enchantment\n\
          T:Mode$ DamageDealtOnce | ValidSource$ Creature.OppCtrl | TriggerZones$ Battlefield | Execute$ TrigPut\n\
          SVar:TrigPut:DB$ PutCounter | Defined$ TriggeredSourceLKICopy | CounterType$ P1P1 | CounterNum$ 1",
-        // PutCounter.Choices with non-You Placer$ (CR 122.6 / Doubling Season).
-        "Name:BadPlacer\nManaCost:1 B B\nTypes:Creature\nPT:4/5\n\
-         T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigPut\n\
-         SVar:TrigPut:DB$ PutCounter | ValidTgts$ Opponent | Choices$ Creature.ControlledBy TargetedPlayer | Chooser$ TargetedPlayer | Placer$ TargetedPlayer | CounterType$ Deathtouch | CounterNum$ 1",
-        // `Defined$ Player.Other` Draw | Upto$ True has no `RepeatDomain::EachOtherPlayer` variant.
-        "Name:BadOtherPlayerUpto\nManaCost:2 U\nTypes:Sorcery\n\
-         A:SP$ Draw | Defined$ Player.Other | NumCards$ 3 | Upto$ True",
         // ChooseNumberEx X payment into ImmediateTrigger (ReflexiveTrigger does not propagate chosen_number).
         "Name:BadReflexiveChosenX\nManaCost:1 G\nTypes:Creature\nPT:2/2\n\
          T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Creature.Other+YouCtrl | TriggerZones$ Battlefield | Execute$ TrigImmediateTrig\n\
@@ -580,13 +568,6 @@ fn wave28b_honest_refusal_boundaries() {
         "Name:BadNegatedEquipped\nManaCost:2\nTypes:Artifact Equipment\nK:Equip:1\n\
          T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Battlefield | Execute$ TrigPut\n\
          SVar:TrigPut:DB$ PutCounter | Defined$ Equipped | ConditionDefined$ Equipped | ConditionPresent$ Creature.Blue | ConditionCompare$ EQ0 | CounterType$ P1P1 | CounterNum$ 1",
-        // PutCounterAll omitting CounterNum2$ when CounterNum$ != 1 must stay refused.
-        "Name:BadAmbiguousCounterNum2\nManaCost:3 W\nTypes:Sorcery\n\
-         A:SP$ PutCounterAll | ValidCards$ Creature.YouCtrl | CounterType$ P1P1 | CounterNum$ 2 | ValidCards2$ Planeswalker.YouCtrl | CounterType2$ LOYALTY",
-        // Count$ThisTurnCast without YouCtrl (e.g. Storm Entity) must stay refused.
-        "Name:BadStormEntity\nManaCost:1 R\nTypes:Creature\nPT:1/1\n\
-         K:etbCounter:P1P1:X:no Condition:Enters with counters.\n\
-         SVar:X:Count$ThisTurnCast_Card.!CastSaSource",
         // ExileFromGrave targeting TriggeredNewCard is not a generic your-graveyard cost.
         "Name:BadExileTriggeredGrave\nManaCost:3 G\nTypes:Creature\nPT:3/3\n\
          T:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Card.Self | Execute$ TrigDraw\n\

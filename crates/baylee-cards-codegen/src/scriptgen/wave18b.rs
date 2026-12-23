@@ -377,16 +377,19 @@ impl Tx<'_> {
             let open = trimmed.strip_suffix(')')?;
             return Some(format!("{open}, condition = Some({cond_inner}))"));
         }
+        if let Some(guarded) = super::lane_static::guarded_attack_multiplier(trimmed, cond_inner) {
+            return Some(guarded);
+        }
         if trimmed.starts_with("AbilityDef::Replacement(ReplacementRule::TriggerMultiplier") {
             if let Some(prefix) = trimmed.strip_suffix(", condition: None })") {
-                return Some(format!("{prefix}, condition: Some(&{cond_inner}) }})"));
+                return Some(format!("{prefix}, condition: Some({cond_inner}) }})"));
             }
-            if let Some(pos) = trimmed.rfind(", condition: Some(&") {
+            if let Some(pos) = trimmed.rfind(", condition: Some(") {
                 let prefix = &trimmed[..pos];
-                let existing = &trimmed[pos + ", condition: Some(&".len()..];
+                let existing = &trimmed[pos + ", condition: Some(".len()..];
                 let existing = existing.strip_suffix(") })")?;
                 return Some(format!(
-                    "{prefix}, condition: Some(&Condition::All(&[{cond_inner}, {existing}])) }})"
+                    "{prefix}, condition: Some(Condition::All(&[{cond_inner}, {existing}])) }})"
                 ));
             }
         }
@@ -1014,29 +1017,11 @@ impl Tx<'_> {
         let (na, mut np) = Params::parse(&n_body)?;
         np.drop_prose();
 
-        // 1. `The Death of Gwen Stacy` Chapter II: discard or lose 3 life.
-        if na == "LoseLife"
-            && np.take("Defined").as_deref() == Some("NonRememberedOwner")
-            && np.take("LifeAmount").as_deref() == Some("3")
-        {
-            let tail = np.take("SubAbility");
-            if !np.exhausted() {
-                return None;
-            }
-            if self.wave18b_consume_cleanup(tail.as_deref())?.is_some() {
-                return None;
-            }
-            *sub = None;
-            return Some(vec![format!(
-                "Effect::ForEachPlayer {{ \
-                     players: {players_rel}, \
-                     effects: &[Effect::PlayerMayPayCostOr {{ \
-                         player: PlayerRel::EventPlayer, \
-                         cost: &CostPart::Discard(&Filter::Any), \
-                         effect: &Effect::LoseLife {{ amount: Amount::Fixed(3), target: PlayerRel::EventPlayer }}, \
-                     }}] \
-                 }}"
-            )]);
+        // 1. "Each player may discard a card. Each player who doesn't loses N life."
+        // All of them decide before anyone discards (CR 101.4, 608.2e), and
+        // `Effect::ForEachPlayer` would show a later player the earlier cards.
+        if na == "LoseLife" && np.peek("Defined") == Some("NonRememberedOwner") {
+            return self.deny("each player's own choice to discard or lose life".into());
         }
 
         // 2. `Borderland Explorer`: who discards may search their library for a basic land -> hand.

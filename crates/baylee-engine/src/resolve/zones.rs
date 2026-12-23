@@ -228,7 +228,12 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                     && (super::subjects::event(state, res)
                         .is_some_and(|r| !super::subjects::is_current(state, r))
                         || state.object(target_id).is_none_or(|o| {
-                            o.zone != crate::zone::Zone::Battlefield
+                            // A spell is exiled from the stack as a permanent
+                            // is from the battlefield (CR 112.1, 406.2): "when
+                            // you cast [such a spell], exile it".
+                            !(o.zone == crate::zone::Zone::Battlefield
+                                || (o.zone == crate::zone::Zone::Stack
+                                    && o.kind == ObjectKind::Spell))
                                 || o.status.contains(crate::object::Status::PHASED_OUT)
                         }))
                 {
@@ -369,7 +374,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                             && owners
                                 .as_ref()
                                 .is_none_or(|owners| owners.contains(&o.owner))
-                            && eval::matches_with_context(filter, state, o, you, res.rule_context())
+                            && super::library_place::swept(state, res, filter, o)
                     })
                 })
                 .collect();
@@ -445,9 +450,9 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             let all: Vec<ObjectId> = state
                 .battlefield_seen()
                 .filter(|id| {
-                    state.object(*id).is_some_and(|o| {
-                        eval::matches_with_context(filter, state, o, you, res.rule_context())
-                    })
+                    state
+                        .object(*id)
+                        .is_some_and(|o| super::library_place::swept(state, res, filter, o))
                 })
                 .collect();
             for id in all {
@@ -686,10 +691,14 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             None
         }
         Effect::ShuffleTargetsIntoOwnersLibraries => {
-            shuffle_targets_into_libraries(state, res, None)
+            shuffle_targets_into_libraries(state, res, None, None)
+        }
+        Effect::ShuffleSourceAndTargetsIntoOwnersLibraries => {
+            let source = super::subjects::moving_source(state, res).map(|r| r.object);
+            shuffle_targets_into_libraries(state, res, source, None)
         }
         Effect::ShuffleTargetsIntoYourLibrary => {
-            shuffle_targets_into_libraries(state, res, Some(you))
+            shuffle_targets_into_libraries(state, res, None, Some(you))
         }
         Effect::ShuffleGraveyardIntoLibrary => {
             let graveyard: Vec<ObjectId> = state.zones.list(ZoneLocation::Graveyard(you)).clone();
@@ -735,11 +744,17 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             None
         }
         Effect::PhaseOutFilter(filter) => {
+            let targeted = crate::target_side::asks_the_targeted_player(filter);
             let objects: Vec<_> = state
                 .battlefield_seen()
                 .filter(|id| {
                     state.object(*id).is_some_and(|object| {
-                        eval::matches_with_context(filter, state, object, you, res.rule_context())
+                        if targeted {
+                            super::matches_in_resolution(filter, state, object, you, res, None)
+                        } else {
+                            let context = res.rule_context();
+                            eval::matches_with_context(filter, state, object, you, context)
+                        }
                     })
                 })
                 .collect();
@@ -1153,6 +1168,27 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             );
             None
         }
+        Effect::ExileSourceHaunting => {
+            let creature = state.source_identity(*res.targets.first()?)?;
+            let source = super::subjects::moving_source(state, res)?;
+            let owner = state
+                .object(source.object)
+                .filter(|o| o.is_card() && o.zone == crate::zone::Zone::Graveyard)?
+                .owner;
+            let _ = state.move_object(
+                source.object,
+                ZoneLocation::Exile(owner),
+                ZonePosition::Top,
+                Cause::Effect,
+            );
+            if let Some(card) = state
+                .object_mut(source.object)
+                .filter(|o| o.zone == crate::zone::Zone::Exile)
+            {
+                card.riders.push(crate::object::Rider::Haunting(creature));
+            }
+            None
+        }
         Effect::ExileSourceWithCounters { kind, n } => {
             let source = super::subjects::moving_source(state, res)?;
             let owner = state.object(source.object).map_or(you, |o| o.owner);
@@ -1390,7 +1426,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             None
         }
         Effect::ReturnExiledGroupToOwners { tapped } => {
-            super::delayed_returns::return_exiled(state, res, tapped);
+            super::delayed_returns::return_exiled(state, res, |_| tapped);
             None
         }
         Effect::ExileLibraryAndShuffleHand { player } => {
@@ -1782,6 +1818,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                 state.rng.shuffle(&mut matching);
                 discards.extend(matching.into_iter().take(count).map(|card| (card, player)));
             }
+            state.note_random_discards(&discards);
             super::discard_or_ask(state, res, &discards)
         }
         Effect::DiscardHand { who } => {
@@ -1876,6 +1913,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                 state.rng.shuffle(&mut hand);
                 discards.extend(hand.into_iter().take(count).map(|card| (card, player)));
             }
+            state.note_random_discards(&discards);
             super::discard_or_ask(state, res, &discards)
         }
         Effect::AllGraveyardCreaturesToBattlefield => {
@@ -2098,9 +2136,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             None
         }
         Effect::CounterTargetSpellOrAbility => {
-            if let Some(&target_id) = res.targets.first()
-                && state.spell_can_be_countered(target_id)
-            {
+            for target_id in counterable_targets(state, res) {
                 let kind = state.object(target_id).map(|o| o.kind);
                 if kind == Some(ObjectKind::AbilityOnStack) {
                     counter_ability(state, res, target_id);
@@ -2145,9 +2181,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             None
         }
         Effect::CounterTargetSpell => {
-            if let Some(&target_id) = res.targets.first()
-                && state.spell_can_be_countered(target_id)
-            {
+            for target_id in counterable_targets(state, res) {
                 state
                     .journal
                     .record(GameEvent::SpellCountered { object: target_id });
@@ -2167,6 +2201,16 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
         }
         _ => unreachable!("not a zone effect"),
     }
+}
+
+/// The targets of "counter target spell" and of "counter up to two target
+/// spells" that can be countered, all told before the first one leaves.
+fn counterable_targets(state: &GameState, res: &Resolution) -> smallvec::SmallVec<[ObjectId; 2]> {
+    res.targets
+        .iter()
+        .copied()
+        .filter(|&id| state.spell_can_be_countered(id))
+        .collect()
 }
 
 /// Shared countering door; the caller resolves targeting or event identity first.
@@ -2316,11 +2360,12 @@ pub(super) fn put_targets_in_library_advance(
 fn shuffle_targets_into_libraries(
     state: &mut GameState,
     res: &mut Resolution,
+    source: Option<ObjectId>,
     always_shuffle: Option<PlayerId>,
 ) -> Option<Pending> {
-    let moves: Vec<_> = res
-        .targets
+    let moves: Vec<_> = source
         .iter()
+        .chain(res.targets.iter().filter(|&card| Some(*card) != source))
         .filter_map(|&card| {
             state
                 .object(card)

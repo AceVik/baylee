@@ -82,7 +82,7 @@ fn mixed_game(seed: u64) -> Engine<super::testkit::RegistryLookup> {
         seed,
         house_rules: HouseRules {
             starting_player: Some(0),
-            ..HouseRules::default()
+            ..crate::engine::testkit::house_rules()
         },
         modifiers: vec![],
         prints: vec![PrintInfo {

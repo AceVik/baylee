@@ -15,7 +15,7 @@ card!(
     scryfall_id = "781bfbae-acd9-4583-88d2-d31978eef565",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Blue]),
     keywords = KeywordSet::FLASH,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ashiok's Forerunner",
         mana_cost = mana!("{3}{U}{B}"),
@@ -27,11 +27,9 @@ card!(
     abilities = &[triggered!(
         Trigger::ETB,
         &[Effect::MayDo {
-            effects: &[Effect::MayDo {
-                effects: &[Effect::SearchLibraryOrGraveyard {
-                    filter: &SEARCH1,
-                    find: &Find::HAND
-                }]
+            effects: &[Effect::SearchLibraryOrGraveyard {
+                filter: &SEARCH1,
+                find: &Find::HAND
             }]
         }]
     ),],

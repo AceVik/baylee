@@ -30,10 +30,12 @@ card!(
         ),
         triggered!(
             Trigger::DealsCombatDamageToPlayer(&Filter::AttachedToBySource),
-            &[Effect::SearchLibrary {
-                filter: &SEARCH1,
-                finds: &[Find::BATTLEFIELD_TAPPED],
-                optional: true
+            &[Effect::MayDo {
+                effects: &[Effect::SearchLibrary {
+                    filter: &SEARCH1,
+                    finds: &[Find::BATTLEFIELD_TAPPED],
+                    optional: false
+                }]
             }]
         ),
     ],

@@ -63,7 +63,7 @@ fn scry_first(
             .copied()
             .collect();
         if looked.is_empty() {
-            state.record_player_scried(player, u8::try_from(count).unwrap_or(u8::MAX));
+            state.record_scry_of_nothing(player, u8::try_from(count).unwrap_or(u8::MAX));
             continue;
         }
         res.awaiting = Some(AwaitingOp::ExploreScry {

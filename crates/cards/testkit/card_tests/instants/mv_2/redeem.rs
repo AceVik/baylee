@@ -85,3 +85,35 @@ fn redeem_can_protect_two_creatures_but_expires_and_does_not_protect_others() {
     lk::cast_at(&mut e, p0, lightning_bolt(), &[mine], &[]);
     assert!(in_graveyard(&e, p0, gray_ogre()).is_some());
 }
+
+/// Both targets are protected, and the one named second as well as the first;
+/// below rules revision 6 it was the first one alone
+/// (`COMPAT(rules_revision 6)`).
+#[test]
+fn redeem_protects_the_second_target_as_well() {
+    use baylee_card_testkit::card_tests::legends_kit as lk;
+    let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
+    for (revision, second_lives) in [(baylee_core::preset::RULES_REVISION, true), (5, false)] {
+        let mut e = lk::game_at(
+            revision,
+            SEED,
+            &[gray_ogre()],
+            &[wild_elephant()],
+            &[redeem(), lightning_bolt()],
+            &[],
+        );
+        let mine = lk::obj(&e, p0, gray_ogre());
+        let theirs = lk::obj(&e, p1, wild_elephant());
+        lk::float(&mut e, p0, &[(ManaColor::White, 2), (ManaColor::Red, 1)]);
+        cast_with_floating(&mut e, p0, redeem());
+        lk::aim(&mut e, &[mine, theirs], &[]);
+        lk::settle(&mut e);
+        lk::cast_at(&mut e, p0, lightning_bolt(), &[theirs], &[]);
+        lk::settle(&mut e);
+        assert_eq!(
+            on_battlefield(&e, p1, wild_elephant()).is_some(),
+            second_lives,
+            "revision {revision}"
+        );
+    }
+}

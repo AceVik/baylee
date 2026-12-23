@@ -944,10 +944,13 @@ pub fn answer(state: &mut GameState, action: &PlayerAction) {
         }
         _ => unreachable!("entry answer shape was validated"),
     }
-    if let Some(index) = state.entries.aura_host_index.take() {
-        state.entries.ready.insert(index, entry);
-    } else {
-        state.entries.pending.push_front(entry);
+    match state.entries.aura_host_index.take() {
+        // A place past the end is one an old game kept for an Aura whose
+        // player left (`Entries::forget_aura_place`); it is not this entry's.
+        Some(index) if index <= state.entries.ready.len() => {
+            state.entries.ready.insert(index, entry);
+        }
+        _ => state.entries.pending.push_front(entry),
     }
 }
 
@@ -1146,6 +1149,7 @@ fn finish_ready(state: &mut GameState) -> Option<Pending> {
     state.entries.order_prepared = false;
     state.entries.putter = None;
     state.entries.chosen_entry = None;
+    state.entries.forget_aura_place(state.rules_revision);
     None
 }
 

@@ -601,7 +601,9 @@ fn named_custom_counters_remain_distinguishable_in_the_counter_chooser() {
             .iter()
             .map(|(name, kind)| {
                 let label = counter_label(*kind, lang);
-                assert!(label.contains(name));
+                // An age counter has a word of its own in every language.
+                let worded = *kind == baylee_cards_dsl::counters::AGE;
+                assert!(worded || label.contains(name));
                 label
             })
             .collect();

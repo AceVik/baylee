@@ -755,3 +755,50 @@ fn an_untap_limit_is_answered_with_as_many_as_it_allows() {
     };
     assert_eq!(objects.len(), 3, "everything the limit lets untap");
 }
+
+/// Whether a new creature's {T} may be paid is the engine's to say ("as though
+/// it had haste"): the view's mark is about attacking. An animated Jayemdae
+/// Tome that came this turn is worth a Forest exactly when it is offered.
+#[test]
+fn a_new_creature_is_paid_for_when_the_engine_offers_its_ability() {
+    let mut tome = carded(
+        permanent(obj(1), PlayerId::new(0), 4),
+        "Jayemdae Tome",
+        TypeSet::ARTIFACT.union(TypeSet::CREATURE),
+    );
+    tome.summoning_sick = true;
+    let mut forest = carded(
+        permanent(obj(2), PlayerId::new(0), 0),
+        "Forest",
+        TypeSet::LAND,
+    );
+    forest.supertypes = SupertypeSet::BASIC;
+    forest
+        .subtypes
+        .insert(baylee_core::generated::subtypes::land::FOREST);
+    let mut v = view(0, &[20, 20], vec![tome, forest]);
+    v.active = PlayerId::new(0);
+    // Before combat the house keeps every creature untapped.
+    v.phase = baylee_view::Phase::SecondMain;
+    v.step = baylee_view::Step::Main;
+    let act = |offered: bool| {
+        let pending = Pending::Priority {
+            player: PlayerId::new(0),
+            legal: Box::new(baylee_engine::choice::LegalActions {
+                can_pass: true,
+                mana_abilities: vec![obj(2)],
+                unpaid_abilities: offered
+                    .then(|| (obj(1), 0, baylee_core::mana::ManaCost::parse("{1}")))
+                    .into_iter()
+                    .collect(),
+                ..baylee_engine::choice::LegalActions::default()
+            }),
+        };
+        HeuristicAgent::new(AIProfile::EXPERT).act(&v, &pending)
+    };
+    assert_eq!(
+        act(true),
+        PlayerAction::ActivateManaAbility { source: obj(2) }
+    );
+    assert_eq!(act(false), PlayerAction::PassPriority);
+}

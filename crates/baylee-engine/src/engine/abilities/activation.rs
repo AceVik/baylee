@@ -67,12 +67,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     .riders
                     .push(crate::object::Rider::AbilitySourceVersion(version));
             }
-            object.target_req = match granted.definition {
+            object.set_target_req(match granted.definition {
                 AbilityDef::Activated { targets, .. }
                 | AbilityDef::ActivatedConditional { targets, .. }
                 | AbilityDef::Loyalty { targets, .. } => targets,
                 _ => None,
-            };
+            });
         }
         self.synthetic_fx.insert(id, granted.effects);
         self.state
@@ -367,11 +367,19 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
 
         // Read before the cost moves the card (CR 702.29c needs to know,
         // after the discard, that it paid a cycling ability's cost).
-        let cycling = self.state.object(source).is_some_and(|o| {
-            o.abilities(&self.lookup)
-                .get(ability_index as usize)
-                .is_some_and(AbilityDef::is_cycling)
-        });
+        // COMPAT(rules_revision 6): below it only a cycling ability the card
+        // itself has was one, and "whenever you cycle a card" missed a card
+        // that was given cycling.
+        let cycling = if self.state.rules_revision >= 6 {
+            self.activation_definition(source, ability_index)
+                .is_some_and(|ability| ability.is_cycling())
+        } else {
+            self.state.object(source).is_some_and(|o| {
+                o.abilities(&self.lookup)
+                    .get(ability_index as usize)
+                    .is_some_and(AbilityDef::is_cycling)
+            })
+        };
         // Read before any cost is paid, because a cost may move the source
         // and a moved copy is no longer one — see `Engine::activating_abilities`.
         self.activating_abilities = self.state.object(source).map(|o| {
@@ -428,6 +436,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 .state
                 .object(source)
                 .is_some_and(|o| o.zone == Zone::Graveyard && o.zone_owner == Some(player)),
+            ActivationZone::Exile => self.works_from_exile(player, source),
+            ActivationZone::GraveyardOrExile => {
+                self.works_from_exile(player, source)
+                    || self
+                        .state
+                        .object(source)
+                        .is_some_and(|o| o.zone == Zone::Graveyard && o.zone_owner == Some(player))
+            }
         };
         if !in_right_zone {
             return Err(EngineError::IllegalAction(
@@ -441,7 +457,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if self.announce_activation_x(player, source, ability_index, &resource_price)? {
             return Ok(());
         }
-        let variable_mana = printed_cost.mana.has_variable();
+        // Another cost paid instead has no X, which is then 0 (CR 107.3b).
+        let variable_mana = resource_price.mana.has_variable();
         let targets_resolved = (first.is_none() || self.activation_targets_answered)
             && (second.is_none() || self.activation_second_targets.is_some())
             && (third.is_none() || self.activation_target_choice.third_targets.is_some());
@@ -681,6 +698,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // the same order by CR 602.2b).
         let wall_only = eval::target_domain::walls3(first, second, third);
         let base_context = self.ability_rule_context(source, ability_index);
+        // How many, where that is a count. Every question below is asked
+        // before the cost, which may remove what is counted; the passes after
+        // it find the questions answered and read no bound.
+        let [first, second, third] = [first, second, third].map(|req| {
+            req.map(|req| self.settle_activation_count(player, source, ability_index, req))
+        });
         if !self.activation_targets_answered
             && let Some(req) = first
         {
@@ -711,7 +734,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 self.activation_x,
                 wall_only,
             );
-            if req.constraint() == Some(baylee_cards_dsl::TargetConstraint::OnePerPlayer) {
+            if eval::asks_player_by_player(&self.state, &req) {
                 if !eval::one_per_player_satisfied(
                     &self.state,
                     &req.spec,
@@ -843,6 +866,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     baylee_core::ids::SeatSet::new(),
                     &later_pools,
                 );
+                let total =
+                    self.limit_total(req, self.activation_x.unwrap_or(0), None, max, &mut options);
                 if options.len() + player_options.len() < min as usize {
                     // The number was answered before this question was asked, so
                     // an activation that dies here has one to throw away.
@@ -877,6 +902,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         reason: TargetPrompt::Targets,
                     };
                     self.awaiting_answer = true;
+                    self.begin_total(total);
                     return Ok(());
                 }
             }
@@ -900,7 +926,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 self.activation_x,
                 wall_only,
             );
-            if req.constraint() == Some(baylee_cards_dsl::TargetConstraint::OnePerPlayer) {
+            if eval::asks_player_by_player(&self.state, &req) {
                 if !eval::one_per_player_satisfied(
                     &self.state,
                     &req.spec,
@@ -1016,6 +1042,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     prior_players,
                     &later_pools,
                 );
+                let total =
+                    self.limit_total(req, self.activation_x.unwrap_or(0), None, max, &mut options);
                 if options.len() + player_options.len() < min as usize {
                     self.activation_x = None;
                     return Err(EngineError::IllegalAction("no legal targets"));
@@ -1047,6 +1075,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         reason: TargetPrompt::Targets,
                     };
                     self.awaiting_answer = true;
+                    self.begin_total(total);
                     return Ok(());
                 }
             }
@@ -1069,7 +1098,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 self.activation_x,
                 wall_only,
             );
-            if req.constraint() == Some(baylee_cards_dsl::TargetConstraint::OnePerPlayer) {
+            if eval::asks_player_by_player(&self.state, &req) {
                 if !eval::one_per_player_satisfied(
                     &self.state,
                     &req.spec,
@@ -1184,6 +1213,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     prior_players,
                     &[],
                 );
+                let total =
+                    self.limit_total(req, self.activation_x.unwrap_or(0), None, max, &mut options);
                 if options.len() + player_options.len() < min as usize {
                     self.activation_x = None;
                     return Err(EngineError::IllegalAction("no legal targets"));
@@ -1215,6 +1246,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         reason: TargetPrompt::Targets,
                     };
                     self.awaiting_answer = true;
+                    self.begin_total(total);
                     return Ok(());
                 }
             }
@@ -1340,16 +1372,16 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 Some(CostPart::CraftMaterials { min, max, .. }) => {
                     *max == 0
                         || (*min == 0
-                            && cost_wizard::menu(
-                                &self.state,
-                                player,
-                                source,
-                                priced_cost,
-                                cost_wizard::asking_parts(priced_cost)
-                                    .nth(self.activation_cost_choices.len())
-                                    .expect("checked"),
-                            )
-                            .is_empty())
+                            && self
+                                .cost_menu(
+                                    player,
+                                    source,
+                                    priced_cost,
+                                    cost_wizard::asking_parts(priced_cost)
+                                        .nth(self.activation_cost_choices.len())
+                                        .expect("checked"),
+                                )
+                                .is_empty())
                 }
                 Some(CostPart::CollectEvidence(0)) => true,
                 Some(part @ (CostPart::Waterbend(_) | CostPart::WaterbendX)) => {
@@ -1360,7 +1392,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     };
                     wb_amount == 0
                         || cost.mana.generic_total() == 0
-                        || cost_wizard::menu(&self.state, player, source, priced_cost, part)
+                        || self
+                            .cost_menu(player, source, priced_cost, part)
                             .iter()
                             .all(|id| {
                                 self.activation_cost_choices
@@ -1378,7 +1411,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             let part = cost_wizard::asking_parts(priced_cost)
                 .nth(asked)
                 .expect("fewer answers in hand than the cost has asking parts");
-            let mut options = cost_wizard::menu(&self.state, player, source, priced_cost, part);
+            let mut options = self.cost_menu(player, source, priced_cost, part);
             // Nothing is paid until every question has an answer (CR 601.2h
             // pays the whole cost at once), so the board the second question
             // is asked of still holds the object the first one named. Taking
@@ -1404,7 +1437,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             if options.is_empty()
                 && !matches!(
                     part,
-                    CostPart::Crew(0) | CostPart::Saddle(0) | CostPart::CollectEvidence(0)
+                    CostPart::Crew(0)
+                        | CostPart::Saddle(0)
+                        | CostPart::Teamwork(0)
+                        | CostPart::CollectEvidence(0)
                 )
             {
                 self.activation_cost_choices.clear();
@@ -1435,7 +1471,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             // creature's power beside it, so an answer short of it is
             // refused for a reason the question gives, and the offer above
             // (`can_afford`) asked the same sum of the same menu.
-            let (max, total) = if let CostPart::Crew(power) | CostPart::Saddle(power) = part {
+            let (max, total) = if let CostPart::Crew(power)
+            | CostPart::Saddle(power)
+            | CostPart::Teamwork(power) = part
+            {
                 let payment = cost_wizard::PowerPayment::new(&self.state, source, part);
                 let weights = options.iter().map(|id| payment.weight(*id)).collect();
                 (
@@ -1541,6 +1580,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         part,
                         CostPart::Crew(0)
                             | CostPart::Saddle(0)
+                            | CostPart::Teamwork(0)
                             | CostPart::CollectEvidence(0)
                             | CostPart::Waterbend(_)
                             | CostPart::WaterbendX
@@ -1914,6 +1954,42 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             .activated_abilities_this_turn
             .items
             .push(rec);
+    }
+
+    /// Remembers that `player` activated an ability of its keyword, for a game
+    /// with a card that asks for the first of them in a turn. Read off the list
+    /// captured before the cost was paid, since paying it may have moved the
+    /// source.
+    pub(super) fn note_keyword_activation(
+        &mut self,
+        player: PlayerId,
+        source: ObjectId,
+        ability_index: u32,
+        granted: Option<&crate::effects::GrantedAbility>,
+    ) {
+        use baylee_cards_dsl::ActivatedAbilityKind as Kind;
+        if !self.state.per_turn.keyword_activations.tracked {
+            return;
+        }
+        let ability = match granted {
+            Some(granted) => Some(granted.definition),
+            None => self
+                .activating_abilities
+                .as_ref()
+                .filter(|(id, _)| *id == source)
+                .and_then(|(_, list)| list.abilities.get(ability_index as usize).copied()),
+        };
+        let kinds = [Kind::Equip, Kind::Crew, Kind::Cycling, Kind::PowerUp];
+        let Some(kind) = ability.and_then(|a| kinds.into_iter().find(|kind| kind.names(&a))) else {
+            return;
+        };
+        if !self.state.per_turn.keyword_activated(player, kind) {
+            self.state
+                .per_turn
+                .keyword_activations
+                .items
+                .push(crate::state::per_turn::KeywordActivated { player, kind });
+        }
     }
 
     pub(super) fn record_activation(

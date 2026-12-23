@@ -174,7 +174,7 @@ fn wave29b_amounts_counts_and_chains() {
         lock_and_load.abilities[0]
     );
 
-    // 6. Vronos, Masked Inquisitor [+1]: `TargetOnly` (0..=2) -> `DelayedTrigger` (`EachTarget`).
+    // 6. Vronos, Masked Inquisitor [+1]: `TargetOnly` (0..=2) -> one `DelayedTrigger` about all of them.
     let vronos = read(
         "Name:Vronos\nManaCost:3 U U\nTypes:Legendary Planeswalker\nLoyalty:5\n\
          A:AB$ TargetOnly | Cost$ AddCounter<1/LOYALTY> | ValidTgts$ Planeswalker.YouCtrl+Other | TargetMin$ 0 | TargetMax$ 2 | SubAbility$ DelayedTrig | Planeswalker$ True\n\
@@ -182,7 +182,10 @@ fn wave29b_amounts_counts_and_chains() {
          SVar:TrigPhase:DB$ Phases | Defined$ DelayTriggerRememberedLKI",
     );
     assert!(
-        vronos.abilities[0].contains("TriggerRemember::EachTarget"),
+        vronos.abilities[0].contains(
+            "remember: TriggerRemember::TargetsTogether, \
+             effects: &[Effect::WithRememberedObjects(&[Effect::PhaseOut {"
+        ),
         "{}",
         vronos.abilities[0]
     );

@@ -953,6 +953,8 @@ impl Tx<'_> {
             multi_player: false,
             captured_zone: None,
             dest_hand_you: false,
+            in_delayed: self.in_delayed,
+            target_before_it_moves: false,
             destroyed: false,
         });
         let choice_effs =

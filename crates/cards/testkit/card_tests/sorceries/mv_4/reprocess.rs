@@ -1,86 +1,77 @@
+//! `cards/sorceries/mv_4/reprocess.rs`, played.
+
 #[allow(clippy::wildcard_imports)]
 use super::*;
+use baylee_card_testkit::card_tests::legends_kit as lk;
+use baylee_core::generated::index;
+use baylee_core::preset::RULES_REVISION;
 
 fn reprocess() -> CardIndex {
     card_index("27177cb0-1670-488e-82be-4610da5a7de3")
 }
 
-#[test]
-fn reprocess_sacrifices_permanent_and_draws_card() {
-    let p0 = PlayerId::new(0);
-    let mut engine = Duel::new(SEED, swamp())
-        .hand(0, &[reprocess()])
-        .battlefield(0, &[gray_ogre(), swamp(), swamp(), swamp(), swamp()])
-        .start();
-    keep_mulligans(&mut engine);
-    reach_main_phase(&mut engine, p0);
-
-    let hand_before = engine
-        .state()
-        .zones
-        .list(baylee_engine::zone::ZoneLocation::Hand(p0))
-        .len();
-    let bear_id = on_battlefield(&engine, p0, gray_ogre()).expect("ogre on bf");
-    cast_from_hand(&mut engine, p0, reprocess());
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseCards { .. }) || stack_is_empty(e)
-    });
-    if matches!(engine.pending(), Pending::ChooseCards { .. }) {
-        engine
-            .apply(
-                p0,
-                PlayerAction::ChooseObjects {
-                    objects: vec![bear_id],
-                },
-            )
-            .unwrap();
-    }
-    pass_until(&mut engine, stack_is_empty);
-
-    assert_eq!(
-        engine
-            .state()
-            .zones
-            .list(baylee_engine::zone::ZoneLocation::Hand(p0))
-            .len(),
-        hand_before
-    );
-}
-
-#[test]
-fn reprocess_partial_may_decline_and_cannot_sacrifice_opponents_or_enchantments() {
-    use baylee_card_testkit::card_tests::legends_kit as lk;
-    use baylee_core::generated::index;
-    let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
-    let mut e = lk::game(
+/// Reprocess at its sacrifice question. Player 0 has a Gray Ogre, a Sol Ring,
+/// a Forest and a Crusade, player 1 a Hill Giant. Returns the first three.
+fn cast(revision: u16) -> (Engine<RegistryLookup>, Vec<ObjectId>) {
+    let mine = [gray_ogre(), sol_ring(), forest()];
+    let mut board = mine.to_vec();
+    board.push(index::CRUSADE);
+    let mut e = lk::game_at(
+        revision,
         SEED,
-        &[gray_ogre(), index::CRUSADE],
-        &[wild_elephant()],
+        &board,
+        &[index::HILL_GIANT],
         &[reprocess()],
         &[],
     );
-    let mine = lk::obj(&e, p0, gray_ogre());
-    let theirs = lk::obj(&e, p1, wild_elephant());
-    let enchantment = lk::obj(&e, p0, index::CRUSADE);
-    lk::float(&mut e, p0, &[(ManaColor::Black, 4)]);
-    cast_with_floating(&mut e, p0, reprocess());
+    let able = mine.iter().map(|c| lk::obj(&e, lk::P0, *c)).collect();
+    lk::float(&mut e, lk::P0, &[(ManaColor::Black, 4)]);
+    cast_with_floating(&mut e, lk::P0, reprocess());
     pass_until(&mut e, |e| {
         matches!(e.pending(), Pending::ChooseCards { .. })
     });
-    let Pending::ChooseCards { options, .. } = e.pending() else {
-        unreachable!()
-    };
-    assert!(
-        options.contains(&mine) && !options.contains(&theirs) && !options.contains(&enchantment)
-    );
-    e.apply(p0, PlayerAction::ChooseObjects { objects: vec![] })
+    (e, able)
+}
+
+/// "Sacrifice any number of artifacts, creatures, and/or lands. Draw a card
+/// for each permanent sacrificed this way." All three kinds, one or none; not
+/// the enchantment and not the opponent's creature. Below revision 6 one was
+/// the most.
+#[test]
+fn reprocess_draws_a_card_for_each_permanent_sacrificed() {
+    for n in [3_usize, 1, 0] {
+        let (mut e, able) = cast(RULES_REVISION);
+        let Pending::ChooseCards {
+            options, min, max, ..
+        } = e.pending().clone()
+        else {
+            unreachable!()
+        };
+        assert_eq!((min, max), (0, 3), "any number");
+        assert!(options.len() == 3 && able.iter().all(|c| options.contains(c)));
+        let library = library_size(&e, lk::P0);
+        e.apply(
+            lk::P0,
+            PlayerAction::ChooseObjects {
+                objects: able[..n].to_vec(),
+            },
+        )
         .unwrap();
-    lk::settle(&mut e);
-    assert!(
-        e.state()
-            .zones
-            .list(baylee_engine::zone::ZoneLocation::Hand(p0))
-            .is_empty()
-    );
-    assert!(on_battlefield(&e, p0, gray_ogre()).is_some());
+        lk::settle(&mut e);
+        assert!(
+            able[..n]
+                .iter()
+                .all(|c| lk::zone_of(&e, *c) == Zone::Graveyard)
+        );
+        assert!(
+            able[n..]
+                .iter()
+                .all(|c| lk::zone_of(&e, *c) == Zone::Battlefield)
+        );
+        assert_eq!(library_size(&e, lk::P0), library - n);
+        assert_eq!(lk::cards_in_hand(&e, lk::P0), n);
+    }
+
+    let (e, _) = cast(5);
+    assert!(matches!(e.pending(), Pending::ChooseCards { max: 1, .. }));
 }

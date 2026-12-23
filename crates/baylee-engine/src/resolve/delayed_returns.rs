@@ -103,7 +103,13 @@ pub(super) fn sacrifice(state: &mut GameState, res: &mut Resolution) {
     let _ = super::sacrifice_in_resolution(state, res, &theirs, Some(res.controller));
 }
 
-pub(super) fn return_exiled(state: &mut GameState, res: &Resolution, tapped: bool) {
+/// Returns the delayed ability's exiled cards, each tapped if `tapped` says
+/// so of the card.
+pub(super) fn return_exiled(
+    state: &mut GameState,
+    res: &Resolution,
+    tapped: impl Fn(&crate::object::GameObject) -> bool,
+) {
     for reference in about(state, res) {
         let Some(object) = state
             .object(reference.object)
@@ -112,6 +118,7 @@ pub(super) fn return_exiled(state: &mut GameState, res: &Resolution, tapped: boo
             continue;
         };
         let owner = object.owner;
+        let tapped = tapped(object);
         if state.has_left(owner) {
             continue;
         }

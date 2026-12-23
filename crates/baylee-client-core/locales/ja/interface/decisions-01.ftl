@@ -29,6 +29,10 @@ NounTappedForCounters =
     { $count ->
        *[other] カウンターを置くタップ状態のパーマネント
     }
+NounForTimeCounter =
+    { $count ->
+       *[other] 時間カウンターをもう1個置くパーマネントやカード
+    }
 ChooseCounterKind = カウンターの種類を選ぶ
 LogCountersStun =
     { $count ->

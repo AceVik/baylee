@@ -14,6 +14,7 @@ mod cateran_summons;
 mod chain_lightning;
 mod chatter_of_the_squirrel;
 mod chorus_of_woe;
+mod clash_of_the_eikons;
 mod cloak_of_feathers;
 mod deadly_allure;
 mod detonate;

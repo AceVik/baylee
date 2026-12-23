@@ -98,7 +98,9 @@ fn wave29_source_kinds_and_player_and_other_permanent_targets() {
          SVar:TrigDraw:DB$ Draw | NumCards$ 1",
     );
     assert!(
-        aura_only.abilities[0].contains("TargetSourceKind::SpellMatching(&Filter::AURA)"),
+        aura_only.abilities[0].contains(
+            "TargetSourceKind::SpellMatching(&Filter::HasSubtype(subtypes::enchantment::AURA))"
+        ),
         "{:?}",
         aura_only.abilities
     );

@@ -709,7 +709,7 @@ fn adjust_spell_cost_by_cast_refuses_unsound_and_non_paper_shapes() {
         // Alchemy / digital-only effect alongside Wave 25c triggers must remain refused.
         "Name:AlchemySecondMain\nTypes:Enchantment\n\
          T:Mode$ Phase | Phase$ Main2 | ValidPlayer$ You | TriggerZones$ Battlefield | Execute$ M\n\
-         SVar:M:DB$ MakeCard | Conjure$ True | Name$ Mox Ruby | Zone$ Hand",
+         SVar:M:DB$ Seek | Type$ Creature",
     ] {
         assert!(refused_w25c(bad), "must refuse: {bad}");
     }

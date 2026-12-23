@@ -258,7 +258,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         )
     }
 
-    #[allow(clippy::too_many_lines)] // one check for each part of an activation's price
+    #[allow(clippy::too_many_lines)]
     pub(super) fn can_plan_activation_with_x(
         &self,
         player: PlayerId,

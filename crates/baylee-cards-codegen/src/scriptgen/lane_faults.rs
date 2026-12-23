@@ -719,6 +719,9 @@ impl Tx<'_> {
             "untapYType" => return Some(self.lane_faults_untapped(token, inner)),
             _ => return None,
         };
+        if self.zones_burial(token).is_some() {
+            return Some(self.deny(format!("cost `{token}` as a choice of its own")));
+        }
         Some(self.lane_faults_moved_cards(token, from, inner))
     }
 
@@ -882,11 +885,11 @@ impl Tx<'_> {
             .enumerate()
             .find_map(|(at, token)| Some((at, several(token)?)))
         else {
-            return self.cost_pieces(rest);
+            return self.lane_flashback_pieces(rest);
         };
         let mut others = tokens;
         others.remove(at);
-        let (mana, mut parts) = self.cost_pieces(&others.join(" "))?;
+        let (mana, mut parts) = self.lane_flashback_pieces(&others.join(" "))?;
         let beheld = self.parse_behold_cost_token(&one)?;
         parts.extend(vec![beheld; count]);
         Some((mana, parts))
@@ -1193,26 +1196,6 @@ pub(super) fn granted_rule(bit: &str, duration: &str) -> String {
     } else {
         format!("Modifier::GrantStatic {{ filter: &Filter::This, modifier: &{rule} }}")
     }
-}
-
-/// One part of a line, taken apart where the bar before the next parameter
-/// has no blank in front of it (`… you control>| NumCards$ 2`): read as one,
-/// the second parameter would be lost in the first one's text.
-pub(super) fn closed_up(part: &str) -> impl Iterator<Item = &str> {
-    let mut rest = Some(part);
-    std::iter::from_fn(move || {
-        let part = rest.take()?;
-        let next = part.match_indices("| ").map(|(at, _)| at).find(|at| {
-            part[at + 2..].split_once("$ ").is_some_and(|(key, _)| {
-                !key.is_empty() && key.bytes().all(|byte| byte.is_ascii_alphabetic())
-            })
-        });
-        let Some(at) = next else {
-            return Some(part);
-        };
-        rest = Some(&part[at + 2..]);
-        Some(&part[..at])
-    })
 }
 
 /// A cost is paid in the order it is written, so what taps the source or

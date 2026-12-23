@@ -516,7 +516,9 @@ pub enum Pending {
     ChoosePile {
         /// Choosing player.
         player: PlayerId,
-        /// The piles, in the order the separation gave them.
+        /// The piles, in the order the separation gave them. A pile that
+        /// lies face down holds [`ObjectId::face_down_in_pile`] handles,
+        /// which say how many cards it has and not which.
         piles: Vec<Vec<ObjectId>>,
         /// `None`: the chosen pile goes into the hand (Fact or Fiction).
         /// `Some(attacker)`: a label for that attacking creature, which the

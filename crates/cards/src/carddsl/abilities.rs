@@ -174,7 +174,8 @@ pub fn encode_ability_def(ab: &AbilityDef) -> [f32; ABILITY_DSL_WIDTH] {
             if *delta >= 0 {
                 out[19] = unit(f32::from(*delta) + 1.0, 5.0);
             } else {
-                out[20] = unit(f32::from(-*delta), 10.0);
+                // Not `-*delta`: "−X" is the least number there is.
+                out[20] = unit(f32::from(*delta).abs(), 10.0);
             }
             targ = targets.as_ref();
             walk_effects(effects, &mut ch);
@@ -313,7 +314,8 @@ fn encode_cost_into(cost: &Cost, dst: &mut [f32]) {
             | CostPart::TapX(_)
             | CostPart::TapN { .. }
             | CostPart::Crew(_)
-            | CostPart::Saddle(_) => dst[0] = 1.0,
+            | CostPart::Saddle(_)
+            | CostPart::Teamwork(_) => dst[0] = 1.0,
             CostPart::UntapSelf | CostPart::UntapOther(_) => dst[1] = 1.0,
             CostPart::SacrificeSelf | CostPart::SacrificeGrantor | CostPart::ReturnSelfToHand => {
                 dst[2] = 1.0;
@@ -391,6 +393,11 @@ fn encode_cost_into(cost: &Cost, dst: &mut [f32]) {
 fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
     // dst has length 10: [etb, dies, ltb, attacks, blocks, combat_damage, spell_cast, step_upkeep_end, landfall_or_life, counter_or_sac]
     match trigger {
+        Trigger::AnyOf(_) | Trigger::OnlyOnce(_) => {
+            for event in trigger.events() {
+                encode_trigger_into(event, dst);
+            }
+        }
         Trigger::EntersBattlefield(_)
         | Trigger::EntersBattlefieldFromGraveyardOrCast(_)
         | Trigger::EnteredThisFrom(_)
@@ -406,12 +413,15 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::PhasesOutOrLeavesBattlefield(_)
         | Trigger::ExiledFromBattlefield(_)
         | Trigger::DiesOrExiled(_)
+        | Trigger::LeavesBattlefieldTo { .. }
         | Trigger::LinkedCreatureLeaves => dst[2] = 1.0,
         Trigger::Attacks(_)
         | Trigger::OneOrMoreAttack(_)
         | Trigger::AttackersDeclaredAtTarget { .. }
         | Trigger::AttackWithAtLeast(_)
         | Trigger::AttackWithAtLeastMatching { .. }
+        | Trigger::AttackWithExactly(_)
+        | Trigger::FirstAttackWithTotalPower(_)
         | Trigger::AttacksAndIsntBlocked(_)
         | Trigger::AttacksAlone(_)
         | Trigger::Exerted(_)
@@ -429,20 +439,25 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::DealsCombatDamageToPlayer(_)
         | Trigger::DealsCombatDamageToYou(_)
         | Trigger::OneOrMoreDealCombatDamageToPlayer(_)
+        | Trigger::GroupDealsCombatDamageToPlayer(_)
         | Trigger::DealsCombatDamageToOpponent(_)
         | Trigger::DealsCombatDamageToPlayerOrPlaneswalker(_)
         | Trigger::DealsCombatDamageToPlayerOrBattle(_)
         | Trigger::DealsCombatDamageToCreature(_) => dst[5] = 1.0,
         Trigger::DealsDamage(_)
+        | Trigger::DealsDamageOfExactly { .. }
         | Trigger::DealsDamageToOpponent(_)
         | Trigger::DealsDamageToPlayer { .. }
         | Trigger::DealsNoncombatDamageToPlayer { .. }
         | Trigger::PlayerDealtNoncombatDamage(_)
         | Trigger::DealtDamage(_)
+        | Trigger::DealtDamageFirstTimeEachTurn(_)
         | Trigger::DealtCombatDamage(_)
-        | Trigger::PlayerDealtDamage(_) => dst[5] = 0.7,
+        | Trigger::PlayerDealtDamage(_)
+        | Trigger::DamageAtOnce { .. } => dst[5] = 0.7,
         Trigger::SpellCast(_)
         | Trigger::SpellCastUsingSourceMana(_)
+        | Trigger::SpellCastWithHelp(_)
         | Trigger::SpellCastOrCopied(_)
         | Trigger::CastThisWithMana(_)
         | Trigger::NthSpellCast { .. }
@@ -459,6 +474,7 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::PlaysAnotherLand
         | Trigger::GainsLife(_)
         | Trigger::LosesLife(_)
+        | Trigger::LifeFirstTimeEachTurn { .. }
         | Trigger::Draws(_)
         | Trigger::DrawsExceptFirst(_)
         | Trigger::NthCardDrawnInTurn { .. }
@@ -477,6 +493,7 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::Discarded { .. }
         | Trigger::OneOrMoreCardsDiscarded { .. }
         | Trigger::DiscardedThisByOpponent
+        | Trigger::DiscardedThis
         | Trigger::Sacrificed { .. }
         | Trigger::Exploited { .. }
         | Trigger::ChangesZoneAll { .. }
@@ -493,6 +510,8 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::Firebends(_)
         | Trigger::DayNightChanges
         | Trigger::CycledThis
+        | Trigger::Performs { .. }
+        | Trigger::CountersPut { .. }
         | Trigger::Cycled { .. } => dst[9] = 1.0,
         _ => dst[8] = 0.5,
     }
@@ -594,6 +613,8 @@ fn encode_static_into(sa: &StaticAbility, ch: &mut EffectChannels) {
         }
         Modifier::Goaded
         | Modifier::MustAttackPlayer(_)
+        | Modifier::MustAttackDefender(_)
+        | Modifier::MustAttackSeats(_)
         | Modifier::AssignCombatDamageUsingToughness
         | Modifier::AssignCombatDamageUsingToughnessIfToughnessGreater
         | Modifier::MayAssignCombatDamageAsThoughUnblocked

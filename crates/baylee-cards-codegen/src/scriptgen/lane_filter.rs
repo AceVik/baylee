@@ -296,9 +296,11 @@ impl Tx<'_> {
     }
 
     /// The alternative cost a card was cast for, as the condition that asks
-    /// whether it was paid (CR 118.9, 702.76a, 702.117a, 702.137a, 702.190a).
+    /// whether it was paid (CR 118.9, 702.190a).
     fn lane_filter_paid_cost(&self, atom: &str) -> Option<&'static str> {
         let (keyword, cond) = match atom {
+            // `AltCostPaid` holds for the card's own alternative cost, and the
+            // sentence has to name which one that is.
             "prowled" => ("prowl", "Condition::AltCostPaid"),
             "surged" => ("surge", "Condition::AltCostPaid"),
             "spectacle" => ("spectacle", "Condition::AltCostPaid"),
@@ -373,6 +375,11 @@ impl Tx<'_> {
             Some(rest) => (self.lane_filter_paid_cost(rest)?, true),
             None => (self.lane_filter_paid_cost(atoms)?, false),
         };
+        // A permanent that left before its ability resolves has forgotten which
+        // cost it was cast for; the spell itself is still there.
+        if paid == "Condition::AltCostPaid" && !self.on_a_spell {
+            return None;
+        }
         let positive = match p.peek("PresentCompare") {
             None | Some("GE1" | "EQ1") => true,
             Some("EQ0") => false,
@@ -493,7 +500,15 @@ impl Tx<'_> {
             return None;
         }
         let amount = match self.svars.get(var.trim())?.trim() {
-            "Count$Converge" if self.on_a_spell || self.is_etb_self_trigger => {
+            // Asked of the target as the spell resolves. In what may be
+            // targeted the engine never looks for this amount, and then the
+            // colours are not recorded.
+            "Count$Converge"
+                if self.on_a_spell
+                    && ["if its power is ", "if its mana value is "]
+                        .iter()
+                        .any(|asked| self.oracle.contains(asked)) =>
+            {
                 "Amount::ColorsOfManaSpentToCast"
             }
             "Count$ValidGraveyard Card.YouOwn" => {
@@ -528,9 +543,6 @@ impl Tx<'_> {
             .trim()
             .strip_prefix("EACH ")?
             .to_string();
-        if !targets_here && p.peek("Origin") == Some("Hand") {
-            return self.lane_filter_put_each(p, &kinds);
-        }
         if targets_here || p.peek("Origin") != Some("Library") || p.has("Defined") {
             return None;
         }
@@ -558,6 +570,10 @@ impl Tx<'_> {
         let mut filters = Vec::new();
         for kind in kinds.split('&') {
             let expr = self.filter_expr_in_zone(kind.trim(), true)?;
+            // A card without a quality has to be found (CR 701.23d).
+            if expr == "Filter::Any" {
+                return None;
+            }
             filters.push(format!("&{}", self.body.filter_static("SEARCH", &expr)));
         }
         if filters.len() < 2 {
@@ -568,42 +584,6 @@ impl Tx<'_> {
             "Effect::SearchLibraryEach {{ filters: &[{}], find: &{find}, optional: false }}",
             filters.join(", ")
         )])
-    }
-
-    /// "You may put a creature card and/or a land card from your hand onto
-    /// the battlefield": at most one card of each kind.
-    fn lane_filter_put_each(&mut self, p: &mut Params, kinds: &str) -> Option<Vec<String>> {
-        // "If you do" of an earlier part of the line is a reading of its own
-        // (`wave29c`, over what that part affected).
-        if self
-            .svars
-            .values()
-            .any(|line| line.contains(kinds) && line.contains("ConditionDefined$"))
-        {
-            return None;
-        }
-        let mut read = p.clone();
-        for key in ["Origin", "ChangeType", "ChangeTypeDesc"] {
-            read.take(key);
-        }
-        if read.take("Destination").as_deref() != Some("Battlefield")
-            || read.take("Optional").as_deref() != Some("True")
-            || !read.exhausted()
-        {
-            return None;
-        }
-        let mut puts = Vec::new();
-        for kind in kinds.split('&') {
-            let expr = self.filter_expr_in_zone(kind.trim(), true)?;
-            let name = self.body.filter_static("HAND_EACH", &expr);
-            puts.push(format!(
-                "Effect::ChooseCard {{ chooser: PlayerRel::You, zone: ChooseZone::Hand(PlayerRel::You), \
-                 filter: &{name}, min: 0, max: Amount::Fixed(1), \
-                 movement: ChooseMove::Battlefield {{ tapped: false }}, then: &[] }}"
-            ));
-        }
-        *p = read;
-        Some(puts)
     }
 
     /// The second instance of "target" on a line: "any other target" and
@@ -666,7 +646,9 @@ impl Tx<'_> {
         let that_player = named
             .iter()
             .all(|whose| *whose == "ControlledBy ParentTarget");
-        if !(either || (that_player && player)) {
+        // "That player" is bound to the first target for triggered abilities
+        // only; a spell or an activated ability would never find a target.
+        if self.trigger_mode.is_none() || !(either || (that_player && player)) {
             return None;
         }
         let expr = self.filter_expr(&kept.join(","))?;
@@ -726,7 +708,13 @@ impl Tx<'_> {
     /// to that player is one event with it (CR 120.4b): the two instructions
     /// stand side by side in one list, which a resolution deals together.
     pub(super) fn lane_filter_chosen_players(&mut self, valid: &str) -> Option<String> {
-        if self.current_single_player_rel != Some("PlayerRel::Chosen") {
+        // "Creatures target player controls can't block this turn" reaches
+        // creatures that arrive later (CR 611.2c), and what is read for it
+        // beside the sweep fixes its set (Ember Gale).
+        let bans_blocks = self.svars.values().any(|line| {
+            line.trim().starts_with("Mode$ CantBlock") && line.contains("RememberedPlayerCtrl")
+        });
+        if bans_blocks || self.current_single_player_rel != Some("PlayerRel::Chosen") {
             return None;
         }
         let valid = valid.replace("ControlledBy TargetedPlayer", "TargetedPlayerCtrl");

@@ -47,6 +47,9 @@ pub(super) fn seats(table: &Table<'_>, out: &mut String) {
         if seat.rad > 0 {
             facts.push(format!("radiation {}", seat.rad));
         }
+        if seat.experience > 0 {
+            facts.push(format!("experience {}", seat.experience));
+        }
         if seat.energy > 0 {
             facts.push(format!("energy {}", seat.energy));
         }

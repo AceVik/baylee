@@ -1518,3 +1518,64 @@ fn peek_rest_dest_hand_plot_picks_highest_mana_value_card() {
         "Make Your Own Luck choice should plot the highest-mana-value nonland card"
     );
 }
+
+/// "Put any number of permanent cards from your hand onto the battlefield",
+/// "reveal any number of Ally cards from among them, then put them on top of
+/// your library": nothing is paid for a card, so every one is named, however
+/// many are offered.
+#[test]
+fn any_number_of_cards_for_nothing_is_every_card() {
+    use baylee_cards_dsl::{Amount, Effect, Filter, PeekPickDest, PeekRestDest, PlayerRel};
+    use baylee_engine::choice::ChoicePrompt;
+    static LOOK: [Effect; 1] = [Effect::PeekAndReveal {
+        library: PlayerRel::You,
+        count: Amount::Fixed(4),
+        reveal_all: false,
+        reveal_chosen: true,
+        filter: &Filter::CREATURE,
+        min_pick: 0,
+        max_pick: u8::MAX,
+        picked: PeekPickDest::TopOfLibrary,
+        rest: PeekRestDest::BottomOfLibrary { random: false },
+        if_picked: &[],
+    }];
+    let cards = [obj(1), obj(2), obj(3), obj(4)];
+    let mut v = view(0, &[20, 20], vec![]);
+    v.hand = (1..=4)
+        .map(|at| {
+            hand_card(
+                at,
+                if at == 3 {
+                    "Endless Wurm"
+                } else {
+                    "Llanowar Elves"
+                },
+            )
+        })
+        .collect();
+    for (prompt, effects) in [
+        (ChoicePrompt::PutOntoBattlefield, &[][..]),
+        (ChoicePrompt::PutBackOnTop, &LOOK[..]),
+    ] {
+        let answer = HeuristicAgent::new(AIProfile::EXPERT).act_with_context(
+            &v,
+            &Pending::ChooseCards {
+                player: PlayerId::new(0),
+                options: cards.to_vec(),
+                min: 0,
+                max: u8::MAX,
+                prompt,
+                total: None,
+            },
+            &baylee_engine::engine::DecisionContext {
+                effects,
+                ..Default::default()
+            },
+        );
+        let PlayerAction::ChooseObjects { mut objects } = answer else {
+            panic!("{prompt:?} is answered with cards");
+        };
+        objects.sort_unstable();
+        assert_eq!(objects, cards, "{prompt:?}");
+    }
+}

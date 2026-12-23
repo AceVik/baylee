@@ -1026,7 +1026,7 @@ fn rift_table(seed: u64) -> Engine<RegistryLookup> {
         seed,
         house_rules: baylee_core::preset::HouseRules {
             starting_player: Some(0),
-            ..Default::default()
+            ..crate::engine::testkit::house_rules()
         },
         modifiers: vec![],
         prints: vec![baylee_core::preset::PrintInfo {

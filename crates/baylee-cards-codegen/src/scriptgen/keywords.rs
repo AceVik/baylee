@@ -1,5 +1,6 @@
 //! Reading keywords, replacement effects and how a land enters.
 
+use super::lane_static::LaneRead;
 use super::{Bound, Chain, Params, Tx, keyword_const, keyword_enter_modifier, keyword_static};
 
 impl Tx<'_> {
@@ -239,6 +240,9 @@ impl Tx<'_> {
         }
         if let Some(rest) = line.strip_prefix("MayFlashCost:") {
             return self.may_flash_cost(rest);
+        }
+        if let Some(rest) = line.strip_prefix("Teamwork:") {
+            return self.teamwork(rest);
         }
         if line == "CARDNAME can be your commander."
             && (self.oracle.is_empty()
@@ -533,6 +537,9 @@ impl Tx<'_> {
             ));
             return Some(());
         }
+        if self.lane_keyword_line(line) {
+            return Some(());
+        }
         let head = line.split(':').next().unwrap_or(line);
         let head = head.split(' ').next().unwrap_or(head);
         self.deny(format!("keyword `{head}`"))
@@ -706,6 +713,13 @@ impl Tx<'_> {
                      paid: &[], unpaid: &[Effect::SacrificeSelf] }}"
                 ));
             }
+        }
+        if let Some(each) = super::lane_static::mana_with_hybrids(raw) {
+            return Some(format!(
+                "Effect::PlayerMayPayManaEachThenElse {{ player: PlayerRel::You, \
+                 each: mana!(\"{each}\"), times: Amount::CountersOnSource(counters::AGE), \
+                 paid: &[], unpaid: &[Effect::SacrificeSelf] }}"
+            ));
         }
         self.deny(format!("cumulative upkeep `{raw}`"))
     }
@@ -905,7 +919,7 @@ impl Tx<'_> {
         if rest.contains(':') {
             return self.deny(format!("disguise `{rest}`"));
         }
-        let Some(mana) = super::lane_faults_prices::printed_mana_and_hybrid(rest) else {
+        let Some(mana) = super::lane_static::mana_with_hybrids(rest) else {
             return self.deny(format!("non-mana disguise `{rest}`"));
         };
         self.body.disguise = Some(format!("Some(mana!(\"{mana}\"))"));
@@ -1012,13 +1026,21 @@ impl Tx<'_> {
         let Some(body) = self.svars.get(name).cloned() else {
             return self.deny(format!("chapter SVar `{name}` missing"));
         };
+        if let Some((api, charm)) = Params::parse(&body)
+            && api == "Charm"
+        {
+            return self.lane_effects2_modal_chapter(charm, chapters);
+        }
         let (chain, effects) = self.wave28b_read_chapter_chain(&body, name)?;
         let targets =
             Self::target_req_expr(&chain).map_or_default(|req| format!(", targets = Some({req})"));
         let second_targets = Self::second_target_req_expr(&chain)
             .map_or_default(|req| format!(", second_targets = Some({req})"));
+        // How a division is announced is asked of a triggered ability
+        // (CR 603.3d), the form several chapters share.
+        let divides = effects.contains("DamageDivided {") || effects.contains("CountersDivided {");
         Some(match chapters {
-            [chapter] => {
+            [chapter] if !divides => {
                 if !second_targets.is_empty() && *chapter >= 16 {
                     return self.deny(format!("unsupported chapter `{name}`"));
                 }
@@ -1441,13 +1463,7 @@ impl Tx<'_> {
         if rest.contains(':') {
             return self.deny(format!("a `Flashback` with extra fields `{rest}`"));
         }
-        // An X among the parts is announced and paid during the cast, as the
-        // printed cost's is (Conflagrate); keywords are read before the
-        // spell's own line says so.
-        let previous_has_x = std::mem::replace(&mut self.has_x, true);
-        let cost = self.lane_faults_flashback_cost(rest);
-        self.has_x = previous_has_x;
-        let (mana, raw_parts) = cost?;
+        let (mana, raw_parts) = self.lane_faults_flashback_cost(rest)?;
         // `cast_wizard` pays `TapN { .. }` (not `TapOther`) for alternative
         // / flashback spell casts (`paid_as_an_alternative_cost`), so promote
         // single-permanent `tapXType<1/...>` from `TapOther` to `TapN { .. }`.
@@ -1469,6 +1485,7 @@ impl Tx<'_> {
         let paid = |part: &String| {
             part.starts_with("PayLife(")
                 || part.starts_with("Sacrifice(")
+                || part.starts_with("Discard(")
                 || part.starts_with("ReturnToHand(")
                 || part.starts_with("TapN {")
                 || part.starts_with("Behold(")
@@ -1664,13 +1681,16 @@ impl Tx<'_> {
             Some(c) => {
                 // Keep 4-field `etbCounter:KIND:amt:Prose...` (with omitted condition
                 // colon slot) refused instead of parsing prose as parameters.
-                if desc_raw.is_none() && !c.contains('$') {
+                if desc_raw.is_none() && super::lane_static::tells_the_whole_entry(c) {
+                    None
+                } else if desc_raw.is_none() && !c.contains('$') {
                     return self.deny("keyword `etbCounter`".to_string());
+                } else {
+                    let Some(cond_expr) = self.etb_counter_condition(c) else {
+                        return self.deny("keyword `etbCounter`".to_string());
+                    };
+                    Some(cond_expr)
                 }
-                let Some(cond_expr) = self.etb_counter_condition(c) else {
-                    return self.deny("keyword `etbCounter`".to_string());
-                };
-                Some(cond_expr)
             }
         };
         let Some(kind) = super::counter_kind(kind_raw.trim()) else {
@@ -2186,6 +2206,11 @@ impl Tx<'_> {
         if def == "Count$ThisTurnCast_Card" {
             return Some("Amount::SpellsCastThisTurn(PlayerRel::EachPlayer)".to_string());
         }
+        if let Some(valid) = def.strip_prefix("Count$ThisTurnCast_")
+            && let Some(expr) = self.values_other_spells_cast(valid)
+        {
+            return Some(expr);
+        }
         if def == "Count$YouDrewThisTurn" {
             return Some("Amount::CardsDrawnThisTurn(PlayerRel::You)".to_string());
         }
@@ -2443,7 +2468,7 @@ impl Tx<'_> {
         Some((mana, parts))
     }
 
-    fn parse_alt_cost_pieces(
+    pub(super) fn parse_alt_cost_pieces(
         &mut self,
         keyword: &str,
         rest: &str,
@@ -2487,8 +2512,13 @@ impl Tx<'_> {
         if self.body.optional_cost.is_some() || self.body.optional_cost_grants_flash {
             return self.deny("a second optional additional cost on one face".to_string());
         }
-        let (mana, _) = self.parse_alt_cost_pieces("MayFlashCost", rest, false, true)?;
-        let cost = crate::body::cost_literal(&mana, &[]);
+        let cost = match self.lane_flash_cost_with_parts(rest) {
+            LaneRead::Mine(cost) => cost?,
+            LaneRead::NotMine => {
+                let (mana, _) = self.parse_alt_cost_pieces("MayFlashCost", rest, false, true)?;
+                crate::body::cost_literal(&mana, &[])
+            }
+        };
         self.body.optional_cost = Some(format!("Some({cost})"));
         self.body.optional_cost_grants_flash = true;
         self.body.notes.push("optional flash cost".to_string());
@@ -3504,6 +3534,7 @@ impl Tx<'_> {
     /// `K:Affinity:<valid>` (CR 702.41a): "This spell costs {1} less to cast
     /// for each [text] you control."
     pub(super) fn affinity(&mut self, rest: &str) -> Option<()> {
+        let rest = super::lane_static::affinity_without_label(rest);
         if rest.contains(':') {
             return self.deny(format!("an `Affinity` with extra fields `{rest}`"));
         }
@@ -3716,7 +3747,9 @@ impl Tx<'_> {
         self.dice_even_odd = false;
         self.dice_max_rolls = false;
         self.dice_different = false;
-        if self.is_consumed_may_play_companion(rule_idx) {
+        if self.is_consumed_may_play_companion(rule_idx)
+            || self.lane_mixed2_resets_switch(kind, spec)
+        {
             return Some(());
         }
         let prev_idx = self.current_rule_idx.replace(rule_idx);
@@ -3726,6 +3759,9 @@ impl Tx<'_> {
     }
 
     pub(super) fn rule(&mut self, kind: char, spec: &str) -> Option<()> {
+        if kind == 'A' && spec.contains(" | NonBasicSpell$ ") {
+            return self.values_cleave_line(spec);
+        }
         self.has_x = kind == 'A';
         self.on_a_spell = kind == 'A' && spec.trim_start().starts_with("SP$");
         self.trigger_mode = None;
@@ -3757,6 +3793,14 @@ impl Tx<'_> {
                 self.triggered(spec)
             }
             'S' if self.is_ai_only_static(spec) => Some(()),
+            'S' if super::lane_filters::bans_casting_by_parity(spec) => self.deny(
+                "a casting ban by parity: a spell with {X} is asked before X is chosen".to_string(),
+            ),
+            'S' if spec.contains("Spell.Teamwork")
+                && let Some(read) = self.teamwork_flash(spec) =>
+            {
+                read
+            }
             'S' if Self::should_bypass_extra_static(spec) => self.static_ability(spec),
             'S' => match self.try_extra_static(spec) {
                 super::saga_ward_convoke::ExtraOutcome::Handled(res) => res,
@@ -3850,6 +3894,11 @@ impl Tx<'_> {
             }
             self.body.abilities.push(expr);
             return Some(());
+        }
+        if event == "ProduceMana"
+            && let LaneRead::Mine(read) = self.lane_tapped_mana_type(&p)
+        {
+            return read;
         }
         if event == "DamageDone" && p.peek("ValidCause") == Some("Spell.IsTargeting Self") {
             return self.bronze_horse_prevention(p);
@@ -4878,7 +4927,6 @@ impl Tx<'_> {
         let filter_expr = self.filter_expr(&norm_sac.join(","))?;
         let filter_ref = match filter_expr.as_str() {
             "Filter::CREATURE" => "&Filter::CREATURE".to_string(),
-            "Filter::PERMANENT" => "&Filter::PERMANENT".to_string(),
             _ => format!("&{}", self.body.filter_static("DEVOUR", &filter_expr)),
         };
         self.body.enter_modifiers.push(format!(
@@ -5085,12 +5133,10 @@ impl Tx<'_> {
 
     fn modular_keyword(&mut self, rest: &str) -> Option<()> {
         self.require_permanent_keyword("Modular")?;
-        let Ok(n) = rest.trim().parse::<u32>() else {
+        let Some(entry) = super::lane_static::modular_entry(rest) else {
             return self.deny(format!("keyword `Modular:{rest}`"));
         };
-        self.body
-            .enter_modifiers
-            .push(format!("EnterModifier::modular({n})"));
+        self.body.enter_modifiers.push(entry);
         if self
             .body
             .keywords
@@ -5414,24 +5460,8 @@ impl Tx<'_> {
         {
             return self.deny("unsupported `ClassLevelGained` execution chain".to_string());
         }
-        let targets = chain.target.as_deref().map_or_default(|t| {
-            if let Some(max) = chain.target_up_to {
-                if max == 1 {
-                    format!(", targets = Some(TargetReq::up_to_one({t}))")
-                } else {
-                    format!(", targets = Some(TargetReq::up_to({t}, {max}))")
-                }
-            } else if let Some(n) = chain.target_exact {
-                format!(", targets = Some(TargetReq::exactly({t}, {n}))")
-            } else if let Some((min, max)) = chain.target_range {
-                format!(
-                    ", targets = Some({})",
-                    Self::wave28a_format_range_req(t, min, max)
-                )
-            } else {
-                format!(", targets = Some(TargetReq::one({t}))")
-            }
-        });
+        let targets =
+            Self::target_req_expr(&chain).map_or_default(|req| format!(", targets = Some({req})"));
         self.body.abilities.push(format!(
             "triggered!(Trigger::ClassLevelGained({level}), &[{}]{targets})",
             chain.effects.join(", ")
@@ -5474,6 +5504,12 @@ impl Tx<'_> {
                 return self
                     .deny("`Overload` beside other spell costs or multiple abilities".to_string());
             }
+            if let Some(several) =
+                super::lane_values::overload_of_several(&self.body.abilities[0], &overload_mana)
+            {
+                self.body.abilities[0] = several;
+                return Some(());
+            }
             let Some((effect_raw, filter_ref)) = parse_single_target_spell(&self.body.abilities[0])
             else {
                 return self.deny("`Overload` on an unsupported spell shape".to_string());
@@ -5505,7 +5541,7 @@ impl Tx<'_> {
         Some(())
     }
 
-    fn push_keyword_once(&mut self, bit: &str) {
+    pub(super) fn push_keyword_once(&mut self, bit: &str) {
         if !self.body.keywords.iter().any(|k| k == bit) {
             self.body.keywords.push(bit.to_string());
         }
@@ -5948,7 +5984,9 @@ impl Tx<'_> {
 
     /// `K:Firebending:<N|X>[:<prose>]` (`CR 702.189a`): attack trigger adding N/X `{R}` until end of combat.
     fn firebending_keyword(&mut self, rest: &str) -> Option<()> {
-        self.require_creature_permanent("Firebending")?;
+        if !self.type_line.split_whitespace().any(|w| w == "Vehicle") {
+            self.require_creature_permanent("Firebending")?;
+        }
         let mut fields = rest.split(':');
         let amt_raw = fields.next()?.trim();
         let _prose = fields.next();
@@ -6234,7 +6272,7 @@ fn split_two_top_level_colons(raw: &str) -> Option<(&str, &str)> {
     Some((&raw[..idx], &raw[idx + 1..]))
 }
 
-fn append_effect_to_spell_macro(expr: &str, extra_effect: &str) -> Option<String> {
+pub(super) fn append_effect_to_spell_macro(expr: &str, extra_effect: &str) -> Option<String> {
     let prefix = "spell!(&[";
     if !expr.starts_with(prefix) || !expr.ends_with(')') {
         return None;
@@ -6343,7 +6381,7 @@ fn is_single_rust_expr(slice_body: &str) -> bool {
     depth == 0 && !slice_body.is_empty()
 }
 
-fn map_overload_effect(effect_raw: &str, filter_ref: &str) -> Option<String> {
+pub(super) fn map_overload_effect(effect_raw: &str, filter_ref: &str) -> Option<String> {
     if effect_raw == "Effect::TapTarget" {
         return Some(format!("Effect::TapAll {{ filter: {filter_ref} }}"));
     }

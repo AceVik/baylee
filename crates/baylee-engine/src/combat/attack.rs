@@ -157,6 +157,8 @@ pub struct AttackRules<'a> {
     unless_tap: Vec<&'a crate::effects::ContinuousEffect>,
     creature_counts: Option<super::CreatureCounts>,
     max_attackers: Option<usize>,
+    /// Whom only so many creatures can attack (`attack_caps`).
+    defender_caps: Vec<(Defender, usize)>,
     /// Mana the attacking player could still make before paying a mana tax
     /// ([`Self::reaching`]); zero, so the pool alone pays, unless set.
     mana_reach: super::ManaReach,
@@ -199,11 +201,19 @@ impl<'a> AttackRules<'a> {
                 Modifier::CantAttackPlayerIdleLastTurn => idle_defenders.push(fx),
                 Modifier::CantBeAttackedExceptBy { .. } => except_by.push(fx),
                 Modifier::AttacksEachCombat => requirements.push(fx),
-                Modifier::MustAttackPlayer(_) => must_attack_player.push(fx),
+                Modifier::MustAttackPlayer(_)
+                | Modifier::MustAttackDefender(_)
+                | Modifier::MustAttackSeats(_) => {
+                    must_attack_player.push(fx);
+                }
                 Modifier::AttacksAloneOnly => alone.push(fx),
                 Modifier::CantAttackUnlessCoAttackers { .. } => co_attackers.push(fx),
                 Modifier::CantAttackUnlessGreaterPowerAttacks => {
                     greater_power_attackers.push(fx);
+                }
+                // "During their next turn" waits for that turn.
+                Modifier::CantAttackYou
+                    if fx.duration == baylee_cards_dsl::Duration::DuringAffectedPlayersNextTurn => {
                 }
                 Modifier::CantAttackYou => cant_attack_you.push(fx),
                 Modifier::CantAttackYouOrYourPlaneswalkers => cant_attack_you_or_pws.push(fx),
@@ -255,6 +265,7 @@ impl<'a> AttackRules<'a> {
             unless_tap,
             creature_counts,
             max_attackers,
+            defender_caps: crate::static_rules::attack_caps(state),
             mana_reach: super::ManaReach::default(),
         }
     }
@@ -417,11 +428,26 @@ impl<'a> AttackRules<'a> {
             }
         }
         for fx in &self.must_attack_player {
+            if let baylee_cards_dsl::Modifier::MustAttackSeats(seats) = fx.modifier
+                && let Defender::Player(attacked) = defender
+                && seats.contains(attacked)
+                && crate::effects::applies_to(self.state, fx, obj)
+            {
+                score = score.saturating_add(1);
+            }
             if let baylee_cards_dsl::Modifier::MustAttackPlayer(who) = fx.modifier
                 && crate::effects::applies_to(self.state, fx, obj)
                 && let Defender::Player(attacked) = defender
                 && crate::eval::players_for_source(who, self.state, fx.controller, fx.source)
                     .is_some_and(|players| players.contains(&attacked))
+            {
+                score = score.saturating_add(1);
+            }
+        }
+        for fx in &self.must_attack_player {
+            if let baylee_cards_dsl::Modifier::MustAttackDefender(what) = fx.modifier
+                && crate::effects::applies_to(self.state, fx, obj)
+                && crate::eval::defender_fits_effect(what, self.state, defender, fx, creature)
             {
                 score = score.saturating_add(1);
             }
@@ -492,7 +518,7 @@ impl<'a> AttackRules<'a> {
         if self.max_attackers == Some(0) || legal.is_empty() {
             return 0;
         }
-        if !self.has_group_restrictions() {
+        if !self.has_group_restrictions() && self.defender_caps.is_empty() {
             let mut together_scores = Vec::new();
             let mut best_alone = 0_u32;
             for id in self.state.battlefield_seen() {
@@ -526,6 +552,14 @@ impl<'a> AttackRules<'a> {
             } else {
                 together.push((id, score));
             }
+        }
+        if !self.defender_caps.is_empty() {
+            together.retain(|&(_, score)| score > 0 || self.has_group_restrictions());
+            together = self
+                .seated(&together, legal)
+                .into_iter()
+                .map(|(c, s, _)| (c, s))
+                .collect();
         }
         let cap = self.max_attackers.unwrap_or(usize::MAX);
         if together.len() <= cap {
@@ -577,6 +611,9 @@ impl<'a> AttackRules<'a> {
         player: PlayerId,
         legal: &[Defender],
     ) -> (Vec<ObjectId>, u32) {
+        if !self.defender_caps.is_empty() {
+            return self.capped_plan(scored, player, legal);
+        }
         if !self.has_group_restrictions() {
             return self.required_plan(scored);
         }
@@ -726,6 +763,11 @@ impl<'a> AttackRules<'a> {
     #[must_use]
     pub const fn max_attackers(&self) -> Option<usize> {
         self.max_attackers
+    }
+
+    /// Whom only so many creatures can attack, and how many.
+    pub(super) fn defender_caps(&self) -> &[(Defender, usize)] {
+        &self.defender_caps
     }
 
     /// Whether `creature` attacks each combat if able (CR 508.1d).

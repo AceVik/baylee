@@ -654,9 +654,11 @@ fn a_row_is_lit_by_the_offer_the_table_draws() {
     let offered = world.spawn_empty().id();
     let taps = world.spawn_empty().id();
     let dark = world.spawn_empty().id();
+    let dialled = world.spawn_empty().id();
     let mut queue = bevy::ecs::world::CommandQueue::default();
     {
         let mut commands = Commands::new(&mut queue, &world);
+        light_thumb(&mut commands, dialled, Some(crate::Reach::AtThisX));
         light_thumb(&mut commands, offered, Some(crate::Reach::Offered));
         light_thumb(&mut commands, taps, Some(crate::Reach::Taps));
         light_thumb(&mut commands, dark, None);
@@ -670,6 +672,21 @@ fn a_row_is_lit_by_the_offer_the_table_draws() {
     assert_eq!(tint(offered), Some(palette::ACTIVE), "the engine's gold");
     assert_eq!(tint(taps), Some(palette::REACHABLE), "this client's indigo");
     assert_eq!(tint(dark), None);
+    assert_eq!(
+        tint(dialled),
+        Some(palette::CANDLE),
+        "a question's own colour: a target at the X on the dial"
+    );
+}
+
+/// Postmortem Lunge's X is dialled over the graveyard it reaches into, and
+/// the sheet's rows light what the number would take ([`crate::xpreview`]).
+#[test]
+fn a_row_is_lit_when_the_x_on_the_dial_would_take_it() {
+    let (duel, small, large) = crate::xpreview::tests::lunge(1);
+    assert_eq!(pile_reach(&duel), vec![(small, crate::Reach::AtThisX)]);
+    let (duel, ..) = crate::xpreview::tests::lunge(4);
+    assert_eq!(pile_reach(&duel), vec![(large, crate::Reach::AtThisX)]);
 }
 
 #[test]

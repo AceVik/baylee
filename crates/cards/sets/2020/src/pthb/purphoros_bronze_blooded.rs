@@ -24,7 +24,7 @@ card!(
     color_identity = ColorSet::from_slice(&[Color::Red]),
     commander = CommanderRule::Legendary,
     keywords = KeywordSet::INDESTRUCTIBLE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Purphoros, Bronze-Blooded",
         mana_cost = mana!("{4}{R}"),
@@ -71,7 +71,9 @@ card!(
                         condition: None,
                         targets: None,
                         remember: TriggerRemember::EventObject,
-                        effects: &[Effect::SacrificeEvent]
+                        effects: &[Effect::SacrificeObject {
+                            target: TargetSpec::EventObject
+                        }]
                     }]
                 }]
             }]

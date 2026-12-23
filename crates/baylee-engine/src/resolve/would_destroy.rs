@@ -75,6 +75,10 @@ pub(super) fn target_spell_would_destroy(
             baylee_cards_dsl::TargetSlot::Third => {
                 spell.third_targets().iter().copied().any(doomed)
             }
+            // Neither is a target, and only a triggered ability has them.
+            baylee_cards_dsl::TargetSlot::Attached | baylee_cards_dsl::TargetSlot::EventObject => {
+                false
+            }
         }),
         Effect::Destroy {
             target:

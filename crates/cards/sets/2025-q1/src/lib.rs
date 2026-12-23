@@ -35,6 +35,8 @@ pub mod air_response_unit;
 pub mod alacrian_jaguar;
 #[path = "dft/amonkhet_raceway.rs"]
 pub mod amonkhet_raceway;
+#[path = "dft/ancient_vendetta.rs"]
+pub mod ancient_vendetta;
 #[path = "dft/apocalypse_runner.rs"]
 pub mod apocalypse_runner;
 #[path = "dft/autarch_mammoth.rs"]
@@ -81,6 +83,8 @@ pub mod burnout_bashtronaut;
 pub mod caelorna_coral_tyrant;
 #[path = "dft/camera_launcher.rs"]
 pub mod camera_launcher;
+#[path = "dft/captain_howler_sea_scourge.rs"]
+pub mod captain_howler_sea_scourge;
 #[path = "dft/caradora_heart_of_alacria.rs"]
 pub mod caradora_heart_of_alacria;
 #[path = "dft/carrion_cruiser.rs"]
@@ -143,10 +147,14 @@ pub mod dynamite_diver;
 pub mod earthrumbler;
 #[path = "dft/embalmed_ascendant.rs"]
 pub mod embalmed_ascendant;
+#[path = "dft/endrider_catalyzer.rs"]
+pub mod endrider_catalyzer;
 #[path = "dft/endrider_spikespitter.rs"]
 pub mod endrider_spikespitter;
 #[path = "dft/engine_rat.rs"]
 pub mod engine_rat;
+#[path = "dft/explosive_getaway.rs"]
+pub mod explosive_getaway;
 #[path = "dft/fang_guardian.rs"]
 pub mod fang_guardian;
 #[path = "dft/fearless_swashbuckler.rs"]
@@ -161,6 +169,8 @@ pub mod fuel_the_flames;
 pub mod full_throttle;
 #[path = "dft/gallant_strike.rs"]
 pub mod gallant_strike;
+#[path = "dft/gas_guzzler.rs"]
+pub mod gas_guzzler;
 #[path = "dft/gastal_blockbuster.rs"]
 pub mod gastal_blockbuster;
 #[path = "dft/gastal_raider.rs"]
@@ -211,8 +221,12 @@ pub mod hellish_sideswipe;
 pub mod hour_of_victory;
 #[path = "dft/howler_s_heavy.rs"]
 pub mod howler_s_heavy;
+#[path = "dft/howlsquad_heavy.rs"]
+pub mod howlsquad_heavy;
 #[path = "dft/hulldrifter.rs"]
 pub mod hulldrifter;
+#[path = "dft/interface_ace.rs"]
+pub mod interface_ace;
 #[path = "dft/intimidation_tactics.rs"]
 pub mod intimidation_tactics;
 #[path = "pf25/j_jonah_jameson.rs"]
@@ -223,6 +237,8 @@ pub mod jibbirik_omnivore;
 pub mod kalakscion_hunger_tyrant;
 #[path = "dft/keen_buccaneer.rs"]
 pub mod keen_buccaneer;
+#[path = "dft/kickoff_celebrations.rs"]
+pub mod kickoff_celebrations;
 #[path = "dft/lagorin_soul_of_alacria.rs"]
 pub mod lagorin_soul_of_alacria;
 #[path = "dft/leonin_surveyor.rs"]
@@ -265,6 +281,8 @@ pub mod migrating_ketradon;
 pub mod mindspring_merfolk;
 #[path = "dft/molt_tender.rs"]
 pub mod molt_tender;
+#[path = "dft/momentum_breaker.rs"]
+pub mod momentum_breaker;
 #[path = "dft/monument_to_endurance.rs"]
 pub mod monument_to_endurance;
 #[path = "dft/mu_yanling_wind_rider.rs"]
@@ -279,10 +297,14 @@ pub mod nesting_bot;
 pub mod night_market;
 #[path = "dft/nimble_thopterist.rs"]
 pub mod nimble_thopterist;
+#[path = "dft/oildeep_gearhulk.rs"]
+pub mod oildeep_gearhulk;
 #[path = "drc/on_wings_of_gold.rs"]
 pub mod on_wings_of_gold;
 #[path = "dft/ooze_patrol.rs"]
 pub mod ooze_patrol;
+#[path = "dft/oviya_automech_artisan.rs"]
+pub mod oviya_automech_artisan;
 #[path = "dft/pacesetter_paragon.rs"]
 pub mod pacesetter_paragon;
 #[path = "dft/pactdoll_terror.rs"]
@@ -295,6 +317,8 @@ pub mod peema_trailblazer;
 pub mod perilous_snare;
 #[path = "dft/plow_through.rs"]
 pub mod plow_through;
+#[path = "dft/point_the_way.rs"]
+pub mod point_the_way;
 #[path = "dft/possession_engine.rs"]
 pub mod possession_engine;
 #[path = "dft/pothole_mole.rs"]
@@ -325,6 +349,8 @@ pub mod regal_imperiosaur;
 pub mod renewed_solidarity;
 #[path = "dft/repurposing_bay.rs"]
 pub mod repurposing_bay;
+#[path = "drc/rhet_tomb_mystic.rs"]
+pub mod rhet_tomb_mystic;
 #[path = "dft/ride_s_end.rs"]
 pub mod ride_s_end;
 #[path = "dft/ripclaw_wrangler.rs"]
@@ -399,6 +425,8 @@ pub mod spotcycle_scouter;
 pub mod stall_out;
 #[path = "dft/stampeding_scurryfoot.rs"]
 pub mod stampeding_scurryfoot;
+#[path = "dft/starting_column.rs"]
+pub mod starting_column;
 #[path = "dft/stock_up.rs"]
 pub mod stock_up;
 #[path = "dft/streaking_oilgorger.rs"]
@@ -423,6 +451,8 @@ pub mod terrian_world_tyrant;
 pub mod the_aetherspark;
 #[path = "dft/the_last_ride.rs"]
 pub mod the_last_ride;
+#[path = "dft/the_speed_demon.rs"]
+pub mod the_speed_demon;
 #[path = "dft/thopter_fabricator.rs"]
 pub mod thopter_fabricator;
 #[path = "dft/thunderhead_gunner.rs"]
@@ -445,6 +475,8 @@ pub mod tsagan_raider_warlord;
 pub mod tune_up;
 #[path = "dft/tyrox_saurid_tyrant.rs"]
 pub mod tyrox_saurid_tyrant;
+#[path = "pw25/unlucky_cabbage_merchant.rs"]
+pub mod unlucky_cabbage_merchant;
 #[path = "dft/unstoppable_plan.rs"]
 pub mod unstoppable_plan;
 #[path = "dft/unswerving_sloth.rs"]

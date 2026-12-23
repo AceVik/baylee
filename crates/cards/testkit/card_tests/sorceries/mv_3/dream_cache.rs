@@ -2,108 +2,89 @@
 
 #[allow(clippy::wildcard_imports)]
 use super::*;
-
-const P0: PlayerId = PlayerId::new(0);
+use baylee_card_testkit::card_tests::legends_kit as lk;
+use baylee_core::preset::RULES_REVISION;
 
 fn dream_cache() -> CardIndex {
     card_index("81338d64-8fc3-41ac-afc8-e2a79df1159b")
 }
 
-/// Dream Cache (81338d64-8fc3-41ac-afc8-e2a79df1159b) — {2}{U} Sorcery:
-/// "Draw three cards, then put two cards from your hand both on top or both on
-/// the bottom of your library."
-#[test]
-fn dream_cache_draws_three_cards_and_returns_two_from_hand_to_library() {
-    let mut engine = Duel::new(SEED, island())
-        .battlefield(0, &[island(), island(), island()])
-        .hand(0, &[dream_cache()])
-        .start();
-    keep_mulligans(&mut engine);
-    reach_main_phase(&mut engine, P0);
-
-    let hand_before = engine.state().zones.list(ZoneLocation::Hand(P0)).len();
-    tap_all_mana(&mut engine, P0);
-    cast_with_floating(&mut engine, P0, dream_cache());
-
-    for _ in 0..20 {
-        if stack_is_empty(&engine) && matches!(engine.pending(), Pending::Priority { .. }) {
-            break;
-        }
-        match engine.pending().clone() {
-            Pending::Priority { player, .. } => {
-                engine.apply(player, PlayerAction::PassPriority).unwrap();
-            }
-            Pending::ChooseCards {
-                player, options, ..
-            } => {
-                engine
-                    .apply(
-                        player,
-                        PlayerAction::ChooseObjects {
-                            objects: vec![options[0], options[1]],
-                        },
-                    )
-                    .unwrap();
-            }
-            other => panic!("unexpected pending: {other:?}"),
-        }
-    }
-
-    assert_eq!(
-        engine.state().zones.list(ZoneLocation::Hand(P0)).len(),
-        hand_before // -1 Dream Cache cast, +3 drawn, -2 returned to library
+/// Casts Dream Cache at `revision` with a Gray Ogre and a Lightning Bolt left
+/// in hand and stops at the first question after the draw.
+fn cast(revision: u16) -> (Engine<RegistryLookup>, [ObjectId; 2]) {
+    let mut e = lk::game_at(
+        revision,
+        SEED,
+        &[],
+        &[],
+        &[dream_cache(), gray_ogre(), lightning_bolt()],
+        &[],
     );
+    let kept = [gray_ogre(), lightning_bolt()].map(|c| in_hand(&e, lk::P0, c).unwrap());
+    lk::float(&mut e, lk::P0, &[(ManaColor::Blue, 3)]);
+    cast_with_floating(&mut e, lk::P0, dream_cache());
+    pass_until(&mut e, |e| {
+        matches!(
+            e.pending(),
+            Pending::ChooseCastMode { .. } | Pending::ChooseCards { .. }
+        )
+    });
+    (e, kept)
 }
 
-/// "put two cards from your hand ... on top of your library": the two cards
-/// chosen are the top two cards of the library afterwards, in the library and
-/// not in the graveyard or hand.
+/// "Draw three cards, then put two cards from your hand both on top of your
+/// library or both on the bottom of your library." Either way the two go
+/// together, in an order you choose, and may be cards that were in hand
+/// before. Below revision 6 they could only go on top.
 #[test]
-fn dream_cache_puts_the_two_chosen_cards_on_top_of_the_library() {
-    let mut engine = Duel::new(SEED, island())
-        .battlefield(0, &[island(), island(), island()])
-        .hand(0, &[dream_cache()])
-        .start();
-    keep_mulligans(&mut engine);
-    reach_main_phase(&mut engine, P0);
-
-    tap_all_mana(&mut engine, P0);
-    cast_with_floating(&mut engine, P0, dream_cache());
-
-    let mut chosen = vec![];
-    for _ in 0..20 {
-        if stack_is_empty(&engine) && matches!(engine.pending(), Pending::Priority { .. }) {
-            break;
+fn dream_cache_puts_two_cards_on_top_or_on_the_bottom() {
+    for bottom in [false, true] {
+        let (mut e, [ogre, bolt]) = cast(RULES_REVISION);
+        assert_eq!(lk::cards_in_hand(&e, lk::P0), 5, "three were drawn");
+        let Pending::ChooseCastMode { player, .. } = e.pending().clone() else {
+            panic!("top or bottom was expected, got {:?}", e.pending());
+        };
+        assert_eq!(player, lk::P0);
+        e.apply(lk::P0, PlayerAction::ChooseMode(usize::from(bottom)))
+            .unwrap();
+        let library = library_size(&e, lk::P0);
+        let Pending::ChooseCards { min, max, .. } = e.pending() else {
+            panic!("the two cards were expected, got {:?}", e.pending());
+        };
+        assert_eq!((*min, *max), (2, 2));
+        e.apply(
+            lk::P0,
+            PlayerAction::ChooseObjects {
+                objects: vec![ogre, bolt],
+            },
+        )
+        .unwrap();
+        if let Pending::Arrange { player, .. } = e.pending().clone() {
+            assert_eq!(player, lk::P0, "their order is yours");
+            e.apply(
+                lk::P0,
+                PlayerAction::Arrange {
+                    piles: vec![vec![ogre, bolt]],
+                },
+            )
+            .unwrap();
         }
-        match engine.pending().clone() {
-            Pending::Priority { player, .. } => {
-                engine.apply(player, PlayerAction::PassPriority).unwrap();
-            }
-            Pending::ChooseCards {
-                player, options, ..
-            } => {
-                chosen = vec![options[0], options[1]];
-                engine
-                    .apply(
-                        player,
-                        PlayerAction::ChooseObjects {
-                            objects: chosen.clone(),
-                        },
-                    )
-                    .unwrap();
-            }
-            other => panic!("unexpected pending: {other:?}"),
-        }
+        lk::settle(&mut e);
+        let after = e.state().zones.list(ZoneLocation::Library(lk::P0)).clone();
+        assert_eq!(after.len(), library + 2);
+        let end = if bottom {
+            &after[..2]
+        } else {
+            &after[after.len() - 2..]
+        };
+        assert!(end.contains(&ogre) && end.contains(&bolt), "{bottom}");
+        assert_eq!(lk::cards_in_hand(&e, lk::P0), 3);
+        assert!(in_graveyard(&e, lk::P0, dream_cache()).is_some());
     }
 
-    assert_eq!(chosen.len(), 2);
-    let library = engine.state().zones.list(ZoneLocation::Library(P0)).clone();
-    let top_two = &library[library.len() - 2..];
-    for card in &chosen {
-        assert!(
-            top_two.contains(card),
-            "{card:?} is not on top: {top_two:?}"
-        );
-    }
-    assert!(in_graveyard(&engine, P0, dream_cache()).is_some());
+    let (e, _) = cast(5);
+    assert!(
+        matches!(e.pending(), Pending::ChooseCards { .. }),
+        "nothing but the top was offered"
+    );
 }

@@ -117,7 +117,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // untap, and an effect waiting for the player's *next* untap step
         // keeps waiting for one that is not skipped (CR 614.10a) — which is
         // why this goes straight on and not through `finish_untap_step`.
-        if heads.iter().any(|head| self.state.skips_untap_step(head)) {
+        if heads.iter().any(|head| self.state.skips_untap_step(head))
+            || self.takes_waiting_skip(baylee_cards_dsl::SkippedPart::UntapStep)
+        {
             self.advance_step();
             return self.asks_what_mana_becomes();
         }

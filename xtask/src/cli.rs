@@ -499,6 +499,36 @@ pub(crate) enum Cmd {
         #[arg(long)]
         blockers: bool,
     },
+    /// Report words of the printed text that no part of a definition answers.
+    ///
+    /// A reading aid before admission and after it: whose permanents, "other",
+    /// colours and keywords of tokens, numbers, durations. It never fails.
+    OracleCheck {
+        /// The cards named in this file, one name a line. A card of the pool is
+        /// read from its own file, any other by the script reader.
+        #[arg(long)]
+        names: Option<PathBuf>,
+        /// Definitions as `transcode-report --dump` writes them; with `--names`
+        /// only those of the named cards.
+        #[arg(long)]
+        dump: Option<PathBuf>,
+        /// Every card of the pool with this coverage, such as `Generated`.
+        #[arg(long)]
+        pool: Vec<String>,
+        /// Print at most this many findings for each kind of gap.
+        #[arg(long)]
+        samples: Option<usize>,
+        /// Show the findings on numbers and on targets too, which are mostly
+        /// false alarms.
+        #[arg(long)]
+        all: bool,
+        /// Path to the card-script reference cardsfolder.
+        #[arg(long, default_value = "../mtg/card-scripts")]
+        scripts: PathBuf,
+        /// Directory for cached Scryfall responses.
+        #[arg(long, default_value = "data/scryfall-cache")]
+        cache: PathBuf,
+    },
     /// Prepare per-card task packages for LLM implementation batches.
     CardBatch {
         /// Only these cards (comma-separated names); default: every card in
@@ -537,6 +567,15 @@ pub(crate) enum Cmd {
         /// command could repair. One bulk download, the same as a cold start.
         #[arg(long)]
         refetch: bool,
+        /// Fill the cache for the cards this file lists and look at nothing
+        /// else: one name per line, a two-faced card as `A // B` or by its
+        /// front face.
+        ///
+        /// For cards on their way into the pool. A held payload stays as it
+        /// is, and a name Scryfall does not know is reported at the end
+        /// without stopping the others.
+        #[arg(long, value_name = "FILE", conflicts_with = "refetch")]
+        names: Option<PathBuf>,
     },
     /// Validate card-file conventions (header, coverage, tests).
     Validate,

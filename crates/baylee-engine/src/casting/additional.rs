@@ -368,6 +368,12 @@ fn settled_additional_payment_capacity(
         .count();
     let discards_hand = crate::engine::cast_wizard::wizard_mandatory_parts(face, choice)
         .any(|p| matches!(p, CostPart::DiscardHand));
+    let teamwork_needed: u32 = crate::engine::cast_wizard::wizard_cost_parts(face, choice)
+        .filter_map(|part| match part {
+            CostPart::Teamwork(total) => Some(u32::from(*total)),
+            _ => None,
+        })
+        .sum();
     let mut best: Option<usize> = None;
     for mask in 0..branches {
         let expanded = expand_forage_branches(&tail, mask);
@@ -393,6 +399,16 @@ fn settled_additional_payment_capacity(
             .map(|id| (id, additional_card_enters_graveyard(state, player, id)))
             .collect();
         candidates.sort_by_key(|(_, enters_graveyard)| !enters_graveyard);
+        // The creatures teamwork can tap are the ones the other costs leave,
+        // so those take the least power they can.
+        if teamwork_needed > 0 {
+            candidates.sort_by_key(|(id, _)| {
+                state
+                    .object(*id)
+                    .and_then(|object| object.characteristics().power)
+                    .map_or(0, |power| power.max(0))
+            });
+        }
         let Some(assignments) = preferred_assignment(&menus, candidates.iter().map(|(id, _)| *id))
         else {
             continue;
@@ -436,6 +452,22 @@ fn settled_additional_payment_capacity(
             if avail_mv < evidence_needed {
                 continue;
             }
+        }
+        if teamwork_needed > 0
+            && !crate::engine::cast_wizard::teamwork_reachable(
+                state,
+                player,
+                card,
+                teamwork_needed,
+                &paid
+                    .iter()
+                    .copied()
+                    .chain(choice.emerge_sacrifice)
+                    .chain(choice.returned)
+                    .collect::<Vec<_>>(),
+            )
+        {
+            continue;
         }
         if random > 0 {
             let left = state

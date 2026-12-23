@@ -154,7 +154,8 @@ pub fn can_activate_mana(state: &GameState, player: PlayerId, source: ObjectId) 
         // nothing; it is here for the land that is also a creature (Dryad
         // Arbor, an animated manland), whose intrinsic {T} is an activated
         // ability of a creature like any other (CR 302.6).
-        && !crate::combat::summoning_sick(state, obj)
+        && !crate::static_rules::too_new_to_tap(state, obj)
+        && !crate::static_rules::cant_activate(state, player, obj, None, true)
         && !intrinsic_mana_colors(state, source).is_empty()
         && i32::try_from(crate::mana_rules::life_price(state, source)).is_ok_and(|life| state.can_pay_life(player, life))
         && {

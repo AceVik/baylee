@@ -256,6 +256,13 @@ pub(crate) fn graveyard_destination(
             }
             return GraveyardReplacement::unchanged(ZoneLocation::Exile(card.owner));
         }
+        // "… put it on the bottom of its owner's library instead."
+        if card.zone == Zone::Stack && card.riders.contains(&Rider::BottomInsteadOfGraveyard) {
+            return GraveyardReplacement {
+                position: Some(crate::zone::ZonePosition::Bottom),
+                ..GraveyardReplacement::unchanged(ZoneLocation::Library(card.owner))
+            };
+        }
         // "If a card would be put into your graveyard from anywhere this turn,
         // exile it instead" (Forgotten Cellar): a replacement a resolving ability
         // made, so an effect with a duration rather than a rule a permanent
@@ -761,8 +768,8 @@ mod tests {
     use baylee_cards_dsl::{CounterKind, Filter, ReplacementRule};
     use baylee_core::ids::CardIndex;
     use baylee_core::preset::{
-        AIProfile, DeckEntry, FormatId, GamePreset, HouseRules, PrintInfo, SeatCapabilities,
-        SeatController, SeatSpec,
+        AIProfile, DeckEntry, FormatId, GamePreset, PrintInfo, SeatCapabilities, SeatController,
+        SeatSpec,
     };
 
     struct RegistryLookup;
@@ -811,7 +818,7 @@ mod tests {
             rules: baylee_core::card_metadata::RulesMetadata::default(),
             format: FormatId::Freeform,
             seed: 9,
-            house_rules: HouseRules::default(),
+            house_rules: crate::engine::testkit::house_rules(),
             modifiers: vec![],
             prints: vec![PrintInfo {
                 scryfall_id: uuid::Uuid::nil(),

@@ -17,13 +17,12 @@
 //! the settings panel ([`panel`]) shows beside that field.
 //!
 //! Pure data and arithmetic, for every target. Reading and writing the
-//! files is [`store`], [`ledger::Book`] and the panel's [`desk`], on native
-//! targets only, the one place in this crate that touches a file. Nothing
+//! files is [`store`], [`ledger::Book`] and the panel's [`desk`]; a page has
+//! no files, and only its key file is left out ([`keys::FileKeys`]). Nothing
 //! here reads a clock: the ledger is handed the moment
 //! ([`ledger::Moment`]).
 
 pub mod chair;
-#[cfg(not(target_arch = "wasm32"))]
 pub mod desk;
 pub mod door;
 pub mod keys;
@@ -31,7 +30,6 @@ pub mod ledger;
 pub mod models;
 pub mod panel;
 pub mod seating;
-#[cfg(not(target_arch = "wasm32"))]
 pub mod store;
 #[cfg(test)]
 mod tests;

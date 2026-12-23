@@ -29,7 +29,7 @@ pub use scene::fire::sconces;
 pub use scene::map_roads;
 
 /// Injected presses target a passive harness window even without OS focus.
-#[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+#[cfg(feature = "dev-control")]
 #[derive(Resource)]
 pub struct PassiveInput;
 

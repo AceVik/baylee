@@ -324,9 +324,9 @@ fn room_fully_unlocked_triggers_only_when_final_locked_door_is_unlocked() {
         keywords: KeywordSet::EMPTY,
         commander: CommanderRule::NotEligible,
         partner: PartnerKind::None,
-        fuse: false,
         coverage: Coverage::Implemented,
         abilities: &[],
+        ..CardDef::DEFAULT
     }));
     let watcher_def = card(
         EERIE_WATCHER,

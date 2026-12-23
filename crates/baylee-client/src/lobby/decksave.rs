@@ -254,8 +254,16 @@ fn save_on_the_device(state: &mut LobbyState, request: LobbyRequest) {
     let Some(store) = device_store(state) else {
         return;
     };
-    let LobbyEvent::DeckSaved { deck_id } = store.perform(request, lang) else {
-        return;
+    let deck_id = match store.perform(request, lang) {
+        LobbyEvent::DeckSaved { deck_id } => deck_id,
+        // The disk refused it. The edit stays in the builder, unsaved, and
+        // the header offers to try again.
+        LobbyEvent::Failed(why) => {
+            state.build.save = SaveState::Failed;
+            state.lobby.say(why);
+            return;
+        }
+        _ => return,
     };
     let listed = store.perform(LobbyRequest::ListDecks, lang);
     let sent = state.lobby.builder().draft();

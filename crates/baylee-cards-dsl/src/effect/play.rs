@@ -3,7 +3,7 @@ use baylee_core::types::TypeSet;
 
 /// A permission follows the benefiting player's turns, including extra turns,
 /// or lasts for as long as the exiled card or the granting source remains in its zone.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum PlayWindow {
     /// Expires in this turn's cleanup step.
     ThisTurn,
@@ -17,10 +17,16 @@ pub enum PlayWindow {
     WhileExiled,
     /// Lasts for as long as the resolving source permanent's incarnation remains on the battlefield.
     WhileSourceOnBattlefield,
+    // lane zones
+    /// "For as long as you control" the resolving source permanent; ends for
+    /// good once you do not (CR 611.2b).
+    WhileYouControlSource,
+    /// Expires as the benefiting player's next end step begins.
+    UntilYourNextEndStep,
 }
 
 /// How mana may be spent to cast a spell under an exile permission (CR 609.4b, CR 118.14).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum ExileMana {
     /// Ordinary mana spending rules apply.
     Exact,
@@ -31,7 +37,7 @@ pub enum ExileMana {
 }
 
 /// Composable play or cast permission granted on exiled card incarnations (CR 601.1a, CR 609.4).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub struct ExilePermission {
     /// Duration of the permission.
     pub window: PlayWindow,
@@ -116,7 +122,7 @@ impl ExilePermission {
 }
 
 /// How many library cards to exile and the permission granted for each.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub struct ExilePlay {
     /// Top cards, or all remaining cards if the library contains fewer.
     pub count: u8,
@@ -131,8 +137,30 @@ pub struct ExilePlay {
     pub spell_types: Option<TypeSet>,
 }
 
+/// Where a spell's card goes instead of a graveyard, whenever and however it
+/// would be put there from the stack ([`super::Effect::InsteadOfGraveyard`]).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum SpellDetour {
+    /// "Exile it instead."
+    Exile,
+    /// "Put it on the bottom of its owner's library instead."
+    LibraryBottom,
+}
+
+/// A place in a library ([`super::Effect::PutInLibrary`]).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum LibraryPlace {
+    /// With this many cards above it: 0 is the top, 2 is "third from the
+    /// top". In a library with fewer cards it is the bottom.
+    Beneath(u8),
+    /// The bottom.
+    Bottom,
+    /// Anywhere: the owner shuffles the library afterwards.
+    Shuffled,
+}
+
 /// One named option in an [`super::Effect::Vote`] ballot (`CR 701.38`).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub struct VoteOption {
     /// Option label shown to voters (for example `"time"`, `"knowledge"`).
     pub name: &'static str,
@@ -141,7 +169,7 @@ pub struct VoteOption {
 }
 
 /// How an [`super::Effect::Vote`] resolves once all ballots are cast (`CR 701.38`).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum VoteOutcome {
     /// **Will of the council**: run the option with strictly the most votes, or
     /// `options[tied_option]` if tied for most votes.
@@ -161,7 +189,7 @@ pub enum VoteOutcome {
 }
 
 /// What [`super::Effect::VoteObjects`] does to every object tied for the most votes.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum VoteObjectAction {
     /// Exile each winning object.
     Exile,
@@ -175,7 +203,7 @@ pub enum VoteObjectAction {
 }
 
 /// Where [`super::Effect::Play`] gathers candidate cards from (`CR 608.2g`).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum PlaySource {
     /// Objects resolved through a [`super::TargetSpec`] (`FirstTarget`,
     /// `EventObject`, `Chosen`, `These`, etc.).
@@ -192,7 +220,7 @@ pub enum PlaySource {
 }
 
 /// How many candidate cards [`super::Effect::Play`] offers to play/cast.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum PlayCount {
     /// Play/cast at most one matching card (`Amount$ 1`).
     One,
@@ -203,7 +231,7 @@ pub enum PlayCount {
 }
 
 /// Cost regime used by [`super::Effect::Play`] (`CR 118.9`, `CR 608.2g`).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum PlayCostMode {
     /// Cast without paying its mana cost (`CR 118.9`).
     WithoutPayingManaCost,

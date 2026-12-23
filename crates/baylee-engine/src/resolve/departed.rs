@@ -84,6 +84,7 @@ impl Skip {
             | AwaitingOp::RippleReveal { .. }
             | AwaitingOp::MayPayEnergyThen { .. }
             | AwaitingOp::PlayerMayWaterbendConfirm { .. }
+            | AwaitingOp::AskPlayers { .. }
             | AwaitingOp::Miracle { .. } => Skip::No,
             AwaitingOp::Vote(_)
             | AwaitingOp::Proliferate(_)
@@ -93,6 +94,7 @@ impl Skip {
             | AwaitingOp::SkipDraw { .. }
             | AwaitingOp::AnyPlayerSacrificeOrDamage { .. }
             | AwaitingOp::AnyPlayerPayCost { .. }
+            | AwaitingOp::AnyPlayersPay(_)
             | AwaitingOp::Myriad(_) => Skip::NoOrNothing,
             AwaitingOp::ControlChoice(_)
             | AwaitingOp::RevealLibrarySearch
@@ -223,6 +225,12 @@ impl Skip {
             | AwaitingOp::AttachChosenThen { .. }
             | AwaitingOp::RelocateAttachment { .. }
             | AwaitingOp::RippleBottom { .. }
+            | AwaitingOp::ReselectAttacked(_)
+            | AwaitingOp::TimeTravel(_)
+            | AwaitingOp::PickEach(_)
+            | AwaitingOp::OutsideTheGame { .. }
+            | AwaitingOp::TwoFromOutside { .. }
+            | AwaitingOp::ExileNamed { .. }
             | AwaitingOp::PlayerMayWaterbendTaps { .. } => Skip::Nothing,
             AwaitingOp::OptionVote(_) => Skip::Vote,
             AwaitingOp::GraveyardToTopOrder { .. }
@@ -307,6 +315,7 @@ impl Skip {
             | AwaitingOp::CreateTokenAttachedPlayer { .. }
             | AwaitingOp::DemonstrateOpponent
             | AwaitingOp::SetTeamLife(_)
+            | AwaitingOp::ChooseCardType { .. }
             | AwaitingOp::ProliferatePoison(..) => Skip::Ends,
         }
     }

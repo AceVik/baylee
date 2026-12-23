@@ -279,6 +279,15 @@ impl HeuristicAgent {
             Filter::And(parts) => all(parts.iter().map(recur)),
             Filter::Or(parts) => any(parts.iter().map(recur)),
             Filter::Not(inner) => recur(inner).map(|answer| !answer),
+            Filter::GreatestPowerOfItsController(inner) if zone == ZoneRef::Battlefield => {
+                let mut greatest = recur(inner)?;
+                for other in view.battlefield.iter().filter(|other| {
+                    other.controller == object.controller && other.power > object.power
+                }) {
+                    greatest &= !self.filter_matches(inner, view, other, zone, this)?;
+                }
+                Some(greatest && object.power.is_some())
+            }
             Filter::HasType(t) => Some(object.types.intersects(*t)),
             Filter::LacksType(t) => Some(!object.types.intersects(*t)),
             Filter::HasSupertype(t) => Some(object.supertypes.contains(*t)),
@@ -314,6 +323,10 @@ impl HeuristicAgent {
                         .intersection(src.subtypes)
                         .intersects(baylee_core::types::SubtypeSet::ALL_CREATURE),
                 )
+            }),
+            Filter::SameNameAsSource => this.and_then(|id| {
+                let source = view.object(id)?;
+                Some(!object.name.is_empty() && object.name == source.name)
             }),
             Filter::SharesColorWithSource => {
                 this.and_then(|id| Some(object.colors.intersects(view.object(id)?.colors)))
@@ -426,6 +439,26 @@ impl HeuristicAgent {
                     .iter()
                     .any(|attacker| attacker.creature == object.id),
             ),
+            // CR 506.5: it attacks and nothing else does.
+            Filter::AttackingAlone => Some(match view.combat.attackers.as_slice() {
+                [only] => only.creature == object.id,
+                _ => false,
+            }),
+            // Known as soon as one attached permanent answers yes, or all of
+            // them no.
+            Filter::HasAttached(inner) => view
+                .battlefield
+                .iter()
+                .filter(|attached| attached.attached_to == Some(object.id))
+                .map(|attached| {
+                    self.filter_matches(inner, view, attached, ZoneRef::Battlefield, this)
+                })
+                .try_fold(false, |any, matches| match matches {
+                    Some(true) => Err(()),
+                    Some(false) => Ok(any),
+                    None => Ok(true),
+                })
+                .map_or(Some(true), |unknown| (!unknown).then_some(false)),
             // CR 702.22c: the view names every attacking band.
             Filter::BandedWithSource => this.map(|id| banded_with_source(view, object.id, id)),
             Filter::Blocking => Some(
@@ -502,14 +535,33 @@ impl HeuristicAgent {
             // has-*any* rather than has-all whatever a filter names.
             Filter::HasKeyword(k) => Some(object.keywords & k.bits() != 0),
             Filter::CmcAtMost(n) => Some(object.mana_value <= *n),
+            Filter::ManaValueParity { odd } => Some((object.mana_value % 2 == 1) == *odd),
             Filter::CmcAtLeast(n) => Some(object.mana_value >= *n),
+            Filter::Suspended => Some(object.suspended),
             // The printed cost of the face up: no effect here changes a mana
             // cost the view would have to show.
+            Filter::ColorInManaCost(color) => object.card.and_then(|card| {
+                let face = baylee_cards::by_index(card.index)?
+                    .faces
+                    .get(usize::from(card.face))?;
+                let of_it = baylee_core::color::ColorSet::from_slice(&[*color]);
+                Some(
+                    face.mana_cost
+                        .symbols()
+                        .any(|symbol| symbol.colors().intersects(of_it)),
+                )
+            }),
             Filter::ManaCostIs(cost) => object.card.and_then(|card| {
                 baylee_cards::by_index(card.index)?
                     .faces
                     .get(usize::from(card.face))
                     .map(|face| face.mana_cost == **cost)
+            }),
+            Filter::XInManaCost => object.card.and_then(|card| {
+                baylee_cards::by_index(card.index)?
+                    .faces
+                    .get(usize::from(card.face))
+                    .map(|face| face.mana_cost.has_variable())
             }),
             Filter::ToughnessAtMost(n) => Some(object.toughness.is_some_and(|t| t <= *n)),
             Filter::ToughnessAtLeast(n) => Some(object.toughness.is_some_and(|t| t >= *n)),
@@ -517,6 +569,7 @@ impl HeuristicAgent {
             Filter::PowerAtMost(n) => Some(object.power.is_some_and(|p| p <= *n)),
             Filter::IsCommander => Some(object.commander),
             Filter::WarpedInExile => Some(zone == ZoneRef::Exile && object.warped),
+            Filter::Prepared => Some(object.prepared_spell.is_some()),
             Filter::InZone(want) => Some(match *want {
                 ZoneRef::BattlefieldOrCommand => {
                     matches!(zone, ZoneRef::Battlefield | ZoneRef::Command | ZoneRef::BattlefieldOrCommand)
@@ -565,6 +618,7 @@ impl HeuristicAgent {
             | Filter::SharesWatermarkWithSource
             | Filter::UnCard
             | Filter::Kicked
+            | Filter::CastUsingTeamwork
             | Filter::CastFromHand
             | Filter::WasCast
             | Filter::WasCastByYou
@@ -572,6 +626,8 @@ impl HeuristicAgent {
             | Filter::CastForFlashback
             | Filter::CastForDash
             | Filter::ManaFromSpentAtLeast(..)
+            | Filter::HauntedBySource
+            | Filter::LastResolved
             | Filter::HasManaAbility
             | Filter::HasNonManaActivatedAbility
             | Filter::AttachedToBySource
@@ -580,6 +636,7 @@ impl HeuristicAgent {
             | Filter::CmcExactlyX
             | Filter::CmcAtMostColorsSpent
             | Filter::ByGift { .. }
+            | Filter::ByOptionalCost { .. }
         | Filter::CmcAtMostSnowManaSpent
             | Filter::SameManaValueAsSource
             | Filter::AttackingYou
@@ -590,6 +647,10 @@ impl HeuristicAgent {
             | Filter::Solved
             | Filter::PutIntoGraveyardThisTurn
             | Filter::SurveilledByYouThisTurn
+            | Filter::YouPutCounterOnThisTurn(_)
+            | Filter::BasePower(..)
+            | Filter::BaseToughness(..)
+            | Filter::PowerAgainstBase(_)
             | Filter::ControlledByYourTeam
             | Filter::ControlledByPlayerWhoChoseMode(_)
             | Filter::CreatedBySource
@@ -610,10 +671,15 @@ impl HeuristicAgent {
         | Filter::CanTransform
         | Filter::Flipped
         | Filter::ActivatedAbilityFrom(_)
+        | Filter::AbilityFrom(_)
+        | Filter::TriggeredAbilityFrom(_)
+        | Filter::LoyaltyAbility
         | Filter::TargetsPermanentYouControl
         | Filter::TargetsYouControl(_)
         | Filter::HasRampage
         | Filter::HasToxic
+        | Filter::Emerged
+        | Filter::HasDealtDamage
         | Filter::HasCumulativeUpkeep
         | Filter::BlockingSource
         | Filter::SpellTargetingAffected
@@ -633,7 +699,11 @@ impl HeuristicAgent {
         | Filter::DealtDamageBySourceThisTurn
         | Filter::BlockedByReference
         | Filter::DealtDamageThisTurn
+        | Filter::HasDealtCombatDamage
         | Filter::DealtDamageToPlayerThisTurn(_)
+        | Filter::Goaded
+        | Filter::Renowned
+        | Filter::Transformed
         | Filter::BlockedThisTurn
         | Filter::AttackedDuringControllersLastTurn
         | Filter::TwiceCmcExactlyX
@@ -647,6 +717,7 @@ impl HeuristicAgent {
         | Filter::CmcEqualsCountersOnSource(_)
         | Filter::NotControlledByReferenceController
         | Filter::LowestManaValueOnBattlefield(_)
+        | Filter::GreatestPowerOfItsController(_)
         | Filter::RingBearer
         | Filter::CmcEqualsYourUnspentMana
         | Filter::ControlledByChooser
@@ -656,6 +727,8 @@ impl HeuristicAgent {
         | Filter::PowerAtLeastAmount(_)
         | Filter::PowerEqualsAmount(_)
         | Filter::ToughnessEqualsAmount(_)
+        | Filter::ToughnessAtMostAmount(_)
+        | Filter::ToughnessAtLeastAmount(_)
         | Filter::CmcEqualsChosenNumber
         | Filter::PowerEqualsChosenNumber
         | Filter::ToughnessEqualsChosenNumber
@@ -667,6 +740,9 @@ impl HeuristicAgent {
         | Filter::SharesNameWithReference
         | Filter::CastForBlitz
         | Filter::FirstMatchingSpellThisTurn(_)
+        | Filter::NthMatchingSpellThisTurn(..)
+        // Asked of an attack as it is declared, never of a target.
+        | Filter::AttackingDefender(_)
         | Filter::EnteredCurrentZoneThisTurn(_)
         | Filter::ExiledByYou => None,
         }
@@ -788,13 +864,15 @@ impl HeuristicAgent {
         if let Some(room_choice) = self.undercity_room_mode(view, options) {
             return room_choice;
         }
-        let Some(modes) = Self::modal_modes(view, object) else {
+        let sets = options
+            .iter()
+            .any(|option| matches!(option.kind, CastModeKind::Modes(_)));
+        let modes = Self::modal_modes(view, object)
+            .or_else(|| sets.then(|| Self::several_modes(view, object)).flatten());
+        let Some(modes) = modes else {
             return self.choose_inline_mode(view, object, options, effects);
         };
-        if options
-            .iter()
-            .any(|option| matches!(option.kind, CastModeKind::Modes(_)))
-        {
+        if sets {
             return self.cast_modes(view, object, modes, options);
         }
         if options
@@ -971,6 +1049,9 @@ impl HeuristicAgent {
             .enumerate()
             .filter_map(|(position, option)| match option.kind {
                 CastModeKind::Modes(set) => Some((position, set)),
+                // Beside the sets of a kicked or entwined spell: that mode
+                // alone, and offered before them, so it wins a tie.
+                CastModeKind::Mode(mode) if mode < 8 => Some((position, 1 << mode)),
                 _ => None,
             })
             .max_by_key(|&(position, set)| {
@@ -982,7 +1063,8 @@ impl HeuristicAgent {
                     .collect();
                 let idle = reaches.contains(&Some(false));
                 let reached = reaches.iter().filter(|r| **r == Some(true)).count();
-                (!idle, reached, std::cmp::Reverse(position))
+                // No mode at all is worth less than one nobody could read.
+                (!idle, set != 0, reached, std::cmp::Reverse(position))
             })
             .map_or(0, |(position, _)| position)
     }
@@ -1059,7 +1141,9 @@ impl HeuristicAgent {
                     let useful = count.min(cap);
                     let w = self.mode_worth(view, mode, object);
                     if r == Some(true) || w > 0 {
-                        reached += usize::try_from(useful).unwrap_or(0);
+                        // Modes worth pawprints count by them (CR 700.2i).
+                        reached += usize::try_from(useful).unwrap_or(0)
+                            * usize::from(mode.pawprints.max(1));
                     }
                     worth = worth.saturating_add(i64::from(useful).saturating_mul(w));
                 }
@@ -1259,6 +1343,8 @@ impl HeuristicAgent {
                     second_targets: None,
                     cost_override: None,
                     additional_cost: None,
+                    escalate: false,
+                    pawprints: 0,
                 };
                 let worth = self.mode_worth(view, &synth_mode, object);
                 let signed = if is_controller {
@@ -1292,6 +1378,20 @@ impl HeuristicAgent {
             });
         let only = found.next()?;
         found.all(|other| std::ptr::eq(other, only)).then_some(only)
+    }
+
+    /// The modes of the triggered ability that asks which of them to choose,
+    /// where [`Self::modal_modes`] finds more than one list: "enters or
+    /// attacks" is two abilities that print the same modes.
+    fn several_modes(view: &PlayerView, object: ObjectId) -> Option<&'static [SpellMode]> {
+        let rules = view.object(object)?.rules?;
+        let mut found = baylee_cards::by_index(rules.card)?
+            .abilities_for_face(usize::from(rules.face))
+            .iter()
+            .filter_map(AbilityDef::several_trigger_modes)
+            .map(|(modes, _)| modes);
+        let first = found.next()?;
+        found.all(|other| other == first).then_some(first)
     }
 
     /// Extracts inline `ChooseOne` / `ChooseOneRestricted` choices from the
@@ -1362,7 +1462,7 @@ impl HeuristicAgent {
         effects: &[Effect],
     ) -> usize {
         let Some(choices) = Self::inline_choices(view, object, effects) else {
-            return 0;
+            return self.faced_mode(view, object, options, effects).unwrap_or(0);
         };
         options
             .iter()
@@ -1508,6 +1608,9 @@ impl HeuristicAgent {
             PlayerRel::You => vec![view.seat],
             PlayerRel::EachPlayer => every().collect(),
             PlayerRel::ActivePlayer => every().filter(|p| *p == view.active).collect(),
+            PlayerRel::NonactivePlayers => every()
+                .filter(|p| *p != view.active && Some(*p) != view.active_partner)
+                .collect(),
             // The one seat with strictly the most life, as the view shows
             // every seat's life; nobody on a tie.
             PlayerRel::MostLife => {
@@ -1558,6 +1661,8 @@ impl HeuristicAgent {
             | PlayerRel::RememberedController
             | PlayerRel::RememberedOwner
             | PlayerRel::RememberedPlayer
+            | PlayerRel::RememberedOpponent
+            | PlayerRel::UnrememberedPlayer
             | PlayerRel::ControllerOfEvent
             | PlayerRel::DamagedPlayer
             | PlayerRel::EventPlayer
@@ -1656,6 +1761,9 @@ fn player_rel_for_seat(
         PlayerRel::You => Some(seat == view.seat),
         PlayerRel::Opponent | PlayerRel::EachOpponent => Some(agent.hostile(seat, view.seat)),
         PlayerRel::ActivePlayer => Some(seat == view.active),
+        PlayerRel::NonactivePlayers => {
+            Some(seat != view.active && Some(seat) != view.active_partner)
+        }
         PlayerRel::EachPlayer => Some(true),
         PlayerRel::EachOtherPlayer => Some(seat != view.seat),
         PlayerRel::EnchantedPlayer => {

@@ -81,7 +81,7 @@ impl Tx<'_> {
         &mut self,
         api: &str,
         p: &mut Params,
-        _target: Option<&str>,
+        target: Option<&str>,
         flags: LineFlags,
     ) -> Option<Vec<String>> {
         self.capture_scope.as_ref()?;
@@ -232,8 +232,8 @@ impl Tx<'_> {
                 probe.take("Destination");
                 let at_eot = probe.take("AtEOT")?;
                 let (whose, delayed_eff) = match at_eot.as_str() {
-                    "YourSacrifice" => ("Some(PlayerRel::You)", "Effect::SacrificeEvent"),
-                    "Sacrifice" => ("None", "Effect::SacrificeEvent"),
+                    "YourSacrifice" => ("Some(PlayerRel::You)", super::lane_values::SACRIFICE_IT),
+                    "Sacrifice" => ("None", super::lane_values::SACRIFICE_IT),
                     "YourExile" => (
                         "Some(PlayerRel::You)",
                         "Effect::exile(TargetSpec::EventObject)",
@@ -273,6 +273,22 @@ impl Tx<'_> {
                      this_turn_only: false, recurring: false }}, condition: None, targets: None, \
                      remember: TriggerRemember::EventObject, effects: &[{delayed_eff}] }}] }}"
                 )])
+            }
+            // "If a creature is dealt damage this way, it gets +5/+0": a pump of
+            // the captured objects of one kind, which is what `PumpAll` over
+            // them says.
+            "Pump" if !p.has("ValidCards") => {
+                let sub = sub_filter.as_deref().filter(|sub| !sub.contains(','))?;
+                let mut probe = p.clone();
+                probe.take("Defined");
+                let joint = if sub.contains('.') { '+' } else { '.' };
+                probe.entries.push((
+                    "ValidCards".to_string(),
+                    format!("{sub}{joint}IsRemembered"),
+                ));
+                let effects = self.wave27c_remembered_step("PumpAll", &mut probe, target, flags)?;
+                *p = probe;
+                Some(effects)
             }
             "Tap" | "Untap" if sub_filter.is_some() => {
                 let mut probe = p.clone();

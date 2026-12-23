@@ -82,6 +82,12 @@ impl Tx<'_> {
                 self.body.notes.push("friends forever".to_string());
                 return ExtraOutcome::Handled(Some(()));
             }
+            "Partner:Survivors" | "Partner:Father & Son" | "Partner:Character select" => {
+                self.body
+                    .notes
+                    .push(line["Partner:".len()..].to_lowercase());
+                return ExtraOutcome::Handled(Some(()));
+            }
             "CARDNAME can be your commander." => {
                 self.body.notes.push("can be your commander".to_string());
                 return ExtraOutcome::Handled(Some(()));
@@ -113,12 +119,12 @@ impl Tx<'_> {
                 self.body.keywords.push("KeywordSet::STORIED".to_string());
                 return ExtraOutcome::Handled(Some(()));
             }
-            // CR 702.131b: `GameState::award_citys_blessings` checks battlefield
-            // permanents only; non-permanent spells with Ascend must stay stubs.
+            // CR 702.131a: on a spell it is the first thing the spell does
+            // (`lane_ascend_first`); on a permanent the engine asks the keyword.
             "Ascend" if self.is_instant_or_sorcery() => {
-                return ExtraOutcome::Handled(
-                    self.deny("keyword `Ascend` on a non-permanent spell".to_string()),
-                );
+                self.lane_ascend = true;
+                self.body.keywords.push("KeywordSet::ASCEND".to_string());
+                return ExtraOutcome::Handled(Some(()));
             }
             // CR 702.39a–b: Provoke; multiple printed instances trigger separately.
             "Provoke" => {
@@ -311,8 +317,11 @@ impl Tx<'_> {
     /// `AbilityDef::Ward { mana }`).
     pub(super) fn ward_effect_expr(&mut self, rest: &str, allow_generic: bool) -> Option<String> {
         let rest = rest.trim();
-        if rest.contains(':') {
-            return self.deny(format!("ward `{rest}`"));
+        if let Some((first, second)) = rest.split_once(':') {
+            return self.lane_mixed2_ward_choice(first, second);
+        }
+        if let Some(effect) = super::lane_static::ward_mana_and_life(rest) {
+            return Some(effect);
         }
         if allow_generic
             && let Ok(n) = rest.parse::<u32>()
@@ -813,6 +822,15 @@ impl Tx<'_> {
         let Some((mode, p)) = Params::parse(spec) else {
             return ExtraOutcome::Pass;
         };
+        if let super::lane_static::LaneRead::Mine(read) = self.lane_joined_bans(&mode, &p) {
+            return ExtraOutcome::Handled(read);
+        }
+        if let super::lane_static::LaneRead::Mine(read) = self.lane_rule_static(&mode, &p) {
+            return ExtraOutcome::Handled(read);
+        }
+        if let super::lane_static::LaneRead::Mine(read) = self.lane_granted_cycling(&mode, &p) {
+            return ExtraOutcome::Handled(read);
+        }
         match mode.as_str() {
             "CantAttack,CantBlock" => ExtraOutcome::Handled(self.cant_attack_or_block(p)),
             "CastWithFlash" => ExtraOutcome::Handled(self.cast_with_flash(p)),
@@ -1085,10 +1103,17 @@ impl Tx<'_> {
         }
         let event = match p.take("ValidMode").as_deref() {
             Some("ChangesZone" | "ChangesZoneAll" | "ChangesZone,ChangesZoneAll") => {
-                if p.take("Destination").as_deref() != Some("Battlefield")
-                    || p.take("ValidCause").as_deref() != Some("Permanent")
-                {
+                if p.take("Destination").as_deref() != Some("Battlefield") {
                     return self.deny("static ability `S: Mode$ DisableTriggers`".to_string());
+                }
+                match p.take("ValidCause").as_deref() {
+                    Some("Permanent") => {}
+                    Some(cause) if p.exhausted() => {
+                        return self.lane_mixed2_silent_entries(cause);
+                    }
+                    _ => {
+                        return self.deny("static ability `S: Mode$ DisableTriggers`".to_string());
+                    }
                 }
                 "TriggerEventKind::EntersBattlefield"
             }
@@ -1240,6 +1265,10 @@ impl Tx<'_> {
     fn cant_sacrifice(&mut self, mut p: Params) -> Option<()> {
         p.drop_prose();
         let zone = self.take_static_effect_zone(&mut p, "CantSacrifice")?;
+        // The default zone written out, as a granted static does.
+        if p.peek("ActiveZones") == Some("Battlefield") {
+            p.take("ActiveZones");
+        }
         if let Some(sec) = p.take("Secondary")
             && sec != "True"
         {
@@ -1357,17 +1386,19 @@ impl Tx<'_> {
         {
             return self.deny("static ability `S: Mode$ CantSearchLibrary`".to_string());
         }
-        if !matches!(
-            p.take("ValidPlayer").as_deref(),
-            Some("Opponent" | "Player.Opponent")
-        ) {
-            return self.deny("static ability `S: Mode$ CantSearchLibrary`".to_string());
-        }
+        let who = match p.take("ValidPlayer").as_deref() {
+            Some("Opponent" | "Player.Opponent") => "PlayerRel::EachOpponent",
+            Some("Player") => "PlayerRel::EachPlayer",
+            _ => return self.deny("static ability `S: Mode$ CantSearchLibrary`".to_string()),
+        };
         let condition = self.condition(&mut p)?;
         if !p.exhausted() {
             return self.deny("static ability `S: Mode$ CantSearchLibrary`".to_string());
         }
-        let mut expr = Self::static_expr("Filter::Any", "Modifier::OpponentsCantSearch");
+        let mut expr = Self::static_expr(
+            "Filter::Any",
+            &format!("Modifier::Rule(StaticRule::CantSearchLibraries {{ who: {who} }})"),
+        );
         if !condition.is_empty()
             && let Some(open) = expr.strip_suffix(')')
         {
@@ -1594,6 +1625,7 @@ impl Tx<'_> {
     /// Extended `S: Mode$ Continuous` handlers for Station thresholds, Leveler
     /// bands, Library/Graveyard/Hand rules, Layer 4/5/6 characteristic rules,
     /// and extra `CheckSVar$` conditions not yet in `activated::svar_condition`.
+    #[allow(clippy::too_many_lines)]
     fn try_extra_continuous(&mut self, spec: &str, p: Params) -> ExtraOutcome {
         if p.peek("AffectedDefined") == Some("Self") {
             if let Some(min) = p
@@ -1617,6 +1649,9 @@ impl Tx<'_> {
         if p.has("AdditionalVote") || p.has("AdditionalOptionalVote") {
             return ExtraOutcome::Handled(self.continuous_additional_votes(p));
         }
+        if Self::lane_loses_beside_a_grant(&p) {
+            return ExtraOutcome::Handled(self.lane_loses_all_other(p));
+        }
         if matches!(p.peek("EffectZone"), None | Some("Battlefield"))
             && matches!(p.peek("AffectedZone"), None | Some("Battlefield"))
             && !p.has("CharacteristicDefining")
@@ -1638,11 +1673,13 @@ impl Tx<'_> {
         if p.peek("Affected")
             .is_some_and(is_player_continuous_affected)
             && (p.has("SetMaxHandSize")
+                || p.has("RaiseMaxHandSize")
                 || p.has("NoHandSize")
                 || p.has("AdjustLandPlays")
                 || p.has("ControlOpponentsSearchingLibrary")
                 || p.peek("AddKeyword").is_some_and(|k| {
                     k == "Hexproof"
+                        || k == "Shroud"
                         || k == "CantSearchLibrary"
                         || k == "LimitSearchLibrary"
                         || k.starts_with("Protection:")
@@ -2088,7 +2125,9 @@ impl Tx<'_> {
             return deny(self);
         };
         let is_unfiltered_card = shape.cleaned == "Card";
-        if let Some(look_who) = may_look {
+        if let Some(look_who) =
+            may_look.filter(|who| is_unfiltered_card || !self.lane_look_already_given(who, &cond))
+        {
             // Only emit unconditional look/reveal when `Affected$` covers any top card.
             if !is_unfiltered_card {
                 return deny(self);
@@ -2395,7 +2434,7 @@ impl Tx<'_> {
         Some(())
     }
 
-    fn condition_any_wave21(&mut self, p: &mut Params) -> Option<String> {
+    pub(super) fn condition_any_wave21(&mut self, p: &mut Params) -> Option<String> {
         let extra = p.peek("Condition").and_then(Self::wave21_named_condition);
         if extra.is_some() {
             p.take("Condition");

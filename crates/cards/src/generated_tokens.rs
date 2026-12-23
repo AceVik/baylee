@@ -25,59 +25,60 @@
 use crate::tokens;
 pub use crate::tokens::{
     ALLY_1_1_WHITE, ANGEL_4_4_WHITE_FLYING, ARMY_0_0_BLACK, BEAST_5_5_GREEN, BIRD_1_1_WHITE_FLYING,
-    BLOOD, BOAR_2_2_GREEN, BRISELA_VOICE_OF_NIGHTMARES, CLUE, CONSTRUCT_ARTIFACT_0_0,
-    ELEMENTAL_X_X_GREEN_WHITE, FEATHER_RED_A49C2DBA7, FOOD, GNOME_SOLDIER_WHITE_DYNAMIC,
-    GOBLIN_SHAMAN_2_2_RED, HANWEIR_THE_WRITHING_TOWNSHIP, HUMAN_SOLDIER_1_1_WHITE, ILLUSION_X_BLUE,
-    JACE_PLANESWALKER_BLUE, JUNK, KNIGHT_2_2_WHITE_BLUE_VIGILANCE, MAP, PHYREXIAN_GERM_0_0_BLACK,
-    PHYREXIAN_MITE_1_1, PILOT_1_1_COLORLESS, POWERSTONE, SERVO_1_1, SHAPESHIFTER_1_1_CHANGELING,
-    SHAPESHIFTER_2_2_BLUE_CHANGELING, SNAKE_1_1_ARTIFACT_POISON, SOLDIER_1_1_WHITE,
-    SPIRIT_1_1_COLORLESS, SPIRIT_1_1_COLORLESS_SPIRIT_COMBAT,
-    TETRAVITE_1_1_COLORLESS_ARTIFACT_FLYING, TOWER_AMBER_COMMON, TOWER_AMBER_MYTHIC,
-    TOWER_AMBER_RARE, TOWER_AMBER_UNCOMMON, TOWER_BANNER_COMMON, TOWER_BANNER_MYTHIC,
-    TOWER_BANNER_RARE, TOWER_BANNER_UNCOMMON, TOWER_CHALICE_COMMON, TOWER_CHALICE_MYTHIC,
-    TOWER_CHALICE_RARE, TOWER_CHALICE_UNCOMMON, TOWER_COIL_COMMON, TOWER_COIL_MYTHIC,
-    TOWER_COIL_RARE, TOWER_COIL_UNCOMMON, TOWER_CRADLE_COMMON, TOWER_CRADLE_MYTHIC,
-    TOWER_CRADLE_RARE, TOWER_CRADLE_UNCOMMON, TOWER_GROVE_COMMON, TOWER_GROVE_MYTHIC,
-    TOWER_GROVE_RARE, TOWER_GROVE_UNCOMMON, TOWER_HARVEST_COMMON, TOWER_HARVEST_MYTHIC,
-    TOWER_HARVEST_RARE, TOWER_HARVEST_UNCOMMON, TOWER_HEALING_POTION, TOWER_HEARTH_COMMON,
-    TOWER_HEARTH_MYTHIC, TOWER_HEARTH_RARE, TOWER_HEARTH_UNCOMMON, TOWER_MANA_POTION,
-    TOWER_ROOTS_COMMON, TOWER_ROOTS_MYTHIC, TOWER_ROOTS_RARE, TOWER_ROOTS_UNCOMMON,
-    TOWER_RUN_ACORN_COMMON, TOWER_RUN_ACORN_MYTHIC, TOWER_RUN_ACORN_RARE, TOWER_RUN_ACORN_UNCOMMON,
-    TOWER_RUN_AEGIS_COMMON, TOWER_RUN_AEGIS_MYTHIC, TOWER_RUN_AEGIS_RARE, TOWER_RUN_AEGIS_UNCOMMON,
-    TOWER_RUN_AMBER_COMMON, TOWER_RUN_AMBER_MYTHIC, TOWER_RUN_AMBER_RARE, TOWER_RUN_AMBER_UNCOMMON,
-    TOWER_RUN_BANNER_COMMON, TOWER_RUN_BANNER_MYTHIC, TOWER_RUN_BANNER_RARE,
-    TOWER_RUN_BANNER_UNCOMMON, TOWER_RUN_BELL_COMMON, TOWER_RUN_BELL_MYTHIC, TOWER_RUN_BELL_RARE,
-    TOWER_RUN_BELL_UNCOMMON, TOWER_RUN_CHALICE_COMMON, TOWER_RUN_CHALICE_MYTHIC,
-    TOWER_RUN_CHALICE_RARE, TOWER_RUN_CHALICE_UNCOMMON, TOWER_RUN_COIL_COMMON,
-    TOWER_RUN_COIL_MYTHIC, TOWER_RUN_COIL_RARE, TOWER_RUN_COIL_UNCOMMON, TOWER_RUN_COMPASS_COMMON,
-    TOWER_RUN_COMPASS_MYTHIC, TOWER_RUN_COMPASS_RARE, TOWER_RUN_COMPASS_UNCOMMON,
-    TOWER_RUN_CRADLE_COMMON, TOWER_RUN_CRADLE_MYTHIC, TOWER_RUN_CRADLE_RARE,
-    TOWER_RUN_CRADLE_UNCOMMON, TOWER_RUN_GROVE_COMMON, TOWER_RUN_GROVE_MYTHIC,
-    TOWER_RUN_GROVE_RARE, TOWER_RUN_GROVE_UNCOMMON, TOWER_RUN_HARVEST_COMMON,
-    TOWER_RUN_HARVEST_MYTHIC, TOWER_RUN_HARVEST_RARE, TOWER_RUN_HARVEST_UNCOMMON,
-    TOWER_RUN_HEARTH_COMMON, TOWER_RUN_HEARTH_MYTHIC, TOWER_RUN_HEARTH_RARE,
-    TOWER_RUN_HEARTH_UNCOMMON, TOWER_RUN_HEARTWOOD_COMMON, TOWER_RUN_HEARTWOOD_MYTHIC,
-    TOWER_RUN_HEARTWOOD_RARE, TOWER_RUN_HEARTWOOD_UNCOMMON, TOWER_RUN_LANTERN_COMMON,
-    TOWER_RUN_LANTERN_MYTHIC, TOWER_RUN_LANTERN_RARE, TOWER_RUN_LANTERN_UNCOMMON,
-    TOWER_RUN_LENS_COMMON, TOWER_RUN_LENS_MYTHIC, TOWER_RUN_LENS_RARE, TOWER_RUN_LENS_UNCOMMON,
-    TOWER_RUN_ROOTS_COMMON, TOWER_RUN_ROOTS_MYTHIC, TOWER_RUN_ROOTS_RARE, TOWER_RUN_ROOTS_UNCOMMON,
-    TOWER_RUN_SATCHEL_COMMON, TOWER_RUN_SATCHEL_MYTHIC, TOWER_RUN_SATCHEL_RARE,
-    TOWER_RUN_SATCHEL_UNCOMMON, TOWER_RUN_SPINDLE_COMMON, TOWER_RUN_SPINDLE_MYTHIC,
-    TOWER_RUN_SPINDLE_RARE, TOWER_RUN_SPINDLE_UNCOMMON, TOWER_RUNIC_ASH_BANNER_COMMON,
-    TOWER_RUNIC_ASH_BANNER_MYTHIC, TOWER_RUNIC_ASH_BANNER_RARE, TOWER_RUNIC_ASH_BANNER_UNCOMMON,
-    TOWER_RUNIC_ASH_BULWARK_COMMON, TOWER_RUNIC_ASH_BULWARK_MYTHIC, TOWER_RUNIC_ASH_BULWARK_RARE,
-    TOWER_RUNIC_ASH_BULWARK_UNCOMMON, TOWER_RUNIC_ASH_CHALICE_COMMON,
-    TOWER_RUNIC_ASH_CHALICE_MYTHIC, TOWER_RUNIC_ASH_CHALICE_RARE, TOWER_RUNIC_ASH_CHALICE_UNCOMMON,
-    TOWER_RUNIC_ASH_FLASK_COMMON, TOWER_RUNIC_ASH_FLASK_MYTHIC, TOWER_RUNIC_ASH_FLASK_RARE,
-    TOWER_RUNIC_ASH_FLASK_UNCOMMON, TOWER_RUNIC_ASH_HORN_COMMON, TOWER_RUNIC_ASH_HORN_MYTHIC,
-    TOWER_RUNIC_ASH_HORN_RARE, TOWER_RUNIC_ASH_HORN_UNCOMMON, TOWER_RUNIC_ASH_LENS_COMMON,
-    TOWER_RUNIC_ASH_LENS_MYTHIC, TOWER_RUNIC_ASH_LENS_RARE, TOWER_RUNIC_ASH_LENS_UNCOMMON,
-    TOWER_RUNIC_ASH_PRISM_COMMON, TOWER_RUNIC_ASH_PRISM_MYTHIC, TOWER_RUNIC_ASH_PRISM_RARE,
-    TOWER_RUNIC_ASH_PRISM_UNCOMMON, TOWER_RUNIC_ASH_SCEPTER_COMMON, TOWER_RUNIC_ASH_SCEPTER_MYTHIC,
-    TOWER_RUNIC_ASH_SCEPTER_RARE, TOWER_RUNIC_ASH_SCEPTER_UNCOMMON, TOWER_RUNIC_ASH_SEED_COMMON,
-    TOWER_RUNIC_ASH_SEED_MYTHIC, TOWER_RUNIC_ASH_SEED_RARE, TOWER_RUNIC_ASH_SEED_UNCOMMON,
-    TOWER_RUNIC_ASH_TOME_COMMON, TOWER_RUNIC_ASH_TOME_MYTHIC, TOWER_RUNIC_ASH_TOME_RARE,
-    TOWER_RUNIC_ASH_TOME_UNCOMMON, TOWER_RUNIC_BLOOM_BANNER_COMMON,
+    BLOOD, BOAR_2_2_GREEN, BRISELA_VOICE_OF_NIGHTMARES, CHITTERING_HOST, CLUE,
+    CONSTRUCT_ARTIFACT_0_0, ELEMENTAL_X_X_GREEN_WHITE, FEATHER_RED_A49C2DBA7, FOOD,
+    GNOME_SOLDIER_WHITE_DYNAMIC, GOBLIN_SHAMAN_2_2_RED, HANWEIR_THE_WRITHING_TOWNSHIP,
+    HUMAN_SOLDIER_1_1_WHITE, ILLUSION_X_BLUE, JACE_PLANESWALKER_BLUE, JUNK,
+    KNIGHT_2_2_WHITE_BLUE_VIGILANCE, MAP, PHYREXIAN_GERM_0_0_BLACK, PHYREXIAN_MITE_1_1,
+    PILOT_1_1_COLORLESS, POWERSTONE, RAGNAROK_DIVINE_DELIVERANCE, SERVO_1_1,
+    SHAPESHIFTER_1_1_CHANGELING, SHAPESHIFTER_2_2_BLUE_CHANGELING, SNAKE_1_1_ARTIFACT_POISON,
+    SOLDIER_1_1_WHITE, SPIRIT_1_1_COLORLESS, SPIRIT_1_1_COLORLESS_SPIRIT_COMBAT,
+    TETRAVITE_1_1_COLORLESS_ARTIFACT_FLYING, TITANIA_GAEA_INCARNATE, TOWER_AMBER_COMMON,
+    TOWER_AMBER_MYTHIC, TOWER_AMBER_RARE, TOWER_AMBER_UNCOMMON, TOWER_BANNER_COMMON,
+    TOWER_BANNER_MYTHIC, TOWER_BANNER_RARE, TOWER_BANNER_UNCOMMON, TOWER_CHALICE_COMMON,
+    TOWER_CHALICE_MYTHIC, TOWER_CHALICE_RARE, TOWER_CHALICE_UNCOMMON, TOWER_COIL_COMMON,
+    TOWER_COIL_MYTHIC, TOWER_COIL_RARE, TOWER_COIL_UNCOMMON, TOWER_CRADLE_COMMON,
+    TOWER_CRADLE_MYTHIC, TOWER_CRADLE_RARE, TOWER_CRADLE_UNCOMMON, TOWER_GROVE_COMMON,
+    TOWER_GROVE_MYTHIC, TOWER_GROVE_RARE, TOWER_GROVE_UNCOMMON, TOWER_HARVEST_COMMON,
+    TOWER_HARVEST_MYTHIC, TOWER_HARVEST_RARE, TOWER_HARVEST_UNCOMMON, TOWER_HEALING_POTION,
+    TOWER_HEARTH_COMMON, TOWER_HEARTH_MYTHIC, TOWER_HEARTH_RARE, TOWER_HEARTH_UNCOMMON,
+    TOWER_MANA_POTION, TOWER_ROOTS_COMMON, TOWER_ROOTS_MYTHIC, TOWER_ROOTS_RARE,
+    TOWER_ROOTS_UNCOMMON, TOWER_RUN_ACORN_COMMON, TOWER_RUN_ACORN_MYTHIC, TOWER_RUN_ACORN_RARE,
+    TOWER_RUN_ACORN_UNCOMMON, TOWER_RUN_AEGIS_COMMON, TOWER_RUN_AEGIS_MYTHIC, TOWER_RUN_AEGIS_RARE,
+    TOWER_RUN_AEGIS_UNCOMMON, TOWER_RUN_AMBER_COMMON, TOWER_RUN_AMBER_MYTHIC, TOWER_RUN_AMBER_RARE,
+    TOWER_RUN_AMBER_UNCOMMON, TOWER_RUN_BANNER_COMMON, TOWER_RUN_BANNER_MYTHIC,
+    TOWER_RUN_BANNER_RARE, TOWER_RUN_BANNER_UNCOMMON, TOWER_RUN_BELL_COMMON, TOWER_RUN_BELL_MYTHIC,
+    TOWER_RUN_BELL_RARE, TOWER_RUN_BELL_UNCOMMON, TOWER_RUN_CHALICE_COMMON,
+    TOWER_RUN_CHALICE_MYTHIC, TOWER_RUN_CHALICE_RARE, TOWER_RUN_CHALICE_UNCOMMON,
+    TOWER_RUN_COIL_COMMON, TOWER_RUN_COIL_MYTHIC, TOWER_RUN_COIL_RARE, TOWER_RUN_COIL_UNCOMMON,
+    TOWER_RUN_COMPASS_COMMON, TOWER_RUN_COMPASS_MYTHIC, TOWER_RUN_COMPASS_RARE,
+    TOWER_RUN_COMPASS_UNCOMMON, TOWER_RUN_CRADLE_COMMON, TOWER_RUN_CRADLE_MYTHIC,
+    TOWER_RUN_CRADLE_RARE, TOWER_RUN_CRADLE_UNCOMMON, TOWER_RUN_GROVE_COMMON,
+    TOWER_RUN_GROVE_MYTHIC, TOWER_RUN_GROVE_RARE, TOWER_RUN_GROVE_UNCOMMON,
+    TOWER_RUN_HARVEST_COMMON, TOWER_RUN_HARVEST_MYTHIC, TOWER_RUN_HARVEST_RARE,
+    TOWER_RUN_HARVEST_UNCOMMON, TOWER_RUN_HEARTH_COMMON, TOWER_RUN_HEARTH_MYTHIC,
+    TOWER_RUN_HEARTH_RARE, TOWER_RUN_HEARTH_UNCOMMON, TOWER_RUN_HEARTWOOD_COMMON,
+    TOWER_RUN_HEARTWOOD_MYTHIC, TOWER_RUN_HEARTWOOD_RARE, TOWER_RUN_HEARTWOOD_UNCOMMON,
+    TOWER_RUN_LANTERN_COMMON, TOWER_RUN_LANTERN_MYTHIC, TOWER_RUN_LANTERN_RARE,
+    TOWER_RUN_LANTERN_UNCOMMON, TOWER_RUN_LENS_COMMON, TOWER_RUN_LENS_MYTHIC, TOWER_RUN_LENS_RARE,
+    TOWER_RUN_LENS_UNCOMMON, TOWER_RUN_ROOTS_COMMON, TOWER_RUN_ROOTS_MYTHIC, TOWER_RUN_ROOTS_RARE,
+    TOWER_RUN_ROOTS_UNCOMMON, TOWER_RUN_SATCHEL_COMMON, TOWER_RUN_SATCHEL_MYTHIC,
+    TOWER_RUN_SATCHEL_RARE, TOWER_RUN_SATCHEL_UNCOMMON, TOWER_RUN_SPINDLE_COMMON,
+    TOWER_RUN_SPINDLE_MYTHIC, TOWER_RUN_SPINDLE_RARE, TOWER_RUN_SPINDLE_UNCOMMON,
+    TOWER_RUNIC_ASH_BANNER_COMMON, TOWER_RUNIC_ASH_BANNER_MYTHIC, TOWER_RUNIC_ASH_BANNER_RARE,
+    TOWER_RUNIC_ASH_BANNER_UNCOMMON, TOWER_RUNIC_ASH_BULWARK_COMMON,
+    TOWER_RUNIC_ASH_BULWARK_MYTHIC, TOWER_RUNIC_ASH_BULWARK_RARE, TOWER_RUNIC_ASH_BULWARK_UNCOMMON,
+    TOWER_RUNIC_ASH_CHALICE_COMMON, TOWER_RUNIC_ASH_CHALICE_MYTHIC, TOWER_RUNIC_ASH_CHALICE_RARE,
+    TOWER_RUNIC_ASH_CHALICE_UNCOMMON, TOWER_RUNIC_ASH_FLASK_COMMON, TOWER_RUNIC_ASH_FLASK_MYTHIC,
+    TOWER_RUNIC_ASH_FLASK_RARE, TOWER_RUNIC_ASH_FLASK_UNCOMMON, TOWER_RUNIC_ASH_HORN_COMMON,
+    TOWER_RUNIC_ASH_HORN_MYTHIC, TOWER_RUNIC_ASH_HORN_RARE, TOWER_RUNIC_ASH_HORN_UNCOMMON,
+    TOWER_RUNIC_ASH_LENS_COMMON, TOWER_RUNIC_ASH_LENS_MYTHIC, TOWER_RUNIC_ASH_LENS_RARE,
+    TOWER_RUNIC_ASH_LENS_UNCOMMON, TOWER_RUNIC_ASH_PRISM_COMMON, TOWER_RUNIC_ASH_PRISM_MYTHIC,
+    TOWER_RUNIC_ASH_PRISM_RARE, TOWER_RUNIC_ASH_PRISM_UNCOMMON, TOWER_RUNIC_ASH_SCEPTER_COMMON,
+    TOWER_RUNIC_ASH_SCEPTER_MYTHIC, TOWER_RUNIC_ASH_SCEPTER_RARE, TOWER_RUNIC_ASH_SCEPTER_UNCOMMON,
+    TOWER_RUNIC_ASH_SEED_COMMON, TOWER_RUNIC_ASH_SEED_MYTHIC, TOWER_RUNIC_ASH_SEED_RARE,
+    TOWER_RUNIC_ASH_SEED_UNCOMMON, TOWER_RUNIC_ASH_TOME_COMMON, TOWER_RUNIC_ASH_TOME_MYTHIC,
+    TOWER_RUNIC_ASH_TOME_RARE, TOWER_RUNIC_ASH_TOME_UNCOMMON, TOWER_RUNIC_BLOOM_BANNER_COMMON,
     TOWER_RUNIC_BLOOM_BANNER_MYTHIC, TOWER_RUNIC_BLOOM_BANNER_RARE,
     TOWER_RUNIC_BLOOM_BANNER_UNCOMMON, TOWER_RUNIC_BLOOM_BULWARK_COMMON,
     TOWER_RUNIC_BLOOM_BULWARK_MYTHIC, TOWER_RUNIC_BLOOM_BULWARK_RARE,
@@ -8485,6 +8486,626 @@ pub static GIANT_WARRIOR_5_5_WHITE: TokenDef = TokenDef {
     ..TokenDef::DEFAULT
 };
 
+/// 1/1 red Elemental.
+pub static ELEMENTAL_1_1_RED_AE9C16E05: TokenDef = TokenDef {
+    name: "Elemental",
+    colors: ColorSet::from_slice(&[Color::Red]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::ELEMENTAL],
+    power: Some(1),
+    toughness: Some(1),
+    abilities: &[triggered!(
+        Trigger::BecomesTapped(&Filter::This),
+        &[Effect::DealDamage {
+            amount: Amount::Fixed(1),
+            target: TargetSpec::Player(PlayerRel::Chosen)
+        }],
+        targets = Some(TargetReq::one(TargetSpec::AnyPlayer))
+    )],
+    ..TokenDef::DEFAULT
+};
+
+/// */* white Spirit.
+pub static SPIRIT_X_X_WHITE: TokenDef = TokenDef {
+    name: "Spirit",
+    colors: ColorSet::from_slice(&[Color::White]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::SPIRIT],
+    ..TokenDef::DEFAULT
+};
+
+/// 2/2 green Spider with reach.
+pub static SPIDER_2_2_GREEN_REACH: TokenDef = TokenDef {
+    name: "Spider",
+    colors: ColorSet::from_slice(&[Color::Green]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::SPIDER],
+    power: Some(2),
+    toughness: Some(2),
+    keywords: KeywordSet::REACH,
+    ..TokenDef::DEFAULT
+};
+
+/// 3/3 green Phyrexian Beast with toxic 1.
+pub static PHYREXIAN_BEAST_3_3_GREEN_TOXIC_1: TokenDef = TokenDef {
+    name: "Phyrexian Beast",
+    colors: ColorSet::from_slice(&[Color::Green]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::PHYREXIAN, creature::BEAST],
+    power: Some(3),
+    toughness: Some(3),
+    abilities: &[AbilityDef::Toxic { poison: 1 }],
+    ..TokenDef::DEFAULT
+};
+
+/// */* blue Spirit with flying.
+pub static SPIRIT_X_X_BLUE_FLYING: TokenDef = TokenDef {
+    name: "Spirit",
+    colors: ColorSet::from_slice(&[Color::Blue]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::SPIRIT],
+    keywords: KeywordSet::FLYING,
+    ..TokenDef::DEFAULT
+};
+
+/// */* blue legendary Beau.
+pub static BEAU_LEGENDARY_X_X_BLUE_AC1FE3DC7: TokenDef = TokenDef {
+    name: "Beau",
+    colors: ColorSet::from_slice(&[Color::Blue]),
+    types: TypeSet::CREATURE,
+    supertypes: SupertypeSet::LEGENDARY,
+    subtypes: &[creature::OX],
+    abilities: &[static_ability!(
+        Filter::This,
+        Modifier::CharacteristicPT {
+            count: PtCount::YouControl(&Filter::YOUR_LAND),
+            toughness_plus: 0
+        }
+    )],
+    ..TokenDef::DEFAULT
+};
+
+/// 0/0 green Ooze with trample.
+pub static OOZE_0_0_GREEN_TRAMPLE: TokenDef = TokenDef {
+    name: "Ooze",
+    colors: ColorSet::from_slice(&[Color::Green]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::OOZE],
+    power: Some(0),
+    toughness: Some(0),
+    keywords: KeywordSet::TRAMPLE,
+    ..TokenDef::DEFAULT
+};
+
+/// 4/5 green Spirit.
+pub static SPIRIT_4_5_GREEN: TokenDef = TokenDef {
+    name: "Spirit",
+    colors: ColorSet::from_slice(&[Color::Green]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::SPIRIT],
+    power: Some(4),
+    toughness: Some(5),
+    ..TokenDef::DEFAULT
+};
+
+/// 5/5 green Tyranid.
+pub static TYRANID_5_5_GREEN: TokenDef = TokenDef {
+    name: "Tyranid",
+    colors: ColorSet::from_slice(&[Color::Green]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::TYRANID],
+    power: Some(5),
+    toughness: Some(5),
+    ..TokenDef::DEFAULT
+};
+
+/// 3/1 red Elemental Shaman with haste.
+pub static ELEMENTAL_SHAMAN_3_1_RED_HASTE: TokenDef = TokenDef {
+    name: "Elemental Shaman",
+    colors: ColorSet::from_slice(&[Color::Red]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::ELEMENTAL, creature::SHAMAN],
+    power: Some(3),
+    toughness: Some(1),
+    keywords: KeywordSet::HASTE,
+    ..TokenDef::DEFAULT
+};
+
+/// colorless Stoneforged Blade with equip 0 and indestructible.
+pub static STONEFORGED_BLADE_EQUIP_0_INDESTRUCTIBLE_A1757195B: TokenDef = TokenDef {
+    name: "Stoneforged Blade",
+    types: TypeSet::ARTIFACT,
+    subtypes: &[artifact::EQUIPMENT],
+    keywords: KeywordSet::INDESTRUCTIBLE,
+    abilities: &[
+        equip!(cost!("{0}")),
+        static_ability!(
+            Filter::And(&[Filter::CREATURE, Filter::AttachedToBySource]),
+            Modifier::ModifyPT(5, 5)
+        ),
+        static_ability!(
+            Filter::And(&[Filter::CREATURE, Filter::AttachedToBySource]),
+            Modifier::AddKeyword(KeywordSet::DOUBLE_STRIKE)
+        ),
+    ],
+    ..TokenDef::DEFAULT
+};
+
+/// 3/3 blue artifact Robot Warrior.
+pub static ROBOT_WARRIOR_ARTIFACT_3_3_BLUE: TokenDef = TokenDef {
+    name: "Robot Warrior",
+    colors: ColorSet::from_slice(&[Color::Blue]),
+    types: TypeSet::ARTIFACT.union(TypeSet::CREATURE),
+    subtypes: &[creature::ROBOT, creature::WARRIOR],
+    power: Some(3),
+    toughness: Some(3),
+    ..TokenDef::DEFAULT
+};
+
+/// 2/2 white enchantment Nymph.
+pub static NYMPH_ENCHANTMENT_2_2_WHITE: TokenDef = TokenDef {
+    name: "Nymph",
+    colors: ColorSet::from_slice(&[Color::White]),
+    types: TypeSet::ENCHANTMENT.union(TypeSet::CREATURE),
+    subtypes: &[creature::NYMPH],
+    power: Some(2),
+    toughness: Some(2),
+    ..TokenDef::DEFAULT
+};
+
+/// 1/1 black Insect.
+pub static INSECT_1_1_BLACK: TokenDef = TokenDef {
+    name: "Insect",
+    colors: ColorSet::from_slice(&[Color::Black]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::INSECT],
+    power: Some(1),
+    toughness: Some(1),
+    ..TokenDef::DEFAULT
+};
+
+/// 3/3 black artifact Dalek with menace.
+pub static DALEK_ARTIFACT_3_3_BLACK_MENACE: TokenDef = TokenDef {
+    name: "Dalek",
+    colors: ColorSet::from_slice(&[Color::Black]),
+    types: TypeSet::ARTIFACT.union(TypeSet::CREATURE),
+    subtypes: &[creature::DALEK],
+    power: Some(3),
+    toughness: Some(3),
+    keywords: KeywordSet::MENACE,
+    ..TokenDef::DEFAULT
+};
+
+/// 4/4 black Zombie Warrior with vigilance.
+pub static ZOMBIE_WARRIOR_4_4_BLACK_VIGILANCE: TokenDef = TokenDef {
+    name: "Zombie Warrior",
+    colors: ColorSet::from_slice(&[Color::Black]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::ZOMBIE, creature::WARRIOR],
+    power: Some(4),
+    toughness: Some(4),
+    keywords: KeywordSet::VIGILANCE,
+    ..TokenDef::DEFAULT
+};
+
+/// 1/1 colorless Pilot.
+pub static PILOT_1_1_AB96ACF65: TokenDef = TokenDef {
+    name: "Pilot",
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::PILOT],
+    power: Some(1),
+    toughness: Some(1),
+    abilities: &[static_ability!(
+        Filter::This,
+        Modifier::Rule(StaticRule::TapsWithPower {
+            uses: &[TapUse::CrewVehicle],
+            value: TapPower::More(2)
+        })
+    )],
+    ..TokenDef::DEFAULT
+};
+
+/// 3/2 colorless Shapeshifter with changeling.
+pub static SHAPESHIFTER_3_2_CHANGELING: TokenDef = TokenDef {
+    name: "Shapeshifter",
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::SHAPESHIFTER],
+    power: Some(3),
+    toughness: Some(2),
+    keywords: KeywordSet::CHANGELING,
+    ..TokenDef::DEFAULT
+};
+
+/// 4/4 colorless artifact Construct with flying and haste.
+pub static CONSTRUCT_ARTIFACT_4_4_FLYING_HASTE: TokenDef = TokenDef {
+    name: "Construct",
+    types: TypeSet::ARTIFACT.union(TypeSet::CREATURE),
+    subtypes: &[creature::CONSTRUCT],
+    power: Some(4),
+    toughness: Some(4),
+    keywords: KeywordSet::FLYING.union(KeywordSet::HASTE),
+    ..TokenDef::DEFAULT
+};
+
+/// 4/4 colorless Eldrazi Angel with flying and vigilance.
+pub static ELDRAZI_ANGEL_4_4_FLYING_VIGILANCE: TokenDef = TokenDef {
+    name: "Eldrazi Angel",
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::ELDRAZI, creature::ANGEL],
+    power: Some(4),
+    toughness: Some(4),
+    keywords: KeywordSet::FLYING.union(KeywordSet::VIGILANCE),
+    ..TokenDef::DEFAULT
+};
+
+/// 6/6 white legendary Akroma, Angel of Wrath with first strike and flying and haste and protection from black and protection from red and trample and vigilance. Costs {5}{W}{W}{W}, as the card of that name.
+pub static AKROMA_ANGEL_OF_WRATH_LEGENDARY_6_6_WHITE_FIRST_STRIKE_FLYING_HASTE_PROTECTION_FROM_BLACK_PROTECTION_FROM_RED_TRAMPLE_VIGILANCE_CARD: TokenDef = TokenDef {
+    name: "Akroma, Angel of Wrath",
+    colors: ColorSet::from_slice(&[Color::White]),
+    types: TypeSet::CREATURE,
+    supertypes: SupertypeSet::LEGENDARY,
+    subtypes: &[creature::ANGEL],
+    power: Some(6),
+    toughness: Some(6),
+    keywords: KeywordSet::FIRST_STRIKE.union(KeywordSet::FLYING).union(KeywordSet::HASTE).union(KeywordSet::TRAMPLE).union(KeywordSet::VIGILANCE),
+    abilities: &[static_ability!(Filter::This, Modifier::ProtectionFrom(&Filter::HasColor(ColorSet::from_slice(&[Color::Red])))), static_ability!(Filter::This, Modifier::ProtectionFrom(&Filter::HasColor(ColorSet::from_slice(&[Color::Black]))))],
+    mana_cost: mana!("{5}{W}{W}{W}"),
+    words: &["Protection from black and from red", "Protection from black and from red"],
+    ..TokenDef::DEFAULT
+};
+
+/// colorless Black Lotus. Costs {0}, as the card of that name.
+pub static BLACK_LOTUS_A48F41BDD_CARD: TokenDef = TokenDef {
+    name: "Black Lotus",
+    types: TypeSet::ARTIFACT,
+    abilities: &[mana_ability!(
+        cost!(TapSelf, SacrificeSelf),
+        &[Effect::mana_choice_dynamic(
+            ALL_MANA_COLORS,
+            Amount::Fixed(3)
+        )]
+    )],
+    mana_cost: mana!("{0}"),
+    words: &["{T}, Sacrifice this artifact: Add three mana of any one color."],
+    ..TokenDef::DEFAULT
+};
+
+/// colorless Feroz's Ban. Costs {6}, as the card of that name.
+pub static FEROZ_S_BAN_A7AC27F1A_CARD: TokenDef = TokenDef {
+    name: "Feroz's Ban",
+    types: TypeSet::ARTIFACT,
+    abilities: &[static_ability!(
+        Filter::CREATURE,
+        Modifier::SpellsCostMore(2)
+    )],
+    mana_cost: mana!("{6}"),
+    words: &["Creature spells cost {2} more to cast."],
+    ..TokenDef::DEFAULT
+};
+
+/// 2/2 green Giant Badger. Costs {1}{G}{G}, as the card of that name.
+pub static GIANT_BADGER_2_2_GREEN_A6FF76CFC_CARD: TokenDef = TokenDef {
+    name: "Giant Badger",
+    colors: ColorSet::from_slice(&[Color::Green]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::BADGER],
+    power: Some(2),
+    toughness: Some(2),
+    abilities: &[triggered!(
+        Trigger::Blocks(&Filter::This),
+        &[Effect::PumpFilter {
+            filter: &Filter::This,
+            controlled_by: None,
+            power: Amount::Fixed(2),
+            toughness: Amount::Fixed(2),
+            keywords: KeywordSet::EMPTY,
+            duration: Duration::UntilEndOfTurn
+        }]
+    )],
+    mana_cost: mana!("{1}{G}{G}"),
+    words: &["Whenever this creature blocks, it gets +2/+2 until end of turn."],
+    ..TokenDef::DEFAULT
+};
+
+/// 1/1 colorless artifact Gingerbrute with haste. Costs {1}, as the card of that name.
+pub static GINGERBRUTE_ARTIFACT_1_1_HASTE_AE8D8398C_CARD: TokenDef = TokenDef {
+    name: "Gingerbrute",
+    types: TypeSet::ARTIFACT.union(TypeSet::CREATURE),
+    subtypes: &[artifact::FOOD, creature::GOLEM],
+    power: Some(1),
+    toughness: Some(1),
+    keywords: KeywordSet::HASTE,
+    abilities: &[
+        activated!(
+            cost!("{1}"),
+            &[Effect::ModifySource {
+                modifier: Modifier::CantBeBlockedBy(&Filter::And(&[
+                    Filter::CREATURE,
+                    Filter::Not(&Filter::HasKeyword(KeywordSet::HASTE))
+                ])),
+                duration: Duration::UntilEndOfTurn
+            }]
+        ),
+        activated!(
+            cost!("{2}", TapSelf, SacrificeSelf),
+            &[Effect::gain_life(3)]
+        ),
+    ],
+    mana_cost: mana!("{1}"),
+    words: &[
+        "{1}: This creature can't be blocked this turn except by creatures with haste.",
+        "{2}, {T}, Sacrifice this creature: You gain 3 life.",
+    ],
+    ..TokenDef::DEFAULT
+};
+
+/// 7/7 black Lord of the Pit with flying and trample. Costs {4}{B}{B}{B}, as the card of that name.
+pub static LORD_OF_THE_PIT_7_7_BLACK_FLYING_TRAMPLE_A16B111C5_CARD: TokenDef = TokenDef {
+    name: "Lord of the Pit",
+    colors: ColorSet::from_slice(&[Color::Black]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::DEMON],
+    power: Some(7),
+    toughness: Some(7),
+    keywords: KeywordSet::FLYING.union(KeywordSet::TRAMPLE),
+    abilities: &[triggered!(
+        Trigger::StepBegin {
+            step: StepKind::Upkeep,
+            whose: PlayerRel::You
+        },
+        &[Effect::IfCondition {
+            condition: Condition::CanSacrifice(&Filter::ANOTHER_CREATURE),
+            then: &[Effect::SacrificeFilter {
+                who: PlayerRel::You,
+                filter: &Filter::ANOTHER_CREATURE
+            }],
+            otherwise: &[Effect::DealDamage {
+                amount: Amount::Fixed(7),
+                target: TargetSpec::Player(PlayerRel::You)
+            }]
+        }]
+    )],
+    mana_cost: mana!("{4}{B}{B}{B}"),
+    words: &[
+        "At the beginning of your upkeep, sacrifice a creature other than this creature. If you can't, this creature deals 7 damage to you.",
+    ],
+    ..TokenDef::DEFAULT
+};
+
+/// colorless Mana Confluence.
+pub static MANA_CONFLUENCE_A3A52E28F_CARD: TokenDef = TokenDef {
+    name: "Mana Confluence",
+    types: TypeSet::LAND,
+    abilities: &[mana_ability!(
+        cost!(TapSelf, PayLife(1)),
+        &[Effect::mana_of_any_color()]
+    )],
+    words: &["{T}, Pay 1 life: Add one mana of any color."],
+    ..TokenDef::DEFAULT
+};
+
+/// colorless Mutavault.
+pub static MUTAVAULT_A8201681E_CARD: TokenDef = TokenDef {
+    name: "Mutavault",
+    types: TypeSet::LAND,
+    abilities: &[
+        mana_ability!(&[Effect::mana(ManaColor::Colorless, 1)]),
+        activated!(
+            cost!("{1}"),
+            &[
+                Effect::continuous(
+                    &Filter::This,
+                    Modifier::AddType(TypeSet::CREATURE),
+                    Duration::UntilEndOfTurn
+                ),
+                Effect::continuous(
+                    &Filter::This,
+                    Modifier::AllCreatureTypes,
+                    Duration::UntilEndOfTurn
+                ),
+                Effect::continuous(
+                    &Filter::This,
+                    Modifier::SetPT(2, 2),
+                    Duration::UntilEndOfTurn
+                )
+            ]
+        ),
+    ],
+    words: &[
+        "{T}: Add {C}.",
+        "{1}: This land becomes a 2/2 creature with all creature types until end of turn. It's still a land.",
+    ],
+    ..TokenDef::DEFAULT
+};
+
+/// 1/1 green Scryb Sprites with flying. Costs {G}, as the card of that name.
+pub static SCRYB_SPRITES_1_1_GREEN_FLYING_CARD: TokenDef = TokenDef {
+    name: "Scryb Sprites",
+    colors: ColorSet::from_slice(&[Color::Green]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::FAERIE],
+    power: Some(1),
+    toughness: Some(1),
+    keywords: KeywordSet::FLYING,
+    mana_cost: mana!("{G}"),
+    ..TokenDef::DEFAULT
+};
+
+/// 2/2 red Spellgorger Weird. Costs {2}{R}, as the card of that name.
+pub static SPELLGORGER_WEIRD_2_2_RED_A678E13EC_CARD: TokenDef = TokenDef {
+    name: "Spellgorger Weird",
+    colors: ColorSet::from_slice(&[Color::Red]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::WEIRD],
+    power: Some(2),
+    toughness: Some(2),
+    abilities: &[triggered!(
+        Trigger::SpellCast(&Filter::And(&[
+            Filter::NONCREATURE,
+            Filter::ControlledByYou
+        ])),
+        &[Effect::AddCounter {
+            kind: CounterKind::P1P1,
+            amount: Amount::Fixed(1)
+        }]
+    )],
+    mana_cost: mana!("{2}{R}"),
+    words: &["Whenever you cast a noncreature spell, put a +1/+1 counter on this creature."],
+    ..TokenDef::DEFAULT
+};
+
+/// */*+1 green Tarmogoyf. Costs {1}{G}, as the card of that name.
+pub static TARMOGOYF_X_X_PLUS_1_GREEN_A988FA5A7_CARD: TokenDef = TokenDef {
+    name: "Tarmogoyf",
+    colors: ColorSet::from_slice(&[Color::Green]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::LHURGOYF],
+    abilities: &[static_ability!(
+        Filter::This,
+        Modifier::CharacteristicPT {
+            count: PtCount::CardTypesInAllGraveyards,
+            toughness_plus: 1
+        }
+    )],
+    mana_cost: mana!("{1}{G}"),
+    words: &[
+        "Tarmogoyf's power is equal to the number of card types among cards in all graveyards and its toughness is equal to that number plus 1.",
+    ],
+    ..TokenDef::DEFAULT
+};
+
+/// 1/1 black Cordyceps Infected.
+pub static CORDYCEPS_INFECTED_1_1_BLACK: TokenDef = TokenDef {
+    name: "Cordyceps Infected",
+    colors: ColorSet::from_slice(&[Color::Black]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::FUNGUS, creature::ZOMBIE],
+    power: Some(1),
+    toughness: Some(1),
+    ..TokenDef::DEFAULT
+};
+
+/// 0/1 green Sheep.
+pub static SHEEP_0_1_GREEN: TokenDef = TokenDef {
+    name: "Sheep",
+    colors: ColorSet::from_slice(&[Color::Green]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::SHEEP],
+    power: Some(0),
+    toughness: Some(1),
+    ..TokenDef::DEFAULT
+};
+
+/// */* green Phyrexian Horror.
+pub static PHYREXIAN_HORROR_X_X_GREEN: TokenDef = TokenDef {
+    name: "Phyrexian Horror",
+    colors: ColorSet::from_slice(&[Color::Green]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::PHYREXIAN, creature::HORROR],
+    ..TokenDef::DEFAULT
+};
+
+/// colorless Neuroflux Heirloom with equip 2.
+pub static NEUROFLUX_HEIRLOOM_EQUIP_2_A837D70E1: TokenDef = TokenDef {
+    name: "Neuroflux Heirloom",
+    types: TypeSet::ARTIFACT,
+    subtypes: &[artifact::EQUIPMENT],
+    abilities: &[
+        equip!(cost!("{2}")),
+        static_ability!(
+            Filter::And(&[Filter::CREATURE, Filter::AttachedToBySource]),
+            Modifier::ModifyPT(1, 1)
+        ),
+    ],
+    ..TokenDef::DEFAULT
+};
+
+/// 1/2 white red Human Rogue with haste.
+pub static HUMAN_ROGUE_1_2_WHITE_RED_HASTE_A3EF5E792: TokenDef = TokenDef {
+    name: "Human Rogue",
+    colors: ColorSet::from_slice(&[Color::White, Color::Red]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::HUMAN, creature::ROGUE],
+    power: Some(1),
+    toughness: Some(2),
+    keywords: KeywordSet::HASTE,
+    abilities: &[triggered!(
+        Trigger::ETB,
+        &[Effect::DealDamage {
+            amount: Amount::Fixed(1),
+            target: TargetSpec::AnyTarget
+        }],
+        targets = Some(TargetReq::one(TargetSpec::AnyTarget))
+    )],
+    ..TokenDef::DEFAULT
+};
+
+/// 2/1 white red Human Cleric with haste and lifelink.
+pub static HUMAN_CLERIC_2_1_WHITE_RED_HASTE_LIFELINK: TokenDef = TokenDef {
+    name: "Human Cleric",
+    colors: ColorSet::from_slice(&[Color::White, Color::Red]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::HUMAN, creature::CLERIC],
+    power: Some(2),
+    toughness: Some(1),
+    keywords: KeywordSet::HASTE.union(KeywordSet::LIFELINK),
+    ..TokenDef::DEFAULT
+};
+
+/// 2/2 white red Dinosaur Cat.
+pub static DINOSAUR_CAT_2_2_WHITE_RED: TokenDef = TokenDef {
+    name: "Dinosaur Cat",
+    colors: ColorSet::from_slice(&[Color::White, Color::Red]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::DINOSAUR, creature::CAT],
+    power: Some(2),
+    toughness: Some(2),
+    ..TokenDef::DEFAULT
+};
+
+/// 3/1 white red Human Warrior with haste and trample.
+pub static HUMAN_WARRIOR_3_1_WHITE_RED_HASTE_TRAMPLE: TokenDef = TokenDef {
+    name: "Human Warrior",
+    colors: ColorSet::from_slice(&[Color::White, Color::Red]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::HUMAN, creature::WARRIOR],
+    power: Some(3),
+    toughness: Some(1),
+    keywords: KeywordSet::HASTE.union(KeywordSet::TRAMPLE),
+    ..TokenDef::DEFAULT
+};
+
+/// 8/8 blue Leviathan with hexproof.
+pub static LEVIATHAN_8_8_BLUE_HEXPROOF: TokenDef = TokenDef {
+    name: "Leviathan",
+    colors: ColorSet::from_slice(&[Color::Blue]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::LEVIATHAN],
+    power: Some(8),
+    toughness: Some(8),
+    keywords: KeywordSet::HEXPROOF,
+    ..TokenDef::DEFAULT
+};
+
+/// 1/1 white Cat.
+pub static CAT_1_1_WHITE_A767DE235: TokenDef = TokenDef {
+    name: "Cat",
+    colors: ColorSet::from_slice(&[Color::White]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::CAT],
+    power: Some(1),
+    toughness: Some(1),
+    abilities: &[activated!(
+        Cost::TAP,
+        &[Effect::AddCounterFilter {
+            filter: &Filter::And(&[Filter::PLANESWALKER, Filter::ControlledByYou]),
+            kind: CounterKind::Loyalty,
+            amount: Amount::Fixed(1)
+        }]
+    )],
+    ..TokenDef::DEFAULT
+};
+
 /// Every token there is, in the order ids were assigned.
 pub static ALL: &[&TokenDef] = &[
     &tokens::ALLY_1_1_WHITE,
@@ -9919,6 +10540,50 @@ pub static ALL: &[&TokenDef] = &[
     &ELEMENTAL_4_4_WHITE_FLYING,
     &SPIRIT_WARRIOR_X_X_BLACK_GREEN,
     &GIANT_WARRIOR_5_5_WHITE,
+    &ELEMENTAL_1_1_RED_AE9C16E05,
+    &SPIRIT_X_X_WHITE,
+    &tokens::CHITTERING_HOST,
+    &tokens::TITANIA_GAEA_INCARNATE,
+    &tokens::RAGNAROK_DIVINE_DELIVERANCE,
+    &SPIDER_2_2_GREEN_REACH,
+    &PHYREXIAN_BEAST_3_3_GREEN_TOXIC_1,
+    &SPIRIT_X_X_BLUE_FLYING,
+    &BEAU_LEGENDARY_X_X_BLUE_AC1FE3DC7,
+    &OOZE_0_0_GREEN_TRAMPLE,
+    &SPIRIT_4_5_GREEN,
+    &TYRANID_5_5_GREEN,
+    &ELEMENTAL_SHAMAN_3_1_RED_HASTE,
+    &STONEFORGED_BLADE_EQUIP_0_INDESTRUCTIBLE_A1757195B,
+    &ROBOT_WARRIOR_ARTIFACT_3_3_BLUE,
+    &NYMPH_ENCHANTMENT_2_2_WHITE,
+    &INSECT_1_1_BLACK,
+    &DALEK_ARTIFACT_3_3_BLACK_MENACE,
+    &ZOMBIE_WARRIOR_4_4_BLACK_VIGILANCE,
+    &PILOT_1_1_AB96ACF65,
+    &SHAPESHIFTER_3_2_CHANGELING,
+    &CONSTRUCT_ARTIFACT_4_4_FLYING_HASTE,
+    &ELDRAZI_ANGEL_4_4_FLYING_VIGILANCE,
+    &AKROMA_ANGEL_OF_WRATH_LEGENDARY_6_6_WHITE_FIRST_STRIKE_FLYING_HASTE_PROTECTION_FROM_BLACK_PROTECTION_FROM_RED_TRAMPLE_VIGILANCE_CARD,
+    &BLACK_LOTUS_A48F41BDD_CARD,
+    &FEROZ_S_BAN_A7AC27F1A_CARD,
+    &GIANT_BADGER_2_2_GREEN_A6FF76CFC_CARD,
+    &GINGERBRUTE_ARTIFACT_1_1_HASTE_AE8D8398C_CARD,
+    &LORD_OF_THE_PIT_7_7_BLACK_FLYING_TRAMPLE_A16B111C5_CARD,
+    &MANA_CONFLUENCE_A3A52E28F_CARD,
+    &MUTAVAULT_A8201681E_CARD,
+    &SCRYB_SPRITES_1_1_GREEN_FLYING_CARD,
+    &SPELLGORGER_WEIRD_2_2_RED_A678E13EC_CARD,
+    &TARMOGOYF_X_X_PLUS_1_GREEN_A988FA5A7_CARD,
+    &CORDYCEPS_INFECTED_1_1_BLACK,
+    &SHEEP_0_1_GREEN,
+    &PHYREXIAN_HORROR_X_X_GREEN,
+    &NEUROFLUX_HEIRLOOM_EQUIP_2_A837D70E1,
+    &HUMAN_ROGUE_1_2_WHITE_RED_HASTE_A3EF5E792,
+    &HUMAN_CLERIC_2_1_WHITE_RED_HASTE_LIFELINK,
+    &DINOSAUR_CAT_2_2_WHITE_RED,
+    &HUMAN_WARRIOR_3_1_WHITE_RED_HASTE_TRAMPLE,
+    &LEVIATHAN_8_8_BLUE_HEXPROOF,
+    &CAT_1_1_WHITE_A767DE235,
 ];
 
 /// The entries a reader wrote, as a subset of [`ALL`] — never a second
@@ -10564,6 +11229,47 @@ pub static GENERATED: &[&TokenDef] = &[
     &ELEMENTAL_4_4_WHITE_FLYING,
     &SPIRIT_WARRIOR_X_X_BLACK_GREEN,
     &GIANT_WARRIOR_5_5_WHITE,
+    &ELEMENTAL_1_1_RED_AE9C16E05,
+    &SPIRIT_X_X_WHITE,
+    &SPIDER_2_2_GREEN_REACH,
+    &PHYREXIAN_BEAST_3_3_GREEN_TOXIC_1,
+    &SPIRIT_X_X_BLUE_FLYING,
+    &BEAU_LEGENDARY_X_X_BLUE_AC1FE3DC7,
+    &OOZE_0_0_GREEN_TRAMPLE,
+    &SPIRIT_4_5_GREEN,
+    &TYRANID_5_5_GREEN,
+    &ELEMENTAL_SHAMAN_3_1_RED_HASTE,
+    &STONEFORGED_BLADE_EQUIP_0_INDESTRUCTIBLE_A1757195B,
+    &ROBOT_WARRIOR_ARTIFACT_3_3_BLUE,
+    &NYMPH_ENCHANTMENT_2_2_WHITE,
+    &INSECT_1_1_BLACK,
+    &DALEK_ARTIFACT_3_3_BLACK_MENACE,
+    &ZOMBIE_WARRIOR_4_4_BLACK_VIGILANCE,
+    &PILOT_1_1_AB96ACF65,
+    &SHAPESHIFTER_3_2_CHANGELING,
+    &CONSTRUCT_ARTIFACT_4_4_FLYING_HASTE,
+    &ELDRAZI_ANGEL_4_4_FLYING_VIGILANCE,
+    &AKROMA_ANGEL_OF_WRATH_LEGENDARY_6_6_WHITE_FIRST_STRIKE_FLYING_HASTE_PROTECTION_FROM_BLACK_PROTECTION_FROM_RED_TRAMPLE_VIGILANCE_CARD,
+    &BLACK_LOTUS_A48F41BDD_CARD,
+    &FEROZ_S_BAN_A7AC27F1A_CARD,
+    &GIANT_BADGER_2_2_GREEN_A6FF76CFC_CARD,
+    &GINGERBRUTE_ARTIFACT_1_1_HASTE_AE8D8398C_CARD,
+    &LORD_OF_THE_PIT_7_7_BLACK_FLYING_TRAMPLE_A16B111C5_CARD,
+    &MANA_CONFLUENCE_A3A52E28F_CARD,
+    &MUTAVAULT_A8201681E_CARD,
+    &SCRYB_SPRITES_1_1_GREEN_FLYING_CARD,
+    &SPELLGORGER_WEIRD_2_2_RED_A678E13EC_CARD,
+    &TARMOGOYF_X_X_PLUS_1_GREEN_A988FA5A7_CARD,
+    &CORDYCEPS_INFECTED_1_1_BLACK,
+    &SHEEP_0_1_GREEN,
+    &PHYREXIAN_HORROR_X_X_GREEN,
+    &NEUROFLUX_HEIRLOOM_EQUIP_2_A837D70E1,
+    &HUMAN_ROGUE_1_2_WHITE_RED_HASTE_A3EF5E792,
+    &HUMAN_CLERIC_2_1_WHITE_RED_HASTE_LIFELINK,
+    &DINOSAUR_CAT_2_2_WHITE_RED,
+    &HUMAN_WARRIOR_3_1_WHITE_RED_HASTE_TRAMPLE,
+    &LEVIATHAN_8_8_BLUE_HEXPROOF,
+    &CAT_1_1_WHITE_A767DE235,
 ];
 
 /// Legacy duplicate ids and the canonical ids they now resolve to.

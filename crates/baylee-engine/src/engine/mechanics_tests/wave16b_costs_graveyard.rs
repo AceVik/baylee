@@ -1098,6 +1098,8 @@ fn wave16b_silvergill_either_reveal_and_pyrrhic_entwine_blight() {
             second_targets: None,
             cost_override: None,
             additional_cost: None,
+            escalate: false,
+            pawprints: 0,
         },
         SpellMode {
             effects: &[Effect::GainLife {
@@ -1107,6 +1109,8 @@ fn wave16b_silvergill_either_reveal_and_pyrrhic_entwine_blight() {
             second_targets: None,
             cost_override: None,
             additional_cost: None,
+            escalate: false,
+            pawprints: 0,
         },
     ];
 

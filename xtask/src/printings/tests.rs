@@ -148,3 +148,23 @@ fn a_header_disagrees_with_a_payload_only_in_its_wording() {
         &held
     ));
 }
+
+/// `--names` fills what a file lists, which `--refetch` has nothing to say
+/// about; and a list without a card is a mistake, told before any request.
+#[test]
+fn a_name_list_stands_alone_and_has_to_name_a_card() {
+    use clap::Parser as _;
+    let parse = |args: &[&str]| {
+        let line = ["xtask", "scryfall-cache"].iter().chain(args);
+        crate::cli::Cli::try_parse_from(line)
+    };
+    assert!(parse(&["--names", "names.txt"]).is_ok());
+    assert!(parse(&["--names", "names.txt", "--refetch"]).is_err());
+
+    let root = tempfile::tempdir().unwrap();
+    write(&root.path().join("names.txt"), "# nothing yet\n\n");
+    let error =
+        super::scryfall_names(root.path(), Path::new("cache"), Path::new("names.txt")).unwrap_err();
+    assert!(error.to_string().contains("names no card"), "{error}");
+    assert!(!root.path().join("cache").exists());
+}

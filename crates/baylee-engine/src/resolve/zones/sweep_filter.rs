@@ -65,16 +65,25 @@ pub(super) fn matches(
         | Filter::PowerAtMostAmount(amt)
         | Filter::PowerAtLeastAmount(amt)
         | Filter::PowerEqualsAmount(amt)
-        | Filter::ToughnessEqualsAmount(amt) => {
+        | Filter::ToughnessEqualsAmount(amt)
+        | Filter::ToughnessAtMostAmount(amt)
+        | Filter::ToughnessAtLeastAmount(amt) => {
             let Some(_guard) = crate::eval::DynamicFilterDepthGuard::enter() else {
                 return false;
             };
-            let mag = crate::resolve::amount2(amt, state, res.controller, res);
+            let you = res.controller;
+            let (mag, negative) = crate::eval::signed_greatest(state, amt, |among, object| {
+                crate::resolve::matches_in_resolution(among, state, object, you, res, None)
+            })
+            .unwrap_or_else(|| {
+                let mag = crate::resolve::amount2(amt, state, you, res);
+                (mag, amt.is_negative())
+            });
             crate::eval::match_dynamic_amount_filter(
                 filter,
                 object.characteristics(),
                 mag,
-                amt.is_negative(),
+                negative,
             )
         }
         Filter::OwnedBy(rel) => {
@@ -84,6 +93,11 @@ pub(super) fn matches(
             .attached_to
             .and_then(|host| state.object(host))
             .is_some_and(|host_obj| matches(inner, state, host_obj, res)),
+        Filter::HasAttached(inner) => state.battlefield_seen().any(|id| {
+            state.object(id).is_some_and(|attached| {
+                attached.attached_to == Some(object.id) && matches(inner, state, attached, res)
+            })
+        }),
         Filter::And(parts) => parts.iter().all(|part| matches(part, state, object, res)),
         Filter::Or(parts) => parts.iter().any(|part| matches(part, state, object, res)),
         Filter::Not(part) => !matches(part, state, object, res),

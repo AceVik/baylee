@@ -85,6 +85,11 @@ fn legend_choice(state: &GameState) -> Option<(PlayerId, Vec<baylee_core::ids::O
                     .supertypes
                     .contains(SupertypeSet::LEGENDARY)
                 && obj.kind == ObjectKind::Permanent
+                && !crate::static_rules::holds(
+                    state,
+                    obj,
+                    baylee_cards_dsl::StaticRule::NoLegendRule,
+                )
             {
                 let name = obj.characteristics().name.get();
                 if let Some(i) = first_seen.iter().position(|&(n, _)| n == name) {
@@ -292,6 +297,7 @@ pub(crate) fn run_with_context(
         if obj.characteristics().types.contains(TypeSet::PLANESWALKER)
             && obj.counters.get(CounterKind::Loyalty) == 0
             && obj.kind == ObjectKind::Permanent
+            && !crate::static_rules::stays_without_loyalty(state, obj)
         {
             dying.push((id, false));
             continue;
@@ -778,6 +784,7 @@ fn attachment_sbas(
                     // Equipment stays on the battlefield unattached.
                     && !crate::eval::protected_from(state, host, id)
                     && (!is_aura || crate::eval::permits_enchantment(state, host, id))
+                    && !crate::static_rules::cant_be_attached_to(state, obj, h)
             })
         });
         if host_ok {
@@ -1650,7 +1657,7 @@ mod tests {
     use crate::state::CardLookup;
     use baylee_core::ids::{CardIndex, PrintRef};
     use baylee_core::preset::{
-        AIProfile, DeckEntry, FormatId, GamePreset, HouseRules, PrintInfo, SeatController, SeatSpec,
+        AIProfile, DeckEntry, FormatId, GamePreset, PrintInfo, SeatController, SeatSpec,
     };
 
     struct RegistryLookup;
@@ -1705,7 +1712,7 @@ mod tests {
             rules: baylee_core::card_metadata::RulesMetadata::default(),
             format: FormatId::Freeform,
             seed,
-            house_rules: HouseRules::default(),
+            house_rules: crate::engine::testkit::house_rules(),
             modifiers: vec![],
             prints: vec![PrintInfo {
                 scryfall_id: uuid::Uuid::nil(),

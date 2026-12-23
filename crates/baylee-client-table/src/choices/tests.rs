@@ -353,6 +353,7 @@ fn prompts_that_are_not_indexed_choices_have_no_rows() {
                 min: 1,
                 max: 1,
                 reason: baylee_engine::choice::TargetPrompt::Targets,
+                whose: None,
             },
             Lang::En,
             None,
@@ -583,11 +584,7 @@ fn primal_clay_forms_have_descriptive_labels() {
         rows.iter()
             .map(|row| row.label.as_str())
             .collect::<Vec<_>>(),
-        [
-            "3/3 artifact creature",
-            "2/2 artifact creature with flying",
-            "1/6 Wall artifact creature with defender",
-        ]
+        ["3/3", "2/2, flying", "1/6, Wall, defender"]
     );
 }
 
@@ -1065,11 +1062,13 @@ fn inspirit_s_two_modes_say_the_card_s_own_words() {
 /// Asked the way the report was asked: a German interface with no text
 /// filed, so a row can only come from the compiled English Oracle —
 /// through the printed sentence a mode is, or the words it is inside a
-/// sentence. The one mode allowed its number is the effect-less mode a
-/// player declines "choose up to one" with, which no card prints.
+/// sentence. The effect-less mode a player declines "choose up to one" with
+/// is printed on no card and says that it is none of them.
 #[test]
 fn every_mode_in_the_pool_is_a_row_in_the_card_s_words() {
     let mut modes_seen = 0usize;
+    let mut declined = 0usize;
+    let mut unnamed = Vec::new();
     let mut faces_seen = 0usize;
     for def in baylee_cards::all() {
         let modes = baylee_cards::lines::face_modes(def.abilities_for_face(CAST_FACE));
@@ -1094,19 +1093,18 @@ fn every_mode_in_the_pool_is_a_row_in_the_card_s_words() {
             if mode.effects.is_empty() {
                 assert_eq!(
                     row.label,
-                    number,
+                    Phrase::NoneOfTheModes.text(Lang::De),
                     "{} mode {at} declines, and is printed nowhere",
                     def.name()
                 );
+                declined += 1;
                 continue;
             }
             modes_seen += 1;
-            assert!(
-                !row.label.is_empty() && row.label != number,
-                "{} mode {at} is drawn as {:?}, not in the card's words",
-                def.name(),
-                row.label
-            );
+            if row.label.is_empty() || row.label == number {
+                unnamed.push(format!("{} mode {at}: {:?}", def.name(), row.label));
+                continue;
+            }
             let oracle = baylee_cards::oracle::face(def.index, CAST_FACE)
                 .expect("a pool card has its Oracle text");
             let oracle_rules: String = oracle
@@ -1134,10 +1132,96 @@ fn every_mode_in_the_pool_is_a_row_in_the_card_s_words() {
             def.name()
         );
     }
+    assert!(unnamed.is_empty(), "not in the card's words: {unnamed:#?}");
     // The walk's own floor: a pool that lost its modal cards, or a
     // reading of modes that found none, would pass everything above.
     assert!(faces_seen >= 10, "only {faces_seen} modal faces walked");
     assert!(modes_seen >= 25, "only {modes_seen} modes walked");
+    assert!(declined >= 6, "only {declined} modes that decline");
+}
+
+/// Every question of the pool that is asked as modes are while something
+/// resolves is drawn in words, in a language no card is printed in here: the
+/// chooser of the client on the list the seat's menu is held to.
+#[test]
+fn no_question_of_the_pool_is_drawn_by_number() {
+    let questions = baylee_client_core::choicewords::pool::pool_questions();
+    let mut numbered = Vec::new();
+    for asked in &questions {
+        let baylee_engine::choice::Pending::ChooseCastMode {
+            object, options, ..
+        } = &asked.pending
+        else {
+            unreachable!("asked as modes are")
+        };
+        let kinds: Vec<CastModeKind> = options.iter().map(|option| option.kind).collect();
+        let rows = cast_rows(
+            *object,
+            &kinds,
+            FaceNames {
+                view: Some(&asked.view),
+                texts: None,
+            },
+            Lang::De,
+        );
+        for (row, kind) in rows.iter().zip(&kinds) {
+            let CastModeKind::Mode(at) = kind else {
+                unreachable!("every option is a mode")
+            };
+            let number = Phrase::CastModeNumber.fill(Lang::De, &[&(at + 1).to_string()]);
+            if row.label.is_empty() || row.label == number {
+                numbered.push(format!("{}: {:?}", asked.name, row.label));
+            }
+        }
+    }
+    assert!(numbered.is_empty(), "{numbered:#?}");
+    assert!(questions.len() > 60, "only {} questions", questions.len());
+}
+
+/// The pile that lies face down has nothing to name but how many cards are in
+/// it, none included; the one beside it is named as any pile is. Neither ever
+/// reads "?".
+#[test]
+fn a_face_down_pile_is_a_number_of_cards() {
+    let hidden: Vec<ObjectId> = (0..2).map(ObjectId::face_down_in_pile).collect();
+    let row = |pile: &[ObjectId], at, face_down| {
+        pile_row(Lang::En, FaceNames::default(), pile, at, false, face_down)
+    };
+    assert_eq!(row(&hidden, 0, true), "Face-down pile: 2 cards");
+    assert_eq!(row(&hidden[..1], 0, true), "Face-down pile: 1 card");
+    assert_eq!(row(&[], 0, true), "Face-down pile: 0 cards");
+    assert_eq!(row(&[], 1, true), "Face-up pile: no cards");
+    assert_eq!(row(&[], 0, false), "Pile 1: no cards");
+}
+
+/// The rows of every choice of two piles in the pool, as its card resolves.
+#[test]
+fn the_piles_of_the_pool_are_told_apart() {
+    for [_, chosen] in baylee_client_core::choicewords::pool::pile_questions() {
+        let baylee_engine::choice::Pending::ChoosePile { piles, .. } = &chosen.pending else {
+            unreachable!("the second question is which pile")
+        };
+        let names = FaceNames {
+            view: Some(&chosen.view),
+            texts: None,
+        };
+        let rows = pile_rows(Lang::En, names, piles, false);
+        let hidden = piles[0].iter().any(|id| id.is_face_down_in_pile());
+        let starts = if hidden {
+            ["Face-down pile: ", "Face-up pile: "]
+        } else {
+            ["Pile 1: ", "Pile 2: "]
+        };
+        for (row, start) in rows.iter().zip(starts) {
+            assert!(
+                row.label.starts_with(start),
+                "{}: {}",
+                chosen.name,
+                row.label
+            );
+            assert!(!row.label.contains('?'), "{}: {}", chosen.name, row.label);
+        }
+    }
 }
 
 /// Every paged chooser reads a page one way: an empty list is one empty
@@ -1234,4 +1318,16 @@ fn a_spells_endings_are_buttons_that_say_what_they_do() {
             "Ins Exil",
         ]
     );
+}
+
+/// A cast using teamwork taps creatures beside its mana, and its row says so.
+#[test]
+fn a_teamwork_price_names_the_power_it_taps() {
+    use baylee_cards_dsl::cost;
+    assert_eq!(
+        teamwork_row(Lang::En, Some(cost!(Teamwork(3)))).as_deref(),
+        Some("Tap any number of your untapped creatures with total power 3 or more")
+    );
+    assert_eq!(teamwork_row(Lang::En, Some(cost!("{2}"))), None);
+    assert_eq!(teamwork_row(Lang::En, None), None);
 }

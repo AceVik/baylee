@@ -130,6 +130,7 @@ fn cost_moves_library(part: &CostPart) -> bool {
         | CostPart::RemoveAnyCounterX { .. }
         | CostPart::Behold(_)
         | CostPart::CollectEvidence(_)
+        | CostPart::Teamwork(_)
         | CostPart::RevealFromHand(_)
         | CostPart::RevealFromHandX(_)
         | CostPart::RevealSelfFromHand
@@ -202,10 +203,12 @@ const fn always_moves_library(effect: &Effect) -> bool {
             | Effect::DiscardUpToThenDraw { .. }
             | Effect::Learn
             | Effect::Connive { .. }
+            | Effect::ConniveObject { .. }
             | Effect::Recruit { .. }
             | Effect::LookAtTopPick { .. }
             | Effect::LookAtTopKeepBottomPlay { .. }
             | Effect::RevealAndSeparate { .. }
+            | Effect::SeparateFaceDownAndFaceUp { .. }
             | Effect::MillMayTakeOne { .. }
             | Effect::Cascade
             | Effect::Discover { .. }
@@ -214,6 +217,7 @@ const fn always_moves_library(effect: &Effect) -> bool {
             | Effect::ExileTopMayCast { .. }
             | Effect::ExileTopToPlay { .. }
             | Effect::ExileTopWithPermission { .. }
+            | Effect::ExileTopFaceDown { .. }
             | Effect::ExileWithPermission { .. }
             | Effect::GrantLinkedExilePermission { .. }
             | Effect::GrantRememberedExilePermission { .. }
@@ -240,12 +244,15 @@ const fn always_moves_library(effect: &Effect) -> bool {
             | Effect::OwnerPutsOnTopOrBottom { .. }
             | Effect::GraveyardToLibraryBottom { .. }
             | Effect::ShuffleTargetsIntoOwnersLibraries
+            | Effect::ShuffleSourceAndTargetsIntoOwnersLibraries
             | Effect::ShuffleTargetsIntoYourLibrary
             | Effect::ShuffleGraveyardIntoLibrary
             | Effect::ShuffleGraveyardMatchingIntoLibrary { .. }
             | Effect::ShuffleIntoLibrary { .. }
             | Effect::Surveil { .. }
             | Effect::ExileLibraryAndShuffleHand { .. }
+            | Effect::ExileAllButBottom { .. }
+            | Effect::ActivateOnlyIf { .. }
             | Effect::Mill { .. }
             | Effect::PlayerMayMillOr { .. }
             | Effect::GraveyardToTop { .. }
@@ -266,6 +273,7 @@ const fn always_moves_library(effect: &Effect) -> bool {
     )
 }
 
+#[allow(clippy::too_many_lines)]
 fn moves_library(effect: &Effect) -> bool {
     if always_moves_library(effect) {
         return true;
@@ -296,6 +304,7 @@ fn moves_library(effect: &Effect) -> bool {
             matched, otherwise, ..
         } => outside_library(matched.dest) || outside_library(*otherwise),
         Effect::SearchLibraryUpTo { find, .. }
+        | Effect::PlayersSearch { find, .. }
         | Effect::SearchLibraryEach { find, .. }
         | Effect::SearchLibraryDistinctNames { find, .. } => outside_library(find.dest),
         Effect::SearchLibrary { finds, .. }
@@ -340,6 +349,16 @@ fn moves_library(effect: &Effect) -> bool {
                 || choose_move_touches_library(*zone, *not_chosen_movement)
                 || then.iter().any(moves_library)
                 || for_unchosen.iter().any(moves_library)
+        }
+        Effect::PickEach { from, picks, rest } => {
+            let zone = match from {
+                crate::PickFrom::Zone(zone) => *zone,
+                _ => crate::ChooseZone::Found,
+            };
+            choose_move_touches_library(zone, *rest)
+                || picks
+                    .iter()
+                    .any(|pick| choose_move_touches_library(zone, pick.to))
         }
         Effect::SeparateIntoTwoPiles {
             zone,

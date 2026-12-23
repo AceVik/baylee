@@ -316,7 +316,7 @@ fn alternative_cost_refuses_non_self_and_wrong_zone_statics_by_name() {
         (
             "Name:X\nTypes:Creature\n\
              S:Mode$ AlternativeCost | ValidSA$ Activated.Equip | EffectZone$ All | Cost$ 0",
-            "alternative cost for `ValidSA$ Activated.Equip`",
+            "an `AlternativeCost` of the keyword Equip",
         ),
         (
             "Name:X\nTypes:Enchantment\n\
@@ -368,9 +368,9 @@ fn alternative_cost_refuses_unread_conditions_and_unclaimed_keys_by_definition()
         (
             "Name:X\nTypes:Instant\n\
              S:Mode$ AlternativeCost | ValidSA$ Spell.Self | EffectZone$ All | \
-             Cost$ 0 | IsPresent$ Creature.YouCtrl | PresentCompare$ EQ1\n\
+             Cost$ 0 | IsPresent$ Creature.YouCtrl | PresentCompare$ NE1\n\
              A:SP$ Draw | NumCards$ 1",
-            "`PresentCompare$ EQ1`",
+            "`PresentCompare$ NE1`",
         ),
         (
             "Name:X\nTypes:Instant\n\
@@ -397,10 +397,10 @@ fn alternative_cost_refuses_unread_conditions_and_unclaimed_keys_by_definition()
         (
             "Name:X\nTypes:Instant\n\
              S:Mode$ AlternativeCost | ValidSA$ Spell.Self | EffectZone$ All | \
-             Cost$ 0 | CheckSVar$ X | SVarCompare$ EQ0\n\
+             Cost$ 0 | CheckSVar$ X | SVarCompare$ EQ1\n\
              SVar:X:Count$YouCastThisGame\n\
              A:SP$ Draw | NumCards$ 1",
-            "alternative-cost condition `Count$YouCastThisGame` compared `EQ0`",
+            "alternative-cost condition `Count$YouCastThisGame` compared `EQ1`",
         ),
         (
             "Name:X\nTypes:Instant\n\

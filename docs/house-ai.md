@@ -154,7 +154,9 @@ An exact mana-value X target is not monotone in the amount paid. The house
 planner and its subsequent number answer restrict ordinary object-targeting
 X spells to matching visible mana values at or below the payable bound,
 including zero. They do not repeatedly cast Detonate at X=6 when only an
-artifact of mana value 3 is available. Shroud, opposing hexproof and phased-out
+artifact of mana value 3 is available. An alternative counts as exact when every
+branch reads X ("artifact or enchantment with mana value X", Molder), and one
+branch without it makes the spell an ordinary one. Shroud, opposing hexproof and phased-out
 objects are excluded; the engine still makes the authoritative target check.
 `x_target_tests.rs` covers affordable, zero, unaffordable and protected targets.
 The reproduced training fault is duel seed 1400020 (`next-duels-0000019`).

@@ -4,6 +4,7 @@
 use super::*;
 use baylee_card_testkit::card_tests::legends_kit as lk;
 use baylee_core::generated::index;
+use baylee_core::preset::RULES_REVISION;
 
 const P0: PlayerId = PlayerId::new(0);
 const P1: PlayerId = PlayerId::new(1);
@@ -62,10 +63,12 @@ fn krovikan_vampire_casts_for_three_and_two_black_and_fights_as_a_three_three_va
 /// The Vampire blocks and kills an attacking Bears on P1's turn, then returns
 /// that exact card under P0's control at the beginning of P1's end step.
 fn bears_returned_on_opponents_end_step(
+    revision: u16,
     p0_hand: &[CardIndex],
     p1_hand: &[CardIndex],
 ) -> (Engine<RegistryLookup>, ObjectId, ObjectId) {
-    let mut engine = lk::game(
+    let mut engine = lk::game_at(
+        revision,
         SEED,
         &[krovikan_vampire()],
         &[index::GRIZZLY_BEARS],
@@ -110,7 +113,7 @@ fn bears_returned_on_opponents_end_step(
 
 #[test]
 fn krovikan_vampire_returns_a_damaged_dead_creature_at_each_players_end_step() {
-    let (engine, _, _) = bears_returned_on_opponents_end_step(&[], &[]);
+    let (engine, _, _) = bears_returned_on_opponents_end_step(RULES_REVISION, &[], &[]);
     assert!(in_graveyard(&engine, P1, index::GRIZZLY_BEARS).is_none());
 }
 
@@ -174,7 +177,7 @@ fn krovikan_vampire_forgets_damage_from_an_earlier_turn() {
 #[test]
 fn krovikan_vampire_sacrifices_the_returned_creature_when_it_changes_control() {
     let (mut engine, vampire, bears) =
-        bears_returned_on_opponents_end_step(&[], &[index::RAY_OF_COMMAND]);
+        bears_returned_on_opponents_end_step(RULES_REVISION, &[], &[index::RAY_OF_COMMAND]);
     pass_until(
         &mut engine,
         |e| matches!(e.pending(), Pending::Priority { player, .. } if *player == P1),
@@ -200,10 +203,50 @@ fn krovikan_vampire_sacrifices_the_returned_creature_when_it_changes_control() {
     assert!(on_battlefield(&engine, P0, index::GRIZZLY_BEARS).is_none());
 }
 
+/// The ability that sacrifices the card is player 0's, and a player can
+/// sacrifice only what they control (CR 701.21a): once player 1 has taken the
+/// returned Bears and then the Vampire, nobody sacrifices the Bears. Below
+/// rules revision 6 player 1 did.
+#[test]
+fn krovikan_vampire_leaves_a_returned_creature_that_an_opponent_controls_by_then() {
+    let bears_end_in = |revision: u16| {
+        let (mut engine, vampire, bears) = bears_returned_on_opponents_end_step(
+            revision,
+            &[],
+            &[index::RAY_OF_COMMAND, index::RAY_OF_COMMAND],
+        );
+        for taken in [bears, vampire] {
+            pass_until(
+                &mut engine,
+                |e| matches!(e.pending(), Pending::Priority { player, .. } if *player == P1),
+            );
+            lk::float(
+                &mut engine,
+                P1,
+                &[(ManaColor::Colorless, 3), (ManaColor::Blue, 1)],
+            );
+            cast_with_floating(&mut engine, P1, index::RAY_OF_COMMAND);
+            lk::aim(&mut engine, &[taken], &[]);
+            pass_until(&mut engine, |e| {
+                e.state().object(taken).unwrap().controller == P1
+            });
+        }
+        assert!(
+            !stack_is_empty(&engine),
+            "losing the Vampire triggers the sacrifice"
+        );
+        assert_eq!(lk::zone_of(&engine, bears), Zone::Battlefield);
+        lk::settle(&mut engine);
+        lk::zone_of(&engine, bears)
+    };
+    assert_eq!(bears_end_in(6), Zone::Battlefield);
+    assert_eq!(bears_end_in(5), Zone::Graveyard);
+}
+
 #[test]
 fn krovikan_vampire_sacrifices_the_returned_creature_when_it_leaves_play() {
     let (mut engine, vampire, bears) =
-        bears_returned_on_opponents_end_step(&[index::LIGHTNING_BOLT], &[]);
+        bears_returned_on_opponents_end_step(RULES_REVISION, &[index::LIGHTNING_BOLT], &[]);
     pass_until(
         &mut engine,
         |e| matches!(e.pending(), Pending::Priority { player, .. } if *player == P0),

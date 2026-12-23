@@ -3,7 +3,8 @@
 use super::{CounterKind, Filter, ZoneSel};
 
 /// A computed number (CR 107.1).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+#[part(Amount)]
 pub enum Amount {
     /// A fixed value.
     Fixed(u32),
@@ -368,8 +369,10 @@ pub enum Amount {
     /// Greatest power among objects matching `filter` (`0` if none match or
     /// their greatest power is negative, `CR 107.1b`; scans the battlefield by
     /// default or all zones when `filter` reaches non-battlefield zones;
-    /// *Bouncer's Beatdown*, *Selvala, Heart of the Wilds*). Appended to
-    /// preserve replay identities.
+    /// *Bouncer's Beatdown*, *Selvala, Heart of the Wilds*). A filter that
+    /// compares with it (`Filter::PowerEqualsAmount`, *Topple*) uses the
+    /// negative number itself from rules revision 6. Appended to preserve
+    /// replay identities.
     GreatestPowerAmong(&'static Filter),
     /// Greatest mana value among objects matching `filter` (`0` if none match;
     /// scans the battlefield by default or all zones when `filter` reaches
@@ -772,6 +775,60 @@ pub enum Amount {
     /// Every counter on the ability's source, regardless of type or target.
     /// Uses the original incarnation's last known information (CR 608.2h).
     TotalCountersOnSource,
+    // Lane filters.
+    /// "Your speed" (CR 702.179f), zero while you have none. Appended to
+    /// preserve replay identities.
+    YourSpeed,
+    /// "The number of creature types among creatures you control": the
+    /// different subtypes of one kind the matching permanents have between
+    /// them, each counted once (every creature type for a changeling). Appended
+    /// to preserve replay identities.
+    SubtypesAmong {
+        /// Which kind of subtype is counted.
+        kind: SubtypeKind,
+        /// Whose subtypes.
+        filter: &'static Filter,
+    },
+    /// "The number of colors that spell is": the colors of the event object as
+    /// the trigger saw it. Appended to preserve replay identities.
+    EventColors,
+    /// How many mana symbols of this color the event object has in its mana
+    /// cost (CR 107.4), hybrid symbols among them. Appended to preserve replay
+    /// identities.
+    EventManaSymbols(baylee_core::color::Color),
+    /// Extra turns the ability's controller has begun this game. Appended to
+    /// preserve replay identities.
+    ExtraTurnsBegun,
+    // --- lane "values" ---
+    /// Counters of this kind on the event's object, which inside
+    /// [`crate::Effect::ForEachTarget`] is that target: "target planeswalker
+    /// you control deals damage equal to its loyalty to …"
+    /// (Compel Brutality, CR 306.5c). Read as it last was if it has left.
+    /// Appended to preserve replay identities.
+    EventCounters(CounterKind),
+    // Lane "triggers2", appended to preserve replay identities.
+    /// How often a player the relation names has done one of these things this
+    /// turn: "if you've scried or surveilled this turn", "if you cycled two or
+    /// more cards this turn".
+    TimesDoneThisTurn(super::PlayerRel, &'static [TurnDeed]),
+    // Lane mixed2.
+    /// Number of cards in the named player's starting deck (CR 103.2a): the deck
+    /// without its sideboard, and with the commander that is set aside from it
+    /// later (CR 702.139b, 903.6). A constant of the game.
+    StartingDeckSize(super::PlayerRel),
+    // End of lane mixed2.
+    // --- lane "values" ---
+    /// Spells matching `filter` as they were cast that players matching
+    /// `caster` cast this turn, other than this spell or the one this
+    /// permanent was: Soul Reap's "if you've cast another black spell this
+    /// turn". Appended to preserve replay identities.
+    OtherSpellsCastThisTurn {
+        /// What the spell was as it became cast.
+        filter: &'static Filter,
+        /// Who cast it, relative to "you".
+        caster: super::PlayerRel,
+    },
+    // --- end of lane "values" ---
     // Lane "faults".
     /// How many players have a part in [`Self::ThisWay`]: "for each player
     /// who controlled a permanent destroyed this way" (*Shai-Hulud*). Whose
@@ -780,8 +837,35 @@ pub enum Amount {
     PlayersThisWay(ThisWay),
 }
 
+/// The kinds of subtype [`Amount::SubtypesAmong`] counts (CR 205.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, crate::Parts)]
+pub enum SubtypeKind {
+    /// Creature types (CR 205.3m).
+    Creature,
+    /// Planeswalker types (CR 205.3j).
+    Planeswalker,
+}
+
+/// What a player does that a later sentence of the turn asks about
+/// ([`Amount::TimesDoneThisTurn`]).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum TurnDeed {
+    /// Scries (CR 701.22), however many cards but at least one.
+    Scry,
+    /// Surveils (CR 701.25), however many cards but at least one.
+    Surveil,
+    /// Activates a loyalty ability (CR 606).
+    ActivateLoyalty,
+    /// Activates a cycling or typecycling ability (CR 702.29).
+    Cycle,
+    /// Activates an ability of a card in a graveyard.
+    ActivateInGraveyard,
+    /// Casts a spell from a graveyard.
+    CastFromGraveyard,
+}
+
 /// The recipient [`Amount::DamageThisTurn`] counts.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum DamageTo {
     /// The ability's controller.
     You,
@@ -794,7 +878,7 @@ pub enum DamageTo {
 }
 
 /// What a resolution has done, as [`Amount::ThisWay`] counts it.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum ThisWay {
     /// Damage the resolving spell's or ability's source dealt, after
     /// prevention (damage prevented was never dealt, CR 615.1): Syphon
@@ -901,6 +985,48 @@ pub enum ThisWay {
     /// Total counters actually removed by counter-removal effects earlier in
     /// this resolution. Appended to preserve replay identities.
     CountersRemovedAny,
+    // --- lane "values" ---
+    /// Cards drawn (CR 121.1): Rise of the Deathbringer's "you lose life
+    /// equal to the number of cards drawn this way". A draw something else
+    /// replaced (dredge, CR 702.52a) drew nothing, and a doubled one counts
+    /// twice. Appended to preserve replay identities.
+    Drawn,
+    /// Counters of this kind put on permanents and players: Guinan's "if you
+    /// put two or more +1/+1 counters on creatures this way", and the "when
+    /// you do" after "put a +1/+1 counter on it". Counts what was really put
+    /// there, after replacements. Appended to preserve replay identities.
+    CountersPut(crate::CounterKind),
+    /// The greatest mana value among the cards revealed, zero if none was:
+    /// Alexander's "X is the greatest mana value among cards revealed this
+    /// way". Appended to preserve replay identities.
+    GreatestRevealedManaValue,
+    // --- end of lane "values" ---
+    // Lane "effects".
+    /// The cards `of` counts that are alike another card it counts: "if two
+    /// cards that share a color were milled this way" is at least two of
+    /// them. Only [`Self::Milled`], [`Self::Exiled`] and
+    /// [`Self::ExiledFromLibrary`] name cards this can compare; every other
+    /// count has none. Appended to preserve replay identities.
+    Alike {
+        /// The cards that are compared with one another.
+        of: &'static Self,
+        /// What two of them have in common.
+        by: Likeness,
+    },
+    /// Cards put onto the battlefield, from any other zone, that match the
+    /// filter there; a token is not put, it is created. Appended to preserve
+    /// replay identities.
+    PutOntoBattlefield(&'static Filter),
+}
+
+/// What makes two cards alike for [`ThisWay::Alike`].
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum Likeness {
+    /// They share a color; a colorless card shares none (CR 105.2c).
+    Color,
+    /// They have the same name; a nameless card has none to share
+    /// (CR 201.2a).
+    Name,
 }
 
 impl Amount {

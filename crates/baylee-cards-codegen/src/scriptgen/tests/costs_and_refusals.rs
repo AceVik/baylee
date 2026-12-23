@@ -1184,7 +1184,7 @@ fn flashback_reads_its_complete_supported_cost() {
     for script in [
         "Name:X\nTypes:Instant\nK:Flashback:",
         "Name:X\nTypes:Instant\nK:Flashback:T",
-        "Name:X\nTypes:Instant\nK:Flashback:Discard<1/Card>",
+        "Name:X\nTypes:Instant\nK:Flashback:Reveal<1/Card>",
         "Name:X\nTypes:Instant\nK:Flashback:Return<1/CARDNAME>",
         "Name:X\nTypes:Instant\nK:Flashback:1 R:Unexpected",
     ] {
@@ -4152,7 +4152,6 @@ fn wave14a_modular_soulbond_renown_and_refusals() {
     );
 
     for bad in [
-        "Name:ModSun\nManaCost:3\nTypes:Artifact Creature\nPT:0/0\nK:Modular:Sunburst",
         "Name:ModBare\nManaCost:1\nTypes:Artifact Creature\nPT:0/0\nK:Modular",
         "Name:ModSpell\nManaCost:1\nTypes:Instant\nK:Modular:1\nA:SP$ Draw | NumCards$ 1",
         "Name:RenZero\nManaCost:W\nTypes:Creature\nPT:1/1\nK:Renown:0",
@@ -4944,7 +4943,7 @@ fn wave18a_planeswalker_loyalty_cost_refusals() {
     for (script, expected) in [
         (
             "Name:BadX\nTypes:Legendary Planeswalker\nLoyalty:3\n\
-             A:AB$ Draw | Cost$ SubCounter<X/LOYALTY> | Planeswalker$ True | NumCards$ X\n\
+             A:AB$ Draw | Cost$ AddCounter<X/LOYALTY> | Planeswalker$ True | NumCards$ X\n\
              SVar:X:Count$xPaid",
             "a variable-X loyalty cost",
         ),
@@ -5037,7 +5036,8 @@ fn wave18a_planeswalker_loyalty_modifier_refusals() {
         ),
         (
             "Name:BadCond\nTypes:Legendary Planeswalker\nLoyalty:3\n\
-             A:AB$ Draw | Cost$ AddCounter<1/LOYALTY> | Planeswalker$ True | Condition$ Threshold | NumCards$ 1",
+             A:AB$ Draw | Cost$ AddCounter<1/LOYALTY> | Planeswalker$ True | CheckSVar$ X | SVarCompare$ GE3 | NumCards$ 1\n\
+             SVar:X:Count$LifeYouLostThisTurn",
             "an activation condition on a loyalty ability",
         ),
         (
@@ -5613,7 +5613,7 @@ fn wave20a_mana_spend_riders_and_triggers_when_spent() {
         "Name:X\nTypes:Land\nA:AB$ Mana | Cost$ T | Produced$ G | AddsKeywords$ Riot | AddsKeywordsValid$ Spell.Creature",
         "Name:X\nTypes:Land\nA:AB$ Mana | Cost$ T | Produced$ G | RestrictValid$ Spell.Creature | AddsKeywords$ Haste | AddsKeywordsValid$ Spell.Creature",
         "Name:X\nTypes:Land\nA:AB$ Mana | Cost$ T | Produced$ Any | AddsCounters$ Card.Creature_M1M1_1",
-        "Name:X\nTypes:Land\nA:AB$ Mana | Cost$ T | Produced$ G | TriggersWhenSpent$ T\nSVar:T:Mode$ SpellCast | ValidCard$ Creature | Execute$ G\nSVar:G:DB$ GainLife | LifeAmount$ 2",
+        "Name:X\nTypes:Land\nA:AB$ Mana | Cost$ T | Produced$ G | TriggersWhenSpent$ T\nSVar:T:Mode$ SpellCast | ValidCard$ Creature | Execute$ G\nSVar:G:DB$ Mill | NumCards$ 2",
         "Name:X\nTypes:Land\nA:AB$ Mana | Cost$ T | Produced$ U | TriggersWhenSpent$ T\nSVar:T:Mode$ SpellAbilityCast | ValidSA$ Spell,Activated | Execute$ C\nSVar:C:DB$ CopySpellAbility | Defined$ TriggeredSpellAbility | MayChooseTarget$ True",
     ] {
         assert!(refused(bad), "must refuse: {bad}");

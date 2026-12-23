@@ -10,6 +10,7 @@ use super::*;
 #[must_use]
 #[allow(clippy::too_many_lines)]
 pub fn resume(state: &mut GameState, res: &mut Resolution, chosen: &[ObjectId]) -> Flow {
+    state.note_trigger_rules();
     state
         .entries
         .begin_event(state.journal.last_seq(), Some(res.controller));
@@ -1069,6 +1070,21 @@ pub(super) fn resume_inner(
                 return next_choice(state, res, since, pending);
             }
         }
+        AwaitingOp::AnyPlayersPay(offer) => {
+            return super::any_player_pays::chosen(state, res, *offer, chosen);
+        }
+        AwaitingOp::TimeTravel(journey) => {
+            if let Some(pending) = super::time_travel::resume(state, res, *journey, chosen) {
+                return next_choice(state, res, since, pending);
+            }
+        }
+        AwaitingOp::ReselectAttacked(asked) => {
+            if let Some(pending) =
+                super::reselect_attacked::resume_objects(state, res, *asked, chosen)
+            {
+                return next_choice(state, res, since, pending);
+            }
+        }
         AwaitingOp::Myriad(plan) => {
             if let Some(pending) =
                 super::wave4_combat::resume_myriad_walker(state, res, *plan, chosen)
@@ -1087,6 +1103,11 @@ pub(super) fn resume_inner(
         AwaitingOp::ReturnFromGraveyardOf => {
             if let Some(&card) = chosen.first() {
                 super::reanimation::return_card(state, card, res.controller, true, None);
+            }
+        }
+        AwaitingOp::PickEach(picking) => {
+            if let Some(pending) = super::pick_each::resume(state, res, *picking, chosen) {
+                return next_choice(state, res, since, pending);
             }
         }
         AwaitingOp::RevealPut(reveal) => {
@@ -1472,6 +1493,24 @@ pub(super) fn resume_inner(
                     ZonePosition::Top,
                     Cause::Effect,
                 );
+            }
+        }
+        AwaitingOp::OutsideTheGame { reveal } => {
+            outside::answered(state, res, chosen.first().copied(), reveal);
+        }
+        AwaitingOp::ExileNamed {
+            player,
+            mut buried,
+            from_hand,
+        } => {
+            buried.extend(chosen);
+            by_name::finish(state, res, player, buried, from_hand);
+        }
+        AwaitingOp::TwoFromOutside { filter, first } => {
+            if let Some(&card) = chosen.first()
+                && let Some(question) = outside::one_of_two(state, res, filter, first, card)
+            {
+                return next_choice(state, res, since, question);
             }
         }
         AwaitingOp::LearnWish => {
@@ -2227,6 +2266,7 @@ pub(super) fn resume_inner(
         | AwaitingOp::Dungeon { .. }
         | AwaitingOp::MutatePosition
         | AwaitingOp::ChooseEffect { .. }
+        | AwaitingOp::ChooseCardType { .. }
         | AwaitingOp::ChooseEffectRestricted { .. }
         | AwaitingOp::ChoosePayCostOrDecline { .. }
         | AwaitingOp::PlayersChooseMode { .. }
@@ -2274,6 +2314,7 @@ pub(super) fn resume_inner(
         | AwaitingOp::ConfirmLibrarySearch { .. }
         | AwaitingOp::ConfirmOptionalSearch { .. }
         | AwaitingOp::MayDo { .. }
+        | AwaitingOp::AskPlayers { .. }
         | AwaitingOp::RepeatCoinLifeStake(_)
         | AwaitingOp::ChooseCoinRepeatPlayer(_)
         | AwaitingOp::CascadeCast { .. }

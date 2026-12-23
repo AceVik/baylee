@@ -4,6 +4,8 @@
 //! Set: ODY #127 — Odyssey | Scryfall ID: f2bea0ec-52e0-4f45-a445-8805dc6ed596 | Oracle ID: 3a58d68c-7683-4543-a929-8ef12641a564
 // GENERATED STUB — implement abilities + tests, see docs/card-dsl.md.
 
+// Held back: the engine registers the threshold ability before it looks for the triggers of the death that fulfils the threshold, so the seventh card triggers an ability the enchantment did not have (engine-gap, CR 603.10a)
+
 use baylee_cards_dsl::prelude::*;
 
 card!(

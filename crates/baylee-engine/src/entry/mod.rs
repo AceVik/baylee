@@ -10,7 +10,9 @@ mod departure;
 mod equilibrium;
 mod forms;
 mod sagas;
+pub(crate) mod scoped;
 mod tapping;
+mod timestamps;
 #[cfg(feature = "test-support")]
 pub use choices::{advance, answer, next_question};
 #[cfg(not(feature = "test-support"))]
@@ -63,6 +65,8 @@ pub struct Entries {
     putter: Option<PlayerId>,
     after: VecDeque<AfterEntry>,
     chosen_entry: Option<ObjectId>,
+    /// The instructions being carried out that give what enters counters.
+    scoped_counters: Vec<scoped::EntersWith>,
 }
 
 #[derive(Clone, Debug, Hash)]
@@ -121,6 +125,9 @@ struct Attempt {
     counters: Vec<(Option<PlayerId>, CounterKind, u16)>,
     counter_plans: Vec<crate::replacement::counter_order::CounterPlacementPlan>,
     counters_prepared: bool,
+    /// Loyalty counters a compleated planeswalker still loses once every other
+    /// replacement has applied ([`counters::take_compleated`]).
+    compleated_minus: u16,
     counter_caps: Vec<(CounterKind, u16)>,
     next_counter: usize,
     copy: CopyStatus,
@@ -184,6 +191,7 @@ impl Attempt {
             counters: Vec::new(),
             counter_plans: Vec::new(),
             counters_prepared: false,
+            compleated_minus: 0,
             counter_caps: Vec::new(),
             next_counter: 0,
             copy: if lost {
@@ -241,6 +249,7 @@ impl Hash for Attempt {
             counters,
             counter_plans,
             counters_prepared,
+            compleated_minus,
             counter_caps,
             next_counter,
             copy,
@@ -343,6 +352,9 @@ impl Hash for Attempt {
         }
         if *attacking != attacking::Attacking::No {
             (255_u8, 744_u16, attacking).hash(h);
+        }
+        if *compleated_minus > 0 {
+            (987_u16, compleated_minus).hash(h);
         }
     }
 }
@@ -487,6 +499,9 @@ impl Hash for Entries {
             self.simultaneous_members.hash(h);
             self.aura_host_index.hash(h);
         }
+        if !self.scoped_counters.is_empty() {
+            (863_u16, &self.scoped_counters).hash(h);
+        }
         // Event participants affect replacement choices only while an arrival is pending.
         if !self.pending.is_empty() {
             self.event_objects.hash(h);
@@ -517,6 +532,28 @@ impl Entries {
     pub(crate) fn stage_simultaneous(&mut self, cards: &[ObjectId]) {
         self.simultaneous_members.extend(cards.iter().copied());
         self.event_objects.extend(cards.iter().copied());
+    }
+
+    /// A card of the cohort that turned out not to enter: it waits for
+    /// nobody, and a later move of it is its own.
+    pub(crate) fn unstage(&mut self, id: ObjectId) {
+        self.simultaneous_members.remove(&id);
+        self.event_objects.remove(&id);
+    }
+
+    /// Forgets the place in the cohort of an Aura that no longer waits for the
+    /// answer about its host: its player left, or the event is over.
+    /// `COMPAT(rules_revision 6)`: below it the place stayed noted, and the
+    /// answer about a later arrival took it.
+    fn forget_aura_place(&mut self, rules_revision: u16) {
+        if rules_revision >= 6 {
+            self.aura_host_index = None;
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn staged(&self) -> usize {
+        self.simultaneous_members.len()
     }
 
     pub(crate) fn committing_simultaneous(&self, id: ObjectId) -> bool {
@@ -915,7 +952,8 @@ pub(super) fn attach_zone_play_rider(
     match rider {
         baylee_cards_dsl::ZonePlayCastRider::None
         | baylee_cards_dsl::ZonePlayCastRider::ExileInsteadOfGraveyard
-        | baylee_cards_dsl::ZonePlayCastRider::EntryFinality => {}
+        | baylee_cards_dsl::ZonePlayCastRider::EntryFinality
+        | baylee_cards_dsl::ZonePlayCastRider::LandsEnterTapped => {}
         baylee_cards_dsl::ZonePlayCastRider::GrantDeathExileAndGainLife(life) => {
             object
                 .riders
@@ -942,6 +980,18 @@ pub(crate) fn set_entry_zone_play_rider(
         | baylee_cards_dsl::ZonePlayCastRider::ExileInsteadOfGraveyard => {}
         baylee_cards_dsl::ZonePlayCastRider::EntryFinality => {
             put_entry_counters(state, id, CounterKind::Finality, 1);
+        }
+        baylee_cards_dsl::ZonePlayCastRider::LandsEnterTapped => {
+            if let Some(entry) = state
+                .entries
+                .pending
+                .iter_mut()
+                .find(|entry| entry.object == id)
+            {
+                entry.tapped = true;
+            } else {
+                state.restore_tapped(id, true);
+            }
         }
         baylee_cards_dsl::ZonePlayCastRider::GrantDeathExileAndGainLife(_)
         | baylee_cards_dsl::ZonePlayCastRider::GrantLeaveExileReplacement => {

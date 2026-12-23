@@ -1627,6 +1627,41 @@ fn a_choice_made_on_the_board_is_not_a_way_to_cast() {
     assert!(text.contains("How do you cast"), "{text}");
 }
 
+/// The third choice of Ertai's "choose up to one" is none of the two, and a
+/// number would not say so.
+#[test]
+fn choosing_no_mode_is_said() {
+    use baylee_engine::choice::{CastModeDesc, CastModeKind};
+    let (mut view, _) = board();
+    let ertai = card(95, "Ertai Resurrected");
+    let object = ertai.id;
+    view.battlefield.push(ertai);
+    let pending = Pending::ChooseCastMode {
+        player: ME,
+        object,
+        options: (0..3)
+            .map(|index| CastModeDesc {
+                index: u32::try_from(index).unwrap(),
+                kind: CastModeKind::Mode(index),
+                cost: baylee_core::mana::ManaCost::ZERO,
+            })
+            .collect(),
+    };
+    let log = LogTail {
+        from: 0,
+        entries: Vec::new(),
+    };
+    let request = request(view, pending, log);
+    let text = Narrator::new(&request.context)
+        .wake(&request, &[], None)
+        .text;
+    assert!(
+        text.contains("Choose none of these modes: nothing happens"),
+        "{text}"
+    );
+    assert!(!text.contains("Mode 3"), "{text}");
+}
+
 /// A resolved spell's ending is not a way to cast it: the question says the
 /// spell has resolved, and each answer says what it does, since the outcomes
 /// are what a model has to weigh. Answering takes a position like any mode.
@@ -2421,6 +2456,38 @@ fn optional_exact_tap_menu_rejects_partial_payments() {
     }
 }
 
+/// Teamwork N (CR 601.2b): the reason is the plain tap, so the words take the
+/// total power from the question, also where one creature alone is offered.
+#[test]
+fn a_tap_with_a_total_power_names_the_power() {
+    use baylee_engine::choice::{CardTotal, ChoicePrompt, Measure};
+    for weights in [vec![2, 2, -1], vec![3]] {
+        let (view, log) = board();
+        let options: Vec<_> = (21..).map(id).take(weights.len()).collect();
+        let pending = Pending::ChooseCards {
+            player: ME,
+            min: 1,
+            max: u8::try_from(options.len()).expect("few"),
+            options,
+            prompt: ChoicePrompt::CostTap,
+            total: Some(CardTotal {
+                of: Measure::Power,
+                weights,
+                at_least: Some(3),
+                at_most: None,
+            }),
+        };
+        let request = request(view, pending, log);
+        let wake = Narrator::new(&request.context).wake(&request, &[], None);
+        assert!(
+            wake.text
+                .contains("Choose creatures to tap to pay the cost (total power 3 or more)"),
+            "{}",
+            wake.text
+        );
+    }
+}
+
 #[test]
 fn untap_replacement_refusal_does_not_offer_a_free_untap() {
     let (view, log) = board();
@@ -2512,6 +2579,7 @@ mod carbon_b6;
 mod carbon_b7;
 mod carbon_b8;
 mod central_reports_1208;
+mod choice_words;
 pub(crate) mod controlled;
 mod either_cost;
 mod enters_attacking;

@@ -243,6 +243,47 @@ fn suspended_cards_and_their_countdowns_are_public_to_every_seat() {
     }
 }
 
+/// A card that prints suspend and was exiled with time counters by something
+/// else is suspended too (CR 702.62b); the views of a game before rules
+/// revision 6 did not say so and stay what they were.
+#[test]
+fn a_card_exiled_with_time_counters_by_an_effect_is_suspended() {
+    let vision = baylee_cards::decks::by_name("Ancestral Vision").unwrap();
+    for (revision, suspended) in [(6, true), (5, false)] {
+        let mut preset = mixed_print_preset();
+        preset.house_rules.rules_revision = revision;
+        preset.seats[0].starting_hand = Some(vec![DeckEntry {
+            rule_print: None,
+            choices: baylee_core::card_metadata::DeckChoices::default(),
+            card: vision,
+            print: PrintRef::new(0),
+        }]);
+        let mut engine = Engine::new(&preset, Registry).unwrap();
+        let view = settle(&mut engine, None);
+        let me = PlayerId::new(0);
+        let card = view
+            .hand
+            .iter()
+            .find(|o| o.card.index == vision)
+            .unwrap()
+            .id;
+        let state = engine.dev_state_mut(me).expect("dev commands");
+        state
+            .move_object(
+                card,
+                baylee_engine::zone::ZoneLocation::Exile(me),
+                baylee_engine::zone::ZonePosition::Top,
+                baylee_engine::event::Cause::Effect,
+            )
+            .unwrap();
+        let object = state.object_mut(card).unwrap();
+        object.counters.add(baylee_cards_dsl::CounterKind::Time, 2);
+        let view = seen_by(&engine, me);
+        let shown = view.exile[0].iter().find(|o| o.id == card).unwrap();
+        assert_eq!(shown.suspended, suspended, "revision {revision}");
+    }
+}
+
 #[test]
 fn reflections_chosen_type_reaches_every_seat_after_casting() {
     let reflections = baylee_cards::decks::by_name("Reflections of Littjara").unwrap();

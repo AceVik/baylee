@@ -203,3 +203,124 @@ fn wave23b_put_counters_divided_refusals() {
         assert!(refused(&bad), "must refuse: {bad}");
     }
 }
+
+/// A chapter that divides is written as the triggered ability it is, which
+/// the engine asks for the division; the chapters beside it keep their form.
+#[test]
+fn a_dividing_chapter_is_a_triggered_ability() {
+    let saga = read(
+        "Name:Saga Fixture\nManaCost:1 G\nTypes:Enchantment Saga\n\
+         K:Chapter:2:TrigCounters,TrigDraw\n\
+         SVar:TrigCounters:DB$ PutCounter | ValidTgts$ Creature.YouCtrl | CounterType$ P1P1 | CounterNum$ 3 | TargetMin$ 1 | TargetMax$ 3 | DividedAsYouChoose$ 3\n\
+         SVar:TrigDraw:DB$ Draw | NumCards$ 1",
+    );
+    assert!(
+        saga.abilities[0].starts_with("chapters!(&[1], &[Effect::PutCountersDivided {"),
+        "{saga:?}"
+    );
+    assert_eq!(saga.abilities[1], "chapter!(2, &[Effect::draw(1)])");
+}
+
+/// A trigger divides among whatever "any target" may be.
+#[test]
+fn a_trigger_divides_among_players_too() {
+    for (bounds, req) in [
+        (
+            "TargetMin$ 1 | TargetMax$ 4",
+            "TargetReq { min: 1, ..TargetReq::up_to(TargetSpec::AnyTarget, 4) }",
+        ),
+        (
+            "TargetMin$ 0 | TargetMax$ 4",
+            "TargetReq::up_to(TargetSpec::AnyTarget, 4)",
+        ),
+    ] {
+        let body = read(&format!(
+            "Name:Test trigger\nTypes:Creature Dragon\nPT:4/4\n\
+             T:Mode$ Attacks | ValidCard$ Card.Self | Execute$ Burn\n\
+             SVar:Burn:DB$ DealDamage | ValidTgts$ Any | NumDmg$ 4 | {bounds} | DividedAsYouChoose$ 4"
+        ));
+        let trigger = &body.abilities[0];
+        assert!(trigger.contains("DivisionAmount::Fixed(4)"), "{trigger}");
+        assert!(trigger.contains(req), "{req} in {trigger}");
+    }
+}
+
+/// A total the game knows as the targets are chosen is an amount, on a
+/// trigger and on a spell. One that nothing knows yet is refused, and so is a
+/// required target where the count may be none.
+#[test]
+fn a_counted_total_is_read_where_it_is_known_in_time() {
+    let trigger = |mode: &str, count: &str, min: u8| {
+        format!(
+            "Name:Test trigger\nTypes:Creature Dragon\nPT:4/4\nT:{mode} | Execute$ Burn\n\
+             SVar:Burn:DB$ DealDamage | ValidTgts$ Creature | NumDmg$ N | TargetMin$ {min} \
+             | TargetMax$ N | DividedAsYouChoose$ N\nSVar:N:{count}"
+        )
+    };
+    let attacks = "Mode$ Attacks | ValidCard$ Card.Self";
+    let dies = "Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard \
+                | ValidCard$ Card.Self | TriggerZones$ Battlefield";
+    for (mode, count, amount) in [
+        (
+            attacks,
+            "Count$CardCounters.CHARGE",
+            "Amount::CountersOnSource(CounterKind::Charge)",
+        ),
+        (
+            attacks,
+            "Count$Valid Creature.YouCtrl$GreatestCardPower",
+            "Amount::GreatestPowerAmong(&Filter::YOUR_CREATURE)",
+        ),
+        (dies, "TriggeredCard$CardPower", "Amount::SourcePower"),
+    ] {
+        let body = read(&trigger(mode, count, 0));
+        let read = &body.abilities[0];
+        assert!(
+            read.contains(&format!("DivisionAmount::Counted(&{amount})")),
+            "{amount} in {read}"
+        );
+        assert!(read.contains(", 255)"), "any number of targets: {read}");
+        assert!(refused(&trigger(mode, count, 1)), "{amount} may be none");
+    }
+    for unknown in [
+        "Targeted$CardPower",
+        "Sacrificed$CardPower",
+        "TriggerCount$DamageAmount",
+    ] {
+        assert!(refused(&trigger(attacks, unknown, 0)), "{unknown}");
+    }
+}
+
+/// "When you do, it deals 7 damage divided as you choose among one or two
+/// targets": the reflexive trigger has the targets, the first one has none.
+#[test]
+fn a_reflexive_trigger_divides_damage() {
+    let script = "Name:Test plan\nManaCost:2 R\nTypes:Enchantment\n\
+         T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self \
+         | Execute$ TrigSac | TriggerDescription$ When this enters, sacrifice it. When you do, \
+         it deals 7 damage divided as you choose among one or two targets.\n\
+         SVar:TrigSac:DB$ Sacrifice | Defined$ Self | RememberSacrificed$ True \
+         | SubAbility$ DBTrigger\n\
+         SVar:DBTrigger:DB$ ImmediateTrigger | ConditionDefined$ Remembered \
+         | ConditionPresent$ Card | Execute$ TrigDmg | SubAbility$ DBCleanup \
+         | TriggerDescription$ When you do, it deals 7 damage divided as you choose among one \
+         or two targets.\n\
+         SVar:TrigDmg:DB$ DealDamage | ValidTgts$ Any | NumDmg$ 7 | TargetMin$ 1 \
+         | TargetMax$ 2 | DividedAsYouChoose$ 7\n\
+         SVar:DBCleanup:DB$ Cleanup | ClearRemembered$ True";
+    let ability = read(script).abilities.join("\n");
+    let (outer, later) = ability
+        .split_once("Effect::ReflexiveTrigger {")
+        .expect("a reflexive trigger");
+    assert!(!outer.contains("targets"), "{ability}");
+    assert!(
+        later.contains("Effect::DealDamageDivided { amount: DivisionAmount::Fixed(7) }"),
+        "{ability}"
+    );
+    assert!(
+        later.contains("min: 1") && later.contains("TargetReq::up_to(TargetSpec::AnyTarget, 2)"),
+        "{ability}"
+    );
+    // More targets than there is damage for.
+    assert!(refused(&script.replace("TargetMax$ 2", "TargetMax$ 8")));
+}

@@ -792,3 +792,20 @@ fn capture_remember_tokens_damage_kicked_pump_and_clash() {
          SVar:DBEx:DB$ ChangeZoneAll | Origin$ Battlefield | Destination$ Exile | ChangeType$ Card.IsRemembered",
     ));
 }
+
+/// A price in the target's mana value is paid although the card never moved:
+/// nothing is captured then, and the target still has its mana value.
+#[test]
+fn a_targets_mana_value_does_not_depend_on_its_move() {
+    let raised = read_w27c(
+        "Name:Raise Fixture\nManaCost:B\nTypes:Sorcery\n\
+         A:SP$ ChangeZone | Origin$ Graveyard | Destination$ Battlefield | GainControl$ True | ValidTgts$ Creature | ChangeNum$ 1 | RememberLKI$ True | SubAbility$ DBLose\n\
+         SVar:DBLose:DB$ LoseLife | Defined$ You | LifeAmount$ X | SubAbility$ DBCleanup\n\
+         SVar:DBCleanup:DB$ Cleanup | ClearRemembered$ True\n\
+         SVar:X:RememberedLKI$CardManaCost",
+    );
+    assert!(
+        raised.abilities[0].contains("Effect::LoseLife { amount: Amount::TargetCmc,"),
+        "{raised:?}"
+    );
+}

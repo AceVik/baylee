@@ -253,14 +253,17 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 .iter()
                 .filter(|fx| {
                     fx.origin == crate::effects::EffectOrigin::NextMatchingSpell
+                        && (fx.controller == player
+                            || matches!(
+                                fx.filter,
+                                crate::effects::EffectFilter::DslControlledBy(..)
+                            ))
                         && crate::effects::applies_to(&self.state, fx, &projected)
                 })
                 .map(|fx| fx.id)
                 .collect();
             if !matching_ids.is_empty() {
-                self.state
-                    .effects
-                    .remove_where(|fx| matching_ids.contains(&fx.id));
+                crate::resolve::next_spell::hand_over(&mut self.state, card, &matching_ids);
             }
         }
         let applies = |effect: &crate::effects::ContinuousEffect| {

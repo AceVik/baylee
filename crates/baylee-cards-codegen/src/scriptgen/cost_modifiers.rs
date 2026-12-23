@@ -28,7 +28,7 @@ impl Tx<'_> {
         }
         if matches!(
             p.peek("ValidSpell"),
-            Some("Activated.Boast" | "Activated.Ninjutsu")
+            Some("Activated.Boast" | "Activated.Ninjutsu" | "Activated.PowerUp")
         ) {
             return Some(self.reduce_cost_activated_keyword(p.clone()).ok_or(()));
         }
@@ -483,6 +483,7 @@ impl Tx<'_> {
         let kind = match p.take("ValidSpell").as_deref() {
             Some("Activated.Boast") => "ActivatedAbilityKind::Boast",
             Some("Activated.Ninjutsu") => "ActivatedAbilityKind::Ninjutsu",
+            Some("Activated.PowerUp") => "ActivatedAbilityKind::PowerUp",
             _ => return self.deny("static ability `S: Mode$ ReduceCost`".into()),
         };
         match p.take("Secondary").as_deref() {
@@ -494,10 +495,13 @@ impl Tx<'_> {
                 p.take("AffectedZone").as_deref(),
                 None | Some("Battlefield")
             )
-            || !matches!(p.take("ValidCard").as_deref(), None | Some("Card"))
         {
             return self.deny("static ability `S: Mode$ ReduceCost`".into());
         }
+        let whose = match p.take("ValidCard").as_deref() {
+            None | Some("Card") => "Filter::Any".to_string(),
+            Some(valid) => self.filter_expr(valid)?,
+        };
         let Some(zone) = Self::static_effect_zone(p.take("EffectZone").as_deref(), false) else {
             return self.deny("static ability `S: Mode$ ReduceCost`".into());
         };
@@ -524,7 +528,7 @@ impl Tx<'_> {
             return self.deny("static ability `S: Mode$ ReduceCost`".into());
         }
         self.body.abilities.push(Self::format_static_expr(
-            "Filter::Any",
+            &whose,
             &format!(
                 "Modifier::ActivatedAbilitiesWithKeywordCostLess {{ who: {who}, keyword: {kind}, amount: {amount_expr} }}"
             ),

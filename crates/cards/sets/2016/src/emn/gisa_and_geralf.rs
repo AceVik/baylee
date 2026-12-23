@@ -33,7 +33,10 @@ card!(
         ),
         static_ability!(
             Filter::And(&[
-                Filter::HasSubtype(subtypes::creature::ZOMBIE),
+                Filter::And(&[
+                    Filter::CREATURE,
+                    Filter::HasSubtype(subtypes::creature::ZOMBIE)
+                ]),
                 Filter::OwnedByYou
             ]),
             Modifier::MayCastWithAltCost {

@@ -1,3 +1,4 @@
+mod granted_sentences;
 mod modal_subsets;
 mod spell_grants;
 mod targeted_mana;
@@ -78,6 +79,8 @@ fn modal_activation_keeps_its_shared_cost_and_refuses_a_different_cost() {
             second_targets: None,
             cost_override: None,
             additional_cost: None,
+            escalate: false,
+            pawprints: 0,
         }]
     );
     assert_eq!(ability_shape(&ability), LineShape::Activated);
@@ -1109,6 +1112,20 @@ fn a_keyword_line_beside_the_body_refuses_the_plain_mode() {
     assert_eq!(map_modes(&modes, text), vec![None, None]);
 }
 
+/// A cleaved spell goes on after the sentence its cost changes: the mode is
+/// the sentence with the words in square brackets.
+#[test]
+fn a_cleaved_card_with_a_second_sentence_finds_the_bracketed_one() {
+    let text = "Cleave {3}{U} (You may cast this spell for its cleave cost. If \
+                you do, remove the words in square brackets.)\n\
+                Return target [Wolf or Werewolf] creature to its owner's hand.\n\
+                Draw a card.";
+    let modes = [mode(None), mode(Some(baylee_core::mana!("{3}{U}")))];
+    assert_eq!(map_modes(&modes, text), vec![Some(1), Some(0)]);
+    let plain = text.replace(['[', ']'], "");
+    assert_eq!(map_modes(&modes, &plain), vec![None, None]);
+}
+
 /// The two ways a card prints an alternative cost, and a sentence that
 /// is neither.
 #[test]
@@ -1293,6 +1310,8 @@ fn mode(cost_override: Option<baylee_core::mana::ManaCost>) -> SpellMode {
         second_targets: None,
         cost_override,
         additional_cost: None,
+        escalate: false,
+        pawprints: 0,
     }
 }
 
@@ -1305,6 +1324,8 @@ fn decline() -> SpellMode {
         second_targets: None,
         cost_override: None,
         additional_cost: None,
+        escalate: false,
+        pawprints: 0,
     }
 }
 
@@ -1756,4 +1777,18 @@ fn add_mana_choice_for_and_player_mana_triggers_align_under_cr_605_1() {
         ),
         LineShape::Triggered
     );
+}
+
+/// "Whenever you gain or lose life": the sentence is found by either event.
+#[test]
+fn a_trigger_with_two_events_finds_its_sentence_by_either() {
+    use baylee_cards_dsl::effect::PlayerRel;
+    use baylee_cards_dsl::{Trigger, triggered};
+    static EITHER: [Trigger; 2] = [
+        Trigger::GainsLife(PlayerRel::You),
+        Trigger::LosesLife(PlayerRel::You),
+    ];
+    let ability = triggered!(Trigger::AnyOf(&EITHER), draw(1), once_per_turn = true);
+    let text = "Flying\nWhenever you gain or lose life during your turn, draw a card. This ability triggers only once each turn.";
+    assert_eq!(map(&[ability], text).lines, vec![Some(1)]);
 }

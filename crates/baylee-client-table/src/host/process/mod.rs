@@ -7,6 +7,35 @@ pub(super) use baylee_local_host::engine_command;
 pub use baylee_local_host::projection;
 mod record;
 
+/// Installs the engine requested by a new table, in a process of its own.
+#[must_use]
+pub fn install(
+    preset: &GamePreset,
+    seat: PlayerId,
+    names: &[&str],
+) -> Option<crate::InstalledHost> {
+    ProcessHost::new(preset, seat, names)
+        .ok()
+        .map(|host| crate::InstalledHost(Box::new(host)))
+}
+
+/// Selects the recorded variant and starts its worker, which checks the
+/// restart hash before publishing any game state. The reconstruction is
+/// asynchronous and failures arrive as a technical closure.
+///
+/// # Errors
+/// The worker could not be started.
+pub fn install_resumed(
+    record: Vec<u8>,
+    name: &str,
+    seat: PlayerId,
+    names: &[String],
+    hash: &str,
+) -> Result<crate::InstalledHost, String> {
+    ProcessHost::resume(engine_command()?, record, name, seat, names, hash)
+        .map(|host| crate::InstalledHost(Box::new(host)))
+}
+
 /// A game in an owned engine process, with the renderer's record store.
 pub struct ProcessHost(
     baylee_local_host::ProcessHost,

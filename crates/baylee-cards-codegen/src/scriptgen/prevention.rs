@@ -1597,7 +1597,7 @@ impl Tx<'_> {
             }
             (None, None, true, Some("Card.IsRemembered" | "Creature.IsRemembered"))
             | (None, None, false, Some("Card.Self" | "Creature.Self")) => {
-                "Some(TargetSpec::Source)".to_string()
+                "Some(TargetSpec::ThisObject)".to_string()
             }
             (None, None, _, None) => "None".to_string(),
             (None, None, false, Some("You")) => {
@@ -1606,17 +1606,7 @@ impl Tx<'_> {
             (None, None, false, Some("Player")) => {
                 "Some(TargetSpec::Player(PlayerRel::EachPlayer))".to_string()
             }
-            (
-                None,
-                None,
-                false,
-                Some(
-                    "Card.EnchantedBy"
-                    | "Creature.EnchantedBy"
-                    | "Card.EquippedBy"
-                    | "Creature.EquippedBy",
-                ),
-            ) => "Some(TargetSpec::Attached)".to_string(),
+
             _ => return self.deny("an effect prevention with another recipient".into()),
         };
         Some(expr)

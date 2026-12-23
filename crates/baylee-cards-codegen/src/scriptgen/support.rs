@@ -46,6 +46,9 @@ pub fn refusal_reason(
     {
         return Some(unknown_line_reason(line));
     }
+    if super::lane_values::form_that_reads(script, cats, tokens).is_some() {
+        return None;
+    }
     let mut walk = FirstReason::default();
     walk_card(script, cats, tokens, &mut walk);
     walk.0
@@ -94,6 +97,7 @@ pub const SUPPORTED_APIS: &[&str] = &[
     "Effect",
     "NameCard",
     "GenericChoice",
+    "VillainousChoice",
     "ControlPlayer",
     "ChooseSource",
     "Fog",
@@ -109,9 +113,13 @@ pub const SUPPORTED_APIS: &[&str] = &[
     "Counter",
     "PutCounter",
     "PutCounterAll",
+    "AddOrRemoveCounter",
     "RemoveCounter",
     "RemoveCounterAll",
     "Proliferate",
+    "DayTime",
+    "MakeCard",
+    "TimeTravel",
     "SetState",
     "Meld",
     "Cleanup",
@@ -176,6 +184,15 @@ pub const SUPPORTED_APIS: &[&str] = &[
     "ChangeText",
     "ExchangeLife",
     "Nothing",
+    "EndTurn",
+    "EndCombatPhase",
+    "GainControlVariant",
+    "Assimilate",
+    "ChangeCombatants",
+    "Airbend",
+    "ControlSpell",
+    "ExchangeLifeVariant",
+    "AddOrRemoveCounter",
 ];
 
 /// A cost token that names an object, split into its kind and its body.

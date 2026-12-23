@@ -13,7 +13,7 @@ card!(
     oracle_id = "9171248e-045e-4ed4-aa06-eea3ae3d8df0",
     scryfall_id = "b537c4e3-88d1-430d-b4c8-16e0716d1927",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rowan's Stalwarts",
         mana_cost = mana!("{4}{R}"),
@@ -25,11 +25,9 @@ card!(
     abilities = &[triggered!(
         Trigger::ETB,
         &[Effect::MayDo {
-            effects: &[Effect::MayDo {
-                effects: &[Effect::SearchLibraryOrGraveyard {
-                    filter: &SEARCH1,
-                    find: &Find::HAND
-                }]
+            effects: &[Effect::SearchLibraryOrGraveyard {
+                filter: &SEARCH1,
+                find: &Find::HAND
             }]
         }]
     ),],

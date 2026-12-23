@@ -149,6 +149,13 @@ ids!(
     baylee_core::ids::CardIndex,
     baylee_core::ids::SubtypeId
 );
+/// Seats stand in what an effect has registered, never in a printed card.
+impl TreeEncode for baylee_core::ids::SeatSet {
+    fn tree(&self, b: &mut Forest) -> u32 {
+        let seats: Vec<_> = self.iter().collect();
+        seats.as_slice().tree(b)
+    }
+}
 impl TreeEncode for baylee_core::color::Color {
     fn tree(&self, b: &mut Forest) -> u32 {
         b.node("Color", &[*self as u8], vec![])

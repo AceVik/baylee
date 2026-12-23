@@ -10,7 +10,7 @@ card!(
     oracle_id = "b98f6ff6-780f-420e-af22-67c9834db2a9",
     scryfall_id = "8e603c26-0c51-4cee-b1de-ada73d5f7f27",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Bilbo's Burglaring",
         mana_cost = mana!("{4}{U}{U}"),

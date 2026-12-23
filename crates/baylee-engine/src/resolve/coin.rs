@@ -32,6 +32,10 @@ pub(super) fn flip(
                 )
         })
         .count();
+    // Coins of one instruction are noted there, once for all of them.
+    if !matches!(continuation, CoinContinuation::MultiFlip { .. }) {
+        state.note_chance(player);
+    }
     let mut outcomes = Vec::with_capacity(additional + 1);
     for _ in 0..=additional {
         let won = state.rng.below(2) == 0;
@@ -274,6 +278,11 @@ pub(super) fn flip_coins(
     if remaining == 0 {
         return None;
     }
+    // The instruction runs again for each coin after the first; one that
+    // stops at a lost flip flips them one after another.
+    let same_coins = res.subject.coins_to_flip == Some(remaining);
+    let watched = same_coins || state.note_chance(you);
+    res.subject.coins_to_flip = (watched && !stop_on_loss && remaining > 1).then(|| remaining - 1);
     match flip(
         state,
         res,

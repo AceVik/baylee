@@ -124,9 +124,10 @@ runs in shadow passes. See [the editor](../web/world-editor/README.md)
 for the separate developer client.
 
 Supported are the desktop (Windows, macOS and Linux) and, since 0.4.4, the
-browser (owner, 19.12.2026; §"In the browser"). Android and iOS are **coming
-soon** (owner, 24.10.2026): what is written about them below is experimental
-scaffolding, outside current release requirements.
+browser (owner, 19.12.2026; §"In the browser"). Android is released since 0.4.4
+as a test version (`docs/mobile.md`). iOS is **coming soon** (owner,
+24.10.2026): what is written about it below is experimental scaffolding,
+outside current release requirements.
 
 | Crate | Contains | Depends on a renderer? |
 |---|---|---|
@@ -221,8 +222,8 @@ centre-facing band is outside the outline: compact name/life/hand/counters
 at the owner's left, and the step tiles beside it — the phase rail is gone
 and `seatbar::tile` draws a turn's steps on each seat's own bar. Library, graveyard
 and exile counts sit beyond their respective piles, icon above number. Life
-uses a 24-point numeral with an 18-point icon. Poison and energy appear only
-when nonzero; the wire view does not expose player experience or charge.
+uses a 24-point numeral with an 18-point icon. Poison, energy, radiation and
+experience appear only when nonzero.
 All these anchors follow the projected table, with upright text at every seat.
 
 The creature lane includes a full `STAGE_STEP` of combat clearance. Permanents
@@ -2094,11 +2095,14 @@ The preview also says what the permanent has been **granted** (report 22:
 *"when Great Divide Guide grants another Ally its ability, the other Allies
 don't show they can now do it too"*): under the card, the slip the stack's
 sentence stands on (`hud::slip`), headed "Granted abilities" and its
-controller, one paragraph a grant — the grantor's name and the sentence on
-its card that grants it, in the player's language where it has arrived
+controller, one paragraph an ability — the names of its grantors and the
+sentence that grants it, in the player's language where it has arrived
 (`slip::granted`, from `PublicObject::grants`; nothing in the client works out
-a grant). A hidden grantor is "Granted ability". Keywords a permanent gains
-are already on its strip (`marksmat::strip_of` reads the projected keywords).
+a grant). Several permanents granting an equal ability are one paragraph,
+"Great Divide Guide ×2, Chromatic Lantern: …" (equal as the sheet has it,
+`abilities::grants`). A hidden grantor is "Granted ability", and is neither
+named nor counted beside others. Keywords a permanent gains are already on its
+strip, each once (`marksmat::strip_of` reads the projected keywords).
 
 Everything under a host lies within half the height between a face and
 the top of Defender's wall (`ATTACH_DEPTH`), so the wall stays under every
@@ -2536,7 +2540,7 @@ What no printing of these three covers is a choice stated **inside** one
 sentence: "you may tap or untap target permanent", "put your choice of a
 +1/+1 counter or two charge counters". There neither mode *is* a sentence, and
 the reader refuses. Derevi, Inspirit, Flagship Vessel and Tireless Provisioner
-are the three, and they are named in a hand-written table
+were the first three, and they are named in a hand-written table
 (`lines::MODES_PRINTED_INLINE`) rather than tolerated as a count, so that the
 next card reading as unknown stops a build instead of joining them in silence.
 The table also carries each mode's own words, "a +1/+1 counter" and "two
@@ -4769,8 +4773,9 @@ the existing record reader accepts. This is process containment, not a sandbox
 or a hard OS memory reservation. Local replay jobs use the same owned subprocess
 and budgets, streaming bounded tape lines without opening the settings store.
 Cancelling or replacing a projection terminates its worker even inside a stuck
-rules call; partial results are discarded. Experimental mobile and browser
-hosts retain their existing thread/synchronous paths.
+rules call; partial results are discarded. A phone runs
+the local game on a thread and a browser on the one thread a page has: neither
+can start a second process.
 
 `HostMessage::Interrupted` is a technical closure, with localized words and no
 winner, loss, recent-game verdict or deck statistic. Before the first snapshot
@@ -4871,7 +4876,12 @@ driven by a tape instead of a socket.
   brings it back from *Archived*. The same menu holds the consent for a
   hosted game (*Let others see my hand and deck in this game's replay*,
   On/Off, `PUT /replays/{g}/share`), which the end sheet of a hosted game
-  shows ticked over its ways. A replay opens as `Screen::Replay`, never
+  shows ticked over its ways. A choice the gateway did not take goes back to
+  what still holds there, on the sheet as in the list. The sheet hears the
+  answer while it stands (`replays::hear_share`; every other answer waits for
+  the lobby), sends one change at a time, and says *shared* where no answer
+  came and the hand may be visible. A page of the list that
+  did not come is said and can be asked for again. A replay opens as `Screen::Replay`, never
   `Screen::Seated`; leaving it comes back to the tab. *Watch replay* stands
   on a finished game's end sheet (a local game, a hosted one the player sat
   in); a replay's end sheet offers *Watch again*, *Watch from…* and *Back to
@@ -7365,6 +7375,19 @@ mana alone, Chord of Calling beside five Forests and three green creatures
 was offered X up to 3 where 5 is paid. Improvise an effect grants for the
 next spell is not in the view, and is not counted.
 
+While that question stands, the table lights what the spell could target at
+the number on the dial (`xpreview`), and turning the dial moves the light: X
+is announced (CR 601.2b) before targets are chosen (CR 601.2c), so Repeal
+asks for a number about permanents nothing pointed at. It is the light of a
+card a question takes (`glow::CHOOSABLE`), on the felt, on a stack row, on a
+graveyard holding such a card and in the zone sheet's rows
+(`Reach::AtThisX`). It is a light only: a press on it answers nothing, nothing
+is dimmed, no X is withheld, and what the view cannot say (protection, a
+kicked spell's own targets) stays dark. A spell whose X only counts or
+measures, Fireball's damage, lights nothing. An activated ability's X lights
+nothing yet, since the view names the spell being cast and no ability being
+activated.
+
 A paid mana ability (a filter land's or a Signet's `{1}, {T}`) is a trade and
 not a source, and the matcher above never sees one. `manaplan/convert.rs` is
 asked only when it has said no, so a board that planned before plans the same
@@ -7572,6 +7595,18 @@ engine reads `card.is_none()`: in a view that second test is also true of a
 permanent nobody is entitled to see, which is a different fact wearing the
 same shape.
 
+An X the spell has not announced is no gap. The preflight asks what the
+engine's own offer asks, whether *some* X would do
+(`eval::matches_for_some_x`, mirrored by `AnnouncedX::Open`): a creature of
+any mana value ends the proof for Disembowel, and a table of lands alone
+proves Repeal targetless. `targeting::matches` itself stays strict, because
+its other callers ask about costs, which announce no X. The kind of an
+ability on the stack is read where a card or a token prints it
+(`targeting::stack_ability`): the row names the registry entry, and an entry
+is activated or triggered (CR 602.1, CR 603.1). A granted, synthetic or
+copied-in ability and a Room's keep the kind open, and so does any filter on
+the ability's *source*, whose last incarnation the view does not name.
+
 The population is measured in `targeting`'s own test rather than written down
 here, because three frozen numbers stood in this paragraph until a card batch
 moved the pool under them inside a week. Two sentences differ by exactly one
@@ -7587,8 +7622,8 @@ something the spell already holds, refused by construction rather than by a
 gap), or blind; a blind one is offered and never withheld, and the test puts a
 floor under the population and pins the exact blind membership. A new blind
 ability, a removed member or a duplicate must be reviewed. The known gaps
-require turn history, unannounced X or authoritative stack-source facts absent
-from `PlayerView`; marked damage and the current combat cannot substitute for
+require turn history, team membership or the source of an ability on the stack,
+absent from `PlayerView`; marked damage and the current combat cannot substitute for
 that history. The engine remains authoritative when the preflight is unknown.
 Before a gift is announced, a target for either branch of `Filter::ByGift`
 keeps the spell available. After the choice, use the engine's target offer.
@@ -7850,8 +7885,8 @@ anything; the row now draws the face's mana cost as pips beside an empty
 label, and a spell cast for nothing draws `{0}` rather than an empty row.
 A sheet that also offers Suspend labels the normal row Cast. An
 alternative cost whose card the view cannot name has no words either (it
-said "Alternative cost"). A **mode printed inside a sentence** (Derevi,
-Inspirit, Tireless Provisioner) draws the card's own English words for it,
+said "Alternative cost"). A **mode printed inside a sentence** (Inspirit,
+Tireless Provisioner) draws the card's own English words for it,
 "a +1/+1 counter" (`lines::inline_mode_words`): English, because nothing can
 say where inside a translated sentence the choice sits, and English is the
 fallback everywhere card text cannot be paired. It drew "Modus 1" and
@@ -7860,6 +7895,47 @@ keeps its number, "Mode 2": one whose card the view cannot name, and the
 effect-less mode that declines "choose up to one", which no card prints.
 `choices::tests::every_mode_in_the_pool_is_a_row_in_the_card_s_words` walks
 every modal ability in the pool and holds each row to words its card prints.
+
+**A choice made while something resolves or enters says what it does.**
+"Target creature gains your choice of flying or haste" (`Effect::ChooseOne`,
+CR 608.2d) and "it becomes your choice of a 3/3 or a 2/2 with flying"
+(`EnterModifier::ChooseShape`, CR 614.12) are asked with the same
+`Pending::ChooseCastMode` as a mode, and no card prints a sentence per
+option, so Emeria Shepherd's two ways back were "Mode 1" and "Mode 2".
+`baylee_client_core::choicewords::option_words` writes each option from its
+effects, through the locale files (`interface/choice-words.ftl`), for the
+chooser and for the language-model seat's menu alike. The card's own words
+are never the row: they are part of a longer sentence and lie without it,
+as "first strike" did for Urborg, which takes first strike away. A row
+begins with a large letter and the locale files hold what follows a comma in
+small ones, so each phrase reads inside a row ("-1/-1, double strike").
+
+The sides a card names itself (a Siege's two clans, "fame" and "fortune")
+are told by name in the player's language (`choicewords/sides.rs`), and a
+side the definition describes in an English sentence is told by what it does.
+Declining a price says what follows ("Pay nothing: its controller draws a
+card"), which is why a player would pay.
+
+Which ability asks is in the note beside the question
+(`docs/protocol.md` §"What a question is about"), which the host's message
+carries to the table (`HostMessage::Choice`, `Interaction::note`,
+`choices::Search::asks`) as the language-model seat reads it, so both are
+told the same. Without a note it is read from the view: the ability on top of
+the stack where the asking object is its source (CR 608.1), a grant's rules
+face where another card gave the ability, and else the object's own face.
+Where a card also prints modes of its own and nothing says which question is
+asked, the row keeps its number: a wrong word is worse.
+
+The engine drops an option that is impossible and numbers the rest anew, so
+the words are matched against the numbers offered. Of two prices it offers
+the one that can be paid without saying which, and the table mostly does: an
+empty hand has nothing to discard, and lands alone are no nonland permanent.
+Where neither is out of reach as far as the view shows, the row names both.
+`choicewords::tests::every_option_of_the_pool_says_what_it_does` walks every
+such choice in the pool, granted ones and those of earlier rules revisions
+included, in every language, and fails for an option without words of its
+own. A new effect inside a choice is an arm in `choicewords/words.rs`, a new
+name for a side a line in `choicewords/sides.rs`.
 
 **A prepared cast is the spell it casts** (#212). Emeritus of Woe offers a
 copy of Demonic Tutor under the reserved `PREPARED_CAST`, which is no
@@ -8002,21 +8078,41 @@ which is the mana bubble a Plains or a Tundra opens.
 Which taps the header stands for is the whole of the judgement, and it is
 `manaplan::pours`: **a permanent taps once**, so the pips are a colour-wise
 union over its taps rather than a list of abilities, and a colour offered
-twice is one pip. It goes to the tap a player can foresee — an `Offer` carries
-whether what one press pours is a number at all, and a pip promises one mana
-of the colour pressed — and then to the tap that will not stop to ask. Harabaz
+twice is one pip. It goes to a tap that costs the tap and nothing more, since
+a disc shows no price: Mana Confluence under a Chromatic Lantern pours through
+the grant, and Havenwood Battleground's `{G}` never sacrifices it. Then to the
+tap a player can foresee — an `Offer` carries whether what one press pours is
+a number at all, and a pip promises one mana of the colour pressed — and then
+to the tap that will not stop to ask. Harabaz
 Druid under a Great Divide Guide is the card that settled it: the grant makes
 one mana of any colour and the Druid's own ability makes X, where X is a count
 of the battlefield nothing this side of the engine reads.
 
 And **a tap the header does not stand for keeps its sentence**. That is the
-partition in `abilities::pour_out`, and it replaced an all-or-nothing rule
-that dropped every mana row once the pips were built. Two ways a mana row can
-fail to be under a pip, and both are real cards: it is no offer at all
-(Jasmine Dragon Tea Shop's any-colour tap is restricted to Allies, and a pip
-can say "white" but not "white, and only on Ally spells"), or it lost every
-colour to another tap (the Druid above, whose own ability had simply vanished
-from the sheet). Either way the row is written out and the digits count it.
+partition in `abilities::pour_out`: a mana row goes where the pips say all it
+does (`manaplan::stands_for`), each of its colours in the same amount for the
+same tap and nothing else. A land under three Great Divide Guides is one
+bubble, asked with one click. What stays written is a real difference: no
+offer at all (Jasmine Dragon Tea Shop's any-colour tap is restricted to
+Allies, a painland's deals damage; a pip can say neither), another amount
+(the Druid above), or a price or a rider the pips do not have (`Offer::plain`:
+the Confluence's life, Gemstone Mine's counter, Path of Ancestry's scry), which
+its row names. The automatic payment takes the free tap of such a permanent
+too (`manasources::sources`). A pip that pours more than one mana says so, `2×` before
+its disc.
+
+**Equal granted abilities are one row** (the owner, 22.12.2026: *several Great
+Divide Guides list the same ability once per copy*). `abilities::grants::same`
+compares what the abilities do and never their words: mana by colours and
+amount, everything else by the granting modifier the card writes, by value.
+Not equal is what reads its own grantor ("Sacrifice Deconstruction Hammer"),
+and what cannot be compared: an ability inherited from another card, and a
+hidden grantor's unless it is plain mana, whose colours and amount the view
+states whoever grants it. The row sends the first of the equal ones; none is safer than
+another, since an ability on the stack no longer needs its source (CR 113.7a)
+and a mana ability never waits there. Where the grantor of what is lit, armed
+or being tapped leaves while an equal grant stays, it moves to that one
+(`Duel::follow_moved_grants`).
 
 **A written mana row that is a number nobody here can count is a step, not a
 send.** Pressing the Druid's row would otherwise tap the card and hand the
@@ -9477,6 +9573,15 @@ copy by copy, so a record and its replay hold the same answers the player
 would have given (`a_storm_asks_once_per_copy_from_one_source_with_each_copy_on_the_last`
 holds the view's half on a real storm). A language-model seat answers each
 copy's question as its own, as before.
+
+**One question for each opponent.** "For each opponent, … up to one target
+creature that player controls" (Mass Mutiny) asks opponent by opponent, with
+the same words each time; only what may be chosen differs. The headline
+therefore names the one it is about, "Choose a target (only Ben's)"
+(`Phrase::TargetForPlayer`, `targeting::asked_for`: the source's card asks
+player by player, and every object offered is one player's). It is not "For
+Ben: …", which says for whom you decide. A language-model seat is told the
+same in its question.
 
 ### The creature type (08.10.2026)
 
@@ -13501,6 +13606,52 @@ debug binary: with `assets` beside it the log names that directory, and
 without it the log names the crate's directory. The true negative, where the
 baked path does not exist either, is a CI-built artifact on another machine.
 
+## One client on every platform
+
+The aim is one client: desktop, browser and Android run the same code and show
+the same features (owner, 22.12.2026). Every `cfg` that separates them is a
+place where they can come apart, because a change made on one side compiles
+without the other. So:
+
+- **A new feature takes the same path everywhere.** What a platform cannot do is
+  asked at run time, as an account that is not signed in is, and not compiled
+  away: the types, the match arms and the buttons then exist once.
+- **What stays out for safety stays out of the build.** Asking at run time is for
+  types, states and interfaces. Code that signs in at Central or opens the
+  system's keyring is native only, and a page gets a back end that answers "not
+  available here" (§"In the browser", "What a browser leaves out"):
+  `the_page_links_no_sign_in_and_no_keyring` in `baylee-tools` holds the page's
+  dependencies to that. The chat's encryption and its password vault
+  (`client-core::social`) are linked into the page today and switched off there
+  (`LobbyState::can_use_contacts`).
+- **Where a platform must differ,** the difference stands behind one interface
+  with one implementation per platform (`softkeys`, `transport`, `settings`'s
+  `store`), so that its callers have no condition.
+- **A place that stays says why,** in one line directly above it or on it:
+
+  ```rust
+  // PLATFORM(browser): a page has no second process.
+  // PLATFORM-TODO(browser): replays are left out; one record store unites them.
+  ```
+
+  `PLATFORM` marks a difference the platform needs, `PLATFORM-TODO` one that is
+  missing or doubled for now, for whoever works there next. In the parentheses
+  stand one or more of `browser`, `android`, `ios` and `mobile`. One marker
+  serves a pair (`#[cfg(a)]` … `#[cfg(not(a))]`) and a row of neighbours with the
+  same condition.
+
+`cargo tools platform` counts the places per crate and `cargo tools platform
+list` shows each with where it stands. An import, a silenced lint, the second
+half of a pair and a test follow another place and are not counted.
+`baylee-tools`' test `the_platforms_only_grow_together` holds
+`platform/ceilings.toml` against the count from both sides: more places, or more
+without a marker, are refused, and fewer have to be written down with
+`cargo tools platform lower`. A place that swaps an old unmarked one for a new
+unmarked one passes; a review has to see that. After a merge of two branches
+that both lowered a number, take either side and run `lower`.
+
+What the browser still leaves out is in §"In the browser".
+
 ## In the browser
 
 `trunk serve index.html --release` from `crates/baylee-client/` serves the
@@ -14636,15 +14787,11 @@ button (28.11.2026;
 
 - `cargo test -p baylee-client --test integration duel_flow::` plays real games headlessly
   through the client's own path (host → view → board model → interaction).
-- The wasm CI job type-checks all five crates that must keep compiling for
-  `wasm32-unknown-unknown` — `baylee-core`, `-protocol`, `-view`,
-  `-client-core`, `-client`. The browser-only paths (settings storage,
-  entropy) compile nowhere else, so without that job they rot silently. It
-  ran as a second workflow of its own until 15.09.2026, which meant
-  `baylee-client` was checked twice on every push and the copy outside
-  `ci.yml` was outside its `concurrency` group as well — so a superseded
-  push cancelled the whole gate *except* the wasm half, which ran to
-  completion on a commit nobody was waiting for.
+- `cargo dev gate wasm`, part of `cargo dev land`, type-checks the crates that
+  must keep compiling for `wasm32-unknown-unknown` (`gate::wasm` in `baylee-dev`
+  names them). The browser-only paths (settings storage, entropy) compile
+  nowhere else, so without that check they rot silently until the release's
+  server package builds the page.
 - Browser entropy is the `wasm_js` feature on `getrandom`, and nothing else.
   It used to need a `getrandom_backend` cfg in `.cargo/config.toml` beside it —
   `getrandom` 0.4 dropped that value from the ones it declares, so the flag

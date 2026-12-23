@@ -1632,7 +1632,7 @@ impl Tx<'_> {
              watch: TriggerRemember::None, duration: {delayed_dur} }}, \
              condition: None, targets: Some(TargetReq::one(TargetSpec::ObjectOfEventPlayer(&{tgt_static}))), \
              remember: TriggerRemember::None, \
-             effects: &[Effect::EventObjectDealsDamage {{ amount: Amount::EventAmount, target: TargetSpec::Target }}] }}"
+             effects: &[Effect::EventObjectDealsDamage {{ amount: Amount::EventAmount, target: TargetSpec::ObjectOfEventPlayer(&{tgt_static}) }}] }}"
         )])
     }
 

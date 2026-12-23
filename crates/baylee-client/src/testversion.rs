@@ -34,6 +34,7 @@ pub(crate) fn marked() -> bool {
 }
 
 /// What the mark says. A browser is on any phone, so it names none.
+// PLATFORM(browser): as said above.
 const NOTICE: Phrase = if cfg!(target_os = "android") {
     Phrase::TestVersionNotice
 } else {

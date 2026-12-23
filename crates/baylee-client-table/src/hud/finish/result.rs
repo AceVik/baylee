@@ -400,6 +400,10 @@ fn stat_line(
             Pickable::IGNORE,
         ))
         .id();
+    // A player who lost has left with every card they owned (CR 800.4a), so
+    // the last view counts none for them: "0 in hand" beside someone who held
+    // seven would be a number about nothing.
+    let shown = if data.has_lost() { 1 } else { 4 };
     for (icon, count, phrase, tint) in [
         (
             glyph::HEART,
@@ -425,7 +429,10 @@ fn stat_line(
             Phrase::PlateGraveyard,
             Color::srgb(0.74, 0.66, 0.91),
         ),
-    ] {
+    ]
+    .into_iter()
+    .take(shown)
+    {
         let value = commands
             .spawn((
                 Node {
@@ -565,6 +572,42 @@ impl Presentation<'_, '_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Everything a player owned left the game with them, so the sheet read
+    /// "0 in hand, 0 in library" beside a player beaten with seven cards.
+    #[test]
+    fn a_player_who_lost_is_not_counted_card_by_card() {
+        use bevy::ecs::world::CommandQueue;
+
+        let mut view = baylee_client_core::test_support::ViewBuilder::new(2).build();
+        let counts = |data: &baylee_view::SeatView| {
+            let mut world = World::new();
+            let mut queue = CommandQueue::default();
+            let row = stat_line(
+                &mut Commands::new(&mut queue, &world),
+                &UiFonts {
+                    text: Handle::default(),
+                    medium: Handle::default(),
+                    bold: Handle::default(),
+                    italic: Handle::default(),
+                    medium_italic: Handle::default(),
+                    serif: Handle::default(),
+                    serif_italic: Handle::default(),
+                    icons: Handle::default(),
+                    mana: Handle::default(),
+                },
+                Lang::En,
+                data,
+            );
+            queue.apply(&mut world);
+            world
+                .get::<Children>(row)
+                .map_or(0, bevy::ecs::relationship::RelationshipTarget::len)
+        };
+        assert_eq!(counts(&view.seats[0]), 4, "life, hand, library, graveyard");
+        view.seats[0].loss = Some(baylee_view::LossCause::Life);
+        assert_eq!(counts(&view.seats[0]), 1, "the life they ended on");
+    }
 
     #[test]
     fn landscape_blends_into_the_summary_throughout_the_transition() {

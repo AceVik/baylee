@@ -253,6 +253,41 @@ pub(super) const fn choose_prompt_for(zone: ChooseZone, movement: ChooseMove) ->
     }
 }
 
+/// [`choose_prompt_for`], and where the choice itself moves nothing the prompt
+/// that says what the instruction after it does with the cards: `then`, or
+/// what the capture around the choice goes on with once every player has
+/// chosen ("each player may put a creature card from their hand onto the
+/// battlefield").
+pub(super) fn choose_prompt_in(
+    res: &Resolution,
+    zone: ChooseZone,
+    movement: ChooseMove,
+    then: &[Effect],
+) -> ChoicePrompt {
+    let next = if !matches!(movement, ChooseMove::None) {
+        None
+    } else if then.is_empty() {
+        res.subject.capture_frames.last().and_then(|frame| {
+            // A capture around this branch has its end outside the program.
+            let left = frame.tail_from_end.checked_sub(res.subject.outer_left)?;
+            let end = res.effects.len().checked_sub(left + 1)?;
+            match res.effects.get(end)? {
+                Effect::CaptureAffected { then, .. } => then.first(),
+                _ => None,
+            }
+        })
+    } else {
+        then.first()
+    };
+    match next {
+        Some(Effect::MoveAndModify { .. } | Effect::GraveyardToBattlefield { .. }) => {
+            ChoicePrompt::PutOntoBattlefield
+        }
+        Some(Effect::ReturnToHand { .. }) => ChoicePrompt::PutIntoHand,
+        _ => choose_prompt_for(zone, movement),
+    }
+}
+
 /// Entry and branch-continuation handler for [`Effect::ChooseCardEx`].
 #[allow(clippy::too_many_arguments, clippy::fn_params_excessive_bools)]
 pub(super) fn choose_card_ex(
@@ -270,7 +305,7 @@ pub(super) fn choose_card_ex(
     for_unchosen: &'static [Effect],
     op: Effect,
 ) -> Option<Pending> {
-    let after_len = res.effects.len().saturating_sub(res.pc + 1);
+    let after_len = res.instructions_left();
     if res
         .subject
         .branch_frames
@@ -312,7 +347,7 @@ pub(super) fn choose_card_ex(
     let max_clamped = u8::try_from(max_n).unwrap_or(u8::MAX).min(avail);
     let min_clamped = min.min(max_clamped);
     let options: Vec<ObjectId> = candidates.iter().map(|&(id, _, _)| id).collect();
-    let prompt = choose_prompt_for(zone, movement);
+    let prompt = choose_prompt_in(res, zone, movement, then);
     res.awaiting = Some(AwaitingOp::ChooseCardExOp(Box::new(suspended)));
     Some(Pending::ChooseCards {
         player: ask_player,
@@ -418,6 +453,98 @@ fn finish_choose_card_ex_moves(
         &mut arrange_batches,
         &mut arrange_is_chosen,
     );
+    settle_moves(
+        state,
+        res,
+        (arrange_batches, arrange_is_chosen),
+        (chosen_refs, spec.then),
+        (unchosen_refs, spec.for_unchosen),
+        spec.op,
+    )
+}
+
+/// Several groups of cards moved by one instruction, and the rest with them
+/// (`Effect::PickEach`).
+pub(super) fn move_groups_together(
+    state: &mut GameState,
+    res: &mut Resolution,
+    groups: &[(ChooseMove, Vec<ObjectId>)],
+    rest: (ChooseMove, &[ObjectId]),
+    op: Effect,
+) -> Option<Pending> {
+    let you = res.controller;
+    let mut batches = Vec::new();
+    let mut is_chosen = Vec::new();
+    let mut moved = Vec::new();
+    for (movement, cards) in groups {
+        moved.extend(apply_batch_choose_move(
+            state,
+            res,
+            you,
+            cards,
+            *movement,
+            true,
+            &mut batches,
+            &mut is_chosen,
+        ));
+    }
+    let left = apply_batch_choose_move(
+        state,
+        res,
+        you,
+        rest.1,
+        rest.0,
+        false,
+        &mut batches,
+        &mut is_chosen,
+    );
+    settle_moves(
+        state,
+        res,
+        (batches, is_chosen),
+        (moved, &[]),
+        (left, &[]),
+        op,
+    )
+}
+
+/// Who puts `cards` on the bottom of `owner`'s library in an order: their
+/// owner (CR 401.4), who alone may see a hand. Cards still in a library were
+/// looked at or revealed by the instruction, and the player it names orders
+/// them.
+fn orderer(
+    state: &GameState,
+    res: &Resolution,
+    op: Effect,
+    owner: PlayerId,
+    cards: &[ObjectId],
+) -> PlayerId {
+    let in_library = cards
+        .first()
+        .and_then(|&card| state.object(card))
+        .is_some_and(|card| card.zone == crate::zone::Zone::Library);
+    match op {
+        _ if !in_library => owner,
+        Effect::ChooseCardEx { chooser, .. } => {
+            super::wave12a::apnap_seats_of(state, players_of(chooser, state, res.controller, res))
+                .into_iter()
+                .find(|&player| !state.has_left(player))
+                .unwrap_or(res.controller)
+        }
+        _ => res.controller,
+    }
+}
+
+/// The cards have moved, except those whose order on the bottom of a library
+/// is still to be chosen; then what follows for each of the two groups.
+fn settle_moves(
+    state: &GameState,
+    res: &mut Resolution,
+    (mut arrange_batches, mut arrange_is_chosen): (Vec<(PlayerId, Vec<ObjectId>)>, Vec<bool>),
+    (chosen_refs, then): (Vec<DamageSourceRef>, &'static [Effect]),
+    (unchosen_refs, for_unchosen): (Vec<DamageSourceRef>, &'static [Effect]),
+    op: Effect,
+) -> Option<Pending> {
     if !arrange_batches.is_empty() {
         let (owner, cards) = arrange_batches.remove(0);
         let is_chosen = arrange_is_chosen.remove(0);
@@ -431,13 +558,13 @@ fn finish_choose_card_ex_moves(
                 remaining_is_chosen: arrange_is_chosen,
                 chosen_refs,
                 unchosen_refs,
-                then: spec.then,
-                for_unchosen: spec.for_unchosen,
-                op: spec.op,
+                then,
+                for_unchosen,
+                op,
             },
         )));
         return Some(Pending::Arrange {
-            player: you,
+            player: orderer(state, res, op, owner, &cards),
             cards,
             piles: vec![ArrangePile::all_of(ArrangePlace::LibraryBottom, n)],
             prompt: ArrangePrompt::Order,
@@ -447,11 +574,11 @@ fn finish_choose_card_ex_moves(
         state,
         res,
         chosen_refs,
-        spec.then,
+        then,
         unchosen_refs,
-        spec.for_unchosen,
+        for_unchosen,
         false,
-        spec.op,
+        op,
     );
     None
 }
@@ -499,11 +626,12 @@ pub(super) fn choose_card_ex_resume_bottom(
         bottom_state.current_owner = owner;
         bottom_state.current_cards.clone_from(&cards);
         bottom_state.current_is_chosen = is_chosen;
+        let op = bottom_state.op;
         res.awaiting = Some(AwaitingOp::ChooseCardExArrangeBottom(Box::new(
             bottom_state,
         )));
         return Some(Pending::Arrange {
-            player: res.controller,
+            player: orderer(state, res, op, owner, &cards),
             cards,
             piles: vec![ArrangePile::all_of(ArrangePlace::LibraryBottom, n)],
             prompt: ArrangePrompt::Order,
@@ -817,7 +945,7 @@ pub(super) fn separate_into_two_piles(
     unchosen_pile: &'static [Effect],
     op: Effect,
 ) -> Option<Pending> {
-    let after_len = res.effects.len().saturating_sub(res.pc + 1);
+    let after_len = res.instructions_left();
     if res
         .subject
         .branch_frames
@@ -851,7 +979,82 @@ pub(super) fn separate_into_two_piles(
             version: obj.version,
         });
     }
-    if candidates.is_empty() {
+    let piles = TwoPilesState {
+        candidates,
+        pile_chooser,
+        chosen_pile,
+        unchosen_pile,
+        op,
+    };
+    begin_two_piles(state, res, separator, piles)
+}
+
+/// Entry and branch-continuation handler for
+/// [`Effect::SeparateFaceDownAndFaceUp`]: the two piles of
+/// [`separate_into_two_piles`], the first of them face down.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn separate_face_down_and_face_up(
+    state: &mut GameState,
+    res: &mut Resolution,
+    separator: PlayerRel,
+    pile_chooser: PlayerRel,
+    library: PlayerRel,
+    count: Amount,
+    chosen_pile: &'static [Effect],
+    unchosen_pile: &'static [Effect],
+    op: Effect,
+) -> Option<Pending> {
+    let after_len = res.effects.len().saturating_sub(res.pc + 1);
+    if res
+        .subject
+        .branch_frames
+        .last()
+        .is_some_and(|frame| frame.tail_from_end == after_len)
+    {
+        advance_branch_frame(state, res, op);
+        return None;
+    }
+    let you = res.controller;
+    let owner = players_of(library, state, you, res).first().copied()?;
+    let count = amount2(&count, state, you, res) as usize;
+    let candidates = state
+        .zones
+        .list(ZoneLocation::Library(owner))
+        .iter()
+        .rev()
+        .take(count)
+        .filter_map(|&id| {
+            let version = state.object(id)?.version;
+            Some(DamageSourceRef {
+                object: id,
+                version,
+            })
+        })
+        .collect();
+    let piles = TwoPilesState {
+        candidates,
+        pile_chooser,
+        chosen_pile,
+        unchosen_pile,
+        op,
+    };
+    begin_two_piles(state, res, separator, piles)
+}
+
+/// Whether the first pile lies face down for everybody but its separator.
+const fn first_pile_is_face_down(op: &Effect) -> bool {
+    matches!(op, Effect::SeparateFaceDownAndFaceUp { .. })
+}
+
+/// Finds who separates the cards and asks for the first pile.
+fn begin_two_piles(
+    state: &GameState,
+    res: &mut Resolution,
+    separator: PlayerRel,
+    pile_state: TwoPilesState,
+) -> Option<Pending> {
+    let you = res.controller;
+    if pile_state.candidates.is_empty() {
         clear_found_and_event(res);
         return None;
     }
@@ -860,13 +1063,6 @@ pub(super) fn separate_into_two_piles(
             .into_iter()
             .filter(|&p| !state.has_left(p))
             .collect();
-    let pile_state = TwoPilesState {
-        candidates,
-        pile_chooser,
-        chosen_pile,
-        unchosen_pile,
-        op,
-    };
     match sep_seats.as_slice() {
         [] => None,
         [only] => ask_two_piles_separator(state, res, *only, pile_state),
@@ -915,7 +1111,7 @@ pub(super) fn ask_two_piles_separator(
 
 /// Transition from `FirstPile` selection (`chosen`) to asking `pile_chooser` (`Pending::ChoosePile`).
 pub(super) fn two_piles_after_separation(
-    state: &GameState,
+    state: &mut GameState,
     res: &mut Resolution,
     pile_state: TwoPilesState,
     chosen: &[ObjectId],
@@ -936,6 +1132,17 @@ pub(super) fn two_piles_after_separation(
     let (first, second): (Vec<DamageSourceRef>, Vec<DamageSourceRef>) =
         live.into_iter().partition(|r| chosen.contains(&r.object));
     let you = res.controller;
+    if first_pile_is_face_down(&pile_state.op)
+        && let Some(owner) = second
+            .first()
+            .and_then(|r| state.object(r.object))
+            .map(|card| card.owner)
+    {
+        state.journal.record(crate::event::GameEvent::Revealed {
+            player: owner,
+            cards: second.iter().map(|r| r.object).collect(),
+        });
+    }
     let chooser_seats: Vec<PlayerId> =
         super::wave12a::apnap_seats_of(state, players_of(pile_state.pile_chooser, state, you, res))
             .into_iter()
@@ -968,7 +1175,7 @@ pub(super) fn ask_two_piles_chooser(
     chooser: PlayerId,
     split: TwoPilesSplitState,
 ) -> Pending {
-    let first_ids: Vec<ObjectId> = split
+    let mut first_ids: Vec<ObjectId> = split
         .first
         .iter()
         .filter(|r| {
@@ -978,6 +1185,11 @@ pub(super) fn ask_two_piles_chooser(
         })
         .map(|r| r.object)
         .collect();
+    if first_pile_is_face_down(&split.op) {
+        for (place, id) in (0..).zip(&mut first_ids) {
+            *id = ObjectId::face_down_in_pile(place);
+        }
+    }
     let second_ids: Vec<ObjectId> = split
         .second
         .iter()
@@ -1075,7 +1287,7 @@ fn schedule_two_branches(
 ) {
     let run_first = !first_refs.is_empty() && !first_effects.is_empty();
     let run_second = !second_refs.is_empty() && !second_effects.is_empty();
-    let after_len = res.effects.len().saturating_sub(res.pc + 1);
+    let after_len = res.instructions_left();
     let at = res.pc + 1;
 
     match (run_first, run_second) {

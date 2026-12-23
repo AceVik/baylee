@@ -24,7 +24,12 @@ impl DamageWork {
                 }
                 let mut shield_key = EffectKey::Shield(id);
                 let kind = match shield.kind {
-                    ShieldKind::Next(remaining) if remaining > 0 => Kind::PreventNext { remaining },
+                    ShieldKind::Next(remaining)
+                    | ShieldKind::NextAmountWithThen { remaining, .. }
+                        if remaining > 0 =>
+                    {
+                        Kind::PreventNext { remaining }
+                    }
                     ShieldKind::RedirectNext { remaining, to }
                         if remaining > 0
                             && damageable_recipient(state, part.view.recipient)

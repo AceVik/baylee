@@ -261,7 +261,7 @@ impl HeuristicAgent {
                 else {
                     return false;
                 };
-                match trigger {
+                trigger.events().iter().any(|event| match event {
                     Trigger::Attacks(filter)
                     | Trigger::OneOrMoreAttack(filter)
                     | Trigger::AttackersDeclaredAtTarget {
@@ -272,16 +272,17 @@ impl HeuristicAgent {
                         self.filter_matches(filter, view, a, ZoneRef::Battlefield, Some(o.id))
                             != Some(false)
                     }
-                    Trigger::AttackWithAtLeast(_) | Trigger::AttackWithAtLeastMatching { .. } => {
-                        true
-                    }
+                    Trigger::AttackWithAtLeast(_)
+                    | Trigger::AttackWithAtLeastMatching { .. }
+                    | Trigger::AttackWithExactly(_)
+                    | Trigger::FirstAttackWithTotalPower(_) => true,
                     Trigger::BecomesBlocked
                     | Trigger::BecomesBlockedBy(_)
                     | Trigger::Rampage
                     | Trigger::BlocksOrBecomesBlockedBy(_)
                     | Trigger::BlocksOrBecomesBlockedByOneOrMore(_) => o.id == a.id,
                     _ => false,
-                }
+                })
             })
         })
     }

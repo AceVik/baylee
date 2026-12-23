@@ -100,6 +100,35 @@ impl NamedTargets {
             crate::narrator::TargetHint::Object(o) => options.contains(&o),
             crate::narrator::TargetHint::Player(p) => player_options.contains(&p),
         };
+        // Asked player by player, the target named for this one may stand
+        // anywhere in the list, and the others wait for their questions.
+        if card == Some(hint.card)
+            && let Some(asked) =
+                baylee_client_core::targeting::asked_for(&request.view, &request.pending)
+        {
+            let named = ordered.iter().position(|&t| is_legal(t));
+            let theirs = |t: &crate::narrator::TargetHint| {
+                matches!(*t, crate::narrator::TargetHint::Object(o)
+                    if request.view.object(o).is_none_or(|o| o.controller == asked))
+            };
+            let objects = match named.and_then(|at| ordered.remove(at)) {
+                Some(crate::narrator::TargetHint::Object(object)) => vec![object],
+                _ if min_n == 0 => Vec::new(),
+                _ => return Err(ILLEGAL),
+            };
+            // A second one of the same player's, or one that cannot be named:
+            // the plan was read against another question.
+            if ordered.iter().any(theirs) {
+                return Err(ILLEGAL);
+            }
+            if !ordered.is_empty() {
+                self.hint = Some((remaining(hint.card, ordered), player));
+            }
+            return Ok(Some(PlayerAction::ChooseTargets {
+                objects,
+                players: Vec::new(),
+            }));
+        }
         let multi_clause = targeting.second || card.is_some_and(card_has_multi_target_clauses);
         let take_count = if card != Some(hint.card) {
             None
@@ -126,35 +155,33 @@ impl NamedTargets {
             }
         }
         if !ordered.is_empty() {
-            let rem_objects = ordered
-                .iter()
-                .filter_map(|t| match *t {
-                    crate::narrator::TargetHint::Object(o) => Some(o),
-                    crate::narrator::TargetHint::Player(_) => None,
-                })
-                .collect();
-            let rem_players = ordered
-                .iter()
-                .filter_map(|t| match *t {
-                    crate::narrator::TargetHint::Player(p) => Some(p),
-                    crate::narrator::TargetHint::Object(_) => None,
-                })
-                .collect();
-            self.hint = Some((
-                crate::narrator::Hint {
-                    card: hint.card,
-                    objects: rem_objects,
-                    players: rem_players,
-                    ordered,
-                },
-                player,
-            ));
+            self.hint = Some((remaining(hint.card, ordered), player));
         }
         Ok(Some(PlayerAction::ChooseTargets {
             objects: chosen_objects,
             players: chosen_players,
         }))
     }
+}
+
+/// What is left of the named targets for the questions after this one.
+fn remaining(
+    card: baylee_core::ids::CardIndex,
+    ordered: std::collections::VecDeque<crate::narrator::TargetHint>,
+) -> Hint {
+    let mut hint = Hint {
+        card,
+        objects: Vec::new(),
+        players: Vec::new(),
+        ordered,
+    };
+    for target in &hint.ordered {
+        match *target {
+            crate::narrator::TargetHint::Object(o) => hint.objects.push(o),
+            crate::narrator::TargetHint::Player(p) => hint.players.push(p),
+        }
+    }
+    hint
 }
 
 /// Whether `card` has any spell, mode, or ability with a second or third target

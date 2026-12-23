@@ -107,6 +107,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             // seat numbers could also expire the other team's goad.
             if extra.is_none() && !self.state.two_headed_giant() {
                 crate::combat::goad::expire_between(&mut self.state, after, next);
+                self.end_effects_of_turns_not_begun(after, next);
             }
             self.state.turn.active = next;
             self.state.turn.number += 1;
@@ -116,6 +117,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 .retain(|d| !d.when.lapses_with_the_turn());
             if extra.is_some() {
                 self.start_extra_turn_triggers();
+                for head in self.active_heads() {
+                    self.state.game_facts.note_extra_turn(head);
+                }
             }
             // Control of a player's turn ends as the next one begins, and
             // one waiting for this player's turn begins it (CR 724.1).
@@ -167,6 +171,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         }
         self.start_awaited_attack_restrictions();
         self.state.per_turn.reset();
+        self.begin_skipped_combats();
         // Continuous conditions reading turn history must not retain the
         // previous turn if an expiry refreshed layers before the reset.
         self.state.invalidate_projections();
@@ -211,6 +216,52 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         }
     }
 
+    /// "This turn" is over for a combat phase nobody came to, and a turn
+    /// without combat phases begins: however many effects said so, it is the
+    /// same next turn.
+    fn begin_skipped_combats(&mut self) {
+        use baylee_cards_dsl::SkippedPart;
+        let heads: SeatSet = self.active_heads().collect();
+        let mut without = false;
+        self.state
+            .pending_skips
+            .retain(|&(player, part)| match part {
+                SkippedPart::CombatPhaseThisTurn => false,
+                SkippedPart::CombatPhasesOfNextTurn if heads.contains(player) => {
+                    without = true;
+                    false
+                }
+                _ => true,
+            });
+        self.state.per_turn.skip_combat_phases |= without;
+    }
+
+    /// Between two normal turns lie those of players who left the game. What
+    /// lasts until such a turn, or until a point in it, lasts until the turn
+    /// would have begun, which is now (CR 800.4k, 800.4m).
+    fn end_effects_of_turns_not_begun(&mut self, after: PlayerId, next: PlayerId) {
+        // COMPAT(rules_revision 6): below it only goad ended here, and every
+        // other effect of a player who left lasted for the rest of the game.
+        if self.state.rules_revision < 6 {
+            return;
+        }
+        let seats = self.state.players.len();
+        for step in 1..seats {
+            let seat = (usize::from(after.get()) + step) % seats;
+            let player = PlayerId::new(u8::try_from(seat).expect("a seat"));
+            if player == next {
+                break;
+            }
+            if self.state.has_left(player) {
+                self.state.effects.remove_where(|fx| {
+                    fx.controller == player
+                        && fx.duration == baylee_cards_dsl::Duration::UntilEndOfYourNextTurn
+                });
+                self.expire_until_next_turn_effects(player);
+            }
+        }
+    }
+
     fn expire_until_next_turn_effects(&mut self, new_active: PlayerId) {
         crate::combat::goad::expire_for_turn(&mut self.state, new_active);
         // "Until the end of your next turn" transitions to "until end of turn"
@@ -222,6 +273,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             matches!(fx.duration, baylee_cards_dsl::Duration::UntilYourNextTurn)
                 && fx.controller == new_active
         });
+        crate::copiable_abilities::temporary::end_lasting(&mut self.state);
         self.state.delayed.retain(|d| {
             !(d.controller == new_active
                 && matches!(
@@ -502,20 +554,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// a face-up card. A face-down card in exile has no printed abilities
     /// (CR 708.2).
     pub(crate) fn object_has_suspend(&self, object: &crate::object::GameObject) -> bool {
-        if object.riders.contains(&crate::object::Rider::Suspend) {
-            return true;
-        }
-        if object.status.contains(crate::object::Status::FACE_DOWN) {
-            return false;
-        }
-        object
-            .card
-            .and_then(|c| self.lookup.card(c.index))
-            .is_some_and(|def| {
-                def.abilities_for_face(0)
-                    .iter()
-                    .any(|a| matches!(a, baylee_cards_dsl::AbilityDef::Suspend { .. }))
-            })
+        self.state.has_suspend(object)
     }
 
     fn advance_suspend(&mut self, active: PlayerId) {
@@ -653,7 +692,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             }
             // What the targets were chosen against. CR 608.2b re-checks
             // them against it at resolution, as it does a spell's.
-            obj.target_req = t.synthetic_target;
+            obj.set_target_req(t.synthetic_target);
             obj
         });
         self.synthetic_fx.insert(id, synthetic);

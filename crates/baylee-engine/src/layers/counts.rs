@@ -63,6 +63,7 @@ pub(super) fn count_controlled(
 /// `CharacteristicPT` (7a) and `SetPTToCount` (7b) alike; `you` is whose
 /// permanents `YouControl` counts. Either count reads other objects, so
 /// both set `read_board`.
+#[allow(clippy::too_many_lines)] // one arm for each count
 pub(super) fn pt_count(
     state: &GameState,
     obj: &GameObject,
@@ -155,6 +156,14 @@ pub(super) fn pt_count(
         baylee_cards_dsl::PtCount::LifeTotal(who) => {
             return life_total_count(state, you, who, context);
         }
+        baylee_cards_dsl::PtCount::HighestLifeTotal(who) => {
+            return highest_life_total(state, you, who, context);
+        }
+        baylee_cards_dsl::PtCount::HalfRoundedUp(base) => {
+            return pt_count(state, obj, c, you, *base, context, read_board)
+                .saturating_add(1)
+                .div_euclid(2);
+        }
         baylee_cards_dsl::PtCount::Twice(base) => {
             return pt_count(state, obj, c, you, *base, context, read_board).saturating_mul(2);
         }
@@ -166,6 +175,17 @@ pub(super) fn pt_count(
         }
         baylee_cards_dsl::PtCount::PartySize(who) => {
             max_party_size(state, obj, c, you, who, context)
+        }
+        // The board as it stands, the object itself with what earlier layers
+        // and the last refresh made of it: enough for what the DSL allows
+        // here, which is nothing about power or toughness.
+        baylee_cards_dsl::PtCount::Of(amount) => {
+            let n = eval::amount_with_context(amount, state, you, context, None);
+            return i16::try_from(n).unwrap_or(i16::MAX);
+        }
+        baylee_cards_dsl::PtCount::Sum(left, right) => {
+            return pt_count(state, obj, c, you, *left, context, read_board)
+                .saturating_add(pt_count(state, obj, c, you, *right, context, read_board));
         }
         baylee_cards_dsl::PtCount::TotalCountersAmong { filter, kind } => {
             return total_projected_counters(state, obj.id, c, you, filter, kind, context);
@@ -339,6 +359,23 @@ fn life_total_count(
                 .sum()
         });
     total.clamp(i64::from(i16::MIN), i64::from(i16::MAX)) as i16
+}
+
+fn highest_life_total(
+    state: &GameState,
+    you: PlayerId,
+    who: baylee_cards_dsl::PlayerRel,
+    context: crate::text_changes::RuleContext,
+) -> i16 {
+    let highest = eval::players_for_source(who, state, you, Some(context.source))
+        .into_iter()
+        .flatten()
+        .filter(|&p| !state.has_left(p))
+        .filter_map(|p| state.players.get(usize::from(p.get())))
+        .map(|player| player.life)
+        .max()
+        .unwrap_or(0);
+    highest.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16
 }
 
 fn greatest_mana_value_among(

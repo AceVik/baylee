@@ -211,9 +211,15 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             token,
             amount,
         } => {
-            let count = amount2(&amount, state, you, res);
+            // Each player's own number, all of them counted before the first
+            // token is there ("its controller creates" one for each of them).
+            let counts: smallvec::SmallVec<[(PlayerId, u32); 4]> =
+                players_of(player, state, you, res)
+                    .into_iter()
+                    .map(|who| (who, amount_for_player(&amount, state, you, res, who)))
+                    .collect();
             let mut all_made = Vec::new();
-            for controller in players_of(player, state, you, res) {
+            for (controller, count) in counts {
                 all_made.extend(create_tokens_with_text(
                     state, controller, token, None, count, res.text,
                 ));
@@ -360,6 +366,9 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             }
             remember_created_tokens(state, res, &all_made);
             None
+        }
+        Effect::CreateTokenCopyOfDeparted { amount, mods } => {
+            copy_tokens::create_of_departed(state, res, amount, mods)
         }
         Effect::CreateTokenCopy {
             target,
@@ -946,6 +955,7 @@ fn arrive(state: &mut GameState, id: ObjectId) {
         cause: crate::event::Cause::Effect,
         place: None,
     });
+    state.record_attachment(id);
 }
 
 fn create_token_entering(
@@ -1296,7 +1306,7 @@ fn apply_single_token_rule(
     }
 }
 
-#[allow(clippy::too_many_lines)] // one arm for each token replacement
+#[allow(clippy::too_many_lines)]
 fn apply_extended_token_rule(
     state: &mut GameState,
     controller: PlayerId,

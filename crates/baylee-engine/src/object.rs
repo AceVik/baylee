@@ -280,6 +280,16 @@ pub fn ability_target_req(
 ) -> Option<baylee_cards_dsl::TargetReq> {
     use baylee_cards_dsl::AbilityDef;
     let abilities = abilities.into();
+    if let Some(several) = abilities
+        .get(index as usize)
+        .and_then(AbilityDef::several_trigger_modes)
+    {
+        return crate::trigger_modes::clause(
+            several,
+            Some(mode_index.expect("a modal trigger on the stack has its modes")),
+            0,
+        );
+    }
     match abilities.get(index as usize)? {
         AbilityDef::Activated { targets, .. }
         | AbilityDef::ActivatedConditional { targets, .. }
@@ -304,6 +314,12 @@ pub fn ability_second_target_req(
 ) -> Option<baylee_cards_dsl::TargetReq> {
     use baylee_cards_dsl::AbilityDef;
     let abilities = abilities.into();
+    if let Some(several) = abilities
+        .get(index as usize)
+        .and_then(AbilityDef::several_trigger_modes)
+    {
+        return crate::trigger_modes::clause(several, mode_index, 1);
+    }
     match abilities.get(index as usize)? {
         AbilityDef::Activated { second_targets, .. }
         | AbilityDef::ActivatedConditional { second_targets, .. }
@@ -323,10 +339,16 @@ pub fn ability_second_target_req(
 pub fn ability_third_target_req(
     abilities: impl Into<AbilityDefs>,
     index: u32,
-    _mode_index: Option<u8>,
+    mode_index: Option<u8>,
 ) -> Option<baylee_cards_dsl::TargetReq> {
     use baylee_cards_dsl::AbilityDef;
     let abilities = abilities.into();
+    if let Some(several) = abilities
+        .get(index as usize)
+        .and_then(AbilityDef::several_trigger_modes)
+    {
+        return crate::trigger_modes::clause(several, mode_index, 2);
+    }
     match abilities.get(index as usize)? {
         AbilityDef::Activated { third_targets, .. }
         | AbilityDef::ActivatedConditional { third_targets, .. }
@@ -442,9 +464,36 @@ pub struct Characteristics {
     /// everywhere else (CR 202.3e: X is that number on the stack and 0
     /// elsewhere). Written by the projection, never by a card.
     pub x_on_stack: u32,
+    /// Power and toughness before layers 7c and 7d (CR 208.4b), where those
+    /// changed them; `None` where they did not, and in a game no card of
+    /// which asks (`PerTurn::track_base_pt`). Written by the projection, never
+    /// by a card. Read it through [`Self::base_power`] and
+    /// [`Self::base_toughness`].
+    pub base_pt: Option<BasePt>,
+}
+
+/// A power and a toughness as layer 7b left them.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct BasePt {
+    /// The base power, if the object had a power there.
+    pub power: Option<i16>,
+    /// The base toughness, if the object had a toughness there.
+    pub toughness: Option<i16>,
 }
 
 impl Characteristics {
+    /// The base power (CR 208.4b): [`Self::base_pt`], else the power itself.
+    #[must_use]
+    pub fn base_power(&self) -> Option<i16> {
+        self.base_pt.map_or(self.power, |base| base.power)
+    }
+
+    /// The base toughness (CR 208.4b), as [`Self::base_power`] is the power.
+    #[must_use]
+    pub fn base_toughness(&self) -> Option<i16> {
+        self.base_pt.map_or(self.toughness, |base| base.toughness)
+    }
+
     /// The mana value (CR 202.3): the front face's for a nonmodal
     /// double-faced card's back face ([`Self::front_mana_value`]), else the
     /// mana cost's, with X as chosen while the object is on the stack
@@ -684,6 +733,7 @@ impl Characteristics {
             front_mana_value: (face > 0 && !f.castable_from_hand && !f.aftermath && !f.flip)
                 .then(|| u8::try_from(def.faces[0].mana_cost.cmc()).unwrap_or(u8::MAX)),
             x_on_stack: 0,
+            base_pt: None,
         }
     }
 
@@ -1432,6 +1482,33 @@ pub enum Rider {
     Solved,
     /// A synthetic miracle trigger or its copy (CR 702.94b).
     MiracleTrigger,
+    // Lane filters.
+    /// The additional cost paid as this spell was cast was a teamwork cost
+    /// (`CostPart::Teamwork`), beside [`Self::OptionalCostPaid`]: "a spell
+    /// using teamwork" asks which cost it was, and the spell's own text does
+    /// not. A copy is not cast and has none.
+    CastUsingTeamwork,
+    /// This exiled card haunts that permanent (CR 702.55b).
+    Haunting(baylee_core::ids::DamageSourceRef),
+    /// How many Phyrexian mana symbols of a compleated spell's cost were paid
+    /// with life (CR 702.150a). A copy of the spell has it too (CR 707.10).
+    CompleatedWithLife(u8),
+    /// On the object that keeps a paradigm ability for the rest of the game
+    /// (CR 702.192a): the card and face it makes a copy of.
+    Paradigm(CardRef, u8),
+    // --- lane hand (22.12.2026) ---
+    /// The spell was cast for its emerge cost (CR 702.119a), and the
+    /// permanent it becomes emerged ([`baylee_cards_dsl::Filter::Emerged`]).
+    /// Written only while `PerTurn::track_emerged` says a card in the game
+    /// asks, so every other game hashes as before.
+    Emerged,
+    /// The permanent has dealt damage
+    /// ([`baylee_cards_dsl::Filter::HasDealtDamage`]). Written only while
+    /// `PerTurn::track_has_dealt_damage` says a card in the game asks.
+    HasDealtDamage,
+    /// [`Self::ExileInsteadOfGraveyard`] with the bottom of its owner's
+    /// library (Kylox's Voltstrider).
+    BottomInsteadOfGraveyard,
 }
 
 /// What ends an "exile … until …" (CR 610.3), as [`Rider::Linked`] carries
@@ -1445,6 +1522,10 @@ pub enum Rider {
 pub enum LinkUntil {
     /// "until this creature leaves the battlefield": the host.
     HostLeaves,
+    /// The same event, for a card exiled from a hand: it goes back there.
+    HostLeavesToHand,
+    /// The same event, for a card exiled from a graveyard.
+    HostLeavesToGraveyard,
     /// "until an opponent becomes the monarch": an opponent of `of`, the
     /// player who controlled the exiling ability.
     OpponentBecomesMonarch {
@@ -1494,6 +1575,7 @@ impl Rider {
             | Self::PlottedOnTurn(_)
             | Self::WarpedInExile(_)
             | Self::CipherEncodedOn { .. }
+            | Self::Haunting(_)
             | Self::ChampionedBy { .. }
             | Self::NotedCounter(_, _)
             | Self::ActivationManaNote { .. }
@@ -1510,6 +1592,8 @@ impl Rider {
             | Self::RevealedInHandCantPlayUntilTurn
             | Self::EventSubject(_)
             | Self::GrantedActivated
+            | Self::CompleatedWithLife(_)
+            | Self::Paradigm(..)
             | Self::ExhaustedAbility(_)
             | Self::EntrySacrifices(_)
             | Self::SecondChosenSubtype(_)
@@ -1535,6 +1619,7 @@ impl Rider {
             | Self::PlayerChosenMode(_, _)
             | Self::Flashback
             | Self::ExileInsteadOfGraveyard
+            | Self::BottomInsteadOfGraveyard
             | Self::Buyback
             | Self::Uncounterable
             | Self::Saddled
@@ -1601,6 +1686,7 @@ impl Rider {
             | Self::TributePaid
             | Self::RepeatedModes(_)
             | Self::OptionalCostPaid
+            | Self::CastUsingTeamwork
             | Self::OncePerPermanentUsedMask { .. }
             | Self::ManaTypesSpent(_)
             | Self::ConvokedCount(_)
@@ -1611,6 +1697,8 @@ impl Rider {
             | Self::EncoreAbility
             | Self::CastOriginZone(_)
             | Self::MayhemPaid
+            | Self::Emerged
+            | Self::HasDealtDamage
             | Self::UnearthAbility
             | Self::EvokedGrant
             | Self::GrantDeathExileAndGainLife(_)
@@ -1770,6 +1858,9 @@ pub struct PaidRecord {
     /// (`CR 702.167a–c`), moved onto `Rider::CraftMaterial` as the ability goes
     /// on the stack.
     pub crafted_materials: Vec<baylee_core::ids::DamageSourceRef>,
+    /// Another player who spent mana on this spell (assist, CR 702.132a), kept
+    /// only while a card asks for them (`Trigger::SpellCastWithHelp`).
+    pub helped_by: Option<PlayerId>,
 }
 
 impl PaidRecord {
@@ -1799,6 +1890,7 @@ impl std::hash::Hash for PaidRecord {
             tapped,
             ninjutsu_defender,
             crafted_materials,
+            helped_by,
         } = self;
         discarded.hash(h);
         source_after_cost.hash(h);
@@ -1821,6 +1913,9 @@ impl std::hash::Hash for PaidRecord {
         }
         if !crafted_materials.is_empty() {
             crafted_materials.hash(h);
+        }
+        if let Some(helper) = helped_by {
+            (690_u16, helper).hash(h);
         }
     }
 }
@@ -1942,7 +2037,9 @@ pub struct GameObject {
     /// What this spell is allowed to target, kept so a copy can be retargeted
     /// without a card lookup (CR 707.10c). `None` for anything that does not
     /// target, and for objects that never went through the cast wizard.
-    pub target_req: Option<baylee_cards_dsl::TargetReq>,
+    /// Boxed like the second instance below, and for the same reason: only
+    /// what is on the stack has one. Read through [`Self::target_req`].
+    pub(crate) target_req: Option<Box<baylee_cards_dsl::TargetReq>>,
     /// The **second** instance of the word "target" (CR 115.3), when the
     /// ability on the stack says it twice — see [`SecondInstance`].
     ///
@@ -2469,6 +2566,14 @@ impl GameObject {
         self.attached_to.is_some() || self.attached_player().is_some()
     }
 
+    /// What was chosen of a modal ability on the stack, as
+    /// [`ability_target_req`] reads it: the index of its one mode, or the
+    /// set of an ability that chooses several (`crate::trigger_modes`).
+    #[must_use]
+    pub fn announced_modes(&self) -> Option<u8> {
+        self.mode_index.or((self.modes != 0).then_some(self.modes))
+    }
+
     /// Whether this spell or ability targets `id` through **either**
     /// instance of the word "target".
     ///
@@ -2524,6 +2629,17 @@ impl GameObject {
         if !players.is_empty() || self.second.is_some() {
             self.second.get_or_insert_with(Default::default).players = players;
         }
+    }
+
+    /// What this spell or ability may target, if it says "target" at all.
+    #[must_use]
+    pub fn target_req(&self) -> Option<baylee_cards_dsl::TargetReq> {
+        self.target_req.as_deref().copied()
+    }
+
+    /// Writes what this spell or ability may target.
+    pub fn set_target_req(&mut self, req: Option<baylee_cards_dsl::TargetReq>) {
+        self.target_req = req.map(Box::new);
     }
 
     /// The requirement the second instance was chosen under, if the cast

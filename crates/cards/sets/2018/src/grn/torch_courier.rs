@@ -30,6 +30,6 @@ card!(
             keywords: KeywordSet::HASTE,
             duration: Duration::UntilEndOfTurn
         }],
-        target = Some(TargetSpec::Object(&Filter::CREATURE))
+        target = Some(TargetSpec::Object(&Filter::ANOTHER_CREATURE))
     ),],
 );
