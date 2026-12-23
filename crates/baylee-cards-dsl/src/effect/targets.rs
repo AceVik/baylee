@@ -47,6 +47,10 @@ pub enum ZoneSel {
     /// Library/libraries of the player(s) named by `PlayerRel`. Appended to
     /// preserve replay identities.
     LibraryOf(PlayerRel),
+    /// The permanents an ability of the source linked to it
+    /// ([`super::Effect::LinkPermanent`]) and that are still the same objects.
+    /// Appended to preserve replay identities.
+    LinkedPermanents,
 }
 
 /// Relative player references.

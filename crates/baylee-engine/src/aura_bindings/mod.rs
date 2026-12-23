@@ -20,7 +20,7 @@ mod reanimation;
 mod relocation;
 
 pub(crate) use reanimation::{
-    ReanimationFinish, begin_reanimation, finish_reanimation, sacrifice_event,
+    ReanimationFinish, begin_reanimation, can_sacrifice_event, finish_reanimation, sacrifice_event,
 };
 pub(crate) use relocation::{destroy_event_and_offer, resume_attach};
 

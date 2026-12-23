@@ -5,6 +5,13 @@ NounCardsToHand =
         [many] карт для помещения в руку
        *[other] карты для помещения в руку
     }
+NounCardsToHandOf =
+    { $count ->
+        [one] карта для помещения в руку игрока { $player }
+        [few] карты для помещения в руку игрока { $player }
+        [many] карт для помещения в руку игрока { $player }
+       *[other] карты для помещения в руку игрока { $player }
+    }
 NounCardsToBottom =
     { $count ->
         [one] карта для помещения вниз библиотеки

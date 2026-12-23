@@ -1,28 +1,186 @@
 DraftTitle = Booster Draft
-DraftBaylee = Carte di Baylee
-DraftEdition = Buste originali
+DraftSets = Set completi
+DraftBaylee = Buste Baylee
 DraftCube = Cubo
-DraftStart = Inizia con i bot
-DraftWaiting = In attesa degli altri giocatori
-DraftPick = Scelta
-DraftBooster = Busta
-DraftBuild = Costruisci un mazzo di almeno 40 carte
-DraftReady = Invia mazzo
-DraftAuto = Costruzione automatica
-DraftRound = Turno
-DraftDone = Draft completato
-DraftAllSets = Tutte le espansioni
-DraftPool = Le tue scelte
-DraftMain = Mazzo principale
-DraftCreate = Crea draft
+DraftOpen = Tavoli aperti
+DraftAllSets = Tutti i set
+DraftComplete = Completo
+DraftMissing =
+    { $count ->
+        [one] { $count } mancante
+       *[other] { $count } mancanti
+    }
+DraftPackPlay = busta di gioco
+DraftPackDraft = busta da draft
+DraftPackClassic = foglio di stampa
+DraftPackOther = busta
+DraftPackBaylee = busta Baylee
+DraftCards =
+    { $count ->
+        [one] { $count } carta
+       *[other] { $count } carte
+    }
+DraftPacksEach =
+    { $count ->
+        [one] { $count } busta a testa
+       *[other] { $count } buste a testa
+    }
+DraftPacksOf = { $packs } buste da { $count } carte
+DraftHolds = { $size } carte: { $parts }.
+DraftSlotCommon =
+    { $count ->
+        [one] { $range } comune
+       *[other] { $range } comuni
+    }
+DraftSlotUncommon =
+    { $count ->
+        [one] { $range } non comune
+       *[other] { $range } non comuni
+    }
+DraftSlotRare =
+    { $count ->
+        [one] { $range } rara
+       *[other] { $range } rare
+    }
+DraftSlotRareOrMythic =
+    { $count ->
+        [one] { $range } rara o rara mitica
+       *[other] { $range } rare o rare mitiche
+    }
+DraftSlotAny = { $range } di qualsiasi rarità
+DraftSlotSpecial = { $range } da un foglio a parte
+DraftSlotLand =
+    { $count ->
+        [one] { $range } terra
+       *[other] { $range } terre
+    }
+DraftSlotOther = { $range } in più
+DraftReplaced = Non giocabili come stampate, sostituite da un’altra carta dello stesso foglio: { $names }
+DraftNotBuilt = { $missing } carte su { $all } non sono ancora pronte e non compaiono mai.
+DraftSearch = Cerca set o codice
+DraftYear = Anno: { $year }
+DraftYearAll = tutti
+DraftDecade = anni { $year }
+DraftNoMatch = Nessun set corrisponde a “{ $query }”.
+DraftClearSearch = Cancella ricerca
+DraftNoneComplete = Ancora nessun set completo in questa versione.
+DraftSetsFailed = Impossibile caricare i set.
+DraftNoPod = Nessun tavolo aperto. Creane uno.
+# The gateway is older than the draft.
+DraftNone = Questo server non offre ancora draft.
+DraftChooseSet = Scegli un set.
+DraftCubeHelp = Incolla una lista o scegli uno dei tuoi mazzi.
+DraftCubeCount = { $cards } carte · ne servono { $need }
+DraftCubeSmall =
+    { $count ->
+        [one] Manca { $count } carta
+       *[other] Mancano { $count } carte
+    }
+DraftCreate = Crea tavolo
 DraftJoin = Unisciti
-DraftLeave = Lascia il draft
-DraftPlay = Gioca l’incontro
-DraftBack = Indietro
-DraftCubeHelp = Usa un mazzo salvato come cubo. Includi almeno 45 carte per giocatore.
 DraftSeats = Posti
 DraftRefresh = Aggiorna
+DraftBack = Indietro
 DraftError = Draft non disponibile
 DraftConfirm = Conferma
-DraftSource = Riserva di carte
-DraftOpen = Draft aperti
+DraftStart = Avvia draft
+DraftWaiting = In attesa che l’host avvii.
+DraftHost = host
+DraftChairOpen = libero
+DraftHouseFills = I posti liberi li occupa la casa.
+DraftPodClosed = Il tavolo è stato chiuso.
+# A draft that had begun and is no longer there.
+DraftGone = Questo draft non esiste più. Il server è stato riavviato o il tempo è scaduto.
+DraftLeavePod = Lasciare questo tavolo?
+DraftLeaveAsk = Lasciare il draft? La casa completa le tue scelte e perdi le tue partite a tavolino.
+DraftStay = Resta
+DraftLeave = Lascia
+DraftPackOf = Busta { $pack } di { $packs }
+DraftPickOf = Scelta { $pick } di { $picks }
+DraftPackShort = B{ $pack } · { $pick }/{ $picks }
+DraftPassLeft = passa a sinistra a { $name }
+DraftPassRight = passa a destra a { $name }
+DraftChoose = Scegli una carta
+DraftPickCard = Prendi { $name }
+DraftPick = Prendi
+DraftPickedForYou = Scelta per te: { $name }
+DraftNextPack = In attesa della prossima busta
+DraftStillPicking =
+    { $count ->
+        [one] { $count } sta ancora scegliendo
+       *[other] { $count } stanno ancora scegliendo
+    }
+DraftLastPick = Ultima scelta
+DraftPool = Le tue carte
+DraftMoved = Quella busta era già passata. Scegli di nuovo.
+DraftCreatures =
+    { $count ->
+        [one] { $count } creatura
+       *[other] { $count } creature
+    }
+DraftOthers =
+    { $count ->
+        [one] { $count } altra
+       *[other] { $count } altre
+    }
+DraftLands =
+    { $count ->
+        [one] { $count } terra
+       *[other] { $count } terre
+    }
+DraftPoolEmpty = Le tue scelte appaiono qui.
+DraftByColour = Colore
+DraftByCurve = Curva
+DraftByOrder = Ordine
+DraftColourless = Incolore
+DraftManaValue = Valore di mana { $value }
+DraftSideboard = Sideboard · { $count }
+DraftBuildTitle = Costruisci il tuo mazzo
+DraftAuto = Suggerisci
+DraftSuggestLands = Suggerisci terre
+DraftReady = Pronto
+DraftDeckCount = { $spells } + { $lands } terre = { $total } / { $least }
+DraftAddMore =
+    { $count ->
+        [one] Aggiungi ancora { $count } carta
+       *[other] Aggiungi ancora { $count } carte
+    }
+DraftReadyAsk = Registrare questo mazzo? Dopo non si può più cambiare.
+DraftKeepBuilding = Continua a costruire
+DraftAutoAsk = Sostituire il tuo mazzo con quello suggerito?
+DraftReplace = Sostituisci
+DraftLocked =
+    { $count ->
+        [one] Mazzo registrato. In attesa di { $count } giocatore.
+       *[other] Mazzo registrato. In attesa di { $count } giocatori.
+    }
+DraftTimeRanOut = Tempo scaduto: è stato registrato il mazzo suggerito.
+DraftRoundOf = Turno { $round } di { $rounds }
+DraftYourMatch = La tua partita: { $name }
+DraftPlay = Gioca
+DraftMatchRunning = La tua partita è in corso
+DraftRejoin = Torna alla partita
+DraftWaitMatches = In attesa delle altre partite ({ $count } in corso)
+DraftDone = Draft concluso
+DraftSaveDeck = Salva nei miei mazzi
+DraftRank = Posto
+DraftPlayer = Giocatore
+DraftRecord = Bilancio
+DraftRoundShort = T{ $round }
+DraftWon = V { $name }
+DraftLost = S { $name }
+# Lost because nobody was at the match for ten minutes.
+# Arguments: name
+DraftLostAway = S { $name } (assente)
+DraftDrawn = P { $name }
+DraftPlaying = gioca contro { $name }
+DraftVersus = contro { $name }
+DraftLineLost = Connessione persa. Nuovo tentativo…
+DraftHousePicks = Quando il tempo scade, la casa sceglie per te.
+DraftNoConnection = Nessuna connessione
+DraftNowPick = Il tuo draft è in corso · Busta { $pack }, scelta { $pick }
+DraftNowBuild = Il tuo draft è in corso · Costruisci il tuo mazzo
+DraftNowRound = Il tuo draft è in corso · Turno { $round }
+DraftNowPod = Il tuo tavolo di draft attende l’avvio
+DraftAway = In tua assenza la casa ha scelto: { $names }
+DraftNewer = Questo draft richiede una versione più recente di Baylee.

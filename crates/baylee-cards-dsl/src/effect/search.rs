@@ -321,6 +321,14 @@ pub enum PeekPickDest {
     Graveyard,
     /// Exile chosen card(s).
     Exile,
+    // Lane zones2 (appended to preserve replay identities).
+    /// Exile chosen card(s) face down (CR 406.3). With `min_pick: u8::MAX`
+    /// and `Filter::Any` every inspected card goes and nothing is asked.
+    ExileFaceDown {
+        /// Who looks at the card(s) and may go on looking for as long as they
+        /// stay exiled; `None`: nobody sees them.
+        seen_by: Option<super::PlayerRel>,
+    },
 }
 
 /// Destination for unchosen inspected cards in [`super::Effect::PeekAndReveal`].
@@ -443,6 +451,9 @@ pub enum AskNeeds {
     CardsInHand(u8),
     /// "May search their library": being able to search it.
     Search,
+    /// "May draw [that many] cards": nobody who can't draw all of them now
+    /// chooses to (CR 121.2b, 121.3).
+    Draw(u8),
 }
 
 /// Who shuffles after [`super::Effect::PlayersSearch`].
@@ -453,4 +464,37 @@ pub enum SearchShuffle {
     Named,
     /// "Then each player who searched their library this way shuffles."
     Searched,
+}
+
+/// How many cards [`super::Effect::SearchAndReveal`] finds.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum SearchCount {
+    /// "Up to four".
+    UpTo(u8),
+    /// "Three cards": as many as there are, except that cards of a stated
+    /// quality may always be missed (CR 701.23b, 701.23d).
+    Of(u8),
+    /// "Exactly two cards": fewer is none at all.
+    Exactly(u8),
+}
+
+impl SearchCount {
+    /// The most cards found.
+    #[must_use]
+    pub const fn most(self) -> u8 {
+        match self {
+            Self::UpTo(n) | Self::Of(n) | Self::Exactly(n) => n,
+        }
+    }
+}
+
+/// In what the cards of one [`super::Effect::SearchAndReveal`] differ.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum SearchDistinct {
+    /// Nothing is asked of them.
+    Nothing,
+    /// "With different names".
+    Names,
+    /// "With different powers".
+    Powers,
 }

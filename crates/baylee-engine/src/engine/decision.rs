@@ -405,6 +405,29 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 self.activation_mode_index(*source, *ability_index)
                     .map(usize::from),
             )),
+            // A price only its own words explain: how many symbols the cards
+            // exiled for it must have.
+            Some(PlanKind::PayActivationCost {
+                source,
+                ability_index,
+                ..
+            }) if self.state.object(*source).is_some_and(|object| {
+                object
+                    .printed_ability_list(&self.lookup)
+                    .abilities
+                    .get(*ability_index as usize)
+                    .is_some_and(|ability| match ability {
+                        AbilityDef::Activated { cost, .. }
+                        | AbilityDef::ActivatedConditional { cost, .. } => cost
+                            .parts
+                            .iter()
+                            .any(|part| matches!(part, CostPart::ExileForSymbols { .. })),
+                        _ => false,
+                    })
+            }) =>
+            {
+                Some((*source, *ability_index, None))
+            }
             Some(
                 PlanKind::Trigger {
                     source,
@@ -577,6 +600,21 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 x: self.activation_x.unwrap_or(0),
                 second_instance: is_second || is_third,
                 first_targets: first,
+                ..DecisionContext::default()
+            };
+        }
+        if let Some((actor, source, provenance)) =
+            crate::resolve::token_offer::choosing_original(&self.state)
+        {
+            return DecisionContext {
+                actor: Some(actor),
+                source: Some(source),
+                printed: provenance
+                    .and_then(|origin| origin.origin)
+                    .and_then(crate::object::AbilityOrigin::printed),
+                provenance,
+                ability_index: provenance.map(|origin| origin.index),
+                copying: Some(&[]),
                 ..DecisionContext::default()
             };
         }

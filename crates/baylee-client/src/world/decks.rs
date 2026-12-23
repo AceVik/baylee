@@ -212,6 +212,7 @@ pub(crate) fn press(state: &mut LobbyState, action: BuildPress) -> bool {
         | P::ImportTake
         | P::ImportGo
         | P::ImportPaste
+        | P::ImportChoose
         | P::Rename
         | P::FinishRename
         | P::DeleteBuildDeck

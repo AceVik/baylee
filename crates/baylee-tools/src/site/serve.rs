@@ -94,6 +94,7 @@ pub(crate) fn mime(path: &Path) -> &'static str {
         "otf" => "font/otf",
         "webm" => "video/webm",
         "mp4" => "video/mp4",
+        "opus" => "audio/ogg",
         _ => "application/octet-stream",
     }
 }
@@ -349,6 +350,7 @@ mod tests {
             ("x.wasm", "application/wasm"),
             ("x.woff2", "font/woff2"),
             ("x.js", "text/javascript; charset=utf-8"),
+            ("x.opus", "audio/ogg"),
         ] {
             assert_eq!(mime(Path::new(name)), value);
         }

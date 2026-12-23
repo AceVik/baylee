@@ -32,6 +32,14 @@ fn casting(named: bool) -> crate::Duel {
 
 /// `duel` after one press of `key` through the real keyboard system.
 fn after_pressing(duel: crate::Duel, key: bevy::prelude::KeyCode) -> crate::Duel {
+    after_pressing_all(duel, &[key])
+}
+
+/// `duel` after these keys went down together.
+pub(super) fn after_pressing_all(
+    duel: crate::Duel,
+    keys: &[bevy::prelude::KeyCode],
+) -> crate::Duel {
     use bevy::input::ButtonInput;
     use bevy::input::keyboard::KeyboardInput;
     use bevy::prelude::*;
@@ -43,9 +51,11 @@ fn after_pressing(duel: crate::Duel, key: bevy::prelude::KeyCode) -> crate::Duel
         .add_message::<KeyboardInput>()
         .insert_resource(duel)
         .add_systems(Update, keyboard);
-    app.world_mut()
-        .resource_mut::<ButtonInput<KeyCode>>()
-        .press(key);
+    for key in keys {
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(*key);
+    }
     app.update();
     app.world_mut()
         .remove_resource::<crate::Duel>()
@@ -110,4 +120,30 @@ fn the_cancel_button_takes_the_cast_back() {
     let duel = app.world().resource::<crate::Duel>();
     assert!(cancelled(duel), "sent: {:?}", duel.outbox());
     assert!(duel.mana_run.is_none());
+}
+
+/// The pointer still stands over the card that was just clicked, so its
+/// preview is up: one `Esc` takes the target back all the same, and only the
+/// next one puts the preview away.
+#[test]
+fn escape_after_a_click_takes_the_target_of_a_trigger_back() {
+    let (mut table, [first, second]) = crate::recall::tests::Table::scrapping();
+    table.ask();
+    for id in [first, second] {
+        let mut duel = table.duel();
+        duel.interaction.as_mut().expect("a question").toggle(id);
+        duel.hovered = Some(id);
+    }
+    let picks = |duel: &crate::Duel| {
+        duel.interaction
+            .as_ref()
+            .map(baylee_client_core::Interaction::pick_count)
+    };
+    let duel = after_pressing(table.into_duel(), bevy::prelude::KeyCode::Escape);
+    assert_eq!(picks(&duel), Some(1));
+    let duel = after_pressing(duel, bevy::prelude::KeyCode::Escape);
+    assert_eq!(picks(&duel), Some(0));
+    assert_eq!(duel.hovered, Some(second));
+    let duel = after_pressing(duel, bevy::prelude::KeyCode::Escape);
+    assert_eq!(duel.hovered, None);
 }

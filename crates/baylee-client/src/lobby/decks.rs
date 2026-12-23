@@ -116,6 +116,17 @@ pub(crate) struct Undo {
     pub(crate) left: f32,
 }
 
+impl LobbyState {
+    /// What the Undo on offer says, while one is.
+    pub(crate) fn undo_words(&self) -> Option<String> {
+        let phrase = match self.undo?.kind {
+            UndoKind::Delete => Phrase::ShellDeckDeleted,
+            UndoKind::Restore => Phrase::HistoryRestored,
+        };
+        Some(phrase.text(self.lobby.lang()).to_string())
+    }
+}
+
 /// What an Undo undoes.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum UndoKind {

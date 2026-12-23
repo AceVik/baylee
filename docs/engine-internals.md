@@ -3679,6 +3679,31 @@ so that `Trigger::CountersPut` hears two instructions, or two players, apart.
 What `DealtTo::Permanent` asks of a permanent that the damage killed is asked
 of what left the battlefield (CR 603.10a), not of the card that is left.
 
+## A reflexive ability with modes
+
+`Effect::ReflexiveAbility` queues the ability that stands after the resolving
+one in the list the resolving one was put on the stack with, so it is an
+ordinary trigger from there on: its modes are asked for, its targets chosen
+and its words shown by its place in that list, also when the source has left
+or changed meanwhile. `Trigger::WhenYouDo` matches no event.
+
+## A price paid any number of times
+
+`Effect::PayAnyNumberOfTimes` (`resolve/repeated_payment.rs`) suspends the
+resolution at one ordinary payment question after another.
+`ManaPaymentOutcome::Again { times, most, then }` carries how often it was
+paid; the number is hashed with the question, so two payments apart are two
+states. Mana abilities may be used at each question (CR 605.3a). The last
+answer writes the count to `Amount::ResolutionChosenNumber` and goes on with
+`then`, or with nothing where it was never paid.
+
+## The counters an ability is about
+
+`Trigger::CountersPut` keeps what was put, by kind and in the order it was put
+(`PendingTrigger::event_counters`), as `Rider::CounterJustPut` of the ability
+on the stack: `CounterDonor::JustPut` reads it there, whatever has happened to
+the permanent since. The riders are hashed with the object (tag 1028).
+
 ## Several modes of a triggered ability
 
 An ability with `TriggerModes` other than `ONE` keeps a set of modes, bit `i`

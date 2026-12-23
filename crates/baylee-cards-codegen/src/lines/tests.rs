@@ -1850,3 +1850,39 @@ fn a_spending_restriction_that_names_x_hides_no_mana() {
         "{T}: Add {R}{G}. Spend this mana only to cast spells with {X} in their mana costs.";
     assert_eq!(map(&[mana_ability!(GREEN)], other).lines, vec![None]);
 }
+
+/// A cost told in prose may be long: the Baron's names its cards, where they are
+/// and what they are counted by. Its row in the client was empty without it.
+#[test]
+fn a_long_prose_cost_is_still_a_cost() {
+    let line = "Boast — Exile any number of black cards from your graveyard with fifteen or \
+                more black mana symbols among their mana costs: Copy those exiled cards.";
+    assert_eq!(line_shape(line), LineShape::Activated);
+}
+
+/// "Add {B}{B} or {G}{G}" is two abilities of one sentence (Cadaverous Bloom),
+/// "Add {G} or {U}" one ability with a choice.
+#[test]
+fn each_arm_of_two_symbols_finds_the_one_sentence() {
+    use baylee_cards_dsl::{Cost, CostFrom, CostTo, MoveCost, cost, mana_ability};
+    use baylee_core::mana::ManaColor;
+    const FROM_HAND: Cost = cost!(MoveCard(&MoveCost {
+        from: CostFrom::YourHand,
+        to: CostTo::Exile,
+        filter: &Filter::Any,
+    }));
+    const BLACK: &[Effect] = &[Effect::mana(ManaColor::Black, 2)];
+    const GREEN: &[Effect] = &[Effect::mana(ManaColor::Green, 2)];
+    const RED: &[Effect] = &[Effect::mana(ManaColor::Red, 2)];
+    const ONE: &[Effect] = &[Effect::mana(ManaColor::Green, 1)];
+    let paid = |effects| mana_ability!(FROM_HAND, effects);
+    let text = "Exile a card from your hand: Add {B}{B} or {G}{G}.";
+    let lines = |effects| map(&[paid(effects)], text).lines;
+    assert_eq!(
+        map(&[paid(BLACK), paid(GREEN)], text).lines,
+        vec![Some(0), Some(0)]
+    );
+    assert_eq!(lines(RED), vec![None]);
+    let choice = "{T}: Add {G} or {U}.";
+    assert_eq!(map(&[mana_ability!(ONE)], choice).lines, vec![None]);
+}

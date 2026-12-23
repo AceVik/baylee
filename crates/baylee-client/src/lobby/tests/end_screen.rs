@@ -638,17 +638,27 @@ impl Fake {
             .count()
     }
 
-    /// Answers the consent it holds, once it is here.
-    fn answer(&self, status: &str, body: &str) {
+    /// The consent it holds, once it is here.
+    fn consent(&self) -> std::net::TcpStream {
         for _ in 0..500 {
             let mut held = self.held.lock().expect("held");
             if let Some(at) = held.iter().position(|(line, _)| line.starts_with(SHARE)) {
-                return Self::say(held.remove(at).1, status, body);
+                return held.remove(at).1;
             }
             drop(held);
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
         panic!("nothing was asked for: {:?}", self.lines());
+    }
+
+    /// Answers the consent it holds.
+    fn answer(&self, status: &str, body: &str) {
+        Self::say(self.consent(), status, body);
+    }
+
+    /// Breaks the line of the consent it holds.
+    fn hang_up(&self) {
+        drop(self.consent());
     }
 
     fn say(mut stream: std::net::TcpStream, status: &str, body: &str) {
@@ -956,6 +966,8 @@ fn the_end_of_a_replay_offers_watch_again_watch_from_and_the_way_back() {
 /// one does (nothing: an empty square).
 const TICKED: &str = "\u{f00c}";
 const UNTICKED: &str = "";
+/// Asked for, and the gateway has not said so yet.
+const PENDING: &str = "\u{f017}";
 
 /// A hosted game's handover.
 fn hosted(game: &str) -> SeatHandover {
@@ -1072,7 +1084,7 @@ fn a_finished_hosted_game_shows_one_consent_ticked_before_the_ways() {
 #[test]
 fn pressing_the_consent_flips_it_and_redraws_without_closing_the_table() {
     // Not answered yet: the gateway's word would move the box.
-    let (mut app, _gateway) = at_a_gateway("g1");
+    let (mut app, gateway) = at_a_gateway("g1");
     let (sheet, row) = finished_sheet(&mut app);
     assert_eq!(app.world().resource::<LobbyState>().replays.end_share, None);
     drained_closes(&mut app);
@@ -1093,8 +1105,8 @@ fn pressing_the_consent_flips_it_and_redraws_without_closing_the_table() {
         assert_eq!(found.len(), 1, "flip {flip}: one consent: {found:?}");
         assert_eq!(
             box_of(&app, found[0]),
-            if expect { TICKED } else { UNTICKED },
-            "flip {flip}: the box shows the new state"
+            PENDING,
+            "flip {flip}: the box states nothing the gateway has not said"
         );
         assert_eq!(children_of(&app, sheet), [found[0], row], "flip {flip}");
         assert_eq!(
@@ -1130,6 +1142,14 @@ fn pressing_the_consent_flips_it_and_redraws_without_closing_the_table() {
         None,
         "and asked for no rematch"
     );
+
+    // The first press is taken, then the last one: shared, as at the start.
+    gateway.answer("200 OK", r#"{"seat":0,"shared":false}"#);
+    assert!(until(&mut app, |_| gateway.asked() == 2));
+    assert_eq!(consent_box(&mut app), PENDING);
+    gateway.answer("200 OK", r#"{"seat":0,"shared":true}"#);
+    assert!(until(&mut app, |app| consent_box(app) == TICKED));
+    assert_eq!(consent_note(&mut app), "");
 }
 
 /// The gateway did not take the choice: the box goes back to what still
@@ -1140,7 +1160,8 @@ fn a_consent_the_gateway_refused_is_drawn_as_it_still_stands() {
     let (mut app, gateway) = at_a_gateway("g1");
     finished_sheet(&mut app);
     flip(&mut app);
-    assert_eq!(consent_box(&mut app), UNTICKED, "as pressed, for now");
+    assert_eq!(consent_box(&mut app), PENDING, "nobody has said so yet");
+    assert_eq!(consent_note(&mut app), Phrase::ReportSending.text(Lang::En));
 
     gateway.answer("404 X", r#"{"error":"not here"}"#);
     let back = until(&mut app, |app| consent_box(app) == TICKED);
@@ -1150,6 +1171,14 @@ fn a_consent_the_gateway_refused_is_drawn_as_it_still_stands() {
         DuelPhase::Finished,
         "heard on the sheet itself"
     );
+    let note = consent_note(&mut app);
+    assert!(note.contains("not here"), "and says why: {note:?}");
+
+    // The reason goes with the next press.
+    flip(&mut app);
+    gateway.answer("200 OK", r#"{"seat":0,"shared":false}"#);
+    assert!(until(&mut app, |app| consent_box(app) == UNTICKED));
+    assert_eq!(consent_note(&mut app), "");
 }
 
 /// What the box goes back to is what the gateway holds, and not the opposite
@@ -1163,7 +1192,7 @@ fn a_refused_consent_goes_back_to_what_the_gateway_holds() {
     for _ in 0..3 {
         flip(&mut app);
     }
-    assert_eq!(consent_box(&mut app), UNTICKED);
+    assert_eq!(consent_box(&mut app), PENDING);
     gateway.answer("404 X", r#"{"error":"not here"}"#);
     assert!(until(&mut app, |app| consent_box(app) == TICKED));
     assert_eq!(gateway.asked(), 1, "nothing more to ask for");
@@ -1201,10 +1230,84 @@ fn a_consent_pressed_again_is_sent_after_an_answer_that_was_lost() {
     assert!(until(&mut app, |_| gateway.asked() == 2), "to share");
     flip(&mut app);
     gateway.answer("502 X", "");
+    assert_eq!(consent_box(&mut app), PENDING, "the first may be taken yet");
     assert!(until(&mut app, |_| gateway.asked() == 3), "and not to");
-    assert_eq!(consent_box(&mut app), UNTICKED, "as pressed");
+    assert_eq!(consent_box(&mut app), PENDING);
     gateway.answer("404 X", r#"{"error":"not here"}"#);
     assert!(until(&mut app, |app| consent_box(app) == TICKED));
+}
+
+/// The line breaks without an answer: the hand may be visible, and the
+/// sheet says that and why.
+#[test]
+fn a_consent_nobody_answered_is_drawn_as_shared_with_the_reason() {
+    let (mut app, gateway) = at_a_gateway("g1");
+    finished_sheet(&mut app);
+    flip(&mut app);
+    gateway.hang_up();
+    assert!(until(&mut app, |app| consent_box(app) == TICKED));
+    let unconfirmed = Phrase::ReplayChangeUnconfirmed.text(Lang::En);
+    assert_eq!(consent_note(&mut app), unconfirmed);
+}
+
+/// The answer to a session or a gateway that is gone is not heard. The box
+/// neither waits for it nor believes it, and the next press is sent.
+#[test]
+fn a_consent_answered_to_an_older_session_is_not_believed() {
+    let (mut app, gateway) = at_a_gateway("g1");
+    finished_sheet(&mut app);
+    let mailbox = app.world().resource::<Mailbox>().clone();
+    flip(&mut app);
+    assert!(until(&mut app, |_| gateway.asked() == 1));
+    app.world_mut().resource_mut::<LobbyState>().gateway_epoch += 1;
+    assert_eq!(consent_box(&mut app), TICKED);
+    let unconfirmed = Phrase::ReplayChangeUnconfirmed.text(Lang::En);
+    assert_eq!(consent_note(&mut app), unconfirmed);
+
+    // The thread of the request lets its mailbox go once it has answered.
+    let asking = std::sync::Arc::strong_count(&mailbox.0);
+    gateway.answer("200 OK", r#"{"seat":0,"shared":false}"#);
+    let answered = |_: &mut App| std::sync::Arc::strong_count(&mailbox.0) < asking;
+    assert!(until(&mut app, answered));
+    assert_eq!(consent_box(&mut app), TICKED, "another session's answer");
+
+    flip(&mut app);
+    assert!(until(&mut app, |_| gateway.asked() == 2), "asked again");
+    assert_eq!(consent_box(&mut app), PENDING);
+}
+
+/// The player leaves before the answer: the lobby hears it and says it.
+#[test]
+fn a_consent_refused_after_leaving_is_said_in_the_lobby() {
+    let (mut app, gateway) = at_a_gateway("g1");
+    finished_sheet(&mut app);
+    flip(&mut app);
+    phase(&mut app, DuelPhase::Closed);
+    gateway.answer("404 X", r#"{"error":"not here"}"#);
+    let said = until(&mut app, |app| {
+        let state = app.world().resource::<LobbyState>();
+        state.lobby.status().contains("not here")
+    });
+    assert!(said, "the lobby says why");
+    let state = app.world().resource::<LobbyState>();
+    assert!(state.replays.end_shares("g1"), "and holds it as shared");
+}
+
+/// A table taken up again without a session (a client that restarted
+/// offline): nothing can be sent, so nothing changes, and the sheet says so.
+#[test]
+fn a_consent_without_a_session_stays_as_it_is_and_says_so() {
+    let (mut app, gateway) = at_a_gateway("g1");
+    app.world_mut()
+        .resource_mut::<LobbyState>()
+        .lobby
+        .resume_offline_table(hosted("g1"));
+    finished_sheet(&mut app);
+    flip(&mut app);
+    assert_eq!(consent_box(&mut app), TICKED);
+    let unconfirmed = Phrase::ReplayChangeUnconfirmed.text(Lang::En);
+    assert_eq!(consent_note(&mut app), unconfirmed);
+    assert_eq!(gateway.asked(), 0);
 }
 
 /// A player seated at hosted `game`, whose gateway holds every answer back
@@ -1232,6 +1335,18 @@ impl Drop for Held {
     fn drop(&mut self) {
         self.0.let_go();
     }
+}
+
+/// What the one consent on the sheet says behind its words.
+fn consent_note(app: &mut App) -> String {
+    consent_box(app);
+    let consent = consents(app)[0];
+    let words = children_of(app, consent)[1];
+    children_of(app, words)
+        .into_iter()
+        .filter_map(|e| app.world().get::<TextSpan>(e))
+        .map(|span| span.0.trim().to_string())
+        .collect()
 }
 
 /// Presses the consent, and draws it again for the next press.
@@ -1289,10 +1404,11 @@ fn the_consent_is_per_game() {
 fn an_unticked_consent_is_drawn_unticked() {
     let mut app = headless();
     seated_at(&mut app, hosted("g1"));
-    app.world_mut()
-        .resource_mut::<LobbyState>()
-        .replays
-        .end_share = Some(("g1".to_string(), false));
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        state.replays.end_share = Some(("g1".to_string(), false));
+        state.replays.end_held = Some(("g1".to_string(), false));
+    }
     let (_, _) = finished_sheet(&mut app);
     let found = consents(&mut app);
     assert_eq!(found.len(), 1);

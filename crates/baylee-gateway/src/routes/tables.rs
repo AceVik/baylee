@@ -17,6 +17,8 @@ pub(crate) const MAX_SEATS: usize = 8;
 pub(crate) fn loaded_deck(
     deck: &Deck,
 ) -> Result<baylee_cards::decks::LoadedDeck, (StatusCode, Json<ErrorBody>)> {
+    #[cfg(test)]
+    tests::READ.with(|read| read.set(read.get() + 1));
     let mut main = expand(&parse_deck_lines(&deck.cards)?);
     let side = expand(&parse_deck_lines(&deck.sideboard)?);
     // The commander is stored by name and resolved here, the same way the
@@ -213,6 +215,15 @@ pub(crate) fn ai_preset(
     Ok(preset)
 }
 
+/// Refuses a deck that is another account's.
+pub(super) fn owned(deck: &Deck, account_id: &str) -> Result<(), (StatusCode, Json<ErrorBody>)> {
+    if deck.account_id == account_id {
+        Ok(())
+    } else {
+        Err(err(StatusCode::FORBIDDEN, "not your deck"))
+    }
+}
+
 /// Looks a deck up and checks it belongs to the account asking for it.
 pub(crate) async fn own_deck(
     state: &Shared,
@@ -223,9 +234,7 @@ pub(crate) async fn own_deck(
         .await
         .map_err(|e| db_down(&e))?
         .ok_or_else(|| err(StatusCode::NOT_FOUND, "no such deck"))?;
-    if deck.account_id != account_id {
-        return Err(err(StatusCode::FORBIDDEN, "not your deck"));
-    }
+    owned(&deck, account_id)?;
     // A deck holding a blocked card is not chosen for a room here
     // (`blocks.rs`); the player is told which card and why.
     state
@@ -247,19 +256,14 @@ pub(crate) fn room_preset(
     let now = time::OffsetDateTime::now_utc();
     let mut loaded = Vec::with_capacity(seats.len());
     for seat in seats {
-        let deck = match &seat.deck {
-            Some(deck) => loaded_deck(deck)?,
-            // Only reachable for an AI seat the host left alone; a human seat
-            // with no deck is not ready and the room has not started.
-            None => house_deck()?,
-        };
+        let deck = seat.played()?;
         // Every deck at the table, the house's included, is asked again
         // here: a card blocked after a deck was chosen, or after everyone
         // said ready, still keeps the game from starting (`blocks.rs`).
         blocks.check_loaded(&deck, now)?;
         loaded.push(deck);
     }
-    let refs: Vec<&baylee_cards::decks::LoadedDeck> = loaded.iter().collect();
+    let refs: Vec<&baylee_cards::decks::LoadedDeck> = loaded.iter().map(AsRef::as_ref).collect();
     let mut preset = baylee_cards::decks::preset_for_all(seed, &refs);
     for (spec, seat) in preset.seats.iter_mut().zip(seats) {
         spec.controller = match seat.kind {
@@ -385,7 +389,77 @@ fn table_preset(
     Ok(preset)
 }
 
-/// Starts a room whose seats are all settled.
+/// Holds every deck of a set up to this gateway's blocks, as [`room_preset`]
+/// holds the drawn one, so that a table starts or does not whatever is drawn.
+fn hold_the_sets(
+    blocks: &crate::blocks::Blocks,
+    decks: &lobby::lineup::Decks,
+) -> Result<(), (StatusCode, Json<ErrorBody>)> {
+    let now = time::OffsetDateTime::now_utc();
+    decks
+        .iter()
+        .filter(|set| set.len() > 1)
+        .flatten()
+        .try_for_each(|deck| blocks.check_loaded(deck, now))
+}
+
+/// Resolves the printings of every deck of a set, for the same reason: one
+/// edited since it was chosen may name a printing nobody knows.
+async fn know_the_sets(
+    state: &Shared,
+    decks: &lobby::lineup::Decks,
+) -> Result<(), (StatusCode, Json<ErrorBody>)> {
+    for set in decks.iter().filter(|set| set.len() > 1) {
+        let refs: Vec<_> = set.iter().map(AsRef::as_ref).collect();
+        let mut preview = baylee_cards::decks::preset_for_all(0, &refs);
+        hydrate_rules(state, &mut preview).await?;
+    }
+    Ok(())
+}
+
+/// A table as its start found it, which is what the start then checks and
+/// what the game is built from.
+struct Plan {
+    lineup: lobby::lineup::Lineup,
+    draw: lobby::pool::Draw,
+    seed: u64,
+    preset: baylee_core::preset::GamePreset,
+}
+
+impl Plan {
+    /// Draws a deck for every chair with a set and builds what the table then
+    /// comes to.
+    fn of(
+        blocks: &crate::blocks::Blocks,
+        game: &mut lobby::LobbyGame,
+        seed: u64,
+    ) -> Result<Self, (StatusCode, Json<ErrorBody>)> {
+        let draw = game.draw_decks(auth::even_index);
+        Ok(Self {
+            lineup: lobby::lineup::Lineup::of(game),
+            preset: game.dealt(&draw, |game| table_preset(blocks, game, seed))?,
+            draw,
+            seed,
+        })
+    }
+
+    /// Whether the table is still the one that was planned: every deck a
+    /// chair may play is the one that was checked, a chair has a set only if
+    /// one was drawn for it, and rules, sides and setup add up to the same.
+    fn stands(
+        &self,
+        blocks: &crate::blocks::Blocks,
+        game: &mut lobby::LobbyGame,
+    ) -> Result<bool, (StatusCode, Json<ErrorBody>)> {
+        if !self.lineup.stands(game) {
+            return Ok(false);
+        }
+        let now = game.dealt(&self.draw, |game| table_preset(blocks, game, self.seed))?;
+        Ok(now == self.preset)
+    }
+}
+
+/// Starts a room whose seats are all settled, for the player at `account`.
 ///
 /// A room used to start itself the moment the last chair became ready, which
 /// read well until "ready" stopped meaning "has a deck": a player who picked
@@ -396,31 +470,76 @@ fn table_preset(
 /// Returns whether the game was started. The engine is ordered *outside* the
 /// lobby lock, and a failure to order one puts the room back the way it was
 /// rather than leaving a table nobody can play at.
+///
+/// A chair with a set is dealt its deck here (`lobby/pool.rs`): drawn once,
+/// before anything is built, and written only with the change to `Playing`.
+/// Until then, and again when no engine could be ordered, the room has its
+/// sets and no draw, so nobody can read one off a table that is waiting.
+///
+/// The table is looked at twice under the lock and checked in between: up to
+/// 96 decks are held to the list and the blocks then, and no other room waits
+/// for it. What changed meanwhile was not checked, so it does not start
+/// ([`Plan::stands`]). A start that is refused costs all of this and changes
+/// nothing, so an account has [`crate::chair::LIMIT_TRIES`] of them a minute;
+/// a lab's tables are opened by accounts the operator names and are not
+/// counted.
 pub(crate) async fn try_start(
     state: &Shared,
     id: &str,
+    account: &str,
 ) -> Result<bool, (StatusCode, Json<ErrorBody>)> {
+    let counted = match state.lobby.lock().games.get(id) {
+        Some(game) if game.state == LobbyState::Waiting => game.lab.is_none(),
+        _ => return Ok(false),
+    };
+    if counted && !state.chair_limiter.allow(&format!("start:{account}")) {
+        return Err(err(StatusCode::TOO_MANY_REQUESTS, "too many attempts"));
+    }
     let seed = auth::new_game_seed();
     let guard = super::room_list::guard(state, id).await?;
-    let check = |game: &mut lobby::LobbyGame| {
-        super::room_list::hold_the_table(game, guard.as_ref()).inspect_err(|_| state.lobby_moved())
-    };
-    let snapshot = {
+    let (lineup, plan) = {
         let mut lobby = state.lobby.lock();
-        let Some(game) = lobby.games.get_mut(id) else {
+        let Some(game) = lobby.games.get(id) else {
             return Ok(false);
         };
         if game.state != LobbyState::Waiting {
             return Ok(false);
         }
-        check(game)?;
-        if !game.all_ready() {
-            return Ok(false);
+        super::room_list::same_list(game, guard.as_ref())?;
+        if game.all_ready() {
+            super::participation::room(&lobby, id)?;
         }
-        super::participation::room(&lobby, id)?;
-        table_preset(&state.blocks, &lobby.games[id], seed)?
+        let Some(game) = lobby.games.get_mut(id) else {
+            return Ok(false);
+        };
+        let ready = game.all_ready();
+        let plan = ready
+            .then(|| Plan::of(&state.blocks, game, seed))
+            .transpose()?;
+        (lobby::lineup::Lineup::of(game), plan)
     };
-    let mut preset = snapshot.clone();
+    if plan.is_none() && guard.is_none() {
+        return Ok(false);
+    }
+    let decks = lineup.read()?;
+    if let Some(guard) = &guard {
+        super::room_list::hold_the_table(guard, &lineup, &decks, |failing| {
+            let mut lobby = state.lobby.lock();
+            if let Some(game) = lobby.games.get_mut(id)
+                && lineup.stands(game)
+            {
+                game.unready(failing);
+            }
+            drop(lobby);
+            state.lobby_moved();
+        })?;
+    }
+    let Some(plan) = plan else {
+        return Ok(false);
+    };
+    hold_the_sets(&state.blocks, &decks)?;
+    know_the_sets(state, &decks).await?;
+    let mut preset = plan.preset.clone();
     hydrate_rules(state, &mut preset).await?;
     let prints = table_prints(&preset);
     {
@@ -434,13 +553,13 @@ pub(crate) async fn try_start(
         if game.state != LobbyState::Waiting || !game.all_ready() {
             return Ok(false);
         }
-        let current = table_preset(&state.blocks, game, seed)?;
+        super::room_list::same_list(game, guard.as_ref())?;
         // Deck rows, per-copy choices, seats and setup must still match the
-        // snapshot whose printing facts were resolved outside this lock.
-        if current != snapshot {
+        // table that was checked outside this lock.
+        if !plan.stands(&state.blocks, game)? {
             return Ok(false);
         }
-        check(game)?;
+        game.deal(&plan.draw);
         game.preset = Some(preset);
         game.state = LobbyState::Playing;
         game.started_at = Some(auth::now_secs());
@@ -458,6 +577,7 @@ pub(crate) async fn try_start(
         let mut lobby = state.lobby.lock();
         if let Some(game) = lobby.games.get_mut(id) {
             game.state = LobbyState::Waiting;
+            game.undeal();
             game.preset = None;
             game.started_at = None;
         }

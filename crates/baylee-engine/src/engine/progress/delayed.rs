@@ -305,9 +305,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 false
             }
             crate::state::DelayedAction::RestrictAttacksForTurn { .. }
-            | crate::state::DelayedAction::ReturnToHandDuringUntap { .. } => {
-                // Consumed only by the untap turn-based action, never queued.
-                debug_assert!(false, "untap instruction reached delayed-trigger queue");
+            | crate::state::DelayedAction::ReturnToHandDuringUntap { .. }
+            | crate::state::DelayedAction::RulesForTurn { .. } => {
+                // Consumed as the turn or its untap step begins, never queued.
+                debug_assert!(false, "a turn-based instruction reached the trigger queue");
                 false
             }
             crate::state::DelayedAction::CastFromExileWithoutPaying { card, version } => {
@@ -617,6 +618,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     ) {
         self.trigger_queue
             .push_back(crate::trigger::PendingTrigger {
+                event_counters: None,
                 text,
                 source_version,
                 related_objects: None,

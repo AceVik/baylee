@@ -662,8 +662,7 @@ impl Effect {
         match self {
             Effect::PlayerMayPayTogether(crate::effect::PriceTogether {
                 player: _,
-                objects: _,
-                life: _,
+                cost: _,
                 paid,
                 unpaid,
             }) => (paid, unpaid),
@@ -743,12 +742,17 @@ impl Effect {
             | Effect::AtNextTurnsUpkeep { effects }
             | Effect::CreateDelayedObserver { effects, .. }
             | Effect::ExtraTurnWithEndStep { effects }
+            | Effect::ExtraTurnWith {
+                during: _,
+                end_step: effects,
+            }
             | Effect::AtNextEndStepIfStillExiled { effects }
             | Effect::AtNextEndStep { effects }
             | Effect::AtNextEndStepAboutSubject { effects }
             | Effect::AtNextEndStepForCreatedTokens { effects }
             | Effect::AtNextCleanup { effects }
             | Effect::WhenTargetDiesThisTurn { effects }
+            | Effect::WhenPlayerLoses { effects, .. }
             | Effect::WhenSourceDiesThisTurn { effects }
             | Effect::WhenTargetLeavesBattlefieldThisTurn { effects }
             | Effect::WhenSourceLeavesBattlefieldThisTurn { effects }
@@ -774,6 +778,12 @@ impl Effect {
             | Effect::WithThirdTarget(effects)
             | Effect::WithAllTargets(effects)
             | Effect::WithRememberedObjects(effects)
+            | Effect::WithEventObject(effects)
+            | Effect::PayAnyNumberOfTimes {
+                cost: _,
+                most: _,
+                then: effects,
+            }
             | Effect::ForEachRemembered { filter: _, effects }
             | Effect::AnyPlayerMayPayManaAmount {
                 on_payment: true,
@@ -966,6 +976,7 @@ impl Effect {
             }
             | Effect::IfTargetMatchesElse { filter: _, then, otherwise }
             | Effect::IfKicked { then, otherwise }
+            | Effect::MayDoElse { then, otherwise }
             | Effect::FlipCoin {
                 won: then,
                 lost: otherwise,
@@ -1080,6 +1091,7 @@ impl Effect {
                 cost: _,
                 effect,
             }
+            | Effect::PlayerMayPayItsManaCostOr { player: _, effect }
             | Effect::PlayerMaySacrificeNOr {
                 player: _,
                 filter: _,
@@ -1239,7 +1251,10 @@ impl Effect {
             | Effect::BecomeDayOrNight(_)
             | Effect::Conjure(_)
             | Effect::EarthbendAmount(_)
+            | Effect::EventXBecomes { .. }
+            | Effect::CreateCopyOfEachRemembered
             | Effect::LoseGame
+            | Effect::ReflexiveAbility { .. }
             | Effect::WinGame
             | Effect::DrawGame
             | Effect::ExchangeBlockersOfTargetAttackers
@@ -1301,6 +1316,7 @@ impl Effect {
             | Effect::FlickerformReturnFromRelated
             | Effect::GrantExiledThisWayPermission(_)
             | Effect::GrantRememberedExilePermission { .. }
+            | Effect::GrantFoundExilePermission(_)
             | Effect::PhyrexianGrimoire { .. }
             | Effect::SearchLibraryAttachedToEvent { .. }
             | Effect::CreepingDread { .. }
@@ -1311,6 +1327,7 @@ impl Effect {
             | Effect::ExileHand { .. }
             | Effect::ReturnSelfDuringNextUntap
             | Effect::OwnerPutsOnTopOrBottom { .. }
+            | Effect::OwnerPutsSecondFromTopOrBottom { .. }
             | Effect::ExileIfDiesThisTurn { .. }
             | Effect::CantBeRegeneratedThisTurn { .. }
             | Effect::DamagedThisWayCantBeRegenerated
@@ -1340,6 +1357,7 @@ impl Effect {
             | Effect::ChoosePlayerFrom { .. }
             | Effect::ChoosePlayerAtRandom { .. }
             | Effect::CantBeBlockedByPlayerThisTurn { .. }
+            | Effect::CantAttackPlayer { .. }
             | Effect::ReturnAllOwnedToHand { .. }
             | Effect::DestroyAllExceptChosen { .. }
             | Effect::PutAnyFromHandOnBottom
@@ -1450,6 +1468,7 @@ impl Effect {
             | Effect::DoubleCountersFilter { .. }
             | Effect::ReturnToHand { .. }
             | Effect::ReturnAllToHand { .. }
+            | Effect::PutAllInLibrary { .. }
             | Effect::DestroyAllWithManaValue { .. }
         | Effect::DestroyAll { .. }
             | Effect::ExileAll { .. }
@@ -1463,6 +1482,9 @@ impl Effect {
             | Effect::GraveyardToBattlefield { .. }
             | Effect::GraveyardToBattlefieldModified { .. }
             | Effect::Assimilate { .. }
+            | Effect::SuspendCard { .. }
+            | Effect::ExileUntilManaValue { .. }
+            | Effect::SearchAndReveal { .. }
             | Effect::CreateTokenThenCounters { .. }
             | Effect::Fabricate { .. }
             | Effect::CreateTokenThenAttachSelf { .. }
@@ -1554,6 +1576,9 @@ impl Effect {
             | Effect::ExileNamed { .. }
             | Effect::RemoveCountersFromChosenExile { .. }
             | Effect::MoveSourceToOwnerGraveyard
+            | Effect::MoveRemembered(_)
+            | Effect::GrantAboutRemembered { .. }
+            | Effect::LinkPermanent { .. }
             | Effect::EachPlayerGraveyardToBattlefield { .. }
             | Effect::EachPlayerMayPutFromHandOntoBattlefieldRepeatUntilNone { .. }
             | Effect::TawnossCoffinExile
@@ -1657,6 +1682,8 @@ impl Effect {
             | Effect::Backup { .. }
             | Effect::BecomeRenowned(_)
             | Effect::SolveSource
+            | Effect::HarnessSource
+            | Effect::PrepareAll(_)
             | Effect::SoulbondPair { .. }
             | Effect::DeliverGift(_)
             | Effect::Incubate { .. }
@@ -1714,6 +1741,7 @@ impl Effect {
             | Effect::Demonstrate
             | Effect::Ripple(_)
             | Effect::ReturnDelayedExileToGraveyard
+            | Effect::SacrificeDelayedObjects
             | Effect::ReturnDelayedObjectsToBattlefield { .. }
             | Effect::GrantActivatedAbilitiesWhenTargetCast { .. }
             | Effect::PlayersChooseMode(_)

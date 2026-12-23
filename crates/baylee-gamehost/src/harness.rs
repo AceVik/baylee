@@ -548,9 +548,16 @@ mod tests {
     use crate::session::RegistryLookup;
     use baylee_core::preset::AIProfile;
 
+    /// `preset` at the rules revision this run plays: 0, as training does, or
+    /// what `BAYLEE_TEST_RULES_REVISION` says.
+    fn of_this_run(mut preset: GamePreset) -> GamePreset {
+        preset.house_rules.rules_revision = crate::test_revision::rules_revision();
+        preset
+    }
+
     fn forest_preset() -> GamePreset {
         let forest = baylee_cards::decks::by_name("Forest").unwrap();
-        baylee_cards::decks::probe_preset(42, forest).unwrap()
+        of_this_run(baylee_cards::decks::probe_preset(42, forest).unwrap())
     }
 
     fn two_agents() -> Vec<HeuristicAgent> {
@@ -636,9 +643,8 @@ mod tests {
 
     #[test]
     fn every_profile_is_blind_to_an_opponents_hidden_cards() {
-        let forest = baylee_cards::decks::by_name("Forest").unwrap();
         let island = baylee_cards::decks::by_name("Island").unwrap();
-        let mut preset = baylee_cards::decks::probe_preset(42, forest).unwrap();
+        let mut preset = forest_preset();
         let entry = preset.seats[1].deck[0];
         preset.seats[1].starting_hand = Some(vec![entry; 7]);
         let a = Engine::new(&preset, RegistryLookup).unwrap();
@@ -711,7 +717,8 @@ mod tests {
             .map(|d| d.index);
 
         // A permanent: in hand *and* on the battlefield.
-        let preset = baylee_cards::decks::probe_preset(9, forest).expect("probe builds");
+        let preset =
+            of_this_run(baylee_cards::decks::probe_preset(9, forest).expect("probe builds"));
         let engine = Engine::new(&preset, RegistryLookup).expect("preset builds");
         let count_in = |zone: Zone, card| {
             engine
@@ -733,7 +740,8 @@ mod tests {
         // A spell: in hand only — putting an instant on the battlefield
         // would be an illegal board, not a stronger test.
         if let Some(spell) = bolt_like {
-            let preset = baylee_cards::decks::probe_preset(9, spell).expect("probe builds");
+            let preset =
+                of_this_run(baylee_cards::decks::probe_preset(9, spell).expect("probe builds"));
             let engine = Engine::new(&preset, RegistryLookup).expect("preset builds");
             let on_field = engine
                 .state()
@@ -844,7 +852,7 @@ mod tests {
     /// thread and take the other cards' results with it.
     fn probe_card(def: &baylee_cards_dsl::CardDef, cap: usize) -> Option<String> {
         // No basics registered: nothing to pad with.
-        let preset = baylee_cards::decks::probe_preset(9, def.index)?;
+        let preset = of_this_run(baylee_cards::decks::probe_preset(9, def.index)?);
         let agents = [
             HeuristicAgent::new(AIProfile::default()),
             HeuristicAgent::new(AIProfile::default()),
@@ -935,7 +943,7 @@ mod tests {
             let decks: Vec<&baylee_cards::decks::LoadedDeck> = (0..seats)
                 .map(|i| if i % 2 == 0 { &allytifact } else { &victory })
                 .collect();
-            let preset = baylee_cards::decks::preset_for_all(11, &decks);
+            let preset = of_this_run(baylee_cards::decks::preset_for_all(11, &decks));
             assert_eq!(preset.seats.len(), seats);
             let agents: Vec<HeuristicAgent> = (0..seats)
                 .map(|_| HeuristicAgent::new(AIProfile::default()))
@@ -985,7 +993,7 @@ mod tests {
             } else {
                 (&victory, &allytifact)
             };
-            let preset = baylee_cards::decks::preset_for(seed, a, b);
+            let preset = of_this_run(baylee_cards::decks::preset_for(seed, a, b));
             let r = play_report(RegistryLookup, &preset, &agents, 20_000);
             if r.finished() {
                 finished += 1;
@@ -1093,7 +1101,8 @@ mod tests {
         // The probe preset already puts the Mesa on the battlefield and
         // builds a print table for everything it uses; the deck it pads
         // with is what gets replaced, not the scaffolding.
-        let mut preset = baylee_cards::decks::probe_preset(9, mesa).expect("the probe deck builds");
+        let mut preset =
+            of_this_run(baylee_cards::decks::probe_preset(9, mesa).expect("the probe deck builds"));
         let basic = *preset.seats[0]
             .deck
             .iter()

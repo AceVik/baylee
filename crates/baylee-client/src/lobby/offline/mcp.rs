@@ -134,7 +134,7 @@ impl Offline {
                     table.publish_setup_with_lock(
                         at as u8,
                         rules.clone(),
-                        self.chair_deck(room, at, chair).map(|d| d.name.clone()),
+                        Some(self.deck_line(room, at, chair)).filter(|line| !line.is_empty()),
                         false,
                         chair.deck_locked,
                     );

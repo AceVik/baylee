@@ -76,12 +76,19 @@ fn table_of(game: &GameSummary, gateway: &str) -> Option<Table> {
     table.valid().then_some(table)
 }
 
-/// A table's name as Central takes it: without the characters that may not
-/// stand in a name another person reads (a gateway lets some invisible ones
-/// through), trimmed, at most [`Table::MAX_NAME_CHARS`] characters.
+/// A table's name as Central takes it (a gateway lets some invisible
+/// characters through), at most [`Table::MAX_NAME_CHARS`] of them.
 fn plain_name(name: &str) -> String {
-    let shown: String = name.chars().filter(|c| shown_char(*c)).collect();
-    shown.trim().chars().take(Table::MAX_NAME_CHARS).collect()
+    plain(name, Table::MAX_NAME_CHARS)
+}
+
+/// A text somebody else wrote as one line of a page: without the characters
+/// that may not stand in a name another person reads, trimmed, at most
+/// `most` characters.
+#[must_use]
+pub fn plain(text: &str, most: usize) -> String {
+    let shown: String = text.chars().filter(|c| shown_char(*c)).collect();
+    shown.trim().chars().take(most).collect()
 }
 
 /// A gateway's address as its origin, spelled as a shared table names it and

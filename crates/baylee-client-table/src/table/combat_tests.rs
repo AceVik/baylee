@@ -30,6 +30,7 @@ fn creature(slot: u32) -> CardGroup {
         summoning_sick: false,
         activatable: false,
         commander: false,
+        ring_bearer: false,
         individual: None,
         proposed: None,
         section: Section::Centre,

@@ -9340,10 +9340,10 @@ main of 09.12.2026:
   sacrificed to make mana is gone by the time the spell is cast; the fact
   is captured as the mana is made, like `from_treasure`. Hashing it would
   have moved the hash of every recorded game in which a creature made
-  mana; it is hashed from rules revision 3 only (`COMPAT(rules_revision
-  3)`), kept and read at every revision, and an engine test holds that the
-  hash ignores it at 0 and 2 and not at 3. 61 of 61 live records replayed
-  exactly (`BAYLEE_REPLAY_DIR`, `tests/replay_dir.rs`).
+  mana; it is hashed from rules revision 3 only
+  (`COMPAT(rules_revision 3)`), kept and read at every revision, and an engine
+  test holds that the hash ignores it at 0 and 2 and not at 3. 61 of 61 live
+  records replayed exactly (`BAYLEE_REPLAY_DIR`, `tests/replay_dir.rs`).
 - **Completing a held stub raises the rules revision.** Revision 2 had
   shipped with 0.4.1, so Arcane Denial's stub went to
   `crates/cards/src/legacy` with `fixed_in` 3 and `RULES_REVISION` became 3.
@@ -9609,6 +9609,13 @@ refused at, and completed Replenish (rules revision 5).
 - **"Card" in a condition leaves tokens out, no other word does.** "If a
   creature card is put into a graveyard this way" and "if a Goblin is
   sacrificed this way" are the same `Card.<type>` in the script (CR 111.6).
+- **"A Dinosaur card" need not be a creature.** The script says
+  `Creature.Dinosaur` for *Priest of the Wakening Sun*'s reveal, and Crib Swap
+  is a Dinosaur card in a hand (CR 308.2, 702.73a). The printed noun decides.
+- **"Dies this way" is not "is destroyed this way".** `RememberLKI$` on a
+  `Destroy` remembers the creature that was exiled instead as well (Rest in
+  Peace), and Kalitas, Bloodchief of Ghet made a Vampire of it. Play such a card
+  once with Rest in Peace on the table.
 - **Read the sentence without its reminder text.** "(… cards in their
   graveyards is a crime.)" made every player exile a card for *Lazav, Familiar
   Stranger*.
@@ -9807,3 +9814,62 @@ their Oracle text, and what they needed from the engine.
   effect that asks was new to the check.
 - **Pins are recounted after a merge, never added up.** Two lanes that each
   add one variant to 130 both write 131.
+
+## 2026-12-23 — The newest sets, second part: tokens instead of tokens
+
+- **An instruction that has to ask in its middle can be taken back whole.** Many
+  instructions create tokens and none stops halfway. Carrying one out, putting
+  the state back and carrying it out again with the answer gives every one of
+  them the offer without a change to any; the player is asked about the board
+  as it was before.
+- **What replaces a copy is no copy.** A token created instead of one took the
+  haste and the sacrifice of the copy's exceptions, because the list of what was
+  created was read as the list of the copies.
+- **A refusal needs a sentence that would be read without the change.** A test
+  that "`Aura.AttachedTo Player` is refused" passed while the catalogue of the
+  test knew no Aura at all. Assert the plain `Aura` too.
+- **Script counts get their condition in one place.** "The first time each turn"
+  is `EQ0` on a count; the reader of conditions had the amount in two dialects
+  and not in the third.
+- **A word without a rule still has a page.** "Perpetually" is digital-only: no
+  Comprehensive Rule names it, so its meaning is quoted from where it is
+  documented and the doc says so.
+- **What is one event is recorded, not guessed.** "Dealt exactly 2" took the
+  damage rows before it for the same event as long as only life and counters lay
+  between. Two instructions of one spell look the same there. The journal marks
+  damage dealt together (`same_damage`); ask it.
+- **A rule kept from the exact path is a rule lost.** Doubling the loss before
+  the prohibitions are asked let damage change a life total that can't change.
+  Double first, then ask everything a loss is asked.
+
+## 2026-12-22 — Cards off the top of a library, exiled face down
+
+- **Exiled face down is two rights, not one.** Who may look and who may play
+  are printed apart, and in one card they are different people (Vulcan
+  Mind-Meld). The exile names the looker, the permission names the player; a
+  script that grants neither look nor "no one looks" is short and is refused.
+- **A blank card is "noncreature".** "You may cast a Hero or noncreature spell
+  from among cards exiled with it" asked of the face-down object lets every
+  hidden creature through and stops every hidden Hero. The filter has to see
+  the card, and only for a player who may look at it, or the list of offers
+  tells what is hidden.
+- **Script and card disagree on "any color" and "any type".** Colorless is a
+  type and not a color (CR 106.1b); the card's word decides.
+- **"The greatest number a player discarded" is counted per player from what
+  was discarded**, not from hand sizes: a card replaced into exile was
+  discarded, and the count of one player is never the sum.
+- **"If you don't" also follows what could not be done.** The other half of
+  "you may …; if you don't, …" happens on a no and where the option was never
+  possible (CR 608.2d), so the offer is dropped and the rest still runs.
+- **An Aura that was found and has nothing to enchant is still a found card.**
+  "You may put it onto the battlefield. If you don't, put it into your hand"
+  is two moves: the second takes whatever is still in the library.
+- **An opponent splits what you found against you.** The house AI valued the
+  cards with its own lands in play; the lands that count are those of the
+  player who searched.
+- **Two targets that share a creature type are offered together.** A card
+  without a partner is no target at all, and a changeling is everyone's.
+- **A later reader can take over an older card.** A rule that only runs where
+  the chain was refused still changes a card whose trigger-level reader comes
+  after the chain (Herald of Amity). "Nothing lost" is not enough: compare the
+  bodies.

@@ -1,0 +1,15 @@
+LogRingYou = 魔戒誘惑{ $you_object }；持戒人：{ $bearer }
+LogRing = 魔戒誘惑 { $player }；持戒人：{ $bearer }
+LogRingNoBearerYou = 魔戒誘惑{ $you_object }
+LogRingNoBearer = 魔戒誘惑 { $player }
+RingTitle = 魔戒 · 等級 { $level }/4
+RingPlate = 魔戒，等級 { $level }
+RingBearerNamed = 持戒人：{ $name }
+RingNoBearer = 沒有持戒人
+RingBearerLevel = 持戒人 · 等級 { $level }
+ChooseRingBearer = 選擇你的持戒人
+DungeonHere = （目前）
+DungeonCompleted = 已完成：{ $count }
+DungeonsCompleted = 已完成地下城：{ $count }
+DungeonOffered = { $dungeon } · { $count } 個房間
+DungeonEnter = 進入 { $place }

@@ -1428,6 +1428,16 @@ pub(crate) fn restored_for_test(state: &mut LobbyState, gateways: Vec<String>) {
     );
 }
 
+/// Signed in as [`restored_for_test`] leaves it, with the questions to the
+/// account worker for the test to hold.
+#[cfg(test)]
+pub(crate) fn queued_for_test(state: &mut LobbyState) -> mpsc::Receiver<Job> {
+    restored_for_test(state, Vec::new());
+    let (handle, jobs) = Handle::queued_for_test();
+    state.central.as_mut().expect("signed in").handle = Some(handle);
+    jobs
+}
+
 /// Dev-control helper to inspect the post-sign-in Central Lobby & Gateway Hub
 /// without requiring live Central credentials.
 #[cfg(feature = "dev-control")]
@@ -1486,7 +1496,7 @@ pub(crate) fn demo_central_lobby(state: &mut LobbyState) {
         gateways: urls,
         preferences: Preferences::default(),
         terms_pending: false,
-        profile_handle: Some("AceVik#0007".to_string()),
+        profile_handle: Some("Robin#0007".to_string()),
     };
     receive(
         state,

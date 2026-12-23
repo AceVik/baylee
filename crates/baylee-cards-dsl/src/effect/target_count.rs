@@ -300,7 +300,10 @@ const fn zone_is_known(zone: ZoneSel) -> bool {
         ZoneSel::GraveyardOf(who) | ZoneSel::HandOf(who) | ZoneSel::LibraryOf(who) => {
             player_is_known(who)
         }
-        ZoneSel::HandActivePlayer | ZoneSel::HandChosen | ZoneSel::LinkedExile => false,
+        ZoneSel::HandActivePlayer
+        | ZoneSel::HandChosen
+        | ZoneSel::LinkedExile
+        | ZoneSel::LinkedPermanents => false,
     }
 }
 

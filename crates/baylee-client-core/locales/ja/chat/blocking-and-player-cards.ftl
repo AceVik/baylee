@@ -59,10 +59,6 @@ HistoryDays =
     { $count ->
        *[other] { $count }日
     }
-SoundsLabel = 音
-SoundMention = メンション
-SoundFriendOnline = フレンドがオンラインになったとき
-ToastTextLabel = 通知にメッセージ本文を表示
 YourDevices = あなたの端末
 ThisDevice = この端末
 ForgetDevice = この端末を削除

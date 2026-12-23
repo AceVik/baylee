@@ -212,7 +212,6 @@ WorldGlow = Свечение
 WorldVignette = Виньетка
 WorldShadows = Динамические тени
 WorldAmbience = Звуки окружения
-WorldEffects = Звуковые эффекты
 
 LookSidePart = Пробор сбоку
 LookPageboy = Паж

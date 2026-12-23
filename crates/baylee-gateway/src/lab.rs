@@ -102,6 +102,18 @@ pub(crate) struct LabTable {
     starting_life: Option<i32>,
 }
 
+#[cfg(test)]
+impl LabTable {
+    /// A lab room's mark, for a test that needs one.
+    pub(crate) const fn for_a_test() -> Self {
+        Self {
+            format: Format::Standard,
+            seed: 1,
+            starting_life: None,
+        }
+    }
+}
+
 #[derive(Default)]
 struct Book {
     order: VecDeque<String>,

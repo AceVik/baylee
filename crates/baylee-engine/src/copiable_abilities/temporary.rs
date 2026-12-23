@@ -117,6 +117,7 @@ pub(super) fn prepare(
         object.paid = spell.paid.as_ref().map(|paid| {
             Box::new(PaidRecord {
                 discarded: paid.discarded.clone(),
+                exiled: paid.exiled.clone(),
                 sacrificed_lki: paid.sacrificed_lki,
                 sacrificed: paid.sacrificed,
                 source_after_cost: paid.source_after_cost,

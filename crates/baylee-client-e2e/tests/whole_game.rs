@@ -123,14 +123,18 @@ fn whole_duel_from_the_keyboard() {
 
 /// Four chairs, in German, and a window that is never left alone. Its player
 /// skips turns of the others, and may be out long before the game ends. From
-/// 20 life: at 40 a debug house thinks for a quarter of an hour.
+/// six life: from 20 a debug house was still at it after 500 seconds.
 #[test]
 #[ignore = "opens a client window: cargo dev e2e"]
 fn whole_commander_table_of_four_while_the_window_changes() {
-    let launch = Launch::new().lang("de").env("BAYLEE_DEV_SEED", "97").env(
-        "BAYLEE_DEV_DECKS",
-        "ring-lyra;ring-ryusei;ring-tatyova;ring-sheoldred",
-    );
+    let launch = Launch::new()
+        .lang("de")
+        .env("BAYLEE_DEV_SEED", "97")
+        .env("BAYLEE_DEV_SEAT_LIFE", "0:6;1:6;2:6;3:6")
+        .env(
+            "BAYLEE_DEV_DECKS",
+            "ring-lyra;ring-ryusei;ring-tatyova;ring-sheoldred",
+        );
     e2e::run_with(launch, |client| {
         client.play_local_table_from(4, Some(20))?;
         let mut asked = 0_usize;

@@ -266,6 +266,7 @@ impl AlignedPlanes {
     }
 
     /// Mutable borrows of `(y, u, v)` planes inside [`Self::data`].
+    #[cfg(not(target_arch = "wasm32"))] // PLATFORM(browser): its pictures stay with the GPU.
     pub(crate) fn planes_mut(&mut self) -> (&mut [u8], &mut [u8], &mut [u8]) {
         let y_len = self.y_len();
         let c_len = self.c_len();

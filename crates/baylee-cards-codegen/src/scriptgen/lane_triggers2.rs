@@ -153,7 +153,9 @@ impl Tx<'_> {
                 1,
             )));
         }
-        if p.peek("Secondary") == Some("True") && p.peek("ActivationLimit") == Some("1") {
+        if p.peek("Secondary") == Some("True")
+            && (p.peek("ActivationLimit") == Some("1") || self.values_counts_its_resolutions(&p))
+        {
             return Some(self.lane_triggers2_second_event(&without(spec, "Secondary$ True")));
         }
         None

@@ -49,6 +49,9 @@ pub struct TableContext {
     pub my_team: Option<u8>,
     /// Watching, not seated: no table chat (§5.5).
     pub watching: bool,
+    /// The format's stored word (`lobby::shelf::format_label` says it), when
+    /// the lobby knows it.
+    pub format: Option<String>,
 }
 
 impl TableContext {

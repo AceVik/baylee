@@ -356,7 +356,17 @@ pub(super) fn choose_card_ex(
     let max_clamped = u8::try_from(max_n).unwrap_or(u8::MAX).min(avail);
     let min_clamped = min.min(max_clamped);
     let options: Vec<ObjectId> = candidates.iter().map(|&(id, _, _)| id).collect();
-    let prompt = choose_prompt_in(res, zone, movement, then);
+    // COMPAT(rules_revision 6): an opponent was asked for "cards" without a
+    // word on where they go.
+    let prompt = if state.rules_revision >= 6
+        && ask_player != you
+        && matches!(movement, ChooseMove::Graveyard)
+        && matches!(zone, ChooseZone::Remembered)
+    {
+        ChoicePrompt::PutIntoGraveyard
+    } else {
+        choose_prompt_in(res, zone, movement, then)
+    };
     res.awaiting = Some(AwaitingOp::ChooseCardExOp(Box::new(suspended)));
     Some(Pending::ChooseCards {
         player: ask_player,

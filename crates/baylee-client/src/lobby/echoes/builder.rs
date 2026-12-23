@@ -349,6 +349,7 @@ pub(in crate::lobby) fn press(state: &mut LobbyState, action: BuildPress) -> boo
         BuildPress::KeepEditing => state.confirm_leave = false,
         BuildPress::OpenImport
         | BuildPress::ImportPaste
+        | BuildPress::ImportChoose
         | BuildPress::ImportTake
         | BuildPress::ImportGo
         | BuildPress::Rename

@@ -958,6 +958,16 @@ enum PlanKind {
         /// The land that was tapped.
         source: ObjectId,
     },
+    /// Choosing what unspent mana becomes instead of being lost as a step
+    /// ends (`Modifier::UnspentManaBecomes`, CR 616.1).
+    UnspentMana {
+        /// Whose mana it is.
+        player: PlayerId,
+        /// The type they are asked about.
+        color: baylee_core::mana::ManaColor,
+        /// What has been answered before, theirs and others'.
+        said: crate::state::ManaTurns,
+    },
     /// Choosing which land face of an MDFC to play (pathways).
     PlayLandFace {
         /// The card being played.
@@ -1907,6 +1917,11 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
             extra = extra
                 .wrapping_mul(31)
                 .wrapping_add(crate::state::structural_fingerprint(&trigger.event_subject));
+            if let Some(counters) = &trigger.event_counters {
+                extra = extra
+                    .wrapping_mul(31)
+                    .wrapping_add(crate::state::structural_fingerprint(counters));
+            }
             extra = extra.wrapping_mul(31).wrapping_add(
                 trigger
                     .abilities
@@ -2666,6 +2681,7 @@ mod storied;
 mod target_count;
 mod target_total;
 mod targeting;
+pub(crate) mod that_player;
 pub use decision::{DecisionContext, ability_effects};
 pub use decision_note::DecisionNote;
 pub use progress::QueuedTrigger;

@@ -217,12 +217,21 @@ impl Prompt {
                 Phrase::DiscardCards.fill_count(lang, usize::from(*count), &[])
             }
             Self::LegendRule => Phrase::LegendRule.text(lang).to_string(),
+            Self::ChooseCards {
+                reason: ChoicePrompt::ChooseRingBearer,
+                ..
+            } => Phrase::ChooseRingBearer.text(lang).to_string(),
             // How many creatures is not the question; their total power is.
             Self::ChooseCards {
                 reason: ChoicePrompt::CostTap,
                 power: Some(power),
                 ..
             } => Phrase::TapWithPower.fill(lang, &[&power.to_string()]),
+            // Nor how many cards here: the mana symbols on them are.
+            Self::ChooseCards {
+                symbols: Some(price),
+                ..
+            } => price.line(lang),
             Self::ChooseCards {
                 reason,
                 min,
@@ -291,6 +300,20 @@ impl Prompt {
                 u32::from(*max),
             ),
             Self::TakePile(used) => pile_line(lang, *used, statics),
+            Self::ReplaceDestruction { card } => Phrase::ReplaceDestructionBy.fill(lang, &[card]),
+            Self::UnspentMana { card } => Phrase::UnspentManaBy.fill(lang, &[card]),
+            Self::AttackInstead => Phrase::AttackInstead.text(lang).to_string(),
+            Self::MayDoWithCounters { counters } => {
+                let counters: Vec<_> = counters
+                    .iter()
+                    .map(|entry| {
+                        let n = usize::from(entry.count);
+                        format!("{n} {}", view_counter_label_counted(entry.kind, lang, n))
+                    })
+                    .collect();
+                let question = Phrase::UseTheOptionalAbility.text(lang);
+                format!("{question} ({})", counters.join(", "))
+            }
             Self::YesNo { question, whose } => yes_no_line(lang, *question, *whose, statics, &name),
             Self::GameOver => Phrase::TheGameIsOver.text(lang).to_string(),
         }
@@ -374,6 +397,7 @@ fn foreign_library_line(
         ChoicePrompt::SearchLibraryOrGraveyard => Phrase::NounCardsFromLibraryOrGraveyardOf,
         ChoicePrompt::PutBackOnTop => Phrase::NounCardsToTopOf,
         ChoicePrompt::PutOnBottom => Phrase::NounCardsToBottomOf,
+        ChoicePrompt::PutIntoHand => Phrase::NounCardsToHandOf,
         _ => return None,
     };
     let owner = seat_name(lang, statics, library?);

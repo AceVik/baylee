@@ -1,7 +1,8 @@
 //! Orphans of the Wheat as rules revision 5 holds it: of the permanents chosen
-//! to be tapped only the first is. Fixed in revision 6 (`COMPAT(rules_revision
-//! 6)`). A verbatim copy of the definition from before the fix, so a record
-//! from before it replays with the hashes it holds. Never edit.
+//! to be tapped only the first is. Fixed in revision 6
+//! (`COMPAT(rules_revision 6)`). A verbatim copy of the definition from before
+//! the fix, so a record from before it replays with the hashes it holds. Never
+//! edit.
 
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;

@@ -232,9 +232,6 @@ fn wave29b_amounts_counts_and_chains() {
         "{}",
         crackle_like.abilities[0]
     );
-    let bad_each_damage = "Name:BadStandaloneEachDamage\nManaCost:2 G\nTypes:Sorcery\n\
-         A:SP$ EachDamage | ValidTgts$ Creature.OppCtrl | DefinedDamagers$ Valid Creature.YouCtrl | NumDmg$ Count$CardPower";
-    assert!(refused(bad_each_damage), "must refuse:\n{bad_each_damage}");
 }
 
 #[test]

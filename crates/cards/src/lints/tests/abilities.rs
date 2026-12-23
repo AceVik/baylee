@@ -1318,3 +1318,47 @@ fn no_trigger_asks_for_more_targets_of_its_modes_than_the_engine_does() {
         .collect();
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+#[test]
+fn a_reflexive_ability_stands_after_the_one_that_makes_it_trigger() {
+    use crate::dsl::{ReflexiveWhen, Trigger, TriggerRemember};
+    const DRAW: Effect = Effect::draw(1);
+    const MAKES: AbilityDef = crate::dsl::triggered!(
+        Trigger::ETB,
+        &[Effect::MayDo {
+            effects: &[Effect::ReflexiveAbility {
+                when: ReflexiveWhen::Always,
+                once: true,
+                remember: TriggerRemember::None,
+            }],
+        }]
+    );
+    const MADE: AbilityDef = crate::dsl::modal_triggered!(
+        Trigger::WhenYouDo,
+        &[SpellMode::new(&[DRAW]), SpellMode::new(&[])]
+    );
+    const OTHER: AbilityDef = crate::dsl::triggered!(Trigger::ETB, &[DRAW]);
+    const CARDS: [(&[AbilityDef], bool); 5] = [
+        (&[OTHER, MAKES, MADE, MAKES, MADE], true),
+        (&[MAKES, OTHER, MADE], false),
+        (&[MADE], false),
+        (&[OTHER, MAKES], false),
+        (&[MAKES, MADE, MADE], false),
+    ];
+    for (abilities, sound) in CARDS {
+        assert_eq!(
+            reflexive_ability_fault(abilities).is_none(),
+            sound,
+            "{abilities:?}"
+        );
+    }
+    let wrong: Vec<String> = crate::all()
+        .flat_map(|def| {
+            (0..def.faces.len()).filter_map(move |face| {
+                reflexive_ability_fault(def.abilities_for_face(face))
+                    .map(|fault| format!("{}: {fault}", def.name()))
+            })
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}

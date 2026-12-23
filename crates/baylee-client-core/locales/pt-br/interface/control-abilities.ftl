@@ -92,6 +92,19 @@ SaddleWithPower = Selar { $power }: vire qualquer número de suas outras criatur
 TapWithPower = Vire qualquer número de suas criaturas desviradas com poder total igual ou superior a { $power }
 PowerTally = Poder total escolhido: { $have } de { $need }
 CollectEvidenceWithManaValue = Coletar evidências { $mv }: exile qualquer número de cards do seu cemitério com valor de mana total igual ou superior a { $mv }
+ExileForSymbols = Exile do seu cemitério cards que somem { $need } ou mais símbolos de mana { $color } (escolhidos: { $have } de { $need })
+SymbolsTally = { $have } de { $need } símbolos de mana { $color }
+SymbolsMissing =
+    { $missing ->
+        [one] Falta { $missing } símbolo
+       *[other] Faltam { $missing } símbolos
+    }
+ManaValueTally = Valor de mana total escolhido: { $have } de { $need }
+TotalMissing =
+    { $missing ->
+        [one] Falta { $missing }
+       *[other] Faltam { $missing }
+    }
 RetargetContext = Alvo { $position } de { $total }: { $target }. { $question }
 TargetForPlayer = { $question } (só de { $player })
 RetargetOriginal = Alvo anterior { $position } de { $total }: { $target }

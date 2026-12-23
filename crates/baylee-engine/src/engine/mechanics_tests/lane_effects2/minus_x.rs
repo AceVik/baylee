@@ -352,66 +352,133 @@ fn a_gained_loyalty_ability_is_a_loyalty_ability() {
     }
 }
 
-/// "Deals 10 damage to target player or planeswalker and each creature that
-/// player or that planeswalker's controller controls" is one event
-/// (CR 120.4): whatever watches the source deal damage sees it once.
+static THEIR_CREATURES: Filter = Filter::And(&[
+    Filter::CREATURE,
+    Filter::ControlledBy(PlayerRel::TargetPlayerOrController),
+]);
+const PLAYER_OR_WALKER: TargetSpec = TargetSpec::PlayerOrObject(&Filter::PLANESWALKER);
+/// "−8: This planeswalker deals 10 damage to target player or planeswalker and
+/// each creature that player or that planeswalker's controller controls", an
+/// ability that counts how often the source deals damage, and a shield.
+static BURNING: &[AbilityDef] = &[
+    loyalty!(
+        -8,
+        &[
+            Effect::DealDamage {
+                amount: Amount::Fixed(10),
+                target: PLAYER_OR_WALKER,
+            },
+            Effect::DealDamageEach {
+                amount: Amount::Fixed(10),
+                filter: &THEIR_CREATURES,
+            },
+        ],
+        targets = Some(TargetReq::one(PLAYER_OR_WALKER))
+    ),
+    triggered!(Trigger::DealsDamage(&Filter::This), &[Effect::gain_life(1)]),
+    free(
+        &[Effect::PreventNextDamage {
+            target: ANY_BODY,
+            amount: Amount::Fixed(2),
+        }],
+        Some(TargetReq::one(ANY_BODY)),
+    ),
+];
+/// Below rules revision 6 what is dealt damage are three events, now it is
+/// one (CR 120.4).
+const EVENTS: [(u16, i32); 2] = [(5, 3), (baylee_core::preset::RULES_REVISION, 1)];
+
+/// My main phase with the burning planeswalker (loyalty 9) and a body of mine,
+/// against two bodies and a planeswalker of loyalty 12.
+fn burning(revision: u16) -> (Bench, ObjectId) {
+    let walker = |index, name, loyalty, abilities| {
+        let mut walker = face(name, "{0}", TypeSet::PLANESWALKER);
+        walker.loyalty = Some(loyalty);
+        card(index, walker, KeywordSet::EMPTY, abilities)
+    };
+    let mut cards = bodies();
+    cards.push(walker(SPELL, "Burning Walker", 9, BURNING));
+    cards.push(walker(HELPER, "Burnt Walker", 12, &[]));
+    let mut engine = bench_at(
+        revision,
+        7743,
+        cards,
+        [
+            Seat::with(&[SPELL, GIANT]),
+            Seat::with(&[HELPER, GIANT, GIANT]),
+        ],
+    );
+    to_main(&mut engine, me());
+    let source = the(&engine, ZoneLocation::Battlefield, SPELL);
+    (engine, source)
+}
+
+fn aim(engine: &mut Bench, objects: &[ObjectId], players: &[PlayerId]) {
+    engine
+        .apply(
+            me(),
+            PlayerAction::ChooseTargets {
+                objects: objects.to_vec(),
+                players: players.to_vec(),
+            },
+        )
+        .expect("a target it offered");
+    settle(engine, me());
+}
+
+/// Whatever watches the source deal damage sees the player and their creatures
+/// dealt damage once.
 #[test]
 fn a_player_and_their_creatures_are_dealt_damage_at_once() {
-    static THEIRS: Filter = Filter::And(&[
-        Filter::CREATURE,
-        Filter::ControlledBy(PlayerRel::TargetPlayerOrController),
-    ]);
-    const AIM: TargetSpec = TargetSpec::PlayerOrObject(&Filter::PLANESWALKER);
-    static ULTIMATE: &[AbilityDef] = &[
-        loyalty!(
-            -8,
-            &[
-                Effect::DealDamage {
-                    amount: Amount::Fixed(10),
-                    target: AIM,
-                },
-                Effect::DealDamageEach {
-                    amount: Amount::Fixed(10),
-                    filter: &THEIRS,
-                },
-            ],
-            targets = Some(TargetReq::one(AIM))
-        ),
-        triggered!(Trigger::DealsDamage(&Filter::This), &[Effect::gain_life(1)]),
-    ];
-    let mut walker = face("Burning Walker", "{0}", TypeSet::PLANESWALKER);
-    walker.loyalty = Some(9);
-    let mut cards = bodies();
-    cards.push(card(SPELL, walker, KeywordSet::EMPTY, ULTIMATE));
-    // Below rules revision 6 each of the three is an event of its own.
-    for (revision, events) in [(5, 3), (baylee_core::preset::RULES_REVISION, 1)] {
-        let mut engine = bench_at(
-            revision,
-            7743,
-            cards.clone(),
-            [Seat::with(&[SPELL, GIANT]), Seat::with(&[GIANT, GIANT])],
-        );
-        to_main(&mut engine, me());
+    for (revision, events) in EVENTS {
+        let (mut engine, source) = burning(revision);
         let before = life(&engine, me());
-        let source = the(&engine, ZoneLocation::Battlefield, SPELL);
         activate(&mut engine, me(), source, 0);
-        let Pending::ChooseTargets { player_options, .. } = engine.pending() else {
-            panic!("expected a target, got {:?}", engine.pending())
-        };
-        assert!(player_options.contains(&them()));
-        engine
-            .apply(
-                me(),
-                PlayerAction::ChooseTargets {
-                    objects: vec![],
-                    players: vec![them()],
-                },
-            )
-            .expect("the opponent");
-        settle(&mut engine, me());
+        aim(&mut engine, &[], &[them()]);
         assert_eq!(life(&engine, them()), 10);
-        let left = |engine: &Bench| objects(engine, ZoneLocation::Battlefield, GIANT).len();
-        assert_eq!(left(&engine), 1, "only mine is left");
+        assert_eq!(
+            objects(&engine, ZoneLocation::Battlefield, GIANT).len(),
+            1,
+            "only mine is left"
+        );
+        let other = the(&engine, ZoneLocation::Battlefield, HELPER);
+        assert_eq!(loyalty_on(&engine, other), 12, "it was not the target");
         assert_eq!(life(&engine, me()), before + events, "revision {revision}");
+    }
+}
+
+/// Aimed at a planeswalker, it is that planeswalker and the creatures of its
+/// controller, not the player; a shield on one of the creatures takes its
+/// share from that one alone (CR 615.7), and it is still one event.
+#[test]
+fn a_planeswalker_and_its_controllers_creatures_are_dealt_damage_at_once() {
+    for (revision, events) in EVENTS {
+        let (mut engine, source) = burning(revision);
+        let before = (life(&engine, me()), life(&engine, them()));
+        let theirs: Vec<ObjectId> = objects(&engine, ZoneLocation::Battlefield, GIANT)
+            .into_iter()
+            .filter(|id| engine.state().object(*id).unwrap().controller == them())
+            .collect();
+        activate(&mut engine, me(), source, 2);
+        aim(&mut engine, &theirs[..1], &[]);
+        activate(&mut engine, me(), source, 0);
+        let target = the(&engine, ZoneLocation::Battlefield, HELPER);
+        aim(&mut engine, &[target], &[]);
+        assert_eq!(loyalty_on(&engine, target), 2, "12 less 10");
+        assert_eq!(zone_of(&engine, theirs[0]), Zone::Battlefield);
+        let marked = engine.state().object(theirs[0]).unwrap().damage;
+        assert_eq!(marked, 8, "10 less the 2 prevented");
+        assert_eq!(zone_of(&engine, theirs[1]), Zone::Graveyard, "no shield");
+        assert_eq!(
+            objects(&engine, ZoneLocation::Battlefield, GIANT).len(),
+            2,
+            "mine and the one with the shield"
+        );
+        assert_eq!(life(&engine, them()), before.1, "the player is spared");
+        assert_eq!(
+            life(&engine, me()),
+            before.0 + events,
+            "revision {revision}"
+        );
     }
 }

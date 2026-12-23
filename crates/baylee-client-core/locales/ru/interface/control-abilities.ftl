@@ -102,6 +102,21 @@ SaddleWithPower = Оседлать { $power }: поверните любое ч�
 TapWithPower = Поверните любое число ваших неповёрнутых существ с общей силой { $power } или больше
 PowerTally = Выбранная общая сила: { $have } из { $need }
 CollectEvidenceWithManaValue = Собрать улики { $mv }: изгоните любое число карт с кладбища с общей мана-ценностью { $mv } или больше
+ExileForSymbols =
+    { $need ->
+        [one] Изгоните с кладбища карты, в стоимости которых вместе не меньше { $need } символа маны (цвет: { $color }; выбрано: { $have } из { $need })
+       *[other] Изгоните с кладбища карты, в стоимости которых вместе не меньше { $need } символов маны (цвет: { $color }; выбрано: { $have } из { $need })
+    }
+SymbolsTally = Символы маны (цвет: { $color }): { $have } из { $need }
+SymbolsMissing =
+    { $missing ->
+        [one] Нужен ещё { $missing } символ
+        [few] Нужно ещё { $missing } символа
+        [many] Нужно ещё { $missing } символов
+       *[other] Нужно ещё { $missing } символа
+    }
+ManaValueTally = Выбранная общая мана-ценность: { $have } из { $need }
+TotalMissing = Нужно ещё { $missing }
 RetargetContext = Цель { $position } из { $total }: { $target }. { $question }
 TargetForPlayer = { $question } (только у игрока { $player })
 RetargetOriginal = Предыдущая цель { $position } из { $total }: { $target }

@@ -64,7 +64,7 @@
 
 use baylee_cards_dsl::{AbilityDef, Filter, KeywordSet, PlayerRel, TargetSpec};
 use baylee_core::ids::PlayerId;
-use baylee_view::{CardIdentity, PlayerView, PublicObject, StackItem};
+use baylee_view::{CardIdentity, PermanentMark, PlayerView, PublicObject, StackItem};
 
 /// The "you" of a card's text: the player who would cast it, which is the
 /// deciding player and not always this seat. While this seat makes another
@@ -384,6 +384,10 @@ const MAX_FILTER_DEPTH: u8 = 8;
 struct Walk {
     depth: u8,
     x: AnnouncedX,
+    /// A count of what stands on the table now, not a proof that nothing
+    /// does: a visible permanent this client cannot name (a copy's token) is
+    /// read by the characteristics the view gives it.
+    counts: bool,
 }
 
 /// The X of the spell a filter is read for (CR 107.3a).
@@ -417,11 +421,18 @@ impl Walk {
     const STRICT: Self = Self {
         depth: 0,
         x: AnnouncedX::Unread,
+        counts: false,
+    };
+    /// An amount counted for the preview and the memory ([`count_now`]).
+    const COUNTING: Self = Self {
+        counts: true,
+        ..Self::STRICT
     };
     /// A target asked for before the spell is cast.
     const BEFORE_X: Self = Self {
         depth: 0,
         x: AnnouncedX::Open,
+        counts: false,
     };
 
     /// A target asked for with this X announced.
@@ -429,13 +440,14 @@ impl Walk {
         Self {
             depth: 0,
             x: AnnouncedX::At(x),
+            counts: false,
         }
     }
 
     const fn deeper(self) -> Self {
         Self {
             depth: self.depth + 1,
-            x: self.x,
+            ..self
         }
     }
 
@@ -480,8 +492,15 @@ fn count_at<'a>(
     Some(found)
 }
 
+/// An amount as the public view counts it now, for the player who decides;
+/// `None` for one it cannot count.
+#[must_use]
+pub fn count_now(view: &PlayerView, amount: &baylee_cards_dsl::Amount) -> Option<i64> {
+    eval_amount_at(view, amount, Walk::COUNTING).map(i64::from)
+}
+
 fn eval_amount_at(view: &PlayerView, amt: &baylee_cards_dsl::Amount, walk: Walk) -> Option<i32> {
-    use baylee_cards_dsl::{Amount as A, ZoneSel};
+    use baylee_cards_dsl::Amount as A;
     if walk.depth >= MAX_FILTER_DEPTH {
         return None;
     }
@@ -501,45 +520,7 @@ fn eval_amount_at(view: &PlayerView, amt: &baylee_cards_dsl::Amount, walk: Walk)
             };
             Some(view.seat(player)?.life.max(0))
         }
-        A::CountOf { filter, zone } => {
-            let n = match zone {
-                ZoneSel::Battlefield => {
-                    count_at(view, view.battlefield.iter(), filter, None, walk.deeper())?
-                }
-                ZoneSel::GraveyardYou | ZoneSel::GraveyardOf(PlayerRel::You) => {
-                    let mine = usize::from(you(view).get());
-                    count_at(
-                        view,
-                        view.graveyards.get(mine)?.iter(),
-                        filter,
-                        None,
-                        walk.deeper(),
-                    )?
-                }
-                ZoneSel::GraveyardOpponents
-                | ZoneSel::GraveyardOf(PlayerRel::Opponent | PlayerRel::EachOpponent)
-                    if view.seats.len() == 2 =>
-                {
-                    let mine = usize::from(you(view).get());
-                    let piles = view
-                        .graveyards
-                        .iter()
-                        .enumerate()
-                        .filter(|(seat, _)| *seat != mine)
-                        .flat_map(|(_, pile)| pile);
-                    count_at(view, piles, filter, None, walk.deeper())?
-                }
-                ZoneSel::GraveyardAll | ZoneSel::GraveyardOf(PlayerRel::EachPlayer) => count_at(
-                    view,
-                    view.graveyards.iter().flatten(),
-                    filter,
-                    None,
-                    walk.deeper(),
-                )?,
-                _ => return None,
-            };
-            i32::try_from(n).ok()
-        }
+        A::CountOf { filter, zone } => i32::try_from(count_of(view, filter, *zone, walk)?).ok(),
         A::Sum { left, right } => eval_amount_at(view, left, walk.deeper())?
             .checked_add(eval_amount_at(view, right, walk.deeper())?),
         A::Difference { left, right } => Some(
@@ -592,6 +573,58 @@ fn greatest_among(
     }
 }
 
+/// How many objects of a zone match, where the zone is in the view.
+fn count_of(
+    view: &PlayerView,
+    filter: &Filter,
+    zone: baylee_cards_dsl::ZoneSel,
+    walk: Walk,
+) -> Option<usize> {
+    use baylee_cards_dsl::ZoneSel;
+    match zone {
+        // What is phased out is treated as though it did not exist
+        // (CR 702.26b).
+        ZoneSel::Battlefield => {
+            let there = view
+                .battlefield
+                .iter()
+                .filter(|o| !o.status.contains(baylee_view::ObjectStatus::PHASED_OUT));
+            count_at(view, there, filter, None, walk.deeper())
+        }
+        ZoneSel::GraveyardYou | ZoneSel::GraveyardOf(PlayerRel::You) => {
+            let mine = usize::from(you(view).get());
+            count_at(
+                view,
+                view.graveyards.get(mine)?.iter(),
+                filter,
+                None,
+                walk.deeper(),
+            )
+        }
+        ZoneSel::GraveyardOpponents
+        | ZoneSel::GraveyardOf(PlayerRel::Opponent | PlayerRel::EachOpponent)
+            if view.seats.len() == 2 =>
+        {
+            let mine = usize::from(you(view).get());
+            let piles = view
+                .graveyards
+                .iter()
+                .enumerate()
+                .filter(|(seat, _)| *seat != mine)
+                .flat_map(|(_, pile)| pile);
+            count_at(view, piles, filter, None, walk.deeper())
+        }
+        ZoneSel::GraveyardAll | ZoneSel::GraveyardOf(PlayerRel::EachPlayer) => count_at(
+            view,
+            view.graveyards.iter().flatten(),
+            filter,
+            None,
+            walk.deeper(),
+        ),
+        _ => None,
+    }
+}
+
 fn filter_reaches_other_zones(filter: &Filter) -> bool {
     match filter {
         Filter::InZone(zone) => !matches!(zone, baylee_cards_dsl::ZoneRef::Battlefield),
@@ -606,6 +639,18 @@ fn filter_reaches_other_zones(filter: &Filter) -> bool {
         Filter::Not(inner) | Filter::AttachedTo(inner) | Filter::HasAttached(inner) => {
             filter_reaches_other_zones(inner)
         }
+        _ => false,
+    }
+}
+
+/// Whether the filter asks for something the player who decides controls and
+/// this is somebody else's, which is known of a face-down permanent too.
+fn refused_by_controller(view: &PlayerView, object: &PublicObject, filter: &Filter) -> bool {
+    match filter {
+        Filter::And(parts) => parts
+            .iter()
+            .any(|part| refused_by_controller(view, object, part)),
+        Filter::ControlledByYou => object.controller != you(view),
         _ => false,
     }
 }
@@ -687,9 +732,11 @@ fn matches_at(
     //
     // Only the first is a hazard; the second costs coverage. Both answer
     // `None`, because the proof being built is a negative and the safe
-    // direction of a refusal here is to offer the spell.
-    if object.card.is_none() && object.token.is_none() {
-        return None;
+    // direction of a refusal here is to offer the spell. Its controller is
+    // public either way.
+    let seen = walk.counts && !object.status.is_face_down();
+    if object.card.is_none() && object.token.is_none() && !seen {
+        return refused_by_controller(view, object, filter).then_some(false);
     }
     Some(match filter {
         // `Another` is `Any` here and not by coincidence: both are asked
@@ -773,6 +820,15 @@ fn matches_at(
             return any_of(
                 view.battlefield
                     .iter()
+                    .filter(|other| !other.name.is_empty() && other.name == object.name)
+                    .map(|other| matches_at(view, other, inner, walk.deeper())),
+            );
+        }
+        Filter::SharesNameWithCardInGraveyard(inner) => {
+            return any_of(
+                view.graveyards
+                    .iter()
+                    .flatten()
                     .filter(|other| !other.name.is_empty() && other.name == object.name)
                     .map(|other| matches_at(view, other, inner, walk.deeper())),
             );
@@ -963,7 +1019,6 @@ fn matches_at(
         // When a permanent arrived is history, and a view carries no
         // journal — the same refusal as the rest of this list.
         | Filter::EnteredThisTurn
-        | Filter::Solved
         | Filter::PutIntoGraveyardThisTurn
         | Filter::SurveilledByYouThisTurn
         | Filter::YouPutCounterOnThisTurn(_)
@@ -1011,6 +1066,7 @@ fn matches_at(
         | Filter::BlockedBySource
         | Filter::SpellTargetingAffected
         | Filter::Kicked
+        | Filter::PreparedSpell
         | Filter::CastUsingTeamwork
         | Filter::CastFromHand
         | Filter::WasCast
@@ -1040,7 +1096,6 @@ fn matches_at(
         | Filter::HasDealtCombatDamage
         | Filter::DealtDamageToPlayerThisTurn(_)
         | Filter::Goaded
-        | Filter::Renowned
         | Filter::Transformed
         | Filter::BlockedThisTurn
         | Filter::AttackedDuringControllersLastTurn
@@ -1060,8 +1115,6 @@ fn matches_at(
         | Filter::SameNameAsLinkedExile
         | Filter::SharesColorWithExiledWithSource
         | Filter::CmcAtMostSnowManaSpent
-        | Filter::Monstrous
-        | Filter::Saddled
         | Filter::RingBearer
         | Filter::SameManaValueAsSource
         | Filter::SharesColorWithSource
@@ -1078,6 +1131,7 @@ fn matches_at(
         // Reference card type, blitz origin, and turn cast counts are
         // engine/resolution context not readable from PlayerView alone.
         | Filter::SharesCardTypeWithReference
+        | Filter::SharesNameWithReference
         | Filter::PowerAtMostReference
         | Filter::CastForBlitz
         | Filter::FirstMatchingSpellThisTurn(_)
@@ -1143,12 +1197,20 @@ fn matches_at(
         }
         Filter::ControlledBy(rel) => player_rel_matches(view, object.controller, *rel)?,
         Filter::OwnedBy(rel) => player_rel_matches(view, object.owner, *rel)?,
+        Filter::AttachedToPlayer(rel) => match object.attached_player() {
+            Some(host) => player_rel_matches(view, host, *rel)?,
+            None => false,
+        },
         Filter::AttackingYouOrYourPlaneswalker => attacking_you_or_planeswalker(view, object.id, false)?,
         Filter::DefendingPlayerIsYou => attacking_you_or_planeswalker(view, object.id, true)?,
         Filter::FaceDown => object.status.contains(baylee_view::ObjectStatus::FACE_DOWN),
         Filter::WarpedInExile => object.warped,
         Filter::Prepared => object.prepared_spell.is_some(),
         Filter::Suspected => object.suspected,
+        Filter::Monstrous => object.marks.has(PermanentMark::Monstrous),
+        Filter::Renowned => object.marks.has(PermanentMark::Renowned),
+        Filter::Saddled => object.marks.has(PermanentMark::Saddled),
+        Filter::Solved => object.marks.has(PermanentMark::Solved),
         Filter::InZone(zone) => match zone {
             baylee_cards_dsl::ZoneRef::Battlefield => {
                 view.battlefield.iter().any(|o| o.id == object.id)

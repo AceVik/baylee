@@ -27,3 +27,5 @@ WebNoCookies = 你的浏览器不保存本页面的 Cookie，因此无法保持�
 WebReload = Baylee 已更新。请刷新此页面以使用新版本。
 
 WebTestVersion = 这是手机和平板测试版。它还没有桌面版那么完整，尤其是触控操作。有些在桌面版上正常的功能，在这里可能还不能正常使用。想要完整体验，请在 Windows、Linux 或 Mac 上使用 Baylee。
+StoreShut = 此浏览器不允许本页面保存任何内容
+StoreFull = 此浏览器为本页面提供的存储空间已满

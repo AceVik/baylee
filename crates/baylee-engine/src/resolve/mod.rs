@@ -32,6 +32,7 @@ pub(crate) mod lane_mixed2;
 mod library_place;
 mod names;
 mod outside;
+mod own_mana_cost;
 mod spell_detour;
 pub(crate) mod wave4_combat;
 pub use names::resume_name;
@@ -71,8 +72,10 @@ mod counters;
 mod creature_type;
 #[cfg(test)]
 mod creature_type_tests;
+mod deeds_instead;
 mod delayed_general;
 mod delayed_returns;
+pub(crate) mod departed;
 mod destruction_receipts;
 mod draw_debts;
 mod equalize;
@@ -88,20 +91,25 @@ mod landwalk;
 mod target_groups;
 mod untap_suppression;
 pub use damage_together::{printed_width, program};
+pub(crate) use extra_turns::apply_rules as apply_turn_rules;
 pub use landwalk::resume_with_subtype;
 pub use lane_effects::resume_with_card_type;
 mod any_player_payment;
 mod attacking_tokens;
 mod blocked_returns;
+mod grant_about;
 mod half_damage;
 pub(in crate::resolve) mod lane_effects;
 mod lane_effects2;
+mod library_finds;
 mod life;
 pub(crate) mod linked_counters;
+mod linked_permanents;
 pub mod loot;
 mod mana;
 pub(crate) mod mana_life_payment;
 mod milling;
+mod move_remembered;
 pub(crate) mod next_spell;
 mod reanimation;
 mod reflexive;
@@ -124,7 +132,9 @@ mod source_color;
 pub(crate) mod subjects;
 mod this_way;
 mod token_choices;
+pub(crate) mod token_offer;
 mod top_card;
+mod unspent;
 mod would_destroy;
 pub use subjects::{Asked, ModalTargetStep, ModeTargets, SubjectContext};
 mod amass;
@@ -165,7 +175,7 @@ mod paradigm;
 mod permissions;
 mod piles;
 mod player_number_choices;
-mod price_together;
+pub(crate) mod price_together;
 mod private_hand;
 #[cfg(test)]
 mod private_hand_tests;
@@ -176,21 +186,26 @@ pub mod proliferate;
 mod repeated_graveyard_choice;
 #[cfg(test)]
 mod repeated_graveyard_tests;
+mod repeated_payment;
 #[cfg(test)]
 mod reveal_search_tests;
 mod set_state;
 pub mod tap_energy;
 pub(crate) mod tap_group;
+mod tapped_mana;
 pub mod time_travel;
 use permissions::grant_play;
 mod each_search;
+mod extra_turns;
 mod graveyard_top;
 pub(crate) mod hidden_exile;
 pub(crate) mod play_cards;
+pub(crate) mod player_loses;
 mod resume;
 mod search;
 pub(crate) use search::forbidden as search_forbidden;
 mod search_group;
+mod search_revealed;
 mod settle;
 mod several_players;
 mod shared_land;
@@ -1296,6 +1311,18 @@ pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &R
             .into_iter()
             .map(|player| this_way::count(state, res, *what, Some(player)))
             .fold(0, u32::saturating_add),
+        Amount::PlayersThisWay(what) => state
+            .players
+            .iter()
+            .filter(|player| this_way::count(state, res, *what, Some(player.id)) > 0)
+            .count()
+            .try_into()
+            .unwrap_or(u32::MAX),
+        Amount::HighestThisWay(what) => players_of(PlayerRel::EachPlayer, state, you, res)
+            .into_iter()
+            .map(|player| this_way::count(state, res, *what, Some(player)))
+            .max()
+            .unwrap_or(0),
         // A target is a new object in a graveyard since the resolution began
         // (its snapshot, CR 400.7): what this resolution put there.
         Amount::TargetsPutIntoGraveyard => {
@@ -2239,6 +2266,7 @@ fn filter_reads_resolution_player_at(filter: &baylee_cards_dsl::Filter, depth: u
     match filter {
         Filter::ControlledBy(_)
         | Filter::OwnedBy(_)
+        | Filter::AttachedToPlayer(_)
         | Filter::ControlledByChooser
         | Filter::CreatedBySource
         | Filter::AttachedHostOfRemembered
@@ -2269,6 +2297,7 @@ fn filter_reads_resolution_player_at(filter: &baylee_cards_dsl::Filter, depth: u
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
         | Filter::SharesNameWithPermanent(f)
+        | Filter::SharesNameWithCardInGraveyard(f)
         | Filter::TargetsYouControl(f) => filter_reads_resolution_player_at(f, depth),
         _ => false,
     }
@@ -2443,6 +2472,9 @@ pub(super) fn matches_in_resolution_with_chars(
         }
         Filter::ControlledBy(rel) => players_of(*rel, state, you, res).contains(&obj.controller),
         Filter::OwnedBy(rel) => players_of(*rel, state, you, res).contains(&obj.owner),
+        Filter::AttachedToPlayer(rel) => obj
+            .attached_player()
+            .is_some_and(|host| players_of(*rel, state, you, res).contains(&host)),
         Filter::ControlledByChooser => chooser == Some(obj.controller),
         Filter::CreatedBySource => subjects::source(state, res).is_some_and(|src_ref| {
             obj.riders
@@ -2720,7 +2752,8 @@ pub(super) fn players_of(
         // and what it is now — a card in a graveyard, or no object at all —
         // is controlled by nobody. An event about a permanent that is still
         // there (an enter trigger) has no look-back entry and answers with
-        // the controller it has now. A player who has since left the game
+        // the controller it has now, or with the opponent under whom it
+        // entered where the trigger is about an opponent's. A player who has since left the game
         // is nobody's "that player" (CR 800.4a).
         PlayerRel::ControllerOfEvent => event_controller_of_resolution(state, res)
             .into_iter()
@@ -2791,6 +2824,11 @@ fn event_controller_of_resolution(state: &GameState, res: &Resolution) -> Option
                 .event_identity()
                 .and_then(|(r, _)| res.subject.remembered_by_ref(r))
                 .map(|rem| rem.lki.controller)
+        })
+        .or_else(|| {
+            res.subject.event_source_version.is_none().then(|| {
+                crate::trigger::keeps_entered_under(state, res.on_stack, res.event_object)
+            })?
         })
         .or_else(|| {
             res.event_object.and_then(|id| {
@@ -3001,6 +3039,9 @@ fn run_inner(state: &mut GameState, res: &mut Resolution) -> Flow {
             return Flow::Wait(pending);
         }
         if res.pc >= res.effects.len() {
+            if let Some(pending) = tapped_mana::settle(state, res) {
+                return Flow::Wait(pending);
+            }
             break;
         }
         if state.numeric_failure.is_some() {
@@ -3251,7 +3292,8 @@ pub(crate) fn commit_damage_rider(
     let since = state.journal.last_seq();
     state.entries.begin_event(since, Some(res.controller));
     for &op in rider.instruction() {
-        let choice = exec(state, res, op);
+        // A part of the instruction that deals the damage, not one of its own.
+        let choice = exec_once(state, res, op);
         if choice.is_some() {
             if let Some(AwaitingOp::Damage(mut dmg)) = res.awaiting.take() {
                 dmg.finish_immediately(state);
@@ -3265,14 +3307,26 @@ pub(crate) fn commit_damage_rider(
 }
 
 /// Executes one operation; returns `Some(pending)` when it suspends.
-#[allow(clippy::too_many_lines)] // flat dispatch table between choice and immediate ops
 fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<Pending> {
+    // A mana ability asks nothing it does not print.
+    if res.mana_ability || !token_offer::may_come(state) {
+        return exec_once(state, res, op);
+    }
+    let before = (state.clone(), res.clone());
+    let outer = token_offer::begin(state);
+    let pending = exec_once(state, res, op);
+    token_offer::end(state, res, before, outer).or(pending)
+}
+
+#[allow(clippy::too_many_lines)] // flat dispatch table between choice and immediate ops
+fn exec_once(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<Pending> {
     let before = subjects::before(state, res);
     let next_effect = state.effects.hashed_parts().2;
     let op = res.text.effect_immediate(op);
     let pending = match op {
         Effect::SearchLibrary { .. }
         | Effect::SearchLibraryBeforeShuffle { .. }
+        | Effect::SearchAndReveal { .. }
         | Effect::SearchLibraryEach { .. }
         | Effect::SearchSharedLandType
         | Effect::SearchWithManaDifference { .. }
@@ -3299,6 +3353,7 @@ fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<Pendi
         | Effect::PlayerMayPayManaOr { .. }
         | Effect::PayManaOrLose { .. }
         | Effect::PlayerMayPayManaThen { .. }
+        | Effect::PayAnyNumberOfTimes { .. }
         | Effect::MayPayEnergyOr { .. }
         | Effect::PlayerMayPayLifeOr { .. }
         | Effect::PlayerMayPayLifeThen { .. }
@@ -3354,7 +3409,9 @@ fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<Pendi
         | Effect::MayDo { .. }
         | Effect::MayDoFor { .. }
         | Effect::MayDoOnceEachTurn { .. }
+        | Effect::MayDoElse { .. }
         | Effect::OwnerPutsOnTopOrBottom { .. }
+        | Effect::OwnerPutsSecondFromTopOrBottom { .. }
         | Effect::SoulbondPair { .. }
         | Effect::Clash { .. }
         | Effect::ChooseBasicLandType
@@ -3483,6 +3540,19 @@ fn may_clause_possible(state: &GameState, res: &Resolution, effects: &[Effect]) 
         [Effect::RemoveCountersFromChosenExile { owner, kind, n }, ..] => {
             !exile_counters::candidates(state, res, *owner, *kind, *n).is_empty()
         }
+        // COMPAT(rules_revision 6): below it both were offered with nothing
+        // there, and a yes bought what follows.
+        [Effect::SacrificeEvent, ..] if state.rules_revision >= 6 => {
+            crate::aura_bindings::can_sacrifice_event(state, res)
+        }
+        [
+            Effect::RemoveCounters {
+                subject,
+                kind,
+                count: baylee_cards_dsl::RemoveCounterCount::Exact(_),
+            },
+            ..,
+        ] if state.rules_revision >= 6 => counter_removal::possible(state, res, subject, *kind),
         [
             Effect::GraveyardToBattlefield {
                 target: TargetSpec::EventObject,

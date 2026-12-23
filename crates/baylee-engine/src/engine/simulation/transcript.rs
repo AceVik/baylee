@@ -218,6 +218,7 @@ fn for_each_object(event: &mut GameEvent, f: &mut impl FnMut(&mut ObjectId)) {
         | GameEvent::Shuffled { .. }
         | GameEvent::PlayerCountersChanged { .. }
         | GameEvent::LifeChanged { .. }
+        | GameEvent::LifeLostTo { .. }
         | GameEvent::SpeedTriggered { .. }
         | GameEvent::TurnStarted { .. }
         | GameEvent::StepChanged { .. }

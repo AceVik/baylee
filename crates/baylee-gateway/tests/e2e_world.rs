@@ -241,6 +241,17 @@ async fn text_and_concatenated_commands_close_only_the_sending_socket() {
 }
 
 #[tokio::test]
+async fn a_players_link_is_read_at_the_pace_of_every_player_socket() {
+    let w = World::new();
+    let guest = w.guest();
+    let mut realm = w.upgrade("realm", VERSION, &w.realm).await.unwrap();
+    send(&mut realm, &RealmOut::Ready(true)).await;
+    encounter::wait_for_status(&w, &guest, true).await;
+    let player = w.upgrade("ws", VERSION, &guest).await.unwrap();
+    crate::e2e_frames::keeps_the_pace("Adventure", player).await;
+}
+
+#[tokio::test]
 async fn guest_and_worker_share_one_relay_with_private_replies_and_revocation() {
     let w = World::new();
     let guest = w.guest();

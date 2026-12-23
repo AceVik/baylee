@@ -330,6 +330,9 @@ impl Tx<'_> {
         if attacking && (!tapped || haste) {
             return self.deny("an attacking token with unsupported entry modifiers".to_string());
         }
+        if owner != "PlayerRel::You" && tapped && !attacking && !haste {
+            return self.lane_effects2_tapped_tokens(p, owner);
+        }
         if owner != "PlayerRel::You" && (tapped || attacking || haste) {
             return self
                 .deny("a modified token created under another player's control".to_string());
@@ -442,7 +445,7 @@ impl Tx<'_> {
         (!out.is_empty()).then_some(out)
     }
 
-    fn resolve_token_amount(&mut self, raw_amount: Option<&str>) -> Option<String> {
+    pub(super) fn resolve_token_amount(&mut self, raw_amount: Option<&str>) -> Option<String> {
         let Some(raw) = raw_amount else {
             return Some("Amount::Fixed(1)".to_string());
         };
@@ -1087,7 +1090,7 @@ impl Tx<'_> {
         };
         // Every duration but the default is a lifetime the DSL spells
         // differently; none of them is "until end of turn" with a longer
-        // name. Alchemy `Duration$ Perpetual` is strictly refused.
+        // name.
         let duration = match p.take("Duration").as_deref() {
             None => "Duration::UntilEndOfTurn",
             Some("UntilEndOfCombat") => "Duration::UntilEndOfCombat",
@@ -1101,6 +1104,7 @@ impl Tx<'_> {
             {
                 "Duration::Indefinitely"
             }
+            Some("Perpetual") if prevent_mods.is_empty() => "Duration::Perpetual",
             Some("AsLongAsInPlay") if !self.on_a_spell => "Duration::WhileSourceOnBattlefield",
             Some("UntilUntaps") if !self.on_a_spell && prevent_mods.is_empty() => {
                 "Duration::WhileSourceTapped { control: false, power_limited: false }"
@@ -6518,6 +6522,9 @@ impl Tx<'_> {
                 return self.deny(format!("exile play `MayPlayPlayer$ {other}`"));
             }
         };
+        if self.zones2_looks_at_exile() && sp.peek("MayLookAt") == Some("True") {
+            sp.take("MayLookAt");
+        }
         if let Some(key) = sp.first_key() {
             return self.deny(format!("unclaimed parameter `StaticAbility.{key}`"));
         }
@@ -7590,7 +7597,7 @@ impl Tx<'_> {
                 p.peek("AlternativeDecider"),
                 Some("TargetedOwner" | "ThisTargetedOwner")
             )
-            && matches!(p.peek("LibraryPosition"), None | Some("0"))
+            && matches!(p.peek("LibraryPosition"), None | Some("0" | "1"))
             && !p.has("Shuffle")
         {
             let zone_ok = match origin.as_str() {
@@ -7612,11 +7619,13 @@ impl Tx<'_> {
                 p.take("DestinationAlternative");
                 p.take("LibraryPositionAlternative");
                 p.take("AlternativeDecider");
-                p.take("LibraryPosition");
+                let effect = if p.take("LibraryPosition").as_deref() == Some("1") {
+                    "OwnerPutsSecondFromTopOrBottom"
+                } else {
+                    "OwnerPutsOnTopOrBottom"
+                };
                 p.take("IsCurse");
-                return Some(vec![format!(
-                    "Effect::OwnerPutsOnTopOrBottom {{ target: {target} }}"
-                )]);
+                return Some(vec![format!("Effect::{effect} {{ target: {target} }}")]);
             }
         }
         Some(match (origin.as_str(), destination.as_str(), itself) {
@@ -11207,6 +11216,13 @@ impl Tx<'_> {
         if let Some(expr) = self.lane_filters_amount(&resolved) {
             return Some(expr);
         }
+        // "For each dilemma you've faced this turn". "If you've faced one" is a
+        // condition of its own.
+        if resolved == "Count$YouFaceDilemmaThisTurn" {
+            return Some(
+                "Amount::TimesDoneThisTurn(PlayerRel::You, &[TurnDeed::FaceDilemma])".to_string(),
+            );
+        }
         if let Some(expr) = Self::lane_whole_full_graveyards(&resolved) {
             return Some(expr);
         }
@@ -12844,9 +12860,15 @@ impl Tx<'_> {
             {
                 "Effect::BecomeTargetPrepared"
             }
+            ("Prepared", false, Some(all)) if all.starts_with("Valid ") && !optional => {
+                let which = self.filter_expr(all.strip_prefix("Valid ")?)?;
+                let which = self.body.filter_static("PREPARED", &which);
+                return Some(vec![format!("Effect::PrepareAll(&{which})")]);
+            }
             ("Prepared", false, None | Some("Self")) => "Effect::BecomePrepared",
             ("Saddled", false, None | Some("Self")) => "Effect::BecomeSaddled",
             ("Solved", false, None | Some("Self")) => "Effect::SolveSource",
+            ("Harnessed", false, None | Some("Self")) => "Effect::HarnessSource",
             _ => return None,
         };
         Some(vec![if optional {
@@ -21045,6 +21067,20 @@ impl Tx<'_> {
             alike
         } else if matches!(head, "Remembered$Amount" | "Count$RememberedSize") {
             self.this_way_amount_for_filter(kind, None)?
+        } else if head == "PlayerCountRememberedController$Amount" {
+            if !matches!(
+                kind,
+                RememberedThisWay::Destroyed
+                    | RememberedThisWay::ExiledFromBattlefield
+                    | RememberedThisWay::ReturnedToHand
+            ) {
+                return None;
+            }
+            self.this_way_amount_for_filter(kind, None)?.replacen(
+                "Amount::ThisWay(",
+                "Amount::PlayersThisWay(",
+                1,
+            )
         } else if kind == RememberedThisWay::RevealedTopToHand
             && matches!(
                 head,
@@ -21134,6 +21170,18 @@ impl Tx<'_> {
         let targets_a_player =
             targets_here && target.as_deref() == Some("TargetSpec::Player(PlayerRel::Chosen)");
         let eff = match api {
+            "ChangeZone" => {
+                let search = sp
+                    .take("ChangeNum")
+                    .and_then(|raw| self.remembered_this_way_amount(&raw, kind))
+                    .filter(|(_, negative)| !negative)
+                    .and_then(|(count, _)| self.lane_faults_counted_search(sp, &count));
+                let Some(search) = search else {
+                    restore(chain);
+                    return None;
+                };
+                search
+            }
             "GainLife" => {
                 let Some(raw) = sp.take("LifeAmount") else {
                     restore(chain);
@@ -23951,6 +23999,22 @@ impl Tx<'_> {
         };
         sp.drop_prose();
         sp.take("IfDesc");
+        if sub_api == "ImmediateTrigger" && !require_creature_target {
+            // "When it deals excess damage this way, …"
+            let next = sp.take("SubAbility");
+            if next
+                .as_deref()
+                .is_some_and(|next| !self.is_wave8_cleanup_svar(next, false))
+            {
+                return self.deny("an excess-damage `ImmediateTrigger` and more".to_string());
+            }
+            let outer = self.excess_damage_var.replace(excess_var.to_string());
+            let target = chain.target.clone();
+            let trigger = self.immediate_trigger(&mut sp, target.as_deref(), chain, false);
+            self.excess_damage_var = outer;
+            chain.effects.push(trigger?);
+            return Some(());
+        }
         if sp.has("ValidTgts") {
             return self.deny(format!("targeted excess-damage follow-up `{sub_api}`"));
         }
@@ -24197,6 +24261,13 @@ impl Tx<'_> {
                 vec![format!(
                     "Effect::Empower {{ token: &generated_tokens::JACE_PLANESWALKER_BLUE, amount: {amt} }}"
                 )]
+            }
+            "Dig"
+                if sp.peek("ChangeNum") != Some("All")
+                    && cond.is_none()
+                    && !require_creature_target =>
+            {
+                return self.zones2_excess_then(excess_var, sub_name, chain);
             }
             "Dig" => {
                 let raw_dig = sp.take("DigNum")?;
@@ -24588,6 +24659,13 @@ pub(super) struct ExilePermissionSpec {
 impl ExilePermissionSpec {
     pub(super) fn has_extra_filter(&self) -> bool {
         self.extra_filter.is_some()
+    }
+
+    /// The card says "any color" where its script says any type.
+    pub(super) fn any_type_is_any_color(&mut self) {
+        if self.mana == "ExileMana::AnyType" {
+            self.mana = "ExileMana::AnyColor";
+        }
     }
 
     pub(super) fn to_expr(&self) -> String {

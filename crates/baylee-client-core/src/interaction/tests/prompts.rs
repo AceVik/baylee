@@ -1272,6 +1272,24 @@ fn a_look_or_a_search_through_another_players_library_names_that_player() {
             line(Lang::De)
         );
     }
+    // Intuition's opponent puts a card into the hand of whoever searched.
+    let hand = interaction(Pending::ChooseCards {
+        player: me(),
+        options: vec![obj(2)],
+        min: 1,
+        max: 1,
+        prompt: ChoicePrompt::PutIntoHand,
+        total: None,
+    });
+    let line = |lang| {
+        hand.prompt_in(&theirs)
+            .headline(lang, Turn::Mine, Some(&roster), false)
+    };
+    assert_eq!(line(Lang::En), "Choose 1 card to put into Mira's hand");
+    assert_eq!(
+        line(Lang::De),
+        "Wähle 1 Karte, die auf die Hand von Mira kommt"
+    );
     let (roster, mine) = looking_at_cards_of(0);
     let line =
         search(vec![obj(2)])
@@ -1613,8 +1631,13 @@ fn a_total_power_is_counted_while_choosing() {
         let text = say(lang);
         assert!(text.contains('4') && text.contains('6'), "{lang:?}: {text}");
     }
-    let values = ask(baylee_engine::choice::Measure::ManaValue);
+    let mut values = ask(baylee_engine::choice::Measure::ManaValue);
     assert_eq!(values.power_tally(), None);
+    values.toggle(obj(1));
+    let sum = values.sum_tally().expect("a sum of mana values");
+    assert_eq!(sum.said(Lang::En), "Total mana value chosen: 5 of 6");
+    assert_eq!(sum.missing(Lang::En).as_deref(), Some("1 more needed"));
+    assert_eq!(sum.missing(Lang::De).as_deref(), Some("Noch 1 nötig"));
 }
 
 #[test]

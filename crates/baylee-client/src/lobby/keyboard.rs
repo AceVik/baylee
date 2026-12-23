@@ -300,11 +300,9 @@ pub(super) fn keyboard(
             state.set_settings_query(String::new());
             return;
         }
-        // The search, a lobby field like the username (owner, 09.10.2026).
-        if state.lobby.typing_here()
-            && state.lobby.focus() == Field::SettingsSearch
-            && !codes.just_pressed(KeyCode::Escape)
-        {
+        // The search and the account page's name, lobby fields like the
+        // username (owner, 09.10.2026).
+        if state.lobby.typing_here() && !codes.just_pressed(KeyCode::Escape) {
             if !keys.is_empty() && !SoftKeyboard::owns_typing() {
                 text_field_keys(
                     &mut keys,
@@ -529,6 +527,9 @@ fn shell_layer_keys(codes: &ButtonInput<KeyCode>, state: &mut ResMut<LobbyState>
         }
         return true;
     }
+    if state.draft.visible(state) && super::drafting::escape(codes, state) {
+        return true;
+    }
     if state.lists_sheet {
         if escape {
             state.lists_sheet = false;
@@ -540,6 +541,13 @@ fn shell_layer_keys(codes: &ButtonInput<KeyCode>, state: &mut ResMut<LobbyState>
             super::room::panes::close(state);
         }
         return true;
+    }
+    if state.room_deck_seat.is_some() && !state.room_away {
+        if escape {
+            super::room::aidecks::close(state);
+            return true;
+        }
+        return state.lobby.focus() != Field::DeckSearch;
     }
     if state.chair_sheet.is_some() {
         if escape {
@@ -585,7 +593,6 @@ fn shell_layer_keys(codes: &ButtonInput<KeyCode>, state: &mut ResMut<LobbyState>
             || state.room_detail.is_some()
             || state.room_target.is_some()
             || state.room_setup_seat.is_some()
-            || state.room_deck_seat.is_some()
         {
             super::room::panes::close(state);
             return true;
@@ -619,6 +626,7 @@ pub(super) fn field_drawn(state: &LobbyState) -> bool {
             !room && !sheet && state.hub == Hub::Decks && state.decks.filing.editing.is_some()
         }
         Field::Search | Field::ReplaySearch => !room && !sheet,
+        Field::DraftSearch => !room && !sheet && state.draft.searches(state),
         Field::Gateway | Field::GatewaySearch => state.showing_gateway_hub(),
         _ => true,
     }
@@ -761,7 +769,8 @@ enum Form {
     Door,
     /// The table screen: Play, Decks, the room.
     Table,
-    /// The settings screen's search, which filters as it is typed.
+    /// The settings screen: its search, which filters as it is typed, and the
+    /// account page's name.
     Settings,
 }
 
@@ -838,6 +847,7 @@ fn text_field_keys(
             state.lobby.focus(),
             Field::Username
                 | Field::DisplayName
+                | Field::OwnName
                 | Field::Password
                 | Field::PasswordAgain
                 | Field::GuestName
@@ -891,6 +901,9 @@ fn text_field_keys(
             // In the gateway form Enter chooses the row the arrows are on,
             // and otherwise is the Save button beside the address: that face
             // has no sign-in form to submit.
+            Key::Enter if form == Form::Settings && state.lobby.focus() == Field::OwnName => {
+                crate::account::AccountPress::TakeName.handle(state);
+            }
             // The settings search filters as it is typed: Enter asks nothing.
             Key::Enter | Key::ArrowUp | Key::ArrowDown | Key::Escape if form == Form::Settings => {}
             Key::Escape
@@ -940,7 +953,10 @@ fn text_field_keys(
                 if table
                     && matches!(
                         state.lobby.focus(),
-                        Field::Search | Field::DeckSearch | Field::ReplaySearch
+                        Field::Search
+                            | Field::DeckSearch
+                            | Field::ReplaySearch
+                            | Field::DraftSearch
                     ) =>
             {
                 let focus = state.lobby.focus();
@@ -990,7 +1006,10 @@ fn text_field_keys(
             // more to ask.
             Key::Enter
                 if table
-                    && matches!(state.lobby.focus(), Field::DeckSearch | Field::ReplaySearch) => {}
+                    && matches!(
+                        state.lobby.focus(),
+                        Field::DeckSearch | Field::ReplaySearch | Field::DraftSearch
+                    ) => {}
             Key::Enter => {
                 let request = if table {
                     state.lobby.search_again()

@@ -8,6 +8,7 @@ mod as_printed;
 mod attachments;
 mod blocks_and_conditions;
 mod captured_loop;
+mod cast_and_attack;
 mod choices_players;
 mod costs_and_refusals;
 mod costs_hexproof_counters;
@@ -45,6 +46,7 @@ mod lane_filter;
 mod lane_filters;
 mod lane_mixed2;
 mod lane_newsets;
+mod lane_reflexive;
 mod lane_related;
 mod lane_shield;
 mod lane_static;
@@ -55,6 +57,9 @@ mod lane_triggers2;
 mod lane_values;
 mod lane_whole;
 mod lane_zones;
+mod lane_zones2;
+mod lane_zones2_finds;
+mod lane_zones2_kept;
 mod lane_zones_b;
 mod linked_steps;
 mod mana_from_spent;
@@ -155,6 +160,7 @@ fn cats() -> SubtypeCatalogs {
     c
 }
 
+#[track_caller]
 fn read(text: &str) -> CardBody {
     let parsed = parse(text);
     transcode(&parsed, &cats(), None).unwrap_or_else(|| {

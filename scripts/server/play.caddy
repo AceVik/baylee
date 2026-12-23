@@ -35,14 +35,15 @@ redir /play /play/ 308
 handle_path /play/* {
 	root * /opt/baylee/web/play
 
-	# Every file trunk names by its content (`baylee-client-<hash>.js`,
-	# `…_bg.wasm`, `…-<hash>.css`) never changes under that name; the rest
+	# Every file named by its content (trunk's `baylee-client-<hash>.js`,
+	# `…_bg.wasm`, `…-<hash>.css`, and the scenes' films, which
+	# `cargo dev web-staging` names) never changes under that name; the rest
 	# (the page, `assets/`) is asked again each time and answered 304 when
 	# nothing changed. Trunk formats a u64 without leading zeroes. Restrict
 	# short hashes to our actual output names in the root of handle_path.
-	@hashed path_regexp ^/(baylee-client-[0-9a-f]{1,16}(\.js|_bg\.wasm)|page-[0-9a-f]{1,16}\.css)$
+	@hashed path_regexp ^/(baylee-client-[0-9a-f]{1,16}(\.js|_bg\.wasm)|page-[0-9a-f]{1,16}\.css|assets/loops/[0-9a-f]{64}\.(avif|mp4))$
 	header @hashed Cache-Control "public, max-age=31536000, immutable"
-	@unhashed not path_regexp ^/(baylee-client-[0-9a-f]{1,16}(\.js|_bg\.wasm)|page-[0-9a-f]{1,16}\.css)$
+	@unhashed not path_regexp ^/(baylee-client-[0-9a-f]{1,16}(\.js|_bg\.wasm)|page-[0-9a-f]{1,16}\.css|assets/loops/[0-9a-f]{64}\.(avif|mp4))$
 	header @unhashed Cache-Control "no-cache"
 
 	# WebAssembly.instantiateStreaming refuses any other type.

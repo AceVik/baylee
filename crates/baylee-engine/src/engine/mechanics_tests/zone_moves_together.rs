@@ -835,6 +835,45 @@ fn both_returned_targets_are_altered() {
     assert_eq!(engine.state.entries.staged(), 0);
 }
 
+/// An Aura that can't enter beside the creature it returned with stays in the
+/// graveyard. What the return said of it is over: when it returns later, it
+/// comes untapped, without the counter and without flying.
+#[test]
+fn an_aura_that_stayed_behind_returns_without_what_it_was_to_have() {
+    let mut engine = with_graveyard(RULES_REVISION, &[], &[BEAR, VEST]);
+    let [bear, vest] = [BEAR, VEST].map(|card| the(&engine, ZoneLocation::Graveyard(me()), card));
+    drive_at(&mut engine, me(), ALTER_TWO, vec![bear, vest]);
+    settle(&mut engine, me());
+    assert_eq!(
+        [bear, vest].map(|id| zone(&engine, id)),
+        [Zone::Battlefield, Zone::Graveyard]
+    );
+    drive_at(&mut engine, me(), REVIVE_TWO, vec![vest]);
+    engine
+        .apply(
+            me(),
+            PlayerAction::ChooseObjects {
+                objects: vec![bear],
+            },
+        )
+        .expect("its host");
+    settle(&mut engine, me());
+    let state_of = |id| {
+        let object = engine.state().object(id).expect("a card");
+        assert_eq!(object.zone, Zone::Battlefield);
+        let keywords = object.characteristics().keywords;
+        (
+            object.status.contains(Status::TAPPED),
+            object.counters.get(CounterKind::P1P1),
+            keywords.contains(KeywordSet::FLYING),
+        )
+    };
+    assert_eq!(
+        [bear, vest].map(state_of),
+        [(true, 1, true), (false, 0, false)]
+    );
+}
+
 /// An Aura waits for its host beside a creature when its player leaves. The
 /// next Aura, of another player, is asked about on its own and enters: the
 /// place the first one had in its event is forgotten.

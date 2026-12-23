@@ -20,6 +20,7 @@ mod full_casts;
 mod hand_or_target;
 mod library_exile;
 mod mana_effects;
+mod split_finds;
 mod x_exact;
 mod x_targets;
 
@@ -979,6 +980,17 @@ impl HeuristicAgent {
         {
             return Some(answer);
         }
+        if prompt == ChoicePrompt::Generic
+            && max > 0
+            && let Some(answer) = library_exile::take_to_play(view, options, min, max, context)
+        {
+            return Some(answer);
+        }
+        if max > 0
+            && let Some(answer) = split_finds::choose(view, options, min, max, context)
+        {
+            return Some(answer);
+        }
         // Ahead of the skill gate as well: neither draw question is a judgement.
         // A private inspection with a nonzero count is a forced discard, not an
         // acknowledgement; take the best cards for that opponent. Pure inspection
@@ -1122,6 +1134,12 @@ impl HeuristicAgent {
                 ranked.sort_by_key(|id| (value(id), *id));
                 usize::from(min.max(1).min(max))
             }
+            ChoicePrompt::PlayFromExile
+                if crate::worth::price_copies::cast_free(context.effects) =>
+            {
+                crate::worth::price_copies::dearest_first(view, &mut ranked);
+                usize::from(max)
+            }
             ChoicePrompt::SearchLibrary
             | ChoicePrompt::SearchLibraryOrGraveyard
             | ChoicePrompt::SearchLibraryTappedAndHand
@@ -1163,6 +1181,9 @@ impl HeuristicAgent {
             | ChoicePrompt::CostExile
             | ChoicePrompt::CostRemoveCounter => {
                 Self::sort_cost_price(view, prompt, &mut ranked, &value);
+                if crate::worth::price_copies::cast_free(context.effects) {
+                    crate::worth::price_copies::dearest_first(view, &mut ranked);
+                }
                 usize::from(min.max(1).min(max))
             }
             // A rummage: one card, the least valuable, goes for a fresh one.
@@ -1545,8 +1566,17 @@ impl HeuristicAgent {
     /// already has, a spell by how far its mana value is out of reach. Zero
     /// for a card whose identity this seat cannot see.
     pub(crate) fn card_value(view: &PlayerView) -> impl Fn(&ObjectId) -> i64 + '_ {
+        Self::card_value_to(view, view.seat)
+    }
+
+    /// As [`Self::card_value`], to `player`, whose lands decide what a card
+    /// is worth in their hand.
+    fn card_value_to(
+        view: &PlayerView,
+        player: baylee_core::ids::PlayerId,
+    ) -> impl Fn(&ObjectId) -> i64 + '_ {
         let lands = view
-            .battlefield_of(view.seat)
+            .battlefield_of(player)
             .filter(|o| o.types.contains(TypeSet::LAND))
             .count();
         move |id: &ObjectId| -> i64 {
@@ -1649,6 +1679,7 @@ impl HeuristicAgent {
             matches!(
                 e,
                 Effect::DestroyAll { .. }
+                    | Effect::PutAllInLibrary { .. }
                     | Effect::ReturnAllToHand {
                         opponents_only: false,
                         ..
@@ -2370,7 +2401,9 @@ impl HeuristicAgent {
             }
             let (filter, opponents_only, check_indest, dmg) = match effect {
                 Effect::DestroyAll { filter, .. } => (*filter, false, true, None),
-                Effect::ExileAll { filter, .. } => (*filter, false, false, None),
+                Effect::ExileAll { filter, .. } | Effect::PutAllInLibrary { filter, .. } => {
+                    (*filter, false, false, None)
+                }
                 Effect::ReturnAllToHand {
                     filter,
                     opponents_only,
@@ -3116,6 +3149,7 @@ fn board_sweeper(effect: &Effect) -> bool {
         effect,
         Effect::DestroyAll { .. }
             | Effect::ExileAll { .. }
+            | Effect::PutAllInLibrary { .. }
             | Effect::ReturnAllToHand { .. }
             | Effect::DealDamageEach { .. }
             | Effect::KeepOneOfEachAndSacrificeRest { .. }
@@ -3477,6 +3511,7 @@ fn card_as_object(
         plotted: false,
         warped: false,
         suspected: false,
+        marks: baylee_view::PermanentMarks::NONE,
         class_level: None,
         token: None,
         colors,
@@ -4465,6 +4500,10 @@ fn mandatory_part_readable(
                     view.exile.iter().flatten().any(|o| fits(o, ZoneRef::Exile))
                 }
                 CostFrom::YourHand => hand(view).iter().any(|c| c.id != id),
+                CostFrom::YourSpells => view
+                    .stack
+                    .iter()
+                    .any(|o| o.controller == me && fits(o, ZoneRef::Stack)),
             }
         }
         baylee_cards_dsl::CostPart::ExileFromGraveyard(filter) => {
@@ -5842,6 +5881,7 @@ pub(crate) fn pays_tax_as(
             effect,
             Effect::PlayerMayPayThen { .. }
                 | Effect::PlayerMayPayManaThen { .. }
+                | Effect::PayAnyNumberOfTimes { .. }
                 | Effect::PlayerMayPayThenElse { .. }
                 | Effect::PlayerMayPayManaEachThenElse { .. }
                 | Effect::PlayerMayPayManaAndLifeEachThenElse { .. }
@@ -5867,6 +5907,7 @@ pub(crate) fn pays_tax_as(
                     effect,
                     Effect::PlayerMayPayThen { .. }
                         | Effect::PlayerMayPayManaThen { .. }
+                        | Effect::PayAnyNumberOfTimes { .. }
                         | Effect::PlayerMayPayThenElse { .. }
                         | Effect::PlayerMayPayManaEachThenElse { .. }
                 )
@@ -5948,9 +5989,9 @@ pub(crate) fn pays_tax_as(
 /// are offered it. Other effects have no unpaid branch to inspect.
 fn payment_unpaid_effects(effect: &Effect) -> &[Effect] {
     match effect {
-        Effect::PlayerMayPayOr { effect, .. } | Effect::PlayerMayPayManaOr { effect, .. } => {
-            std::slice::from_ref(effect)
-        }
+        Effect::PlayerMayPayOr { effect, .. }
+        | Effect::PlayerMayPayManaOr { effect, .. }
+        | Effect::PlayerMayPayItsManaCostOr { effect, .. } => std::slice::from_ref(effect),
         Effect::AnyPlayerMayPayManaOr { effects, .. }
         | Effect::AnyPlayerMayPayLifeOr { effects, .. } => effects,
         _ => &[],

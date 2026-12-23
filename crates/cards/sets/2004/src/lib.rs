@@ -161,6 +161,8 @@ pub mod cage_of_hands;
 pub mod call_to_glory;
 #[path = "chk/callous_deceiver.rs"]
 pub mod callous_deceiver;
+#[path = "chk/candles_glow.rs"]
+pub mod candles_glow;
 #[path = "dst/carry_away.rs"]
 pub mod carry_away;
 #[path = "5dn/channel_the_suns.rs"]
@@ -249,6 +251,8 @@ pub mod devour_in_shadow;
 pub mod devouring_greed;
 #[path = "chk/devouring_rage.rs"]
 pub mod devouring_rage;
+#[path = "5dn/disruption_aura.rs"]
+pub mod disruption_aura;
 #[path = "chk/distress.rs"]
 pub mod distress;
 #[path = "chk/dosan_the_falling_leaf.rs"]
@@ -297,6 +301,8 @@ pub mod energy_chamber;
 pub mod engineered_explosives;
 #[path = "5dn/ensouled_scimitar.rs"]
 pub mod ensouled_scimitar;
+#[path = "5dn/eon_hub.rs"]
+pub mod eon_hub;
 #[path = "dst/essence_drain.rs"]
 pub mod essence_drain;
 #[path = "5dn/etched_oracle.rs"]
@@ -1021,6 +1027,8 @@ pub mod teller_of_tales;
 pub mod tenza_godo_s_maul;
 #[path = "chk/terashi_s_cry.rs"]
 pub mod terashi_s_cry;
+#[path = "dst/test_of_faith.rs"]
+pub mod test_of_faith;
 #[path = "chk/the_unspeakable.rs"]
 pub mod the_unspeakable;
 #[path = "5dn/thermal_navigator.rs"]

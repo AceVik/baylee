@@ -20,6 +20,13 @@ RiotAskNamed = 暴動（{ $permanent }）：+1/+1カウンターを置いた状�
 UnleashAsk = 解鎖：+1/+1カウンターを置いた状態で戦場に出す？（+1/+1カウンターがあるとブロックできない）
 UnleashAskNamed = 解鎖（{ $permanent }）：+1/+1カウンターを置いた状態で戦場に出す？（+1/+1カウンターがあるとブロックできない）
 HudSuspected = 容疑
+HudMonstrous = 怪物的
+HudRenowned = 高名
+HudSaddled = 鞍乗
+HudSolved = 解決済み
+HudHarnessed = 制御済み
+AlreadyMonstrous = すでに怪物的：何も起こらない
+AlreadyHarnessed = すでに制御済み：何も起こらない
 HudDoesNotUntap = アンタップしない
 OpeningHandBattlefieldAsk = 初手：このカードを戦場に出した状態でゲームを開始する？
 OpeningHandRevealAsk = 初手：このカードを初手から公開する？
@@ -57,6 +64,9 @@ CommanderInsteadOfLibrary = 統率者がライブラリーに戻る。代わり�
 UseRegenerationShield = 再生の盾を使う？「いいえ」ならパーマネント自身の再生を使い、盾を残す。
 UseShieldCounter = 再生の代わりに盾カウンターを使う？
 UseDamageClearingReplacement = 破壊の代わりに記録されたダメージをすべて取り除く？「いいえ」なら適用可能な別の置換効果を使う。
+ReplaceDestructionBy = 破壊を{ $card }の効果で置き換える？「いいえ」なら適用可能な別の置換効果を使う。
+UnspentManaBy = 未使用のマナを失う代わりに{ $card }の効果で変える？「いいえ」ならもう一方の効果を使う。
+AttackInstead = 何を攻撃する？この中から1つ選ぶか、選ばずにプレイヤーを攻撃する。
 ApplyAdditionalCountersNext =
     次に各種類のカウンターを追加で{ $count ->
        *[other] { $count }個
@@ -68,6 +78,7 @@ ContinueRemovingCounters =
     }を取り除く？「いいえ」で終了。
 UseTheOptionalAbility = この能力は任意です。使う？
 TopOfLibraryOrBottom = あなたのカードをライブラリーに置く。一番上に置く？（「いいえ」なら一番下）
+SecondFromTopOrBottom = あなたのカードをライブラリーに置く。上から2枚目に置く？（「いいえ」なら一番下）
 ClashPutOnBottom = 公開したカードをライブラリーの一番下に置く？（「いいえ」なら一番上に残す）
 TakeOneOfType = { $card_type }カードを最大1枚手札に加える
 SkipTurnToUntap = このターンを飛ばしてこのパーマネントをアンタップする？

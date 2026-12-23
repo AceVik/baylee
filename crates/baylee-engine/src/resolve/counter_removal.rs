@@ -199,6 +199,56 @@ pub enum RemoveSubjectRef {
     Player(PlayerId),
 }
 
+/// Whether there is a counter to take: "you may remove a counter from a
+/// creature you control. If you do, …" is not offered without one.
+pub(super) fn possible(
+    state: &GameState,
+    res: &Resolution,
+    subject: &baylee_cards_dsl::RemoveCounterSubject,
+    kind: Option<baylee_cards_dsl::CounterKind>,
+) -> bool {
+    match subject {
+        baylee_cards_dsl::RemoveCounterSubject::Source => subjects::source(state, res)
+            .filter(|source| subjects::on_battlefield(state, *source))
+            .and_then(|source| state.object(source.object))
+            .is_some_and(|object| has_counter(object, kind)),
+        baylee_cards_dsl::RemoveCounterSubject::Choice(filter) => {
+            !with_a_counter(state, res, filter, kind).is_empty()
+        }
+        _ => true,
+    }
+}
+
+/// Whether a counter of `kind`, or of any, is on it.
+fn has_counter(
+    object: &crate::object::GameObject,
+    kind: Option<baylee_cards_dsl::CounterKind>,
+) -> bool {
+    object
+        .counters
+        .iter()
+        .any(|(k, n)| n > 0 && kind.is_none_or(|wanted| wanted == k))
+}
+
+/// The permanents `filter` names that have such a counter.
+fn with_a_counter(
+    state: &GameState,
+    res: &Resolution,
+    filter: &baylee_cards_dsl::Filter,
+    kind: Option<baylee_cards_dsl::CounterKind>,
+) -> Vec<ObjectId> {
+    let you = res.controller;
+    state
+        .battlefield_seen()
+        .filter(|&id| {
+            state.object(id).is_some_and(|object| {
+                has_counter(object, kind)
+                    && eval::matches_with_context(filter, state, object, you, res.rule_context())
+            })
+        })
+        .collect()
+}
+
 /// Evaluated quantity shape stored across a [`RemoveCounterSubject::Choice`] prompt.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum EvaluatedRemoveCount {
@@ -354,17 +404,7 @@ pub(super) fn start_generic(
     };
 
     if let baylee_cards_dsl::RemoveCounterSubject::Choice(filter) = subject {
-        let options: Vec<ObjectId> = state
-            .battlefield_seen()
-            .filter(|&id| {
-                state.object(id).is_some_and(|o| {
-                    eval::matches_with_context(filter, state, o, you, res.rule_context())
-                        && o.counters
-                            .iter()
-                            .any(|(k, n)| n > 0 && kind.is_none_or(|w| w == k))
-                })
-            })
-            .collect();
+        let options = with_a_counter(state, res, filter, kind);
         return match options.as_slice() {
             [] => None,
             [only] => {

@@ -70,6 +70,7 @@ fn a_pasted_list_is_imported_from_the_deck_list_and_reported() {
     let found = presses(&mut app);
     for wanted in [
         Press::Build(BuildPress::ImportPaste),
+        Press::Build(BuildPress::ImportChoose),
         Press::Build(BuildPress::TransferClose),
     ] {
         assert!(found.contains(&wanted), "{wanted:?} missing from {found:?}");
@@ -519,4 +520,34 @@ fn transfer_preview_boxes_scroll_inside_a_clipping_frame() {
     // away, in the same frame.
     press(&mut app, Press::Build(BuildPress::ImportRaw));
     assert_bounded(&mut app, "1 Card 0");
+}
+
+/// A file chosen in the system's dialog is read as a dropped one is; one too
+/// large says so, and a closed dialog changes nothing.
+#[test]
+fn a_chosen_file_is_read_as_a_dropped_one() {
+    use crate::filepick::{Answer, Kind};
+    let mut app = headless();
+    stocked(&mut app);
+    sized(&mut app, 1400.0);
+    app.update();
+    to_decks(&mut app);
+    press(&mut app, Press::Decks(DecksPress::Import));
+    press(&mut app, Press::Build(BuildPress::ImportChoose));
+    let answer = |app: &mut App, answer: Answer| {
+        app.world_mut()
+            .resource_mut::<LobbyState>()
+            .files
+            .answer_for_test(Kind::Deck, answer);
+        app.update();
+        app.update();
+        labels(app)
+    };
+    let before = labels(&mut app);
+    assert_eq!(answer(&mut app, Answer::Nothing), before);
+    let large = Phrase::ImportTooLarge.text(Lang::En);
+    let said = answer(&mut app, Answer::TooLarge);
+    assert!(said.iter().any(|s| s.contains(large)), "{said:?}");
+    let said = answer(&mut app, Answer::Chosen(b"4 Llanowar Elves\n".to_vec()));
+    assert!(said.iter().any(|s| s == "Llanowar Elves"), "{said:?}");
 }

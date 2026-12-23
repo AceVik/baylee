@@ -189,13 +189,7 @@ StackAlwaysYes = Always yes
 StackAlwaysNo = Always no
 
 # Stack automation control.
-StackResetRules = Reset ability automation
-
-# Stack automation control.
 StackNoPolicy = This entry has no reusable card ability.
-
-# Stack automation control.
-StackPolicyHint = Targets and payments still require your decision.
 
 # Stack panel title.
 # Arguments: card, number

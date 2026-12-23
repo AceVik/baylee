@@ -255,11 +255,11 @@ AboutCatCrypto = Cryptography & Account Security
 # The About sheet: cryptography and OS keyring credits.
 AboutCrypto = OPAQUE (opaque-ke), Argon2id, Ed25519 / X25519 (dalek), ChaCha20-Poly1305 and HKDF (RustCrypto: MIT, Apache-2.0 or BSD-3-Clause) secure sign-in, release signatures and end-to-end encrypted chat; GNOME libsecret (LGPL-2.1+) stores credentials on Linux via D-Bus.
 
-# The About sheet: subheading for music, acoustic samples and scores.
-AboutCatAudio = Music, Acoustic Samples & Scores
+# The About sheet: subheading for music and sound effects.
+AboutCatAudio = Music & Sounds
 
-# The About sheet: procedural synthesis, CC0 acoustic sample banks and scores.
-AboutAudio = Original procedural synthesis and physical string models, paired with CC0 1.0 public-domain recordings from VSCO 2 Community Edition & VCSL (Versilian Studios) and FreePats (Gilles Sadowski), plus public-domain classical editions from the Mutopia Project.
+# The About sheet: how the music, effects and voices were made, and the decoder. Facts from NOTICE.
+AboutAudio = The music, the effects and the Adventure voices were generated for Baylee from our own texts with Artlist, Higgsfield and ElevenLabs. opus-decoder (MIT or Apache-2.0) plays the music. NOTICE in the source names where each file comes from.
 
 # The About sheet: subheading for localisation, QR generation and remaining Rust crates.
 AboutCatEcosystem = Localisation, QR & Rust Ecosystem
