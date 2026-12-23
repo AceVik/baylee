@@ -404,6 +404,28 @@ pub(super) fn register(
     }
 }
 
+/// In whose turns a step is waited for: `Some(None)` is any turn, and `None`
+/// that nobody is meant, so nothing is waited for.
+#[allow(clippy::option_option)] // The two say different things.
+pub(super) fn whose_step(
+    state: &GameState,
+    you: baylee_core::ids::PlayerId,
+    whose: Option<baylee_cards_dsl::PlayerRel>,
+) -> Option<Option<baylee_core::ids::SeatSet>> {
+    let Some(rel) = whose else {
+        return Some(None);
+    };
+    let seats = crate::eval::players(rel, state, you)?;
+    if seats.is_empty() {
+        return None;
+    }
+    let mut set = baylee_core::ids::SeatSet::new();
+    for seat in seats {
+        set.insert(seat);
+    }
+    Some(Some(set))
+}
+
 #[allow(clippy::too_many_arguments)] // Direct unpack of Effect::RegisterDelayedTrigger fields.
 fn register_at_step(
     state: &mut GameState,
@@ -415,21 +437,8 @@ fn register_at_step(
     remember: TriggerRemember,
     build_spec: &impl Fn(Option<RememberedContext>) -> DelayedAction,
 ) {
-    let players = match whose {
-        None => None,
-        Some(rel) => {
-            let Some(seats) = crate::eval::players(rel, state, res.controller) else {
-                return;
-            };
-            if seats.is_empty() {
-                return;
-            }
-            let mut set = baylee_core::ids::SeatSet::new();
-            for seat in seats {
-                set.insert(seat);
-            }
-            Some(set)
-        }
+    let Some(players) = whose_step(state, res.controller, whose) else {
+        return;
     };
     let delayed_when = DelayedWhen::AtStep {
         step,

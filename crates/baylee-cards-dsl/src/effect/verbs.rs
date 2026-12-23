@@ -736,6 +736,7 @@ impl Effect {
             | Effect::CreateDelayedObserver { effects, .. }
             | Effect::ExtraTurnWithEndStep { effects }
             | Effect::AtNextEndStepIfStillExiled { effects }
+            | Effect::AtStepIfStillExiled { effects, .. }
             | Effect::AtNextEndStep { effects }
             | Effect::AtNextEndStepAboutSubject { effects }
             | Effect::AtNextEndStepForCreatedTokens { effects }

@@ -72,6 +72,7 @@ mod lane_filters;
 mod lane_mixed2;
 mod lane_mixed2_among;
 mod lane_mixed2_effects;
+mod lane_mixed2_kept;
 mod lane_mixed2_moved;
 mod lane_mixed2_several;
 mod lane_static;

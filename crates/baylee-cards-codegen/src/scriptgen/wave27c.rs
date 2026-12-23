@@ -1297,7 +1297,8 @@ impl Tx<'_> {
                 && !self.zones_is_detour(&sp))
                 || (api == "DelayedTrigger"
                     && !self.wave29a_is_capture_delayed_trigger(&sp)
-                    && !self.zones_is_later(&sp)))
+                    && !self.zones_is_later(&sp)
+                    && !self.lane_mixed2_is_unplayed(&sp)))
                 && (sp.has("RememberObjects")
                     || sp.has("ForgetOnMoved")
                     || body.contains("Remembered"))

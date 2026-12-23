@@ -23,6 +23,12 @@ pub enum PlayWindow {
     WhileYouControlSource,
     /// Expires as the benefiting player's next end step begins.
     UntilYourNextEndStep,
+    // Lane mixed2.
+    /// "For as long as they remain exiled, you may play them if you control a
+    /// Wizard": lasts like [`Self::WhileExiled`] and is of use only while the
+    /// condition holds for that player. The exiled card is its source.
+    WhileExiledIf(&'static crate::Condition),
+    // End of lane mixed2.
 }
 
 /// How mana may be spent to cast a spell under an exile permission (CR 609.4b, CR 118.14).

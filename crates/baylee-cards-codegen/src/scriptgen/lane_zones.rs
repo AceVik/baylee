@@ -183,6 +183,10 @@ impl Tx<'_> {
             if self.zones2_line(spec, chain).is_some() {
                 return Some(());
             }
+            self.put_back(&before, chain);
+            if self.lane_mixed2_kept(spec, chain).is_some() {
+                return Some(());
+            }
             self.put_back(&refused, chain);
             None
         })
@@ -3300,7 +3304,10 @@ impl Tx<'_> {
         statics.contains(',')
             || p.has("Triggers")
             || self.svars.get(statics.trim()).is_some_and(|body| {
-                body.contains("MayPlayLimit$") || body.contains("MayPlayAltManaCost$")
+                body.contains("MayPlayLimit$")
+                    || body.contains("MayPlayAltManaCost$")
+                    // A card milled this way is played from the graveyard.
+                    || body.contains("AffectedZone$ Graveyard,Exile")
             })
     }
 

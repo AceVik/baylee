@@ -7200,6 +7200,17 @@ pub enum Effect {
         /// The triggered ability.
         ability: &'static crate::ability::AbilityDef,
     },
+    /// [`Self::AtNextEndStepIfStillExiled`] at another step: "at the
+    /// beginning of your next upkeep, if you haven't played it, put it into its
+    /// owner's graveyard" (CR 603.4, CR 603.7b).
+    AtStepIfStillExiled {
+        /// The step that is waited for.
+        step: DelayedStep,
+        /// In whose turn; `None` for the next one of any turn.
+        whose: Option<PlayerRel>,
+        /// Instructions with the group bound to the delayed ability.
+        effects: &'static [Effect],
+    },
     // End of lane mixed2, second block.
 }
 

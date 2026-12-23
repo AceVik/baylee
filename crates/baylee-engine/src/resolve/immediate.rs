@@ -5055,12 +5055,23 @@ pub(super) fn exec_immediate(
             }
             None
         }
-        Effect::AtNextEndStepIfStillExiled { effects } => {
+        Effect::AtNextEndStepIfStillExiled { effects }
+        | Effect::AtStepIfStillExiled { effects, .. } => {
+            let when = if let Effect::AtStepIfStillExiled { step, whose, .. } = op {
+                crate::state::DelayedWhen::AtStep {
+                    step,
+                    players: super::delayed_general::whose_step(state, you, whose)?,
+                    this_turn_only: false,
+                    recurring: false,
+                }
+            } else {
+                crate::state::DelayedWhen::NextEndStep
+            };
             let related_objects = super::delayed_general::still_exiled(state, res);
             if !related_objects.is_empty() {
                 state.delayed.push(crate::state::DelayedTrigger {
                     controller: you,
-                    when: crate::state::DelayedWhen::NextEndStep,
+                    when,
                     action: crate::state::DelayedAction::GeneralTrigger(Box::new(
                         crate::state::DelayedTriggerSpec {
                             source: res.source,
