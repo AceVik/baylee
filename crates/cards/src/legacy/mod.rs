@@ -192,6 +192,7 @@ mod r5_duplicity;
 mod r5_dusk_legion_sergeant;
 mod r5_earth_king_s_lieutenant;
 mod r5_electroduplicate;
+mod r5_elven_warhounds;
 mod r5_emperor_of_bones;
 mod r5_enduring_sliver;
 mod r5_energy_field;
@@ -228,6 +229,7 @@ mod r5_haunting_misery;
 mod r5_hazoret_s_favor;
 mod r5_heartwood_dryad;
 mod r5_heat_shimmer;
+mod r5_helm_of_obedience;
 mod r5_helm_of_the_host;
 mod r5_henry_wu_in_gen_geneticist;
 mod r5_highland_berserker;
@@ -773,6 +775,11 @@ static ROWS: &[Row] = &[
         old: &r0_elephant_grass::CARD,
     },
     Row {
+        card: baylee_core::generated::index::ELVEN_WARHOUNDS,
+        fixed_in: 6,
+        old: &r5_elven_warhounds::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::EMPEROR_OF_BONES,
         fixed_in: 6,
         old: &r5_emperor_of_bones::CARD,
@@ -1041,6 +1048,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::HEIRLOOM_MIRROR,
         fixed_in: 3,
         old: &r2_heirloom_mirror::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::HELM_OF_OBEDIENCE,
+        fixed_in: 6,
+        old: &r5_helm_of_obedience::CARD,
     },
     Row {
         card: baylee_core::generated::index::HELM_OF_THE_HOST,

@@ -103,6 +103,7 @@ mod gustcloak_runner;
 mod harmonized_trio;
 mod hateful_eidolon;
 mod healer_of_the_glade;
+mod hex_parasite;
 mod hexdrinker;
 mod hired_claw;
 mod honor_guard;

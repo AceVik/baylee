@@ -105,6 +105,7 @@ mod nesting_wurm;
 mod nightmare;
 mod nut_collector;
 mod oathsworn_giant;
+mod ogre_geargrabber;
 mod ojer_taq_deepest_foundation;
 mod pavel_maliki;
 mod phyrexian_gargantua;

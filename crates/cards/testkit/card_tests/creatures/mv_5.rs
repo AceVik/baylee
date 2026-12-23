@@ -129,6 +129,7 @@ mod homarid_warrior;
 mod hulking_cyclops;
 mod hunting_drake;
 mod hyalopterous_lemure;
+mod ilharg_the_raze_boar;
 mod illusionary_wall;
 mod indrik_stomphowler;
 mod iron_tusk_elephant;

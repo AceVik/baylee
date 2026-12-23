@@ -137,6 +137,7 @@ mod dwarven_warriors;
 mod ebonblade_reaper;
 mod eiganjo_dynastorian;
 mod el_hajjaj;
+mod eladamri_korvecdal;
 mod elite_javelineer;
 mod elvish_healer;
 mod elvish_spirit_guide;

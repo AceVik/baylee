@@ -318,6 +318,7 @@ mod bad_deal;
 mod boon_of_the_wish_giver;
 mod catastrophe;
 mod certain_death;
+mod choice_of_damnations;
 mod collective_unconscious;
 mod corrupt;
 mod crisis_of_conscience;
