@@ -130,7 +130,8 @@ impl SeatLine {
     }
 }
 
-/// Takes the pieces of a game's record as they are made, on the worker's thread.
+/// Takes the pieces of a game's record as they are made, on the worker's thread. Each is
+/// one gzip member with whole lines.
 pub type Records = Box<dyn FnMut(Uuid, &[u8]) + Send>;
 
 /// A party to open.
