@@ -5270,7 +5270,7 @@ DraftRoundOf
 DraftYourMatch
 DraftPlay
 DraftMatchRunning
-DraftReturn
+DraftRejoin
 DraftWaitMatches
 DraftDone
 DraftSaveDeck

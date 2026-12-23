@@ -41,7 +41,7 @@ pub(super) fn building(
             c,
             panel,
             page,
-            page.say(Phrase::DraftReturn),
+            page.say(Phrase::DraftRejoin),
             (Weight::Primary, Live::Yes),
             Action::Build,
             "build",
@@ -168,7 +168,7 @@ fn next(c: &mut Commands, panel: Entity, page: Page, table: &DraftTable) {
     let (said, press) = if table.game_id.is_some() {
         (
             page.say(Phrase::DraftMatchRunning).to_owned(),
-            Some(Phrase::DraftReturn),
+            Some(Phrase::DraftRejoin),
         )
     } else if let Some(other) = table.opponent.filter(|_| !table.waiting) {
         let name = chair(&table.room, other);

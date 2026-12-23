@@ -151,7 +151,7 @@ DraftRoundOf = Runde { $round } von { $rounds }
 DraftYourMatch = Dein Spiel: { $name }
 DraftPlay = Spielen
 DraftMatchRunning = Dein Spiel läuft
-DraftReturn = Zurück ins Spiel
+DraftRejoin = Zurück ins Spiel
 DraftWaitMatches =
     { $count ->
         [one] Warten auf die anderen Spiele ({ $count } läuft)

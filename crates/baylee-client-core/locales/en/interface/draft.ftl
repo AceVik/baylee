@@ -202,7 +202,7 @@ DraftRoundOf = Round { $round } of { $rounds }
 DraftYourMatch = Your match: { $name }
 DraftPlay = Play
 DraftMatchRunning = Your match is running
-DraftReturn = Return to the game
+DraftRejoin = Return to the game
 # Arguments: count
 DraftWaitMatches = Waiting for the other matches ({ $count } running)
 DraftDone = Draft finished
