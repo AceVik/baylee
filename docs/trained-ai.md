@@ -1052,6 +1052,15 @@ operators found in both parts, in just one or in neither. An operator
 seen only in validation cannot learn from the training faces. Keep the
 split fixed and measure actual gradients separately.
 
+The report binds two lists of zero-based face rows to the exact label
+file through `labels_sha256`. A row in `train_tag_faces` references at
+least one new operator present in training. A row in
+`validation_only_tag_faces` references a new operator seen only in
+validation. These masks can overlap. A held-out face can change through
+its shared operators even though its exclusive symbols are frozen.
+Rows outside the first list must retain their embeddings after a
+`new-tags` step on the same catalog.
+
 **Superset** (`eval4 --catalog-superset`) accepts a newer catalog when every
 root the model knows is in it with an identical tree. References the model
 knows read the same row of its own table as in training, bit for bit.
