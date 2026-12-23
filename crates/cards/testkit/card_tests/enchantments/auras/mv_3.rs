@@ -56,6 +56,7 @@ mod slow_motion;
 mod soul_link;
 mod spectral_shield;
 mod strength_of_the_harvest;
+mod stunning_strike;
 mod tiger_claws;
 mod tourach_s_gate;
 mod venom;

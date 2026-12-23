@@ -95,6 +95,7 @@ mod seeds_of_innocence;
 mod sevinne_s_reclamation;
 mod soul_burn;
 mod spirit_water_revival;
+mod split_the_spoils;
 mod spoils_of_victory;
 mod stone_rain;
 mod sundering_eruption;

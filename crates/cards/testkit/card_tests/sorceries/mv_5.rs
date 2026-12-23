@@ -26,6 +26,7 @@ mod extinction;
 mod extortion;
 mod fearsome_awakening;
 mod frenzied_tilling;
+mod from_the_catacombs;
 mod fumarole;
 mod global_ruin;
 mod head_games;

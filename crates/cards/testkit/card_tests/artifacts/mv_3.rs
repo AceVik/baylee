@@ -5,6 +5,7 @@ use super::*;
 
 mod abzan_banner;
 mod aegis_of_the_meek;
+mod agent_s_toolkit;
 mod arcane_encyclopedia;
 mod arcum_s_whistle;
 mod ashnod_s_altar;
