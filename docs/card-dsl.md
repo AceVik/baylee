@@ -6303,6 +6303,11 @@ registers one or more delayed triggered abilities during resolution:
   - `Effect::CreateTokenCopy { target, controller, amount, mods, tapped, attacking, haste_until_eot, cleanup }`
     and `Effect::ChooseAndCreateTokenCopy { filter, amount, mods, tapped, attacking, haste_until_eot, cleanup }`
     create `amount` token copies with `CopyCleanup::{None, SacrificeAtNextEndStep, ExileAtNextEndStep, SacrificeAtEndOfCombat, ExileAtEndOfCombat}`.
+    "For each creature you control, create a token that's a copy of it" is this
+    effect with `EventObject` as the only one in a `RepeatEachObject` or a
+    `ForEachRemembered`: from rules revision 6 such a loop makes all its copies
+    together, as the one instruction it is. Another effect beside it in the
+    loop makes the steps separate ones again.
   - `Effect::BecomeCopy { subject, subject_filter, original, original_is_second_target, until_eot, mods }`
     applies Layer 1 copiable values onto `subject` (or every battlefield
     permanent matching `subject_filter`, excluding `original`), reading

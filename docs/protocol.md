@@ -479,6 +479,12 @@ What they ask as they enter is asked in APNAP order while all of them still
 wait (CR 101.4), and an Aura can't be put on a permanent that enters with it
 (CR 303.4f). Below it each card entered on its own, and the Aura could. The
 questions are the existing ones.
+The same goes from revision 6 for the token copies of one instruction, "for
+each creature you control, create a token that's a copy of it" (Second Harvest,
+Parallel Evolution) as well as "create two tokens that are copies of it": they
+are one creation for the rules about created tokens (CR 614.1a), and a copied
+Clone is offered none of the tokens it enters with. Below it they were made one
+after another.
 Also from revision 6, `ChoicePrompt::EntryOrder` is asked where the order of a
 player's arrivals can matter and nowhere else: at least two of them have a
 choice, a replacement or another reason to wait, or the timestamps of two of

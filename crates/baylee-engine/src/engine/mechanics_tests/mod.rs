@@ -44,6 +44,7 @@ mod combat_memory;
 mod command_and_combat_wave3;
 mod compleated;
 mod control;
+mod copies_together;
 mod cost_deeds;
 mod cost_paid_instead;
 mod cost_reductions_and_kicker;

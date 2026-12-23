@@ -331,6 +331,12 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   turn" (Thrilling Encore, Myojin of Grim Betrayal, Supper for Spiders) the
 ///   moves of the turn are part of the state's hash. Before, they were read
 ///   and not hashed.
+///   The token copies of one instruction (Second Harvest, Parallel Evolution)
+///   are made together: a copied Clone cannot copy one of them, a copied
+///   Doubling Season doubles none of them. Before, each was made after the
+///   one in front of it. Haste and a sacrifice or exile that such an
+///   instruction gives its tokens hold for a copy of a Clone, too; before,
+///   they were lost while it chose what to be.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.

@@ -6,6 +6,7 @@ use super::*;
 use crate::text_changes::TextChangeMap;
 use baylee_core::ids::DamageSourceRef;
 
+pub(in crate::resolve) mod copy_batch;
 pub(in crate::resolve) mod copy_tokens;
 
 #[derive(Clone, Copy, Default)]
@@ -966,6 +967,20 @@ fn create_token_entering(
     text: TextChangeMap,
     entry: TokenEntry,
 ) -> ObjectId {
+    let id = token_outside(state, controller, token, size, text, entry);
+    arrive(state, id);
+    id
+}
+
+/// The token of [`create_token_entering`] before it enters.
+fn token_outside(
+    state: &mut GameState,
+    controller: PlayerId,
+    token: &'static baylee_cards_dsl::TokenDef,
+    size: Option<(i16, i16)>,
+    text: TextChangeMap,
+    entry: TokenEntry,
+) -> ObjectId {
     // Every Zombie of the same kind shares one printed face: the board this
     // has to survive is thousands of them.
     let mut base = state.token_base_pt(token, size);
@@ -1024,7 +1039,33 @@ fn create_token_entering(
             modifier: baylee_cards_dsl::Modifier::AddKeyword(baylee_cards_dsl::KeywordSet::HASTE),
         });
     }
-    arrive(state, id);
+    id
+}
+
+/// A token that is a copy, before it enters.
+fn copy_outside(
+    state: &mut GameState,
+    controller: PlayerId,
+    base: &std::sync::Arc<Characteristics>,
+    own: Option<&crate::object::AbilityList>,
+    (token, token_face): (Option<&'static baylee_cards_dsl::TokenDef>, u8),
+    face: Option<(baylee_core::ids::CardIndex, u8)>,
+) -> ObjectId {
+    let timestamp = state.next_timestamp();
+    let id = state.arena.insert_with(|id| {
+        let mut obj = GameObject::new_bare(id, controller, ObjectKind::Permanent, base.clone());
+        obj.timestamp = timestamp;
+        obj.controlled_since = timestamp;
+        if let Some(own) = own {
+            obj.take_abilities(own.clone());
+        }
+        obj.token = token;
+        obj.face_index = token_face;
+        obj
+    });
+    if let Some((card, face)) = face {
+        state.pending_copied_faces.push((id, card, face));
+    }
     id
 }
 
@@ -1561,26 +1602,8 @@ fn materialize_token_batch(
                 count,
             } => {
                 for _ in 0..count {
-                    let ts = state.next_timestamp();
-                    let id = state.arena.insert_with(|oid| {
-                        let mut obj = GameObject::new_bare(
-                            oid,
-                            controller,
-                            ObjectKind::Permanent,
-                            base.clone(),
-                        );
-                        obj.timestamp = ts;
-                        obj.controlled_since = ts;
-                        if let Some(own) = &own {
-                            obj.take_abilities(own.clone());
-                        }
-                        obj.token = token;
-                        obj.face_index = token_face;
-                        obj
-                    });
-                    if let Some((card, face)) = face {
-                        state.pending_copied_faces.push((id, card, face));
-                    }
+                    let own = own.as_ref();
+                    let id = copy_outside(state, controller, &base, own, (token, token_face), face);
                     arrive(state, id);
                     made.push(id);
                 }

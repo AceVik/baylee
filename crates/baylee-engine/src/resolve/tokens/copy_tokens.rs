@@ -52,6 +52,12 @@ pub(super) fn create_for_target(
         res.subject.found.clear();
         return None;
     }
+    // COMPAT(rules_revision 6): below it the copies of one instruction were
+    // made and put onto the battlefield one after another.
+    if state.rules_revision >= 6 {
+        let planned = super::copy_batch::plan(state, res, target, controller, amount);
+        return super::copy_batch::create(state, res, &planned, spec);
+    }
     let recipients = players_of(controller, state, you, res);
     let mut all_made = Vec::new();
     for recipient in recipients {
@@ -174,6 +180,15 @@ pub(in crate::resolve) fn finish_chosen(
 ) -> Option<Pending> {
     let original = state.source_identity(*chosen.first()?)?;
     let you = res.controller;
+    // COMPAT(rules_revision 6): as in [`create_for_target`].
+    if state.rules_revision >= 6 {
+        let planned = super::copy_batch::Planned {
+            player: you,
+            original,
+            count,
+        };
+        return super::copy_batch::create(state, res, &[planned], spec);
+    }
     let made = super::create_modified_token_copies_for(state, res, you, original, spec.mods, count);
     apply_token_riders(state, res, you, &made, spec);
     super::remember_created_tokens(state, res, &made);
@@ -184,7 +199,7 @@ pub(in crate::resolve) fn finish_chosen(
     }
 }
 
-fn resolve_originals(
+pub(super) fn resolve_originals(
     state: &GameState,
     res: &Resolution,
     target: TargetSpec,
@@ -245,7 +260,7 @@ fn filter_uses_created_by_source(filter: &Filter) -> bool {
     }
 }
 
-fn effects_track_created_by_source(effects: &[Effect]) -> bool {
+pub(super) fn effects_track_created_by_source(effects: &[Effect]) -> bool {
     effects.iter().any(|effect| {
         if let Effect::ExileAll { filter, .. }
         | Effect::DestroyAll { filter, .. }
@@ -310,7 +325,15 @@ pub(in crate::resolve) fn schedule_cleanup(
         .or_else(|| state.object(res.source).map(|o| o.version))
         .unwrap_or(0);
     for &id in made {
-        let version = state.object(id).map_or(0, |o| o.version);
+        // A copy that waits to enter becomes another object as it does.
+        // COMPAT(rules_revision 6): below it the token was kept, because the
+        // object it was before is gone.
+        let version = crate::entry::battlefield_reference(state, id)
+            .filter(|_| state.rules_revision >= 6)
+            .map_or_else(
+                || state.object(id).map_or(0, |o| o.version),
+                |entered| entered.version,
+            );
         let delayed = match cleanup {
             CopyCleanup::None => None,
             CopyCleanup::SacrificeAtNextEndStep => Some((

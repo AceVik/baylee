@@ -410,6 +410,9 @@ pub(super) fn repeat_each_object(
         if steps.is_empty() {
             return None;
         }
+        if let Some(asked) = super::tokens::copy_batch::of_each(state, res, &steps, then) {
+            return asked;
+        }
         res.subject
             .repeat_frames
             .push(super::wave3_ops::RepeatFrame {

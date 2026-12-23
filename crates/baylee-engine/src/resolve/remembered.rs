@@ -714,6 +714,9 @@ pub(super) fn exec_for_each_remembered(
             return None;
         }
         steps.reverse();
+        if let Some(asked) = super::tokens::copy_batch::of_each(state, res, &steps, effects) {
+            return asked;
+        }
         res.subject
             .repeat_frames
             .push(super::wave3_ops::RepeatFrame {
