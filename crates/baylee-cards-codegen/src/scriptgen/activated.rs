@@ -279,6 +279,11 @@ impl Tx<'_> {
                 &name,
                 &mut clauses,
                 &mut claimed,
+            ) && !self.lane_effects_spell_check_svar(
+                probe,
+                &name,
+                &mut clauses,
+                &mut claimed,
             ) {
                 return self
                     .deny("an entry-history activation clause beside another clause".to_string());
@@ -1947,8 +1952,14 @@ impl Tx<'_> {
             Some(other) => return self.deny(format!("a charm with `CanRepeatModes$ {other}`")),
         };
         let mut optional_cost_entwine = false;
-        let max: u8 = match p.take("CharmNum").as_deref() {
+        let raw_count = p.take("CharmNum");
+        let instead = raw_count
+            .as_deref()
+            .filter(|_| !can_repeat_modes)
+            .and_then(|raw| self.lane_effects_modes_instead(raw, &mut p));
+        let max: u8 = match raw_count.as_deref() {
             None => 1,
+            Some(_) if let Some((_, max)) = &instead => *max,
             Some(raw) if !can_repeat_modes && self.wave16b_is_optional_cost_entwine_charm(raw) => {
                 optional_cost_entwine = true;
                 Self::wave16b_claim_entwine_charm_desc(&mut p);
@@ -1967,6 +1978,7 @@ impl Tx<'_> {
             },
         };
         self.wave29_top_claim_spell_charm_additional_desc(&mut p, &choices);
+        self.lane_effects_announced_x(&mut p);
         if let Some(key) = p.first_key() {
             self.note(format!("unclaimed parameter `Charm.{key}`"));
             return None;
@@ -2036,7 +2048,12 @@ impl Tx<'_> {
                     .deny("a multi-mode charm with more than sixteen target clauses".to_string());
             }
         }
+        if instead.is_some() && (has_spree || min != 1 || usize::from(max) > parsed.len()) {
+            return self.deny("an unsupported conditional mode count".to_string());
+        }
+        self.body.modes_instead = instead.map(|(instead, _)| instead);
         let choose = match (min, max) {
+            _ if self.body.modes_instead.is_some() => "ModeCount::ONE".to_string(),
             (1, 1) => "ModeCount::ONE".to_string(),
             (2, 2) => "ModeCount::TWO".to_string(),
             (3, 3) => "ModeCount::THREE".to_string(),
@@ -2683,7 +2700,11 @@ impl Tx<'_> {
         }
     }
 
-    fn activation_svar_condition_clause(&mut self, var: &str, cmp: &str) -> Option<String> {
+    pub(super) fn activation_svar_condition_clause(
+        &mut self,
+        var: &str,
+        cmp: &str,
+    ) -> Option<String> {
         if let Some(cond) = self.svar_condition_clause(var, cmp) {
             return Some(cond);
         }
@@ -2705,6 +2726,7 @@ impl Tx<'_> {
             );
         }
         self.wave16a_trigger_svar_condition(&raw, cmp)
+            .or_else(|| self.lane_effects_looked_ahead_condition(&raw, cmp))
     }
 
     /// Unified `CheckSVar$` + `SVarCompare$` entry point across activated,

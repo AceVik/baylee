@@ -551,6 +551,15 @@ pub(crate) struct MiracleReveal {
     pub revealed: bool,
 }
 
+/// What an effect ends before its time (CR 725).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub(crate) enum Ending {
+    /// "End the turn" (CR 725.1).
+    Turn,
+    /// "End the combat phase" (CR 725.2).
+    CombatPhase,
+}
+
 /// The whole game world: cloneable for AI, hashable for determinism.
 #[derive(Clone, Debug)]
 pub struct GameState {
@@ -927,6 +936,10 @@ pub struct GameState {
     /// question with an entry here: `snapshot_hash` reads it, and
     /// `loop_signature`, taken only at priority grants, has nothing to read.
     pub discovered: Vec<(PlayerId, ObjectId, u32)>,
+    /// The turn or the combat phase is being ended (CR 725), from the
+    /// instruction that says so until the next step has begun. State-based
+    /// actions on the way can ask a player, so `snapshot_hash` reads it.
+    pub(crate) ending: Option<Ending>,
     /// Announced damage shares for live spells and abilities. Exact targets
     /// prevent a later incarnation receiving the old object's damage.
     /// `SourceMemory` retains these decisions while a departed spell can be copied.
@@ -1206,6 +1219,7 @@ impl GameState {
             resolution_remembered_players: _,
             active_exiler: _,
             discovered,
+            ending,
             divided,
             synthetic_copies,
             commanders,
@@ -1354,6 +1368,7 @@ impl GameState {
             ("state.ceased", format!("{ceased:?}")),
             ("state.reflexive", format!("{reflexive:?}")),
             ("state.discovered", format!("{discovered:?}")),
+            ("state.ending", format!("{ending:?}")),
             ("state.divided", format!("{divided:?}")),
             ("state.synthetic_copies", format!("{synthetic_copies:?}")),
             ("state.commanders", format!("{commanders:?}")),

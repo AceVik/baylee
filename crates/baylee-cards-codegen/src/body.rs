@@ -134,6 +134,8 @@ pub struct CardBody {
     pub cost_reduction: Option<String>,
     /// `entwine` expression for the front face, when present.
     pub entwine: Option<String>,
+    /// `modes_instead` expression for the front face, when present.
+    pub modes_instead: Option<String>,
     /// `buyback` expression for the front face, when present.
     pub buyback: Option<String>,
     /// `multikicker` expression for the front face, when present.
@@ -195,6 +197,7 @@ impl CardBody {
             && !self.aftermath
             && self.cost_reduction.is_none()
             && self.entwine.is_none()
+            && self.modes_instead.is_none()
             && self.buyback.is_none()
             && self.multikicker.is_none()
             && self.disturb.is_none()
@@ -376,6 +379,7 @@ impl CardBody {
             &self.prototype,
             &self.emerge,
             &self.entwine,
+            &self.modes_instead,
             &self.buyback,
             &self.multikicker,
             &self.disturb,

@@ -36,6 +36,7 @@ use crate::tactics::material;
 
 pub(crate) mod ask_players;
 mod landwalk;
+mod lane_effects;
 mod linked_exile;
 mod permissions;
 mod run_charges;
@@ -2164,6 +2165,11 @@ impl HeuristicAgent {
             )
         {
             return None;
+        }
+        if let std::ops::ControlFlow::Break(worth) =
+            self.lane_effects_worth(view, effect, evaluation)
+        {
+            return worth;
         }
         // These need resolution metadata the valuation context does not
         // carry: the original controller/chooser, cast origin, or independent event subjects.

@@ -1103,6 +1103,18 @@ fn without_lines<'a>(text: &'a str, heads: &[(&str, bool)]) -> std::borrow::Cow<
     kept.join("\n").into()
 }
 
+/// The keywords a token may have beside the abilities they come with.
+fn keyword_with_an_ability(keyword: &str) -> Option<&'static str> {
+    [
+        "KeywordSet::FIREBENDING",
+        "KeywordSet::AFTERLIFE",
+        "KeywordSet::AFFLICT",
+        "KeywordSet::MOBILIZE",
+    ]
+    .into_iter()
+    .find(|known| *known == keyword)
+}
+
 fn abilities(
     text: &str,
     ability_keywords: &[String],
@@ -1135,17 +1147,11 @@ fn abilities(
     }
     script.keywords = ability_keywords.to_vec();
     let body = crate::scriptgen::transcode(&script, cats, tokens)?;
-    let mut extra_keywords = Vec::new();
-    for kw in &body.keywords {
-        let bit = match kw.as_str() {
-            "KeywordSet::FIREBENDING" => "KeywordSet::FIREBENDING",
-            "KeywordSet::AFTERLIFE" => "KeywordSet::AFTERLIFE",
-            "KeywordSet::AFFLICT" => "KeywordSet::AFFLICT",
-            "KeywordSet::MOBILIZE" => "KeywordSet::MOBILIZE",
-            _ => return None,
-        };
-        extra_keywords.push(bit);
-    }
+    let extra_keywords = body
+        .keywords
+        .iter()
+        .map(|kw| keyword_with_an_ability(kw))
+        .collect::<Option<Vec<_>>>()?;
     if !body.enter_modifiers.is_empty()
         || !body.alternative_costs.is_empty()
         || !body.mandatory_additional_costs.is_empty()
@@ -1191,6 +1197,7 @@ fn abilities(
         || body.waterbend
         || body.cost_reduction.is_some()
         || body.entwine.is_some()
+        || body.modes_instead.is_some()
         || body.buyback.is_some()
         || body.multikicker.is_some()
         || !body.additional_costs.is_empty()

@@ -7,26 +7,6 @@ use super::{Chain, Params, Tx, counter_kind};
 /// How an effect names the player its line targets ([`Tx::effect_target_of`]).
 const THAT_PLAYER: &str = "TargetSpec::Player(PlayerRel::Chosen)";
 
-/// A rules line with the space its writer left out before a bar put back
-/// (`SubAbility$ Next| Description$ …`): the parameters are split at " | ".
-pub(super) fn spaced_bars(line: &str) -> String {
-    let mut out = String::with_capacity(line.len());
-    let mut rest = line;
-    while let Some((before, after)) = rest.split_once("| ") {
-        out.push_str(before);
-        let starts_a_parameter = after.split_once('$').is_some_and(|(key, _)| {
-            !key.is_empty() && key.chars().all(|letter| letter.is_ascii_alphanumeric())
-        });
-        if starts_a_parameter && !out.is_empty() && !out.ends_with([' ', '|']) {
-            out.push(' ');
-        }
-        out.push_str("| ");
-        rest = after;
-    }
-    out.push_str(rest);
-    out
-}
-
 impl Tx<'_> {
     /// "When you do, it deals 7 damage divided as you choose among one or two
     /// targets": the body of a reflexive or delayed trigger that divides, whose

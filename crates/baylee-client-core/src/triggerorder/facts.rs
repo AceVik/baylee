@@ -603,6 +603,7 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::DiscardUpToThenDraw { .. }
         | Effect::DiscardAnyThenDraw
         | Effect::Connive { .. }
+        | Effect::ConniveObject { .. }
         | Effect::Explore { .. } => facts.deeds.add(Deeds::ASKS),
         Effect::DiscardForPlayers { who, .. }
         | Effect::DiscardAmountForPlayers { who, .. }
@@ -806,6 +807,9 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::ReturnCraftedTransformed
         | Effect::Suspect { .. }
         | Effect::Unsuspect { .. }
+        | Effect::BecomeUnprepared { .. }
+        | Effect::PermanentsToOwners { .. }
+        | Effect::ReselectAttacked { .. }
         | Effect::ReturnChampioned => {
             facts.makes.add(Stuff::BOARD);
         }

@@ -287,5 +287,5 @@ fn a_bar_without_its_space_still_separates() {
         read(&script(" | ")).abilities
     );
     let prose = "Draw$ 1 | Description$ a| b $ c";
-    assert_eq!(super::super::lane_targets::spaced_bars(prose), prose);
+    assert_eq!(super::super::lane_effects::bars_apart(prose), prose);
 }

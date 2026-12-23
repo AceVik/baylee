@@ -618,6 +618,12 @@ impl HeuristicAgent {
                         objects: choice.copied().into_iter().collect(),
                     };
                 }
+                // Which creature is to attack something else (CR 508.7).
+                if prompt == ChoicePrompt::Generic
+                    && let Some(objects) = self.reselected(view, &options, context.effects)
+                {
+                    return PlayerAction::ChooseObjects { objects };
+                }
                 // A discard an effect asks as a plain choice.
                 if prompt == ChoicePrompt::Generic
                     && let Some(objects) =

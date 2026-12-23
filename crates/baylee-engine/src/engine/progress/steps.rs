@@ -78,7 +78,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // it in.
         let special = self.state.effects.may_change_player_or_sba_rules();
         for player in &mut self.state.players {
-            if self.state.turn.step == Step::CombatEnd {
+            if self.state.turn.step == Step::CombatEnd
+                || self.state.ending.is_some() && self.state.turn.phase == Phase::Combat
+            {
                 player.mana_pool.expire_combat_retention();
             }
             if !special {
@@ -93,6 +95,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         self.clear_opening_hand_reveals();
         let (phase, step) = (self.state.turn.phase, self.state.turn.step);
         let (next_phase, next_step) = match (phase, step) {
+            _ if self.state.ending.is_some() => self.step_after_ending(),
             (_, Step::Untap) => {
                 self.queue_upkeep_delayed();
                 (Phase::Beginning, Step::Upkeep)
@@ -247,7 +250,17 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         self.state.players[usize::from(mate.get())].last_combat_attacked = theirs;
     }
 
-    fn finish_combat_end(&mut self) -> (Phase, Step) {
+    pub(super) fn finish_combat_end(&mut self) -> (Phase, Step) {
+        self.leave_combat();
+        if self.state.per_turn.phase_stack_active.0 {
+            self.pop_next_phase()
+        } else {
+            self.enter_second_main_or_skip()
+        }
+    }
+
+    /// Everything that ends with a combat phase, however it ends.
+    pub(super) fn leave_combat(&mut self) {
         self.state.delayed.retain(|watch| {
             !matches!(
                 watch.when,
@@ -287,11 +300,6 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     .retain(|r| !matches!(r, crate::object::Rider::MustAttackPlayerThisCombat(_)));
             },
         );
-        if self.state.per_turn.phase_stack_active.0 {
-            self.pop_next_phase()
-        } else {
-            self.enter_second_main_or_skip()
-        }
     }
 
     fn enter_first_main_or_skip(&mut self) -> (Phase, Step) {

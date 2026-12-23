@@ -1236,6 +1236,9 @@ pub mod prelude {
     /// would put every counter this pool has ever needed into the namespace
     /// of every card file.
     pub use crate::counters;
+    // Lane "effects".
+    pub use crate::ability::ModesInstead;
+    pub use crate::effect::ReselectedAttackers;
     pub use crate::effect::{
         Amount, AnyPlayerCost, AttachHost, AttachmentSource, ChooseMove, ChooseZone, ColorSubject,
         CombatWatchEvent, CopyCleanup, CounterDestination, CounterDonor, CounterKind, CounterScope,

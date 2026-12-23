@@ -17,6 +17,7 @@ use baylee_cards_dsl::{Effect, Filter, PlayerRel, SpellMode, TargetReq, TargetSp
 use baylee_core::ids::{AbilityRef, SeatSet};
 
 mod delayed;
+mod ending;
 mod entering;
 mod future_attacks;
 mod lifetimes;
@@ -718,6 +719,15 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             //     state-based actions, and they need the card lookup, so
             //     they sit here rather than inside `sba::run`.
             if self.day_night_statics() {
+                continue;
+            }
+            // 2d. The turn or the combat phase is being ended: with nothing
+            //     left for state-based actions, the next step begins, and
+            //     what triggered on the way waits for it (CR 725.1c-f).
+            if self.state.ending.is_some() {
+                if self.begin_step_after_ending() {
+                    return; // the cleanup step's discard is asked for
+                }
                 continue;
             }
             // 3. All simultaneously due triggers share the APNAP batch.

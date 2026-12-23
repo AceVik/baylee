@@ -89,10 +89,14 @@ fn cards_and_life(v: &str, add: &mut dyn FnMut(bool, &'static str)) {
             || v.ends_with("ThenDraw")
             || v.ends_with("OrDraw")
             || v == "DrawIfGuessWrong"
-            || v == "Connive",
+            || v == "Connive"
+            || v == "ConniveObject",
         "draw",
     );
-    add(v.contains("Discard") || v == "Connive", "discard");
+    add(
+        v.contains("Discard") || v == "Connive" || v == "ConniveObject",
+        "discard",
+    );
     add(v.starts_with("Destroy"), "destroy");
     add(
         v.contains("Exile") && !v.starts_with("ReturnLinked"),

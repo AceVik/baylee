@@ -1201,6 +1201,15 @@ impl Tx<'_> {
         let mut wrap_in_second_target = false;
         let mut wave27c_multi_wrap: Option<super::wave27c::MultiTargetAction> = None;
         let effects = if !second_target_here
+            && unless.is_none()
+            && dying.is_none()
+            && at_end.is_none()
+            && !optional_counter
+            && let Some(effects) =
+                self.lane_effects_chain(&api, &mut p, &mut sub, target.as_deref(), targets_here)
+        {
+            effects
+        } else if !second_target_here
             && chain.second_target.is_none()
             && api != "Branch"
             && let Some(split) = self
@@ -4321,7 +4330,7 @@ impl Tx<'_> {
             && !change_zone_targets_player)
             || (matches!(
                 api,
-                "Clone" | "CopyPermanent" | "TargetOnly" | "Play" | "Branch"
+                "Clone" | "CopyPermanent" | "TargetOnly" | "Play" | "Branch" | "Assimilate"
             ) && p.peek("TgtZone") == Some("Graveyard"))
             || (api == "Pump"
                 && p.peek("TgtZone") == Some("Graveyard")
@@ -4813,6 +4822,8 @@ impl Tx<'_> {
                         | "Animate"
                         | "SwitchBlock"
                         | "BecomesBlocked"
+                        | "Assimilate"
+                        | "ChangeCombatants"
                 ) || api == "MultiplyCounter"
                     || Self::lane_targets_counters_several(api, p)
                     || (api == "Protection"
@@ -5649,6 +5660,11 @@ impl Tx<'_> {
                 Self::wave30_top_nothing_effect(p, target, targets_here, prior_target_used)?
             }
             "Amass" => self.amass_effect(p, target, targets_a_player)?,
+            "EndTurn" => Self::lane_effects_end_turn(p, targets_here)?,
+            "EndCombatPhase" => Self::lane_effects_end_combat_phase(p, targets_here)?,
+            "GainControlVariant" => self.lane_effects_to_owners(p, targets_here)?,
+            "Assimilate" => Self::lane_effects_assimilate(p, target, targets_here)?,
+            "ChangeCombatants" => self.lane_effects_reselect(p, target, targets_here)?,
             "Empower" => self.wave17b_empower_effect(p, target, targets_a_player)?,
             "Incubate" => self.incubate_effect(p, target, targets_a_player)?,
             "MultiplyCounter" => self.multiply_counter_effect(
@@ -6876,7 +6892,11 @@ impl Tx<'_> {
                 }
             }
             "Scry" => {
-                if !matches!(p.take("Defined").as_deref(), None | Some("You")) {
+                // "Target player scries" is that player's own library and
+                // choice (CR 701.22a), never the controller's.
+                if (targets_here && targets_a_player)
+                    || !matches!(p.take("Defined").as_deref(), None | Some("You"))
+                {
                     return None;
                 }
                 let raw = p.take("ScryNum").unwrap_or_else(|| "1".to_string());
@@ -8107,6 +8127,9 @@ impl Tx<'_> {
         targets_here: bool,
         single_target: bool,
     ) -> Option<Vec<String>> {
+        if let Some(effects) = self.lane_effects_connive_named(p, target, targets_here) {
+            return Some(effects);
+        }
         let defined = p.take("Defined");
         let player_only_target = target.is_some_and(|t| {
             matches!(

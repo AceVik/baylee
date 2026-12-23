@@ -1768,6 +1768,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         } else {
             crate::ability_log::resolved(&self.state, &self.lookup, res.on_stack);
         }
+        // The turn or the combat phase ends with this resolution (CR 725):
+        // nothing it left behind is put anywhere in the ordinary way.
+        if !res.mana_ability && self.state.ending.is_some() {
+            self.exile_the_stack(res.on_stack);
+            return;
+        }
         // The reflexive triggers this resolution created (CR 603.12) join
         // the queue as it ends, and from there take the ordinary path.
         // `queue_new_triggers` sorts them with that pass's other triggers

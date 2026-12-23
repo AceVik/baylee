@@ -6687,3 +6687,19 @@ Sentences the reader learned with those cards (19.12.2026), each general and non
   alone. `CopyMod::AddCountersOfCopied` is an entry action, no copiable value.
 - An inset "Vengeance" spell on a creature card is a second face with
   `aftermath = true` and `castable_from_hand = false`.
+
+## Effects, modes and choices (lane "effects", 22.12.2026)
+
+- "Cast this spell only … if you've been attacked this step" is `Condition::YouWereAttackedThisCombat`: a creature was declared as an attacker attacking *you* in this combat (`CR 508.6`), so it stays true when that attacker has left combat, and an attack on a planeswalker or a battle you protect does not count.
+- "Choose up to one —" on a trigger is the printed modes and one more, `mode!(&[])`, which a player picks to decline. No mode chosen, no ability on the stack (`CR 603.3c`, from rules revision 6 on; before it the ability went there and did nothing, *Ertai Resurrected*).
+- `Announce$ X` on a modal spell is the X of its mana cost (`CR 601.2b`); nothing else may be announced there.
+- "End the turn" is `Effect::EndTheTurn` and "end the combat phase" `Effect::EndCombatPhase` (`CR 725`). The rest of the same resolution still happens; then the stack is exiled, the spell itself included, and what had triggered is dropped. What triggers on the way goes on the stack in the cleanup step. Outside a combat phase the second does nothing, so a card needs no condition of its own for that.
+- An instruction to another player ("its controller amasses Goblins X", *Azog, Moria's Ruin*) is `Effect::AsPlayer { who, effects }`: inside it "you" is that one player. Put no amount in it that asks about the ability's controller; the reader takes a number, X and the target's power and refuses the rest.
+- "It connives" of the permanent a trigger is about, or of the enchanted creature, is `Effect::ConniveObject { target, amount }`; `Effect::Connive` stays the target's or the source's. "It becomes unprepared" is `Effect::BecomeUnprepared { target }`.
+- "Choose odd or even. Destroy each … of the chosen quality" is `Effect::ChooseOne` between the two sentences, each with `Filter::ManaValueParity { odd }`. Its options say "odd" and "even" by themselves (`cards::lines::inline_mode_words`). A quality chosen as a permanent enters is not this.
+- "Each player gains control of all [permanents] they own" is `Effect::PermanentsToOwners { filter }`, and `Effect::AllCreaturesToOwner` for all creatures.
+- "If you've scried this turn" is `Condition::ScriedThisTurn`, "surveilled" `Condition::SurveilledThisTurn`; scry 0 and surveil 0 are neither.
+- "Surveil 1. If you put a [filter] card into your graveyard this way, put that card into your hand" is `CaptureAffected` around the surveil with `GraveyardAllToHand { filter: &Filter::And(&[Filter::IsRemembered, …]) }` after it.
+- "You may reselect which player or permanent that creature is attacking" is `Effect::ReselectAttacked { creatures, players_only }` (`CR 508.7`). Write no `MayDo` around it for the "may": what the creature attacks now is among the answers. What it was declared against stays what it attacked.
+- "Until end of turn, you may activate loyalty abilities of [these] any time you could cast an instant" is `Effect::continuous` with `Modifier::MayActivateLoyaltyAsInstant`; a planeswalker that arrives later counts too.
+- "Choose one. If you control a commander as you cast this spell, you may choose both instead" is `ModeCount::ONE` in the ability and the higher count in the face: `modes_instead = Some(ModesInstead { condition, choose: ModeCount { min: 1, max: 2 } })`. The condition is asked as the modes are chosen and never again. "Choose both instead" without a "may" is not this.

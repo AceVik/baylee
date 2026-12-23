@@ -1970,10 +1970,14 @@ fn wave7_amass_and_prepare_rules() {
          A:AB$ AlterAttribute | Cost$ 2 | Defined$ Self | Attributes$ Saddled",
     );
     assert!(saddle_self.abilities[0].contains("Effect::BecomeSaddled"));
-    assert!(refused(
+    let unprepare = read(
         "Name:Unprepare\nTypes:Creature\nPT:2/2\n\
-         A:AB$ AlterAttribute | Cost$ 1 | Attributes$ Prepared | Activate$ False"
-    ));
+         A:AB$ AlterAttribute | Cost$ 1 | Attributes$ Prepared | Activate$ False",
+    );
+    assert!(
+        unprepare.abilities[0]
+            .contains("Effect::BecomeUnprepared { target: TargetSpec::ThisObject }")
+    );
     let suspector = read(
         "Name:Suspector\nTypes:Creature\nPT:2/2\n\
          A:AB$ AlterAttribute | Cost$ 1 | ValidTgts$ Creature | Attributes$ Suspected",

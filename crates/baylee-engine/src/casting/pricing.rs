@@ -2937,6 +2937,7 @@ fn preview_distinct_target_bounds(
         .find_map(baylee_cards_dsl::AbilityDef::modal_spell)
     {
         let abilities = def.abilities_for_face(face_idx);
+        let choose = super::modes_now(state, player, card, face, choose);
         min_d = if choose.min == 0 { 0 } else { u32::MAX };
         // CR 601.2b–f: price the targets of the complete set of modes.
         // Two modes naming the same object still contribute only one target.

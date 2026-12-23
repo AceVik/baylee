@@ -312,6 +312,13 @@ pub fn condition_holds_with_context(
                     == 1
             })
         }
+        Condition::YouWereAttackedThisCombat => state
+            .combat
+            .declared_against_players
+            .iter()
+            .any(|&(_, attacked)| attacked == you),
+        Condition::ScriedThisTurn => state.per_turn.scried_seats.items.contains(&you),
+        Condition::SurveilledThisTurn => state.per_turn.surveilled_seats.items.contains(&you),
         Condition::FirstCombatPhaseOfTurn => {
             state.turn.phase == crate::turn::Phase::Combat
                 && state.per_turn.combat_phases.begun == 1

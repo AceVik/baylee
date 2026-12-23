@@ -853,6 +853,9 @@ fn render_face(
         if let Some(e) = body.entwine.as_deref() {
             fields.push(format!("entwine = {e}"));
         }
+        if let Some(instead) = body.modes_instead.as_deref() {
+            fields.push(format!("modes_instead = {instead}"));
+        }
         if let Some(b) = body.buyback.as_deref() {
             fields.push(format!("buyback = {b}"));
         }

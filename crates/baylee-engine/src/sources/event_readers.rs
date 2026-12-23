@@ -369,6 +369,8 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::Plot { target }
         | Effect::Suspect { target }
         | Effect::Unsuspect { target }
+        | Effect::ConniveObject { target, .. }
+        | Effect::BecomeUnprepared { target }
         | Effect::AddTempModifier { target, .. }
         | Effect::BecomeChosenBasicLandType { target, .. }
         | Effect::PutEachCounterKindFromSource { target }

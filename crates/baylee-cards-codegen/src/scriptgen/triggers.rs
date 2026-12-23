@@ -3886,7 +3886,8 @@ impl Tx<'_> {
                 e.starts_with("Effect::MayDo {") || e.starts_with("Effect::PlayerMayPay")
             }))
             || (chain.effects.len() == 1
-                && chain.effects[0] == "Effect::MayDo { effects: &[Effect::ToggleTapTarget] }");
+                && (chain.effects[0] == "Effect::MayDo { effects: &[Effect::ToggleTapTarget] }"
+                    || chain.effects[0].starts_with("Effect::ReselectAttacked {")));
         if let Some(decider_rel) = may_decider {
             let decider_name = decider.as_deref().unwrap_or("?");
             if chain.target.is_some() || chain.second_target.is_some() {

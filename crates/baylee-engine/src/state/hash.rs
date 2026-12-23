@@ -88,6 +88,7 @@ impl GameState {
             resolution_remembered_players: _,
             active_exiler: _,
             discovered,
+            ending,
             divided,
             synthetic_copies,
             commanders,
@@ -322,6 +323,10 @@ impl GameState {
         pending_copied_faces.hash(&mut h);
         // A discovered card waiting for the resolution that found it to end.
         discovered.hash(&mut h);
+        // Lane "effects": only while the turn or the combat phase is ended.
+        if let Some(ending) = ending {
+            (782_u16, ending).hash(&mut h);
+        }
         // How an ability on the stack divides its damage.
         divided.hash(&mut h);
         // The look-back lists are not scan bookkeeping that a priority
@@ -385,6 +390,12 @@ impl GameState {
                 identity.hash(&mut h);
                 hash_characteristics(&mut h, base);
             }
+        }
+        // Lane "effects": who was attacked, once that is not who is.
+        if combat.was_reselected() {
+            h.u8(255);
+            h.u16(784);
+            combat.declared_against_players.hash(&mut h);
         }
         if per_turn.track_last_combat_attacked.0 {
             if !combat.declared_against_players.is_empty() {
@@ -648,7 +659,7 @@ impl GameState {
             h.u32(position(b.blocker));
             h.u32(position(b.attacker));
         }
-        if self.per_turn.track_last_combat_attacked.0
+        if (self.per_turn.track_last_combat_attacked.0 || self.combat.was_reselected())
             && !self.combat.declared_against_players.is_empty()
         {
             let mut pairs: Vec<_> = self
@@ -1032,6 +1043,13 @@ impl GameState {
             h.u16(612);
             h.usize(self.per_turn.surveilled_seats.items.len());
             for &seat in &self.per_turn.surveilled_seats.items {
+                h.u8(seat.get());
+            }
+        }
+        if self.per_turn.scried_seats.tracked && !self.per_turn.scried_seats.items.is_empty() {
+            h.u16(783);
+            h.usize(self.per_turn.scried_seats.items.len());
+            for &seat in &self.per_turn.scried_seats.items {
                 h.u8(seat.get());
             }
         }
@@ -4314,6 +4332,12 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
         F::SameNameAsSource => {
             h.u8(255);
             h.u16(985);
+        }
+        // Lane "effects": tags 780 to 819.
+        F::ManaValueParity { odd } => {
+            h.u8(255);
+            h.u16(780);
+            h.u8(u8::from(*odd));
         }
     }
 }

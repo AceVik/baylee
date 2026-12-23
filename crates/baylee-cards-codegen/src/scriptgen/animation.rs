@@ -291,7 +291,10 @@ impl Tx<'_> {
                 return None;
             }
         };
-        self.animate_for_filter(p, filter, target, None, source_only, source_only, false)
+        // A static ability the affected permanent gains is that permanent's
+        // own, "you" being its controller (CR 113.7a), whichever it is.
+        let own_static = source_only || target.is_some();
+        self.animate_for_filter(p, filter, target, None, source_only, own_static, false)
     }
 
     fn animate_subject_guard_filter(&mut self, qual: &str) -> Option<String> {

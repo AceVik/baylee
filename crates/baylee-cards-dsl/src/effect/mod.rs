@@ -7046,6 +7046,76 @@ pub enum Effect {
     /// prints it. Appended to preserve replay identities.
     CastParadigmCopy,
     // --- end of the block of lane "statics" ---
+    // Lane "effects", from here on.
+    /// "End the turn" (CR 725.1; *Time Stop*). The rest of this resolution
+    /// still happens, then every spell and ability on the stack is exiled,
+    /// this one too, what had triggered and was not yet on the stack never
+    /// gets there, and the game goes straight to the cleanup step.
+    EndTheTurn,
+    /// "End the combat phase" (CR 725.2; *Mandate of Peace*): as
+    /// [`Self::EndTheTurn`], but the game goes to the next phase, with no
+    /// end of combat step between. Nothing at all outside a combat phase
+    /// (CR 725.2g).
+    EndCombatPhase,
+    /// `effects` as instructions to another player: "its controller amasses
+    /// Goblins X" (*Azog*), "target player scries X". Within them "you" is
+    /// that player, who makes their choices and whose library, permanents
+    /// and tokens they are about. An amount that asks about the ability's own
+    /// controller has no place in them. `who` names one player; a player who
+    /// has left does nothing.
+    AsPlayer {
+        /// The one player who carries the instructions out.
+        who: PlayerRel,
+        /// What that player does, in order.
+        effects: &'static [Effect],
+    },
+    /// A permanent the instruction names connives N (CR 701.50), where
+    /// [`Self::Connive`] is about the target or the source: "you may have it
+    /// connive" of the creature that entered. One that has left the
+    /// battlefield still has its last controller draw and discard
+    /// (CR 701.50b).
+    ConniveObject {
+        /// Which permanent: the event's, or the one the source is attached to.
+        target: TargetSpec,
+        /// N, 1 for a plain "connives".
+        amount: Amount,
+    },
+    /// "It becomes unprepared" (CR 723.3b): the prepared designation goes,
+    /// and with it the copy of the prepare spell in exile.
+    BecomeUnprepared {
+        /// Which permanent: the event's, or the one the source is attached to.
+        target: TargetSpec,
+    },
+    /// "Each player gains control of all [permanents] they own" (*Brooding
+    /// Saurian*), all at once and for good (CR 611.2c). For all creatures
+    /// there is [`Self::AllCreaturesToOwner`].
+    PermanentsToOwners {
+        /// Which permanents go home.
+        filter: &'static Filter,
+    },
+    /// "You may reselect which player or permanent \[these creatures\] are
+    /// attacking" (CR 508.7; *Portal Mage*). The controller chooses, for each
+    /// creature they want to, among the opponents of its controller and what
+    /// those control or protect; keeping what it attacks is one of the
+    /// answers, so the "may" needs no question of its own.
+    ReselectAttacked {
+        /// Which attacking creatures.
+        creatures: ReselectedAttackers,
+        /// "Which player", with no planeswalker or battle among the choices
+        /// (*Capricopian*).
+        players_only: bool,
+    },
+}
+
+/// The creatures of an [`Effect::ReselectAttacked`].
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum ReselectedAttackers {
+    /// The targets, as many as were chosen.
+    Targets,
+    /// The source.
+    This,
+    /// Every attacking creature that matches as this resolves.
+    All(&'static Filter),
 }
 
 /// How kept results of [`Effect::RollDiceEx`] combine before modifiers (`CR 706.2`, `CR 706.6`).

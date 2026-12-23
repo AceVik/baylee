@@ -831,6 +831,14 @@ pub enum Filter {
     /// said beside it. Appended to preserve replay identities.
     SameNameAsSource,
     // --- end of the block of lane "statics" ---
+    // Lane "effects", from here on.
+    /// Mana value odd, or even; zero is even (CR 107.1). "Each other
+    /// creature with mana value of the chosen quality" is one of the two per
+    /// branch of the choice.
+    ManaValueParity {
+        /// `true` for odd.
+        odd: bool,
+    },
 }
 
 /// What a creature is attacking ([`Filter::AttackingDefender`]), or what the
@@ -1090,6 +1098,17 @@ impl Filter {
     // differently-named `static` in twenty-six card files, which is
     // twenty-six chances to write `LacksType` by accident and no way to
     // grep for the ones that did.
+
+    /// `Some(true)` for a filter that asks for an odd mana value, on its own
+    /// or beside other clauses, `Some(false)` for an even one.
+    #[must_use]
+    pub fn mana_value_parity(&self) -> Option<bool> {
+        match self {
+            Self::ManaValueParity { odd } => Some(*odd),
+            Self::And(clauses) => clauses.iter().find_map(Self::mana_value_parity),
+            _ => None,
+        }
+    }
 
     /// A creature.
     pub const CREATURE: Self = Self::HasType(TypeSet::CREATURE);

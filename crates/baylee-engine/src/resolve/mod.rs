@@ -88,6 +88,7 @@ mod any_player_payment;
 mod attacking_tokens;
 mod blocked_returns;
 mod half_damage;
+pub(in crate::resolve) mod lane_effects;
 mod life;
 pub(crate) mod linked_counters;
 pub mod loot;
@@ -103,6 +104,8 @@ pub(crate) use remembered::{
 };
 mod pick_each;
 mod regeneration;
+mod reselect_attacked;
+pub use reselect_attacked::resume_reselected_player;
 mod retarget;
 mod reveal_put;
 mod source_color;
@@ -3414,6 +3417,7 @@ fn run_nested_with(
     let frames_before = res.subject.target_restore_frames.len();
     let capture_before = res.subject.capture_frames.len();
     let repeat_before = res.subject.repeat_frames.len();
+    let acting_before = res.subject.acting_frames.len();
     let outer_after_len = res.effects.len().saturating_sub(res.pc + 1);
     let mut nested = Resolution {
         source: res.source,
@@ -3470,6 +3474,12 @@ fn run_nested_with(
             for frame in &mut res.subject.capture_frames[capture_before..] {
                 frame.tail_from_end += outer_after_len;
             }
+            if res.subject.acting_frames.len() > acting_before {
+                res.controller = nested.controller;
+                for frame in &mut res.subject.acting_frames[acting_before..] {
+                    frame.tail_from_end += outer_after_len;
+                }
+            }
             if res.subject.repeat_frames.len() > repeat_before {
                 res.event_object = nested.event_object;
                 for frame in &mut res.subject.repeat_frames[repeat_before..] {
@@ -3499,6 +3509,12 @@ fn run_nested_with(
             }
             for frame in &mut res.subject.capture_frames[capture_before..] {
                 frame.tail_from_end += outer_after_len;
+            }
+            if res.subject.acting_frames.len() > acting_before {
+                res.controller = nested.controller;
+                for frame in &mut res.subject.acting_frames[acting_before..] {
+                    frame.tail_from_end += outer_after_len;
+                }
             }
             if res.subject.repeat_frames.len() > repeat_before {
                 res.event_object = nested.event_object;

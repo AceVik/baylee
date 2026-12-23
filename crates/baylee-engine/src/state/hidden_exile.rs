@@ -202,6 +202,11 @@ impl GameState {
     fn record_scry(&mut self, player: PlayerId, asked: u8, count: u8) {
         if asked > 0 {
             self.note_deed(player, baylee_cards_dsl::TurnDeed::Scry);
+            if self.per_turn.scried_seats.tracked
+                && !self.per_turn.scried_seats.items.contains(&player)
+            {
+                self.per_turn.scried_seats.items.push(player);
+            }
         }
         if asked == 0
             || !self.has_trigger_observer(|t| matches!(t, baylee_cards_dsl::Trigger::Scried { .. }))

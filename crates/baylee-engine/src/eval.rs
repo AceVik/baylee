@@ -1278,6 +1278,7 @@ pub(crate) fn matches_projected_with_choices(
         Filter::WasCastByYou => obj.cast_history.caster() == Some(you),
         Filter::CastFromZone(zone) => object_was_cast_from_zone(obj, *zone),
         Filter::CmcAtMost(n) => chars.mana_value() <= *n,
+        Filter::ManaValueParity { odd } => (chars.mana_value() % 2 == 1) == *odd,
         Filter::ManaCostIs(cost) => chars.mana_cost == **cost,
         Filter::ColorInManaCost(color) => {
             mana_symbols_of(obj, baylee_core::color::ColorSet::from_slice(&[*color])) > 0

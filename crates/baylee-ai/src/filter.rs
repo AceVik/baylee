@@ -513,6 +513,7 @@ impl HeuristicAgent {
             // has-*any* rather than has-all whatever a filter names.
             Filter::HasKeyword(k) => Some(object.keywords & k.bits() != 0),
             Filter::CmcAtMost(n) => Some(object.mana_value <= *n),
+            Filter::ManaValueParity { odd } => Some((object.mana_value % 2 == 1) == *odd),
             Filter::CmcAtLeast(n) => Some(object.mana_value >= *n),
             Filter::EvenManaValue => Some(object.mana_value.is_multiple_of(2)),
             Filter::Suspended => Some(object.suspended),

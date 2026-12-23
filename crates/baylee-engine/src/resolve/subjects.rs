@@ -169,6 +169,9 @@ pub struct SubjectContext {
     pub(super) vote_queue: Option<Box<super::vote::VoteQueue>>,
     pub(super) branch_frames: Vec<super::wave13a::BranchFrame>,
     pub(super) target_restore_frames: Vec<TargetRestoreFrame>,
+    /// Players carrying out instructions in the controller's place,
+    /// innermost last ([`baylee_cards_dsl::Effect::AsPlayer`]).
+    pub(super) acting_frames: Vec<super::lane_effects::ActingFrame>,
     /// Objects remembered by the innermost enclosing
     /// [`baylee_cards_dsl::Effect::CaptureAffected`], active while its `then`
     /// runs (`CR 400.7`, `CR 608.2h`).
@@ -428,6 +431,7 @@ impl SubjectContext {
             vote_queue: None,
             branch_frames: Vec::new(),
             target_restore_frames: Vec::new(),
+            acting_frames: Vec::new(),
             remembered_objects: None,
             capture_frames: Vec::new(),
             awaited_entries: Vec::new(),
@@ -711,6 +715,14 @@ impl SubjectContext {
                 .wrapping_add(crate::state::structural_fingerprint(&(
                     340_u16,
                     &self.target_restore_frames,
+                )));
+        }
+        if !self.acting_frames.is_empty() {
+            h = h
+                .wrapping_mul(31)
+                .wrapping_add(crate::state::structural_fingerprint(&(
+                    781_u16,
+                    &self.acting_frames,
                 )));
         }
         if !self.third_targets.is_empty() || !self.third_target_players.is_empty() {

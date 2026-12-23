@@ -71,6 +71,7 @@ mod horse_johan;
 mod imprison;
 mod keywords;
 mod kicker;
+mod lane_effects;
 mod lane_faults;
 mod lane_filter;
 mod lane_filters;
@@ -327,12 +328,12 @@ fn parse_face(lines: &[&str]) -> CardScript {
             "DeckRule" => out.keywords.push(line.to_string()),
             "A" | "T" | "S" | "R" => out.rules.push((
                 prefix.chars().next().unwrap_or('A'),
-                lane_targets::spaced_bars(rest),
+                lane_effects::bars_apart(rest),
             )),
             "SVar" => {
                 if let Some((name, body)) = rest.split_once(':') {
                     out.svars
-                        .insert(name.to_string(), lane_targets::spaced_bars(body));
+                        .insert(name.to_string(), lane_effects::bars_apart(body));
                 } else {
                     out.unknown_lines.push(line.to_string());
                 }

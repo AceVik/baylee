@@ -26,11 +26,13 @@ mod intrinsic;
 mod lands;
 mod lane_mixed2;
 mod library_top;
+mod modes_instead;
 pub(crate) use additional::{
     additional_card_enters_graveyard, additional_payment_capacity, additional_payment_capacity_for,
     additional_payment_capacity_for_x, additional_spell_costs, distinct_answers_exist,
     extend_sacrifices_per_mana_symbol, pitch_costs_payable, remaining_spell_card_costs,
 };
+pub(crate) use modes_instead::modes_now;
 mod payment;
 mod permissions;
 pub(crate) mod player_locks;

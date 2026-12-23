@@ -1066,6 +1066,13 @@ pub(super) fn resume_inner(
                 return next_choice(state, res, since, pending);
             }
         }
+        AwaitingOp::ReselectAttacked(asked) => {
+            if let Some(pending) =
+                super::reselect_attacked::resume_objects(state, res, *asked, chosen)
+            {
+                return next_choice(state, res, since, pending);
+            }
+        }
         AwaitingOp::Myriad(plan) => {
             if let Some(pending) =
                 super::wave4_combat::resume_myriad_walker(state, res, *plan, chosen)

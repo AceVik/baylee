@@ -894,7 +894,7 @@ fn w20_divided_counters_and_modal_refusals() {
         revival.abilities
     );
 
-    // Clusters 1-2 & divided-counter hazards remain honestly refused:
+    // Cluster 1 & divided-counter hazards remain honestly refused:
     for bad in [
         // Cluster 1: dynamic Count$Compare modal count
         "Name:DynamicCharmCount\nManaCost:1 W\nTypes:Instant\n\

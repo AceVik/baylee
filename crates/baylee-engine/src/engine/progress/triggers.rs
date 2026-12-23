@@ -549,6 +549,29 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         .unwrap_or_default()
     }
 
+    /// "If no mode is chosen, the ability is removed from the stack"
+    /// (CR 603.3c): the mode without effect or target a player declines
+    /// "choose up to one" with is no mode. The ability has triggered all the
+    /// same. Answers whether it was.
+    pub(in crate::engine) fn drop_trigger_without_a_mode(&mut self, mode: usize) -> bool {
+        // COMPAT(rules_revision 6): below it the ability went on the stack
+        // and resolved without effect.
+        if self.state.rules_revision < 6 {
+            return false;
+        }
+        let Some(t) = self.trigger_queue.front().cloned() else {
+            return false;
+        };
+        let declined = self
+            .modal_trigger_modes(&t)
+            .and_then(|(modes, _)| modes.get(mode))
+            .is_some_and(|mode| mode.effects.is_empty() && mode.targets.is_none());
+        if declined {
+            self.no_mode_chosen();
+        }
+        declined
+    }
+
     pub(in crate::engine) fn record_modal_trigger_mode(&mut self, mode: usize) {
         use baylee_cards_dsl::ModalRestriction;
         let Some(t) = self.trigger_queue.front() else {
