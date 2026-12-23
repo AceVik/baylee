@@ -179,6 +179,19 @@ pub(super) fn event_amount_for(
     if let Trigger::AttackWithExactly(n) = trigger {
         return Some(u32::from(*n));
     }
+    amount_in_event(trigger, event, batch, state, you, context)
+}
+
+/// The number the event itself carries, where no group of objects is counted:
+/// counters put, life lost, damage dealt.
+fn amount_in_event(
+    trigger: &Trigger,
+    event: &GameEvent,
+    batch: &[crate::event::JournalEntry],
+    state: &GameState,
+    you: PlayerId,
+    context: crate::text_changes::RuleContext,
+) -> Option<u32> {
     // "That many", of the counters that were put. COMPAT(rules_revision 6):
     // below it such a trigger carried no number.
     if state.rules_revision >= 6
