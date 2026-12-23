@@ -940,25 +940,28 @@ fn every_change() -> Vec<What> {
         ]
         .map(What::Game),
     );
-    all.extend(
-        [
-            Cannot::RemovePlayer,
-            Cannot::PlayerDeck,
-            Cannot::PlayerName,
-            Cannot::PlayerReady,
-            Cannot::Password,
-            Cannot::Clock,
-            Cannot::Spectators,
-            Cannot::CardDetails,
-            Cannot::OwnModel,
-            Cannot::Leave,
-            Cannot::Unclear,
-            Cannot::Start,
-            Cannot::Other,
-        ]
-        .map(What::Cannot),
-    );
     all
+}
+
+/// Everything the room does not offer.
+fn every_cannot() -> Vec<What> {
+    [
+        Cannot::RemovePlayer,
+        Cannot::PlayerDeck,
+        Cannot::PlayerName,
+        Cannot::PlayerReady,
+        Cannot::Password,
+        Cannot::Clock,
+        Cannot::Spectators,
+        Cannot::CardDetails,
+        Cannot::OwnModel,
+        Cannot::Leave,
+        Cannot::Unclear,
+        Cannot::Start,
+        Cannot::Other,
+    ]
+    .map(What::Cannot)
+    .into()
 }
 
 /// Every line and every reason in every language says something and leaves
@@ -969,7 +972,8 @@ fn every_line_reads_in_every_language() {
     let mut game = Server::new(&FOUR[..3], 2).game;
     game.seats[3].kind = SeatKind::Ai;
     let table = Table::of(&game, false);
-    let all = every_change();
+    let mut all = every_change();
+    all.extend(every_cannot());
     let whole = |lang: Lang, words: &str| {
         assert!(!words.trim().is_empty(), "{lang:?}");
         assert!(!words.contains(['{', '}']), "{lang:?}: {words}");
