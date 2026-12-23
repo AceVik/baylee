@@ -3,6 +3,7 @@
 use super::{Film, FrontScene, KEEP, Loop, Loops, Vista, VistaClock, download, reel};
 use crate::media;
 use bevy::prelude::*;
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
@@ -11,6 +12,8 @@ use bevy::platform::time::Instant;
 enum News {
     /// A scene's film, or none that was approved.
     Film(bool, Option<Film>),
+    /// What this device plays, before the first film comes.
+    Plays(download::Rendition),
     /// No film is fetched in this session: the stills stand.
     None(super::Still),
 }
@@ -23,6 +26,12 @@ pub(super) struct Delivery {
     receiver: Option<Mutex<mpsc::Receiver<News>>>,
     attempt: u8,
     next: Option<Instant>,
+    /// The full films are being fetched, or were.
+    full: bool,
+    /// They were too much for this machine: the small ones take their place.
+    /// It is one step and never goes back within a session, so a film cannot
+    /// come and go. A small one that is late leaves the still.
+    less: bool,
 }
 
 // Keep the first verified movie for the whole session. Older signed pins
@@ -68,19 +77,42 @@ async fn deliver<A: Copy + Eq>(
 }
 
 impl Delivery {
+    /// Goes over to the small films when a full one came too late, or the
+    /// whole page does while one plays.
+    fn step_down(&mut self, loops: &Loops, struggling: bool) {
+        let late = |lp: &Arc<Loop>| lp.late.load(Ordering::Acquire);
+        let plays = |lp: &Arc<Loop>| lp.active.load(Ordering::Acquire) && lp.showing();
+        if !self.full || !(loops.iter().any(late) || struggling && loops.iter().any(plays)) {
+            return;
+        }
+        info!("vista: the full films are too much for this machine, the small ones follow");
+        for lp in loops.iter() {
+            lp.failed.store(true, Ordering::Release);
+        }
+        *self = Self {
+            less: true,
+            ..Self::default()
+        };
+    }
+
     fn start(&mut self, wanted: [bool; 2]) {
         let (tx, rx) = mpsc::channel();
         self.receiver = Some(Mutex::new(rx));
         self.attempt += 1;
+        let less = self.less;
         if let Err(error) = reel::background(move || async move {
             let rendition = match reel::rendition().await {
-                Ok(rendition) => rendition,
+                Ok(rendition) => download::Rendition {
+                    small: rendition.small || less,
+                    ..rendition
+                },
                 Err(still) => {
                     let _ = tx.send(News::None(still));
                     return;
                 }
             };
             debug!(?rendition, "Selected vista format");
+            let _ = tx.send(News::Plays(rendition));
             let select = |catalog| download::scenes(catalog, rendition);
             let local: Vec<_> = media::held().into_iter().map(select).collect();
             deliver(
@@ -115,12 +147,13 @@ impl Delivery {
                 Ok(News::Film(tavern, film)) => {
                     let slot = usize::from(tavern);
                     if let Some(lp) = film.and_then(|film| Loop::start(tavern, film, KEEP)) {
-                        let _ = loops.slots[slot].set(lp);
+                        let _ = loops.slots[slot][usize::from(self.less)].set(lp);
                     } else {
                         debug!(tavern, "Vista unavailable, keeping the local still");
                     }
                     loops.waiting[slot] = false;
                 }
+                Ok(News::Plays(rendition)) => self.full = !rendition.small,
                 Ok(News::None(still)) => {
                     info!(?still, "vista: no film is fetched, the stills stand");
                     loops.still = Some(still);
@@ -148,6 +181,7 @@ pub(super) fn receive(
     front: Res<FrontScene>,
     surfaces: Query<(&Vista, Has<super::super::Settled>)>,
     quality: Option<Res<crate::quality::InUse>>,
+    struggling: Option<Res<crate::quality::FilmOnly>>,
 ) {
     // Plain backgrounds never show the regular surfaces. The explicit
     // scenery shortcut can still reveal a surface without Settled.
@@ -163,6 +197,7 @@ pub(super) fn receive(
     if delivery.receiver.is_some() {
         delivery.poll(&mut loops);
     }
+    delivery.step_down(&loops, struggling.is_some_and(|only| only.0));
     if !active
         || delivery.receiver.is_some()
         || delivery.attempt >= ATTEMPTS
@@ -170,10 +205,11 @@ pub(super) fn receive(
     {
         return;
     }
-    let missing = [0, 1].map(|i| loops.slots[i].get().is_none());
+    let turn = usize::from(delivery.less);
+    let missing = [0, 1].map(|i| loops.slots[i][turn].get().is_none());
     if missing.contains(&true) {
         // Retry in the background only, e.g. after reconnecting.
-        if delivery.attempt == 0 && reel::COVERS {
+        if delivery.attempt == 0 && !delivery.less && reel::COVERS {
             loops.waiting = missing;
         }
         delivery.start(missing);
@@ -328,13 +364,82 @@ mod tests {
         ));
     }
 
+    /// A browser may call a decoder fast that is not. One step down, and from
+    /// there to the still: a film never comes and goes.
+    #[test]
+    fn a_late_film_gives_way_to_the_small_one_and_that_one_to_the_still() {
+        use baylee_avif::Backend;
+        let film = || {
+            let bytes: &[u8] = include_bytes!("world-mobile.avif");
+            Film::read(Arc::from(bytes), Backend::HardwareAv1).unwrap()
+        };
+        let give_up = |lp: &Loop| {
+            lp.late.store(true, Ordering::Release);
+            lp.fail(&"late");
+        };
+        let mut loops = Loops::default();
+        let full = Loop::start(false, film(), KEEP).unwrap();
+        assert!(loops.slots[0][0].set(Arc::clone(&full)).is_ok());
+        let mut delivery = Delivery {
+            attempt: ATTEMPTS,
+            full: true,
+            ..Delivery::default()
+        };
+        delivery.step_down(&loops, false);
+        delivery.step_down(&loops, true);
+        assert!(!delivery.less, "in time, and nobody is watching it");
+
+        give_up(&full);
+        delivery.step_down(&loops, false);
+        assert!(delivery.less && delivery.attempt == 0, "asked for again");
+        let (tx, rx) = mpsc::channel();
+        delivery.receiver = Some(Mutex::new(rx));
+        let small = download::Rendition {
+            backend: Backend::HardwareAv1,
+            small: true,
+        };
+        tx.send(News::Plays(small)).unwrap();
+        tx.send(News::Film(false, Some(film()))).unwrap();
+        delivery.poll(&mut loops);
+        let playing = Arc::clone(loops.film(false).unwrap());
+        assert!(!Arc::ptr_eq(&playing, &full));
+        assert_eq!(loops.stands_still(), None);
+
+        delivery.attempt = 1;
+        give_up(&playing);
+        delivery.step_down(&loops, true);
+        assert_eq!(delivery.attempt, 1, "there is no third film");
+        assert_eq!(loops.stands_still(), Some(crate::vista::Still::NoDecoder));
+    }
+
+    /// The film may be in time and the page not.
+    #[test]
+    fn a_page_that_struggles_under_a_full_film_takes_the_small_one() {
+        let bytes: &[u8] = include_bytes!("world-mobile.avif");
+        let film = Film::read(Arc::from(bytes), baylee_avif::Backend::HardwareAv1).unwrap();
+        let loops = Loops::default();
+        let lp = Loop::start(false, film, KEEP).unwrap();
+        lp.active.store(true, Ordering::Release);
+        lp.showing.store(true, Ordering::Release);
+        assert!(loops.slots[0][0].set(lp).is_ok());
+        let mut small = Delivery::default();
+        small.step_down(&loops, true);
+        assert!(!small.less, "it plays the small one already");
+        let mut full = Delivery {
+            full: true,
+            ..Delivery::default()
+        };
+        full.step_down(&loops, true);
+        assert!(full.less);
+    }
+
     #[test]
     fn a_session_without_films_asks_once_and_says_why() {
         let (tx, rx) = mpsc::channel();
         let mut delivery = Delivery {
             receiver: Some(Mutex::new(rx)),
             attempt: 1,
-            next: None,
+            ..Delivery::default()
         };
         let mut loops = Loops {
             waiting: [true; 2],

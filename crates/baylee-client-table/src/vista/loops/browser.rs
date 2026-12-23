@@ -8,13 +8,15 @@
 
 mod paint;
 
-use std::cell::RefCell;
-use std::sync::Arc;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use baylee_avif::browser::{Decoder, Picture, decodes, object};
 use baylee_avif::{Backend, Bounds};
+use baylee_client_core::graphics::FilmWindow;
 use bevy::platform::time::Instant;
 use bevy::prelude::*;
 use bevy::render::render_asset::RenderAssets;
@@ -22,12 +24,12 @@ use bevy::render::render_resource::{TextureFormat, TextureUsages};
 use bevy::render::renderer::RenderDevice;
 use bevy::render::texture::GpuImage;
 use send_wrapper::SendWrapper;
-use wasm_bindgen::prelude::wasm_bindgen;
+use wasm_bindgen::prelude::{Closure, wasm_bindgen};
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
 use web_sys::js_sys::{Array, Object, Promise, Reflect};
 
-use self::paint::Painter;
+use self::paint::{Painter, caught, is_clean};
 use super::download::Rendition;
 use super::{Film, Loop, Loops, Planes, Still};
 
@@ -54,6 +56,23 @@ struct State {
     painter: Option<Painter>,
     unseen_since: Option<Instant>,
     lost: u8,
+    told: Rc<Cell<Told>>,
+    /// Whether the pictures come in time: how they came so far, when that was
+    /// last looked at, and what the newest was due at.
+    window: FilmWindow,
+    looked: Option<Instant>,
+    newest_ns: u64,
+}
+
+/// What the device said to this decoder's pictures. It answers a moment after
+/// they are drawn, and until it took the first, the still stands.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Told {
+    #[default]
+    NothingYet,
+    Asked,
+    Taken,
+    Refused,
 }
 
 impl Default for Reel {
@@ -68,6 +87,7 @@ impl Reel {
         let mut state = lp.reel.0.borrow_mut();
         state.film = Some(film);
         state.keep = keep;
+        rest_when_hidden(Arc::downgrade(lp), keep);
         Some(())
     }
 
@@ -124,29 +144,99 @@ impl State {
         if (frame.display_width(), frame.display_height()) != (size.x, size.y) {
             return Err("a picture is not of the track's size".to_owned());
         }
-        let refused = |error: JsValue| format!("a picture is refused: {error:?}");
-        let painter = match &mut self.painter {
-            Some(painter) => painter,
-            none => {
-                let device = device.wgpu_device().as_webgpu();
-                let device = device.ok_or("no WebGPU device")?;
-                none.insert(Painter::new(device).map_err(refused)?)
-            }
-        };
         let targets: Vec<&JsValue> = targets
             .iter()
             .filter_map(|target| Some(target.texture.as_webgpu()?.as_ref()))
             .collect();
-        painter.paint(frame, &targets).map_err(refused)
+        let device = device.wgpu_device().as_webgpu();
+        let device: &JsValue = device.ok_or("no WebGPU device")?;
+        let ((), errors) = caught(device, || {
+            let painter = match &mut self.painter {
+                Some(painter) => painter,
+                none => none.insert(Painter::new(device)?),
+            };
+            painter.paint(frame, &targets)
+        })
+        .map_err(|error| format!("a picture is refused: {error:?}"))?;
+        if self.told.get() == Told::NothingYet {
+            self.told.set(Told::Asked);
+        }
+        let told = Rc::clone(&self.told);
+        wasm_bindgen_futures::spawn_local(async move {
+            if !is_clean(errors).await {
+                told.set(Told::Refused);
+            } else if told.get() == Told::Asked {
+                told.set(Told::Taken);
+            }
+        });
+        self.newest_ns = picture.due_ns();
+        Ok(())
+    }
+
+    /// Whether the pictures on screen are too late for most of a while.
+    fn is_late(&mut self, playhead: u64) -> bool {
+        let now = Instant::now();
+        let Some(before) = self.looked.replace(now) else {
+            return false;
+        };
+        let behind = Duration::from_nanos(playhead.saturating_sub(self.newest_ns));
+        self.window
+            .observe((now - before).as_secs_f32(), behind.as_secs_f32())
     }
 
     /// Gives the decoder and its pictures back to the browser.
     fn rest(&mut self, lp: &Loop) {
+        self.told = Rc::default();
+        self.window = FilmWindow::default();
+        self.looked = None;
+        self.newest_ns = 0;
         if self.decoder.take().is_some() {
             lp.showing.store(false, Ordering::Release);
             lp.generation.fetch_add(1, Ordering::AcqRel);
         }
     }
+}
+
+/// Gives a film's decoder and pictures back when the tab has been hidden for
+/// `keep`. A hidden tab draws no frames, so [`copy`] would never do it.
+fn rest_when_hidden(lp: Weak<Loop>, keep: Duration) {
+    let Some(document) = web_sys::window().and_then(|window| window.document()) else {
+        return;
+    };
+    let page = document.clone();
+    let hidden = Closure::<dyn FnMut()>::new(move || {
+        if !page.hidden() {
+            return;
+        }
+        let (page, lp) = (page.clone(), Weak::clone(&lp));
+        wasm_bindgen_futures::spawn_local(async move {
+            after(keep).await;
+            // Back again meanwhile, or only for a moment: nothing to do.
+            if page.hidden()
+                && let Some(lp) = lp.upgrade()
+            {
+                lp.reel.0.borrow_mut().rest(&lp);
+            }
+        });
+    });
+    // It listens for as long as the page is open, as its film is kept.
+    if document
+        .add_event_listener_with_callback("visibilitychange", hidden.as_ref().unchecked_ref())
+        .is_ok()
+    {
+        hidden.forget();
+    }
+}
+
+/// Comes back after `time`.
+async fn after(time: Duration) {
+    let time = i32::try_from(time.as_millis()).unwrap_or(i32::MAX);
+    let passed = Promise::new(&mut |done, _| {
+        if let Some(window) = web_sys::window() {
+            let _ = window.set_timeout_with_callback_and_timeout_and_arguments_0(&done, time);
+        }
+    });
+    let _ = JsFuture::from(passed).await;
 }
 
 /// Two whole pictures for a loop of `size`: the running frame, and the first.
@@ -180,8 +270,18 @@ pub(super) fn copy(
     };
     for lp in loops.iter() {
         let mut state = lp.reel.0.borrow_mut();
-        let needed = lp.active.load(Ordering::Acquire) || lp.warm.load(Ordering::Acquire);
-        if !needed || lp.failed.load(Ordering::Acquire) {
+        if lp.failed.load(Ordering::Acquire) {
+            // For the session: nothing of it is wanted again.
+            if state.film.take().is_some() {
+                state.rest(lp);
+            }
+            continue;
+        }
+        let seen = lp.active.load(Ordering::Acquire);
+        if !seen {
+            state.looked = None;
+        }
+        if !(seen || lp.warm.load(Ordering::Acquire)) {
             let since = *state.unseen_since.get_or_insert_with(Instant::now);
             if since.elapsed() >= state.keep {
                 state.rest(lp);
@@ -194,7 +294,26 @@ pub(super) fn copy(
         };
         let ready = |handle: &Handle<Image>| images.get(handle.id()).is_some();
         if lp.paused.load(Ordering::Acquire) || !(ready(&now) && ready(&first)) {
+            state.looked = None;
             continue;
+        }
+        match state.told.get() {
+            Told::Refused => {
+                lp.fail(&"the graphics device refused its pictures");
+                continue;
+            }
+            // The first picture is drawn and not yet answered for.
+            Told::Asked => continue,
+            Told::Taken => lp.showing.store(true, Ordering::Release),
+            Told::NothingYet => {}
+        }
+        if seen && lp.showing() {
+            let playhead = lp.playhead_for(lp.generation.load(Ordering::Acquire));
+            if state.is_late(playhead) {
+                lp.late.store(true, Ordering::Release);
+                lp.fail(&"its pictures come too late");
+                continue;
+            }
         }
         let Some(picture) = state.turn(lp) else {
             continue;
@@ -209,10 +328,7 @@ pub(super) fn copy(
             .filter_map(|handle| images.get(handle.id()))
             .collect();
         match state.show(&picture, lp.size, &targets, &device) {
-            Ok(()) => {
-                state.lost = 0;
-                lp.showing.store(true, Ordering::Release);
-            }
+            Ok(()) => state.lost = 0,
             Err(error) => lp.fail(&error),
         }
     }
@@ -279,29 +395,26 @@ extern "C" {
     type Device;
     #[wasm_bindgen(method, catch, js_name = createTexture)]
     fn create_texture(this: &Device, descriptor: &Object) -> Result<JsValue, JsValue>;
-    #[wasm_bindgen(method, js_name = pushErrorScope)]
-    fn push_error_scope(this: &Device, filter: &str);
-    #[wasm_bindgen(method, js_name = popErrorScope)]
-    fn pop_error_scope(this: &Device) -> Promise;
     #[wasm_bindgen(method)]
     fn destroy(this: &Device);
 }
 
-/// Whether this browser draws a decoded picture. Nothing but a try tells: a
-/// refusal is thrown or comes as an error of the device, which on the game's
-/// own would be the end of the program. So it is tried once, with a picture of
-/// four pixels on a device of its own.
+/// Whether this browser draws a picture of the kind a decoder makes. Nothing
+/// but a try tells, so it is tried once, with four pixels on a device of its
+/// own, before some 33 MB of films are fetched. A decoded picture may still be
+/// refused: [`State::show`] listens for that on the game's own device.
 async fn draws_pictures() -> Result<bool, JsValue> {
     let window = web_sys::window().ok_or(JsValue::NULL)?;
     let gpu = Reflect::get(&window.navigator(), &"gpu".into())?;
     let adapter = JsFuture::from(gpu.unchecked_into::<Gpu>().request_adapter()?).await?;
     let device = JsFuture::from(adapter.unchecked_into::<Adapter>().request_device()?).await?;
     let device = device.unchecked_into::<Device>();
-    device.push_error_scope("validation");
-    let thrown = draw_four_pixels(&device);
-    let error = JsFuture::from(device.pop_error_scope()).await?;
+    let clean = match caught(&device, || draw_four_pixels(&device)) {
+        Ok(((), told)) => is_clean(told).await,
+        Err(_) => false,
+    };
     device.destroy();
-    Ok(thrown.is_ok() && error.is_null())
+    Ok(clean)
 }
 
 fn draw_four_pixels(device: &Device) -> Result<(), JsValue> {

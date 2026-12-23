@@ -878,8 +878,8 @@ mod tests {
         let world = start_with_keep(false, WORLD, PATIENCE).expect("world loop starts");
         let tavern = start_with_keep(true, TAVERN, PATIENCE).expect("tavern loop starts");
         let loops = Loops::default();
-        assert!(loops.slots[0].set(Arc::clone(&world)).is_ok());
-        assert!(loops.slots[1].set(Arc::clone(&tavern)).is_ok());
+        assert!(loops.slots[0][0].set(Arc::clone(&world)).is_ok());
+        assert!(loops.slots[1][0].set(Arc::clone(&tavern)).is_ok());
         let mut clock = VistaClock::default();
         clock.advance(1, false, false);
         let mut app = App::new();
