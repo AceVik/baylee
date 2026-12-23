@@ -86,7 +86,7 @@ fn table() -> (Bench, ObjectId) {
 }
 
 fn asks_to_pay(engine: &Bench) -> bool {
-    matches!(engine.pending(), Pending::ChooseMode { player, .. } if *player == me())
+    matches!(engine.pending(), Pending::ChooseCastMode { player, .. } if *player == me())
 }
 
 fn age(engine: &Bench, riders: ObjectId) -> u16 {
