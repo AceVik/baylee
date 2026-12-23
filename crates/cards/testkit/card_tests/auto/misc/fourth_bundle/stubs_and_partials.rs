@@ -32,13 +32,7 @@ fn jilt_returns_one_and_kicked_burns_another() {
         ];
         lk::float(&mut e, P0, &mana);
         cast_with_floating(&mut e, P0, index::JILT);
-        let kind = if kicked {
-            CastModeKind::Kicked
-        } else {
-            CastModeKind::Normal
-        };
-        let mode = choose_cast_kind(&e, kind);
-        e.apply(P0, PlayerAction::ChooseMode(mode)).unwrap();
+        lk::yes_no(&mut e, kicked);
         lk::aim(&mut e, &[giant], &[]);
         if kicked {
             lk::aim(&mut e, &[bears], &[]);
@@ -219,14 +213,11 @@ fn temper_turns_prevented_damage_into_counters() {
     let (card, bolt) = (index::TEMPER, index::LIGHTNING_BOLT);
     let mut e = lk::game_now(SEED, &[index::GRIZZLY_BEARS], &[], &[card, bolt], &[]);
     let bears = lk::obj(&e, P0, index::GRIZZLY_BEARS);
-    let mana = [
-        (ManaColor::Colorless, 3),
-        (ManaColor::White, 1),
-        (ManaColor::Red, 1),
-    ];
+    let mana = [(ManaColor::Colorless, 3), (ManaColor::White, 1)];
     lk::float(&mut e, P0, &mana);
     lk::cast_modal(&mut e, P0, card, 0, 2, &[bears], &[]);
     assert_eq!(pt(&e, bears), (2, 2), "nothing is prevented yet");
+    lk::float(&mut e, P0, &[(ManaColor::Red, 1)]);
     lk::cast_at(&mut e, P0, bolt, &[bears], &[]);
     assert_eq!(pt(&e, bears), (4, 4));
     assert_eq!(lk::damage_on(&e, bears), 1);

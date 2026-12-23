@@ -15,7 +15,9 @@ type Game = Engine<RegistryLookup>;
 /// `spare` more mana stays in P1's pool.
 fn third_shock(shrine: CardIndex, spare: u32) -> Game {
     let shocks = [index::SHOCK; 2];
-    let theirs = [index::SHOCK, index::SHOCK, index::FOREST, index::FOREST];
+    // Three Forests stay in hand: more than any of the shrines takes.
+    let forest = index::FOREST;
+    let theirs = [shocks[0], shocks[1], forest, forest, forest];
     let mut e = lk::game_now(SEED, &[shrine], &[], &shocks[..1], &theirs);
     lk::into_graveyard(&mut e, P0, index::SHOCK);
     lk::into_graveyard(&mut e, P1, index::SHOCK);
@@ -130,8 +132,14 @@ fn contamination_leaves_one_black_of_every_land() {
         index::FOREST,
         index::ANCIENT_TOMB,
         index::LLANOWAR_ELVES,
+        index::GRIZZLY_BEARS,
     ];
-    let mut e = lk::game_now(SEED, &board, &[], &[], &[]);
+    let revision = baylee_core::preset::RULES_REVISION;
+    let mut e = lk::game_at_with(revision, SEED, &board, &[], &[], &[], |e| {
+        // The upkeep's price: the Bears, not the Elves this test taps.
+        let bears = lk::obj(e, P0, index::GRIZZLY_BEARS);
+        lk::choose(e, &[bears]);
+    });
     let forest = lk::obj(&e, P0, index::FOREST);
     tap_basic(&mut e, P0, forest);
     activate(&mut e, P0, index::ANCIENT_TOMB, 0);
