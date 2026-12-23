@@ -73,6 +73,18 @@ fn middle(rect: &Value) -> Result<Target> {
     ))
 }
 
+/// One card of that name in `zone` that is not turned: a hand and a pile
+/// hold several, and any of them will do.
+fn upright(client: &Client, zone: &str, name: &str) -> Result<Target> {
+    let screen = client.settled()?;
+    let card = screen
+        .cards_in(zone)
+        .find(|card| card.name.starts_with(name) && card.rect.h > card.rect.w)
+        .with_context(|| format!("no upright {name} in the {zone}"))?;
+    let (x, y) = card.rect.centre();
+    Ok(at(x, y))
+}
+
 /// How the map draws `room`: `Here`, `Ahead`, `Closed`, `Offered`, `Chosen`.
 fn state_of(s: &Screen, room: usize) -> &str {
     s.at(&format!("/journeys/map/rooms/{room}/state"))
@@ -119,7 +131,7 @@ fn the_ring_tempts_four_times_and_the_table_says_so() {
             "no Ring before it tempts anybody"
         );
         for level in 1..=4 {
-            client.click(in_hand("Birthday Escape"))?;
+            client.click(upright(client, "hand", "Birthday Escape")?)?;
             client.wait_until("the spell's payment", |s| s.control("SendArmed").is_some())?;
             client.click(press("SendArmed"))?;
             client.wait_until("the spell on the stack", |s| {
@@ -132,7 +144,7 @@ fn the_ring_tempts_four_times_and_the_table_says_so() {
             client.wait_until("the question for a Ring-bearer", |s| {
                 s.shows("Choose your Ring-bearer")
             })?;
-            client.click(card("Grizzly Bears"))?;
+            client.click(upright(client, "table", "Grizzly Bears")?)?;
             client.press("Space")?;
             client.wait_for("the Ring's level", Duration::from_secs(30), |s| {
                 said(s, 0, &format!("the Ring, level {level}"))
@@ -154,7 +166,7 @@ fn the_ring_tempts_four_times_and_the_table_says_so() {
             s.shows("The Ring · level 4 of 4") && s.shows("Ring-bearer: Grizzly Bears")
         })?;
         client.screenshot("ring-sheet")?;
-        client.hover(card("Grizzly Bears"))?;
+        client.hover(upright(client, "table", "Grizzly Bears")?)?;
         client.wait_until("the bearer's preview", |s| s.shows("Ring-bearer · level 4"))?;
         client.settled()?;
         client.screenshot("ring-bearer")?;
@@ -173,18 +185,31 @@ fn venture_row(s: &Screen) -> Option<Target> {
     })
 }
 
+/// Presses `target` with the mouse, or with a finger.
+fn hit(client: &Client, finger: bool, target: Target) -> Result<()> {
+    if finger {
+        client.tap(target)
+    } else {
+        client.click(target)
+    }
+}
+
 /// Turns one Dungeon Map: its second ability, paid with the lands.
-fn venture(client: &Client) -> Result<Screen> {
+fn venture(client: &Client, finger: bool) -> Result<Screen> {
     to_my_main_phase(client)?;
-    client.click(card("Dungeon Map"))?;
+    hit(client, finger, upright(client, "table", "Dungeon Map")?)?;
     let menu = client.wait_until("the map's abilities", |s| {
         !s.at("/ability_menu").is_null() && venture_row(s).is_some()
     })?;
-    client.click(venture_row(&menu).context("the venture's row")?)?;
+    hit(
+        client,
+        finger,
+        venture_row(&menu).context("the venture's row")?,
+    )?;
     client.wait_until("the venture's payment", |s| {
         s.control("SendArmed").is_some()
     })?;
-    client.click(press("SendArmed"))?;
+    hit(client, finger, press("SendArmed"))?;
     client.wait_until("the venture on the stack", |s| {
         s.at("/view/stack")
             .as_array()
@@ -208,26 +233,26 @@ fn walk_the_lost_mine(launch: Launch, finger: bool) {
         client.press("K")?;
 
         // Which dungeon: a chip each. The mouse, and then the button.
-        let screen = venture(client)?;
+        let screen = venture(client, finger)?;
         ensure!(state_of(&screen, 0) == "Ahead", "nobody is in it yet");
-        client.click(text("Tomb of Annihilation · 5 rooms"))?;
+        hit(client, finger, text("Tomb of Annihilation · 5 rooms"))?;
         client.wait_until("the Tomb's own map", |s| {
             s.at("/journeys/map/rooms")
                 .as_array()
                 .is_some_and(|rooms| rooms.len() == 5)
         })?;
         client.screenshot("which-dungeon")?;
-        client.click(text("Lost Mine of Phandelver · 7 rooms"))?;
+        hit(client, finger, text("Lost Mine of Phandelver · 7 rooms"))?;
         client.wait_until("the Mine's map", |s| {
             s.shows("Enter Lost Mine of Phandelver")
         })?;
-        client.click(press("Confirm"))?;
+        hit(client, finger, press("Confirm"))?;
         client.wait_until("the dungeon in the command zone", |s| {
             s.at("/view/awaiting") == s.at("/view/seat") && s.at("/journeys/map").is_null()
         })?;
 
         // The first fork, with the keys alone.
-        let screen = venture(client)?;
+        let screen = venture(client, finger)?;
         ensure!(
             [0, 1, 2].map(|at| state_of(&screen, at)) == ["Here", "Offered", "Offered"],
             "the fork: {}",
@@ -248,7 +273,7 @@ fn walk_the_lost_mine(launch: Launch, finger: bool) {
         })?;
 
         // The second, with a finger: the first tap takes, the second enters.
-        let screen = venture(client)?;
+        let screen = venture(client, finger)?;
         ensure!(state_of(&screen, 1) == "Here" && state_of(&screen, 4) == "Offered");
         if finger {
             let tall = screen.at("/journeys/map/rooms/4/rect/3").as_f64();
@@ -267,7 +292,7 @@ fn walk_the_lost_mine(launch: Launch, finger: bool) {
 
         // The map to look at, from the dungeon's own card.
         to_my_main_phase(client)?;
-        client.click(card("Lost Mine of Phandelver — Dark Pool"))?;
+        hit(client, finger, card("Lost Mine of Phandelver — Dark Pool"))?;
         let look = client.wait_until("the map to look at", |s| state_of(s, 4) == "Here")?;
         ensure!(look.at("/journeys/map/marker/room") == 4);
         client.screenshot("a-look")?;

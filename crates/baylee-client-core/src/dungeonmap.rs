@@ -45,6 +45,16 @@ impl Scale {
         gap: Vec2::new(16.0, 8.0),
         height: 44.0,
     };
+
+    /// A phone's, where a finger is `tall` in the layout's own pixels: a
+    /// table squeezed into a phone's window has more of them to a finger.
+    #[must_use]
+    pub const fn finger(tall: f32) -> Self {
+        Self {
+            height: tall,
+            ..Self::PHONE
+        }
+    }
 }
 
 /// The width a room's name reads in on two lines.

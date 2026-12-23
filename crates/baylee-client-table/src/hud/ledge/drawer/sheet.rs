@@ -234,7 +234,7 @@ pub(in crate::hud) fn spawn_head(
     )
 }
 
-pub(super) fn spawn_choice_head(
+pub(in crate::hud) fn spawn_choice_head(
     commands: &mut Commands,
     fonts: &UiFonts,
     head: &Head,

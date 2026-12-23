@@ -87,32 +87,53 @@ pub struct Page {
     pub decision: Option<DecisionId>,
     /// The width inside the sheet.
     pub inner: f32,
-    /// Whether it is laid out for a finger on a phone.
-    pub phone: bool,
+    /// How tall a finger's target is in the layout's pixels, where one
+    /// answers: a phone's page.
+    pub finger: Option<f32>,
     /// What the interface's text is multiplied by.
     pub text: f32,
 }
 
+/// The rim and the ground of a room that may be chosen, on the map and in the
+/// list under it alike. A dimmed candle vanishes on parchment, so both rims
+/// are the full one and the choice is told by its ground.
+fn offer(chosen: bool) -> (Color, Color) {
+    let ground = if chosen {
+        palette::CANDLE_EDGE
+    } else {
+        palette::CANDLE_WASH
+    };
+    (palette::CANDLE, ground)
+}
+
 impl Page {
     fn scale(&self) -> Scale {
-        if self.phone {
-            Scale::PHONE
-        } else {
-            Scale::TABLE
-        }
+        self.finger.map_or(Scale::TABLE, Scale::finger)
     }
 
     fn pad(&self) -> f32 {
-        if self.phone { 8.0 } else { 14.0 }
+        if self.finger.is_some() { 8.0 } else { 14.0 }
     }
 
-    /// Whether the asked rooms' words stand beside the map instead of under
-    /// it: a phone's sheet has the width and not the height.
+    /// Whether the answers stand beside the map instead of over or under it,
+    /// be it the dungeons or the rooms' words: a phone's sheet has the width
+    /// and not the height. The widest dungeon asked for decides, so the sheet
+    /// stands still while they are leafed through.
     fn aside(&self) -> bool {
-        let map = width(self.shown.dungeon, self.scale(), NARROW);
-        self.phone
-            && matches!(self.question, Some((Question::Go(..), _)))
-            && map + ASIDE + 3.0 * self.pad() <= self.inner
+        let wide = |dungeon| width(dungeon, self.scale(), NARROW);
+        let map = match &self.question {
+            None => return false,
+            Some((Question::Go(dungeon, _), _)) => wide(*dungeon),
+            Some((Question::Enter(dungeons), _)) => {
+                dungeons.iter().map(|at| wide(*at)).fold(0.0, f32::max)
+            }
+        };
+        self.finger.is_some() && map + ASIDE + 3.0 * self.pad() <= self.inner
+    }
+
+    /// Whether it is the dungeons to enter that stand beside the map.
+    fn doors_aside(&self) -> bool {
+        self.aside() && matches!(self.question, Some((Question::Enter(_), _)))
     }
 
     fn chart(&self) -> Chart {
@@ -135,8 +156,26 @@ impl Page {
         lang: Lang,
     ) -> Entity {
         let page = column(commands, 8.0);
+        let doors_aside = self.doors_aside();
+        if doors_aside {
+            commands
+                .entity(page)
+                .entry::<Node>()
+                .and_modify(|mut node| {
+                    node.flex_direction = FlexDirection::Row;
+                    node.column_gap = px(8);
+                });
+        }
         if let Some((question @ Question::Enter(dungeons), chosen)) = &self.question {
             let row = chips(commands);
+            if doors_aside {
+                commands.entity(row).entry::<Node>().and_modify(|mut node| {
+                    node.width = px(ASIDE);
+                    node.flex_shrink = 0.0;
+                    node.flex_wrap = FlexWrap::NoWrap;
+                    node.flex_direction = FlexDirection::Column;
+                });
+            }
             for (index, dungeon) in dungeons.iter().enumerate() {
                 let rooms = dungeon.rooms().len().to_string();
                 let said = Phrase::DungeonOffered
@@ -153,11 +192,15 @@ impl Page {
         let paper = commands
             .spawn((
                 Node {
-                    width: percent(100),
+                    width: if doors_aside {
+                        px(self.inner - ASIDE - 8.0)
+                    } else {
+                        percent(100)
+                    },
                     padding: UiRect::all(px(self.pad())),
                     column_gap: px(self.pad()),
-                    row_gap: px(10),
-                    flex_direction: if self.aside() {
+                    row_gap: px(if self.finger.is_some() { 4 } else { 10 }),
+                    flex_direction: if self.aside() && !doors_aside {
                         FlexDirection::Row
                     } else {
                         FlexDirection::Column
@@ -255,6 +298,14 @@ impl Page {
         let state = self.shown.room(room);
         let (rim, edge, ground, ink) = match state {
             RoomState::Here => (2.0, palette::BRASS, Color::NONE, palette::PARCHMENT_INK),
+            // While a room is asked for, those further on step back behind
+            // the ones that can be entered now.
+            RoomState::Ahead if !self.shown.offered.is_empty() => (
+                1.0,
+                palette::PARCHMENT_EDGE,
+                Color::NONE,
+                palette::PARCHMENT_SOFT,
+            ),
             RoomState::Ahead => (
                 1.0,
                 palette::PARCHMENT_EDGE,
@@ -262,18 +313,10 @@ impl Page {
                 palette::PARCHMENT_INK,
             ),
             RoomState::Closed => (1.0, palette::SLIP_ASIDE, Color::NONE, palette::SLIP_ASIDE),
-            RoomState::Offered => (
-                1.0,
-                palette::CANDLE_EDGE,
-                palette::CANDLE_WASH,
-                palette::PARCHMENT_INK,
-            ),
-            RoomState::Chosen => (
-                2.0,
-                palette::CANDLE,
-                palette::CANDLE_WASH_LIT,
-                palette::PARCHMENT_INK,
-            ),
+            RoomState::Offered | RoomState::Chosen => {
+                let (edge, ground) = offer(state == RoomState::Chosen);
+                (2.0, edge, ground, palette::PARCHMENT_INK)
+            }
         };
         let size = at.max - at.min;
         let node = commands
@@ -317,7 +360,7 @@ impl Page {
                 },
                 Feel::new(ground),
             ));
-            if !self.phone {
+            if self.finger.is_none() {
                 commands.entity(node).with_child((
                     Text::new((index + 1).to_string()),
                     tf_bold(fonts, 10.0),
@@ -353,7 +396,7 @@ impl Page {
     fn words(&self, commands: &mut Commands, fonts: &UiFonts, lang: Lang) -> Entity {
         if self.shown.offered.is_empty() {
             let strip = column(commands, 2.0);
-            let tall = if self.phone { 50.0 } else { 70.0 };
+            let tall = if self.finger.is_some() { 50.0 } else { 70.0 };
             commands
                 .entity(strip)
                 .entry::<Node>()
@@ -396,11 +439,7 @@ impl Page {
             .id();
         for (index, &room) in self.shown.offered.iter().enumerate() {
             let chosen = self.shown.chosen == Some(room);
-            let (edge, ground) = if chosen {
-                (palette::CANDLE, palette::CANDLE_WASH_LIT)
-            } else {
-                (palette::PARCHMENT_EDGE, Color::NONE)
-            };
+            let (edge, ground) = offer(chosen);
             let cell = commands
                 .spawn((
                     ChoiceButton {
@@ -413,7 +452,7 @@ impl Page {
                         flex_grow: 1.0,
                         flex_basis: if self.aside() { Val::Auto } else { px(0) },
                         min_width: px(0),
-                        min_height: px(44),
+                        min_height: px(self.finger.unwrap_or(44.0)),
                         row_gap: px(2),
                         padding: UiRect::axes(px(8), px(6)),
                         border: UiRect::all(px(1)),
@@ -426,7 +465,7 @@ impl Page {
                 ))
                 .id();
             let name = self.shown.heading(room, lang);
-            let name = if self.phone {
+            let name = if self.finger.is_some() {
                 name
             } else {
                 format!("{} · {name}", index + 1)
@@ -523,7 +562,7 @@ fn chip(commands: &mut Commands, fonts: &UiFonts, said: &str, filled: bool, page
     commands
         .spawn((
             Node {
-                min_height: px(if page.phone { 44.0 } else { 26.0 }),
+                min_height: px(page.finger.unwrap_or(26.0)),
                 padding: UiRect::axes(px(10), px(3)),
                 align_items: AlignItems::Center,
                 border: UiRect::all(px(1)),
