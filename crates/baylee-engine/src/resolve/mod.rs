@@ -24,6 +24,7 @@ mod after_entry;
 mod ask_players;
 mod attachments;
 mod battle_defeat;
+mod begins;
 mod behold;
 mod bird_entry;
 pub(crate) mod lane_mixed2;

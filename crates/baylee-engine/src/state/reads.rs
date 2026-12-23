@@ -1888,6 +1888,14 @@ fn modifier_matches(
         Modifier::Rule(rule) => rule
             .filter()
             .is_some_and(|f| filter_matches(f, cond_pred, amt_pred, 0)),
+        Modifier::ProtectionBy(by) => by
+            .filters()
+            .into_iter()
+            .flatten()
+            .any(|f| filter_matches(f, cond_pred, amt_pred, 0)),
+        Modifier::LandwalkOf(who) | Modifier::HexproofFromOf(who) => {
+            filter_matches(who.filter(), cond_pred, amt_pred, 0)
+        }
         _ => false,
     }
 }
@@ -3146,6 +3154,14 @@ fn modifier_reads_fm(
         Modifier::Rule(rule) => rule
             .filter()
             .is_some_and(|f| filter_reads_fm(f, filter_pred, 0)),
+        Modifier::ProtectionBy(by) => by
+            .filters()
+            .into_iter()
+            .flatten()
+            .any(|f| filter_reads_fm(f, filter_pred, 0)),
+        Modifier::LandwalkOf(who) | Modifier::HexproofFromOf(who) => {
+            filter_reads_fm(who.filter(), filter_pred, 0)
+        }
         _ => false,
     }
 }

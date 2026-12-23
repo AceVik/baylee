@@ -1,8 +1,10 @@
 //! Protection, hexproof, shroud and enchant restrictions on what may point at an object.
 
+use super::borrowed::{self, Asked};
 use super::matches_with_context;
 use crate::state::GameState;
 use crate::text_changes::RuleContext;
+use baylee_cards_dsl::LostKind;
 use baylee_core::ids::{ObjectId, PlayerId};
 
 /// Protection (CR 702.16): does `object` have protection from a filter
@@ -15,10 +17,30 @@ pub fn protected_from(state: &GameState, object: ObjectId, source: ObjectId) -> 
     protected_from_object(state, object, src)
 }
 
+/// Whether protection takes the attachment `source` off `object`: as
+/// [`protected_from`], but "this effect doesn't remove [these]" is heard
+/// (CR 702.16n, 702.16p).
+#[must_use]
+pub(crate) fn protection_removes(state: &GameState, object: ObjectId, source: ObjectId) -> bool {
+    state
+        .object(source)
+        .is_some_and(|src| protected_when_asked(state, object, src, Asked::ToStayAttached))
+}
+
 pub(crate) fn protected_from_object(
     state: &GameState,
     object: ObjectId,
     src: &crate::object::GameObject,
+) -> bool {
+    protected_when_asked(state, object, src, Asked::InGeneral)
+}
+
+/// Protection of `object` from `src`, for the reason it is asked.
+pub(crate) fn protected_when_asked(
+    state: &GameState,
+    object: ObjectId,
+    src: &crate::object::GameObject,
+    asked: Asked,
 ) -> bool {
     let Some(obj) = state.object(object) else {
         return false;
@@ -41,6 +63,19 @@ pub(crate) fn protected_from_object(
                         event_mana_value: None,
                     },
                 )
+                && borrowed::protection_remains(state, fx, obj, f, src)
+        }
+        baylee_cards_dsl::Modifier::ProtectionBy(by) => {
+            crate::effects::applies_to(state, fx, obj)
+                && borrowed::protection_by_holds(
+                    state,
+                    fx,
+                    by,
+                    obj,
+                    src,
+                    matches_with_context,
+                    asked,
+                )
         }
         baylee_cards_dsl::Modifier::ProtectionFromExiledWithSourceTypes => {
             protection_from_exiled_types(state, fx, obj, src)
@@ -57,7 +92,9 @@ pub(crate) fn protection_from_exiled_types(
     protected: &crate::object::GameObject,
     source: &crate::object::GameObject,
 ) -> bool {
-    if !crate::effects::applies_to(state, fx, protected) {
+    if !crate::effects::applies_to(state, fx, protected)
+        || borrowed::kind_is_lost(state, protected, fx.timestamp, LostKind::Protection)
+    {
         return false;
     }
     let host = fx.source.unwrap_or(source.id);
@@ -132,6 +169,9 @@ pub(super) fn untargetable_by_source_with(
         && state.is_opponent(obj.controller, you)
         && !cant_have_hexproof(state, obj)
         && !ignores_hexproof(state, obj, you);
+    let hexproof_from_kept = |fx: &crate::effects::ContinuousEffect| {
+        !borrowed::kind_is_lost(state, obj, fx.timestamp, LostKind::HexproofFrom)
+    };
     state.effects.iter().any(|fx| {
         let ctx = || RuleContext {
             source: fx.source.unwrap_or(source),
@@ -155,6 +195,7 @@ pub(super) fn untargetable_by_source_with(
                 cond_hexproof_active
                     && crate::effects::applies_to(state, fx, obj)
                     && matches_with_context(f, state, src, fx.controller, ctx())
+                    && hexproof_from_kept(fx)
             }
             Modifier::HexproofFromOwnColors => {
                 cond_hexproof_active
@@ -163,9 +204,19 @@ pub(super) fn untargetable_by_source_with(
                         .characteristics()
                         .colors
                         .intersects(obj.characteristics().colors)
+                    && hexproof_from_kept(fx)
             }
             Modifier::HexproofFromAbilities => {
-                cond_hexproof_active && !is_spell && crate::effects::applies_to(state, fx, obj)
+                cond_hexproof_active
+                    && !is_spell
+                    && crate::effects::applies_to(state, fx, obj)
+                    && hexproof_from_kept(fx)
+            }
+            Modifier::HexproofFromOf(who) => {
+                cond_hexproof_active
+                    && crate::effects::applies_to(state, fx, obj)
+                    && borrowed::borrowed_hexproof_holds(state, fx, who, object, src, is_spell)
+                    && hexproof_from_kept(fx)
             }
             _ => false,
         }
@@ -242,7 +293,9 @@ pub fn untargetable_by(state: &GameState, object: ObjectId, you: PlayerId) -> bo
     }
     let keywords = obj.characteristics().keywords;
     // Shroud stops everyone, its own controller included.
-    if keywords.contains(baylee_cards_dsl::KeywordSet::SHROUD) {
+    if keywords.contains(baylee_cards_dsl::KeywordSet::SHROUD)
+        && !crate::static_rules::targetable_despite_shroud(state, obj, you)
+    {
         return true;
     }
     // Hexproof stops opponents only (CR 702.11b), so a teammate may

@@ -168,6 +168,9 @@ pub enum StaticRule {
     /// "Players can't pay life or sacrifice [these] to cast spells or activate
     /// abilities." Every player is meant.
     CantPayWith(CostBan),
+    /// "Can be the target of spells and abilities controlled by [the effect's
+    /// controller] as though it didn't have shroud" (CR 702.18a, 609.4).
+    TargetableDespiteShroud,
     // --- end of build package d2-6 ---
 }
 
@@ -237,6 +240,7 @@ impl StaticRule {
             Self::InCombat(_) => 53,
             Self::Damage(_) => 54,
             Self::CantPayWith(_) => 55,
+            Self::TargetableDespiteShroud => 56,
         }
     }
 
@@ -278,6 +282,7 @@ impl StaticRule {
             | Self::AttacksDespiteDefenderAgainst(_)
             | Self::AttacksAsThoughHasteAgainst(_)
             | Self::DamageLeavesOneLoyalty
+            | Self::TargetableDespiteShroud
             | Self::InCombat(_)
             | Self::Damage(_) => None,
         }
@@ -436,6 +441,7 @@ mod tests {
                 life_for_mana: true,
                 sacrifice: None,
             }),
+            StaticRule::TargetableDespiteShroud,
         ];
         let all = rules.iter().fold(0u64, |seen, rule| {
             assert_eq!(seen & rule.bit(), 0, "{rule:?} shares its bit");

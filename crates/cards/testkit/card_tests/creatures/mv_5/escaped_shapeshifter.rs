@@ -1,63 +1,71 @@
-//! Escaped Shapeshifter conditional keywords, played.
-#[allow(clippy::wildcard_imports)]
+//! Escaped Shapeshifter: flying, first strike, trample and protection from
+//! colors as an opponent's creature has them.
+
 use super::*;
-use baylee_card_testkit::card_tests::legends_kit as lk;
+use baylee_card_testkit::card_tests::legends_kit as kit;
 use baylee_core::generated::index;
-fn escaped_shapeshifter() -> CardIndex {
+use kit::{P0, P1};
+
+fn card() -> CardIndex {
     card_index("17f2342b-4dd8-445a-a7c1-4a15a5688294")
 }
 
-#[test]
-fn escaped_shapeshifter_requires_opponents_and_refreshes_after_their_creature_dies() {
-    let mut e = lk::game(
-        SEED,
-        &[escaped_shapeshifter()],
-        &[index::SERRA_ANGEL, index::WHITE_KNIGHT, index::WAR_MAMMOTH],
-        &[index::TERROR],
-        &[],
-    );
-    let shifter = lk::obj(&e, lk::P0, escaped_shapeshifter());
-    let angel = lk::obj(&e, lk::P1, index::SERRA_ANGEL);
-    assert!(
-        keywords(&e, shifter).contains(
-            KeywordSet::FLYING
-                .union(KeywordSet::FIRST_STRIKE)
-                .union(KeywordSet::TRAMPLE)
-        )
-    );
-    lk::float(&mut e, lk::P0, &[(ManaColor::Black, 2)]);
-    lk::cast_at(&mut e, lk::P0, index::TERROR, &[angel], &[]);
-    assert!(!keywords(&e, shifter).contains(KeywordSet::FLYING));
-    assert!(keywords(&e, shifter).contains(KeywordSet::FIRST_STRIKE.union(KeywordSet::TRAMPLE)));
+/// Whether it has each of these keywords.
+fn has(e: &Engine<RegistryLookup>, id: ObjectId, keywords: KeywordSet) -> bool {
+    let now = e.state().object(id).unwrap().characteristics().keywords;
+    now.contains(keywords)
 }
 
 #[test]
-fn escaped_shapeshifter_ignores_your_creatures_and_opposing_namesakes() {
-    let mut e = lk::game(
-        SEED,
-        &[
-            escaped_shapeshifter(),
-            index::SERRA_ANGEL,
-            index::WHITE_KNIGHT,
-            index::WAR_MAMMOTH,
-        ],
-        &[escaped_shapeshifter()],
-        &[index::TERROR],
-        &[],
-    );
-    let own = lk::obj(&e, lk::P0, escaped_shapeshifter());
-    let opposing = lk::obj(&e, lk::P1, escaped_shapeshifter());
-    assert_eq!(keywords(&e, own), KeywordSet::EMPTY);
+fn it_has_what_an_opponents_creature_has() {
+    let hand = [index::SHOCK, index::SWORDS_TO_PLOWSHARES];
+    let theirs = [index::SERRA_ANGEL, index::BLACK_KNIGHT];
+    let mut e = kit::game_now(SEED, &[card()], &theirs, &hand, &[]);
+    let shifter = kit::obj(&e, P0, card());
+    let knight = kit::obj(&e, P1, index::BLACK_KNIGHT);
+    let angel = kit::obj(&e, P1, index::SERRA_ANGEL);
+    let both = KeywordSet::FLYING.union(KeywordSet::FIRST_STRIKE);
+    assert!(has(&e, shifter, both));
     assert!(
-        keywords(&e, opposing).contains(
-            KeywordSet::FLYING
-                .union(KeywordSet::FIRST_STRIKE)
-                .union(KeywordSet::TRAMPLE)
-        )
+        !has(&e, shifter, KeywordSet::VIGILANCE),
+        "not among the named ones"
     );
-    let angel = lk::obj(&e, lk::P0, index::SERRA_ANGEL);
-    lk::float(&mut e, lk::P0, &[(ManaColor::Black, 2)]);
-    lk::cast_at(&mut e, lk::P0, index::TERROR, &[angel], &[]);
-    assert!(!keywords(&e, opposing).contains(KeywordSet::FLYING));
-    assert_eq!(keywords(&e, own), KeywordSet::EMPTY);
+    // Protection from white: the white Angel may not block it.
+    let offer = kit::attack(&mut e, &[shifter]);
+    assert!(!kit::may_block(&offer, angel, shifter));
+    assert!(!kit::may_block(&offer, knight, shifter), "it flies");
+    // The Knight dies, and with it first strike and the protection.
+    kit::next_main(&mut e, P0);
+    kit::float(&mut e, P0, &[(ManaColor::Red, 1), (ManaColor::White, 1)]);
+    kit::cast_at(&mut e, P0, index::SHOCK, &[knight], &[]);
+    assert!(!has(&e, shifter, KeywordSet::FIRST_STRIKE));
+    kit::cast_at(&mut e, P0, index::SWORDS_TO_PLOWSHARES, &[shifter], &[]);
+    assert_eq!(
+        kit::zone_of(&e, shifter),
+        Zone::Exile,
+        "a white spell may aim at it again"
+    );
+}
+
+/// What its own controller has is nothing to it.
+#[test]
+fn your_own_creatures_do_not_count() {
+    let own = [card(), index::SERRA_ANGEL];
+    let e = kit::game_now(SEED, &own, &[index::HILL_GIANT], &[], &[]);
+    let shifter = kit::obj(&e, P0, card());
+    assert!(!has(&e, shifter, KeywordSet::FLYING));
+}
+
+/// Two of them do not feed each other, and War Mammoth gives trample.
+#[test]
+fn a_namesake_does_not_count() {
+    let own = [card(), index::SERRA_ANGEL, index::WAR_MAMMOTH];
+    let e = kit::game_now(SEED, &own, &[card()], &[], &[]);
+    let mine = kit::obj(&e, P0, card());
+    let theirs = kit::obj(&e, P1, card());
+    assert_eq!(keywords(&e, mine), KeywordSet::EMPTY);
+    assert_eq!(
+        keywords(&e, theirs),
+        KeywordSet::FLYING.union(KeywordSet::TRAMPLE)
+    );
 }

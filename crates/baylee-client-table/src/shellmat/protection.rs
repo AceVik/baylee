@@ -4,7 +4,9 @@
 //! face, or the absence of a targeting offer.
 
 use super::{Shells, Ward};
-use baylee_cards_dsl::{AbilityDef, Filter, KeywordSet, Modifier, Trigger, TriggerZone, ZoneRef};
+use baylee_cards_dsl::{
+    AbilityDef, Filter, KeywordSet, Modifier, ProtectionBy, Trigger, TriggerZone, ZoneRef,
+};
 use baylee_client_core::board::{CardGroup, Lookup};
 use baylee_core::color::{Color, ColorSet};
 use baylee_core::ids::ObjectId;
@@ -40,7 +42,13 @@ fn printed_band(source: &PublicObject, ability: &AbilityDef) -> Option<(Filter, 
                 Modifier::ProtectionFrom(Filter::HasColor(colours)) => {
                     Ward::protection(palette(source, *colours))
                 }
-                Modifier::ProtectionFrom(_) => Ward::protection(NEUTRAL),
+                Modifier::ProtectionBy(ProtectionBy::Keeping {
+                    from: Filter::HasColor(colours),
+                    ..
+                }) => Ward::protection(palette(source, *colours)),
+                Modifier::ProtectionFrom(_) | Modifier::ProtectionBy(_) => {
+                    Ward::protection(NEUTRAL)
+                }
                 Modifier::GrantTriggered {
                     trigger: Trigger::Ward,
                     ..

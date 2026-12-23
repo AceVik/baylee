@@ -141,6 +141,13 @@ fn landwalk_prevents_blocking(state: &GameState, a: &GameObject, defending: Play
                         })
                     });
             }
+            if let baylee_cards_dsl::Modifier::LandwalkOf(who) = fx.modifier {
+                return crate::effects::applies_to(state, fx, a)
+                    && !landwalk_removed(state, a, fx.timestamp)
+                    && crate::eval::borrowed::borrowed_landwalk_holds(
+                        state, fx, who, attacker, defending,
+                    );
+            }
             let baylee_cards_dsl::Modifier::LandwalkMatching(filter) = fx.modifier else {
                 return false;
             };

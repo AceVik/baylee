@@ -978,6 +978,8 @@ fn shields_targets(view: &PlayerView) -> bool {
             | Modifier::PlayerShroud { .. }
             | Modifier::PlayerHexproofFrom { .. }
             | Modifier::ProtectionFrom(_)
+            | Modifier::ProtectionBy(_)
+            | Modifier::HexproofFromOf(_)
             | Modifier::ProtectionFromExiledWithSourceTypes
             | Modifier::CantBeTargetedBy(_)
             | Modifier::CantBeTargetedByWallOnly

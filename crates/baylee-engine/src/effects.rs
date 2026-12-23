@@ -169,6 +169,12 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::GrantEnchant(_)
         | Modifier::LoseAbility(_)
         | Modifier::GrantBloodthirst(_)
+        | Modifier::GrantToxic(_)
+        | Modifier::ProtectionBy(_)
+        | Modifier::LandwalkOf(_)
+        | Modifier::HexproofFromOf(_)
+        | Modifier::LoseKind(_)
+        | Modifier::AsItBegins(_)
         | Modifier::GrantSunburst
         | Modifier::SetName(_)
         | Modifier::ProtectionFrom(_)
@@ -2838,6 +2844,18 @@ mod tests {
             )),
             Modifier::LoseAbility(0),
             Modifier::GrantBloodthirst(3),
+            Modifier::GrantToxic(1),
+            Modifier::ProtectionBy(baylee_cards_dsl::ProtectionBy::OutsideCommanderIdentity),
+            Modifier::LandwalkOf(baylee_cards_dsl::Donors::Permanents(
+                &baylee_cards_dsl::Filter::CREATURE,
+            )),
+            Modifier::HexproofFromOf(baylee_cards_dsl::Donors::InExile(
+                &baylee_cards_dsl::Filter::CREATURE,
+            )),
+            Modifier::LoseKind(baylee_cards_dsl::LostKind::Ward),
+            Modifier::AsItBegins(baylee_cards_dsl::AtTheStart::ProtectionFromColorsOf(
+                baylee_cards_dsl::Whose::Target,
+            )),
             Modifier::GrantSunburst,
             Modifier::SetName("Moon"),
             Modifier::HexproofFrom(&baylee_cards_dsl::Filter::CREATURE),
@@ -3102,8 +3120,10 @@ mod tests {
         // MustAttackDefender says what has to be attacked (+1), and
         // SpendManaOn what mana pays for (+1). BecomeOnly, LoseLandTypes,
         // SetColorToChosen, LoseAllOtherAbilities, GrantReplicate and Harmonize
-        // change types, colours and abilities (+6 locking).
-        assert_eq!((locking, all.len() - locking), (101, 261));
+        // change types, colours and abilities (+6 locking). GrantToxic,
+        // ProtectionBy, LandwalkOf, HexproofFromOf, LoseKind and AsItBegins give
+        // abilities or take them (+6 locking).
+        assert_eq!((locking, all.len() - locking), (107, 261));
     }
 
     /// An `ObjectId` alone is not an identity: an id is stable for a whole

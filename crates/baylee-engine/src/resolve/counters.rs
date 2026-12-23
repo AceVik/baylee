@@ -1141,6 +1141,7 @@ fn listed_ability_count(
                 matches!(
                     effect.modifier,
                     baylee_cards_dsl::Modifier::ProtectionFrom(_)
+                        | baylee_cards_dsl::Modifier::ProtectionBy(_)
                         | baylee_cards_dsl::Modifier::ProtectionFromExiledWithSourceTypes
                 ) && crate::effects::applies_to(state, effect, object)
             }));

@@ -1375,6 +1375,16 @@ fn collect_for_objects(
                 _ => continue,
             };
             let trigger = firing.trigger;
+            if matches!(trigger, Trigger::Ward)
+                && crate::eval::borrowed::kind_is_lost(
+                    state,
+                    obj,
+                    fx.timestamp,
+                    baylee_cards_dsl::LostKind::Ward,
+                )
+            {
+                continue;
+            }
             let observes_tap = matches!(
                 trigger,
                 Trigger::BecomesTapped(_)
@@ -1796,7 +1806,14 @@ fn collect_for_objects(
                 }
                 _ => continue,
             };
-            if matching::ward_suppressed(state, obj) {
+            if matching::ward_suppressed(state, obj)
+                || crate::eval::borrowed::kind_is_lost(
+                    state,
+                    obj,
+                    obj.timestamp,
+                    baylee_cards_dsl::LostKind::Ward,
+                )
+            {
                 continue;
             }
             let Some(synthetic) = synthetic_table.map(|effects| &effects[..]) else {
@@ -1862,6 +1879,16 @@ fn collect_for_objects(
                 continue;
             }
             let trigger = firing.trigger;
+            if matches!(trigger, Trigger::Ward)
+                && crate::eval::borrowed::kind_is_lost(
+                    state,
+                    obj,
+                    obj.timestamp,
+                    baylee_cards_dsl::LostKind::Ward,
+                )
+            {
+                continue;
+            }
             let observes_tap = matches!(
                 trigger,
                 Trigger::BecomesTapped(_)

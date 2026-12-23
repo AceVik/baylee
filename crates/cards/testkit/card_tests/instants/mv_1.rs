@@ -10,6 +10,7 @@ mod ancestral_recall;
 mod annul;
 mod anoint;
 mod artifact_blast;
+mod aspirant_s_ascent;
 mod avoid_fate;
 mod awe_strike;
 mod balduvian_rage;

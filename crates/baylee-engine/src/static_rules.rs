@@ -24,7 +24,8 @@ pub(crate) use lane_d2_6::{
     attacks_some_despite_defender, blocked_by_a_kind, blocked_by_all_or_none,
     blocks_despite_landwalk, blocks_while_tapped, damage_keywords, is_the_wanted_blocker,
     lethal_measure, life_pays_for_mana, loyalty_lost, may_ban_costs, may_bind_attack_pairs,
-    no_sacrifice_to_pay, printed_cost_is_banned, too_strong_to_block, tramples_over_planeswalkers,
+    no_sacrifice_to_pay, printed_cost_is_banned, targetable_despite_shroud, too_strong_to_block,
+    tramples_over_planeswalkers,
 };
 mod lane_mixed2;
 pub(crate) use lane_mixed2::{

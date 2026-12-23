@@ -4,6 +4,7 @@
 //! ability/spell controller, `this` its source object.
 
 mod amounts;
+pub(crate) mod borrowed;
 mod conditions;
 mod defender_conditions;
 mod defender_is;
@@ -61,7 +62,8 @@ pub use protection::{
     untargetable_by_source,
 };
 pub(crate) use protection::{
-    player_protected_from_object, protected_from_object, protection_from_exiled_types,
+    player_protected_from_object, protected_from_object, protected_when_asked,
+    protection_from_exiled_types, protection_removes,
 };
 pub use relations::{
     controller_of_attached, defending_player_of, enchanted_player, most_life, players,
@@ -953,12 +955,13 @@ pub(crate) fn matches_projected_with_choices(
         }),
         Filter::LastResolved => state.last_resolved(obj.id),
         Filter::HasToxic => {
-            chars.abilities_lost.is_none()
+            (chars.abilities_lost.is_none()
                 && !chars.rules_text_lost
                 && obj
                     .printed_abilities(state.bases.as_ref())
                     .iter()
-                    .any(|ability| matches!(ability, baylee_cards_dsl::AbilityDef::Toxic { .. }))
+                    .any(|ability| matches!(ability, baylee_cards_dsl::AbilityDef::Toxic { .. })))
+                || (obj.zone == Zone::Battlefield && borrowed::granted_toxic(state, obj) > 0)
         }
         Filter::Goaded => crate::combat::goad::is_goaded(state, obj),
         Filter::Renowned => {

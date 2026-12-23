@@ -342,3 +342,15 @@ impl GameState {
         amount <= 0 || self.life_to_act(player) >= amount
     }
 }
+
+/// Whether `you` may aim at `object` as though it didn't have shroud
+/// (CR 702.18a, 609.4): the permission belongs to the player who controls the
+/// effect.
+pub(crate) fn targetable_despite_shroud(
+    state: &GameState,
+    object: &GameObject,
+    you: PlayerId,
+) -> bool {
+    of_kind(state, StaticRule::TargetableDespiteShroud)
+        .any(|(effect, _)| effect.controller == you && applies_to(state, effect, object))
+}

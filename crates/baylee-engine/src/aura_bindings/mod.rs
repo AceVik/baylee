@@ -2,6 +2,7 @@
 //!
 //! Enchant legality is shared by entry, relocation and state-based actions.
 
+use crate::eval::borrowed::Asked;
 use crate::object::{GameObject, Status};
 use crate::state::GameState;
 use crate::text_changes::RuleContext;
@@ -180,7 +181,7 @@ pub(crate) fn can_attach_object(state: &GameState, aura: &GameObject, host: Obje
         crate::eval::live_context(state, aura.id),
     ));
     crate::permanent_guards::permits_new_enchantment(state, host, aura.id)
-        && can_enchant_object(state, aura, host, restriction)
+        && can_enchant_object(state, aura, host, restriction, Asked::InGeneral)
 }
 
 /// Whether `aura` may attach to `player` (CR 303.4f, CR 303.4j, CR 702.16c).
@@ -274,6 +275,7 @@ fn can_enchant_player_with(
     permitted && !crate::eval::player_protected_from_object(state, player, aura_obj)
 }
 
+/// Whether an Aura may stay on `host`, for the state-based check (CR 704.5m).
 /// Attachment legality is distinct from targeting. Shroud and hexproof do
 /// not prohibit Kudzu's untargeted relocation (CR 303.4j, 701.3b).
 pub(crate) fn can_enchant(
@@ -282,9 +284,9 @@ pub(crate) fn can_enchant(
     host: ObjectId,
     restriction: EnchantRestriction,
 ) -> bool {
-    state
-        .object(aura)
-        .is_some_and(|object| can_enchant_object(state, object, host, restriction))
+    state.object(aura).is_some_and(|object| {
+        can_enchant_object(state, object, host, restriction, Asked::ToStayAttached)
+    })
 }
 
 fn can_enchant_object(
@@ -292,6 +294,7 @@ fn can_enchant_object(
     aura: &GameObject,
     host: ObjectId,
     restriction: EnchantRestriction,
+    asked: Asked,
 ) -> bool {
     let Some(host) = state.object(host) else {
         return false;
@@ -341,7 +344,7 @@ fn can_enchant_object(
     };
     permitted
         && (host.zone != Zone::Battlefield
-            || (!crate::eval::protected_from_object(state, host.id, aura)
+            || (!crate::eval::protected_when_asked(state, host.id, aura, asked)
                 && crate::eval::permits_enchantment(state, host.id, aura.id)))
 }
 

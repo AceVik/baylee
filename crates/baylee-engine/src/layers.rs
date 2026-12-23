@@ -1525,6 +1525,12 @@ fn apply(
         Modifier::GrantEnchant(_)
         | Modifier::LoseAbility(_)
         | Modifier::GrantBloodthirst(_)
+        | Modifier::GrantToxic(_)
+        | Modifier::ProtectionBy(_)
+        | Modifier::LandwalkOf(_)
+        | Modifier::HexproofFromOf(_)
+        | Modifier::LoseKind(_)
+        | Modifier::AsItBegins(_)
         | Modifier::GrantSunburst
         | Modifier::SpellsCostLess(_)
         | Modifier::SpellsCostLessMana { .. }

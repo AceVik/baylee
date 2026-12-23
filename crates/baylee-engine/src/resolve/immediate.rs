@@ -2422,6 +2422,21 @@ pub(super) fn exec_immediate(
             modifier: baylee_cards_dsl::Modifier::GainControl,
             ..
         } if state.has_left(you) => None,
+        Effect::CreateContinuousEffect {
+            modifier: baylee_cards_dsl::Modifier::AsItBegins(start),
+            ..
+        }
+        | Effect::ModifyTargets {
+            modifier: baylee_cards_dsl::Modifier::AsItBegins(start),
+            ..
+        }
+        | Effect::ModifyEvent {
+            modifier: baylee_cards_dsl::Modifier::AsItBegins(start),
+            ..
+        } => {
+            super::begins::begin(state, res, op, start);
+            None
+        }
         // CR 611.2b: a "for as long as you control" that is already over
         // does nothing.
         Effect::CreateContinuousEffect {

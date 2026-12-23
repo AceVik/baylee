@@ -3,8 +3,10 @@
 #[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
 use super::*;
 
+mod death_mask_duplicant;
 mod iridescent_angel;
 mod murktide_regent;
+mod pale_wayfarer;
 mod resolute_archangel;
 
 // ---------------------------------------------------------------------------

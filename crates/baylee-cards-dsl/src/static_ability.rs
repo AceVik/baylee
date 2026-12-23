@@ -2652,6 +2652,25 @@ pub enum Modifier {
     /// way to cast the spell, never instead of it. Appended to preserve
     /// replay identities.
     GrantEmergeCardManaCost,
+    // --- build package d2-6 ---
+    /// "Has toxic N", "gains toxic N until end of turn" (CR 702.164a). A
+    /// creature's toxic abilities add up (CR 702.164b), printed and granted. Not
+    /// for a static ability whose own filter asks for toxic.
+    GrantToxic(u8),
+    /// Protection from what another object, or the permanent itself, is.
+    ProtectionBy(crate::borrowed::ProtectionBy),
+    /// Each landwalk ability these objects have, whatever land it names: "the
+    /// same is true for … landwalk" (CR 702.14).
+    LandwalkOf(crate::borrowed::Donors),
+    /// Each "hexproof from [quality]" these objects have (CR 702.11d). The plain
+    /// keyword is an [`Self::AddKeyword`] with a condition.
+    HexproofFromOf(crate::borrowed::Donors),
+    /// Loses the abilities of a kind that has no keyword bit.
+    LoseKind(crate::borrowed::LostKind),
+    /// Worked out as the effect begins, and then a modifier of its own. Only an
+    /// effect that begins at a resolution takes it, never a static ability.
+    AsItBegins(crate::borrowed::AtTheStart),
+    // --- end of build package d2-6 ---
 }
 
 /// What happens to a permanent instead of being destroyed
@@ -3267,6 +3286,12 @@ impl Modifier {
             | Self::GrantEnchant(_)
             | Self::LoseAbility(_)
             | Self::GrantBloodthirst(_)
+            | Self::GrantToxic(_)
+            | Self::ProtectionBy(_)
+            | Self::LandwalkOf(_)
+            | Self::HexproofFromOf(_)
+            | Self::LoseKind(_)
+            | Self::AsItBegins(_)
             | Self::GrantSunburst => Layer::Ability,
             // Layer 7a/7b/7c/7e: power and toughness.
             Self::CharacteristicPT { .. } | Self::CharacteristicPTSeparate { .. } => Layer::PtCda,
@@ -4598,6 +4623,29 @@ mod tests {
             ),
             (Modifier::LoseAbility(0), Layer::Ability),
             (Modifier::GrantBloodthirst(3), Layer::Ability),
+            (Modifier::GrantToxic(1), Layer::Ability),
+            (
+                Modifier::ProtectionBy(crate::ProtectionBy::OutsideCommanderIdentity),
+                Layer::Ability,
+            ),
+            (
+                Modifier::LandwalkOf(crate::Donors::Permanents(&Filter::CREATURE)),
+                Layer::Ability,
+            ),
+            (
+                Modifier::HexproofFromOf(crate::Donors::InExile(&Filter::CREATURE)),
+                Layer::Ability,
+            ),
+            (
+                Modifier::LoseKind(crate::LostKind::Protection),
+                Layer::Ability,
+            ),
+            (
+                Modifier::AsItBegins(crate::AtTheStart::ProtectionFromColorsOf(
+                    crate::Whose::Target,
+                )),
+                Layer::Ability,
+            ),
             (Modifier::GrantSunburst, Layer::Ability),
             (Modifier::SetName("Moon"), Layer::Text),
             (

@@ -32,6 +32,14 @@ AbilityProtectionBlack = protection from black
 AbilityProtectionRed = protection from red
 AbilityProtectionGreen = protection from green
 AbilityProtectionArtifacts = protection from artifacts
+AbilityProtectionBattles = protection from battles
+AbilityProtectionCreatures = protection from creatures
+AbilityProtectionEnchantments = protection from enchantments
+AbilityProtectionInstants = protection from instants
+AbilityProtectionKindreds = protection from kindreds
+AbilityProtectionLands = protection from lands
+AbilityProtectionPlaneswalkers = protection from planeswalkers
+AbilityProtectionSorceries = protection from sorceries
 AbilityProtectionColorless = protection from colorless
 # The colour is asked for next.
 AbilityProtectionChosen = protection from the color of your choice

@@ -25,6 +25,7 @@ mod false_demise;
 mod farmstead;
 mod farrel_s_mantle;
 mod feedback;
+mod floating_shield;
 mod forbidden_lore;
 mod foul_presence;
 mod frozen_solid;

@@ -50,6 +50,7 @@ mod boris_devilboon;
 mod briarknit_kami;
 mod brood_sliver;
 mod bubbling_beebles;
+mod cairn_wanderer;
 mod cao_cao_lord_of_wei;
 mod cephalid_aristocrat;
 mod chandler;

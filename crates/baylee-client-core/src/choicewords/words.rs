@@ -428,6 +428,23 @@ fn protection(from: &Filter) -> Option<Phrase> {
     if *from == Filter::IsColorless {
         return Some(Phrase::AbilityProtectionColorless);
     }
+    if let Filter::HasType(kind) = from {
+        return [
+            (TypeSet::BATTLE, Phrase::AbilityProtectionBattles),
+            (TypeSet::CREATURE, Phrase::AbilityProtectionCreatures),
+            (TypeSet::ENCHANTMENT, Phrase::AbilityProtectionEnchantments),
+            (TypeSet::INSTANT, Phrase::AbilityProtectionInstants),
+            (TypeSet::KINDRED, Phrase::AbilityProtectionKindreds),
+            (TypeSet::LAND, Phrase::AbilityProtectionLands),
+            (
+                TypeSet::PLANESWALKER,
+                Phrase::AbilityProtectionPlaneswalkers,
+            ),
+            (TypeSet::SORCERY, Phrase::AbilityProtectionSorceries),
+        ]
+        .into_iter()
+        .find_map(|(named, name)| (named == *kind).then_some(name));
+    }
     let Filter::HasColor(colors) = from else {
         return None;
     };

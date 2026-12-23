@@ -398,6 +398,35 @@ impl DamageWork {
                             reference: None,
                             event_mana_value: None,
                         },
+                    ) || !crate::eval::borrowed::protection_remains(
+                        state, fx, object, filter, source,
+                    ) {
+                        continue;
+                    }
+                    Kind::Protection
+                }
+                Modifier::ProtectionBy(by) => {
+                    let DamageTarget::Object(target) = part.view.recipient else {
+                        continue;
+                    };
+                    let Some(object) = state
+                        .object(target)
+                        .filter(|o| crate::effects::applies_to(state, fx, o))
+                    else {
+                        continue;
+                    };
+                    let Some(source) = state.damage_source(part.view.source, part.source_version)
+                    else {
+                        continue;
+                    };
+                    if !crate::eval::borrowed::protection_by_holds(
+                        state,
+                        fx,
+                        by,
+                        object,
+                        source,
+                        crate::eval::matches_damage_source_with_context,
+                        crate::eval::borrowed::Asked::InGeneral,
                     ) {
                         continue;
                     }

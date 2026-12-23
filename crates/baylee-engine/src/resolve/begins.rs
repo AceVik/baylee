@@ -1,0 +1,65 @@
+//! What an effect works out once, as it begins to apply (CR 608.2h).
+
+use super::{Resolution, event_object_as_seen};
+use crate::eval::borrowed;
+use crate::state::GameState;
+use baylee_cards_dsl::{AtTheStart, Effect, Modifier, Whose};
+use baylee_core::color::ColorSet;
+
+/// The modifiers `start` turns into now. None when what it reads names no
+/// quality: protection from the colors of a colorless object is nothing.
+fn worked_out(state: &GameState, res: &Resolution, start: AtTheStart) -> Vec<Modifier> {
+    match start {
+        AtTheStart::ProtectionFromColorsOf(whose) => {
+            let object = match whose {
+                Whose::Target => res
+                    .targets
+                    .first()
+                    .and_then(|target| super::subjects::target(state, res, *target))
+                    .and_then(|target| state.damage_source(target.object, Some(target.version))),
+                Whose::EventObject => event_object_as_seen(state, res),
+            };
+            borrowed::protections_from_colors(
+                object.map_or(ColorSet::EMPTY, |object| object.characteristics().colors),
+            )
+        }
+        AtTheStart::ProtectionFromChosenColor => {
+            let chosen = state
+                .damage_source(res.source, super::source_version(state, res))
+                .and_then(|source| source.chosen_color)
+                .and_then(crate::eval::color_of_mana);
+            borrowed::protections_from_colors(chosen.map_or(ColorSet::EMPTY, ColorSet::of))
+        }
+        AtTheStart::ProtectionOf(donors) => {
+            borrowed::protections_now(state, donors, res.controller, res.rule_context())
+        }
+        AtTheStart::LandwalkOf(donors) => {
+            borrowed::landwalks_now(state, donors, res.controller, res.rule_context())
+        }
+    }
+}
+
+/// Runs `op`, an effect with a [`Modifier::AsItBegins`], once for each modifier
+/// it turns into. The abilities are all given at once: each is a continuous
+/// effect that asks nothing, so nothing can come between them.
+pub(super) fn begin(state: &mut GameState, res: &mut Resolution, op: Effect, start: AtTheStart) {
+    for modifier in worked_out(state, res, start) {
+        let concrete = match op {
+            Effect::CreateContinuousEffect {
+                layer,
+                filter,
+                duration,
+                ..
+            } => Effect::CreateContinuousEffect {
+                layer,
+                filter,
+                modifier,
+                duration,
+            },
+            Effect::ModifyTargets { duration, .. } => Effect::ModifyTargets { modifier, duration },
+            Effect::ModifyEvent { duration, .. } => Effect::ModifyEvent { modifier, duration },
+            _ => return,
+        };
+        super::immediate::exec_immediate(state, res, concrete);
+    }
+}

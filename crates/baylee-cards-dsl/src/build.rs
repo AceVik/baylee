@@ -1256,6 +1256,7 @@ pub mod prelude {
         TurnDeed, VariablePayKind, VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
     };
     // Lane "zones", 22.12.2026.
+    pub use crate::borrowed::{AtTheStart, Donors, LostKind, ProtectionBy, Whose};
     pub use crate::effect::{CardPick, PickFrom};
     pub use crate::filter::{
         DefenderIs, Filter, OriginalExpansion, SpentManaSource, ZoneRef, ZoneRef as ZoneKind,

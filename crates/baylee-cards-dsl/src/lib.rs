@@ -7,6 +7,7 @@
 #![warn(missing_docs)]
 
 pub mod ability;
+pub mod borrowed;
 pub mod build;
 pub mod cost;
 pub mod counters;
@@ -21,6 +22,7 @@ pub mod special;
 pub mod static_ability;
 pub mod static_rule;
 pub mod text;
+pub use borrowed::{AtTheStart, Donors, LostKind, ProtectionBy, Whose};
 pub use special::{SpecialActionCost, SpecialActionEffect, SpecialActionTiming};
 pub use text::TextWordKind;
 

@@ -774,7 +774,7 @@ fn attachment_sbas(
                     // CR 702.16c/d: and not one whose protection this
                     // attachment has the quality of. An Aura falls off, an
                     // Equipment stays on the battlefield unattached.
-                    && !crate::eval::protected_from(state, host, id)
+                    && !crate::eval::protection_removes(state, host, id)
                     && (!is_aura || crate::eval::permits_enchantment(state, host, id))
                     && !crate::static_rules::cant_be_attached_to(state, obj, h)
             })
