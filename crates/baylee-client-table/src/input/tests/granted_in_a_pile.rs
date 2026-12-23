@@ -4,6 +4,7 @@
 //! own ability would be, within reach of the pointer and of the keyboard.
 
 use super::*;
+use crate::input::seen_in_a_pile;
 use baylee_client_core::BrowseZone;
 use baylee_client_core::Lang;
 use baylee_client_core::test_support::{ViewBuilder, printed};
