@@ -4,9 +4,10 @@
 //! color` three times. The engine rightly offers three (each lives as long as
 //! its own Guide), and a player has one button to press. Equal is what the
 //! abilities **do**, read off the cards that grant them, and never what their
-//! sentences or names say. What cannot be compared stays apart: a grantor
-//! this seat may not see, a card that writes two grants the view cannot tell
-//! between.
+//! sentences or names say. What cannot be compared stays apart: a card that
+//! writes two grants the view cannot tell between, and a grantor this seat
+//! may not see. Plain mana is the exception to the last: the view states its
+//! colours and amount whoever grants it, so nothing about it is unknown.
 //!
 //! An ability on the stack is independent of its source (CR 113.7a) and a
 //! mana ability never waits there (CR 605.3b), so of two equal grants

@@ -1313,6 +1313,44 @@ mod tests {
         );
     }
 
+    /// The same mana for a price is another ability: a sacrifice a Sliver
+    /// grants is not read as one more copy of the tap a second Sliver grants.
+    #[test]
+    fn a_granted_mana_ability_with_a_price_is_its_own_paragraph() {
+        let texts = crate::cardtext::CardTexts::default();
+        let settings = crate::settings::ClientSettings::default();
+        let of = |card: &str, slot, mana: bool| baylee_view::GrantSource {
+            slot,
+            mana_ability: true,
+            taps: mana,
+            mana: mana.then(|| baylee_view::GrantedMana {
+                slot,
+                colors: vec![baylee_core::mana::ManaColor::Black],
+                amount: 2,
+            }),
+            rules: Some(baylee_view::RulesFace {
+                card: crate::cardtext::fixture::card(card),
+                face: 0,
+            }),
+            ..guide_grant()
+        };
+        // The view says what a bare tap makes and says nothing of a price.
+        let slip = grant_slip(
+            vec![
+                of("Gemhide Sliver", 0, true),
+                of("Basal Sliver", 1, false),
+                of("Basal Sliver", 2, false),
+            ],
+            &texts,
+            &settings,
+            Lang::En,
+        )
+        .expect("a permanent with grants gets a slip");
+        let said = paragraphs(&slip);
+        assert_eq!(said.len(), 2, "{said:?}");
+        assert!(said[1].starts_with("Basal Sliver \u{d7}2"), "{said:?}");
+    }
+
     /// A permanent granted nothing has its picture and nothing else; the slip
     /// would be an empty sheet.
     #[test]

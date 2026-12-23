@@ -566,6 +566,10 @@ pub fn mana_for(
 ///   pressed and the Druid's own ability makes X. Folding the loser away is
 ///   what the owner reported as its own mana ability having "verloren
 ///   gegangen"; it is a written row, saying what it makes.
+/// - **It costs more than the tap, or its mana does more than pay.** Mana
+///   Confluence under a Chromatic Lantern makes the same five colours for a
+///   life and for nothing. The pips are the free tap, and the other keeps
+///   its row and its price ([`baylee_client_core::manaplan::Offer::plain`]).
 ///
 /// The other bar is unchanged: **a colour to pour**. One is enough *beside*
 /// other rows, because there the pip is a symbol standing where a sentence
@@ -1342,6 +1346,7 @@ fn mana_pip_options(
                     // A rider's amount is the row's to say; the pips of its
                     // own bubble only ask the colour.
                     amount: Some(1),
+                    plain: false,
                 }),
         );
     }

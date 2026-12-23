@@ -1815,6 +1815,7 @@ pub fn offers(
             // One mana of a colour its land types give it, by CR 305.6 and by
             // nothing else: there is no card text to read and no amount to doubt.
             amount: Some(1),
+            plain: true,
         });
     }
     for &(id, index) in &legal.abilities {
@@ -1824,9 +1825,10 @@ pub fn offers(
         let read = match baylee_engine::choice::granted_slot(index) {
             // A grant is on no card the permanent has, so there is no ability
             // to read: the host has already reduced it to colours *and* a
-            // count, which is why a grant is always a number here.
+            // count, which is why a grant is always a number here. It does so
+            // for a bare tap only (`baylee_cards_dsl::tap_only`).
             Some(slot) => granted_source(view, object, slot)
-                .map(|source| (source.colors, Some(source.amount))),
+                .map(|source| (source.colors, Some(source.amount), true)),
             None => match ability_at(view, object, index) {
                 Some(
                     AbilityDef::Activated {
@@ -1853,19 +1855,42 @@ pub fn offers(
                                 Some(branched.amount),
                             ))
                         })
+                        .map(|(colors, amount)| (colors, amount, plain(cost, effects)))
                 }
                 _ => None,
             },
         };
-        if let Some((colors, amount)) = read.filter(|(colors, _)| !colors.is_empty()) {
+        if let Some((colors, amount, plain)) = read.filter(|(colors, ..)| !colors.is_empty()) {
             out.push(Offer {
                 tap: Tap::Ability(index),
                 colors,
                 amount,
+                plain,
             });
         }
     }
     out
+}
+
+/// Whether a printed mana ability is the tap and nothing else, for mana like
+/// any other: [`baylee_client_core::manaplan::Offer::plain`].
+///
+/// Asked of an ability [`offers`] has read, so what else it could do beside
+/// the mana is ruled out; what is left is a price in its cost and a rider on
+/// the mana (`ManaRestriction` without `restricts`), which the readers of
+/// colours and amounts leave out.
+fn plain(cost: &Cost, effects: &'static [Effect]) -> bool {
+    let mut rides = false;
+    Effect::walk(effects, &mut 0, &mut |effect| {
+        rides |= matches!(
+            effect,
+            Effect::AddMana {
+                restriction: Some(_),
+                ..
+            }
+        );
+    });
+    cost.parts == [CostPart::TapSelf] && !rides
 }
 
 /// Whether one press of this tap pours a number this side of the wire can

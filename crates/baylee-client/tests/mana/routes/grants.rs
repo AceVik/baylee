@@ -12,6 +12,29 @@ impl Table {
         let interaction = self.duel.interaction.as_ref().expect("synced");
         options_for(Lang::En, self.view(), interaction, object, None)
     }
+
+    /// Presses row `row` of the sheet standing open.
+    fn press(&mut self, row: usize) {
+        self.duel.ability_pick = row;
+        assert!(baylee_client::input::ability_menu_keys(
+            Fired::of_actions(&[Action::Primary]),
+            &mut self.duel
+        ));
+    }
+
+    /// Sends what is staged and lets the tap answer its own colour question.
+    fn run_taps(&mut self) {
+        for _ in 0..4 {
+            baylee_client::advance_mana_run(&mut self.duel);
+            for action in self.duel.take_outbox() {
+                self.apply(action);
+            }
+        }
+    }
+
+    fn life(&self) -> i32 {
+        self.view().seat(ME).expect("seat 0").life
+    }
 }
 
 /// Two Great Divide Guides give every land and Ally the same tap twice. A
@@ -40,17 +63,53 @@ fn two_guides_leave_one_question() {
         .iter()
         .position(|o| o.pour.is_some_and(|p| p.color == ManaColor::Blue))
         .expect("a blue pip");
-    table.duel.ability_pick = blue;
-    assert!(baylee_client::input::ability_menu_keys(
-        Fired::of_actions(&[Action::Primary]),
-        &mut table.duel
-    ));
-    for _ in 0..4 {
-        baylee_client::advance_mana_run(&mut table.duel);
-        for action in table.duel.take_outbox() {
-            table.apply(action);
-        }
-    }
+    table.press(blue);
+    table.run_taps();
     let pool = table.view().seat(ME).expect("seat 0").mana_pool;
     assert_eq!((pool.blue, pool.green), (1, 0));
+}
+
+/// Mana Confluence under a Chromatic Lantern taps for any colour twice, for a
+/// life and for nothing. The pips are free, and the tap that costs a life is
+/// still there to be chosen.
+#[test]
+fn a_confluence_under_a_lantern_pays_life_only_from_its_own_row() {
+    let open = || {
+        let mut table = Table::open(
+            "Forest",
+            &[],
+            &["Mana Confluence", "Chromatic Lantern"],
+            &[],
+        );
+        let land = table.mine("Mana Confluence")[0];
+        baylee_client::input::activate_card(&mut table.duel, land);
+        assert_eq!(table.duel.ability_menu, Some(land));
+        let options = table.options(land);
+        assert_eq!(options.len(), 6, "five pips and one row: {options:?}");
+        (table, options)
+    };
+
+    let (mut table, options) = open();
+    let life = table.life();
+    let blue = options
+        .iter()
+        .position(|o| o.pour.is_some_and(|p| p.color == ManaColor::Blue))
+        .expect("a blue pip");
+    table.press(blue);
+    table.run_taps();
+    assert_eq!(table.view().seat(ME).expect("seat 0").mana_pool.blue, 1);
+    assert_eq!(table.life(), life, "a pip costs the tap it is drawn on");
+
+    let (mut table, options) = open();
+    let row = options
+        .iter()
+        .position(|o| o.pour.is_none())
+        .expect("the printed ability");
+    table.press(row);
+    table.run_taps();
+    assert_eq!(
+        table.life(),
+        life - 1,
+        "the row is the tap that costs a life"
+    );
 }
