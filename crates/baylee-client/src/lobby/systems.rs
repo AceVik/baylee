@@ -1199,14 +1199,15 @@ pub(super) fn came_back(
     // the lobby's.
     let tower_duel = super::echoes::current(&state);
     let departed = duel.as_deref().is_some_and(|duel| duel.departing);
+    let watched = matches!(state.lobby.screen(), Screen::Seated(h) if h.watching());
     // Stepping away from an active Tower duel pauses the seat so the player can
     // return to the table from the merchant view; never send POST /lobby/depart,
-    // which is for abandoning casual rooms/challenges.
-    if departed && !tower_duel {
+    // which is for abandoning casual rooms/challenges. A spectator has no chair
+    // here, and saying so would give up the one they hold at another table.
+    if departed && !tower_duel && !watched {
         let departing = state.lobby.depart();
         dispatch(&mut state, &mailbox, departing);
     }
-    let watched = matches!(state.lobby.screen(), Screen::Seated(h) if h.watching());
     match ended_as(duel.as_deref()).filter(|_| !watched) {
         _ if watched => state.lobby.stand_up(Phrase::StoppedWatching, &[]),
         None if tower_duel => state.lobby.stand_up(Phrase::LeftTowerTable, &[]),
