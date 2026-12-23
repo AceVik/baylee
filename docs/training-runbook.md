@@ -1639,6 +1639,27 @@ the producer can check the identity of the common source in replay.
 Older trials remain readable with their original flags. Mixing receipt
 versions in a trial is an error.
 
+For a diagnostic sample, run the opt-in screen with a fresh gateway
+catalog and an unused output path. It checks family separation before
+opening only `train_active` lists. It reserves a copy of the source and
+looks for a printed contrast within the main deck. Then it reconstructs
+the registration with its commanders and no sideboard, and applies the
+same ranked legality and card pool checks as the offline designer.
+
+```bash
+BAYLEE_DECK_FACTS=/absolute/facts.json BAYLEE_DECK_SCREEN_OUT=/absolute/new-screen \
+  cargo test --locked -p baylee-train --features deck-lab --bin deck_lab -- \
+  select_training_lord_decks --ignored --nocapture
+```
+
+In each format select the smallest eligible main-deck hash, breaking
+ties by the full registration hash. `screen.json` records the catalog,
+training manifest and selected file digests. A missing selection means
+no eligible list. For these diagnostics use the resulting `train.json`
+as the designer's manifest. Keep every selected list and its games
+outside confirmation. This selection favors decks with ingredients
+for an interaction and cannot estimate prevalence in normal play.
+
 The separate artifact probe covers pure artifacts with fixed mana costs.
 Its counts stay outside the creature totals. In the frozen E11 test,
 fix the direction for the mana-match column on the creature menu with

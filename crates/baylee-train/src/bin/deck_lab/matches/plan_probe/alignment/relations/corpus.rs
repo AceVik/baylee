@@ -98,20 +98,20 @@ fn survey<const N: usize>(
     measure: impl Fn(&BTreeMap<CardIndex, u32>) -> [bool; N],
 ) -> anyhow::Result<()> {
     let mut groups = BTreeMap::<String, [Count; N]>::new();
-    crate::synergy::visit_training_mains(|format, family, main| {
-        let flags = measure(main);
-        for group in [format, "all"] {
+    for list in crate::synergy::training_mains()?.0 {
+        let flags = measure(&list.main);
+        for group in [list.format.as_str(), "all"] {
             let counts = groups
                 .entry(group.to_owned())
                 .or_insert_with(|| std::array::from_fn(|_| Count::default()));
             for (counter, found) in counts.iter_mut().zip(flags) {
                 if found {
                     counter.lists += 1;
-                    counter.families.insert(family);
+                    counter.families.insert(list.family);
                 }
             }
         }
-    })?;
+    }
     assert!(groups.contains_key("all"));
     for (group, counts) in groups {
         let totals = counts.map(|c| (c.lists, c.families.len()));
