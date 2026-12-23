@@ -147,6 +147,7 @@ mod quiet_purity;
 mod rain_of_filth;
 mod ray_of_erasure;
 mod reach_through_mists;
+mod read_the_runes;
 mod reaping_the_rewards;
 mod reclaim;
 mod red_elemental_blast;

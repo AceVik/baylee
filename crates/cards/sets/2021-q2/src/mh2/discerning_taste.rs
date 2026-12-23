@@ -11,6 +11,41 @@ static CREATURE_PUT_THERE: Filter = Filter::And(&[
     Filter::InZone(ZoneRef::Graveyard),
 ]);
 
+/// Look at the top four cards, `away` of them go to the graveyard and what is
+/// left goes to the hand.
+const fn throw_away(away: u8) -> Effect {
+    Effect::PeekAndReveal {
+        library: PlayerRel::You,
+        count: Amount::Fixed(4),
+        reveal_all: false,
+        reveal_chosen: false,
+        filter: &Filter::Any,
+        min_pick: away,
+        max_pick: away,
+        picked: PeekPickDest::Graveyard,
+        rest: PeekRestDest::Hand,
+        if_picked: &[],
+    }
+}
+
+static ALL_BUT_ONE_OF_FOUR: [Effect; 1] = [throw_away(3)];
+static ALL_BUT_ONE_OF_THREE: [Effect; 1] = [throw_away(2)];
+static ALL_BUT_ONE_OF_TWO: [Effect; 1] = [throw_away(1)];
+
+/// The only card there is goes to the hand.
+static THE_LAST_CARD: [Effect; 1] = [Effect::PeekAndReveal {
+    library: PlayerRel::You,
+    count: Amount::Fixed(1),
+    reveal_all: false,
+    reveal_chosen: false,
+    filter: &Filter::Any,
+    min_pick: 1,
+    max_pick: 1,
+    picked: PeekPickDest::Hand,
+    rest: PeekRestDest::Graveyard,
+    if_picked: &[],
+}];
+
 card!(
     index = index::DISCERNING_TASTE,
     oracle_id = "1896c513-ec48-4c8f-9acb-30bc6357fce2",
@@ -23,50 +58,26 @@ card!(
         types = TypeSet::SORCERY,
     ),],
     abilities = &[
-        // The four cards are looked at and remembered; one goes to the hand, the
-        // others go to the graveyard as one group, and that group is what the life
-        // is counted from.
+        // The player names the cards for the graveyard, all but one, because those are
+        // the ones the life is counted from; the one left over goes to the hand. A
+        // library of fewer than four cards still gives one card to the hand.
         spell!(&[Effect::CaptureAffected {
-            first: &[Effect::PeekAndReveal {
-                library: PlayerRel::You,
-                count: Amount::Fixed(4),
-                reveal_all: false,
-                reveal_chosen: false,
-                filter: &Filter::Any,
-                min_pick: 0,
-                max_pick: 0,
-                picked: PeekPickDest::StayOnTop,
-                rest: PeekRestDest::StayInOrder,
-                if_picked: &[]
-            }],
-            then: &[
-                Effect::ChooseCard {
-                    chooser: PlayerRel::You,
-                    zone: ChooseZone::Remembered,
-                    filter: &Filter::InZone(ZoneRef::Library),
-                    min: 1,
-                    max: Amount::Fixed(1),
-                    movement: ChooseMove::Hand,
-                    then: &[]
-                },
-                Effect::CaptureAffected {
-                    first: &[Effect::ChooseCardEx {
-                        chooser: PlayerRel::You,
-                        zone: ChooseZone::Remembered,
-                        filter: &Filter::InZone(ZoneRef::Library),
-                        min: 0,
-                        max: Amount::Fixed(0),
-                        reveal_chosen: false,
-                        movement: ChooseMove::None,
-                        not_chosen_movement: ChooseMove::Graveyard,
-                        then: &[],
-                        for_unchosen: &[]
-                    }],
-                    then: &[Effect::GainLife {
-                        amount: Amount::GreatestPowerAmong(&CREATURE_PUT_THERE)
+            first: &[Effect::IfCondition {
+                condition: Condition::AmountAtLeast(Amount::LibrarySize(PlayerRel::You), 4),
+                then: &ALL_BUT_ONE_OF_FOUR,
+                otherwise: &[Effect::IfCondition {
+                    condition: Condition::AmountAtLeast(Amount::LibrarySize(PlayerRel::You), 3),
+                    then: &ALL_BUT_ONE_OF_THREE,
+                    otherwise: &[Effect::IfCondition {
+                        condition: Condition::AmountAtLeast(Amount::LibrarySize(PlayerRel::You), 2),
+                        then: &ALL_BUT_ONE_OF_TWO,
+                        otherwise: &THE_LAST_CARD
                     }]
-                }
-            ]
+                }]
+            }],
+            then: &[Effect::GainLife {
+                amount: Amount::GreatestPowerAmong(&CREATURE_PUT_THERE)
+            }]
         }]),
     ],
 );

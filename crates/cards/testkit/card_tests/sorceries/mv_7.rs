@@ -3,6 +3,7 @@
 #[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
 use super::*;
 
+mod necromantic_selection;
 mod sunscour;
 
 mod ancestral_tribute;
@@ -17,4 +18,5 @@ mod searing_flesh;
 mod temporal_cascade;
 mod temporal_mastery;
 mod turntimber_symbiosis;
+mod twist_allegiance;
 mod vampiric_feast;

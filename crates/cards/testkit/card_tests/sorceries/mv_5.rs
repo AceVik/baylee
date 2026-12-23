@@ -4,7 +4,9 @@
 use super::*;
 
 mod aether_mutation;
+mod allure_of_the_unknown;
 mod angelic_edict;
+mod anzrag_s_rampage;
 mod apocalypse;
 mod balance_of_power;
 mod bribery;
@@ -49,6 +51,7 @@ mod restock;
 mod rhystic_syphon;
 mod rout;
 mod sever_soul;
+mod sinister_waltz;
 mod slimefoot_s_survey;
 mod song_mad_treachery;
 mod soul_feast;

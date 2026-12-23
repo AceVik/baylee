@@ -9,6 +9,7 @@ mod balance;
 mod borrowing_the_east_wind;
 mod braingeyser;
 mod breath_of_darigaaz;
+mod cannibalize;
 mod canopy_surge;
 mod chain_of_smog;
 mod chainer_s_edict;

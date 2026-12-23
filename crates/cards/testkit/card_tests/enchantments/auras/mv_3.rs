@@ -40,6 +40,7 @@ mod krovikan_fetish;
 mod krovikan_plague;
 mod kudzu;
 mod lure;
+mod maddening_hex;
 mod maddening_wind;
 mod maggot_therapy;
 mod momentum;

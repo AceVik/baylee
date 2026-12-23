@@ -45,10 +45,14 @@ fn only_what_was_thrown_away_now_is_eaten() {
         Pending::ChooseCards {
             options, min, max, ..
         } => {
-            assert_eq!((*min, *max, options.len()), (1, 1, 4));
+            assert_eq!(
+                (*min, *max, options.len()),
+                (3, 3, 4),
+                "all but the one for the hand"
+            );
             asked += 1;
             Some(PlayerAction::ChooseObjects {
-                objects: vec![four[0]],
+                objects: four[1..].to_vec(),
             })
         }
         _ => None,
@@ -59,4 +63,40 @@ fn only_what_was_thrown_away_now_is_eaten() {
         assert_eq!(kit::zone_of(&e, *id), Zone::Graveyard);
     }
     assert_eq!(kit::life(&e, P0), before + 3);
+}
+
+/// With two cards left one of them still goes to the hand, and the last card of
+/// all is not thrown away.
+#[test]
+fn a_short_library_still_feeds_the_hand() {
+    for n in [1_usize, 2] {
+        let (wurm, giant) = (index::CRAW_WURM, index::HILL_GIANT);
+        let mut e = kit::game_now(SEED, &[], &[], &[card(), giant, wurm], &[]);
+        let forests = library_size(&e, P0);
+        seed_graveyard(&mut e, P0, forests);
+        let kept = kit::put_on_top(&mut e, P0, giant);
+        if n == 2 {
+            kit::put_on_top(&mut e, P0, wurm);
+        }
+        let before = kit::life(&e, P0);
+        kit::float(
+            &mut e,
+            P0,
+            &[(ManaColor::Black, 1), (ManaColor::Colorless, 2)],
+        );
+        cast_with_floating(&mut e, P0, card());
+        drive(&mut e, stack_is_empty, |_, pending| match pending {
+            Pending::ChooseCards { options, .. } => {
+                assert_eq!(options.len(), n);
+                let pick = options.iter().copied().find(|id| (*id == kept) == (n == 1));
+                Some(PlayerAction::ChooseObjects {
+                    objects: pick.into_iter().collect(),
+                })
+            }
+            _ => None,
+        });
+        assert_eq!(kit::zone_of(&e, kept), Zone::Hand);
+        assert_eq!(library_size(&e, P0), 0);
+        assert_eq!(kit::life(&e, P0) - before, if n == 2 { 6 } else { 0 });
+    }
 }
