@@ -243,6 +243,7 @@ const fn always_moves_library(effect: &Effect) -> bool {
             | Effect::ShuffleGraveyardIntoLibrary
             | Effect::ShuffleGraveyardMatchingIntoLibrary { .. }
             | Effect::ShuffleIntoLibrary { .. }
+            | Effect::ShuffleAllIntoLibrary { .. }
             | Effect::Surveil { .. }
             | Effect::ExileLibraryAndShuffleHand { .. }
             | Effect::ExileAllButBottom { .. }

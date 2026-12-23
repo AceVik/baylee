@@ -255,6 +255,10 @@ pub(super) fn zone_sel_candidates(
             .into_iter()
             .flat_map(|p| state.zones.list(ZoneLocation::Library(p)).iter().copied())
             .collect(),
+        ZoneSel::Command(who) => players_of(who, state, you, res)
+            .into_iter()
+            .flat_map(|p| state.zones.list(ZoneLocation::Command(p)).iter().copied())
+            .collect(),
         ZoneSel::LinkedExile => unreachable!("handled above"),
     };
     raw.into_iter()

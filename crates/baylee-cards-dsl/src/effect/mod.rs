@@ -7363,6 +7363,75 @@ pub enum Effect {
         /// The cards; one that somebody else owns stays where it is.
         cards: DefinedObjects,
     },
+    /// "Return it to the command zone", "target player returns each commander
+    /// they control from the battlefield to the command zone": each of these
+    /// objects goes to its owner's command zone, all of them at once.
+    ToCommandZone {
+        /// Which objects.
+        cards: DefinedObjects,
+    },
+    /// "Create two tokens that are copies of the sacrificed creature", "…
+    /// becomes a copy of the sacrificed creature": runs `then` with what was
+    /// sacrificed, exiled or discarded to pay this spell's or ability's cost
+    /// remembered, each as it last existed before that (CR 608.2h).
+    RememberCost {
+        /// What happens with it.
+        then: &'static [Effect],
+    },
+    /// "Create an X/X creature token of the chosen color and type" (*Riptide
+    /// Replicator*): the color and the creature type chosen for the ability's
+    /// source, also after that has left. The token is named after its type
+    /// (CR 111.4).
+    CreateTokenOfChosen {
+        /// Its power.
+        power: Amount,
+        /// Its toughness.
+        toughness: Amount,
+    },
+    /// "Each of those tokens fights a different one of those creatures"
+    /// (*Ezuri's Predation*): the first with the first, the second with the
+    /// second, all of them at once (CR 701.14a). Whoever has no partner
+    /// fights nobody, and a pair of which one is no longer a creature on the
+    /// battlefield doesn't fight (CR 701.14b).
+    FightPairwise {
+        /// One side of each pair.
+        fighters: DefinedObjects,
+        /// The other side.
+        foes: DefinedObjects,
+    },
+    /// "Each player shuffles all cards from their hand and all permanents
+    /// they own into their library" (*The Great Aurora*), with their
+    /// graveyard too (*Sway of the Stars*): everything moves at once.
+    ShuffleAllIntoLibrary {
+        /// Who shuffles.
+        who: PlayerRel,
+        /// Whether the graveyard goes with the hand and the permanents.
+        graveyard: bool,
+        /// "… then draws that many cards": as many as were shuffled in, a
+        /// token among them (it is an object that went there), a commander
+        /// its owner kept out not.
+        then_draw: bool,
+    },
+    /// "Choose a player", by an ability that resolves, for another ability of
+    /// the same permanent to say "that player" later: the choice stays with
+    /// the source ([`PlayerRel::ChosenBySource`]), also as it last existed.
+    /// Nothing is kept when the source has left the battlefield already.
+    /// "Target player loses 3 life" keeps its target the same way.
+    ChoosePlayerForSource {
+        /// Among whom; with a single one nobody is asked.
+        who: PlayerRel,
+    },
+    /// "Exile target creature or enchantment you don't control until target
+    /// enchantment you control leaves the battlefield" (*Calix, Destiny's
+    /// Hand*): exiles the first target until the second one leaves
+    /// (CR 610.3). When either is gone by then, nothing moves (CR 610.3a).
+    ExileUntilOtherTargetLeaves,
+    /// "… and it has 'When this token leaves the battlefield, return the
+    /// exiled card to its owner's graveyard'" (*Hofri Ghostforge*): what this
+    /// resolution remembers in exile, or else the card its trigger is about,
+    /// is exiled with each token just created, for that token's own abilities
+    /// to find ([`Self::ReturnLinkedExile`], CR 607.2a).
+    LinkExiledToFound,
 }
 
 /// The creatures of an [`Effect::ReselectAttacked`].

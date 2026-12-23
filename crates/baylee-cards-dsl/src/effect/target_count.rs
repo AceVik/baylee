@@ -286,9 +286,10 @@ const fn zone_is_known(zone: ZoneSel) -> bool {
         | ZoneSel::GraveyardAll
         | ZoneSel::HandYou
         | ZoneSel::ExileAll => true,
-        ZoneSel::GraveyardOf(who) | ZoneSel::HandOf(who) | ZoneSel::LibraryOf(who) => {
-            player_is_known(who)
-        }
+        ZoneSel::GraveyardOf(who)
+        | ZoneSel::HandOf(who)
+        | ZoneSel::LibraryOf(who)
+        | ZoneSel::Command(who) => player_is_known(who),
         ZoneSel::HandActivePlayer | ZoneSel::HandChosen | ZoneSel::LinkedExile => false,
     }
 }

@@ -178,13 +178,16 @@ mod set_state;
 pub mod tap_energy;
 pub(crate) mod tap_group;
 use permissions::grant_play;
+mod command_zone;
 mod each_search;
 mod enters_attached;
 mod extra_turns;
 mod former_attachments;
 mod graveyard_top;
 pub(crate) mod hidden_exile;
+mod paid_cost;
 pub(crate) mod play_cards;
+mod shuffle_away;
 mod resume;
 mod search;
 pub(crate) use search::forbidden as search_forbidden;
@@ -2296,6 +2299,7 @@ fn amount_reads_resolution_player_at(amount: &baylee_cards_dsl::Amount, depth: u
                 baylee_cards_dsl::ZoneSel::GraveyardOf(r)
                     | baylee_cards_dsl::ZoneSel::HandOf(r)
                     | baylee_cards_dsl::ZoneSel::LibraryOf(r)
+                    | baylee_cards_dsl::ZoneSel::Command(r)
                     if rel_needs_res(*r)
             ) || matches!(zone, baylee_cards_dsl::ZoneSel::HandChosen)
                 || filter_reads_resolution_player_at(filter, depth + 1)

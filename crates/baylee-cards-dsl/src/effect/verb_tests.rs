@@ -1630,6 +1630,9 @@ fn former_attachments_and_a_ruled_extra_turn_are_visited() {
             during: &[],
             end_step: &[Effect::SacrificeSelf],
         },
+        Effect::RememberCost {
+            then: &[Effect::draw(1)],
+        },
     ];
     let mut seen = 0;
     let mut bodies = 0;
@@ -1639,5 +1642,5 @@ fn former_attachments_and_a_ruled_extra_turn_are_visited() {
             Effect::DrawCards { .. } | Effect::SacrificeSelf
         ));
     });
-    assert_eq!((seen, bodies), (4, 2));
+    assert_eq!((seen, bodies), (6, 3));
 }

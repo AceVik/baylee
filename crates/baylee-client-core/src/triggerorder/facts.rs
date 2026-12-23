@@ -567,6 +567,7 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         }
         Effect::ShuffleLibrary { .. }
         | Effect::ShuffleIntoLibrary { .. }
+        | Effect::ShuffleAllIntoLibrary { .. }
         | Effect::ShuffleGraveyardIntoLibrary
         | Effect::ShuffleGraveyardMatchingIntoLibrary { .. }
         | Effect::ShuffleTargetsIntoOwnersLibraries
@@ -650,6 +651,9 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::DealDamageDivided { .. }
         | Effect::DealDamageExcessToController { .. }
         | Effect::ExileLinked { .. }
+        | Effect::ExileUntilOtherTargetLeaves
+        | Effect::FightPairwise { .. }
+        | Effect::ToCommandZone { .. }
         | Effect::ExileWithPermission { .. }
         | Effect::Plot { .. }
         | Effect::TapTarget
@@ -881,6 +885,7 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::PutOntoBattlefieldAttacking { .. }
         | Effect::JoinAttack(_)
         | Effect::JoinBlock { .. }
+        | Effect::CreateTokenOfChosen { .. }
         | Effect::ReturnSourceAttachedAs { .. } => facts.makes.add(Stuff::BOARD),
         Effect::TopOfGraveyard { .. } => facts.reads.add(Stuff::GRAVEYARD),
         Effect::ExileFaceDown {
@@ -895,7 +900,9 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
             to: baylee_cards::dsl::ZoneRef::Graveyard,
             ..
         } => facts.makes.add(Stuff::GRAVEYARD),
-        Effect::PutOnTopInAnyOrder { .. } => facts.deeds.add(Deeds::ASKS),
+        Effect::PutOnTopInAnyOrder { .. } | Effect::ChoosePlayerForSource { .. } => {
+            facts.deeds.add(Deeds::ASKS);
+        }
         Effect::CaptureAttachments { .. } => facts.reads.add(Stuff::BOARD),
         Effect::DeliverGift(kind) => match kind {
             baylee_cards::dsl::GiftKind::Card => facts.makes.add(Stuff::HAND),

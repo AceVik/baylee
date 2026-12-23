@@ -356,6 +356,47 @@ pub(super) fn return_held(state: &mut GameState, held: &[(PlayerId, DamageSource
     }
 }
 
+/// `Effect::ChoosePlayerForSource`: the resolution's chosen player, who then
+/// stays with the source. With several to choose from the question is
+/// `Effect::ChoosePlayerFrom`'s, and [`keep_for_source`] runs on its answer.
+pub(super) fn player_for_source(
+    state: &mut GameState,
+    res: &mut super::Resolution,
+    who: baylee_cards_dsl::PlayerRel,
+) -> Option<crate::choice::Pending> {
+    let options = super::players_of(who, state, res.controller, res);
+    match options.as_slice() {
+        [] => res.chosen_player = None,
+        [only] => {
+            res.chosen_player = Some(*only);
+            res.subject.note_captured_players(&[*only]);
+            keep_for_source(state, res, *only);
+        }
+        _ => {
+            res.awaiting = Some(super::AwaitingOp::ChoosePlayerFrom);
+            return Some(crate::choice::Pending::ChoosePlayer {
+                player: res.controller,
+                options,
+            });
+        }
+    }
+    None
+}
+
+/// Writes the choice on the source as it is now on the battlefield. A source
+/// that has left keeps nothing: whatever it became is a new object
+/// (CR 400.7).
+pub(super) fn keep_for_source(state: &mut GameState, res: &super::Resolution, player: PlayerId) {
+    let Some(source) = super::subjects::source(state, res)
+        .filter(|source| super::subjects::on_battlefield(state, *source))
+    else {
+        return;
+    };
+    if let Some(source) = state.object_mut(source.object) {
+        source.set_chosen_opponent(Some(player));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{next_asked, options, order_apnap};

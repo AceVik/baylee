@@ -84,6 +84,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
         | Effect::DealDamageToAttached { .. }
         | Effect::DealDamageDivided { .. }
         | Effect::Fight { .. }
+        | Effect::FightPairwise { .. }
         | Effect::DamageEqualToPower { .. }
         | Effect::EventObjectDealsDamageEqualToPower { .. }
         | Effect::EventObjectDealsDamage { .. }
@@ -867,7 +868,7 @@ fn sacrifice_blocked_event(
 
 fn start(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<Pending> {
     let mut assignments = assignments(state, res, op);
-    if matches!(op, Effect::Fight { .. }) {
+    if matches!(op, Effect::Fight { .. } | Effect::FightPairwise { .. }) {
         // "A creature that fought this way": both did, whatever their power,
         // or neither (CR 701.14b).
         for fought in &assignments {
@@ -1406,28 +1407,19 @@ fn assignments(state: &GameState, res: &Resolution, op: Effect) -> Vec<Assignmen
                 .collect()
         }
         Effect::Fight { fighter, foe } => {
-            let (Some(a), Some(b)) = (
-                fighting(state, slot_object(state, res, fighter)),
-                fighting(state, slot_object(state, res, foe)),
-            ) else {
-                return Vec::new();
-            };
-            vec![
-                assignment(
-                    state,
-                    res,
-                    a,
-                    DamageTarget::Object(b),
-                    u32::try_from(power_of(state, a)).unwrap_or(0),
-                ),
-                assignment(
-                    state,
-                    res,
-                    b,
-                    DamageTarget::Object(a),
-                    u32::try_from(power_of(state, b)).unwrap_or(0),
-                ),
-            ]
+            let pair = (
+                slot_object(state, res, fighter),
+                slot_object(state, res, foe),
+            );
+            fight(state, res, pair)
+        }
+        Effect::FightPairwise { fighters, foes } => {
+            let side = |side| super::wave15b::resolve_defined_objects(state, res, side);
+            side(fighters)
+                .into_iter()
+                .zip(side(foes))
+                .flat_map(|(a, b)| fight(state, res, (Some(a.object), Some(b.object))))
+                .collect()
         }
         Effect::DamageEqualToPower { dealer, to } => {
             let Some(source) = fighting(state, slot_object(state, res, dealer)) else {
@@ -1879,6 +1871,23 @@ fn slot_object(state: &GameState, res: &Resolution, slot: TargetSlot) -> Option<
             .map(|r| r.object),
         other => res.slot_targets(other).first().copied(),
     }
+}
+
+/// The damage of two creatures that fight each other (CR 701.14a): none when
+/// either is missing or no longer a creature (CR 701.14b).
+fn fight(
+    state: &GameState,
+    res: &Resolution,
+    (a, b): (Option<ObjectId>, Option<ObjectId>),
+) -> Vec<Assignment> {
+    let (Some(a), Some(b)) = (fighting(state, a), fighting(state, b)) else {
+        return Vec::new();
+    };
+    let strikes = |from, to| {
+        let power = u32::try_from(power_of(state, from)).unwrap_or(0);
+        assignment(state, res, from, DamageTarget::Object(to), power)
+    };
+    vec![strikes(a, b), strikes(b, a)]
 }
 
 /// `id`, if it is still a creature on the battlefield — CR 701.14b's two

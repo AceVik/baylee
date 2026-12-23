@@ -228,6 +228,9 @@ pub fn resume_chosen_player(state: &mut GameState, res: &mut Resolution, chosen:
             super::subjects::begin_resume(state, res);
             res.chosen_player = Some(chosen);
             res.subject.note_captured_players(&[chosen]);
+            if let Some(super::Effect::ChoosePlayerForSource { .. }) = res.effects.get(res.pc) {
+                super::chosen::keep_for_source(state, res, chosen);
+            }
             res.pc += 1;
             let flow = super::run(state, res);
             super::subjects::flush(state, res);

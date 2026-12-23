@@ -520,6 +520,7 @@ pub(super) fn exec_immediate(
         | Effect::DealDamageWithLimitedLifeGain { .. }
         | Effect::DealDamageEvenly { .. }
         | Effect::Fight { .. }
+        | Effect::FightPairwise { .. }
         | Effect::DamageEqualToPower { .. }
         | Effect::EventObjectDealsDamageEqualToPower { .. }
         | Effect::EventObjectDealsDamage { .. }
@@ -605,6 +606,10 @@ pub(super) fn exec_immediate(
             from_hand,
         } => by_name::search(state, res, whose, most, all, from_hand),
         Effect::RevealTwoFromOutside { filter } => outside::ask_for_two(state, res, filter, None),
+        Effect::LinkExiledToFound => {
+            super::exiled_with::link_to_found(state, res);
+            None
+        }
         Effect::LinkRemembered => {
             exiled_with::link_remembered(state, res);
             None
@@ -657,6 +662,7 @@ pub(super) fn exec_immediate(
         | Effect::PhaseOutUntilSourceLeaves { .. }
         | Effect::PhaseOutFilter(_)
         | Effect::ExileLinked { .. }
+        | Effect::ExileUntilOtherTargetLeaves
         | Effect::ExileTargetsWithSource
         | Effect::ExileChosenFromHandWithSource(_)
         | Effect::ExileChosenFromHandWithSourceAndCast(_)
@@ -822,6 +828,7 @@ pub(super) fn exec_immediate(
         | Effect::CreateTokenCopyOfSource { .. }
         | Effect::CreateTokensFor { .. }
         | Effect::CreateTokenN { .. }
+        | Effect::CreateTokenOfChosen { .. }
         | Effect::CreateTokenModified { .. }
         | Effect::CreateTokenAttacking { .. }
         | Effect::Mobilize(_)
@@ -1539,6 +1546,17 @@ pub(super) fn exec_immediate(
         Effect::PutOnTopInAnyOrder { cards } => {
             super::graveyard_top::any_order(state, res, cards)
         }
+        Effect::ToCommandZone { cards } => {
+            super::command_zone::send(state, res, cards);
+            None
+        }
+        Effect::RememberCost { then } => super::paid_cost::remember(state, res, then, op),
+        Effect::ShuffleAllIntoLibrary {
+            who,
+            graveyard,
+            then_draw,
+        } => super::shuffle_away::start(state, res, who, graveyard, then_draw),
+        Effect::ChoosePlayerForSource { who } => super::chosen::player_for_source(state, res, who),
         // As `WhenTargetDiesThisTurn`, about the source.
         Effect::WhenSourceDiesThisTurn { effects } => {
             let source = subjects::source(state, res)

@@ -99,6 +99,9 @@ pub(super) fn refers_to_subject(effects: &'static [Effect], implicit_source: boo
             | Effect::DiscardDefined {
                 cards: baylee_cards_dsl::DefinedObjects::Spec(target),
             }
+            | Effect::ToCommandZone {
+                cards: baylee_cards_dsl::DefinedObjects::Spec(target),
+            }
             | Effect::CreateTokenAttached {
                 host: baylee_cards_dsl::AttachHost::Spec(target),
                 ..
@@ -290,6 +293,8 @@ pub(super) fn refers_to_subject(effects: &'static [Effect], implicit_source: boo
             | Effect::ReturnCraftedTransformed
             | Effect::ReturnSourceFromGraveyard { .. }
             | Effect::ReturnSourceAttachedAs { .. }
+            | Effect::ChoosePlayerForSource { .. }
+            | Effect::CreateTokenOfChosen { .. }
             | Effect::SacrificeSelf
             | Effect::UntapSelf
             | Effect::TapSelf

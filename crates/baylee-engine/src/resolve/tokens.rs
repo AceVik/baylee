@@ -6,6 +6,7 @@ use super::*;
 use crate::text_changes::TextChangeMap;
 use baylee_core::ids::DamageSourceRef;
 
+mod chosen_token;
 pub(in crate::resolve) mod copy_tokens;
 
 #[derive(Clone, Copy, Default)]
@@ -232,6 +233,10 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             let count = amount2(&amount, state, you, res);
             let made = create_tokens_with_text(state, you, token, None, count, res.text);
             remember_created_tokens(state, res, &made);
+            None
+        }
+        Effect::CreateTokenOfChosen { power, toughness } => {
+            chosen_token::create(state, res, power, toughness);
             None
         }
         Effect::CreateTokenModified {

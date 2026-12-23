@@ -949,6 +949,7 @@ impl Effect {
                 then,
             }
             | Effect::RememberTargetsThen { then }
+            | Effect::RememberCost { then }
             | Effect::ChooseNumberAtRandom {
                 min: _,
                 max: _,
@@ -1503,6 +1504,13 @@ impl Effect {
             | Effect::ExileFaceDown { .. }
             | Effect::MoveLinkedExile { .. }
             | Effect::PutOnTopInAnyOrder { .. }
+            | Effect::ToCommandZone { .. }
+            | Effect::CreateTokenOfChosen { .. }
+            | Effect::FightPairwise { .. }
+            | Effect::ShuffleAllIntoLibrary { .. }
+            | Effect::ChoosePlayerForSource { .. }
+            | Effect::ExileUntilOtherTargetLeaves
+            | Effect::LinkExiledToFound
             | Effect::CopyThisSpell { .. }
             | Effect::RemoveAllCountersSelf { .. }
             | Effect::AttachSelf { .. }

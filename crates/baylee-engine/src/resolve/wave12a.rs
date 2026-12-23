@@ -544,6 +544,10 @@ pub(super) fn snapshot_zone_candidates(
             .into_iter()
             .flat_map(|s| state.zones.list(ZoneLocation::Hand(s)).iter().copied())
             .collect(),
+        ZoneSel::Command(who) => apnap_seats_of(state, players_of(who, state, you, res))
+            .into_iter()
+            .flat_map(|s| state.zones.list(ZoneLocation::Command(s)).iter().copied())
+            .collect(),
         ZoneSel::LibraryYou => state
             .zones
             .list(ZoneLocation::Library(you))

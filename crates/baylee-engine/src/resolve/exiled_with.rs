@@ -45,19 +45,60 @@ fn bind(state: &mut GameState, res: &Resolution, until: Option<LinkUntil>) {
         return;
     };
     let acquisition = subjects::acquisition(state, res);
-    let exiled: Vec<ObjectId> = res
-        .subject
+    let exiled = still_in_exile(state, remembered(res));
+    bond(state, &exiled, source, acquisition, until);
+}
+
+/// `Effect::LinkExiledToFound`: what this resolution remembers in exile, or
+/// else the card its trigger is about, becomes "exiled with" each token just
+/// created, for that token's own abilities (CR 607.2a).
+pub(super) fn link_to_found(state: &mut GameState, res: &Resolution) {
+    let mut exiled = still_in_exile(state, remembered(res));
+    if exiled.is_empty() {
+        exiled = still_in_exile(state, subjects::event(state, res));
+    }
+    for &token in &res.subject.found {
+        let Some(acquisition) = state
+            .object(token.object)
+            .filter(|object| object.version == token.version)
+            .map(crate::object::GameObject::rules_acquisition)
+        else {
+            continue;
+        };
+        bond(state, &exiled, token, acquisition, None);
+    }
+}
+
+fn remembered(res: &Resolution) -> impl Iterator<Item = DamageSourceRef> + '_ {
+    res.subject
         .remembered()
         .unwrap_or_default()
         .iter()
         .map(|card| card.reference)
+}
+
+fn still_in_exile(
+    state: &GameState,
+    cards: impl IntoIterator<Item = DamageSourceRef>,
+) -> Vec<ObjectId> {
+    cards
+        .into_iter()
         .filter(|card| {
             state.object(card.object).is_some_and(|object| {
                 object.zone == Zone::Exile && object.version == card.version && object.is_card()
             })
         })
         .map(|card| card.object)
-        .collect();
+        .collect()
+}
+
+fn bond(
+    state: &mut GameState,
+    exiled: &[ObjectId],
+    source: DamageSourceRef,
+    acquisition: u64,
+    until: Option<LinkUntil>,
+) {
     let bonds = [
         Rider::ExiledWith {
             host: source.object,
@@ -68,7 +109,7 @@ fn bind(state: &mut GameState, res: &Resolution, until: Option<LinkUntil>) {
             acquisition,
         },
     ];
-    for card in exiled {
+    for &card in exiled {
         if let Some(card) = state.object_mut(card) {
             for bond in bonds {
                 if !card.riders.contains(&bond) {

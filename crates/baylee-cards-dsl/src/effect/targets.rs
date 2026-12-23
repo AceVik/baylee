@@ -47,6 +47,11 @@ pub enum ZoneSel {
     /// Library/libraries of the player(s) named by `PlayerRel`. Appended to
     /// preserve replay identities.
     LibraryOf(PlayerRel),
+    /// Command zone(s) of the player(s) named by `PlayerRel`: "put all
+    /// commanders from the command zone onto the battlefield", with
+    /// [`crate::Filter::IsCommander`] beside it. Appended to preserve replay
+    /// identities.
+    Command(PlayerRel),
 }
 
 /// Relative player references.

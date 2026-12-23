@@ -67,6 +67,7 @@ fn reads_defined_objects(value: baylee_cards_dsl::DefinedObjects) -> bool {
                     baylee_cards_dsl::ZoneSel::GraveyardOf(who)
                         | baylee_cards_dsl::ZoneSel::HandOf(who)
                         | baylee_cards_dsl::ZoneSel::LibraryOf(who)
+                        | baylee_cards_dsl::ZoneSel::Command(who)
                         if reads_player(who)
                 )
         }
@@ -108,7 +109,8 @@ fn reads_amount(value: Amount) -> bool {
             zone:
                 baylee_cards_dsl::ZoneSel::GraveyardOf(who)
                 | baylee_cards_dsl::ZoneSel::HandOf(who)
-                | baylee_cards_dsl::ZoneSel::LibraryOf(who),
+                | baylee_cards_dsl::ZoneSel::LibraryOf(who)
+                | baylee_cards_dsl::ZoneSel::Command(who),
             ..
         }
         | Amount::CommanderCasts(who)
@@ -152,6 +154,7 @@ fn reads_amount(value: Amount) -> bool {
                     baylee_cards_dsl::ZoneSel::GraveyardOf(who)
                         | baylee_cards_dsl::ZoneSel::HandOf(who)
                         | baylee_cards_dsl::ZoneSel::LibraryOf(who)
+                        | baylee_cards_dsl::ZoneSel::Command(who)
                         if reads_player(who)
                 )
         }
@@ -515,7 +518,18 @@ fn reads_event(effect: &Effect) -> bool {
             baylee_cards_dsl::HiddenCards::Defined(named) => reads_defined_objects(named),
         },
         Effect::MoveLinkedExile { filter, .. } => reads_filter(filter),
-        Effect::PutOnTopInAnyOrder { cards } => reads_defined_objects(*cards),
+        Effect::PutOnTopInAnyOrder { cards } | Effect::ToCommandZone { cards } => {
+            reads_defined_objects(*cards)
+        }
+        Effect::CreateTokenOfChosen { power, toughness } => {
+            reads_amount(*power) || reads_amount(*toughness)
+        }
+        Effect::FightPairwise { fighters, foes } => {
+            reads_defined_objects(*fighters) || reads_defined_objects(*foes)
+        }
+        Effect::ShuffleAllIntoLibrary { who, .. } | Effect::ChoosePlayerForSource { who } => {
+            reads_player(*who)
+        }
         Effect::PutOntoBattlefieldAttacking {
             subject: defined, ..
         }
@@ -578,6 +592,7 @@ fn reads_event(effect: &Effect) -> bool {
                     baylee_cards_dsl::ZoneSel::GraveyardOf(who)
                         | baylee_cards_dsl::ZoneSel::HandOf(who)
                         | baylee_cards_dsl::ZoneSel::LibraryOf(who)
+                        | baylee_cards_dsl::ZoneSel::Command(who)
                         if reads_player(*who)
                 )
         }
@@ -623,7 +638,8 @@ fn reads_event(effect: &Effect) -> bool {
             zone:
                 baylee_cards_dsl::ZoneSel::GraveyardOf(who)
                 | baylee_cards_dsl::ZoneSel::HandOf(who)
-                | baylee_cards_dsl::ZoneSel::LibraryOf(who),
+                | baylee_cards_dsl::ZoneSel::LibraryOf(who)
+                | baylee_cards_dsl::ZoneSel::Command(who),
             ..
         }
         | Effect::BecomeMonarch(who)

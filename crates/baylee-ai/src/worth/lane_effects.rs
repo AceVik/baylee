@@ -73,7 +73,22 @@ impl HeuristicAgent {
                 ZoneRef::Hand => 150,
                 _ => 0,
             }),
-            Effect::PutOnTopInAnyOrder { .. } => Some(0),
+            Effect::PutOnTopInAnyOrder { .. }
+            | Effect::ToCommandZone { .. }
+            | Effect::ShuffleAllIntoLibrary { .. }
+            | Effect::LinkExiledToFound
+            | Effect::ChoosePlayerForSource { .. } => Some(0),
+            // The token or the copy that comes of what was given up.
+            Effect::RememberCost { then } => self.effects_worth_in(view, then, evaluation),
+            Effect::CreateTokenOfChosen { power, toughness } => {
+                self.chosen_token_worth(view, *power, *toughness, evaluation)
+            }
+            // Each of the seat's creatures takes one of theirs with it.
+            Effect::FightPairwise { .. } => Some(300),
+            Effect::ExileUntilOtherTargetLeaves => match evaluation.aim {
+                Aim::Object(id) => view.object(id).map(|o| self.removal(view, o)),
+                _ => None,
+            },
             _ => return ControlFlow::Continue(()),
         })
     }
@@ -254,6 +269,32 @@ impl HeuristicAgent {
         let hostile = Self::named(view, target, evaluation)
             .is_some_and(|o| self.hostile(o.controller, view.seat));
         Some(if hostile { -worth } else { worth })
+    }
+
+    /// One creature token of that size, as the caller values any other.
+    fn chosen_token_worth(
+        &self,
+        view: &PlayerView,
+        power: Amount,
+        toughness: Amount,
+        evaluation: &mut Evaluation<'_>,
+    ) -> Option<i64> {
+        let size = |amount| {
+            self.count(
+                view,
+                evaluation.origin,
+                amount,
+                evaluation.aim,
+                evaluation.x,
+            )
+            .map(|n| n.max(0))
+        };
+        let (power, toughness) = (size(power)?, size(toughness)?);
+        if toughness == 0 {
+            return Some(0);
+        }
+        evaluation.created_tokens = evaluation.created_tokens.saturating_add(1);
+        Some(150 + power * 110 + toughness * 30)
     }
 
     /// A prepared spell is a card in hand its controller loses.

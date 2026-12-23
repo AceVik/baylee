@@ -203,6 +203,83 @@ pub(super) fn moving_objects(
     }
 }
 
+/// What binds an exiled card to the object it was exiled with.
+#[derive(Clone, Copy)]
+struct ExileLink {
+    /// The object it is exiled with, or until which leaves.
+    host: ObjectId,
+    /// That object's incarnation, where it is known.
+    version: Option<u32>,
+    /// When the card comes back.
+    until: Option<crate::object::LinkUntil>,
+    /// "Exiled with" for good, for another ability to read (CR 607.2a).
+    source: Option<(baylee_core::ids::DamageSourceRef, u64)>,
+}
+
+/// Exiles one permanent, all its components, with that bond on each.
+fn exile_with_link(state: &mut GameState, you: PlayerId, target_id: ObjectId, link: ExileLink) {
+    let components = state.merged_components(target_id);
+    let owner = state.object(target_id).map_or(you, |o| o.owner);
+    if let Some(obj) = state.object_mut(target_id) {
+        obj.kind = ObjectKind::Card;
+        obj.riders.push(crate::object::Rider::Linked {
+            host: link.host,
+            until: link.until,
+        });
+        if let Some((source, _)) = link.source {
+            obj.riders.push(crate::object::Rider::ExiledWith {
+                host: source.object,
+                version: u16::try_from(source.version).unwrap_or(u16::MAX),
+            });
+        }
+    }
+    let _ = state.move_object(
+        target_id,
+        ZoneLocation::Exile(owner),
+        ZonePosition::Top,
+        Cause::Effect,
+    );
+    for component in components {
+        if let Some(object) = state
+            .object_mut(component)
+            .filter(|o| o.zone == crate::zone::Zone::Exile)
+        {
+            if let Some((source, acquisition)) = link.source {
+                let with = crate::object::Rider::ExiledWith {
+                    host: source.object,
+                    version: u16::try_from(source.version).unwrap_or(u16::MAX),
+                };
+                if !object.riders.contains(&with) {
+                    object.riders.push(with);
+                }
+                let linked_exile = crate::object::Rider::LinkedExile {
+                    source,
+                    acquisition,
+                };
+                if !object.riders.contains(&linked_exile) {
+                    object.riders.push(linked_exile);
+                }
+            }
+            if let Some(version) = link.version {
+                let rider = crate::object::Rider::Linked {
+                    host: link.host,
+                    until: link.until,
+                };
+                if !object.riders.contains(&rider) {
+                    object.riders.push(rider);
+                }
+                state.remember_link(
+                    component,
+                    baylee_core::ids::DamageSourceRef {
+                        object: link.host,
+                        version,
+                    },
+                );
+            }
+        }
+    }
+}
+
 /// Executes one zone-movement effect.
 #[allow(clippy::too_many_lines)] // the zone vocabulary is one flat table
 pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<Pending> {
@@ -849,66 +926,32 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                 (source, super::subjects::acquisition(state, res))
             });
             for target_id in moving_objects(state, res, target) {
-                let components = state.merged_components(target_id);
-                let owner = state.object(target_id).map_or(you, |o| o.owner);
-                if let Some(obj) = state.object_mut(target_id) {
-                    obj.kind = ObjectKind::Card;
-                    obj.riders.push(crate::object::Rider::Linked {
-                        host: res.source,
-                        until,
-                    });
-                    if let Some((source, _)) = exile_source {
-                        obj.riders.push(crate::object::Rider::ExiledWith {
-                            host: source.object,
-                            version: u16::try_from(source.version).unwrap_or(u16::MAX),
-                        });
-                    }
-                }
-                let _ = state.move_object(
-                    target_id,
-                    ZoneLocation::Exile(owner),
-                    ZonePosition::Top,
-                    Cause::Effect,
-                );
-                for component in components {
-                    if let Some(object) = state
-                        .object_mut(component)
-                        .filter(|o| o.zone == crate::zone::Zone::Exile)
-                    {
-                        if let Some((source, acquisition)) = exile_source {
-                            let with = crate::object::Rider::ExiledWith {
-                                host: source.object,
-                                version: u16::try_from(source.version).unwrap_or(u16::MAX),
-                            };
-                            if !object.riders.contains(&with) {
-                                object.riders.push(with);
-                            }
-                            let linked_exile = crate::object::Rider::LinkedExile {
-                                source,
-                                acquisition,
-                            };
-                            if !object.riders.contains(&linked_exile) {
-                                object.riders.push(linked_exile);
-                            }
-                        }
-                        if let Some(version) = host_version {
-                            let link = crate::object::Rider::Linked {
-                                host: res.source,
-                                until,
-                            };
-                            if !object.riders.contains(&link) {
-                                object.riders.push(link);
-                            }
-                            state.remember_link(
-                                component,
-                                baylee_core::ids::DamageSourceRef {
-                                    object: res.source,
-                                    version,
-                                },
-                            );
-                        }
-                    }
-                }
+                let link = ExileLink {
+                    host: res.source,
+                    version: host_version,
+                    until,
+                    source: exile_source,
+                };
+                exile_with_link(state, you, target_id, link);
+            }
+            None
+        }
+        Effect::ExileUntilOtherTargetLeaves => {
+            // Either has left, or the second was never a legal target any
+            // more: the first stays where it is (CR 610.3a).
+            let host = res
+                .second_targets
+                .first()
+                .and_then(|&host| super::subjects::target(state, res, host))
+                .filter(|host| super::subjects::on_battlefield(state, *host))?;
+            for target in res.targets.clone() {
+                let link = ExileLink {
+                    host: host.object,
+                    version: Some(host.version),
+                    until: Some(crate::object::LinkUntil::HostLeaves),
+                    source: None,
+                };
+                exile_with_link(state, you, target, link);
             }
             None
         }

@@ -240,6 +240,7 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         }
         Effect::Exile { .. }
         | Effect::ExileLinked { .. }
+        | Effect::ExileUntilOtherTargetLeaves
         | Effect::ExileTargetsWithSource
         | Effect::ExileTargetsCreateTokens { .. }
         | Effect::Plot { .. } => {

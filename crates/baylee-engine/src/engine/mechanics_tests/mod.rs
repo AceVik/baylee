@@ -53,6 +53,7 @@ mod counter_payment;
 mod counter_removal;
 mod crew_saddle;
 mod cycling;
+mod d2_commanders_costs;
 mod d2_hidden_exile;
 mod d2_moves_entries;
 mod damage_sentences;

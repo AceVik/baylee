@@ -126,7 +126,7 @@
 // Each conditional or turn-bound end step adds one effects slice.
 // AsPlayer (`effects`) adds one walker-tested body.
 // CaptureAttachments (`then`) and ExtraTurnWith (`end_step`) add one walker-tested body each.
-const NESTING_FIELDS: usize = 150;
+const NESTING_FIELDS: usize = 151;
 
 /// How many variants contain those fields.
 ///
@@ -230,7 +230,7 @@ const NESTING_FIELDS: usize = 150;
 /// `AsPlayer` brings it to 130 (`another_players_instructions_are_visited`).
 /// `CaptureAttachments` and `ExtraTurnWith` bring it to 132
 /// (`former_attachments_and_a_ruled_extra_turn_are_visited`).
-const CARRYING_VARIANTS: usize = 132;
+const CARRYING_VARIANTS: usize = 133;
 
 /// The floor under the reader itself.
 ///

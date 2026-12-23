@@ -1228,6 +1228,7 @@ impl HeuristicAgent {
             | ZoneSel::HandOf(_)
             | ZoneSel::LibraryYou
             | ZoneSel::LibraryOf(_)
+            | ZoneSel::Command(_)
             | ZoneSel::LinkedExile => return None,
         };
         objects.into_iter().try_fold(0i64, |n, o| {
@@ -1294,6 +1295,7 @@ impl HeuristicAgent {
             | ZoneSel::HandOf(_)
             | ZoneSel::LibraryYou
             | ZoneSel::LibraryOf(_)
+            | ZoneSel::Command(_)
             | ZoneSel::LinkedExile => return None,
         };
         let mut values = std::collections::BTreeSet::<u32>::new();
