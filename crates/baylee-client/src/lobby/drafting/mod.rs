@@ -10,6 +10,7 @@ mod bits;
 mod build;
 mod desk;
 mod door;
+mod fan;
 #[cfg(any(test, feature = "dev-control"))]
 pub(crate) mod fixture;
 mod http;
@@ -30,7 +31,7 @@ pub(super) use build::{press as build_press, standing as builds};
 pub(crate) use desk::Ask;
 pub(super) use desk::Desk;
 pub(super) use live::{back, keep_time, know_the_match, update};
-pub(crate) use page::clock;
+pub(crate) use page::{clock, over_the_builder};
 pub(super) use page::{draw, strip};
 pub(crate) use prints::{Area, Beside, Pinned};
 

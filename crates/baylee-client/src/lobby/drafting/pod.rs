@@ -1,6 +1,6 @@
 //! The waiting pod: who sits where, and who starts it.
 use super::act::Action;
-use super::bits::{Page, chair, column, disc, label, notice, row};
+use super::bits::{Page, chair, clipped, column, disc, label, notice, row};
 use super::desk::Ask;
 use super::page::notices;
 use crate::hud::palette;
@@ -24,7 +24,7 @@ pub(super) fn draw(c: &mut Commands, panel: Entity, page: Page, table: &DraftTab
         Action::Ask(Ask::Leave),
         "leave",
     );
-    label(c, head, page, &table.room.name, kit.m.head, palette::INK);
+    clipped(c, head, page, &table.room.name, kit.m.head, palette::INK);
     if let Some(packs) = packs(page, table) {
         label(c, head, page, &packs, kit.m.small, palette::MUTED);
     }
@@ -35,7 +35,7 @@ pub(super) fn draw(c: &mut Commands, panel: Entity, page: Page, table: &DraftTab
             head,
             page,
             page.say(Phrase::DraftStart),
-            (Weight::Primary, Live::Yes),
+            (Weight::Primary, page.free()),
             Action::Start,
             "start",
         );
@@ -118,7 +118,7 @@ fn chip(c: &mut Commands, parent: Entity, page: Page, table: &DraftTable, seat: 
                 flex_grow: 1.,
                 flex_basis: px_fixed(0.),
                 min_width: px_fixed(0.),
-                height: px_fixed(44.),
+                height: px_fixed(kit.m.scaled(44.)),
                 align_items: AlignItems::Center,
                 column_gap: px_fixed(8.),
                 padding: UiRect::horizontal(px_fixed(10.)),
@@ -135,7 +135,7 @@ fn chip(c: &mut Commands, parent: Entity, page: Page, table: &DraftTable, seat: 
     c.entity(parent).add_child(face);
     disc(c, face, page, 24., &(seat + 1).to_string(), own, false);
     if taken {
-        label(
+        clipped(
             c,
             face,
             page,

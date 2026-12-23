@@ -6427,7 +6427,9 @@ normal game allowance.
 newest first (`DraftSets`): code, name, release day, the kind and size of its booster, what
 one booster holds, how many cards are `missing` in this gateway's build (the
 first 40 by name) and which cards are `replaced` because no table can play them
-as printed. A set without missing cards is opened with `Booster`, the others
+as printed. `faces` names up to five of its cards to show the set by, one of
+each colour where it has them; gateways from before it send none. A set
+without missing cards is opened with `Booster`, the others
 with `Baylee` where `baylee` says so. The answer also names the whole time of a
 pick and of deck construction. `GET /lobby/draft/{id}/standings` gives a
 participant the round robin (`DraftStandings`): every chair, best first, with

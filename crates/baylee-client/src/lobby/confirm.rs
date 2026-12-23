@@ -277,6 +277,15 @@ fn draw_draft(
     let lang = state.lobby.lang();
     let dealt = state.draft.dealt();
     let (kind, tone, title, said, stay, go) = match ask {
+        // Nothing is given up any more, only the way back to the results.
+        Ask::Leave if state.draft.finished() => (
+            DialogKind::Proposal,
+            SplitTone::Accent,
+            Phrase::DraftDone,
+            Phrase::DraftLeaveDone,
+            Phrase::DraftStay,
+            Phrase::DraftLeave,
+        ),
         Ask::Leave => (
             DialogKind::Destructive,
             SplitTone::Danger,

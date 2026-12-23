@@ -9,11 +9,10 @@
 //! ```
 use anyhow::{Context as _, ensure};
 use baylee_client_e2e::{
-    devctl::Devctl,
     prelude::*,
+    stack,
     wire::{Condition, Wire},
 };
-use serde_json::json;
 use std::time::Duration;
 
 const LOST: &str = "Connection lost";
@@ -21,58 +20,13 @@ const LOST: &str = "Connection lost";
 /// tries again with a growing pause.
 const NOTICED: Duration = Duration::from_secs(45);
 
-/// The local stack's port, once it has said that it takes guests and asks for
-/// no terms: never a gateway somebody plays on.
-fn stack() -> Option<u16> {
-    let Ok(port) = std::env::var("BAYLEE_E2E_STACK_PORT") else {
-        eprintln!("skipped: BAYLEE_E2E_STACK_PORT names no local stack");
-        return None;
-    };
-    let port = port.parse().expect("a port");
-    let info = Devctl::new(port)
-        .get("info", Duration::from_secs(5))
-        .expect("the local stack answers");
-    assert!(
-        info["guests"] == true && info["auth_mode"] == "guests" && info["terms"].is_null(),
-        "expected a private guest-only loopback stack without terms: {info}"
-    );
-    Some(port)
-}
-
 fn launch(wire: &Wire) -> Launch {
-    let origin = wire.origin();
-    Launch::new()
-        .setting("gateways", json!([origin]))
-        .env("BAYLEE_GATEWAY", &origin)
-        .env("BAYLEE_DEV_WORLD_GATEWAY", &origin)
-        .env("BAYLEE_CENTRAL_DEV_ENDPOINT", "http://127.0.0.1:9")
-        .env("BAYLEE_GAME", "")
-        .env("BAYLEE_SEAT_TOKEN", "")
-        .env("BAYLEE_REPLAY", "")
+    stack::launch(&wire.origin())
 }
 
 /// From the front door to the opening hand of a game the gateway hosts.
 fn sit_down_as_a_guest(client: &mut Client) -> Result<()> {
-    // Never a row the client lists by itself: this one is the wire's.
-    for step in [
-        "Front(WithoutAccount)",
-        "Front(StackGateway { save: false })",
-        "Front(GuestFace)",
-    ] {
-        client.wait_until(step, |s| s.at_rest() && s.control(step).is_some())?;
-        client.click(press(step))?;
-    }
-    client.wait_until("the guest form", |s| {
-        s.at_rest() && s.control("Shared(Focus(GuestName))").is_some()
-    })?;
-    client.type_text("Arven")?;
-    client.click(press("Front(Submit)"))?;
-    client.wait_until("the gateway's lobby", |s| {
-        s.flag("/account/gateway_authenticated")
-            && !s.flag("/account/entrance_active")
-            && !s.flag("/account/journey_active")
-            && s.control("Play(PlayHouse)").is_some()
-    })?;
+    client.enter_as_a_guest("Arven")?;
     client.screenshot("lobby")?;
     client.sit_down_with_the_house()?;
     Ok(())
@@ -112,7 +66,7 @@ fn lose_it(client: &mut Client, wire: &Wire, how: Condition, length: Duration) -
 #[test]
 #[ignore = "opens a client window and needs a local stack: cargo dev e2e"]
 fn a_game_goes_on_after_every_break() {
-    let Some(port) = stack() else { return };
+    let Some(port) = stack::port() else { return };
     let wire = Wire::to(port).unwrap();
     e2e::run_with(launch(&wire), |client| {
         sit_down_as_a_guest(client)?;
@@ -139,7 +93,7 @@ fn a_game_goes_on_after_every_break() {
 #[test]
 #[ignore = "opens a client window and needs a local stack: cargo dev e2e"]
 fn a_reopened_client_finds_its_game_again() {
-    let Some(port) = stack() else { return };
+    let Some(port) = stack::port() else { return };
     let wire = Wire::to(port).unwrap();
     let launch = launch(&wire);
     e2e::run_with(launch.clone(), |client| {

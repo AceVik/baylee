@@ -45,23 +45,23 @@ fn pick(draft: &mut Draft, journey: &mut Journey, index: usize) {
 fn an_own_pick_and_one_the_clock_took_are_told_apart() {
     let mut draft = pod(4);
     let mut journey = Journey::default();
-    journey.read(&table("a", draft.view(0).unwrap()), None);
+    journey.read(&table("a", draft.view(0).unwrap()), None, true);
     assert_eq!(journey.last(), None);
 
     let wanted = draft.view(0).unwrap().pack[3];
     pick(&mut draft, &mut journey, 3);
-    journey.read(&table("a", draft.view(0).unwrap()), None);
+    journey.read(&table("a", draft.view(0).unwrap()), None, true);
     let last = journey.last().unwrap();
     assert_eq!((last.card, last.house), (wanted, false));
 
     draft.timeout();
-    journey.read(&table("a", draft.view(0).unwrap()), None);
+    journey.read(&table("a", draft.view(0).unwrap()), None, true);
     assert!(journey.last().unwrap().house);
     assert!(journey.away().is_empty(), "the player was looking");
 
     // The next own pick takes the sentence back.
     pick(&mut draft, &mut journey, 0);
-    journey.read(&table("a", draft.view(0).unwrap()), None);
+    journey.read(&table("a", draft.view(0).unwrap()), None, true);
     assert!(!journey.last().unwrap().house);
 }
 
@@ -70,17 +70,17 @@ fn an_own_pick_and_one_the_clock_took_are_told_apart() {
 fn picks_missed_on_a_dead_line_are_named_without_the_own_one() {
     let mut draft = pod(2);
     let mut journey = Journey::default();
-    journey.read(&table("a", draft.view(0).unwrap()), None);
+    journey.read(&table("a", draft.view(0).unwrap()), None, true);
     pick(&mut draft, &mut journey, 1);
     draft.timeout();
     draft.timeout();
     let view = draft.view(0).unwrap();
-    journey.read(&table("a", view.clone()), None);
+    journey.read(&table("a", view.clone()), None, true);
     assert_eq!(journey.away(), &view.pool[1..]);
     journey.dismiss();
     assert!(journey.away().is_empty());
     // The same reading again brings nothing back.
-    journey.read(&table("a", view), None);
+    journey.read(&table("a", view), None, true);
     assert!(journey.away().is_empty());
 }
 
@@ -89,11 +89,11 @@ fn a_refused_pick_is_not_taken_for_the_players() {
     let mut draft = pod(2);
     let mut journey = Journey::default();
     let view = draft.view(0).unwrap();
-    journey.read(&table("a", view.clone()), None);
+    journey.read(&table("a", view.clone()), None, true);
     journey.sent(&view, view.pack[0]);
     journey.refused();
     draft.timeout();
-    journey.read(&table("a", draft.view(0).unwrap()), None);
+    journey.read(&table("a", draft.view(0).unwrap()), None, true);
     assert!(journey.last().unwrap().house);
 }
 
@@ -105,17 +105,17 @@ fn a_new_start_knows_what_an_earlier_one_had_seen() {
     }
     let view = draft.view(0).unwrap();
     let mut journey = Journey::default();
-    journey.read(&table("a", view.clone()), Some(3));
+    journey.read(&table("a", view.clone()), Some(3), true);
     assert_eq!(journey.away(), &view.pool[3..]);
     assert_eq!(journey.seen(), Some(("a", 5)));
     // Without a record nothing is claimed about picks nobody saw.
     let mut journey = Journey::default();
-    journey.read(&table("a", view.clone()), None);
+    journey.read(&table("a", view.clone()), None, true);
     assert!(journey.away().is_empty());
     assert_eq!(journey.last().unwrap().card, view.pool[4]);
     // A record that cannot be this pool's does no harm.
     let mut journey = Journey::default();
-    journey.read(&table("a", view), Some(99));
+    journey.read(&table("a", view), Some(99), true);
     assert!(journey.away().is_empty());
 }
 
@@ -149,4 +149,24 @@ fn the_neighbour_is_who_gets_the_pack() {
         draft.timeout();
     }
     assert_eq!(neighbour(&draft.view(0).unwrap()), None);
+}
+
+/// A pick a minute while the player sits at a table or in another part of the
+/// lobby: each reading brings one, and every one of them was out of sight.
+#[test]
+fn every_card_the_house_took_out_of_sight_is_named() {
+    let mut draft = pod(2);
+    let mut journey = Journey::default();
+    journey.read(&table("a", draft.view(0).unwrap()), None, true);
+    for _ in 0..3 {
+        draft.timeout();
+        journey.read(&table("a", draft.view(0).unwrap()), None, false);
+    }
+    let view = draft.view(0).unwrap();
+    assert_eq!(journey.away(), &view.pool[..3]);
+    // Back on the page a card the clock takes stands where the last pick does.
+    draft.timeout();
+    journey.read(&table("a", draft.view(0).unwrap()), None, true);
+    assert_eq!(journey.away(), &view.pool[..3]);
+    assert!(journey.last().unwrap().house);
 }

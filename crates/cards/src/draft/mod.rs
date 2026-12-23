@@ -8,7 +8,7 @@ mod wire;
 
 use baylee_core::generated::index::{FOREST, ISLAND, MOUNTAIN, PLAINS, SWAMP};
 use baylee_core::ids::CardIndex;
-pub use sets::{DraftSet, DraftSets, MISSING_NAMED, PackKind, PackSlot, SlotKind};
+pub use sets::{DraftSet, DraftSets, FACES, MISSING_NAMED, PackKind, PackSlot, SlotKind};
 pub use source::DraftSource;
 pub use wire::{
     DraftAction, DraftLobby, DraftMatch, DraftPhase, DraftProduct, DraftRequest, DraftRoom,

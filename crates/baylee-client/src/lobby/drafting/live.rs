@@ -1,10 +1,11 @@
 //! What comes back from the gateway, and the clock that runs meanwhile.
 use super::act::{enter, send};
-use super::desk::{Desk, InFlight, Side, Tab, What};
+use super::desk::{Desk, SetCode, Side, Tab, What};
 use super::http::{self, Fault};
 use crate::DuelPhase;
 use crate::hud::palette;
 use crate::lobby::{Hub, LobbyState, Mailbox, Screen};
+use crate::shellkit::InputClass;
 use baylee_cards::draft::{DraftLobby, DraftPhase, DraftStandings};
 use baylee_client_core::{i18n::Phrase, lobby::draft::SetShelf};
 use bevy::prelude::*;
@@ -55,6 +56,7 @@ pub(in crate::lobby) fn update(
     mut clipboard: Option<ResMut<bevy::clipboard::Clipboard>>,
     mut pending: Local<Option<(u64, bevy::clipboard::ClipboardRead)>>,
     touch: Option<Res<crate::ui_button::TouchHelp>>,
+    pinned: Option<Res<crate::shellkit::size::PinnedInput>>,
     windows: Query<&Window>,
     mailbox: Res<Mailbox>,
     mut clocks: Clocks,
@@ -80,9 +82,10 @@ pub(in crate::lobby) fn update(
                 ..default()
             };
         }
-        raw.draft.touch = touch
-            .as_deref()
-            .is_some_and(crate::ui_button::TouchHelp::active);
+        raw.draft.touch = pinned.is_some_and(|input| input.0 == InputClass::Touch)
+            || touch
+                .as_deref()
+                .is_some_and(crate::ui_button::TouchHelp::active);
         raw.draft.since += delta;
         if let Some(window) = windows.iter().next() {
             raw.draft.window = window.size();
@@ -125,7 +128,11 @@ pub(in crate::lobby) fn keep_time(mut state: ResMut<LobbyState>, phase: Res<Stat
     if !state.draft.owned(&state) || !Desk::reachable(&state) {
         return;
     }
-    if (*phase.get() != DuelPhase::Closed || !at_home(&state))
+    let away = *phase.get() != DuelPhase::Closed || !at_home(&state);
+    if away || !state.draft.visible(&state) {
+        state.bypass_change_detection().draft.turned_away = true;
+    }
+    if away
         && let Some((what, answer)) = state.draft.request.as_ref().and_then(|request| {
             let answer = request.reply.lock().ok()?.take()?;
             Some((request.what.clone(), answer))
@@ -154,8 +161,20 @@ fn hear_away(state: &mut LobbyState, what: &What, answer: Result<DraftLobby, Fau
             }
         }
         // Nobody asked for a reading here, and the page will read again.
-        Err(fault) if *what != What::Read => state.lobby.say(fault.text),
+        Err(fault) if *what != What::Read => {
+            let said = told(state, what, fault);
+            state.lobby.say(said);
+        }
         Err(_) => (),
+    }
+}
+
+/// How a refusal is told where its button is not in sight.
+fn told(state: &LobbyState, what: &What, fault: Fault) -> String {
+    if *what == What::Deck {
+        Phrase::DraftNotHandedIn.fill(state.lobby.lang(), &[&fault.text])
+    } else {
+        fault.text
     }
 }
 
@@ -277,7 +296,7 @@ const LAST_SECONDS: Duration = Duration::from_secs(5);
 /// Whether the player's own deck would be lost with the next few seconds.
 /// Once they are over the gateway has registered its suggestion.
 fn out_of_time(desk: &Desk) -> bool {
-    !desk.request.as_ref().is_some_and(InFlight::writing)
+    !desk.sending()
         && desk.in_time.as_deref() != Some(desk.edit.room())
         && desk.view().is_some_and(|v| v.phase == DraftPhase::Building)
         && desk
@@ -296,7 +315,7 @@ fn register_in_time(state: &mut LobbyState) {
         return;
     };
     state.draft.in_time = Some(state.draft.edit.room().to_owned());
-    send(state, Some(request), None, What::Act);
+    send(state, Some(request), None, What::Deck);
     let note = Phrase::DraftInTime.text(state.lobby.lang());
     state.lobby.note_said(note);
 }
@@ -377,7 +396,9 @@ fn arrived(state: &mut ResMut<LobbyState>, mut data: DraftLobby, what: &What, ma
         }
     }
     let bare = state.draft.clock.is_none() != left.is_none();
-    state.bypass_change_detection().draft.wind(left);
+    let raw = state.bypass_change_detection();
+    raw.draft.turned_away = false;
+    raw.draft.wind(left);
     if heard || bare {
         state.draft.failures = 0;
         if *what != What::Read || state.draft.unreached {
@@ -395,6 +416,12 @@ fn failed(state: &mut ResMut<LobbyState>, fault: Fault, what: &What) {
     }
     let raw = state.bypass_change_detection();
     if !raw.draft.open {
+        // The page is closed, so the lobby says it: a deck that went out in
+        // the last seconds and was refused is lost otherwise unheard.
+        if *what != What::Read {
+            let said = told(state, what, fault);
+            state.lobby.say(said);
+        }
         return;
     }
     if fault.line || *what == What::Read {
@@ -424,12 +451,13 @@ fn failed(state: &mut ResMut<LobbyState>, fault: Fault, what: &What) {
     }
     // A refusal the player has not read yet outranks a reading that failed
     // behind it.
+    let said = told(state, what, fault);
     let raw = state.bypass_change_detection();
     let writing = *what != What::Read;
     if writing || raw.draft.unreached || raw.draft.error.is_empty() {
         raw.draft.unreached = !writing;
-        if raw.draft.error != fault.text {
-            state.draft.error = fault.text;
+        if raw.draft.error != said {
+            state.draft.error = said;
         }
     }
 }
@@ -467,6 +495,8 @@ fn lists(state: &mut ResMut<LobbyState>, delta: f32) {
             Ok((404, _)) => desk.shelf.older_gateway(),
             _ => desk.shelf_side.failed = true,
         }
+        let [complete, _] = desk.shelf.search("");
+        desk.newest = complete.first().and_then(|set| SetCode::of(&set.code));
     } else if raw.draft.shelf.is_empty()
         && raw.draft.shelf_side.reply.is_none()
         && !raw.draft.shelf_side.failed

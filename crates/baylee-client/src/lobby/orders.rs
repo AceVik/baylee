@@ -166,8 +166,10 @@ pub(crate) const DRAFT: TabOrder = TabOrder {
         "pack",
         "pick",
         "pool-sheet",
+        "last",
         "order",
         "pool",
+        "fan",
         "seats",
         "create",
         "decks",
@@ -183,7 +185,7 @@ pub(crate) const DRAFT: TabOrder = TabOrder {
 /// beside the pack.
 pub(crate) const DRAFT_SHEET: TabOrder = TabOrder {
     name: "draft-sheet",
-    stops: &["seats", "create", "order", "pool", "close"],
+    stops: &["fan", "seats", "create", "last", "order", "pool", "close"],
     modal: true,
 };
 

@@ -22,6 +22,8 @@ use web_time::Instant;
 mod acceptance;
 mod journey;
 mod layout;
+mod reading;
+mod telling;
 
 fn lobby(app: &App) -> &LobbyState {
     app.world().resource::<LobbyState>()

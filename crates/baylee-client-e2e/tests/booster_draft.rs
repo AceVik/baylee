@@ -1,0 +1,232 @@
+//! Whole booster drafts against the house on a real gateway, from the empty
+//! door to the final table.
+//!
+//! These need a local guest stack, named by its port, and are skipped without
+//! one (`docs/dev/e2e.md` §"Booster drafts"):
+//!
+//! ```bash
+//! BAYLEE_E2E_STACK_PORT=28776 cargo dev e2e booster_draft
+//! ```
+use anyhow::Context as _;
+use baylee_client_e2e::{prelude::*, stack};
+use std::time::Duration;
+
+const PACK: &str = "Draft(Choose(";
+const HAND_IN: &str = "Build(SaveDeck)";
+/// The house answers at once; an engine that has to start takes longer.
+const SOON: Duration = Duration::from_secs(60);
+
+/// The cards of the pack on the table, by their controls: the round, the pick
+/// and the card.
+fn pack(screen: &Screen) -> Vec<&str> {
+    let names = screen.controls().iter().map(|c| c.press.as_str());
+    names.filter(|name| name.starts_with(PACK)).collect()
+}
+
+/// Which pack that is: `1.5`, the fifth pick of the first round.
+fn mark(screen: &Screen) -> Option<String> {
+    let name = pack(screen).into_iter().next()?;
+    let slot = name.strip_prefix(PACK)?.strip_suffix("))")?;
+    slot.rsplit_once('.').map(|(pack, _)| pack.to_owned())
+}
+
+/// The round that waits for the player to sit down.
+fn play(screen: &Screen) -> Option<&str> {
+    let mut names = screen.controls().iter().map(|c| c.press.as_str());
+    names.find(|name| name.starts_with("Draft(Play("))
+}
+
+/// Opens a draft of the newest set for `seats` and has the house fill it.
+fn open_a_draft(client: &mut Client, seats: usize) -> Result<()> {
+    client.click(press("Draft(Open)"))?;
+    client.wait_for("the sets of this gateway", SOON, |s| {
+        s.control("Draft(Create)").is_some()
+    })?;
+    client.settled()?;
+    client.screenshot("door")?;
+    let chairs = format!("Draft(Seats({seats}))");
+    if client.screen()?.control(&chairs).is_some() {
+        client.click(press(chairs))?;
+    }
+    client.click(press("Draft(Create)"))?;
+    client.wait_for("the waiting draft", SOON, |s| {
+        s.control("Draft(Start)").is_some()
+    })?;
+    client.settled()?;
+    client.screenshot("pod")?;
+    client.click(press("Draft(Start)"))?;
+    client.wait_for("the first pack", SOON, |s| !pack(s).is_empty())?;
+    Ok(())
+}
+
+/// Takes a card out of every pack, by the pointer and by the keyboard in
+/// turn, until the deck is to be built. `between` sees each new pack first.
+fn draft(
+    client: &mut Client,
+    mut between: impl FnMut(&mut Client, &str) -> Result<()>,
+) -> Result<usize> {
+    let mut picks = 0;
+    let mut last = None;
+    loop {
+        let screen = client.wait_for("the next pack or the builder", SOON, |s| {
+            s.control(HAND_IN).is_some() || mark(s).is_some_and(|now| last.as_ref() != Some(&now))
+        })?;
+        let Some(now) = mark(&screen) else {
+            return Ok(picks);
+        };
+        between(client, &now)?;
+        if picks % 2 == 0 {
+            let card = pack(&screen)[picks % pack(&screen).len()].to_owned();
+            client.click(press(card))?;
+            client.wait_until("the button is ready", |s| {
+                s.control("Draft(Confirm)").is_some()
+            })?;
+            client.click(press("Draft(Confirm)"))?;
+        } else {
+            // Enter chooses the card the ring stands on, and takes it.
+            client.press("Enter")?;
+            client.press("Enter")?;
+        }
+        last = Some(now);
+        picks += 1;
+        ensure!(picks < 100, "the draft goes on after {picks} picks");
+    }
+}
+
+/// Puts a card in, has the lands counted out and hands the deck in.
+fn build(client: &mut Client) -> Result<()> {
+    client.settled()?;
+    client.screenshot("builder")?;
+    client.click(press("Draft(SuggestLands)"))?;
+    client.settled()?;
+    client.screenshot("builder-lands")?;
+    client.click(press(HAND_IN))?;
+    client.wait_until("it asks once", |s| {
+        s.control("Shared(ConfirmDestructive)").is_some()
+    })?;
+    client.screenshot("ready")?;
+    client.click(press("Shared(ConfirmDestructive)"))?;
+    client.wait_for("the rounds", SOON, |s| play(s).is_some())?;
+    client.settled()?;
+    client.screenshot("rounds")?;
+    Ok(())
+}
+
+/// Sits down in every round: the first match is played to its end, the others
+/// are conceded. Ends at the final table.
+fn matches(client: &mut Client, rounds: usize, mut to_the_end: bool) -> Result<()> {
+    for round in 1..=rounds {
+        let screen = client
+            .wait_for("the next match", SOON * 2, |s| play(s).is_some())
+            .with_context(|| format!("round {round} of {rounds}"))?;
+        let sit = play(&screen).unwrap_or_default().to_owned();
+        client.click(press(sit))?;
+        client.wait_for("the opening hand", SOON * 2, |s| {
+            s.in_duel() && s.at_rest() && s.control("Keep").is_some()
+        })?;
+        if std::mem::take(&mut to_the_end) {
+            client.screenshot("match")?;
+            let played = client.play_to_the_end(Duration::from_mins(15), |_, _| Ok(()))?;
+            eprintln!("{played:?}");
+        } else {
+            client.press("K")?;
+            client.wait_until("the hand kept", |s| s.control("Keep").is_none())?;
+            client.arm_concession()?;
+            client.click(text("Concede? Press again"))?;
+        }
+        client.wait_for("the result", SOON, |s| s.control("End(Leave)").is_some())?;
+        client.settled()?;
+        client.click(press("End(Leave)"))?;
+        client.wait_for("back at the draft", SOON, |s| {
+            !s.in_duel() && (play(s).is_some() || s.shows("Round") || s.shows("Results"))
+        })?;
+        client.settled()?;
+        client.screenshot(&format!("after-round-{round}"))?;
+    }
+    client.wait_for("the final table", SOON * 2, |s| {
+        s.control("Draft(Save)").is_some() && play(s).is_none()
+    })?;
+    client.settled()?;
+    client.screenshot("final")?;
+    Ok(())
+}
+
+/// Eight chairs, three packs, one deck and all seven rounds.
+#[test]
+#[ignore = "opens a client window and needs a local stack: cargo dev e2e"]
+fn a_booster_draft_is_played_from_the_door_to_the_final_table() {
+    let Some(port) = stack::port() else { return };
+    let launch = stack::launch(&format!("http://127.0.0.1:{port}"));
+    e2e::run_with(launch, |client| {
+        client.enter_as_a_guest("Arven")?;
+        open_a_draft(client, 8)?;
+        let picks = draft(client, |client, now| {
+            if ["1.1", "1.8", "2.1", "3.5"].contains(&now) {
+                client.settled()?;
+                client.screenshot(&format!("pack-{now}"))?;
+            }
+            Ok(())
+        })?;
+        eprintln!("{picks} picks");
+        build(client)?;
+        matches(client, 7, true)
+    });
+}
+
+/// The client is closed in the middle of a pack, and again in the middle of
+/// building, and finds both as they were.
+#[test]
+#[ignore = "opens a client window and needs a local stack: cargo dev e2e"]
+fn a_reopened_client_finds_its_booster_draft_again() {
+    let Some(port) = stack::port() else { return };
+    let launch = stack::launch(&format!("http://127.0.0.1:{port}"));
+    let come_back = |client: &mut Client, name: &str| -> Result<()> {
+        client.restart(&launch)?;
+        client.wait_for("the lobby", SOON, |s| {
+            s.at_rest() && s.control("Draft(Open)").is_some()
+        })?;
+        client.settled()?;
+        client.screenshot(&format!("{name}-lobby"))?;
+        client.click(press("Draft(Open)"))?;
+        client.wait_for("the draft", SOON, |s| {
+            !pack(s).is_empty() || s.control(HAND_IN).is_some()
+        })?;
+        client.settled()?;
+        client.screenshot(name)?;
+        Ok(())
+    };
+    e2e::run_with(launch.clone(), |client| {
+        client.enter_as_a_guest("Arven")?;
+        open_a_draft(client, 4)?;
+        draft(client, |client, now| {
+            if now != "2.3" {
+                return Ok(());
+            }
+            let before = client.settled()?;
+            let cards = pack(&before).len();
+            come_back(client, "reopened-pack")?;
+            let after = client.screen()?;
+            ensure!(
+                mark(&after).as_deref() == Some(now) && pack(&after).len() == cards,
+                "{now} with {cards} cards before, {:?} with {} after",
+                mark(&after),
+                pack(&after).len()
+            );
+            Ok(())
+        })?;
+        client.settled()?;
+        client.click(press("Draft(SuggestLands)"))?;
+        let before = client.settled()?;
+        client.screenshot("building")?;
+        let deck = |s: &Screen| -> Vec<String> {
+            let names = s.controls().iter().map(|c| c.press.clone());
+            names.filter(|name| name.starts_with("Build(")).collect()
+        };
+        let had = deck(&before);
+        come_back(client, "reopened-builder")?;
+        let has = deck(&client.screen()?);
+        ensure!(had == has, "before: {had:?}\nafter: {has:?}");
+        build(client)?;
+        matches(client, 3, false)
+    });
+}

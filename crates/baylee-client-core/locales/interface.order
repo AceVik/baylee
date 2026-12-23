@@ -5183,7 +5183,6 @@ DraftComplete
 DraftMissing
 DraftPackPlay
 DraftPackDraft
-DraftPackClassic
 DraftPackOther
 DraftPackBaylee
 DraftCards
@@ -5228,6 +5227,7 @@ DraftHouseFills
 DraftPodClosed
 DraftLeavePod
 DraftLeaveAsk
+DraftLeaveDone
 DraftStay
 DraftLeave
 DraftPackOf
@@ -5238,6 +5238,7 @@ DraftPassRight
 DraftChoose
 DraftPickCard
 DraftPick
+DraftSending
 DraftPickedForYou
 DraftNextPack
 DraftStillPicking
@@ -5265,6 +5266,7 @@ DraftKeepBuilding
 DraftAutoAsk
 DraftReplace
 DraftLocked
+DraftNotHandedIn
 DraftTimeRanOut
 DraftRoundOf
 DraftYourMatch
@@ -5281,6 +5283,7 @@ DraftRoundShort
 DraftWon
 DraftLost
 DraftDrawn
+DraftLegend
 DraftPlaying
 DraftVersus
 DraftLineLost

@@ -10175,6 +10175,12 @@ components:
         baylee:
           type: boolean
           description: Whether Baylee packs of this set can be dealt.
+        faces:
+          description: Cards the set is shown by, one of each colour where it has them.
+          type: array
+          maxItems: 5
+          items:
+            $ref: "#/components/schemas/DraftCard"
     DraftSets:
       type: object
       required:

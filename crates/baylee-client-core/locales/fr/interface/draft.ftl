@@ -12,7 +12,6 @@ DraftMissing =
     }
 DraftPackPlay = booster de jeu
 DraftPackDraft = booster de draft
-DraftPackClassic = planche d’impression
 DraftPackOther = booster
 DraftPackBaylee = booster Baylee
 DraftCards =
@@ -22,8 +21,8 @@ DraftCards =
     }
 DraftPacksEach =
     { $count ->
-        [one] { $count } booster chacun
-       *[other] { $count } boosters chacun
+        [one] Chacun ouvre { $count } booster
+       *[other] Chacun ouvre { $count } boosters
     }
 DraftPacksOf = { $packs } boosters de { $count } cartes
 DraftHolds = { $size } cartes : { $parts }.
@@ -93,6 +92,7 @@ DraftPodClosed = La table a été fermée.
 DraftGone = Ce draft n’existe plus. Le serveur a redémarré ou le temps est écoulé.
 DraftLeavePod = Quitter cette table ?
 DraftLeaveAsk = Quitter le draft ? La maison termine vos choix et vous perdez vos matchs par forfait.
+DraftLeaveDone = Le draft est terminé. Une fois parti, vous ne pourrez plus ouvrir ses résultats ni ce deck.
 DraftStay = Rester
 DraftLeave = Quitter
 DraftPackOf = Booster { $pack } sur { $packs }
@@ -103,6 +103,7 @@ DraftPassRight = passe à droite à { $name }
 DraftChoose = Choisissez une carte
 DraftPickCard = Prendre { $name }
 DraftPick = Prendre
+DraftSending = Envoi…
 DraftPickedForYou = Choisie pour vous : { $name }
 DraftNextPack = En attente du prochain booster
 DraftStillPicking =
@@ -154,6 +155,7 @@ DraftLocked =
         [one] Deck enregistré. En attente de { $count } joueur.
        *[other] Deck enregistré. En attente de { $count } joueurs.
     }
+DraftNotHandedIn = Votre deck n’a pas été remis : { $reason }
 DraftTimeRanOut = Temps écoulé : le deck proposé a été enregistré.
 DraftRoundOf = Ronde { $round } sur { $rounds }
 DraftYourMatch = Votre match : { $name }
@@ -173,6 +175,7 @@ DraftLost = D { $name }
 # Arguments: name
 DraftLostAway = D { $name } (absent)
 DraftDrawn = N { $name }
+DraftLegend = V gagné · D perdu · N nul
 DraftPlaying = joue contre { $name }
 DraftVersus = contre { $name }
 DraftLineLost = Connexion perdue. Nouvel essai…

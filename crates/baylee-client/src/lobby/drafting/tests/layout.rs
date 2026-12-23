@@ -25,6 +25,7 @@ struct Bench {
     root: Option<Entity>,
     /// How much smaller than its canvas the page is drawn ([`Self::drawn_at`]).
     ui: f32,
+    text: TextSize,
 }
 
 impl Bench {
@@ -53,6 +54,7 @@ impl Bench {
             window: Vec2::new(width, height),
             root: None,
             ui: 1.,
+            text: TextSize::M,
         }
     }
 
@@ -90,7 +92,7 @@ impl Bench {
         }
         let kit = Kit {
             fonts: &self.fonts,
-            m: ShellMetrics::of(view, TextSize::M),
+            m: ShellMetrics::of(view, self.text),
             language: self.state.lobby.lang(),
         };
         if let Some(root) = self.root.take() {
@@ -165,6 +167,26 @@ impl Bench {
             .into_iter()
             .map(|(_, entity)| self.rect(entity))
             .collect()
+    }
+
+    /// Where the words `text` stand, from the top.
+    fn words(&mut self, text: &str) -> Vec<Rect> {
+        let mut texts = self.app.world_mut().query::<(Entity, &Text)>();
+        let found: Vec<_> = texts
+            .iter(self.app.world())
+            .filter(|(_, held)| held.0 == text)
+            .map(|(entity, _)| entity)
+            .collect();
+        let mut rects: Vec<_> = found.into_iter().map(|entity| self.rect(entity)).collect();
+        rects.sort_by(|a, b| a.min.y.total_cmp(&b.min.y));
+        rects
+    }
+
+    /// The list of sets of this build, as its gateway sends it.
+    fn shelf(&mut self) {
+        let sets = baylee_draft::draft_sets(|_| true);
+        let bytes = serde_json::to_vec(&sets).unwrap();
+        assert!(self.state.draft.shelf.answered(&bytes));
     }
 
     fn page(&self) -> Rect {
@@ -297,14 +319,7 @@ fn the_pool_keeps_to_its_rail_and_a_phone_has_room_for_a_finger() {
 fn the_sets_stand_in_even_tiles() {
     for (window, columns) in WINDOWS.into_iter().zip([3, 2, 1]) {
         let mut bench = Bench::new(window, Lang::De);
-        let sets = baylee_draft::draft_sets(|_| true);
-        assert!(
-            bench
-                .state
-                .draft
-                .shelf
-                .answered(&serde_json::to_vec(&sets).unwrap())
-        );
+        bench.shelf();
         bench.state.draft.door.tab = Tab::Baylee;
         bench.draw();
         let tiles = bench.at("sets");
@@ -385,4 +400,101 @@ fn a_canvas_drawn_smaller_keeps_the_rows_of_the_pack() {
             );
         }
     }
+}
+
+/// "30th Anniversary Edition2022": the year stands off the name, however long
+/// that is.
+#[test]
+fn the_year_never_touches_a_long_name() {
+    let mut bench = Bench::new(WINDOWS[0], Lang::De);
+    bench.shelf();
+    bench.draw();
+    let name = bench.words("30th Anniversary Edition")[0];
+    let year = bench
+        .words("2022")
+        .into_iter()
+        .find(|year| year.min.y < name.max.y && year.max.y > name.min.y)
+        .expect("its year");
+    assert!(year.min.x >= name.max.x + 4., "{name:?} {year:?}");
+}
+
+/// The chosen set's cards stand over its buttons, inside their column, and a
+/// low window has the buttons alone.
+#[test]
+fn the_fan_leaves_the_door_its_buttons() {
+    for window in WINDOWS {
+        let mut bench = Bench::new(window, Lang::De);
+        bench.shelf();
+        bench.state.draft.newest = SetCode::of("DRK");
+        bench.draw();
+        let fan = bench.at("fan");
+        if window.1 < 500. {
+            assert!(fan.is_empty());
+            continue;
+        }
+        assert_eq!(fan.len(), 5, "{window:?}");
+        let (list, create) = (bench.at("sets")[0], bench.at("create")[0]);
+        assert!(create.max.y < window.1 * 0.9, "{window:?}: {create:?}");
+        for card in fan {
+            assert!(card.min.x > list.max.x && card.max.x < window.0, "{card:?}");
+            assert!(card.max.y < create.min.y, "{window:?}: {card:?}");
+            assert!(card.width() > 100., "{window:?}: {card:?}");
+        }
+    }
+}
+
+/// The largest text step has rows as high as its words in the pool, in the
+/// list of sets and in the table of results.
+#[test]
+fn rows_grow_with_the_text() {
+    let heights = |text: TextSize| {
+        let mut bench = Bench::new(WINDOWS[0], Lang::De);
+        bench.text = text;
+        bench.shelf();
+        bench.draw();
+        let tile = bench.at("sets")[0].height();
+        let mut draft =
+            Draft::new(&DraftSource::Baylee { set: None }, vec![false, true], 42).unwrap();
+        for _ in 0..8 {
+            draft.timeout();
+        }
+        bench.state.draft.apply(table(&draft), None);
+        bench.settle();
+        let row = bench.at("pool")[0].height();
+        (tile, row)
+    };
+    let (usual, large) = (heights(TextSize::M), heights(TextSize::Xl));
+    assert!(large.0 > usual.0 * 1.2 && large.1 > usual.1 * 1.2);
+}
+
+/// The button stands where the table's rows begin, right over them.
+#[test]
+fn the_next_match_stands_at_the_head_of_the_table() {
+    let mut bench = Bench::new(WINDOWS[0], Lang::En);
+    let mut draft = Draft::new(&DraftSource::Baylee { set: None }, vec![false; 2], 42).unwrap();
+    while draft.phase() != DraftPhase::Complete {
+        draft.timeout();
+    }
+    bench.state.draft.apply(table(&draft), None);
+    let row = |seat: usize| baylee_cards::draft::DraftStanding {
+        seat,
+        place: 1,
+        wins: 0,
+        losses: 0,
+        draws: 0,
+        matches: Vec::new(),
+    };
+    bench.state.draft.board.rows.rows = vec![row(0), row(1)];
+    bench.draw();
+    let play = bench.at("play")[0];
+    let (rank, name) = (bench.words("Rank")[0], bench.words("Player")[0]);
+    let next = bench.words("Your match: AI 2")[0];
+    assert!(
+        (next.min.x - (name.min.x - 76.)).abs() < 80.,
+        "{next:?} {name:?}"
+    );
+    assert!(rank.min.y - play.max.y < 24., "{play:?} {rank:?}");
+    assert!(play.min.x < name.max.x + 200., "{play:?} {name:?}");
+    let legend = bench.words("W won · L lost · D drawn")[0];
+    assert!(legend.min.y - bench.words("AI 2")[0].max.y < 40.);
 }

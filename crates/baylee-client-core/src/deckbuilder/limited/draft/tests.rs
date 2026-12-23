@@ -74,7 +74,12 @@ fn one_copy_moves_at_a_time_and_thirty_nine_are_too_few() {
         assert!(deck.add(1, Zone::Main));
     }
     assert!(deck.saveable());
-    assert!(!deck.add(slot, Zone::Main) || deck.count_of(slot, Zone::Main) > 1);
+    let card = deck.card(slot).unwrap().index;
+    let drafted = view.pool.iter().filter(|c| c.get() == card).count();
+    while usize::from(deck.count_of(slot, Zone::Main)) < drafted {
+        assert!(deck.add(slot, Zone::Main));
+    }
+    assert!(!deck.add(slot, Zone::Main), "no copy that was not drafted");
     assert!(!deck.add(1, Zone::Side), "there is no third place");
 }
 

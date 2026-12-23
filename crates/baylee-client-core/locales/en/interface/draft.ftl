@@ -14,8 +14,6 @@ DraftMissing = { $count } missing
 # Kinds of booster, after the number of cards.
 DraftPackPlay = play booster
 DraftPackDraft = draft booster
-# The boosters of the first sets, printed from plain sheets.
-DraftPackClassic = print sheet
 DraftPackOther = booster
 DraftPackBaylee = Baylee pack
 # Arguments: count
@@ -27,8 +25,8 @@ DraftCards =
 # Arguments: count
 DraftPacksEach =
     { $count ->
-        [one] { $count } pack each
-       *[other] { $count } packs each
+        [one] Everyone opens { $count } pack
+       *[other] Everyone opens { $count } packs
     }
 # Packs for each player and the cards in one.
 # Arguments: packs, count
@@ -122,6 +120,8 @@ DraftPodClosed = The pod was closed.
 DraftGone = This draft is over. The server was restarted or its time ran out.
 DraftLeavePod = Leave this pod?
 DraftLeaveAsk = Leave the draft? The house finishes your picks and you forfeit your matches.
+# The same question once every match is played.
+DraftLeaveDone = The draft is over. Once you leave, its results and this deck cannot be opened again.
 DraftStay = Stay
 DraftLeave = Leave
 # Arguments: pack, packs
@@ -140,6 +140,8 @@ DraftChoose = Choose a card
 DraftPickCard = Pick { $name }
 # The button on a phone, beside the card's name: take it.
 DraftPick = Pick
+# A button's words while what it asked for is on its way.
+DraftSending = Sending…
 # Arguments: name
 DraftPickedForYou = Picked for you: { $name }
 DraftNextPack = Waiting for the next pack
@@ -195,6 +197,9 @@ DraftLocked =
         [one] Deck locked in. Waiting for { $count } player.
        *[other] Deck locked in. Waiting for { $count } players.
     }
+# The gateway would not take the deck; the reason is its own.
+# Arguments: reason
+DraftNotHandedIn = Your deck was not handed in: { $reason }
 DraftTimeRanOut = Time ran out: the suggested deck was registered.
 # Arguments: round, rounds
 DraftRoundOf = Round { $round } of { $rounds }
@@ -224,6 +229,8 @@ DraftLost = L { $name }
 DraftLostAway = L { $name } (away)
 # Arguments: name
 DraftDrawn = D { $name }
+# What the letters before the names mean, under the table.
+DraftLegend = W won · L lost · D drawn
 # Arguments: name
 DraftPlaying = playing { $name }
 # Arguments: name

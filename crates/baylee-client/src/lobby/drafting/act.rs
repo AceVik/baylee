@@ -1,5 +1,5 @@
 //! What every control of the draft does.
-use super::desk::{Ask, Desk, InFlight, Reply, SetCode, Slot, Tab, What};
+use super::desk::{Ask, Desk, InFlight, Reply, SetCode, Slot, Spot, Tab, What};
 use super::{build, http};
 use crate::lobby::{Field, List, LobbyState, Mailbox, press::Cx};
 use baylee_cards::draft::DraftRequest;
@@ -31,6 +31,9 @@ pub(crate) enum Action {
     Take(Slot),
     /// Space on a card: show it large, or put it down again.
     Look(Slot),
+    /// A tap, a click or Enter on a card of a list: show it large, or put it
+    /// down again.
+    Read(Spot),
     /// The button: take the chosen card.
     Confirm,
     Order(Order),
@@ -82,7 +85,7 @@ impl Action {
                 cx.scrolled.set(List::Draft, 0.);
                 // Back to the deck, where one is being built.
                 build::open(state);
-                if !state.draft.request.as_ref().is_some_and(InFlight::writing) {
+                if !state.draft.sending() {
                     send(state, None, None, What::Read);
                 }
             }
@@ -110,6 +113,7 @@ impl Action {
         if !matches!(self, Self::Look(_)) {
             desk.look = false;
         }
+        let reading = desk.reading.take();
         match self {
             Self::Open | Self::Close => {}
             Self::Tab(_)
@@ -124,6 +128,7 @@ impl Action {
             Self::Choose(slot) | Self::Take(slot) | Self::Look(slot) => {
                 self.on_a_card(state, slot);
             }
+            Self::Read(spot) => desk.reading = (reading != Some(spot)).then_some(spot),
             Self::Confirm => take(state),
             Self::Order(order) => desk.order = order,
             Self::Pool(open) => desk.pool_open = open,
@@ -199,11 +204,14 @@ impl Action {
         let stands = desk.picking().is_some_and(|view| {
             (view.round, view.pick) == (slot.round, slot.pick) && slot.index < view.pack.len()
         });
-        if !stands {
+        // While a pick is on its way its card stays the chosen one. The page
+        // says so: the button, and the other cards in the shade.
+        if !stands || (desk.sending() && !matches!(self, Self::Look(_))) {
             return;
         }
         let chosen = desk.card == Some(slot.index);
         match self {
+            Self::Look(_) if desk.sending() && !chosen => {}
             Self::Look(_) => {
                 desk.look = !(chosen && desk.look);
                 desk.card = Some(slot.index);
@@ -222,7 +230,7 @@ impl Action {
 
     fn ask_the_gateway(self, state: &mut LobbyState, mailbox: &Mailbox) {
         // A read may be replaced by a press. A mutation must finish first.
-        if state.draft.request.as_ref().is_some_and(InFlight::writing) {
+        if state.draft.sending() {
             return;
         }
         let desk = &mut state.draft;
@@ -278,9 +286,11 @@ impl Action {
 
 /// Carries out what the player confirmed.
 pub(in crate::lobby) fn answer(state: &mut LobbyState, ask: Ask) {
-    if state.draft.request.as_ref().is_some_and(InFlight::writing) {
+    if state.draft.sending() {
         return;
     }
+    // What the last one was refused for is no word about this one.
+    state.draft.error.clear();
     let request = match ask {
         Ask::Suggest => {
             build::suggest(state);
@@ -300,7 +310,7 @@ pub(in crate::lobby) fn answer(state: &mut LobbyState, ask: Ask) {
         let what = if ask == Ask::Leave {
             What::Leave
         } else {
-            What::Act
+            What::Deck
         };
         send(state, Some(request), None, what);
     }
@@ -311,7 +321,7 @@ pub(in crate::lobby) fn answer(state: &mut LobbyState, ask: Ask) {
 /// it.
 fn take(state: &mut LobbyState) {
     let desk = &mut state.draft;
-    if desk.line_down() || desk.request.as_ref().is_some_and(InFlight::writing) {
+    if desk.line_down() || desk.sending() {
         return;
     }
     let (Some(index), Some(table)) = (desk.card, desk.data.current.as_ref()) else {
@@ -356,6 +366,8 @@ pub(in crate::lobby) fn escape(
         desk.door.sheet = false;
     } else if desk.pool_up() {
         desk.pool_open = false;
+    } else if desk.reading.is_some() {
+        desk.reading = None;
     } else if desk.look {
         desk.look = false;
     } else if desk.card.is_some() {

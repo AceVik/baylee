@@ -85,6 +85,18 @@ BAYLEE_E2E_STACK_PORT=28776 cargo dev e2e lost_connection
 cargo dev stack down --state-dir target/wire-stack
 ```
 
+### Booster drafts
+
+The two tests in `tests/booster_draft.rs` need the same stack. One opens a
+draft of the newest set for eight, takes a card out of every pack with the
+pointer and the keyboard in turn, hands the deck in, plays the first match to
+its end and concedes the other six. The other closes the client in the middle
+of a pack and in the middle of building, and opens it again.
+
+```bash
+BAYLEE_E2E_STACK_PORT=28776 cargo dev e2e booster_draft
+```
+
 ## Upkeep dice preview
 
 Run `cargo dev e2e upkeep_dice` to test the preview at a 1920 × 1080

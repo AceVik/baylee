@@ -32,6 +32,16 @@ impl Page<'_> {
         self.kit.m.frame == Frame::Phone
     }
 
+    /// Whether a button that asks the gateway for something can be pressed:
+    /// not while an earlier press is on its way.
+    pub fn free(&self) -> Live<'static> {
+        if self.state.draft.sending() {
+            Live::No(self.say(Phrase::DraftSending))
+        } else {
+            Live::Yes
+        }
+    }
+
     /// Whether a second column has no room beside the first.
     pub fn one_column(&self) -> bool {
         matches!(
@@ -93,6 +103,28 @@ pub(super) fn label(
     ink: Color,
 ) -> Entity {
     let line = controls::label(c, page.kit, text, size, ink);
+    c.entity(parent).add_child(line);
+    line
+}
+
+/// The same where the row may have too little room: the line gives way and
+/// ends in an ellipsis.
+pub(super) fn clipped(
+    c: &mut Commands,
+    parent: Entity,
+    page: Page,
+    text: &str,
+    size: f32,
+    ink: Color,
+) -> Entity {
+    let font = crate::hud::tf(page.kit.fonts, size);
+    let line = crate::lobby::decks::clipped_line(c, text, font, ink);
+    c.entity(line).entry::<Node>().and_modify(|mut n| {
+        // As wide as its words, where there is room for them.
+        n.flex_grow = 0.;
+        n.flex_shrink = 1.;
+        n.flex_basis = auto();
+    });
     c.entity(parent).add_child(line);
     line
 }

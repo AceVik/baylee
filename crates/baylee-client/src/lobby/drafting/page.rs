@@ -12,7 +12,7 @@ use crate::shellkit::{
     glass, header as kit_header, px_fixed,
 };
 use baylee_cards::draft::DraftPhase;
-use baylee_client_core::i18n::Phrase;
+use baylee_client_core::i18n::{Lang, Phrase};
 use bevy::prelude::*;
 
 /// Where in the draft the page stands, on the page itself. What has to
@@ -34,13 +34,8 @@ pub(in crate::lobby) fn strip(c: &mut Commands, root: Entity, state: &LobbyState
         return;
     };
     if build::standing(state) {
-        // The builder has no line of its own for a lost connection.
-        if desk.line_down() {
-            let said = format!(
-                "{} {}",
-                Phrase::DraftLineLost.text(kit.lang()),
-                Phrase::DraftHousePicks.text(kit.lang())
-            );
+        let said = over_the_builder(state, kit.lang());
+        if !said.is_empty() {
             let bar = kit_header::strip(c, kit, &said, &[]);
             c.entity(root).add_child(bar);
         }
@@ -71,6 +66,25 @@ pub(in crate::lobby) fn strip(c: &mut Commands, root: Entity, state: &LobbyState
     );
     let bar = kit_header::strip(c, kit, &said, &[back]);
     c.entity(root).add_child(bar);
+}
+
+/// What the draft says over its deck builder, which has no line of its own
+/// for a lost connection, nor for a deck the gateway would not take. The
+/// builder is drawn again whole when it changes.
+pub(crate) fn over_the_builder(state: &LobbyState, lang: Lang) -> String {
+    let desk = &state.draft;
+    if !build::standing(state) {
+        return String::new();
+    }
+    if desk.line_down() {
+        format!(
+            "{} {}",
+            Phrase::DraftLineLost.text(lang),
+            Phrase::DraftHousePicks.text(lang)
+        )
+    } else {
+        desk.error.clone()
+    }
 }
 
 pub(in crate::lobby) fn draw(

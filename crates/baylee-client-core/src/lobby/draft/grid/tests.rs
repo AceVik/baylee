@@ -86,18 +86,36 @@ fn arrows_follow_what_is_drawn() {
     assert_eq!(step(9, Step::Down), 13);
     assert_eq!(step(13, Step::Up), 9);
     assert_eq!(step(11, Step::Down), 11);
-    // Every card can be reached and none outside the pack is.
+    // Every card can be reached and none outside the pack is, along the rows
+    // as well as from row to row.
+    let reached = |pack: &PackLayout, count: usize, ways: &[Step], from: &[usize]| {
+        let mut seen: Vec<_> = from.to_vec();
+        let mut at = 0;
+        while let Some(&card) = seen.get(at) {
+            for way in ways {
+                let to = pack.step(count, card, *way);
+                if !seen.contains(&to) {
+                    seen.push(to);
+                }
+            }
+            at += 1;
+        }
+        seen.sort_unstable();
+        seen
+    };
     for count in 1..=20_usize {
         let pack = PackLayout::Grid {
             columns: 6,
             rows: count.div_ceil(6),
             width: 200.0,
         };
-        for at in 0..count {
-            for way in [Step::Left, Step::Right, Step::Up, Step::Down] {
-                assert!(pack.step(count, at, way) < count);
-            }
-        }
+        let all: Vec<_> = (0..count).collect();
+        assert_eq!(reached(&pack, count, &[Step::Right], &[0]), all);
+        assert_eq!(reached(&pack, count, &[Step::Left], &[count - 1]), all);
+        let top: Vec<_> = (0..count.min(6)).collect();
+        let down = reached(&pack, count, &[Step::Down], &top);
+        assert!(down.iter().any(|&at| at / 6 == (count - 1) / 6), "{count}");
+        assert!(down.iter().all(|&at| at < count), "{count}");
     }
     let row = PackLayout::Row { width: 188.0 };
     assert_eq!(row.step(3, 1, Step::Down), 2);

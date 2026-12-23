@@ -12,7 +12,6 @@ DraftMissing =
     }
 DraftPackPlay = Play-Booster
 DraftPackDraft = Draft-Booster
-DraftPackClassic = Druckbogen
 DraftPackOther = Booster
 DraftPackBaylee = Baylee-Pack
 DraftCards =
@@ -20,7 +19,11 @@ DraftCards =
         [one] { $count } Karte
        *[other] { $count } Karten
     }
-DraftPacksEach = je { $count } Booster
+DraftPacksEach =
+    { $count ->
+        [one] Alle öffnen { $count } Booster
+       *[other] Alle öffnen je { $count } Booster
+    }
 DraftPacksOf = { $packs } Booster zu { $count } Karten
 DraftHolds = { $size } Karten: { $parts }.
 DraftSlotCommon =
@@ -85,6 +88,7 @@ DraftPodClosed = Die Runde wurde geschlossen.
 DraftGone = Dieser Draft ist beendet. Der Server wurde neu gestartet oder die Zeit lief ab.
 DraftLeavePod = Diese Runde verlassen?
 DraftLeaveAsk = Draft verlassen? Das Haus pickt für dich zu Ende und deine Spiele gehen verloren.
+DraftLeaveDone = Der Draft ist vorbei. Nach dem Verlassen lassen sich die Ergebnisse und dieses Deck nicht mehr öffnen.
 DraftStay = Bleiben
 DraftLeave = Verlassen
 DraftPackOf = Booster { $pack } von { $packs }
@@ -95,6 +99,7 @@ DraftPassRight = weiter nach rechts an { $name }
 DraftChoose = Wähle eine Karte
 DraftPickCard = { $name } nehmen
 DraftPick = Nehmen
+DraftSending = Wird gesendet…
 DraftPickedForYou = Für dich genommen: { $name }
 DraftNextPack = Warten auf den nächsten Booster
 DraftStillPicking =
@@ -146,6 +151,7 @@ DraftLocked =
         [one] Deck steht. Warten auf { $count } Spieler.
        *[other] Deck steht. Warten auf { $count } Spieler.
     }
+DraftNotHandedIn = Dein Deck wurde nicht abgegeben: { $reason }
 DraftTimeRanOut = Die Zeit ist um: Das vorgeschlagene Deck wurde angemeldet.
 DraftRoundOf = Runde { $round } von { $rounds }
 DraftYourMatch = Dein Spiel: { $name }
@@ -169,6 +175,7 @@ DraftLost = N { $name }
 # Arguments: name
 DraftLostAway = N { $name } (abwesend)
 DraftDrawn = U { $name }
+DraftLegend = S gewonnen · N verloren · U unentschieden
 DraftPlaying = spielt gegen { $name }
 DraftVersus = gegen { $name }
 DraftLineLost = Verbindung verloren. Neuer Versuch…
