@@ -2313,6 +2313,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "baylee-engine-runner"
+version = "0.4.4-beta.o1"
+dependencies = [
+ "baylee-ai",
+ "baylee-build",
+ "baylee-cards",
+ "baylee-cards-dsl",
+ "baylee-cards-pool",
+ "baylee-core",
+ "baylee-engine",
+ "baylee-gamehost",
+ "baylee-protocol",
+ "baylee-tower",
+ "baylee-tower-content",
+ "baylee-view",
+ "baylee-worker",
+ "bytes",
+ "flate2",
+ "prost",
+ "rustix 1.1.6",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "baylee-engine-server"
 version = "0.4.4-beta.o1"
 dependencies = [
@@ -2321,10 +2350,10 @@ dependencies = [
  "baylee-ai",
  "baylee-build",
  "baylee-cards",
- "baylee-cards-dsl",
  "baylee-cards-pool",
  "baylee-core",
  "baylee-engine",
+ "baylee-engine-runner",
  "baylee-gamehost",
  "baylee-protocol",
  "baylee-tower",
@@ -2337,14 +2366,11 @@ dependencies = [
  "bytes",
  "clap",
  "criterion",
- "flate2",
  "futures-util",
  "prost",
- "rustix 1.1.6",
  "sea-orm",
  "serde",
  "serde_json",
- "sha2 0.11.3",
  "tempfile",
  "tokio",
  "tokio-tungstenite 0.30.0",

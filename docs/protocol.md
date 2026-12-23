@@ -112,7 +112,7 @@ every client, so `wire::decode` and `apply` hold both to the same rules:
 - `apply` does work of `n log n` in what the view and the patch already hold.
 
 `tests.rs` and `stream_tests.rs` beside the code prove the rest on damaged and
-made-up patches, and `engine-server/src/tests/hostile.rs` sends the frames through
+made-up patches, and `engine-runner/src/tests/hostile.rs` sends the frames through
 the engine's own door.
 
 ## Playing the library top for life (view 91)
@@ -3517,7 +3517,7 @@ turns 13 and 16):
   it goes with the record as stored until then. A flush moves nothing in the
   game: no pump, no clock, no frame to a seat.
 - **Time passes.** Record that has waited `RECORD_FLUSH_MS` (2 s of wall
-  time, `crates/baylee-engine-server/src/lib.rs`; 30 s until 26.11.2026) goes
+  time, `crates/baylee-engine-runner/src/lib.rs`; 30 s until 26.11.2026) goes
   without being asked, counted from when those bytes began to wait rather
   than from the last piece, so a quiet game sends no piece per action. It
   keeps a game lost with its engine, or reported on after it ended that way,

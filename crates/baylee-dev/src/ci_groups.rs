@@ -100,6 +100,7 @@ pub const GROUPS: [(&str, &[&str]); 5] = [
             // feature.
             "baylee-mcp",
             "baylee-agent",
+            "baylee-engine-runner",
             "baylee-engine-server",
             "baylee-seat",
             "baylee-seathost",

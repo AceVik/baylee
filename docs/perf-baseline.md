@@ -2082,7 +2082,7 @@ A guest's bytes reach the engine unread, so the decoders were tried, not read:
   exit 134. `PlayerAction::PayWindow` held a list of `PlayerAction`, the one such type a client can send, though
   no step ever nests. Steps are `PaymentStep` now, which cannot hold a window, so depth has no name in the
   type: `hostile_actions.rs` runs the real decoder over a frame nested to the 64 KiB limit on a 64 KiB stack, and
-  `engine-server/src/tests/hostile.rs` puts it through `EngineRunner::handle`. The other types a client sends are
+  `engine-runner/src/tests/hostile.rs` puts it through `EngineRunner::handle`. The other types a client sends are
   flat: `Arrange` is two lists deep, and `SeatSetting`, `PriorityHold` and `StandingAnswer` hold no list of
   themselves. `prost` has its own recursion limit, and social JSON has `serde_json`'s.
 - **Claimed lengths.** `postcard` takes a claimed length to `serde`'s capped size hint, and a string or bytes

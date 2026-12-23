@@ -1,0 +1,56 @@
+[package]
+name = "baylee-engine-runner"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "One hosted game as frames in and frames out: no socket, no clock and no process of its own"
+
+[lints]
+workspace = true
+
+[features]
+# The artifact's variant, chosen by the program that links the runner
+# (`src/variant.rs`). Tower and enabled detection are incompatible.
+default = ["loop-detection"]
+loop-detection = []
+tower = ["dep:baylee-tower", "dep:baylee-tower-content"]
+
+[dependencies]
+baylee-ai.workspace = true
+baylee-build.workspace = true
+baylee-cards.workspace = true
+baylee-cards-dsl.workspace = true
+baylee-core.workspace = true
+baylee-engine.workspace = true
+# The house's bounded search in copies of the game (`foresight`), which this
+# engine switches on at every table it hosts within the operator's bounds
+# (`src/foresight.rs`). Not `simulation`: the harness around the fork stays out
+# of every hosting build (`cargo dev gate shipped-features`).
+baylee-gamehost = { workspace = true, features = ["foresight"] }
+baylee-protocol.workspace = true
+baylee-view.workspace = true
+baylee-worker.workspace = true
+baylee-tower = { workspace = true, optional = true }
+baylee-tower-content = { workspace = true, optional = true }
+bytes.workspace = true
+flate2.workspace = true
+prost.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+# The search slots (`src/foresight.rs`): the engine's own user, to hold the
+# slots' directory to, and a slot file opened without following a link.
+# Already in the tree (the gateway's metrics, the deploy hooks).
+rustix = { workspace = true, features = ["fs", "process"] }
+
+[dev-dependencies]
+# The tests look cards up, so their binary holds the pool.
+baylee-cards-pool.workspace = true
+baylee-tower.workspace = true
+baylee-tower-content.workspace = true
+# The search slots are files in a directory the agent makes (`src/foresight.rs`).
+tempfile.workspace = true
