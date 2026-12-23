@@ -50,6 +50,8 @@ fn split_by_card_counts_faces_and_excludes_other_roots() -> anyhow::Result<()> {
     assert_eq!(result["neither"], json!(["outside"]));
     assert_eq!(result["train_tag_faces"], json!([0, 1, 2, 3]));
     assert_eq!(result["validation_only_tag_faces"], json!([1]));
+    assert_eq!(result["train_single_card_tag_faces"], json!([0, 2]));
+    assert_eq!(result["train_repeated_node_faces"], json!([]));
     let alternate = serde_json::to_value(compared.card_stage_coverage(&bytes, 3)?)?;
     assert_eq!(alternate["train_only"], json!(["held"]));
     assert_eq!(alternate["validation_only"], json!([]));
@@ -65,6 +67,28 @@ fn split_by_card_counts_faces_and_excludes_other_roots() -> anyhow::Result<()> {
     assert_eq!(result["train"]["by_tag"]["held"]["roots"], 0);
     assert_eq!(result["validation"]["by_tag"]["held"]["roots"], 1);
     assert_eq!(result["validation"]["by_tag"]["held"]["cards"], 1);
+    Ok(())
+}
+
+#[test]
+fn shared_paths_count_nodes_not_tag_names_and_exclude_validation() -> anyhow::Result<()> {
+    let (mut compared, mut labels) = fixture()?;
+    let f = &mut compared.compiled;
+    let leaf = f.roots["c/3/0"];
+    let other_leaf = f.node("shared", &[1], vec![]);
+    let known = f.node("Unknown", &[], vec![leaf]);
+    let repeated = f.node("Unknown", &[], vec![known, known]);
+    let distinct = f.node("Unknown", &[], vec![leaf, other_leaf]);
+    f.roots.insert("c/3/0".into(), repeated);
+    f.roots.insert("c/10/1".into(), repeated);
+    f.roots.insert("c/4/0".into(), distinct);
+    labels["catalog_sha256"] = json!(digest(f)?);
+    compared.report = superset(&compared.model, f);
+    let bytes = serde_json::to_vec(&labels)?;
+    let result = serde_json::to_value(compared.card_stage_coverage(&bytes, 10)?)?;
+    assert_eq!(result["train_repeated_node_faces"], json!([0]));
+    assert_eq!(result["train_single_card_tag_faces"], json!([]));
+    assert_eq!(result["train"]["by_tag"]["shared"]["cards"], 2);
     Ok(())
 }
 

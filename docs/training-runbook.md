@@ -1674,7 +1674,7 @@ second pass can reuse cached rule subtrees, so the two times are a
 diagnostic and cannot establish a speedup. Keep validation cards held out.
 
 For the separate single-step diagnostic, regenerate the comparison in
-a fresh fixture directory with the two face masks and verify the
+a fresh fixture directory with all four face masks and verify the
 digests as above. Set `BAYLEE_CARD_STEP_CHECK=1` in addition to those
 variables and select just
 `test_card_stage_gradients.FrozenCardGradients.test_one_h1_step_matches_rust_face_coverage`.
@@ -1688,6 +1688,15 @@ and also applies the same control probes to both sets of embeddings.
 This isolates the effect of changes in the encoder from differences in
 gradient clipping. Multi-label columns absent from training stay out
 of these losses. The test saves no model and does not evaluate play.
+
+For affected training faces the test reports median, 95th percentile,
+99th percentile and maximum of two measures per face. The absolute
+measure is the largest component change. The relative measure divides
+the L2 norm of the change by the original embedding's L2 norm. Each
+partition compares faces with and without a particular property,
+either an operator unique to a training card or a repeated subtree
+with a new operator. The two partitions overlap. These are descriptive
+comparisons and do not establish which operator caused a shift.
 
 ### Reading and continuing a trial
 

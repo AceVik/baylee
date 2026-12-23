@@ -280,6 +280,30 @@ class FrozenCardGradients(unittest.TestCase):
         self.assertFalse((moved & ~eligible).any())
         self.assertTrue(moved[train].any())
 
+        # Compare affected training faces only. Include a relative measure
+        # so a large component on a high-norm face is interpretable.
+        affected = eligible & ~validation
+        single = face_mask("train_single_card_tag_faces")
+        repeated = face_mask("train_repeated_node_faces")
+        self.assertFalse(((single | repeated) & ~affected).any())
+        levels = torch.tensor([.5, .95, .99, 1.0], dtype=torch.float64)
+        for name, mask in (("affected", affected), ("single-card", single),
+                           ("multi-card only", affected & ~single), ("shared node", repeated),
+                           ("no shared node", affected & ~repeated)):
+            if not mask.any():
+                print(f"{name}: 0 training faces", flush=True)
+                continue
+            start = before[mask].double()
+            delta = after[mask].double() - start
+            norm = start.norm(dim=1)
+            self.assertTrue((norm > 0).all())
+            absolute = delta.abs().amax(dim=1)
+            relative = delta.norm(dim=1) / norm
+            self.assertTrue(torch.isfinite(relative).all())
+            print(f"{name}: {len(norm)} training faces, p50/p95/p99/max "
+                  f"absolute {torch.quantile(absolute, levels).tolist()}, "
+                  f"relative L2 {torch.quantile(relative, levels).tolist()}", flush=True)
+
         # Compare the fixed branches only after both steps. No validation
         # targets contribute to the updates or determine which branch runs.
         @torch.no_grad()
