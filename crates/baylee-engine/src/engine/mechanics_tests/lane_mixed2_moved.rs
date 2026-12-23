@@ -7,13 +7,10 @@ use super::*;
 use crate::event::Cause;
 use crate::zone::ZonePosition;
 use baylee_cards_dsl::{
-    ActivationZone, Amount, ChooseMove, ChooseZone, Condition, CounterKind, DelayedStep,
-    DelayedTriggerWhen, Duration, Filter, Modifier, PlayCostMode, PlayCount, PlaySource, PlayerRel,
-    ReflexiveWhen, TargetReq, TargetSpec, Trigger, TriggerRemember, activated, cost, spell,
-    triggered,
+    Amount, CounterKind, Duration, Filter, Modifier, PlayCostMode, PlayCount, PlaySource, PlayerRel,
+    TargetReq, TargetSpec, Trigger, activated, spell, triggered,
 };
 use baylee_core::ids::Defender;
-use baylee_core::mana::ManaColor;
 
 const CARD: u32 = 9960;
 const FIELD: u32 = 9961;

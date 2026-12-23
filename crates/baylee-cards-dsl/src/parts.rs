@@ -28,7 +28,7 @@
 pub use baylee_cards_dsl_derive::Parts;
 
 use baylee_core::color::{Color, ColorSet};
-use baylee_core::ids::{CardIndex, ObjectId, PlayerId, SubtypeId};
+use baylee_core::ids::{CardIndex, ObjectId, PlayerId, SeatSet, SubtypeId};
 use baylee_core::mana::ManaCost;
 use baylee_core::types::{SupertypeSet, TypeSet};
 
@@ -168,6 +168,7 @@ nothing_inside!(
     ManaCost,
     ObjectId,
     PlayerId,
+    SeatSet,
     SubtypeId,
     SupertypeSet,
     TypeSet,

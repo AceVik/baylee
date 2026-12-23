@@ -1249,7 +1249,7 @@ pub mod prelude {
         AskNeeds, CardPick, LibraryPlace, PickFrom, SearchShuffle, SpellDetour,
     };
     // Lane "mixed2".
-    pub use crate::effect::CardNumber;
+    pub use crate::effect::{CardNumber, DealtBy, DealtInstead, DealtInsteadTo, DealtTo};
     pub use crate::filter::{
         Filter, OriginalExpansion, SpentManaSource, ZoneRef, ZoneRef as ZoneKind,
     };

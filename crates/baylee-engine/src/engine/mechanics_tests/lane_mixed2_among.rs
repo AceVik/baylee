@@ -241,7 +241,7 @@ fn one_of_the_destroyed_creatures_comes_back_as_a_zombie() {
     const WATCHER: u32 = 9980;
     static WATCHES: &[AbilityDef] = &[triggered!(
         Trigger::EntersBattlefield(&Filter::HasSubtype(
-            baylee_cards_dsl::subtypes::creature::ZOMBIE
+            baylee_core::generated::subtypes::creature::ZOMBIE
         )),
         &[Effect::GainLife {
             amount: Amount::Fixed(3),
@@ -270,7 +270,7 @@ fn one_of_the_destroyed_creatures_comes_back_as_a_zombie() {
                 face: None,
                 counters: None,
                 modifiers: &[
-                    Modifier::AddSubtype(baylee_cards_dsl::subtypes::creature::ZOMBIE),
+                    Modifier::AddSubtype(baylee_core::generated::subtypes::creature::ZOMBIE),
                     Modifier::AddColor(ColorSet::from_slice(&[Color::Black])),
                 ],
                 duration: Duration::Indefinitely,
@@ -677,7 +677,8 @@ fn a_revealed_card_or_one_in_play_is_enough() {
         let giant = the(&engine, ZoneLocation::Hand(me()), GIANT);
         cast(&mut engine);
         assert_eq!(offered(&mut engine), [giant]);
-        choose(&mut engine, if reveals { &[giant] } else { &[] });
+        let shown = [giant];
+        choose(&mut engine, if reveals { &shown } else { &[] });
         settle(&mut engine, me());
         assert_eq!(
             life(&engine, me()),

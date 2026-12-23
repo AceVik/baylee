@@ -307,7 +307,9 @@ impl super::GameState {
         self.last_turn_attacked_players.tracked |= asked.has(Record::LastTurnAttacks);
     }
 
-    /// Whether `card` asks how a graveyard is ordered (CR 404.3).
+    /// Whether `card` asks how a graveyard is ordered (CR 404.3), for a game
+    /// that is searched ahead and learns of a card on the way.
+    #[cfg(any(test, feature = "fork"))]
     pub(super) fn card_reads_graveyard_order(&self, card: &CardDef) -> bool {
         crate::graveyard_order::card_reads_order(card)
             || (self.rules_revision >= 6 && Asked::by(card).has(Record::GraveyardOrder))
