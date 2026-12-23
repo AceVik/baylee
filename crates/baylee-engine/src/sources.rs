@@ -1069,10 +1069,9 @@ impl GameState {
         if let Some(controller) = self.source_memory.sacrificed_at_cleanup.remove(&previous)
             && let Some(permanent) = self.source_memory.resolved.get(&previous).copied()
         {
+            // Whoever controls it by then, not only its caster.
             static SACRIFICE: [baylee_cards_dsl::Effect; 1] =
-                [baylee_cards_dsl::Effect::SacrificeObject {
-                    target: baylee_cards_dsl::TargetSpec::EventObject,
-                }];
+                [baylee_cards_dsl::Effect::SacrificeEvent];
             self.delayed.push(crate::state::DelayedTrigger {
                 controller,
                 when: DelayedWhen::NextCleanup,

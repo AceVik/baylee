@@ -95,3 +95,21 @@ fn over_another_spell_it_is_sacrificed_too() {
         assert_eq!(zone(&engine, shrine), expected, "over a spell: {over}");
     }
 }
+
+/// Whoever controls it at that cleanup step sacrifices it, whoever cast it.
+#[test]
+fn its_new_controller_sacrifices_it() {
+    let mut engine = board();
+    to_main(&mut engine, me());
+    engine.apply(me(), PlayerAction::PassPriority).unwrap();
+    let shrine = cast(&mut engine, them());
+    settle(&mut engine, them());
+    engine
+        .state
+        .object_mut(shrine)
+        .unwrap()
+        .set_controller(me());
+    engine.refresh_offer();
+    to_main(&mut engine, them());
+    assert_eq!(zone(&engine, shrine), Zone::Graveyard);
+}
