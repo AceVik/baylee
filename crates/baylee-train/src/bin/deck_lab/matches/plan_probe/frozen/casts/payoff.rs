@@ -1,0 +1,114 @@
+//! A rules outcome for the two legal actions, independent of policy scores.
+use super::{GamePreset, Plan, Session, locate, setup, tap_forests};
+use crate::matches::plan_probe::{project, tests::opening_preset};
+use anyhow::{Context as _, Result, ensure};
+use baylee_core::generated::index::{CYLIAN_ELF, ELVISH_VANGUARD, GRIZZLY_BEARS, WILLOW_ELF};
+use baylee_core::ids::{CardIndex, PlayerId};
+use baylee_engine::choice::PlayerAction;
+use baylee_train::features11::{encode_candidates11, encode_state11};
+use baylee_view::{CounterKind, PlayerView, PublicObject};
+
+const PILOT: PlayerId = PlayerId::new(0);
+const PLUS_ONE: CounterKind = CounterKind::Plus {
+    power: 1,
+    toughness: 1,
+};
+
+fn permanent(view: &PlayerView, card: CardIndex) -> Result<&PublicObject> {
+    let mut matching = view.battlefield.iter().filter(|obj| {
+        obj.owner == PILOT
+            && obj.controller == PILOT
+            && obj.card.is_some_and(|identity| identity.index == card)
+    });
+    let object = matching.next().context("missing creature")?;
+    ensure!(matching.next().is_none(), "ambiguous creature");
+    Ok(object)
+}
+
+fn resolve(game: &mut Session) -> Result<PlayerView> {
+    for _ in 0..16 {
+        let view = game.observe_view_with_announcement_context(PILOT);
+        if view.stack.is_empty() {
+            ensure!(
+                view.owed.is_none() && view.casting.is_none(),
+                "unfinished cast"
+            );
+            return Ok(view);
+        }
+        let seat = game.pending().asked().context("priority on stack")?;
+        game.act_slice(seat, PlayerAction::PassPriority, 0)
+            .map_err(anyhow::Error::msg)?;
+    }
+    anyhow::bail!("creature or trigger did not resolve")
+}
+
+fn play(plan: &Plan, preset: &GamePreset, partner: CardIndex, selected: usize) -> Result<()> {
+    let mut game = Session::new(preset).context("payoff scenario")?;
+    ensure!(game.take_over(PILOT) && game.take_over(PlayerId::new(1)));
+    tap_forests(&mut game, PILOT, |_| Ok(()))?;
+    let (pending, view) = game
+        .view_for_with_announcement_context(PILOT)
+        .context("spell choice")?;
+    let before = permanent(&view, partner)?;
+    assert_eq!((before.power, before.toughness), (Some(1), Some(1)));
+    assert_eq!(before.counter_count(PLUS_ONE), 0);
+
+    let state = encode_state11(&view, Some(&pending), None, &[None, None]);
+    let menu = encode_candidates11(&state, &view, &pending);
+    let casts = locate(&pending, &view, &state, &menu)?;
+    let frame = project(plan, &view, &state);
+    let partner_row = state.find_entity(before.id).context("partner entity")?;
+    let features = frame.entities[partner_row].context("missing partner features")?;
+    assert_eq!(Some(features), plan.features(partner));
+    let cards = [GRIZZLY_BEARS, CYLIAN_ELF];
+    for (cast, card) in casts.iter().zip(cards) {
+        let row = frame.entities[cast.entity].context("missing hand features")?;
+        assert_eq!(Some(row), plan.features(card));
+    }
+    let action = menu.candidates[casts[selected].candidate]
+        .action
+        .clone()
+        .context("missing cast")?;
+    let PlayerAction::CastSpell { card } = action else {
+        anyhow::bail!("expected a creature cast");
+    };
+    game.act_slice(PILOT, action, 0)
+        .map_err(anyhow::Error::msg)?;
+    let after = resolve(&mut game)?;
+    assert_eq!(view.turn, after.turn);
+    let entered = permanent(&after, cards[selected])?;
+    assert_eq!(entered.id, card);
+    assert_eq!((entered.power, entered.toughness), (Some(2), Some(2)));
+    assert_eq!(after.hand.len(), 1);
+    assert_eq!(after.hand[0].card.index, cards[1 - selected]);
+    let partner_after = permanent(&after, partner)?;
+    assert_eq!(before.id, partner_after.id);
+    let grows = partner == ELVISH_VANGUARD && cards[selected] == CYLIAN_ELF;
+    assert_eq!(partner_after.counter_count(PLUS_ONE), u16::from(grows));
+    let size = Some(1 + i16::from(grows));
+    assert_eq!((partner_after.power, partner_after.toughness), (size, size));
+    Ok(())
+}
+
+#[test]
+fn only_the_elf_cast_grows_vanguard_and_neither_cast_grows_willow() -> Result<()> {
+    // Same registered cards and plan in all four sessions. The second
+    // partner stays in the library. Neither action draws or searches.
+    let (plan, mut preset) = opening_preset(&[
+        "24 Forest".into(),
+        "17 Grizzly Bears".into(),
+        "17 Cylian Elf".into(),
+        "1 Elvish Vanguard".into(),
+        "1 Willow Elf".into(),
+    ]);
+    setup(&mut preset);
+    for partner in [ELVISH_VANGUARD, WILLOW_ELF] {
+        let mut position = preset.clone();
+        let seat = &mut position.seats[0];
+        let index = seat.deck.iter().position(|c| c.card == partner).unwrap();
+        seat.starting_battlefield.push(seat.deck.remove(index));
+        play(&plan, &position, partner, 0)?;
+        play(&plan, &position, partner, 1)?;
+    }
+    Ok(())
+}

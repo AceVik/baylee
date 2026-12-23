@@ -12,6 +12,8 @@ use baylee_train::features4::{EncodedCandidates4, EncodedState4};
 use baylee_view::PlayerView;
 use serde::Serialize;
 
+mod payoff;
+
 fn setup(preset: &mut GamePreset) {
     preset.house_rules.starting_player = Some(0);
     preset.house_rules.scenario = Some(ScenarioSetup {

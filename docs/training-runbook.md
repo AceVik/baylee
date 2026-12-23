@@ -1623,7 +1623,17 @@ noise. The sign of this change has no training or gameplay interpretation.
 All five fixtures use synthetic lists. No optimizer runs or game records
 are saved.
 
-The test also runs these five decisions as one batch. The training reader
+The Rust test `casts::payoff` checks a separate rules outcome. One
+registered list contains both Elvish Vanguard and Willow Elf. Start one
+of these 1/1 Elves on the battlefield and leave the other in the library.
+For each start, take both legal cast branches in separate sessions and
+pass priority until the spell and any trigger have resolved. Only Cylian
+Elf entering alongside Vanguard yields an extra +1/+1 counter. The test
+checks the E11 entity mapping and the public result of all four branches.
+The hand's deck features are fixed across positions. This test provides
+no policy target or estimate of win probability.
+
+The PyTorch test also batches its five frozen decisions. The training reader
 pads candidate references with zero and Rust inference pads them with −1.
 Check both conventions with the same candidate masks and compare all
 active outputs against single decisions. Padded entities receive NaN deck
