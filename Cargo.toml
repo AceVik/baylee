@@ -111,6 +111,7 @@ baylee-update = { path = "crates/baylee-update" }
 baylee-seat = { path = "crates/baylee-seat" }
 baylee-seathost = { path = "crates/baylee-seathost" }
 baylee-seal = { path = "crates/baylee-seal" }
+baylee-party-guest = { path = "crates/baylee-party-guest" }
 baylee-party-trust = { path = "crates/baylee-party-trust" }
 baylee-party-wire = { path = "crates/baylee-party-wire" }
 # Without `play` by default: its one dependent, xtask, reads only the card rule.
@@ -219,6 +220,8 @@ sha2 = "0.11"
 sha1 = "0.11"
 subtle = "2"
 tokio-tungstenite = "0.30"
+# The LAN party's listener. No provider of its own: `baylee-party-trust` brings it.
+tokio-rustls = { version = "0.26", default-features = false }
 # Persistence, gateway side only. The engine never sees a database: the
 # catalog stores card text, `baylee-db` stores accounts, decks and sessions.
 sea-orm = { version = "2.0", default-features = false, features = [
@@ -523,6 +526,17 @@ debug = "line-tables-only"
 # card, link and pass `dsymutil` faster (owner, 10.11.2026: faster rebuilds).
 [profile.dev.package."*"]
 debug = false
+
+# A LAN party's code is slow on purpose (`baylee-party-trust`): 64 MiB of Argon2id,
+# a second of one core when optimised. Without, a guest's ten seconds are over
+# before their development client has an answer.
+[profile.dev.package.argon2]
+opt-level = 3
+overflow-checks = false
+
+[profile.dev.package.blake2]
+opt-level = 3
+overflow-checks = false
 
 # re_rav1d decodes the backdrops' 720p60 AVIF loops (`baylee-avif`), and an AV1
 # decoder or its hot leaf crates without optimisation or with overflow/assertion

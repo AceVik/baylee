@@ -1,0 +1,18 @@
+[package]
+name = "baylee-party-guest"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "A guest's connections to a LAN party: looking, proving the code, coming in"
+
+[lints]
+workspace = true
+
+[dependencies]
+baylee-party-trust.workspace = true
+baylee-party-wire.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-rustls.workspace = true
+tokio-tungstenite.workspace = true
+uuid.workspace = true

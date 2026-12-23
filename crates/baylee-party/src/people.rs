@@ -1,0 +1,204 @@
+//! Who is at the party.
+
+use baylee_party_trust::pass::{self, Mark};
+use baylee_party_wire::door::{Pass, Turned};
+use baylee_party_wire::limits::PEOPLE;
+use baylee_party_wire::room::Person;
+use baylee_party_wire::text;
+use baylee_protocol::names;
+
+struct Member {
+    id: u32,
+    name: String,
+    mark: Mark,
+    /// The room connections they have: one, or two while a new one replaces
+    /// the old.
+    here: bool,
+}
+
+/// Everybody who was let in and not removed, the host first.
+#[derive(Default)]
+pub(crate) struct People {
+    members: Vec<Member>,
+    last: u32,
+}
+
+impl People {
+    /// Lets somebody in under the name they typed, or the nearest free one.
+    pub fn admit(&mut self, typed: &str) -> Result<(u32, Pass), Turned> {
+        if self.full() {
+            return Err(Turned::Closed);
+        }
+        let name = names::username(typed).map_err(|_| Turned::Name)?;
+        let name = self.free_name(&name.shown);
+        let pass = pass::draw().map_err(|_| Turned::Closed)?;
+        self.last += 1;
+        self.members.push(Member {
+            id: self.last,
+            name,
+            mark: Mark::of(&pass),
+            here: false,
+        });
+        Ok((self.last, Pass(pass)))
+    }
+
+    /// `name`, or with the first number nobody has: `Jonas-2`.
+    fn free_name(&self, name: &str) -> String {
+        let taken = |name: &str| {
+            self.members
+                .iter()
+                .any(|member| member.name.eq_ignore_ascii_case(name))
+        };
+        if !taken(name) {
+            return name.to_owned();
+        }
+        // One more than there can be others.
+        (2..=PEOPLE + 1)
+            .map(|number| {
+                let end = format!("-{number}");
+                let stem = names::nearest(&name[..name.len().min(text::PERSON - end.len())]);
+                stem + &end
+            })
+            .find(|name| !taken(name))
+            .unwrap_or_default()
+    }
+
+    pub fn full(&self) -> bool {
+        self.members.len() >= PEOPLE
+    }
+
+    /// Whose pass this is.
+    pub fn by_pass(&self, pass: &Pass) -> Option<u32> {
+        let mark = Mark::of(&pass.0);
+        // Everybody is compared, so the time says nothing about who it was.
+        self.members.iter().fold(None, |found, member| {
+            if member.mark.same(&mark) {
+                Some(member.id)
+            } else {
+                found
+            }
+        })
+    }
+
+    pub fn remove(&mut self, id: u32) -> bool {
+        let before = self.members.len();
+        self.members.retain(|member| member.id != id);
+        self.members.len() != before
+    }
+
+    /// `person` is `was`, who is gone: their name goes on.
+    pub fn same(&mut self, person: u32, was: u32) -> bool {
+        let Some(name) = self
+            .find(was)
+            .filter(|old| !old.here)
+            .map(|m| m.name.clone())
+        else {
+            return false;
+        };
+        if person == was || self.find(person).is_none() {
+            return false;
+        }
+        self.remove(was);
+        if let Some(member) = self.find_mut(person) {
+            member.name = name;
+        }
+        true
+    }
+
+    pub fn set_here(&mut self, id: u32, here: bool) {
+        if let Some(member) = self.find_mut(id) {
+            member.here = here;
+        }
+    }
+
+    pub fn contains(&self, id: u32) -> bool {
+        self.find(id).is_some()
+    }
+
+    pub fn name(&self, id: u32) -> Option<&str> {
+        self.find(id).map(|member| member.name.as_str())
+    }
+
+    pub fn list(&self) -> Vec<Person> {
+        self.members
+            .iter()
+            .map(|member| Person {
+                id: member.id,
+                name: member.name.clone(),
+                here: member.here,
+            })
+            .collect()
+    }
+
+    fn find(&self, id: u32) -> Option<&Member> {
+        self.members.iter().find(|member| member.id == id)
+    }
+
+    fn find_mut(&mut self, id: u32) -> Option<&mut Member> {
+        self.members.iter_mut().find(|member| member.id == id)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn two_who_typed_the_same_get_a_number_within_the_length() {
+        let mut people = People::default();
+        let long = "a".repeat(24);
+        for typed in ["Jonas", "jonas", "JONAS", &long, &long] {
+            people.admit(typed).unwrap();
+        }
+        let names: Vec<_> = people.list().into_iter().map(|p| p.name).collect();
+        assert_eq!(
+            names,
+            [
+                "Jonas".to_owned(),
+                "jonas-2".to_owned(),
+                "JONAS-3".to_owned(),
+                long.clone(),
+                format!("{}-2", "a".repeat(22)),
+            ]
+        );
+        assert!(names.iter().all(|name| names::username(name).is_ok()));
+        assert_eq!(people.admit("no\u{202E}pe").unwrap_err(), Turned::Name);
+    }
+
+    #[test]
+    fn a_pass_opens_for_its_person_until_they_are_removed() {
+        let mut people = People::default();
+        let (mira, first) = people.admit("Mira").unwrap();
+        let (jonas, second) = people.admit("Jonas").unwrap();
+        assert_eq!(people.by_pass(&first), Some(mira));
+        assert_eq!(people.by_pass(&second), Some(jonas));
+        assert_eq!(people.by_pass(&Pass([0; 32])), None);
+        assert!(people.remove(jonas));
+        assert_eq!(people.by_pass(&second), None);
+        // A number is never used again: whoever holds an old one is nobody.
+        assert_ne!(people.admit("Jonas").unwrap().0, jonas);
+    }
+
+    #[test]
+    fn a_full_party_admits_nobody() {
+        let mut people = People::default();
+        for _ in 0..PEOPLE {
+            people.admit("Jonas").unwrap();
+        }
+        assert_eq!(people.admit("Jonas").unwrap_err(), Turned::Closed);
+    }
+
+    #[test]
+    fn a_newcomer_takes_the_name_of_who_they_were_only_when_that_one_is_gone() {
+        let mut people = People::default();
+        let (old, pass) = people.admit("Jonas").unwrap();
+        let (new, _) = people.admit("Jonas").unwrap();
+        people.set_here(old, true);
+        assert!(!people.same(new, old));
+        people.set_here(old, false);
+        assert!(!people.same(old, old) && !people.same(99, old));
+        assert!(people.same(new, old));
+        assert_eq!(people.name(new), Some("Jonas"));
+        assert_eq!(people.by_pass(&pass), None);
+    }
+}

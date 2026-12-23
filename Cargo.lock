@@ -2303,12 +2303,20 @@ dependencies = [
  "baylee-gamehost",
  "baylee-local-host",
  "baylee-local-link",
+ "baylee-party",
+ "baylee-party-guest",
+ "baylee-party-trust",
+ "baylee-party-wire",
  "baylee-protocol",
  "baylee-view",
  "baylee-worker",
+ "futures-util",
+ "prost",
  "serde_json",
  "sha2 0.11.3",
  "sysinfo",
+ "tokio",
+ "tokio-tungstenite 0.30.0",
  "uuid",
  "web-time",
 ]
@@ -2663,6 +2671,51 @@ dependencies = [
  "sha2 0.11.3",
  "tar",
  "tempfile",
+]
+
+[[package]]
+name = "baylee-party"
+version = "0.4.4-beta.o1"
+dependencies = [
+ "baylee-build",
+ "baylee-cardtext",
+ "baylee-core",
+ "baylee-party-guest",
+ "baylee-party-trust",
+ "baylee-party-wire",
+ "baylee-protocol",
+ "baylee-view",
+ "baylee-worker",
+ "futures-util",
+ "socket2",
+ "sysinfo",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-rustls",
+ "tokio-tungstenite 0.30.0",
+ "uuid",
+]
+
+[[package]]
+name = "baylee-party-firewall"
+version = "0.4.4-beta.o1"
+dependencies = [
+ "baylee-party-wire",
+ "thiserror 2.0.21",
+ "windows-sys 0.101.0",
+]
+
+[[package]]
+name = "baylee-party-guest"
+version = "0.4.4-beta.o1"
+dependencies = [
+ "baylee-party-trust",
+ "baylee-party-wire",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-rustls",
+ "tokio-tungstenite 0.30.0",
+ "uuid",
 ]
 
 [[package]]

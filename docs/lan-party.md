@@ -8,8 +8,10 @@ the states a client shows. The types are `crates/baylee-party-wire`; where the
 two differ, the types are right and this text is a fault.
 
 **State on 23.12.2026.** Built: the trust (`baylee-party-trust`), the messages
-(`baylee-party-wire`), the table's engine (`baylee-engine-table`). Not built:
-the party program, the client's side, discovery. Nothing listens anywhere yet.
+(`baylee-party-wire`), the table's engine (`baylee-engine-table`), the party
+program (`baylee-party`) and a guest's connections (`baylee-party-guest`). Not
+built: the client's side, discovery, listening beyond the own computer
+(`Reach::Network` is refused until its security review).
 
 ## Who runs what
 
@@ -33,7 +35,8 @@ guest's client ──TLS──▶ party program ◀──pipe── host's clien
 ## Getting in
 
 Each connection is TLS 1.3 with the host's bare public key and one of two ALPN
-names. A client uses `baylee_party_trust::tls` and configures nothing itself.
+names. A client uses `baylee_party_guest`: `look`, `prove` and `enter` do
+everything below, end by themselves and say in `Outside` what a player reads.
 
 ### First time: `baylee-door/1`
 
@@ -55,8 +58,7 @@ names. A client uses `baylee_party_trust::tls` and configures nothing itself.
 6. Host: `Admitted { person, pass }`, or `Turned`.
 
 A connection has ten seconds from its first byte to `Admitted`. So the client
-asks for the code **before** it connects, or connects twice: once to show the
-`Hello`, once with the code in hand.
+connects twice: `look` shows the `Hello`, and `prove` begins with the code in hand.
 
 The client keeps for this party, in memory only: the host's key digest, the
 pass, the address, the party's id and its own number.
@@ -82,13 +84,14 @@ first. The WebSocket's address is `ws://party.invalid/`; nobody reads it.
 The client sends `room::Request { id, ask }`, the host answers `Done { id }` or
 `Refused { id, why }`. After every change everybody gets the whole party again
 (`Tell::Party`), so a client keeps the last one and computes nothing itself. The
-first message is always a `Tell::Party`.
+first message is always a `Tell::Party`. It is sent at most ten
+times a second, so `Done` may come before the party that shows it.
 
 | `Ask` | When | Afterwards |
 | --- | --- | --- |
 | `Sit { table, chair }` | the chair is `Nobody`, the reader sits nowhere at this table | the chair is theirs |
-| `Stand { table }` | the table is `Gathering` or `Over` | the chair is `Nobody` |
-| `Deck { table, deck }` | `Gathering` | the chair shows `Checking`, then `Chosen`; on `Refused` the deck it had before |
+| `Stand { table }` | not while `Starting` | the chair is `Nobody`; in a running game the house plays it to the end (`stand_in`), so ask first |
+| `Deck { table, deck }` | `Gathering` | the chair shows `Checking`, then `Chosen`; on `Refused` the deck it had before. One at a time: a second one meanwhile is `Checking` |
 | `Ready { table, ready }` | `Gathering`, with a deck | |
 | `Places { table, command }` | `Gathering` | the shared seating rules, as online |
 
@@ -96,6 +99,8 @@ first message is always a `Tell::Party`.
   it sends. A deck past the limits is the client's own message, not the host's.
 - `Refusal::DeckCard(n)` counts rows from zero: main deck, then sideboard, then
   commanders. The client knows the text and names the card.
+- More than sixty requests in ten seconds, or one that cannot be read, ends the
+  connection. The client's own buttons stay far below that.
 - A `warning` is advice. A deck that breaks its format still plays.
 - Any change of deck, chairs or settings takes back everybody's ready that it
   concerns.
@@ -146,10 +151,18 @@ room at `127.0.0.1`.
 | `Door { locked: true, guessed: true }` | "Somebody is guessing the code" and **Unlock with a new code** |
 | `Failed(why)` | why there is no party |
 
-`Order`s: `Lock`, `Unlock`, `NewCode`, `Remove`, `End`, `OpenTable`,
+`Order`s: `Lock`, `Unlock`, `NewCode`, `Remove`, `Same`, `End`, `OpenTable`,
 `CloseTable`, `Configure`, `House`, `Free`, `Team`, `NameTeam`, `Places`, `Start`,
 `LetHousePlay`, `Again`. Each is answered with its number like a guest's
 request, with the same `Refusal`s. `Unlock` and `Remove` always make a new code.
+
+`FromParty::Record { table, piece }` is the next piece of that table's record, as
+the engine made it: the client writes it to a file, the program touches no disk.
+
+Whoever loses their pass (a client started again) comes in with the code as a new
+person. When a newcomer has the name of somebody who is away, the host's client
+asks "Is this *Mira* from before?" and sends `Same { person, was }`: they get the
+name and the chairs. Only the host can know this, so no guest can claim it.
 
 A chair whose person is away waits: no clock runs at a LAN table. The host's
 client offers "Let the house play" (`LetHousePlay`) for it, which is final for
@@ -172,3 +185,19 @@ counts every `Answer` it gave that no proof followed.
 Not built. One question and one answer of 320 bytes each over UDP
 (`baylee_party_wire::find`). An answer is a hint for the list; only the code
 proves the host. One party that answers on two networks is one row, by its id.
+
+## How the program holds together
+
+One task owns the party and waits for nobody: what happens is an event, one after
+the other, and what is to be sent goes into a queue bounded in bytes. A guest who
+does not read is cut off and comes back; nobody waits for them.
+
+- **Who may do what** is `tables`, `people` and `guesses` in `crates/baylee-party`,
+  functions of their arguments without a socket or a clock.
+- **An engine** is held to a minute for one piece of work and two gigabytes
+  (`baylee_worker::watch`), killed and reaped. Its end breaks one table.
+- **Sockets stay out of the engines.** On Windows an accepted socket would be
+  handed to every process started later; the program takes that right away.
+- **What a stranger's bytes reach**: the TLS reader and the two fixed forms.
+  `tests/party/siege.rs` attacks the running program, `tests/hostile.rs` in the wire
+  crate its readers, `crates/baylee-party-wire/fuzz` the same with coverage.

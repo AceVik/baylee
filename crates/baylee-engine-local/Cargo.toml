@@ -36,5 +36,14 @@ path = "tests/integration.rs"
 [dev-dependencies]
 baylee-local-host.workspace = true
 baylee-cards.workspace = true
+baylee-party = { path = "../baylee-party" }
+baylee-party-guest.workspace = true
+baylee-party-trust.workspace = true
+baylee-party-wire.workspace = true
+baylee-protocol.workspace = true
+futures-util.workspace = true
+prost.workspace = true
 sysinfo.workspace = true
+tokio.workspace = true
+tokio-tungstenite.workspace = true
 uuid.workspace = true

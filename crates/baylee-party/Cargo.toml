@@ -1,0 +1,32 @@
+[package]
+name = "baylee-party"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "A LAN party's program beside its host: who is in, who sits where, and nothing about the game"
+
+[lints]
+workspace = true
+
+[dependencies]
+baylee-build.workspace = true
+baylee-cardtext.workspace = true
+baylee-core.workspace = true
+baylee-party-trust = { workspace = true, features = ["host"] }
+baylee-party-wire.workspace = true
+baylee-protocol.workspace = true
+baylee-view.workspace = true
+baylee-worker = { workspace = true, features = ["watch"] }
+futures-util.workspace = true
+# Its own names for what `std` has no safe word for: one family a socket, and on
+# Windows a socket that no child process inherits.
+socket2 = { version = "0.6", features = ["all"] }
+sysinfo = { workspace = true, features = ["network"] }
+thiserror.workspace = true
+tokio.workspace = true
+tokio-rustls.workspace = true
+tokio-tungstenite.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+baylee-party-guest.workspace = true
