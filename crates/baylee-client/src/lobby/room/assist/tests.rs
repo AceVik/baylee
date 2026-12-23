@@ -317,7 +317,18 @@ fn wait_long(app: &mut App) {
             return;
         }
     }
-    panic!("the presses do not end");
+    let state = state(app);
+    let Stage::Running(run) = &state.room_steps.stage else {
+        unreachable!("it runs")
+    };
+    panic!(
+        "the presses do not end: {:?} at {:?}, busy {}, sending {}, room {}",
+        run.count(),
+        run.present().map(|(press, _)| press),
+        state.lobby.busy(),
+        state.ai_decks.sending(),
+        table(state).is_some()
+    );
 }
 
 /// Presses a control that sets presses going, and lets them all end.
@@ -718,18 +729,20 @@ fn a_line_left_out_is_not_done() {
 /// Two AIs on the free seats with three decks each, accepted and carried out.
 fn two_ais_with_decks(server: Server) -> Vec<LobbyRequest> {
     let (mut app, server) = at_the_table(server, true);
-    app.world_mut()
-        .resource_mut::<LobbyState>()
-        .lobby
-        .apply(LobbyEvent::Decks(
-            ["a", "b", "c", "d"]
-                .map(|id| baylee_client_core::lobby::DeckSummary {
-                    id: id.into(),
-                    name: id.to_uppercase(),
-                    ..Default::default()
-                })
-                .into(),
-        ));
+    let decks = ["a", "b", "c", "d"].map(|id| baylee_client_core::lobby::DeckSummary {
+        id: id.into(),
+        name: id.to_uppercase(),
+        ..Default::default()
+    });
+    {
+        // Whatever the lobby asks for next is answered, or it waits for ever.
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        let mut next = state.lobby.apply(LobbyEvent::Decks(decks.into()));
+        while let Some(request) = next {
+            let answer = server.lock().unwrap().answer(request);
+            next = state.lobby.apply(answer);
+        }
+    }
     wait(&mut app);
     let steps = vec![
         Step::House {
