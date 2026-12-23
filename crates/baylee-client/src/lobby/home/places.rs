@@ -265,8 +265,7 @@ pub(super) fn on_the_step(
 pub(super) fn arrows(
     mut keys: MessageReader<KeyboardInput>,
     codes: Option<Res<ButtonInput<KeyCode>>>,
-    state: Res<LobbyState>,
-    said: Res<Said>,
+    (home, state, said): (Res<Home>, Res<LobbyState>, Res<Said>),
     stops: Query<(Entity, &Stop, &On)>,
     others: Query<(Entity, &Stop), Without<On>>,
     mut focus: ResMut<InputFocus>,

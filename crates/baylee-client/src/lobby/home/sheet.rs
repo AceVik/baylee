@@ -4,8 +4,8 @@
 //! It is written again only when what it says or where it lies changes, so
 //! that the list keeps its place while the lobby around it is drawn anew.
 
-use super::Home;
 use super::words::{Face, INK, font_of};
+use super::{Home, Staged};
 use crate::ambience::Feel;
 use crate::hud::{UiFonts, glyph};
 use crate::lobby::play::PlayPress;
@@ -139,24 +139,33 @@ pub(super) fn write(
     home: Res<Home>,
     state: Res<LobbyState>,
     social: Option<Res<crate::social::SocialHost>>,
+    staged: Option<Res<Staged>>,
     fonts: Option<Res<UiFonts>>,
     images: Option<ResMut<Assets<Image>>>,
     mut grain: Local<Option<Handle<Image>>>,
     standing: Query<(Entity, &Sheet)>,
     lists: Query<&ScrollPosition, With<Lines>>,
 ) {
-    let known = social.as_ref().is_some_and(Res::is_changed);
+    let known = social.as_ref().is_some_and(Res::is_changed)
+        || staged.as_ref().is_some_and(Res::is_changed);
+    let staged = staged.as_ref().and_then(|staged| staged.sheet.as_ref());
     if !(home.is_changed() || state.is_changed() || known) && !standing.is_empty() {
         return;
     }
-    let next = listed(&home, &state).map(|fit| {
+    let place = match staged {
+        Some(_) => home.fit.filter(|_| home.step),
+        None => listed(&home, &state),
+    };
+    let next = place.map(|fit| {
         let lang = state.lobby.lang();
-        let lines = step::waiting(
-            state.lobby.games(),
-            &[],
-            |game| friend(social.as_deref(), game),
-            lang,
-        );
+        let lines = staged.cloned().unwrap_or_else(|| {
+            step::waiting(
+                state.lobby.games(),
+                &[],
+                |game| friend(social.as_deref(), game),
+                lang,
+            )
+        });
         Sheet { fit, lang, lines }
     });
     let old = standing.iter().next();
@@ -173,11 +182,8 @@ pub(super) fn write(
     for (old, _) in &standing {
         commands.entity(old).try_despawn();
     }
-    let grain = images.map(|mut images| {
-        grain
-            .get_or_insert_with(|| images.add(speckled()))
-            .clone()
-    });
+    let grain =
+        images.map(|mut images| grain.get_or_insert_with(|| images.add(speckled())).clone());
     draw(&mut commands, &fonts, sheet, grain, at);
 }
 
@@ -416,7 +422,11 @@ fn row(
         .spawn((
             ChildOf(list),
             press,
-            Stop::item(orders::STEP.name, "open", u8::try_from(at).unwrap_or(u8::MAX)),
+            Stop::item(
+                orders::STEP.name,
+                "open",
+                u8::try_from(at).unwrap_or(u8::MAX),
+            ),
             Node {
                 height: px(m.pitch),
                 flex_shrink: 0.0,

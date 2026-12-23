@@ -6,6 +6,7 @@ use super::front_keys::{focused_id, press_key, tab};
 use super::*;
 use crate::lobby::header::HeaderPress;
 use crate::lobby::home;
+use crate::lobby::play::StepPage;
 use crate::shellkit::focus::Stop;
 use baylee_client_core::lobby::home::{Page, Place, Says, Stand, Why};
 use bevy::window::PrimaryWindow;
@@ -14,6 +15,7 @@ use bevy::window::PrimaryWindow;
 fn everything() -> Says {
     Says {
         stands: [Stand::Open; 6],
+        kinds: [Stand::Open; 3],
         tables: 2,
         page: Some(Page {
             name: "Wanderer".to_owned(),
@@ -29,7 +31,7 @@ fn lobby(size: (f32, f32), says: Says) -> App {
     let mut window = Window::default();
     window.resolution.set(size.0, size.1);
     app.world_mut().spawn((window, PrimaryWindow));
-    app.insert_resource(home::Staged(says));
+    app.insert_resource(home::Staged { says, sheet: None });
     let film = app.world_mut().spawn(Node::default()).id();
     home::scene::stage(&mut app.world_mut().commands(), film);
     app.world_mut().flush();
@@ -48,9 +50,14 @@ fn resize(app: &mut App, size: (f32, f32)) {
     app.update();
 }
 
-/// The home's stops as they stand. What hangs there and is not laid out now,
-/// like the calendar out of its season, is none.
+/// The home's stops as they stand.
 fn stops(app: &mut App) -> Vec<&'static str> {
+    stops_of(app, &orders::HOME)
+}
+
+/// The stops of one table. What hangs there and is not laid out now, like
+/// the calendar out of its season, is none.
+fn stops_of(app: &mut App, table: &crate::shellkit::focus::TabOrder) -> Vec<&'static str> {
     let mut query = app.world_mut().query::<(Entity, &Stop)>();
     let world = app.world();
     let laid_out = |entity: Entity| {
@@ -65,10 +72,10 @@ fn stops(app: &mut App) -> Vec<&'static str> {
     };
     let mut ids: Vec<_> = query
         .iter(world)
-        .filter(|(entity, stop)| stop.table == orders::HOME.name && laid_out(*entity))
+        .filter(|(entity, stop)| stop.table == table.name && laid_out(*entity))
         .map(|(_, stop)| stop.id)
         .collect();
-    ids.sort_by_key(|id| orders::HOME.stops.iter().position(|at| at == id));
+    ids.sort_by_key(|id| table.stops.iter().position(|at| at == id));
     ids
 }
 
@@ -83,6 +90,10 @@ fn press_on(app: &mut App, place: Place) -> Option<Press> {
 
 fn hub(app: &App) -> Hub {
     app.world().resource::<LobbyState>().hub
+}
+
+fn in_step(app: &App) -> bool {
+    home::in_step(app.world().resource::<LobbyState>())
 }
 
 fn in_front(app: &App) -> bool {
@@ -188,8 +199,19 @@ fn a_press_beside_an_open_menu_only_closes_the_menu() {
 fn the_tables_keys_lead_from_the_home_to_the_tables() {
     let mut app = lobby((1280.0, 720.0), everything());
     press_key(&mut app, KeyCode::Slash, Key::Character("/".into()), &[]);
-    assert_eq!(hub(&app), Hub::Tables);
-    press_key(&mut app, KeyCode::Escape, Key::Escape, &[]);
+    let state = app.world().resource::<LobbyState>();
+    assert_eq!((state.hub, state.play.page), (Hub::Tables, StepPage::All));
+    assert_eq!(
+        state.lobby.focus(),
+        Field::Search,
+        "the caret is in the search"
+    );
+    for _ in 0..4 {
+        if in_front(&app) {
+            break;
+        }
+        press_key(&mut app, KeyCode::Escape, Key::Escape, &[]);
+    }
     assert!(in_front(&app));
     press_key(&mut app, KeyCode::KeyC, Key::Character("c".into()), &[]);
     assert_eq!(hub(&app), Hub::Tables);
@@ -205,6 +227,7 @@ fn play_opens_the_tables_and_escape_comes_back_to_it() {
     press_key(&mut app, KeyCode::Enter, Key::Enter, &[]);
     assert_eq!(hub(&app), Hub::Tables);
     assert!(!in_front(&app));
+    assert!(in_step(&app));
     assert!(presses(&mut app).contains(&Press::Play(PlayPress::CreateTable)));
     let left = stops(&mut app);
     assert!(left.is_empty(), "the page has its own stops: {left:?}");
@@ -212,4 +235,121 @@ fn play_opens_the_tables_and_escape_comes_back_to_it() {
     assert_eq!(hub(&app), Hub::Play);
     assert!(in_front(&app));
     assert_eq!(focused_id(&app), Some("play"));
+}
+
+/// Tables that wait for a player, by name and chairs taken of four.
+fn waiting(app: &mut App, tables: &[(&str, usize)]) {
+    let games = tables
+        .iter()
+        .map(|(name, taken)| GameSummary {
+            id: format!("id-{name}"),
+            name: (*name).to_owned(),
+            state: "waiting".to_owned(),
+            seats: (0..4)
+                .map(|chair| GameSeat {
+                    seat: chair,
+                    taken: (chair as usize) < *taken,
+                    ..GameSeat::default()
+                })
+                .collect(),
+            ..GameSummary::default()
+        })
+        .collect();
+    let mut state = app.world_mut().resource_mut::<LobbyState>();
+    state.lobby.apply(LobbyEvent::Games(games));
+    app.update();
+    app.update();
+}
+
+/// The sheet's lines, as what their press leads to.
+fn lines(app: &mut App) -> Vec<(u8, Press)> {
+    let mut query = app.world_mut().query::<(&Stop, &Press)>();
+    let mut lines: Vec<_> = query
+        .iter(app.world())
+        .filter(|(stop, _)| stop.table == orders::STEP.name && stop.id == "open")
+        .map(|(stop, press)| (stop.item, *press))
+        .collect();
+    lines.sort_by_key(|(item, _)| *item);
+    lines
+}
+
+fn step(app: &mut App) {
+    press(app, Press::Hub(HubPress::Tab(Hub::Tables)));
+    app.update();
+    app.update();
+    assert!(in_step(app));
+}
+
+/// A line for every table, the fullest first, and the whole line is the
+/// press. They go with the step.
+#[test]
+fn the_sheet_has_a_line_for_every_open_table() {
+    let mut app = lobby((1280.0, 720.0), everything());
+    step(&mut app);
+    assert!(lines(&mut app).is_empty(), "nobody waits");
+    waiting(&mut app, &[("One", 1), ("Three", 3), ("Two", 2)]);
+    assert_eq!(
+        lines(&mut app),
+        [(0, 1), (1, 2), (2, 0)].map(|(line, at)| (line, Press::Play(PlayPress::Join(at))))
+    );
+    press_key(&mut app, KeyCode::Escape, Key::Escape, &[]);
+    app.update();
+    assert!(in_front(&app));
+    assert!(lines(&mut app).is_empty(), "the sheet stayed on the home");
+}
+
+/// The keys start on the table, walk the three things, the lines and the
+/// beam, and find the same things with the arrows.
+#[test]
+fn the_keys_walk_the_step() {
+    let mut app = lobby((1280.0, 720.0), everything());
+    waiting(&mut app, &[("One", 1), ("Two", 2)]);
+    press_key(&mut app, KeyCode::Enter, Key::Enter, &[]);
+    app.update();
+    assert_eq!(focused_id(&app), Some("table"));
+    let there = stops_of(&mut app, &orders::STEP);
+    assert_eq!(
+        there[..6],
+        ["table", "draft", "house", "open", "open", "all"]
+    );
+    assert!(there.contains(&"back"), "{there:?}");
+    for (code, key, to) in [
+        (KeyCode::ArrowRight, Key::ArrowRight, "draft"),
+        (KeyCode::ArrowRight, Key::ArrowRight, "house"),
+        (KeyCode::ArrowDown, Key::ArrowDown, "open"),
+        (KeyCode::ArrowDown, Key::ArrowDown, "open"),
+        (KeyCode::ArrowDown, Key::ArrowDown, "all"),
+        (KeyCode::ArrowUp, Key::ArrowUp, "open"),
+        (KeyCode::ArrowUp, Key::ArrowUp, "open"),
+        (KeyCode::ArrowUp, Key::ArrowUp, "table"),
+        (KeyCode::ArrowUp, Key::ArrowUp, "back"),
+        (KeyCode::ArrowDown, Key::ArrowDown, "table"),
+    ] {
+        press_key(&mut app, code, key, &[]);
+        assert_eq!(focused_id(&app), Some(to), "{code:?}");
+    }
+}
+
+/// The bell and the last line lead to a page each, and Escape goes back one
+/// table at a time.
+#[test]
+fn the_pages_behind_the_step_lead_back_to_it() {
+    for (way, page, there) in [
+        (PlayPress::House, StepPage::House, PlayPress::PlayHouse),
+        (PlayPress::AllTables, StepPage::All, PlayPress::CreateTable),
+    ] {
+        let mut app = lobby((1280.0, 720.0), everything());
+        step(&mut app);
+        press(&mut app, Press::Play(way));
+        app.update();
+        app.update();
+        let state = app.world().resource::<LobbyState>();
+        assert_eq!((state.hub, state.play.page), (Hub::Tables, page));
+        assert!(presses(&mut app).contains(&Press::Play(there)), "{page:?}");
+        assert!(stops_of(&mut app, &orders::STEP).is_empty(), "{page:?}");
+        press_key(&mut app, KeyCode::Escape, Key::Escape, &[]);
+        assert!(in_step(&app), "{page:?}");
+        press_key(&mut app, KeyCode::Escape, Key::Escape, &[]);
+        assert!(in_front(&app), "{page:?}");
+    }
 }

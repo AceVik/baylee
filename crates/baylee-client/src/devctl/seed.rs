@@ -68,7 +68,8 @@ struct Seed {
 /// The home for `/seed`: `{"name":"Wanderer","rank":"Gold II · 1712",
 /// "tables":2,"tasks":"new","tower":"closed","news":"draft"}`. Every place is
 /// open unless it is said to be `closed`, `sign-in`, `unreachable` or
-/// `missing`.
+/// `missing`. `"sheet":[["The long table","Commander · 2 of 4"]]` are the
+/// lines on Play's step.
 #[derive(serde::Deserialize, Default)]
 #[serde(default)]
 struct SeededHome {
@@ -84,9 +85,26 @@ struct SeededHome {
     /// `game`, `table`, `draft`, `sign-in`, `connect`, `version` or a deck's
     /// name.
     news: String,
+    /// Lines of the sheet of open tables: a name and what is said of it.
+    sheet: Option<Vec<(String, String)>>,
 }
 
 impl SeededHome {
+    fn staged(mut self) -> crate::lobby::home::Staged {
+        use baylee_client_core::lobby::home::step::{Leads, Waiting};
+        let line = |(at, (name, facts))| Waiting {
+            to: Leads::Table(at),
+            name,
+            facts,
+            locked: false,
+        };
+        let sheet = self.sheet.take();
+        crate::lobby::home::Staged {
+            sheet: sheet.map(|lines| lines.into_iter().enumerate().map(line).collect()),
+            says: self.says(),
+        }
+    }
+
     fn says(self) -> baylee_client_core::lobby::home::Says {
         use baylee_client_core::lobby::home::{Left, News, Page, Place, Says, Stand, Tasks, Why};
         let stand = |word: &str| match word {
@@ -98,6 +116,8 @@ impl SeededHome {
         };
         let mut says = Says {
             stands: [Stand::Open; 6],
+            kinds: [Stand::Open; 3],
+            back: None,
             tables: self.tables,
             tasks: match self.tasks.as_str() {
                 "new" => Some(Tasks::New(Left::Hours(9))),
@@ -137,7 +157,7 @@ pub(super) fn lay_the_home(body: &str) -> Option<crate::lobby::home::Staged> {
     serde_json::from_str::<Seed>(body)
         .ok()?
         .home
-        .map(|home| crate::lobby::home::Staged(home.says()))
+        .map(|home| home.staged())
 }
 
 /// A table for `/seed`: who else sits there, and whether the player only

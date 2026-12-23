@@ -233,6 +233,8 @@ impl Heat {
 fn came_from_the_step(state: &LobbyState) -> Thing {
     Thing::Kind(if state.draft.visible(state) {
         step::Kind::Draft
+    } else if state.play.page == crate::lobby::play::StepPage::House {
+        step::Kind::House
     } else {
         step::Kind::Table
     })
@@ -417,11 +419,12 @@ impl Heat {
             back,
             ..
         } = self;
-        for tween in light
-            .iter_mut()
-            .chain(wide)
-            .chain(slip)
-            .chain([camera, words, close_words, back])
+        for tween in
+            light
+                .iter_mut()
+                .chain(wide)
+                .chain(slip)
+                .chain([camera, words, close_words, back])
         {
             tween.pass(seconds);
         }

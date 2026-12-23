@@ -112,7 +112,7 @@ pub(in crate::lobby) fn upward(state: &LobbyState) -> Option<(Phrase, Phrase, Pr
     let step = Press::Play(PlayPress::Step);
     Some(match state.play.page {
         StepPage::Step => (
-            Phrase::NavLobby,
+            Phrase::ShellPlay,
             Phrase::HubPlay,
             Press::Header(HeaderPress::Nav(0)),
         ),

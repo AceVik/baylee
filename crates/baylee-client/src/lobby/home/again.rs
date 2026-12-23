@@ -6,9 +6,9 @@
 //! same clock, and the camera stands where the stage's does, so two drawings
 //! of one painting lie on each other to the pixel.
 
-use super::{Home, View};
 use super::light::Heat;
 use super::scene::{HomeMaterial, Picture, Stage, UNDER};
+use super::{Home, View};
 use crate::vista::{Inset, Settled, Vista, VistaMaterial};
 use bevy::prelude::*;
 
@@ -150,12 +150,7 @@ pub(super) fn draw(
     stage: Query<&UiTransform, (With<Stage>, Without<Again>)>,
     picture: Query<Still, Without<Part>>,
     film: Query<Film, (With<Settled>, Without<Part>)>,
-    mut drawings: Query<(
-        Entity,
-        &Again,
-        Option<(&Parts, &Drawn)>,
-        &mut UiTransform,
-    )>,
+    mut drawings: Query<(Entity, &Again, Option<(&Parts, &Drawn)>, &mut UiTransform)>,
     mut nodes: Query<
         (
             &mut Node,

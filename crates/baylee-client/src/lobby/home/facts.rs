@@ -7,7 +7,8 @@ use crate::lobby::{LobbyState, Screen, parts};
 use crate::shellkit::header::Reach;
 use baylee_client_core::challenges::api;
 use baylee_client_core::i18n::Phrase;
-use baylee_client_core::lobby::home::{Left, News, Page, Place, Says, Stand, Tasks, Why, step};
+use baylee_client_core::lobby::home::step::{self, Waiting};
+use baylee_client_core::lobby::home::{Left, News, Page, Place, Says, Stand, Tasks, Why};
 use baylee_client_core::lobby::strips::{self, Strip};
 use bevy::prelude::*;
 use std::time::Duration;
@@ -45,15 +46,20 @@ pub(super) fn read(
     }
     *waited = Duration::ZERO;
     let next = match staged {
-        Some(staged) => staged.0.clone(),
+        Some(staged) => staged.says.clone(),
         None => says(&state, &ways, rank.0.clone(), now()),
     };
     said.set_if_neq(Said(next));
 }
 
 /// A table laid out by hand, for a picture or a measurement.
-#[derive(Resource, Clone)]
-pub(crate) struct Staged(pub(crate) Says);
+#[derive(Resource, Clone, Default)]
+pub(crate) struct Staged {
+    /// What the table says.
+    pub(crate) says: Says,
+    /// The lines of the sheet on Play's step; `None` leaves them the lobby's.
+    pub(crate) sheet: Option<Vec<Waiting>>,
+}
 
 fn now() -> i64 {
     i64::try_from(parts::now_secs()).unwrap_or(0)

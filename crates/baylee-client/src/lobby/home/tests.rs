@@ -3,9 +3,9 @@
 use super::words::{Face, Ruler, fitted, height, lines};
 use super::{Fit, slips};
 use crate::hud::UiFonts;
-use baylee_client_core::i18n::Lang;
+use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_client_core::lobby::home::{
-    Area, Left, News, Page, Place, Says, Stand, Tasks, What, Why,
+    Area, Left, News, Page, Place, Says, Stand, Tasks, Thing, View, What, Why, step,
 };
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
@@ -28,6 +28,8 @@ fn fit(window: (f32, f32)) -> Fit {
 fn full(tasks: Tasks, news: News) -> Says {
     Says {
         stands: [Stand::Open; 6],
+        kinds: [Stand::Open; 3],
+        back: None,
         tables: 99,
         tasks: Some(tasks),
         page: Some(Page {
@@ -84,7 +86,7 @@ fn misfits(
 ) -> Vec<String> {
     let fit = fit(window);
     let mut wrong = Vec::new();
-    for place in Place::ALL {
+    for place in Thing::ALL {
         for carrier in place.carriers() {
             let want = lines(says, place, carrier.what, lang);
             assert!(!want.is_empty(), "{place:?} says nothing");
@@ -138,7 +140,7 @@ fn only_a_long_name_is_cut() {
                     }),
                     ..Says::default()
                 };
-                let want = lines(&says, Place::Profile, What::Who, Lang::En);
+                let want = lines(&says, Thing::Place(Place::Profile), What::Who, Lang::En);
                 let (set, sizes) = fitted(&mut ruler, &fonts, &fit, carrier, &want).expect("read");
                 (set[0].parts[0].text.clone(), sizes[0])
             };
@@ -151,7 +153,7 @@ fn only_a_long_name_is_cut() {
         .expect("the ruler's resources");
 }
 
-/// Every slip of paper lies on the table, in every language and window: in
+/// Every slip of paper lies on its table, in every language and window: in
 /// the window, below the table's rim, and on nobody.
 #[test]
 fn every_slip_lies_on_the_table() {
@@ -170,17 +172,24 @@ fn every_slip_lies_on_the_table() {
                     Stand::Barred(Why::SignIn),
                     Stand::Barred(Why::Unreachable),
                     Stand::Barred(Why::Asking),
+                    Stand::Barred(Why::NoHost),
                 ];
-                for (place, stand) in Place::ALL
+                for (place, stand) in Thing::ALL
                     .into_iter()
                     .flat_map(|p| stands.map(|stand| (p, stand)))
                 {
                     let says = Says {
                         stands: [stand; 6],
+                        kinds: [stand; 3],
+                        back: Some(Phrase::HomeTableWaits),
                         tables: 99,
                         ..Says::default()
                     };
-                    let (Some(text), Some(at)) = (says.slip(place, lang), place.slip()) else {
+                    let rim = match place.view() {
+                        View::Home => TABLE,
+                        View::Close => step::ROOM_ENDS,
+                    };
+                    let (Some(text), Some(at)) = (says.note(place, lang), place.slip()) else {
                         continue;
                     };
                     let wide = ruler
@@ -197,7 +206,7 @@ fn every_slip_lies_on_the_table() {
                             y + down,
                         ));
                         let seen = fit.on_the_master(Area::of(0.0, 0.0, fit.window.0, fit.window.1));
-                        if on.y0 < TABLE
+                        if on.y0 < rim
                             || on.y1 > seen.y1
                             || on.x0 < seen.x0
                             || on.x1 > seen.x1
@@ -228,22 +237,30 @@ fn every_plate_with_letters_is_known_to_the_shader() {
     use super::scene::{PLATES, plates};
     use baylee_client_core::lobby::home::Material;
 
-    let brass = |place: Place| {
+    let brass = |place: Thing| {
         place
             .carriers()
             .iter()
             .filter(|c| c.material == Material::Brass)
             .count()
     };
-    assert_eq!(Place::ALL.into_iter().map(brass).sum::<usize>(), PLATES);
     let mut says = Says {
         stands: [Stand::Open; 6],
+        kinds: [Stand::Open; 3],
         ..Says::default()
     };
-    let known = |says: &Says| plates(says).0.iter().filter(|p| p.z > 0.0).count();
-    assert_eq!(known(&says), PLATES);
+    let known = |says: &Says, view: View| {
+        let (plates, _) = plates(says, view);
+        plates.iter().filter(|p| p.z > 0.0).count()
+    };
+    for view in [View::Home, View::Close] {
+        let here = Thing::ALL.into_iter().filter(|t| t.view() == view);
+        assert_eq!(here.map(brass).sum::<usize>(), PLATES, "{view:?}");
+        assert_eq!(known(&says, view), PLATES, "{view:?}");
+    }
     says.stands[Place::Tower as usize] = Stand::Missing;
-    assert_eq!(known(&says), PLATES - 1);
+    assert_eq!(known(&says, View::Home), PLATES - 1);
+    assert_eq!(known(&says, View::Close), PLATES);
 }
 
 /// The shader is WGSL once its imports are taken in, and its list of lights
@@ -271,6 +288,13 @@ fn the_beam_is_walked_from_end_to_end() {
     use super::places::from_the_beam;
     use baylee_client_core::lobby::home::Step;
 
+    let step = crate::lobby::orders::STEP.stops;
+    for id in super::beam::STEP_ORDER {
+        assert!(
+            step.contains(&id),
+            "{id} is on the step's beam and is no stop"
+        );
+    }
     let home = crate::lobby::orders::HOME.stops;
     for id in ORDER {
         assert!(home.contains(&id), "{id} is no stop of the home");
@@ -346,7 +370,7 @@ fn point(app: &mut App, at: Option<Place>) {
     let hit = at.and_then(|at| {
         places
             .iter(app.world())
-            .find(|(_, on)| on.0 == at)
+            .find(|(_, on)| on.0 == Thing::Place(at))
             .map(|(entity, _)| entity)
     });
     let mut map = app.world_mut().resource_mut::<HoverMap>();
@@ -378,7 +402,7 @@ fn button(app: &mut App, action: bevy::picking::pointer::PointerAction) {
 fn light_of(app: &App, place: Place) -> (f32, f32) {
     let world = app.world();
     let said = world.resource::<super::Said>();
-    let (shapes, powers) = world.resource::<super::Heat>().lights(said);
+    let (shapes, powers) = world.resource::<super::Heat>().lights(said, View::Home);
     let own = place.light().w * 0.5 / 100.0;
     (powers[place as usize].x, shapes[place as usize].z / own)
 }
@@ -442,7 +466,7 @@ fn a_closed_place_stays_dark_and_says_why() {
     }
     assert_eq!(light_of(&app, Place::Ranked), (0.0, 1.0));
     let heat = app.world().resource::<super::Heat>();
-    assert!(heat.slip(Place::Ranked) > 0.99);
+    assert!(heat.slip(Thing::Place(Place::Ranked)) > 0.99);
 }
 
 /// With reduced motion a light is there at once, and a page opens without
@@ -486,7 +510,7 @@ fn reduced_motion_moves_nothing() {
         assert_eq!(moved, !still, "the camera");
         assert_eq!(lay_over, !still, "the table over the page");
         let heat = app.world().resource::<super::Heat>();
-        assert_eq!(heat.left, Some(Place::Play));
+        assert_eq!(heat.left, Some(Thing::Place(Place::Play)));
     }
 }
 
@@ -524,7 +548,7 @@ fn the_lantern_calls_for_the_first_open_table() {
             app.update();
             let world = app.world();
             let said = world.resource::<super::Said>();
-            let (_, powers) = world.resource::<super::Heat>().lights(said);
+            let (_, powers) = world.resource::<super::Heat>().lights(said, View::Home);
             most = most.max(powers[LAMP].x);
         }
         most

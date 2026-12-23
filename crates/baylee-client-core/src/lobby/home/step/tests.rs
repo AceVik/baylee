@@ -1,6 +1,6 @@
 use super::*;
+use crate::lobby::GameSeat;
 use crate::lobby::home::Fit;
-use crate::lobby::{GameSeat, SeatKind};
 
 /// A table with this many chairs taken.
 fn table(name: &str, taken: usize, chairs: u32) -> GameSummary {
@@ -11,11 +11,6 @@ fn table(name: &str, taken: usize, chairs: u32) -> GameSummary {
         seats: (0..chairs)
             .map(|seat| GameSeat {
                 seat,
-                kind: if (seat as usize) < taken {
-                    SeatKind::Human
-                } else {
-                    SeatKind::Open
-                },
                 taken: (seat as usize) < taken,
                 ..GameSeat::default()
             })
