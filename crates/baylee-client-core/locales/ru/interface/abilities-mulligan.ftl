@@ -120,7 +120,6 @@ ArmedPlay = Сыграть эту карту
 ArmedActivate = Активировать способность
 ArmedSuspend = Заплатить { $cost } и отложить
 TraySuspended = Отложено: { $count }
-TraySymbols = Символы: { $count }
 ArmedSuspendNow = Отложить эту карту
 ArmedForetell = Заплатить { $cost } и предсказать
 ArmedForetellNow = Предсказать эту карту

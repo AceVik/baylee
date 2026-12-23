@@ -52,9 +52,11 @@ pub use cost_choice::{
 };
 mod opening_hand;
 mod reselect;
+mod sum;
 mod symbol_price;
 pub use opening_hand::{luck_offer, luck_offer_card, luck_offer_labels, luck_offer_line};
 pub use reselect::{Reselect, reselects};
+pub use sum::SumTally;
 pub use symbol_price::SymbolTally;
 mod two_piles;
 pub use two_piles::{PileUse, first_pile_lies_face_down, pile_use};
@@ -2296,20 +2298,11 @@ impl Interaction {
     /// The total power of the creatures picked so far, and the total the
     /// question asks for (crew, saddle, teamwork).
     #[must_use]
-    pub fn power_tally(&self) -> Option<(i64, i32)> {
-        let Pending::ChooseCards {
-            options,
-            total: Some(total),
-            ..
-        } = &self.pending
-        else {
-            return None;
-        };
-        let need = total
-            .at_least
-            .filter(|_| total.of == baylee_engine::choice::Measure::Power)?;
-        let picked: Vec<ObjectId> = self.selected().collect();
-        Some((total.sum(options, &picked), need))
+    pub fn power_tally(&self) -> Option<(i64, i64)> {
+        match self.sum_tally()? {
+            SumTally::Power { have, need } => Some((have, need)),
+            SumTally::Symbols(_) | SumTally::ManaValue { .. } => None,
+        }
     }
 
     /// Why the answer picked so far is one the engine refuses, by a bound

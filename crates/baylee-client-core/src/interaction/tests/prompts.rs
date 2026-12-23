@@ -1599,8 +1599,13 @@ fn a_total_power_is_counted_while_choosing() {
         let text = say(lang);
         assert!(text.contains('4') && text.contains('6'), "{lang:?}: {text}");
     }
-    let values = ask(baylee_engine::choice::Measure::ManaValue);
+    let mut values = ask(baylee_engine::choice::Measure::ManaValue);
     assert_eq!(values.power_tally(), None);
+    values.toggle(obj(1));
+    let sum = values.sum_tally().expect("a sum of mana values");
+    assert_eq!(sum.said(Lang::En), "Total mana value chosen: 5 of 6");
+    assert_eq!(sum.missing(Lang::En).as_deref(), Some("1 more needed"));
+    assert_eq!(sum.missing(Lang::De).as_deref(), Some("Noch 1 nötig"));
 }
 
 #[test]

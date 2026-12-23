@@ -1342,6 +1342,54 @@ fn footer_buttons_share_width_symmetrically_and_hover_hint_explains_unready_conf
     assert!(!hint.0.is_empty());
 }
 
+/// Where the answer has to reach a sum, a button held back says how much is
+/// missing, not "Confirm"; once the sum is reached it is Confirm again.
+#[test]
+fn a_confirm_held_back_for_a_sum_says_what_is_missing() {
+    use baylee_core::ids::{ObjectId, PlayerId};
+    use baylee_engine::choice::{CardTotal, ChoicePrompt, Measure, Pending};
+
+    let mut it = baylee_client_core::Interaction::new(
+        Pending::ChooseCards {
+            player: PlayerId::new(0),
+            options: vec![ObjectId::new(1, 0), ObjectId::new(2, 0)],
+            min: 1,
+            max: 2,
+            prompt: ChoicePrompt::CollectEvidence { mana_value: 6 },
+            total: Some(CardTotal {
+                of: Measure::ManaValue,
+                weights: vec![4, 2],
+                at_least: Some(6),
+                at_most: None,
+            }),
+        },
+        PlayerId::new(0),
+    );
+    let said = |it: &baylee_client_core::Interaction| -> String {
+        let mut app = App::new();
+        let view = ViewBuilder::new(2).build();
+        let mut queue = bevy::ecs::world::CommandQueue::default();
+        {
+            let mut commands = Commands::new(&mut queue, app.world());
+            let fonts = UiFonts::default();
+            spawn_footer(&mut commands, &fonts, Lang::En, Some(it), &view, None)
+                .expect("a question has a footer");
+        }
+        queue.apply(app.world_mut());
+        let world = app.world_mut();
+        world
+            .query::<&TextSpan>()
+            .iter(world)
+            .map(|span| span.0.as_str())
+            .collect()
+    };
+    assert_eq!(said(&it), "6 more needed");
+    it.toggle(ObjectId::new(1, 0));
+    assert_eq!(said(&it), "2 more needed");
+    it.toggle(ObjectId::new(2, 0));
+    assert_eq!(said(&it), "Confirm");
+}
+
 /// Report 01a23111: after submitting a trigger-ordering choice while an
 /// opponent holds priority over the stack, the choice-opened Zone Browser must
 /// close. While the question stands, the open stack leaves its centre fixed.

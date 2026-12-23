@@ -39,6 +39,18 @@ impl SymbolTally {
             ],
         )
     }
+
+    /// The same count without the question, above the cards to pick from.
+    pub(super) fn said(self, lang: Lang) -> String {
+        Phrase::SymbolsTally.fill(
+            lang,
+            &[
+                &self.have.to_string(),
+                &self.need.to_string(),
+                &color_name(self.color).text(lang).to_lowercase(),
+            ],
+        )
+    }
 }
 
 /// What the question's price asks for and what each card brings to it.
@@ -125,10 +137,12 @@ impl Interaction {
         Some(self.symbols.as_ref()?.tally(self.selected()))
     }
 
-    /// How many symbols `card` brings to the price being paid.
+    /// How many symbols `card` brings to the price being paid, and of which
+    /// color.
     #[must_use]
-    pub fn symbols_of(&self, card: ObjectId) -> Option<u32> {
-        self.symbols.as_ref()?.has(card)
+    pub fn symbols_of(&self, card: ObjectId) -> Option<(Color, u32)> {
+        let price = self.symbols.as_ref()?;
+        Some((price.color, price.has(card)?))
     }
 
     /// Whether the cards picked have too few symbols, and more could be had.
@@ -268,8 +282,8 @@ mod tests {
             "Exile cards from your graveyard with 15 or more black mana symbols among them \
              (chosen: 0 of 15)"
         );
-        assert_eq!(asked.symbols_of(ids[0]), Some(3));
-        assert_eq!(asked.symbols_of(ids[5]), Some(1));
+        assert_eq!(asked.symbols_of(ids[0]), Some((Color::Black, 3)));
+        assert_eq!(asked.symbols_of(ids[5]), Some((Color::Black, 1)));
         let mut browser = crate::browser::Browser::new();
         browser.follow(&view, Some(&asked));
         let mut counts: Vec<_> = browser
@@ -280,19 +294,37 @@ mod tests {
         counts.sort_unstable();
         assert_eq!(
             counts,
-            [1, 3, 3, 3, 3, 3].map(Some),
+            [1, 3, 3, 3, 3, 3].map(|n| Some((Color::Black, n))),
             "each row says its own"
         );
         for &id in ids[..4].iter().chain(&ids[5..]) {
             asked.toggle(id);
         }
         assert!(line(&asked, &view, Lang::En).ends_with("(chosen: 13 of 15)"));
+        // The window they are picked in says the same, and its button what is
+        // still missing.
+        let sum = asked.sum_tally().expect("a sum");
+        assert_eq!(sum.said(Lang::En), "13 of 15 black mana symbols");
+        assert_eq!(sum.missing(Lang::En).as_deref(), Some("2 more symbols"));
+        for lang in Lang::ALL {
+            let (said, missing) = (sum.said(lang), sum.missing(lang).expect("two are missing"));
+            assert!(
+                said.contains("13") && said.contains("15"),
+                "{lang:?}: {said}"
+            );
+            assert!(missing.contains('2'), "{lang:?}: {missing}");
+            assert!(!format!("{said}{missing}").contains('{'), "{lang:?}");
+        }
         assert!(!asked.can_confirm());
         assert_eq!(asked.answer_fault(), Some(AnswerFault::TotalTooLow));
         assert_eq!(asked.confirm(), None);
         asked.toggle(ids[4]);
         assert!(line(&asked, &view, Lang::En).ends_with("(chosen: 16 of 15)"));
         assert!(asked.can_confirm());
+        assert_eq!(
+            asked.sum_tally().and_then(|sum| sum.missing(Lang::En)),
+            None
+        );
         assert!(matches!(
             asked.confirm(),
             Some(PlayerAction::ChooseObjects { objects }) if objects.len() == 6

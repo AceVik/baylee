@@ -282,6 +282,26 @@ CollectEvidenceWithManaValue = Collect evidence { $mv }: exile any number of car
 # Arguments: need, color, have
 ExileForSymbols = Exile cards from your graveyard with { $need } or more { $color } mana symbols among them (chosen: { $have } of { $need })
 
+# The same price above the cards to choose from: $have of the $need symbols are chosen. The color comes in small letters.
+# Arguments: have, need, color
+SymbolsTally = { $have } of { $need } { $color } mana symbols
+
+# On the button that sends the answer, while the chosen cards have too few symbols.
+# Arguments: missing
+SymbolsMissing =
+    { $missing ->
+        [one] { $missing } more symbol
+       *[other] { $missing } more symbols
+    }
+
+# Above the cards to choose from, for a price that sums mana values (collect evidence).
+# Arguments: have, need
+ManaValueTally = Total mana value chosen: { $have } of { $need }
+
+# On the button that sends the answer, while any other sum is not reached (power, mana value).
+# Arguments: missing
+TotalMissing = { $missing } more needed
+
 # Identifies the current target before asking whether to change it.
 # Arguments: position, total, target, question
 RetargetContext = Target { $position } of { $total }: { $target }. { $question }

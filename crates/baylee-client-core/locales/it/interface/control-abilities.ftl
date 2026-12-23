@@ -93,6 +93,18 @@ TapWithPower = TAPpa un qualsiasi numero di creature STAPpate che controlli con 
 PowerTally = Forza totale scelta: { $have } su { $need }
 CollectEvidenceWithManaValue = Raccogliere prove { $mv }: esilia dal tuo cimitero un qualsiasi numero di carte con valore di mana totale pari o superiore a { $mv }
 ExileForSymbols = Esilia dal tuo cimitero carte con in totale { $need } o più simboli di mana { $color } (scelti: { $have } su { $need })
+SymbolsTally = { $have } su { $need } simboli di mana { $color }
+SymbolsMissing =
+    { $missing ->
+        [one] Manca ancora { $missing } simbolo
+       *[other] Mancano ancora { $missing } simboli
+    }
+ManaValueTally = Valore di mana totale scelto: { $have } su { $need }
+TotalMissing =
+    { $missing ->
+        [one] Manca ancora { $missing }
+       *[other] Mancano ancora { $missing }
+    }
 RetargetContext = Bersaglio { $position } di { $total }: { $target }. { $question }
 TargetForPlayer = { $question } (solo di { $player })
 RetargetOriginal = Bersaglio precedente { $position } di { $total }: { $target }

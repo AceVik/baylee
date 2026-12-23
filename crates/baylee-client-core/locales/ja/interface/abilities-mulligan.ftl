@@ -105,7 +105,6 @@ ArmedPlay = このカードをプレイ
 ArmedActivate = 能力を起動
 ArmedSuspend = { $cost }を支払って待機
 TraySuspended = 待機 { $count }
-TraySymbols = シンボル { $count }
 ArmedSuspendNow = このカードを待機
 ArmedForetell = { $cost }を支払って予顕
 ArmedForetellNow = このカードを予顕
