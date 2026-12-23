@@ -436,7 +436,8 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::PlayerDealtNoncombatDamage(_)
         | Trigger::DealtDamage(_)
         | Trigger::DealtCombatDamage(_)
-        | Trigger::PlayerDealtDamage(_) => dst[5] = 0.7,
+        | Trigger::PlayerDealtDamage(_)
+        | Trigger::DamageAtOnce { .. } => dst[5] = 0.7,
         Trigger::SpellCast(_)
         | Trigger::SpellCastUsingSourceMana(_)
         | Trigger::SpellCastOrCopied(_)
@@ -490,6 +491,8 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::Firebends(_)
         | Trigger::DayNightChanges
         | Trigger::CycledThis
+        | Trigger::Performs { .. }
+        | Trigger::CountersPut { .. }
         | Trigger::Cycled { .. } => dst[9] = 1.0,
         _ => dst[8] = 0.5,
     }

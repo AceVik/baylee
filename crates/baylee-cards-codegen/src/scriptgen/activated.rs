@@ -71,6 +71,11 @@ enum ModalMultiplicity {
     Single,
     Multiple,
     Repeated,
+    /// Several modes of a triggered ability, and whether each must target a
+    /// different player (`TriggerModes::different_players`).
+    Trigger {
+        different_players: bool,
+    },
 }
 
 fn modal_target_may_include_permanent(spec: &str) -> bool {
@@ -1683,6 +1688,16 @@ impl Tx<'_> {
         self.read_charm_modes_with(choices, false, false, ModalMultiplicity::Single)
     }
 
+    /// The modes of a triggered ability that chooses several of them.
+    pub(super) fn read_several_modes(
+        &mut self,
+        choices: &str,
+        different_players: bool,
+    ) -> Option<Vec<CharmMode>> {
+        let multiplicity = ModalMultiplicity::Trigger { different_players };
+        self.read_charm_modes_with(choices, false, false, multiplicity)
+    }
+
     #[allow(clippy::too_many_lines)]
     fn read_charm_modes_with(
         &mut self,
@@ -1730,6 +1745,13 @@ impl Tx<'_> {
                         == Some("ThisTargetedController")
                 {
                     kept_parts.push("UnlessPayer$ TargetedController".to_string());
+                } else if multiplicity
+                    == (ModalMultiplicity::Trigger {
+                        different_players: true,
+                    })
+                    && trimmed.trim_end() == "TargetUnique$ True"
+                {
+                    // Said of all the modes at once.
                 } else {
                     kept_parts.push(part.to_string());
                 }
@@ -2684,6 +2706,7 @@ impl Tx<'_> {
             .or_else(|| self.inline_svar_condition(var, cmp))
             .or_else(|| self.wave16a_turn_scalar_condition(var, cmp))
             .or_else(|| self.player_count_condition(var, cmp))
+            .or_else(|| self.lane_triggers_condition(var, cmp))
     }
 
     fn all_match_share_color_condition(&mut self, var: &str, cmp: &str) -> Option<String> {

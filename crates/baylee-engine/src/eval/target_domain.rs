@@ -67,6 +67,10 @@ pub(crate) fn requirements3(
     definition: &AbilityDef,
     mode: Option<u8>,
 ) -> (Option<TargetReq>, Option<TargetReq>, Option<TargetReq>) {
+    if let Some(several) = definition.several_trigger_modes() {
+        let clause = |nth| crate::trigger_modes::clause(several, mode, nth);
+        return (clause(0), clause(1), clause(2));
+    }
     match definition {
         AbilityDef::Activated {
             targets,
@@ -124,7 +128,7 @@ pub(crate) fn stack_walls(object: &GameObject) -> bool {
             object.own_abilities.as_ref().and_then(|list| {
                 crate::copiable_abilities::AbilityDefs::from(list)
                     .get(location.index as usize)
-                    .map(|definition| requirements3(definition, object.mode_index))
+                    .map(|definition| requirements3(definition, object.announced_modes()))
             })
         })
         .unwrap_or_default();

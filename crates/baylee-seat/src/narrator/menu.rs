@@ -2666,6 +2666,9 @@ fn modes_label(
     set: u8,
     cost: &str,
 ) -> String {
+    if set == 0 {
+        return "Choose none of the modes".to_string();
+    }
     let words: Vec<String> = (0..usize::try_from(u8::BITS).unwrap_or(8))
         .filter(|mode| set & (1 << mode) != 0)
         .map(|mode| {
@@ -2681,6 +2684,18 @@ fn modes_label(
         .and_then(|c| baylee_cards::by_index(c.index))
         .and_then(|def| def.faces.get(face))
         .is_some_and(|f| f.entwine.is_some());
+    let casts = card
+        .and_then(|c| baylee_cards::by_index(c.index))
+        .is_none_or(|def| {
+            let abilities = def.abilities_for_face(face);
+            abilities.iter().any(|a| a.modal_spell().is_some())
+                || !abilities
+                    .iter()
+                    .any(|a| a.several_trigger_modes().is_some())
+        });
+    if !casts {
+        return format!("Choose these modes: {}", words.join(" and "));
+    }
     let head = if entwined {
         "Cast it with entwine"
     } else {

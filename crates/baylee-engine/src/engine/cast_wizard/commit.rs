@@ -1638,6 +1638,20 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 player,
             });
         }
+        let chose_modes = self
+            .state
+            .object(card)
+            .and_then(|object| object.card)
+            .and_then(|printed| self.lookup.card(printed.index))
+            .is_some_and(|def| {
+                super::super::dilemma::chose_modes(
+                    wizard.option,
+                    def.abilities_for_face(wizard.face_index()),
+                )
+            });
+        if chose_modes {
+            self.state.note_dilemma(player);
+        }
         self.note_crime_if_any(player, card);
         self.note_expend_if_any(player, mana_spent_on_spell);
         self.cast_wizard = None;

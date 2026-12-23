@@ -35,7 +35,7 @@ pub(super) fn for_each(
             .and_then(|object| object.characteristics().power)
             .unwrap_or(0);
         res.subject.set_event_identity(Some((next, power)));
-        let mut spliced = super::flatten(effects);
+        let mut spliced = super::program(state, effects);
         if !remaining.is_empty() {
             res.subject.for_each_remaining = Some(remaining);
             spliced.push(op);

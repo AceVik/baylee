@@ -213,7 +213,7 @@ pub(super) fn exec_immediate(
             None
         }
 
-        Effect::Sequence(_) => unreachable!("sequences are flattened"),
+        Effect::Sequence(parts) => damage_together::sentence(state, res, parts),
         Effect::TakklemaggotDeath => takklemaggot_death(state, res),
         op @ (Effect::MeldWithNamed { .. } | Effect::MeldPair { .. }) => {
             let spec = super::meld::MeldSpec::from_effect(op).expect("meld effect");
@@ -1963,7 +1963,7 @@ pub(super) fn exec_immediate(
             // Read once, as the instruction begins (CR 608.2c). Bounded so a
             // nonsense count is a number and not an allocation.
             let n = amount2(&times, state, you, res).min(REPEAT_CAP);
-            let once = flatten(effects);
+            let once = program(state, effects);
             let mut program = Vec::with_capacity(once.len() * n as usize);
             for _ in 0..n {
                 program.extend_from_slice(&once);
@@ -1985,7 +1985,7 @@ pub(super) fn exec_immediate(
             };
             if again {
                 res.this_way_from = Some(state.journal.len());
-                let mut pass = flatten(effects);
+                let mut pass = program(state, effects);
                 pass.push(op);
                 let next = res.pc + 1;
                 res.effects.splice(next..next, pass);
@@ -2325,7 +2325,8 @@ pub(super) fn exec_immediate(
                 .unwrap_or(0);
             let branch = if power >= n { then } else { otherwise };
             let targets: SmallVec<[ObjectId; 2]> = res.event_object.into_iter().collect();
-            run_nested_with(state, res, flatten(branch), targets)
+            let ops = program(state, branch);
+            run_nested_with(state, res, ops, targets)
         }
         // --- Effects, emblems, and the misc tail -------------------------
         // A departed player's resolution goes on without them (CR 608.2m),
@@ -4750,15 +4751,33 @@ pub(super) fn exec_immediate(
             None
         }
         Effect::WithSecondTarget(effects) => {
-            with_target_group(res, op, effects, super::subjects::ActiveTargetGroup::Second);
+            with_target_group(
+                state,
+                res,
+                op,
+                effects,
+                super::subjects::ActiveTargetGroup::Second,
+            );
             None
         }
         Effect::WithThirdTarget(effects) => {
-            with_target_group(res, op, effects, super::subjects::ActiveTargetGroup::Third);
+            with_target_group(
+                state,
+                res,
+                op,
+                effects,
+                super::subjects::ActiveTargetGroup::Third,
+            );
             None
         }
         Effect::WithAllTargets(effects) => {
-            with_target_group(res, op, effects, super::subjects::ActiveTargetGroup::All);
+            with_target_group(
+                state,
+                res,
+                op,
+                effects,
+                super::subjects::ActiveTargetGroup::All,
+            );
             None
         }
         Effect::CaptureAffected { first, then } => {
@@ -5243,6 +5262,7 @@ pub(super) fn resume_ripple_reveal(state: &mut GameState, res: &mut Resolution, 
 }
 
 fn with_target_group(
+    state: &GameState,
     res: &mut Resolution,
     op: Effect,
     effects: &'static [Effect],
@@ -5315,7 +5335,7 @@ fn with_target_group(
     res.chosen_player = (new_players.len() == 1)
         .then(|| new_players.iter().next())
         .flatten();
-    let mut body = flatten(effects);
+    let mut body = program(state, effects);
     body.push(op);
     let next = res.pc + 1;
     res.effects.splice(next..next, body);
@@ -6041,7 +6061,7 @@ pub(super) fn start_repeat_process_pass(
     if per_pass_this_way {
         res.this_way_from = Some(state.journal.len());
     }
-    let mut pass = flatten(effects);
+    let mut pass = program(state, effects);
     pass.push(op);
     let next = res.pc + 1;
     res.effects.splice(next..next, pass);

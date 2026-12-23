@@ -212,18 +212,32 @@ fn renowned_is_asked_of_this_card() {
 
 #[test]
 fn the_alternative_cost_a_card_was_cast_for() {
-    let enters = |oracle: &str| {
+    let enters = |keyword: &str, atom: &str, oracle: &str| {
         creature(&format!(
-            "K:Prowl:1 G\n\
-             T:Mode$ ChangesZone | Origin$ Stack | Destination$ Battlefield | ValidCard$ Card.Self+prowled | Execute$ Gain\n\
+            "K:{keyword}:1 G\n\
+             T:Mode$ ChangesZone | Origin$ Stack | Destination$ Battlefield | ValidCard$ Card.Self+{atom} | Execute$ Gain\n\
              {GAIN}\nOracle:{oracle}"
         ))
     };
     says(
-        &enters("When Ledger Keeper enters, if its prowl cost was paid, you gain 5 life."),
-        &["Trigger::ETB, &[Effect::gain_life(5)], condition = Some(Condition::AltCostPaid)"],
+        &enters(
+            "Sneak",
+            "sneaked",
+            "When Ledger Keeper enters, if its sneak cost was paid, you gain 5 life.",
+        ),
+        &["Trigger::ETB, &[Effect::gain_life(5)], condition = Some(Condition::WasSneaked)"],
     );
-    refused(&enters("When Ledger Keeper enters, you gain 5 life."));
+    refused(&enters(
+        "Sneak",
+        "sneaked",
+        "When Ledger Keeper enters, you gain 5 life.",
+    ));
+    // Another alternative cost would answer for this one.
+    refused(&enters(
+        "Prowl",
+        "prowled",
+        "When Ledger Keeper enters, if its prowl cost was paid, you gain 5 life.",
+    ));
 
     let step = |present: &str| {
         creature(&format!(
@@ -241,6 +255,13 @@ fn the_alternative_cost_a_card_was_cast_for() {
     );
     // Not this card but the one the damage was dealt by.
     refused(&step("TriggeredSource | ConditionPresent$ Card.sneaked"));
+    // A permanent that left before its ability resolves has forgotten it.
+    refused(&creature(
+        "K:Prowl:1 G\n\
+         T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ Paid\n\
+         SVar:Paid:DB$ GainLife | Defined$ You | LifeAmount$ 5 | ConditionDefined$ TriggeredCard | ConditionPresent$ Card.prowled\n\
+         Oracle:When Ledger Keeper enters, you gain 5 life if its prowl cost was paid.",
+    ));
 }
 
 #[test]
@@ -305,22 +326,32 @@ fn any_other_target_is_not_the_first_one() {
 
 #[test]
 fn a_creature_the_first_targets_player_controls() {
-    let line = |first: &str, second: &str| {
-        sorcery(&format!(
-            "A:SP$ DealDamage | ValidTgts$ {first} | NumDmg$ 1 | SubAbility$ More\n\
+    let damage = |first: &str, second: &str| {
+        format!(
+            "ValidTgts$ {first} | NumDmg$ 1 | SubAbility$ More\n\
              SVar:More:DB$ DealDamage | ValidTgts$ {second} | NumDmg$ 1"
+        )
+    };
+    let attacks = |first: &str, second: &str| {
+        creature(&format!(
+            "T:Mode$ Attacks | ValidCard$ Card.Self | Execute$ Hit\nSVar:Hit:DB$ DealDamage | {}",
+            damage(first, second)
         ))
     };
     let either =
         "Creature.ControlledBy ParentTargetedController,Creature.ControlledBy ParentTarget";
     for second in ["Creature.ControlledBy TargetedOrController", either] {
         says(
-            &line("Player,Planeswalker", second),
+            &attacks("Player,Planeswalker", second),
             &["TargetSpec::ObjectOfFirstTargetsPlayer(&"],
         );
+        // Only the second target of a trigger is bound to the first one's.
+        let damage = damage("Player,Planeswalker", second);
+        refused(&sorcery(&format!("A:SP$ DealDamage | {damage}")));
+        refused(&creature(&format!("A:AB$ DealDamage | Cost$ T | {damage}")));
     }
     // The controller of a planeswalker is not "that player".
-    refused(&line(
+    refused(&attacks(
         "Player,Planeswalker",
         "Creature.ControlledBy ParentTarget",
     ));
@@ -329,8 +360,9 @@ fn a_creature_the_first_targets_player_controls() {
 #[test]
 fn damage_to_two_targets_in_one_sentence_is_one_event() {
     let line = |second: &str, amount: u8| {
-        sorcery(&format!(
-            "A:SP$ DealDamage | ValidTgts$ Any | NumDmg$ 2 | DamageMap$ True | SubAbility$ More\n\
+        creature(&format!(
+            "T:Mode$ Attacks | ValidCard$ Card.Self | Execute$ Hit\n\
+             SVar:Hit:DB$ DealDamage | ValidTgts$ Any | NumDmg$ 2 | DamageMap$ True | SubAbility$ More\n\
              SVar:More:DB$ DealDamage | ValidTgts$ {second} | NumDmg$ {amount} | SubAbility$ All\n\
              SVar:All:DB$ DamageResolve"
         ))
@@ -345,8 +377,15 @@ fn damage_to_two_targets_in_one_sentence_is_one_event() {
                 && !said.contains("Effect::DealDamage {"),
             "{said}"
         );
-        // One effect has one amount.
-        refused(&line(second, 1));
+        // One effect has one amount: two amounts are two instructions side by
+        // side, which a resolution deals together.
+        says(
+            &line(second, 1),
+            &[
+                "Effect::DealDamage { amount: Amount::Fixed(2)",
+                "}, Effect::WithSecondTarget(&[Effect::DealDamage { amount: Amount::Fixed(1)",
+            ],
+        );
     }
 }
 
@@ -386,19 +425,29 @@ fn another_creature_card_than_the_one_that_died() {
 }
 
 #[test]
-fn a_mana_value_against_the_colours_spent() {
-    let line = |x: &str| {
-        creature(&format!(
-            "T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ Out\n\
-             SVar:Out:DB$ ChangeZone | ValidTgts$ Permanent.OppCtrl+cmcLEX | Origin$ Battlefield | Destination$ Exile\n\
-             SVar:X:{x}"
+fn a_power_against_the_colours_spent() {
+    let asked = |x: &str| {
+        sorcery(&format!(
+            "A:SP$ GainControl | ValidTgts$ Creature | ConditionCheckSVar$ X | ConditionSVarCompare$ EQ1\n\
+             SVar:Y:{x}\nSVar:X:Targeted$Valid Creature.powerLEY\n\
+             Oracle:Gain control of target creature if its power is less than or equal to the number."
         ))
     };
     says(
-        &line("Count$Converge"),
-        &["Filter::CmcAtMostAmount(&Amount::ColorsOfManaSpentToCast)"],
+        &asked("Count$Converge"),
+        &["Filter::PowerAtMostAmount(&Amount::ColorsOfManaSpentToCast)"],
     );
-    refused(&line("Count$TriggeredManaSpent"));
+    refused(&asked("Count$TriggeredManaSpent"));
+    // Nobody records the colours for what may be targeted.
+    refused(&creature(
+        "T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ Out\n\
+         SVar:Out:DB$ ChangeZone | ValidTgts$ Permanent.OppCtrl+cmcLEX | Origin$ Battlefield | Destination$ Exile\n\
+         SVar:X:Count$Converge",
+    ));
+    refused(&sorcery(
+        "A:SP$ Destroy | ValidTgts$ Creature.powerLEX\nSVar:X:Count$Converge\n\
+         Oracle:Destroy target creature with power less than or equal to the number.",
+    ));
 }
 
 #[test]
@@ -469,10 +518,20 @@ fn each_creature_the_chosen_player_controls() {
         ],
     );
     refused(&line("Creature"));
-    // One sentence is one damage event, which two effects are not.
-    refused(&format!(
-        "{} | SubAbility$ Both\nSVar:Both:DB$ DamageResolve",
-        line("Player").trim_end()
+    // One sentence is one damage event: the two stand side by side.
+    says(
+        &format!(
+            "{} | SubAbility$ Both\nSVar:Both:DB$ DamageResolve",
+            line("Player").trim_end()
+        ),
+        &["}, Effect::DealDamageEach"],
+    );
+    // The ban reaches creatures that arrive later, so the sweep beside it
+    // does not make the card read.
+    refused(&sorcery(
+        "A:SP$ Effect | ValidTgts$ Player | StaticAbilities$ Ban | RememberObjects$ Targeted | SubAbility$ All\n\
+         SVar:All:DB$ DamageAll | NumDmg$ 1 | ValidCards$ Creature.TargetedPlayerCtrl\n\
+         SVar:Ban:Mode$ CantBlock | ValidCard$ Creature.RememberedPlayerCtrl",
     ));
 }
 
@@ -530,20 +589,12 @@ fn a_condition_that_names_the_target_inside_its_filter() {
 }
 
 #[test]
-fn a_card_of_each_kind_from_the_hand() {
-    let line = |rest: &str| {
-        sorcery(&format!(
-            "A:SP$ ChangeZone | Origin$ Hand | Destination$ Battlefield | ChangeType$ EACH Artifact & Land{rest}"
-        ))
-    };
-    says(
-        &line(" | Optional$ True"),
-        &[
-            "filter: &Filter::ARTIFACT, min: 0, max: Amount::Fixed(1)",
-            "filter: &Filter::LAND, min: 0, max: Amount::Fixed(1)",
-        ],
-    );
-    refused(&line(""));
+fn a_card_of_each_kind_from_the_hand_is_one_move() {
+    for optional in ["", " | Optional$ True"] {
+        refused(&sorcery(&format!(
+            "A:SP$ ChangeZone | Origin$ Hand | Destination$ Battlefield | ChangeType$ EACH Artifact & Land{optional}"
+        )));
+    }
 }
 
 #[test]

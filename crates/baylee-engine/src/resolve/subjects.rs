@@ -135,6 +135,9 @@ pub struct SubjectContext {
     event_player: Option<baylee_core::ids::PlayerId>,
     event_identity: Option<(DamageSourceRef, i16)>,
     pub(super) for_each_remaining: Option<Vec<DamageSourceRef>>,
+    /// Damage an iteration has determined and not dealt yet
+    /// (`resolve::damage_together`).
+    pub(super) held_damage: Option<Vec<crate::damage::Assignment>>,
     pub(super) destruction_batches: Vec<super::destruction_receipts::Batch>,
     pub(super) payment_batches: Vec<super::choices::PaymentBatch>,
     /// A `ForEachMatching` whose instructions sacrifice, from its count to
@@ -315,6 +318,10 @@ impl SubjectContext {
         self
     }
 
+    pub(crate) fn set_modal_steps(&mut self, steps: Vec<ModalTargetStep>) {
+        self.modal_steps = steps;
+    }
+
     pub(crate) fn modal_steps(&self) -> &[ModalTargetStep] {
         &self.modal_steps
     }
@@ -356,6 +363,7 @@ impl SubjectContext {
             event_player: None,
             event_identity: None,
             for_each_remaining: None,
+            held_damage: None,
             destruction_batches: Vec::new(),
             payment_batches: Vec::new(),
             counted: None,
@@ -517,6 +525,11 @@ impl SubjectContext {
             h = h
                 .wrapping_mul(31)
                 .wrapping_add(crate::state::structural_fingerprint(count));
+        }
+        if let Some(held) = &self.held_damage {
+            h = h
+                .wrapping_mul(31)
+                .wrapping_add(crate::state::structural_fingerprint(&(740_u16, held)));
         }
         h = self.fingerprint_tail(h);
         // Checkpoints exist only during synchronous resume calls. Every

@@ -11,7 +11,7 @@ use baylee_core::{
 };
 
 use super::{
-    Pending, Resolution, flatten, matches_in_resolution, matches_in_resolution_with_chars, subjects,
+    Pending, Resolution, matches_in_resolution, matches_in_resolution_with_chars, program, subjects,
 };
 use crate::{
     event::{Cause, DamageTarget, Departure, GameEvent},
@@ -412,7 +412,7 @@ pub(super) fn exec_capture_affected(
                 saved_remembered_players,
                 phase: CapturePhase::RunningThen,
             });
-            let mut body = flatten(then);
+            let mut body = program(state, then);
             body.push(op);
             let next = res.pc + 1;
             res.effects.splice(next..next, body);
@@ -428,7 +428,7 @@ pub(super) fn exec_capture_affected(
     if then.is_empty() {
         if !first.is_empty() {
             let next = res.pc + 1;
-            res.effects.splice(next..next, flatten(first));
+            res.effects.splice(next..next, program(state, first));
         }
         return None;
     }
@@ -444,7 +444,7 @@ pub(super) fn exec_capture_affected(
             saved_remembered_players,
             phase: CapturePhase::RunningThen,
         });
-        let mut body = flatten(then);
+        let mut body = program(state, then);
         body.push(op);
         let next = res.pc + 1;
         res.effects.splice(next..next, body);
@@ -469,7 +469,7 @@ pub(super) fn exec_capture_affected(
             saved_found,
         },
     });
-    let mut body = flatten(first);
+    let mut body = program(state, first);
     body.push(op);
     let next = res.pc + 1;
     res.effects.splice(next..next, body);
@@ -525,7 +525,7 @@ pub(super) fn exec_capture_matching(
         saved_remembered_players,
         phase: CapturePhase::RunningThen,
     });
-    let mut body = flatten(then);
+    let mut body = program(state, then);
     body.push(op);
     let next = res.pc + 1;
     res.effects.splice(next..next, body);
@@ -583,7 +583,7 @@ pub(super) fn exec_remember_targets_then(
         saved_remembered_players,
         phase: CapturePhase::RunningThen,
     });
-    let mut body = flatten(then);
+    let mut body = program(state, then);
     body.push(op);
     let next = res.pc + 1;
     res.effects.splice(next..next, body);

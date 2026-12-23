@@ -796,6 +796,17 @@ pub enum GameEvent {
         /// The player who searched.
         player: PlayerId,
     },
+    /// A player, or a permanent of theirs, did what the action names. Recorded
+    /// only while something watches for it, and only for an action no other
+    /// event tells of.
+    Performed {
+        /// What was done.
+        action: baylee_cards_dsl::KeywordAction,
+        /// The player who did it, or the permanent's controller.
+        player: PlayerId,
+        /// The permanent that did it.
+        object: Option<baylee_core::ids::DamageSourceRef>,
+    },
 }
 
 /// Where in a library a card was put.
@@ -974,6 +985,10 @@ pub struct JournalEntry {
     /// its first `GameEvent::DamageDealt` to this recipient. Zero otherwise.
     #[serde(default, skip_serializing_if = "is_zero_u32")]
     pub excess_damage: u32,
+    /// Noncombat damage dealt at the same time as the damage entry before it
+    /// (`CR 120.4`): the two are one event.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub same_damage: bool,
 }
 
 /// Information captured at a tap or untap, before later instructions resolve.
@@ -1041,6 +1056,7 @@ impl Journal {
             tap_observation,
             damage_source_version: None,
             excess_damage: 0,
+            same_damage: false,
         });
         seq
     }
@@ -1059,8 +1075,17 @@ impl Journal {
             tap_observation: None,
             damage_source_version,
             excess_damage: 0,
+            same_damage: false,
         });
         seq
+    }
+
+    /// Marks the damage recorded since the journal was `from` entries long as
+    /// part of the damage event before it.
+    pub(crate) fn join_damage(&mut self, from: usize) {
+        for entry in &mut Arc::make_mut(&mut self.entries)[from..] {
+            entry.same_damage |= matches!(entry.event, GameEvent::DamageDealt { .. });
+        }
     }
 
     /// Stores the batch's excess damage to `target` on its first `DamageDealt` entry.

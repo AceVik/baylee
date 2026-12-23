@@ -765,6 +765,7 @@ impl GameLog {
             | GameEvent::RingTempted { .. }
             | GameEvent::PlayerFirebent { .. }
             | GameEvent::CommittedCrime { .. }
+            | GameEvent::Performed { .. }
             | GameEvent::ManaExpended { .. }
             | GameEvent::Clashed { .. }
             // Its `Revealed` is the line.

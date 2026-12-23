@@ -234,7 +234,10 @@ impl GameState {
             .record(crate::event::GameEvent::RoomFullyUnlocked { object, player });
     }
 
-    fn has_trigger_observer(&self, pred: impl Fn(&baylee_cards_dsl::Trigger) -> bool) -> bool {
+    pub(crate) fn has_trigger_observer(
+        &self,
+        pred: impl Fn(&baylee_cards_dsl::Trigger) -> bool,
+    ) -> bool {
         let pred = |t: &baylee_cards_dsl::Trigger| t.events().iter().any(&pred);
         let modifier_watches = |m: &baylee_cards_dsl::Modifier| {
             matches!(

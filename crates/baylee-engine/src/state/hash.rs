@@ -1112,6 +1112,14 @@ impl GameState {
                 h.boolean(record.by_spell);
             }
         }
+        let dilemmas = &self.per_turn.dilemmas_faced.0;
+        if dilemmas.tracked && !dilemmas.items.is_empty() {
+            h.u16(1020);
+            h.usize(dilemmas.items.len());
+            for player in &dilemmas.items {
+                h.u8(player.get());
+            }
+        }
         // Lane "triggers2".
         if self.per_turn.deeds.tracked && !self.per_turn.deeds.items.is_empty() {
             h.u16(1064);

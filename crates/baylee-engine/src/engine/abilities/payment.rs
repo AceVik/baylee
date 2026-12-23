@@ -375,6 +375,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             self.release_activation_capture();
             self.activation_target_choice =
                 super::super::targeting::ActivationTargetChoice::default();
+            if mode_index.is_some() {
+                self.state.note_dilemma(player);
+            }
             self.record_activation(player, source, activated_source_version, &cost, None);
             // Mana abilities resolve immediately, without the stack
             // (CR 605.3b). Choice-mana abilities (any-color lands, Command
@@ -383,7 +386,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 source,
                 on_stack: source,
                 controller: player,
-                effects: resolve::flatten(effects),
+                effects: resolve::program(&self.state, effects),
                 pc: 0,
                 targets,
                 // CR 605.1a: a mana ability has no target, so it has no
@@ -586,6 +589,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             if !division.is_empty() {
                 self.activation_division = division;
                 self.record_activation_division(ability, &chosen_players);
+            }
+            if mode_index.is_some() {
+                self.state.note_dilemma(player);
             }
             self.record_activation(
                 player,

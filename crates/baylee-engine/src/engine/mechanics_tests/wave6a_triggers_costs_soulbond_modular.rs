@@ -245,6 +245,7 @@ fn modal_trigger_second_targets_fights_and_suppresses_untargetable_mode() {
         zone: TriggerZone::Battlefield,
         once_per_turn: false,
         condition: None,
+        choose: &baylee_cards_dsl::TriggerModes::ONE,
     }];
 
     let bear_face = |name: &'static str, cost_str: &'static str, p: i16, t: i16| FaceDef {

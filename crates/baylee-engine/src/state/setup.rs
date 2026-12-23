@@ -567,6 +567,7 @@ impl GameState {
         self.per_turn.targeted_this_turn.tracked |=
             super::reads::card_reads_first_targeted_each_turn(def);
         self.last_turn_attacked_players.tracked |= reads_last_turn_attacked;
+        self.per_turn.dilemmas_faced.0.tracked |= super::reads::card_reads_dilemmas(def);
         self.per_turn.deeds.tracked |= super::reads::card_reads_deeds(def);
         self.first_spells.tracked |= super::reads::card_reads_first_spell_of_game(def);
         let base = self.card_base(def, entry.card);
@@ -713,6 +714,7 @@ impl GameState {
         self.per_turn.targeted_this_turn.tracked |=
             super::reads::card_reads_first_targeted_each_turn(def);
         self.last_turn_attacked_players.tracked |= reads_last_turn_attacked;
+        self.per_turn.dilemmas_faced.0.tracked |= super::reads::card_reads_dilemmas(def);
         self.per_turn.deeds.tracked |= super::reads::card_reads_deeds(def);
         self.first_spells.tracked |= super::reads::card_reads_first_spell_of_game(def);
         Ok(PrintedCard {
