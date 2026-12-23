@@ -54,13 +54,18 @@ fn sliced_opening_matches_the_ordinary_host() -> Result<()> {
 #[test]
 fn bad_action_or_missing_answer_cannot_be_retried() -> Result<()> {
     let plan = admitted_fixture()?;
-    for answer in [None, Some(PlayerAction::PassPriority)] {
+    for answer in [
+        None,
+        Some(PlayerAction::PassPriority),
+        Some(PlayerAction::Concede),
+    ] {
         let mut duel = plan.duel(0, Opponent::Expert, 1, 64)?;
         until_network(&mut duel)?;
         let before = duel.session.decision_seq();
         assert!(duel.step(|_, _| Ok(answer)).is_err());
         assert!(duel.step(|_, _| panic!("retry")).is_err());
         assert_eq!(duel.session.decision_seq(), before);
+        assert!(duel.finish().is_err());
     }
     Ok(())
 }

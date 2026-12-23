@@ -8,6 +8,9 @@ use baylee_gamehost::Session;
 use baylee_train_ops::evaluation::fair_duel::Opponent;
 use baylee_view::PlayerView;
 
+mod evidence;
+pub use evidence::{HostFacts, HostRecord};
+
 #[cfg(test)]
 mod tests;
 
@@ -15,6 +18,9 @@ mod tests;
 /// The caller controls the separate time budget and policy runtime.
 pub struct Duel {
     session: Session,
+    registration: [u8; 32],
+    index: usize,
+    opening_hash: u64,
     network: PlayerId,
     opponent: Opponent,
     house_seed: u64,
@@ -45,6 +51,9 @@ impl Admitted {
         );
         let (table, _) = self.table(index).context("missing duel table")?;
         Ok(Duel {
+            registration: self.plan().registration,
+            index,
+            opening_hash: session.snapshot_hash(),
             session,
             network: PlayerId::new(network_seat),
             opponent,
@@ -96,8 +105,8 @@ impl Duel {
                     .context("missing network question")?;
                 let action = decide(&view, Some(&pending))?.context("missing network action")?;
                 ensure!(
-                    !action.is_automation_setting(),
-                    "unexpected automation setting"
+                    !action.is_automation_setting() && action != PlayerAction::Concede,
+                    "expected a game decision"
                 );
                 self.session
                     .act_slice(self.network, action, 0)
