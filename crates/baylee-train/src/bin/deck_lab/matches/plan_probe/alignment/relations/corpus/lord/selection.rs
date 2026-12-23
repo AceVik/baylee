@@ -3,7 +3,7 @@ use super::support;
 use crate::synergy::{Model, TrainingMain, training_mains};
 use crate::{Checker, Designer, Format, List, Pool, facts, save};
 use anyhow::{Result, ensure};
-use baylee_cards::deckgen::strategy::compute_deck_hash;
+use baylee_cards::deckgen::strategy::{compute_deck_hash, compute_multiset};
 use baylee_train_ops::files::{hex, sha256};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -24,14 +24,12 @@ fn registration(deck: &TrainingMain) -> List {
     }
 }
 
-fn screen(
-    out: &Path,
+fn with_pool<T>(
     format: Format,
-    source: &str,
-    lists: &[TrainingMain],
     checker: &Checker<'_>,
     now: &str,
-) -> Result<Value> {
+    check: impl FnOnce(&Designer<'_>) -> Result<T>,
+) -> Result<T> {
     // Legality and the designer's supported card set only. No ranking,
     // proposal, validation, deck repair or replacement after selection.
     let available = baylee_cards::all()
@@ -46,6 +44,16 @@ fn screen(
         pool: &pool,
         cards: pool.entries.iter().map(|e| (e.card, &e.profile)).collect(),
     };
+    check(&design)
+}
+
+fn screen(
+    out: &Path,
+    design: &Designer<'_>,
+    source: &str,
+    lists: &[TrainingMain],
+) -> Result<Value> {
+    let format = design.format;
     let mut eligible = BTreeMap::new();
     let mut families = BTreeSet::new();
     let mut contrasts = 0;
@@ -70,7 +78,7 @@ fn screen(
     let selected =
         if let Some(((main_hash, deck_hash), (family, list))) = eligible.first_key_value() {
             let name = format!("{}-base.txt", format.as_str());
-            save(out, &name, &design, list)?;
+            save(out, &name, design, list)?;
             Some(
                 json!({"main_hash":main_hash, "deck_hash":deck_hash, "family":family,
                     "file":name, "sha256":sha256(&out.join(&name))?}),
@@ -104,7 +112,7 @@ fn select_training_lord_decks() -> Result<()> {
         (Format::Highlander, "highlander"),
         (Format::Commander, "commander"),
     ] {
-        let result = screen(&out, format, source, &lists, &checker, &now)?;
+        let result = with_pool(format, &checker, &now, |d| screen(&out, d, source, &lists))?;
         println!("{result}");
         formats.push(result);
     }
@@ -118,4 +126,87 @@ fn select_training_lord_decks() -> Result<()> {
         serde_json::to_vec_pretty(&receipt)?,
     )?;
     Ok(())
+}
+
+fn pinned(path: &Path, key: &str) -> Result<Value> {
+    let bytes = fs::read(path)?;
+    ensure!(
+        hex(&Sha256::digest(&bytes)) == std::env::var(key)?,
+        "digest mismatch for {key}"
+    );
+    Ok(serde_json::from_slice(&bytes)?)
+}
+
+#[test]
+#[ignore = "requires a pinned training screen and unplayed proposal"]
+fn check_training_lord_proposal() -> Result<()> {
+    let catalog = PathBuf::from(std::env::var("BAYLEE_DECK_FACTS")?);
+    let root = PathBuf::from(std::env::var("BAYLEE_DECK_SCREEN_OUT")?);
+    let dir = PathBuf::from(std::env::var("BAYLEE_DECK_PROPOSAL")?);
+    let screen = pinned(&root.join("screen.json"), "BAYLEE_SCREEN_SHA256")?;
+    let report = pinned(&dir.join("result.json"), "BAYLEE_PROPOSAL_SHA256")?;
+    let facts = facts::load(&catalog).map_err(anyhow::Error::msg)?;
+    let (_, manifest) = training_mains()?;
+    let learning = &report["learning"];
+    ensure!(
+        screen["schema"] == "subtype_screen_v1"
+            && report["schema"] == "deck_lab_v1"
+            && screen["facts_sha256"] == sha256(&catalog)?
+            && screen["catalog"] == facts.version()
+            && report["facts_version"] == screen["catalog"]
+            && report["normalized_facts_sha256"]
+                == hex(&Sha256::digest(serde_json::to_vec(&facts)?))
+            && screen["training_manifest_sha256"] == hex(&Sha256::digest(&manifest))
+            && learning["manifest_sha256"] == screen["training_manifest_sha256"]
+            && learning["train_decks"] == screen["training_lists"]
+            && learning["validation"]["val_decks"] == 0,
+        "catalog or training input differs"
+    );
+    let format = [Format::Standard, Format::Highlander, Format::Commander]
+        .into_iter()
+        .find(|f| report["format"] == f.as_str())
+        .ok_or_else(|| anyhow::anyhow!("unknown format"))?;
+    let selected = &screen["formats"]
+        .as_array()
+        .ok_or_else(|| anyhow::anyhow!("missing format list"))?
+        .iter()
+        .find(|f| f["format"] == format.as_str())
+        .ok_or_else(|| anyhow::anyhow!("unscreened format"))?["selected"];
+    ensure!(
+        report["source"] == "base"
+            && report["decision"] == "untested"
+            && report["swaps"].as_array().is_some_and(|s| s.len() == 1)
+            && report["control"]["method"] == "same_cut_and_mana_value"
+            && report["plan_probe"]["affects_policy"] == false
+            && report["selected_hash"] == selected["deck_hash"]
+            && report["base"]["deck_hash"] == selected["deck_hash"]
+            && sha256(&dir.join("base.txt"))? == selected["sha256"]
+            && sha256(&dir.join("selected.txt"))? == selected["sha256"],
+        "expected unplayed edits to screened base"
+    );
+    with_pool(format, &Checker::new(&facts), &facts::now_utc(), |d| {
+        let mut distinct = BTreeSet::new();
+        for (file, role, description) in [
+            ("base.txt", "base", &report["base"]),
+            ("proposal.txt", "challenger", &report["proposal"]),
+            ("control.txt", "control", &report["control"]["list"]),
+        ] {
+            let list = d.checked(&crate::load(&dir.join(file), format)?)?;
+            let hash = list.hash();
+            ensure!(
+                description["deck_hash"] == hash
+                    && report["plan_probe"][role]["deck_hash"] == hash
+                    && distinct.insert(hash.clone()),
+                "wrong or duplicate {role} list"
+            );
+            let counts = compute_multiset(&list.main, &[]);
+            let flags = support(&counts);
+            println!(
+                "{} {role} {hash} total/source/matching/contrast {flags:?}",
+                format.as_str()
+            );
+            ensure!(role != "base" || flags[3], "screened contrast missing");
+        }
+        Ok(())
+    })
 }
