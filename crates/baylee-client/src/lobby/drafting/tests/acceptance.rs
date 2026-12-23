@@ -186,3 +186,32 @@ fn a_gateway_without_standings_still_offers_the_match() {
         assert_eq!(said(&mut app).contains("Rank"), !older, "older: {older}");
     }
 }
+
+/// Every release up to 0.4.4 answers 404 to the draft itself. The page says
+/// so, offers nothing and asks no more; opened again, it asks again.
+#[test]
+fn a_gateway_without_drafts_is_said_to_have_none() {
+    let mut app = desk();
+    let pod = Pod::default();
+    pod.none();
+    lobby_mut(&mut app).draft_fixture = Some(pod.clone());
+    lobby_mut(&mut app).draft.interval = f32::MAX;
+    for _ in 0..3 {
+        app.update();
+    }
+    assert!(said(&mut app).contains("This server has no drafts yet."));
+    assert_eq!(actions(&mut app), [Action::Close], "nothing to press but back");
+    assert!(lobby(&app).draft.error.is_empty());
+    lobby_mut(&mut app).draft.interval = 1000.;
+    app.update();
+    assert!(lobby(&app).draft.request.is_none(), "nobody asks on");
+
+    lobby_mut(&mut app).draft_fixture = Some(Pod::default());
+    press(&mut app, Press::Draft(Action::Close));
+    press(&mut app, Press::Draft(Action::Open));
+    for _ in 0..4 {
+        app.update();
+    }
+    assert!(!lobby(&app).draft.absent, "the server learned it meanwhile");
+    assert!(actions(&mut app).len() > 3);
+}

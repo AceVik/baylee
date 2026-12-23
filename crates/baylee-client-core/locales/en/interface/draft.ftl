@@ -91,6 +91,8 @@ DraftClearSearch = Clear search
 DraftNoneComplete = No complete set in this version yet.
 DraftSetsFailed = Could not load the sets.
 DraftNoPod = No open pod. Create one.
+# The gateway is older than the draft.
+DraftNone = This server has no drafts yet.
 DraftChooseSet = Choose a set.
 DraftCubeHelp = Paste a list or choose one of your decks.
 # Arguments: cards, need

@@ -43,6 +43,11 @@ pub(super) fn draw(c: &mut Commands, root: Entity, panel: Entity, page: Page) {
         kit.m.head,
         palette::INK,
     );
+    if desk.absent {
+        let empty = states::empty(c, kit, glyph::LAYERS, page.say(Phrase::DraftNone), None);
+        c.entity(panel).add_child(empty);
+        return;
+    }
     grow(c, head);
     button(
         c,

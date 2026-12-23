@@ -44,6 +44,8 @@ DraftClearSearch = Очистить поиск
 DraftNoneComplete = В этой версии ещё нет полных выпусков.
 DraftSetsFailed = Не удалось загрузить выпуски.
 DraftNoPod = Открытых столов нет. Создайте свой.
+# The gateway is older than the draft.
+DraftNone = На этом сервере пока нет драфтов.
 DraftChooseSet = Выберите выпуск.
 DraftCubeHelp = Вставьте список или выберите одну из своих колод.
 DraftCubeCount = Карт: { $cards } · нужно { $need }

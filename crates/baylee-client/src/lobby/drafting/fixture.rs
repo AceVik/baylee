@@ -32,6 +32,8 @@ struct Inner {
     asked: Vec<DraftRequest>,
     /// A gateway from before there were sets and standings to read.
     old: bool,
+    /// A released one, which knows no drafts at all.
+    none: bool,
     left: Option<u64>,
     /// The pack is with someone else.
     away: bool,
@@ -58,6 +60,10 @@ impl Pod {
 
     pub(crate) fn older(&self) {
         self.inner().old = true;
+    }
+
+    pub(crate) fn none(&self) {
+        self.inner().none = true;
     }
 
     pub(crate) fn seconds(&self, left: Option<u64>) {
@@ -120,6 +126,13 @@ impl Pod {
         if inner.lost > 0 {
             inner.lost -= 1;
             return Err(Fault::silent("the line is down".into()));
+        }
+        if inner.none {
+            return Err(if request.is_none() {
+                Fault::absent()
+            } else {
+                refused("Not Found")
+            });
         }
         if let Some(request) = request {
             inner.act(request)?;
@@ -318,6 +331,10 @@ pub(crate) fn stage(state: &mut LobbyState, scene: &str) -> bool {
     match scene {
         "door" => pod.invite("Dominaria"),
         "older" => pod.older(),
+        "none" => {
+            pod.none();
+            state.draft.interval = f32::MAX;
+        }
         "lose" => pod.lose(u32::MAX),
         "found" => pod.lose(0),
         "hurry" => pod.seconds(Some(9)),

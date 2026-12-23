@@ -258,7 +258,7 @@ fn disc_of(c: &mut Commands, parent: Entity, page: Page, hue: Hue, side: f32) {
             .id();
         Some(sign)
     } else {
-        crate::manapip::symbol(pips(hue))
+        baylee_client_core::manapip::symbol(pips(hue))
             .map(|pip| crate::manaui::spawn_pip(c, page.kit.fonts, pip, side))
     };
     if let Some(sign) = sign {

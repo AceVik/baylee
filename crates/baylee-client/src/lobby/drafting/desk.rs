@@ -168,6 +168,9 @@ pub(in crate::lobby) struct Desk {
     /// The error is a background reading's, so the next one that arrives
     /// takes it back; a refused action's stands until the next press.
     pub(super) unreached: bool,
+    /// This gateway has no drafts at all: nothing is offered and nothing is
+    /// asked again until the page is opened anew.
+    pub(super) absent: bool,
     /// Readings in a row that did not arrive.
     pub(super) failures: u8,
     /// The changed deck was sent as the time ran out: once, whatever came of
@@ -233,6 +236,7 @@ impl Desk {
     /// Whether the door's search box is on the page.
     pub(in crate::lobby) fn searches(&self, state: &LobbyState) -> bool {
         self.visible(state)
+            && !self.absent
             && self.data.current.is_none()
             && matches!(self.door.tab, Tab::Sets | Tab::Baylee)
             && !self.sheet_up()
@@ -293,6 +297,8 @@ impl Desk {
             open: true,
             epoch: state.gateway_epoch,
             session: state.lobby.session_serial(),
+            // A gateway without drafts is asked again: it may be newer now.
+            asked: self.asked && !self.absent,
             ..self.closed(state)
         }
     }

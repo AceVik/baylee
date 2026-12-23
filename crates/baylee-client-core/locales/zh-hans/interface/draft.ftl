@@ -34,6 +34,8 @@ DraftClearSearch = 清除搜索
 DraftNoneComplete = 此版本还没有完整的系列。
 DraftSetsFailed = 无法载入系列。
 DraftNoPod = 没有开放的牌桌。创建一个吧。
+# The gateway is older than the draft.
+DraftNone = 此服务器尚不支持轮抽。
 DraftChooseSet = 请选择一个系列。
 DraftCubeHelp = 粘贴一份列表，或选择你的一副套牌。
 DraftCubeCount = { $cards } 张牌 · 需要 { $need } 张

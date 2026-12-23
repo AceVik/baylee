@@ -34,7 +34,6 @@ pub(crate) use page::clock;
 pub(super) use page::{draw, entry, strip};
 pub(crate) use prints::{Beside, Pinned};
 
-use super::LobbyState;
 use bevy::prelude::*;
 
 pub(super) fn install(app: &mut App) {

@@ -34,6 +34,8 @@ DraftClearSearch = 検索を消す
 DraftNoneComplete = このバージョンには完成したセットがまだありません。
 DraftSetsFailed = セットを読み込めませんでした。
 DraftNoPod = 募集中の卓はありません。作成してください。
+# The gateway is older than the draft.
+DraftNone = このサーバーはまだドラフトに対応していません。
 DraftChooseSet = セットを選んでください。
 DraftCubeHelp = リストを貼り付けるか、自分のデッキを選んでください。
 DraftCubeCount = { $cards }枚・{ $need }枚必要

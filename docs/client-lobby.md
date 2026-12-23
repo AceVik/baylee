@@ -217,8 +217,10 @@ sold in, newest first. *Baylee packs* deals from every card there is, or from
 an unfinished set, which says how many cards are missing. *Cube* takes pasted
 deck rows or a saved deck. Search by name or code, or narrow the list to a
 decade. The chosen set says what a pack holds, how many each player opens,
-which cards were replaced and which are not built yet. An older gateway
-without the list offers its sets, Baylee packs and cubes as before.
+which cards were replaced and which are not built yet. A gateway built
+before the list offers its two sets, Baylee packs and cubes. One without
+drafts (every release up to 0.4.4) is said to have none, and is asked again
+when the page is opened again.
 
 Choose two, four, six or eight seats and create the pod. The waiting pod
 shows its chairs; the host starts it whenever they like, and the house fills

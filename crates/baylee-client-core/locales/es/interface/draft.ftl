@@ -66,6 +66,8 @@ DraftClearSearch = Borrar búsqueda
 DraftNoneComplete = Aún no hay ninguna colección completa en esta versión.
 DraftSetsFailed = No se pudieron cargar las colecciones.
 DraftNoPod = No hay mesas abiertas. Crea una.
+# The gateway is older than the draft.
+DraftNone = Este servidor aún no ofrece drafts.
 DraftChooseSet = Elige una colección.
 DraftCubeHelp = Pega una lista o elige uno de tus mazos.
 DraftCubeCount = { $cards } cartas · hacen falta { $need }

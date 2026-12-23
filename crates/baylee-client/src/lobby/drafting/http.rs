@@ -15,15 +15,33 @@ pub(super) struct Fault {
     pub text: String,
     /// Nothing came back at all: the line is down, and nobody refused.
     pub line: bool,
+    /// This gateway knows no drafts: every release up to 0.4.4 is one.
+    pub absent: bool,
 }
 
 impl Fault {
     pub(super) const fn said(text: String) -> Self {
-        Self { text, line: false }
+        Self {
+            text,
+            line: false,
+            absent: false,
+        }
     }
 
     pub(super) const fn silent(text: String) -> Self {
-        Self { text, line: true }
+        Self {
+            text,
+            line: true,
+            absent: false,
+        }
+    }
+
+    pub(super) const fn absent() -> Self {
+        Self {
+            text: String::new(),
+            line: false,
+            absent: true,
+        }
     }
 }
 
@@ -203,6 +221,7 @@ impl Destination {
             *cards = clean;
         }
         let url = format!("{}/lobby/draft", self.base);
+        let reading = request.is_none();
         let request = match request {
             None => ehttp::Request::get(url),
             Some(body) => json_post(&url, &serde_json::json!(body)),
@@ -213,6 +232,9 @@ impl Destination {
         };
         let signed = bearer(request.with_timeout(Some(PROBE_TIMEOUT)), Some(&self.token));
         crate::transport::fetch(signed, move |answer| {
+            if reading && answer.as_ref().is_ok_and(|said| said.status == 404) {
+                return self.finish(Err(Fault::absent()));
+            }
             let Some(response) = self.response(answer) else {
                 return;
             };

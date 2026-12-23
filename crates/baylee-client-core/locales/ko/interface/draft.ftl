@@ -34,6 +34,8 @@ DraftClearSearch = 검색 지우기
 DraftNoneComplete = 이 버전에는 아직 완성된 세트가 없습니다.
 DraftSetsFailed = 세트를 불러오지 못했습니다.
 DraftNoPod = 모집 중인 자리가 없습니다. 직접 만들어 보세요.
+# The gateway is older than the draft.
+DraftNone = 이 서버는 아직 드래프트를 지원하지 않습니다.
 DraftChooseSet = 세트를 선택하세요.
 DraftCubeHelp = 목록을 붙여넣거나 내 덱을 선택하세요.
 DraftCubeCount = 카드 { $cards }장 · { $need }장 필요

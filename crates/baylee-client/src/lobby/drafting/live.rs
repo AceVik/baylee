@@ -206,6 +206,9 @@ fn register_in_time(state: &mut LobbyState) {
 }
 
 fn pause(desk: &Desk) -> f32 {
+    if desk.absent {
+        return f32::INFINITY;
+    }
     match (desk.open, desk.data.current.is_some()) {
         (true, true) => RUNNING,
         (true, false) => WAITING,
@@ -250,6 +253,10 @@ fn arrived(
 ) {
     let raw = state.bypass_change_detection();
     let left = data.current.as_mut().and_then(|t| t.seconds_left.take());
+    if raw.draft.absent {
+        state.draft.absent = false;
+    }
+    let raw = state.bypass_change_detection();
     let heard = *what != What::Read || raw.draft.unreached || raw.draft.failures > 0;
     let game = |data: &DraftLobby| data.current.as_ref().and_then(|t| t.game_id.clone());
     let room = |data: &DraftLobby| data.current.as_ref().map(|t| t.room.id.clone());
@@ -285,6 +292,11 @@ fn arrived(
 }
 
 fn failed(state: &mut ResMut<LobbyState>, fault: Fault, what: &What) {
+    if fault.absent {
+        state.draft.absent = true;
+        state.draft.data = DraftLobby::default();
+        return;
+    }
     let raw = state.bypass_change_detection();
     if !raw.draft.open {
         return;
@@ -346,7 +358,7 @@ fn heard(side: &mut Side, delta: f32) -> Option<Option<(u16, Vec<u8>)>> {
 /// The sets to choose from, and the results once the matches run.
 fn lists(state: &mut ResMut<LobbyState>, delta: f32) {
     let raw = state.bypass_change_detection();
-    if !raw.draft.open {
+    if !raw.draft.open || raw.draft.absent {
         return;
     }
     if let Some(answer) = heard(&mut raw.draft.shelf_side, delta) {

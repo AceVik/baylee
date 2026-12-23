@@ -66,6 +66,8 @@ DraftClearSearch = Effacer la recherche
 DraftNoneComplete = Aucune extension complète dans cette version.
 DraftSetsFailed = Impossible de charger les extensions.
 DraftNoPod = Aucune table ouverte. Créez-en une.
+# The gateway is older than the draft.
+DraftNone = Ce serveur ne propose pas encore de drafts.
 DraftChooseSet = Choisissez une extension.
 DraftCubeHelp = Collez une liste ou choisissez un de vos decks.
 DraftCubeCount = { $cards } cartes · il en faut { $need }

@@ -100,7 +100,6 @@ pub(super) fn draw(
     table: &DraftTable,
     view: &DraftView,
 ) {
-    let kit = page.kit;
     let desk = &page.state.draft;
     let size = desk.size.max(view.pack.len());
     head(c, panel, page, |c, line| {
