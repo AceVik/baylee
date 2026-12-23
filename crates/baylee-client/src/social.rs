@@ -11,7 +11,7 @@
 //!   chat folder for the lobby's signed-in session. Personal chat uses its
 //!   Central account, or a chat-enabled gateway for legacy sessions. The host
 //!   persists across the lobby and the table.
-//! - [`ChatUi`]: what the window shows (open, which tab, typing, the peek,
+//! - [`ChatUi`]: what the window shows (open, which tab, typing,
 //!   the drawer, the sheets), per device.
 //! - `window`: the one chat window, at the table in the log's place and in
 //!   the lobby docked bottom-right; `drawer` the friends list; `toasts`;
@@ -25,11 +25,12 @@ use std::collections::VecDeque;
 
 use baylee_client_core::social::{
     self, ChatCue, ChatTab, ChatToast, ConvId, Effect, Entropy, Intent, Me, Social, SocialLink,
-    TableContext, ToastAbout,
+    TableContext,
 };
 use bevy::prelude::*;
 
 use crate::lobby::LobbyState;
+use baylee_client_core::notices::About;
 
 pub(crate) mod card;
 #[cfg(not(target_arch = "wasm32"))]
@@ -46,7 +47,6 @@ pub(crate) mod menu;
 pub(crate) mod rows;
 mod share;
 pub(crate) mod sheet;
-pub(crate) mod toasts;
 mod transport;
 pub(crate) mod vault_access;
 #[cfg(not(target_arch = "wasm32"))]
@@ -155,11 +155,8 @@ pub struct SocialHost {
     /// outer `Option`: told at all; the inner: at a table or not).
     #[allow(clippy::option_option)] // "never told" and "told: no table" are two states
     table: Option<Option<TableContext>>,
-    /// Toasts to show, newest last.
+    /// Notices to file, newest last (`crate::notices`).
     pub(crate) toasts: VecDeque<ChatToast>,
-    /// What standing toasts asked about and is answered or gone since
-    /// (`Effect::Withdraw`), for `toasts::take` to take away.
-    pub(crate) withdrawn: Vec<ToastAbout>,
     /// Cues to play.
     pub(crate) sounds: Vec<ChatCue>,
     /// What the machine asked of the shell.
@@ -172,6 +169,10 @@ pub struct SocialHost {
     keep_days: u32,
     /// Password vault lifecycle; no OS store is opened on startup.
     vault: vault_access::Access,
+    /// A table the harness says the player sits at (`/seed`'s `table`): a
+    /// local game has none of its own.
+    #[cfg(feature = "dev-control")]
+    pub(crate) staged_table: Option<TableContext>,
 }
 
 impl SocialHost {
@@ -350,6 +351,9 @@ pub struct ChatUi {
     /// The frame the composer let go of the keys: they are swallowed so the
     /// `Esc` or `Enter` that closed it does not reach the table.
     pub swallow: bool,
+    /// The keyboard cursor walks the window's own buttons and the older
+    /// tables (`window::stops`): asked for from the composer, never by itself.
+    pub walking: bool,
     /// The lobby panel is minimised to its tab row.
     pub minimised: bool,
     /// One-line messages with colour bars instead of portraits.
@@ -360,6 +364,19 @@ pub struct ChatUi {
     pub search_all: bool,
     /// Explicit, account-bound preview before sending a deck or replay.
     share: Option<share::Selection>,
+    /// The chat stands at the foot of the table (`window::dock`), which is
+    /// not the open window: a table opens the one and never the other.
+    pub docked: bool,
+    /// It may stand there: a table with a chat, and room beside the hand.
+    pub may_dock: bool,
+    /// Asked to fold it away or to take it out again.
+    pub fold: Option<bool>,
+    /// What of the tables sat at before stands in the place of the tab.
+    pub(crate) older: Option<window::Older>,
+    /// The delete button pressed once there (the inner: of one table, or of
+    /// all): its next press deletes.
+    #[allow(clippy::option_option)] // "none armed" and "armed for all" are two states
+    pub(crate) older_armed: Option<Option<String>>,
     /// The group the Group tab shows, by id.
     pub shown_group: Option<String>,
     /// The friends drawer stands.
@@ -372,8 +389,6 @@ pub struct ChatUi {
     pub group_menu: bool,
     /// The target chip's menu is open.
     pub chip_menu: bool,
-    /// Peek lines at the table: the line's text and when it arrived.
-    pub peek: Vec<(String, f32)>,
     /// A line's row menu, by its key.
     pub row_menu: Option<social::LineKey>,
     /// The drawer's open `⋯` menu: a friend's tag, or `grp:<id>`.
@@ -413,18 +428,23 @@ impl Default for ChatUi {
             last_chat_tab: None,
             typing: false,
             swallow: false,
+            walking: false,
             minimised: false,
             compact: false,
             history_find: None,
             search_all: false,
             share: None,
+            docked: false,
+            may_dock: false,
+            fold: None,
+            older: None,
+            older_armed: None,
             shown_group: None,
             drawer: false,
             sheet: None,
             filters: None,
             group_menu: false,
             chip_menu: false,
-            peek: Vec::new(),
             row_menu: None,
             drawer_menu: None,
             forget_armed: false,
@@ -442,11 +462,26 @@ impl Default for ChatUi {
 }
 
 impl ChatUi {
-    /// Whether the chat holds every key this frame (the composer or one of
-    /// the chat's boxes has the caret, or let go of it this frame).
+    /// Whether the chat holds every key this frame: the composer or one of
+    /// the chat's boxes has the caret, or let go of it this frame, or the
+    /// keyboard cursor walks its buttons.
     #[must_use]
     pub fn holds_keyboard(&self) -> bool {
+        self.has_the_caret() || self.walking
+    }
+
+    /// Whether one of its boxes has them: `Enter` is that box's then, never
+    /// a button's.
+    #[must_use]
+    pub fn has_the_caret(&self) -> bool {
         self.typing || self.swallow || self.vault_open
+    }
+
+    /// Whether a list is in front of the player: the window, or the chat at
+    /// the foot of the table.
+    #[must_use]
+    pub fn shown(&self) -> bool {
+        self.open && !self.minimised || self.docked
     }
 
     /// The head's minimise button: it folds the open window to its head and,
@@ -456,6 +491,12 @@ impl ChatUi {
     pub fn toggle_minimised(&mut self) {
         self.minimised = !self.minimised;
         self.typing = false;
+    }
+
+    /// Back from the older tables to the tab.
+    pub(crate) fn close_older(&mut self) {
+        self.older = None;
+        self.older_armed = None;
     }
 
     /// A tab pressed on the folded head opens the window on that tab.
@@ -572,7 +613,7 @@ pub(crate) fn header_ask(host: &mut SocialHost, ui: &mut ChatUi, ask: crate::lob
         ShellAsk::ChatPrivacy => ui.sheet = Some(sheet::Sheet::Privacy),
         #[cfg(not(target_arch = "wasm32"))]
         ShellAsk::PlayerProfile => {}
-        ShellAsk::Shortcuts | ShellAsk::Report | ShellAsk::DismissToast(_) | ShellAsk::Quit => {}
+        ShellAsk::Shortcuts | ShellAsk::Report | ShellAsk::Quit => {}
     }
 }
 
@@ -587,7 +628,7 @@ fn lobby_side(
     mut counts: Query<(&HeaderCount, &mut Text, Option<&ChildOf>)>,
     mut badges: Query<&mut Visibility, With<crate::shellkit::role::Role>>,
     mut commands: Commands,
-    mut shown: Local<usize>,
+    (mut shown, mut listed): (Local<usize>, Local<Option<u64>>),
     mut fired: MessageReader<crate::shellkit::keys::ShellFired>,
     mut typed: MessageReader<bevy::input::keyboard::KeyboardInput>,
     stack: Option<Res<crate::shellkit::keys::ShellStack>>,
@@ -661,57 +702,26 @@ fn lobby_side(
             lobby.social_unread = 0;
             lobby.social_notices.clear();
         }
+        *listed = None;
         return;
     };
     let lang = lobby.lobby.lang();
     let (unread, _) = machine.unread_where(&social::TabFilter::standard(ChatTab::All));
-    let view = machine.friends();
-    let req_count = view.incoming.len() + view.invites.len() + view.group_invites.len();
-    let total_social_unread = (unread as usize) + req_count;
-    let mut notices = Vec::new();
-    if unread > 0 {
-        notices.push(crate::lobby::Notice::new(
-            crate::hud::glyph::CHAT,
-            baylee_client_core::i18n::ChatPhrase::NoticeUnread.fill_count(
-                lang,
-                unread as usize,
-                &[],
-            ),
-        ));
+    // The list is put into words only when the chat changed.
+    let me = machine.me();
+    let table = machine.table().map(|t| (&t.game, t.watching));
+    let revision = window::key_of(&(&me.gateway, &me.tag, table, machine.revision(), lang as u8));
+    if *listed != Some(revision) {
+        *listed = Some(revision);
+        let notices = waiting(machine, lang);
+        if lobby.social_notices != notices {
+            lobby.social_notices = notices;
+        }
     }
-    for person in view.incoming {
-        notices.push(crate::lobby::Notice::new(
-            crate::hud::glyph::FRIENDS,
-            baylee_client_core::i18n::ChatPhrase::NoticeFriendRequest.fill(lang, &[&person.handle]),
-        ));
-    }
-    for held in view.invites {
-        let invite = &held.invite;
-        let (mark, phrase) = match invite.kind {
-            baylee_protocol::social::InviteKind::Join => (
-                crate::hud::glyph::PLAY,
-                baylee_client_core::i18n::ChatPhrase::ToastJoinInvite,
-            ),
-            baylee_protocol::social::InviteKind::Watch => (
-                crate::hud::glyph::EYE,
-                baylee_client_core::i18n::ChatPhrase::ToastWatchInvite,
-            ),
-        };
-        notices.push(crate::lobby::Notice::new(
-            mark,
-            phrase.fill(lang, &[&invite.from.handle, &invite.table.name]),
-        ));
-    }
-    for invite in view.group_invites {
-        notices.push(crate::lobby::Notice::new(
-            crate::hud::glyph::FRIENDS,
-            baylee_client_core::i18n::ChatPhrase::GroupInviteFrom
-                .fill(lang, &[&invite.name, &invite.inviter.handle]),
-        ));
-    }
-    if lobby.social_unread != total_social_unread || lobby.social_notices != notices {
+    let asks = |n: &&crate::lobby::Notice| !matches!(n.about, About::Chat(_));
+    let total_social_unread = unread as usize + lobby.social_notices.iter().filter(asks).count();
+    if lobby.social_unread != total_social_unread {
         lobby.social_unread = total_social_unread;
-        lobby.social_notices = notices;
     }
     let chat = crate::shellkit::header::format_badge_count(unread as usize);
     let online = machine.contacts().online_count();
@@ -755,6 +765,55 @@ fn lobby_side(
             *shown = unread as usize;
         }
     }
+}
+
+/// What waits for the player, for the bell's list: the conversations with
+/// something unread, the requests, the invitations.
+pub(crate) fn waiting(
+    machine: &Social,
+    lang: baylee_client_core::i18n::Lang,
+) -> Vec<crate::lobby::Notice> {
+    use crate::hud::glyph;
+    use crate::lobby::Notice;
+    use baylee_client_core::i18n::ChatPhrase;
+    let view = machine.friends();
+    let mut notices: Vec<Notice> = machine
+        .waiting()
+        .map(|c| Notice {
+            glyph: glyph::CHAT,
+            text: crate::notices::conversation(Some(machine), &c.id, lang),
+            detail: Some(ChatPhrase::NoticeUnread.fill_count(lang, c.unread as usize, &[])),
+            about: About::Chat(c.id.clone()),
+        })
+        .collect();
+    notices.extend(view.incoming.iter().map(|person| Notice {
+        glyph: glyph::USER_PLUS,
+        text: ChatPhrase::NoticeFriendRequest.fill(lang, &[&person.handle]),
+        detail: None,
+        about: About::FriendRequest(person.tag.clone()),
+    }));
+    notices.extend(view.invites.iter().map(|held| {
+        let invite = &held.invite;
+        let (glyph, phrase) = match invite.kind {
+            baylee_protocol::social::InviteKind::Join => (glyph::PLAY, ChatPhrase::ToastJoinInvite),
+            baylee_protocol::social::InviteKind::Watch => {
+                (glyph::EYE, ChatPhrase::ToastWatchInvite)
+            }
+        };
+        Notice {
+            glyph,
+            text: phrase.fill(lang, &[&invite.from.handle, &invite.table.name]),
+            detail: None,
+            about: About::TableInvite(invite.id.clone()),
+        }
+    }));
+    notices.extend(view.group_invites.iter().map(|invite| Notice {
+        glyph: glyph::FRIENDS,
+        text: ChatPhrase::GroupInviteFrom.fill(lang, &[&invite.name, &invite.inviter.handle]),
+        detail: None,
+        about: About::GroupInvite(invite.group.clone()),
+    }));
+    notices
 }
 
 /// The order things arrived in, for the All tab's merge (§5): never sorted
@@ -851,7 +910,7 @@ pub(crate) fn install(app: &mut App) {
     menu::install(app);
     drawer::install(app);
     card::install(app);
-    toasts::install(app);
+    crate::notices::install(app);
     sheet::install(app);
     #[cfg(not(target_arch = "wasm32"))]
     vault_ui::install(app);
@@ -891,7 +950,6 @@ fn follow_the_zoom(
             With<window::LobbyChat>,
             With<drawer::Drawer>,
             With<drawer::FriendsDoor>,
-            With<toasts::ToastColumn>,
             With<sheet::SheetRoot>,
             With<menu::RowMenu>,
             With<window::FilterDialog>,
@@ -943,6 +1001,8 @@ fn table_context(
     }
     let at_table = phase.is_some_and(|p| *p.get() != crate::DuelPhase::Closed);
     let next = context_of(&lobby, duel.as_deref().filter(|_| at_table), at_table);
+    #[cfg(feature = "dev-control")]
+    let next = next.or_else(|| host.staged_table.clone().filter(|_| at_table));
     if host.table.as_ref() == Some(&next) {
         return;
     }
@@ -956,6 +1016,9 @@ fn table_context(
     if let Some(machine) = host.machine.as_mut() {
         let effects = machine.on_table(next);
         host.carry_out(effects);
+    }
+    if new_conv != old_conv {
+        ui.close_older();
     }
     if new_conv.is_some() && new_conv != old_conv {
         ui.open = false;
@@ -1030,6 +1093,9 @@ fn context_of(
         me_seat,
         my_team,
         watching,
+        format: summary
+            .and_then(baylee_client_core::lobby::play::table_format)
+            .map(str::to_owned),
     })
 }
 
@@ -1078,6 +1144,7 @@ pub(crate) fn state_json(host: &SocialHost, ui: &ChatUi) -> serde_json::Value {
         "device": machine.device_id(),
         "key_home": format!("{:?}", machine.encryption_note().home),
         "open": ui.open,
+        "docked": ui.docked,
         "tab": ui.tab.name(),
         "tabs": tabs,
         "typing": ui.typing,
@@ -1092,7 +1159,6 @@ pub(crate) fn state_json(host: &SocialHost, ui: &ChatUi) -> serde_json::Value {
             "cards": composer.candidates().cards.len(),
             "players": composer.candidates().players.len(),
         },
-        "peek": ui.peek.iter().map(|(t, _)| t.clone()).collect::<Vec<_>>(),
         "friends": friends.online.iter().chain(friends.offline.iter()).map(|f| serde_json::json!({
             "handle": f.person.handle,
             "status": format!("{:?}", f.presence.status),

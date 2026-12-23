@@ -160,11 +160,6 @@ pub(super) fn draw(
         draw_proposal(commands, root, state, fonts, metrics, url);
         return;
     }
-    #[cfg(not(target_arch = "wasm32"))]
-    if let Destructive::FriendInvite(asked) = action {
-        draw_invite(commands, root, state, fonts, metrics, asked);
-        return;
-    }
     let mut chosen = String::new();
     let deck_title = {
         let trimmed = state.lobby.builder().name().trim();
@@ -233,7 +228,10 @@ pub(super) fn draw(
         ),
         Destructive::AddGateway(_) => unreachable!("drawn by `draw_proposal`"),
         #[cfg(not(target_arch = "wasm32"))]
-        Destructive::FriendInvite(_) => unreachable!("drawn by `draw_invite`"),
+        Destructive::FriendInvite(asked) => {
+            draw_invite(commands, root, state, fonts, metrics, asked);
+            return;
+        }
     };
     // Neither deletes anything, though a name is taken for good.
     let (kind, tone) = match action {
@@ -545,7 +543,8 @@ pub(super) fn draw_pairing(
 
 /// The pairing's comparison code, large and centred: the one thing the
 /// player compares with the page.
-#[cfg(not(target_arch = "wasm32"))]
+// PLATFORM(browser): a page signs in by itself and is never paired.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 fn code_line(commands: &mut Commands, fonts: &UiFonts, metrics: Metrics, code: &str) -> Entity {
     commands
         .spawn((

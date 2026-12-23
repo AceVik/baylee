@@ -53,6 +53,7 @@ impl Duel {
             cast_menu: None,
             cast_answer: None,
             cast_price: None,
+            life_answers: None,
             mode_ticks: baylee_client_core::modepick::Ticks::default(),
             ability_pick: 0,
             ability_page: 0,
@@ -169,6 +170,7 @@ impl Duel {
             // chat window is the session's, which a jump does not change.
             chat_door: None,
             chat_panel: old.chat_panel,
+            chat_dock: old.chat_dock,
             ai_log_open: old.ai_log_open,
             ai_log_heard: old.ai_log_heard,
             report_asked: old.report_asked,

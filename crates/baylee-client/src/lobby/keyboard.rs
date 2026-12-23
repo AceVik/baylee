@@ -539,6 +539,13 @@ fn shell_layer_keys(codes: &ButtonInput<KeyCode>, state: &mut ResMut<LobbyState>
         }
         return true;
     }
+    if state.room_deck_seat.is_some() && !state.room_away {
+        if escape {
+            super::room::aidecks::close(state);
+            return true;
+        }
+        return state.lobby.focus() != Field::DeckSearch;
+    }
     if state.chair_sheet.is_some() {
         if escape {
             state.close_chair();
@@ -583,7 +590,6 @@ fn shell_layer_keys(codes: &ButtonInput<KeyCode>, state: &mut ResMut<LobbyState>
             || state.room_detail.is_some()
             || state.room_target.is_some()
             || state.room_setup_seat.is_some()
-            || state.room_deck_seat.is_some()
         {
             super::room::panes::close(state);
             return true;

@@ -94,6 +94,26 @@ impl Controls {
         panel
     }
 
+    /// Gives a sentence in the tray the length it is written in. Left to
+    /// its text it was laid out as wide as its longest word and ran down
+    /// over the hand. Where the tray is full it gives way and wraps, and its
+    /// lines may use the tray's own padding: it is not a thing to press.
+    pub(super) fn hold_sentence(self, commands: &mut Commands, line: Entity, text: &str) {
+        if !self.gestures {
+            return;
+        }
+        let width = crate::hud::text_width(text, self.size(SENTENCE_PT), false);
+        commands
+            .entity(line)
+            .entry::<Node>()
+            .and_modify(move |mut n| {
+                n.width = px(width);
+                n.min_width = px(0);
+                n.max_height = px(self.hit + 8.);
+                n.overflow = Overflow::clip();
+            });
+    }
+
     pub(super) fn answer(
         self,
         commands: &mut Commands,
@@ -131,6 +151,13 @@ impl Controls {
             });
         button
     }
+}
+
+/// The widest a finger's tray may stand between the hand's tools and the
+/// table's doors, about the middle of a `window_w`-wide window.
+#[allow(clippy::cast_precision_loss)] // logical window width
+pub(super) fn tray_room(window_w: i32) -> f32 {
+    window_w as f32 - 2. * (EDGE + TOOLS_NARROW).max(RIGHT_RESERVED + 2. * tray::CHAT_DOOR)
 }
 
 #[test]

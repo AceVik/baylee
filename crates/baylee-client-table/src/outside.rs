@@ -16,6 +16,10 @@ use bevy::prelude::*;
 pub struct OuterKeys {
     /// One of the chat's boxes has the caret, or let go of it this frame.
     pub chat: bool,
+    /// The keyboard cursor stands on the chat's own buttons or its list of
+    /// older tables: the chat's as much as its boxes are, but `Enter` and
+    /// `Space` press what the cursor stands on.
+    pub chat_buttons: bool,
     /// The report form is up.
     pub report: bool,
     /// The Ranked profile page holds the keys.
@@ -33,14 +37,14 @@ impl OuterKeys {
     /// form, the chat or the settings over the table has them.
     #[must_use]
     pub fn hold_the_table(self) -> bool {
-        self.profile || self.report || self.chat || self.settings_over_table
+        self.profile || self.report || self.chat || self.chat_buttons || self.settings_over_table
     }
 
     /// Whether a foreground page of the shell holds the keyboard: the chat,
     /// or any account page.
     #[must_use]
     pub fn hold_the_shell(self) -> bool {
-        self.chat || self.profile || self.account
+        self.chat || self.chat_buttons || self.profile || self.account
     }
 }
 
@@ -101,6 +105,11 @@ mod tests {
         assert!(!none.hold_the_table() && !none.hold_the_shell());
         let chat = OuterKeys { chat: true, ..none };
         assert!(chat.hold_the_table() && chat.hold_the_shell());
+        let buttons = OuterKeys {
+            chat_buttons: true,
+            ..none
+        };
+        assert!(buttons.hold_the_table() && buttons.hold_the_shell());
         let account = OuterKeys {
             account: true,
             ..none

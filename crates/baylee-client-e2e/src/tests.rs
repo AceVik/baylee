@@ -65,6 +65,26 @@ fn shift(screen: &Screen, state: &mut Value, node: usize, dx: f64, dy: f64) {
 }
 
 #[test]
+fn a_notices_cross_is_found_among_the_chats_controls_alone() {
+    let named = |chat: &str| {
+        edited(FRONT_LAPTOP, |_, state| {
+            state["lobby_controls"] = json!([
+                {"press": "Close(9)", "at_x": 9, "at_y": 9, "w": 2, "h": 2}
+            ]);
+            state["chat"] = json!({"controls": [
+                {"press": chat, "x": 1, "y": 1, "w": 2, "h": 2}
+            ]});
+        })
+    };
+    let one = named("Close(7)");
+    assert_eq!(
+        one.notice_cross().map(|c| c.press.as_str()),
+        Some("Close(7)")
+    );
+    assert!(named("CloseUndo").notice_cross().is_none());
+}
+
+#[test]
 fn the_tree_is_read_with_its_parents_its_roots_and_inherited_visibility() {
     for recorded in [FRONT_PHONE, FRONT_LAPTOP, DUEL, CREATE] {
         let screen = screen(recorded);

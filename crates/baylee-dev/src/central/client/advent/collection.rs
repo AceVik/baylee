@@ -116,11 +116,11 @@ impl Visit<'_> {
         self.lobby_press("Play(Players(2))")?;
         self.press("create-table", "open", 0)?;
         self.lobby_press("Room(RoomDeckPicker(0))")?;
-        self.named_row("room", "seats", "Private forest 61")?;
+        self.named_row("picker", "tiles", "Private forest 61")?;
         self.lobby_press("Shared(OpenMenu(SeatAi(1)))")?;
         self.lobby_press("Room(SeatAiOpen(")?;
         self.lobby_press("Room(RoomDeckPicker(1))")?;
-        self.named_row("room", "seats", "01 Advent QA B")?;
+        self.named_row("picker", "tiles", "01 Advent QA B")?;
         self.press("room", "start", 0)?;
         let view = self.wait(
             "the authorized Gold II playmat on the owner's live 1v1 surface",

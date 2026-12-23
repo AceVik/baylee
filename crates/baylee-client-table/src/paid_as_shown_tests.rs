@@ -147,6 +147,36 @@ fn the_window_pays_the_mana_ais_plan_the_click_lit() {
     assert_eq!(tapped(&duel), sources(&lit), "the lit Forest paid");
 }
 
+/// The Mana-AI asks no mana for a Phyrexian symbol, so its own pick for
+/// Dismember (`{1}{B/P}{B/P}`) was one land, with 4 life for the rest, beside
+/// lands that pay all of it. Whatever the model prefers, the click lights the
+/// mana for every symbol the lands have it for.
+#[test]
+fn the_mana_ai_leaves_no_symbol_to_life_that_a_land_pays() {
+    let _serial = crate::mana_ai_tests::engine_serial();
+    let _restore = Restore;
+    for model in [None, Some(contrary(16))] {
+        mana_ai::install(model.map_or_else(ManaEngine::embedded, |model| {
+            ManaEngine::with(Model::unverified(&model))
+        }));
+        for (lands, taps) in [
+            (&["Swamp", "Swamp", "Mountain"][..], 3),
+            (&["Swamp", "Mountain"][..], 2),
+            (&["Mountain", "Mountain"][..], 1),
+        ] {
+            let engine = table_holding(lands, &["Grizzly Bears"], &["Dismember"]);
+            let mut duel = Duel {
+                mana_format: Some(baylee_core::preset::FormatId::Commander as u8),
+                ..Duel::default()
+            };
+            sync(&mut duel, &engine);
+            let dismember = in_hand(&duel, "Dismember");
+            input::activate_card(&mut duel, dismember);
+            assert_eq!(armed_plan(&duel).taps(), taps, "{lands:?}");
+        }
+    }
+}
+
 /// An X announced after the click: the click lit one Mountain for Blaze at
 /// X 0; the window then owes `{2}{R}`. Its plan, the lit Mountain and two
 /// more, is lit and waits for the player's Pay, and that Pay taps exactly

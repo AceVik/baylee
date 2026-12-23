@@ -311,11 +311,7 @@ fn a_filter_without_notices_hides_server_lines_and_dividers_but_not_messages() {
         !quiet.admits(&at, &server()),
         "a server notice needs notices"
     );
-    assert!(
-        !quiet.admits(&at, &line(LineKind::Divider)),
-        "and so does the New table divider"
-    );
-    for l in [message(), notice(), server(), line(LineKind::Divider)] {
+    for l in [message(), notice(), server()] {
         assert!(loud.admits(&at, &l), "{:?}", l.kind);
     }
 }
@@ -324,7 +320,7 @@ fn a_filter_without_notices_hides_server_lines_and_dividers_but_not_messages() {
 fn a_line_of_a_conversation_the_filter_refuses_is_never_admitted_even_with_notices_on() {
     let private = TabFilter::standard(ChatTab::Private);
     assert!(private.notices);
-    for l in [message(), notice(), server(), line(LineKind::Divider)] {
+    for l in [message(), notice(), server()] {
         assert!(!private.admits(&table(), &l), "{:?}", l.kind);
         assert!(!private.admits(&group(GROUP), &l), "{:?}", l.kind);
     }
@@ -483,7 +479,7 @@ fn evening() -> (Gateway, Client, Client) {
         "tbl:g1".into(),
         vec![ALICE.into(), BOB.into(), CAROL.into()],
     );
-    let bob = Client::new(&mut gw, BOB, "Bob#0012", 2);
+    let mut bob = Client::new(&mut gw, BOB, "Bob#0012", 2);
     let _carol = Client::new(&mut gw, CAROL, "Carol#0c11", 3);
     let mut alice = Client::new(&mut gw, ALICE, "Alice#af03", 1);
     let seat = |seat, handle: &str| RosterSeat {
@@ -492,18 +488,22 @@ fn evening() -> (Gateway, Client, Client) {
         team: None,
         guest: false,
     };
-    alice.social.on_table(Some(TableContext {
-        game: "g1".into(),
-        playing: false,
-        roster: vec![
-            seat(0, "Alice#af03"),
-            seat(1, "Bob#0012"),
-            seat(2, "Carol#0c11"),
-        ],
-        me_seat: Some(0),
-        my_team: None,
-        watching: false,
-    }));
+    // The Table tab is the table one sits at, so the reader sits there too.
+    for (client, me_seat) in [(&mut alice, 0), (&mut bob, 1)] {
+        client.social.on_table(Some(TableContext {
+            game: "g1".into(),
+            playing: false,
+            roster: vec![
+                seat(0, "Alice#af03"),
+                seat(1, "Bob#0012"),
+                seat(2, "Carol#0c11"),
+            ],
+            me_seat: Some(me_seat),
+            my_team: None,
+            watching: false,
+            format: None,
+        }));
+    }
     (gw, alice, bob)
 }
 
@@ -762,6 +762,7 @@ fn a_first_whisper_can_still_be_addressed_with_the_command() {
 #[test]
 fn the_last_whisper_partner_is_the_last_one_who_whispered_me_and_a_tag_resolves_to_a_person() {
     let (mut gw, mut alice, mut bob) = evening();
+    bob.social.on_table(None);
     assert_eq!(bob.social.last_whisper_partner(), None);
     assert!(bob.social.table().is_none(), "Bob sits at no table");
     alice.say(&mut gw, "/w Bob first");

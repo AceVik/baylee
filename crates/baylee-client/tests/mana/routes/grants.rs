@@ -31,10 +31,6 @@ impl Table {
             }
         }
     }
-
-    fn life(&self) -> i32 {
-        self.view().seat(ME).expect("seat 0").life
-    }
 }
 
 /// Two Great Divide Guides give every land and Ally the same tap twice. A

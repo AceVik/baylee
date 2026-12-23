@@ -53,6 +53,7 @@ impl Ownership {
             return None;
         }
         chair.socket_owner = Some(self.generation);
+        chair.socket_lost = None;
         Some(link.clone())
     }
 
@@ -117,6 +118,7 @@ impl Ownership {
             return;
         }
         chair.socket_owner = None;
+        chair.socket_lost = Some(crate::auth::now_secs());
         if game.ranked.is_some_and(|b| !b.seats_live()) {
             return;
         }

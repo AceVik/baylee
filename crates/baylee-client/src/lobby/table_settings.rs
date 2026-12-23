@@ -75,6 +75,12 @@ pub(crate) fn open_asked(duel: Option<ResMut<crate::Duel>>, mut state: ResMut<Lo
     stand_over_table(&mut state);
 }
 
+/// Opens the settings on one section, from a control elsewhere.
+pub(crate) fn open_at(state: &mut LobbyState, section: Section) {
+    state.settings = SettingsPane::Open;
+    crate::settingsui::show(state, section);
+}
+
 /// Opens the settings over a table, on a section offered there: the one
 /// last shown, or the first the table keeps.
 pub(crate) fn stand_over_table(state: &mut LobbyState) {

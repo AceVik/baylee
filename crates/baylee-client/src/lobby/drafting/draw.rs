@@ -11,17 +11,6 @@ use baylee_client_core::{deckbuilder::PoolCard, i18n::Phrase};
 use baylee_core::ids::CardIndex;
 use bevy::prelude::*;
 
-pub(in crate::lobby) fn entry(c: &mut Commands, parent: Entity, kit: Kit) {
-    button(
-        c,
-        parent,
-        kit,
-        Phrase::DraftTitle.text(kit.lang()),
-        Weight::Secondary,
-        Action::Open,
-    );
-}
-
 fn button(
     c: &mut Commands,
     parent: Entity,
@@ -180,7 +169,6 @@ fn setup(c: &mut Commands, parent: Entity, kit: Kit, state: &LobbyState) {
                 toggle(desk.selected.is_none()),
                 Action::Select(usize::MAX),
             );
-            page(c, options, kit, desk, DraftSource::baylee_sets());
         }
         Source::Cube => {
             button(

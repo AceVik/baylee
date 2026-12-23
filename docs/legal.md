@@ -938,10 +938,11 @@ not a broader legal approval.
     **Booster draft (20 December 2026).** The offline draft catalog uses
     the [MTGJSON MIT licence](https://mtgjson.com/license/) under the same
     notice. The source is the [set archive](https://mtgjson.com/api/v5/AllSetFiles.tar.gz),
-    version 5.3.0+20261220. The archive and unpacked files stay in the
+    version 5.3.0+20261222. The archive and unpacked files stay in the
     ignored cache. `xtask/examples/draft_catalog.rs` retains set codes,
-    rarity groups of Baylee registry indices and the sheet multiplicities
-    used for The Dark and Fallen Empires. The weights model the historical
+    names and release days, the names of cards Baylee has no file for, and per
+    set the weighted pack layouts and print sheets of one booster product as
+    Baylee registry indices with this set's rarity groups. The weights model the
     products from community data. No claim is made about factory print runs
     or official endorsement. There are no new images, text or delivery paths
     for card assets. The existing [fan-content notice](https://company.wizards.com/en/legal/fancontentpolicy)

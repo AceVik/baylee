@@ -45,6 +45,7 @@ mod cards;
 mod chooser;
 mod compact;
 mod damage;
+mod kept;
 pub(in crate::hud) mod place;
 mod review;
 mod targets;
@@ -52,6 +53,7 @@ mod touch;
 
 use cards::selected_targets;
 use chooser::chooser;
+pub use kept::DrawerReading;
 use place::Clear;
 use targets::{selected_target_cards, target_filters, target_reading};
 
@@ -399,7 +401,7 @@ pub(in crate::hud) fn spawn_drawer_root(commands: &mut Commands) -> Entity {
 pub fn sync_drawer(
     mut commands: Commands,
     duel: Res<Duel>,
-    mut revision: ResMut<DrawerRevision>,
+    (mut revision, mut kept): (ResMut<DrawerRevision>, ResMut<DrawerReading>),
     mut root: Query<(Entity, Option<&Children>, &mut Node), With<DrawerRoot>>,
     mut zooms: Query<(&mut DrawerZoom, &mut Node, Has<SheetPill>), Without<DrawerRoot>>,
     fonts: Res<UiFonts>,
@@ -425,9 +427,10 @@ pub fn sync_drawer(
         Option<Res<LedgeLayout>>,
         Option<ResMut<crate::hud::lostbanner::DrawerBeside>>,
     ),
-    mut retained: Local<(Option<u64>, ForecastCache, place::Memory)>,
+    mut retained: Local<(Option<u64>, place::Memory)>,
 ) {
     let Ok((root, standing, mut node)) = root.single_mut() else {
+        kept::forget(&mut kept);
         return;
     };
     let replaying = duel.replay.is_some();
@@ -438,8 +441,8 @@ pub fn sync_drawer(
         node.padding.bottom = px(rise);
     }
     let lang = Lang::of(&settings.lang);
-    let (last_art, cache, held) = &mut *retained;
-    let mut next = reading(&duel, lang, &texts, cache);
+    let (last_art, held) = &mut *retained;
+    let mut next = kept::read(&mut kept, &duel, &texts, lang);
     let raw_syntax = syntax.is_some_and(|s| s.open);
     if let Some(naming) = next.naming.as_mut() {
         naming.syntax_open = raw_syntax && naming.panel.is_none();
@@ -1044,8 +1047,9 @@ fn resolving_lines(
 /// What the drawer would draw right now.
 ///
 /// Separate from the drawing for the reason every revision in this client is:
-/// it is run on every frame and the drawing is not, so what it costs is what
-/// the comparison costs.
+/// it is compared on every frame and the drawing is not done. It runs again
+/// only when what it reads has changed ([`kept`]), so it reads the duel, the
+/// texts and the language and nothing else.
 #[allow(clippy::too_many_lines)] // every decision kind shares one revision calculation
 fn reading(
     duel: &Duel,

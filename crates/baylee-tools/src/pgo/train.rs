@@ -395,18 +395,14 @@ fn deck_builder(client: &Client, _root: &Path, _pace: Pace) -> Result<()> {
 
 fn add_and_take_away(client: &Client) -> Result<()> {
     // Each add is chosen from the screen as it stands after the one before:
-    // an add can raise a toast over the pool and move its rows, and a list
+    // an add can raise a notice over the pool and move its rows, and a list
     // read once beforehand then named a row no longer drawn (0.3.3-beta.o1's
     // training stopped at "Build(AddFromPool(…)) is not on screen").
     let mut pressed: Vec<String> = Vec::new();
     for _ in 0..4 {
         let screen = client.screen()?;
-        if let Some(toast) = screen
-            .controls()
-            .iter()
-            .find(|control| control.press.starts_with("Header(DismissToast("))
-        {
-            client.click(press(toast.press.clone()))?;
+        if let Some(cross) = screen.notice_cross() {
+            client.click(press(cross.press.clone()))?;
             linger(0.3);
             continue;
         }

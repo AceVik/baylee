@@ -34,7 +34,7 @@ type ChatControl = (
     Option<&'static crate::social::window::ChatPress>,
     Option<&'static crate::social::drawer::DrawerPress>,
     Option<&'static crate::social::sheet::SheetPress>,
-    Option<&'static crate::social::toasts::ToastPress>,
+    Option<&'static crate::notices::NoticePress>,
     Option<&'static crate::social::menu::RowPress>,
     Option<&'static crate::social::vault_ui::Press>,
     &'static ComputedNode,
@@ -91,7 +91,7 @@ type ChatControlFilter = Or<(
     With<crate::social::window::ChatPress>,
     With<crate::social::drawer::DrawerPress>,
     With<crate::social::sheet::SheetPress>,
-    With<crate::social::toasts::ToastPress>,
+    With<crate::notices::NoticePress>,
     With<crate::social::menu::RowPress>,
     With<crate::social::vault_ui::Press>,
 )>;
@@ -1432,9 +1432,22 @@ pub(super) fn state_dump(believed: &Believed, window: Vec2) -> String {
                 .filter(|id| !duel.pay_staged.holds(*id)),
         );
         let struck = slots(&mut duel.pay_staged.struck().iter().copied());
+        // The Phyrexian symbols switched to life, and the total before and
+        // after; `null` where the cost has none.
+        let life = duel.life_readout().map_or_else(
+            || "null".to_string(),
+            |life| {
+                format!(
+                    "{{\"by_life\":{},\"before\":{},\"after\":{}}}",
+                    duel.pay_staged.by_life(),
+                    life.before,
+                    life.after
+                )
+            },
+        );
         format!(
             "{{\"chosen\":[{chosen}],\"suggested\":[{suggested}],\"struck\":[{struck}],\
-             \"open\":{open}}}",
+             \"open\":{open},\"life\":{life}}}",
             open = duel.draft_remaining().map_or(0, |rest| rest.len()),
         )
     } else {

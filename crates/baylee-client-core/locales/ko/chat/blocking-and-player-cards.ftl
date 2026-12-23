@@ -59,10 +59,6 @@ HistoryDays =
     { $count ->
        *[other] { $count }일
     }
-SoundsLabel = 소리
-SoundMention = 멘션
-SoundFriendOnline = 친구가 온라인 상태가 됨
-ToastTextLabel = 알림에 메시지 내용 표시
 YourDevices = 내 기기
 ThisDevice = 이 기기
 ForgetDevice = 이 기기 삭제

@@ -227,7 +227,7 @@ pub struct LobbyState {
     pub(crate) room_setup_seat: Option<u8>,
     starts: room::presets::State,
     team_batch: Option<room::teams::Batch>,
-    matching_decks: bool,
+    ai_decks: room::aidecks::State,
     place_picker: Option<room::places::Picker>,
     room_detail: Option<(String, client_core::lobby::GameSeat)>,
     room_target: Option<room::teams::Edit>,
@@ -275,6 +275,12 @@ pub struct LobbyState {
     /// messages, friend requests, table and group invitations), each with
     /// its mark.
     pub(crate) social_notices: Vec<header::Notice>,
+    /// The bell's line about a newer version, once there is something to do
+    /// about it.
+    pub(crate) update_notice: Option<header::Notice>,
+    /// The match the ranked search found while the player sat elsewhere, for
+    /// the lane of notices; `None` again once it is over or called off.
+    pub(crate) ranked_found: Option<uuid::Uuid>,
     /// Asks a header press made of systems it cannot reach (the overlay,
     /// the report form), carried out by `header::carry_out`.
     pub(crate) shell_asks: Vec<header::ShellAsk>,
@@ -736,7 +742,7 @@ impl LobbyState {
             room_setup_seat: None,
             starts: room::presets::State::default(),
             team_batch: None,
-            matching_decks: false,
+            ai_decks: room::aidecks::State::default(),
             place_picker: None,
             room_detail: None,
             room_target: None,
@@ -760,6 +766,8 @@ impl LobbyState {
             bell: client_core::lobby::strips::Bell::default(),
             social_unread: 0,
             social_notices: Vec::new(),
+            update_notice: None,
+            ranked_found: None,
             shell_asks: Vec::new(),
             chat_header: None,
             #[cfg(feature = "dev-control")]
@@ -1145,6 +1153,9 @@ enum Reply {
     LibrarySession(central::Handle, Box<Reply>),
     #[cfg(not(target_arch = "wasm32"))]
     PlayDeck(Box<http::submitted::Prepared>),
+    // PLATFORM(browser): lent decks come with the account code.
+    #[cfg(not(target_arch = "wasm32"))]
+    PlayDecks(Box<http::submitted::set::Prepared>),
     #[cfg(not(target_arch = "wasm32"))]
     SubmittedLook(Box<http::submitted::worn::Selection>, Box<Reply>),
     #[cfg(not(target_arch = "wasm32"))]
@@ -1247,6 +1258,11 @@ enum Expect {
     BanlistDeleted(String),
     /// A table's list; a `404` is a table that has none.
     RoomList,
+    /// Which decks a table's AIs draw from; a `404` with no body is a
+    /// gateway that knows one deck a chair.
+    ChairDecks,
+    /// A chair's decks were set; a gateway without the route is told apart.
+    ChairChoice,
     Library(client_core::lobby::library::Request),
     /// `{"token":…}`.
     LoggedIn,
@@ -1421,13 +1437,13 @@ use systems::{
 // `crate::lobby::button`.
 
 pub(crate) use build_press::BuildPress;
+pub(crate) use decks::DecksPress;
 pub(crate) use end_screen::EndPress;
 pub(crate) use field::{FieldLook, FieldStops, FieldTail, Masked, text_field, text_field_with};
 pub(crate) use form::{table_controls, table_sheet};
 pub(crate) use front::FrontPress;
-/// The shell's notice lane: the chat keeps it clear of the friends list and
-/// the chat window (`social::drawer::clear_the_lane`).
-pub(crate) use header::ToastLane;
+#[cfg(test)]
+pub(crate) use header::HeaderMenu;
 pub(crate) use header::{HeaderPress, ShellAsk, handle, tools};
 pub(crate) use hint::HoverHint;
 pub(crate) use hub::HubPress;

@@ -186,3 +186,8 @@ ReturnToAdventureToPlayAgain
 NotOnePilePerDestination
 APileOutsideItsBounds
 NotEveryOfferedCardExactlyOnce
+TooManyDecksForOneChair
+ADeckIsNamedTwice
+TheTablesListChanged
+ThisTablesDecksAreFixed
+TheDecksOfThisTableAreTooLong

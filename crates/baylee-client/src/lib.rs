@@ -65,6 +65,7 @@ mod log_assistant;
 pub(crate) mod mana_compare_sender;
 pub(crate) mod mana_sender;
 pub mod music;
+pub(crate) mod notices;
 // Profile pictures from Baylee Central, where `baylee-avif` builds.
 // PLATFORM-TODO(android): a moving picture is a stranger's file, decoded in a child process for
 // safety (`portraits/helper.rs`), and a phone starts none; the still picture could be shown.
