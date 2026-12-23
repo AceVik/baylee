@@ -178,11 +178,13 @@ fn is_player_damage_trigger(trigger: &str) -> bool {
     trigger.starts_with("Trigger::DealsCombatDamageToPlayer(")
         || trigger.starts_with("Trigger::DealsCombatDamageToOpponent(")
         || trigger.starts_with("Trigger::DealsDamageToPlayer ")
+        || trigger.starts_with("Trigger::DealsNoncombatDamageToPlayer ")
         || trigger.starts_with("Trigger::DealsDamageToOpponent(")
         || trigger.starts_with("Trigger::OneOrMoreDealCombatDamageToPlayer(")
         || trigger.starts_with("Trigger::DealsCombatDamageToYou(")
         || trigger.starts_with("Trigger::DealsCombatDamage(")
         || trigger.starts_with("Trigger::DealsCombatDamageToPlayerOrPlaneswalker(")
+        || trigger.starts_with("Trigger::DealsCombatDamageToPlayerOrBattle(")
 }
 
 impl Tx<'_> {
@@ -991,7 +993,7 @@ impl Tx<'_> {
                     let target_spec = match valid.trim() {
                         "Any" => "TargetSpec::AnyTarget".to_string(),
                         "Player" => "TargetSpec::AnyPlayer".to_string(),
-                        "Opponent" | "Player.Opponent" => "TargetSpec::Opponent".to_string(),
+                        "Opponent" | "Player.Opponent" => "TargetSpec::AnyOpponent".to_string(),
                         other => {
                             let filter_expr = self.filter_expr(other)?;
                             let f_ref = self.wave16a_filter_ref(&filter_expr);

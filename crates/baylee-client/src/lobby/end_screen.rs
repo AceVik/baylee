@@ -86,8 +86,11 @@ pub(super) fn spawn_leave_button(
     // it has never heard of. It was floating over the board where nobody
     // looked; the end screen put it in the middle of the sheet.
     let challenge = super::challenges::current(&state) || super::echoes::current(&state);
+    // Nor for a draft's match: its table has no deck to deal again, and the
+    // draft has the next round (`rematch.rs` in the gateway refuses it too).
     let networked = !challenge
-        && matches!(state.lobby.screen(), Screen::Seated(handover) if !handover.local && !handover.watching());
+        && matches!(state.lobby.screen(), Screen::Seated(handover)
+            if !handover.local && !handover.watching() && !state.draft.plays(&handover.game_id));
     // Watch replay: a game this client hosted, or a hosted one this player
     // sat in; never one only watched (desktop only).
     let replayable = super::replays::SHOWN
@@ -168,12 +171,7 @@ pub(super) fn spawn_leave_button(
         && !handover.watching()
         && let Ok(parent) = parents.get(holder).map(ChildOf::parent)
     {
-        let shared = state
-            .replays
-            .end_share
-            .as_ref()
-            .filter(|(game, _)| *game == handover.game_id)
-            .is_none_or(|(_, shared)| *shared);
+        let shared = state.replays.end_shares(&handover.game_id);
         let toggle = share_toggle(&mut commands, &fonts, lang, shared);
         commands
             .entity(toggle)

@@ -19,6 +19,8 @@ pub mod a_realm_reborn;
 pub mod absolute_virtue;
 #[path = "tdm/abzan_devotee.rs"]
 pub mod abzan_devotee;
+#[path = "tdm/abzan_monument.rs"]
+pub mod abzan_monument;
 #[path = "tdc/adaptive_training_post.rs"]
 pub mod adaptive_training_post;
 #[path = "fin/adelbert_steiner.rs"]
@@ -173,10 +175,14 @@ pub mod chocobo_knights;
 pub mod chocobo_racetrack;
 #[path = "fic/cid_freeflier_pilot.rs"]
 pub mod cid_freeflier_pilot;
+#[path = "fin/cid_timeless_artificer.rs"]
+pub mod cid_timeless_artificer;
 #[path = "fin/circle_of_power.rs"]
 pub mod circle_of_power;
 #[path = "ptdm/clarion_conqueror.rs"]
 pub mod clarion_conqueror;
+#[path = "fin/clash_of_the_eikons.rs"]
+pub mod clash_of_the_eikons;
 #[path = "fin/clive_ifrit_s_dominant.rs"]
 pub mod clive_ifrit_s_dominant;
 #[path = "fin/clive_s_hideaway.rs"]
@@ -249,6 +255,8 @@ pub mod descendant_of_storms;
 pub mod devoted_duelist;
 #[path = "fin/diamond_weapon.rs"]
 pub mod diamond_weapon;
+#[path = "fin/dion_bahamut_s_dominant.rs"]
+pub mod dion_bahamut_s_dominant;
 #[path = "tdm/dirgur_island_dragon.rs"]
 pub mod dirgur_island_dragon;
 #[path = "tdm/dispelling_exhale.rs"]
@@ -459,6 +467,8 @@ pub mod ignis_scientia;
 pub mod il_mheg_pixie;
 #[path = "ptdm/inevitable_defeat.rs"]
 pub mod inevitable_defeat;
+#[path = "tdc/infantry_shield.rs"]
+pub mod infantry_shield;
 #[path = "fin/insomnia_crown_city.rs"]
 pub mod insomnia_crown_city;
 #[path = "tdm/inspirited_vanguard.rs"]
@@ -495,6 +505,8 @@ pub mod jeskai_revelation;
 pub mod jeskai_shrinekeeper;
 #[path = "fin/jidoor_aristocratic_capital.rs"]
 pub mod jidoor_aristocratic_capital;
+#[path = "fin/jill_shiva_s_dominant.rs"]
+pub mod jill_shiva_s_dominant;
 #[path = "fin/judge_magister_gabranth.rs"]
 pub mod judge_magister_gabranth;
 #[path = "fin/judgment_bolt.rs"]
@@ -547,6 +559,8 @@ pub mod locke_cole;
 pub mod loporrit_scout;
 #[path = "fic/lord_jyscal_guado.rs"]
 pub mod lord_jyscal_guado;
+#[path = "ptdm/lotuslight_dancers.rs"]
+pub mod lotuslight_dancers;
 #[path = "tdm/loxodon_battle_priest.rs"]
 pub mod loxodon_battle_priest;
 #[path = "fic/lulu_stern_guardian.rs"]
@@ -595,6 +609,8 @@ pub mod minwu_white_mage;
 pub mod mistrise_village;
 #[path = "fic/mog_moogle_warrior.rs"]
 pub mod mog_moogle_warrior;
+#[path = "tdm/molten_exhale.rs"]
+pub mod molten_exhale;
 #[path = "tdm/monastery_messenger.rs"]
 pub mod monastery_messenger;
 #[path = "fin/monk_s_fist.rs"]
@@ -617,6 +633,8 @@ pub mod narset_s_rebuke;
 pub mod neriv_heart_of_the_storm;
 #[path = "ptdm/new_way_forward.rs"]
 pub mod new_way_forward;
+#[path = "fin/nibelheim_aflame.rs"]
+pub mod nibelheim_aflame;
 #[path = "tdm/nightblade_brigade.rs"]
 pub mod nightblade_brigade;
 #[path = "fin/ninja_s_blades.rs"]
@@ -705,8 +723,12 @@ pub mod reputable_merchant;
 pub mod rescue_leopard;
 #[path = "fin/resentful_revelation.rs"]
 pub mod resentful_revelation;
+#[path = "fin/retrieve_the_esper.rs"]
+pub mod retrieve_the_esper;
 #[path = "tdm/reverberating_summons.rs"]
 pub mod reverberating_summons;
+#[path = "ptdm/revival_of_the_ancestors.rs"]
+pub mod revival_of_the_ancestors;
 #[path = "fin/ride_the_shoopuf.rs"]
 pub mod ride_the_shoopuf;
 #[path = "tdm/riling_dawnbreaker.rs"]
@@ -849,6 +871,10 @@ pub mod starry_eyed_skyrider;
 pub mod starting_town;
 #[path = "tdm/static_snare.rs"]
 pub mod static_snare;
+#[path = "tdc/steward_of_the_harvest.rs"]
+pub mod steward_of_the_harvest;
+#[path = "ptdm/stillness_in_motion.rs"]
+pub mod stillness_in_motion;
 #[path = "tdm/stormbeacon_blade.rs"]
 pub mod stormbeacon_blade;
 #[path = "tdm/stormplain_detainment.rs"]
@@ -873,6 +899,8 @@ pub mod summon_bahamut;
 pub mod summon_choco_mog;
 #[path = "fin/summon_esper_ramuh.rs"]
 pub mod summon_esper_ramuh;
+#[path = "fic/summon_esper_valigarmanda.rs"]
+pub mod summon_esper_valigarmanda;
 #[path = "fin/summon_fat_chocobo.rs"]
 pub mod summon_fat_chocobo;
 #[path = "fin/summon_fenrir.rs"]
@@ -913,6 +941,8 @@ pub mod swallowed_by_leviathan;
 pub mod teeming_dragonstorm;
 #[path = "fin/tellah_great_sage.rs"]
 pub mod tellah_great_sage;
+#[path = "tdm/tempest_hawk.rs"]
+pub mod tempest_hawk;
 #[path = "tdc/tempest_technique.rs"]
 pub mod tempest_technique;
 #[path = "ptdm/temur_battlecrier.rs"]
@@ -987,6 +1017,8 @@ pub mod traveling_botanist;
 pub mod traveling_chocobo;
 #[path = "fin/treno_dark_city.rs"]
 pub mod treno_dark_city;
+#[path = "fic/tromell_seymour_s_butler.rs"]
+pub mod tromell_seymour_s_butler;
 #[path = "tdm/twinmaw_stormbrood.rs"]
 pub mod twinmaw_stormbrood;
 #[path = "ptdm/ugin_eye_of_the_storms.rs"]
@@ -1005,6 +1037,8 @@ pub mod undercity_dire_rat;
 pub mod underfoot_underdogs;
 #[path = "tdm/undergrowth_leopard.rs"]
 pub mod undergrowth_leopard;
+#[path = "fin/unexpected_request.rs"]
+pub mod unexpected_request;
 #[path = "ptdm/united_battlefront.rs"]
 pub mod united_battlefront;
 #[path = "tdm/unrooted_ancestor.rs"]
@@ -1017,6 +1051,8 @@ pub mod ureni_of_the_unwritten;
 pub mod vaan_street_thief;
 #[path = "fin/valkyrie_aerial_unit.rs"]
 pub mod valkyrie_aerial_unit;
+#[path = "fin/vanille_cheerful_l_cie.rs"]
+pub mod vanille_cheerful_l_cie;
 #[path = "fin/vayne_s_treachery.rs"]
 pub mod vayne_s_treachery;
 #[path = "fin/vector_imperial_capital.rs"]
@@ -1059,6 +1095,8 @@ pub mod whirlwing_stormbrood;
 pub mod white_auracite;
 #[path = "fin/white_mage_s_staff.rs"]
 pub mod white_mage_s_staff;
+#[path = "ptdm/windcrag_siege.rs"]
+pub mod windcrag_siege;
 #[path = "fin/windurst_federation_center.rs"]
 pub mod windurst_federation_center;
 #[path = "tdm/wingblade_disciple.rs"]
@@ -1099,3 +1137,5 @@ pub mod zodiark_umbral_god;
 pub mod zurgo_s_vanguard;
 #[path = "tdc/zurgo_stormrender.rs"]
 pub mod zurgo_stormrender;
+#[path = "ptdm/zurgo_thunder_s_decree.rs"]
+pub mod zurgo_thunder_s_decree;

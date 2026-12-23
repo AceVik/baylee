@@ -1243,6 +1243,8 @@ pub mod prelude {
         TargetSlot, TargetSpec, ThisWay, TokenDef, TriggerRemember, VariablePayKind,
         VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
     };
+    // Lane "zones", 22.12.2026.
+    pub use crate::effect::{CardPick, PickFrom};
     pub use crate::filter::{
         Filter, OriginalExpansion, SpentManaSource, ZoneRef, ZoneRef as ZoneKind,
     };
@@ -1255,8 +1257,9 @@ pub mod prelude {
         ReplacementRule, SpellCastMetric, StaticAbility, TargetCostCheck, TriggerCause,
         ZonePlayCastRider, ZonePlayGrant, ZonePlayManaSpending,
     };
+    pub use crate::static_rule::StaticRule;
     pub use crate::{
-        ALL_MANA_COLORS, ANY_COLOR_MANA, BeholdOrPay, CardDef, CommanderRule, Coverage,
+        ALL_MANA_COLORS, ANY_COLOR_MANA, BeholdOrPay, CardDef, CommanderRule, CopyLimit, Coverage,
         EMBALM_MODS, ETERNALIZE_MODS, Emerge, EnterModifier, Escape, FaceDef, GiftKind, KeywordSet,
         PartnerKind, Prototype,
     };

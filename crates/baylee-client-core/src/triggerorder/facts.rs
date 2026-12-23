@@ -8,7 +8,7 @@
 //! the pool it reads, so that a new verb going unread shows up as a number.
 
 use baylee_cards::dsl::{
-    AbilityDef, Trigger,
+    AbilityDef, Filter, Trigger,
     effect::{Amount, Effect, PlayerRel, TargetSpec},
 };
 use baylee_core::ids::PlayerId;
@@ -191,6 +191,10 @@ pub fn follower(ability: &AbilityDef, reading: &Reading<'_>) -> Option<Follower>
         Trigger::Draws(PlayerRel::You) => Stuff::HAND,
         Trigger::GainsLife(PlayerRel::You) => Stuff::LIFE,
         Trigger::CountersPlaced { .. } => Stuff::COUNTERS,
+        // A card's own way there is told in the graveyard, not from here.
+        Trigger::PutIntoGraveyard { filter, .. } if !matches!(filter, Filter::This) => {
+            Stuff::GRAVEYARD
+        }
         _ => return None,
     };
     let facts = of_ability(ability, reading);
@@ -877,7 +881,8 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::RandomGraveyardToHand { .. }
         | Effect::GraveyardToHand { .. }
         | Effect::GraveyardToTop { .. }
-        | Effect::GraveyardAllToHand { .. } => facts.reads.add(Stuff::GRAVEYARD),
+        | Effect::GraveyardAllToHand { .. }
+        | Effect::ExileEventCardFromGraveyard => facts.reads.add(Stuff::GRAVEYARD),
 
         // What fights reads the power it fights with.
         Effect::Fight { .. }
@@ -926,6 +931,21 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         } => {
             facts.deeds.add(Deeds::ASKS);
             for mv in [movement, not_chosen_movement] {
+                match mv {
+                    baylee_cards::dsl::ChooseMove::Hand => facts.makes.add(Stuff::HAND),
+                    baylee_cards::dsl::ChooseMove::Battlefield { .. } => {
+                        facts.makes.add(Stuff::BOARD);
+                    }
+                    baylee_cards::dsl::ChooseMove::Graveyard => {
+                        facts.makes.add(Stuff::GRAVEYARD);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        Effect::PickEach { picks, rest, .. } => {
+            facts.deeds.add(Deeds::ASKS);
+            for mv in picks.iter().map(|pick| pick.to).chain([rest]) {
                 match mv {
                     baylee_cards::dsl::ChooseMove::Hand => facts.makes.add(Stuff::HAND),
                     baylee_cards::dsl::ChooseMove::Battlefield { .. } => {

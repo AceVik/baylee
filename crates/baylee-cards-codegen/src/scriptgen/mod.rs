@@ -43,6 +43,7 @@ mod animation;
 mod archon_kismet;
 mod atoms;
 mod attachments;
+mod captured_loop;
 mod chains;
 mod choices_players;
 mod constants;
@@ -67,6 +68,11 @@ mod horse_johan;
 mod imprison;
 mod keywords;
 mod kicker;
+mod lane_filter;
+mod lane_static;
+mod lane_static_rules;
+mod lane_values;
+mod lane_zones;
 mod linked_steps;
 mod mana;
 mod meld;
@@ -74,15 +80,19 @@ mod names;
 mod numeric_conditions;
 mod player_count;
 mod prevention;
+mod printed;
 mod protection52;
+mod put_into_graveyard;
 mod regeneration;
 mod reveal_top_rest_optional;
 mod riftstone_portal;
 mod saga_ward_convoke;
 mod set_state;
+mod several_players;
 mod song52;
 mod statics;
 mod support;
+mod target_count;
 mod targets;
 mod trace;
 mod transform48;
@@ -131,6 +141,7 @@ mod wave30a;
 mod wave30b;
 mod wave30c;
 mod wave30d;
+mod when_you_do;
 mod zone_grants;
 mod zones;
 
@@ -144,13 +155,15 @@ use constants::{
     keyword_enter_modifier, keyword_static, on_the_battlefield,
 };
 pub use constants::{keyword_const_of, keyword_enter_modifier_of, keyword_static_of};
-pub use diagnose::{Blocker, Diagnosis, Evidence, Unjudged, diagnose, shared_wording};
+pub use diagnose::{
+    Blocker, Diagnosis, Evidence, Unjudged, diagnose, leaves_the_parameter_open, shared_wording,
+};
 use support::{CLUE_TOKEN_SCRIPT, asks_for_an_object, generic_mana, object_cost, printed_mana};
 pub use support::{SUPPORTED_APIS, apis_used, is_supported_api, is_vanilla, refusal_reason};
 use trace::Reader;
 
 /// One parsed card script.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 #[allow(clippy::struct_excessive_bools)] // independent script-header rule markers
 pub struct CardScript {
     /// Whether the type line explicitly names Land, for land-only permissions.
@@ -273,13 +286,12 @@ fn parse_face(lines: &[&str]) -> CardScript {
                     out.unknown_lines.push(line.to_string());
                 }
             }
-            "AlternateMode" => {
-                if out.alternate_mode.is_none() {
-                    out.alternate_mode = Some(rest.trim().to_string());
-                } else {
-                    out.unknown_lines.push(line.to_string());
-                }
-            }
+            "AlternateMode" => match out.alternate_mode.as_deref() {
+                None => out.alternate_mode = Some(rest.trim().to_string()),
+                // A few scripts say it twice, and the same thing both times.
+                Some(mode) if mode == rest.trim() => {}
+                Some(_) => out.unknown_lines.push(line.to_string()),
+            },
             "Variant" if rest.starts_with("UniversesWithin:FlavorName:") => {}
             "Loyalty" if rest.trim().parse::<u32>().is_ok() => {
                 out.loyalty = Some(rest.trim().to_string());
@@ -456,7 +468,7 @@ impl Params {
 }
 
 /// A chain of effects and its independently announced target instances.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 #[allow(clippy::struct_excessive_bools)]
 struct Chain {
     effects: Vec<String>,
@@ -552,7 +564,7 @@ struct ScriptFlags {
     has_x_kicker: bool,
     has_flash: bool,
     has_delve: bool,
-    has_named_card_static: bool,
+    has_linked_named_card: bool,
     is_split_front: bool,
     is_double_faced_front: bool,
 }
@@ -612,8 +624,10 @@ struct Tx<'a> {
     has_resolution_chosen_color: bool,
     /// An earlier effect in this resolution chain chose a card name.
     has_resolution_chosen_name: bool,
-    /// Whether the script declares a static ability reading `NamedCard`.
-    has_named_card_static: bool,
+    /// Whether another ability than the one that names the card reads
+    /// `NamedCard`: a static, a printed trigger, or a trigger another ability
+    /// registers (Medomai's Prophecy). The source then keeps the name.
+    has_linked_named_card: bool,
     /// Whether the activated ability being read sacrifices `CARDNAME` in its cost.
     cost_sacrifices_self: bool,
     /// Whether the activated ability being read sacrifices another object in its cost.
@@ -679,6 +693,11 @@ struct Tx<'a> {
     dual_kicker_remap: Option<[u8; 2]>,
     /// Whether the triggered ability being read triggers on `Card.Self`.
     trigger_is_self: bool,
+    /// Whether the `T:` line being read is "whenever this attacks", whose
+    /// source is the attacker a defending player is asked of.
+    trigger_about_self_attacking: bool,
+    /// "That player" while the body of an `ImmediateTrigger` is read.
+    lane_filter_reflexive_player: std::cell::Cell<Option<lane_filter::ReflexivePlayer>>,
     /// Whether the triggered ability being read is a dies / battlefield-to-graveyard
     /// trigger (`Trigger::Dies(...)` / `Trigger::DiesThis`).
     trigger_changes_zone_to_graveyard: bool,
@@ -713,6 +732,10 @@ struct Tx<'a> {
     /// True while lowering a granted trigger inside `S:Mode$ Continuous | AddTrigger$`,
     /// whose battlefield zone is inherited from the granting static.
     in_granted_trigger: bool,
+    /// Set for the trigger about to be read when it is one of the card's own
+    /// `T:` lines; [`Tx::triggered`] takes it, so a granted, a delayed or an
+    /// emblem's trigger read on the way never sees it.
+    on_printed_trigger: bool,
     /// While splitting a line whose numeric parameter references a
     /// `Count$Kicked.<A>.<B>` `SVar` into `Effect::IfKicked { then, otherwise }`,
     /// holds `Some(true)` for the kicked arm and `Some(false)` for the
@@ -810,6 +833,16 @@ struct Tx<'a> {
     wave30a_allow_clear_imprinted: bool,
     /// True while inspecting optional trigger prices for `Trigger::Dies(&Filter::This)`.
     is_dies_self_trigger: bool,
+    /// The same for a card's own way to the graveyard from anywhere or from a
+    /// library (`Trigger::PutIntoGraveyard` of `Filter::This`).
+    is_own_burial_trigger: bool,
+    /// True while reading the body of a trigger whose controller may decline
+    /// all of it.
+    trigger_is_may: bool,
+    /// Set in a trigger's body once `Effect::ExileEventCardFromGraveyard` was
+    /// read: the event's object is the card in exile from there on, not the
+    /// creature that died. With `true` the script calls it `Remembered`.
+    exiled_the_event_card: Option<bool>,
     /// True while parsing an activated ability's `Cost$` whose `{X}` is
     /// defined by `SVar:X:Imprinted$CardManaCost` on `ChooseZone::LinkedExile`.
     pub(super) allow_defined_cost_x: bool,
@@ -900,10 +933,11 @@ impl<'a> Tx<'a> {
             has_x_kicker: Self::wave29b_script_has_x_kicker(script),
             has_flash: script.keywords.iter().any(|k| k.trim() == "Flash"),
             has_delve: script.keywords.iter().any(|kw| kw == "Delve"),
-            has_named_card_static: script
+            has_linked_named_card: script
                 .rules
                 .iter()
-                .any(|(k, s)| *k == 'S' && s.contains("NamedCard")),
+                .any(|(k, s)| matches!(k, 'S' | 'T') && s.contains("NamedCard"))
+                || names::a_later_trigger_reads_the_name(script),
             is_split_front: script.alternate_mode.as_deref() == Some("Split"),
             is_double_faced_front: script.alternate_mode.as_deref() == Some("DoubleFaced"),
         }
@@ -937,7 +971,7 @@ impl<'a> Tx<'a> {
             has_resolution_chosen_number: false,
             has_resolution_chosen_color: false,
             has_resolution_chosen_name: false,
-            has_named_card_static: f.has_named_card_static,
+            has_linked_named_card: f.has_linked_named_card,
             cost_sacrifices_self: false,
             cost_sacrifices_other: false,
             cost_discards_single_for_cost: false,
@@ -972,6 +1006,8 @@ impl<'a> Tx<'a> {
             has_delve: f.has_delve,
             dual_kicker_remap: None,
             trigger_is_self: false,
+            trigger_about_self_attacking: false,
+            lane_filter_reflexive_player: std::cell::Cell::new(None),
             trigger_changes_zone_to_graveyard: false,
             trigger_changes_zone_to_graveyard_or_exile: false,
             in_alternative_cost: false,
@@ -982,6 +1018,7 @@ impl<'a> Tx<'a> {
             trigger_self_etb_kicked_with: None,
             trigger_self_spell_cond: None,
             in_granted_trigger: false,
+            on_printed_trigger: false,
             kicked_branch: None,
             kicked_branch_used: std::cell::Cell::new(false),
             counter_on_source: false,
@@ -1012,6 +1049,9 @@ impl<'a> Tx<'a> {
             vote_option_idx: None,
             wave30a_allow_clear_imprinted: false,
             is_dies_self_trigger: false,
+            is_own_burial_trigger: false,
+            trigger_is_may: false,
+            exiled_the_event_card: None,
             allow_defined_cost_x: false,
             in_chosen_player: false,
             in_secret_remembered_player: false,
@@ -1324,6 +1364,13 @@ pub(super) fn finalize_two_face_bodies(
             return Some("Room split card with incompatible split/DFC mechanic".to_string());
         }
     }
+    if back.copies.is_some() {
+        return Some("a number of copies printed on a card's second face".to_string());
+    }
+    // The engine reads the cost of the card in the graveyard, its front face.
+    if back.beam_me_up.is_some() {
+        return Some("`Beam me up` on a card's second face".to_string());
+    }
     if front.fuse {
         if mode != "Split" || front.aftermath || back.aftermath || back.fuse {
             return Some(
@@ -1367,7 +1414,10 @@ pub fn transcode(
     cats: &SubtypeCatalogs,
     tokens: Option<&TokenLookup>,
 ) -> Option<CardBody> {
-    walk::walk_card(script, cats, tokens, &mut walk::Straight)
+    walk::walk_card(script, cats, tokens, &mut walk::Straight).or_else(|| {
+        let named = lane_values::said_once(script)?;
+        walk::walk_card(&named, cats, tokens, &mut walk::Straight)
+    })
 }
 
 #[cfg(test)]

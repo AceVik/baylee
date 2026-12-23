@@ -1,0 +1,1 @@
+TargetsMustHaveDifferentManaValues = 対象はそれぞれマナ総量が異なる必要があります

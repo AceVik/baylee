@@ -67,6 +67,8 @@ pub mod baxter_fly_in_the_ointment;
 pub mod baxter_stockman;
 #[path = "tmt/bebop_rocksteady.rs"]
 pub mod bebop_rocksteady;
+#[path = "tmc/bebop_skull_crossbones.rs"]
+pub mod bebop_skull_crossbones;
 #[path = "tmt/bebop_warthog_warrior.rs"]
 pub mod bebop_warthog_warrior;
 #[path = "ecc/belonging.rs"]
@@ -221,6 +223,8 @@ pub mod donatello_turtle_techie;
 pub mod donatello_way_with_machines;
 #[path = "tmc/double_jump.rs"]
 pub mod double_jump;
+#[path = "ecc/dread_tiller.rs"]
+pub mod dread_tiller;
 #[path = "tmt/dream_beavers.rs"]
 pub mod dream_beavers;
 #[path = "ecl/dream_seizer.rs"]
@@ -409,6 +413,8 @@ pub mod jennika_bad_apple_big_sister;
 pub mod jennika_s_technique;
 #[path = "ecc/jubilation.rs"]
 pub mod jubilation;
+#[path = "tmt/karai_future_of_the_foot.rs"]
+pub mod karai_future_of_the_foot;
 #[path = "tmt/karai_s_technique.rs"]
 pub mod karai_s_technique;
 #[path = "ecl/keep_out.rs"]
@@ -451,6 +457,8 @@ pub mod leo_s_guidance;
 pub mod leonardo_big_brother;
 #[path = "tmt/leonardo_cutting_edge.rs"]
 pub mod leonardo_cutting_edge;
+#[path = "tmt/leonardo_leader_in_blue.rs"]
+pub mod leonardo_leader_in_blue;
 #[path = "tmt/leonardo_s_technique.rs"]
 pub mod leonardo_s_technique;
 #[path = "tmt/leonardo_sewer_samurai.rs"]
@@ -497,6 +505,8 @@ pub mod merrow_skyswimmer;
 pub mod metalhead;
 #[path = "tmt/michelangelo_game_master.rs"]
 pub mod michelangelo_game_master;
+#[path = "tmt/michelangelo_improviser.rs"]
+pub mod michelangelo_improviser;
 #[path = "tmt/michelangelo_mutant_bff.rs"]
 pub mod michelangelo_mutant_bff;
 #[path = "tmc/michelangelo_on_the_scene.rs"]
@@ -603,6 +613,8 @@ pub mod prehistoric_turtlesaurus;
 pub mod prideful_feastling;
 #[path = "tmt/primordial_pachyderm.rs"]
 pub mod primordial_pachyderm;
+#[path = "ecl/prismabasher.rs"]
+pub mod prismabasher;
 #[path = "ecl/prismatic_undercurrents.rs"]
 pub mod prismatic_undercurrents;
 #[path = "ecl/protective_response.rs"]
@@ -839,12 +851,18 @@ pub mod trystan_callous_cultivator;
 pub mod trystan_s_command;
 #[path = "tmt/tunnel_rats.rs"]
 pub mod tunnel_rats;
+#[path = "tmt/turncoat_kunoichi.rs"]
+pub mod turncoat_kunoichi;
 #[path = "tmt/turtle_blimp.rs"]
 pub mod turtle_blimp;
 #[path = "tmt/turtle_lair.rs"]
 pub mod turtle_lair;
 #[path = "tmt/turtle_power.rs"]
 pub mod turtle_power;
+#[path = "tmc/turtle_tracks.rs"]
+pub mod turtle_tracks;
+#[path = "tmt/turtle_van.rs"]
+pub mod turtle_van;
 #[path = "tmt/turtles_in_time.rs"]
 pub mod turtles_in_time;
 #[path = "ecl/tweeze.rs"]

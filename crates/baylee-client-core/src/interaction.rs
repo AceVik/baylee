@@ -38,6 +38,7 @@ use baylee_engine::choice::{
     DamageChoiceId, DamageEffectOption, DamagePartView, LegalActions, NumberPrompt, Pending,
     PlayerAction, TargetPrompt, YesNoPrompt,
 };
+use baylee_engine::engine::DecisionNote;
 use baylee_engine::win::{EndReason, GameResult, Victor};
 use baylee_view::{GameStatic, HouseAnswer, LossCause, PlayerView, SeatView};
 
@@ -46,7 +47,9 @@ pub use attack::AttackOption;
 mod block;
 pub use block::BlockRow;
 mod cost_choice;
-pub use cost_choice::{cost_choice_labels, either_cost_branch, nonmana_price};
+pub use cost_choice::{
+    cost_choice_labels, cost_words, either_cost_branch, nonmana_price, sacrifice_words,
+};
 mod opening_hand;
 pub use opening_hand::{luck_offer, luck_offer_card, luck_offer_labels, luck_offer_line};
 mod ending;
@@ -566,6 +569,9 @@ pub struct Interaction {
     mode: Mode,
     /// The answer being built, in the order it was made.
     picks: Vec<Pick>,
+    /// The seat's own hand, where the question is about it
+    /// ([`Self::know_the_hand`]).
+    hand: Option<Vec<ObjectId>>,
     number: u32,
     choice_index: Option<usize>,
     /// Local detail view of this question. Never part of an answer.
@@ -573,6 +579,8 @@ pub struct Interaction {
     history: undo::History,
     /// The answer built here went to the host ([`Self::mark_sent`]).
     sent: bool,
+    /// What the host says the question is about ([`Self::about`]).
+    note: Option<Box<DecisionNote>>,
 }
 
 impl Interaction {
@@ -596,8 +604,10 @@ impl Interaction {
             split_choices: false,
             history: undo::History::default(),
             sent: false,
+            note: None,
             mode,
             picks: Vec::new(),
+            hand: None,
             number,
         }
     }
@@ -668,6 +678,20 @@ impl Interaction {
             *fresh = built.clone();
         }
         next
+    }
+
+    /// This question with what the host sent beside it: the printed ability
+    /// that asks, where one does (`docs/protocol.md` §"What a question is
+    /// about").
+    #[must_use]
+    pub fn about(self, note: Option<Box<DecisionNote>>) -> Self {
+        Self { note, ..self }
+    }
+
+    /// What the host says the question is about.
+    #[must_use]
+    pub fn note(&self) -> Option<&DecisionNote> {
+        self.note.as_deref()
     }
 
     /// The answer built here has gone to the host. The same question asked
@@ -1075,9 +1099,9 @@ impl Interaction {
 
     /// Objects the player may touch for this choice.
     ///
-    /// An empty list with a non-idle mode means "any card in the relevant
-    /// zone": mulligan bottoming and discarding operate on the seat's own hand,
-    /// which the engine does not enumerate because it is already private.
+    /// Mulligan bottoming and discarding name none: they are about the seat's
+    /// own hand, which the engine does not enumerate because it is already
+    /// private. Any other empty list means what it says ("target player").
     #[must_use]
     pub fn selectable(&self) -> &[ObjectId] {
         match &self.mode {
@@ -1125,13 +1149,14 @@ impl Interaction {
 
     /// Whether an object may be selected.
     ///
-    /// Choices whose options the engine leaves implicit (the seat's own hand)
-    /// accept anything; every enumerated choice accepts only what was offered.
+    /// Choices whose options the engine leaves implicit accept a card of the
+    /// seat's own hand ([`Self::know_the_hand`]); every enumerated choice
+    /// accepts only what was offered.
     #[must_use]
     pub fn is_selectable(&self, id: ObjectId) -> bool {
         match &self.mode {
             Mode::Objects { options, max, .. } => {
-                *max > 0 && (options.is_empty() || options.contains(&id))
+                *max > 0 && (options.contains(&id) || self.is_in_the_hand(id))
             }
             Mode::Arrange(arrangement) => arrangement.dealt().contains(&id),
             // Combat accepts both halves of a pair: the creature being
@@ -1171,6 +1196,27 @@ impl Interaction {
             }
             _ => false,
         }
+    }
+
+    /// Tells a question about the seat's own hand which cards that is: the
+    /// engine names none. Unsaid, any card is taken for one of them, and the
+    /// answer with a permanent in it comes back as illegal.
+    pub fn know_the_hand(&mut self, hand: impl IntoIterator<Item = ObjectId>) {
+        self.hand = Some(hand.into_iter().collect());
+    }
+
+    /// Whether the engine leaves the options implicit and `id` is one.
+    fn is_in_the_hand(&self, id: ObjectId) -> bool {
+        matches!(
+            self.pending,
+            Pending::MulliganBottom { .. } | Pending::DiscardChoice { .. }
+        ) && self.hand.as_ref().is_none_or(|hand| hand.contains(&id))
+    }
+
+    /// Whether the question offers a seat as an answer ("target player").
+    #[must_use]
+    pub fn offers_seats(&self) -> bool {
+        matches!(&self.mode, Mode::Objects { player_options, .. } if !player_options.is_empty())
     }
 
     /// Whether the question this seat is answering picks among objects and

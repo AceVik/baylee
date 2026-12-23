@@ -16,6 +16,11 @@ name = "integration"
 path = "tests/integration.rs"
 
 [dependencies]
+# A language model's key in the OS credential store (`keys::OsKeys`): the
+# Keychain, the Credential Manager, the Secret Service (libsecret on Linux;
+# see docs/native-credential-store.md). The client hands this program a key
+# over a pipe (`docs/llm-seat.md` §"Where a key is kept").
+keyring = { package = "baylee-keyring", path = "../baylee-keyring" }
 # Its programs look cards up, so they hold the pool (`baylee-cards-pool`).
 baylee-cards-pool.workspace = true
 # What a seat is told and what it answers with, read as the client reads them.
@@ -120,10 +125,3 @@ path = "src/mcp_codex_main.rs"
 [[example]]
 name = "astra_admission"
 required-features = ["astra-admission"]
-
-# A language model's key in the OS credential store (`keys::OsKeys`): the
-# Keychain, the Credential Manager, the Secret Service (libsecret on Linux;
-# see docs/native-credential-store.md). The client hands this program a key
-# over a pipe (`docs/llm-seat.md` §"Where a key is kept").
-[target.'cfg(any(windows, target_os = "macos", target_os = "linux"))'.dependencies]
-keyring = { package = "baylee-keyring", path = "../baylee-keyring" }

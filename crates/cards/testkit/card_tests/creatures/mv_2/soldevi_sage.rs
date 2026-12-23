@@ -2,61 +2,89 @@
 
 #[allow(clippy::wildcard_imports)]
 use super::*;
+use baylee_card_testkit::card_tests::legends_kit as lk;
+use baylee_core::generated::index;
 
 fn soldevi_sage() -> CardIndex {
     card_index("1f612df3-53b6-4317-9d63-1f903ee3f0c4")
 }
 
-/// Soldevi Sage ({1}{U} 1/1 Creature — Human Wizard, Partial):
-/// "{T}, Sacrifice two lands: Draw three cards, then discard one of them."
-/// The discard must be one of the three cards drawn, and no effect says that
-/// (the discard effect takes any card from the hand, which is more than
-/// printed), so the card offers no ability. A pinned limitation: this test
-/// moves when the discard can be restricted to the cards drawn.
+/// "{T}, Sacrifice two lands: Draw three cards, then discard one of them." One
+/// land does not pay; two different lands go, and only the three cards drawn
+/// may be discarded, not the Ogre that was in hand. Below revision 6 there
+/// was no ability.
 #[test]
-fn soldevi_sage_offers_no_ability_instead_of_a_wider_discard_than_printed() {
-    let p0 = PlayerId::new(0);
-    let mut engine = Duel::new(SEED, island())
-        .battlefield(0, &[soldevi_sage(), island(), island()])
-        .start();
-    keep_mulligans(&mut engine);
-    reach_main_phase(&mut engine, p0);
+fn soldevi_sage_discards_one_of_the_three_cards_it_drew() {
+    let one = lk::game_now(SEED, &[soldevi_sage(), forest(), sol_ring()], &[], &[], &[]);
+    assert!(!lk::offered(&one, soldevi_sage(), lk::P0, 0));
 
-    let sage = on_battlefield(&engine, p0, soldevi_sage()).unwrap();
-    let hand_before = engine.state().zones.list(ZoneLocation::Hand(p0)).len();
-    let library_before = engine.state().zones.list(ZoneLocation::Library(p0)).len();
-    let lands_before = all_on_battlefield(&engine, p0, island()).len();
-    assert_eq!(lands_before, 2);
-
-    let Pending::Priority { legal, .. } = engine.pending().clone() else {
-        panic!("priority, got {:?}", engine.pending())
+    let mut e = lk::game_now(
+        SEED,
+        &[soldevi_sage(), forest(), island(), index::MOUNTAIN],
+        &[],
+        &[gray_ogre()],
+        &[],
+    );
+    let sage = lk::obj(&e, lk::P0, soldevi_sage());
+    let lands = [forest(), island()].map(|c| lk::obj(&e, lk::P0, c));
+    let library = e.state().zones.list(ZoneLocation::Library(lk::P0)).clone();
+    let top: Vec<ObjectId> = library[library.len() - 3..].to_vec();
+    activate(&mut e, lk::P0, soldevi_sage(), 0);
+    for land in lands {
+        let Pending::ChooseCards {
+            options, prompt, ..
+        } = e.pending().clone()
+        else {
+            panic!("a land to sacrifice was expected, got {:?}", e.pending());
+        };
+        assert_eq!(prompt, ChoicePrompt::CostSacrifice);
+        assert!(options.contains(&land) && !options.contains(&sage));
+        e.apply(
+            lk::P0,
+            PlayerAction::ChooseObjects {
+                objects: vec![land],
+            },
+        )
+        .unwrap();
+    }
+    assert!(lk::tapped(&e, sage));
+    assert!(lands.iter().all(|l| lk::zone_of(&e, *l) == Zone::Graveyard));
+    pass_until(&mut e, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
+    let Pending::ChooseCards {
+        options, min, max, ..
+    } = e.pending().clone()
+    else {
+        unreachable!()
     };
+    assert_eq!((min, max), (1, 1));
     assert!(
-        !legal.abilities.iter().any(|(source, _)| *source == sage),
-        "the {{T}}, sacrifice-two-lands ability is not offered"
+        options.len() == 3 && top.iter().all(|c| options.contains(c)),
+        "one of them: {options:?}"
     );
-    assert!(
-        engine
-            .apply(
-                p0,
-                PlayerAction::ActivateAbility {
-                    source: sage,
-                    ability_index: 0,
-                },
-            )
-            .is_err()
-    );
+    e.apply(
+        lk::P0,
+        PlayerAction::ChooseObjects {
+            objects: vec![top[0]],
+        },
+    )
+    .unwrap();
+    lk::settle(&mut e);
+    assert_eq!(lk::zone_of(&e, top[0]), Zone::Graveyard);
     assert_eq!(
-        all_on_battlefield(&engine, p0, island()).len(),
-        lands_before
+        lk::cards_in_hand(&e, lk::P0),
+        3,
+        "the Ogre and two of the three"
     );
-    assert!(!is_tapped(&engine, sage));
-    assert_eq!(
-        engine.state().zones.list(ZoneLocation::Hand(p0)).len(),
-        hand_before
+
+    let old = lk::game_at(
+        5,
+        SEED,
+        &[soldevi_sage(), forest(), island()],
+        &[],
+        &[],
+        &[],
     );
-    assert_eq!(
-        engine.state().zones.list(ZoneLocation::Library(p0)).len(),
-        library_before
-    );
+    assert!(!lk::offered(&old, soldevi_sage(), lk::P0, 0));
 }

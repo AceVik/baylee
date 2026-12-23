@@ -850,6 +850,30 @@ pub(crate) fn refusal_cause(
     "refused with no reason recorded".to_string()
 }
 
+/// A [`refusal_cause`] with the parameter and the value it stopped at, where
+/// the reader's own reason leaves them out. Only then is the diagnosis made.
+pub(crate) fn with_the_parameter(
+    cause: String,
+    diagnosis: impl FnOnce() -> scriptgen::Diagnosis,
+) -> String {
+    if !scriptgen::leaves_the_parameter_open(&cause) {
+        return cause;
+    }
+    let first = diagnosis().blockers.into_iter().next();
+    first.map_or(cause, |blocker| blocker.cause)
+}
+
+/// [`refusal_cause`] made precise by [`with_the_parameter`].
+pub(crate) fn named_refusal_cause(
+    script: &scriptgen::CardScript,
+    cats: &catalog::SubtypeCatalogs,
+    tokens: Option<&tokengen::TokenLookup>,
+) -> String {
+    with_the_parameter(refusal_cause(script, cats, tokens), || {
+        scriptgen::diagnose(script, cats, tokens)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::{HeldBack, parse_held_back, resolve_script_index};
@@ -947,9 +971,13 @@ Fake By Name\tfixture-gap
         }
 
         for expected_held in [
-            ("79591c18-0065-49bb-a77a-734d4af87a3c", "Bloodhall Ooze"),
-            ("6fa90258-3c9f-4723-880f-31871c0772e0", "Disembowel"),
-            ("86b98c3e-f568-4bfc-977f-d1be270936e5", "Molder"),
+            (
+                "2a08d878-7816-4d0a-9532-4f2d3c8eee90",
+                "Sarkhan's Dragonfire",
+            ),
+            ("905889fb-a123-4f7a-afc6-b4c6ccac9105", "Feast of Worms"),
+            ("3a58d68c-7683-4543-a929-8ef12641a564", "Decaying Soil"),
+            ("ebdd29c0-2c33-4410-a05c-80ced58c7b81", "Reciprocate"),
             ("5f5d6f2d-2793-4355-b3f6-6eba42603756", "A-The One Ring"),
         ] {
             assert!(
@@ -959,6 +987,7 @@ Fake By Name\tfixture-gap
         }
 
         for already_implemented in [
+            ("79591c18-0065-49bb-a77a-734d4af87a3c", "Bloodhall Ooze"),
             ("8dac693b-c5c5-4d80-9739-a3b95949a213", "Graceful Antelope"),
             ("1af26f29-627c-48e5-a19d-deb43a11a846", "Hazy Homunculus"),
             ("4fcfe370-ba33-438f-bd96-2ae560f59df9", "Wall of Vipers"),

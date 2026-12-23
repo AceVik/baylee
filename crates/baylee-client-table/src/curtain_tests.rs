@@ -221,13 +221,16 @@ fn a_rendered_client_never_acknowledges_just_the_first_view() {
 /// The pass-only priority in front of the seat, as 01a24b77 had it after
 /// Recruiter of the Guard's search resolved: empty stack, nothing castable.
 fn pass_only_priority() -> HostMessage {
-    HostMessage::Choice(Box::new(Pending::Priority {
-        player: PlayerId::new(0),
-        legal: Box::new(baylee_engine::choice::LegalActions {
-            can_pass: true,
-            ..Default::default()
+    HostMessage::Choice(
+        Box::new(Pending::Priority {
+            player: PlayerId::new(0),
+            legal: Box::new(baylee_engine::choice::LegalActions {
+                can_pass: true,
+                ..Default::default()
+            }),
         }),
-    }))
+        None,
+    )
 }
 
 /// #18 (01a24b77): an automation setting answers no question. The engine

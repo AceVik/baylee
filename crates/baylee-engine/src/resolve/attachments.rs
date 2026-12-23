@@ -146,6 +146,7 @@ pub(super) fn can_attach_object(state: &GameState, attachment: ObjectId, host: O
         && !recipient.status.contains(Status::PHASED_OUT)
         && recipient.characteristics().types.contains(required)
         && !crate::eval::protected_from(state, host, attachment)
+        && !crate::static_rules::cant_be_attached_to(state, object, recipient)
 }
 
 fn slot_references(

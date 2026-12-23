@@ -22,8 +22,9 @@
 //! token on the battlefield was inert whatever its name said.
 
 use baylee_cards_dsl::{
-    AbilityDef, Effect, Filter, KeywordSet, Modifier, PlayerRel, PtCount, TargetSpec, TokenDef,
-    Trigger, activated, cost, mana_ability, static_ability, triggered,
+    AbilityDef, Amount, CounterKind, Duration, Effect, Filter, KeywordSet, Modifier, PlayerRel,
+    PtCount, TargetReq, TargetSpec, TokenDef, Trigger, activated, cost, mana_ability,
+    static_ability, triggered,
 };
 pub use baylee_cards_dsl::{INCUBATOR_TOKEN, PHYREXIAN_TOKEN, SPIRIT_X_X_WHITE};
 use baylee_core::color::{Color, ColorSet};
@@ -758,6 +759,26 @@ static SENTENCES: &[(&TokenDef, &[&str])] = &[
             "Whenever Hanweir, the Writhing Township attacks, create two 3/2 colorless Eldrazi Horror creature tokens that are tapped and attacking.",
         ],
     ),
+    (
+        &CHITTERING_HOST,
+        &[
+            "When this creature enters, other creatures you control get +1/+0 and gain menace until end of turn.",
+        ],
+    ),
+    (
+        &TITANIA_GAEA_INCARNATE,
+        &[
+            "Titania's power and toughness are each equal to the number of lands you control.",
+            "When Titania enters, return all land cards from your graveyard to the battlefield tapped.",
+            "{3}{G}: Put four +1/+1 counters on target land you control. It becomes a 0/0 Elemental creature with haste. It's still a land.",
+        ],
+    ),
+    (
+        &RAGNAROK_DIVINE_DELIVERANCE,
+        &[
+            "When Ragnarok dies, destroy target permanent and return target nonlegendary permanent card from your graveyard to the battlefield.",
+        ],
+    ),
     // Generated tokens, each quoted by the card that makes it.
     // Eldrazi Spawn: Awakening Zone and every Spawn maker.
     (
@@ -969,5 +990,155 @@ pub static BRISELA_VOICE_OF_NIGHTMARES: TokenDef = TokenDef {
         .union(KeywordSet::LIFELINK),
     abilities: BRISELA_VOICE_OF_NIGHTMARES_ABILITIES,
     scryfall_id: "5a7a212e-e0b6-4f12-a95c-173cae023f93",
+    ..TokenDef::DEFAULT
+};
+
+/// "Other creatures you control".
+static YOUR_OTHER_CREATURES: Filter =
+    Filter::And(&[Filter::CREATURE, Filter::ControlledByYou, Filter::Another]);
+
+static CHITTERING_HOST_ABILITIES: &[AbilityDef] = &[triggered!(
+    Trigger::ETB,
+    &[Effect::PumpFilter {
+        filter: &YOUR_OTHER_CREATURES,
+        controlled_by: None,
+        power: Amount::Fixed(1),
+        toughness: Amount::Fixed(0),
+        keywords: KeywordSet::MENACE,
+        duration: Duration::UntilEndOfTurn,
+    }]
+)];
+
+/// 5/6 colorless Creature — Eldrazi Horror with haste, menace, and "When this
+/// creature enters, other creatures you control get +1/+0 and gain menace
+/// until end of turn." (Graf Rats // Midnight Scavengers meld back face, INR
+/// #123b).
+pub static CHITTERING_HOST: TokenDef = TokenDef {
+    name: "Chittering Host",
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::ELDRAZI, creature::HORROR],
+    power: Some(5),
+    toughness: Some(6),
+    keywords: KeywordSet::HASTE.union(KeywordSet::MENACE),
+    abilities: CHITTERING_HOST_ABILITIES,
+    scryfall_id: "607d82bd-13b1-499a-9005-0381e716013a",
+    ..TokenDef::DEFAULT
+};
+
+static TITANIA_GAEA_INCARNATE_ABILITIES: &[AbilityDef] = &[
+    static_ability!(
+        Filter::This,
+        Modifier::CharacteristicPT {
+            count: PtCount::YouControl(&Filter::YOUR_LAND),
+            toughness_plus: 0,
+        }
+    ),
+    triggered!(
+        Trigger::ETB,
+        &[Effect::YourGraveyardToBattlefield {
+            filter: &Filter::LAND,
+            tapped: true,
+        }]
+    ),
+    activated!(
+        cost!("{3}{G}"),
+        &[
+            Effect::AddCounter {
+                kind: CounterKind::P1P1,
+                amount: Amount::Fixed(4),
+            },
+            Effect::continuous(
+                &Filter::This,
+                Modifier::AddType(TypeSet::CREATURE),
+                Duration::Indefinitely
+            ),
+            Effect::continuous(
+                &Filter::This,
+                Modifier::AddSubtype(creature::ELEMENTAL),
+                Duration::Indefinitely
+            ),
+            Effect::continuous(
+                &Filter::This,
+                Modifier::AddKeyword(KeywordSet::HASTE),
+                Duration::Indefinitely
+            ),
+            Effect::continuous(&Filter::This, Modifier::SetPT(0, 0), Duration::Indefinitely)
+        ],
+        target = Some(TargetSpec::Object(&Filter::YOUR_LAND))
+    ),
+];
+
+/// */* green Legendary Creature — Elemental Avatar with reach, vigilance,
+/// trample and haste, as large as your lands are many, that brings your lands
+/// back from the graveyard and makes a land a creature (Titania, Voice of
+/// Gaea // Argoth, Sanctum of Nature meld back face, BRO #256b).
+pub static TITANIA_GAEA_INCARNATE: TokenDef = TokenDef {
+    name: "Titania, Gaea Incarnate",
+    colors: ColorSet::from_slice(&[Color::Green]),
+    types: TypeSet::CREATURE,
+    supertypes: baylee_core::types::SupertypeSet::LEGENDARY,
+    subtypes: &[creature::ELEMENTAL, creature::AVATAR],
+    power: Some(0),
+    toughness: Some(0),
+    keywords: KeywordSet::VIGILANCE
+        .union(KeywordSet::REACH)
+        .union(KeywordSet::TRAMPLE)
+        .union(KeywordSet::HASTE),
+    abilities: TITANIA_GAEA_INCARNATE_ABILITIES,
+    scryfall_id: "414b9230-9d25-4bdf-8b1e-b4fa2035b6a4",
+    ..TokenDef::DEFAULT
+};
+
+/// "Nonlegendary permanent card".
+static NONLEGENDARY_PERMANENT_CARD: Filter = Filter::And(&[
+    Filter::HasType(
+        TypeSet::ARTIFACT
+            .union(TypeSet::BATTLE)
+            .union(TypeSet::CREATURE)
+            .union(TypeSet::ENCHANTMENT)
+            .union(TypeSet::LAND)
+            .union(TypeSet::PLANESWALKER),
+    ),
+    Filter::Not(&Filter::HasSupertype(
+        baylee_core::types::SupertypeSet::LEGENDARY,
+    )),
+]);
+
+static RAGNAROK_DIVINE_DELIVERANCE_ABILITIES: &[AbilityDef] = &[triggered!(
+    Trigger::Dies(&Filter::This),
+    &[
+        Effect::destroy(TargetSpec::Object(&Filter::Any)),
+        Effect::WithSecondTarget(&[Effect::GraveyardToBattlefield {
+            target: TargetSpec::CardInGraveyard(&NONLEGENDARY_PERMANENT_CARD, PlayerRel::You),
+            owner_control: false,
+            counters: None,
+        }])
+    ],
+    targets = Some(TargetReq::one(TargetSpec::Object(&Filter::Any))),
+    second_targets = Some(TargetReq::one(TargetSpec::CardInGraveyard(
+        &NONLEGENDARY_PERMANENT_CARD,
+        PlayerRel::You
+    )))
+)];
+
+/// 7/6 black and green Legendary Creature — Beast Avatar with reach,
+/// vigilance, menace, trample and haste, whose death destroys a permanent and
+/// brings one back (Vanille, Cheerful l'Cie // Fang, Fearless l'Cie meld back
+/// face, FIN #99b).
+pub static RAGNAROK_DIVINE_DELIVERANCE: TokenDef = TokenDef {
+    name: "Ragnarok, Divine Deliverance",
+    colors: ColorSet::from_slice(&[Color::Black, Color::Green]),
+    types: TypeSet::CREATURE,
+    supertypes: baylee_core::types::SupertypeSet::LEGENDARY,
+    subtypes: &[creature::BEAST, creature::AVATAR],
+    power: Some(7),
+    toughness: Some(6),
+    keywords: KeywordSet::VIGILANCE
+        .union(KeywordSet::MENACE)
+        .union(KeywordSet::TRAMPLE)
+        .union(KeywordSet::REACH)
+        .union(KeywordSet::HASTE),
+    abilities: RAGNAROK_DIVINE_DELIVERANCE_ABILITIES,
+    scryfall_id: "01c5bafe-c995-4cef-90fb-7ccb95858511",
     ..TokenDef::DEFAULT
 };

@@ -368,9 +368,9 @@ fn alternative_cost_refuses_unread_conditions_and_unclaimed_keys_by_definition()
         (
             "Name:X\nTypes:Instant\n\
              S:Mode$ AlternativeCost | ValidSA$ Spell.Self | EffectZone$ All | \
-             Cost$ 0 | IsPresent$ Creature.YouCtrl | PresentCompare$ EQ1\n\
+             Cost$ 0 | IsPresent$ Creature.YouCtrl | PresentCompare$ NE1\n\
              A:SP$ Draw | NumCards$ 1",
-            "`PresentCompare$ EQ1`",
+            "`PresentCompare$ NE1`",
         ),
         (
             "Name:X\nTypes:Instant\n\

@@ -271,9 +271,7 @@ pub(super) fn sync(
         Option<Res<crate::hud::scale::SafeEdges>>,
     ),
     windows: Query<&Window, With<PrimaryWindow>>,
-    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))] dev_preview: Option<
-        Res<super::DevPreview>,
-    >,
+    #[cfg(feature = "dev-control")] dev_preview: Option<Res<super::DevPreview>>,
     mut roots: Query<(Entity, &mut Visibility), With<Lineup>>,
     mut slot_nodes: Query<SlotRow<'_>, SlotFilter>,
     portraits: Query<(Entity, &Portrait, &ChildOf, Option<&avatar::Avatar>)>,
@@ -325,7 +323,7 @@ pub(super) fn sync(
             e.margin(w, scale.as_deref().map_or(1., |s| s.0)).x
         });
 
-    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+    #[cfg(feature = "dev-control")]
     let preview_seats = dev_preview.as_deref().and_then(|p| {
         let mut seats = ranked::dev_preview_seats(p.mode?, lang);
         for (index, seat) in seats.iter_mut().enumerate() {
@@ -344,7 +342,7 @@ pub(super) fn sync(
         Some(seats)
     });
 
-    #[cfg(not(all(feature = "dev-control", not(target_arch = "wasm32"))))]
+    #[cfg(not(feature = "dev-control"))]
     let preview_seats: Option<Vec<Seat>> = None;
 
     let previewing = preview_seats.is_some();

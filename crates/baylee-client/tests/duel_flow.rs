@@ -377,7 +377,7 @@ impl Client {
                     self.music.push(request);
                     self.view = Some(*v);
                 }
-                HostMessage::Choice(p) => self.pending = Some(*p),
+                HostMessage::Choice(p, _) => self.pending = Some(*p),
                 HostMessage::Failed(e) => {
                     let asked = self.asked.unwrap_or("nothing this loop asked about");
                     let sent = self.sent.as_deref().unwrap_or("nothing");

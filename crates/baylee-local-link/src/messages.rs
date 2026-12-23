@@ -1,6 +1,7 @@
 //! Messages and checkpoints shared by local and remote duel hosts.
 use baylee_core::ids::PlayerId;
 use baylee_engine::choice::Pending;
+use baylee_engine::engine::DecisionNote;
 use baylee_view::{GameStatic, LogTail, PlayerView};
 
 /// Something a host tells the client.
@@ -16,8 +17,9 @@ pub enum HostMessage {
     /// several frames repeating one view and `seq`, each with the next part
     /// of the log. Every frame's lines count, whatever becomes of its view.
     View(Box<PlayerView>, Option<LogTail>),
-    /// A choice addressed to this seat.
-    Choice(Box<Pending>),
+    /// A choice addressed to this seat, and what it is about when the host
+    /// says so (`docs/protocol.md` §"What a question is about").
+    Choice(Box<Pending>, Option<Box<DecisionNote>>),
     /// Something went wrong; the string is safe to show a player.
     Failed(String),
     /// The table is open: every human seat has prepared it and the shared

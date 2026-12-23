@@ -449,7 +449,7 @@ pub(super) fn exec_choice(
             })
         }
         Effect::PlayersChooseMode(spec) => {
-            let after_len = res.effects.len().saturating_sub(res.pc + 1);
+            let after_len = res.instructions_left();
             if res
                 .subject
                 .repeat_frames
@@ -1518,7 +1518,7 @@ pub(super) fn exec_choice(
                         loc.index,
                     )
                 });
-            if key.is_some_and(|key| state.ability_fires.contains_key(&key))
+            if key.is_some_and(|key| state.once_each_turn_taken(key, you))
                 || !may_clause_possible(state, res, effects)
             {
                 return None;

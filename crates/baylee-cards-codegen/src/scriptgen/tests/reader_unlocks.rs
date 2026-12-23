@@ -3525,19 +3525,25 @@ fn wave10b_pump_kwchoice_prevent_valid_and_self_lki_counters() {
         self_lki_counters.abilities[0]
     );
 
-    // Non-self TriggeredCard$CardCounters.P1P1 or CardCounters.ALL must stay refused.
+    // Another card's counters must stay refused; every counter of this card as
+    // it last was is `TotalCountersOnSource`.
     assert!(refused(
         "Name:OtherTracker\nManaCost:3 B\nTypes:Enchantment\n\
          T:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Creature.YouCtrl | TriggerZones$ Battlefield | Execute$ DrawN\n\
          SVar:DrawN:DB$ Draw | Defined$ You | NumCards$ X\n\
          SVar:X:TriggeredCard$CardCounters.P1P1"
     ));
-    assert!(refused(
+    let every_kind = read(
         "Name:AllCounterTracker\nManaCost:3 B\nTypes:Creature\nPT:2/2\n\
          T:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Card.Self | Execute$ DrawN\n\
          SVar:DrawN:DB$ Draw | Defined$ You | NumCards$ X\n\
-         SVar:X:TriggeredCard$CardCounters.ALL"
-    ));
+         SVar:X:TriggeredCard$CardCounters.ALL",
+    );
+    assert!(
+        every_kind.abilities[0].contains("Amount::TotalCountersOnSource"),
+        "{}",
+        every_kind.abilities[0]
+    );
 }
 
 #[test]
@@ -4363,14 +4369,28 @@ fn wave13c_fix_374_permanent_spell_cast_and_token_copy_guard() {
         echo_mage.abilities[0]
     );
 
-    // #374 CR 111.10/111.13: CopySpellAbility must refuse cast triggers whose
-    // Oracle creates a token copy directly on the battlefield.
-    assert!(refused(
-        "Name:TokenCastDouble\nManaCost:3 U\nTypes:Legendary Creature\nPT:2/2\n\
-         T:Mode$ SpellCast | ValidCard$ Card.Self | Execute$ TrigCopy\n\
-         SVar:TrigCopy:DB$ CopySpellAbility | Defined$ TriggeredSpellAbility | NonLegendary$ True\n\
-         Oracle:When you cast this spell, create a token that's a copy of it, except it isn't legendary."
+    // #374 CR 111.10/111.13: a cast trigger whose Oracle creates a token copy
+    // directly on the battlefield is no copy of a spell. Read is the printed
+    // exception; the same line without it says something no card prints.
+    let cast_double = |sentence: &str| {
+        format!(
+            "Name:TokenCastDouble\nManaCost:3 U\nTypes:Legendary Creature\nPT:2/2\n\
+             T:Mode$ SpellCast | ValidCard$ Card.Self | Execute$ TrigCopy\n\
+             SVar:TrigCopy:DB$ CopySpellAbility | Defined$ TriggeredSpellAbility | NonLegendary$ True\n\
+             Oracle:When you cast this spell, {sentence}."
+        )
+    };
+    let made = read(&cast_double(
+        "create a token that's a copy of it, except it isn't legendary",
     ));
+    assert!(
+        made.abilities[0].contains("Effect::CreateTokenCopy { target: TargetSpec::EventObject,")
+            && made.abilities[0].contains("CopyMod::RemoveSupertype(SupertypeSet::LEGENDARY)")
+            && !made.abilities[0].contains("CopySpellOrAbility"),
+        "{}",
+        made.abilities[0]
+    );
+    assert!(refused(&cast_double("create a token that's a copy of it")));
     // A real spell-copying card that also has another token-copying sentence stays allowed.
     let real_copy = read(
         "Name:DualMirror\nManaCost:2 U R\nTypes:Instant\n\
@@ -5308,10 +5328,16 @@ fn wave16c_incubate_exploited_warped_snow_and_supported_apis() {
         "{}",
         inc_cast.abilities[0]
     );
-    assert!(refused(
-        "Name:BadIncTimes\nManaCost:X W\nTypes:Sorcery\n\
-         A:SP$ Incubate | Amount$ 2 | Times$ X\nSVar:X:Count$xPaid"
-    ));
+    let inc_x = read(
+        "Name:CountedHatch\nManaCost:X W\nTypes:Sorcery\n\
+         A:SP$ Incubate | Amount$ 2 | Times$ X\nSVar:X:Count$xPaid",
+    );
+    assert!(
+        inc_x.abilities[0]
+            .contains("Effect::Repeat { times: Amount::X, effects: &[Effect::incubate(2)] }"),
+        "{}",
+        inc_x.abilities[0]
+    );
 
     // Exploited self trigger + filtered exploiter/exploited + TriggeredExploited$CardPower.
     let exp_self = read(
@@ -8630,11 +8656,16 @@ fn present_zone_exile_graveyard_daytime_and_linked_exile_may_play_unlocks() {
 
 #[test]
 fn exile_present_and_linked_exile_soundness_refusal_guards() {
-    // 2HG soundness: OppOwn in PresentZone$ Exile stays refused.
-    assert!(refused(
-        "Name:Warden of the Beyond\nManaCost:2 W\nTypes:Creature Human Wizard\nPT:2/2\n\
-         S:Mode$ Continuous | AffectedDefined$ Self | AddPower$ 2 | AddToughness$ 2 | IsPresent$ Card.OppOwn | PresentZone$ Exile"
-    ));
+    // 2HG soundness: OppOwn in PresentZone$ Exile is a card an opponent owns,
+    // never one a teammate does; two such cards may be two opponents' ones.
+    let warden = "Name:Warden of the Beyond\nManaCost:2 W\nTypes:Creature Human Wizard\nPT:2/2\n\
+         S:Mode$ Continuous | AffectedDefined$ Self | AddPower$ 2 | AddToughness$ 2 | IsPresent$ Card.OppOwn | PresentZone$ Exile";
+    assert!(
+        read(warden)
+            .statics
+            .contains("Filter::OwnedBy(PlayerRel::EachOpponent)")
+    );
+    assert!(refused(&format!("{warden} | PresentCompare$ GE2")));
 
     // Linked-exile MayPlay beside an unlinked Dig -> ExileTop producer stays refused (Rona).
     assert!(refused(

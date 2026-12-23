@@ -1291,6 +1291,7 @@ impl Effect {
             | Effect::ReturnFromGraveyardOf { .. }
             | Effect::DestroyRandom { .. }
             | Effect::RevealTopPutOntoBattlefield { .. }
+            | Effect::PickEach { .. }
             | Effect::ChoosePlayerFrom { .. }
             | Effect::ChoosePlayerAtRandom { .. }
             | Effect::CantBeBlockedByPlayerThisTurn { .. }
@@ -1484,6 +1485,7 @@ impl Effect {
             | Effect::MayExileTokensCreatedWithThisForCounters { .. }
             | Effect::ExileSourceWithCounters { .. }
             | Effect::ExileEventFromGraveyardWithCounters { .. }
+            | Effect::ExileEventCardFromGraveyard
             | Effect::ExileTargetsWithCounters { .. }
             | Effect::RemoveCountersFromChosenExile { .. }
             | Effect::MoveSourceToOwnerGraveyard

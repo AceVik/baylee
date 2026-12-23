@@ -978,14 +978,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // rides along on the object: a copy of this spell may be retargeted
         // during resolution (CR 707.10c), and the resolver has no card lookup
         // of its own to re-derive it from.
-        let target_req = self.wizard_target_req(wizard);
-        let second_target_req = self.wizard_second_target_req(wizard);
+        let target_req = self.announced_target_req(wizard);
+        let second_target_req = self.announced_second_target_req(wizard);
         let extra_target_instances: Vec<crate::object::ExtraTargetInstance> = wizard
             .extra_targets
             .iter()
             .enumerate()
             .filter_map(|(i, (targets, players))| {
-                let (_, _, req) = self.wizard_extra_clause(wizard, 2 + i)?;
+                let (_, _, req) = self.announced_extra_clause(wizard, 2 + i)?;
                 Some(crate::object::ExtraTargetInstance {
                     targets: targets.clone(),
                     players: *players,
@@ -1063,7 +1063,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             obj.set_controller(player);
             obj.targets.clone_from(&wizard.targets);
             obj.target_players = wizard.target_players;
-            obj.target_req = target_req;
+            obj.set_target_req(target_req);
             obj.set_second(wizard.second_targets.clone(), second_target_req);
             obj.set_second_players(wizard.second_target_players);
             obj.set_extra_targets(extra_target_instances);

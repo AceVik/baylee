@@ -800,7 +800,7 @@ fn a_static_ability_refuses_what_it_cannot_say() {
     assert!(refused(
         "Name:X\nTypes:Creature\n\
          S:Mode$ Continuous | Affected$ Creature.YouCtrl | AddPower$ 1 | \
-         IsPresent$ Island.YouCtrl | PresentCompare$ EQ2\n"
+         IsPresent$ Island.YouCtrl | PresentCompare$ NE2\n"
     ));
     // A mode that is not Continuous is not this rule.
     assert!(refused(
@@ -4151,7 +4151,6 @@ fn wave14a_modular_soulbond_renown_and_refusals() {
     );
 
     for bad in [
-        "Name:ModSun\nManaCost:3\nTypes:Artifact Creature\nPT:0/0\nK:Modular:Sunburst",
         "Name:ModBare\nManaCost:1\nTypes:Artifact Creature\nPT:0/0\nK:Modular",
         "Name:ModSpell\nManaCost:1\nTypes:Instant\nK:Modular:1\nA:SP$ Draw | NumCards$ 1",
         "Name:RenZero\nManaCost:W\nTypes:Creature\nPT:1/1\nK:Renown:0",

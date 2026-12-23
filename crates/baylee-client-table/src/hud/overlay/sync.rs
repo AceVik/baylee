@@ -10,6 +10,26 @@ type Lettering<'w> = (
     Option<Res<'w, UiScale>>,
 );
 
+/// The cards of the hand and the rows of the stack the question standing in
+/// front of this seat is about: those it takes, and the spells the one being
+/// cast could target at the X on the dial ([`crate::xpreview`]), which are lit
+/// and take no press.
+pub fn lit_by_the_question(
+    duel: &Duel,
+    board: &baylee_client_core::board::BoardModel,
+) -> Vec<ObjectId> {
+    let Some(question) = duel.interaction.as_ref() else {
+        return Vec::new();
+    };
+    board
+        .hand
+        .iter()
+        .map(|c| c.id)
+        .chain(board.stack.iter().map(|item| item.id))
+        .filter(|id| question.is_selectable(*id) || crate::xpreview::would_be_target(duel, *id))
+        .collect()
+}
+
 /// Rebuilds the overlay when anything it shows changes.
 #[allow(clippy::too_many_arguments)]
 #[allow(clippy::too_many_lines)] // one retained-UI rebuild, sectioned by comments
@@ -239,15 +259,7 @@ pub fn sync_overlay(
     // The stack joined it by the same road. Every card in the game that says
     // "target spell" points at a row of that panel, and until those rows
     // became clickable there was nothing there to light.
-    let selectable: Vec<ObjectId> = duel.interaction.as_ref().map_or_default(|i| {
-        board
-            .hand
-            .iter()
-            .map(|c| c.id)
-            .chain(board.stack.iter().map(|item| item.id))
-            .filter(|id| i.is_selectable(*id))
-            .collect()
-    });
+    let selectable = lit_by_the_question(&duel, board);
 
     // The rebuild, which is no longer a clean sweep: the root and the shelf
     // stand, everything else is torn down and written again.

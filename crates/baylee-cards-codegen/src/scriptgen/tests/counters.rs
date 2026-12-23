@@ -171,20 +171,10 @@ fn put_counter_up_to_x_attached_subability_and_turn_face_up() {
         stadium.abilities[0]
     );
 
-    for bad in [
-        "Name:BadAttackSupportX\nManaCost:X R\nTypes:Creature\nPT:2/2\n\
+    let bad = "Name:BadAttackSupportX\nManaCost:X R\nTypes:Creature\nPT:2/2\n\
          T:Mode$ Attacks | ValidCard$ Card.Self | TriggerZones$ Battlefield | Execute$ P\n\
-         SVar:P:DB$ PutCounter | Support$ X\nSVar:X:Count$xPaid",
-        "Name:BadNonXUpTo\nManaCost:2 G\nTypes:Sorcery\n\
-         A:SP$ PutCounter | CounterNum$ 1 | CounterType$ P1P1 | TargetMin$ 0 | TargetMax$ X | ValidTgts$ Creature\n\
-         SVar:X:Count$Valid Artifact",
-        "Name:BadTriggerAmountUpTo\nManaCost:2 G\nTypes:Creature\nPT:2/2\n\
-         T:Mode$ LifeGained | ValidPlayer$ You | TriggerZones$ Battlefield | Execute$ P\n\
-         SVar:P:DB$ PutCounter | CounterNum$ 1 | CounterType$ P1P1 | TargetMin$ 0 | TargetMax$ X | ValidTgts$ Creature\n\
-         SVar:X:TriggerCount$LifeAmount",
-    ] {
-        assert!(refused(bad), "must refuse:\n{bad}");
-    }
+         SVar:P:DB$ PutCounter | Support$ X\nSVar:X:Count$xPaid";
+    assert!(refused(bad), "must refuse:\n{bad}");
 }
 
 #[test]

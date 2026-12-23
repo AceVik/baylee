@@ -310,6 +310,7 @@ fn self_only_time_and_lore_counter_arrivals_never_target_clock_score() {
     probe_kes_and_scroll();
     probe_as_foretold_and_myth_realized();
     probe_cursed_recording_and_wilfred_mott();
+    probe_the_moment_and_maelstrom_djinn();
 }
 
 fn probe_soultether_and_lavacore() {
@@ -1020,4 +1021,197 @@ fn keldon_warcaller_advances_friendly_saga_and_mind_unbound_and_hourglass_are_se
             && after.graveyards[0].iter().any(|o| o.id == saga),
         "History of Benalia completed Chapter III and moved to the graveyard"
     );
+}
+
+fn probe_the_moment_and_maelstrom_djinn() {
+    let me = PlayerId::new(0);
+    // The Moment adds a self-only time counter on its controller's upkeep.
+    let preset = position(&[], &["The Moment"]);
+    let mut engine = Engine::new(&preset, RegistryLookup).unwrap();
+    let main = advance_to_step(&mut engine, me, 1, baylee_view::Step::Main);
+    let moment = untapped(&main, "The Moment")[0];
+    assert_eq!(
+        time_counters_on(&main, moment, baylee_view::CounterKind::Time),
+        1
+    );
+
+    // Maelstrom Djinn puts both of its time counters on itself as it is
+    // turned face up.
+    let preset = position(&["Maelstrom Djinn"], &["Island"; 6]);
+    let mut engine = Engine::new(&preset, RegistryLookup).unwrap();
+    let main = advance_to_step(&mut engine, me, 1, baylee_view::Step::Main);
+    let djinn = main.hand[0].id;
+    float(&mut engine, &untapped(&main, "Island"));
+    engine
+        .apply(me, PlayerAction::CastSpell { card: djinn })
+        .unwrap();
+    settle(&mut engine, &[]);
+    engine
+        .apply(
+            me,
+            PlayerAction::ActivateAbility {
+                source: djinn,
+                ability_index: baylee_engine::choice::TURN_FACE_UP,
+            },
+        )
+        .unwrap();
+    settle(&mut engine, &[]);
+    let up = asked_view(engine.state(), me, 0, engine.pending());
+    assert_eq!(
+        time_counters_on(&up, djinn, baylee_view::CounterKind::Time),
+        2
+    );
+}
+
+/// "Put a lore counter on target Saga you control": the agent names the Saga
+/// with chapters to come, not the one the counter would finish, and an
+/// opponent's Saga is never offered.
+#[test]
+fn clash_of_the_eikons_advances_a_saga_short_of_its_last_chapter() {
+    let (me, them) = (PlayerId::new(0), PlayerId::new(1));
+    let mut preset = position(
+        &["Clash of the Eikons"],
+        &["The First Iroan Games", "History of Benalia", "Forest"],
+    );
+    preset.seats[1].starting_battlefield = vec![entry("The First Iroan Games")];
+    let mut engine = Engine::new(&preset, RegistryLookup).unwrap();
+    let agent = HeuristicAgent::new(AIProfile::EXPERT);
+    let mut main = None;
+    for seq in 0..250 {
+        let pending = engine.pending().clone();
+        let seat = pending_player(&pending).expect("live game");
+        let view = asked_view(engine.state(), seat, seq, &pending);
+        let quiet = view.stack.is_empty() && matches!(pending, Pending::Priority { .. });
+        if quiet && seat == me && view.active == me && view.step == baylee_view::Step::Main {
+            main = Some(view);
+            break;
+        }
+        let action = match pending {
+            Pending::Mulligan { .. } => PlayerAction::MulliganKeep,
+            Pending::Priority { .. } => PlayerAction::PassPriority,
+            _ => agent.act_with_context(&view, &pending, &engine.decision_context()),
+        };
+        engine.apply(seat, action).unwrap();
+    }
+    let main = main.expect("a quiet main phase");
+    let games = find_named_on_side(&main, me, "The First Iroan Games");
+    let history = find_named_on_side(&main, me, "History of Benalia");
+    let theirs = find_named_on_side(&main, them, "The First Iroan Games");
+    let lore = |view: &PlayerView, id| time_counters_on(view, id, baylee_view::CounterKind::Lore);
+    let before = lore(&main, games);
+    assert_eq!((before, lore(&main, history)), (2, 2));
+
+    float(&mut engine, &untapped(&main, "Forest"));
+    let clash = main.hand[0].id;
+    engine
+        .apply(me, PlayerAction::CastSpell { card: clash })
+        .unwrap();
+    let Pending::ChooseCastMode { options, .. } = engine.pending().clone() else {
+        panic!("the modes, got {:?}", engine.pending());
+    };
+    let advance = options
+        .iter()
+        .find(|o| matches!(o.kind, baylee_engine::choice::CastModeKind::Modes(0b100)))
+        .expect("the third mode on its own");
+    engine
+        .apply(
+            me,
+            PlayerAction::ChooseMode(usize::try_from(advance.index).unwrap()),
+        )
+        .unwrap();
+    let pending = engine.pending().clone();
+    let Pending::ChooseTargets { options, .. } = &pending else {
+        panic!("the Saga, got {pending:?}");
+    };
+    assert!(options.contains(&games) && options.contains(&history));
+    assert!(!options.contains(&theirs), "a Saga you control");
+    let view = asked_view(engine.state(), me, 0, &pending);
+    let answer = agent.act_with_context(&view, &pending, &engine.decision_context());
+    let PlayerAction::ChooseTargets { objects, .. } = &answer else {
+        panic!("a target, got {answer:?}");
+    };
+    assert_eq!(
+        objects,
+        &[games],
+        "the last chapter would end the other one"
+    );
+    engine.apply(me, answer).unwrap();
+    for _ in 0..8 {
+        if engine.state().object(clash).unwrap().zone == baylee_engine::zone::Zone::Graveyard {
+            break;
+        }
+        let seat = pending_player(engine.pending()).unwrap();
+        engine.apply(seat, PlayerAction::PassPriority).unwrap();
+    }
+    let after = asked_view(engine.state(), me, 0, engine.pending());
+    assert_eq!(lore(&after, games), before + 1);
+}
+
+/// Plays seat 0 to its own quiet main phase, the agent answering what the
+/// Sagas ask on the way.
+fn main_with_sagas(
+    engine: &mut Engine<RegistryLookup>,
+    agent: &HeuristicAgent,
+    me: PlayerId,
+) -> PlayerView {
+    for seq in 0..250 {
+        let pending = engine.pending().clone();
+        let seat = pending_player(&pending).expect("live game");
+        let view = asked_view(engine.state(), seat, seq, &pending);
+        let quiet = view.stack.is_empty() && matches!(pending, Pending::Priority { .. });
+        if quiet && seat == me && view.active == me && view.step == baylee_view::Step::Main {
+            return view;
+        }
+        let action = match pending {
+            Pending::Mulligan { .. } => PlayerAction::MulliganKeep,
+            Pending::Priority { .. } => PlayerAction::PassPriority,
+            _ => agent.act_with_context(&view, &pending, &engine.decision_context()),
+        };
+        engine.apply(seat, action).unwrap();
+    }
+    panic!("no quiet main phase");
+}
+
+/// Satsuki, the Living Lore: "{T}: Put a lore counter on each Saga you
+/// control." Nothing is aimed, so `clock_score` is never asked, and the worth
+/// of a lore counter is unread (`counters` in `baylee-ai`'s `worth`): the
+/// agent leaves the ability alone. That is the limit Time Bomb's sweep has,
+/// and it never ends a Saga of its own by mistake. Played by hand, the
+/// ability counts on the Saga of its controller and on no other.
+#[test]
+fn the_ai_leaves_satsukis_unread_lore_counters_alone_and_they_reach_own_sagas_only() {
+    let (me, them) = (PlayerId::new(0), PlayerId::new(1));
+    let agent = HeuristicAgent::new(AIProfile::EXPERT);
+    let lore = |view: &PlayerView, id| time_counters_on(view, id, baylee_view::CounterKind::Lore);
+    let mut preset = position(&[], &["Satsuki, the Living Lore", "The First Iroan Games"]);
+    preset.seats[1].starting_battlefield = vec![entry("The First Iroan Games")];
+    let mut engine = Engine::new(&preset, RegistryLookup).unwrap();
+    let main = main_with_sagas(&mut engine, &agent, me);
+    let satsuki = find_named_on_side(&main, me, "Satsuki, the Living Lore");
+    let mine = find_named_on_side(&main, me, "The First Iroan Games");
+    let theirs = find_named_on_side(&main, them, "The First Iroan Games");
+    let tap = PlayerAction::ActivateAbility {
+        source: satsuki,
+        ability_index: 0,
+    };
+    let Pending::Priority { legal, .. } = engine.pending().clone() else {
+        unreachable!("a quiet main phase")
+    };
+    assert!(legal.abilities.contains(&(satsuki, 0)), "it is offered");
+    assert_ne!(
+        agent.act_with_context(&main, engine.pending(), &engine.decision_context()),
+        tap,
+        "once a lore counter has a worth, assert that the agent takes it for \
+         a Saga with a chapter ahead and declines it for the last one"
+    );
+
+    let (before, facing) = (lore(&main, mine), lore(&main, theirs));
+    engine.apply(me, tap).unwrap();
+    for _ in 0..2 {
+        let seat = pending_player(engine.pending()).unwrap();
+        engine.apply(seat, PlayerAction::PassPriority).unwrap();
+    }
+    let after = asked_view(engine.state(), me, 0, engine.pending());
+    assert_eq!(lore(&after, mine), before + 1);
+    assert_eq!(lore(&after, theirs), facing, "each Saga you control");
 }

@@ -11,6 +11,7 @@ static CREATURE_WITHOUT_FLYING: Filter = Filter::And(&[Filter::CREATURE, Filter:
 static TARGETS_MINE: Filter = Filter::TargetsPermanentYouControl;
 static TARGETS_MY_LAND: Filter = Filter::TargetsYouControl(&Filter::LAND);
 static ACTIVATED_FROM_ARTIFACT: Filter = Filter::ActivatedAbilityFrom(&Filter::ARTIFACT);
+static BY_POWER: Filter = Filter::PowerAtMostAmount(&baylee_cards_dsl::Amount::X);
 
 #[test]
 fn source_damage_history_stays_unknown_even_with_marked_damage() {
@@ -23,6 +24,7 @@ fn source_damage_history_stays_unknown_even_with_marked_damage() {
         for filter in [
             &Filter::DealtDamageToSourceThisTurn,
             &Filter::DealtDamageBySourceThisTurn,
+            &Filter::DealtDamageToPlayerThisTurn(baylee_cards_dsl::effect::PlayerRel::You),
         ] {
             assert_eq!(matches(&view, &object, filter), None);
             assert_eq!(matches(&view, &object, &Filter::Not(filter)), None);
@@ -315,8 +317,12 @@ fn hidden_target_descriptions_preserve_unknown_under_negation() {
     assert_eq!(matches(&view, &hidden_candidate, &TARGETS_MINE), None);
 }
 
+/// [`matches`] is asked about costs and sources, which announce no X, and
+/// says nothing; the target count asks for some X (CR 601.2b), and any mana
+/// value is one, a negated one included, as the engine offers it.
 #[test]
-fn an_unannounced_x_stays_unknown_for_every_candidate_mana_value() {
+fn an_unannounced_x_is_unknown_to_a_cost_and_open_to_a_target() {
+    static BY_POWER: Filter = Filter::PowerAtMostAmount(&baylee_cards_dsl::Amount::X);
     for mana_value in [0, 1, 5, u32::MAX] {
         let mut object = printed(1, 0, "X fixture", 1);
         object.mana_value = mana_value;
@@ -328,15 +334,121 @@ fn an_unannounced_x_stays_unknown_for_every_candidate_mana_value() {
             matches(&view, &object, &Filter::Not(&Filter::CmcExactlyX)),
             None
         );
+        for filter in [
+            &Filter::CmcExactlyX,
+            &Filter::CmcAtMostX,
+            &Filter::TwiceCmcExactlyX,
+            &Filter::Not(&Filter::CmcExactlyX),
+        ] {
+            assert_eq!(
+                legal_targets(&view, &TargetSpec::Object(filter)),
+                Some(1),
+                "{filter:?}"
+            );
+            assert!(unreadable_leaf(&view, &object, filter).is_none());
+        }
+        // The engine asks an amount only whether there is a power at all.
+        assert_eq!(matches(&view, &object, &BY_POWER), None);
         assert_eq!(
-            legal_targets(&view, &TargetSpec::Object(&Filter::CmcExactlyX)),
-            None
+            legal_targets(&view, &TargetSpec::Object(&BY_POWER)),
+            Some(1)
         );
-        assert!(matches!(
-            unreadable_leaf(&view, &object, &Filter::CmcExactlyX),
-            Some(Filter::CmcExactlyX)
-        ));
     }
+}
+
+/// The number once it stands on the dial: each X leaf compares, and the
+/// reader of an amount puts the same number in its place.
+#[test]
+fn a_dialled_x_is_compared_as_the_engine_compares_it() {
+    let mut object = printed(1, 0, "X fixture", 1);
+    object.mana_value = 3;
+    object.power = Some(2);
+    let view = ViewBuilder::new(2)
+        .with_battlefield(0, vec![object.clone()])
+        .build();
+    let at = |filter: &Filter| -> Vec<u32> {
+        (0..=8)
+            .filter(|x| matches_at(&view, &object, filter, Walk::at(*x)) == Some(true))
+            .collect()
+    };
+    assert_eq!(at(&Filter::CmcExactlyX), [3]);
+    assert_eq!(at(&Filter::CmcAtMostX), [3, 4, 5, 6, 7, 8]);
+    assert_eq!(at(&Filter::TwiceCmcExactlyX), [6]);
+    assert_eq!(at(&BY_POWER), [2, 3, 4, 5, 6, 7, 8]);
+}
+
+/// An alternative that holds is enough, whatever cannot be read beside it:
+/// with the unread one first the whole filter said nothing, and a legal
+/// target stayed dark. Only where none holds does the unread one decide.
+#[test]
+fn a_readable_alternative_that_holds_is_enough() {
+    static EITHER_WAY: [Filter; 2] = [
+        Filter::Or(&[Filter::DealtDamageThisTurn, Filter::CREATURE]),
+        Filter::Or(&[Filter::CREATURE, Filter::DealtDamageThisTurn]),
+    ];
+    static GIFT: Filter = Filter::ByGift {
+        ordinary: &Filter::DealtDamageThisTurn,
+        promised: &Filter::CREATURE,
+    };
+    let mut creature = printed(1, 1, "Alternative fixture", 1);
+    creature.types = TypeSet::CREATURE;
+    let mut land = printed(2, 1, "Alternative fixture", 1);
+    land.types = TypeSet::LAND;
+    let view = ViewBuilder::new(2)
+        .with_battlefield(1, vec![creature.clone(), land.clone()])
+        .build();
+    for filter in EITHER_WAY.iter().chain([&GIFT]) {
+        assert_eq!(matches(&view, &creature, filter), Some(true), "{filter:?}");
+        assert_eq!(matches(&view, &land, filter), None, "{filter:?}");
+        let refused = Filter::Not(match filter {
+            Filter::Or(_) => &EITHER_WAY[0],
+            _ => &GIFT,
+        });
+        assert_eq!(matches(&view, &creature, &refused), Some(false));
+    }
+    let known = Filter::Or(&[Filter::CREATURE, Filter::ARTIFACT]);
+    assert_eq!(matches(&view, &land, &known), Some(false));
+}
+
+/// "An opponent's graveyard" is no teammate's (CR 102.3), and the view names
+/// no teams: the caller who has them says so. The proof that a spell has no
+/// target is made without them and counts the teammate's card, which only
+/// offers a spell too many.
+#[test]
+fn a_teammates_graveyard_is_no_opponents() {
+    let card = |slot, owner| {
+        let mut o = printed(slot, owner, "Graveyard fixture", 1);
+        o.types = TypeSet::CREATURE;
+        o.mana_value = 2;
+        o
+    };
+    let view = ViewBuilder::new(4)
+        .with_graveyard(0, vec![card(40, 0)])
+        .with_graveyard(1, vec![card(41, 1)])
+        .with_graveyard(2, vec![card(42, 2)])
+        .with_graveyard(3, vec![card(43, 3)])
+        .build();
+    // Seats 0 and 2 against 1 and 3.
+    let teams = |a: PlayerId, b: PlayerId| a.get() % 2 == b.get() % 2;
+    for rel in [PlayerRel::Opponent, PlayerRel::EachOpponent] {
+        let spec = TargetSpec::CardInGraveyard(&Filter::CmcExactlyX, rel);
+        let lit = |friends: &dyn Fn(PlayerId, PlayerId) -> bool| -> Vec<u32> {
+            targets_at_x(&view, &spec, ObjectId::new(90, 0), 2, friends)
+                .into_iter()
+                .map(ObjectId::slot)
+                .collect()
+        };
+        assert_eq!(lit(&teams), [41, 43], "{rel:?}");
+        assert_eq!(lit(&|_, _| false), [41, 42, 43], "{rel:?}");
+        assert_eq!(legal_targets(&view, &spec), Some(3), "{rel:?}");
+    }
+    let spec = TargetSpec::ObjectOfEachOpponent(&Filter::CmcExactlyX);
+    let felt = ViewBuilder::new(4)
+        .with_battlefield(1, vec![card(51, 1)])
+        .with_battlefield(2, vec![card(52, 2)])
+        .build();
+    let lit = targets_at_x(&felt, &spec, ObjectId::new(90, 0), 2, &teams);
+    assert_eq!(lit, [ObjectId::new(51, 0)]);
 }
 
 #[test]

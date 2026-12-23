@@ -253,11 +253,9 @@ fn a_players_table_searches_and_a_tests_table_does_not() {
     };
     let plain = played(LocalHost::new(&preset, me, &names).expect("it starts"));
     assert_eq!(plain.asked, 0, "a test's table searched");
-    let searching = played(
-        LocalHost::new(&preset, me, &names)
-            .expect("it starts")
-            .searching(),
-    );
+    let mut searching = LocalHost::new(&preset, me, &names).expect("it starts");
+    searching.game.enable_search();
+    let searching = played(searching);
     assert!(searching.searched > 0, "the player's table never searched");
     assert!(searching.most_work <= AIProfile::EXPERT_WORK + 10_000);
 }
@@ -487,7 +485,7 @@ fn choice_request_is_suppressed_while_waiting_for_a_whole_view() {
     assert!(
         matches!(
             host_message(choice(view.seq), &mut views),
-            Some(HostMessage::Choice(_))
+            Some(HostMessage::Choice(_, _))
         ),
         "choice delivered once the snapshot restores view sync"
     );
@@ -576,7 +574,11 @@ fn the_opening_poll_delivers_a_view_and_a_choice_for_the_local_seat() {
         messages.iter().any(|m| matches!(m, HostMessage::View(..))),
         "the client must be able to draw before it is asked anything"
     );
-    assert!(messages.iter().any(|m| matches!(m, HostMessage::Choice(_))));
+    assert!(
+        messages
+            .iter()
+            .any(|m| matches!(m, HostMessage::Choice(_, _)))
+    );
 }
 
 #[test]
@@ -619,7 +621,7 @@ fn an_illegal_action_is_reported_rather_than_silently_dropped() {
     // `Interaction` on submit, so a refusal that does not hand the
     // question back leaves the seat unable to answer anything ever again.
     assert!(
-        out.iter().any(|m| matches!(m, HostMessage::Choice(_))),
+        out.iter().any(|m| matches!(m, HostMessage::Choice(_, _))),
         "a refusal must re-ask, not just say no"
     );
     // And the proof that it re-asked the *same* question, without having

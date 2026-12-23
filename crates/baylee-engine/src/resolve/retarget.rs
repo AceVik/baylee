@@ -107,7 +107,9 @@ pub(super) fn start_copy(
     copy: ObjectId,
 ) -> Option<Pending> {
     if state.object(copy).is_none_or(|o| {
-        o.target_req.is_none() && o.second_target_req().is_none() && o.third_target_req().is_none()
+        o.target_req().is_none()
+            && o.second_target_req().is_none()
+            && o.third_target_req().is_none()
     }) {
         record_new_targets(state, copy, &[], &[]);
         return None;
@@ -133,7 +135,7 @@ fn begin(
     let state_ref = &*state;
     let obj = state_ref.object(spell).filter(|o| o.zone == Zone::Stack)?;
     let first_players = obj
-        .target_req
+        .target_req()
         .map_or_else(SeatSet::new, |req| eval::targeted_players(obj, &req.spec));
     let was: Vec<(u8, Aim)> = obj
         .targets
@@ -347,7 +349,7 @@ fn write(state: &mut GameState, retarget: &Retarget) {
     let Some(obj) = state.object_mut(retarget.spell) else {
         return;
     };
-    let first_req = obj.target_req;
+    let first_req = obj.target_req();
     let second_req = dependent::requirement(obj, retarget, 1, None);
     obj.targets.clear();
     obj.target_players = SeatSet::new();
@@ -378,14 +380,16 @@ fn write(state: &mut GameState, retarget: &Retarget) {
             req: inst.req,
         })
         .collect();
+    // "Target player" keeps its one player in `chosen_player`; several are a
+    // set, as they were announced.
+    let one_player = first_req.is_some_and(|req| eval::names_only_players(&req.spec))
+        && retarget.was.iter().filter(|(group, _)| *group == 0).count() == 1;
     for ((group, was), now) in retarget.was.iter().zip(&retarget.now) {
         let aim = now.unwrap_or(*was);
         match (*group, aim) {
             (0, Aim::Object(reference)) => obj.targets.push(reference.object),
             (0, Aim::Player(player)) => {
-                if first_req.is_some_and(|req| {
-                    matches!(req.spec, TargetSpec::AnyPlayer | TargetSpec::AnyOpponent)
-                }) {
+                if one_player {
                     obj.chosen_player = Some(player);
                 } else {
                     obj.target_players.insert(player);
@@ -500,7 +504,7 @@ fn targeted_players(obj: &crate::object::GameObject) -> Vec<PlayerId> {
 
 fn requirement(obj: &crate::object::GameObject, group: u8) -> Option<TargetReq> {
     match group {
-        0 => obj.target_req,
+        0 => obj.target_req(),
         1 => obj.second_target_req(),
         g => obj
             .extra_target_instances()
@@ -955,7 +959,7 @@ mod tests {
         state.object_mut(target).unwrap().base_mut().types = baylee_core::types::TypeSet::CREATURE;
         let reference = state.source_identity(target).unwrap();
         let object = state.object_mut(spell).unwrap();
-        object.target_req = Some(TargetReq::up_to(TargetSpec::AnyTarget, 4));
+        object.set_target_req(Some(TargetReq::up_to(TargetSpec::AnyTarget, 4)));
         object.targets.push(target);
         object.target_players.insert(opponent);
         let original_shares = vec![(Aim::Object(reference), 3), (Aim::Player(opponent), 1)];
@@ -1034,7 +1038,7 @@ mod tests {
             state.object_mut(id).unwrap().base_mut().types = baylee_core::types::TypeSet::CREATURE;
         }
         let obj = state.object_mut(spell).unwrap();
-        obj.target_req = Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE)));
+        obj.set_target_req(Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE))));
         obj.targets.extend([a, b]);
         let a_ref = state.source_identity(a).unwrap();
         let b_ref = state.source_identity(b).unwrap();

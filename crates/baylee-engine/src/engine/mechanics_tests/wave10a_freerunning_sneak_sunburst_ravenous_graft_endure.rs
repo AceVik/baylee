@@ -261,9 +261,9 @@ fn commander_freerun_bench() -> Bench {
         keywords: KeywordSet::HASTE,
         commander: CommanderRule::Legendary,
         partner: PartnerKind::None,
-        fuse: false,
         coverage: Coverage::Implemented,
         abilities: &[],
+        ..CardDef::DEFAULT
     }));
     let defs = vec![
         cmd_def,

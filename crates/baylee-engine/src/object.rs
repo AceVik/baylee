@@ -1942,7 +1942,9 @@ pub struct GameObject {
     /// What this spell is allowed to target, kept so a copy can be retargeted
     /// without a card lookup (CR 707.10c). `None` for anything that does not
     /// target, and for objects that never went through the cast wizard.
-    pub target_req: Option<baylee_cards_dsl::TargetReq>,
+    /// Boxed like the second instance below, and for the same reason: only
+    /// what is on the stack has one. Read through [`Self::target_req`].
+    pub(crate) target_req: Option<Box<baylee_cards_dsl::TargetReq>>,
     /// The **second** instance of the word "target" (CR 115.3), when the
     /// ability on the stack says it twice — see [`SecondInstance`].
     ///
@@ -2524,6 +2526,17 @@ impl GameObject {
         if !players.is_empty() || self.second.is_some() {
             self.second.get_or_insert_with(Default::default).players = players;
         }
+    }
+
+    /// What this spell or ability may target, if it says "target" at all.
+    #[must_use]
+    pub fn target_req(&self) -> Option<baylee_cards_dsl::TargetReq> {
+        self.target_req.as_deref().copied()
+    }
+
+    /// Writes what this spell or ability may target.
+    pub fn set_target_req(&mut self, req: Option<baylee_cards_dsl::TargetReq>) {
+        self.target_req = req.map(Box::new);
     }
 
     /// The requirement the second instance was chosen under, if the cast

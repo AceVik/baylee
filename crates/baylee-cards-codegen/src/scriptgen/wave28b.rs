@@ -11,7 +11,7 @@ use super::{
 };
 
 impl Tx<'_> {
-    /// Whether `trigger` is one of the six `baylee-engine` damage triggers that
+    /// Whether `trigger` is one of the eight `baylee-engine` damage triggers that
     /// bind `event_object = damage_source` in `trigger/events.rs`.
     pub(super) fn wave28b_trigger_binds_damage_source(trigger: &str) -> bool {
         trigger.starts_with("Trigger::DealsDamageToPlayer {")
@@ -20,12 +20,15 @@ impl Tx<'_> {
             || trigger.starts_with("Trigger::DealsCombatDamageToYou(")
             || trigger.starts_with("Trigger::DealsCombatDamage(")
             || trigger.starts_with("Trigger::DealsCombatDamageToPlayerOrPlaneswalker(")
+            || trigger.starts_with("Trigger::DealsCombatDamageToPlayerOrBattle(")
+            || trigger.starts_with("Trigger::DealsNoncombatDamageToPlayer {")
     }
 
     /// Whether `trigger` is a `DamageDone` player-target trigger binding `event_player`
     /// to the damaged player (`PlayerRel::DamagedPlayer`).
     pub(super) fn wave28b_trigger_binds_damage_player(trigger: &str) -> bool {
         trigger.starts_with("Trigger::DealsDamageToPlayer {")
+            || trigger.starts_with("Trigger::DealsNoncombatDamageToPlayer {")
             || trigger.starts_with("Trigger::DealsCombatDamageToPlayer(")
             || trigger.starts_with("Trigger::DealsCombatDamageToOpponent(")
             || trigger.starts_with("Trigger::DealsDamageToOpponent(")
@@ -2378,6 +2381,16 @@ impl Tx<'_> {
                 },
             ));
         }
+        if self.is_own_burial_trigger
+            && !is_immediate
+            && matches!(
+                cost,
+                "ExileAnyGrave<1/Card.TriggeredCard>" | "ExileAnyGrave<1/Card.TriggeredNewCard>"
+            )
+            && !rest_without_cost().contains("Triggered")
+        {
+            return Some((rest_without_cost(), OptionalTriggerPrice::ExileEventCard));
+        }
         if self.in_granted_trigger
             && is_immediate
             && (cost == "Sac<1/OriginalHost>"
@@ -2741,6 +2754,9 @@ impl Tx<'_> {
                 "Effect::PlayerMaySacrificeNThen {{ player: PlayerRel::You, \
                  filter: {filter}, count: {count}, effect: &{one_effect} }}"
             ),
+            OptionalTriggerPrice::Instruction(done) => {
+                Self::values_instruction_then(&done, effects)?
+            }
             OptionalTriggerPrice::DiscardHand => format!(
                 "Effect::MayDo {{ effects: &[Effect::DiscardHand {{ who: PlayerRel::You }}, \
                  {effects}] }}"
@@ -2752,6 +2768,9 @@ impl Tx<'_> {
             OptionalTriggerPrice::ExileSelfFromGraveyard { reflexive: false } => {
                 format!("Effect::MayDo {{ effects: &[Effect::ExileSource, {effects}] }}")
             }
+            OptionalTriggerPrice::ExileEventCard => format!(
+                "Effect::MayDo {{ effects: &[Effect::ExileEventCardFromGraveyard, {effects}] }}"
+            ),
             OptionalTriggerPrice::ExileSelfFromGraveyard { reflexive: true } => {
                 Self::wrap_reflexive_optional_trigger(
                     effects,

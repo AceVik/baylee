@@ -227,6 +227,24 @@ pub fn target_player_options_from(
         .collect()
 }
 
+/// Whether `spec` can only ever name players: "target player", "target
+/// opponent".
+#[must_use]
+pub(crate) const fn names_only_players(spec: &TargetSpec) -> bool {
+    matches!(spec, TargetSpec::AnyPlayer | TargetSpec::AnyOpponent)
+}
+
+/// Whether a requirement within these bounds is "target player" and one
+/// player exactly, which is asked as `Pending::ChoosePlayer`.
+///
+/// Any other number of them ("up to one", "two", "any number of target
+/// players") is asked the way every other target is, with its bounds, and
+/// its players are kept in `target_players`.
+#[must_use]
+pub(crate) const fn asks_for_one_player(spec: &TargetSpec, bounds: (u32, u32)) -> bool {
+    names_only_players(spec) && matches!(bounds, (1, 1))
+}
+
 /// Every player the first instance of "target" of `obj` named, read off
 /// the requirement the object carries: `target_players`, and
 /// `chosen_player` where that requirement can name a player
@@ -240,7 +258,7 @@ pub fn target_player_options_from(
 #[must_use]
 pub fn first_target_players(obj: &GameObject) -> baylee_core::ids::SeatSet {
     let mut players = obj.target_players;
-    if let Some(req) = obj.target_req {
+    if let Some(req) = obj.target_req() {
         for player in targeted_players(obj, &req.spec).iter() {
             players.insert(player);
         }

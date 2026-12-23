@@ -95,6 +95,8 @@ pub mod bloodsoaked_insight;
 pub mod boggart_trawler;
 #[path = "otj/boneyard_desecrator.rs"]
 pub mod boneyard_desecrator;
+#[path = "otj/bonny_pall_clearcutter.rs"]
+pub mod bonny_pall_clearcutter;
 #[path = "otj/boom_box.rs"]
 pub mod boom_box;
 #[path = "otj/bounding_felidar.rs"]
@@ -133,12 +135,18 @@ pub mod cactarantula;
 pub mod cactus_preserve;
 #[path = "otj/cactusfolk_sureshot.rs"]
 pub mod cactusfolk_sureshot;
+#[path = "otj/calamity_galloping_inferno.rs"]
+pub mod calamity_galloping_inferno;
 #[path = "otj/canyon_crab.rs"]
 pub mod canyon_crab;
 #[path = "otj/caught_in_the_crossfire.rs"]
 pub mod caught_in_the_crossfire;
 #[path = "otj/caustic_bronco.rs"]
 pub mod caustic_bronco;
+#[path = "m3c/cayth_famed_mechanist.rs"]
+pub mod cayth_famed_mechanist;
+#[path = "mh3/charitable_levy.rs"]
+pub mod charitable_levy;
 #[path = "otc/charred_graverobber.rs"]
 pub mod charred_graverobber;
 #[path = "m3c/chittering_dispatcher.rs"]
@@ -169,6 +177,8 @@ pub mod contaminated_landscape;
 pub mod conversion_apparatus;
 #[path = "m3c/copy_land.rs"]
 pub mod copy_land;
+#[path = "mh3/copycrook.rs"]
+pub mod copycrook;
 #[path = "mh3/corrupted_shapeshifter.rs"]
 pub mod corrupted_shapeshifter;
 #[path = "mh3/crabomination.rs"]
@@ -231,6 +241,8 @@ pub mod drowner_of_truth;
 pub mod drownyard_lurker;
 #[path = "otc/dune_chanter.rs"]
 pub mod dune_chanter;
+#[path = "otj/dust_animus.rs"]
+pub mod dust_animus;
 #[path = "m3c/eldrazi_confluence.rs"]
 pub mod eldrazi_confluence;
 #[path = "mh3/eldrazi_linebreaker.rs"]
@@ -291,6 +303,8 @@ pub mod fell_the_profane;
 pub mod ferocification;
 #[path = "otj/festering_gulch.rs"]
 pub mod festering_gulch;
+#[path = "mh3/fetid_gargantua.rs"]
+pub mod fetid_gargantua;
 #[path = "m3c/filigree_racer.rs"]
 pub mod filigree_racer;
 #[path = "m3c/final_act.rs"]
@@ -341,10 +355,14 @@ pub mod geyser_drake;
 pub mod ghired_mirror_of_the_wilds;
 #[path = "mh3/ghostfire_slice.rs"]
 pub mod ghostfire_slice;
+#[path = "otj/giant_beaver.rs"]
+pub mod giant_beaver;
 #[path = "mh3/gift_of_the_viper.rs"]
 pub mod gift_of_the_viper;
 #[path = "otj/gila_courser.rs"]
 pub mod gila_courser;
+#[path = "otj/gisa_the_hellraiser.rs"]
+pub mod gisa_the_hellraiser;
 #[path = "mh3/glaring_fleshraker.rs"]
 pub mod glaring_fleshraker;
 #[path = "mh3/glasswing_grace.rs"]
@@ -443,6 +461,8 @@ pub mod irascible_wolverine;
 pub mod iron_fist_pulverizer;
 #[path = "mh3/it_that_heralds_the_end.rs"]
 pub mod it_that_heralds_the_end;
+#[path = "otj/jace_reawakened.rs"]
+pub mod jace_reawakened;
 #[path = "otj/jagged_barrens.rs"]
 pub mod jagged_barrens;
 #[path = "otj/jailbreak_scheme.rs"]
@@ -457,6 +477,8 @@ pub mod jolted_awake;
 pub mod jyoti_moag_ancient;
 #[path = "mh3/kami_of_jealous_thirst.rs"]
 pub mod kami_of_jealous_thirst;
+#[path = "otj/kellan_joins_up.rs"]
+pub mod kellan_joins_up;
 #[path = "otc/kirri_talented_sprout.rs"]
 pub mod kirri_talented_sprout;
 #[path = "mh3/kozilek_s_unsealing.rs"]
@@ -497,12 +519,16 @@ pub mod lonely_arroyo;
 pub mod longhorn_sharpshooter;
 #[path = "big/lost_jitte.rs"]
 pub mod lost_jitte;
+#[path = "big/lotus_ring.rs"]
+pub mod lotus_ring;
 #[path = "otj/lush_oasis.rs"]
 pub mod lush_oasis;
 #[path = "otj/magda_the_hoardmaster.rs"]
 pub mod magda_the_hoardmaster;
 #[path = "otj/magebane_lizard.rs"]
 pub mod magebane_lizard;
+#[path = "otj/make_your_own_luck.rs"]
+pub mod make_your_own_luck;
 #[path = "otj/malcolm_the_eyes.rs"]
 pub mod malcolm_the_eyes;
 #[path = "mh3/malevolent_rumble.rs"]
@@ -549,6 +575,8 @@ pub mod muster_the_departed;
 pub mod mutated_cultist;
 #[path = "otj/mystical_tether.rs"]
 pub mod mystical_tether;
+#[path = "otj/neutralize_the_guards.rs"]
+pub mod neutralize_the_guards;
 #[path = "big/nexus_of_becoming.rs"]
 pub mod nexus_of_becoming;
 #[path = "otj/nezumi_linkbreaker.rs"]
@@ -595,6 +623,8 @@ pub mod outcaster_trailblazer;
 pub mod outlaw_medic;
 #[path = "otj/outlaw_stitcher.rs"]
 pub mod outlaw_stitcher;
+#[path = "otj/outlaws_fury.rs"]
+pub mod outlaws_fury;
 #[path = "otj/overzealous_muscle.rs"]
 pub mod overzealous_muscle;
 #[path = "mh3/party_thrasher.rs"]
@@ -709,6 +739,8 @@ pub mod rosecot_knight;
 pub mod roxanne_starfall_savant;
 #[path = "otc/rumbleweed.rs"]
 pub mod rumbleweed;
+#[path = "otj/rush_of_dread.rs"]
+pub mod rush_of_dread;
 #[path = "mh3/rush_of_inspiration.rs"]
 pub mod rush_of_inspiration;
 #[path = "otj/ruthless_lawbringer.rs"]
@@ -785,6 +817,8 @@ pub mod sink_into_stupor;
 pub mod six;
 #[path = "mh3/skittering_precursor.rs"]
 pub mod skittering_precursor;
+#[path = "mh3/skoa_embermage.rs"]
+pub mod skoa_embermage;
 #[path = "otj/slick_sequence.rs"]
 pub mod slick_sequence;
 #[path = "otj/slickshot_lockpicker.rs"]
@@ -807,6 +841,8 @@ pub mod snow_covered_wastes;
 pub mod solar_transformer;
 #[path = "mh3/solstice_zealot.rs"]
 pub mod solstice_zealot;
+#[path = "mh3/sorin_of_house_markov.rs"]
+pub mod sorin_of_house_markov;
 #[path = "otj/soured_springs.rs"]
 pub mod soured_springs;
 #[path = "mh3/sowing_mycospawn.rs"]
@@ -879,6 +915,8 @@ pub mod temperamental_oozewagg;
 pub mod tempest_harvester;
 #[path = "mh3/territory_culler.rs"]
 pub mod territory_culler;
+#[path = "big/territory_forge.rs"]
+pub mod territory_forge;
 #[path = "mh3/the_hunger_tide_rises.rs"]
 pub mod the_hunger_tide_rises;
 #[path = "otj/the_key_to_the_vault.rs"]
@@ -891,6 +929,8 @@ pub mod thief_of_existence;
 pub mod thieving_varmint;
 #[path = "otj/this_town_ain_t_big_enough.rs"]
 pub mod this_town_ain_t_big_enough;
+#[path = "mh3/thraben_charm.rs"]
+pub mod thraben_charm;
 #[path = "otj/three_steps_ahead.rs"]
 pub mod three_steps_ahead;
 #[path = "mh3/thriving_skyclaw.rs"]
@@ -903,6 +943,8 @@ pub mod thunder_lasso;
 pub mod thunder_salvo;
 #[path = "otc/thunderclap_drake.rs"]
 pub mod thunderclap_drake;
+#[path = "otj/tinybones_joins_up.rs"]
+pub mod tinybones_joins_up;
 #[path = "otj/tinybones_the_pickpocket.rs"]
 pub mod tinybones_the_pickpocket;
 #[path = "mh3/titans_vanguard.rs"]
@@ -941,6 +983,8 @@ pub mod ugin_s_binding;
 pub mod ugin_s_labyrinth;
 #[path = "m3c/ulamog_s_dreadsire.rs"]
 pub mod ulamog_s_dreadsire;
+#[path = "mh3/ulamog_the_defiler.rs"]
+pub mod ulamog_the_defiler;
 #[path = "mh3/unfathomable_truths.rs"]
 pub mod unfathomable_truths;
 #[path = "otj/unfortunate_accident.rs"]
@@ -965,6 +1009,8 @@ pub mod vengeful_townsfolk;
 pub mod vial_smasher_gleeful_grenadier;
 #[path = "otc/vihaan_goldwaker.rs"]
 pub mod vihaan_goldwaker;
+#[path = "mh3/voidpouncer.rs"]
+pub mod voidpouncer;
 #[path = "otj/voracious_varmint.rs"]
 pub mod voracious_varmint;
 #[path = "otj/vraska_joins_up.rs"]
@@ -1011,3 +1057,5 @@ pub mod wumpus_aberration;
 pub mod wurmcoil_larva;
 #[path = "otj/wylie_duke_atiin_hero.rs"]
 pub mod wylie_duke_atiin_hero;
+#[path = "otc/yuma_proud_protector.rs"]
+pub mod yuma_proud_protector;
