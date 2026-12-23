@@ -40,7 +40,7 @@ type Look = Pin<Box<dyn Future<Output = Option<InTheWay>> + Send>>;
 
 /// The eye on it for one party.
 pub(super) struct Watch {
-    /// `None`: guests are on this computer, where no firewall stands.
+    /// `None`: no firewall that could keep guests out.
     firewall: Option<Firewall>,
     at: Option<Ipv4Addr>,
     /// What was in the way at the last look, once there was one at this address.

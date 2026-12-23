@@ -212,11 +212,12 @@ pub(crate) fn rule_of(firewall: Firewall, forget: bool) -> Option<JoinHandle<boo
 
 pub(crate) fn host(party: Hosted) -> (Page, Option<Line>) {
     let hosting = Lan::hosting() == Hosting::Yes;
-    // A driven client's guests are on this computer, where no firewall stands. Without its
-    // program there is no party either, and that is what the page says then.
+    // `None` where there is nothing to ask and to look at. A driven client's guests are on
+    // this computer, where no firewall stands. Without its program there is no party either,
+    // and that is what the page says then.
     let guarded = hosting && helm::REACH == Reach::Network;
     let program = helm::program().ok().filter(|_| guarded);
-    let firewall = program.map(Firewall::of);
+    let firewall = program.map(Firewall::of).filter(Firewall::asks);
     begin(Page::Opening, move |desk| {
         host::host(desk, party, firewall, async move |begin| {
             if hosting {
