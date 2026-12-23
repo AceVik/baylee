@@ -67,7 +67,7 @@ fn treasures(e: &Engine<RegistryLookup>) -> usize {
                 o.controller == P0
                     && o.characteristics()
                         .subtypes
-                        .contains(&baylee_core::generated::subtypes::artifact::TREASURE)
+                        .contains(baylee_core::generated::subtypes::artifact::TREASURE)
             })
         })
         .count()

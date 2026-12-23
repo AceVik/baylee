@@ -29,7 +29,14 @@ fn only_a_noncreature_nonland_card_comes_to_the_hand() {
         let (player, offer) = kit::card_choice(&mut e);
         assert_eq!(player, P0);
         assert_eq!(offer.contains(&id) && offer.len() == 1, comes);
-        kit::choose(&mut e, if comes { &[id] } else { &[] });
+        kit::choose(
+            &mut e,
+            if comes {
+                std::slice::from_ref(&id)
+            } else {
+                &[]
+            },
+        );
         kit::settle(&mut e);
         let there = if comes { Zone::Hand } else { Zone::Library };
         assert_eq!(kit::zone_of(&e, id), there);

@@ -41,7 +41,7 @@ fn the_other_chosen_player_loses_as_much() {
     let mut e = table();
     let lives = |e: &Engine<RegistryLookup>| [P0, P1, P2].map(|p| kit::life(e, p));
     let start = lives(&e);
-    let mut shock = |e: &mut Engine<RegistryLookup>, at: PlayerId| {
+    let shock = |e: &mut Engine<RegistryLookup>, at: PlayerId| {
         kit::float(e, P0, &[(ManaColor::Red, 1)]);
         kit::cast_at(e, P0, index::SHOCK, &[], &[at]);
     };

@@ -3,7 +3,7 @@
 //! end of turn" is about the color chosen then (CR 608.2h, 611.2c).
 
 use super::*;
-use baylee_cards_dsl::{Duration, Modifier, PlayerRel};
+use baylee_cards_dsl::{Duration, Filter, Modifier, PlayerRel, TargetSpec};
 use baylee_core::mana::ManaColor;
 
 /// "{0}: You gain protection from the color of your choice until end of turn."

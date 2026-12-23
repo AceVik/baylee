@@ -30,7 +30,14 @@ fn one_trigger(e: &mut Engine<RegistryLookup>, casts: bool) -> ObjectId {
         (P0, vec![shock]),
         "you may cast the copy"
     );
-    kit::choose(e, if casts { &[shock][..] } else { &[] });
+    kit::choose(
+        e,
+        if casts {
+            std::slice::from_ref(&shock)
+        } else {
+            &[]
+        },
+    );
     if casts {
         kit::aim(e, &[], &[P1]);
     }

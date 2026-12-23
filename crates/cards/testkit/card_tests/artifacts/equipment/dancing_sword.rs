@@ -2,6 +2,7 @@
 
 use super::*;
 use baylee_card_testkit::card_tests::legends_kit as kit;
+use baylee_core::generated::subtypes;
 use kit::{P0, P1};
 
 fn card() -> CardIndex {

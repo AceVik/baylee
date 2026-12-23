@@ -31,7 +31,14 @@ fn untapped(gives: bool) -> (Engine<RegistryLookup>, ObjectId, Vec<ObjectId>) {
     let library = wk::replace_library(&mut e, P0, &cards);
     let (player, offer) = kit::card_choice(&mut e);
     assert_eq!((player, offer), (P0, vec![divination]), "a nonland card");
-    kit::choose(&mut e, if gives { &[divination] } else { &[] });
+    kit::choose(
+        &mut e,
+        if gives {
+            std::slice::from_ref(&divination)
+        } else {
+            &[]
+        },
+    );
     (e, divination, library)
 }
 

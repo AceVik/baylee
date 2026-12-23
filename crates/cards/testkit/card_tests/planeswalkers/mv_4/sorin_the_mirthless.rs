@@ -16,7 +16,14 @@ fn the_top_card_costs_its_mana_value_in_life() {
         activate(&mut e, P0, card(), 0);
         let (chooser, offer) = kit::card_choice(&mut e);
         assert_eq!((chooser, offer), (P0, vec![ogre]));
-        kit::choose(&mut e, if take { &[ogre][..] } else { &[] });
+        kit::choose(
+            &mut e,
+            if take {
+                std::slice::from_ref(&ogre)
+            } else {
+                &[]
+            },
+        );
         kit::settle(&mut e);
         let (zone, left) = if take {
             (Zone::Hand, 17)

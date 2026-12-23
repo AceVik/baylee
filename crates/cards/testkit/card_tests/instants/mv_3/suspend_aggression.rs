@@ -56,7 +56,7 @@ fn each_owner_has_until_the_end_of_their_own_next_turn() {
     kit::next_main(&mut e, P0);
     assert!(may_cast(&mut e, elves, P0));
     kit::next_main(&mut e, P1);
-    let bears = e.state().zones.list(ZoneLocation::Exile).to_vec();
+    let bears = e.state().zones.list(ZoneLocation::Exile(P1)).to_vec();
     assert!(
         !bears.iter().any(|card| may_cast(&mut e, *card, P1)),
         "their next turn is over"
