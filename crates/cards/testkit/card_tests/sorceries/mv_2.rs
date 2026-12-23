@@ -6,6 +6,7 @@ use super::*;
 mod addle;
 mod altar_of_bone;
 mod balance;
+mod beastie_beatdown;
 mod borrowing_the_east_wind;
 mod braingeyser;
 mod breath_of_darigaaz;

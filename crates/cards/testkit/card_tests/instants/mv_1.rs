@@ -50,6 +50,7 @@ mod deathlace;
 mod defy_gravity;
 mod demonic_consultation;
 mod demystify;
+mod desperate_measures;
 mod disarm;
 mod disembowel;
 mod disfigure;

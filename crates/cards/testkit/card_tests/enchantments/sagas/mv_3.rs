@@ -4,6 +4,7 @@
 use super::*;
 
 mod fable_of_the_mirror_breaker;
+mod the_creation_of_avacyn;
 mod the_sea_devils;
 mod those_old_scientists;
 mod trial_of_a_time_lord;

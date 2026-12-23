@@ -111,6 +111,7 @@ fn may_block(
     })
 }
 mod aether_charge;
+mod all_out_assault;
 mod angelic_chorus;
 mod asceticism;
 mod berserkers_onslaught;

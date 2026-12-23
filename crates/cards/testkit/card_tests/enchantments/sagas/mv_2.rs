@@ -6,5 +6,6 @@ use super::*;
 mod founding_the_third_path;
 mod heaven_sent;
 mod medomai_s_prophecy;
+mod tamiyo_meets_the_story_circle;
 mod teachings_of_the_kirin;
 mod the_birth_of_meletis;
