@@ -24,6 +24,7 @@ mod merseine;
 mod mind_whip;
 mod patriarch_s_desire;
 mod pattern_of_rebirth;
+mod reins_of_the_vinesteed;
 mod serra_s_embrace;
 mod steal_artifact;
 mod strength_of_unity;

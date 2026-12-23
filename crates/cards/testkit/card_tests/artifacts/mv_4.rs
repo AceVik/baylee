@@ -124,6 +124,7 @@ mod tower_of_fortunes;
 mod tower_of_murmurs;
 mod trading_post;
 mod triassic_egg;
+mod twinning_glass;
 mod umbilicus;
 mod unbender_tine;
 mod ur_golem_s_eye;

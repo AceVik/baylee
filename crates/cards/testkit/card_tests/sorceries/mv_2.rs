@@ -35,6 +35,7 @@ mod expressive_iteration;
 mod eye_of_nowhere;
 mod fanning_the_flames;
 mod farseek;
+mod fatal_grudge;
 mod finale_of_devastation;
 mod fire_ambush;
 mod fit_of_rage;

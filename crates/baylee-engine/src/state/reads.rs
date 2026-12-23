@@ -34,6 +34,10 @@ pub(crate) fn filter_reads_board_state(filter: &baylee_cards_dsl::Filter) -> boo
         | Filter::AttackingYouOrYourPlaneswalker
         | Filter::DefendingPlayerIsYou
         | Filter::AttackingDefender(_)
+        | Filter::Shares(..)
+        | Filter::Did(..)
+        | Filter::ControllerIs(_)
+        | Filter::Is(_)
         | Filter::Prepared
         | Filter::NthMatchingSpellThisTurn(..)
         | Filter::FirstMatchingSpellThisTurn(_)
@@ -110,6 +114,7 @@ fn filter_reads_reference_at(filter: &baylee_cards_dsl::Filter, depth: u8) -> bo
         | Filter::NotControlledByReferenceController
         | Filter::SharesCreatureTypeWithOtherTarget
         | Filter::SharesTypeWithReference(_)
+        | Filter::Shares(_, baylee_cards_dsl::SharedWith::Reference)
         | Filter::SharesCardTypeWithReference => true,
         Filter::CmcAtMostAmount(amt)
         | Filter::CmcEqualsAmount(amt)
@@ -445,6 +450,8 @@ fn condition_reads_crime_at(cond: &baylee_cards_dsl::Condition, depth: u8) -> bo
         | Condition::TargetSpellWouldDestroy(f)
         | Condition::GraveyardCardsAbove(f, _)
         | Condition::GraveyardCardDirectlyAbove(f)
+        | Condition::TopCardOfYourLibrary(f)
+        | Condition::ControlSameNamed(f, _)
         | Condition::SourceMatches(f)
         | Condition::AttachedMatches(f)
         | Condition::CanSacrifice(f)
@@ -754,6 +761,8 @@ fn condition_reads_expend_at(cond: &baylee_cards_dsl::Condition, depth: u8) -> b
         | Condition::TargetSpellWouldDestroy(f)
         | Condition::GraveyardCardsAbove(f, _)
         | Condition::GraveyardCardDirectlyAbove(f)
+        | Condition::TopCardOfYourLibrary(f)
+        | Condition::ControlSameNamed(f, _)
         | Condition::SourceMatches(f)
         | Condition::AttachedMatches(f)
         | Condition::CanSacrifice(f)
@@ -1692,6 +1701,8 @@ fn cond_matches(
         | Condition::TargetSpellWouldDestroy(f)
         | Condition::GraveyardCardsAbove(f, _)
         | Condition::GraveyardCardDirectlyAbove(f)
+        | Condition::TopCardOfYourLibrary(f)
+        | Condition::ControlSameNamed(f, _)
         | Condition::SourceMatches(f)
         | Condition::AttachedMatches(f)
         | Condition::CanSacrifice(f)
@@ -2146,6 +2157,12 @@ pub(crate) fn card_reads_first_spell_each_turn(def: &CardDef) -> bool {
                 filter,
                 baylee_cards_dsl::Filter::FirstMatchingSpellThisTurn(_)
                     | baylee_cards_dsl::Filter::NthMatchingSpellThisTurn(..)
+                    | baylee_cards_dsl::Filter::Shares(
+                        _,
+                        baylee_cards_dsl::SharedWith::LastSpellThisTurn
+                            | baylee_cards_dsl::SharedWith::SpellThisTurn,
+                    )
+                    | baylee_cards_dsl::Filter::Is(baylee_cards_dsl::Trait::SpellOfTurn { .. })
             )
         },
         &|_| false,
@@ -2317,6 +2334,8 @@ fn cond_reads_cast_origin_zone(cond: &baylee_cards_dsl::Condition, depth: u8) ->
         | Condition::TargetSpellWouldDestroy(f)
         | Condition::GraveyardCardsAbove(f, _)
         | Condition::GraveyardCardDirectlyAbove(f)
+        | Condition::TopCardOfYourLibrary(f)
+        | Condition::ControlSameNamed(f, _)
         | Condition::SourceMatches(f)
         | Condition::AttachedMatches(f)
         | Condition::CanSacrifice(f)
@@ -2788,8 +2807,18 @@ fn filter_reads_fm(
         | Filter::TargetsYouControl(f)
         | Filter::FirstMatchingSpellThisTurn(f)
         | Filter::NthMatchingSpellThisTurn(_, f)
+        | Filter::Shares(
+            _,
+            baylee_cards_dsl::SharedWith::AnotherPermanent(f)
+            | baylee_cards_dsl::SharedWith::CardInYourGraveyard(f),
+        )
         | Filter::AttackingDefender(baylee_cards_dsl::DefenderIs::PlayerControlling(f, _))
         | Filter::AttackingDefender(baylee_cards_dsl::DefenderIs::Compared {
+            what: baylee_cards_dsl::PlayerMeasure::Controls(f),
+            ..
+        })
+        | Filter::ControllerIs(baylee_cards_dsl::DefenderIs::PlayerControlling(f, _))
+        | Filter::ControllerIs(baylee_cards_dsl::DefenderIs::Compared {
             what: baylee_cards_dsl::PlayerMeasure::Controls(f),
             ..
         })
@@ -2843,6 +2872,8 @@ fn cond_reads_fm(
         | Condition::TargetSpellWouldDestroy(f)
         | Condition::GraveyardCardsAbove(f, _)
         | Condition::GraveyardCardDirectlyAbove(f)
+        | Condition::TopCardOfYourLibrary(f)
+        | Condition::ControlSameNamed(f, _)
         | Condition::SourceMatches(f)
         | Condition::AttachedMatches(f)
         | Condition::CanSacrifice(f)

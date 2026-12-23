@@ -10,6 +10,7 @@ mod blight_sickle;
 mod c_2_mace;
 mod cloak_of_the_bat;
 mod cobbled_wings;
+mod conjurer_s_mantle;
 mod cranial_plating;
 mod crystal_slipper;
 mod cultist_s_staff;

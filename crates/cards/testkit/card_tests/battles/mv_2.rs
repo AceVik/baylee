@@ -4,3 +4,4 @@
 use super::*;
 
 mod invasion_of_ikoria;
+mod invasion_of_new_capenna;

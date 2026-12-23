@@ -986,6 +986,13 @@ pub enum Condition {
     /// [`Self::GraveyardCardsAbove`]; the pile keeps its order (CR 404.2).
     /// Appended to preserve replay identities.
     GraveyardCardDirectlyAbove(&'static Filter),
+    /// The top card of your library matches: "as long as the top card of your
+    /// library is a creature card" (CR 401.5). False for an empty library.
+    TopCardOfYourLibrary(&'static Filter),
+    /// You control at least this many permanents matching the filter that all
+    /// have the same name (CR 201.2a): "eight or more artifacts with the same
+    /// name as one another". One without a name shares it with none.
+    ControlSameNamed(&'static Filter, u8),
 }
 
 /// Trigger conditions for triggered abilities.

@@ -106,6 +106,7 @@ mod tests {
                 sacrificed: false,
                 was_attacking: false,
                 was_blocking: false,
+                was_alone: false,
                 return_keywords: [0, 0],
                 modular_instances: 0,
                 version,

@@ -4932,6 +4932,42 @@ Filters:
 - `Condition::GraveyardCardDirectlyAbove(&filter)` — this card is in your
   graveyard and the next card of the pile matches: "with a creature card
   directly above it". `GraveyardCardsAbove` counts all the cards above.
+- `Filter::Shares(Shared, SharedWith)` — it has a quality in common with
+  something else. The quality is a creature type, a card type, a permanent type,
+  a color, the mana value or the name; the other side is the object of a
+  relational filter (`Reference`: the first target, else the event's object, a
+  dead one as it last existed), a card exiled with the source, what was given up
+  or tapped for the cost of the spell or ability that asks (each of them), the
+  mana spent on it, another permanent or a card in your graveyard that matches a
+  filter, the top card of your library, another card in the same zone, the spell
+  last cast this turn or any spell cast this turn. "Doesn't share a creature type
+  with a creature you control" is `Filter::Not(&Filter::Shares(…))`. A colorless
+  object shares no color and a nameless one no name (CR 105.2c, CR 201.2a).
+  `SharesColorWithSource` and `SharesNameWithPermanent` stay what they are.
+- `Filter::Did(Deed, Since)` — what a permanent did or had done to it as the
+  object it is (CR 400.7), read off the journal: a loyalty ability of it was
+  activated, it was exerted, it attacked what a `DefenderIs` describes, attacked
+  or blocked, was blocked by the source, dealt combat damage to a player the
+  relation names, or arrived where it is. `Since` is this turn, this combat, your
+  last upkeep or the end of your last turn. "Premature" removal of a creature
+  that entered since your last turn ended is `Did(Deed::Arrived(None),
+  Since::YourLastTurnEnded)`.
+- `Filter::ControllerIs(DefenderIs)` — its controller is a player so described:
+  "creatures controlled by a player this creature dealt combat damage to this
+  turn" is `ControllerIs(DefenderIs::DealtCombatDamageBySourceThisTurn)`, "the
+  monarch's creatures" `ControllerIs(DefenderIs::Monarch)`.
+- `Filter::Is(Trait)` — what it is by itself or in combat: odd or even power,
+  no name, Phyrexian mana or N colored symbols in its cost, an ability with {T}
+  in its cost, attacking or blocking alone (also as it died), attacking what the
+  source attacks, blocking what the source is attached to, the Nth spell of the
+  turn, a mana value compared with an amount of its own controller
+  (`ManaValueForController`: a lock on "spells with mana value greater than the
+  number of lands that player controls" asks who casts).
+- `Condition::TopCardOfYourLibrary(&filter)` — the top card of your library
+  matches; false with an empty library. The card is known to everyone only
+  through `Modifier::RevealLibraryTop`, which such a card says as well.
+- `Condition::ControlSameNamed(&filter, n)` — you control `n` or more matching
+  permanents that have one name in common.
 - `Amount::TimesDoneThisTurn(who, &[TurnDeed])` — how often a player has done
   any of these things this turn, added up: scry and surveil (with at least one
   card), a loyalty ability, a cycling ability, an ability of a card in a

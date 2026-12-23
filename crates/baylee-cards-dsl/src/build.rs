@@ -1255,6 +1255,8 @@ pub mod prelude {
         TargetConstraint, TargetReq, TargetSlot, TargetSpec, ThisWay, TokenDef, TriggerRemember,
         TurnDeed, VariablePayKind, VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
     };
+    // d2-2 (23.12.2026).
+    pub use crate::relation::{Deed, Shared, SharedWith, Since, Trait};
     // Lane "zones", 22.12.2026.
     pub use crate::effect::{CardPick, PickFrom};
     pub use crate::filter::{

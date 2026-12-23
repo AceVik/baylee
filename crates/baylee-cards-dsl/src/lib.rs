@@ -17,6 +17,7 @@ mod lane_filters;
 pub mod mana_rule;
 pub mod manaread;
 mod per_player;
+mod relation;
 pub mod special;
 pub mod static_ability;
 pub mod static_rule;
@@ -164,6 +165,8 @@ pub use filter::{
     ComparedWith, DefenderIs, Filter, OriginalExpansion, PlayerMeasure, SpentManaSource, ZoneRef,
     ZoneRef as ZoneKind,
 };
+// d2-2 (23.12.2026).
+pub use relation::{Deed, Shared, SharedWith, Since, Trait};
 // Lane "effects".
 pub use ability::ModesInstead;
 pub use effect::ReselectedAttackers;

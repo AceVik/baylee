@@ -853,6 +853,22 @@ pub enum Filter {
     /// new object (CR 400.7). Recorded only while a card in the game asks.
     /// Appended to preserve replay identities.
     HasDealtDamage,
+    // --- d2-2 (23.12.2026): append only at the end of this block ---
+    /// Shares a quality with something else: "a creature card that shares a
+    /// creature type with it", "spells that share a card type with the exiled
+    /// card". The general form of the `Shares…` filters above.
+    Shares(crate::Shared, crate::SharedWith),
+    /// Did something, or had it done to it, as the object it is (CR 400.7) and
+    /// within a stretch of the game: "that attacked you this turn", "that
+    /// entered since your last turn ended". Read off the event journal.
+    Did(crate::Deed, crate::Since),
+    /// Its controller is what [`DefenderIs`] says of a player: "creatures the
+    /// monarch controls", "whose controller was dealt combat damage by this
+    /// creature this turn".
+    ControllerIs(DefenderIs),
+    /// What it is by itself or in combat: an odd power, no name, blocking the
+    /// equipped creature.
+    Is(crate::Trait),
 }
 
 /// What a creature is attacking ([`Filter::AttackingDefender`]), or what the
@@ -898,6 +914,9 @@ pub enum DefenderIs {
     /// player is the monarch" holds for that player's planeswalkers too.
     /// Appended to preserve replay identities.
     DefendingPlayer(&'static Self),
+    /// A player the source of the ability dealt combat damage to this turn, as
+    /// the object it is (CR 400.7).
+    DealtCombatDamageBySourceThisTurn,
 }
 
 /// A number read off one player ([`DefenderIs::Compared`]).

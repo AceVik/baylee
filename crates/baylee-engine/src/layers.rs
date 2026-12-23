@@ -835,6 +835,9 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::BlockedThisTurnBy(_)
         | Filter::SharesNameWithAnotherPermanent
         | Filter::SharesNameWithPermanent(_)
+        | Filter::Shares(..)
+        | Filter::ControllerIs(_)
+        | Filter::Is(_)
         | Filter::SharesAColorWith(_)
         | Filter::SharesColorWithMostCommon(_)
         | Filter::SharesCreatureTypeWith(_)
@@ -1060,6 +1063,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::FirstMatchingSpellThisTurn(_)
         | Filter::NthMatchingSpellThisTurn(..)
         | Filter::AttackingDefender(_)
+        | Filter::Did(..)
         | Filter::Prepared
         | Filter::BlockingReference
         | Filter::BlockedByReferenceThisTurn

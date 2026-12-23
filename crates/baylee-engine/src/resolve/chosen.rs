@@ -182,6 +182,33 @@ pub(super) fn next_sacrifice_asked(
     None
 }
 
+/// [`next_sacrifice_asked`] for an instruction of `res`: a filter that speaks
+/// of the triggering event's object ("a permanent that shares a card type with
+/// it") is read with that object, which the source alone does not name.
+pub(super) fn next_sacrifice_in(
+    state: &GameState,
+    remaining: &mut Vec<PlayerId>,
+    filter: &'static Filter,
+    res: &super::Resolution,
+) -> Option<(PlayerId, Vec<ObjectId>)> {
+    let you = res.controller;
+    if !crate::state::filter_reads_reference(filter) {
+        return next_sacrifice_asked(state, remaining, filter, you, res.source);
+    }
+    while !remaining.is_empty() {
+        let player = remaining.remove(0);
+        if state.has_left(player) {
+            continue;
+        }
+        let options =
+            sacrifice_options_with_context(state, player, filter, you, res.rule_context());
+        if !options.is_empty() {
+            return Some((player, options));
+        }
+    }
+    None
+}
+
 /// Records `asked`'s battlefield pick so every player's choice happens
 /// together once the last player answers (CR 101.4, CR 603.10a).
 pub(super) fn record_choice(

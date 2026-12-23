@@ -5,6 +5,7 @@
 
 mod amounts;
 mod conditions;
+mod deeds;
 mod defender_conditions;
 mod defender_is;
 #[cfg(test)]
@@ -13,11 +14,13 @@ mod last_known;
 mod names;
 mod protection;
 mod relations;
+pub(crate) mod shares;
 mod stack_filters;
 pub(crate) mod target_count;
 pub(crate) mod target_domain;
 pub(crate) mod target_pair;
 mod targets;
+pub(crate) mod traits;
 mod upkeep_history;
 
 use crate::object::{GameObject, ObjectKind, Status};
@@ -1151,6 +1154,13 @@ pub(crate) fn matches_projected_with_choices(
         }
         Filter::Modified => object_is_modified(state, obj, chars),
         Filter::AttackingDefender(what) => defender_is::attacks(*what, state, obj.id, you, context),
+        // d2-2 (23.12.2026).
+        Filter::Shares(what, with) => shares::shares(*what, *with, state, obj, chars, you, context),
+        Filter::Did(deed, since) => deeds::did(*deed, *since, state, obj, you, context),
+        Filter::ControllerIs(what) => {
+            defender_is::player_is(*what, state, obj.controller, you, context)
+        }
+        Filter::Is(what) => traits::is(*what, state, obj, chars, context),
         Filter::Prepared => obj.riders.contains(&crate::object::Rider::Prepared),
         Filter::ControlledBy(rel) => {
             if let Some(seats) = players_for_source(*rel, state, you, Some(this)) {

@@ -421,6 +421,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             if protects.is_empty() {
                 return None;
             }
+            let sources = eval::shares::settled(state, res.source, sources);
             let chosen_color = res.source_chosen_color(state);
             let chosen_subtype = res.source_chosen_subtype(state);
             let options = crate::prevention::source_options_with_choices(

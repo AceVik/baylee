@@ -74,6 +74,7 @@ mod lilting_refrain;
 mod lost_isle_calling;
 mod luminarch_ascension;
 mod lurking_skirge;
+mod mana_maze;
 mod meteor_storm;
 mod night_soil;
 mod nowhere_to_run;

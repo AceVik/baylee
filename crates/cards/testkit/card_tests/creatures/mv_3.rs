@@ -80,6 +80,7 @@ mod capashen_templar;
 mod capricious_sorcerer;
 mod caustic_wasps;
 mod cave_tiger;
+mod cemetery_illuminator;
 mod centaur_healer;
 mod cephalid_looter;
 mod cephalid_pathmage;

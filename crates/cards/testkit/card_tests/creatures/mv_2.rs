@@ -65,6 +65,7 @@ mod carrionette;
 mod cartographer_s_hawk;
 mod catapult_squad;
 mod cavern_harpy;
+mod cemetery_gatekeeper;
 mod cephalid_scout;
 mod cetavolver;
 mod charming_prince;

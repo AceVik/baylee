@@ -581,6 +581,8 @@ impl GameState {
                 // no longer asked whether it had been blocking.
                 was_blocking: self.rules_revision >= 6
                     && self.combat.blockers.iter().any(|b| b.blocker == id),
+                // COMPAT(rules_revision 6): below it nothing recorded it.
+                was_alone: self.rules_revision >= 6 && self.combat.is_alone(id),
                 return_keywords: crate::trigger::return_keyword_counts(self, object),
                 modular_instances: crate::layers::keyword_instances(
                     self,
@@ -1431,6 +1433,15 @@ impl GameState {
             Zone::Battlefield | Zone::Stack | Zone::Graveyard | Zone::Exile | Zone::Hand
         ) || self.projected_cross_zone
             || self.effects.may_grant_from_linked_exile()
+        {
+            self.invalidate_projections();
+        }
+        // A library whose top card is revealed may be asked for it ("as long
+        // as the top card of your library is a creature card", CR 401.5), and
+        // a card moved within the library changes the answer.
+        if from_zone == Zone::Library
+            && to.zone() == Zone::Library
+            && self.library_top_revealed(from_player)
         {
             self.invalidate_projections();
         }

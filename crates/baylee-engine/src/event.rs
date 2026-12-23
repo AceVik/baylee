@@ -913,6 +913,10 @@ pub struct Departure {
     /// Whether this incarnation was blocking immediately before departure.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub was_blocking: bool,
+    /// Whether no other creature was doing the same: it attacked alone, or
+    /// blocked alone (CR 506.5), immediately before departure.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub was_alone: bool,
 }
 
 impl std::hash::Hash for Departure {
@@ -936,6 +940,9 @@ impl std::hash::Hash for Departure {
         if self.was_blocking {
             Departure::BLOCKING_TAG.hash(state);
         }
+        if self.was_alone {
+            Departure::ALONE_TAG.hash(state);
+        }
     }
 }
 
@@ -943,6 +950,7 @@ impl Departure {
     // Above the entire encoded Ring-bearer seat range.
     const ATTACKING_TAG: u16 = 257;
     const BLOCKING_TAG: u16 = 258;
+    const ALONE_TAG: u16 = 259;
 
     /// Stable continuation fingerprint while a departure awaits trigger collection.
     pub(crate) fn fingerprint(&self) -> u64 {
@@ -981,6 +989,11 @@ impl Departure {
             hash = hash
                 .wrapping_mul(31)
                 .wrapping_add(u64::from(Self::BLOCKING_TAG));
+        }
+        if self.was_alone {
+            hash = hash
+                .wrapping_mul(31)
+                .wrapping_add(u64::from(Self::ALONE_TAG));
         }
         hash
     }
@@ -1061,6 +1074,21 @@ impl Journal {
                 (departure.version == version
                     && matches!(entry.event, GameEvent::ZoneChanged { object, .. } if object == id))
                 .then_some(departure.was_blocking)
+            })
+            .unwrap_or(false)
+    }
+
+    /// Whether this exact permanent attacked or blocked alone immediately
+    /// before it left (CR 603.10a).
+    pub(crate) fn was_alone_on_departure(&self, id: ObjectId, version: u32) -> bool {
+        self.entries()
+            .iter()
+            .rev()
+            .find_map(|entry| {
+                let departure = entry.departure.as_ref()?;
+                (matches!(departure.version, v if v == version || v.wrapping_add(1) == version)
+                    && matches!(entry.event, GameEvent::ZoneChanged { object, .. } if object == id))
+                .then_some(departure.was_alone)
             })
             .unwrap_or(false)
     }

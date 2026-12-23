@@ -651,6 +651,27 @@ pub fn condition_holds_with_context(
                         >= usize::from(min)
                 })
         }
+        Condition::TopCardOfYourLibrary(filter) => state
+            .zones
+            .list(ZoneLocation::Library(you))
+            .last()
+            .and_then(|&id| state.object(id))
+            .is_some_and(|card| matches_with_context(filter, state, card, you, context)),
+        Condition::ControlSameNamed(filter, least) => {
+            let mut names: Vec<baylee_core::ids::NameRef> = state
+                .battlefield_seen()
+                .filter_map(|id| state.object(id))
+                .filter(|o| {
+                    o.controller == you && matches_with_context(filter, state, o, you, context)
+                })
+                .map(|o| o.characteristics().name)
+                .filter(|&name| name != crate::state::NAMELESS)
+                .collect();
+            names.sort_unstable();
+            names
+                .chunk_by(|a, b| a == b)
+                .any(|same| same.len() >= usize::from(least))
+        }
         Condition::GraveyardCardDirectlyAbove(filter) => {
             let cards = state.zones.list(ZoneLocation::Graveyard(you));
             state

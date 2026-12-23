@@ -597,6 +597,14 @@ pub(super) fn event_object_for(
             },
         ) => *damage_source,
         (Trigger::BlocksCreature(_), GameEvent::BecameBlocker { attacker, .. }) => Some(*attacker),
+        // "It" of "whenever a player plays a land".
+        // COMPAT(rules_revision 6): below it the trigger named no object, and
+        // the ability on the stack carried none.
+        (Trigger::PlaysLand(_), GameEvent::LandPlayed { object, .. })
+            if state.rules_revision >= 6 =>
+        {
+            Some(*object)
+        }
         (
             Trigger::DamageAtOnce { once, .. },
             GameEvent::DamageDealt {

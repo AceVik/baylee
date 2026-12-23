@@ -1741,13 +1741,7 @@ pub(super) fn resume_inner(
             let recorded = chosen::record_choice(state, asked, chosen, &mut held);
             // Ask the next player in APNAP order who has a legal sacrifice,
             // then sacrifice every chosen permanent together (CR 101.4).
-            let next = chosen::next_sacrifice_asked(
-                state,
-                &mut remaining,
-                filter,
-                res.controller,
-                res.source,
-            );
+            let next = chosen::next_sacrifice_in(state, &mut remaining, filter, res);
             if let Some(id) = recorded
                 && (was_multi || next.is_some())
             {

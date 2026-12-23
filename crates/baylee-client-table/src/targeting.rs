@@ -1080,6 +1080,11 @@ fn matches_at(
         | Filter::NthMatchingSpellThisTurn(..)
         // Asked of an attack as it is declared, never of a target.
         | Filter::AttackingDefender(_)
+        // Read off the event journal or off objects a view does not name.
+        | Filter::Shares(..)
+        | Filter::Did(..)
+        | Filter::ControllerIs(_)
+        | Filter::Is(_)
         | Filter::EnteredCurrentZoneThisTurn(_)
         | Filter::ExiledByYou
         // Winnow asks this only while resolving, never while choosing a target.

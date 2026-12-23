@@ -39,21 +39,34 @@ pub(super) fn prevents(
     player: PlayerId,
     spell: &GameObject,
 ) -> bool {
-    affects_player(state, effect, who, player)
-        && crate::eval::matches_with_context(
-            filter,
-            state,
-            spell,
-            effect.controller,
-            crate::text_changes::RuleContext {
-                source: effect.source.unwrap_or(spell.id),
-                text: state.effect_text(effect),
-                resolved_name: None,
-                resolved_subtype: effect.filter.chosen_subtype(),
-                reference: None,
-                event_mana_value: None,
-            },
-        )
+    if !affects_player(state, effect, who, player) {
+        return false;
+    }
+    // A card another player owns is that player's until it is cast: "mana
+    // value greater than the number of lands that player controls" asks who
+    // casts it (CR 108.4a, CR 112.2).
+    let mut theirs;
+    let spell = if spell.controller != player && crate::eval::traits::asks_its_controller(filter) {
+        theirs = spell.clone();
+        theirs.controller = player;
+        &theirs
+    } else {
+        spell
+    };
+    crate::eval::matches_with_context(
+        filter,
+        state,
+        spell,
+        effect.controller,
+        crate::text_changes::RuleContext {
+            source: effect.source.unwrap_or(spell.id),
+            text: state.effect_text(effect),
+            resolved_name: None,
+            resolved_subtype: effect.filter.chosen_subtype(),
+            reference: None,
+            event_mana_value: None,
+        },
+    )
 }
 
 pub(super) fn matching_limit_reached(

@@ -1522,7 +1522,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             let mut players = players_of(who, state, you, res);
             chosen::order_apnap(state, &mut players);
             let Some((player, options)) =
-                chosen::next_sacrifice_asked(state, &mut players, filter, you, res.source)
+                chosen::next_sacrifice_in(state, &mut players, filter, res)
             else {
                 res.subject.found.clear();
                 return None;

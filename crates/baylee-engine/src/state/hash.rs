@@ -4277,6 +4277,27 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
             h.u8(255);
             h.u16(1061);
         }
+        // d2-2 (23.12.2026): 1180 to 1219.
+        F::Shares(what, with) => {
+            h.u8(255);
+            h.u16(1180);
+            std::hash::Hash::hash(&(what, with), h);
+        }
+        F::Did(deed, since) => {
+            h.u8(255);
+            h.u16(1181);
+            std::hash::Hash::hash(&(deed, since), h);
+        }
+        F::ControllerIs(what) => {
+            h.u8(255);
+            h.u16(1182);
+            std::hash::Hash::hash(what, h);
+        }
+        F::Is(what) => {
+            h.u8(255);
+            h.u16(1183);
+            std::hash::Hash::hash(what, h);
+        }
         F::NthMatchingSpellThisTurn(n, inner) => {
             h.u8(255);
             h.u16(1062);
@@ -4509,6 +4530,8 @@ fn condition_filter_depth_exceeds(cond: &baylee_cards_dsl::Condition, depth: u8)
         | C::TargetSpellWouldDestroy(f)
         | C::GraveyardCardsAbove(f, _)
         | C::GraveyardCardDirectlyAbove(f)
+        | C::TopCardOfYourLibrary(f)
+        | C::ControlSameNamed(f, _)
         | C::SourceMatches(f)
         | C::AttachedMatches(f)
         | C::CanSacrifice(f)

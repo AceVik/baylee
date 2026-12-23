@@ -342,6 +342,14 @@ impl CombatState {
             .map(|at| self.attacking[at].1)
     }
 
+    /// Whether `id` is attacking and no other creature is, or is blocking and
+    /// no other creature is (CR 506.5).
+    #[must_use]
+    pub fn is_alone(&self, id: ObjectId) -> bool {
+        (self.is_attacking(id) && self.attackers.iter().all(|other| other.creature == id))
+            || (!self.blockers.is_empty() && self.blockers.iter().all(|other| other.blocker == id))
+    }
+
     /// Declares attackers after the ones already declared, in the order
     /// given, sorting the index once rather than inserting into it once
     /// per attacker (a declaration can be tens of thousands of tokens).

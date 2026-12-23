@@ -80,6 +80,9 @@ pub(crate) fn player_is(
     match what {
         DefenderIs::Player(rel) => names(rel, state, player, you, context),
         DefenderIs::Monarch => state.monarch == Some(player),
+        DefenderIs::DealtCombatDamageBySourceThisTurn => {
+            super::deeds::source_hit(state, context.source, player)
+        }
         DefenderIs::PlayerWithMoreLifeThanYou => life(player) > life(you),
         DefenderIs::PlayerNoOpponentTops => !state.players.iter().any(|other| {
             !other.has_lost() && state.is_opponent(other.id, you) && Some(other.life) > life(player)
@@ -165,7 +168,7 @@ fn measured(
 /// Whether the relation names `player`. "That player" of an attacking source
 /// is the player it attacks (CR 508.5), which no other table of relations
 /// answers without an event.
-fn names(
+pub(super) fn names(
     rel: PlayerRel,
     state: &GameState,
     player: PlayerId,
