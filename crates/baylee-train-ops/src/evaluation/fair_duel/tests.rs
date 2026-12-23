@@ -13,7 +13,7 @@ fn experiment(n: u64) -> (Plan, Vec<Game>) {
             let table = Table {
                 format,
                 seed,
-                house_seed: seed + 1000,
+                house_seeds: [1000 + 2 * i, 1001 + 2 * i],
                 starting_seat: u8::from(i % 2 == 1),
                 decks: [[1; 32], [2; 32]],
             };
@@ -25,6 +25,7 @@ fn experiment(n: u64) -> (Plan, Vec<Game>) {
                         table,
                         opponent,
                         network_seat,
+                        observed_house_seed: table.house_seeds[1 - usize::from(network_seat)],
                         rules_revision: HouseRules::ranked().rules_revision,
                         confirmation: true,
                         fair_scouting: true,
@@ -105,7 +106,8 @@ fn both_seats_and_opponents_must_follow_the_same_contract() {
     let invalid: &[fn(&mut Game)] = &[
         |g| g.registration[0] ^= 1,
         |g| g.table.seed += 100,
-        |g| g.table.house_seed += 1,
+        |g| g.table.house_seeds[1] += 1,
+        |g| g.observed_house_seed += 1,
         |g| g.table.format = Format::Commander,
         |g| g.table.decks.swap(0, 1),
         |g| g.table.starting_seat ^= 1,
@@ -126,4 +128,23 @@ fn both_seats_and_opponents_must_follow_the_same_contract() {
         change(&mut games[3]);
         assert!(check(&plan, &BTreeSet::new(), &games).is_err(), "case {i}");
     }
+}
+
+#[test]
+fn mirrored_house_uses_the_opposite_physical_seat_seed() {
+    let (mut plan, mut games) = experiment(1);
+    for i in 0..4 {
+        let original = games[i].observed_house_seed;
+        games[i].observed_house_seed =
+            games[i].table.house_seeds[usize::from(games[i].network_seat)];
+        assert!(check(&plan, &BTreeSet::new(), &games).is_err());
+        games[i].observed_house_seed = original;
+    }
+    // Even internally consistent receipts cannot collapse both host seeds.
+    plan.tables[0].house_seeds = [77; 2];
+    for game in &mut games[..4] {
+        game.table = plan.tables[0];
+        game.observed_house_seed = 77;
+    }
+    assert!(check(&plan, &BTreeSet::new(), &games).is_err());
 }
