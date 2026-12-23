@@ -15,7 +15,8 @@
 use crate::{ErrorBody, HeaderMap, Json, Path, Shared, State, StatusCode, authed, db_down, err};
 use axum::Router;
 use axum::routing::get;
-use baylee_cards::formats::{EUROPEAN_BANS, HIGHLANDER, canonical_format, restricts_leading};
+use baylee_banlists::council::{List, Ruling};
+use baylee_cards::formats::{HIGHLANDER, canonical_format, restricts_leading};
 use baylee_cardtext::{ListBody, ListEntry, ListRow, ListStatus, MAX_LIST_NAME_CHARS};
 use baylee_db::banlists::{self, Banlist, Changed, Created, Edit, Entry};
 use serde::{Deserialize, Serialize};
@@ -28,6 +29,14 @@ use uuid::Uuid;
 pub(crate) struct OfficialLists {
     /// A burst of requests after an ingest waits here and writes once.
     synced: tokio::sync::Mutex<Option<Stamp>>,
+}
+
+impl OfficialLists {
+    /// Has the lists written again at the next question: the council's
+    /// changed.
+    pub(crate) async fn forget(&self) {
+        *self.synced.lock().await = None;
+    }
 }
 
 /// The catalog's stamp, `None` on a gateway without a catalog.
@@ -70,7 +79,8 @@ async fn write_official(
         None => BTreeMap::new(),
     };
     let vintage = lists.get("vintage").map_or(&[][..], Vec::as_slice);
-    lists.insert(HIGHLANDER.to_owned(), highlander_list(vintage));
+    let council = crate::bans::council(&state.db).await;
+    lists.insert(HIGHLANDER.to_owned(), highlander_list(vintage, &council));
     for (format, mut cards) in lists {
         if restricts_leading(&format) {
             for (_, status) in &mut cards {
@@ -97,11 +107,11 @@ async fn write_official(
 /// European Highlander's list: the cards the council names, and those of its
 /// categories (ante, conspiracies, stickers and Attractions), which are the
 /// cards Vintage bans.
-fn highlander_list(vintage: &[(String, ListStatus)]) -> Vec<(String, ListStatus)> {
-    let named = EUROPEAN_BANS
+fn highlander_list(vintage: &[(String, ListStatus)], council: &List) -> Vec<(String, ListStatus)> {
+    let named = council
         .iter()
-        .filter_map(|card| baylee_cards::by_index(*card))
-        .map(|def| def.oracle_id.to_owned());
+        .filter(|(_, ruling)| matches!(ruling, Ruling::Banned { .. }))
+        .map(|(oracle_id, _)| oracle_id.to_owned());
     let categories = vintage
         .iter()
         .filter(|(_, status)| *status == ListStatus::Banned)
@@ -116,7 +126,7 @@ fn highlander_list(vintage: &[(String, ListStatus)]) -> Vec<(String, ListStatus)
 /// The card an oracle id names: its registry index where this build compiles
 /// it, and its English name from the ledger, which numbers every card there
 /// is. A list may hold a card this pool does not.
-fn card_of(oracle_id: &str) -> (Option<u32>, String) {
+pub(crate) fn card_of(oracle_id: &str) -> (Option<u32>, String) {
     static LEDGER: OnceLock<BTreeMap<&'static str, &'static str>> = OnceLock::new();
     if let Some(def) = baylee_cards::by_oracle_id(oracle_id) {
         return (Some(def.index.get()), def.name().to_string());
@@ -512,6 +522,7 @@ pub(crate) async fn delete_banlist(
 /// The ban list routes, as `main` merges them.
 pub(crate) fn routes() -> Router<Shared> {
     Router::new()
+        .route("/bans", get(crate::bans::route::bans))
         .route("/banlists", get(list_banlists).post(create_banlist))
         .route(
             "/banlists/{id}",

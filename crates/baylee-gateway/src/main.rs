@@ -22,6 +22,7 @@ mod art;
 mod auth;
 mod authmode;
 mod banlists;
+mod bans;
 mod blocks;
 mod central;
 mod chair;

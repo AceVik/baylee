@@ -420,6 +420,28 @@ not a broader legal approval.
    say no more than this table does: the pool's cards a format bans or
    restricts, for the same signed-in sessions, and no card outside the pool.
 
+   **`GET /bans` is public, and says facts with their source** (23.12.2026,
+   the owner's order: the website and the client show that a card is banned,
+   or on trial until a day). It answers without a session, unlike every route
+   above, because of how little it holds: the names of the cards a paper
+   format bans, restricts or has on trial, the days of the changes, and each
+   format's rule in a sentence of our own. That a card is banned in a format is
+   a decision its keeper publishes; the name and the day state it, and no text
+   of the announcement or of the council's page is copied. No other field of
+   Scryfall's feed is in it (no id, set, price, picture or card text), no list
+   of the cards a format takes, and no count or list of this game's pool, so
+   it neither repackages nor republishes their data. Every list names who it
+   was read from and links there, and the format's own page where that is
+   another one. The answer is cached and an address may ask sixty times a
+   minute. A field more needs this look again
+   (`crates/baylee-cardtext/src/bans.rs`).
+
+   **What the lists are read from.** Scryfall's bulk files, once a day at most
+   (`baylee-catalog refresh`), as their documentation asks. And the European
+   Highlander council's rules page, once a day per gateway
+   (`crates/baylee-banlists`): its `robots.txt` allows it, the request is one
+   person's worth, and only names, groups and days are kept of it.
+
    **The feedback service's admin UI shows card pictures, and fetches none
    of them** (beta.7, 10.10.2026). A report names cards (`[Lightning
    Bolt]`, `docs/feedback.md` §"References in the text") and the set

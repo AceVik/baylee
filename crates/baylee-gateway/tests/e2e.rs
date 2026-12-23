@@ -27,6 +27,7 @@ mod e2e_admin;
 mod e2e_admission;
 mod e2e_art;
 mod e2e_banlists;
+mod e2e_bans;
 mod e2e_bounds;
 mod e2e_browser_sign_in;
 mod e2e_card_blocks;

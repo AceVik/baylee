@@ -20,7 +20,7 @@ async fn catalog_facts(state: &Shared) -> Result<std::sync::Arc<PoolFacts>, Fail
     let catalog = state.catalog.as_ref().ok_or_else(unavailable)?;
     let held = state
         .pool_facts
-        .get(catalog)
+        .get(catalog, crate::bans::council(&state.db))
         .await
         .map_err(|e| db_down(&e))?;
     held.table.clone().ok_or_else(unavailable)

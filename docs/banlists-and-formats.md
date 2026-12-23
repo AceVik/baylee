@@ -199,9 +199,10 @@ begun is played as it was registered, also when another engine takes it over.
 adds a column `highlander` to the pool's table (`GET /pool/facts`): Vintage's
 verdict with the council's bans (`formats::highlander_verdict`). A client, the
 seat runner and the gateway's own checks read that column, so one list is in
-force everywhere (`formats::card_legality`). Where no gateway says better
-(offline, or a gateway before 0.5.0) the list this build was compiled with
-stands: `EUROPEAN_BANS` in `crates/cards/src/formats/highlander.rs`, the
+force everywhere (`formats::card_legality`). The bans are the ones the gateway
+last read from the council ([below](#the-councils-list-updates-itself)).
+Where no gateway says better (offline, or a gateway before 0.5.0) the list
+this build was compiled with stands: `EUROPEAN_BANS` in `crates/cards/src/formats/highlander.rs`, the
 council's ruling of 15 November 2026. A named ban is reported without a
 catalog too; a card is called legal only with one. Skullclamp and Sensei's
 Divining Top are allowed on trial through the council's next review on 15
@@ -215,7 +216,61 @@ snapshot. See [the tool and schedule](dev-tools.md#european-highlander-check).
 
 `Shape::Highlander`, exactly 100 cards, stays what the trained AI's deck
 generator makes and what Gladiator asks; European Highlander's own size is in
-`Shape::limits_for`.
+`limits_of`.
+
+### The council's list updates itself
+
+A gateway reads the council's page once a day, at a minute chosen by chance
+(`crates/baylee-gateway/src/bans/update.rs`; reader and guards in
+`crates/baylee-banlists`). It is one request over HTTPS to that address, with a
+neutral `User-Agent`, no redirect, 20 seconds and 1 MiB at most.
+`BAYLEE_BANLIST_UPDATES=off` stops it.
+
+The page is untrusted. It makes a list only where
+
+- the heading "Ban list" is there once, with 20 to 120 bans and at most 20
+  trials under it, and all three categories;
+- every line is understood, every name is a card in the ledger, and none
+  stands twice;
+- at most ten cards change at once, and each trial's days are plausible.
+
+A list that passes takes force by itself, with each change noted
+(`format_change`). Anything else leaves the list in force as it is. Then
+**Central's assistant** reads the section's text, on the official gateway and
+at most once a day and once for the same text (`baylee_banlists::ask`). Its
+answer is as untrusted as the page: every name has to stand in the text and
+every entry of the text in the answer, and the same guards hold. More than ten
+changes pass only with a sentence of the page that says so. A list for a later
+day waits for it. What it read is marked `read_by: assistant`.
+
+The administrators are told once per reason: a warning in the log, and
+`ban_lists` in `GET /admin/stats` for as long as it stands.
+
+A trial does not end by the calendar. The card stays legal until the council's
+page says more; the log says once that the day has passed.
+
+A changed list reaches the pool's table and the official list at once. It does
+not reach a game that has begun: a deck is checked when it is registered and
+when its game starts. A gateway starts with the compiled list, and takes a
+newer one from its build where its last reading is older.
+
+### Every format's changes
+
+`GET /bans` says each paper format's list and what changed
+([the contract](protocol.md)). The other formats' changes come from comparing
+the verdicts at each import ([the catalog](dev/database.md)). **The history
+begins with the first import of 0.5.0**, and what came before is not guessed;
+Skullclamp and Sensei's Divining Top are the two exceptions, because the
+council's page names their day. The feed names no day for a ban, so a change
+is "seen on" the day of the import. `cargo tools ban-lists` compares the
+result with [Wizards' page](dev-tools.md#paper-ban-lists-check).
+
+**In Duel Commander "restricted" is banned as a commander**: the feed's word
+there marks legends a deck may hold and not be led by. The check, the official
+list and `GET /bans` say it that way.
+
+No digital format is in that answer, and not Old School, whose verdict hangs
+on the printing and not on the card.
 
 ## Built: the data and the filter keys
 
