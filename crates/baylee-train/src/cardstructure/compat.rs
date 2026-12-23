@@ -9,6 +9,8 @@
 use super::{Forest, Node, STRUCTURE_VERSION};
 use std::collections::BTreeMap;
 
+mod coverage;
+
 /// How a compiled catalog relates to the catalog a model was exported with.
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Superset {
