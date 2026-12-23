@@ -12,8 +12,10 @@ use baylee_view::PlayerView;
 mod evidence;
 mod own;
 mod raw;
+mod timing;
 pub use evidence::{HostFacts, HostRecord};
 pub use raw::{RawDuel, RawPolicy, RawRecord};
+pub use timing::{DuelCap, RawDiagnostic};
 
 #[cfg(test)]
 mod tests;
@@ -115,7 +117,7 @@ impl Duel {
         self.check()?;
         if !matches!(self.session.pending(), Pending::GameOver(_)) {
             let before = self.session.decision_seq();
-            ensure!(before < self.limit, "duel decision limit");
+            ensure!(before < self.limit, DuelCap::Decisions(self.limit));
             let seat = self.network;
             let passive = match context {
                 ViewContext4::Plain => self.session.observe_view(seat),

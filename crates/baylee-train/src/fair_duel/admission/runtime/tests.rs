@@ -138,7 +138,11 @@ fn altered_host_or_exhausted_budget_stops_before_observation() -> Result<()> {
     let mut duel = plan.duel(0, Opponent::Sharp, 0, 1)?;
     assert!(duel.session.needs_pump());
     assert!(!duel.step(|_, _| Ok(None))?);
-    assert!(duel.step(|_, _| panic!("past limit")).is_err());
+    let error = duel.step(|_, _| panic!("past limit")).unwrap_err();
+    assert_eq!(
+        error.downcast_ref::<DuelCap>(),
+        Some(&DuelCap::Decisions(duel.limit))
+    );
     assert_eq!(duel.session.decision_seq(), 1);
     let mut duel = plan.duel(0, Opponent::Sharp, 0, 1)?;
     assert!(
