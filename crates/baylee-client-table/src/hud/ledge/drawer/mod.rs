@@ -173,6 +173,8 @@ struct SelectedTarget {
     tapped: bool,
     combat: Option<char>,
     endangered: bool,
+    /// What the pick comes to, and whether it kills.
+    outcome: Option<(String, bool)>,
     colors: baylee_core::color::ColorSet,
     pt: Option<(i16, i16)>,
 }
@@ -1052,9 +1054,10 @@ fn reading(
     cache: &mut ForecastCache,
 ) -> DrawerRevision {
     let over = duel.ending().is_some();
-    if over {
+    if over || duel.recall.is_answering() {
         // A finished game asks nothing, and the panel that was open when the
         // last spell resolved must not be left standing over the end screen.
+        // An answer the memory gives is said on the shelf, with its stop.
         return DrawerRevision::default();
     }
     let waiting = !duel.is_my_turn_to_act();
@@ -1207,6 +1210,7 @@ fn reading(
                 texts,
                 lang,
             )?;
+            face.outcome.clone_from(&picture.outcome);
             face.endangered = picture.copies == 1
                 && review
                     .as_ref()
@@ -1237,7 +1241,20 @@ fn reading(
     let selected_targets = if waiting || elsewhere {
         Vec::new()
     } else {
-        selected_target_cards(duel, lang, texts)
+        let chosen = selected_target_cards(duel, lang, texts);
+        // A run marks its targets where they are offered. A second row of the
+        // same cards would only lift the sheet over the table with each click.
+        let marked = targets::trigger_asks(duel)
+            && chosen.iter().all(|target| {
+                rows.iter().any(|row| {
+                    row.chosen
+                        && row
+                            .picture
+                            .as_ref()
+                            .is_some_and(|p| p.object == target.object)
+                })
+            });
+        if marked { Vec::new() } else { chosen }
     };
     DrawerRevision {
         decision_id: duel
@@ -1940,7 +1957,11 @@ fn combat_card_name(
     }
 }
 
-fn target_seat_name(duel: &Duel, lang: Lang, seat: baylee_core::ids::PlayerId) -> String {
+pub(crate) fn target_seat_name(
+    duel: &Duel,
+    lang: Lang,
+    seat: baylee_core::ids::PlayerId,
+) -> String {
     use baylee_client_core::board::SeatRole;
     let role = duel
         .statics

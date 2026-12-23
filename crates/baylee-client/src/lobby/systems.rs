@@ -36,6 +36,7 @@ pub(super) fn lend_the_pool(
         return;
     };
     lend_the_facts(&mut state, &mailbox, &mut duel);
+    name_the_deck(&state, &mut duel);
     if !duel.naming_a_card() {
         return;
     }
@@ -50,6 +51,21 @@ pub(super) fn lend_the_pool(
     });
     if !same {
         duel.naming.pool = Some(std::sync::Arc::new(pool.to_vec()));
+    }
+}
+
+/// Tells the table which deck this seat plays, for what is remembered for
+/// one deck (`baylee_client_core::recall`). Kept once known: the listing may
+/// lose the table while the game goes on.
+fn name_the_deck(state: &LobbyState, duel: &mut ResMut<crate::Duel>) {
+    if duel.view.is_none() {
+        return;
+    }
+    let Some(deck) = state.lobby.played_deck() else {
+        return;
+    };
+    if duel.recall.session.deck.as_ref() != Some(&deck.id) {
+        duel.recall.session.deck = Some(deck.id.clone());
     }
 }
 

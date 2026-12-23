@@ -397,3 +397,40 @@ fn an_empty_current_combat_does_not_prove_no_player_attacked_this_turn() {
     assert!(view.combat.attackers.is_empty());
     assert!(!provably_targetless(&view, in_hand("Fire and Brimstone")));
 }
+
+/// What the preview counts is what stands on the table: a copy's token is
+/// one of the Allies, whoever's face-down creature is none of the player's,
+/// and only the player's own hidden one leaves the number open (CR 708.2).
+#[test]
+fn an_amount_counts_every_visible_ally_and_says_so_where_one_may_be_hidden() {
+    use baylee_client_core::test_support::{ViewBuilder, token};
+    use baylee_view::ObjectStatus;
+    let allies = baylee_cards_dsl::Amount::CountOf {
+        filter: &Filter::And(&[
+            Filter::HasSubtype(baylee_core::generated::subtypes::creature::ALLY),
+            Filter::ControlledByYou,
+        ]),
+        zone: baylee_cards_dsl::ZoneSel::Battlefield,
+    };
+    let ally = |slot, seat| {
+        let mut copy = token(slot, seat, "Copy", 1, 1);
+        copy.subtypes = baylee_core::types::SubtypeSet::from_slice(&[
+            baylee_core::generated::subtypes::creature::ALLY,
+        ]);
+        copy
+    };
+    let hidden = |slot, seat| {
+        let mut face_down = token(slot, seat, "", 2, 2);
+        face_down.status = ObjectStatus::FACE_DOWN;
+        face_down
+    };
+    let mut away = ally(6, 0);
+    away.status = ObjectStatus::PHASED_OUT;
+    let mut view = ViewBuilder::new(2)
+        .with_battlefield(0, vec![ally(1, 0), ally(2, 0), away])
+        .with_battlefield(1, vec![ally(3, 1), hidden(4, 1)])
+        .build();
+    assert_eq!(count_now(&view, &allies), Some(2));
+    view.battlefield.push(hidden(5, 0));
+    assert_eq!(count_now(&view, &allies), None);
+}

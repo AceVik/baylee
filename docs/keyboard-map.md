@@ -31,7 +31,7 @@ the form and its draft alone. Reduced motion skips the fade.
 | Confirm / pass (ticks a row on a sheet holding the question, toggles nothing else, and does not declare an empty attack or block) | `Space` | implemented |
 | Undo the last local change to attacks, blocks, targets, discards or a numeric choice. A whole pile is one change. The current question stays open and nothing is sent. Text fields take precedence. | `Ctrl+Z` (`Cmd+Z` on macOS, using the active layout) | implemented |
 | While a payment is drafted (an armed spell or ability that taps for its mana, or this seat's CR 605.3a window): Pay — the chosen taps and the suggestion's, as one `PayWindow` in a window. A click (or `Enter`/`E` with the keyboard's card cursor on it; the pointer resting on a land is no cursor, so `Enter` after a correction by mouse pays) on a source that taps strikes it, on any other source of the payment chooses it, its colour settled where one answer will do | `Space` / `Enter` | implemented |
-| Cancel: a corrected payment draft back to its suggestion (nothing was sent), then the armed deed, then preview, then cards another seat revealed (one reveal a press), then the game menu, then the game log, then the zone browser *if the player may put it away*, then phase selection, then a corrected draft in this seat's payment window back to its suggestion (all at once; nothing was sent), then half-built answer, then a visit (home), then — only while the view names a cast (`PlayerView::casting`: its own questions and its payment window) — the cast itself (CR 734; the shelf's last answer "Abbrechen" / "Cancel cast" is the same door) | `Esc` | implemented |
+| Cancel: a corrected payment draft back to its suggestion (nothing was sent), then the armed deed, then the last target clicked for a trigger (its card's preview is still up), then preview, then cards another seat revealed (one reveal a press), then the game menu, then the game log, then the zone browser *if the player may put it away*, then phase selection, then a corrected draft in this seat's payment window back to its suggestion (all at once; nothing was sent), then half-built answer, then a visit (home), then — only while the view names a cast (`PlayerView::casting`: its own questions and its payment window) — the cast itself (CR 734; the shelf's last answer "Abbrechen" / "Cancel cast" is the same door) | `Esc` | implemented |
 | Put away cards another seat revealed (the sheet at the top; it also goes by itself after 7 s, longer for more cards) | `Esc`, or a press on the sheet | implemented |
 | Send what is armed (a second tap on the card does the same) | `Enter` / `Space` / `E` | implemented |
 | Move the card cursor (hand → own board → opponents) | `W A S D` | implemented |
@@ -67,7 +67,9 @@ the form and its draft alone. Reduced motion skips the fade.
 | Walk the ability sheet: its column / its mana pips | `W` `S` / `A` `D` | implemented |
 | Turn the ability sheet's page | `0` | implemented |
 | Mulligan keep / bottom | `K` / `B` | implemented |
-| Yes / no | `Y` / `N` | implemented |
+| Yes / no; `N` is also "Don't" where a trigger may go without a target | `Y` / `N` | implemented |
+| Remember this answer: this turn, this game, this deck, always, off (the bookmark beside the answers) | `⇧R` | implemented |
+| Take over from a remembered answer: hold any key to keep it waiting, `Esc` or *Stop* to answer everything yourself this turn | `Esc` | implemented |
 | Let the stack resolve (stop asking me) | `F6` | implemented |
 | Nothing more this turn (stop asking me) | `F7` | implemented |
 | Ask me again (cancel a hold) | `F6` / `F7`, or the way out on the shelf | implemented |
@@ -660,9 +662,11 @@ Every `Pending` variant is operable without a pointer device; focus is always
 visible; no action requires drag-and-drop (drag has a keyboard equivalent).
 Unbinding an action is allowed — a pointer can still reach everything.
 
-Repeated target choices: `Shift+Enter` explicitly confirms the selected targets
-for the current series (rebindable in Settings). Normal confirmation still answers
-only one choice.
+A run of equal triggers (`docs/client.md` §"Answering a run of equal triggers"):
+`E` or a click aims the next one, `Space` sends what is aimed, all of them where
+hits on the one target named add up, `Shift+Enter` (rebindable in Settings) does
+the same, and `N` is "Don't" for those without a target. `Space` with nothing aimed
+does nothing.
 
 ### Baylee's remembrance book
 

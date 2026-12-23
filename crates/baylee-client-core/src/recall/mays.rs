@@ -1,12 +1,16 @@
-//! One explicit yes for the finite run of identical abilities already stacked.
-use baylee_client_core::decision::resource_player;
+//! One explicit yes or no for the finite run of identical abilities already
+//! stacked. Their questions come one by one as each resolves, with priority
+//! between them, so this passes that priority too.
+use crate::decision::resource_player;
 use baylee_core::ids::ObjectId;
 use baylee_engine::choice::{Pending, PlayerAction, YesNoPrompt};
 use baylee_view::{PlayerView, StackItem};
 
-/// Stack objects approved by the player. Newly created triggers never join.
+/// Stack objects answered by the player. Newly created triggers never join.
 #[derive(Default)]
-pub struct YesBatch {
+pub struct MayRun {
+    /// What each of them is answered with.
+    yes: bool,
     remaining: Vec<ObjectId>,
     answered: Option<ObjectId>,
     sent_at: Option<u64>,
@@ -16,6 +20,7 @@ pub struct YesBatch {
 ///
 /// The deciding player's: this seat's own, or those of the player it
 /// controls while it answers that player's "may" (CR 724.5).
+#[must_use]
 pub fn candidates(view: &PlayerView, pending: &Pending) -> Vec<ObjectId> {
     let deciding = resource_player(view);
     if !matches!(pending, Pending::YesNo {
@@ -47,11 +52,12 @@ fn same_ability(a: Option<StackItem>, b: Option<StackItem>) -> bool {
     ) if ar == br && at == bt)
 }
 
-impl YesBatch {
+impl MayRun {
     /// Capture only the already visible series, never a standing order.
-    pub fn begin(view: &PlayerView, pending: &Pending) -> Option<Self> {
+    pub fn begin(view: &PlayerView, pending: &Pending, yes: bool) -> Option<Self> {
         let remaining = candidates(view, pending);
         (remaining.len() > 1).then_some(Self {
+            yes,
             remaining,
             ..Self::default()
         })
@@ -93,7 +99,7 @@ impl YesBatch {
             } if ours(player) => {
                 self.remaining.retain(|id| *id != top);
                 self.answered = Some(top);
-                PlayerAction::YesNo(true)
+                PlayerAction::YesNo(self.yes)
             }
             // A payment window is a priority this seat owes mana in: passing
             // it refuses the payment (#01), so the batch stops there.
@@ -118,7 +124,7 @@ impl YesBatch {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use baylee_client_core::test_support::{ViewBuilder, token};
+    use crate::test_support::{ViewBuilder, token};
     use baylee_core::ids::PlayerId;
 
     #[test]
@@ -147,7 +153,7 @@ mod tests {
             prompt: YesNoPrompt::MayDo,
             source: None,
         };
-        let mut batch = YesBatch::begin(&view, &yes).unwrap();
+        let mut batch = MayRun::begin(&view, &yes, true).unwrap();
         assert_eq!(candidates(&view, &yes).len(), 101);
         assert_eq!(batch.answer(&view, &yes), Some(PlayerAction::YesNo(true)));
         view.seq += 1;
@@ -185,7 +191,7 @@ mod tests {
             None,
             "an intervening decision cancels the batch"
         );
-        let mut batch = YesBatch::begin(&view, &yes).unwrap();
+        let mut batch = MayRun::begin(&view, &yes, true).unwrap();
         let mut new = view.stack.last().unwrap().clone();
         new.id = ObjectId::new(999, 0);
         view.stack.push(new);
@@ -198,7 +204,7 @@ mod tests {
 
     /// A seat with two identical abilities stacked, a batch begun over the
     /// first "may" and answered once.
-    fn a_batch_answered_once() -> (YesBatch, PlayerView) {
+    fn a_batch_answered_once() -> (MayRun, PlayerView) {
         let mut view = ViewBuilder::new(2).build();
         for id in 1..=2 {
             let mut o = token(id, 0, "Ondu Cleric", 1, 1);
@@ -223,7 +229,7 @@ mod tests {
             prompt: YesNoPrompt::MayDo,
             source: None,
         };
-        let mut batch = YesBatch::begin(&view, &yes).unwrap();
+        let mut batch = MayRun::begin(&view, &yes, true).unwrap();
         assert_eq!(batch.answer(&view, &yes), Some(PlayerAction::YesNo(true)));
         view.stack.pop();
         view.seq += 1;
@@ -290,10 +296,10 @@ mod tests {
             source: None,
         };
         assert!(
-            YesBatch::begin(&view, &may(view.seat)).is_none(),
+            MayRun::begin(&view, &may(view.seat), true).is_none(),
             "this seat is not the one asked"
         );
-        let mut batch = YesBatch::begin(&view, &may(them)).expect("their run");
+        let mut batch = MayRun::begin(&view, &may(them), true).expect("their run");
         assert_eq!(
             batch.answer(&view, &may(them)),
             Some(PlayerAction::YesNo(true))
@@ -317,5 +323,24 @@ mod tests {
             "this seat's own priority is left to it"
         );
         assert!(!batch.is_idle(), "and the run waits for it");
+    }
+    #[test]
+    fn a_no_to_all_declines_each_of_them() {
+        let (_, mut view) = a_batch_answered_once();
+        let mut second = view.stack[0].clone();
+        second.id = ObjectId::new(77, 0);
+        view.stack.push(second);
+        let may = Pending::YesNo {
+            player: view.seat,
+            prompt: YesNoPrompt::MayDo,
+            source: None,
+        };
+        let mut run = MayRun::begin(&view, &may, false).expect("two of them");
+        for _ in 0..2 {
+            assert_eq!(run.answer(&view, &may), Some(PlayerAction::YesNo(false)));
+            view.stack.pop();
+            view.seq += 1;
+        }
+        assert!(run.is_idle());
     }
 }

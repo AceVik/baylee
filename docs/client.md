@@ -2195,8 +2195,8 @@ Entries expand for effect text and keep short plays compact. The effect
 uses the face that supplied the spell or ability, even when the tile borrows
 its art from a different object. Instants and sorceries use the same
 Scryfall language fallback and symbol layout as ability text. Long entries
-keep their own scroll area. The stop controls can name a stack entry. A
-standing response can be kept for this game or remembered across games.
+keep their own scroll area. The stop controls can name a stack entry, and an
+answer can be remembered there (§"What the client remembers").
 The controls recheck the selected object and ability when activated.
 
 The engine is free of card text on purpose, but a client still has to be able
@@ -2653,6 +2653,83 @@ being read. The clock's answer is the offer, so `ledge::clock_answer` names Conf
 only while the rows stand as offered; the countdown stands beside the question
 otherwise, and the sheet itself shows none.
 
+### Answering a run of equal triggers
+
+Hagra Diabolist and Tuktuk Scrapper ("whenever this or another Ally you control
+enters, you may …") ask one target for each trigger as it goes on the stack, and
+several Allies entering at once ask it several times. Four rules make that one
+gesture (`recall.rs`, `client-core::interaction::series`):
+
+- **Choosing the target is the yes.** The click on a target of a single trigger
+  sends it (`answer_what_is_known`). The confirm is still asked where the click is
+  more likely a slip: a target on the player's own side while others are offered,
+  one that costs the player the game (`second_thought` names the reason), and one
+  picked within `TOO_SOON` of the question, which is the second half of a double
+  click on the one before. A spell and an activated ability keep pick and confirm.
+- **"Don't" is a button** (`N`), wherever no target is an answer. An empty confirm
+  sends nothing: `Space` is also the key that passes priority.
+- **Equal triggers are aimed together.** How many wait is what the engine calls
+  the same (`targeting.batch_count`) or what the question of their order listed
+  (`recall::run::Order`), whichever is more. Every click aims the next one, the
+  counter says how many have a target, and `Esc`, `Ctrl`/`Cmd`+`Z` or the row's own
+  undo takes the last back before anything is sent (so does `Esc` for a spell's
+  targets: one at a time, never all of them). Where hits on one target add
+  up and only one is named, the confirm sends all of them there; destroying one
+  artifact four times is nothing, so there it sends what is aimed, and "Don't"
+  declines the others.
+- **The preview says what the run comes to** (`targeting::preview`): the amount as
+  the table counts it now, together with this player's own triggers already on the
+  stack, and the life before and after. Every tile on the sheet carries it, the
+  card's preview names the same number, and where the confirm fills the run the
+  counter says what that leaves. An amount nobody can count says so.
+
+The rest of a run is a `recall::run::Plan`: ordinary answers, each checked again
+when its question comes. A target that is gone, a refusal, or another question
+ends the plan and asks.
+
+### What the client remembers
+
+One store holds every kind of answer an ability asks for
+(`client-core::recall`): yes, no, no target, a target, and "pass while it is on
+top of the stack". Each is filed under the ability (`Subject`, the key the order
+of triggers uses too) and for one `Span`: this turn, this game, this deck, always.
+The last two are the account's (`Preferences::recall`, at most `MAX_KEPT`), the
+others the session's. The older standing answers (`ability_orders`) move into it
+as the settings are read.
+
+**The client answers, never the engine.** The engine's standing answer fires before
+anybody has seen the question, so it can neither look at what the answer does now
+nor be stopped. The only policy sent is the pass (`Session::passes`), once a game
+and only for a card the table has shown.
+
+**It answers only the situation the player spoke about** (`recall::verdict`).
+Otherwise the question stands with the old answer picked and the reason said
+(`Why`): the target is gone, or several fit; an earlier trigger already destroys
+it; it is on the player's own side now; the hit kills, or no longer does, or takes an
+amount nobody can count; it costs the player the game; an opponent has something on the stack; the player decides
+for somebody else. Giving the old answer there teaches that it holds in that
+situation too. Giving another is an exception and changes nothing.
+
+**Every answer it gives is seen, and can be taken over.** The question opens with
+the answer picked on the table and the shelf naming it with the life it leaves (no
+sheet: it would come up only to go again), and it goes out after a beat (`BEAT`;
+`BEAT_IN_A_ROW` for the same again). Anything held down, a key, a button or a
+finger, stops the clock; another target takes the answer over; `Esc` or *Stop*
+silences the memory until the turn ends. A note over the table then says what was
+answered and how often (`hud::recallnote`), with *Stop* and the way to the list.
+
+**It is taught where the decision is made**: the bookmark beside the answers (`⇧R`)
+goes through the spans that make sense for that answer, and the answer given then
+is what is kept. A seat or an object means nothing in another game, so a lasting
+answer names "your opponent" (while there is one), "you", or a permanent by its
+card; where that is impossible, the span ends with the game. The stack panel's
+rows edit the same entries.
+
+**One list** (`hud::ledge::menu::remembered`, from the game menu, the note and the
+stack panel) shows everything that holds at this table, passes and the taught order
+of triggers included: the span can be changed, an entry forgotten, all of them
+forgotten after a second press. Settings › Gameplay shows what the account keeps.
+
 ### The stack panel draws it
 
 `hud::spawn_stack_panel` is where that stops being theory. Each entry is a
@@ -2764,22 +2841,22 @@ again and `hold_action` sends `UntilStackEmpty`. The autopilot still stops at
 a reached mark (`at_marked_stack_top`), so the stop is kept and only the
 press resolves (`stack_tests`).
 
-For the selected ability (or the top ability without a selection), independent
-“Always pass” and Ask / Always yes / Always no controls apply to its exact
-`AbilityRef`, across copies of that card. Every button in the panel is one
+For the selected ability (or the top ability without a selection), "Always pass"
+and Ask / Always yes / Always no edit what is remembered for it (§"What the client
+remembers"), across copies of that card; an ability that asks for a target says
+"No target" and, once one was remembered, "Same target". Every button in the panel is one
 line of words beside its mark on a 26-px button (the owner, 16.12.2026: they
 stood 47 px tall with each label broken at its longest word); a set of
 choices stands side by side only where all of its labels fit the panel
 (`stack::controls::in_a_row`, from `hud::text_width`), else one under
 another across the panel — French and Spanish "Always ask" — and "Stop
 before {card}" cuts the name to fit
-(`every_label_stands_on_one_line_in_every_language`, all eleven languages). Preferences persist locally and through
-account settings; individual rules or all rules can be cleared in automation
-settings. Only optional, automatable yes/no prompts accept standing answers;
-targets, payments and other choices remain manual. Rules are applied to the
-engine as seat actions, which move no journal entry, and are included in
+(`every_label_stands_on_one_line_in_every_language`, all eleven languages). Only optional, automatable yes/no prompts and the one
+target of a trigger are remembered; payments and other choices remain manual.
+A pass is applied to the
+engine as a seat action, which moves no journal entry, and is included in
 deterministic snapshots. The engine keeps a seat's automation for the whole
-game, so the client sends each order once a game: the view its card first
+game, so the client sends each pass once a game: the view its card first
 shows up in (`PlayerView::cards`), or when the settings change it. An order
 for a card the table has not shown is not sent at all, so the host learns
 nothing about the account's other decks (#285). Explicit stops and

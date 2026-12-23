@@ -143,17 +143,14 @@ fn the_outbox_is_held_until_the_curtain_and_sent_with_it() {
 /// opens on the same payloads and the curtain.
 #[test]
 fn a_standing_order_is_sent_once_a_game() {
-    use baylee_client_core::automation::{AbilityOrder, set_ability_order};
+    use baylee_client_core::recall::{Entry, Span};
     let mut table = Table::new();
     let mut prefs = prefs::Prefs::default();
-    set_ability_order(
-        &mut prefs.edit().ability_orders,
-        AbilityOrder {
-            ability: baylee_core::ids::AbilityRef::new(baylee_core::ids::CardIndex::new(12), 0),
-            pass: true,
-            answer: None,
-        },
-    );
+    let ability = baylee_core::ids::AbilityRef::new(baylee_core::ids::CardIndex::new(12), 0);
+    prefs.edit().recall.push(Entry {
+        pass: true,
+        ..Entry::empty(ability.into(), Span::Always)
+    });
     table
         .app
         .insert_resource(prefs)

@@ -102,33 +102,7 @@ pub(crate) fn gameplay(out: &mut Out, view: &View) {
     }
     out.block(Row::Stops, &lines);
 
-    let mut lines = Vec::new();
-    if prefs.ability_orders.is_empty() {
-        lines.push(out.words(Phrase::NoAbilityAnswers.text(lang), true));
-    } else {
-        lines.push(out.button(
-            "ability-reset-all",
-            Phrase::StackResetRules.text(lang),
-            Weight::Secondary,
-            Press::Settings(SettingsPress::ResetAbilityOrders),
-        ));
-        for (i, order) in prefs.ability_orders.iter().enumerate() {
-            let name = baylee_cards::by_index(order.ability.card).map_or("—", |card| card.name());
-            let label = Phrase::StackRuleName.fill(
-                lang,
-                &[name, &(order.ability.index.saturating_add(1)).to_string()],
-            );
-            let reset = out.button_item(
-                "ability",
-                i,
-                Phrase::Reset.text(lang),
-                Weight::Ghost,
-                Press::Settings(SettingsPress::ForgetAbility(order.ability)),
-            );
-            lines.push(out.line(&label, None, &[reset]));
-        }
-    }
-    out.block(Row::AbilityAnswers, &lines);
+    super::remembered::answers(out, prefs);
     sorted_triggers(out, view);
     mana_payment(out, view);
 }

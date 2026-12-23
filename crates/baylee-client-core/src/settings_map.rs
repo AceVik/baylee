@@ -633,8 +633,8 @@ pub const ROWS: &[RowDef] = &[
         Row::AbilityAnswers,
         S::Gameplay,
         A,
-        P::RowAbilityAnswers,
-        P::HelpAbilityAnswers,
+        P::RecallTitle,
+        P::RecallHow,
     ),
     def(
         Row::TriggerOrder,

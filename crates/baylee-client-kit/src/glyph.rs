@@ -273,6 +273,8 @@ pub const USER_MINUS: char = '\u{f503}';
 pub const PERCENT: char = '\u{f295}';
 /// A clock turning back: everything so far, a history.
 pub const HISTORY: char = '\u{f1da}';
+/// A bookmark: kept for the next time.
+pub const BOOKMARK: char = '\u{f02e}';
 /// A chair: a table's seats, the list of tables.
 pub const CHAIR: char = '\u{f6c0}';
 /// Flag with a chequered field: the best finish, the turn a task was won on.
