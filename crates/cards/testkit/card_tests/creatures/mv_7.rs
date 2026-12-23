@@ -457,6 +457,7 @@ mod minotaur_aggressor;
 mod mistform_skyreaver;
 mod molimo_maro_sorcerer;
 mod mossbeard_ancient;
+mod myr_battlesphere;
 mod nebula_dragon;
 mod oakgnarl_warrior;
 mod omnath_locus_of_rage;

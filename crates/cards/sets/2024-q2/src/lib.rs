@@ -683,6 +683,8 @@ pub mod pest_control;
 pub mod petrifying_meddler;
 #[path = "otj/phantom_interference.rs"]
 pub mod phantom_interference;
+#[path = "mh3/phelia_exuberant_shepherd.rs"]
+pub mod phelia_exuberant_shepherd;
 #[path = "mh3/phlage_titan_of_fire_s_fury.rs"]
 pub mod phlage_titan_of_fire_s_fury;
 #[path = "mh3/phyrexian_ironworks.rs"]

@@ -29,6 +29,7 @@ mod serpent_generator;
 mod mirror_universe;
 
 mod celestial_sword;
+mod coveted_jewel;
 mod mindslaver;
 mod myr_incubator;
 mod obelisk_of_alara;

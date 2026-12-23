@@ -1367,3 +1367,22 @@ Whole pool after Wave 19 (`xtask validate`): **26,686 definitions** —
 **26,184 finished** (**2,844 hand-owned `Implemented`** and **23,340
 machine-owned `Generated`**) and **502 stubs** (**92 of 1,203** precon decks
 playable).
+
+## The league decks' cards (2026-12-23)
+
+The decks of the language-model opponents wanted 31 cards that were not
+finished. Written by hand, each with its played test:
+
+- *Najeela, the Blade-Blossom*, *White Plume Adventurer*, *Phelia, Exuberant
+  Shepherd*, *Karn, Scion of Urza*, *Delver of Secrets*, *Spider-Punk*,
+  *Thousand-Faced Shadow*, *Mosswood Dreadknight*, *Brimaz, King of Oreskos*,
+  *Combat Celebrant*, *Satoru Umezawa*, *Seasoned Pyromancer*, *Crackling
+  Drake*, *Tyvar the Bellicose*, *Steel Hellkite*, *Myr Battlesphere*, *Scroll
+  Rack*, *Tangle Wire*, *Coveted Jewel*.
+- Completed by the reader: *Windfall*, *Intuition*; new from it: *Gifts
+  Ungiven*.
+
+*White Plume Adventurer*, *Tangle Wire*, *Scroll Rack*, *Windfall* and
+*Intuition* were stubs or partly played before and stay so in a game below
+rules revision 6 (`crates/cards/src/legacy/`). The words they brought are in
+`docs/card-dsl.md` §"Words of the league decks' cards".

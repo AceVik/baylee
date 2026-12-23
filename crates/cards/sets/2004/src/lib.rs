@@ -365,6 +365,8 @@ pub mod geth_s_grimoire;
 pub mod ghostly_prison;
 #[path = "chk/gibbering_kami.rs"]
 pub mod gibbering_kami;
+#[path = "chk/gifts_ungiven.rs"]
+pub mod gifts_ungiven;
 #[path = "pal04/glacial_ray.rs"]
 pub mod glacial_ray;
 #[path = "chk/glimpse_of_nature.rs"]

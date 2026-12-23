@@ -294,6 +294,7 @@ mod r5_indentured_djinn;
 mod r5_information_dealer;
 mod r5_insidious_dreams;
 mod r5_intrepid_paleontologist;
+mod r5_intuition;
 mod r5_ivory_gargoyle;
 mod r5_ivory_mask;
 mod r5_ivy_seer;
@@ -412,6 +413,7 @@ mod r5_sandworm;
 mod r5_scalding_salamander;
 mod r5_scour;
 mod r5_scouting_trek;
+mod r5_scroll_rack;
 mod r5_seascape_aerialist;
 mod r5_serene_sunset;
 mod r5_serra_avatar;
@@ -448,6 +450,7 @@ mod r5_storm_cauldron;
 mod r5_streambed_aquitects;
 mod r5_sun_blessed_mount;
 mod r5_supernatural_rescue;
+mod r5_tangle_wire;
 mod r5_teferi_s_puzzle_box;
 mod r5_teferi_s_wavecaster;
 mod r5_temper;
@@ -488,6 +491,8 @@ mod r5_warped_devotion;
 mod r5_weird_harvest;
 mod r5_wheel_and_deal;
 mod r5_white_orchid_phantom;
+mod r5_white_plume_adventurer;
+mod r5_windfall;
 mod r5_yanling_s_harbinger;
 mod r5_yavimaya_granger;
 mod r5_zuberi_golden_feather;
@@ -1493,6 +1498,11 @@ static ROWS: &[Row] = &[
         old: &r5_intrepid_paleontologist::CARD,
     },
     Row {
+        card: baylee_core::generated::index::INTUITION,
+        fixed_in: 6,
+        old: &r5_intuition::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::IVORY_GARGOYLE,
         fixed_in: 6,
         old: &r5_ivory_gargoyle::CARD,
@@ -2273,6 +2283,11 @@ static ROWS: &[Row] = &[
         old: &r5_scouting_trek::CARD,
     },
     Row {
+        card: baylee_core::generated::index::SCROLL_RACK,
+        fixed_in: 6,
+        old: &r5_scroll_rack::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::SEASCAPE_AERIALIST,
         fixed_in: 6,
         old: &r5_seascape_aerialist::CARD,
@@ -2516,6 +2531,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::TAIL_SWIPE,
         fixed_in: 3,
         old: &r2_tail_swipe::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::TANGLE_WIRE,
+        fixed_in: 6,
+        old: &r5_tangle_wire::CARD,
     },
     Row {
         card: baylee_core::generated::index::TAYAM_LUMINOUS_ENIGMA,
@@ -2806,6 +2826,16 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::WHITE_ORCHID_PHANTOM,
         fixed_in: 6,
         old: &r5_white_orchid_phantom::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::WHITE_PLUME_ADVENTURER,
+        fixed_in: 6,
+        old: &r5_white_plume_adventurer::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::WINDFALL,
+        fixed_in: 6,
+        old: &r5_windfall::CARD,
     },
     Row {
         card: baylee_core::generated::index::YANLING_S_HARBINGER,

@@ -86,6 +86,7 @@ mod sapphire_medallion;
 mod scalding_tongs;
 mod scarab_of_the_unseen;
 mod scroll_of_origins;
+mod scroll_rack;
 mod selesnya_signet;
 mod sky_diamond;
 mod skyshaper;

@@ -275,6 +275,8 @@ pub mod cogwork_assembler;
 pub mod colossal_dreadmaw;
 #[path = "akh/colossapede.rs"]
 pub mod colossapede;
+#[path = "akh/combat_celebrant.rs"]
+pub mod combat_celebrant;
 #[path = "xln/commune_with_dinosaurs.rs"]
 pub mod commune_with_dinosaurs;
 #[path = "akh/companion_of_the_trials.rs"]
