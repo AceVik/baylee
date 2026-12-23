@@ -4538,7 +4538,8 @@ impl Tx<'_> {
         }
         match st.take("RemoveAllAbilities").as_deref() {
             None => {}
-            Some("True") => mods.push("Modifier::LoseAllAbilities".to_string()),
+            // First, or it takes away what the same line gives (CR 613.7).
+            Some("True") => mods.insert(0, "Modifier::LoseAllAbilities".to_string()),
             Some(_) => return None,
         }
         match st.take("Goad").as_deref() {
@@ -9884,8 +9885,9 @@ impl Tx<'_> {
         } else {
             base_find.clone()
         };
-        // "You may search" and "search for up to two" are both this flag:
-        // the player may end up with fewer cards than `finds` allows.
+        // "You may search" and "search for up to two" are both this flag: the
+        // player may end up with fewer cards than `finds` allows. The question
+        // a "may" asks first is put around the search in `offered_search`.
         let optional = match p.take("Optional").as_deref() {
             None => false,
             Some("True") => true,

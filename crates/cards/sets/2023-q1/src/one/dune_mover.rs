@@ -26,10 +26,12 @@ card!(
         AbilityDef::Toxic { poison: 1 },
         triggered!(
             Trigger::ETB,
-            &[Effect::SearchLibrary {
-                filter: &SEARCH1,
-                finds: &[Find::TOP_OF_LIBRARY],
-                optional: true
+            &[Effect::MayDo {
+                effects: &[Effect::SearchLibrary {
+                    filter: &SEARCH1,
+                    finds: &[Find::TOP_OF_LIBRARY],
+                    optional: false
+                }]
             }]
         ),
     ],

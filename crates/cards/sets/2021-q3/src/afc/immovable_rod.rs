@@ -12,7 +12,7 @@ card!(
     oracle_id = "ec664e13-b7c4-4ca3-80d6-55a564d97937",
     scryfall_id = "214c87be-7ce3-48a0-b2eb-26eff75636c9",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Immovable Rod",
         mana_cost = mana!("{W}"),
@@ -28,6 +28,13 @@ card!(
             cost!("{3}{W}", TapSelf),
             &[
                 Effect::ModifyTargets {
+                    modifier: Modifier::LoseAllAbilities,
+                    duration: Duration::WhileSourceTapped {
+                        control: false,
+                        power_limited: false
+                    }
+                },
+                Effect::ModifyTargets {
                     modifier: Modifier::AddKeyword(
                         KeywordSet::CANT_ATTACK.union(KeywordSet::CANT_BLOCK)
                     ),
@@ -35,16 +42,9 @@ card!(
                         control: false,
                         power_limited: false
                     }
-                },
-                Effect::ModifyTargets {
-                    modifier: Modifier::LoseAllAbilities,
-                    duration: Duration::WhileSourceTapped {
-                        control: false,
-                        power_limited: false
-                    }
                 }
             ],
-            target = Some(TargetSpec::Object(&Filter::Any))
+            target = Some(TargetSpec::Object(&Filter::Another))
         ),
     ],
 );

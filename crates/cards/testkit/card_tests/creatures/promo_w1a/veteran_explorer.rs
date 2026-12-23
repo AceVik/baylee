@@ -72,6 +72,8 @@ fn veteran_explorer_fetches_up_to_two_basic_lands_untapped_for_each_player() {
     .unwrap();
 
     // P1 searches next and picks one basic land ("up to two").
+    assert_eq!(lk::until_asked(&mut e), lk::P1);
+    lk::yes_no(&mut e, true);
     let Pending::ChooseCards {
         player,
         options,

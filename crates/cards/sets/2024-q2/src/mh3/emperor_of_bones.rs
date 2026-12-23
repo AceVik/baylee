@@ -13,7 +13,7 @@ card!(
     oracle_id = "cb70a360-898e-443a-b053-38e35ea2baa2",
     scryfall_id = "df9d9075-2d1e-4848-b661-816d539e05eb",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Emperor of Bones",
         mana_cost = mana!("{1}{B}"),
@@ -88,7 +88,7 @@ card!(
                         power: Amount::Fixed(0),
                         toughness: Amount::Fixed(0),
                         keywords: KeywordSet::HASTE,
-                        duration: Duration::UntilEndOfTurn
+                        duration: Duration::Indefinitely
                     },
                     Effect::ForEachRemembered {
                         filter: &Filter::Any,
@@ -102,7 +102,9 @@ card!(
                             condition: None,
                             targets: None,
                             remember: TriggerRemember::EventObject,
-                            effects: &[Effect::SacrificeEvent]
+                            effects: &[Effect::SacrificeObject {
+                                target: TargetSpec::EventObject
+                            }]
                         }]
                     }
                 ]

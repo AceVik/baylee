@@ -220,6 +220,7 @@ mod tidal_visionary;
 mod timber_wolves;
 mod tinder_wall;
 mod tireless_tribe;
+mod torch_courier;
 mod toxic_iguanar;
 mod trade_caravan;
 mod tree_monkey;

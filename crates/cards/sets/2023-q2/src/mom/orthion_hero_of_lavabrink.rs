@@ -28,31 +28,57 @@ card!(
     abilities = &[
         activated!(
             cost!("{1}{R}", TapSelf),
-            &[Effect::CreateTokenCopy {
-                target: TargetSpec::Object(&TARGET1),
-                controller: PlayerRel::You,
-                amount: Amount::Fixed(1),
-                mods: &[],
-                tapped: false,
-                attacking: false,
-                haste_until_eot: true,
-                cleanup: CopyCleanup::SacrificeAtNextEndStep
-            }],
+            &[Effect::Sequence(&[
+                Effect::CreateTokenCopy {
+                    target: TargetSpec::Object(&TARGET1),
+                    controller: PlayerRel::You,
+                    amount: Amount::Fixed(1),
+                    mods: &[],
+                    tapped: false,
+                    attacking: false,
+                    haste_until_eot: false,
+                    cleanup: CopyCleanup::SacrificeAtNextEndStep
+                },
+                Effect::RepeatEachObject {
+                    zone: ZoneSel::Battlefield,
+                    filter: &Filter::Any,
+                    only_found: true,
+                    then: &[Effect::PumpEventObject {
+                        power: Amount::Fixed(0),
+                        toughness: Amount::Fixed(0),
+                        keywords: KeywordSet::HASTE,
+                        duration: Duration::Indefinitely
+                    }]
+                }
+            ])],
             timing = ActivationTiming::SorcerySpeed,
             target = Some(TargetSpec::Object(&TARGET1))
         ),
         activated!(
             cost!("{6}{R}{R}{R}", TapSelf),
-            &[Effect::CreateTokenCopy {
-                target: TargetSpec::Object(&TARGET1),
-                controller: PlayerRel::You,
-                amount: Amount::Fixed(5),
-                mods: &[],
-                tapped: false,
-                attacking: false,
-                haste_until_eot: true,
-                cleanup: CopyCleanup::SacrificeAtNextEndStep
-            }],
+            &[Effect::Sequence(&[
+                Effect::CreateTokenCopy {
+                    target: TargetSpec::Object(&TARGET1),
+                    controller: PlayerRel::You,
+                    amount: Amount::Fixed(5),
+                    mods: &[],
+                    tapped: false,
+                    attacking: false,
+                    haste_until_eot: false,
+                    cleanup: CopyCleanup::SacrificeAtNextEndStep
+                },
+                Effect::RepeatEachObject {
+                    zone: ZoneSel::Battlefield,
+                    filter: &Filter::Any,
+                    only_found: true,
+                    then: &[Effect::PumpEventObject {
+                        power: Amount::Fixed(0),
+                        toughness: Amount::Fixed(0),
+                        keywords: KeywordSet::HASTE,
+                        duration: Duration::Indefinitely
+                    }]
+                }
+            ])],
             timing = ActivationTiming::SorcerySpeed,
             target = Some(TargetSpec::Object(&TARGET1))
         ),

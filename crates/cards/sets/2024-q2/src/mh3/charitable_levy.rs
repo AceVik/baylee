@@ -49,10 +49,12 @@ card!(
                                     op: AmountCmp::AtLeast,
                                     right: &Amount::Fixed(1)
                                 },
-                                then: &[Effect::SearchLibrary {
-                                    filter: &SEARCH1,
-                                    finds: &[Find::BATTLEFIELD_TAPPED],
-                                    optional: true
+                                then: &[Effect::MayDo {
+                                    effects: &[Effect::SearchLibrary {
+                                        filter: &SEARCH1,
+                                        finds: &[Find::BATTLEFIELD_TAPPED],
+                                        optional: false
+                                    }]
                                 }],
                                 otherwise: &[]
                             }

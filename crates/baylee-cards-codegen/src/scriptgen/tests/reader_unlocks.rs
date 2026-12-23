@@ -3791,7 +3791,7 @@ fn wave11b_manifest_turn_face_up_spell_locks_and_hooks() {
          Oracle:{T}: Copy target spell. Choose new targets for the copy."
     ));
 
-    // Dune Mover shape: ETB search saying "you may search your library" without Optional$ True sets optional: true.
+    // Dune Mover shape: ETB search saying "you may search your library" without Optional$ True is asked before the search.
     let dune = read(
         "Name:SandWalker\nManaCost:2\nTypes:Artifact Creature Golem\nPT:2/1\n\
          T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ Find | TriggerDescription$ When CARDNAME enters, you may search your library for a basic land card, reveal it, then shuffle and put that card on top.\n\
@@ -3799,7 +3799,7 @@ fn wave11b_manifest_turn_face_up_spell_locks_and_hooks() {
          Oracle:When SandWalker enters, you may search your library for a basic land card, reveal it, then shuffle and put that card on top.",
     );
     assert!(
-        dune.abilities[0].contains("optional: true"),
+        dune.abilities[0].contains("Effect::MayDo { effects: &[Effect::SearchLibrary {"),
         "{}",
         dune.abilities[0]
     );

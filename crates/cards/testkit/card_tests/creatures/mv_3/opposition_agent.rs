@@ -2,6 +2,7 @@
 
 #[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
 use super::*;
+use baylee_core::preset::RULES_REVISION;
 
 // oracle_id = "1f438b8f-fe23-4f3b-ab2e-f6c33676c462"
 
@@ -120,21 +121,29 @@ fn opposition_agent_takes_over_the_search_and_exiles_what_the_opponent_finds() {
 /// no leaves the library alone; a yes hands the search to the Agent.
 ///
 /// From rules revision 1: a game below it (every record from before the
-/// fix) plays as it was played, the Agent's controller asked at once.
+/// fix) plays as it was played, the Agent's controller asked at once. From
+/// revision 6 Spellseeker asks the question itself, Agent or not, and the
+/// search a yes begins is not asked for again.
 #[test]
 fn a_may_search_under_opposition_agent_is_the_searchers_to_decline() {
     let p0 = PlayerId::new(0);
     let p1 = PlayerId::new(1);
-    let rules = baylee_core::preset::HouseRules {
-        rules_revision: baylee_core::preset::RULES_REVISION,
-        ..baylee_core::preset::HouseRules::default()
-    };
-    for search in [false, true] {
+    let rounds = [
+        (5, false, YesNoPrompt::SearchLibrary),
+        (5, true, YesNoPrompt::SearchLibrary),
+        (RULES_REVISION, false, YesNoPrompt::MayDo),
+        (RULES_REVISION, true, YesNoPrompt::MayDo),
+    ];
+    for (rules_revision, search, asked) in rounds {
+        let rules = baylee_core::preset::HouseRules {
+            rules_revision,
+            ..baylee_core::preset::HouseRules::default()
+        };
         let mut engine = Duel::new(SEED, forest())
             .battlefield(0, &[opposition_agent()])
             .battlefield(1, &[island(), island(), island()])
             .hand(1, &[spellseeker()])
-            .house_rules(rules.clone())
+            .house_rules(rules)
             .start();
         keep_mulligans(&mut engine);
         reach_their_main_phase(&mut engine, p1);
@@ -153,14 +162,21 @@ fn a_may_search_under_opposition_agent_is_the_searchers_to_decline() {
             );
         };
         assert_eq!(player, p1, "the searching player decides whether to search");
-        assert_eq!(prompt, YesNoPrompt::SearchLibrary);
+        assert_eq!(prompt, asked);
         engine
             .apply(p1, PlayerAction::YesNo(search))
             .expect("a yes or a no answers it");
         if search {
             pass_until(&mut engine, |e| {
-                matches!(e.pending(), Pending::ChooseCards { .. }) || stack_is_empty(e)
+                matches!(
+                    e.pending(),
+                    Pending::ChooseCards { .. } | Pending::YesNo { .. }
+                ) || stack_is_empty(e)
             });
+            assert!(
+                !matches!(engine.pending(), Pending::YesNo { .. }),
+                "asked once"
+            );
             if let Pending::ChooseCards { player, .. } = engine.pending() {
                 assert_eq!(
                     *player, p0,

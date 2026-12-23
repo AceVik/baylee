@@ -15,6 +15,7 @@ static SPEND1: Filter = Filter::And(&[
 ]);
 
 static TRIGGER2: Filter = Filter::And(&[
+    Filter::CREATURE,
     Filter::HasSubtype(subtypes::creature::DRAGON),
     Filter::And(&[Filter::CastFromZone(ZoneRef::Graveyard), Filter::OwnedByYou]),
     Filter::ControlledByYou,

@@ -40,10 +40,12 @@ card!(
     abilities = &[
         triggered!(
             Trigger::ETB,
-            &[Effect::SearchLibrary {
-                filter: &ALLY_CARD,
-                finds: &[Find::HAND],
-                optional: true,
+            &[Effect::MayDo {
+                effects: &[Effect::SearchLibrary {
+                    filter: &ALLY_CARD,
+                    finds: &[Find::HAND],
+                    optional: false,
+                }],
             }]
         ),
         activated!(
