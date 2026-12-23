@@ -2,14 +2,15 @@ use super::{cats, parse, read, refusal_reason, refused};
 
 #[test]
 fn fixed_division_refuses_exact_x_when_the_cast_cannot_bound_x() {
-    let text = "Name:Ember Array\nManaCost:X R R\nTypes:Instant\n\
-                A:SP$ DealDamage | ValidTgts$ Creature,Planeswalker | NumDmg$ 6 \
+    // A spell's X is bounded as it is cast; an ability's is not.
+    let text = "Name:Ember Array\nManaCost:2 R R\nTypes:Artifact\n\
+                A:AB$ DealDamage | Cost$ X T | ValidTgts$ Creature,Planeswalker | NumDmg$ 6 \
                 | TargetMin$ Count | TargetMax$ Count | DividedAsYouChoose$ 6\n\
                 SVar:Count:Count$xPaid";
     assert!(refused(text));
     assert_eq!(
         refusal_reason(&parse(text), &cats(), None).as_deref(),
-        Some("fixed divided damage requires a bounded X target count")
+        Some("divided damage with `TargetMin$ Count`")
     );
 }
 

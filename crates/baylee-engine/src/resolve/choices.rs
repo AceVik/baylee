@@ -749,9 +749,16 @@ pub(super) fn exec_choice(
             if looked.is_empty() {
                 // CR 701.22d: scry triggers fire after the process completes,
                 // even if looking/reordering was impossible on an empty library.
-                state.record_player_scried(you, count);
+                state.record_scry_of_nothing(you, count);
                 return None;
             }
+            // COMPAT(rules_revision 6): below it the event carried the number
+            // asked for, where a card says "the number of cards looked at".
+            let count = if state.rules_revision < 6 {
+                count
+            } else {
+                u8::try_from(looked.len()).unwrap_or(u8::MAX)
+            };
             res.awaiting = Some(AwaitingOp::Scry {
                 player: you,
                 scried_count: Some(count),

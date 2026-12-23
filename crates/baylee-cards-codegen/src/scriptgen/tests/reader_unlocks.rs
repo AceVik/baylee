@@ -8481,9 +8481,9 @@ fn legerdemain_exchange_shared_type_second_target() {
 }
 
 #[test]
-fn twisted_fates_and_contagion_engine_put_counter_all_stay_refused() {
-    // `Effect::AddCounterFilter` resolves via `matches_with_context`, where
-    // `Filter::ControlledBy(PlayerRel::Chosen)` evaluates to `false`.
+fn counters_on_each_creature_a_targeted_player_controls_name_that_player() {
+    // `Effect::AddCounterFilter` binds `PlayerRel::Chosen` to the targeted
+    // player, so the sweep must say whose creatures it means.
     let twisted = "Name:Twisted Fates\nManaCost:2 W W B\nTypes:Sorcery\n\
          A:SP$ Destroy | ValidTgts$ Permanent.nonLand | SubAbility$ DBPutCounterAll\n\
          SVar:DBPutCounterAll:DB$ PutCounterAll | ValidTgts$ Player | ValidCards$ Creature | CounterType$ P1P1 | CounterNum$ 1";
@@ -8494,9 +8494,28 @@ fn twisted_fates_and_contagion_engine_put_counter_all_stay_refused() {
     let meadowboon = "Name:Meadowboon\nManaCost:2 W W\nTypes:Creature Elemental\nPT:3/3\nK:Evoke:3 W\n\
          T:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Any | ValidCard$ Card.Self | Execute$ TrigPutCounterAll\n\
          SVar:TrigPutCounterAll:DB$ PutCounterAll | ValidTgts$ Player | TgtPrompt$ Select a player | ValidCards$ Creature | CounterType$ P1P1 | CounterNum$ 1";
-    assert!(refused(twisted));
-    assert!(refused(contagion));
-    assert!(refused(meadowboon));
+    for script in [twisted, contagion, meadowboon] {
+        let body = read(script);
+        assert!(
+            body.statics
+                .contains("Filter::ControlledBy(PlayerRel::Chosen)"),
+            "{}",
+            body.statics
+        );
+        assert!(
+            body.abilities
+                .iter()
+                .any(|a| a.contains("Effect::AddCounterFilter")
+                    && a.contains("TargetSpec::AnyPlayer")),
+            "{:?}",
+            body.abilities
+        );
+        // A second controller beside the targeted one is another sentence.
+        assert!(refused(&script.replace(
+            "ValidCards$ Creature |",
+            "ValidCards$ Creature.YouCtrl |"
+        )));
+    }
 }
 
 #[test]

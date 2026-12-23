@@ -71,6 +71,7 @@ mod kicker;
 mod lane_filter;
 mod lane_static;
 mod lane_static_rules;
+mod lane_targets;
 mod lane_values;
 mod lane_zones;
 mod linked_steps;
@@ -301,12 +302,14 @@ fn parse_face(lines: &[&str]) -> CardScript {
             }
             "Text" => deferred_text_lines.push((line.to_string(), rest.to_string())),
             "K" => out.keywords.push(rest.to_string()),
-            "A" | "T" | "S" | "R" => out
-                .rules
-                .push((prefix.chars().next().unwrap_or('A'), rest.to_string())),
+            "A" | "T" | "S" | "R" => out.rules.push((
+                prefix.chars().next().unwrap_or('A'),
+                lane_targets::spaced_bars(rest),
+            )),
             "SVar" => {
                 if let Some((name, body)) = rest.split_once(':') {
-                    out.svars.insert(name.to_string(), body.to_string());
+                    out.svars
+                        .insert(name.to_string(), lane_targets::spaced_bars(body));
                 } else {
                     out.unknown_lines.push(line.to_string());
                 }
@@ -824,6 +827,9 @@ struct Tx<'a> {
     /// active player (Kitt Kanto, Mayhem Diva; upstream's spelling since
     /// November 2026 of `ActivePlayerCtrl`).
     reflexive_remembers_active_player: bool,
+    /// The `ConditionPresent$` of the reflexive trigger being read, where it
+    /// fires once for all that was done this way: "up to that many".
+    reflexive_counts_this_way: Option<String>,
     /// Set when such a body read `ControlledBy DelayTriggerRemembered` as the
     /// active player, so the remembered player may be dropped.
     reflexive_active_player_read: std::cell::Cell<bool>,
@@ -1045,6 +1051,7 @@ impl<'a> Tx<'a> {
             counter_remembered_target: false,
             delayed_remembers_player: false,
             reflexive_remembers_active_player: false,
+            reflexive_counts_this_way: None,
             reflexive_active_player_read: std::cell::Cell::new(false),
             vote_option_idx: None,
             wave30a_allow_clear_imprinted: false,

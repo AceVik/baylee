@@ -485,6 +485,97 @@ fn a_mode_names_several_players() {
     }
 }
 
+/// Each mode answers "those players" for itself, whichever of its neighbours
+/// takes several targets that are no players, and wherever it stands.
+#[test]
+fn a_mode_of_several_players_beside_modes_of_several_permanents() {
+    const CREATURES: TargetSpec = TargetSpec::Object(&Filter::CREATURE);
+    const FEW: Option<TargetReq> = Some(TargetReq::up_to(CREATURES, 2));
+    const DESTROY: &[Effect] = &[Effect::destroy(CREATURES)];
+    const LOSE: &[Effect] = &[Effect::LoseLife {
+        amount: Amount::Fixed(4),
+        target: PlayerRel::Chosen,
+    }];
+    static FIRST: &[baylee_cards_dsl::SpellMode] = &[
+        mode!(LOSE, targets = ANY_PLAYERS),
+        mode!(DESTROY, targets = FEW),
+    ];
+    static LAST: &[baylee_cards_dsl::SpellMode] = &[
+        mode!(DESTROY, targets = FEW),
+        mode!(LOSE, targets = ANY_PLAYERS),
+    ];
+    static MIDDLE: &[baylee_cards_dsl::SpellMode] = &[
+        mode!(DESTROY, targets = FEW),
+        mode!(LOSE, targets = ANY_PLAYERS),
+        mode!(DESTROY, targets = FEW),
+    ];
+    static ABILITIES: [&[AbilityDef]; 3] = [
+        &[AbilityDef::ModalSpell {
+            choose: ModeCount::TWO,
+            modes: FIRST,
+        }],
+        &[AbilityDef::ModalSpell {
+            choose: ModeCount::TWO,
+            modes: LAST,
+        }],
+        &[AbilityDef::ModalSpell {
+            choose: ModeCount::THREE,
+            modes: MIDDLE,
+        }],
+    ];
+    for (n, abilities) in ABILITIES.into_iter().enumerate() {
+        let mut engine = board(
+            7220,
+            instant(abilities),
+            [
+                Seat::with(&[]).holding(&[SOURCE]).at(20),
+                Seat::with(&[BODY, BODY, BODY, BODY]).at(20),
+                Seat::with(&[]).at(20),
+            ],
+        );
+        cast(&mut engine);
+        let mut bodies = objects(&engine, ZoneLocation::Battlefield, BODY);
+        while !matches!(engine.pending(), Pending::Priority { .. }) {
+            match engine.pending().clone() {
+                Pending::ChooseCastMode { options, .. } => {
+                    let all = options
+                        .iter()
+                        .position(|option| {
+                            matches!(option.kind, CastModeKind::Modes(set)
+                                if set.count_ones() as usize == if n == 2 { 3 } else { 2 })
+                        })
+                        .expect("every mode together");
+                    engine
+                        .apply(me(), PlayerAction::ChooseMode(all))
+                        .expect("an offered mode");
+                }
+                Pending::ChooseTargets { options, .. } if options.is_empty() => {
+                    name(&mut engine, &[seat(1), seat(2)]);
+                }
+                Pending::ChooseTargets { .. } => {
+                    engine
+                        .apply(
+                            me(),
+                            PlayerAction::ChooseTargets {
+                                objects: bodies.split_off(bodies.len() - 2),
+                                players: vec![],
+                            },
+                        )
+                        .expect("two creatures");
+                }
+                other => panic!("board {n}: {other:?}"),
+            }
+        }
+        settle(&mut engine, me());
+        assert_eq!(lives(&engine), [20, 16, 16], "board {n}");
+        assert_eq!(
+            objects(&engine, ZoneLocation::Battlefield, BODY).len(),
+            bodies.len(),
+            "board {n}"
+        );
+    }
+}
+
 /// A copy has the players the spell has, and each of them may be changed for
 /// one who is not already named (CR 707.10c, 115.7d).
 #[test]

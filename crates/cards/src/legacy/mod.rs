@@ -219,6 +219,7 @@ mod r5_prophecy;
 mod r5_purphoros_bronze_blooded;
 mod r5_rapid_decay;
 mod r5_recantation;
+mod r5_redeem;
 mod r5_repopulate;
 mod r5_reprocess;
 mod r5_reviving_vapors;
@@ -228,6 +229,7 @@ mod r5_rumbling_crescendo;
 mod r5_sacred_guide;
 mod r5_scalding_salamander;
 mod r5_scouting_trek;
+mod r5_serene_sunset;
 mod r5_serra_avatar;
 mod r5_serra_s_liturgy;
 mod r5_shadow_guildmage;
@@ -1059,6 +1061,11 @@ static ROWS: &[Row] = &[
         old: &r5_recantation::CARD,
     },
     Row {
+        card: baylee_core::generated::index::REDEEM,
+        fixed_in: 6,
+        old: &r5_redeem::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::RELENTLESS_ASSAULT,
         fixed_in: 1,
         old: &r0_relentless_assault::CARD,
@@ -1162,6 +1169,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::SEISMIC_STOMP,
         fixed_in: 3,
         old: &r2_seismic_stomp::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::SERENE_SUNSET,
+        fixed_in: 6,
+        old: &r5_serene_sunset::CARD,
     },
     Row {
         card: baylee_core::generated::index::SERRA_AVATAR,

@@ -279,6 +279,11 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   among creatures (Topple) uses a negative one as it is (CR 107.1b), so a
 ///   lone -1/3 has the greatest power. Before, the greatest was never below 0
 ///   and no such creature had it.
+///   "Whenever you scry" hears how many cards were looked at (Celeborn the
+///   Wise), which a small library makes fewer than the scry asked for;
+///   before, it heard the number asked for.
+///   Redeem and Serene Sunset prevent the damage of each of their targets;
+///   before, of the first one alone.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.

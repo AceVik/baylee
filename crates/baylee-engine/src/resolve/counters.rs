@@ -526,11 +526,16 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                 return None;
             }
             let n = u16::try_from(amount2(&amount, state, you, res)).unwrap_or(u16::MAX);
+            let targeted = crate::target_side::asks_the_targeted_player(filter);
             let objects: Vec<ObjectId> = state
                 .battlefield_seen()
                 .filter(|id| {
                     state.object(*id).is_some_and(|o| {
-                        eval::matches_with_context(filter, state, o, you, res.rule_context())
+                        if targeted {
+                            super::matches_in_resolution(filter, state, o, you, res, None)
+                        } else {
+                            eval::matches_with_context(filter, state, o, you, res.rule_context())
+                        }
                     })
                 })
                 .collect();
