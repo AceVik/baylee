@@ -101,6 +101,7 @@ baylee-tower-store = { path = "crates/baylee-tower-store" }
 baylee-tower-service = { path = "crates/baylee-tower-service" }
 baylee-catalog = { path = "crates/baylee-catalog" }
 baylee-build = { path = "crates/baylee-build" }
+baylee-banlists = { path = "crates/baylee-banlists" }
 baylee-pgo = { path = "crates/baylee-pgo" }
 baylee-db = { path = "crates/baylee-db" }
 baylee-feedback = { path = "crates/baylee-feedback" }

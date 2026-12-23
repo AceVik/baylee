@@ -170,6 +170,13 @@ pub fn limits_of(format: &str) -> Option<Limits> {
     shape_of(format).map(|shape| shape.limits_for(format))
 }
 
+/// How many copies a named format takes of a card with no other limit of its
+/// own ([`copy_limit`]), where known.
+#[must_use]
+pub fn copies_of(format: &str) -> Option<usize> {
+    shape_of(format).map(Shape::copies)
+}
+
 /// Whether `card` is a basic land, which every shape takes any number of.
 #[must_use]
 pub fn is_basic_land(card: CardIndex) -> bool {

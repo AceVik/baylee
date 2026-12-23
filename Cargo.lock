@@ -930,6 +930,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "baylee-banlists"
+version = "0.4.4-beta.o1"
+dependencies = [
+ "baylee-cards",
+ "baylee-cards-index",
+ "baylee-core",
+ "serde",
+ "serde_json",
+ "time",
+ "unicode-normalization",
+ "ureq",
+]
+
+[[package]]
 name = "baylee-build"
 version = "0.4.4-beta.o1"
 
@@ -2435,6 +2449,7 @@ dependencies = [
  "axum",
  "base64 0.23.1",
  "baylee-account",
+ "baylee-banlists",
  "baylee-build",
  "baylee-cards",
  "baylee-cards-index",
@@ -2818,8 +2833,10 @@ dependencies = [
  "alias_record",
  "anyhow",
  "base64 0.23.1",
+ "baylee-banlists",
  "baylee-cards-codegen",
  "baylee-cards-index",
+ "baylee-cardtext",
  "baylee-client-e2e",
  "baylee-core",
  "baylee-pgo",
