@@ -3524,8 +3524,8 @@ paths:
       description: |-
         Returns `DraftSets`, newest set first. A set without missing
         cards is opened with its real boosters, the others as Baylee packs. A card
-        blocked on this gateway counts as missing. Gateways up to 0.4.4 have no
-        such route and answer 404.
+        blocked on this gateway counts as missing. Older gateways have no such
+        route and answer 404.
       operationId: list_sets
       tags:
       - Lobby
@@ -3571,7 +3571,7 @@ paths:
       summary: Read the round robin of the caller's own draft
       description: |-
         Returns `DraftStandings` with every chair's match in every
-        round, best chair first. Gateways up to 0.4.4 have no such route.
+        round, best chair first. Older gateways have no such route.
       operationId: standings
       tags:
       - Lobby
@@ -9757,7 +9757,9 @@ components:
           maximum: 20
           description: The most a pack holds.
     DraftProduct:
-      description: What the table opens. A cube names no card. Absent from gateways up to 0.4.4.
+      description: >-
+        What the table opens. A cube names no card. Absent from a gateway without
+        /lobby/draft/sets.
       type: object
       required:
       - kind
@@ -10009,7 +10011,7 @@ components:
         Booster:
           description: >-
             The boosters a complete set was sold in. DraftSets says how many each chair
-            opens. Unknown to gateways up to 0.4.4.
+            opens. Unknown to a gateway without /lobby/draft/sets.
           type: object
           additionalProperties: false
           required:
