@@ -5784,6 +5784,7 @@ from a curl recipe into a contract:
 | arrange a chair | `POST /lobby/games/{id}/seats/{seat}` `{kind?, ai?, deck_id?, team?}` | the seat |
 | choose or assign a seat | `POST /lobby/games/{id}/seating` `{revision,from,to,action}` | the caller's listing |
 | stand up | `POST /lobby/games/{id}/leave` | `204` |
+| remove a player (the host) | `POST /lobby/games/{id}/remove` `{seat, player}` (§"The host removes a player") | the caller's listing |
 | hand a chair to a seat bridge | `POST /lobby/games/{id}/chairs/{seat}/ticket` (§"A host's chair for a seat bridge") | `{ticket, expires_in}` |
 
 Everything but `/info`, the three auth calls and `/auth/config` takes
@@ -6189,6 +6190,35 @@ cards look like from the back changes no rule, so a client asks the *gateway* �
 which already knows every seat's deck — with the seat token it is already
 holding. `VIEW_VERSION` is untouched by any of this, and a client that does
 not ask simply plays with generated backs.
+
+### The host removes a player
+
+The host of a waiting room may take a seated player's chair back
+(owner, 23.12.2026): `POST /lobby/games/{id}/remove` with
+`{"seat":2,"player":"Alice#af03"}`. `player` is the handle the listing gives
+for that chair. A chair is only a place, so a player who moved, or left and
+was followed by somebody else, is not removed by mistake: `409`.
+
+- **Where.** A room that waits and has a host. Never once the game has
+  started, never the host's own chair, never one an AI or a seat bridge
+  plays (the host arranges those), and never a ranked match, a Tower run, a
+  challenge, an Adventure encounter or a lab table. A draft's matches are
+  made running, so they never wait. The listing says it chair by chair:
+  `seats[].removable`, only to the host and only when true. A gateway from
+  before this call never says it, and a client then offers nothing.
+- **What happens** is what happens when the player stands up
+  (`LobbyGame::leave`): the chair is open, its seat token is dead, a seat
+  bridge they had seated goes with them, and the table's chat ends for them.
+  A reserved chair of a rematch room can be freed the same way.
+- **What the player is told.** Their own listing, and nobody else's, carries
+  `removed` on the table's row, a number a later removal at the same table
+  exceeds. It goes when they sit down there again. A client whose player
+  waits at that table gives the seat up and says that the host did it. It
+  never concludes that from a chair that is merely gone: a listing can be
+  older than the seat.
+- **No list of people kept out.** They may sit down again. What bounds the
+  loop is the limit on chair actions: 30 removals a minute for each host
+  (`429`).
 
 ### Leaving, and losing the connection
 

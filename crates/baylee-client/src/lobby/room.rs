@@ -10,6 +10,7 @@ use crate::shellkit::{Frame as ShellFrame, Role, px_fixed, tokens};
 use baylee_client_core::lobby::room::Adjustment;
 use baylee_client_core::social::ChatPhrase;
 pub(super) mod aidecks;
+pub(super) mod assist;
 mod cards;
 mod hosted;
 use hosted::hosted_sheet;
@@ -279,6 +280,12 @@ fn seat_menu(state: &LobbyState, index: usize, seat: u8) -> Vec<MenuItem<'static
             Press::Room(RoomPress::SeatKind(index, chair.seat, SeatKind::Human)),
         ));
     }
+    if chair.removable {
+        items.push(super::menus::danger(
+            Phrase::RoomRemovePlayer.text(lang),
+            Press::Room(RoomPress::RemovePlayer(index, chair.seat)),
+        ));
+    }
     items
 }
 fn add_heading(commands: &mut Commands, parent: Entity, fonts: &UiFonts, m: Metrics, text: &str) {
@@ -340,6 +347,8 @@ pub(crate) enum RoomPress {
     Options,
     CloseDetail,
     Preset(presets::Action),
+    /// The assistant's proposal for the whole room.
+    Assist(assist::Press),
     Balance(u8),
     /// The decks of an AI's chair, and the picker that chooses them.
     AiDecks(aidecks::Press),
@@ -391,6 +400,8 @@ pub(crate) enum RoomPress {
     StartRoom(usize),
     /// Hand the room to the player in a chair.
     HandOver(usize, u32),
+    /// Ask whether the player in a chair is to leave the table.
+    RemovePlayer(usize, u32),
     /// Make a chair a person's or the AI's.
     SeatKind(usize, u32, SeatKind),
     /// Move a chair onto a side. `0` puts it back on its own.
@@ -442,7 +453,6 @@ fn leave_table(state: &mut LobbyState, mailbox: &Mailbox, index: usize) {
 
 impl RoomPress {
     /// What a click on this control does.
-    #[allow(clippy::too_many_lines)] // one flat match, read top to bottom
     pub(super) fn handle(self, cx: Cx<'_, '_, '_, '_, '_>) {
         if crate::buildui::reader::room_slot(cx.state).is_some() {
             return;
@@ -463,7 +473,14 @@ impl RoomPress {
             scrolled,
             ..
         } = cx;
-        match action {
+        action.act(state, mailbox, scrolled);
+    }
+
+    /// What the control does, for a press and for a step the host accepted
+    /// from the assistant ([`assist`]).
+    #[allow(clippy::too_many_lines)] // one flat match, read top to bottom
+    fn act(self, state: &mut ResMut<LobbyState>, mailbox: &Mailbox, scrolled: &mut Scrolled) {
+        match self {
             RoomPress::Places(action) => places::handle(action, state, mailbox, scrolled),
             RoomPress::Inspect(at) => {
                 let Some(ticket) = state.lobby.awaiting() else {
@@ -489,6 +506,7 @@ impl RoomPress {
                 scrolled.set(List::Table, 0.);
             }
             RoomPress::Preset(action) => presets::handle(action, state, mailbox, scrolled),
+            RoomPress::Assist(press) => assist::handle(press, state, scrolled),
             RoomPress::Balance(count) => teams::arrange(state, mailbox, count),
             RoomPress::AiDecks(press) => aidecks::handle(press, state, mailbox, scrolled),
             #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
@@ -634,6 +652,21 @@ impl RoomPress {
                     dispatch(state, mailbox, request);
                 }
             }
+            RoomPress::RemovePlayer(index, seat) => {
+                let game = state.lobby.games().get(index);
+                let asked = game.and_then(|game| {
+                    let chair = game.seats.iter().find(|chair| chair.seat == seat)?;
+                    let player = chair.player.clone().filter(|_| chair.removable)?;
+                    Some(super::confirm::Destructive::RemovePlayer {
+                        game: game.id.clone(),
+                        seat,
+                        player,
+                    })
+                });
+                if asked.is_some() {
+                    state.confirmation = asked;
+                }
+            }
             RoomPress::Chair(index, press) => chair::press(state, mailbox, index, press),
             RoomPress::SeatKind(index, seat, kind) => {
                 let game = state.lobby.games().get(index).map(|g| g.id.clone());
@@ -761,7 +794,7 @@ impl RoomPress {
                 // the file's first choice. Nothing is planned and no bridge
                 // starts until Seat.
                 state.llm.open_draft(seat);
-                if let Self::OpenAdapter(_, _, at) = action {
+                if let Self::OpenAdapter(_, _, at) = self {
                     state
                         .llm
                         .draft_press(crate::tableseats::ChairPress::Adapter(at));

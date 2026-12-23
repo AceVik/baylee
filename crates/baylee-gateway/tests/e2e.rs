@@ -72,6 +72,7 @@ mod e2e_ranked;
 mod e2e_record_export;
 mod e2e_registration;
 mod e2e_rematch;
+mod e2e_remove_player;
 mod e2e_replays;
 mod e2e_reports;
 mod e2e_restart;

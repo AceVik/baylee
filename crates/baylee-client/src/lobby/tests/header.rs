@@ -525,6 +525,62 @@ fn a_chairs_models_and_efforts_are_dropdowns() {
     );
 }
 
+/// The seat's menu asks before it removes a player, and names whom: the
+/// player the question was about, whoever sits there by the time of the yes.
+#[test]
+fn a_player_is_removed_only_after_the_question() {
+    let mut app = seated_as(true);
+    answered(&mut app);
+    let ask = Press::Room(RoomPress::RemovePlayer(0, 2));
+    press(
+        &mut app,
+        Press::Shared(SharedPress::OpenMenu(ShellMenu::Seat(2))),
+    );
+    assert_eq!(count(&mut app, ask.clone()), 0, "an older gateway");
+    press(&mut app, Press::Shared(SharedPress::CloseMenu));
+    let sits = |app: &mut App, player: &str| {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        let mut games = state.lobby.games().to_vec();
+        games[0].seats[2].removable = true;
+        games[0].seats[2].player = Some(player.to_owned());
+        state.lobby.apply(LobbyEvent::Games(GameListing::of(games)));
+        app.update();
+    };
+    sits(&mut app, "Ole#0009");
+    press(
+        &mut app,
+        Press::Shared(SharedPress::OpenMenu(ShellMenu::Seat(2))),
+    );
+    press(&mut app, ask.clone());
+    let lang = app.world().resource::<LobbyState>().lobby.lang();
+    let question = Phrase::RemovePlayerQuestion.fill(lang, &["Ole#0009"]);
+    assert!(
+        labels(&mut app).contains(&question),
+        "the question names them"
+    );
+    assert!(!app.world().resource::<LobbyState>().lobby.busy());
+    // Somebody else sat down while the question stood.
+    sits(&mut app, "Pia#0010");
+    press(&mut app, Press::Shared(SharedPress::ConfirmDestructive));
+    {
+        let state = app.world().resource::<LobbyState>();
+        assert!(state.confirmation.is_none());
+        assert!(!state.lobby.busy(), "Pia was not meant");
+        let gone = Phrase::RemovePlayerGone.fill(lang, &["Ole#0009"]);
+        assert_eq!(state.lobby.status(), gone);
+    }
+    press(
+        &mut app,
+        Press::Shared(SharedPress::OpenMenu(ShellMenu::Seat(2))),
+    );
+    press(&mut app, ask);
+    press(&mut app, Press::Shared(SharedPress::ConfirmDestructive));
+    assert!(
+        app.world().resource::<LobbyState>().lobby.busy(),
+        "it went out"
+    );
+}
+
 /// DESIGN-v5 §5 "Leaving": the host's Leave hands the table on, so it is
 /// asked first and sends nothing until the answer; a guest's leaves at once.
 #[test]

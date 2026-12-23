@@ -41,7 +41,7 @@ use crate::{
 /// @insert `SessionRefusals`
 /// @path-param id: String "The finished game's id, or its rematch room's"
 /// @return 400: `$ErrorBody` "The room would start, but a deck at it does not load or a starting card does not resolve"
-/// @return 403: `$ErrorBody` "The account is banned (`ban`) or must accept the terms first (`terms_required`), or the caller did not sit at that table (`you were not at that table`)"
+/// @return 403: `$ErrorBody` "The account is banned (`ban`) or must accept the terms first (`terms_required`), the caller did not sit at that table (`you were not at that table`), or its host removed them from the new room"
 /// @return 404: `$ErrorBody` "No such game"
 /// @return 409: `$ErrorBody` "The game is not over yet, it was a draft match, the rematch has already started, the caller is still playing another running game, or (the room starting) every chair is on one team or a deck holds a card blocked here"
 /// @return 429: `$ErrorBody` "More than 30 rematches or starts by this account in a minute"
@@ -159,11 +159,12 @@ pub(crate) async fn rematch(
         if room.state != LobbyState::Waiting {
             return Err(err(StatusCode::CONFLICT, "the rematch has already started"));
         }
+        let stranger = not_there(room, &account_id);
         let chair = room
             .seats
             .iter_mut()
             .find(|s| s.account_id.as_ref() == Some(&account_id))
-            .ok_or_else(|| err(StatusCode::FORBIDDEN, "you were not at that table"))?;
+            .ok_or(stranger)?;
         chair.seat_token_hash = Some(auth::token_hash(&seat_token));
         chair.central_session = central_session;
         chair.said_ready = true;
@@ -180,6 +181,16 @@ pub(crate) async fn rematch(
     Ok(Json(SeatGrant::ordinary(room_id, seat, seat_token)))
 }
 
+/// What `account` is told when it has no chair at `game`.
+fn not_there(game: &LobbyGame, account: &str) -> (StatusCode, Json<ErrorBody>) {
+    let why = if game.removals.of(account).is_some() {
+        "the host removed you from this table"
+    } else {
+        "you were not at that table"
+    };
+    err(StatusCode::FORBIDDEN, why)
+}
+
 pub(super) fn may_rematch(
     game: &LobbyGame,
     account: &str,
@@ -189,7 +200,7 @@ pub(super) fn may_rematch(
         .iter()
         .any(|seat| seat.account_id.as_deref() == Some(account))
     {
-        return Err(err(StatusCode::FORBIDDEN, "you were not at that table"));
+        return Err(not_there(game, account));
     }
     if game.world.is_some() {
         return Err(err(

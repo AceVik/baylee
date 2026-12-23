@@ -501,6 +501,11 @@ configured. What goes out, by place:
 - **A new table**: the sentence and the clocks the form lists (and the house
   AI's levels, a list the form sends empty today); never the table's name,
   password or anything else already typed into the form.
+- **The table assistant**: the host's words and the room in numbers (who has
+  each chair by kind, teams, readiness, starting life, rules). A name of a
+  player, deck, model or ban list goes along only where the host's words
+  have it. Words in which this device finds a password, or a word for one,
+  are not sent.
 - **The import dialog** sends the text, up to 60,000 characters, only
   when the player presses "Read with the assistant". An optional preceding
   **Load file** action contacts GitHub directly for a public export. GitHub

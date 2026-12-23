@@ -71,6 +71,7 @@ LibraryCounts =
     }
 ChooseNewPassword = Elige una nueva contraseña
 HandingOver = transfiriendo la sala…
+RemovingPlayer = liberando el asiento…
 CombatShareTitle = Asignar daño de combate
 CombatShareRecipient = Criatura que recibe daño
 CombatShareConfirm = Asignar este daño

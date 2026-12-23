@@ -313,6 +313,12 @@ impl TableSeats {
         }
     }
 
+    /// Whether these words hold the password of the room this client opened.
+    pub(crate) fn told_in(&self, words: &str) -> bool {
+        let password = self.password.as_deref();
+        password.is_some_and(|password| password.chars().count() > 3 && words.contains(password))
+    }
+
     /// Remembers the password of a room this client is opening.
     pub(crate) fn remember_password(&mut self, password: &str) {
         self.password = (!password.is_empty()).then(|| password.to_string());

@@ -970,7 +970,8 @@ fn text_field_keys(
                     }
                 }
             }
-            // In an existing room only the explicit AI button shares text.
+            // In an existing room Enter shares text only where the host's
+            // words have no other way to go and the sheet says who gets them.
             Key::Enter if table && state.lobby.focus() == Field::TeamName => {
                 super::room::teams::save(state, mailbox, false);
             }

@@ -121,6 +121,7 @@ pub mod replay;
 pub mod resume;
 pub mod reveals;
 pub mod ringsign;
+pub mod roomplan;
 pub mod rowscroll;
 pub mod seatbar;
 pub mod seatplate;

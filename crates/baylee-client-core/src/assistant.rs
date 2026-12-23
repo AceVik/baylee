@@ -21,12 +21,13 @@ use crate::lobby::play::{ClockChoice, ClockPreset, TableDraft, Template, clock_l
 pub use central_api::assistant::room::{
     CardControl, Exchange, RoomAsk, RoomPlan, SeatControl, TableControl,
 };
+pub use central_api::assistant::steps;
 pub use central_api::assistant::{
     Answer, Ask, Cause, DeckAsk, DeckPlan, DeckRow, DeckSource, Declined, Explanation,
     ExplanationAsk, ExplanationLine, Language, LogAnswer, LogAsk, LogCard, LogFinish, LogMark,
-    MAX_CHOICE_CHARS, MAX_CHOICES, MAX_PROMPT_CHARS, MAX_TEXT_CHARS, MarkKind, Offer, SearchAsk,
-    SearchPlan, Section, Surface, TableAsk, TableLoops, TablePlan, TableTemplate, Task, Tier,
-    TierOffer,
+    MAX_CHOICE_CHARS, MAX_CHOICES, MAX_NAME_CHARS, MAX_PROMPT_CHARS, MAX_TEXT_CHARS, MarkKind,
+    Offer, SearchAsk, SearchPlan, Section, Surface, TableAsk, TableLoops, TablePlan, TableTemplate,
+    Task, Tier, TierOffer, one_line,
 };
 pub use prints::read_with_prints;
 

@@ -391,6 +391,7 @@ pub(crate) async fn join_game(
                 .ok_or_else(|| err(StatusCode::CONFLICT, "the table is full"))?,
         };
         chair.mcp_offer = None;
+        game.removals.forget(&account_id);
         chair.account_id = Some(account_id);
         chair.seat_token_hash = Some(auth::token_hash(&seat_token));
         chair.central_session = central_session;

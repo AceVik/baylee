@@ -627,6 +627,7 @@ fn deliveries(frames: &[Down]) -> usize {
 }
 
 #[tokio::test]
+#[allow(clippy::too_many_lines)] // one table, everybody who comes and goes
 async fn a_tables_members_are_the_people_in_its_chairs_and_are_pushed_as_they_change() {
     let gw = spawn_gateway("social-members");
     let port = gw.port;
@@ -713,6 +714,26 @@ async fn a_tables_members_are_the_people_in_its_chairs_and_are_pushed_as_they_ch
             1,
             &text(&c1, 1, &conv, "still here?", &targets(&[&a1, &a2, &b1])),
         )
+        .await;
+    assert_eq!(refusal(&answer).0, Why::NotMember);
+
+    // The host removes Bob: it ends for him the same way.
+    let (_, listing) = http(port, "GET", "/lobby/games", Some(&alice.session), "");
+    let listing: serde_json::Value = serde_json::from_str(&listing).unwrap();
+    let chair = listing["games"][0]["seats"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|chair| chair["removable"] == true)
+        .expect("Bob's chair");
+    let body = serde_json::json!({ "seat": chair["seat"], "player": chair["player"] });
+    let path = format!("/lobby/games/{game}/remove");
+    let (status, answer) = http(port, "POST", &path, Some(&alice.session), &body.to_string());
+    assert_eq!(status, 200, "{answer}");
+    members_become(&mut sock_a, &conv, &[&alice]).await;
+    members_become(&mut sock_b, &conv, &[&alice]).await;
+    let answer = sock_b
+        .send(1, &text(&b1, 1, &conv, "and I?", &targets(&[&a1, &a2])))
         .await;
     assert_eq!(refusal(&answer).0, Why::NotMember);
 }

@@ -334,14 +334,17 @@ impl TableFilter {
 #[must_use]
 pub fn host_format(game: &GameSummary) -> Option<&str> {
     let host = game.seats.iter().find(|s| s.host)?;
-    let format = host.format.as_str();
+    host_plays(&host.format, !host.deck.is_empty(), &game.setup)
+}
+
+fn host_plays<'a>(format: &'a str, deck: bool, setup: &RoomSetup) -> Option<&'a str> {
     if format.is_empty() {
         return None;
     }
     // The gateway fills a deckless chair's format with "commander" whatever
     // the room's starting rules are; a non-40-life room whose host has not
     // chosen a deck yet is not a Commander table.
-    if host.deck.is_empty() && format == "commander" && game.setup.starting_life != 40 {
+    if !deck && format == "commander" && setup.starting_life != 40 {
         return None;
     }
     Some(format)
@@ -352,23 +355,40 @@ pub fn host_format(game: &GameSummary) -> Option<&str> {
 /// host chooses a deck. What the list, the room's title and its rules rail say.
 #[must_use]
 pub fn table_format(game: &GameSummary) -> Option<&str> {
-    if game.setup.two_headed_giant {
-        return Some(if game.setup.starting_life == 60 {
+    let host = game.seats.iter().find(|s| s.host);
+    let host = host.map(|host| (host.format.as_str(), !host.deck.is_empty()));
+    format_of(&game.setup, game.seats.len(), host)
+}
+
+/// [`table_format`] from the rules, the number of chairs, and the host's
+/// format with whether a deck says it.
+pub(crate) fn format_of<'a>(
+    setup: &RoomSetup,
+    chairs: usize,
+    host: Option<(&'a str, bool)>,
+) -> Option<&'a str> {
+    let host = host.and_then(|(format, deck)| host_plays(format, deck, setup));
+    if setup.two_headed_giant {
+        return Some(if setup.starting_life == 60 {
             "commander"
         } else {
-            host_format(game)
-                .filter(|format| *format != "commander")
+            host.filter(|format| *format != "commander")
                 .unwrap_or("freeform")
         });
     }
-    match game.setup.format {
+    match setup.format {
         TableFormat::Mixed => Some(MIXED),
-        TableFormat::Host => host_format(game).or_else(|| {
-            let lands = !game.setup.seats.is_empty()
-                && game.setup.seats.iter().all(|s| s.permanents.len() == 5);
-            (game.setup.starting_life == 20 && game.seats.len() == 2 && !lands).then_some(DUEL)
+        TableFormat::Host => host.or_else(|| {
+            let lands =
+                !setup.seats.is_empty() && setup.seats.iter().all(|s| s.permanents.len() == 5);
+            (setup.starting_life == 20 && chairs == 2 && !lands).then_some(DUEL)
         }),
     }
+}
+
+/// The format every deck of a table is held to; `None` where it takes any.
+pub fn held(format: Option<&str>) -> Option<&str> {
+    format.filter(|&format| format != DUEL && format != MIXED && format != "freeform")
 }
 
 /// The word [`table_format`] says for a mixed table, which

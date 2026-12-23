@@ -8,6 +8,7 @@ mod hosted;
 mod lists;
 mod moderation;
 mod offline;
+mod removal;
 mod rooms;
 mod seating;
 mod sign_in;

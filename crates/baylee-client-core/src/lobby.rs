@@ -216,6 +216,7 @@ pub const QUIET: &[Phrase] = &[
     Phrase::PlayingAgain,
     Phrase::LeavingTable,
     Phrase::HandingOver,
+    Phrase::RemovingPlayer,
     Phrase::OpeningDeck,
     Phrase::LoadingPool,
     Phrase::SavingDeck,
@@ -578,6 +579,11 @@ pub struct GameSeat {
     /// says it stands; `None` for every other chair.
     #[serde(default)]
     pub hosted: Option<hosted::HostedChair>,
+    /// Whether the player reading the list, who hosts the room, may remove
+    /// who sits here ([`Lobby::remove_player`]). The gateway's word alone: an
+    /// older one never gives it.
+    #[serde(default)]
+    pub removable: bool,
 }
 
 impl GameSeat {
@@ -664,6 +670,11 @@ pub struct GameSummary {
     /// How many watch it now.
     #[serde(default)]
     pub spectators: u32,
+    /// The host removed the player reading the list from this table, and
+    /// they have not sat down there since: which removal it was, a later one
+    /// having a higher number.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub removed: Option<u64>,
 }
 
 impl GameSummary {
@@ -1193,6 +1204,16 @@ pub enum LobbyRequest {
         /// The chair that takes it over.
         seat: u32,
     },
+    /// `POST /lobby/games/{id}/remove` — take a seated player's chair back.
+    RemovePlayer {
+        /// The table.
+        game_id: String,
+        /// The chair.
+        seat: u32,
+        /// Who sits there, as the listing the host read had it: a chair
+        /// that has changed hands since is left alone.
+        player: String,
+    },
     /// `POST /lobby/games/{id}/leave` — give up a chair, or close the room.
     LeaveGame {
         /// The table to get up from.
@@ -1453,6 +1474,9 @@ pub struct Lobby {
     lang: crate::i18n::Lang,
     /// A table of ours that is open and has nobody in the other chair yet.
     awaiting: Option<SeatHandover>,
+    /// The last removal this player was told of, by table and number: a list
+    /// older than the seat they have taken since still carries it.
+    removal: Option<(String, u64)>,
     /// The tables whose chairs we have already asked to be handed back.
     ///
     /// One request per table, not one per listing: the ask fires off a

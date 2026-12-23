@@ -15381,17 +15381,92 @@ the starting cards stayed in place. Readiness alone keeps the preview.
 Undo restores the previous draft and Save sends the room update.
 
 The table assistant belongs to the current host. Guests have no entry,
-keyboard target or editor. Handing over the table clears the request,
-prompt and preview. Its examples populate an editable field and preview
-the corresponding change locally, including team membership. Ask AI
-sends just that field and the number of seats to Central's optional
-`room` task. No roster, deck catalogue, credential or pairing token is
-attached. The answer can suggest one existing control or draft change.
-Seat numbers start at one. An untargeted starting position covers everyone.
-Deck, list and profile names must have a unique local match. Protected
-credentials stay in their ordinary forms. Before confirmation the client
-resolves the target again, including the table, draft, pending pairing and
-selection identity. Ordinary consent and host decisions still apply.
+keyboard target or editor. What it does with the host's words is written
+under "The assistant at the table" below. A Central that offers only the
+older `room` task is asked that one: it gets the words and the number of
+seats and may suggest one existing control or draft change, which the
+client resolves again before the host confirms it. Its examples fill the
+field and preview the change here.
+
+**The host removes a player (owner, 23.12.2026).** Before the game the menu
+of a seated player's chair ends with "Remove from the table…", in the ink of
+what cannot be taken back. It is there where the gateway says so for that
+chair (`GameSeat::removable`), which it does for the host alone and never at
+a ranked, Tower or draft table; an older gateway never does. The question
+that follows names the player with their whole handle, and the yes is about
+that player: if somebody else has the chair by then, nobody is removed and
+the status line says so. The removed player's client learns it from the
+listing (`GameSummary::removed`, for that account only): it lets the ticket
+go, is back in the lobby and says who did it and at which table, once for
+each removal (`Lobby::removed_from`). A list that merely lacks their chair
+is no removal. An offline table has nobody else to remove.
+
+**The assistant at the table (owner, 23.12.2026).** The host says what the
+room should be, and the assistant answers with a proposal for all of it.
+Nothing in the room moves before the host accepts.
+
+- **The question.** Central's `room_steps` task gets the words and the room
+  in numbers: who has each chair (host, person, house AI, model, nobody),
+  team, fixed seat, readiness, whether a deck is chosen, what the chair
+  starts with, and the rules. A name goes along only where the host's own
+  words have it, as it is written there. The room's name, the ban list's and
+  every deck the words do not name stay here.
+- **Whom the words mean.** A player's name in the words is told to the
+  model by seat only where it can mean nobody else. What is an ordinary
+  word of the host's language (`roomplan::words::ordinary`: the host,
+  everybody, a team, an AI, and every word the interface itself says often),
+  what two people are called, and the short start of a longer name name
+  nobody. The card then repeats that piece of the host's words and asks for
+  the seat.
+- **Passwords.** Words that speak of one, or hold the one this client knows
+  for the room, are not sent with either task: the card says where the host
+  sets it. This is a help on this device, found by a list of words, and no
+  promise about what may be written in the field.
+- **The answer** is a list of steps of a closed set (`central-api`'s
+  `assistant::steps`), never text that is carried out. Central checks it
+  against the question, the SDK checks it again, and
+  `client-core::roomplan` holds every step to the room as it is and turns it
+  into lines: one change each, whether it can be done, is so already, or
+  cannot be done and why. Each press a line needs is tried on a copy of the
+  room first, with the seating rules the server itself uses (`Table::press`).
+- **The card** groups the lines (remove from the table, seats and teams, AIs
+  and decks, rules and start, room, new host), shows the seats now and after
+  in the teams' colours, and has a switch for each line. Accept says how many changes it makes; Refuse puts
+  the lines away; the field under them takes the next words, which go out
+  with what was proposed, left out and refused. The chips above the field
+  need no model and no account. Giving the room to somebody else stands by
+  itself in gold, with their whole name and what follows from it, because
+  only the new host can give it back. Removing a player stands by itself in
+  the same gold, above everything else, with their whole name and "No undo";
+  it is proposed only where the host's own words name that player and send
+  them away (Central's rule), and never because of what a name, a deck or
+  the chat says. A card this client does not know is
+  "an unknown card": what the answer called it is not shown.
+- **A room that changed** meanwhile is met line by line: a step still means
+  the person it meant, wherever they sit now, and a line that stands
+  otherwise than before is marked as checked again.
+- **The presses** (`lobby::room::assist::run`) go one after the other through
+  the handler of the host's own press (`RoomPress::act`); only a removal
+  leaves out the menu's question, which the accepted card has answered. One
+  counts as made
+  once the server has answered it and the listing shows what the plan said;
+  the first answer is the press's, whatever becomes of the list read after
+  it. A refusal, a change by somebody else, the host's own unsaved rules or
+  Stop ends them there, with a sentence and the server's own words. Where no
+  answer came the sentence says that the change may have been made, and
+  Undo takes it back once the room shows it. Nothing else is asked of the
+  server while they are under way.
+  An AI's decks go in one message a chair, and name, chairs, rules and
+  starting positions in one form. Undo goes back from the room as it is then
+  and says what it cannot bring back. Closing the sheet or `Esc` stops the
+  presses; what was done and its Undo are there when it is opened again.
+- **What stays by hand:** the password, a person's deck, name and
+  readiness, clock and spectators of an open room, counters and artwork of
+  starting cards, pairing an own program, leaving.
+  The assistant says so instead of trying.
+
+`Enter` in this field asks, and the line above it says what is sent. In the
+other fields of the room `Enter` stays local and only Ask AI shares text.
 
 Pairing opens a per-chair MCP setup sheet with registration commands,
 JSON, a game prompt and the current approval request. The public address

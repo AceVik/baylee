@@ -358,6 +358,15 @@ fn readable(answer: &Answer) -> bool {
                 _ => true,
             }
         }
+        Answer::RoomSteps(plan) => {
+            use baylee_client_core::assistant::steps::Step;
+            plan.steps.iter().all(|step| match step {
+                Step::Name { name } => clean(name),
+                Step::TeamName { name, .. } => name.as_deref().is_none_or(clean),
+                Step::Start { cards, .. } => cards.iter().all(|card| clean(card)),
+                _ => true,
+            })
+        }
         Answer::Search(p) => clean(&p.query) && p.note.as_deref().is_none_or(clean),
         Answer::Table(p) => {
             p.name.as_deref().is_none_or(clean) && p.note.as_deref().is_none_or(clean)
@@ -370,7 +379,7 @@ fn readable(answer: &Answer) -> bool {
 
 /// Bind every result to the original job and its exact choices before
 /// dispatching to any editor. No answer represents a button press.
-pub(super) fn finish(state: &mut LobbyState, id: [u8; 16], answer: Answer, left: u16) {
+pub(in crate::lobby) fn finish(state: &mut LobbyState, id: [u8; 16], answer: Answer, left: u16) {
     if running(state) != Some(id) {
         return;
     }
@@ -395,8 +404,11 @@ pub(super) fn finish(state: &mut LobbyState, id: [u8; 16], answer: Answer, left:
         return;
     }
     match answer {
-        Answer::Room(_) | Answer::GameLog(_) | Answer::BugReview(_) | Answer::LogExplanation(_) => {
-        }
+        Answer::Room(_)
+        | Answer::RoomSteps(_)
+        | Answer::GameLog(_)
+        | Answer::BugReview(_)
+        | Answer::LogExplanation(_) => {}
         Answer::Search(plan) => search::land(state, &plan),
         Answer::Table(plan) => table::land(state, &plan),
         Answer::Deck(plan) => deck::land(state, &plan),

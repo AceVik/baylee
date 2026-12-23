@@ -32,6 +32,14 @@ pub(super) fn dispatch(state: &mut LobbyState, mailbox: &Mailbox, request: Optio
     // The offline performer writes the words a player reads, so it needs
     // the language the lobby is speaking. A gateway does not: its rows are
     // account names, which have no language.
+    #[cfg(test)]
+    if let Some(server) = &mut state.server {
+        let event = server(request);
+        if let Ok(mut box_) = mailbox.0.lock() {
+            box_.push(Reply::Event(event));
+        }
+        return;
+    }
     let lang = state.lobby.lang();
     let pool = matches!(request, LobbyRequest::LoadPool);
     // A language model this client seats in a locked room it opened needs
@@ -540,6 +548,17 @@ fn build_with_deck(
             json_post(
                 &format!("{base}/lobby/games/{game_id}/host"),
                 &serde_json::json!({ "seat": seat }),
+            ),
+            Expect::Moved,
+        ),
+        LobbyRequest::RemovePlayer {
+            game_id,
+            seat,
+            player,
+        } => (
+            json_post(
+                &format!("{base}/lobby/games/{game_id}/remove"),
+                &serde_json::json!({ "seat": seat, "player": player }),
             ),
             Expect::Moved,
         ),

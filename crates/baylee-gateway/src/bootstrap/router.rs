@@ -89,6 +89,12 @@ pub(super) fn build(state: &Shared) -> Router {
         .route("/lobby/games/{id}/start", post(start_room))
         .route("/lobby/games/{id}/host", post(hand_over))
         .route("/lobby/games/{id}/leave", post(leave_game))
+        .route(
+            "/lobby/games/{id}/remove",
+            post(routes::remove_player::remove_player).layer(
+                axum::extract::DefaultBodyLimit::max(routes::remove_player::MAX_BODY),
+            ),
+        )
         .route("/lobby/games/{id}/rematch", post(rematch))
         .merge(chair_routes())
         .route(

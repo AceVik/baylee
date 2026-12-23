@@ -16,6 +16,7 @@ mod lobby_feed;
 pub(crate) mod mana;
 pub(crate) mod participation;
 mod rematch;
+pub(crate) mod remove_player;
 mod replays;
 pub(crate) mod room_list;
 mod rooms;

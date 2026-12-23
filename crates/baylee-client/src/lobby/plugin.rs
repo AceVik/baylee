@@ -446,7 +446,7 @@ impl Plugin for LobbyPlugin {
                     #[cfg(not(target_arch = "wasm32"))]
                     decks::paste_or_drop,
                     play::ask_for_house,
-                    room::aidecks::tend,
+                    (room::aidecks::tend, room::assist::tend).chain(),
                     play::follow_the_room,
                     // The Replays tab reads its lists, and a replay asked
                     // for is opened (after the mailbox, before the tree).

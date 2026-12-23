@@ -15,7 +15,10 @@ use tokio::sync::{broadcast, mpsc, watch};
 pub(crate) mod giant;
 pub(crate) mod lineup;
 pub(crate) mod pool;
+mod removal;
 pub(crate) mod warnings;
+
+pub(crate) use removal::NotRemoved;
 
 /// Lobby state of a game.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
@@ -444,6 +447,8 @@ pub struct LobbyGame {
     pub(crate) places: baylee_protocol::seating::SeatLayout,
     /// Display names for this room only. Never copied into the engine preset.
     pub(crate) team_names: baylee_protocol::seating::TeamNames,
+    /// Whom the host removed from it (`removal.rs`).
+    pub(crate) removals: removal::Removals,
     /// The preset the engine is asked to build the game from (present once
     /// both seats are decided).
     pub preset: Option<GamePreset>,
@@ -833,6 +838,7 @@ impl LobbyGame {
             seats: Vec::new(),
             places: baylee_protocol::seating::SeatLayout::default(),
             team_names: baylee_protocol::seating::TeamNames::default(),
+            removals: removal::Removals::default(),
             preset: None,
             house_rules: baylee_core::preset::HouseRules::new_table(),
             setup: baylee_core::preset::RoomSetup::default(),
@@ -1180,6 +1186,7 @@ impl Lobby {
     pub fn forget_account(&mut self, account_id: &str, now: u64) -> bool {
         let mut sat = false;
         for game in self.games.values_mut() {
+            game.removals.forget(account_id);
             for chair in &mut game.seats {
                 if chair.mcp_offer.as_ref().is_some_and(|o| o.by == account_id) {
                     chair.mcp_offer = None;
@@ -1375,6 +1382,7 @@ impl Lobby {
                 .flatten()
                 .and_then(|i| u8::try_from(i).ok())
                 .map(|i| g.places.visible(i, g.hosted_by(me))),
+            removed: g.removals.of(me),
             name: g.name.clone(),
             setup: g.setup.clone(),
             rules: TableRules::of(g, me),
@@ -1436,6 +1444,7 @@ impl Lobby {
                 .seats
                 .iter()
                 .map(|s| LobbyChair {
+                    removable: g.hosted_by(me) && g.removable(s),
                     mcp_deck_locked: g.state == LobbyState::Waiting
                         && s.account_id.is_none()
                         && s.mcp_deck_locked(),
@@ -1512,6 +1521,11 @@ pub struct LobbyTable {
     /// @description Seating controls and decisions for a seated reader in a waiting room.
     #[serde(skip_serializing_if = "Option::is_none")]
     places: Option<baylee_protocol::seating::SeatLayout>,
+    /// @description Present when the host removed the caller from this table
+    /// and they have not sat down there since: which removal it was, a later
+    /// one having a higher number. Nobody else is told.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    removed: Option<u64>,
     // In key order: the bytes the `json!` it replaced wrote (serde_json sorts keys).
     /// @description The pace the table plays at.
     clock: TableClock,
@@ -1647,6 +1661,11 @@ pub struct LobbyChair {
     /// @description Local agent offered by a seated player, visible to that player and the host.
     #[serde(skip_serializing_if = "Option::is_none")]
     mcp_offer: Option<crate::chair::McpOffer>,
+    /// @description Whether the caller, who hosts the table, may remove the
+    /// player in this chair now (`POST /lobby/games/{id}/remove`). Absent
+    /// everywhere else, and from a gateway that has no such call.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    removable: bool,
     // In key order: the bytes the `json!` it replaced wrote (serde_json sorts keys).
     /// @description The AI's difficulty, for an AI chair; `null` for a
     /// person's. `seer` alone reads the other chairs' hidden cards.

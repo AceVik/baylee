@@ -215,6 +215,8 @@ pub(crate) const ROOM: TabOrder = TabOrder {
         "team-targets",
         "team-name",
         "team-actions",
+        "assist-lines",
+        "assist-decide",
         "start-options",
         "start-prompt",
         "start-actions",
