@@ -282,7 +282,7 @@ mod streaming;
 mod team_hands;
 mod value_prefix;
 pub use activator_boundary::{ACTIVATOR_BOUNDARY, BOUNDARY_REFUSAL, BOUNDARY_RULE};
-pub use asks::{Asks4, DecisionProbe};
+pub use asks::{Asks4, DecisionProbe, SeatInput11};
 pub use count_boundary::{COUNT_BOUNDARY, COUNT_REFUSAL, COUNT_RULE};
 pub use question_boundary::{QUESTION_BOUNDARY, QUESTION_REFUSAL, QUESTION_RULE};
 pub use split_boundary::{SPLIT_BOUNDARY, SPLIT_REFUSAL, SPLIT_RULE};
