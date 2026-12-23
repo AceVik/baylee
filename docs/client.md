@@ -11547,6 +11547,48 @@ has its `Esc` first. Back does the same. The table being put down
 own screen. A client seated straight into its game has no lobby: the row
 is dead there and says so.
 
+### The account page
+
+Settings › Account is the one place for the player's own account
+(`settingsui::account` draws it, `crate::account` is what it stands on); the
+account menu's *Your account* leads there. It is offered to whoever is
+signed in at the gateway or at Baylee Central (`LobbyState::settings_offered`).
+
+- **Who you are to others**: the disc others see, the handle and *Copy my
+  handle*. *Choose picture…* opens the system's file dialog (`filepick`, the
+  one way to choose a file, which the deck import uses too); a file dropped on
+  the window while the page is open is the same. The picture is then cut on
+  the page itself: drag it under the square, zoom, turn; two discs show it as
+  others will see it. Nothing is sent before *Use this picture*, and *Remove
+  picture* asks first.
+- **What Central keeps**: the public page's switch, the e-mail address, where
+  the account is signed in with *Sign out* for the website and for each
+  browser, and the download of what is stored (a file in the player's
+  downloads; Central asks for a password sign-in of the last 30 minutes).
+- **On the website**: the password, the recovery key, personal details and
+  gateways. A client's session must not do these, so a button opens the page.
+
+It is read once when the page opens and again after a change
+(`baylee_account::Own`). What Central answers on its website alone
+(`Rejected`) is `None` there, and its row has a button that opens the website
+in its place, so the page works with a Central from before and after
+22.12.2026.
+
+The chosen file is untrusted (`account::photo`, `client-core::picture`): at
+most 25 MB are read, only PNG, JPEG and WebP by their first bytes, the claimed
+sides (16 to 16,384, at most 64 megapixels) are checked before a pixel is
+decoded, and the decoder's memory is bounded. It is decoded, turned and
+encoded off the main thread. What is sent is a new PNG of 256 to 512 pixels
+made from the pixels alone, so nothing else in the file leaves the device,
+the place it was taken included
+(`a_photo_is_turned_upright_and_loses_its_metadata`).
+
+`filepick` opens the dialog on the main thread, as macOS asks, and polls it
+once a frame. On Linux the desktop portal shows it, without GTK; where no
+portal answers, the page says that dropping the file still works. Phones have
+no dialog yet, so the button leads to the website. In the browser the page
+has no session at Central: it shows the handle and the way to the website.
+
 ## The interface's own words
 
 Card text has been translated for as long as `/pool?lang=` existed — the
@@ -14002,6 +14044,7 @@ curl -s -XPOST localhost:28770/pointer   -d '{"x":509,"y":966,"press":true,"hold
 curl -s -XPOST localhost:28770/pointer   -d '{"release":true}'
 curl -s -XPOST localhost:28770/key       -d '{"name":"Space","shift":false}'
 curl -s -XPOST localhost:28770/scroll    -d '{"y":-6}'
+curl -s -XPOST localhost:28770/drop      -d '{"path":"/tmp/me.png"}'   # a file dropped on the window
 curl -s -XPOST localhost:28770/screenshot -d '{"path":"/tmp/table.png"}'
 curl -s -XPOST localhost:28770/timescale -d '{"speed":0.1}'
 curl -s -XPOST localhost:28770/pause     -d '{}'

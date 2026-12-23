@@ -40,6 +40,11 @@ pub(crate) enum Destructive {
     /// Resetting a settings section back to its defaults. Carried out by
     /// `press.rs`, which has `Prefs` and `ClientSettings`.
     ResetSettingsSection(baylee_client_core::settings_map::Section),
+    /// The profile picture, which nobody sees any more afterwards
+    /// (`account`).
+    // PLATFORM(browser): asked by the account page of a Central session.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    RemovePicture,
 }
 
 impl Destructive {
@@ -56,6 +61,7 @@ impl Destructive {
             Destructive::AddGateway(_) => "add-gateway",
             Destructive::FriendInvite(_) => "friend-invite",
             Destructive::ResetSettingsSection(_) => "reset-settings-section",
+            Destructive::RemovePicture => "remove-picture",
         }
     }
 }
@@ -104,6 +110,10 @@ pub(super) fn accept(state: &mut LobbyState) -> Option<LobbyRequest> {
         #[cfg(not(target_arch = "wasm32"))]
         Destructive::FriendInvite(_) => None,
         Destructive::LeaveHosting(game) => state.lobby.leave_table(&game),
+        Destructive::RemovePicture => {
+            crate::account::remove_picture(state);
+            None
+        }
     }
 }
 
@@ -189,6 +199,9 @@ pub(super) fn draw(
             section.name().text(lang),
             Phrase::SettingsResetSectionHint,
         ),
+        Destructive::RemovePicture => {
+            (Phrase::PictureRemoveQuestion, "", Phrase::PictureRemoveHint)
+        }
         Destructive::AddGateway(_) => unreachable!("drawn by `draw_proposal`"),
         #[cfg(not(target_arch = "wasm32"))]
         Destructive::FriendInvite(_) => unreachable!("drawn by `draw_invite`"),
@@ -227,6 +240,7 @@ pub(super) fn draw(
         Destructive::ForgetGateway(_) => Phrase::SeatRemove,
         Destructive::DeleteBuildDeck(_) => Phrase::Delete,
         Destructive::SignOutGuest { to_gateways: true } => Phrase::ShellSwitchGateway,
+        Destructive::RemovePicture => Phrase::PictureRemove,
         Destructive::ResetSettingsSection(_) => Phrase::SettingsResetSectionConfirm,
         _ => Phrase::ConfirmOk,
     };

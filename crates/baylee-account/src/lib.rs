@@ -29,6 +29,8 @@ pub use account::{
     PairedSession, PairingClaim, friend_invite_info, funding_read, plausible_email,
 };
 #[cfg(feature = "client")]
+pub use account::{Own, OwnPicture, Sent, SignedIn};
+#[cfg(feature = "client")]
 pub use account::{
     RankedConsent, RankedHost, RankedHostDocument, RankedHostDocuments, RankedModelPlay,
     RankedPlay, RankedTableDecks, ranked_read,
@@ -43,7 +45,7 @@ pub use admission::{Admission, ChallengeSeat, GatewayHttp, Turned};
 pub use admission::{RankedDeck, RankedSeat};
 pub use central_api::{
     Bearer, Endpoint, Error, SignedToken, Token, advent, assistant, challenges, chat as chat_api,
-    funding, gateway, groups, owner, profile, ranked, social, terms, wire,
+    email, funding, gateway, groups, owner, picture, profile, ranked, social, terms, wire,
 };
 #[cfg(feature = "client")]
 pub use central_client as sdk;

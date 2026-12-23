@@ -78,6 +78,14 @@ pub(crate) const SETTINGS: TabOrder = TabOrder {
         "ability",
         // Account
         "copy-handle",
+        "picture",
+        "picture-zoom",
+        "picture-go",
+        "public-page",
+        "email",
+        "signed-in",
+        "export",
+        "website",
         "delete-account",
         // Network & Gateway
         "impressum",

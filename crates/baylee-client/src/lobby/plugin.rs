@@ -147,6 +147,7 @@ impl Plugin for LobbyPlugin {
         crate::flip::install(app);
         // The system's file dialog (the profile picture, a deck to import).
         crate::filepick::install(app);
+        crate::account::install(app);
         app.init_resource::<thumbnails::Cache>()
             .init_resource::<thumbnails::ArtCache>()
             .init_resource::<thumbnails::palette::Taken>()

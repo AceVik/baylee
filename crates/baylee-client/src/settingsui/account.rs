@@ -1,0 +1,160 @@
+//! The account page (`docs/client.md` §"The account page"): who the player
+//! is to others, with the picture and its cutting; then what Baylee Central
+//! keeps about the account, and the way to the website for the rest. What it
+//! stands on is `crate::account`'s.
+
+use baylee_client_core::i18n::Phrase;
+use baylee_client_core::settings_map::{self, Row};
+use bevy::prelude::*;
+
+use super::View;
+use super::rows::{Out, RowMark};
+use crate::account::{AccountPress, Site, drawn};
+use crate::lobby::{Press, SettingsPress};
+use crate::shellkit::controls::{self, Weight};
+use crate::shellkit::metrics::px_fixed;
+use crate::shellkit::{avatar, tokens};
+
+#[cfg(not(target_arch = "wasm32"))]
+mod central;
+// PLATFORM(browser): a page has no session at Central; the website does all of
+// this there.
+#[cfg(target_arch = "wasm32")]
+mod central {
+    use super::{Out, View};
+    use bevy::prelude::Entity;
+
+    pub(super) fn picture_buttons(_: &mut Out, _: &View) -> Vec<Entity> {
+        Vec::new()
+    }
+    pub(super) fn picture(_: &mut Out, _: &View) {}
+    pub(super) fn rows(_: &mut Out, _: &View) {}
+}
+
+/// The player's own disc on this page, in logical pixels.
+const DISC: f32 = 96.0;
+
+const fn act(press: AccountPress) -> Press {
+    Press::Settings(SettingsPress::Account(press))
+}
+
+/// Draws the section.
+pub(super) fn account(out: &mut Out, view: &View) {
+    let state = view.state;
+    // The account's rows answer wherever it is signed in: at the gateway or
+    // at Central.
+    out.signed_in |= state.central_ready();
+    identity(out, view);
+    if state.central_ready() {
+        central::rows(out, view);
+    }
+    if drawn(Row::OnWebsite, state) {
+        on_website(out);
+    }
+    if drawn(Row::DeleteAccount, state) {
+        let delete = out.button(
+            "delete-account",
+            Phrase::DeleteAccount.text(out.lang),
+            Weight::Danger,
+            Press::Settings(SettingsPress::AskToDeleteAccount),
+        );
+        out.row(Row::DeleteAccount, delete);
+    }
+}
+
+/// A run of nodes beside each other, or under each other where they do not
+/// fit.
+fn run(out: &mut Out, gap: f32, children: &[Entity]) -> Entity {
+    let node = out
+        .commands
+        .spawn((
+            Node {
+                width: Val::Percent(100.0),
+                flex_wrap: FlexWrap::Wrap,
+                align_items: AlignItems::Center,
+                column_gap: out.kit.m.px(gap),
+                row_gap: out.kit.m.px(gap),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    out.commands.entity(node).add_children(children);
+    node
+}
+
+/// A column that takes the room beside a disc or a square.
+fn column(out: &mut Out, least: f32, children: &[Entity]) -> Entity {
+    let node = out
+        .commands
+        .spawn((
+            Node {
+                flex_direction: FlexDirection::Column,
+                flex_grow: 1.0,
+                flex_shrink: 1.0,
+                flex_basis: out.kit.m.px(least),
+                min_width: px_fixed(0.0),
+                row_gap: out.kit.m.px(8.0),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    out.commands.entity(node).add_children(children);
+    node
+}
+
+/// The page's head: the player as others see them, and the picture's own
+/// controls.
+fn identity(out: &mut Out, view: &View) {
+    let lang = out.lang;
+    let state = view.state;
+    let handle = crate::lobby::header::own_handle(state).unwrap_or_default();
+    let disc = avatar::disc(
+        out.commands,
+        out.kit.fonts,
+        handle,
+        DISC * out.kit.m.factor.max(1.0),
+    );
+    let name = controls::label(out.commands, out.kit, handle, out.kit.m.h1, tokens::INK);
+    out.commands.entity(name).insert(RowMark(Row::Handle));
+    let help = settings_map::of(Row::Handle).help.text(lang);
+    let help = out.words(help, true);
+    let copy = out.button(
+        "copy-handle",
+        Phrase::CopyHandle.text(lang),
+        Weight::Ghost,
+        Press::Settings(SettingsPress::CopyHandle),
+    );
+    let mut buttons = central::picture_buttons(out, view);
+    buttons.push(copy);
+    let buttons = out.wrap(&buttons);
+    let words = column(out, 260.0, &[name, help, buttons]);
+    let head = run(out, 20.0, &[disc, words]);
+    out.commands.entity(head).insert(RowMark(Row::Picture));
+    out.commands
+        .entity(head)
+        .entry::<Node>()
+        .and_modify(|mut node| node.padding = UiRect::vertical(px_fixed(8.0)));
+    out.commands.entity(out.column).add_child(head);
+    central::picture(out, view);
+}
+
+/// The website's buttons, which every build and every sign-in has.
+fn on_website(out: &mut Out) {
+    let lang = out.lang;
+    // PLATFORM(browser): there it stands for the picture and the address too,
+    // which come first.
+    let site = if cfg!(target_arch = "wasm32") {
+        Site::Profile
+    } else {
+        Site::Security
+    };
+    let go = out.button(
+        "website",
+        Phrase::OpenOnWebsite.text(lang),
+        Weight::Secondary,
+        act(AccountPress::Open(site)),
+    );
+    out.row(Row::OnWebsite, go);
+}

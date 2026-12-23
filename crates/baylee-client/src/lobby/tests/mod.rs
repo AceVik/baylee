@@ -10,6 +10,9 @@
 //! parent's private items through `use super::*` and a **sibling** reaches
 //! nothing at all.
 
+// PLATFORM(browser): a page has no session at Central.
+#[cfg(not(target_arch = "wasm32"))]
+mod account;
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 mod adventure;
 mod builder;
