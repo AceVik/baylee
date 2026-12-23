@@ -642,10 +642,7 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         T::PutIntoGraveyard { .. } => &["graveyard from"],
         T::PhasesIn(_) => &["phases in", "phase in"],
         T::PhasesOut(_) | T::PhasesOutOrLeavesBattlefield(_) => &["phases out", "phase out"],
-        T::Dies(_)
-        | T::DiesNotSacrificed(_)
-        | T::DiesAfterDamageByThis(_)
-        | T::DiesAfterDamageByAttached(_) => &[
+        T::Dies(_) | T::DiesNotSacrificed(_) | T::DiesAfterDamageByThis(_) | T::DiesAfterDamageByAttached(_) => &[
             "die",
             "put into a graveyard",
             "put into your graveyard",
@@ -818,7 +815,6 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         T::CardsMilled { .. } => &["mill"],
         T::Crews { .. } => &["crews", "saddles"],
         T::CountersPut { .. } => &["put one or more counters", "puts one or more counters"],
-        T::FirstCountersPut(_) => &["one or more counters are put"],
         T::DamageAtOnce { .. } => &["deal", "damage"],
         T::AttackersNumber { .. } => &["attack"],
         T::SpellOrAbility { .. } => &["cast", "activate"],
@@ -960,7 +956,6 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::DealtCombatDamage(filter)
         | Trigger::Performs { filter, .. }
         | Trigger::CountersPut { filter, .. }
-        | Trigger::FirstCountersPut(filter)
         | Trigger::CounterPut { filter, .. }
         | Trigger::CountersRemoved { filter, .. }
         | Trigger::Crews { crew: filter, .. }

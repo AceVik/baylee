@@ -1304,7 +1304,6 @@ impl Tx<'_> {
             "FacesDilemma"
             | "Connives"
             | "CounterPlayerAddedAll"
-            | "CounterTypeAddedAll"
             | "DamageAll"
             | "SpellAbilityCast" => self.lane_triggers_event(mode, p),
             "Proliferate" | "DungeonCompleted" | "BecomeMonarch" | "LosesGame" | "Shuffled"
@@ -5664,7 +5663,6 @@ impl Tx<'_> {
             | "FacesDilemma"
             | "Connives"
             | "CounterPlayerAddedAll"
-            | "CounterTypeAddedAll"
             | "SpellAbilityCast"
             | "Proliferate"
             | "DungeonCompleted"
@@ -7408,7 +7406,6 @@ impl Tx<'_> {
                     | "FacesDilemma"
                     | "Connives"
                     | "CounterPlayerAddedAll"
-                    | "CounterTypeAddedAll"
             ) {
                 return None;
             }

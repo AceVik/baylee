@@ -155,10 +155,7 @@ impl Tx<'_> {
                 Some("&Filter::Reference")
             }
             "TriggeredObjectLKICopy" | "TriggeredObject"
-                if matches!(
-                    self.trigger_mode.as_deref(),
-                    Some("CounterPlayerAddedAll" | "CounterTypeAddedAll")
-                ) =>
+                if matches!(self.trigger_mode.as_deref(), Some("CounterPlayerAddedAll")) =>
             {
                 Some("&Filter::Reference")
             }
