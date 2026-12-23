@@ -12,6 +12,8 @@ use std::cmp::Reverse;
 use std::sync::OnceLock;
 
 const SPELLS: usize = 23;
+/// With fewer spells than this a deck takes one more colour.
+const FEWEST: usize = 21;
 /// Lands of the pool that make both colours, at most.
 const FIXERS: usize = 4;
 
@@ -272,20 +274,23 @@ pub(super) fn build(pool: &[CardIndex]) -> Vec<CardIndex> {
     let mut colors = two;
     let mut chosen = Plan::default();
     let mut main = Vec::with_capacity(MIN_MAIN);
-    let (mine, rest): (Vec<_>, Vec<_>) = spells.into_iter().partition(|s| s.castable(colors));
+    let (mine, mut rest): (Vec<_>, Vec<_>) = spells.into_iter().partition(|s| s.castable(colors));
     chosen.fill(&mut main, mine);
-    if main.len() < SPELLS {
-        // Too few in two colours, so a third one helps out.
-        let third = Color::ALL
+    // Too few in two colours, so another one helps out. In a set of gold
+    // cards even three may not be enough.
+    while main.len() < FEWEST && !rest.is_empty() {
+        let Some(wider) = Color::ALL
             .into_iter()
+            .filter(|&color| !colors.contains(color))
             .map(|color| colors.union(ColorSet::of(color)))
             .max_by_key(|&colors| strength(&rest, colors))
-            .unwrap_or(colors);
-        colors = third;
-        chosen.fill(
-            &mut main,
-            rest.into_iter().filter(|s| s.castable(third)).collect(),
-        );
+        else {
+            break;
+        };
+        colors = wider;
+        let helps;
+        (helps, rest) = rest.into_iter().partition(|s| s.castable(colors));
+        chosen.fill(&mut main, helps);
     }
     main.extend(
         pool.iter()

@@ -22,7 +22,7 @@ pub enum DraftSource {
         cards: Vec<String>,
     },
     /// The boosters a set was sold in, for a set whose every card is here.
-    /// A gateway up to 0.4.4 refuses this name; it also has no list of sets.
+    /// A gateway without the list of sets refuses this name.
     Booster {
         /// A code from [`super::DraftSets`].
         set: String,

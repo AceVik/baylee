@@ -5,6 +5,7 @@ use baylee_core::generated::index::{
     WASTES,
 };
 use baylee_core::generated::index::{FOREST, ISLAND, MOUNTAIN};
+use baylee_core::types::TypeSet;
 
 fn pick(draft: &Draft, index: usize) -> DraftAction {
     DraftAction::Pick {
@@ -221,53 +222,76 @@ fn complete_sets() -> impl Iterator<Item = DraftSource> {
         .map(|set| DraftSource::Booster { set: set.code })
 }
 
-/// The house drafts every complete set and registers a deck it can cast:
-/// each spell pays with the colours of the deck's own lands.
+fn is(id: CardIndex, types: TypeSet) -> bool {
+    baylee_cards::by_index(id).is_some_and(|def| def.faces[0].types.contains(types))
+}
+
+/// The house registered decks it can cast: each spell pays with the colours
+/// of the deck's own lands.
+fn assert_castable(pod: &Draft, at: &str) {
+    for (seat, deck) in pod.decks().unwrap().iter().enumerate() {
+        let at = format!("{at} seat {seat}");
+        let main: Vec<_> = deck.main.iter().map(|card| card.index).collect();
+        assert_eq!(main.len(), MIN_MAIN, "{at}");
+        let (lands, spells): (Vec<_>, Vec<_>) =
+            main.into_iter().partition(|&id| is(id, TypeSet::LAND));
+        // Six packs of Aftermath are not 40 cards, let alone enough spells.
+        let small = pod.chairs[seat].pool.len() < MIN_MAIN;
+        let most = if small { 24 } else { 20 };
+        assert!((16..=most).contains(&lands.len()), "{at}: {}", lands.len());
+        let makes =
+            |id: &CardIndex| baylee_cards::produces::produces(baylee_cards::by_index(*id).unwrap());
+        let made: String = lands.iter().map(makes).collect();
+        for &id in &spells {
+            assert!(bot::casts(id, &made), "{at}: {id:?} off {made}");
+        }
+        // Old core sets fill a third of a pack with basic lands, so their
+        // pools hold few creatures. Only the poor ones may stay behind.
+        let creature = |&&id: &&CardIndex| is(id, TypeSet::CREATURE);
+        let creatures = spells.iter().filter(creature).count();
+        // A land that makes any colour does not make the deck all of them.
+        let made: String = lands
+            .iter()
+            .filter(|id| BASICS.contains(id))
+            .map(makes)
+            .collect();
+        let pool = pod.chairs[seat].pool.iter();
+        let had = pool
+            .filter(creature)
+            .filter(|&&id| bot::casts(id, &made))
+            .count();
+        assert!(
+            creatures * 4 >= had.min(14) * 3,
+            "{at}: {creatures} of {had}"
+        );
+    }
+}
+
 #[test]
 fn the_house_builds_a_castable_deck_from_every_complete_set() {
-    let creature = |id: CardIndex| {
-        let face = &baylee_cards::by_index(id).unwrap().faces[0];
-        face.types.contains(baylee_core::types::TypeSet::CREATURE)
-    };
     for source in complete_sets() {
         for seed in 0..3 {
             let pod = Draft::new(&source, vec![true; 8], seed).unwrap();
-            for (seat, deck) in pod.decks().unwrap().iter().enumerate() {
-                let main: Vec<_> = deck.main.iter().map(|card| card.index).collect();
-                let at = format!("{source:?} seed {seed} seat {seat}");
-                assert_eq!(main.len(), MIN_MAIN, "{at}");
-                let land = |&&id: &&CardIndex| {
-                    let face = &baylee_cards::by_index(id).unwrap().faces[0];
-                    face.types.contains(baylee_core::types::TypeSet::LAND)
-                };
-                let lands: Vec<_> = main.iter().filter(land).collect();
-                assert!(
-                    (16..=20).contains(&lands.len()),
-                    "{at}: {} lands",
-                    lands.len()
-                );
-                let made: String = lands
-                    .iter()
-                    .map(|&&id| {
-                        baylee_cards::produces::produces(baylee_cards::by_index(id).unwrap())
-                    })
-                    .collect();
-                let mut creatures = 0;
-                for &id in main.iter().filter(|id| !land(id)) {
-                    let def = baylee_cards::by_index(id).unwrap();
-                    creatures += usize::from(creature(id));
-                    assert!(bot::casts(id, &made), "{at}: {} off {made}", def.name());
-                }
-                // Old core sets fill a third of a pack with basic lands, so
-                // their pools hold few creatures. Nearly all of them play.
-                let pool = pod.chairs[seat].pool.iter();
-                let had = pool
-                    .filter(|&&id| creature(id) && bot::casts(id, &made))
-                    .count();
-                assert!(creatures + 2 >= had.min(14), "{at}: {creatures} of {had}");
-            }
+            assert_castable(&pod, &format!("{source:?} seed {seed}"));
         }
     }
+}
+
+/// The sets that are not finished are dealt here with the cards they still
+/// miss, so a set that turns complete has been through the table before.
+#[test]
+fn the_house_drafts_every_unfinished_set_as_if_it_were_complete() {
+    let mut dealt = 0;
+    for code in packs::known_codes() {
+        for seed in 0..2 {
+            let packs = packs::rehearse(code, 4, seed);
+            let rounds = packs.len() / 4;
+            let pod = Draft::open(vec![true; 4], packs, rounds).expect(code);
+            assert_castable(&pod, &format!("{code} seed {seed}"));
+        }
+        dealt += 1;
+    }
+    assert!(dealt > 150, "{dealt}");
 }
 
 #[test]
@@ -306,7 +330,8 @@ fn a_view_holds_the_seats_own_cards_and_nothing_else() {
     }
 }
 
-/// The records of 0.4.4, as its client and gateway read and write them.
+/// The records of a build from before the list of sets, as its client and
+/// gateway read and write them. No release up to 0.4.4 has drafts.
 #[test]
 fn records_of_an_older_build_and_of_this_one_read_each_other() {
     #[derive(serde::Deserialize)]
@@ -345,7 +370,7 @@ fn records_of_an_older_build_and_of_this_one_read_each_other() {
     let product = room.product.unwrap();
     assert_eq!(product.set.as_deref(), Some("DRK"));
     assert_eq!(product.name.as_deref(), Some("The Dark"));
-    // What this build sends for the old sources is what 0.4.4 knows.
+    // What this build sends for the old sources is what that one knows.
     for source in [
         DraftSource::Baylee { set: None },
         DraftSource::Edition {

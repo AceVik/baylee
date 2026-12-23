@@ -24,7 +24,8 @@ pub struct DraftRoom {
     pub seats: usize,
     /// Display names in seating order.
     pub players: Vec<String>,
-    /// What the table opens. Absent from a gateway up to 0.4.4.
+    /// What the table opens. Absent from a gateway without the list of
+    /// sets.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub product: Option<DraftProduct>,
 }
@@ -59,11 +60,11 @@ pub enum ProductKind {
 }
 
 /// The round robin so far. Answered by `GET /lobby/draft/{id}/standings` to
-/// the players of that draft; a gateway up to 0.4.4 has no such route.
+/// the players of that draft; an older gateway has no such route.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DraftStandings {
-    /// Every chair, best first: matches won, then the share of played
-    /// matches won, then the chair. Empty until all decks are registered.
+    /// Every chair, best first: matches won, then fewer lost, then drawn,
+    /// then the chair's number.
     pub rows: Vec<DraftStanding>,
 }
 

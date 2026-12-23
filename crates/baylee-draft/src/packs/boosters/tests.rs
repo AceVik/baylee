@@ -80,31 +80,44 @@ fn chaos_deals_three_six_plus_two_packs_of_each_edition_to_each_seat() {
 /// Every pack comes apart into the slots of one of its set's layouts, so its
 /// rarities hold, no card is a stranger and none stands there twice where one
 /// sheet gave both.
+fn assert_real(code: &str, packs: &[Pack]) {
+    let product = sheets::product(code).unwrap();
+    let holds = product.cards();
+    for pack in packs {
+        let names = || pack.iter().map(|&id| sheets::name(id)).collect::<Vec<_>>();
+        assert_eq!(pack.len(), product.size(), "{code}: {:?}", names());
+        assert!(pack.iter().all(|id| holds.contains(id)), "{code}");
+        let fits = |layout| fits(product, layout, pack);
+        assert!(product.layouts.iter().any(fits), "{code}: {:?}", names());
+    }
+}
+
 #[test]
 fn a_complete_set_deals_its_own_layouts_from_its_own_sheets() {
     for code in complete_codes() {
-        let product = sheets::product(&code).unwrap();
-        let holds = product.cards();
         let source = DraftSource::Booster { set: code.clone() };
         for seed in 0..20 {
             let seats = [2, 4, 6, 8][seed as usize % 4];
             let packs = boosters(&code, seats, &playable, &mut Rng::new(seed)).unwrap();
             assert_eq!(packs.len(), rounds(&source) * seats, "{code}");
-            for pack in packs {
-                assert_eq!(pack.len(), product.size(), "{code}");
-                for &id in &pack {
-                    assert!(playable(id), "{code} {}", sheets::name(id));
-                    assert!(holds.contains(&id), "{code} {}", sheets::name(id));
-                }
-                assert!(
-                    product
-                        .layouts
-                        .iter()
-                        .any(|layout| fits(product, layout, &pack)),
-                    "{code}: {:?}",
-                    pack.iter().map(|&id| sheets::name(id)).collect::<Vec<_>>(),
-                );
-            }
+            assert!(packs.iter().flatten().all(|&id| playable(id)), "{code}");
+            assert_real(&code, &packs);
+        }
+    }
+}
+
+/// So the play boosters, wildcards, foils and double-faced sheets are proven
+/// before the first set that has them is complete.
+#[test]
+fn an_unfinished_set_would_deal_its_own_layouts_too() {
+    for code in crate::packs::known_codes() {
+        let product = sheets::product(code).unwrap();
+        for layout in &product.layouts {
+            let cards: usize = layout.slots.iter().map(|&(_, cards)| cards).sum();
+            assert_eq!(cards, product.size(), "{code}: every pack is one size");
+        }
+        for seed in 0..5 {
+            assert_real(code, &crate::packs::rehearse(code, 4, seed));
         }
     }
 }
@@ -146,8 +159,13 @@ fn fits(product: &Product, layout: &sheets::Layout, pack: &[CardIndex]) -> bool 
         let copies = sheet
             .groups
             .iter()
-            .flat_map(|group| group.cards.iter().filter(|&&id| id == pack[card]))
-            .count();
+            .map(|group| {
+                let places = group.cards.iter().filter(|&&id| id == pack[card]);
+                // A fixed sheet is dealt whole, its weights being its copies.
+                let each = if sheet.fixed { group.weight } else { 1 };
+                places.count() * each as usize
+            })
+            .sum::<usize>();
         let twins = taken
             .iter()
             .enumerate()

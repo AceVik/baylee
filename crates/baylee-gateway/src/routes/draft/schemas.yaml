@@ -66,7 +66,7 @@ components:
           properties:
             set: { type: string, description: DRK or FEM or a CHAOS mix of three boosters each. }
         Booster:
-          description: The boosters a complete set was sold in. DraftSets says how many each chair opens. Unknown to gateways up to 0.4.4.
+          description: The boosters a complete set was sold in. DraftSets says how many each chair opens. Unknown to a gateway without /lobby/draft/sets.
           type: object
           additionalProperties: false
           required: [set]
@@ -148,7 +148,7 @@ components:
           items: { type: string }
         product: { $ref: '#/components/schemas/DraftProduct' }
     DraftProduct:
-      description: What the table opens. A cube names no card. Absent from gateways up to 0.4.4.
+      description: What the table opens. A cube names no card. Absent from a gateway without /lobby/draft/sets.
       type: object
       required: [kind, set, name]
       properties:

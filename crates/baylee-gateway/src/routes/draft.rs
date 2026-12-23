@@ -123,8 +123,8 @@ pub(crate) async fn list_drafts(
 /// @summary List every set a draft can open and what its packs hold
 /// @description Returns `DraftSets`, newest set first. A set without missing
 /// cards is opened with its real boosters, the others as Baylee packs. A card
-/// blocked on this gateway counts as missing. Gateways up to 0.4.4 have no
-/// such route and answer 404.
+/// blocked on this gateway counts as missing. Older gateways have no such
+/// route and answer 404.
 /// @tag Lobby
 /// @security bearer
 /// @insert `SessionRefusals`
@@ -160,7 +160,7 @@ pub(crate) async fn list_sets(
 /// @scope public
 /// @summary Read the round robin of the caller's own draft
 /// @description Returns `DraftStandings` with every chair's match in every
-/// round, best chair first. Gateways up to 0.4.4 have no such route.
+/// round, best chair first. Older gateways have no such route.
 /// @tag Lobby
 /// @security bearer
 /// @insert `SessionRefusals`

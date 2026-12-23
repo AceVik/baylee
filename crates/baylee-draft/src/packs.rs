@@ -46,6 +46,20 @@ pub(super) fn deal(
     }
 }
 
+/// Sets whose every card the ledger knows, playable or not.
+#[cfg(test)]
+pub(super) fn known_codes() -> impl Iterator<Item = &'static str> {
+    let sets = sheets::catalog().sets.iter();
+    sets.filter(|(_, product)| product.unknown.is_empty())
+        .map(|(&code, _)| code)
+}
+
+/// A set's real boosters, with the cards this build cannot play yet.
+#[cfg(test)]
+pub(super) fn rehearse(set: &str, seats: usize, seed: u64) -> Vec<Pack> {
+    boosters::boosters(set, seats, &|_| true, &mut Rng::new(seed)).expect(set)
+}
+
 pub(super) fn playable(id: CardIndex) -> bool {
     baylee_cards::by_index(id).is_some_and(|def| {
         let types = def.faces[0].types;

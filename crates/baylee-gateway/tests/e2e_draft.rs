@@ -255,17 +255,22 @@ async fn a_hostile_or_impossible_source_is_refused_and_leaves_no_table() {
         json!({"Booster":{"set":"DRK","seed":7}}),
         json!({"Booster":{}}),
         json!({"Unheard":{"set":"DRK"}}),
+        // The room names its set to everybody, so no text gets that far.
+        json!({"Baylee":{"set":"<b>x</b>"}}),
+        json!({"Baylee":{"set":"A".repeat(5_000)}}),
     ] {
         let (status, body) = http(port, "POST", PATH, Some(&eve), &create(source.clone()));
         assert_eq!(status, 400, "{source}: {body}");
         assert!(body.len() < 400, "{body}");
+        let lobby = request(port, &eve, &Value::Null);
+        assert_eq!(lobby, DraftLobby::default(), "{source}");
     }
     let long = create(json!({"Booster":{"set":"D".repeat(70_000)}}));
     assert_eq!(http(port, "POST", PATH, Some(&eve), &long).0, 413);
     let sets = format!("{PATH}/none/standings");
     assert_eq!(http(port, "GET", &sets, Some(&eve), "").0, 404);
     assert_eq!(request(port, &eve, &Value::Null), DraftLobby::default());
-    // What a client of 0.4.4 sends still opens a table.
+    // What a client from before the list of sets sends still opens a table.
     for source in [
         json!({"Edition":{"set":"FEM"}}),
         json!({"Baylee":{"set":null}}),
