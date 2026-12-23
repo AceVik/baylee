@@ -235,12 +235,22 @@ fn the_alternative_cost_a_card_was_cast_for() {
         "sneaked",
         "When Ledger Keeper enters, you gain 5 life.",
     ));
-    // Another alternative cost would answer for this one.
-    refused(&enters(
-        "Prowl",
-        "prowled",
-        "When Ledger Keeper enters, if its prowl cost was paid, you gain 5 life.",
-    ));
+    says(
+        &enters(
+            "Prowl",
+            "prowled",
+            "When Ledger Keeper enters, if its prowl cost was paid, you gain 5 life.",
+        ),
+        &["Trigger::ETB, &[Effect::gain_life(5)], condition = Some(Condition::AltCostPaid)"],
+    );
+    says(
+        &sorcery(
+            "K:Prowl:1 G\n\
+             A:SP$ GainLife | Defined$ You | LifeAmount$ 5 | ConditionPresent$ Card.prowled\n\
+             Oracle:If this spell's prowl cost was paid, you gain 5 life.",
+        ),
+        &["Condition::AltCostPaid"],
+    );
 
     let step = |present: &str| {
         creature(&format!(
