@@ -204,7 +204,7 @@ pub fn keyboard(
         pick_choice(&mut duel, baylee_client_core::interaction::UNDO);
         return;
     }
-    if move_the_cursor(fired, &mut duel) || aim_and_declare(fired, &mut duel) {
+    if too_soon_or_steering(fired, &mut duel) {
         return;
     }
     // Ahead of the primary key and of the straight answers, which is the
@@ -300,6 +300,28 @@ fn tower_keys(
     }
     typed.clear();
     true
+}
+
+/// A press that came too soon to be an answer, and then the keys that move
+/// the cursor or aim: all of them are read before a key answers.
+fn too_soon_or_steering(fired: Fired, duel: &mut Duel) -> bool {
+    meant_for_the_last_question(fired, duel)
+        || move_the_cursor(fired, duel)
+        || aim_and_declare(fired, duel)
+}
+
+/// Whether a key that can answer was pressed on a question that has only just
+/// come ([`Duel::own_press`]). Asked before anything reads one of those keys:
+/// `Enter`, `Space`, `Y` and `N` each have a reader of their own.
+fn meant_for_the_last_question(fired: Fired, duel: &mut Duel) -> bool {
+    let answers = [
+        Action::Primary,
+        Action::Confirm,
+        Action::ConfirmTargetBatch,
+        Action::AnswerYes,
+        Action::AnswerNo,
+    ];
+    answers.iter().any(|answer| fired.has(*answer)) && !duel.own_press()
 }
 
 /// Camera, phase rail, fast-forward and display toggles — everything that

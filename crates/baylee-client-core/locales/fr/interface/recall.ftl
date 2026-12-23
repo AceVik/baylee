@@ -12,7 +12,11 @@ RunCounter = { $chosen } sur { $count } choisies
 RunHint = { $count } capacités identiques attendent. Choisissez une cible pour chacune ou une pour toutes.
 RunClickSends = La cible choisie est envoyée aussitôt.
 RunOwnSide = C'est votre propre camp. Confirmez si c'est voulu.
-RunLoses = Perd { $amount } points de vie
+RunLoses =
+    { $amount ->
+        [one] Perd { $amount } point de vie
+       *[other] Perd { $amount } points de vie
+    }
 RunNoAll = Non aux { $count }
 RecallChip = Retenir
 RecallChipHint = Le client donnera désormais cette réponse pour vous. Appuyez encore pour plus longtemps. Il demande dès que quelque chose a changé.
@@ -43,11 +47,13 @@ RecallGone = La cible retenue n'est pas là.
 RecallSeveral = Plusieurs cibles correspondent à ce qui est retenu.
 RecallSpent = Une capacité précédente le détruit déjà.
 RecallOwnSide = Cette fois, la cible est dans votre camp.
+RecallOtherController = Quelqu'un d'autre contrôle la cible maintenant.
 RecallKills = Cette fois, c'est mortel.
 RecallKillsNoMore = Cette fois, ce n'est pas mortel.
 RecallCostsYou = Cela vous coûterait la partie.
-RecallUncounted = Impossible de compter maintenant combien de points de vie cela retire.
+RecallUncounted = Le client ne peut pas calculer maintenant ce que cela ferait.
 RecallResponse = Un adversaire a quelque chose sur la pile.
+RecallResponded = Un adversaire a répondu.
 RecallOtherChooser = Vous décidez pour quelqu'un d'autre.
 RecallTitle = Réponses retenues
 RecallEmpty = Rien encore. Appuyez sur « Retenir » à côté d'une réponse et elle apparaîtra ici.

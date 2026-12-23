@@ -151,19 +151,8 @@ fn answer_the_run(fired: Fired, duel: &mut Duel, prefs: &crate::prefs::Prefs) ->
     if fired.has(Action::AnswerNo) && duel.decline_target() {
         return true;
     }
-    if fired.has(Action::ConfirmTargetBatch)
-        && (duel.send_all_at_one() || duel.answer_all_mays(true))
+    if fired.has(Action::ConfirmTargetBatch) && (duel.answer_all_mays(true) || duel.send_the_run())
     {
-        return true;
-    }
-    if fired.has(Action::ConfirmTargetBatch)
-        && let Some(answer) = duel
-            .interaction
-            .as_ref()
-            .zip(duel.view.as_ref())
-            .and_then(|(i, v)| baylee_client_core::targeting::batch_answer(i, v))
-    {
-        duel.submit(answer);
         return true;
     }
     false

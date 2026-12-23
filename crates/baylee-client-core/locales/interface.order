@@ -5199,11 +5199,13 @@ RecallGone
 RecallSeveral
 RecallSpent
 RecallOwnSide
+RecallOtherController
 RecallKills
 RecallKillsNoMore
 RecallCostsYou
 RecallUncounted
 RecallResponse
+RecallResponded
 RecallOtherChooser
 RecallTitle
 RecallEmpty
