@@ -527,13 +527,21 @@ pub(super) fn create_modified_token_copies_for(
         apply_copy_mod_with_names(&mut modified, modifier, res.text, Some(&mut state.names));
     }
     let types = modified.types;
-    let made = create_token_copies_from(
-        state,
-        controller,
-        reference,
-        &std::sync::Arc::new(modified),
-        count,
-    );
+    let modified = std::sync::Arc::new(modified);
+    let made = create_token_copies_from(state, controller, reference, &modified, count);
+    // What a replacement created beside the copies or instead of them is no
+    // copy and has none of the exceptions' abilities (CR 614.1a, 707.9a).
+    // COMPAT(rules_revision 6): below it every token made here took them.
+    let copies: Vec<ObjectId> = made
+        .iter()
+        .copied()
+        .filter(|id| {
+            state.rules_revision < 6
+                || state
+                    .object(*id)
+                    .is_some_and(|object| std::sync::Arc::ptr_eq(&object.base, &modified))
+        })
+        .collect();
     // Copy exceptions also suppress the abilities defining the replaced values
     // (CR 707.9d), before the next projection or entry trigger scan.
     let own = state
@@ -544,7 +552,7 @@ pub(super) fn create_modified_token_copies_for(
         .and_then(|o| o.ability)
         .map_or(0, |a| a.index);
     let abilities = crate::copiable_abilities::compose(copied, &own, index, mods, None);
-    for id in &made {
+    for id in &copies {
         if let Some(object) = state.object_mut(*id) {
             object.take_abilities(abilities.clone());
         }
@@ -880,20 +888,7 @@ fn create_token_copies_from(
     let Some(object) = state.source_object(reference) else {
         return Vec::new();
     };
-    let token = object.token;
-    let dfc_token = object.card.is_none() && token.is_some_and(|t| t.back_face.is_some());
-    let token_face = if dfc_token { object.face_index } else { 0 };
-    let own = (!dfc_token || object.own_abilities.is_some())
-        .then(|| object.printed_ability_list(state.bases.as_ref()));
-    let face = object.card.map(|card| (card.index, object.face_index));
-    let batch = vec![ProspectiveToken::Copy {
-        base: base.clone(),
-        own,
-        token,
-        token_face,
-        face,
-        count,
-    }];
+    let batch = vec![ProspectiveToken::copy_of(state, object, base, count)];
     let Some((controller, batch)) = apply_token_replacements(state, controller, batch) else {
         state.numeric_failure = Some("token creation exceeds u32 objects");
         return Vec::new();
@@ -1081,6 +1076,26 @@ enum ProspectiveToken {
 }
 
 impl ProspectiveToken {
+    /// `count` tokens that are copies of `object`, with these copiable values.
+    fn copy_of(
+        state: &GameState,
+        object: &GameObject,
+        base: &std::sync::Arc<Characteristics>,
+        count: u32,
+    ) -> Self {
+        let token = object.token;
+        let dfc_token = object.card.is_none() && token.is_some_and(|t| t.back_face.is_some());
+        Self::Copy {
+            base: base.clone(),
+            own: (!dfc_token || object.own_abilities.is_some())
+                .then(|| object.printed_ability_list(state.bases.as_ref())),
+            token,
+            token_face: if dfc_token { object.face_index } else { 0 },
+            face: object.card.map(|card| (card.index, object.face_index)),
+            count,
+        }
+    }
+
     fn count(&self) -> u32 {
         match self {
             Self::Def { count, .. } | Self::Copy { count, .. } => *count,
@@ -1402,8 +1417,69 @@ fn apply_extended_token_rule(
             }
             Some(expand_manufactor_tokens(state, batch, clue, food, treasure))
         }
+        ReplacementRule::MayCreateTokensInstead {
+            controller_filter,
+            instead,
+            condition,
+        } => Some(
+            batch.iter().any(|item| item.count() > 0)
+                && token_rule_controller_matches(
+                    state,
+                    controller,
+                    entry.source,
+                    entry.controller,
+                    controller_filter,
+                    condition,
+                )
+                && create_instead_if_wanted(state, controller, entry.source, instead, batch),
+        ),
         _ => Some(false),
     }
+}
+
+/// Offers `player` the tokens of `instead`, one for each of `batch`. Whether
+/// the rule has had its one opportunity (CR 614.5), taken or not.
+fn create_instead_if_wanted(
+    state: &mut GameState,
+    player: PlayerId,
+    source: ObjectId,
+    instead: baylee_cards_dsl::TokensInstead,
+    batch: &mut [ProspectiveToken],
+) -> bool {
+    use super::token_offer::Answer;
+    use baylee_cards_dsl::TokensInstead;
+    let attached = state.object(source).and_then(|object| object.attached_to);
+    if instead == TokensInstead::CopiesOfAttached && attached.is_none() {
+        return false;
+    }
+    let original = match super::token_offer::answer(state, player, source, instead) {
+        Answer::No => return true,
+        Answer::CopyOf(original) => Some(original),
+        Answer::Yes => attached,
+    };
+    let copied = original
+        .and_then(|original| state.source_identity(original))
+        .and_then(|reference| crate::copiable_abilities::copy_snapshot(state, reference));
+    for item in batch {
+        let count = item.count();
+        *item = match (instead, original, &copied) {
+            (TokensInstead::Token(token), ..) => ProspectiveToken::Def {
+                token,
+                size: None,
+                text: TextChangeMap::IDENTITY,
+                entry: item.entry_state(),
+                count,
+            },
+            (_, Some(original), Some((base, _))) => {
+                let Some(object) = state.object(original) else {
+                    continue;
+                };
+                ProspectiveToken::copy_of(state, object, base, count)
+            }
+            _ => continue,
+        };
+    }
+    true
 }
 
 fn substitute_matching_tokens(

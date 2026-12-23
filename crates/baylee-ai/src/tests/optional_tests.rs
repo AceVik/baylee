@@ -2,7 +2,7 @@
 //! cast, False Orders' re-block taken, and the piles split by strength.
 
 use super::*;
-use baylee_cards_dsl::{Amount, Effect, PlayerRel};
+use baylee_cards_dsl::{Amount, Effect, PlayerRel, ReplacementRule};
 use baylee_core::ids::AbilityRef;
 use baylee_engine::engine::DecisionContext;
 use baylee_view::AttackerView;
@@ -598,4 +598,139 @@ fn graft_never_buffs_opponent_and_endure_favors_evasive_attackers_over_vanilla()
         ),
         PlayerAction::YesNo(false)
     );
+}
+
+/// The ability of `name` that offers other tokens.
+fn tokens_instead(name: &str) -> AbilityRef {
+    let card = baylee_cards::decks::by_name(name).expect("a card of that name in the pool");
+    let index = baylee_cards::by_index(card)
+        .expect("in the registry")
+        .abilities
+        .iter()
+        .position(|ability| {
+            matches!(
+                ability,
+                AbilityDef::Replacement(ReplacementRule::MayCreateTokensInstead { .. })
+            )
+        })
+        .expect("the offer");
+    AbilityRef::new(card, u32::try_from(index).expect("a short list"))
+}
+
+/// Tokens offered instead of others are taken when they are worth more: a
+/// Clue rather than a 0/1, not rather than an Angel, and copies of a creature
+/// that is worth more than either.
+#[test]
+fn tokens_instead_of_others_are_taken_when_they_are_worth_more() {
+    static PLANT: baylee_cards_dsl::TokenDef = baylee_cards_dsl::TokenDef {
+        power: Some(0),
+        toughness: Some(1),
+        ..baylee_cards::tokens::SOLDIER_1_1_WHITE
+    };
+    const GIANTS: [Effect; 1] = [Effect::CreateTokenN {
+        token: &baylee_cards::tokens::ANGEL_4_4_WHITE_FLYING,
+        amount: Amount::Fixed(2),
+    }];
+    const PLANTS: [Effect; 1] = [Effect::CreateTokenN {
+        token: &PLANT,
+        amount: Amount::Fixed(3),
+    }];
+    let mut crown = carded(
+        permanent(obj(8), ME, 0),
+        "Mirrormind Crown",
+        TypeSet::ARTIFACT,
+    );
+    crown.attached_to = Some(obj(9));
+    let host = |power| PublicObject {
+        mana_value: 5,
+        base_power: Some(power),
+        base_toughness: Some(power),
+        ..creature(9, ME, power, power)
+    };
+    let ask = |name, power, effects| {
+        let board = vec![crown.clone(), host(power), creature(7, ME, 1, 1)];
+        agent().act_with_context(
+            &view(0, &[20, 20], board),
+            &may(Some(tokens_instead(name))),
+            &DecisionContext {
+                source: Some(obj(7)),
+                effects,
+                ..Default::default()
+            },
+        )
+    };
+    let (yes, no) = (PlayerAction::YesNo(true), PlayerAction::YesNo(false));
+    assert_eq!(ask("Flitwing, Lyev Detective", 1, &GIANTS), no);
+    assert_eq!(ask("Flitwing, Lyev Detective", 1, &PLANTS), yes);
+    assert_eq!(ask("Mirrormind Crown", 6, &GIANTS), yes);
+    assert_eq!(ask("Mirrormind Crown", 1, &PLANTS), yes);
+}
+
+/// Copies of the best creature, and of nothing where every copy would go to
+/// the legend rule.
+#[test]
+fn tokens_that_may_be_copies_are_copies_of_the_best_creature() {
+    let legend = PublicObject {
+        supertypes: baylee_core::types::SupertypeSet::LEGENDARY,
+        ..creature(5, ME, 7, 7)
+    };
+    let mut small = creature(6, THEM, 2, 2);
+    small.name = "Small".into();
+    let ask = |board: Vec<PublicObject>| {
+        let options = board.iter().map(|o| o.id).collect();
+        agent().act_with_context(
+            &view(0, &[20, 20], board),
+            &Pending::ChooseTargets {
+                player: ME,
+                options,
+                player_options: vec![],
+                min: 0,
+                max: 1,
+                reason: baylee_engine::choice::TargetPrompt::CopyOf,
+            },
+            &DecisionContext {
+                source: Some(obj(7)),
+                ability_index: Some(0),
+                copying: Some(&[]),
+                ..Default::default()
+            },
+        )
+    };
+    let copies = |objects| PlayerAction::ChooseTargets {
+        objects,
+        players: vec![],
+    };
+    assert_eq!(ask(vec![legend.clone(), small]), copies(vec![obj(6)]));
+    assert_eq!(ask(vec![legend]), copies(vec![]));
+}
+
+/// Its own spell, whose X it announced: five is worth taking when it paid for
+/// less and not when it paid for more.
+#[test]
+fn a_new_value_of_x_is_taken_only_when_it_is_higher() {
+    static BECOMES_FIVE: [Effect; 1] = [Effect::MayDoOnceEachTurn {
+        effects: &[Effect::EventXBecomes {
+            value: Amount::Fixed(5),
+        }],
+    }];
+    for (announced, takes) in [(0, true), (4, true), (5, false), (9, false)] {
+        let mut spell = creature(2, ME, 0, 0);
+        spell.chosen_x = Some(announced);
+        let v = view(0, &[20, 20], vec![creature(1, ME, 5, 5), spell]);
+        let answer = agent().act_with_context(
+            &v,
+            &Pending::YesNo {
+                player: ME,
+                prompt: YesNoPrompt::MayDo,
+                source: None,
+            },
+            &DecisionContext {
+                source: Some(obj(1)),
+                effects: &BECOMES_FIVE,
+                event_object: Some(obj(2)),
+                ..Default::default()
+            },
+        );
+        assert_eq!(answer, PlayerAction::YesNo(takes), "X = {announced}");
+    }
 }

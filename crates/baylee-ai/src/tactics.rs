@@ -434,6 +434,7 @@ pub(crate) fn meaning(effects: &[Effect], x: u32) -> Meaning {
             }
             Effect::TakeExtraTurn
             | Effect::ExtraTurnWithEndStep { .. }
+            | Effect::ExtraTurnWith { .. }
             | Effect::ExileLibraryAndShuffleHand { .. } => m.value = 10_000,
             Effect::SearchLibrary { .. }
             | Effect::SearchLibraryUpTo { .. }

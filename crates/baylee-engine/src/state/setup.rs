@@ -167,6 +167,7 @@ impl GameState {
             temporary_copy_origins: Vec::new(),
             face_down_copied_bases: Vec::new(),
             numeric_failure: None,
+            token_offer: None,
             constrained_payments: Vec::new(),
             replacement_rules: Vec::new(),
             shields: crate::prevention::ShieldStore::default(),

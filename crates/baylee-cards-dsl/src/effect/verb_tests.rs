@@ -1117,15 +1117,19 @@ fn turn_bound_and_conditional_end_step_bodies_are_visited() {
         Effect::AtNextEndStepIfStillExiled {
             effects: &[Effect::ReturnDelayedExileToGraveyard],
         },
+        Effect::ExtraTurnWith {
+            during: &[Effect::draw(1)],
+        },
     ];
     let mut seen = 0;
-    let (mut loss, mut returned) = (false, false);
+    let (mut loss, mut returned, mut drew) = (false, false, false);
     Effect::walk(EFFECTS, &mut seen, &mut |effect| {
         loss |= matches!(effect, Effect::LoseGame);
         returned |= matches!(effect, Effect::ReturnDelayedExileToGraveyard);
+        drew |= matches!(effect, Effect::DrawCards { .. });
     });
-    assert_eq!(seen, 4);
-    assert!(loss && returned);
+    assert_eq!(seen, 6);
+    assert!(loss && returned && drew);
 }
 
 #[test]

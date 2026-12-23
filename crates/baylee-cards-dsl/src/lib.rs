@@ -171,7 +171,7 @@ pub use static_ability::{
     Duration, EntryInsteadZone, EntryPredicate, EquipTargetMetric, GraveyardAltKind,
     GraveyardExileRider, GraveyardRedirectDest, LAYERS, Layer, LifeGainOp, MiracleGrant, Modifier,
     MultiDrawReplacementKind, NextDrawReplacement, PtCount, ReplacementRule, SpellCastMetric,
-    StaticAbility, TargetCostCheck, TriggerCause, ZonePlayCastRider, ZonePlayGrant,
+    StaticAbility, TargetCostCheck, TokensInstead, TriggerCause, ZonePlayCastRider, ZonePlayGrant,
     ZonePlayManaSpending,
 };
 pub use static_rule::StaticRule;

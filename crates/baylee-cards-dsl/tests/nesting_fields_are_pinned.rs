@@ -124,7 +124,7 @@
 // SetState (`if_cant`) adds one walker-tested body.
 // AttachChosenThen (`then_if_attached`) and RelocateAttachment (`then_if_moved`) add 2 bodies.
 // Each conditional or turn-bound end step adds one effects slice.
-const NESTING_FIELDS: usize = 149;
+const NESTING_FIELDS: usize = 150;
 
 /// How many variants contain those fields.
 ///
@@ -226,8 +226,9 @@ const NESTING_FIELDS: usize = 149;
 /// `ExtraTurnWithEndStep` and `AtNextEndStepIfStillExiled` bring it to 129
 /// (`turn_bound_and_conditional_end_step_bodies_are_visited`).
 /// `SeparateFaceDownAndFaceUp` brings it to 130 with two branches
-/// (`face_down_and_face_up_pile_branches_are_visited`).
-const CARRYING_VARIANTS: usize = 130;
+/// (`face_down_and_face_up_pile_branches_are_visited`), `ExtraTurnWith` to
+/// 131 (`turn_bound_and_conditional_end_step_bodies_are_visited`).
+const CARRYING_VARIANTS: usize = 131;
 
 /// The floor under the reader itself.
 ///

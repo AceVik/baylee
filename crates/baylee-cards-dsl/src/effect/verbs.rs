@@ -735,6 +735,7 @@ impl Effect {
             | Effect::AtNextTurnsUpkeep { effects }
             | Effect::CreateDelayedObserver { effects, .. }
             | Effect::ExtraTurnWithEndStep { effects }
+            | Effect::ExtraTurnWith { during: effects }
             | Effect::AtNextEndStepIfStillExiled { effects }
             | Effect::AtNextEndStep { effects }
             | Effect::AtNextEndStepAboutSubject { effects }
@@ -1376,6 +1377,7 @@ impl Effect {
             | Effect::Surveil { .. }
             | Effect::Explore { .. }
             | Effect::EventSpellEntersWithP1P1 { .. }
+            | Effect::EventXBecomes { .. }
             | Effect::AddCombatMana { .. }
             | Effect::ScryFor { .. }
             | Effect::ExileLibraryAndShuffleHand { .. }

@@ -167,6 +167,7 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::EventObjectDealsDamageEach { .. }
         | Effect::SacrificeEventDealDamageToEachBlocker { .. }
         | Effect::CopyEventSpellOrAbility
+        | Effect::EventXBecomes { .. }
         | Effect::TargetsCopyEventSpellUntilEndOfTurn
         | Effect::IfEventObjectMatches { .. }
         | Effect::IfEventPowerAtLeast { .. }

@@ -316,6 +316,9 @@ impl HeuristicAgent {
         if is_draw_skip(source) {
             return skips_draw(view, hostile);
         }
+        if let Some(takes) = self.takes_tokens_instead(view, source, context) {
+            return takes;
+        }
         let then = match may_branch(context.effects) {
             Some(Ok(then)) => then,
             // A legal decline is safer than valuing another controller's
@@ -352,6 +355,17 @@ impl HeuristicAgent {
             _ => None,
         }) {
             return self.moves_counter_to_event(view, id, context.event_object, kind);
+        }
+        if let [Effect::EventXBecomes { value }] = then {
+            // The AI's own spell or ability: more is what it paid for.
+            let now = context
+                .event_object
+                .and_then(|id| view.object(id))
+                .and_then(|spell| spell.chosen_x)
+                .unwrap_or(0);
+            return self
+                .count(view, Origin::of(view, id), *value, Aim::Source, context.x)
+                .is_some_and(|value| value > i64::from(now));
         }
         // The resolving object's own target, when it has one: what "it" is
         // in the yes. For a triggered or activated ability on the stack,

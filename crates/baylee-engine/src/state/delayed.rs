@@ -273,6 +273,9 @@ pub enum DelayedWhen {
     },
     /// Count of older queued turns beneath this one. Extra turns form a stack (CR 500.7).
     ExtraTurnPending(usize),
+    /// The same count for what is no trigger: continuous effects that begin
+    /// with that turn (`Effect::ExtraTurnWith`).
+    DuringExtraTurn(usize),
 }
 
 impl DelayedWhen {

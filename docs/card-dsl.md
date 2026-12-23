@@ -6366,3 +6366,56 @@ Sentences the reader learned with those cards (19.12.2026), each general and non
   deals. "Deals exactly 1 damage to you" is about one player and needs no
   trigger of its own: `Trigger::DealsDamageToPlayer` with a condition on
   `Amount::EventAmount`.
+
+### "You may create that many … instead" (23.12.2026)
+
+- `ReplacementRule::MayCreateTokensInstead { controller_filter, instead,
+  condition }` offers the player who would create tokens something else, one
+  for each of them (CR 614.1a): `TokensInstead::Token(&CLUE)` ("that many Clue
+  tokens"), `CopiesOfAttached` ("copies of equipped creature", "of enchanted
+  permanent") or `CopiesOfChosen(filter)` ("choose a creature other than this
+  one"). "The first time you would create one or more tokens each turn" is the
+  condition `Amount::TokensCreatedThisTurn` = 0, and declining is a first time
+  too.
+- The tokens are not there while the player is asked. No instruction can stop
+  halfway, so one that meets the offer is carried out, taken back whole and
+  carried out again with the answer (`resolve/token_offer.rs`). Every
+  instruction gets this, however it creates its tokens; what it asked before is
+  answered again from what the player said. The questions are
+  `YesNoPrompt::MayDo` naming the replacing ability, and
+  `TargetPrompt::CopyOf` with nothing or one.
+- Only an instruction can be taken back. Tokens that another replacement
+  creates outside of any (a draw step's draw replaced by a token) are created
+  without the offer.
+- What is created instead of a copy is no copy: the abilities a copy's
+  exceptions grant go to the copies alone, from rules revision 6 on.
+
+### The value of X becomes a number
+
+`Effect::EventXBecomes { value }` changes X of the spell or ability on the
+stack that triggered the ability it stands in ("you may have the value of X
+become 5"). It is no cost and no new choice: what was paid, the targets and a
+division stay as they are. Whatever reads X afterwards reads the new value,
+also the enters abilities of the permanent a spell becomes (CR 107.3m). The
+house AI says yes only when that is more than it announced.
+
+### Perpetually, and attached to a player
+
+`Duration::Perpetual` is the lifetime of "perpetually": it stays with the card
+in every zone, where `Duration::Indefinitely` ends with the object it named (CR
+400.7). A copy of the card has the printed values. The word is digital-only and
+no Comprehensive Rule covers it.
+
+`Filter::AttachedToPlayer(who)` is "attached to you", "attached to that
+player": Auras and Curses on a player, whoever controls them (CR 303.4b).
+"For each Aura attached to you, attach it to an opponent of your choice" is
+`Effect::ForEachMatching` over it, with `Effect::ChoosePlayerEx` and
+`Effect::AttachObject { object: TargetSpec::EventObject, .. }` inside.
+
+### An extra turn with a rule of its own
+
+`Effect::ExtraTurnWith { during }` is "Take an extra turn after this one.
+During that turn, …": `during` holds `Effect::CreateContinuousEffect`s until
+end of turn, which begin with that very turn, whichever other extra turns come
+before it (CR 500.7), and go with it when it is skipped. A trigger in that turn
+is `Effect::ExtraTurnWithEndStep`.

@@ -421,46 +421,32 @@ fn move_countered_spell(
     true
 }
 
-/// Counter the triggering spell or ability (`Rider::EventAbility` or `res.event_object`).
-pub(super) fn counter_event_spell_or_ability(state: &mut GameState, res: &mut Resolution) {
-    let event_ability = state.object(res.on_stack).and_then(|stack| {
+/// The spell or ability that triggered this one (`Rider::EventAbility` or
+/// `res.event_object`), while it is still on the stack.
+pub(super) fn event_on_stack(state: &GameState, res: &Resolution) -> Option<ObjectId> {
+    let rider = state.object(res.on_stack).and_then(|stack| {
         stack.riders.iter().find_map(|rider| match rider {
-            crate::object::Rider::EventAbility(reference) => Some(*reference),
+            crate::object::Rider::EventAbility(reference) => Some(reference.object),
             _ => None,
         })
     });
-    if let Some(reference) = event_ability {
-        if let Some(obj) = state.object(reference.object)
-            && obj.zone == Zone::Stack
-        {
-            match obj.kind {
-                ObjectKind::Spell => {
-                    let _ = move_countered_spell(state, reference.object, res.controller, None);
-                }
-                ObjectKind::AbilityOnStack => {
-                    super::zones::counter_ability(state, res, reference.object);
-                }
-                _ => {}
-            }
-        }
-        return;
-    }
-    let Some(ev) = subjects::event(state, res) else {
+    let id = rider.or_else(|| subjects::event(state, res).map(|event| event.object))?;
+    state
+        .object(id)
+        .is_some_and(|object| object.zone == Zone::Stack)
+        .then_some(id)
+}
+
+/// Counter the triggering spell or ability.
+pub(super) fn counter_event_spell_or_ability(state: &mut GameState, res: &mut Resolution) {
+    let Some(id) = event_on_stack(state, res) else {
         return;
     };
-    let Some(obj) = state.object(ev.object) else {
-        return;
-    };
-    if obj.zone != Zone::Stack {
-        return;
-    }
-    match obj.kind {
-        ObjectKind::Spell => {
-            let _ = move_countered_spell(state, ev.object, res.controller, None);
+    match state.object(id).map(|object| object.kind) {
+        Some(ObjectKind::Spell) => {
+            let _ = move_countered_spell(state, id, res.controller, None);
         }
-        ObjectKind::AbilityOnStack => {
-            super::zones::counter_ability(state, res, ev.object);
-        }
+        Some(ObjectKind::AbilityOnStack) => super::zones::counter_ability(state, res, id),
         _ => {}
     }
 }

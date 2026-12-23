@@ -75,9 +75,13 @@ mod mana;
 mod mana_from_creatures;
 mod modal_activated;
 mod names;
+mod newsets_attached_to_a_player;
 mod newsets_exact_damage;
+mod newsets_extra_turn_with;
 mod newsets_face_down_piles;
+mod newsets_perpetual;
 mod newsets_triggering_spell_and_remembered_players;
+mod newsets_x_becomes;
 mod noncombat_damage;
 mod once_each_turn_choice;
 mod pick_each;
@@ -533,3 +537,4 @@ pub(super) fn float_all(engine: &mut Bench, seat: PlayerId) {
 mod goal_mem_slice_a;
 mod lane_values_sacrifice;
 mod mech_engine_gaps_w29;
+mod newsets_tokens_instead;

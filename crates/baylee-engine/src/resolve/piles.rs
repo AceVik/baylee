@@ -196,6 +196,17 @@ pub(super) fn finish_split(
 /// If no such choice is suspended.
 #[allow(clippy::too_many_lines)]
 pub fn resume_chosen_player(state: &mut GameState, res: &mut Resolution, chosen: PlayerId) -> Flow {
+    let given = || super::token_offer::Given::Player(chosen);
+    super::token_offer::after_answer(state, res, given, |state, res| {
+        resume_chosen_player_inner(state, res, chosen)
+    })
+}
+
+fn resume_chosen_player_inner(
+    state: &mut GameState,
+    res: &mut Resolution,
+    chosen: PlayerId,
+) -> Flow {
     match res.awaiting.take() {
         Some(AwaitingOp::ProliferatePoison(selection, mut skip)) => {
             let since = state.journal.last_seq();

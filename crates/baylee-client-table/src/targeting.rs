@@ -1026,6 +1026,10 @@ fn matches_at(
         }
         Filter::ControlledBy(rel) => player_rel_matches(view, object.controller, *rel)?,
         Filter::OwnedBy(rel) => player_rel_matches(view, object.owner, *rel)?,
+        Filter::AttachedToPlayer(rel) => match object.attached_player() {
+            Some(host) => player_rel_matches(view, host, *rel)?,
+            None => false,
+        },
         Filter::AttackingYouOrYourPlaneswalker => attacking_you_or_planeswalker(view, object.id, false)?,
         Filter::DefendingPlayerIsYou => attacking_you_or_planeswalker(view, object.id, true)?,
         Filter::FaceDown => object.status.contains(baylee_view::ObjectStatus::FACE_DOWN),

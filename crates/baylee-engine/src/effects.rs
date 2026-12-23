@@ -875,7 +875,7 @@ impl EffectTable {
         );
         self.hints.insert_if(
             RuleHints::INDEFINITE_OBJECT,
-            matches!(fx.duration, Duration::Indefinitely)
+            matches!(fx.duration, Duration::Indefinitely | Duration::Perpetual)
                 && matches!(fx.filter, EffectFilter::ObjectIs(..)),
         );
         self.hints.insert_if(
@@ -1169,6 +1169,22 @@ impl EffectTable {
         self.parked.retain(|fx| !pred(fx));
         if self.effects.len() + self.parked.len() != before {
             self.generation += 1;
+        }
+    }
+
+    /// What applies to a card perpetually goes on applying to the object it
+    /// becomes in its new zone ([`Duration::Perpetual`]).
+    pub(crate) fn follow_perpetual(&mut self, id: ObjectId, from: u32, to: u32) {
+        if !self.may_have_indefinite_object() {
+            return;
+        }
+        for fx in &mut self.effects {
+            if fx.duration == Duration::Perpetual
+                && matches!(fx.filter, EffectFilter::ObjectIs(of, at) if (of, at) == (id, from))
+            {
+                fx.filter = EffectFilter::ObjectIs(id, to);
+                self.generation += 1;
+            }
         }
     }
 

@@ -1018,6 +1018,9 @@ pub struct GameState {
     pub numeric_failure: Option<&'static str>,
     #[cfg(not(feature = "test-support"))]
     pub(crate) numeric_failure: Option<&'static str>,
+    /// What was answered to "you may create that many … instead" for the
+    /// instruction that creates the tokens.
+    pub(crate) token_offer: Option<Box<crate::resolve::token_offer::TokenOffer>>,
     /// Exact mana obligations of nested controlled card plays.
     pub(crate) constrained_payments: Vec<crate::constrained_payment::ConstrainedPayment>,
     /// Frozen copiable characteristics of temporary copy effects.
@@ -1213,6 +1216,7 @@ impl GameState {
             temporary_copy_origins,
             face_down_copied_bases,
             numeric_failure,
+            token_offer,
             constrained_payments,
             replacement_rules,
             shields,
@@ -1363,6 +1367,7 @@ impl GameState {
                 format!("{effect_text_overrides:?}"),
             ),
             ("state.numeric_failure", format!("{numeric_failure:?}")),
+            ("state.token_offer", format!("{token_offer:?}")),
             (
                 "state.constrained_payments",
                 format!("{constrained_payments:?}"),

@@ -652,6 +652,7 @@ fn encode_replacement_into(rule: &ReplacementRule, ch: &mut EffectChannels) {
             ch.reanimate += 0.5;
         }
         ReplacementRule::DoubleTokenCreation { .. }
+        | ReplacementRule::MayCreateTokensInstead { .. }
         | ReplacementRule::MultiplyTypedTokens { .. }
         | ReplacementRule::OpponentsExtraDrawsCreateToken(_) => {
             ch.tokens_create += 2.0;

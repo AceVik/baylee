@@ -69,3 +69,127 @@ fn an_opponent_separates_the_top_cards_named_in_one_line() {
     );
     assert!(refused(&sorcery(&line.replace("Top_", "Bottom_"))));
 }
+
+/// A permanent with one replacement of created tokens; `rule` is what the
+/// line says beside the event, `body` what is created instead.
+fn offers(types: &str, rule: &str, body: &str) -> String {
+    format!(
+        "Name:Second Thoughts\nManaCost:3\nTypes:{types}\n\
+         R:Event$ CreateToken | ActiveZones$ Battlefield | {rule} | ReplaceWith$ Other\n\
+         SVar:Other:DB$ ReplaceToken | Type$ ReplaceToken | {body}\n\
+         SVar:Made:Count$ThisTurnEntered_Battlefield_Card.tokenCreated+YouOwn"
+    )
+}
+
+#[test]
+fn tokens_you_may_create_instead_of_others() {
+    let (c, tok) = super::saga_ward_convoke::wave20d_cats_and_tokens();
+    let read = |text: &str| {
+        let card =
+            transcode(&parse(text), &c, Some(&tok)).unwrap_or_else(|| panic!("not read:\n{text}"));
+        format!("{}\n{}", card.statics, card.abilities.join("\n"))
+    };
+    let refused = |text: &str| transcode(&parse(text), &c, Some(&tok)).is_none();
+    let first = "ValidPlayer$ You | CheckSVar$ Made | SVarCompare$ EQ0 | Optional$ True";
+
+    let treasures = offers(
+        "Artifact",
+        "ValidToken$ Permanent.YouCtrl | Optional$ True",
+        "TokenScript$ tok_treasure",
+    );
+    let text = read(&treasures);
+    assert!(
+        text.contains(
+            "ReplacementRule::MayCreateTokensInstead { controller_filter: \
+             &Filter::ControlledByYou, instead: \
+             TokensInstead::Token(&generated_tokens::TREASURE), condition: None }"
+        ),
+        "{text}"
+    );
+
+    let host = offers(
+        "Artifact Equipment",
+        &format!("IsPresent$ Card.Self+AttachedTo Creature | {first} | Layer$ Copy"),
+        "ValidChoices$ Card.EquippedBy | TokenScript$ Chosen",
+    );
+    let text = read(&host);
+    for part in [
+        "instead: TokensInstead::CopiesOfAttached",
+        "Condition::AttachedMatches(&Filter::CREATURE)",
+        "Amount::TokensCreatedThisTurn",
+    ] {
+        assert!(text.contains(part), "`{part}` is missing from:\n{text}");
+    }
+
+    let chosen = offers(
+        "Creature",
+        &format!("{first} | PlayerTurn$ True | Layer$ Copy"),
+        "ValidChoices$ Creature.Other | TokenScript$ Chosen",
+    )
+    .replace("ManaCost:3", "ManaCost:3\nPT:2/2");
+    let text = read(&chosen);
+    for part in ["TokensInstead::CopiesOfChosen(&", "Condition::YourTurn"] {
+        assert!(text.contains(part), "`{part}` is missing from:\n{text}");
+    }
+
+    // Somebody else's tokens, one of two tokens, a number of its own, an
+    // offer that is none, a turn that is not yours.
+    for (from, to) in [
+        ("Permanent.YouCtrl", "Permanent.OppCtrl"),
+        ("tok_treasure", "tok_treasure,tok_food"),
+        ("tok_treasure", "tok_treasure | Amount$ 1"),
+        ("Optional$ True", "Optional$ False"),
+        ("Optional$ True", "Optional$ True | PlayerTurn$ False"),
+        ("Permanent.YouCtrl", "Creature.YouCtrl"),
+    ] {
+        let changed = treasures.replace(from, to);
+        assert_ne!(changed, treasures);
+        assert!(refused(&changed), "read:\n{changed}");
+    }
+}
+
+#[test]
+fn a_target_that_perpetually_gains_something() {
+    let pump = |rest: &str| {
+        format!(
+            "Name:Lasting Lesson\nManaCost:1 W\nTypes:Instant\n\
+             A:SP$ Pump | ValidTgts$ Creature | {rest} | Duration$ Perpetual"
+        )
+    };
+    for rest in ["KW$ Lifelink", "NumAtt$ +1 | NumDef$ +2"] {
+        holds(&pump(rest), &["duration: Duration::Perpetual"]);
+    }
+    // Damage prevented for the rest of the game follows no card.
+    assert!(refused(&pump(
+        "KW$ Prevent all damage that would be dealt to CARDNAME."
+    )));
+    assert!(refused(&pump("KW$ Lifelink | PumpZone$ Hand")));
+}
+
+#[test]
+fn auras_and_curses_attached_to_a_player() {
+    let mut c = cats();
+    c.enchantment = vec!["Aura".into(), "Curse".into()];
+    c.normalize();
+    let counted = |valid: &str| {
+        let text = format!(
+            "Name:Shared Grudge\nManaCost:1 B\nTypes:Sorcery\n\
+             A:SP$ GainLife | LifeAmount$ X\nSVar:X:Count$Valid {valid}"
+        );
+        transcode(&parse(&text), &c, None).map(|card| card.abilities.join("\n"))
+    };
+    for (valid, filter) in [
+        ("Aura.AttachedTo Player.You", "PlayerRel::You"),
+        ("Curse.AttachedTo You", "PlayerRel::You"),
+        ("Aura.AttachedTo Opponent", "PlayerRel::EachOpponent"),
+    ] {
+        let text = counted(valid).unwrap_or_else(|| panic!("`{valid}` is not read"));
+        assert!(
+            text.contains(&format!("Filter::AttachedToPlayer({filter})")),
+            "{text}"
+        );
+    }
+    assert!(counted("Aura").is_some());
+    assert!(counted("Aura.AttachedTo Player").is_none());
+    assert!(counted("Aura.AttachedTo Player.Active").is_none());
+}

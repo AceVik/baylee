@@ -799,6 +799,15 @@ pub(super) fn exec_immediate(
             bird_entry::grant(state, res, n);
             None
         }
+        Effect::EventXBecomes { value } => {
+            let value = amount2(&value, state, you, res);
+            if let Some(id) = super::wave18c::event_on_stack(state, res)
+                && let Some(object) = state.object_mut(id)
+            {
+                object.x_value = value;
+            }
+            None
+        }
         Effect::AddCombatMana { color, amount } => {
             mana::add_combat_mana(state, res, color, amount);
             None
@@ -3382,11 +3391,16 @@ pub(super) fn exec_immediate(
             }
             None
         }
-        Effect::ExtraTurnWithEndStep { effects } => {
+        Effect::ExtraTurnWithEndStep { effects } | Effect::ExtraTurnWith { during: effects } => {
             if !state.has_left(you) {
+                let beneath = state.extra_turns.len();
                 state.delayed.push(crate::state::DelayedTrigger {
                     controller: you,
-                    when: crate::state::DelayedWhen::ExtraTurnPending(state.extra_turns.len()),
+                    when: if matches!(op, Effect::ExtraTurnWith { .. }) {
+                        crate::state::DelayedWhen::DuringExtraTurn(beneath)
+                    } else {
+                        crate::state::DelayedWhen::ExtraTurnPending(beneath)
+                    },
                     action: crate::state::DelayedAction::Trigger {
                         source: res.source,
                         source_version: source_version(state, res).unwrap_or(0),

@@ -699,6 +699,11 @@ pub enum Filter {
     /// has now, so one that lost them has none. Appended to preserve replay
     /// identities.
     HasToxic,
+    // --- lane "newsets" ---
+    /// Is attached to a player the relation names, whoever controls it:
+    /// "each Aura attached to you", "Curses attached to that player" (CR
+    /// 303.4b). [`Self::AttachedTo`] asks the same about an object.
+    AttachedToPlayer(crate::effect::PlayerRel),
 }
 
 /// What kind of source produced mana a spell was cast with

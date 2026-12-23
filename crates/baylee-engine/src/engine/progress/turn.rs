@@ -46,6 +46,51 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         }
     }
 
+    /// "During that turn, …" ([`baylee_cards_dsl::Effect::ExtraTurnWith`]):
+    /// before the untap step, where no player could act in between.
+    fn start_extra_turn_effects(&mut self) {
+        use crate::state::{DelayedAction, DelayedWhen};
+        let now = DelayedWhen::DuringExtraTurn(self.state.extra_turns.len());
+        let begun: Vec<_> = self
+            .state
+            .delayed
+            .extract_if(.., |waiting| waiting.when == now)
+            .collect();
+        for waiting in begun {
+            let DelayedAction::Trigger {
+                source, effects, ..
+            } = waiting.action
+            else {
+                continue;
+            };
+            for effect in effects {
+                let baylee_cards_dsl::Effect::CreateContinuousEffect {
+                    layer,
+                    filter,
+                    modifier,
+                    duration,
+                } = *effect
+                else {
+                    continue;
+                };
+                let timestamp = self.state.next_timestamp();
+                self.state
+                    .effects
+                    .register(crate::effects::ContinuousEffect {
+                        id: baylee_core::ids::EffectId::new(0),
+                        source: Some(source),
+                        controller: waiting.controller,
+                        origin: crate::effects::EffectOrigin::Resolution,
+                        layer,
+                        timestamp,
+                        duration,
+                        filter: crate::effects::EffectFilter::Dsl(filter),
+                        modifier,
+                    });
+            }
+        }
+    }
+
     fn select_turn(&mut self, first_turn: bool) {
         // CR 502.2 asks the *previous* turn how many spells its active
         // player cast, and this turn's untap step is the first place that
@@ -102,6 +147,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 .retain(|d| !d.when.lapses_with_the_turn());
             if extra.is_some() {
                 self.start_extra_turn_triggers();
+                self.start_extra_turn_effects();
             }
             // Control of a player's turn ends as the next one begins, and
             // one waiting for this player's turn begins it (CR 724.1).
@@ -362,9 +408,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         };
         let after = match self.state.extra_turns.pop_front() {
             Some(_) => {
-                let skipped =
-                    crate::state::DelayedWhen::ExtraTurnPending(self.state.extra_turns.len());
-                self.state.delayed.retain(|d| d.when != skipped);
+                use crate::state::DelayedWhen;
+                let beneath = self.state.extra_turns.len();
+                self.state.delayed.retain(|d| {
+                    !matches!(d.when, DelayedWhen::ExtraTurnPending(n) | DelayedWhen::DuringExtraTurn(n) if n == beneath)
+                });
                 after
             }
             None => self.next_normal_turn(after),

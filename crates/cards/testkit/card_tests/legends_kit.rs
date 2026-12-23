@@ -775,3 +775,42 @@ pub fn take_pile(e: &mut Engine<RegistryLookup>, face_down: bool) {
         .expect("one of the piles");
     settle(e);
 }
+
+/// Casts `card` off floating mana and stops at the first question its
+/// resolution asks, or with it resolved.
+#[track_caller]
+pub fn cast_until_asked(e: &mut Engine<RegistryLookup>, seat: PlayerId, card: CardIndex) {
+    cast_with_floating(e, seat, card);
+    go_on(e);
+}
+
+/// Passes to the next question or until the stack is empty.
+#[track_caller]
+pub fn go_on(e: &mut Engine<RegistryLookup>) {
+    pass_until(e, |e| {
+        !matches!(e.pending(), Pending::Priority { .. }) || stack_is_empty(e)
+    });
+}
+
+/// Answers "you may" for `seat` and goes on to the next question.
+#[track_caller]
+pub fn may(e: &mut Engine<RegistryLookup>, seat: PlayerId, answer: bool) {
+    let Pending::YesNo { player, .. } = e.pending() else {
+        panic!("a yes or no was expected, got {:?}", e.pending());
+    };
+    assert_eq!(*player, seat);
+    e.apply(seat, PlayerAction::YesNo(answer)).unwrap();
+    go_on(e);
+}
+
+/// The names of the tokens `seat` controls, in the order they came.
+pub fn token_names(e: &Engine<RegistryLookup>, seat: PlayerId) -> Vec<String> {
+    e.state()
+        .zones
+        .list(ZoneLocation::Battlefield)
+        .iter()
+        .filter_map(|id| e.state().object(*id))
+        .filter(|o| o.card.is_none() && o.controller == seat)
+        .map(|o| e.state().names.get(o.characteristics().name).to_string())
+        .collect()
+}

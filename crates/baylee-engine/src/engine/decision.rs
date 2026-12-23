@@ -523,6 +523,21 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 ..DecisionContext::default()
             };
         }
+        if let Some((actor, source, provenance)) =
+            crate::resolve::token_offer::choosing_original(&self.state)
+        {
+            return DecisionContext {
+                actor: Some(actor),
+                source: Some(source),
+                printed: provenance
+                    .and_then(|origin| origin.origin)
+                    .and_then(crate::object::AbilityOrigin::printed),
+                provenance,
+                ability_index: provenance.map(|origin| origin.index),
+                copying: Some(&[]),
+                ..DecisionContext::default()
+            };
+        }
         self.resolution
             .as_ref()
             .map_or_else(DecisionContext::default, |res| {

@@ -103,6 +103,7 @@ mod source_color;
 pub(crate) mod subjects;
 mod this_way;
 mod token_choices;
+pub(crate) mod token_offer;
 mod top_card;
 mod would_destroy;
 pub use subjects::{ModalTargetStep, SubjectContext};
@@ -2097,6 +2098,7 @@ fn filter_reads_resolution_player_at(filter: &baylee_cards_dsl::Filter, depth: u
     match filter {
         Filter::ControlledBy(_)
         | Filter::OwnedBy(_)
+        | Filter::AttachedToPlayer(_)
         | Filter::ControlledByChooser
         | Filter::CreatedBySource
         | Filter::AttachedHostOfRemembered
@@ -2284,6 +2286,9 @@ pub(super) fn matches_in_resolution_with_chars(
         }
         Filter::ControlledBy(rel) => players_of(*rel, state, you, res).contains(&obj.controller),
         Filter::OwnedBy(rel) => players_of(*rel, state, you, res).contains(&obj.owner),
+        Filter::AttachedToPlayer(rel) => obj
+            .attached_player()
+            .is_some_and(|host| players_of(*rel, state, you, res).contains(&host)),
         Filter::ControlledByChooser => chooser == Some(obj.controller),
         Filter::CreatedBySource => subjects::source(state, res).is_some_and(|src_ref| {
             obj.riders
@@ -3063,7 +3068,8 @@ pub(crate) fn commit_damage_rider(
     let since = state.journal.last_seq();
     state.entries.begin_event(since, Some(res.controller));
     for &op in rider.instruction() {
-        let choice = exec(state, res, op);
+        // A part of the instruction that deals the damage, not one of its own.
+        let choice = exec_once(state, res, op);
         if choice.is_some() {
             if let Some(AwaitingOp::Damage(mut dmg)) = res.awaiting.take() {
                 dmg.finish_immediately(state);
@@ -3079,6 +3085,17 @@ pub(crate) fn commit_damage_rider(
 /// Executes one operation; returns `Some(pending)` when it suspends.
 #[allow(clippy::too_many_lines)] // flat dispatch table between choice and immediate ops
 fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<Pending> {
+    // A mana ability asks nothing it does not print.
+    if res.mana_ability || !token_offer::may_come(state) {
+        return exec_once(state, res, op);
+    }
+    let before = (state.clone(), res.clone());
+    let outer = token_offer::begin(state);
+    let pending = exec_once(state, res, op);
+    token_offer::end(state, res, before, outer).or(pending)
+}
+
+fn exec_once(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<Pending> {
     let before = subjects::before(state, res);
     let next_effect = state.effects.hashed_parts().2;
     let op = res.text.effect_immediate(op);

@@ -6887,6 +6887,22 @@ pub enum Effect {
         /// Effects on the other pile, bound as `Found`.
         unchosen_pile: &'static [Effect],
     },
+    /// "The value of X becomes 5": of the spell or ability on the stack that
+    /// triggered this one. It changes no cost, paid or not, and no target or
+    /// division already chosen; everything that reads X afterwards reads the
+    /// new value, also an enters ability of the permanent the spell becomes
+    /// (CR 107.3a, 107.3i, 107.3m).
+    EventXBecomes {
+        /// The new value.
+        value: Amount,
+    },
+    /// "Take an extra turn after this one. During that turn, …": the turn of
+    /// CR 500.7 with continuous effects that begin with it, whenever it comes,
+    /// and end with it. A skipped turn takes them along.
+    ExtraTurnWith {
+        /// Nothing but [`Self::CreateContinuousEffect`], each until end of turn.
+        during: &'static [Effect],
+    },
 }
 
 /// How kept results of [`Effect::RollDiceEx`] combine before modifiers (`CR 706.2`, `CR 706.6`).
