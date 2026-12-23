@@ -299,6 +299,7 @@ mod r5_psychic_transfer;
 mod r5_purphoros_bronze_blooded;
 mod r5_ranger_captain_of_eos;
 mod r5_rapid_decay;
+mod r5_reality_scramble;
 mod r5_recantation;
 mod r5_recruiter_of_the_guard;
 mod r5_redeem;
@@ -1578,6 +1579,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::REALITY_SCRAMBLE,
         fixed_in: 3,
         old: &r2_reality_scramble::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::REALITY_SCRAMBLE,
+        fixed_in: 6,
+        old: &r5_reality_scramble::CARD,
     },
     Row {
         card: baylee_core::generated::index::RECANTATION,

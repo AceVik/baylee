@@ -379,6 +379,7 @@ mod soulbright_flamekin;
 mod sparkmage_apprentice;
 mod sparring_dummy;
 mod spectral_bears;
+mod spider_punk;
 mod spined_sliver;
 mod spineless_thug;
 mod spiteful_bully;

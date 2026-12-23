@@ -26,6 +26,7 @@ mod anurid_swarmsnapper;
 mod aphetto_grifter;
 mod apprentice_sorcerer;
 mod apprentice_wizard;
+mod arachne_psionic_weaver;
 mod arcbound_tracker;
 mod archon_of_emeria;
 mod argivian_archaeologist;
