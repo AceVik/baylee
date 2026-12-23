@@ -2068,6 +2068,17 @@ stops that session. The caller must enforce the separate time budget.
 Game over alone is insufficient for scoring. Preserve and independently
 verify the private record and terminal evidence before counting any game.
 
+After a rules ending, `Duel::finish` consumes the original host and
+returns a private, in-memory `HostRecord`. It checks the header and seat
+assignment, action sources and numbering, the complete end line and the
+winner, reason and turn observed by the host. It also requires exact
+engine replay through the final hash. Truncated records, substitutions,
+controller changes and concessions cannot be used. The recorded deck
+lists, shuffles, actions and hashes must stay on the host. These checks
+do not establish the model identity, timing or absence of corrections
+inside an external policy. The complete comparison still needs an
+independently verified archive of both host and policy evidence.
+
 Play both Sharp and Expert in each of Standard, Highlander and Commander
 under current ranked rules with fair scouting and foresight enabled. A
 table fixes the decks in seat order, shuffle, house seeds and starting seat.
