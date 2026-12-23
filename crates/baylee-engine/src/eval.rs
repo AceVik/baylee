@@ -31,7 +31,7 @@ pub(crate) use amounts::{
     distinct_card_types_cast_for_seats, distinct_sacrificed_card_types_for_seats,
     energy_removed_for_seats, entered_this_turn_for_seats, entry_sacrifices_on, greatest_among,
     highest_life_lost_for_seats, highest_opponent_hand_size, left_zone_this_turn_for_seats,
-    life_lost_for_seats, linked_exile_cards, mana_color_spent_on, mana_spent_on,
+    life_lost_for_seats, linked_exile_cards, mana_color_spent_on, mana_spent_on, mana_symbols_of,
     object_colors_of_mana_spent, object_convoked_count, object_mana_color_spent,
     object_snow_mana_spent, permanents_sacrificed_for_seats, snow_mana_spent_on,
     spells_cast_matching_for_seats, subtypes_of_kind, tokens_created_this_turn_for_seats,
@@ -465,6 +465,26 @@ pub(crate) fn matches_projected_with_choices(
                     .was_attacking_on_departure(obj.id, obj.version)
             }
         }
+        // CR 506.5: it attacks and no other creature does, now.
+        Filter::AttackingAlone => {
+            state.combat.is_attacking(obj.id)
+                && state
+                    .object(obj.id)
+                    .is_some_and(|live| live.version == obj.version)
+                && state
+                    .combat
+                    .attackers()
+                    .iter()
+                    .all(|attacker| attacker.creature == obj.id)
+        }
+        Filter::HasDealtCombatDamage => {
+            state
+                .game_facts
+                .has_dealt_combat_damage(baylee_core::ids::DamageSourceRef {
+                    object: obj.id,
+                    version: obj.version,
+                })
+        }
         Filter::AttackingYou => state.combat.attackers().iter().any(|attacker| {
             attacker.creature == obj.id
                 && attacker.defending == baylee_core::ids::Defender::Player(you)
@@ -807,6 +827,12 @@ pub(crate) fn matches_projected_with_choices(
             .attached_to
             .and_then(|host| state.object(host))
             .is_some_and(|host| matches_with_context(inner, state, host, you, context)),
+        Filter::HasAttached(inner) => state.battlefield_seen().any(|id| {
+            state.object(id).is_some_and(|attached| {
+                attached.attached_to == Some(obj.id)
+                    && matches_with_context(inner, state, attached, you, context)
+            })
+        }),
         Filter::SharesTypeWithReference(types) => context
             .reference
             .and_then(|reference| state.object(reference))
@@ -1195,6 +1221,9 @@ pub(crate) fn matches_projected_with_choices(
         Filter::CastFromZone(zone) => object_was_cast_from_zone(obj, *zone),
         Filter::CmcAtMost(n) => chars.mana_value() <= *n,
         Filter::ManaCostIs(cost) => chars.mana_cost == **cost,
+        Filter::ColorInManaCost(color) => {
+            mana_symbols_of(obj, baylee_core::color::ColorSet::from_slice(&[*color])) > 0
+        }
         // Off the spell's own payment (CR 601.2h), which it gives up at its
         // next zone change: what a cast trigger asks as the spell becomes cast.
         Filter::ManaFromSpentAtLeast(kind, n) => obj.paid.as_ref().is_some_and(|paid| {
@@ -1237,16 +1266,7 @@ pub(crate) fn matches_projected_with_choices(
         Filter::ControllerControls(inner) => state.battlefield_seen().any(|id| {
             state.object(id).is_some_and(|other| {
                 other.controller == obj.controller
-                    && matches_with_context(
-                        inner,
-                        state,
-                        other,
-                        obj.controller,
-                        RuleContext {
-                            source: id,
-                            ..context
-                        },
-                    )
+                    && matches_with_context(inner, state, other, obj.controller, context)
             })
         }),
         Filter::TappedToPayForSourceThisTurn => {

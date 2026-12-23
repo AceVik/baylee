@@ -522,6 +522,7 @@ pub(crate) fn amount_with_event_amount(
                     .unwrap_or(0)
         }
         Amount::DistinctColorsAmong(filter) => distinct_colors(state, you, filter, context),
+        Amount::ExtraTurnsBegun => state.game_facts.extra_turns_begun(you),
         Amount::BasicLandTypesAmong(filter) => basic_land_types(state, you, filter, context),
         Amount::SubtypesAmong { kind, filter } => subtypes_of_kind(
             *kind,
@@ -638,6 +639,8 @@ pub(crate) fn amount_with_event_amount(
         | Amount::EventLastToughness
         | Amount::EventPower
         | Amount::EventManaSpentToCast
+        | Amount::EventColors
+        | Amount::EventManaSymbols(_)
         | Amount::LastDieRoll
         | Amount::CoinsWonThisResolution
         | Amount::TargetsPutIntoGraveyard
@@ -1069,17 +1072,27 @@ pub(crate) fn devotion_for_players(
         if !seats.contains(&object.controller) {
             continue;
         }
-        let chars = object.characteristics();
-        if chars.front_mana_value.is_some() {
-            continue;
-        }
-        for symbol in chars.mana_cost.symbols() {
-            if symbol.colors().intersects(colors) {
-                total = total.saturating_add(1);
-            }
-        }
+        total = total.saturating_add(mana_symbols_of(object, colors));
     }
     total
+}
+
+/// The mana symbols of any of `colors` in an object's mana cost (CR 107.4),
+/// each once, a hybrid symbol of two of them too. A face that only borrows its
+/// mana value from the front has no mana cost (CR 202.3b).
+pub(crate) fn mana_symbols_of(
+    object: &crate::object::GameObject,
+    colors: baylee_core::color::ColorSet,
+) -> u32 {
+    let chars = object.characteristics();
+    if chars.front_mana_value.is_some() {
+        return 0;
+    }
+    let of_them = chars
+        .mana_cost
+        .symbols()
+        .filter(|symbol| symbol.colors().intersects(colors));
+    u32::try_from(of_them.count()).unwrap_or(u32::MAX)
 }
 
 fn total_power_among(

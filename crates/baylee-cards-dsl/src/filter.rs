@@ -377,6 +377,7 @@ pub enum Filter {
     CouldHaveAttackedThisTurn,
     /// Its controller controls a permanent matching the inner filter
     /// (Seasinger: "target creature whose controller controls an Island").
+    /// [`Self::This`] and [`Self::Another`] inside it speak of the source.
     ControllerControls(&'static Filter),
     /// Was tapped this turn to pay an activation cost of the source permanent
     /// (Vodalian War Machine: "each Merfolk tapped this turn to pay its cost").
@@ -724,6 +725,20 @@ pub enum Filter {
     /// A spell cast using teamwork: its teamwork cost was paid as it was cast
     /// (`CostPart::Teamwork`). Asked of a spell on the stack.
     CastUsingTeamwork,
+    /// Attacking alone (CR 506.5): attacking while no other creature is,
+    /// however many were declared. Appended to preserve replay identities.
+    AttackingAlone,
+    /// A permanent another matching permanent is attached to: "a creature
+    /// with a Communicator attached to it". The other way round is
+    /// [`Self::AttachedTo`]. Appended to preserve replay identities.
+    HasAttached(&'static Filter),
+    /// One or more mana symbols of this color in the mana cost (CR 107.4),
+    /// a hybrid symbol among them. Appended to preserve replay identities.
+    ColorInManaCost(baylee_core::color::Color),
+    /// Dealt combat damage since it became this permanent: "as long as they
+    /// haven't dealt combat damage yet" is its negation. Appended to preserve
+    /// replay identities.
+    HasDealtCombatDamage,
 }
 
 /// What kind of source produced mana a spell was cast with

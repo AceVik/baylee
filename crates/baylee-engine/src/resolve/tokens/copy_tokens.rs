@@ -187,6 +187,7 @@ fn filter_uses_created_by_source(filter: &Filter) -> bool {
         Filter::And(parts) | Filter::Or(parts) => parts.iter().any(filter_uses_created_by_source),
         Filter::Not(inner)
         | Filter::AttachedTo(inner)
+        | Filter::HasAttached(inner)
         | Filter::LowestManaValueOnBattlefield(inner) => filter_uses_created_by_source(inner),
         _ => false,
     }

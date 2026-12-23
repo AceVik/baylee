@@ -15032,6 +15032,10 @@ impl Tx<'_> {
     ) -> Option<()> {
         let saved_unclaimed = self.unclaimed.borrow().clone();
         let saved_statics_len = self.body.statics.len();
+        if let Some(effects) = self.lane_filters_each_loses_and_you_gain(&p) {
+            chain.effects.extend(effects);
+            return self.chain_sub_ability(sub.map(str::to_string), chain);
+        }
         if let Some(effects) = self.repeat_each_effect(p.clone(), sub, chain) {
             chain.effects.extend(effects);
             return Some(());

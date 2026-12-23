@@ -160,6 +160,17 @@ pub(super) fn event_amount_for(
             .count();
         return (count > 0).then(|| u32::try_from(count).unwrap_or(u32::MAX));
     }
+    if let Trigger::AttackWithExactly(n) = trigger {
+        return Some(u32::from(*n));
+    }
+    // "That many", of the counters that were put. COMPAT(rules_revision 6):
+    // below it such a trigger carried no number.
+    if state.rules_revision >= 6
+        && let Trigger::CountersPlaced { .. } = trigger
+        && let GameEvent::CounterChanged { old, new, .. } = event
+    {
+        return Some(u32::from(new.saturating_sub(*old)));
+    }
     event_damage_of(trigger, event, batch)
 }
 
@@ -193,6 +204,10 @@ pub(super) fn event_found_for(
         )
         .filter(|(_, found)| !found.is_empty())
         .map(|(_, found)| std::sync::Arc::new(found.into_vec()));
+    }
+    if let Trigger::AttackWithExactly(n) = trigger {
+        return super::event_groups::exact_attackers(event, batch, state, you, *n)
+            .map(std::sync::Arc::new);
     }
     let Trigger::AttackersDeclaredAtTarget {
         attackers,

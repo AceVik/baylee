@@ -715,6 +715,7 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         | T::OneOrMoreAttack(_)
         | T::AttackWithAtLeast(_)
         | T::AttackWithAtLeastMatching { .. }
+        | T::AttackWithExactly(_)
         | T::AttackersDeclaredAtTarget { .. }
         | T::AttackersDeclaredAgainst { .. } => &["attack"],
         T::AttacksAlone(_) => &["exalted", "attacks alone"],

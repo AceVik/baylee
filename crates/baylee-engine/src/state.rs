@@ -34,6 +34,7 @@ mod lifetimes;
 pub use life_gain::PendingLifeGain;
 mod adventure;
 mod extensions;
+pub(crate) mod game_facts;
 mod giant;
 mod merged;
 mod moves;
@@ -648,6 +649,8 @@ pub struct GameState {
     /// most recently created at the front. The front player takes the next
     /// turn instead of the normal successor.
     pub extra_turns: std::collections::VecDeque<PlayerId>,
+    /// What a few cards ask of the whole game, kept while one of them is in it.
+    pub game_facts: game_facts::GameFacts,
     /// Players controlling other players during their next actual turn
     /// (CR 724.1), waiting for that turn or in it.
     pub turn_controls: Vec<crate::state::PlayerTurnControl>,
@@ -1161,6 +1164,7 @@ impl GameState {
             discard_answers,
             discards_on_top,
             extra_turns,
+            game_facts,
             turn_controls,
             resume_after,
             skip_followups,
@@ -1292,6 +1296,7 @@ impl GameState {
             ("state.discard_answers", format!("{discard_answers:?}")),
             ("state.discards_on_top", format!("{discards_on_top:?}")),
             ("state.extra_turns", format!("{extra_turns:?}")),
+            ("state.game_facts", format!("{game_facts:?}")),
             ("state.turn_controls", format!("{turn_controls:?}")),
             ("state.resume_after", format!("{resume_after:?}")),
             ("state.skip_followups", format!("{skip_followups:?}")),

@@ -9544,3 +9544,15 @@ numbers and powers from any amount, without a card admitted.
 - **A creature named for a cost can still be a mana source.** Creatures are
   named before the mana is made (CR 601.2b, 601.2g), so the payment window has
   to leave out the mana abilities that would tap them.
+
+## 2026-12-22 — Numbers an event carries, reader only
+
+- **One script line may say one sentence twice.** "If you control at least five
+  other Forests" is written as six when it triggers and five others when it
+  resolves. Read apart, both halves were refused; put together before reading,
+  they are one intervening "if" the engine already had.
+- **"While" beside "whenever" is no "if".** "Whenever this creature attacks
+  while you control another …" is asked at the event and not again on
+  resolution (CR 603.4), so it goes into the trigger's own filter.
+- **A fact about the whole game is kept only for who asks.** Written down for
+  everybody it would change every replay hash.

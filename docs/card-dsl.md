@@ -6306,3 +6306,21 @@ Sentences the reader learned with those cards (19.12.2026), each general and non
 - `Amount::SubtypesAmong { kind, filter }` counts the different creature types
   or planeswalker types among permanents. A changeling has every creature
   type; a land type on a creature is not one.
+- `Filter::AttackingAlone` is CR 506.5: no other creature attacks now, however
+  many were declared. `Filter::HasAttached(&Filter)` is a permanent with a
+  matching one attached to it, the other way round from `AttachedTo`.
+  `Filter::ColorInManaCost(Color)` asks for a mana symbol and not for a color
+  of the object; a hybrid symbol is both of its colors.
+- `Filter::HasDealtCombatDamage` and `Amount::ExtraTurnsBegun` ask the whole
+  game. `GameState::game_facts` writes them down only while a card in the game
+  asks, so other games keep their replay hashes. No view carries the first
+  one: client and AI treat it as unknown.
+- `Amount::EventColors` and `Amount::EventManaSymbols(Color)` read the event's
+  object as the trigger saw it (CR 608.2h). `Amount::EventAmount` of a
+  `Trigger::CountersPlaced` is the number of counters put, from rules
+  revision 6 on; below it there was none.
+- `Trigger::AttackWithExactly(n)` counts the creatures of the whole
+  declaration, whomever each attacks, and has them as its found objects
+  (`RepeatEachObject { only_found: true, .. }`).
+- "Whenever a [thing] enters, if you control at least five other [things]" is
+  `Condition::ControlCountExceptEvent(&Filter, 5)`.

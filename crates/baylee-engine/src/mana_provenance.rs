@@ -388,6 +388,9 @@ fn reads_source(filter: &Filter) -> bool {
         Filter::Not(part) => reads_source(part),
         Filter::Kicked
         | Filter::CastUsingTeamwork
+        | Filter::AttackingAlone
+        | Filter::HasAttached(_)
+        | Filter::HasDealtCombatDamage
         | Filter::CastFromHand
         | Filter::WasCast
         | Filter::WasCastByYou
@@ -439,6 +442,7 @@ fn reads_source(filter: &Filter) -> bool {
         | Filter::CmcAtMost(_)
         | Filter::CmcAtLeast(_)
         | Filter::ManaCostIs(_)
+        | Filter::ColorInManaCost(_)
         | Filter::ToughnessAtMost(_)
         | Filter::ToughnessAtLeast(_)
         | Filter::PowerAtLeast(_)

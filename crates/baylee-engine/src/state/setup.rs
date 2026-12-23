@@ -115,6 +115,7 @@ impl GameState {
             discard_answers: Vec::new(),
             discards_on_top: Vec::new(),
             extra_turns: std::collections::VecDeque::new(),
+            game_facts: super::game_facts::GameFacts::default(),
             turn_controls: Vec::new(),
             resume_after: None,
             skip_followups: Vec::new(),
@@ -508,6 +509,7 @@ impl GameState {
                 super::reads::card_reads_life_lost_last_turn(def);
             self.per_turn.counter_placement_facts.tracked |=
                 super::reads::card_reads_counter_placement_facts(def);
+            self.game_facts.ask_for(def);
             for face in 0..def.faces.len() {
                 for ability in def.abilities_for_face(face) {
                     if let baylee_cards_dsl::AbilityDef::Prepared { card, .. } = ability

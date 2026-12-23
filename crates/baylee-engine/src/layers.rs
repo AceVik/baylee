@@ -829,6 +829,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         // Another object's characteristics decide these, so any modifier
         // may move them.
         Filter::AttachedTo(_)
+        | Filter::HasAttached(_)
         | Filter::BlockedThisTurnBy(_)
         | Filter::SharesNameWithAnotherPermanent
         | Filter::SharesAColorWith(_)
@@ -1001,6 +1002,9 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::AttackingYouOrYourPlaneswalker
         | Filter::DefendingPlayerIsYou
         | Filter::Attacking
+        | Filter::AttackingAlone
+        | Filter::HasDealtCombatDamage
+        | Filter::ColorInManaCost(_)
         | Filter::BandedWithSource
         | Filter::NotTargetedByAnotherNamed(_)
         | Filter::Blocking

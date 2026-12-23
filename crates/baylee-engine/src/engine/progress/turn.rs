@@ -102,6 +102,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 .retain(|d| !d.when.lapses_with_the_turn());
             if extra.is_some() {
                 self.start_extra_turn_triggers();
+                for head in self.active_heads() {
+                    self.state.game_facts.note_extra_turn(head);
+                }
             }
             // Control of a player's turn ends as the next one begins, and
             // one waiting for this player's turn begins it (CR 724.1).

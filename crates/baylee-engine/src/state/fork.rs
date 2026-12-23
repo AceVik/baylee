@@ -82,6 +82,9 @@ impl GameState {
             discard_answers,
             discards_on_top,
             extra_turns: _,
+            // Public, and by incarnation: a card that went back to a hidden
+            // zone is another object by now.
+            game_facts: _,
             turn_controls: _,
             resume_after: _,
             skip_followups: _,

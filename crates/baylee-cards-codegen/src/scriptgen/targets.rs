@@ -1876,6 +1876,7 @@ impl Tx<'_> {
             let mut clauses = Vec::new();
             let mut state = FilterAltState::default();
             let raw_atoms: Vec<&str> = if alt.contains("AttachedTo ")
+                || alt.contains("AttachedByValid ")
                 || alt.contains("SharesColorWith Valid ")
                 || alt.contains("sharesCreatureTypeWith Valid ")
                 || alt.contains("SharesCreatureTypeWith Valid ")

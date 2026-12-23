@@ -28,6 +28,8 @@ pub(crate) fn filter_reads_board_state(filter: &baylee_cards_dsl::Filter) -> boo
         | Filter::Tapped
         | Filter::Untapped
         | Filter::Attacking
+        | Filter::AttackingAlone
+        | Filter::HasDealtCombatDamage
         | Filter::AttackingYouOrYourPlaneswalker
         | Filter::DefendingPlayerIsYou
         | Filter::FirstMatchingSpellThisTurn(_)
@@ -71,9 +73,10 @@ pub(crate) fn filter_reads_board_state(filter: &baylee_cards_dsl::Filter) -> boo
         | Filter::BlockedByRemembered
         | Filter::SharesNameWithAnotherPermanent => true,
         Filter::And(parts) | Filter::Or(parts) => parts.iter().any(filter_reads_board_state),
-        Filter::Not(f) | Filter::ControllerControls(f) | Filter::TargetsYouControl(f) => {
-            filter_reads_board_state(f)
-        }
+        Filter::Not(f)
+        | Filter::HasAttached(f)
+        | Filter::ControllerControls(f)
+        | Filter::TargetsYouControl(f) => filter_reads_board_state(f),
         _ => false,
     }
 }
@@ -111,6 +114,7 @@ fn filter_reads_reference_at(filter: &baylee_cards_dsl::Filter, depth: u8) -> bo
         }
         Filter::Not(f)
         | Filter::AttachedTo(f)
+        | Filter::HasAttached(f)
         | Filter::BlockedThisTurnBy(f)
         | Filter::LowestManaValueOnBattlefield(f)
         | Filter::SharesAColorWith(f)
@@ -444,6 +448,7 @@ fn filter_reads_crime(filter: &baylee_cards_dsl::Filter, depth: u8) -> bool {
         }
         Filter::Not(f)
         | Filter::AttachedTo(f)
+        | Filter::HasAttached(f)
         | Filter::BlockedThisTurnBy(f)
         | Filter::LowestManaValueOnBattlefield(f)
         | Filter::SharesAColorWith(f)
@@ -740,6 +745,7 @@ fn filter_reads_expend(filter: &baylee_cards_dsl::Filter, depth: u8) -> bool {
         }
         Filter::Not(f)
         | Filter::AttachedTo(f)
+        | Filter::HasAttached(f)
         | Filter::BlockedThisTurnBy(f)
         | Filter::LowestManaValueOnBattlefield(f)
         | Filter::SharesAColorWith(f)
@@ -1014,6 +1020,24 @@ pub(crate) fn card_reads_energy_removed(def: &CardDef) -> bool {
 pub(crate) fn card_reads_opponents_attacked(def: &CardDef) -> bool {
     card_reads_pred(def, &|_| false, &|amt| {
         matches!(amt, baylee_cards_dsl::Amount::OpponentsAttackedThisTurn)
+    })
+}
+
+/// Whether `def` asks which permanents have dealt combat damage
+/// ([`GameFacts`](super::game_facts::GameFacts)).
+pub(crate) fn card_reads_combat_damagers(def: &CardDef) -> bool {
+    card_reads_filter_or_modifier(
+        def,
+        &|filter| matches!(filter, baylee_cards_dsl::Filter::HasDealtCombatDamage),
+        &|_| false,
+    )
+}
+
+/// Whether `def` asks how many extra turns a player has begun this game
+/// ([`GameFacts`](super::game_facts::GameFacts)).
+pub(crate) fn card_reads_extra_turns_begun(def: &CardDef) -> bool {
+    card_reads_pred(def, &|_| false, &|amount| {
+        matches!(amount, baylee_cards_dsl::Amount::ExtraTurnsBegun)
     })
 }
 
@@ -1565,6 +1589,7 @@ fn filter_matches(
             .any(|f| filter_matches(f, cond_pred, amt_pred, depth)),
         Filter::Not(f)
         | Filter::AttachedTo(f)
+        | Filter::HasAttached(f)
         | Filter::BlockedThisTurnBy(f)
         | Filter::LowestManaValueOnBattlefield(f)
         | Filter::SharesAColorWith(f)
@@ -2080,6 +2105,7 @@ fn filter_reads_cast_origin_zone(filter: &baylee_cards_dsl::Filter, depth: u8) -
             .any(|f| filter_reads_cast_origin_zone(f, depth + 1)),
         Filter::Not(f)
         | Filter::AttachedTo(f)
+        | Filter::HasAttached(f)
         | Filter::BlockedThisTurnBy(f)
         | Filter::LowestManaValueOnBattlefield(f)
         | Filter::SharesAColorWith(f)
@@ -2563,6 +2589,7 @@ fn filter_reads_fm(
             .any(|f| filter_reads_fm(f, filter_pred, depth + 1)),
         Filter::Not(f)
         | Filter::AttachedTo(f)
+        | Filter::HasAttached(f)
         | Filter::BlockedThisTurnBy(f)
         | Filter::LowestManaValueOnBattlefield(f)
         | Filter::SharesAColorWith(f)
@@ -3819,6 +3846,7 @@ fn filter_has_surveilled(filter: &baylee_cards_dsl::Filter, depth: u8) -> bool {
         }
         Filter::Not(f)
         | Filter::AttachedTo(f)
+        | Filter::HasAttached(f)
         | Filter::BlockedThisTurnBy(f)
         | Filter::LowestManaValueOnBattlefield(f)
         | Filter::SharesAColorWith(f)

@@ -397,6 +397,26 @@ impl HeuristicAgent {
                     .iter()
                     .any(|attacker| attacker.creature == object.id),
             ),
+            // CR 506.5: it attacks and nothing else does.
+            Filter::AttackingAlone => Some(match view.combat.attackers.as_slice() {
+                [only] => only.creature == object.id,
+                _ => false,
+            }),
+            // Known as soon as one attached permanent answers yes, or all of
+            // them no.
+            Filter::HasAttached(inner) => view
+                .battlefield
+                .iter()
+                .filter(|attached| attached.attached_to == Some(object.id))
+                .map(|attached| {
+                    self.filter_matches(inner, view, attached, ZoneRef::Battlefield, this)
+                })
+                .try_fold(false, |any, matches| match matches {
+                    Some(true) => Err(()),
+                    Some(false) => Ok(any),
+                    None => Ok(true),
+                })
+                .map_or(Some(true), |unknown| (!unknown).then_some(false)),
             // CR 702.22c: the view names every attacking band.
             Filter::BandedWithSource => this.map(|id| banded_with_source(view, object.id, id)),
             Filter::Blocking => Some(
@@ -474,10 +494,21 @@ impl HeuristicAgent {
             Filter::HasKeyword(k) => Some(object.keywords & k.bits() != 0),
             Filter::CmcAtMost(n) => Some(object.mana_value <= *n),
             Filter::CmcAtLeast(n) => Some(object.mana_value >= *n),
-            Filter::EvenManaValue => Some(object.mana_value % 2 == 0),
+            Filter::EvenManaValue => Some(object.mana_value.is_multiple_of(2)),
             Filter::Suspended => Some(object.suspended),
             // The printed cost of the face up: no effect here changes a mana
             // cost the view would have to show.
+            Filter::ColorInManaCost(color) => object.card.and_then(|card| {
+                let face = baylee_cards::by_index(card.index)?
+                    .faces
+                    .get(usize::from(card.face))?;
+                let of_it = baylee_core::color::ColorSet::from_slice(&[*color]);
+                Some(
+                    face.mana_cost
+                        .symbols()
+                        .any(|symbol| symbol.colors().intersects(of_it)),
+                )
+            }),
             Filter::ManaCostIs(cost) => object.card.and_then(|card| {
                 baylee_cards::by_index(card.index)?
                     .faces
@@ -607,6 +638,7 @@ impl HeuristicAgent {
         | Filter::DealtDamageBySourceThisTurn
         | Filter::BlockedByReference
         | Filter::DealtDamageThisTurn
+        | Filter::HasDealtCombatDamage
         | Filter::DealtDamageToPlayerThisTurn(_)
         | Filter::Goaded
         | Filter::Renowned

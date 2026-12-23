@@ -840,6 +840,30 @@ impl Interaction {
         self.pending_prompt()
     }
 
+    /// A choice of cards, with the total power it has to reach if it states one.
+    fn choose_cards_prompt(&self) -> Prompt {
+        let Pending::ChooseCards {
+            min,
+            max,
+            prompt,
+            total,
+            ..
+        } = &self.pending
+        else {
+            unreachable!("only asked of a choice of cards")
+        };
+        Prompt::ChooseCards {
+            min: *min,
+            max: *max,
+            reason: *prompt,
+            library: None,
+            power: total
+                .as_ref()
+                .filter(|total| total.of == baylee_engine::choice::Measure::Power)
+                .and_then(|total| total.at_least),
+        }
+    }
+
     /// The active seat's decision, after waiting and text entry are resolved.
     fn pending_prompt(&self) -> Prompt {
         match &self.pending {
@@ -861,22 +885,7 @@ impl Interaction {
             },
             Pending::DiscardChoice { count, .. } => Prompt::Discard { count: *count },
             Pending::LegendChoice { .. } => Prompt::LegendRule,
-            Pending::ChooseCards {
-                min,
-                max,
-                prompt,
-                total,
-                ..
-            } => Prompt::ChooseCards {
-                min: *min,
-                max: *max,
-                reason: *prompt,
-                library: None,
-                power: total
-                    .as_ref()
-                    .filter(|total| total.of == baylee_engine::choice::Measure::Power)
-                    .and_then(|total| total.at_least),
-            },
+            Pending::ChooseCards { .. } => self.choose_cards_prompt(),
             Pending::ChooseTargets {
                 min, max, reason, ..
             } => Prompt::ChooseTargets {

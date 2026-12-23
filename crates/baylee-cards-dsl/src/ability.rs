@@ -1770,6 +1770,9 @@ pub enum Trigger {
     /// (`CostPart::Teamwork`): once for each creature tapped that way that
     /// matches.
     TappedForTeamwork(&'static Filter),
+    /// "Whenever you attack with exactly N creatures": once for the
+    /// declaration (CR 508.1a), with those creatures as its found objects.
+    AttackWithExactly(u8),
 }
 
 /// What kind of stack object must do the targeting for [`Trigger::BecomesTargetEx`].

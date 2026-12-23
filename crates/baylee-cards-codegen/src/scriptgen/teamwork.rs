@@ -86,6 +86,7 @@ impl Tx<'_> {
     /// "You may cast this spell as though it had flash if it's cast using
     /// teamwork" (`S: Mode$ CastWithFlash | ValidSA$ Spell.Teamwork`), the
     /// timing a paid optional cost gives. `None` for any other line.
+    #[allow(clippy::option_option)] // another line, refused, or read
     pub(super) fn teamwork_flash(&mut self, spec: &str) -> Option<Option<()>> {
         let (mode, mut p) = Params::parse(spec)?;
         if mode != "CastWithFlash" || p.peek("ValidSA") != Some("Spell.Teamwork") {

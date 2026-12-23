@@ -2003,9 +2003,6 @@ impl Tx<'_> {
         if let Some(valid) = count.strip_prefix("Count$ValidGraveyard ") {
             return self.pt_count_graveyard(count, valid);
         }
-        if let Some(total) = self.counter_total_pt(count) {
-            return Some(total);
-        }
         if let Some(read) = self.lane_filters_pt_count(count) {
             return Some(read);
         }

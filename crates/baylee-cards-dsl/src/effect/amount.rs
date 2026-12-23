@@ -786,6 +786,16 @@ pub enum Amount {
         /// Whose subtypes.
         filter: &'static Filter,
     },
+    /// "The number of colors that spell is": the colors of the event object as
+    /// the trigger saw it. Appended to preserve replay identities.
+    EventColors,
+    /// How many mana symbols of this color the event object has in its mana
+    /// cost (CR 107.4), hybrid symbols among them. Appended to preserve replay
+    /// identities.
+    EventManaSymbols(baylee_core::color::Color),
+    /// Extra turns the ability's controller has begun this game. Appended to
+    /// preserve replay identities.
+    ExtraTurnsBegun,
 }
 
 /// The kinds of subtype [`Amount::SubtypesAmong`] counts (CR 205.3).

@@ -56,6 +56,7 @@ impl GameState {
             discard_answers,
             discards_on_top,
             extra_turns,
+            game_facts,
             turn_controls,
             resume_after,
             skip_followups,
@@ -258,6 +259,7 @@ impl GameState {
         discard_answers.hash(&mut h);
         discards_on_top.hash(&mut h);
         extra_turns.hash(&mut h);
+        game_facts.hash(&mut h);
         turn_controls.hash(&mut h);
         resume_after.hash(&mut h);
         skip_followups.hash(&mut h);
@@ -845,6 +847,7 @@ impl GameState {
         placements.hash(h);
         self.hash_must_block_pairs(h, position);
         self.hash_extra_turn_tallies(h, position);
+        self.game_facts.hash_by_place(h, position);
     }
 
     fn hash_extra_turn_tallies(&self, h: &mut Hasher, position: &impl Fn(ObjectId) -> u32) {
@@ -4092,6 +4095,24 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
             h.u8(255);
             h.u16(625);
         }
+        F::AttackingAlone => {
+            h.u8(255);
+            h.u16(627);
+        }
+        F::HasAttached(inner) => {
+            h.u8(255);
+            h.u16(628);
+            filter_hash(h, inner);
+        }
+        F::ColorInManaCost(color) => {
+            h.u8(255);
+            h.u16(629);
+            color.hash(h);
+        }
+        F::HasDealtCombatDamage => {
+            h.u8(255);
+            h.u16(630);
+        }
     }
 }
 
@@ -4124,6 +4145,7 @@ fn filter_amount_depth_exceeds(filter: &baylee_cards_dsl::Filter, depth: u8) -> 
             .any(|inner| filter_amount_depth_exceeds(inner, depth)),
         F::Not(inner)
         | F::AttachedTo(inner)
+        | F::HasAttached(inner)
         | F::BlockedThisTurnBy(inner)
         | F::LowestManaValueOnBattlefield(inner)
         | F::SharesAColorWith(inner)

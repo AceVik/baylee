@@ -43,6 +43,7 @@ mod animation;
 mod archon_kismet;
 mod atoms;
 mod attachments;
+mod attack_count;
 mod chains;
 mod choices_players;
 mod constants;
@@ -56,6 +57,7 @@ mod diagnose;
 mod dig;
 mod divided_damage;
 mod effects;
+mod event_cards;
 mod face_down_search;
 mod final_portals;
 mod first_draw_reveal;
@@ -313,6 +315,8 @@ fn parse_face(lines: &[&str]) -> CardScript {
         }
     }
     teamwork::in_known_words(&mut out);
+    lane_filters::others_in_known_words(&mut out);
+    attack_count::in_known_words(&mut out);
     out
 }
 
@@ -371,7 +375,7 @@ impl Params {
     /// Splits `"DealDamage | ValidTgts$ Any | NumDmg$ 3"` into the API name
     /// and its parameters.
     fn parse(spec: &str) -> Option<(String, Self)> {
-        let mut parts = spec.split(" | ");
+        let mut parts = lane_filters::parameters(spec).into_iter();
         let head = parts.next()?.trim();
         // `AB$ DealDamage`, `DB$ …`, `SP$ …`, `ST$ …`, or a bare `Mode$ …`.
         // Every one of those has a `$`, and a head without one is none of
