@@ -1637,6 +1637,35 @@ BAYLEE_DECK_FROZEN_ROOT=/absolute/ROOT BAYLEE_DECK_FROZEN_SHA256=TRUSTED_SHA256 
   frozen_deck_projection_on_an_accepted_decision --ignored --nocapture
 ```
 
+### Checking gradients before a catalog refresh
+
+The CPU test `test_card_stage_gradients` checks the card stage separately
+from the policy. Its synthetic example compares full-catalog gradients
+with sums over smaller active subtrees, including a subtree shared by
+training and held-out cards. An optional second test uses the frozen
+checkpoint above. Generate `card_structure.json` and `current-labels.json`
+with `card_structure4 --out` and `--labels` on the same build. Save the
+JSON from `card_structure4 --check-model ROOT/graphs --card-stage-labels
+DIR/current-labels.json` as `DIR/h1-split.json`. Check the comparison
+before using it. It still reports a failing exit status when known rules
+changed. Supply the verified file digests and trusted checkpoint digest.
+
+```bash
+cd tools/trainer
+BAYLEE_DECK_FROZEN_ROOT=/absolute/ROOT BAYLEE_DECK_FROZEN_SHA256=TRUSTED_SHA256 \
+  BAYLEE_CARD_GRADIENT_DIR=/absolute/DIR BAYLEE_CARD_LABELS_SHA256=LABELS_SHA256 \
+  BAYLEE_CARD_SPLIT_SHA256=SPLIT_SHA256 \
+  uv run --frozen python -m unittest -v test_card_stage_gradients
+```
+
+New symbols receive temporary donor values in memory. Fixed random
+probes read the training faces in batches of 128. Each loss is weighted
+by its share of training examples with the corresponding target. Every
+new operator reachable from training faces must get a finite nonzero
+gradient. Known operators and those absent from training must receive
+zero in every batch. No optimizer runs and no weights are saved. This
+measures gradient flow only. Keep the validation cards held out.
+
 ### Reading and continuing a trial
 
 `proposal.json` records the hypotheses. Only a complete run has `result.json`.

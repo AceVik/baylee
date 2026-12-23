@@ -1,0 +1,149 @@
+"""Backpropagation through public card faces without an optimizer or a saved model."""
+import json
+import os
+from pathlib import Path
+import unittest
+
+import torch
+
+from card_stage4 import Probes, Targets, restrict_to_new_tags
+from export_onnx4 import load_export_checkpoint
+from model4.structure import RuleEncoder
+from refresh_structure4 import refresh_encoder
+from test_card_stage4 import forest_with_roots, labels_for
+from torch_io4 import file_digest
+
+
+def partial_gradient(rules, probes, targets, rows, train_rows):
+    """One batch's contribution to the full training loss, including sparse stats."""
+    if targets.validation[rows].any():
+        raise ValueError("held-out card in gradient batch")
+    roots = targets.node[rows]
+    rules.clear()
+    try:
+        # encode_active takes (id, role) pairs. The probes need the raw
+        # embedding, before role gating, at the *current* compact index.
+        refs = torch.stack((roots, torch.zeros_like(roots)), dim=1)
+        table = rules.encode_active([refs])
+        indices = rules._remap[roots]
+        if (indices == 0).any():
+            raise ValueError("unmapped face root")
+        parts = probes.losses(table[indices], targets, rows)
+        loss = 0
+        for name, value in parts.items():
+            if name in targets.numbers:
+                present = targets.numbers[name][0]
+                scale = present[rows].sum() / present[train_rows].sum()
+            else:
+                scale = len(rows) / len(train_rows)
+            loss = loss + value * scale
+        if not torch.isfinite(loss):
+            raise FloatingPointError("nonfinite probe loss")
+        return torch.autograd.grad(loss, rules.symbol.weight)[0]
+    finally:
+        rules.clear()
+
+
+class CardStageGradients(unittest.TestCase):
+    def setUp(self):
+        torch.manual_seed(41)
+        torch.set_num_threads(1)
+
+    def test_only_new_training_symbols_receive_gradients(self):
+        data = forest_with_roots()
+        known = data["tags"].copy()
+        # Both sets use the shared subtree. Only card 10 uses the last
+        # operator. Its gradient must stay zero even in the full DAG.
+        for name, children in [("shared", [1]), ("train", [7, 7]), ("held", [7])]:
+            data["nodes"].append({"tag": len(data["tags"]), "children": children, "bytes": []})
+            data["tags"].append(name)
+        data["roots"].update({"c/1/0": 8, "c/10/0": 9})
+        rules = RuleEncoder(data, 16)
+        targets = Targets(labels_for(data), data["roots"], holdout_every=10)
+        probes = Probes(rules.width, targets).requires_grad_(False)
+        rows = (~targets.validation).nonzero().flatten()
+        self.assertEqual(targets.card[rows].tolist(), [1, 2, 11])
+
+        def direct(which):
+            features = rules.encode_catalog()[targets.node[which]]
+            loss = sum(probes.losses(features, targets, which).values())
+            return torch.autograd.grad(loss, rules.symbol.weight)[0]
+
+        unmasked = direct(rows)
+        self.assertGreater(float(unmasked[:len(known)].norm()), 0)
+        # A synthetic positive control rules out a disconnected held-out path.
+        self.assertGreater(float(direct(torch.arange(4))[-1].norm()), 0)
+        before = rules.symbol.weight.detach().clone()
+        new = restrict_to_new_tags(rules, known)
+        self.assertEqual([name for name, param in rules.named_parameters() if param.requires_grad],
+                         ["symbol.weight"])
+        expected = direct(rows)
+        self.assertEqual(expected.abs().amax(dim=1).nonzero().flatten().tolist(), [5, 6])
+        torch.testing.assert_close(expected, unmasked * new[:, None], rtol=0, atol=0)
+        for size in (1, 2, 3):
+            actual = sum(partial_gradient(rules, probes, targets, batch, rows)
+                         for batch in rows.split(size))
+            torch.testing.assert_close(actual, expected, rtol=2e-5, atol=1e-6)
+            self.assertIsNone(rules._remap)
+        with self.assertRaisesRegex(ValueError, "held-out"):
+            partial_gradient(rules, probes, targets, torch.arange(4), rows)
+        torch.testing.assert_close(rules.symbol.weight, before, rtol=0, atol=0)
+
+
+@unittest.skipUnless(os.getenv("BAYLEE_CARD_GRADIENT_DIR"), "requires a trusted local catalog fixture")
+class FrozenCardGradients(unittest.TestCase):
+    def test_training_gradients_match_rust_face_coverage(self):
+        torch.set_num_threads(1)
+        torch.manual_seed(41)
+        directory = Path(os.environ["BAYLEE_CARD_GRADIENT_DIR"])
+        checkpoint = Path(os.environ["BAYLEE_DECK_FROZEN_ROOT"]) / "net.pt"
+        report_path = directory / "h1-split.json"
+        label_path = directory / "current-labels.json"
+        self.assertEqual(file_digest(report_path), os.environ["BAYLEE_CARD_SPLIT_SHA256"])
+        self.assertEqual(file_digest(label_path), os.environ["BAYLEE_CARD_LABELS_SHA256"])
+        report = json.loads(report_path.read_bytes())
+        labels = json.loads(label_path.read_bytes())
+        split = report["card_stage_coverage"]
+        self.assertEqual(labels["catalog_sha256"], report["catalog_sha256"])
+        # Authenticate the checkpoint independently before invoking the PyTorch loader.
+        trusted = os.environ["BAYLEE_DECK_FROZEN_SHA256"]
+        self.assertEqual(file_digest(checkpoint), trusted)
+        source, player, _ = load_export_checkpoint(checkpoint)
+        self.assertEqual((source["model_version"], source["encoder_version"]), (5, 11))
+        old = player.rules
+        self.assertEqual(old.digest, report["model_structure_sha256"])
+        del player, source
+        # Temporary donor initialization only. Never write a refreshed checkpoint.
+        data = json.loads((directory / "card_structure.json").read_bytes())
+        rules = refresh_encoder(old, data, allow_new_operators=True)
+        self.assertEqual(rules.digest, report["catalog_sha256"])
+        new = restrict_to_new_tags(rules, old.data["tags"])
+        del old
+        tags = data["tags"]
+        self.assertEqual({tag for tag, flag in zip(tags, new.tolist()) if flag}, set(report["new_tags"]))
+        targets = Targets(labels, data["roots"], split["holdout_every"])
+        train = (~targets.validation).nonzero().flatten()
+        self.assertEqual(len(train), split["train_faces"])
+        self.assertEqual(int(targets.validation.sum()), split["validation_faces"])
+        probes = Probes(rules.width, targets).requires_grad_(False)
+        expected = set(split["train_only"]) | set(split["both"])
+        forbidden = set(split["validation_only"]) | set(split["neither"])
+        self.assertFalse(expected & forbidden)
+        self.assertEqual(expected | forbidden, set(report["new_tags"]))
+        allowed = torch.tensor([tag in expected for tag in tags])
+        initial = rules.symbol.weight.detach().clone()
+        total = torch.zeros_like(initial)
+        reached = torch.zeros_like(new)
+        for rows in train.split(128):
+            gradient = partial_gradient(rules, probes, targets, rows, train)
+            self.assertTrue(torch.isfinite(gradient).all())
+            self.assertEqual(int(gradient[~allowed].count_nonzero()), 0)
+            reached |= gradient.ne(0).any(dim=1)
+            total += gradient
+        self.assertTrue(torch.isfinite(total).all())
+        self.assertTrue(torch.equal(allowed, reached), f"missing batch gradients: {int((allowed & ~reached).sum())}")
+        self.assertTrue(torch.equal(allowed, total.ne(0).any(dim=1)))
+        torch.testing.assert_close(rules.symbol.weight, initial, rtol=0, atol=0)
+        self.assertEqual(file_digest(checkpoint), trusted)
+        print(f"{len(train)} training faces, {len(expected)} new symbols reached, "
+              f"{len(forbidden)} excluded, gradient norm {float(total.norm()):.8g}", flush=True)
