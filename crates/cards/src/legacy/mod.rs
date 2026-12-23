@@ -2921,6 +2921,64 @@ mod tests {
         );
     }
 
+    /// The order is the code's own: a table with one card's two rows newest
+    /// first, a lower card after a higher one and one row filed twice answers
+    /// as the sorted one would, and the first of the twins wins.
+    #[test]
+    fn a_table_in_any_order_is_searched_sorted() {
+        const LOW: CardIndex = CardIndex::new(3);
+        const HIGH: CardIndex = CardIndex::new(8);
+        static MIXED: [Row; 5] = [
+            Row {
+                card: HIGH,
+                fixed_in: 5,
+                old: &r5_abeyance::CARD,
+            },
+            Row {
+                card: HIGH,
+                fixed_in: 2,
+                old: &r5_abundance::CARD,
+            },
+            Row {
+                card: LOW,
+                fixed_in: 4,
+                old: &r5_volcanic_wind::CARD,
+            },
+            Row {
+                card: HIGH,
+                fixed_in: 5,
+                old: &r5_warped_devotion::CARD,
+            },
+            Row {
+                card: LOW,
+                fixed_in: 1,
+                old: &r5_zuberi_golden_feather::CARD,
+            },
+        ];
+        let table = ByCard::of(&MIXED);
+        let answers = |card| {
+            (0..=6)
+                .map(|revision| table.before(card, revision).map(CardDef::name))
+                .collect::<Vec<_>>()
+        };
+        let [abeyance, abundance, wind, zuberi] = [
+            r5_abeyance::CARD.name(),
+            r5_abundance::CARD.name(),
+            r5_volcanic_wind::CARD.name(),
+            r5_zuberi_golden_feather::CARD.name(),
+        ]
+        .map(Some);
+        assert_eq!(answers(LOW), [zuberi, wind, wind, wind, None, None, None]);
+        assert_eq!(
+            answers(HIGH),
+            [
+                abundance, abundance, abeyance, abeyance, abeyance, None, None
+            ]
+        );
+        assert_eq!(answers(CardIndex::new(5)), [None; 7]);
+        assert_eq!(answers(CardIndex::new(9)), [None; 7]);
+    }
+
     /// Every copy names the card its row is for, no fix is written for a
     /// revision this build does not play, and a card fixed twice has the older
     /// copy up to its first fix and the newer one after it.
