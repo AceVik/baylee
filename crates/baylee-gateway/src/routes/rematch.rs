@@ -205,15 +205,6 @@ pub(super) fn may_rematch(
             "start challenge retries through Central",
         ));
     }
-    // A draft match plays the decks its pod holds, which no saved deck stands
-    // for: its rematch would seat both players with nothing to play. The
-    // pod's next round is the way on.
-    if game.state == LobbyState::Over && game.seats.iter().any(crate::lobby::LobbySeat::drafted) {
-        return Err(err(
-            StatusCode::CONFLICT,
-            "return to the draft for its next round",
-        ));
-    }
     if game
         .execution
         .as_ref()
@@ -222,6 +213,16 @@ pub(super) fn may_rematch(
         return Err(err(
             StatusCode::CONFLICT,
             "continue Tower runs through the Tower service",
+        ));
+    }
+    // A draft match plays the decks its pod holds, which no saved deck stands
+    // for: its rematch would seat both players with nothing to play. The
+    // pod's next round is the way on. Behind the Tower, whose climber has no deck
+    // on the chair either.
+    if game.state == LobbyState::Over && game.seats.iter().any(crate::lobby::LobbySeat::drafted) {
+        return Err(err(
+            StatusCode::CONFLICT,
+            "return to the draft for its next round",
         ));
     }
     Ok(())
@@ -257,10 +258,14 @@ mod tests {
             baylee_build::COMMIT,
             u32::from(AIProfile::GENERATION),
         ));
-        assert!(matches!(
-            may_rematch(&game, "owner"),
-            Err((StatusCode::CONFLICT, _))
-        ));
+        // While it is played and once it is over: a climber's chair names no
+        // deck, and neither does a drafter's.
+        for state in [LobbyState::Playing, LobbyState::Over] {
+            game.state = state;
+            let (status, body) = may_rematch(&game, "owner").expect_err("a Tower game");
+            assert_eq!(status, StatusCode::CONFLICT);
+            assert!(body.error.contains("Tower"), "{}", body.error);
+        }
     }
 
     #[test]
