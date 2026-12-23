@@ -1543,9 +1543,6 @@ fn wave28d_p3_refusals() {
          SVar:DBDraw:DB$ Draw | NumCards$ X | Defined$ TriggeredPlayer | SubAbility$ DBCleanup\n\
          SVar:DBCleanup:DB$ Cleanup | ClearRemembered$ True\n\
          SVar:X:Remembered$Amount",
-        // Player Shroud (no Modifier::PlayerShroud in DSL) -> MUST refuse!
-        "Name:GildedLightLike\nManaCost:1 W\nTypes:Instant\n\
-         A:SP$ Pump | Defined$ You | KW$ Shroud",
         // Token.Cost PayEnergy / compound Mana+Sac -> MUST refuse!
         "Name:AetherChaserLike\nManaCost:1 R\nTypes:Creature Human Artificer\nPT:2/1\n\
          T:Mode$ Attacks | ValidCard$ Card.Self | Execute$ TrigToken\n\

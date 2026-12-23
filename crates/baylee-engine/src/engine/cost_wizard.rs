@@ -80,6 +80,7 @@ pub const fn needs_an_answer(part: &CostPart) -> bool {
             | CostPart::RevealFromHand(_)
             | CostPart::RevealFromHandX(_)
             | CostPart::CollectEvidence(_)
+            | CostPart::Teamwork(_)
             | CostPart::Waterbend(_)
             | CostPart::WaterbendX
     )
@@ -327,6 +328,20 @@ pub(crate) fn options_with_context(
                 })
                 .collect();
         }
+        CostPart::Teamwork(_) => {
+            return state
+                .battlefield_view()
+                .into_iter()
+                .filter(|&id| {
+                    id != source
+                        && state.object(id).is_some_and(|o| {
+                            o.controller == player
+                                && !o.status.contains(Status::TAPPED)
+                                && o.characteristics().types.contains(TypeSet::CREATURE)
+                        })
+                })
+                .collect();
+        }
         CostPart::CollectEvidence(_) => {
             return state
                 .zones
@@ -487,6 +502,18 @@ pub(crate) fn prune_incomplete_forage_graveyard(state: &GameState, listed: &mut 
     }
 }
 
+/// Whether `own` taps the source or takes it off the battlefield.
+pub(crate) const fn spends_itself(own: &CostPart) -> bool {
+    matches!(
+        own,
+        CostPart::TapSelf
+            | CostPart::ExertSelf
+            | CostPart::SacrificeSelf
+            | CostPart::ReturnSelfToHand
+            | CostPart::ExileSelf
+    )
+}
+
 /// Whether `own` pays with the source the way `part` would pay with a
 /// chosen object — the pairs [`menu`] keeps the source off.
 const fn spends_the_source_as(own: &CostPart, part: &CostPart) -> bool {
@@ -497,6 +524,7 @@ const fn spends_the_source_as(own: &CostPart, part: &CostPart) -> bool {
             CostPart::TapN { .. }
                 | CostPart::TapOther(_)
                 | CostPart::TapX(_)
+                | CostPart::Teamwork(_)
                 | CostPart::Waterbend(_)
                 | CostPart::WaterbendX
         ) | (
@@ -531,7 +559,10 @@ const fn spends_the_source_as(own: &CostPart, part: &CostPart) -> bool {
 pub(crate) const fn prompt(part: &CostPart) -> ChoicePrompt {
     match part {
         CostPart::Discard(_) | CostPart::DiscardX(_) => ChoicePrompt::CostDiscard,
-        CostPart::TapN { .. } | CostPart::TapOther(_) | CostPart::TapX(_) => ChoicePrompt::CostTap,
+        CostPart::TapN { .. }
+        | CostPart::TapOther(_)
+        | CostPart::TapX(_)
+        | CostPart::Teamwork(_) => ChoicePrompt::CostTap,
         CostPart::Waterbend(_) | CostPart::WaterbendX => ChoicePrompt::Waterbend,
         CostPart::Crew(power) => ChoicePrompt::CostCrew { power: *power },
         CostPart::Saddle(power) => ChoicePrompt::CostSaddle { power: *power },
@@ -633,6 +664,7 @@ pub(crate) fn pay(
             | CostPart::TapX(_)
             | CostPart::Crew(_)
             | CostPart::Saddle(_)
+            | CostPart::Teamwork(_)
             | CostPart::Waterbend(_)
             | CostPart::WaterbendX
     ) {

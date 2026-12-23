@@ -28,6 +28,8 @@ pub(crate) fn filter_reads_board_state(filter: &baylee_cards_dsl::Filter) -> boo
         | Filter::Tapped
         | Filter::Untapped
         | Filter::Attacking
+        | Filter::AttackingAlone
+        | Filter::HasDealtCombatDamage
         | Filter::AttackingYouOrYourPlaneswalker
         | Filter::DefendingPlayerIsYou
         | Filter::FirstMatchingSpellThisTurn(_)
@@ -42,6 +44,9 @@ pub(crate) fn filter_reads_board_state(filter: &baylee_cards_dsl::Filter) -> boo
         | Filter::Flipped
         | Filter::Monstrous
         | Filter::Suspected
+        | Filter::Goaded
+        | Filter::Renowned
+        | Filter::Transformed
         | Filter::Solved
         | Filter::Saddled
         | Filter::RingBearer
@@ -68,9 +73,10 @@ pub(crate) fn filter_reads_board_state(filter: &baylee_cards_dsl::Filter) -> boo
         | Filter::BlockedByRemembered
         | Filter::SharesNameWithAnotherPermanent => true,
         Filter::And(parts) | Filter::Or(parts) => parts.iter().any(filter_reads_board_state),
-        Filter::Not(f) | Filter::ControllerControls(f) | Filter::TargetsYouControl(f) => {
-            filter_reads_board_state(f)
-        }
+        Filter::Not(f)
+        | Filter::HasAttached(f)
+        | Filter::ControllerControls(f)
+        | Filter::TargetsYouControl(f) => filter_reads_board_state(f),
         _ => false,
     }
 }
@@ -108,6 +114,7 @@ fn filter_reads_reference_at(filter: &baylee_cards_dsl::Filter, depth: u8) -> bo
         }
         Filter::Not(f)
         | Filter::AttachedTo(f)
+        | Filter::HasAttached(f)
         | Filter::BlockedThisTurnBy(f)
         | Filter::LowestManaValueOnBattlefield(f)
         | Filter::SharesAColorWith(f)
@@ -127,6 +134,7 @@ fn amount_reads_reference_at(amount: &baylee_cards_dsl::Amount, depth: u8) -> bo
     match amount {
         Amount::DistinctColorsAmong(f)
         | Amount::BasicLandTypesAmong(f)
+        | Amount::SubtypesAmong { filter: f, .. }
         | Amount::CountOf { filter: f, .. }
         | Amount::ControlledCount { filter: f, .. }
         | Amount::DamageThisTurn { by: f, .. }
@@ -208,7 +216,12 @@ fn pt_count_reads_combat(count: baylee_cards_dsl::PtCount) -> bool {
         PtCount::Plus { base, .. }
         | PtCount::Complement { count: base, .. }
         | PtCount::Twice(base) => pt_count_reads_combat(*base),
-        PtCount::DefendingPlayerControls(_) | PtCount::ControllerOrDefenderControls(_) => true,
+        PtCount::Sum(left, right) => pt_count_reads_combat(*left) || pt_count_reads_combat(*right),
+        // An amount may read anything the board says: as with
+        // `ModifyPTByAmount`, every announced change counts it again.
+        PtCount::Of(_)
+        | PtCount::DefendingPlayerControls(_)
+        | PtCount::ControllerOrDefenderControls(_) => true,
         PtCount::DistinctColorsAmong(f)
         | PtCount::DistinctNamesAmong(f)
         | PtCount::GreatestManaValueAmong(f)
@@ -452,6 +465,7 @@ fn filter_reads_crime(filter: &baylee_cards_dsl::Filter, depth: u8) -> bool {
         }
         Filter::Not(f)
         | Filter::AttachedTo(f)
+        | Filter::HasAttached(f)
         | Filter::BlockedThisTurnBy(f)
         | Filter::LowestManaValueOnBattlefield(f)
         | Filter::SharesAColorWith(f)
@@ -480,6 +494,7 @@ fn amount_reads_crime_at(amount: &baylee_cards_dsl::Amount, depth: u8) -> bool {
         }
         Amount::DistinctColorsAmong(f)
         | Amount::BasicLandTypesAmong(f)
+        | Amount::SubtypesAmong { filter: f, .. }
         | Amount::CountOf { filter: f, .. }
         | Amount::ControlledCount { filter: f, .. }
         | Amount::DamageThisTurn { by: f, .. }
@@ -517,6 +532,9 @@ fn amount_reads_crime_at(amount: &baylee_cards_dsl::Amount, depth: u8) -> bool {
 
 fn modifier_reads_crime(modifier: &baylee_cards_dsl::Modifier) -> bool {
     use baylee_cards_dsl::Modifier;
+    if modifier.any_counted_amount(&|a| amount_reads_crime_at(a, 0)) {
+        return true;
+    }
     match modifier {
         Modifier::GrantTriggered {
             trigger, effects, ..
@@ -749,6 +767,7 @@ fn filter_reads_expend(filter: &baylee_cards_dsl::Filter, depth: u8) -> bool {
         }
         Filter::Not(f)
         | Filter::AttachedTo(f)
+        | Filter::HasAttached(f)
         | Filter::BlockedThisTurnBy(f)
         | Filter::LowestManaValueOnBattlefield(f)
         | Filter::SharesAColorWith(f)
@@ -782,6 +801,7 @@ fn amount_reads_expend_at(amount: &baylee_cards_dsl::Amount, depth: u8) -> bool 
         }
         Amount::DistinctColorsAmong(f)
         | Amount::BasicLandTypesAmong(f)
+        | Amount::SubtypesAmong { filter: f, .. }
         | Amount::CountOf { filter: f, .. }
         | Amount::ControlledCount { filter: f, .. }
         | Amount::DamageThisTurn { by: f, .. }
@@ -819,6 +839,9 @@ fn amount_reads_expend_at(amount: &baylee_cards_dsl::Amount, depth: u8) -> bool 
 
 fn modifier_reads_expend(modifier: &baylee_cards_dsl::Modifier) -> bool {
     use baylee_cards_dsl::Modifier;
+    if modifier.any_counted_amount(&|a| amount_reads_expend(a)) {
+        return true;
+    }
     match modifier {
         Modifier::GrantTriggered {
             trigger, effects, ..
@@ -1021,6 +1044,24 @@ pub(crate) fn card_reads_energy_removed(def: &CardDef) -> bool {
 pub(crate) fn card_reads_opponents_attacked(def: &CardDef) -> bool {
     card_reads_pred(def, &|_| false, &|amt| {
         matches!(amt, baylee_cards_dsl::Amount::OpponentsAttackedThisTurn)
+    })
+}
+
+/// Whether `def` asks which permanents have dealt combat damage
+/// ([`GameFacts`](super::game_facts::GameFacts)).
+pub(crate) fn card_reads_combat_damagers(def: &CardDef) -> bool {
+    card_reads_filter_or_modifier(
+        def,
+        &|filter| matches!(filter, baylee_cards_dsl::Filter::HasDealtCombatDamage),
+        &|_| false,
+    )
+}
+
+/// Whether `def` asks how many extra turns a player has begun this game
+/// ([`GameFacts`](super::game_facts::GameFacts)).
+pub(crate) fn card_reads_extra_turns_begun(def: &CardDef) -> bool {
+    card_reads_pred(def, &|_| false, &|amount| {
+        matches!(amount, baylee_cards_dsl::Amount::ExtraTurnsBegun)
     })
 }
 
@@ -1576,6 +1617,7 @@ fn filter_matches(
             .any(|f| filter_matches(f, cond_pred, amt_pred, depth)),
         Filter::Not(f)
         | Filter::AttachedTo(f)
+        | Filter::HasAttached(f)
         | Filter::BlockedThisTurnBy(f)
         | Filter::LowestManaValueOnBattlefield(f)
         | Filter::SharesAColorWith(f)
@@ -1612,6 +1654,7 @@ fn amt_matches(
         }
         Amount::DistinctColorsAmong(f)
         | Amount::BasicLandTypesAmong(f)
+        | Amount::SubtypesAmong { filter: f, .. }
         | Amount::CountOf { filter: f, .. }
         | Amount::ControlledCount { filter: f, .. }
         | Amount::DamageThisTurn { by: f, .. }
@@ -1656,6 +1699,9 @@ fn modifier_matches(
     amt_pred: &impl Fn(&baylee_cards_dsl::Amount) -> bool,
 ) -> bool {
     use baylee_cards_dsl::Modifier;
+    if modifier.any_counted_amount(&|a| amt_matches(a, cond_pred, amt_pred, 0)) {
+        return true;
+    }
     match modifier {
         Modifier::GrantTriggered { effects, .. } | Modifier::GrantActivated { effects, .. } => {
             effects_match(effects, cond_pred, amt_pred)
@@ -2091,6 +2137,7 @@ fn filter_reads_cast_origin_zone(filter: &baylee_cards_dsl::Filter, depth: u8) -
             .any(|f| filter_reads_cast_origin_zone(f, depth + 1)),
         Filter::Not(f)
         | Filter::AttachedTo(f)
+        | Filter::HasAttached(f)
         | Filter::BlockedThisTurnBy(f)
         | Filter::LowestManaValueOnBattlefield(f)
         | Filter::SharesAColorWith(f)
@@ -2177,6 +2224,7 @@ fn amt_reads_cast_origin_zone(amount: &baylee_cards_dsl::Amount, depth: u8) -> b
         }
         Amount::DistinctColorsAmong(f)
         | Amount::BasicLandTypesAmong(f)
+        | Amount::SubtypesAmong { filter: f, .. }
         | Amount::CountOf { filter: f, .. }
         | Amount::ControlledCount { filter: f, .. }
         | Amount::DamageThisTurn { by: f, .. }
@@ -2271,6 +2319,9 @@ fn trigger_reads_cast_origin_zone(trigger: &baylee_cards_dsl::Trigger) -> bool {
 
 fn modifier_reads_cast_origin_zone(modifier: &baylee_cards_dsl::Modifier) -> bool {
     use baylee_cards_dsl::Modifier;
+    if modifier.any_counted_amount(&|a| amt_reads_cast_origin_zone(a, 0)) {
+        return true;
+    }
     match modifier {
         Modifier::GrantTriggered {
             trigger, effects, ..
@@ -2577,6 +2628,7 @@ fn filter_reads_fm(
             .any(|f| filter_reads_fm(f, filter_pred, depth + 1)),
         Filter::Not(f)
         | Filter::AttachedTo(f)
+        | Filter::HasAttached(f)
         | Filter::BlockedThisTurnBy(f)
         | Filter::LowestManaValueOnBattlefield(f)
         | Filter::SharesAColorWith(f)
@@ -2671,6 +2723,7 @@ fn amt_reads_fm(
         }
         Amount::DistinctColorsAmong(f)
         | Amount::BasicLandTypesAmong(f)
+        | Amount::SubtypesAmong { filter: f, .. }
         | Amount::CountOf { filter: f, .. }
         | Amount::ControlledCount { filter: f, .. }
         | Amount::DamageThisTurn { by: f, .. }
@@ -2777,7 +2830,7 @@ fn modifier_reads_fm(
     mod_pred: &impl Fn(&baylee_cards_dsl::Modifier) -> bool,
 ) -> bool {
     use baylee_cards_dsl::Modifier;
-    if mod_pred(modifier) {
+    if mod_pred(modifier) || modifier.any_counted_amount(&|a| amt_reads_fm(a, filter_pred, 0)) {
         return true;
     }
     match modifier {
@@ -3857,6 +3910,7 @@ fn filter_has_surveilled(filter: &baylee_cards_dsl::Filter, depth: u8) -> bool {
         }
         Filter::Not(f)
         | Filter::AttachedTo(f)
+        | Filter::HasAttached(f)
         | Filter::BlockedThisTurnBy(f)
         | Filter::LowestManaValueOnBattlefield(f)
         | Filter::SharesAColorWith(f)

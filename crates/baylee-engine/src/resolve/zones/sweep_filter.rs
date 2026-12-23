@@ -91,6 +91,11 @@ pub(super) fn matches(
             .attached_to
             .and_then(|host| state.object(host))
             .is_some_and(|host_obj| matches(inner, state, host_obj, res)),
+        Filter::HasAttached(inner) => state.battlefield_seen().any(|id| {
+            state.object(id).is_some_and(|attached| {
+                attached.attached_to == Some(object.id) && matches(inner, state, attached, res)
+            })
+        }),
         Filter::And(parts) => parts.iter().all(|part| matches(part, state, object, res)),
         Filter::Or(parts) => parts.iter().any(|part| matches(part, state, object, res)),
         Filter::Not(part) => !matches(part, state, object, res),

@@ -562,6 +562,16 @@ pub(crate) fn event_object_identity(state: &GameState, res: &Resolution) -> Opti
         })
 }
 
+/// The object of the event as the trigger saw it: that incarnation, wherever
+/// it is by now (CR 608.2h).
+fn event_object_as_seen<'a>(state: &'a GameState, res: &Resolution) -> Option<&'a GameObject> {
+    let event = res.event_object?;
+    let version = event_object_identity(state, res).map(|(version, _)| version);
+    state
+        .damage_source(event, version)
+        .or_else(|| state.object_or_departed(event))
+}
+
 /// The source incarnation an ability captured, independent of later moves.
 pub(crate) fn source_version(state: &GameState, res: &Resolution) -> Option<u32> {
     if let Some(version) = res.subject.source_version {
@@ -992,6 +1002,11 @@ pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &R
                     .map(|p| p.mana_spent)
             })
             .unwrap_or(0),
+        Amount::EventColors => event_object_as_seen(state, res)
+            .map_or(0, |object| u32::from(object.characteristics().colors.len())),
+        Amount::EventManaSymbols(color) => event_object_as_seen(state, res).map_or(0, |object| {
+            eval::mana_symbols_of(object, baylee_core::color::ColorSet::from_slice(&[*color]))
+        }),
         // Off the triggered ability, where stacking it wrote the event's
         // amount.
         Amount::EventManaValue => state
@@ -1465,6 +1480,15 @@ pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &R
                 .iter()
                 .filter(|t| seen.contains(*t))
                 .count() as u32
+        }
+        Amount::SubtypesAmong { kind, filter } if filter_reads_resolution_player(filter) => {
+            eval::subtypes_of_kind(
+                *kind,
+                state
+                    .battlefield_seen()
+                    .filter_map(|id| state.object(id))
+                    .filter(|object| matches_in_resolution(filter, state, object, you, res, None)),
+            )
         }
         Amount::GreatestPowerAmong(filter) => {
             eval::greatest_among(state, filter, eval::GreatestMetric::Power, |object| {
@@ -2116,6 +2140,7 @@ fn filter_reads_resolution_player_at(filter: &baylee_cards_dsl::Filter, depth: u
             .any(|f| filter_reads_resolution_player_at(f, depth)),
         Filter::Not(f)
         | Filter::AttachedTo(f)
+        | Filter::HasAttached(f)
         | Filter::BlockedThisTurnBy(f)
         | Filter::LowestManaValueOnBattlefield(f)
         | Filter::SharesAColorWith(f)
@@ -2156,6 +2181,9 @@ fn amount_reads_resolution_player_at(amount: &baylee_cards_dsl::Amount, depth: u
         | A::RememberedPower
         | A::RememberedToughness
         | A::EventManaSpentToCast
+        | A::EventColors
+        | A::EventManaSymbols(_)
+        | A::ExtraTurnsBegun
         | A::TargetManaSpentToCast => true,
         A::LibrarySize(r)
         | A::HandSize(r)
@@ -2225,6 +2253,7 @@ fn amount_reads_resolution_player_at(amount: &baylee_cards_dsl::Amount, depth: u
         A::DistinctColorsAmong(f)
         | A::DistinctPowersAmong(f)
         | A::BasicLandTypesAmong(f)
+        | A::SubtypesAmong { filter: f, .. }
         | A::CountOf { filter: f, .. }
         | A::DamageThisTurn { by: f, .. }
         | A::GreatestPowerAmong(f)
@@ -2352,6 +2381,12 @@ pub(super) fn matches_in_resolution_with_chars(
             .is_some_and(|host_obj| {
                 matches_in_resolution(inner, state, host_obj, you, res, chooser)
             }),
+        Filter::HasAttached(inner) => state.battlefield_seen().any(|id| {
+            state.object(id).is_some_and(|attached| {
+                attached.attached_to == Some(obj.id)
+                    && matches_in_resolution(inner, state, attached, you, res, chooser)
+            })
+        }),
         Filter::ControllerControls(inner) => state.battlefield_seen().any(|id| {
             state.object(id).is_some_and(|perm| {
                 perm.controller == obj.controller
@@ -3272,9 +3307,15 @@ fn may_clause_possible(state: &GameState, res: &Resolution, effects: &[Effect]) 
             ..,
         ] => subjects::source(state, res)
             .is_some_and(|source| subjects::on_battlefield(state, source)),
+        // "You may remove a time counter from this card" speaks of a card in
+        // exile. COMPAT(rules_revision 6): below it that was never asked.
         [Effect::RemoveCounterSelf { kind, n }, ..] => state.object(res.source).is_some_and(|o| {
-            o.zone == crate::zone::Zone::Battlefield
+            (o.zone == crate::zone::Zone::Battlefield
                 && !o.status.contains(crate::object::Status::PHASED_OUT)
+                || o.zone == crate::zone::Zone::Exile
+                    && state.rules_revision >= 6
+                    && subjects::source(state, res)
+                        .is_some_and(|source| subjects::is_current(state, source)))
                 && o.counters.get(*kind) >= *n
         }),
         [

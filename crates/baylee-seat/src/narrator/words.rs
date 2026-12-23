@@ -11,7 +11,7 @@
 use baylee_cards_dsl::KeywordSet;
 use baylee_core::mana::ManaColor;
 use baylee_core::types::{SupertypeSet, TypeSet};
-use baylee_engine::choice::{ChoicePrompt, Measure};
+use baylee_engine::choice::{CardTotal, ChoicePrompt, Measure};
 use baylee_view::{CounterKind, Phase, Step};
 
 /// A step or phase by its name in the rules (CR 500.1, 505.1, 506.1).
@@ -501,6 +501,18 @@ pub const fn hand_choice_prompt(max: u8) -> &'static str {
     } else {
         "Inspect the hand, then choose the cards for its owner to discard"
     }
+}
+
+/// The total power a choice of cards asks for.
+pub(super) fn power_asked_for(total: Option<&CardTotal>) -> Option<i32> {
+    total
+        .filter(|total| total.of == Measure::Power)
+        .and_then(|total| total.at_least)
+}
+
+/// A cost paid by tapping creatures with a total power (teamwork N).
+pub(super) fn tap_for_power(power: i32) -> String {
+    format!("Choose creatures to tap to pay the cost (total power {power} or more)")
 }
 
 /// What a card total counts.

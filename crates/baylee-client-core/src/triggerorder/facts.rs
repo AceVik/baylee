@@ -335,6 +335,7 @@ const fn counted(amount: Amount) -> Stuff {
         | Amount::ControlledCount { .. }
         | Amount::DistinctColorsAmong(..)
         | Amount::BasicLandTypesAmong(..)
+        | Amount::SubtypesAmong { .. }
         | Amount::DevotionToManaColor
         | Amount::EnteredThisTurn { .. }
         | Amount::TokensCreatedThisTurn { .. }

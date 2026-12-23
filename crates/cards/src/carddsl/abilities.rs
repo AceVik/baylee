@@ -313,7 +313,8 @@ fn encode_cost_into(cost: &Cost, dst: &mut [f32]) {
             | CostPart::TapX(_)
             | CostPart::TapN { .. }
             | CostPart::Crew(_)
-            | CostPart::Saddle(_) => dst[0] = 1.0,
+            | CostPart::Saddle(_)
+            | CostPart::Teamwork(_) => dst[0] = 1.0,
             CostPart::UntapSelf => dst[1] = 1.0,
             CostPart::SacrificeSelf | CostPart::SacrificeGrantor | CostPart::ReturnSelfToHand => {
                 dst[2] = 1.0;
@@ -402,6 +403,7 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::AttackersDeclaredAtTarget { .. }
         | Trigger::AttackWithAtLeast(_)
         | Trigger::AttackWithAtLeastMatching { .. }
+        | Trigger::AttackWithExactly(_)
         | Trigger::AttacksAndIsntBlocked(_)
         | Trigger::AttacksAlone(_)
         | Trigger::Exerted(_)

@@ -387,6 +387,10 @@ fn reads_source(filter: &Filter) -> bool {
         Filter::And(parts) | Filter::Or(parts) => parts.iter().any(reads_source),
         Filter::Not(part) => reads_source(part),
         Filter::Kicked
+        | Filter::CastUsingTeamwork
+        | Filter::AttackingAlone
+        | Filter::HasAttached(_)
+        | Filter::HasDealtCombatDamage
         | Filter::CastFromHand
         | Filter::WasCast
         | Filter::WasCastByYou
@@ -438,6 +442,7 @@ fn reads_source(filter: &Filter) -> bool {
         | Filter::CmcAtMost(_)
         | Filter::CmcAtLeast(_)
         | Filter::ManaCostIs(_)
+        | Filter::ColorInManaCost(_)
         | Filter::ToughnessAtMost(_)
         | Filter::ToughnessAtLeast(_)
         | Filter::PowerAtLeast(_)
@@ -448,6 +453,11 @@ fn reads_source(filter: &Filter) -> bool {
         | Filter::Solved
         | Filter::Saddled
         | Filter::RingBearer
+        | Filter::Goaded
+        | Filter::Renowned
+        | Filter::Suspended
+        | Filter::Transformed
+        | Filter::EvenManaValue
         | Filter::Modified
         | Filter::InZone(_) => false,
         _ => true,

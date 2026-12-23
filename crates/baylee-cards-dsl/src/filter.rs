@@ -377,6 +377,7 @@ pub enum Filter {
     CouldHaveAttackedThisTurn,
     /// Its controller controls a permanent matching the inner filter
     /// (Seasinger: "target creature whose controller controls an Island").
+    /// [`Self::This`] and [`Self::Another`] inside it speak of the source.
     ControllerControls(&'static Filter),
     /// Was tapped this turn to pay an activation cost of the source permanent
     /// (Vodalian War Machine: "each Merfolk tapped this turn to pay its cost").
@@ -699,6 +700,45 @@ pub enum Filter {
     /// has now, so one that lost them has none. Appended to preserve replay
     /// identities.
     HasToxic,
+    // Lane filters.
+    /// Goaded (CR 701.15b): "a goaded creature". The designation a spell or
+    /// ability gave this incarnation, or a static ability that says it is
+    /// goaded; a permanent that left the battlefield answers as it last was
+    /// there. Appended to preserve replay identities.
+    Goaded,
+    /// Renowned (CR 702.112b): "a renowned creature you control". Appended to
+    /// preserve replay identities.
+    Renowned,
+    /// A suspended card (CR 702.62b): in exile, with suspend and with a time
+    /// counter on it. Appended to preserve replay identities.
+    Suspended,
+    /// A "transformed permanent" (CR 701.27g): a double-faced permanent with
+    /// its back face up, however it got there and whichever kind of
+    /// double-faced card it is. Never a permanent that is several cards
+    /// (melded, merged), nor a copy that is represented by a single-faced
+    /// card. Appended to preserve replay identities.
+    Transformed,
+    /// An even mana value, zero included (CR 202.3): "spells with even mana
+    /// values". An odd one is its negation. Appended to preserve replay
+    /// identities.
+    EvenManaValue,
+    /// A spell cast using teamwork: its teamwork cost was paid as it was cast
+    /// (`CostPart::Teamwork`). Asked of a spell on the stack.
+    CastUsingTeamwork,
+    /// Attacking alone (CR 506.5): attacking while no other creature is,
+    /// however many were declared. Appended to preserve replay identities.
+    AttackingAlone,
+    /// A permanent another matching permanent is attached to: "a creature
+    /// with a Communicator attached to it". The other way round is
+    /// [`Self::AttachedTo`]. Appended to preserve replay identities.
+    HasAttached(&'static Filter),
+    /// One or more mana symbols of this color in the mana cost (CR 107.4),
+    /// a hybrid symbol among them. Appended to preserve replay identities.
+    ColorInManaCost(baylee_core::color::Color),
+    /// Dealt combat damage since it became this permanent: "as long as they
+    /// haven't dealt combat damage yet" is its negation. Appended to preserve
+    /// replay identities.
+    HasDealtCombatDamage,
 }
 
 /// What kind of source produced mana a spell was cast with

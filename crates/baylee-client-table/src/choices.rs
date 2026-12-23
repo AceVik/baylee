@@ -100,6 +100,12 @@ pub(crate) fn cast_card(names: FaceNames<'_>, object: ObjectId) -> Option<CardIn
         .map(|card| card.index)
 }
 
+/// What a cast costs besides its mana when `cost` is a teamwork cost.
+fn teamwork_row(lang: Lang, cost: Option<baylee_cards_dsl::Cost>) -> Option<String> {
+    let total = cost?.teamwork()?;
+    Some(Phrase::TapWithPower.fill(lang, &[&total.to_string()]))
+}
+
 /// One printed sentence of the card `object` is, in the player's own
 /// language — the label a row of the cast chooser wants.
 ///
@@ -1447,9 +1453,13 @@ pub(crate) fn cast_label(
         K::Normal => String::new(),
         K::Kicked => Phrase::CastKicked.text(lang).to_string(),
         K::OptionalCost => {
-            let grants_flash = cast_card(names, object)
+            let face = cast_card(names, object)
                 .and_then(baylee_cards::by_index)
-                .is_some_and(|def| def.faces[0].optional_cost_grants_flash);
+                .map(|def| &def.faces[0]);
+            if let Some(row) = teamwork_row(lang, face.and_then(|face| face.optional_cost)) {
+                return row;
+            }
+            let grants_flash = face.is_some_and(|face| face.optional_cost_grants_flash);
             if grants_flash {
                 Phrase::CastOptionalFlash
             } else {
@@ -1467,11 +1477,22 @@ pub(crate) fn cast_label(
         // words, in the order the card prints them, which is the order they
         // happen in (CR 608.2c), joined by the plus a spree card lists them
         // under.
-        K::Modes(set) => (0..u8::BITS as usize)
-            .filter(|i| set & (1 << i) != 0)
-            .map(|i| mode_label(lang, object, names, i))
-            .collect::<Vec<_>>()
-            .join(" + "),
+        K::Modes(set) => {
+            let modes = (0..u8::BITS as usize)
+                .filter(|i| set & (1 << i) != 0)
+                .map(|i| mode_label(lang, object, names, i))
+                .collect::<Vec<_>>()
+                .join(" + ");
+            // "Choose both instead" for a price that is no mana: the row says
+            // it, since the mana it draws beside the words is unchanged.
+            let entwine = cast_card(names, object)
+                .and_then(baylee_cards::by_index)
+                .and_then(|def| def.faces[0].entwine);
+            match teamwork_row(lang, entwine) {
+                Some(price) => format!("{price}: {modes}"),
+                None => modes,
+            }
+        }
         K::RepeatedModes(packed) => {
             let parts: Vec<String> = (0..8usize)
                 .filter_map(|i| {

@@ -730,6 +730,7 @@ const fn rider_object(rider: &Rider) -> Option<ObjectId> {
         | Rider::TributePaid
         | Rider::RepeatedModes(_)
         | Rider::OptionalCostPaid
+        | Rider::CastUsingTeamwork
         | Rider::OncePerPermanentUsedMask { .. }
         | Rider::ControlledSubtypeOnCast(_)
         | Rider::BeheldCostPower(None, _, _)

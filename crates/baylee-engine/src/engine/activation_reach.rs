@@ -98,11 +98,25 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if !legal.has_mana_source() {
             return false;
         }
+        self.cast_mana(player, card, spend, &legal)
+            .is_none_or(|mana| mana.without(&[]).pays(cost))
+    }
+
+    /// The mana [`Self::reaches_cast_mana`] counts, each source apart; `None`
+    /// where it is not to be counted, because a source or a permission makes
+    /// more than this reads.
+    pub(super) fn cast_mana(
+        &self,
+        player: PlayerId,
+        card: ObjectId,
+        spend: crate::casting::SpendFor,
+        legal: &LegalActions,
+    ) -> Option<CastMana> {
         if crate::casting::spell_mana_spending(&self.state, player, card) != ManaSpending::EXACT {
-            return true;
+            return None;
         }
         if self.taps_trigger_more_mana() {
-            return true;
+            return None;
         }
         let mut reach = Reach::default();
         let spendable = crate::casting::spendable_pool(&self.state, player, spend);
@@ -123,8 +137,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         }
         let mut tap_sources: std::collections::BTreeMap<ObjectId, TapReach> =
             std::collections::BTreeMap::new();
+        let mut paired = Vec::new();
+        let mut alone = std::collections::BTreeSet::new();
         for &id in &legal.mana_abilities {
             let entry = tap_sources.entry(id).or_default();
+            alone.insert(id);
             let colors = crate::casting::intrinsic_mana_colors(&self.state, id);
             if colors.is_empty() {
                 entry.open = true;
@@ -149,15 +166,25 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 },
             ) = self.activation_definition(id, at)
             else {
-                return true;
+                return None;
             };
+            if ab_cost.mana == ManaCost::ZERO
+                && let [
+                    baylee_cards_dsl::CostPart::TapSelf,
+                    helper @ baylee_cards_dsl::CostPart::TapOther(_),
+                ] = ab_cost.parts
+            {
+                paired.push((id, helper));
+            } else {
+                alone.insert(id);
+            }
             let is_plain_tap = ab_cost.mana == ManaCost::ZERO
                 && ab_cost.parts.contains(&baylee_cards_dsl::CostPart::TapSelf);
             if !is_plain_tap {
                 // Non-tap mana abilities (e.g. sacrifice/untap loops) or
                 // mana-paid abilities (filter lands, Nykthos) may produce
                 // more mana than one tap.
-                return true;
+                return None;
             }
             let entry = tap_sources.entry(id).or_default();
             if let Some((made, amount, _)) = baylee_cards_dsl::mana_with_riders(&ab_cost, effects) {
@@ -173,18 +200,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 entry.open = true;
             }
         }
-        for entry in tap_sources.into_values() {
-            if entry.open {
-                reach.anything();
-            } else {
-                for i in 0..6 {
-                    reach.by_color[i] =
-                        reach.by_color[i].saturating_add(u64::from(entry.by_color[i]));
-                }
-                reach.total = reach.total.saturating_add(u64::from(entry.total));
-            }
-        }
-        reach.pays(cost)
+        paired.retain(|(id, _)| !alone.contains(id));
+        Some(CastMana {
+            floating: reach,
+            taps: tap_sources,
+            paired,
+        })
     }
 
     /// Whether tapping a source for mana may trigger more mana (CR 605.1b:
@@ -231,8 +252,42 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default)]
-struct TapReach {
+/// The mana a cast can reach, as [`Engine::cast_mana`] reads it.
+pub(super) struct CastMana {
+    /// What is floating, and what costs no tap.
+    floating: Reach,
+    /// What each permanent makes by its own {T}.
+    pub(super) taps: std::collections::BTreeMap<ObjectId, TapReach>,
+    /// The sources among them that make mana only by tapping another
+    /// permanent beside themselves (Springleaf Drum), with that part of their
+    /// cost.
+    pub(super) paired: Vec<(ObjectId, &'static baylee_cards_dsl::CostPart)>,
+}
+
+impl CastMana {
+    /// What there is while the permanents `named` make none.
+    pub(super) fn without(&self, named: &[ObjectId]) -> Reach {
+        let mut reach = self.floating.clone();
+        for (id, entry) in &self.taps {
+            if named.contains(id) {
+                continue;
+            }
+            if entry.open {
+                reach.anything();
+            } else {
+                for i in 0..6 {
+                    reach.by_color[i] =
+                        reach.by_color[i].saturating_add(u64::from(entry.by_color[i]));
+                }
+                reach.total = reach.total.saturating_add(u64::from(entry.total));
+            }
+        }
+        reach
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct TapReach {
     by_color: [u32; 6],
     total: u32,
     open: bool,

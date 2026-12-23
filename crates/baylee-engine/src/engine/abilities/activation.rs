@@ -1313,16 +1313,16 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 Some(CostPart::CraftMaterials { min, max, .. }) => {
                     *max == 0
                         || (*min == 0
-                            && cost_wizard::menu(
-                                &self.state,
-                                player,
-                                source,
-                                priced_cost,
-                                cost_wizard::asking_parts(priced_cost)
-                                    .nth(self.activation_cost_choices.len())
-                                    .expect("checked"),
-                            )
-                            .is_empty())
+                            && self
+                                .cost_menu(
+                                    player,
+                                    source,
+                                    priced_cost,
+                                    cost_wizard::asking_parts(priced_cost)
+                                        .nth(self.activation_cost_choices.len())
+                                        .expect("checked"),
+                                )
+                                .is_empty())
                 }
                 Some(CostPart::CollectEvidence(0)) => true,
                 Some(part @ (CostPart::Waterbend(_) | CostPart::WaterbendX)) => {
@@ -1333,7 +1333,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     };
                     wb_amount == 0
                         || cost.mana.generic_total() == 0
-                        || cost_wizard::menu(&self.state, player, source, priced_cost, part)
+                        || self
+                            .cost_menu(player, source, priced_cost, part)
                             .iter()
                             .all(|id| {
                                 self.activation_cost_choices
@@ -1351,7 +1352,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             let part = cost_wizard::asking_parts(priced_cost)
                 .nth(asked)
                 .expect("fewer answers in hand than the cost has asking parts");
-            let mut options = cost_wizard::menu(&self.state, player, source, priced_cost, part);
+            let mut options = self.cost_menu(player, source, priced_cost, part);
             // Nothing is paid until every question has an answer (CR 601.2h
             // pays the whole cost at once), so the board the second question
             // is asked of still holds the object the first one named. Taking
@@ -1377,7 +1378,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             if options.is_empty()
                 && !matches!(
                     part,
-                    CostPart::Crew(0) | CostPart::Saddle(0) | CostPart::CollectEvidence(0)
+                    CostPart::Crew(0)
+                        | CostPart::Saddle(0)
+                        | CostPart::Teamwork(0)
+                        | CostPart::CollectEvidence(0)
                 )
             {
                 self.activation_cost_choices.clear();
@@ -1408,7 +1412,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             // creature's power beside it, so an answer short of it is
             // refused for a reason the question gives, and the offer above
             // (`can_afford`) asked the same sum of the same menu.
-            let (max, total) = if let CostPart::Crew(power) | CostPart::Saddle(power) = part {
+            let (max, total) = if let CostPart::Crew(power)
+            | CostPart::Saddle(power)
+            | CostPart::Teamwork(power) = part
+            {
                 let payment = cost_wizard::PowerPayment::new(&self.state, source, part);
                 let weights = options.iter().map(|id| payment.weight(*id)).collect();
                 (
@@ -1514,6 +1521,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         part,
                         CostPart::Crew(0)
                             | CostPart::Saddle(0)
+                            | CostPart::Teamwork(0)
                             | CostPart::CollectEvidence(0)
                             | CostPart::Waterbend(_)
                             | CostPart::WaterbendX

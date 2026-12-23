@@ -381,6 +381,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         self.compute_legal_inner(player, true)
     }
 
+    /// [`Self::compute_legal`] for a caller that reads its mana alone. The
+    /// ways to cast each card are left out: whether one can be paid for asks
+    /// this very list.
     pub(in crate::engine) fn compute_legal_for_mana(&self, player: PlayerId) -> LegalActions {
         self.compute_legal_inner(player, false)
     }
@@ -1195,7 +1198,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         });
         // Only now is `abilities` the list a payment window narrows.
         self.settle_granted_offers(player, &mut legal);
-        self.offer_cast_ways(player, &mut legal);
+        if check_assist {
+            self.offer_cast_ways(player, &mut legal);
+        }
         self.offer_restricted_mana(player, &mut legal);
         legal
     }

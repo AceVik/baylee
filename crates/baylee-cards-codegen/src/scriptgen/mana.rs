@@ -1602,6 +1602,11 @@ impl Tx<'_> {
             let name = self.body.filter_static("COUNT", &expr);
             return Some(format!("Amount::BasicLandTypesAmong(&{name})"));
         }
+        if let Some((valid, kind)) = super::lane_filters::subtypes_among(valid) {
+            let expr = self.filter_expr(valid)?;
+            let name = self.body.filter_static("COUNT", &expr);
+            return Some(super::lane_filters::subtype_count(kind, &name));
+        }
         if let Some(mv_valid) = valid.strip_suffix("$GreatestCardManaCost")
             && !mv_valid.contains('/')
             && !mv_valid.contains('$')
@@ -2370,6 +2375,12 @@ impl Tx<'_> {
         {
             let expr = self.filter_expr(sub)?;
             return Some(format!("Amount::BasicLandTypesAmong(&{expr})"));
+        }
+        if let Some((sub, kind)) = super::lane_filters::subtypes_among(valid)
+            && !has_dynamic_stat(sub)
+        {
+            let expr = self.filter_expr(sub)?;
+            return Some(super::lane_filters::subtype_count(kind, &expr));
         }
         if valid.contains('$') || valid.contains('/') || has_dynamic_stat(valid) {
             return None;

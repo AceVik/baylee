@@ -295,6 +295,13 @@ impl Builder<'_, '_> {
                         self.table
                             .for_decider(&words::band_prompt_with_one_unbanded())
                     }
+                    // Teamwork's reason is the plain tap: the total it asks
+                    // for is the question's own.
+                    baylee_engine::choice::ChoicePrompt::CostTap
+                        if let Some(power) = words::power_asked_for(total.as_ref()) =>
+                    {
+                        self.table.for_decider(&words::tap_for_power(power))
+                    }
                     // One of several questions of one cost part's kind:
                     // Gush's two Islands are asked one at a time, and
                     // "exactly 1" alone read as one Island (report
@@ -347,6 +354,7 @@ impl Builder<'_, '_> {
                 usize::try_from(*min).unwrap_or(usize::MAX),
                 usize::try_from(*max).unwrap_or(usize::MAX),
                 reason,
+                baylee_client_core::targeting::asked_for(self.table.view, &pending),
             ),
             Pending::ChooseSubtype { options, .. } => self.subtype(options),
             Pending::ChooseCardType { options, .. } => {
@@ -1910,6 +1918,7 @@ impl Builder<'_, '_> {
         min: usize,
         max: usize,
         reason: &TargetPrompt,
+        asked: Option<PlayerId>,
     ) {
         let table = self.table;
         let view = table.view;
@@ -1960,6 +1969,13 @@ impl Builder<'_, '_> {
                     None => line.push('.'),
                 }
                 self.line(line);
+                if let Some(player) = asked {
+                    self.line(format!(
+                        "It asks once for each player it speaks of. This is the question \
+                         about {}: only their objects are choices now.",
+                        table.player(player)
+                    ));
+                }
             }
         }
         if let Some(t) = source.filter(|t| t.batch_count > 1) {

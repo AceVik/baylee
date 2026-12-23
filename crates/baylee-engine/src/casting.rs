@@ -3657,6 +3657,13 @@ fn alternative_parts_payable(
         CostPart::PutCounterOnOther { .. } | CostPart::RevealFromHand(_) => {
             !crate::engine::cost_wizard::options(state, player, card, part).is_empty()
         }
+        CostPart::Teamwork(total) => crate::engine::cast_wizard::teamwork_reachable(
+            state,
+            player,
+            card,
+            u32::from(*total),
+            &[],
+        ),
         CostPart::CollectEvidence(mv) => {
             if *mv == 0 {
                 true

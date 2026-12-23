@@ -829,6 +829,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         // Another object's characteristics decide these, so any modifier
         // may move them.
         Filter::AttachedTo(_)
+        | Filter::HasAttached(_)
         | Filter::BlockedThisTurnBy(_)
         | Filter::SharesNameWithAnotherPermanent
         | Filter::SharesAColorWith(_)
@@ -1001,6 +1002,9 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::AttackingYouOrYourPlaneswalker
         | Filter::DefendingPlayerIsYou
         | Filter::Attacking
+        | Filter::AttackingAlone
+        | Filter::HasDealtCombatDamage
+        | Filter::ColorInManaCost(_)
         | Filter::BandedWithSource
         | Filter::NotTargetedByAnotherNamed(_)
         | Filter::Blocking
@@ -1054,6 +1058,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::ManaCostIs(_)
         | Filter::InZone(_)
         | Filter::Kicked
+        | Filter::CastUsingTeamwork
         | Filter::CastFromHand
         | Filter::WasCast
         | Filter::WasCastByYou
@@ -1063,6 +1068,11 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::BlockedByReference
         | Filter::DealtDamageThisTurn
         | Filter::DealtDamageToPlayerThisTurn(_)
+        | Filter::Goaded
+        | Filter::Renowned
+        | Filter::Suspended
+        | Filter::Transformed
+        | Filter::EvenManaValue
         | Filter::BlockedThisTurn
         | Filter::AttackedDuringControllersLastTurn
         | Filter::TwiceCmcExactlyX
@@ -1628,6 +1638,8 @@ fn apply(
         | Modifier::SpellCastLimitPerTurn { .. }
         | Modifier::MatchingSpellCastLimitPerTurn { .. }
         | Modifier::PlayerHexproof { .. }
+        | Modifier::PlayerShroud { .. }
+        | Modifier::MaxHandSize { .. }
         | Modifier::GrantActivated { .. }
         | Modifier::GrantActivatedDefinition(_)
         | Modifier::GrantActivatedFromLinkedExile(_)

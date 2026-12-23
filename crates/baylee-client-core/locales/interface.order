@@ -1101,11 +1101,14 @@ TapToHelpPay
 DelveToHelpPay
 CrewWithPower
 SaddleWithPower
+TapWithPower
+PowerTally
 CollectEvidenceWithManaValue
 ChooseUpTo
 ChooseNewTarget
 ChooseNewTargetOrKeep
 RetargetContext
+TargetForPlayer
 TargetBeforeZoneChange
 TargetReturnedHint
 RetargetOriginal

@@ -1432,6 +1432,12 @@ pub enum Rider {
     Solved,
     /// A synthetic miracle trigger or its copy (CR 702.94b).
     MiracleTrigger,
+    // Lane filters.
+    /// The additional cost paid as this spell was cast was a teamwork cost
+    /// (`CostPart::Teamwork`), beside [`Self::OptionalCostPaid`]: "a spell
+    /// using teamwork" asks which cost it was, and the spell's own text does
+    /// not. A copy is not cast and has none.
+    CastUsingTeamwork,
 }
 
 /// What ends an "exile … until …" (CR 610.3), as [`Rider::Linked`] carries
@@ -1601,6 +1607,7 @@ impl Rider {
             | Self::TributePaid
             | Self::RepeatedModes(_)
             | Self::OptionalCostPaid
+            | Self::CastUsingTeamwork
             | Self::OncePerPermanentUsedMask { .. }
             | Self::ManaTypesSpent(_)
             | Self::ConvokedCount(_)

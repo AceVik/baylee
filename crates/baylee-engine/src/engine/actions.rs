@@ -1319,6 +1319,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 // wizard back at `Kicker`, which asked the kicker question
                 // again, over an unchanged board, forever: a self-play game
                 // stalled on turn 34 casting one Spirit Water Revival.
+                if let Some(wizard) = self.cast_wizard.as_deref()
+                    && wizard.stage == cast_wizard::WizardStage::Convoke
+                    && !self.convoke_leaves_teamwork(wizard, &objects)
+                {
+                    return Err(EngineError::IllegalAction(
+                        "the teamwork cost needs some of these creatures",
+                    ));
+                }
                 if let Some(mut wizard) = self.cast_wizard.take() {
                     if wizard.stage == cast_wizard::WizardStage::Convoke {
                         wizard.convoke_taps = objects.into_iter().collect();

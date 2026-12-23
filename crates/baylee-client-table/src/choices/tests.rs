@@ -353,6 +353,7 @@ fn prompts_that_are_not_indexed_choices_have_no_rows() {
                 min: 1,
                 max: 1,
                 reason: baylee_engine::choice::TargetPrompt::Targets,
+                whose: None,
             },
             Lang::En,
             None,
@@ -1230,4 +1231,16 @@ fn a_spells_endings_are_buttons_that_say_what_they_do() {
             "Ins Exil",
         ]
     );
+}
+
+/// A cast using teamwork taps creatures beside its mana, and its row says so.
+#[test]
+fn a_teamwork_price_names_the_power_it_taps() {
+    use baylee_cards_dsl::cost;
+    assert_eq!(
+        teamwork_row(Lang::En, Some(cost!(Teamwork(3)))).as_deref(),
+        Some("Tap any number of your untapped creatures with total power 3 or more")
+    );
+    assert_eq!(teamwork_row(Lang::En, Some(cost!("{2}"))), None);
+    assert_eq!(teamwork_row(Lang::En, None), None);
 }

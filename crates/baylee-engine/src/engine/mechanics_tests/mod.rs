@@ -531,6 +531,10 @@ pub(super) fn float_all(engine: &mut Bench, seat: PlayerId) {
 }
 
 mod goal_mem_slice_a;
+mod lane_filters;
+mod lane_filters_combat;
+mod lane_filters_counts;
 mod lane_filters_targets;
+mod lane_filters_teamwork;
 mod lane_values_sacrifice;
 mod mech_engine_gaps_w29;

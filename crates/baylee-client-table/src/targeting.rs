@@ -580,7 +580,9 @@ fn filter_reaches_other_zones(filter: &Filter) -> bool {
         Filter::ByGift { ordinary, promised } => {
             filter_reaches_other_zones(ordinary) || filter_reaches_other_zones(promised)
         }
-        Filter::Not(inner) | Filter::AttachedTo(inner) => filter_reaches_other_zones(inner),
+        Filter::Not(inner) | Filter::AttachedTo(inner) | Filter::HasAttached(inner) => {
+            filter_reaches_other_zones(inner)
+        }
         _ => false,
     }
 }
@@ -773,6 +775,11 @@ fn matches_at(
             .attackers
             .iter()
             .any(|attacker| attacker.creature == object.id),
+        // CR 506.5: it attacks and nothing else does.
+        Filter::AttackingAlone => matches!(
+            view.combat.attackers.as_slice(),
+            [only] if only.creature == object.id
+        ),
         Filter::Blocking => view
             .combat
             .blockers
@@ -826,8 +833,40 @@ fn matches_at(
             // lacks a target. Only the host's public projection is read.
             return matches(view, view.object(host)?, inner);
         }
+        Filter::HasAttached(inner) => {
+            let mut unknown = false;
+            for attached in &view.battlefield {
+                if attached.attached_to != Some(object.id) {
+                    continue;
+                }
+                match matches(view, attached, inner) {
+                    Some(true) => return Some(true),
+                    Some(false) => {}
+                    None => unknown = true,
+                }
+            }
+            if unknown {
+                return None;
+            }
+            false
+        }
+        Filter::ColorInManaCost(color) => {
+            let of_it = baylee_core::color::ColorSet::from_slice(&[*color]);
+            object.card.is_none_or(|card| {
+                baylee_cards::by_index(card.index)
+                    .and_then(|def| def.faces.get(usize::from(card.face)))
+                    .is_none_or(|face| {
+                        face.mana_cost
+                            .symbols()
+                            .any(|symbol| symbol.colors().intersects(of_it))
+                    })
+            })
+        }
         Filter::CmcAtMost(n) => object.mana_value <= *n,
         Filter::CmcAtLeast(n) => object.mana_value >= *n,
+        Filter::EvenManaValue => object.mana_value.is_multiple_of(2),
+        // The view marks a suspended card in exile (CR 702.62b).
+        Filter::Suspended => object.suspended,
         Filter::ManaCostIs(cost) => object.card.is_none_or(|card| {
             baylee_cards::by_index(card.index)
                 .and_then(|def| def.faces.get(usize::from(card.face)))
@@ -921,6 +960,7 @@ fn matches_at(
         | Filter::BlockedBySource
         | Filter::SpellTargetingAffected
         | Filter::Kicked
+        | Filter::CastUsingTeamwork
         | Filter::CastFromHand
         | Filter::WasCast
         | Filter::WasCastByYou
@@ -944,7 +984,11 @@ fn matches_at(
         | Filter::DealtDamageBySourceThisTurn
         | Filter::BlockedByReference
         | Filter::DealtDamageThisTurn
+        | Filter::HasDealtCombatDamage
         | Filter::DealtDamageToPlayerThisTurn(_)
+        | Filter::Goaded
+        | Filter::Renowned
+        | Filter::Transformed
         | Filter::BlockedThisTurn
         | Filter::AttackedDuringControllersLastTurn
         | Filter::CouldHaveAttackedThisTurn

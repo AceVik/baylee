@@ -369,7 +369,7 @@ fn can_attack(o: &PublicObject) -> bool {
 }
 
 /// Whether `o` makes mana when tapped, so a tap of it is a mana spent.
-fn makes_mana(o: &PublicObject) -> bool {
+pub(crate) fn makes_mana(o: &PublicObject) -> bool {
     o.granted_mana.is_some()
         || baylee_client_core::manaplan::basic_land_color(&o.subtypes).is_some()
         || printed_list(o).iter().any(|a| {
@@ -997,6 +997,26 @@ impl HeuristicAgent {
                     })
                     .len(),
             ),
+            Amount::SubtypesAmong { kind, filter } => {
+                use baylee_core::generated::subtypes;
+                let of_kind = match kind {
+                    baylee_cards_dsl::SubtypeKind::Creature => subtypes::ALL_CREATURE_TYPES,
+                    baylee_cards_dsl::SubtypeKind::Planeswalker => subtypes::ALL_PLANESWALKER_TYPES,
+                };
+                let among: Vec<_> = view
+                    .battlefield
+                    .iter()
+                    .filter(|o| {
+                        self.filter_matches(filter, view, o, ZoneRef::Battlefield, Some(origin.id))
+                            == Some(true)
+                    })
+                    .collect();
+                let types = of_kind
+                    .iter()
+                    .filter(|kind| among.iter().any(|o| o.subtypes.contains(*kind)))
+                    .count();
+                i64::try_from(types).unwrap_or(i64::MAX)
+            }
             Amount::GreatestPowerAmong(filter) => {
                 self.greatest_on_battlefield(view, origin, filter, |object| {
                     i64::from(object.power.unwrap_or(0).max(0))
@@ -4350,7 +4370,7 @@ impl HeuristicAgent {
                 })
                 .min()?,
                 CostPart::TapN { .. } => return None,
-                CostPart::Crew(_) | CostPart::Saddle(_) => 80,
+                CostPart::Crew(_) | CostPart::Saddle(_) | CostPart::Teamwork(_) => 80,
                 CostPart::Waterbend(n) => i64::from(*n) * 15,
                 CostPart::CraftMaterials { min, .. } => i64::from(*min) * 80,
                 CostPart::CollectEvidence(mv) => i64::from(*mv) * 5,

@@ -423,6 +423,7 @@ pub(super) fn trigger_count_for_source_at(
         | Trigger::OneOrMoreAttack(_)
         | Trigger::AttackWithAtLeast(_)
         | Trigger::AttackWithAtLeastMatching { .. }
+        | Trigger::AttackWithExactly(_)
         | Trigger::AttacksAlone(_)
         | Trigger::PlayerAttacked(_)
         | Trigger::AttackersDeclaredAtTarget { .. }
@@ -1386,7 +1387,8 @@ fn matches(
                 })
         }
         (Trigger::BecomesTapped(filter), GameEvent::ObjectTapped { object, .. })
-        | (Trigger::BecomesUntapped(filter), GameEvent::ObjectUntapped { object, .. }) => {
+        | (Trigger::BecomesUntapped(filter), GameEvent::ObjectUntapped { object, .. })
+        | (Trigger::TappedForTeamwork(filter), GameEvent::TappedForTeamwork { object, .. }) => {
             let Some(index) = event_groups::index_of_event(event, batch) else {
                 return state
                     .object(*object)
@@ -1541,6 +1543,9 @@ fn matches(
         },
         (Trigger::AttackWithAtLeast(minimum), GameEvent::BecameAttacker { .. }) => {
             event_groups::attack_threshold(event, batch, state, you, *minimum, None)
+        }
+        (Trigger::AttackWithExactly(n), GameEvent::BecameAttacker { .. }) => {
+            event_groups::exact_attackers(event, batch, state, you, *n).is_some()
         }
         (Trigger::AttackWithAtLeastMatching { n, filter }, GameEvent::BecameAttacker { .. }) => {
             event_groups::attack_threshold(event, batch, state, you, *n, Some((filter, context)))

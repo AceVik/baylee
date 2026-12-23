@@ -774,6 +774,39 @@ pub enum Amount {
     /// Every counter on the ability's source, regardless of type or target.
     /// Uses the original incarnation's last known information (CR 608.2h).
     TotalCountersOnSource,
+    // Lane filters.
+    /// "Your speed" (CR 702.179f), zero while you have none. Appended to
+    /// preserve replay identities.
+    YourSpeed,
+    /// "The number of creature types among creatures you control": the
+    /// different subtypes of one kind the matching permanents have between
+    /// them, each counted once (every creature type for a changeling). Appended
+    /// to preserve replay identities.
+    SubtypesAmong {
+        /// Which kind of subtype is counted.
+        kind: SubtypeKind,
+        /// Whose subtypes.
+        filter: &'static Filter,
+    },
+    /// "The number of colors that spell is": the colors of the event object as
+    /// the trigger saw it. Appended to preserve replay identities.
+    EventColors,
+    /// How many mana symbols of this color the event object has in its mana
+    /// cost (CR 107.4), hybrid symbols among them. Appended to preserve replay
+    /// identities.
+    EventManaSymbols(baylee_core::color::Color),
+    /// Extra turns the ability's controller has begun this game. Appended to
+    /// preserve replay identities.
+    ExtraTurnsBegun,
+}
+
+/// The kinds of subtype [`Amount::SubtypesAmong`] counts (CR 205.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum SubtypeKind {
+    /// Creature types (CR 205.3m).
+    Creature,
+    /// Planeswalker types (CR 205.3j).
+    Planeswalker,
 }
 
 /// The recipient [`Amount::DamageThisTurn`] counts.

@@ -555,6 +555,9 @@ pub fn aura_side(abilities: &[AbilityDef]) -> Option<TargetSide> {
                 Modifier::PlayerHexproof {
                     who: PlayerRel::EnchantedPlayer,
                 }
+                | Modifier::PlayerShroud {
+                    who: PlayerRel::EnchantedPlayer,
+                }
                 | Modifier::PlayerProtectionFrom {
                     who: PlayerRel::EnchantedPlayer,
                     ..

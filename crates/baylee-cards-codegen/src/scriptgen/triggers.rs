@@ -95,6 +95,7 @@ impl Tx<'_> {
             None if !p.has("ValidSA") => "Card".to_string(),
             None => return self.deny("a `SpellCast` trigger with no `ValidCard$`".to_string()),
         };
+        let valid = self.lane_filters_played_card(valid);
         // The same sentence, refused a second way: a cast trigger
         // is one whatever zone it claims.
         if valid.split(['.', '+']).any(|atom| atom == "Self") {
@@ -1164,6 +1165,17 @@ impl Tx<'_> {
                 let Some(valid) = p.take("ValidCard") else {
                     return self.deny("a tap-state trigger with no `ValidCard$`".to_string());
                 };
+                // "Becomes tapped to pay a teamwork cost."
+                if !untap && p.peek("Teamwork") == Some("True") {
+                    p.take("Teamwork");
+                    let filter = if valid == "Card.Self" {
+                        "Filter::This".to_string()
+                    } else {
+                        let expr = self.filter_expr(&valid)?;
+                        self.body.filter_static("TRIGGER", &expr)
+                    };
+                    return Some(format!("Trigger::TappedForTeamwork(&{filter})"));
+                }
                 if valid == "Card.Self" {
                     return Some(if untap {
                         "Trigger::BecomesUntapped(&Filter::This)".to_string()
@@ -2090,6 +2102,9 @@ impl Tx<'_> {
         let Some(valid) = p.take("ValidCard") else {
             return self.deny("an `Attacks` trigger with no `ValidCard$`".to_string());
         };
+        if let Some(trigger) = self.lane_filters_attacks_while(p, &valid) {
+            return Some(trigger);
+        }
         let alone = match p.take("Alone").as_deref() {
             None => false,
             Some("True") => true,
@@ -2148,6 +2163,10 @@ impl Tx<'_> {
                 return self.deny(format!(
                     "`AttackersDeclared` with `ValidAttackersAmount$ {amount_raw}`"
                 ));
+            }
+            if let Some(exact) = Self::attack_with_exactly(&amount_raw, valid_attackers.as_deref())
+            {
+                return Some(exact);
             }
             let Some(n) = amount_raw
                 .strip_prefix("GE")
@@ -3437,9 +3456,13 @@ impl Tx<'_> {
             matches!(price, Some(OptionalTriggerPrice::ChooseNumberPay { .. }));
         let is_attackers_at_target = trigger.starts_with("Trigger::AttackersDeclaredAtTarget");
         let is_loyalty_activated = trigger.starts_with("Trigger::LoyaltyAbilityActivated");
+        let is_exact_attack = trigger.starts_with("Trigger::AttackWithExactly");
         let saved_trigger_mode = if is_attackers_at_target {
             self.trigger_mode
                 .replace("AttackersDeclaredAtTarget".to_string())
+        } else if is_exact_attack {
+            self.trigger_mode
+                .replace("AttackersDeclaredExactly".to_string())
         } else if is_loyalty_activated {
             self.trigger_mode
                 .replace("LoyaltyAbilityActivated".to_string())
@@ -3450,6 +3473,10 @@ impl Tx<'_> {
         let saved_unclaimed = self.unclaimed.borrow().clone();
         let mut chain_ok = if self.wave29c_is_sac_dependent_ab_dig_until(&body) {
             self.wave29c_trigger_sac_dig_until(&body, &mut chain)
+        } else if is_exact_attack {
+            self.exact_attackers_chain(&body, &mut chain)
+        } else if self.takes_a_discarded_card(&body) {
+            self.discarded_card_chain(&body, &mut chain)
         } else {
             self.chain(&body, &mut chain)
         };
@@ -3595,7 +3622,7 @@ impl Tx<'_> {
             self.body.statics.truncate(after_prev_statics);
             *self.unclaimed.borrow_mut() = after_prev_unclaimed;
         }
-        if is_attackers_at_target || is_loyalty_activated {
+        if is_attackers_at_target || is_exact_attack || is_loyalty_activated {
             self.trigger_mode = saved_trigger_mode;
         }
         self.trigger_is_self = false;
@@ -6712,6 +6739,9 @@ impl Tx<'_> {
     ) -> Option<Vec<String>> {
         if p.has("Boon") || p.has("EffectOwner") || p.has("ImprintCards") {
             return None;
+        }
+        if let Some(effects) = self.watched_attackers(p) {
+            return Some(effects);
         }
         let is_emblem_name = p
             .peek("Name")

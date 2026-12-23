@@ -545,11 +545,6 @@ fn wave28b_honest_refusal_boundaries() {
          T:Mode$ SpellCast | ValidCard$ Card.Self | Execute$ TrigDraw\n\
          SVar:TrigDraw:DB$ Draw | NumCards$ X\n\
          SVar:X:Count$xPaid",
-        // CounterAddedOnce does not populate event_amount.
-        "Name:BadCounterAmount\nManaCost:2 G\nTypes:Enchantment\n\
-         T:Mode$ CounterAddedOnce | ValidCard$ Creature.YouCtrl | CounterType$ P1P1 | TriggerZones$ Battlefield | Execute$ TrigDmg\n\
-         SVar:TrigDmg:DB$ DealDamage | ValidTgts$ Opponent | NumDmg$ X\n\
-         SVar:X:TriggerCount$Amount",
         // Non-combat DamageDealtOnce does not bind event_object = damage_source.
         "Name:BadNonCombatDamageSource\nManaCost:2 W\nTypes:Enchantment\n\
          T:Mode$ DamageDealtOnce | ValidSource$ Creature.OppCtrl | TriggerZones$ Battlefield | Execute$ TrigPut\n\

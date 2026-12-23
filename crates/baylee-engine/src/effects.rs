@@ -383,6 +383,8 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::SpellCastLimitPerTurn { .. }
         | Modifier::MatchingSpellCastLimitPerTurn { .. }
         | Modifier::PlayerHexproof { .. }
+        | Modifier::PlayerShroud { .. }
+        | Modifier::MaxHandSize { .. }
         | Modifier::SpellsHaveFlash(_)
         | Modifier::SorceriesHaveFlash
         | Modifier::ManaIsAnyColor
@@ -620,6 +622,7 @@ impl RuleHints {
     const LOSE_ABILITY: u32 = 1 << 24;
     const GRANT_ENCHANT: u32 = 1 << 25;
     const SET_NAME: u32 = 1 << 26;
+    const GOADED: u32 = 1 << 27;
 
     const fn contains(&self, bit: u32) -> bool {
         self.0 & bit != 0
@@ -751,6 +754,11 @@ impl EffectTable {
         self.hints.contains(RuleHints::GRANT_ENCHANT)
     }
 
+    /// Whether any effect in this game has said that creatures are goaded.
+    pub(crate) const fn may_goad(&self) -> bool {
+        self.hints.contains(RuleHints::GOADED)
+    }
+
     pub(crate) const fn may_set_name(&self) -> bool {
         self.hints.contains(RuleHints::SET_NAME)
     }
@@ -838,6 +846,8 @@ impl EffectTable {
             RuleHints::SET_NAME,
             matches!(fx.modifier, Modifier::SetName(_)),
         );
+        self.hints
+            .insert_if(RuleHints::GOADED, fx.modifier == Modifier::Goaded);
         self.hints.insert_if(
             RuleHints::GRANT_LINKED_EXILE,
             matches!(
@@ -1017,6 +1027,7 @@ impl EffectTable {
                     | Modifier::RevealOpponentsHands
                     | Modifier::NoMaxHandSize
                     | Modifier::ChosenPlayerMaxHandSize(_)
+                    | Modifier::MaxHandSize { .. }
             ),
         );
         self.hints.insert_if(
@@ -2363,6 +2374,13 @@ mod tests {
             Modifier::PlayerHexproof {
                 who: PlayerRel::You,
             },
+            Modifier::PlayerShroud {
+                who: PlayerRel::You,
+            },
+            Modifier::MaxHandSize {
+                who: PlayerRel::EachOpponent,
+                change: baylee_cards_dsl::HandSizeChange::Minus(1),
+            },
             Modifier::BoastTwice,
             Modifier::SpellsHaveFlash(None),
             Modifier::SorceriesHaveFlash,
@@ -2868,7 +2886,7 @@ mod tests {
 
         assert_eq!(
             declared.len(),
-            341,
+            343,
             "read {} variants out of the declaration, which is not the enum",
             declared.len()
         );
@@ -3011,7 +3029,8 @@ mod tests {
         // OpponentsCantActivate restricts a player without changing the
         // source's characteristics or locking in a set of permanents.
         assert!(!locks_its_set(&Modifier::OpponentsCantActivate));
-        assert_eq!((locking, all.len() - locking), (94, 252));
+        // PlayerShroud and MaxHandSize are about players (+2 rules-only).
+        assert_eq!((locking, all.len() - locking), (94, 254));
     }
 
     /// An `ObjectId` alone is not an identity: an id is stable for a whole

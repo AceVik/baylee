@@ -2703,6 +2703,11 @@ impl Tx<'_> {
 
         *p = probe;
         *sub = trailing;
+        if let Some(together) =
+            super::lane_filters::each_opponent_who_cannot_discards(domain, &sac_name, &fallback_eff)
+        {
+            return Some(together);
+        }
         Some(vec![format!(
             "Effect::RepeatEach {{ domain: {domain}, \
              effects: &[Effect::CaptureAffected {{ \

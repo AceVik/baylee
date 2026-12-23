@@ -87,6 +87,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 &[],
             )
             .is_some()
+            && self.teamwork_beside_the_mana(paying)
             && (paying.makes_mana_after_choices()
                 || self.can_make_mana_for_cast(paying.player)
                 || {

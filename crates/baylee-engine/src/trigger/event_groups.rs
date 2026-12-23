@@ -54,6 +54,34 @@ pub(super) fn attack_threshold(
     })
 }
 
+/// The creatures of `you` that were declared as attackers, on the first of
+/// them, when they are exactly `n`: whomever each of them attacks.
+pub(super) fn exact_attackers(
+    event: &GameEvent,
+    batch: &[JournalEntry],
+    state: &GameState,
+    you: PlayerId,
+    n: u8,
+) -> Option<Vec<baylee_core::ids::DamageSourceRef>> {
+    let mut first = None;
+    let mut declared = Vec::with_capacity(usize::from(n));
+    for entry in batch {
+        let GameEvent::BecameAttacker { object, .. } = entry.event else {
+            continue;
+        };
+        let Some(attacker) = state.object(object).filter(|o| o.controller == you) else {
+            continue;
+        };
+        first.get_or_insert(&raw const entry.event);
+        declared.push(baylee_core::ids::DamageSourceRef {
+            object,
+            version: attacker.version,
+        });
+    }
+    let is_first = first.is_some_and(|first| std::ptr::eq(first, event));
+    (is_first && declared.len() == usize::from(n)).then_some(declared)
+}
+
 pub(super) fn first_matching_damage(
     event: &GameEvent,
     batch: &[JournalEntry],

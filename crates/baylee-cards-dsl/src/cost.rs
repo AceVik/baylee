@@ -384,6 +384,12 @@ pub enum CostPart {
     /// Payable only while the source permanent still holds an unrevealed secret
     /// chosen player. Appended to preserve replay identities.
     RevealChosenPlayer,
+    /// Teamwork N: tap any number of untapped creatures you control with total
+    /// power N or greater, an optional additional cost to cast a spell
+    /// ([`crate::FaceDef::optional_cost`]). No {T} symbol, so a creature that
+    /// came under your control this turn may pay (CR 302.6). Appended to
+    /// preserve replay identities.
+    Teamwork(u8),
 }
 
 /// A cost reduction printed on a card (Surgical Metamorph) or on one of its
@@ -530,6 +536,15 @@ impl Cost {
                 CostPart::PayEnergyX => x,
                 _ => 0,
             })
+        })
+    }
+
+    /// The N of a teamwork cost ([`CostPart::Teamwork`]) among the parts.
+    #[must_use]
+    pub fn teamwork(&self) -> Option<u8> {
+        self.parts.iter().find_map(|part| match part {
+            CostPart::Teamwork(total) => Some(*total),
+            _ => None,
         })
     }
 

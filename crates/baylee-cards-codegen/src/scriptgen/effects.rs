@@ -918,6 +918,7 @@ impl Tx<'_> {
             && p.peek("KW").is_some_and(|kw| {
                 let t = kw.trim();
                 t == "Hexproof"
+                    || (t == "Shroud" && p.peek("Defined") == Some("You"))
                     || (!t.is_empty()
                         && t.split(" & ").all(|part| {
                             let part = part.trim();
@@ -936,6 +937,13 @@ impl Tx<'_> {
             let def = p.take("Defined")?;
             let kw = p.take("KW")?;
             p.take("IsCurse");
+            if kw.trim() == "Shroud" {
+                return (def == "You").then(|| {
+                    vec![format!(
+                        "Effect::continuous(&Filter::Any, Modifier::PlayerShroud {{ who: PlayerRel::You }}, {duration})"
+                    )]
+                });
+            }
             if kw.trim() == "Hexproof" {
                 return if def == "You" {
                     Some(vec![format!(
@@ -4388,6 +4396,10 @@ impl Tx<'_> {
                 {
                     st.take("SetMaxHandSize");
                     "Modifier::NoMaxHandSize".to_string()
+                } else if st.has("RaiseMaxHandSize") {
+                    let raise = st.take("RaiseMaxHandSize")?;
+                    let change = self.lane_filters_hand_size(None, Some(&raise))?;
+                    format!("Modifier::MaxHandSize {{ who: {player_who}, change: {change} }}")
                 } else if st.peek("AddKeyword") == Some("Hexproof") {
                     st.take("AddKeyword");
                     format!("Modifier::PlayerHexproof {{ who: {player_who} }}")
@@ -11084,6 +11096,9 @@ impl Tx<'_> {
         if let Some(expr) = self.values_amount_last(&resolved) {
             return Some(expr);
         }
+        if let Some(expr) = self.lane_filters_amount(&resolved) {
+            return Some(expr);
+        }
         *self.unclaimed.borrow_mut() = after_unclaimed;
         None
     }
@@ -15062,6 +15077,10 @@ impl Tx<'_> {
     ) -> Option<()> {
         let saved_unclaimed = self.unclaimed.borrow().clone();
         let saved_statics_len = self.body.statics.len();
+        if let Some(effects) = self.lane_filters_each_loses_and_you_gain(&p) {
+            chain.effects.extend(effects);
+            return self.chain_sub_ability(sub.map(str::to_string), chain);
+        }
         if let Some(effects) = self.repeat_each_effect(p.clone(), sub, chain) {
             chain.effects.extend(effects);
             return Some(());

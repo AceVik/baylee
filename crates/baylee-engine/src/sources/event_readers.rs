@@ -18,6 +18,7 @@ fn reads_filter(filter: &baylee_cards_dsl::Filter) -> bool {
         F::And(parts) | F::Or(parts) => parts.iter().any(reads_filter),
         F::Not(inner)
         | F::AttachedTo(inner)
+        | F::HasAttached(inner)
         | F::BlockedThisTurnBy(inner)
         | F::LowestManaValueOnBattlefield(inner)
         | F::SharesAColorWith(inner)
@@ -73,7 +74,11 @@ fn reads_attach_host(value: baylee_cards_dsl::AttachHost) -> bool {
 }
 fn reads_amount(value: Amount) -> bool {
     match value {
-        Amount::EventLastToughness | Amount::EventPower | Amount::EventManaSpentToCast => true,
+        Amount::EventLastToughness
+        | Amount::EventPower
+        | Amount::EventManaSpentToCast
+        | Amount::EventColors
+        | Amount::EventManaSymbols(_) => true,
         Amount::Sum { left, right } | Amount::Difference { left, right } => {
             reads_amount(*left) || reads_amount(*right)
         }

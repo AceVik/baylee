@@ -1625,12 +1625,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         _ => self.activation_x.unwrap_or(0),
                     };
                     let count = usize::try_from(count).unwrap_or(usize::MAX);
-                    if cost_wizard::menu(&self.state, player, source, parts, part).len() < count {
+                    if self.cost_menu(player, source, parts, part).len() < count {
                         return false;
                     }
                 }
                 CostPart::Forage => {
-                    let menu = cost_wizard::menu(&self.state, player, source, parts, part);
+                    let menu = self.cost_menu(player, source, parts, part);
                     let foods = menu
                         .iter()
                         .filter(|&&id| {
@@ -1679,8 +1679,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 // creatures on the menu with a power above zero are the most
                 // any answer can reach; a creature with a negative power
                 // only lowers a total (CR 107.1b), so nobody would name it.
-                CostPart::Crew(power) | CostPart::Saddle(power) => {
-                    let menu = cost_wizard::menu(&self.state, player, source, parts, part);
+                CostPart::Crew(power) | CostPart::Saddle(power) | CostPart::Teamwork(power) => {
+                    let menu = self.cost_menu(player, source, parts, part);
                     if !cost_wizard::PowerPayment::new(&self.state, source, part)
                         .can_reach(&menu, *power)
                     {
@@ -1696,7 +1696,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         })
                         .sum();
                     if needed > 0 {
-                        let menu = cost_wizard::menu(&self.state, player, source, parts, part);
+                        let menu = self.cost_menu(player, source, parts, part);
                         let avail: u32 = menu
                             .iter()
                             .filter_map(|&id| self.state.object(id))
@@ -1744,7 +1744,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     // between them is a matching problem this does not
                     // pretend to solve. Nothing in the pool prints one.
                     let asked = parts.iter().filter(|other| *other == part).count();
-                    if cost_wizard::menu(&self.state, player, source, parts, part).len() < asked {
+                    if self.cost_menu(player, source, parts, part).len() < asked {
                         return false;
                     }
                 }
@@ -2464,7 +2464,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         }
                     }
                 }
-                CostPart::Crew(power) | CostPart::Saddle(power) => {
+                CostPart::Crew(power) | CostPart::Saddle(power) | CostPart::Teamwork(power) => {
                     let Some(crew) = answers.next() else {
                         return Err(EngineError::IllegalAction("unanswered power cost"));
                     };

@@ -6353,3 +6353,62 @@ Sentences the reader learned with those cards (19.12.2026), each general and non
   delayed action. `RelatedCardStillExiled` checks the same incarnations at
   triggering and resolution. `ReturnDelayedExileToGraveyard` returns the
   survivors to their owners. A subsequent `ExileSource` is outside the group.
+- States of a permanent as filters: `Filter::Goaded` (CR 701.15),
+  `Filter::Renowned` (CR 702.112b), `Filter::Transformed` (a double-faced
+  permanent with its back face up, CR 701.27g) and, for a card in exile,
+  `Filter::Suspended` (CR 702.62b). `Filter::EvenManaValue` counts zero as
+  even; an odd value is its negation. A ban on casting by parity is not
+  expressible with it: X is chosen after the ban is asked (CR 601.3a).
+- `Filter::Blocking` also knows a creature that left while it was blocking,
+  as `Filter::Attacking` does (from rules revision 6 on).
+- `Modifier::PlayerShroud { who }` is a player with shroud (CR 702.18):
+  nobody can target them, their controller included.
+- `Modifier::MaxHandSize { who, change }` with
+  `HandSizeChange::{Unlimited, Set, Plus, Minus}` applies in timestamp order
+  (CR 613.11), never below zero. `Set` takes a `PtCount`, counted when it is
+  asked.
+- `PtCount::Of(&Amount)` and `PtCount::Sum(&, &)` make any amount that needs
+  no resolution a power, a toughness or a hand size.
+- `Amount::YourSpeed` is zero without speed (CR 702.179f);
+  `LifeTotalOperand::HighestOpponent` is the most life among opponents still
+  in the game.
+- "Each opponent sacrifices … Each opponent who can't discards a card" is two
+  instructions on every opponent, the second with
+  `ConstantMinus { constant: 1, subtract: ThisWayBy { SacrificedCount,
+  Recipient } }`. A `RepeatEach` would let one opponent see the other's
+  creature leave first (CR 101.4).
+- Teamwork N is the cost part `Teamwork(n)` as
+  `optional_cost = Some(cost!(Teamwork(n)))`: any number of
+  untapped creatures you control with total power N or more, summoning-sick
+  ones too (no {T} symbol, CR 302.6), and without the crew bonus of
+  `CrewSaddlePowerBonus`. "If this spell was cast using teamwork" is
+  `Condition::OptionalCostPaid`; "choose one; both instead if …" is
+  `entwine = Some(cost!(Teamwork(n)))`. The question is `ChoicePrompt::CostTap`
+  with the power in `Pending::ChooseCards.total`; every reader takes N from
+  there.
+- `Filter::CastUsingTeamwork` is asked of a spell ("whenever you cast a spell
+  using teamwork"); a copy of one was not cast and does not match, though its
+  condition is true (CR 707.10). `Trigger::TappedForTeamwork(&Filter)` is
+  "becomes tapped to pay a teamwork cost", once for each creature, beside its
+  ordinary "becomes tapped".
+- `Amount::SubtypesAmong { kind, filter }` counts the different creature types
+  or planeswalker types among permanents. A changeling has every creature
+  type; a land type on a creature is not one.
+- `Filter::AttackingAlone` is CR 506.5: no other creature attacks now, however
+  many were declared. `Filter::HasAttached(&Filter)` is a permanent with a
+  matching one attached to it, the other way round from `AttachedTo`.
+  `Filter::ColorInManaCost(Color)` asks for a mana symbol and not for a color
+  of the object; a hybrid symbol is both of its colors.
+- `Filter::HasDealtCombatDamage` and `Amount::ExtraTurnsBegun` ask the whole
+  game. `GameState::game_facts` writes them down only while a card in the game
+  asks, so other games keep their replay hashes. No view carries the first
+  one: client and AI treat it as unknown.
+- `Amount::EventColors` and `Amount::EventManaSymbols(Color)` read the event's
+  object as the trigger saw it (CR 608.2h). `Amount::EventAmount` of a
+  `Trigger::CountersPlaced` is the number of counters put, from rules
+  revision 6 on; below it there was none.
+- `Trigger::AttackWithExactly(n)` counts the creatures of the whole
+  declaration, whomever each attacks, and has them as its found objects
+  (`RepeatEachObject { only_found: true, .. }`).
+- "Whenever a [thing] enters, if you control at least five other [things]" is
+  `Condition::ControlCountExceptEvent(&Filter, 5)`.
