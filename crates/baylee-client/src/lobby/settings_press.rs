@@ -28,14 +28,14 @@ pub(crate) enum SettingsPress {
     ResetAllBindings,
     /// Flip one automation switch.
     ToggleAuto(baylee_client_core::prefs::AutoRule),
-    /// Return every card ability to manual responses.
-    ResetAbilityOrders,
+    /// Forget every answer the account keeps (`recall`).
+    ForgetAnswers,
     /// Goes on without asking when every pair of triggers is known.
     ToggleTriggerAccept,
     /// Forgets what the player taught about sorting triggers.
     ForgetTriggerOrders,
-    /// Forget one ability's policy.
-    ForgetAbility(baylee_core::ids::AbilityRef),
+    /// Forget one of them, by its place in the store.
+    ForgetAnswer(usize),
     /// Stop the table moving, or let it move again.
     ToggleMotion,
     /// Set how fast cards travel without affecting the turn timer.
@@ -492,11 +492,8 @@ impl SettingsPress {
             SettingsPress::ResetAllBindings => {
                 prefs.edit().keymap = baylee_client_core::prefs::Keymap::standard();
             }
-            SettingsPress::ResetAbilityOrders => prefs.edit().ability_orders.clear(),
-            SettingsPress::ForgetAbility(ability) => prefs
-                .edit()
-                .ability_orders
-                .retain(|order| order.ability != ability),
+            SettingsPress::ForgetAnswers => prefs.edit().recall.clear(),
+            SettingsPress::ForgetAnswer(at) => prefs.edit().recall.forget_at(at),
             SettingsPress::ToggleTriggerAccept => {
                 let mut edit = prefs.edit();
                 edit.trigger_order.accept_known = !edit.trigger_order.accept_known;

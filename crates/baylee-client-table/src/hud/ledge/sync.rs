@@ -133,6 +133,7 @@ pub fn sync_ledge(
             controls,
             replay: duel.replay.is_some(),
             switches: super::switches::SWITCHES.map(|rule| rule.get(prefs.auto())),
+            recall: duel.recall_face(&prefs.all().recall),
         }
     };
     // The second half of the gate is what covers a shelf that was spawned
@@ -211,7 +212,12 @@ pub fn sync_ledge(
 
     // The middle is built first because it is the only one that knows how
     // wide it is, and how wide it is decides the arrangement of all three.
-    let mut answers = answers_for(&duel, lang, over, waiting, elsewhere);
+    let mut answers = answers_in(
+        &duel,
+        lang,
+        (over, waiting, elsewhere),
+        Some((&texts, &prefs.all().recall)),
+    );
     // While nobody asks this seat anything, the shelf's two switches stand
     // where its answers stand (`ledge/switches.rs`).
     answers.extend(super::switches::switches(&duel, lang, over, waiting));
@@ -477,6 +483,21 @@ pub fn sync_ledge(
             let weight = match says {
                 Says::Command(super::MenuAction::ReleaseHold) => Weight::Ghost,
                 Says::Command(super::MenuAction::KeepWatching) => Weight::Candle,
+                // "Don't" and "stop" stand first where nothing is picked,
+                // and are not what the confirm key sends.
+                Says::Answer(PromptAction::No | PromptAction::StopRemembered) => Weight::Secondary,
+                Says::Answer(PromptAction::Remember) => {
+                    let button = super::switches::remember(
+                        &mut commands,
+                        &fonts,
+                        lang,
+                        controls,
+                        (label.as_str(), cap),
+                        revision.recall.remembers(),
+                    );
+                    commands.entity(row).add_child(button);
+                    continue;
+                }
                 Says::Answer(_) if i == 0 => Weight::Candle,
                 Says::Answer(_) | Says::Command(_) => Weight::Secondary,
                 Says::Switch(rule) => {

@@ -1,0 +1,56 @@
+RunDont = Não fazer
+RunDontAll = Nenhuma das { $count }
+RunDontRest =
+    { $count ->
+        [one] Não para a última
+       *[other] Não para as outras { $count }
+    }
+RunAllAt = Todas as { $count } em { $target }
+RunSend = Enviar { $chosen } de { $count }
+RunSendAll = Enviar todas as { $count }
+RunCounter = { $chosen } de { $count } escolhidas
+RunHint = { $count } habilidades iguais esperam. Escolha um alvo para cada uma ou um para todas.
+RunClickSends = O alvo escolhido é enviado na hora.
+RunOwnSide = É o seu próprio lado. Confirme se é isso que você quer.
+RunLoses = Perde { $amount } de vida
+RunNoAll = Não para todas as { $count }
+RecallChip = Lembrar
+RecallChipHint = De agora em diante o cliente dá esta resposta por você. Pressione de novo para mais tempo. Ele pergunta assim que algo mudar.
+RecallTurn = Este turno
+RecallGame = Esta partida
+RecallDeck = Este deck
+RecallAlways = Sempre
+RecallYes = Sim
+RecallNo = Não
+RecallNoTarget = Sem alvo
+RecallPass = Passar
+RecallMyself = Você
+RecallOpponent = Seu oponente
+RecallMine = Seu: { $name }
+RecallTheirs = { $name } de um oponente
+RecallSameTarget = Mesmo alvo
+RecallOneDeck = Um deck
+RecallTargetGone = Alvo ausente
+RecallAnswering = Resposta lembrada: { $answer }
+RecallAnswered = { $name }: { $answer }
+RecallLearned = Lembrado · { $span } · { $answer }
+RecallAsBefore = Como antes: { $answer }
+RecallStop = Parar
+RecallStopHint = Você responde a tudo até o fim deste turno.
+RecallResume = Usar de novo
+RecallPaused = As respostas lembradas estão paradas neste turno.
+RecallGone = O alvo lembrado não está aqui.
+RecallSeveral = Mais de um alvo corresponde ao que foi lembrado.
+RecallSpent = Uma habilidade anterior já o destrói.
+RecallOwnSide = Desta vez o alvo está do seu lado.
+RecallKills = Desta vez é letal.
+RecallKillsNoMore = Desta vez não é letal.
+RecallCostsYou = Isso custaria a sua partida.
+RecallUncounted = Agora não dá para contar quantos pontos de vida isso tira.
+RecallResponse = Um oponente tem algo na pilha.
+RecallOtherChooser = Você decide por outra pessoa.
+RecallTitle = Respostas lembradas
+RecallEmpty = Nada ainda. Pressione “Lembrar” ao lado de uma resposta e ela aparece aqui.
+RecallHow = O cliente dá estas respostas por você e pergunta quando algo mudou.
+RecallForgetAll = Esquecer tudo
+RecallForgetSure = Esquecer mesmo tudo?

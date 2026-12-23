@@ -57,6 +57,32 @@ pub fn empty_combat_declaration(interaction: &Interaction) -> bool {
     }
 }
 
+/// Whether a trigger's question holds a target the player has just clicked.
+/// The pointer still stands over it, so its preview is up, and `Esc` means
+/// the target.
+fn aimed_by_hand(duel: &Duel) -> bool {
+    duel.recall.asked.is_some()
+        && duel
+            .interaction
+            .as_ref()
+            .is_some_and(|i| i.pick_count() > 0 && !i.is_suggested())
+}
+
+/// Whether an optional trigger asks for its target and has none yet: the
+/// same rhythm of confirm presses, with the same cost. Declining it is
+/// "don't" ([`Duel::decline_target`]), a key and a button of its own.
+#[must_use]
+pub fn untargeted_trigger(duel: &Duel) -> bool {
+    use baylee_client_core::recall::verdict::Kind;
+    duel.recall
+        .asked
+        .is_some_and(|asked| matches!(asked.question.kind, Kind::Target { .. }))
+        && duel
+            .interaction
+            .as_ref()
+            .is_some_and(|i| i.pick_count() == 0)
+}
+
 /// The answer a *confirm* key or button may send, which is not quite
 /// [`Interaction::confirm`].
 ///
@@ -93,7 +119,7 @@ pub(super) fn committed_answer(duel: &Duel) -> Option<PlayerAction> {
         return None;
     }
     let interaction = duel.interaction.as_ref()?;
-    if empty_combat_declaration(interaction) {
+    if empty_combat_declaration(interaction) || untargeted_trigger(duel) {
         return None;
     }
     interaction.confirm()
@@ -115,12 +141,21 @@ pub(super) fn say_why_held_back(duel: &mut Duel) {
     }
 }
 
-/// Every straight answer to a pending choice.
-///
-/// Each goes through the interaction, which refuses it unless the engine
-/// actually asked — so a key bound to "yes" does nothing at all during
-/// combat, without this function knowing what combat is.
-pub(super) fn answer_the_question(fired: Fired, duel: &mut Duel, prefs: &mut crate::prefs::Prefs) {
+/// The keys of a run of equal triggers and of what is remembered of them.
+/// Returns whether one of them took the frame.
+fn answer_the_run(fired: Fired, duel: &mut Duel, prefs: &crate::prefs::Prefs) -> bool {
+    if fired.has(Action::Remember) && duel.recall.asked.is_some() {
+        duel.press_remember(&prefs.all().recall);
+        return true;
+    }
+    if fired.has(Action::AnswerNo) && duel.decline_target() {
+        return true;
+    }
+    if fired.has(Action::ConfirmTargetBatch)
+        && (duel.send_all_at_one() || duel.answer_all_mays(true))
+    {
+        return true;
+    }
     if fired.has(Action::ConfirmTargetBatch)
         && let Some(answer) = duel
             .interaction
@@ -129,6 +164,18 @@ pub(super) fn answer_the_question(fired: Fired, duel: &mut Duel, prefs: &mut cra
             .and_then(|(i, v)| baylee_client_core::targeting::batch_answer(i, v))
     {
         duel.submit(answer);
+        return true;
+    }
+    false
+}
+
+/// Every straight answer to a pending choice.
+///
+/// Each goes through the interaction, which refuses it unless the engine
+/// actually asked — so a key bound to "yes" does nothing at all during
+/// combat, without this function knowing what combat is.
+pub(super) fn answer_the_question(fired: Fired, duel: &mut Duel, prefs: &mut crate::prefs::Prefs) {
+    if answer_the_run(fired, duel, prefs) {
         return;
     }
 
@@ -138,6 +185,9 @@ pub(super) fn answer_the_question(fired: Fired, duel: &mut Duel, prefs: &mut cra
     if fired.has(Action::Confirm) {
         if duel.paying() {
             duel.confirm_payment();
+            return;
+        }
+        if duel.send_all_at_one() {
             return;
         }
         if let Some(action) = committed_answer(duel) {
@@ -171,7 +221,7 @@ pub(super) fn answer_the_question(fired: Fired, duel: &mut Duel, prefs: &mut cra
                 .as_ref()
                 .and_then(|i| i.answer_yes_no(answer))
         {
-            duel.yes_batch = crate::yes_batch::YesBatch::default();
+            duel.recall.mays = baylee_client_core::recall::mays::MayRun::default();
             duel.submit(sent);
             return;
         }
@@ -202,7 +252,10 @@ pub(super) fn answer_the_question(fired: Fired, duel: &mut Duel, prefs: &mut cra
     // is holding — clearing a half-built selection, which is the thing a
     // player pressing Escape in front of a question actually means.
     if fired.has(Action::Cancel) {
-        if duel.hovered.is_some() {
+        if duel.recall.is_answering() {
+            // Before anything else on the screen: it goes out in a moment.
+            duel.stop_remembered(true);
+        } else if duel.hovered.is_some() && !aimed_by_hand(duel) {
             duel.hovered = None;
             duel.hovered_at = None;
         } else if duel.reveals.current().is_some() {
@@ -258,7 +311,16 @@ pub(super) fn answer_the_question(fired: Fired, duel: &mut Duel, prefs: &mut cra
             // cast back (CR 734).
             duel.cancel_cast();
         } else if let Some(i) = duel.interaction.as_mut() {
-            i.cancel();
+            // Targets one at a time: a slip on the third of four is no
+            // reason to lose the other two.
+            if matches!(
+                i.pending(),
+                baylee_engine::choice::Pending::ChooseTargets { .. }
+            ) {
+                i.take_back();
+            } else {
+                i.cancel();
+            }
         }
     }
 }

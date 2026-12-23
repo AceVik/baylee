@@ -185,6 +185,7 @@ impl Duel {
         {
             self.trigger_answer = piles.first().cloned();
         }
+        self.note_answer(&action);
         if !action.is_automation_setting()
             && self
                 .interaction

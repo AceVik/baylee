@@ -77,7 +77,7 @@ impl Duel {
         self.priority_legal = None;
         self.combat_auto = None;
         self.keep_targets = None;
-        self.yes_batch = crate::yes_batch::YesBatch::default();
+        self.recall.let_go();
         self.trigger_answer = None;
         self.trigger_sheet = None;
     }
