@@ -776,6 +776,16 @@ pub enum Amount {
     /// The greatest part any one player had in [`Self::ThisWay`]: Windfall's
     /// "the greatest number of cards a player discarded this way".
     HighestThisWay(ThisWay),
+    /// How many of the objects an [`super::Effect::CaptureAffected`] remembers
+    /// match: "for each land sacrificed this way", "for each creature card
+    /// exiled this way". One that has moved on is read as it last was
+    /// (CR 608.2h), its controller with it.
+    RememberedMatching(&'static Filter),
+    /// How many mana symbols of these colors the mana costs of the objects an
+    /// [`super::Effect::CaptureAffected`] remembers hold: "for each green mana
+    /// symbol in those cards' mana costs". A symbol of several of the colors
+    /// is one symbol.
+    RememberedManaSymbols(baylee_core::color::ColorSet),
 }
 
 /// The recipient [`Amount::DamageThisTurn`] counts.

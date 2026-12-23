@@ -81,7 +81,7 @@ pub(super) fn start(state: &GameState, res: &mut Resolution, op: &Effect) -> Opt
         else {
             continue;
         };
-        if matches!(source, PlaySource::LinkedExile)
+        if matches!(source, PlaySource::LinkedExile | PlaySource::Remembered)
             && obj.status.contains(Status::FACE_DOWN)
             && !matches!(filter, Filter::Any)
         {

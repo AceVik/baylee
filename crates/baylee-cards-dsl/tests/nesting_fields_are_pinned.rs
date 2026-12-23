@@ -229,7 +229,9 @@ const NESTING_FIELDS: usize = 150;
 /// (`turn_bound_and_conditional_end_step_bodies_are_visited`).
 /// `MayDoElse` brings it to 130 (`both_optional_outcomes_are_visited`).
 /// `ChooseWith` brings it to 131 (`a_choice_held_to_terms_is_visited`).
-const CARRYING_VARIANTS: usize = 131;
+/// `ChooseGivenPile` brings it to 132
+/// (`what_happens_to_either_given_pile_is_visited`).
+const CARRYING_VARIANTS: usize = 132;
 
 /// The floor under the reader itself.
 ///

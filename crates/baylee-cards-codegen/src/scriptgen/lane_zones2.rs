@@ -165,8 +165,20 @@ impl Tx<'_> {
         {
             return self.zones2_line_with_an_exiled_target(&api, p, chain);
         }
-        if api == "Counter" && p.has("UnlessCost") {
-            return self.zones2_countered_unless_the_hand_goes(p, chain);
+        match api.as_str() {
+            "Counter" if p.has("UnlessCost") => {
+                return self.zones2_countered_unless_the_hand_goes(p, chain);
+            }
+            "SacrificeAll" if p.has("ValidTgts") => {
+                return self.zones2_the_target_is_sacrificed(p, chain);
+            }
+            "Destroy" if p.has("ValidTgts") => {
+                return self.zones2_destroys_and_asks_for_more(p, chain);
+            }
+            "ChangeZone" if p.has("RememberLKI") => {
+                return self.zones2_exiles_for_lands(p, chain);
+            }
+            _ => {}
         }
         // A trigger has its own readings of these lines, and they come after
         // the chain's.
@@ -234,6 +246,9 @@ impl Tx<'_> {
     ) -> Option<Vec<String>> {
         Some(match api {
             _ if Self::zones2_is_face_down(api, p) => self.zones2_face_down(api, p, aim)?,
+            _ if Self::zones2_asks_for_different(api, p, aim) => {
+                self.zones2_picks_different(api, p)?
+            }
             "ChangeZone" if Self::zones2_has_a_total(p) => {
                 self.zones2_within_total(api, p, chain)?
             }
@@ -249,19 +264,51 @@ impl Tx<'_> {
             "ChangeZone" if p.peek("Destination") == Some("Library") => {
                 self.zones2_search(p, sub, aim, chain)?
             }
+            "ChangeZone" if p.peek("DestinationAlternative") == Some("Graveyard") => {
+                self.zones2_search_for_hand_or_graveyard(p, aim)?
+            }
             "ChangeZoneAll" if aim.is_nobody() => self.zones2_sweep_into_library(p)?,
             "Dig" if p.peek("Defined") == Some("Player.Opponent") => {
                 self.zones2_exile_then_choose_each(p, sub, aim)?
             }
-            "Dig" if p.peek("ChangeNum") == Some("0") && aim.is_nobody() => {
-                self.zones2_shows_and_buries(p, sub, chain)?
-            }
+            "Dig" if p.peek("ChangeNum") == Some("0") && aim.is_nobody() => self.zones2_first_of(
+                &[
+                    |tx, p, sub, _, chain| tx.zones2_shows_and_buries(p, sub, chain),
+                    |tx, p, sub, _, chain| tx.zones2_mills_for_symbols(p, sub, chain),
+                ],
+                p,
+                sub,
+                aim,
+                chain,
+            )?,
             "Dig" if p.peek("LibraryPosition") == Some("0") && aim.is_nobody() => {
-                if p.has("ChangeValid") {
+                if p.has("SkipReorder") {
+                    self.zones2_looks_and_puts_face_down(p, sub)?
+                } else if p.has("ChangeValid") {
                     self.zones2_takes_what_shares_a_type(p)?
                 } else {
                     self.zones2_counters_its_equal(p, sub, chain)?
                 }
+            }
+            "Dig" if p.has("ForEachColorPair") && aim.is_nobody() => {
+                self.zones2_one_of_each_pair(p)?
+            }
+            "Dig"
+                if p.peek("DestinationZone") == Some("Hand")
+                    && p.peek("SkipReorder") == Some("True")
+                    && aim.is_nobody() =>
+            {
+                self.zones2_rounds(p, sub)?
+            }
+            "Dig"
+                if p.has("ExileFaceDown")
+                    && aim.is_nobody()
+                    && self.zones2_prints(&["an opponent chooses one of those piles"]) =>
+            {
+                self.zones2_makes_two_piles(p, sub)?
+            }
+            "Dig" if p.has("RememberMovedToZone") && aim.is_nobody() => {
+                self.zones2_life_for_what_it_buries(p, sub)?
             }
             "Dig" if p.peek("DestinationZone") == Some("Exile") => {
                 let (kept, after) = (p.clone(), sub.clone());
@@ -288,6 +335,15 @@ impl Tx<'_> {
             "GenericChoice" => self.zones2_one_or_the_other(p, aim, chain)?,
             "Mill" if aim.is_nobody() => self.zones2_mill_then_cast(p, sub)?,
             "DelayedTrigger" if aim.is_nobody() => self.zones2_return_sacrificed(p)?,
+            "Sacrifice" if p.has("Destroy") => self.zones2_destroys_its_pick(p, aim)?,
+            "Sacrifice" if p.peek("Defined") == Some("Player.withMostTypeLand") => {
+                self.zones2_the_richest_pay(p)?
+            }
+            "SacrificeAll" if aim.is_nobody() => self.zones2_each_finds_as_many(p, sub)?,
+            "ChoosePlayer" if aim.is_nobody() => self.zones2_offers_to_an_opponent(p, sub)?,
+            "ChooseCard" if p.has("EachBasicType") => {
+                self.zones2_destroys_one_of_each_basic_type(p, sub)?
+            }
             "Sacrifice" if p.has("ConditionManaNotSpent") => {
                 self.zones2_sacrifice_unless_spent(p)?
             }

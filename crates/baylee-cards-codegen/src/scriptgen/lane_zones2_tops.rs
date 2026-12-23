@@ -50,6 +50,7 @@ impl Tx<'_> {
                 &[
                     |tx, p, sub, _, _| tx.zones2_each_pays_for_the_other(p, sub),
                     |tx, p, sub, _, _| tx.zones2_takes_one_of_theirs(p, sub),
+                    |tx, p, sub, _, _| tx.zones2_pays_to_throw_it_away(p, sub),
                 ],
                 p,
                 sub,
@@ -109,6 +110,8 @@ impl Tx<'_> {
             &[
                 |tx, p, sub, aim, chain| tx.zones2_they_may_exile(p, sub, aim, chain),
                 |tx, p, sub, _, chain| tx.zones2_casts_it_or_else(p, sub, chain),
+                |tx, p, sub, _, _| tx.zones2_casts_it_or_keeps_it(p, sub),
+                |tx, p, sub, aim, _| tx.zones2_they_cast_what_they_take(p, sub, aim),
             ],
             p,
             sub,

@@ -1101,6 +1101,11 @@ pub(super) fn resume_inner(
                 super::reanimation::return_card(state, card, res.controller, true, None);
             }
         }
+        AwaitingOp::PickDifferent(picking) => {
+            if let Some(pending) = super::pick_different::resume(state, res, *picking, chosen) {
+                return next_choice(state, res, since, pending);
+            }
+        }
         AwaitingOp::PickEach(picking) => {
             if let Some(pending) = super::pick_each::resume(state, res, *picking, chosen) {
                 return next_choice(state, res, since, pending);

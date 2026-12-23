@@ -391,6 +391,7 @@ impl Tx<'_> {
                 Some(expr) if !expr.starts_with("Amount::Neg") && !expr.contains("Amount::Neg") => {
                     Some(expr)
                 }
+                _ if let Some(paid) = self.zones2_paid(raw) => Some(paid),
                 _ => match self.svars.get(raw.trim()) {
                     Some(how) => self.deny(format!("token stat `{param_name}` `{raw}` = `{how}`")),
                     None => self.deny(format!("token stat `{param_name}` `{raw}`")),
@@ -436,7 +437,10 @@ impl Tx<'_> {
         let Some(raw) = raw_amount else {
             return Some("Amount::Fixed(1)".to_string());
         };
-        match self.amount_or_count_ext(raw) {
+        match self
+            .amount_or_count_ext(raw)
+            .or_else(|| self.zones2_paid(raw))
+        {
             None => match self.svars.get(raw) {
                 Some(how) => self.deny(format!("token amount `{raw}` = `{how}`")),
                 None => self.deny(format!("token amount `{raw}`")),
@@ -14648,7 +14652,7 @@ impl Tx<'_> {
                 | "ChooseCard"
                 | "PeekAndReveal"
                 | "Reveal"
-        );
+        ) || api == "Dig" && sp.peek("DestinationZone") == Some("Exile");
         if !sweep_ok {
             return self.deny(format!("`ChooseColor` followed by `{api}`"));
         }

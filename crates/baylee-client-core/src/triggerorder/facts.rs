@@ -952,8 +952,13 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
                 }
             }
         }
-        Effect::PickEach { picks, rest, .. } => {
+        Effect::PickEach { .. } | Effect::PickDifferent { .. } => {
             facts.deeds.add(Deeds::ASKS);
+            let (picks, rest) = match effect {
+                Effect::PickEach { picks, rest, .. } => (*picks, *rest),
+                Effect::PickDifferent { pick, rest, .. } => (core::slice::from_ref(*pick), *rest),
+                _ => return,
+            };
             for mv in picks.iter().map(|pick| pick.to).chain([rest]) {
                 match mv {
                     baylee_cards::dsl::ChooseMove::Hand => facts.makes.add(Stuff::HAND),
@@ -967,6 +972,7 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
                 }
             }
         }
+        Effect::ChooseGivenPile { .. } => facts.deeds.add(Deeds::ASKS),
         Effect::SeparateIntoTwoPiles { zone, .. } => {
             facts.deeds.add(Deeds::ASKS);
             match zone {

@@ -6369,6 +6369,18 @@ fn map_overload_effect(effect_raw: &str, filter_ref: &str) -> Option<String> {
             "Effect::PumpFilter {{ filter: {filter_ref}, controlled_by: None, {rest}"
         ));
     }
+    // What follows speaks of the creatures exiled, one or all of them.
+    if let Some(then) = effect_raw
+        .strip_prefix(&format!(
+            "Effect::CaptureAffected {{ first: &[Effect::exile(TargetSpec::Object({filter_ref}))], "
+        ))
+        .filter(|then| !then.contains("Target"))
+    {
+        return Some(format!(
+            "Effect::CaptureAffected {{ first: &[Effect::ExileAll {{ filter: {filter_ref}, \
+             linked: false }}], {then}"
+        ));
+    }
     None
 }
 

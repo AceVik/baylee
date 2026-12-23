@@ -1493,6 +1493,12 @@ pub(super) fn exec_immediate(
         Effect::PickEach { from, picks, rest } => {
             super::pick_each::start(state, res, from, picks, rest, op)
         }
+        Effect::PickDifferent {
+            from,
+            pick,
+            differ,
+            rest,
+        } => super::pick_different::start(state, res, from, pick, differ, rest, op),
         Effect::AskPlayers { players, hand } => {
             super::ask_players::start(state, res, players, hand)
         }
@@ -2285,6 +2291,19 @@ pub(super) fn exec_immediate(
             not_chosen_movement,
             then,
             for_unchosen,
+            op,
+        ),
+        Effect::ChooseGivenPile {
+            pile_chooser,
+            first,
+            chosen_pile,
+            unchosen_pile,
+        } => super::given_piles::start(
+            state,
+            res,
+            pile_chooser,
+            first,
+            (chosen_pile, unchosen_pile),
             op,
         ),
         Effect::SeparateIntoTwoPiles {

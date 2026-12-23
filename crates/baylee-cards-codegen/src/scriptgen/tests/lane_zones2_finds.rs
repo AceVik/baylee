@@ -297,6 +297,40 @@ fn a_card_found_is_cast_before_the_shuffle() {
     );
 }
 
+/// "Put it into your hand or graveyard" is decided once the card is found.
+#[test]
+fn a_card_found_goes_to_the_hand_or_the_graveyard() {
+    let line = "ChangeZone | Origin$ Library | Destination$ Hand | DestinationAlternative$ Graveyard | ChangeType$ Artifact | ChangeNum$ 1";
+    let shown = "Search your library for an artifact card, reveal it, put it into your hand or graveyard, then shuffle.";
+    check(
+        &sorcery(line, shown),
+        &[
+            "count: SearchCount::Of(1), distinct: SearchDistinct::Nothing, reveal: true",
+            "min: 0, max: Amount::Fixed(1), reveal_chosen: false, movement: ChooseMove::Hand, not_chosen_movement: ChooseMove::Graveyard",
+            "Effect::ShuffleLibrary { who: PlayerRel::You }",
+        ],
+        &[
+            ("Alternative$ Graveyard", "Alternative$ Exile"),
+            ("ChangeNum$ 1", "ChangeNum$ 2"),
+            ("hand or graveyard", "hand"),
+        ],
+    );
+    // Nothing is shown where the card does not say so.
+    check(
+        &sorcery(
+            &line
+                .replace("Artifact", "Card")
+                .replace("ChangeNum$ 1", "ChangeNum$ 1 | Mandatory$ True"),
+            "Search your library for a card, put it into your hand or graveyard, then shuffle.",
+        ),
+        &[
+            "filter: &Filter::Any, count: SearchCount::Of(1)",
+            "reveal: false",
+        ],
+        &[],
+    );
+}
+
 /// "Put all creatures on the bottom of their owners' libraries."
 #[test]
 fn a_sweep_puts_everything_on_one_end_of_the_owners_libraries() {

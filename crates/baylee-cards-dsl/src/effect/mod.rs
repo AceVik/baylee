@@ -7011,6 +7011,45 @@ pub enum Effect {
         /// Whether they enter tapped.
         tapped: bool,
     },
+    /// Any number of cards no two of which are alike in one respect: "return
+    /// any number of cards with different mana values from your graveyard to
+    /// your hand". Where two on offer are alike they are asked for one by
+    /// one; nothing moves before the last answer. A surrounding
+    /// [`Self::CaptureAffected`] remembers those picked.
+    PickDifferent {
+        /// The cards on offer.
+        from: PickFrom,
+        /// What may be picked, and where those picked go.
+        pick: &'static CardPick,
+        /// In what they differ.
+        differ: SearchDistinct,
+        /// Where the cards nobody picked go; [`ChooseMove::None`] leaves them.
+        rest: ChooseMove,
+    },
+    /// "An opponent chooses one of those piles", said of two piles this
+    /// ability has already made (CR 700.3): the cards the surrounding
+    /// [`Self::CaptureAffected`] remembers and that have not moved since,
+    /// divided as `first` says. Either pile may be empty. The branches run as
+    /// those of [`Self::SeparateIntoTwoPiles`] do.
+    ChooseGivenPile {
+        /// Who chooses one of the two piles.
+        pile_chooser: PlayerRel,
+        /// Which of the cards are the first pile; the others are the second.
+        first: GivenPile,
+        /// Effects on the chosen pile, bound as `Found`.
+        chosen_pile: &'static [Effect],
+        /// Effects on the other pile, bound as `Found`.
+        unchosen_pile: &'static [Effect],
+    },
+}
+
+/// The first of the two piles of [`Effect::ChooseGivenPile`].
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum GivenPile {
+    /// The first `n` cards in the order they were put there.
+    First(u8),
+    /// The cards that lie face down.
+    FaceDown,
 }
 
 /// How many cards are chosen in [`Effect::ChooseWith`].

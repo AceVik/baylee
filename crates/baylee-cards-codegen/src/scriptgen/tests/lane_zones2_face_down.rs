@@ -285,3 +285,54 @@ fn a_graveyard_exiled_with_the_card_is_linked_to_it() {
         &["Effect::ExileGraveyard { player: PlayerRel::Chosen }"],
     );
 }
+
+/// The cards looked at stay in the library until some of them are picked.
+#[test]
+fn some_of_the_cards_looked_at_are_put_face_down() {
+    let source = sorcery(
+        "Dig | DigNum$ 4 | SkipReorder$ True | ChangeNum$ 2 | DestinationZone$ Library | RememberChanged$ True | LibraryPosition$ 0 | RestRandomOrder$ True | SubAbility$ Do",
+        &format!("SVar:Do:DB$ Cloak | Defined$ Remembered | SubAbility$ Forget\n{FORGET}"),
+        "Look at the top four cards of your library, cloak two of them, and put the rest on the bottom of your library in a random order.",
+    );
+    assert_reads(
+        &source,
+        &[
+            "count: Amount::Fixed(4), reveal_all: false, reveal_chosen: false",
+            "min: 2, max: Amount::Fixed(2), reveal_chosen: false, movement: ChooseMove::None, not_chosen_movement: ChooseMove::BottomOfLibraryRandom",
+            "cards: FaceDownCards::Of(DefinedObjects::Found)",
+            "how: FaceDownAs::Cloaked",
+        ],
+    );
+    assert_refused_without(
+        &source,
+        &[
+            ("DB$ Cloak", "DB$ Manifest"),
+            ("ChangeNum$ 2", "ChangeNum$ 1"),
+            ("RestRandomOrder$ True | ", ""),
+            ("in a random order", "in any order"),
+        ],
+    );
+    let other = sorcery(
+        "Dig | DigNum$ 2 | ChangeNum$ 1 | RememberChanged$ True | DestinationZone$ Library | LibraryPosition$ 0 | LibraryPosition2$ 0 | SkipReorder$ True | SubAbility$ Do",
+        &format!(
+            "SVar:Do:DB$ Manifest | Amount$ 1 | Defined$ Remembered | SubAbility$ Other\nSVar:Other:DB$ Dig | DigNum$ 1 | ChangeNum$ 1 | NoReveal$ True | NoLooking$ True | Optional$ True | DestinationZone$ Library | LibraryPosition$ 0 | SubAbility$ Forget\n{FORGET}"
+        ),
+        "Look at the top two cards of your library. Manifest one of those cards, then put the other on the top or bottom of your library.",
+    );
+    assert_reads(
+        &other,
+        &[
+            "min: 1, max: Amount::Fixed(1), reveal_chosen: false, movement: ChooseMove::None, not_chosen_movement: ChooseMove::None",
+            "how: FaceDownAs::Manifested",
+            "min: 0, max: Amount::Fixed(1), reveal_chosen: false, movement: ChooseMove::TopOfLibrary, not_chosen_movement: ChooseMove::BottomOfLibrary",
+        ],
+    );
+    assert_refused_without(
+        &other,
+        &[
+            ("DigNum$ 2", "DigNum$ 3"),
+            ("Optional$ True | ", ""),
+            ("on the top or bottom", "on the bottom"),
+        ],
+    );
+}

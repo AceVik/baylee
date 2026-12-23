@@ -38,6 +38,7 @@ impl Tx<'_> {
             "Dig" => self.zones2_look(p, aim),
             "Discard" if aim.is_nobody() => self.zones2_may_discard_some(p).map(|one| vec![one]),
             "Draw" if aim.is_nobody() => Self::zones2_draws_one_shown(p),
+            "Reveal" if aim.is_nobody() && p.has("AnyNumber") => self.zones2_reveals_any_number(p),
             "Reveal"
                 if aim.is_nobody()
                     && self.zones2_prints(&["card in your hand", "card from your hand"]) =>

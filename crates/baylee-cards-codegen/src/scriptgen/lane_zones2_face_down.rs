@@ -32,6 +32,16 @@ fn from_hand(filter: &str, min: u8, max: &str, effect: &str) -> String {
     )
 }
 
+/// A choice among the cards just looked at that are still in the library.
+fn looked_at(min: i64, max: i64, movement: &str, rest: &str, then: &str) -> String {
+    format!(
+        "Effect::ChooseCardEx {{ chooser: PlayerRel::You, zone: ChooseZone::Remembered, \
+         filter: &Filter::InZone(ZoneRef::Library), min: {min}, max: Amount::Fixed({max}), \
+         reveal_chosen: false, movement: {movement}, not_chosen_movement: {rest}, \
+         then: &[{then}], for_unchosen: &[] }}"
+    )
+}
+
 impl Tx<'_> {
     /// Whether [`Self::zones2_face_down`] is for this line.
     pub(super) fn zones2_is_face_down(api: &str, p: &Params) -> bool {
@@ -252,6 +262,110 @@ impl Tx<'_> {
             }
         };
         Some(vec![put(cards, &only, under, &form, tapped)])
+    }
+
+    /// "Look at the top five cards of your library, cloak two of them, and put
+    /// the rest on the bottom of your library in a random order"; "manifest
+    /// one of those cards, then put the other on the top or bottom of your
+    /// library".
+    pub(super) fn zones2_looks_and_puts_face_down(
+        &mut self,
+        p: &mut Params,
+        sub: &mut Option<String>,
+    ) -> Option<Vec<String>> {
+        let caught = Self::zones2_says(
+            p,
+            &[
+                ("DigNum", "*"),
+                ("ChangeNum", "*"),
+                ("?RestRandomOrder", "*"),
+                ("?LibraryPosition2", "*"),
+                ("?PrimaryPrompt", "*"),
+                ("SkipReorder", "True"),
+                ("RememberChanged", "True"),
+                ("DestinationZone", "Library"),
+                ("LibraryPosition", "0"),
+            ],
+        )?;
+        let (seen, taken) = (self.plain_num(&caught[0])?, self.plain_num(&caught[1])?);
+        let word = match taken {
+            1 => "one",
+            2 => "two",
+            _ => return None,
+        };
+        let (verb, how) = match self.named_step(sub.as_deref())?.0.as_str() {
+            "Cloak" => ("Cloak", CLOAKED),
+            "Manifest" => ("Manifest", MANIFESTED),
+            _ => return None,
+        };
+        let put_there: &[(&str, &str)] = &[("Defined", "Remembered"), ("?Amount", "1")];
+        let said = format!("{} {word} of th", verb.to_ascii_lowercase());
+        if !self.zones2_prints(&[&said]) {
+            return None;
+        }
+        let (rest, last) = match (caught[2].as_str(), caught[3].as_str()) {
+            ("True", "")
+                if self.zones2_prints(&[
+                    "put the rest on the bottom of your library in a random order",
+                ]) =>
+            {
+                self.zones2_goes_on(sub, &[(verb, put_there)])?;
+                ("ChooseMove::BottomOfLibraryRandom", None)
+            }
+            ("", "0")
+                if (seen, taken) == (2, 1)
+                    && self
+                        .zones2_prints(&["put the other on the top or bottom of your library"]) =>
+            {
+                self.zones2_goes_on(
+                    sub,
+                    &[
+                        (verb, put_there),
+                        (
+                            "Dig",
+                            &[
+                                ("DigNum", "1"),
+                                ("ChangeNum", "1"),
+                                ("?NoReveal", "True"),
+                                ("NoLooking", "True"),
+                                ("Optional", "True"),
+                                ("DestinationZone", "Library"),
+                                ("LibraryPosition", "0"),
+                            ],
+                        ),
+                    ],
+                )?;
+                (
+                    "ChooseMove::None",
+                    Some(looked_at(
+                        0,
+                        1,
+                        "ChooseMove::TopOfLibrary",
+                        "ChooseMove::BottomOfLibrary",
+                        "",
+                    )),
+                )
+            }
+            _ => return None,
+        };
+        let effect = put(
+            "FaceDownCards::Of(DefinedObjects::Found)",
+            "Filter::Any",
+            "Some(PlayerRel::You)",
+            how,
+            false,
+        );
+        let mut then = vec![looked_at(taken, taken, "ChooseMove::None", rest, &effect)];
+        then.extend(last);
+        Some(vec![Self::zones2_captured(
+            format!(
+                "Effect::PeekAndReveal {{ library: PlayerRel::You, count: Amount::Fixed({seen}), \
+                 reveal_all: false, reveal_chosen: false, filter: &Filter::Any, min_pick: 0, \
+                 max_pick: 0, picked: PeekPickDest::StayOnTop, rest: PeekRestDest::StayInOrder, \
+                 if_picked: &[] }}"
+            ),
+            &then,
+        )])
     }
 
     /// "Exiles their graveyard", and where the card later speaks of what was

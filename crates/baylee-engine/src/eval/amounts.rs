@@ -645,7 +645,9 @@ pub(crate) fn amount_with_event_amount(
         | Amount::LastDiceEvenCount
         | Amount::LastDiceOddCount
         | Amount::LastDiceMaxFaceCount
-        | Amount::LastDiceDistinctCount => 0,
+        | Amount::LastDiceDistinctCount
+        | Amount::RememberedMatching(_)
+        | Amount::RememberedManaSymbols(_) => 0,
         Amount::ResolutionChosenNumber => state
             .resolution_chosen_number
             .filter(|(src, _)| *src == this)
@@ -1063,13 +1065,19 @@ pub(crate) fn devotion_for_players(
         if chars.front_mana_value.is_some() {
             continue;
         }
-        for symbol in chars.mana_cost.symbols() {
-            if symbol.colors().intersects(colors) {
-                total = total.saturating_add(1);
-            }
-        }
+        total = total.saturating_add(symbols_of(&chars.mana_cost, colors));
     }
     total
+}
+
+/// The mana symbols of a cost that are any of `colors`; one of several of
+/// them is one symbol (`CR 107.4e`, `CR 107.4f`).
+pub(crate) fn symbols_of(
+    cost: &baylee_core::mana::ManaCost,
+    colors: baylee_core::color::ColorSet,
+) -> u32 {
+    let of = cost.symbols().filter(|one| one.colors().intersects(colors));
+    u32::try_from(of.count()).unwrap_or(u32::MAX)
 }
 
 fn total_power_among(

@@ -456,7 +456,8 @@ impl SearchCount {
     }
 }
 
-/// In what the cards of one [`super::Effect::SearchAndReveal`] differ.
+/// In what the cards of one [`super::Effect::SearchAndReveal`] or
+/// [`super::Effect::PickDifferent`] differ.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum SearchDistinct {
     /// Nothing is asked of them.
@@ -465,4 +466,6 @@ pub enum SearchDistinct {
     Names,
     /// "With different powers".
     Powers,
+    /// "With different mana values".
+    ManaValues,
 }

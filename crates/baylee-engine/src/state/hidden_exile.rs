@@ -61,6 +61,31 @@ impl GameState {
     }
 
     /// Reveal immediately before announcing a cast or land play (CR 406.3a).
+    /// Lets `player` look at a card that lies face down in exile, and only
+    /// them; false if it does not lie there (CR 406.3).
+    pub(crate) fn look_at_exiled_card(&mut self, card: ObjectId, player: PlayerId) -> bool {
+        let Some(object) = self
+            .object_mut(card)
+            .filter(|o| o.zone == Zone::Exile && o.status.contains(Status::FACE_DOWN))
+        else {
+            return false;
+        };
+        let known = object
+            .riders
+            .iter()
+            .any(|r| matches!(r, Rider::ExileVisibility { seen, .. } if seen.contains(player)));
+        if !known {
+            let mut seen = SeatSet::new();
+            seen.insert(player);
+            object.riders.push(Rider::ExileVisibility {
+                seen,
+                follow_source: false,
+            });
+            self.invalidate_projections();
+        }
+        true
+    }
+
     pub(crate) fn reveal_exiled_card(&mut self, card: ObjectId) -> bool {
         let Some(object) = self.object_mut(card).filter(|o| o.zone == Zone::Exile) else {
             return false;

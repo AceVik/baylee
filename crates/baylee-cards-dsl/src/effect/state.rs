@@ -73,4 +73,9 @@ pub enum StateTransition {
     },
     /// Turn a face-up non-DFC permanent face down with the given characteristics (CR 708.2, CR 712.16).
     TurnFaceDown(FaceDownSpec),
+    // Lane zones2 (appended to preserve replay identities).
+    /// "Look at the cards in the other pile": the controller of the ability
+    /// sees a card exiled face down, now and for as long as it stays there.
+    /// Nothing about the card changes for anybody else (CR 406.3).
+    LookedAt,
 }

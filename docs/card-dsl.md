@@ -4545,6 +4545,13 @@ permanents as they left, or to whom damage was dealt).
 `Amount::HighestThisWay(what)` is the greatest part any one player had:
 Windfall's "the greatest number of cards a player discarded this way" is
 `HighestThisWay(ThisWay::Discarded)` after `DiscardHand { who: EachPlayer }`.
+`Amount::RememberedMatching(&filter)` counts, of what a `CaptureAffected`
+remembers, only what the filter matches, each read as it was when it was
+remembered: "for each land sacrificed this way, its controller …" is that
+count with `Filter::ControlledBy(PlayerRel::EventPlayer)` inside
+`ForEachPlayer`. `Amount::RememberedManaSymbols(colors)` counts the mana
+symbols of these colors in the mana costs of those cards ("for each blue mana
+symbol in the mana costs of the revealed cards"), a hybrid symbol once.
 
 **"That player" inside an each-player instruction** is `PlayerRel::Recipient`:
 the player a `DealDamage` to players, `LoseLife`, `GainLifeFor` or
@@ -4655,6 +4662,19 @@ The verbs that go with it:
   onto the battlefield", `rest: ChooseMove::None`). A card is taken for one
   pick only, and everything moves as one event: never write two choices one
   after another for a sentence that names both cards.
+- `Effect::PickDifferent { from, pick, differ, rest }` — "any number of cards
+  with different …", from the same places: `SearchDistinct::{Names, Powers,
+  ManaValues}` says in what. Where two on offer are alike the player is asked
+  for one at a time, so no answer can hold both; the cards move together after
+  the last. With `ChooseMove::None` it only chooses, and a surrounding
+  `CaptureAffected` remembers what ("choose any number of tokens you control
+  with different names. For each of them, …").
+- `Effect::ChooseGivenPile { pile_chooser, first, chosen_pile, unchosen_pile }`
+  — "an opponent chooses one of those piles", where the card made the piles
+  itself (Hostile Negotiations, Abstract Performance). It divides what the
+  surrounding `CaptureAffected` remembers: `GivenPile::First(n)` the first `n`
+  cards, `GivenPile::FaceDown` those that lie face down. `StateTransition::LookedAt`
+  on a card exiled face down is "look at the cards in the other pile".
 - `Effect::AskPlayers { players, hand }` — "each player may …": the players
   are asked one after another in turn order, and only then does anything
   happen (CR 101.4). It stands as the `first` of a `CaptureAffected`; what

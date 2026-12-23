@@ -658,6 +658,8 @@ pub enum AwaitingOp {
     SharedLandSearch(Box<super::shared_land::Selection>),
     /// Multi-bucket library search sharing one inspection, shuffle, and takeover.
     SearchLibraryEach(Box<super::each_search::Selection>),
+    /// Cards no two of which may be alike (`Effect::PickDifferent`).
+    PickDifferent(Box<super::pick_different::Picking>),
     /// A search whose finds stay where they are (`Effect::SearchAndReveal`).
     SearchRevealed(Box<super::search_revealed::Selection>),
     /// Search result awaiting a comparison with a captured mana value.
@@ -2227,6 +2229,9 @@ impl AwaitingOp {
             }
             Self::SearchGroup(selection) => {
                 selection.fingerprint().wrapping_mul(31).wrapping_add(2)
+            }
+            Self::PickDifferent(picking) => {
+                crate::state::structural_fingerprint(&(255_u8, 904_u16, picking)).max(1)
             }
             Self::SearchRevealed(selection) => {
                 crate::state::structural_fingerprint(&((255_u8, 900_u16), selection.fingerprint()))

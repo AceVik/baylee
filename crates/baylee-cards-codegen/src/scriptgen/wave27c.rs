@@ -120,13 +120,17 @@ impl Tx<'_> {
             "Remembered$CardToughness" | "RememberedLKI$CardToughness" => {
                 Some("Amount::RememberedToughness".to_string())
             }
+            _ if let Some(symbols) = Self::zones2_symbols_shown(trimmed) => Some(symbols),
             _ => {
                 let valid = trimmed
                     .strip_prefix("Remembered$Valid ")
                     .or_else(|| trimmed.strip_prefix("RememberedLKI$Valid "))?
                     .trim();
-                Self::scope_guarantees_present(scope, valid)
-                    .then(|| "Amount::RememberedCount".to_string())
+                if Self::scope_guarantees_present(scope, valid) {
+                    return Some("Amount::RememberedCount".to_string());
+                }
+                let filter = self.filter_expr_in_zone(valid, true)?;
+                Some(format!("Amount::RememberedMatching(&{filter})"))
             }
         }
     }

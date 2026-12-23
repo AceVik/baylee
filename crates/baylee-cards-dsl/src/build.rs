@@ -1248,7 +1248,7 @@ pub mod prelude {
     pub use crate::effect::{CardPick, PickFrom};
     // Lane "zones2", 22.12.2026.
     pub use crate::effect::{
-        ChosenCount, ChosenTotal, FaceDownAs, FaceDownCards, SearchCount, SearchDistinct,
+        ChosenCount, ChosenTotal, FaceDownAs, FaceDownCards, GivenPile, SearchCount, SearchDistinct,
     };
     pub use crate::filter::{
         Filter, OriginalExpansion, SpentManaSource, ZoneRef, ZoneRef as ZoneKind,

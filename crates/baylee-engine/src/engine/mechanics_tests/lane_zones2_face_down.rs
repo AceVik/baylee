@@ -6,7 +6,8 @@ use crate::zone::{Zone, ZonePosition};
 use baylee_cards_dsl::prelude::triggered as triggers;
 use baylee_cards_dsl::{
     Amount, ChooseMove, ChooseZone, DefinedObjects, FaceDownAs, FaceDownCards, FaceDownSpec,
-    Filter, PlayerRel, StateSubject, StateTransition, TargetSpec, Trigger, ZoneSel,
+    Filter, PeekPickDest, PeekRestDest, PlayerRel, StateSubject, StateTransition, TargetSpec,
+    Trigger, ZoneRef, ZoneSel,
 };
 use baylee_core::color::{Color, ColorSet};
 use baylee_core::generated::subtypes::{creature, land};
@@ -25,6 +26,7 @@ const PHOENIX: u32 = 8769;
 const CHARM: u32 = 8770;
 const SEAL: u32 = 8771;
 const HERMIT: u32 = 8772;
+const SIGHT: u32 = 8773;
 
 const YOU: Option<PlayerRel> = Some(PlayerRel::You);
 static CYBERMEN: FaceDownSpec = FaceDownSpec {
@@ -193,7 +195,90 @@ static BURYING: &[Effect] = &[Effect::ChooseCardEx {
     for_unchosen: &[],
 }];
 
+const fn looking(count: u32) -> Effect {
+    Effect::PeekAndReveal {
+        library: PlayerRel::You,
+        count: Amount::Fixed(count),
+        reveal_all: false,
+        reveal_chosen: false,
+        filter: &Filter::Any,
+        min_pick: 0,
+        max_pick: 0,
+        picked: PeekPickDest::StayOnTop,
+        rest: PeekRestDest::StayInOrder,
+        if_picked: &[],
+    }
+}
+
+const fn among(
+    min: u8,
+    max: u32,
+    movement: ChooseMove,
+    rest: ChooseMove,
+    then: &'static [Effect],
+) -> Effect {
+    Effect::ChooseCardEx {
+        chooser: PlayerRel::You,
+        zone: ChooseZone::Remembered,
+        filter: &Filter::InZone(ZoneRef::Library),
+        min,
+        max: Amount::Fixed(max),
+        reveal_chosen: false,
+        movement,
+        not_chosen_movement: rest,
+        then,
+        for_unchosen: &[],
+    }
+}
+
+/// "Look at the top four cards of your library, cloak two of them, and put
+/// the rest on the bottom of your library in a random order."
+static SEEING: &[Effect] = &[Effect::CaptureAffected {
+    first: &[looking(4)],
+    then: &[among(
+        2,
+        2,
+        ChooseMove::None,
+        ChooseMove::BottomOfLibraryRandom,
+        &[face_down(
+            FaceDownCards::Of(DefinedObjects::Found),
+            &Filter::Any,
+            YOU,
+            FaceDownAs::Cloaked,
+            false,
+        )],
+    )],
+}];
+/// "Look at the top two cards of your library. Manifest one of those cards,
+/// then put the other on the top or bottom of your library."
+static WRITING: &[Effect] = &[Effect::CaptureAffected {
+    first: &[looking(2)],
+    then: &[
+        among(
+            1,
+            1,
+            ChooseMove::None,
+            ChooseMove::None,
+            &[face_down(
+                FaceDownCards::Of(DefinedObjects::Found),
+                &Filter::Any,
+                YOU,
+                FaceDownAs::Manifested,
+                false,
+            )],
+        ),
+        among(
+            0,
+            1,
+            ChooseMove::TopOfLibrary,
+            ChooseMove::BottomOfLibrary,
+            &[],
+        ),
+    ],
+}];
+
 static CLOAK_ABILITIES: &[AbilityDef] = &[free(CLOAKING, None)];
+static SIGHT_ABILITIES: &[AbilityDef] = &[free(SEEING, None), free(WRITING, None)];
 static THEIRS_ABILITIES: &[AbilityDef] = &[free(STEALING, None)];
 static EACH_ABILITIES: &[AbilityDef] = &[free(SHARING, None)];
 static HAND_ABILITIES: &[AbilityDef] = &[free(HOLDING, None)];
@@ -222,6 +307,7 @@ fn cards() -> Vec<&'static CardDef> {
     };
     vec![
         sign(CLOAK, "Cloak", CLOAK_ABILITIES),
+        sign(SIGHT, "Sight", SIGHT_ABILITIES),
         sign(THEIRS, "Theirs", THEIRS_ABILITIES),
         sign(EACH, "Each", EACH_ABILITIES),
         sign(HAND, "Hand", HAND_ABILITIES),
@@ -590,4 +676,80 @@ fn a_graveyard_exiled_with_it_comes_back_face_down() {
     assert_eq!(e.state().object(bear).unwrap().controller, me());
     assert_eq!(zone(&e, seal), Zone::Exile);
     assert_eq!(zone(&e, hermit), Zone::Exile);
+}
+
+/// The options of the question about cards that is up next.
+#[track_caller]
+fn asked(e: &mut Bench) -> (Vec<ObjectId>, u8, u8) {
+    walk_until(e, |e| matches!(e.pending(), Pending::ChooseCards { .. }));
+    let Pending::ChooseCards {
+        player,
+        options,
+        min,
+        max,
+        ..
+    } = e.pending().clone()
+    else {
+        unreachable!()
+    };
+    assert_eq!(player, me());
+    (options, min, max)
+}
+
+#[track_caller]
+fn answer(e: &mut Bench, objects: &[ObjectId]) {
+    let objects = objects.to_vec();
+    e.apply(me(), PlayerAction::ChooseObjects { objects })
+        .unwrap();
+}
+
+/// Two of the four cards looked at are cloaked, the others lie at the
+/// bottom, and no card was shown.
+#[test]
+fn two_of_the_cards_looked_at_are_cloaked() {
+    let (mut e, source) = table(&[SIGHT], &[], [&[BEAR, SEAL, PHOENIX, CHARM], &[]]);
+    let deck = stack_deck(&mut e, me(), &[BEAR, SEAL, PHOENIX, CHARM]);
+    let size = e.state().zones.list(ZoneLocation::Library(me())).len();
+    activate(&mut e, me(), source, 0);
+    assert_eq!(asked(&mut e), (deck.clone(), 2, 2));
+    answer(&mut e, &[deck[0], deck[2]]);
+    settle(&mut e, me());
+    for (at, cloaked) in [(0, true), (1, false), (2, true), (3, false)] {
+        assert_eq!(is_face_down(&e, deck[at]), cloaked, "card {at}");
+    }
+    assert!(wards(&e, deck[0]) && wards(&e, deck[2]));
+    let library = e.state().zones.list(ZoneLocation::Library(me())).to_vec();
+    assert_eq!(library.len(), size - 2);
+    assert!(library[..2].contains(&deck[1]) && library[..2].contains(&deck[3]));
+    let shown = e
+        .journal()
+        .entries()
+        .iter()
+        .filter(|entry| matches!(entry.event, crate::event::GameEvent::Revealed { .. }))
+        .count();
+    assert_eq!(shown, 0);
+}
+
+/// The card not manifested goes on top or, not taken, to the bottom.
+#[test]
+fn the_other_card_goes_to_either_end() {
+    for on_top in [true, false] {
+        let (mut e, source) = table(&[SIGHT], &[], [&[BEAR, SEAL], &[]]);
+        let deck = stack_deck(&mut e, me(), &[BEAR, SEAL]);
+        activate(&mut e, me(), source, 1);
+        assert_eq!(asked(&mut e), (deck.clone(), 1, 1));
+        answer(&mut e, &[deck[0]]);
+        assert_eq!(asked(&mut e), (vec![deck[1]], 0, 1));
+        answer(&mut e, if on_top { &deck[1..] } else { &[] });
+        settle(&mut e, me());
+        assert!(is_face_down(&e, deck[0]) && !wards(&e, deck[0]));
+        assert_eq!(zone(&e, deck[1]), Zone::Library);
+        let library = e.state().zones.list(ZoneLocation::Library(me()));
+        let end = if on_top {
+            library.last()
+        } else {
+            library.first()
+        };
+        assert_eq!(end, Some(&deck[1]));
+    }
 }

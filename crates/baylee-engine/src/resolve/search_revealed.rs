@@ -55,7 +55,7 @@ pub(super) enum Step {
 }
 
 /// What two cards found together may not share.
-fn trait_of(
+pub(super) fn trait_of(
     state: &GameState,
     distinct: SearchDistinct,
     card: ObjectId,
@@ -65,6 +65,9 @@ fn trait_of(
         SearchDistinct::Nothing => None,
         SearchDistinct::Names => Some((Some(card.name), 0)),
         SearchDistinct::Powers => Some((None, i32::from(card.power.unwrap_or(0)))),
+        SearchDistinct::ManaValues => {
+            Some((None, i32::try_from(card.mana_value()).unwrap_or(i32::MAX)))
+        }
     }
 }
 

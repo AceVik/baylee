@@ -1009,6 +1009,12 @@ impl Effect {
                 then,
                 for_unchosen: otherwise,
             }
+            | Effect::ChooseGivenPile {
+                pile_chooser: _,
+                first: _,
+                chosen_pile: then,
+                unchosen_pile: otherwise,
+            }
             | Effect::SeparateIntoTwoPiles {
                 separator: _,
                 pile_chooser: _,
@@ -1295,6 +1301,7 @@ impl Effect {
             | Effect::DestroyRandom { .. }
             | Effect::RevealTopPutOntoBattlefield { .. }
             | Effect::PickEach { .. }
+            | Effect::PickDifferent { .. }
             | Effect::AskPlayers { .. }
             | Effect::PlayerScries { .. }
             | Effect::ShuffleSourceAndTargetsIntoOwnersLibraries

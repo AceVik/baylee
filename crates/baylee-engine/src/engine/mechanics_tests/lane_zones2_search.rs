@@ -17,6 +17,7 @@ const RELIC: u32 = 8666;
 const IMP: u32 = 8667;
 const OGRE: u32 = 8668;
 const GIANT: u32 = 8669;
+const FORK: u32 = 8659;
 
 static THERE: Filter = Filter::InZone(ZoneRef::Library);
 static NONLAND: Filter = Filter::Not(&Filter::LAND);
@@ -156,8 +157,37 @@ static RAIDING: &[Effect] = &[Effect::CaptureAffected {
     ],
 }];
 
+/// "Search your library for a card, put it into your hand or graveyard, then
+/// shuffle."
+static EITHER: &[Effect] = &[Effect::CaptureAffected {
+    first: &[Effect::SearchAndReveal {
+        library: PlayerRel::You,
+        graveyard: false,
+        filter: &Filter::Any,
+        count: SearchCount::Of(1),
+        distinct: SearchDistinct::Nothing,
+        reveal: false,
+    }],
+    then: &[
+        Effect::ChooseCardEx {
+            chooser: PlayerRel::You,
+            zone: ChooseZone::Remembered,
+            filter: &THERE,
+            min: 0,
+            max: Amount::Fixed(1),
+            reveal_chosen: false,
+            movement: ChooseMove::Hand,
+            not_chosen_movement: ChooseMove::Graveyard,
+            then: &[],
+            for_unchosen: &[],
+        },
+        SHUFFLE,
+    ],
+}];
+
 const OPPONENT: Option<TargetReq> = Some(TargetReq::one(TargetSpec::AnyOpponent));
 static BARGAIN_ABILITIES: &[AbilityDef] = &[free(THREE, OPPONENT)];
+static FORK_ABILITIES: &[AbilityDef] = &[free(EITHER, None)];
 static NAMES_ABILITIES: &[AbilityDef] = &[free(DIFFERENT, None)];
 static PAIR_ABILITIES: &[AbilityDef] = &[free(EXACTLY, OPPONENT)];
 static POWERS_ABILITIES: &[AbilityDef] = &[free(BY_POWER, None)];
@@ -186,6 +216,7 @@ fn cards() -> Vec<&'static CardDef> {
             TypeSet::ARTIFACT,
             BARGAIN_ABILITIES,
         ),
+        make(FORK, "Fork", "{0}", TypeSet::ARTIFACT, FORK_ABILITIES),
         make(NAMES, "Names", "{0}", TypeSet::ARTIFACT, NAMES_ABILITIES),
         make(PAIR, "Pair", "{0}", TypeSet::ARTIFACT, PAIR_ABILITIES),
         make(POWERS, "Powers", "{0}", TypeSet::ARTIFACT, POWERS_ABILITIES),
@@ -464,4 +495,31 @@ fn a_search_taken_over_leaves_nothing_to_choose() {
     settle(&mut e, me());
     assert!(found.iter().all(|card| zone(&e, *card) == Zone::Exile));
     assert_eq!(shuffles(&e, me()), before + 1);
+}
+
+/// The card found goes to the hand or, not taken, to the graveyard; the
+/// library is shuffled after it, and nobody is shown a card that went to the
+/// hand.
+#[test]
+fn a_card_found_goes_to_the_hand_or_the_graveyard() {
+    for (taken, zone_after) in [(true, Zone::Hand), (false, Zone::Graveyard)] {
+        let (mut e, source) = table(FORK, me(), &[RELIC, IMP], &[]);
+        let before = shuffles(&e, me());
+        begin(&mut e, source);
+        let (player, _, min, max) = asked(&mut e);
+        assert_eq!((player, min, max), (me(), 1, 1), "a card there is found");
+        let relic = there(&e, me(), RELIC)[0];
+        answer(&mut e, me(), &[relic]);
+        let (player, options, min, max) = asked(&mut e);
+        assert_eq!((player, options, min, max), (me(), vec![relic], 0, 1));
+        assert_eq!(shuffles(&e, me()), before, "not before it is gone");
+        answer(&mut e, me(), if taken { &[relic] } else { &[] });
+        settle(&mut e, me());
+        assert_eq!(zone(&e, relic), zone_after);
+        assert_eq!(shuffles(&e, me()), before + 1);
+        let shown = count(&e, |event| {
+            matches!(event, crate::event::GameEvent::Revealed { .. })
+        });
+        assert_eq!(shown, 0, "taken: {taken}");
+    }
 }

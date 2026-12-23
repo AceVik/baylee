@@ -340,6 +340,15 @@ fn moves_library(effect: &Effect) -> bool {
                 || then.iter().any(moves_library)
                 || for_unchosen.iter().any(moves_library)
         }
+        Effect::PickDifferent {
+            from, pick, rest, ..
+        } => {
+            let zone = match from {
+                crate::PickFrom::Zone(zone) => *zone,
+                _ => crate::ChooseZone::Found,
+            };
+            choose_move_touches_library(zone, *rest) || choose_move_touches_library(zone, pick.to)
+        }
         Effect::PickEach { from, picks, rest } => {
             let zone = match from {
                 crate::PickFrom::Zone(zone) => *zone,

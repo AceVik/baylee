@@ -389,6 +389,7 @@ fn collect_named_from_effects(
                 collect_named_from_filter(f, out, snow);
             }
         }
+        Effect::PickDifferent { pick, .. } => collect_named_from_filter(pick.filter, out, snow),
         Effect::PickEach { picks, .. } => {
             for pick in *picks {
                 collect_named_from_filter(pick.filter, out, snow);

@@ -412,6 +412,13 @@ fn reads_event(effect: &Effect) -> bool {
             sub_modifier,
             ..
         } => reads_amount(*count) || reads_amount(*add_modifier) || reads_amount(*sub_modifier),
+        Effect::PickDifferent { from, pick, .. } => {
+            (match from {
+                baylee_cards_dsl::PickFrom::RevealedTop(count)
+                | baylee_cards_dsl::PickFrom::LookedTop { count, .. } => reads_amount(*count),
+                baylee_cards_dsl::PickFrom::Zone(zone) => reads_choose_zone(*zone),
+            }) || reads_filter(pick.filter)
+        }
         Effect::PickEach { from, picks, .. } => {
             (match from {
                 baylee_cards_dsl::PickFrom::RevealedTop(count)
@@ -518,6 +525,7 @@ fn reads_event(effect: &Effect) -> bool {
                 || reads_player(*chooser)
                 || reads_filter(recipient_filter)
         }
+        Effect::ChooseGivenPile { pile_chooser, .. } => reads_player(*pile_chooser),
         Effect::SeparateIntoTwoPiles {
             separator,
             pile_chooser,

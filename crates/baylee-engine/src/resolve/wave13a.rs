@@ -1254,7 +1254,7 @@ fn schedule_two_branches(
     }
 }
 
-fn advance_branch_frame(state: &GameState, res: &mut Resolution, sentinel_op: Effect) {
+pub(super) fn advance_branch_frame(state: &GameState, res: &mut Resolution, sentinel_op: Effect) {
     let Some(frame) = res.subject.branch_frames.pop() else {
         return;
     };

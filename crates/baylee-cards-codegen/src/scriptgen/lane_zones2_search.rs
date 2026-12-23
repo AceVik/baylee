@@ -81,6 +81,50 @@ impl Tx<'_> {
         self.zones2_then_among(search, &Among::searched(library), sub)
     }
 
+    /// "Search your library for a card, put it into your hand or graveyard,
+    /// then shuffle." Where it goes is decided once it is found.
+    pub(super) fn zones2_search_for_hand_or_graveyard(
+        &mut self,
+        p: &mut Params,
+        aim: Aim<'_>,
+    ) -> Option<Vec<String>> {
+        let caught = Self::zones2_says(
+            p,
+            &[
+                ("Origin", "Library"),
+                ("Destination", "Hand"),
+                ("DestinationAlternative", "Graveyard"),
+                ("ChangeType", "*"),
+                ("?ChangeNum", "1"),
+                ("?Mandatory", "True"),
+                ("?DefinedPlayer", "You"),
+                ("?Shuffle", "True"),
+            ],
+        )?;
+        let reveal = self.zones2_prints(&["reveal it, put it into your hand or graveyard"]);
+        if !aim.is_nobody()
+            || !self.zones2_prints(&["put it into your hand or graveyard, then shuffle"])
+        {
+            return None;
+        }
+        let filter = self.zones2_cards(&caught[0], "SEARCH")?;
+        Some(vec![Self::zones2_captured(
+            format!(
+                "Effect::SearchAndReveal {{ library: PlayerRel::You, graveyard: false, \
+                 filter: &{filter}, count: SearchCount::Of(1), \
+                 distinct: SearchDistinct::Nothing, reveal: {reveal} }}"
+            ),
+            &[
+                "Effect::ChooseCardEx { chooser: PlayerRel::You, zone: ChooseZone::Remembered, \
+                 filter: &Filter::InZone(ZoneRef::Library), min: 0, max: Amount::Fixed(1), \
+                 reveal_chosen: false, movement: ChooseMove::Hand, \
+                 not_chosen_movement: ChooseMove::Graveyard, then: &[], for_unchosen: &[] }"
+                    .to_string(),
+                "Effect::ShuffleLibrary { who: PlayerRel::You }".to_string(),
+            ],
+        )])
+    }
+
     /// "Target opponent chooses one. Put that card into your hand and the
     /// rest into your graveyard. Then shuffle."
     fn zones2_split_by_opponent(

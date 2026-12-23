@@ -44,6 +44,55 @@ impl Picking {
     pub(crate) fn looked(&self) -> &[ObjectId] {
         &self.looked
     }
+
+    // Lane zones2: the parts `Effect::PickDifferent` asks for in its own way.
+
+    /// What the pick awaited fits, without the cards taken before.
+    pub(super) fn options(&self, state: &GameState, res: &Resolution) -> Vec<ObjectId> {
+        let you = res.controller;
+        let Some(pick) = self.picks.get(self.next) else {
+            return Vec::new();
+        };
+        self.cards
+            .iter()
+            .filter(|card| !self.taken().any(|picked| picked == card.object))
+            .filter(|card| {
+                state.object(card.object).is_some_and(|o| {
+                    o.version == card.version
+                        && super::matches_in_resolution(pick.filter, state, o, you, res, Some(you))
+                })
+            })
+            .map(|card| card.object)
+            .collect()
+    }
+
+    /// The cards picked so far.
+    pub(super) fn taken(&self) -> impl Iterator<Item = ObjectId> + '_ {
+        self.chosen.iter().map(|&(_, card)| card)
+    }
+
+    /// Takes a card for the pick awaited, if it is on offer.
+    pub(super) fn take(&mut self, card: ObjectId) {
+        if self.cards.iter().any(|c| c.object == card) && !self.taken().any(|picked| picked == card)
+        {
+            self.chosen.push((self.next, card));
+        }
+    }
+
+    pub(super) fn prompt(&self) -> ChoicePrompt {
+        let to = self.picks.get(self.next).map_or(self.rest, |pick| pick.to);
+        wave13a::choose_prompt_for(baylee_cards_dsl::ChooseZone::Found, to)
+    }
+}
+
+/// Every pick is answered: the cards move.
+pub(super) fn done(
+    state: &mut GameState,
+    res: &mut Resolution,
+    mut picking: Picking,
+) -> Option<Pending> {
+    picking.next = picking.picks.len();
+    ask(state, res, picking)
 }
 
 pub(super) fn start(
@@ -54,6 +103,19 @@ pub(super) fn start(
     rest: ChooseMove,
     op: Effect,
 ) -> Option<Pending> {
+    let picking = on_offer(state, res, from, picks, rest, op);
+    ask(state, res, picking)
+}
+
+/// The cards `from` names, shown to everybody where it says so.
+pub(super) fn on_offer(
+    state: &mut GameState,
+    res: &mut Resolution,
+    from: PickFrom,
+    picks: &'static [CardPick],
+    rest: ChooseMove,
+    op: Effect,
+) -> Picking {
     let you = res.controller;
     let (count, private, reveal_picked) = match from {
         PickFrom::RevealedTop(count) => (Some(count), false, false),
@@ -93,21 +155,17 @@ pub(super) fn start(
         .into_iter()
         .filter_map(|id| state.source_identity(id))
         .collect();
-    ask(
-        state,
-        res,
-        Picking {
-            cards,
-            looked,
-            reveal_picked,
-            picks,
-            rest,
-            next: 0,
-            chosen: Vec::new(),
-            asked: false,
-            op,
-        },
-    )
+    Picking {
+        cards,
+        looked,
+        reveal_picked,
+        picks,
+        rest,
+        next: 0,
+        chosen: Vec::new(),
+        asked: false,
+        op,
+    }
 }
 
 pub(super) fn resume(
@@ -130,29 +188,13 @@ pub(super) fn resume(
 
 fn ask(state: &mut GameState, res: &mut Resolution, mut picking: Picking) -> Option<Pending> {
     let you = res.controller;
-    while let Some(pick) = picking.picks.get(picking.next) {
-        let options: Vec<ObjectId> = picking
-            .cards
-            .iter()
-            .filter(|card| {
-                !picking
-                    .chosen
-                    .iter()
-                    .any(|&(_, picked)| picked == card.object)
-            })
-            .filter(|card| {
-                state.object(card.object).is_some_and(|o| {
-                    o.version == card.version
-                        && super::matches_in_resolution(pick.filter, state, o, you, res, Some(you))
-                })
-            })
-            .map(|card| card.object)
-            .collect();
+    while picking.next < picking.picks.len() {
+        let options = picking.options(state, res);
         if options.is_empty() {
             picking.next += 1;
             continue;
         }
-        let prompt = wave13a::choose_prompt_for(baylee_cards_dsl::ChooseZone::Found, pick.to);
+        let prompt = picking.prompt();
         picking.asked = true;
         res.awaiting = Some(AwaitingOp::PickEach(Box::new(picking)));
         return Some(Pending::ChooseCards {

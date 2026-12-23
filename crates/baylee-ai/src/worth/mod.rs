@@ -2312,6 +2312,23 @@ impl HeuristicAgent {
             };
             return Some(base.saturating_add(extra));
         }
+        if let Effect::ChooseGivenPile {
+            chosen_pile,
+            unchosen_pile,
+            ..
+        } = effect
+        {
+            // Whoever chooses takes the better pile for themselves or leaves
+            // the worse one: half of what each would be worth.
+            let mut sub = *evaluation;
+            let chosen = self
+                .effects_worth_in(view, chosen_pile, &mut sub)
+                .unwrap_or(180);
+            let other = self
+                .effects_worth_in(view, unchosen_pile, &mut sub)
+                .unwrap_or(180);
+            return Some(chosen.saturating_add(other) / 2);
+        }
         if let Effect::SeparateIntoTwoPiles {
             pile_chooser,
             zone,
@@ -2406,6 +2423,23 @@ impl HeuristicAgent {
                 self.effects_worth_in(view, if_picked, &mut sub)?.max(0) / 2
             };
             return Some(base.saturating_add(rest_hand_bonus).saturating_add(bonus));
+        }
+        if let Effect::PickDifferent { from, pick, .. } = effect {
+            // Rarely more than a few of them differ.
+            let shown = match from {
+                baylee_cards_dsl::PickFrom::RevealedTop(count)
+                | baylee_cards_dsl::PickFrom::LookedTop { count, .. } => {
+                    self.count(view, origin, *count, aim, x)?.max(0)
+                }
+                baylee_cards_dsl::PickFrom::Zone(_) => 3,
+            };
+            let each = match pick.to {
+                baylee_cards_dsl::ChooseMove::Battlefield { .. } => 420,
+                baylee_cards_dsl::ChooseMove::Hand => 320,
+                // What becomes of them is priced by what follows.
+                _ => 80,
+            };
+            return Some(shown.min(3) * each);
         }
         if let Effect::PickEach { from, picks, .. } = effect {
             let shown = match from {

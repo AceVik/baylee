@@ -139,7 +139,10 @@ fn collect_candidates(
     subject: StateSubject,
     transition: StateTransition,
 ) -> Vec<ObjectId> {
-    let allow_exile = matches!(transition, StateTransition::TurnFaceUp);
+    let allow_exile = matches!(
+        transition,
+        StateTransition::TurnFaceUp | StateTransition::LookedAt
+    );
     let in_valid_zone = |id: ObjectId| {
         state.object(id).is_some_and(|o| {
             (o.zone == crate::zone::Zone::Battlefield
@@ -323,6 +326,7 @@ fn apply_immediate(
                 state.turn_permanent_face_up(id)
             }
         }
+        StateTransition::LookedAt => state.look_at_exiled_card(id, res.controller),
         StateTransition::RevealAndTurnFaceUpIf { .. } => {
             unreachable!("handled by process_reveal_turn_up")
         }

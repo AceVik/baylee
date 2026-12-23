@@ -72,6 +72,7 @@ pub(crate) mod exile_counters;
 mod explore;
 mod face_down;
 mod future_attacks;
+mod given_piles;
 mod graveyard_choice;
 mod greatest_exchange;
 mod keep_one_of_each;
@@ -99,6 +100,7 @@ pub(crate) use remembered::{
     RememberedObject, matches_remembered_filter, remembered_amount, remembered_controllers,
     remembered_opponents, remembered_owners, remembered_players_live, unremembered_players,
 };
+mod pick_different;
 mod pick_each;
 mod regeneration;
 mod retarget;
@@ -1042,6 +1044,8 @@ pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &R
         | Amount::RememberedManaValue
         | Amount::RememberedPower
         | Amount::RememberedToughness => remembered_amount(amount, res.subject.remembered()),
+        Amount::RememberedMatching(filter) => remembered::count_matching(filter, state, res),
+        Amount::RememberedManaSymbols(colors) => remembered::count_symbols(*colors, state, res),
         // Off the stack object, which is where the payment wrote it — a
         // spell's own, or the ability's rather than its permanent's.
         Amount::SacrificedManaValue | Amount::SacrificedPower | Amount::SacrificedToughness => {
@@ -2168,6 +2172,8 @@ fn amount_reads_resolution_player_at(amount: &baylee_cards_dsl::Amount, depth: u
         | A::RememberedManaValue
         | A::RememberedPower
         | A::RememberedToughness
+        | A::RememberedMatching(_)
+        | A::RememberedManaSymbols(_)
         | A::EventManaSpentToCast
         | A::TargetManaSpentToCast => true,
         A::LibrarySize(r)

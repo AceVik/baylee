@@ -193,7 +193,10 @@ impl Tx<'_> {
             } else {
                 valid.as_str()
             };
-            chain.target = Some(self.target_spec(scoped, "Animate")?);
+            chain.target = Some(match animate.take("TgtZone").as_deref() {
+                None => self.target_spec(scoped, "Animate")?,
+                Some(zones) => self.zones2_recolored_target(scoped, zones)?,
+            });
             "ColorSubject::Target"
         } else {
             match animate.take("Defined").as_deref() {

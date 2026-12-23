@@ -132,6 +132,7 @@ fn amount_reads_reference_at(amount: &baylee_cards_dsl::Amount, depth: u8) -> bo
         | Amount::DamageThisTurn { by: f, .. }
         | Amount::GreatestPowerAmong(f)
         | Amount::GreatestToughnessAmong(f)
+        | Amount::RememberedMatching(f)
         | Amount::GreatestManaValueAmong(f)
         | Amount::TotalPowerAmong(f)
         | Amount::TotalCountersAmong { filter: f, .. }
@@ -485,6 +486,7 @@ fn amount_reads_crime_at(amount: &baylee_cards_dsl::Amount, depth: u8) -> bool {
         | Amount::DamageThisTurn { by: f, .. }
         | Amount::GreatestPowerAmong(f)
         | Amount::GreatestToughnessAmong(f)
+        | Amount::RememberedMatching(f)
         | Amount::GreatestManaValueAmong(f)
         | Amount::TotalPowerAmong(f)
         | Amount::TotalCountersAmong { filter: f, .. }
@@ -787,6 +789,7 @@ fn amount_reads_expend_at(amount: &baylee_cards_dsl::Amount, depth: u8) -> bool 
         | Amount::DamageThisTurn { by: f, .. }
         | Amount::GreatestPowerAmong(f)
         | Amount::GreatestToughnessAmong(f)
+        | Amount::RememberedMatching(f)
         | Amount::GreatestManaValueAmong(f)
         | Amount::TotalPowerAmong(f)
         | Amount::TotalCountersAmong { filter: f, .. }
@@ -1617,6 +1620,7 @@ fn amt_matches(
         | Amount::DamageThisTurn { by: f, .. }
         | Amount::GreatestPowerAmong(f)
         | Amount::GreatestToughnessAmong(f)
+        | Amount::RememberedMatching(f)
         | Amount::GreatestManaValueAmong(f)
         | Amount::TotalPowerAmong(f)
         | Amount::TotalCountersAmong { filter: f, .. }
@@ -2191,6 +2195,7 @@ fn amt_reads_cast_origin_zone(amount: &baylee_cards_dsl::Amount, depth: u8) -> b
         | Amount::DamageThisTurn { by: f, .. }
         | Amount::GreatestPowerAmong(f)
         | Amount::GreatestToughnessAmong(f)
+        | Amount::RememberedMatching(f)
         | Amount::GreatestManaValueAmong(f)
         | Amount::TotalPowerAmong(f)
         | Amount::TotalCountersAmong { filter: f, .. }
@@ -2689,6 +2694,7 @@ fn amt_reads_fm(
         | Amount::DamageThisTurn { by: f, .. }
         | Amount::GreatestPowerAmong(f)
         | Amount::GreatestToughnessAmong(f)
+        | Amount::RememberedMatching(f)
         | Amount::GreatestManaValueAmong(f)
         | Amount::TotalPowerAmong(f)
         | Amount::TotalCountersAmong { filter: f, .. }
@@ -3430,6 +3436,15 @@ fn effects_read_fm(
             Effect::KeepOneOfEachAndSacrificeRestMatching { filters, rest } => {
                 filters.iter().any(|f| filter_reads_fm(f, filter_pred, 0))
                     || filter_reads_fm(rest, filter_pred, 0)
+            }
+            Effect::PickDifferent { from, pick, .. } => {
+                (match from {
+                    baylee_cards_dsl::PickFrom::RevealedTop(count)
+                    | baylee_cards_dsl::PickFrom::LookedTop { count, .. } => {
+                        amt_reads_fm(count, filter_pred, 0)
+                    }
+                    baylee_cards_dsl::PickFrom::Zone(_) => false,
+                }) || filter_reads_fm(pick.filter, filter_pred, 0)
             }
             Effect::PickEach { from, picks, .. } => {
                 (match from {

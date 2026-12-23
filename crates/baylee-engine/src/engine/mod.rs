@@ -1559,6 +1559,7 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
                 | resolve::AwaitingOp::RestTop { looked, .. },
             ) => looked,
             Some(resolve::AwaitingOp::PickEach(picking)) => picking.looked(),
+            Some(resolve::AwaitingOp::PickDifferent(picking)) => picking.looked(),
             _ => &[],
         }
     }

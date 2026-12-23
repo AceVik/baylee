@@ -1,4 +1,5 @@
-//! Color choices are made during resolution and change one exact permanent.
+//! Color choices are made during resolution and change one exact permanent or
+//! the spell that was targeted.
 use super::{
     AwaitingOp, Flow, GameState, Pending, Resolution, run, source_attachment_lki, source_version,
     subjects,
@@ -6,6 +7,7 @@ use super::{
 use crate::{
     choice::{CastModeDesc, CastModeKind},
     effects::{ContinuousEffect, EffectFilter, EffectOrigin},
+    zone::Zone,
 };
 use baylee_cards_dsl::{ColorSubject, Duration, Modifier};
 use baylee_core::{
@@ -13,6 +15,14 @@ use baylee_core::{
     ids::{DamageSourceRef, EffectId},
     mana::ManaCost,
 };
+
+/// Whether the spell is still the one that was targeted. The permanent it
+/// becomes keeps the color (CR 400.7a, `EffectTable::follow_into_permanent`).
+fn on_stack(state: &GameState, spell: DamageSourceRef) -> bool {
+    state
+        .object(spell.object)
+        .is_some_and(|o| o.version == spell.version && o.zone == Zone::Stack)
+}
 
 pub(super) fn choose(
     state: &GameState,
@@ -38,7 +48,9 @@ pub(super) fn choose(
             version: object.version,
         }),
     }?;
-    if !subjects::on_battlefield(state, target) || max == 0 {
+    let there = subjects::on_battlefield(state, target)
+        || subject == ColorSubject::Target && on_stack(state, target);
+    if !there || max == 0 {
         return None;
     }
     let colors = [
@@ -92,7 +104,7 @@ pub(super) fn resume(state: &mut GameState, res: &mut Resolution, index: usize) 
         unreachable!("color choice")
     };
     let colors = *options.get(index).expect("offered combination");
-    if subjects::on_battlefield(state, target) {
+    if subjects::on_battlefield(state, target) || on_stack(state, target) {
         let timestamp = state.next_timestamp();
         state.effects.register(ContinuousEffect {
             id: EffectId::new(0),

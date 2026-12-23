@@ -605,6 +605,17 @@ pub(super) fn remembered_item_matches_filter(
     {
         return matches_in_resolution(filter, state, obj, you, res, None);
     }
+    matches_as_it_was(filter, state, res, rem)
+}
+
+/// The same for the object as it was when it was remembered.
+fn matches_as_it_was(
+    filter: &'static Filter,
+    state: &GameState,
+    res: &Resolution,
+    rem: &RememberedObject,
+) -> bool {
+    let you = res.controller;
     let Some(obj) = state.object_or_departed(rem.reference.object) else {
         return false;
     };
@@ -621,6 +632,46 @@ pub(super) fn remembered_item_matches_filter(
         }
         _ => matches_in_resolution_with_chars(filter, state, obj, &chars, you, res, None),
     }
+}
+
+/// [`Amount::RememberedMatching`]: the parts of a filter are asked one by
+/// one, so that who controlled a permanent that is gone, and what it was, is
+/// answered from what was remembered of it (CR 608.2h).
+pub(super) fn count_matching(filter: &'static Filter, state: &GameState, res: &Resolution) -> u32 {
+    fn is(
+        filter: &'static Filter,
+        state: &GameState,
+        res: &Resolution,
+        rem: &RememberedObject,
+    ) -> bool {
+        match filter {
+            Filter::And(all) => all.iter().all(|one| is(one, state, res, rem)),
+            Filter::Or(any) => any.iter().any(|one| is(one, state, res, rem)),
+            Filter::Not(inner) => !is(inner, state, res, rem),
+            Filter::Any => true,
+            _ => matches_as_it_was(filter, state, res, rem),
+        }
+    }
+    let list = res.subject.remembered().unwrap_or_default();
+    let matching = list.iter().filter(|rem| is(filter, state, res, rem));
+    u32::try_from(matching.count()).unwrap_or(u32::MAX)
+}
+
+/// [`Amount::RememberedManaSymbols`]: the back face of a permanent has a mana
+/// value and no mana cost (CR 202.3b).
+pub(super) fn count_symbols(
+    colors: baylee_core::color::ColorSet,
+    state: &GameState,
+    res: &Resolution,
+) -> u32 {
+    let list = res.subject.remembered().unwrap_or_default();
+    let costs = list
+        .iter()
+        .filter_map(|rem| state.object_or_departed(rem.reference.object))
+        .map(GameObject::characteristics)
+        .filter(|chars| chars.front_mana_value.is_none())
+        .map(|chars| crate::eval::symbols_of(&chars.mana_cost, colors));
+    costs.fold(0, u32::saturating_add)
 }
 
 /// Entry and step-advance handler for [`Effect::ForEachRemembered`].

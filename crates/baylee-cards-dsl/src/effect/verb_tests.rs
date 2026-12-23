@@ -1635,3 +1635,16 @@ fn a_choice_held_to_terms_is_visited() {
     assert_eq!(seen, 3);
     assert!(drawn);
 }
+
+#[test]
+fn what_happens_to_either_given_pile_is_visited() {
+    static EFFECTS: &[Effect] = &[Effect::ChooseGivenPile {
+        pile_chooser: PlayerRel::EachOpponent,
+        first: crate::GivenPile::FaceDown,
+        chosen_pile: &[Effect::draw(1)],
+        unchosen_pile: &[Effect::draw(2)],
+    }];
+    let mut seen = 0;
+    Effect::walk(EFFECTS, &mut seen, &mut |_| {});
+    assert_eq!(seen, 3);
+}

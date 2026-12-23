@@ -44,6 +44,9 @@ impl Tx<'_> {
             return None;
         }
         let most = self.zones2_total(p)?;
+        if p.has("AnyNumber") {
+            return self.zones2_returns_any_number(p, chain, &most);
+        }
         let mut alone = chain.clone();
         alone.effects.clear();
         self.chain(&p.to_node_spec(api), &mut alone)?;
@@ -59,6 +62,47 @@ impl Tx<'_> {
         Some(vec![format!(
             "Effect::ChooseWith {{ by: PlayerRel::You, count: None, most: Some({most}), \
              effect: &{choice} }}"
+        )])
+    }
+
+    /// "Return any number of artifact creature cards with total mana value 6
+    /// or less from your graveyard to the battlefield": the number the script
+    /// states is how many there are.
+    fn zones2_returns_any_number(
+        &mut self,
+        p: &mut Params,
+        chain: &Chain,
+        most: &str,
+    ) -> Option<Vec<String>> {
+        let caught = Self::zones2_says(
+            p,
+            &[
+                ("Origin", "Graveyard"),
+                ("Destination", "Battlefield"),
+                ("ChangeNum", "*"),
+                ("ChangeType", "*"),
+                ("?Hidden", "True"),
+                ("AnyNumber", "True"),
+            ],
+        )?;
+        let all = format!("Count$ValidGraveyard {}", caught[1]);
+        if chain.target.is_some()
+            || !caught[1].contains("YouOwn")
+            || !self.zones2_number_is(&caught[0], &[&all])
+            || !self.zones2_prints(&["return any number of "])
+            || !self.zones2_prints(&["from your graveyard to the battlefield"])
+        {
+            return None;
+        }
+        let expr = self.filter_expr_in_zone(&caught[1], true)?;
+        let cards = self.body.filter_static("RETURNED", &expr);
+        Some(vec![format!(
+            "Effect::ChooseWith {{ by: PlayerRel::You, count: None, most: Some({most}), \
+             effect: &Effect::ChooseCardEx {{ chooser: PlayerRel::You, \
+             zone: ChooseZone::Graveyard(PlayerRel::You), filter: &{cards}, min: 0, \
+             max: Amount::Fixed(u32::MAX), reveal_chosen: false, \
+             movement: ChooseMove::Battlefield {{ tapped: false }}, \
+             not_chosen_movement: ChooseMove::None, then: &[], for_unchosen: &[] }} }}"
         )])
     }
 
