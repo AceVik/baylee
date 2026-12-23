@@ -537,14 +537,7 @@ pub(super) fn public_object(
             .flatten(),
         mana_value: chars.mana_value(),
         damage: obj.damage,
-        counters: obj
-            .counters
-            .iter()
-            .map(|(kind, count)| CounterEntry {
-                kind: counter(kind),
-                count,
-            })
-            .collect(),
+        counters: counters_shown(obj),
         attached_to: obj.attached_to,
         // `TargetRef` has had a `Player` arm since the view was written and
         // never carried one, because the engine's target list was objects
@@ -964,4 +957,20 @@ fn visible_printing(obj: &GameObject, known: bool) -> Option<CardIdentity> {
             print: card.print,
             face: obj.face_index,
         })
+}
+
+/// The counters on `obj`, or those the ability it is goes on about.
+pub(super) fn counters_shown(obj: &GameObject) -> Vec<CounterEntry> {
+    let on_it = obj.counters.iter();
+    let about = obj.riders.iter().filter_map(|rider| match *rider {
+        baylee_engine::object::Rider::CounterJustPut(kind, count) => Some((kind, count)),
+        _ => None,
+    });
+    on_it
+        .chain(about.filter(|_| obj.zone == Zone::Stack))
+        .map(|(kind, count)| CounterEntry {
+            kind: counter(kind),
+            count,
+        })
+        .collect()
 }

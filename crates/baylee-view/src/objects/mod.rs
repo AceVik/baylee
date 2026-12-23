@@ -432,7 +432,9 @@ pub struct PublicObject {
     /// Damage marked this turn.
     #[serde(default, skip_serializing_if = "baylee_core::wire::left_out")]
     pub damage: u16,
-    /// Counters on the object.
+    /// Counters on the object. An ability on the stack has none: there they
+    /// are the ones it goes on about ("the same number and kind of
+    /// counters"), which whoever answers for it has to know.
     #[serde(default, skip_serializing_if = "baylee_core::wire::left_out")]
     pub counters: Vec<CounterEntry>,
     /// What this is attached to (auras, equipment, fortifications).

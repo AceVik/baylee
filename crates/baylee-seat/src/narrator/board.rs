@@ -746,6 +746,19 @@ pub(super) fn trigger_line(
     line
 }
 
+/// The counters an ability on the stack goes on about: "3 -1/-1 counters".
+pub(super) fn counters_about(ability: &PublicObject) -> String {
+    let named: Vec<_> = ability
+        .counters
+        .iter()
+        .map(|entry| {
+            let noun = format!("{} counter", words::counter(entry.kind));
+            words::count(usize::from(entry.count), &noun)
+        })
+        .collect();
+    named.join(", ")
+}
+
 /// A stack object: a spell with its targets, or an ability with its text,
 /// and the X announced for either (CR 601.2b, 107.3a: the value stands
 /// while it is on the stack, and every player may know it).
@@ -777,6 +790,9 @@ pub(super) fn stack_line(table: &Table<'_>, object: &PublicObject) -> String {
         }
         if let Some(x) = object.chosen_x {
             let _ = write!(line, " · X is {x}");
+        }
+        if !object.counters.is_empty() {
+            let _ = write!(line, " · about {}", counters_about(object));
         }
         line
     } else {

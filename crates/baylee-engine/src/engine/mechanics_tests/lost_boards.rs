@@ -162,6 +162,66 @@ fn a_player_with_a_contract_is_offered_no_other() {
     assert_eq!((hand(&engine, them()), contracts(&engine, them())), (2, 1));
 }
 
+/// "You may discard your hand" with none in it may be said yes to, and is
+/// done.
+#[test]
+fn an_empty_hand_may_be_discarded_for_a_new_one() {
+    let mut engine = table();
+    let held = engine
+        .state()
+        .zones
+        .list(ZoneLocation::Hand(them()))
+        .to_vec();
+    for card in held {
+        engine
+            .state
+            .move_object(
+                card,
+                ZoneLocation::Graveyard(them()),
+                crate::zone::ZonePosition::Top,
+                crate::event::Cause::Setup,
+            )
+            .expect("a card moves");
+    }
+    assert!(attack(&mut engine, true));
+    assert_eq!((hand(&engine, them()), contracts(&engine, them())), (7, 1));
+}
+
+/// Dead by life total, with a creature of mine in their hands and a relic of
+/// theirs in mine: what they controlled is copied, not what they owned.
+#[test]
+fn a_board_lost_with_the_last_life_is_what_they_controlled() {
+    let mut engine = table();
+    assert!(attack(&mut engine, true));
+    to_main(&mut engine, them());
+    let on = |engine: &Bench, index, seat| {
+        *objects(engine, ZoneLocation::Battlefield, index)
+            .iter()
+            .find(|id| engine.state().object(**id).unwrap().controller == seat)
+            .unwrap()
+    };
+    let broker = the(&engine, ZoneLocation::Battlefield, BROKER);
+    let relic = the(&engine, ZoneLocation::Battlefield, RELIC);
+    for (id, to) in [(broker, them()), (relic, me())] {
+        engine.state.object_mut(id).unwrap().set_controller(to);
+    }
+    assert_eq!(on(&engine, BROKER, them()), broker);
+    engine.state.players[1].life = 0;
+    walk_until(&mut engine, |e| e.state().has_left(them()));
+    settle(&mut engine, me());
+    let state = engine.state();
+    let mut copies: Vec<_> = state
+        .zones
+        .list(ZoneLocation::Battlefield)
+        .iter()
+        .filter_map(|id| state.object(*id))
+        .filter(|object| object.controller == me() && object.card.is_none())
+        .map(|object| object.characteristics().power)
+        .collect();
+    copies.sort_unstable();
+    assert_eq!(copies, [Some(2), Some(5)], "the Bear and my broker");
+}
+
 /// The duration ends with the counter, and another counter does not begin it
 /// again (CR 611.2b).
 #[test]

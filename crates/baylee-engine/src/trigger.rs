@@ -53,6 +53,7 @@ use events::{
     event_amount_for, event_found_for, event_identity_for, event_object_for, event_player_for,
     event_subject_for, object_moves, source_at_event, source_at_event_with_moves, targeting,
 };
+pub(crate) use lane_triggers::keeps_entered_under;
 #[cfg(test)]
 use matching::trigger_count;
 use matching::{departure_hit, hits_with_context, times_triggered_with_source, trigger_looks_back};
@@ -1629,8 +1630,12 @@ fn collect_for_objects(
                         )
                     } * hit;
                     let event_subject = event_subject_for(trigger, &entry.event, permanent, state);
-                    let event_counters =
-                        lane_triggers::counters_just_put(trigger, &entry.event, events);
+                    let event_counters = match body {
+                        GrantBody::Definition(ability) => {
+                            lane_triggers::counters_just_put(ability, &entry.event, events)
+                        }
+                        GrantBody::Synthetic { .. } => None,
+                    };
                     let event_ability = activated_stack_ability(&entry.event);
                     let event_object_identity =
                         event_object.and_then(|id| event_identity_for(trigger, entry, id, state));
@@ -2141,7 +2146,7 @@ fn collect_for_objects(
                         event_amount_for(trigger, &entry.event, events, state, controller, context);
                     let event_subject = event_subject_for(trigger, &entry.event, permanent, state);
                     let event_counters =
-                        lane_triggers::counters_just_put(trigger, &entry.event, events);
+                        lane_triggers::counters_just_put(ability, &entry.event, events);
                     let event_ability = activated_stack_ability(&entry.event);
                     let event_object_identity =
                         event_object.and_then(|id| event_identity_for(trigger, entry, id, state));

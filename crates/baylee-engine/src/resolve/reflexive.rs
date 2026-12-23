@@ -329,15 +329,12 @@ pub(super) fn arm_ability(
     }) else {
         return;
     };
-    let ability = list.abilities.get(index as usize);
-    debug_assert!(
-        ability.is_some_and(AbilityDef::is_reflexive),
-        "the ability after one that makes it trigger is a reflexive one",
-    );
-    let condition = match ability {
+    // Any other ability has an event of its own and triggers by that.
+    let condition = match list.abilities.get(index as usize) {
         Some(
-            AbilityDef::Triggered { condition, .. } | AbilityDef::ModalTriggered { condition, .. },
-        ) => condition.as_ref(),
+            ability @ (AbilityDef::Triggered { condition, .. }
+            | AbilityDef::ModalTriggered { condition, .. }),
+        ) if ability.is_reflexive() => condition.as_ref(),
         _ => return,
     };
     let before = state.reflexive.len();

@@ -6,8 +6,8 @@ use crate::event::{DamageTarget, GameEvent, JournalEntry};
 use crate::state::GameState;
 use crate::text_changes::RuleContext;
 use baylee_cards_dsl::{
-    AbilityDef, ActivatedUse, CounterKind, DealtTo, Filter, KeywordAction, OncePer, PlayerRel,
-    Trigger,
+    AbilityDef, ActivatedUse, CounterDonor, CounterKind, DealtTo, Effect, Filter, KeywordAction,
+    OncePer, PlayerRel, Trigger,
 };
 use baylee_core::ids::{DamageSourceRef, ObjectId, PlayerId};
 
@@ -234,16 +234,117 @@ fn names(
 }
 
 /// The counters of [`Trigger::CountersPut`] by kind, for an ability that goes
-/// on about them.
+/// on about them: only its row on the stack says which they are.
 pub(super) fn counters_just_put(
-    trigger: &Trigger,
+    ability: &AbilityDef,
     event: &GameEvent,
     batch: &[JournalEntry],
 ) -> Option<std::sync::Arc<Vec<(CounterKind, u16)>>> {
-    matches!(trigger, Trigger::CountersPut { .. })
+    goes_on_about_the_counters(ability)
         .then(|| placement(event, batch))
         .flatten()
         .map(|kinds| std::sync::Arc::new(kinds.into_vec()))
+}
+
+fn goes_on_about_the_counters(ability: &AbilityDef) -> bool {
+    let reads = |effects: &'static [Effect]| {
+        let mut found = false;
+        Effect::walk(effects, &mut 0, &mut |effect| {
+            found |= matches!(
+                effect,
+                Effect::PutAllCountersFrom {
+                    donor: CounterDonor::JustPut { .. },
+                    ..
+                } | Effect::PutAllCountersFromIntoFound {
+                    donor: CounterDonor::JustPut { .. },
+                }
+            );
+        });
+        found
+    };
+    match ability {
+        AbilityDef::Triggered {
+            trigger: Trigger::CountersPut { .. },
+            effects,
+            ..
+        } => reads(effects),
+        AbilityDef::ModalTriggered {
+            trigger: Trigger::CountersPut { .. },
+            modes,
+            ..
+        } => modes.iter().any(|mode| reads(mode.effects)),
+        _ => false,
+    }
+}
+
+/// Whose permanent entered, for a trigger that says it was an opponent's:
+/// "that player" is that opponent, whoever controls the permanent by the time
+/// the ability resolves. The event named a player (CR 603.2); only a card that
+/// said "its controller" would ask the permanent as it resolves (CR 608.2h).
+///
+/// COMPAT(rules_revision 6): below it the ability kept no such player, and
+/// "that player" was who controlled the permanent as it resolved.
+pub(super) fn entered_under(
+    trigger: &Trigger,
+    entry: &JournalEntry,
+    state: &GameState,
+) -> Option<PlayerId> {
+    let (
+        Trigger::EntersBattlefield(filter),
+        GameEvent::ZoneChanged {
+            object,
+            to: crate::zone::Zone::Battlefield,
+            ..
+        },
+    ) = (trigger, &entry.event)
+    else {
+        return None;
+    };
+    if state.rules_revision < 6 || !is_an_opponents(filter) {
+        return None;
+    }
+    let (version, _) = state.event_object_identity(*object, entry.seq)?;
+    state
+        .damage_source(*object, Some(version))
+        .map(|entered| entered.controller)
+}
+
+/// Whether only an opponent's permanent matches `filter`.
+fn is_an_opponents(filter: &Filter) -> bool {
+    match filter {
+        Filter::ControlledByOpponent
+        | Filter::ControlledBy(PlayerRel::Opponent | PlayerRel::EachOpponent) => true,
+        Filter::And(all) => all.iter().any(is_an_opponents),
+        _ => false,
+    }
+}
+
+/// The player [`entered_under`] kept for the ability `on_stack`, where its
+/// event's object is still what the instruction is about.
+pub(crate) fn keeps_entered_under(
+    state: &GameState,
+    on_stack: ObjectId,
+    about: Option<ObjectId>,
+) -> Option<PlayerId> {
+    let ability = state.object(on_stack)?;
+    if ability.event_object != about
+        || !matches!(
+            definition(state, on_stack)?,
+            AbilityDef::Triggered {
+                trigger: Trigger::EntersBattlefield(_),
+                ..
+            } | AbilityDef::ModalTriggered {
+                trigger: Trigger::EntersBattlefield(_),
+                ..
+            }
+        )
+    {
+        return None;
+    }
+    ability.riders.iter().find_map(|rider| match rider {
+        crate::object::Rider::EventPlayer(player) => Some(*player),
+        _ => None,
+    })
 }
 
 /// How many counters the placement `event` begins puts on its permanent, or
@@ -534,8 +635,9 @@ fn targets_of(
         .collect();
     objects.sort_unstable();
     objects.dedup();
-    let mut players: Vec<PlayerId> = cast
-        .target_players
+    // Not `chosen_player` as it stands: whose graveyard all the targets are
+    // in is chosen there too, and that player is no target.
+    let mut players: Vec<PlayerId> = crate::eval::first_target_players(cast)
         .iter()
         .chain(cast.second_target_players().iter())
         .chain(
@@ -544,9 +646,6 @@ fn targets_of(
                 .flat_map(|instance| instance.players.iter()),
         )
         .collect();
-    if cast.target_req.is_some() || cast.second_target_req().is_some() {
-        players.extend(cast.chosen_player);
-    }
     players.sort_unstable();
     players.dedup();
     (objects, players)

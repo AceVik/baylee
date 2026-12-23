@@ -22,7 +22,7 @@ use baylee_engine::choice::{
     CastModeDesc, CastModeKind, LegalActions, NumberPrompt, Pending, PlayerAction, TargetPrompt,
     YesNoPrompt,
 };
-use baylee_view::{ManaPoolView, PublicObject};
+use baylee_view::{ManaPoolView, PublicObject, StackItem};
 use serde_json::Value;
 use std::fmt::Write as _;
 
@@ -1796,7 +1796,7 @@ fn yes_no_words(
             .and_then(|source| baylee_cards::by_index(source.card))
             .map(|card| unspent_mana_words(card.faces[0].name))
             .or_else(|| offered_search::words(source))
-            .unwrap_or_else(may_do_words),
+            .unwrap_or_else(|| may_do_words(table)),
         YesNoPrompt::TopOfLibrary { card }
             if baylee_client_core::interaction::puts_second_from_the_top(table.view) =>
         {
@@ -1954,9 +1954,19 @@ fn unspent_mana_words(card: &str) -> (String, String, String) {
     )
 }
 
-fn may_do_words() -> (String, String, String) {
+fn may_do_words(table: &Table<'_>) -> (String, String, String) {
+    // "The same number and kind of counters": which they are.
+    let about = table
+        .view
+        .stack
+        .last()
+        .filter(|top| {
+            matches!(top.stack_item, Some(StackItem::Ability { .. })) && !top.counters.is_empty()
+        })
+        .map(|top| format!(" ({})", super::board::counters_about(top)))
+        .unwrap_or_default();
     (
-        "Do what the ability says you may do?".into(),
+        format!("Do what the ability says you may do{about}?"),
         "do it".into(),
         "don't".into(),
     )

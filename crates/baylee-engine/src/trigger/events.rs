@@ -379,6 +379,7 @@ pub(super) fn event_player_for(
             .and_then(|paid| paid.helped_by);
     }
     event_player_of(&entry.event)
+        .or_else(|| super::lane_triggers::entered_under(trigger, entry, state))
 }
 
 pub(super) fn event_identity_for(
