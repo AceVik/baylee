@@ -72,6 +72,11 @@ impl Home {
     }
 }
 
+/// Keeps the lobby of panels in every window: what the home costs is read
+/// against it in one run (`/hide {"what":"home"}`).
+#[derive(Resource, Default)]
+pub(crate) struct Away;
+
 /// What the table says now.
 #[derive(Resource, Clone, PartialEq, Default, Debug)]
 pub(super) struct Said(pub(super) Says);
@@ -198,10 +203,12 @@ pub(super) fn come_back(state: &mut LobbyState) {
 fn measure(
     windows: Query<&Window, With<PrimaryWindow>>,
     ui: Option<Res<UiScale>>,
+    away: Option<Res<Away>>,
     mut state: ResMut<LobbyState>,
     mut home: ResMut<Home>,
 ) {
-    let fit = windows.single().ok().and_then(|w| fit_of(w, ui.as_deref()));
+    let window = windows.single().ok().filter(|_| away.is_none());
+    let fit = window.and_then(|w| fit_of(w, ui.as_deref()));
     if state.covered != fit.is_some() {
         state.covered = fit.is_some();
     }

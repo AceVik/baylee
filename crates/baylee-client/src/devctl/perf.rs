@@ -219,7 +219,8 @@ pub(super) fn install(app: &mut App) {
                 hide::<MaterialNode<crate::chatglass::GlassMaterial>>("chat_glass"),
             )
                 .before(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate),
-        );
+        )
+        .add_systems(First, send_the_home_away.run_if(resource_changed::<Hidden>));
 }
 
 fn begin_update(mut probe: ResMut<Probe>) {
@@ -539,6 +540,15 @@ pub(super) fn set_executor(schedules: &mut Schedules, single: bool) -> String {
         set += 1;
     }
     format!("{{\"ok\":true,\"single\":{single},\"schedules\":{set}}}")
+}
+
+/// `/hide {"what":"home"}`: the lobby of panels in the painted home's place.
+fn send_the_home_away(hidden: Res<Hidden>, mut commands: Commands) {
+    if hidden.0.contains("home") {
+        commands.insert_resource(crate::lobby::home::Away);
+    } else {
+        commands.remove_resource::<crate::lobby::home::Away>();
+    }
 }
 
 /// Keeps every entity wearing `C` hidden while its kind is asked to be, and

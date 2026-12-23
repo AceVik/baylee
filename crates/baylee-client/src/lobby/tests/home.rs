@@ -572,3 +572,20 @@ fn the_book_without_an_account() {
     assert!(line_of(&mut app, "your-decks").is_some());
     assert!(line_of(&mut app, "games").is_none());
 }
+
+/// The harness can send the home away, so that what it costs is read against
+/// the lobby of panels in the same window and run.
+#[test]
+fn the_home_can_be_sent_away() {
+    let mut app = lobby((1920.0, 1080.0), everything());
+    assert!(in_front(&app));
+    app.insert_resource(home::Away);
+    app.update();
+    app.update();
+    assert!(!in_front(&app));
+    assert!(stops(&mut app).is_empty());
+    app.world_mut().remove_resource::<home::Away>();
+    app.update();
+    app.update();
+    assert!(in_front(&app));
+}

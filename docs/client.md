@@ -14135,7 +14135,8 @@ allocator) over the window since the last reset; `/hide` takes every entity
 of one material away (`felt`, `mat`, `card`, `floor`, `shell`, `plate`,
 `badge`, `marks`, `arrow`, `sky`, `vista`, `ambience`, `frontal`, `card_ui`,
 `shell_ui`, `chat_glass`), so one switch gives both a drawing's GPU cost and, by a
-full-frame diff, what it contributes to the picture.
+full-frame diff, what it contributes to the picture. `home` puts the lobby
+of panels in the painted home's place, in the same window and run.
 
 Three rows of `/state` measure the lobby rather than the table.
 `ui_rebuilds` counts how often the lobby despawned and redrew its whole tree,
