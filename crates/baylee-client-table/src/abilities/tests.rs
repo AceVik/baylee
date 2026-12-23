@@ -990,3 +990,19 @@ fn a_second_monstrosity_says_that_it_does_nothing() {
     let done = words(PermanentMarks::NONE.with(PermanentMark::Monstrous));
     assert_eq!(done.split_last(), Some((&note, &fresh[..])));
 }
+
+/// Harnessing works the same (CR 701.64b). No card of the pool does it yet, so
+/// the effect is asked by itself.
+#[test]
+fn a_second_harnessing_says_that_it_does_nothing() {
+    use baylee_cards_dsl::Effect;
+    use baylee_view::{PermanentMark, PermanentMarks};
+    let harness: &[Effect] = &[Effect::HarnessSource];
+    let monstrous = PermanentMarks::NONE.with(PermanentMark::Monstrous);
+    assert_eq!(marks_again(harness, monstrous), None);
+    let harnessed = monstrous.with(PermanentMark::Harnessed);
+    assert_eq!(
+        marks_again(harness, harnessed),
+        Some(Phrase::AlreadyHarnessed)
+    );
+}
