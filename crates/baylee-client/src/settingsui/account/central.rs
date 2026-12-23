@@ -393,7 +393,7 @@ pub(super) fn rows(out: &mut Out, view: &View) {
         1,
         Phrase::OpenOnWebsite.text(out.lang),
         Weight::Secondary,
-        act(AccountPress::Open(Site::Security)),
+        act(AccountPress::Open(Site::Privacy)),
     );
     let both = pair(out, &[save, there]);
     out.row(Row::DataExport, both);
@@ -513,7 +513,6 @@ fn devices(out: &mut Out, view: &View, signed_in: &SignedIn) -> Vec<Entity> {
     let lang = out.lang;
     let since = |at: i64| Phrase::SignedInSince.fill(lang, &[&moment(at, lang)]);
     let mut lines = Vec::new();
-    let mut others = 0;
     for session in &signed_in.sessions {
         let (what, end) = match session.kind {
             _ if session.current => (Phrase::SignedInHere, None),
@@ -525,7 +524,6 @@ fn devices(out: &mut Out, view: &View, signed_in: &SignedIn) -> Vec<Entity> {
             ),
         };
         let end = end.map(|press| {
-            others += 1;
             let text = match press {
                 AccountPress::Open(_) => Phrase::OpenOnWebsite,
                 _ => Phrase::ShellSignOut,
@@ -537,7 +535,6 @@ fn devices(out: &mut Out, view: &View, signed_in: &SignedIn) -> Vec<Entity> {
         lines.push(out.line(what.text(lang), Some(&since), end.as_slice()));
     }
     for play in &signed_in.plays {
-        others += 1;
         let end = waiting_button(
             out,
             view,
@@ -552,7 +549,8 @@ fn devices(out: &mut Out, view: &View, signed_in: &SignedIn) -> Vec<Entity> {
             &[end],
         ));
     }
-    if others > 1 {
+    // As many as the question names: another client's is not among them.
+    if view.state.account.others() > 1 {
         let end = waiting_button(
             out,
             view,
