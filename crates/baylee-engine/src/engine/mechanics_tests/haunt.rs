@@ -1,8 +1,8 @@
 //! Haunt (CR 702.55) in the words the reader writes it.
 
 use super::*;
-use baylee_cards_dsl::prelude::{activated, cost, spell, triggered};
-use baylee_cards_dsl::{Filter, TargetReq, TargetSpec, Trigger, TriggerZone, ZoneRef};
+use baylee_cards_dsl::prelude::{activated, cost, spell, static_ability, triggered};
+use baylee_cards_dsl::{Filter, Modifier, TargetReq, TargetSpec, Trigger, TriggerZone, ZoneRef};
 
 const GHOST: u32 = 9811;
 const RITE: u32 = 9812;
@@ -10,6 +10,9 @@ const BEAR: u32 = 9813;
 const KNIFE: u32 = 9814;
 const NULL: u32 = 9815;
 const LOOM: u32 = 9816;
+const MIMIC: u32 = 9817;
+const STONE: u32 = 9818;
+const HAMMER: u32 = 9819;
 
 static HAUNTED: Filter = Filter::HauntedBySource;
 static RESOLVED: Filter = Filter::And(&[Filter::This, Filter::LastResolved]);
@@ -52,6 +55,24 @@ static LOOM_AB: &[AbilityDef] = &[activated!(
     &[Effect::bounce(TargetSpec::Object(&Filter::CREATURE))],
     targets = ANY_CREATURE
 )];
+/// Duplicant without its own question: a shape taken from a creature card
+/// exiled with it.
+static MIMIC_AB: &[AbilityDef] = &[static_ability!(
+    Filter::This,
+    Modifier::CopyLastExiledCreaturePTAndSubtypes
+)];
+static STONE_AB: &[AbilityDef] = &[static_ability!(
+    Filter::Named("Bear"),
+    Modifier::BecomeOnly {
+        types: TypeSet::ARTIFACT,
+        subtypes: &[],
+    }
+)];
+static HAMMER_AB: &[AbilityDef] = &[activated!(
+    cost!("{0}"),
+    &[Effect::destroy(TargetSpec::Object(&Filter::Any))],
+    targets = Some(TargetReq::one(TargetSpec::Object(&Filter::Any)))
+)];
 static NULL_AB: &[AbilityDef] = &[spell!(
     &[Effect::CounterTargetSpell],
     targets = Some(TargetReq::one(TargetSpec::Spell(&Filter::Any)))
@@ -83,6 +104,14 @@ fn board(mine: &[u32], hand: &[u32]) -> Bench {
         plain(NULL, "Null", TypeSet::INSTANT, NULL_AB),
         plain(KNIFE, "Knife", TypeSet::ARTIFACT, KNIFE_AB),
         plain(LOOM, "Loom", TypeSet::ARTIFACT, LOOM_AB),
+        plain(STONE, "Stone", TypeSet::ARTIFACT, STONE_AB),
+        plain(HAMMER, "Hammer", TypeSet::ARTIFACT, HAMMER_AB),
+        card(
+            MIMIC,
+            creature_face("Mimic", "{0}", 2, 4),
+            KeywordSet::EMPTY,
+            MIMIC_AB,
+        ),
     ];
     let mut engine = bench(
         9_811,
@@ -174,6 +203,49 @@ fn a_creature_that_left_is_haunted_no_longer() {
     on(&mut engine, KNIFE, bear);
     settle(&mut engine, me());
     assert_eq!(life(&engine, me()), start);
+}
+
+/// "The creature it haunts" is the object haunt targeted, whether or not it is
+/// still a creature (CR 702.55b).
+#[test]
+fn it_answers_for_a_creature_that_is_none_any_more() {
+    let mut engine = board(&[GHOST, BEAR, KNIFE, HAMMER], &[STONE]);
+    let start = life(&engine, me());
+    let [ghost, bear] = [GHOST, BEAR].map(|i| the(&engine, ZoneLocation::Battlefield, i));
+    on(&mut engine, KNIFE, ghost);
+    assert!(until_asked(&mut engine));
+    aim(&mut engine, bear);
+    settle(&mut engine, me());
+    let stone = the(&engine, ZoneLocation::Hand(me()), STONE);
+    engine
+        .apply(me(), PlayerAction::CastSpell { card: stone })
+        .expect("free");
+    settle(&mut engine, me());
+    let types = engine.state().object(bear).unwrap().characteristics().types;
+    assert!(!types.contains(TypeSet::CREATURE));
+    on(&mut engine, HAMMER, bear);
+    settle(&mut engine, me());
+    assert_eq!(zone(&engine, bear), Zone::Graveyard);
+    assert_eq!(life(&engine, me()), start + 5);
+}
+
+/// A card that haunts a creature was not exiled with it (CR 406.6): Duplicant
+/// takes no shape from its ghost. The table still sees the link.
+#[test]
+fn a_haunting_card_is_not_exiled_with_the_creature() {
+    let mut engine = board(&[GHOST, MIMIC, KNIFE], &[]);
+    let [ghost, mimic] = [GHOST, MIMIC].map(|i| the(&engine, ZoneLocation::Battlefield, i));
+    on(&mut engine, KNIFE, ghost);
+    assert!(until_asked(&mut engine));
+    aim(&mut engine, mimic);
+    settle(&mut engine, me());
+    assert_eq!(zone(&engine, ghost), Zone::Exile);
+    let shape = engine.state().object(mimic).unwrap().characteristics();
+    assert_eq!((shape.power, shape.toughness), (Some(2), Some(4)));
+    assert_eq!(
+        crate::eval::public_linked_exile_cards(engine.state(), mimic),
+        [ghost]
+    );
 }
 
 /// A spell that resolves haunts; one that is countered does not.
