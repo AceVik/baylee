@@ -10206,7 +10206,9 @@ operations:
       `docs/protocol.md` §"Refusals"). Baylee Central being away ends nothing.
       An open lobby socket counts its account as online
       (`GET /lobby/stats`) and keeps its waiting-room chairs. A frame over 1 KiB
-      ends the connection. An account holding 32 sockets (lobby, social and
+      ends the connection. More than 512 frames at once, or 240 a second after
+      that, close it with 1008 and `too many frames`, and its bytes are read as a
+      seat's are (`/games/{id}/ws`). An account holding 32 sockets (lobby, social and
       spectator together) is refused `429` until one closes.
   game_ws_send:
     action: send
@@ -10265,7 +10267,9 @@ operations:
       larger one ends the connection. A socket may send 512 frames at once
       and 240 a second after that (`seatrate`, frames of every kind counted),
       and 2 MiB of frames of a KiB or more at once and 256 KiB a second after
-      that, and past either it is closed with 1008 and `too many frames`. Text frames
+      that, and past either it is closed with 1008 and `too many frames`. Its
+      bytes are read at 512 KiB a second at most, 4 MiB at once, in whatever
+      pieces a message comes: more has to wait and closes nothing. Text frames
       are passed over. A seat token holding 32 sockets is refused `429` until
       one closes. If a participating seat falls behind the engine,
       the engine is asked to send it a fresh snapshot. A newer socket for the
@@ -10338,7 +10342,9 @@ operations:
       larger one ends the connection. A socket may send 512 frames at once
       and 240 a second after that (`seatrate`, frames of every kind counted),
       and 2 MiB of frames of a KiB or more at once and 256 KiB a second after
-      that, and past either it is closed with 1008 and `too many frames`. Text frames
+      that, and past either it is closed with 1008 and `too many frames`. Its
+      bytes are read at 512 KiB a second at most, 4 MiB at once, in whatever
+      pieces a message comes: more has to wait and closes nothing. Text frames
       are passed over. A seat token holding 32 sockets is refused `429` until
       one closes. If a participating seat falls behind the engine,
       the engine is asked to send it a fresh snapshot. A newer socket for the
@@ -10395,7 +10401,10 @@ operations:
       the whole public log, and `Curtain`); a socket that falls behind asks for
       the same. A spectator is never waited for by the curtain, never on a
       clock, and may leave at any time. A frame the spectator sends is dropped,
-      and one over 64 KiB ends the connection; there is no rate bound. An account
+      and one over 64 KiB ends the connection. More than 512 frames at once, or
+      240 a second after that, close the socket with 1008 and `too many frames`,
+      frames of every kind counted; its bytes are read as a seat's are
+      (`/games/{id}/ws`). An account
       holding 32 sockets is refused `429` until one closes. The socket watches its
       session: the moment it is signed out, revoked or banned, or it lapses, the
       socket closes with a refusal (close code 4000, `docs/protocol.md`
@@ -10494,7 +10503,8 @@ operations:
       more deliveries follow as `ack`s come. A client frame over 48 KiB closes
       the socket with 1008 (over 64 KiB the transport drops the connection),
       and so do more than 40 frames at once or more than 10 a second after
-      that; a binary frame closes it with 1003. It also closes with 1008 when
+      that, or, pings and pongs included, more than 512 at once or 240 a second;
+      its bytes are read as a seat's are (`/games/{id}/ws`); a binary frame closes it with 1003. It also closes with 1008 when
       the first frame is not a `hello` and when a frame is not one of the client's
       frames; with a refusal (close code 4000, `docs/protocol.md` §"Refusals") the
       moment the session is signed out, revoked or banned, or it lapses, which
@@ -10538,7 +10548,8 @@ operations:
       more deliveries follow as `ack`s come. A client frame over 48 KiB closes
       the socket with 1008 (over 64 KiB the transport drops the connection),
       and so do more than 40 frames at once or more than 10 a second after
-      that; a binary frame closes it with 1003. It also closes with 1008 when
+      that, or, pings and pongs included, more than 512 at once or 240 a second;
+      its bytes are read as a seat's are (`/games/{id}/ws`); a binary frame closes it with 1003. It also closes with 1008 when
       the first frame is not a `hello` and when a frame is not one of the client's
       frames; with a refusal (close code 4000, `docs/protocol.md` §"Refusals") the
       moment the session is signed out, revoked or banned, or it lapses, which
