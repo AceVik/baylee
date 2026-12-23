@@ -44,6 +44,7 @@ the form and its draft alone. Reduced motion skips the fade.
 | Choose the table's arrangement (DESIGN-v8): the menu under the top-left pill; while it is up every key is the menu's — `↑` `↓` (or `W` `S`) walk the rows, `Enter`/`Space` choose, `1`–`9` choose a row, `Esc` or `P` shut it | `P`, the pill, or the game menu's row | implemented |
 | The next arrangement offered here (the pill flashes its name) | `⇧P` | implemented |
 | Arrange the free table's boards (the owner, 16.12.2026): the pointer moves, sizes and turns each board — its body, a corner, its knob; `Shift` held turns in 15° steps; a double click puts a board back — and the table's own presses answer nothing until it is pressed again, `Esc` or *Done*. Only at a free table | `M`, or *Bretter anordnen*, the arrangement menu's last row | implemented |
+| While a payment with Phyrexian mana is drafted: pay one more symbol with 2 life, from the left, then none again (`PayLife`; also a press on the symbol in the pay row; `docs/client.md` §"Colour or 2 life") | `Q` | implemented |
 | Open or shut the hand's drawer on a phone (DESIGN-v8 WA11; also the tab on the actions bar, tapped or swiped) | `I` | implemented |
 | Fold the question's sheet to its pill at the window's edge, or open it again; the question stands, and the table under the pill takes every pick (the owner, 08.10.2026; also the sheet's fold control and a press on the pill) | `X` | implemented |
 | Aim the next attack (or block) at the next defender; at a question that can name a player ("target player", "any target"), walk what it offers, and `E` takes the one aimed at | `C` / `⇧C` | implemented |
@@ -540,7 +541,8 @@ A card in hand can be lit two ways. **Gold** is the engine offering it: the
 mana is floating and one click casts it. **Indigo** is the client offering to
 tap for it: the mana is not floating, the lands to make it are, and one click
 taps them and then casts. Nothing is spent that a player would want to decide
-— Phyrexian mana is never paid with life, and `{X}` is never guessed at — and
+— Phyrexian mana is paid with life only where the player switched its symbol
+to life on the pay row (a press on it, or `Q`), and `{X}` is never guessed at — and
 if anything about the board changes mid-way the taps stop and the turn comes
 back with a line in the prompt bar saying why (see `docs/client.md`
 §"Tapping lands for a spell"). Tapping a land by hand still works and always

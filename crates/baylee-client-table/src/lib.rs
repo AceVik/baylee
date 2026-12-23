@@ -915,6 +915,9 @@ pub struct Duel {
     /// The price that way was picked at, for a spell with two ways of one
     /// kind ([`castmodes::way_at_price`]). Read only beside `cast_answer`.
     pub cast_price: Option<baylee_core::mana::ManaCost>,
+    /// The answers the player gave on the pay row to the "pay 2 life?"
+    /// questions of the deed just sent ([`phyrexian::take_the_chosen_life`]).
+    pub life_answers: Option<phyrexian::LifeAnswers>,
     /// Which entry of that menu the keyboard is on.
     ///
     /// A menu the pointer can answer and the keyboard cannot is not a menu,
@@ -1708,12 +1711,15 @@ fn requested_batch_answer(duel: &mut Duel) -> Option<PlayerAction> {
 }
 
 pub mod mana_run;
+pub mod phyrexian;
 pub mod triggersheet;
 pub use mana_run::{
     Confirmed, ManaRun, advance_mana_run, foretell_mana_for, mana_for, suspend_mana_for,
     take_the_chosen_cast_mode,
 };
 use mana_run::{answer_the_chosen_cast_mode, run_mana_plan, spell_cost};
+use phyrexian::answer_the_chosen_life;
+pub use phyrexian::take_the_chosen_life;
 
 /// Whether there is a game on screen that a lost socket would interrupt.
 ///

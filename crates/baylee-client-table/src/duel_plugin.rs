@@ -612,6 +612,7 @@ impl Plugin for DuelPlugin {
             .init_resource::<hud::LedgeRevision>()
             .init_resource::<hud::LedgeLayout>()
             .init_resource::<hud::DrawerRevision>()
+            .init_resource::<hud::DrawerReading>()
             .init_resource::<hud::lostbanner::DrawerBeside>()
             .init_resource::<hud::PlayersRevision>()
             .init_resource::<hud::StripRevision>()
@@ -678,6 +679,8 @@ impl Plugin for DuelPlugin {
                     // flash the engine's own chooser over a choice the player
                     // already made.
                     answer_the_chosen_cast_mode,
+                    // The same for the life or mana chosen on the pay row.
+                    answer_the_chosen_life,
                     recall::answer_what_is_known,
                     run_autopilot,
                     flush_outbox,

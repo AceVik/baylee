@@ -271,6 +271,10 @@ pub fn sync_ledge(
     // it does over any answer.
     let sentence = match (&pay, sentence) {
         (Some(_), Some((text, true))) => Some((text, true)),
+        // A Phyrexian symbol nothing pays yet is the player's to settle.
+        (Some(pay), _) if pay.asks_for_life() => {
+            Some((Phrase::PhyrexianOpen.text(lang).to_string(), false))
+        }
         (Some(_), _) => paid_for(&duel).map(|name| (name, false)),
         (None, sentence) => sentence,
     };
@@ -358,13 +362,10 @@ pub fn sync_ledge(
 
     ways_out(&mut commands, &fonts, columns[1], &revision);
 
-    #[allow(clippy::cast_precision_loss)] // logical window width
-    let available =
-        window_w as f32 - 2. * (EDGE + TOOLS_NARROW).max(RIGHT_RESERVED + 2. * tray::CHAT_DOOR);
     let middle = layout.controls.middle(
         &mut commands,
         columns[0],
-        available,
+        super::controls::tray_room(window_w),
         super::drawer::sheet_asked(&duel),
     );
 
@@ -425,16 +426,7 @@ pub fn sync_ledge(
             layout.controls.size(SENTENCE_PT),
             ink,
         );
-        if layout.controls.gestures {
-            commands
-                .entity(line)
-                .entry::<Node>()
-                .and_modify(move |mut n| {
-                    n.min_width = px(0);
-                    n.max_height = px(controls.hit);
-                    n.overflow = Overflow::clip();
-                });
-        }
+        layout.controls.hold_sentence(&mut commands, line, &text);
         commands.entity(middle).add_child(line);
     }
 

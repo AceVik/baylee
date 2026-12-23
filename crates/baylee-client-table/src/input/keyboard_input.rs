@@ -733,6 +733,11 @@ pub fn armed_keys(fired: Fired, duel: &mut Duel) -> bool {
         }
         return true;
     }
+    // Colour or 2 life, symbol by symbol, as a click on the pay row's own
+    // switches (`Duel::step_life`).
+    if fired.has(Action::PayLife) && duel.step_life() {
+        return true;
+    }
     // The card cursor on a mana source of the draft corrects the draft, as
     // a click on it does; on anything else the key says Pay. Only the
     // keyboard's cursor, which names a card and no place (`hovered_at` is
