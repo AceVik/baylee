@@ -244,9 +244,7 @@ pub(super) fn exile_with_permission(
         && (state
             .object(res.source)
             .is_none_or(|host| host.zone != crate::zone::Zone::Battlefield)
-            || state
-                .object(res.on_stack)
-                .is_some_and(|ability| ability.source_power_lki.is_some()))
+            || super::source_has_left(state, res))
     {
         return None;
     }

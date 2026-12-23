@@ -128,6 +128,7 @@ mod lane_mixed2_help;
 mod lane_mixed2_paid;
 mod lane_mixed2_rules;
 mod lane_mixed2_vengeance;
+mod lane_source_left;
 mod lane_targets;
 mod lane_triggers;
 mod lane_triggers2_attacks;

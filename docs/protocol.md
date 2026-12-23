@@ -584,10 +584,19 @@ shows a card as suspended where it has suspend, is in exile and has a time
 counter (CR 702.62b), whatever put it there; the views of a game below
 revision 6 show only what its own suspend action exiled.
 From revision 6 "if this is on the battlefield" inside an ability
-(`Condition::SourceInZone` in `Effect::IfCondition`: Blitz Hellion, Cerulean
-Sphinx, Gandalf, Wandering Wizard, Lightning Shrieker) is no for a permanent
-that left while the ability waited and came back: that one is a new object
-(CR 400.7, 610.3b). Below it the new one was taken for the old.
+(`Condition::SourceInZone` in `Effect::IfCondition`, such as Deep-Cavern Bat) is
+no for a permanent that left and came back: that one is a new object (CR 400.7,
+610.3b). Below it the new one was taken for the old.
+The same words as a trigger's own condition, and a permanent that is put into a
+library after them, knew the difference at every revision. Also from revision 6
+"until this leaves the battlefield" (`ExileUntil::SourceLeavesBattlefield`,
+`Effect::PhaseOutUntilSourceLeaves`) is over for a trigger whose source left
+after it triggered and before it was put on the stack, and so is "for as long as
+this remains tapped" where it is a pump or doubles power or toughness
+(such as `Effect::PumpTarget` and `Effect::DoublePT`). Below it only a source
+that left while the ability waited on the stack counted. "For as long as you
+control this" (`source_still_yours`) and the other effects that last while the
+source is tapped knew such a source at every revision.
 From revision 6 an instruction that moves every matching card of a zone
 (`MoveSubject::AllInZone`, such as Synod Sanctum, Pyrrhic Revival and Storm of
 Souls) or several targets (such as Ever After and Relive the Past, with

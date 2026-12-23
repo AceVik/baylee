@@ -704,26 +704,39 @@ pub(crate) fn this_to_affect(state: &GameState, res: &Resolution) -> Option<Obje
         .map(|r| r.object)
 }
 
-/// Whether `you` still control the permanent this resolution's ability came
-/// from, as the object it was when the ability was put on the stack.
-///
-/// The second half is the stack object's own record: a source that left the
-/// battlefield while its ability waited froze its power onto it
-/// (`GameObject::source_power_lki`), and that record outlives a blink, which
-/// brings back a new object (CR 400.7) under the same id.
 /// Whether the source is the tapped permanent it was when the ability was
 /// put on the stack, for a "for as long as this remains tapped" about to
 /// begin (CR 611.2b).
 pub(super) fn source_still_tapped(state: &GameState, res: &Resolution) -> bool {
-    let never_left = state
-        .object(res.on_stack)
-        .is_none_or(|o| o.source_power_lki.is_none());
-    never_left
+    !source_has_left(state, res)
         && state.object(res.source).is_some_and(|o| {
             o.zone == crate::zone::Zone::Battlefield
                 && o.status.contains(crate::object::Status::TAPPED)
                 && !o.status.contains(crate::object::Status::PHASED_OUT)
         })
+}
+
+/// Whether the permanent this resolution's ability came from has left the
+/// battlefield since, also where it is back: what came back is a new object
+/// (CR 400.7). A phased-out one has not left.
+///
+/// The stack object wrote it down if the source went while it waited there
+/// (`GameObject::source_power_lki`). An ability that triggered, saw its
+/// source go and only then went on the stack knows it by the incarnation it
+/// triggered from.
+pub(super) fn source_has_left(state: &GameState, res: &Resolution) -> bool {
+    let wrote_it_down = state
+        .object(res.on_stack)
+        .is_some_and(|ability| ability.source_power_lki.is_some());
+    // COMPAT(rules_revision 6): below it only what the stack object wrote
+    // down counted, so such an ability acted for the object that came back.
+    wrote_it_down
+        || (state.rules_revision >= 6
+            && subjects::source(state, res).is_some_and(|source| {
+                state
+                    .object(source.object)
+                    .is_none_or(|now| now.version != source.version)
+            }))
 }
 
 /// Whether `condition` is "if this is on the battlefield" and the permanent
@@ -742,16 +755,13 @@ fn asks_for_a_source_that_left(
             condition,
             baylee_cards_dsl::Condition::SourceInZone(baylee_cards_dsl::ZoneRef::Battlefield)
         )
-        && state
-            .object(res.on_stack)
-            .is_some_and(|ability| ability.source_power_lki.is_some())
+        && source_has_left(state, res)
 }
 
+/// Whether `you` still control the permanent this resolution's ability came
+/// from, as the object it was then ([`source_has_left`]).
 pub(super) fn source_still_yours(state: &GameState, res: &Resolution, you: PlayerId) -> bool {
-    let never_left = state
-        .object(res.on_stack)
-        .is_none_or(|o| o.source_power_lki.is_none());
-    never_left
+    !source_has_left(state, res)
         && state
             .object(res.source)
             .is_some_and(|o| o.zone == crate::zone::Zone::Battlefield && o.controller == you)
