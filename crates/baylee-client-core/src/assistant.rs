@@ -537,7 +537,7 @@ impl TableAsked {
         if let Some(spectators) = plan.spectators
             && before.spectators == asked.spectators
         {
-            draft.spectators = spectators;
+            draft.spectators = Some(spectators);
             filled.insert(Filled::Spectators);
         }
         let renamed = plan

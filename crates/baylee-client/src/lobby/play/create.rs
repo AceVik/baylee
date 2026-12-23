@@ -455,7 +455,8 @@ pub(super) fn create_sheet(
     }
     let caption = marked(commands, Phrase::SheetPlayers.text(lang), Filled::Players);
     let player_row = if state.can_play_online() && !editing {
-        let watch = spectator_toggle(commands, kit, state, draft.spectators);
+        let locked = !state.lobby.room_password().is_empty();
+        let watch = spectator_toggle(commands, kit, state, draft.watched(locked));
         if columns || (stacked && kit.m.touch()) {
             overview::row(commands, kit, columns, &caption, &[players, watch])
         } else {

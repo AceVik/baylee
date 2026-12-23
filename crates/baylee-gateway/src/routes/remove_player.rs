@@ -90,8 +90,10 @@ pub(crate) async fn remove_player(
         .map_err(refusal)?
     };
     // As after the player's own `leave`.
+    state.social.close_invites_of(&id, &removed);
     chair::revoke(&state, &id, &removed);
     crate::seathost::stop_unseated(&state);
     state.lobby_moved();
+    tokio::spawn(crate::lobby::warnings::catch_up(state.clone()));
     Ok(Json(listing(&state, &account_id).await))
 }

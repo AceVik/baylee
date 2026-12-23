@@ -638,8 +638,9 @@ pub struct TableDraft {
     pub mulligans: u8,
     /// A listed clock or the host's exact duration.
     pub clock: ClockChoice<usize>,
-    /// Whether players without a chair may watch the table.
-    pub spectators: bool,
+    /// Whether players without a chair may watch the table, once the host said
+    /// so ([`Self::watched`]).
+    pub spectators: Option<bool>,
 }
 
 impl Default for TableDraft {
@@ -663,8 +664,15 @@ impl TableDraft {
             life: template.life(),
             mulligans: RoomSetup::default().free_mulligans,
             clock: ClockChoice::Preset(0),
-            spectators: true,
+            spectators: None,
         }
+    }
+
+    /// Whether the table is watched. Until the host says so, a table with a
+    /// password is not: whoever locks a door expects nobody at the window.
+    #[must_use]
+    pub fn watched(&self, password: bool) -> bool {
+        self.spectators.unwrap_or(!password)
     }
 
     /// Picks a template: its life, the rest kept.
@@ -787,6 +795,7 @@ impl Lobby {
             ClockChoice::Seconds(n) => Some(ClockChoice::Seconds(n)),
         };
         let name = self.field(super::Field::RoomName).trim().to_string();
+        let password_given = !self.room_password().is_empty();
         let request = self.open_room(GameMode::Open, draft.players, name)?;
         let setup = draft.setup();
         if setup != RoomSetup::default() {
@@ -809,7 +818,7 @@ impl Lobby {
                 password,
                 clock,
                 ai,
-                spectators: draft.spectators,
+                spectators: draft.watched(password_given),
             },
             other => other,
         })
@@ -864,7 +873,7 @@ impl Lobby {
             life: setup.starting_life,
             mulligans: setup.free_mulligans,
             clock: ClockChoice::Preset(0),
-            spectators: true,
+            spectators: None,
         })
     }
 

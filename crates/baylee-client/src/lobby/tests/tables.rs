@@ -205,7 +205,7 @@ fn create_values_replace_on_focus_and_reject_invalid_submissions() {
     enter(&mut app, Field::TableMulligans, "6");
     let state = app.world().resource::<LobbyState>();
     let (draft, _) = state.play.sheet.as_ref().unwrap();
-    assert!(draft.spectators);
+    assert!(draft.watched(false));
     assert_eq!((draft.life, draft.mulligans), (37, 6));
     assert_eq!(draft.clock.seconds(&state.lobby.clocks()), Some(90));
     assert_eq!(state.lobby.field(Field::TableTime), "1:30");
@@ -239,7 +239,7 @@ fn create_values_replace_on_focus_and_reject_invalid_submissions() {
     }
     let state = app.world().resource::<LobbyState>();
     let (draft, _) = state.play.sheet.as_ref().unwrap();
-    assert!(!draft.spectators);
+    assert_eq!(draft.spectators, Some(false));
     assert_eq!(
         (draft.life, draft.mulligans, draft.clock),
         (40, 2, ClockChoice::Preset(0))

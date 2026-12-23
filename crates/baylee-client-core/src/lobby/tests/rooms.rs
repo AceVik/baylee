@@ -114,6 +114,37 @@ fn hosting_names_the_selected_deck() {
     );
 }
 
+/// Whoever locks a table expects nobody to watch it; an open one is watched.
+/// What the host says goes for either.
+#[test]
+fn a_table_with_a_password_is_watched_only_when_the_host_says_so() {
+    for (password, said, watched) in [
+        ("", None, true),
+        ("sesame", None, false),
+        ("sesame", Some(true), true),
+        ("", Some(false), false),
+    ] {
+        let mut lobby = seated_lobby();
+        lobby.focus_on(Field::RoomPassword);
+        for c in password.chars() {
+            lobby.type_char(c);
+        }
+        let draft = TableDraft {
+            spectators: said,
+            ..TableDraft::default()
+        };
+        let Some(LobbyRequest::CreateGame {
+            password: sent,
+            spectators,
+            ..
+        }) = lobby.open_table(&draft)
+        else {
+            panic!("a table is asked for");
+        };
+        assert_eq!((sent.as_str(), spectators), (password, watched));
+    }
+}
+
 #[test]
 fn only_one_request_is_in_flight_at_a_time() {
     let mut lobby = seated_lobby();

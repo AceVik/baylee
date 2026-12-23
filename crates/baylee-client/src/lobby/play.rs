@@ -954,8 +954,9 @@ impl PlayPress {
                 }
             }
             PlayPress::Spectators => {
+                let locked = !state.lobby.room_password().is_empty();
                 if let Some((draft, _)) = state.play.sheet.as_mut() {
-                    draft.spectators = !draft.spectators;
+                    draft.spectators = Some(!draft.watched(locked));
                 }
             }
             PlayPress::LoopPolicy(policy) => {
