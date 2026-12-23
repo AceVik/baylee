@@ -1091,6 +1091,24 @@ impl Tx<'_> {
             .iter()
             .find_map(|part| part.strip_prefix("Cost$"))?
             .trim();
+        // "You may … If you do, …": a card that prints one half without the
+        // other does not offer a price.
+        let printed = self.oracle.to_ascii_lowercase();
+        let offered = printed.contains(" may ");
+        let answered = [
+            "if you do",
+            "when you do",
+            "if they do",
+            "when they do",
+            "if that player does",
+        ]
+        .iter()
+        .any(|words| printed.contains(words));
+        if offered != answered {
+            return self.deny(format!(
+                "a trigger's price `{cost}` the card does not offer"
+            ));
+        }
         let mut first = None;
         let mut asked = Vec::new();
         let mut evidence = Vec::new();

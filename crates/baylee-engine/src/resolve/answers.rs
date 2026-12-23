@@ -2078,7 +2078,7 @@ pub fn resume_effect_choice(state: &mut GameState, res: &mut Resolution, index: 
         let Some(AwaitingOp::PlayersChooseMode {
             spec,
             current,
-            mut remaining,
+            remaining,
             mut chosen,
         }) = res.awaiting.take()
         else {
@@ -2090,61 +2090,7 @@ pub fn resume_effect_choice(state: &mut GameState, res: &mut Resolution, index: 
             "offered mode index out of bounds"
         );
         chosen.push((current, mode_idx));
-        while let Some(next) = remaining.pop() {
-            if state.has_left(next) {
-                continue;
-            }
-            let options = (0..spec.labels.len())
-                .map(|i| crate::choice::CastModeDesc {
-                    index: u32::try_from(i).expect("mode choices fit u32"),
-                    kind: crate::choice::CastModeKind::Mode(i),
-                    cost: baylee_core::mana::ManaCost::ZERO,
-                })
-                .collect();
-            res.awaiting = Some(AwaitingOp::PlayersChooseMode {
-                spec,
-                current: next,
-                remaining,
-                chosen,
-            });
-            let flow = Flow::Wait(Pending::ChooseCastMode {
-                player: next,
-                object: res.source,
-                options,
-            });
-            subjects::flush(state, res);
-            return flow;
-        }
-        let steps: Vec<(PlayerId, u8)> = match spec.aggregate {
-            baylee_cards_dsl::MultiPlayerChoiceAggregate::PerModeChooser => {
-                chosen.sort_by_key(|&(_, mode)| mode);
-                chosen
-            }
-            baylee_cards_dsl::MultiPlayerChoiceAggregate::PrisonersDilemma => {
-                let all_silence = chosen.iter().all(|&(_, mode)| mode == 0);
-                let all_snitch = chosen.iter().all(|&(_, mode)| mode == 1);
-                if all_silence {
-                    chosen.into_iter().map(|(p, _)| (p, 0)).collect()
-                } else if all_snitch {
-                    chosen.into_iter().map(|(p, _)| (p, 1)).collect()
-                } else {
-                    chosen
-                        .into_iter()
-                        .filter(|&(_, mode)| mode == 0)
-                        .map(|(p, _)| (p, 2))
-                        .collect()
-                }
-            }
-        };
-        let flow = if steps.is_empty() {
-            res.pc += 1;
-            run(state, res)
-        } else {
-            let op = res.effects[res.pc];
-            let _ = wave3_ops::exec_players_choose_branches(state, res, op, steps);
-            res.pc += 1;
-            run(state, res)
-        };
+        let flow = next_mode_chooser(state, res, spec, remaining, chosen);
         subjects::flush(state, res);
         return flow;
     }
@@ -2155,6 +2101,67 @@ pub fn resume_effect_choice(state: &mut GameState, res: &mut Resolution, index: 
     let flow = run_fallback(state, res, std::slice::from_ref(selected));
     subjects::flush(state, res);
     flow
+}
+
+/// Asks the next player of [`Effect::PlayersChooseMode`] who is still in the
+/// game, or does what those who chose have chosen.
+pub(super) fn next_mode_chooser(
+    state: &mut GameState,
+    res: &mut Resolution,
+    spec: baylee_cards_dsl::MultiPlayerChoice,
+    mut remaining: Vec<PlayerId>,
+    mut chosen: Vec<(PlayerId, u8)>,
+) -> Flow {
+    while let Some(next) = remaining.pop() {
+        if state.has_left(next) {
+            continue;
+        }
+        let options = (0..spec.labels.len())
+            .map(|i| crate::choice::CastModeDesc {
+                index: u32::try_from(i).expect("mode choices fit u32"),
+                kind: crate::choice::CastModeKind::Mode(i),
+                cost: baylee_core::mana::ManaCost::ZERO,
+            })
+            .collect();
+        res.awaiting = Some(AwaitingOp::PlayersChooseMode {
+            spec,
+            current: next,
+            remaining,
+            chosen,
+        });
+        return Flow::Wait(Pending::ChooseCastMode {
+            player: next,
+            object: res.source,
+            options,
+        });
+    }
+    let steps: Vec<(PlayerId, u8)> = match spec.aggregate {
+        baylee_cards_dsl::MultiPlayerChoiceAggregate::PerModeChooser => {
+            chosen.sort_by_key(|&(_, mode)| mode);
+            chosen
+        }
+        baylee_cards_dsl::MultiPlayerChoiceAggregate::PrisonersDilemma => {
+            let all_silence = chosen.iter().all(|&(_, mode)| mode == 0);
+            let all_snitch = chosen.iter().all(|&(_, mode)| mode == 1);
+            if all_silence {
+                chosen.into_iter().map(|(p, _)| (p, 0)).collect()
+            } else if all_snitch {
+                chosen.into_iter().map(|(p, _)| (p, 1)).collect()
+            } else {
+                chosen
+                    .into_iter()
+                    .filter(|&(_, mode)| mode == 0)
+                    .map(|(p, _)| (p, 2))
+                    .collect()
+            }
+        }
+    };
+    if !steps.is_empty() {
+        let op = res.effects[res.pc];
+        let _ = wave3_ops::exec_players_choose_branches(state, res, op, steps);
+    }
+    res.pc += 1;
+    run(state, res)
 }
 
 /// Resume a counter-kind choice (`Effect::PutCounterChoice`, CR 122.1).

@@ -16,6 +16,9 @@ const REMEDY: u32 = 99_744;
 const SHRINE: u32 = 99_745;
 const CHANT: u32 = 99_746;
 const HYMN: u32 = 99_747;
+const VORTEX: u32 = 99_748;
+const STUDY: u32 = 99_749;
+const ECHOES: u32 = 99_753;
 
 static ANGELS: &[AbilityDef] = &[static_ability!(
     Filter::Any,
@@ -34,6 +37,34 @@ static REMEDIES: &[AbilityDef] = &[static_ability!(
     Modifier::ModifyLifeGain {
         who: PlayerRel::EachOpponent,
         op: LifeGainOp::Lose,
+    }
+)];
+static VORTICES: &[AbilityDef] = &[static_ability!(
+    Filter::Any,
+    Modifier::LifeGainNoLifeInstead {
+        who: PlayerRel::EachOpponent,
+    }
+)];
+static STUDIES: &[AbilityDef] = &[static_ability!(
+    Filter::Any,
+    Modifier::LifeGainDrawsInstead {
+        who: PlayerRel::EachOpponent,
+    }
+)];
+/// Two changes of a gain whose order matters.
+static ECHO: &[AbilityDef] = &[static_ability!(
+    Filter::Any,
+    Modifier::ModifyLifeGain {
+        who: PlayerRel::EachPlayer,
+        op: LifeGainOp::Multiply(2),
+    }
+)];
+const MORE: u32 = 99_754;
+static ONE_MORE: &[AbilityDef] = &[static_ability!(
+    Filter::Any,
+    Modifier::ModifyLifeGain {
+        who: PlayerRel::EachPlayer,
+        op: LifeGainOp::Add(1),
     }
 )];
 /// "You lose 25 life", "each player gains 3 life", and taking an artifact.
@@ -108,6 +139,10 @@ fn board(mine: &[u32], theirs: &[u32], hand: &[u32]) -> Bench {
             artifact(DOOR, "Door", DOORS),
             artifact(REMEDY, "Remedy", REMEDIES),
             artifact(SHRINE, "Shrine", SHRINES),
+            artifact(VORTEX, "Vortex", VORTICES),
+            artifact(STUDY, "Study", STUDIES),
+            artifact(ECHOES, "Echoes", ECHO),
+            artifact(MORE, "More", ONE_MORE),
             chant(CHANT, "Chant"),
             chant(HYMN, "Hymn"),
         ],
@@ -194,10 +229,20 @@ fn a_loss_starts_over() {
 
 /// A borrowed Mirror stays, so what starting over does not cure loses the
 /// game rather than being replaced for ever; a plain loss of life is cured.
+/// The rise to the new total is a gain, and is no cure where something else
+/// happens instead of it, or nobody has said yet how much it is.
 #[test]
 fn a_borrowed_mirror_does_not_run_for_ever() {
-    for poisoned in [false, true] {
-        let mut engine = board(&[DOOR], &[MIRROR], &[]);
+    for (others, poisoned, after) in [
+        (&[][..], false, Some(20)),
+        (&[], true, None),
+        (&[VORTEX], false, None),
+        (&[STUDY], false, None),
+        (&[REMEDY], false, None),
+        (&[ECHOES], false, Some(45)),
+        (&[ECHOES, MORE], false, None),
+    ] {
+        let mut engine = board(&[DOOR], &[&[MIRROR], others].concat(), &[]);
         door(&mut engine, TAKE);
         let mirror = the(&engine, ZoneLocation::Battlefield, MIRROR);
         engine
@@ -213,16 +258,16 @@ fn a_borrowed_mirror_does_not_run_for_ever() {
         if poisoned {
             engine.state.players[usize::from(me().get())].poison = 10;
         }
-        let before = the(&engine, ZoneLocation::Battlefield, DOOR);
-        activate(&mut engine, me(), before, RUIN);
+        door(&mut engine, RUIN);
         walk_until(&mut engine, |e| {
             matches!(e.pending(), Pending::GameOver { .. })
                 || (e.state().zones.stack_is_empty()
                     && matches!(e.pending(), Pending::Priority { player, .. } if *player == me()))
         });
-        assert_eq!(engine.state().players[0].has_lost(), poisoned);
-        if !poisoned {
-            assert_eq!(life(&engine, me()), 20);
+        let lost = engine.state().players[0].has_lost();
+        assert_eq!(lost, after.is_none(), "{others:?}");
+        if let Some(after) = after {
+            assert_eq!(life(&engine, me()), after, "{others:?}");
             assert_eq!(objects(&engine, ZoneLocation::Battlefield, MIRROR).len(), 1);
         }
     }

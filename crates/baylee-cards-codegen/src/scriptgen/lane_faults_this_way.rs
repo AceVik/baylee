@@ -31,10 +31,15 @@ impl Tx<'_> {
         }
         let cards = p.take("DefinedCards")?;
         let kind = cards.strip_prefix("DirectRemembered")?;
-        if p.take("UseImprinted").as_deref() != Some("True")
-            || p.take("ClearRemembered").is_some_and(|v| v != "True")
-            || !p.exhausted()
-        {
+        // Forgetting them makes room for the players who searched, whom the
+        // shuffle behind the loop reads. After any other loop, a later step
+        // that counts them would find none.
+        let forgets = match p.take("ClearRemembered").as_deref() {
+            None => false,
+            Some("True") => true,
+            Some(_) => return None,
+        };
+        if p.take("UseImprinted").as_deref() != Some("True") || !p.exhausted() {
             return None;
         }
         let filter = match kind.strip_prefix('.') {
@@ -50,6 +55,9 @@ impl Tx<'_> {
             "ChangeZone" => (its_controllers_basic_land(&mut each)?, true),
             _ => return None,
         };
+        if forgets && !shuffles {
+            return None;
+        }
         let next = if shuffles {
             self.after_their_shuffle(next?.trim())?
         } else {
@@ -61,7 +69,9 @@ impl Tx<'_> {
         ))
     }
 
-    /// "Its controller creates a [token]."
+    /// "Its controller creates a [token]": the turn's own player, who had it
+    /// when it was destroyed. The controller of what the ability triggered on
+    /// is somebody else.
     fn its_controllers_token(&mut self, p: &mut Params) -> Option<String> {
         if p.take("TokenOwner").as_deref() != Some("ImprintedController") {
             return None;
@@ -74,7 +84,7 @@ impl Tx<'_> {
         let token = self.tokens?.body_fixed(&stem, self.cats)?.constant.clone();
         let amount: u32 = amount;
         Some(format!(
-            "Effect::CreateTokensFor {{ player: PlayerRel::ControllerOfEvent, \
+            "Effect::CreateTokensFor {{ player: PlayerRel::EventPlayer, \
              token: &generated_tokens::{token}, amount: Amount::Fixed({amount}) }}"
         ))
     }
@@ -161,6 +171,6 @@ fn its_controllers_basic_land(p: &mut Params) -> Option<String> {
     }
     p.take("ChangeTypeDesc");
     p.exhausted().then(|| {
-        "Effect::OptionalBasicLandSearchFor { player: PlayerRel::ControllerOfEvent }".to_string()
+        "Effect::OptionalBasicLandSearchFor { player: PlayerRel::EventPlayer }".to_string()
     })
 }

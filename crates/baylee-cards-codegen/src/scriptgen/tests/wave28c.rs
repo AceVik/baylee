@@ -856,7 +856,7 @@ fn wave28c_p2_refusal_guards() {
     );
     assert!(
         leviathan.abilities[0]
-            .contains("objects: Some((&CostPart::TapOther(&Filter::YOUR_LAND), 5))"),
+            .contains("Effect::PlayerMayPayTogether(&PriceTogether { player: PlayerRel::You, cost: cost!(TapOther(&Filter::YOUR_LAND), TapOther(&Filter::YOUR_LAND), TapOther(&Filter::YOUR_LAND), TapOther(&Filter::YOUR_LAND), TapOther(&Filter::YOUR_LAND)), paid: &[], unpaid: &[Effect::SacrificeSelf]"),
         "{:?}",
         leviathan.abilities
     );

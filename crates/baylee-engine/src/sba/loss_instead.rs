@@ -89,8 +89,9 @@ fn applies(
 }
 
 /// Whether a player who starts over is no longer losing: poison and
-/// commander damage stay, a life total may be locked, and `draw` cards may
-/// be more than there are.
+/// commander damage stay, a life total may be locked, `draw` cards may be
+/// more than there are, and the rise to the new total is a gain (CR 119.5),
+/// which something else may happen instead of.
 fn answers(state: &GameState, player: PlayerId, controller: PlayerId, draw: usize) -> bool {
     let poison_limit = if state.two_headed_giant() { 15 } else { 10 };
     let loser = &state.players[usize::from(player.get())];
@@ -106,6 +107,7 @@ fn answers(state: &GameState, player: PlayerId, controller: PlayerId, draw: usiz
         && loser.commander_damage.iter().all(|(_, dealt)| *dealt < 21)
         && !state.life_total_cant_change(controller)
         && !state.cant_gain_life(controller)
+        && state.life_gain_arrives(controller)
         && cards >= draw
 }
 

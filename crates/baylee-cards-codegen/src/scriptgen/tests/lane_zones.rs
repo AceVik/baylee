@@ -839,15 +839,20 @@ fn a_price_in_cards_is_offered_to_who_can_pay_it() {
     assert_reads(
         &source,
         &[
-            "AmountAtLeast(Amount::HandSize(PlayerRel::You), 2)",
-            "Effect::MayDo { effects: &[Effect::DiscardForPlayers",
+            // Who has fewer cards is not asked (`resolve::price_together`).
+            "Effect::PlayerMayPayTogether(&PriceTogether { player: PlayerRel::You, cost: cost!(Discard(&Filter::Any), Discard(&Filter::Any)), paid: &[Effect::ChooseFromYourGraveyard",
+            "unpaid: &[] }",
         ],
     );
     assert_refused_without(&source, &[("If you do, return", "Return")]);
     let mill = source
         .replace("Discard<2/Card>", "Mill<3>")
         .replace("discard two cards", "mill three cards");
-    assert_reads(&mill, &["Amount::LibrarySize(PlayerRel::You), 3"]);
+    // Nor who has fewer cards to mill (`engine::cost_deeds`).
+    assert_reads(
+        &mill,
+        &["cost: cost!(Do(CostDeed::Mill(3))), paid: &[Effect::ChooseFromYourGraveyard"],
+    );
 }
 
 #[test]
@@ -1431,8 +1436,7 @@ fn an_attacker_taps_others_for_its_effect() {
     assert_reads(
         &source,
         &[
-            "Effect::PlayerMayPayCostThen",
-            "CostPart::TapN",
+            "Effect::PlayerMayPayTogether(&PriceTogether { player: PlayerRel::You, cost: cost!(TapOther(&COST1), TapOther(&COST1)), paid: &[Effect::PumpFilter",
             "Filter::Another",
         ],
     );
@@ -1458,7 +1462,14 @@ fn a_card_put_under_the_library_buys_the_effect() {
         &source.replace("<1/-1/", "<1/0/"),
         &["CostPart::MoveCard(&MoveCost { from: CostFrom::YourGraveyard, to: CostTo::LibraryTop"],
     );
-    assert_refused_without(&source, &[("<1/-1/", "<2/-1/")]);
+    // Two cards are one price of two parts.
+    assert_reads(
+        &source.replace("<1/-1/", "<2/-1/"),
+        &[
+            "Effect::PlayerMayPayTogether(&PriceTogether",
+            "to: CostTo::LibraryBottom",
+        ],
+    );
 }
 
 #[test]
@@ -2187,12 +2198,14 @@ fn an_exiled_card_put_away_buys_the_effect() {
             "movement: ChooseMove::Graveyard, then: &[Effect::bounce(",
         ],
     );
-    assert_refused_without(
-        &source,
-        &[(
-            "ExiledMoveToGrave<1/Card.OppOwn",
-            "ExiledMoveToGrave<2/Card.OppOwn",
-        )],
+    // Two cards are one price of two parts, and they are still an opponent's.
+    assert_reads(
+        &source.replace("ExiledMoveToGrave<1/", "ExiledMoveToGrave<2/"),
+        &[
+            "Effect::PlayerMayPayTogether(&PriceTogether",
+            "from: CostFrom::Exile",
+            "PlayerRel::EachOpponent",
+        ],
     );
 }
 

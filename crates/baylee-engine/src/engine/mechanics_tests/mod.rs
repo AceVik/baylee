@@ -71,6 +71,7 @@ mod delayed_departure;
 mod delayed_target_controller;
 mod departed;
 mod departed_choices;
+mod departed_stand_ins;
 mod destruction_order;
 mod destruction_receipts;
 mod divided_triggers;

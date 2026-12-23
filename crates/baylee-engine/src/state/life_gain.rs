@@ -172,6 +172,15 @@ impl GameState {
             })
     }
 
+    /// Whether a gain of `player`'s is one as soon as it is made: nothing
+    /// happens instead of it, and nobody has to say first in which order the
+    /// effects that change it apply.
+    pub(crate) fn life_gain_arrives(&self, player: PlayerId) -> bool {
+        self.life_gains_to_offer.is_empty()
+            && !self.life_gain_is_replaced(player)
+            && replacements_commute(&self.life_gain_replacements_for(player, &[]))
+    }
+
     /// Applies an uncontested replacement chain, or queues a gain that must
     /// wait. Returns `true` when the ordinary unreplaced life change must not
     /// also happen.

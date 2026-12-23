@@ -2,6 +2,7 @@
 //! damage dealt to a player with their creatures: each is one event, written
 //! as the one instruction it is (lane "faults").
 
+use super::lane_values::{can_be_dealt_damage, names_the_resolution};
 use super::{Params, Tx};
 
 impl Tx<'_> {
@@ -43,6 +44,9 @@ impl Tx<'_> {
         } else {
             return self.deny(format!("`EachDamage` of `{raw}`"));
         };
+        if names_the_resolution(&dealers) {
+            return self.deny(format!("`EachDamage` dealt by `{dealers}`"));
+        }
         let expr = self.filter_expr(&dealers)?;
         let filter = self.body.filter_static("DAMAGERS", &expr);
         Some(vec![format!(
@@ -74,7 +78,7 @@ impl Tx<'_> {
         let raw = p.take("NumDmg")?;
         let powers = ["ParentTargeted$CardPower", "Targeted$CardPower"];
         let amount = if targeted && self.is_power_of(raw.trim(), &powers) {
-            "Amount::EventPower".to_string()
+            "Amount::TargetPower".to_string()
         } else {
             self.amount_or_count_ext(&raw)?
         };
@@ -83,12 +87,17 @@ impl Tx<'_> {
             Some("OppNonTriggeredTarget") if event && self.damage_trigger_binds_player => {
                 Some("PlayerRel::OtherOpponents")
             }
+            Some("Opponent" | "Player.Opponent") => Some("PlayerRel::EachOpponent"),
             Some(who) => Some(self.player_rel(Some(who))?),
         };
         let deals = if let Some(valid) = p.take("ValidCards") {
             // The one that deals the damage is not among "each other".
             let others = valid.replace(".NotDefinedTargeted+", ".");
             let others = others.replace(".NotDefinedTargeted", "");
+            // Damage passes over an artifact in silence; the sentence must not.
+            if names_the_resolution(&others) || !can_be_dealt_damage(&others) {
+                return self.deny(format!("`DamageAll` to `{valid}`"));
+            }
             let expr = self.filter_expr(&others)?;
             let filter = self.body.filter_static("EACH", &expr);
             let players = players.map_or_else(|| "None".to_string(), |who| format!("Some({who})"));
