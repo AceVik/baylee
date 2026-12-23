@@ -336,10 +336,20 @@ fn hashed_pattern() -> String {
 fn is_hashed(name: &str) -> bool {
     assert_eq!(
         hashed_pattern(),
-        r"^/(baylee-client-[0-9a-f]{1,16}(\.js|_bg\.wasm)|page-[0-9a-f]{1,16}\.css)$",
+        r"^/(baylee-client-[0-9a-f]{1,16}(\.js|_bg\.wasm)|page-[0-9a-f]{1,16}\.css|assets/loops/[0-9a-f]{64}\.(avif|mp4))$",
         "the snippet's pattern changed; change is_hashed with it"
     );
     let file = name.strip_prefix("/play/").unwrap_or(name);
+    let hex = |text: &str| {
+        text.bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    };
+    if let Some(film) = file.strip_prefix("assets/loops/") {
+        return film
+            .strip_suffix(".avif")
+            .or_else(|| film.strip_suffix(".mp4"))
+            .is_some_and(|digest| digest.len() == 64 && hex(digest));
+    }
     let hash = if let Some(client) = file.strip_prefix("baylee-client-") {
         client
             .strip_suffix(".js")
@@ -348,12 +358,7 @@ fn is_hashed(name: &str) -> bool {
         file.strip_prefix("page-")
             .and_then(|css| css.strip_suffix(".css"))
     };
-    hash.is_some_and(|hash| {
-        (1..=16).contains(&hash.len())
-            && hash
-                .bytes()
-                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-    })
+    hash.is_some_and(|hash| (1..=16).contains(&hash.len()) && hex(hash))
 }
 
 #[test]
@@ -365,6 +370,7 @@ fn the_hashed_pattern_tells_trunks_names_from_the_rest() {
         "baylee-client-696da3c4b6f4c83.js",
         "page-a.css",
         "page-0123456789abcdef.css",
+        "/play/assets/loops/ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.mp4",
     ] {
         assert!(is_hashed(hashed), "{hashed}");
     }
@@ -380,6 +386,8 @@ fn the_hashed_pattern_tells_trunks_names_from_the_rest() {
         "baylee-client-f.wasm",
         "baylee-client-f_bg.js",
         "x-0123456789abcde.js",
+        "assets/loops/world.mp4",
+        "assets/loops/ba7816bf8f01cfea.avif",
     ] {
         assert!(!is_hashed(plain), "{plain}");
     }

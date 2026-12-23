@@ -59,6 +59,8 @@ pub(crate) struct View<'a> {
     pub(crate) graphics: Graphics,
     /// The display mode's trial: seconds left.
     pub(crate) trial: Option<u32>,
+    /// Why the scenes' films do not play, when nobody chose so here.
+    pub(crate) stands_still: Option<crate::vista::Still>,
     /// What this build has.
     pub(crate) builds: Builds,
     /// The lobby's metrics, for the panels this screen hosts as they are

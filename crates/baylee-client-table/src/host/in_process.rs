@@ -67,8 +67,8 @@ fn resume<D: LoopDetection>(
 /// Puts the engine behind the renderer's non-blocking seam. On the worker
 /// the house searches as at a hosted table.
 fn installed<D: LoopDetection>(host: LocalHost<D>) -> crate::InstalledHost {
-    // PLATFORM(browser): a page has no worker for it yet, and on the frame's own thread a
-    // searched answer would hold the page for up to a second.
+    // PLATFORM-TODO(browser): a page has no worker for it yet, and on the frame's own thread a
+    // searched answer would hold the page for up to a second. The house plays without it there.
     #[cfg(not(target_arch = "wasm32"))]
     let host = {
         let mut host = host;

@@ -307,6 +307,19 @@ getrandom = { workspace = true, features = ["wasm_js"] }
 # and the column would say UTC.
 time = { workspace = true, features = ["wasm-bindgen"] }
 web-sys = { workspace = true, features = [
+    # The soundtrack, played by the browser (`src/music/page.rs`).
+    "AudioContext",
+    "AudioContextState",
+    "AudioDestinationNode",
+    "AudioNode",
+    "AudioParam",
+    "BaseAudioContext",
+    "GainNode",
+    "HtmlAudioElement",
+    "HtmlMediaElement",
+    "MediaElementAudioSourceNode",
+    "MediaError",
+    "WaveShaperNode",
     "CssStyleDeclaration",
     "Document",
     "Element",
@@ -324,4 +337,5 @@ web-sys = { workspace = true, features = [
     "Window",
 ] }
 wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true
 send_wrapper.workspace = true

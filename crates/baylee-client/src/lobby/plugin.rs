@@ -140,6 +140,14 @@ impl Plugin for LobbyPlugin {
         crate::flip::install(app);
         app.init_resource::<thumbnails::Cache>()
             .init_resource::<thumbnails::ArtCache>()
+            .init_resource::<thumbnails::palette::Taken>()
+            .add_systems(
+                PostUpdate,
+                thumbnails::palette::take
+                    .after(bevy::asset::AssetEventSystems)
+                    .before(crate::pixels::HandOver)
+                    .run_if(resource_exists::<Messages<AssetEvent<Image>>>),
+            )
             .init_resource::<Mailbox>()
             .init_resource::<feed::Feed>()
             .init_resource::<ChatJoins>()

@@ -68,9 +68,6 @@ AmbientEffects = Ambient effects
 # Every sound and the music together.
 MasterVolume = Overall
 
-# The game's sounds, not the music.
-EffectsVolume = Game sounds
-
 # Silence while another window has the focus.
 MuteInBackground = Silent in the background
 MuteAllAudio = Mute all audio

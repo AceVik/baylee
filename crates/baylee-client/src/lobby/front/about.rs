@@ -399,9 +399,9 @@ fn third_party_section(commands: &mut Commands, kit: Kit, lang: Lang) -> Entity 
             icon: '\u{f001}',
             heading: Phrase::AboutCatAudio.text(lang),
             links: &[
-                ("VSCO 2 CE & VCSL", ExternalLink::Vsco2),
-                ("FreePats", ExternalLink::FreePats),
-                ("Mutopia Project", ExternalLink::Mutopia),
+                ("Artlist", ExternalLink::Artlist),
+                ("Higgsfield", ExternalLink::Higgsfield),
+                ("ElevenLabs", ExternalLink::ElevenLabs),
             ],
             paragraphs: &[Phrase::AboutAudio.text(lang)],
         },

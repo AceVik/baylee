@@ -345,7 +345,6 @@ fn play_after_table_arrival(duel: &Duel, next: &mut NextState<DuelPhase>) {
 /// Optional scenery loads concurrently with the normal scene. Give only the
 /// initial login reveal a bounded wait, measured from the start of loading.
 /// A pending download can never stop a table or interrupt an ongoing flight.
-#[cfg(not(target_arch = "wasm32"))]
 fn wait_for_scenery(journey: &Journey, elapsed: f64, ready: bool) -> bool {
     journey.destination == Destination::Login
         && journey.departure.is_none()
@@ -362,7 +361,7 @@ fn prepare(
     assets: Res<AssetServer>,
     mut images: ResMut<Assets<Image>>,
     vista_art: Option<Res<crate::vista::VistaArt>>,
-    #[cfg(not(target_arch = "wasm32"))] loops: Option<Res<crate::vista::Loops>>,
+    loops: Option<Res<crate::vista::Loops>>,
     meshes: Query<&Mesh3d>,
     textures: Res<crate::textures::CardTextures>,
     lobby: Option<Res<crate::lobby::LobbyState>>,
@@ -469,7 +468,6 @@ fn prepare(
     }
     // Keep rendering and acknowledging the scene under the loading screen.
     // This leaves the window reveal and the initial music fade independent.
-    #[cfg(not(target_arch = "wasm32"))]
     if wait_for_scenery(
         &journey,
         now - since,
