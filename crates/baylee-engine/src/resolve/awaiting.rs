@@ -1989,6 +1989,8 @@ pub enum AwaitingOp {
     },
     /// CR 810.9d: computed changes still awaiting a team's choice of head.
     SetTeamLife(Vec<(PlayerId, i32)>),
+    /// Who makes the choice of a player who has left the game (CR 800.4g).
+    StandIn(Box<super::departed::StandIn>),
     /// CR 701.34b: choose one head per team to get the shared poison counter.
     ProliferatePoison(
         Box<super::proliferate::Selection>,
@@ -2695,6 +2697,12 @@ impl AwaitingOp {
             Self::DemonstrateOpponent => {
                 crate::state::structural_fingerprint(&(255_u8, 496_u16)).max(1)
             }
+            Self::StandIn(waiting) => crate::state::structural_fingerprint(&(
+                753_u16,
+                waiting.op.search_fingerprint(),
+                waiting.question.asked(),
+            ))
+            .max(1),
             Self::SetTeamLife(changes) => {
                 crate::state::structural_fingerprint(&("set-team-life", changes))
             }

@@ -2270,6 +2270,7 @@ pub(super) fn resume_inner(
         | AwaitingOp::ChooseEffectRestricted { .. }
         | AwaitingOp::ChoosePayCostOrDecline { .. }
         | AwaitingOp::PlayersChooseMode { .. }
+        | AwaitingOp::StandIn(_)
         | AwaitingOp::OptionVote(_)
         | AwaitingOp::LinkedPlay { .. }
         | AwaitingOp::MaskedCast

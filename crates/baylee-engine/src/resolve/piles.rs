@@ -224,6 +224,9 @@ pub fn resume_chosen_player(state: &mut GameState, res: &mut Resolution, chosen:
             super::subjects::flush(state, res);
             flow
         }
+        Some(AwaitingOp::StandIn(waiting)) => {
+            super::departed::stood_in(state, res, *waiting, chosen)
+        }
         Some(AwaitingOp::ChoosePlayerFrom) => {
             super::subjects::begin_resume(state, res);
             res.chosen_player = Some(chosen);

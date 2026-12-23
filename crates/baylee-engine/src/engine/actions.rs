@@ -1174,6 +1174,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                                 | resolve::AwaitingOp::CreateTokenAttachedPlayer { .. }
                                 | resolve::AwaitingOp::DemonstrateOpponent
                                 | resolve::AwaitingOp::SetTeamLife(_)
+                                | resolve::AwaitingOp::StandIn(_)
                                 | resolve::AwaitingOp::ProliferatePoison(..)
                                 | resolve::AwaitingOp::ChoosePlayerEx { .. }
                                 | resolve::AwaitingOp::SecretGuessPickGuesser { .. }

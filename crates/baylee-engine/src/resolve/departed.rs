@@ -1,13 +1,15 @@
 //! A question a resolution asked of a player who has left the game since.
 //!
-//! What it asked of them is neither chosen nor paid (CR 800.4f), and the
-//! resolution goes on (CR 608.2m). How it goes on depends on the question, so
-//! [`Skip::of`] names every one: a new [`AwaitingOp`] does not compile until
-//! somebody has said what becomes of it when its player concedes.
+//! What they were to pay is not paid (CR 800.4f), a choice an effect wanted of
+//! them is somebody else's (CR 800.4g), and the resolution goes on
+//! (CR 608.2m). How it goes on depends on the question, so [`Skip::of`] names
+//! every one: a new [`AwaitingOp`] does not compile until somebody has said
+//! what becomes of it when its player concedes.
 
-use super::{AwaitingOp, Flow, Resolution};
+use super::{AwaitingOp, Flow, Resolution, subjects};
 use crate::choice::{Pending, YesNoPrompt};
 use crate::state::GameState;
+use baylee_core::ids::PlayerId;
 
 /// How a resolution goes on without the player its question was for.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -33,9 +35,17 @@ enum Skip {
     Arranged,
     /// A source of damage: none.
     Source,
-    /// A color, a number, a player, a name, a pile: there is no empty answer,
-    /// and nobody else can give one. The resolution ends there.
-    Ends,
+    /// A choice about something that is not the leaver's own, and no price:
+    /// the controller names another player, who makes it (CR 800.4g).
+    Another,
+    /// One player after another makes it for themselves: the next one does.
+    Next,
+    /// How much is paid, or with what: nothing is.
+    Unpaid,
+    /// A color, a number, a kind of counter, which the leaver chose for what
+    /// their own spell or ability does: the instruction is left undone, and
+    /// the resolution goes on behind it.
+    Undone,
 }
 
 impl Skip {
@@ -131,7 +141,6 @@ impl Skip {
             | AwaitingOp::Behold { .. }
             | AwaitingOp::AttachAura { .. }
             | AwaitingOp::TakklemaggotAttach { .. }
-            | AwaitingOp::SacrificeChosen { .. }
             | AwaitingOp::ChooseRingBearer
             | AwaitingOp::InspectHand
             | AwaitingOp::PrivateTopPick { .. }
@@ -150,7 +159,6 @@ impl Skip {
             | AwaitingOp::ReturnChosenLinked { .. }
             | AwaitingOp::DiscardThenDraw
             | AwaitingOp::TakeMilled
-            | AwaitingOp::FirstPile { .. }
             | AwaitingOp::GraveyardFind { .. }
             | AwaitingOp::MayPutTop { .. }
             | AwaitingOp::OnePerType { .. }
@@ -161,7 +169,6 @@ impl Skip {
             | AwaitingOp::WishToHand
             | AwaitingOp::LearnWish
             | AwaitingOp::SearchTakeover { .. }
-            | AwaitingOp::SplitToGraveyard { .. }
             | AwaitingOp::Equalize(_)
             | AwaitingOp::KeepOneOfEach(_)
             | AwaitingOp::DiscardChain { .. }
@@ -213,7 +220,6 @@ impl Skip {
             | AwaitingOp::PlayCards(_)
             | AwaitingOp::UndercityThrone
             | AwaitingOp::ChooseCardExOp(_)
-            | AwaitingOp::TwoPilesFirstPile(_)
             | AwaitingOp::SacrificeAnyNumber { .. }
             | AwaitingOp::MoveAttachment { .. }
             | AwaitingOp::PutAttachedHost(_)
@@ -253,15 +259,32 @@ impl Skip {
             | AwaitingOp::ShieldFromChosenSourceWithLifeCondition { .. }
             | AwaitingOp::RedirectNextToChosenSource { .. }
             | AwaitingOp::ShieldNextWithThenFromChosenSource { .. } => Skip::Source,
+            AwaitingOp::ChooseCardName { .. }
+            | AwaitingOp::ChooseBasicLandType
+            | AwaitingOp::SecretGuessAnswer { .. }
+            | AwaitingOp::ChoosePlayerEx { .. }
+            | AwaitingOp::ChooseNumberEx { .. }
+            | AwaitingOp::TwoPilesChoosePile(_)
+            | AwaitingOp::TwoPilesFirstPile(_)
+            | AwaitingOp::FirstPile { .. }
+            | AwaitingOp::SplitToGraveyard { .. }
+            | AwaitingOp::SacrificeChosen { .. } => Skip::Another,
+            AwaitingOp::PlayersChooseMode { .. }
+            | AwaitingOp::SecretNumbers { .. }
+            | AwaitingOp::ManaChoiceFor { .. }
+            | AwaitingOp::SetTeamLife(_)
+            | AwaitingOp::TappedMana { .. } => Skip::Next,
+            AwaitingOp::DamagePayment { .. }
+            | AwaitingOp::RepeatPayUntilNone { .. }
+            | AwaitingOp::RemoveCountersSelfCreateTokens { .. }
+            | AwaitingOp::ChoosePayCostOrDecline { .. } => Skip::Unpaid,
             AwaitingOp::SourceColor { .. }
-            | AwaitingOp::TappedMana { .. }
             | AwaitingOp::ChooseColor
             | AwaitingOp::ChooseCoinRepeatPlayer(_)
             | AwaitingOp::DungeonPlay(_)
             | AwaitingOp::Dungeon { .. }
             | AwaitingOp::MutatePosition
             | AwaitingOp::LinkedPlay { .. }
-            | AwaitingOp::ChooseCardName { .. }
             | AwaitingOp::ChooseNumber
             | AwaitingOp::MoveCounter { .. }
             | AwaitingOp::MoveCounters(_)
@@ -269,12 +292,8 @@ impl Skip {
             | AwaitingOp::Colors { .. }
             | AwaitingOp::LandwalkChoice { .. }
             | AwaitingOp::ChooseCreatureType { .. }
-            | AwaitingOp::ChooseBasicLandType
             | AwaitingOp::ControlRecipient { .. }
             | AwaitingOp::ChooseEffect { .. }
-            | AwaitingOp::ChoosePayCostOrDecline { .. }
-            | AwaitingOp::PlayersChooseMode { .. }
-            | AwaitingOp::RemoveCountersSelfCreateTokens { .. }
             | AwaitingOp::MaskedCast
             | AwaitingOp::BattleDefeatCast { .. }
             | AwaitingOp::ControlledCard { .. }
@@ -283,7 +302,6 @@ impl Skip {
             | AwaitingOp::Damage(_)
             | AwaitingOp::ManaForDamage { .. }
             | AwaitingOp::ManaForNumber { .. }
-            | AwaitingOp::DamagePayment { .. }
             | AwaitingOp::SacrificeOpponent { .. }
             | AwaitingOp::RemoveUpToCountersTarget { .. }
             | AwaitingOp::Counters { .. }
@@ -292,13 +310,8 @@ impl Skip {
             | AwaitingOp::TakePile { .. }
             | AwaitingOp::PickSplitter { .. }
             | AwaitingOp::ChoosePlayerFrom
-            | AwaitingOp::ChoosePlayerEx { .. }
-            | AwaitingOp::SecretNumbers { .. }
             | AwaitingOp::SecretGuessPickGuesser { .. }
             | AwaitingOp::SecretGuessChoose { .. }
-            | AwaitingOp::SecretGuessAnswer { .. }
-            | AwaitingOp::RepeatPayUntilNone { .. }
-            | AwaitingOp::ManaChoiceFor { .. }
             | AwaitingOp::ClashOpponent { .. }
             | AwaitingOp::ManaUnlessPaidColor { .. }
             | AwaitingOp::ManaChoice { .. }
@@ -307,16 +320,14 @@ impl Skip {
             | AwaitingOp::ChoosePhaseToSkipThisTurn
             | AwaitingOp::TwoPilesPickSeparator(_)
             | AwaitingOp::TwoPilesPickChooser(_)
-            | AwaitingOp::TwoPilesChoosePile(_)
             | AwaitingOp::GainControlExRecipient { .. }
             | AwaitingOp::ChooseEffectRestricted { .. }
-            | AwaitingOp::ChooseNumberEx { .. }
             | AwaitingOp::PutAttachedHostPlayer(_)
             | AwaitingOp::CreateTokenAttachedPlayer { .. }
             | AwaitingOp::DemonstrateOpponent
-            | AwaitingOp::SetTeamLife(_)
             | AwaitingOp::ChooseCardType { .. }
-            | AwaitingOp::ProliferatePoison(..) => Skip::Ends,
+            | AwaitingOp::ProliferatePoison(..)
+            | AwaitingOp::StandIn(_) => Skip::Undone,
         }
     }
 }
@@ -356,7 +367,11 @@ pub(crate) fn go_on_without(
     if asked_while_entering(op, pending) {
         return Flow::Enter;
     }
-    match (Skip::of(op), pending) {
+    let class = Skip::of(op);
+    // COMPAT(rules_revision 6): below it a question with no empty answer ended
+    // the whole resolution, and nobody else separated the piles.
+    let old = state.rules_revision < 6;
+    match (class, pending) {
         (Skip::Board, _) => {
             res.awaiting = None;
             super::run(state, res)
@@ -380,6 +395,225 @@ pub(crate) fn go_on_without(
             super::resume_arranged(state, res, &vec![Vec::new(); piles.len()])
         }
         (Skip::Source, _) => super::resume_source(state, res, None),
-        _ => Flow::Complete,
+        (Skip::Another, Pending::ChooseCards { .. }) if old => super::resume(state, res, &[]),
+        _ if old => Flow::Complete,
+        (Skip::Another, _) => another(state, res, pending),
+        (Skip::Next, _) => next(state, res),
+        (Skip::Unpaid, Pending::ChooseNumber { .. }) => super::resume_with_number(state, res, 0),
+        (Skip::Unpaid, Pending::ChooseCastMode { .. }) => {
+            super::resume_effect_choice(state, res, usize::MAX)
+        }
+        _ => undone(state, res),
     }
+}
+
+/// A question that waits for the controller to say who answers it.
+#[derive(Clone, Debug)]
+pub struct StandIn {
+    /// What the resolution waits for once somebody does.
+    pub(super) op: AwaitingOp,
+    /// What the player who left was asked.
+    pub(super) question: Pending,
+}
+
+/// The instruction is left as it is, and the next one follows.
+fn undone(state: &mut GameState, res: &mut Resolution) -> Flow {
+    subjects::begin_resume(state, res);
+    let since = state.journal.last_seq();
+    if matches!(
+        res.awaiting,
+        Some(AwaitingOp::ChoosePlayerFrom | AwaitingOp::ChoosePlayerEx { .. })
+    ) {
+        // Nobody was chosen, and what follows does not mean an earlier one.
+        res.chosen_player = None;
+    }
+    res.awaiting = None;
+    let flow = super::finish_choice(state, res, since);
+    subjects::flush(state, res);
+    flow
+}
+
+/// The next player is asked for theirs, or what the others said is done.
+fn next(state: &mut GameState, res: &mut Resolution) -> Flow {
+    if matches!(res.awaiting, Some(AwaitingOp::SecretNumbers { .. })) {
+        // It leaves out the number of a player who is no longer there.
+        return super::resume_with_number(state, res, 0);
+    }
+    subjects::begin_resume(state, res);
+    let since = state.journal.last_seq();
+    let asked = match res.awaiting.take() {
+        Some(AwaitingOp::PlayersChooseMode {
+            spec,
+            remaining,
+            chosen,
+            ..
+        }) => {
+            let flow = super::answers::next_mode_chooser(state, res, spec, remaining, chosen);
+            subjects::flush(state, res);
+            return flow;
+        }
+        // The instruction has been counted, and the mana of the others is
+        // still held.
+        Some(AwaitingOp::TappedMana { .. }) => {
+            let flow = super::run(state, res);
+            subjects::flush(state, res);
+            return flow;
+        }
+        Some(AwaitingOp::ManaChoiceFor {
+            next_recipients,
+            source,
+            amount,
+            distribution,
+            restriction,
+            ..
+        }) => super::mana::add_mana_choice_for_queue(
+            state,
+            res,
+            next_recipients,
+            source,
+            amount,
+            distribution,
+            restriction,
+        ),
+        Some(AwaitingOp::SetTeamLife(mut changes)) => {
+            changes.retain(|(player, _)| !state.has_left(*player));
+            super::life::set_totals(state, res, changes)
+        }
+        _ => None,
+    };
+    let flow = match asked {
+        Some(pending) => super::next_choice(state, res, since, pending),
+        None => super::finish_choice(state, res, since),
+    };
+    subjects::flush(state, res);
+    flow
+}
+
+/// Somebody else makes the choice (CR 800.4g). With nobody to make it, no
+/// card is chosen, and anything else is left undone.
+fn another(state: &mut GameState, res: &mut Resolution, pending: &Pending) -> Flow {
+    let (names, options) = stand_ins(state, res, pending);
+    match options.as_slice() {
+        [] => nobody(state, res, pending),
+        [only] => asked_instead(state, res, pending.clone(), *only),
+        _ => {
+            let op = res.awaiting.take().expect("the question waits");
+            res.awaiting = Some(AwaitingOp::StandIn(Box::new(StandIn {
+                op,
+                question: pending.clone(),
+            })));
+            Flow::Wait(Pending::ChoosePlayer {
+                player: names,
+                options,
+            })
+        }
+    }
+}
+
+fn nobody(state: &mut GameState, res: &mut Resolution, pending: &Pending) -> Flow {
+    if matches!(pending, Pending::ChooseCards { .. }) {
+        super::resume(state, res, &[])
+    } else {
+        undone(state, res)
+    }
+}
+
+/// The controller of what is resolving, and whom they can name.
+///
+/// Nobody where the controller has left too: their spell or ability is not in
+/// the game any more, and the rule is about one that is. Nobody either where
+/// each player does the same in turn, for the leaver is none of them.
+fn stand_ins(state: &GameState, res: &Resolution, pending: &Pending) -> (PlayerId, Vec<PlayerId>) {
+    let controller = (res.subject.acting_frames.first()).map_or(res.controller, |f| f.controller);
+    let Some(asked) = pending.asked() else {
+        return (controller, Vec::new());
+    };
+    let in_turn =
+        !res.subject.repeat_frames.is_empty() && res.subject.event_player() == Some(asked);
+    if state.has_left(controller) || in_turn {
+        return (controller, Vec::new());
+    }
+    let mut players: Vec<PlayerId> = (state.players.iter())
+        .map(|player| player.id)
+        .filter(|&player| !state.has_left(player))
+        .collect();
+    // "If possible": in a game of teams nobody else may be one.
+    if state.is_opponent(asked, controller)
+        && (players.iter()).any(|&player| state.is_opponent(player, controller))
+    {
+        players.retain(|&player| state.is_opponent(player, controller));
+    }
+    (controller, players)
+}
+
+/// The controller has named `player`.
+pub(super) fn stood_in(
+    state: &mut GameState,
+    res: &mut Resolution,
+    waiting: StandIn,
+    player: PlayerId,
+) -> Flow {
+    res.awaiting = Some(waiting.op);
+    asked_instead(state, res, waiting.question, player)
+}
+
+/// The same question, put to `player`, about what is still in the game.
+fn asked_instead(
+    state: &mut GameState,
+    res: &mut Resolution,
+    mut question: Pending,
+    player: PlayerId,
+) -> Flow {
+    let here = |id: &baylee_core::ids::ObjectId| state.object(*id).is_some();
+    let answerable = match &mut question {
+        Pending::ChooseCards {
+            player: asked,
+            options,
+            ..
+        } => {
+            options.retain(here);
+            *asked = player;
+            !options.is_empty()
+        }
+        Pending::ChoosePile {
+            player: asked,
+            piles,
+            ..
+        } => {
+            for pile in piles {
+                pile.retain(|id| id.is_face_down_in_pile() || here(id));
+            }
+            *asked = player;
+            true
+        }
+        Pending::ChoosePlayer {
+            player: asked,
+            options,
+        } => {
+            options.retain(|option| !state.has_left(*option));
+            *asked = player;
+            !options.is_empty()
+        }
+        Pending::ChooseSubtype { player: asked, .. }
+        | Pending::ChooseCardName { player: asked, .. }
+        | Pending::ChooseNumber { player: asked, .. } => {
+            *asked = player;
+            true
+        }
+        _ => false,
+    };
+    if !answerable || !question.fit_to_options() {
+        return nobody(state, res, &question);
+    }
+    if let Some(AwaitingOp::ChooseNumberEx {
+        chooser, pay_cost, ..
+    }) = &mut res.awaiting
+    {
+        // How much they pay is nobody else's to say (CR 800.4f).
+        if pay_cost.is_some() {
+            return super::resume_with_number(state, res, 0);
+        }
+        *chooser = player;
+    }
+    Flow::Wait(question)
 }

@@ -386,7 +386,7 @@ fn a_trigger_asks_for_a_price_of_several_parts() {
         ),
         (
             "ExileFromHand<1/Card>",
-            "from: CostFrom::YourHand, to: CostTo::Exile",
+            "cost: &CostPart::ExileFromHand(&Filter::Any)",
         ),
         ("CollectEvidence<4>", "cost!(CollectEvidence(4)), paid"),
         ("Mill<4>", "cost!(Do(CostDeed::Mill(4))), paid"),
@@ -465,14 +465,14 @@ fn a_target_deals_damage_to_a_group() {
     says(
         &from_target("ValidCards$ Creature.NotDefinedTargeted | ValidPlayers$ Player.Opponent"),
         &[
-            "Effect::ForEachTarget { effects: &[Effect::EventObjectDealsDamageEach { amount: Amount::EventPower, filter: &",
-            "players: Some(PlayerRel::Opponent), exclude_event_object: true }] }",
+            "Effect::ForEachTarget { effects: &[Effect::EventObjectDealsDamageEach { amount: Amount::TargetPower, filter: &",
+            "players: Some(PlayerRel::EachOpponent), exclude_event_object: true }] }",
         ],
     );
     says(
         &from_target("ValidPlayers$ Opponent"),
         &[
-            "Effect::ForEachTarget { effects: &[Effect::EventObjectDealsDamage { amount: Amount::EventPower, target: TargetSpec::Player(PlayerRel::Opponent) }] }",
+            "Effect::ForEachTarget { effects: &[Effect::EventObjectDealsDamage { amount: Amount::TargetPower, target: TargetSpec::Player(PlayerRel::EachOpponent) }] }",
         ],
     );
 }
@@ -503,7 +503,7 @@ fn what_follows_for_each_destroyed_this_way() {
         ),
         &[
             "then: &[Effect::ForEachRemembered { filter: &",
-            "effects: &[Effect::OptionalBasicLandSearchFor { player: PlayerRel::ControllerOfEvent }] }] }",
+            "effects: &[Effect::OptionalBasicLandSearchFor { player: PlayerRel::EventPlayer }] }] }",
         ],
     );
     let tempest = |amount: &str| {
