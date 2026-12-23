@@ -40,6 +40,15 @@ impl LedgerNames {
             .or_else(|| self.front.get(name))
             .copied()
     }
+
+    /// [`Self::row`] for a name out of a list. Scryfall names a reversible
+    /// card `A // A`, the ledger `A`.
+    fn listed_row(&self, name: &str) -> Option<&'static baylee_cards_index::Row> {
+        self.row(name).or_else(|| {
+            let (front, back) = name.split_once(" // ")?;
+            (front == back).then(|| self.row(front))?
+        })
+    }
 }
 
 /// The names of `names` with no payload in `cache_dir`.
@@ -87,7 +96,7 @@ pub fn listed_names(text: &str) -> Vec<String> {
     text.lines()
         .map(str::trim)
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
-        .map(|line| ledger.row(line).map_or(line, |row| row.name))
+        .map(|line| ledger.listed_row(line).map_or(line, |row| row.name))
         .filter(|name| seen.insert(*name))
         .map(str::to_owned)
         .collect()
@@ -269,6 +278,12 @@ mod tests {
             row.name
         );
         assert_eq!(listed_names(&text), [row.name, "No Such Card"]);
+    }
+
+    #[test]
+    fn a_reversible_card_is_listed_under_its_one_name() {
+        let names = listed_names("Sol Ring // Sol Ring\nSol Ring // Forest\nSol Ring\n");
+        assert_eq!(names, ["Sol Ring", "Sol Ring // Forest"]);
     }
 
     #[test]
