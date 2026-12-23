@@ -276,6 +276,7 @@ CastBlitz = Blitzangriff
 CastWarp = Warp
 CastSneak = Anschleichen
 CastEmerge = Auftauchen
+CastOffering = Opfergabe
 CastFused = Fusion
 CastMutate = Mutation
 CastBestow = Göttergabe

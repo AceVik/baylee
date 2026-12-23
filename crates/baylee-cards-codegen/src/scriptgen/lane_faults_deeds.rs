@@ -17,7 +17,23 @@ impl Tx<'_> {
     /// A deed done another way as a static ability, with what it holds under.
     pub(super) fn lane_faults_does_instead(&mut self, event: &str, mut p: Params) -> Option<()> {
         let modifier = self.lane_faults_deed_instead(event, &mut p)?;
-        let cond = self.static_conditions(&mut p, "a deed done instead with `CheckSVar`")?;
+        let held = [
+            ("PlayerTurn", "Condition::YourTurn"),
+            ("Monarch", "Condition::IsMonarch(PlayerRel::You)"),
+        ]
+        .into_iter()
+        .find(|(key, _)| p.peek(key) == Some("True"));
+        let mut cond = String::new();
+        if let Some((key, held)) = held {
+            p.take(key);
+            cond = format!(", condition = Some({held})");
+        }
+        let more = self.static_conditions(&mut p, "a deed done instead with `CheckSVar`")?;
+        if cond.is_empty() {
+            cond = more;
+        } else if !more.is_empty() {
+            return None;
+        }
         let filter = if event == "Explore" {
             "Filter::YOUR_CREATURE"
         } else {

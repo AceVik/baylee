@@ -970,7 +970,7 @@ fn a_price_that_is_done_first() {
     says(
         &upkeep("RemoveAnyCounter<1/Any/CARDNAME/this creature>"),
         &[
-            "cost: Cost::FREE, paid: &[Effect::RemoveCounters { subject: RemoveCounterSubject::Source, kind: None, count: RemoveCounterCount::Exact(Amount::Fixed(1)) }, Effect::GainLife",
+            "cost: Cost::FREE, paid: &[Effect::RemoveCounters { subject: RemoveCounterSubject::Source, kind: None, count: RemoveCounterCount::Exact(Amount::Fixed(1)) }, Effect::gain_life(2)]",
         ],
     );
     let mine = said(&upkeep("RemoveAnyCounter<1/Any/Creature;Planeswalker>"));
@@ -984,7 +984,7 @@ fn a_price_that_is_done_first() {
     let hit = "T:Mode$ DamageDone | ValidSource$ Creature.YouCtrl | ValidTarget$ Player | CombatDamage$ True | TriggerZones$ Battlefield | Execute$ Pay\nSVar:Pay:AB$ GainLife | Cost$ Sac<1/Card.TriggeredSource> | LifeAmount$ 2";
     says(
         &body(hit),
-        &["cost: Cost::FREE, paid: &[Effect::SacrificeEvent, Effect::GainLife"],
+        &["cost: Cost::FREE, paid: &[Effect::SacrificeEvent, Effect::gain_life(2)]"],
     );
     refused(&upkeep("Sac<1/Card.TriggeredSource>"));
 }
@@ -1004,7 +1004,10 @@ fn a_price_that_buys_nothing() {
 
 #[test]
 fn a_disguise_cost_with_hybrid_mana() {
-    says(&body("K:Disguise:3 GW GW"), &["\"{3}{G/W}{G/W}\""]);
+    assert_eq!(
+        read(&body("K:Disguise:3 GW GW")).disguise.as_deref(),
+        Some("Some(mana!(\"{3}{G/W}{G/W}\"))")
+    );
 }
 
 #[test]
@@ -1018,5 +1021,208 @@ fn unless_a_counter_is_removed() {
             "unpaid: &[Effect::SacrificeSelf]",
             "RemoveCounterSubject::Choice(&",
         ],
+    );
+}
+
+#[test]
+fn all_counters_are_removed_as_a_cost() {
+    let line = |cost: &str, does: &str, count: &str| {
+        body(&format!(
+            "A:AB$ {does} | Cost$ {cost}\nSVar:N:SVar$CostCountersRemoved{count}"
+        ))
+    };
+    let x = ", x_value = ActivationX::Defined(Amount::CountersOnSource(CounterKind::P1P1))";
+    says(
+        &line(
+            "T SubCounter<All/P1P1>",
+            "DealDamage | ValidTgts$ Any | NumDmg$ N",
+            "",
+        ),
+        &[
+            "RemoveCounterSelfX { kind: CounterKind::P1P1 }",
+            "amount: Amount::X",
+            x,
+        ],
+    );
+    // No mana and no {T}: the number is none of the player's choice.
+    says(
+        &line(
+            "SubCounter<All/P1P1/NICKNAME>",
+            "GainLife | LifeAmount$ N",
+            "/Twice",
+        ),
+        &["Amount::DoubleX", x],
+    );
+    refused(&line(
+        "SubCounter<All/P1P1/OriginalHost/Bow>",
+        "GainLife | LifeAmount$ N",
+        "",
+    ));
+    refused(&body(
+        "A:AB$ GainLife | Cost$ T | LifeAmount$ N\nSVar:N:SVar$CostCountersRemoved",
+    ));
+}
+
+/// A cost of the front that casts the back (CR 702.162a), and a back that is
+/// a creature on its controller's turn (CR 702.161a).
+#[test]
+fn a_card_cast_converted() {
+    let faces = |front: &str, back: &str| {
+        format!(
+            "Name:Rolling Robot\nManaCost:4 G\nTypes:Artifact Creature Goblin\nPT:4/4\n{front}\nAlternateMode:DoubleFaced\nALTERNATE\nName:Robot Rolling\nManaCost:no cost\nColors:green\nTypes:Artifact\nPT:3/3\n{back}"
+        )
+    };
+    let both = read(&faces("K:More Than Meets the Eye:2 G", "K:Living metal"));
+    let back = both.back.as_deref().expect("a back face");
+    assert_eq!(both.converted.as_deref(), Some("mana!(\"{2}{G}\")"));
+    assert_eq!(back.converted, both.converted);
+    let metal = back.abilities.join("\n");
+    assert!(
+        metal.contains("Condition::YourTurn") && metal.contains("Modifier::AddType"),
+        "{metal}"
+    );
+    assert!(
+        read(&faces("", "K:Living metal"))
+            .back
+            .expect("a back face")
+            .converted
+            .is_none()
+    );
+    refused(&body("K:More Than Meets the Eye:2 G"));
+}
+
+#[test]
+fn life_paid_for_one_mana_of_a_color() {
+    let of = |rest: &str| {
+        body(&format!(
+            "S:Mode$ OptionalCost | {rest} | Description$ As an additional cost to cast white permanent spells, you may pay 2 life."
+        ))
+    };
+    let usual = "ValidCard$ Permanent.White | ValidSA$ Spell | Activator$ You | Cost$ PayLife<2> | ReduceColor$ W";
+    let read = said(&of(usual));
+    assert!(
+        read.contains("Modifier::LifeForSpellMana(Color::White)")
+            && read.contains("Filter::HasType(TypeSet::ARTIFACT")
+            && read.contains("Color::White]")
+            && read.contains("Filter::ControlledByYou"),
+        "{read}"
+    );
+    refused(&of(&usual.replace("PayLife<2>", "PayLife<3>")));
+    refused(&of(&usual.replace("Activator$ You", "Activator$ Player")));
+}
+
+#[test]
+fn an_offering_of_a_quality() {
+    let of = |line: &str| {
+        format!("Name:Ledger Patron\nManaCost:4 R R\nTypes:Creature\nPT:5/5\n{line}\nOracle:A")
+    };
+    let read = super::read(&of("K:Offering:Artifact"));
+    let offering = read.offering.expect("an offering");
+    assert!(
+        offering.starts_with("Some(&") && offering.contains("OFFERING"),
+        "{offering}"
+    );
+    assert!(
+        read.statics.contains("Filter::ARTIFACT"),
+        "{}",
+        read.statics
+    );
+    refused(&of("K:Offering:"));
+    refused(&of("K:Offering:Artifact:3"));
+}
+
+#[test]
+fn a_replacement_effect_is_granted() {
+    // Cloudsteel Kirin's shape: two abilities of the equipped creature.
+    let wears = |lines: &str| {
+        format!(
+            "Name:Ledger Harness\nManaCost:2\nTypes:Artifact Equipment\nK:Equip:2\n\
+             S:Mode$ Continuous | AffectedDefined$ Equipped | Affected$ Creature | {lines}"
+        )
+    };
+    let kept = wears(
+        "AddReplacementEffect$ Stay & Deny\n\
+         SVar:Stay:Event$ GameLoss | ValidPlayer$ You | Layer$ CantHappen\n\
+         SVar:Deny:Event$ GameWin | ValidPlayer$ Opponent | Layer$ CantHappen",
+    );
+    says(
+        &kept,
+        &[
+            "static_ability!(Filter::AttachedToBySource, Modifier::GrantStatic {",
+            "modifier: &Modifier::NamedPlayersCantLose(PlayerRel::You)",
+            "modifier: &Modifier::PlayersCantWin(PlayerRel::EachOpponent)",
+        ],
+    );
+    // An ability it has while it is there says nothing about its entering.
+    refused(&wears(
+        "AddReplacementEffect$ More\n\
+         SVar:More:Event$ Moved | ValidCard$ Card.Self | Destination$ Battlefield | ReplaceWith$ Extra | ReplacementResult$ Updated\n\
+         SVar:Extra:DB$ PutCounter | ETB$ True | Defined$ ReplacedCard | CounterType$ P1P1",
+    ));
+    refused(&wears("AddReplacementEffect$ Nowhere"));
+}
+
+#[test]
+fn others_enter_with_counters_by_an_amount() {
+    let of = |number: &str, svar: &str, whom: &str| {
+        body(&format!(
+            "K:ETBReplacement:Other:Extra:Mandatory:Battlefield:{whom}\n\
+             SVar:Extra:DB$ PutCounter | ETB$ True | Defined$ ReplacedCard | CounterType$ P1P1 | CounterNum$ {number}\n{svar}"
+        ))
+    };
+    let read = said(&of(
+        "X",
+        "SVar:X:Count$CardToughness",
+        "Creature.Other+YouCtrl",
+    ));
+    assert!(
+        read.contains("Modifier::AdditionalCounterOnEntryByAmount")
+            && read.contains("amount: &Amount::SourceToughness, of_it: false"),
+        "{read}"
+    );
+    let read = said(&of(
+        "X",
+        "SVar:X:ReplacedCard$CastTotalManaSpent Artifact",
+        "Creature.YouCtrl",
+    ));
+    assert!(
+        read.contains("&Amount::ManaSpentFrom(SpentManaSource::Artifact), of_it: true"),
+        "{read}"
+    );
+    let read = said(&of(
+        "X",
+        "SVar:X:Count$Compare ReplacedCard$CardManaCost LE4.1.3",
+        "Creature.YouCtrl+Other,Vehicle.YouCtrl+Other",
+    ));
+    assert!(
+        read.contains("Filter::CmcAtMost(4)")
+            && read.contains("&Amount::Fixed(1), of_it: false")
+            && read.contains("Filter::CmcAtLeast(5)")
+            && read.contains("&Amount::Fixed(3), of_it: false"),
+        "{read}"
+    );
+    let read = said(&of(
+        "X",
+        "SVar:X:Count$ThisTurnEntered_Battlefield_Land.YouCtrl",
+        "Creature.YouCtrl",
+    ));
+    assert!(read.contains("&Amount::EnteredThisTurn {"), "{read}");
+    refused(&of(
+        "X",
+        "SVar:X:ReplacedCard$CastTotalManaSpent Gate",
+        "Creature.YouCtrl",
+    ));
+}
+
+#[test]
+fn a_spell_paid_with_mana_from_an_artifact() {
+    let read = said(&body(
+        "S:Mode$ Continuous | Affected$ Card.wasCastByYou+CastSa Spell.ManaFromArtifact | AffectedZone$ Stack | AddKeyword$ Split second",
+    ));
+    assert!(
+        read.contains("Filter::ManaFromSpentAtLeast(SpentManaSource::Artifact, 1)")
+            && read.contains("KeywordSet::SPLIT_SECOND")
+            && read.contains("zone = ZoneRef::Stack"),
+        "{read}"
     );
 }

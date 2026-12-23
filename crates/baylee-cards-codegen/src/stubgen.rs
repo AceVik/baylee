@@ -674,7 +674,7 @@ fn render_face(
     };
     let mut fields = vec![format!("name = {:?}", f.name)];
     let disturb_back = is_back
-        .then(|| body.and_then(|b| b.disturb.as_deref()))
+        .then(|| body.and_then(|b| b.disturb.as_deref().or(b.converted.as_deref())))
         .flatten();
     let face_mana = disturb_back.unwrap_or(&f.mana_cost);
     push_field(
@@ -779,6 +779,9 @@ fn render_face(
         if let Some(emerge) = body.emerge.as_deref() {
             fields.push(format!("emerge = {emerge}"));
         }
+        if let Some(offering) = body.offering.as_deref() {
+            fields.push(format!("offering = {offering}"));
+        }
         if body.jump_start {
             fields.push("jump_start = true".to_string());
         }
@@ -787,6 +790,9 @@ fn render_face(
         }
         if is_back && body.disturb.is_some() {
             fields.push("disturb = true".to_string());
+        }
+        if is_back && body.converted.is_some() {
+            fields.push("converted = true".to_string());
         }
         if let Some(esc) = body.escape.as_deref() {
             fields.push(format!("escape = {esc}"));
@@ -1157,7 +1163,7 @@ fn transcode_faces(
         {
             return None;
         }
-        if body.disturb.is_some()
+        if (body.disturb.is_some() || body.converted.is_some())
             && (script.alternate_mode.as_deref() != Some("DoubleFaced")
                 || !faces[1].mana_cost.trim().is_empty())
         {

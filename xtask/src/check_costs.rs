@@ -158,14 +158,15 @@ pub(crate) fn check_code_matches_the_printing(
         ],
     };
     let code_costs = code_costs(face);
-    // Which of those code faces says `disturb: true`, positionally — the
+    // Which of those code faces says `disturb: true` (or `converted`, the cost
+    // of More Than Meets the Eye), positionally — the
     // tolerance below is for that field and nothing else. Blocks run to the
     // next `face!(` and the last to the end of the file, the same reach
     // [`face_cost`] documents.
     let code_disturb: Vec<bool> = face
         .split("face!(")
         .skip(1)
-        .map(|block| block.contains("disturb = true"))
+        .map(|block| block.contains("disturb = true") || block.contains("converted = true"))
         .collect();
     if printed_costs.len() == code_costs.len() {
         for (at, (printed, code)) in printed_costs.iter().zip(&code_costs).enumerate() {

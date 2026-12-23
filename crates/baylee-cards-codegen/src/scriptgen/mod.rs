@@ -70,6 +70,8 @@ mod kicker;
 mod lane_faults;
 mod lane_faults_damage;
 mod lane_faults_deeds;
+mod lane_faults_entry;
+mod lane_faults_grants;
 mod lane_faults_prices;
 mod lane_faults_this_way;
 mod lane_filter;
@@ -760,6 +762,8 @@ struct Tx<'a> {
     /// Whether the activated cost being read is a `Forecast$ True` ability
     /// (`CR 702.57b`), allowing `Reveal<1/CARDNAME>` -> `RevealSelfFromHand`.
     pub(super) in_forecast_activation: bool,
+    /// The kind of counter an ability removes all of as its cost.
+    pub(super) all_counters_removed: Option<String>,
     /// Whether this face is the front half of a `Split` card (`AlternateMode$ Split`).
     is_split_front: bool,
     /// When transcoding a Room split card (CR 709.5), the door index of this
@@ -1027,6 +1031,7 @@ impl<'a> Tx<'a> {
             in_graveyard_activation: false,
             in_hand_activation: false,
             in_forecast_activation: false,
+            all_counters_removed: None,
             is_split_front: f.is_split_front,
             room_door: None,
             is_double_faced_front: f.is_double_faced_front,
@@ -1319,7 +1324,9 @@ pub(super) fn is_vanilla_face(script: &CardScript) -> bool {
 }
 
 pub(super) fn is_optional_cost_static(spec: &str) -> bool {
-    Params::parse(spec).is_some_and(|(mode, _)| mode == "OptionalCost")
+    // One that makes other spells cheaper is a static ability of its own.
+    Params::parse(spec)
+        .is_some_and(|(mode, p)| mode == "OptionalCost" && p.peek("ReduceColor").is_none())
 }
 
 /// Whether a face's `Types:` line names only instant/sorcery card types (plus
@@ -1374,6 +1381,12 @@ pub(super) fn finalize_two_face_bodies(
         if !is_pure_spell_face(&script.type_line) || !is_pure_spell_face(&back_script.type_line) {
             return Some("`Fuse` on a split card with non-instant/non-sorcery half".to_string());
         }
+    }
+    if let Some(converted) = front.converted.clone() {
+        if mode != "DoubleFaced" || back.converted.is_some() || back_script.type_line.is_empty() {
+            return Some("`More Than Meets the Eye` without a back face to cast".to_string());
+        }
+        back.converted = Some(converted);
     }
     if let Some(disturb) = front.disturb.clone() {
         let back_has_exile = back

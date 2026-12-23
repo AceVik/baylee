@@ -845,6 +845,7 @@ impl Tx<'_> {
                 ExtraOutcome::Handled(self.combat_restrict(&mode, p))
             }
             "UnspentMana" => ExtraOutcome::Handled(self.lane_faults_unspent_mana_stays(p)),
+            "OptionalCost" => ExtraOutcome::Handled(self.lane_faults_life_for_spell_mana(p)),
             "CantDraw" => ExtraOutcome::Handled(self.cant_draw_static(p)),
             "IgnoreHexproof" => ExtraOutcome::Handled(self.ignore_hexproof_static(p)),
             "ManaConvert" => ExtraOutcome::Handled(self.mana_convert_static(p)),

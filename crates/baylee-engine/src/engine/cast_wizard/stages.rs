@@ -292,13 +292,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     && !self.can_make_mana_for_cast(wizard.player);
                 let options: Vec<ObjectId> = candidates
                     .into_iter()
-                    .filter(|&(candidate, mv)| {
+                    .filter(|&(candidate, discount)| {
                         if !pool_only {
                             return true;
                         }
                         let mut probe = wizard.clone();
                         probe.emerge_sacrifice = Some(candidate);
-                        let priced = self.emerge_option_cost(&probe, mv);
+                        let priced = self.emerge_option_cost(&probe, discount);
                         for opt in &mut probe.options {
                             if opt.kind == CastModeKind::Emerge {
                                 opt.cost = priced;

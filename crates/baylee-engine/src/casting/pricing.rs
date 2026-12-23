@@ -357,7 +357,8 @@ pub fn effective_blitz_cost(
 }
 
 /// The emerge abilities `card` has as the spell `face` makes (CR 702.119a),
-/// in the order they are offered: the printed one, then the one an effect
+/// in the order they are offered: the printed one, the printed offering
+/// (CR 702.48a), which is chosen and paid the same way, then the one an effect
 /// gives it at its mana cost ([`baylee_cards_dsl::Modifier::GrantEmergeCardManaCost`]).
 ///
 /// The two are two ways to cast the spell and the player takes either: Elder
@@ -372,7 +373,8 @@ pub fn effective_emerge_costs(
     face: &baylee_cards_dsl::FaceDef,
     face_idx: usize,
 ) -> SmallVec<[baylee_cards_dsl::Emerge; 1]> {
-    let mut ways: SmallVec<[baylee_cards_dsl::Emerge; 1]> = face.emerge.into_iter().collect();
+    let mut ways: SmallVec<[baylee_cards_dsl::Emerge; 1]> =
+        face.emerge.into_iter().chain(face.offers()).collect();
     let granted = state.effects.may_change_spell_costs()
         && has_a_printed_cost(&face.mana_cost)
         && !collect_stack_modifiers(state, player, card, face_idx, |fx| {
@@ -735,6 +737,9 @@ pub struct SpellAdjustment {
     pub mana_increase: ManaCost,
     pub mana_reduction: ManaCost,
     pub colored_only_reduction: ManaCost,
+    /// How many mana of each color may be paid with 2 life each
+    /// (`Modifier::LifeForSpellMana`), in the order of `Color::ALL`.
+    pub life_for: [u8; 5],
     /// What comes off this spell's buyback cost alone (`Modifier::BuybackCostsLess`).
     pub buyback_reduction: u32,
     /// Net generic delta per distinct target from active
@@ -773,11 +778,25 @@ impl SpellAdjustment {
     }
 
     pub(crate) fn price(self, raw: ManaCost, printed_reduction: u32) -> ManaCost {
-        raw.combine(&self.mana_increase)
-            .with_more_generic(self.increase)
-            .with_less_mana(&self.colored_only_reduction, true)
-            .with_less_mana(&self.mana_reduction, false)
-            .with_less_generic(self.reduction.saturating_add(printed_reduction))
+        self.life_for_mana(
+            raw.combine(&self.mana_increase)
+                .with_more_generic(self.increase)
+                .with_less_mana(&self.colored_only_reduction, true)
+                .with_less_mana(&self.mana_reduction, false)
+                .with_less_generic(self.reduction.saturating_add(printed_reduction)),
+        )
+    }
+
+    /// `cost`, everything else about it settled, with what may be paid with
+    /// life written as Phyrexian symbols: whether it is, is asked and paid as
+    /// for those.
+    pub(crate) fn life_for_mana(self, cost: ManaCost) -> ManaCost {
+        baylee_core::color::Color::ALL
+            .into_iter()
+            .zip(self.life_for)
+            .fold(cost, |cost, (color, times)| {
+                (0..times).fold(cost, |cost, _| cost.with_life_for_one(color))
+            })
     }
 
     /// Returns a copy adjusted for castability/affordability previews using
@@ -871,6 +890,7 @@ const fn is_spell_cost_modifier(modifier: baylee_cards_dsl::Modifier) -> bool {
             | baylee_cards_dsl::Modifier::SpellsCostMoreMana(_)
             | baylee_cards_dsl::Modifier::SpellsCostLess(_)
             | baylee_cards_dsl::Modifier::SpellsCostLessMana { .. }
+            | baylee_cards_dsl::Modifier::LifeForSpellMana(_)
             | baylee_cards_dsl::Modifier::SpellsCostLessManaByAmount { .. }
             | baylee_cards_dsl::Modifier::SpellsCostLessByAmount(_)
             | baylee_cards_dsl::Modifier::SpellsCostLessPerCounter(_)
@@ -1747,6 +1767,10 @@ fn apply_spell_cost_modifier(
                 adjustment.mana_reduction = adjustment.mana_reduction.combine(&cost);
             }
         }
+        baylee_cards_dsl::Modifier::LifeForSpellMana(color) => {
+            let times = &mut adjustment.life_for[color as usize];
+            *times = times.saturating_add(1);
+        }
         baylee_cards_dsl::Modifier::SpellsCostLessByAmount(amount) => {
             let value =
                 crate::eval::amount(&amount, state, controller, source.unwrap_or(spell.id), None);
@@ -1837,6 +1861,7 @@ pub fn spell_adjustment_with_def(
         mana_increase: ManaCost::ZERO,
         mana_reduction: ManaCost::ZERO,
         colored_only_reduction: ManaCost::ZERO,
+        life_for: [0; 5],
         buyback_reduction: 0,
         per_distinct_target_delta: 0,
         per_x_paid_delta: 0,
@@ -2023,6 +2048,7 @@ pub fn face_adjustment(
             mana_increase: ManaCost::ZERO,
             mana_reduction: ManaCost::ZERO,
             colored_only_reduction: ManaCost::ZERO,
+            life_for: [0; 5],
             buyback_reduction: 0,
             per_distinct_target_delta: 0,
             per_x_paid_delta: 0,

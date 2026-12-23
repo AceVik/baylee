@@ -1,6 +1,6 @@
 //! Check the payable minimum of an X activation before announcing it.
 use super::{AbilityDef, CostPart, LegalActions, ObjectId, PlayerView};
-use baylee_cards_dsl::ActivationX;
+use baylee_cards_dsl::{ActivationX, Amount};
 use baylee_client_core::decision::resource_player;
 use baylee_client_core::manaplan;
 
@@ -32,6 +32,18 @@ pub(super) fn reachable(
     else {
         return true;
     };
+    if let ActivationX::Defined(Amount::CountersOnSource(kind)) = x_value
+        && cost
+            .parts
+            .contains(&CostPart::RemoveCounterSelfX { kind: *kind })
+        && view
+            .object(source)
+            .is_none_or(|object| object.counter_count(crate::worth::counter_view(*kind)) == 0)
+    {
+        // "Remove all counters" of none is legal, buys nothing, and could be
+        // repeated for ever.
+        return false;
+    }
     if !cost.mana.has_variable() || reduction.is_some() {
         return true;
     }

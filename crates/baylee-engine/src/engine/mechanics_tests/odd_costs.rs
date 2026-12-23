@@ -35,6 +35,7 @@ const PAY_X: u32 = 0;
 const PAY_HALF: u32 = 1;
 const PAY_PER_COUNTER: u32 = 2;
 const UNTAP_TWO: u32 = 3;
+const REMOVE_ALL: u32 = 4;
 const fn costs(parts: &'static [CostPart]) -> AbilityDef {
     paid(
         Cost {
@@ -61,6 +62,28 @@ static TOOLS: &[AbilityDef] = &[
         CostPart::UntapOther(&Filter::YOUR_CREATURE),
         CostPart::UntapOther(&Filter::YOUR_CREATURE),
     ]),
+    // "Remove all charge counters from this: You gain 1 life for each charge
+    // counter removed this way."
+    AbilityDef::Activated {
+        cost: Cost {
+            mana: ManaCost::ZERO,
+            parts: &[CostPart::RemoveCounterSelfX {
+                kind: CounterKind::Charge,
+            }],
+        },
+        effects: &[Effect::GainLife { amount: Amount::X }],
+        targets: None,
+        second_targets: None,
+        third_targets: None,
+        timing: ActivationTiming::InstantSpeed,
+        mana_ability: false,
+        zone: ActivationZone::Battlefield,
+        limit: ActivationLimit::Unlimited,
+        x_value: baylee_cards_dsl::ActivationX::Defined(Amount::CountersOnSource(
+            CounterKind::Charge,
+        )),
+        cost_reduction: None,
+    },
 ];
 static RELICS: &[AbilityDef] = &[free(
     &[Effect::PlayerMayPayItsManaCostOr {
@@ -347,5 +370,31 @@ fn a_permanent_is_kept_for_its_own_mana_cost() {
             objects(&engine, ZoneLocation::Battlefield, RELIC).len(),
             usize::from(pays)
         );
+    }
+}
+
+/// All of them and no fewer: nobody names a number, counters of another kind
+/// stay, and none is a price that can be paid.
+#[test]
+fn all_counters_of_a_kind_are_removed() {
+    let mut engine = board(&[TOOL], &[]);
+    let tool = the(&engine, ZoneLocation::Battlefield, TOOL);
+    let counters = &mut engine.state.object_mut(tool).unwrap().counters;
+    counters.add(CounterKind::Charge, 3);
+    counters.add(CounterKind::P1P1, 2);
+    engine.refresh_offer();
+    for gained in [3, 0] {
+        let before = life(&engine, me());
+        activate(&mut engine, me(), tool, REMOVE_ALL);
+        assert!(
+            matches!(engine.pending(), Pending::Priority { .. }),
+            "asked {:?}",
+            engine.pending()
+        );
+        settle(&mut engine, me());
+        assert_eq!(life(&engine, me()), before + gained);
+        let counters = &engine.state().object(tool).unwrap().counters;
+        assert_eq!(counters.get(CounterKind::Charge), 0);
+        assert_eq!(counters.get(CounterKind::P1P1), 2);
     }
 }

@@ -274,19 +274,15 @@ impl Tx<'_> {
 
     /// `ValidSA$ Spell.ManaFrom<kind>[_<n>]`: a spell at least `n` (one when
     /// unwritten) mana of which a source of that kind produced
-    /// (`Filter::ManaFromSpentAtLeast`). Only a creature or a Treasure; any
-    /// other kind, or another qualifier beside it, is no reading.
-    fn mana_from_spent(sa: &str) -> Option<String> {
+    /// (`Filter::ManaFromSpentAtLeast`). Only the kinds the DSL
+    /// names; any other kind, or another qualifier beside it, is no reading.
+    pub(super) fn mana_from_spent(sa: &str) -> Option<String> {
         let rest = sa.trim().strip_prefix("Spell.ManaFrom")?;
         let (kind, count) = match rest.split_once('_') {
             Some((kind, count)) => (kind, count.parse::<u8>().ok().filter(|&n| n >= 1)?),
             None => (rest, 1),
         };
-        let kind = match kind {
-            "Creature" => "SpentManaSource::Creature",
-            "Treasure" => "SpentManaSource::Treasure",
-            _ => return None,
-        };
+        let kind = super::lane_faults_entry::spent_mana_source(kind)?;
         Some(format!("Filter::ManaFromSpentAtLeast({kind}, {count})"))
     }
 

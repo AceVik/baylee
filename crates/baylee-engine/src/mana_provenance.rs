@@ -26,6 +26,10 @@ pub struct ManaProvenance {
     /// made it (`Filter::ManaFromSpentAtLeast`, CR 106.3). Kept at every
     /// revision, hashed from rules revision 3 ([`crate::state::provenance_digest`]).
     pub(crate) from_creature: bool,
+    /// What else that is asked about its source was, a bit for each of
+    /// [`Self::later_kind`]. Kept at every revision and hashed from rules
+    /// revision 6, as the creature is from 3.
+    pub(crate) from_later_kinds: u8,
     /// What the snapshot hash takes the entry as. Made as [`deposit`] keeps
     /// it: an entry is never written again and a game keeps every one, so
     /// the hash after every answer reads this instead of digesting them all.
@@ -50,6 +54,13 @@ impl ManaProvenance {
                 .types
                 .contains(baylee_core::types::TypeSet::CREATURE)
         });
+        let from_later_kinds = object.map_or(0, |o| {
+            use baylee_core::generated::subtypes::land;
+            let chars = o.characteristics();
+            u8::from(chars.types.contains(baylee_core::types::TypeSet::ARTIFACT))
+                | u8::from(chars.subtypes.contains(land::CAVE)) << 1
+                | u8::from(chars.subtypes.contains(land::DESERT)) << 2
+        });
         let last_linked_exile = if restriction
             .is_some_and(|restriction| restriction.uses == ManaUse::LastLinkedExile)
         {
@@ -73,6 +84,7 @@ impl ManaProvenance {
             last_linked_exile,
             from_treasure,
             from_creature,
+            from_later_kinds,
             restriction: restriction.unwrap_or(ManaRestriction {
                 uses: ManaUse::SpellsOrAbilities,
                 filter: &Filter::Any,
@@ -201,6 +213,9 @@ pub(crate) fn paid_mana_from_count(
     let from = |prov: &ManaProvenance| match kind {
         baylee_cards_dsl::SpentManaSource::Creature => prov.from_creature,
         baylee_cards_dsl::SpentManaSource::Treasure => prov.from_treasure,
+        baylee_cards_dsl::SpentManaSource::Artifact => prov.from_later_kinds & 1 != 0,
+        baylee_cards_dsl::SpentManaSource::Cave => prov.from_later_kinds & 2 != 0,
+        baylee_cards_dsl::SpentManaSource::Desert => prov.from_later_kinds & 4 != 0,
     };
     paid.mana_paid
         .ridden()
@@ -332,6 +347,7 @@ impl
             last_linked_exile: None,
             from_treasure: false,
             from_creature: false,
+            from_later_kinds: 0,
             digest: 0,
         }
     }

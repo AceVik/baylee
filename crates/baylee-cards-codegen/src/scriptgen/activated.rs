@@ -608,6 +608,9 @@ impl Tx<'_> {
 
     pub(super) fn activated_or_spell(&mut self, spec: &str) -> Option<()> {
         let is_activated = spec.starts_with("AB$");
+        if let Some((spec, kind)) = Self::lane_faults_removes_all_counters(spec) {
+            return self.lane_faults_all_counters_ability(&spec, kind);
+        }
         if !is_activated
             && let Some((api, p)) = Params::parse(spec)
             && api == "DealDamage"
@@ -2234,6 +2237,7 @@ impl Tx<'_> {
     fn reject_free_counter_x_loop(&self, cost: &str, mana_ability: bool, x_min: u32) -> Option<()> {
         if !mana_ability
             && x_min == 0
+            && self.all_counters_removed.is_none()
             && cost.contains("RemoveCounterSelfX {")
             && !cost.contains("TapSelf")
             && !cost.contains("ExileSelf")

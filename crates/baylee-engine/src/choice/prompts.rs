@@ -134,6 +134,8 @@ pub enum CastModeKind {
     Blitz,
     /// Cast for the face's emerge cost (CR 702.119a–b): sacrifices a matching
     /// permanent and reduces the spell's generic mana cost by its mana value.
+    /// Also cast with its offering (CR 702.48a), which reduces its mana cost by
+    /// the permanent's.
     Emerge,
     /// Cast both halves of a split card with fuse from hand (CR 702.102a–d):
     /// pays the combined mana cost of both halves, carries combined

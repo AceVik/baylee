@@ -25,6 +25,7 @@ mod face_options;
 mod intrinsic;
 mod lands;
 mod library_top;
+pub(crate) mod offering;
 pub(crate) use additional::{
     additional_card_enters_graveyard, additional_payment_capacity, additional_payment_capacity_for,
     additional_payment_capacity_for_x, additional_spell_costs, distinct_answers_exist,
@@ -185,6 +186,16 @@ pub fn castable_back_faces(
     def: &baylee_cards_dsl::CardDef,
     on_adventure: bool,
 ) -> impl Iterator<Item = (usize, &baylee_cards_dsl::FaceDef)> {
+    // A free cast is no moment for an alternative cost (CR 118.9a).
+    paid_back_faces(def, on_adventure).filter(|(_, face)| !face.converted)
+}
+
+/// [`castable_back_faces`] where the face's cost is paid: a card may be cast
+/// converted for that cost too (CR 702.162a).
+pub(crate) fn paid_back_faces(
+    def: &baylee_cards_dsl::CardDef,
+    on_adventure: bool,
+) -> impl Iterator<Item = (usize, &baylee_cards_dsl::FaceDef)> {
     castable_back_faces_in_zone(def, on_adventure, false)
 }
 
@@ -200,7 +211,7 @@ fn castable_back_faces_in_zone(
         .enumerate()
         .skip(1)
         .filter(move |(_, face)| {
-            (face.castable_from_hand || (in_own_graveyard && (face.disturb || face.aftermath)))
+            (face.castable_for_its_cost() || (in_own_graveyard && (face.disturb || face.aftermath)))
                 && !face.types.contains(TypeSet::LAND)
                 && !face.flip
                 && !(on_adventure && face.adventure)
@@ -554,6 +565,7 @@ pub fn has_priced_ways(def: &baylee_cards_dsl::CardDef) -> bool {
         || face.blitz.is_some()
         || face.warp.is_some()
         || face.emerge.is_some()
+        || face.offering.is_some()
         || face.mutate.is_some()
         || face.bestow.is_some()
         || face.impending.is_some()
@@ -564,7 +576,7 @@ pub fn has_priced_ways(def: &baylee_cards_dsl::CardDef) -> bool {
             alt.cost.mana != ManaCost::ZERO
                 || matches!(alt.condition, baylee_cards_dsl::AltCondition::If(_))
         })
-        || castable_back_faces(def, false).next().is_some()
+        || paid_back_faces(def, false).next().is_some()
         || def.abilities_for_face(0).iter().any(|ability| {
             matches!(
                 ability,
@@ -1886,7 +1898,7 @@ pub(crate) fn can_cast_form_paying(
             .card
             .and_then(|card| lookup.card(card.index))
             .is_some_and(|def| {
-                castable_back_faces(def, false)
+                paid_back_faces(def, false)
                     .any(|(face, _)| graveyard_face_open(state, player, card, face))
             });
     if !in_hand
@@ -1974,6 +1986,18 @@ pub(crate) fn can_cast_form_paying(
         && in_sneak_window(state, player)
         && sneak_cost_for(state, player, card, printed, 0).is_some()
         && printed.is_none_or(|def| spell_condition_allows(state, player, card, def, 0));
+    // Offering: at any time an instant could be cast (CR 702.48a), where the
+    // front's own timing is closed.
+    let offering_now = form.is_none()
+        && !front_forbidden
+        && !c.types.contains(TypeSet::LAND)
+        && gy_front_ok
+        && graveyard_face_open(state, player, card, 0)
+        && permitted_spell_types(state, player, card, c.types, 0)
+        && printed.is_some_and(|def| {
+            offering::in_window(state, player, &def.faces[0])
+                && spell_condition_allows(state, player, card, def, 0)
+        });
     let face_open = |def: &baylee_cards_dsl::CardDef, i: usize| {
         face_timing_allows(state, player, card, def, i)
             && !face_is_forbidden(state, player, obj, def, i)
@@ -1988,7 +2012,11 @@ pub(crate) fn can_cast_form_paying(
             spell_condition_allows(state, player, card, def, 0)
                 && spell_condition_allows(state, player, card, def, 1)
         });
-    if !front_now && !sneak_now && (form.is_some() || (!a_back_face_now && !fused_now)) {
+    if !front_now
+        && !sneak_now
+        && !offering_now
+        && (form.is_some() || (!a_back_face_now && !fused_now))
+    {
         return Err(CastError::BadTiming);
     }
     // "As an additional cost to cast this spell, sacrifice a creature": a
@@ -2022,6 +2050,7 @@ pub(crate) fn can_cast_form_paying(
     }
     let front_now = front_now && front_additional_ok;
     let sneak_now = sneak_now && front_additional_ok;
+    let offering_now = offering_now && front_additional_ok;
     let fused_now = fused_now && front_additional_ok;
     if matches!(form, Some(SpellForm::Bestow(_)))
         && printed.is_none_or(|def| {
@@ -2204,6 +2233,7 @@ pub(crate) fn can_cast_form_paying(
             .with_more_generic(tax)
             .with_less_mana(&adjustment.colored_only_reduction, true)
             .with_less_mana(&adjustment.mana_reduction, false);
+        let cost = adjustment.life_for_mana(cost);
         printed_face.map_or_else(
             || cost.with_less_generic(reduction),
             |face| keyword_priced_for(state, card, 0, face, player, &cost, reduction),
@@ -2334,12 +2364,14 @@ pub(crate) fn can_cast_form_paying(
             i,
             face,
             player,
-            &base_mana
-                .with_x(0)
-                .combine(&adjustment.mana_increase)
-                .with_more_generic(tax)
-                .with_less_mana(&adjustment.colored_only_reduction, true)
-                .with_less_mana(&adjustment.mana_reduction, false),
+            &adjustment.life_for_mana(
+                base_mana
+                    .with_x(0)
+                    .combine(&adjustment.mana_increase)
+                    .with_more_generic(tax)
+                    .with_less_mana(&adjustment.colored_only_reduction, true)
+                    .with_less_mana(&adjustment.mana_reduction, false),
+            ),
             reduction,
         );
         affordable(
@@ -2445,9 +2477,9 @@ pub(crate) fn can_cast_form_paying(
                     && face_has_a_legal_target(state, lookup, player, card, 1)
             })
     };
-    // The front may not be cast normally now, so unless sneak makes it castable
-    // only a back face or fused cast can make the card castable.
-    if !front_now && !sneak_now {
+    // The front may not be cast normally now, so unless sneak or offering makes
+    // it castable only a back face or fused cast can make the card castable.
+    if !front_now && !sneak_now && !offering_now {
         return if a_back_face_castable() || a_fused_castable() {
             Ok(())
         } else if has_castable_backs && !a_back_face_targetable() && !a_fused_targetable() {
@@ -2674,6 +2706,7 @@ pub(crate) fn can_cast_form_paying(
                     .reduction
                     .saturating_add(reduction.saturating_sub(adjustment.reduction)),
             );
+        let kicked_cost = kicked_adj.life_for_mana(kicked_cost);
         if kicked_parts_ok
             && reachable
             && (affordable(
@@ -3139,37 +3172,42 @@ pub(crate) fn can_cast_form_paying(
                         .is_some()
                 },
             );
-        // Emerge (CR 702.119a), the offer's `CastModeKind::Emerge`.
+        // Emerge (CR 702.119a) and offering (CR 702.48a), the offer's
+        // `CastModeKind::Emerge`.
         let emerges = || effective_emerge_costs(state, player, card, face, 0);
-        let any_emerge = front_now
+        let any_emerge = (front_now || offering_now)
             && front_target_ok
             && !flashback_only
             && !gy_alt_only
             && emerges().iter().any(|&emerge| {
-                emerge_candidates(state, player, card, face, emerge)
-                    .into_iter()
-                    .any(|(_, mv)| {
-                        let red = reduction.saturating_add(mv);
-                        let cost = keyword_priced(
-                            state,
-                            face,
-                            player,
-                            &emerge
-                                .cost
-                                .with_x(0)
-                                .combine(&adjustment.mana_increase)
-                                .with_more_generic(tax)
-                                .with_less_mana(&adjustment.colored_only_reduction, true)
-                                .with_less_mana(&adjustment.mana_reduction, false),
-                            red,
-                        );
-                        let allow = adjustment.allowance(
-                            state,
-                            SpendFor::Spell(card),
-                            red.saturating_sub(adjustment.reduction),
-                        );
-                        affordable(state, player, pool, &cost, SpendFor::Spell(card), allow)
-                    })
+                (front_now || face.is_offering(&emerge))
+                    && emerge_candidates(state, player, card, face, emerge)
+                        .into_iter()
+                        .any(|(_, discount)| {
+                            let red = reduction.saturating_add(discount.generic);
+                            let discounted = adjustment.discounted(discount);
+                            let cost = keyword_priced(
+                                state,
+                                face,
+                                player,
+                                &adjustment.life_for_mana(
+                                    emerge
+                                        .cost
+                                        .with_x(0)
+                                        .combine(&adjustment.mana_increase)
+                                        .with_more_generic(tax)
+                                        .with_less_mana(&adjustment.colored_only_reduction, true)
+                                        .with_less_mana(&discounted.mana_reduction, false),
+                                ),
+                                red,
+                            );
+                            let allow = adjustment.allowance(
+                                state,
+                                SpendFor::Spell(card),
+                                red.saturating_sub(adjustment.reduction),
+                            );
+                            affordable(state, player, pool, &cost, SpendFor::Spell(card), allow)
+                        })
             });
         // Mutate (CR 702.140a), the offer's `CastModeKind::Mutate`.
         let any_mutate = front_now
@@ -3256,7 +3294,8 @@ pub(crate) fn can_cast_form_paying(
                         })
                     }
                 });
-            let front_castable_with_target = front_target_ok && (front_now || sneak_now);
+            let front_castable_with_target =
+                front_target_ok && (front_now || sneak_now || offering_now);
             let no_face_targetable = has_castable_backs
                 && !front_castable_with_target
                 && !a_back_face_targetable()
@@ -3623,7 +3662,7 @@ fn alternative_parts_payable(
 }
 
 /// Eligible sacrifice candidates for `Emerge` (`CR 702.119a–c`), paired with
-/// their current mana value, excluding any candidate whose choice would leave
+/// what each takes off the cost, excluding any candidate whose choice would leave
 /// mandatory additional costs unpayable.
 pub(crate) fn emerge_candidates(
     state: &GameState,
@@ -3631,7 +3670,7 @@ pub(crate) fn emerge_candidates(
     card: ObjectId,
     face: &'static baylee_cards_dsl::FaceDef,
     emerge: baylee_cards_dsl::Emerge,
-) -> Vec<(ObjectId, u32)> {
+) -> Vec<(ObjectId, offering::Discount)> {
     crate::engine::cost_wizard::options(
         state,
         player,
@@ -3656,10 +3695,12 @@ pub(crate) fn emerge_candidates(
             .is_some()
     })
     .map(|candidate| {
-        let mv = state
+        let discount = state
             .object(candidate)
-            .map_or(0, |o| o.characteristics().mana_value());
-        (candidate, mv)
+            .map_or_else(offering::Discount::default, |o| {
+                offering::Discount::of(face, &emerge, o)
+            });
+        (candidate, discount)
     })
     .collect()
 }

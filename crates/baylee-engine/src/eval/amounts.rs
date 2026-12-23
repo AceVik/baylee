@@ -145,6 +145,47 @@ pub(crate) fn mana_spent_on(
         .map_or(0, |p| p.mana_spent)
 }
 
+/// Mana a source of this kind made that was spent to cast `source`, read off
+/// the incarnation on the stack once it is a permanent (CR 400.7d), as
+/// [`mana_spent_on`] reads all of it.
+#[must_use]
+pub(crate) fn mana_spent_from(
+    state: &GameState,
+    source: ObjectId,
+    source_version: Option<u32>,
+    kind: baylee_cards_dsl::SpentManaSource,
+) -> u32 {
+    let count = |object: &crate::object::GameObject| {
+        object
+            .paid
+            .as_ref()
+            .map(|paid| crate::mana_provenance::paid_mana_from_count(state, paid, kind))
+    };
+    let current = match source_version {
+        Some(version) => state.damage_source(source, Some(version)),
+        None => state.object(source),
+    };
+    if let Some(n) = current.and_then(count) {
+        return n;
+    }
+    let Some(version) = source_version.or_else(|| super::last_battlefield_version(state, source))
+    else {
+        return 0;
+    };
+    let at = |version| {
+        state.source_object(baylee_core::ids::DamageSourceRef {
+            object: source,
+            version,
+        })
+    };
+    at(version)
+        .filter(|permanent| permanent.cast_history.caster().is_some() && version > 0)
+        .and_then(|_| at(version - 1))
+        .filter(|spell| spell.zone == crate::zone::Zone::Stack)
+        .and_then(count)
+        .unwrap_or(0)
+}
+
 /// Units of `color` mana spent to cast `object` (`CR 601.2h`, `CR 400.7d`).
 #[must_use]
 pub(crate) fn object_mana_color_spent(
@@ -673,6 +714,7 @@ pub(crate) fn amount_with_event_amount(
             crate::resolve::sacrificed_amount(state.object(this), amount)
         }
         Amount::ManaSpentToCast => mana_spent_on(state, this, source_version),
+        Amount::ManaSpentFrom(kind) => mana_spent_from(state, this, source_version, *kind),
         Amount::ManaTypeSpentOnX(color) => state
             .object(this)
             .and_then(|o| o.paid.as_ref())

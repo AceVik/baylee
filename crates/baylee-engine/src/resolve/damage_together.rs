@@ -149,6 +149,7 @@ fn settled(amount: &Amount, depth: u8) -> bool {
         | Amount::SacrificedTotalPower
         | Amount::RememberedManaValue
         | Amount::ManaSpentToCast
+        | Amount::ManaSpentFrom(_)
         | Amount::TimesKicked
         | Amount::LastDieRoll
         | Amount::LibrarySize(_)

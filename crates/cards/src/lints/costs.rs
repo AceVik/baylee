@@ -303,10 +303,22 @@ pub(super) fn two_xs_in_one_cost(cost: &Cost) -> Option<CostPart> {
 /// field at all — a granted activated ability targets nothing, so the pair
 /// this is about cannot exist there. The sweep below says that with a count
 /// rather than leaving it unsaid.
+///
+/// "Remove **all** charge counters from this" (Relic Amulet) is the same part
+/// with an X the board gives, `ActivationX::Defined`: nobody is asked, so there
+/// is no order to get wrong.
 pub(super) fn announced_number_beside_a_target(
     ability: &AbilityDef,
 ) -> Option<(crate::dsl::CounterKind, TargetSpec)> {
     let (cost, target) = match ability {
+        AbilityDef::Activated {
+            x_value: baylee_cards_dsl::ActivationX::Defined(_),
+            ..
+        }
+        | AbilityDef::ActivatedConditional {
+            x_value: baylee_cards_dsl::ActivationX::Defined(_),
+            ..
+        } => return None,
         AbilityDef::Activated { cost, targets, .. }
         | AbilityDef::ActivatedConditional { cost, targets, .. } => (cost, (*targets)?.spec),
         _ => return None,

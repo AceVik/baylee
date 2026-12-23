@@ -2606,6 +2606,12 @@ pub(crate) fn provenance_digest(
         557_u16.hash(&mut one);
         true.hash(&mut one);
     }
+    // COMPAT(rules_revision 6): as above, for an artifact, a Cave, a Desert.
+    if provenance.from_later_kinds != 0 && rules_revision >= 6 {
+        254_u8.hash(&mut one);
+        752_u16.hash(&mut one);
+        provenance.from_later_kinds.hash(&mut one);
+    }
     one.finish()
 }
 

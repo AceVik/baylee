@@ -810,7 +810,8 @@ impl Tx<'_> {
         depth: u8,
         static_only: bool,
     ) -> Option<String> {
-        let def = def.trim();
+        let removed = self.lane_faults_counters_removed(def);
+        let def = removed.as_deref().unwrap_or(def).trim();
         if let Some(expr) = self.wave29_top_count_expr(def, depth, static_only) {
             return Some(expr);
         }
@@ -2988,7 +2989,9 @@ impl Tx<'_> {
             return self.deny("a loyalty cost".to_string());
         }
         if n == "X" {
-            if !self.has_x || self.svars.get("X").map(String::as_str) != Some("Count$xPaid") {
+            if self.all_counters_removed.is_none()
+                && (!self.has_x || self.svars.get("X").map(String::as_str) != Some("Count$xPaid"))
+            {
                 return self.deny("counter count `X`".to_string());
             }
             let Some(kind) = counter_kind(kind_raw) else {

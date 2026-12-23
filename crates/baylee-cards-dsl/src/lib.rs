@@ -945,9 +945,64 @@ pub struct FaceDef {
     /// Meld partner card name (CR 701.42, CR 712.1): marks both halves of a meld
     /// pair as double-faced meld cards (`MeldPair:`).
     pub meld_partner: Option<&'static str>,
+    /// More Than Meets the Eye (CR 702.162a), on the back face: "You may cast
+    /// this card converted by paying [cost] rather than its mana cost", from
+    /// any zone the card may be cast from. The face's `mana_cost` is that
+    /// cost, `castable_from_hand` stays `false` (the card is no modal one, and
+    /// its mana value stays its front's). (lane "faults")
+    pub converted: bool,
+    /// "[Quality] offering" (CR 702.48a): what may be sacrificed to cast the
+    /// spell whenever an instant could be, for its mana cost less that of the
+    /// permanent. (lane "faults")
+    pub offering: Option<&'static Filter>,
 }
 
 impl FaceDef {
+    /// Whether the card may be cast as this face, for the face's `mana_cost`,
+    /// from the hand and wherever else the card may be cast from.
+    #[must_use]
+    pub const fn castable_for_its_cost(&self) -> bool {
+        self.castable_from_hand || self.converted
+    }
+
+    /// The offering (CR 702.48a) as a way to cast the spell: its mana cost, and
+    /// what may be sacrificed to make it less.
+    #[must_use]
+    pub const fn offers(&self) -> Option<Emerge> {
+        match self.offering {
+            Some(from) => Some(Emerge {
+                cost: self.mana_cost,
+                from,
+            }),
+            None => None,
+        }
+    }
+
+    /// Whether this way to sacrifice for the spell is its offering and not
+    /// emerge.
+    #[must_use]
+    pub fn is_offering(&self, way: &Emerge) -> bool {
+        self.offering.is_some_and(|quality| quality == way.from)
+    }
+
+    /// `price` with a permanent of this mana cost and mana value sacrificed:
+    /// less generic mana for emerge, less the mana cost, color for color, for
+    /// offering (CR 702.48c).
+    #[must_use]
+    pub fn emerged(
+        &self,
+        way: &Emerge,
+        price: &ManaCost,
+        cost: &ManaCost,
+        mana_value: u32,
+    ) -> ManaCost {
+        if self.is_offering(way) {
+            price.with_less_mana(&cost.with_x(0), false)
+        } else {
+            price.with_less_generic(mana_value)
+        }
+    }
+
     /// Whether this face prints morph, megamorph, or disguise to be cast face down for `{3}`.
     #[must_use]
     pub const fn has_face_down_cast(&self) -> bool {
@@ -1047,6 +1102,8 @@ impl FaceDef {
         flip: false,
         omen: false,
         meld_partner: None,
+        converted: false,
+        offering: None,
     };
 }
 

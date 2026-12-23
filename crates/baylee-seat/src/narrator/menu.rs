@@ -2494,7 +2494,18 @@ fn cast_mode_label(card: Option<baylee_view::CardIdentity>, option: &CastModeDes
             format!("Cast it with sneak for {cost}, returning an unblocked creature you control")
         }
         CastModeKind::Emerge => {
-            format!("Cast it with emerge for {cost}, sacrificing a matching permanent")
+            let offers = card
+                .and_then(|c| baylee_cards::by_index(c.index))
+                .and_then(|def| def.faces.get(face))
+                .is_some_and(|f| f.offering.is_some());
+            if offers {
+                format!(
+                    "Cast it with offering for {cost}, sacrificing a matching permanent \
+                     whose mana cost comes off this spell's"
+                )
+            } else {
+                format!("Cast it with emerge for {cost}, sacrificing a matching permanent")
+            }
         }
         CastModeKind::Fused => {
             format!("Cast both halves fused together from your hand for {cost}")

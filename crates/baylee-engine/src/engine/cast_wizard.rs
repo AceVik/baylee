@@ -429,6 +429,15 @@ impl CastWizard {
             .find(|(at, _)| *at == chosen)
             .map(|&(_, emerge)| emerge)
     }
+
+    /// Whether the spell is cast for an emerge cost; one cast with offering
+    /// is chosen the same way and is cast for its mana cost (CR 702.48a).
+    pub(in crate::engine) fn emerged(&self, face: &baylee_cards_dsl::FaceDef) -> bool {
+        self.option == Some(CastModeKind::Emerge)
+            && self
+                .chosen_emerge()
+                .is_none_or(|way| !face.is_offering(&way))
+    }
     pub(super) fn clause_first_targets(
         &self,
         clause_idx: usize,

@@ -90,6 +90,11 @@ pub struct CardBody {
     /// `disturb` mana expression (e.g. `"{1}{U}"`) on a Disturb card's faces,
     /// emitted on the back face as `disturb = true` with `mana_cost`.
     pub disturb: Option<String>,
+    /// The "More Than Meets the Eye" cost of a card, on both faces; the back
+    /// is written as `converted = true` with it as its `mana_cost`.
+    pub converted: Option<String>,
+    /// `offering` expression for the face, when present.
+    pub offering: Option<String>,
     /// `escape = Some(Escape { ... })` expression on the face, when present.
     pub escape: Option<String>,
     /// `squad = cost!(...)` expression on the face, when present.
@@ -190,6 +195,8 @@ impl CardBody {
             && self.buyback.is_none()
             && self.multikicker.is_none()
             && self.disturb.is_none()
+            && self.converted.is_none()
+            && self.offering.is_none()
             && self.escape.is_none()
             && self.squad.is_none()
             && self.offspring.is_none()
@@ -368,6 +375,8 @@ impl CardBody {
             &self.buyback,
             &self.multikicker,
             &self.disturb,
+            &self.converted,
+            &self.offering,
             &self.escape,
             &self.squad,
             &self.offspring,

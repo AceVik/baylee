@@ -24,6 +24,7 @@ pub(super) fn needs_entry(state: &GameState, id: ObjectId) -> bool {
                 effect.modifier,
                 baylee_cards_dsl::Modifier::AdditionalCounterPlacement { n: 1.. }
                     | baylee_cards_dsl::Modifier::AdditionalCounterOnEntryByCount { .. }
+                    | baylee_cards_dsl::Modifier::AdditionalCounterOnEntryByAmount { .. }
                     | baylee_cards_dsl::Modifier::DoubleCountersPlacedByYou
                     | baylee_cards_dsl::Modifier::GrantBloodthirst(1..)
                     | baylee_cards_dsl::Modifier::GrantSunburst

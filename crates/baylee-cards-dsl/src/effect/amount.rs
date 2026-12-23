@@ -778,6 +778,10 @@ pub enum Amount {
     /// part it is, is what [`Self::ThisWayBy`] says. Appended to preserve
     /// replay identities.
     PlayersThisWay(ThisWay),
+    /// Mana a source of this kind made that was spent to cast the source of
+    /// the ability: "for each mana from a Cave spent to cast it" (*Bat
+    /// Colony*). Appended to preserve replay identities.
+    ManaSpentFrom(crate::filter::SpentManaSource),
 }
 
 /// The recipient [`Amount::DamageThisTurn`] counts.

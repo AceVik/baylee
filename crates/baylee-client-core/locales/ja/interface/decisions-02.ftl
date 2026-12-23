@@ -231,6 +231,7 @@ CastBlitz = 電撃
 CastWarp = ワープ
 CastSneak = 忍び
 CastEmerge = 現出
+CastOffering = 献身
 CastFused = 融合
 CastMutate = 変容
 CastBestow = 授与

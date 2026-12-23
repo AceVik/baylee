@@ -498,6 +498,7 @@ impl Tx<'_> {
             && (p.has("AddAbility")
                 || p.has("AddTrigger")
                 || p.has("AddStaticAbility")
+                || p.has("AddReplacementEffect")
                 || p.has("GainsAbilitiesOf"))
         {
             self.note("static ability from `EffectZone$ Graveyard`".to_string());
@@ -3284,7 +3285,9 @@ impl Tx<'_> {
             .take("AddAbility")
             .and_then(|raw| self.without_trigger_bodies(&raw, triggers.as_deref()));
         let statics = p.take("AddStaticAbility");
-        if abilities.is_none() && triggers.is_none() && statics.is_none() {
+        let replacements = p.take("AddReplacementEffect");
+        if abilities.is_none() && triggers.is_none() && statics.is_none() && replacements.is_none()
+        {
             return Some(());
         }
         if let Some(svars_raw) = p.take("AddSVar") {
@@ -3326,6 +3329,9 @@ impl Tx<'_> {
         }
         if let Some(raw) = statics {
             self.grant_static_list(&raw, filter, out)?;
+        }
+        if let Some(raw) = replacements {
+            self.lane_faults_grants_replacements(&raw, filter, out)?;
         }
         Some(())
     }
@@ -8328,7 +8334,7 @@ fn parse_pt_multiplier(raw: &str) -> Option<(&str, i16)> {
 /// Splits a plain battlefield unconditional `static_ability!(<filter>, <modifier>)`
 /// expression into `(<filter>, <modifier>)`. Refuses any expression carrying
 /// extra named arguments (`zone = ...`, `condition = ...`) or non-static items.
-fn split_plain_static_ability(expr: &str) -> Option<(&str, &str)> {
+pub(super) fn split_plain_static_ability(expr: &str) -> Option<(&str, &str)> {
     let inner = expr.strip_prefix("static_ability!(")?.strip_suffix(')')?;
     let mut depth = 0usize;
     let mut in_str = false;

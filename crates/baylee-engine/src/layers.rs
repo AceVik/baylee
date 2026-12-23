@@ -1515,6 +1515,7 @@ fn apply(
         | Modifier::DoesInstead(_)
         | Modifier::SkipExtraTurns { .. }
         | Modifier::SkipUpkeepStep { .. }
+        | Modifier::LifeForSpellMana(_)
         | Modifier::CantBecomeUntapped
         | Modifier::InsteadOfDestruction(_)
         | Modifier::DrawBeforeConniving
@@ -1546,6 +1547,7 @@ fn apply(
         | Modifier::DamageLifeLossFloor { .. }
         | Modifier::AdditionalCounterPlacement { .. }
         | Modifier::AdditionalCounterOnEntryByCount { .. }
+        | Modifier::AdditionalCounterOnEntryByAmount { .. }
         | Modifier::FlipTwoCoinsIgnoreOne
         | Modifier::RollAdditionalDieIgnoreLowest
         | Modifier::NextDestructionClearsDamage

@@ -276,6 +276,7 @@ CastBlitz = Blitz
 CastWarp = Distorsion
 CastSneak = Furtivité
 CastEmerge = Émergence
+CastOffering = Offrande
 CastFused = Fusion
 CastMutate = Mutation
 CastBestow = Grâce

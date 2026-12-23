@@ -540,6 +540,9 @@ CastSneak = Sneak
 # Emerge (CR 702.119a), the keyword as the German printing names it
 CastEmerge = Emerge
 
+# How a spell is cast: with "[quality] offering" (Goblin offering), sacrificing a permanent.
+CastOffering = Offering
+
 # Fuse (CR 702.102a), cast both halves of a split card from hand
 CastFused = Fuse
 

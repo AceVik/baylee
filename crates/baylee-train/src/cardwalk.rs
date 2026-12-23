@@ -302,6 +302,9 @@ pub fn walk_card(def: &CardDef) -> Walk {
         w.read("enter_modifiers", &format!("{:?}", face.enter_modifiers));
         w.read("prototype", &format!("{:?}", face.prototype));
         w.read("emerge", &format!("{:?}", face.emerge));
+        if face.offering.is_some() {
+            w.read("offering", &format!("{:?}", face.offering));
+        }
         w.read("squad", &format!("{:?}", face.squad));
         w.read("offspring", &format!("{:?}", face.offspring));
         if face.bargain {

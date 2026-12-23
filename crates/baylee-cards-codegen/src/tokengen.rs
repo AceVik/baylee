@@ -1155,6 +1155,8 @@ fn abilities(
         || body.jump_start
         || body.aftermath
         || body.disturb.is_some()
+        || body.converted.is_some()
+        || body.offering.is_some()
         || body.escape.is_some()
         || body.squad.is_some()
         || body.offspring.is_some()

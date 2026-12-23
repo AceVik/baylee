@@ -731,6 +731,35 @@ impl ManaCost {
         u32::try_from(n).unwrap_or(u32::MAX)
     }
 
+    /// The cost with one mana of `color` payable with 2 life instead: a plain
+    /// symbol of it, or else a hybrid one that has it, as its Phyrexian
+    /// symbol. Unchanged where the cost has neither.
+    #[must_use]
+    pub fn with_life_for_one(&self, color: Color) -> Self {
+        let plain = ManaSymbol::of_color(color);
+        let from = if self.symbols().any(|s| s == plain) {
+            Some((plain, ManaSymbol::Phyrexian(color)))
+        } else {
+            self.symbols().find_map(|s| match s {
+                ManaSymbol::Hybrid(pair) if ColorSet::of_pair(pair).contains(color) => {
+                    Some((s, ManaSymbol::HybridPhyrexian(pair)))
+                }
+                _ => None,
+            })
+        };
+        let Some((from, to)) = from else {
+            return *self;
+        };
+        let mut out = Self::ZERO;
+        let mut changed = false;
+        for s in self.symbols() {
+            let turns = !changed && s == from;
+            changed |= turns;
+            out.add(if turns { to } else { s }, 1);
+        }
+        out
+    }
+
     /// The cost with its Phyrexian symbols settled, as CR 601.2b has the
     /// player announce and CR 118.13a times it: the `n`-th Phyrexian symbol
     /// (counted from 0 in the cost's own order) is paid with 2 life when bit
@@ -1671,6 +1700,22 @@ mod tests {
     /// Each Phyrexian symbol is settled on its own bit: paid with life it
     /// leaves the mana, paid with mana it becomes its colour (or its hybrid
     /// pair), and everything else in the cost stays as printed.
+    #[test]
+    fn life_pays_for_one_mana_of_a_color() {
+        let cost = |text: &str| ManaCost::parse(text);
+        let white = |text: &str| cost(text).with_life_for_one(Color::White);
+        assert_eq!(white("{3}{W}{W}"), cost("{3}{W}{W/P}"));
+        assert_eq!(white("{3}{W}{W}").cmc(), 5);
+        assert_eq!(white("{1}{G/W}{G/W}"), cost("{1}{G/W}{G/W/P}"));
+        assert_eq!(white("{3}{U}"), cost("{3}{U}"), "generic mana stays mana");
+        assert_eq!(
+            white("{W}{W}").with_life_for_one(Color::White),
+            cost("{W/P}{W/P}"),
+            "a second such effect pays for a second one"
+        );
+        assert_eq!(white("{W}").with_life_for_one(Color::White), cost("{W/P}"));
+    }
+
     #[test]
     fn a_phyrexian_symbol_is_settled_as_its_mana_or_as_nothing() {
         let pod = ManaCost::parse("{1}{G/P}");

@@ -271,8 +271,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 }
             }
         }
-        for (face, _) in casting::castable_back_faces(def, false) {
-            if !self.linked_spell_face_allowed(player, card, def, face)
+        for (face, back) in casting::paid_back_faces(def, false) {
+            if (back.converted && override_cost.is_some())
+                || !self.linked_spell_face_allowed(player, card, def, face)
                 || !casting::face_has_a_legal_target(&self.state, &self.lookup, player, card, face)
             {
                 continue;

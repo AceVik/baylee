@@ -306,8 +306,7 @@ pub fn reachable_modes(
         view,
         legal,
         card,
-        hand.card,
-        face.emerge,
+        (hand.card, face),
         &pool,
         life,
     ));
@@ -381,8 +380,7 @@ fn emerge_modes(
     view: &PlayerView,
     legal: &LegalActions,
     card: ObjectId,
-    identity: baylee_view::CardIdentity,
-    printed: Option<baylee_cards_dsl::Emerge>,
+    (identity, face): (baylee_view::CardIdentity, &baylee_cards_dsl::FaceDef),
     pool: &baylee_view::ManaPoolView,
     life: i32,
 ) -> Vec<ReachableMode> {
@@ -393,9 +391,15 @@ fn emerge_modes(
         .map(|(_, way)| way.cost)
         .collect();
     if costs.is_empty()
-        && let Some(emerge) = printed
+        && let Some(way) = face.emerge.or_else(|| face.offers())
     {
-        costs.extend(printed_emerge_cost(view, legal, card, identity, emerge));
+        costs.extend(printed_emerge_cost(
+            view,
+            legal,
+            card,
+            (identity, face),
+            way,
+        ));
     }
     costs
         .into_iter()
@@ -428,28 +432,37 @@ fn printed_emerge_cost(
     view: &PlayerView,
     legal: &LegalActions,
     card: ObjectId,
-    identity: baylee_view::CardIdentity,
+    (identity, face): (baylee_view::CardIdentity, &baylee_cards_dsl::FaceDef),
     emerge: baylee_cards_dsl::Emerge,
 ) -> Option<ManaCost> {
     let cost = if parts_payable(view, card, &[CostPart::Sacrifice(emerge.from)]) {
         let player = resource_player(view);
-        let max_mv = view
-            .battlefield_of(player)
-            .filter(|o| {
-                o.id != card && crate::targeting::matches(view, o, emerge.from) == Some(true)
-            })
-            .map(|o| o.mana_value)
-            .max()
-            .unwrap_or(0);
-        baylee_ai::spell_price(
+        let price = baylee_ai::spell_price(
             view,
             card,
             Some(identity),
             legal,
             CastModeKind::Emerge,
             emerge.cost,
-        )
-        .with_less_generic(max_mv)
+        );
+        // The cheapest the spell gets by what may be sacrificed.
+        view.battlefield_of(player)
+            .filter(|o| {
+                o.id != card && crate::targeting::matches(view, o, emerge.from) == Some(true)
+            })
+            .map(|o| {
+                let printed = o
+                    .card
+                    .and_then(|c| {
+                        baylee_cards::by_index(c.index)?
+                            .faces
+                            .get(usize::from(c.face))
+                    })
+                    .map_or(ManaCost::ZERO, |f| f.mana_cost);
+                face.emerged(&emerge, &price, &printed, o.mana_value)
+            })
+            .min_by_key(ManaCost::cmc)
+            .unwrap_or(price)
     } else {
         return None;
     };

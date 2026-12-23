@@ -1111,11 +1111,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     .push(crate::object::Rider::KickedMask(wizard.kicked_mask));
             }
             obj.replicated = wizard.replicated;
-            obj.alt_cast = matches!(
-                wizard.option,
-                Some(CastModeKind::Alternative(_) | CastModeKind::Emerge)
-            ) || (any_cost_counts
-                && matches!(wizard.announced, Some(CastModeKind::LibraryTopLife { .. })))
+            // Offering is an additional cost (CR 702.48a), not an alternative.
+            obj.alt_cast = matches!(wizard.option, Some(CastModeKind::Alternative(_)))
+                || wizard.emerged(face)
+                || (any_cost_counts
+                    && matches!(wizard.announced, Some(CastModeKind::LibraryTopLife { .. })))
                 || wizard
                     .selected_alt_grant()
                     .is_some_and(|r| r.is_alt_cost && (any_cost_counts || r.evoke_sacrifice));
@@ -1432,7 +1432,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             && let Some(obj) = self.state.object_mut(card)
         {
             obj.riders.retain(|r| *r != crate::object::Rider::Emerged);
-            if wizard.option == Some(CastModeKind::Emerge) {
+            if wizard.emerged(face) {
                 obj.riders.push(crate::object::Rider::Emerged);
             }
         }

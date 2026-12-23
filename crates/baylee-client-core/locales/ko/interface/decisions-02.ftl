@@ -231,6 +231,7 @@ CastBlitz = 전격
 CastWarp = 왜곡
 CastSneak = 잠입
 CastEmerge = 출현
+CastOffering = 제물
 CastFused = 융합
 CastMutate = 변용
 CastBestow = 수여

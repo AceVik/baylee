@@ -2605,6 +2605,27 @@ pub enum Modifier {
     /// way to cast the spell, never instead of it. Appended to preserve
     /// replay identities.
     GrantEmergeCardManaCost,
+    /// "As an additional cost to cast [the affected] spells, you may pay 2
+    /// life. Those spells cost {W} less to cast if you paid life this way.
+    /// This effect reduces only the amount of white mana you pay" (the
+    /// Defilers): one mana of this color may be paid with 2 life, as if its
+    /// symbol were a Phyrexian one (CR 107.4f). Once for each such effect.
+    LifeForSpellMana(baylee_core::color::Color),
+    /// [`Self::AdditionalCounterOnEntryByCount`] with any amount an ability
+    /// of the source could name: "for each land that entered the battlefield
+    /// under your control this turn" (*Bioengineered Future*), "equal to
+    /// [this creature]'s toughness" (*Arwen, Weaver of Hope*). Taken before
+    /// the permanent enters.
+    AdditionalCounterOnEntryByAmount {
+        /// Kind created by this entry replacement.
+        kind: crate::CounterKind,
+        /// How many, before entry.
+        amount: &'static crate::Amount,
+        /// Whether the amount is asked about the permanent that enters: "for
+        /// each mana from an artifact source spent to cast it" (*Coin of
+        /// Mastery*).
+        of_it: bool,
+    },
 }
 
 /// What is done another way ([`Modifier::DoesInstead`]).
@@ -3269,6 +3290,7 @@ impl Modifier {
             | Self::DoesInstead(_)
             | Self::SkipExtraTurns { .. }
             | Self::SkipUpkeepStep { .. }
+            | Self::LifeForSpellMana(_)
             | Self::CantBecomeUntapped
             | Self::InsteadOfDestruction(_)
             | Self::DrawBeforeConniving
@@ -3304,6 +3326,7 @@ impl Modifier {
             | Self::DamageLifeLossFloor { .. }
             | Self::AdditionalCounterPlacement { .. }
             | Self::AdditionalCounterOnEntryByCount { .. }
+            | Self::AdditionalCounterOnEntryByAmount { .. }
             | Self::FlipTwoCoinsIgnoreOne
             | Self::DoubleCountersPlacedByYou
             | Self::NextDestructionClearsDamage
@@ -4669,6 +4692,7 @@ mod tests {
             Modifier::SkipUpkeepStep {
                 who: crate::PlayerRel::EachPlayer,
             },
+            Modifier::LifeForSpellMana(baylee_core::color::Color::White),
             Modifier::CantBecomeUntapped,
             Modifier::InsteadOfDestruction(DestructionInstead::SacrificeSourceForIndestructible),
             Modifier::DrawBeforeConniving,

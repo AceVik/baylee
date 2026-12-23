@@ -1865,6 +1865,13 @@ impl Tx<'_> {
         if let Some((which, named)) = valid.split_once("+sharesNameWith Valid ") {
             return self.lane_faults_shares_a_name(which, named, card_zone);
         }
+        if let Some((cast, paid)) = valid.split_once(".wasCastByYou+CastSa ")
+            && !valid.contains(',')
+            && let Some(paid) = Self::mana_from_spent(paid)
+        {
+            let cast = self.filter_expr_in_zone(&format!("{cast}.wasCastByYou"), card_zone)?;
+            return Some(super::protection52::conjoin_filter_expr(&cast, &paid));
+        }
         if valid.contains(EXILED_WITH_THIS) {
             let said = valid.replace(EXILED_WITH_THIS, "sharesNameWith ExiledWith");
             return self.filter_expr_in_zone_inner(&said, card_zone);
@@ -2612,7 +2619,12 @@ impl Tx<'_> {
             // who cast it, read off the cast (CR 112.2: the player who put
             // it on the stack). Not "each opponent", which is what the
             // hand-written cards had said (Rhystic Study).
-            "TriggeredActivator" if matches!(trigger, Some("SpellCast" | "AbilityCast")) => {
+            "TriggeredActivator"
+                if matches!(
+                    trigger,
+                    Some("SpellCast" | "AbilityCast" | "LoyaltyAbilityActivated")
+                ) =>
+            {
                 "PlayerRel::EventPlayer"
             }
             // "That spell's controller": the spell is the event's object,

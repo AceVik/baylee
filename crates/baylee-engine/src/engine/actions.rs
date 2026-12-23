@@ -2932,10 +2932,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     let mut wizard = self.cast_wizard.take().expect("wizard active");
                     let chosen = objects.first().copied();
                     wizard.emerge_sacrifice = chosen;
-                    let mv = chosen
-                        .and_then(|id| self.state.object(id))
-                        .map_or(0, |o| o.characteristics().mana_value());
-                    let priced = self.emerge_option_cost(&wizard, mv);
+                    let discount = self.emerge_discount(&wizard);
+                    let priced = self.emerge_option_cost(&wizard, discount);
                     for opt in &mut wizard.options {
                         if opt.kind == crate::choice::CastModeKind::Emerge {
                             opt.cost = priced;

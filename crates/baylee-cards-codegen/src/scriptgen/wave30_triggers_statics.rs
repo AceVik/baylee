@@ -300,7 +300,11 @@ impl Tx<'_> {
         if body_cond.is_some() && extra_args.contains(", condition = Some(") {
             return None;
         }
-        let pt_count = self.wave30_etb_pt_count(num_raw.trim())?;
+        let Some(pt_count) = self.wave30_etb_pt_count(num_raw.trim()) else {
+            let cond = body_cond.map_or_default(|c| format!(", condition = Some({c})"));
+            let extra = format!("{extra_args}{cond}");
+            return self.lane_faults_counters_on_entry(affected_raw, &kind, num_raw.trim(), &extra);
+        };
         let filter = self.filter_expr(affected_raw)?;
         let mut expr = Self::static_expr(
             &filter,

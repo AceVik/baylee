@@ -427,6 +427,7 @@ pub fn spell_cost_parts(
             // One an effect gives (Xeketh) is plain emerge: a creature.
             parts.push(CostPart::Sacrifice(
                 face.emerge
+                    .or_else(|| face.offers())
                     .map_or(&baylee_cards_dsl::Filter::CREATURE, |emerge| emerge.from),
             ));
         }

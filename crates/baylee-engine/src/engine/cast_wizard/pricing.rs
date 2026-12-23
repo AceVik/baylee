@@ -130,18 +130,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         } else {
             casting::printed_reduction(&self.state, face, wizard.player, wizard.card)
         };
-        let emerge_mv = if wizard.option == Some(CastModeKind::Emerge) {
-            wizard
-                .emerge_sacrifice
-                .and_then(|id| self.state.object(id))
-                .map_or(0, |o| o.characteristics().mana_value())
-        } else {
-            0
-        };
-        let total = adjustment
-            .reduction
-            .saturating_add(printed)
-            .saturating_add(emerge_mv);
+        let adjustment = &adjustment.discounted(self.emerge_discount(wizard));
+        let total = adjustment.reduction.saturating_add(printed);
         let raw = raw_option_cost(&self.state, def, face, wizard);
         let raw_with_inc = raw
             .combine(&adjustment.mana_increase)
@@ -167,12 +157,28 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         }
     }
 
+    /// What the permanent chosen for `CastModeKind::Emerge` takes off the
+    /// cost: nothing before one is.
+    pub(in crate::engine) fn emerge_discount(
+        &self,
+        wizard: &CastWizard,
+    ) -> casting::offering::Discount {
+        wizard
+            .emerge_sacrifice
+            .filter(|_| wizard.option == Some(CastModeKind::Emerge))
+            .and_then(|id| self.state.object(id))
+            .zip(wizard.chosen_emerge())
+            .map_or_else(casting::offering::Discount::default, |(victim, way)| {
+                casting::offering::Discount::of(self.wizard_face(wizard), &way, victim)
+            })
+    }
+
     /// Computes the priced `CastModeKind::Emerge` mana cost after subtracting
-    /// `sacrificed_mv` generic mana (`CR 702.119a`, `CR 601.2f`).
+    /// what the sacrifice takes off (`CR 702.119a`, `CR 601.2f`).
     pub(in crate::engine) fn emerge_option_cost(
         &self,
         wizard: &CastWizard,
-        sacrificed_mv: u32,
+        discount: casting::offering::Discount,
     ) -> ManaCost {
         let def = self
             .state
@@ -191,7 +197,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             None,
         );
         let printed = casting::printed_reduction(&self.state, face, wizard.player, wizard.card);
-        adjustment.price(emerge.cost, printed.saturating_add(sacrificed_mv))
+        adjustment.discounted(discount).price(emerge.cost, printed)
     }
 
     fn build_target_pricing_objects(

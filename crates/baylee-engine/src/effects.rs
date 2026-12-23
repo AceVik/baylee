@@ -240,6 +240,7 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::DamageLifeLossFloor { .. }
         | Modifier::AdditionalCounterPlacement { .. }
         | Modifier::AdditionalCounterOnEntryByCount { .. }
+        | Modifier::AdditionalCounterOnEntryByAmount { .. }
         | Modifier::FlipTwoCoinsIgnoreOne
         | Modifier::RollAdditionalDieIgnoreLowest
         | Modifier::DoubleCountersPlacedByYou
@@ -302,6 +303,7 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::DoesInstead(_)
         | Modifier::SkipExtraTurns { .. }
         | Modifier::SkipUpkeepStep { .. }
+        | Modifier::LifeForSpellMana(_)
         | Modifier::CantBecomeUntapped
         | Modifier::InsteadOfDestruction(_)
         | Modifier::DrawBeforeConniving
@@ -1093,6 +1095,7 @@ impl EffectTable {
                     | Modifier::DoesInstead(_)
                     | Modifier::SkipExtraTurns { .. }
                     | Modifier::SkipUpkeepStep { .. }
+                    | Modifier::LifeForSpellMana(_)
                     | Modifier::PlayersCantWin(_)
                     | Modifier::DrawLimitPerTurn { .. }
                     | Modifier::SkipUntapStep { .. }
@@ -2271,6 +2274,7 @@ mod tests {
             Modifier::SkipUpkeepStep {
                 who: PlayerRel::EachPlayer,
             },
+            Modifier::LifeForSpellMana(baylee_core::color::Color::White),
             Modifier::CantBecomeUntapped,
             Modifier::InsteadOfDestruction(
                 baylee_cards_dsl::DestructionInstead::SacrificeSourceForIndestructible,
@@ -2342,6 +2346,11 @@ mod tests {
             Modifier::AdditionalCounterOnEntryByCount {
                 kind: baylee_cards_dsl::CounterKind::P1P1,
                 count: baylee_cards_dsl::PtCount::YouControl(&Filter::CREATURE),
+            },
+            Modifier::AdditionalCounterOnEntryByAmount {
+                kind: baylee_cards_dsl::CounterKind::P1P1,
+                amount: &baylee_cards_dsl::Amount::SourceToughness,
+                of_it: false,
             },
             Modifier::FlipTwoCoinsIgnoreOne,
             Modifier::DoubleCountersPlacedByYou,
@@ -2930,7 +2939,7 @@ mod tests {
 
         assert_eq!(
             declared.len(),
-            349,
+            355,
             "read {} variants out of the declaration, which is not the enum",
             declared.len()
         );
@@ -3073,7 +3082,7 @@ mod tests {
         // OpponentsCantActivate restricts a player without changing the
         // source's characteristics or locking in a set of permanents.
         assert!(!locks_its_set(&Modifier::OpponentsCantActivate));
-        assert_eq!((locking, all.len() - locking), (94, 263));
+        assert_eq!((locking, all.len() - locking), (95, 265));
     }
 
     /// An `ObjectId` alone is not an identity: an id is stable for a whole

@@ -1492,7 +1492,18 @@ pub(crate) fn cast_label(
         K::Blitz => Phrase::CastBlitz.text(lang).to_string(),
         K::Warp => Phrase::CastWarp.text(lang).to_string(),
         K::Sneak => Phrase::CastSneak.text(lang).to_string(),
-        K::Emerge => Phrase::CastEmerge.text(lang).to_string(),
+        K::Emerge => {
+            let offers = cast_card(names, object)
+                .and_then(baylee_cards::by_index)
+                .is_some_and(|def| def.faces[0].offering.is_some());
+            if offers {
+                Phrase::CastOffering
+            } else {
+                Phrase::CastEmerge
+            }
+            .text(lang)
+            .to_string()
+        }
         K::Fused => Phrase::CastFused.text(lang).to_string(),
         K::Mutate => Phrase::CastMutate.text(lang).to_string(),
         K::Bestow => Phrase::CastBestow.text(lang).to_string(),

@@ -295,7 +295,7 @@ impl HeuristicAgent {
             // already (`castable`, `payable`).
             if way.price.is_none()
                 && !legal.castable.contains(&id)
-                && (!main && !instant || !f.castable_from_hand)
+                && (!main && !instant || !f.castable_for_its_cost())
             {
                 continue;
             }

@@ -732,6 +732,13 @@ pub enum SpentManaSource {
     Creature,
     /// A Treasure (Mastermind Plum, Smaug).
     Treasure,
+    // Lane "faults", appended to preserve replay identities.
+    /// An artifact (Coin of Mastery, Shadow the Hedgehog).
+    Artifact,
+    /// A Cave (Bat Colony).
+    Cave,
+    /// A Desert (Cataclysmic Prospecting).
+    Desert,
 }
 
 /// Zone references for filters (engine zones, DSL view).

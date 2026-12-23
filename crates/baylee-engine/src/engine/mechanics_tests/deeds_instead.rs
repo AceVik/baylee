@@ -288,7 +288,7 @@ fn proliferating_twice_instead() {
         for _ in 0..12 {
             let action = match engine.pending().clone() {
                 Pending::ChooseCards { options, .. } => {
-                    PlayerAction::ChooseCards { cards: options }
+                    PlayerAction::ChooseObjects { objects: options }
                 }
                 Pending::Priority { .. } => PlayerAction::PassPriority,
                 other => panic!("unexpected question: {other:?}"),
@@ -502,5 +502,36 @@ fn an_upkeep_is_skipped() {
         to_main(&mut engine, me());
         assert_eq!(triggered(&engine, bell) - before, rung);
         assert_eq!(hand(&engine), held + 1, "the draw step is another step");
+    }
+}
+
+/// "Equipped creature has 'You can't lose the game and your opponents can't
+/// win the game'": the "you" is whoever controls the creature.
+#[test]
+fn a_granted_ability_keeps_its_controller_in_the_game() {
+    const GRANTS: &[AbilityDef] = &[static_ability!(
+        Filter::CREATURE,
+        Modifier::GrantStatic {
+            filter: &Filter::Any,
+            modifier: &Modifier::NamedPlayersCantLose(PlayerRel::You),
+        }
+    )];
+    for (mine, theirs, lost) in [
+        (&[DEED, BEAR][..], &[][..], false),
+        (&[DEED], &[BEAR], true),
+        (&[DEED], &[], true),
+        (&[BEAR], &[DEED], false),
+    ] {
+        let mut engine = now(GRANTS, mine, theirs, &[]);
+        engine.state.players[0].life = 0;
+        engine
+            .apply(me(), PlayerAction::PassPriority)
+            .expect("the check follows");
+        assert_eq!(
+            matches!(engine.pending(), Pending::GameOver(_)),
+            lost,
+            "{mine:?} against {theirs:?}: {:?}",
+            engine.pending()
+        );
     }
 }

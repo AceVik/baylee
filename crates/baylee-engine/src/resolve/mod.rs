@@ -1057,6 +1057,9 @@ pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &R
             .map(|p| p.mana_spent)
             .filter(|&n| n > 0 || res.on_stack == res.source)
             .unwrap_or_else(|| eval::mana_spent_on(state, res.source, source_version(state, res))),
+        Amount::ManaSpentFrom(kind) => {
+            eval::mana_spent_from(state, res.source, source_version(state, res), *kind)
+        }
         Amount::SnowManaSpentToCast => state
             .object(res.on_stack)
             .map(eval::object_snow_mana_spent)

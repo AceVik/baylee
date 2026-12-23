@@ -508,6 +508,12 @@ impl Tx<'_> {
                 ) {
                     return Some("Amount::TreasureManaSpent".to_string());
                 }
+                if let Some(kind) = cand
+                    .strip_prefix("Count$CastTotalManaSpent ")
+                    .and_then(super::lane_faults_entry::spent_mana_source)
+                {
+                    return Some(format!("Amount::ManaSpentFrom({kind})"));
+                }
                 if let Some(rest) = cand
                     .strip_prefix("Count$TotalManaSpent Treasure/Plus.")
                     .or_else(|| cand.strip_prefix("Count$CastTotalManaSpent Treasure/Plus."))

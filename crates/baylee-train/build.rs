@@ -57,6 +57,7 @@ fn fields_code(fields: &Fields, label: &str, target: &str, is_enum: bool) -> (St
                 "mayhem",
                 "optional_cost",
                 "meld_partner",
+                "offering",
             ]
             .contains(&field.as_str())
         {
@@ -75,6 +76,7 @@ fn fields_code(fields: &Fields, label: &str, target: &str, is_enum: bool) -> (St
                 "optional_cost_grants_flash",
                 "flip",
                 "omen",
+                "converted",
             ]
             .contains(&field.as_str())
         {

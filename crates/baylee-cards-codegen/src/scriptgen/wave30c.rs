@@ -63,6 +63,9 @@ impl Tx<'_> {
         if x_min > 0 {
             return format!(", x_value = ActivationX::AtLeast({x_min})");
         }
+        if let Some(kind) = &self.all_counters_removed {
+            return format!(", x_value = ActivationX::Defined(Amount::CountersOnSource({kind}))");
+        }
         if Self::cost_has_variable_x(cost)
             && self.wave30c_allows_defined_cost_x(effects, non_battlefield_zone)
         {

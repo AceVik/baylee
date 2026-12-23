@@ -219,6 +219,16 @@ impl Tx<'_> {
         if let Some(rest) = line.strip_prefix("Disturb:") {
             return self.disturb(rest);
         }
+        if let Some(rest) = line.strip_prefix("More Than Meets the Eye:") {
+            return self.lane_faults_more_than_meets_the_eye(rest);
+        }
+        if line == "Living metal" {
+            // CR 702.161a, in the words of a static ability.
+            return self.static_ability(
+                "Mode$ Continuous | Affected$ Card.Self | Condition$ PlayerTurn | \
+                 AddType$ Artifact & Creature",
+            );
+        }
         if let Some(rest) = line.strip_prefix("Escape:") {
             return self.escape(rest);
         }
@@ -296,6 +306,9 @@ impl Tx<'_> {
         }
         if line.starts_with("Bargain:") {
             return self.deny(format!("keyword `{line}`"));
+        }
+        if let Some(quality) = line.strip_prefix("Offering:") {
+            return self.lane_faults_offering(quality);
         }
         if let Some(rest) = line.strip_prefix("Emerge:") {
             return self.emerge(rest);
@@ -2443,7 +2456,7 @@ impl Tx<'_> {
         Some((mana, parts))
     }
 
-    fn parse_alt_cost_pieces(
+    pub(super) fn parse_alt_cost_pieces(
         &mut self,
         keyword: &str,
         rest: &str,

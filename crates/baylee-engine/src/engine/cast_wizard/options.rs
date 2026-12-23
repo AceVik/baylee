@@ -1049,27 +1049,29 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         }
         // Emerge (CR 702.119a–c): its emerge cost reduced by the sacrificed
         // permanent's mana value, "rather than paying this spell's mana cost".
+        // Offering (CR 702.48a): its mana cost reduced by the permanent's, and
+        // the one of these ways that is open whenever an instant is.
         // Printed and given to it are two ways (CR 118.9a: only one of them
         // is paid), each remembered by the index it is pushed at.
-        let emerge_costs = if front_timing_ok {
+        let offering_now = casting::offering::in_window(&self.state, player, face);
+        let mut emerge_costs = if front_timing_ok || offering_now {
             casting::effective_emerge_costs(&self.state, player, card, face, 0)
         } else {
             SmallVec::new()
         };
+        emerge_costs.retain(|way| front_timing_ok || face.is_offering(way));
         let mut emerges: Vec<(usize, baylee_cards_dsl::Emerge)> = Vec::new();
         for emerge in emerge_costs {
             let candidates = casting::emerge_candidates(&self.state, player, card, face, emerge);
-            let best_payable_mv = candidates
+            let best_payable = candidates
                 .into_iter()
-                .filter_map(|(_, mv)| {
-                    let cost_for_mv =
-                        preview_adjustment.price(emerge.cost, printed_reduction.saturating_add(mv));
-                    let allow = preview_adjustment.allowance(
+                .filter_map(|(_, discount)| {
+                    let discounted = preview_adjustment.discounted(discount);
+                    let price = discounted.price(emerge.cost, printed_reduction);
+                    let allow = discounted.allowance(
                         &self.state,
                         casting::SpendFor::Spell(card),
-                        printed_reduction
-                            .saturating_add(reduction)
-                            .saturating_add(mv),
+                        printed_reduction.saturating_add(reduction),
                     );
                     (defer_mana
                         || casting::source_affordable(
@@ -1077,19 +1079,21 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             player,
                             casting::SpendFor::Spell(card),
                             pool,
-                            &less(cost_for_mv.with_x(0)),
+                            &less(price.with_x(0)),
                             &[],
                             Some(allow),
                         ))
-                    .then_some(mv)
+                    .then_some((price.cmc(), discount))
                 })
-                .max();
-            if let Some(best_mv) = best_payable_mv {
+                .min_by_key(|(price, discount)| (*price, std::cmp::Reverse(discount.generic)));
+            if let Some((_, best)) = best_payable {
                 emerges.push((options.len(), emerge));
                 options.push(CastModeDesc {
                     index: (options.len()) as u32,
                     kind: CastModeKind::Emerge,
-                    cost: adjustment.price(emerge.cost, printed_reduction.saturating_add(best_mv)),
+                    cost: adjustment
+                        .discounted(best)
+                        .price(emerge.cost, printed_reduction),
                 });
             }
         }
@@ -1144,7 +1148,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // Spiral was `{1}{W}` in `LegalActions` every turn and the wizard
         // priced and cast it. CR 716.3d is the rule it broke.
         let on_adventure = casting::adventure_only_permission(&self.state, player, card);
-        for (i, _) in casting::castable_back_faces(def, on_adventure) {
+        for (i, _) in casting::paid_back_faces(def, on_adventure) {
             if forbidden(i)
                 || (!commanded && !casting::face_timing_allows(&self.state, player, card, def, i))
                 || casting::additional_payment_capacity_for(
@@ -1535,6 +1539,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     && !casting::cast_is_forbidden(&self.state, player, front_spell)
             }
             CastModeKind::OptionalCost if !front_now => optional_flash_timing_ok,
+            CastModeKind::Emerge if !front_now => {
+                offering_now
+                    && !face.types.contains(baylee_core::types::TypeSet::LAND)
+                    && casting::permitted_spell_types(&self.state, player, card, face.types, 0)
+                    && casting::spell_condition_allows(&self.state, player, card, def, 0)
+                    && !casting::cast_is_forbidden(&self.state, player, front_spell)
+            }
             _ => front_now,
         });
         if in_graveyard

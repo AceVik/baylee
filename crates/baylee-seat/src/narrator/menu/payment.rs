@@ -851,7 +851,8 @@ fn amount_reads_mana_spent(amount: &Amount, depth: u8) -> bool {
     match amount {
         Amount::ManaColorSpentToCast(_)
         | Amount::ColorsOfManaSpentToCast
-        | Amount::TreasureManaSpent => true,
+        | Amount::TreasureManaSpent
+        | Amount::ManaSpentFrom(_) => true,
         Amount::IfCondition {
             condition,
             then,

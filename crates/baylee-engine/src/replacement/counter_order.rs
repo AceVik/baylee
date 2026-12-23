@@ -537,6 +537,21 @@ pub(crate) fn build_plan(
                     additions.push(CounterAddition::single(kind, n));
                 }
             }
+            baylee_cards_dsl::Modifier::AdditionalCounterOnEntryByAmount {
+                kind,
+                amount,
+                of_it,
+            } if entering => {
+                let of = effect.source.filter(|_| !of_it).unwrap_or(object.id);
+                let n = crate::eval::amount(amount, state, effect.controller, of, None);
+                if n > 0 {
+                    if !normalized.iter().any(|(held, _)| *held == kind) {
+                        normalized.push((kind, 0));
+                    }
+                    let n = u16::try_from(n).unwrap_or(u16::MAX);
+                    additions.push(CounterAddition::single(kind, n));
+                }
+            }
             _ => {}
         }
     }

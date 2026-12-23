@@ -115,7 +115,7 @@ fn printed_instant_speed(card: CardIdentity, face: &FaceDef) -> bool {
 }
 
 fn has_instant_speed(card: CardIdentity, face: &FaceDef) -> bool {
-    printed_instant_speed(card, face) || face.optional_cost_grants_flash
+    printed_instant_speed(card, face) || face.optional_cost_grants_flash || face.offering.is_some()
 }
 
 fn ordinary_cast_timing_open(view: &PlayerView, card: CardIdentity, face: &FaceDef) -> bool {
@@ -920,11 +920,14 @@ impl HeuristicAgent {
         max: u8,
     ) -> Vec<ObjectId> {
         let mut ranked = options.to_vec();
-        if let Some(emerge) = view
+        if let Some((spell, emerge)) = view
             .casting
             .and_then(|c| identity(view, c))
             .and_then(face)
-            .and_then(|f| f.emerge.or_else(|| given_emerge(view, f)))
+            .and_then(|f| {
+                let way = f.emerge.or_else(|| f.offers());
+                Some((f, way.or_else(|| given_emerge(view, f))?))
+            })
             && let Some(seat) = view.seat(resource_player(view))
         {
             let untapped_mana = view
@@ -939,7 +942,15 @@ impl HeuristicAgent {
                 let Some(o) = view.object(*id) else {
                     return (true, 0_i64, *id);
                 };
-                let remaining = u64::from(emerge.cost.with_less_generic(o.mana_value).cmc());
+                let cost = o
+                    .card
+                    .and_then(face)
+                    .map_or(ManaCost::ZERO, |f| f.mana_cost);
+                let remaining = u64::from(
+                    spell
+                        .emerged(&emerge, &emerge.cost, &cost, o.mana_value)
+                        .cmc(),
+                );
                 let short = remaining > avail;
                 let net = self.given_up(view, o) - i64::from(o.mana_value) * 40;
                 (short, net, *id)

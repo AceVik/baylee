@@ -366,6 +366,7 @@ CastBlitz = Блиц
 CastWarp = Варп
 CastSneak = Подкрадывание
 CastEmerge = Появление
+CastOffering = Подношение
 CastFused = Слияние
 CastMutate = Мутация
 CastBestow = Дарование
