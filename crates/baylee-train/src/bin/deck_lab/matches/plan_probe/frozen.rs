@@ -149,6 +149,7 @@ fn fixture(
     let links = relations::links(&view, &pending, &state, &menu);
     value["counts"] = json!(relations::candidate_counts(&links, menu.candidates.len()));
     value["mana_counts"] = json!(relations::mana_cast_counts(&links, menu.candidates.len()));
+    value["lord_counts"] = json!(relations::lord_counts(&links, menu.candidates.len()));
     value["artifact_counts"] = json!(relations::artifact_mana_counts(
         &view, &pending, &state, &menu
     ));
@@ -187,7 +188,7 @@ fn comparison(root: &Path, digest: &str) -> Result<Value> {
     let casts = fixture(&mut net, bears, Some(BearElf))?;
     let elf_casts = fixture(&mut net, elves, Some(BearElf))?;
     let mut cases = json!({
-        "schema": "deck_plan_frozen_v11", "alone": alone, "paired": paired, "mixed": mixed,
+        "schema": "deck_plan_frozen_v12", "alone": alone, "paired": paired, "mixed": mixed,
         "casts": casts, "elf_casts": elf_casts,
     });
     for (name, _, position) in casts::payoff::positions() {
@@ -198,6 +199,9 @@ fn comparison(root: &Path, digest: &str) -> Result<Value> {
     }
     for (name, _, position) in casts::payoff::mana_value::artifact_positions() {
         cases[name] = fixture(&mut net, position, Some(IngotTome)).context(name)?;
+    }
+    for (name, position) in casts::payoff::lord::frozen_positions() {
+        cases[name] = fixture(&mut net, position, Some(BearElf)).context(name)?;
     }
     Ok(cases)
 }
