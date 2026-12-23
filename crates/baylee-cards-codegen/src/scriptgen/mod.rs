@@ -41,6 +41,7 @@ mod activated;
 mod alternative_cost;
 mod animation;
 mod archon_kismet;
+mod as_printed;
 mod atoms;
 mod attachments;
 mod captured_loop;
@@ -320,6 +321,7 @@ fn parse_face(lines: &[&str]) -> CardScript {
             out.unknown_lines.push(raw_line);
         }
     }
+    as_printed::correct(&mut out);
     out
 }
 

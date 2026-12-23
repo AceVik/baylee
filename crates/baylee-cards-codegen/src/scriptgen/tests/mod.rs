@@ -4,6 +4,7 @@ mod affected_defined;
 mod alternative_costs;
 mod animation_rules;
 mod archon_kismet;
+mod as_printed;
 mod attachments;
 mod blocks_and_conditions;
 mod captured_loop;

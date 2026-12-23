@@ -268,6 +268,11 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   order of entry is left out where it can't matter: at most one arrival of
 ///   the player has anything to settle, and at most one brings a static
 ///   ability.
+///   "Another target", "each other", "Goblin creature" and "you control" leave
+///   out what they say on more cards, a haste or an animation with no
+///   printed end outlasts the turn (CR 611.2a), and "sacrifice it" is said to
+///   the ability's controller, who can sacrifice only what they control
+///   (CR 701.21a). Earlier games keep the old definitions of all of them.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.

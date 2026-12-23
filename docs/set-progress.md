@@ -1,5 +1,14 @@
 # Set progress — 2026-10-04
 
+## Finished cards played as printed — 2026-12-23
+
+Faults `oracle-check` found in cards that were finished. The reader has each
+rule now, except where a card is hand-owned. Games below rules revision 6 keep
+the old definitions.
+
+- **Another target, the others, may draw**: Immovable Rod; Jirina Kudro;
+  Martha Jones; Skeletal Swarming; Solemn Simulacrum; Torch Courier.
+
 ## Scope and evidence
 
 Use first-printing Oracle identities from the generated set index, then read

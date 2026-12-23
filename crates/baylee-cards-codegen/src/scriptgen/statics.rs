@@ -2814,6 +2814,13 @@ impl Tx<'_> {
                     emitted_pt = true;
                 }
             }
+            if !emitted_pt
+                && let Some(modifier) =
+                    self.counts_the_others(filter, add_p.as_deref(), add_t.as_deref())
+            {
+                out.push(Self::static_expr(filter, &modifier?));
+                emitted_pt = true;
+            }
             if !emitted_pt {
                 if let (Some(power), Some(tough)) = (
                     add_p

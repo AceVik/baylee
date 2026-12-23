@@ -157,6 +157,7 @@ mod rumbling_crescendo;
 mod safeguard;
 mod screams_of_the_damned;
 mod sigil_of_the_empty_throne;
+mod skeletal_swarming;
 mod subversion;
 mod sunken_hope;
 mod teferi_s_moat;

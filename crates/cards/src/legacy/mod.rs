@@ -158,9 +158,12 @@ mod r5_grand_abolisher;
 mod r5_hakim_loreweaver;
 mod r5_haunting_misery;
 mod r5_hunter_sliver;
+mod r5_immovable_rod;
 mod r5_ivy_seer;
 mod r5_jasmine_seer;
+mod r5_jirina_kudro;
 mod r5_leeching_licid;
+mod r5_martha_jones;
 mod r5_mind_maggots;
 mod r5_mischievous_quanar;
 mod r5_mwonvuli_ooze;
@@ -175,12 +178,15 @@ mod r5_rootwater_thief;
 mod r5_sacred_guide;
 mod r5_scalding_salamander;
 mod r5_shadow_guildmage;
+mod r5_skeletal_swarming;
 mod r5_soldevi_sage;
+mod r5_solemn_simulacrum;
 mod r5_stinging_licid;
 mod r5_temporary_insanity;
 mod r5_tempting_licid;
 mod r5_thwart;
 mod r5_tidal_bore;
+mod r5_torch_courier;
 mod r5_transmogrifying_licid;
 mod r5_wan_shi_tong_librarian;
 
@@ -535,6 +541,11 @@ static ROWS: &[Row] = &[
         old: &r5_hunter_sliver::CARD,
     },
     Row {
+        card: baylee_core::generated::index::IMMOVABLE_ROD,
+        fixed_in: 6,
+        old: &r5_immovable_rod::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::IVY_SEER,
         fixed_in: 6,
         old: &r5_ivy_seer::CARD,
@@ -543,6 +554,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::JASMINE_SEER,
         fixed_in: 6,
         old: &r5_jasmine_seer::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::JIRINA_KUDRO,
+        fixed_in: 6,
+        old: &r5_jirina_kudro::CARD,
     },
     Row {
         card: baylee_core::generated::index::KAVARON_HARRIER,
@@ -593,6 +609,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::MANGARA_S_BLESSING,
         fixed_in: 1,
         old: &r0_mangara_s_blessing::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::MARTHA_JONES,
+        fixed_in: 6,
+        old: &r5_martha_jones::CARD,
     },
     Row {
         card: baylee_core::generated::index::MASK_OF_THE_MIMIC,
@@ -825,6 +846,11 @@ static ROWS: &[Row] = &[
         old: &r5_shadow_guildmage::CARD,
     },
     Row {
+        card: baylee_core::generated::index::SKELETAL_SWARMING,
+        fixed_in: 6,
+        old: &r5_skeletal_swarming::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::SKY_CRIER,
         fixed_in: 1,
         old: &r0_sky_crier::CARD,
@@ -848,6 +874,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::SOLDEVI_SAGE,
         fixed_in: 6,
         old: &r5_soldevi_sage::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::SOLEMN_SIMULACRUM,
+        fixed_in: 6,
+        old: &r5_solemn_simulacrum::CARD,
     },
     Row {
         card: baylee_core::generated::index::STATURE_SIZE_SHIFTER,
@@ -953,6 +984,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::TIDAL_WAVE,
         fixed_in: 1,
         old: &r0_tidal_wave::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::TORCH_COURIER,
+        fixed_in: 6,
+        old: &r5_torch_courier::CARD,
     },
     Row {
         card: baylee_core::generated::index::TOXRILL_THE_CORROSIVE,

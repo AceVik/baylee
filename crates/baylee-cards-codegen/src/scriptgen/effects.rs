@@ -4494,7 +4494,8 @@ impl Tx<'_> {
         }
         match st.take("RemoveAllAbilities").as_deref() {
             None => {}
-            Some("True") => mods.push("Modifier::LoseAllAbilities".to_string()),
+            // First, or it takes away what the same line gives (CR 613.7).
+            Some("True") => mods.insert(0, "Modifier::LoseAllAbilities".to_string()),
             Some(_) => return None,
         }
         match st.take("Goad").as_deref() {

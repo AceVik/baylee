@@ -212,6 +212,7 @@ mod jackalope_herd;
 mod jade_leech;
 mod jasmine_seer;
 mod jeska_warrior_adept;
+mod jirina_kudro;
 mod jolting_merfolk;
 mod jungle_barrier;
 mod juzam_djinn;
