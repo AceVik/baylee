@@ -6,6 +6,7 @@ use super::{Page, Said, Tab, Trouble, take};
 use serde_json::json;
 
 /// What `/seed` asks for here.
+#[cfg(feature = "dev-control")]
 #[derive(serde::Deserialize, Default)]
 #[serde(default)]
 struct Asked {
@@ -16,6 +17,7 @@ struct Asked {
 }
 
 /// Stands the page as `/seed`'s `body` asks, if it does.
+#[cfg(feature = "dev-control")]
 pub(crate) fn administer(body: &str, standing: Option<&mut Page>) {
     if let (Ok(asked), Some(standing)) = (serde_json::from_str::<Asked>(body), standing)
         && asked.manage > 0
