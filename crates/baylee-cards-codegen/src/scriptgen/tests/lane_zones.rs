@@ -1166,7 +1166,7 @@ fn a_card_put_under_the_library_buys_the_effect() {
 }
 
 #[test]
-fn a_dead_creature_is_exiled_from_its_graveyard_and_copied() {
+fn a_dead_creature_is_exiled_from_its_graveyard_and_not_copied() {
     let source = with(
         &dies(
             "DB$ ChangeZone | Defined$ TriggeredNewCardLKICopy | Origin$ Graveyard | Destination$ Exile | RememberChanged$ True | SubAbility$ Copy",
@@ -1180,20 +1180,14 @@ fn a_dead_creature_is_exiled_from_its_graveyard_and_copied() {
             ("Done", "DB$ Cleanup | ClearRemembered$ True"),
         ],
     );
-    assert_reads(
-        &source,
-        &[
-            "Effect::exile_linked(TargetSpec::EventObject)",
-            "Amount::RememberedCount",
-            "Effect::CreateTokenCopy",
-        ],
-    );
-    assert_refused_without(&source, &[(" | SubAbility$ Done", "")]);
+    // By then the event's object is the card in exile, and "that creature" is
+    // what died: a copy of something else, where it was one.
+    assert!(refused(&source));
     let plain = dies(
         "DB$ ChangeZone | Defined$ TriggeredNewCardLKICopy | Origin$ Graveyard | Destination$ Exile",
         "Whenever another nontoken creature you control dies, exile it.",
     );
-    assert_reads(&plain, &["Effect::exile_linked(TargetSpec::EventObject)"]);
+    assert_reads(&plain, &["Effect::ExileEventCardFromGraveyard"]);
     assert_refused_without(&plain, &[("Origin$ Graveyard", "Origin$ Hand")]);
 }
 
