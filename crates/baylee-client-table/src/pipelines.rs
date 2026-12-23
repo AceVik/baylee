@@ -159,12 +159,12 @@ mod tests {
         main_world(&mut app, shelf.clone());
         let mut shaders = app.world_mut().resource_mut::<Assets<Shader>>();
         let fragment = "@fragment fn fragment() {}";
-        let table: Vec<_> = (0..3)
-            .map(|n| {
-                let path = format!("embedded://baylee_client_table/shaders/{n}.wesl");
-                shaders.add(Shader::from_wesl(fragment, path))
-            })
-            .collect();
+        let table = [
+            "embedded://baylee_client_table/shaders/card.wesl",
+            "embedded://baylee_client_table/shaders/felt.wesl",
+            "embedded://baylee_client_table/shaders/vista.wesl",
+        ]
+        .map(|path| shaders.add(Shader::from_wesl(fragment, path)));
         let kept: Vec<_> = table.iter().map(Handle::id).collect();
         let imported = shaders.add(Shader::from_wesl(
             "fn noise() -> f32 { return 0.0; }",
