@@ -347,7 +347,12 @@ pub fn run() -> i32 {
         "client-features-clippy",
         cargo_with(["clippy"])
             .args(CLIENT_PACKAGES)
-            .args(["--features", CLIENT_FEATURES, "--all-targets"])
+            .args([
+                "--features",
+                CLIENT_FEATURES,
+                "--all-targets",
+                "--keep-going",
+            ])
             .args(["--", "-D", "warnings"]),
     );
     client_tests(&mut steps);
