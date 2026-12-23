@@ -10,6 +10,7 @@ mod equilibrium;
 mod forms;
 mod sagas;
 mod tapping;
+mod timestamps;
 #[cfg(feature = "test-support")]
 pub use choices::{advance, answer, next_question};
 #[cfg(not(feature = "test-support"))]
@@ -512,6 +513,16 @@ impl Entries {
     pub(crate) fn unstage(&mut self, id: ObjectId) {
         self.simultaneous_members.remove(&id);
         self.event_objects.remove(&id);
+    }
+
+    /// Forgets the place in the cohort of an Aura that no longer waits for the
+    /// answer about its host: its player left, or the event is over.
+    /// `COMPAT(rules_revision 6)`: below it the place stayed noted, and the
+    /// answer about a later arrival took it.
+    fn forget_aura_place(&mut self, rules_revision: u16) {
+        if rules_revision >= 6 {
+            self.aura_host_index = None;
+        }
     }
 
     #[cfg(test)]

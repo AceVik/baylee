@@ -691,6 +691,7 @@ fn return_crafted_transformed(state: &mut GameState, res: &Resolution, you: Play
 
 /// CR 611.2e applies these changes as the card enters, not afterwards.
 /// A return that never happens leaves neither tapped state nor modifiers.
+/// Several cards return as one event ([`stage_returns`]).
 fn return_modified(
     state: &mut GameState,
     res: &Resolution,
@@ -702,7 +703,9 @@ fn return_modified(
 ) {
     use baylee_cards_dsl::Duration;
     use baylee_core::ids::EffectId;
-    for id in moving_objects(state, res, target) {
+    let cards = moving_objects(state, res, target);
+    let (returning, together) = stage_returns(state, &cards);
+    for id in returning {
         let Some(object) = state
             .object(id)
             .filter(|o| o.zone == Zone::Graveyard && o.is_card())
@@ -736,6 +739,9 @@ fn return_modified(
             state.set_tapped(id, true);
         }
         return_card(state, id, res.controller, owner_control, counters);
+        if together && !state.entries.contains(id) {
+            state.entries.unstage(id);
+        }
         if !state.object(id).is_some_and(|o| {
             (o.zone == Zone::Battlefield && o.version == version) || state.entries.contains(id)
         }) {
@@ -757,16 +763,11 @@ fn return_modified(
     }
 }
 
-/// Returns the cards of one instruction, several of them as one event: what
-/// they ask is asked before any of them enters, and an Aura among them can't
-/// enchant another arrival (CR 303.4f).
-fn return_all(
-    state: &mut GameState,
-    cards: &[ObjectId],
-    controller: PlayerId,
-    owner_control: bool,
-    counters: Option<(baylee_cards_dsl::CounterKind, u16)>,
-) {
+/// The cards among these that can return from a graveyard, and whether they do
+/// so as one event: several of them are staged, so what they ask is asked
+/// before any of them enters, and an Aura among them can't enchant another
+/// arrival (CR 303.4f).
+fn stage_returns(state: &mut GameState, cards: &[ObjectId]) -> (SmallVec<[ObjectId; 4]>, bool) {
     let returning: SmallVec<[ObjectId; 4]> = cards
         .iter()
         .copied()
@@ -782,6 +783,19 @@ fn return_all(
     if together {
         state.entries.stage_simultaneous(&returning);
     }
+    (returning, together)
+}
+
+/// Returns the cards of one instruction, several of them as one event
+/// ([`stage_returns`]).
+fn return_all(
+    state: &mut GameState,
+    cards: &[ObjectId],
+    controller: PlayerId,
+    owner_control: bool,
+    counters: Option<(baylee_cards_dsl::CounterKind, u16)>,
+) {
+    let (returning, together) = stage_returns(state, cards);
     for id in returning {
         return_card(state, id, controller, owner_control, counters);
         if together && !state.entries.contains(id) {

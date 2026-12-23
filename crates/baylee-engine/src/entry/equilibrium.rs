@@ -625,13 +625,19 @@ fn prepare_order(state: &mut GameState) {
     if state.entries.order_prepared {
         return;
     }
+    // COMPAT(rules_revision 6): below it static abilities alone never made a
+    // player choose the order.
     state.entries.simple_order = state.entries.pending.iter().all(|entry| {
         !entry
             .modifiers
             .iter()
             .any(|modifier| needs_before_entry(state, modifier))
             && copy_clause(state, entry.object).is_none()
-    });
+    }) && !(state.rules_revision >= 6
+        && super::timestamps::compete(
+            state,
+            state.entries.pending.iter().map(|entry| entry.object),
+        ));
     let mut pending = std::mem::take(&mut state.entries.pending);
     pending
         .make_contiguous()
@@ -642,10 +648,14 @@ fn prepare_order(state: &mut GameState) {
 
 /// Whether anything about this arrival is chosen, replaced or held back
 /// before it enters: every reason [`super::defer`] has to make a card wait on
-/// its own account, and any entry text besides.
+/// its own account, and any entry text besides "enters tapped", which asks
+/// nothing and reads nothing.
 fn settles(state: &GameState, entry: &Attempt) -> bool {
     let id = entry.object;
-    !entry.modifiers.is_empty()
+    entry
+        .modifiers
+        .iter()
+        .any(|modifier| !matches!(modifier, EnterModifier::Tapped))
         || copy_clause(state, id).is_some()
         || exists_for(state, id)
         || super::auras::needs_choice(state, id)
@@ -653,20 +663,6 @@ fn settles(state: &GameState, entry: &Attempt) -> bool {
         || super::battles::needs_entry(state, id)
         || super::sagas::needs_entry(state, id)
         || super::may_have_keyword_entry(state, id)
-}
-
-/// Whether the arrival has a static ability, whose timestamp is the order it
-/// enters in (CR 613.7), or may copy one.
-fn brings_static(state: &GameState, id: ObjectId) -> bool {
-    copy_clause(state, id).is_some()
-        || state.object(id).is_some_and(|object| {
-            object
-                .printed_abilities(state.bases.as_ref())
-                .iter()
-                .any(|ability| {
-                    matches!(ability, AbilityDef::Static(_) | AbilityDef::Replacement(_))
-                })
-        })
 }
 
 /// Several arrivals may compete for the same payment objects. The affected
@@ -708,16 +704,19 @@ pub(super) fn entry_order(state: &mut GameState) -> Option<Pending> {
             .iter()
             .take_while(|entry| entry.controller == controller)
     };
-    // One arrival with something to settle and others that only wait for it
-    // (a tapland and a creature of one instruction) leave no order to choose.
-    // COMPAT(rules_revision 6): below it the player was asked all the same.
-    let contested = state.rules_revision < 6
-        || group().filter(|entry| settles(state, entry)).count() > 1
-        || group()
-            .filter(|entry| brings_static(state, entry.object))
-            .count()
-            > 1;
-    if options.len() < 2 || !contested || !group().any(interacts) {
+    // The order matters to arrivals that each have something to settle, and
+    // to static abilities whose timestamps decide between them. One arrival
+    // with something to settle and others that only wait for it (a tapland and
+    // a creature of one instruction) leave nothing to choose.
+    // COMPAT(rules_revision 6): below it one arrival with a choice was enough,
+    // and static abilities alone never were.
+    let contested = if state.rules_revision < 6 {
+        group().any(interacts)
+    } else {
+        (group().filter(|entry| settles(state, entry)).count() > 1 && group().any(interacts))
+            || super::timestamps::compete(state, group().map(|entry| entry.object))
+    };
+    if options.len() < 2 || !contested {
         state.entries.chosen_entry = Some(first.object);
         return None;
     }
