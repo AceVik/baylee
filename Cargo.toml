@@ -208,6 +208,7 @@ half = "2.7"
 # the one bevy already resolves for wasm, so this adds no second copy.
 web-sys = "0.3"
 wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
 sha2 = "0.11"
 # The feedback service's TOTP second factor (RFC 6238 uses HMAC-SHA-1).
 sha1 = "0.11"

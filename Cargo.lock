@@ -923,6 +923,9 @@ dependencies = [
  "libc",
  "re_rav1d",
  "thiserror 2.0.21",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
  "windows",
 ]
 
@@ -2109,6 +2112,7 @@ dependencies = [
  "url",
  "uuid",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
  "web-time",
  "webpki-roots 1.0.12",

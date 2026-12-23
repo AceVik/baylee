@@ -1656,3 +1656,52 @@ fn the_mana_payment_is_pressed_saved_and_reset() {
         "the reset puts the net back"
     );
 }
+
+/// A device that cannot play the moving backgrounds, or was asked not to,
+/// says so under the row that offers them, and only while it applies.
+#[test]
+fn a_scene_that_stands_still_says_why_beside_its_row() {
+    use crate::vista::{Loops, Still};
+    use baylee_client_core::i18n::{Lang, Phrase};
+    use baylee_client_core::settings_map::Section;
+
+    let sentences = [
+        (Still::NoDecoder, Phrase::BackdropStandsStill),
+        (Still::SavingData, Phrase::BackdropSavesData),
+        (Still::LessMotion, Phrase::BackdropLessMotion),
+    ];
+    let said = |app: &mut App| -> Vec<Phrase> {
+        let drawn = labels(app);
+        sentences
+            .iter()
+            .map(|(_, phrase)| *phrase)
+            .filter(|phrase| drawn.iter().any(|l| l == phrase.text(Lang::En)))
+            .collect()
+    };
+    let open = |still: Option<Still>| {
+        let mut app = headless();
+        stocked(&mut app);
+        sized(&mut app, 1400.0);
+        app.insert_resource(crate::settings::ClientSettings::default());
+        app.insert_resource(still.map_or_else(Loops::default, Loops::standing));
+        app.update();
+        press(&mut app, Press::Settings(SettingsPress::OpenSettings));
+        press(
+            &mut app,
+            Press::Settings(SettingsPress::Section(Section::Graphics)),
+        );
+        app
+    };
+    assert_eq!(said(&mut open(None)), []);
+    for (still, phrase) in sentences {
+        let mut app = open(Some(still));
+        assert_eq!(said(&mut app), [phrase]);
+        press(
+            &mut app,
+            Press::Settings(SettingsPress::Backdrop(
+                baylee_client_core::graphics::Backdrop::Plain,
+            )),
+        );
+        assert_eq!(said(&mut app), [], "a plain backdrop has nothing to move");
+    }
+}

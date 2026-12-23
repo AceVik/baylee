@@ -5657,7 +5657,25 @@ picture twice: a third of the GPU's time at the front door on a 120 Hz display,
 below 30 fps even when unfocused). A surface shows its matching 3840 × 2160 frame-0 still until the
 first frame is on the GPU, then the loop comes in over 0.6 s; an unseen loop
 parks at once and drops both its decoder and its ring buffers (`0` bytes held
-during duels) after 4 s. Browsers show the stills.
+during duels) after 4 s.
+
+A browser plays the same films in the same player (22.12.2026): which film, its
+approval, clock, pause and fade are `vista::loops`, and only the reel under it
+is the page's own (`vista/loops/browser.rs`). The browser's `VideoDecoder` decodes
+outside the wasm and off the page's main thread, and copies each picture into
+one RGB texture on the GPU. The page fetches the film from beside itself, behind
+everything else it loads (`assets/loops/<SHA-256>.<ending>`, laid out by
+`cargo dev web-staging` and kept by the browser for good; same origin, so the
+policy is unchanged), reads at most the approved length, and compares length and
+SHA-256 with the catalog it was built with before a byte of the container is
+read. It takes the 2160p60 film where the
+machine decodes AV1 or HEVC in hardware, or has eight processors for the
+browser's software decoder; other machines and phones take the 720p30 one. A page
+opens on the still at once: a film never holds its loading screen. It fetches
+none, a pair being some 33 MB, where the browser saves data or is on a mobile
+network (no page learns whether a network is metered), or the system asks for
+less motion. There, and where the browser decodes none of them, the stills stand
+and *Settings › Graphics* says why under *Background* (`vista::Still`).
 
 [MotionPlayer](../crates/baylee-avif/src/motion.rs) prefers hardware
 AV1, then hardware HEVC, then software AV1. If AV1 hardware fails
@@ -5684,7 +5702,7 @@ forms, legal footer, QR and authentication logic remain unchanged. Hub panels
 leave a 180-pixel strip of sky clear for Baylee and her caption, so their hit
 areas cannot cover the cloud at narrow widths or XL text size.
 While the startup screen is visible, the login scene and its animation
-prepare in parallel. On native builds the initial reveal waits up to
+prepare in parallel. Except in a browser the initial reveal waits up to
 12 seconds from the start of loading for the first uploaded animation frame.
 The window and music can already start during this time. A disabled or
 unavailable animation leaves the still visible without that extra wait.

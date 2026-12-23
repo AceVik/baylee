@@ -5098,3 +5098,6 @@ PlaneDice
 PlaneDestroy
 PlaneGrant
 PlaneSafe
+BackdropStandsStill
+BackdropSavesData
+BackdropLessMotion

@@ -24,6 +24,7 @@ use bevy::prelude::*;
 use crate::lobby::{Press, SettingsPress, SharedPress};
 use crate::shellkit::TextSize;
 use crate::shellkit::controls::Weight;
+use crate::vista::Still;
 
 use super::View;
 use super::rows::{Out, Volume};
@@ -230,6 +231,17 @@ pub(crate) fn graphics(out: &mut Out, view: &View) {
         |i| Press::Settings(SettingsPress::Backdrop(Backdrop::ALL[i])),
     );
     out.row(Row::Backdrop, control);
+    if let Some(still) = view.stands_still
+        && g.backdrop != Backdrop::Plain
+    {
+        let why = match still {
+            Still::NoDecoder => Phrase::BackdropStandsStill,
+            Still::SavingData => Phrase::BackdropSavesData,
+            Still::LessMotion => Phrase::BackdropLessMotion,
+        };
+        let why = out.words(why.text(lang), true);
+        out.commands.entity(out.column).add_child(why);
+    }
     let names = labels(
         lang,
         &[

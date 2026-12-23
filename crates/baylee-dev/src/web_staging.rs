@@ -2,9 +2,17 @@
 //! Safari can fetch it again when wasm-bindgen starts. Carry the digest
 //! on the bootstrap script instead, keeping the JS module preload intact, and
 //! say beside it how much a first visit downloads.
+//!
+//! And lay the scenes' films beside the page, each under its own digest: the
+//! browser then keeps one for good, and a page asks for no other.
 use anyhow::{Context, Result, ensure};
 use flate2::{Compression, write::GzEncoder};
-use std::{env, fs, io::Write as _, path::PathBuf};
+use sha2::{Digest as _, Sha256};
+use std::{
+    env, fs,
+    io::Write as _,
+    path::{Path, PathBuf},
+};
 
 pub(super) fn run() -> Result<i32> {
     let staging = env::var_os("TRUNK_STAGING_DIR").context("missing Trunk staging directory")?;
@@ -19,7 +27,33 @@ pub(super) fn run() -> Result<i32> {
         Ok(packed.finish()?.len().div_ceil(1_000_000))
     })?;
     fs::write(&page, updated).with_context(|| format!("write {}", page.display()))?;
+    let source = env::var_os("TRUNK_SOURCE_DIR").context("missing Trunk source directory")?;
+    let films = Path::new(&source).join("../baylee-client-table/src/vista/loops");
+    lay_out_films(&films, &staging.join("assets/loops"))?;
     Ok(0)
+}
+
+/// Copies every film in `from` to `to` as `<SHA-256>.<ending>`, the name
+/// `baylee-client-table`'s `media::file_name` asks for.
+fn lay_out_films(from: &Path, to: &Path) -> Result<()> {
+    fs::create_dir_all(to).with_context(|| format!("make {}", to.display()))?;
+    let mut films = 0;
+    for entry in fs::read_dir(from).with_context(|| format!("read {}", from.display()))? {
+        let path = entry?.path();
+        let Some(ending @ ("avif" | "mp4")) = path.extension().and_then(|e| e.to_str()) else {
+            continue;
+        };
+        let bytes = fs::read(&path).with_context(|| format!("read {}", path.display()))?;
+        let mut name = String::new();
+        for byte in Sha256::digest(&bytes) {
+            use std::fmt::Write as _;
+            write!(name, "{byte:02x}")?;
+        }
+        fs::write(to.join(format!("{name}.{ending}")), bytes)?;
+        films += 1;
+    }
+    ensure!(films > 0, "no films in {}", from.display());
+    Ok(())
 }
 
 /// This handles our fixed `pattern_script` and Trunk's generated link.
@@ -91,6 +125,24 @@ mod tests {
                 r#"<script src="/play/boot.js" data-integrity="sha384-{HASH}" data-megabytes="45" data-wasm="/play/game_bg.wasm"></script>{MODULE}"#
             )
         );
+    }
+
+    #[test]
+    fn a_film_lies_beside_the_page_under_its_digest() {
+        let dir = tempfile::tempdir().unwrap();
+        let (from, to) = (dir.path().join("from"), dir.path().join("to"));
+        fs::create_dir(&from).unwrap();
+        assert!(lay_out_films(&from, &to).is_err(), "a page without films");
+        fs::write(from.join("world.mp4"), "abc").unwrap();
+        fs::write(from.join("native.rs"), "abc").unwrap();
+        lay_out_films(&from, &to).unwrap();
+        let laid: Vec<_> = fs::read_dir(&to).unwrap().map(|e| e.unwrap()).collect();
+        assert_eq!(laid.len(), 1);
+        assert_eq!(
+            laid[0].file_name(),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.mp4"
+        );
+        assert_eq!(fs::read(laid[0].path()).unwrap(), b"abc");
     }
 
     #[test]
