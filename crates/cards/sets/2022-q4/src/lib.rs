@@ -63,6 +63,8 @@ pub mod ashcoat_of_the_shadow_swarm;
 pub mod ashnod_flesh_mechanist;
 #[path = "bro/ashnod_s_harvester.rs"]
 pub mod ashnod_s_harvester;
+#[path = "bro/ashnod_s_intervention.rs"]
+pub mod ashnod_s_intervention;
 #[path = "40k/aspiring_champion.rs"]
 pub mod aspiring_champion;
 #[path = "40k/assault_intercessor.rs"]
@@ -227,6 +229,8 @@ pub mod excavation_explosion;
 pub mod exocrine;
 #[path = "40k/exterminatus.rs"]
 pub mod exterminatus;
+#[path = "bro/fade_from_history.rs"]
+pub mod fade_from_history;
 #[path = "bro/fallaji_archaeologist.rs"]
 pub mod fallaji_archaeologist;
 #[path = "bro/fallaji_chaindancer.rs"]
@@ -239,6 +243,8 @@ pub mod fallaji_excavation;
 pub mod fallaji_vanguard;
 #[path = "brc/farid_enterprising_salvager.rs"]
 pub mod farid_enterprising_salvager;
+#[path = "bro/fateful_handoff.rs"]
+pub mod fateful_handoff;
 #[path = "bro/feldon_ronom_excavator.rs"]
 pub mod feldon_ronom_excavator;
 #[path = "40k/flayed_one.rs"]
@@ -413,6 +419,8 @@ pub mod machine_over_matter;
 pub mod magnus_the_red;
 #[path = "40k/malanthrope.rs"]
 pub mod malanthrope;
+#[path = "40k/mandate_of_abaddon.rs"]
+pub mod mandate_of_abaddon;
 #[path = "40k/marneus_calgar.rs"]
 pub mod marneus_calgar;
 #[path = "bro/mask_of_the_jadecrafter.rs"]
@@ -459,6 +467,8 @@ pub mod moment_of_defiance;
 pub mod monoxa_midway_manager;
 #[path = "40k/mortarion_daemon_primarch.rs"]
 pub mod mortarion_daemon_primarch;
+#[path = "40k/mutalith_vortex_beast.rs"]
+pub mod mutalith_vortex_beast;
 #[path = "bro/myrel_shield_of_argive.rs"]
 pub mod myrel_shield_of_argive;
 #[path = "unf/nearby_planet.rs"]
@@ -705,6 +715,8 @@ pub mod the_archimandrite;
 pub mod the_big_top;
 #[path = "40k/the_flesh_is_weak.rs"]
 pub mod the_flesh_is_weak;
+#[path = "40k/the_lost_and_the_damned.rs"]
+pub mod the_lost_and_the_damned;
 #[path = "bro/the_mightstone_and_weakstone.rs"]
 pub mod the_mightstone_and_weakstone;
 #[path = "40k/the_red_terror.rs"]

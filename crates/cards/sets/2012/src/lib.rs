@@ -19,6 +19,8 @@ pub mod abrupt_decay;
 pub mod abundant_growth;
 #[path = "rtr/aerial_predation.rs"]
 pub mod aerial_predation;
+#[path = "dka/afflicted_deserter.rs"]
+pub mod afflicted_deserter;
 #[path = "m13/ajani_caller_of_the_pride.rs"]
 pub mod ajani_caller_of_the_pride;
 #[path = "m13/ajani_s_sunstriker.rs"]
@@ -203,6 +205,8 @@ pub mod chandra_s_fury;
 pub mod chant_of_the_skifsang;
 #[path = "rtr/chaos_imps.rs"]
 pub mod chaos_imps;
+#[path = "rtr/chemister_s_trick.rs"]
+pub mod chemister_s_trick;
 #[path = "dka/chill_of_foreboding.rs"]
 pub mod chill_of_foreboding;
 #[path = "rtr/chorus_of_might.rs"]
@@ -289,6 +293,8 @@ pub mod dawntreader_elk;
 pub mod dead_reveler;
 #[path = "prtr/deadbridge_goliath.rs"]
 pub mod deadbridge_goliath;
+#[path = "avr/deadeye_navigator.rs"]
+pub mod deadeye_navigator;
 #[path = "dka/deadly_allure.rs"]
 pub mod deadly_allure;
 #[path = "dka/death_s_caress.rs"]
@@ -431,6 +437,8 @@ pub mod faerie_impostor;
 pub mod faerie_invaders;
 #[path = "m13/faith_s_reward.rs"]
 pub mod faith_s_reward;
+#[path = "dka/faith_s_shield.rs"]
+pub mod faith_s_shield;
 #[path = "dka/faithless_looting.rs"]
 pub mod faithless_looting;
 #[path = "dka/falkenrath_aristocrat.rs"]
@@ -679,6 +687,8 @@ pub mod izzet_guildgate;
 pub mod izzet_keyrune;
 #[path = "rtr/izzet_staticaster.rs"]
 pub mod izzet_staticaster;
+#[path = "rtr/jace_architect_of_thought.rs"]
+pub mod jace_architect_of_thought;
 #[path = "m13/jace_s_phantasm.rs"]
 pub mod jace_s_phantasm;
 #[path = "ddj/jarad_golgari_lich_lord.rs"]
@@ -805,6 +815,8 @@ pub mod mizzium_skin;
 pub mod mondronen_shaman;
 #[path = "avr/moonlight_geist.rs"]
 pub mod moonlight_geist;
+#[path = "pavr/moonsilver_spear.rs"]
+pub mod moonsilver_spear;
 #[path = "dka/moonveil_dragon.rs"]
 pub mod moonveil_dragon;
 #[path = "avr/moorland_inquisitor.rs"]
@@ -1059,6 +1071,8 @@ pub mod shrieking_affliction;
 pub mod sigarda_host_of_herons;
 #[path = "dka/sightless_ghoul.rs"]
 pub mod sightless_ghoul;
+#[path = "pc2/silent_blade_oni.rs"]
+pub mod silent_blade_oni;
 #[path = "pavr/silverblade_paladin.rs"]
 pub mod silverblade_paladin;
 #[path = "dka/silverclaw_griffin.rs"]
@@ -1099,6 +1113,8 @@ pub mod somberwald_sage;
 pub mod somberwald_vigilante;
 #[path = "avr/soul_of_the_harvest.rs"]
 pub mod soul_of_the_harvest;
+#[path = "rtr/soul_tithe.rs"]
+pub mod soul_tithe;
 #[path = "avr/soulcage_fiend.rs"]
 pub mod soulcage_fiend;
 #[path = "rtr/soulsworn_spirit.rs"]
@@ -1147,6 +1163,8 @@ pub mod street_sweeper;
 pub mod stromkirk_captain;
 #[path = "m13/sublime_archangel.rs"]
 pub mod sublime_archangel;
+#[path = "dka/sudden_disappearance.rs"]
+pub mod sudden_disappearance;
 #[path = "rtr/sundering_growth.rs"]
 pub mod sundering_growth;
 #[path = "rtr/sunspire_griffin.rs"]

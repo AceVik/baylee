@@ -13,6 +13,8 @@
 // What a card file names as `crate::…`.
 pub use baylee_cards_base::{filters, generated_tokens, tokens};
 
+#[path = "dmu/academy_loremaster.rs"]
+pub mod academy_loremaster;
 #[path = "dmu/academy_wall.rs"]
 pub mod academy_wall;
 #[path = "dmc/activated_sleeper.rs"]
@@ -141,6 +143,8 @@ pub mod floriferous_vinewall;
 pub mod flowstone_infusion;
 #[path = "dmu/flowstone_kavu.rs"]
 pub mod flowstone_kavu;
+#[path = "dmu/founding_the_third_path.rs"]
+pub mod founding_the_third_path;
 #[path = "dmu/frostfist_strider.rs"]
 pub mod frostfist_strider;
 #[path = "dmu/furious_bellow.rs"]
@@ -201,6 +205,8 @@ pub mod hurloon_battle_hymn;
 pub mod idyllic_beachfront;
 #[path = "dmu/impede_momentum.rs"]
 pub mod impede_momentum;
+#[path = "dmu/in_thrall_to_the_pit.rs"]
+pub mod in_thrall_to_the_pit;
 #[path = "dmc/iridian_maelstrom.rs"]
 pub mod iridian_maelstrom;
 #[path = "dmu/jaya_s_firenado.rs"]
@@ -497,6 +503,8 @@ pub mod wingmantle_chaplain;
 pub mod wooded_ridgeline;
 #[path = "dmu/writhing_necromass.rs"]
 pub mod writhing_necromass;
+#[path = "dmc/xira_the_golden_sting.rs"]
+pub mod xira_the_golden_sting;
 #[path = "dmu/yavimaya_iconoclast.rs"]
 pub mod yavimaya_iconoclast;
 #[path = "dmu/yavimaya_sojourner.rs"]

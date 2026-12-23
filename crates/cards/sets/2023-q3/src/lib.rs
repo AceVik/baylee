@@ -255,6 +255,8 @@ pub mod ingenious_prodigy;
 pub mod into_the_fae_court;
 #[path = "woe/intrepid_trufflesnout.rs"]
 pub mod intrepid_trufflesnout;
+#[path = "cmm/jaya_s_phoenix.rs"]
+pub mod jaya_s_phoenix;
 #[path = "woe/johann_apprentice_sorcerer.rs"]
 pub mod johann_apprentice_sorcerer;
 #[path = "woe/johann_s_stopgap.rs"]
@@ -271,6 +273,8 @@ pub mod knickknack_ouphe;
 pub mod knight_of_doves;
 #[path = "woe/korvold_and_the_noble_thief.rs"]
 pub mod korvold_and_the_noble_thief;
+#[path = "woc/korvold_gleeful_glutton.rs"]
+pub mod korvold_gleeful_glutton;
 #[path = "woe/lady_of_laughter.rs"]
 pub mod lady_of_laughter;
 #[path = "cmm/lazotep_sliver.rs"]
@@ -385,6 +389,8 @@ pub mod restless_spire;
 pub mod restless_vinestalk;
 #[path = "woe/return_from_the_wilds.rs"]
 pub mod return_from_the_wilds;
+#[path = "woe/return_triumphant.rs"]
+pub mod return_triumphant;
 #[path = "woe/rimefur_reindeer.rs"]
 pub mod rimefur_reindeer;
 #[path = "cmm/rise_of_the_eldrazi.rs"]
@@ -473,6 +479,8 @@ pub mod taken_by_nightmares;
 pub mod talion_s_messenger;
 #[path = "pwoe/talion_the_kindly_lord.rs"]
 pub mod talion_the_kindly_lord;
+#[path = "pwoe/tangled_colony.rs"]
+pub mod tangled_colony;
 #[path = "woe/tanglespan_lookout.rs"]
 pub mod tanglespan_lookout;
 #[path = "woe/tattered_ratter.rs"]
@@ -529,8 +537,12 @@ pub mod twisted_fealty;
 pub mod twisted_sewer_witch;
 #[path = "woe/two_headed_hunter.rs"]
 pub mod two_headed_hunter;
+#[path = "cmm/ugin_s_mastery.rs"]
+pub mod ugin_s_mastery;
 #[path = "woe/unassuming_sage.rs"]
 pub mod unassuming_sage;
+#[path = "woc/unfinished_business.rs"]
+pub mod unfinished_business;
 #[path = "woe/unruly_catapult.rs"]
 pub mod unruly_catapult;
 #[path = "woe/up_the_beanstalk.rs"]

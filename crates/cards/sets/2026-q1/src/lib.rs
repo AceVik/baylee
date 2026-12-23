@@ -53,6 +53,8 @@ pub mod ashling_s_command;
 pub mod ashling_the_limitless;
 #[path = "ecl/assert_perfection.rs"]
 pub mod assert_perfection;
+#[path = "ecc/auntie_ool_cursewretch.rs"]
+pub mod auntie_ool_cursewretch;
 #[path = "ecl/auntie_s_sentence.rs"]
 pub mod auntie_s_sentence;
 #[path = "ecl/aurora_awakener.rs"]
@@ -107,6 +109,8 @@ pub mod bot_bashing_time;
 pub mod brambleback_brute;
 #[path = "ecl/bre_of_clan_stoutarm.rs"]
 pub mod bre_of_clan_stoutarm;
+#[path = "ecl/brigid_clachan_s_heart.rs"]
+pub mod brigid_clachan_s_heart;
 #[path = "ecl/brigid_s_command.rs"]
 pub mod brigid_s_command;
 #[path = "tmt/brilliance_unleashed.rs"]
@@ -181,6 +185,8 @@ pub mod curious_colossus;
 pub mod dark_leo_shredder;
 #[path = "ecl/darkness_descends.rs"]
 pub mod darkness_descends;
+#[path = "ecl/dawn_blessed_pennant.rs"]
+pub mod dawn_blessed_pennant;
 #[path = "ecl/dawn_s_light_archer.rs"]
 pub mod dawn_s_light_archer;
 #[path = "ecl/dawnhand_dissident.rs"]
@@ -221,6 +227,8 @@ pub mod donatello_s_technique;
 pub mod donatello_turtle_techie;
 #[path = "tmt/donatello_way_with_machines.rs"]
 pub mod donatello_way_with_machines;
+#[path = "ecl/dose_of_dawnglow.rs"]
+pub mod dose_of_dawnglow;
 #[path = "tmc/double_jump.rs"]
 pub mod double_jump;
 #[path = "ecc/dread_tiller.rs"]
@@ -299,6 +307,8 @@ pub mod flitterwing_nuisance;
 pub mod flock_impostor;
 #[path = "tmc/foe_liage.rs"]
 pub mod foe_liage;
+#[path = "tmc/foot_chopper.rs"]
+pub mod foot_chopper;
 #[path = "tmt/foot_elite.rs"]
 pub mod foot_elite;
 #[path = "tmt/foot_headquarters.rs"]
@@ -431,6 +441,8 @@ pub mod kinscaer_sentry;
 pub mod kithkeeper;
 #[path = "tmt/kitsune_s_technique.rs"]
 pub mod kitsune_s_technique;
+#[path = "tmt/koya_death_from_above.rs"]
+pub mod koya_death_from_above;
 #[path = "tmt/krang_master_mind.rs"]
 pub mod krang_master_mind;
 #[path = "tmt/krang_shredder.rs"]
@@ -587,6 +599,8 @@ pub mod northampton_farm;
 pub mod null_group_biological_assets;
 #[path = "ecl/oko_lorwyn_liege.rs"]
 pub mod oko_lorwyn_liege;
+#[path = "tmt/old_hob_alleycat_blues.rs"]
+pub mod old_hob_alleycat_blues;
 #[path = "ecl/omni_changeling.rs"]
 pub mod omni_changeling;
 #[path = "tmt/omni_cheese_pizza.rs"]

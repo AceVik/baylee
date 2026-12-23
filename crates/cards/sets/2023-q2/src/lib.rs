@@ -51,6 +51,8 @@ pub mod archivist_of_gondor;
 pub mod archpriest_of_shadows;
 #[path = "mom/artistic_refusal.rs"]
 pub mod artistic_refusal;
+#[path = "ltr/arwen_mortal_queen.rs"]
+pub mod arwen_mortal_queen;
 #[path = "ltr/arwen_s_gift.rs"]
 pub mod arwen_s_gift;
 #[path = "ltr/arwen_undomiel.rs"]
@@ -81,6 +83,8 @@ pub mod banish_from_edoras;
 pub mod banquet_guests;
 #[path = "ltr/barad_dur.rs"]
 pub mod barad_dur;
+#[path = "ltr/barrow_blade.rs"]
+pub mod barrow_blade;
 #[path = "ltr/battle_scarred_goblin.rs"]
 pub mod battle_scarred_goblin;
 #[path = "mom/beamtown_beatstick.rs"]
@@ -209,6 +213,8 @@ pub mod cragsmasher_yeti;
 pub mod crown_of_gondor;
 #[path = "mom/crystal_carapace.rs"]
 pub mod crystal_carapace;
+#[path = "moc/cutthroat_negotiator.rs"]
+pub mod cutthroat_negotiator;
 #[path = "mat/danitha_new_benalia_s_light.rs"]
 pub mod danitha_new_benalia_s_light;
 #[path = "moc/darksteel_splicer.rs"]
@@ -361,6 +367,8 @@ pub mod final_flourish;
 pub mod fire_of_orthanc;
 #[path = "ltr/flame_of_anor.rs"]
 pub mod flame_of_anor;
+#[path = "mom/flitting_guerrilla.rs"]
+pub mod flitting_guerrilla;
 #[path = "ltr/flowering_of_the_white_tree.rs"]
 pub mod flowering_of_the_white_tree;
 #[path = "mom/flywheel_racer.rs"]
@@ -435,6 +443,10 @@ pub mod glistening_deluge;
 pub mod gloin_dwarf_emissary;
 #[path = "mom/gloomfang_mauler.rs"]
 pub mod gloomfang_mauler;
+#[path = "ltr/glorfindel_dauntless_rescuer.rs"]
+pub mod glorfindel_dauntless_rescuer;
+#[path = "ltr/glorious_gale.rs"]
+pub mod glorious_gale;
 #[path = "mom/gnottvold_hermit.rs"]
 pub mod gnottvold_hermit;
 #[path = "ltr/goblin_fireleaper.rs"]
@@ -493,6 +505,8 @@ pub mod harried_artisan;
 pub mod haunt_of_the_dead_marshes;
 #[path = "moc/hedron_detonator.rs"]
 pub mod hedron_detonator;
+#[path = "mom/heliod_the_radiant_dawn.rs"]
+pub mod heliod_the_radiant_dawn;
 #[path = "moc/herald_of_hoofbeats.rs"]
 pub mod herald_of_hoofbeats;
 #[path = "mom/herbology_instructor.rs"]
@@ -569,6 +583,8 @@ pub mod invasion_of_mercadia;
 pub mod invasion_of_moag;
 #[path = "mom/invasion_of_muraganda.rs"]
 pub mod invasion_of_muraganda;
+#[path = "mom/invasion_of_ravnica.rs"]
+pub mod invasion_of_ravnica;
 #[path = "mom/invasion_of_segovia.rs"]
 pub mod invasion_of_segovia;
 #[path = "mom/invasion_of_shandalar.rs"]
@@ -597,6 +613,8 @@ pub mod isildur_s_fateful_strike;
 pub mod isolation_at_orthanc;
 #[path = "ltr/ithilien_kingfisher.rs"]
 pub mod ithilien_kingfisher;
+#[path = "mom/jin_gitaxias.rs"]
+pub mod jin_gitaxias;
 #[path = "mat/jirina_dauntless_general.rs"]
 pub mod jirina_dauntless_general;
 #[path = "mat/jolrael_voice_of_zhalfir.rs"]
@@ -619,6 +637,8 @@ pub mod kithkin_billyrider;
 pub mod knight_of_the_new_coalition;
 #[path = "ltr/knights_of_dol_amroth.rs"]
 pub mod knights_of_dol_amroth;
+#[path = "mom/kogla_and_yidaro.rs"]
+pub mod kogla_and_yidaro;
 #[path = "mat/kolaghan_warmonger.rs"]
 pub mod kolaghan_warmonger;
 #[path = "mom/kor_halberd.rs"]
@@ -721,6 +741,8 @@ pub mod mistmeadow_vanisher;
 pub mod mists_of_lorien;
 #[path = "ltr/mithril_coat.rs"]
 pub mod mithril_coat;
+#[path = "moc/moira_and_teshar.rs"]
+pub mod moira_and_teshar;
 #[path = "mom/moment_of_truth.rs"]
 pub mod moment_of_truth;
 #[path = "ltc/monstrosity_of_the_lake.rs"]
@@ -735,6 +757,8 @@ pub mod mordor_trebuchet;
 pub mod morgul_knife_wound;
 #[path = "ltr/moria_marauder.rs"]
 pub mod moria_marauder;
+#[path = "ltc/moria_scavenger.rs"]
+pub mod moria_scavenger;
 #[path = "ltc/motivated_pony.rs"]
 pub mod motivated_pony;
 #[path = "ltr/mount_doom.rs"]
@@ -743,6 +767,8 @@ pub mod mount_doom;
 pub mod mushroom_watchdogs;
 #[path = "mat/narset_enlightened_exile.rs"]
 pub mod narset_enlightened_exile;
+#[path = "mat/nashi_moon_s_legacy.rs"]
+pub mod nashi_moon_s_legacy;
 #[path = "ltr/nasty_end.rs"]
 pub mod nasty_end;
 #[path = "ltr/nazgul.rs"]
@@ -761,6 +787,8 @@ pub mod nimble_hobbit;
 pub mod nimrodel_watcher;
 #[path = "mat/nissa_resurgent_animist.rs"]
 pub mod nissa_resurgent_animist;
+#[path = "mat/niv_mizzet_supreme.rs"]
+pub mod niv_mizzet_supreme;
 #[path = "ltr/now_for_wrath_now_for_ruin.rs"]
 pub mod now_for_wrath_now_for_ruin;
 #[path = "ltc/oath_of_eorl.rs"]
@@ -825,6 +853,8 @@ pub mod placid_rottentail;
 pub mod polukranos_reborn;
 #[path = "mom/preening_champion.rs"]
 pub mod preening_champion;
+#[path = "ltr/press_the_enemy.rs"]
+pub mod press_the_enemy;
 #[path = "ltr/prince_imrahil_the_fair.rs"]
 pub mod prince_imrahil_the_fair;
 #[path = "ltc/prize_pig.rs"]
@@ -869,6 +899,8 @@ pub mod rashmi_and_ragavan;
 pub mod ravenous_sailback;
 #[path = "mom/realmbreaker_s_grasp.rs"]
 pub mod realmbreaker_s_grasp;
+#[path = "mom/realmbreaker_the_invasion_tree.rs"]
+pub mod realmbreaker_the_invasion_tree;
 #[path = "mat/rebuild_the_city.rs"]
 pub mod rebuild_the_city;
 #[path = "mat/reckless_handling.rs"]
@@ -891,6 +923,8 @@ pub mod revive_the_shire;
 pub mod riders_of_rohan;
 #[path = "ltr/riders_of_the_mark.rs"]
 pub mod riders_of_the_mark;
+#[path = "ltr/ringsight.rs"]
+pub mod ringsight;
 #[path = "ltr/ringwraiths.rs"]
 pub mod ringwraiths;
 #[path = "ltr/rise_of_the_witch_king.rs"]
@@ -1047,6 +1081,8 @@ pub mod subjugate_the_hobbits;
 pub mod sun_blessed_guardian;
 #[path = "mom/sunfall.rs"]
 pub mod sunfall;
+#[path = "mom/surge_of_salvation.rs"]
+pub mod surge_of_salvation;
 #[path = "mom/surrak_and_goreclaw.rs"]
 pub mod surrak_and_goreclaw;
 #[path = "ltr/swarming_of_moria.rs"]
@@ -1125,6 +1161,8 @@ pub mod trailblazing_historian;
 pub mod transcendent_message;
 #[path = "mom/traumatic_revelation.rs"]
 pub mod traumatic_revelation;
+#[path = "ltc/travel_through_caradhras.rs"]
+pub mod travel_through_caradhras;
 #[path = "ltr/treason_of_isengard.rs"]
 pub mod treason_of_isengard;
 #[path = "ltc/treebeard_gracious_host.rs"]
@@ -1141,6 +1179,8 @@ pub mod uncivil_unrest;
 pub mod undercity_upheaval;
 #[path = "mom/unseal_the_necropolis.rs"]
 pub mod unseal_the_necropolis;
+#[path = "mat/urborg_scavengers.rs"]
+pub mod urborg_scavengers;
 #[path = "mom/urn_of_godfire.rs"]
 pub mod urn_of_godfire;
 #[path = "ltr/uruk_hai_berserker.rs"]
@@ -1159,6 +1199,8 @@ pub mod volcanic_spite;
 pub mod voldaren_thrillseeker;
 #[path = "ltr/voracious_fell_beast.rs"]
 pub mod voracious_fell_beast;
+#[path = "mom/vorinclex.rs"]
+pub mod vorinclex;
 #[path = "moc/vulpine_harvester.rs"]
 pub mod vulpine_harvester;
 #[path = "ltc/wake_the_dragon.rs"]

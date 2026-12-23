@@ -397,6 +397,8 @@ pub mod ezuri_s_archers;
 pub mod ezuri_s_brigade;
 #[path = "m11/fauna_shaman.rs"]
 pub mod fauna_shaman;
+#[path = "wwk/feral_contest.rs"]
+pub mod feral_contest;
 #[path = "som/ferrovore.rs"]
 pub mod ferrovore;
 #[path = "m11/fire_servant.rs"]
@@ -421,6 +423,8 @@ pub mod forked_bolt;
 pub mod frost_titan;
 #[path = "roe/frostwind_invoker.rs"]
 pub mod frostwind_invoker;
+#[path = "som/fulgent_distraction.rs"]
+pub mod fulgent_distraction;
 #[path = "som/fume_spitter.rs"]
 pub mod fume_spitter;
 #[path = "som/furnace_celebration.rs"]
@@ -743,6 +747,8 @@ pub mod merfolk_spy;
 pub mod might_of_the_masses;
 #[path = "m11/mighty_leap.rs"]
 pub mod mighty_leap;
+#[path = "som/mimic_vat.rs"]
+pub mod mimic_vat;
 #[path = "wwk/mire_s_toll.rs"]
 pub mod mire_s_toll;
 #[path = "roe/mnemonic_wall.rs"]
@@ -777,6 +783,8 @@ pub mod myrsmith;
 pub mod mysteries_of_the_deep;
 #[path = "m11/mystifying_maze.rs"]
 pub mod mystifying_maze;
+#[path = "roe/narcolepsy.rs"]
+pub mod narcolepsy;
 #[path = "wwk/nature_s_claim.rs"]
 pub mod nature_s_claim;
 #[path = "roe/near_death_experience.rs"]
@@ -1283,6 +1291,8 @@ pub mod warmonger_s_chariot;
 pub mod water_servant;
 #[path = "som/whitesun_s_passage.rs"]
 pub mod whitesun_s_passage;
+#[path = "m11/wild_evocation.rs"]
+pub mod wild_evocation;
 #[path = "roe/wildheart_invoker.rs"]
 pub mod wildheart_invoker;
 #[path = "wwk/wind_zendikon.rs"]
@@ -1295,6 +1305,8 @@ pub mod withstand_death;
 pub mod wolfbriar_elemental;
 #[path = "roe/wrap_in_flames.rs"]
 pub mod wrap_in_flames;
+#[path = "wwk/wrexial_the_risen_deep.rs"]
+pub mod wrexial_the_risen_deep;
 #[path = "psom/wurmcoil_engine.rs"]
 pub mod wurmcoil_engine;
 #[path = "roe/zof_shade.rs"]

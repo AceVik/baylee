@@ -125,6 +125,8 @@ pub mod aven_reedstalker;
 pub mod aven_wind_guide;
 #[path = "hou/avid_reclaimer.rs"]
 pub mod avid_reclaimer;
+#[path = "c17/balan_wandering_knight.rs"]
+pub mod balan_wandering_knight;
 #[path = "akh/baleful_ammit.rs"]
 pub mod baleful_ammit;
 #[path = "hou/banewhip_punisher.rs"]
@@ -191,6 +193,8 @@ pub mod blur_of_blades;
 pub mod bonded_horncrest;
 #[path = "akh/bone_picker.rs"]
 pub mod bone_picker;
+#[path = "pxln/boneyard_parley.rs"]
+pub mod boneyard_parley;
 #[path = "c17/boneyard_scourge.rs"]
 pub mod boneyard_scourge;
 #[path = "hou/bontu_s_last_reckoning.rs"]
@@ -813,6 +817,8 @@ pub mod izzet_chemister;
 pub mod jace_cunning_castaway;
 #[path = "xln/jace_ingenious_mind_mage.rs"]
 pub mod jace_ingenious_mind_mage;
+#[path = "hou/jace_s_defeat.rs"]
+pub mod jace_s_defeat;
 #[path = "xln/jace_s_sentinel.rs"]
 pub mod jace_s_sentinel;
 #[path = "xln/jade_guardian.rs"]

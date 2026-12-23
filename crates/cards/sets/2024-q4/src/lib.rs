@@ -137,6 +137,8 @@ pub mod felidar_savior;
 pub mod felling_blow;
 #[path = "fdn/fiendish_panda.rs"]
 pub mod fiendish_panda;
+#[path = "fdn/fiery_annihilation.rs"]
+pub mod fiery_annihilation;
 #[path = "fdn/firespitter_whelp.rs"]
 pub mod firespitter_whelp;
 #[path = "fdn/fleeting_flight.rs"]
@@ -187,6 +189,8 @@ pub mod homunculus_horde;
 pub mod hungry_ghoul;
 #[path = "j25/hungry_megasloth.rs"]
 pub mod hungry_megasloth;
+#[path = "j25/hurska_sweet_tooth.rs"]
+pub mod hurska_sweet_tooth;
 #[path = "fdn/icewind_elemental.rs"]
 pub mod icewind_elemental;
 #[path = "fdn/incinerating_blast.rs"]
@@ -231,6 +235,8 @@ pub mod mossborn_hydra;
 pub mod nazar_the_velvet_fang;
 #[path = "fdn/needletooth_pack.rs"]
 pub mod needletooth_pack;
+#[path = "j25/neerdiv_devious_diver.rs"]
+pub mod neerdiv_devious_diver;
 #[path = "fdn/niv_mizzet_visionary.rs"]
 pub mod niv_mizzet_visionary;
 #[path = "j25/ozox_the_clattering_king.rs"]

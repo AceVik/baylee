@@ -69,6 +69,8 @@ pub mod birgi_god_of_storytelling;
 pub mod blightstep_pathway;
 #[path = "khm/blizzard_brawl.rs"]
 pub mod blizzard_brawl;
+#[path = "khm/blood_on_the_snow.rs"]
+pub mod blood_on_the_snow;
 #[path = "khm/bloodline_pretender.rs"]
 pub mod bloodline_pretender;
 #[path = "khm/bloodsky_berserker.rs"]
@@ -149,6 +151,8 @@ pub mod duskwielder;
 pub mod dwarven_hammer;
 #[path = "khm/dwarven_reinforcements.rs"]
 pub mod dwarven_reinforcements;
+#[path = "khm/egon_god_of_death.rs"]
+pub mod egon_god_of_death;
 #[path = "khm/elderfang_disciple.rs"]
 pub mod elderfang_disciple;
 #[path = "khm/elderfang_ritualist.rs"]
@@ -277,6 +281,8 @@ pub mod jarl_of_the_forsaken;
 pub mod jaspera_sentinel;
 #[path = "khm/kardur_doomscourge.rs"]
 pub mod kardur_doomscourge;
+#[path = "khm/kardur_s_vicious_return.rs"]
+pub mod kardur_s_vicious_return;
 #[path = "khm/karfell_kennel_master.rs"]
 pub mod karfell_kennel_master;
 #[path = "khm/kaya_s_onslaught.rs"]
@@ -327,6 +333,8 @@ pub mod pact_of_the_serpent;
 pub mod path_to_the_world_tree;
 #[path = "khm/pilfering_hawk.rs"]
 pub mod pilfering_hawk;
+#[path = "khm/poison_the_cup.rs"]
+pub mod poison_the_cup;
 #[path = "khm/port_of_karfell.rs"]
 pub mod port_of_karfell;
 #[path = "khm/priest_of_the_haunted_edge.rs"]
@@ -431,6 +439,8 @@ pub mod spectral_steel;
 pub mod spirit_of_the_aldergard;
 #[path = "khm/squash.rs"]
 pub mod squash;
+#[path = "khm/stalwart_valkyrie.rs"]
+pub mod stalwart_valkyrie;
 #[path = "khm/starnheim_aspirant.rs"]
 pub mod starnheim_aspirant;
 #[path = "khm/starnheim_courser.rs"]
@@ -451,6 +461,10 @@ pub mod surtland_elementalist;
 pub mod surtland_flinger;
 #[path = "khm/surtland_frostpyre.rs"]
 pub mod surtland_frostpyre;
+#[path = "khc/tales_of_the_ancestors.rs"]
+pub mod tales_of_the_ancestors;
+#[path = "khm/tergrid_god_of_fright.rs"]
+pub mod tergrid_god_of_fright;
 #[path = "khm/tergrid_s_shadow.rs"]
 pub mod tergrid_s_shadow;
 #[path = "khm/the_bloodsky_massacre.rs"]
@@ -505,6 +519,8 @@ pub mod warhorn_blast;
 pub mod weathered_runestone;
 #[path = "khm/weigh_down.rs"]
 pub mod weigh_down;
+#[path = "khm/wings_of_the_cosmos.rs"]
+pub mod wings_of_the_cosmos;
 #[path = "khm/withercrown.rs"]
 pub mod withercrown;
 #[path = "khc/wolverine_riders.rs"]

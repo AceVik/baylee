@@ -27,6 +27,8 @@ pub mod all_fates_scroll;
 pub mod all_fates_stalker;
 #[path = "eoe/alpharael_dreaming_acolyte.rs"]
 pub mod alpharael_dreaming_acolyte;
+#[path = "eoe/alpharael_stonechosen.rs"]
+pub mod alpharael_stonechosen;
 #[path = "spe/amateur_hero.rs"]
 pub mod amateur_hero;
 #[path = "om1/amazing_acrobatics.rs"]
@@ -421,6 +423,10 @@ pub mod mental_modulation;
 pub mod merciless_enforcers;
 #[path = "eoe/mightform_harmonizer.rs"]
 pub mod mightform_harmonizer;
+#[path = "om1/miles_morales.rs"]
+pub mod miles_morales;
+#[path = "om1/mister_negative.rs"]
+pub mod mister_negative;
 #[path = "spe/mj_rising_star.rs"]
 pub mod mj_rising_star;
 #[path = "eoe/mm_menon_the_right_hand.rs"]
@@ -705,6 +711,8 @@ pub mod sunstar_lightsmith;
 pub mod supportive_parents;
 #[path = "eoc/surge_conductor.rs"]
 pub mod surge_conductor;
+#[path = "eoe/survey_mechan.rs"]
+pub mod survey_mechan;
 #[path = "eoe/susur_secundi_void_altar.rs"]
 pub mod susur_secundi_void_altar;
 #[path = "eoe/susurian_dirgecraft.rs"]

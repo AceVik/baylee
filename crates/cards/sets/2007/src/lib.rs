@@ -185,6 +185,8 @@ pub mod cradle_to_grave;
 pub mod crib_swap;
 #[path = "plc/crovax_ascendant_hero.rs"]
 pub mod crovax_ascendant_hero;
+#[path = "lrw/crush_underfoot.rs"]
+pub mod crush_underfoot;
 #[path = "fut/cryptic_annelid.rs"]
 pub mod cryptic_annelid;
 #[path = "lrw/cryptic_command.rs"]
@@ -199,6 +201,8 @@ pub mod dakmor_salvage;
 pub mod damnation;
 #[path = "plc/darkheart_sliver.rs"]
 pub mod darkheart_sliver;
+#[path = "fut/darksteel_garrison.rs"]
+pub mod darksteel_garrison;
 #[path = "lrw/dawnfluke.rs"]
 pub mod dawnfluke;
 #[path = "plc/dead.rs"]
@@ -211,6 +215,8 @@ pub mod deadwood_treefolk;
 pub mod death_rattle;
 #[path = "lrw/deathrender.rs"]
 pub mod deathrender;
+#[path = "fut/deepcavern_imp.rs"]
+pub mod deepcavern_imp;
 #[path = "lrw/deeptread_merrow.rs"]
 pub mod deeptread_merrow;
 #[path = "plc/dismal_failure.rs"]
@@ -269,6 +275,8 @@ pub mod exiled_boggart;
 pub mod eyeblight_s_ending;
 #[path = "lrw/eyes_of_the_wisent.rs"]
 pub mod eyes_of_the_wisent;
+#[path = "plc/fa_adiyah_seer.rs"]
+pub mod fa_adiyah_seer;
 #[path = "lrw/facevaulter.rs"]
 pub mod facevaulter;
 #[path = "lrw/faerie_harbinger.rs"]
@@ -307,6 +315,8 @@ pub mod flamekin_brawler;
 pub mod flamekin_harbinger;
 #[path = "lrw/flamekin_spitfire.rs"]
 pub mod flamekin_spitfire;
+#[path = "fut/fleshwrither.rs"]
+pub mod fleshwrither;
 #[path = "fut/flowstone_embrace.rs"]
 pub mod flowstone_embrace;
 #[path = "lrw/fodder_launch.rs"]
@@ -377,6 +387,8 @@ pub mod gossamer_phantasm;
 pub mod grave_peril;
 #[path = "fut/graven_cairns.rs"]
 pub mod graven_cairns;
+#[path = "fut/grinning_ignus.rs"]
+pub mod grinning_ignus;
 #[path = "plc/groundbreaker.rs"]
 pub mod groundbreaker;
 #[path = "fut/grove_of_the_burnwillows.rs"]
@@ -727,6 +739,8 @@ pub mod ramosian_revivalist;
 pub mod rathi_trapper;
 #[path = "fut/ravaging_riftwurm.rs"]
 pub mod ravaging_riftwurm;
+#[path = "plc/reality_acid.rs"]
+pub mod reality_acid;
 #[path = "fut/reality_strobe.rs"]
 pub mod reality_strobe;
 #[path = "plc/rebuff_the_wicked.rs"]
@@ -765,6 +779,8 @@ pub mod runed_stalactite;
 pub mod saltfield_recluse;
 #[path = "fut/saltskitter.rs"]
 pub mod saltskitter;
+#[path = "fut/samite_censer_bearer.rs"]
+pub mod samite_censer_bearer;
 #[path = "fut/sarcomite_myr.rs"]
 pub mod sarcomite_myr;
 #[path = "lrw/scarred_vinebreeder.rs"]
@@ -821,6 +837,8 @@ pub mod skeletal_changeling;
 pub mod skirk_ridge_exhumer;
 #[path = "plc/skirk_shaman.rs"]
 pub mod skirk_shaman;
+#[path = "fut/skizzik_surger.rs"]
+pub mod skizzik_surger;
 #[path = "fut/slaughter_pact.rs"]
 pub mod slaughter_pact;
 #[path = "fut/sliver_legion.rs"]
@@ -835,6 +853,8 @@ pub mod snake_cult_initiation;
 pub mod soaring_hope;
 #[path = "plc/sophic_centaur.rs"]
 pub mod sophic_centaur;
+#[path = "lrw/soulbright_flamekin.rs"]
+pub mod soulbright_flamekin;
 #[path = "fut/soultether_golem.rs"]
 pub mod soultether_golem;
 #[path = "lrw/sower_of_temptation.rs"]

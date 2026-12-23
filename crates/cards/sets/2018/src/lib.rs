@@ -71,6 +71,8 @@ pub mod angelic_guardian;
 pub mod angelic_reward;
 #[path = "g18/angler_turtle.rs"]
 pub mod angler_turtle;
+#[path = "rix/angrath_minotaur_pirate.rs"]
+pub mod angrath_minotaur_pirate;
 #[path = "rix/angrath_s_ambusher.rs"]
 pub mod angrath_s_ambusher;
 #[path = "rix/angrath_s_fury.rs"]
@@ -357,6 +359,8 @@ pub mod curious_obsession;
 pub mod d_avenant_trapper;
 #[path = "dom/danitha_capashen_paragon.rs"]
 pub mod danitha_capashen_paragon;
+#[path = "dom/darigaaz_reincarnated.rs"]
+pub mod darigaaz_reincarnated;
 #[path = "dom/daring_archaeologist.rs"]
 pub mod daring_archaeologist;
 #[path = "rix/daring_buccaneer.rs"]
@@ -475,6 +479,8 @@ pub mod dusk_legion_zealot;
 pub mod dwarven_lightsmith;
 #[path = "m19/dwarven_priest.rs"]
 pub mod dwarven_priest;
+#[path = "m19/dwindle.rs"]
+pub mod dwindle;
 #[path = "gs1/earth_origin_yak.rs"]
 pub mod earth_origin_yak;
 #[path = "gs1/earthshaking_si.rs"]
@@ -505,6 +511,8 @@ pub mod epicure_of_blood;
 pub mod erratic_cyclops;
 #[path = "grn/erstwhile_trooper.rs"]
 pub mod erstwhile_trooper;
+#[path = "c18/estrid_s_invocation.rs"]
+pub mod estrid_s_invocation;
 #[path = "c18/estrid_the_masked.rs"]
 pub mod estrid_the_masked;
 #[path = "prix/etali_primal_storm.rs"]
@@ -593,6 +601,8 @@ pub mod fresh_faced_recruit;
 pub mod frilled_deathspitter;
 #[path = "m19/frilled_sea_serpent.rs"]
 pub mod frilled_sea_serpent;
+#[path = "bbd/fumble.rs"]
+pub mod fumble;
 #[path = "dom/fungal_infection.rs"]
 pub mod fungal_infection;
 #[path = "dom/fungal_plots.rs"]
@@ -717,6 +727,8 @@ pub mod hadana_s_climb;
 pub mod hallar_the_firefletcher;
 #[path = "grn/hammer_dropper.rs"]
 pub mod hammer_dropper;
+#[path = "dom/haphazard_bombardment.rs"]
+pub mod haphazard_bombardment;
 #[path = "gs1/hardened_scale_armor.rs"]
 pub mod hardened_scale_armor;
 #[path = "rix/hardy_veteran.rs"]
@@ -815,6 +827,8 @@ pub mod jade_bearer;
 pub mod jadecraft_artisan;
 #[path = "prix/jadelight_ranger.rs"]
 pub mod jadelight_ranger;
+#[path = "dom/jaya_ballard.rs"]
+pub mod jaya_ballard;
 #[path = "dom/jaya_s_immolating_inferno.rs"]
 pub mod jaya_s_immolating_inferno;
 #[path = "dom/jhoira_s_familiar.rs"]
@@ -849,6 +863,8 @@ pub mod kamahl_s_druidic_vow;
 pub mod kargan_dragonrider;
 #[path = "dom/karn_s_temporal_sundering.rs"]
 pub mod karn_s_temporal_sundering;
+#[path = "dom/karn_scion_of_urza.rs"]
+pub mod karn_scion_of_urza;
 #[path = "dom/karplusan_hound.rs"]
 pub mod karplusan_hound;
 #[path = "med/kaya_orzhov_usurper.rs"]
@@ -1301,6 +1317,8 @@ pub mod river_s_favor;
 pub mod riverwise_augur;
 #[path = "grn/roc_charger.rs"]
 pub mod roc_charger;
+#[path = "dom/rona_disciple_of_gix.rs"]
+pub mod rona_disciple_of_gix;
 #[path = "m19/root_snare.rs"]
 pub mod root_snare;
 #[path = "grn/rosemane_centaur.rs"]
@@ -1463,6 +1481,8 @@ pub mod soul_salvage;
 pub mod soulblade_renewer;
 #[path = "m19/sovereign_s_bite.rs"]
 pub mod sovereign_s_bite;
+#[path = "c18/sower_of_discord.rs"]
+pub mod sower_of_discord;
 #[path = "m19/sparktongue_dragon.rs"]
 pub mod sparktongue_dragon;
 #[path = "dom/sparring_construct.rs"]

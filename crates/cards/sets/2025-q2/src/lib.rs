@@ -59,6 +59,8 @@ pub mod alesha_s_legacy;
 pub mod aligned_heart;
 #[path = "fic/alisaie_leveilleur.rs"]
 pub mod alisaie_leveilleur;
+#[path = "ptdm/all_out_assault.rs"]
+pub mod all_out_assault;
 #[path = "fic/alphinaud_leveilleur.rs"]
 pub mod alphinaud_leveilleur;
 #[path = "fic/amarant_coral.rs"]
@@ -89,6 +91,8 @@ pub mod attuned_hunter;
 pub mod auron_s_inspiration;
 #[path = "tdm/auroral_procession.rs"]
 pub mod auroral_procession;
+#[path = "fic/avalanche_of_sector_7.rs"]
+pub mod avalanche_of_sector_7;
 #[path = "ptdm/avenger_of_the_fallen.rs"]
 pub mod avenger_of_the_fallen;
 #[path = "ptdm/awaken_the_honored_dead.rs"]
@@ -115,6 +119,8 @@ pub mod bearer_of_glory;
 pub mod beatrix_loyal_general;
 #[path = "tdc/become_the_avalanche.rs"]
 pub mod become_the_avalanche;
+#[path = "tdc/betor_ancestor_s_voice.rs"]
+pub mod betor_ancestor_s_voice;
 #[path = "tdm/bewildering_blizzard.rs"]
 pub mod bewildering_blizzard;
 #[path = "fin/black_mage_s_rod.rs"]
@@ -253,6 +259,8 @@ pub mod delta_bloodflies;
 pub mod demon_wall;
 #[path = "tdm/descendant_of_storms.rs"]
 pub mod descendant_of_storms;
+#[path = "tdm/desperate_measures.rs"]
+pub mod desperate_measures;
 #[path = "tdm/devoted_duelist.rs"]
 pub mod devoted_duelist;
 #[path = "fin/diamond_weapon.rs"]
@@ -341,6 +349,8 @@ pub mod evil_reawakened;
 pub mod excalibur_ii;
 #[path = "fin/exdeath_void_warlock.rs"]
 pub mod exdeath_void_warlock;
+#[path = "fic/eye_of_nidhogg.rs"]
+pub mod eye_of_nidhogg;
 #[path = "fic/fandaniel_telophoroi_ascian.rs"]
 pub mod fandaniel_telophoroi_ascian;
 #[path = "fin/fang_fearless_l_cie.rs"]
@@ -549,6 +559,8 @@ pub mod lasyd_prowler;
 pub mod laughing_mad;
 #[path = "tdm/lie_in_wait.rs"]
 pub mod lie_in_wait;
+#[path = "fin/light_of_judgment.rs"]
+pub mod light_of_judgment;
 #[path = "tdm/lightfoot_technique.rs"]
 pub mod lightfoot_technique;
 #[path = "fin/lightning_army_of_one.rs"]
@@ -743,6 +755,8 @@ pub mod ring_of_the_lucii;
 pub mod ringing_strike_mastery;
 #[path = "fin/rinoa_heartilly.rs"]
 pub mod rinoa_heartilly;
+#[path = "tdm/rite_of_renewal.rs"]
+pub mod rite_of_renewal;
 #[path = "tdm/riverwalk_technique.rs"]
 pub mod riverwalk_technique;
 #[path = "tdm/riverwheel_sweep.rs"]
@@ -803,6 +817,8 @@ pub mod search_for_dagger;
 pub mod seifer_almasy;
 #[path = "tdm/seize_opportunity.rs"]
 pub mod seize_opportunity;
+#[path = "fic/sephiroth_fallen_hero.rs"]
+pub mod sephiroth_fallen_hero;
 #[path = "fin/sephiroth_planet_s_heir.rs"]
 pub mod sephiroth_planet_s_heir;
 #[path = "fin/sephiroth_s_intervention.rs"]
@@ -811,6 +827,8 @@ pub mod sephiroth_s_intervention;
 pub mod serah_farron;
 #[path = "fic/setzer_wandering_gambler.rs"]
 pub mod setzer_wandering_gambler;
+#[path = "ptdm/severance_priest.rs"]
+pub mod severance_priest;
 #[path = "fin/seymour_flux.rs"]
 pub mod seymour_flux;
 #[path = "fic/shadow_mysterious_assassin.rs"]
@@ -1003,6 +1021,8 @@ pub mod thunder_of_unity;
 pub mod tidus_blitzball_star;
 #[path = "fic/tidus_yuna_s_guardian.rs"]
 pub mod tidus_yuna_s_guardian;
+#[path = "fic/tifa_martial_artist.rs"]
+pub mod tifa_martial_artist;
 #[path = "tdc/tip_the_scales.rs"]
 pub mod tip_the_scales;
 #[path = "fin/tonberry.rs"]

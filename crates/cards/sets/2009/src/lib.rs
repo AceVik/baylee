@@ -199,6 +199,8 @@ pub mod court_homunculus;
 pub mod crypt_of_agadeem;
 #[path = "zen/crypt_ripper.rs"]
 pub mod crypt_ripper;
+#[path = "arb/crystallization.rs"]
+pub mod crystallization;
 #[path = "m10/cudgel_troll.rs"]
 pub mod cudgel_troll;
 #[path = "con_/cumber_stone.rs"]
@@ -451,6 +453,8 @@ pub mod hedron_scrabbler;
 pub mod hellfire_mongrel;
 #[path = "zen/hellkite_charger.rs"]
 pub mod hellkite_charger;
+#[path = "con_/hellkite_hatchling.rs"]
+pub mod hellkite_hatchling;
 #[path = "con_/hellspark_elemental.rs"]
 pub mod hellspark_elemental;
 #[path = "hop/hideous_end.rs"]
@@ -667,6 +671,8 @@ pub mod mindbreak_trap;
 pub mod mindless_null;
 #[path = "zen/mire_blight.rs"]
 pub mod mire_blight;
+#[path = "m10/mirror_of_fate.rs"]
+pub mod mirror_of_fate;
 #[path = "con_/mirror_sigil_sergeant.rs"]
 pub mod mirror_sigil_sergeant;
 #[path = "m10/mist_leopard.rs"]
@@ -707,6 +713,8 @@ pub mod naya_hushblade;
 pub mod naya_sojourners;
 #[path = "arb/necromancer_s_covenant.rs"]
 pub mod necromancer_s_covenant;
+#[path = "zen/needlebite_trap.rs"]
+pub mod needlebite_trap;
 #[path = "arb/nemesis_of_reason.rs"]
 pub mod nemesis_of_reason;
 #[path = "con_/nicol_bolas_planeswalker.rs"]
@@ -1161,6 +1169,8 @@ pub mod windrider_eel;
 pub mod windstorm;
 #[path = "arb/winged_coatl.rs"]
 pub mod winged_coatl;
+#[path = "con_/worldheart_phoenix.rs"]
+pub mod worldheart_phoenix;
 #[path = "m10/yawning_fissure.rs"]
 pub mod yawning_fissure;
 #[path = "con_/yoke_of_the_damned.rs"]

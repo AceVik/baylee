@@ -59,6 +59,8 @@ pub mod bearer_of_memory;
 pub mod befriending_the_moths;
 #[path = "neo/behold_the_unspeakable.rs"]
 pub mod behold_the_unspeakable;
+#[path = "neo/biting_palm_ninja.rs"]
+pub mod biting_palm_ninja;
 #[path = "neo/blade_blizzard_kitsune.rs"]
 pub mod blade_blizzard_kitsune;
 #[path = "neo/blade_of_the_oni.rs"]
@@ -345,6 +347,8 @@ pub mod planar_incision;
 pub mod prosperous_thief;
 #[path = "neo/rabbit_battery.rs"]
 pub mod rabbit_battery;
+#[path = "neo/raiyuu_storm_s_edge.rs"]
+pub mod raiyuu_storm_s_edge;
 #[path = "nec/rampant_rejuvenator.rs"]
 pub mod rampant_rejuvenator;
 #[path = "neo/reality_heist.rs"]
@@ -463,6 +467,8 @@ pub mod the_restoration_of_eiganjo;
 pub mod the_shattered_states_era;
 #[path = "neo/the_wandering_emperor.rs"]
 pub mod the_wandering_emperor;
+#[path = "neo/thousand_faced_shadow.rs"]
+pub mod thousand_faced_shadow;
 #[path = "neo/thundering_raiju.rs"]
 pub mod thundering_raiju;
 #[path = "neo/thundersteel_colossus.rs"]

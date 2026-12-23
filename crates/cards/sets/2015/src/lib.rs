@@ -313,6 +313,8 @@ pub mod contradict;
 pub mod coralhelm_guide;
 #[path = "c15/corpse_augur.rs"]
 pub mod corpse_augur;
+#[path = "dtk/corpseweft.rs"]
+pub mod corpseweft;
 #[path = "bfz/courier_griffin.rs"]
 pub mod courier_griffin;
 #[path = "dtk/crater_elemental.rs"]
@@ -581,6 +583,8 @@ pub mod gideon_ally_of_zendikar;
 pub mod gideon_s_phalanx;
 #[path = "bfz/gideon_s_reproach.rs"]
 pub mod gideon_s_reproach;
+#[path = "c15/gigantoplasm.rs"]
+pub mod gigantoplasm;
 #[path = "dtk/glade_watcher.rs"]
 pub mod glade_watcher;
 #[path = "dtk/glaring_aegis.rs"]
@@ -915,6 +919,8 @@ pub mod mystic_confluence;
 pub mod mystic_meditation;
 #[path = "dtk/myth_realized.rs"]
 pub mod myth_realized;
+#[path = "dtk/narset_transcendent.rs"]
+pub mod narset_transcendent;
 #[path = "bfz/natural_connection.rs"]
 pub mod natural_connection;
 #[path = "ori/necromantic_summons.rs"]
@@ -943,6 +949,8 @@ pub mod nivix_barrier;
 pub mod noxious_dragon;
 #[path = "bfz/noyan_dar_roil_shaper.rs"]
 pub mod noyan_dar_roil_shaper;
+#[path = "ddp/oblivion_sower.rs"]
+pub mod oblivion_sower;
 #[path = "dtk/obscuring_aether.rs"]
 pub mod obscuring_aether;
 #[path = "dtk/ojutai_exemplars.rs"]
@@ -1039,6 +1047,8 @@ pub mod qal_sisma_behemoth;
 pub mod qarsi_high_priest;
 #[path = "dtk/qarsi_sadist.rs"]
 pub mod qarsi_sadist;
+#[path = "bfz/quarantine_field.rs"]
+pub mod quarantine_field;
 #[path = "ori/rabid_bloodsucker.rs"]
 pub mod rabid_bloodsucker;
 #[path = "bfz/radiant_flames.rs"]
@@ -1271,10 +1281,14 @@ pub mod silumgar_butcher;
 pub mod silumgar_monument;
 #[path = "dtk/silumgar_s_command.rs"]
 pub mod silumgar_s_command;
+#[path = "dtk/silumgar_s_scorn.rs"]
+pub mod silumgar_s_scorn;
 #[path = "dtk/silumgar_sorcerer.rs"]
 pub mod silumgar_sorcerer;
 #[path = "dtk/silumgar_spell_eater.rs"]
 pub mod silumgar_spell_eater;
+#[path = "frf/silumgar_the_drifting_death.rs"]
+pub mod silumgar_the_drifting_death;
 #[path = "bfz/sire_of_stagnation.rs"]
 pub mod sire_of_stagnation;
 #[path = "bfz/skitterskin.rs"]
@@ -1551,6 +1565,8 @@ pub mod will_of_the_naga;
 pub mod willbreaker;
 #[path = "bfz/windrider_patrol.rs"]
 pub mod windrider_patrol;
+#[path = "frf/winds_of_qal_sisma.rs"]
+pub mod winds_of_qal_sisma;
 #[path = "ori/woodland_bellower.rs"]
 pub mod woodland_bellower;
 #[path = "bfz/woodland_wanderer.rs"]

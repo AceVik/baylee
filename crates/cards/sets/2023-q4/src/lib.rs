@@ -721,12 +721,16 @@ pub mod tithing_blade;
 pub mod traverse_eternity;
 #[path = "who/trenzalore_clocktower.rs"]
 pub mod trenzalore_clocktower;
+#[path = "who/trial_of_a_time_lord.rs"]
+pub mod trial_of_a_time_lord;
 #[path = "lcc/tributary_instructor.rs"]
 pub mod tributary_instructor;
 #[path = "lci/triumphant_chomp.rs"]
 pub mod triumphant_chomp;
 #[path = "lci/trumpeting_carnosaur.rs"]
 pub mod trumpeting_carnosaur;
+#[path = "who/truth_or_consequences.rs"]
+pub mod truth_or_consequences;
 #[path = "who/twice_upon_a_time.rs"]
 pub mod twice_upon_a_time;
 #[path = "lci/twists_and_turns.rs"]

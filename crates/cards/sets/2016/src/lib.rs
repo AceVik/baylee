@@ -277,6 +277,8 @@ pub mod concealed_courtyard;
 pub mod conduit_of_storms;
 #[path = "psoi/confirm_suspicions.rs"]
 pub mod confirm_suspicions;
+#[path = "kld/confiscation_coup.rs"]
+pub mod confiscation_coup;
 #[path = "soi/confront_the_unknown.rs"]
 pub mod confront_the_unknown;
 #[path = "c16/conqueror_s_flail.rs"]
@@ -491,6 +493,8 @@ pub mod embraal_bruiser;
 pub mod emissary_of_the_sleepless;
 #[path = "kld/empyreal_voyager.rs"]
 pub mod empyreal_voyager;
+#[path = "emn/emrakul_s_evangel.rs"]
+pub mod emrakul_s_evangel;
 #[path = "emn/emrakul_s_influence.rs"]
 pub mod emrakul_s_influence;
 #[path = "ogw/endbringer.rs"]
@@ -535,6 +539,8 @@ pub mod experimental_aviator;
 pub mod explosive_apparatus;
 #[path = "soi/expose_evil.rs"]
 pub mod expose_evil;
+#[path = "cn2/expropriate.rs"]
+pub mod expropriate;
 #[path = "emn/extricator_of_sin.rs"]
 pub mod extricator_of_sin;
 #[path = "emn/exultant_cultist.rs"]
@@ -563,6 +569,8 @@ pub mod fang_of_the_pack;
 pub mod farbog_revenant;
 #[path = "kld/fateful_showdown.rs"]
 pub mod fateful_showdown;
+#[path = "psoi/fevered_visions.rs"]
+pub mod fevered_visions;
 #[path = "emn/field_creeper.rs"]
 pub mod field_creeper;
 #[path = "emn/fiend_binder.rs"]
@@ -743,6 +751,8 @@ pub mod haunted_dead;
 pub mod havoc_sower;
 #[path = "kld/hazardous_conditions.rs"]
 pub mod hazardous_conditions;
+#[path = "ogw/hedron_alignment.rs"]
+pub mod hedron_alignment;
 #[path = "ogw/hedron_crawler.rs"]
 pub mod hedron_crawler;
 #[path = "soi/heir_of_falkenrath.rs"]
@@ -941,6 +951,8 @@ pub mod long_road_home;
 pub mod longtusk_cub;
 #[path = "kld/lost_legacy.rs"]
 pub mod lost_legacy;
+#[path = "c16/ludevic_necro_alchemist.rs"]
+pub mod ludevic_necro_alchemist;
 #[path = "emn/lunar_force.rs"]
 pub mod lunar_force;
 #[path = "emn/lunarch_mantle.rs"]
@@ -1049,6 +1061,8 @@ pub mod murderous_compulsion;
 pub mod nagging_thoughts;
 #[path = "soi/nahiri_s_machinations.rs"]
 pub mod nahiri_s_machinations;
+#[path = "emn/nahiri_s_wrath.rs"]
+pub mod nahiri_s_wrath;
 #[path = "psoi/nahiri_the_harbinger.rs"]
 pub mod nahiri_the_harbinger;
 #[path = "kld/narnam_cobra.rs"]
@@ -1089,6 +1103,8 @@ pub mod nissa_voice_of_zendikar;
 pub mod noose_constrictor;
 #[path = "emn/noosegraf_mob.rs"]
 pub mod noosegraf_mob;
+#[path = "soi/not_forgotten.rs"]
+pub mod not_forgotten;
 #[path = "kld/noxious_gearhulk.rs"]
 pub mod noxious_gearhulk;
 #[path = "ogw/null_caller.rs"]
@@ -1421,6 +1437,8 @@ pub mod spectral_grasp;
 pub mod spectral_reserves;
 #[path = "soi/spectral_shepherd.rs"]
 pub mod spectral_shepherd;
+#[path = "emn/spell_queller.rs"]
+pub mod spell_queller;
 #[path = "ogw/sphinx_of_the_final_word.rs"]
 pub mod sphinx_of_the_final_word;
 #[path = "kld/spirebluff_canal.rs"]
@@ -1511,6 +1529,8 @@ pub mod subtle_strike;
 pub mod succumb_to_temptation;
 #[path = "soi/survive_the_night.rs"]
 pub mod survive_the_night;
+#[path = "ogw/sweep_away.rs"]
+pub mod sweep_away;
 #[path = "emn/swift_spinner.rs"]
 pub mod swift_spinner;
 #[path = "ogw/sylvan_advocate.rs"]

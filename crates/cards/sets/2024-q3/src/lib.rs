@@ -29,6 +29,8 @@ pub mod agate_assault;
 pub mod agate_blade_assassin;
 #[path = "blc/agate_instigator.rs"]
 pub mod agate_instigator;
+#[path = "blb/alania_divergent_storm.rs"]
+pub mod alania_divergent_storm;
 #[path = "blb/alania_s_pathmaker.rs"]
 pub mod alania_s_pathmaker;
 #[path = "blc/alchemist_s_talent.rs"]
@@ -91,6 +93,8 @@ pub mod bayek_of_siwa;
 pub mod baylen_the_haymaker;
 #[path = "dsk/bear_trap.rs"]
 pub mod bear_trap;
+#[path = "dsk/beastie_beatdown.rs"]
+pub mod beastie_beatdown;
 #[path = "dsk/bedhead_beastie.rs"]
 pub mod bedhead_beastie;
 #[path = "blc/bello_bard_of_the_brambles.rs"]
@@ -189,6 +193,8 @@ pub mod cindercone_smite;
 pub mod cindering_cutthroat;
 #[path = "dsk/clammy_prowler.rs"]
 pub mod clammy_prowler;
+#[path = "blb/clement_the_worrywort.rs"]
+pub mod clement_the_worrywort;
 #[path = "blb/clifftop_lookout.rs"]
 pub mod clifftop_lookout;
 #[path = "dsk/clockwork_percussionist.rs"]
@@ -341,10 +347,14 @@ pub mod evercoat_ursine;
 pub mod excalibur_sword_of_eden;
 #[path = "dsk/exorcise.rs"]
 pub mod exorcise;
+#[path = "dsc/experimental_lab.rs"]
+pub mod experimental_lab;
 #[path = "acr/ezio_blade_of_vengeance.rs"]
 pub mod ezio_blade_of_vengeance;
 #[path = "acr/ezio_brash_novice.rs"]
 pub mod ezio_brash_novice;
+#[path = "dsk/fanatic_of_the_harrowing.rs"]
+pub mod fanatic_of_the_harrowing;
 #[path = "dsk/fear_of_abduction.rs"]
 pub mod fear_of_abduction;
 #[path = "dsk/fear_of_being_hunted.rs"]
@@ -575,6 +585,8 @@ pub mod jump_scare;
 pub mod junkblade_bruiser;
 #[path = "blb/kastral_the_windcrested.rs"]
 pub mod kastral_the_windcrested;
+#[path = "blb/keen_eyed_curator.rs"]
+pub mod keen_eyed_curator;
 #[path = "acr/keen_eyed_raven.rs"]
 pub mod keen_eyed_raven;
 #[path = "dsk/killer_s_mask.rs"]
@@ -595,6 +607,8 @@ pub mod labyrinth_adversary;
 pub mod lakeside_shack;
 #[path = "acr/layla_hassan.rs"]
 pub mod layla_hassan;
+#[path = "acr/leonardo_da_vinci.rs"]
+pub mod leonardo_da_vinci;
 #[path = "dsk/leyline_of_hope.rs"]
 pub mod leyline_of_hope;
 #[path = "dsk/leyline_of_mutation.rs"]
@@ -649,6 +663,8 @@ pub mod manifest_dread;
 pub mod manifold_mouse;
 #[path = "dsk/marina_vendrell_s_grimoire.rs"]
 pub mod marina_vendrell_s_grimoire;
+#[path = "acr/mary_read_and_anne_bonny.rs"]
+pub mod mary_read_and_anne_bonny;
 #[path = "dsk/meat_locker.rs"]
 pub mod meat_locker;
 #[path = "dsk/meathook_massacre_ii.rs"]
@@ -733,6 +749,8 @@ pub mod optimistic_scavenger;
 pub mod origin_of_the_hidden_ones;
 #[path = "dsk/orphans_of_the_wheat.rs"]
 pub mod orphans_of_the_wheat;
+#[path = "blb/osteomancer_adept.rs"]
+pub mod osteomancer_adept;
 #[path = "blb/otterball_antics.rs"]
 pub mod otterball_antics;
 #[path = "dsk/overlord_of_the_balemurk.rs"]
@@ -753,6 +771,8 @@ pub mod overprotect;
 pub mod painter_s_studio;
 #[path = "acr/palazzo_archers.rs"]
 pub mod palazzo_archers;
+#[path = "blb/parting_gust.rs"]
+pub mod parting_gust;
 #[path = "dsk/patched_plaything.rs"]
 pub mod patched_plaything;
 #[path = "blb/patchwork_banner.rs"]
@@ -773,6 +793,8 @@ pub mod peer_past_the_veil;
 pub mod peerless_recycling;
 #[path = "blc/perch_protection.rs"]
 pub mod perch_protection;
+#[path = "dsc/persistent_constrictor.rs"]
+pub mod persistent_constrictor;
 #[path = "blb/persistent_marshstalker.rs"]
 pub mod persistent_marshstalker;
 #[path = "acr/phantom_blade.rs"]
@@ -843,6 +865,8 @@ pub mod redress_fate;
 pub mod reluctant_role_model;
 #[path = "blb/repel_calamity.rs"]
 pub mod repel_calamity;
+#[path = "blb/reptilian_recruiter.rs"]
+pub mod reptilian_recruiter;
 #[path = "acr/restart_sequence.rs"]
 pub mod restart_sequence;
 #[path = "dsk/restricted_office.rs"]
@@ -931,6 +955,8 @@ pub mod shrewd_storyteller;
 pub mod shrike_force;
 #[path = "dsk/shroudstomper.rs"]
 pub mod shroudstomper;
+#[path = "acr/sigurd_jarl_of_ravensthorpe.rs"]
+pub mod sigurd_jarl_of_ravensthorpe;
 #[path = "dsk/silent_hallcreeper.rs"]
 pub mod silent_hallcreeper;
 #[path = "blb/sinister_monolith.rs"]
@@ -969,6 +995,8 @@ pub mod sporogenic_infection;
 pub mod staff_of_eden_vault_s_key;
 #[path = "dsk/stalked_researcher.rs"]
 pub mod stalked_researcher;
+#[path = "dsc/star_athlete.rs"]
+pub mod star_athlete;
 #[path = "blb/star_charter.rs"]
 pub mod star_charter;
 #[path = "blb/starfall_invocation.rs"]

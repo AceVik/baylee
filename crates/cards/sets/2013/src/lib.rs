@@ -329,6 +329,8 @@ pub mod destructive_revelry;
 pub mod devour_flesh;
 #[path = "m14/devout_invocation.rs"]
 pub mod devout_invocation;
+#[path = "gtc/diluvian_primordial.rs"]
+pub mod diluvian_primordial;
 #[path = "f13/dimir_charm.rs"]
 pub mod dimir_charm;
 #[path = "dgm/dimir_cluestone.rs"]
@@ -371,6 +373,8 @@ pub mod duskmantle_seer;
 pub mod dutiful_thrull;
 #[path = "gtc/dying_wish.rs"]
 pub mod dying_wish;
+#[path = "m14/elite_arcanist.rs"]
+pub mod elite_arcanist;
 #[path = "ths/elspeth_sun_s_champion.rs"]
 pub mod elspeth_sun_s_champion;
 #[path = "gtc/elusive_krasis.rs"]
@@ -815,6 +819,8 @@ pub mod oloro_ageless_ascetic;
 pub mod omenspeaker;
 #[path = "gtc/one_thousand_lashes.rs"]
 pub mod one_thousand_lashes;
+#[path = "gtc/ooze_flux.rs"]
+pub mod ooze_flux;
 #[path = "dgm/opal_lake_gatekeepers.rs"]
 pub mod opal_lake_gatekeepers;
 #[path = "c13/opal_palace.rs"]

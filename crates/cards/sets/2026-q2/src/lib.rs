@@ -1299,6 +1299,8 @@ pub mod super_suit;
 pub mod super_villain_lockup;
 #[path = "msh/surveillance_room.rs"]
 pub mod surveillance_room;
+#[path = "psos/suspend_aggression.rs"]
+pub mod suspend_aggression;
 #[path = "msc/swordsman_s_steel.rs"]
 pub mod swordsman_s_steel;
 #[path = "msc/t_chaka_venerable_king.rs"]
