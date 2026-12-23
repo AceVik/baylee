@@ -7019,3 +7019,7 @@ Sentences the reader learned with those cards (19.12.2026), each general and non
 - A −X loyalty ability with `TargetReq::x_targets(spec)` or `up_to_x(spec)`
   ("[−X]: Untap X target artifacts") asks for X first and then for the targets;
   `x_targets` offers no greater X than there are targets for.
+- `Amount::PlayersWho(rel, DefenderIs)` counts the players of a relation that
+  are what the second part says. "For each graveyard with seven or more cards
+  in it" is `PlayersWho(EachPlayer, PlayerWithGraveyardOf(7))`, every player
+  having one graveyard; tokens on their way out are not cards and not counted.

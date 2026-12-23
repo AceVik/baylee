@@ -87,6 +87,7 @@ fn reads_amount(value: Amount) -> bool {
             reads_amount(*left) || reads_amount(*right)
         }
         Amount::Players(who)
+        | Amount::PlayersWho(who, _)
         | Amount::LibrarySize(who)
         | Amount::StartingDeckSize(who)
         | Amount::LifeTotal(who)

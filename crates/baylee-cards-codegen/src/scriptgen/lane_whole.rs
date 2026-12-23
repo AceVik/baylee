@@ -25,6 +25,9 @@ fn says(p: &mut Params, said: &[(&str, &str)]) -> bool {
         .all(|(key, value)| p.take(key).as_deref() == Some(*value))
 }
 
+/// The name of the step behind another one, which has none if it is the last.
+struct Behind(Option<String>);
+
 impl Tx<'_> {
     /// Reads such an instruction, from its first line on.
     pub(super) fn lane_whole(&mut self, api: &str, p: &Params, chain: &mut Chain) -> Option<()> {
@@ -48,16 +51,17 @@ impl Tx<'_> {
         name: Option<&str>,
         api: &str,
         said: &[(&str, &str)],
-    ) -> Option<Option<String>> {
+    ) -> Option<Behind> {
         let (found, mut step) = self.named_step(name)?;
         step.claim_label("ValidTgtsDesc", "ValidTgts");
         let next = step.take("SubAbility");
-        (found == api && says(&mut step, said) && step.exhausted()).then_some(next)
+        (found == api && says(&mut step, said) && step.exhausted()).then_some(Behind(next))
     }
 
     /// The last step of a chain that remembered something.
     fn lane_whole_forgets(&self, name: Option<&str>) -> Option<()> {
         self.lane_whole_step(name, "Cleanup", &[("ClearRemembered", "True")])?
+            .0
             .is_none()
             .then_some(())
     }
@@ -86,25 +90,29 @@ impl Tx<'_> {
         {
             return None;
         }
-        let draw = self.lane_whole_step(
-            copy.as_deref(),
-            "CopySpellAbility",
-            &[
-                ("Defined", "ValidStack Spell.IsRemembered"),
-                ("ConditionDefined", "Remembered"),
-                ("ConditionPresent", "Card"),
-                ("MayChooseTarget", "True"),
-            ],
-        )?;
-        let last = self.lane_whole_step(
-            draw.as_deref(),
-            "Draw",
-            &[
-                ("ConditionDefined", "Remembered"),
-                ("ConditionPresent", "Card"),
-                ("ConditionCompare", "EQ0"),
-            ],
-        )?;
+        let draw = self
+            .lane_whole_step(
+                copy.as_deref(),
+                "CopySpellAbility",
+                &[
+                    ("Defined", "ValidStack Spell.IsRemembered"),
+                    ("ConditionDefined", "Remembered"),
+                    ("ConditionPresent", "Card"),
+                    ("MayChooseTarget", "True"),
+                ],
+            )?
+            .0;
+        let last = self
+            .lane_whole_step(
+                draw.as_deref(),
+                "Draw",
+                &[
+                    ("ConditionDefined", "Remembered"),
+                    ("ConditionPresent", "Card"),
+                    ("ConditionCompare", "EQ0"),
+                ],
+            )?
+            .0;
         self.lane_whole_forgets(last.as_deref())?;
         chain.target = Some("TargetSpec::ActiveOpponent".to_string());
         chain.effects.push(
@@ -136,15 +144,17 @@ impl Tx<'_> {
         {
             return None;
         }
-        let exile = self.lane_whole_step(
-            second.as_deref(),
-            "TargetOnly",
-            &[
-                ("ValidTgts", "Creature.ControlledBy ParentTarget"),
-                ("TargetMin", "0"),
-                ("TargetMax", "1"),
-            ],
-        )?;
+        let exile = self
+            .lane_whole_step(
+                second.as_deref(),
+                "TargetOnly",
+                &[
+                    ("ValidTgts", "Creature.ControlledBy ParentTarget"),
+                    ("TargetMin", "0"),
+                    ("TargetMax", "1"),
+                ],
+            )?
+            .0;
         self.lane_whole_step(
             exile.as_deref(),
             "ChangeZone",
@@ -159,6 +169,7 @@ impl Tx<'_> {
                 ("Duration", "UntilHostLeavesPlay"),
             ],
         )?
+        .0
         .is_none()
         .then_some(())?;
         chain.target = Some("TargetSpec::AnyOpponent".to_string());
@@ -224,16 +235,18 @@ impl Tx<'_> {
             step = more;
             step.claim_label("ValidTgtsDesc", "ValidTgts");
         };
-        let play = self.lane_whole_step(
-            exile.as_deref(),
-            "ChangeZone",
-            &[
-                ("Origin", "Graveyard"),
-                ("Destination", "Exile"),
-                ("Defined", "Targeted"),
-                ("RememberChanged", "True"),
-            ],
-        )?;
+        let play = self
+            .lane_whole_step(
+                exile.as_deref(),
+                "ChangeZone",
+                &[
+                    ("Origin", "Graveyard"),
+                    ("Destination", "Exile"),
+                    ("Defined", "Targeted"),
+                    ("RememberChanged", "True"),
+                ],
+            )?
+            .0;
         let (api, mut play) = self.named_step(play.as_deref())?;
         let last = play.take("SubAbility");
         let most: u8 = play.take("WithTotalCMC")?.parse().ok()?;
@@ -269,5 +282,21 @@ impl Tx<'_> {
              exile_instead_of_graveyard: false, optional: true }}"
         ));
         Some(())
+    }
+
+    /// "For each graveyard with seven or more cards in it": every player has
+    /// one graveyard, so the players are counted.
+    pub(super) fn lane_whole_full_graveyards(def: &str) -> Option<String> {
+        let said = def
+            .trim()
+            .strip_prefix("PlayerCountPlayers$HasPropertyHasCardsInGraveyard_Card_GE")?;
+        let (least, change) = said.split_once('/').unwrap_or((said, ""));
+        let least: u8 = least.parse().ok()?;
+        Self::wrap_amount_suffix(
+            format!(
+                "Amount::PlayersWho(PlayerRel::EachPlayer, DefenderIs::PlayerWithGraveyardOf({least}))"
+            ),
+            change,
+        )
     }
 }

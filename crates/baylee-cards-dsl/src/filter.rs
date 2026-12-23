@@ -901,6 +901,10 @@ pub enum DefenderIs {
     PlaneswalkerOf(crate::effect::PlayerRel),
     /// A battle.
     Battle,
+    // Lane "statics", 23.12.2026.
+    /// A player with at least this many cards in their graveyard. Appended to
+    /// preserve replay identities.
+    PlayerWithGraveyardOf(u8),
 }
 
 /// What kind of source produced mana a spell was cast with

@@ -94,7 +94,7 @@ fn one_card_of_each_card_type_is_copied_and_cast_within_a_total() {
         "Planeswalker",
         "Sorcery",
     ];
-    let steps: String = TYPES
+    let steps: Vec<String> = TYPES
         .iter()
         .enumerate()
         .map(|(at, kind)| {
@@ -107,6 +107,7 @@ fn one_card_of_each_card_type_is_copied_and_cast_within_a_total() {
             )
         })
         .collect();
+    let steps = steps.concat();
     let script = format!(
         "Name:Test Archive\nManaCost:3 U B\nTypes:Creature Sphinx\nPT:5/5\n\
          T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield \
@@ -149,5 +150,35 @@ fn a_loyalty_ability_targets_as_many_as_it_removes_counters() {
          Oracle:[-X]: Untap X target artifacts.",
         &["TargetReq::x_targets(TargetSpec::Object(&Filter::ARTIFACT))"],
         &[("SubCounter<X/LOYALTY>", "SubCounter<1/LOYALTY>")],
+    );
+}
+
+/// "Whenever a player loses life, that player mills that many cards. … draw a
+/// card for each graveyard with seven or more cards in it."
+#[test]
+fn full_graveyards_are_counted_as_their_players() {
+    reads(
+        "Name:Test Mayor\nManaCost:2 B\nTypes:Creature Wizard\nPT:3/2\n\
+         T:Mode$ LifeLost | ValidPlayer$ Player | TriggerZones$ Battlefield | Execute$ Mills \
+         | TriggerDescription$ Whenever a player loses life, that player mills that many cards.\n\
+         SVar:Mills:DB$ Mill | Defined$ TriggeredPlayer | NumCards$ X\n\
+         SVar:X:TriggerCount$LifeAmount\n\
+         T:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard \
+         | ValidCard$ Card.Self | Execute$ Draws | TriggerDescription$ When CARDNAME dies, draw \
+         a card for each graveyard with seven or more cards in it.\n\
+         SVar:Draws:DB$ Draw | NumCards$ Y\n\
+         SVar:Y:PlayerCountPlayers$HasPropertyHasCardsInGraveyard_Card_GE7\n\
+         Oracle:Whenever a player loses life, that player mills that many cards.\\n\
+         When Test Mayor dies, draw a card for each graveyard with seven or more cards in it.",
+        &[
+            "triggered!(Trigger::LosesLife(PlayerRel::EachPlayer), &[Effect::Mill { amount: \
+             Amount::EventAmount, target: PlayerRel::EventPlayer }])",
+            "Effect::DrawCards { amount: Amount::PlayersWho(PlayerRel::EachPlayer, \
+             DefenderIs::PlayerWithGraveyardOf(7)) }",
+        ],
+        &[
+            ("Graveyard_Card_GE7", "Graveyard_Instant,Sorcery_GE7"),
+            ("Graveyard_Card_GE7", "Graveyard_Card_LE7"),
+        ],
     );
 }

@@ -2244,12 +2244,9 @@ pub(super) fn exec_immediate(
             then,
             otherwise,
         } => {
-            let branch = if resolution_condition(state, res, condition) {
-                then
-            } else {
-                otherwise
-            };
-            run_nested(state, res, branch)
+            let holds = resolution_condition(state, res, condition)
+                && !super::asks_for_a_source_that_left(state, res, condition);
+            run_nested(state, res, if holds { then } else { otherwise })
         }
         // CR 705.1, 705.2: one flip, from the seeded stream, won or lost
         // by the player who flipped; the journal says which, so the log

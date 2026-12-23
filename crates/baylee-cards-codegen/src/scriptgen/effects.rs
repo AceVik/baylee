@@ -11207,6 +11207,9 @@ impl Tx<'_> {
         if let Some(expr) = self.lane_filters_amount(&resolved) {
             return Some(expr);
         }
+        if let Some(expr) = Self::lane_whole_full_graveyards(&resolved) {
+            return Some(expr);
+        }
         *self.unclaimed.borrow_mut() = after_unclaimed;
         None
     }

@@ -1,13 +1,15 @@
-//! What three cards of the newest sets asked for: the opponent whose turn it
-//! is as a target, one choice over a hand and a targeted creature, and one
-//! card of each card type whose copies are cast within a total.
+//! What four cards of the newest sets asked for: the opponent whose turn it
+//! is as a target, one choice over a hand and a targeted creature, one card
+//! of each card type whose copies are cast within a total, and a number of
+//! full graveyards.
 
 use super::*;
 use crate::zone::{Zone, ZoneLocation};
 use baylee_cards_dsl::prelude::{spell, triggered};
 use baylee_cards_dsl::{
-    Amount, AmountCmp, ChooseMove, ChooseZone, Condition, Filter, PlayCostMode, PlayCount,
-    PlaySource, PlayerRel, TargetConstraint, TargetRelation, TargetSpec, Trigger, ZoneRef,
+    Amount, AmountCmp, ChooseMove, ChooseZone, Condition, DefenderIs, Filter, PlayCostMode,
+    PlayCount, PlaySource, PlayerRel, TargetConstraint, TargetRelation, TargetSpec, Trigger,
+    ZoneRef,
 };
 
 const DRIVER: u32 = 99_600;
@@ -21,6 +23,7 @@ const TOOL_BODY: u32 = 99_607;
 const LAW: u32 = 99_608;
 const RITE: u32 = 99_609;
 const BIG: u32 = 99_610;
+const MAYOR: u32 = 99_611;
 
 const fn seat(n: u8) -> PlayerId {
     PlayerId::new(n)
@@ -240,15 +243,33 @@ static TAKES: &[AbilityDef] = &[triggered!(
         TargetSpec::ObjectOfFirstTargetsPlayer(&Filter::CREATURE)
     ))
 )];
-static KILLS: &[AbilityDef] = &[free(
-    &[Effect::destroy(TargetSpec::Object(&Filter::CREATURE))],
-    Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE))),
-)];
+static KILLS: &[AbilityDef] = &[
+    free(
+        &[Effect::destroy(TargetSpec::Object(&Filter::CREATURE))],
+        Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE))),
+    ),
+    free(
+        &[Effect::blink_to_owner(TargetSpec::Object(
+            &Filter::CREATURE,
+        ))],
+        Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE))),
+    ),
+];
 
 /// The holder is cast, its trigger aimed at the opponent and at their
 /// creature or at nothing, and the choice asked.
 fn holding(seed: u64, creature: bool) -> Bench {
-    let mut engine = bench_now(
+    let mut engine = holder_enters(baylee_core::preset::RULES_REVISION, seed);
+    aim_holder(&mut engine, creature);
+    walk_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
+    engine
+}
+
+fn holder_enters(revision: u16, seed: u64) -> Bench {
+    let mut engine = bench_at(
+        revision,
         seed,
         vec![
             plain(HOLDER, creature_face("Lane Holder", "{0}", 2, 2), TAKES),
@@ -266,7 +287,12 @@ fn holding(seed: u64, creature: bool) -> Bench {
     engine
         .apply(me(), PlayerAction::CastSpell { card: holder })
         .expect("it costs nothing");
-    walk_until(&mut engine, |e| {
+    engine
+}
+
+/// The next trigger of a holder is put on the stack with its targets.
+fn aim_holder(engine: &mut Bench, creature: bool) {
+    walk_until(engine, |e| {
         matches!(
             e.pending(),
             Pending::ChoosePlayer { .. } | Pending::ChooseTargets { .. }
@@ -280,8 +306,8 @@ fn holding(seed: u64, creature: bool) -> Bench {
         },
     };
     engine.apply(me(), first).expect("the opponent");
-    let body = the(&engine, ZoneLocation::Battlefield, BODY);
-    walk_until(&mut engine, |e| {
+    let body = the(engine, ZoneLocation::Battlefield, BODY);
+    walk_until(engine, |e| {
         matches!(e.pending(), Pending::ChooseTargets { .. })
     });
     engine
@@ -293,10 +319,22 @@ fn holding(seed: u64, creature: bool) -> Bench {
             },
         )
         .expect("up to one creature");
-    walk_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseCards { .. })
-    });
+}
+
+/// The artifact does `ability` to the holder.
+fn at_the_holder(engine: &mut Bench, ability: u32) {
+    let holder = the(engine, ZoneLocation::Battlefield, HOLDER);
+    let kill = the(engine, ZoneLocation::Battlefield, KILL);
+    activate(engine, me(), kill, ability);
     engine
+        .apply(
+            me(),
+            PlayerAction::ChooseTargets {
+                objects: vec![holder],
+                players: vec![],
+            },
+        )
+        .expect("a creature");
 }
 
 fn offered(engine: &Bench) -> (Vec<ObjectId>, u8, u8) {
@@ -316,18 +354,7 @@ fn offered(engine: &Bench) -> (Vec<ObjectId>, u8, u8) {
 
 /// The holder dies, and its trigger's card goes back.
 fn release(engine: &mut Bench) {
-    let holder = the(engine, ZoneLocation::Battlefield, HOLDER);
-    let kill = the(engine, ZoneLocation::Battlefield, KILL);
-    activate(engine, me(), kill, 0);
-    engine
-        .apply(
-            me(),
-            PlayerAction::ChooseTargets {
-                objects: vec![holder],
-                players: vec![],
-            },
-        )
-        .expect("a creature");
+    at_the_holder(engine, 0);
     settle(engine, me());
 }
 
@@ -531,4 +558,118 @@ fn copies_are_cast_within_a_total() {
         .collect();
     tokens.sort();
     assert_eq!(tokens, ["Lane Law", "Lane Tool"]);
+}
+
+/// "Whenever a player loses life, that player mills that many cards. When
+/// this creature dies, draw a card for each graveyard with seven or more
+/// cards in it": it is itself one of the seven by then.
+#[test]
+fn a_death_draws_for_each_full_graveyard() {
+    static MILLS_AND_DRAWS: &[AbilityDef] = &[
+        triggered!(
+            Trigger::LosesLife(PlayerRel::EachPlayer),
+            &[Effect::Mill {
+                amount: Amount::EventAmount,
+                target: PlayerRel::EventPlayer,
+            }]
+        ),
+        triggered!(
+            Trigger::Dies(&Filter::This),
+            &[Effect::DrawCards {
+                amount: Amount::PlayersWho(
+                    PlayerRel::EachPlayer,
+                    DefenderIs::PlayerWithGraveyardOf(7)
+                ),
+            }]
+        ),
+    ];
+    const fn loses(n: u32, target: PlayerRel) -> Effect {
+        Effect::LoseLife {
+            amount: Amount::Fixed(n),
+            target,
+        }
+    }
+    static DRIVES: &[AbilityDef] = &[
+        free(&[loses(6, PlayerRel::You)], None),
+        free(&[loses(6, PlayerRel::EachOpponent)], None),
+        free(&[loses(1, PlayerRel::EachOpponent)], None),
+        free(&[Effect::destroy_all(&Filter::CREATURE)], None),
+    ];
+    // What happens first, how full the graveyards are then, and what is drawn.
+    for (deeds, full, drawn) in [
+        (&[][..], [0, 0], 0),
+        (&[0, 1][..], [6, 6], 1),
+        (&[0, 1, 2][..], [6, 7], 2),
+        (&[1, 2][..], [0, 7], 1),
+    ] {
+        let mut engine = bench_now(
+            7447,
+            vec![
+                plain(DRIVER, face("Driver", "{0}", TypeSet::ARTIFACT), DRIVES),
+                plain(
+                    MAYOR,
+                    creature_face("Lane Mayor", "{1}{B}{B}", 3, 2),
+                    MILLS_AND_DRAWS,
+                ),
+            ],
+            [Seat::with(&[DRIVER, MAYOR]).at(40), Seat::with(&[]).at(40)],
+        );
+        to_main(&mut engine, me());
+        let driver = the(&engine, ZoneLocation::Battlefield, DRIVER);
+        let drive = |engine: &mut Bench, ability: u32| {
+            activate(engine, me(), driver, ability);
+            settle(engine, me());
+        };
+        for &deed in deeds {
+            drive(&mut engine, deed);
+        }
+        let held = |engine: &Bench, zone: ZoneLocation| engine.state().zones.list(zone).len();
+        assert_eq!(
+            [0, 1].map(|n| held(&engine, ZoneLocation::Graveyard(seat(n)))),
+            full,
+            "each milled as much as they lost"
+        );
+        let before = held(&engine, ZoneLocation::Hand(me()));
+        drive(&mut engine, 3);
+        assert_eq!(
+            held(&engine, ZoneLocation::Hand(me())),
+            before + drawn,
+            "after {deeds:?}"
+        );
+    }
+}
+
+/// The holder leaves and comes back while its first trigger waits: the
+/// permanent that trigger speaks of has left the battlefield already, so it
+/// moves nothing (CR 400.7, 610.3b), and the new one's trigger does. A game
+/// below rules revision 6 goes on as it was recorded, the old trigger asking
+/// too.
+#[test]
+fn a_trigger_whose_source_left_and_came_back_takes_nothing() {
+    for revision in [5, baylee_core::preset::RULES_REVISION] {
+        let mut engine = holder_enters(revision, 7448);
+        aim_holder(&mut engine, true);
+        at_the_holder(&mut engine, 1);
+        aim_holder(&mut engine, true);
+        walk_until(&mut engine, |e| {
+            matches!(e.pending(), Pending::ChooseCards { .. })
+        });
+        let held = the(&engine, ZoneLocation::Hand(them()), BODY);
+        let body = the(&engine, ZoneLocation::Battlefield, BODY);
+        assert_eq!(offered(&engine).0, vec![held, body]);
+        choose(&mut engine, me(), vec![held]);
+        walk_until(&mut engine, |e| {
+            matches!(e.pending(), Pending::ChooseCards { .. }) || e.state().zones.stack_is_empty()
+        });
+        if revision < 6 {
+            assert_eq!(offered(&engine).0, vec![body], "as older games went");
+            continue;
+        }
+        settle(&mut engine, me());
+        let zones =
+            |engine: &Bench| [held, body].map(|id| engine.state().object(id).expect("a card").zone);
+        assert_eq!(zones(&engine), [Zone::Exile, Zone::Battlefield]);
+        release(&mut engine);
+        assert_eq!(zones(&engine), [Zone::Hand, Zone::Battlefield]);
+    }
 }

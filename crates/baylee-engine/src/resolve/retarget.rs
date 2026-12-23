@@ -1304,6 +1304,18 @@ mod tests {
     /// the second group, even where one creature is a target of both.
     #[test]
     fn shares_of_the_second_targets_follow_the_second_targets() {
+        static ABILITIES: &[baylee_cards_dsl::AbilityDef] =
+            &[baylee_cards_dsl::prelude::triggered!(
+                baylee_cards_dsl::Trigger::ETB,
+                &[baylee_cards_dsl::Effect::WithSecondTarget(&[
+                    baylee_cards_dsl::Effect::PutCountersDivided {
+                        kind: baylee_cards_dsl::CounterKind::P1P1,
+                        amount: baylee_cards_dsl::Amount::Fixed(3),
+                    }
+                ])],
+                targets = Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE))),
+                second_targets = Some(TargetReq::up_to(TargetSpec::Object(&Filter::CREATURE), 3))
+            )];
         let mut state =
             GameState::from_preset(&preset(502, &[]), &SyntheticLookup::new(vec![])).unwrap();
         let player = PlayerId::new(0);
@@ -1328,6 +1340,15 @@ mod tests {
             [a].into_iter().collect(),
             Some(TargetReq::up_to(creature, 3)),
         );
+        obj.ability = Some(crate::object::AbilityLoc {
+            card: None,
+            index: 0,
+            source: a,
+        });
+        obj.take_abilities(crate::object::AbilityList {
+            abilities: ABILITIES.into(),
+            ..crate::object::AbilityList::NONE
+        });
         state.divided.push((ability, vec![(Aim::Object(a_ref), 3)]));
         write(
             &mut state,

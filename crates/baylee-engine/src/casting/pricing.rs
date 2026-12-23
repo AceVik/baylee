@@ -2123,6 +2123,22 @@ struct ClauseTargets {
     players: Vec<PlayerId>,
 }
 
+/// The most of `objs` that one player controls.
+fn most_under_one_controller(state: &GameState, objs: &[ObjectId]) -> u32 {
+    let mut counts: smallvec::SmallVec<[(PlayerId, u32); 4]> = smallvec::SmallVec::new();
+    for &id in objs {
+        let Some(p) = crate::eval::same_controller_group(state, id) else {
+            continue;
+        };
+        if let Some((_, c)) = counts.iter_mut().find(|(q, _)| *q == p) {
+            *c = c.saturating_add(1);
+        } else {
+            counts.push((p, 1));
+        }
+    }
+    counts.into_iter().map(|(_, c)| c).max().unwrap_or(0)
+}
+
 fn clause_preview_targets(
     state: &GameState,
     player: PlayerId,
@@ -2172,18 +2188,7 @@ fn clause_preview_targets(
             )
         }
         Some(baylee_cards_dsl::TargetConstraint::SameController) => {
-            let mut counts: smallvec::SmallVec<[(PlayerId, u32); 4]> = smallvec::SmallVec::new();
-            for &id in &objs {
-                let Some(p) = crate::eval::same_controller_group(state, id) else {
-                    continue;
-                };
-                if let Some((_, c)) = counts.iter_mut().find(|(q, _)| *q == p) {
-                    *c = c.saturating_add(1);
-                } else {
-                    counts.push((p, 1));
-                }
-            }
-            let best = counts.into_iter().map(|(_, c)| c).max().unwrap_or(0);
+            let best = most_under_one_controller(state, &objs);
             let min_c = if req.count_is_x {
                 0
             } else {

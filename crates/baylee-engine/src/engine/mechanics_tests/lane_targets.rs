@@ -894,36 +894,63 @@ fn a_delayed_trigger_brings_a_number_with_it() {
     }
 }
 
-/// "Exile the top card of two target players' libraries. For each nonland
-/// card exiled this way, its owner loses life equal to its mana value and it
-/// becomes plotted": a land does neither, whoever chose the players, and the
-/// owner of the plotted card may cast it for nothing on a later turn of
-/// theirs (CR 702.170d).
+/// The creature whose end step it is.
+fn seer() -> &'static CardDef {
+    use baylee_cards_dsl::{ReflexiveWhen, StepKind, TriggerRemember};
+    static EXILES: &[Effect] = &[Effect::CaptureAffected {
+        first: &[Effect::ExileTop {
+            who: PlayerRel::Chosen,
+            count: Amount::Fixed(1),
+        }],
+        then: &[Effect::ForEachRemembered {
+            filter: &Filter::NONLAND,
+            effects: &[
+                Effect::LoseLife {
+                    amount: Amount::EventManaValue,
+                    target: PlayerRel::EventPlayer,
+                },
+                Effect::Plot {
+                    target: TargetSpec::EventObject,
+                },
+            ],
+        }],
+    }];
+    static ABILITIES: &[AbilityDef] = &[triggered!(
+        Trigger::StepBegin {
+            step: StepKind::End,
+            whose: PlayerRel::You,
+        },
+        &[Effect::PlayerMayPayThen {
+            player: PlayerRel::You,
+            mana: Amount::Fixed(2),
+            effects: &[Effect::ReflexiveTrigger {
+                when: ReflexiveWhen::Always,
+                once: true,
+                condition: None,
+                targets: Some(TargetReq::exactly(TargetSpec::AnyPlayer, 2)),
+                remember: TriggerRemember::None,
+                effects: EXILES,
+            }],
+        }]
+    )];
+    card(
+        SOURCE,
+        creature_face("Lane Seer", "{1}{U}{B}", 1, 3),
+        KeywordSet::EMPTY,
+        ABILITIES,
+    )
+}
+
+/// "At the beginning of your end step, you may pay {2}. When you do, exile the
+/// top card of two target players' libraries. For each nonland card exiled
+/// this way, its owner loses life equal to its mana value and it becomes
+/// plotted": a land does neither, whoever chose the players, and the owner of
+/// the plotted card may cast it for nothing on a later turn of theirs
+/// (CR 702.170d).
 #[test]
 fn the_tops_of_two_libraries_are_exiled_and_the_nonland_ones_plotted() {
-    use crate::object::Rider;
+    use crate::object::{Rider, Status};
     const COSTLY: u32 = 99_719;
-    static ABILITIES: &[AbilityDef] = &[spell!(
-        &[Effect::CaptureAffected {
-            first: &[Effect::ExileTop {
-                who: PlayerRel::Chosen,
-                count: Amount::Fixed(1),
-            }],
-            then: &[Effect::ForEachRemembered {
-                filter: &Filter::NONLAND,
-                effects: &[
-                    Effect::LoseLife {
-                        amount: Amount::EventManaValue,
-                        target: PlayerRel::EventPlayer,
-                    },
-                    Effect::Plot {
-                        target: TargetSpec::EventObject,
-                    },
-                ],
-            }],
-        }],
-        targets = Some(TargetReq::exactly(TargetSpec::AnyPlayer, 2))
-    )];
     static GAIN: &[AbilityDef] = &[spell!(&[Effect::GainLife {
         amount: Amount::Fixed(1)
     }])];
@@ -933,11 +960,11 @@ fn the_tops_of_two_libraries_are_exiled_and_the_nonland_ones_plotted() {
         KeywordSet::EMPTY,
         GAIN,
     );
-    let mut engine = bench(
+    let mut engine = bench_now(
         7417,
-        vec![instant(ABILITIES), costly],
+        vec![seer(), costly],
         [
-            Seat::with(&[]).holding(&[SOURCE]),
+            Seat::with(&[SOURCE, forest(), forest()]),
             Seat::with(&[]).holding(&[COSTLY]),
         ],
     );
@@ -959,7 +986,18 @@ fn the_tops_of_two_libraries_are_exiled_and_the_nonland_ones_plotted() {
         .last()
         .expect("a library");
     let before = [me(), them()].map(|player| life(&engine, player));
-    cast(&mut engine);
+    walk_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::YesNo { .. })
+    });
+    engine
+        .apply(me(), PlayerAction::YesNo(true))
+        .expect("it may be paid");
+    // Mana is made once the price is agreed to (CR 605.3a).
+    for source in objects(&engine, ZoneLocation::Battlefield, forest()) {
+        engine
+            .apply(me(), PlayerAction::ActivateManaAbility { source })
+            .expect("a land taps for its own mana");
+    }
     name(&mut engine, &[], &[me(), them()]);
     settle(&mut engine, me());
     let plotted = |engine: &Bench, id: ObjectId| {
@@ -967,6 +1005,15 @@ fn the_tops_of_two_libraries_are_exiled_and_the_nonland_ones_plotted() {
         assert_eq!(object.zone, crate::zone::Zone::Exile);
         object.riders.contains(&Rider::Plotted)
     };
+    let tapped = |engine: &Bench| {
+        let lands = objects(engine, ZoneLocation::Battlefield, forest());
+        lands
+            .into_iter()
+            .filter_map(|id| engine.state().object(id))
+            .filter(|land| land.status.contains(Status::TAPPED))
+            .count()
+    };
+    assert_eq!(tapped(&engine), 2, "it was paid for");
     assert!(plotted(&engine, theirs));
     assert!(!plotted(&engine, mine));
     assert_eq!(
