@@ -778,7 +778,8 @@ fn a_new_creature_is_paid_for_when_the_engine_offers_its_ability() {
         .insert(baylee_core::generated::subtypes::land::FOREST);
     let mut v = view(0, &[20, 20], vec![tome, forest]);
     v.active = PlayerId::new(0);
-    v.phase = baylee_view::Phase::FirstMain;
+    // Before combat the house keeps every creature untapped.
+    v.phase = baylee_view::Phase::SecondMain;
     v.step = baylee_view::Step::Main;
     let act = |offered: bool| {
         let pending = Pending::Priority {

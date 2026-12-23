@@ -1678,7 +1678,7 @@ pub(crate) fn applies_to_snapshot(
                 Modifier::GrantActivatedDefinition(baylee_cards_dsl::AbilityDef::Activated {
                     zone: baylee_cards_dsl::ActivationZone::Graveyard,
                     ..
-                }),
+                }) | Modifier::Harmonize(_),
                 crate::zone::Zone::Graveyard
             )
         )

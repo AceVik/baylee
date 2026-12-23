@@ -333,6 +333,12 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   turn" (Thrilling Encore, Myojin of Grim Betrayal, Supper for Spiders) the
 ///   moves of the turn are part of the state's hash. Before, they were read
 ///   and not hashed.
+///   A card in a graveyard that waits for a creature to die (Nether Traitor,
+///   Bridge from Below) has to have been there right before (CR 603.10a).
+///   Before, a card that died together with the creature, and ahead of it,
+///   triggered too.
+///   A card that was given cycling is cycled like one that has it printed: "when
+///   you cycle" triggers for it (CR 702.29c). Before, it did not.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.

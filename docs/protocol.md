@@ -528,6 +528,10 @@ are in `docs/set-progress.md`, 23.12.2026, and the old definitions in
   who can't sacrifice what another player controls by then (CR 701.21a).
 
 The questions are the existing ones.
+A trigger that works in a graveyard looks at the board as it was right before
+the event from revision 6 (CR 603.10a), so a card that went to the graveyard
+together with the creature does not see it die; and a card that was given
+cycling counts as cycled. Neither asks a new question.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,

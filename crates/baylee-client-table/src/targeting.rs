@@ -181,6 +181,7 @@ fn legal_targets(view: &PlayerView, spec: &TargetSpec) -> Option<usize> {
 /// The player specs answer `None` and not a number, which reads oddly and is
 /// the point: a player is always there, so a spell pointing at one can never
 /// be the targetless case and the proof is refused rather than computed.
+#[allow(clippy::too_many_lines)] // One arm per kind of target.
 fn legal_targets_from(
     view: &PlayerView,
     spec: &TargetSpec,

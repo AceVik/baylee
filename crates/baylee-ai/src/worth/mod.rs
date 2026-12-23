@@ -2262,9 +2262,9 @@ impl HeuristicAgent {
                     evaluation,
                 );
             }
-            // "That token gains haste": what a keyword is worth on an object the
-            // sentence before made is part of that sentence's own worth.
-            if only_grants_keywords(then) {
+            // "That token gains haste": what a lasting keyword is worth on an
+            // object the sentence before made is part of that sentence's worth.
+            if only_grants_lasting_keywords(then) {
                 return Some(0);
             }
             return self.effects_worth_in(view, then, evaluation);
@@ -3768,10 +3768,6 @@ impl HeuristicAgent {
             Effect::SacrificeSelf | Effect::ExileSource => {
                 -origin.object.map_or(0, |o| Self::permanent_worth(view, o))
             }
-            // Haunt moves a card that is in the graveyard already.
-            Effect::ExileSourceHaunting => 0,
-            // The view does not say who has the blessing already.
-            Effect::Ascend => 0,
             // Back on top: the card comes again next draw, for its price.
             Effect::PutSourceOnTopOfLibrary => {
                 -(origin.object.map_or(0, |o| i64::from(o.mana_value)) * 60 + 60)
@@ -3812,9 +3808,13 @@ impl HeuristicAgent {
                     .sum()
             }
             // The card that just died is spent either way; what the exile
-            // buys ("if you do, …") carries the worth.
+            // buys ("if you do, …") carries the worth, and haunt moves a card
+            // that is in the graveyard already. The view does not say who has
+            // the city's blessing (ascend).
             Effect::AddMana { .. }
             | Effect::ActivateOnlyIf { .. }
+            | Effect::ExileSourceHaunting
+            | Effect::Ascend
             | Effect::ExileEventCardFromGraveyard
             | Effect::ChooseColor
             | Effect::NoteActivationMana
@@ -5194,8 +5194,8 @@ fn top_score_sum(scores: &mut [i64], min: u8, max_n: usize) -> i64 {
 }
 
 /// A stable order for ties: objects before players, each by handle.
-/// Whether `effects` do no more than give the object at hand keywords.
-fn only_grants_keywords(effects: &[Effect]) -> bool {
+/// Whether `effects` do no more than give the object at hand keywords for good.
+fn only_grants_lasting_keywords(effects: &[Effect]) -> bool {
     !effects.is_empty()
         && effects.iter().all(|effect| {
             matches!(
@@ -5203,6 +5203,7 @@ fn only_grants_keywords(effects: &[Effect]) -> bool {
                 Effect::PumpEventObject {
                     power: Amount::Fixed(0),
                     toughness: Amount::Fixed(0),
+                    duration: baylee_cards_dsl::Duration::Indefinitely,
                     ..
                 }
             )
