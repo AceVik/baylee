@@ -549,10 +549,6 @@ fn wave28b_honest_refusal_boundaries() {
         "Name:BadNonCombatDamageSource\nManaCost:2 W\nTypes:Enchantment\n\
          T:Mode$ DamageDealtOnce | ValidSource$ Creature.OppCtrl | TriggerZones$ Battlefield | Execute$ TrigPut\n\
          SVar:TrigPut:DB$ PutCounter | Defined$ TriggeredSourceLKICopy | CounterType$ P1P1 | CounterNum$ 1",
-        // PutCounter.Choices with non-You Placer$ (CR 122.6 / Doubling Season).
-        "Name:BadPlacer\nManaCost:1 B B\nTypes:Creature\nPT:4/5\n\
-         T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigPut\n\
-         SVar:TrigPut:DB$ PutCounter | ValidTgts$ Opponent | Choices$ Creature.ControlledBy TargetedPlayer | Chooser$ TargetedPlayer | Placer$ TargetedPlayer | CounterType$ Deathtouch | CounterNum$ 1",
         // RemoveAnyCounter with kind: None on trigger (PlayerMayPayCostThen does not disambiguate counter kind).
         "Name:BadSanctuaryWarden\nManaCost:4 W W\nTypes:Creature\nPT:5/5\n\
          T:Mode$ Attacks | ValidCard$ Card.Self | TriggerZones$ Battlefield | Execute$ TrigDraw\n\

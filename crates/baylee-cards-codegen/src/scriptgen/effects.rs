@@ -6877,6 +6877,14 @@ impl Tx<'_> {
             }
         }
         if counters.is_some() {
+            // The script does not say who controls it then; the card does.
+            if !self.zones_prints(&[
+                "under its owner's control",
+                "under their owner's control",
+                "under their owners' control",
+            ]) {
+                return self.deny("a return with counters under nobody's named control".into());
+            }
             return Some(Self::values_return_with_counters(
                 &blink_target,
                 tapped,
