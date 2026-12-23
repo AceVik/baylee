@@ -465,6 +465,29 @@ fn apply_triggered_mana_bonus_adds_mana_from_wild_growth_and_mana_flare() {
     );
 }
 
+/// A plan reads a land under Contamination or Mana Reflection as the engine
+/// will tap it, and never as more than that.
+#[test]
+fn a_tap_is_planned_as_what_it_produces_instead() {
+    use baylee_cards_dsl::TappedProduction as P;
+    use baylee_core::mana::ManaColor::{Black, Blue, Colorless, Red, White};
+    let one_black = P::One {
+        color: Black,
+        at_least: 1,
+    };
+    let planned = super::mana_effects::chosen_instead;
+    assert_eq!(planned(&[one_black], &[White, Blue], 2), (vec![Black], 1));
+    assert_eq!(
+        planned(&[P::Times(2)], &[White, Blue], 1),
+        (vec![White, Blue], 2)
+    );
+    assert_eq!(
+        planned(&[P::Type(Red), P::Type(Blue)], &[Colorless], 1),
+        (vec![Blue, Red], 1)
+    );
+    assert_eq!(planned(&[P::ColorOfChoice], &[White], 1).0.len(), 5);
+}
+
 #[test]
 fn taps_set_off_a_trigger_and_tap_destroys_or_locks_distinguish_cursed_and_clean_sources() {
     use baylee_engine::choice::LegalActions;

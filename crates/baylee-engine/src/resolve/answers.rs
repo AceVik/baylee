@@ -300,6 +300,15 @@ pub(super) fn resume_with_color_inner(
         res.pc += 1;
         return run(state, res);
     }
+    if let AwaitingOp::TappedMana {
+        player,
+        options,
+        restriction,
+    } = awaiting
+    {
+        super::tapped_mana::chosen(state, res, player, &options, color, restriction);
+        return run(state, res);
+    }
     if matches!(awaiting, AwaitingOp::ChooseColor) {
         res.subject.chosen_color = Some(color);
         res.pc += 1;
@@ -1685,8 +1694,15 @@ pub(super) fn resume_tax_choice_inner(
         }
         _ => true,
     };
+    let named_ok = match &outcome {
+        ManaPaymentOutcome::Together { price, chosen } if paid => {
+            super::price_together::still_payable(state, res, player, price, chosen)
+        }
+        _ => true,
+    };
     let actually_paid = paid
         && wb_taps_ok
+        && named_ok
         && super::mana_life_payment::life_payable(state, player, life)
         && crate::casting::pay_mana_for(state, player, what, &cost).is_some();
     if actually_paid && life != 0 {
@@ -1738,6 +1754,13 @@ pub(super) fn resume_tax_choice_inner(
                 return next_choice(state, res, since, pending);
             }
             return finish_choice(state, res, since);
+        }
+        ManaPaymentOutcome::Together { price, chosen } => {
+            if !actually_paid {
+                return run_fallback(state, res, price.unpaid);
+            }
+            let since = state.journal.last_seq();
+            return super::price_together::pay(state, res, player, price, &chosen, since);
         }
         ManaPaymentOutcome::ManaAndLife { paid, unpaid, .. }
         | ManaPaymentOutcome::Branches { paid, unpaid } => {

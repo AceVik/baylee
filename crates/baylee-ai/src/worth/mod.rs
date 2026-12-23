@@ -4020,6 +4020,7 @@ impl HeuristicAgent {
             Modifier::SpellsCantBeCountered { .. } => 40,
             Modifier::ModifyLifeGain { op, .. } => match op {
                 baylee_cards_dsl::LifeGainOp::Multiply(0) => -40,
+                baylee_cards_dsl::LifeGainOp::Lose => -60,
                 baylee_cards_dsl::LifeGainOp::Multiply(1)
                 | baylee_cards_dsl::LifeGainOp::Add(0) => 0,
                 baylee_cards_dsl::LifeGainOp::Multiply(_)
@@ -4304,8 +4305,12 @@ impl HeuristicAgent {
                 | CostPart::ExileFromGraveyard(_)
                 | CostPart::ExileFromSingleGraveyard { .. }
                 | CostPart::PayAttachedManaCost => 20,
+                // They attack again, or block: a price that pays back.
+                CostPart::UntapOther(_) => 0,
                 CostPart::MoveCard(moved) => match moved.from {
                     baylee_cards_dsl::CostFrom::YourHand => 60,
+                    // A spell of one's own that then does nothing.
+                    baylee_cards_dsl::CostFrom::YourSpells => 120,
                     baylee_cards_dsl::CostFrom::YourGraveyard => 20,
                     baylee_cards_dsl::CostFrom::AnyGraveyard
                     | baylee_cards_dsl::CostFrom::Exile
@@ -4316,6 +4321,8 @@ impl HeuristicAgent {
                     CostDeed::Mill(n) => i64::from(*n) * 2,
                     CostDeed::UnattachSelf | CostDeed::UnattachGrantor => 10,
                     CostDeed::OthersGainLife(n) => i64::from(*n) * 4,
+                    // Half a life total, mostly.
+                    CostDeed::PayLife(_) => 40,
                 },
                 CostPart::TapOther(filter) => own(filter, &|o| {
                     o.id != origin.id && !o.status.contains(ObjectStatus::TAPPED)

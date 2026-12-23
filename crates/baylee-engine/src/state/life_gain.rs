@@ -99,6 +99,9 @@ fn replacements_commute(replacements: &[LifeGainReplacement]) -> bool {
         LifeGainReplacementKind::Modify(LifeGainOp::Add(_)) => replacements
             .iter()
             .all(|r| matches!(r.kind, LifeGainReplacementKind::Modify(LifeGainOp::Add(_)))),
+        LifeGainReplacementKind::Modify(LifeGainOp::Lose) => replacements
+            .iter()
+            .all(|r| r.kind == LifeGainReplacementKind::Modify(LifeGainOp::Lose)),
     }
 }
 
@@ -162,7 +165,9 @@ impl GameState {
                     r.kind,
                     LifeGainReplacementKind::NoLife
                         | LifeGainReplacementKind::DrawCards
-                        | LifeGainReplacementKind::Modify(LifeGainOp::Multiply(0))
+                        | LifeGainReplacementKind::Modify(
+                            LifeGainOp::Multiply(0) | LifeGainOp::Lose
+                        )
                 )
             })
     }
@@ -293,6 +298,10 @@ impl GameState {
                     self.life_gains_to_offer.pop_front();
                     self.draw_cards(gain.player, usize::try_from(gain.amount).unwrap_or(0));
                 }
+                LifeGainReplacementKind::Modify(LifeGainOp::Lose) => {
+                    self.life_gains_to_offer.pop_front();
+                    self.change_life(gain.player, -gain.amount, gain.cause);
+                }
                 LifeGainReplacementKind::Modify(op) => {
                     let next_amount = op.apply(gain.amount);
                     if next_amount <= 0 {
@@ -322,6 +331,10 @@ impl GameState {
                 LifeGainReplacementKind::NoLife => return,
                 LifeGainReplacementKind::DrawCards => {
                     self.draw_cards(player, usize::try_from(amount).unwrap_or(0));
+                    return;
+                }
+                LifeGainReplacementKind::Modify(LifeGainOp::Lose) => {
+                    self.change_life(player, -amount, cause);
                     return;
                 }
                 LifeGainReplacementKind::Modify(op) => {

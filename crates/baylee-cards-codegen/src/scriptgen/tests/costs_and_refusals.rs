@@ -1421,13 +1421,14 @@ fn turn_face_up_trigger_reads_self_and_refuses_other_subjects_and_zones() {
         ),
         Some("unclaimed parameter `TurnFaceUp.FirstTime`".to_string())
     );
-    assert_eq!(
-        reason(
+    assert!(
+        read(
             "Name:X\nTypes:Creature\nPT:2/2\nK:Morph:2 G\n\
              R:Event$ TurnFaceUp | ValidCard$ Card.Self | ActiveZones$ Battlefield | ReplaceWith$ Add\n\
              SVar:Add:DB$ PutCounter | Defined$ Self | CounterNum$ 1 | CounterType$ P1P1"
-        ),
-        Some("replacement `R: Event$ TurnFaceUp`".to_string())
+        )
+        .abilities[0]
+            .contains("ReplacementRule::TurnedFaceUpWithCounters")
     );
 }
 
@@ -4232,8 +4233,6 @@ fn wave14a_forage_damage_you_and_x_object_costs() {
         "Name:NoXSVar\nManaCost:1 B\nTypes:Sorcery\nA:SP$ Draw | Cost$ 1 B Discard<X/Card> | NumCards$ 1",
         "Name:OracleXIs\nManaCost:1 B\nTypes:Artifact\nOracle:Discard X cards, where X is twice something.\n\
          A:AB$ Draw | Cost$ Discard<X/Card> | NumCards$ X\nSVar:X:Count$xPaid",
-        "Name:FbDiscardX\nManaCost:1 R\nTypes:Sorcery\nK:Flashback:1 R Discard<X/Card>\n\
-         A:SP$ Draw | NumCards$ X\nSVar:X:Count$xPaid",
         "Name:EscExileX\nManaCost:1 B\nTypes:Creature\nPT:2/2\nK:Escape:2 B ExileFromGrave<X/Card>\nSVar:X:Count$xPaid",
         "Name:TrigDiscX\nManaCost:1 B\nTypes:Creature\nPT:2/2\n\
          T:Mode$ Attacks | ValidCard$ Card.Self | OptionalDecider$ You | Execute$ Ex\n\

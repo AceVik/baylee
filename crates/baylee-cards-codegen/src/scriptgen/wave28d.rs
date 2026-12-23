@@ -1372,6 +1372,7 @@ impl Tx<'_> {
             ),
             captured_zone: None,
             dest_hand_you: false,
+            destroyed: false,
         };
         let first_effects =
             self.wave28d_mill_effect(&mut probe_p, target, flags.targets_a_player)?;

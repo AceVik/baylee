@@ -472,7 +472,11 @@ impl GameState {
 
     /// Turn the same permanent face up; this is not a zone change or entry.
     pub(crate) fn reveal_masked(&mut self, id: ObjectId) -> bool {
-        if !self.awaits_masked_reveal(id) {
+        if !self.awaits_masked_reveal(id)
+            || self
+                .object(id)
+                .is_some_and(|object| self.stays_face_down(object))
+        {
             return false;
         }
         let object = self.object_mut(id).expect("checked permanent");
@@ -482,6 +486,7 @@ impl GameState {
         }
         object.cache.clear();
         self.invalidate_projections();
+        self.as_turned_face_up(id);
         self.journal.record(GameEvent::TurnedFaceUp { object: id });
         true
     }
@@ -837,6 +842,7 @@ impl GameState {
         if o.zone != Zone::Battlefield
             || o.status.contains(crate::object::Status::PHASED_OUT)
             || !o.status.contains(crate::object::Status::FACE_DOWN)
+            || self.stays_face_down(o)
         {
             return false;
         }
@@ -880,6 +886,7 @@ impl GameState {
         object.timestamp = ts;
         object.cache.clear();
         self.invalidate_projections();
+        self.as_turned_face_up(id);
         self.journal.record(GameEvent::TurnedFaceUp { object: id });
         true
     }

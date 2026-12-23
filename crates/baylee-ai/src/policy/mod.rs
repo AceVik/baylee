@@ -4371,6 +4371,10 @@ fn mandatory_part_readable(
                     view.exile.iter().flatten().any(|o| fits(o, ZoneRef::Exile))
                 }
                 CostFrom::YourHand => hand(view).iter().any(|c| c.id != id),
+                CostFrom::YourSpells => view
+                    .stack
+                    .iter()
+                    .any(|o| o.controller == me && fits(o, ZoneRef::Stack)),
             }
         }
         baylee_cards_dsl::CostPart::ExileFromGraveyard(filter) => {
@@ -5823,9 +5827,9 @@ pub(crate) fn pays_tax_as(
 /// are offered it. Other effects have no unpaid branch to inspect.
 fn payment_unpaid_effects(effect: &Effect) -> &[Effect] {
     match effect {
-        Effect::PlayerMayPayOr { effect, .. } | Effect::PlayerMayPayManaOr { effect, .. } => {
-            std::slice::from_ref(effect)
-        }
+        Effect::PlayerMayPayOr { effect, .. }
+        | Effect::PlayerMayPayManaOr { effect, .. }
+        | Effect::PlayerMayPayItsManaCostOr { effect, .. } => std::slice::from_ref(effect),
         Effect::AnyPlayerMayPayManaOr { effects, .. }
         | Effect::AnyPlayerMayPayLifeOr { effects, .. } => effects,
         _ => &[],

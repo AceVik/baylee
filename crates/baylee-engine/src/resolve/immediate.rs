@@ -1932,6 +1932,22 @@ pub(super) fn exec_immediate(
             }
             None
         }
+        Effect::PlayerMayPayItsManaCostOr { player, effect } => {
+            super::own_mana_cost::offer(state, res, player, effect)
+        }
+        Effect::CantAttackPlayer {
+            who,
+            player,
+            permanents,
+            duration,
+        } => {
+            let player = players_of(player, state, you, res).first().copied()?;
+            let attackers = players_of(who, state, you, res);
+            crate::combat::attack_bans::impose(
+                state, res.source, &attackers, player, permanents, duration,
+            );
+            None
+        }
         Effect::DestroyAllExceptChosen { filter, keep } => {
             let options: Vec<ObjectId> = state
                 .battlefield_seen()

@@ -115,7 +115,7 @@ pub mod entry;
 mod entry;
 mod graveyard_order;
 mod hasher;
-mod mana_rules;
+pub mod mana_rules;
 #[cfg(feature = "test-support")]
 pub mod permanent_guards;
 #[cfg(not(feature = "test-support"))]

@@ -1441,7 +1441,13 @@ impl Tx<'_> {
         if rest.contains(':') {
             return self.deny(format!("a `Flashback` with extra fields `{rest}`"));
         }
-        let (mana, raw_parts) = self.cost_pieces(rest)?;
+        // An X among the parts is announced and paid during the cast, as the
+        // printed cost's is (Conflagrate); keywords are read before the
+        // spell's own line says so.
+        let previous_has_x = std::mem::replace(&mut self.has_x, true);
+        let cost = self.lane_faults_flashback_cost(rest);
+        self.has_x = previous_has_x;
+        let (mana, raw_parts) = cost?;
         // `cast_wizard` pays `TapN { .. }` (not `TapOther`) for alternative
         // / flashback spell casts (`paid_as_an_alternative_cost`), so promote
         // single-permanent `tapXType<1/...>` from `TapOther` to `TapN { .. }`.
@@ -1465,6 +1471,10 @@ impl Tx<'_> {
                 || part.starts_with("Sacrifice(")
                 || part.starts_with("ReturnToHand(")
                 || part.starts_with("TapN {")
+                || part.starts_with("Behold(")
+                || part.starts_with("SacrificeX(")
+                || part.starts_with("DiscardX(")
+                || part.starts_with("ExileFromGraveyardX(")
         };
         if (mana.is_empty() && parts.is_empty()) || !parts.iter().all(paid) {
             return self.deny(format!("a `Flashback` cost `{rest}` the cast cannot pay"));

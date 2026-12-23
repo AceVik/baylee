@@ -85,6 +85,7 @@ mod tests {
             damage_source_version: None,
             excess_damage: 0,
             same_damage: false,
+            aside: false,
         }
     }
 
@@ -102,6 +103,7 @@ mod tests {
             damage_source_version: None,
             excess_damage: 0,
             same_damage: false,
+            aside: false,
             departure: Some(Box::new(Departure {
                 sacrificed: false,
                 was_attacking: false,
@@ -148,6 +150,7 @@ mod tests {
             damage_source_version: None,
             excess_damage: 0,
             same_damage: false,
+            aside: false,
         };
         assert!(!observation.observation_fired(&[untap.clone()], you));
         untap.seq = 11;

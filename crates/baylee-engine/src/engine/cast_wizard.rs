@@ -32,8 +32,8 @@ mod transformed;
 pub(crate) mod wave10b;
 pub(crate) use cost_parts::{
     CostChoice, additional_card_costs_for_x, fixed_energy_cost, fixed_life_cost,
-    mandatory_scales_with_x, next_either_cost, part_scales_with_x, settled_either_mana,
-    wizard_cost_parts, wizard_mandatory_parts,
+    flashback_scales_with_x, mandatory_scales_with_x, next_either_cost, part_scales_with_x,
+    settled_either_mana, wizard_cost_parts, wizard_mandatory_parts,
 };
 pub(crate) use madness::madness_options;
 use pricing::FrozenReduction;
@@ -2504,7 +2504,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             {
                 req.spec = TargetSpec::CardInPlayersGraveyard(filter, player);
             }
-            return Some(req);
+            return Some(if is_sec {
+                self.bound_to_first(wizard, req)
+            } else {
+                req
+            });
         }
         let def = self
             .state
@@ -2544,7 +2548,18 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         {
             req.spec = TargetSpec::CardInPlayersGraveyard(filter, player);
         }
-        Some(req)
+        Some(if is_second_in_mode {
+            self.bound_to_first(wizard, req)
+        } else {
+            req
+        })
+    }
+
+    /// "Target creature that player controls", once the first is chosen.
+    fn bound_to_first(&self, wizard: &CastWizard, req: TargetReq) -> TargetReq {
+        let players = wizard.chosen_player.into_iter();
+        let players = players.chain(wizard.target_players.iter());
+        super::that_player::bind_permanent(&self.state, req, players, &wizard.targets)
     }
 
     fn wizard_pitch_parts(&self, wizard: &CastWizard) -> SmallVec<[CostPart; 4]> {

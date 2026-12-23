@@ -73,6 +73,13 @@ fn raw_mandatory_parts(
     } else {
         choice.route_extra_parts
     };
+    let flashback_rest: &'static [CostPart] = if !disguised
+        && choice.alternative_cost.or(choice.option) == Some(CastModeKind::Flashback)
+    {
+        flashback_parts(face).1
+    } else {
+        &[]
+    };
     let entwine_parts: &'static [CostPart] = match (choice.option, face.entwine) {
         (Some(CastModeKind::Modes(_)), Some(entwine)) if !disguised => entwine.parts,
         _ => &[],
@@ -120,6 +127,7 @@ fn raw_mandatory_parts(
     mandatory
         .iter()
         .chain(route_parts.iter())
+        .chain(flashback_rest.iter())
         .chain(jump_start_parts.iter())
         .chain(retrace_parts.iter())
         .chain(entwine_parts.iter())
@@ -264,6 +272,28 @@ pub(crate) fn settled_either_mana(
     mana
 }
 
+/// The parts of a printed flashback cost: those paid as an alternative cost,
+/// and from the first that is not, those paid the way additional costs are
+/// (Conflagrate's X cards discarded).
+fn flashback_parts(face: &baylee_cards_dsl::FaceDef) -> (&'static [CostPart], &'static [CostPart]) {
+    let parts = face.flashback_parts;
+    let at = parts
+        .iter()
+        .position(|part| !super::paid_as_an_alternative_cost(part))
+        .unwrap_or(parts.len());
+    parts.split_at(at)
+}
+
+/// Whether casting `face` this way asks for an X that its flashback cost
+/// takes in something other than mana.
+pub(crate) fn flashback_scales_with_x(
+    face: &baylee_cards_dsl::FaceDef,
+    choice: CostChoice,
+) -> bool {
+    choice.alternative_cost.or(choice.option) == Some(CastModeKind::Flashback)
+        && flashback_parts(face).1.iter().any(part_scales_with_x)
+}
+
 /// The non-mana parts of the alternative cost chosen for this cast.
 /// Flashback is an alternative cost too, including one with no mana component.
 pub(crate) fn wizard_alternative_parts(
@@ -275,7 +305,7 @@ pub(crate) fn wizard_alternative_parts(
             .alternative_costs
             .get(index)
             .map_or(&[][..], |alt| alt.cost.parts),
-        Some(CastModeKind::Flashback) => face.flashback_parts,
+        Some(CastModeKind::Flashback) => flashback_parts(face).0,
         Some(CastModeKind::Madness) => face.madness.map_or(&[][..], |m| m.parts),
         Some(CastModeKind::Bestow) => face.bestow.expect("bestow").parts,
         Some(CastModeKind::Blitz) => face.blitz.map_or(&[][..], |b| b.parts),

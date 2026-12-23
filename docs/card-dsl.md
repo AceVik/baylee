@@ -4332,6 +4332,16 @@ production uses the same rewrite inside its finite six-bit fixed-point graph.
 The color words follow the resolving effect's frozen text changes. Codegen
 rejects unsupported all-zone surcharge grammar rather than silently narrowing it.
 
+`TappedManaInstead(TappedProduction)` says what else is produced: one mana of
+a type "instead of any other type and amount" (from a least amount on: Damping
+Sphere), as much of another type, as much of a color the player chooses, or a
+multiple. From rules revision 6 on all that an ability makes is one production
+(CR 106.12b, `resolve::tapped_mana`), each effect applies to it once, a card's
+`ReplaceTappedMana` entries together count as one effect, and where their order
+decides the type, the player who makes the mana is asked for the color
+(CR 616.1). The order that makes more of the same type is taken unasked.
+`mana_rules::produced_by` answers the same for a seat's plans.
+
 ### Whole targeting domains
 
 `CantBeTargetedByWallOnly` examines every allowed target group of the chosen

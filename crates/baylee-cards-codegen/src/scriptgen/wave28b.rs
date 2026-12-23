@@ -2549,7 +2549,16 @@ impl Tx<'_> {
         let Some((mana, cost_parts)) = self.cost_pieces(cost) else {
             *self.unclaimed.borrow_mut() = saved_unclaimed;
             self.body.statics.truncate(saved_statics);
-            return None;
+            // Alone, these two are read as the first half of a "you may".
+            let half = matches!(
+                cost_parts(cost).as_slice(),
+                [only] if only.starts_with("Draw<") || only.starts_with("ExileAnyGrave<")
+            );
+            return if half {
+                None
+            } else {
+                self.lane_faults_trigger_price(body)
+            };
         };
         if !mana.is_empty() && !mana.contains("{X}") && cost_parts.is_empty() {
             return Some((rest_without_cost(), OptionalTriggerPrice::Printed(mana)));
@@ -2600,7 +2609,7 @@ impl Tx<'_> {
         }
         *self.unclaimed.borrow_mut() = saved_unclaimed;
         self.body.statics.truncate(saved_statics);
-        None
+        self.lane_faults_trigger_price(body)
     }
 
     /// Wraps `Effect::MayDo { effects: &[cost_effect] }` ahead of an
@@ -2796,6 +2805,7 @@ impl Tx<'_> {
                 prompt,
                 max,
             } => Self::wrap_choose_number_pay_price(pay_kind, prompt, &max, effects, has_targets)?,
+            OptionalTriggerPrice::Together(price) => price.effect("PlayerRel::You", effects, ""),
         })
     }
 

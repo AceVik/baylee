@@ -171,9 +171,9 @@ pub use static_ability::{
     CounterReplaceOp, DamageAmountReplacement, DamageRecipients, DamageRiderScope, DamagedByScope,
     DestructionInstead, DrawInstead, Duration, EntryInsteadZone, EntryPredicate, EquipTargetMetric,
     GraveyardAltKind, GraveyardExileRider, GraveyardRedirectDest, LAYERS, Layer, LifeGainOp,
-    MiracleGrant, Modifier, MultiDrawReplacementKind, NextDrawReplacement, PtCount,
-    ReplacementRule, SpellCastMetric, StaticAbility, TargetCostCheck, TriggerCause,
-    ZonePlayCastRider, ZonePlayGrant, ZonePlayManaSpending,
+    LossInstead, MiracleGrant, Modifier, MultiDrawReplacementKind, NextDrawReplacement, PtCount,
+    ReplacementRule, SpellCastMetric, StaticAbility, TappedProduction, TargetCostCheck,
+    TriggerCause, ZonePlayCastRider, ZonePlayGrant, ZonePlayManaSpending,
 };
 
 /// A compiled card definition: zero-cost, `'static`, registry-resident.

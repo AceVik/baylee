@@ -338,6 +338,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 _ => return Err(EngineError::IllegalAction("not an activated ability")),
             }
         };
+        let second = second.map(|req| {
+            let players = chosen_players.iter().copied();
+            crate::engine::that_player::bind_permanent(&self.state, req, players, &targets)
+        });
         // Classification belongs to the whole ability, including when the chosen
         // mode itself does not add mana.
         let mana_ability = if self.activation_mode.is_some() {
@@ -801,6 +805,23 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 }
                 let mut player_options =
                     eval::target_player_options_from(&self.state, &req.spec, player, base_context);
+                crate::engine::that_player::retain_with_enough(
+                    &self.state,
+                    second,
+                    &mut options,
+                    &mut player_options,
+                    |spec| {
+                        eval::target_options_in_domain(
+                            spec,
+                            &self.state,
+                            player,
+                            base_context,
+                            self.activation_x,
+                            wall_only,
+                        )
+                        .len()
+                    },
+                );
                 let later_pools: Vec<eval::DistinctGroupPool> = [second, third]
                     .into_iter()
                     .flatten()

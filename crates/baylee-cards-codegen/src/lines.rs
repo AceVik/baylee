@@ -780,7 +780,9 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         T::Clashed { .. } => &["clash"],
         T::DrawRevealed(_) => &["reveal"],
         T::DayNightChanges => &["day", "night"],
-        T::LoyaltyAbilityActivated { .. } => &["activate", "loyalty ability"],
+        T::LoyaltyAbilityActivated { .. } | T::LoyaltyAbilityActivatedFor { .. } => {
+            &["activate", "loyalty ability"]
+        }
     }
 }
 
@@ -1470,7 +1472,9 @@ fn part_named(part: &CostPart, lower: &str) -> Option<bool> {
             CostDeed::Mill(_) => lower.contains("mill"),
             CostDeed::UnattachSelf | CostDeed::UnattachGrantor => lower.contains("unattach"),
             CostDeed::OthersGainLife(_) => lower.contains("gain"),
+            CostDeed::PayLife(_) => lower.contains("life"),
         },
+        CostPart::UntapOther(_) => lower.contains("untap"),
         CostPart::Waterbend(n) => lower.contains(&format!("waterbend {{{n}}}")),
         CostPart::WaterbendX => lower.contains("waterbend {x}"),
         CostPart::Either(a, b) => {

@@ -314,7 +314,7 @@ fn encode_cost_into(cost: &Cost, dst: &mut [f32]) {
             | CostPart::TapN { .. }
             | CostPart::Crew(_)
             | CostPart::Saddle(_) => dst[0] = 1.0,
-            CostPart::UntapSelf => dst[1] = 1.0,
+            CostPart::UntapSelf | CostPart::UntapOther(_) => dst[1] = 1.0,
             CostPart::SacrificeSelf | CostPart::SacrificeGrantor | CostPart::ReturnSelfToHand => {
                 dst[2] = 1.0;
             }
@@ -368,6 +368,7 @@ fn encode_cost_into(cost: &Cost, dst: &mut [f32]) {
                 CostDeed::OthersGainLife(n) => {
                     dst[4] = dst[4].max(unit(f32::from(*n), 20.0));
                 }
+                CostDeed::PayLife(_) => dst[4] = dst[4].max(0.5),
             },
             CostPart::Waterbend(n) => {
                 dst[0] = (dst[0] + unit(f32::from(*n), 6.0)).clamp(0.0, 1.0);
@@ -608,6 +609,9 @@ fn encode_static_into(sa: &StaticAbility, ch: &mut EffectChannels) {
             }
             baylee_cards_dsl::LifeGainOp::Add(extra) => {
                 ch.life_gain += (*extra as f32).min(3.0);
+            }
+            baylee_cards_dsl::LifeGainOp::Lose => {
+                ch.damage_any += 1.0;
             }
         },
         Modifier::PreventDamageRemovingCounters { then, .. } => {

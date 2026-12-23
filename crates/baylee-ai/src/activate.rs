@@ -403,6 +403,7 @@ fn consumes(cost: &Cost) -> bool {
             // pile that pays for the next activation is one card shorter.
             | CostPart::ExileFromGraveyard(_)
             | CostPart::MoveCard(_)
+            | CostPart::UntapOther(_)
             | CostPart::ExileFromSingleGraveyard { .. }
             | CostPart::Forage
             | CostPart::CollectEvidence(_)

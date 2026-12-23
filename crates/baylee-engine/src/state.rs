@@ -49,6 +49,7 @@ mod setup;
 mod supplies;
 #[cfg(test)]
 mod tests;
+mod turned_face_up;
 pub(crate) mod unspent_mana;
 mod upkeep_history;
 

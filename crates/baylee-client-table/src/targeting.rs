@@ -594,11 +594,16 @@ fn matches_at(
         Filter::TargetsYouControl(filter) => {
             return targets_you_control_matching(view, object, filter);
         }
-        Filter::SharesNameWithPermanent(inner) => {
+        Filter::SharesNameWithPermanent(inner) | Filter::SharesNameWithCardInGraveyard(inner) => {
             let mut unknown = false;
-            for other in view
-                .battlefield
-                .iter()
+            let there: Vec<&PublicObject> =
+                if matches!(filter, Filter::SharesNameWithCardInGraveyard(_)) {
+                    view.graveyards.iter().flatten().collect()
+                } else {
+                    view.battlefield.iter().collect()
+                };
+            for other in there
+                .into_iter()
                 .filter(|other| !other.name.is_empty() && other.name == object.name)
             {
                 match matches_at(view, other, inner, depth + 1) {
@@ -844,6 +849,7 @@ fn matches_at(
         // Reference card type, blitz origin, and turn cast counts are
         // engine/resolution context not readable from PlayerView alone.
         | Filter::SharesCardTypeWithReference
+        | Filter::SharesNameWithReference
         | Filter::CastForBlitz
         | Filter::FirstMatchingSpellThisTurn(_)
         | Filter::EnteredCurrentZoneThisTurn(_)

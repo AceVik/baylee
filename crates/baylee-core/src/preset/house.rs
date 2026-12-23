@@ -284,6 +284,13 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   704.3), and a permanent's controller chooses among several replacements
 ///   of its destruction, umbra armor among them (CR 616.1). Before, the
 ///   targets went one by one and the order of the replacements was fixed.
+///   "Destroyed this way" and what is remembered of an instruction are what
+///   it did itself: neither what a permanent that left had held in exile nor
+///   the Aura that was destroyed in its creature's place. Before, both counted.
+///   What replaces the mana of a tap (CR 106.12b) sees all the ability makes,
+///   once each, in the player's order (CR 616.1). Before, each type was
+///   replaced as it came, in the order the effects began, and a cost could be
+///   refused for what the lands' own words say they make.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.

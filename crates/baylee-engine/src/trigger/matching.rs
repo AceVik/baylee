@@ -1340,6 +1340,26 @@ fn matches(
                 })
         }
         (
+            Trigger::LoyaltyAbilityActivatedFor {
+                filter,
+                who,
+                removed,
+            },
+            GameEvent::AbilityActivated {
+                source: activated,
+                player,
+                loyalty: true,
+                ..
+            },
+        ) => {
+            activations::loyalty_removed(event, state.journal.entries()) >= *removed
+                && eval::players_for_source(*who, state, you, Some(source))
+                    .is_some_and(|players| players.contains(player))
+                && state.source_object(*activated).is_some_and(|object| {
+                    activations::source_matches(filter, state, object, you, context)
+                })
+        }
+        (
             Trigger::DealsDamageToObject { source, recipient },
             GameEvent::DamageDealt {
                 source: Some(dealer),

@@ -132,6 +132,9 @@ pub struct SubjectContext {
     /// Original ability source, separate from any successor found by its costs.
     pub(super) source_version: Option<u32>,
     mana_tap_source: Option<DamageSourceRef>,
+    /// What the tapped permanent makes, while something is produced instead
+    /// (`super::tapped_mana`).
+    held_mana: Vec<super::tapped_mana::HeldMana>,
     event_player: Option<baylee_core::ids::PlayerId>,
     event_identity: Option<(DamageSourceRef, i16)>,
     pub(super) for_each_remaining: Option<Vec<DamageSourceRef>>,
@@ -352,6 +355,7 @@ impl SubjectContext {
             acquisition: None,
             source_version: None,
             mana_tap_source: None,
+            held_mana: Vec::new(),
             event_player: None,
             event_identity: None,
             for_each_remaining: None,
@@ -408,6 +412,14 @@ impl SubjectContext {
         self.mana_tap_source = source;
         self
     }
+    pub(super) fn hold_mana(&mut self, mana: super::tapped_mana::HeldMana) {
+        self.held_mana.push(mana);
+    }
+
+    pub(super) fn take_held_mana(&mut self) -> Vec<super::tapped_mana::HeldMana> {
+        std::mem::take(&mut self.held_mana)
+    }
+
     pub(super) fn mana_tap_source(&self) -> Option<DamageSourceRef> {
         self.mana_tap_source
     }
@@ -477,6 +489,14 @@ impl SubjectContext {
         h = h
             .wrapping_mul(31)
             .wrapping_add(crate::state::structural_fingerprint(&self.mana_tap_source));
+        if !self.held_mana.is_empty() {
+            h = h
+                .wrapping_mul(31)
+                .wrapping_add(crate::state::structural_fingerprint(&(
+                    745_u16,
+                    &self.held_mana,
+                )));
+        }
         h = h
             .wrapping_mul(31)
             .wrapping_add(crate::state::structural_fingerprint(&self.event_player));

@@ -1387,6 +1387,7 @@ fn describe_cost(cost: &baylee_cards_dsl::Cost) -> String {
             CostPart::TapN { filter, count: n } => {
                 describe_permanent_cost("tap", filter, (*n as usize) * count)
             }
+            CostPart::UntapOther(filter) => describe_permanent_cost("untap", filter, count),
             CostPart::RevealFromHand(filter) => {
                 describe_card_cost("reveal", filter, count, Some("from your hand"))
             }
@@ -1400,6 +1401,7 @@ fn describe_cost(cost: &baylee_cards_dsl::Cost) -> String {
                     CostFrom::YourHand => "from your hand",
                     CostFrom::Exile => "from exile",
                     CostFrom::ExiledWithThis => "exiled with this permanent",
+                    CostFrom::YourSpells => "you control from the stack",
                 };
                 let (verb, to) = match moved.to {
                     CostTo::LibraryTop => ("put", " on top of your library"),
@@ -1418,6 +1420,7 @@ fn describe_cost(cost: &baylee_cards_dsl::Cost) -> String {
                 CostDeed::OthersGainLife(n) => {
                     format!("have each other player gain {n} life")
                 }
+                CostDeed::PayLife(_) => "pay the life the ability says".into(),
             },
             CostPart::PutSelfOnLibraryBottom => {
                 "put this card on the bottom of your library".into()

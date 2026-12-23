@@ -4066,6 +4066,15 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
             h.u16(741);
             filter_hash(h, inner);
         }
+        F::SharesNameWithReference => {
+            h.u8(255);
+            h.u16(747);
+        }
+        F::SharesNameWithCardInGraveyard(inner) => {
+            h.u8(255);
+            h.u16(748);
+            filter_hash(h, inner);
+        }
     }
 }
 
@@ -4105,6 +4114,7 @@ fn filter_amount_depth_exceeds(filter: &baylee_cards_dsl::Filter, depth: u8) -> 
         | F::SharesCreatureTypeWith(inner)
         | F::ControllerControls(inner)
         | F::SharesNameWithPermanent(inner)
+        | F::SharesNameWithCardInGraveyard(inner)
         | F::TargetsYouControl(inner)
         | F::FirstMatchingSpellThisTurn(inner)
         | F::ActivatedAbilityFrom(inner) => filter_amount_depth_exceeds(inner, depth),
@@ -4141,7 +4151,7 @@ fn amount_filter_depth_exceeds(amt: &baylee_cards_dsl::Amount, depth: u8) -> boo
         | A::TotalManaValueInZone { filter: f, .. }
         | A::DistinctExactManaCostsInZone { filter: f, .. }
         | A::DistinctCardTypesInZone { filter: f, .. } => filter_amount_depth_exceeds(f, depth),
-        A::ThisWay(tw) | A::ThisWayBy { what: tw, .. } => match tw {
+        A::ThisWay(tw) | A::ThisWayBy { what: tw, .. } | A::PlayersThisWay(tw) => match tw {
             TW::Died(f)
             | TW::Destroyed(f)
             | TW::ExiledFromBattlefield(f)

@@ -48,6 +48,7 @@ pub(super) const fn needs_the_source(part: &CostPart) -> bool {
         | CostPart::ReturnToHand(_)
         | CostPart::ExileFromGraveyard(_)
         | CostPart::MoveCard(_)
+        | CostPart::UntapOther(_)
         | CostPart::ExileFromSingleGraveyard { .. }
         | CostPart::ExilePermanent(_)
         | CostPart::PutCounterOnOther { .. }
@@ -126,6 +127,7 @@ pub(super) const fn moves_the_source(part: &CostPart) -> bool {
         | CostPart::CraftMaterials { .. }
         | CostPart::ExileFromGraveyard(_)
         | CostPart::MoveCard(_)
+        | CostPart::UntapOther(_)
         | CostPart::ExileFromSingleGraveyard { .. }
         | CostPart::ExilePermanent(_)
         | CostPart::PutCounterOnOther { .. }

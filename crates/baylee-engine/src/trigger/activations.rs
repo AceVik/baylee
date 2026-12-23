@@ -4,6 +4,8 @@ use crate::{eval, object::GameObject, state::GameState, text_changes::RuleContex
 use baylee_cards_dsl::Filter;
 use baylee_core::ids::PlayerId;
 
+use crate::event::{GameEvent, JournalEntry};
+
 pub(super) fn source_matches(
     filter: &Filter,
     state: &GameState,
@@ -27,5 +29,37 @@ pub(super) fn source_matches(
                 })
         }),
         _ => eval::matches_with_context(filter, state, object, you, context),
+    }
+}
+
+/// How many loyalty counters the activation `event` cost (CR 606.4). Paying is
+/// the last thing before the ability is on the stack (CR 601.2h), so what was
+/// taken off its source stands right before the event.
+pub(super) fn loyalty_removed(event: &GameEvent, entries: &[JournalEntry]) -> u16 {
+    let GameEvent::AbilityActivated {
+        source,
+        player,
+        loyalty: true,
+        ..
+    } = event
+    else {
+        return 0;
+    };
+    let paid = super::event_groups::index_of_event(event, entries)
+        .and_then(|at| at.checked_sub(1))
+        .map(|before| &entries[before].event);
+    match paid {
+        Some(&GameEvent::CounterChanged {
+            object,
+            version,
+            by: Some(by),
+            kind: baylee_cards_dsl::CounterKind::Loyalty,
+            old,
+            new,
+            ..
+        }) if object == source.object && version == source.version && by == *player => {
+            old.saturating_sub(new)
+        }
+        _ => 0,
     }
 }

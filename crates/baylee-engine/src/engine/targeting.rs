@@ -45,23 +45,8 @@ fn bind_to_first_targets_player(
     obj: &crate::object::GameObject,
     spec: baylee_cards_dsl::TargetSpec,
 ) -> baylee_cards_dsl::TargetSpec {
-    let player = obj.target_players.iter().next().or_else(|| {
-        obj.targets
-            .first()
-            .and_then(|id| state.object_or_departed(*id))
-            .map(|o| o.controller)
-    });
-    match (spec, player) {
-        (baylee_cards_dsl::TargetSpec::ObjectOfFirstTargetsPlayer(filter), Some(player)) => {
-            baylee_cards_dsl::TargetSpec::ObjectControlledBy(filter, player)
-        }
-        (baylee_cards_dsl::TargetSpec::CardInFirstTargetsGraveyard(filter), Some(player)) => {
-            baylee_cards_dsl::TargetSpec::CardInPlayersGraveyard(filter, player)
-        }
-        // Nobody was named, so there is no "that player" and nothing to
-        // offer; left unbound, it enumerates empty.
-        _ => spec,
-    }
+    let named = super::that_player::named(state, obj.target_players.iter(), &obj.targets);
+    super::that_player::bind(spec, named)
 }
 
 impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {

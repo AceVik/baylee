@@ -68,6 +68,8 @@ mod imprison;
 mod keywords;
 mod kicker;
 mod lane_faults;
+mod lane_faults_damage;
+mod lane_faults_this_way;
 mod lane_filter;
 mod linked_steps;
 mod mana;
@@ -369,7 +371,7 @@ impl Params {
     /// Splits `"DealDamage | ValidTgts$ Any | NumDmg$ 3"` into the API name
     /// and its parameters.
     fn parse(spec: &str) -> Option<(String, Self)> {
-        let mut parts = spec.split(" | ");
+        let mut parts = spec.split(" | ").flat_map(lane_faults::closed_up);
         let head = parts.next()?.trim();
         // `AB$ DealDamage`, `DB$ …`, `SP$ …`, `ST$ …`, or a bare `Mode$ …`.
         // Every one of those has a `$`, and a head without one is none of
@@ -525,6 +527,9 @@ enum Price {
     /// Several like objects, life, or cards another player draws, paid
     /// together: `PlayerMayPayTogether` (lane "faults").
     Together(lane_faults::Together),
+    /// The mana cost of the source itself: `PlayerMayPayItsManaCostOr` (lane
+    /// "faults").
+    ItsManaCost,
 }
 
 /// Which side of a block a `T:Mode$ AttackerBlockedByCreature` line puts

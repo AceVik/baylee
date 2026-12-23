@@ -26,6 +26,7 @@ mod battle_defeat;
 mod behold;
 mod bird_entry;
 mod names;
+mod own_mana_cost;
 pub(crate) mod wave4_combat;
 pub use names::resume_name;
 pub(crate) use wave4_combat::{
@@ -147,7 +148,7 @@ pub(crate) mod mutate;
 mod permissions;
 mod piles;
 mod player_number_choices;
-mod price_together;
+pub(crate) mod price_together;
 mod private_hand;
 #[cfg(test)]
 mod private_hand_tests;
@@ -163,6 +164,7 @@ mod reveal_search_tests;
 mod set_state;
 pub mod tap_energy;
 pub(crate) mod tap_group;
+mod tapped_mana;
 use permissions::grant_play;
 mod each_search;
 mod graveyard_top;
@@ -1208,6 +1210,13 @@ pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &R
             .into_iter()
             .map(|player| this_way::count(state, res, *what, Some(player)))
             .fold(0, u32::saturating_add),
+        Amount::PlayersThisWay(what) => state
+            .players
+            .iter()
+            .filter(|player| this_way::count(state, res, *what, Some(player.id)) > 0)
+            .count()
+            .try_into()
+            .unwrap_or(u32::MAX),
         // A target is a new object in a graveyard since the resolution began
         // (its snapshot, CR 400.7): what this resolution put there.
         Amount::TargetsPutIntoGraveyard => {
@@ -2127,6 +2136,7 @@ fn filter_reads_resolution_player_at(filter: &baylee_cards_dsl::Filter, depth: u
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
         | Filter::SharesNameWithPermanent(f)
+        | Filter::SharesNameWithCardInGraveyard(f)
         | Filter::TargetsYouControl(f) => filter_reads_resolution_player_at(f, depth),
         _ => false,
     }
@@ -2804,6 +2814,9 @@ fn run_inner(state: &mut GameState, res: &mut Resolution) -> Flow {
             return Flow::Wait(pending);
         }
         if res.pc >= res.effects.len() {
+            if let Some(pending) = tapped_mana::settle(state, res) {
+                return Flow::Wait(pending);
+            }
             break;
         }
         if state.numeric_failure.is_some() {

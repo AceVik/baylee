@@ -826,6 +826,7 @@ fn parts_payable(view: &PlayerView, card: ObjectId, parts: &[CostPart]) -> bool 
         | CostPart::PayLifeX
         | CostPart::PayCommanderColors
         | CostPart::TapX(_)
+        | CostPart::UntapOther(_)
         | CostPart::Waterbend(_)
         | CostPart::WaterbendX
         | CostPart::SacrificeX(_)
@@ -847,6 +848,8 @@ fn parts_payable(view: &PlayerView, card: ObjectId, parts: &[CostPart]) -> bool 
             // The engine offers the spell only while every other player can
             // gain life; the view says nothing that contradicts it.
             CostDeed::OthersGainLife(_) => true,
+            // No spell in the pool; the engine says whether it can be paid.
+            CostDeed::PayLife(_) => true,
             CostDeed::UnattachSelf | CostDeed::UnattachGrantor => false,
         },
         CostPart::Behold(filter) | CostPart::BeholdAndExile(filter) => {
@@ -874,6 +877,7 @@ fn parts_payable(view: &PlayerView, card: ObjectId, parts: &[CostPart]) -> bool 
                 CostFrom::AnyGraveyard => view.graveyards.iter().flatten().any(fits),
                 CostFrom::Exile | CostFrom::ExiledWithThis => view.exile.iter().flatten().any(fits),
                 CostFrom::YourHand => hand_reveal_payable(view, card, moved.filter),
+                CostFrom::YourSpells => view.stack.iter().any(|o| o.controller == payer && fits(o)),
             }
         }
         CostPart::ExileFromGraveyard(filter) => {

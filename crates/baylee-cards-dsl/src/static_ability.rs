@@ -210,6 +210,8 @@ pub enum LifeGainOp {
     Multiply(u32),
     /// Add to the gain (*Cleric Class*: "that much life plus 1").
     Add(u32),
+    /// "Loses that much life instead" (*Tainted Remedy*). Lane "faults".
+    Lose,
 }
 
 impl LifeGainOp {
@@ -233,6 +235,8 @@ impl LifeGainOp {
                 };
                 amount.saturating_add(extra)
             }
+            // Nothing of it is a gain any more.
+            Self::Lose => 0,
         }
     }
 }
@@ -2556,6 +2560,68 @@ pub enum Modifier {
     /// "If a creature you control would connive, instead you draw a card,
     /// then that creature connives" (Leader, Super-Genius).
     DrawBeforeConniving,
+    /// "If a land is tapped for mana, it produces … instead" (CR 106.12b),
+    /// for what the affected permanents make. Where several apply, the player
+    /// who makes the mana chooses their order (CR 616.1).
+    TappedManaInstead(TappedProduction),
+    /// "Permanents your opponents control can't be turned face up during your
+    /// turn" (Karlov Watchdog): no special action and no effect turns them
+    /// (CR 708.7-8, 101.2).
+    CantBeTurnedFaceUp,
+    /// The effect's controller can't attack this player, nor what they
+    /// control where `permanents` says so: never written on a card, made by
+    /// `Effect::CantAttackPlayer` with the player bound as it resolved.
+    CantAttackPlayer {
+        /// Who can't be attacked.
+        player: baylee_core::ids::PlayerId,
+        /// Whether their planeswalkers and battles can't be either.
+        permanents: bool,
+    },
+    /// "If you would lose the game, instead …" as a static ability
+    /// (*Exquisite Archangel*, *Lich's Mirror*; CR 614.1a, 104.3). A
+    /// concession is not replaced (CR 104.3a).
+    InsteadOfLosing(LossInstead),
+}
+
+/// What happens instead of losing the game ([`Modifier::InsteadOfLosing`]).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum LossInstead {
+    /// "Exile [this] and your life total becomes" this much, or your
+    /// starting life total.
+    ExileSource {
+        /// The new life total; `None` is the starting life total.
+        life: Option<i32>,
+    },
+    /// "Shuffle your hand, your graveyard, and all permanents you own into
+    /// your library, then draw seven cards and your life total becomes 20."
+    StartOver {
+        /// Cards drawn.
+        draw: u8,
+        /// The new life total.
+        life: i32,
+    },
+}
+
+/// What a permanent tapped for mana produces instead
+/// ([`Modifier::TappedManaInstead`]). What the mana may be spent on stays as
+/// the ability says.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum TappedProduction {
+    /// One mana "instead of any other type and amount" (Contamination), if it
+    /// would be tapped for this much (Damping Sphere: two).
+    One {
+        /// The type it produces.
+        color: ManaColor,
+        /// The least amount this is about.
+        at_least: u32,
+    },
+    /// As much mana of this type "instead of any other type" (Naked
+    /// Singularity).
+    Type(ManaColor),
+    /// As much mana of one color its controller chooses (Pulse of Llanowar).
+    ColorOfChoice,
+    /// "Twice as much of that mana" (Mana Reflection).
+    Times(u32),
 }
 
 /// What happens to a permanent instead of being destroyed
@@ -3138,6 +3204,10 @@ impl Modifier {
             | Self::OpponentsCantActivate
             | Self::UnspentManaStays { .. }
             | Self::UnspentManaBecomes(_)
+            | Self::TappedManaInstead(_)
+            | Self::CantBeTurnedFaceUp
+            | Self::CantAttackPlayer { .. }
+            | Self::InsteadOfLosing(_)
             | Self::CantBecomeUntapped
             | Self::InsteadOfDestruction(_)
             | Self::DrawBeforeConniving
@@ -4049,6 +4119,14 @@ pub enum ReplacementRule {
         /// What happens instead of the draw.
         instead: DrawInstead,
     },
+    /// "As this creature is turned face up, put four +1/+1 counters on it"
+    /// (CR 614.1e, 708.11): part of turning it face up, whatever turns it.
+    TurnedFaceUpWithCounters {
+        /// The kind.
+        kind: crate::CounterKind,
+        /// How many, read once it is face up.
+        amount: crate::Amount,
+    },
 }
 
 /// What [`ReplacementRule::DrawInstead`] does with one draw.
@@ -4515,6 +4593,13 @@ mod tests {
                 color: Some(ManaColor::Red),
             },
             Modifier::UnspentManaBecomes(ManaColor::Colorless),
+            Modifier::TappedManaInstead(TappedProduction::ColorOfChoice),
+            Modifier::CantBeTurnedFaceUp,
+            Modifier::CantAttackPlayer {
+                player: baylee_core::ids::PlayerId::new(0),
+                permanents: true,
+            },
+            Modifier::InsteadOfLosing(LossInstead::ExileSource { life: None }),
             Modifier::CantBecomeUntapped,
             Modifier::InsteadOfDestruction(DestructionInstead::SacrificeSourceForIndestructible),
             Modifier::DrawBeforeConniving,

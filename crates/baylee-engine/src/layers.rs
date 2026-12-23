@@ -833,6 +833,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::BlockedThisTurnBy(_)
         | Filter::SharesNameWithAnotherPermanent
         | Filter::SharesNameWithPermanent(_)
+        | Filter::SharesNameWithCardInGraveyard(_)
         | Filter::SharesAColorWith(_)
         | Filter::SharesColorWithMostCommon(_)
         | Filter::SharesCreatureTypeWith(_)
@@ -857,6 +858,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::SharesTypeWithReference(_)
         | Filter::SharesCardTypeWithRemembered
         | Filter::SharesCardTypeWithReference
+        | Filter::SharesNameWithReference
         | Filter::SharesSubtypeWithCommander => {
             matches!(
                 modifier,
@@ -1504,6 +1506,10 @@ fn apply(
         | Modifier::OpponentsCantActivate
         | Modifier::UnspentManaStays { .. }
         | Modifier::UnspentManaBecomes(_)
+        | Modifier::TappedManaInstead(_)
+        | Modifier::CantBeTurnedFaceUp
+        | Modifier::CantAttackPlayer { .. }
+        | Modifier::InsteadOfLosing(_)
         | Modifier::CantBecomeUntapped
         | Modifier::InsteadOfDestruction(_)
         | Modifier::DrawBeforeConniving

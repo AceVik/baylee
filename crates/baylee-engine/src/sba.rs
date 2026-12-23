@@ -12,6 +12,7 @@ use baylee_core::types::{SupertypeSet, TypeSet};
 mod damage_clearing;
 mod destroyed_instead;
 mod destruction;
+mod loss_instead;
 pub(crate) use damage_clearing::{
     DamageClearingChoices, answer_damage_clearing_choice, damage_clearing_choice,
 };
@@ -1178,7 +1179,13 @@ fn save_with_umbra_armor(
         obj.damage = 0;
         obj.deathtouched = false;
     }
+    let before = state.journal.len();
     destroy(state, aura);
+    // COMPAT(rules_revision 6): below it the Aura counted as destroyed by the
+    // instruction that would have destroyed the permanent.
+    if state.rules_revision >= 6 {
+        state.journal.set_aside(before);
+    }
 }
 
 fn has_co_destroyed_umbra_host(
@@ -1215,6 +1222,7 @@ pub fn destroy_all(state: &mut GameState, objects: &[baylee_core::ids::ObjectId]
         departures.sort_by_key(|&(id, _, _)| has_co_destroyed_umbra_host(state, id, objects));
     }
     let plan = destroyed_instead::Plan::of(state, objects.iter().copied());
+    let before = state.journal.len();
     for (id, departure, regeneratable) in departures {
         destroy_with_replacements(
             state,
@@ -1226,6 +1234,8 @@ pub fn destroy_all(state: &mut GameState, objects: &[baylee_core::ids::ObjectId]
             Some(&plan),
         );
     }
+    // An Aura that saves its host here is one of those destroyed itself.
+    state.journal.reclaim(before, objects);
 }
 
 /// The world rule (CR 704.5k): "If two or more permanents have the
@@ -1377,7 +1387,7 @@ pub(crate) fn try_replace_game_loss(state: &mut GameState, player: PlayerId) -> 
             .then_some((fx.id, fx.controller, draw, set_life))
     });
     let Some((fx_id, controller, draw, set_life)) = found else {
-        return false;
+        return loss_instead::replace(state, player);
     };
     state.effects.remove_where(|fx| fx.id == fx_id);
     // Stunning Reversal (Battlebond release notes) replaces a loss by

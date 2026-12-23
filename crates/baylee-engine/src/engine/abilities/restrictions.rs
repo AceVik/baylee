@@ -365,7 +365,29 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             return false;
         }
         let context = self.ability_rule_context(source, ability_index);
+        let count = |spec: &_| {
+            eval::target_options_in_domain(spec, &self.state, player, context, None, wall_only)
+        };
         let second_ok = match (first, second) {
+            (Some(first_req), Some(second_req))
+                if second_req.min > 0
+                    && matches!(
+                        second_req.spec,
+                        baylee_cards_dsl::TargetSpec::ObjectOfFirstTargetsPlayer(_)
+                    ) =>
+            {
+                let mut objects = count(&first_req.spec);
+                let mut players =
+                    eval::target_player_options_from(&self.state, &first_req.spec, player, context);
+                crate::engine::that_player::retain_with_enough(
+                    &self.state,
+                    second,
+                    &mut objects,
+                    &mut players,
+                    |spec| count(spec).len(),
+                );
+                objects.len() + players.len() >= usize::from(first_req.min)
+            }
             (Some(first_req), Some(second_req))
                 if second_req.min > 0 && crate::casting::spec_reads_reference(second_req.spec) =>
             {

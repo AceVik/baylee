@@ -3005,13 +3005,13 @@ impl Tx<'_> {
         Some(format!("RemoveCounterSelf {{ kind: {kind}, n: {n} }}"))
     }
 
-    fn energy_or_exile_top_cost(&self, token: &str) -> Option<String> {
+    fn energy_or_exile_top_cost(&mut self, token: &str) -> Option<String> {
         if let Some(life) = token
             .strip_prefix("PayLife<")
             .and_then(|t| t.strip_suffix('>'))
         {
             if life == "X"
-                && self.in_alternative_cost
+                && (self.in_alternative_cost || (!self.on_a_spell && self.trigger_mode.is_none()))
                 && self.has_x
                 && self.svars.get("X").map(String::as_str) == Some("Count$xPaid")
                 && !self.oracle.to_ascii_lowercase().contains("x is ")
@@ -3021,7 +3021,9 @@ impl Tx<'_> {
             if let Ok(n) = life.parse::<u16>() {
                 return Some(format!("PayLife({n})"));
             }
-            return self.deny(format!("cost `{token}`"));
+            return self
+                .lane_faults_life_amount(life)
+                .or_else(|| self.deny(format!("cost `{token}`")));
         }
         if let Some(energy) = token
             .strip_prefix("PayEnergy<")
@@ -3103,7 +3105,7 @@ impl Tx<'_> {
         token: &str,
     ) -> Option<Vec<String>> {
         if kind == "ExileFromHand" && !self.in_alternative_cost {
-            return self.deny("cost `ExileFromHand`".to_string());
+            return self.lane_faults_moved_cards(token, "YourHand", body);
         }
         let mut fields = body.splitn(3, '/');
         let (Some(n), Some(spec)) = (fields.next(), fields.next()) else {

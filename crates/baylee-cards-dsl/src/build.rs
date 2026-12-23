@@ -1254,10 +1254,10 @@ pub mod prelude {
         CounterReplaceOp, DamageAmountReplacement, DamageRecipients, DamageRiderScope,
         DamagedByScope, DestructionInstead, DrawInstead, Duration, EntryInsteadZone,
         EntryPredicate, EquipTargetMetric, GraveyardAltKind, GraveyardExileRider,
-        GraveyardRedirectDest, LAYERS, Layer, LifeGainOp, MiracleGrant, Modifier,
+        GraveyardRedirectDest, LAYERS, Layer, LifeGainOp, LossInstead, MiracleGrant, Modifier,
         MultiDrawReplacementKind, NextDrawReplacement, PtCount, ReplacementRule, SpellCastMetric,
-        StaticAbility, TargetCostCheck, TriggerCause, ZonePlayCastRider, ZonePlayGrant,
-        ZonePlayManaSpending,
+        StaticAbility, TappedProduction, TargetCostCheck, TriggerCause, ZonePlayCastRider,
+        ZonePlayGrant, ZonePlayManaSpending,
     };
     pub use crate::{
         ALL_MANA_COLORS, ANY_COLOR_MANA, BeholdOrPay, CardDef, CommanderRule, Coverage,

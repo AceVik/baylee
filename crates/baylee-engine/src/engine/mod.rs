@@ -2626,6 +2626,7 @@ pub(crate) mod division;
 mod room;
 mod storied;
 mod targeting;
+pub(crate) mod that_player;
 pub use decision::{DecisionContext, ability_effects};
 pub use decision_note::DecisionNote;
 pub use progress::QueuedTrigger;

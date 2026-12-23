@@ -1066,6 +1066,7 @@ impl Effect {
                 cost: _,
                 effect,
             }
+            | Effect::PlayerMayPayItsManaCostOr { player: _, effect }
             | Effect::PlayerMaySacrificeNOr {
                 player: _,
                 filter: _,
@@ -1300,6 +1301,7 @@ impl Effect {
             | Effect::ChoosePlayerFrom { .. }
             | Effect::ChoosePlayerAtRandom { .. }
             | Effect::CantBeBlockedByPlayerThisTurn { .. }
+            | Effect::CantAttackPlayer { .. }
             | Effect::ReturnAllOwnedToHand { .. }
             | Effect::DestroyAllExceptChosen { .. }
             | Effect::PutAnyFromHandOnBottom

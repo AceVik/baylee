@@ -6850,10 +6850,36 @@ pub enum Effect {
     /// to preserve replay identities.
     ExileEventCardFromGraveyard,
     // Lane "faults" (22.12.2026), appended to preserve replay identities.
-    /// A player may pay a price of several like objects at once, with life
-    /// beside it where the card asks for both: Bull Elephant's two Forests,
-    /// Tresserhorn's Lord's three creatures and 3 life.
+    /// A player may pay a price of several parts at once: Bull Elephant's two
+    /// Forests, Tresserhorn's Lord's three creatures and 3 life, "you may pay
+    /// {1} and discard a card. If you do, …".
     PlayerMayPayTogether(&'static PriceTogether),
+    /// "That player can't attack you or permanents you control during their
+    /// next turn" (Willie Lumpkin), "you can't attack that player this turn"
+    /// (Call for Aid): a rule for the players `who` names, so a creature they
+    /// come to control later is held as well (CR 611.2c). A declaration that
+    /// breaks it is illegal (CR 508.1c). Lane "faults".
+    CantAttackPlayer {
+        /// Whose creatures can't attack.
+        who: PlayerRel,
+        /// The player they can't attack, as this resolves.
+        player: PlayerRel,
+        /// Whether what that player controls can't be attacked either.
+        permanents: bool,
+        /// How long, counted by the turns of `who`:
+        /// `UntilEndOfYourNextTurn` holds during that turn only.
+        duration: crate::Duration,
+    },
+    /// "Sacrifice this unless you pay its mana cost" (Disruption Aura,
+    /// Pendrell Flux): the tax of [`Effect::PlayerMayPayManaOr`] with the
+    /// mana cost the source has as this resolves. A source without one can't
+    /// be paid for (CR 118.6). Lane "faults".
+    PlayerMayPayItsManaCostOr {
+        /// Who decides.
+        player: PlayerRel,
+        /// What happens when they don't pay.
+        effect: &'static Effect,
+    },
 }
 
 /// How kept results of [`Effect::RollDiceEx`] combine before modifiers (`CR 706.2`, `CR 706.6`).
@@ -7075,13 +7101,13 @@ pub enum MoveCounterCount {
 pub struct PriceTogether {
     /// Who decides and pays.
     pub player: PlayerRel,
-    /// The objects paid, one part for each and all of them alike ("sacrifice
-    /// three creatures" is one question), and life; nothing where only `paid`
-    /// makes the price.
+    /// Mana, life and what names an object or asks nothing. Equal parts side
+    /// by side are one question ("sacrifice three creatures").
     pub cost: crate::Cost,
-    /// What happens once the price is paid; what else the card has the
-    /// player do as part of the price ("have target opponent draw three
-    /// cards") stands first in it.
+    /// What happens once the price is paid. What else the card has the
+    /// player do as part of the price stands first in it ("have target
+    /// opponent draw three cards", "sacrifice this", "exile that card"); a
+    /// first effect that can no longer happen makes the price unpayable.
     pub paid: &'static [Effect],
     /// What happens when it is not.
     pub unpaid: &'static [Effect],

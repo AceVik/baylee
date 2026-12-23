@@ -1679,12 +1679,25 @@ pub enum AwaitingOp {
         /// The whole price.
         price: &'static baylee_cards_dsl::PriceTogether,
     },
-    /// The objects that pay [`Effect::PlayerMayPayTogether`], all of them.
+    /// The objects that pay [`Effect::PlayerMayPayTogether`], one question
+    /// after the other.
     PriceTogether {
         /// Who pays.
         player: PlayerId,
         /// The whole price.
         price: &'static baylee_cards_dsl::PriceTogether,
+        /// What answered the questions so far.
+        chosen: Vec<Vec<ObjectId>>,
+    },
+    /// Which mana a tapped permanent makes, where the order of what happens
+    /// instead decides it (`super::tapped_mana`).
+    TappedMana {
+        /// Who makes the mana.
+        player: PlayerId,
+        /// How much of each type there would be.
+        options: Vec<(ManaColor, u32)>,
+        /// What it may be spent on.
+        restriction: Option<baylee_cards_dsl::ManaRestriction>,
     },
     /// What `player`'s unspent mana becomes instead of being lost
     /// (`super::unspent`), and who loses theirs after them.
@@ -2051,6 +2064,14 @@ pub enum ManaPaymentOutcome {
         /// Permanents chosen to tap for `{1}` each.
         taps: Vec<ObjectId>,
     },
+    /// The mana of a price with other parts ([`Effect::PlayerMayPayTogether`],
+    /// lane "faults"): the objects named for it are paid with it.
+    Together {
+        /// The whole price.
+        price: &'static baylee_cards_dsl::PriceTogether,
+        /// What pays its other parts.
+        chosen: Vec<Vec<ObjectId>>,
+    },
 }
 
 impl AwaitingOp {
@@ -2407,12 +2428,19 @@ impl AwaitingOp {
             Self::ConfirmPriceTogether { player, price } => {
                 crate::state::structural_fingerprint(&(742_u16, player, price))
             }
-            Self::PriceTogether { player, price } => {
-                crate::state::structural_fingerprint(&(743_u16, player, price))
-            }
             Self::UnspentMana { player, others } => {
                 crate::state::structural_fingerprint(&(750_u16, player, others))
             }
+            Self::PriceTogether {
+                player,
+                price,
+                chosen,
+            } => crate::state::structural_fingerprint(&(743_u16, player, price, chosen)),
+            Self::TappedMana {
+                player,
+                options,
+                restriction,
+            } => crate::state::structural_fingerprint(&(746_u16, player, options, restriction)),
             Self::ConfirmCountedCost {
                 on_payment,
                 player,

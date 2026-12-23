@@ -48,6 +48,8 @@ pub(super) enum OptionalTriggerPrice {
         prompt: &'static str,
         max: String,
     },
+    /// A price no other variant spells (lane "faults").
+    Together(super::lane_faults::Together),
 }
 
 enum Wave14aCost {
@@ -4117,7 +4119,9 @@ impl Tx<'_> {
                     Price::Generic(m) => OptionalTriggerPrice::Generic(m),
                     Price::Printed(c) => OptionalTriggerPrice::Printed(c),
                     Price::Part(p) => OptionalTriggerPrice::CostPart(p),
-                    Price::RepeatedMana { .. } | Price::Together(_) => return None,
+                    Price::RepeatedMana { .. } | Price::Together(_) | Price::ItsManaCost => {
+                        return None;
+                    }
                 },
             ));
         }

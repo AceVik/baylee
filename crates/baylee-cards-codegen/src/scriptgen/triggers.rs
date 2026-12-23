@@ -656,7 +656,8 @@ impl Tx<'_> {
             Some("Opponent" | "Player.Opponent") => "PlayerRel::EachOpponent",
             Some(other) => return self.deny(format!("an `AbilityCast` trigger by `{other}`")),
         };
-        let valid_sa = p.take("ValidSA");
+        let mut valid_sa = p.take("ValidSA");
+        let (who, removed) = super::lane_faults::loyalty_words(&mut valid_sa, who);
         let is_loyalty = valid_sa.as_deref() == Some("Activated.Loyalty");
         let (tap_cost, mana_ability) = match valid_sa.as_deref() {
             None | Some("SpellAbility" | "Activated" | "Activated.Loyalty") => ("None", "None"),
@@ -690,7 +691,11 @@ impl Tx<'_> {
                 format!("&{}", self.body.filter_static("TRIGGER", &expr))
             }
         };
-        if is_loyalty {
+        if let Some(removed) = removed {
+            Some(format!(
+                "Trigger::LoyaltyAbilityActivatedFor {{ filter: {filter}, who: {who}, removed: {removed} }}"
+            ))
+        } else if is_loyalty {
             Some(format!(
                 "Trigger::LoyaltyAbilityActivated {{ filter: {filter}, who: {who} }}"
             ))
@@ -897,6 +902,10 @@ impl Tx<'_> {
         }
         let combat = damage == DamageHeard::Combat;
         match (target, combat) {
+            // The card says "an opponent", its script does not (Kediss).
+            (Some("Player"), true) if self.lane_faults_only_an_opponent() => {
+                Some(format!("Trigger::DealsCombatDamageToOpponent({filter})"))
+            }
             (Some("Player"), true) => Some(format!("Trigger::DealsCombatDamageToPlayer({filter})")),
             (Some("Player,Planeswalker" | "Planeswalker,Player"), true) => Some(format!(
                 "Trigger::DealsCombatDamageToPlayerOrPlaneswalker({filter})"

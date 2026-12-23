@@ -38,6 +38,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if !self.makes_activation_mana(player, legal, source, index) {
             return false;
         }
+        if self.taps_make_other_mana() {
+            return true;
+        }
         if crate::casting::ability_mana_spending(&self.state, player, source) != ManaSpending::EXACT
         {
             return true;
@@ -101,7 +104,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if crate::casting::spell_mana_spending(&self.state, player, card) != ManaSpending::EXACT {
             return true;
         }
-        if self.taps_trigger_more_mana() {
+        if self.taps_trigger_more_mana() || self.taps_make_other_mana() {
             return true;
         }
         let mut reach = Reach::default();
@@ -203,6 +206,15 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     .any(baylee_cards_dsl::AbilityDef::is_triggered_mana_ability)
             })
         })
+    }
+
+    /// Whether a permanent tapped for mana may produce another type or
+    /// amount than its ability says (CR 106.12b), so no cost is refused on
+    /// what the abilities say.
+    ///
+    /// COMPAT(rules_revision 6): below it a cost was refused all the same.
+    fn taps_make_other_mana(&self) -> bool {
+        self.state.rules_revision >= 6 && self.state.effects.may_replace_mana()
     }
 
     /// What mana ability `index` of `id` adds to `reach`: the colours its

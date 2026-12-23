@@ -25,6 +25,7 @@
 //! attacks, which is one of the assignments its controller could have chosen.
 
 mod attack;
+pub(crate) mod attack_bans;
 mod block;
 mod damage;
 mod defenders;

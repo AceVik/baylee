@@ -5032,7 +5032,7 @@ impl Tx<'_> {
                     .and_then(|s| s.strip_suffix(')'))
                     .and_then(|s| s.parse::<u32>().ok())
                     .is_some(),
-                Price::RepeatedMana { .. } | Price::Together(_) => false,
+                Price::RepeatedMana { .. } | Price::Together(_) | Price::ItsManaCost => false,
             };
             if !valid_any_player {
                 return self.deny("an unless-cost paid by `Player`".to_string());
@@ -5142,6 +5142,21 @@ impl Tx<'_> {
             }
             return self.deny(format!("an unless-cost of `{raw}`"));
         }
+        if raw == "DefinedCost_Self" {
+            return Some(Price::ItsManaCost);
+        }
+        // A number the script counts under a name of its own (Draco's {10}
+        // less {2} for each basic land type).
+        if raw.len() > 1
+            && raw.bytes().all(|b| b.is_ascii_alphabetic())
+            && self
+                .svars
+                .get(raw)
+                .is_some_and(|v| v.starts_with("Number$") || v.starts_with("Count$"))
+            && let Some(counted) = self.amount_or_count_ext(raw)
+        {
+            return Some(Price::Generic(counted));
+        }
         if raw.starts_with("Waterbend<")
             && let Some(price) = self.wave18b_try_waterbend_unless_price(raw)
         {
@@ -5160,7 +5175,10 @@ impl Tx<'_> {
         {
             return Some(Price::Part("Sacrifice(&Filter::This)".to_string()));
         }
-        if let Some(price) = self.lane_faults_price_with_draws(raw) {
+        if let Some(price) = self
+            .lane_faults_price_with_draws(raw)
+            .or_else(|| self.lane_faults_price_with_this_spell(raw))
+        {
             return price;
         }
         let (mana, parts) = self.cost_pieces(raw)?;
@@ -5186,7 +5204,10 @@ impl Tx<'_> {
             {
                 Some(Price::Part(one.clone()))
             }
-            _ => self.deny(format!("an unless-cost of `{raw}`")),
+            (m, many) => super::lane_faults::Together::of_all(m, many)
+                .filter(|_| !many.is_empty())
+                .map(Price::Together)
+                .or_else(|| self.deny(format!("an unless-cost of `{raw}`"))),
         }
     }
 
@@ -5281,6 +5302,12 @@ impl Tx<'_> {
                  times: {times}, paid: &[{list}], unpaid: &[] }}"
             ),
             (Price::Together(price), false) => price.effect(payer, "", &list),
+            (Price::ItsManaCost, false) => {
+                format!("Effect::PlayerMayPayItsManaCostOr {{ player: {payer}, effect: &{one} }}")
+            }
+            (Price::ItsManaCost, true) => {
+                return self.deny("an offer to pay the source's own mana cost".to_string());
+            }
             (Price::Together(price), true) => price.effect(payer, &list, ""),
             (Price::Part(part), false) => {
                 if let Some(n) = part.strip_prefix("__PAY_ENERGY__:") {
@@ -7143,11 +7170,19 @@ impl Tx<'_> {
             // The bare line only: the reference narrows it with keys this
             // rule does not claim, and those refuse.
             "Fog" => vec!["Effect::PreventAllCombatDamageThisTurn".to_string()],
+            "EachDamage" => self.lane_faults_each_damage(p, target, single_target)?,
+            "DamageAll" if p.has("DamageSource") => {
+                self.lane_faults_group_damage_by(p, target, single_target)?
+            }
             "DamageAll" => {
                 if targets_here {
                     let mut probe = p.clone();
                     if let Some(effs) = self.evenly_divided_damage_all(&mut probe, target) {
                         *p = probe;
+                        return Some(effs);
+                    }
+                    if let Some(effs) = self.lane_faults_player_and_theirs(p, target, single_target)
+                    {
                         return Some(effs);
                     }
                     return self.wave30_top_targeted_player_damage_all(p, target, single_target);
@@ -7332,7 +7367,9 @@ impl Tx<'_> {
                 let snapshot = p.clone();
                 let saved_unclaimed = self.unclaimed.borrow().clone();
                 let saved_statics_len = self.body.statics.len();
-                if let Some(effects) = self.static_effect(p, target) {
+                if let Some(effects) = self.lane_faults_player_cant_attack(p, target) {
+                    effects
+                } else if let Some(effects) = self.static_effect(p, target) {
                     effects
                 } else {
                     p.clone_from(&snapshot);

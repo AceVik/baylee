@@ -1949,6 +1949,7 @@ pub(super) fn cost_part_names_this(part: &baylee_cards_dsl::CostPart) -> bool {
         | CostPart::ReturnToHand(f)
         | CostPart::ExileFromGraveyard(f)
         | CostPart::MoveCard(baylee_cards_dsl::MoveCost { filter: f, .. })
+        | CostPart::UntapOther(f)
         | CostPart::ExileFromGraveyardX(f)
         | CostPart::ExileFromSingleGraveyard { filter: f, .. } => filter_names_this(f),
         _ => false,

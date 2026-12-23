@@ -772,6 +772,12 @@ pub enum Amount {
     /// Every counter on the ability's source, regardless of type or target.
     /// Uses the original incarnation's last known information (CR 608.2h).
     TotalCountersOnSource,
+    // Lane "faults".
+    /// How many players have a part in [`Self::ThisWay`]: "for each player
+    /// who controlled a permanent destroyed this way" (*Shai-Hulud*). Whose
+    /// part it is, is what [`Self::ThisWayBy`] says. Appended to preserve
+    /// replay identities.
+    PlayersThisWay(ThisWay),
 }
 
 /// The recipient [`Amount::DamageThisTurn`] counts.

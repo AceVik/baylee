@@ -146,6 +146,7 @@ pub struct AttackRules<'a> {
     idle_defenders: Vec<&'a crate::effects::ContinuousEffect>,
     cant_attack_you: Vec<&'a crate::effects::ContinuousEffect>,
     cant_attack_you_or_pws: Vec<&'a crate::effects::ContinuousEffect>,
+    cant_attack_player: Vec<&'a crate::effects::ContinuousEffect>,
     cant_be_attacked_by: Vec<&'a crate::effects::ContinuousEffect>,
     attack_tax_life: Vec<&'a crate::effects::ContinuousEffect>,
     attack_tax_mana: Vec<&'a crate::effects::ContinuousEffect>,
@@ -178,6 +179,7 @@ impl<'a> AttackRules<'a> {
         let mut idle_defenders = Vec::new();
         let mut cant_attack_you = Vec::new();
         let mut cant_attack_you_or_pws = Vec::new();
+        let mut cant_attack_player = Vec::new();
         let mut cant_be_attacked_by = Vec::new();
         let mut attack_tax_life = Vec::new();
         let mut attack_tax_mana = Vec::new();
@@ -205,6 +207,7 @@ impl<'a> AttackRules<'a> {
                 }
                 Modifier::CantAttackYou => cant_attack_you.push(fx),
                 Modifier::CantAttackYouOrYourPlaneswalkers => cant_attack_you_or_pws.push(fx),
+                Modifier::CantAttackPlayer { .. } => cant_attack_player.push(fx),
                 Modifier::CantBeAttackedBy(_) => cant_be_attacked_by.push(fx),
                 Modifier::AttackTaxLife { .. } => attack_tax_life.push(fx),
                 Modifier::AttackTaxMana { .. } | Modifier::AttackManaTax { .. } => {
@@ -241,6 +244,7 @@ impl<'a> AttackRules<'a> {
             idle_defenders,
             cant_attack_you,
             cant_attack_you_or_pws,
+            cant_attack_player,
             cant_be_attacked_by,
             attack_tax_life,
             attack_tax_mana,
@@ -955,6 +959,7 @@ impl<'a> AttackRules<'a> {
             && self.idle_defenders.is_empty()
             && self.cant_attack_you.is_empty()
             && self.cant_attack_you_or_pws.is_empty()
+            && self.cant_attack_player.is_empty()
             && self.cant_be_attacked_by.is_empty()
             && self.attack_tax_life.is_empty()
             && self.attack_tax_mana.is_empty()
@@ -1068,6 +1073,13 @@ impl<'a> AttackRules<'a> {
             && self.cant_attack_you_or_pws.iter().any(|fx| {
                 fx.controller == protected_player && crate::effects::applies_to(state, fx, obj)
             })
+        {
+            return false;
+        }
+        if self
+            .cant_attack_player
+            .iter()
+            .any(|fx| super::attack_bans::forbids(state, fx, obj, defender))
         {
             return false;
         }

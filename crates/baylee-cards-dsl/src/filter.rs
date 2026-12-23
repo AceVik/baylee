@@ -705,6 +705,13 @@ pub enum Filter {
     /// Side-Door). A nameless object shares a name with nothing (CR 201.2a).
     /// Lane "faults", appended to preserve replay identities.
     SharesNameWithPermanent(&'static Filter),
+    /// Has the same name (`CR 201.2`) as the reference object: "cards in all
+    /// graveyards with the same name as that spell" (the Shrines of Odyssey).
+    SharesNameWithReference,
+    /// Has the same name (`CR 201.2`) as a card in a graveyard that matches
+    /// the inner filter, which is read for the same player: "an instant card
+    /// with the same name as a card in your graveyard" (Frostpyre Arcanist).
+    SharesNameWithCardInGraveyard(&'static Filter),
 }
 
 /// What kind of source produced mana a spell was cast with

@@ -436,6 +436,15 @@ among by the permanent's controller (CR 616.1): one
 `YesNoPrompt::UseDamageClearingReplacement` each, whose `source` names the card
 that would do it (no source: the effect that only removes the damage). Below it
 the targets went one by one and the order was fixed.
+"Destroyed this way" and what an instruction remembers count what it did itself
+(`event::JournalEntry::aside`); below it the return of a card a departed
+permanent held in exile and the Aura destroyed by umbra armor counted too. What
+is produced instead of a tap's mana applies to all the ability makes, each
+effect once and in the player's order (CR 106.12b, 616.1,
+`resolve::tapped_mana`), and no cost is refused for what the sources' own words
+say while such an effect applies; below it each type was replaced as it came,
+in the order the effects began. The order is asked as a color
+(`Pending::ChooseColor`), and only where it decides one.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,

@@ -3,7 +3,7 @@
 use super::{damage_this_turn, live_context, matches_with_context};
 use crate::state::GameState;
 use crate::text_changes::RuleContext;
-use crate::zone::ZoneLocation;
+use crate::zone::{Zone, ZoneLocation};
 use baylee_cards_dsl::{Amount, CounterKind, Filter, ZoneSel};
 use baylee_core::ids::{ObjectId, PlayerId};
 
@@ -617,9 +617,10 @@ pub(crate) fn amount_with_event_amount(
         // wrong number. No card does (Kraven's Last Hunt and The Last Ronin
         // name their `when`'s own count, 28.11.2026); one that does needs the
         // resolution's journal kept for its condition instead.
-        Amount::EventAmount | Amount::ThisWay(_) | Amount::ThisWayBy { .. } => {
-            event_amount.unwrap_or(0)
-        }
+        Amount::EventAmount
+        | Amount::ThisWay(_)
+        | Amount::ThisWayBy { .. }
+        | Amount::PlayersThisWay(_) => event_amount.unwrap_or(0),
         Amount::EventManaValue => context.event_mana_value.unwrap_or(0),
         // Resolved in resolve.rs, which has the stack object these read.
         Amount::DevotionToManaColor
@@ -1238,6 +1239,25 @@ fn basic_land_types(
         .iter()
         .filter(|t| seen.contains(*t))
         .count() as u32
+}
+
+/// The version of `source` an ability means that is on the stack after its
+/// source has left: what that one exiled (CR 113.7a, 608.2h). `None` while the
+/// source is where it was.
+pub(crate) fn exiling_version(state: &GameState, source: ObjectId) -> Option<u32> {
+    // COMPAT(rules_revision 6): below it the cards were no longer found.
+    if state.rules_revision < 6 {
+        return None;
+    }
+    let object = state.object(source)?;
+    if matches!(object.zone, Zone::Battlefield | Zone::Stack) {
+        return None;
+    }
+    let version = object.version.checked_sub(1)?;
+    state
+        .damage_source(source, Some(version))
+        .is_some_and(|before| before.zone == Zone::Battlefield)
+        .then_some(version)
 }
 
 /// Cards in exile linked to `context.source` (at `source_version` if given,

@@ -57,7 +57,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         id: ObjectId,
     ) -> Option<(ManaCost, &'static [CostPart], bool)> {
         let o = self.state.object(id)?;
-        if o.zone != Zone::Battlefield || !o.status.contains(Status::FACE_DOWN) {
+        if o.zone != Zone::Battlefield
+            || !o.status.contains(Status::FACE_DOWN)
+            || self.state.stays_face_down(o)
+        {
             return None;
         }
         let face = self
@@ -261,6 +264,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             // counter on it if its megamorph cost was paid to turn it face up.
             crate::entry::put_counters(&mut self.state, player, id, CounterKind::P1P1, 1);
         }
+        self.state.as_turned_face_up(id);
         self.state
             .journal
             .record(GameEvent::TurnedFaceUp { object: id });

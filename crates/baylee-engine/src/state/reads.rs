@@ -67,6 +67,7 @@ pub(crate) fn filter_reads_board_state(filter: &baylee_cards_dsl::Filter) -> boo
         | Filter::AttachedHostOfRemembered
         | Filter::BlockedByRemembered
         | Filter::SharesNameWithPermanent(_)
+        | Filter::SharesNameWithCardInGraveyard(_)
         | Filter::SharesNameWithAnotherPermanent => true,
         Filter::And(parts) | Filter::Or(parts) => parts.iter().any(filter_reads_board_state),
         Filter::Not(f) | Filter::ControllerControls(f) | Filter::TargetsYouControl(f) => {
@@ -97,7 +98,8 @@ fn filter_reads_reference_at(filter: &baylee_cards_dsl::Filter, depth: u8) -> bo
         | Filter::NotControlledByReferenceController
         | Filter::SharesCreatureTypeWithOtherTarget
         | Filter::SharesTypeWithReference(_)
-        | Filter::SharesCardTypeWithReference => true,
+        | Filter::SharesCardTypeWithReference
+        | Filter::SharesNameWithReference => true,
         Filter::CmcAtMostAmount(amt)
         | Filter::CmcEqualsAmount(amt)
         | Filter::PowerAtMostAmount(amt)
@@ -116,6 +118,7 @@ fn filter_reads_reference_at(filter: &baylee_cards_dsl::Filter, depth: u8) -> bo
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
         | Filter::SharesNameWithPermanent(f)
+        | Filter::SharesNameWithCardInGraveyard(f)
         | Filter::TargetsYouControl(f) => filter_reads_reference_at(f, depth),
         _ => false,
     }
@@ -449,6 +452,7 @@ fn filter_reads_crime(filter: &baylee_cards_dsl::Filter, depth: u8) -> bool {
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
         | Filter::SharesNameWithPermanent(f)
+        | Filter::SharesNameWithCardInGraveyard(f)
         | Filter::TargetsYouControl(f) => filter_reads_crime(f, depth),
         _ => false,
     }
@@ -745,6 +749,7 @@ fn filter_reads_expend(filter: &baylee_cards_dsl::Filter, depth: u8) -> bool {
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
         | Filter::SharesNameWithPermanent(f)
+        | Filter::SharesNameWithCardInGraveyard(f)
         | Filter::TargetsYouControl(f) => filter_reads_expend(f, depth),
         _ => false,
     }
@@ -1570,6 +1575,7 @@ fn filter_matches(
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
         | Filter::SharesNameWithPermanent(f)
+        | Filter::SharesNameWithCardInGraveyard(f)
         | Filter::TargetsYouControl(f) => filter_matches(f, cond_pred, amt_pred, depth),
         _ => false,
     }
@@ -2082,6 +2088,7 @@ fn filter_reads_cast_origin_zone(filter: &baylee_cards_dsl::Filter, depth: u8) -
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
         | Filter::SharesNameWithPermanent(f)
+        | Filter::SharesNameWithCardInGraveyard(f)
         | Filter::TargetsYouControl(f)
         | Filter::ActivatedAbilityFrom(f) => filter_reads_cast_origin_zone(f, depth + 1),
         Filter::CmcAtMostAmount(a)
@@ -2563,6 +2570,7 @@ fn filter_reads_fm(
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
         | Filter::SharesNameWithPermanent(f)
+        | Filter::SharesNameWithCardInGraveyard(f)
         | Filter::TargetsYouControl(f)
         | Filter::FirstMatchingSpellThisTurn(f)
         | Filter::ActivatedAbilityFrom(f) => filter_reads_fm(f, filter_pred, depth + 1),
@@ -3820,6 +3828,7 @@ fn filter_has_surveilled(filter: &baylee_cards_dsl::Filter, depth: u8) -> bool {
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
         | Filter::SharesNameWithPermanent(f)
+        | Filter::SharesNameWithCardInGraveyard(f)
         | Filter::TargetsYouControl(f) => filter_has_surveilled(f, depth + 1),
         _ => false,
     }

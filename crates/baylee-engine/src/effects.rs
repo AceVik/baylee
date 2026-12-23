@@ -294,6 +294,10 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::OpponentsCantActivate
         | Modifier::UnspentManaStays { .. }
         | Modifier::UnspentManaBecomes(_)
+        | Modifier::TappedManaInstead(_)
+        | Modifier::CantBeTurnedFaceUp
+        | Modifier::CantAttackPlayer { .. }
+        | Modifier::InsteadOfLosing(_)
         | Modifier::CantBecomeUntapped
         | Modifier::InsteadOfDestruction(_)
         | Modifier::DrawBeforeConniving
@@ -808,7 +812,10 @@ impl EffectTable {
         );
         self.hints.insert_if(
             RuleHints::MANA_REPLACEMENT,
-            matches!(fx.modifier, Modifier::ReplaceTappedMana { .. }),
+            matches!(
+                fx.modifier,
+                Modifier::ReplaceTappedMana { .. } | Modifier::TappedManaInstead(_)
+            ),
         );
         self.hints.insert_if(
             RuleHints::PERMANENT_GUARD,
@@ -1077,6 +1084,7 @@ impl EffectTable {
                     | Modifier::PlayersCantLose
                     | Modifier::NamedPlayersCantLose(_)
                     | Modifier::ReplaceNextGameLoss { .. }
+                    | Modifier::InsteadOfLosing(_)
                     | Modifier::PlayersCantWin(_)
                     | Modifier::DrawLimitPerTurn { .. }
                     | Modifier::SkipUntapStep { .. }
@@ -2241,6 +2249,13 @@ mod tests {
                 color: Some(baylee_core::mana::ManaColor::Red),
             },
             Modifier::UnspentManaBecomes(baylee_core::mana::ManaColor::Colorless),
+            Modifier::TappedManaInstead(baylee_cards_dsl::TappedProduction::Times(2)),
+            Modifier::CantBeTurnedFaceUp,
+            Modifier::CantAttackPlayer {
+                player: baylee_core::ids::PlayerId::new(0),
+                permanents: false,
+            },
+            Modifier::InsteadOfLosing(baylee_cards_dsl::LossInstead::ExileSource { life: None }),
             Modifier::CantBecomeUntapped,
             Modifier::InsteadOfDestruction(
                 baylee_cards_dsl::DestructionInstead::SacrificeSourceForIndestructible,
@@ -2899,7 +2914,7 @@ mod tests {
 
         assert_eq!(
             declared.len(),
-            345,
+            349,
             "read {} variants out of the declaration, which is not the enum",
             declared.len()
         );
@@ -3042,7 +3057,7 @@ mod tests {
         // OpponentsCantActivate restricts a player without changing the
         // source's characteristics or locking in a set of permanents.
         assert!(!locks_its_set(&Modifier::OpponentsCantActivate));
-        assert_eq!((locking, all.len() - locking), (94, 256));
+        assert_eq!((locking, all.len() - locking), (94, 260));
     }
 
     /// An `ObjectId` alone is not an identity: an id is stable for a whole
