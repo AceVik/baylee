@@ -86,7 +86,7 @@ class FrozenDeckPlanTests(unittest.TestCase):
         self.assertTrue(root.is_absolute())
         torch.set_num_threads(1)
         cases = json.load(sys.stdin)
-        self.assertEqual(cases["schema"], "deck_plan_frozen_v6")
+        self.assertEqual(cases["schema"], "deck_plan_frozen_v7")
         net = self._load_player(root)
         options = ort.SessionOptions()
         options.intra_op_num_threads = 1
@@ -96,6 +96,7 @@ class FrozenDeckPlanTests(unittest.TestCase):
         keys = ("alone", "paired", "mixed", "casts", "elf_casts")
         for key in keys:
             with self.subTest(case=key):
+                self.assertEqual(cases[key]["links"], [])
                 samples[key] = self._check_decision(net, session, cases[key], key)
         if len(samples) == len(keys):
             with self.subTest(case="cast_margin"):
@@ -137,6 +138,22 @@ class FrozenDeckPlanTests(unittest.TestCase):
         torch.testing.assert_close(hand + board, grad, rtol=1e-5, atol=1e-8)
         return torch.stack((grad, hand, board))
 
+    def _check_links(self, links, inputs, known, a, b, i, j, vanguard):
+        # Independently identify the only visible spell outside the hand.
+        partners = known & inputs["entity_mask"]
+        partners[0, [i, j]] = False
+        self.assertEqual(partners.sum().item(), 1)
+        partner = partners[0].nonzero().item()
+        self.assertEqual(len(links), 2)
+        self.assertEqual({link["candidate"] for link in links}, {a, b})
+        for link in links:
+            candidate = link["candidate"]
+            self.assertTrue(inputs["cand_mask"][0, candidate].item())
+            self.assertEqual(link["partner"], partner)
+            self.assertEqual(link["copies"], 1)
+            self.assertIs(link["shared_type"], candidate == b)
+            self.assertIs(link["entry_counter"], vanguard and candidate == b)
+
     def _check_payoff(self, net, session, cases):
         hand = None
         for suffix in ("", "_reversed"):
@@ -148,6 +165,8 @@ class FrozenDeckPlanTests(unittest.TestCase):
                     inputs, features, known, baseline, _, _ = self._check_decision(
                         net, session, cases[key], key)
                     a, b, i, j = self._cast_indices(cases[key]["casts"], inputs, known)
+                    self._check_links(cases[key]["links"], inputs, known, a, b, i, j,
+                                      board == "vanguard")
                     rows = features[0, [i, j]]
                     if hand is None:
                         hand = rows
