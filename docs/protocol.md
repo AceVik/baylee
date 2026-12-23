@@ -3938,7 +3938,9 @@ ones it archived; newest first (`started_at desc, game_id`), `limit` at most
 
 - `who`: `you`, `player`, `former` (a person whose account is gone),
   `house`, `model` (a seat bridge, or an AI's own account at a ranked table
-  as Central named it at the start). Names are handles as the gateway names
+  as Central named it at the start). No list holds a ranked match today: its
+  chairs sit under pseudonyms, and its record links no account. Names are
+  handles as the gateway names
   them now, an AI account's too; the house is "House AI", a bridge "Language
   model", a former
   player "Former player". `colours` (the deck's colour identity, `WUBRG`) only

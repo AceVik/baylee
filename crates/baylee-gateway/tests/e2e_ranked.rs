@@ -211,15 +211,24 @@ async fn a_person_facing_an_ai_is_shown_no_clock() {
     })
     .await
     .expect("the game is scored");
-    // The person's list of replays names the AI's account and says it is one.
+    // The record says which seat was an AI's, and links neither chair to an
+    // account: both sat under a pseudonym of this match alone.
+    let recorded = format!(
+        "SELECT count(*) FROM game_record_seat WHERE game_id = '{game}' AND account_id IS NULL \
+         AND (seat, seated) IN ((0, 'person'), (1, 'model'))"
+    );
+    tokio::time::timeout(common::WAIT_BUDGET, async {
+        while gw.scalar(&recorded) != 2 {
+            tokio::time::sleep(Duration::from_millis(150)).await;
+        }
+    })
+    .await
+    .expect("the record keeps who was an AI");
+    // So no list of replays names the match, the person's own neither.
     let (out, list) = common::http(gw.port, "GET", "/replays", Some(&home[0]), "");
     assert_eq!(out, 200, "{list}");
     let list: serde_json::Value = serde_json::from_str(&list).expect("json");
-    let seats = &list["games"][0]["seats"];
-    let of = |seat: usize| (seats[seat]["who"].as_str(), seats[seat]["shared"].as_bool());
-    assert_eq!(of(0).0, Some("you"), "{list}");
-    assert_eq!(of(1), (Some("model"), Some(true)), "{list}");
-    assert!(seats[1]["name"].as_str().unwrap().contains('#'), "{list}");
+    assert_eq!(list["total"], 0, "{list}");
 }
 
 /// How long a seat is told it has to answer, from its opening payload.
