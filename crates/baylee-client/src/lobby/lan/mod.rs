@@ -363,8 +363,9 @@ fn keep(
     }
 }
 
-/// Whether the sheet has the keys. `Esc` puts it away.
-pub(super) fn keys(codes: &ButtonInput<KeyCode>, state: &mut LobbyState) -> bool {
+/// Whether the sheet has the keys. `Esc` puts it away. Asked every frame, so
+/// the state comes in its wrapper: a plain borrow would mark it changed.
+pub(super) fn keys(codes: &ButtonInput<KeyCode>, state: &mut ResMut<LobbyState>) -> bool {
     if !state.lan.open {
         return false;
     }
