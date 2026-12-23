@@ -1,0 +1,98 @@
+use crate::cardstructure::{
+    Forest,
+    compat::{Compared, superset},
+    digest,
+};
+use serde_json::{Value, json};
+
+fn fixture() -> anyhow::Result<(Compared, Value)> {
+    let model = Forest::new();
+    let mut compiled = Forest::new();
+    let common = compiled.node("shared", &[], vec![]);
+    let held = compiled.node("held", &[], vec![common]);
+    let other = compiled.node("outside", &[], vec![]);
+    let mut faces = Vec::new();
+    for (card, face, node) in [
+        (3, 0, common),
+        (10, 0, held),
+        (3, 1, common),
+        (10, 1, common),
+        (4, 0, 0),
+    ] {
+        let root = format!("c/{card}/{face}");
+        compiled.roots.insert(root.clone(), node);
+        faces.push(json!({"root":root,"card":card,"face":face}));
+    }
+    for root in ["a/3/0/0", "t/10", "ta/10/0", "q/1"] {
+        compiled.roots.insert(root.into(), other);
+    }
+    let labels = json!({"version":1,"catalog_sha256":digest(&compiled)?,"faces":faces});
+    let report = superset(&model, &compiled);
+    let compared = Compared {
+        model,
+        compiled,
+        report,
+    };
+    Ok((compared, labels))
+}
+
+#[test]
+fn split_by_card_counts_faces_and_excludes_other_roots() -> anyhow::Result<()> {
+    let (compared, labels) = fixture()?;
+    let bytes = serde_json::to_vec(&labels)?;
+    let result = serde_json::to_value(compared.card_stage_coverage(&bytes, 10)?)?;
+    assert_eq!(result["holdout_every"], 10);
+    assert_eq!(result["train_faces"], 3);
+    assert_eq!(result["validation_faces"], 2);
+    assert_eq!(result["both"], json!(["shared"]));
+    assert_eq!(result["train_only"], json!([]));
+    assert_eq!(result["validation_only"], json!(["held"]));
+    assert_eq!(result["neither"], json!(["outside"]));
+    let alternate = serde_json::to_value(compared.card_stage_coverage(&bytes, 3)?)?;
+    assert_eq!(alternate["train_only"], json!(["held"]));
+    assert_eq!(alternate["validation_only"], json!([]));
+    for split in ["train", "validation"] {
+        let counts = &result[split];
+        assert_eq!(counts["any_new_tag"]["roots"], 2);
+        assert_eq!(counts["any_new_tag"]["cards"], 1);
+        assert_eq!(counts["by_tag"]["shared"], counts["any_new_tag"]);
+        assert_eq!(counts["by_tag"]["outside"]["roots"], 0);
+        assert_eq!(counts["by_tag"]["outside"]["cards"], 0);
+    }
+    assert_eq!(result["train"]["by_tag"]["held"]["roots"], 0);
+    assert_eq!(result["validation"]["by_tag"]["held"]["roots"], 1);
+    assert_eq!(result["validation"]["by_tag"]["held"]["cards"], 1);
+    Ok(())
+}
+
+#[test]
+fn split_requires_complete_unique_faces_of_this_catalog() -> anyhow::Result<()> {
+    let (compared, labels) = fixture()?;
+    let bytes = serde_json::to_vec(&labels)?;
+    for every in [0, 1, 11] {
+        assert!(compared.card_stage_coverage(&bytes, every).is_err());
+    }
+    let mut missing = labels.clone();
+    missing["faces"].as_array_mut().unwrap().pop();
+    let mut duplicate = labels.clone();
+    let extra = labels["faces"][0].clone();
+    duplicate["faces"].as_array_mut().unwrap().push(extra);
+    for bad in [missing, duplicate] {
+        let bytes = serde_json::to_vec(&bad)?;
+        assert!(compared.card_stage_coverage(&bytes, 10).is_err());
+    }
+    for (path, value) in [
+        ("/version", json!(2)),
+        ("/catalog_sha256", json!("ab".repeat(32))),
+        ("/faces/0/root", json!("c/99/0")),
+        ("/faces/0/root", json!("t/10")),
+        ("/faces/0/card", json!(10)),
+        ("/faces/0/face", json!(1)),
+    ] {
+        let mut bad = labels.clone();
+        *bad.pointer_mut(path).unwrap() = value;
+        let bytes = serde_json::to_vec(&bad)?;
+        assert!(compared.card_stage_coverage(&bytes, 10).is_err(), "{path}");
+    }
+    Ok(())
+}

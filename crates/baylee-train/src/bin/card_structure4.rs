@@ -24,6 +24,12 @@ struct Args {
     /// Include current root and owner counts per new operator in the comparison.
     #[arg(long, requires = "check_model")]
     operator_coverage: bool,
+    /// Measure new operators separately in training and validation face roots.
+    #[arg(long, requires = "check_model")]
+    card_stage_labels: Option<PathBuf>,
+    /// Hold out cards whose index is divisible by this number (default 10).
+    #[arg(long, requires = "card_stage_labels")]
+    holdout_every: Option<u32>,
     /// With `--check-model`: write the name of every card this build has
     /// that the model does not read as it was trained, one a line, sorted:
     /// those drift withdraws and those appended since the export
@@ -107,6 +113,11 @@ fn main() -> anyhow::Result<()> {
     });
     if args.operator_coverage {
         comparison["operator_coverage"] = serde_json::to_value(compared.operator_coverage())?;
+    }
+    if let Some(path) = &args.card_stage_labels {
+        comparison["card_stage_coverage"] = serde_json::to_value(
+            compared.card_stage_coverage(&fs::read(path)?, args.holdout_every.unwrap_or(10))?,
+        )?;
     }
     println!("{}", serde_json::to_string_pretty(&comparison)?);
     if let Some(out) = &args.unread_cards {

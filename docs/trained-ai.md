@@ -1043,6 +1043,15 @@ tokens and reserved abilities. This says nothing about how often a
 training game encounters a rule. The strict comparison still fails when
 a known rule changed or disappeared.
 
+For the card stage add `--card-stage-labels FILE` with the matching
+`card_structure4 --labels` output. This checks catalog identity and
+completeness of the face index. Only the labeled `c/` roots contribute.
+The split holds out all faces of cards whose index is divisible by
+`--holdout-every` (default 10), as in `card_stage4.py`. The report lists
+operators found in both parts, in just one or in neither. An operator
+seen only in validation cannot learn from the training faces. Keep the
+split fixed and measure actual gradients separately.
+
 **Superset** (`eval4 --catalog-superset`) accepts a newer catalog when every
 root the model knows is in it with an identical tree. References the model
 knows read the same row of its own table as in training, bit for bit.

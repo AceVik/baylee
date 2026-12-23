@@ -4,6 +4,10 @@ use crate::cardstructure::labels::tags_under;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
+mod split;
+#[cfg(test)]
+mod split_tests;
+
 #[derive(Default)]
 struct Reach {
     roots: usize,
@@ -53,10 +57,15 @@ impl Compared {
     /// of them. Includes unused tags. This measures the catalog, not games.
     #[must_use]
     pub fn operator_coverage(&self) -> impl Serialize + '_ {
-        self.coverage()
+        self.coverage(
+            self.compiled
+                .roots
+                .iter()
+                .map(|(key, &id)| (key.as_str(), id)),
+        )
     }
 
-    fn coverage(&self) -> Coverage<'_> {
+    fn coverage<'k>(&self, roots: impl IntoIterator<Item = (&'k str, u32)>) -> Coverage<'_> {
         let mut new: BTreeMap<_, _> = self
             .report
             .new_tags
@@ -65,7 +74,7 @@ impl Compared {
             .collect();
         let mut any = Reach::default();
         if !new.is_empty() {
-            for (key, &root) in &self.compiled.roots {
+            for (key, root) in roots {
                 let mut hit = false;
                 for tag in tags_under(&self.compiled, root) {
                     if let Some(reach) = new.get_mut(tag) {
@@ -119,7 +128,13 @@ mod tests {
             compiled,
             report,
         };
-        let coverage = compared.coverage();
+        let coverage = compared.coverage(
+            compared
+                .compiled
+                .roots
+                .iter()
+                .map(|(key, &id)| (key.as_str(), id)),
+        );
         assert_eq!(
             coverage.any_new_tag,
             Counts {
