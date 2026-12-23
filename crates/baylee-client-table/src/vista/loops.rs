@@ -64,6 +64,9 @@ mod reel;
 
 /// How long a loop takes to come in over its still.
 const FADE_IN: f32 = 0.6;
+/// The same where the film lies inside a larger painting, whose own still
+/// stands there already.
+const FADE_IN_SET: f32 = 0.4;
 
 /// How long a loop nobody sees keeps its decoder before freeing it.
 const KEEP: Duration = Duration::from_secs(4);
@@ -438,7 +441,7 @@ fn light(
     real_time: Option<Res<Time<Real>>>,
     time: Res<Time>,
     loops: Res<Loops>,
-    surfaces: Query<(&Vista, &MaterialNode<VistaMaterial>)>,
+    surfaces: Query<(&Vista, &MaterialNode<VistaMaterial>, Has<super::Inset>)>,
     materials: Option<ResMut<Assets<VistaMaterial>>>,
 ) {
     let Some(mut materials) = materials else {
@@ -447,8 +450,8 @@ fn light(
     let dt = real_time
         .as_deref()
         .map_or_else(|| time.delta_secs(), Time::delta_secs);
-    let fade_step = dt / FADE_IN;
-    for (kind, handle) in &surfaces {
+    for (kind, handle, inset) in &surfaces {
+        let fade_step = dt / if inset { FADE_IN_SET } else { FADE_IN };
         let Some(lp) = loops.of(*kind) else {
             continue;
         };
