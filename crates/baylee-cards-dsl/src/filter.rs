@@ -717,6 +717,22 @@ pub enum Filter {
     /// new object (CR 400.7). Recorded only while a card in the game asks.
     /// Appended to preserve replay identities.
     HasDealtDamage,
+    /// Attacking a player the relation names, itself and not a planeswalker
+    /// that player controls or a battle they protect (CR 506.3, 508.1b):
+    /// "each creature you control attacking a player" (*Jurin, Leading the
+    /// Charge*). Inside an instruction the relation is read from the
+    /// resolution, so [`crate::PlayerRel::EventPlayer`] is the player of the
+    /// pass. Appended to preserve replay identities.
+    AttackingPlayer(crate::PlayerRel),
+    /// Was dealt excess damage this turn (CR 120.10): more than lethal
+    /// damage, counting what was already marked on it and that any damage
+    /// from a source with deathtouch is lethal; for a planeswalker or a
+    /// battle more than its loyalty or defense. By any source, whatever
+    /// became of it since. A fact of the turn about one object: what left
+    /// and came back is another (CR 400.7). Recorded only while a card in
+    /// the game asks (*Maarika, Brutal Gladiator*). Appended to preserve
+    /// replay identities.
+    DealtExcessDamageThisTurn,
 }
 
 /// What kind of source produced mana a spell was cast with

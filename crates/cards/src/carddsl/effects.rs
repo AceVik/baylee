@@ -410,6 +410,7 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         Effect::SacrificeFilter { .. }
         | Effect::SacrificeAll { .. }
         | Effect::SacrificeChosenByOpponent { .. }
+        | Effect::SecretlyChooseSacrifice { .. }
         | Effect::SacrificeObject { .. }
         | Effect::SacrificeEvent
         | Effect::DungeonSacrificeThree

@@ -531,6 +531,7 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::ExileTopToPlay { .. }
         | Effect::ExileTopMayCast { .. }
         | Effect::ExileTopWithPermission { .. }
+        | Effect::ExileBottomFaceDown { .. }
         | Effect::PlotTop { .. }
         | Effect::RevealTop { .. }
         | Effect::NextDrawLooksAtTop { .. } => facts.deeds.add(Deeds::LOOKS),
@@ -598,6 +599,21 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::SacrificeFilter { who, .. } => {
             if reading.players(who).contains(&reading.me) {
                 facts.deeds.add(Deeds::ASKS);
+            }
+        }
+        Effect::SecretlyChooseSacrifice { choosers, .. } => {
+            if reading.players(choosers).contains(&reading.me) {
+                facts.deeds.add(Deeds::ASKS);
+            }
+        }
+        // Its mode is chosen after this ability has resolved, so nothing of
+        // it is certain, as for a printed modal trigger.
+        Effect::ReflexiveModal {
+            ability: AbilityDef::ModalTriggered { modes, .. },
+            ..
+        } => {
+            for mode in *modes {
+                read_list(mode.effects, false, reading, facts);
             }
         }
         Effect::PlayerMayPayOr { .. }

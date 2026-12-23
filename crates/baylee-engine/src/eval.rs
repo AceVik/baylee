@@ -4,6 +4,7 @@
 //! ability/spell controller, `this` its source object.
 
 mod amounts;
+mod attacked;
 mod conditions;
 mod defender_conditions;
 #[cfg(test)]
@@ -23,6 +24,8 @@ use crate::text_changes::{RuleContext, TextChangeMap};
 use crate::zone::Zone;
 use baylee_cards_dsl::{Filter, TargetSpec};
 use baylee_core::ids::{ObjectId, PlayerId};
+
+pub(crate) use attacked::attacked_player;
 
 pub(crate) use amounts::{
     GreatestMetric, beheld_or_revealed_mana_value, beheld_or_revealed_power,
@@ -819,6 +822,20 @@ pub(crate) fn matches_projected_with_choices(
         Filter::CastForDash => obj.riders.contains(&crate::object::Rider::Dashed),
         Filter::Emerged => obj.riders.contains(&crate::object::Rider::Emerged),
         Filter::HasDealtDamage => obj.riders.contains(&crate::object::Rider::HasDealtDamage),
+        Filter::AttackingPlayer(who) => attacked_player(state, obj).is_some_and(|attacked| {
+            players_for_source(*who, state, you, Some(this))
+                .is_some_and(|seats| seats.contains(&attacked))
+        }),
+        Filter::DealtExcessDamageThisTurn => {
+            state
+                .per_turn
+                .dealt_excess_damage
+                .items
+                .contains(&baylee_core::ids::DamageSourceRef {
+                    object: obj.id,
+                    version: obj.version,
+                })
+        }
         Filter::FirstMatchingSpellThisTurn(inner) => {
             let items = &state.per_turn.cast_spells_this_turn.items;
             let limit = items

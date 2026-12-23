@@ -1010,6 +1010,20 @@ impl GameState {
                 h.u8(player.get());
             }
         }
+        if self.per_turn.dealt_excess_damage.tracked
+            && !self.per_turn.dealt_excess_damage.items.is_empty()
+        {
+            let records = &self.per_turn.dealt_excess_damage.items;
+            h.u16(1106);
+            h.usize(records.len());
+            for reference in records {
+                h.u32(position(reference.object));
+                h.u8(moves_since(
+                    self.object_or_departed(reference.object),
+                    reference.version,
+                ));
+            }
+        }
         if self.per_turn.cards_foretold.tracked && !self.per_turn.cards_foretold.items.is_empty() {
             let mut items: Vec<_> = self.per_turn.cards_foretold.items.clone();
             items.sort_unstable();
@@ -4088,6 +4102,15 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
         F::HasDealtDamage => {
             h.u8(255);
             h.u16(1102);
+        }
+        F::AttackingPlayer(who) => {
+            h.u8(255);
+            h.u16(1104);
+            who.hash(h);
+        }
+        F::DealtExcessDamageThisTurn => {
+            h.u8(255);
+            h.u16(1105);
         }
     }
 }

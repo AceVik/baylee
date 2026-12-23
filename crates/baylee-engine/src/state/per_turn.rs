@@ -457,6 +457,9 @@ pub struct PerTurn {
     /// Whether any card in this game reads `Filter::Emerged`
     /// (`Rider::Emerged`).
     pub track_emerged: PerTurnTrackedFlag,
+    /// Permanents dealt excess damage this turn, each as the object it was
+    /// then (`Filter::DealtExcessDamageThisTurn`).
+    pub dealt_excess_damage: PerTurnTracked<baylee_core::ids::DamageSourceRef>,
     /// Whether any card in this game reads `Filter::HasDealtDamage`
     /// (`Rider::HasDealtDamage`).
     pub track_has_dealt_damage: PerTurnTrackedFlag,
@@ -1048,6 +1051,7 @@ impl PerTurn {
             track_has_dealt_damage: PerTurnTrackedFlag::default(),
             track_exilers: PerTurnTrackedFlag::default(),
             surveilled_cards: PerTurnTracked::default(),
+            dealt_excess_damage: PerTurnTracked::default(),
             surveilled_seats: PerTurnTracked::default(),
             cards_foretold: PerTurnTracked::default(),
             discard_history: PerTurnTracked::default(),
@@ -1231,6 +1235,7 @@ impl PerTurn {
         self.counter_placement_facts.items.clear();
         self.cast_spells_this_turn.items.clear();
         self.surveilled_cards.items.clear();
+        self.dealt_excess_damage.items.clear();
         self.surveilled_seats.items.clear();
         self.cards_foretold.items.clear();
         self.discard_history.items.clear();
@@ -1324,6 +1329,7 @@ impl PerTurn {
             track_has_dealt_damage: _,
             track_exilers: _,
             surveilled_cards: _,
+            dealt_excess_damage: _,
             surveilled_seats: _,
             cards_foretold: _,
             discard_history: _,

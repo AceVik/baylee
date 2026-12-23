@@ -473,6 +473,11 @@ pub(super) fn resume_inner(
         AwaitingOp::ControlChoice(choice) => {
             super::control_choice::finish(state, &choice, chosen);
         }
+        AwaitingOp::SecretSacrifice(round) => {
+            if let Some(next) = super::secret_choice::resume(state, res, *round, chosen) {
+                return next_choice(state, res, since, next);
+            }
+        }
         AwaitingOp::SacrificeChosen { player } => {
             if let Some(&victim) = chosen.first()
                 && let Some(_owner) = state

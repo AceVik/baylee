@@ -287,6 +287,11 @@ pub fn can_block(
             baylee_cards_dsl::Modifier::CantBeBlockedByPlayer(player) => {
                 return b.controller == player && crate::effects::applies_to(state, fx, a);
             }
+            baylee_cards_dsl::Modifier::CantBeBlockedByGreaterPower => {
+                return b.characteristics().power.unwrap_or(0)
+                    > a.characteristics().power.unwrap_or(0)
+                    && crate::effects::applies_to(state, fx, a);
+            }
             baylee_cards_dsl::Modifier::CantBeBlockedBy(filter) => (filter, a, b, attacker),
             baylee_cards_dsl::Modifier::CantBlock(filter) => (filter, b, a, blocker),
             _ => return false,

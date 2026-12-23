@@ -2950,6 +2950,28 @@ impl HeuristicAgent {
                 let per_card = if permission.free { 260 } else { 180 };
                 n.saturating_mul(per_card)
             }
+            Effect::ExileBottomFaceDown { who, permission } => {
+                let cards = i64::try_from(players_for(*who)?.len()).ok()?;
+                cards * if permission.free { 260 } else { 180 }
+            }
+            // This seat names the best of them; what the others name comes on
+            // top and is not theirs to spare.
+            Effect::SecretlyChooseSacrifice { from, filter, .. } => {
+                let from = players_for(*from)?;
+                on_board(filter)?
+                    .into_iter()
+                    .filter(|o| from.contains(&o.controller))
+                    .map(|o| {
+                        let worth = Self::permanent_worth(view, o);
+                        if self.hostile(o.controller, me) {
+                            worth
+                        } else {
+                            -worth
+                        }
+                    })
+                    .max_by_key(|worth| worth.abs())
+                    .unwrap_or(0)
+            }
             Effect::ExileWithPermission { permission, .. } => {
                 let raw_bonus = if permission.free { 240 } else { 140 };
                 subject.map_or(raw_bonus, |o| {

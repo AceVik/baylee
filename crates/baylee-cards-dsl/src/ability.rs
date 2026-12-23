@@ -1762,6 +1762,13 @@ pub enum Trigger {
         /// What the card in the graveyard must match.
         filter: &'static Filter,
     },
+
+    // --- lane hand (22.12.2026) ---
+    /// Nothing the game watches for: the trigger of an ability an instruction
+    /// creates as its event has already happened
+    /// ([`crate::Effect::ReflexiveModal`], CR 603.12). No event ever matches
+    /// it. Appended to preserve replay identities.
+    Reflexive,
 }
 
 /// What kind of stack object must do the targeting for [`Trigger::BecomesTargetEx`].
@@ -2555,6 +2562,32 @@ impl AbilityDef {
                 ..
             } if crate::mana_rule::could_add_mana(effects)
         )
+    }
+
+    /// The modes of the modal ability this one creates as it resolves
+    /// ([`Effect::ReflexiveModal`]), if it creates one. They are printed as
+    /// the bullets of this ability, and a face prints one set of bullets.
+    #[must_use]
+    pub fn reflexive_modes(&self) -> Option<&'static [crate::SpellMode]> {
+        let (Self::Spell { effects, .. }
+        | Self::Activated { effects, .. }
+        | Self::ActivatedConditional { effects, .. }
+        | Self::Loyalty { effects, .. }
+        | Self::Triggered { effects, .. }) = self
+        else {
+            return None;
+        };
+        let mut found = None;
+        Effect::walk(effects, &mut 0, &mut |effect| {
+            if let Effect::ReflexiveModal {
+                ability: Self::ModalTriggered { modes, .. },
+                ..
+            } = effect
+            {
+                found = found.or(Some(*modes));
+            }
+        });
+        found
     }
 
     /// The Saga chapter numbers (1-based) this ability represents, if it is a

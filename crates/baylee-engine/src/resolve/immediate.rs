@@ -199,6 +199,15 @@ pub(super) fn exec_immediate(
             super::hidden_exile::exile_top(state, res);
             None
         }
+        Effect::ExileBottomFaceDown { who, permission } => {
+            super::hidden_exile::exile_bottom(state, res, who, permission);
+            None
+        }
+        Effect::SecretlyChooseSacrifice {
+            choosers,
+            from,
+            filter,
+        } => super::secret_choice::start(state, res, choosers, from, filter),
         Effect::MayPlayLinkedExile => super::hidden_exile::offer_play(state, res),
         Effect::MayCopyCastLinkedExile => super::hidden_exile::offer_copy(state, res),
         Effect::ReturnLinkedExile { to } => super::hidden_exile::return_cards(state, res, to),
@@ -2683,6 +2692,14 @@ pub(super) fn exec_immediate(
             reflexive::arm_general(
                 state, res, when, once, condition, targets, remember, effects,
             );
+            None
+        }
+        Effect::ReflexiveModal {
+            when,
+            once,
+            ability,
+        } => {
+            reflexive::arm_modal(state, res, when, once, ability);
             None
         }
         Effect::BecomeSaddled => {

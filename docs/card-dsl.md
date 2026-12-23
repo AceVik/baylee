@@ -2843,6 +2843,12 @@ hashes, layers and does nothing. This paragraph said THREE until
 - **`Modifier::CantBeBlockedBy(filter)`** is "can't be blocked by [filter]".
   Examples: Questing Beast (`PowerAtMost(2)`) and Delney (`PowerAtLeast(3)`).
   `combat::can_block` enforces it.
+- **`Modifier::CantBeBlockedByGreaterPower`** is "can't be blocked by creatures
+  with greater power" for the creature it affects (Tadeas gives it to each
+  attacker with reach for the combat). Both powers are read as blockers are
+  declared. `CantBeBlockedBy` compares with the source of the effect, which is
+  another creature there. It is skulk's restriction (CR 702.118b) without the
+  ability.
 - **`Modifier::MinimumBlockers(n)`** is "can't be blocked except by `n` or
   more creatures" (Gorilla Berserkers uses `3`). It restricts the whole
   declaration under CR 509.1b, so zero blockers is still legal. Menace and
@@ -4665,6 +4671,18 @@ Filters:
   `Rider::HasDealtDamage`, only in a game that holds a card asking for it. The
   reader writes it for `dealtDamagetoAny`; the client and the house AI answer
   unknown.
+- `Filter::AttackingPlayer(PlayerRel)` — attacks a player the relation names,
+  the player itself and not a planeswalker they control or a battle they
+  protect (CR 506.3). In an instruction the relation is read from the
+  resolution: inside `ForEachPlayer`, `PlayerRel::EventPlayer` is the player
+  of the pass (Jurin, Leading the Charge).
+- `Filter::DealtExcessDamageThisTurn` — was dealt excess damage this turn
+  (CR 120.10), by any source and with what was already marked on it counted:
+  more than lethal damage, where any damage from a source with deathtouch is
+  lethal; more than its loyalty or defense for a planeswalker or a battle. A
+  fact of the turn about one object, recorded only while a card of the game
+  asks (Maarika, Brutal Gladiator). The client and the house AI answer
+  unknown.
 - `Filter::BlockingSource` / `BlockedBySource` now also answer for a source
   that has left the battlefield, as it last existed (Abu Ja'far:
   `Trigger::Dies(&Filter::This)` →
@@ -5077,6 +5095,12 @@ the resolving source permanent's incarnation remains on the battlefield.
 `Effect::GrantLinkedExilePermission { permission }`. The permission otherwise
 retains its ordinary casting, payment and land-play restrictions; it grants no
 instant-speed timing.
+
+`Effect::ExileBottomFaceDown { who, permission }` takes the *bottom* card of
+each named library, face down, and gives the resolving controller the same
+kind of permission for it (Arvinox, the Mind Flail). They may look at the card
+as long as it stays exiled, whatever becomes of the source; nobody else may,
+its owner included.
 
 #### Manifest and Manifest Dread
 
@@ -5775,6 +5799,16 @@ Saga has **exact** lore count `== chapter` (`CR 702.155a`); on subsequent turns
 crossing multiple chapters triggers each crossed chapter symbol normally
 (`CR 715.2b–c`).
 
+**Secret choices (CR 101.4).**
+`Effect::SecretlyChooseSacrifice { choosers, from, filter }`: each of
+`choosers` in turn order names a permanent of `from`'s that matches, then the
+choices are revealed and `from` sacrifices those permanents together, one named
+twice once and one that can't be sacrificed not at all (Malik, Grim
+Manipulator). What is chosen stays in the suspended
+operation until the last player has chosen: no `held_choices`, no journal
+entry, and the next player is offered the same permanents either way. Do not
+build this out of two `SacrificeFilter`s, whose first choice is public.
+
 **On-resolution reflexive triggers (`CR 603.12`, `CR 603.4`).**
 `Effect::ReflexiveTrigger { when, once, condition, targets, remember, effects }`
 queues one or more separate stack triggers as the creating spell or ability
@@ -5792,6 +5826,14 @@ resolves:
   `EventObject`, `EventSubject`, `EachCreatedToken`, `SacrificedObject`,
   `EachExiledThisWay`), binding `TargetSpec::EventObject` and LKI power /
   toughness / mana value / controller onto the reflexive stack object.
+
+`Effect::ReflexiveModal { when, once, ability }` is the one with bullets:
+"When you remove a counter this way, choose one —" (Immard, the Stormcleaver).
+`ability` is a `modal_triggered!(Trigger::Reflexive, MODES)`; its mode and that
+mode's targets are chosen as it is put on the stack (CR 603.3c–d), after the
+resolution that made it, which is what an `Effect::ChooseOne` behind an "if you
+do" is not. `AbilityDef::reflexive_modes` is where the client, the seats and
+the house AI find its bullets.
 
 **Generalized delayed triggers (`CR 603.7`, `CR 603.4`).**
 `Effect::RegisterDelayedTrigger { when, condition, targets, remember, effects }`

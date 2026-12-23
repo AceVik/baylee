@@ -335,6 +335,7 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::MinimumBlockers(_)
         | Modifier::MaxBlockers(_)
         | Modifier::CantBeBlockedByPlayer(_)
+        | Modifier::CantBeBlockedByGreaterPower
         | Modifier::CantAttack
         | Modifier::AttackWithoutTappingWhileSourceUntapped { .. }
         | Modifier::CantAttackUnlessDefenderControls(_)
@@ -2284,6 +2285,7 @@ mod tests {
             Modifier::CantBeBlockedBy(&Filter::CREATURE),
             Modifier::MinimumBlockers(3),
             Modifier::CantBeBlockedByPlayer(baylee_core::ids::PlayerId::new(0)),
+            Modifier::CantBeBlockedByGreaterPower,
             Modifier::CantAttack,
             Modifier::CantAttackUnlessDefenderControls(&Filter::LAND),
             Modifier::CantAttackPlayerIdleLastTurn,
@@ -2855,7 +2857,7 @@ mod tests {
 
         assert_eq!(
             declared.len(),
-            341,
+            342,
             "read {} variants out of the declaration, which is not the enum",
             declared.len()
         );
@@ -2998,7 +3000,8 @@ mod tests {
         // OpponentsCantActivate restricts a player without changing the
         // source's characteristics or locking in a set of permanents.
         assert!(!locks_its_set(&Modifier::OpponentsCantActivate));
-        assert_eq!((locking, all.len() - locking), (95, 251));
+        // CantBeBlockedByGreaterPower restricts a declaration (+1 -> 252).
+        assert_eq!((locking, all.len() - locking), (95, 252));
     }
 
     /// An `ObjectId` alone is not an identity: an id is stable for a whole

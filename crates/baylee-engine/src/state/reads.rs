@@ -29,6 +29,7 @@ pub(crate) fn filter_reads_board_state(filter: &baylee_cards_dsl::Filter) -> boo
         | Filter::Untapped
         | Filter::Attacking
         | Filter::AttackingYouOrYourPlaneswalker
+        | Filter::AttackingPlayer(_)
         | Filter::DefendingPlayerIsYou
         | Filter::FirstMatchingSpellThisTurn(_)
         | Filter::Blocking
@@ -570,6 +571,7 @@ fn effects_read_crime(effects: &'static [baylee_cards_dsl::Effect]) -> bool {
                     }
                 ) || condition.is_some_and(condition_reads_crime)
             }
+            Effect::ReflexiveModal { ability, .. } => ability_reads_crime(ability),
             Effect::CreateEmblem { abilities } => abilities.iter().any(ability_reads_crime),
             Effect::Backup {
                 grant_abilities, ..
@@ -888,6 +890,7 @@ fn effect_reads_expend(effect: &baylee_cards_dsl::Effect) -> bool {
                 }
             ) || condition.is_some_and(condition_reads_expend)
         }
+        Effect::ReflexiveModal { ability, .. } => ability_reads_expend(ability),
         Effect::CreateEmblem { abilities } => abilities.iter().any(ability_reads_expend),
         Effect::Backup {
             grant_abilities, ..
@@ -1114,6 +1117,9 @@ fn effects_read_first_activated_each_turn(effects: &'static [baylee_cards_dsl::E
             Effect::MoveAndModify { modifiers, .. } => modifiers
                 .iter()
                 .any(|m| matches!(m, Modifier::FirstActivatedAbilityEachTurnCostLess { .. })),
+            Effect::ReflexiveModal { ability, .. } => {
+                ability_reads_first_activated_each_turn(ability)
+            }
             Effect::CreateEmblem { abilities } => abilities
                 .iter()
                 .any(ability_reads_first_activated_each_turn),
@@ -1187,6 +1193,9 @@ fn effects_have_spell_cast_metric(
                     Modifier::AdjustSpellCostByCast { metric, .. } if predicate(*metric)
                 )
             }),
+            Effect::ReflexiveModal { ability, .. } => {
+                ability_has_spell_cast_metric(ability, predicate)
+            }
             Effect::CreateEmblem { abilities } => abilities
                 .iter()
                 .any(|a| ability_has_spell_cast_metric(a, predicate)),
@@ -1229,6 +1238,16 @@ pub(crate) fn card_reads_has_dealt_damage(def: &CardDef) -> bool {
     card_reads_filter_or_modifier(
         def,
         &|f| matches!(f, baylee_cards_dsl::Filter::HasDealtDamage),
+        &|_| false,
+    )
+}
+
+/// Whether `def` asks if a permanent was dealt excess damage this turn
+/// (`Filter::DealtExcessDamageThisTurn`).
+pub(crate) fn card_reads_dealt_excess_damage(def: &CardDef) -> bool {
+    card_reads_filter_or_modifier(
+        def,
+        &|f| matches!(f, baylee_cards_dsl::Filter::DealtExcessDamageThisTurn),
         &|_| false,
     )
 }
@@ -1828,6 +1847,7 @@ fn effects_match(
             | Effect::AddGlobalTempModifier { modifier, .. } => {
                 modifier_matches(modifier, cond_pred, amt_pred)
             }
+            Effect::ReflexiveModal { ability, .. } => ability_matches(ability, cond_pred, amt_pred),
             Effect::CreateEmblem { abilities } => abilities
                 .iter()
                 .any(|a| ability_matches(a, cond_pred, amt_pred)),
@@ -2031,6 +2051,7 @@ fn effects_read_first_spell_each_turn(effects: &'static [baylee_cards_dsl::Effec
                         | Modifier::FirstSpellEachTurnCostAdjustByAmount { .. }
                 )
             }),
+            Effect::ReflexiveModal { ability, .. } => ability_reads_first_spell_each_turn(ability),
             Effect::CreateEmblem { abilities } => {
                 abilities.iter().any(ability_reads_first_spell_each_turn)
             }
@@ -2498,6 +2519,7 @@ fn effects_read_cast_origin_zone(effects: &'static [baylee_cards_dsl::Effect]) -
                 modifier_reads_cast_origin_zone(modifier)
             }
             Effect::ModifyTargets { modifier, .. } => modifier_reads_cast_origin_zone(modifier),
+            Effect::ReflexiveModal { ability, .. } => ability_reads_cast_origin_zone(ability),
             Effect::CreateEmblem { abilities } => {
                 abilities.iter().any(ability_reads_cast_origin_zone)
             }
@@ -3164,6 +3186,9 @@ fn effects_read_fm(
                         .iter()
                         .any(|m| modifier_reads_fm(m, filter_pred, mod_pred))
             }
+            Effect::ReflexiveModal { ability, .. } => {
+                ability_reads_fm(ability, filter_pred, mod_pred)
+            }
             Effect::CreateEmblem { abilities } => abilities
                 .iter()
                 .any(|a| ability_reads_fm(a, filter_pred, mod_pred)),
@@ -3568,6 +3593,7 @@ fn effects_read_fm(
             | Effect::RevealTopIf { filter, .. }
             | Effect::YourGraveyardToBattlefield { filter, .. }
             | Effect::SacrificeFilter { filter, .. }
+            | Effect::SecretlyChooseSacrifice { filter, .. }
             | Effect::SacrificeAll { filter }
             | Effect::ReturnChosenToHand { filter, .. }
             | Effect::UntapChosen { filter, .. }
@@ -3871,6 +3897,7 @@ fn effects_read_surveilled_this_turn(effects: &'static [baylee_cards_dsl::Effect
                 modifier,
                 Modifier::GrantFlash { filter: f, .. } if filter_has_surveilled(f, 0)
             ),
+            Effect::ReflexiveModal { ability, .. } => ability_reads_surveilled_this_turn(ability),
             Effect::CreateEmblem { abilities } => {
                 abilities.iter().any(ability_reads_surveilled_this_turn)
             }
@@ -3944,6 +3971,7 @@ fn effects_read_foretold_count(effects: &'static [baylee_cards_dsl::Effect]) -> 
                     },
                 ..
             } => true,
+            Effect::ReflexiveModal { ability, .. } => ability_reads_foretold_count(ability),
             Effect::CreateEmblem { abilities } => {
                 abilities.iter().any(ability_reads_foretold_count)
             }
@@ -4074,6 +4102,7 @@ fn effects_read_first_discard_batch(effects: &'static [baylee_cards_dsl::Effect]
                 modifier: Modifier::GrantTriggeredDefinition(inner),
                 ..
             } => ability_reads_first_discard_batch(inner),
+            Effect::ReflexiveModal { ability, .. } => ability_reads_first_discard_batch(ability),
             Effect::CreateEmblem { abilities } => {
                 abilities.iter().any(ability_reads_first_discard_batch)
             }
@@ -4239,6 +4268,11 @@ fn effects_read_attacked_players(effects: &'static [baylee_cards_dsl::Effect]) -
         {
             found = true;
         }
+        baylee_cards_dsl::Effect::ReflexiveModal { ability, .. }
+            if ability_reads_attacked_players(ability) =>
+        {
+            found = true;
+        }
         baylee_cards_dsl::Effect::CreateEmblem { abilities }
         | baylee_cards_dsl::Effect::Backup {
             grant_abilities: abilities,
@@ -4310,6 +4344,11 @@ fn effects_read_last_combat_attacked(effects: &'static [baylee_cards_dsl::Effect
         }
         baylee_cards_dsl::Effect::CreateContinuousEffect { modifier, .. }
             if modifier_reads_last_combat_attacked(modifier, 0) =>
+        {
+            found = true;
+        }
+        baylee_cards_dsl::Effect::ReflexiveModal { ability, .. }
+            if ability_reads_last_combat_attacked(ability) =>
         {
             found = true;
         }

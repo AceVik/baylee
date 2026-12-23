@@ -58,6 +58,7 @@ pub const fn acts_elsewhere(effect: &Effect) -> bool {
         effect,
         Effect::CreateDelayedObserver { .. }
             | Effect::ReflexiveTrigger { .. }
+            | Effect::ReflexiveModal { .. }
             | Effect::RegisterDelayedTrigger { .. }
             | Effect::DestroyAllThenForEachDestroyed { .. }
             | Effect::ForEachCreatureDamagedBySourceThatDiedThisTurn { .. }

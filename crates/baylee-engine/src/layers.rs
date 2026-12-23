@@ -999,6 +999,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::Untapped
         | Filter::AttackingYou
         | Filter::AttackingYouOrYourPlaneswalker
+        | Filter::AttackingPlayer(_)
         | Filter::DefendingPlayerIsYou
         | Filter::Attacking
         | Filter::BandedWithSource
@@ -1031,6 +1032,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::CastForBlitz
         | Filter::Emerged
         | Filter::HasDealtDamage
+        | Filter::DealtExcessDamageThisTurn
         | Filter::FirstMatchingSpellThisTurn(_)
         | Filter::BlockingReference
         | Filter::BlockedByReferenceThisTurn
@@ -1552,6 +1554,7 @@ fn apply(
         | Modifier::MinimumBlockers(_)
         | Modifier::MaxBlockers(_)
         | Modifier::CantBeBlockedByPlayer(_)
+        | Modifier::CantBeBlockedByGreaterPower
         | Modifier::CantAttack
         | Modifier::AttackWithoutTappingWhileSourceUntapped { .. }
         | Modifier::CantAttackUnlessDefenderControls(_)

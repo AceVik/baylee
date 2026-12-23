@@ -286,6 +286,27 @@ impl GameState {
         });
     }
 
+    /// Keeps for the turn that a permanent was dealt excess damage
+    /// ([`baylee_cards_dsl::Filter::DealtExcessDamageThisTurn`]), while a card
+    /// in the game asks.
+    pub(crate) fn note_dealt_excess_damage(&mut self, recipient: ObjectId) {
+        if !self.per_turn.dealt_excess_damage.tracked {
+            return;
+        }
+        let Some(version) = self.object(recipient).map(|object| object.version) else {
+            return;
+        };
+        let reference = baylee_core::ids::DamageSourceRef {
+            object: recipient,
+            version,
+        };
+        let items = &mut self.per_turn.dealt_excess_damage.items;
+        if !items.contains(&reference) {
+            items.push(reference);
+            self.invalidate_projections();
+        }
+    }
+
     /// Keeps on a permanent that it has dealt damage
     /// ([`baylee_cards_dsl::Filter::HasDealtDamage`]). One that has left
     /// since is another object (CR 400.7).

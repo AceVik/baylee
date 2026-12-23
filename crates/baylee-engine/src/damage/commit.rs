@@ -335,6 +335,9 @@ impl Part {
             DamageTarget::Object(id) => {
                 self.commit_object(state, id);
                 state.journal.set_last_excess_damage(id, excess);
+                if excess > 0 {
+                    state.note_dealt_excess_damage(id);
+                }
             }
         }
     }

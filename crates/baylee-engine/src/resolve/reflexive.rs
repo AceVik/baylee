@@ -296,6 +296,58 @@ pub(super) fn arm_general(
     }
 }
 
+/// [`arm_general`] for an ability with modes (`Effect::ReflexiveModal`): what
+/// waits is the modal ability itself, so its mode and that mode's targets are
+/// chosen as it is put on the stack (CR 603.3c, 603.3d), the way they are for
+/// one that is printed. It is announced as the printed ability that made it.
+pub(super) fn arm_modal(
+    state: &mut GameState,
+    res: &Resolution,
+    when: ReflexiveWhen,
+    once: bool,
+    ability: &'static baylee_cards_dsl::AbilityDef,
+) {
+    let waiting = state.reflexive.len();
+    arm_general(
+        state,
+        res,
+        when,
+        once,
+        None,
+        None,
+        TriggerRemember::None,
+        &[],
+    );
+    if state.reflexive.len() == waiting {
+        return;
+    }
+    let creator = state.object(res.on_stack).and_then(|on_stack| {
+        let place = on_stack.ability?;
+        let list = state.printed_ability_list(on_stack.id)?;
+        list.entry(place.index as usize)
+            .map(|entry| (entry.provenance, entry.base_text))
+    });
+    let (provenance, base_text) = creator.unwrap_or((
+        crate::copiable_abilities::AbilityProvenance {
+            origin: None,
+            index: AbilityRef::SYNTHETIC,
+            copy_modifier: None,
+        },
+        res.text,
+    ));
+    let list = crate::object::AbilityList::from_granted(
+        ability,
+        provenance,
+        base_text,
+        super::subjects::acquisition(state, res),
+    );
+    for trigger in &mut state.reflexive[waiting..] {
+        trigger.ability_index = 0;
+        trigger.abilities = Some(list.clone());
+        trigger.synthetic_effects = None;
+    }
+}
+
 fn first_this_way_object(
     state: &GameState,
     res: &Resolution,

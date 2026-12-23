@@ -781,6 +781,8 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         T::DrawRevealed(_) => &["reveal"],
         T::DayNightChanges => &["day", "night"],
         T::LoyaltyAbilityActivated { .. } => &["activate", "loyalty ability"],
+        // Printed inside the ability that creates it: "When you do, choose one".
+        T::Reflexive => &["when you"],
     }
 }
 

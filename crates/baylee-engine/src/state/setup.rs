@@ -548,6 +548,8 @@ impl GameState {
         self.per_turn.track_cast_origin_zone.0 |= super::reads::card_reads_cast_origin_zone(def);
         self.per_turn.track_emerged.0 |= super::reads::card_reads_emerged(def);
         self.per_turn.track_has_dealt_damage.0 |= super::reads::card_reads_has_dealt_damage(def);
+        self.per_turn.dealt_excess_damage.tracked |=
+            super::reads::card_reads_dealt_excess_damage(def);
         self.per_turn.track_exilers.0 |= super::reads::card_reads_exiled_by(def);
         self.per_turn.surveilled_cards.tracked |=
             super::reads::card_reads_surveilled_this_turn(def);
@@ -694,6 +696,8 @@ impl GameState {
         self.per_turn.track_cast_origin_zone.0 |= super::reads::card_reads_cast_origin_zone(def);
         self.per_turn.track_emerged.0 |= super::reads::card_reads_emerged(def);
         self.per_turn.track_has_dealt_damage.0 |= super::reads::card_reads_has_dealt_damage(def);
+        self.per_turn.dealt_excess_damage.tracked |=
+            super::reads::card_reads_dealt_excess_damage(def);
         self.per_turn.track_exilers.0 |= super::reads::card_reads_exiled_by(def);
         self.per_turn.surveilled_cards.tracked |=
             super::reads::card_reads_surveilled_this_turn(def);

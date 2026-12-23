@@ -1240,6 +1240,10 @@ impl Effect {
             | Effect::ExileTopMayCast { .. }
             | Effect::ExileTopToPlay { .. }
             | Effect::ExileTopWithPermission { .. }
+            | Effect::ExileBottomFaceDown { .. }
+            | Effect::SecretlyChooseSacrifice { .. }
+            // Its modes are what `walk` follows, as with `Vote`.
+            | Effect::ReflexiveModal { .. }
             | Effect::ExileWithPermission { .. }
             | Effect::GrantLinkedExilePermission { .. }
             | Effect::ExileAndCastCopies { .. }
@@ -1686,6 +1690,14 @@ impl Effect {
             if let Effect::Vote { options, .. } = effect {
                 for opt in *options {
                     Self::walk(opt.effects, seen, visit);
+                }
+            } else if let Effect::ReflexiveModal {
+                ability: crate::AbilityDef::ModalTriggered { modes, .. },
+                ..
+            } = effect
+            {
+                for mode in *modes {
+                    Self::walk(mode.effects, seen, visit);
                 }
             } else if let Effect::PlayersChooseMode(choice) = effect {
                 for branch in choice.branches {

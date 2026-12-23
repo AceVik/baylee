@@ -2540,6 +2540,15 @@ pub enum Modifier {
     /// way to cast the spell, never instead of it. Appended to preserve
     /// replay identities.
     GrantEmergeCardManaCost,
+    /// The affected creature can't be blocked by creatures with greater
+    /// power than its own (CR 509.1b), both read as blockers are declared:
+    /// "it can't be blocked by creatures with greater power this combat"
+    /// (*Tadeas, Juniper Ascendant*). The same restriction as skulk (CR
+    /// 702.118b) without the ability: nothing that counts, shares or
+    /// removes keywords sees it. [`Self::CantBeBlockedBy`] compares with the
+    /// source of the effect, which is another creature here. Appended to
+    /// preserve replay identities.
+    CantBeBlockedByGreaterPower,
 }
 
 /// Which defenders an attack-tax static ability protects (`CR 508.1h`).
@@ -3161,6 +3170,7 @@ impl Modifier {
             | Self::CantBeBlockedBy(_)
             | Self::MinimumBlockers(_)
             | Self::CantBeBlockedByPlayer(_)
+            | Self::CantBeBlockedByGreaterPower
             | Self::CantAttack
             | Self::CantAttackYou
             | Self::AttackTaxLife { .. }
@@ -4504,6 +4514,7 @@ mod tests {
             Modifier::CantBeBlockedBy(&Filter::CREATURE),
             Modifier::MinimumBlockers(3),
             Modifier::CantBeBlockedByPlayer(baylee_core::ids::PlayerId::new(0)),
+            Modifier::CantBeBlockedByGreaterPower,
             Modifier::CantAttackUnlessDefenderControls(&Filter::LAND),
             Modifier::CantAttackPlayerIdleLastTurn,
             Modifier::CantAttackYou,

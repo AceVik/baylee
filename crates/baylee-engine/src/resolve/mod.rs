@@ -98,6 +98,7 @@ pub(crate) use remembered::{
 mod regeneration;
 mod retarget;
 mod reveal_put;
+mod secret_choice;
 mod source_color;
 pub(crate) mod subjects;
 mod this_way;
@@ -2282,6 +2283,8 @@ pub(super) fn matches_in_resolution_with_chars(
         }
         Filter::ControlledBy(rel) => players_of(*rel, state, you, res).contains(&obj.controller),
         Filter::OwnedBy(rel) => players_of(*rel, state, you, res).contains(&obj.owner),
+        Filter::AttackingPlayer(rel) => eval::attacked_player(state, obj)
+            .is_some_and(|attacked| players_of(*rel, state, you, res).contains(&attacked)),
         Filter::ControlledByChooser => chooser == Some(obj.controller),
         Filter::CreatedBySource => subjects::source(state, res).is_some_and(|src_ref| {
             obj.riders

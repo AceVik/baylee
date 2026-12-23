@@ -561,6 +561,10 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::LoseUnspentMana { who, .. }
         | Effect::ExileTopToPlay { who, .. }
         | Effect::ExileTopMayCast { who, .. } => reads_player(*who),
+        Effect::ExileBottomFaceDown { who, .. } => reads_player(*who),
+        Effect::SecretlyChooseSacrifice { choosers, from, .. } => {
+            reads_player(*choosers) || reads_player(*from)
+        }
         Effect::ExileTopWithPermission { who, count, .. }
         | Effect::ManifestTop { who, count }
         | Effect::PlotTop { who, count }

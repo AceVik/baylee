@@ -465,6 +465,21 @@ impl HeuristicAgent {
             Filter::DefendingPlayerIsYou => {
                 attacking_you_or_planeswalker(view, object.id, you, true)
             }
+            Filter::AttackingPlayer(rel) => {
+                let attacked = view
+                    .combat
+                    .attackers
+                    .iter()
+                    .filter(|a| a.creature == object.id)
+                    .find_map(|a| match a.defending {
+                        baylee_core::ids::Defender::Player(player) => Some(player),
+                        _ => None,
+                    });
+                match attacked {
+                    Some(player) => player_rel_for_seat(self, view, player, *rel, this),
+                    None => Some(false),
+                }
+            }
             Filter::PairedWithSource => {
                 let source = view.object(this?)?;
                 Some(source.paired_with() == Some(object.id))
@@ -587,6 +602,7 @@ impl HeuristicAgent {
         | Filter::HasToxic
         | Filter::Emerged
         | Filter::HasDealtDamage
+        | Filter::DealtExcessDamageThisTurn
         | Filter::HasCumulativeUpkeep
         | Filter::BlockingSource
         | Filter::SpellTargetingAffected
@@ -1260,7 +1276,7 @@ impl HeuristicAgent {
                 | AbilityDef::Modal { modes, .. }
                 | AbilityDef::ModalTriggered { modes, .. }
                 | AbilityDef::ModalActivated { modes, .. } => Some(*modes),
-                _ => None,
+                other => other.reflexive_modes(),
             });
         let only = found.next()?;
         found.all(|other| std::ptr::eq(other, only)).then_some(only)
@@ -1581,6 +1597,9 @@ impl HeuristicAgent {
             Effect::SacrificeFilter { who, filter }
             | Effect::SacrificeAnyNumber { who, filter }
             | Effect::DestroyChosenForPlayers { who, filter }
+            | Effect::SecretlyChooseSacrifice {
+                from: who, filter, ..
+            }
             | Effect::TapAllOf { who, filter } => {
                 self.battlefield_has(filter, view, &self.seats(*who, view)?, Some(this))
             }

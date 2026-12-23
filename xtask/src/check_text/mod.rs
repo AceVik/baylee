@@ -414,6 +414,7 @@ const OFFERS_A_CHOICE: &[&str] = &[
     "ExileTopMayCast",
     "ExileTopToPlay",
     "ExileTopWithPermission",
+    "ExileBottomFaceDown",
     "ExileWithPermission",
     "GrantLinkedExilePermission",
     "GrantExiledThisWayPermission",

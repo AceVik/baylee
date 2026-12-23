@@ -1942,6 +1942,11 @@ pub enum AwaitingOp {
         Box<super::proliferate::Selection>,
         baylee_core::ids::SeatSet,
     ),
+
+    // --- lane hand (22.12.2026) ---
+    /// A round of secret choices of what a player sacrifices
+    /// (`Effect::SecretlyChooseSacrifice`).
+    SecretSacrifice(Box<super::secret_choice::SecretSacrifice>),
 }
 
 /// Work to resume after an optional life payment.
@@ -2798,6 +2803,9 @@ impl AwaitingOp {
             }
             Self::RemoveCountersChoice(plan) => {
                 crate::state::structural_fingerprint(&(255_u8, 600_u16, plan)).max(1)
+            }
+            Self::SecretSacrifice(round) => {
+                crate::state::structural_fingerprint(&(255_u8, 1107_u16, round)).max(1)
             }
             _ => 0,
         }

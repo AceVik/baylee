@@ -767,6 +767,7 @@ fn matches_at(
         | Filter::HasToxic
         | Filter::Emerged
         | Filter::HasDealtDamage
+        | Filter::DealtExcessDamageThisTurn
         | Filter::HasCumulativeUpkeep
         | Filter::BlockingSource
         | Filter::BlockedBySource
@@ -886,6 +887,21 @@ fn matches_at(
         Filter::OwnedBy(rel) => player_rel_matches(view, object.owner, *rel)?,
         Filter::AttackingYouOrYourPlaneswalker => attacking_you_or_planeswalker(view, object.id, false)?,
         Filter::DefendingPlayerIsYou => attacking_you_or_planeswalker(view, object.id, true)?,
+        Filter::AttackingPlayer(rel) => {
+            let attacked = view
+                .combat
+                .attackers
+                .iter()
+                .filter(|a| a.creature == object.id)
+                .find_map(|a| match a.defending {
+                    baylee_core::ids::Defender::Player(player) => Some(player),
+                    _ => None,
+                });
+            match attacked {
+                Some(player) => player_rel_matches(view, player, *rel)?,
+                None => false,
+            }
+        }
         Filter::FaceDown => object.status.contains(baylee_view::ObjectStatus::FACE_DOWN),
         Filter::WarpedInExile => object.warped,
         Filter::Suspected => object.suspected,

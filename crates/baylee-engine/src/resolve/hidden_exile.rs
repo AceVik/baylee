@@ -209,6 +209,31 @@ pub(super) fn exile_top(state: &mut GameState, res: &Resolution) {
     }
 }
 
+/// The bottom card of each named library goes to exile face down; the
+/// resolving controller may look at it and has `permission` for it, for as
+/// long as it stays there and not for as long as the source does.
+pub(super) fn exile_bottom(
+    state: &mut GameState,
+    res: &Resolution,
+    who: baylee_cards_dsl::PlayerRel,
+    permission: baylee_cards_dsl::ExilePermission,
+) {
+    for player in super::players_of(who, state, res.controller, res) {
+        let library = state.zones.list(ZoneLocation::Library(player));
+        let Some(&card) = library.first() else {
+            continue;
+        };
+        let looks = std::iter::once(res.controller).collect();
+        exile(state, res, card, false, looks);
+        if state
+            .object(card)
+            .is_some_and(|object| object.zone == Zone::Exile)
+        {
+            super::permissions::grant_exile_permission(state, res, card, permission);
+        }
+    }
+}
+
 /// A searched card goes to exile face down (CR 406.3): the player who found
 /// it knows it and may look at it, nobody else learns it.
 pub(super) fn exile_found(

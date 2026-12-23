@@ -205,6 +205,16 @@ pub(super) fn swept_filters(effect: &Effect) -> Vec<&'static Filter> {
                     .flat_map(|opt| opt.effects.iter().flat_map(swept_filters))
                     .collect();
             }
+            if let Effect::ReflexiveModal {
+                ability: AbilityDef::ModalTriggered { modes, .. },
+                ..
+            } = effect
+            {
+                return modes
+                    .iter()
+                    .flat_map(|mode| mode.effects.iter().flat_map(swept_filters))
+                    .collect();
+            }
             let (then, otherwise) = effect.branches();
             then.iter()
                 .chain(otherwise)

@@ -6849,6 +6849,54 @@ pub enum Effect {
     /// the card gone nobody is asked and the rest does not happen. Appended
     /// to preserve replay identities.
     ExileEventCardFromGraveyard,
+
+    // --- lane hand (22.12.2026) ---
+    /// Exile the bottom card of the library of each player `who` names, face
+    /// down (CR 406.3). The resolving controller may look at it and gets
+    /// `permission` for it, both for as long as it stays exiled and whatever
+    /// becomes of the source: "exile the bottom card of each opponent's
+    /// library face down. For as long as those cards remain exiled, you may
+    /// look at them, you may cast permanent spells from among them" (*Arvinox,
+    /// the Mind Flail*). Nobody else learns the card, its owner included. An
+    /// empty library gives nothing. Appended to preserve replay identities.
+    ExileBottomFaceDown {
+        /// Whose libraries.
+        who: PlayerRel,
+        /// What the resolving controller may do with each card.
+        permission: ExilePermission,
+    },
+    /// Each of `choosers` secretly chooses a permanent `from` controls that
+    /// matches `filter`; then the choices are revealed and `from` sacrifices
+    /// those permanents together (*Malik, Grim Manipulator*). The players
+    /// choose in turn order (CR 101.4), and until the last has chosen no seat
+    /// is told that or what another one chose. The same permanent chosen
+    /// twice is sacrificed once. What can't be sacrificed may be chosen and
+    /// stays: the sentence restricts the choice to nothing but the filter.
+    /// Appended to preserve replay identities.
+    SecretlyChooseSacrifice {
+        /// Who chooses ([`PlayerRel::YouAndTargetOpponent`]).
+        choosers: PlayerRel,
+        /// Whose permanents, and who sacrifices them.
+        from: PlayerRel,
+        /// What may be chosen.
+        filter: &'static Filter,
+    },
+    /// "When you remove a counter this way, choose one —": a reflexive
+    /// triggered ability (CR 603.12) that is modal. Its mode is chosen as it
+    /// is put on the stack (CR 603.3c), after the resolution that created it,
+    /// which is what tells it from [`Self::ChooseOne`] behind an "if you do"
+    /// (*Immard, the Stormcleaver*). `ability` is an
+    /// [`crate::AbilityDef::ModalTriggered`] with
+    /// [`crate::Trigger::Reflexive`]; [`Self::ReflexiveTrigger`] is the one
+    /// without modes. Appended to preserve replay identities.
+    ReflexiveModal {
+        /// What must have happened earlier in this resolution.
+        when: ReflexiveWhen,
+        /// "When you do" for all of it, not once for each time (CR 603.12a).
+        once: bool,
+        /// The modal ability it creates.
+        ability: &'static crate::AbilityDef,
+    },
 }
 
 /// How kept results of [`Effect::RollDiceEx`] combine before modifiers (`CR 706.2`, `CR 706.6`).
