@@ -979,6 +979,13 @@ pub enum Condition {
     /// battlefield attacking was never declared (CR 508.4) and does not
     /// count.
     YouWereAttackedThisCombat,
+    // --- d2-2 (23.12.2026): append only at the end of this block ---
+    /// This card is in your graveyard and the card directly above it matches
+    /// (*Death Spark*: "if this card is in your graveyard with a creature card
+    /// directly above it"). The next card of the pile and no later one, unlike
+    /// [`Self::GraveyardCardsAbove`]; the pile keeps its order (CR 404.2).
+    /// Appended to preserve replay identities.
+    GraveyardCardDirectlyAbove(&'static Filter),
 }
 
 /// Trigger conditions for triggered abilities.

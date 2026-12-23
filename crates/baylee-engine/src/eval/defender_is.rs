@@ -69,7 +69,7 @@ pub(crate) fn defender_fits_effect(
 }
 
 /// Whether `player` is what `what` says of a player.
-pub(super) fn player_is(
+pub(crate) fn player_is(
     what: DefenderIs,
     state: &GameState,
     player: PlayerId,

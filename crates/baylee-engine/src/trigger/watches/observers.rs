@@ -77,6 +77,7 @@ fn general_trigger(
         crate::eval::TriggerEventContext {
             object: event_ref,
             amount: rem.amount,
+            player: rem.player,
         },
     ) {
         return None;

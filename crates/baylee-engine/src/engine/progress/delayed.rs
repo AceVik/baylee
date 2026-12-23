@@ -573,6 +573,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     crate::eval::TriggerEventContext {
                         object: event_ref,
                         amount: rem.amount,
+                        player: rem.player,
                     },
                 ) {
                     return false;

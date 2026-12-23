@@ -4926,6 +4926,12 @@ Filters:
   controller of an attacked planeswalker among them: "can't attack unless
   defending player is the monarch" needs it, since `Monarch` alone is an attack
   on the player.
+  In a trigger's own condition `PlayerIs` also takes `EventPlayer`,
+  `DamagedPlayer` ("that player") and `ControllerOfEvent` ("its controller"),
+  and `Effect::IfCondition` asks the same while the ability resolves.
+- `Condition::GraveyardCardDirectlyAbove(&filter)` — this card is in your
+  graveyard and the next card of the pile matches: "with a creature card
+  directly above it". `GraveyardCardsAbove` counts all the cards above.
 - `Amount::TimesDoneThisTurn(who, &[TurnDeed])` — how often a player has done
   any of these things this turn, added up: scry and surveil (with at least one
   card), a loyalty ability, a cycling ability, an ability of a card in a

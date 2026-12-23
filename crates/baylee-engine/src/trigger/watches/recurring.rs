@@ -309,6 +309,7 @@ pub(crate) fn collect_general(
             crate::eval::TriggerEventContext {
                 object: event_ref,
                 amount: event_amount,
+                player: event_player,
             },
         ) {
             for _ in 0..count {

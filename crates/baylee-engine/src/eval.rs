@@ -45,16 +45,16 @@ pub use amounts::{amount, amount_with_context, public_linked_exile_cards, tapped
 #[cfg(test)]
 pub(crate) use conditions::intervening_if_for_incarnation;
 pub(crate) use conditions::{
-    TriggerEventContext, attached_for_ability, condition_reads_attacked_player,
-    condition_reads_event, condition_with_event, condition_with_event_amount,
-    counters_placed_on_source_this_turn, discarded_for_cost, evolve_holds,
-    intervening_if_for_event, sacrificed_for_cost,
+    TriggerEventContext, attached_for_ability, condition_about_event,
+    condition_reads_attacked_player, condition_reads_event, condition_with_event,
+    condition_with_event_amount, counters_placed_on_source_this_turn, discarded_for_cost,
+    evolve_holds, intervening_if_for_event, sacrificed_for_cost,
 };
 pub use conditions::{
     condition_holds, condition_holds_with_context, controlled_matching,
     controlled_matching_with_context, intervening_if,
 };
-pub(crate) use defender_is::defender_fits_effect;
+pub(crate) use defender_is::{defender_fits_effect, player_is};
 pub(crate) use names::chosen_name;
 pub use protection::{
     permits_enchantment, player_protected_from, protected_from, untargetable_by,

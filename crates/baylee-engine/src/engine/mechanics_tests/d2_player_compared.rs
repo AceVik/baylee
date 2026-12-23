@@ -14,6 +14,9 @@ const WOLF: u32 = 99_802;
 const RELIC: u32 = 99_803;
 const WALKER: u32 = 99_804;
 const LISTENER: u32 = 99_805;
+const BITER: u32 = 99_806;
+const SURVEYOR: u32 = 99_807;
+const GIFT: u32 = 99_808;
 
 const POISONED: DefenderIs = DefenderIs::Compared {
     what: PlayerMeasure::Counters(CounterKind::Poison),
@@ -33,6 +36,39 @@ static LISTENS: &[AbilityDef] = &[
         &[Effect::gain_life(10)]
     ),
 ];
+
+const MORE_THAN_YOU: DefenderIs = DefenderIs::Compared {
+    what: PlayerMeasure::Controls(&Filter::ARTIFACT),
+    op: AmountCmp::GreaterThan,
+    with: ComparedWith::You,
+};
+/// "Whenever this deals combat damage to a player, if that player controls
+/// more artifacts than you": once as the trigger's own condition, once asked
+/// while it resolves.
+static BITES: &[AbilityDef] = &[
+    triggered!(
+        Trigger::DealsCombatDamageToPlayer(&Filter::This),
+        &[Effect::gain_life(1)],
+        condition = Some(Condition::PlayerIs(PlayerRel::DamagedPlayer, MORE_THAN_YOU))
+    ),
+    triggered!(
+        Trigger::DealsCombatDamageToPlayer(&Filter::This),
+        &[Effect::IfCondition {
+            condition: Condition::PlayerIs(PlayerRel::DamagedPlayer, MORE_THAN_YOU),
+            then: &[Effect::gain_life(10)],
+            otherwise: &[Effect::gain_life(100)],
+        }]
+    ),
+];
+/// "Whenever an artifact enters, if its controller controls more than you."
+static SURVEYS: &[AbilityDef] = &[triggered!(
+    Trigger::EntersBattlefield(&Filter::ARTIFACT),
+    &[Effect::gain_life(1)],
+    condition = Some(Condition::PlayerIs(
+        PlayerRel::ControllerOfEvent,
+        MORE_THAN_YOU
+    ))
+)];
 
 /// Two creatures of one creature type; the Listener has none.
 fn of_a_kind(name: &'static str) -> FaceDef {
@@ -57,6 +93,13 @@ fn cards() -> Vec<&'static CardDef> {
             &[],
         ),
         plain(LISTENER, creature_face("Listener", "{0}", 1, 1), LISTENS),
+        plain(BITER, creature_face("Biter", "{0}", 1, 1), BITES),
+        plain(
+            SURVEYOR,
+            face("Surveyor", "{0}", TypeSet::ENCHANTMENT),
+            SURVEYS,
+        ),
+        plain(GIFT, face("Gift", "{0}", TypeSet::ARTIFACT), &[]),
     ]
 }
 
@@ -228,4 +271,106 @@ fn the_defending_player_of_a_planeswalker_is_its_controller() {
         super::lane_triggers2_events::finish(&mut engine);
         assert_eq!(life(&engine, me()) - before, expected);
     }
+}
+
+/// "That player" of a trigger is the one dealt the damage, in the trigger's
+/// condition and while it resolves: of two opponents, the one with more
+/// artifacts than "you" and the one without.
+#[test]
+fn that_player_of_a_trigger_is_the_one_the_event_was_about() {
+    for (attacked, expected) in [(them(), 11), (PlayerId::new(2), 100)] {
+        let mut engine = bench(
+            805,
+            cards(),
+            [
+                Seat::with(&[BITER, RELIC]),
+                Seat::with(&[RELIC, RELIC]),
+                Seat::with(&[RELIC]),
+            ],
+        );
+        to_main(&mut engine, me());
+        walk_until(
+            &mut engine,
+            |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == me()),
+        );
+        let biter = the(&engine, ZoneLocation::Battlefield, BITER);
+        let before = life(&engine, me());
+        engine
+            .apply(
+                me(),
+                PlayerAction::DeclareAttackers {
+                    attackers: vec![(biter, Defender::Player(attacked))],
+                },
+            )
+            .expect("a legal attack");
+        super::lane_triggers2_events::finish(&mut engine);
+        assert_eq!(life(&engine, me()) - before, expected, "{attacked:?}");
+    }
+}
+
+/// The controller of what entered is asked, after it entered: a second
+/// artifact beside your one is more than yours, a first is not.
+#[test]
+fn the_controller_of_what_entered_is_compared() {
+    for (theirs, expected) in [(&[RELIC][..], 1), (&[][..], 0)] {
+        let mut engine = bench(
+            806,
+            cards(),
+            [
+                Seat::with(&[SURVEYOR, RELIC]),
+                Seat::with(theirs).holding(&[GIFT]),
+            ],
+        );
+        to_main(&mut engine, them());
+        let before = life(&engine, me());
+        let gift = the(&engine, ZoneLocation::Hand(them()), GIFT);
+        engine
+            .apply(them(), PlayerAction::CastSpell { card: gift })
+            .expect("the artifact is cast");
+        super::lane_triggers2_events::finish(&mut engine);
+        assert_eq!(life(&engine, me()) - before, expected);
+    }
+}
+
+/// Only the next card of the pile counts as directly above: a creature card
+/// two places up does not, though it is above.
+#[test]
+fn directly_above_is_the_next_card_of_the_graveyard() {
+    let mut engine = bench(
+        807,
+        cards(),
+        [
+            Seat::with(&[RELIC, BEAR, GIFT, WOLF]),
+            Seat::with(&[LISTENER]),
+        ],
+    );
+    to_main(&mut engine, me());
+    let pile = [RELIC, BEAR, GIFT, WOLF].map(|index| {
+        let id = the(&engine, ZoneLocation::Battlefield, index);
+        engine
+            .dev_state_mut(me())
+            .expect("dev commands")
+            .move_object(
+                id,
+                ZoneLocation::Graveyard(me()),
+                crate::zone::ZonePosition::Top,
+                crate::event::Cause::DevCommand,
+            )
+            .expect("into the graveyard")
+    });
+    let above =
+        |source, condition| crate::eval::condition_holds(engine.state(), me(), source, condition);
+    let next = Condition::GraveyardCardDirectlyAbove(&Filter::CREATURE);
+    let [relic, bear, gift, wolf] = pile;
+    assert!(above(relic, next), "the Bear lies on it");
+    assert!(
+        !above(bear, next),
+        "the Gift lies on it, the Wolf higher up"
+    );
+    assert!(above(
+        bear,
+        Condition::GraveyardCardsAbove(&Filter::CREATURE, 1)
+    ));
+    assert!(above(gift, next));
+    assert!(!above(wolf, next), "nothing lies on it");
 }

@@ -259,6 +259,7 @@ pub(super) fn arm_general(
             crate::eval::TriggerEventContext {
                 object: event_ref,
                 amount: rem.amount,
+                player: rem.player,
             },
         ) {
             continue;

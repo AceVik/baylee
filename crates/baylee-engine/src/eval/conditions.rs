@@ -391,11 +391,16 @@ pub fn condition_holds_with_context(
             player.life < player.starting_life
         }
         Condition::APlayerHasMostLife => most_life(state).is_some(),
+        // CR 508.5: the relation tables know no attack.
+        Condition::PlayerIs(baylee_cards_dsl::PlayerRel::DefendingPlayer, what) => {
+            super::defending_player_of(state, source, you)
+                .is_some_and(|player| super::player_is(what, state, player, you, context))
+        }
         Condition::PlayerIs(who, what) => super::players_for_source(who, state, you, Some(source))
             .is_some_and(|seats| {
                 seats
                     .into_iter()
-                    .any(|player| super::defender_is::player_is(what, state, player, you, context))
+                    .any(|player| super::player_is(what, state, player, you, context))
             }),
         // The announced X on the source (or resolving ability on the stack),
         // where `cast_wizard` / activation writes it and `Filter::CmcAtMostX` reads it.
@@ -645,6 +650,20 @@ pub fn condition_holds_with_context(
                         .count()
                         >= usize::from(min)
                 })
+        }
+        Condition::GraveyardCardDirectlyAbove(filter) => {
+            let cards = state.zones.list(ZoneLocation::Graveyard(you));
+            state
+                .object(source)
+                .is_some_and(|o| o.is_card() && o.zone == Zone::Graveyard && o.owner == you)
+                && cards
+                    .iter()
+                    .position(|id| *id == source)
+                    .and_then(|at| cards.get(at + 1))
+                    .and_then(|&id| state.object(id))
+                    .is_some_and(|o| {
+                        o.is_card() && matches_with_context(filter, state, o, you, context)
+                    })
         }
         Condition::CountersOnSelf(kind, min) => state
             .object(source)
@@ -1112,13 +1131,15 @@ pub fn intervening_if(
 }
 
 /// Event-side facts captured on a triggered ability for CR 603.4
-/// intervening-`if` checks: the triggering object incarnation and the captured
+/// intervening-`if` checks: the triggering object incarnation, the captured
 /// event amount (including the arming resolution's `ThisWay` count on a
-/// reflexive trigger, CR 603.12).
+/// reflexive trigger, CR 603.12), and the player the event is about ("if that
+/// player controls more lands than you").
 #[derive(Clone, Copy, Default)]
 pub(crate) struct TriggerEventContext {
     pub object: Option<baylee_core::ids::DamageSourceRef>,
     pub amount: Option<u32>,
+    pub player: Option<PlayerId>,
 }
 
 /// Resolution's intervening-if check with the source incarnation that
@@ -1279,6 +1300,7 @@ pub(crate) fn intervening_if_for_event(
         }
         Some(
             Condition::GraveyardCardsAbove(_, _)
+            | Condition::GraveyardCardDirectlyAbove(_)
             | Condition::SourceInZone(_)
             | Condition::SourceMatches(baylee_cards_dsl::Filter::InZone(_)),
         ) => {
@@ -1286,14 +1308,13 @@ pub(crate) fn intervening_if_for_event(
                 && intervening_if(state, condition, you, source)
         }
         Some(Condition::Station(_) | Condition::TriggerOnly(_)) | None => true,
-        Some(condition) => condition_with_event_amount(
+        Some(condition) => condition_about_event(
             state,
             you,
             live_context(state, source),
             condition,
             version,
-            event.object,
-            event.amount,
+            event,
         ),
     }
 }
@@ -1309,6 +1330,12 @@ pub(crate) fn condition_reads_event(condition: Condition) -> bool {
         | Condition::SoulbondEventCanPair
         | Condition::EvolveFromEvent
         | Condition::EventManaSpentAboveStats
+        | Condition::PlayerIs(
+            baylee_cards_dsl::PlayerRel::EventPlayer
+            | baylee_cards_dsl::PlayerRel::DamagedPlayer
+            | baylee_cards_dsl::PlayerRel::ControllerOfEvent,
+            _,
+        )
         | Condition::ObjectMatches {
             what: &baylee_cards_dsl::TargetSpec::EventObject,
             ..
@@ -1348,6 +1375,59 @@ pub(crate) fn condition_with_event(
     event: Option<baylee_core::ids::DamageSourceRef>,
 ) -> bool {
     condition_with_event_amount(state, you, context, condition, source_version, event, None)
+}
+
+/// The player a condition about an event means by `who`; `None` for a relation
+/// that does not read the event, and for a player who has left (CR 800.4a).
+fn event_seat(
+    state: &GameState,
+    who: baylee_cards_dsl::PlayerRel,
+    event: TriggerEventContext,
+) -> Option<PlayerId> {
+    use baylee_cards_dsl::PlayerRel;
+    match who {
+        PlayerRel::EventPlayer | PlayerRel::DamagedPlayer => event.player,
+        PlayerRel::ControllerOfEvent => event
+            .object
+            .and_then(|object| state.last_known_controller(object.object)),
+        _ => None,
+    }
+    .filter(|&player| !state.has_left(player))
+}
+
+/// [`condition_with_event_amount`] with everything that is known of the event,
+/// the player it is about among it.
+pub(crate) fn condition_about_event(
+    state: &GameState,
+    you: PlayerId,
+    context: RuleContext,
+    condition: Condition,
+    source_version: Option<u32>,
+    event: TriggerEventContext,
+) -> bool {
+    let asked = |inner| condition_about_event(state, you, context, inner, source_version, event);
+    match condition {
+        Condition::PlayerIs(
+            who @ (baylee_cards_dsl::PlayerRel::EventPlayer
+            | baylee_cards_dsl::PlayerRel::DamagedPlayer
+            | baylee_cards_dsl::PlayerRel::ControllerOfEvent),
+            what,
+        ) => event_seat(state, who, event)
+            .is_some_and(|player| super::player_is(what, state, player, you, context)),
+        Condition::All(conditions) => conditions.iter().copied().all(asked),
+        Condition::Any(conditions) => conditions.iter().copied().any(asked),
+        Condition::Not(inner) => !asked(*inner),
+        Condition::TriggerOnly(inner) => asked(*inner),
+        condition => condition_with_event_amount(
+            state,
+            you,
+            context,
+            condition,
+            source_version,
+            event.object,
+            event.amount,
+        ),
+    }
 }
 
 /// Evaluate a condition with the source incarnation, event incarnation, and

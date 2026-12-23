@@ -5741,6 +5741,9 @@ pub(super) fn resolution_condition(
         Condition::IsMonarch(who) => players_of(who, state, res.controller, res)
             .into_iter()
             .any(|p| state.monarch == Some(p)),
+        Condition::PlayerIs(who, what) => players_of(who, state, res.controller, res)
+            .into_iter()
+            .any(|p| eval::player_is(what, state, p, res.controller, res.rule_context())),
         Condition::CompletedADungeon(who) => players_of(who, state, res.controller, res)
             .into_iter()
             .any(|p| {

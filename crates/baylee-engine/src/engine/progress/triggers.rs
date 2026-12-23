@@ -2196,6 +2196,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             crate::eval::TriggerEventContext {
                 object: event_object,
                 amount: event_amount,
+                player: obj.riders.iter().find_map(|rider| match rider {
+                    crate::object::Rider::EventPlayer(player) => Some(*player),
+                    _ => None,
+                }),
             },
         )
     }

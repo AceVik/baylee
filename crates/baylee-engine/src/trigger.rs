@@ -239,7 +239,12 @@ fn condition_matches(
             .event_object_identity(object, entry.seq)
             .map(|(version, _)| baylee_core::ids::DamageSourceRef { object, version })
     });
-    eval::condition_with_event(state, you, context, condition, source_version, event)
+    let event = eval::TriggerEventContext {
+        object: event,
+        amount: None,
+        player: entry.and_then(|entry| events::event_player_of(&entry.event)),
+    };
+    eval::condition_about_event(state, you, context, condition, source_version, event)
 }
 
 fn freeze_trigger(state: &GameState, trigger: &mut PendingTrigger) {

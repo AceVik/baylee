@@ -74,7 +74,7 @@ impl PaymentBatch {
 
 fn reads_order(condition: &Condition) -> bool {
     match condition {
-        Condition::GraveyardCardsAbove(..) => true,
+        Condition::GraveyardCardsAbove(..) | Condition::GraveyardCardDirectlyAbove(_) => true,
         Condition::All(parts) | Condition::Any(parts) => parts.iter().any(reads_order),
         Condition::Not(part) => reads_order(part),
         _ => false,
