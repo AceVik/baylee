@@ -466,6 +466,7 @@ impl CastWizard {
             returned: self.returned,
             sneak_parts: self.sneak_parts,
             warp_parts: self.warp_parts,
+            granted_parts: self.granted_parts,
             conspired: self.conspired,
             awaken_parts: self.awaken_parts,
             route_extra_parts,

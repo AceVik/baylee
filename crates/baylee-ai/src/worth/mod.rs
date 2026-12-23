@@ -4455,7 +4455,11 @@ impl HeuristicAgent {
                 CostPart::Do(deed) => match deed {
                     CostDeed::Mill(n) => i64::from(*n) * 2,
                     CostDeed::UnattachSelf | CostDeed::UnattachGrantor => 10,
-                    CostDeed::OthersGainLife(n) => i64::from(*n) * 4,
+                    CostDeed::OthersGainLife(n) | CostDeed::OpponentGainsLife(n) => {
+                        i64::from(*n) * 4
+                    }
+                    CostDeed::RevealHand => 2,
+                    CostDeed::ExileGraveyard => 20,
                 },
                 CostPart::TapOther(filter) => own(filter, &|o| {
                     o.id != origin.id && !o.status.contains(ObjectStatus::TAPPED)

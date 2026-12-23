@@ -11,7 +11,7 @@
 
 #[allow(clippy::wildcard_imports)] // the casting wizard's vocabulary
 use super::*;
-use crate::engine::cost_wizard;
+use crate::engine::{cost_deeds, cost_wizard};
 use crate::object::{GameObject, Rider};
 use baylee_cards_dsl::{ChosenCost, Cost, FaceDef};
 use baylee_core::ids::SubtypeId;
@@ -361,5 +361,50 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             }
         }
         Ok(())
+    }
+}
+
+// --- "an opponent gains 3 life" ---
+
+impl CastWizard {
+    /// Pays one deed of this cast. The life of `CostDeed::OpponentGainsLife`
+    /// goes to the opponent chosen for it, the next of `chosen`; with only
+    /// one who could gain it nobody was asked.
+    pub(super) fn pay_deed(
+        &self,
+        state: &mut crate::state::GameState,
+        deed: CostDeed,
+        chosen: &mut impl Iterator<Item = PlayerId>,
+    ) -> Result<(), EngineError> {
+        if let CostDeed::OpponentGainsLife(n) = deed
+            && let Some(opponent) = chosen.next()
+        {
+            if !cost_deeds::who_may_gain_life(state, self.player).contains(&opponent) {
+                return Err(EngineError::IllegalAction(
+                    "the chosen opponent can no longer gain life",
+                ));
+            }
+            state.change_life(opponent, i32::from(n), Cause::Cost);
+            return Ok(());
+        }
+        cost_deeds::pay(state, self.player, self.card, None, deed)
+    }
+}
+
+impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
+    /// The question which opponent gains the life of the next
+    /// `CostDeed::OpponentGainsLife` this cast pays, while more than one can.
+    pub(super) fn ask_who_gains_life(&self, wizard: &CastWizard) -> Option<Pending> {
+        let owed = super::wizard_cost_parts(self.wizard_face(wizard), wizard.cost_choice())
+            .filter(|part| matches!(part, CostPart::Do(CostDeed::OpponentGainsLife(_))))
+            .count();
+        if wizard.life_goes_to.len() >= owed {
+            return None;
+        }
+        let options = cost_deeds::who_may_gain_life(&self.state, wizard.player);
+        (options.len() > 1).then_some(Pending::ChoosePlayer {
+            player: wizard.player,
+            options,
+        })
     }
 }

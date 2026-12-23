@@ -882,6 +882,16 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     self.continue_cast_wizard();
                     return Ok(());
                 }
+                // Who gains the life of a cost (`CostDeed::OpponentGainsLife`).
+                if let Some(wizard) = self
+                    .cast_wizard
+                    .as_mut()
+                    .filter(|w| w.stage == cast_wizard::WizardStage::Done)
+                {
+                    wizard.life_goes_to.push(chosen);
+                    self.continue_cast_wizard();
+                    return Ok(());
+                }
                 if self.resolution.as_ref().is_some_and(|res| {
                     matches!(
                         res.awaiting,

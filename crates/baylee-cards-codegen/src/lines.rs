@@ -1519,7 +1519,9 @@ fn part_named(part: &CostPart, lower: &str) -> Option<bool> {
         CostPart::Do(deed) => match deed {
             CostDeed::Mill(_) => lower.contains("mill"),
             CostDeed::UnattachSelf | CostDeed::UnattachGrantor => lower.contains("unattach"),
-            CostDeed::OthersGainLife(_) => lower.contains("gain"),
+            CostDeed::OthersGainLife(_) | CostDeed::OpponentGainsLife(_) => lower.contains("gain"),
+            CostDeed::RevealHand => lower.contains("reveal your hand"),
+            CostDeed::ExileGraveyard => lower.contains("graveyard"),
         },
         CostPart::Waterbend(n) => lower.contains(&format!("waterbend {{{n}}}")),
         CostPart::WaterbendX => lower.contains("waterbend {x}"),

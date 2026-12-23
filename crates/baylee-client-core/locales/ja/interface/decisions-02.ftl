@@ -224,6 +224,7 @@ CastForetell = 予顕
 CastPlot = 計画
 CastImpending = 到来
 CastAwaken = 覚醒
+CastGrantedCost = 他のカードによる代替コストを支払う
 CastBeamMeUp = ビーム・ミー・アップ
 CastMayhem = 大騒ぎ
 CastHarmonize = 調和

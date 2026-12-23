@@ -379,6 +379,12 @@ pub struct CastWizard {
     /// One answer for each of `FaceDef::chosen_costs` asked so far, in
     /// printed order (CR 601.2b).
     pub(crate) chosen_costs: Vec<CostAnswer>,
+    /// Who gains the life of each `CostDeed::OpponentGainsLife` of this cast,
+    /// in the order they are paid; empty while nobody had to be asked.
+    pub(crate) life_goes_to: SmallVec<[PlayerId; 1]>,
+    /// Non-mana parts of the alternative cost an effect gave this spell and
+    /// it is cast for (`Modifier::GrantAlternativeCost`).
+    pub(crate) granted_parts: &'static [CostPart],
 }
 
 /// Boxed `MayCastWithAltCost` state on [`CastWizard`], kept out of line so
@@ -573,6 +579,8 @@ impl CastWizard {
             paying: casting::Paying::FromThePool,
             window_start: None,
             chosen_costs: Vec::new(),
+            life_goes_to: SmallVec::new(),
+            granted_parts: &[],
         }
     }
 
@@ -841,6 +849,14 @@ impl CastWizard {
                     &self.chosen_costs,
                 )));
         }
+        if !self.life_goes_to.is_empty() {
+            hash = hash
+                .wrapping_mul(31)
+                .wrapping_add(crate::state::structural_fingerprint(&(
+                    1263_u16,
+                    &self.life_goes_to,
+                )));
+        }
         hash = hash
             .wrapping_mul(2)
             .wrapping_add(u64::from(self.reduction.is_some()));
@@ -935,7 +951,13 @@ pub(crate) fn paid_as_an_alternative_cost(part: &CostPart) -> bool {
         CostPart::PayLife(_)
         | CostPart::Discard(_)
         | CostPart::DealDamageToYou(_)
-        | CostPart::Do(CostDeed::Mill(_) | CostDeed::OthersGainLife(_))
+        | CostPart::Do(
+            CostDeed::Mill(_)
+            | CostDeed::OthersGainLife(_)
+            | CostDeed::OpponentGainsLife(_)
+            | CostDeed::RevealHand
+            | CostDeed::ExileGraveyard,
+        )
         | CostPart::ExileFromHand(_)
         | CostPart::Sacrifice(_)
         | CostPart::ReturnToHand(_)
@@ -975,7 +997,13 @@ pub(crate) fn paid_as_a_mandatory_additional_cost(part: &CostPart) -> bool {
         | CostPart::MoveCard(_)
         | CostPart::ExileFromGraveyardX(_)
         | CostPart::ExileTopOfLibrary(_)
-        | CostPart::Do(CostDeed::Mill(_) | CostDeed::OthersGainLife(_))
+        | CostPart::Do(
+            CostDeed::Mill(_)
+            | CostDeed::OthersGainLife(_)
+            | CostDeed::OpponentGainsLife(_)
+            | CostDeed::RevealHand
+            | CostDeed::ExileGraveyard,
+        )
         | CostPart::Discard(_)
         | CostPart::DiscardX(_)
         | CostPart::DiscardRandom

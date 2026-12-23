@@ -4,7 +4,7 @@
 
 use super::{Cause, EngineError};
 use crate::state::GameState;
-use crate::zone::{Zone, ZoneLocation};
+use crate::zone::{Zone, ZoneLocation, ZonePosition};
 use baylee_cards_dsl::{CostDeed, CostPart};
 use baylee_core::ids::{DamageSourceRef, ObjectId, PlayerId};
 
@@ -50,6 +50,8 @@ pub(crate) fn payable(
             // "A cost that involves having that player gain life can't be
             // paid" for a player who can't gain life (CR 119.7).
             CostDeed::OthersGainLife(_) => others(state, player).all(|p| !state.cant_gain_life(p)),
+            CostDeed::OpponentGainsLife(_) => !who_may_gain_life(state, player).is_empty(),
+            CostDeed::RevealHand | CostDeed::ExileGraveyard => true,
         })
 }
 
@@ -73,6 +75,16 @@ fn is_worn(state: &GameState, id: ObjectId) -> bool {
     state
         .object(id)
         .is_some_and(|object| object.zone == Zone::Battlefield && object.is_attached())
+}
+
+/// The opponents of `player` who can gain life, and so the ones a cost may
+/// give it to (CR 119.7).
+pub(crate) fn who_may_gain_life(state: &GameState, player: PlayerId) -> Vec<PlayerId> {
+    crate::eval::players(baylee_cards_dsl::PlayerRel::Opponent, state, player)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|&p| !state.has_left(p) && !state.cant_gain_life(p))
+        .collect()
 }
 
 /// Every other player still in the game, in turn order.
@@ -112,6 +124,31 @@ pub(crate) fn pay(
         CostDeed::OthersGainLife(n) => {
             for other in others(state, player).collect::<Vec<_>>() {
                 state.change_life(other, i32::from(n), Cause::Cost);
+            }
+        }
+        CostDeed::OpponentGainsLife(n) => {
+            let opponent = who_may_gain_life(state, player).first().copied().ok_or(
+                EngineError::IllegalAction("no opponent can gain the life of this cost"),
+            )?;
+            state.change_life(opponent, i32::from(n), Cause::Cost);
+        }
+        CostDeed::RevealHand => {
+            let cards = state.zones.list(ZoneLocation::Hand(player)).clone();
+            state
+                .journal
+                .record(crate::event::GameEvent::Revealed { player, cards });
+        }
+        CostDeed::ExileGraveyard => {
+            // One event for all of them (CR 603.2c): the caller's batch
+            // holds the cost together.
+            for card in state.zones.list(ZoneLocation::Graveyard(player)).clone() {
+                let owner = state.object(card).map_or(player, |o| o.owner);
+                state.move_object(
+                    card,
+                    ZoneLocation::Exile(owner),
+                    ZonePosition::Top,
+                    Cause::Cost,
+                )?;
             }
         }
     }

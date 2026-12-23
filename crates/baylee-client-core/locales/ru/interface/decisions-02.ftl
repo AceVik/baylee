@@ -359,6 +359,7 @@ CastForetell = Предсказание
 CastPlot = Замысел
 CastImpending = Грядущее
 CastAwaken = Пробуждение
+CastGrantedCost = Заплатить альтернативную стоимость от другой карты
 CastBeamMeUp = Телепортация
 CastMayhem = Хаос
 CastHarmonize = Гармонизация

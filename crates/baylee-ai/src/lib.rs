@@ -1037,9 +1037,10 @@ impl HeuristicAgent {
                     self.read_ahead_chapter(view, saga, min, max)
                 }
             }),
-            Pending::ChoosePlayer { options, .. } => {
-                PlayerAction::ChoosePlayer(self.player_target(view, &options, context))
-            }
+            Pending::ChoosePlayer { options, .. } => PlayerAction::ChoosePlayer(
+                policy::who_gains_life(view, context, &options)
+                    .unwrap_or_else(|| self.player_target(view, &options, context)),
+            ),
             Pending::ChooseCastMode {
                 object, options, ..
             } => PlayerAction::ChooseMode(

@@ -6,7 +6,7 @@
 //! Too few of them is the one wrong answer: a cast that cannot be paid is
 //! reversed as a whole (CR 601.2h), and the seat would only begin it again.
 
-use baylee_cards_dsl::{AbilityDef, ChosenCost, CostPart, FaceDef, TargetSpec, ZoneRef};
+use baylee_cards_dsl::{AbilityDef, ChosenCost, CostDeed, CostPart, FaceDef, TargetSpec, ZoneRef};
 use baylee_client_core::decision::resource_player;
 use baylee_client_core::manaplan;
 use baylee_core::ids::{ObjectId, PlayerId};
@@ -66,6 +66,28 @@ pub(crate) fn less_named(
             }
             _ => cost,
         })
+}
+
+/// Who gains the life of the cost being paid ("you may have an opponent
+/// gain 3 life"): the opponent with the most of it, to whom it means least.
+/// `None` when the question is another one.
+pub(crate) fn who_gains_life(
+    view: &PlayerView,
+    context: &DecisionContext<'_>,
+    options: &[PlayerId],
+) -> Option<PlayerId> {
+    context.actor?;
+    announced_face(context)?
+        .alternative_costs
+        .iter()
+        .flat_map(|alternative| alternative.cost.parts)
+        .any(|part| matches!(part, CostPart::Do(CostDeed::OpponentGainsLife(_))))
+        .then(|| {
+            options
+                .iter()
+                .copied()
+                .max_by_key(|&player| view.seat(player).map(|seat| seat.life))
+        })?
 }
 
 impl HeuristicAgent {

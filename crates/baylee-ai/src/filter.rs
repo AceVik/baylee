@@ -1190,11 +1190,10 @@ impl HeuristicAgent {
             .or_else(|| view.object(object).and_then(|o| o.card))
             .and_then(crate::policy::face)
             .is_some_and(|face| {
-                face.alternative_costs
-                    .get(index)
-                    .map_or(index >= face.alternative_costs.len(), |alt| {
-                        alt.cost.parts.is_empty()
-                    })
+                face.alternative_costs.get(index).map_or_else(
+                    || crate::policy::granted_alternative_parts(view).is_empty(),
+                    |alt| alt.cost.parts.is_empty(),
+                )
             })
     }
 
@@ -1210,7 +1209,7 @@ impl HeuristicAgent {
             .is_some_and(|face| {
                 face.alternative_costs
                     .get(index)
-                    .map_or(index >= face.alternative_costs.len(), |alt| {
+                    .map_or_else(|| crate::policy::granted_alternative_parts(view).is_empty(), |alt| {
                         alt.cost.parts.is_empty()
                             && matches!(
                                 alt.condition,

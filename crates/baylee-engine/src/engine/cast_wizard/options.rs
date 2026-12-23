@@ -836,30 +836,30 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     cost: price(alt.cost.mana),
                 });
             }
-            for (k, (cost, condition)) in
-                casting::granted_stack_alternatives(&self.state, player, card, 0)
-                    .into_iter()
-                    .enumerate()
+            for (k, way) in casting::granted_stack_alternatives(&self.state, player, card, 0)
+                .into_iter()
+                .enumerate()
             {
                 let i = face.alternative_costs.len() + k;
-                let condition_ok =
-                    crate::eval::condition_holds(&self.state, player, card, condition);
                 let taxed = baylee_cards_dsl::Cost {
                     mana: if defer_mana {
                         ManaCost::ZERO
                     } else {
-                        preview_price(cost)
+                        preview_price(way.cost.mana)
                     },
-                    parts: &[],
+                    ..way.cost
                 };
-                if !condition_ok
+                if !way.may_be_used(&self.state, player, card)
                     || !self.can_afford(player, card, &taxed, casting::SpendFor::Spell(card))
                     || casting::additional_payment_capacity_for(
                         &self.state,
                         player,
                         card,
                         face,
-                        Some(CastModeKind::Alternative(i)),
+                        super::CostChoice {
+                            granted_parts: way.cost.parts,
+                            ..Some(CastModeKind::Alternative(i)).into()
+                        },
                         &[],
                     )
                     .is_none()
@@ -869,7 +869,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 options.push(CastModeDesc {
                     index: (options.len()) as u32,
                     kind: CastModeKind::Alternative(i),
-                    cost: price(cost),
+                    cost: price(way.cost.mana),
                 });
             }
         }

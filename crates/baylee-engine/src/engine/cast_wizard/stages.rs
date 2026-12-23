@@ -222,6 +222,22 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 self.cast_wizard = Some(wizard.clone());
             }
         }
+        if let Some(CastModeKind::Alternative(index)) = wizard.option
+            && wizard.granted_parts.is_empty()
+            && let Some(granted) =
+                index.checked_sub(self.wizard_face(&wizard).alternative_costs.len())
+            && let Some(way) = casting::granted_stack_alternatives(
+                &self.state,
+                wizard.player,
+                wizard.card,
+                wizard.face_index(),
+            )
+            .get(granted)
+            && !way.cost.parts.is_empty()
+        {
+            wizard.granted_parts = way.cost.parts;
+            self.cast_wizard = Some(wizard.clone());
+        }
         if wizard.option.is_some()
             && wizard.reduction.is_none()
             && (wizard.option != Some(CastModeKind::Emerge) || wizard.emerge_sacrifice.is_some())
@@ -2030,6 +2046,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             // Left only by the commander's answer, which moves the cast on
             // to `Done`; run again before it, it is `Done`.
             WizardStage::Done | WizardStage::CommanderCost => {
+                if let Some(question) = self.ask_who_gains_life(&wizard) {
+                    self.pending = question;
+                    self.awaiting_answer = true;
+                    self.cast_wizard = Some(wizard);
+                    return WizardStep::Yield(Ok(()));
+                }
                 WizardStep::Yield(self.cast_or_make_miracle_mana(wizard))
             }
         }

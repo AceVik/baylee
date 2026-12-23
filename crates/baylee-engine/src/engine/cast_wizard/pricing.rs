@@ -387,7 +387,7 @@ fn raw_option_cost(
                     wizard.face_index(),
                 )
                 .get(extra_idx)
-                .map_or(ManaCost::ZERO, |(cost, _)| *cost)
+                .map_or(ManaCost::ZERO, |way| way.cost.mana)
             },
             |a| a.cost.mana,
         ),

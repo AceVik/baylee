@@ -360,6 +360,10 @@ pub(crate) struct CostChoice {
     /// How often each `ChosenCost::Repeated` is paid, by its place in
     /// `FaceDef::chosen_costs`.
     pub repeated: [u8; super::REPEATED_COSTS],
+    /// Non-mana parts of an alternative cost an effect gives the spell
+    /// (`Modifier::GrantAlternativeCost`), for an `Alternative` past those
+    /// the face prints.
+    pub granted_parts: &'static [CostPart],
 }
 
 impl From<Option<CastModeKind>> for CostChoice {
@@ -394,6 +398,7 @@ impl From<Option<CastModeKind>> for CostChoice {
             route_extra_parts: &[],
             splice_parts: [None; 8],
             repeated: [0; super::REPEATED_COSTS],
+            granted_parts: &[],
         }
     }
 }
@@ -409,6 +414,9 @@ pub(crate) fn wizard_alternative_parts_for_choice(
         choice.awaken_parts
     } else if opt == Some(CastModeKind::Warp) && !choice.warp_parts.is_empty() {
         choice.warp_parts
+    } else if matches!(opt, Some(CastModeKind::Alternative(i)) if i >= face.alternative_costs.len())
+    {
+        choice.granted_parts
     } else {
         wizard_alternative_parts(face, opt)
     }

@@ -2652,6 +2652,15 @@ pub enum Modifier {
     /// way to cast the spell, never instead of it. Appended to preserve
     /// replay identities.
     GrantEmergeCardManaCost,
+    // --- d2-4 ---
+    /// "Rather than pay the mana cost for a spell, its controller may …"
+    /// (CR 118.9), granted on the stack: *Dream Halls*. In a part's filter
+    /// the source is the spell being cast ("a card that shares a color with
+    /// that spell" is [`Filter::SharesColorWithSource`]).
+    GrantAlternativeCost(crate::cost::Cost),
+    /// "You may pay {X} rather than pay the mana cost for Samurai spells you
+    /// cast, where X is that spell's mana value" (*Kentaro, the Smiling Cat*).
+    GrantAlternativeCostOfManaValue,
 }
 
 /// What happens to a permanent instead of being destroyed
@@ -3241,6 +3250,8 @@ impl Modifier {
             | Self::GrantEmergeCardManaCost
             | Self::GrantProwl(_)
             | Self::GrantFreerunning(_)
+            | Self::GrantAlternativeCost(_)
+            | Self::GrantAlternativeCostOfManaValue
             | Self::GrantMiracle(_)
             | Self::GrantForetell { .. }
             | Self::GrantWarp(_)
@@ -4571,6 +4582,11 @@ mod tests {
                 Modifier::GrantFreerunning(baylee_core::mana::ManaCost::ZERO),
                 Layer::Ability,
             ),
+            (
+                Modifier::GrantAlternativeCost(crate::cost::Cost::FREE),
+                Layer::Ability,
+            ),
+            (Modifier::GrantAlternativeCostOfManaValue, Layer::Ability),
             (
                 Modifier::GrantMiracle(MiracleGrant::Fixed(baylee_core::mana::ManaCost::ZERO)),
                 Layer::Ability,

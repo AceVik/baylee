@@ -369,6 +369,11 @@ fn encode_cost_into(cost: &Cost, dst: &mut [f32]) {
                 CostDeed::OthersGainLife(n) => {
                     dst[4] = dst[4].max(unit(f32::from(*n), 20.0));
                 }
+                CostDeed::OpponentGainsLife(n) => {
+                    dst[4] = dst[4].max(unit(f32::from(*n), 20.0));
+                }
+                CostDeed::RevealHand => {}
+                CostDeed::ExileGraveyard => dst[6] = 1.0,
             },
             CostPart::Waterbend(n) => {
                 dst[0] = (dst[0] + unit(f32::from(*n), 6.0)).clamp(0.0, 1.0);

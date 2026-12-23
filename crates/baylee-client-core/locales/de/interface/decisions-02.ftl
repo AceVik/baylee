@@ -269,6 +269,7 @@ CastForetell = Vorhersage
 CastPlot = Aushecken
 CastImpending = Drohendes Unheil
 CastAwaken = Erwachen
+CastGrantedCost = Alternative Kosten einer anderen Karte zahlen
 CastBeamMeUp = Beam mich hoch
 CastMayhem = Chaos
 CastHarmonize = Harmonisieren

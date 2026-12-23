@@ -269,6 +269,7 @@ CastForetell = Predizer
 CastPlot = Tramado
 CastImpending = Iminência
 CastAwaken = Despertar
+CastGrantedCost = Pagar o custo alternativo de outro card
 CastBeamMeUp = Teletransporte-me
 CastMayhem = Tumulto
 CastHarmonize = Harmonizar

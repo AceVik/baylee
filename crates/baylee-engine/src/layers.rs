@@ -1570,6 +1570,8 @@ fn apply(
         | Modifier::GrantEmergeCardManaCost
         | Modifier::GrantProwl(_)
         | Modifier::GrantFreerunning(_)
+        | Modifier::GrantAlternativeCost(_)
+        | Modifier::GrantAlternativeCostOfManaValue
         | Modifier::GrantMiracle(_)
         | Modifier::GrantForetell { .. }
         | Modifier::GrantWarp(_)

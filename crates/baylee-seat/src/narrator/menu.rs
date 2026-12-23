@@ -1421,6 +1421,9 @@ fn describe_cost(cost: &baylee_cards_dsl::Cost) -> String {
                 CostDeed::OthersGainLife(n) => {
                     format!("have each other player gain {n} life")
                 }
+                CostDeed::OpponentGainsLife(n) => format!("have an opponent gain {n} life"),
+                CostDeed::RevealHand => "reveal your hand".into(),
+                CostDeed::ExileGraveyard => "exile all cards from your graveyard".into(),
             },
             CostPart::PutSelfOnLibraryBottom => {
                 "put this card on the bottom of your library".into()
@@ -2415,8 +2418,21 @@ fn cast_mode_label(card: Option<baylee_view::CardIdentity>, option: &CastModeDes
         CastModeKind::Alternative(i) => {
             let words = card
                 .and_then(|c| sentence(baylee_cards::lines::alternative_line(c.index, face, i)));
+            let granted = card
+                .and_then(|c| baylee_cards::by_index(c.index))
+                .and_then(|def| def.faces.first())
+                .is_some_and(|front| i >= front.alternative_costs.len());
             words.map_or_else(
-                || format!("Cast it for its alternative cost {cost}"),
+                || {
+                    if granted {
+                        format!(
+                            "Cast it for the alternative cost another card gives it \
+                             ({cost} in mana, and whatever else that card asks for)"
+                        )
+                    } else {
+                        format!("Cast it for its alternative cost {cost}")
+                    }
+                },
                 |w| format!("Cast it for its alternative cost ({cost}): \"{w}\""),
             )
         }

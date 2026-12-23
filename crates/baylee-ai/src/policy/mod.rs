@@ -23,7 +23,7 @@ mod mana_effects;
 mod x_exact;
 mod x_targets;
 
-pub(crate) use chosen_costs::less_named;
+pub(crate) use chosen_costs::{less_named, who_gains_life};
 pub(crate) use full_casts::{pay_owed_full, pays_phyrexian_with_life};
 
 #[cfg(test)]
@@ -390,6 +390,23 @@ fn given_emerge(view: &PlayerView, face: &FaceDef) -> Option<baylee_cards_dsl::E
             )
         })
         .then(|| baylee_cards_dsl::Emerge::creature(face.mana_cost))
+}
+
+/// What else an alternative cost an effect gives this seat's spells asks for
+/// besides mana (Dream Halls: "discard a card that shares a color with that
+/// spell"). The view names no grant, so the first permanent that prints one,
+/// anybody's, stands for it; a grant of mana alone (prowl) has no parts.
+pub(crate) fn granted_alternative_parts(
+    view: &PlayerView,
+) -> &'static [baylee_cards_dsl::CostPart] {
+    crate::lane_mixed2::rules_on_table(view)
+        .find_map(|(_, rule)| match rule.modifier {
+            baylee_cards_dsl::Modifier::GrantAlternativeCost(cost) if !cost.parts.is_empty() => {
+                Some(cost.parts)
+            }
+            _ => None,
+        })
+        .unwrap_or_default()
 }
 
 /// Everything this seat could cast before any mana floats: its hand, its

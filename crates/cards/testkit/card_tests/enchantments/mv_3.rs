@@ -46,6 +46,7 @@ mod fervor;
 mod fires_of_yavimaya;
 mod food_chain;
 mod furious_assault;
+mod furious_rise;
 mod fyndhorn_pollen;
 mod gaea_s_anthem;
 mod garruk_s_uprising;

@@ -224,6 +224,7 @@ CastForetell = 예고
 CastPlot = 모의
 CastImpending = 임박
 CastAwaken = 각성
+CastGrantedCost = 다른 카드가 주는 대체 비용 지불
 CastBeamMeUp = 전송
 CastMayhem = 대혼란
 CastHarmonize = 조화

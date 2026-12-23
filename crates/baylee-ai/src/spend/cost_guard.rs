@@ -419,9 +419,10 @@ pub fn spell_cost_parts(
             }
         }
         CastModeKind::Alternative(index) => {
-            if let Some(alt) = face.alternative_costs.get(index) {
-                parts.extend_from_slice(alt.cost.parts);
-            }
+            parts.extend_from_slice(face.alternative_costs.get(index).map_or_else(
+                || crate::policy::granted_alternative_parts(view),
+                |alt| alt.cost.parts,
+            ));
         }
         CastModeKind::Emerge => {
             // One an effect gives (Xeketh) is plain emerge: a creature.

@@ -128,6 +128,7 @@ mod dictate_of_heliod;
 mod dire_undercurrents;
 mod discordant_dirge;
 mod dispersing_orb;
+mod dream_halls;
 mod duplicity;
 mod enchanted_evening;
 mod energy_vortex;

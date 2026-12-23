@@ -135,6 +135,20 @@ fn printed_sentence(
     card_sentence(names.texts, cast_card(names, object)?, line, at)
 }
 
+/// The row of an alternative cost the card does not print but an effect gives
+/// it (prowl from Hunting Velociraptor, Dream Halls); blank for a printed one
+/// whose sentence cannot be found, as ever.
+fn granted_cost_row(lang: Lang, names: FaceNames<'_>, object: ObjectId, at: usize) -> String {
+    let granted = cast_card(names, object)
+        .and_then(baylee_cards::by_index)
+        .is_some_and(|def| at >= def.faces[CAST_FACE].alternative_costs.len());
+    if granted {
+        Phrase::CastGrantedCost.text(lang).to_string()
+    } else {
+        String::new()
+    }
+}
+
 /// [`printed_sentence`] for a card already known: one printed sentence of
 /// `card`'s front face, as a row or a log line says it.
 fn card_sentence(
@@ -1481,7 +1495,7 @@ pub(crate) fn cast_label(
         }
         K::Alternative(i) => {
             printed_sentence(names, object, baylee_cards::lines::alternative_line, i)
-                .unwrap_or_default()
+                .unwrap_or_else(|| granted_cost_row(lang, names, object, i))
         }
         K::Mode(i) => mode_label(lang, object, names, i),
         // Several modes at once (Farewell, a spree card): each one's own

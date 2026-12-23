@@ -920,7 +920,10 @@ fn parts_payable(view: &PlayerView, card: ObjectId, parts: &[CostPart]) -> bool 
                 .is_some_and(|seat| seat.library_count >= u32::from(*n)),
             // The engine offers the spell only while every other player can
             // gain life; the view says nothing that contradicts it.
-            CostDeed::OthersGainLife(_) => true,
+            CostDeed::OthersGainLife(_)
+            | CostDeed::OpponentGainsLife(_)
+            | CostDeed::RevealHand
+            | CostDeed::ExileGraveyard => true,
             CostDeed::UnattachSelf | CostDeed::UnattachGrantor => false,
         },
         CostPart::Behold(filter) | CostPart::BeholdAndExile(filter) => {

@@ -415,6 +415,17 @@ pub enum CostDeed {
     /// Each other player gains this much life (Skyshroud Cutter). Not to be
     /// paid while one of them can't gain life (CR 119.7).
     OthersGainLife(u16),
+    // --- d2-4 ---
+    /// One opponent of the payer's choice gains this much life ("you may
+    /// have an opponent gain 3 life", *Invigorate*). Only an opponent who can
+    /// gain life can be chosen (CR 119.7). The choice is asked for a spell;
+    /// no activated ability prints this cost.
+    OpponentGainsLife(u16),
+    /// Reveal your hand (*Land Grant*). An empty hand is revealed too.
+    RevealHand,
+    /// Exile every card of your graveyard (*Grip of Amnesia*); none is a
+    /// whole graveyard as well.
+    ExileGraveyard,
 }
 
 /// The card [`CostPart::MoveCard`] moves, and where to.

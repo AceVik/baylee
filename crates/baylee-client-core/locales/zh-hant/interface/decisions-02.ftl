@@ -224,6 +224,7 @@ CastForetell = 預示
 CastPlot = 密謀
 CastImpending = 降臨
 CastAwaken = 覺醒
+CastGrantedCost = 支付其他牌給予的替代費用
 CastBeamMeUp = 傳送上艦
 CastMayhem = 混亂
 CastHarmonize = 調和

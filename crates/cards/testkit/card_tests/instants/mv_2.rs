@@ -7,6 +7,7 @@ mod chain_of_plasma;
 mod disturbed_slumber;
 mod elemental_uprising;
 mod final_fortune;
+mod grip_of_amnesia;
 mod jaded_response;
 mod plumb_the_forbidden;
 mod reroute;

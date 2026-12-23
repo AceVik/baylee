@@ -3009,23 +3009,24 @@ pub(crate) fn can_cast_form_paying(
                         &[],
                     )
                     .is_some()
-            }) || granted_alts
-                .iter()
-                .enumerate()
-                .any(|(k, (cost, condition))| {
-                    let idx = face.alternative_costs.len() + k;
-                    crate::eval::condition_holds(state, player, card, *condition)
-                        && probe(cost)
-                        && additional_payment_capacity_for(
-                            state,
-                            player,
-                            card,
-                            face,
-                            Some(crate::choice::CastModeKind::Alternative(idx)),
-                            &[],
-                        )
-                        .is_some()
-                }));
+            }) || granted_alts.iter().enumerate().any(|(k, way)| {
+                let idx = face.alternative_costs.len() + k;
+                way.may_be_used(state, player, card)
+                    && probe(&way.cost.mana)
+                    && alternative_parts_payable(state, player, card, way.cost.parts)
+                    && additional_payment_capacity_for(
+                        state,
+                        player,
+                        card,
+                        face,
+                        crate::engine::cast_wizard::CostChoice {
+                            granted_parts: way.cost.parts,
+                            ..Some(crate::choice::CastModeKind::Alternative(idx)).into()
+                        },
+                        &[],
+                    )
+                    .is_some()
+            }));
         // Affordable *and* pointable, of the **same** mode. A mode's price
         // and a mode's target line are the two halves of one way to cast the
         // card, and this probe used to ask only the first while

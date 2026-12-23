@@ -223,6 +223,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let mut cast_using_teamwork = false;
         let mut sacrificed_lki = None;
         let mut sacrificed_object = None;
+        let mut life_goes_to = wizard.life_goes_to.iter().copied();
         let mut spell_cost_exiles: Vec<baylee_core::ids::DamageSourceRef> = Vec::new();
         let mut beheld_cost_power: Option<(Option<baylee_core::ids::DamageSourceRef>, i32, u32)> =
             None;
@@ -274,13 +275,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 CostPart::PayLife(n) => {
                     self.state.change_life(player, -i32::from(*n), Cause::Cost);
                 }
-                CostPart::Do(deed) => crate::engine::cost_deeds::pay(
-                    &mut self.state,
-                    player,
-                    wizard.card,
-                    None,
-                    *deed,
-                )?,
+                CostPart::Do(deed) => {
+                    wizard.pay_deed(&mut self.state, *deed, &mut life_goes_to)?;
+                }
                 CostPart::DealDamageToYou(n) => {
                     if *n > 0 {
                         let assignment = crate::damage::Assignment {
@@ -564,13 +561,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 CostPart::PayLife(n) => {
                     self.state.change_life(player, -i32::from(*n), Cause::Cost);
                 }
-                CostPart::Do(deed) => crate::engine::cost_deeds::pay(
-                    &mut self.state,
-                    player,
-                    wizard.card,
-                    None,
-                    *deed,
-                )?,
+                CostPart::Do(deed) => {
+                    wizard.pay_deed(&mut self.state, *deed, &mut life_goes_to)?;
+                }
                 CostPart::DealDamageToYou(n) => {
                     if *n > 0 {
                         let assignment = crate::damage::Assignment {
@@ -898,13 +891,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 CostPart::PayLife(n) => {
                     self.state.change_life(player, -i32::from(*n), Cause::Cost);
                 }
-                CostPart::Do(deed) => crate::engine::cost_deeds::pay(
-                    &mut self.state,
-                    player,
-                    wizard.card,
-                    None,
-                    *deed,
-                )?,
+                CostPart::Do(deed) => {
+                    wizard.pay_deed(&mut self.state, *deed, &mut life_goes_to)?;
+                }
                 CostPart::DealDamageToYou(n) => {
                     if *n > 0 {
                         let assignment = crate::damage::Assignment {

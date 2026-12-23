@@ -519,6 +519,9 @@ CastImpending = Impending
 # Awaken alternative cast (CR 702.113a)
 CastAwaken = Awaken
 
+# An alternative cost a permanent gives a spell (Dream Halls, CR 118.9)
+CastGrantedCost = Pay another card’s alternative cost
+
 # Beam me up's casting option.
 CastBeamMeUp = Beam me up
 

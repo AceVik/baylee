@@ -459,24 +459,74 @@ pub fn effective_emerge_costs(
     ways
 }
 
-/// Alternative costs granted onto a spell on the stack (`GrantProwl`, `GrantFreerunning`).
+/// An alternative cost an effect gives a spell (CR 118.9).
+#[derive(Clone, Copy, Debug)]
+pub struct GrantedAlternative {
+    /// What is paid instead of the mana cost.
+    pub cost: baylee_cards_dsl::Cost,
+    /// When it may be used; `None` is always.
+    pub condition: Option<baylee_cards_dsl::Condition>,
+}
+
+impl GrantedAlternative {
+    /// Whether `player` may cast `card` for it now.
+    #[must_use]
+    pub fn may_be_used(&self, state: &GameState, player: PlayerId, card: ObjectId) -> bool {
+        self.condition
+            .is_none_or(|condition| crate::eval::condition_holds(state, player, card, condition))
+    }
+}
+
+/// Alternative costs granted onto a spell on the stack (`GrantProwl`,
+/// `GrantFreerunning`, `GrantAlternativeCost`), one way of casting each. Two
+/// grants of the same cost are the same way.
 #[must_use]
 pub fn granted_stack_alternatives(
     state: &GameState,
     player: PlayerId,
     card: ObjectId,
     face_idx: usize,
-) -> Vec<(ManaCost, baylee_cards_dsl::Condition)> {
-    collect_stack_modifiers(state, player, card, face_idx, |fx| match fx.modifier {
-        baylee_cards_dsl::Modifier::GrantProwl(cost) => {
-            Some((cost, baylee_cards_dsl::Condition::Prowl))
+) -> Vec<GrantedAlternative> {
+    use baylee_cards_dsl::{Condition, Cost, Modifier};
+    let mana = |mana| Cost { mana, parts: &[] };
+    let mut ways = collect_stack_modifiers(state, player, card, face_idx, |fx| {
+        let (cost, condition) = match fx.modifier {
+            Modifier::GrantProwl(cost) => (mana(cost), Some(Condition::Prowl)),
+            Modifier::GrantFreerunning(cost) => (
+                mana(cost),
+                Some(Condition::DealtCombatDamageToPlayerByAssassinOrCommanderThisTurn),
+            ),
+            Modifier::GrantAlternativeCost(cost) => (cost, None),
+            Modifier::GrantAlternativeCostOfManaValue => (
+                mana(ManaCost::from_symbol_generic(printed_mana_value(
+                    state, card, face_idx,
+                ))),
+                None,
+            ),
+            _ => return None,
+        };
+        Some(GrantedAlternative { cost, condition })
+    });
+    // Prowl and freerunning keep the places they have always had.
+    let mut seen: Vec<Cost> = Vec::new();
+    ways.retain(|way| {
+        way.condition.is_some() || {
+            let new = !seen.contains(&way.cost);
+            seen.push(way.cost);
+            new
         }
-        baylee_cards_dsl::Modifier::GrantFreerunning(cost) => Some((
-            cost,
-            baylee_cards_dsl::Condition::DealtCombatDamageToPlayerByAssassinOrCommanderThisTurn,
-        )),
-        _ => None,
-    })
+    });
+    ways
+}
+
+/// The mana value `card` has as the spell its face `face_idx` makes, `{X}`
+/// being 0 while no X is announced (CR 202.3e).
+fn printed_mana_value(state: &GameState, card: ObjectId, face_idx: usize) -> u32 {
+    state
+        .object(card)
+        .and_then(|object| state.bases.card(object.card?.index))
+        .and_then(|def| def.faces.get(face_idx))
+        .map_or(0, |face| face.mana_cost.with_x(0).cmc())
 }
 
 /// The permanents that may be tapped to pay for {1} each of a spell cast

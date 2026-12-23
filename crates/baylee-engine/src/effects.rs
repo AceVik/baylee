@@ -198,6 +198,8 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::GrantEmergeCardManaCost
         | Modifier::GrantProwl(_)
         | Modifier::GrantFreerunning(_)
+        | Modifier::GrantAlternativeCost(_)
+        | Modifier::GrantAlternativeCostOfManaValue
         | Modifier::GrantMiracle(_)
         | Modifier::GrantForetell { .. }
         | Modifier::GrantWarp(_)
@@ -950,6 +952,8 @@ impl EffectTable {
                     | Modifier::GrantEmergeCardManaCost
                     | Modifier::GrantProwl(_)
                     | Modifier::GrantFreerunning(_)
+                    | Modifier::GrantAlternativeCost(_)
+                    | Modifier::GrantAlternativeCostOfManaValue
                     | Modifier::GrantMiracle(_)
                     | Modifier::GrantForetell { .. }
                     | Modifier::GrantWarp(_)
@@ -2725,6 +2729,8 @@ mod tests {
             Modifier::GrantEmergeCardManaCost,
             Modifier::GrantProwl(baylee_core::mana::ManaCost::ZERO),
             Modifier::GrantFreerunning(baylee_core::mana::ManaCost::ZERO),
+            Modifier::GrantAlternativeCost(baylee_cards_dsl::Cost::FREE),
+            Modifier::GrantAlternativeCostOfManaValue,
             Modifier::GrantsHarmonizeManaCost,
             Modifier::CantAttackYouOrYourPlaneswalkers,
             Modifier::CantBeAttackedBy(&baylee_cards_dsl::Filter::CREATURE),
