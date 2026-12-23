@@ -14,7 +14,7 @@ card!(
     scryfall_id = "0a82b256-700c-4c95-bfe2-f3140b4366c7",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Vampire Scrivener",
         mana_cost = mana!("{4}{B}"),
