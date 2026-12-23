@@ -1306,7 +1306,7 @@ fn matches(
         ) => {
             let entry = event_groups::index_of_event(event, batch).and_then(|i| batch.get(i));
             dealt == amount
-                && event_groups::first_of_its_amount(event, batch)
+                && damage_events::first_of_its_amount(event, batch)
                 && damage_source_at_event(state, entry, batch, *damage_source).is_some_and(|o| {
                     eval::matches_damage_source_with_context(source, state, o, you, context)
                 })

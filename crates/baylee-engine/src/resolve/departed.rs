@@ -105,7 +105,8 @@ impl Skip {
             | AwaitingOp::AnyPlayerSacrificeOrDamage { .. }
             | AwaitingOp::AnyPlayerPayCost { .. }
             | AwaitingOp::AnyPlayersPay(_)
-            | AwaitingOp::Myriad(_) => Skip::NoOrNothing,
+            | AwaitingOp::Myriad(_)
+            | AwaitingOp::TokenOffer(_) => Skip::NoOrNothing,
             AwaitingOp::ControlChoice(_)
             | AwaitingOp::RevealLibrarySearch
             | AwaitingOp::MeldPartner

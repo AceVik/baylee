@@ -4592,7 +4592,7 @@ fn wave19d_moved_tap_counters_and_kicked_etb() {
     }
 }
 
-fn wave20d_cats_and_tokens() -> (SubtypeCatalogs, TokenLookup) {
+pub(super) fn wave20d_cats_and_tokens() -> (SubtypeCatalogs, TokenLookup) {
     let mut c = cats();
     c.creature.push("Angel".into());
     c.creature.push("Soldier".into());

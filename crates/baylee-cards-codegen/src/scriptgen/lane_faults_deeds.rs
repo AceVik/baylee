@@ -9,6 +9,7 @@ fn whose(who: Option<&str>) -> Option<&'static str> {
         None | Some("Player") => "PlayerRel::EachPlayer",
         Some("You") => "PlayerRel::You",
         Some("Opponent" | "Player.Opponent") => "PlayerRel::EachOpponent",
+        Some("Player.EnchantedBy") => "PlayerRel::EnchantedPlayer",
         _ => return None,
     })
 }

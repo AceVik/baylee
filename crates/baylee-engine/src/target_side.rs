@@ -509,6 +509,7 @@ fn effect_sign_for_enchanted_player(effects: &[Effect]) -> i32 {
 /// row here (a control Aura, a mana Aura's trigger) and for one that nets out
 /// at nothing.
 #[must_use]
+#[allow(clippy::too_many_lines)] // one row for each modifier
 pub fn aura_side(abilities: &[AbilityDef]) -> Option<TargetSide> {
     let mut sign = 0_i32;
     for ability in abilities {
@@ -564,7 +565,10 @@ pub fn aura_side(abilities: &[AbilityDef]) -> Option<TargetSide> {
                     who: PlayerRel::EnchantedPlayer,
                 }
                 | Modifier::PlayersCantGainLife(PlayerRel::EnchantedPlayer)
-                | Modifier::PlayersCantWin(PlayerRel::EnchantedPlayer) => sign -= 1,
+                | Modifier::PlayersCantWin(PlayerRel::EnchantedPlayer)
+                | Modifier::DoesInstead(baylee_cards_dsl::DeedInstead::LoseTwiceTheLife {
+                    who: PlayerRel::EnchantedPlayer,
+                }) => sign -= 1,
                 Modifier::PlayerHexproof {
                     who: PlayerRel::EnchantedPlayer,
                 }

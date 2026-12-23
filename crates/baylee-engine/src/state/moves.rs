@@ -1247,6 +1247,10 @@ impl GameState {
                 obj.own_abilities_until_eot = false;
             }
         }
+        if let Some(version) = self.object(id).map(|object| object.version) {
+            self.effects
+                .follow_perpetual(id, version.wrapping_sub(1), version);
+        }
         if to.zone() != Zone::Battlefield
             && let Some(obj) = self.object_mut(id)
         {

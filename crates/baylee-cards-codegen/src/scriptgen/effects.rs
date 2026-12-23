@@ -1090,7 +1090,7 @@ impl Tx<'_> {
         };
         // Every duration but the default is a lifetime the DSL spells
         // differently; none of them is "until end of turn" with a longer
-        // name. Alchemy `Duration$ Perpetual` is strictly refused.
+        // name.
         let duration = match p.take("Duration").as_deref() {
             None => "Duration::UntilEndOfTurn",
             Some("UntilEndOfCombat") => "Duration::UntilEndOfCombat",
@@ -1104,6 +1104,7 @@ impl Tx<'_> {
             {
                 "Duration::Indefinitely"
             }
+            Some("Perpetual") if prevent_mods.is_empty() => "Duration::Perpetual",
             Some("AsLongAsInPlay") if !self.on_a_spell => "Duration::WhileSourceOnBattlefield",
             Some("UntilUntaps") if !self.on_a_spell && prevent_mods.is_empty() => {
                 "Duration::WhileSourceTapped { control: false, power_limited: false }"

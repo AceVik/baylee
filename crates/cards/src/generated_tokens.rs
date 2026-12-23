@@ -9140,6 +9140,30 @@ pub static LEVIATHAN_6_5_BLUE_HEXPROOF: TokenDef = TokenDef {
     keywords: KeywordSet::HEXPROOF,
     ..TokenDef::DEFAULT
 };
+/// black legendary enchantment Selenia's Curse with enchant player.
+pub static SELENIA_S_CURSE_LEGENDARY_ENCHANTMENT_BLACK_ENCHANT_PLAYER_AB698B339: TokenDef =
+    TokenDef {
+        name: "Selenia's Curse",
+        colors: ColorSet::from_slice(&[Color::Black]),
+        types: TypeSet::ENCHANTMENT,
+        supertypes: SupertypeSet::LEGENDARY,
+        subtypes: &[enchantment::AURA, enchantment::CURSE],
+        abilities: &[
+            spell!(
+                &[Effect::AttachSelf {
+                    target: TargetSpec::AnyPlayer
+                }],
+                targets = Some(TargetReq::one(TargetSpec::AnyPlayer))
+            ),
+            static_ability!(
+                Filter::Any,
+                Modifier::DoesInstead(DeedInstead::LoseTwiceTheLife {
+                    who: PlayerRel::EnchantedPlayer
+                })
+            ),
+        ],
+        ..TokenDef::DEFAULT
+    };
 
 /// Every token there is, in the order ids were assigned.
 pub static ALL: &[&TokenDef] = &[
@@ -10623,6 +10647,7 @@ pub static ALL: &[&TokenDef] = &[
     &BANESLAYER_ANGEL_5_5_WHITE_FIRST_STRIKE_FLYING_LIFELINK_PROTECTION_FROM_DEMON_PROTECTION_FROM_DRAGON_CARD,
     &SANCTUM_A20C146E5,
     &LEVIATHAN_6_5_BLUE_HEXPROOF,
+    &SELENIA_S_CURSE_LEGENDARY_ENCHANTMENT_BLACK_ENCHANT_PLAYER_AB698B339,
 ];
 
 /// The entries a reader wrote, as a subset of [`ALL`] — never a second
@@ -11312,6 +11337,7 @@ pub static GENERATED: &[&TokenDef] = &[
     &BANESLAYER_ANGEL_5_5_WHITE_FIRST_STRIKE_FLYING_LIFELINK_PROTECTION_FROM_DEMON_PROTECTION_FROM_DRAGON_CARD,
     &SANCTUM_A20C146E5,
     &LEVIATHAN_6_5_BLUE_HEXPROOF,
+    &SELENIA_S_CURSE_LEGENDARY_ENCHANTMENT_BLACK_ENCHANT_PLAYER_AB698B339,
 ];
 
 /// Legacy duplicate ids and the canonical ids they now resolve to.

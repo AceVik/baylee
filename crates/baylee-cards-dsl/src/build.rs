@@ -1272,7 +1272,7 @@ pub mod prelude {
         GraveyardRedirectDest, HandSizeChange, LAYERS, Layer, LifeGainOp, LossInstead,
         MiracleGrant, Modifier, MultiDrawReplacementKind, NextDrawReplacement, PtCount,
         ReplacementRule, SpellCastMetric, StaticAbility, TappedProduction, TargetCostCheck,
-        TriggerCause, ZonePlayCastRider, ZonePlayGrant, ZonePlayManaSpending,
+        TokensInstead, TriggerCause, ZonePlayCastRider, ZonePlayGrant, ZonePlayManaSpending,
     };
     pub use crate::static_rule::{Activations, StaticRule, TapPower, TapUse};
     pub use crate::{

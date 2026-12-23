@@ -533,6 +533,9 @@ pub(crate) const OFFERS_A_CHOICE: &[&str] = &[
     // Permissions to activate at instant speed, and twice.
     "EquipsAsAnInstant",
     "LoyaltyTwice",
+    // "You may create that many … tokens instead": asked as the instruction
+    // meets the replacement.
+    "MayCreateTokensInstead",
 ];
 
 /// Whether a target count of the compiled definition runs between two
@@ -1069,6 +1072,8 @@ fn names_you_in_a_field(built: &str) -> bool {
         "ControlSameName(",
         // "a spell or ability you control": whose spell or ability exiled it.
         "ExiledFromLibraryBy { by: You",
+        // "Exile an instant or sorcery spell you control:" is a cost.
+        "from: YourSpells",
     ]
     .iter()
     .any(|field| built.contains(field))

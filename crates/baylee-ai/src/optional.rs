@@ -465,6 +465,9 @@ impl HeuristicAgent {
         if let Some(cards) = new_hand(context.effects) {
             return takes_new_hand(view, cards);
         }
+        if let Some(takes) = self.takes_tokens_instead(view, source, context) {
+            return takes;
+        }
         let then = match may_branch(context.effects) {
             Some(Ok(then)) => then,
             // A legal decline is safer than valuing another controller's

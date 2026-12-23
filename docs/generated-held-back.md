@@ -47,6 +47,7 @@ never a reason to edit a card by hand.
   - The client can't preview the targets of Reciprocate: no view says which creature dealt damage to you this turn.
 - Found by the reviews of the third bundle of 23.12.2026: the cards under "Third bundle" in `data/held-back.tsv`, each with its cause.
 - Found by the reviews of the fourth bundle of 23.12.2026: the cards under "Fourth bundle" in `data/held-back.tsv`, each with its cause.
+- Flitwing, Lyev Detective (review of 23.12.2026): the offer "you may create that many … instead" is made only inside an instruction, and the order of several token replacements is the list's, not the player's.
 
 ## Identity clashes
 

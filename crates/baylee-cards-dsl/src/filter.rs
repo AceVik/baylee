@@ -884,6 +884,11 @@ pub enum Filter {
     /// the inner filter, which is read for the same player: "an instant card
     /// with the same name as a card in your graveyard" (Frostpyre Arcanist).
     SharesNameWithCardInGraveyard(&'static Filter),
+    // --- lane "newsets" ---
+    /// Is attached to a player the relation names, whoever controls it:
+    /// "each Aura attached to you", "Curses attached to that player" (CR
+    /// 303.4b). [`Self::AttachedTo`] asks the same about an object.
+    AttachedToPlayer(crate::effect::PlayerRel),
 }
 
 /// What a creature is attacking ([`Filter::AttackingDefender`]), or what the

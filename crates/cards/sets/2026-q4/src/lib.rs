@@ -1093,6 +1093,8 @@ pub mod screeching_soulbreaker;
 pub mod seasoned_cryomancer;
 #[path = "trk/sela_tal_shiar_paradox.rs"]
 pub mod sela_tal_shiar_paradox;
+#[path = "mbc/selenia_the_cursed_heart.rs"]
+pub mod selenia_the_cursed_heart;
 #[path = "mbc/seluma_light_of_aysen.rs"]
 pub mod seluma_light_of_aysen;
 #[path = "fra/semester_foreseer.rs"]

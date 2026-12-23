@@ -127,6 +127,7 @@ impl GameState {
             lasting_copies,
             face_down_copied_bases,
             numeric_failure,
+            token_offer,
             constrained_payments,
             replacement_rules,
             shields,
@@ -442,6 +443,10 @@ impl GameState {
                     p.last_combat_attacked.hash(&mut h);
                 }
             }
+        }
+        if let Some(offer) = token_offer {
+            h.u16(1380);
+            offer.hash(&mut h);
         }
         h.finish()
     }
@@ -4579,6 +4584,11 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
             h.u8(255);
             h.u16(748);
             filter_hash(h, inner);
+        }
+        F::AttachedToPlayer(who) => {
+            h.u8(255);
+            h.u16(1382);
+            who.hash(h);
         }
     }
 }

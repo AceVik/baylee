@@ -2,7 +2,7 @@
 //! Oracle: {T}: Each opponent exiles a card from their graveyard. You may exile a card from your graveyard.
 //! Oracle: Station
 //! Oracle: 8+ | Flying
-//! Oracle: 8+ | Whenever S.S. Botany Bay deals combat damage to a player, return each creature card you own exiled with it to the battlefield.
+//! Oracle: Whenever S.S. Botany Bay deals combat damage to a player, return each creature card you own exiled with it to the battlefield.
 //! Set: TRC #120 — Star Trek Commander | Scryfall ID: 67ab2c2a-0bc7-4672-bf50-53c96e126859 | Oracle ID: 8284c6ae-d86e-4f72-81da-7d3f9861fd12
 // IMPLEMENTED — written by hand from the Oracle text.
 

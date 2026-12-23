@@ -942,3 +942,41 @@ fn a_new_value_of_x_is_taken_only_when_it_is_higher() {
         assert_eq!(answer, PlayerAction::YesNo(takes), "X = {announced}");
     }
 }
+
+/// Copies of the best creature, and of nothing where every copy would go to
+/// the legend rule.
+#[test]
+fn tokens_that_may_be_copies_are_copies_of_the_best_creature() {
+    let legend = PublicObject {
+        supertypes: baylee_core::types::SupertypeSet::LEGENDARY,
+        ..creature(5, ME, 7, 7)
+    };
+    let mut small = creature(6, THEM, 2, 2);
+    small.name = "Small".into();
+    let ask = |board: Vec<PublicObject>| {
+        let options = board.iter().map(|o| o.id).collect();
+        agent().act_with_context(
+            &view(0, &[20, 20], board),
+            &Pending::ChooseTargets {
+                player: ME,
+                options,
+                player_options: vec![],
+                min: 0,
+                max: 1,
+                reason: baylee_engine::choice::TargetPrompt::CopyOf,
+            },
+            &DecisionContext {
+                source: Some(obj(7)),
+                ability_index: Some(0),
+                copying: Some(&[]),
+                ..Default::default()
+            },
+        )
+    };
+    let copies = |objects| PlayerAction::ChooseTargets {
+        objects,
+        players: vec![],
+    };
+    assert_eq!(ask(vec![legend.clone(), small]), copies(vec![obj(6)]));
+    assert_eq!(ask(vec![legend]), copies(vec![]));
+}

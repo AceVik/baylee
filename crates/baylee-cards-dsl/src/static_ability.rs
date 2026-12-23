@@ -3918,6 +3918,13 @@ pub enum Duration {
     /// Until then the effect waits. [`crate::Effect::CantAttackYouNextTurn`]
     /// registers it.
     DuringAffectedPlayersNextTurn,
+    // --- lane "newsets" ---
+    /// "Perpetually": for the rest of the game, and the one lifetime that
+    /// goes with the card into every zone, where [`Self::Indefinitely`] ends
+    /// with the object it named (CR 400.7). It belongs to that card alone: a
+    /// copy has the printed values. The word is digital-only and stands in
+    /// no Comprehensive Rule.
+    Perpetual,
 }
 
 impl Duration {
@@ -4502,6 +4509,19 @@ pub enum ReplacementRule {
         /// How many, read once it is face up.
         amount: crate::Amount,
     },
+    // --- lane "newsets" ---
+    /// "If you would create one or more tokens, you may create that many Clue
+    /// tokens instead": offered to the player who would create them, before
+    /// they are, once for each time they would create any (CR 614.1a, 614.5).
+    MayCreateTokensInstead {
+        /// The source, as the player who would create the tokens sees it.
+        controller_filter: &'static Filter,
+        /// What is created instead, one for each of them.
+        instead: TokensInstead,
+        /// Offered only while this holds; "the first time each turn" is that
+        /// the player has created no token this turn.
+        condition: Option<crate::Condition>,
+    },
 }
 
 /// What [`ReplacementRule::DrawInstead`] does with one draw.
@@ -4522,6 +4542,17 @@ pub enum DrawInstead {
     /// "Exile the top card of your library face down", among the cards
     /// exiled with the source.
     ExileTopFaceDown,
+}
+
+/// What [`ReplacementRule::MayCreateTokensInstead`] creates.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum TokensInstead {
+    /// This token.
+    Token(&'static crate::effect::TokenDef),
+    /// Copies of the permanent the source is attached to.
+    CopiesOfAttached,
+    /// Copies of a permanent the player chooses, matching this.
+    CopiesOfChosen(&'static Filter),
 }
 
 /// Event-cause predicate for [`ReplacementRule::TriggerMultiplierMatching`]
