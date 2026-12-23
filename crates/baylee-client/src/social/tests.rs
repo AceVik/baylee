@@ -3035,8 +3035,8 @@ mod badge {
     }
 }
 
-mod dock;
 mod notices;
 mod older;
 mod room;
 mod stops;
+mod table_chat;

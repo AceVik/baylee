@@ -17,4 +17,3 @@ DeleteTableChat = Удалить этот чат
 DeleteTableChats = Удалить все
 DeleteForGood = Удалить навсегда?
 FoldTableChat = Свернуть чат
-LargerTableChat = Чат крупнее

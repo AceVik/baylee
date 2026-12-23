@@ -6,15 +6,14 @@ use bevy::input::ButtonState;
 use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::prelude::*;
 
-use super::dock::at_a_table;
 use super::older::{FIRST, SECOND, THIRD, hear, sit};
 use super::pane::Rig;
+use super::table_chat::at_a_table;
 use crate::outside::{OuterKeys, TellTheTable};
-use crate::settings::ClientSettings;
 use crate::shellkit::focus::{self, FocusReport, Stop};
 use crate::social::window::{Older, stops};
 use crate::social::{ChatUi, keys};
-use crate::{Duel, DuelPhase};
+use crate::{ChatDoor, Duel, DuelPhase};
 
 /// At the third table of the evening, the box with the caret, the shell's
 /// walker and the chat's keys as the client runs them.
@@ -36,7 +35,7 @@ fn writing() -> Rig {
     sit(&mut rig, Some(SECOND));
     hear(&mut rig, SECOND, "at the second");
     sit(&mut rig, Some(THIRD));
-    rig.ui().typing = true;
+    rig.app.world_mut().resource_mut::<Duel>().chat_door = Some(ChatDoor::Chat);
     rig.frames(4);
     rig
 }
@@ -122,7 +121,7 @@ fn the_cursor_comes_when_it_is_asked_for_and_goes_a_step_at_a_time() {
         tab(&mut rig);
         walked.push(at(&rig));
     }
-    let head = ["older", "larger", "fold", "older"].map(|id| Some((id, 0)));
+    let head = ["older", "close", "older", "close"].map(|id| Some((id, 0)));
     assert_eq!(walked, head, "the head's buttons, as they are drawn");
 
     enter(&mut rig);
@@ -163,31 +162,21 @@ fn an_older_table_is_deleted_by_the_delete_key_on_its_second_press() {
     assert_eq!(at(&rig), Some(("row", 0)), "on the next one");
 }
 
+/// `Esc` in the box, or with the box left, shuts the window over the table;
+/// the game hears neither, and has every key afterwards.
 #[test]
-fn larger_and_back_and_away_by_key() {
+fn escape_shuts_the_window_over_the_table() {
     let mut rig = writing();
-    to_the_buttons(&mut rig);
-    tab(&mut rig);
-    assert_eq!(at(&rig), Some(("larger", 0)));
-    enter(&mut rig);
-    assert!(ui(&rig).open);
-    tab(&mut rig);
-    assert_eq!(at(&rig), Some(("close", 0)), "the way back");
-    enter(&mut rig);
-    assert!(!ui(&rig).open && ui(&rig).docked);
+    escape(&mut rig);
+    assert!(!ui(&rig).open && !held_from_the_game(&rig));
 
-    let alt = Some(KeyCode::AltLeft);
-    key(&mut rig, KeyCode::ArrowDown, &Key::ArrowDown, alt);
-    assert!(ui(&rig).typing, "and into the box");
-
-    to_the_buttons(&mut rig);
-    tab(&mut rig);
-    tab(&mut rig);
-    assert_eq!(at(&rig), Some(("fold", 0)));
-    enter(&mut rig);
-    let settings = rig.app.world().resource::<ClientSettings>();
-    assert!(!settings.table_chat.is_open() && !ui(&rig).docked);
-    assert!(!held_from_the_game(&rig), "a folded chat holds nothing");
+    rig.app.world_mut().resource_mut::<Duel>().chat_door = Some(ChatDoor::Chat);
+    rig.frames(4);
+    rig.ui().typing = false;
+    rig.frames(2);
+    assert!(ui(&rig).open && !held_from_the_game(&rig));
+    escape(&mut rig);
+    assert!(!ui(&rig).open && !held_from_the_game(&rig));
 }
 
 /// A chat that goes from under the cursor takes no key along.

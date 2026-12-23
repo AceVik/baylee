@@ -172,7 +172,7 @@ pub(super) fn fill_list(
         .as_ref()
         .filter(|(t, _)| *t == tab && query.is_empty())
         .map(|(_, k)| k);
-    let compact = ui.compact || matches!(frame, Frame::Dock | Frame::Room);
+    let compact = ui.compact || frame == Frame::Room;
     let base = key_of(&(
         &machine.me().gateway,
         &machine.me().tag,
@@ -229,13 +229,13 @@ pub(super) fn fill_list(
         ui.arrivals.chat.get(&line.key).copied().unwrap_or(0)
     };
     let style = RowStyle {
-        room: match (frame, compact) {
-            (Frame::Dock, _) => rows::Room::Dock,
-            (_, true) => rows::Room::Tight,
-            (_, false) => rows::Room::Full,
+        room: if compact {
+            rows::Room::Tight
+        } else {
+            rows::Room::Full
         },
         prefix: all || tab == ChatTab::All,
-        timestamps: filter.timestamps && frame != Frame::Dock,
+        timestamps: filter.timestamps,
     };
     let can_patch = same_list
         && !with_log

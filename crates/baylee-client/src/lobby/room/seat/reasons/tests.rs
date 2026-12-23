@@ -302,3 +302,31 @@ fn the_deck_list_marks_a_deck_that_does_not_fit_with_the_same_plate() {
     assert_eq!(plates("illegal", None), 1);
     assert_eq!(plates("legal", Some(parts::WARNING)), 1);
 }
+
+/// It fades and comes back once in its time, never away; with motion reduced
+/// it stands.
+#[test]
+fn the_triangle_breathes_and_stands_still_with_reduced_motion() {
+    assert!((breath(0.0, false) - 1.0).abs() < 1e-4);
+    assert!((breath(BREATH / 2.0, false) - LEAST).abs() < 1e-4);
+    assert!((breath(BREATH, false) - 1.0).abs() < 1e-4);
+
+    let mut app = App::new();
+    app.insert_resource(crate::prefs::Prefs::default());
+    let mut clock = Time::<Real>::default();
+    // The first one only starts it.
+    clock.update_with_duration(std::time::Duration::ZERO);
+    clock.update_with_duration(std::time::Duration::from_secs_f32(BREATH / 2.0));
+    app.insert_resource(clock);
+    install(&mut app);
+    let glyph = app.world_mut().spawn(TextColor(tokens::OPAQUE)).id();
+    app.world_mut().spawn(Breathes).add_child(glyph);
+    let seen = |app: &mut App| {
+        app.update();
+        app.world().get::<TextColor>(glyph).unwrap().0.alpha()
+    };
+    assert!(seen(&mut app) < 0.6);
+    let mut prefs = app.world_mut().resource_mut::<crate::prefs::Prefs>();
+    prefs.edit().reduce_motion = true;
+    assert!((seen(&mut app) - 1.0).abs() < 1e-4);
+}

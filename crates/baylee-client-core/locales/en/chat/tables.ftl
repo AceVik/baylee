@@ -41,8 +41,5 @@ DeleteTableChats = Delete all
 # The same button once pressed: the next press deletes.
 DeleteForGood = Delete for good?
 
-# Folds the chat at the foot of the table away (a tooltip).
+# Folds the chat in the waiting room away (a tooltip).
 FoldTableChat = Fold the chat away
-
-# Opens the table's chat as the large window (a tooltip).
-LargerTableChat = Larger chat

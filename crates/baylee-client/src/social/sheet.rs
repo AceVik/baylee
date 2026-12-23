@@ -152,9 +152,9 @@ fn first_run(host: Res<SocialHost>, mut ui: ResMut<ChatUi>) {
     if machine.encryption_note().seen || ui.sheet.is_some() {
         return;
     }
-    // In the waiting room and at the foot of a table the chat stands by
-    // itself: there the notice waits for the first press into its field.
-    let asked = if ui.docked || ui.room.is_some() {
+    // In the waiting room the chat stands by itself: there the notice waits
+    // for the first press into its field.
+    let asked = if ui.room.is_some() {
         ui.typing
     } else {
         ui.open

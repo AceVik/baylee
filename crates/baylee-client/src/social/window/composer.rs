@@ -56,8 +56,6 @@ fn mount(
     frame: Frame,
 ) -> (Entity, Option<mounted::Editor>) {
     let inks = frame.inks();
-    // At the foot of the table: the field, who it goes to, and send.
-    let small = frame == Frame::Dock;
     let c = machine.composer();
     let (chip_text, chip_ink, _) = target_label(machine, c.target(), lang);
     let control = if cfg!(any(target_os = "android", target_os = "ios")) {
@@ -126,12 +124,8 @@ fn mount(
             flex_direction: FlexDirection::Row,
             align_items: AlignItems::Center,
             column_gap: zpx(6.0),
-            padding: if small {
-                UiRect::axes(zpx(5.0), zpx(3.0))
-            } else {
-                UiRect::axes(zpx(8.0), zpx(5.0))
-            },
-            min_height: zpx(if small { 34.0 } else { 38.0 }),
+            padding: UiRect::axes(zpx(8.0), zpx(5.0)),
+            min_height: zpx(38.0),
             ..default()
         },))
         .id();
@@ -227,7 +221,7 @@ fn mount(
     commands
         .entity(frame)
         .add_children(&[chip, sep, field, send, light]);
-    if !machine.me().guest && !small {
+    if !machine.me().guest {
         let add = commands
             .spawn((
                 UiButton,
@@ -317,7 +311,7 @@ fn suggestions(
 }
 
 /// The box's placeholder (§8).
-fn placeholder(machine: &Social, target: &Target, lang: Lang, small: bool) -> String {
+fn placeholder(machine: &Social, target: &Target, lang: Lang) -> String {
     let write = match target {
         Target::Whisper(handle) => ChatPhrase::WriteWhisper.fill(lang, &[handle]),
         Target::Unaddressed(ChatTab::Group) => ChatPhrase::EmptyGroupNone.text(lang).to_string(),
@@ -327,9 +321,6 @@ fn placeholder(machine: &Social, target: &Target, lang: Lang, small: bool) -> St
             ChatPhrase::WriteTo.fill(lang, &[&name])
         }
     };
-    if small {
-        return write;
-    }
     format!("{write} · {}", ChatPhrase::ComposeHint.text(lang))
 }
 

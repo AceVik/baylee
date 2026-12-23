@@ -9,7 +9,6 @@ pub(super) fn presses(
     mut clicks: Clicks<ChatPress>,
     mut host: ResMut<SocialHost>,
     mut ui: ResMut<ChatUi>,
-    mut duel: Option<ResMut<Duel>>,
     mut prefs: Option<ResMut<crate::prefs::Prefs>>,
     lobby: Option<Res<crate::lobby::LobbyState>>,
     mut keyed: MessageReader<crate::shellkit::focus::Activated>,
@@ -28,10 +27,7 @@ pub(super) fn presses(
             ui.share = None;
         }
         // What the cursor does not walk to is not the cursor's.
-        if !matches!(
-            press,
-            ChatPress::Older(_) | ChatPress::Larger | ChatPress::Close
-        ) {
+        if !matches!(press, ChatPress::Older(_) | ChatPress::Close) {
             ui.walking = false;
         }
         if !matches!(press, ChatPress::Older(_)) {
@@ -102,18 +98,7 @@ pub(super) fn presses(
                 ui.sheet = Some(super::super::sheet::Sheet::Encryption(conv));
             }
             ChatPress::Close => {
-                ui.typing = false;
-                ui.filters = None;
-                ui.group_menu = false;
-                ui.open = false;
-                let _ = &mut duel;
-                host.act(Intent::Panel(None));
-            }
-            ChatPress::Fold => ui.fold = Some(true),
-            ChatPress::Larger => {
-                let tab = ui.tab;
-                open_on_chat(&mut host, ui, duel.as_deref_mut());
-                select_tab(&mut host, ui, tab);
+                shut(&mut host, ui);
             }
             ChatPress::Minimise => {
                 // The same button folds the window and unfolds it again:
