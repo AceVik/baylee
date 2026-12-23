@@ -462,30 +462,33 @@ pub struct Step {
 
 /// What one tap of a permanent offers a **mana bubble**.
 ///
-/// Deliberately not a [`Source`], and the missing field is still the point: a
-/// bubble never counts mana, so how much a tap makes has no bearing on which
-/// pip is drawn — and an ability whose amount is a count of the board ("add X
-/// mana of any one color, where X is the number of Allies you control") has
-/// no amount to give and still asks the player a colour.
+/// Deliberately not a [`Source`]: an ability whose amount is a count of the
+/// board ("add X mana of any one color, where X is the number of Allies you
+/// control") is no source a plan can spend, and it still asks the player a
+/// colour.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Offer {
     /// Which action taps it.
     pub tap: Tap,
     /// The colours it offers a choice between.
     pub colors: Vec<ManaColor>,
-    /// Whether what one press pours is a number at all.
+    /// How much of the colour one press pours, where that is a number.
     ///
-    /// Not *which* number — that is the field this deliberately does not
-    /// have, and every offer here pours something for the colour pressed.
-    /// What a pip needs is only whether the tap behind it is predictable,
-    /// and it needs that for one reason: a permanent with two mana taps of
-    /// the same colours reduces to one pip per colour, so the pip has to
-    /// stand for the tap a player can foresee and the other has to be given
-    /// its sentence back rather than deleted. Harabaz Druid under a Great
-    /// Divide Guide is that permanent — the grant makes one mana of any
-    /// colour, its own ability makes X, and X is a count of the battlefield
-    /// nothing this side of the engine reads.
-    pub fixed: bool,
+    /// Two readers. [`pours`] gives the pips to a tap whose pour a player can
+    /// foresee: Harabaz Druid under a Great Divide Guide offers all five
+    /// colours twice, once as one mana and once as X, and X (`None` here) is
+    /// a count of the battlefield nothing this side of the engine reads. And
+    /// [`stands_for`] folds a tap into pips of its own amount only: one mana
+    /// of any colour and three of it are two different buttons.
+    pub amount: Option<u8>,
+    /// Whether it costs the tap and nothing more, for mana like any other.
+    ///
+    /// False for a price (Mana Confluence's life, Gemstone Mine's counter, a
+    /// land sacrificed) and for mana that does something when it is spent
+    /// (Path of Ancestry's scry). A pip is a disc and says neither, so such
+    /// a tap leaves the pips to a plain one of the same colour ([`pours`])
+    /// and is never folded into them ([`stands_for`]).
+    pub plain: bool,
 }
 
 /// One pip of a mana bubble: a colour, and the tap that pours it.
@@ -498,6 +501,34 @@ pub struct Pour {
     /// other, because then the engine does not ask and an answer to a
     /// question nobody posed aborts the run.
     pub step: Step,
+    /// [`Offer::amount`] of the tap that makes it.
+    pub amount: Option<u8>,
+    /// [`Offer::plain`] of the tap that makes it.
+    pub plain: bool,
+}
+
+/// Whether the pips already say everything `offer` does, so that listing it
+/// beside them would be the same button twice: each of its colours has a
+/// pip of the same amount. A second Great Divide Guide's "one mana of any
+/// color" beside the first's pips is that; so is a Forest's own `{G}`.
+///
+/// An offer that is no number is only stood for by pips of its own tap,
+/// since two unknown amounts are not known to be equal. So is one that is
+/// not [`Offer::plain`]: Mana Confluence under a Chromatic Lantern makes the
+/// same five colours twice, once for a life and once for nothing, and which
+/// of the two is tapped is the player's to say.
+#[must_use]
+pub fn stands_for(pips: &[Pour], offer: &Offer) -> bool {
+    offer.colors.iter().all(|&color| {
+        pips.iter().any(|pip| {
+            pip.color == color
+                && (pip.step.tap == offer.tap
+                    || (offer.plain
+                        && pip.plain
+                        && offer.amount.is_some()
+                        && pip.amount == offer.amount))
+        })
+    })
 }
 
 /// The pips a permanent's taps come to: one per colour, in `ManaColor` order.
@@ -508,10 +539,17 @@ pub struct Pour {
 /// is one pip, not two.
 ///
 /// Which of the taps wins a colour is the only judgement here, and it is made
-/// in three parts, each of which is the same question asked one step further
+/// in four parts, each of which is the same question asked one step further
 /// down.
 ///
-/// **A pip a player can foresee**, first. A pip is a promise of that colour
+/// **A pip that costs what it shows**, first: the tap. A tap with a price
+/// ([`Offer::plain`]) makes no pip once a plain one makes any of its colours,
+/// however much more it would pour; Havenwood Battleground's `{G}` is not
+/// the one that sacrifices the land for two. It keeps its written row, where
+/// the price stands. All of it and not colour by colour, so that no tap is
+/// half a pip and half a row.
+///
+/// **A pip a player can foresee**, next. A pip is a promise of that colour
 /// and says nothing about how much, so the tap behind it had better be one
 /// whose pour is a number — Harabaz Druid under a Great Divide Guide offers
 /// all five colours twice over, once as "one mana" and once as "X mana, where
@@ -524,30 +562,39 @@ pub struct Pour {
 ///
 /// Then the tap that will **not stop to ask**: a source of one colour is one
 /// action, where a source of five is an action and then an answer. Where that
-/// ties, the intrinsic shortcut wins, for the reason [`plan`] already prefers
-/// it — one fewer round trip.
+/// ties, the one that makes more; then the intrinsic shortcut wins, for the
+/// reason [`plan`] already prefers it — one fewer round trip.
 ///
 /// What this does *not* decide is what becomes of the taps that win nothing.
-/// They are not interchangeable with the winner — that is the whole of the
-/// first part above — so `abilities::pour_out` keeps each of them as a
-/// written row rather than folding it into the header.
+/// One that makes the same as the winner ([`stands_for`]) is the same button
+/// and goes; any other keeps its written row (`abilities::pour_out`).
 #[must_use]
 pub fn pours(id: ObjectId, offers: &[Offer]) -> Vec<Pour> {
     /// How much a tap makes a player guess and then wait, lower being better.
-    fn patience(offer: &Offer) -> (bool, usize, bool) {
+    fn patience(offer: &Offer) -> (bool, usize, std::cmp::Reverse<Option<u8>>, bool) {
         (
-            !offer.fixed,
+            offer.amount.is_none(),
             offer.colors.len(),
+            std::cmp::Reverse(offer.amount),
             matches!(offer.tap, Tap::Ability(_)),
         )
     }
-    let has_fixed = offers.iter().any(|offer| offer.fixed);
+    let plainly = |color: &ManaColor| {
+        offers
+            .iter()
+            .any(|offer| offer.plain && offer.colors.contains(color))
+    };
+    let offers: Vec<&Offer> = offers
+        .iter()
+        .filter(|offer| offer.plain || !offer.colors.iter().any(plainly))
+        .collect();
+    let has_fixed = offers.iter().any(|offer| offer.amount.is_some());
     ManaColor::ALL
         .into_iter()
         .filter_map(|color| {
             let best = offers
                 .iter()
-                .filter(|offer| !has_fixed || offer.fixed)
+                .filter(|offer| !has_fixed || offer.amount.is_some())
                 .filter(|offer| offer.colors.contains(&color))
                 .min_by_key(|offer| patience(offer))?;
             Some(Pour {
@@ -558,6 +605,8 @@ pub fn pours(id: ObjectId, offers: &[Offer]) -> Vec<Pour> {
                     color: (best.colors.len() > 1).then_some(color),
                     second: None,
                 },
+                amount: best.amount,
+                plain: best.plain,
             })
         })
         .collect()
@@ -3037,12 +3086,14 @@ mod tests {
                     ManaColor::Red,
                     ManaColor::Green,
                 ],
-                fixed: true,
+                amount: Some(1),
+                plain: true,
             },
             Offer {
                 tap: Tap::Intrinsic,
                 colors: vec![ManaColor::Green],
-                fixed: true,
+                amount: Some(1),
+                plain: true,
             },
         ];
         let poured = pours(id, &offers);
@@ -3081,7 +3132,8 @@ mod tests {
         let offers = vec![Offer {
             tap: Tap::Intrinsic,
             colors: vec![ManaColor::White],
-            fixed: true,
+            amount: Some(1),
+            plain: true,
         }];
         let poured = pours(id, &offers);
         assert_eq!(poured.len(), 1);
@@ -3106,7 +3158,8 @@ mod tests {
                 .into_iter()
                 .filter(|c| *c != ManaColor::Colorless)
                 .collect(),
-            fixed: false,
+            amount: None,
+            plain: true,
         }];
         let poured = pours(id, &offers);
         assert_eq!(poured.len(), 5, "one pip per colour it offers");
@@ -3133,12 +3186,14 @@ mod tests {
             Offer {
                 tap: Tap::Ability(0),
                 colors: every.clone(),
-                fixed: false,
+                amount: None,
+                plain: true,
             },
             Offer {
                 tap: Tap::Ability(u32::MAX),
                 colors: every,
-                fixed: true,
+                amount: Some(1),
+                plain: true,
             },
         ];
         let poured = pours(id, &offers);
@@ -3151,6 +3206,100 @@ mod tests {
             poured.iter().all(|p| p.step.color.is_some()),
             "a five-colour tap is asked which colour, and the answer is in hand"
         );
+    }
+
+    /// Two grants of one mana of any colour are one set of pips, and a tap that
+    /// makes another amount is not hidden behind them.
+    #[test]
+    fn pips_stand_for_every_tap_that_makes_the_same() {
+        let id = ObjectId::new(8, 0);
+        let every: Vec<ManaColor> = ManaColor::ALL
+            .into_iter()
+            .filter(|c| *c != ManaColor::Colorless)
+            .collect();
+        let any = |tap, amount| Offer {
+            tap,
+            colors: every.clone(),
+            amount,
+            plain: true,
+        };
+        let own = Offer {
+            tap: Tap::Intrinsic,
+            colors: vec![ManaColor::Green],
+            amount: Some(1),
+            plain: true,
+        };
+        let (first, second) = (
+            any(Tap::Ability(u32::MAX), Some(1)),
+            any(Tap::Ability(u32::MAX - 1), Some(1)),
+        );
+        let pips = pours(id, &[own.clone(), first.clone(), second.clone()]);
+        assert_eq!(pips.len(), 5);
+        for offer in [&own, &first, &second] {
+            assert!(stands_for(&pips, offer), "{offer:?}");
+        }
+        assert!(
+            !stands_for(&pips, &any(Tap::Ability(1), Some(3))),
+            "three mana are another button than one"
+        );
+        assert!(
+            !stands_for(&pips, &any(Tap::Ability(2), None)),
+            "X is not known to be one"
+        );
+        let more = pours(id, &[first, any(Tap::Ability(1), Some(3))]);
+        assert!(
+            more.iter().all(|pip| pip.amount == Some(3)),
+            "of two equal questions the pips ask the one that makes more"
+        );
+    }
+
+    /// A tap with a price and a plain one that make the same: the pips are
+    /// the plain one's in whichever order the engine lists the two, and the
+    /// priced one is not said to be on screen already.
+    #[test]
+    fn a_price_is_never_behind_a_pip_that_is_free_elsewhere() {
+        let id = ObjectId::new(8, 0);
+        let every: Vec<ManaColor> = ManaColor::ALL
+            .into_iter()
+            .filter(|c| *c != ManaColor::Colorless)
+            .collect();
+        let offer = |tap, colors: &[ManaColor], amount, plain| Offer {
+            tap,
+            colors: colors.to_vec(),
+            amount: Some(amount),
+            plain,
+        };
+        let free = offer(Tap::Ability(u32::MAX), &every, 1, true);
+        let green = &[ManaColor::Green];
+        for priced in [
+            offer(Tap::Ability(0), &every, 1, false),
+            // Fewer colours or more mana wins a pip only among equals.
+            offer(Tap::Ability(0), green, 1, false),
+            offer(Tap::Ability(0), green, 2, false),
+            offer(Tap::Ability(0), &every, 3, false),
+        ] {
+            for order in [[&priced, &free], [&free, &priced]] {
+                let pips = pours(id, &order.map(Clone::clone));
+                assert_eq!(pips.len(), 5, "{order:?}");
+                assert!(pips.iter().all(|p| p.step.tap == free.tap), "{pips:?}");
+                assert!(!stands_for(&pips, &priced), "{order:?}");
+                assert!(stands_for(&pips, &free), "{order:?}");
+            }
+        }
+
+        // Alone it is the bubble it always was, and beside a tap of another
+        // colour it keeps its pips.
+        let alone = offer(Tap::Ability(0), &every, 1, false);
+        assert!(stands_for(&pours(id, std::slice::from_ref(&alone)), &alone));
+        let colorless = offer(Tap::Ability(1), &[ManaColor::Colorless], 1, true);
+        let pips = pours(id, &[colorless.clone(), alone.clone()]);
+        assert_eq!(pips.len(), 6);
+        assert!(stands_for(&pips, &alone) && stands_for(&pips, &colorless));
+
+        // Two prices are not known to be one.
+        let other = offer(Tap::Ability(1), &every, 1, false);
+        let pips = pours(id, &[alone, other.clone()]);
+        assert!(!stands_for(&pips, &other));
     }
 
     /// A Harabaz Druid: "`{T}`: Add X mana of any one color, where X is the

@@ -2095,11 +2095,14 @@ The preview also says what the permanent has been **granted** (report 22:
 *"when Great Divide Guide grants another Ally its ability, the other Allies
 don't show they can now do it too"*): under the card, the slip the stack's
 sentence stands on (`hud::slip`), headed "Granted abilities" and its
-controller, one paragraph a grant — the grantor's name and the sentence on
-its card that grants it, in the player's language where it has arrived
+controller, one paragraph an ability — the names of its grantors and the
+sentence that grants it, in the player's language where it has arrived
 (`slip::granted`, from `PublicObject::grants`; nothing in the client works out
-a grant). A hidden grantor is "Granted ability". Keywords a permanent gains
-are already on its strip (`marksmat::strip_of` reads the projected keywords).
+a grant). Several permanents granting an equal ability are one paragraph,
+"Great Divide Guide ×2, Chromatic Lantern: …" (equal as the sheet has it,
+`abilities::grants`). A hidden grantor is "Granted ability", and is neither
+named nor counted beside others. Keywords a permanent gains are already on its
+strip, each once (`marksmat::strip_of` reads the projected keywords).
 
 Everything under a host lies within half the height between a face and
 the top of Defender's wall (`ATTACH_DEPTH`), so the wall stays under every
@@ -8075,21 +8078,41 @@ which is the mana bubble a Plains or a Tundra opens.
 Which taps the header stands for is the whole of the judgement, and it is
 `manaplan::pours`: **a permanent taps once**, so the pips are a colour-wise
 union over its taps rather than a list of abilities, and a colour offered
-twice is one pip. It goes to the tap a player can foresee — an `Offer` carries
-whether what one press pours is a number at all, and a pip promises one mana
-of the colour pressed — and then to the tap that will not stop to ask. Harabaz
+twice is one pip. It goes to a tap that costs the tap and nothing more, since
+a disc shows no price: Mana Confluence under a Chromatic Lantern pours through
+the grant, and Havenwood Battleground's `{G}` never sacrifices it. Then to the
+tap a player can foresee — an `Offer` carries whether what one press pours is
+a number at all, and a pip promises one mana of the colour pressed — and then
+to the tap that will not stop to ask. Harabaz
 Druid under a Great Divide Guide is the card that settled it: the grant makes
 one mana of any colour and the Druid's own ability makes X, where X is a count
 of the battlefield nothing this side of the engine reads.
 
 And **a tap the header does not stand for keeps its sentence**. That is the
-partition in `abilities::pour_out`, and it replaced an all-or-nothing rule
-that dropped every mana row once the pips were built. Two ways a mana row can
-fail to be under a pip, and both are real cards: it is no offer at all
-(Jasmine Dragon Tea Shop's any-colour tap is restricted to Allies, and a pip
-can say "white" but not "white, and only on Ally spells"), or it lost every
-colour to another tap (the Druid above, whose own ability had simply vanished
-from the sheet). Either way the row is written out and the digits count it.
+partition in `abilities::pour_out`: a mana row goes where the pips say all it
+does (`manaplan::stands_for`), each of its colours in the same amount for the
+same tap and nothing else. A land under three Great Divide Guides is one
+bubble, asked with one click. What stays written is a real difference: no
+offer at all (Jasmine Dragon Tea Shop's any-colour tap is restricted to
+Allies, a painland's deals damage; a pip can say neither), another amount
+(the Druid above), or a price or a rider the pips do not have (`Offer::plain`:
+the Confluence's life, Gemstone Mine's counter, Path of Ancestry's scry), which
+its row names. The automatic payment takes the free tap of such a permanent
+too (`manasources::sources`). A pip that pours more than one mana says so, `2×` before
+its disc.
+
+**Equal granted abilities are one row** (the owner, 22.12.2026: *several Great
+Divide Guides list the same ability once per copy*). `abilities::grants::same`
+compares what the abilities do and never their words: mana by colours and
+amount, everything else by the granting modifier the card writes, by value.
+Not equal is what reads its own grantor ("Sacrifice Deconstruction Hammer"),
+and what cannot be compared: an ability inherited from another card, and a
+hidden grantor's unless it is plain mana, whose colours and amount the view
+states whoever grants it. The row sends the first of the equal ones; none is safer than
+another, since an ability on the stack no longer needs its source (CR 113.7a)
+and a mana ability never waits there. Where the grantor of what is lit, armed
+or being tapped leaves while an equal grant stays, it moves to that one
+(`Duel::follow_moved_grants`).
 
 **A written mana row that is a number nobody here can count is a step, not a
 send.** Pressing the Druid's row would otherwise tap the card and hand the
