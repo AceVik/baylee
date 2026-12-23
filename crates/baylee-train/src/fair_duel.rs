@@ -8,6 +8,9 @@ use baylee_train_ops::evaluation::fair_duel::{Format, Plan, Table};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 
+#[cfg(feature = "deck-lab")]
+pub mod admission;
+
 /// One format, with the deck order and sample size fixed before play.
 #[derive(Clone, Copy)]
 pub struct Block<'a> {

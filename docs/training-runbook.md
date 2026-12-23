@@ -1986,6 +1986,19 @@ Archive the registration digest separately before the first game. Rebuild
 the plan from the same inputs and match that digest before scoring.
 Registration alone cannot verify the protocol or actual games.
 
+For real deck lists, use `fair_duel::admission::admit` with the `deck-lab`
+feature. Supply the original gateway rows including physical print and
+copy choices, the complete trusted catalog snapshot and its UTC capture
+second. A commander with a specific print goes in the main rows and is
+also named in the commander list. Admission calls the ranked resolver,
+checks legality and script coverage, and checks active blocks in all three
+zones at capture time. The registration includes the entire serialized
+snapshot and the ordered ranked deck digests. Check the origin and currency
+of the snapshot independently. An old diagnostic snapshot is insufficient.
+Use the immutable deck references from `Admitted::table` for both games
+against each profile. Rebuilding the lists from card names loses print
+identity and can change the initial libraries.
+
 Round-robin deck positions start over in each format. The public table
 index spans all three formats. Use `fair_duel::table_id` with that index
 for both assignments and both opponents. The host derives two policy
