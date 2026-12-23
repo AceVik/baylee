@@ -6348,6 +6348,69 @@ that became illegal later is told:
 `standing` is `legal`, `illegal` or `unknown` (no catalog, or a format whose shape
 this build does not know). A deck of `freeform` has nothing to keep to.
 
+### The formats' lists and their changes (`GET /bans`)
+
+What each paper format bans, restricts or has on trial today, and what changed
+since this gateway began to watch. It is for the client's "Ban lists" page and
+for the website, needs **no session**, writes nothing and holds nothing about a
+person. New with 0.5.0; a gateway before it answers `404`.
+
+```
+GET /bans                        everything, about 60 kB
+If-None-Match: "<version>"       304 with no body while nothing changed
+```
+
+```json
+{"version": "b768281be93d5f67",
+ "formats": [
+   {"key": "highlander", "name": "European Highlander",
+    "source": {"name": "European Highlander Council",
+               "url": "https://europeanhighlander.eu/rules/"},
+    "read": "2026-12-24", "history_from": "2026-11-15",
+    "banned": [{"name": "Ancestral Recall", "index": 229},
+               {"name": "Chaos Orb", "group": "dexterity"}],
+    "restricted": [],
+    "trial": [{"name": "Skullclamp", "index": 4711,
+               "since": "2026-11-15", "until": "2027-02-15"}]}],
+ "changes": [
+   {"format": "highlander", "name": "Skullclamp", "index": 4711,
+    "was": "banned", "now": "trial",
+    "since": "2026-11-15", "until": "2027-02-15", "seen": "2026-11-15"},
+   {"format": "modern", "name": "Example Card",
+    "was": "legal", "now": "banned", "seen": "2027-01-20"}]}
+```
+
+`baylee_cardtext::BansBody` is the one type both ends link. An absent field is
+left out and never `null`; a reader passes over a field it does not know. Every
+date is a UTC day, `YYYY-MM-DD`.
+
+| Field | Says |
+| --- | --- |
+| `version` | 16 hex digits of a hash of the rest, and the `ETag` |
+| `formats` | in the order to offer them: `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `commander`, `duel` (Duel Commander), `highlander` (European Highlander), then any other paper format. No digital format, and not Old School, whose verdict hangs on the printing. |
+| `name` | the format's English name, for a reader that has no word of its own for `key` |
+| `source` | who the list was read from, by name and address, to be shown with it. `official`, of the same shape, is the format's own page where that is another one. |
+| `read` | the day the source was last read and said this; left out until it was read once |
+| `history_from` | the first day a change of this format could be seen. **What came before is not known here and is not in `changes`:** a card without `since` or `seen` was on the list on that day already. |
+| `banned`, `restricted`, `trial` | the cards, by English name. `restricted` is one copy a deck. `trial` is legal for now and says until when. |
+| `index` | the registry index `GET /pool` numbers the card by, where this gateway plays it |
+| `group` | why the list bans a card where it says so: `dexterity`, `policy` (cards taken out of every format for what they depict) or `category` (ante, Conspiracy, stickers and Attractions). Only `highlander` has them. |
+| `changes` | the newest first, at most 200, over all formats |
+| `was`, `now` | `legal`, `banned`, `restricted` or `trial` |
+| `since`, `until` | a day **the source itself names**. Neither the card feed nor the council gives one for an ordinary ban, so most changes have none. |
+| `seen` | the day this gateway first read the change. Say "seen on", and not "banned since", where `since` is missing. |
+
+A list holds every card its source names, with `index` left out for one this
+gateway has no card for, so it is the whole list and not the pool's part of it.
+Names, verdicts and days are all it sends: no Scryfall id, picture, text, set or
+price (`docs/legal.md` §3). A card that enters a format with a new set or leaves
+it by rotation is no change of a list and is not in `changes`.
+
+The answer is the same for every caller: `Cache-Control: public, max-age=300`,
+`Access-Control-Allow-Origin: *`, no cookie read or set. An address (an IPv6
+address per /64) has 60 requests a minute, then `429` with `Retry-After`. A
+gateway without a card catalog answers `highlander` alone.
+
 ### Which clock a table plays at
 
 Every game this gateway hosted ran the same clock — 600 s to decide and 60 s
