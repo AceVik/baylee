@@ -1,10 +1,12 @@
-//! A fixed legal choice between two equal-cost creatures, one with a
-//! same-type partner in the list. Neither card is duplicated in hand.
+//! Fixed legal choices between two creatures. Identify them by card and
+//! object even when the initial hand order is reversed.
 use super::super::tests::opening_plan;
 use super::{GamePreset, Plan, Session};
 use anyhow::{Context as _, Result, ensure};
 use baylee_cards::{decks::preset_for, ranked::registration};
-use baylee_core::generated::index::{CYLIAN_ELF, FOREST, GRIZZLY_BEARS};
+use baylee_core::generated::index::{
+    CENTAUR_COURSER, CYLIAN_ELF, FOREST, GIANT_SPIDER, GRIZZLY_BEARS,
+};
 use baylee_core::ids::PlayerId;
 use baylee_core::preset::{AIProfile, ScenarioSetup, ScenarioStartStep, SeatController};
 use baylee_engine::choice::{Pending, PlayerAction};
@@ -65,67 +67,84 @@ pub(super) struct Cast {
     entity: usize,
 }
 
-// E11 offers CastSpell after mana has been floated. Provide the recurrent
-// player the passive view before each setup action just as in a real game.
-pub(super) fn tap_forests(
-    game: &mut Session,
-    seat: PlayerId,
-    mut observe: impl FnMut(&PlayerView) -> Result<()>,
-) -> Result<()> {
-    for _ in 0..2 {
-        observe(&game.observe_view_with_announcement_context(seat))?;
-        let (pending, view) = game
-            .view_for_with_announcement_context(seat)
-            .context("mana priority")?;
-        let Pending::Priority { legal, .. } = pending else {
-            anyhow::bail!("expected priority before tapping");
-        };
-        let source = *legal
-            .mana_abilities
-            .first()
-            .context("missing mana source")?;
-        ensure!(
-            view.object(source)
-                .and_then(|o| o.card)
-                .is_some_and(|c| c.index == FOREST)
-        );
-        game.act_slice(seat, PlayerAction::ActivateManaAbility { source }, 0)
-            .map_err(|_| anyhow::anyhow!("forest activation rejected"))?;
-    }
-    Ok(())
+#[derive(Clone, Copy)]
+pub(super) enum Choice {
+    BearElf,
+    CourserSpider,
 }
 
-pub(super) fn locate(
-    pending: &Pending,
-    view: &PlayerView,
-    state: &EncodedState4,
-    menu: &EncodedCandidates4,
-) -> Result<[Cast; 2]> {
-    let Pending::Priority { legal, .. } = pending else {
-        anyhow::bail!("expected priority");
-    };
-    ensure!(legal.can_pass && legal.castable.len() == 2);
-    let locate = |id| -> Result<Cast> {
-        let obj = view
-            .hand
-            .iter()
-            .find(|c| c.card.index == id)
-            .context("spell in hand")?;
-        ensure!(legal.castable.contains(&obj.id));
-        let entity = state.find_entity(obj.id).context("hand row")?;
-        let action = PlayerAction::CastSpell { card: obj.id };
-        let (candidate, entry) = menu
-            .candidates
-            .iter()
-            .enumerate()
-            .find(|(_, c)| c.action.as_ref() == Some(&action))
-            .context("cast candidate")?;
-        ensure!(entry.card_id == id.get() && usize::try_from(entry.entity_idx)? == entity);
-        Ok(Cast { candidate, entity })
-    };
-    let spells = [locate(GRIZZLY_BEARS)?, locate(CYLIAN_ELF)?];
-    ensure!(spells[0].entity != spells[1].entity && spells[0].candidate != spells[1].candidate);
-    Ok(spells)
+impl Choice {
+    // E11 offers CastSpell after mana has been floated. Provide the recurrent
+    // player the passive view before each setup action just as in a real game.
+    pub(super) fn tap_forests(
+        self,
+        game: &mut Session,
+        seat: PlayerId,
+        mut observe: impl FnMut(&PlayerView) -> Result<()>,
+    ) -> Result<()> {
+        let forests = match self {
+            Self::BearElf => 2,
+            Self::CourserSpider => 4,
+        };
+        for _ in 0..forests {
+            observe(&game.observe_view_with_announcement_context(seat))?;
+            let (pending, view) = game
+                .view_for_with_announcement_context(seat)
+                .context("mana priority")?;
+            let Pending::Priority { legal, .. } = pending else {
+                anyhow::bail!("expected priority before tapping");
+            };
+            let source = *legal
+                .mana_abilities
+                .first()
+                .context("missing mana source")?;
+            ensure!(
+                view.object(source)
+                    .and_then(|o| o.card)
+                    .is_some_and(|c| c.index == FOREST)
+            );
+            game.act_slice(seat, PlayerAction::ActivateManaAbility { source }, 0)
+                .map_err(|_| anyhow::anyhow!("forest activation rejected"))?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn locate(
+        self,
+        pending: &Pending,
+        view: &PlayerView,
+        state: &EncodedState4,
+        menu: &EncodedCandidates4,
+    ) -> Result<[Cast; 2]> {
+        let Pending::Priority { legal, .. } = pending else {
+            anyhow::bail!("expected priority");
+        };
+        ensure!(legal.can_pass && legal.castable.len() == 2);
+        let locate = |id| -> Result<Cast> {
+            let obj = view
+                .hand
+                .iter()
+                .find(|c| c.card.index == id)
+                .context("spell in hand")?;
+            ensure!(legal.castable.contains(&obj.id));
+            let entity = state.find_entity(obj.id).context("hand row")?;
+            let action = PlayerAction::CastSpell { card: obj.id };
+            let (candidate, entry) = menu
+                .candidates
+                .iter()
+                .enumerate()
+                .find(|(_, c)| c.action.as_ref() == Some(&action))
+                .context("cast candidate")?;
+            ensure!(entry.card_id == id.get() && usize::try_from(entry.entity_idx)? == entity);
+            Ok(Cast { candidate, entity })
+        };
+        let spells = match self {
+            Self::BearElf => [locate(GRIZZLY_BEARS)?, locate(CYLIAN_ELF)?],
+            Self::CourserSpider => [locate(CENTAUR_COURSER)?, locate(GIANT_SPIDER)?],
+        };
+        ensure!(spells[0].entity != spells[1].entity && spells[0].candidate != spells[1].candidate);
+        Ok(spells)
+    }
 }
 
 #[test]
@@ -145,13 +164,13 @@ fn check_choices((plan, preset): (Plan, GamePreset), favor_bear: bool) -> Result
     for selected in 0..2 {
         let mut game = Session::new(&preset).context("two-spell scenario")?;
         ensure!(game.take_over(seat));
-        tap_forests(&mut game, seat, |_| Ok(()))?;
+        Choice::BearElf.tap_forests(&mut game, seat, |_| Ok(()))?;
         let (pending, view) = game
             .view_for_with_announcement_context(seat)
             .context("spell choice")?;
         let state = encode_state11(&view, Some(&pending), None, &[None, None]);
         let menu = encode_candidates11(&state, &view, &pending);
-        let spells = locate(&pending, &view, &state, &menu)?;
+        let spells = Choice::BearElf.locate(&pending, &view, &state, &menu)?;
         let frame = super::project(&plan, &view, &state);
         let [bear, elf] = spells
             .each_ref()

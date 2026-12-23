@@ -71,7 +71,12 @@ fn opening_spells_have_a_mechanical_link_only_with_a_distinct_partner() {
     }
 }
 
-fn fixture(net: &mut NetPlayer4, (plan, preset): (Plan, GamePreset)) -> Result<Value> {
+fn fixture(
+    net: &mut NetPlayer4,
+    (plan, preset): (Plan, GamePreset),
+    choice: Option<casts::Choice>,
+) -> Result<Value> {
+    ensure!(choice.is_some() == preset.house_rules.scenario.is_some());
     let mut game = Session::new(&preset).context("opening game")?;
     let seat = [PlayerId::new(0), PlayerId::new(1)]
         .into_iter()
@@ -92,8 +97,8 @@ fn fixture(net: &mut NetPlayer4, (plan, preset): (Plan, GamePreset)) -> Result<V
         neural::step(net, &mut game, seat.get(), &mut observations)?;
     }
     ensure!(!game.needs_pump(), "other seat still has pending answers");
-    if preset.house_rules.scenario.is_some() {
-        casts::tap_forests(&mut game, seat, |view| net.observe(view))?;
+    if let Some(choice) = choice {
+        choice.tap_forests(&mut game, seat, |view| net.observe(view))?;
     }
     net.observe(&game.observe_view_with_announcement_context(seat))?;
     let (pending, view) = game
@@ -109,11 +114,8 @@ fn fixture(net: &mut NetPlayer4, (plan, preset): (Plan, GamePreset)) -> Result<V
     ensure!(answer.provenance.source == SourceKind4::Net);
     let (state, menu) = net.policy_encoding(&view, &pending, &[None, None]);
     let frame = project(&plan, &view, &state);
-    let casts = preset
-        .house_rules
-        .scenario
-        .is_some()
-        .then(|| casts::locate(&pending, &view, &state, &menu))
+    let casts = choice
+        .map(|pair| pair.locate(&pending, &view, &state, &menu))
         .transpose()?;
     game.act_slice(seat, answer.action, 0)
         .map_err(|_| anyhow::anyhow!("opening decision refused"))?;
@@ -146,6 +148,7 @@ fn fixture(net: &mut NetPlayer4, (plan, preset): (Plan, GamePreset)) -> Result<V
     value["casts"] = json!(casts);
     let links = relations::links(&view, &pending, &state, &menu);
     value["counts"] = json!(relations::candidate_counts(&links, menu.candidates.len()));
+    value["mana_counts"] = json!(relations::mana_cast_counts(&links, menu.candidates.len()));
     value["links"] = json!(links);
     Ok(value)
 }
@@ -165,6 +168,7 @@ fn payload(row: DumpRow, frame: &EntityFrame) -> Result<Value> {
 }
 
 fn comparison(root: &Path, digest: &str) -> Result<Value> {
+    use casts::Choice::{BearElf, CourserSpider};
     let drift = std::env::var("BAYLEE_TEST_CATALOG_DRIFT").as_deref() == Ok("1");
     let Pilot::Net(mut net) = neural::load(&root.join("graphs"), drift)? else {
         anyhow::bail!("expected a neural pilot");
@@ -173,18 +177,21 @@ fn comparison(root: &Path, digest: &str) -> Result<Value> {
     ensure!(identity.encoder_version == 11 && identity.model_version == 5);
     ensure!(identity.source_checkpoint_sha256.as_deref() == Some(digest));
     ensure!(identity.depth_graph_sha256.get(&2) == Some(&identity.onnx_sha256));
-    let alone = fixture(&mut net, bear_preset())?;
-    let paired = fixture(&mut net, two_bears())?;
-    let mixed = fixture(&mut net, mixed_spells())?;
+    let alone = fixture(&mut net, bear_preset(), None)?;
+    let paired = fixture(&mut net, two_bears(), None)?;
+    let mixed = fixture(&mut net, mixed_spells(), None)?;
     let [bears, elves] = casts::paired_presets();
-    let casts = fixture(&mut net, bears)?;
-    let elf_casts = fixture(&mut net, elves)?;
+    let casts = fixture(&mut net, bears, Some(BearElf))?;
+    let elf_casts = fixture(&mut net, elves, Some(BearElf))?;
     let mut cases = json!({
-        "schema": "deck_plan_frozen_v9", "alone": alone, "paired": paired, "mixed": mixed,
+        "schema": "deck_plan_frozen_v10", "alone": alone, "paired": paired, "mixed": mixed,
         "casts": casts, "elf_casts": elf_casts,
     });
     for (name, _, position) in casts::payoff::positions() {
-        cases[name] = fixture(&mut net, position).context(name)?;
+        cases[name] = fixture(&mut net, position, Some(BearElf)).context(name)?;
+    }
+    for (name, _, position) in casts::payoff::mana_value::positions() {
+        cases[name] = fixture(&mut net, position, Some(CourserSpider)).context(name)?;
     }
     Ok(cases)
 }

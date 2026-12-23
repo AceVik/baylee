@@ -88,7 +88,7 @@ class FrozenDeckPlanTests(unittest.TestCase):
         self.assertTrue(root.is_absolute())
         torch.set_num_threads(1)
         cases = json.load(sys.stdin)
-        self.assertEqual(cases["schema"], "deck_plan_frozen_v9")
+        self.assertEqual(cases["schema"], "deck_plan_frozen_v10")
         net = self._load_player(root)
         options = ort.SessionOptions()
         options.intra_op_num_threads = 1
@@ -106,11 +106,12 @@ class FrozenDeckPlanTests(unittest.TestCase):
                 self._check_cast_margin(net, cases, samples["casts"], samples["elf_casts"])
             self._check_batch(net, session, list(samples.values()))
         margins = self._check_payoff(net, session, cases, samples)
-        if len(samples) == 9 and len(margins) == 4:
+        self._check_mana_casts(net, session, cases, samples)
+        if len(samples) == 13 and len(margins) == 4:
             self._check_cast_batch(net, cases, samples, margins)
 
     def _cast_indices(self, casts, inputs, known):
-        # Rust supplies the legal CastSpell rows in Bear, Elf order.
+        # Rust supplies a fixed spell order independent of the order in hand.
         a, b = [cast["candidate"] for cast in casts]
         i, j = [cast["entity"] for cast in casts]
         self.assertNotEqual(a, b)
@@ -278,8 +279,53 @@ class FrozenDeckPlanTests(unittest.TestCase):
 
         return cast_margins
 
+    def _check_mana_casts(self, net, session, cases, samples):
+        hand = None
+        for suffix in ("", "_reversed"):
+            for name in ("lizards", "mana_willow"):
+                key = name + suffix
+                with self.subTest(case=key):
+                    fixture = cases[key]
+                    samples[key] = self._check_decision(net, session, fixture, key)
+                    inputs, features, known, baseline, _, _ = samples[key]
+                    a, b, i, j = self._cast_indices(fixture["casts"], inputs, known)
+                    rows = features[0, [i, j]]
+                    if hand is None:
+                        hand = rows
+                    self.assertTrue(torch.equal(rows, hand))
+                    partners = known & inputs["entity_mask"]
+                    partners[0, [i, j]] = False
+                    self.assertEqual(partners.sum().item(), 1)
+                    partner = partners[0].nonzero().item()
+                    lizards = name == "lizards"
+                    # The engine checks both spells from this position. Only
+                    # casting Spider in the presence of Lizards adds a counter.
+                    expected = [None] * inputs["cand_mask"].sum().item()
+                    expected[a], expected[b] = [1, 0], [1, int(lizards)]
+                    self.assertEqual(fixture["mana_counts"], expected)
+                    self.assertEqual(len(fixture["links"]), 2)
+                    self.assertEqual({link["candidate"] for link in fixture["links"]}, {a, b})
+                    for link in fixture["links"]:
+                        self.assertEqual(link["partner"], partner)
+                        self.assertEqual(link["copies"], 1)
+                        self.assertIs(link["shared_type"], False)
+                        self.assertIs(link["entry_counter"], None if lizards else False)
+                        self.assertIs(link["mana_cast_counter"], lizards and link["candidate"] == b)
+                    courser, spider = baseline[1][0, [a, b]].tolist()
+                    print(f"case={key} candidates={a},{b} spider_minus_courser={spider-courser:.8g}",
+                          flush=True)
+
     def _check_decision(self, net, session, fixture, case):
         inputs = self._inputs(fixture["tensors"])
+        # Reconstruct the independent mana mask from the link evidence.
+        mana = [None] * inputs["cand_mask"].sum().item()
+        for link in fixture["links"]:
+            idx, outcome = link["candidate"], link["mana_cast_counter"]
+            if outcome is not None:
+                known_copies, matches = mana[idx] or (0, 0)
+                copies = link["copies"]
+                mana[idx] = [known_copies + copies, matches + copies * int(outcome)]
+        self.assertEqual(fixture["mana_counts"], mana)
         self.assertEqual(fixture["casts"] is not None, case not in ("alone", "paired", "mixed"))
         rows = fixture["frame"]["entities"]
         known = torch.tensor([[row is not None for row in rows]], dtype=torch.bool)
