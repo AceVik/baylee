@@ -34,17 +34,25 @@ pub(super) fn summarize(trial: &Value, games: usize) -> Result<Vec<Value>> {
             ensure!(pair.len() == 2, "expected two seats");
             let mut totals = Totals::default();
             let mut seats = Vec::new();
+            let mut sources = Vec::new();
             for game in pair {
                 let receipt = &game["plan_probe"]["trace"];
                 let rows = serde_json::from_value(receipt["rows"].clone())?;
                 let (_, bonus) = totals.add(&receipt["e11_cast_coverage"], rows)?;
                 seats.push(bonus.context("missing subtype counters")?);
+                if let Some(counts) = receipt["e11_cast_coverage"].get("subtype_sources") {
+                    sources.push(counts);
+                }
             }
-            result.push(json!({
+            let mut report = json!({
                 "format":format, "table":index, "seed":seed, "opponent_index":opponent,
                 "arm":arm, "deck_hash":trial["plan_probe"][arm]["deck_hash"],
                 "bonus_by_seat":seats, "combined":totals
-            }));
+            });
+            if !sources.is_empty() {
+                report["sources_by_seat"] = json!(sources);
+            }
+            result.push(report);
         }
     }
     ensure!(
@@ -92,6 +100,24 @@ fn retain_zero_games_and_reject_switched_tables() -> Result<()> {
     assert_eq!(pairs[1]["combined"]["subtype_bonus"]["menus_with_match"], 0);
     assert_eq!(pairs[2]["combined"]["subtype_bonus"]["menus_with_match"], 2);
     assert_eq!(pairs[3]["seed"], 41);
+    assert!(pairs[0].get("sources_by_seat").is_none());
+    let mut latest = trial.clone();
+    for table in latest["comparison"]["tables"].as_array_mut().unwrap() {
+        for key in ["base_by_seat", "challenger_by_seat", "control_by_seat"] {
+            for entry in table[key].as_array_mut().unwrap() {
+                let coverage = &mut entry["plan_probe"]["trace"]["e11_cast_coverage"];
+                let count = coverage["priority_menus"].as_u64().unwrap();
+                coverage["subtype_sources"] = json!({
+                    "menus_with_source":count,"source_copies":count,
+                    "menus_with_cast":count,"menus_with_alternatives":0
+                });
+            }
+        }
+    }
+    let pairs = summarize(&latest, 12)?;
+    assert_eq!(pairs[0]["sources_by_seat"][0]["menus_with_cast"], 0);
+    assert_eq!(pairs[0]["sources_by_seat"][1]["menus_with_cast"], 1);
+    assert_eq!(pairs[2]["combined"]["subtype_sources"]["source_copies"], 2);
     assert!(summarize(&trial, 10).is_err());
     let last = &mut trial["comparison"]["tables"][1];
     last["seed"] = json!(40);

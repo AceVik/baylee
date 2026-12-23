@@ -5,7 +5,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeSet;
 
+mod sources;
 mod subtype;
+use sources::SubtypeSources;
 pub(super) use subtype::SubtypeBonus;
 
 #[derive(Clone, Copy, Default, Deserialize, Serialize)]
@@ -108,6 +110,8 @@ pub(super) struct Totals {
     mana_cast: Option<ManaCast>,
     #[serde(skip_serializing_if = "Option::is_none")]
     subtype_bonus: Option<SubtypeBonus>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    subtype_sources: Option<SubtypeSources>,
 }
 
 fn partition(total: u64, parts: &[u64]) -> bool {
@@ -125,6 +129,10 @@ impl Totals {
 
     pub(super) fn has_subtype_menus(&self) -> bool {
         self.subtype_bonus.is_some()
+    }
+
+    pub(super) fn has_subtype_sources(&self) -> bool {
+        self.subtype_sources.is_some()
     }
 
     fn check(&self, rows: u32) -> Result<()> {
@@ -204,6 +212,9 @@ impl Totals {
                 _ => anyhow::bail!("incomplete mana-cast menu counts"),
             }
         }
+        if let Some(sources) = self.subtype_sources {
+            sources.check(self)?;
+        }
         Ok(())
     }
 
@@ -215,7 +226,8 @@ impl Totals {
         ensure!(
             value.is_object()
                 && value.get("mana_cast").is_none_or(Value::is_object)
-                && value.get("subtype_bonus").is_none_or(Value::is_object),
+                && value.get("subtype_bonus").is_none_or(Value::is_object)
+                && value.get("subtype_sources").is_none_or(Value::is_object),
             "expected cast coverage objects"
         );
         let game: Self = serde_json::from_value(value.clone())?;
@@ -224,6 +236,15 @@ impl Totals {
             self.mana_cast.is_none() || self.has_subtype_menus() == game.has_subtype_menus(),
             "mixed subtype bonus menu coverage"
         );
+        ensure!(
+            self.subtype_bonus.is_none()
+                || self.has_subtype_sources() == game.has_subtype_sources(),
+            "mixed subtype source coverage"
+        );
+        let subtype_sources = game
+            .subtype_sources
+            .map(|delta| self.subtype_sources.unwrap_or_default().checked_add(delta))
+            .transpose()?;
         let subtype_bonus = game
             .subtype_bonus
             .map(|delta| self.subtype_bonus.unwrap_or_default().checked_add(delta))
@@ -263,7 +284,7 @@ impl Totals {
         };
         macro_rules! accumulate {
             ($($field:ident),+ $(,)?) => {
-                Self { mana_cast, subtype_bonus, $($field: self.$field.checked_add(game.$field)
+                Self { mana_cast, subtype_bonus, subtype_sources, $($field: self.$field.checked_add(game.$field)
                     .ok_or_else(|| anyhow::anyhow!("cast count overflow for {}", stringify!($field)))?),+ }
             }
         }

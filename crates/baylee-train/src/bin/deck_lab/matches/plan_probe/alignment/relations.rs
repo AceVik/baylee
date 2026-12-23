@@ -17,6 +17,7 @@ mod corpus;
 mod coverage;
 mod lord;
 mod mana_counts;
+mod sources;
 pub(in crate::matches::plan_probe) use coverage::CastCoverage;
 pub(in crate::matches::plan_probe) use lord::lord_counts;
 pub(in crate::matches::plan_probe) use mana_counts::mana_cast_counts;
@@ -250,11 +251,7 @@ struct Partner {
     subtype_bonus: Option<bool>,
 }
 
-fn partner_features(
-    obj: &PublicObject,
-    incoming: Option<SubtypeSet>,
-    mana: Option<u32>,
-) -> Option<Partner> {
+fn partner_abilities(obj: &PublicObject) -> Option<&'static [AbilityDef]> {
     let rules = obj.rules?;
     if Some(rules) != obj.card.map(Into::into)
         || obj.status.is_face_down()
@@ -274,7 +271,15 @@ fn partner_features(
     if !def.is_fully_read() {
         return None;
     }
-    let abilities = def.abilities_for_face(face);
+    Some(def.abilities_for_face(face))
+}
+
+fn partner_features(
+    obj: &PublicObject,
+    incoming: Option<SubtypeSet>,
+    mana: Option<u32>,
+) -> Option<Partner> {
+    let abilities = partner_abilities(obj)?;
     Some(Partner {
         shared_type: incoming.is_some_and(|types| obj.subtypes.intersects(types)),
         entry_counter: incoming.and_then(|types| entry_counter(abilities, types)),
