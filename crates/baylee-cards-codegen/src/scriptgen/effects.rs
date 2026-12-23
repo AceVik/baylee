@@ -7945,13 +7945,16 @@ impl Tx<'_> {
             // "Return target creature card from your graveyard to the
             // battlefield" (Resurrection): it enters under the control of
             // the player whose effect put it there (CR 110.2a), which is
-            // `owner_control: false`. A line that says otherwise carries a
-            // key (`GainControl$`, `WithCountersType$`) this does not claim.
+            // `owner_control: false`. Out of another player's graveyard the
+            // sentence has to name the controller: `GainControl$ True` is
+            // "under your control", and its absence "under its owner's
+            // control" (Bilbo, Unexpected Adventurer).
             ("Graveyard", "Battlefield", false)
                 if target.starts_with("TargetSpec::CardInGraveyard") =>
             {
                 let owner_control = match p.take("GainControl").as_deref() {
-                    None | Some("True") => false,
+                    None => !target.ends_with("PlayerRel::You)"),
+                    Some("True") => false,
                     Some("False") => true,
                     Some(gain) => {
                         return self.deny(format!("`ChangeZone` with `GainControl$ {gain}`"));
