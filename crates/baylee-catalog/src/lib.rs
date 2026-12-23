@@ -49,6 +49,7 @@ mod schema;
 pub mod scryfall;
 mod sql;
 pub mod upgrade;
+mod verdicts;
 
 use anyhow::{Context, Result};
 #[cfg(test)]
@@ -69,8 +70,8 @@ pub use baylee_cardtext::{
 };
 use baylee_cardtext::{TextFace, TextPrinting, card_entry};
 use rows::{
-    CARD_COLUMNS, FACE_COLUMNS, LEGALITY_COLUMNS, Verdicts, cards_statement, face_rows,
-    faces_statement, legalities_statement, merge_verdicts, rows_per_statement,
+    CARD_COLUMNS, FACE_COLUMNS, LEGALITY_COLUMNS, cards_statement, face_rows, faces_statement,
+    legalities_statement, rows_per_statement,
 };
 pub use schema::Readiness;
 use schema::{
@@ -82,6 +83,7 @@ use sql::{
     OFFICIAL_FORMATS_SQL, POOL_PRINTED_SQL, POOL_SETS_SQL, POOL_VERDICTS_SQL, PROJECT_LOCK,
     PROJECT_SQL, SCHEMA_LOCK, TEXT_SQL, search_sql,
 };
+pub use verdicts::{PAPER_FORMATS, PaperLists, VerdictChange, VerdictsState};
 
 /// One search result, for the deck builder.
 ///
@@ -1079,10 +1081,35 @@ impl Catalog {
         if storable.is_empty() {
             return Ok(0);
         }
-        self.upsert_cards(&storable).await?;
-        self.upsert_faces(&storable).await?;
+        self.upsert_printings(&storable).await?;
         self.upsert_legalities(&storable).await?;
         Ok(storable.len())
+    }
+
+    /// The printings of a batch and their faces, without a word on any
+    /// format.
+    pub(crate) async fn upsert_printings(&self, cards: &[&scryfall::Card]) -> Result<()> {
+        self.upsert_cards(cards).await?;
+        self.upsert_faces(cards).await
+    }
+
+    /// Which of these printings are stored, by id.
+    pub(crate) async fn known_printings(
+        &self,
+        cards: &[&scryfall::Card],
+    ) -> Result<std::collections::HashSet<String>> {
+        let ids: Vec<&str> = cards.iter().map(|card| card.id.as_str()).collect();
+        let rows = self
+            .db
+            .query_all_raw(Statement::from_sql_and_values(
+                DbBackend::Postgres,
+                "SELECT scryfall_id::text AS id FROM cards \
+                 WHERE scryfall_id = ANY(string_to_array($1, ',')::uuid[])",
+                [Value::from(ids.join(","))],
+            ))
+            .await
+            .context("asking which printings are known")?;
+        rows.iter().map(|row| Ok(row.try_get("", "id")?)).collect()
     }
 
     /// The `card_legalities` half of a batch upsert.
@@ -1094,16 +1121,7 @@ impl Catalog {
     /// first printing's answer, because a card's printings need not agree:
     /// see [`rows::VERDICT_ORDER`].
     async fn upsert_legalities(&self, cards: &[&scryfall::Card]) -> Result<()> {
-        let mut seen: std::collections::BTreeMap<&str, Verdicts> =
-            std::collections::BTreeMap::new();
-        for card in cards {
-            if let Some(oracle_id) = card.oracle_identity()
-                && !card.legalities.is_empty()
-            {
-                merge_verdicts(seen.entry(oracle_id).or_default(), &card.legalities);
-            }
-        }
-        let rows: Vec<(&str, Verdicts)> = seen.into_iter().collect();
+        let rows = verdicts::verdicts_of(cards);
         for chunk in rows.chunks(rows_per_statement(LEGALITY_COLUMNS)) {
             self.execute_chunk(legalities_statement(chunk), "upserting legalities")
                 .await?;
@@ -1111,14 +1129,9 @@ impl Catalog {
         Ok(())
     }
 
-    /// Forgets every format's verdict on every card, so what an ingest writes
-    /// next is all there is.
-    ///
-    /// A batch merges into what is stored, because one card's printings reach
-    /// it across batches. So the old rows have to go first, or a lifted ban
-    /// would go on winning over the new `legal` for as long as the catalog
-    /// lived. [`ingest::from_feed`] calls it when the first batch is in hand:
-    /// a feed that never opens leaves the verdicts standing.
+    /// Forgets every format's verdict on every card, so what [`Self::upsert`]
+    /// writes next is all there is. For a test that seeds a catalog twice: an
+    /// import puts its verdicts in place as a whole (`verdicts.rs`).
     ///
     /// # Errors
     /// When the statement fails.
