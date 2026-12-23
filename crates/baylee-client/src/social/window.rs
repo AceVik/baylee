@@ -290,8 +290,10 @@ pub(crate) enum Frame {
 
 impl Frame {
     fn inks(self) -> Inks {
-        let _ = self;
-        LOBBY_INKS
+        match self {
+            Self::Table | Self::Dock => TABLE_INKS,
+            Self::Room | Self::Lobby => LOBBY_INKS,
+        }
     }
 
     fn row_h(self) -> f32 {

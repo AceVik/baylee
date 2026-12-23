@@ -840,7 +840,7 @@ pub(super) fn badge(
                 ..default()
             },
             BackgroundColor(tokens::GOLD),
-            BorderColor::all(Color::srgba(0.02, 0.04, 0.06, 0.92)),
+            BorderColor::all(tokens::OPAQUE.with_alpha(0.92)),
             UiTransform::default(),
             BoxShadow(vec![ShadowStyle {
                 color: Color::srgba(0.0, 0.0, 0.0, 0.42),

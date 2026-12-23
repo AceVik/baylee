@@ -906,14 +906,14 @@ fn format_dropdown_pill(
         tokens::CONTROL.with_alpha(0.76)
     };
     let hot_bg = if active {
-        Color::srgba(0.15, 0.28, 0.39, 0.96)
+        crate::ambience::lighter(tokens::SELECTED, 0.08)
     } else {
-        Color::srgba(0.12, 0.22, 0.31, 0.92)
+        crate::shellkit::look::TAVERN.control_hot
     };
     let rest_rim = if active {
         tokens::ACCENT.with_alpha(0.75)
     } else {
-        Color::srgba(0.46, 0.62, 0.74, 0.44)
+        crate::shellkit::look::TAVERN.control_rim
     };
     let face = commands
         .spawn((
@@ -931,6 +931,7 @@ fn format_dropdown_pill(
             },
             BackgroundColor(rest_bg),
             controls::button_surface_gradient(
+                &crate::shellkit::look::TAVERN,
                 if active {
                     Weight::Primary
                 } else {
@@ -948,7 +949,7 @@ fn format_dropdown_pill(
                 press: tokens::PRIMARY_EDGE,
             },
             crate::ambience::FeelShadow,
-            crate::ambience::ClickPulse::secondary(),
+            crate::ambience::ClickPulse::secondary(&crate::shellkit::look::TAVERN),
             Pickable::IGNORE,
         ))
         .id();
@@ -1009,14 +1010,14 @@ fn quick_filter_pill(
         tokens::CONTROL.with_alpha(0.76)
     };
     let hot_bg = if active {
-        Color::srgba(0.15, 0.28, 0.39, 0.96)
+        crate::ambience::lighter(tokens::SELECTED, 0.08)
     } else {
-        Color::srgba(0.12, 0.22, 0.31, 0.92)
+        crate::shellkit::look::TAVERN.control_hot
     };
     let rest_rim = if active {
         tokens::ACCENT.with_alpha(0.75)
     } else {
-        Color::srgba(0.46, 0.62, 0.74, 0.44)
+        crate::shellkit::look::TAVERN.control_rim
     };
     let face = commands
         .spawn((
@@ -1034,6 +1035,7 @@ fn quick_filter_pill(
             },
             BackgroundColor(rest_bg),
             controls::button_surface_gradient(
+                &crate::shellkit::look::TAVERN,
                 if active {
                     Weight::Primary
                 } else {
@@ -1051,7 +1053,7 @@ fn quick_filter_pill(
                 press: tokens::PRIMARY_EDGE,
             },
             crate::ambience::FeelShadow,
-            crate::ambience::ClickPulse::secondary(),
+            crate::ambience::ClickPulse::secondary(&crate::shellkit::look::TAVERN),
             Pickable::IGNORE,
         ))
         .id();
@@ -1608,7 +1610,11 @@ fn new_tile(commands: &mut Commands, kit: Kit, lang: Lang, view: DecksView) -> E
             },
             BorderColor::all(rest_border),
             BackgroundColor(rest_bg),
-            controls::button_surface_gradient(Weight::Secondary, false),
+            controls::button_surface_gradient(
+                &crate::shellkit::look::TAVERN,
+                Weight::Secondary,
+                false,
+            ),
             UiTransform::default(),
             Press::Decks(DecksPress::NewDeck),
             crate::ambience::Feel::new(rest_bg),
@@ -1617,7 +1623,7 @@ fn new_tile(commands: &mut Commands, kit: Kit, lang: Lang, view: DecksView) -> E
                 hot: tokens::ACCENT,
                 press: tokens::ACCENT,
             },
-            crate::ambience::ClickPulse::secondary(),
+            crate::ambience::ClickPulse::secondary(&crate::shellkit::look::TAVERN),
         ))
         .id();
     let plus_disc = glyph_disc(

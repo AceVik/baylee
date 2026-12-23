@@ -71,7 +71,7 @@ pub(crate) fn tint(side: u8) -> Color {
         4 => Color::srgb(0.81, 0.63, 1.0),
         5 => tokens::GOLD,
         6 => Color::srgb(1.0, 0.6, 0.86),
-        7 => tokens::ACCENT,
+        7 => tokens::READY,
         8 => tokens::INK,
         _ => tokens::MUTED,
     }

@@ -39,9 +39,7 @@ pub struct LineArrived;
 /// the table tray's badge when something waits there).
 pub const WHISPER_INK: Color = Color::srgb(0.890, 0.631, 0.812);
 
-/// Top-lit frosted sheen for the head of the chat's own sheets and of the
-/// tower's panel. The chat window and the drawer have a sheet's head: no
-/// ground of its own, one rule under it.
+/// Top-lit frosted sheen for the head of the tower's panel over the table.
 pub fn head_glass() -> BackgroundGradient {
     BackgroundGradient::from(LinearGradient::new(
         std::f32::consts::PI,
@@ -110,9 +108,9 @@ pub struct Lights {
 }
 
 /// The light's colour: the primary's rim lifted towards white, the light
-/// the shell's primary buttons wear (`shellkit::sheen`).
+/// the shell's primary buttons wore before the tavern (`tokens::dusk`).
 fn colour() -> Vec4 {
-    crate::ambience::lighter(crate::shellkit::tokens::PRIMARY_EDGE, 0.55)
+    crate::ambience::lighter(crate::shellkit::tokens::dusk::PRIMARY_EDGE, 0.55)
         .to_linear()
         .to_vec4()
 }

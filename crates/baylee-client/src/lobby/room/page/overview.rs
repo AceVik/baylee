@@ -42,7 +42,7 @@ pub(super) fn status(
     let (icon, tint, label) = if ready {
         (
             glyph::CHECK,
-            tokens::ACCENT,
+            tokens::READY,
             Phrase::AllReady.text(kit.lang()),
         )
     } else {
@@ -99,7 +99,7 @@ pub(super) fn counters(commands: &mut Commands, parent: Entity, kit: Kit, game: 
             BackgroundGradient::from(LinearGradient::to_right(vec![
                 ColorStop::new(tokens::GOLD.with_alpha(0.055), percent(0)),
                 ColorStop::new(Color::NONE, percent(50)),
-                ColorStop::new(tokens::ACCENT.with_alpha(0.09), percent(100)),
+                ColorStop::new(tokens::READY.with_alpha(0.09), percent(100)),
             ])),
             BorderColor::all(tokens::BORDER),
             Pickable::IGNORE,
@@ -124,7 +124,7 @@ pub(super) fn counters(commands: &mut Commands, parent: Entity, kit: Kit, game: 
         let count = seats.iter().filter(|s| present(s)).count();
         let total = seats.len();
         let tint = if count == total && total > 0 {
-            tokens::ACCENT
+            tokens::READY
         } else {
             tokens::GOLD
         };
@@ -250,7 +250,7 @@ pub(super) fn rule(commands: &mut Commands, parent: Entity, kit: Kit, icon: char
                 ..default()
             },
             TextLayout::default().with_justify(Justify::Center),
-            TextColor(tokens::ACCENT),
+            TextColor(tokens::READY),
             Pickable::IGNORE,
         ))
         .id();

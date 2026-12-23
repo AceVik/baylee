@@ -240,14 +240,14 @@ fn title(commands: &mut Commands, parent: Entity, kit: Kit, lang: Lang) {
         shellkit::surfaces::prose(commands, kit, Phrase::EchoesRunTableItems.text(lang), false);
     commands.entity(heading_text).insert((
         crate::hud::tf_bold(kit.fonts, kit.m.text),
-        TextColor(tokens::INK),
+        TextColor(kit.look().ink),
     ));
     commands.entity(left).add_child(heading_text);
     let info = commands
         .spawn((
             Text::new(super::super::glyph::INFO.to_string()),
             super::super::icon_tf(kit.fonts, kit.m.small),
-            TextColor(tokens::MUTED),
+            TextColor(kit.look().muted),
             ChildOf(left),
             Pickable::default(),
         ))
@@ -302,7 +302,7 @@ fn section_head(
     let label = shellkit::surfaces::prose(commands, kit, name, false);
     commands.entity(label).insert((
         crate::hud::tf_bold(kit.fonts, kit.m.small),
-        TextColor(tokens::INK),
+        TextColor(kit.look().ink),
     ));
     commands.entity(left).add_child(label);
     if let Some(count) = badge_text {
@@ -315,13 +315,13 @@ fn section_head(
                 ..default()
             },
             BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.045)),
-            BorderColor::all(tokens::BORDER.with_alpha(0.65)),
+            BorderColor::all(kit.look().border.with_alpha(0.65)),
             Pickable::IGNORE,
             ChildOf(row),
             children![(
                 Text::new(count),
                 crate::hud::tf_bold(kit.fonts, kit.m.small * 0.88),
-                TextColor(tokens::MUTED),
+                TextColor(kit.look().muted),
                 Pickable::IGNORE,
             )],
         ));

@@ -148,7 +148,7 @@ pub(in crate::buildui) fn import_dialog(
     commands.entity(surface).insert((
         crate::lobby::preview::ImportSheet,
         Press::Build(BuildPress::TransferNothing),
-        BackgroundColor(Color::srgb(0.029, 0.050, 0.075)),
+        BackgroundColor(tokens::OPAQUE),
     ));
     let shade = surfaces::sheet(commands, surface);
     // A list somebody has worked on is not thrown away by a tap beside it:
@@ -1007,7 +1007,7 @@ fn found(commands: &mut Commands, env: &Env, frame: Entity, review: &Review) {
         if replaced.is_some() {
             tokens::GOLD
         } else {
-            tokens::ACCENT
+            tokens::READY
         },
     );
     let said = cell(commands, kit, &what, kit.m.small, tokens::INK, false);

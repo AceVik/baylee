@@ -10,7 +10,8 @@ use crate::{
     shellkit::{
         controls::{self, Kit, Live, Weight},
         focus::Stop,
-        px_fixed, surfaces, tokens,
+        px_fixed, surfaces,
+        tokens::dusk as tokens,
     },
 };
 use baylee_client_core::{Lang, Phrase};

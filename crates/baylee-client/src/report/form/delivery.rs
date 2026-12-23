@@ -113,7 +113,7 @@ pub(super) fn summary(commands: &mut Commands, kit: Kit, desk: &ReportDesk) -> E
 
 pub(super) fn included(commands: &mut Commands, kit: Kit, said: &str, colour: Color) -> Entity {
     let (mark, tint) = if colour == tokens::INK {
-        (glyph::CHECK, tokens::ACCENT)
+        (glyph::CHECK, tokens::READY)
     } else {
         (glyph::INFO, colour)
     };

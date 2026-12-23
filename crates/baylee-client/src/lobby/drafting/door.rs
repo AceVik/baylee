@@ -8,6 +8,7 @@ use crate::lobby::{
     Field, FieldLook, FieldTail, List, Scrollable, SharedPress, front, menus, orders, parts,
     press::Press,
 };
+use crate::shellkit::tokens;
 use crate::shellkit::{
     Role, controls,
     controls::{Live, Weight},
@@ -39,7 +40,7 @@ fn head(c: &mut Commands, panel: Entity, page: Page) -> Entity {
         page,
         page.say(Phrase::DraftTitle),
         page.kit.m.head,
-        palette::INK,
+        tokens::INK,
     );
     head
 }
@@ -393,12 +394,9 @@ fn tile(c: &mut Commands, parent: Entity, page: Page, at: usize, set: Option<&Dr
     let chosen = desk.door.chosen == code && (set.is_some() || desk.door.tab == Tab::Baylee);
     let ground = if chosen {
         // Over the tile's own dark, or the pane would shine through it.
-        parts::tinted(
-            palette::SELECTION.with_alpha(1.),
-            palette::SELECTION.alpha(),
-        )
+        parts::tinted(tokens::SELECTION.with_alpha(1.), tokens::SELECTION.alpha())
     } else {
-        palette::PANEL_LIT
+        tokens::CONTROL
     };
     let action = code.map_or(Action::AllSets, Action::Set);
     let face = c
@@ -417,10 +415,10 @@ fn tile(c: &mut Commands, parent: Entity, page: Page, at: usize, set: Option<&Dr
                 ..default()
             },
             BackgroundColor(ground),
-            BorderColor::all(if chosen { palette::ACCENT } else { Color::NONE }),
+            BorderColor::all(if chosen { tokens::ACCENT } else { Color::NONE }),
             crate::ambience::Feel::rising_to(
                 ground,
-                if chosen { ground } else { palette::PANEL_HOT },
+                if chosen { ground } else { tokens::SELECTED },
             ),
             Press::Draft(action),
             Current(chosen),
@@ -446,14 +444,14 @@ fn tile(c: &mut Commands, parent: Entity, page: Page, at: usize, set: Option<&Dr
         |set| set.name.clone(),
     );
     // A long name gives way, the year never does.
-    let name = label(c, first, page, &name, kit.m.text, palette::INK);
+    let name = label(c, first, page, &name, kit.m.text, tokens::INK);
     c.entity(name).entry::<Node>().and_modify(|mut n| {
         n.flex_shrink = 1.;
         n.min_width = px_fixed(0.);
         n.overflow = Overflow::clip();
     });
     if let Some(set) = set {
-        let year = label(c, first, page, set.year(), kit.m.small, palette::MUTED);
+        let year = label(c, first, page, set.year(), kit.m.small, tokens::MUTED);
         c.entity(year)
             .entry::<Node>()
             .and_modify(|mut n| n.flex_shrink = 0.);
@@ -464,7 +462,7 @@ fn tile(c: &mut Commands, parent: Entity, page: Page, at: usize, set: Option<&Dr
         page,
         &pack_line(page, set),
         kit.m.small,
-        palette::MUTED,
+        tokens::MUTED,
     );
     let Some(set) = set else { return };
     let (said, ink) = if set.complete() {
@@ -496,7 +494,7 @@ fn letters_fit(c: &mut Commands, page: Page, round: Entity, letters: &str) {
         if let Some(text) = text
             && let Ok(mut entity) = world.get_entity_mut(text)
         {
-            entity.insert((font, TextColor(palette::INK)));
+            entity.insert((font, TextColor(tokens::INK)));
         }
     });
 }
@@ -518,7 +516,7 @@ fn about(c: &mut Commands, parent: Entity, page: Page) {
         } else {
             Phrase::DraftChooseSet
         };
-        words(c, card, page, page.say(title), kit.m.head, palette::INK);
+        words(c, card, page, page.say(title), kit.m.head, tokens::INK);
         if baylee {
             words(
                 c,
@@ -530,7 +528,7 @@ fn about(c: &mut Commands, parent: Entity, page: Page) {
                     Phrase::DraftPacksEach.text_count(lang, 3)
                 ),
                 kit.m.text,
-                palette::MUTED,
+                tokens::MUTED,
             );
         }
         return;
@@ -541,18 +539,11 @@ fn about(c: &mut Commands, parent: Entity, page: Page) {
         page,
         &format!("{} · {}", set.name, set.year()),
         kit.m.head,
-        palette::INK,
+        tokens::INK,
     );
     let real = desk.shelf.real(set);
     if real && !set.slots.is_empty() {
-        words(
-            c,
-            card,
-            page,
-            &contents(page, set),
-            kit.m.text,
-            palette::INK,
-        );
+        words(c, card, page, &contents(page, set), kit.m.text, tokens::INK);
     } else {
         words(
             c,
@@ -560,7 +551,7 @@ fn about(c: &mut Commands, parent: Entity, page: Page) {
             page,
             &pack_line(page, Some(set)),
             kit.m.text,
-            palette::INK,
+            tokens::INK,
         );
     }
     let packs = if real { usize::from(set.packs) } else { 3 };
@@ -570,7 +561,7 @@ fn about(c: &mut Commands, parent: Entity, page: Page) {
         page,
         &Phrase::DraftPacksEach.text_count(lang, packs),
         kit.m.text,
-        palette::MUTED,
+        tokens::MUTED,
     );
     if real && !set.replaced.is_empty() {
         words(
@@ -579,7 +570,7 @@ fn about(c: &mut Commands, parent: Entity, page: Page) {
             page,
             &Phrase::DraftReplaced.fill(lang, &[&set.replaced.join(", ")]),
             kit.m.small,
-            palette::MUTED,
+            tokens::MUTED,
         );
     }
     if !set.complete() {
@@ -636,7 +627,7 @@ fn create(c: &mut Commands, parent: Entity, page: Page) {
         page,
         page.say(Phrase::DraftSeats),
         kit.m.text,
-        palette::MUTED,
+        tokens::MUTED,
     );
     let counts = [2, 4, 6, 8];
     let at = counts.iter().position(|n| *n == desk.seats()).unwrap_or(3);
@@ -730,7 +721,7 @@ fn cube(c: &mut Commands, parent: Entity, page: Page) {
         page,
         page.say(Phrase::DraftCubeHelp),
         kit.m.text,
-        palette::MUTED,
+        tokens::MUTED,
     );
     let line = row(c, parent, page, true);
     button(
@@ -760,7 +751,7 @@ fn cube(c: &mut Commands, parent: Entity, page: Page) {
             if cards < need {
                 palette::ACTIVE
             } else {
-                palette::INK
+                tokens::INK
             },
         );
     }
@@ -801,12 +792,9 @@ fn deck_row(
     let kit = page.kit;
     let on = page.state.draft.door.deck.as_deref() == Some(deck.id.as_str());
     let ground = if on {
-        parts::tinted(
-            palette::SELECTION.with_alpha(1.),
-            palette::SELECTION.alpha(),
-        )
+        parts::tinted(tokens::SELECTION.with_alpha(1.), tokens::SELECTION.alpha())
     } else {
-        palette::PANEL_LIT
+        tokens::CONTROL
     };
     let face = c
         .spawn((
@@ -823,15 +811,15 @@ fn deck_row(
                 ..default()
             },
             BackgroundColor(ground),
-            BorderColor::all(if on { palette::ACCENT } else { Color::NONE }),
-            crate::ambience::Feel::rising_to(ground, if on { ground } else { palette::PANEL_HOT }),
+            BorderColor::all(if on { tokens::ACCENT } else { Color::NONE }),
+            crate::ambience::Feel::rising_to(ground, if on { ground } else { tokens::SELECTED }),
             Press::Draft(Action::Deck(at)),
             Current(on),
         ))
         .id();
     orders::item(c, face, &orders::DRAFT, "decks", at);
     c.entity(list).add_child(face);
-    label(c, face, page, &deck.name, kit.m.text, palette::INK);
+    label(c, face, page, &deck.name, kit.m.text, tokens::INK);
     grow(c, face);
     let cards = (deck.copies + deck.side_copies) as usize;
     label(
@@ -840,7 +828,7 @@ fn deck_row(
         page,
         &Phrase::DraftCards.text_count(page.lang(), cards),
         kit.m.small,
-        palette::MUTED,
+        tokens::MUTED,
     );
 }
 
@@ -855,7 +843,7 @@ fn pods(c: &mut Commands, parent: Entity, page: Page) {
             page,
             page.say(Phrase::DraftNoPod),
             kit.m.text,
-            palette::MUTED,
+            tokens::MUTED,
         );
         return;
     }
@@ -900,7 +888,7 @@ fn pod(c: &mut Commands, parent: Entity, page: Page, index: usize, room: &DraftR
         page,
         &format!("{} · {}/{}", room.name, room.players.len(), room.seats),
         kit.m.text,
-        palette::INK,
+        tokens::INK,
     );
     label(
         c,
@@ -908,7 +896,7 @@ fn pod(c: &mut Commands, parent: Entity, page: Page, index: usize, room: &DraftR
         page,
         &room.players.join(", "),
         kit.m.small,
-        palette::MUTED,
+        tokens::MUTED,
     );
     let join = controls::button(
         c,

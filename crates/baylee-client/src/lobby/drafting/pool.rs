@@ -6,6 +6,7 @@ use super::pack::{CORNER, title};
 use super::prints::{Beside, LastSlot};
 use crate::hud::palette;
 use crate::lobby::{List, Scrollable, orders, press::Press, preview, thumbnails};
+use crate::shellkit::tokens;
 use crate::shellkit::{
     Role, controls,
     focus::{Current, Stop, TabOrder},
@@ -85,7 +86,7 @@ fn fill(c: &mut Commands, side: Entity, page: Page, view: &DraftView, table: &'s
         page,
         &format!("{} · {}", page.say(Phrase::DraftPool), view.pool.len()),
         kit.m.text,
-        palette::INK,
+        tokens::INK,
     );
     let counts = Counts::of(&view.pool);
     hues(c, side, page, &counts);
@@ -101,7 +102,7 @@ fn fill(c: &mut Commands, side: Entity, page: Page, view: &DraftView, table: &'s
         ]
         .join(" · "),
         kit.m.small,
-        palette::MUTED,
+        tokens::MUTED,
     );
     if view.pool.is_empty() {
         words(
@@ -110,7 +111,7 @@ fn fill(c: &mut Commands, side: Entity, page: Page, view: &DraftView, table: &'s
             page,
             page.say(Phrase::DraftPoolEmpty),
             kit.m.text,
-            palette::MUTED,
+            tokens::MUTED,
         );
         return;
     }
@@ -179,7 +180,7 @@ fn last(c: &mut Commands, side: Entity, page: Page) {
             page,
             page.say(Phrase::DraftLastPick),
             kit.m.small,
-            palette::MUTED,
+            tokens::MUTED,
         );
         return;
     };
@@ -216,9 +217,9 @@ fn last(c: &mut Commands, side: Entity, page: Page) {
             page,
             page.say(Phrase::DraftLastPick),
             kit.m.small,
-            palette::MUTED,
+            tokens::MUTED,
         );
-        words(c, text, page, &name, kit.m.text, palette::INK);
+        words(c, text, page, &name, kit.m.text, tokens::INK);
     }
 }
 
@@ -246,7 +247,7 @@ fn disc_of(c: &mut Commands, parent: Entity, page: Page, hue: Hue, side: f32) {
                     border_radius: BorderRadius::all(px_fixed(side / 2.)),
                     ..default()
                 },
-                BackgroundColor(crate::shellkit::tokens::GOLD),
+                BackgroundColor(tokens::GOLD),
                 Pickable::IGNORE,
             ))
             .id();
@@ -283,9 +284,9 @@ fn hues(c: &mut Commands, side: Entity, page: Page, counts: &Counts) {
             &count.to_string(),
             page.kit.m.small,
             if count == 0 {
-                palette::DEAD
+                tokens::DISABLED
             } else {
-                palette::INK
+                tokens::INK
             },
         );
     }
@@ -319,7 +320,7 @@ fn curve(c: &mut Commands, side: Entity, page: Page, counts: &Counts) {
                 page,
                 &count.to_string(),
                 page.kit.m.small,
-                palette::INK,
+                tokens::INK,
             );
         }
         let bar = c
@@ -332,9 +333,9 @@ fn curve(c: &mut Commands, side: Entity, page: Page, counts: &Counts) {
                     ..default()
                 },
                 BackgroundColor(if count == 0 {
-                    palette::PANEL_LIT
+                    tokens::CONTROL
                 } else {
-                    palette::MUTED
+                    tokens::MUTED
                 }),
                 Pickable::IGNORE,
             ))
@@ -345,7 +346,7 @@ fn curve(c: &mut Commands, side: Entity, page: Page, counts: &Counts) {
         } else {
             value.to_string()
         };
-        label(c, cell, page, &name, page.kit.m.small, palette::MUTED);
+        label(c, cell, page, &name, page.kit.m.small, tokens::MUTED);
     }
 }
 
@@ -370,7 +371,7 @@ fn heading(c: &mut Commands, list: Entity, page: Page, group: &Group) {
     }
     let count = group.cards().to_string();
     let said = name.map_or_else(|| count.clone(), |name| format!("{name} · {count}"));
-    label(c, line, page, &said, page.kit.m.small, palette::MUTED);
+    label(c, line, page, &said, page.kit.m.small, tokens::MUTED);
 }
 
 fn card_row(c: &mut Commands, list: Entity, page: Page, card: CardIndex, copies: usize) -> Entity {
@@ -391,7 +392,7 @@ fn card_row(c: &mut Commands, list: Entity, page: Page, card: CardIndex, copies:
                 ..default()
             },
             BackgroundColor(Color::NONE),
-            crate::ambience::Feel::rising_to(Color::NONE, palette::PANEL_HOT),
+            crate::ambience::Feel::rising_to(Color::NONE, tokens::SELECTED),
             preview::hover_of_index(card.get()),
         ))
         .id();
@@ -403,7 +404,7 @@ fn card_row(c: &mut Commands, list: Entity, page: Page, card: CardIndex, copies:
             page,
             &format!("{copies}×"),
             kit.m.small,
-            palette::MUTED,
+            tokens::MUTED,
         );
     }
     let name = label(
@@ -412,7 +413,7 @@ fn card_row(c: &mut Commands, list: Entity, page: Page, card: CardIndex, copies:
         page,
         &title(page.state, card),
         kit.m.text,
-        palette::INK,
+        tokens::INK,
     );
     c.entity(name).entry::<Node>().and_modify(|mut n| {
         n.flex_shrink = 1.;

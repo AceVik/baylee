@@ -54,7 +54,7 @@ pub enum Reach {
 impl Reach {
     const fn colour(self) -> Color {
         match self {
-            Self::Up => tokens::ACCENT,
+            Self::Up => tokens::READY,
             Self::Down => tokens::DANGER,
             Self::Offline => tokens::MUTED,
         }
@@ -439,7 +439,7 @@ pub fn bell(commands: &mut Commands, kit: Kit, unread: usize, action: impl Bundl
                     ..default()
                 },
                 BackgroundColor(tokens::GOLD),
-                BorderColor::all(Color::srgba(0.02, 0.04, 0.06, 0.92)),
+                BorderColor::all(tokens::OPAQUE.with_alpha(0.92)),
                 BoxShadow(vec![ShadowStyle {
                     color: Color::srgba(0.0, 0.0, 0.0, 0.42),
                     x_offset: px_fixed(0.0),

@@ -40,7 +40,7 @@ pub(super) fn urgency(seconds: f32) -> Color {
     } else if seconds <= 10. {
         palette::ACTIVE
     } else {
-        palette::INK
+        crate::shellkit::tokens::INK
     }
 }
 

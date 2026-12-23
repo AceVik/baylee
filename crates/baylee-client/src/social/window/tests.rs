@@ -504,7 +504,8 @@ fn a_press_in_the_composer_lands_where_it_is_across_the_box() {
 }
 
 /// The window is the client's glass (owner, 26.11.2026: one look for every
-/// container), in its reading density, whose quiet ink holds 4.5 : 1 over
+/// container; 23.12.2026: blue over the game table, which keeps its look, and
+/// amber in the shell), in its reading density, whose quiet ink holds 4.5 : 1 over
 /// the tavern fire (`shellkit::glass`'s own test); the pill keeps a flat
 /// fill, since its hover lights that fill.
 #[test]
@@ -564,13 +565,16 @@ fn the_window_wears_the_clients_glass_and_its_pill_a_flat_fill() {
     );
     assert_eq!(
         app.world().get::<bevy::ui::BackgroundGradient>(chat_root),
-        Some(&crate::shellkit::glass::ground(
+        Some(&crate::shellkit::glass::ground_of(
+            &crate::shellkit::look::DUSK,
             crate::shellkit::glass::Density::Reading
         ))
     );
     assert_eq!(
         app.world().get::<BorderColor>(chat_root),
-        Some(&crate::shellkit::glass::rim())
+        Some(&crate::shellkit::glass::rim_of(
+            &crate::shellkit::look::DUSK
+        ))
     );
 }
 

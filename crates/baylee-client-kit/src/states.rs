@@ -37,7 +37,7 @@ pub fn hint(commands: &mut Commands, kit: Kit, glyph: char, sentence: &str) -> E
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PANEL)),
                 ..default()
             },
-            super::glass::pane(super::glass::Density::Reading),
+            super::glass::pane_of(kit.look(), super::glass::Density::Reading),
             Pickable::IGNORE,
         ))
         .with_child((
@@ -89,14 +89,14 @@ pub fn empty(
                 border_radius: BorderRadius::all(px_fixed(plate * 0.5)),
                 ..default()
             },
-            BackgroundColor(tokens::SKELETON),
-            BorderColor::all(tokens::BORDER),
+            BackgroundColor(kit.look().skeleton),
+            BorderColor::all(kit.look().border),
             Pickable::IGNORE,
         ))
         .with_child((
             Text::new(glyph.to_string()),
             icon_tf(kit.fonts, kit.m.h1),
-            TextColor(tokens::MUTED),
+            TextColor(kit.look().muted),
             Pickable::IGNORE,
         ))
         .id();

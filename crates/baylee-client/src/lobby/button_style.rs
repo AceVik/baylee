@@ -18,23 +18,24 @@ pub(super) struct Styled;
 
 pub(crate) fn primary(commands: &mut Commands, id: Entity) {
     let fill = tokens::PRIMARY;
-    let rim = Color::srgba(0.48, 0.72, 0.86, 0.90);
+    let look = &crate::shellkit::look::TAVERN;
+    let rim = look.primary_rim;
     commands.entity(id).insert((
         Primary,
         BackgroundColor(fill),
-        button_surface_gradient(Weight::Primary, false),
+        button_surface_gradient(look, Weight::Primary, false),
         BorderColor::all(rim),
         Feel {
             lift: 0.0,
-            ..Feel::rising_to(fill, Color::srgb(0.20, 0.34, 0.46))
+            ..Feel::rising_to(fill, Color::srgb(0.47, 0.32, 0.125))
         },
         FeelBorder {
             rest: rim,
-            hot: Color::srgba(0.70, 0.92, 1.0, 1.0),
+            hot: look.primary_hot,
             press: tokens::PRIMARY_EDGE,
         },
         FeelShadow,
-        ClickPulse::primary(),
+        ClickPulse::primary(look),
         Sheen,
     ));
 }
@@ -89,8 +90,8 @@ pub(super) fn materialize(
     let handle = cached.get_or_insert_with(|| {
         materials.add(AmbienceMaterial {
             params: AmbienceParams {
-                low: Color::srgb(0.14, 0.24, 0.33).to_linear().to_vec4(),
-                high: Color::srgb(0.4, 0.54, 0.62).to_linear().to_vec4(),
+                low: tokens::PRIMARY.to_linear().to_vec4(),
+                high: tokens::PRIMARY_EDGE.to_linear().to_vec4(),
                 energy: 1.0,
                 seed: 0.0,
                 aspect: 3.0,

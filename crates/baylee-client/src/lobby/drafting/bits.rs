@@ -1,7 +1,7 @@
 //! The small pieces every page of the draft is made of.
 use super::act::Action;
-use crate::hud::palette;
 use crate::lobby::{LobbyState, Scrolled, orders, parts, press::Press};
+use crate::shellkit::tokens;
 use crate::shellkit::{
     Frame, controls,
     controls::{Kit, Live, Weight},
@@ -152,7 +152,7 @@ pub(super) fn disc(
     icon: bool,
 ) -> Entity {
     let kit = page.kit;
-    let ink = if own { palette::INK } else { palette::MUTED };
+    let ink = if own { tokens::INK } else { tokens::MUTED };
     let size = side * 0.6;
     let face = c
         .spawn((
@@ -166,8 +166,8 @@ pub(super) fn disc(
                 border_radius: BorderRadius::all(px_fixed(side / 2.)),
                 ..default()
             },
-            BackgroundColor(palette::PANEL_HOT),
-            BorderColor::all(if own { palette::ACCENT } else { palette::MUTED }),
+            BackgroundColor(tokens::SELECTED),
+            BorderColor::all(if own { tokens::ACCENT } else { tokens::MUTED }),
             Pickable::IGNORE,
         ))
         .id();

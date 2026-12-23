@@ -481,7 +481,7 @@ pub(in crate::lobby) fn nav_button(
             kit,
             Phrase::DonateNav.text(kit.lang()),
             m.small,
-            tokens::INK,
+            kit.look().ink,
         );
         commands.entity(line).add_child(label);
     }
@@ -573,7 +573,7 @@ pub(super) fn corner(commands: &mut Commands, state: &LobbyState, kit: Kit) -> E
                 press: WARM_GOLD,
             },
             FeelShadow,
-            ClickPulse::accent(ROSE, true),
+            ClickPulse::accent(kit.look(), ROSE, true),
             DonateAura::card(radius - 1.0),
         ))
         .id();
@@ -622,7 +622,7 @@ pub(super) fn corner(commands: &mut Commands, state: &LobbyState, kit: Kit) -> E
         .spawn((
             Text::new(Phrase::DonateButton.text(lang)),
             crate::hud::tf_bold(kit.fonts, kit.m.small),
-            TextColor(tokens::INK),
+            TextColor(kit.look().ink),
             TextLayout::no_wrap(),
             Node {
                 flex_grow: 1.0,
@@ -688,7 +688,7 @@ pub(super) fn corner(commands: &mut Commands, state: &LobbyState, kit: Kit) -> E
                 ..default()
             },
             BackgroundColor(Color::srgba(0.02, 0.04, 0.08, 0.74)),
-            BorderColor::all(tokens::BORDER.with_alpha(0.55)),
+            BorderColor::all(kit.look().border.with_alpha(0.55)),
             DonateAura::bar(share, 3.0, Some(face)),
             Pickable::IGNORE,
         ))
@@ -740,7 +740,7 @@ pub(super) fn corner(commands: &mut Commands, state: &LobbyState, kit: Kit) -> E
         .spawn((
             Text::new(caption_text),
             crate::hud::tf(kit.fonts, kit.m.small * 0.82),
-            TextColor(tokens::MUTED),
+            TextColor(kit.look().muted),
             TextLayout::no_wrap(),
             Pickable::IGNORE,
         ))
@@ -772,7 +772,7 @@ pub(super) fn corner(commands: &mut Commands, state: &LobbyState, kit: Kit) -> E
             .spawn((
                 Text::new(supporters.to_string()),
                 crate::hud::tf_bold(kit.fonts, kit.m.small * 0.80),
-                TextColor(tokens::INK),
+                TextColor(kit.look().ink),
                 TextLayout::no_wrap(),
                 Pickable::IGNORE,
             ))
@@ -880,7 +880,8 @@ pub(in crate::lobby) fn sheet(
         .entity(dialog)
         // The solid glass, unlike the small community card: a sheet this
         // full is read, and the sign-in form must not show through its words.
-        .insert(crate::shellkit::glass::ground(
+        .insert(crate::shellkit::glass::ground_of(
+            kit.look(),
             crate::shellkit::glass::Density::Solid,
         ));
     let scrim = surfaces::scrim(
@@ -932,7 +933,7 @@ pub(in crate::lobby) fn sheet(
             },
         ))
         .id();
-    let lead = paragraph(commands, kit, Phrase::DonateLead.text(lang), tokens::INK);
+    let lead = paragraph(commands, kit, Phrase::DonateLead.text(lang), kit.look().ink);
     commands.entity(scroller).add_child(lead);
     // The goal (with milestones) and what it pays for side by side, equally wide.
     let pair = commands
@@ -957,13 +958,13 @@ pub(in crate::lobby) fn sheet(
         commands,
         kit,
         Phrase::DonateNothing.text(lang),
-        tokens::MUTED,
+        kit.look().muted,
     );
     let privacy = paragraph(
         commands,
         kit,
         Phrase::DonatePrivacy.text(lang),
-        tokens::MUTED,
+        kit.look().muted,
     );
     commands.entity(scroller).add_children(&[nothing, privacy]);
     let body_band = super::super::scrollbars::band_when_needed(commands, scroller, phone);
@@ -1031,7 +1032,7 @@ fn sheet_header(commands: &mut Commands, kit: Kit, lang: Lang) -> Entity {
         .spawn((
             Text::new(Phrase::DonateTitle.text(lang)),
             crate::hud::tf_bold(kit.fonts, kit.m.head),
-            TextColor(tokens::INK),
+            TextColor(kit.look().ink),
             Pickable::IGNORE,
         ))
         .id();
@@ -1054,7 +1055,7 @@ fn sheet_header(commands: &mut Commands, kit: Kit, lang: Lang) -> Entity {
             commands,
             kit,
             '\u{f021}',
-            tokens::MUTED,
+            kit.look().muted,
             Press::Front(FrontPress::RefreshGiving),
         );
         controls::attach_tooltip(commands, refresh, kit, Phrase::DonateRefresh.text(lang));
@@ -1064,7 +1065,7 @@ fn sheet_header(commands: &mut Commands, kit: Kit, lang: Lang) -> Entity {
         commands,
         kit,
         '\u{f00d}',
-        tokens::MUTED,
+        kit.look().muted,
         Press::Front(FrontPress::CloseDonate),
     );
     commands.entity(actions).add_child(close);
@@ -1082,7 +1083,7 @@ fn icon_action_button(
 ) -> Entity {
     let bg = Color::srgba(0.10, 0.14, 0.21, 0.72);
     let hot = Color::srgba(0.20, 0.28, 0.38, 0.92);
-    let rim = tokens::BORDER.with_alpha(0.55);
+    let rim = kit.look().border.with_alpha(0.55);
     let btn = commands
         .spawn((
             Role::Button,
@@ -1130,7 +1131,7 @@ fn paragraph(commands: &mut Commands, kit: Kit, text: &str, ink: Color) -> Entit
             Text::new(text),
             crate::hud::tf(
                 kit.fonts,
-                if ink == tokens::MUTED {
+                if ink == kit.look().muted {
                     kit.m.small
                 } else {
                     kit.m.text
@@ -1153,7 +1154,7 @@ fn caption(commands: &mut Commands, kit: Kit, text: &str) -> Entity {
         .spawn((
             Text::new(text.to_uppercase()),
             crate::hud::tf_bold(kit.fonts, kit.m.small * 0.90),
-            TextColor(tokens::MUTED),
+            TextColor(kit.look().muted),
             Node {
                 flex_shrink: 0.0,
                 ..default()
@@ -1224,7 +1225,7 @@ fn goal(commands: &mut Commands, dialog: Entity, state: &LobbyState, kit: Kit) {
         .spawn((
             Text::new(Phrase::DonateGoalAmount.fill(lang, &[&funding::euros(funding::GOAL, lang)])),
             crate::hud::tf_bold(kit.fonts, kit.m.head * 0.96),
-            TextColor(tokens::INK),
+            TextColor(kit.look().ink),
             Pickable::IGNORE,
         ))
         .id();
@@ -1247,7 +1248,7 @@ fn goal(commands: &mut Commands, dialog: Entity, state: &LobbyState, kit: Kit) {
                     ],
                 )),
                 crate::hud::tf_bold(kit.fonts, kit.m.small),
-                TextColor(tokens::INK),
+                TextColor(kit.look().ink),
                 Pickable::IGNORE,
             ))
             .id();
@@ -1261,7 +1262,7 @@ fn goal(commands: &mut Commands, dialog: Entity, state: &LobbyState, kit: Kit) {
             said.push(' ');
             said.push_str(&Phrase::DonateMissing.fill(lang, &[&missing.join(", ")]));
         }
-        let counted = paragraph(commands, kit, &said, tokens::MUTED);
+        let counted = paragraph(commands, kit, &said, kit.look().muted);
         commands
             .entity(block)
             .add_children(&[track, have, legend, counted]);
@@ -1277,8 +1278,8 @@ fn goal(commands: &mut Commands, dialog: Entity, state: &LobbyState, kit: Kit) {
                     overflow: Overflow::clip(),
                     ..default()
                 },
-                BackgroundColor(tokens::CONTROL),
-                BorderColor::all(tokens::BORDER.with_alpha(0.55)),
+                BackgroundColor(kit.look().control),
+                BorderColor::all(kit.look().border.with_alpha(0.55)),
                 DonateAura::bar(0.0, 4.0, None),
                 Pickable::IGNORE,
             ))
@@ -1287,7 +1288,7 @@ fn goal(commands: &mut Commands, dialog: Entity, state: &LobbyState, kit: Kit) {
             commands,
             kit,
             Phrase::DonateNoFigures.text(lang),
-            tokens::MUTED,
+            kit.look().muted,
         );
         commands.entity(block).add_children(&[dormant, none]);
         None
@@ -1312,7 +1313,7 @@ fn milestones_strip(commands: &mut Commands, kit: Kit, lang: Lang, month: Option
                 border: UiRect::top(px_fixed(1.0)),
                 ..default()
             },
-            BorderColor::all(tokens::BORDER.with_alpha(0.45)),
+            BorderColor::all(kit.look().border.with_alpha(0.45)),
             Pickable::IGNORE,
         ))
         .id();
@@ -1347,7 +1348,7 @@ fn milestones_strip(commands: &mut Commands, kit: Kit, lang: Lang, month: Option
         } else {
             (
                 Color::srgba(0.03, 0.06, 0.11, 0.55),
-                tokens::BORDER.with_alpha(0.55),
+                kit.look().border.with_alpha(0.55),
                 ROSE.with_alpha(0.85),
                 '\u{f192}',
             )
@@ -1392,7 +1393,7 @@ fn milestones_strip(commands: &mut Commands, kit: Kit, lang: Lang, month: Option
             .spawn((
                 Text::new(funding::euros(milestone.cents(), lang)),
                 crate::hud::tf_bold(kit.fonts, kit.m.small * 0.84),
-                TextColor(if reached { WARM_GOLD } else { tokens::INK }),
+                TextColor(if reached { WARM_GOLD } else { kit.look().ink }),
                 TextLayout::no_wrap(),
                 Pickable::IGNORE,
             ))
@@ -1402,7 +1403,7 @@ fn milestones_strip(commands: &mut Commands, kit: Kit, lang: Lang, month: Option
             .spawn((
                 Text::new(label_phrase.text(lang)),
                 crate::hud::tf(kit.fonts, kit.m.small * 0.78),
-                TextColor(tokens::MUTED),
+                TextColor(kit.look().muted),
                 Pickable::IGNORE,
             ))
             .id();
@@ -1421,7 +1422,7 @@ fn milestones_strip(commands: &mut Commands, kit: Kit, lang: Lang, month: Option
                     TextColor(if reached {
                         WARM_GOLD
                     } else {
-                        tokens::MUTED.with_alpha(0.85)
+                        kit.look().muted.with_alpha(0.85)
                     }),
                     TextLayout::no_wrap(),
                     Pickable::IGNORE,
@@ -1449,7 +1450,12 @@ fn costs(commands: &mut Commands, dialog: Entity, kit: Kit, lang: Lang) {
             Phrase::DonateCostAi,
             430_u64,
         ),
-        ('\u{f233}', tokens::ACCENT, Phrase::DonateCostServers, 100),
+        (
+            '\u{f233}',
+            kit.look().accent,
+            Phrase::DonateCostServers,
+            100,
+        ),
         ('\u{f09d}', WARM_GOLD, Phrase::DonateCostFees, 80),
         ('\u{f53f}', ROSE, Phrase::DonateCostArt, 50),
         (
@@ -1499,7 +1505,7 @@ fn costs(commands: &mut Commands, dialog: Entity, kit: Kit, lang: Lang) {
             .spawn((
                 Text::new(phrase.text(lang)),
                 crate::hud::tf(kit.fonts, kit.m.small),
-                TextColor(tokens::INK),
+                TextColor(kit.look().ink),
                 Node {
                     width: kit.m.px(166.0),
                     flex_shrink: 0.0,
@@ -1518,7 +1524,7 @@ fn costs(commands: &mut Commands, dialog: Entity, kit: Kit, lang: Lang) {
             .spawn((
                 Text::new(funding::euros(euros * 100, lang)),
                 crate::hud::tf_bold(kit.fonts, kit.m.small),
-                TextColor(tokens::INK),
+                TextColor(kit.look().ink),
                 TextLayout::justify(Justify::Right),
                 Node {
                     width: kit.m.px(58.0),
@@ -1546,7 +1552,7 @@ fn ways(commands: &mut Commands, dialog: Entity, state: &LobbyState, kit: Kit) {
         commands,
         kit,
         Phrase::DonateWaysLead.text(lang),
-        tokens::MUTED,
+        kit.look().muted,
     );
     let row = commands
         .spawn((
@@ -1564,7 +1570,7 @@ fn ways(commands: &mut Commands, dialog: Entity, state: &LobbyState, kit: Kit) {
         .id();
     for platform in Platform::ALL {
         let accent = colour(platform);
-        let card_bg = tokens::CONTROL.with_alpha(0.48);
+        let card_bg = kit.look().control.with_alpha(0.48);
         let card_hot = Color::srgba(0.11, 0.16, 0.24, 0.72);
         let card_rim = accent.with_alpha(0.32);
         let card = commands
@@ -1655,7 +1661,7 @@ fn ways(commands: &mut Commands, dialog: Entity, state: &LobbyState, kit: Kit) {
             commands.entity(head).add_child(tag);
         }
 
-        let words = paragraph(commands, kit, lead_phrase.text(lang), tokens::MUTED);
+        let words = paragraph(commands, kit, lead_phrase.text(lang), kit.look().muted);
         commands
             .entity(words)
             .insert(TextLayout::justify(Justify::Center));
@@ -1706,12 +1712,16 @@ fn compact_copy_button(
     let rim = if copied {
         accent.with_alpha(0.65)
     } else {
-        tokens::BORDER.with_alpha(0.55)
+        kit.look().border.with_alpha(0.55)
     };
     let (glyph, text, ink) = if copied {
-        ('\u{f00c}', Phrase::DonateCopied.text(lang), tokens::INK)
+        ('\u{f00c}', Phrase::DonateCopied.text(lang), kit.look().ink)
     } else {
-        ('\u{f0c5}', Phrase::DonateCopyLink.text(lang), tokens::MUTED)
+        (
+            '\u{f0c5}',
+            Phrase::DonateCopyLink.text(lang),
+            kit.look().muted,
+        )
     };
     let face = commands
         .spawn((
@@ -1736,7 +1746,7 @@ fn compact_copy_button(
                 hot: accent.with_alpha(0.82),
                 press: accent,
             },
-            ClickPulse::accent(accent, false),
+            ClickPulse::accent(kit.look(), accent, false),
             Press::Front(FrontPress::CopyGiving(platform)),
         ))
         .id();
@@ -1783,8 +1793,8 @@ fn inset(commands: &mut Commands, kit: Kit) -> Entity {
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
                 ..default()
             },
-            BackgroundColor(tokens::CONTROL.with_alpha(0.45)),
-            BorderColor::all(tokens::BORDER),
+            BackgroundColor(kit.look().control.with_alpha(0.45)),
+            BorderColor::all(kit.look().border),
             Pickable::IGNORE,
         ))
         .id()
@@ -1814,7 +1824,7 @@ fn split_bar(commands: &mut Commands, kit: Kit, figures: &Funding, month: u64) -
                 overflow: Overflow::clip(),
                 ..default()
             },
-            BackgroundColor(tokens::CONTROL),
+            BackgroundColor(kit.look().control),
             DonateAura::split_overlay(share, 5.5),
             Pickable::IGNORE,
         ))
@@ -1980,7 +1990,7 @@ struct UiVertexOutput {
             .world_mut()
             .spawn((
                 Feel::new(tokens::PRIMARY),
-                ClickPulse::accent(ROSE, true),
+                ClickPulse::accent(&crate::shellkit::look::DUSK, ROSE, true),
                 DonateAura::card(8.0),
                 DonateAuraSurface(handle.clone()),
             ))

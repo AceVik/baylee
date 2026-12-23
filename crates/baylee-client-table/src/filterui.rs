@@ -34,6 +34,7 @@ use baylee_client_core::textbuf::{Dir, Step, TextBuffer};
 
 use crate::ambience::Feel;
 use crate::hud::{UiFonts, glyph, icon_tf, palette, tf, tf_bold};
+use crate::shellkit::tokens;
 
 /// What one button in the builder means.
 ///
@@ -84,30 +85,23 @@ impl Register {
         lit: palette::CANDLE,
     };
 
-    /// The lobby's and the deck builder's: teal on slate.
+    /// The lobby's and the deck builder's: the shell's walnut and candle.
     pub const LOBBY: Self = Self {
-        ground: palette::PANEL,
-        control: palette::PANEL_LIT,
-        line: palette::DEAD,
-        ink: palette::INK,
-        soft: palette::MUTED,
-        lit: palette::ACCENT,
+        ground: tokens::PANEL,
+        control: tokens::CONTROL,
+        line: Color::srgb(0.40, 0.31, 0.19),
+        ink: tokens::INK,
+        soft: tokens::MUTED,
+        lit: tokens::ACCENT,
     };
 
     /// Single-layer smoked dark-glass gradient (`BackgroundColor(Color::NONE)`
     /// underneath so alpha never double-composites).
     pub fn glass_gradient(self) -> BackgroundGradient {
-        let (top, bottom) = if self.lit == palette::CANDLE {
-            (
-                Color::srgba(0.068, 0.055, 0.044, 0.94),
-                Color::srgba(0.040, 0.032, 0.025, 0.96),
-            )
-        } else {
-            (
-                Color::srgba(0.062, 0.102, 0.145, 0.94),
-                Color::srgba(0.033, 0.066, 0.098, 0.96),
-            )
-        };
+        let (top, bottom) = (
+            Color::srgba(0.068, 0.055, 0.044, 0.94),
+            Color::srgba(0.040, 0.032, 0.025, 0.96),
+        );
         BackgroundGradient::from(LinearGradient::to_bottom(vec![top.into(), bottom.into()]))
     }
 

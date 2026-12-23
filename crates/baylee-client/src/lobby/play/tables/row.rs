@@ -23,7 +23,7 @@ impl Summary {
         } else if game.locked {
             (parts::LOCK, tokens::GOLD, Phrase::DiscoveryProtected)
         } else if game.joinable() {
-            (glyph::CHAIR, tokens::ACCENT, Phrase::DiscoveryOpen)
+            (glyph::CHAIR, tokens::READY, Phrase::DiscoveryOpen)
         } else {
             ('\u{f0c0}', tokens::MUTED, Phrase::DiscoveryFull)
         };

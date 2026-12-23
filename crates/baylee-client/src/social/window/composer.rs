@@ -153,8 +153,8 @@ fn mount(
             // Opaque: what is typed is read on the field alone. At half
             // strength the lobby's version chip, which the docked window
             // stands over, was read through it under the caret.
-            BackgroundColor(Color::srgb(0.015, 0.036, 0.054)),
-            BorderColor::all(rows::GLASS_RULE),
+            BackgroundColor(inks.field),
+            BorderColor::all(inks.line),
             Pickable::IGNORE,
         ))
         .id();
@@ -283,8 +283,8 @@ fn suggestions(
                 ..default()
             },
             BackgroundColor(Color::NONE),
-            crate::shellkit::glass::ground(crate::shellkit::glass::Density::Solid),
-            crate::shellkit::glass::rim(),
+            crate::shellkit::glass::ground_of(inks.look, crate::shellkit::glass::Density::Solid),
+            crate::shellkit::glass::rim_of(inks.look),
             crate::shellkit::surfaces::elevation_popover(),
             stacked(30),
         ))

@@ -8,7 +8,7 @@ use crate::lobby::Press;
 use crate::shellkit::controls::{self, Kit};
 use crate::shellkit::metrics::px_fixed;
 use crate::shellkit::role::Role;
-use crate::shellkit::{surfaces, tokens};
+use crate::shellkit::{surfaces, tokens::dusk as tokens};
 use bevy::picking::hover::PickingInteraction;
 use bevy::prelude::*;
 

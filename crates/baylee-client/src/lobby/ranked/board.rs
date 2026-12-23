@@ -87,7 +87,7 @@ impl WldSummary {
         match self.win_pct {
             Some(pct) if pct >= 55 => tokens::GAIN,
             Some(pct) if pct < 45 => tokens::DANGER,
-            Some(_) => tokens::ACCENT,
+            Some(_) => tokens::READY,
             None => tokens::MUTED,
         }
     }
@@ -477,7 +477,7 @@ fn division_pill(
                 hot: tint.with_alpha(0.85),
                 press: tint.with_alpha(0.55),
             },
-            ClickPulse::secondary(),
+            ClickPulse::secondary(&crate::shellkit::look::TAVERN),
             HoverHint(hint),
             Press::Ranked(action),
             crate::shellkit::focus::Current(active),

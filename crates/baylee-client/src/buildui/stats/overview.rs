@@ -108,7 +108,7 @@ pub(super) fn draw(commands: &mut Commands, env: &Env) -> (Entity, [u32; 4]) {
         commands,
         kit,
         '\u{f51e}',
-        tokens::ACCENT,
+        tokens::READY,
         Phrase::BuildStatAvgMana.text(lang),
         &stats
             .average_mana
@@ -148,7 +148,7 @@ pub(super) fn draw(commands: &mut Commands, env: &Env) -> (Entity, [u32; 4]) {
         if tier_lvl >= 5 {
             tokens::GOLD
         } else {
-            tokens::ACCENT
+            tokens::READY
         },
         Phrase::BuildStatRecord.text(lang),
         &if record.games_played > 0 {

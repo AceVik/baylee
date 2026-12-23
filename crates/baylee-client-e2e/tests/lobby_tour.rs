@@ -521,6 +521,30 @@ fn two_turns(walk: &Walk<'_>) -> Result<()> {
     Ok(())
 }
 
+/// The shell's own panels over the painting, for the pictures of a trial run:
+/// the settings, the friends, a conversation and the menu of the gateway.
+fn the_panels(walk: &mut Walk<'_>) -> Result<()> {
+    for (name, way) in [
+        ("settings", "Settings(OpenSettings)"),
+        ("friends", "Header(Friends)"),
+        ("chat", "Header(Chat)"),
+        ("menu", "Header(Gateway)"),
+    ] {
+        walk.press(press(way))?;
+        rest(2.0);
+        walk.stop(name)?;
+        if name == "chat" {
+            // The conversation stays under Escape; its own button shuts it.
+            walk.press(press(way))?;
+        } else {
+            walk.client.press("Escape")?;
+        }
+        rest(1.0);
+        back_to_the_home(walk)?;
+    }
+    Ok(())
+}
+
 /// Back to the painted home from wherever the lobby stands.
 fn back_to_the_home(walk: &Walk<'_>) -> Result<()> {
     for _ in 0..4 {
@@ -581,7 +605,11 @@ fn lobby_tour() {
         back_to_the_home(&walk)?;
         walk.aside(0.5, 0.35)?;
         rest(8.0);
-        walk.stop("home-again")
+        walk.stop("home-again")?;
+        if walk.pictures {
+            the_panels(&mut walk)?;
+        }
+        Ok(())
     });
     drop(guests);
 }

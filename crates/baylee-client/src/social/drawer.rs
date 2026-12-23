@@ -1294,8 +1294,8 @@ fn icon_button(
 /// list reads as a list and not as a stack of boxes (owner, 12.11.2026:
 /// "verschönere die Optik vom Chat und Kontakte"). Under the pointer it is
 /// the card it was, with the accent's rim.
-const ROW_REST: Color = Color::srgba(0.06, 0.11, 0.15, 0.40);
-const ROW_HOT: Color = Color::srgba(0.11, 0.20, 0.28, 0.96);
+const ROW_REST: Color = Color::srgba(0.17, 0.12, 0.075, 0.40);
+const ROW_HOT: Color = Color::srgba(0.27, 0.195, 0.115, 0.96);
 /// How strongly a row's rim is drawn at rest.
 const ROW_RIM: f32 = 0.20;
 
@@ -2126,7 +2126,7 @@ fn sync_drawer(
                         flex_shrink: 0.0,
                         ..default()
                     },
-                    BackgroundColor(Color::srgba(0.11, 0.19, 0.25, 0.95)),
+                    BackgroundColor(tokens::SELECTED),
                     BorderColor::all(super::rows::GROUP_INK.with_alpha(0.75)),
                     Pickable::IGNORE,
                     children![(

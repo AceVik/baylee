@@ -331,7 +331,7 @@ pub(super) fn kind_look(kind: api::Kind) -> (char, Phrase, Color) {
         (
             crate::hud::glyph::MOON,
             Phrase::ChallengeWeekly,
-            tokens::ACCENT,
+            tokens::READY,
         )
     }
 }

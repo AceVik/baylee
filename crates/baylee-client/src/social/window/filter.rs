@@ -41,7 +41,7 @@ impl Control {
         let border = if enabled {
             inks.accent.with_alpha(0.52)
         } else {
-            rows::GLASS_RULE
+            inks.line
         };
         let bg = if enabled {
             inks.accent.with_alpha(0.12)
@@ -307,8 +307,8 @@ pub(super) fn filter_dialog(
                 ..default()
             },
             BackgroundColor(Color::NONE),
-            crate::shellkit::glass::ground(crate::shellkit::glass::Density::Solid),
-            crate::shellkit::glass::rim(),
+            crate::shellkit::glass::ground_of(inks.look, crate::shellkit::glass::Density::Solid),
+            crate::shellkit::glass::rim_of(inks.look),
             crate::shellkit::surfaces::elevation_popover(),
             stacked(45),
         ))
@@ -353,13 +353,9 @@ pub(super) fn filter_dialog(
         let bg = if primary {
             inks.accent.with_alpha(0.22)
         } else {
-            crate::shellkit::tokens::CONTROL
+            inks.look.control
         };
-        let border = if primary {
-            inks.accent
-        } else {
-            rows::GLASS_RULE
-        };
+        let border = if primary { inks.accent } else { inks.line };
         commands
             .spawn((
                 UiButton,

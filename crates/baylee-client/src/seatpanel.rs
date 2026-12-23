@@ -25,6 +25,7 @@ use crate::lobby::{
     FieldLook, Metrics, Press, SettingsPress, button, chip, heading, note, panel, row,
 };
 use crate::shellkit::focus::Stop;
+use crate::shellkit::tokens;
 use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_client_core::llmseat::keys::{KeyDesk, KeyEntry, KeyState};
 use baylee_client_core::llmseat::panel::{Act, Disk, PanelFault, Saved, SeatPanel, Slot, Spot};
@@ -684,7 +685,7 @@ pub(crate) fn draw(
             );
         }
         Disk::Missing if panel.is_empty() => {
-            out.line(column, Phrase::SeatEmpty.text(lang), palette::MUTED);
+            out.line(column, Phrase::SeatEmpty.text(lang), tokens::MUTED);
         }
         Disk::Read(_) | Disk::Missing => {}
     }
@@ -692,15 +693,11 @@ pub(crate) fn draw(
         out.line(
             column,
             &Phrase::SeatCliRemoved.fill(lang, &[names.as_str()]),
-            palette::ACCENT,
+            tokens::ACCENT,
         );
     }
     if panel.newer_on_disk() {
-        out.line(
-            column,
-            Phrase::SeatChangedOnDisk.text(lang),
-            palette::ACCENT,
-        );
+        out.line(column, Phrase::SeatChangedOnDisk.text(lang), tokens::ACCENT);
     }
     if panel.editable() {
         out.list(column);
@@ -788,7 +785,7 @@ pub(crate) fn sheet(
             TextColor(if open {
                 palette::DOCK_INK
             } else {
-                palette::MUTED
+                tokens::MUTED
             }),
             Pickable::IGNORE,
         ))
@@ -894,7 +891,7 @@ impl Drawn<'_, '_, '_> {
 
     /// A section's caption, as the keymap's groups are captioned.
     fn caption(&mut self, parent: Entity, words: &str) {
-        self.line(parent, words, palette::ACCENT);
+        self.line(parent, words, tokens::ACCENT);
     }
 
     /// A wrapping row of cells.
@@ -994,7 +991,7 @@ impl Drawn<'_, '_, '_> {
             .spawn((
                 Text::new(label),
                 tf(self.fonts, self.metrics.small * 0.8),
-                TextColor(palette::MUTED),
+                TextColor(tokens::MUTED),
                 Pickable::IGNORE,
             ))
             .id();
@@ -1028,7 +1025,7 @@ impl Drawn<'_, '_, '_> {
             self.metrics,
             Phrase::SeatAdd.text(lang),
             Press::Settings(SettingsPress::Seat(Act::Add)),
-            palette::PANEL_LIT,
+            tokens::CONTROL,
             true,
         );
         self.tab(add);
@@ -1050,14 +1047,14 @@ impl Drawn<'_, '_, '_> {
             .entry::<Node>()
             .and_modify(|mut node| node.width = percent(100));
         if self.panel.is_empty() && matches!(self.panel.disk(), Disk::Read(_)) {
-            self.line(parent, Phrase::SeatNoProfiles.text(lang), palette::MUTED);
+            self.line(parent, Phrase::SeatNoProfiles.text(lang), tokens::MUTED);
         } else if !self.panel.is_empty() {
             let words = if self.panel.default().is_some() {
                 Phrase::SeatDefaultAbout
             } else {
                 Phrase::SeatDefaultNone
             };
-            self.line(parent, words.text(lang), palette::MUTED);
+            self.line(parent, words.text(lang), tokens::MUTED);
         }
         self.faults_at(parent, Spot::Default);
     }
@@ -1083,7 +1080,7 @@ impl Drawn<'_, '_, '_> {
             self.metrics,
             &format!("{named} \u{b7} {protocol} \u{b7} {summary}"),
             Press::Settings(SettingsPress::OpenProfile(at)),
-            palette::PANEL_LIT,
+            tokens::CONTROL,
             true,
         );
         // A profile with something wrong in it says so from the list,
@@ -1114,7 +1111,7 @@ impl Drawn<'_, '_, '_> {
             self.metrics,
             Phrase::SeatDuplicate.text(lang),
             Press::Settings(SettingsPress::Seat(Act::Duplicate(at))),
-            palette::PANEL_LIT,
+            tokens::CONTROL,
             true,
         );
         self.tab(copy);
@@ -1149,7 +1146,7 @@ impl Drawn<'_, '_, '_> {
         if let Some(resolved) = self.panel.resolved_model(at)
             && resolved.label != resolved.id
         {
-            self.line(cell, &resolved.caption(), palette::ACCENT);
+            self.line(cell, &resolved.caption(), tokens::ACCENT);
         }
         let offered = self.panel.suggestions(at);
         if offered.is_empty() {
@@ -1195,13 +1192,13 @@ impl Drawn<'_, '_, '_> {
                 self.tab(id);
                 self.commands.entity(line).add_child(id);
             }
-            self.line(cell, Phrase::SeatPricedAbout.text(lang), palette::MUTED);
+            self.line(cell, Phrase::SeatPricedAbout.text(lang), tokens::MUTED);
         }
         let reach = self.cells(parent);
         if self.panel.shows(spot(Slot::KeyEnv)) {
             let key = self.field(reach, spot(Slot::KeyEnv), Phrase::SeatKeyEnv.text(lang));
             if let Some((words, set)) = self.panel.key_line(at, &is_set, lang) {
-                self.line(key, &words, if set { palette::INK } else { palette::MUTED });
+                self.line(key, &words, if set { tokens::INK } else { tokens::MUTED });
             }
             self.key_box(reach, at);
         }
@@ -1297,7 +1294,7 @@ impl Drawn<'_, '_, '_> {
             self.line(
                 parent,
                 Phrase::SeatSessionApiAbout.text(lang),
-                palette::MUTED,
+                tokens::MUTED,
             );
             self.faults_at(sessions, spot(Slot::SessionApi));
         }
@@ -1322,9 +1319,9 @@ impl Drawn<'_, '_, '_> {
             }
         }
         let price = self.panel.price_note(at, lang);
-        self.line(parent, &price, palette::MUTED);
+        self.line(parent, &price, tokens::MUTED);
         if let Some(warning) = self.panel.warning(at, lang) {
-            self.line(parent, &warning, palette::ACCENT);
+            self.line(parent, &warning, tokens::ACCENT);
         }
     }
 
@@ -1337,7 +1334,7 @@ impl Drawn<'_, '_, '_> {
         let lang = self.lang;
         let cell = self.cell(parent);
         let Some(entry) = self.panel.key_entry(at, &env_var) else {
-            self.line(cell, Phrase::SeatKeyNoEntry.text(lang), palette::MUTED);
+            self.line(cell, Phrase::SeatKeyNoEntry.text(lang), tokens::MUTED);
             return;
         };
         let state = self.keys.state(&entry).cloned();
@@ -1345,20 +1342,20 @@ impl Drawn<'_, '_, '_> {
         let said = self.keys.said(&entry).map(str::to_string);
         let host = entry.host().to_string();
         let status = match (&state, busy) {
-            (_, true) => Some((Phrase::SeatKeyAsking.text(lang).to_string(), palette::MUTED)),
+            (_, true) => Some((Phrase::SeatKeyAsking.text(lang).to_string(), tokens::MUTED)),
             (None, false) if said.is_none() => {
-                Some((Phrase::SeatKeyAsking.text(lang).to_string(), palette::MUTED))
+                Some((Phrase::SeatKeyAsking.text(lang).to_string(), tokens::MUTED))
             }
             (None, false) => None,
             (Some(KeyState::Set), false) => {
-                Some((Phrase::SeatKeyKept.fill(lang, &[&host]), palette::INK))
+                Some((Phrase::SeatKeyKept.fill(lang, &[&host]), tokens::INK))
             }
             (Some(KeyState::Absent), false) => {
-                Some((Phrase::SeatKeyNoneKept.fill(lang, &[&host]), palette::MUTED))
+                Some((Phrase::SeatKeyNoneKept.fill(lang, &[&host]), tokens::MUTED))
             }
             (Some(KeyState::Unavailable(why)), false) => {
                 let words = Phrase::SeatKeyStoreUnavailable.fill(lang, &[why.as_str()]);
-                self.line(cell, &words, palette::MUTED);
+                self.line(cell, &words, tokens::MUTED);
                 return;
             }
         };
@@ -1400,7 +1397,7 @@ impl Drawn<'_, '_, '_> {
             self.metrics,
             Phrase::SeatKeyKeep.text(lang),
             Press::Settings(SettingsPress::SeatKey(KeyPress::Submit)),
-            palette::ACCENT,
+            tokens::ACCENT,
             can_keep,
         );
         if !can_keep {
@@ -1453,7 +1450,7 @@ impl Drawn<'_, '_, '_> {
         let lang = self.lang;
         let phone = self.metrics.frame == crate::lobby::Frame::Compact;
         self.caption(parent, Phrase::SeatCaps.text(lang));
-        self.line(parent, Phrase::SeatCapsAbout.text(lang), palette::MUTED);
+        self.line(parent, Phrase::SeatCapsAbout.text(lang), tokens::MUTED);
         let cells = self.cells(parent);
         for cap in CapField::ALL {
             let label = baylee_client_core::llmseat::panel::cap_label(cap).text(lang);
@@ -1484,7 +1481,7 @@ impl Drawn<'_, '_, '_> {
             let ink = if unreadable {
                 palette::DANGER
             } else {
-                palette::INK
+                tokens::INK
             };
             self.line(parent, &words, ink);
         }
@@ -1512,7 +1509,7 @@ impl Drawn<'_, '_, '_> {
             self.metrics,
             Phrase::SheetClose.text(self.lang),
             Press::Settings(SettingsPress::CloseProfile),
-            palette::PANEL_LIT,
+            tokens::CONTROL,
             true,
         );
         self.tab(close);
@@ -1542,7 +1539,7 @@ impl Drawn<'_, '_, '_> {
             self.metrics,
             Phrase::SeatSave.text(lang),
             Press::Settings(SettingsPress::Seat(Act::Save)),
-            palette::ACCENT,
+            tokens::ACCENT,
             can_save,
         );
         if !can_save {
@@ -1562,7 +1559,7 @@ impl Drawn<'_, '_, '_> {
             self.metrics,
             Phrase::SeatRevert.text(lang),
             Press::Settings(SettingsPress::Seat(Act::Revert)),
-            palette::PANEL_LIT,
+            tokens::CONTROL,
             can_revert,
         );
         if !can_revert {
@@ -1579,7 +1576,7 @@ impl Drawn<'_, '_, '_> {
         let lang = self.lang;
         match self.panel.last_save() {
             Some(Saved::Written) => {
-                Some((Phrase::SeatSavedNote.text(lang).to_string(), palette::MUTED))
+                Some((Phrase::SeatSavedNote.text(lang).to_string(), tokens::MUTED))
             }
             Some(Saved::Failed(why)) => Some((
                 Phrase::SeatNotSaved.fill(lang, &[why.as_str()]),
@@ -1589,7 +1586,7 @@ impl Drawn<'_, '_, '_> {
                 Some((Phrase::SeatFixFirst.text(lang).to_string(), palette::DANGER))
             }
             None if self.panel.changed() => {
-                Some((Phrase::SeatUnsaved.text(lang).to_string(), palette::MUTED))
+                Some((Phrase::SeatUnsaved.text(lang).to_string(), tokens::MUTED))
             }
             None => None,
         }

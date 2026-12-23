@@ -84,7 +84,7 @@ const VIEW_DISTANCE: f32 = 2.2;
 const SHADE: f32 = 0.45;
 
 /// A panel's corner radius, all four corners: the kit's.
-pub(super) const CARD_RADIUS: f32 = crate::shellkit::tokens::RADIUS_PANEL;
+pub(super) const CARD_RADIUS: f32 = crate::shellkit::tokens::dusk::RADIUS_PANEL;
 
 /// The notice the Fan Content Policy asks of fan content, word for word.
 ///
@@ -1006,8 +1006,11 @@ fn card(
                 ..default()
             },
             BackgroundColor(Color::NONE),
-            crate::shellkit::glass::ground(crate::shellkit::glass::Density::Clear),
-            crate::shellkit::glass::rim(),
+            crate::shellkit::glass::ground_of(
+                &crate::shellkit::look::DUSK,
+                crate::shellkit::glass::Density::Clear,
+            ),
+            crate::shellkit::glass::rim_of(&crate::shellkit::look::DUSK),
             card_shadow(),
             UiTransform::default(),
             ZIndex(1),

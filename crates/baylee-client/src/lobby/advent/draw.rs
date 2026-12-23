@@ -15,7 +15,7 @@ use crate::{
         px_fixed,
         role::Role,
         surfaces::{self, SheetHeader, SheetWidth},
-        tokens,
+        tokens::dusk as tokens,
     },
     ui_button::{Clicks, UiButton},
 };
@@ -516,7 +516,7 @@ pub(super) fn render(
     );
     let kit = Kit {
         fonts: &fonts,
-        m: metrics,
+        m: metrics.at_dusk(),
         language: lang,
     };
     let cd = (book.screen, book.revision);

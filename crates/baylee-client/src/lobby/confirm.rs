@@ -921,8 +921,8 @@ fn dialog_body(commands: &mut Commands, fonts: &UiFonts, metrics: Metrics, text:
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.018, 0.038, 0.068, 0.46)),
-            BorderColor::all(Color::srgba(0.64, 0.70, 0.78, 0.26)),
+            BackgroundColor(Color::srgba(0.058, 0.040, 0.024, 0.52)),
+            BorderColor::all(tokens::BORDER),
             Pickable::IGNORE,
         ))
         .with_child((

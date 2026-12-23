@@ -54,7 +54,7 @@ pub(super) fn panel(
             if tip.is_some_and(|swap| swap.goal == goal) {
                 tokens::GOLD
             } else {
-                tokens::ACCENT
+                tokens::READY
             },
         );
         let number = if roles.checked == 0 {

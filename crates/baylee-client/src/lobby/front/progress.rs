@@ -11,7 +11,7 @@
 use super::super::*;
 use crate::shellkit::controls::Kit;
 use crate::shellkit::metrics::px_fixed;
-use crate::shellkit::{surfaces, tokens};
+use crate::shellkit::{surfaces, tokens::dusk as tokens};
 use bevy::ui::{UiTransform, Val2};
 
 /// Active step inside the in-card authentication & connection view.

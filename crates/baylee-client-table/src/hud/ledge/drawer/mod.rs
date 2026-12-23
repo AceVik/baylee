@@ -857,7 +857,7 @@ fn quick_list(
         fonts,
         Phrase::TypesInDeck.text(lang),
         HINT_PT,
-        crate::shellkit::tokens::MUTED,
+        crate::shellkit::tokens::dusk::MUTED,
     );
     if !caption_shown {
         commands

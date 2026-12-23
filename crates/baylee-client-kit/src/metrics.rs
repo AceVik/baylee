@@ -89,9 +89,19 @@ pub struct ShellMetrics {
     pub body_max: f32,
     /// The widest a collection (tiles, rows) grows.
     pub collection_max: f32,
+    /// Which family of colours a kit of these sizes draws in.
+    pub hour: crate::look::Hour,
 }
 
 impl ShellMetrics {
+    /// The same sizes in the blue hour's colours: the front door, the advent
+    /// calendar and what the kit draws over the game table.
+    #[must_use]
+    pub const fn at_dusk(mut self) -> Self {
+        self.hour = crate::look::Hour::Dusk;
+        self
+    }
+
     /// The metrics for a window at a text step.
     #[must_use]
     pub fn of(view: Viewport, step: TextSize) -> Self {
@@ -176,6 +186,7 @@ impl ShellMetrics {
             header: if phone { 44.0 } else { 56.0_f32.max(44.0 * f) },
             body_max: 1480.0 * f,
             collection_max: 2400.0 * f,
+            hour: crate::look::Hour::Tavern,
         }
     }
 

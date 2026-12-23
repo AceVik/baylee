@@ -283,7 +283,7 @@ fn host_suggestion(
         if s.resolved.risk {
             tokens::GOLD
         } else {
-            tokens::ACCENT
+            tokens::READY
         },
     );
     label(c, card, kit, Phrase::HostPreview);

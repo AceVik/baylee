@@ -20,7 +20,7 @@ fn mcp_identity(
     };
     (
         name,
-        Some((subtitle, if ready { tokens::ACCENT } else { tokens::MUTED })),
+        Some((subtitle, if ready { tokens::READY } else { tokens::MUTED })),
     )
 }
 
@@ -59,7 +59,7 @@ pub(super) fn draw(
         Some(('\u{f521}', tokens::GOLD))
     } else if seat.taken && !seat.you && seat.kind == SeatKind::Human {
         Some(if seat.ready {
-            (crate::hud::glyph::CHECK, tokens::ACCENT)
+            (crate::hud::glyph::CHECK, tokens::READY)
         } else {
             ('\u{f017}', tokens::MUTED)
         })

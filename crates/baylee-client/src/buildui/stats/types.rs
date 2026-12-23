@@ -27,7 +27,7 @@ pub(super) fn draw(commands: &mut Commands, env: &Env, rarity_counts: [u32; 4]) 
         let tone = if group == Group::Land {
             tokens::GOLD
         } else {
-            tokens::ACCENT.with_alpha(0.8)
+            tokens::READY.with_alpha(0.8)
         };
         let track = bars::horizontal(
             commands,

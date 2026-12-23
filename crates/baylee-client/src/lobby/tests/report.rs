@@ -1167,7 +1167,10 @@ fn the_box_s_caret_blinks_unless_asked_to_hold_still() {
     let (_, placed, _) = box_caret(&mut app);
     assert!(placed, "the empty box's caret is placed");
     let seen = colours(&mut app, 8);
-    assert!(seen.contains(&palette::INK), "lit: {seen:?}");
+    assert!(
+        seen.contains(&crate::shellkit::tokens::INK),
+        "lit: {seen:?}"
+    );
     assert!(seen.contains(&Color::NONE), "and dark: {seen:?}");
 
     app.world_mut()
@@ -1176,7 +1179,7 @@ fn the_box_s_caret_blinks_unless_asked_to_hold_still() {
         .reduce_motion = true;
     let still = colours(&mut app, 8);
     assert!(
-        still.iter().all(|c| *c == palette::INK),
+        still.iter().all(|c| *c == crate::shellkit::tokens::INK),
         "reduce_motion holds it lit: {still:?}"
     );
 }

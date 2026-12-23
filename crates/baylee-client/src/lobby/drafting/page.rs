@@ -197,7 +197,7 @@ pub(crate) fn clock(c: &mut Commands, state: &LobbyState, kit: Kit) -> Vec<Entit
                 overflow: Overflow::clip(),
                 ..default()
             },
-            BackgroundColor(palette::PANEL_LIT),
+            BackgroundColor(crate::shellkit::tokens::CONTROL),
             Pickable::IGNORE,
         ))
         .id();
@@ -247,7 +247,7 @@ pub(super) fn trouble(c: &mut Commands, line: Entity, page: Page) {
                 page,
                 page.say(Phrase::DraftHousePicks),
                 page.kit.m.small,
-                palette::MUTED,
+                crate::shellkit::tokens::MUTED,
             );
         }
         if desk.failures >= PATIENCE {

@@ -316,7 +316,7 @@ impl Editor {
                 .insert(BorderColor::all(if focused {
                     inks.accent.with_alpha(0.88)
                 } else {
-                    rows::GLASS_RULE
+                    inks.line
                 }));
         }
         self.draft.sync(

@@ -223,11 +223,7 @@ pub(super) fn head_parts(
     active: ChatTab,
     style: Style,
 ) -> Vec<Entity> {
-    let inks = if style.frame == Frame::Lobby {
-        LOBBY_INKS
-    } else {
-        TABLE_INKS
-    };
+    let inks = style.frame.inks();
     let mut out = Vec::new();
     for &entry in counts {
         out.push(tab_chip(
@@ -466,7 +462,7 @@ fn append_tools(
 pub(crate) const COUNT_PILL: f32 = 18.0;
 
 /// The dark rim around a count's pill.
-const COUNT_RIM: Color = Color::srgba(0.02, 0.04, 0.06, 0.92);
+const COUNT_RIM: Color = Color::srgba(0.05, 0.035, 0.022, 0.92);
 
 /// An unread count's pill: `CANDLE` ground, rose for a whisper or a
 /// mention, `99+` at most (§3.2).
@@ -608,8 +604,11 @@ pub(super) fn group_bar(
                     ..default()
                 },
                 BackgroundColor(Color::NONE),
-                crate::shellkit::glass::ground(crate::shellkit::glass::Density::Solid),
-                crate::shellkit::glass::rim(),
+                crate::shellkit::glass::ground_of(
+                    inks.look,
+                    crate::shellkit::glass::Density::Solid,
+                ),
+                crate::shellkit::glass::rim_of(inks.look),
                 crate::shellkit::surfaces::elevation_popover(),
                 stacked(20),
             ))

@@ -823,6 +823,7 @@ pub(in crate::lobby) fn terms_keys(
 fn block_text(
     commands: &mut Commands,
     fonts: &UiFonts,
+    look: &crate::shellkit::look::Look,
     size: f32,
     spans: &[baylee_client_core::terms::Span],
     bold_all: bool,
@@ -836,7 +837,7 @@ fn block_text(
             },
             Text::new(""),
             tf(fonts, size),
-            TextColor(tokens::INK),
+            TextColor(look.ink),
             Pickable::IGNORE,
         ))
         .id();
@@ -849,11 +850,7 @@ fn block_text(
             tf(fonts, size)
         };
         let child = commands
-            .spawn((
-                TextSpan::new(span.text.clone()),
-                font,
-                TextColor(tokens::INK),
-            ))
+            .spawn((TextSpan::new(span.text.clone()), font, TextColor(look.ink)))
             .id();
         commands.entity(root).add_child(child);
     }
@@ -871,7 +868,7 @@ pub(crate) fn document(commands: &mut Commands, kit: Kit, blocks: &[Block]) -> V
                 } else {
                     kit.m.text * 1.08
                 };
-                let text = block_text(commands, kit.fonts, size, spans, *level > 1);
+                let text = block_text(commands, kit.fonts, kit.look(), size, spans, *level > 1);
                 commands.entity(text).insert(Node {
                     width: Val::Percent(100.0),
                     flex_shrink: 0.0,
@@ -880,7 +877,9 @@ pub(crate) fn document(commands: &mut Commands, kit: Kit, blocks: &[Block]) -> V
                 });
                 text
             }
-            Block::Paragraph(spans) => block_text(commands, kit.fonts, kit.m.text, spans, false),
+            Block::Paragraph(spans) => {
+                block_text(commands, kit.fonts, kit.look(), kit.m.text, spans, false)
+            }
             Block::Item { number, spans } => {
                 let row = commands
                     .spawn((
@@ -900,7 +899,7 @@ pub(crate) fn document(commands: &mut Commands, kit: Kit, blocks: &[Block]) -> V
                             number.map_or_else(|| "\u{2022}".to_string(), |n| format!("{n}.")),
                         ),
                         tf(kit.fonts, kit.m.text),
-                        TextColor(tokens::MUTED),
+                        TextColor(kit.look().muted),
                         TextLayout::no_wrap(),
                         Node {
                             min_width: kit.m.px(18.0),
@@ -910,7 +909,7 @@ pub(crate) fn document(commands: &mut Commands, kit: Kit, blocks: &[Block]) -> V
                         Pickable::IGNORE,
                     ))
                     .id();
-                let words = block_text(commands, kit.fonts, kit.m.text, spans, false);
+                let words = block_text(commands, kit.fonts, kit.look(), kit.m.text, spans, false);
                 // `flex_basis: 0` + `min_width: 0` belong on a flex cell, never on
                 // the `Text` leaf itself: `bevy_ui`'s `MeasureArgs::resolve_width`
                 // turns `width: Auto` + `min_width: 0` into effective width `0`
@@ -941,7 +940,7 @@ pub(crate) fn document(commands: &mut Commands, kit: Kit, blocks: &[Block]) -> V
                         flex_shrink: 0.0,
                         ..default()
                     },
-                    BackgroundColor(tokens::BORDER),
+                    BackgroundColor(kit.look().border),
                     Pickable::IGNORE,
                 ))
                 .id(),
@@ -985,7 +984,7 @@ fn foot(commands: &mut Commands, kit: Kit, decline: Option<Entity>, answers: &[E
                 ..default()
             },
             BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.16)),
-            BorderColor::all(tokens::BORDER),
+            BorderColor::all(kit.look().border),
             Pickable::IGNORE,
         ))
         .id();
@@ -1072,7 +1071,7 @@ pub(crate) fn sheet(
         commands,
         kit,
         kit.m.px(1020.0),
-        tokens::PRIMARY_EDGE.with_alpha(0.45),
+        kit.look().primary_edge.with_alpha(0.45),
         // A press on the sheet's own ground is no press behind it.
         Press::Shared(super::super::SharedPress::PickerNothing),
     );
@@ -1165,7 +1164,7 @@ pub(crate) fn sheet(
                         ..default()
                     },
                     BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.18)),
-                    BorderColor::all(tokens::BORDER),
+                    BorderColor::all(kit.look().border),
                     ScrollPosition(Vec2::new(0.0, scrolled.get(List::Terms))),
                     Scrollable(List::Terms),
                     TermsText,
@@ -1209,7 +1208,7 @@ pub(crate) fn sheet(
                         margin: UiRect::top(px_fixed(6.0 - kit.m.gap)),
                         ..default()
                     },
-                    BackgroundColor(tokens::BORDER),
+                    BackgroundColor(kit.look().border),
                     Pickable::IGNORE,
                 ))
                 .id();
@@ -1221,7 +1220,7 @@ pub(crate) fn sheet(
                         height: Val::Percent(100.0),
                         ..default()
                     },
-                    BackgroundColor(tokens::ACCENT),
+                    BackgroundColor(kit.look().accent),
                     Pickable::IGNORE,
                 ))
                 .id();

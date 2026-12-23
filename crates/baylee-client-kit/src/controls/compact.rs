@@ -98,11 +98,15 @@ fn compact(
     action: impl Bundle,
 ) -> Entity {
     let dead = matches!(live, Live::No(_));
-    let ink = if dead { tokens::DISABLED } else { weight.ink() };
-    let ground = if dead {
-        tokens::CONTROL.with_alpha(0.6)
+    let ink = if dead {
+        kit.look().disabled
     } else {
-        weight.ground()
+        weight.ink(kit.look())
+    };
+    let ground = if dead {
+        kit.look().control.with_alpha(0.6)
+    } else {
+        weight.ground(kit.look())
     };
     let face = commands
         .spawn((
@@ -120,7 +124,11 @@ fn compact(
                 ..default()
             },
             BackgroundColor(ground),
-            BorderColor::all(if dead { tokens::BORDER } else { weight.rim() }),
+            BorderColor::all(if dead {
+                kit.look().border
+            } else {
+                weight.rim(kit.look())
+            }),
         ))
         .id();
     if let Some(glyph) = icon {
@@ -158,7 +166,7 @@ fn compact(
                 .entity(face)
                 .insert(crate::surfaces::elevation_control());
         }
-        super::attach_live_feel(commands, face, ground, weight);
+        super::attach_live_feel(commands, kit.look(), face, ground, weight);
         return hit(commands, kit, face, action);
     }
     if weight != Weight::Ghost {
@@ -197,15 +205,23 @@ pub fn segmented_compact<B: Bundle>(
                 border_radius: BorderRadius::all(px_fixed(RADIUS_PILL)),
                 ..default()
             },
-            BackgroundColor(tokens::CONTROL),
-            BorderColor::all(tokens::BORDER),
+            BackgroundColor(kit.look().control),
+            BorderColor::all(kit.look().border),
             crate::surfaces::elevation_control(),
             Pickable::IGNORE,
         ))
         .id();
     for (i, text) in items.iter().enumerate() {
         let on = i == selected;
-        let face = super::segment_face(commands, inner_h, kit.m.px(10.0), None, RADIUS_PILL, on);
+        let face = super::segment_face(
+            commands,
+            kit.look(),
+            inner_h,
+            kit.m.px(10.0),
+            None,
+            RADIUS_PILL,
+            on,
+        );
         commands
             .entity(face)
             .entry::<Node>()
@@ -215,7 +231,7 @@ pub fn segmented_compact<B: Bundle>(
             kit,
             text,
             kit.m.small,
-            if on { tokens::INK } else { tokens::MUTED },
+            if on { kit.look().ink } else { kit.look().muted },
         );
         commands.entity(face).add_child(words);
         let wrapper = hit(commands, kit, face, action(i));
@@ -258,8 +274,8 @@ pub fn segmented_icons_compact<B: Bundle>(
                 border_radius: BorderRadius::all(px_fixed(RADIUS_PILL)),
                 ..default()
             },
-            BackgroundColor(tokens::CONTROL),
-            BorderColor::all(tokens::BORDER),
+            BackgroundColor(kit.look().control),
+            BorderColor::all(kit.look().border),
             crate::surfaces::elevation_control(),
             Pickable::IGNORE,
         ))
@@ -268,6 +284,7 @@ pub fn segmented_icons_compact<B: Bundle>(
         let on = i == selected;
         let face = super::segment_face(
             commands,
+            kit.look(),
             inner_h,
             px_fixed(0.0),
             Some(px_fixed(min_w)),
@@ -278,7 +295,7 @@ pub fn segmented_icons_compact<B: Bundle>(
             .spawn((
                 Text::new(glyph.to_string()),
                 icon_tf(kit.fonts, kit.m.small * 0.9),
-                TextColor(if on { tokens::INK } else { tokens::MUTED }),
+                TextColor(if on { kit.look().ink } else { kit.look().muted }),
                 Pickable::IGNORE,
             ))
             .id();
@@ -329,7 +346,7 @@ pub fn tooltip(commands: &mut Commands, kit: Kit, text: &str) -> Entity {
         .spawn((
             Text::new(text),
             tf(kit.fonts, kit.m.small),
-            TextColor(tokens::INK),
+            TextColor(kit.look().ink),
             TextLayout::new(Justify::Left, LineBreak::WordBoundary),
             Pickable::IGNORE,
         ))
@@ -357,8 +374,8 @@ pub fn tooltip_sheet(commands: &mut Commands, kit: Kit, width: f32, parts: &[Ent
                 border_radius: BorderRadius::all(px_fixed(RADIUS_CONTROL)),
                 ..default()
             },
-            BackgroundColor(tokens::OPAQUE),
-            BorderColor::all(tokens::PRIMARY_EDGE.with_alpha(0.65)),
+            BackgroundColor(kit.look().opaque),
+            BorderColor::all(kit.look().primary_edge.with_alpha(0.65)),
             crate::surfaces::popover_shadow(),
             GlobalZIndex(tokens::z::TOOLTIP),
             Visibility::Hidden,
