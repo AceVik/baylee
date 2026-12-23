@@ -1,0 +1,259 @@
+//! A player who finishes a game: answers every question the table asks with
+//! the keys a person has, until somebody has won.
+//!
+//! It plays badly and on purpose simply (it plays what is lit, attacks with
+//! everything, blocks with nothing); what it proves is that a whole game can
+//! be played to its end from the keyboard, that no question is left without
+//! an answer that works, and that the table never stands still. It reads
+//! only what `/state` says the client shows, and never the engine.
+use crate::{
+    client::{Client, Key},
+    screen::Screen,
+};
+use anyhow::{Result, bail};
+use serde_json::Value;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt::Write as _,
+    fs,
+    time::{Duration, Instant},
+};
+
+/// Nothing on the table changed for this long: somebody hangs.
+const STILL: Duration = Duration::from_secs(60);
+/// A question that so many keys did not answer has no answer here.
+const KEYS_FOR_ONE_QUESTION: u32 = 90;
+/// Between two readings while another player thinks.
+const LOOK: Duration = Duration::from_millis(120);
+
+/// What a game came to.
+#[derive(Clone, Debug, Default)]
+pub struct Played {
+    /// The turn it ended in.
+    pub turns: u64,
+    /// How often each kind of question was asked of this seat.
+    pub asked: BTreeMap<String, u32>,
+    /// What the table refused, as `/state.last_error` told it.
+    pub refused: BTreeSet<String>,
+    /// How many keys it took.
+    pub keys: u32,
+    /// How long it took.
+    pub took: Duration,
+}
+
+/// "Skip the turn", as `game.log` writes it.
+const SKIP: &str = "Shift+Tab";
+
+/// One question while it stands.
+#[derive(Default)]
+struct Standing {
+    mark: String,
+    keys: u32,
+    walked: BTreeSet<u64>,
+}
+
+/// The kind of question that stands for this seat (`Priority`,
+/// `ChooseTargets`), with what it carries; `None` while nothing is asked.
+pub fn question(screen: &Screen) -> Option<(&str, &Value)> {
+    match screen.at("/interaction/pending") {
+        Value::Object(kinds) => kinds.iter().next().map(|(kind, of)| (kind.as_str(), of)),
+        Value::String(kind) => Some((kind, &Value::Null)),
+        _ => None,
+    }
+}
+
+fn count(value: &Value) -> usize {
+    value
+        .as_u64()
+        .and_then(|n| usize::try_from(n).ok())
+        .unwrap_or(0)
+}
+
+/// How many things are picked towards the answer so far.
+fn picked(screen: &Screen) -> usize {
+    count(screen.at("/interaction/selected")) + count(screen.at("/interaction/selected_players"))
+}
+
+/// The next key towards an answer.
+fn next_key(screen: &Screen, kind: &str, of: &Value, standing: &mut Standing) -> &'static str {
+    let turn = standing.keys as usize;
+    let open = |field: &str| !screen.at(field).is_null();
+    // A cast in progress asks through its own sheets first.
+    if open("/armed") || open("/ability_menu") || open("/cast_menu") || open("/mode_sheet") {
+        return match turn % 12 {
+            9 => "Escape",
+            5 => "Space",
+            _ => "Enter",
+        };
+    }
+    let cycle = |keys: &[&'static str]| keys[turn % keys.len()];
+    match kind {
+        "Mulligan" => "K",
+        "YesNo" => ["Y", "N"][usize::from(turn % 4 == 3)],
+        "Priority" => play_or_pass(screen, of, standing),
+        "ChooseAttackers" => {
+            let mine = of["attackers"].as_array().map_or(0, Vec::len).min(8);
+            let declared = screen
+                .at("/interaction/assignments")
+                .as_array()
+                .map_or(0, Vec::len);
+            if turn == 0 {
+                "W"
+            } else if turn <= 2 * mine && declared < mine {
+                ["D", "E"][turn % 2]
+            } else if declared > 0 && turn < 4 * mine + 8 {
+                "Space"
+            } else {
+                "O"
+            }
+        }
+        "ChooseBlockers" => cycle(&["O", "O", "W", "E", "Space", "D", "E", "Space", "C"]),
+        "DiscardChoice" | "MulliganBottom" | "LegendChoice" | "ChooseCards" | "ChooseTargets" => {
+            let wanted = match kind {
+                "DiscardChoice" | "MulliganBottom" => count(&of["count"]),
+                "LegendChoice" => 1,
+                _ => count(&of["min"]).max(1),
+            };
+            let cards = of["options"].as_array().is_none_or(|o| !o.is_empty());
+            if picked(screen) >= wanted {
+                cycle(&["Space", "Space", "Enter"])
+            } else if !cards {
+                // "Target player": no card to stand on, so the aim takes one.
+                cycle(&["C", "E"])
+            } else if turn > 40 && count(&of["min"]) == 0 {
+                "Space"
+            } else {
+                cycle(&["D", "E", "D", "E", "S", "Space", "S", "Space", "Enter"])
+            }
+        }
+        "ChooseNumber" => cycle(&["ArrowUp", "Space", "Enter"]),
+        _ => cycle(&[
+            "Enter", "Space", "D", "E", "Space", "S", "Space", "Enter", "ArrowUp", "Enter", "Y",
+            "Digit1", "Enter",
+        ]),
+    }
+}
+
+/// Priority: every card of the hand once, while something can be played or is
+/// within reach in an own main phase; then the pass.
+fn play_or_pass(screen: &Screen, of: &Value, standing: &mut Standing) -> &'static str {
+    let hand: BTreeSet<u64> = screen.cards_in("hand").map(|card| card.object).collect();
+    let mine = screen.at("/view/active") == screen.at("/view/seat");
+    let main = screen
+        .at("/view/phase")
+        .as_str()
+        .is_some_and(|phase| phase.contains("Main"));
+    let offered = ["lands", "castable"]
+        .iter()
+        .any(|kind| of["legal"][kind].as_array().is_some_and(|l| !l.is_empty()));
+    if (count(screen.at("/reachable")) == 0 && !offered)
+        || !(mine && main)
+        || standing.walked.len() >= hand.len()
+        || standing.keys > 60
+    {
+        // At a table of several, most turns of the others are slept through,
+        // as people do.
+        let others = screen.at("/view/seats").as_array().map_or(0, Vec::len) > 2 && !mine;
+        let turn = screen.at("/view/turn").as_u64().unwrap_or(0);
+        if others && standing.keys == 0 && !turn.is_multiple_of(5) {
+            return SKIP;
+        }
+        // A cost out of reach (an echo, a tax) is paid by no key: say no.
+        return if standing.keys % 6 == 5 { "N" } else { "Space" };
+    }
+    match screen.hovered() {
+        Some(card) if hand.contains(&card) && standing.walked.insert(card) => "Enter",
+        // The cursor goes with a card that was played: back to the hand.
+        Some(card) if !hand.contains(&card) && standing.keys % 2 == 1 => "S",
+        _ => "D",
+    }
+}
+
+impl Client {
+    /// Plays the seat this client sits in until the game is over, at most
+    /// `limit` long. `between` is called with every new question before it is
+    /// answered: a test resizes or photographs there.
+    ///
+    /// Every key goes to `game.log` beside the client's own logs.
+    pub fn play_to_the_end(
+        &mut self,
+        limit: Duration,
+        mut between: impl FnMut(&mut Self, &Screen) -> Result<()>,
+    ) -> Result<Played> {
+        let began = Instant::now();
+        let mut played = Played::default();
+        let mut standing = Standing::default();
+        let mut log = String::new();
+        let mut table = (String::new(), Instant::now());
+        let ended = loop {
+            let screen = self.screen()?;
+            let seconds = began.elapsed().as_secs_f32();
+            played.turns = screen
+                .at("/view/turn")
+                .as_u64()
+                .unwrap_or(0)
+                .max(played.turns);
+            if screen.at("/phase") == "Finished" {
+                break Ok(());
+            }
+            if !screen.in_duel() || screen.at("/phase") == "Closed" {
+                break Err(format!("the table closed: phase {}", screen.at("/phase")));
+            }
+            let error = screen.at("/last_error");
+            if !error.is_null() && played.refused.insert(error.to_string()) {
+                let _ = writeln!(log, "{seconds:7.1} refused: {error}");
+            }
+            let place = format!(
+                "turn {} {} seq {}",
+                screen.at("/view/turn"),
+                screen.at("/view/step"),
+                screen.at("/view/seq")
+            );
+            let asked = question(&screen);
+            let mark = format!("{place} {}", asked.map_or("-", |(kind, _)| kind));
+            if table.0 != mark {
+                table = (mark.clone(), Instant::now());
+            } else if table.1.elapsed() > STILL {
+                break Err(format!(
+                    "nothing moved for {STILL:?} at {mark}, awaiting {}",
+                    screen.at("/view/awaiting")
+                ));
+            }
+            if began.elapsed() > limit {
+                break Err(format!("not over after {limit:?}: {mark}"));
+            }
+            let Some((kind, of)) = asked else {
+                std::thread::sleep(LOOK);
+                continue;
+            };
+            if standing.mark != mark {
+                standing = Standing {
+                    mark: mark.clone(),
+                    ..Standing::default()
+                };
+                *played.asked.entry(kind.to_owned()).or_default() += 1;
+                between(self, &screen)?;
+            }
+            if standing.keys >= KEYS_FOR_ONE_QUESTION {
+                break Err(format!(
+                    "{KEYS_FOR_ONE_QUESTION} keys did not answer {mark}: {of}"
+                ));
+            }
+            let key = next_key(&screen, kind, of, &mut standing);
+            let _ = writeln!(log, "{seconds:7.1} {mark}: {key}");
+            standing.keys += 1;
+            played.keys += 1;
+            self.press(match key {
+                SKIP => Key::named("Tab").shift(),
+                key => key.into(),
+            })?;
+        };
+        played.took = began.elapsed();
+        let _ = writeln!(log, "{played:#?}");
+        let _ = fs::write(self.dir().join("game.log"), log);
+        match ended {
+            Ok(()) => Ok(played),
+            Err(why) => bail!("{why}\n{played:?}"),
+        }
+    }
+}

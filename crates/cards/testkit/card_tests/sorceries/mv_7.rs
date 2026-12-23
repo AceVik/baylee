@@ -18,3 +18,4 @@ mod temporal_cascade;
 mod temporal_mastery;
 mod turntimber_symbiosis;
 mod vampiric_feast;
+mod vivien_s_invocation;

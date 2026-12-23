@@ -441,11 +441,17 @@ impl Tx<'_> {
             return None;
         }
         let count_raw = sp.take("Amount")?;
-        let count: u32 = self
-            .plain_num(&count_raw)?
-            .try_into()
-            .ok()
-            .filter(|&n| (2..=16).contains(&n))?;
+        let count = match self.plain_num(&count_raw) {
+            Some(n) => format!(
+                "Amount::Fixed({})",
+                Some(n).filter(|n| (2..=16).contains(n))?
+            ),
+            // "Copy that card X times, where X is …"
+            None if self.zones_prints(&["copy that card x times"]) => {
+                self.amount_or_count_ext(&count_raw)?
+            }
+            None => return None,
+        };
         if let Some(show) = sp.take("ShowCard")
             && show != "True"
         {
@@ -475,7 +481,7 @@ impl Tx<'_> {
              then: &[Effect::ForEachRemembered {{ \
              filter: &Filter::Any, \
              effects: &[Effect::RepeatEach {{ \
-             domain: RepeatDomain::Times(Amount::Fixed({count})), \
+             domain: RepeatDomain::Times({count}), \
              effects: &[Effect::Play {{ \
              source: PlaySource::Subject(TargetSpec::EventObject), \
              filter: &Filter::Any, controller: PlayerRel::You, count: PlayCount::One, \

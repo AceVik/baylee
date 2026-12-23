@@ -20,6 +20,7 @@
 //! card moved, to the hand, the rest on the bottom of the library in an
 //! order the player chooses, the cards seen only by the player digging.
 
+use super::copy_haste::CopyHaste;
 use super::{Chain, Params, Tx, counter_kind};
 
 /// Where the cards the line moves first go (`DestinationZone$`).
@@ -156,6 +157,7 @@ impl Tx<'_> {
         } else {
             self.dig_flag(p, "Reveal")?
         };
+        let reveal = reveal && !self.only_looks_at_the_top();
         // Keeps the reference from revealing a card a filter picked; with
         // no filter, nothing picked is revealed anyway.
         let no_reveal = self.dig_flag(p, "NoReveal")?;
@@ -220,6 +222,17 @@ impl Tx<'_> {
             (Some("Battlefield"), tapped) => First::Battlefield { tapped },
             (Some("Graveyard"), false)
                 if matches!(take, Take::Any | Take::Exactly(_)) && rest == Rest::Top =>
+            {
+                First::Graveyard
+            }
+            // "Reveal the top card. If it's a land card, put it into your
+            // graveyard": the card stays where it is otherwise.
+            (Some("Graveyard"), false)
+                if take == Take::All
+                    && rest == Rest::Top
+                    && reveal
+                    && has_valid
+                    && count_raw.trim() == "1" =>
             {
                 First::Graveyard
             }
@@ -503,17 +516,22 @@ impl Tx<'_> {
             if choser.is_none()
                 && !optional
                 && take == Take::All
-                && first == First::Hand
+                && matches!(first, First::Hand | First::Graveyard)
                 && let Some(who) =
                     self.wave11_player_of_line(defined.as_deref(), target, targets_a_player)
                 && Self::is_single_player_rel(who)
             {
                 let filter = self.filter_expr_in_zone(v, true)?;
                 let name = self.body.filter_static("DIG", &filter);
+                let picked = if first == First::Graveyard {
+                    "Graveyard"
+                } else {
+                    "Hand"
+                };
                 return Some(vec![format!(
                     "Effect::PeekAndReveal {{ library: {who}, count: Amount::Fixed(1), \
                      reveal_all: true, reveal_chosen: false, filter: &{name}, \
-                     min_pick: u8::MAX, max_pick: u8::MAX, picked: PeekPickDest::Hand, \
+                     min_pick: u8::MAX, max_pick: u8::MAX, picked: PeekPickDest::{picked}, \
                      rest: PeekRestDest::StayInOrder, if_picked: &[] }}"
                 )]);
             }
@@ -529,6 +547,23 @@ impl Tx<'_> {
             });
         }
         if first == First::Graveyard {
+            if take == Take::All
+                && !optional
+                && !random
+                && !force_reveal
+                && !no_reveal
+                && !p.has("Choser")
+                && let Some(v) = valid.as_deref()
+            {
+                let filter = self.filter_expr_in_zone(v, true)?;
+                let name = self.body.filter_static("DIG", &filter);
+                return Some(vec![format!(
+                    "Effect::PeekAndReveal {{ library: PlayerRel::You, count: Amount::Fixed(1), \
+                     reveal_all: true, reveal_chosen: false, filter: &{name}, \
+                     min_pick: u8::MAX, max_pick: u8::MAX, picked: PeekPickDest::Graveyard, \
+                     rest: PeekRestDest::StayInOrder, if_picked: &[] }}"
+                )]);
+            }
             return self.deny("a `Dig` destination `Graveyard`".to_string());
         }
         if first == First::Exile {
@@ -783,6 +818,17 @@ impl Tx<'_> {
                 ))
             }
         }
+    }
+
+    /// Whether the card has its player look at the top of a library and never
+    /// reveal it. Some scripts mark such a line with `Reveal$ True` for the
+    /// cards that are picked, which are shown without it; read as "reveal the
+    /// top cards" it would show every player what only one may see.
+    pub(super) fn only_looks_at_the_top(&self) -> bool {
+        let oracle = crate::lines::without_reminder(self.oracle).to_ascii_lowercase();
+        let any = |words: [&str; 2]| words.iter().any(|words| oracle.contains(words));
+        any(["look at the top ", "looks at the top "])
+            && !any(["reveal the top ", "reveals the top "])
     }
 
     fn try_conditional_change_num_dig(
@@ -1312,7 +1358,7 @@ impl Tx<'_> {
         self.chain_sub_ability(next_sub, chain)
     }
 
-    fn library_remembered_pile_move(&self, svar: &str) -> Option<&'static str> {
+    pub(super) fn library_remembered_pile_move(&self, svar: &str) -> Option<&'static str> {
         let body = self.svars.get(svar.trim())?;
         let (api, mut mp) = Params::parse(body)?;
         mp.drop_prose();
@@ -2599,8 +2645,11 @@ impl Tx<'_> {
                 format!("PlayCount::UpTo({n})")
             }
         };
-        let controller =
-            self.wave11_player_of_line(sp.take("Controller").as_deref(), target, targets_a_player)?;
+        // Whoever's library it was, without a `Controller$` it is you who plays.
+        let controller = match sp.take("Controller") {
+            None => "PlayerRel::You",
+            who => self.wave11_player_of_line(who.as_deref(), target, targets_a_player)?,
+        };
         if !Self::is_single_player_rel(controller) {
             return None;
         }
@@ -2813,6 +2862,7 @@ impl Tx<'_> {
         {
             return None;
         }
+        Self::zones_drop_repeated_affected(ep);
         let raw_dur = ep.take("Duration");
         let (window, use_linked) = match raw_dur.as_deref() {
             None => (
@@ -2824,6 +2874,10 @@ impl Tx<'_> {
             Some("UntilHostLeavesPlay") if !self.on_a_spell => {
                 ("PlayWindow::WhileSourceOnBattlefield", prefer_linked_legacy)
             }
+            Some("AsLongAsControl") if !self.on_a_spell => {
+                ("PlayWindow::WhileYouControlSource", false)
+            }
+            Some("UntilYourNextEndStep") => ("PlayWindow::UntilYourNextEndStep", false),
             Some("Permanent") => ("PlayWindow::WhileExiled", false),
             _ => return None,
         };
@@ -2856,7 +2910,7 @@ impl Tx<'_> {
             return None;
         }
         let cast_only = match stripped.as_str() {
-            "Card" => false,
+            "Card" => self.zones_only_casts(),
             "Card.nonLand" => true,
             _ => return None,
         };
@@ -3525,11 +3579,13 @@ impl Tx<'_> {
         };
         let tapped = take_bool(sp, "TokenTapped")?;
         let attacking = take_bool(sp, "TokenAttacking")?;
-        let haste_until_eot = match sp.take("AddKeywords").as_deref() {
-            None => false,
-            Some("Haste") => true,
+        // "Except it has haste" is part of the copy (CR 707.9a).
+        let mods = match sp.take("AddKeywords").as_deref() {
+            None => "",
+            Some("Haste") => "CopyMod::AddKeyword(KeywordSet::HASTE)",
             Some(_) => return None,
         };
+        let haste_until_eot = CopyHaste::take(sp)?;
         let eff_cleanup = match sp.take("AtEOT").as_deref() {
             None => cleanup,
             Some("Sacrifice") if cleanup == "CopyCleanup::None" => {
@@ -3541,11 +3597,11 @@ impl Tx<'_> {
         if !sp.exhausted() {
             return None;
         }
-        Some(format!(
+        Some(haste_until_eot.on(&format!(
             "Effect::CreateTokenCopy {{ target: TargetSpec::EventObject, \
-             controller: {controller}, amount: {amount}, mods: &[], tapped: {tapped}, \
+             controller: {controller}, amount: {amount}, mods: &[{mods}], tapped: {tapped}, \
              attacking: {attacking}, haste_until_eot: {haste_until_eot}, cleanup: {eff_cleanup} }}"
-        ))
+        )))
     }
 
     fn delegate_event_object_step(
@@ -4539,6 +4595,8 @@ impl Tx<'_> {
             None => "PlayWindow::ThisTurn",
             Some("UntilTheEndOfYourNextTurn") => "PlayWindow::ThroughYourNextTurn",
             Some("UntilYourNextTurn") => "PlayWindow::UntilYourNextTurn",
+            Some("AsLongAsControl") if !self.on_a_spell => "PlayWindow::WhileYouControlSource",
+            Some("UntilYourNextEndStep") => "PlayWindow::UntilYourNextEndStep",
             _ => return None,
         };
         let stat_name = ep.take("StaticAbilities")?;
@@ -4557,7 +4615,7 @@ impl Tx<'_> {
         let affected = st.take("Affected")?;
         let stripped = Self::strip_filter_attr(&affected, "IsRemembered")?;
         let cast_only = match stripped.as_str() {
-            "Card" => false,
+            "Card" => self.zones_only_casts(),
             "Card.nonLand" => true,
             _ => return None,
         };

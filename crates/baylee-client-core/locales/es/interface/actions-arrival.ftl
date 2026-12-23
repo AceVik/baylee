@@ -57,6 +57,7 @@ PlateGraveyard = { $count } en cementerio
 PlateExile = { $count } en exilio
 PlatePoison = { $count } veneno
 PlateRad = { $count } radiación
+PlateExperience = { $count } experiencia
 ProliferatePlayer = ¿Dar a { $player } un contador adicional de cada tipo que ya tenga?
 PlateSpeed = Velocidad { $speed }/4
 PlateMaxSpeed = Velocidad máxima (4/4)

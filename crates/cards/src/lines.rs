@@ -357,10 +357,50 @@ pub fn inline_mode_words(card: CardIndex, face: usize, mode: usize) -> Option<&'
         .iter()
         .chain(RESOLUTION_CHOICES_PRINTED_INLINE)
         .chain(RESOLUTION_CHOICE_NAMES)
-        .find(|entry| entry.card == card && usize::from(entry.face) == face)?
-        .words
-        .get(mode)
-        .copied()
+        .find(|entry| entry.card == card && usize::from(entry.face) == face)
+        .map_or_else(
+            || players_choice_labels(card, face)?.get(mode).copied(),
+            |entry| entry.words.get(mode).copied(),
+        )
+}
+
+/// Whether a mode is the choice of none: "choose up to one" as a trigger is
+/// put on the stack (CR 700.2b). No card prints a sentence for it.
+#[must_use]
+pub fn mode_is_none(card: CardIndex, face: usize, mode: usize) -> bool {
+    crate::by_index(card)
+        .and_then(|def| face_modes(def.abilities_for_face(face)).get(mode))
+        .is_some_and(|mode| mode.effects.is_empty())
+}
+
+/// What `card` calls the options of the choice its players make as it
+/// resolves ([`Effect::PlayersChooseMode`]). `None` for a face with two
+/// different ones, or with modes of its own: the question names only the card.
+fn players_choice_labels(card: CardIndex, face: usize) -> Option<&'static [&'static str]> {
+    let mut found: Option<&'static [&'static str]> = None;
+    let mut several = false;
+    for ability in crate::by_index(card)?.abilities_for_face(face) {
+        let effects = match ability {
+            AbilityDef::Spell { effects, .. }
+            | AbilityDef::Triggered { effects, .. }
+            | AbilityDef::Activated { effects, .. }
+            | AbilityDef::ActivatedConditional { effects, .. }
+            | AbilityDef::SagaChapter { effects, .. }
+            | AbilityDef::Loyalty { effects, .. } => *effects,
+            AbilityDef::ModalSpell { .. }
+            | AbilityDef::Modal { .. }
+            | AbilityDef::ModalTriggered { .. }
+            | AbilityDef::ModalActivated { .. } => return None,
+            _ => continue,
+        };
+        Effect::walk(effects, &mut 0, &mut |effect| {
+            if let Effect::PlayersChooseMode(choice) = effect {
+                several |= found.is_some_and(|labels| labels != choice.labels);
+                found = Some(choice.labels);
+            }
+        });
+    }
+    found.filter(|_| !several)
 }
 
 /// Which printed sentence one **alternative cost** is stated by, if it is
@@ -926,8 +966,10 @@ mod tests {
     /// own keyword line is left out. The two refused grant another trigger
     /// beside ward, so a granted trigger of theirs could be either: Combat
     /// Research in a sentence of its own, Cultist of the Absolute in the
-    /// same one. They are named, so a third stops the test rather than
-    /// joining them. The floor and ceiling are the faces this was written
+    /// same one. Invasion of Pyrulea's back prints its own ward behind another
+    /// keyword ("Trample, ward {2}"), which the table does not place, so two
+    /// sentences say the word. They are named, so another stops the test rather
+    /// than joining them. The floor and ceiling are the faces this was written
     /// against (44 named), so a reader that answered for nothing or for
     /// everything fails as loudly as one that answered wrong.
     #[test]
@@ -972,7 +1014,11 @@ mod tests {
         refused.sort();
         assert_eq!(
             refused,
-            ["Combat Research face 0", "Cultist of the Absolute face 0"],
+            [
+                "Combat Research face 0",
+                "Cultist of the Absolute face 0",
+                "Invasion of Pyrulea face 1",
+            ],
             "faces that grant ward and name no sentence"
         );
         assert!(
@@ -1155,6 +1201,10 @@ mod tests {
     /// through Kuon, Ogre Ascendant), Plargg, Poppet
     /// Stitcher, Concealing Curtains, Azusa's Many Journeys, Polukranos
     /// Reborn, and Tetzin, Gnome Champion.
+    /// Card package 1 adds Aetherblade Agent, Invasion of Kamigawa and
+    /// Jennifer Walters.
+    /// The third bundle adds Cryptolith Fragment, The Fall of Lord Konda,
+    /// Invasion of Pyrulea and Joshua, Phoenix's Dominant.
     #[test]
     fn the_back_of_a_card_is_a_rarity() {
         let named: Vec<&str> = crate::generated::BY_INDEX
@@ -1243,6 +1293,7 @@ mod tests {
         "Town Gossipmonger",
         "Village Messenger",
         "Conduit of Storms",
+        "Cryptolith Fragment",
         "Docent of Perfection",
         "Extricator of Sin",
         "Grizzled Angler",
@@ -1319,11 +1370,13 @@ mod tests {
         "Azusa's Many Journeys",
         "Fable of the Mirror-Breaker",
         "Teachings of the Kirin",
+        "The Fall of Lord Konda",
         "The Kami War",
         "The Long Reach of Night",
         "The Restoration of Eiganjo",
         "Tribute to Horobi",
         "Casal, Lurkwood Pathfinder",
+        "Aetherblade Agent",
         "Ayara, Widow of the Realm",
         "Blightreaper Thallid",
         "Captive Weird",
@@ -1337,10 +1390,12 @@ mod tests {
         "Invasion of Ixalan",
         "Invasion of Kaladesh",
         "Invasion of Kaldheim",
+        "Invasion of Kamigawa",
         "Invasion of Karsus",
         "Invasion of Mercadia",
         "Invasion of Moag",
         "Invasion of Muraganda",
+        "Invasion of Pyrulea",
         "Invasion of Segovia",
         "Invasion of Shandalar",
         "Invasion of Theros",
@@ -1407,6 +1462,7 @@ mod tests {
         "Garland, Knight of Cornelia",
         "Jecht, Reluctant Guardian",
         "Jill, Shiva's Dominant",
+        "Joshua, Phoenix's Dominant",
         "Sidequest: Card Collection",
         "Sidequest: Catch a Fish",
         "Sidequest: Hunt the Mark",
@@ -1422,6 +1478,7 @@ mod tests {
         "Sygg, Wanderwine Wisdom",
         "Trystan, Callous Cultivator",
         "Bruce Banner",
+        "Jennifer Walters",
         "King T'Challa",
         "Monica Rambeau",
         "Tony Stark",
@@ -1521,6 +1578,18 @@ mod tests {
             .collect();
         names.sort_unstable();
         names
+    }
+
+    /// A choice its players make as a card resolves is asked with the words the
+    /// card has for it, and a card with modes of its own keeps those.
+    #[test]
+    fn a_choice_of_the_players_is_asked_in_the_cards_words() {
+        use baylee_core::generated::index;
+        let words = |card, mode| super::inline_mode_words(card, 0, mode);
+        assert_eq!(words(index::PRISONER_S_DILEMMA, 0), Some("Silence"));
+        assert_eq!(words(index::PRISONER_S_DILEMMA, 1), Some("Snitch"));
+        assert_eq!(words(index::PRISONER_S_DILEMMA, 2), None);
+        assert_eq!(words(index::MASTER_OF_CEREMONIES, 2), Some("Secrets"));
     }
 
     /// Every entry of [`super::MODES_PRINTED_INLINE`] is the card's own

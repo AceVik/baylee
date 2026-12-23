@@ -111,6 +111,8 @@ pub mod browse;
 pub mod brushwagg;
 #[path = "mir/builder_s_bane.rs"]
 pub mod builder_s_bane;
+#[path = "mgb/bull_elephant.rs"]
+pub mod bull_elephant;
 #[path = "mir/burning_palm_efreet.rs"]
 pub mod burning_palm_efreet;
 #[path = "mir/burning_shield_askari.rs"]
@@ -545,6 +547,8 @@ pub mod nocturnal_raid;
 pub mod null_chamber;
 #[path = "all/omen_of_fire.rs"]
 pub mod omen_of_fire;
+#[path = "mgb/ovinomancer.rs"]
+pub mod ovinomancer;
 #[path = "mir/pacifism.rs"]
 pub mod pacifism;
 #[path = "mir/painful_memories.rs"]

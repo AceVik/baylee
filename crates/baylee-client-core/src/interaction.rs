@@ -51,7 +51,11 @@ pub use cost_choice::{
     cost_choice_labels, cost_words, either_cost_branch, nonmana_price, sacrifice_words,
 };
 mod opening_hand;
+mod reselect;
 pub use opening_hand::{luck_offer, luck_offer_card, luck_offer_labels, luck_offer_line};
+pub use reselect::{Reselect, reselects};
+mod two_piles;
+pub use two_piles::{PileUse, first_pile_lies_face_down, pile_use};
 mod ending;
 pub use ending::{
     Outcome, ending_reason, loss_lines, loss_phrases, outcome, table_losses, verdict,
@@ -238,6 +242,9 @@ pub enum Prompt {
         /// (Bribery), named by the line; `None` for the deciding player's
         /// own, and wherever [`Interaction::prompt_in`] was not asked.
         library: Option<PlayerId>,
+        /// The total power the chosen creatures have to reach, where the
+        /// question states one: a teamwork cost's reason does not say it.
+        power: Option<i32>,
     },
     /// Choose targets.
     ChooseTargets {
@@ -247,6 +254,10 @@ pub enum Prompt {
         max: u32,
         /// Why.
         reason: TargetPrompt,
+        /// The one player this is about, where the card asks once for each:
+        /// `None` for every other question, and wherever
+        /// [`Interaction::prompt_in`] was not asked.
+        whose: Option<PlayerId>,
     },
     /// Choose a creature type, or a basic land type where those are all
     /// that is offered (Phantasmal Terrain).
@@ -347,6 +358,21 @@ pub enum Prompt {
         /// The card, in the pool's English.
         card: &'static str,
     },
+    /// Which creature is to attack something else, or what it attacks instead
+    /// (CR 508.7). Only [`Interaction::prompt_in`] says so: the engine's
+    /// question is a plain choice of one or none.
+    Reselect(Reselect),
+    /// Which cards lie in the face-down one of two piles, the rest being the
+    /// face-up one (CR 700.3). Only [`Interaction::prompt_in`] says so.
+    FaceDownPile {
+        /// The fewest cards.
+        min: u8,
+        /// The most.
+        max: u8,
+    },
+    /// Which of two piles, said by what becomes of it. Only
+    /// [`Interaction::prompt_in`] says so, off what resolves.
+    TakePile(PileUse),
     /// A yes-or-no question.
     YesNo {
         /// What is being decided.
@@ -569,6 +595,9 @@ pub struct Interaction {
     mode: Mode,
     /// The answer being built, in the order it was made.
     picks: Vec<Pick>,
+    /// The seat's own hand, where the question is about it
+    /// ([`Self::know_the_hand`]).
+    hand: Option<Vec<ObjectId>>,
     number: u32,
     choice_index: Option<usize>,
     /// Local detail view of this question. Never part of an answer.
@@ -604,6 +633,7 @@ impl Interaction {
             note: None,
             mode,
             picks: Vec::new(),
+            hand: None,
             number,
         }
     }
@@ -857,7 +887,32 @@ impl Interaction {
         self.pending_prompt()
     }
 
+    /// A choice of cards, with the total power it has to reach if it states one.
+    fn choose_cards_prompt(&self) -> Prompt {
+        let Pending::ChooseCards {
+            min,
+            max,
+            prompt,
+            total,
+            ..
+        } = &self.pending
+        else {
+            unreachable!("only asked of a choice of cards")
+        };
+        Prompt::ChooseCards {
+            min: *min,
+            max: *max,
+            reason: *prompt,
+            library: None,
+            power: total
+                .as_ref()
+                .filter(|total| total.of == baylee_engine::choice::Measure::Power)
+                .and_then(|total| total.at_least),
+        }
+    }
+
     /// The active seat's decision, after waiting and text entry are resolved.
+    #[allow(clippy::too_many_lines)] // One prompt per question.
     fn pending_prompt(&self) -> Prompt {
         match &self.pending {
             Pending::ChooseManaAbility { .. }
@@ -878,20 +933,14 @@ impl Interaction {
             },
             Pending::DiscardChoice { count, .. } => Prompt::Discard { count: *count },
             Pending::LegendChoice { .. } => Prompt::LegendRule,
-            Pending::ChooseCards {
-                min, max, prompt, ..
-            } => Prompt::ChooseCards {
-                min: *min,
-                max: *max,
-                reason: *prompt,
-                library: None,
-            },
+            Pending::ChooseCards { .. } => self.choose_cards_prompt(),
             Pending::ChooseTargets {
                 min, max, reason, ..
             } => Prompt::ChooseTargets {
                 min: *min,
                 max: *max,
                 reason: reason.clone(),
+                whose: None,
             },
             Pending::ChooseSubtype { options, .. } => Prompt::ChooseSubtype {
                 options: options.clone(),
@@ -977,15 +1026,43 @@ impl Interaction {
     /// table of Plains said neither which land nor whose.
     #[must_use]
     pub fn prompt_in(&self, view: &PlayerView) -> Prompt {
+        if self.is_mine()
+            && let Some(told) = self.told_by_the_stack(view)
+        {
+            return told;
+        }
         let mut prompt = self.prompt();
         match &mut prompt {
             Prompt::Arrange { library, .. } | Prompt::ChooseCards { library, .. } => {
                 *library = self.library_in(view);
             }
             Prompt::YesNo { whose, .. } => *whose = self.permanent_in(view),
+            Prompt::ChooseTargets { whose, .. } => {
+                *whose = crate::targeting::asked_for(view, &self.pending);
+            }
             _ => {}
         }
         prompt
+    }
+
+    /// A question that the engine asks in a shape many effects share, said by
+    /// what is resolving.
+    fn told_by_the_stack(&self, view: &PlayerView) -> Option<Prompt> {
+        if let Pending::ChooseCards {
+            min,
+            max,
+            prompt: ChoicePrompt::FirstPile,
+            ..
+        } = &self.pending
+        {
+            return first_pile_lies_face_down(view).then_some(Prompt::FaceDownPile {
+                min: *min,
+                max: *max,
+            });
+        }
+        reselects(&self.pending, view)
+            .map(Prompt::Reselect)
+            .or_else(|| pile_use(&self.pending, view).map(Prompt::TakePile))
     }
 
     /// The one permanent this question is about, where it names one: the
@@ -1095,9 +1172,9 @@ impl Interaction {
 
     /// Objects the player may touch for this choice.
     ///
-    /// An empty list with a non-idle mode means "any card in the relevant
-    /// zone": mulligan bottoming and discarding operate on the seat's own hand,
-    /// which the engine does not enumerate because it is already private.
+    /// Mulligan bottoming and discarding name none: they are about the seat's
+    /// own hand, which the engine does not enumerate because it is already
+    /// private. Any other empty list means what it says ("target player").
     #[must_use]
     pub fn selectable(&self) -> &[ObjectId] {
         match &self.mode {
@@ -1145,13 +1222,14 @@ impl Interaction {
 
     /// Whether an object may be selected.
     ///
-    /// Choices whose options the engine leaves implicit (the seat's own hand)
-    /// accept anything; every enumerated choice accepts only what was offered.
+    /// Choices whose options the engine leaves implicit accept a card of the
+    /// seat's own hand ([`Self::know_the_hand`]); every enumerated choice
+    /// accepts only what was offered.
     #[must_use]
     pub fn is_selectable(&self, id: ObjectId) -> bool {
         match &self.mode {
             Mode::Objects { options, max, .. } => {
-                *max > 0 && (options.is_empty() || options.contains(&id))
+                *max > 0 && (options.contains(&id) || self.is_in_the_hand(id))
             }
             Mode::Arrange(arrangement) => arrangement.dealt().contains(&id),
             // Combat accepts both halves of a pair: the creature being
@@ -1191,6 +1269,27 @@ impl Interaction {
             }
             _ => false,
         }
+    }
+
+    /// Tells a question about the seat's own hand which cards that is: the
+    /// engine names none. Unsaid, any card is taken for one of them, and the
+    /// answer with a permanent in it comes back as illegal.
+    pub fn know_the_hand(&mut self, hand: impl IntoIterator<Item = ObjectId>) {
+        self.hand = Some(hand.into_iter().collect());
+    }
+
+    /// Whether the engine leaves the options implicit and `id` is one.
+    fn is_in_the_hand(&self, id: ObjectId) -> bool {
+        matches!(
+            self.pending,
+            Pending::MulliganBottom { .. } | Pending::DiscardChoice { .. }
+        ) && self.hand.as_ref().is_none_or(|hand| hand.contains(&id))
+    }
+
+    /// Whether the question offers a seat as an answer ("target player").
+    #[must_use]
+    pub fn offers_seats(&self) -> bool {
+        matches!(&self.mode, Mode::Objects { player_options, .. } if !player_options.is_empty())
     }
 
     /// Whether the question this seat is answering picks among objects and
@@ -2182,6 +2281,25 @@ impl Interaction {
             Mode::Mulligan | Mode::YesNo | Mode::Idle | Mode::GameOver => false,
         };
         complete && self.answer_fault().is_none()
+    }
+
+    /// The total power of the creatures picked so far, and the total the
+    /// question asks for (crew, saddle, teamwork).
+    #[must_use]
+    pub fn power_tally(&self) -> Option<(i64, i32)> {
+        let Pending::ChooseCards {
+            options,
+            total: Some(total),
+            ..
+        } = &self.pending
+        else {
+            return None;
+        };
+        let need = total
+            .at_least
+            .filter(|_| total.of == baylee_engine::choice::Measure::Power)?;
+        let picked: Vec<ObjectId> = self.selected().collect();
+        Some((total.sum(options, &picked), need))
     }
 
     /// Why the answer picked so far is one the engine refuses, by a bound

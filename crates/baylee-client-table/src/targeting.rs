@@ -181,6 +181,7 @@ fn legal_targets(view: &PlayerView, spec: &TargetSpec) -> Option<usize> {
 /// The player specs answer `None` and not a number, which reads oddly and is
 /// the point: a player is always there, so a spell pointing at one can never
 /// be the targetless case and the proof is refused rather than computed.
+#[allow(clippy::too_many_lines)] // One arm per kind of target.
 fn legal_targets_from(
     view: &PlayerView,
     spec: &TargetSpec,
@@ -318,6 +319,18 @@ fn candidates<'v>(
                     .filter_map(|p| view.graveyards.get(usize::from(p.get())))
                     .flatten()
                     .collect(),
+                PlayerRel::NonactivePlayers => view
+                    .graveyards
+                    .iter()
+                    .enumerate()
+                    .filter(|(seat, _)| {
+                        *seat != usize::from(view.active.get())
+                            && view
+                                .active_partner
+                                .is_none_or(|partner| *seat != usize::from(partner.get()))
+                    })
+                    .flat_map(|(_, pile)| pile)
+                    .collect(),
                 // Whose the enchanted permanent is, the view could say only
                 // for a spell already attached to something, and a spell
                 // choosing targets is not.
@@ -331,6 +344,8 @@ fn candidates<'v>(
                 | PlayerRel::RememberedController
                 | PlayerRel::RememberedOwner
                 | PlayerRel::RememberedPlayer
+                | PlayerRel::RememberedOpponent
+                | PlayerRel::UnrememberedPlayer
                 | PlayerRel::ControllerOfEvent
                 | PlayerRel::ControllerOfAttached
                 | PlayerRel::EnchantedPlayer
@@ -535,34 +550,45 @@ fn eval_amount_at(view: &PlayerView, amt: &baylee_cards_dsl::Amount, walk: Walk)
         A::Times { base, factor } => {
             eval_amount_at(view, base, walk.deeper())?.checked_mul(i32::try_from(*factor).ok()?)
         }
-        A::GreatestPowerAmong(filter) | A::GreatestToughnessAmong(filter) => {
-            if filter_reaches_other_zones(filter) {
-                return None;
-            }
-            let mut greatest: Option<i32> = None;
-            for object in &view.battlefield {
-                if object
-                    .status
-                    .contains(baylee_view::ObjectStatus::PHASED_OUT)
-                {
-                    continue;
-                }
-                if matches_at(view, object, filter, walk.deeper())? {
-                    let stat = if matches!(amt, A::GreatestToughnessAmong(_)) {
-                        object.toughness
-                    } else {
-                        object.power
-                    };
-                    let Some(value) = stat else {
-                        continue;
-                    };
-                    let clamped = i32::from(value.max(0));
-                    greatest = Some(greatest.map_or(clamped, |cur| cur.max(clamped)));
-                }
-            }
-            Some(greatest.unwrap_or(0))
-        }
+        A::GreatestPowerAmong(filter) => greatest_among(view, filter, walk, |o| o.power),
+        A::GreatestToughnessAmong(filter) => greatest_among(view, filter, walk, |o| o.toughness),
         _ => None,
+    }
+}
+
+/// The greatest `stat` among the permanents `filter` takes; one without that
+/// characteristic is passed over.
+fn greatest_among(
+    view: &PlayerView,
+    filter: &Filter,
+    walk: Walk,
+    stat: impl Fn(&PublicObject) -> Option<i16>,
+) -> Option<i32> {
+    if filter_reaches_other_zones(filter) {
+        return None;
+    }
+    let mut greatest: Option<i32> = None;
+    for object in &view.battlefield {
+        if object
+            .status
+            .contains(baylee_view::ObjectStatus::PHASED_OUT)
+        {
+            continue;
+        }
+        if matches_at(view, object, filter, walk.deeper())? {
+            let Some(value) = stat(object) else {
+                continue;
+            };
+            let value = i32::from(value);
+            greatest = Some(greatest.map_or(value, |cur| cur.max(value)));
+        }
+    }
+    // Below zero a comparison uses the number as it is and a result is 0
+    // (CR 107.1b), and which one the engine compares with turns on the game's
+    // rules revision (6), which no view names.
+    match greatest.unwrap_or(0) {
+        below if below < 0 => None,
+        greatest => Some(greatest),
     }
 }
 
@@ -574,7 +600,12 @@ fn filter_reaches_other_zones(filter: &Filter) -> bool {
         Filter::ByGift { ordinary, promised } => {
             filter_reaches_other_zones(ordinary) || filter_reaches_other_zones(promised)
         }
-        Filter::Not(inner) | Filter::AttachedTo(inner) => filter_reaches_other_zones(inner),
+        Filter::ByOptionalCost { ordinary, paid } => {
+            filter_reaches_other_zones(ordinary) || filter_reaches_other_zones(paid)
+        }
+        Filter::Not(inner) | Filter::AttachedTo(inner) | Filter::HasAttached(inner) => {
+            filter_reaches_other_zones(inner)
+        }
         _ => false,
     }
 }
@@ -692,6 +723,13 @@ fn matches_at(
                     .map(|part| matches_at(view, object, part, walk.deeper())),
             );
         }
+        Filter::ByOptionalCost { ordinary, paid } => {
+            return any_of(
+                [ordinary, paid]
+                    .into_iter()
+                    .map(|part| matches_at(view, object, part, walk.deeper())),
+            );
+        }
         // The engine offers a negated X without asking which X, so this does.
         Filter::Not(f) if walk.open_for(f) => true,
         Filter::Not(f) => !matches_at(view, object, f, walk.deeper())?,
@@ -731,6 +769,14 @@ fn matches_at(
         Filter::TargetsYouControl(filter) => {
             return targets_you_control_matching(view, object, filter);
         }
+        Filter::SharesNameWithPermanent(inner) => {
+            return any_of(
+                view.battlefield
+                    .iter()
+                    .filter(|other| !other.name.is_empty() && other.name == object.name)
+                    .map(|other| matches_at(view, other, inner, walk.deeper())),
+            );
+        }
         Filter::HasKeyword(keywords) => {
             // `KeywordSet::contains` means ANY requested bit, not all bits.
             let present = object.keywords & keywords.bits();
@@ -767,6 +813,11 @@ fn matches_at(
             .attackers
             .iter()
             .any(|attacker| attacker.creature == object.id),
+        // CR 506.5: it attacks and nothing else does.
+        Filter::AttackingAlone => matches!(
+            view.combat.attackers.as_slice(),
+            [only] if only.creature == object.id
+        ),
         Filter::Blocking => view
             .combat
             .blockers
@@ -820,12 +871,40 @@ fn matches_at(
             // lacks a target. Only the host's public projection is read.
             return matches(view, view.object(host)?, inner);
         }
+        Filter::HasAttached(inner) => {
+            return any_of(
+                view.battlefield
+                    .iter()
+                    .filter(|attached| attached.attached_to == Some(object.id))
+                    .map(|attached| matches(view, attached, inner)),
+            );
+        }
+        Filter::ColorInManaCost(color) => {
+            let of_it = baylee_core::color::ColorSet::from_slice(&[*color]);
+            object.card.is_none_or(|card| {
+                baylee_cards::by_index(card.index)
+                    .and_then(|def| def.faces.get(usize::from(card.face)))
+                    .is_none_or(|face| {
+                        face.mana_cost
+                            .symbols()
+                            .any(|symbol| symbol.colors().intersects(of_it))
+                    })
+            })
+        }
         Filter::CmcAtMost(n) => object.mana_value <= *n,
+        Filter::ManaValueParity { odd } => (object.mana_value % 2 == 1) == *odd,
         Filter::CmcAtLeast(n) => object.mana_value >= *n,
+        // The view marks a suspended card in exile (CR 702.62b).
+        Filter::Suspended => object.suspended,
         Filter::ManaCostIs(cost) => object.card.is_none_or(|card| {
             baylee_cards::by_index(card.index)
                 .and_then(|def| def.faces.get(usize::from(card.face)))
                 .is_none_or(|face| face.mana_cost == **cost)
+        }),
+        Filter::XInManaCost => object.card.is_none_or(|card| {
+            baylee_cards::by_index(card.index)
+                .and_then(|def| def.faces.get(usize::from(card.face)))
+                .is_none_or(|face| face.mana_cost.has_variable())
         }),
         Filter::ToughnessAtMost(n) => object.toughness.is_some_and(|t| t <= *n),
         Filter::ToughnessAtLeast(n) => object.toughness.is_some_and(|t| t >= *n),
@@ -847,7 +926,13 @@ fn matches_at(
         {
             object.power.is_some()
         }
-        Filter::ToughnessEqualsAmount(_) if walk.open_for(filter) => object.toughness.is_some(),
+        Filter::ToughnessAtMostAmount(_)
+        | Filter::ToughnessAtLeastAmount(_)
+        | Filter::ToughnessEqualsAmount(_)
+            if walk.open_for(filter) =>
+        {
+            object.toughness.is_some()
+        }
         Filter::CmcAtMostAmount(_) | Filter::CmcEqualsAmount(_) if walk.open_for(filter) => true,
         Filter::ActivatedAbilityFrom(of) => return stack_ability::activated_from(object, of),
         // Source-relative choices require a spell already cast; this
@@ -881,6 +966,10 @@ fn matches_at(
         | Filter::Solved
         | Filter::PutIntoGraveyardThisTurn
         | Filter::SurveilledByYouThisTurn
+        | Filter::YouPutCounterOnThisTurn(_)
+        | Filter::BasePower(..)
+        | Filter::BaseToughness(..)
+        | Filter::PowerAgainstBase(_)
         | Filter::ControlledByYourTeam
         | Filter::ControlledByPlayerWhoChoseMode(_)
         | Filter::CreatedBySource
@@ -908,13 +997,21 @@ fn matches_at(
         | Filter::DoubleFaced
         | Filter::CanTransform
         | Filter::Flipped
+        // A triggered ability on the stack names no source incarnation a
+        // filter could be held against.
+        | Filter::AbilityFrom(_)
+        | Filter::TriggeredAbilityFrom(_)
+        | Filter::LoyaltyAbility
         | Filter::HasRampage
         | Filter::HasToxic
+        | Filter::Emerged
+        | Filter::HasDealtDamage
         | Filter::HasCumulativeUpkeep
         | Filter::BlockingSource
         | Filter::BlockedBySource
         | Filter::SpellTargetingAffected
         | Filter::Kicked
+        | Filter::CastUsingTeamwork
         | Filter::CastFromHand
         | Filter::WasCast
         | Filter::WasCastByYou
@@ -922,6 +1019,8 @@ fn matches_at(
         | Filter::CastForFlashback
         | Filter::CastForDash
         | Filter::ManaFromSpentAtLeast(..)
+        | Filter::HauntedBySource
+        | Filter::LastResolved
         // Relative to a resolution's reference object, this turn's blocks
         // and damage, or a colour chosen or compared across
         // the board: nothing a target probe from the view can close.
@@ -938,7 +1037,11 @@ fn matches_at(
         | Filter::DealtDamageBySourceThisTurn
         | Filter::BlockedByReference
         | Filter::DealtDamageThisTurn
+        | Filter::HasDealtCombatDamage
         | Filter::DealtDamageToPlayerThisTurn(_)
+        | Filter::Goaded
+        | Filter::Renowned
+        | Filter::Transformed
         | Filter::BlockedThisTurn
         | Filter::AttackedDuringControllersLastTurn
         | Filter::CouldHaveAttackedThisTurn
@@ -953,6 +1056,7 @@ fn matches_at(
         | Filter::CmcEqualsCountersOnSource(_)
         | Filter::NotControlledByReferenceController
         | Filter::LowestManaValueOnBattlefield(_)
+        | Filter::GreatestPowerOfItsController(_)
         | Filter::SameNameAsLinkedExile
         | Filter::SharesColorWithExiledWithSource
         | Filter::CmcAtMostSnowManaSpent
@@ -961,6 +1065,7 @@ fn matches_at(
         | Filter::RingBearer
         | Filter::SameManaValueAsSource
         | Filter::SharesColorWithSource
+        | Filter::SameNameAsSource
         | Filter::CmcEqualsYourUnspentMana
         | Filter::ControlledByChooser
         | Filter::CmcEqualsChosenNumber
@@ -975,6 +1080,9 @@ fn matches_at(
         | Filter::SharesCardTypeWithReference
         | Filter::CastForBlitz
         | Filter::FirstMatchingSpellThisTurn(_)
+        | Filter::NthMatchingSpellThisTurn(..)
+        // Asked of an attack as it is declared, never of a target.
+        | Filter::AttackingDefender(_)
         | Filter::EnteredCurrentZoneThisTurn(_)
         | Filter::ExiledByYou
         // Winnow asks this only while resolving, never while choosing a target.
@@ -1024,12 +1132,21 @@ fn matches_at(
             let target = eval_amount_at(view, amt, walk.deeper())?;
             object.toughness.is_some_and(|t| i32::from(t) == target)
         }
+        Filter::ToughnessAtMostAmount(amt) => {
+            let max = eval_amount_at(view, amt, walk.deeper())?;
+            object.toughness.is_some_and(|t| i32::from(t) <= max)
+        }
+        Filter::ToughnessAtLeastAmount(amt) => {
+            let min = eval_amount_at(view, amt, walk.deeper())?;
+            object.toughness.is_some_and(|t| i32::from(t) >= min)
+        }
         Filter::ControlledBy(rel) => player_rel_matches(view, object.controller, *rel)?,
         Filter::OwnedBy(rel) => player_rel_matches(view, object.owner, *rel)?,
         Filter::AttackingYouOrYourPlaneswalker => attacking_you_or_planeswalker(view, object.id, false)?,
         Filter::DefendingPlayerIsYou => attacking_you_or_planeswalker(view, object.id, true)?,
         Filter::FaceDown => object.status.contains(baylee_view::ObjectStatus::FACE_DOWN),
         Filter::WarpedInExile => object.warped,
+        Filter::Prepared => object.prepared_spell.is_some(),
         Filter::Suspected => object.suspected,
         Filter::InZone(zone) => match zone {
             baylee_cards_dsl::ZoneRef::Battlefield => {

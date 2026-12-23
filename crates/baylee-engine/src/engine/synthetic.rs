@@ -61,6 +61,7 @@ pub fn land_face(name: &'static str) -> FaceDef {
         foretell: None,
         miracle: None,
         entwine: None,
+        modes_instead: None,
         flashback: None,
         flashback_parts: &[],
         beam_me_up: None,
@@ -260,7 +261,7 @@ pub fn preset_both(seed: u64, battlefield: &[u32], theirs: &[u32]) -> GamePreset
         seed,
         house_rules: HouseRules {
             starting_player: Some(0),
-            ..HouseRules::default()
+            ..super::testkit::house_rules()
         },
         modifiers: vec![],
         prints: vec![PrintInfo {

@@ -30,10 +30,12 @@ card!(
     abilities = &[
         triggered!(
             Trigger::ETB,
-            &[Effect::SearchLibrary {
-                filter: &Filter::And(&[Filter::CREATURE, Filter::CmcAtMost(1)]),
-                finds: &[Find::HAND],
-                optional: true,
+            &[Effect::MayDo {
+                effects: &[Effect::SearchLibrary {
+                    filter: &Filter::And(&[Filter::CREATURE, Filter::CmcAtMost(1)]),
+                    finds: &[Find::HAND],
+                    optional: false,
+                }],
             }]
         ),
         // "Your opponents can't cast noncreature spells this turn": the

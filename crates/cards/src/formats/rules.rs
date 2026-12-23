@@ -20,7 +20,6 @@ use std::collections::BTreeMap;
 
 use baylee_cards_dsl::Coverage;
 use baylee_cardtext::{Legality, ListRules, ListStatus, PoolFacts, Problem, Report};
-use baylee_core::color::ColorSet;
 use baylee_core::ids::CardIndex;
 
 use super::{
@@ -131,13 +130,9 @@ pub fn validate_loaded(deck: &LoadedDeck, rules: Rules<'_>) -> Report {
         rules,
     );
     if shape_of(rules.format) == Some(Shape::Commander) && !deck.commanders.is_empty() {
-        let allowed = deck
-            .commanders
-            .iter()
-            .filter_map(|c| crate::print_rules::identity(c.index, c.choices))
-            .fold(ColorSet::EMPTY, ColorSet::union);
+        let leaders = cards(&deck.commanders);
         for copy in &deck.main {
-            if !copy.choices.colors().difference(allowed).is_empty() {
+            if !super::circles_fit(&leaders, copy.index, copy.choices.colors()) {
                 let problem = Problem::OutsideIdentity {
                     card: copy.index.get(),
                 };

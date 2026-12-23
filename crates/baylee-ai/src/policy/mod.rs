@@ -371,6 +371,25 @@ pub(crate) fn identity(view: &PlayerView, id: ObjectId) -> Option<CardIdentity> 
         .or_else(|| view.object(id).and_then(|o| o.card))
 }
 
+/// The emerge an effect of this seat's gives the spell `face` makes, at its
+/// mana cost (Xeketh, Herigast): the view names no grant, so any permanent
+/// of the seat that prints one stands for it. Only the order of what is
+/// sacrificed is read off this; the engine names what may be.
+fn given_emerge(view: &PlayerView, face: &FaceDef) -> Option<baylee_cards_dsl::Emerge> {
+    view.battlefield_of(resource_player(view))
+        .filter_map(|permanent| permanent.card)
+        .filter_map(|card| Some((baylee_cards::by_index(card.index)?, usize::from(card.face))))
+        .flat_map(|(def, up)| def.abilities_for_face(up))
+        .any(|ability| {
+            matches!(
+                ability,
+                AbilityDef::Static(sa)
+                    if matches!(sa.modifier, baylee_cards_dsl::Modifier::GrantEmergeCardManaCost)
+            )
+        })
+        .then(|| baylee_cards_dsl::Emerge::creature(face.mana_cost))
+}
+
 /// Everything this seat could cast before any mana floats: its hand, its
 /// commanders, and whatever the view says it has flashback for.
 ///
@@ -585,6 +604,9 @@ impl HeuristicAgent {
         let Some(seat) = view.seat(resource_player(view)) else {
             return min;
         };
+        if let Some(x) = self.announced_loyalty_x(view, max, context) {
+            return x.clamp(min, max);
+        }
         if context.life_x {
             // Pay the smallest amount giving the best exchange; preserving
             // life and friendly creatures matters more than maximizing X.
@@ -905,7 +927,7 @@ impl HeuristicAgent {
             .casting
             .and_then(|c| identity(view, c))
             .and_then(face)
-            .and_then(|f| f.emerge)
+            .and_then(|f| f.emerge.or_else(|| given_emerge(view, f)))
             && let Some(seat) = view.seat(resource_player(view))
         {
             let untapped_mana = view
@@ -1087,6 +1109,12 @@ impl HeuristicAgent {
         let value = Self::card_value(view);
         let mut ranked = options.to_vec();
         let count = match prompt {
+            // A price paid with cards in exile: the one that helps its owner
+            // least where it goes.
+            ChoicePrompt::PutIntoGraveyard if Self::all_in_exile(view, options) => {
+                ranked.sort_by_key(|id| (value(id), *id));
+                usize::from(min.max(1).min(max))
+            }
             ChoicePrompt::SearchLibrary
             | ChoicePrompt::SearchLibraryOrGraveyard
             | ChoicePrompt::SearchLibraryTappedAndHand
@@ -1178,7 +1206,15 @@ impl HeuristicAgent {
             }
             ChoicePrompt::PutBackOnTop | ChoicePrompt::PutOnBottom => {
                 ranked.sort_by_key(|id| (value(id), *id));
-                usize::from(min)
+                // "... unless you put a card from your graveyard on the bottom
+                // of your library" is a price, and refused with nothing.
+                let me = usize::from(resource_player(view).get());
+                let price = prompt == ChoicePrompt::PutOnBottom
+                    && min == 0
+                    && view.graveyards.get(me).is_some_and(|yard| {
+                        ranked.iter().all(|id| yard.iter().any(|o| o.id == *id))
+                    });
+                usize::from(if price { max.min(1) } else { min })
             }
             ChoicePrompt::Devour { factor } => {
                 ranked.sort_by_key(|id| {
@@ -1246,6 +1282,13 @@ impl HeuristicAgent {
         };
         ranked.truncate(count);
         Some(ranked)
+    }
+
+    fn all_in_exile(view: &PlayerView, options: &[ObjectId]) -> bool {
+        !options.is_empty()
+            && options
+                .iter()
+                .all(|id| view.exile.iter().flatten().any(|o| o.id == *id))
     }
 
     fn sort_cost_price(
@@ -1416,8 +1459,11 @@ impl HeuristicAgent {
     /// and by count where it does not or the worth is even: a card in hand
     /// is worth more than the same card in a graveyard, so the bigger pile
     /// is the answer with nothing else to go on. Ties keep the first pile.
+    ///
+    /// A card in a pile that lies face down counts as [`UNSEEN_CARD`]: how
+    /// many there are is all this seat is told.
     pub(crate) fn pile(&self, view: &PlayerView, piles: &[Vec<ObjectId>]) -> usize {
-        let value = Self::card_value(view);
+        let value = Self::pile_card_value(view);
         let reads = self.profile.card_skill() >= 2;
         let on_board = piles
             .iter()
@@ -1474,6 +1520,18 @@ impl HeuristicAgent {
         let mut away: Vec<ObjectId> = cards.iter().copied().filter(|id| value(id) < 0).collect();
         away.sort_by_key(|id| (value(id), *id));
         Some(away)
+    }
+
+    /// [`Self::card_value`] of a card in a pile, face up or face down.
+    pub(crate) fn pile_card_value(view: &PlayerView) -> impl Fn(&ObjectId) -> i64 + '_ {
+        let value = Self::card_value(view);
+        move |id| {
+            if id.is_face_down_in_pile() {
+                UNSEEN_CARD
+            } else {
+                value(id)
+            }
+        }
     }
 
     /// What a card is worth to this seat right now: a land by how many it
@@ -1841,6 +1899,10 @@ impl HeuristicAgent {
         let spells = baylee_cards::by_index(card.index).map_or(&[][..], |def| {
             def.abilities_for_face(usize::from(card.face))
         });
+        // Cast now, it is sacrificed this turn: it waits for its main phase.
+        if baylee_cards_dsl::sacrificed_after_flash(spells) {
+            return false;
+        }
         // A modal spell that can counter is held as a counter is; its other
         // modes read as lasting. A spell that prints its own moment (a
         // casting condition, Camouflage's piles) keeps it: `spell_score`
@@ -2621,7 +2683,9 @@ impl HeuristicAgent {
                 && crate::tactics::counterable(o)
                 && !crate::tactics::only_replaces_itself(o)
                 && match effect {
-                    Effect::CounterTargetSpell | Effect::CounterTargetSpellToExile => {
+                    Effect::CounterTargetSpell
+                    | Effect::CounterTargetSpellToExile
+                    | Effect::GainControlOfSpell { .. } => {
                         !matches!(o.stack_item, Some(baylee_view::StackItem::Ability { .. }))
                     }
                     Effect::CounterTargetAbility => {
@@ -2959,12 +3023,16 @@ fn counter(effect: &Effect) -> bool {
             | Effect::CounterTargetSpellToExile
             | Effect::CounterTargetAbility
             | Effect::CounterTargetSpellOrAbility
+            | Effect::GainControlOfSpell { .. }
     )
 }
 fn redirect(effect: &Effect) -> bool {
     matches!(
         effect,
-        Effect::ChangeTarget { .. } | Effect::ChooseNewTargets
+        Effect::ChangeTarget { .. }
+            | Effect::ChooseNewTargets
+            | Effect::ChangeOneTarget { .. }
+            | Effect::ChooseNewTargetsOfEvent
     )
 }
 /// An effect that takes a permanent off the battlefield for good.
@@ -2996,8 +3064,10 @@ fn harmful_targeted(effect: &Effect) -> bool {
         Effect::WithSecondTarget(..) | Effect::WithThirdTarget(..) => false,
         Effect::DealDamage { .. }
         | Effect::DamagePermanentAndController { .. }
+        | Effect::DealDamageExcessToController { .. }
         | Effect::DealDamageWithCappedLifeGain { .. }
         | Effect::ReturnToHand { .. }
+        | Effect::Airbend { .. }
         | Effect::TapTarget
         | Effect::TapTargetSlot(baylee_cards_dsl::TargetSlot::First) => true,
         Effect::PumpTarget {
@@ -3022,6 +3092,10 @@ fn harmful_targeted(effect: &Effect) -> bool {
 /// The largest X a sweep is read at ([`HeuristicAgent::best_sweep_x`]): past
 /// the toughness of nearly every creature.
 const SWEEP_X_READ: u32 = 20;
+
+/// What a card nobody has shown this seat counts for in a pile: a spell it
+/// can cast (`HeuristicAgent::card_value`).
+const UNSEEN_CARD: i64 = 800;
 
 /// Whether `effect` is a symmetric board sweeper.
 fn board_sweeper(effect: &Effect) -> bool {
@@ -4315,6 +4389,7 @@ fn can_tap_other_helper(
     }
 }
 
+#[allow(clippy::too_many_lines)]
 fn mandatory_part_readable(
     view: &PlayerView,
     agent: &HeuristicAgent,
@@ -4351,10 +4426,34 @@ fn mandatory_part_readable(
         baylee_cards_dsl::CostPart::Discard(_)
         | baylee_cards_dsl::CostPart::DiscardRandom
         | baylee_cards_dsl::CostPart::ExileFromHand(_) => hand(view).iter().any(|c| c.id != id),
-        baylee_cards_dsl::CostPart::ExileTopOfLibrary(n) => view
+        baylee_cards_dsl::CostPart::ExileTopOfLibrary(n)
+        | baylee_cards_dsl::CostPart::Do(baylee_cards_dsl::CostDeed::Mill(n)) => view
             .seat(me)
             .is_some_and(|s| s.library_count >= u32::from(*n)),
         baylee_cards_dsl::CostPart::PayEnergy(n) => view.seat(me).is_some_and(|s| s.energy >= *n),
+        baylee_cards_dsl::CostPart::MoveCard(moved) => {
+            use baylee_cards_dsl::{CostFrom, ZoneRef};
+            let fits = |o: &baylee_view::PublicObject, zone| {
+                o.id != id
+                    && agent.filter_matches(moved.filter, view, o, zone, Some(id)) != Some(false)
+            };
+            let own = usize::from(me.get());
+            match moved.from {
+                CostFrom::YourGraveyard => view
+                    .graveyards
+                    .get(own)
+                    .is_some_and(|g| g.iter().any(|o| fits(o, ZoneRef::Graveyard))),
+                CostFrom::AnyGraveyard => view
+                    .graveyards
+                    .iter()
+                    .flatten()
+                    .any(|o| fits(o, ZoneRef::Graveyard)),
+                CostFrom::Exile | CostFrom::ExiledWithThis => {
+                    view.exile.iter().flatten().any(|o| fits(o, ZoneRef::Exile))
+                }
+                CostFrom::YourHand => hand(view).iter().any(|c| c.id != id),
+            }
+        }
         baylee_cards_dsl::CostPart::ExileFromGraveyard(filter) => {
             view.graveyards.get(usize::from(me.get())).is_some_and(|g| {
                 g.iter().any(|o| {
@@ -5354,6 +5453,7 @@ fn kicker_parts_worth(view: &PlayerView, parts: &[CostPart], card: Option<CardId
             }
             CostPart::Discard(_) => spare >= discards,
             CostPart::DiscardRandom => !others.is_empty() && 2 * spare >= others.len(),
+            CostPart::Teamwork(total) => crate::teamwork::worth_paying(view, player, *total),
             CostPart::CollectEvidence(mv) => view
                 .graveyards
                 .get(usize::from(player.get()))
@@ -6118,9 +6218,9 @@ fn either_cost_pair(
     };
     if let Some(ab_idx) = context.ability_index
         && let Some(
-            AbilityDef::Activated { cost, .. }
+            ability @ (AbilityDef::Activated { cost, .. }
             | AbilityDef::ActivatedConditional { cost, .. }
-            | AbilityDef::ModalActivated { cost, .. },
+            | AbilityDef::ModalActivated { cost, .. }),
         ) = def
             .abilities_for_face(face_idx)
             .get(usize::try_from(ab_idx).ok()?)
@@ -6129,7 +6229,11 @@ fn either_cost_pair(
             .parts
             .iter()
             .filter_map(either_of)
-            .nth(usize::from(index));
+            .nth(usize::from(index))
+            .or_else(|| {
+                baylee_cards_dsl::cost_or_instead(def.abilities_for_face(face_idx), ability)
+                    .filter(|_| index == 0)
+            });
     }
     let f = def.faces.get(face_idx)?;
     f.mandatory_additional_costs

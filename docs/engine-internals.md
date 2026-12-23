@@ -926,6 +926,32 @@ they are recorded. The trigger scan uses that controller for filters such as
 Wake Thrasher's and for effects such as Mesmeric Orb's. A controller change
 later in the resolution does not change who observed an earlier tap or untap.
 
+### Which rules about triggering an event is asked about
+
+Triggers are collected once a whole resolution has finished, and several
+instructions can have run by then. *Eureka* puts a creature onto the
+battlefield, and *Torpor Orb* after it: the creature's ability had triggered
+(CR 603.2, 603.6a). `GameState::note_trigger_rules` therefore keeps the rules
+about triggering (`ReplacementRule::EntryTriggerSuppress`, `TriggerSuppress`,
+`TriggerMultiplier`, `TriggerMultiplierMatching`) as they stand between two
+instructions, before the state-based actions included, and an event is asked
+under the ones noted next after it (`trigger/rules_then.rs`). What arrived or
+left in the same instruction counts as it is right after the event. The notes
+are forgotten with the scan. Rules revision 6; below it the rules that stand at
+the scan decide.
+
+### Records kept only for a card that reads them
+
+Some records are kept only in a game with a card that asks for them: base power
+and toughness, who exiled a card, the first spell of a turn. Setup asks every
+definition (`state/reads.rs`), and a place the question misses makes the card
+play as though its condition were never true, without an error. A new question
+goes through `baylee_cards_dsl::parts`: `def.any_part(…)` visits every filter,
+amount, condition, modifier, trigger, effect and ability wherever it stands, by
+a derive (`crate::Parts`) that each type of the DSL carries. A new variant or
+field is searched without a line for it, and a field of a type without the
+derive does not compile. `card_reads_base_pt` is the example.
+
 ### The order of a player's triggers
 
 CR 603.3b is a two-part process: first the triggered abilities whose trigger
@@ -1425,7 +1451,13 @@ the original announcement remains available to later copies.
 Retargeting compares exact pairs, including when an old illegal target and a
 newly chosen returned incarnation share one arena id. Fixed divided damage keeps
 its shares paired to those identities; even division recomputes over the legal
-resolution targets. New-target events and Ward use the same distinction.
+resolution targets. Shares belong to one group of targets, the first unless the
+division stands inside `Effect::WithSecondTarget` (`engine::division`,
+`StackDivision`), and move only when a target of that group is changed.
+Retargeting has no card to ask, so it tells the group from the requirements:
+the second one where the first names a single target and the second several.
+`lints::shapes` keeps that the same answer: it lets only a trigger with at most
+one first target divide among its second ones. New-target events and Ward use the same distinction.
 Historical target projections carry their own entitled identity and do not
 link a target arrow to a newer object. Integration acceptance is tracked in
 `docs/set-progress.md`.
@@ -2311,9 +2343,11 @@ one function per kind of announcement (a cast, an activation, a trigger going
 on the stack, the later questions of one already there), each handing
 `eval::target_count` its own facts, X, the event's amount, the gift and the
 bargain. The settled form is an ordinary number, so the questions, their
-answers and `Pending::ChooseTargets` need nothing new. The object on the stack
-keeps the *printed* requirement and nothing evaluates it again: what it counted
-may have been its own cost. An offer has no announcement yet, so
+answers and `Pending::ChooseTargets` need nothing new. Nothing evaluates the
+count again: what it counted may have been its own cost. A spell on the stack
+keeps the *printed* requirement, an activated ability the settled one it was
+asked with, and what reads either later (CR 608.2b's check, a copy's new
+targets) asks what may be targeted, not how many. An offer has no announcement yet, so
 `casting::announced_counts` asks whether any one of them, with the gift or
 without, finds its targets, all instances under the same announcement; and the
 gift and bargain questions are left out where their answer would lead to a cast
@@ -3601,3 +3635,36 @@ faces, subject to ordinary timing and land limits. Waiving the mana cost does
 not waive cost increases or additional costs. Restricted mana and spend riders
 also inspect the prospective spell face during both the offer and payment;
 creature-only mana cannot pay the tax on a noncreature Adventure.
+
+## Damage dealt at one time
+
+The journal has one `DamageDealt` row for each source and recipient. For
+`Trigger::DamageAtOnce` the rows that are one event have to be known: combat
+damage is one event for a step, and for the rest `JournalEntry::same_damage`
+marks a row dealt together with the damage row before it. The damage of one
+sentence is dealt together (`resolve::damage_together`), so "deals 2 damage to
+each creature and each player" (one event, CR 120.3) stays one event where it
+is written as two instructions, and damage a later instruction deals is
+another. The mark is in no state hash. A row of counters put on carries the
+same mark for the counters one instruction puts on (`Journal::begin_counters`),
+so that `Trigger::CountersPut` hears two instructions, or two players, apart.
+What `DealtTo::Permanent` asks of a permanent that the damage killed is asked
+of what left the battlefield (CR 603.10a), not of the card that is left.
+
+## Several modes of a triggered ability
+
+An ability with `TriggerModes` other than `ONE` keeps a set of modes, bit `i`
+for mode `i`, where the others keep one mode's index: in
+`PendingTrigger::chosen_mode` while it waits, and on the stack in
+`GameObject::modes` with `mode_index` empty, as a modal spell keeps its set.
+`GameObject::announced_modes` hands on whichever there is, and
+`trigger_modes::clause` finds the n-th instance of "target" among the chosen
+modes, in printed order (CR 700.2c); `ability_target_req` and its two
+companions ask it, so nothing else has to know. `engine/several_modes.rs`
+offers the sets and carries the modes out, each with its own targets
+(`Resolution::subject` modal steps, CR 608.2b for a mode whose target is
+gone). Each mode begins a step that also says which mode it is
+(`Resolution::begin_mode`): "this" and `Filter::Reference` in it never mean
+another mode's target, and the question a mode asks names the mode to the
+seats. `AbilityDef::several_trigger_modes` is the one place that says which
+abilities these are. An ability granted by an effect chooses one mode.

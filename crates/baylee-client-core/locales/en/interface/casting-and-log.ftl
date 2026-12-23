@@ -89,6 +89,9 @@ TargetingFor = Targets for { $source }
 # Target selection explanation or explicit shortcut.
 TargetingSecond = Second target clause
 
+# The rule of a target choice whose total is limited, under its question.
+TargetingTotal = Name one target at a time. Only what still fits the total is offered; name none to finish.
+
 # Target selection explanation or explicit shortcut.
 # Exact target count, available choices and current selection.
 # Arguments: min, max, count, selected

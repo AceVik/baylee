@@ -48,16 +48,29 @@ card!(
                 targets = Some(TargetReq::one(TargetSpec::Spell(&TARGET1)))
             ),
             mode!(
-                &[Effect::CreateTokenCopy {
-                    target: TargetSpec::Object(&Filter::ControlledByOpponent),
-                    controller: PlayerRel::You,
-                    amount: Amount::Fixed(2),
-                    mods: &[],
-                    tapped: false,
-                    attacking: false,
-                    haste_until_eot: true,
-                    cleanup: CopyCleanup::SacrificeAtNextEndStep
-                }],
+                &[Effect::Sequence(&[
+                    Effect::CreateTokenCopy {
+                        target: TargetSpec::Object(&Filter::ControlledByOpponent),
+                        controller: PlayerRel::You,
+                        amount: Amount::Fixed(2),
+                        mods: &[],
+                        tapped: false,
+                        attacking: false,
+                        haste_until_eot: false,
+                        cleanup: CopyCleanup::SacrificeAtNextEndStep
+                    },
+                    Effect::RepeatEachObject {
+                        zone: ZoneSel::Battlefield,
+                        filter: &Filter::Any,
+                        only_found: true,
+                        then: &[Effect::PumpEventObject {
+                            power: Amount::Fixed(0),
+                            toughness: Amount::Fixed(0),
+                            keywords: KeywordSet::HASTE,
+                            duration: Duration::Indefinitely
+                        }]
+                    }
+                ])],
                 targets = Some(TargetReq::one(TargetSpec::Object(
                     &Filter::ControlledByOpponent
                 )))

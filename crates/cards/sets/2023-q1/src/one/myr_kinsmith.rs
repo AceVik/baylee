@@ -23,10 +23,12 @@ card!(
     ),],
     abilities = &[triggered!(
         Trigger::ETB,
-        &[Effect::SearchLibrary {
-            filter: &SEARCH1,
-            finds: &[Find::HAND],
-            optional: true
+        &[Effect::MayDo {
+            effects: &[Effect::SearchLibrary {
+                filter: &SEARCH1,
+                finds: &[Find::HAND],
+                optional: false
+            }]
         }]
     ),],
 );

@@ -23,12 +23,12 @@
 
 use baylee_cards_dsl::{
     AbilityDef, Amount, CounterKind, Duration, Effect, Filter, KeywordSet, Modifier, PlayerRel,
-    PtCount, TargetReq, TargetSpec, TokenDef, Trigger, activated, cost, mana_ability,
-    static_ability, triggered,
+    PtCount, StaticRule, TargetReq, TargetSpec, TokenDef, Trigger, activated, cost, loyalty,
+    mana_ability, static_ability, triggered,
 };
 pub use baylee_cards_dsl::{INCUBATOR_TOKEN, PHYREXIAN_TOKEN, SPIRIT_X_X_WHITE};
 use baylee_core::color::{Color, ColorSet};
-use baylee_core::generated::subtypes::{artifact, creature};
+use baylee_core::generated::subtypes::{artifact, creature, planeswalker};
 use baylee_core::mana::ManaColor;
 use baylee_core::types::TypeSet;
 
@@ -779,6 +779,17 @@ static SENTENCES: &[(&TokenDef, &[&str])] = &[
             "When Ragnarok dies, destroy target permanent and return target nonlegendary permanent card from your graveyard to the battlefield.",
         ],
     ),
+    (
+        &URZA_PLANESWALKER,
+        &[
+            "You may activate the loyalty abilities of Urza twice each turn rather than only once.",
+            "+2: Artifact, instant, and sorcery spells you cast this turn cost {2} less to cast. You gain 2 life.",
+            "+1: Draw two cards, then discard a card.",
+            "0: Create two 1/1 colorless Soldier artifact creature tokens.",
+            "\u{2212}3: Exile target nonland permanent.",
+            "\u{2212}10: Artifacts and planeswalkers you control gain indestructible until end of turn. Destroy all nonland permanents.",
+        ],
+    ),
     // Generated tokens, each quoted by the card that makes it.
     // Eldrazi Spawn: Awakening Zone and every Spawn maker.
     (
@@ -851,17 +862,19 @@ static SENTENCES: &[(&TokenDef, &[&str])] = &[
 
 /// Ability text for registry objects, indexed by the DSL list. Tower supplies
 /// use explicitly original rules. Card tokens use the printed sentences in
-/// [`SENTENCES`] and [`generated_sentences::ROWS`].
+/// [`SENTENCES`] and [`generated_sentences::ROWS`], and a token named after a
+/// card that card's own ([`TokenDef::words`]).
 #[must_use]
 pub fn ability_text(id: u16, index: u32) -> Option<&'static str> {
     let token = by_token_id(id)?;
     if let Some(text) = tower::ability_text(token, index) {
         return Some(text);
     }
-    let (_, sentences) = SENTENCES
+    let sentences = SENTENCES
         .iter()
         .chain(generated_sentences::ROWS)
-        .find(|(known, _)| std::ptr::eq(*known, token))?;
+        .find(|(known, _)| std::ptr::eq(*known, token))
+        .map_or(token.words, |(_, sentences)| *sentences);
     sentences.get(usize::try_from(index).ok()?).copied()
 }
 
@@ -1140,5 +1153,84 @@ pub static RAGNAROK_DIVINE_DELIVERANCE: TokenDef = TokenDef {
         .union(KeywordSet::HASTE),
     abilities: RAGNAROK_DIVINE_DELIVERANCE_ABILITIES,
     scryfall_id: "01c5bafe-c995-4cef-90fb-7ccb95858511",
+    ..TokenDef::DEFAULT
+};
+
+/// "Artifact, instant, and sorcery spells you cast".
+static YOUR_ARTIFACT_INSTANT_AND_SORCERY_SPELLS: Filter = Filter::Or(&[
+    Filter::And(&[Filter::ARTIFACT, Filter::ControlledByYou]),
+    Filter::And(&[Filter::HasType(TypeSet::INSTANT), Filter::ControlledByYou]),
+    Filter::And(&[Filter::HasType(TypeSet::SORCERY), Filter::ControlledByYou]),
+]);
+
+/// "Artifacts and planeswalkers you control".
+static YOUR_ARTIFACTS_AND_PLANESWALKERS: Filter = Filter::Or(&[
+    Filter::And(&[Filter::ARTIFACT, Filter::ControlledByYou]),
+    Filter::And(&[Filter::PLANESWALKER, Filter::ControlledByYou]),
+]);
+
+static URZA_PLANESWALKER_ABILITIES: &[AbilityDef] = &[
+    static_ability!(Filter::This, Modifier::Rule(StaticRule::LoyaltyTwice)),
+    loyalty!(
+        2,
+        &[
+            Effect::continuous(
+                &YOUR_ARTIFACT_INSTANT_AND_SORCERY_SPELLS,
+                Modifier::SpellsCostLess(2),
+                Duration::UntilEndOfTurn
+            ),
+            Effect::gain_life(2)
+        ]
+    ),
+    loyalty!(
+        1,
+        &[
+            Effect::draw(2),
+            Effect::DiscardForPlayers {
+                who: PlayerRel::You,
+                count: 1
+            }
+        ]
+    ),
+    loyalty!(
+        0,
+        &[Effect::CreateTokenN {
+            token: &crate::generated_tokens::SOLDIER_ARTIFACT_1_1,
+            amount: Amount::Fixed(2)
+        }]
+    ),
+    loyalty!(
+        -3,
+        &[Effect::exile(TargetSpec::Object(&Filter::NONLAND))],
+        targets = Some(TargetReq::one(TargetSpec::Object(&Filter::NONLAND)))
+    ),
+    loyalty!(
+        -10,
+        &[
+            Effect::PumpFilter {
+                filter: &YOUR_ARTIFACTS_AND_PLANESWALKERS,
+                controlled_by: None,
+                power: Amount::Fixed(0),
+                toughness: Amount::Fixed(0),
+                keywords: KeywordSet::INDESTRUCTIBLE,
+                duration: Duration::UntilEndOfTurn
+            },
+            Effect::destroy_all(&Filter::NONLAND)
+        ]
+    ),
+];
+
+/// White and blue Legendary Planeswalker — Urza with loyalty 7, whose loyalty
+/// abilities may be activated twice each turn (Urza, Lord Protector // The
+/// Mightstone and Weakstone meld back face, BRO #238b).
+pub static URZA_PLANESWALKER: TokenDef = TokenDef {
+    name: "Urza, Planeswalker",
+    colors: ColorSet::from_slice(&[Color::White, Color::Blue]),
+    types: TypeSet::PLANESWALKER,
+    supertypes: baylee_core::types::SupertypeSet::LEGENDARY,
+    subtypes: &[planeswalker::URZA],
+    loyalty: Some(7),
+    abilities: URZA_PLANESWALKER_ABILITIES,
+    scryfall_id: "40a01679-3224-427e-bd1d-b797b0ab68b7",
     ..TokenDef::DEFAULT
 };

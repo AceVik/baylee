@@ -489,6 +489,10 @@ fn a_token_parameter_with_no_rule_refuses_the_card() {
             "token owner `Targeted`",
         ),
         (
+            "A:SP$ Token | TokenScript$ r_1_1_goblin | TokenOwner$ You | TokenAttacking$ Targeted",
+            "token `TokenAttacking$ Targeted`",
+        ),
+        (
             "A:SP$ Token | TokenScript$ r_1_1_goblin | TokenOwner$ You | TokenAmount$ X",
             "token amount `X`",
         ),
@@ -2801,7 +2805,7 @@ fn tap_card_choices_choose_card_ex_and_capture() {
          SVar:DBTap:DB$ Tap | CardChoices$ Creature.YouCtrl+untapped | AnyNumber$ True | ChoiceAmount$ Count$Valid Creature.YouCtrl+untapped",
     );
     assert!(
-        augusta.abilities[0].contains("Effect::ChooseCardEx { chooser: PlayerRel::You, zone: ChooseZone::Battlefield, filter: &TAP_CHOICE1, min: 0, max: Amount::Fixed(255), reveal_chosen: false, movement: ChooseMove::None, not_chosen_movement: ChooseMove::None, then: &[Effect::TapEventObject], for_unchosen: &[] }"),
+        augusta.abilities[0].contains("Effect::ChooseCardEx { chooser: PlayerRel::You, zone: ChooseZone::Battlefield, filter: &TAP_CHOICE1, min: 0, max: Amount::Fixed(255), reveal_chosen: false, movement: ChooseMove::None, not_chosen_movement: ChooseMove::None, then: &[Effect::RepeatEachObject { zone: ZoneSel::Battlefield, filter: &Filter::Any, only_found: true, then: &[Effect::TapEventObject] }], for_unchosen: &[] }"),
         "{:?}",
         augusta.abilities
     );

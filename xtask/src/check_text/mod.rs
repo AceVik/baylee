@@ -453,6 +453,7 @@ pub(crate) const OFFERS_A_CHOICE: &[&str] = &[
     "RevealTopOnePerType",
     "RevealTopPutOntoBattlefield",
     "PickEach",
+    "AskPlayers",
     "ExileTopMayCast",
     "ExileTopToPlay",
     "ExileTopWithPermission",
@@ -513,6 +514,24 @@ pub(crate) const OFFERS_A_CHOICE: &[&str] = &[
     "revert_cost: Some(",
     "grant_zone_permission: true",
     "ActivatesAsThoughWithHaste",
+    // The player may keep what the creature attacks (CR 508.7).
+    "ReselectAttacked",
+    // `TriggerModes`: the condition allows more modes and asks for none.
+    "max: IfCondition {",
+    // `WishFromOutside`: "you may reveal a card you own from outside the game".
+    "may: true",
+    // Both cards or none (Extrapolate the Impossible).
+    "RevealTwoFromOutside",
+    // The permission it leaves is used or not, like `ExileTopWithPermission`'s.
+    "ExileTopFaceDown",
+    // "You may pay {0} rather than pay the equip cost": asked with the price of
+    // the activation.
+    "AlternativeActivationCost",
+    // "You may tap two untapped creatures …": one question for the whole price.
+    "PlayerMayPayTogether",
+    // Permissions to activate at instant speed, and twice.
+    "EquipsAsAnInstant",
+    "LoyaltyTwice",
 ];
 
 /// Whether a target count of the compiled definition runs between two
@@ -578,6 +597,9 @@ pub(crate) fn check_optional_clauses_are_offered(
             || f.escape.is_some()
             || f.impending.is_some()
             || f.gift.is_some()
+            // "You may choose both instead": more modes, as many as wanted.
+            || f.modes_instead
+                .is_some_and(|instead| instead.choose.min < instead.choose.max)
             || f.has_face_down_cast()
     }) {
         return;
@@ -915,6 +937,10 @@ pub(crate) const SCOPE_EXCEPTIONS: &[(&str, &str)] = &[
         "IgnoreOpponentsHexproof scopes the permission to its controller's spells and abilities, their opponents and those opponents' creatures",
     ),
     ("Bleachbone Verge", "an Condition, not a filter"),
+    (
+        "Nathan Drake, Treasure Hunter",
+        "a player activates abilities of permanents they control, so Modifier::SpendManaOn names only those they don't own",
+    ),
     ("Mox Opal", "metalcraft is an Condition"),
     (
         "Word of Command",
@@ -1030,6 +1056,8 @@ fn names_you_in_a_field(built: &str) -> bool {
         "controller_lki: Some(You)",
         "SpellsCantBeCountered { who: You",
         "SacrificeAnyNumber { who: You",
+        // The player who chooses puts them on a permanent of their own.
+        "PutCountersOnChosenControlled { who: You",
         // Devotion / Chroma counts mana symbols on permanents controlled by `who`.
         "Devotion { who: You",
         "source_controller: Some(You)",
@@ -1161,6 +1189,8 @@ pub(crate) fn check_scope_matches_the_text(
                 || built.contains("ControlledCount { who: FirstTargetPlayerOrController")
                 || built.contains("ControlledCount { who: TargetPlayerOrController")))
         || built.contains("OpponentControlCountAtMost(")
+        // The planeswalker an attack was declared at.
+        || built.contains("PlaneswalkerOf(EachOpponent)")
         || built.contains("PayLifeForPtCapWhiteOpponents")
         // These restrict the controller of the effect/spell/ability,
         // rather than the controller of a permanent selected by a filter.

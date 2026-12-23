@@ -176,6 +176,30 @@ pub(crate) fn active_damage_recipient(
     }
 }
 
+/// "The player or planeswalker it's attacking", for the creature an attack
+/// trigger is about: as it was declared, even if it has left since (CR
+/// 608.2h). `None` for a battle, which is neither, and for a planeswalker that
+/// is no longer there: the damage never turns to its controller.
+pub(crate) fn attacked_player_or_planeswalker(
+    state: &GameState,
+    attacker: DamageSourceRef,
+) -> Option<DamageTarget> {
+    let context = state
+        .combat
+        .defender_context(attacker.object)
+        .filter(|context| context.attacker == attacker)?;
+    if !target_is_active(state, context) {
+        return None;
+    }
+    let Some(target) = context.target else {
+        return context.defending_player.map(DamageTarget::Player);
+    };
+    state
+        .object(target.object)
+        .is_some_and(|o| o.characteristics().types.contains(TypeSet::PLANESWALKER))
+        .then_some(DamageTarget::Object(target.object))
+}
+
 /// Run after the layer projection has settled, never during its fixed-point walk.
 pub(crate) fn recheck_defenders(state: &mut GameState) {
     if !state.combat.is_active() && state.combat.blockers.is_empty() {

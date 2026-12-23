@@ -29,7 +29,6 @@
 use super::Caps;
 use serde::{Deserialize, Serialize};
 
-#[cfg(not(target_arch = "wasm32"))]
 use std::path::{Path, PathBuf};
 
 /// The spend book's name, beside the settings file.
@@ -519,13 +518,11 @@ fn tokens(count: f64) -> String {
 
 /// The spend book on disk: [`FILE`], with a lock file beside it that every
 /// change holds.
-#[cfg(not(target_arch = "wasm32"))]
 #[derive(Clone, Debug)]
 pub struct Book {
     path: PathBuf,
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 impl Book {
     /// The book at `path`.
     #[must_use]

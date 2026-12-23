@@ -180,7 +180,7 @@ pub(super) fn choose_number_ex_resume(
             res.subject.chosen_number = Some(number);
             if !then.is_empty() {
                 let next = res.pc + 1;
-                res.effects.splice(next..next, super::flatten(then));
+                res.effects.splice(next..next, super::program(state, then));
             }
         }
     }
@@ -311,6 +311,6 @@ pub(super) fn move_attachment_resume(
     {
         let next = res.pc + 1;
         res.effects
-            .splice(next..next, super::flatten(then_if_moved));
+            .splice(next..next, super::program(state, then_if_moved));
     }
 }

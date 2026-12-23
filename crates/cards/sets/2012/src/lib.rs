@@ -19,6 +19,8 @@ pub mod abrupt_decay;
 pub mod abundant_growth;
 #[path = "rtr/aerial_predation.rs"]
 pub mod aerial_predation;
+#[path = "avr/aggravate.rs"]
+pub mod aggravate;
 #[path = "m13/ajani_caller_of_the_pride.rs"]
 pub mod ajani_caller_of_the_pride;
 #[path = "m13/ajani_s_sunstriker.rs"]
@@ -483,6 +485,8 @@ pub mod fungal_sprouting;
 pub mod gallows_at_willow_hill;
 #[path = "avr/galvanic_alchemist.rs"]
 pub mod galvanic_alchemist;
+#[path = "avr/gang_of_devils.rs"]
+pub mod gang_of_devils;
 #[path = "rtr/gatecreeper_vine.rs"]
 pub mod gatecreeper_vine;
 #[path = "pw12/gather_the_townsfolk.rs"]
@@ -613,6 +617,8 @@ pub mod heirs_of_stromkirk;
 pub mod hellhole_flailer;
 #[path = "m13/hellion_crucible.rs"]
 pub mod hellion_crucible;
+#[path = "dka/hellrider.rs"]
+pub mod hellrider;
 #[path = "dka/helvault.rs"]
 pub mod helvault;
 #[path = "avr/herald_of_war.rs"]
@@ -757,6 +763,8 @@ pub mod maelstrom_wanderer;
 pub mod magmaquake;
 #[path = "avr/malicious_intent.rs"]
 pub mod malicious_intent;
+#[path = "avr/malignus.rs"]
+pub mod malignus;
 #[path = "rtr/mana_bloom.rs"]
 pub mod mana_bloom;
 #[path = "m13/mark_of_the_vampire.rs"]
@@ -985,6 +993,8 @@ pub mod rush_of_blood;
 pub mod russet_wolves;
 #[path = "pc2/sai_of_the_shinobi.rs"]
 pub mod sai_of_the_shinobi;
+#[path = "pc2/sakashima_s_student.rs"]
+pub mod sakashima_s_student;
 #[path = "dka/sanctuary_cat.rs"]
 pub mod sanctuary_cat;
 #[path = "m13/sands_of_delirium.rs"]

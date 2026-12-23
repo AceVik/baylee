@@ -24,6 +24,7 @@ Attack = Attacca
 Block = Blocca
 TargetingFor = Bersagli per { $source }
 TargetingSecond = Seconda clausola di bersaglio
+TargetingTotal = Scegli un bersaglio alla volta. Sono offerti solo quelli che rientrano ancora nel totale; non sceglierne nessuno per finire.
 TargetingExactly =
     Selezionati: { $selected }/{ $min } • { $count } { $count ->
         [one] bersaglio disponibile

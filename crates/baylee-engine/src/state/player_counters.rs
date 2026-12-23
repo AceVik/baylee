@@ -2,13 +2,14 @@
 use super::{CounterKind, GameEvent, GameState, Player, PlayerId};
 
 impl Player {
-    /// Poison, energy and radiation: all player counter kinds used by this pool.
+    /// All player counter kinds used by this pool.
     #[must_use]
-    pub const fn counters(&self) -> [(CounterKind, u16); 3] {
+    pub const fn counters(&self) -> [(CounterKind, u16); 4] {
         [
             (CounterKind::Poison, self.poison),
             (CounterKind::Energy, self.energy),
             (CounterKind::Rad, self.rad),
+            (baylee_cards_dsl::counters::EXPERIENCE, self.experience),
         ]
     }
 }
@@ -27,6 +28,7 @@ impl GameState {
             CounterKind::Poison => &mut seat.poison,
             CounterKind::Energy => &mut seat.energy,
             CounterKind::Rad => &mut seat.rad,
+            baylee_cards_dsl::counters::EXPERIENCE => &mut seat.experience,
             _ => {
                 self.numeric_failure = Some("unsupported player counter kind");
                 return;
@@ -61,6 +63,9 @@ impl GameState {
             old,
             new: next,
         });
+        if next != old {
+            self.player_counters_changed();
+        }
     }
 
     /// Pays exactly the requested energy, without making a partial payment.

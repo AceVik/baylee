@@ -47,6 +47,8 @@ pub mod aetherspouts;
 pub mod agent_of_acquisitions;
 #[path = "jou/agent_of_erebos.rs"]
 pub mod agent_of_erebos;
+#[path = "m15/aggressive_mining.rs"]
+pub mod aggressive_mining;
 #[path = "ktk/ainok_bond_kin.rs"]
 pub mod ainok_bond_kin;
 #[path = "ktk/ainok_tracker.rs"]
@@ -189,6 +191,8 @@ pub mod breaching_leviathan;
 pub mod briber_s_purse;
 #[path = "ktk/bring_low.rs"]
 pub mod bring_low;
+#[path = "m15/brood_keeper.rs"]
+pub mod brood_keeper;
 #[path = "ktk/burn_away.rs"]
 pub mod burn_away;
 #[path = "m15/burning_anger.rs"]
@@ -285,6 +289,8 @@ pub mod custodi_squire;
 pub mod cyclops_of_eternal_fury;
 #[path = "bng/cyclops_of_one_eyed_pass.rs"]
 pub mod cyclops_of_one_eyed_pass;
+#[path = "cns/dack_s_duplicate.rs"]
+pub mod dack_s_duplicate;
 #[path = "c14/daretti_scrap_savant.rs"]
 pub mod daretti_scrap_savant;
 #[path = "m15/dauntless_river_marshal.rs"]
@@ -619,6 +625,8 @@ pub mod humbler_of_mortals;
 pub mod hunter_s_ambush;
 #[path = "bng/hunter_s_prowess.rs"]
 pub mod hunter_s_prowess;
+#[path = "m15/hushwing_gryff.rs"]
+pub mod hushwing_gryff;
 #[path = "jou/hydra_broodmaster.rs"]
 pub mod hydra_broodmaster;
 #[path = "jou/hypnotic_siren.rs"]
@@ -711,6 +719,8 @@ pub mod kraken_of_the_straits;
 pub mod krenko_s_enforcer;
 #[path = "ktk/krumar_bond_kin.rs"]
 pub mod krumar_bond_kin;
+#[path = "jou/kruphix_god_of_horizons.rs"]
+pub mod kruphix_god_of_horizons;
 #[path = "jou/kruphix_s_insight.rs"]
 pub mod kruphix_s_insight;
 #[path = "m15/kurkesh_onakke_ancient.rs"]
@@ -799,6 +809,8 @@ pub mod mer_ek_nightblade;
 pub mod mercurial_pretender;
 #[path = "m15/meteorite.rs"]
 pub mod meteorite;
+#[path = "m15/might_makes_right.rs"]
+pub mod might_makes_right;
 #[path = "m15/military_intelligence.rs"]
 pub mod military_intelligence;
 #[path = "ktk/mindswipe.rs"]
@@ -891,6 +903,8 @@ pub mod nyxborn_wolf;
 pub mod oakheart_dryads;
 #[path = "c14/ob_nixilis_of_the_black_oath.rs"]
 pub mod ob_nixilis_of_the_black_oath;
+#[path = "m15/ob_nixilis_unshackled.rs"]
+pub mod ob_nixilis_unshackled;
 #[path = "m15/obelisk_of_urd.rs"]
 pub mod obelisk_of_urd;
 #[path = "bng/odunos_river_trawler.rs"]
@@ -1107,6 +1121,8 @@ pub mod scaldkin;
 pub mod scion_of_glaciers;
 #[path = "ktk/scoured_barrens.rs"]
 pub mod scoured_barrens;
+#[path = "pjou/scourge_of_fleets.rs"]
+pub mod scourge_of_fleets;
 #[path = "bng/scourge_of_skola_vale.rs"]
 pub mod scourge_of_skola_vale;
 #[path = "bng/scouring_sands.rs"]

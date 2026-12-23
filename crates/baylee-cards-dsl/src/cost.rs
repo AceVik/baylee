@@ -4,7 +4,7 @@ use crate::filter::Filter;
 use baylee_core::mana::ManaCost;
 
 /// A non-mana cost part (tap, sacrifice, life, …).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum CostPart {
     /// Tap the source (`{T}`).
     TapSelf,
@@ -384,13 +384,84 @@ pub enum CostPart {
     /// Payable only while the source permanent still holds an unrevealed secret
     /// chosen player. Appended to preserve replay identities.
     RevealChosenPlayer,
+    /// Teamwork N: tap any number of untapped creatures you control with total
+    /// power N or greater, an optional additional cost to cast a spell
+    /// ([`crate::FaceDef::optional_cost`]). No {T} symbol, so a creature that
+    /// came under your control this turn may pay (CR 302.6). Appended to
+    /// preserve replay identities.
+    Teamwork(u8),
+    // Lane "faults" (22.12.2026), both appended to preserve replay identities.
+    /// Put this object on the bottom of your library (Daniels, Temporal
+    /// Agent; Timestream Navigator).
+    PutSelfOnLibraryBottom,
+    /// Put one matching card from one zone into another. A price of three
+    /// such cards is three of these; several put on one end of a library go
+    /// there in the order they are chosen (CR 401.4).
+    MoveCard(&'static MoveCost),
+    /// Something the payer does without choosing anything: mill, unattach an
+    /// Equipment, let the others gain life.
+    Do(CostDeed),
+}
+
+/// What [`CostPart::Do`] does.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum CostDeed {
+    /// Mill this many cards. A library with fewer cannot pay (CR 701.17b).
+    Mill(u8),
+    /// Unattach this Equipment (Sunforger).
+    UnattachSelf,
+    /// Unattach the Equipment that grants the ability (Leonin Bola).
+    UnattachGrantor,
+    /// Each other player gains this much life (Skyshroud Cutter). Not to be
+    /// paid while one of them can't gain life (CR 119.7).
+    OthersGainLife(u16),
+}
+
+/// The card [`CostPart::MoveCard`] moves, and where to.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub struct MoveCost {
+    /// Where the card is.
+    pub from: CostFrom,
+    /// Where it is put.
+    pub to: CostTo,
+    /// Which card.
+    pub filter: &'static Filter,
+}
+
+/// Where a card that pays a [`MoveCost`] is.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum CostFrom {
+    /// The payer's graveyard.
+    YourGraveyard,
+    /// Any player's graveyard.
+    AnyGraveyard,
+    /// The payer's hand.
+    YourHand,
+    /// Exile.
+    Exile,
+    /// Among the cards exiled with the source.
+    ExiledWithThis,
+}
+
+/// Where a [`MoveCost`] puts it, always with its owner.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum CostTo {
+    /// On top of the library.
+    LibraryTop,
+    /// On the bottom of the library.
+    LibraryBottom,
+    /// Into the graveyard ("put a card an opponent owns from exile into that
+    /// player's graveyard").
+    Graveyard,
+    /// Into exile.
+    Exile,
 }
 
 /// A cost reduction printed on a card (Surgical Metamorph) or on one of its
 /// activated abilities (Boseiju's channel). It takes generic mana only
 /// (CR 118.7a), never below {0}, and is read once, as the total cost is
 /// determined (CR 601.2f; CR 602.2b for an ability).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum CostReduction {
     /// A self-reduction whose condition is checked while fixing total cost.
     If {
@@ -441,7 +512,7 @@ pub enum CostReduction {
 }
 
 /// When an alternative cost may be used.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum AltCondition {
     /// Always (Force of Will, evoke).
     Always,
@@ -455,7 +526,7 @@ pub enum AltCondition {
 }
 
 /// An alternative way to pay a spell's cost (CR 601.2b).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub struct AlternativeCost {
     /// What you pay instead of the mana cost.
     pub cost: Cost,
@@ -511,7 +582,7 @@ impl AlternativeCost {
 }
 
 /// A complete cost: a mana part plus non-mana parts.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub struct Cost {
     /// The mana part (`ManaCost::ZERO` for none).
     pub mana: baylee_core::mana::ManaCost,
@@ -530,6 +601,15 @@ impl Cost {
                 CostPart::PayEnergyX => x,
                 _ => 0,
             })
+        })
+    }
+
+    /// The N of a teamwork cost ([`CostPart::Teamwork`]) among the parts.
+    #[must_use]
+    pub fn teamwork(&self) -> Option<u8> {
+        self.parts.iter().find_map(|part| match part {
+            CostPart::Teamwork(total) => Some(*total),
+            _ => None,
         })
     }
 

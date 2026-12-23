@@ -1,0 +1,134 @@
+//! What a permanent was as it last left the battlefield, for what asks after
+//! it is gone (CR 603.10a, 608.2h).
+//!
+//! `COMPAT(rules_revision 6)`: below it these questions read the card where it
+//! is now, which carries no counters and no attachments, so "if it has a
+//! counter on it" and "an equipped creature dies" were always answered no.
+
+use super::matches_with_context;
+use crate::object::GameObject;
+use crate::state::GameState;
+use crate::text_changes::RuleContext;
+use crate::zone::Zone;
+use baylee_cards_dsl::Filter;
+use baylee_core::ids::{ObjectId, PlayerId, SubtypeId};
+
+const REVISION: u16 = 6;
+
+/// Whether an attachment with `subtype` is on `obj`, or was as `obj` left the
+/// battlefield.
+pub(super) fn wears(state: &GameState, obj: &GameObject, subtype: SubtypeId) -> bool {
+    let now = state.battlefield_seen().any(|id| {
+        state.object(id).is_some_and(|worn| {
+            worn.attached_to == Some(obj.id) && worn.characteristics().subtypes.contains(subtype)
+        })
+    });
+    now || (state.rules_revision >= REVISION && wore(state, obj, subtype))
+}
+
+fn wore(state: &GameState, obj: &GameObject, subtype: SubtypeId) -> bool {
+    let live = state
+        .object(obj.id)
+        .is_some_and(|now| now.zone == Zone::Battlefield && now.version == obj.version);
+    if live {
+        return false;
+    }
+    // A snapshot names its own departure; a card where it went to, the last.
+    let worn = (obj.zone == Zone::Battlefield)
+        .then(|| state.journal.departure_attachments(obj.id, obj.version))
+        .flatten()
+        .or_else(|| {
+            let (_, worn) = state
+                .ltb_attachments
+                .iter()
+                .find(|(host, _)| *host == obj.id)?;
+            Some(worn.as_slice())
+        });
+    worn.is_some_and(|worn| {
+        worn.iter().any(|&id| {
+            state
+                .last_known_characteristics(id)
+                .or_else(|| {
+                    state
+                        .object_or_departed(id)
+                        .map(GameObject::characteristics)
+                })
+                .is_some_and(|was| was.subtypes.contains(subtype))
+        })
+    })
+}
+
+/// What `source` is to the ability on top of the stack: the incarnation it
+/// comes from, or that as it last existed (CR 113.7a, 608.2h), also when the
+/// card has come back since.
+fn source_of_ability(state: &GameState, source: ObjectId) -> Option<&GameObject> {
+    let top = *state.zones.list(crate::zone::ZoneLocation::Stack).last()?;
+    let ability = state.object(top)?;
+    if ability.ability?.source != source {
+        return None;
+    }
+    let version = ability.riders.iter().find_map(|rider| match *rider {
+        crate::object::Rider::AbilitySourceVersion(version) => Some(version),
+        _ => None,
+    })?;
+    state.damage_source(source, Some(version))
+}
+
+/// The incarnation the ability on top of the stack comes from, once the card
+/// is no longer that one: what a comparison with a number of its source has to
+/// ask then ("mana value X or less, where X is the number of counters on …").
+pub(super) fn departed_source_version(state: &GameState, source: ObjectId) -> Option<u32> {
+    if state.rules_revision < REVISION {
+        return None;
+    }
+    let was = source_of_ability(state, source)?.version;
+    state
+        .object(source)
+        .is_none_or(|now| now.version != was)
+        .then_some(was)
+}
+
+/// The counters of `kind` on `source`, or that were on it as it left the
+/// battlefield.
+pub(super) fn counters(
+    state: &GameState,
+    source: ObjectId,
+    kind: baylee_cards_dsl::CounterKind,
+) -> Option<u16> {
+    if state.rules_revision >= REVISION
+        && let Some(was) = source_of_ability(state, source)
+    {
+        return Some(was.counters.get(kind));
+    }
+    let object = state.object(source)?;
+    let was = (state.rules_revision >= REVISION && object.zone != Zone::Battlefield)
+        .then(|| state.ltb_counters.iter().find(|(id, _)| *id == source))
+        .flatten();
+    Some(was.map_or_else(|| object.counters.get(kind), |(_, was)| was.get(kind)))
+}
+
+/// `Condition::SourceMatches` for the incarnation an ability came from:
+/// `None` where the question is one for the object as it is now, because
+/// nothing names an incarnation or because the filter asks where it is.
+pub(super) fn source_matches(
+    state: &GameState,
+    filter: &Filter,
+    you: PlayerId,
+    context: RuleContext,
+    version: Option<u32>,
+) -> Option<bool> {
+    if state.rules_revision < REVISION || asks_for_a_zone(filter) {
+        return None;
+    }
+    let was = state.damage_source(context.source, Some(version?))?;
+    Some(matches_with_context(filter, state, was, you, context))
+}
+
+fn asks_for_a_zone(filter: &Filter) -> bool {
+    match filter {
+        Filter::InZone(_) => true,
+        Filter::And(all) | Filter::Or(all) => all.iter().any(asks_for_a_zone),
+        Filter::Not(inner) => asks_for_a_zone(inner),
+        _ => false,
+    }
+}

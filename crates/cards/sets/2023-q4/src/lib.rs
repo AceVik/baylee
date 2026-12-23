@@ -29,6 +29,8 @@ pub mod acolyte_of_aclazotz;
 pub mod acrobatic_leap;
 #[path = "lci/adaptive_gemguard.rs"]
 pub mod adaptive_gemguard;
+#[path = "lcc/admiral_brass_unsinkable.rs"]
+pub mod admiral_brass_unsinkable;
 #[path = "who/adric_mathematical_genius.rs"]
 pub mod adric_mathematical_genius;
 #[path = "lci/akal_pakal_first_among_equals.rs"]
@@ -167,6 +169,8 @@ pub mod crack_in_time;
 pub mod cresting_mosasaurus;
 #[path = "who/crisis_of_conscience.rs"]
 pub mod crisis_of_conscience;
+#[path = "who/cult_of_skaro.rs"]
+pub mod cult_of_skaro;
 #[path = "lcc/curious_altisaur.rs"]
 pub mod curious_altisaur;
 #[path = "who/cyber_conversion.rs"]
@@ -193,12 +197,16 @@ pub mod deathcap_marionette;
 pub mod decaying_time_loop;
 #[path = "lci/deconstruction_hammer.rs"]
 pub mod deconstruction_hammer;
+#[path = "lci/deep_cavern_bat.rs"]
+pub mod deep_cavern_bat;
 #[path = "lci/deep_goblin_skulltaker.rs"]
 pub mod deep_goblin_skulltaker;
 #[path = "lci/deepfathom_echo.rs"]
 pub mod deepfathom_echo;
 #[path = "lcc/deeproot_historian.rs"]
 pub mod deeproot_historian;
+#[path = "lci/deeproot_pilgrimage.rs"]
+pub mod deeproot_pilgrimage;
 #[path = "lci/defossilize.rs"]
 pub mod defossilize;
 #[path = "who/delete.rs"]
@@ -247,6 +255,8 @@ pub mod echoing_deeps;
 pub mod elenda_s_hierophant;
 #[path = "rex/ellie_and_alan_paleontologists.rs"]
 pub mod ellie_and_alan_paleontologists;
+#[path = "who/ensnared_by_the_mara.rs"]
+pub mod ensnared_by_the_mara;
 #[path = "lci/enterprising_scallywag.rs"]
 pub mod enterprising_scallywag;
 #[path = "lci/envoy_of_okinec_ahau.rs"]
@@ -271,6 +281,8 @@ pub mod flatline;
 pub mod forgotten_monument;
 #[path = "who/four_knocks.rs"]
 pub mod four_knocks;
+#[path = "lcc/francisco_fowl_marauder.rs"]
+pub mod francisco_fowl_marauder;
 #[path = "lci/frilled_cave_wurm.rs"]
 pub mod frilled_cave_wurm;
 #[path = "lcc/from_the_rubble.rs"]
@@ -307,6 +319,8 @@ pub mod goldfury_strider;
 pub mod graham_o_brien;
 #[path = "lci/grasping_shadows.rs"]
 pub mod grasping_shadows;
+#[path = "who/great_intelligence_s_plan.rs"]
+pub mod great_intelligence_s_plan;
 #[path = "lci/greedy_freebooter.rs"]
 pub mod greedy_freebooter;
 #[path = "rex/grim_giganotosaurus.rs"]
@@ -357,6 +371,8 @@ pub mod illustrious_wanderglyph;
 pub mod impending_flux;
 #[path = "lci/in_the_presence_of_ages.rs"]
 pub mod in_the_presence_of_ages;
+#[path = "lci/inti_seneschal_of_the_sun.rs"]
+pub mod inti_seneschal_of_the_sun;
 #[path = "who/into_the_time_vortex.rs"]
 pub mod into_the_time_vortex;
 #[path = "lci/intrepid_paleontologist.rs"]
@@ -377,6 +393,8 @@ pub mod jenny_flint;
 pub mod jenny_generated_anomaly;
 #[path = "lci/join_the_dead.rs"]
 pub mod join_the_dead;
+#[path = "who/judoon_enforcers.rs"]
+pub mod judoon_enforcers;
 #[path = "who/k_9_mark_i.rs"]
 pub mod k_9_mark_i;
 #[path = "who/karvanista_loyal_lupari.rs"]
@@ -389,6 +407,8 @@ pub mod kate_stewart;
 pub mod kinjalli_s_dawnrunner;
 #[path = "lci/kitesail_larcenist.rs"]
 pub mod kitesail_larcenist;
+#[path = "lci/kutzil_malamet_exemplar.rs"]
+pub mod kutzil_malamet_exemplar;
 #[path = "lci/kutzil_s_flanker.rs"]
 pub mod kutzil_s_flanker;
 #[path = "who/laser_screwdriver.rs"]
@@ -439,6 +459,8 @@ pub mod mischievous_pup;
 pub mod mist_dancer;
 #[path = "who/nanogene_conversion.rs"]
 pub mod nanogene_conversion;
+#[path = "who/nardole_resourceful_cyborg.rs"]
+pub mod nardole_resourceful_cyborg;
 #[path = "lci/nurturing_bristleback.rs"]
 pub mod nurturing_bristleback;
 #[path = "lci/oaken_siren.rs"]
@@ -475,6 +497,8 @@ pub mod owen_grady_raptor_trainer;
 pub mod palani_s_hatcher;
 #[path = "lci/panicked_altisaur.rs"]
 pub mod panicked_altisaur;
+#[path = "lcc/pantlaza_sun_favored.rs"]
+pub mod pantlaza_sun_favored;
 #[path = "lci/pathfinding_axejaw.rs"]
 pub mod pathfinding_axejaw;
 #[path = "who/peri_brown.rs"]
@@ -493,8 +517,12 @@ pub mod plundering_pirate;
 pub mod poetic_ingenuity;
 #[path = "lci/poison_dart_frog.rs"]
 pub mod poison_dart_frog;
+#[path = "lci/preacher_of_the_schism.rs"]
+pub mod preacher_of_the_schism;
 #[path = "lci/primordial_gnawer.rs"]
 pub mod primordial_gnawer;
+#[path = "lcc/progenitor_s_icon.rs"]
+pub mod progenitor_s_icon;
 #[path = "lcc/promise_of_aclazotz.rs"]
 pub mod promise_of_aclazotz;
 #[path = "lci/promising_vein.rs"]
@@ -517,6 +545,8 @@ pub mod rampaging_ceratops;
 pub mod rampaging_spiketail;
 #[path = "who/rassilon_the_war_president.rs"]
 pub mod rassilon_the_war_president;
+#[path = "rex/ravenous_tyrannosaurus.rs"]
+pub mod ravenous_tyrannosaurus;
 #[path = "lci/ray_of_ruin.rs"]
 pub mod ray_of_ruin;
 #[path = "lcc/redemption_choir.rs"]
@@ -575,6 +605,8 @@ pub mod scampering_surveyor;
 pub mod scion_of_calamity;
 #[path = "lci/screaming_phantom.rs"]
 pub mod screaming_phantom;
+#[path = "lci/scytheclaw_raptor.rs"]
+pub mod scytheclaw_raptor;
 #[path = "lci/seeker_of_sunlight.rs"]
 pub mod seeker_of_sunlight;
 #[path = "lci/seismic_monstrosaur.rs"]
@@ -667,8 +699,12 @@ pub mod the_ancient_one;
 pub mod the_belligerent;
 #[path = "who/the_curse_of_fenric.rs"]
 pub mod the_curse_of_fenric;
+#[path = "who/the_dalek_emperor.rs"]
+pub mod the_dalek_emperor;
 #[path = "who/the_eighth_doctor.rs"]
 pub mod the_eighth_doctor;
+#[path = "who/the_eleventh_doctor.rs"]
+pub mod the_eleventh_doctor;
 #[path = "who/the_eleventh_hour.rs"]
 pub mod the_eleventh_hour;
 #[path = "lci/the_everflowing_well.rs"]
@@ -745,6 +781,8 @@ pub mod vito_s_inquisitor;
 pub mod volatile_fault;
 #[path = "lci/volatile_wanderglyph.rs"]
 pub mod volatile_wanderglyph;
+#[path = "lci/wail_of_the_forgotten.rs"]
+pub mod wail_of_the_forgotten;
 #[path = "lci/walk_with_the_ancestors.rs"]
 pub mod walk_with_the_ancestors;
 #[path = "lci/warden_of_the_inner_sky.rs"]
@@ -773,7 +811,11 @@ pub mod wreck_and_rebuild;
 pub mod xavier_sal_infested_captain;
 #[path = "lcc/xolatoyac_the_smiling_flood.rs"]
 pub mod xolatoyac_the_smiling_flood;
+#[path = "who/yasmin_khan.rs"]
+pub mod yasmin_khan;
 #[path = "lci/zoetic_glyph.rs"]
 pub mod zoetic_glyph;
 #[path = "lci/zoyowa_lava_tongue.rs"]
 pub mod zoyowa_lava_tongue;
+#[path = "who/zygon_infiltrator.rs"]
+pub mod zygon_infiltrator;

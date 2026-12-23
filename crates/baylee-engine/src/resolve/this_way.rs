@@ -39,9 +39,11 @@ pub(super) fn entries<'a>(state: &'a GameState, res: &Resolution) -> &'a [Journa
     };
     match all[start].event {
         GameEvent::StackObjectResolved { object } if object == res.on_stack => {
-            // One pass of a repeated process counts from where it began.
+            // One pass of a repeated process counts from where it began, and
+            // so does one of several modes.
             let from = res
                 .this_way_from
+                .or(res.subject.mode_from())
                 .map_or(start + 1, |from| from.max(start + 1))
                 .min(all.len());
             &all[from..]
@@ -74,7 +76,23 @@ pub(super) fn count(
             0
         };
     }
+    if let ThisWay::Alike { of, by } = what {
+        return super::alike::count(state, res, of, by, only);
+    }
     let mine = |player: PlayerId| only.is_none_or(|p| p == player);
+    if matches!(what, ThisWay::GreatestRevealedManaValue) {
+        return entries(state, res)
+            .iter()
+            .filter_map(|entry| match &entry.event {
+                GameEvent::Revealed { player, cards } if mine(*player) => Some(cards),
+                _ => None,
+            })
+            .flatten()
+            .filter_map(|&id| state.object(id))
+            .map(|card| card.characteristics().mana_value())
+            .max()
+            .unwrap_or(0);
+    }
     let mut total: u32 = 0;
     for entry in entries(state, res) {
         let n = match (&entry.event, what) {
@@ -225,6 +243,61 @@ pub(super) fn count(
                 },
                 ThisWay::CountersRemovedAny,
             ) if mine(*player) && new < old => u32::from(old - new),
+            (GameEvent::CardsDrawn { player, count, .. }, ThisWay::Drawn) if mine(*player) => {
+                u32::from(*count)
+            }
+            (
+                GameEvent::CounterChanged {
+                    object,
+                    kind: event_kind,
+                    old,
+                    new,
+                    ..
+                },
+                ThisWay::CountersPut(kind),
+            ) if *event_kind == kind
+                && new > old
+                && only.is_none_or(|p| {
+                    state
+                        .object_or_departed(*object)
+                        .is_some_and(|o| o.controller == p)
+                }) =>
+            {
+                u32::from(new - old)
+            }
+            (
+                GameEvent::PlayerCountersChanged {
+                    player,
+                    kind: event_kind,
+                    old,
+                    new,
+                },
+                ThisWay::CountersPut(kind),
+            ) if *event_kind == kind && mine(*player) && new > old => u32::from(new - old),
+            (
+                GameEvent::ZoneChanged {
+                    object,
+                    from:
+                        Zone::Library
+                        | Zone::Graveyard
+                        | Zone::Hand
+                        | Zone::Exile
+                        | Zone::Stack
+                        | Zone::Command,
+                    to: Zone::Battlefield,
+                    ..
+                },
+                ThisWay::PutOntoBattlefield(filter),
+            ) => u32::from(state.object(*object).is_some_and(|card| {
+                mine(card.controller)
+                    && eval::matches_with_context(
+                        filter,
+                        state,
+                        card,
+                        res.controller,
+                        res.rule_context(),
+                    )
+            })),
             (GameEvent::ControllerChanged { .. }, ThisWay::ControlChanged)
             | (GameEvent::SpellCountered { .. }, ThisWay::Countered) => 1,
             (

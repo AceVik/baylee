@@ -258,9 +258,17 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   action that turn (CR 603.2h), and a new controller of the source has
 ///   the action to take. Before, it triggered again, asked for its targets
 ///   and did nothing, for whoever controlled it.
-///   48 cards played in part and 32 stubs take the reader's full version
+///   72 cards played in part and 74 stubs take the reader's full version
 ///   (`docs/set-progress.md`, 22. and 23.12.2026); earlier games keep their
 ///   old definitions.
+///   A delayed "sacrifice it" on 27 cards is done only by the player who
+///   controls the ability, and only while they control the permanent (CR
+///   701.21a); before, whoever controlled it by then sacrificed it. The
+///   tokens of four cards end themselves by an ability of their own. Six
+///   cards got back a word their script leaves out, 24 ask their "you may"
+///   once instead of twice, Redcap Melee counts a token as a permanent, and
+///   Timeless Witness is complete (`docs/protocol.md` §"Rules revision").
+///   Each keeps its old definition.
 ///   The cards that one instruction moves, all of a zone (Synod Sanctum) or
 ///   several targets (Ever After, Return to the Ranks, Brought Back), enter
 ///   together, so an Aura among them can't enchant another (CR 303.4f), and
@@ -269,10 +277,85 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   of the player have something to settle, or their timestamps decide
 ///   between two static abilities (CR 613.7m). Before, one arrival with a
 ///   choice was enough, and static abilities alone never were.
+///   A filter that compares a creature with the greatest power or toughness
+///   among creatures (Topple) uses a negative one as it is (CR 107.1b), so a
+///   lone -1/3 has the greatest power. Before, the greatest was never below 0
+///   and no such creature had it.
+///   "Whenever you scry" hears how many cards were looked at (Celeborn the
+///   Wise), which a small library makes fewer than the scry asked for;
+///   before, it heard the number asked for.
+///   Redeem and Serene Sunset prevent the damage of each of their targets;
+///   before, of the first one alone.
+///   What an effect says a creature can't do (attack, block, be blocked)
+///   outlives the loss of the creature's abilities (CR 613.11): Retro-Mutation
+///   keeps its creature at home. Before, the effect that took the abilities
+///   took the restriction too.
+///   Ogre Marauder and Johan gain the sentence as an ability and lose it with
+///   the others; earlier games keep the definitions that state it as a rule.
+///   The damage of one sentence ("2 damage to any target and 3 damage to you",
+///   "each of those creatures deals damage equal to its power") is one event
+///   (CR 120.4), and "whenever this creature deals damage" or "is dealt
+///   damage" triggers once for it. Before, each instruction, each creature and
+///   each recipient was its own.
+///   "If its prowl cost was paid" and evoke's sacrifice ask for the card's own
+///   alternative cost (CR 118.9). Before, the cost Omniscience offers counted.
+///   "If it has a counter on it" of a source that left, and "an equipped
+///   creature dies", read the permanent as it left the battlefield (CR 603.10a,
+///   608.2h). Before, they read the card where it went.
+///   "May search" is asked before the search begins. Who declines has not
+///   searched: nobody sees the library, it is not shuffled, and nothing that
+///   waits for a search triggers. Before, the search began unasked and could
+///   end with nothing found.
+///   "Another target", "each other", "Goblin creature" and "you control" leave
+///   out what they say on more cards, a haste or an animation with no
+///   printed end outlasts the turn (CR 611.2a), and "sacrifice it" is said to
+///   the ability's controller, who can sacrifice only what they control
+///   (CR 701.21a). "Tap any number of untapped creatures you control" taps
+///   every one chosen; before, all of them counted and only the first was
+///   tapped. Earlier games keep the old definitions of all of them.
+///   A spell or an activated ability with "for each opponent, up to one
+///   target … that player controls" asks opponent by opponent (CR 601.2c).
+///   Before, one question took several of one opponent's. A trigger with
+///   those words, which always asked so, keeps for which opponent each
+///   target was chosen: under another player's control it is illegal, and a
+///   copy's new target is the same opponent's.
+///   A trigger on counters being put knows how many were, a "may" about a
+///   time counter on a card in exile is asked, and a blocker that dies was
+///   blocking (CR 603.10a). Before, there was no number, no question and no
+///   such blocker. A card exiled with time counters by something else than
+///   its own suspend action is shown as suspended (CR 702.62b).
 ///   A capture, a repetition or a change of target group inside a branch of
 ///   another one keeps its own place, so Last Light of Durin's Day searches
 ///   for its Dragon once it is sacrificed. Before, the inner one ended the
 ///   outer one and did nothing.
+///   What enters is asked about under the rules on triggering that stand right
+///   after it entered (CR 603.2, 603.6a). Before, the rules that stood as the
+///   triggers were collected decided, also those that came later.
+///   In a game with a card that moves "all cards that were put there this
+///   turn" (Thrilling Encore, Myojin of Grim Betrayal, Supper for Spiders) the
+///   moves of the turn are part of the state's hash. Before, they were read
+///   and not hashed.
+///   A card in a graveyard that waits for a creature to die (Nether Traitor,
+///   Bridge from Below) has to have been there right before (CR 603.10a).
+///   Before, a card that died together with the creature, and ahead of it,
+///   triggered too.
+///   A card that was given cycling is cycled like one that has it printed: "when
+///   you cycle" triggers for it (CR 702.29c). Before, it did not.
+///   "This ability triggers only once each turn" behind two events ("when
+///   MACH-1 enters and whenever you gain life", Moonstone Harbinger's
+///   "whenever you gain or lose life") is one ability with one limit. Before,
+///   each event had an ability and a limit of its own. Both cards keep their
+///   old definition in `crates/cards/src/legacy`.
+///   A card an instruction puts onto the battlefield is "it" in the rest of the
+///   sentence also while something about its entry is still to be settled
+///   (Vivien's Invocation beside Winding Constrictor; before, the damage was
+///   the power of the card before it entered, without Gaea's Anthem), and the
+///   owner of a token that is no more is still known (Dead Man's Chest on a
+///   token; before, no card was exiled).
+///   Of a spell that chooses several modes, each mode sees only its own
+///   target (Cosmium Confluence: "this creature" of one mode is not the land
+///   another mode targets), and a branch inside a mode keeps that mode's.
+///   Before, a mode without a target saw the last one's.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.

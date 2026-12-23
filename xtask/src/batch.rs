@@ -612,7 +612,8 @@ pub(crate) fn reach_list(
 /// The ledger writes a card's whole name (`Fire // Ice`) because Scryfall
 /// does; the reference names some of them that way and some by their front
 /// face alone, so one lookup answers for part of the corpus and says nothing
-/// about the rest.
+/// about the rest. A name it types with other signs is asked for last
+/// ([`crate::scripts::typed_spelling`]).
 pub(crate) fn script_for<'a>(
     index: &'a BTreeMap<String, String>,
     name: &str,
@@ -620,6 +621,7 @@ pub(crate) fn script_for<'a>(
     index
         .get(name)
         .or_else(|| index.get(name.split(" // ").next().unwrap_or(name)))
+        .or_else(|| index.get(&crate::scripts::typed_spelling(name)))
 }
 
 /// Chooses the cards that would teach the engine the most, and says what
@@ -971,10 +973,6 @@ Fake By Name\tfixture-gap
         }
 
         for expected_held in [
-            (
-                "2a08d878-7816-4d0a-9532-4f2d3c8eee90",
-                "Sarkhan's Dragonfire",
-            ),
             ("905889fb-a123-4f7a-afc6-b4c6ccac9105", "Feast of Worms"),
             ("3a58d68c-7683-4543-a929-8ef12641a564", "Decaying Soil"),
             ("ebdd29c0-2c33-4410-a05c-80ced58c7b81", "Reciprocate"),
@@ -987,6 +985,10 @@ Fake By Name\tfixture-gap
         }
 
         for already_implemented in [
+            (
+                "2a08d878-7816-4d0a-9532-4f2d3c8eee90",
+                "Sarkhan's Dragonfire",
+            ),
             ("79591c18-0065-49bb-a77a-734d4af87a3c", "Bloodhall Ooze"),
             ("8dac693b-c5c5-4d80-9739-a3b95949a213", "Graceful Antelope"),
             ("1af26f29-627c-48e5-a19d-deb43a11a846", "Hazy Homunculus"),

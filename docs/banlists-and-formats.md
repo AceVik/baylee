@@ -19,6 +19,15 @@ a player owns, not what a format allows, so they have limits of their own and
 do not ask; a test beside each keeps cards that print a number out of their
 fixed catalogues until those rules say what such a card means there.
 
+A commander can let its own deck hold more ("Rulebreaker", `CardDef::deck_rules`):
+cards it names of any color identity, one more color for some of them (one for
+the whole deck, and the check takes the color that leaves the fewest cards
+outside), or any size from the format's number up. `formats::limits_led_by`,
+`takes_any_identity` and `circles_fit` answer for whoever asks with the leaders
+in hand, and `formats::check` and `validate` follow them. It works only while
+the card leads the deck. The 250 cards a stored deck may have
+(`MAX_DECK_CARDS`) are this server's bound and stand.
+
 Legality lives entirely in the gateway; the engine enforces game rules only and
 has no format, list or legality code. The deck builder shows the same verdict
 live, from the same function; the gateway's is the one that counts.
@@ -226,7 +235,7 @@ it.
 | `too_few`, `wrong_size`, `sideboard_too_big` | `formats::limits_of` supplies size and sideboard limits. Copies count across both zones (CR 100.4a). Commander has no sideboard ([CR 903.5f](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)). |
 | `too_many_copies` | `formats::copy_limit`, per card over every row and printing: the shape's number, or the one the card prints; none for basics |
 | `leaders`, `not_a_leader`, `cannot_lead_together`, `leaders_not_taken` | commander eligibility, by `decks::leader_of` |
-| `outside_identity` | every face of the card, a modal double-faced card's back included |
+| `outside_identity` | every face of the card, a modal double-faced card's back included, unless a leader's own rule lets the card in |
 | `banned`, `restricted`, `not_legal` | the format's verdict in the table; restricted means one copy |
 | `list_banned`, `list_restricted`, `list_banned_as_commander` | the chosen list |
 | `unknown_card` | a card this build has no definition for |
@@ -354,7 +363,9 @@ own lists and the lobby's check.
 Metadata derived at codegen (`CommanderRule`, `PartnerKind` on `CardDef`):
 legendary creatures and cards whose oracle text says "can be your
 commander" are eligible; partner families (`Partner`, `Partner with X`,
-`Choose a Background`, `Friends forever`, `Doctor's companion`) allow
+`Choose a Background`, `Doctor's companion`, and `Partner—[text]` with the
+same text: `Friends forever`, `Survivors`, `Father & son`, `Character
+select`) allow
 exactly two commanders. The engine's command zone is a list: N commanders,
 per-commander tax and combat damage.
 

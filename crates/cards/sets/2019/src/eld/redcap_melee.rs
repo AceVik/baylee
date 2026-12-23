@@ -5,17 +5,14 @@
 
 use baylee_cards_dsl::prelude::*;
 
-static REM_COND1: Filter = Filter::And(&[
-    Filter::Not(&Filter::IsToken),
-    Filter::Not(&Filter::HasColor(ColorSet::from_slice(&[Color::Red]))),
-]);
+static REM_COND1: Filter = Filter::Not(&Filter::HasColor(ColorSet::from_slice(&[Color::Red])));
 
 card!(
     index = index::REDCAP_MELEE,
     oracle_id = "1b78aa71-b554-45dc-a737-52cd74c3e7f1",
     scryfall_id = "6bd1dd34-d480-4dfd-9f82-73c4e24a11fc",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Redcap Melee",
         mana_cost = mana!("{R}"),

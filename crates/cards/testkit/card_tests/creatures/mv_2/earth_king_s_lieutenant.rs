@@ -107,3 +107,27 @@ fn jin_gitaxias_copy_may_be_given_a_new_target() {
             && on_battlefield(e, p1, earth_king_s_lieutenant()).is_none()
     });
 }
+
+/// "Put a +1/+1 counter on each other Ally **creature** you control": Firdoch
+/// Core, an artifact with changeling, is an Ally and no creature. Below rules
+/// revision 6 it got one too.
+#[test]
+fn earth_king_s_lieutenant_passes_over_an_ally_that_is_no_creature() {
+    use baylee_card_testkit::card_tests::legends_kit as lk;
+    use baylee_core::generated::index;
+    for (revision, on_the_core) in [(5, 1), (baylee_core::preset::RULES_REVISION, 0)] {
+        let board = [index::FIRDOCH_CORE, ondu_cleric()];
+        let hand = [earth_king_s_lieutenant()];
+        let mut e = lk::game_at(revision, SEED, &board, &[], &hand, &[]);
+        lk::float(
+            &mut e,
+            lk::P0,
+            &[(ManaColor::Green, 1), (ManaColor::White, 1)],
+        );
+        cast_with_floating(&mut e, lk::P0, earth_king_s_lieutenant());
+        lk::settle(&mut e);
+        let counters = |card| counters_on(&e, lk::obj(&e, lk::P0, card), CounterKind::P1P1);
+        assert_eq!(counters(ondu_cleric()), 1);
+        assert_eq!(counters(index::FIRDOCH_CORE), on_the_core);
+    }
+}

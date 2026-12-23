@@ -633,6 +633,7 @@ const fn rider_object(rider: &Rider) -> Option<ObjectId> {
         | Rider::MergedInto(object)
         | Rider::PairedWith(object, _)
         | Rider::CipherEncodedOn { host: object, .. }
+        | Rider::Haunting(baylee_core::ids::DamageSourceRef { object, .. })
         | Rider::ChampionedBy { host: object, .. }
         | Rider::NinjutsuDefender(
             baylee_core::ids::Defender::Planeswalker(object)
@@ -644,6 +645,8 @@ const fn rider_object(rider: &Rider) -> Option<ObjectId> {
         | Rider::TriggerSourceVersion(_)
         | Rider::AbilitySourceVersion(_)
         | Rider::GrantedActivated
+        | Rider::CompleatedWithLife(_)
+        | Rider::Paradigm(..)
         | Rider::SourceAuraSuccessor(_)
         | Rider::SourceAttachmentVersion(_)
         | Rider::AttachmentHostLeft
@@ -667,6 +670,7 @@ const fn rider_object(rider: &Rider) -> Option<ObjectId> {
         | Rider::Suspend
         | Rider::Flashback
         | Rider::ExileInsteadOfGraveyard
+        | Rider::BottomInsteadOfGraveyard
         | Rider::Buyback
         | Rider::Uncounterable
         | Rider::EntryP1P1(_)
@@ -730,12 +734,15 @@ const fn rider_object(rider: &Rider) -> Option<ObjectId> {
         | Rider::TributePaid
         | Rider::RepeatedModes(_)
         | Rider::OptionalCostPaid
+        | Rider::CastUsingTeamwork
         | Rider::OncePerPermanentUsedMask { .. }
         | Rider::ControlledSubtypeOnCast(_)
         | Rider::BeheldCostPower(None, _, _)
         | Rider::EncoreAbility
         | Rider::CastOriginZone(_)
         | Rider::MayhemPaid
+        | Rider::Emerged
+        | Rider::HasDealtDamage
         | Rider::UnearthAbility
         | Rider::ChosenMode(_)
         | Rider::PlayerChosenMode(_, _)

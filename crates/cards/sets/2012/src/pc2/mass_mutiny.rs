@@ -10,7 +10,7 @@ card!(
     oracle_id = "d96763a0-6a6e-4520-899a-468b4bb307c8",
     scryfall_id = "b817473f-599d-45bb-a3b0-a96986ec5102",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mass Mutiny",
         mana_cost = mana!("{3}{R}{R}"),

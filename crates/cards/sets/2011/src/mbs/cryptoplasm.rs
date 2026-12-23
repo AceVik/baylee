@@ -11,7 +11,7 @@ card!(
     oracle_id = "e7bef318-2720-45bc-b663-aafd724bc511",
     scryfall_id = "15a31710-c1d6-45e4-9dbe-a75453a74da0",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Cryptoplasm",
         mana_cost = mana!("{1}{U}{U}"),
@@ -26,15 +26,13 @@ card!(
             whose: PlayerRel::You
         },
         &[Effect::MayDo {
-            effects: &[Effect::MayDo {
-                effects: &[Effect::BecomeCopy {
-                    subject: TargetSlot::This,
-                    subject_filter: None,
-                    original: TargetSpec::Object(&Filter::ANOTHER_CREATURE),
-                    original_is_second_target: false,
-                    until_eot: false,
-                    mods: &[CopyMod::KeepResolvingAbility]
-                }]
+            effects: &[Effect::BecomeCopy {
+                subject: TargetSlot::This,
+                subject_filter: None,
+                original: TargetSpec::Object(&Filter::ANOTHER_CREATURE),
+                original_is_second_target: false,
+                until_eot: false,
+                mods: &[CopyMod::KeepResolvingAbility]
             }]
         }],
         targets = Some(TargetReq::one(TargetSpec::Object(

@@ -660,6 +660,13 @@ impl Effect {
     pub fn branches(&self) -> (&'static [Effect], &'static [Effect]) {
         const NONE: &[Effect] = &[];
         match self {
+            Effect::PlayerMayPayTogether(crate::effect::PriceTogether {
+                player: _,
+                objects: _,
+                life: _,
+                paid,
+                unpaid,
+            }) => (paid, unpaid),
             Effect::SacrificeNOrElse { filter: _, count: _, otherwise }
             | Effect::PlayerMayPayOneOfCostsOr {
                 player: _,
@@ -691,6 +698,7 @@ impl Effect {
             | Effect::AnyPlayerMayPayManaOr { effects, .. }
             | Effect::AnyPlayerMayPayLifeOr { life: _, effects }
             | Effect::ChooseOne { choices: effects }
+            | Effect::ChooseCardType { types: _, choices: effects }
             | Effect::ChooseOneRestricted {
                 choices: effects, ..
             }
@@ -765,6 +773,7 @@ impl Effect {
             | Effect::WithSecondTarget(effects)
             | Effect::WithThirdTarget(effects)
             | Effect::WithAllTargets(effects)
+            | Effect::WithRememberedObjects(effects)
             | Effect::ForEachRemembered { filter: _, effects }
             | Effect::AnyPlayerMayPayManaAmount {
                 on_payment: true,
@@ -776,7 +785,9 @@ impl Effect {
                 effects,
                 ..
             }
-            | Effect::ForEachPlayer { players: _, effects } => (effects, NONE),
+            | Effect::AsPlayer { who: _, effects }
+            | Effect::ForEachPlayer { players: _, effects }
+            | Effect::EntersWith { filter: _, kind: _, amount: _, effects } => (effects, NONE),
             Effect::RevealTopByNameThen { otherwise_effects: then, .. }
             | Effect::IfCreaturesDiedAtLeast { n: _, then }
             | Effect::MayExileFromYourGraveyardThen {
@@ -942,6 +953,7 @@ impl Effect {
             }
  => (then, NONE),
             Effect::PreventNextDamageWithThen { then, .. }
+            | Effect::PreventNextAmountWithThen { then, .. }
             | Effect::PreventNextFromChosenSourceWithThen { then, .. } => {
                 (then.instruction(), NONE)
             }
@@ -1014,6 +1026,14 @@ impl Effect {
                 zone: _,
                 filter: _,
                 only_found: _,
+                chosen_pile: then,
+                unchosen_pile: otherwise,
+            }
+            | Effect::SeparateFaceDownAndFaceUp {
+                separator: _,
+                pile_chooser: _,
+                library: _,
+                count: _,
                 chosen_pile: then,
                 unchosen_pile: otherwise,
             }
@@ -1118,11 +1138,21 @@ impl Effect {
             | Effect::RemoveAllCountersTarget
             | Effect::RemoveUpToCountersTarget { .. }
             | Effect::Rad { .. }
+            | Effect::PlayerCounters { .. }
             | Effect::MillMayTakeOne { .. }
             | Effect::RevealAndSeparate { .. }
             | Effect::LookAtTopMayPut { .. }
             | Effect::DiscardUpToThenDraw { .. }
             | Effect::Connive { .. }
+            | Effect::ConniveObject { .. }
+            | Effect::BecomeUnprepared { .. }
+            | Effect::PermanentsToOwners { .. }
+            | Effect::ReselectAttacked { .. }
+            | Effect::Airbend { .. }
+            | Effect::GainControlOfSpell { .. }
+            | Effect::ExchangeLifeWithSource { .. }
+            | Effect::EndTheTurn
+            | Effect::EndCombatPhase
             | Effect::Recruit { .. }
             | Effect::SearchLibraryOrGraveyard { .. }
             | Effect::SearchLibraryAndGraveyard { .. }
@@ -1155,6 +1185,8 @@ impl Effect {
             | Effect::ExileTargetsCreateTokens { .. }
             | Effect::DealDamageToBothTargetInstances { .. }
             | Effect::DamagePermanentAndController { .. }
+            | Effect::DealDamageToAttackedBy { .. }
+            | Effect::DealDamageExcessToController { .. }
             | Effect::DealDamage { .. }
             | Effect::GrantorDealsDamage { .. }
             | Effect::DealDamageWithoutPreventionOrRedirection { .. }
@@ -1203,6 +1235,10 @@ impl Effect {
             | Effect::TapAndPayEnergyForCounters { .. }
             | Effect::Radiation
             | Effect::Proliferate
+            | Effect::TimeTravel
+            | Effect::BecomeDayOrNight(_)
+            | Effect::Conjure(_)
+            | Effect::EarthbendAmount(_)
             | Effect::LoseGame
             | Effect::WinGame
             | Effect::DrawGame
@@ -1218,6 +1254,8 @@ impl Effect {
             | Effect::SkipNextTurn
             | Effect::TakeExtraTurn
             | Effect::ExileSource
+            | Effect::ExileSourceHaunting
+            | Effect::Ascend
             | Effect::ExileSourceThenCastTransformed { .. }
             | Effect::TapTarget
             | Effect::TapEventObject
@@ -1240,6 +1278,7 @@ impl Effect {
             | Effect::ExileTopMayCast { .. }
             | Effect::ExileTopToPlay { .. }
             | Effect::ExileTopWithPermission { .. }
+            | Effect::ExileTopFaceDown { .. }
             | Effect::ExileWithPermission { .. }
             | Effect::GrantLinkedExilePermission { .. }
             | Effect::ExileAndCastCopies { .. }
@@ -1285,6 +1324,7 @@ impl Effect {
             | Effect::DealHalfOfSpellDamage { .. }
             | Effect::MoveTargetAuraToAnother { .. }
             | Effect::ExchangeLifeTotals { .. }
+            | Effect::TargetPlayersExchangeLifeTotals
             | Effect::GainControlAll { .. }
             | Effect::DestroyAurasOnTargets
             | Effect::ReturnPerBlockedDeath { .. }
@@ -1292,6 +1332,10 @@ impl Effect {
             | Effect::DestroyRandom { .. }
             | Effect::RevealTopPutOntoBattlefield { .. }
             | Effect::PickEach { .. }
+            | Effect::AskPlayers { .. }
+            | Effect::PlayerScries { .. }
+            | Effect::ShuffleSourceAndTargetsIntoOwnersLibraries
+            | Effect::PlayersSearch { .. }
             | Effect::ChoosePlayerFrom { .. }
             | Effect::ChoosePlayerAtRandom { .. }
             | Effect::CantBeBlockedByPlayerThisTurn { .. }
@@ -1310,6 +1354,8 @@ impl Effect {
             | Effect::DelayedManaAtNextMain { .. }
             | Effect::ChangeTarget { .. }
             | Effect::ChooseNewTargets
+            | Effect::ChangeOneTarget { .. }
+            | Effect::ChooseNewTargetsOfEvent
             | Effect::ExchangeGreatestManaValue { .. }
             | Effect::ExchangeControlOrSacrifice
             | Effect::ExchangeControl
@@ -1357,6 +1403,9 @@ impl Effect {
             | Effect::BecomeTargetPrepared
             | Effect::BecomeSaddled
             | Effect::BecomePrepared
+            | Effect::AttacksWhom { .. }
+            | Effect::JoinAttack(_)
+            | Effect::ReturnExiledGroupLandsTapped
             | Effect::GainLifeDoubleX
             | Effect::SearchLibrary { .. }
             | Effect::SearchLibraryBeforeShuffle { .. }
@@ -1420,6 +1469,7 @@ impl Effect {
         | Effect::CreateTokenPtPerCount { .. }
             | Effect::CreateToken { .. }
             | Effect::CreateTokensFor { .. }
+            | Effect::CantAttackYouNextTurn { .. }
             | Effect::DealDamageToMatchingTargets { .. }
             | Effect::RandomGraveyardToHand { .. }
             | Effect::MoveCounter { .. }
@@ -1486,7 +1536,20 @@ impl Effect {
             | Effect::ExileSourceWithCounters { .. }
             | Effect::ExileEventFromGraveyardWithCounters { .. }
             | Effect::ExileEventCardFromGraveyard
+            | Effect::ExileAllButBottom { .. }
+            | Effect::ActivateOnlyIf { .. }
             | Effect::ExileTargetsWithCounters { .. }
+            | Effect::CountersInExile { .. }
+            | Effect::GainSuspend { .. }
+            | Effect::PlayRemembered { .. }
+            | Effect::InsteadOfGraveyard { .. }
+            | Effect::PutInLibrary { .. }
+            | Effect::WishFromOutside { .. }
+            | Effect::LinkRemembered
+            | Effect::HoldRemembered(_)
+            | Effect::RevealTwoFromOutside { .. }
+            | Effect::NameOf { .. }
+            | Effect::ExileNamed { .. }
             | Effect::RemoveCountersFromChosenExile { .. }
             | Effect::MoveSourceToOwnerGraveyard
             | Effect::EachPlayerGraveyardToBattlefield { .. }
@@ -1525,6 +1588,7 @@ impl Effect {
             | Effect::ExchangeControlOfSourceAndTarget
             | Effect::UnattachAllEquipmentFromTarget
             | Effect::SkipNextCombatPhase { .. }
+            | Effect::SkipNext { .. }
             | Effect::ChoosePhaseToSkipThisTurn
             | Effect::FlipCoinsUntilLossOrStopCumulative
             | Effect::AttachedGainControlBy { .. }
@@ -1539,11 +1603,13 @@ impl Effect {
             | Effect::ExileChosenFromHandWithSourceAndCast(_)
             | Effect::MayPlayLinkedExile
             | Effect::MayCopyCastLinkedExile
+            | Effect::CastParadigmCopy
             | Effect::ReturnLinkedExile { .. }
             | Effect::SacrificeObject { .. }
             | Effect::AtNextUpkeepPrinted { .. }
             | Effect::PayManaOrLose { .. }
             | Effect::CreateEmblem { .. }
+            | Effect::Paradigm
             | Effect::BecomeMonarch(_)
             | Effect::TakeInitiative(_)
             | Effect::IncreaseSpeed
@@ -1568,8 +1634,11 @@ impl Effect {
             | Effect::TapTargetSlot(_)
             | Effect::UntapTargetSlot(_)
             | Effect::CreateTokenCopy { .. }
+            | Effect::CreateTokenCopyOfDeparted { .. }
             | Effect::ChooseAndCreateTokenCopy { .. }
             | Effect::BecomeCopy { .. }
+            | Effect::BecomeCopyUntilYourNextTurn { .. }
+            | Effect::BecomeCopyWhile { .. }
             | Effect::CopySpellOrAbility { .. }
             | Effect::RollDice { .. }
             | Effect::RollDiceEx { .. }
@@ -1614,6 +1683,7 @@ impl Effect {
             | Effect::PutCountersDivided { .. }
             | Effect::MoveAndModify { .. }
             | Effect::PutCounterChoice { .. }
+            | Effect::AnotherCounterOfEachKind { .. }
             | Effect::PutEachCounterKindFromSource { .. }
             | Effect::AttachSlot { .. }
             | Effect::SacrificeAnyNumber { .. }
@@ -1699,6 +1769,16 @@ impl Effect {
                 Self::walk(spec.on_not_lowest, seen, visit);
                 Self::walk(spec.on_matched, seen, visit);
                 Self::walk(spec.on_unmatched, seen, visit);
+            } else if let Effect::AddMana {
+                restriction:
+                    Some(super::ManaRestriction {
+                        rider: super::SpendRider::Effects(on_spent),
+                        ..
+                    }),
+                ..
+            } = effect
+            {
+                Self::walk(on_spent, seen, visit);
             }
             let (then, otherwise) = effect.branches();
             Self::walk(then, seen, visit);

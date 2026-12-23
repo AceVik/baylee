@@ -11,7 +11,7 @@ use baylee_core::{
 };
 
 use super::{
-    Pending, Resolution, flatten, matches_in_resolution, matches_in_resolution_with_chars, subjects,
+    Pending, Resolution, matches_in_resolution, matches_in_resolution_with_chars, program, subjects,
 };
 use crate::{
     event::{Cause, DamageTarget, Departure, GameEvent},
@@ -178,6 +178,48 @@ pub(super) fn note_captured_empty(res: &mut Resolution) {
     }
 }
 
+/// What an [`Effect::CaptureAffected`] around a lone [`Effect::Play`] has
+/// written down: the cards played, and that nothing else counts.
+///
+/// "If you cast a spell this way" asks about the play alone, and between the
+/// offer and the answer lie the costs: a creature sacrificed to pay for the
+/// spell has changed zones too. An offer inside a longer instruction keeps
+/// the journal's answer, as recorded games have it.
+fn play_receipt(res: &mut Resolution) -> Option<(&mut Vec<ObjectId>, &mut bool)> {
+    let frame = res.subject.capture_frames.last_mut()?;
+    let at = res.effects.len().checked_sub(frame.tail_from_end + 1)?;
+    let CapturePhase::RunningFirst {
+        explicit_ids,
+        explicit_empty,
+        ..
+    } = &mut frame.phase
+    else {
+        return None;
+    };
+    matches!(
+        res.effects.get(at),
+        Some(Effect::CaptureAffected {
+            first: [Effect::Play { .. }],
+            ..
+        })
+    )
+    .then_some((explicit_ids, explicit_empty))
+}
+
+/// An offer to play begins: nothing has been played this way yet.
+pub(super) fn open_play_receipt(res: &mut Resolution) {
+    if let Some((_, empty)) = play_receipt(res) {
+        *empty = true;
+    }
+}
+
+/// `card` was played because of the offer that `res` made.
+pub(super) fn note_played(res: &mut Resolution, card: ObjectId) {
+    if let Some((played, _)) = play_receipt(res) {
+        push_unique(played, card);
+    }
+}
+
 fn sync_state_remembered(state: &mut GameState, res: &Resolution) {
     state.resolution_remembered = res
         .subject
@@ -223,6 +265,7 @@ fn harvest_captured(
                     cause,
                     Cause::Effect | Cause::Destroy | Cause::Spell | Cause::Ability
                 )
+                && !state.linked_returns.contains(&entry.seq)
             {
                 push_unique(&mut ids, object);
             }
@@ -429,7 +472,7 @@ pub(super) fn exec_capture_affected(
                 saved_remembered_players,
                 phase: CapturePhase::RunningThen,
             });
-            let mut body = flatten(then);
+            let mut body = program(state, then);
             body.push(op);
             let next = res.pc + 1;
             res.effects.splice(next..next, body);
@@ -445,7 +488,7 @@ pub(super) fn exec_capture_affected(
     if then.is_empty() {
         if !first.is_empty() {
             let next = res.pc + 1;
-            res.effects.splice(next..next, flatten(first));
+            res.effects.splice(next..next, program(state, first));
         }
         return None;
     }
@@ -461,7 +504,7 @@ pub(super) fn exec_capture_affected(
             saved_remembered_players,
             phase: CapturePhase::RunningThen,
         });
-        let mut body = flatten(then);
+        let mut body = program(state, then);
         body.push(op);
         let next = res.pc + 1;
         res.effects.splice(next..next, body);
@@ -486,7 +529,7 @@ pub(super) fn exec_capture_affected(
             saved_found,
         },
     });
-    let mut body = flatten(first);
+    let mut body = program(state, first);
     body.push(op);
     let next = res.pc + 1;
     res.effects.splice(next..next, body);
@@ -542,7 +585,7 @@ pub(super) fn exec_capture_matching(
         saved_remembered_players,
         phase: CapturePhase::RunningThen,
     });
-    let mut body = flatten(then);
+    let mut body = program(state, then);
     body.push(op);
     let next = res.pc + 1;
     res.effects.splice(next..next, body);
@@ -600,7 +643,7 @@ pub(super) fn exec_remember_targets_then(
         saved_remembered_players,
         phase: CapturePhase::RunningThen,
     });
-    let mut body = flatten(then);
+    let mut body = program(state, then);
     body.push(op);
     let next = res.pc + 1;
     res.effects.splice(next..next, body);
@@ -788,6 +831,27 @@ pub(crate) fn remembered_owners(
         }
     }
     out
+}
+
+/// The remembered players who are opponents of `you`.
+pub(crate) fn remembered_opponents(
+    state: &GameState,
+    players: &[PlayerId],
+    you: PlayerId,
+) -> Vec<PlayerId> {
+    let mut out = remembered_players_live(state, players);
+    out.retain(|&p| state.is_opponent(p, you));
+    out
+}
+
+/// The players still in the game whom the memory does not name.
+pub(crate) fn unremembered_players(state: &GameState, players: &[PlayerId]) -> Vec<PlayerId> {
+    state
+        .players
+        .iter()
+        .map(|p| p.id)
+        .filter(|&p| !state.has_left(p) && !players.contains(&p))
+        .collect()
 }
 
 /// Deduplicated living seats of [`baylee_cards_dsl::PlayerRel::RememberedPlayer`]

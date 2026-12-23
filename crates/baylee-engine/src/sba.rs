@@ -10,6 +10,7 @@ use baylee_core::ids::PlayerId;
 use baylee_core::types::{SupertypeSet, TypeSet};
 
 mod damage_clearing;
+mod destroyed_instead;
 mod destruction;
 pub(crate) use damage_clearing::{
     DamageClearingChoices, answer_damage_clearing_choice, damage_clearing_choice,
@@ -295,6 +296,7 @@ pub(crate) fn run_with_context(
         if obj.characteristics().types.contains(TypeSet::PLANESWALKER)
             && obj.counters.get(CounterKind::Loyalty) == 0
             && obj.kind == ObjectKind::Permanent
+            && !crate::static_rules::stays_without_loyalty(state, obj)
         {
             dying.push((id, false));
             continue;
@@ -1042,6 +1044,9 @@ fn destroy_with_replacements(
     if regeneratable && apply_regeneration_shield(state, id, standing_regeneration) {
         return;
     }
+    if destroyed_instead::replace(state, id) {
+        return;
+    }
     if replace_destroy_with_umbra_armor(state, id) {
         return;
     }
@@ -1559,7 +1564,7 @@ mod tests {
     use crate::state::CardLookup;
     use baylee_core::ids::{CardIndex, PrintRef};
     use baylee_core::preset::{
-        AIProfile, DeckEntry, FormatId, GamePreset, HouseRules, PrintInfo, SeatController, SeatSpec,
+        AIProfile, DeckEntry, FormatId, GamePreset, PrintInfo, SeatController, SeatSpec,
     };
 
     struct RegistryLookup;
@@ -1614,7 +1619,7 @@ mod tests {
             rules: baylee_core::card_metadata::RulesMetadata::default(),
             format: FormatId::Freeform,
             seed,
-            house_rules: HouseRules::default(),
+            house_rules: crate::engine::testkit::house_rules(),
             modifiers: vec![],
             prints: vec![PrintInfo {
                 scryfall_id: uuid::Uuid::nil(),

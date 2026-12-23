@@ -208,7 +208,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     }
 }
 
-fn etb_announced_from_source(
+pub(in crate::engine) fn etb_announced_from_source(
     state: &crate::state::GameState,
     source: ObjectId,
     abilities: &crate::copiable_abilities::AbilityDefs,

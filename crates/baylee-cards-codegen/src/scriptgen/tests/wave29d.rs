@@ -274,15 +274,22 @@ fn wave29d_triggers_and_stubs() {
         elfhame.abilities[0]
     );
 
-    // Non-`YouCtrl` `TargetValidTargeting$` and across-turn `SkipPhase` stay refused.
+    // Non-`YouCtrl` `TargetValidTargeting$` stays refused; `SkipPhase` with no
+    // duration waits for that player's next such step.
     assert!(refused(
         "Name:ConfoundProbe\nManaCost:1 U\nTypes:Instant\n\
          A:SP$ Counter | TargetType$ Spell | ValidTgts$ Card | TargetValidTargeting$ Creature.inRealZoneBattlefield"
     ));
-    assert!(refused(
+    let fatigue = read(
         "Name:FatigueProbe\nManaCost:1 U\nTypes:Sorcery\n\
-         A:SP$ SkipPhase | ValidTgts$ Player | Step$ Draw"
-    ));
+         A:SP$ SkipPhase | ValidTgts$ Player | Step$ Draw",
+    );
+    assert!(
+        fatigue.abilities[0].contains(
+            "Effect::SkipNext { player: PlayerRel::Chosen, part: SkippedPart::DrawStep }"
+        ),
+        "{fatigue:?}"
+    );
 }
 
 #[test]
@@ -397,7 +404,7 @@ fn wave29d_prevention_stagger_and_statics() {
     assert!(refused(
         "Name:UnmodeledExpProbe\nManaCost:R W B\nTypes:Creature Wizard\nPT:2/2\n\
          S:Mode$ Continuous | AffectedDefined$ Self | AddPower$ X\n\
-         SVar:X:Count$YourCountersExperience"
+         SVar:X:Count$YourCountersTICKET"
     ));
 
     let nerd_rage = read(

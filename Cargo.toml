@@ -75,6 +75,7 @@ baylee-client-table = { path = "crates/baylee-client-table" }
 baylee-client-kit = { path = "crates/baylee-client-kit" }
 baylee-engine = { path = "crates/baylee-engine" }
 baylee-cards-dsl = { path = "crates/baylee-cards-dsl" }
+baylee-cards-dsl-derive = { path = "crates/baylee-cards-dsl-derive" }
 baylee-cards = { path = "crates/cards" }
 baylee-cards-base = { path = "crates/cards/base" }
 baylee-cards-pool = { path = "crates/cards/pool" }
@@ -147,6 +148,7 @@ heck = "0.5"
 # through the derive macros.
 syn = { version = "3", features = ["full", "visit"] }
 proc-macro2 = { version = "1", features = ["span-locations"] }
+quote = "1"
 # Native maintenance/asset tools, independent of the renderer.
 regex = "1"
 icu_casemap = "=2.4.0"
@@ -237,6 +239,8 @@ time = { version = "0.3", features = ["serde"] }
 # Scryfall ships its bulk data gzipped; the ingest streams it rather than
 # holding 400 MB of JSON in memory.
 flate2 = "1"
+# A `Retry-After` may be a date (RFC 9110); already in the tree through hyper.
+httpdate = "1"
 # The recorded soundtrack (`client-core::music::recorded`): pure-Rust Opus,
 # RFC 8251 conformant, no FFI and no unsafe (MIT OR Apache-2.0). The Ogg pages
 # around it are read by our own bounded reader; nothing else decodes audio.

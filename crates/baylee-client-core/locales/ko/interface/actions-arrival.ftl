@@ -57,6 +57,7 @@ PlateGraveyard = 무덤에 { $count }장
 PlateExile = 추방 영역에 { $count }장
 PlatePoison = 독 { $count }개
 PlateRad = 방사능 { $count }개
+PlateExperience = 경험 { $count }개
 ProliferatePlayer = { $player } 님에게 이미 있는 각 종류의 카운터를 한 개씩 추가할까요?
 PlateSpeed = 속도 { $speed }/4
 PlateMaxSpeed = 최고 속도 (4/4)

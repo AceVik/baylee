@@ -979,7 +979,82 @@ pub(super) fn separate_into_two_piles(
             version: obj.version,
         });
     }
-    if candidates.is_empty() {
+    let piles = TwoPilesState {
+        candidates,
+        pile_chooser,
+        chosen_pile,
+        unchosen_pile,
+        op,
+    };
+    begin_two_piles(state, res, separator, piles)
+}
+
+/// Entry and branch-continuation handler for
+/// [`Effect::SeparateFaceDownAndFaceUp`]: the two piles of
+/// [`separate_into_two_piles`], the first of them face down.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn separate_face_down_and_face_up(
+    state: &mut GameState,
+    res: &mut Resolution,
+    separator: PlayerRel,
+    pile_chooser: PlayerRel,
+    library: PlayerRel,
+    count: Amount,
+    chosen_pile: &'static [Effect],
+    unchosen_pile: &'static [Effect],
+    op: Effect,
+) -> Option<Pending> {
+    let after_len = res.effects.len().saturating_sub(res.pc + 1);
+    if res
+        .subject
+        .branch_frames
+        .last()
+        .is_some_and(|frame| frame.tail_from_end == after_len)
+    {
+        advance_branch_frame(state, res, op);
+        return None;
+    }
+    let you = res.controller;
+    let owner = players_of(library, state, you, res).first().copied()?;
+    let count = amount2(&count, state, you, res) as usize;
+    let candidates = state
+        .zones
+        .list(ZoneLocation::Library(owner))
+        .iter()
+        .rev()
+        .take(count)
+        .filter_map(|&id| {
+            let version = state.object(id)?.version;
+            Some(DamageSourceRef {
+                object: id,
+                version,
+            })
+        })
+        .collect();
+    let piles = TwoPilesState {
+        candidates,
+        pile_chooser,
+        chosen_pile,
+        unchosen_pile,
+        op,
+    };
+    begin_two_piles(state, res, separator, piles)
+}
+
+/// Whether the first pile lies face down for everybody but its separator.
+const fn first_pile_is_face_down(op: &Effect) -> bool {
+    matches!(op, Effect::SeparateFaceDownAndFaceUp { .. })
+}
+
+/// Finds who separates the cards and asks for the first pile.
+fn begin_two_piles(
+    state: &GameState,
+    res: &mut Resolution,
+    separator: PlayerRel,
+    pile_state: TwoPilesState,
+) -> Option<Pending> {
+    let you = res.controller;
+    if pile_state.candidates.is_empty() {
         clear_found_and_event(res);
         return None;
     }
@@ -988,13 +1063,6 @@ pub(super) fn separate_into_two_piles(
             .into_iter()
             .filter(|&p| !state.has_left(p))
             .collect();
-    let pile_state = TwoPilesState {
-        candidates,
-        pile_chooser,
-        chosen_pile,
-        unchosen_pile,
-        op,
-    };
     match sep_seats.as_slice() {
         [] => None,
         [only] => ask_two_piles_separator(state, res, *only, pile_state),
@@ -1043,7 +1111,7 @@ pub(super) fn ask_two_piles_separator(
 
 /// Transition from `FirstPile` selection (`chosen`) to asking `pile_chooser` (`Pending::ChoosePile`).
 pub(super) fn two_piles_after_separation(
-    state: &GameState,
+    state: &mut GameState,
     res: &mut Resolution,
     pile_state: TwoPilesState,
     chosen: &[ObjectId],
@@ -1064,6 +1132,17 @@ pub(super) fn two_piles_after_separation(
     let (first, second): (Vec<DamageSourceRef>, Vec<DamageSourceRef>) =
         live.into_iter().partition(|r| chosen.contains(&r.object));
     let you = res.controller;
+    if first_pile_is_face_down(&pile_state.op)
+        && let Some(owner) = second
+            .first()
+            .and_then(|r| state.object(r.object))
+            .map(|card| card.owner)
+    {
+        state.journal.record(crate::event::GameEvent::Revealed {
+            player: owner,
+            cards: second.iter().map(|r| r.object).collect(),
+        });
+    }
     let chooser_seats: Vec<PlayerId> =
         super::wave12a::apnap_seats_of(state, players_of(pile_state.pile_chooser, state, you, res))
             .into_iter()
@@ -1096,7 +1175,7 @@ pub(super) fn ask_two_piles_chooser(
     chooser: PlayerId,
     split: TwoPilesSplitState,
 ) -> Pending {
-    let first_ids: Vec<ObjectId> = split
+    let mut first_ids: Vec<ObjectId> = split
         .first
         .iter()
         .filter(|r| {
@@ -1106,6 +1185,11 @@ pub(super) fn ask_two_piles_chooser(
         })
         .map(|r| r.object)
         .collect();
+    if first_pile_is_face_down(&split.op) {
+        for (place, id) in (0..).zip(&mut first_ids) {
+            *id = ObjectId::face_down_in_pile(place);
+        }
+    }
     let second_ids: Vec<ObjectId> = split
         .second
         .iter()
@@ -1212,11 +1296,12 @@ fn schedule_two_branches(
         }
         (true, false) => {
             bind_refs(state, res, &first_refs);
-            res.effects.splice(at..at, super::flatten(first_effects));
+            res.effects
+                .splice(at..at, super::program(state, first_effects));
         }
         (false, true) => {
             bind_refs(state, res, &second_refs);
-            let mut spliced = super::flatten(second_effects);
+            let mut spliced = super::program(state, second_effects);
             spliced.push(sentinel_op);
             res.subject.branch_frames.push(BranchFrame {
                 tail_from_end: after_len,
@@ -1228,7 +1313,7 @@ fn schedule_two_branches(
         }
         (true, true) => {
             bind_refs(state, res, &first_refs);
-            let mut spliced = super::flatten(first_effects);
+            let mut spliced = super::program(state, first_effects);
             spliced.push(sentinel_op);
             res.subject.branch_frames.push(BranchFrame {
                 tail_from_end: after_len,
@@ -1263,7 +1348,7 @@ fn advance_branch_frame(state: &GameState, res: &mut Resolution, sentinel_op: Ef
             }
             bind_refs(state, res, &live_second);
             let at = res.pc + 1;
-            let mut spliced = super::flatten(second_effects);
+            let mut spliced = super::program(state, second_effects);
             spliced.push(sentinel_op);
             res.subject.branch_frames.push(BranchFrame {
                 tail_from_end: frame.tail_from_end,

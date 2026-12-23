@@ -9,35 +9,28 @@ pub struct LocalHost<D: LoopDetection = DetectLoops> {
     pub(super) live: crate::records::LiveRecord,
 }
 
-impl<D: LoopDetection> LocalHost<D> {
-    /// Installs the local rules engine behind the renderer's non-blocking seam.
-    /// Mobile clients run it on one dedicated worker; browser builds retain
-    /// the synchronous host until a worker transport is available there.
-    /// Desktop callers use [`super::install`], whose process can be stopped.
+impl LocalHost {
+    /// Legacy enabled-policy constructor for existing local integrations and fixtures.
+    #[must_use]
+    pub fn new(preset: &GamePreset, seat: PlayerId, names: &[&str]) -> Option<Self> {
+        Self::with_detection(preset, seat, names)
+    }
+
+    /// Rebuilds an enabled-policy legacy local game.
     ///
-    /// On the worker the house searches as at a hosted table
-    /// ([`Self::searching`]). A browser build's house does not: its host
-    /// runs on the frame's own thread, where a searched answer would hold
-    /// the page for up to a second.
-    #[must_use]
-    #[cfg(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))]
-    pub fn into_installed(self) -> crate::InstalledHost {
-        #[cfg(not(target_arch = "wasm32"))]
-        let host: Box<dyn DuelHost> =
-            Box::new(super::background::BackgroundHost::new(self.searching()));
-        #[cfg(target_arch = "wasm32")]
-        let host: Box<dyn DuelHost> = Box::new(self);
-        crate::InstalledHost(host)
+    /// # Errors
+    /// A malformed record, wrong variant or replay mismatch.
+    pub fn resume(
+        record: Vec<u8>,
+        name: &str,
+        seat: PlayerId,
+        names: &[String],
+    ) -> Result<Self, String> {
+        Self::resume_with_detection(record, name, seat, names)
     }
+}
 
-    /// Enables the house AI's bounded lookahead.
-    #[cfg(not(target_arch = "wasm32"))]
-    #[must_use]
-    pub fn searching(mut self) -> Self {
-        self.game.enable_search();
-        self
-    }
-
+impl<D: LoopDetection> LocalHost<D> {
     /// Limits the house steps in one slice of play.
     #[must_use]
     pub const fn with_pump_budget(mut self, budget: usize) -> Self {

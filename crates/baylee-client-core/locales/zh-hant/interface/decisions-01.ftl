@@ -29,6 +29,10 @@ NounTappedForCounters =
     { $count ->
        *[other] 個獲得指示物的橫置永久物
     }
+NounForTimeCounter =
+    { $count ->
+       *[other] 個再獲得一個時間指示物的永久物或牌
+    }
 ChooseCounterKind = 選擇指示物種類
 LogCountersStun =
     { $count ->

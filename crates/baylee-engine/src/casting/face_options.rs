@@ -105,9 +105,9 @@ pub(crate) fn ordinary_face_kind(
             .modal_spell()
             .is_some_and(|(_, choose, can_repeat)| choose.is_one() && !can_repeat)
     });
-    if modes != 0 && single {
+    if modes.is_power_of_two() && single {
         CastModeKind::Mode(modes.trailing_zeros() as usize)
-    } else if modes != 0 {
+    } else if modes != 0 || may_choose_no_mode(def.abilities_for_face(face)) {
         CastModeKind::Modes(modes)
     } else if face == 0 && kicked {
         CastModeKind::Kicked
@@ -116,6 +116,16 @@ pub(crate) fn ordinary_face_kind(
     } else {
         CastModeKind::Face(face)
     }
+}
+
+/// Whether these are the abilities of a spell that says "choose up to": one
+/// that may be cast with none of its modes.
+pub(crate) fn may_choose_no_mode(abilities: &[baylee_cards_dsl::AbilityDef]) -> bool {
+    abilities.iter().any(|ability| {
+        ability
+            .modal_spell()
+            .is_some_and(|(_, choose, can_repeat)| choose.min == 0 && !can_repeat)
+    })
 }
 
 /// Enumerate every legal face/mode/kicker combination under `basis`.
@@ -280,6 +290,9 @@ pub(crate) fn replaced_cost_options(
                     let Some((modes, choose, false)) = ability.modal_spell() else {
                         continue;
                     };
+                    let choose = super::modes_if_kicked(face)
+                        .filter(|_| kicked)
+                        .unwrap_or_else(|| super::modes_now(state, player, card, face, choose));
                     for set in mode_sets(modes, choose) {
                         if chosen_modes(modes, set).all(|(_, mode)| {
                             mode.cost_override.is_none()

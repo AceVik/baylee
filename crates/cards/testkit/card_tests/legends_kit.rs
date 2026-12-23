@@ -203,6 +203,17 @@ pub fn aim(e: &mut Engine<RegistryLookup>, objects: &[ObjectId], players: &[Play
     .expect("the target came out of the offer");
 }
 
+/// Answers what an announcement asks for its targets: one "target player" is
+/// a question for a player, everything else one for targets.
+#[track_caller]
+fn aim_if_asked(e: &mut Engine<RegistryLookup>, objects: &[ObjectId], players: &[PlayerId]) {
+    match (e.pending(), players) {
+        (Pending::ChooseTargets { .. }, _) => aim(e, objects, players),
+        (Pending::ChoosePlayer { .. }, [player]) => aim_player(e, *player),
+        _ => {}
+    }
+}
+
 /// Lets the stack empty (every pass is a pass; combat is declared empty).
 #[track_caller]
 pub fn settle(e: &mut Engine<RegistryLookup>) {
@@ -219,9 +230,7 @@ pub fn cast_at(
     players: &[PlayerId],
 ) {
     cast_with_floating(e, seat, card);
-    if matches!(e.pending(), Pending::ChooseTargets { .. }) {
-        aim(e, objects, players);
-    }
+    aim_if_asked(e, objects, players);
     settle(e);
 }
 
@@ -236,9 +245,7 @@ pub fn use_ability(
     players: &[PlayerId],
 ) {
     activate(e, seat, card, index);
-    if matches!(e.pending(), Pending::ChooseTargets { .. }) {
-        aim(e, objects, players);
-    }
+    aim_if_asked(e, objects, players);
     settle(e);
 }
 
@@ -609,6 +616,61 @@ pub fn resolve_with(e: &mut Engine<RegistryLookup>, pick: &[ObjectId]) {
     panic!("still asking: {:?}", e.pending());
 }
 
+/// On until `pred` holds, saying yes to every yes/no question and taking the
+/// first cards wherever cards are asked for. Returns how many cards were
+/// discarded at a cleanup step on the way.
+#[track_caller]
+pub fn walk_paying(
+    e: &mut Engine<RegistryLookup>,
+    pred: impl Fn(&Engine<RegistryLookup>) -> bool,
+) -> usize {
+    let asks = |e: &Engine<RegistryLookup>| {
+        matches!(
+            e.pending(),
+            Pending::YesNo { .. } | Pending::ChooseCards { .. } | Pending::DiscardChoice { .. }
+        )
+    };
+    let mut discarded = 0;
+    for _ in 0..60 {
+        pass_until(e, |e| pred(e) || asks(e));
+        if pred(e) {
+            return discarded;
+        }
+        let (player, action) = match e.pending().clone() {
+            Pending::YesNo { player, .. } => (player, PlayerAction::YesNo(true)),
+            Pending::ChooseCards {
+                player,
+                options,
+                min,
+                ..
+            } => {
+                let objects = options.into_iter().take(usize::from(min.max(1))).collect();
+                (player, PlayerAction::ChooseObjects { objects })
+            }
+            Pending::DiscardChoice { player, count } => {
+                if e.state().turn.step == Step::Cleanup {
+                    discarded += usize::from(count);
+                }
+                let hand = e.state().zones.list(ZoneLocation::Hand(player));
+                let objects = hand.iter().copied().take(usize::from(count)).collect();
+                (player, PlayerAction::ChooseObjects { objects })
+            }
+            _ => unreachable!(),
+        };
+        e.apply(player, action).expect("the answer was offered");
+    }
+    panic!("still asking: {:?}", e.pending());
+}
+
+/// Whether `seat` holds priority in their own first main phase with nothing
+/// on the stack.
+pub fn in_own_main(e: &Engine<RegistryLookup>, seat: PlayerId) -> bool {
+    e.state().turn.active == seat
+        && e.state().turn.phase == Phase::FirstMain
+        && stack_is_empty(e)
+        && matches!(e.pending(), Pending::Priority { player, .. } if *player == seat)
+}
+
 /// On to `seat`'s next own first main phase, past the other seat's turn.
 #[track_caller]
 pub fn next_main(e: &mut Engine<RegistryLookup>, seat: PlayerId) {
@@ -726,4 +788,52 @@ pub fn arrange(e: &mut Engine<RegistryLookup>, order: &[ObjectId]) -> PlayerId {
 pub fn top_of(e: &Engine<RegistryLookup>, seat: PlayerId, n: usize) -> Vec<ObjectId> {
     let library = e.state().zones.list(ZoneLocation::Library(seat));
     library.iter().rev().take(n).copied().collect()
+}
+
+/// Passes to the question how `cards` are separated into a face-down and a
+/// face-up pile, puts `down` face down and stops at the choice of a pile.
+/// Returns who separated and who chooses; the chooser is shown the face-up
+/// pile and as many unknown cards as lie face down.
+#[track_caller]
+pub fn separate(
+    e: &mut Engine<RegistryLookup>,
+    cards: &[ObjectId],
+    down: &[ObjectId],
+) -> (PlayerId, PlayerId) {
+    pass_until(e, |e| matches!(e.pending(), Pending::ChooseCards { .. }));
+    let Pending::ChooseCards {
+        player, options, ..
+    } = e.pending().clone()
+    else {
+        unreachable!()
+    };
+    assert_eq!(options, cards, "the cards looked at");
+    choose(e, down);
+    let Pending::ChoosePile {
+        player: chooser,
+        piles,
+        ..
+    } = e.pending().clone()
+    else {
+        panic!("the choice of a pile, got {:?}", e.pending())
+    };
+    let up: Vec<ObjectId> = cards
+        .iter()
+        .filter(|c| !down.contains(c))
+        .copied()
+        .collect();
+    assert_eq!((piles[0].len(), &piles[1]), (down.len(), &up));
+    assert!(piles[0].iter().all(|id| e.state().object(*id).is_none()));
+    (player, chooser)
+}
+
+/// Takes the face-down pile or the face-up one, and lets the stack resolve.
+#[track_caller]
+pub fn take_pile(e: &mut Engine<RegistryLookup>, face_down: bool) {
+    let Pending::ChoosePile { player, .. } = e.pending().clone() else {
+        panic!("the choice of a pile, got {:?}", e.pending())
+    };
+    e.apply(player, PlayerAction::ChooseMode(usize::from(!face_down)))
+        .expect("one of the piles");
+    settle(e);
 }

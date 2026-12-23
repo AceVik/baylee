@@ -260,7 +260,8 @@ impl Action {
             Self::MulliganKeep => Phrase::ActMulliganKeep,
             Self::MulliganTake => Phrase::ActMulliganTake,
             Self::AnswerYes => Phrase::ActAnswerYes,
-            Self::AnswerNo => Phrase::ActAnswerNo,
+            // The button of that name says only "No".
+            Self::AnswerNo => Phrase::ActAnswerNoKey,
             Self::NumberUp => Phrase::ActNumberUp,
             Self::NumberDown => Phrase::ActNumberDown,
             Self::TextPageUp => Phrase::ActTextPageUp,

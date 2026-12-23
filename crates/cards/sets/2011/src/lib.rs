@@ -279,6 +279,8 @@ pub mod defensive_stance;
 pub mod dementia_bat;
 #[path = "isd/demonmail_hauberk.rs"]
 pub mod demonmail_hauberk;
+#[path = "isd/deranged_assistant.rs"]
+pub mod deranged_assistant;
 #[path = "isd/desperate_ravings.rs"]
 pub mod desperate_ravings;
 #[path = "nph/despise.rs"]
@@ -333,6 +335,8 @@ pub mod endless_ranks_of_the_dead;
 pub mod entomber_exarch;
 #[path = "nph/etched_monstrosity.rs"]
 pub mod etched_monstrosity;
+#[path = "isd/evil_twin.rs"]
+pub mod evil_twin;
 #[path = "nph/exclusion_ritual.rs"]
 pub mod exclusion_ritual;
 #[path = "isd/falkenrath_marauders.rs"]
@@ -567,8 +571,12 @@ pub mod isolation_cell;
 pub mod jace_memory_adept;
 #[path = "m12/jade_mage.rs"]
 pub mod jade_mage;
+#[path = "nph/jin_gitaxias_core_augur.rs"]
+pub mod jin_gitaxias_core_augur;
 #[path = "nph/jor_kadeen_the_prevailer.rs"]
 pub mod jor_kadeen_the_prevailer;
+#[path = "cmd/kaalia_of_the_vast.rs"]
+pub mod kaalia_of_the_vast;
 #[path = "cmd/karador_ghost_chieftain.rs"]
 pub mod karador_ghost_chieftain;
 #[path = "isd/kessig_cagebreakers.rs"]
@@ -811,6 +819,8 @@ pub mod phyrexian_juggernaut;
 pub mod phyrexian_metamorph;
 #[path = "mbs/phyrexian_rebirth.rs"]
 pub mod phyrexian_rebirth;
+#[path = "mbs/phyrexian_revoker.rs"]
+pub mod phyrexian_revoker;
 #[path = "nph/phyrexian_swarmlord.rs"]
 pub mod phyrexian_swarmlord;
 #[path = "mbs/phyrexian_vatmother.rs"]
@@ -1009,6 +1019,8 @@ pub mod somberwald_spider;
 pub mod sorin_s_thirst;
 #[path = "m12/sorin_s_vengeance.rs"]
 pub mod sorin_s_vengeance;
+#[path = "nph/soul_conduit.rs"]
+pub mod soul_conduit;
 #[path = "cmd/soul_snare.rs"]
 pub mod soul_snare;
 #[path = "isd/spare_from_evil.rs"]
@@ -1075,8 +1087,12 @@ pub mod stromkirk_patrol;
 pub mod sturmgeist;
 #[path = "isd/sulfur_falls.rs"]
 pub mod sulfur_falls;
+#[path = "m12/sundial_of_the_infinite.rs"]
+pub mod sundial_of_the_infinite;
 #[path = "nph/surge_node.rs"]
 pub mod surge_node;
+#[path = "pnph/surgical_extraction.rs"]
+pub mod surgical_extraction;
 #[path = "nph/suture_priest.rs"]
 pub mod suture_priest;
 #[path = "m12/swiftfoot_boots.rs"]
@@ -1113,6 +1129,8 @@ pub mod throne_of_empires;
 pub mod thrun_the_last_troll;
 #[path = "nph/thundering_tanadon.rs"]
 pub mod thundering_tanadon;
+#[path = "m12/timely_reinforcements.rs"]
+pub mod timely_reinforcements;
 #[path = "mbs/tine_shrike.rs"]
 pub mod tine_shrike;
 #[path = "mbs/titan_forge.rs"]
@@ -1123,6 +1141,8 @@ pub mod titanic_growth;
 pub mod tormented_pariah;
 #[path = "nph/tormentor_exarch.rs"]
 pub mod tormentor_exarch;
+#[path = "nph/torpor_orb.rs"]
+pub mod torpor_orb;
 #[path = "nph/toxic_nim.rs"]
 pub mod toxic_nim;
 #[path = "mbs/training_drone.rs"]

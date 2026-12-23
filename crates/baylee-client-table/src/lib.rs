@@ -48,6 +48,11 @@
 #[cfg(test)]
 use baylee_cards_pool as _;
 
+// PLATFORM(browser): the harness is a loopback HTTP server, and a page cannot listen. Said once
+// here, so that what belongs to the harness asks for the feature alone.
+#[cfg(all(feature = "dev-control", target_arch = "wasm32"))]
+compile_error!("the `dev-control` harness needs a socket to listen on; build the page without it");
+
 pub mod abilities;
 pub mod aibadge;
 pub mod ambience;
@@ -905,6 +910,9 @@ pub struct Duel {
     /// engine numbers its options by position in a list it rebuilds against
     /// the pool of the moment, and the moment has moved.
     pub cast_answer: Option<(ObjectId, baylee_engine::choice::CastModeKind)>,
+    /// The price that way was picked at, for a spell with two ways of one
+    /// kind ([`castmodes::way_at_price`]). Read only beside `cast_answer`.
+    pub cast_price: Option<baylee_core::mana::ManaCost>,
     /// Which entry of that menu the keyboard is on.
     ///
     /// A menu the pointer can answer and the keyboard cannot is not a menu,
@@ -2177,6 +2185,8 @@ mod auto_pay_tests;
 mod choice_words_tests;
 #[cfg(test)]
 mod controlled_turn_tests;
+#[cfg(test)]
+mod granted_emerge_tests;
 #[cfg(test)]
 mod granted_flash_tests;
 #[cfg(test)]

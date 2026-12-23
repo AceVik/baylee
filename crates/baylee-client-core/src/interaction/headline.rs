@@ -120,8 +120,36 @@ impl Prompt {
         self.headline_naming_targets(lang, turn, statics, owing, name, &|_| None)
     }
 
+    /// The question for targets, with the one player it is about when it
+    /// comes once for each.
+    fn targets_headline(
+        &self,
+        lang: Lang,
+        statics: Option<&GameStatic>,
+        target_name: &dyn Fn(baylee_core::ids::DamageSourceRef) -> Option<String>,
+    ) -> String {
+        let Self::ChooseTargets {
+            reason,
+            min,
+            max,
+            whose,
+        } = self
+        else {
+            return String::new();
+        };
+        let question = targets_line(lang, reason, *min, *max, statics, target_name);
+        match whose {
+            Some(player) => {
+                let player = seat_name(lang, statics, *player);
+                Phrase::TargetForPlayer.fill(lang, &[&player, &question])
+            }
+            None => question,
+        }
+    }
+
     /// Names historical retargets only through an exact-incarnation callback.
     #[must_use]
+    #[allow(clippy::too_many_lines)] // One line per question.
     pub fn headline_naming_targets(
         &self,
         lang: Lang,
@@ -189,15 +217,20 @@ impl Prompt {
                 Phrase::DiscardCards.fill_count(lang, usize::from(*count), &[])
             }
             Self::LegendRule => Phrase::LegendRule.text(lang).to_string(),
+            // How many creatures is not the question; their total power is.
+            Self::ChooseCards {
+                reason: ChoicePrompt::CostTap,
+                power: Some(power),
+                ..
+            } => Phrase::TapWithPower.fill(lang, &[&power.to_string()]),
             Self::ChooseCards {
                 reason,
                 min,
                 max,
                 library,
+                ..
             } => choose_cards_line(lang, *reason, *min, *max, *library, statics, &name),
-            Self::ChooseTargets { reason, min, max } => {
-                targets_line(lang, reason, *min, *max, statics, target_name)
-            }
+            Self::ChooseTargets { .. } => self.targets_headline(lang, statics, target_name),
             // Landwalk choices may offer nonbasic land subtypes too. Keep
             // their question distinct from creature-type choices.
             Self::ChooseSubtype { options }
@@ -225,9 +258,7 @@ impl Prompt {
                 .unwrap_or_else(|| number_line(lang, *min, *max, *reason, &name)),
             Self::ChoosePlayer { .. } => Phrase::ChoosePlayer.text(lang).to_string(),
             Self::CastMode { options, .. } => cast_choice_headline(options, lang),
-            Self::ChoosePile { label: None, .. } => {
-                Phrase::ChoosePileForHand.text(lang).to_string()
-            }
+            Self::ChoosePile { label: None, .. } => Phrase::ChooseOnePile.text(lang).to_string(),
             // Raging River asks once per attacker, and the question can only
             // be answered when it says which attacker it is about.
             Self::ChoosePile {
@@ -244,6 +275,19 @@ impl Prompt {
             } => arrange_line(lang, *reason, *onto, *library, statics),
             Self::CostChoice => Phrase::CostChoiceHeading.text(lang).to_owned(),
             Self::LuckOffer { card } => super::opening_hand::luck_offer_line(card, lang),
+            Self::Reselect(about) => match about {
+                Reselect::Creature => Phrase::ReselectCreature,
+                Reselect::Attacked => Phrase::ReselectAttacked,
+            }
+            .text(lang)
+            .to_string(),
+            Self::FaceDownPile { min, max } => choose_line(
+                lang,
+                Phrase::NounCardsForFaceDownPile,
+                u32::from(*min),
+                u32::from(*max),
+            ),
+            Self::TakePile(used) => pile_line(lang, *used, statics),
             Self::YesNo { question, whose } => yes_no_line(lang, *question, *whose, statics, &name),
             Self::GameOver => Phrase::TheGameIsOver.text(lang).to_string(),
         }
@@ -291,6 +335,22 @@ fn choose_cards_line(
         _ => foreign_library_line(lang, reason, min, max, library, statics)
             .unwrap_or_else(|| cards_line(lang, reason, min, max, statics, name)),
     }
+}
+
+/// A choice of one of two piles, said by what becomes of it.
+fn pile_line(lang: Lang, used: PileUse, statics: Option<&GameStatic>) -> String {
+    match used {
+        PileUse::Hand { of: Some(player) } => {
+            return Phrase::ChoosePileForHandOf.fill(lang, &[&seat_name(lang, statics, player)]);
+        }
+        PileUse::Hand { of: None } => Phrase::ChoosePileForHand,
+        PileUse::Destroyed => Phrase::ChoosePileDestroyed,
+        PileUse::Sacrificed => Phrase::ChoosePileSacrificed,
+        PileUse::Exiled => Phrase::ChoosePileExiled,
+        PileUse::Other => Phrase::ChooseOnePile,
+    }
+    .text(lang)
+    .to_string()
 }
 
 /// A choice of cards from or onto another player's library, said with whose
@@ -441,6 +501,10 @@ fn choice_noun(reason: ChoicePrompt) -> Phrase {
         ChoicePrompt::BlockWith { .. } => Phrase::NounAttackersToBlock,
         ChoicePrompt::LeftPile => Phrase::NounCreaturesForLeft,
         ChoicePrompt::CamouflagePile { .. } => Phrase::NounCreaturesForPile,
+        // Time travel gives time counters to what has them, tapped or not.
+        ChoicePrompt::TappedForCounters {
+            kind: baylee_cards_dsl::CounterKind::Time,
+        } => Phrase::NounForTimeCounter,
         ChoicePrompt::TappedForCounters { .. } => Phrase::NounTappedForCounters,
         ChoicePrompt::Amass => Phrase::NounArmiesToAmass,
         ChoicePrompt::Proliferate => Phrase::NounProliferatePermanents,
@@ -904,6 +968,7 @@ fn counters_named(
         CounterKind::Reach => say(Phrase::LogCountersReach, &[]),
         CounterKind::Trample => say(Phrase::LogCountersTrample, &[]),
         CounterKind::Vigilance => say(Phrase::LogCountersVigilance, &[]),
+        baylee_cards_dsl::counters::AGE => say(Phrase::LogCountersAge, &[]),
         CounterKind::Custom(id) => {
             let noun = say(Phrase::LogCountersOther, &[]);
             baylee_cards_dsl::counters::ASSIGNED

@@ -29,6 +29,10 @@ NounTappedForCounters =
     { $count ->
        *[other] 카운터를 받을 탭된 지속물
     }
+NounForTimeCounter =
+    { $count ->
+       *[other] 시간 카운터를 하나 더 받을 지속물 또는 카드
+    }
 ChooseCounterKind = 카운터 종류 선택
 LogCountersStun =
     { $count ->

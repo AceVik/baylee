@@ -123,6 +123,8 @@ pub mod burrowing_razormaw;
 pub mod bushwhack;
 #[path = "bro/calamity_s_wake.rs"]
 pub mod calamity_s_wake;
+#[path = "40k/callidus_assassin.rs"]
+pub mod callidus_assassin;
 #[path = "40k/canoptek_scarab_swarm.rs"]
 pub mod canoptek_scarab_swarm;
 #[path = "40k/canoptek_spyder.rs"]
@@ -167,6 +169,8 @@ pub mod conscripted_infantry;
 pub mod convergence_of_dominion;
 #[path = "bro/cradle_clearcutter.rs"]
 pub mod cradle_clearcutter;
+#[path = "j22/creeping_bloodsucker.rs"]
+pub mod creeping_bloodsucker;
 #[path = "40k/cryptek.rs"]
 pub mod cryptek;
 #[path = "40k/cryptothrall.rs"]
@@ -175,6 +179,8 @@ pub mod cryptothrall;
 pub mod cybernetica_datasmith;
 #[path = "j22/daring_piracy.rs"]
 pub mod daring_piracy;
+#[path = "40k/dark_apostle.rs"]
+pub mod dark_apostle;
 #[path = "j22/deadly_plot.rs"]
 pub mod deadly_plot;
 #[path = "bro/deadly_riposte.rs"]
@@ -195,6 +201,8 @@ pub mod deny_the_witch;
 pub mod depth_charge_colossus;
 #[path = "bro/desynchronize.rs"]
 pub mod desynchronize;
+#[path = "j22/disciple_of_perdition.rs"]
+pub mod disciple_of_perdition;
 #[path = "bro/disciples_of_gix.rs"]
 pub mod disciples_of_gix;
 #[path = "j22/distinguished_conjurer.rs"]
@@ -259,6 +267,8 @@ pub mod gaea_s_courser;
 pub mod gaea_s_gift;
 #[path = "40k/gargoyle_flock.rs"]
 pub mod gargoyle_flock;
+#[path = "40k/genestealer_locus.rs"]
+pub mod genestealer_locus;
 #[path = "40k/genestealer_patriarch.rs"]
 pub mod genestealer_patriarch;
 #[path = "bro/geology_enthusiast.rs"]
@@ -335,6 +345,8 @@ pub mod hold_for_questioning;
 pub mod hormagaunt_horde;
 #[path = "bro/horned_stoneseeker.rs"]
 pub mod horned_stoneseeker;
+#[path = "bro/hurkyl_s_final_meditation.rs"]
+pub mod hurkyl_s_final_meditation;
 #[path = "40k/illuminor_szeras.rs"]
 pub mod illuminor_szeras;
 #[path = "gn3/imaryll_elfhame_elite.rs"]
@@ -375,6 +387,8 @@ pub mod kill_maim_burn;
 pub mod kill_zone_acrobat;
 #[path = "40k/knight_paladin.rs"]
 pub mod knight_paladin;
+#[path = "40k/knight_rampager.rs"]
+pub mod knight_rampager;
 #[path = "bro/koilos_roc.rs"]
 pub mod koilos_roc;
 #[path = "bro/lat_nam_adept.rs"]
@@ -409,6 +423,8 @@ pub mod lychguard;
 pub mod machine_god_s_effigy;
 #[path = "bro/machine_over_matter.rs"]
 pub mod machine_over_matter;
+#[path = "gn3/maeve_insidious_singer.rs"]
+pub mod maeve_insidious_singer;
 #[path = "40k/magnus_the_red.rs"]
 pub mod magnus_the_red;
 #[path = "40k/malanthrope.rs"]
@@ -459,6 +475,8 @@ pub mod moment_of_defiance;
 pub mod monoxa_midway_manager;
 #[path = "40k/mortarion_daemon_primarch.rs"]
 pub mod mortarion_daemon_primarch;
+#[path = "bro/myrel_shield_of_argive.rs"]
+pub mod myrel_shield_of_argive;
 #[path = "unf/nearby_planet.rs"]
 pub mod nearby_planet;
 #[path = "40k/necron_deathmark.rs"]
@@ -503,6 +521,8 @@ pub mod phalanx_vanguard;
 pub mod phyrexian_fleshgorger;
 #[path = "40k/pink_horror.rs"]
 pub mod pink_horror;
+#[path = "j22/pirated_copy.rs"]
+pub mod pirated_copy;
 #[path = "j22/planar_atlas.rs"]
 pub mod planar_atlas;
 #[path = "40k/plasmancer.rs"]
@@ -633,6 +653,8 @@ pub mod skyfisher_spider;
 pub mod skystrike_officer;
 #[path = "bro/slagstone_refinery.rs"]
 pub mod slagstone_refinery;
+#[path = "40k/sloppity_bilepiper.rs"]
+pub mod sloppity_bilepiper;
 #[path = "j22/soul_read.rs"]
 pub mod soul_read;
 #[path = "40k/space_marine_devastator.rs"]
@@ -701,6 +723,8 @@ pub mod tervigon;
 pub mod the_archimandrite;
 #[path = "unf/the_big_top.rs"]
 pub mod the_big_top;
+#[path = "40k/the_first_tyrannic_war.rs"]
+pub mod the_first_tyrannic_war;
 #[path = "40k/the_flesh_is_weak.rs"]
 pub mod the_flesh_is_weak;
 #[path = "bro/the_mightstone_and_weakstone.rs"]
@@ -741,6 +765,8 @@ pub mod titania_nature_s_force;
 pub mod titania_s_command;
 #[path = "bro/titania_voice_of_gaea.rs"]
 pub mod titania_voice_of_gaea;
+#[path = "bro/tocasia_dig_site_mentor.rs"]
+pub mod tocasia_dig_site_mentor;
 #[path = "bro/tocasia_s_dig_site.rs"]
 pub mod tocasia_s_dig_site;
 #[path = "bro/tocasia_s_onulet.rs"]
@@ -759,6 +785,8 @@ pub mod tomb_fortress;
 pub mod tower_worker;
 #[path = "j22/towering_gibbon.rs"]
 pub mod towering_gibbon;
+#[path = "40k/toxicrene.rs"]
+pub mod toxicrene;
 #[path = "bro/transmogrant_altar.rs"]
 pub mod transmogrant_altar;
 #[path = "bro/transmogrant_s_crown.rs"]
@@ -791,6 +819,8 @@ pub mod union_of_the_third_path;
 pub mod unleash_shell;
 #[path = "brc/urza_chief_artificer.rs"]
 pub mod urza_chief_artificer;
+#[path = "bro/urza_lord_protector.rs"]
+pub mod urza_lord_protector;
 #[path = "bro/urza_powerstone_prodigy.rs"]
 pub mod urza_powerstone_prodigy;
 #[path = "bro/urza_s_command.rs"]

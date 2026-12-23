@@ -6,7 +6,7 @@ use crate::prevention::{ChosenSource, Shield};
 use crate::state::{CardLookup, DelayedTrigger};
 use crate::zone::ZonePosition;
 use baylee_core::ids::CardIndex;
-use baylee_core::preset::{FormatId, GamePreset, HouseRules, SeatController, SeatSpec};
+use baylee_core::preset::{FormatId, GamePreset, SeatController, SeatSpec};
 
 const P: PlayerId = PlayerId::new(0);
 
@@ -70,7 +70,7 @@ fn game() -> GameState {
             rules: baylee_core::card_metadata::RulesMetadata::default(),
             format: FormatId::Freeform,
             seed: 15,
-            house_rules: HouseRules::default(),
+            house_rules: crate::engine::testkit::house_rules(),
             modifiers: vec![],
             prints: vec![],
             seats: (0..2)

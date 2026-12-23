@@ -27,7 +27,8 @@ pub(crate) struct Board<'a> {
     /// handle, in handle order.
     aims: Vec<(ObjectId, Defender)>,
     /// Whether any permanent on `view.battlefield` has a static
-    /// `AssignCombatDamageUsingToughness*` ability (`CR 510.1c`).
+    /// `AssignCombatDamageUsingToughness*` ability or reads a negative power as
+    /// a positive one (`CR 510.1a`, `CR 510.1c`).
     has_toughness_damage: bool,
 }
 
@@ -111,6 +112,9 @@ fn permanent_has_toughness_rule(perm: &PublicObject) -> bool {
                         sa.modifier,
                         baylee_cards_dsl::Modifier::AssignCombatDamageUsingToughness
                             | baylee_cards_dsl::Modifier::AssignCombatDamageUsingToughnessIfToughnessGreater
+                            | baylee_cards_dsl::Modifier::Rule(
+                                baylee_cards_dsl::StaticRule::NegativePowerDealsDamage
+                            )
                     )
             )
         })
@@ -144,6 +148,7 @@ fn toughness_filter_matches(
 fn apply_toughness_combat_damage(view: &PlayerView, target: &PublicObject, fighter: &mut Fighter) {
     let mut use_toughness = false;
     let mut use_greater = false;
+    let mut use_negative = false;
     for perm in &view.battlefield {
         let Some(card) = perm.card else {
             continue;
@@ -166,6 +171,11 @@ fn apply_toughness_combat_damage(view: &PlayerView, target: &PublicObject, fight
                 {
                     use_greater = true;
                 }
+                baylee_cards_dsl::Modifier::Rule(
+                    baylee_cards_dsl::StaticRule::NegativePowerDealsDamage,
+                ) if toughness_filter_matches(&sa.filter, perm, target) => {
+                    use_negative = true;
+                }
                 _ => {}
             }
         }
@@ -174,6 +184,8 @@ fn apply_toughness_combat_damage(view: &PlayerView, target: &PublicObject, fight
         fighter.power = fighter.toughness.max(0);
     } else if use_greater {
         fighter.power = fighter.power.max(fighter.toughness).max(0);
+    } else if use_negative && target.power.is_some_and(|power| power < 0) {
+        fighter.power = target.power.map_or(0, |power| i32::from(power).abs());
     }
 }
 

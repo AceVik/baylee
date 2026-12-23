@@ -5,6 +5,7 @@ use super::*;
 
 mod acidic_slime;
 mod aclazotz_deepest_betrayal;
+mod admiral_brass_unsinkable;
 mod aerathi_berserker;
 mod airdrop_condor;
 mod aku_djinn;
@@ -56,6 +57,7 @@ mod chandler;
 mod charging_bandits;
 mod charging_rhino;
 mod chimney_imp;
+mod cloud_ex_soldier;
 mod coastal_hornclaw;
 mod cockatrice;
 mod coffin_puppets;

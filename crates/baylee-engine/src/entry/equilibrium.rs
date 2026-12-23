@@ -13,6 +13,7 @@ fn entry_rule(rule: ReplacementRule) -> bool {
             | ReplacementRule::EnterTappedIf { .. }
             | ReplacementRule::EnterUntappedIf { .. }
             | ReplacementRule::EnterAsAdditionalTypesAndPt { .. }
+            | ReplacementRule::EnterTappedAttacking { .. }
     )
 }
 
@@ -294,7 +295,8 @@ fn applicable(state: &GameState, entry: &mut Attempt) -> Vec<EntryCandidate> {
                 )
             }
             ReplacementRule::EnterTappedIf { filter, condition }
-            | ReplacementRule::EnterUntappedIf { filter, condition } => {
+            | ReplacementRule::EnterUntappedIf { filter, condition }
+            | ReplacementRule::EnterTappedAttacking { filter, condition } => {
                 crate::eval::condition_holds(state, controller, rule.source, condition)
                     && crate::eval::matches_projected(
                         filter,
@@ -429,6 +431,10 @@ fn apply_candidate(state: &GameState, entry: &mut Attempt, candidate: EntryCandi
                 }
                 ReplacementRule::EnterUntapped(_) | ReplacementRule::EnterUntappedIf { .. } => {
                     entry.tapped = false;
+                }
+                ReplacementRule::EnterTappedAttacking { .. } => {
+                    entry.tapped = true;
+                    entry.attacking = super::attacking::Attacking::Owed;
                 }
                 ReplacementRule::EnterAsAdditionalTypesAndPt {
                     add_types,

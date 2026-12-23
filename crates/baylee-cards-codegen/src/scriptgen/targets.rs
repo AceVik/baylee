@@ -1068,6 +1068,10 @@ impl Tx<'_> {
                 state.has_controller = true;
                 "Filter::ControlledByActivePlayer".to_string()
             }
+            "!ActivePlayerCtrl" => {
+                state.has_controller = true;
+                "Filter::Not(&Filter::ControlledByActivePlayer)".to_string()
+            }
             "ControlledBy DelayTriggerRemembered" if self.reflexive_remembers_active_player => {
                 self.reflexive_active_player_read.set(true);
                 state.has_controller = true;
@@ -1308,6 +1312,12 @@ impl Tx<'_> {
             "attacking" => "Filter::Attacking".to_string(),
             "!attacking" => "Filter::Not(&Filter::Attacking)".to_string(),
             "attackingYou" => "Filter::AttackingYou".to_string(),
+            _ if let Some(whom) = Self::lane_triggers2_attacking_atom(atom) => whom,
+            // "Attacking that player", of the player this creature attacks.
+            "attacking TriggeredDefender" if self.trigger_about_self_attacking => {
+                "Filter::AttackingDefender(DefenderIs::Player(PlayerRel::DefendingPlayer))"
+                    .to_string()
+            }
             "attackersBandedWith" => "Filter::BandedWithSource".to_string(),
             "blocking" => "Filter::Blocking".to_string(),
             "!blocking" => "Filter::Not(&Filter::Blocking)".to_string(),
@@ -1428,6 +1438,9 @@ impl Tx<'_> {
             "!ChosenColor" | "nonChosenColor" => {
                 "Filter::Not(&Filter::OfSourceChosenColor)".to_string()
             }
+            "ChosenType" if let Some(kind) = self.chosen_card_type => {
+                format!("Filter::HasType({kind})")
+            }
             "ChosenType"
                 if self.has_chosen_creature_type()
                     || (self.has_chosen_basic_land_type()
@@ -1464,6 +1477,10 @@ impl Tx<'_> {
             "withRampage" => "Filter::HasRampage".to_string(),
             "!withRampage" => "Filter::Not(&Filter::HasRampage)".to_string(),
             "withToxic" => "Filter::HasToxic".to_string(),
+            "HauntedBy" => "Filter::HauntedBySource".to_string(),
+            "sameName" => "Filter::SameNameAsSource".to_string(),
+            "hasXCost" => "Filter::XInManaCost".to_string(),
+            "!hasXCost" => "Filter::Not(&Filter::XInManaCost)".to_string(),
             "!withToxic" | "withoutToxic" => "Filter::Not(&Filter::HasToxic)".to_string(),
             "ThisTurnEntered" if !card_zone => "Filter::EnteredThisTurn".to_string(),
             "!ThisTurnEntered" if !card_zone => "Filter::Not(&Filter::EnteredThisTurn)".to_string(),
@@ -1791,6 +1808,10 @@ impl Tx<'_> {
                     expr
                 } else if let Some(expr) = self.lane_filter_atom(other, card_zone) {
                     expr
+                } else if let Some(expr) = self.lane_filters_atom(other) {
+                    expr
+                } else if let Some(expr) = self.lane_mixed2_atom(other) {
+                    expr
                 } else {
                     let (negated, name) = other
                         .strip_prefix("non")
@@ -1853,6 +1874,9 @@ impl Tx<'_> {
 
     #[allow(clippy::too_many_lines)]
     fn filter_expr_in_zone_inner(&self, valid: &str, card_zone: bool) -> Option<String> {
+        if let Some((which, named)) = valid.split_once("+sharesNameWith Valid ") {
+            return self.lane_faults_shares_a_name(which, named, card_zone);
+        }
         let raw_alts: Vec<&str> = valid.split(',').collect();
         let mut alternatives = Vec::new();
         for &alt in &raw_alts {
@@ -1874,11 +1898,13 @@ impl Tx<'_> {
             let mut clauses = Vec::new();
             let mut state = FilterAltState::default();
             let raw_atoms: Vec<&str> = if alt.contains("AttachedTo ")
+                || alt.contains("AttachedByValid ")
                 || alt.contains("SharesColorWith Valid ")
                 || alt.contains("sharesCreatureTypeWith Valid ")
                 || alt.contains("SharesCreatureTypeWith Valid ")
                 || alt.contains("ControlledBy Player.")
                 || alt.contains("sharesNameWith Remembered.")
+                || alt.contains("attacking Valid ")
             {
                 let Some((base, tail)) = alt.split_once('.') else {
                     return self.deny(format!("filter base `{}`", alt.trim()));
@@ -1903,6 +1929,7 @@ impl Tx<'_> {
                         || t.starts_with("!sharesCreatureTypeWith Valid ")
                         || t.starts_with("SharesCreatureTypeWith Valid ")
                         || t.starts_with("!SharesCreatureTypeWith Valid ")
+                        || t.starts_with("attacking Valid ")
                     {
                         saw_embedded = true;
                     }
@@ -1932,7 +1959,12 @@ impl Tx<'_> {
                         .map(str::trim)
                         .filter(|a| !a.is_empty())
                         .collect();
-                    let Some(expr) = self.wave28a_targeted_base_filter(&tail, &mut state) else {
+                    // The target's name, not the one of the card that asks.
+                    let of_the_target = tail.contains(&"sameName");
+                    let read = (!of_the_target)
+                        .then(|| self.wave28a_targeted_base_filter(&tail, &mut state))
+                        .flatten();
+                    let Some(expr) = read else {
                         self.note("filter base `Targeted`".to_string());
                         return None;
                     };
@@ -2090,7 +2122,9 @@ impl Tx<'_> {
         if let Some(spec) = self.any_target_with_object_exclusions(valid) {
             return Some(spec);
         }
-        if let Some(mixed) = self.mixed_player_object_target(valid, api) {
+        if matches!(api, "DealDamage" | "PreventDamage" | "Attach")
+            && let Some(mixed) = self.mixed_player_object_target(valid)
+        {
             return Some(mixed);
         }
         // A cast-time first target cannot refer to a resolution-only target, chooser, or reference.
@@ -2217,8 +2251,10 @@ impl Tx<'_> {
         Some(format!("TargetSpec::PlayerOrObject(&{name})"))
     }
 
-    fn mixed_player_object_target(&mut self, valid: &str, api: &str) -> Option<String> {
-        if !matches!(api, "DealDamage" | "PreventDamage" | "Attach") || !valid.contains(',') {
+    /// "Target creature or player": only for effects that mean something to
+    /// both, which the caller answers for.
+    pub(super) fn mixed_player_object_target(&mut self, valid: &str) -> Option<String> {
+        if !valid.contains(',') {
             return None;
         }
         let alts: Vec<&str> = valid
@@ -2272,16 +2308,25 @@ impl Tx<'_> {
     /// "Target activated ability [from a <valid> source]":
     /// `TargetSpec::AbilityOnStack` over `Filter::ActivatedAbilityFrom`.
     pub(super) fn activated_ability_target(&mut self, valid: &str) -> Option<String> {
-        // Beside a planeswalker the printed word is "loyalty ability", and the
-        // filter knows the source of an ability, not which kind it is.
+        // The script names the permanent only; the print names the ability.
+        let printed = self.oracle.to_ascii_lowercase();
+        let loyalty = printed.contains("target loyalty ability");
+        let named = loyalty || printed.contains("target activated ability");
+        // Beside a planeswalker the printed word is "loyalty ability": where the
+        // print names neither, or other permanents stand in the same list, this
+        // would say too much.
         if valid
             .split(',')
             .any(|alt| alt.trim().starts_with("Planeswalker"))
+            && (!named || valid.contains(','))
         {
             return self.deny("a target loyalty ability".to_string());
         }
         let source = self.filter_expr(valid)?;
-        let expr = format!("Filter::ActivatedAbilityFrom(&{source})");
+        let mut expr = format!("Filter::ActivatedAbilityFrom(&{source})");
+        if loyalty {
+            expr = format!("Filter::And(&[Filter::LoyaltyAbility, {expr}])");
+        }
         let name = self.body.filter_static("TARGET", &expr);
         Some(format!("TargetSpec::AbilityOnStack(&{name})"))
     }
@@ -2605,6 +2650,10 @@ impl Tx<'_> {
             // it on the stack). Not "each opponent", which is what the
             // hand-written cards had said (Rhystic Study).
             "TriggeredActivator" if trigger == Some("SpellCast") => "PlayerRel::EventPlayer",
+            // Whoever helped to pay for it (`lane_mixed2_helped_spell_trigger`).
+            "TriggeredSpellAbility>ManaSpender.Other" if trigger == Some("SpellCastWithHelp") => {
+                "PlayerRel::EventPlayer"
+            }
             // "That spell's controller": the spell is the event's object,
             // asked for its controller as the ability resolves, last known
             // if it has left the stack (CR 608.2h).

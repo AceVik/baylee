@@ -12,16 +12,21 @@ pub(crate) mod battles;
 mod becomes_target;
 pub(crate) mod bird_entry;
 mod combat_keywords;
+mod compound;
+mod damage_events;
 mod discarded;
 mod emblems;
 mod entry_keywords;
 mod event_groups;
 mod events;
+pub(crate) mod first_tap;
 mod flanking;
+mod lane_triggers;
 mod matching;
 mod provoke;
 mod radiation;
 mod return_keywords;
+pub(crate) mod rules_then;
 mod sagas;
 pub(crate) mod shared_step;
 mod soulbond;
@@ -29,6 +34,7 @@ mod speed;
 mod watches;
 
 pub(crate) use becomes_target::record_targeted_this_turn;
+pub(crate) use compound::{had_its_go, only_once, take_its_go};
 pub(crate) use return_keywords::return_keyword_counts;
 
 use crate::eval;
@@ -202,20 +208,45 @@ fn ability_context(
     }
 }
 
+/// The event a trigger's condition is asked about.
+#[derive(Clone, Copy)]
+struct AskedOf<'a> {
+    trigger: &'a Trigger,
+    entry: &'a crate::event::JournalEntry,
+    /// Everything that happened with it: several sources may have dealt one
+    /// amount of damage.
+    batch: &'a [crate::event::JournalEntry],
+}
+
+/// Whether a condition can only be asked of an event.
+fn is_about_the_event(condition: Condition) -> bool {
+    eval::condition_reads_event(condition) || eval::condition_reads_event_amount(condition)
+}
+
 fn condition_matches(
     state: &GameState,
     condition: Option<Condition>,
     you: PlayerId,
     context: RuleContext,
     source_version: Option<u32>,
-    entry: Option<&crate::event::JournalEntry>,
+    asked: Option<AskedOf<'_>>,
 ) -> bool {
     let Some(condition) = condition else {
         return true;
     };
-    if !eval::condition_reads_event(condition) {
+    if !is_about_the_event(condition) {
         return eval::condition_holds_with_context(state, you, context, condition);
     }
+    let entry = asked.map(|asked| asked.entry);
+    let amount = asked
+        .filter(|_| eval::condition_reads_event_amount(condition))
+        .and_then(
+            |AskedOf {
+                 trigger,
+                 entry,
+                 batch,
+             }| { event_amount_for(trigger, &entry.event, batch, state, you, context) },
+        );
     // The event's object as the event saw it: the permanent that moved, or
     // the creature a blocker blocked (Wall of Caltrops' "that creature").
     let event = entry.and_then(|entry| {
@@ -224,13 +255,32 @@ fn condition_matches(
                 object
             }
             GameEvent::BecameBlocker { attacker, .. } => attacker,
+            GameEvent::BecameAttacker { object, .. }
+                if eval::condition_reads_attacked_player(condition) =>
+            {
+                object
+            }
+            // The spell whose payment increment asks about (CR 702.191a).
+            GameEvent::SpellCast { object, .. }
+                if matches!(condition, Condition::EventManaSpentAboveStats) =>
+            {
+                object
+            }
             _ => return None,
         };
         state
             .event_object_identity(object, entry.seq)
             .map(|(version, _)| baylee_core::ids::DamageSourceRef { object, version })
     });
-    eval::condition_with_event(state, you, context, condition, source_version, event)
+    eval::condition_with_event_amount(
+        state,
+        you,
+        context,
+        condition,
+        source_version,
+        event,
+        amount,
+    )
 }
 
 fn freeze_trigger(state: &GameState, trigger: &mut PendingTrigger) {
@@ -289,7 +339,10 @@ const fn triggered_parts(ability: &'static AbilityDef) -> Option<Firing<'static>
             condition,
             ..
         } => Some(Firing {
-            trigger,
+            trigger: match trigger {
+                Trigger::OnlyOnce(event) => event,
+                event => event,
+            },
             zone: *zone,
             once_per_turn: *once_per_turn
                 || matches!(
@@ -297,7 +350,7 @@ const fn triggered_parts(ability: &'static AbilityDef) -> Option<Firing<'static>
                     Trigger::CommittedCrime {
                         once_per_turn: true,
                         ..
-                    }
+                    } | Trigger::OnlyOnce(_)
                 ),
             condition: *condition,
         }),
@@ -462,7 +515,7 @@ fn graveyard_triggers(
                 TriggerZone::Battlefield => continue,
             };
             let context = ability_context(state, object, &list, index);
-            let condition_reads_event = firing.condition.is_some_and(eval::condition_reads_event);
+            let condition_reads_event = firing.condition.is_some_and(is_about_the_event);
             if !condition_reads_event
                 && !condition_matches(state, firing.condition, owner, context, None, None)
             {
@@ -477,9 +530,18 @@ fn graveyard_triggers(
                 }
                 // The cards put into graveyards by one instruction are one
                 // event, and what exists right after it is asked (CR 603.10):
-                // a card milled first sees the one milled with it.
+                // a card milled first sees the one milled with it. A death is
+                // looked at from right before it (CR 603.10a): a creature that
+                // dies with another was not in the graveyard yet.
                 let asked_at = if matches!(firing.trigger, Trigger::PutIntoGraveyard { .. }) {
                     event_groups::last_seq_of_move(events, at)
+                } else if expected_zone == Zone::Graveyard
+                    && trigger_looks_back(firing.trigger)
+                    // COMPAT(rules_revision 6): below it such a card saw what
+                    // died with it when its own row came first.
+                    && state.rules_revision >= 6
+                {
+                    event_groups::first_seq_of_move(events, at).saturating_sub(1)
                 } else {
                     entry.seq
                 };
@@ -495,7 +557,11 @@ fn graveyard_triggers(
                             owner,
                             context,
                             Some(object.version),
-                            Some(entry),
+                            Some(AskedOf {
+                                trigger: firing.trigger,
+                                entry,
+                                batch: events,
+                            }),
                         ))
                 {
                     continue;
@@ -1365,7 +1431,11 @@ fn collect_for_objects(
             let trigger = firing.trigger;
             let observes_tap = matches!(
                 trigger,
-                Trigger::BecomesTapped(_) | Trigger::BecomesUntapped(_)
+                Trigger::BecomesTapped(_)
+                    | Trigger::BecomesTappedFirstTimeEachTurn(_)
+                    | Trigger::BecomesUntapped(_)
+                    | Trigger::TappedForTeamwork(_)
+                    | Trigger::OneOrMoreBecomeTapped(_)
             );
             let text = state.effect_text(fx);
             let context = RuleContext {
@@ -1447,7 +1517,11 @@ fn collect_for_objects(
                         controller,
                         context,
                         Some(source.version),
-                        Some(entry),
+                        Some(AskedOf {
+                            trigger,
+                            entry,
+                            batch: events,
+                        }),
                     )
                 {
                     continue;
@@ -1849,7 +1923,11 @@ fn collect_for_objects(
             let trigger = firing.trigger;
             let observes_tap = matches!(
                 trigger,
-                Trigger::BecomesTapped(_) | Trigger::BecomesUntapped(_)
+                Trigger::BecomesTapped(_)
+                    | Trigger::BecomesTappedFirstTimeEachTurn(_)
+                    | Trigger::BecomesUntapped(_)
+                    | Trigger::TappedForTeamwork(_)
+                    | Trigger::OneOrMoreBecomeTapped(_)
             );
             let is_phase_out_trigger = matches!(
                 trigger,
@@ -1874,7 +1952,7 @@ fn collect_for_objects(
                 reference: None,
                 event_mana_value: None,
             };
-            let condition_reads_event = firing.condition.is_some_and(eval::condition_reads_event);
+            let condition_reads_event = firing.condition.is_some_and(is_about_the_event);
             let obj_condition_holds = !condition_reads_event
                 && condition_matches(
                     state,
@@ -1951,7 +2029,11 @@ fn collect_for_objects(
                             controller,
                             context,
                             Some(source.version),
-                            Some(entry),
+                            Some(AskedOf {
+                                trigger,
+                                entry,
+                                batch: events,
+                            }),
                         )
                     };
                 if !cond_ok {
@@ -2008,6 +2090,16 @@ fn collect_for_objects(
                     }
                     continue;
                 }
+                let Some(trigger) = compound::alternative(
+                    trigger,
+                    &entry.event,
+                    events,
+                    state,
+                    context,
+                    controller,
+                ) else {
+                    continue;
+                };
                 let linked_hit = (*trigger == Trigger::LinkedCreatureLeaves).then(|| {
                     crate::resolve::linked_reanimation::departure(source, list.acquisition, entry)
                 });

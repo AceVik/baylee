@@ -425,6 +425,9 @@ One pick covers every listed tap and the cast. For example, when
 `{"ask":"q12","pick":["a2"],"then":{"targets":["P2"]}}` can also name
 its target. The API and [MCP seats](client-mcp.md#pay-and-cast-with-one-answer)
 share the payment and target checks (`llm::Payment`, `llm::NamedTargets`).
+A card that asks once for each opponent (Mass Mutiny) takes the target named
+for each as its question comes, in any order; an opponent for whom none was
+named is declined where the card says "up to one".
 Each tap still has its own engine decision. These decisions do not need
 a new model call. A tap with a real choice can pause payment (below).
 

@@ -239,8 +239,10 @@ impl Platform {
     /// The platform this build runs on.
     #[must_use]
     pub const fn current() -> Self {
+        // PLATFORM(browser, mobile): the one place that says which this is.
         if cfg!(any(target_os = "android", target_os = "ios")) {
             Self::Mobile
+        // PLATFORM(browser): as above.
         } else if cfg!(target_arch = "wasm32") {
             Self::Web
         } else {
@@ -319,6 +321,7 @@ impl Default for InputClass {
 /// a browser on the same phone say the same.
 #[must_use]
 pub fn touch_first() -> bool {
+    // PLATFORM(browser): a page runs on phones and desktops alike and asks which it is on.
     #[cfg(target_arch = "wasm32")]
     {
         web_sys::window()

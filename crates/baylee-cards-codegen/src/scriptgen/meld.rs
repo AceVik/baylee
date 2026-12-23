@@ -251,6 +251,7 @@ fn has_unsupported_melded_fields(body: &crate::body::CardBody) -> bool {
         fuse,
         beam_me_up,
         copies,
+        deck_rules,
         behold_or_pay,
         mutate,
         plot,
@@ -264,6 +265,7 @@ fn has_unsupported_melded_fields(body: &crate::body::CardBody) -> bool {
         waterbend,
         cost_reduction,
         entwine,
+        modes_instead,
         buyback,
         multikicker,
         additional_costs,
@@ -283,6 +285,7 @@ fn has_unsupported_melded_fields(body: &crate::body::CardBody) -> bool {
         flashback_parts,
         morph_parts,
         additional_costs,
+        deck_rules,
     ];
     let flags = [
         *convoke,
@@ -332,6 +335,7 @@ fn has_unsupported_melded_fields(body: &crate::body::CardBody) -> bool {
         optional_cost,
         cost_reduction,
         entwine,
+        modes_instead,
         buyback,
         multikicker,
         kicked_targets,

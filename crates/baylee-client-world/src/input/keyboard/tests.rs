@@ -275,7 +275,7 @@ fn the_scene_stops_on_capture_or_focus_loss_and_never_resumes_a_key_typed_in_cha
     assert_eq!(tick(&mut app), Some(stop));
     app.world_mut().get_mut::<Window>(window).unwrap().focused = true;
     assert_eq!(tick(&mut app), None);
-    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+    #[cfg(feature = "dev-control")]
     {
         app.insert_resource(crate::PassiveInput);
         app.world_mut().get_mut::<Window>(window).unwrap().focused = false;

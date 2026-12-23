@@ -690,4 +690,24 @@ pub(super) static ROWS: &[(&TokenDef, &[&str])] = &[
             "Equipped creature has double strike.",
         ],
     ),
+    // Born to Drive, Prodigy's Prototype, Reckoner Bankbuster and Shorikai.
+    (
+        &token::PILOT_1_1_AB96ACF65,
+        &["This token crews Vehicles as though its power were 2 greater."],
+    ),
+    // Outlaws' Merriment.
+    (
+        &token::HUMAN_ROGUE_1_2_WHITE_RED_HASTE_A3EF5E792,
+        &["When this token enters, it deals 1 damage to any target."],
+    ),
+    // Gwyndala, the Progeny. The compiled Equip ability precedes the stat bonus.
+    (
+        &token::NEUROFLUX_HEIRLOOM_EQUIP_2_A837D70E1,
+        &["Equip {2}", "Equipped creature gets +1/+1."],
+    ),
+    // Worzel, the Protector.
+    (
+        &token::CAT_1_1_WHITE_A767DE235,
+        &["{T}: Put a loyalty counter on each planeswalker you control."],
+    ),
 ];

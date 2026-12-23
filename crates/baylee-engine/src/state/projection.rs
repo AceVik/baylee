@@ -4,6 +4,36 @@
 use super::*;
 
 impl GameState {
+    /// Tells the projection that a life total is another one: a size that
+    /// reads it (CR 604.3, CR 613.4a) is another one too, on the battlefield
+    /// and as a card anywhere else.
+    pub(crate) fn life_totals_changed(&mut self) {
+        let revision = self.rules_revision;
+        let reads = |modifier| super::reads::modifier_reads_life(modifier, revision);
+        if self.effects.iter().any(|fx| reads(fx.modifier))
+            || self.printed_pt_cda.iter().any(|(_, cda)| reads(*cda))
+        {
+            self.invalidate_projections();
+        }
+    }
+
+    /// The same for the counters a player has: a size that counts them ("+1/+1
+    /// for each experience counter you have") is another one at once (CR 611.3a).
+    ///
+    /// `COMPAT(rules_revision 6)`: below it that size stayed what it was until
+    /// something else moved.
+    pub(crate) fn player_counters_changed(&mut self) {
+        if self.rules_revision < 6 {
+            return;
+        }
+        let reads = super::reads::modifier_reads_player_counters;
+        if self.effects.iter().any(|fx| reads(&fx.modifier))
+            || self.printed_pt_cda.iter().any(|(_, cda)| reads(cda))
+        {
+            self.invalidate_projections();
+        }
+    }
+
     /// Hot path: one generation compare. When stale, permanents and stack
     /// objects are re-projected through the layer system (CR 613).
     ///
@@ -32,6 +62,7 @@ impl GameState {
             self.stack_projection_set_is_consistent(),
             "stack_projectable drifted from the stack"
         );
+        self.watch_unspent_mana();
         if self.characteristics_generation == self.effects.generation {
             return;
         }

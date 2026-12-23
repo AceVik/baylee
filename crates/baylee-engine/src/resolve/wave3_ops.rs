@@ -68,14 +68,25 @@ pub(super) fn bind_remembered_object(state: &GameState, res: &mut Resolution, id
     res.event_object = Some(id);
     if let Some(obj) = state.object_or_departed(id) {
         let power = obj.characteristics().power.unwrap_or(0);
-        res.subject.set_event_identity(Some((
-            DamageSourceRef {
-                object: id,
-                version: obj.version,
-            },
-            power,
-        )));
+        let reference = still_entering(state, id).unwrap_or(DamageSourceRef {
+            object: id,
+            version: obj.version,
+        });
+        res.subject.set_event_identity(Some((reference, power)));
     }
+}
+
+/// The permanent a card becomes that this instruction puts onto the battlefield,
+/// while something about its entry (a counter doubler, a choice made as it
+/// enters) is still to be settled (CR 400.7).
+// lane triggers2
+pub(super) fn still_entering(state: &GameState, id: ObjectId) -> Option<DamageSourceRef> {
+    // COMPAT(rules_revision 6): below it "it" stayed the card it was before it
+    // entered, so the rest of the sentence missed the permanent.
+    if state.rules_revision < 6 {
+        return None;
+    }
+    crate::entry::battlefield_reference(state, id)
 }
 
 /// Grant protection from `res.source_chosen_color(state)` until end of turn to
@@ -342,7 +353,7 @@ pub(super) fn advance_repeat_frame(
                 return None;
             }
         };
-        let mut pass = flatten(step_effects);
+        let mut pass = program(state, step_effects);
         pass.push(op);
         let at = res.pc + 1;
         res.effects.splice(at..at, pass);
@@ -369,9 +380,16 @@ pub(super) fn exec_for_each_player(
             return None;
         }
         let cap = super::immediate::REPEAT_CAP as usize;
-        // "Two target players. Each of them …": the targets, which only the
-        // resolution knows.
-        let mut seats = if players == PlayerRel::Chosen {
+        // Who the resolution remembers, and which players "two target players"
+        // are, only the resolution can say.
+        let mut seats = if matches!(
+            players,
+            PlayerRel::RememberedPlayer
+                | PlayerRel::RememberedOpponent
+                | PlayerRel::UnrememberedPlayer
+                | PlayerRel::Chosen
+                | PlayerRel::ControllerOfTarget
+        ) {
             super::players_of(players, state, res.controller, res)
         } else {
             eval::players(players, state, res.controller).unwrap_or_default()
@@ -390,7 +408,7 @@ pub(super) fn exec_for_each_player(
             saved_event_player: res.subject.event_player(),
         });
     }
-    advance_repeat_frame(state, res, effects, op)
+    damage_together::advance(state, res, effects, op)
 }
 
 /// Start executing ordered `(player, branch_index)` steps for [`Effect::PlayersChooseMode`].
@@ -730,7 +748,7 @@ fn schedule_chosen_then(
 ) {
     if chosen.len() == 1 {
         let next = res.pc + 1;
-        res.effects.splice(next..next, flatten(then));
+        res.effects.splice(next..next, program(state, then));
         return;
     }
     let sentinel = Effect::RepeatEach {
@@ -992,7 +1010,7 @@ fn peek_and_reveal_finish_inner(
     }
     if !chosen.is_empty() && !if_picked.is_empty() {
         let next = res.pc + 1;
-        res.effects.splice(next..next, flatten(if_picked));
+        res.effects.splice(next..next, program(state, if_picked));
     }
     place_peek_rest(state, res, lib_owner, remaining, rest)
 }
@@ -1326,7 +1344,7 @@ fn advance_hand_reveal(
     }
     if any_revealed && !if_revealed.is_empty() {
         let next = res.pc + 1;
-        res.effects.splice(next..next, flatten(if_revealed));
+        res.effects.splice(next..next, program(state, if_revealed));
     }
     None
 }

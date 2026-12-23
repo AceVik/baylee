@@ -67,6 +67,8 @@ pub mod blade_of_the_oni;
 pub mod blossom_prancer;
 #[path = "neo/boon_of_boseiju.rs"]
 pub mod boon_of_boseiju;
+#[path = "neo/born_to_drive.rs"]
+pub mod born_to_drive;
 #[path = "neo/boseiju_reaches_skyward.rs"]
 pub mod boseiju_reaches_skyward;
 #[path = "neo/boseiju_who_endures.rs"]
@@ -93,10 +95,14 @@ pub mod coiling_stalker;
 pub mod colossal_skyturtle;
 #[path = "neo/commune_with_spirits.rs"]
 pub mod commune_with_spirits;
+#[path = "nec/concord_with_the_kami.rs"]
+pub mod concord_with_the_kami;
 #[path = "neo/containment_construct.rs"]
 pub mod containment_construct;
 #[path = "neo/covert_technician.rs"]
 pub mod covert_technician;
+#[path = "neo/crackling_emergence.rs"]
+pub mod crackling_emergence;
 #[path = "nec/cyberdrive_awakener.rs"]
 pub mod cyberdrive_awakener;
 #[path = "neo/debt_to_the_kami.rs"]
@@ -123,6 +129,8 @@ pub mod eiganjo_exemplar;
 pub mod eiganjo_seat_of_the_empire;
 #[path = "neo/eiganjo_uprising.rs"]
 pub mod eiganjo_uprising;
+#[path = "neo/enormous_energy_blade.rs"]
+pub mod enormous_energy_blade;
 #[path = "neo/enthusiastic_mechanaut.rs"]
 pub mod enthusiastic_mechanaut;
 #[path = "neo/era_of_enlightenment.rs"]
@@ -157,6 +165,8 @@ pub mod gloomshrieker;
 pub mod go_shintai_of_ancient_wars;
 #[path = "neo/go_shintai_of_boundless_vigor.rs"]
 pub mod go_shintai_of_boundless_vigor;
+#[path = "neo/go_shintai_of_hidden_cruelty.rs"]
+pub mod go_shintai_of_hidden_cruelty;
 #[path = "nec/go_shintai_of_life_s_origin.rs"]
 pub mod go_shintai_of_life_s_origin;
 #[path = "neo/go_shintai_of_lost_wisdom.rs"]
@@ -177,6 +187,8 @@ pub mod greasefang_okiba_boss;
 pub mod greater_tanuki;
 #[path = "neo/guardians_of_oboro.rs"]
 pub mod guardians_of_oboro;
+#[path = "neo/harmonious_emergence.rs"]
+pub mod harmonious_emergence;
 #[path = "neo/heiko_yamazaki_the_general.rs"]
 pub mod heiko_yamazaki_the_general;
 #[path = "neo/heir_of_the_ancient_fang.rs"]
@@ -185,14 +197,22 @@ pub mod heir_of_the_ancient_fang;
 pub mod high_speed_hoverbike;
 #[path = "neo/hinata_dawn_crowned.rs"]
 pub mod hinata_dawn_crowned;
+#[path = "neo/historian_s_wisdom.rs"]
+pub mod historian_s_wisdom;
+#[path = "neo/hotshot_mechanic.rs"]
+pub mod hotshot_mechanic;
 #[path = "neo/imperial_oath.rs"]
 pub mod imperial_oath;
 #[path = "neo/imperial_recovery_unit.rs"]
 pub mod imperial_recovery_unit;
 #[path = "neo/imperial_subduer.rs"]
 pub mod imperial_subduer;
+#[path = "nec/imposter_mech.rs"]
+pub mod imposter_mech;
 #[path = "neo/inkrise_infiltrator.rs"]
 pub mod inkrise_infiltrator;
+#[path = "neo/intercessor_s_arrest.rs"]
+pub mod intercessor_s_arrest;
 #[path = "neo/invigorating_hot_spring.rs"]
 pub mod invigorating_hot_spring;
 #[path = "neo/invoke_despair.rs"]
@@ -219,6 +239,8 @@ pub mod jukai_preserver;
 pub mod jukai_trainee;
 #[path = "neo/junji_the_midnight_sky.rs"]
 pub mod junji_the_midnight_sky;
+#[path = "neo/kairi_the_swirling_sky.rs"]
+pub mod kairi_the_swirling_sky;
 #[path = "neo/kaito_s_pursuit.rs"]
 pub mod kaito_s_pursuit;
 #[path = "neo/kaito_shizuki.rs"]
@@ -259,6 +281,8 @@ pub mod kura_the_boundless_sky;
 pub mod kyodai_soul_of_kamigawa;
 #[path = "neo/leech_gauntlet.rs"]
 pub mod leech_gauntlet;
+#[path = "neo/life_of_toshiro_umezawa.rs"]
+pub mod life_of_toshiro_umezawa;
 #[path = "neo/light_the_way.rs"]
 pub mod light_the_way;
 #[path = "neo/lion_sash.rs"]
@@ -305,6 +329,8 @@ pub mod myojin_of_roaring_blades;
 pub mod myojin_of_towering_might;
 #[path = "neo/naomi_pillar_of_order.rs"]
 pub mod naomi_pillar_of_order;
+#[path = "neo/nashi_moon_sage_s_scion.rs"]
+pub mod nashi_moon_sage_s_scion;
 #[path = "neo/network_disruptor.rs"]
 pub mod network_disruptor;
 #[path = "neo/network_terminal.rs"]
@@ -339,6 +365,8 @@ pub mod patchwork_automaton;
 pub mod peerless_samurai;
 #[path = "neo/planar_incision.rs"]
 pub mod planar_incision;
+#[path = "neo/prodigy_s_prototype.rs"]
+pub mod prodigy_s_prototype;
 #[path = "neo/prosperous_thief.rs"]
 pub mod prosperous_thief;
 #[path = "neo/rabbit_battery.rs"]
@@ -347,6 +375,8 @@ pub mod rabbit_battery;
 pub mod rampant_rejuvenator;
 #[path = "neo/reality_heist.rs"]
 pub mod reality_heist;
+#[path = "neo/reckoner_bankbuster.rs"]
+pub mod reckoner_bankbuster;
 #[path = "neo/reckoner_s_bargain.rs"]
 pub mod reckoner_s_bargain;
 #[path = "neo/reckoner_shakedown.rs"]
@@ -367,6 +397,8 @@ pub mod replication_specialist;
 pub mod research_thief;
 #[path = "neo/return_to_action.rs"]
 pub mod return_to_action;
+#[path = "neo/risona_asari_commander.rs"]
+pub mod risona_asari_commander;
 #[path = "neo/roadside_reliquary.rs"]
 pub mod roadside_reliquary;
 #[path = "neo/roaring_earth.rs"]
@@ -397,6 +429,8 @@ pub mod selfless_samurai;
 pub mod seven_tail_mentor;
 #[path = "neo/shigeki_jukai_visionary.rs"]
 pub mod shigeki_jukai_visionary;
+#[path = "nec/shorikai_genesis_engine.rs"]
+pub mod shorikai_genesis_engine;
 #[path = "neo/short_circuit.rs"]
 pub mod short_circuit;
 #[path = "neo/shrine_steward.rs"]
@@ -415,6 +449,8 @@ pub mod skyswimmer_koi;
 pub mod smoke_spirits_aid;
 #[path = "neo/sokenzan_crucible_of_defiance.rs"]
 pub mod sokenzan_crucible_of_defiance;
+#[path = "neo/soul_transfer.rs"]
+pub mod soul_transfer;
 #[path = "neo/spinning_wheel_kick.rs"]
 pub mod spinning_wheel_kick;
 #[path = "neo/spirit_sister_s_call.rs"]
@@ -435,6 +471,8 @@ pub mod swift_reconfiguration;
 pub mod takenuma_abandoned_mire;
 #[path = "neo/tales_of_master_seshiro.rs"]
 pub mod tales_of_master_seshiro;
+#[path = "neo/tameshi_reality_architect.rs"]
+pub mod tameshi_reality_architect;
 #[path = "neo/tamiyo_s_compleation.rs"]
 pub mod tamiyo_s_compleation;
 #[path = "neo/tamiyo_s_safekeeping.rs"]
@@ -447,6 +485,8 @@ pub mod tatsunari_toad_rider;
 pub mod teachings_of_the_kirin;
 #[path = "neo/tempered_in_solitude.rs"]
 pub mod tempered_in_solitude;
+#[path = "neo/the_fall_of_lord_konda.rs"]
+pub mod the_fall_of_lord_konda;
 #[path = "neo/the_kami_war.rs"]
 pub mod the_kami_war;
 #[path = "neo/the_long_reach_of_night.rs"]
@@ -499,6 +539,8 @@ pub mod voltage_surge;
 pub mod walking_skyscraper;
 #[path = "neo/wanderer_s_intervention.rs"]
 pub mod wanderer_s_intervention;
+#[path = "neo/weaver_of_harmony.rs"]
+pub mod weaver_of_harmony;
 #[path = "neo/webspinner_cuff.rs"]
 pub mod webspinner_cuff;
 #[path = "neo/when_we_were_young.rs"]

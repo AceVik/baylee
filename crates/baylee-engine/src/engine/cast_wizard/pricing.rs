@@ -181,7 +181,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             .and_then(|card| self.lookup.card(card.index))
             .expect("wizard card known");
         let face = self.wizard_face(wizard);
-        let emerge = face.emerge.expect("emerge option");
+        let emerge = wizard.chosen_emerge().expect("emerge option");
         let adjustment = casting::face_adjustment(
             &self.state,
             wizard.player,
@@ -451,7 +451,7 @@ fn raw_option_cost(
                 .1
                 .mana
         }
-        Some(CastModeKind::Emerge) => face.emerge.expect("emerge").cost,
+        Some(CastModeKind::Emerge) => wizard.chosen_emerge().expect("emerge").cost,
         Some(CastModeKind::Fused) => def.faces[0].mana_cost.combine(&def.faces[1].mana_cost),
         Some(CastModeKind::Mutate) => face.mutate.expect("mutate"),
         Some(CastModeKind::Bestow) => face.bestow.expect("bestow").mana,

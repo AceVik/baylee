@@ -126,6 +126,7 @@ fn cost_moves_library(part: &CostPart) -> bool {
         | CostPart::RemoveAnyCounterX { .. }
         | CostPart::Behold(_)
         | CostPart::CollectEvidence(_)
+        | CostPart::Teamwork(_)
         | CostPart::RevealFromHand(_)
         | CostPart::RevealFromHandX(_)
         | CostPart::RevealSelfFromHand
@@ -136,7 +137,14 @@ fn cost_moves_library(part: &CostPart) -> bool {
         CostPart::Either(a, b) => {
             a.parts.iter().any(cost_moves_library) || b.parts.iter().any(cost_moves_library)
         }
-        CostPart::ExileTopOfLibrary(_) => true,
+        CostPart::ExileTopOfLibrary(_) | CostPart::PutSelfOnLibraryBottom => true,
+        CostPart::MoveCard(moved) => {
+            matches!(
+                moved.to,
+                crate::CostTo::LibraryTop | crate::CostTo::LibraryBottom
+            )
+        }
+        CostPart::Do(deed) => matches!(deed, crate::CostDeed::Mill(_)),
     }
 }
 
@@ -190,10 +198,12 @@ const fn always_moves_library(effect: &Effect) -> bool {
             | Effect::DiscardUpToThenDraw { .. }
             | Effect::Learn
             | Effect::Connive { .. }
+            | Effect::ConniveObject { .. }
             | Effect::Recruit { .. }
             | Effect::LookAtTopPick { .. }
             | Effect::LookAtTopKeepBottomPlay { .. }
             | Effect::RevealAndSeparate { .. }
+            | Effect::SeparateFaceDownAndFaceUp { .. }
             | Effect::MillMayTakeOne { .. }
             | Effect::Cascade
             | Effect::Discover { .. }
@@ -202,6 +212,7 @@ const fn always_moves_library(effect: &Effect) -> bool {
             | Effect::ExileTopMayCast { .. }
             | Effect::ExileTopToPlay { .. }
             | Effect::ExileTopWithPermission { .. }
+            | Effect::ExileTopFaceDown { .. }
             | Effect::ExileWithPermission { .. }
             | Effect::GrantLinkedExilePermission { .. }
             | Effect::GrantRememberedExilePermission { .. }
@@ -228,12 +239,15 @@ const fn always_moves_library(effect: &Effect) -> bool {
             | Effect::OwnerPutsOnTopOrBottom { .. }
             | Effect::GraveyardToLibraryBottom { .. }
             | Effect::ShuffleTargetsIntoOwnersLibraries
+            | Effect::ShuffleSourceAndTargetsIntoOwnersLibraries
             | Effect::ShuffleTargetsIntoYourLibrary
             | Effect::ShuffleGraveyardIntoLibrary
             | Effect::ShuffleGraveyardMatchingIntoLibrary { .. }
             | Effect::ShuffleIntoLibrary { .. }
             | Effect::Surveil { .. }
             | Effect::ExileLibraryAndShuffleHand { .. }
+            | Effect::ExileAllButBottom { .. }
+            | Effect::ActivateOnlyIf { .. }
             | Effect::Mill { .. }
             | Effect::PlayerMayMillOr { .. }
             | Effect::GraveyardToTop { .. }
@@ -285,6 +299,7 @@ fn moves_library(effect: &Effect) -> bool {
             matched, otherwise, ..
         } => outside_library(matched.dest) || outside_library(*otherwise),
         Effect::SearchLibraryUpTo { find, .. }
+        | Effect::PlayersSearch { find, .. }
         | Effect::SearchLibraryEach { find, .. }
         | Effect::SearchLibraryDistinctNames { find, .. } => outside_library(find.dest),
         Effect::SearchLibrary { finds, .. }

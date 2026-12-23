@@ -369,12 +369,13 @@ fn kicked_targets_replacement_count_change_and_kicked_only_target() {
 
 #[test]
 fn kicked_second_target_and_growing_target_counts_are_refused() {
+    // One more target is read (`tests/lane_effects.rs`), two are not.
     let second_target = parse(
         "Name:X\nManaCost:2 W\nTypes:Instant\n\
          K:Kicker:R\n\
          A:SP$ Destroy | ValidTgts$ Artifact | SubAbility$ K\n\
          SVar:K:DB$ DealDamage | Condition$ Kicked | ValidTgts$ Creature | NumDmg$ 2 | TargetMin$ Y | TargetMax$ Y\n\
-         SVar:Y:Count$Kicked.1.0",
+         SVar:Y:Count$Kicked.2.0",
     );
     assert!(transcode(&second_target, &cats(), None).is_none());
     assert_eq!(
@@ -409,14 +410,30 @@ fn kicked_second_target_and_growing_target_counts_are_refused() {
         etb_growing.abilities
     );
 
-    assert!(refused(
-        "Name:X\nManaCost:W\nTypes:Instant\n\
-         K:Kicker:2 W\n\
-         A:SP$ Destroy | ValidTgts$ Creature | TargetMin$ A | TargetMax$ A | SubAbility$ B\n\
-         SVar:B:DB$ Destroy | ValidTgts$ Artifact | NoRegen$ True | TargetMin$ C | TargetMax$ C | Condition$ Kicked\n\
-         SVar:A:Count$Kicked.0.1\n\
-         SVar:C:Count$Kicked.1.0",
-    ));
+    // Two different instructions, one target each: each stands in its branch,
+    // unless the kicked one goes on.
+    let two_lines = |more: &str| {
+        format!(
+            "Name:X\nManaCost:W\nTypes:Instant\n\
+             K:Kicker:2 W\n\
+             A:SP$ Destroy | ValidTgts$ Creature | TargetMin$ A | TargetMax$ A | SubAbility$ B\n\
+             SVar:B:DB$ Destroy | ValidTgts$ Artifact | NoRegen$ True | TargetMin$ C | TargetMax$ C | Condition$ Kicked{more}\n\
+             SVar:D:DB$ Draw\n\
+             SVar:A:Count$Kicked.0.1\n\
+             SVar:C:Count$Kicked.1.0"
+        )
+    };
+    let instead = read(&two_lines(""));
+    assert_eq!(
+        instead.kicked_targets.as_deref(),
+        Some("Some(TargetReq::one(TargetSpec::Object(&Filter::ARTIFACT)))")
+    );
+    assert!(
+        instead.abilities[0].starts_with("spell!(&[Effect::IfKicked { then: &["),
+        "{:?}",
+        instead.abilities
+    );
+    assert!(refused(&two_lines(" | SubAbility$ D")));
 }
 
 #[test]

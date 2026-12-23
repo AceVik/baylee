@@ -435,6 +435,15 @@ const THIS_OBJECT_READ: &[&str] = &[
     "RelocateAttachment { attachment: Spec(ThisObject),",
     "SetDynamicPT { subject: ThisObject,",
     "RedirectNextDamageTo { from: ThisObject,",
+    // `resolve::copying::resolve_copy_original`: the second target is the
+    // original (Shapesharer), or the source is (Permeating Mass).
+    "BecomeCopyUntilYourNextTurn { subject: First, original: ThisObject, original_is_second_target: true,",
+    "BecomeCopy { subject: EventObject, subject_filter: None, original: ThisObject, original_is_second_target: false,",
+    // Sarkhan the Mad: `resolve::life::recipients`.
+    "DealDamage { amount: RememberedManaValue, target: ThisObject }",
+    // Bookwurm, Screaming Swarm: `resolve::library_place`, through
+    // `resolve::zones::moving_objects`.
+    "PutInLibrary { card: ThisObject,",
 ];
 
 /// Which effects may be spelled with `ThisObject`, held against the pool.
@@ -599,12 +608,34 @@ const EVENT_OBJECT_READ: &[&str] = &[
     "EventPower }, target: EventObject",
     "OwnerPutsOnTopOrBottom { target: EventObject",
     "Assimilate { target: EventObject }",
+    // Lane "values": `resolve::subjects::slot`, `mechanics_tests::lane_values_damage`.
+    "Fight { fighter: EventObject,",
+    "DealDamageToAttackedBy { attacker: EventObject,",
     // Invoke the Ancients's "for each of them, put your choice of ... on it":
     // `resolve::choices::counter_choice_recipients` reads the pass's token.
     "PutCounterChoice { target: EventObject,",
     // Jet, Rebel Leader's picked card: `resolve::wave15b::resolve_defined_objects`
     // reads what `bind_remembered_object` bound.
     "PutOntoBattlefieldAttacking { subject: Spec(EventObject),",
+    // The same reader, for "it's attacking" (Winota, Joiner of Forces).
+    "JoinAttack(Spec(EventObject))",
+    // `resolve::exile_counters::cards_in_exile` (Epochrasite, Suspend).
+    "CountersInExile { card: EventObject,",
+    "GainSuspend { card: EventObject }",
+    // `resolve::library_place::named` (God-Eternal Bontu).
+    "PutInLibrary { card: EventObject,",
+    // `resolve::loot::start_named` (Mask of the Schemer).
+    "ConniveObject { target: EventObject,",
+    // `resolve::spell_detour`, through `resolve::zones::moving_objects`: the
+    // spell just cast (Kylox's Voltstrider).
+    "InsteadOfGraveyard { spell: EventObject,",
+    // `resolve::copying::resolve_copy_subjects`: the event's object becomes
+    // the copy (Permeating Mass, Blade of Shared Souls).
+    "BecomeCopy { subject: EventObject,",
+    "BecomeCopyWhile { subject: EventObject,",
+    // `resolve::delayed_general::resolve_remembered`: what a delayed trigger
+    // watches (Reckless Blaze).
+    "watch: EventObject,",
 ];
 
 /// How many of a definition's `EventObject`s stand where the engine reads

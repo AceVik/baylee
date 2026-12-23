@@ -18,6 +18,48 @@ use baylee_engine::state::CardLookup;
 mod main_phase;
 pub use main_phase::walk_to_own_main;
 
+/// The variable that names the rules revision of every test game which names
+/// none itself.
+const RULES_REVISION_VAR: &str = "BAYLEE_TEST_RULES_REVISION";
+
+/// The rules revision a test game plays unless the test names one: 0, as
+/// training and every older record play, or what `BAYLEE_TEST_RULES_REVISION`
+/// says.
+///
+/// What a new table plays is gated on its revision, so a suite that only ever
+/// deals revision 0 tests none of it. This is the one place the benches of the
+/// engine and of the cards ask, and nothing that ships compiles it.
+///
+/// # Panics
+/// On a value that is no revision this build knows: a suite that quietly fell
+/// back to 0 would pass for a run it never made.
+#[must_use]
+pub fn rules_revision() -> u16 {
+    let Some(said) = std::env::var_os(RULES_REVISION_VAR).filter(|said| !said.is_empty()) else {
+        return 0;
+    };
+    said.to_str()
+        .and_then(|said| said.parse().ok())
+        .filter(|revision| *revision <= baylee_core::preset::RULES_REVISION)
+        .unwrap_or_else(|| {
+            panic!(
+                "{RULES_REVISION_VAR}={} is no rules revision (0 to {})",
+                said.display(),
+                baylee_core::preset::RULES_REVISION
+            )
+        })
+}
+
+/// The default house rules at [`rules_revision`], for every test game whose
+/// revision is not what the test is about.
+#[must_use]
+pub fn house_rules() -> HouseRules {
+    HouseRules {
+        rules_revision: rules_revision(),
+        ..HouseRules::default()
+    }
+}
+
 /// Registry lookup backed by the compiled card pool.
 #[derive(Clone, Copy)]
 pub struct RegistryLookup;
@@ -134,7 +176,7 @@ impl Duel {
             life: vec![None; seats],
             team: vec![None; seats],
             library_filler,
-            rules: HouseRules::default(),
+            rules: house_rules(),
         }
     }
 

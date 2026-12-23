@@ -142,7 +142,7 @@ fn make_preset(seed: u64) -> GamePreset {
         seed,
         house_rules: HouseRules {
             starting_player: Some(0),
-            ..HouseRules::default()
+            ..crate::engine::testkit::house_rules()
         },
         modifiers: vec![],
         prints: vec![baylee_core::preset::PrintInfo {
@@ -1021,6 +1021,18 @@ fn every_field_that_decides_the_future_moves_the_snapshot_hash() {
         }),
         ("extra_turns", |s, _| {
             s.extra_turns.push_back(PlayerId::new(1));
+        }),
+        ("game_facts.combat_damagers", |s, id| {
+            s.game_facts = crate::state::game_facts::GameFacts::asking_all();
+            s.game_facts
+                .note_combat_damage(baylee_core::ids::DamageSourceRef {
+                    object: id,
+                    version: 0,
+                });
+        }),
+        ("game_facts.extra_turns_begun", |s, _| {
+            s.game_facts = crate::state::game_facts::GameFacts::asking_all();
+            s.game_facts.note_extra_turn(PlayerId::new(1));
         }),
         ("resume_after", |s, _| {
             s.resume_after = Some(PlayerId::new(1));

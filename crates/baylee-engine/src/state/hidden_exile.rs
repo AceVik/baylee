@@ -19,12 +19,8 @@ impl GameState {
         if !self.object(card).is_some_and(|o| o.zone == Zone::Exile) {
             return;
         }
-        let blank = self.bare_base(NAMELESS);
+        self.blank_exiled_card(card);
         let object = self.object_mut(card).expect("exiled card exists");
-        object.original_base = Some(Arc::clone(&object.base));
-        object.base = blank;
-        object.cache.clear();
-        object.status.insert(Status::FACE_DOWN);
         object.riders.push(Rider::LinkedExile {
             source,
             acquisition,
@@ -43,6 +39,18 @@ impl GameState {
         }
         self.learn_hideaway_cards(source.object);
         self.invalidate_projections();
+    }
+
+    /// Turns a card in exile face down: it has no characteristics until it is
+    /// turned up or leaves (CR 406.3a), so no count or filter finds what it
+    /// is. Nobody may look at it.
+    pub(super) fn blank_exiled_card(&mut self, card: ObjectId) {
+        let blank = self.bare_base(NAMELESS);
+        let object = self.object_mut(card).expect("exiled card exists");
+        object.original_base = Some(Arc::clone(&object.base));
+        object.base = blank;
+        object.cache.clear();
+        object.status.insert(Status::FACE_DOWN);
     }
 
     /// Reveal immediately before announcing a cast or land play (CR 406.3a).
@@ -180,7 +188,22 @@ impl GameState {
     /// therefore `snapshot_hash` and simulation RNG seeds) on existing games
     /// that scry with no scry observer in play.
     pub(crate) fn record_player_scried(&mut self, player: PlayerId, count: u8) {
-        if count == 0
+        self.record_scry(player, count, count);
+    }
+
+    /// Records a scry of `asked` cards that found an empty library: it still
+    /// happened (CR 701.22d), and no card was looked at.
+    pub(crate) fn record_scry_of_nothing(&mut self, player: PlayerId, asked: u8) {
+        // COMPAT(rules_revision 6): below it the event carried `asked`.
+        let count = if self.rules_revision < 6 { asked } else { 0 };
+        self.record_scry(player, asked, count);
+    }
+
+    fn record_scry(&mut self, player: PlayerId, asked: u8, count: u8) {
+        if asked > 0 {
+            self.note_deed(player, baylee_cards_dsl::TurnDeed::Scry);
+        }
+        if asked == 0
             || !self.has_trigger_observer(|t| matches!(t, baylee_cards_dsl::Trigger::Scried { .. }))
         {
             return;
@@ -196,6 +219,7 @@ impl GameState {
         if count == 0 {
             return;
         }
+        self.note_deed(player, baylee_cards_dsl::TurnDeed::Surveil);
         let first_this_turn = if self.per_turn.surveilled_seats.tracked {
             if self.per_turn.surveilled_seats.items.contains(&player) {
                 false
@@ -230,7 +254,11 @@ impl GameState {
             .record(crate::event::GameEvent::RoomFullyUnlocked { object, player });
     }
 
-    fn has_trigger_observer(&self, pred: impl Fn(&baylee_cards_dsl::Trigger) -> bool) -> bool {
+    pub(crate) fn has_trigger_observer(
+        &self,
+        pred: impl Fn(&baylee_cards_dsl::Trigger) -> bool,
+    ) -> bool {
+        let pred = |t: &baylee_cards_dsl::Trigger| t.events().iter().any(&pred);
         let modifier_watches = |m: &baylee_cards_dsl::Modifier| {
             matches!(
                 m,

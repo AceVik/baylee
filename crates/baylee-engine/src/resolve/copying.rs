@@ -54,21 +54,28 @@ fn copy_ability(
         && loc.index != baylee_core::ids::AbilityRef::SYNTHETIC
         && crate::choice::granted_slot(loc.index).is_none()
     {
-        copy.set_target_req(
-            copy.own_abilities.as_ref().and_then(|list| {
-                crate::object::ability_target_req(list, loc.index, copy.mode_index)
-            }),
-        );
+        copy.set_target_req(copy.own_abilities.as_ref().and_then(|list| {
+            crate::object::ability_target_req(list, loc.index, copy.announced_modes())
+        }));
     }
     if copy.second_target_req().is_none()
         && loc.index != baylee_core::ids::AbilityRef::SYNTHETIC
         && crate::choice::granted_slot(loc.index).is_none()
         && let Some(second_req) = copy.own_abilities.as_ref().and_then(|list| {
-            crate::object::ability_second_target_req(list, loc.index, copy.mode_index)
+            crate::object::ability_second_target_req(list, loc.index, copy.announced_modes())
         })
     {
         let existing = smallvec::SmallVec::from_slice(copy.second_targets());
         copy.set_second(existing, Some(second_req));
+    }
+    if copy.modes != 0
+        && copy.third_target_req().is_none()
+        && let Some(third_req) = copy.own_abilities.as_ref().and_then(|list| {
+            crate::object::ability_third_target_req(list, loc.index, copy.announced_modes())
+        })
+    {
+        let existing = smallvec::SmallVec::from_slice(copy.third_targets());
+        copy.set_third(existing, Some(third_req));
     }
     let timestamp = state.next_timestamp();
     let id = state.arena.insert_with(|id| {
@@ -136,7 +143,7 @@ pub(super) fn targets_copy_event(state: &mut GameState, res: &Resolution) {
                 target: original.object,
                 mods: &[],
                 copy_index: 0,
-                until_eot: true,
+                lasts: crate::copiable_abilities::CopyLasts::UntilEndOfTurn,
                 resolving: None,
                 text: res.text,
             },
@@ -221,9 +228,11 @@ fn copied_spell_riders(riders: &[crate::object::Rider]) -> Vec<crate::object::Ri
                     | R::Awakened(_)
                     | R::RepeatedModes(_)
                     | R::OptionalCostPaid
+                    | R::CompleatedWithLife(_)
                     | R::ControlledSubtypeOnCast(_)
                     | R::BeheldCostPower(_, _, _)
                     | R::MayhemPaid
+                    | R::Emerged
             )
         })
         .collect()
@@ -238,8 +247,16 @@ pub(super) fn copy_spell(
 ) -> Option<ObjectId> {
     state.capture_source_references();
     let from = state.source_object(original)?;
-    let mut base = (*from.base).clone();
     let card = from.card;
+    if card
+        .and_then(|card| crate::state::CardLookup::card(&*state.bases, card.index))
+        .is_some_and(|def| {
+            baylee_cards_dsl::cant_be_copied(def.abilities_for_face(usize::from(from.face_index)))
+        })
+    {
+        return None;
+    }
+    let mut base = (*from.base).clone();
     let targets = from.targets.clone();
     let target_req = from.target_req();
     let second = from.second.clone();
@@ -353,7 +370,7 @@ pub(super) struct BecomeCopySpec {
     pub subject_filter: Option<&'static baylee_cards_dsl::Filter>,
     pub original: baylee_cards_dsl::TargetSpec,
     pub original_is_second_target: bool,
-    pub until_eot: bool,
+    pub lasts: crate::copiable_abilities::CopyLasts,
     pub mods: &'static [baylee_cards_dsl::CopyMod],
 }
 
@@ -389,13 +406,45 @@ pub(super) fn become_copy(state: &mut GameState, res: &Resolution, spec: BecomeC
                 target: original_ref.object,
                 mods: spec.mods,
                 copy_index,
-                until_eot: spec.until_eot,
+                lasts: spec.lasts,
                 resolving,
                 text: res.text,
             },
             original_ref,
         );
     }
+}
+
+/// `Effect::BecomeCopyWhile`: [`become_copy`] with the permanent its end
+/// depends on, which is the source or the creature copied.
+pub(super) fn become_copy_while(
+    state: &mut GameState,
+    res: &Resolution,
+    kind: baylee_cards_dsl::CopyTie,
+    spec: BecomeCopySpec,
+) {
+    use baylee_cards_dsl::CopyTie;
+    let of = match kind {
+        CopyTie::UntilSourceLeaves | CopyTie::WhileSourceAttached => {
+            super::subjects::source(state, res)
+        }
+        CopyTie::WhileOriginalTapped => {
+            resolve_copy_original(state, res, spec.original, spec.original_is_second_target)
+        }
+    };
+    let Some(of) = of else {
+        return;
+    };
+    become_copy(
+        state,
+        res,
+        BecomeCopySpec {
+            lasts: crate::copiable_abilities::CopyLasts::While(
+                crate::copiable_abilities::temporary::Tie { kind, of },
+            ),
+            ..spec
+        },
+    );
 }
 
 fn resolve_copy_original(
@@ -449,11 +498,13 @@ fn resolve_copy_subjects(
             .collect();
     }
     match subject {
-        TargetSlot::This => super::subjects::source(state, res)
-            .filter(|s| super::subjects::on_battlefield(state, *s))
-            .map(|s| s.object)
-            .into_iter()
-            .collect(),
+        TargetSlot::This | TargetSlot::Attached | TargetSlot::EventObject => {
+            super::subjects::slot(state, res, subject)
+                .filter(|s| super::subjects::on_battlefield(state, *s))
+                .map(|s| s.object)
+                .into_iter()
+                .collect()
+        }
         other => res
             .slot_targets(other)
             .iter()

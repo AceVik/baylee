@@ -152,7 +152,7 @@ fn batch46_copy_retains_spires_circles_without_copying_physical_printing_facts()
             target: spires,
             mods: &[],
             copy_index: 0,
-            until_eot: false,
+            lasts: baylee_engine::copiable_abilities::CopyLasts::Indefinitely,
             resolving: None,
             text: baylee_engine::text_changes::TextChangeMap::IDENTITY,
         }

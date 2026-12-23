@@ -24,8 +24,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         })
     }
 
-    /// Whether this incarnation of `source` already activated a loyalty
-    /// ability this turn. A permanent that left and came back is a new
+    /// Whether this incarnation of `source` already activated the one loyalty
+    /// ability a turn allows it, or both where a static ability allows two. A permanent that left and came back is a new
     /// object (CR 400.7) and starts over (CR 606.3).
     pub(crate) fn loyalty_used(&self, source: ObjectId) -> bool {
         let Some(object) = self.state.object(source) else {
@@ -33,7 +33,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         };
         self.loyalty_used_this_turn
             .iter()
-            .any(|used| used.object == source && used.version == object.version)
+            .filter(|used| used.object == source && used.version == object.version)
+            .count()
+            >= crate::static_rules::loyalty_activations(&self.state, object)
     }
 
     /// Records that this incarnation of `source` used its loyalty ability.
@@ -69,6 +71,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let third_targets = self.activation_target_choice.third_targets.take();
         let third_players = self.activation_target_choice.third_players;
         let chosen_loyalty_player = self.loyalty_player_choice.take();
+        let announced_x = self.activation_x.take();
         let id = if let Some(grant) = self.granted_definition(source, ability_index) {
             let mut needs_grantor = false;
             baylee_cards_dsl::Effect::walk(grant.effects, &mut 0, &mut |effect| {
@@ -85,6 +88,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             self.push_ability_to_stack(player, source, ability_index, targets)
         };
         if let Some(object) = self.state.object_mut(id) {
+            if let Some(x) = announced_x {
+                object.x_value = x;
+            }
             object.set_second(second, second_req);
             object.set_second_players(second_players);
             if let Some(third) = third_targets {
@@ -129,6 +135,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             loyalty_source.version,
             Some(id),
         );
+        self.state
+            .note_deed(player, baylee_cards_dsl::TurnDeed::ActivateLoyalty);
         self.state.journal.record(GameEvent::AbilityActivated {
             ability: self.state.source_identity(id),
             source: loyalty_source,
@@ -158,6 +166,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         else {
             return None;
         };
+        let cost = self.printed_loyalty_cost(cost);
         if !self.state.effects.may_change_or_forbid_abilities() {
             return Some(cost);
         }
@@ -201,7 +210,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 adjusted = adjusted.saturating_add(i16::from(delta));
             }
         }
-        Some(i8::try_from(adjusted.clamp(i16::from(i8::MIN), i16::from(i8::MAX))).unwrap_or(cost))
+        // One above `i8::MIN`, which stands for "−X".
+        Some(i8::try_from(adjusted.clamp(i16::from(-i8::MAX), i16::from(i8::MAX))).unwrap_or(cost))
     }
 
     /// The second instance of "target" on a loyalty ability, if it prints
@@ -261,7 +271,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 &self.state,
                 player,
                 ctx,
-                None,
+                self.activation_x,
                 wall_only,
             ),
             players: eval::target_player_options_from(&self.state, &req.spec, player, ctx),
@@ -303,7 +313,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 &self.state,
                 player,
                 ctx,
-                None,
+                self.activation_x,
                 self.activation_wall_only(source, ability_index),
             );
             let mut player_options =
@@ -321,7 +331,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 self.loyalty_first_players(),
                 &later_pools,
             );
-            if req.constraint() == Some(baylee_cards_dsl::TargetConstraint::OnePerPlayer) {
+            if eval::asks_player_by_player(&self.state, &req) {
                 if !eval::one_per_player_satisfied(
                     &self.state,
                     &req.spec,
@@ -344,7 +354,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     if let Some(done) = self.ask_next_activation_per_player(
                         player,
                         self.ability_rule_context(source, ability_index),
-                        None,
+                        self.activation_x,
                         self.activation_wall_only(source, ability_index),
                         asking,
                         plan,
@@ -395,6 +405,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         }
                     }
                 }
+                let total =
+                    self.limit_total(req, self.activation_x.unwrap_or(0), None, max, &mut options);
                 let offered = options.len() + player_options.len();
                 if offered < min as usize {
                     return Err(EngineError::IllegalAction("no legal targets"));
@@ -416,6 +428,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         reason: TargetPrompt::Targets,
                     };
                     self.awaiting_answer = true;
+                    self.begin_total(total);
                     return Ok(());
                 }
             }
@@ -446,7 +459,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 &self.state,
                 player,
                 ctx,
-                None,
+                self.activation_x,
                 self.activation_wall_only(source, ability_index),
             );
             let mut player_options =
@@ -469,7 +482,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 prior_players,
                 &[],
             );
-            if req.constraint() == Some(baylee_cards_dsl::TargetConstraint::OnePerPlayer) {
+            if eval::asks_player_by_player(&self.state, &req) {
                 if !eval::one_per_player_satisfied(
                     &self.state,
                     &req.spec,
@@ -493,7 +506,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     if let Some(done) = self.ask_next_activation_per_player(
                         player,
                         self.ability_rule_context(source, ability_index),
-                        None,
+                        self.activation_x,
                         self.activation_wall_only(source, ability_index),
                         asking,
                         plan,
@@ -543,6 +556,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         }
                     }
                 }
+                let total =
+                    self.limit_total(req, self.activation_x.unwrap_or(0), None, max, &mut options);
                 let offered = options.len() + player_options.len();
                 if offered < min as usize {
                     return Err(EngineError::IllegalAction("no legal targets"));
@@ -565,6 +580,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         reason: TargetPrompt::Targets,
                     };
                     self.awaiting_answer = true;
+                    self.begin_total(total);
                     return Ok(());
                 }
                 self.activation_target_choice.third_targets = Some(SmallVec::new());
@@ -670,16 +686,26 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             ));
         }
         let Some(AbilityDef::Loyalty {
-            targets: wanted, ..
+            targets: wanted,
+            effects,
+            ..
         }) = self.activation_definition(source, ability_index)
         else {
             return Err(EngineError::IllegalAction("not a loyalty ability"));
         };
+        if !crate::resolve::lane_mixed2::activation_allowed(&self.state, player, source, effects) {
+            return Err(EngineError::IllegalAction(
+                "the ability cannot be activated now",
+            ));
+        }
         let old = self.state.object(source).map_or(0, |o| {
             o.counters.get(baylee_cards_dsl::CounterKind::Loyalty)
         });
         if cost < 0 && old < (-cost) as u16 {
             return Err(EngineError::IllegalAction("not enough loyalty"));
+        }
+        if self.announce_loyalty_x(player, source, ability_index, old, cost) {
+            return Ok(());
         }
         let price = self.activation_price(player, source, ability_index, &Cost::FREE, None);
         if !self.can_pay_activation_price(player, source, &price) {
@@ -745,7 +771,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     player,
                     self.ability_rule_context(source, ability_index),
                     self.state.object(source).map(|o| o.version),
-                    0,
+                    self.activation_x.unwrap_or(0),
                 )
             {
                 max = max.min(total);
@@ -759,12 +785,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 &self.state,
                 player,
                 ctx,
-                None,
+                self.activation_x,
                 self.activation_wall_only(source, ability_index),
             );
             let mut player_options =
                 eval::target_player_options_from(&self.state, &req.spec, player, ctx);
-            if req.constraint() == Some(baylee_cards_dsl::TargetConstraint::OnePerPlayer) {
+            if eval::asks_player_by_player(&self.state, &req) {
                 if !eval::one_per_player_satisfied(
                     &self.state,
                     &req.spec,
@@ -785,7 +811,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     if let Some(done) = self.ask_next_activation_per_player(
                         player,
                         self.ability_rule_context(source, ability_index),
-                        None,
+                        self.activation_x,
                         self.activation_wall_only(source, ability_index),
                         asking,
                         plan,
@@ -841,6 +867,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     baylee_core::ids::SeatSet::new(),
                     &later_pools,
                 );
+                let total =
+                    self.limit_total(req, self.activation_x.unwrap_or(0), None, max, &mut options);
                 let offered = options.len() + player_options.len();
                 if offered < min as usize {
                     return Err(EngineError::IllegalAction("no legal targets"));
@@ -864,6 +892,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         reason: TargetPrompt::Targets,
                     };
                     self.awaiting_answer = true;
+                    self.begin_total(total);
                     return Ok(());
                 }
             }

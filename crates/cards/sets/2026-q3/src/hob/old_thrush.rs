@@ -27,10 +27,12 @@ card!(
         Trigger::ETB,
         &[
             Effect::gain_life(2),
-            Effect::SearchLibrary {
-                filter: &SEARCH1,
-                finds: &[Find::TOP_OF_LIBRARY],
-                optional: true
+            Effect::MayDo {
+                effects: &[Effect::SearchLibrary {
+                    filter: &SEARCH1,
+                    finds: &[Find::TOP_OF_LIBRARY],
+                    optional: false
+                }]
             }
         ]
     ),],

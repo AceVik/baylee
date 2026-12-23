@@ -381,6 +381,9 @@ pub const LOYALTY_BOX: f32 = 0.705;
 /// is the badge's own shape.
 #[must_use]
 pub fn loyalty_token(cost: i8) -> String {
+    if cost == baylee_cards_dsl::AbilityDef::LOYALTY_MINUS_X {
+        return "{L-X}".to_string();
+    }
     match cost.cmp(&0) {
         std::cmp::Ordering::Greater => format!("{{L+{cost}}}"),
         std::cmp::Ordering::Less => format!("{{L-{}}}", cost.unsigned_abs()),

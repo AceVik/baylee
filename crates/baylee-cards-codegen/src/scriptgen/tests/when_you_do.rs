@@ -96,21 +96,27 @@ fn a_trigger_after_a_counter_waits_for_the_counter() {
         ),
         "a source that left takes no counter and arms nothing: {line}"
     );
+    // The words say one trigger for the instruction, however many counters it
+    // puts (`values_when_you_do`).
     for (from, to) in [
-        ("When you do", "Whenever you put a counter this way"),
         ("CounterNum$ 1", "CounterNum$ 2"),
         ("CounterNum$ 1", "CounterNum$ X"),
-        // Several recipients: how many counters that is depends on the board.
         ("Defined$ Self", "Defined$ Valid Artifact.YouCtrl"),
-        (
-            "DB$ ImmediateTrigger |",
-            "DB$ ImmediateTrigger | RememberObjects$ Remembered |",
-        ),
     ] {
         assert!(ONE_COUNTER.contains(from));
         let other = ONE_COUNTER.replace(from, to) + "\nSVar:X:Count$Valid Creature.YouCtrl";
-        assert!(refused(&other), "{from} -> {to}");
+        let line = &read(&other).abilities[0];
+        assert!(
+            line.contains(
+                "when: ReflexiveWhen::ThisWay(ThisWay::CountersPut(CounterKind::Charge)), once: true"
+            ),
+            "{from} -> {to}: {line}"
+        );
     }
+    // "Whenever" says one for each.
+    assert!(refused(
+        &ONE_COUNTER.replace("When you do", "Whenever you put a counter this way")
+    ));
     // Two counters and one trigger for the pair is the same sentence again.
     let pair = ONE_COUNTER
         .replace("CounterNum$ 1", "CounterNum$ 2")

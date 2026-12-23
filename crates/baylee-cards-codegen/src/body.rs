@@ -103,6 +103,9 @@ pub struct CardBody {
     /// `CardDef::copies` expression, for a card that prints how many copies
     /// a deck can have of it.
     pub copies: Option<String>,
+    /// `CardDef::deck_rules` expressions, for a commander that changes what its
+    /// deck can hold.
+    pub deck_rules: Vec<String>,
     /// `behold_or_pay` expression for the face, when present.
     pub behold_or_pay: Option<String>,
     /// `mutate` expression for the face, when present.
@@ -131,6 +134,8 @@ pub struct CardBody {
     pub cost_reduction: Option<String>,
     /// `entwine` expression for the front face, when present.
     pub entwine: Option<String>,
+    /// `modes_instead` expression for the front face, when present.
+    pub modes_instead: Option<String>,
     /// `buyback` expression for the front face, when present.
     pub buyback: Option<String>,
     /// `multikicker` expression for the front face, when present.
@@ -192,6 +197,7 @@ impl CardBody {
             && !self.aftermath
             && self.cost_reduction.is_none()
             && self.entwine.is_none()
+            && self.modes_instead.is_none()
             && self.buyback.is_none()
             && self.multikicker.is_none()
             && self.disturb.is_none()
@@ -201,6 +207,7 @@ impl CardBody {
             && !self.fuse
             && self.beam_me_up.is_none()
             && self.copies.is_none()
+            && self.deck_rules.is_empty()
             && self.behold_or_pay.is_none()
             && self.mutate.is_none()
             && self.plot.is_none()
@@ -372,6 +379,7 @@ impl CardBody {
             &self.prototype,
             &self.emerge,
             &self.entwine,
+            &self.modes_instead,
             &self.buyback,
             &self.multikicker,
             &self.disturb,

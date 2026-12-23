@@ -98,8 +98,8 @@ fn a_name_that_a_later_trigger_asks_for_is_remembered() {
 }
 
 /// "Your first spell each turn" and "your first noncreature spell" keep the
-/// triggers they had, and only the first is a filter: a second enchantment
-/// spell has none.
+/// triggers they had, "your second enchantment spell" is a filter of its own,
+/// and a count that is not one number is refused.
 #[test]
 fn the_other_counts_keep_their_reading_or_are_refused() {
     let any = read(&script(
@@ -116,7 +116,15 @@ fn the_other_counts_keep_their_reading_or_are_refused() {
         noncreature.abilities[0].contains("Trigger::FirstNoncreatureSpellCast(PlayerRel::You)"),
         "{noncreature:?}"
     );
-    for count in ["EQ2", "GE1", "GT1"] {
+    let second = read(&script(
+        "ValidCard$ Enchantment | ValidActivatingPlayer$ You | ActivatorThisTurnCast$ EQ2",
+    ));
+    assert!(
+        format!("{}{}", second.statics, second.abilities[0])
+            .contains("Filter::NthMatchingSpellThisTurn(2, &"),
+        "{second:?}"
+    );
+    for count in ["GE1", "GT1"] {
         let refusal = refusal_reason(
             &parse(&script(&format!(
                 "ValidCard$ Enchantment | ValidActivatingPlayer$ You | \

@@ -10,6 +10,7 @@ use super::*;
 #[must_use]
 #[allow(clippy::too_many_lines)]
 pub fn resume(state: &mut GameState, res: &mut Resolution, chosen: &[ObjectId]) -> Flow {
+    state.note_trigger_rules();
     state
         .entries
         .begin_event(state.journal.last_seq(), Some(res.controller));
@@ -1066,6 +1067,21 @@ pub(super) fn resume_inner(
                 return next_choice(state, res, since, pending);
             }
         }
+        AwaitingOp::AnyPlayersPay(offer) => {
+            return super::any_player_pays::chosen(state, res, *offer, chosen);
+        }
+        AwaitingOp::TimeTravel(journey) => {
+            if let Some(pending) = super::time_travel::resume(state, res, *journey, chosen) {
+                return next_choice(state, res, since, pending);
+            }
+        }
+        AwaitingOp::ReselectAttacked(asked) => {
+            if let Some(pending) =
+                super::reselect_attacked::resume_objects(state, res, *asked, chosen)
+            {
+                return next_choice(state, res, since, pending);
+            }
+        }
         AwaitingOp::Myriad(plan) => {
             if let Some(pending) =
                 super::wave4_combat::resume_myriad_walker(state, res, *plan, chosen)
@@ -1438,7 +1454,7 @@ pub(super) fn resume_inner(
             // asked.
             if !chosen.is_empty() {
                 let next = res.pc + 1;
-                res.effects.splice(next..next, then.iter().copied());
+                res.effects.splice(next..next, program(state, then));
             }
         }
         AwaitingOp::WishToHand => {
@@ -1474,6 +1490,24 @@ pub(super) fn resume_inner(
                     ZonePosition::Top,
                     Cause::Effect,
                 );
+            }
+        }
+        AwaitingOp::OutsideTheGame { reveal } => {
+            outside::answered(state, res, chosen.first().copied(), reveal);
+        }
+        AwaitingOp::ExileNamed {
+            player,
+            mut buried,
+            from_hand,
+        } => {
+            buried.extend(chosen);
+            by_name::finish(state, res, player, buried, from_hand);
+        }
+        AwaitingOp::TwoFromOutside { filter, first } => {
+            if let Some(&card) = chosen.first()
+                && let Some(question) = outside::one_of_two(state, res, filter, first, card)
+            {
+                return next_choice(state, res, since, question);
             }
         }
         AwaitingOp::LearnWish => {
@@ -2028,7 +2062,8 @@ pub(super) fn resume_inner(
         AwaitingOp::ChooseYoursThen { then } => {
             if let Some(&id) = chosen.first() {
                 let targeted = std::mem::replace(&mut res.targeted, true);
-                let pending = run_nested_with(state, res, flatten(then), smallvec::smallvec![id]);
+                let ops = program(state, then);
+                let pending = run_nested_with(state, res, ops, smallvec::smallvec![id]);
                 res.targeted = targeted;
                 if let Some(pending) = pending {
                     return next_choice(state, res, since, pending);
@@ -2228,6 +2263,7 @@ pub(super) fn resume_inner(
         | AwaitingOp::Dungeon { .. }
         | AwaitingOp::MutatePosition
         | AwaitingOp::ChooseEffect { .. }
+        | AwaitingOp::ChooseCardType { .. }
         | AwaitingOp::ChooseEffectRestricted { .. }
         | AwaitingOp::ChoosePayCostOrDecline { .. }
         | AwaitingOp::PlayersChooseMode { .. }
@@ -2275,6 +2311,7 @@ pub(super) fn resume_inner(
         | AwaitingOp::ConfirmLibrarySearch { .. }
         | AwaitingOp::ConfirmOptionalSearch { .. }
         | AwaitingOp::MayDo { .. }
+        | AwaitingOp::AskPlayers { .. }
         | AwaitingOp::RepeatCoinLifeStake(_)
         | AwaitingOp::ChooseCoinRepeatPlayer(_)
         | AwaitingOp::CascadeCast { .. }
@@ -2303,6 +2340,7 @@ pub(super) fn resume_inner(
         | AwaitingOp::RepeatProcess { .. }
         | AwaitingOp::PlayerMayPayDamageToYou { .. }
         | AwaitingOp::ConfirmCountedCost { .. }
+        | AwaitingOp::ConfirmPriceTogether { .. }
         | AwaitingOp::Endure { .. }
         | AwaitingOp::DemonstrateConfirm
         | AwaitingOp::DemonstrateOpponent
@@ -2463,6 +2501,9 @@ pub(super) fn resume_inner(
                 return run_fallback(state, res, std::slice::from_ref(effect));
             }
         }
+        AwaitingOp::PriceTogether { player, price } => {
+            return super::price_together::pay(state, res, player, price, chosen, since);
+        }
         AwaitingOp::PlayerMayPayCost {
             on_payment,
             player,
@@ -2473,7 +2514,7 @@ pub(super) fn resume_inner(
             // ("… unless you return …", Biblioplex Kraken's "you may return")
             // is asked about before it is paid (CR 903.9b, from rules
             // revision 1).
-            if returns_to_hand(cost)
+            if replaceable_payment(cost)
                 && let Some(question) = commander_first(
                     state,
                     res,
@@ -2484,7 +2525,7 @@ pub(super) fn resume_inner(
                         effect,
                     },
                     &chosen[..chosen.len().min(1)],
-                    |o| Some(ZoneLocation::Hand(o.owner)),
+                    |o| Some(payment_zone(cost, o.owner)),
                 )
             {
                 return next_choice(state, res, since, question);
@@ -2598,7 +2639,7 @@ pub fn resume_source(
 /// `COMPAT(rules_revision 1)`: below it these moves asked nothing and the
 /// commander went where the effect said, as every record from before the
 /// revision played it.
-fn commander_first(
+pub(super) fn commander_first(
     state: &GameState,
     res: &mut Resolution,
     operation: impl FnOnce() -> AwaitingOp,
@@ -2620,6 +2661,31 @@ const fn returns_to_hand(cost: &baylee_cards_dsl::CostPart) -> bool {
             | baylee_cards_dsl::CostPart::ReturnUnblockedAttacker
             | baylee_cards_dsl::CostPart::ReturnSelfToHand
     )
+}
+
+/// Whether paying `cost` puts the objects it names into a hand or a library,
+/// which a commander's owner may replace (CR 903.9b).
+pub(super) const fn replaceable_payment(cost: &baylee_cards_dsl::CostPart) -> bool {
+    returns_to_hand(cost)
+        || matches!(
+            cost,
+            baylee_cards_dsl::CostPart::MoveCard(baylee_cards_dsl::MoveCost {
+                to: baylee_cards_dsl::CostTo::LibraryTop | baylee_cards_dsl::CostTo::LibraryBottom,
+                ..
+            })
+        )
+}
+
+/// Where a payment [`replaceable_payment`] names puts an object of `owner`.
+pub(super) const fn payment_zone(
+    cost: &baylee_cards_dsl::CostPart,
+    owner: PlayerId,
+) -> ZoneLocation {
+    if returns_to_hand(cost) {
+        ZoneLocation::Hand(owner)
+    } else {
+        ZoneLocation::Library(owner)
+    }
 }
 
 /// [`commander_first`] for moves that are not the chosen cards themselves

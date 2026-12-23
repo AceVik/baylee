@@ -13,7 +13,7 @@ card!(
     oracle_id = "818f908c-9af6-4edc-bb0e-193bc830e2e4",
     scryfall_id = "a22d21ec-0fb3-4574-a803-6442ec13167e",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Chandra, Flameshaper",
         mana_cost = mana!("{5}{R}{R}"),
@@ -60,11 +60,20 @@ card!(
                 target: TargetSpec::Object(&Filter::YOUR_CREATURE),
                 controller: PlayerRel::You,
                 amount: Amount::Fixed(1),
-                mods: &[CopyMod::AddKeyword(KeywordSet::HASTE)],
+                mods: &[
+                    CopyMod::AddKeyword(KeywordSet::HASTE),
+                    CopyMod::GrantAbility(&triggered!(
+                        Trigger::StepBegin {
+                            step: StepKind::End,
+                            whose: PlayerRel::EachPlayer
+                        },
+                        &[Effect::SacrificeSelf]
+                    ))
+                ],
                 tapped: false,
                 attacking: false,
                 haste_until_eot: false,
-                cleanup: CopyCleanup::SacrificeAtNextEndStep
+                cleanup: CopyCleanup::None
             }],
             targets = Some(TargetReq::one(TargetSpec::Object(&Filter::YOUR_CREATURE)))
         ),

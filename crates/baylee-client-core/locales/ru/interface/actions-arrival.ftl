@@ -57,6 +57,7 @@ PlateGraveyard = На кладбище: { $count }
 PlateExile = В изгнании: { $count }
 PlatePoison = Отравление: { $count }
 PlateRad = Радиация: { $count }
+PlateExperience = Опыт: { $count }
 ProliferatePlayer = Дать игроку { $player } по одному дополнительному жетону каждого уже имеющегося у него вида?
 PlateSpeed = Скорость { $speed }/4
 PlateMaxSpeed = Максимальная скорость (4/4)

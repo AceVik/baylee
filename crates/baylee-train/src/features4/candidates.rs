@@ -657,7 +657,10 @@ pub fn encode_candidates4(
                 let mut c = Candidate4::default();
                 c.feat[6] = 1.0;
                 if *prompt == baylee_engine::choice::ChoicePrompt::Vote {
-                    c.feat[16] = unit(view.ballots.iter().filter(|b| b.choice == oid).count() as f32, 8.0);
+                    c.feat[16] = unit(
+                        view.ballots.iter().filter(|b| b.choice == oid).count() as f32,
+                        8.0,
+                    );
                     c.feat[17] = 1.0;
                     c.feat[18] = unit(view.ballots.len() as f32, 8.0);
                 }
@@ -796,9 +799,9 @@ pub fn bounded_scalar_max(
         return max.max(min);
     }
     let actor = view.decision_player.unwrap_or(view.seat);
-    let pool_total = view
-        .seat(actor)
-        .map_or(0, |s| u32::try_from(s.mana_pool.total()).unwrap_or(u32::MAX));
+    let pool_total = view.seat(actor).map_or(0, |s| {
+        u32::try_from(s.mana_pool.total()).unwrap_or(u32::MAX)
+    });
     match prompt {
         baylee_engine::choice::NumberPrompt::ManaPayment { preventable_damage } => {
             let cap = if preventable_damage > 0 {
@@ -836,6 +839,11 @@ pub fn bounded_scalar_max(
                 && let Some(mx) = bound_x_for_public_object(view, actor, top, total_mana, true)
             {
                 return mx.clamp(min, max);
+            }
+
+            // The X of "−X" is loyalty, not mana: the engine's bound is exact.
+            if view.casting.is_none() && announces_loyalty(view, actor, max) {
+                return max.max(min);
             }
 
             // In offline evaluation and self-play, `view.casting` is `None` and the spell
@@ -907,6 +915,32 @@ pub fn bounded_scalar_max(
         }
         _ => max.max(min),
     }
+}
+
+/// Whether `max` is what a planeswalker of `actor` with a "−X" ability has.
+fn announces_loyalty(view: &PlayerView, actor: PlayerId, max: u32) -> bool {
+    view.battlefield_of(actor).any(|obj| {
+        obj.loyalty.map(u32::from) == Some(max)
+            && obj
+                .rules
+                .and_then(|rules| {
+                    Some(
+                        crate::card_revision::card(rules.card)?
+                            .abilities_for_face(rules.face.into()),
+                    )
+                })
+                .is_some_and(|abilities| {
+                    abilities.iter().any(|ability| {
+                        matches!(
+                            ability,
+                            baylee_cards_dsl::AbilityDef::Loyalty {
+                                cost: baylee_cards_dsl::AbilityDef::LOYALTY_MINUS_X,
+                                ..
+                            }
+                        )
+                    })
+                })
+    })
 }
 
 fn bound_x_for_public_object(
@@ -1076,6 +1110,7 @@ pub fn public_object_matches_basic_filter(
         baylee_cards_dsl::Filter::IsToken => obj.token.is_some() || obj.card.is_none(),
         baylee_cards_dsl::Filter::IsCommander => obj.commander,
         baylee_cards_dsl::Filter::CmcAtMost(n) => obj.mana_value <= *n,
+        baylee_cards_dsl::Filter::ManaValueParity { odd } => (obj.mana_value % 2 == 1) == *odd,
         baylee_cards_dsl::Filter::CmcAtLeast(n) => obj.mana_value >= *n,
         baylee_cards_dsl::Filter::PowerAtMost(n) => obj.power.is_some_and(|p| p <= *n),
         baylee_cards_dsl::Filter::PowerAtLeast(n) => obj.power.is_some_and(|p| p >= *n),

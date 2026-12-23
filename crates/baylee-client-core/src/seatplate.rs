@@ -12,9 +12,8 @@
 //!    any (and, on the seat's own plate in a payment window, what is still
 //!    owed).
 //!
-//! Only what the view carries is said: experience counters, for instance,
-//! are not in [`baylee_view::SeatView`] and so are nowhere here. Nothing is
-//! derived that the view could disagree with — this module is a reading of
+//! Only what the view carries is said. Nothing is derived that the view
+//! could disagree with — this module is a reading of
 //! the view, no more, which is what lets both surfaces share it and a test
 //! hold it without a renderer.
 
@@ -47,6 +46,8 @@ pub enum Detail {
     Energy(u16),
     /// Radiation counters (only when nonzero).
     Rad(u16),
+    /// Experience counters (only when nonzero).
+    Experience(u16),
     /// Speed after starting engines; four is max speed.
     Speed(u8),
     /// The most combat damage one commander has dealt the seat (only when
@@ -80,7 +81,11 @@ impl Detail {
             | Self::Graveyard(count)
             | Self::Exile(count) => count.to_string(),
             Self::Speed(n) => n.to_string(),
-            Self::Poison(n) | Self::Energy(n) | Self::Rad(n) | Self::Commander(n) => n.to_string(),
+            Self::Poison(n)
+            | Self::Energy(n)
+            | Self::Rad(n)
+            | Self::Experience(n)
+            | Self::Commander(n) => n.to_string(),
         }
     }
 
@@ -103,6 +108,7 @@ impl Detail {
             Self::Poison(_) => Phrase::PlatePoison.fill(lang, &[&n]),
             Self::Rad(_) => Phrase::PlateRad.fill(lang, &[&n]),
             Self::Energy(_) => Phrase::PlateEnergy.fill(lang, &[&n]),
+            Self::Experience(_) => Phrase::PlateExperience.fill(lang, &[&n]),
             Self::Speed(4) => Phrase::PlateMaxSpeed.text(lang).to_string(),
             Self::Speed(_) => Phrase::PlateSpeed.fill(lang, &[&n]),
             Self::Commander(_) => Phrase::PlateCommander.fill(lang, &[&n]),
@@ -159,6 +165,7 @@ impl SeatPlate {
             (seat.poison, Detail::Poison(seat.poison)),
             (seat.energy, Detail::Energy(seat.energy)),
             (seat.rad, Detail::Rad(seat.rad)),
+            (seat.experience, Detail::Experience(seat.experience)),
             (commander, Detail::Commander(commander)),
         ] {
             if n > 0 {
@@ -265,6 +272,23 @@ mod tests {
                 assert!(german.contains(&format!("Tempo {speed}/4")));
             }
         }
+    }
+
+    #[test]
+    fn experience_is_said_once_a_player_has_some() {
+        let mut view = ViewBuilder::new(2).build();
+        let player = PlayerId::new(1);
+        let held = |view: &PlayerView| {
+            let plate = SeatPlate::of(view, player).expect("seat 1");
+            let said = plate.describe(Lang::En, "Anna");
+            (
+                plate.details.contains(&Detail::Experience(3)),
+                said.contains("3 experience"),
+            )
+        };
+        assert_eq!(held(&view), (false, false));
+        view.seats[1].experience = 3;
+        assert_eq!(held(&view), (true, true));
     }
 
     #[test]

@@ -133,6 +133,7 @@ pub(crate) fn roll_dice_ex(
             total: value,
             max_result,
         });
+        state.note_chance(player);
     }
     DiceRollOutcome {
         value,

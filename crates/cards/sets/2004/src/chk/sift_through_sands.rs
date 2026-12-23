@@ -50,10 +50,12 @@ card!(
                     right: &Amount::Fixed(1)
                 }
             ]),
-            then: &[Effect::SearchLibrary {
-                filter: &SEARCH1,
-                finds: &[Find::BATTLEFIELD],
-                optional: true
+            then: &[Effect::MayDo {
+                effects: &[Effect::SearchLibrary {
+                    filter: &SEARCH1,
+                    finds: &[Find::BATTLEFIELD],
+                    optional: false
+                }]
             }],
             otherwise: &[]
         }

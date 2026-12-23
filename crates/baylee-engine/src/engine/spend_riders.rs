@@ -65,6 +65,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         self.mana_haste(spell, provenance.controller, Duration::UntilEndOfTurn);
                     }
                     SpendRider::Copy => self.queue_mana_copy(provenance, spell),
+                    SpendRider::Effects(effects) => {
+                        self.queue_mana_effects(provenance, effects, None);
+                    }
                 }
             }
         }
@@ -148,6 +151,15 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     }
 
     fn queue_mana_scry(&mut self, provenance: ManaProvenance, amount: u32) {
+        self.queue_mana_effects(provenance, &MANA_SCRY, Some(amount));
+    }
+
+    fn queue_mana_effects(
+        &mut self,
+        provenance: ManaProvenance,
+        effects: &'static [Effect],
+        amount: Option<u32>,
+    ) {
         // A delayed trigger belongs to the original mana ability's controller
         // and source, including after that source leaves (CR 603.7e).
         self.trigger_queue.push_back(trigger::PendingTrigger {
@@ -170,10 +182,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             event_tap_snapshot: None,
             event_departure: None,
             event_mana: None,
-            event_amount: Some(amount),
+            event_amount: amount,
             event_player: None,
             implicit_target: None,
-            synthetic_effects: Some(&MANA_SCRY),
+            synthetic_effects: Some(effects),
             synthetic_target: None,
             once_per_turn: false,
             chosen_mode: None,

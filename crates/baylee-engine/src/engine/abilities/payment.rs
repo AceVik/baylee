@@ -255,6 +255,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             mode_index,
         } = completion;
         paid.fixed_mana_cost = fixed_mana_cost;
+        let activated = granted.as_ref().map(|grant| grant.definition).or_else(|| {
+            let (_, list) = self.activating_abilities.as_ref()?;
+            list.abilities.get(ability_index as usize).copied()
+        });
+        self.state
+            .note_activation(player, activated.as_ref(), cycling);
         // The life the Phyrexian symbols were paid with, beside the rest of
         // the cost (CR 601.2h; CR 119.4 was asked above).
         if activation_life > 0 {
@@ -319,6 +325,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 ))
                 .or_insert(0) += 1;
         }
+        if let Some(version) = activated_source_version {
+            let identity = baylee_core::ids::DamageSourceRef {
+                object: source,
+                version,
+            };
+            self.record_activation_mode(identity, ability_index, limit, mode_index);
+        }
         if limit == ActivationLimit::Exhaust {
             // Costs may have moved the source. Do not exhaust a new incarnation.
             if let Some(object) = self.state.object_mut(source)
@@ -338,10 +351,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 let bit = 1_u64 << (ability_index % 64);
                 if let Some(crate::object::Rider::OncePerPermanentUsedMask { mask, .. }) =
                     object.riders.iter_mut().find(|r| {
+                        // One mask per use: an ability allowed again fills the next.
                         matches!(
                             r,
-                            crate::object::Rider::OncePerPermanentUsedMask { word: w, .. }
-                                if *w == word
+                            crate::object::Rider::OncePerPermanentUsedMask { word: w, mask }
+                                if *w == word && mask & bit == 0
                         )
                     })
                 {
@@ -369,6 +383,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             self.release_activation_capture();
             self.activation_target_choice =
                 super::super::targeting::ActivationTargetChoice::default();
+            if mode_index.is_some() {
+                self.state.note_dilemma(player);
+            }
             self.record_activation(player, source, activated_source_version, &cost, None);
             // Mana abilities resolve immediately, without the stack
             // (CR 605.3b). Choice-mana abilities (any-color lands, Command
@@ -377,7 +394,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 source,
                 on_stack: source,
                 controller: player,
-                effects: resolve::flatten(effects),
+                effects: resolve::program(&self.state, effects),
                 pc: 0,
                 targets,
                 // CR 605.1a: a mana ability has no target, so it has no
@@ -438,6 +455,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 }
             }
         } else {
+            self.note_keyword_activation(player, source, ability_index, granted.as_ref());
             let ability = if let Some(granted) = granted {
                 self.push_granted_ability(player, source, targets, &granted, cost.grantor)
             } else {
@@ -580,6 +598,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             if !division.is_empty() {
                 self.activation_division = division;
                 self.record_activation_division(ability, &chosen_players);
+            }
+            if mode_index.is_some() {
+                self.state.note_dilemma(player);
             }
             self.record_activation(
                 player,
