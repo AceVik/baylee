@@ -4,6 +4,7 @@ use super::Pilot;
 use anyhow::{Context as _, Result};
 use baylee_core::ids::PlayerId;
 use baylee_gamehost::Session;
+use baylee_train::features4::SourceKind4;
 use baylee_train::netplay4::{
     CatalogBinding4, CatalogPolicy4, ModelIdentity, NetPlayer4, PolicyMode4,
 };
@@ -79,6 +80,15 @@ pub(super) fn step(
     }
     .context("no pending decision for the net")?;
     let answer = net.act_strict_raw(&view, &pending, &[None, None])?;
+    // The pending question can split permanent groups. Use the same
+    // decision encoding and seat knowledge as the raw policy, before the
+    // engine advances. This read-only snapshot never executes the graph.
+    if answer.provenance.source == SourceKind4::Net
+        && let Some((plan, coverage)) = &mut observations.probe
+    {
+        let (state, _) = net.policy_encoding(&view, &pending, &[None, None]);
+        coverage.note_decision(plan, &view, &state);
+    }
     session
         .act_slice(me, answer.action, 0)
         .map_err(anyhow::Error::msg)?;

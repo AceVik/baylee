@@ -130,6 +130,10 @@ the database. This variable is not read by shipped services.
 
 ## Neural player and offline evaluation (`baylee-train`)
 
+- `BAYLEE_DECK_PLAN_REPORT` optionally points to a completed local
+  `deck_lab --model … --plan-probe` result.json for the PyTorch row
+  compatibility test in `test_deck_plan4.py`. Only the test reads it.
+
 - `BAYLEE_CHALLENGE_BRIDGE_TOKEN`: the official publisher's Central bridge
   capability, exactly 64 lowercase hexadecimal digits, for `challenge stock`.
   Read into zeroizing memory, never an argument or a log. `--central-dev` selects
