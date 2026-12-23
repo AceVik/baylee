@@ -276,6 +276,7 @@ impl HeuristicAgent {
                     Trigger::AttackWithAtLeast(_)
                     | Trigger::AttackWithAtLeastMatching { .. }
                     | Trigger::AttackWithExactly(_)
+                    | Trigger::AttackersNumber { .. }
                     | Trigger::FirstAttackWithTotalPower(_) => true,
                     Trigger::BecomesBlocked
                     | Trigger::BecomesBlockedBy(_)

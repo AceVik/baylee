@@ -259,12 +259,7 @@ pub(super) fn run(press: Press, cx: Cx<'_, '_, '_, '_, '_>) {
         Press::Decks(press) => press.handle(cx),
         Press::DeckPicker(press) => {
             press.handle(cx.state);
-            let list = if cx.state.room_deck_seat.is_some() {
-                List::ChairSheet
-            } else {
-                List::DeckPicker
-            };
-            cx.scrolled.set(list, 0.0);
+            cx.scrolled.set(List::DeckPicker, 0.0);
         }
         Press::Play(press) => press.handle(cx),
         Press::Draft(action) => action.handle(cx),

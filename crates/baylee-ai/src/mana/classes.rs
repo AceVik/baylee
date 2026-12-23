@@ -391,6 +391,7 @@ fn as_permanent(view: &PlayerView, id: ObjectId) -> Option<baylee_view::PublicOb
         plotted: false,
         warped: false,
         suspected: false,
+        marks: baylee_view::PermanentMarks::NONE,
         class_level: None,
         token: None,
         colors: hand.colors,

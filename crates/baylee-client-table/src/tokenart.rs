@@ -155,10 +155,10 @@ mod tests {
         // The third bundle (2026-12-23) adds the 3/2 one.
         assert_eq!(twins.len(), 5, "the pool mints five Shapeshifters");
         assert_eq!(super::wearing("Shapeshifter"), Some(twins[0]));
-        for (at, twin) in twins.iter().enumerate() {
-            for other in &twins[at + 1..] {
-                assert_ne!(super::of(*twin), super::of(*other), "and own pictures");
-            }
+        let pictures: Vec<&str> = twins.iter().filter_map(|id| super::of(*id)).collect();
+        assert_eq!(pictures.len(), 3, "two of them have only the drawn face");
+        for (at, picture) in pictures.iter().enumerate() {
+            assert!(!pictures[at + 1..].contains(picture), "and own pictures");
         }
     }
 }

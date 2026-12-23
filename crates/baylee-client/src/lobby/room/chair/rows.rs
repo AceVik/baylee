@@ -227,83 +227,32 @@ pub(super) fn effort(
     )
 }
 
-/// The deck's row: the account's decks, then the ones every install brings.
-pub(super) fn deck(
-    commands: &mut Commands,
-    ctx: Drawn,
-    draft: &ChairDraft,
-    game: &GameSummary,
-    hung: &mut Option<Hung>,
-) -> Entity {
+/// The deck's row: what the chair has, and the way to the room's picker.
+pub(super) fn deck(commands: &mut Commands, ctx: Drawn, chair: u32, game: &GameSummary) -> Entity {
     let Drawn { state, kit, .. } = ctx;
     let lang = state.lobby.lang();
-    let llm = &state.llm;
-    let chair = draft.chair;
     let seat = game.seats.iter().find(|seat| seat.seat == chair);
-    let account: Vec<(usize, &str)> = seat
-        .filter(|seat| can_pick_deck(game, seat, state.offline.is_some()))
-        .map_or_default(|_| {
-            state
-                .lobby
-                .decks()
-                .iter()
-                .enumerate()
-                .filter(|(_, deck)| deck.blocked.is_empty())
-                .map(|(at, deck)| (at, deck.name.as_str()))
-                .collect()
-        });
-    // The gateway keeps a deck chosen for the chair over the one its bridge
-    // brings: while it has one, only the account's decks change it.
-    let brought = seat.is_none_or(|seat| seat.deck.is_empty());
-    let kept = seat
-        .filter(|seat| !seat.deck.is_empty())
-        .map(|seat| seat.deck.clone())
-        .or_else(|| llm.deck(chair).map(str::to_string))
-        .unwrap_or_else(|| Phrase::ChairDeckBuiltIn.fill(lang, &[DECKS[0]]));
-    let deck_text = match draft.deck {
-        DraftDeck::Kept => kept,
-        DraftDeck::Account(at) => state
-            .lobby
-            .decks()
-            .get(at)
-            .map_or(kept, |deck| deck.name.clone()),
-        DraftDeck::Acceptance(at) => DECKS
-            .get(at)
-            .map_or(kept, |name| Phrase::ChairDeckBuiltIn.fill(lang, &[*name])),
+    let several = state.lobby.chair_decks(&game.id, chair).len();
+    // Without a deck of the host's, the bridge brings one.
+    let text = match seat {
+        _ if several > 1 => Phrase::AiDecksOneOf.text_count(lang, several),
+        Some(seat) if !seat.deck.is_empty() => seat.deck.clone(),
+        _ => Phrase::ChairDeckBuiltIn.fill(lang, &[state.llm.deck(chair).unwrap_or(DECKS[0])]),
     };
+    if !seat.is_some_and(|seat| can_pick_deck(game, seat, state.offline.is_some())) {
+        let said = form::said(commands, kit, Tone::Plain, &text);
+        return form::row(commands, kit, Phrase::ChairDeck.text(lang), &[said]);
+    }
     let deck = controls::select(
         commands,
         kit,
         Some(crate::hud::glyph::LIBRARY),
-        &deck_text,
-        ctx.is_open(ShellMenu::ChairDeck),
+        &text,
+        false,
         Live::Yes,
-        opens(ShellMenu::ChairDeck),
+        Press::Room(RoomPress::RoomDeckPicker(chair)),
     );
     orders::stop(commands, deck, &orders::CHAIR, "deck");
-    if ctx.is_open(ShellMenu::ChairDeck) {
-        let mut rows: Vec<(String, Press)> = account
-            .iter()
-            .map(|(at, name)| ((*name).to_string(), ctx.press(ChairPress::AccountDeck(*at))))
-            .collect();
-        if brought {
-            rows.extend(DECKS.iter().enumerate().map(|(at, name)| {
-                (
-                    Phrase::ChairDeckBuiltIn.fill(lang, &[*name]),
-                    ctx.press(ChairPress::AcceptanceDeck(at)),
-                )
-            }));
-        }
-        *hung = Some(Hung {
-            anchor: deck,
-            rows,
-            lit: match draft.deck {
-                DraftDeck::Kept => None,
-                DraftDeck::Account(at) => Some(ctx.press(ChairPress::AccountDeck(at))),
-                DraftDeck::Acceptance(at) => Some(ctx.press(ChairPress::AcceptanceDeck(at))),
-            },
-        });
-    }
     form::row(commands, kit, Phrase::ChairDeck.text(lang), &[deck])
 }
 

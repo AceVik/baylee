@@ -22,7 +22,7 @@ use baylee_engine::choice::{
     CastModeDesc, CastModeKind, LegalActions, NumberPrompt, Pending, PlayerAction, TargetPrompt,
     YesNoPrompt,
 };
-use baylee_view::{ManaPoolView, PublicObject};
+use baylee_view::{ManaPoolView, PublicObject, StackItem};
 use serde_json::Value;
 use std::fmt::Write as _;
 
@@ -1391,12 +1391,18 @@ fn describe_cost(cost: &baylee_cards_dsl::Cost) -> String {
             CostPart::TapN { filter, count: n } => {
                 describe_permanent_cost("tap", filter, (*n as usize) * count)
             }
+            CostPart::UntapOther(filter) => describe_permanent_cost("untap", filter, count),
             CostPart::RevealFromHand(filter) => {
                 describe_card_cost("reveal", filter, count, Some("from your hand"))
             }
             CostPart::ExileFromGraveyard(filter) => {
                 describe_card_cost("exile", filter, count, Some("from your graveyard"))
             }
+            CostPart::ExileForSymbols { color, least, .. } => format!(
+                "exile cards from your graveyard with {least} or more {} mana symbols among \
+                 their mana costs",
+                words::color_name(ManaColor::from_color(*color))
+            ),
             CostPart::MoveCard(moved) => {
                 let from = match moved.from {
                     CostFrom::YourGraveyard => "from your graveyard",
@@ -1404,6 +1410,7 @@ fn describe_cost(cost: &baylee_cards_dsl::Cost) -> String {
                     CostFrom::YourHand => "from your hand",
                     CostFrom::Exile => "from exile",
                     CostFrom::ExiledWithThis => "exiled with this permanent",
+                    CostFrom::YourSpells => "you control from the stack",
                 };
                 let (verb, to) = match moved.to {
                     CostTo::LibraryTop => ("put", " on top of your library"),
@@ -1422,6 +1429,7 @@ fn describe_cost(cost: &baylee_cards_dsl::Cost) -> String {
                 CostDeed::OthersGainLife(n) => {
                     format!("have each other player gain {n} life")
                 }
+                CostDeed::PayLife(_) => "pay the life the ability says".into(),
             },
             CostPart::PutSelfOnLibraryBottom => {
                 "put this card on the bottom of your library".into()
@@ -1568,7 +1576,10 @@ fn yes_no_words(
         YesNoPrompt::UseRegenerationShield { .. } => regeneration_words(),
         YesNoPrompt::UseShieldCounter { permanent } => shield_counter_words(table, *permanent),
         YesNoPrompt::UseDamageClearingReplacement { permanent } => {
-            damage_clearing_words(table, *permanent)
+            match source.and_then(|source| baylee_cards::by_index(source.card)) {
+                Some(card) => replacement_words(table, *permanent, card.faces[0].name),
+                None => damage_clearing_words(table, *permanent),
+            }
         }
         YesNoPrompt::ApplyAdditionalCountersNext {
             permanent,
@@ -1780,7 +1791,24 @@ fn yes_no_words(
             "choose a number for another kind of counter".into(),
             "stop removing counters".into(),
         ),
-        YesNoPrompt::MayDo => offered_search::words(source).unwrap_or_else(may_do_words),
+        YesNoPrompt::MayDo => source
+            .filter(|source| source.index == AbilityRef::UNSPENT_MANA)
+            .and_then(|source| baylee_cards::by_index(source.card))
+            .map(|card| unspent_mana_words(card.faces[0].name))
+            .or_else(|| offered_search::words(source))
+            .unwrap_or_else(|| may_do_words(table)),
+        YesNoPrompt::TopOfLibrary { card }
+            if baylee_client_core::interaction::puts_second_from_the_top(table.view) =>
+        {
+            (
+                format!(
+                    "Put {} into its owner's library second from the top? (No puts it on the bottom.)",
+                    table.named(*card)
+                ),
+                "second from the top".into(),
+                "the bottom".into(),
+            )
+        }
         YesNoPrompt::TopOfLibrary { card } => (
             format!(
                 "Put {} on the top of its owner's library? (No puts it on the bottom.)",
@@ -1917,9 +1945,27 @@ fn reveal_guess_words(
     )
 }
 
-fn may_do_words() -> (String, String, String) {
+/// Which of several effects says what unspent mana becomes (CR 616.1).
+fn unspent_mana_words(card: &str) -> (String, String, String) {
     (
-        "Do what the ability says you may do?".into(),
+        format!("You would lose your unspent mana: change it as {card} says instead?"),
+        format!("change it as {card} says"),
+        "change it as the other effect says".into(),
+    )
+}
+
+fn may_do_words(table: &Table<'_>) -> (String, String, String) {
+    // "The same number and kind of counters": which they are.
+    let about = table
+        .view
+        .stack
+        .last()
+        .filter(|top| {
+            matches!(top.stack_item, Some(StackItem::Ability { .. })) && !top.counters.is_empty()
+        })
+        .map_or_default(|top| format!(" ({})", super::board::counters_about(top)));
+    (
+        format!("Do what the ability says you may do{about}?"),
         "do it".into(),
         "don't".into(),
     )
@@ -1966,6 +2012,22 @@ fn pact_words(table: &Table<'_>, cost: &baylee_core::mana::ManaCost) -> (String,
         format!("Pay {cost} for the pact? If you don't, you lose the game."),
         format!("pay {cost}"),
         "don't pay, and lose the game".into(),
+    )
+}
+
+/// Which of several replacements of one destruction (CR 616.1).
+fn replacement_words(
+    table: &Table<'_>,
+    permanent: ObjectId,
+    card: &str,
+) -> (String, String, String) {
+    (
+        format!(
+            "{} would be destroyed: do what {card} says instead?",
+            table.named(permanent)
+        ),
+        format!("do what {card} says instead of destroying it"),
+        "use another applicable destruction replacement".into(),
     )
 }
 

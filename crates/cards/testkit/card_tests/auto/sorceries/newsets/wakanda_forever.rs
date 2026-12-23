@@ -27,7 +27,9 @@ fn cast_it() -> (Engine<RegistryLookup>, Vec<ObjectId>, ObjectId) {
     );
     let seventh = lk::put_on_top(&mut e, lk::P0, index::DAUTHI_SLAYER);
     let state = e.dev_state_mut(lk::P0).expect("the harness may set up");
-    for forest in state.zones.list(ZoneLocation::Library(lk::P0))[..2].to_vec() {
+    let library = state.zones.list(ZoneLocation::Library(lk::P0));
+    let forests = [library[0], library[1]];
+    for forest in forests {
         state
             .move_object(
                 forest,

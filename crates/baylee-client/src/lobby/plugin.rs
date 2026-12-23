@@ -47,6 +47,13 @@ impl Plugin for LobbyPlugin {
                 .before(ui)
                 .run_if(in_state(DuelPhase::Closed)),
         );
+        app.add_systems(
+            Update,
+            (drafting::know_the_match, drafting::keep_time)
+                .chain()
+                .after(drafting::update)
+                .before(ui),
+        );
         #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
         app.add_systems(Update, room::mcp::sync.before(poll));
         // Closing the application only disconnects. Explicit table actions
@@ -89,6 +96,7 @@ impl Plugin for LobbyPlugin {
         #[cfg(not(target_arch = "wasm32"))]
         deck_appearance::install(app);
         challenges::install(app);
+        drafting::install(app);
         #[cfg(not(target_arch = "wasm32"))]
         ranked::install(app);
         #[cfg(not(target_arch = "wasm32"))]
@@ -138,8 +146,19 @@ impl Plugin for LobbyPlugin {
         #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
         resume::install(app);
         crate::flip::install(app);
+        // The system's file dialog (the profile picture, a deck to import).
+        crate::filepick::install(app);
+        crate::account::install(app);
         app.init_resource::<thumbnails::Cache>()
             .init_resource::<thumbnails::ArtCache>()
+            .init_resource::<thumbnails::palette::Taken>()
+            .add_systems(
+                PostUpdate,
+                thumbnails::palette::take
+                    .after(bevy::asset::AssetEventSystems)
+                    .before(crate::pixels::HandOver)
+                    .run_if(resource_exists::<Messages<AssetEvent<Image>>>),
+            )
             .init_resource::<Mailbox>()
             .init_resource::<feed::Feed>()
             .init_resource::<ChatJoins>()
@@ -183,6 +202,7 @@ impl Plugin for LobbyPlugin {
                     scrollbars::remember.run_if(table_settings::lobby_or_over_table),
                     (
                         crate::seatpanel::poll.run_if(in_state(LobbyShown)),
+                        room::reasons::tend.run_if(in_state(LobbyShown)),
                         // Before the kit's walker reads the same keys: an
                         // Enter that activates a focused control (which may
                         // put the caret in a field) is not also the field's.
@@ -426,6 +446,7 @@ impl Plugin for LobbyPlugin {
                     #[cfg(not(target_arch = "wasm32"))]
                     decks::paste_or_drop,
                     play::ask_for_house,
+                    room::aidecks::tend,
                     play::follow_the_room,
                     // The Replays tab reads its lists, and a replay asked
                     // for is opened (after the mailbox, before the tree).
@@ -449,6 +470,7 @@ impl Plugin for LobbyPlugin {
                             .after(bevy::ui::UiSystems::Layout)
                             .before(bevy::ui::UiSystems::PostLayout),
                         crate::buildui::focus::elide_cells.after(bevy::ui::UiSystems::Layout),
+                        room::fit_set_faces.after(bevy::ui::UiSystems::Layout),
                         crate::buildui::sample_hand::reveal.after(bevy::ui::UiSystems::Layout),
                         memorial::return_focus
                             .after(focusing::follow_focus)

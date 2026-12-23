@@ -17,6 +17,9 @@ name = "integration"
 path = "tests/integration.rs"
 
 [dependencies]
+# The real draft behind the harness's pretended gateway. No shipped client
+# deals a pack: `dev-control` alone turns it on.
+baylee-draft = { workspace = true, optional = true }
 # Its programs look cards up, so they hold the pool (`baylee-cards-pool`).
 baylee-cards-pool.workspace = true
 uuid.workspace = true
@@ -84,11 +87,15 @@ baylee-engine-local.workspace = true
 [dev-dependencies]
 baylee-media = { workspace = true, features = ["fixture-art"] }
 baylee-gamehost.workspace = true
+# A draft's host. The client never links it or its print sheets.
+baylee-draft.workspace = true
 baylee-client = { path = ".", features = ["embedded-host"] }
 # The table's test helpers (`test_pointer`, `shellkit::header::testing`, `ui_button::testing`)
 # that this crate's own tests build on.
 baylee-client-table = { workspace = true, features = ["test-support", "embedded-host"] }
 baylee-engine-local.workspace = true
+# How the harness's driver spells what the client draws.
+baylee-client-e2e.workspace = true
 baylee-tower-content.workspace = true
 # Assert wire compatibility against the exact browser SDK crypto build.
 central-crypto.workspace = true
@@ -118,7 +125,7 @@ embedded-host = ["dep:baylee-engine-local", "baylee-client-table/embedded-host"]
 # control socket inside a game binary is a cheat vector, and the only
 # guarantee worth having is that the code is not in the shipped build at
 # all; the loopback bind is the second lock, not the first.
-dev-control = ["baylee-client-table/dev-control", "baylee-client-mcp/dev-control", "baylee-client-world/dev-control"]
+dev-control = ["dep:baylee-draft", "baylee-client-table/dev-control", "baylee-client-mcp/dev-control", "baylee-client-world/dev-control"]
 
 # Two development features that trade a slower first build for a faster loop,
 # both off by default and neither ever in a shipped build.
@@ -251,6 +258,11 @@ bevy = { workspace = true, features = ["android-native-activity"] }
 [target.'cfg(any(windows, target_os = "macos", target_os = "linux"))'.dependencies]
 bevy = { workspace = true, features = ["system_clipboard"] }
 
+# The system's file dialog (`filepick.rs`). Not on a phone, for which it has no
+# back end.
+[target.'cfg(any(windows, target_os = "macos", target_os = "linux", target_arch = "wasm32"))'.dependencies]
+rfd.workspace = true
+
 # The window icon a Windows or X11 client sets on itself (`window_icon.rs`).
 # Not macOS, whose Dock icon is the application's (`app_icon.rs`), nor a
 # phone or a browser, which have no window icon.
@@ -307,6 +319,19 @@ getrandom = { workspace = true, features = ["wasm_js"] }
 # and the column would say UTC.
 time = { workspace = true, features = ["wasm-bindgen"] }
 web-sys = { workspace = true, features = [
+    # The soundtrack, played by the browser (`src/music/page.rs`).
+    "AudioContext",
+    "AudioContextState",
+    "AudioDestinationNode",
+    "AudioNode",
+    "AudioParam",
+    "BaseAudioContext",
+    "GainNode",
+    "HtmlAudioElement",
+    "HtmlMediaElement",
+    "MediaElementAudioSourceNode",
+    "MediaError",
+    "WaveShaperNode",
     "CssStyleDeclaration",
     "Document",
     "Element",
@@ -324,4 +349,5 @@ web-sys = { workspace = true, features = [
     "Window",
 ] }
 wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true
 send_wrapper.workspace = true

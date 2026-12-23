@@ -1,3 +1,4 @@
+use crate::counters::CounterEntry;
 use crate::objects::CardIdentity;
 use baylee_core::ids::{ObjectId, PlayerId};
 use serde::{Deserialize, Serialize};
@@ -17,9 +18,11 @@ pub(crate) fn is_legacy_omitted_field(key: &str) -> bool {
                 | "colorless_first"
                 | "active_partner"
                 | "experience"
+                | "named_counters"
                 | "ring_temptations"
                 | "ring_bearer"
                 | "dungeons_completed"
+                | "marks"
         )
 }
 
@@ -223,6 +226,13 @@ pub struct SeatView {
         deserialize_with = "read_legacy"
     )]
     pub experience: u16,
+    /// Counters of the kinds cards name themselves, contract counters say.
+    #[serde(
+        default,
+        skip_serializing_if = "omit_legacy",
+        deserialize_with = "read_legacy"
+    )]
+    pub named_counters: Vec<CounterEntry>,
     /// How often the Ring has tempted this player this game (CR 701.54c).
     /// Which of the Ring's four abilities are in force is
     /// [`Self::ring_level`]; the count itself goes on past four.

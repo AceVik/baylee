@@ -162,14 +162,20 @@ pub enum Action {
     /// Undo one gesture inside this question, never a submitted answer.
     UndoDraft,
     /// Take the boards of the free table into the pointer's hands, or give
-    /// them back to play (the owner, 16.12.2026). Last in the enum, so a
-    /// stored keymap's order does not move.
+    /// them back to play (the owner, 16.12.2026).
     ArrangeBoards,
+    /// Pay one more Phyrexian symbol of the payment being drafted with
+    /// 2 life, then none again (CR 107.4f).
+    PayLife,
+    /// Remember the answer to the question that stands, for longer with each
+    /// press (`recall`). Last in the enum, so a stored keymap's order does
+    /// not move.
+    Remember,
 }
 
 impl Action {
     /// Every action, in the order a settings screen should list them.
-    pub const ALL: [Self; 54] = [
+    pub const ALL: [Self; 56] = [
         Self::Primary,
         Self::Confirm,
         Self::ConfirmTargetBatch,
@@ -178,6 +184,7 @@ impl Action {
         Self::ActivateCard,
         Self::GrantedActions,
         Self::ActivateGroup,
+        Self::PayLife,
         Self::FoldDecision,
         Self::CursorUp,
         Self::CursorDown,
@@ -204,6 +211,7 @@ impl Action {
         Self::MulliganTake,
         Self::AnswerYes,
         Self::AnswerNo,
+        Self::Remember,
         Self::NumberUp,
         Self::NumberDown,
         Self::TextPageUp,
@@ -289,6 +297,8 @@ impl Action {
             Self::Friends => Phrase::ActFriends,
             Self::CyclePerspective => Phrase::ActCyclePerspective,
             Self::ArrangeBoards => Phrase::ActArrangeBoards,
+            Self::PayLife => Phrase::ActPayLife,
+            Self::Remember => Phrase::RecallChip,
         }
     }
 
@@ -308,6 +318,7 @@ impl Action {
             | Self::GrantedActions
             | Self::ActivateCard
             | Self::ActivateGroup
+            | Self::PayLife
             | Self::FoldDecision => Phrase::GroupAnswering,
             Self::CursorLeft
             | Self::CursorRight
@@ -332,6 +343,7 @@ impl Action {
             | Self::MulliganTake
             | Self::AnswerYes
             | Self::AnswerNo
+            | Self::Remember
             | Self::NumberUp
             | Self::NumberDown => Phrase::GroupQuestions,
             Self::ToggleTextView
@@ -616,6 +628,8 @@ impl Keymap {
         bind(Action::ArrangementMenu, vec![Chord::key("KeyP")]);
         bind(Action::NextArrangement, vec![Chord::shift("KeyP")]);
         bind(Action::ArrangeBoards, vec![Chord::key("KeyM")]);
+        bind(Action::PayLife, vec![Chord::key("KeyQ")]);
+        bind(Action::Remember, vec![Chord::shift("KeyR")]);
         bind(Action::HandDrawer, vec![Chord::key("KeyI")]);
         bind(Action::FoldDecision, vec![Chord::key("KeyX")]);
         bind(Action::Report, vec![Chord::key("F8")]);
@@ -670,6 +684,7 @@ impl Keymap {
         map.bindings.remove(&Action::Report);
         map.bindings.remove(&Action::ConfirmTargetBatch);
         map.bindings.remove(&Action::UndoDraft);
+        map.bindings.remove(&Action::Remember);
         map.bindings.remove(&Action::GrantedActions);
         map.bindings.remove(&Action::FocusPrevSeat);
         map.bindings.remove(&Action::ArrangementMenu);
@@ -691,6 +706,7 @@ impl Keymap {
         map.bindings.remove(&Action::Friends);
         map.bindings.remove(&Action::CyclePerspective);
         map.bindings.remove(&Action::ArrangeBoards);
+        map.bindings.remove(&Action::PayLife);
         map
     }
 
@@ -981,8 +997,12 @@ pub struct Preferences {
     pub orders: PhaseOrders,
     /// What the client answers on the player's behalf.
     pub auto: AutoRules,
-    /// Per-card-ability yields and optional answers, synced with the account.
+    /// Where clients before `recall` kept "always yes", "always no" and
+    /// "always pass". Read once and emptied ([`crate::recall::Kept::adopt`]).
     pub ability_orders: Vec<crate::automation::AbilityOrder>,
+    /// What the client remembers of the player's answers for a deck and for
+    /// always (`recall`).
+    pub recall: crate::recall::Kept,
     /// How the player sorts simultaneous triggers (CR 603.3b), with the
     /// account like the answers above: a habit belongs to the player, not
     /// to the machine they happen to sit at.
@@ -1109,10 +1129,12 @@ impl Preferences {
     pub fn from_json(text: &str) -> Self {
         let stored = serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(text)
             .map_or_default(Self::tolerant);
-        Self {
+        let mut read = Self {
             keymap: stored.keymap.migrated(),
             ..stored
-        }
+        };
+        read.recall.adopt(&mut read.ability_orders);
+        read
     }
 
     /// The per-field reading [`Self::from_json`] describes.
@@ -2241,7 +2263,7 @@ mod tests {
     /// what they are bound to, and that the settings list names them.
     #[test]
     fn the_chat_actions_are_listed_grouped_and_bound_as_the_design_says() {
-        assert_eq!(Action::ALL.len(), 54);
+        assert_eq!(Action::ALL.len(), 56);
         let chat = [
             Action::ChatCommand,
             Action::ChatReply,

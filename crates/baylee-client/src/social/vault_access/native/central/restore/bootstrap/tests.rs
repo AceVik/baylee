@@ -86,7 +86,7 @@ fn corrupt_replica_is_preserved_and_rebuilt_only_after_central_acknowledgement()
         .merge_local(&mut machine, &device, path.clone(), &mut disk)
         .unwrap();
     assert!(matches!(
-        repairs.publish(&path, disk.clone(), |_| Err(Error::Busy)),
+        repairs.publish(&path, &device, disk.clone(), |_| Err(Error::Busy)),
         Err(Error::Busy)
     ));
     assert_eq!(std::fs::read(&state).unwrap(), b"truncated");
@@ -98,7 +98,9 @@ fn corrupt_replica_is_preserved_and_rebuilt_only_after_central_acknowledgement()
         repairs
             .merge_local(&mut machine, &device, path.clone(), &mut disk)
             .unwrap();
-        repairs.publish(&path, disk.clone(), |_| Ok(())).unwrap();
+        repairs
+            .publish(&path, &device, disk.clone(), |_| Ok(()))
+            .unwrap();
         assert_eq!(sync::snapshot(&path).unwrap(), disk.files);
         assert_eq!(std::fs::read_dir(&temp.0).unwrap().count(), 2);
     }
@@ -120,9 +122,190 @@ fn corrupt_replica_is_preserved_and_rebuilt_only_after_central_acknowledgement()
     repairs
         .merge_local(&mut machine, &device, path.clone(), &mut disk)
         .unwrap();
-    repairs.publish(&path, disk.clone(), |_| Ok(())).unwrap();
+    repairs
+        .publish(&path, &device, disk.clone(), |_| Ok(()))
+        .unwrap();
     assert_eq!(sync::snapshot(&path).unwrap(), disk.files);
     assert_eq!(std::fs::read_dir(&temp.0).unwrap().count(), 3);
+}
+
+/// One installation of an account: what a start makes of the account's copy
+/// and this device's folder, and what it uploads.
+struct Installation {
+    folder: PathBuf,
+    device: ChatDevice,
+}
+
+impl Installation {
+    fn new(root: &Path, name: &str, device: &ChatDevice) -> Self {
+        Self {
+            folder: root.join(name),
+            device: device.clone(),
+        }
+    }
+
+    /// As `restore::start` does it. The account's document takes the upload
+    /// as `upload_chat_history` checks it.
+    fn start(&self, account: Option<MemoryDisk>) -> (Social, MemoryDisk) {
+        let mut device = self.device.clone();
+        device.history = account.as_ref().map(manifest);
+        let prefs = ChatPrefs {
+            history_days: 365,
+            ..ChatPrefs::default()
+        };
+        let base = account.unwrap_or_default();
+        let (mut machine, mut disk, _) =
+            super::super::start_shared(base, &device, &session(), prefs, 30).unwrap();
+        let mut repairs = Repairs::default();
+        repairs
+            .merge_local(&mut machine, &device, self.folder.clone(), &mut disk)
+            .unwrap();
+        for effect in machine.restore(&disk, crate::social::now_ms(), &mut OsEntropy) {
+            social::disk::apply(&effect, &mut disk).unwrap().unwrap();
+        }
+        super::super::validate_size(&disk).unwrap();
+        let mut taken = MemoryDisk::default();
+        repairs
+            .publish(&self.folder, &device, disk, |files| {
+                taken.files = files;
+                manifest(&taken).validate().map_err(|_| Error::Format)
+            })
+            .expect("the account takes it");
+        (machine, taken)
+    }
+}
+
+fn manifest(disk: &MemoryDisk) -> HistorySnapshot {
+    HistorySnapshot {
+        generation: 1,
+        files: disk
+            .files
+            .keys()
+            .map(|name| baylee_account::chat::HistoryFile {
+                name: name.clone(),
+                chunks: Vec::new(),
+            })
+            .collect(),
+    }
+}
+
+/// A complete chat folder with one line each in `convs`, at the time beside
+/// it.
+fn folder_of(keys: &DeviceSecrets, convs: &[(String, u64)]) -> MemoryDisk {
+    use social::history;
+    let mut disk = MemoryDisk::default();
+    let index: Vec<_> = convs
+        .iter()
+        .map(|(id, _)| serde_json::json!({ "id": id, "title": "Chat" }))
+        .collect();
+    let state = serde_json::json!({
+        "v": 1, "device_id": keys.device_id(), "registered": true, "convs": index,
+    });
+    let state = at_rest_seal(
+        keys.vault_key(),
+        RestKind::State,
+        social::disk::STATE_FILE,
+        &serde_json::to_vec(&state).unwrap(),
+        &mut OsEntropy,
+    );
+    disk.write(social::disk::STATE_FILE, &state.unwrap())
+        .unwrap();
+    for (n, (id, at)) in convs.iter().enumerate() {
+        let id = id.parse().unwrap();
+        let record = history::Record {
+            id: format!("0194adcc-0000-7000-8000-{n:012x}"),
+            at: *at,
+            from: baylee_protocol::social::Person {
+                tag: "0012".into(),
+                handle: "Bob#0012".into(),
+                guest: false,
+            },
+            mine: false,
+            body: social::Body {
+                text: format!("line {n}"),
+                ..social::Body::default()
+            },
+            evidence: None,
+        };
+        let line = history::seal_record(keys.vault_key(), &id, &record, &mut OsEntropy).unwrap();
+        disk.append(&history::file_path(keys.vault_key(), &id), &line)
+            .unwrap();
+    }
+    disk
+}
+
+fn readable(machine: &Social) -> usize {
+    let said = |c: &&social::Conversation| !c.lines.is_empty();
+    machine.conversations().iter().filter(said).count()
+}
+
+/// The account's document takes 1024 logs, and a client that finds more
+/// opens no chat. Past [`social::ARCHIVE_KEEPS`] the older tables stay on
+/// this device; nothing is deleted anywhere for it.
+#[test]
+fn more_conversations_than_the_account_takes_stay_on_the_device_and_open_again() {
+    let temp = Temp::new();
+    let keys = DeviceSecrets::generate(&mut OsEntropy);
+    let device = ChatDevice {
+        gateway: session().gateway,
+        tag: session().tag,
+        installation: uuid::Uuid::now_v7().to_string(),
+        device: keys.device_id().into(),
+        key: DeviceKey::new(keys.to_bytes()),
+        retired: false,
+        history: None,
+    };
+    let now = crate::social::now_ms();
+    let (day, minute) = (86_400_000, 60_000);
+    // The private chats are the oldest of all.
+    let mut convs: Vec<(String, u64)> = (0..40)
+        .map(|n| (format!("dm:0{n:03x}:af03"), now - 200 * day + n * minute))
+        .chain((0..5).map(|n| {
+            let group = format!("grp:0194adcc-0000-7000-8000-{n:012x}");
+            (group, now - 150 * day)
+        }))
+        .collect();
+    let games: Vec<String> = (0..1055_u64)
+        .map(|n| format!("tbl:0194adcd-0000-7000-8000-{n:012x}"))
+        .collect();
+    let when = |n: usize| now - 100 * day + n as u64 * minute;
+    convs.extend(
+        games
+            .iter()
+            .enumerate()
+            .map(|(n, id)| (id.clone(), when(n))),
+    );
+    assert_eq!(convs.len(), 1100);
+
+    let first = Installation::new(&temp.0, "first.chat", &device);
+    super::super::persist(&first.folder, &folder_of(&keys, &convs)).unwrap();
+    let (machine, account) = first.start(None);
+    assert_eq!(readable(&machine), 1100);
+    assert!(machine.older_tables_stay_here());
+    assert_eq!(account.files.len(), 1 + social::ARCHIVE_KEEPS);
+
+    // The next start opens the chat again, with every one of them.
+    let (machine, account) = first.start(Some(account));
+    assert_eq!(readable(&machine), 1100);
+    assert_eq!(sync::snapshot(&first.folder).unwrap().len(), 1 + 1100);
+
+    // Another device reads what went up: every private chat and group, and
+    // the newest tables.
+    let second = Installation::new(&temp.0, "second.chat", &device);
+    let (machine, account) = second.start(Some(account));
+    assert_eq!(readable(&machine), social::ARCHIVE_KEEPS);
+    let there = |id: &str| {
+        let id = id.parse().unwrap();
+        machine
+            .conversation(&id)
+            .is_some_and(|c| !c.lines.is_empty())
+    };
+    assert!(convs[..45].iter().all(|(id, _)| there(id)));
+    assert!(there(&games[1054]) && there(&games[100]) && !there(&games[99]));
+
+    // What it uploaded lacks the rest; the first device keeps them.
+    let (machine, _) = first.start(Some(account));
+    assert_eq!(readable(&machine), 1100, "missing there is not deleted");
 }
 
 #[cfg(unix)]

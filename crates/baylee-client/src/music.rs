@@ -1,10 +1,10 @@
-//! One orchestra follows the player through the whole app. The conductor
+//! One soundtrack follows the player through the whole app. The conductor
 //! (`client-core::music::direct`, a pure function of the screen and the
-//! `PlayerView`) changes future notes; the audio player never restarts at a
+//! `PlayerView`) chooses its scene; the audio player never restarts at a
 //! screen change. Important gameplay cues can briefly lower the music
-//! independently of the user's volume. The recorded soundtrack (the default
-//! theme) plays inside the same stream, decoded on a worker thread, so the
-//! volume, the mute, the pause and the duck reach it unchanged.
+//! independently of the user's volume. The recordings are decoded on a worker
+//! thread; the browser build plays the same files through the browser, by what
+//! [`Heard`] and [`Gain`] say.
 use crate::standalone::opening::FirstPaint;
 use crate::ui_button::UiButton;
 use crate::{Duel, DuelPhase, lobby::LobbyState, settings::ClientSettings};
@@ -18,10 +18,13 @@ use bevy::prelude::*;
 use std::{
     sync::{
         Arc,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicU8, Ordering},
     },
     time::Duration,
 };
+
+#[cfg(target_arch = "wasm32")]
+mod page;
 
 /// A shared conductor, held by the continuously playing audio asset.
 #[derive(Asset, TypePath, Clone, Debug, Default)]
@@ -60,8 +63,8 @@ impl Source for Stream {
 impl Decodable for LobbyTune {
     type Decoder = Stream;
     fn decoder(&self) -> Stream {
-        // The recorded soundtrack decodes on a worker of its own; the audio
-        // thread only takes its frames (`Tune::streaming`).
+        // The recordings are decoded on a worker of their own; the audio
+        // thread only takes their frames (`Tune::streaming`).
         Stream(Tune::streaming(self.0.clone()))
     }
 }
@@ -79,6 +82,46 @@ struct Playing {
 /// (dev-control): what the drivers decided, beside what a player hears.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct Heard(pub ScoreRequest);
+
+/// What the music's amplitude is multiplied by this frame: the player's
+/// levels and mutes, eased, under the duck of an important cue. The native
+/// player is set to it, and so are the browser's.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
+pub struct Gain(pub f32);
+
+/// How the recording that should play is coming to a browser. A native build
+/// holds every one of them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Coming {
+    /// It is there, or nothing is to play.
+    There,
+    /// The browser is fetching it.
+    Fetched,
+    /// It did not come, and is not asked for again.
+    GivenUp,
+}
+
+static COMING: AtomicU8 = AtomicU8::new(if cfg!(target_arch = "wasm32") {
+    Coming::Fetched as u8
+} else {
+    Coming::There as u8
+});
+
+/// How far the recording that should play is, which the music's row in the
+/// settings says.
+#[must_use]
+pub fn coming() -> Coming {
+    match COMING.load(Ordering::Relaxed) {
+        0 => Coming::There,
+        1 => Coming::Fetched,
+        _ => Coming::GivenUp,
+    }
+}
+
+/// The browser's player says so.
+pub fn say(coming: Coming) {
+    COMING.store(coming as u8, Ordering::Relaxed);
+}
 
 /// Adventure uses the same stream and controls as the lobby and table.
 /// The desktop world supplies the relative level of audible speech (0 to 1).
@@ -98,67 +141,42 @@ pub use crate::sound::Duck;
 #[derive(Resource)]
 struct Installed;
 
-/// Warming the sample banks includes resampling the instruments. On desktop
-/// this can overlap renderer setup. Keep it off both the UI and audio threads.
-#[derive(Resource, Clone, Default)]
-struct Instruments(Arc<AtomicBool>);
-
-impl Instruments {
-    fn prepare(&self) {
-        music::prepare();
-        self.0.store(true, Ordering::Release);
-    }
-
-    fn start() -> Self {
-        let instruments = Self::default();
-        #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
-        {
-            let worker = instruments.clone();
-            match std::thread::Builder::new()
-                .name("baylee-orchestra".into())
-                .spawn(move || worker.prepare())
-            {
-                Ok(_) => return instruments,
-                Err(error) => warn!("Preparing the orchestra on the main thread: {error}"),
-            }
-        }
-        instruments.prepare();
-        instruments
-    }
-}
-
-fn ready(paint: Option<Res<FirstPaint>>, instruments: Res<Instruments>) -> bool {
-    paint.is_none() && instruments.0.load(Ordering::Acquire)
-}
-
-/// Install the orchestra and the screen-independent quick-settings controls.
+/// Install the soundtrack and the screen-independent quick-settings controls.
 pub fn install(app: &mut App) {
     if app.world().contains_resource::<Installed>() {
         return;
     }
     app.insert_resource(Installed)
         .init_resource::<Heard>()
+        .init_resource::<Gain>()
         .init_resource::<Duck>();
     app.add_systems(Update, show_level)
         .add_observer(fill_the_menu);
     if !app.is_plugin_added::<AudioPlugin>() {
         return;
     }
-    app.insert_resource(Instruments::start());
     let control = Arc::new(ScoreControl::default());
     app.add_audio_source::<LobbyTune>();
     let handle = app
         .world_mut()
         .resource_mut::<Assets<LobbyTune>>()
         .add(LobbyTune(control.clone()));
+    #[cfg(target_arch = "wasm32")]
+    let perform = (perform, page::perform).chain();
     app.insert_resource(Conductor { handle, control })
         .add_systems(
             Update,
-            perform.after(crate::sound::play_the_cues).run_if(ready),
+            perform
+                .after(crate::sound::play_the_cues)
+                .run_if(not(resource_exists::<FirstPaint>)),
         )
         .add_systems(
             PostUpdate,
-            (navigation, crate::settingsui::keys::preview_channel),
+            (
+                navigation,
+                crate::settingsui::keys::preview_channel,
+                crate::settingsui::keys::follow_music,
+            ),
         );
 }
 
@@ -216,7 +234,7 @@ fn lobby_entered(lobby: Option<&LobbyState>) -> bool {
     lobby.is_some_and(|state| state.central_ready() || state.lobby.offline())
 }
 
-/// Where the player is, as the score's drivers read it: a duel's phase
+/// Where the player is, as the music's director reads it: a duel's phase
 /// first, else the lobby's screen. Once authenticated at Central or offline,
 /// `Screen::SignIn` (the Gateway Hub) is already inside `Place::Lobby` where
 /// the Tavern Bard background begins. Sitting down (`Screen::Seated`), preparing
@@ -249,16 +267,15 @@ fn place(
 }
 
 /// The request for this frame: the duel's view and result, through the pure
-/// drivers in client-core — the same for a hosted game and a `LocalHost`
+/// director in client-core — the same for a hosted game and a `LocalHost`
 /// game, which fill `Duel::view` alike.
-#[allow(clippy::too_many_arguments)] // pure score driver inputs including post-login lobby state
+#[allow(clippy::too_many_arguments)] // pure director inputs including post-login lobby state
 fn direction(
     phase: DuelPhase,
     screen: Option<&Screen>,
     entered_lobby: bool,
     journey_active: bool,
     duel: Option<&Duel>,
-    theme: music::MusicTheme,
     memory: &mut Memory,
     dt: f32,
     tower_run: bool,
@@ -275,7 +292,6 @@ fn direction(
         place(phase, screen, entered_lobby, journey_active, tower_run),
         view,
         ending,
-        theme,
         memory,
         dt,
     )
@@ -293,18 +309,13 @@ fn perform(
     settings: Option<Res<ClientSettings>>,
     windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
     mut players: Query<(&mut Playing, Option<&mut AudioSink>)>,
-    mut heard: ResMut<Heard>,
+    (mut heard, mut gain): (ResMut<Heard>, ResMut<Gain>),
     mut duck: ResMut<Duck>,
-    mut memory: Local<Option<Memory>>,
+    mut memory: Local<Memory>,
     adventure: Option<Res<AdventureMix>>,
     #[cfg(feature = "dev-control")] audition: Option<Res<Audition>>,
 ) {
     let dt = time.delta_secs();
-    // "Rotating" starts somewhere new each run of the client.
-    let memory = memory.get_or_insert_with(|| Memory::seeded(seed()));
-    let theme = settings
-        .as_ref()
-        .map_or_else(music::MusicTheme::default, |s| s.music.theme());
     let entered_lobby = lobby_entered(lobby.as_deref());
     let journey_active = journey
         .as_deref()
@@ -313,8 +324,8 @@ fn perform(
     let screen = lobby.as_deref().map(|lobby| lobby.lobby.screen());
     let adventure = adventure
         .filter(|_| phase == DuelPhase::Closed && !matches!(screen, Some(Screen::Seated(_))));
-    let mut request = if let Some(place) = adventure.as_ref().and_then(|mix| mix.place) {
-        music::direct(place, None, None, theme, memory, dt)
+    let request = if let Some(place) = adventure.as_ref().and_then(|mix| mix.place) {
+        music::direct(place, None, None, &mut memory, dt)
     } else {
         direction(
             phase,
@@ -322,15 +333,11 @@ fn perform(
             entered_lobby,
             journey_active,
             duel.as_deref(),
-            theme,
-            memory,
+            &mut memory,
             dt,
             lobby.as_deref().is_some_and(LobbyState::in_tower_run),
         )
     };
-    request.samples = settings
-        .as_ref()
-        .map_or_else(music::SampleSet::default, |s| s.music.samples());
     #[cfg(feature = "dev-control")]
     let request = audition.as_ref().map_or(request, |preview| preview.0);
     conductor.control.set(request);
@@ -350,12 +357,13 @@ fn perform(
     for (mut playing, sink) in &mut players {
         any = true;
         playing.gain += (target - playing.gain) * (1.0 - (-dt / 0.10).exp());
+        gain.set_if_neq(Gain(playing.gain * duck));
         if let Some(mut sink) = sink {
-            sink.set_volume(Volume::Linear(playing.gain * duck));
-            // A silent orchestra stops being rendered: a paused sink stops
-            // pulling the score, where one at volume 0 still synthesised
-            // every voice on the audio thread (`docs/perf-baseline.md`,
-            // 08.10.2026). It resumes where it stood.
+            sink.set_volume(Volume::Linear(gain.0));
+            // Silent music stops being decoded: a paused sink stops pulling
+            // frames, where one at volume 0 still did the whole work
+            // (`docs/perf-baseline.md`, 08.10.2026). It resumes where it
+            // stood.
             match (sounding(target, playing.gain), sink.is_paused()) {
                 (false, false) => sink.pause(),
                 (true, true) => sink.play(),
@@ -365,31 +373,26 @@ fn perform(
     }
     if !any {
         info!(
-            "orchestra player created at zero gain after {:?}",
+            "music player created at zero gain after {:?}",
             time.elapsed()
         );
-        commands.spawn((
-            AudioPlayer(conductor.handle.clone()),
-            PlaybackSettings::ONCE.with_volume(Volume::Linear(0.0)),
-            Playing { gain: 0.0 },
-        ));
+        let mut player = commands.spawn(Playing { gain: 0.0 });
+        // PLATFORM(browser): its own players follow the gain (`page`).
+        if cfg!(not(target_arch = "wasm32")) {
+            player.insert((
+                AudioPlayer(conductor.handle.clone()),
+                PlaybackSettings::ONCE.with_volume(Volume::Linear(0.0)),
+            ));
+        }
     }
-}
-
-/// Where the rotating theme starts: the clock's seconds, so two runs of the
-/// client rarely start alike (`web_time`: the browser has no `SystemTime`).
-fn seed() -> u8 {
-    web_time::SystemTime::now()
-        .duration_since(web_time::UNIX_EPOCH)
-        .map_or(0, |since| (since.as_secs() % 5) as u8)
 }
 
 /// Below this gain the music is inaudible: a sink that has faded to it and
 /// is asked for nothing louder is paused.
 const SILENT_GAIN: f32 = 1e-4;
 
-/// Whether the orchestra has to be rendered: it is asked to be heard, or
-/// it is still fading out.
+/// Whether the music has to be rendered: it is asked to be heard, or it is
+/// still fading out.
 fn sounding(target: f32, gain: f32) -> bool {
     target > 0.0 || gain > SILENT_GAIN
 }
@@ -588,6 +591,7 @@ fn show_level(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use baylee_client_core::music::Scene;
 
     /// The game menu's music row is filled the moment the menu draws it:
     /// the switch and the level, at the menu's own sizes.
@@ -615,37 +619,29 @@ mod tests {
             bevy::ui::px(320)
         );
     }
+
+    /// The music waits for the first picture, then starts at zero gain.
     #[test]
-    fn the_orchestra_needs_both_a_visible_frame_and_ready_instruments() {
-        for picture_first in [true, false] {
-            let mut app = App::new();
-            let instruments = Instruments::default();
-            app.add_plugins(MinimalPlugins)
-                .insert_resource(Conductor {
-                    handle: Handle::default(),
-                    control: Arc::new(ScoreControl::default()),
-                })
-                .init_resource::<Heard>()
-                .init_resource::<Duck>()
-                .init_resource::<FirstPaint>()
-                .insert_resource(instruments.clone())
-                .add_systems(Update, perform.run_if(ready));
-            let mut players = app.world_mut().query::<&Playing>();
-            app.update();
-            assert!(players.iter(app.world()).next().is_none());
-            for picture in [picture_first, !picture_first] {
-                assert!(players.iter(app.world()).next().is_none());
-                if picture {
-                    app.world_mut().remove_resource::<FirstPaint>();
-                } else {
-                    instruments.0.store(true, Ordering::Release);
-                }
-                app.update();
-            }
-            assert!(players.single(app.world()).unwrap().gain.abs() < f32::EPSILON);
-            app.update();
-            assert!(players.single(app.world()).is_ok());
-        }
+    fn the_music_waits_for_the_first_picture() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .insert_resource(Conductor {
+                handle: Handle::default(),
+                control: Arc::new(ScoreControl::default()),
+            })
+            .init_resource::<Heard>()
+            .init_resource::<Gain>()
+            .init_resource::<Duck>()
+            .init_resource::<FirstPaint>()
+            .add_systems(Update, perform.run_if(not(resource_exists::<FirstPaint>)));
+        let mut players = app.world_mut().query::<&Playing>();
+        app.update();
+        assert!(players.iter(app.world()).next().is_none());
+        app.world_mut().remove_resource::<FirstPaint>();
+        app.update();
+        assert!(players.single(app.world()).unwrap().gain.abs() < f32::EPSILON);
+        app.update();
+        assert!(players.single(app.world()).is_ok(), "one player");
     }
 
     #[test]
@@ -660,6 +656,7 @@ mod tests {
                 control: Arc::new(ScoreControl::default()),
             })
             .init_resource::<Heard>()
+            .init_resource::<Gain>()
             .init_resource::<Duck>()
             .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
                 Duration::from_millis(100),
@@ -702,7 +699,7 @@ mod tests {
         assert!(faded < 0.0001);
         assert!(
             !sounding(0.0, faded),
-            "a muted orchestra that has faded out is paused, not rendered at volume 0"
+            "muted music that has faded out is paused, not rendered at volume 0"
         );
         app.world_mut()
             .resource_mut::<ClientSettings>()
@@ -712,32 +709,11 @@ mod tests {
             app.update();
         }
         assert!(app.world().get::<Playing>(entity).unwrap().gain > 0.24);
-        // The theme is a setting: changed, the very next request carries it,
-        // and the one player plays on (the score takes it at the next musical pulse).
-        for theme in music::MusicTheme::ALL {
-            app.world_mut()
-                .resource_mut::<ClientSettings>()
-                .music
-                .set_theme(theme);
-            app.update();
-            let heard = app.world().resource::<Heard>().0.theme;
-            if !matches!(theme, music::MusicTheme::Rotating | music::MusicTheme::Saga) {
-                assert_eq!(heard, theme.pick(0), "{theme:?}");
-            }
-            assert_eq!(
-                app.world_mut()
-                    .query_filtered::<Entity, With<Playing>>()
-                    .single(app.world())
-                    .unwrap(),
-                entity,
-                "no restart for a theme"
-            );
-        }
     }
     /// Muting fades out first and pauses once silent; any gain asked for,
     /// however small, renders again.
     #[test]
-    fn the_orchestra_is_rendered_only_while_it_can_be_heard() {
+    fn the_music_is_rendered_only_while_it_can_be_heard() {
         assert!(sounding(0.5, 0.0), "unmuted: rendered from the first frame");
         assert!(sounding(0.0, 0.2), "muted but still fading out");
         assert!(!sounding(0.0, SILENT_GAIN * 0.5), "faded out: paused");
@@ -815,105 +791,50 @@ mod tests {
         );
     }
 
-    /// The Tower's scene plays the Tower's bed with the recorded theme and,
-    /// with any synthesised theme, exactly what the lobby plays.
+    /// A Tower run's screens outside a duel play the Tower's bed.
     #[test]
-    fn the_tower_keeps_the_lobby_music_with_a_synth_theme() {
-        use baylee_client_core::music::{Movement, Scene};
-        let tower = |theme| {
-            direction(
-                DuelPhase::Closed,
-                Some(&Screen::Table),
-                true,
-                false,
-                None,
-                theme,
-                &mut Memory::default(),
-                0.05,
-                true,
-            )
-        };
-        let saga = tower(music::MusicTheme::Saga);
-        assert_eq!(saga.scene, Scene::Tower);
-        assert_eq!(saga.recorded, music::RECORDED);
-        for theme in music::MusicTheme::ALL {
-            if theme.recorded() {
-                continue;
-            }
-            let request = tower(theme);
-            assert!(!request.recorded);
-            let control = Arc::new(ScoreControl::default());
-            control.set(request);
-            let mut tune = Tune::with_control(control);
-            let mut buf = vec![[0.0_f32; 2]; music::RATE as usize / 4];
-            tune.render(&mut buf);
-            assert_eq!(tune.position().movement, Movement::Lobby, "{theme:?}");
-        }
-    }
-
-    #[test]
-    fn lobby_music_starts_immediately_after_login_before_gateway_selection() {
-        use baylee_client_core::music::{Movement, Scene};
-        let sign_in = Screen::SignIn { registering: false };
-        let mut memory = Memory::default();
-        let control = Arc::new(ScoreControl::default());
-        let mut tune = Tune::with_control(control.clone());
-        let mut buf = vec![[0.0_f32; 2]; music::RATE as usize / 2];
-
-        // 1. Unauthenticated FrontDoor (`Screen::SignIn`, `!central_ready && !offline`):
-        let state = LobbyState::from_settings(ClientSettings::default());
-        assert!(matches!(state.lobby.screen(), Screen::SignIn { .. }));
-        assert!(!lobby_entered(Some(&state)));
-        let req_login = direction(
-            DuelPhase::Closed,
-            Some(&sign_in),
-            lobby_entered(Some(&state)),
-            false,
-            None,
-            music::MusicTheme::Ember,
-            &mut memory,
-            0.05,
-            false,
-        );
-        assert_eq!(req_login.scene, Scene::FrontDoor);
-        control.set(req_login);
-        tune.render(&mut buf);
-        assert_eq!(tune.position().movement, Movement::Title);
-
-        // 2. Immediately after Central login (`central_ready() == true`), while STILL on
-        //    `Screen::SignIn` (Gateway Hub, before gateway selection), Lobby music starts!
-        let req_post_login = direction(
-            DuelPhase::Closed,
-            Some(&sign_in),
-            true,
-            false,
-            None,
-            music::MusicTheme::Ember,
-            &mut memory,
-            0.05,
-            false,
-        );
-        assert_eq!(req_post_login.scene, Scene::Lobby);
-        control.set(req_post_login);
-        tune.render(&mut buf);
-        assert_eq!(tune.position().movement, Movement::Lobby);
-
-        // 3. Selecting a gateway (`Screen::SignIn` -> `Screen::Table`) continues Lobby seamlessly.
-        let req_gateway_chosen = direction(
+    fn a_tower_run_has_its_own_music() {
+        let tower = direction(
             DuelPhase::Closed,
             Some(&Screen::Table),
             true,
             false,
             None,
-            music::MusicTheme::Ember,
-            &mut memory,
+            &mut Memory::default(),
             0.05,
-            false,
+            true,
         );
-        assert_eq!(req_gateway_chosen.scene, Scene::Lobby);
-        control.set(req_gateway_chosen);
-        tune.render(&mut buf);
-        assert_eq!(tune.position().movement, Movement::Lobby);
+        assert_eq!(tower.scene, Scene::Tower);
+    }
+
+    #[test]
+    fn lobby_music_starts_immediately_after_login_before_gateway_selection() {
+        let sign_in = Screen::SignIn { registering: false };
+        let mut memory = Memory::default();
+        let mut scene = |screen: &Screen, entered: bool| {
+            direction(
+                DuelPhase::Closed,
+                Some(screen),
+                entered,
+                false,
+                None,
+                &mut memory,
+                0.05,
+                false,
+            )
+            .scene
+        };
+        // Signed out: the front door.
+        let state = LobbyState::from_settings(ClientSettings::default());
+        assert!(matches!(state.lobby.screen(), Screen::SignIn { .. }));
+        assert_eq!(
+            scene(&sign_in, lobby_entered(Some(&state))),
+            Scene::FrontDoor
+        );
+        // Signed in at Central, before a gateway is chosen: the lobby.
+        assert_eq!(scene(&sign_in, true), Scene::Lobby);
+        // Choosing one changes nothing.
+        assert_eq!(scene(&Screen::Table, true), Scene::Lobby);
     }
 
     fn music_app() -> App {
@@ -928,6 +849,7 @@ mod tests {
                 control: Arc::new(ScoreControl::default()),
             })
             .init_resource::<Heard>()
+            .init_resource::<Gain>()
             .init_resource::<Duck>()
             .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
                 Duration::from_millis(50),
@@ -938,7 +860,6 @@ mod tests {
 
     #[test]
     fn perform_switches_to_lobby_music_on_central_login_and_offline_mode() {
-        use baylee_client_core::music::Scene;
         let mut app = music_app();
         app.update();
         assert_eq!(app.world().resource::<Heard>().0.scene, Scene::FrontDoor);
@@ -967,8 +888,7 @@ mod tests {
     }
 
     #[test]
-    fn regional_music_obeys_the_same_master_slider_mute_and_theme() {
-        use baylee_client_core::music::{Movement, MusicTheme, Scene};
+    fn regional_music_obeys_the_same_master_slider_and_mute() {
         let mut app = music_app();
         app.insert_resource(AdventureMix {
             place: Some(Place::Gorge),
@@ -978,7 +898,6 @@ mod tests {
             let mut settings = app.world_mut().resource_mut::<ClientSettings>();
             settings.audio.set_master(0.5);
             settings.music.set_volume(0.5);
-            settings.music.set_theme(MusicTheme::Saga);
         }
         let settle = |app: &mut App| {
             for _ in 0..24 {
@@ -993,7 +912,6 @@ mod tests {
         assert!((settle(&mut app) - 0.0625).abs() < SILENT_GAIN);
         let control = app.world().resource::<Conductor>().control.clone();
         assert_eq!(control.get().scene, Scene::Gorge);
-        assert_eq!(control.get().recorded, music::RECORDED);
         app.world_mut()
             .resource_mut::<ClientSettings>()
             .music
@@ -1001,23 +919,15 @@ mod tests {
         app.world_mut().resource_mut::<AdventureMix>().place = Some(Place::Bloom);
         assert!(settle(&mut app) < SILENT_GAIN);
         assert_eq!(control.get().scene, Scene::Bloom);
-        {
-            let mut settings = app.world_mut().resource_mut::<ClientSettings>();
-            settings.music.toggle();
-            settings.music.set_theme(MusicTheme::Glass);
-        }
+        app.world_mut()
+            .resource_mut::<ClientSettings>()
+            .music
+            .toggle();
         assert!((settle(&mut app) - 0.0625).abs() < SILENT_GAIN);
-        assert!(!control.get().recorded);
-        assert_eq!(control.get().theme, music::Theme::Glass);
-        assert_eq!(
-            Tune::with_control(control).position().movement,
-            Movement::Lobby
-        );
     }
 
     #[test]
     fn adventure_hands_the_same_player_to_a_duel_and_back_to_the_lobby() {
-        use baylee_client_core::music::Scene;
         let mut app = music_app();
         app.world_mut()
             .resource_mut::<LobbyState>()
@@ -1058,82 +968,34 @@ mod tests {
 
     #[test]
     fn table_music_starts_only_after_the_loading_screen_clears() {
-        use baylee_client_core::{
-            music::{Movement, Scene},
-            test_support::ViewBuilder,
-        };
+        use baylee_client_core::test_support::ViewBuilder;
         let mut memory = Memory::default();
-        let control = Arc::new(ScoreControl::default());
-        let mut tune = Tune::with_control(control.clone());
-        let mut buf = vec![[0.0_f32; 2]; music::RATE as usize / 2];
-
-        // 1. Lobby before sitting down: Lobby guitar suite plays.
-        let req_lobby = direction(
-            DuelPhase::Closed,
-            Some(&Screen::Table),
-            true,
-            false,
-            None,
-            music::MusicTheme::Ember,
-            &mut memory,
-            0.05,
-            false,
-        );
-        assert_eq!(req_lobby.scene, Scene::Lobby);
-        control.set(req_lobby);
-        tune.render(&mut buf);
-        assert_eq!(tune.position().movement, Movement::Lobby);
-        assert!(!tune.in_opening_hush());
-
-        // 2. DuelPhase::Opening and DuelPhase::Playing while arrival::Journey is still active:
-        //    must stay in Scene::Opening hush and NEVER start Movement::Standard!
         let duel = Duel {
             view: Some(ViewBuilder::new(2).build()),
             ..Default::default()
         };
-        for (phase, cover_active) in [(DuelPhase::Opening, true), (DuelPhase::Playing, true)] {
-            let req = direction(
+        let mut scene = |phase, cover_active| {
+            direction(
                 phase,
                 Some(&Screen::Table),
                 true,
                 cover_active,
                 Some(&duel),
-                music::MusicTheme::Ember,
                 &mut memory,
                 0.05,
                 false,
-            );
-            assert_eq!(req.scene, Scene::Opening);
-            control.set(req);
-            tune.render(&mut buf);
-            assert!(tune.in_opening_hush());
-            assert_ne!(tune.position().movement, Movement::Standard);
-        }
-
-        // 3. Loading cover finishes (`journey.active() == false` on `DuelPhase::Playing`):
-        //    Table music begins cleanly at Bar 0!
-        let req_table = direction(
-            DuelPhase::Playing,
-            Some(&Screen::Table),
-            true,
-            false,
-            Some(&duel),
-            music::MusicTheme::Ember,
-            &mut memory,
-            0.05,
-            false,
-        );
-        assert_eq!(req_table.scene, Scene::Table);
-        control.set(req_table);
-        tune.render(&mut buf);
-        assert!(!tune.in_opening_hush());
-        assert_eq!(tune.position().movement, Movement::Standard);
-        assert_eq!(tune.position().phrase_bar, 0);
+            )
+            .scene
+        };
+        assert_eq!(scene(DuelPhase::Closed, false), Scene::Lobby);
+        // The table is up, but its loading cover still stands: silence.
+        assert_eq!(scene(DuelPhase::Opening, true), Scene::Opening);
+        assert_eq!(scene(DuelPhase::Playing, true), Scene::Opening);
+        assert_eq!(scene(DuelPhase::Playing, false), Scene::Table);
     }
 
     #[test]
     fn results_choose_the_matching_ending() {
-        use baylee_client_core::music::Scene;
         use baylee_client_core::{Interaction, test_support::ViewBuilder};
         use baylee_core::ids::PlayerId;
         use baylee_engine::{
@@ -1166,7 +1028,6 @@ mod tests {
                 true,
                 false,
                 Some(&duel),
-                music::MusicTheme::Thorn,
                 &mut Memory::default(),
                 0.1,
                 false,

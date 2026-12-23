@@ -306,17 +306,6 @@ fn deadly_brew_and_rise_of_the_witch_king_read_cleanly() {
 fn wave30c_honest_refusal_pins() {
     assert!(
         refused_w30c(
-            "Name:BadDreamshaper\nManaCost:5 R\nTypes:Creature\nPT:5/4\n\
-             T:Mode$ Phase | Phase$ End of Turn | ValidPlayer$ You | TriggerZones$ Battlefield | Execute$ TrigDig\n\
-             SVar:TrigDig:AB$ DigUntil | Cost$ 2 R Sac<1/Permanent.nonLand/nonland permanent> | \
-             Valid$ Permanent.nonLand | FoundDestination$ Battlefield | RevealedDestination$ Library | \
-             RevealedLibraryPosition$ -1 | RevealRandomOrder$ True | GainControl$ True\n\
-             Oracle:At the beginning of your end step, you may pay {2}{R} and sacrifice a nonland permanent. If you do, reveal cards from the top of your library until you reveal a nonland permanent card. Put that card onto the battlefield and the rest on the bottom of your library in a random order.",
-        ),
-        "Compound mana+sac optional trigger cost refuses (*Dreamshaper Shaman*)"
-    );
-    assert!(
-        refused_w30c(
             "Name:BadUnlinkedImprintCopy\nManaCost:4\nTypes:Artifact\n\
              A:AB$ CopyPermanent | Cost$ 1 T | Defined$ Imprinted.ExiledWithSource\n\
              A:AB$ ChangeZone | Cost$ 1 ExileFromGrave<1/Creature> | Origin$ Battlefield | Destination$ Exile\n\

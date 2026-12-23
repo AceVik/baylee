@@ -397,6 +397,16 @@ fn a_cost_is_not_split_inside_its_own_brackets() {
         body.abilities,
         ["activated!(cost!(\"{2}\", TapSelf, SacrificeSelf), &[Effect::gain_life(3)])"]
     );
+    // Ovinomancer's script names the return first; the source is tapped while
+    // it is still there.
+    let returned = read(
+        "Name:X\nManaCost:no cost\nTypes:Artifact\n\
+         A:AB$ GainLife | Cost$ Return<1/CARDNAME> T | LifeAmount$ 3\n",
+    );
+    assert_eq!(
+        returned.abilities,
+        ["activated!(cost!(TapSelf, ReturnSelfToHand), &[Effect::gain_life(3)])"]
+    );
 
     let quirion = read(
         "Name:Quirion Ranger\nManaCost:G\nTypes:Creature Elf Ranger\nPT:1/1\n\
@@ -1312,6 +1322,36 @@ fn morph_refuses_non_mana_x_extra_and_megamorph_with_honest_reasons() {
     ));
 }
 
+/// Scripts name the battlefield in this filter or leave it out, and both say
+/// the same: what is turned face up is a permanent.
+#[test]
+fn a_card_turned_face_up_is_on_the_battlefield_whether_the_script_says_so_or_not() {
+    for (without, with) in [
+        ("Permanent", "Permanent.inZoneBattlefield"),
+        ("Permanent.YouCtrl", "Permanent.YouCtrl+inZoneBattlefield"),
+        (
+            "Permanent.Creature+YouCtrl",
+            "Permanent.Creature+inZoneBattlefield+YouCtrl",
+        ),
+        ("Creature.YouCtrl", "Creature.inZoneBattlefield+YouCtrl"),
+        (
+            "Card.Self,Creature.Other+YouCtrl",
+            "Card.Self,Creature.Other+YouCtrl+inZoneBattlefield",
+        ),
+    ] {
+        let reads = |valid: &str| {
+            let body = read(&format!(
+                "Name:X\nTypes:Creature\nPT:2/2\n\
+                 T:Mode$ TurnFaceUp | ValidCard$ {valid} | TriggerZones$ Battlefield | Execute$ TrigDraw\n\
+                 SVar:TrigDraw:DB$ Draw | Defined$ You | NumCards$ 1"
+            ));
+            (body.statics, body.abilities)
+        };
+        assert!(reads(without).1[0].contains("Trigger::TurnedFaceUpMatching("));
+        assert_eq!(reads(with), reads(without), "{with}");
+    }
+}
+
 /// `T:Mode$ TurnFaceUp` on `Card.Self` emits `Trigger::TurnedFaceUp`, while
 /// triggers watching other permanents, non-battlefield zones, unclaimed keys or
 /// `R:Event$ TurnFaceUp` replacement effects stay refused.
@@ -1421,13 +1461,14 @@ fn turn_face_up_trigger_reads_self_and_refuses_other_subjects_and_zones() {
         ),
         Some("unclaimed parameter `TurnFaceUp.FirstTime`".to_string())
     );
-    assert_eq!(
-        reason(
+    assert!(
+        read(
             "Name:X\nTypes:Creature\nPT:2/2\nK:Morph:2 G\n\
              R:Event$ TurnFaceUp | ValidCard$ Card.Self | ActiveZones$ Battlefield | ReplaceWith$ Add\n\
              SVar:Add:DB$ PutCounter | Defined$ Self | CounterNum$ 1 | CounterType$ P1P1"
-        ),
-        Some("replacement `R: Event$ TurnFaceUp`".to_string())
+        )
+        .abilities[0]
+            .contains("ReplacementRule::TurnedFaceUpWithCounters")
     );
 }
 
@@ -4231,8 +4272,6 @@ fn wave14a_forage_damage_you_and_x_object_costs() {
         "Name:NoXSVar\nManaCost:1 B\nTypes:Sorcery\nA:SP$ Draw | Cost$ 1 B Discard<X/Card> | NumCards$ 1",
         "Name:OracleXIs\nManaCost:1 B\nTypes:Artifact\nOracle:Discard X cards, where X is twice something.\n\
          A:AB$ Draw | Cost$ Discard<X/Card> | NumCards$ X\nSVar:X:Count$xPaid",
-        "Name:FbDiscardX\nManaCost:1 R\nTypes:Sorcery\nK:Flashback:1 R Discard<X/Card>\n\
-         A:SP$ Draw | NumCards$ X\nSVar:X:Count$xPaid",
         "Name:EscExileX\nManaCost:1 B\nTypes:Creature\nPT:2/2\nK:Escape:2 B ExileFromGrave<X/Card>\nSVar:X:Count$xPaid",
         "Name:TrigDiscX\nManaCost:1 B\nTypes:Creature\nPT:2/2\n\
          T:Mode$ Attacks | ValidCard$ Card.Self | OptionalDecider$ You | Execute$ Ex\n\

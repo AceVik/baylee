@@ -1088,6 +1088,49 @@ fn a_decision_is_read_leniently_where_the_meaning_is_plain() {
     assert_eq!(concede.concede.as_deref(), Some("no outs"));
 }
 
+/// Targets that stand in a relation are asked for one at a time: the second
+/// question says what the first answer was, as it says for a second group
+/// that it is one.
+#[test]
+fn a_related_group_says_what_is_named() {
+    let ask = |second_instance: bool, first_targets: Vec<baylee_core::ids::ObjectId>| {
+        let (view, _) = board();
+        let pending = Pending::ChooseTargets {
+            player: ME,
+            options: vec![id(45), id(46)],
+            player_options: Vec::new(),
+            min: 1,
+            max: 1,
+            reason: baylee_engine::choice::TargetPrompt::Targets,
+        };
+        let mut request = request(
+            view,
+            pending,
+            LogTail {
+                from: 0,
+                entries: Vec::new(),
+            },
+        );
+        request.note = Some(baylee_engine::engine::DecisionNote {
+            second_instance,
+            first_targets,
+            ..Default::default()
+        });
+        Narrator::new(&request.context)
+            .wake(&request, &[], None)
+            .text
+    };
+    let told = ask(false, vec![id(30)]);
+    let line = told
+        .lines()
+        .find(|line| line.contains("Named so far"))
+        .unwrap_or_else(|| panic!("nothing is said of the first target: {told}"));
+    assert!(line.contains("#30") && line.contains("(yours)"), "{line}");
+    for (second, first) in [(false, Vec::new()), (true, vec![id(30)])] {
+        assert!(!ask(second, first).contains("Named so far"));
+    }
+}
+
 /// Lightning Bolt on the stack asks for its target: the question quotes the
 /// sentence the targets are for, and players answer as `P2`.
 #[test]
@@ -2364,6 +2407,50 @@ fn damage_clearing_menu_distinguishes_the_alternative_replacement() {
     );
 }
 
+/// What unspent mana becomes is asked in words about mana (CR 616.1).
+#[test]
+fn unspent_mana_names_the_card_that_changes_it() {
+    use baylee_core::ids::AbilityRef;
+    let (view, log) = board();
+    let index = baylee_core::ids::CardIndex::new(1);
+    let card = baylee_cards::by_index(index).expect("a card").faces[0].name;
+    let pending = Pending::YesNo {
+        player: ME,
+        prompt: baylee_engine::choice::YesNoPrompt::MayDo,
+        source: Some(AbilityRef::new(index, AbilityRef::UNSPENT_MANA)),
+    };
+    let request = request(view, pending, log);
+    let wake = Narrator::new(&request.context).wake(&request, &[], None);
+    let words = format!("change it as {card} says");
+    assert!(wake.text.contains(&words), "{}", wake.text);
+    assert!(wake.text.contains("unspent mana"), "{}", wake.text);
+}
+
+/// A card that does something instead is named (CR 616.1).
+#[test]
+fn a_replaced_destruction_names_the_card_that_replaces_it() {
+    use baylee_core::ids::AbilityRef;
+    let (view, log) = board();
+    let index = baylee_core::ids::CardIndex::new(1);
+    let card = baylee_cards::by_index(index).expect("a card").faces[0].name;
+    let pending = Pending::YesNo {
+        player: ME,
+        prompt: baylee_engine::choice::YesNoPrompt::UseDamageClearingReplacement {
+            permanent: ObjectId::new(1, 0),
+        },
+        source: Some(AbilityRef::new(index, AbilityRef::SYNTHETIC)),
+    };
+    let request = request(view, pending, log);
+    let wake = Narrator::new(&request.context).wake(&request, &[], None);
+    let words = format!("do what {card} says instead of destroying it");
+    assert!(wake.text.contains(&words), "{}", wake.text);
+    assert!(
+        !wake.text.contains("remove all marked damage"),
+        "{}",
+        wake.text
+    );
+}
+
 #[test]
 fn large_life_payment_names_the_exact_cost_in_the_seat_menu() {
     let (view, log) = board();
@@ -2538,6 +2625,7 @@ mod central_reports_1208;
 mod choice_words;
 pub(crate) mod controlled;
 mod either_cost;
+mod enters_attacking;
 mod event_object;
 mod foretell;
 mod hybrid_colors;
@@ -2552,6 +2640,7 @@ mod pay_life;
 mod power_surge;
 mod raised;
 mod suspend;
+mod symbols_price;
 mod triage;
 mod trigger_order;
 mod upkeep_payments;
@@ -2710,6 +2799,9 @@ fn class_level_and_level_counters_are_narrated_independently() {
         count: 1,
     });
     view.battlefield.push(class);
+    let mut marked = card(71, "Grizzly Bears");
+    marked.marks = baylee_view::PermanentMark::ALL.into_iter().collect();
+    view.battlefield.push(marked);
     let request = request(
         view,
         Pending::Priority {
@@ -2725,6 +2817,10 @@ fn class_level_and_level_counters_are_narrated_independently() {
         .wake(&request, &[], None)
         .text;
     assert!(text.contains("Class level 3, 1 level counter"), "{text}");
+    assert!(
+        text.contains("monstrous, renowned, saddled, solved, harnessed"),
+        "{text}"
+    );
 }
 
 #[test]

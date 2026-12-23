@@ -33,14 +33,17 @@ card!(
             Trigger::ETB,
             &[Effect::PlayerMayPayTogether(&PriceTogether {
                 player: PlayerRel::You,
-                objects: Some((&CostPart::ReturnToHand(&COST1), 3)),
-                life: 0,
+                cost: cost!(
+                    ReturnToHand(&COST1),
+                    ReturnToHand(&COST1),
+                    ReturnToHand(&COST1)
+                ),
                 paid: &[],
                 unpaid: &[Effect::SacrificeSelf]
             })]
         ),
         activated!(
-            cost!(ReturnSelfToHand, TapSelf),
+            cost!(TapSelf, ReturnSelfToHand),
             &[
                 Effect::destroy_no_regen(TargetSpec::Object(&Filter::CREATURE)),
                 Effect::CreateTokenForTargetController {

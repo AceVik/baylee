@@ -101,6 +101,7 @@ fn empty_view(me: PlayerId) -> PlayerView {
                 speed: 0,
                 rad: 0,
                 experience: 0,
+                named_counters: Vec::new(),
                 ring_temptations: 0,
                 ring_bearer: None,
                 dungeons_completed: 0,

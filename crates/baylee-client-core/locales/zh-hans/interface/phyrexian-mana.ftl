@@ -1,0 +1,10 @@
+ActPayLife = 非瑞克西亚法术力：支付 2 点生命
+PhyrexianToLife = 以法术力支付。点击可改为支付 2 点生命。
+PhyrexianToMana = 以 2 点生命支付。点击可改为支付法术力。
+PhyrexianNoLife = 你的生命不足以支付。
+PhyrexianShort = 尚未支付：点击符号以支付 2 点生命
+PhyrexianOpen = 未付符号：支付其法术力，或点击支付 2 点生命
+PayLifeNow = 你的总生命：{ $before }。非瑞克西亚符号也可用 2 点生命代替法术力支付。
+PayLifeAfter = 你的总生命：现在 { $before }，支付后 { $after }
+PayLifeLast = 这将支付你最后的生命：你输掉游戏
+PhyrexianUnclear = 费用已改变或无法确认：没有支付生命。

@@ -78,6 +78,7 @@ fn permanent(types: baylee_core::types::TypeSet) -> baylee_view::PublicObject {
         plotted: false,
         warped: false,
         suspected: false,
+        marks: baylee_view::PermanentMarks::NONE,
         class_level: None,
         token: None,
         colors: ColorSet::default(),

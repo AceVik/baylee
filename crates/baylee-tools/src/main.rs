@@ -85,7 +85,7 @@ enum Command {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
-    /// Build original scene assets and the pinned orchestra sample bank.
+    /// Build original scene assets.
     #[command(disable_help_flag = true)]
     Art {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]

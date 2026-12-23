@@ -39,6 +39,14 @@ OptionDestroyLands = distruggere tutte le terre
 OptionDestroyCreatures = distruggere tutte le creature
 OptionDestroyGreenCreatures = distruggere tutte le creature verdi
 OptionDestroyWhiteCreatures = distruggere tutte le creature bianche
+OptionDestroyOddCreatures = distruggere tutte le creature con valore di mana dispari
+OptionDestroyEvenCreatures = distruggere tutte le creature con valore di mana pari
+OptionDestroyOtherOddCreatures = distruggere tutte le altre creature con valore di mana dispari
+OptionDestroyOtherEvenCreatures = distruggere tutte le altre creature con valore di mana pari
+OptionExileOddCreatures = esiliare tutte le creature con valore di mana dispari
+OptionExileEvenCreatures = esiliare tutte le creature con valore di mana pari
+ReselectCreature = Quale creatura deve attaccare qualcos’altro? Scegline una, o nessuna per lasciare le altre come sono.
+ReselectAttacked = Che cosa deve attaccare invece? Scegli uno di questi, o nessuno perché attacchi il giocatore.
 OptionDamageAttackers =
     { $count ->
         [one] { $count } danno a ogni creatura attaccante
@@ -104,6 +112,7 @@ OptionControllerDraws =
     }
 OptionErupt = sacrificarla: 1 danno per { $counter } a ogni giocatore e a ogni creatura senza volare
 OptionSacrificeSelf = sacrificare
+OptionPayUpkeep = pagare il mantenimento cumulativo
 OptionHandToTop =
     { $count ->
         [one] mettere una carta dalla tua mano in cima al tuo grimorio
@@ -146,3 +155,55 @@ SideBelieve = Credere
 SideDoubt = Dubitare
 SideNcr = RNC
 SideLegion = Legione
+OptionPayUpkeepEach = pagare il mantenimento cumulativo: { $price } per { $counter }
+OptionRemoveCountersTarget = rimuovere { $count } { $counter } dal bersaglio
+OptionTurnFaceUp = girarla a faccia in su
+OptionPutCountersOnIt = mettere { $count } { $counter } su di essa
+SideColoredCreature = { $creature } ({ $color })
+OptionDestroyArtifacts = distruggere tutti gli artefatti
+OptionSacrificeNontokenCreature = sacrificare una creatura non pedina
+FacedControllerDraws =
+    { $count ->
+        [one] il suo controllore pesca una carta
+       *[other] il suo controllore pesca { $count } carte
+    }
+FacedControllerSurveils =
+    { $count ->
+        [one] il suo controllore guarda la prima carta del suo grimorio e può metterla nel cimitero
+       *[other] il suo controllore guarda le prime { $count } carte del suo grimorio e può metterne nel cimitero
+    }
+FacedMillDamage =
+    { $count ->
+        [one] il suo controllore macina una carta: danni a te pari al suo valore di mana
+       *[other] il suo controllore macina { $count } carte: danni a te pari al loro valore di mana totale
+    }
+FacedMillLoseLife = il suo controllore macina una carta per { $counter }: perdere punti vita pari al loro valore di mana
+FacedExileFreeCast = esiliare carte dal tuo grimorio fino a una non terra, che il suo controllore può lanciare gratis
+FacedExileDamage =
+    { $count ->
+        [one] esiliare la prima carta del tuo grimorio: danni a te pari al suo valore di mana
+       *[other] esiliare le prime { $count } carte del tuo grimorio: danni a te pari al loro valore di mana totale
+    }
+FacedControllerCastsFree = il suo controllore può lanciare una magia dalla mano senza pagarne il costo di mana
+FacedControllerPutsFromHand = il suo controllore può mettere sul campo di battaglia una carta dalla mano ({ $kinds })
+FacedControllerToken = il suo controllore crea una pedina { $token }
+FacedControllerTokens = il suo controllore crea { $count } pedine { $token }
+SideBrotherhood = Confraternita
+SideEnclave = Enclave
+SideNonAuraEnchantment = Incantesimo non Aura
+NounCardsForFaceDownPile =
+    { $count ->
+        [one] carta per la pila a faccia in giù (le altre sono la pila a faccia in su)
+       *[other] carte per la pila a faccia in giù (le altre sono la pila a faccia in su)
+    }
+ChoosePileForHandOf = Scegli una pila per la mano di { $player }; l’altra va nel suo cimitero
+FaceDownPileRow =
+    { $count ->
+        [one] Pila a faccia in giù: { $count } carta
+       *[other] Pila a faccia in giù: { $count } carte
+    }
+FaceUpPileRow = Pila a faccia in su: { $cards }
+ChoosePileDestroyed = Scegli la pila che verrà distrutta
+ChoosePileSacrificed = Scegli la pila che verrà sacrificata
+ChoosePileExiled = Scegli la pila che verrà esiliata; l’altra va sul campo di battaglia
+ChooseOnePile = Scegli una delle due pile

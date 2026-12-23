@@ -1,1 +1,4 @@
 TargetsMustHaveDifferentManaValues = 対象はそれぞれマナ総量が異なる必要があります
+NotOnePilePerDestination = 行き先ごとに束を1つずつ作ってください
+APileOutsideItsBounds = 束の枚数が多すぎるか、少なすぎます
+NotEveryOfferedCardExactlyOnce = すべてのカードを1回ずつ置いてください

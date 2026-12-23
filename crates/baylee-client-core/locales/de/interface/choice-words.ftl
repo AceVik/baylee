@@ -39,6 +39,14 @@ OptionDestroyLands = alle Länder zerstören
 OptionDestroyCreatures = alle Kreaturen zerstören
 OptionDestroyGreenCreatures = alle grünen Kreaturen zerstören
 OptionDestroyWhiteCreatures = alle weißen Kreaturen zerstören
+OptionDestroyOddCreatures = alle Kreaturen mit ungeradem Manabetrag zerstören
+OptionDestroyEvenCreatures = alle Kreaturen mit geradem Manabetrag zerstören
+OptionDestroyOtherOddCreatures = alle anderen Kreaturen mit ungeradem Manabetrag zerstören
+OptionDestroyOtherEvenCreatures = alle anderen Kreaturen mit geradem Manabetrag zerstören
+OptionExileOddCreatures = alle Kreaturen mit ungeradem Manabetrag ins Exil schicken
+OptionExileEvenCreatures = alle Kreaturen mit geradem Manabetrag ins Exil schicken
+ReselectCreature = Welche Kreatur soll etwas anderes angreifen? Wähle eine oder keine, dann bleibt der Rest, wie er ist.
+ReselectAttacked = Was soll sie stattdessen angreifen? Wähle eins davon oder keins, dann greift sie den Spieler an.
 OptionDamageAttackers = { $count } Schaden für jede angreifende Kreatur
 OptionDamageBlockers = { $count } Schaden für jede blockende Kreatur
 OptionColorWord = ein Farbwort ändern
@@ -92,6 +100,7 @@ OptionControllerDraws =
     }
 OptionErupt = opfern: je { $counter } 1 Schaden für jeden Spieler und jede Kreatur ohne Flugfähigkeit
 OptionSacrificeSelf = opfern
+OptionPayUpkeep = die kumulativen Versorgungskosten bezahlen
 OptionHandToTop =
     { $count ->
         [one] eine Karte aus der Hand oben auf die Bibliothek legen
@@ -134,3 +143,55 @@ SideBelieve = Glauben
 SideDoubt = Zweifeln
 SideNcr = RNK
 SideLegion = Legion
+OptionPayUpkeepEach = die kumulativen Versorgungskosten bezahlen: je { $counter } { $price }
+OptionRemoveCountersTarget = { $count } { $counter } vom Ziel entfernen
+OptionTurnFaceUp = aufdecken
+OptionPutCountersOnIt = { $count } { $counter } darauf legen
+SideColoredCreature = { $creature } ({ $color })
+OptionDestroyArtifacts = alle Artefakte zerstören
+OptionSacrificeNontokenCreature = eine Kreatur opfern, die kein Spielstein ist
+FacedControllerDraws =
+    { $count ->
+        [one] der Beherrscher zieht eine Karte
+       *[other] der Beherrscher zieht { $count } Karten
+    }
+FacedControllerSurveils =
+    { $count ->
+        [one] der Beherrscher schaut seine oberste Karte an und darf sie auf den Friedhof legen
+       *[other] der Beherrscher schaut seine obersten { $count } Karten an und darf welche auf den Friedhof legen
+    }
+FacedMillDamage =
+    { $count ->
+        [one] der Beherrscher millt eine Karte: Schaden für dich in Höhe ihres Manabetrags
+       *[other] der Beherrscher millt { $count } Karten: Schaden für dich in Höhe ihres gesamten Manabetrags
+    }
+FacedMillLoseLife = der Beherrscher millt je { $counter } eine Karte: Leben in Höhe ihres gesamten Manabetrags verlieren
+FacedExileFreeCast = Karten der Bibliothek bis zu einem Nichtland ins Exil schicken, das der Beherrscher kostenlos wirken darf
+FacedExileDamage =
+    { $count ->
+        [one] die oberste Karte deiner Bibliothek ins Exil schicken: Schaden für dich in Höhe ihres Manabetrags
+       *[other] die obersten { $count } Karten deiner Bibliothek ins Exil schicken: ihr gesamter Manabetrag als Schaden für dich
+    }
+FacedControllerCastsFree = der Beherrscher darf einen Zauberspruch aus der Hand wirken, ohne die Manakosten zu bezahlen
+FacedControllerPutsFromHand = der Beherrscher darf eine Karte aus der Hand ins Spiel bringen ({ $kinds })
+FacedControllerToken = der Beherrscher erzeugt einen { $token }-Spielstein
+FacedControllerTokens = der Beherrscher erzeugt { $count } { $token }-Spielsteine
+SideBrotherhood = Bruderschaft
+SideEnclave = Enklave
+SideNonAuraEnchantment = Verzauberung, die keine Aura ist
+NounCardsForFaceDownPile =
+    { $count ->
+        [one] Karte für den verdeckten Haufen (der Rest ist der offene)
+       *[other] Karten für den verdeckten Haufen (der Rest ist der offene)
+    }
+ChoosePileForHandOf = Wähle einen Haufen für die Hand von { $player }; der andere kommt auf den Friedhof von { $player }
+FaceDownPileRow =
+    { $count ->
+        [one] Verdeckter Haufen: { $count } Karte
+       *[other] Verdeckter Haufen: { $count } Karten
+    }
+FaceUpPileRow = Offener Haufen: { $cards }
+ChoosePileDestroyed = Wähle den Haufen, der zerstört wird
+ChoosePileSacrificed = Wähle den Haufen, der geopfert wird
+ChoosePileExiled = Wähle den Haufen, der ins Exil geht; der andere kommt ins Spiel
+ChooseOnePile = Wähle einen der beiden Haufen

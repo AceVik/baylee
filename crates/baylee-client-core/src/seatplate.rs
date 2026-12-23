@@ -49,6 +49,8 @@ pub enum Detail {
     Rad(u16),
     /// Experience counters (only when nonzero).
     Experience(u16),
+    /// Counters of a kind some card named, contract counters say.
+    Named(baylee_view::CounterEntry),
     /// Speed after starting engines; four is max speed.
     Speed(u8),
     /// The most combat damage one commander has dealt the seat (only when
@@ -91,6 +93,7 @@ impl Detail {
             | Self::Rad(n)
             | Self::Experience(n)
             | Self::Commander(n) => n.to_string(),
+            Self::Named(held) => held.count.to_string(),
         }
     }
 
@@ -114,6 +117,11 @@ impl Detail {
             Self::Rad(_) => Phrase::PlateRad.fill(lang, &[&n]),
             Self::Energy(_) => Phrase::PlateEnergy.fill(lang, &[&n]),
             Self::Experience(_) => Phrase::PlateExperience.fill(lang, &[&n]),
+            Self::Named(held) => {
+                let n = usize::from(held.count);
+                let name = crate::interaction::view_counter_label_counted(held.kind, lang, n);
+                format!("{n} {name}")
+            }
             Self::Speed(4) => Phrase::PlateMaxSpeed.text(lang).to_string(),
             Self::Speed(_) => Phrase::PlateSpeed.fill(lang, &[&n]),
             Self::Commander(_) => Phrase::PlateCommander.fill(lang, &[&n]),
@@ -200,6 +208,7 @@ impl SeatPlate {
                 details.push(detail);
             }
         }
+        details.extend(seat.named_counters.iter().copied().map(Detail::Named));
         if seat.speed > 0 {
             details.push(Detail::Speed(seat.speed));
         }
@@ -352,6 +361,25 @@ mod tests {
                 assert!(german.contains(&format!("Tempo {speed}/4")));
             }
         }
+    }
+
+    #[test]
+    fn a_counter_some_card_named_is_said_by_its_name() {
+        let mut view = ViewBuilder::new(2).build();
+        let player = PlayerId::new(1);
+        let baylee_cards_dsl::CounterKind::Custom(contract) = baylee_cards_dsl::counters::CONTRACT
+        else {
+            unreachable!("a kind of its own");
+        };
+        let held = baylee_view::CounterEntry {
+            kind: baylee_view::CounterKind::Custom(u32::from(contract)),
+            count: 1,
+        };
+        view.seats[1].named_counters = vec![held];
+        let plate = SeatPlate::of(&view, player).expect("seat 1");
+        assert!(plate.details.contains(&Detail::Named(held)));
+        let said = plate.describe(Lang::En, "Anna");
+        assert!(said.contains("1 contract counter"), "{said}");
     }
 
     #[test]

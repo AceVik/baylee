@@ -324,10 +324,13 @@ fn the_confirm_key_does_not_pass_a_payment_window_short() {
 /// An echo or a tax out of reach, from the keyboard: `N` is the pay row's
 /// "Don't pay". A whole game played without a mouse stopped here, because
 /// the confirm key rightly pays nothing short and no other key declined.
+/// Not paying a Pact loses the game, so the first press only says what the
+/// second one does.
 /// While the window pays for a cast, `N` sends nothing: `Esc` takes it back.
 #[test]
 fn the_no_key_declines_what_cannot_be_paid() {
     use crate::keys::Fired;
+    use baylee_client_core::i18n::{Phrase, Refusal};
     use baylee_client_core::prefs::Keymap;
 
     let no = press(bevy::prelude::KeyCode::KeyN);
@@ -338,8 +341,19 @@ fn the_no_key_declines_what_cannot_be_paid() {
             view.casting = Some(obj(77));
         }
         let mut prefs = crate::prefs::Prefs::default();
-        answer_the_question(Fired::of(&no, &Keymap::standard()), &mut duel, &mut prefs);
-        assert_eq!(duel.take_outbox(), sent, "casting: {casting}");
+        let mut no = |duel: &mut crate::Duel| {
+            answer_the_question(Fired::of(&no, &Keymap::standard()), duel, &mut prefs);
+            duel.take_outbox()
+        };
+        assert_eq!(no(&mut duel), [], "one press, casting: {casting}");
+        assert_eq!(
+            duel.last_error == Some(Refusal::Said(Phrase::DeclineOwedAgain)),
+            !casting
+        );
+        // Anything the player tries in between takes the question back.
+        duel.last_error = None;
+        assert_eq!(no(&mut duel), [], "asked again, casting: {casting}");
+        assert_eq!(no(&mut duel), sent, "casting: {casting}");
     }
 }
 

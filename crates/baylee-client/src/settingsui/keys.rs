@@ -5,6 +5,7 @@
 
 use baylee_client_core::audiomix::Channel;
 use baylee_client_core::graphics::Graphics;
+use baylee_client_core::lobby::Field;
 use baylee_client_core::settings_map::Section;
 use bevy::input::ButtonState;
 use bevy::input::keyboard::{Key, KeyboardInput};
@@ -49,16 +50,13 @@ pub(crate) const SETTINGS: TabOrder = TabOrder {
         "mute-audio",
         "master",
         "mute-unfocused",
-        "effects",
+        "lower-music",
+        "music",
         "interface-level",
         "chat-level",
         "battlefield-level",
         "atmosphere-level",
         "priority-cue",
-        "music",
-        "lower-music",
-        "music-theme",
-        "music-samples",
         "table-sounds",
         // Display & Interface
         "language",
@@ -80,7 +78,18 @@ pub(crate) const SETTINGS: TabOrder = TabOrder {
         "ability-reset-all",
         "ability",
         // Account
+        "picture",
         "copy-handle",
+        "picture-crop",
+        "picture-zoom",
+        "picture-go",
+        "name",
+        "name-go",
+        "public-page",
+        "email",
+        "signed-in",
+        "export",
+        "website",
         "delete-account",
         // Network & Gateway
         "impressum",
@@ -122,22 +131,19 @@ pub(crate) struct TrialLine;
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct NavSection(pub(crate) Section);
 
-/// Tells the lobby whether the settings screen stands over its screen: its
-/// search is then the one box a key types into (`Lobby::typing_here`), and
-/// a search left holding the caret when the screen closes lets it go.
+/// Tells the lobby whether the settings screen stands over its screen: its own
+/// boxes are then the ones a key types into (`Lobby::typing_here`), and one
+/// left holding the caret when the screen closes lets it go.
 pub(crate) fn settings_over(mut state: ResMut<LobbyState>) {
     let open = state.settings_open();
     if state.lobby.settings_open() == open {
         return;
     }
     state.lobby.set_settings_open(open);
-    if open
-        && state.lobby.focus() != baylee_client_core::lobby::Field::SettingsSearch
-        && !state.lobby.caret_parked()
-    {
+    if open && state.lobby.focus() != Field::SettingsSearch && !state.lobby.caret_parked() {
         state.lobby.park_caret();
     }
-    if !open && state.lobby.focus() == baylee_client_core::lobby::Field::SettingsSearch {
+    if !open && matches!(state.lobby.focus(), Field::SettingsSearch | Field::OwnName) {
         state.lobby.park_caret();
     }
 }
@@ -163,7 +169,6 @@ pub(crate) fn apply_sliders(
         let now = match which {
             Volume::Master => settings.audio.master(),
             Volume::Music => settings.music.volume(),
-            Volume::Effects => settings.audio.effects(),
             Volume::Channel(channel) => settings.audio.channel(*channel),
         };
         if (now - want).abs() < 0.004 {
@@ -171,7 +176,6 @@ pub(crate) fn apply_sliders(
         }
         match which {
             Volume::Master => settings.audio.set_master(want),
-            Volume::Effects => settings.audio.set_effects(want),
             Volume::Channel(channel) => settings.audio.set_channel(*channel, want),
             Volume::Music => {
                 settings.music.set_volume(want);
@@ -345,6 +349,24 @@ pub(crate) fn watch_trial(
     }
 }
 
+/// Draws the audio section again when a recording arrives or is still to be
+/// fetched (the browser build), because the music's row says so.
+pub(crate) fn follow_music(
+    state: Option<ResMut<LobbyState>>,
+    mut last: Local<Option<crate::music::Coming>>,
+) {
+    let coming = crate::music::coming();
+    if last.replace(coming) == Some(coming) {
+        return;
+    }
+    if let Some(mut state) = state
+        && state.settings_open()
+        && state.settings_section() == Section::Audio
+    {
+        state.set_changed();
+    }
+}
+
 /// Puts what a press asked onto the clipboard (Copy my handle, Copy as
 /// text).
 pub(crate) fn copy_out(
@@ -487,9 +509,6 @@ mod tests {
             "sky",
             "master",
             "music",
-            "music-theme",
-            "music-samples",
-            "effects",
             "interface-level",
             "chat-level",
             "battlefield-level",

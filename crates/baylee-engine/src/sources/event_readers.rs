@@ -27,6 +27,7 @@ fn reads_filter(filter: &baylee_cards_dsl::Filter) -> bool {
         | F::SharesCreatureTypeWith(inner)
         | F::ControllerControls(inner)
         | F::SharesNameWithPermanent(inner)
+        | F::SharesNameWithCardInGraveyard(inner)
         | F::TargetsYouControl(inner) => reads_filter(inner),
         _ => false,
     }
@@ -35,6 +36,7 @@ fn reads_choose_zone(zone: baylee_cards_dsl::ChooseZone) -> bool {
     match zone {
         baylee_cards_dsl::ChooseZone::Graveyard(p)
         | baylee_cards_dsl::ChooseZone::Hand(p)
+        | baylee_cards_dsl::ChooseZone::HandOrTargets(p)
         | baylee_cards_dsl::ChooseZone::Exile(p) => reads_player(p),
         baylee_cards_dsl::ChooseZone::Battlefield
         | baylee_cards_dsl::ChooseZone::LinkedExile
@@ -86,6 +88,7 @@ fn reads_amount(value: Amount) -> bool {
             reads_amount(*left) || reads_amount(*right)
         }
         Amount::Players(who)
+        | Amount::PlayersWho(who, _)
         | Amount::LibrarySize(who)
         | Amount::StartingDeckSize(who)
         | Amount::LifeTotal(who)
@@ -185,6 +188,7 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::EventObjectDealsDamageEach { .. }
         | Effect::SacrificeEventDealDamageToEachBlocker { .. }
         | Effect::CopyEventSpellOrAbility
+        | Effect::EventXBecomes { .. }
         | Effect::TargetsCopyEventSpellUntilEndOfTurn
         | Effect::IfEventObjectMatches { .. }
         | Effect::IfEventPowerAtLeast { .. }
@@ -251,6 +255,7 @@ fn reads_event(effect: &Effect) -> bool {
                     baylee_cards_dsl::PlayerFilter::Among(rel)
                     | baylee_cards_dsl::PlayerFilter::NotYetRemembered(rel)
                     | baylee_cards_dsl::PlayerFilter::Remembered(rel) => reads_player(*rel),
+                    baylee_cards_dsl::PlayerFilter::EnchantableByEventObject(_) => true,
                     baylee_cards_dsl::PlayerFilter::OpponentControlsMoreThanYou(_)
                     | baylee_cards_dsl::PlayerFilter::OpponentWithGreatestLife
                     | baylee_cards_dsl::PlayerFilter::OpponentNotAttackedBySourceLastCombat => {
@@ -297,10 +302,17 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::PlayerMayPayCostOr { player, .. }
         | Effect::PlayerMayPayTogether(baylee_cards_dsl::PriceTogether { player, .. })
         | Effect::PlayerMayPayManaOr { player, .. }
+        | Effect::PlayerMayPayItsManaCostOr { player, .. }
         | Effect::PlayerMayPayManaThen { player, .. }
         | Effect::ExileAttackingForThenMaySearchBasicLands { player }
         | Effect::OptionalBasicLandSearchFor { player, .. }
         | Effect::ExileNamed { whose: player, .. }
+        | Effect::SearchAndReveal {
+            library: player, ..
+        }
+        | Effect::ExileUntilManaValue {
+            library: player, ..
+        }
         | Effect::LookHandDiscard { player, .. } => reads_player(*player),
         Effect::PreventNextDamageToAttached { amount }
         | Effect::DealDamageToBothTargetInstances { amount }
@@ -353,6 +365,7 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::Destroy { target, .. }
         | Effect::PutOnBottomOfLibraryFromGraveyard { target, .. }
         | Effect::OwnerPutsOnTopOrBottom { target, .. }
+        | Effect::OwnerPutsSecondFromTopOrBottom { target, .. }
         | Effect::ExileIfDiesThisTurn { target, .. }
         | Effect::CantBeRegeneratedThisTurn { target, .. }
         | Effect::ReturnToBattlefieldTapped { target, .. }
@@ -368,6 +381,7 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::GainSuspend { card: target }
         | Effect::InsteadOfGraveyard { spell: target, .. }
         | Effect::PutInLibrary { card: target, .. }
+        | Effect::SuspendCard { target, .. }
         | Effect::AttachSelf { target, .. }
         | Effect::ExileLinked { target, .. }
         | Effect::BecomeCopy {
@@ -416,10 +430,18 @@ fn reads_event(effect: &Effect) -> bool {
             subj_reads || trans_reads || if_cant.iter().any(reads_event)
         }
         Effect::PutAllCountersFrom { donor, target } => {
-            matches!(donor, baylee_cards_dsl::CounterDonor::Event) || reads_target(*target)
+            matches!(
+                donor,
+                baylee_cards_dsl::CounterDonor::Event
+                    | baylee_cards_dsl::CounterDonor::JustPut { .. }
+            ) || reads_target(*target)
         }
         Effect::PutAllCountersFromIntoFound { donor } => {
-            matches!(donor, baylee_cards_dsl::CounterDonor::Event)
+            matches!(
+                donor,
+                baylee_cards_dsl::CounterDonor::Event
+                    | baylee_cards_dsl::CounterDonor::JustPut { .. }
+            )
         }
         Effect::ChooseDistinctPowersOnBattlefield {
             chooser,
@@ -427,9 +449,9 @@ fn reads_event(effect: &Effect) -> bool {
             max,
             ..
         } => reads_player(*chooser) || reads_filter(filter) || reads_amount(*max),
-        Effect::AddGlobalTempModifier { filter, .. } | Effect::PlayRemembered { filter, .. } => {
-            reads_filter(filter)
-        }
+        Effect::AddGlobalTempModifier { filter, .. }
+        | Effect::PlayRemembered { filter, .. }
+        | Effect::PutAllInLibrary { filter, .. } => reads_filter(filter),
         Effect::PreventNextDamageWithThen {
             sources,
             recipients,
@@ -670,8 +692,14 @@ fn reads_event(effect: &Effect) -> bool {
                 remember,
                 baylee_cards_dsl::TriggerRemember::EventObject
                     | baylee_cards_dsl::TriggerRemember::EventSubject
-            ) || targets.is_some_and(|req| reads_target(req.spec))
+            ) || matches!(remember, baylee_cards_dsl::TriggerRemember::Counting(n) if reads_amount(**n))
+                || targets.is_some_and(|req| reads_target(req.spec))
         }
+        Effect::ReflexiveAbility { remember, .. } => matches!(
+            remember,
+            baylee_cards_dsl::TriggerRemember::EventObject
+                | baylee_cards_dsl::TriggerRemember::EventSubject
+        ),
         Effect::SetPTFilter {
             power, toughness, ..
         }
@@ -767,6 +795,9 @@ fn reads_event(effect: &Effect) -> bool {
             };
             s_reads || c_reads
         }
+        Effect::GrantAboutRemembered { target, .. } | Effect::LinkPermanent { target } => {
+            reads_target(*target)
+        }
         Effect::Play {
             source, controller, ..
         } => {
@@ -774,7 +805,10 @@ fn reads_event(effect: &Effect) -> bool {
                 || match source {
                     baylee_cards_dsl::PlaySource::Subject(spec) => reads_target(*spec),
                     baylee_cards_dsl::PlaySource::Zone { owner, .. } => reads_player(*owner),
-                    baylee_cards_dsl::PlaySource::LinkedExile => false,
+                    baylee_cards_dsl::PlaySource::LinkedExile
+                    | baylee_cards_dsl::PlaySource::ExiledForCost
+                    | baylee_cards_dsl::PlaySource::OfGrant
+                    | baylee_cards_dsl::PlaySource::Remembered => false,
                 }
         }
         _ => false,

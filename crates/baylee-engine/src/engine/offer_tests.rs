@@ -972,7 +972,6 @@ fn unpaid_cost_parts(face: &baylee_cards_dsl::FaceDef) -> Vec<String> {
         .alternative_costs
         .iter()
         .flat_map(|alt| alt.cost.parts)
-        .chain(face.flashback_parts)
         .chain(face.madness.iter().flat_map(|cost| cost.parts))
         .chain(face.bestow.iter().flat_map(|cost| cost.parts))
         .chain(face.blitz.iter().flat_map(|cost| cost.parts))
@@ -980,6 +979,21 @@ fn unpaid_cost_parts(face: &baylee_cards_dsl::FaceDef) -> Vec<String> {
         if !crate::engine::cast_wizard::paid_as_an_alternative_cost(part) {
             offenders.push(format!(
                 "{} — alternative cost {part:?}, which `finish_cast` does not pay",
+                face.name,
+            ));
+        }
+    }
+    // From the first part an alternative cost does not pay, a flashback cost
+    // is paid the way additional costs are (`cost_parts::flashback_parts`).
+    let as_alternative = face
+        .flashback_parts
+        .iter()
+        .take_while(|part| crate::engine::cast_wizard::paid_as_an_alternative_cost(part))
+        .count();
+    for part in &face.flashback_parts[as_alternative..] {
+        if !crate::engine::cast_wizard::paid_as_a_mandatory_additional_cost(part) {
+            offenders.push(format!(
+                "{} — flashback cost {part:?}, which `finish_cast` does not pay",
                 face.name,
             ));
         }

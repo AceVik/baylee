@@ -1353,6 +1353,8 @@ pub mod teferi_s_veil;
 pub mod telethopter;
 #[path = "vis/tempest_drake.rs"]
 pub mod tempest_drake;
+#[path = "por/temporary_truce.rs"]
+pub mod temporary_truce;
 #[path = "wth/tendrils_of_despair.rs"]
 pub mod tendrils_of_despair;
 #[path = "tmp/thalakos_dreamsower.rs"]

@@ -56,8 +56,6 @@ access to the council site occurs in a game or a unit test.
 | `scripts/site/card_status.py`, `stamp.py`, `impressum_blob.py` | `cargo tools site card-status`, `stamp`, `impressum-blob`, `check` |
 | `scripts/forge/*.py` | `cargo tools forge read-adventure-save`, `parse-friend-list`, `resolve-printings`, `to-deck-rows` |
 | `.claude/hooks/*.py` | `cargo tools hooks card-test-debt`, `require-card-tests` |
-| `art/music/memorial/prepare.py`, `prepare_bank.py` | `cargo tools art memorial score`, `bank` (see `art/music/memorial/README.md`) |
-| `art/music/prepare.py`, `originality.py` | `cargo tools art prepare`, `originality` |
 | `art/baylee/lantern.py` | `cargo tools art lantern` (native glTF generation) |
 | `scripts/perf/gpu-intervals.rs` (built by hand with `rustc`) | `cargo tools perf gpu-intervals TABLE [PROCESS]` (sums an exported Metal GPU trace; `docs/perf-client.md`) |
 | `scripts/server/baylee-deploy`, `baylee-invite`, `baylee-reboot` and their JSON reader | `baylee-deploy`, `baylee-reboot`, and `baylee-invite`, which since the open beta (10.11.2026) only says the closed beta's keys are gone (crate baylee-ops) |
@@ -101,7 +99,22 @@ publication. The hook fails if Trunk's generated markup no longer matches.
 
 `cargo tools web smoke <dist>` starts a built browser client in headless
 Chrome, under the headers of `scripts/server/play.caddy`, and walks through its
-first minute (`docs/client.md` §"Serving it at /play/").
+first minute (`docs/client.md` §"Serving it at /play/"). `cargo tools web play
+<dist> --gateway 127.0.0.1:PORT` plays the first turns against the house there.
+
+`cargo tools web drive <dist> --gateway 127.0.0.1:PORT` opens the same build in
+the same browser and obeys one order per line on standard input, for looking at
+it and for measuring it: `go`, `drawn`, `click x y`, `drag`, `wheel`, `key`,
+`type`, `shot NAME`, `size W H`, `eval JS`, `cdp METHOD JSON` (the browser's own
+protocol: reduced motion, a slow network), `log`, `complaints`, `files`, `quit`.
+`watch SECONDS` says what the pictures drawn meanwhile cost: how many a second
+beside the display's own refreshes, the time between them, the main thread's and
+the GPU's time for each (median, 95th, 99th percentile, most) and the long tasks.
+`profile SECONDS [ORDER]` samples the main thread, from just before `ORDER` is
+obeyed, and says what each function cost and what the longest stretches of work
+were made of; a build has names when `wasm-opt` is given `-g`.
+Requests outside `/play/` go to the gateway, which has to be on this machine.
+`--scale 2` is a display of two pixels to each logical one.
 
 Current landing runs the full gate, the desktop/server feature gate and
 `cargo dev gate wasm`. Android is a test version that joins a release after its
@@ -399,8 +412,5 @@ frames without drops through the native helper.
 Asset migration leaves shipped artwork and audio untouched. The native
 lantern generator emits a candidate GLB; rebuilding Blender authoring files
 and a matching Cycles render remains a separate Blender step, as described in
-[the asset guide](../art/baylee/README.md#editable-blender-source). Orchestra
-selection, DSP fixtures and generated runtime definitions passed, but the
-complete sample bank was not regenerated because its raw source cache was
-empty. Live model APIs and production deployments were not exercised by this
-migration.
+[the asset guide](../art/baylee/README.md#editable-blender-source). Live model
+APIs and production deployments were not exercised by this migration.

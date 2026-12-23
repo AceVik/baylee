@@ -284,7 +284,7 @@ fn now() -> i64 {
 
 /// The local offset from UTC, in seconds, now: the question says until
 /// when the invite holds in the player's own time.
-pub(in crate::lobby) fn local_offset() -> i32 {
+pub(crate) fn local_offset() -> i32 {
     time::OffsetDateTime::from_unix_timestamp(now())
         .ok()
         .and_then(|utc| time::UtcOffset::local_offset_at(utc).ok())

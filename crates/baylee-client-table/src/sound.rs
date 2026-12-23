@@ -306,10 +306,7 @@ pub fn play_the_cues(
                 .prefs
                 .as_ref()
                 .map_or_else(Loudness::default, |p| p.all().sound);
-            duck.hear(
-                beat.cue,
-                mix.channel(channel) * mix.effects() * account.gain(),
-            );
+            duck.hear(beat.cue, mix.channel(channel) * account.gain());
         }
     }
 }

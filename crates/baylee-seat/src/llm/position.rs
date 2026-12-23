@@ -61,6 +61,9 @@ pub(crate) fn fingerprint(view: &PlayerView) -> u64 {
     )
         .hash(&mut h);
     for seat in &view.seats {
+        for held in &seat.named_counters {
+            (held.kind, held.count).hash(&mut h);
+        }
         (
             seat.player,
             seat.life,

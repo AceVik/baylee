@@ -118,6 +118,7 @@ pub fn target_player_options_from(
             | TargetSpec::AnyPlayer
             | TargetSpec::AnyOpponent
             | TargetSpec::PlayerWhoAttackedThisTurn
+            | TargetSpec::ActiveOpponent
             | TargetSpec::OpponentWithMoreThanActivePlayer(_)
             | TargetSpec::OpponentWithMoreThanPlayer(..)
             | TargetSpec::OpponentOrObject(_)
@@ -140,8 +141,9 @@ pub fn target_player_options_from(
     };
     let opponents_only = matches!(
         spec,
-        TargetSpec::AnyOpponent | TargetSpec::OpponentOrObject(_)
+        TargetSpec::AnyOpponent | TargetSpec::ActiveOpponent | TargetSpec::OpponentOrObject(_)
     );
+    let active_only = matches!(spec, TargetSpec::ActiveOpponent);
     let self_only = matches!(spec, TargetSpec::Player(PlayerRel::You));
     let attacked_only = matches!(spec, TargetSpec::PlayerWhoAttackedThisTurn);
     // Build the small seat sets once instead of rescanning all effects for
@@ -161,7 +163,9 @@ pub fn target_player_options_from(
             // "Target opponent" is a choice over a smaller set, not a
             // different kind of choice (CR 115.1) — and the set is the
             // opponents, so a teammate is out of it as surely as you are.
-            if opponents_only && !state.is_opponent(p.id, you) {
+            if opponents_only && !state.is_opponent(p.id, you)
+                || active_only && p.id != state.turn.active
+            {
                 return false;
             }
             if comparison.is_some_and(|(filter, reference, reference_count)| {
@@ -297,6 +301,7 @@ pub fn targeted_players(obj: &GameObject, spec: &TargetSpec) -> baylee_core::ids
             | TargetSpec::AnyPlayer
             | TargetSpec::AnyOpponent
             | TargetSpec::PlayerWhoAttackedThisTurn
+            | TargetSpec::ActiveOpponent
             | TargetSpec::OpponentWithMoreThanActivePlayer(_)
             | TargetSpec::OpponentWithMoreThanPlayer(..)
             | TargetSpec::OpponentOrObject(_)

@@ -320,8 +320,8 @@ pub use crate::tokens::{
     TOWER_RUNIC_WRAITH_SEED_COMMON, TOWER_RUNIC_WRAITH_SEED_MYTHIC, TOWER_RUNIC_WRAITH_SEED_RARE,
     TOWER_RUNIC_WRAITH_SEED_UNCOMMON, TOWER_RUNIC_WRAITH_TOME_COMMON,
     TOWER_RUNIC_WRAITH_TOME_MYTHIC, TOWER_RUNIC_WRAITH_TOME_RARE, TOWER_RUNIC_WRAITH_TOME_UNCOMMON,
-    TOWER_SEEDLING, TREASURE, VIBRANIUM, WIZARD_0_1_BLACK, WOLVES_OF_THE_HUNT_1_1_GREEN_WOLF,
-    ZOMBIE_2_2_BLACK,
+    TOWER_SEEDLING, TREASURE, URZA_PLANESWALKER, VIBRANIUM, WIZARD_0_1_BLACK,
+    WOLVES_OF_THE_HUNT_1_1_GREEN_WOLF, ZOMBIE_2_2_BLACK,
 };
 use baylee_cards_dsl::KeywordSet;
 use baylee_cards_dsl::TokenDef;
@@ -9106,6 +9106,126 @@ pub static CAT_1_1_WHITE_A767DE235: TokenDef = TokenDef {
     ..TokenDef::DEFAULT
 };
 
+/// 5/5 white Baneslayer Angel with first strike and flying and lifelink and protection from demon and protection from dragon. Costs {3}{W}{W}, as the card of that name.
+pub static BANESLAYER_ANGEL_5_5_WHITE_FIRST_STRIKE_FLYING_LIFELINK_PROTECTION_FROM_DEMON_PROTECTION_FROM_DRAGON_CARD: TokenDef = TokenDef {
+    name: "Baneslayer Angel",
+    colors: ColorSet::from_slice(&[Color::White]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::ANGEL],
+    power: Some(5),
+    toughness: Some(5),
+    keywords: KeywordSet::FIRST_STRIKE.union(KeywordSet::FLYING).union(KeywordSet::LIFELINK),
+    abilities: &[static_ability!(Filter::This, Modifier::ProtectionFrom(&Filter::HasSubtype(creature::DEMON))), static_ability!(Filter::This, Modifier::ProtectionFrom(&Filter::HasSubtype(creature::DRAGON)))],
+    mana_cost: mana!("{3}{W}{W}"),
+    words: &["Protection from Demons and from Dragons", "Protection from Demons and from Dragons"],
+    ..TokenDef::DEFAULT
+};
+
+/// colorless Sanctum.
+pub static SANCTUM_A20C146E5: TokenDef = TokenDef {
+    name: "Sanctum",
+    types: TypeSet::LAND,
+    abilities: &[mana_ability!(&[Effect::mana_of_any_color()])],
+    ..TokenDef::DEFAULT
+};
+
+/// 6/5 blue Leviathan with hexproof.
+pub static LEVIATHAN_6_5_BLUE_HEXPROOF: TokenDef = TokenDef {
+    name: "Leviathan",
+    colors: ColorSet::from_slice(&[Color::Blue]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::LEVIATHAN],
+    power: Some(6),
+    toughness: Some(5),
+    keywords: KeywordSet::HEXPROOF,
+    ..TokenDef::DEFAULT
+};
+
+/// black legendary enchantment Selenia's Curse with enchant player.
+pub static SELENIA_S_CURSE_LEGENDARY_ENCHANTMENT_BLACK_ENCHANT_PLAYER_AB698B339: TokenDef =
+    TokenDef {
+        name: "Selenia's Curse",
+        colors: ColorSet::from_slice(&[Color::Black]),
+        types: TypeSet::ENCHANTMENT,
+        supertypes: SupertypeSet::LEGENDARY,
+        subtypes: &[enchantment::AURA, enchantment::CURSE],
+        abilities: &[
+            spell!(
+                &[Effect::AttachSelf {
+                    target: TargetSpec::AnyPlayer
+                }],
+                targets = Some(TargetReq::one(TargetSpec::AnyPlayer))
+            ),
+            static_ability!(
+                Filter::Any,
+                Modifier::DoesInstead(DeedInstead::LoseTwiceTheLife {
+                    who: PlayerRel::EnchantedPlayer
+                })
+            ),
+        ],
+        ..TokenDef::DEFAULT
+    };
+
+/// 2/1 black green Spider with menace and reach.
+pub static SPIDER_2_1_BLACK_GREEN_MENACE_REACH: TokenDef = TokenDef {
+    name: "Spider",
+    colors: ColorSet::from_slice(&[Color::Black, Color::Green]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::SPIDER],
+    power: Some(2),
+    toughness: Some(1),
+    keywords: KeywordSet::MENACE.union(KeywordSet::REACH),
+    ..TokenDef::DEFAULT
+};
+
+/// 1/1 green legendary Porthos.
+pub static PORTHOS_LEGENDARY_1_1_GREEN: TokenDef = TokenDef {
+    name: "Porthos",
+    colors: ColorSet::from_slice(&[Color::Green]),
+    types: TypeSet::CREATURE,
+    supertypes: SupertypeSet::LEGENDARY,
+    subtypes: &[creature::DOG],
+    power: Some(1),
+    toughness: Some(1),
+    ..TokenDef::DEFAULT
+};
+
+/// 3/1 red artifact Construct with haste.
+pub static CONSTRUCT_ARTIFACT_3_1_RED_HASTE: TokenDef = TokenDef {
+    name: "Construct",
+    colors: ColorSet::from_slice(&[Color::Red]),
+    types: TypeSet::ARTIFACT.union(TypeSet::CREATURE),
+    subtypes: &[creature::CONSTRUCT],
+    power: Some(3),
+    toughness: Some(1),
+    keywords: KeywordSet::HASTE,
+    ..TokenDef::DEFAULT
+};
+
+/// 4/4 white Bird Soldier with flying.
+pub static BIRD_SOLDIER_4_4_WHITE_FLYING: TokenDef = TokenDef {
+    name: "Bird Soldier",
+    colors: ColorSet::from_slice(&[Color::White]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::BIRD, creature::SOLDIER],
+    power: Some(4),
+    toughness: Some(4),
+    keywords: KeywordSet::FLYING,
+    ..TokenDef::DEFAULT
+};
+
+/// 0/1 white Human.
+pub static HUMAN_0_1_WHITE_A98EA4067: TokenDef = TokenDef {
+    name: "Human",
+    colors: ColorSet::from_slice(&[Color::White]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::HUMAN],
+    power: Some(0),
+    toughness: Some(1),
+    abilities: &[static_ability!(Filter::Any, Modifier::CantPhaseIn)],
+    ..TokenDef::DEFAULT
+};
+
 /// Every token there is, in the order ids were assigned.
 pub static ALL: &[&TokenDef] = &[
     &tokens::ALLY_1_1_WHITE,
@@ -10584,6 +10704,16 @@ pub static ALL: &[&TokenDef] = &[
     &HUMAN_WARRIOR_3_1_WHITE_RED_HASTE_TRAMPLE,
     &LEVIATHAN_8_8_BLUE_HEXPROOF,
     &CAT_1_1_WHITE_A767DE235,
+    &tokens::URZA_PLANESWALKER,
+    &BANESLAYER_ANGEL_5_5_WHITE_FIRST_STRIKE_FLYING_LIFELINK_PROTECTION_FROM_DEMON_PROTECTION_FROM_DRAGON_CARD,
+    &SANCTUM_A20C146E5,
+    &LEVIATHAN_6_5_BLUE_HEXPROOF,
+    &SELENIA_S_CURSE_LEGENDARY_ENCHANTMENT_BLACK_ENCHANT_PLAYER_AB698B339,
+    &SPIDER_2_1_BLACK_GREEN_MENACE_REACH,
+    &PORTHOS_LEGENDARY_1_1_GREEN,
+    &CONSTRUCT_ARTIFACT_3_1_RED_HASTE,
+    &BIRD_SOLDIER_4_4_WHITE_FLYING,
+    &HUMAN_0_1_WHITE_A98EA4067,
 ];
 
 /// The entries a reader wrote, as a subset of [`ALL`] — never a second
@@ -11270,6 +11400,15 @@ pub static GENERATED: &[&TokenDef] = &[
     &HUMAN_WARRIOR_3_1_WHITE_RED_HASTE_TRAMPLE,
     &LEVIATHAN_8_8_BLUE_HEXPROOF,
     &CAT_1_1_WHITE_A767DE235,
+    &BANESLAYER_ANGEL_5_5_WHITE_FIRST_STRIKE_FLYING_LIFELINK_PROTECTION_FROM_DEMON_PROTECTION_FROM_DRAGON_CARD,
+    &SANCTUM_A20C146E5,
+    &LEVIATHAN_6_5_BLUE_HEXPROOF,
+    &SELENIA_S_CURSE_LEGENDARY_ENCHANTMENT_BLACK_ENCHANT_PLAYER_AB698B339,
+    &SPIDER_2_1_BLACK_GREEN_MENACE_REACH,
+    &PORTHOS_LEGENDARY_1_1_GREEN,
+    &CONSTRUCT_ARTIFACT_3_1_RED_HASTE,
+    &BIRD_SOLDIER_4_4_WHITE_FLYING,
+    &HUMAN_0_1_WHITE_A98EA4067,
 ];
 
 /// Legacy duplicate ids and the canonical ids they now resolve to.

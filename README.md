@@ -998,8 +998,8 @@ Scryfall.
 
 **Third-party material.** [NOTICE](NOTICE) lists the bundled fonts (Alegreya
 Sans, Faustina, Font Awesome Free and the Mana font, all SIL OFL 1.1);
-[docs/legal.md](docs/legal.md) §5 covers the CC0 instrument recordings the
-music is played with. NOTICE also names the external, GPL-licensed
+[docs/legal.md](docs/legal.md) §5 covers the music and the sound effects.
+NOTICE also names the external, GPL-licensed
 card-script corpus that code generation may read from a developer's own
 checkout. No file of that corpus is ever copied into this repository or
 shipped with a build.

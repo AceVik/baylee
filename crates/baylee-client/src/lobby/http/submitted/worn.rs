@@ -35,7 +35,7 @@ impl Destination {
 /// A gateway bearer can renew in place. A new login, even with the same
 /// Central worker and destination, must not inherit an older reply.
 #[derive(Clone)]
-struct Session {
+pub(super) struct Session {
     account: central::Handle,
     origin: String,
     epoch: u64,
@@ -43,7 +43,7 @@ struct Session {
 }
 
 impl Session {
-    fn new(state: &LobbyState, account: central::Handle) -> Self {
+    pub(super) fn new(state: &LobbyState, account: central::Handle) -> Self {
         Self {
             account,
             origin: state.gateway.clone(),
@@ -52,7 +52,7 @@ impl Session {
         }
     }
 
-    fn current(&self, state: &LobbyState) -> bool {
+    pub(super) fn current(&self, state: &LobbyState) -> bool {
         self.epoch == state.gateway_epoch
             && self.origin == state.gateway
             && self.login == state.lobby.session_serial()

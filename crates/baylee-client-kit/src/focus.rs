@@ -14,7 +14,7 @@ pub struct Stop {
     /// Its name in that table.
     pub id: &'static str,
     /// The item within a composite (0 for a plain control).
-    pub item: u8,
+    pub item: u16,
 }
 
 impl Stop {
@@ -27,6 +27,16 @@ impl Stop {
     /// Item `item` of the composite `id`.
     #[must_use]
     pub const fn item(table: &'static str, id: &'static str, item: u8) -> Self {
+        Self {
+            table,
+            id,
+            item: item as u16,
+        }
+    }
+
+    /// As [`Self::item`], for a list that may be longer than 256.
+    #[must_use]
+    pub const fn nth(table: &'static str, id: &'static str, item: u16) -> Self {
         Self { table, id, item }
     }
 }

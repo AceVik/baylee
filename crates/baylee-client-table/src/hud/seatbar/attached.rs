@@ -1480,6 +1480,7 @@ pub const fn detail_glyph(detail: Detail) -> Option<char> {
         Detail::Energy(_) => ENERGY,
         Detail::Rad(_) => 'R',
         Detail::Experience(_) => 'X',
+        Detail::Named(_) => 'C',
         Detail::Speed(_) => 'S',
         Detail::Commander(_) => glyph::COMMANDER_DAMAGE,
         Detail::Ring(_) => return None,

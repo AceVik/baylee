@@ -291,6 +291,59 @@ fn the_end_step_asks_whether_a_dilemma_was_faced_this_turn() {
     assert_eq!(heard(&engine), 1, "the dilemma of that turn was theirs");
 }
 
+/// "At the beginning of your end step, … for each dilemma you've faced this
+/// turn."
+static FOR_EACH_DILEMMA: &[AbilityDef] = &[triggered!(
+    Trigger::StepBegin {
+        step: StepKind::End,
+        whose: PlayerRel::You,
+    },
+    &[Effect::GainLife {
+        amount: Amount::TimesDoneThisTurn(
+            PlayerRel::You,
+            &[baylee_cards_dsl::TurnDeed::FaceDilemma],
+        ),
+    }]
+)];
+
+#[test]
+fn the_end_step_counts_the_dilemmas_faced_this_turn() {
+    let mut engine = bench_now(
+        99_706,
+        vec![
+            enchantment(WATCH, FOR_EACH_DILEMMA),
+            instant(SPELL, CHOOSE_TWO),
+        ],
+        [
+            Seat::with(&[WATCH]).holding(&[SPELL, SPELL]),
+            Seat::default().holding(&[SPELL]),
+        ],
+    );
+    to_main(&mut engine, me());
+    for _ in 0..2 {
+        cast(&mut engine, me(), SPELL);
+        choose(&mut engine, me(), CastModeKind::Modes(0b11));
+        settle(&mut engine, me());
+    }
+    engine
+        .apply(me(), PlayerAction::PassPriority)
+        .expect("priority passes");
+    cast(&mut engine, them(), SPELL);
+    choose(&mut engine, them(), CastModeKind::Modes(0b11));
+    settle(&mut engine, me());
+    let before = life(&engine, me());
+    to_main(&mut engine, them());
+    assert_eq!(
+        life(&engine, me()) - before,
+        2,
+        "two spells, two modes each"
+    );
+    to_main(&mut engine, me());
+    let before = life(&engine, me());
+    to_main(&mut engine, them());
+    assert_eq!(life(&engine, me()), before, "none in this turn");
+}
+
 #[test]
 fn a_game_nobody_asks_about_dilemmas_keeps_no_count_of_them() {
     let mut engine = bench_now(

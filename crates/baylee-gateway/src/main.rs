@@ -27,6 +27,7 @@ mod central;
 mod chair;
 mod challenges;
 mod clock;
+mod connection;
 mod cosmetics;
 mod departure;
 mod engine;
@@ -134,13 +135,10 @@ fn serve_unix(path: &std::path::Path, app: Router) {
         .unwrap_or_else(|e| panic!("BAYLEE_UNIX_SOCKET {}: {e}", path.display()));
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o660))
         .unwrap_or_else(|e| panic!("BAYLEE_UNIX_SOCKET {}: {e}", path.display()));
-    let loopback = SocketAddr::from(([127, 0, 0, 1], 0));
-    let app = app
-        .layer(axum::Extension(ConnectInfo(loopback)))
-        .layer(axum::Extension(engine::ViaUnix));
+    let app = app.layer(axum::Extension(engine::ViaUnix));
     tracing::info!(path = %path.display(), "baylee-gateway listening on a unix socket");
     tokio::spawn(async move {
-        axum::serve(listener, app.into_make_service())
+        axum::serve(connection::Accepting(listener), connection::serving(app))
             .await
             .expect("gateway serves its unix socket");
     });

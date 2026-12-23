@@ -42,6 +42,20 @@ pub(super) fn reveal_until_then(
         cap,
         exile_while_revealing,
     );
+    // COMPAT(rules_revision 6): below it "those permanents" were all the cards
+    // turned over where none was found, and each still lies in the library.
+    if hits.is_empty()
+        && state.rules_revision >= 6
+        && matches!(
+            (found, rest),
+            (
+                RevealUntilFound::Battlefield { .. },
+                RevealUntilRest::ShuffleIntoLibrary
+            )
+        )
+    {
+        super::remembered::note_captured_empty(res);
+    }
     if !matches!(found, RevealUntilFound::SameAsRest) {
         for &card in &hits {
             place_found_card(state, res, lib_owner, card, exile_while_revealing, found);
@@ -513,6 +527,7 @@ pub(super) fn snapshot_zone_candidates(
             });
             cards
         }
+        ZoneSel::LinkedPermanents => super::linked_permanents::of(state, res),
         ZoneSel::ExileAll => all_seats_apnap(state)
             .into_iter()
             .flat_map(|s| state.zones.list(ZoneLocation::Exile(s)).iter().copied())

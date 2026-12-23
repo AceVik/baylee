@@ -39,6 +39,14 @@ OptionDestroyLands = 消灭所有地
 OptionDestroyCreatures = 消灭所有生物
 OptionDestroyGreenCreatures = 消灭所有绿色生物
 OptionDestroyWhiteCreatures = 消灭所有白色生物
+OptionDestroyOddCreatures = 消灭所有法术力值为奇数的生物
+OptionDestroyEvenCreatures = 消灭所有法术力值为偶数的生物
+OptionDestroyOtherOddCreatures = 消灭所有其他法术力值为奇数的生物
+OptionDestroyOtherEvenCreatures = 消灭所有其他法术力值为偶数的生物
+OptionExileOddCreatures = 放逐所有法术力值为奇数的生物
+OptionExileEvenCreatures = 放逐所有法术力值为偶数的生物
+ReselectCreature = 让哪个生物改为攻击别的对象？选择一个，不选则其余保持不变。
+ReselectAttacked = 让它改为攻击什么？从中选择一个，不选则攻击该牌手。
 OptionDamageAttackers = 对每个进行攻击的生物造成{ $count }点伤害
 OptionDamageBlockers = 对每个进行阻挡的生物造成{ $count }点伤害
 OptionColorWord = 更改一个颜色字
@@ -68,6 +76,7 @@ OptionTakeDamage = 受到{ $count }点伤害
 OptionControllerDraws = 什么都不支付：其操控者抓{ $count }张牌
 OptionErupt = 牺牲它：其上每有一个{ $counter }，便对每位牌手和每个不具飞行异能的生物造成1点伤害
 OptionSacrificeSelf = 牺牲它
+OptionPayUpkeep = 支付累积维持费用
 OptionHandToTop = 将{ $count }张手牌置于你的牌库顶
 OptionHandToBottom = 将{ $count }张手牌置于你的牌库底
 OptionWithCounters = { $count }个{ $counter }
@@ -98,3 +107,37 @@ SideBelieve = 相信
 SideDoubt = 怀疑
 SideNcr = NCR
 SideLegion = 军团
+OptionPayUpkeepEach = 支付累积维持费用：每有一个{ $counter }，便{ $price }
+OptionRemoveCountersTarget = 从目标上移去{ $count }个{ $counter }
+OptionTurnFaceUp = 将其翻至正面朝上
+OptionPutCountersOnIt = 在其上放置{ $count }个{ $counter }
+SideColoredCreature = { $creature }（{ $color }）
+OptionDestroyArtifacts = 消灭所有神器
+OptionSacrificeNontokenCreature = 牺牲一个非衍生物的生物
+FacedControllerDraws = 其操控者抓{ $count }张牌
+FacedControllerSurveils = 其操控者检视其牌库顶{ $count }张牌，并可将其中任意张置入坟墓场
+FacedMillDamage = 其操控者将牌库顶{ $count }张牌置入坟墓场：你受到等同于其总法术力值的伤害
+FacedMillLoseLife = 每有一个{ $counter }，其操控者便将牌库顶一张牌置入坟墓场：你失去等同于其总法术力值的生命
+FacedExileFreeCast = 放逐你牌库的牌，直到放逐一张非地牌；其操控者可以免费施放该牌
+FacedExileDamage = 放逐你牌库顶的{ $count }张牌：你受到等同于其总法术力值的伤害
+FacedControllerCastsFree = 其操控者可以从手上施放一个咒语，且不支付其法术力费用
+FacedControllerPutsFromHand = 其操控者可以将一张手牌放进战场（{ $kinds }）
+FacedControllerToken = 其操控者派出一个{ $token }衍生物
+FacedControllerTokens = 其操控者派出{ $count }个{ $token }衍生物
+SideBrotherhood = 兄弟会
+SideEnclave = 英克雷
+SideNonAuraEnchantment = 非灵气结界
+NounCardsForFaceDownPile =
+    { $count ->
+       *[other] 张放入面朝下牌堆的牌（其余放入面朝上的牌堆）
+    }
+ChoosePileForHandOf = 选择一堆置于{ $player }手上；另一堆进入其坟墓场
+FaceDownPileRow =
+    { $count ->
+       *[other] 面朝下的牌堆：{ $count } 张牌
+    }
+FaceUpPileRow = 面朝上的牌堆：{ $cards }
+ChoosePileDestroyed = 选择要被消灭的一堆
+ChoosePileSacrificed = 选择要被牺牲的一堆
+ChoosePileExiled = 选择要被放逐的一堆；另一堆进入战场
+ChooseOnePile = 选择两堆之一

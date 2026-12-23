@@ -10,7 +10,7 @@ pub(super) const THREADS: u32 = 2;
 /// settled movie rate an early timer tick would otherwise repeat one frame
 /// and skip its successor on the next slightly late tick.
 pub(super) fn deadline(playhead: u64) -> u64 {
-    playhead.saturating_add(500_000_000 / u64::from(super::super::PHONE_FILM_FPS))
+    playhead.saturating_add(500_000_000 / u64::from(crate::vista::PHONE_FILM_FPS))
 }
 
 #[cfg(test)]
@@ -27,7 +27,7 @@ mod tests {
             assert!(seq.repeats && seq.alpha.is_none());
             assert_eq!(track.samples.len(), 240);
             assert_eq!(track.duration_ns(), 8_000_000_000);
-            let fps = u64::from(super::super::super::PHONE_FILM_FPS);
+            let fps = u64::from(crate::vista::PHONE_FILM_FPS);
             assert_eq!(
                 track.sample_at_ns(1_000_000_000, true),
                 (0, usize::try_from(fps).unwrap())

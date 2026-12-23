@@ -212,7 +212,7 @@ pub fn keyboard(
         pick_choice(&mut duel, baylee_client_core::interaction::UNDO);
         return;
     }
-    if move_the_cursor(fired, &mut duel) || aim_and_declare(fired, &mut duel) {
+    if too_soon_or_steering(fired, &mut duel) {
         return;
     }
     // Ahead of the primary key and of the straight answers, which is the
@@ -310,6 +310,28 @@ fn tower_keys(
     }
     typed.clear();
     true
+}
+
+/// A press that came too soon to be an answer, and then the keys that move
+/// the cursor or aim: all of them are read before a key answers.
+fn too_soon_or_steering(fired: Fired, duel: &mut Duel) -> bool {
+    meant_for_the_last_question(fired, duel)
+        || move_the_cursor(fired, duel)
+        || aim_and_declare(fired, duel)
+}
+
+/// Whether a key that can answer was pressed on a question that has only just
+/// come ([`Duel::own_press`]). Asked before anything reads one of those keys:
+/// `Enter`, `Space`, `Y` and `N` each have a reader of their own.
+fn meant_for_the_last_question(fired: Fired, duel: &mut Duel) -> bool {
+    let answers = [
+        Action::Primary,
+        Action::Confirm,
+        Action::ConfirmTargetBatch,
+        Action::AnswerYes,
+        Action::AnswerNo,
+    ];
+    answers.iter().any(|answer| fired.has(*answer)) && !duel.own_press()
 }
 
 /// Camera, phase rail, fast-forward and display toggles — everything that
@@ -717,6 +739,7 @@ pub fn disarm(duel: &mut Duel) {
     let Some(armed) = duel.armed.take() else {
         return;
     };
+    duel.forget_draft();
     if duel
         .cast_answer
         .is_some_and(|(card, _)| card == armed.object)
@@ -741,6 +764,11 @@ pub fn armed_keys(fired: Fired, duel: &mut Duel) -> bool {
         if !(duel.drafting() && duel.unstage_all()) {
             disarm(duel);
         }
+        return true;
+    }
+    // Colour or 2 life, symbol by symbol, as a click on the pay row's own
+    // switches (`Duel::step_life`).
+    if fired.has(Action::PayLife) && duel.step_life() {
         return true;
     }
     // The card cursor on a mana source of the draft corrects the draft, as

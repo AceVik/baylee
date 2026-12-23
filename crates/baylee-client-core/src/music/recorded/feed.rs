@@ -3,12 +3,12 @@
 //! The Opus decoder allocates per packet, so it never runs on the audio
 //! thread. One parked thread per playing `Tune` runs the [`Mixer`] ahead of
 //! the device into a fixed single-producer, single-consumer ring of stereo
-//! frames; the audio thread only loads atomics out of it ([`Feed::add`]). The
+//! frames; the audio thread only loads atomics out of it ([`Feed::read`]). The
 //! ring holds [`CAPACITY`] frames (≈ 170 ms), which is also how late the
 //! recorded music answers a request. A paused sink stops taking frames, the
 //! ring stays full and the worker sleeps; the music resumes where it stood.
-use super::Mixer;
-use crate::music::{ScoreControl, orchestra::BLOCK};
+use super::{Mixer, Track};
+use crate::music::{BLOCK, ScoreControl};
 use std::{
     sync::{
         Arc,
@@ -64,24 +64,25 @@ impl Ring {
         count
     }
 
-    /// Adds as many frames as the ring holds to `out`; the reader only.
-    /// What it does not have is silence.
-    pub(crate) fn add(&self, out: &mut [[f32; 2]]) -> usize {
+    /// Fills `out` with the next frames; the reader only. What the ring does
+    /// not have is silence.
+    pub(crate) fn read(&self, out: &mut [[f32; 2]]) {
         let read = self.read.load(Ordering::Relaxed);
         let ready = self.written.load(Ordering::Acquire).wrapping_sub(read);
         let count = out.len().min(ready);
-        for (k, frame) in out[..count].iter_mut().enumerate() {
+        let (heard, missing) = out.split_at_mut(count);
+        for (k, frame) in heard.iter_mut().enumerate() {
             let at = read.wrapping_add(k) % CAPACITY * 2;
-            frame[0] += f32::from_bits(self.samples[at].load(Ordering::Relaxed));
-            frame[1] += f32::from_bits(self.samples[at + 1].load(Ordering::Relaxed));
+            *frame =
+                [at, at + 1].map(|at| f32::from_bits(self.samples[at].load(Ordering::Relaxed)));
         }
+        missing.fill([0.0; 2]);
         self.read.store(read.wrapping_add(count), Ordering::Release);
         // An empty ring is the worker resting; one that runs dry
         // mid-block is an underrun.
-        if count > 0 && count < out.len() {
-            self.starved.fetch_add(out.len() - count, Ordering::Relaxed);
+        if count > 0 {
+            self.starved.fetch_add(missing.len(), Ordering::Relaxed);
         }
-        count
     }
 }
 
@@ -92,7 +93,7 @@ pub(crate) struct Feed {
 
 impl Feed {
     /// Starts a worker that performs what `control` asks for; `None` where
-    /// no thread can be started (the synthesised score plays on alone).
+    /// no thread can be started (the music stays silent).
     pub(crate) fn spawn(control: Arc<ScoreControl>) -> Option<Self> {
         let ring = Arc::new(Ring::new());
         let theirs = ring.clone();
@@ -103,10 +104,10 @@ impl Feed {
         Some(Self { ring })
     }
 
-    /// Adds the recorded music's next frames to `out`. Loads only: no lock,
-    /// no allocation, no system call.
-    pub(crate) fn add(&self, out: &mut [[f32; 2]]) {
-        self.ring.add(out);
+    /// Fills `out` with the music's next frames. Loads only: no lock, no
+    /// allocation, no system call.
+    pub(crate) fn read(&self, out: &mut [[f32; 2]]) {
+        self.ring.read(out);
     }
 
     /// Frames the reader found missing so far (an underrun is silence).
@@ -130,7 +131,7 @@ fn work(ring: &Ring, control: &ScoreControl) {
         loop {
             let request = control.get();
             // Silent and asked for nothing: an empty ring is silence too.
-            if !request.recorded && mixer.silent() {
+            if Track::bed(request.scene).is_none() && mixer.silent() {
                 break;
             }
             if ring.room() < BLOCK {

@@ -104,22 +104,67 @@ pub(super) fn switch(
     (rule, label): (AutoRule, &str),
     on: bool,
 ) -> Entity {
+    let icon = mark_cell(commands, fonts, rule, lit(on));
+    let button = frame(commands, fonts, controls, icon, (label, None), on);
+    commands.entity(button).insert((
+        ShelfSwitch(rule),
+        crate::hud::Hint(hint(rule).text(lang).to_string()),
+    ));
+    button
+}
+
+/// The switch beside a question's answers (`crate::recall`): remember what
+/// is answered here. The same drawing as the other two, so what is on looks
+/// on; the press is an answer button's, because it stands in a question of
+/// this seat's own.
+pub(super) fn remember(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    lang: Lang,
+    controls: Controls,
+    (label, cap): (&str, Option<&str>),
+    on: bool,
+) -> Entity {
+    let icon = cell(commands, MARK_W);
+    let mark = icon_glyph(commands, fonts, glyph::BOOKMARK, MARK_PT, lit(on));
+    commands.entity(icon).add_child(mark);
+    let button = frame(commands, fonts, controls, icon, (label, cap), on);
+    commands.entity(button).insert((
+        PromptButton {
+            action: PromptAction::Remember,
+            decision_id: None,
+        },
+        crate::ui_button::UiButton,
+        crate::hud::Hint(Phrase::RecallChipHint.text(lang).to_string()),
+    ));
+    button
+}
+
+/// The ink of a switch's marks.
+const fn lit(on: bool) -> Color {
+    if on {
+        palette::CANDLE
+    } else {
+        palette::LEDGE_SOFT
+    }
+}
+
+/// A switch's body: its mark, its label with the key it answers to, and its
+/// state.
+fn frame(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    controls: Controls,
+    icon: Entity,
+    (label, cap): (&str, Option<&str>),
+    on: bool,
+) -> Entity {
     // On: the shelf's dark key with a candle edge and candle marks, "this
     // is live". Off: a ghost, a hairline and the quiet ink of the row.
-    let (fill, edge, ink, lit) = if on {
-        (
-            palette::DOCK_GROUND,
-            palette::CANDLE,
-            palette::DOCK_INK,
-            palette::CANDLE,
-        )
+    let (fill, edge, ink) = if on {
+        (palette::DOCK_GROUND, palette::CANDLE, palette::DOCK_INK)
     } else {
-        (
-            Color::NONE,
-            palette::DIALOG_LINE,
-            palette::LEDGE_SOFT,
-            palette::LEDGE_SOFT,
-        )
+        (Color::NONE, palette::DIALOG_LINE, palette::LEDGE_SOFT)
     };
     let height = if controls.gestures {
         controls.hit
@@ -129,7 +174,6 @@ pub(super) fn switch(
     let size = controls.size(LABEL_PT);
     let button = commands
         .spawn((
-            ShelfSwitch(rule),
             Node {
                 height: px(height),
                 flex_shrink: 1.0,
@@ -148,10 +192,8 @@ pub(super) fn switch(
             } else {
                 Feel::rising_to(Color::NONE, palette::DIALOG_LIT)
             },
-            crate::hud::Hint(hint(rule).text(lang).to_string()),
         ))
         .id();
-    let icon = mark_cell(commands, fonts, rule, lit);
     let words = commands
         .spawn((
             Text::new(label),
@@ -167,9 +209,14 @@ pub(super) fn switch(
         fonts,
         if on { TOGGLE_ON } else { TOGGLE_OFF },
         MARK_PT + 2.0,
-        lit,
+        lit(on),
     );
     commands.entity(state).add_child(toggle);
+    if let Some(legend) = cap {
+        let (fill, edge, ink) = Weight::Secondary.cap_colours();
+        let key = keycap(commands, fonts, legend, fill, ink, edge, CAP_PT);
+        commands.entity(button).add_child(key);
+    }
     commands.entity(button).add_children(&[icon, words, state]);
     button
 }

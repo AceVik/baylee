@@ -829,6 +829,22 @@ pub enum Amount {
         caster: super::PlayerRel,
     },
     // --- end of lane "values" ---
+    // Lane "statics", 23.12.2026.
+    /// How many players of the relation are what the second part says: "for
+    /// each graveyard with seven or more cards in it" (Master's
+    /// Councillors), every player having one graveyard. Appended to preserve
+    /// replay identities.
+    PlayersWho(super::PlayerRel, crate::DefenderIs),
+    // Lane "faults".
+    /// How many players have a part in [`Self::ThisWay`]: "for each player
+    /// who controlled a permanent destroyed this way" (*Shai-Hulud*). Whose
+    /// part it is, is what [`Self::ThisWayBy`] says. Appended to preserve
+    /// replay identities.
+    PlayersThisWay(ThisWay),
+    // Lane zones2 (appended to preserve replay identities).
+    /// The greatest part any one player had in [`Self::ThisWay`]: Windfall's
+    /// "the greatest number of cards a player discarded this way".
+    HighestThisWay(ThisWay),
 }
 
 /// The kinds of subtype [`Amount::SubtypesAmong`] counts (CR 205.3).
@@ -856,6 +872,9 @@ pub enum TurnDeed {
     ActivateInGraveyard,
     /// Casts a spell from a graveyard.
     CastFromGraveyard,
+    /// Faces a dilemma (CR 700.17), once for each spell or ability and however
+    /// many of its modes are chosen. Appended to preserve replay identities.
+    FaceDilemma,
 }
 
 /// The recipient [`Amount::DamageThisTurn`] counts.

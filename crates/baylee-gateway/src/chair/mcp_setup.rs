@@ -65,11 +65,9 @@ pub(crate) async fn set_deck(
             guard.admit(&deck)?;
         }
         let chair = &mut game.seats[seat];
-        chair.deck_name.clone_from(&deck.name);
         chair.mcp_upload = Some(deck.id.clone());
-        chair.deck = Some(deck);
-        chair.review = None;
-        chair.off_list = false;
+        chair.brought = Some(Box::new(deck.clone()));
+        chair.give_deck(deck.name.clone(), deck);
         if let Some(delegate) = chair.delegate.as_mut() {
             delegate.ready = false;
         }
@@ -186,13 +184,10 @@ pub(super) fn table(game: &lobby::LobbyGame) -> Table {
         preset: game.setup.clone(),
         format_policy: game.setup.format,
         mode: Mode::from_seats(&seats),
-        deck_format: game.format.clone().or_else(|| {
-            game.seats
-                .first()?
-                .deck
-                .as_ref()
-                .map(|deck| deck.format.clone())
-        }),
+        deck_format: game
+            .format
+            .clone()
+            .or_else(|| game.seats.first()?.deck_format().map(str::to_owned)),
         engine_format: game.preset.as_ref().map(|preset| preset.format),
         decision_secs: Some(game.house_rules.decision_timeout_secs).filter(|secs| *secs != 0),
         reconnect_secs: Some(game.house_rules.reconnect_window_secs).filter(|secs| *secs != 0),

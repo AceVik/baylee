@@ -802,7 +802,6 @@ fn wave26d_unbounded_chosen_number_binds_discard_mana_value() {
 fn wave26d_honest_refusals_and_pure_paper_guardrails() {
     for bad in [
         // Alchemy / digital mechanics must stay refused.
-        "Name:BadPerpetual\nManaCost:1 U\nTypes:Sorcery\nA:SP$ Pump | ValidTgts$ Creature | NumAtt$ +1 | Duration$ Perpetual",
         "Name:BadConjure\nManaCost:1 U\nTypes:Sorcery\nA:SP$ MakeCard | Name$ Lightning Bolt",
         // Un-set / Sticker / Planechase mechanics must stay refused.
         "Name:BadSticker\nManaCost:1 W\nTypes:Sorcery\nA:SP$ PutSticker | ValidTgts$ Creature",

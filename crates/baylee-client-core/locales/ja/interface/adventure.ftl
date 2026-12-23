@@ -212,7 +212,6 @@ WorldGlow = ブルーム
 WorldVignette = 周辺減光
 WorldShadows = 動的な影
 WorldAmbience = 環境音
-WorldEffects = 効果音
 
 LookSidePart = 横分け
 LookPageboy = マッシュ

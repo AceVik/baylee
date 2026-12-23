@@ -172,8 +172,8 @@ pub fn sync_overlay(
     if revision.seq == seq
         && revision.lang == Some(lang)
         && revision.stack_selected == duel.stack_selected
-        && revision.ability_orders == prefs.all().ability_orders
-        && revision.game_orders == duel.game_orders
+        && revision.remembered.0 == prefs.all().recall
+        && revision.remembered.1 == duel.recall.session
         && revision.stack_window == stack_window
         && revision.hand_order == duel.hand_order
         && revision.prompt == prompt
@@ -207,10 +207,8 @@ pub fn sync_overlay(
     revision.seq = seq;
     revision.lang = Some(lang);
     revision.stack_selected = duel.stack_selected;
-    revision.game_orders.clone_from(&duel.game_orders);
-    revision
-        .ability_orders
-        .clone_from(&prefs.all().ability_orders);
+    revision.remembered.0.clone_from(&prefs.all().recall);
+    revision.remembered.1.clone_from(&duel.recall.session);
     revision.stack_window = stack_window;
     revision.hand_order = duel.hand_order;
     revision.prompt.clone_from(&prompt);
@@ -387,7 +385,12 @@ pub fn sync_overlay(
         let available = hand_available(
             crate::hud::scale::window_space(&windows, ui.as_deref()).map_or(1200.0, |w| w.x),
         );
-        let layout = grouped_hand_layout(board.hand.len(), available, &duel.hand_groups);
+        let layout = hand_beside(
+            board.hand.len(),
+            available,
+            &duel.hand_groups,
+            duel.chat_dock,
+        );
         let hand_selected: Vec<ObjectId> = selected
             .iter()
             .copied()
@@ -434,6 +437,7 @@ pub fn sync_overlay(
             order: duel.hand_order,
             groups: duel.hand_groups.iter().map(|g| (g.start, g.key)).collect(),
             available_bits: available.to_bits(),
+            taken_bits: duel.chat_dock.to_bits(),
             perspective_other: duel.perspective.other(),
             perspective_epoch: duel.perspective_epoch,
             lang,
@@ -483,6 +487,7 @@ pub fn sync_overlay(
                     &mut commands,
                     &fonts,
                     &Phrase::ControlHandOf.fill(lang, &[&name]),
+                    duel.chat_dock,
                 );
                 commands.entity(hand_zone).insert_children(1, &frame);
             }
@@ -623,8 +628,10 @@ pub fn sync_overlay(
             let impact = hovered
                 .filter(|_| !over && duel.hovered_log.is_none() && duel.is_my_turn_to_act())
                 .and_then(|id| {
-                    use baylee_client_core::targeting::{Target, preview::Impact};
-                    Impact::read(view, duel.interaction.as_ref()?, Target::Object(id))
+                    crate::recall::foretold(
+                        &duel,
+                        baylee_client_core::targeting::Target::Object(id),
+                    )
                 });
             let impact_h = impact.map_or(0.0, |_| super::preview::impact::HEIGHT);
             // In a low window the four stages of the Ring would take the card
@@ -1400,7 +1407,7 @@ pub fn sync_overlay(
         let stack = spawn_stack_panel(
             &mut commands,
             duel.stack_selected,
-            (&prefs.all().ability_orders, &duel.game_orders),
+            (&prefs.all().recall, &duel.recall.session),
             stack_scroll,
             (full_height, text_lines, room),
             lang,

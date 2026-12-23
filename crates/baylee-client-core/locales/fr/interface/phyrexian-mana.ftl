@@ -1,0 +1,10 @@
+ActPayLife = Mana phyrexian : payer 2 points de vie
+PhyrexianToLife = Payé avec du mana. Cliquez pour payer plutôt 2 points de vie.
+PhyrexianToMana = Payé avec 2 points de vie. Cliquez pour payer plutôt son mana.
+PhyrexianNoLife = Vous n’avez pas assez de points de vie pour cela.
+PhyrexianShort = Impayé : cliquez le symbole pour 2 points de vie
+PhyrexianOpen = Symbole ouvert : mana, ou un clic : 2 points de vie
+PayLifeNow = Vos points de vie : { $before }. Un symbole phyrexian accepte aussi 2 points de vie au lieu du mana.
+PayLifeAfter = Vos points de vie : { $before } maintenant, { $after } après le paiement
+PayLifeLast = Vos derniers points de vie : vous perdez
+PhyrexianUnclear = Le coût a changé ou n’est pas clair : aucun point de vie payé.

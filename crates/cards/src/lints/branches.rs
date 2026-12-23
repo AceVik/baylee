@@ -177,6 +177,7 @@ pub(super) fn swept_filters(effect: &Effect) -> Vec<&'static Filter> {
         Effect::DestroyAll { filter, .. }
         | Effect::ExileMostVotedNotControlledByYou { filter }
         | Effect::ReturnAllToHand { filter, .. }
+        | Effect::PutAllInLibrary { filter, .. }
         | Effect::SetPTFilter { filter, .. }
         | Effect::AddCounterFilter { filter, .. }
         | Effect::DoubleCountersFilter { filter, .. }
@@ -243,6 +244,7 @@ pub(super) fn target_filter(spec: TargetSpec) -> Option<&'static Filter> {
         | TargetSpec::AnyPlayer
         | TargetSpec::AnyOpponent
         | TargetSpec::PlayerWhoAttackedThisTurn
+        | TargetSpec::ActiveOpponent
         | TargetSpec::OpponentWithMoreThanActivePlayer(_)
         | TargetSpec::OpponentWithMoreThanPlayer(..)
         | TargetSpec::AnyTarget => None,
@@ -355,6 +357,7 @@ pub(super) fn can_target_an_object(spec: TargetSpec) -> bool {
         | TargetSpec::AnyPlayer
         | TargetSpec::AnyOpponent
         | TargetSpec::PlayerWhoAttackedThisTurn
+        | TargetSpec::ActiveOpponent
         | TargetSpec::OpponentWithMoreThanActivePlayer(_)
         | TargetSpec::OpponentWithMoreThanPlayer(..) => false,
     }

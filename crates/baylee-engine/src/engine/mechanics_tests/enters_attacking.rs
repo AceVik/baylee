@@ -169,13 +169,18 @@ fn it_may_attack_a_planeswalker() {
     let walker = the(&engine, ZoneLocation::Battlefield, WALKER);
     attack(&mut engine);
     recruit(&mut engine);
-    let Pending::ChooseCards {
-        player, options, ..
-    } = engine.pending().clone()
-    else {
-        panic!("which permanent, not {:?}", engine.pending());
+    // The client and the seats know the question by this shape and by the
+    // combat phase (`interaction::asks_what_it_attacks`).
+    let question = Pending::ChooseCards {
+        player: me(),
+        options: vec![walker],
+        min: 0,
+        max: 1,
+        prompt: crate::choice::ChoicePrompt::Generic,
+        total: None,
     };
-    assert_eq!((player, options), (me(), vec![walker]));
+    assert_eq!(format!("{:?}", engine.pending()), format!("{question:?}"));
+    assert_eq!(engine.state().turn.phase, crate::turn::Phase::Combat);
     engine
         .apply(
             me(),
