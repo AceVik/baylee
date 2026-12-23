@@ -1,6 +1,7 @@
 //! A private host for a single scheduled duel. Only a seat view and its
 //! own question cross the boundary to the network.
 use super::{Admitted, deal::check_players};
+use crate::netplay4::search::ViewContext4;
 use anyhow::{Context as _, Result, ensure};
 use baylee_core::{ids::PlayerId, preset::HouseRules};
 use baylee_engine::choice::{Pending, PlayerAction};
@@ -10,7 +11,9 @@ use baylee_view::PlayerView;
 
 mod evidence;
 mod own;
+mod raw;
 pub use evidence::{HostFacts, HostRecord};
+pub use raw::RawDuel;
 
 #[cfg(test)]
 mod tests;
@@ -89,24 +92,53 @@ impl Duel {
         &mut self,
         decide: impl FnOnce(&PlayerView, Option<&Pending>) -> Result<Option<PlayerAction>>,
     ) -> Result<bool> {
+        self.advance(ViewContext4::Announcement, |passive, asked| match asked {
+            None => decide(passive, None),
+            Some((pending, view)) => decide(view, Some(pending)),
+        })
+    }
+
+    fn advance(
+        &mut self,
+        context: ViewContext4,
+        decide: impl FnOnce(
+            &PlayerView,
+            Option<(&Pending, &PlayerView)>,
+        ) -> Result<Option<PlayerAction>>,
+    ) -> Result<bool> {
         ensure!(!self.failed, "duel already invalid");
         self.failed = true;
         self.check()?;
         if !matches!(self.session.pending(), Pending::GameOver(_)) {
             let before = self.session.decision_seq();
             ensure!(before < self.limit, "duel decision limit");
+            let seat = self.network;
+            let passive = match context {
+                ViewContext4::Plain => self.session.observe_view(seat),
+                ViewContext4::Choice => self.session.observe_view_with_context(seat),
+                ViewContext4::Payment => self.session.observe_view_with_payment_context(seat),
+                ViewContext4::Announcement => {
+                    self.session.observe_view_with_announcement_context(seat)
+                }
+            };
             if self.session.needs_pump() {
-                let view = self
-                    .session
-                    .observe_view_with_announcement_context(self.network);
-                ensure!(decide(&view, None)?.is_none(), "unexpected passive action");
+                ensure!(
+                    decide(&passive, None)?.is_none(),
+                    "unexpected passive action"
+                );
                 self.session.pump_at_most(1);
             } else {
-                let (pending, view) = self
-                    .session
-                    .view_for_with_announcement_context(self.network)
-                    .context("missing network question")?;
-                let action = decide(&view, Some(&pending))?.context("missing network action")?;
+                let (pending, view) = match context {
+                    ViewContext4::Plain => self.session.view_for(seat),
+                    ViewContext4::Choice => self.session.view_for_with_context(seat),
+                    ViewContext4::Payment => self.session.view_for_with_payment_context(seat),
+                    ViewContext4::Announcement => {
+                        self.session.view_for_with_announcement_context(seat)
+                    }
+                }
+                .context("missing network question")?;
+                let action =
+                    decide(&passive, Some((&pending, &view)))?.context("missing network action")?;
                 ensure!(
                     !action.is_automation_setting() && action != PlayerAction::Concede,
                     "expected a game decision"
