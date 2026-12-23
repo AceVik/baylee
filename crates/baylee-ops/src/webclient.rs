@@ -16,7 +16,8 @@ use flate2::{Compression, write::GzEncoder};
 pub const MOST_WASM_GZIP: u64 = 49_000_000;
 
 /// The most it may come to unpacked, which the browser compiles and holds: 237 MB
-/// on 20.12.2026. 126 of them are the cards' tables, nearly all zeros.
+/// on 20.12.2026. 105 of them were the cards' faces, nearly all zeros, which are
+/// 7 since 23.12.2026: lower this with the next page that is measured.
 pub const MOST_WASM: u64 = 265_000_000;
 
 /// What a build came to.

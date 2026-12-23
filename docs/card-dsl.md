@@ -197,11 +197,11 @@ card files.
 faces print stands in `RareFace`, behind the one pointer `FaceDef::rare`. The
 pool has 29,050 faces (22.12.2026) and each pays for every byte of `FaceDef`, in
 the server, the client and the browser's download alike: with thirty-three
-fields hardly any face prints written into it, mostly costs of 112 to 136
-bytes, a face was 3,840 bytes, and 111 MB of every program were "this card has
-no flashback". Now a plain face is 304 bytes and points at one shared empty
-value, and only a face that prints such a field, 1,000 of them, brings a
-`RareFace` of its own.
+fields hardly any face prints written into it, mostly costs of 112 to 136 bytes,
+a face was 3,840 bytes, and 111 MB of every program were "this card has no
+flashback". Now a plain face is 304 bytes (240 in the browser) and points at one
+shared empty value, and only a face that prints such a field, 1,000 of them,
+brings a `RareFace` of its own.
 
 - **A further cost, and anything over four bytes that few cards print: one line
   in the `rare_face!` table in `crates/baylee-cards-dsl/src/rare.rs`**, with its
