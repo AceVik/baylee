@@ -47,3 +47,41 @@ fn a_haste_without_an_end_leaves_the_copy_readable() {
     assert!(ends.is_some_and(|w| w > 0), "{ends:?}");
     assert_eq!(worth(&[Effect::Sequence(&KEEPS)]), ends);
 }
+
+/// "They gain menace until end of turn" is something else, and not nothing.
+#[test]
+fn another_keyword_is_not_taken_for_that_haste() {
+    const fn found_gain(keywords: KeywordSet, duration: Duration) -> Effect {
+        Effect::PumpEventObject {
+            power: Amount::Fixed(0),
+            toughness: Amount::Fixed(0),
+            keywords,
+            duration,
+        }
+    }
+    static MENACE: [Effect; 1] = [found_gain(KeywordSet::MENACE, Duration::UntilEndOfTurn)];
+    static BOTH: [Effect; 1] = [found_gain(
+        KeywordSet::MENACE.union(KeywordSet::HASTE),
+        Duration::UntilEndOfTurn,
+    )];
+    let bear = carded(permanent(obj(1), ME, 2), "Grizzly Bears", TypeSet::CREATURE);
+    let v = view(0, &[20, 20], vec![bear.clone()]);
+    let origin = Origin {
+        id: bear.id,
+        object: Some(&bear),
+    };
+    for then in [&MENACE, &BOTH] {
+        let gain = Effect::RepeatEachObject {
+            zone: ZoneSel::Battlefield,
+            filter: &Filter::Any,
+            only_found: true,
+            then,
+        };
+        let worth = agent().effects_worth(&v, origin, &[gain], Aim::Source, 0);
+        assert_eq!(
+            worth,
+            agent().effects_worth(&v, origin, then, Aim::Source, 0)
+        );
+        assert_ne!(worth, Some(0));
+    }
+}

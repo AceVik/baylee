@@ -435,6 +435,25 @@ replacement or any other reason to wait, and at most one brings a static
 ability, whose timestamp the order decides (CR 613.7). Below it one arrival with
 a choice was enough, so a tapland beside a plain creature asked for an order
 that changed nothing.
+Also from revision 6 finished cards play words they had left out; their lists
+are in `docs/set-progress.md`, 23.12.2026, and the old definitions in
+`crates/cards/src/legacy`:
+
+- A card that says a player "may search" asks `YesNoPrompt::MayDo` of the
+  player who would search, before the search. A no is no search: no
+  `ChooseCards` follows, no `LibrarySearched` is journalled and the library
+  keeps its order. Below it the search began unasked, with a minimum of 0, and
+  the library was shuffled whatever was found.
+- A haste, an animation or an ability with no printed end stays (CR 611.2a);
+  below it, it ended with the turn.
+- "Another target", "each other", "you control" and the noun of "Goblin
+  creature" keep out of `options` and of the effect what they exclude.
+- "Tap any number of untapped creatures you control" taps every one chosen;
+  below it all of them counted and only the first was tapped.
+- "Sacrifice it" at the next end step is said to the controller of the ability,
+  who can't sacrifice what another player controls by then (CR 701.21a).
+
+The questions are the existing ones.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,

@@ -165,6 +165,7 @@ mod r5_courier_of_comestibles;
 mod r5_demolition_field;
 mod r5_depthshaker_titan;
 mod r5_determined_iteration;
+mod r5_devout_invocation;
 mod r5_dominion_infiltration;
 mod r5_dream_cache;
 mod r5_dusk_legion_sergeant;
@@ -189,8 +190,11 @@ mod r5_ghost_quarter;
 mod r5_gisa_and_geralf;
 mod r5_gliding_licid;
 mod r5_grand_abolisher;
+mod r5_griffin_rider;
 mod r5_guidelight_pathmaker;
+mod r5_guild_summit;
 mod r5_hakim_loreweaver;
+mod r5_harmony_of_nature;
 mod r5_hate_mirage;
 mod r5_haunting_misery;
 mod r5_helm_of_the_host;
@@ -202,6 +206,7 @@ mod r5_immovable_rod;
 mod r5_inalla_archmage_ritualist;
 mod r5_intrepid_paleontologist;
 mod r5_ivy_seer;
+mod r5_jaddi_lifestrider;
 mod r5_jandor_fortuned_traveler;
 mod r5_jasmine_seer;
 mod r5_jaxis_the_troublemaker;
@@ -210,9 +215,12 @@ mod r5_joraga_bard;
 mod r5_jungle_wayfinder;
 mod r5_kazuul_warlord;
 mod r5_kindred_charge;
+mod r5_ledev_champion;
 mod r5_leeching_licid;
 mod r5_lowland_oaf;
+mod r5_marshaling_the_troops;
 mod r5_martha_jones;
+mod r5_minas_tirith_garrison;
 mod r5_mind_maggots;
 mod r5_mirror_march;
 mod r5_mischievous_quanar;
@@ -227,8 +235,10 @@ mod r5_old_thrush;
 mod r5_one_with_nature;
 mod r5_orchard_warden;
 mod r5_origin_of_the_avengers;
+mod r5_orphans_of_the_wheat;
 mod r5_orthion_hero_of_lavabrink;
 mod r5_pack_hunt;
+mod r5_plargg_dean_of_chaos;
 mod r5_price_of_freedom;
 mod r5_primeval_titan;
 mod r5_prophecy;
@@ -248,6 +258,7 @@ mod r5_sandworm;
 mod r5_scalding_salamander;
 mod r5_seascape_aerialist;
 mod r5_shadow_guildmage;
+mod r5_siege_striker;
 mod r5_sift_through_sands;
 mod r5_skeletal_swarming;
 mod r5_soldevi_sage;
@@ -267,6 +278,7 @@ mod r5_urge_to_feed;
 mod r5_uugguu_the_omniplasm;
 mod r5_venser_fervent_forger;
 mod r5_veteran_explorer;
+mod r5_village_cannibals;
 mod r5_volatile_fault;
 mod r5_wan_shi_tong_librarian;
 mod r5_white_orchid_phantom;
@@ -539,6 +551,11 @@ static ROWS: &[Row] = &[
         old: &r2_devour_intellect::CARD,
     },
     Row {
+        card: baylee_core::generated::index::DEVOUT_INVOCATION,
+        fixed_in: 6,
+        old: &r5_devout_invocation::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::DOMINION_INFILTRATION,
         fixed_in: 6,
         old: &r5_dominion_infiltration::CARD,
@@ -724,6 +741,11 @@ static ROWS: &[Row] = &[
         old: &r2_grand_architect::CARD,
     },
     Row {
+        card: baylee_core::generated::index::GRIFFIN_RIDER,
+        fixed_in: 6,
+        old: &r5_griffin_rider::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::GRIMGRIN_CORPSE_BORN,
         fixed_in: 3,
         old: &r2_grimgrin_corpse_born::CARD,
@@ -744,6 +766,11 @@ static ROWS: &[Row] = &[
         old: &r5_guidelight_pathmaker::CARD,
     },
     Row {
+        card: baylee_core::generated::index::GUILD_SUMMIT,
+        fixed_in: 6,
+        old: &r5_guild_summit::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::HAKIM_LOREWEAVER,
         fixed_in: 6,
         old: &r5_hakim_loreweaver::CARD,
@@ -757,6 +784,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::HARGILDE_KINDLY_RUNECHANTER,
         fixed_in: 3,
         old: &r2_hargilde_kindly_runechanter::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::HARMONY_OF_NATURE,
+        fixed_in: 6,
+        old: &r5_harmony_of_nature::CARD,
     },
     Row {
         card: baylee_core::generated::index::HARRIED_DRONESMITH,
@@ -844,6 +876,11 @@ static ROWS: &[Row] = &[
         old: &r5_ivy_seer::CARD,
     },
     Row {
+        card: baylee_core::generated::index::JADDI_LIFESTRIDER,
+        fixed_in: 6,
+        old: &r5_jaddi_lifestrider::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::JANDOR_FORTUNED_TRAVELER,
         fixed_in: 6,
         old: &r5_jandor_fortuned_traveler::CARD,
@@ -904,6 +941,11 @@ static ROWS: &[Row] = &[
         old: &r0_lagomos_hand_of_hatred::CARD,
     },
     Row {
+        card: baylee_core::generated::index::LEDEV_CHAMPION,
+        fixed_in: 6,
+        old: &r5_ledev_champion::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::LEECHING_LICID,
         fixed_in: 6,
         old: &r5_leeching_licid::CARD,
@@ -939,6 +981,11 @@ static ROWS: &[Row] = &[
         old: &r0_mangara_s_blessing::CARD,
     },
     Row {
+        card: baylee_core::generated::index::MARSHALING_THE_TROOPS,
+        fixed_in: 6,
+        old: &r5_marshaling_the_troops::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::MARTHA_JONES,
         fixed_in: 6,
         old: &r5_martha_jones::CARD,
@@ -957,6 +1004,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::MESMERIC_FIEND,
         fixed_in: 3,
         old: &r2_mesmeric_fiend::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::MINAS_TIRITH_GARRISON,
+        fixed_in: 6,
+        old: &r5_minas_tirith_garrison::CARD,
     },
     Row {
         card: baylee_core::generated::index::MIND_MAGGOTS,
@@ -1074,6 +1126,11 @@ static ROWS: &[Row] = &[
         old: &r5_origin_of_the_avengers::CARD,
     },
     Row {
+        card: baylee_core::generated::index::ORPHANS_OF_THE_WHEAT,
+        fixed_in: 6,
+        old: &r5_orphans_of_the_wheat::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::ORTHION_HERO_OF_LAVABRINK,
         fixed_in: 6,
         old: &r5_orthion_hero_of_lavabrink::CARD,
@@ -1092,6 +1149,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::PERPETUAL_TIMEPIECE,
         fixed_in: 3,
         old: &r2_perpetual_timepiece::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::PLARGG_DEAN_OF_CHAOS,
+        fixed_in: 6,
+        old: &r5_plargg_dean_of_chaos::CARD,
     },
     Row {
         card: baylee_core::generated::index::PRICE_OF_FREEDOM,
@@ -1277,6 +1339,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::SHADOW_GUILDMAGE,
         fixed_in: 6,
         old: &r5_shadow_guildmage::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::SIEGE_STRIKER,
+        fixed_in: 6,
+        old: &r5_siege_striker::CARD,
     },
     Row {
         card: baylee_core::generated::index::SIFT_THROUGH_SANDS,
@@ -1497,6 +1564,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::VETERAN_EXPLORER,
         fixed_in: 6,
         old: &r5_veteran_explorer::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::VILLAGE_CANNIBALS,
+        fixed_in: 6,
+        old: &r5_village_cannibals::CARD,
     },
     Row {
         card: baylee_core::generated::index::VOLATILE_FAULT,

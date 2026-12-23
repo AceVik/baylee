@@ -32,13 +32,20 @@ the old definitions.
   build knows them.
 - **"Goblin creature" is a creature, "you control" is yours**: Avengers
   Quinjet; Cloud, Ex-SOLDIER; Dusk Legion Sergeant; Earth King's Lieutenant;
-  Enduring Sliver; Firewake Sliver; Gallifrey Stands; Gisa and Geralf; Henry
-  Wu, InGen Geneticist; Highland Berserker; Intrepid Paleontologist; Jandor,
-  Fortuned Traveler; Joraga Bard; Kazuul Warlord; Lowland Oaf; Orchard
-  Warden; Origin of the Avengers; Psionic Sliver; Rivaz of the Claw; Seascape
-  Aerialist; Streambed Aquitects; Tomb Tyrant; Urge to Feed; Uugguu, the
-  Omniplasm; Zuberi, Golden Feather. Lowland Oaf also sacrifices only what
-  its controller controls.
+  Enduring Sliver; Firewake Sliver; Gallifrey Stands; Gisa and Geralf;
+  Griffin Rider; Henry Wu, InGen Geneticist; Highland Berserker; Intrepid
+  Paleontologist; Jandor, Fortuned Traveler; Joraga Bard; Kazuul Warlord;
+  Lowland Oaf; Orchard Warden; Origin of the Avengers; Psionic Sliver; Rivaz
+  of the Claw; Seascape Aerialist; Streambed Aquitects; Tomb Tyrant; Urge to
+  Feed; Uugguu, the Omniplasm; Village Cannibals; Zuberi, Golden Feather.
+  Lowland Oaf also sacrifices only what its controller controls.
+- **"Tap any number" taps every one chosen**: Devout Invocation; Guild Summit;
+  Harmony of Nature; Jaddi Lifestrider; Ledev Champion; Marshaling the Troops;
+  Minas Tirith Garrison; Orphans of the Wheat; Plargg, Dean of Chaos; Siege
+  Striker; Urge to Feed.
+
+`card_tests/auto/misc/pool_rules_revision_6` plays each kind through its whole
+list at both revisions. A card found later goes into the list of its kind.
 
 ## Scope and evidence
 
