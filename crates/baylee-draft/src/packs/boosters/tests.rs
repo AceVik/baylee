@@ -116,6 +116,29 @@ fn a_complete_set_deals_its_own_layouts_from_its_own_sheets() {
 /// Assigns the cards to the layout's places, each place once: augmenting
 /// paths over at most twenty cards.
 fn fits(product: &Product, layout: &sheets::Layout, pack: &[CardIndex]) -> bool {
+    fn place(
+        card: usize,
+        taken: &mut Vec<Option<usize>>,
+        seen: &mut BTreeSet<usize>,
+        allowed: &impl Fn(&[Option<usize>], usize, usize) -> bool,
+    ) -> bool {
+        for at in 0..taken.len() {
+            if seen.contains(&at) || !allowed(taken, card, at) {
+                continue;
+            }
+            seen.insert(at);
+            let free = match taken[at] {
+                None => true,
+                Some(other) => place(other, taken, seen, allowed),
+            };
+            if free {
+                taken[at] = Some(card);
+                return true;
+            }
+        }
+        false
+    }
+
     let mut places: Vec<(usize, usize)> = Vec::new();
     for (slot, &(sheet, cards)) in layout.slots.iter().enumerate() {
         places.extend(std::iter::repeat_n((slot, sheet), cards));
@@ -140,28 +163,6 @@ fn fits(product: &Product, layout: &sheets::Layout, pack: &[CardIndex]) -> bool 
             .count();
         copies > twins
     };
-    fn place(
-        card: usize,
-        taken: &mut Vec<Option<usize>>,
-        seen: &mut BTreeSet<usize>,
-        allowed: &impl Fn(&[Option<usize>], usize, usize) -> bool,
-    ) -> bool {
-        for at in 0..taken.len() {
-            if seen.contains(&at) || !allowed(taken, card, at) {
-                continue;
-            }
-            seen.insert(at);
-            let free = match taken[at] {
-                None => true,
-                Some(other) => place(other, taken, seen, allowed),
-            };
-            if free {
-                taken[at] = Some(card);
-                return true;
-            }
-        }
-        false
-    }
     (0..pack.len()).all(|card| place(card, &mut taken, &mut BTreeSet::new(), &allowed))
 }
 

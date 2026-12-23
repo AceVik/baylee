@@ -3518,6 +3518,110 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
+  /lobby/draft/sets:
+    get:
+      summary: List every set a draft can open and what its packs hold
+      description: |-
+        Returns `DraftSets`, newest set first. A set without missing
+        cards is opened with its real boosters, the others as Baylee packs. A card
+        blocked on this gateway counts as missing. Gateways up to 0.4.4 have no
+        such route and answer 404.
+      operationId: list_sets
+      tags:
+      - Lobby
+      security:
+      - bearer: []
+      responses:
+        "200":
+          description: The sets and their packs
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DraftSets"
+        "401":
+          description: No bearer token, or one that is invalid or expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: >-
+            The account is banned (`ban`) or must accept the terms in force first
+            (`terms_required`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: Too many draft requests
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "503":
+          description: |-
+            - The account store is unavailable
+            - The list could not be made
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+  "/lobby/draft/{id}/standings":
+    get:
+      summary: Read the round robin of the caller's own draft
+      description: |-
+        Returns `DraftStandings` with every chair's match in every
+        round, best chair first. Gateways up to 0.4.4 have no such route.
+      operationId: standings
+      tags:
+      - Lobby
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      security:
+      - bearer: []
+      responses:
+        "200":
+          description: The standings so far
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DraftStandings"
+        "401":
+          description: No bearer token, or one that is invalid or expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: >-
+            The account is banned (`ban`) or must accept the terms in force first
+            (`terms_required`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "404":
+          description: Draft unavailable to this player
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: Too many draft requests
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "503":
+          description: The account store is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
   "/games/{id}/event-look":
     post:
       summary: Present equipped event rewards to this table
@@ -9559,12 +9663,12 @@ components:
               pick:
                 type: integer
                 minimum: 1
-                maximum: 15
+                maximum: 20
                 description: Current pick within the booster.
               index:
                 type: integer
                 minimum: 0
-                maximum: 14
+                maximum: 19
                 description: Position in your open pack.
       - type: object
         required:
@@ -9605,6 +9709,79 @@ components:
           oneOf:
           - $ref: "#/components/schemas/DraftTable"
           - type: "null"
+    DraftMatch:
+      type: object
+      required:
+      - opponent
+      - result
+      properties:
+        opponent:
+          type: integer
+          minimum: 0
+          maximum: 7
+        result:
+          type: string
+          enum:
+          - Open
+          - Running
+          - Won
+          - Lost
+          - Drawn
+          - Skipped
+          description: Skipped is a round that went on without this match.
+    DraftPackSlot:
+      type: object
+      required:
+      - kind
+      - min
+      - max
+      properties:
+        kind:
+          type: string
+          enum:
+          - Common
+          - Uncommon
+          - Rare
+          - RareOrMythic
+          - Any
+          - Special
+          - Land
+        min:
+          type: integer
+          minimum: 0
+          maximum: 20
+          description: The fewest a pack holds.
+        max:
+          type: integer
+          minimum: 0
+          maximum: 20
+          description: The most a pack holds.
+    DraftProduct:
+      description: What the table opens. A cube names no card. Absent from gateways up to 0.4.4.
+      type: object
+      required:
+      - kind
+      - set
+      - name
+      properties:
+        kind:
+          type: string
+          enum:
+          - Baylee
+          - Booster
+          - Edition
+          - Cube
+          description: How the packs are made. Read an unknown value as another kind.
+        set:
+          type:
+          - string
+          - "null"
+          description: Set or edition code.
+        name:
+          type:
+          - string
+          - "null"
+          description: English name of the set or edition.
     DraftRequest:
       description: One command. The bearer determines the caller's seat.
       type: object
@@ -9697,6 +9874,8 @@ components:
           maxItems: 8
           items:
             type: string
+        product:
+          $ref: "#/components/schemas/DraftProduct"
     DraftRoomCommand:
       type: object
       additionalProperties: false
@@ -9714,6 +9893,93 @@ components:
       - 4
       - 6
       - 8
+    DraftSet:
+      type: object
+      required:
+      - code
+      - name
+      - released
+      - kind
+      - packs
+      - size
+      - slots
+      - cards
+      - missing
+      - missing_names
+      - replaced
+      - baylee
+      properties:
+        code:
+          type: string
+          maxLength: 5
+        name:
+          type: string
+          description: English product name.
+        released:
+          type: string
+          format: date
+        kind:
+          type: string
+          enum:
+          - Play
+          - Draft
+          - Classic
+          description: Which booster it is. Classic is the only one an old set had.
+        packs:
+          type: integer
+          minimum: 3
+          maximum: 6
+          description: Boosters each chair opens.
+        size:
+          type: integer
+          minimum: 1
+          maximum: 20
+          description: Cards in one booster.
+        slots:
+          description: What one booster holds.
+          type: array
+          items:
+            $ref: "#/components/schemas/DraftPackSlot"
+        cards:
+          type: integer
+          minimum: 0
+          description: Different cards the boosters can hold.
+        missing:
+          type: integer
+          minimum: 0
+          description: Cards this gateway cannot deal. Zero opens the set as Booster.
+        missing_names:
+          description: The first of the missing cards by name.
+          type: array
+          maxItems: 40
+          items:
+            type: string
+        replaced:
+          description: Cards no table can play as printed. A pack takes another card of the same sheet.
+          type: array
+          items:
+            type: string
+        baylee:
+          type: boolean
+          description: Whether Baylee packs of this set can be dealt.
+    DraftSets:
+      type: object
+      required:
+      - sets
+      - pick_seconds
+      - build_seconds
+      properties:
+        pick_seconds:
+          type: integer
+          description: The whole time of one pick.
+        build_seconds:
+          type: integer
+          description: The whole time to register a deck.
+        sets:
+          description: Newest set first.
+          type: array
+          items:
+            $ref: "#/components/schemas/DraftSet"
     DraftSource:
       type: object
       minProperties: 1
@@ -9740,6 +10006,18 @@ components:
             set:
               type: string
               description: DRK or FEM or a CHAOS mix of three boosters each.
+        Booster:
+          description: >-
+            The boosters a complete set was sold in. DraftSets says how many each chair
+            opens. Unknown to gateways up to 0.4.4.
+          type: object
+          additionalProperties: false
+          required:
+          - set
+          properties:
+            set:
+              type: string
+              description: Code of a set without missing cards.
         Cube:
           description: >-
             At least 45 copies per chair and at most 1000 in total. Dealt without
@@ -9756,6 +10034,51 @@ components:
               items:
                 type: string
                 description: English card name or counted deck row.
+    DraftStanding:
+      type: object
+      required:
+      - seat
+      - wins
+      - losses
+      - draws
+      - matches
+      properties:
+        seat:
+          type: integer
+          minimum: 0
+          maximum: 7
+          description: Chair in DraftRoom.players.
+        wins:
+          type: integer
+          minimum: 0
+          maximum: 7
+        losses:
+          type: integer
+          minimum: 0
+          maximum: 7
+        draws:
+          type: integer
+          minimum: 0
+          maximum: 7
+        matches:
+          description: This chair's single-game match in every round, first round first.
+          type: array
+          maxItems: 7
+          items:
+            $ref: "#/components/schemas/DraftMatch"
+    DraftStandings:
+      type: object
+      required:
+      - rows
+      properties:
+        rows:
+          description: >-
+            Every chair, best first by matches won, share of played matches won and chair.
+            Empty until all decks are registered.
+          type: array
+          maxItems: 8
+          items:
+            $ref: "#/components/schemas/DraftStanding"
     DraftTable:
       type: object
       required:
@@ -9853,7 +10176,7 @@ components:
         pick:
           type: integer
           minimum: 1
-          maximum: 15
+          maximum: 20
         phase:
           type: string
           enum:
@@ -9869,13 +10192,13 @@ components:
             type: boolean
         pack:
           type: array
-          maxItems: 15
+          maxItems: 20
           description: Your current pack. Empty after your pick until the next pass.
           items:
             $ref: "#/components/schemas/DraftCard"
         pool:
           type: array
-          maxItems: 48
+          maxItems: 60
           description: Your own picks in order.
           items:
             $ref: "#/components/schemas/DraftCard"

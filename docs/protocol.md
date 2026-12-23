@@ -6427,7 +6427,8 @@ with `Baylee` where `baylee` says so. The answer also names the whole time of a
 pick and of deck construction. `GET /lobby/draft/{id}/standings` gives a
 participant the round robin (`DraftStandings`): every chair, best first, with
 its match in every round. Both routes are newer than 0.4.4. A client that gets
-404 offers Baylee packs, the two editions and cubes, and shows no standings.
+404 offers Baylee packs of every card, the two editions and cubes, and shows
+no standings.
 
 `DraftLobby.rooms` gives the identifier, name, size and handles in seating
 order, and in `product` what the table opens. A cube's product names no card.

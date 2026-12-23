@@ -20,8 +20,8 @@ fn the_house_plays_the_decks_it_drafts_from_real_boosters() {
         };
         let pod = Draft::new(&source, vec![true; 4], seed).expect("a complete set");
         let decks = pod.decks().expect("the house answers at once");
-        for pair in decks.chunks_exact(2) {
-            let preset = baylee_cards::decks::preset_for(seed, &pair[0], &pair[1]);
+        for [first, second] in decks.as_chunks::<2>().0 {
+            let preset = baylee_cards::decks::preset_for(seed, first, second);
             let agents = [
                 HeuristicAgent::new(AIProfile::EXPERT),
                 HeuristicAgent::new(AIProfile::EXPERT),
