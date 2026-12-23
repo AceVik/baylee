@@ -1,0 +1,188 @@
+//! What a tester is told to look for, one test each: the sets, the pick, the
+//! way of the packs, the deck's count and the standings.
+use super::*;
+use baylee_cards::draft::{DraftSet, DraftSets};
+use baylee_client_core::lobby::Field;
+
+/// The gateway's own list, with the first sets marked as the test wants them.
+fn shelf_of(mark: impl Fn(usize, &mut DraftSet)) -> (App, Vec<DraftSet>) {
+    let mut app = desk();
+    let mut list: DraftSets = baylee_draft::draft_sets(|_| true);
+    for (at, set) in list.sets.iter_mut().enumerate() {
+        mark(at, set);
+    }
+    let bytes = serde_json::to_vec(&list).unwrap();
+    assert!(lobby_mut(&mut app).draft.shelf.answered(&bytes));
+    app.update();
+    (app, list.sets)
+}
+
+#[test]
+fn a_complete_set_and_an_unfinished_one_never_share_a_tab() {
+    let (mut app, sets) = shelf_of(|at, set| match at {
+        0 => {
+            set.missing = 0;
+            set.missing_names.clear();
+            set.replaced = vec!["Contract from Below".into()];
+        }
+        1 => set.missing = 12,
+        _ => {}
+    });
+    let (whole, short) = (&sets[0], &sets[1]);
+    press(&mut app, Press::Draft(Action::Tab(Tab::Sets)));
+    let shown = said(&mut app);
+    assert!(shown.contains(&whole.name) && shown.contains(&whole.code));
+    assert!(!shown.contains("12 missing"), "{shown}");
+
+    // The search narrows by a piece of the name and by the code.
+    for query in [whole.name.to_lowercase(), whole.code.to_lowercase()] {
+        lobby_mut(&mut app)
+            .lobby
+            .set_field(Field::DraftSearch, &query);
+        app.update();
+        let state = lobby(&app);
+        let found = state.draft.sets(state);
+        assert!(found.iter().any(|set| set.code == whole.code), "{query}");
+    }
+    lobby_mut(&mut app)
+        .lobby
+        .set_field(Field::DraftSearch, "no set is called that");
+    app.update();
+    assert!(said(&mut app).contains("No set matches"));
+    assert!(presses(&mut app).contains(&Press::Draft(Action::ClearSearch)));
+    press(&mut app, Press::Draft(Action::ClearSearch));
+
+    // A card that cannot be played as printed is named on the set's page.
+    let code = SetCode::of(&whole.code).unwrap();
+    press(&mut app, Press::Draft(Action::Set(code)));
+    let shown = said(&mut app);
+    assert!(shown.contains("Contract from Below"), "{shown}");
+
+    press(&mut app, Press::Draft(Action::Tab(Tab::Baylee)));
+    let shown = said(&mut app);
+    assert!(shown.contains(&short.name) && shown.contains("12 missing"));
+}
+
+fn picking() -> (App, Pod) {
+    let mut app = desk();
+    let pod = Pod::default();
+    lobby_mut(&mut app).draft_fixture = Some(pod.clone());
+    for _ in 0..4 {
+        app.update();
+    }
+    press(&mut app, Press::Draft(Action::Tab(Tab::Baylee)));
+    press(&mut app, Press::Draft(Action::AllSets));
+    press(&mut app, Press::Draft(Action::Create));
+    app.update();
+    press(&mut app, Press::Draft(Action::Start));
+    app.update();
+    (app, pod)
+}
+
+/// One click never picks. Escape takes the choice back, and a click on
+/// another card moves it.
+#[test]
+fn one_click_only_chooses_and_escape_takes_it_back() {
+    let (mut app, pod) = picking();
+    press(&mut app, Press::Draft(Action::Choose(slot(1, 1, 3))));
+    assert_eq!(lobby(&app).draft.card, Some(3));
+    press(&mut app, Press::Draft(Action::Choose(slot(1, 1, 5))));
+    assert_eq!(lobby(&app).draft.card, Some(5));
+    crate::lobby::tests::front_keys::press_key(
+        &mut app,
+        KeyCode::Escape,
+        bevy::input::keyboard::Key::Escape,
+        &[],
+    );
+    assert_eq!(lobby(&app).draft.card, None);
+    assert!(lobby(&app).draft.open, "Escape cleared the choice alone");
+    assert!(acts(&pod).is_empty());
+    // A press that was meant for the pack before this one does nothing.
+    press(&mut app, Press::Draft(Action::Take(slot(1, 2, 0))));
+    app.update();
+    assert!(acts(&pod).is_empty());
+    press(&mut app, Press::Draft(Action::Take(slot(1, 1, 0))));
+    app.update();
+    assert_eq!(acts(&pod).len(), 1);
+}
+
+/// The packs go to the left, and back to the right with the second one.
+#[test]
+fn the_page_says_which_way_the_packs_go() {
+    let (mut app, _) = picking();
+    let left = said(&mut app);
+    while lobby(&app).draft.picking().unwrap().round == 1 {
+        let (round, pick) = lobby(&app)
+            .draft
+            .picking()
+            .map(|view| (view.round, view.pick))
+            .unwrap();
+        press(&mut app, Press::Draft(Action::Take(slot(round, pick, 0))));
+        app.update();
+    }
+    let right = said(&mut app);
+    assert!(left.contains("passing left to"), "{left}");
+    assert!(right.contains("passing right to"), "{right}");
+}
+
+/// Forty cards and not one fewer: the lands fill up to it, one card less
+/// says what is missing and leaves nothing to press.
+#[test]
+fn the_lands_fill_up_to_forty_and_one_card_less_is_not_ready() {
+    let (mut app, _) = building(300);
+    let spells: Vec<_> = {
+        let basics = &lobby(&app).draft.view().unwrap().basics;
+        lobby(&app)
+            .draft
+            .edit
+            .main()
+            .iter()
+            .copied()
+            .filter(|card| !basics.contains(card))
+            .collect()
+    };
+    lobby_mut(&mut app).lobby.builder_mut().lay_out(&spells);
+    app.update();
+    let ready = |app: &mut App| presses(app).contains(&Press::Build(BuildPress::SaveDeck));
+    assert!(!ready(&mut app), "a deck without lands is not ready");
+    press(&mut app, Press::Draft(Action::SuggestLands));
+    assert_eq!(mine(&app).len(), 40);
+    assert!(ready(&mut app));
+    let mut less = mine(&app);
+    less.pop();
+    lobby_mut(&mut app).lobby.builder_mut().lay_out(&less);
+    app.update();
+    assert_eq!(mine(&app).len(), 39);
+    assert!(!ready(&mut app));
+    assert!(said(&mut app).contains("Add 1 more card"), "{}", said(&mut app));
+}
+
+/// The table of the rounds stands from the first one on; a gateway that has
+/// none still offers the match.
+#[test]
+fn a_gateway_without_standings_still_offers_the_match() {
+    for older in [false, true] {
+        let (mut app, pod) = picking();
+        if older {
+            pod.older();
+        }
+        while lobby(&app).draft.picking().is_some() {
+            pod.time_out();
+            lobby_mut(&mut app).draft.interval = f32::MAX;
+            app.update();
+            app.update();
+        }
+        press(&mut app, Press::Build(BuildPress::SaveDeck));
+        press(&mut app, Press::Shared(SharedPress::ConfirmDestructive));
+        for _ in 0..4 {
+            app.update();
+        }
+        assert!(
+            presses(&mut app)
+                .iter()
+                .any(|press| matches!(press, Press::Draft(Action::Play(_)))),
+            "older: {older}"
+        );
+        assert_eq!(said(&mut app).contains("Rank"), !older, "older: {older}");
+    }
+}

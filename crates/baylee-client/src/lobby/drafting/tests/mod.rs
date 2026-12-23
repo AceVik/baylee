@@ -17,6 +17,7 @@ use baylee_client_core::lobby::{DeckSummary, GameMode, SeatHandover};
 use bevy::prelude::*;
 use std::sync::{Arc, Mutex};
 
+mod acceptance;
 mod journey;
 mod layout;
 
