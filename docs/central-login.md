@@ -797,7 +797,10 @@ within seconds where it cannot.
   session, gateway and purpose, so two gateways cannot correlate a session (`sub`,
   `name` and `tag` are the same at every gateway, so they can correlate an account). It says
   who the account is, the name and tag, and the newest terms of this gateway the
-  account accepted; Central's own terms are a condition of issue. It is good at no
+  account accepted; Central's own terms are a condition of issue. What an
+  administrator does to one game takes a token for that act and that game, which
+  lives a minute at most and opens no session (`GatewayActToken`,
+  `docs/protocol.md` §"Administration from the client"). It is good at no
   other gateway and never at Central.
 - **Session token.** What the client presents from then on. It is known only to this
   gateway, by its digest, and renews without Central (`POST /auth/session/renew`).

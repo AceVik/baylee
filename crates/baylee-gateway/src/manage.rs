@@ -29,11 +29,13 @@
 //!    its page is open, so a stolen bearer is worth minutes.
 //!
 //! Following a game and ending one ask for more: a token Central signed for
-//! this very session within [`FRESH_SECS`] seconds ([`proven`]). Central looks
-//! at the account, its session and its right when it signs, so an
-//! administrator who was disabled or signed out everywhere gets no such token
-//! from that moment on, and one signed just before is worth nothing half a
-//! minute later, should Central's message to this gateway be lost.
+//! this very session, this act and this game within [`FRESH_SECS`] seconds
+//! ([`proven`]). Central looks at the account, its session and its right when
+//! it signs, so an administrator who was disabled or signed out everywhere gets
+//! no such token from that moment on, and one signed just before is worth
+//! nothing half a minute later, should Central's message to this gateway be
+//! lost. Central also knows who plays a ranked match, whose chairs have only
+//! pseudonyms here, and gives its players no token for it ([`same_match`]).
 //!
 //! Reading is not logged (owner, 18.12.2026), nor is following a game. Ending
 //! one is, with the administrator's account at Central.
@@ -49,12 +51,12 @@ use axum::http::{HeaderValue, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Json, Response};
 use axum::routing::{get, post};
-use central_crypto::jwt::{GatewayClaims, ReplayCache};
+use central_crypto::jwt::{Act, ActClaim, GatewayClaims, ReplayCache};
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 use crate::admin::{ConsoleLive, ConsoleStats, MetricsAsked, Most, Refusal, TableKind, Unlisted};
-use crate::central::Administrator;
+use crate::central::{Administrator, Word};
 use crate::metrics::MetricsSnapshot;
 use crate::routes::watch::unseen::{self, Barred, barred};
 use crate::{Shared, auth, err, wsticket};
@@ -95,8 +97,8 @@ pub(crate) struct Limits {
     failures: auth::RateLimiter,
     requests: auth::RateLimiter,
     acts: auth::RateLimiter,
-    /// Central's `admin` tokens that were shown here, each held until it could
-    /// no longer verify.
+    /// The tokens for an act that were used here, each held until it could no
+    /// longer verify.
     spent: parking_lot::Mutex<ReplayCache>,
     live: Held<(), (Arc<ConsoleLive>, Unlisted)>,
     metrics: Held<Since, (Arc<MetricsSnapshot>, usize)>,
@@ -174,9 +176,8 @@ impl Limits {
         })
     }
 
-    /// Takes an `admin` token Central signed, once: `false` when it was taken
-    /// before, or while there is no room to remember one more. A sign-in and a
-    /// renewal take theirs too, so an act needs a token of its own.
+    /// Takes a token Central signed for an act, once: `false` when it was taken
+    /// before, or while there is no room to remember one more.
     pub(crate) fn first_use(&self, token: &GatewayClaims, now: i64) -> bool {
         self.spent.lock().take(token, now).is_ok()
     }
@@ -285,18 +286,45 @@ async fn guard(
 }
 
 /// Counts one act of `admin` and asks for Central's word of this moment on
-/// their session (the module's documentation).
-async fn proven(state: &Shared, admin: &Administrator, token: &str) -> Result<(), Refusal> {
+/// their session, this act and this game (the module's documentation).
+async fn proven(
+    state: &Shared,
+    admin: &Administrator,
+    token: &str,
+    act: Act,
+    game_id: &str,
+) -> Result<Word, Refusal> {
     if !state.manage.acts.allow(&auth::hex_lower(admin.live.key())) {
         return Err(err(StatusCode::TOO_MANY_REQUESTS, "too many attempts"));
     }
-    match crate::central::proves(state, &admin.live, token, FRESH_SECS).await {
-        Ok(true) => Ok(()),
-        Ok(false) | Err(StatusCode::UNAUTHORIZED) => Err(err(
+    let game = uuid::Uuid::parse_str(game_id)
+        .map_err(|_| err(StatusCode::NOT_FOUND, "no such table"))?
+        .into_bytes();
+    let act = ActClaim { act, game };
+    match crate::central::proves(state, &admin.live, token, FRESH_SECS, act).await {
+        Ok(Some(word)) => Ok(word),
+        Ok(None) | Err(StatusCode::UNAUTHORIZED) => Err(err(
             StatusCode::FORBIDDEN,
-            "Baylee Central did not confirm your right just now",
+            "Baylee Central did not confirm your right to do this to that game just now",
         )),
         Err(status) => Err(err(status, "Baylee Central's keys are not here yet")),
+    }
+}
+
+/// Whether Central and this gateway mean the same match by `game`, or both none.
+///
+/// The chairs of a ranked match have pseudonyms here, so only Central knows
+/// whether the administrator plays in it, and it gives a player of the match no
+/// word. One that does not name the match says nothing about that.
+fn same_match(game: &crate::lobby::LobbyGame, word: &Word) -> Result<(), Refusal> {
+    let here = game.ranked.as_ref().map(|ranked| ranked.id.into_bytes());
+    if here == word.ranked_match {
+        Ok(())
+    } else {
+        Err(err(
+            StatusCode::FORBIDDEN,
+            "Baylee Central did not confirm that you do not play in that ranked match",
+        ))
     }
 }
 
@@ -517,8 +545,8 @@ struct ManageClose {
     /// @description Why, in the administrator's words, which the players are
     /// shown: 1 to 200 characters after trimming, one line.
     reason: String,
-    /// @description An `admin` gateway token Baylee Central signed for this
-    /// session within the last 30 seconds and that was used for nothing else.
+    /// @description A token Baylee Central signed for ending exactly this
+    /// game from this session within the last 30 seconds, not used before.
     /// @openapi type: string
     #[serde(deserialize_with = "secret")]
     token: Zeroizing<String>,
@@ -536,7 +564,8 @@ struct ManageClose {
 /// Tower run are not ended from here: the player would lose by it. Asked for with a
 /// token Central signed at that moment, so an administrator whose account was
 /// disabled or signed out everywhere cannot. Whoever sits at the table cannot
-/// end it from here, nor can anybody a match two hosts run together. Logged
+/// end it from here, a player of a ranked match gets no such token for it, and
+/// nobody ends a match two hosts run together. Logged
 /// with the administrator's account at Central.
 /// @tag Administration
 /// @security bearer
@@ -545,7 +574,7 @@ struct ManageClose {
 /// @return 202: "The game ended by this order"
 /// @return 400: `$ErrorBody` "Not an order to close (an unknown field included), or no reason, one over 200 characters or of two lines"
 /// @return 401: `$ErrorBody` "The bearer is no administrator's session, or Central's last word on it is older than 15 minutes"
-/// @return 403: `$ErrorBody` "A browser's request, or the token is not this session's, is older than 30 seconds, was used before, or was refused"
+/// @return 403: `$ErrorBody` "A browser's request, or the token is not for this session, this act and this game, is older than 30 seconds, was used before, or was refused; or Central did not say that the caller does not play in this ranked match"
 /// @return 404: `$ErrorBody` "No such table"
 /// @return 409: `$ErrorBody` "The table is not being played, the game ended by its rules before the order came, another order for it is on its way, the caller sits at it, two hosts run it, or it is an Adventure encounter or a Tower run"
 /// @return 413: "The body is over 4 KiB"
@@ -565,13 +594,14 @@ async fn close(
         )
     })?;
     let reason = crate::moderation::reason_of(&order.reason, crate::moderation::MAX_CLOSE_REASON)?;
-    proven(&state, &admin, &order.token).await?;
+    let word = proven(&state, &admin, &order.token, Act::Close, &game_id).await?;
     let why = {
         let lobby = state.lobby.lock();
         let game = lobby
             .games
             .get(&game_id)
             .ok_or_else(|| err(StatusCode::NOT_FOUND, "no such table"))?;
+        same_match(game, &word)?;
         close_barred(game, admin.live.account())
     };
     if let Some(why) = why {
@@ -590,8 +620,8 @@ async fn close(
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct WatchOrder {
-    /// @description An `admin` gateway token Baylee Central signed for this
-    /// session within the last 30 seconds and that was used for nothing else.
+    /// @description A token Baylee Central signed for following exactly this
+    /// game from this session within the last 30 seconds, not used before.
     /// @openapi type: string
     #[serde(deserialize_with = "secret")]
     token: Zeroizing<String>,
@@ -629,7 +659,7 @@ struct WatchGrant {
 /// @body `$WatchOrder`
 /// @return 400: `$ErrorBody` "Not `{\"token\"}`"
 /// @return 401: `$ErrorBody` "The bearer is no administrator's session, or Central's last word on it is older than 15 minutes"
-/// @return 403: `$ErrorBody` "A browser's request, or the token is not this session's, is older than 30 seconds, was used before, or was refused"
+/// @return 403: `$ErrorBody` "A browser's request, or the token is not for this session, this act and this game, is older than 30 seconds, was used before, or was refused; or Central did not say that the caller does not play in this ranked match"
 /// @return 404: `$ErrorBody` "No such game"
 /// @return 409: `$ErrorBody` "It is switched off at this gateway, the game is not being played or still starting, it started before the update that allows this, the caller sits at it, two hosts run it, or it is an Adventure encounter, a Tower run or a challenge"
 /// @return 413: "The body is over 4 KiB"
@@ -646,8 +676,14 @@ async fn watch(
     }
     let order: WatchOrder = serde_json::from_slice(&body)
         .map_err(|_| err(StatusCode::BAD_REQUEST, "send {\"token\": \"…\"}"))?;
-    proven(&state, &admin, &order.token).await?;
-    unseen::room(&state.lobby.lock(), &game_id, admin.live.account())?;
+    let word = proven(&state, &admin, &order.token, Act::Watch, &game_id).await?;
+    {
+        let lobby = state.lobby.lock();
+        if let Some(game) = lobby.games.get(&game_id) {
+            same_match(game, &word)?;
+        }
+        unseen::room(&lobby, &game_id, admin.live.account())?;
+    }
     let grant = wsticket::Grant::Unseen {
         game_id,
         session: admin.live.key().to_vec(),

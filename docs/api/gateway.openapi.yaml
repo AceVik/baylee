@@ -2080,7 +2080,8 @@ paths:
         Tower run are not ended from here: the player would lose by it. Asked for with a
         token Central signed at that moment, so an administrator whose account was
         disabled or signed out everywhere cannot. Whoever sits at the table cannot
-        end it from here, nor can anybody a match two hosts run together. Logged
+        end it from here, a player of a ranked match gets no such token for it, and
+        nobody ends a match two hosts run together. Logged
         with the administrator's account at Central.
       operationId: close
       tags:
@@ -2121,8 +2122,9 @@ paths:
                 $ref: "#/components/schemas/ErrorBody"
         "403":
           description: >-
-            A browser's request, or the token is not this session's, is older than 30
-            seconds, was used before, or was refused
+            A browser's request, or the token is not for this session, this act and this
+            game, is older than 30 seconds, was used before, or was refused; or Central did not
+            say that the caller does not play in this ranked match
           content:
             application/json:
               schema:
@@ -2219,8 +2221,9 @@ paths:
                 $ref: "#/components/schemas/ErrorBody"
         "403":
           description: >-
-            A browser's request, or the token is not this session's, is older than 30
-            seconds, was used before, or was refused
+            A browser's request, or the token is not for this session, this act and this
+            game, is older than 30 seconds, was used before, or was refused; or Central did not
+            say that the caller does not play in this ranked match
           content:
             application/json:
               schema:
@@ -12711,8 +12714,8 @@ components:
           description: "Why, in the administrator's words, which the players are shown: 1 to 200 characters after trimming, one line."
         token:
           description: >-
-            An `admin` gateway token Baylee Central signed for this session within the last
-            30 seconds and that was used for nothing else.
+            A token Baylee Central signed for ending exactly this game from this session
+            within the last 30 seconds, not used before.
           type: string
       required:
       - reason
@@ -15985,8 +15988,8 @@ components:
       properties:
         token:
           description: >-
-            An `admin` gateway token Baylee Central signed for this session within the last
-            30 seconds and that was used for nothing else.
+            A token Baylee Central signed for following exactly this game from this session
+            within the last 30 seconds, not used before.
           type: string
       required:
       - token

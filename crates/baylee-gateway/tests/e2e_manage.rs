@@ -11,6 +11,7 @@ use crate::stub_central;
 
 use baylee_protocol::v1;
 use baylee_view::{LogEvent, LogTail, PlayerView, ViewFrame};
+use central_crypto::jwt::Act;
 use common::{Gateway, Socket, http, json_field};
 use futures_util::StreamExt as _;
 use serde_json::Value;
@@ -24,6 +25,9 @@ const ADMIN: u8 = 1;
 const PLAYER: u8 = 2;
 const SPECTATOR: u8 = 3;
 const COLLEAGUE: u8 = 4;
+
+/// A game's id that no game has.
+const NO_GAME: &str = "01890000-0000-7000-8000-000000000000";
 
 const CONSOLE_TOKEN: &str = "fixture-console-token-0123456789abcdef";
 
@@ -75,14 +79,14 @@ impl House {
     /// `POST /manage/games/{game}/watch` with a token of `key` signed `age`
     /// seconds ago.
     fn follow(&self, bearer: &str, game: &str, key: u8, age: i64) -> (u16, String) {
-        let token = self.stub.admin_token(self.port(), key, age);
+        let token = self.stub.act_token(self.port(), key, age, Act::Watch, game);
         let body = serde_json::json!({ "token": token.as_str() }).to_string();
         let path = format!("/manage/games/{game}/watch");
         http(self.port(), "POST", &path, Some(bearer), &body)
     }
 
     fn end(&self, bearer: &str, game: &str, key: u8, reason: &str) -> (u16, String) {
-        let token = self.stub.admin_token(self.port(), key, 0);
+        let token = self.stub.act_token(self.port(), key, 0, Act::Close, game);
         let body = serde_json::json!({ "token": token.as_str(), "reason": reason }).to_string();
         let path = format!("/manage/games/{game}/close");
         http(self.port(), "POST", &path, Some(bearer), &body)
@@ -448,7 +452,7 @@ async fn ending_a_game_takes_centrals_word_of_this_moment() {
         let body = serde_json::json!({ "token": token, "reason": reason }).to_string();
         http(port, "POST", &path, Some(&admin), &body).0
     };
-    let token = |key, age| house.stub.admin_token(port, key, age);
+    let token = |key, age| house.stub.act_token(port, key, age, Act::Close, &game);
 
     let bare = http(port, "POST", &path, Some(&admin), r#"{"reason":"x"}"#).0;
     assert_eq!(bare, 400, "no token");
@@ -458,7 +462,7 @@ async fn ending_a_game_takes_centrals_word_of_this_moment() {
     assert_eq!(send(&token(COLLEAGUE, 0), "x"), 403, "somebody else's");
     assert_eq!(send(&house.stub.token(port, ADMIN), "x"), 403, "a player's");
     assert_eq!(send("not.a.token", "x"), 403);
-    assert_eq!(house.end(&admin, "nowhere", ADMIN, "x").0, 404);
+    assert_eq!(house.end(&admin, NO_GAME, ADMIN, "x").0, 404);
     assert_eq!(send(&token(ADMIN, 0), "maintenance"), 202);
 
     // The players are told why.
@@ -494,10 +498,11 @@ async fn ending_a_game_takes_centrals_word_of_this_moment() {
     assert!(line.contains(&game), "which game: {line}");
 }
 
-/// A token of Central's is good for one thing: following one game, ending one,
-/// signing in or carrying the session on.
+/// One token, one act, one game: a token of Central's follows the game it was
+/// signed for or ends it, once, and one that signs in or carries a session on
+/// does neither.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_token_that_was_used_does_nothing_more() {
+async fn a_token_is_good_for_one_act_on_one_game() {
     let house = House::new("manage_once");
     let port = house.port();
     let _agent = common::attach_agent(&house.gw).await;
@@ -518,22 +523,27 @@ async fn a_token_that_was_used_does_nothing_more() {
     );
     let follow = |token: &str| show(&watch, Some(&admin), token, None);
     let end = |token: &str| show(&close, Some(&admin), token, Some("over"));
-    let token = || house.stub.admin_token(port, ADMIN, 0);
+    let token = |act, game: &str| house.stub.act_token(port, ADMIN, 0, act, game);
 
-    let used = token();
-    assert_eq!(follow(&used), 200);
-    assert_eq!(end(&used), 403, "a token to follow with ends nothing");
-    assert_eq!(follow(&used), 403, "nor does it follow twice");
-    let elsewhere = token();
+    let to_follow = token(Act::Watch, &game);
+    assert_eq!(end(&to_follow), 403, "a token to follow with ends nothing");
+    assert_eq!(follow(&to_follow), 200);
+    assert_eq!(follow(&to_follow), 403, "nor does it follow twice");
+    let to_end = token(Act::Close, &game);
+    assert_eq!(follow(&to_end), 403, "one to end it with follows nothing");
+    let elsewhere = "it is for another game";
+    assert_eq!(follow(&token(Act::Watch, NO_GAME)), 403, "{elsewhere}");
+    assert_eq!(end(&token(Act::Close, NO_GAME)), 403, "{elsewhere}");
     let nowhere = "/manage/games/nowhere/close";
-    assert_eq!(show(nowhere, Some(&admin), &elsewhere, Some("over")), 404);
-    assert_eq!(end(&elsewhere), 403, "it was for another game");
+    assert_eq!(show(nowhere, Some(&admin), &to_end, Some("over")), 404);
+    // The word that opens a session or carries it on is none for an act, and
+    // the other way about.
+    let whole = house.stub.admin_token(port, ADMIN, 0);
+    assert_eq!(end(&whole), 403, "it names no act");
     for path in ["/auth/central/admin", "/auth/central/refresh"] {
-        let used = token();
-        assert_eq!(show(path, None, &used, None), 200, "{path}");
-        assert_eq!(end(&used), 403, "it went to {path}");
+        assert_eq!(show(path, None, &to_end, None), 401, "{path}");
     }
-    assert_eq!(end(&token()), 202, "one of its own ends the game");
+    assert_eq!(end(&to_end), 202, "one of its own ends the game");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -681,7 +691,7 @@ async fn following_is_bounded_and_ends_with_the_right() {
     let admin = house.admin();
     let colleague = house.stub.sign_in_admin(port, COLLEAGUE, 0);
 
-    assert_eq!(house.follow(&admin, "nowhere", ADMIN, 0).0, 404);
+    assert_eq!(house.follow(&admin, NO_GAME, ADMIN, 0).0, 404);
     assert_eq!(
         house.follow(&admin, &game, ADMIN, 40).0,
         403,
@@ -827,6 +837,24 @@ async fn a_ranked_match_that_is_ended_is_void() {
     let live = house.read(&admin, "/manage/live");
     assert_eq!(live["tables"][0]["kind"], "ranked", "{live}");
     assert_eq!(live["acts"][0]["close"], Value::Null, "{live}");
+    // The players have pseudonyms here. Central knows them, and names the match
+    // to whoever is none of them: a word that does not is not enough.
+    let (this, another) = (uuid::Uuid::parse_str(&game).unwrap(), uuid::Uuid::now_v7());
+    for (act, path) in [(Act::Watch, "watch"), (Act::Close, "close")] {
+        for named in [None, Some(another)] {
+            let token = house
+                .stub
+                .act_token_naming(port, ADMIN, 0, act, this, named);
+            let mut body = serde_json::json!({ "token": token.as_str() });
+            if matches!(act, Act::Close) {
+                body["reason"] = "mine".into();
+            }
+            let path = format!("/manage/games/{game}/{path}");
+            let (status, answer) = http(port, "POST", &path, Some(&admin), &body.to_string());
+            assert_eq!(status, 403, "{path}, {named:?}: {answer}");
+        }
+    }
+    assert_eq!(house.follow(&admin, &game, ADMIN, 0).0, 200);
     assert_eq!(house.end(&admin, &game, ADMIN, "a fault").0, 202);
     let told = tokio::time::timeout(Duration::from_secs(40), async {
         loop {

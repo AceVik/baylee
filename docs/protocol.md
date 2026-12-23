@@ -4747,10 +4747,13 @@ shows or hides.
    removed at Central, a disabled account and a sign-out everywhere revoke it at
    once.
 
-Ending a game and following one ask for more: a `token` in the body, an `admin`
-gateway token of this very session that Central signed **within the last 30
-seconds** and that was **used for nothing before**, else `403`: one that a game
-was followed with ends none, and one a sign-in or a renewal took does neither. Central looks at the account, its session and its right
+Ending a game and following one ask for more: a `token` in the body, which
+Central signed for this very session, **for this act and this game**
+(`Request::GatewayActToken`, purpose `admin_act`), **within the last 30
+seconds**, and which was not used before, else `403`. **One token, one act, one
+game**: one signed for following ends nothing, one for another game does nothing
+here, the `admin` token of a sign-in does neither, and a token for an act opens
+and renews no session. Central looks at the account, its session and its right
 as it signs, so an administrator whose account was disabled or who was signed
 out everywhere gets no such token from that moment on, and one signed just before
 is worth nothing half a minute later, even where the revocation has not reached
@@ -4782,8 +4785,12 @@ list once a second.
 The console may end those two as well: it is the operator's means for a game that
 hangs.
 
-The token names the session and not the act, because Central is not told which
-one it is for. So the gateway holds it to the first it is shown with.
+**A ranked match of one's own.** The chairs of a ranked match hold pseudonyms, so
+a gateway cannot see that an administrator plays there. Central can: it knows the
+match by the game's id, signs neither act for one of its two players
+(`Conflict`), and names the match in every token it does sign for it
+(`ranked_match`). The gateway takes a token for a ranked game only with that
+match's name, and one that names a match only for a ranked game (`403`).
 
 **Audit.** Ending a game is a line on `baylee_gateway::audit` with
 `action=game.close`, the game and `admin=<the account's id at Central>`, never

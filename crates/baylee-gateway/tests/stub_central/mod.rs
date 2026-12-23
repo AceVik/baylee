@@ -10,7 +10,9 @@ pub mod webplay;
 use super::common;
 use baylee_account::wire::{Request, Response};
 use baylee_account::{Endpoint, SignedToken, Token};
-use central_crypto::jwt::{GatewayClaims, KeySet, Purpose, RevocationClaims, SigningKey};
+use central_crypto::jwt::{
+    Act, ActClaim, GatewayClaims, KeySet, Purpose, RevocationClaims, SigningKey,
+};
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -128,6 +130,7 @@ impl Shared {
             purpose: Purpose::Admit,
             ranked_match: None,
             ranked_generation: None,
+            act: None,
             name: None,
             tag: None,
             legacy_id: None,
@@ -245,6 +248,48 @@ impl Stub {
         claims.iat -= age;
         claims.nbf -= age;
         claims.exp -= age;
+        self.shared.key.sign(&claims).expect("signed")
+    }
+
+    /// The token for one act of the administrator of session `key` on `game`,
+    /// signed `age` seconds ago. As Central does it names a ranked match it
+    /// knows the game as, and unlike it asks nobody whether they play there.
+    #[must_use]
+    pub fn act_token(
+        &self,
+        port: u16,
+        key: u8,
+        age: i64,
+        act: Act,
+        game: &str,
+    ) -> Zeroizing<String> {
+        let game = uuid::Uuid::parse_str(game).expect("a game's id");
+        let ranked = self.ranked_match_of(game);
+        self.act_token_naming(port, key, age, act, game, ranked)
+    }
+
+    /// [`Self::act_token`] with the ranked match it names.
+    #[must_use]
+    pub fn act_token_naming(
+        &self,
+        port: u16,
+        key: u8,
+        age: i64,
+        act: Act,
+        game: uuid::Uuid,
+        ranked: Option<uuid::Uuid>,
+    ) -> Zeroizing<String> {
+        let mut claims = self.claims(port, key);
+        claims.purpose = Purpose::AdminAct;
+        claims.act = Some(ActClaim {
+            act,
+            game: game.into_bytes(),
+        });
+        claims.ranked_match = ranked.map(uuid::Uuid::into_bytes);
+        claims.sid = sid_of(Self::administers(key));
+        claims.iat -= age;
+        claims.nbf -= age;
+        claims.exp = claims.iat + 60;
         self.shared.key.sign(&claims).expect("signed")
     }
 

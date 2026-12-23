@@ -1,7 +1,7 @@
 use crate::{
     CentralHttp, Endpoint, Error, GatewayHttp,
     data::{AccountData, LegacyData},
-    wire::{Discovery, GatewayPurpose},
+    wire::{Discovery, GatewayAct, GatewayPurpose},
 };
 use central_api::legacy::LegacySnapshot;
 use central_client::Session;
@@ -395,6 +395,24 @@ impl Account {
     pub fn administrator_token(&self, gateway: &str) -> Result<crate::SignedToken, Error> {
         self.gateway_token_for(gateway, GatewayPurpose::Admin)
             .map(|(_, token)| token)
+    }
+
+    /// Central's word of this moment that this account may do `act` to `game`
+    /// at `gateway`, good for that and nothing else, once.
+    ///
+    /// # Errors
+    /// `Conflict` for a ranked match the account plays in, and while it plays
+    /// any; as [`Account::administer`].
+    pub fn act_token(
+        &self,
+        gateway: &str,
+        act: GatewayAct,
+        game: &str,
+    ) -> Result<crate::SignedToken, Error> {
+        let game = uuid::Uuid::parse_str(game).map_err(|_| Error::Unavailable)?;
+        self.session
+            .gateway_act_token(&self.http, gateway.into(), act, game.into_bytes())
+            .map(|(token, _)| token)
     }
 
     /// The gateways Baylee Central lists, with their own counts.

@@ -95,6 +95,13 @@ impl Stub {
         });
         id
     }
+    /// The match a game was started for.
+    pub(super) fn ranked_match_of(&self, game: Uuid) -> Option<Uuid> {
+        let held = self.shared.ranked.lock().unwrap();
+        let assignment = &held.as_ref()?.assignment;
+        (assignment.game == Some(game.into_bytes())).then(|| Uuid::from_bytes(assignment.match_id))
+    }
+
     pub fn ranked_result(&self) -> Option<(Outcome, usize)> {
         let held = self.shared.ranked.lock().unwrap();
         let r = held.as_ref()?;

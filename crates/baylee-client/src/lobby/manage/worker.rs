@@ -8,6 +8,7 @@
 //! ends the session at the gateway.
 
 use super::super::central;
+use baylee_account::wire::GatewayAct;
 use baylee_account::{Administration, Error, ListedGateway, Reading, Turned};
 use baylee_client_core::i18n::Phrase;
 use baylee_client_core::manage::{Live, Metrics, Overview};
@@ -151,20 +152,20 @@ pub(super) struct AtGateway {
 }
 
 impl AtGateway {
-    fn token(&self) -> Result<baylee_account::SignedToken, Error> {
-        let gateway = self.gateway.clone();
-        self.central
-            .call(move |account| account.administrator_token(&gateway))
-    }
-
-    /// Does `act` with a word of this moment.
+    /// Does `act` to `game` with Central's word of this moment for just that.
     fn proven<T>(
         &self,
-        act: impl FnOnce(&Administration, &baylee_account::SignedToken) -> Result<T, Turned>,
+        act: GatewayAct,
+        game: &str,
+        done: impl FnOnce(&Administration, &baylee_account::SignedToken) -> Result<T, Turned>,
     ) -> Result<T, Trouble> {
         let session = self.session.as_ref().ok_or(Trouble::Unreachable)?;
-        let token = self.token().map_err(Trouble::opening)?;
-        act(session, &token).map_err(|turned| Trouble::acting(turned.error))
+        let (gateway, named) = (self.gateway.clone(), game.to_owned());
+        let token = self
+            .central
+            .call(move |account| account.act_token(&gateway, act, &named))
+            .map_err(Trouble::opening)?;
+        done(session, &token).map_err(|turned| Trouble::acting(turned.error))
     }
 }
 
@@ -201,15 +202,19 @@ impl Door for AtGateway {
     }
 
     fn end(&self, game: &str, reason: &str) -> Result<(), Trouble> {
-        self.proven(|session, token| session.end_game(game, reason, token))
+        self.proven(GatewayAct::Close, game, |session, token| {
+            session.end_game(game, reason, token)
+        })
     }
 
     fn follow(&self, game: &str) -> Result<Zeroizing<String>, Trouble> {
-        self.proven(|session, token| session.follow(game, token))
-            .map_err(|trouble| match trouble {
-                Trouble::Busy => Trouble::Full,
-                other => other,
-            })
+        self.proven(GatewayAct::Watch, game, |session, token| {
+            session.follow(game, token)
+        })
+        .map_err(|trouble| match trouble {
+            Trouble::Busy => Trouble::Full,
+            other => other,
+        })
     }
 
     fn leave(&mut self) {

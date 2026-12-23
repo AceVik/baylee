@@ -9,7 +9,7 @@ use axum::{
     routing::post,
 };
 use baylee_protocol::refusal::Refusal;
-use central_crypto::jwt::{GatewayClaims, Kind, Purpose};
+use central_crypto::jwt::{ActClaim, GatewayClaims, Kind, Purpose};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{net::SocketAddr, sync::Arc, time::Duration};
@@ -186,10 +186,6 @@ async fn sign_in(state: &Shared, token: &str, purpose: Purpose) -> Result<Json<V
     let claims = checked(&bridge, token).await?;
     if claims.purpose != purpose || (purpose == Purpose::Ranked) != claims.ranked_match.is_some() {
         return Err(StatusCode::UNAUTHORIZED.into());
-    }
-    if purpose == Purpose::Admin {
-        // Good for this sign-in, and for no act after it.
-        state.manage.first_use(&claims, sessions::now());
     }
     let central = claims.account().ok_or(StatusCode::UNAUTHORIZED)?;
     if purpose == Purpose::Ranked {
@@ -489,28 +485,40 @@ async fn admin_login(
     }
 }
 
-/// Whether Central signed `token` for exactly the `admin` session `live`, no
-/// more than `within` seconds ago: Central asked itself then whether the
-/// account, its session and its right stand. It proves that once: the token is
-/// spent with this answer, or was with an earlier one. Proves nothing about any
-/// other session, and opens none.
+/// Central's word that an administrator may do one thing to one game.
+pub(crate) struct Word {
+    /// The ranked match Central knows the game as. It gives no word to a player
+    /// of that match.
+    pub(crate) ranked_match: Option<[u8; 16]>,
+}
+
+/// Whether Central signed `token` for exactly the `admin` session `live` and
+/// for `act`, no more than `within` seconds ago: Central asked itself then
+/// whether the account, its session and its right stand. It proves that once:
+/// the token is spent with this answer, or was with an earlier one. Proves
+/// nothing about any other session, act or game, and opens none.
 pub(crate) async fn proves(
     state: &Shared,
     live: &sessions::Live,
     token: &str,
     within: i64,
-) -> Result<bool, StatusCode> {
+    act: ActClaim,
+) -> Result<Option<Word>, StatusCode> {
     let bridge = bridge(state)?;
     let claims = checked(&bridge, token).await?;
     let now = sessions::now();
-    Ok(claims.purpose == Purpose::Admin
+    let proven = claims.purpose == Purpose::AdminAct
+        && claims.act == Some(act)
         && live.key() == key_of(&claims.sid).as_slice()
         && live
             .signed()
             .is_some_and(|signed| signed.admin && claims.account() == Some(signed.central))
         && now - claims.iat <= within
         && live.stands(now)
-        && state.manage.first_use(&claims, now))
+        && state.manage.first_use(&claims, now);
+    Ok(proven.then_some(Word {
+        ranked_match: claims.ranked_match,
+    }))
 }
 
 /// A later gateway token of a session this gateway holds.
@@ -523,18 +531,17 @@ async fn refreshed(state: &Shared, token: &str) -> Result<Json<Value>, StatusCod
         .get(&key_of(&claims.sid), now)
         .ok_or(StatusCode::UNAUTHORIZED)?;
     let signed = live.signed().ok_or(StatusCode::UNAUTHORIZED)?;
-    let admin = claims.purpose == Purpose::Admin;
-    if claims.purpose == Purpose::Ranked
-        || claims.ranked_match.is_some()
+    let admin = match claims.purpose {
+        Purpose::Admit => false,
+        Purpose::Admin => true,
+        Purpose::Ranked | Purpose::AdminAct => return Err(StatusCode::UNAUTHORIZED),
+    };
+    if claims.ranked_match.is_some()
         || signed.ranked_match.is_some()
         || claims.account() != Some(signed.central)
         || admin != signed.admin
     {
         return Err(StatusCode::UNAUTHORIZED);
-    }
-    if admin {
-        // Good for this renewal, and for no act after it.
-        state.manage.first_use(&claims, now);
     }
     live.extend(claims.exp);
     signed.set_terms(claims.terms);
@@ -935,6 +942,7 @@ mod tests {
                 purpose: Purpose::Admit,
                 ranked_match: None,
                 ranked_generation: None,
+                act: None,
                 name: None,
                 tag: None,
                 legacy_id: None,
