@@ -5404,3 +5404,12 @@ HelpNoticeUpdates
 NoticeText
 HelpNoticeText
 NoticeOff
+ActPayLife
+PhyrexianToLife
+PhyrexianToMana
+PhyrexianNoLife
+PhyrexianShort
+PhyrexianOpen
+PayLifeNow
+PayLifeAfter
+PayLifeLast

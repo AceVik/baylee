@@ -242,6 +242,9 @@ pub enum MenuAction {
     /// ([`crate::Duel::unstage_all`]); nothing was sent, so nothing else
     /// changes.
     UnstagePayment,
+    /// Switch the armed deed's n-th Phyrexian symbol between its mana and
+    /// 2 life ([`crate::Duel::switch_life`]); nothing is sent.
+    PayLife(u8),
     /// Take back the spell being cast (`Duel::cancel_cast`): the shelf's
     /// last answer while the view names one, and `Esc`'s last rung.
     CancelCast,
@@ -1812,7 +1815,8 @@ pub use ledge::LIP as LEDGE_LIP;
 pub(crate) use ledge::drawer::target_seat_name as seat_called;
 pub use ledge::drawer::{ATTACK_LIST_FOLD, sheet_asked};
 pub use ledge::drawer::{
-    DrawerRevision, DrawerRoot, SheetPill, SheetSource, SheetTitle, sync_drawer, zoom_the_drawer,
+    DrawerReading, DrawerRevision, DrawerRoot, SheetPill, SheetSource, SheetTitle, sync_drawer,
+    zoom_the_drawer,
 };
 /// The log panel's parts, which the chat window draws its Log tab with
 /// (`crate::social::window`).
