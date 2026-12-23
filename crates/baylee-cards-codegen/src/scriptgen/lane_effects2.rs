@@ -504,6 +504,42 @@ impl Tx<'_> {
         Some(())
     }
 
+    /// "Its controller creates a tapped Powerstone token": tokens that enter
+    /// tapped under `owner`, who is not you. `CreateTokenSized` says how a token
+    /// enters and names its power and toughness; one that prints none, as no
+    /// creature does, keeps none.
+    pub(super) fn lane_effects2_tapped_tokens(
+        &mut self,
+        p: &mut Params,
+        owner: &str,
+    ) -> Option<Vec<String>> {
+        let stems = p.take("TokenScript")?;
+        let raw = p.take("TokenAmount");
+        let tokens = self.resolve_fixed_token_list(&stems)?;
+        let amount = self.resolve_token_amount(raw.as_deref())?;
+        let mut made = Vec::new();
+        for (stem, token) in stems.split(',').zip(tokens) {
+            let body = self.tokens?.body_fixed(stem.trim(), self.cats)?;
+            let (power, toughness) = match body.printed_pt() {
+                (None, None) => (0, 0),
+                (Some(power), Some(toughness)) if power >= 0 && toughness >= 0 => {
+                    (power, toughness)
+                }
+                _ => return self.deny(format!("the size of the tapped token `{stem}`")),
+            };
+            if body.has_characteristic_pt() {
+                return self.deny(format!("the size of the tapped token `{stem}`"));
+            }
+            made.push(format!(
+                "Effect::CreateTokenSized {{ token: {token}, amount: {amount}, \
+                 power: Amount::Fixed({power}), toughness: Amount::Fixed({toughness}), \
+                 who: {owner}, tapped: true, attacking: false, haste_until_eot: false, \
+                 cleanup: CopyCleanup::None }}"
+            ));
+        }
+        Some(made)
+    }
+
     /// What everybody who said yes does, from `step` on, and what follows,
     /// from `sub` on, in which the number of them may be counted.
     fn lane_effects2_offer(

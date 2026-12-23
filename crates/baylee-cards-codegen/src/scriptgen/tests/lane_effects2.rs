@@ -347,6 +347,21 @@ fn a_tapped_token_for_another_player_enters_tapped() {
     // Your own go the way they always went.
     let read = made(&gift("TokenOwner$ You | "));
     assert!(!read.contains("CreateTokenSized"), "{read}");
+    // No creature: a token without power and toughness is tapped as well.
+    let relics = TokenLookup::held(&[(
+        "c_a_relic",
+        "Name:Relic Token\nColors:colorless\nTypes:Artifact",
+    )]);
+    let script =
+        gift("ValidTgts$ Opponent | TokenOwner$ Targeted | ").replace("r_1_1_goblin", "c_a_relic");
+    let read = transcode(&parse(&script), &cats(), Some(&relics))
+        .expect("a tapped relic")
+        .abilities
+        .join("\n");
+    assert!(
+        read.contains("power: Amount::Fixed(0), toughness: Amount::Fixed(0), who: PlayerRel::Chosen, tapped: true"),
+        "{read}"
+    );
 }
 
 /// "If it's the first time that creature has become tapped this turn", of a

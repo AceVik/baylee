@@ -5541,6 +5541,7 @@ pub enum Effect {
     },
     /// Create `amount` tokens of `token` under `who`'s control with copiable
     /// base power and toughness set at creation time (`CR 111.3`, `CR 707.2`).
+    /// A token that is no creature and prints neither has neither (CR 208.1).
     /// Appended to preserve replay identities.
     CreateTokenSized {
         /// Printed characteristics and abilities of the token.
