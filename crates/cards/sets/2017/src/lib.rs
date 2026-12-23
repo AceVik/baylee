@@ -147,6 +147,8 @@ pub mod belligerent_brontodon;
 pub mod bellowing_aegisaur;
 #[path = "hou/beneath_the_sands.rs"]
 pub mod beneath_the_sands;
+#[path = "akh/benefaction_of_rhonas.rs"]
+pub mod benefaction_of_rhonas;
 #[path = "akh/binding_mummy.rs"]
 pub mod binding_mummy;
 #[path = "pxln/bishop_of_rebirth.rs"]
@@ -579,6 +581,8 @@ pub mod frontline_rebel;
 pub mod galecaster_colossus;
 #[path = "akh/galestrike.rs"]
 pub mod galestrike;
+#[path = "akh/gate_to_the_afterlife.rs"]
+pub mod gate_to_the_afterlife;
 #[path = "aer/ghirapur_osprey.rs"]
 pub mod ghirapur_osprey;
 #[path = "akh/gideon_martial_paragon.rs"]
@@ -1057,6 +1061,8 @@ pub mod paladin_of_the_bloodstained;
 pub mod path_of_ancestry;
 #[path = "akh/pathmaker_initiate.rs"]
 pub mod pathmaker_initiate;
+#[path = "c17/patron_of_the_vein.rs"]
+pub mod patron_of_the_vein;
 #[path = "aer/peacewalker_colossus.rs"]
 pub mod peacewalker_colossus;
 #[path = "aer/peema_aether_seer.rs"]
@@ -1351,6 +1357,8 @@ pub mod silkweaver_elite;
 pub mod sinuous_striker;
 #[path = "xln/siren_lookout.rs"]
 pub mod siren_lookout;
+#[path = "xln/siren_s_ruse.rs"]
+pub mod siren_s_ruse;
 #[path = "akh/sixth_sense.rs"]
 pub mod sixth_sense;
 #[path = "xln/skittering_heartstopper.rs"]

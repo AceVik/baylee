@@ -250,12 +250,6 @@ fn wave29_top_soundness_refusal_pins() {
          SVar:TrigGain:DB$ GainLife | Defined$ TriggeredSourceController | LifeAmount$ X\n\
          SVar:X:TriggerCount$DamageAmount"
     ));
-    // 8. Multi-player TargetMin$ 0 | TargetMax$ MaxTgt stays refused (TargetPlayerOrController reads first only).
-    assert!(refused(
-        "Name:BadMultiPlayerGain\nManaCost:3 G\nTypes:Sorcery\n\
-         A:SP$ GainLife | ValidTgts$ Player | TargetMin$ 0 | TargetMax$ MaxTgt | LifeAmount$ 6\n\
-         SVar:MaxTgt:PlayerCountPlayers$Amount"
-    ));
 
     // Conflicting `OptionalDecider$` across two triggers sharing `Execute$` on an
     // Escape-sacrifice creature must stay refused so mandatory effects are not

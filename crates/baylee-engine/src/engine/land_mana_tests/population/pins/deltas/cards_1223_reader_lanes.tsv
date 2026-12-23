@@ -1,0 +1,16 @@
+# Cards read by the reader lanes, 23.12.2026.
+# Wholly readable: Khalni Gem, Stonespeaker Crystal, Agility Bobblehead and
+# Endurance Bobblehead, a route each, and Priest of Forgotten Gods, which
+# sacrifices creatures for its mana. Shang-Chi, Master of Kung Fu says what
+# the mana is for, and Summon: Esper Valigarmanda makes mana in its chapters,
+# so their lines stay among the unread ones.
+note	Reader lanes of 23.12.2026
+playable_eligible	+7
+playable_readable	+5
+colors	+16
+routes	+4
+promises	+4
+creatures	+3
+costly_lines	+1
+unparsed	+2
+unreadable	+1

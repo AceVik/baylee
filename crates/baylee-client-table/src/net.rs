@@ -1165,7 +1165,7 @@ mod tests {
             })),
         };
         assert!(host.receive(result, &mut received));
-        assert!(matches!(received.last(), Some(HostMessage::Choice(p))
+        assert!(matches!(received.last(), Some(HostMessage::Choice(p, _))
             if matches!(p.as_ref(), Pending::GameOver(GameResult { reason: EndReason::Draw, .. }))));
     }
 

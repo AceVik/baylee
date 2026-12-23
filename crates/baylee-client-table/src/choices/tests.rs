@@ -583,11 +583,7 @@ fn primal_clay_forms_have_descriptive_labels() {
         rows.iter()
             .map(|row| row.label.as_str())
             .collect::<Vec<_>>(),
-        [
-            "3/3 artifact creature",
-            "2/2 artifact creature with flying",
-            "1/6 Wall artifact creature with defender",
-        ]
+        ["3/3", "2/2, flying", "1/6, Wall, defender"]
     );
 }
 

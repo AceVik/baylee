@@ -145,6 +145,14 @@ pub struct SubjectContext {
     pub(super) last_dice_stats: Option<[u32; 4]>,
     pub(super) coins_won: u32,
     pub(super) chosen_number: Option<u32>,
+    /// How many instructions of the programs this one runs inside of still
+    /// follow it (`Resolution::instructions_left`). Nought between two
+    /// questions, so no hash reads it.
+    pub(super) outer_left: usize,
+    /// `COMPAT(rules_revision 6)`: a branch has ended the frame of an effect
+    /// around it (`run_nested_with`). Always false from that revision on, and
+    /// no hash reads it, so an older record keeps the hashes it has.
+    pub(super) frame_taken: bool,
     pub(super) repeat_frames: Vec<super::wave3_ops::RepeatFrame>,
     pub(super) repeat_processes: Vec<RepeatProcessFrame>,
     pub(super) vote_queue: Option<Box<super::vote::VoteQueue>>,
@@ -155,6 +163,9 @@ pub struct SubjectContext {
     /// runs (`CR 400.7`, `CR 608.2h`).
     pub(crate) remembered_objects: Option<std::sync::Arc<[super::remembered::RememberedObject]>>,
     pub(in crate::resolve) capture_frames: Vec<super::remembered::CaptureFrame>,
+    /// Captured cards that waited to enter together. One that never entered
+    /// is not counted when the capture is read.
+    pub(in crate::resolve) awaited_entries: Vec<ObjectId>,
     /// Damage prevented or replaced by an enclosing prevention/replacement-with-rider
     /// shield or static modifier (`ThisWay::DamagePrevented`, CR 615.5).
     pub(crate) damage_prevented: u32,
@@ -283,6 +294,22 @@ impl SubjectContext {
         }
     }
 
+    /// [`Self::note_captured_ids`] for a card that may still be waiting to
+    /// enter with others: it counts only if it does enter (an Aura with
+    /// nothing to enchant stays where it is, CR 303.4g).
+    pub(crate) fn note_captured_entry(&mut self, id: ObjectId) {
+        self.note_captured_ids(&[id]);
+        if matches!(
+            self.capture_frames.last(),
+            Some(super::remembered::CaptureFrame {
+                phase: super::remembered::CapturePhase::RunningFirst { .. },
+                ..
+            })
+        ) {
+            self.awaited_entries.push(id);
+        }
+    }
+
     /// Record explicit affected/chosen players into an enclosing
     /// `CaptureAffected`'s `first` phase (`ChoosePlayer*`, `Discard`, `DealDamage`).
     pub(crate) fn note_captured_players(&mut self, players: &[baylee_core::ids::PlayerId]) {
@@ -359,6 +386,8 @@ impl SubjectContext {
             last_die_roll: None,
             last_dice_stats: None,
             coins_won: 0,
+            outer_left: 0,
+            frame_taken: false,
             repeat_frames: Vec::new(),
             repeat_processes: Vec::new(),
             vote_queue: None,
@@ -366,6 +395,7 @@ impl SubjectContext {
             target_restore_frames: Vec::new(),
             remembered_objects: None,
             capture_frames: Vec::new(),
+            awaited_entries: Vec::new(),
             damage_prevented: 0,
             damaged_object: None,
             event_source_version: None,
@@ -713,6 +743,16 @@ impl SubjectContext {
                     255_u8, 553_u16, 4_u8, saved,
                 )));
         }
+        if !self.awaited_entries.is_empty() {
+            h = h
+                .wrapping_mul(31)
+                .wrapping_add(crate::state::structural_fingerprint(&(
+                    255_u8,
+                    553_u16,
+                    5_u8,
+                    &self.awaited_entries,
+                )));
+        }
         h
     }
 }
@@ -884,7 +924,7 @@ pub(super) fn target(
             let stack = state.object(res.on_stack)?;
             if res.event_object != Some(object)
                 || (res.targeted
-                    && !stack.target_req.is_some_and(|req| {
+                    && !stack.target_req().is_some_and(|req| {
                         matches!(req.spec, baylee_cards_dsl::TargetSpec::EventObject)
                     }))
             {
@@ -941,12 +981,14 @@ pub(crate) fn source_to_affect(state: &GameState, res: &Resolution) -> Option<Ob
 /// all was chosen (an "up to one" left empty: Karn's +1). Only a target that
 /// is a player and nothing else (Jinxed Choker's "target opponent gains
 /// control of this artifact and puts a charge counter on it") leaves "this"
-/// the source.
+/// the source; so does "any number of target players", with none of them
+/// too.
 pub(super) fn names_targets(state: &GameState, res: &Resolution) -> bool {
     if !res.targets.is_empty() {
         return true;
     }
     res.targeted
+        && !super::several_players::asked_for(state, res)
         && (res.target_players.is_empty()
             || state.object(res.on_stack).is_some_and(|announced| {
                 match res

@@ -317,6 +317,8 @@ pub mod jeong_jeong_s_deserters;
 pub mod jeong_jeong_the_deserter;
 #[path = "tla/jet_freedom_fighter.rs"]
 pub mod jet_freedom_fighter;
+#[path = "tle/jet_rebel_leader.rs"]
+pub mod jet_rebel_leader;
 #[path = "tla/jet_s_brainwashing.rs"]
 pub mod jet_s_brainwashing;
 #[path = "tla/joo_dee_one_of_many.rs"]

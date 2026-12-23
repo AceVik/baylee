@@ -79,7 +79,15 @@ pub fn host_message(envelope: Envelope, views: &mut SeatViews) -> Option<HostMes
                 return None;
             }
             match baylee_core::wire::decode::<Pending>(&req.pending) {
-                Ok(pending) => HostMessage::Choice(Box::new(pending)),
+                // A note this build cannot read is no note: the question
+                // stands without it.
+                Ok(pending) => HostMessage::Choice(
+                    Box::new(pending),
+                    (!req.context.is_empty())
+                        .then(|| baylee_core::wire::decode(&req.context).ok())
+                        .flatten()
+                        .map(Box::new),
+                ),
                 Err(e) => HostMessage::Failed(format!("unreadable choice: {e}")),
             }
         }

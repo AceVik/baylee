@@ -506,7 +506,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     )));
                 }
                 let spec = req.spec;
-                if matches!(spec, TargetSpec::AnyPlayer | TargetSpec::AnyOpponent) {
+                if eval::asks_for_one_player(&spec, (min, max)) {
                     let mut wizard = wizard;
                     wizard.stage = WizardStage::ChoosePlayer;
                     self.cast_wizard = Some(wizard);

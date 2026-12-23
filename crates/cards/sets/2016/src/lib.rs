@@ -409,6 +409,8 @@ pub mod displace;
 pub mod dissension_in_the_ranks;
 #[path = "emn/distemper_of_the_blood.rs"]
 pub mod distemper_of_the_blood;
+#[path = "emn/distended_mindbender.rs"]
+pub mod distended_mindbender;
 #[path = "emn/docent_of_perfection.rs"]
 pub mod docent_of_perfection;
 #[path = "cn2/domesticated_hydra.rs"]
@@ -643,6 +645,8 @@ pub mod general_tazri;
 pub mod geralf_s_masterpiece;
 #[path = "kld/ghirapur_guide.rs"]
 pub mod ghirapur_guide;
+#[path = "kld/ghirapur_orrery.rs"]
+pub mod ghirapur_orrery;
 #[path = "soi/ghoulcaller_s_accomplice.rs"]
 pub mod ghoulcaller_s_accomplice;
 #[path = "soi/ghoulsteed.rs"]
@@ -931,6 +935,8 @@ pub mod loam_larva;
 pub mod lone_rider;
 #[path = "kld/long_finned_skywhale.rs"]
 pub mod long_finned_skywhale;
+#[path = "emn/long_road_home.rs"]
+pub mod long_road_home;
 #[path = "kld/longtusk_cub.rs"]
 pub mod longtusk_cub;
 #[path = "kld/lost_legacy.rs"]

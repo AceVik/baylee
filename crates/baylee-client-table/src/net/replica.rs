@@ -402,7 +402,7 @@ impl Binding {
         if self.has_view
             && matches!(
                 message,
-                crate::host::HostMessage::View(..) | crate::host::HostMessage::Choice(_)
+                crate::host::HostMessage::View(..) | crate::host::HostMessage::Choice(_, _)
             )
         {
             let mut j = self.table.lock();

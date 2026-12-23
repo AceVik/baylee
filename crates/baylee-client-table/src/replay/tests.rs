@@ -113,7 +113,7 @@ fn play_with_policy<D: baylee_engine::engine::LoopDetection>(
         for message in messages {
             match message {
                 HostMessage::View(v, _) => latest = Some(*v),
-                HostMessage::Choice(p) => question = Some(*p),
+                HostMessage::Choice(p, _) => question = Some(*p),
                 HostMessage::Failed(why) => panic!("the host refused: {why}"),
                 _ => {}
             }
@@ -237,7 +237,7 @@ fn kind(message: &HostMessage) -> &'static str {
     match message {
         HostMessage::Static(_) => "static",
         HostMessage::View(..) => "view",
-        HostMessage::Choice(_) => "choice",
+        HostMessage::Choice(_, _) => "choice",
         HostMessage::Failed(_) => "failed",
         HostMessage::Curtain => "curtain",
         HostMessage::Jump => "jump",
@@ -498,7 +498,7 @@ fn a_step_on_is_a_view_and_every_other_move_a_jump() {
         assert!(
             end.iter().any(|m| matches!(
                 m,
-                HostMessage::Choice(p) if matches!(**p, Pending::GameOver(_))
+                HostMessage::Choice(p, _) if matches!(**p, Pending::GameOver(_))
             )),
             "the end is a GameOver"
         );

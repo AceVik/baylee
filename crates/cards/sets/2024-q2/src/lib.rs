@@ -95,6 +95,8 @@ pub mod bloodsoaked_insight;
 pub mod boggart_trawler;
 #[path = "otj/boneyard_desecrator.rs"]
 pub mod boneyard_desecrator;
+#[path = "otj/bonny_pall_clearcutter.rs"]
+pub mod bonny_pall_clearcutter;
 #[path = "otj/boom_box.rs"]
 pub mod boom_box;
 #[path = "otj/bounding_felidar.rs"]
@@ -621,6 +623,8 @@ pub mod outcaster_trailblazer;
 pub mod outlaw_medic;
 #[path = "otj/outlaw_stitcher.rs"]
 pub mod outlaw_stitcher;
+#[path = "otj/outlaws_fury.rs"]
+pub mod outlaws_fury;
 #[path = "otj/overzealous_muscle.rs"]
 pub mod overzealous_muscle;
 #[path = "mh3/party_thrasher.rs"]
@@ -735,6 +739,8 @@ pub mod rosecot_knight;
 pub mod roxanne_starfall_savant;
 #[path = "otc/rumbleweed.rs"]
 pub mod rumbleweed;
+#[path = "otj/rush_of_dread.rs"]
+pub mod rush_of_dread;
 #[path = "mh3/rush_of_inspiration.rs"]
 pub mod rush_of_inspiration;
 #[path = "otj/ruthless_lawbringer.rs"]
@@ -923,6 +929,8 @@ pub mod thief_of_existence;
 pub mod thieving_varmint;
 #[path = "otj/this_town_ain_t_big_enough.rs"]
 pub mod this_town_ain_t_big_enough;
+#[path = "mh3/thraben_charm.rs"]
+pub mod thraben_charm;
 #[path = "otj/three_steps_ahead.rs"]
 pub mod three_steps_ahead;
 #[path = "mh3/thriving_skyclaw.rs"]
@@ -935,6 +943,8 @@ pub mod thunder_lasso;
 pub mod thunder_salvo;
 #[path = "otc/thunderclap_drake.rs"]
 pub mod thunderclap_drake;
+#[path = "otj/tinybones_joins_up.rs"]
+pub mod tinybones_joins_up;
 #[path = "otj/tinybones_the_pickpocket.rs"]
 pub mod tinybones_the_pickpocket;
 #[path = "mh3/titans_vanguard.rs"]
@@ -999,6 +1009,8 @@ pub mod vengeful_townsfolk;
 pub mod vial_smasher_gleeful_grenadier;
 #[path = "otc/vihaan_goldwaker.rs"]
 pub mod vihaan_goldwaker;
+#[path = "mh3/voidpouncer.rs"]
+pub mod voidpouncer;
 #[path = "otj/voracious_varmint.rs"]
 pub mod voracious_varmint;
 #[path = "otj/vraska_joins_up.rs"]
@@ -1045,3 +1057,5 @@ pub mod wumpus_aberration;
 pub mod wurmcoil_larva;
 #[path = "otj/wylie_duke_atiin_hero.rs"]
 pub mod wylie_duke_atiin_hero;
+#[path = "otc/yuma_proud_protector.rs"]
+pub mod yuma_proud_protector;

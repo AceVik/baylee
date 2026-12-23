@@ -626,6 +626,25 @@ express at all yet.
   stack (CR 702.102b, CR 709.4d), choosing targets for the left half then the
   right half, and resolving the left half's instructions followed by the right
   half's instructions (CR 702.102d).
+- `CardDef.copies: CopyLimit`: how many copies one deck can have, where the
+  card prints it. `CopyLimit::Any` is "A deck can have any number of cards
+  named …", `CopyLimit::UpTo(7)` is "up to seven", and the default
+  `CopyLimit::Format` leaves it to the format. It is a fact for deck
+  construction (`baylee_cards::formats::copy_limit`), not an ability: a game
+  never reads it.
+- `Modifier::Rule(StaticRule)` is a static ability that changes one rule of the
+  game for what it names and no characteristic (CR 604.1, 613.11): the legend
+  rule off, blocking despite shadow or as though with reach against some
+  attackers, what an Equipment can't be attached to, more lands or no search
+  for the players named, abilities as though with haste, "can't be beamed up".
+  The static ability's filter says which permanents, `Filter::Any` stands
+  where the rule names players itself. `StaticRule` holds the list and
+  `baylee-engine/src/static_rules.rs` one question per rule, asked by the code
+  that applies the ordinary rule. A new one is a variant at the end with a bit
+  of its own, its question, and its arm in `scriptgen/lane_static_rules.rs`.
+- `FaceDef.beam_me_up: Option<ManaCost>` is a printed "Beam me up {cost}": the
+  card may be cast from its owner's graveyard for that mana and a creature
+  returned to hand, and the spell is exiled when it leaves the stack.
 - `AbilityDef::Unearth { cost }` (`unearth!`), `AbilityDef::Encore { cost }`
   (`encore!`), `embalm!`, and `eternalize!` — sorcery-speed graveyard activated
   abilities (CR 702.84a, CR 702.141a, CR 702.128a, CR 702.129a).
@@ -1500,7 +1519,8 @@ actually entering its owner's graveyard. Both histories reset at turn start;
 neither inspects the current graveyard to reconstruct past events.
 
 
-`EntersBattlefield(filter)`, `LeavesBattlefield(filter)`, `LeavesGraveyard(filter)`, `Dies(filter)`,
+`EntersBattlefield(filter)`, `LeavesBattlefield(filter)`, `LeavesGraveyard(filter)`,
+`PutIntoGraveyard { origin, filter }`, `Dies(filter)`,
 `SpellCast(filter)`, `Draws(rel)`, `DrawsExceptFirst(rel)`,
 `FirstNoncreatureSpellCast(rel)`, `Attacks(filter)`, `BecomesTarget`,
 `EntersBattlefieldEvoked`, `StepBegin { step, whose }`,
@@ -1513,6 +1533,22 @@ neither inspects the current graveyard to reconstruct past events.
 so a spell whose delve exiles the cards does not see them. The codegen reader
 lowers `T:Mode$ ChangesZone | Origin$ Graveyard | Destination$ Any` on a card
 valid-string (`Card.Self` leaving the graveyard is refused).
+
+`PutIntoGraveyard { origin, filter }` is "whenever a [filter] card is put into
+a graveyard from anywhere" (`origin: None`) or from one zone
+(`Some(ZoneRef::Library)`), once per card; whose graveyard is ownership, said
+in the filter (CR 400.3). It is never a leaves-the-battlefield ability, even
+for a card that comes from there (CR 603.6c): the card is read as it is in the
+graveyard, and the sources asked are those that exist right after the event
+(CR 603.10), so a permanent destroyed together with the card does not see it,
+and a card with `zone = TriggerZone::Graveyard` sees the cards put there
+together with it. "When this is put into a graveyard from anywhere" is
+`filter: &Filter::This` with that zone (CR 113.6k). A token is no card and is
+seen by its own `Filter::This` alone (CR 111.7). The reader lowers `Mode$
+ChangesZone | Origin$ Any` or `Library` `| Destination$ Graveyard` and refuses
+a valid-string from anywhere without `!token`, which would mean permanents,
+and `TriggeredCardController`, which names somebody else than the owner for a
+permanent another player controlled.
 
 Delve and "exiled with it" (CR 607.2q): the cards delve exiles to pay a spell's
 cost are marked `Rider::ExiledWith` the spell on the stack and carried by
@@ -2039,7 +2075,9 @@ as its bound; not a cast and no land drop), `OptionalBasicLandSearchFor`,
 `GraveyardToHand`, `GraveyardToBattlefield`, `YourGraveyardToBattlefield {
 filter, tapped }` (every matching card in your graveyard, untargeted, read
 before any moves and tapped as it arrives: World Shaper's and Lumra's
-"return all land cards from your graveyard to the battlefield tapped"),
+"return all land cards from your graveyard to the battlefield tapped"; from
+rules revision 6 `GraveyardToBattlefield` with several targets moves them as one
+event too),
 `Earthbend(n)` (CR 701.66a, on the ability's first
 target, `TargetReq::one(TargetSpec::Object(&Filter::YOUR_LAND))`: the land
 becomes a 0/0 land creature with haste, gets `n` +1/+1 counters, and a
@@ -3887,6 +3925,34 @@ The compact DSL value 255 explicitly means unbounded, not exactly 255:
 caps that maximum to its actual legal options. Both pending bounds are `u32`;
 exactly-X targeting also preserves the full X instead of truncating at 255.
 
+`TargetReq::up_to_amount(spec, &Amount)`, `exactly_amount(spec, &Amount)` and
+`counted(spec, &min, &max)` print a number of targets that is itself a count:
+"up to X target creatures, where X is the number of verse counters on this",
+"up to that many", "if the gift was promised, instead two target cards"
+(`Amount::IfCondition` with `Condition::GiftWasPromised`, `Bargained`, or
+`YourTurn` and the main phases of `DuringStep`). The engine reads the count
+once, when the targets are chosen and before any cost is paid (CR 601.2c,
+602.2b, 603.3d): a sacrificed source still counts, a later change takes no
+target back, and a copy keeps the number it copied. Only an amount with an
+answer at that moment may be a bound
+(`Amount::known_when_targets_are_chosen`); any other is a compile error of the
+card and never a bound of 0. The literal `min` and `max` beside it hold the
+widest range possible. A count cannot be combined with another
+`TargetConstraint`. A kicked spell with another requirement keeps
+`FaceDef::kicked_targets`, and one target per kick `times_kicked_plus`.
+
+"Any number of target players" is `TargetReq::up_to(TargetSpec::AnyPlayer,
+255)`, "two target opponents" `exactly(TargetSpec::AnyOpponent, 2)`; the
+effects then name them all as `PlayerRel::Chosen`. `DrawCardsFor`,
+`DiscardHand`, `DiscardForPlayers`, `DiscardAmountForPlayers`, `Mill`,
+`LoseLife`, `GainLifeFor`, `SacrificeFilter`, `SacrificeAmountForPlayers` and
+`ExileGraveyard` act on each of them in turn order. What acts on one player
+(`SearchLibraryOf`, `ScryFor`, a coin, `YouAndTargetOpponent`) goes inside
+`ForEachPlayer { players: PlayerRel::Chosen, .. }` with
+`PlayerRel::EventPlayer`, and so does an amount that differs from one player
+to the next. An "any target" requirement never makes `Chosen` more than one
+player: its players and its permanents are reached by `DealDamage` together.
+
 `Effect::PayManaToPreventDamage { player, amount }` captures its affected player,
 opens a mana-only resolution window, then asks `NumberPrompt::ManaPayment`.
 `ManaPayment::AnyAmount { preventable_damage }` describes the benefit, not a
@@ -4557,6 +4623,18 @@ The verbs that go with it:
   cards … you may put a creature card and/or a land card from among them onto
   the battlefield. Put the rest on the bottom in a random order" (Ojer
   Kaslem: `count: Amount::EventAmount`, `picks: &[&Filter::CREATURE, &Filter::LAND]`).
+- `Effect::PickEach { from, picks, rest }` — the same for any cards and any
+  destination: "look at the top four cards of your library. You may reveal a
+  creature card and/or a land card from among them and put them into your
+  hand. Put the rest on the bottom in any order" is
+  `from: PickFrom::LookedTop { count, reveal_picked: true }`, one
+  `CardPick { filter, to }` for each kind in printed order, and
+  `rest: ChooseMove::BottomOfLibraryChosenOrder`. `PickFrom::RevealedTop`
+  shows the cards to everybody, `PickFrom::Zone(ChooseZone)` takes the cards
+  of a zone ("you may put a creature card and/or a land card from your hand
+  onto the battlefield", `rest: ChooseMove::None`). A card is taken for one
+  pick only, and everything moves as one event: never write two choices one
+  after another for a sentence that names both cards.
 - `ReflexiveEvent::Sacrificed(&Filter)` — "you may sacrifice a creature.
   When you do, …": `Effect::MayDo { effects: &[Effect::SacrificeFilter { who: PlayerRel::You, filter: &Filter::CREATURE }] }`
   directly followed by `Effect::Reflexive { when: ReflexiveEvent::Sacrificed(&Filter::CREATURE), effects, target }`
@@ -4616,6 +4694,18 @@ Filters:
   recipient are the exact incarnations recorded by the damage event; a
   returned permanent is a new object. Damage history is engine state, so
   public-view readers answer unknown rather than infer it from marked damage.
+- `Filter::DealtDamageToPlayerThisTurn(who)` — dealt damage this turn to a
+  player `who` names, combat damage or not, as the object it is now
+  (CR 400.7): "target creature that dealt damage to you this turn"
+  (*Reciprocate*, `PlayerRel::You`), "if this creature dealt damage to an
+  opponent this turn" (`Condition::SourceMatches` of
+  `PlayerRel::EachOpponent`), an opponent who has left since included
+  (CR 800.4a). The reader writes it for `dealtDamageToYouThisTurn` and
+  `dealtDamageToOppThisTurn`; the history is in no view, so the client and the
+  house AI answer unknown.
+- `Filter::HasToxic` — has toxic, whatever the number (CR 702.164a), read off
+  the abilities it has now: a creature that lost its abilities has none. The
+  reader writes it for `withToxic`.
 - `Filter::BlockingSource` / `BlockedBySource` now also answer for a source
   that has left the battlefield, as it last existed (Abu Ja'far:
   `Trigger::Dies(&Filter::This)` →
@@ -5568,6 +5658,12 @@ non-targeting choice among cards in exile with the required owner relation and
 at least `n` such counters, then removes exactly `n`. Candidates follow seat
 and stable zone order, and the choice is validated again before removal.
 `counters::HIT` is the shared hit-counter id [Mari, the Killing Quill].
+`Effect::ExileEventCardFromGraveyard` is the first of them without counters:
+"exile that card" about the card the trigger's event put into a graveyard, from
+the battlefield or from anywhere [Planar Void, Wight]. At the head of a
+`MayDo` it is what "if you do" asks: with the card gone nobody is asked. After
+it `TargetSpec::EventObject` is the card in exile, so a copy is "a copy of that
+card" [Myrkul, Lord of Bones] and not "of that creature" as it died.
 
 These are rules modifiers, not layer effects with a locked object set. Spell
 costs are evaluated against the projected stack object and activation costs
@@ -6101,7 +6197,7 @@ Each triggers once per keyword instance (`layers::keyword_instances`):
   - `AbilityDef::Modal { modes, choose, can_repeat_modes }` and `ModeCount::{THREE, FOUR, FIVE}` (`CR 700.2d`, `CR 608.2c`, `CR 707.10`): when `can_repeat_modes: true` (*Mystic Confluence*, *Fiery Confluence*, *Sublime Epiphany*/Confluence-style multi-picks), offers `CastModeKind::RepeatedModes(u32)` (4 bits per mode `0..8`) and stores `Rider::RepeatedModes(u32)` on the stack object, asking target clauses once per chosen mode occurrence in printed order (allowing repeated occurrences of a targeted mode to name either the same or different legal targets), preserving multiplicities and per-occurrence targets across spell copies, and resolving each chosen occurrence in printed order.
 
 - **Modified Reanimation/Blink, Donor Activated Abilities, Continuous Alt-Cost Permissions, Same-Controller Targets, and Excess Damage (`CR 115.1`, `CR 118.9`, `CR 120.10`, `CR 601.3e`, `CR 611.2e`, `CR 613.1f`):**
-  - `Effect::MoveAndModify { subject, expected_origin, blink, owner_control, tapped, face, counters, modifiers, duration, attach_source, when_source_leaves }` (`MoveSubject::{Target, AllInZone}`, `SourceLeaveAction::{Sacrifice, Exile}`) moves or blinks object(s) onto the battlefield with `modifiers` bound to the entering incarnation before ETB replacement/trigger checks (`CR 611.2e`), optional entry `counters`, optional source Aura attachment (`attach_source`), and optional source-LTB cleanup (`when_source_leaves`, e.g. *Animate Dead*, *Necromancy*, *Enduring Curiosity*, *Abuelo's Awakening*).
+  - `Effect::MoveAndModify { subject, expected_origin, blink, owner_control, tapped, face, counters, modifiers, duration, attach_source, when_source_leaves }` (`MoveSubject::{Target, AllInZone}`, `SourceLeaveAction::{Sacrifice, Exile}`) moves or blinks object(s) onto the battlefield with `modifiers` bound to the entering incarnation before ETB replacement/trigger checks (`CR 611.2e`), optional entry `counters`, optional source Aura attachment (`attach_source`), and optional source-LTB cleanup (`when_source_leaves`, e.g. *Animate Dead*, *Necromancy*, *Enduring Curiosity*, *Abuelo's Awakening*). From rules revision 6 the cards of one instruction, every card of `AllInZone` or several targets of one `Target`, move as one event: they leave together, their entry choices are made before any of them enters, and an Aura can't enchant another arrival (`CR 101.4`, `CR 303.4f`).
   - `Modifier::GainActivatedAbilitiesOf { filter, zone }` (`AbilityDonorZone::{Battlefield, Graveyard(PlayerRel), LinkedExile, Exile(PlayerRel), TopOfYourLibrary}`, `Layer::Ability`, `CR 613.1f`) grants affected permanents all activated abilities (including loyalty and intrinsic basic-land mana abilities) of donor objects matching `filter` in `zone`, with cycle-safe transitive battlefield resolution (*Experiment Kraj*, *Necrotic Ooze*, *Dark Impostor*, *Manascape Refractor*, *Mirran Safehouse*, *Conspicuous Snoop*).
   - `Modifier::MayCastWithAltCost { who, zones, grant_zone_permission, allow_lands, with_flash, max_mana_value, once_per_turn, price }` (`static_ability!(card_filter, Modifier::MayCastWithAltCost { .. })`, `AltCastZones::{AnyPermitted, Zones(&[ZoneRef]), TopOfLibrary, LinkedExile}`, `AltCastPrice::{Mana(ManaCost), PayLifeEqualToManaValue}`, `CR 118.9`, `CR 601.3e`) offers alternative-cost casting (`CastModeKind::Permission` or `CastModeKind::LibraryTopLife`) for cards/faces matching `card_filter` (`Filter::Any`, `Filter::CREATURE`, or `Filter::This`), granting zone access (and optional land plays) only when `grant_zone_permission: true` (*Bolas's Citadel*, *Valgavoth*) and strictly piggybacking on existing non-alternative zone permissions when `grant_zone_permission: false` (*As Foretold*, *Fires of Invention*, *Aluren*, *Fist of Suns*).
   - `TargetConstraint::SameController` (`TargetReq::with_constraint(TargetConstraint::SameController)`, `TargetChooser::ConstrainedController`) restricts multi-object target groups to permanents sharing one controller or non-battlefield cards in one player's zone across spells, activations, triggers, `CR 115.7` retargeting, and `CR 608.2b` resolution re-checks; `ThisWay::ExcessDamage` (`CR 120.10`) sums excess damage dealt to creatures, planeswalkers, and battles earlier in the current resolution.

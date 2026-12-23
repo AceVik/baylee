@@ -65,6 +65,8 @@ pub mod archon_of_cruelty;
 pub mod archway_commons;
 #[path = "mh2/arcus_acolyte.rs"]
 pub mod arcus_acolyte;
+#[path = "stx/ardent_dustspeaker.rs"]
+pub mod ardent_dustspeaker;
 #[path = "stx/arrogant_poet.rs"]
 pub mod arrogant_poet;
 #[path = "c21/audacious_reshapers.rs"]
@@ -221,6 +223,8 @@ pub mod cursed_mirror;
 pub mod daemogoth_titan;
 #[path = "stx/daemogoth_woe_eater.rs"]
 pub mod daemogoth_woe_eater;
+#[path = "pmh2/dakkon_shadow_slayer.rs"]
+pub mod dakkon_shadow_slayer;
 #[path = "pmh2/damn.rs"]
 pub mod damn;
 #[path = "mh2/darkmoss_bridge.rs"]
@@ -261,6 +265,8 @@ pub mod dragon_s_rage_channeler;
 pub mod dragonsguard_elite;
 #[path = "pstx/dramatic_finale.rs"]
 pub mod dramatic_finale;
+#[path = "pstx/dream_strix.rs"]
+pub mod dream_strix;
 #[path = "pmh2/dress_down.rs"]
 pub mod dress_down;
 #[path = "mh2/drey_keeper.rs"]
@@ -569,6 +575,8 @@ pub mod mavinda_students_advocate;
 pub mod mental_journey;
 #[path = "stx/mentor_s_guidance.rs"]
 pub mod mentor_s_guidance;
+#[path = "stx/mercurial_transformation.rs"]
+pub mod mercurial_transformation;
 #[path = "mh2/mine_collapse.rs"]
 pub mod mine_collapse;
 #[path = "mh2/mistvault_bridge.rs"]
@@ -775,6 +783,8 @@ pub mod secret_rendezvous;
 pub mod sedgemoor_witch;
 #[path = "pstx/selfless_glyphweaver.rs"]
 pub mod selfless_glyphweaver;
+#[path = "c21/sequence_engine.rs"]
+pub mod sequence_engine;
 #[path = "stx/serpentine_curve.rs"]
 pub mod serpentine_curve;
 #[path = "pmh2/serra_s_emissary.rs"]

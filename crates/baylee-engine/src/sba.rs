@@ -83,6 +83,11 @@ fn legend_choice(state: &GameState) -> Option<(PlayerId, Vec<baylee_core::ids::O
                     .supertypes
                     .contains(SupertypeSet::LEGENDARY)
                 && obj.kind == ObjectKind::Permanent
+                && !crate::static_rules::holds(
+                    state,
+                    obj,
+                    baylee_cards_dsl::StaticRule::NoLegendRule,
+                )
             {
                 let name = obj.characteristics().name.get();
                 if let Some(i) = first_seen.iter().position(|&(n, _)| n == name) {
@@ -768,6 +773,7 @@ fn attachment_sbas(
                     // Equipment stays on the battlefield unattached.
                     && !crate::eval::protected_from(state, host, id)
                     && (!is_aura || crate::eval::permits_enchantment(state, host, id))
+                    && !crate::static_rules::cant_be_attached_to(state, obj, h)
             })
         });
         if host_ok {

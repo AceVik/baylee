@@ -151,6 +151,8 @@ pub mod endrider_catalyzer;
 pub mod endrider_spikespitter;
 #[path = "dft/engine_rat.rs"]
 pub mod engine_rat;
+#[path = "dft/explosive_getaway.rs"]
+pub mod explosive_getaway;
 #[path = "dft/fang_guardian.rs"]
 pub mod fang_guardian;
 #[path = "dft/fearless_swashbuckler.rs"]
@@ -289,6 +291,8 @@ pub mod nesting_bot;
 pub mod night_market;
 #[path = "dft/nimble_thopterist.rs"]
 pub mod nimble_thopterist;
+#[path = "dft/oildeep_gearhulk.rs"]
+pub mod oildeep_gearhulk;
 #[path = "drc/on_wings_of_gold.rs"]
 pub mod on_wings_of_gold;
 #[path = "dft/ooze_patrol.rs"]
@@ -457,6 +461,8 @@ pub mod tsagan_raider_warlord;
 pub mod tune_up;
 #[path = "dft/tyrox_saurid_tyrant.rs"]
 pub mod tyrox_saurid_tyrant;
+#[path = "pw25/unlucky_cabbage_merchant.rs"]
+pub mod unlucky_cabbage_merchant;
 #[path = "dft/unstoppable_plan.rs"]
 pub mod unstoppable_plan;
 #[path = "dft/unswerving_sloth.rs"]

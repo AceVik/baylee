@@ -5426,24 +5426,8 @@ impl Tx<'_> {
         {
             return self.deny("unsupported `ClassLevelGained` execution chain".to_string());
         }
-        let targets = chain.target.as_deref().map_or_default(|t| {
-            if let Some(max) = chain.target_up_to {
-                if max == 1 {
-                    format!(", targets = Some(TargetReq::up_to_one({t}))")
-                } else {
-                    format!(", targets = Some(TargetReq::up_to({t}, {max}))")
-                }
-            } else if let Some(n) = chain.target_exact {
-                format!(", targets = Some(TargetReq::exactly({t}, {n}))")
-            } else if let Some((min, max)) = chain.target_range {
-                format!(
-                    ", targets = Some({})",
-                    Self::wave28a_format_range_req(t, min, max)
-                )
-            } else {
-                format!(", targets = Some(TargetReq::one({t}))")
-            }
-        });
+        let targets =
+            Self::target_req_expr(&chain).map_or_default(|req| format!(", targets = Some({req})"));
         self.body.abilities.push(format!(
             "triggered!(Trigger::ClassLevelGained({level}), &[{}]{targets})",
             chain.effects.join(", ")
@@ -5485,6 +5469,12 @@ impl Tx<'_> {
             {
                 return self
                     .deny("`Overload` beside other spell costs or multiple abilities".to_string());
+            }
+            if let Some(several) =
+                super::lane_values::overload_of_several(&self.body.abilities[0], &overload_mana)
+            {
+                self.body.abilities[0] = several;
+                return Some(());
             }
             let Some((effect_raw, filter_ref)) = parse_single_target_spell(&self.body.abilities[0])
             else {
@@ -6357,7 +6347,7 @@ fn is_single_rust_expr(slice_body: &str) -> bool {
     depth == 0 && !slice_body.is_empty()
 }
 
-fn map_overload_effect(effect_raw: &str, filter_ref: &str) -> Option<String> {
+pub(super) fn map_overload_effect(effect_raw: &str, filter_ref: &str) -> Option<String> {
     if effect_raw == "Effect::TapTarget" {
         return Some(format!("Effect::TapAll {{ filter: {filter_ref} }}"));
     }

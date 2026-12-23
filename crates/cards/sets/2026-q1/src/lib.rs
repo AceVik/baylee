@@ -67,6 +67,8 @@ pub mod baxter_fly_in_the_ointment;
 pub mod baxter_stockman;
 #[path = "tmt/bebop_rocksteady.rs"]
 pub mod bebop_rocksteady;
+#[path = "tmc/bebop_skull_crossbones.rs"]
+pub mod bebop_skull_crossbones;
 #[path = "tmt/bebop_warthog_warrior.rs"]
 pub mod bebop_warthog_warrior;
 #[path = "ecc/belonging.rs"]
@@ -221,6 +223,8 @@ pub mod donatello_turtle_techie;
 pub mod donatello_way_with_machines;
 #[path = "tmc/double_jump.rs"]
 pub mod double_jump;
+#[path = "ecc/dread_tiller.rs"]
+pub mod dread_tiller;
 #[path = "tmt/dream_beavers.rs"]
 pub mod dream_beavers;
 #[path = "ecl/dream_seizer.rs"]
@@ -501,6 +505,8 @@ pub mod merrow_skyswimmer;
 pub mod metalhead;
 #[path = "tmt/michelangelo_game_master.rs"]
 pub mod michelangelo_game_master;
+#[path = "tmt/michelangelo_improviser.rs"]
+pub mod michelangelo_improviser;
 #[path = "tmt/michelangelo_mutant_bff.rs"]
 pub mod michelangelo_mutant_bff;
 #[path = "tmc/michelangelo_on_the_scene.rs"]
@@ -607,6 +613,8 @@ pub mod prehistoric_turtlesaurus;
 pub mod prideful_feastling;
 #[path = "tmt/primordial_pachyderm.rs"]
 pub mod primordial_pachyderm;
+#[path = "ecl/prismabasher.rs"]
+pub mod prismabasher;
 #[path = "ecl/prismatic_undercurrents.rs"]
 pub mod prismatic_undercurrents;
 #[path = "ecl/protective_response.rs"]
@@ -851,6 +859,8 @@ pub mod turtle_blimp;
 pub mod turtle_lair;
 #[path = "tmt/turtle_power.rs"]
 pub mod turtle_power;
+#[path = "tmc/turtle_tracks.rs"]
+pub mod turtle_tracks;
 #[path = "tmt/turtle_van.rs"]
 pub mod turtle_van;
 #[path = "tmt/turtles_in_time.rs"]

@@ -249,6 +249,8 @@ pub mod djinni_windseer;
 pub mod dragon_s_fire;
 #[path = "afr/dragon_turtle.rs"]
 pub mod dragon_turtle;
+#[path = "mid/dreadhound.rs"]
+pub mod dreadhound;
 #[path = "afr/drider.rs"]
 pub mod drider;
 #[path = "afr/drizzt_do_urden.rs"]
@@ -275,6 +277,8 @@ pub mod dwarfhold_champion;
 pub mod earth_cult_elemental;
 #[path = "mid/eaten_alive.rs"]
 pub mod eaten_alive;
+#[path = "afr/ebondeath_dracolich.rs"]
+pub mod ebondeath_dracolich;
 #[path = "afc/ebony_fly.rs"]
 pub mod ebony_fly;
 #[path = "afr/eccentric_apprentice.rs"]
@@ -353,6 +357,8 @@ pub mod fly;
 pub mod forsworn_paladin;
 #[path = "mid/foul_play.rs"]
 pub mod foul_play;
+#[path = "afr/froghemoth.rs"]
+pub mod froghemoth;
 #[path = "mid/galedrifter.rs"]
 pub mod galedrifter;
 #[path = "mid/galvanic_iteration.rs"]
@@ -519,6 +525,8 @@ pub mod lier_disciple_of_the_drowned;
 pub mod liesa_forgotten_archangel;
 #[path = "afr/lightfoot_rogue.rs"]
 pub mod lightfoot_rogue;
+#[path = "afr/loathsome_troll.rs"]
+pub mod loathsome_troll;
 #[path = "mid/locked_in_the_cemetery.rs"]
 pub mod locked_in_the_cemetery;
 #[path = "afr/long_rest.rs"]
@@ -773,6 +781,8 @@ pub mod skeletal_swarming;
 pub mod skullport_merchant;
 #[path = "mid/slaughter_specialist.rs"]
 pub mod slaughter_specialist;
+#[path = "mid/slogurk_the_overslime.rs"]
+pub mod slogurk_the_overslime;
 #[path = "mid/sludge_monster.rs"]
 pub mod sludge_monster;
 #[path = "mid/smoldering_egg.rs"]
@@ -911,6 +921,8 @@ pub mod werewolf_pack_leader;
 pub mod westgate_regent;
 #[path = "afr/white_dragon.rs"]
 pub mod white_dragon;
+#[path = "afr/wight.rs"]
+pub mod wight;
 #[path = "afc/wild_magic_sorcerer.rs"]
 pub mod wild_magic_sorcerer;
 #[path = "afr/wild_shape.rs"]

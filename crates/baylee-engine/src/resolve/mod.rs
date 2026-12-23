@@ -95,6 +95,7 @@ pub(crate) use remembered::{
     RememberedObject, matches_remembered_filter, remembered_amount, remembered_controllers,
     remembered_owners, remembered_players_live,
 };
+mod pick_each;
 mod regeneration;
 mod retarget;
 mod reveal_put;
@@ -166,6 +167,7 @@ mod resume;
 mod search;
 mod search_group;
 mod settle;
+mod several_players;
 mod shared_land;
 mod upgrade;
 pub(crate) mod vote;
@@ -2431,8 +2433,7 @@ pub(super) fn players_of(
                     .then(|| res.target_players.iter().next())
                     .flatten()
             })
-            .into_iter()
-            .collect(),
+            .map_or_else(|| several_players::targeted(state, res), |p| vec![p]),
         // Only an instruction applying to each player names one, and it
         // reads its amounts through `amount_for_player`.
         PlayerRel::Recipient => Vec::new(),
@@ -2478,7 +2479,26 @@ pub(super) fn players_of(
             .collect(),
         // Of the triggering attacker, or the source for a nontriggered instruction (CR 508.5).
         PlayerRel::DefendingPlayer => {
-            eval::defending_player_of(state, res.event_object.unwrap_or(res.source), you)
+            let named = res.event_object.unwrap_or(res.source);
+            // The event of "becomes blocked" is about the blocker, which
+            // attacked nobody: the attacker is the source or what it is
+            // attached to.
+            // COMPAT(rules_revision 6): below it the blocker was asked, and
+            // with several opponents the instruction found nobody.
+            let attacker = if state.rules_revision < 6 {
+                named
+            } else {
+                [
+                    Some(named),
+                    Some(res.source),
+                    attached_host(state, res).map(|(host, _)| host),
+                ]
+                .into_iter()
+                .flatten()
+                .find(|&object| eval::last_defender(state, object).is_some())
+                .unwrap_or(named)
+            };
+            eval::defending_player_of(state, attacker, you)
                 .into_iter()
                 .collect()
         }
@@ -2814,7 +2834,9 @@ fn run_inner(state: &mut GameState, res: &mut Resolution) -> Flow {
                 .into_iter()
                 .collect();
         }
-        while let Some(step) = res.subject.take_modal_step(res.effects.len() - res.pc) {
+        // Counted with what follows a branch, as a frame is.
+        let left = res.effects.len() - res.pc + res.subject.outer_left;
+        while let Some(step) = res.subject.take_modal_step(left) {
             res.targets = step.targets;
             res.target_players = step.target_players;
             res.chosen_player = (res.target_players.len() == 1)
@@ -3249,9 +3271,15 @@ fn may_clause_possible(state: &GameState, res: &Resolution, effects: &[Effect]) 
                 && !o.status.contains(crate::object::Status::PHASED_OUT)
                 && o.counters.get(*kind) >= *n
         }),
-        [Effect::ExileEventFromGraveyardWithCounters { .. }, ..] => {
-            subjects::event_in_graveyard(state, res).is_some()
-        }
+        [
+            Effect::ExileEventFromGraveyardWithCounters { .. }
+            | Effect::ExileEventCardFromGraveyard
+            | Effect::CaptureAffected {
+                first: [Effect::ExileEventCardFromGraveyard, ..],
+                ..
+            },
+            ..,
+        ] => subjects::event_in_graveyard(state, res).is_some(),
         [Effect::RemoveCountersFromChosenExile { owner, kind, n }, ..] => {
             !exile_counters::candidates(state, res, *owner, *kind, *n).is_empty()
         }
@@ -3296,7 +3324,20 @@ fn run_nested_with(
     let frames_before = res.subject.target_restore_frames.len();
     let capture_before = res.subject.capture_frames.len();
     let repeat_before = res.subject.repeat_frames.len();
-    let outer_after_len = res.effects.len().saturating_sub(res.pc + 1);
+    // COMPAT(rules_revision 6): below it a branch counted only its own
+    // instructions, and an effect that comes back to itself, last in the
+    // branch, took the frame of the one around the branch for its own and did
+    // nothing; that one then began again. Last Light of Durin's Day never
+    // searched for it, once in a resolution. A second time would go on without
+    // end (Swift Warkite), and no recorded game has one: from then on an older
+    // game counts right as well.
+    let whole = state.rules_revision >= 6 || res.subject.frame_taken;
+    let outer_left = res.subject.outer_left;
+    let outer_after_len = if whole {
+        0
+    } else {
+        res.effects.len().saturating_sub(res.pc + 1)
+    };
     let mut nested = Resolution {
         source: res.source,
         on_stack: res.on_stack,
@@ -3323,8 +3364,15 @@ fn run_nested_with(
         this_way_from: res.this_way_from,
         coin_stake: None,
     };
+    if whole {
+        nested.subject.outer_left = res.instructions_left();
+    }
     let flow = run(state, &mut nested);
     res.subject = nested.subject.clone();
+    res.subject.outer_left = outer_left;
+    res.subject.frame_taken |= res.subject.target_restore_frames.len() < frames_before
+        || res.subject.capture_frames.len() < capture_before
+        || res.subject.repeat_frames.len() < repeat_before;
     state.resolution_chosen_color = res.subject.chosen_color.map(|c| (res.source, c));
     state.resolution_chosen_number = res.subject.chosen_number.map(|n| (res.source, n));
     state.resolution_remembered = res
@@ -3349,7 +3397,7 @@ fn run_nested_with(
                     frame.tail_from_end += outer_after_len;
                 }
             }
-            for frame in &mut res.subject.capture_frames[capture_before..] {
+            for frame in res.subject.capture_frames.iter_mut().skip(capture_before) {
                 frame.tail_from_end += outer_after_len;
             }
             if res.subject.repeat_frames.len() > repeat_before {
@@ -3379,7 +3427,7 @@ fn run_nested_with(
                     frame.tail_from_end += outer_after_len;
                 }
             }
-            for frame in &mut res.subject.capture_frames[capture_before..] {
+            for frame in res.subject.capture_frames.iter_mut().skip(capture_before) {
                 frame.tail_from_end += outer_after_len;
             }
             if res.subject.repeat_frames.len() > repeat_before {
@@ -3400,6 +3448,17 @@ fn run_nested_with(
 }
 
 impl Resolution {
+    /// How many instructions follow the current one: its own program's, and
+    /// those of the programs it runs inside of as a branch.
+    ///
+    /// An effect that comes back to itself (a capture, a repetition, a change
+    /// of target group) knows its frame by this number. It is the same before
+    /// and after a question splices the branch into the program around it, and
+    /// no two effects open at once share it.
+    fn instructions_left(&self) -> usize {
+        self.effects.len().saturating_sub(self.pc + 1) + self.subject.outer_left
+    }
+
     /// Object IDs currently bound to an explicit [`TargetSlot`] (`First`,
     /// `Second`, or `Third`).
     pub(super) fn slot_targets(&self, slot: TargetSlot) -> &[ObjectId] {

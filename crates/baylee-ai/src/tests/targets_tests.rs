@@ -838,3 +838,65 @@ fn with_second_and_third_target_chains_aim_each_slot_by_its_own_effect() {
         "AttachSlot destination aims at our own creature"
     );
 }
+
+/// "Any number of target players": everybody the effect is good for, and
+/// everybody it is bad for, but never the other side as well. A number the
+/// card fixes is filled up from the table.
+#[test]
+fn several_target_players_are_named_by_side() {
+    use baylee_cards_dsl::{Amount, Effect, Filter, PlayerRel, effect::Find};
+    let seats = |ids: &[u8]| -> Vec<PlayerId> { ids.iter().map(|id| PlayerId::new(*id)).collect() };
+    let v = view(0, &[20, 20, 20, 20], vec![]);
+    let harm: &[Effect] = &[
+        Effect::DiscardForPlayers {
+            who: PlayerRel::Chosen,
+            count: 3,
+        },
+        Effect::LoseLife {
+            amount: Amount::Fixed(3),
+            target: PlayerRel::Chosen,
+        },
+    ];
+    let good: &[Effect] = &[Effect::GainLifeFor {
+        amount: Amount::Fixed(6),
+        who: PlayerRel::Chosen,
+    }];
+    let find: &[Effect] = &[Effect::ForEachPlayer {
+        players: PlayerRel::Chosen,
+        effects: &[Effect::SearchLibraryOf {
+            library: PlayerRel::EventPlayer,
+            owner_searches: true,
+            filter: &Filter::Any,
+            mana_value: None,
+            finds: &[Find::HAND],
+            optional: false,
+        }],
+    }];
+    let named = |effects: &'static [Effect], offered: &[u8], min, max| {
+        let pending = Pending::ChooseTargets {
+            player: v.seat,
+            options: vec![],
+            player_options: seats(offered),
+            min,
+            max,
+            reason: baylee_engine::choice::TargetPrompt::Targets,
+        };
+        let context = baylee_engine::engine::DecisionContext {
+            effects,
+            ..Default::default()
+        };
+        let answer = agent().act_with_context(&v, &pending, &context);
+        assert_eq!(pending.answer_fault(&answer), None, "{answer:?} is taken");
+        let PlayerAction::ChooseTargets { objects, players } = answer else {
+            panic!("a target answer, not {answer:?}");
+        };
+        assert_eq!(objects, vec![]);
+        players
+    };
+    assert_eq!(named(harm, &[1, 2, 3], 0, 3), seats(&[1, 2, 3]));
+    assert_eq!(named(harm, &[0, 1, 2, 3], 0, 4), seats(&[1, 2, 3]));
+    assert_eq!(named(good, &[0, 1, 2, 3], 0, 4), seats(&[0]));
+    let two = named(good, &[0, 1, 2, 3], 2, 2);
+    assert_eq!((two.len(), two[0]), (2, PlayerId::new(0)));
+    assert_eq!(named(find, &[0, 1, 2, 3], 2, 2).len(), 2);
+}

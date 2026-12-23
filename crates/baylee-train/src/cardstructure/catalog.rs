@@ -59,6 +59,8 @@ impl Forest {
             if def.fuse {
                 children.push(self.field("CardDef.fuse", &def.fuse));
             }
+            // `CardDef::copies` is left out: it says how a deck is built, and
+            // no position in a game differs for it.
             let root = self.node("CardFace", &[], children);
             self.roots
                 .insert(format!("c/{}/{face}", def.index.get()), root);

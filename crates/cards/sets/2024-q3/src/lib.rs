@@ -21,6 +21,8 @@ pub mod abhorrent_oculus;
 pub mod abstergo_entertainment;
 #[path = "acr/achilles_davenport.rs"]
 pub mod achilles_davenport;
+#[path = "acr/adewale_breaker_of_chains.rs"]
+pub mod adewale_breaker_of_chains;
 #[path = "blb/agate_assault.rs"]
 pub mod agate_assault;
 #[path = "blb/agate_blade_assassin.rs"]
@@ -207,6 +209,8 @@ pub mod convert_to_slime;
 pub mod coordinated_clobbering;
 #[path = "blb/coruscation_mage.rs"]
 pub mod coruscation_mage;
+#[path = "dsk/cracked_skull.rs"]
+pub mod cracked_skull;
 #[path = "dsc/cramped_vents.rs"]
 pub mod cramped_vents;
 #[path = "blb/cruelclaw_s_heist.rs"]
@@ -263,6 +267,8 @@ pub mod desmond_miles;
 pub mod desynchronization;
 #[path = "acr/detained_by_legionnaires.rs"]
 pub mod detained_by_legionnaires;
+#[path = "blb/dewdrop_cure.rs"]
+pub mod dewdrop_cure;
 #[path = "blb/dire_downdraft.rs"]
 pub mod dire_downdraft;
 #[path = "blb/diresight.rs"]
@@ -295,6 +301,8 @@ pub mod duskmourn_s_domination;
 pub mod eagle_vision;
 #[path = "blb/early_winter.rs"]
 pub mod early_winter;
+#[path = "blb/eddymurk_crab.rs"]
+pub mod eddymurk_crab;
 #[path = "acr/eivor_battle_ready.rs"]
 pub mod eivor_battle_ready;
 #[path = "acr/eivor_wolf_kissed.rs"]
@@ -385,6 +393,8 @@ pub mod flanking_licid;
 pub mod flesh_burrower;
 #[path = "dsk/floodfarm_verge.rs"]
 pub mod floodfarm_verge;
+#[path = "dsk/floodpits_drowner.rs"]
+pub mod floodpits_drowner;
 #[path = "blb/flowerfoot_swordmaster.rs"]
 pub mod flowerfoot_swordmaster;
 #[path = "blc/flubs_the_fool.rs"]
@@ -561,6 +571,8 @@ pub mod jolly_gerbils;
 pub mod jump_scare;
 #[path = "blb/junkblade_bruiser.rs"]
 pub mod junkblade_bruiser;
+#[path = "blb/kastral_the_windcrested.rs"]
+pub mod kastral_the_windcrested;
 #[path = "acr/keen_eyed_raven.rs"]
 pub mod keen_eyed_raven;
 #[path = "dsk/killer_s_mask.rs"]
@@ -605,6 +617,8 @@ pub mod live_or_die;
 pub mod living_phone;
 #[path = "blb/long_river_lurker.rs"]
 pub mod long_river_lurker;
+#[path = "blb/long_river_s_pull.rs"]
+pub mod long_river_s_pull;
 #[path = "blb/longstalk_brawl.rs"]
 pub mod longstalk_brawl;
 #[path = "acr/loyal_inventor.rs"]
@@ -647,6 +661,8 @@ pub mod midnight_mayhem;
 pub mod might_of_the_meek;
 #[path = "blb/mind_drill_assailant.rs"]
 pub mod mind_drill_assailant;
+#[path = "blb/mind_spiral.rs"]
+pub mod mind_spiral;
 #[path = "blb/mindwhisker.rs"]
 pub mod mindwhisker;
 #[path = "dsk/mirror_room.rs"]
@@ -715,6 +731,8 @@ pub mod optimistic_scavenger;
 pub mod origin_of_the_hidden_ones;
 #[path = "dsk/orphans_of_the_wheat.rs"]
 pub mod orphans_of_the_wheat;
+#[path = "blb/otterball_antics.rs"]
+pub mod otterball_antics;
 #[path = "dsk/overlord_of_the_balemurk.rs"]
 pub mod overlord_of_the_balemurk;
 #[path = "dsk/overlord_of_the_boilerbilges.rs"]
@@ -749,6 +767,8 @@ pub mod pearl_of_wisdom;
 pub mod peculiar_lighthouse;
 #[path = "dsk/peer_past_the_veil.rs"]
 pub mod peer_past_the_veil;
+#[path = "blb/peerless_recycling.rs"]
+pub mod peerless_recycling;
 #[path = "blc/perch_protection.rs"]
 pub mod perch_protection;
 #[path = "blb/persistent_marshstalker.rs"]
@@ -851,12 +871,18 @@ pub mod roughshod_duo;
 pub mod rust_shield_rampager;
 #[path = "blb/ruthless_negotiation.rs"]
 pub mod ruthless_negotiation;
+#[path = "blb/salvation_swan.rs"]
+pub mod salvation_swan;
 #[path = "dsk/savior_of_the_small.rs"]
 pub mod savior_of_the_small;
 #[path = "blb/savor.rs"]
 pub mod savor;
 #[path = "dsk/sawblade_skinripper.rs"]
 pub mod sawblade_skinripper;
+#[path = "dsk/say_its_name.rs"]
+pub mod say_its_name;
+#[path = "blb/sazacap_s_brew.rs"]
+pub mod sazacap_s_brew;
 #[path = "blb/scales_of_shale.rs"]
 pub mod scales_of_shale;
 #[path = "blb/scavenger_s_talent.rs"]
@@ -993,6 +1019,8 @@ pub mod teapot_slinger;
 pub mod teferi_druid_of_argoth;
 #[path = "blb/tempest_angler.rs"]
 pub mod tempest_angler;
+#[path = "acr/templar_knight.rs"]
+pub mod templar_knight;
 #[path = "mb2/temur_elevator.rs"]
 pub mod temur_elevator;
 #[path = "blb/tender_wildguide.rs"]
@@ -1101,6 +1129,8 @@ pub mod valley_floodcaller;
 pub mod valley_mightcaller;
 #[path = "blb/valley_questcaller.rs"]
 pub mod valley_questcaller;
+#[path = "blb/valley_rally.rs"]
+pub mod valley_rally;
 #[path = "blb/valley_rotcaller.rs"]
 pub mod valley_rotcaller;
 #[path = "mb2/value_town.rs"]
@@ -1143,6 +1173,10 @@ pub mod wary_watchdog;
 pub mod waterspout_warden;
 #[path = "blb/wax_wane_witness.rs"]
 pub mod wax_wane_witness;
+#[path = "blb/wear_down.rs"]
+pub mod wear_down;
+#[path = "acr/what_must_be_done.rs"]
+pub mod what_must_be_done;
 #[path = "blb/whiskerquill_scribe.rs"]
 pub mod whiskerquill_scribe;
 #[path = "blb/wick_s_patrol.rs"]

@@ -20,6 +20,7 @@ mod mana;
 mod play;
 mod search;
 mod state;
+mod target_count;
 mod targets;
 mod verbs;
 
@@ -6841,6 +6842,29 @@ pub enum Effect {
     },
     /// Move the delayed ability's surviving exiled cards to their owners' graveyards.
     ReturnDelayedExileToGraveyard,
+    /// Exile the card the trigger's event put into a graveyard: "whenever
+    /// another card is put into a graveyard from anywhere, exile that card"
+    /// (Planar Void). Only the card that event put there: one that has left
+    /// the graveyard since, or never was a card, stays where it is (CR
+    /// 400.7). At the head of a "you may" it is what "if you do" asks: with
+    /// the card gone nobody is asked and the rest does not happen. Appended
+    /// to preserve replay identities.
+    ExileEventCardFromGraveyard,
+    // Lane "zones", 22.12.2026.
+    /// "Look at the top four cards of your library. You may reveal a creature
+    /// card and/or a land card from among them and put them into your hand.
+    /// Put the rest on the bottom": up to one card for each pick, each card
+    /// for one pick only, asked in the order the card names them. All picked
+    /// cards and the rest then change zones as one event, and the permanents
+    /// among them enter together.
+    PickEach {
+        /// The cards on offer.
+        from: PickFrom,
+        /// The optional picks, in printed order.
+        picks: &'static [CardPick],
+        /// Where the cards nobody picked go; [`ChooseMove::None`] leaves them.
+        rest: ChooseMove,
+    },
 }
 
 /// How kept results of [`Effect::RollDiceEx`] combine before modifiers (`CR 706.2`, `CR 706.6`).

@@ -147,6 +147,48 @@ const fn breaks_zone_run(event: &GameEvent) -> bool {
     )
 }
 
+/// The object as it is right after `event` moved it: its current incarnation,
+/// stepped back past the later moves of the same batch.
+pub(super) fn object_after_move<'a>(
+    state: &'a GameState,
+    batch: &[JournalEntry],
+    event: &GameEvent,
+    object: baylee_core::ids::ObjectId,
+) -> Option<&'a crate::object::GameObject> {
+    let current = state.object_or_departed(object)?;
+    let entry = index_of_event(event, batch).and_then(|index| batch.get(index));
+    Some(entry.map_or(current, |entry| {
+        super::events::source_at_event(state, current, batch, entry, false)
+    }))
+}
+
+/// Sequence number of the last card that moved in one go with the one at
+/// `at`: the moves out of the same zone for the same cause that follow it with
+/// nothing else happening in between. Cards milled, discarded or destroyed by
+/// one instruction are one event with a journal row each, and an ability that
+/// looks at the game right after the event (CR 603.10) sees all of them.
+///
+/// Two such instructions that follow each other directly read as one here, the
+/// limit [`zone_batch_count`] has as well.
+pub(super) fn last_seq_of_move(batch: &[JournalEntry], at: usize) -> u64 {
+    let GameEvent::ZoneChanged { from, cause, .. } = batch[at].event else {
+        return batch[at].seq;
+    };
+    batch[at..]
+        .iter()
+        .take_while(|entry| match entry.event {
+            GameEvent::ZoneChanged {
+                from: other,
+                cause: why,
+                ..
+            } => other == from && why == cause,
+            ref event => !breaks_zone_run(event),
+        })
+        .filter(|entry| matches!(entry.event, GameEvent::ZoneChanged { .. }))
+        .last()
+        .map_or(batch[at].seq, |entry| entry.seq)
+}
+
 /// Count matching zone changes in the contiguous action run containing `event`
 /// (`CR 603.2c`, `CR 603.10a`), returning that batch count only on the first
 /// matching `ZoneChanged` entry of the run (and `0` on subsequent entries).

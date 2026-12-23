@@ -36,7 +36,8 @@ fn starter(index: u8, earned: bool) -> Result<LoadedDeck, &'static str> {
     if earned {
         let card = decks::by_name(reward).ok_or("unknown earned card")?;
         let mut copies = deck.main.iter().filter(|c| c.index == card);
-        if copies.clone().count() >= 4 {
+        let held = copies.clone().count();
+        if formats::copy_limit(Shape::Constructed, card).is_some_and(|limit| held >= limit) {
             return Err("earned card exceeds copy limit");
         }
         let extra = copies

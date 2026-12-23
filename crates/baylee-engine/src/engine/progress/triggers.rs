@@ -23,8 +23,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         {
             obj.mode_index = Some(mode);
             if let (Some(abilities), Some(loc)) = (&obj.own_abilities, obj.ability) {
-                obj.target_req =
-                    crate::object::ability_target_req(abilities, loc.index, Some(mode));
+                obj.set_target_req(crate::object::ability_target_req(
+                    abilities,
+                    loc.index,
+                    Some(mode),
+                ));
             }
         }
     }
@@ -362,7 +365,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     .riders
                     .push(crate::object::Rider::SyntheticCondition(condition));
             }
-            object.target_req = bound;
+            object.set_target_req(bound);
         }
     }
 
@@ -465,6 +468,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             || req.count_is_times_kicked
             || req.distinct_mana_values
             || req.constraint().is_some()
+            || req.counted_bounds().is_some()
             || !matches!(
                 req.spec,
                 TargetSpec::Object(_)
@@ -568,6 +572,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         first_obj: Option<ObjectId>,
         first_player: Option<PlayerId>,
     ) -> bool {
+        let second_req = self.settle_trigger_count(t, second_req);
         if second_req.min == 0 {
             return true;
         }
@@ -642,6 +647,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             event_mana_value: None,
         };
         let req_satisfied = |req: baylee_cards_dsl::TargetReq| {
+            let req = self.settle_trigger_count(t, req);
             if req.min == 0 {
                 return true;
             }
@@ -1407,6 +1413,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     _ => None,
                 });
             if let Some(req) = req {
+                let req = self.settle_trigger_count(&t, req);
                 if matches!(req.spec, baylee_cards_dsl::TargetSpec::EventObject) {
                     let targets: SmallVec<[ObjectId; 2]> = t.event_object.into_iter().collect();
                     self.trigger_queue.pop_front();
@@ -1445,6 +1452,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     t.ability_index,
                     t.chosen_mode,
                 );
+                let [second_req, third_req] = [second_req, third_req]
+                    .map(|later| later.map(|later| self.settle_trigger_count(&t, later)));
                 if let Some(second_req) = second_req
                     && second_req.min > 0
                 {
@@ -1744,6 +1753,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             if t.synthetic_effects.is_some()
                 && let Some(req) = t.synthetic_target
             {
+                let req = self.settle_trigger_count(&t, req);
                 let spec = req.spec;
                 // "For each opponent, … up to one target creature that player
                 // controls": one question per opponent, as the printed path
@@ -2127,6 +2137,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let Some(req) = trigger.synthetic_target else {
             return;
         };
+        let req = self.settle_trigger_count(&trigger, req);
         let (mut options, player_options) =
             self.trigger_target_options(&trigger, req.spec, self.trigger_wall_only(&trigger));
         options.retain(|id| eval::same_controller_group(&self.state, *id) == Some(chosen));

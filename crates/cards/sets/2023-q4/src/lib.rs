@@ -153,6 +153,8 @@ pub mod confession_dial;
 pub mod confounding_riddle;
 #[path = "lcc/contest_of_claws.rs"]
 pub mod contest_of_claws;
+#[path = "lci/corpses_of_the_lost.rs"]
+pub mod corpses_of_the_lost;
 #[path = "lci/cosmium_blast.rs"]
 pub mod cosmium_blast;
 #[path = "lci/cosmium_confluence.rs"]
@@ -353,6 +355,8 @@ pub mod idol_of_the_deep_king;
 pub mod illustrious_wanderglyph;
 #[path = "who/impending_flux.rs"]
 pub mod impending_flux;
+#[path = "lci/in_the_presence_of_ages.rs"]
+pub mod in_the_presence_of_ages;
 #[path = "who/into_the_time_vortex.rs"]
 pub mod into_the_time_vortex;
 #[path = "lci/intrepid_paleontologist.rs"]

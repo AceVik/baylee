@@ -67,12 +67,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     .riders
                     .push(crate::object::Rider::AbilitySourceVersion(version));
             }
-            object.target_req = match granted.definition {
+            object.set_target_req(match granted.definition {
                 AbilityDef::Activated { targets, .. }
                 | AbilityDef::ActivatedConditional { targets, .. }
                 | AbilityDef::Loyalty { targets, .. } => targets,
                 _ => None,
-            };
+            });
         }
         self.synthetic_fx.insert(id, granted.effects);
         self.state
@@ -665,6 +665,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // the same order by CR 602.2b).
         let wall_only = eval::target_domain::walls3(first, second, third);
         let base_context = self.ability_rule_context(source, ability_index);
+        // How many, where that is a count. Every question below is asked
+        // before the cost, which may remove what is counted; the passes after
+        // it find the questions answered and read no bound.
+        let [first, second, third] = [first, second, third].map(|req| {
+            req.map(|req| self.settle_activation_count(player, source, ability_index, req))
+        });
         if !self.activation_targets_answered
             && let Some(req) = first
         {

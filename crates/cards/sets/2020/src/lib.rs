@@ -29,6 +29,8 @@ pub mod aegis_turtle;
 pub mod aesi_tyrant_of_gyre_strait;
 #[path = "pznr/agadeem_s_awakening.rs"]
 pub mod agadeem_s_awakening;
+#[path = "thb/agonizing_remorse.rs"]
+pub mod agonizing_remorse;
 #[path = "pznr/akiri_fearless_voyager.rs"]
 pub mod akiri_fearless_voyager;
 #[path = "znr/akoum_hellhound.rs"]
@@ -331,6 +333,8 @@ pub mod coordinated_charge;
 pub mod corsair_captain;
 #[path = "cmr/court_of_bounty.rs"]
 pub mod court_of_bounty;
+#[path = "cmr/court_of_cunning.rs"]
+pub mod court_of_cunning;
 #[path = "cmr/court_of_grace.rs"]
 pub mod court_of_grace;
 #[path = "cmr/court_of_ire.rs"]
@@ -359,6 +363,8 @@ pub mod cubwarden;
 pub mod cunning_geysermage;
 #[path = "iko/cunning_nightbonder.rs"]
 pub mod cunning_nightbonder;
+#[path = "c20/curious_herd.rs"]
+pub mod curious_herd;
 #[path = "pthb/dalakos_crafter_of_wonders.rs"]
 pub mod dalakos_crafter_of_wonders;
 #[path = "cmr/dargo_the_shipwrecker.rs"]
@@ -489,12 +495,16 @@ pub mod entrancing_lyre;
 pub mod eon_frolicker;
 #[path = "pthb/erebos_bleak_hearted.rs"]
 pub mod erebos_bleak_hearted;
+#[path = "pthb/erebos_s_intervention.rs"]
+pub mod erebos_s_intervention;
 #[path = "iko/escape_protocol.rs"]
 pub mod escape_protocol;
 #[path = "thb/escape_velocity.rs"]
 pub mod escape_velocity;
 #[path = "cmr/esior_wardwing_familiar.rs"]
 pub mod esior_wardwing_familiar;
+#[path = "c20/ethereal_forager.rs"]
+pub mod ethereal_forager;
 #[path = "thb/eutropia_the_twice_favored.rs"]
 pub mod eutropia_the_twice_favored;
 #[path = "iko/everquill_phoenix.rs"]
@@ -843,6 +853,8 @@ pub mod kaza_roil_chaser;
 pub mod kazandu_mammoth;
 #[path = "znr/kazandu_nectarpot.rs"]
 pub mod kazandu_nectarpot;
+#[path = "znr/kazandu_stomper.rs"]
+pub mod kazandu_stomper;
 #[path = "znr/kazuul_s_fury.rs"]
 pub mod kazuul_s_fury;
 #[path = "m21/keen_glidemaster.rs"]
@@ -993,6 +1005,8 @@ pub mod maul_of_the_skyclaves;
 pub mod mazemind_tome;
 #[path = "thb/memory_drain.rs"]
 pub mod memory_drain;
+#[path = "iko/memory_leak.rs"]
+pub mod memory_leak;
 #[path = "cmr/merchant_raiders.rs"]
 pub mod merchant_raiders;
 #[path = "znr/merfolk_falconer.rs"]
@@ -1023,6 +1037,8 @@ pub mod minion_s_return;
 pub mod mire_s_grasp;
 #[path = "thb/mire_triton.rs"]
 pub mod mire_triton;
+#[path = "thb/mirror_shield.rs"]
+pub mod mirror_shield;
 #[path = "m21/miscast.rs"]
 pub mod miscast;
 #[path = "thb/mischievous_chimera.rs"]
@@ -1039,6 +1055,8 @@ pub mod molten_blast;
 pub mod molten_echoes;
 #[path = "iko/momentum_rumbler.rs"]
 pub mod momentum_rumbler;
+#[path = "znr/moss_pit_skeleton.rs"]
+pub mod moss_pit_skeleton;
 #[path = "thb/moss_viper.rs"]
 pub mod moss_viper;
 #[path = "iko/mosscoat_goriak.rs"]
@@ -1123,6 +1141,8 @@ pub mod nimble_pilferer;
 pub mod nimble_trapfinder;
 #[path = "m21/nine_lives.rs"]
 pub mod nine_lives;
+#[path = "pznr/nissa_of_shadowed_boughs.rs"]
+pub mod nissa_of_shadowed_boughs;
 #[path = "znr/nissa_s_zendikon.rs"]
 pub mod nissa_s_zendikon;
 #[path = "jmp/nocturnal_feeder.rs"]
@@ -1289,6 +1309,8 @@ pub mod raugrin_triome;
 pub mod ravager_s_mace;
 #[path = "m21/read_the_tides.rs"]
 pub mod read_the_tides;
+#[path = "znr/reclaim_the_wastes.rs"]
+pub mod reclaim_the_wastes;
 #[path = "iko/reconnaissance_mission.rs"]
 pub mod reconnaissance_mission;
 #[path = "iko/regal_leosaur.rs"]
@@ -1297,6 +1319,8 @@ pub mod regal_leosaur;
 pub mod rejuvenating_springs;
 #[path = "jmp/release_the_dogs.rs"]
 pub mod release_the_dogs;
+#[path = "thb/relentless_pursuit.rs"]
+pub mod relentless_pursuit;
 #[path = "znr/relic_axe.rs"]
 pub mod relic_axe;
 #[path = "znr/relic_golem.rs"]
@@ -1491,6 +1515,8 @@ pub mod silvar_devourer_of_the_free;
 pub mod silversmote_ghoul;
 #[path = "znr/sizzling_barrage.rs"]
 pub mod sizzling_barrage;
+#[path = "thb/skola_grovedancer.rs"]
+pub mod skola_grovedancer;
 #[path = "thb/skophos_warleader.rs"]
 pub mod skophos_warleader;
 #[path = "iko/skull_prophet.rs"]
@@ -1887,6 +1913,8 @@ pub mod victory_s_envoy;
 pub mod village_rites;
 #[path = "znr/vine_gecko.rs"]
 pub mod vine_gecko;
+#[path = "c20/vitality_hunter.rs"]
+pub mod vitality_hunter;
 #[path = "m21/vito_thorn_of_the_dusk_rose.rs"]
 pub mod vito_thorn_of_the_dusk_rose;
 #[path = "iko/void_beckoner.rs"]

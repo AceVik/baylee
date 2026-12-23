@@ -171,7 +171,8 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::IfEventObjectMatches { .. }
         | Effect::IfEventPowerAtLeast { .. }
         | Effect::MoveCounterToEvent { .. }
-        | Effect::ExileEventFromGraveyardWithCounters { .. } => true,
+        | Effect::ExileEventFromGraveyardWithCounters { .. }
+        | Effect::ExileEventCardFromGraveyard => true,
         Effect::RedirectTargetSourceDamageThisTurn { source, to, .. } => {
             reads_target(*source)
                 || matches!(to, baylee_cards_dsl::DamageRedirectTo::Target(target) if reads_target(*target))
@@ -395,6 +396,13 @@ fn reads_event(effect: &Effect) -> bool {
             sub_modifier,
             ..
         } => reads_amount(*count) || reads_amount(*add_modifier) || reads_amount(*sub_modifier),
+        Effect::PickEach { from, picks, .. } => {
+            (match from {
+                baylee_cards_dsl::PickFrom::RevealedTop(count)
+                | baylee_cards_dsl::PickFrom::LookedTop { count, .. } => reads_amount(*count),
+                baylee_cards_dsl::PickFrom::Zone(zone) => reads_choose_zone(*zone),
+            }) || picks.iter().any(|pick| reads_filter(pick.filter))
+        }
         Effect::ChooseCard {
             chooser,
             zone,

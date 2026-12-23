@@ -5325,8 +5325,9 @@ land type"; both are convention tests that fire on a first try.
 - Pool-wide tests must distinguish genuine rule failures from stale census bounds.
   Count independently where possible; retain negative controls and existing guarantees.
 - Exclude Bloodhall Ooze and Graceful Antelope until optional effects are preserved.
-  Disembowel, Molder and Repeal are deferred by owner decision: do not increase the
-  client target-preview blind-spot ceiling to admit them.
+  Disembowel, Molder and Repeal were deferred by owner decision: do not increase the
+  client target-preview blind-spot ceiling to admit them. (Since 2026-12-22 the client
+  reads an unannounced X, and none of the three is blind.)
 - Aura-granted mana fixtures must attach their aura before state-based actions.
   Split triggers must test targeted and untargeted clauses independently; Changeling
   fixtures must include all creature types when comparing printed characteristics.
@@ -9559,3 +9560,56 @@ refused at, and completed Replenish (rules revision 5).
 - **A review holds what the reader takes.** 35 of the cards read in full play
   wrong in the engine or in the script. A row in `data/held-back.tsv` keeps
   the next batch from offering them.
+
+## 2026-12-22 — Four sentences for old sets, engine and reader only
+
+"Do this only once each turn", "put into a graveyard from anywhere", "dealt
+damage to you this turn" and "exile that card", without a card admitted.
+
+- **"Do this only once each turn" counts what was done.** The ability triggers
+  until its action was taken, not until it triggered once: a "no", a countered
+  ability and a new controller each leave the action to take (CR 603.2h). A
+  test that only says "yes" cannot tell the two readings apart.
+- **A token leaves by two ways.** A destroyed token and one a state-based
+  action puts into the graveyard reach the trigger collection in different
+  states, and the mutation "a token there has no trigger" survived until the
+  test killed the token both ways.
+- **Freeze the incarnation the event made, not the one there is now.** One
+  instruction can mill a land and return it. The trigger is collected after
+  both, and "that card" is then the one that was milled, which no longer
+  exists; the version is counted back from the moves made since.
+- **After an exile the event's object is the card in exile.** So "a copy of
+  that card" (Myrkul) reads, and "a copy of that creature" (Nightmare Shepherd,
+  Brenard) does not: they differ when a copy of another creature died. Which
+  noun is printed decides (`docs/observed-faults.md` 91).
+- **Three pinned refusals were only old limits.** Two said "no such trigger
+  yet" and one "only this creature exiles itself". A new trigger should make
+  such a test fail; read what it protects, then replace it with what is still
+  refused.
+- **A name twice is not two abilities.** A script lists a granted trigger's
+  body under `AddAbility$` too so that it can reach it (Decaying Soil). Read
+  literally that is a second, activated ability no one printed.
+
+## 2026-12-23 — The second bundle: entering together, and what a check can't see
+
+- **"Together" has more than one door.** `MoveAndModify` with a whole zone,
+  the same with several targets and `GraveyardToBattlefield` each moved their
+  cards in a loop of their own. After fixing one, search every `move_object`
+  onto the battlefield for a loop around it.
+- **A question that seems idle may decide a timestamp.** The order of entry
+  was left out where no arrival had a choice, and that was wrong for two
+  static abilities (CR 613.7) and for an Aura that has to choose its host.
+  Name every case that can matter before a question goes, each with a test.
+- **A third card hid the missing question.** The test for the order of two
+  static abilities had a tapland beside them, and only the tapland made the
+  engine ask. Test a rule with nothing on the board that it does not need.
+- **An expectation about old behaviour is a claim too.** "Below revision 6 a
+  copy could take the other card" was written into the protocol from reading
+  the code. The test at revision 5 said no: earlier arrivals of an event were
+  left out for copies already, and only an Aura could take one.
+- **"Another" needs an answer even after the first card has moved.** Blood for
+  Bones reads as two returns, and the first card has left the graveyard by
+  then, unless it could not enter the battlefield (Grafdigger's Cage).
+- **A new way to say a count has to be taught to `validate`.** It compares
+  "up to X target" with the source and knew no `up_to_amount`, so 14 right
+  cards came out as wrong ones.

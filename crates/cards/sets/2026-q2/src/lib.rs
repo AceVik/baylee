@@ -285,6 +285,8 @@ pub mod construct_a_cosmic_cube;
 pub mod contract_hero;
 #[path = "sos/cost_of_brilliance.rs"]
 pub mod cost_of_brilliance;
+#[path = "msc/council_of_reeds.rs"]
+pub mod council_of_reeds;
 #[path = "msc/count_nefaria.rs"]
 pub mod count_nefaria;
 #[path = "msc/criminal_enterprise.rs"]
@@ -597,6 +599,10 @@ pub mod hercules_prince_of_power;
 pub mod hero_in_training;
 #[path = "msc/heroes_for_hire.rs"]
 pub mod heroes_for_hire;
+#[path = "msh/heroic_feast.rs"]
+pub mod heroic_feast;
+#[path = "msc/heroic_return.rs"]
+pub mod heroic_return;
 #[path = "msh/hex_magic.rs"]
 pub mod hex_magic;
 #[path = "msh/hidden_lair.rs"]
@@ -975,6 +981,8 @@ pub mod photon_mighty_marvel;
 pub mod pick_up_the_pace;
 #[path = "sos/pigment_wrangler.rs"]
 pub mod pigment_wrangler;
+#[path = "psos/planar_engineering.rs"]
+pub mod planar_engineering;
 #[path = "sos/poisoner_s_apprentice.rs"]
 pub mod poisoner_s_apprentice;
 #[path = "msh/political_triumph.rs"]
@@ -1135,6 +1143,8 @@ pub mod serpent_specialist;
 pub mod shang_chi_and_the_ten_rings;
 #[path = "msc/shang_chi_martial_mentor.rs"]
 pub mod shang_chi_martial_mentor;
+#[path = "msh/shang_chi_master_of_kung_fu.rs"]
+pub mod shang_chi_master_of_kung_fu;
 #[path = "sos/shattered_acolyte.rs"]
 pub mod shattered_acolyte;
 #[path = "msc/she_hulk_attorney_at_law.rs"]
@@ -1175,6 +1185,8 @@ pub mod skycoach_waypoint;
 pub mod slumbering_trudge;
 #[path = "msc/smashing_spree.rs"]
 pub mod smashing_spree;
+#[path = "sos/snarl_song.rs"]
+pub mod snarl_song;
 #[path = "sos/sneering_shadewriter.rs"]
 pub mod sneering_shadewriter;
 #[path = "sos/snooping_page.rs"]
@@ -1261,6 +1273,8 @@ pub mod stunning_shot;
 pub mod subterranean_cavern;
 #[path = "sos/summoned_dromedary.rs"]
 pub mod summoned_dromedary;
+#[path = "msh/super_adaptoid.rs"]
+pub mod super_adaptoid;
 #[path = "msh/super_intelligence.rs"]
 pub mod super_intelligence;
 #[path = "msh/super_skrull.rs"]
@@ -1529,6 +1543,8 @@ pub mod wilt_in_the_heat;
 pub mod winter_soldier_bucky_barnes;
 #[path = "msh/winter_soldier_icy_assassin.rs"]
 pub mod winter_soldier_icy_assassin;
+#[path = "msc/winter_soldier_reborn_avenger.rs"]
+pub mod winter_soldier_reborn_avenger;
 #[path = "psos/wisdom_of_ages.rs"]
 pub mod wisdom_of_ages;
 #[path = "sos/witherbloom_charm.rs"]

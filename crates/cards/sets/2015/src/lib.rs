@@ -247,6 +247,8 @@ pub mod carrier_thrall;
 pub mod catacomb_sifter;
 #[path = "ori/caustic_caterpillar.rs"]
 pub mod caustic_caterpillar;
+#[path = "c15/centaur_vinecrasher.rs"]
+pub mod centaur_vinecrasher;
 #[path = "dtk/center_soul.rs"]
 pub mod center_soul;
 #[path = "dtk/champion_of_arashin.rs"]
@@ -337,6 +339,8 @@ pub mod dampening_pulse;
 pub mod dance_of_the_skywise;
 #[path = "ori/dark_dabbling.rs"]
 pub mod dark_dabbling;
+#[path = "frf/dark_deal.rs"]
+pub mod dark_deal;
 #[path = "ori/dark_petition.rs"]
 pub mod dark_petition;
 #[path = "c15/daxos_s_torment.rs"]
@@ -385,6 +389,8 @@ pub mod dominator_drone;
 pub mod draconic_roar;
 #[path = "frf/dragon_bell_monk.rs"]
 pub mod dragon_bell_monk;
+#[path = "dtk/dragon_hunter.rs"]
+pub mod dragon_hunter;
 #[path = "dtk/dragon_s_eye_sentry.rs"]
 pub mod dragon_s_eye_sentry;
 #[path = "dtk/dragon_scarred_bear.rs"]
@@ -557,6 +563,8 @@ pub mod frontier_mastodon;
 pub mod frost_walker;
 #[path = "frf/fruit_of_the_first_tree.rs"]
 pub mod fruit_of_the_first_tree;
+#[path = "dtk/gate_smasher.rs"]
+pub mod gate_smasher;
 #[path = "ori/gather_the_pack.rs"]
 pub mod gather_the_pack;
 #[path = "bfz/geyserfield_stalker.rs"]
@@ -863,6 +871,8 @@ pub mod mazirek_kraul_death_priest;
 pub mod merciless_executioner;
 #[path = "c15/meteor_blast.rs"]
 pub mod meteor_blast;
+#[path = "bfz/mind_raker.rs"]
+pub mod mind_raker;
 #[path = "frf/mindscour_dragon.rs"]
 pub mod mindscour_dragon;
 #[path = "dtk/minister_of_pain.rs"]
@@ -893,8 +903,12 @@ pub mod monastery_mentor;
 pub mod monastery_siege;
 #[path = "bfz/mortuary_mire.rs"]
 pub mod mortuary_mire;
+#[path = "bfz/munda_ambush_leader.rs"]
+pub mod munda_ambush_leader;
 #[path = "bfz/murasa_ranger.rs"]
 pub mod murasa_ranger;
+#[path = "bfz/murk_strider.rs"]
+pub mod murk_strider;
 #[path = "c15/mystic_confluence.rs"]
 pub mod mystic_confluence;
 #[path = "dtk/mystic_meditation.rs"]
@@ -911,6 +925,8 @@ pub mod necromaster_dragon;
 pub mod nettle_drone;
 #[path = "frf/neutralizing_blast.rs"]
 pub mod neutralizing_blast;
+#[path = "ori/nightsnare.rs"]
+pub mod nightsnare;
 #[path = "bfz/nirkana_assassin.rs"]
 pub mod nirkana_assassin;
 #[path = "ori/nissa_s_pilgrimage.rs"]
@@ -1099,6 +1115,8 @@ pub mod roil_spout;
 pub mod roilmage_s_trick;
 #[path = "bfz/rot_shambler.rs"]
 pub mod rot_shambler;
+#[path = "bfz/ruin_processor.rs"]
+pub mod ruin_processor;
 #[path = "bfz/ruination_guide.rs"]
 pub mod ruination_guide;
 #[path = "bfz/ruinous_path.rs"]
@@ -1261,6 +1279,8 @@ pub mod silumgar_spell_eater;
 pub mod sire_of_stagnation;
 #[path = "bfz/skitterskin.rs"]
 pub mod skitterskin;
+#[path = "c15/skullwinder.rs"]
+pub mod skullwinder;
 #[path = "bfz/skyline_cascade.rs"]
 pub mod skyline_cascade;
 #[path = "ori/skyraker_giant.rs"]
@@ -1351,6 +1371,8 @@ pub mod swarm_surge;
 pub mod swell_of_growth;
 #[path = "ori/swift_reckoning.rs"]
 pub mod swift_reckoning;
+#[path = "dtk/swift_warkite.rs"]
+pub mod swift_warkite;
 #[path = "ori/sword_of_the_animist.rs"]
 pub mod sword_of_the_animist;
 #[path = "dtk/taigam_s_strike.rs"]
@@ -1371,6 +1393,8 @@ pub mod tandem_tactics;
 pub mod tapestry_of_the_ages;
 #[path = "frf/tasigur_s_cruelty.rs"]
 pub mod tasigur_s_cruelty;
+#[path = "frf/tasigur_the_golden_fang.rs"]
+pub mod tasigur_the_golden_fang;
 #[path = "frf/temporal_trespass.rs"]
 pub mod temporal_trespass;
 #[path = "frf/temur_battle_rage.rs"]
@@ -1423,6 +1447,8 @@ pub mod ugin_s_construct;
 pub mod ugin_s_insight;
 #[path = "dtk/ukud_cobra.rs"]
 pub mod ukud_cobra;
+#[path = "bfz/ulamog_s_reclaimer.rs"]
+pub mod ulamog_s_reclaimer;
 #[path = "bfz/ulamog_the_ceaseless_hunger.rs"]
 pub mod ulamog_the_ceaseless_hunger;
 #[path = "ori/undead_servant.rs"]
@@ -1501,6 +1527,8 @@ pub mod warbringer;
 pub mod warchief_giant;
 #[path = "frf/warden_of_the_first_tree.rs"]
 pub mod warden_of_the_first_tree;
+#[path = "bfz/wasteland_strangler.rs"]
+pub mod wasteland_strangler;
 #[path = "bfz/wave_wing_elemental.rs"]
 pub mod wave_wing_elemental;
 #[path = "ori/whirler_rogue.rs"]

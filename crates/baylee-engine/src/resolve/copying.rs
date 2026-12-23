@@ -50,14 +50,15 @@ fn copy_ability(
     if !copy.riders.contains(&crate::object::Rider::AbilityCopy) {
         copy.riders.push(crate::object::Rider::AbilityCopy);
     }
-    if copy.target_req.is_none()
+    if copy.target_req().is_none()
         && loc.index != baylee_core::ids::AbilityRef::SYNTHETIC
         && crate::choice::granted_slot(loc.index).is_none()
     {
-        copy.target_req = copy
-            .own_abilities
-            .as_ref()
-            .and_then(|list| crate::object::ability_target_req(list, loc.index, copy.mode_index));
+        copy.set_target_req(
+            copy.own_abilities.as_ref().and_then(|list| {
+                crate::object::ability_target_req(list, loc.index, copy.mode_index)
+            }),
+        );
     }
     if copy.second_target_req().is_none()
         && loc.index != baylee_core::ids::AbilityRef::SYNTHETIC
@@ -240,7 +241,7 @@ pub(super) fn copy_spell(
     let mut base = (*from.base).clone();
     let card = from.card;
     let targets = from.targets.clone();
-    let target_req = from.target_req;
+    let target_req = from.target_req();
     let second = from.second.clone();
     let extra_targets = from.extra_target_instances().to_vec();
     let target_players = from.target_players;
@@ -280,7 +281,7 @@ pub(super) fn copy_spell(
         obj.cast_history.set_from_hand(false);
         obj.cast_history.set_caster(None);
         obj.targets = targets;
-        obj.target_req = target_req;
+        obj.set_target_req(target_req);
         obj.second = second;
         if !extra_targets.is_empty() {
             obj.set_extra_targets(extra_targets);

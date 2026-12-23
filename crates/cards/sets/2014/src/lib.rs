@@ -145,6 +145,8 @@ pub mod belligerent_sliver;
 pub mod bellowing_saddlebrute;
 #[path = "c14/benevolent_offering.rs"]
 pub mod benevolent_offering;
+#[path = "f14/bile_blight.rs"]
+pub mod bile_blight;
 #[path = "cns/bite_of_the_black_rose.rs"]
 pub mod bite_of_the_black_rose;
 #[path = "ktk/bitter_revelation.rs"]
@@ -203,6 +205,8 @@ pub mod carnivorous_moss_beast;
 pub mod carrion_crow;
 #[path = "jou/cast_into_darkness.rs"]
 pub mod cast_into_darkness;
+#[path = "bng/champion_of_stray_souls.rs"]
+pub mod champion_of_stray_souls;
 #[path = "bng/charging_badger.rs"]
 pub mod charging_badger;
 #[path = "jou/chariot_of_victory.rs"]
@@ -831,6 +835,8 @@ pub mod myriad_landscape;
 pub mod mystic_monastery;
 #[path = "ktk/mystic_of_the_hidden_way.rs"]
 pub mod mystic_of_the_hidden_way;
+#[path = "c14/nahiri_the_lithomancer.rs"]
+pub mod nahiri_the_lithomancer;
 #[path = "ktk/narset_enlightened_master.rs"]
 pub mod narset_enlightened_master;
 #[path = "jou/nature_s_panoply.rs"]
@@ -965,6 +971,8 @@ pub mod polymorphist_s_jest;
 pub mod ponyback_brigade;
 #[path = "cns/predator_s_howl.rs"]
 pub mod predator_s_howl;
+#[path = "m15/profane_memento.rs"]
+pub mod profane_memento;
 #[path = "jou/prophetic_flamespeaker.rs"]
 pub mod prophetic_flamespeaker;
 #[path = "jou/pull_from_the_deep.rs"]
@@ -1453,6 +1461,8 @@ pub mod winterflame;
 pub mod witch_s_familiar;
 #[path = "ktk/witness_of_the_ages.rs"]
 pub mod witness_of_the_ages;
+#[path = "cns/woodvine_elemental.rs"]
+pub mod woodvine_elemental;
 #[path = "ktk/woolly_loxodon.rs"]
 pub mod woolly_loxodon;
 #[path = "jou/worst_fears.rs"]

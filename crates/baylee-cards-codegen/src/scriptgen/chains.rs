@@ -20,7 +20,7 @@ pub(super) struct LineFlags {
 
 impl Tx<'_> {
     /// One effect and everything its `SubAbility$` chain adds.
-    pub(super) fn chain(&mut self, spec: &str, chain: &mut Chain) -> Option<()> {
+    pub(super) fn chain_once(&mut self, spec: &str, chain: &mut Chain) -> Option<()> {
         let chosen = self.has_resolution_chosen_number
             || chain
                 .effects
@@ -59,7 +59,8 @@ impl Tx<'_> {
             self.wave28_remembered_target_player = false;
         }
         let saved_in_chain = std::mem::replace(&mut self.in_chain_resolution, true);
-        let result = trace::reading(Reader::Chain, spec, || self.chain_inner(spec, chain));
+        let result = trace::reading(Reader::Chain, spec, || self.chain_inner(spec, chain))
+            .and_then(|()| self.hold_to_several_players(chain));
         self.in_chain_resolution = saved_in_chain;
         self.wave28_remembered_target_player = saved_wave28_rem_player;
         self.wave28_chain_has_object_target = saved_wave28_obj_tgt;
@@ -595,7 +596,11 @@ impl Tx<'_> {
             chain.second_target = saved_second;
             *self.unclaimed.borrow_mut() = saved_unclaimed;
             self.body.statics.truncate(saved_statics_len);
-            let effects = self.choose_one_effect(saved_p, chain.target.as_deref())?;
+            let about = saved_p.clone();
+            let effects = match self.choose_one_effect(saved_p, chain.target.as_deref()) {
+                Some(effects) => effects,
+                None => self.values_choose_about_target(about, chain.target.as_deref())?,
+            };
             chain.effects.extend(effects);
             return self.chain_sub_ability(sub, chain);
         }
@@ -1111,6 +1116,7 @@ impl Tx<'_> {
         };
         let at_end = if api == "CopyPermanent"
             || api == "EndOfTurn"
+            || Self::values_reads_end_step_itself(&api, &p, target.as_deref())
             || (api == "Token"
                 && p.peek("TokenAttacking") == Some("True")
                 && p.peek("AtEOT") == Some("Sacrifice"))
@@ -1622,7 +1628,19 @@ impl Tx<'_> {
             && (self.sub_is_api(sub.as_deref(), "Attach")
                 || self.sub_is_api(sub.as_deref(), "PutCounter"))
         {
-            self.remembered_token_follow_up(&mut p, &mut sub, target.as_deref(), targets_a_player)?
+            {
+                let earlier = chain
+                    .effects
+                    .iter()
+                    .any(|e| super::lane_values::makes_tokens(e));
+                self.values_remembered_tokens(
+                    &mut p,
+                    &mut sub,
+                    target.as_deref(),
+                    targets_a_player,
+                    earlier,
+                )?
+            }
         } else if !second_target_here
             && api == "Token"
             && p.peek("RememberTokens") == Some("True")
@@ -3582,7 +3600,7 @@ impl Tx<'_> {
     }
 
     #[allow(clippy::too_many_lines)]
-    fn wrap_line_condition(
+    pub(super) fn wrap_line_condition(
         &mut self,
         api: &str,
         p: &mut Params,
@@ -4586,8 +4604,20 @@ impl Tx<'_> {
             );
             chain.second_target_up_to = bounds.up_to;
             chain.second_target_range = bounds.range.or_else(|| bounds.exact.map(|n| (n, n)));
+            if let Some((most, counted)) = self.counted_target_bounds(
+                p,
+                &spec,
+                super::target_count::CountPolicy {
+                    many: allow_multi,
+                    up_to_one: true,
+                },
+            ) {
+                chain.second_target_up_to = Some(most);
+                chain.second_target_constraint = Some(counted);
+            }
             if (matches!(api, "MoveCounter" | "EachDamage") || spec == "TargetSpec::AnyTarget")
                 && p.peek("TargetUnique") == Some("True")
+                && chain.second_target_constraint.is_none()
             {
                 p.take("TargetUnique");
                 chain.second_target_constraint =
@@ -4838,6 +4868,7 @@ impl Tx<'_> {
                     return None;
                 } else if api == "Fight" && Self::two_distinct_object_targets(p, &spec, chain) {
                     return Some(());
+                } else if self.several_target_players(p, &spec, chain) {
                 } else {
                     let allow_x = (self.has_x
                         || (self.is_etb_self_trigger && self.has_x_mana_cost && !self.in_delayed))
@@ -4870,6 +4901,17 @@ impl Tx<'_> {
                     chain.target_up_to = bounds.up_to;
                     chain.target_exact = bounds.exact;
                     chain.target_range = bounds.range;
+                    if let Some((most, counted)) = self.counted_target_bounds(
+                        p,
+                        &spec,
+                        super::target_count::CountPolicy {
+                            many: multi_target_ok,
+                            up_to_one: up_to_one_ok,
+                        },
+                    ) {
+                        chain.target_up_to = Some(most);
+                        chain.target_constraint = Some(counted);
+                    }
                 }
                 if single_slot_target_unique
                     && target_only_multi_safe
@@ -5103,6 +5145,11 @@ impl Tx<'_> {
             }
             Some("TriggeredTargetController") if trigger == Some("DamageDone") => {
                 self.player_rel(Some("TriggeredTargetController"))
+            }
+            Some("TriggeredSourceController")
+                if trigger == Some("DamageDone") && self.damage_trigger_binds_single_source =>
+            {
+                Some("PlayerRel::ControllerOfEvent")
             }
             Some("TriggeredTarget")
                 if trigger == Some("DamageDone")
@@ -6980,7 +7027,7 @@ impl Tx<'_> {
                         Some("DelayTriggerRemembered" | "DelayTriggerRememberedLKI")
                             if self.in_delayed && target.is_none() =>
                         {
-                            vec!["Effect::SacrificeEvent".to_string()]
+                            vec![self.values_delayed_sacrifice().to_string()]
                         }
                         other => self.wave30_top_sacrifice_all_defined(
                             other,

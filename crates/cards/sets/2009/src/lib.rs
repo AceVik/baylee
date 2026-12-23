@@ -107,6 +107,8 @@ pub mod blood_seeker;
 pub mod blood_tribute;
 #[path = "arb/bloodbraid_elf.rs"]
 pub mod bloodbraid_elf;
+#[path = "zen/bloodchief_ascension.rs"]
+pub mod bloodchief_ascension;
 #[path = "zen/bloodghast.rs"]
 pub mod bloodghast;
 #[path = "con_/bloodhall_ooze.rs"]
@@ -359,6 +361,8 @@ pub mod giant_ambush_beetle;
 pub mod giant_scorpion;
 #[path = "zen/gigantiform.rs"]
 pub mod gigantiform;
+#[path = "con_/giltspire_avenger.rs"]
+pub mod giltspire_avenger;
 #[path = "m10/glacial_fortress.rs"]
 pub mod glacial_fortress;
 #[path = "arb/glassdust_hulk.rs"]
@@ -529,6 +533,8 @@ pub mod kazuul_warlord;
 pub mod kederekt_parasite;
 #[path = "m10/kelinore_bat.rs"]
 pub mod kelinore_bat;
+#[path = "zen/khalni_gem.rs"]
+pub mod khalni_gem;
 #[path = "zen/khalni_heart_expedition.rs"]
 pub mod khalni_heart_expedition;
 #[path = "purl/kirk_enterprising_captain.rs"]
@@ -785,6 +791,8 @@ pub mod punishing_fire;
 pub mod putrid_leech;
 #[path = "arb/qasali_pridemage.rs"]
 pub mod qasali_pridemage;
+#[path = "zen/quest_for_ancient_secrets.rs"]
+pub mod quest_for_ancient_secrets;
 #[path = "zen/quest_for_pure_flame.rs"]
 pub mod quest_for_pure_flame;
 #[path = "zen/quest_for_the_gemblades.rs"]
@@ -837,6 +845,8 @@ pub mod runeflare_trap;
 pub mod rupture_spire;
 #[path = "con_/sacellum_archers.rs"]
 pub mod sacellum_archers;
+#[path = "zen/sadistic_sacrament.rs"]
+pub mod sadistic_sacrament;
 #[path = "m10/safe_passage.rs"]
 pub mod safe_passage;
 #[path = "arb/sages_of_the_anima.rs"]
