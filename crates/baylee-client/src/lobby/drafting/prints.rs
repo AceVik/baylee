@@ -132,7 +132,14 @@ fn load(
 
 /// Reads how much room the pack has, and has it drawn again where that
 /// changed.
-fn measure(areas: Query<&ComputedNode, With<Area>>, mut state: ResMut<LobbyState>) {
+fn measure(
+    areas: Query<&ComputedNode, With<Area>>,
+    places: Query<&super::page::Place>,
+    mut state: ResMut<LobbyState>,
+) {
+    if let Some(place) = places.iter().next() {
+        state.bypass_change_detection().draft.single = place.single;
+    }
     let Some(node) = areas.iter().next() else {
         return;
     };
@@ -146,6 +153,24 @@ fn measure(areas: Query<&ComputedNode, With<Area>>, mut state: ResMut<LobbyState
         .is_some_and(|area| (area - size).abs().max_element() < 1.);
     if !same {
         state.draft.area = Some(size);
+    }
+}
+
+/// Makes the list of sets longer once its end comes into view.
+fn lengthen(
+    lists: Query<(&ScrollPosition, &ComputedNode), With<super::keys::Columns>>,
+    mut state: ResMut<LobbyState>,
+) {
+    let Some((at, node)) = lists.iter().next() else {
+        return;
+    };
+    let scale = node.inverse_scale_factor();
+    let left = (node.content_size().y - node.size().y) * scale - at.y;
+    if node.size().y > 1. && left < node.size().y * scale {
+        let total = state.draft.sets(&state).len();
+        if total > super::desk::TILES * (state.draft.door.more + 1) {
+            state.draft.door.more += 1;
+        }
     }
 }
 
@@ -444,7 +469,7 @@ pub(super) fn install(app: &mut App) {
         )
         .add_systems(
             PostUpdate,
-            (measure, glide)
+            (measure, lengthen, glide)
                 .chain()
                 .after(UiSystems::Layout)
                 .run_if(in_state(crate::DuelPhase::Closed)),

@@ -351,10 +351,10 @@ pub(crate) fn item(
     id: &'static str,
     item: usize,
 ) {
-    commands.entity(control).insert(Stop::item(
+    commands.entity(control).insert(Stop::nth(
         order.name,
         id,
-        u8::try_from(item).unwrap_or(u8::MAX),
+        u16::try_from(item).unwrap_or(u16::MAX),
     ));
 }
 

@@ -77,6 +77,8 @@ pub(super) struct Door {
     /// The decade the list is cut to.
     pub decade: Option<u16>,
     pub chosen: Option<SetCode>,
+    /// How often the list was made longer by scrolling to its end.
+    pub more: usize,
     pub seats: Option<usize>,
     /// The chosen set's sheet stands open, on a window with one column.
     pub sheet: bool,
@@ -176,6 +178,9 @@ pub(in crate::lobby) struct Desk {
     /// The room the pack stands in, once it was laid out.
     pub(super) area: Option<Vec2>,
     pub(super) window: Vec2,
+    /// The page has one column: what stands beside the list elsewhere opens
+    /// as a sheet.
+    pub(super) single: bool,
     /// The last thing that pointed was a finger.
     pub(super) touch: bool,
     /// How far the sideways row was moved.
@@ -215,7 +220,7 @@ impl Desk {
         self.visible(state)
             && self.data.current.is_none()
             && matches!(self.door.tab, Tab::Sets | Tab::Baylee)
-            && !self.door.sheet
+            && !self.sheet_up()
     }
 
     /// Whether `game` is this draft's own match: what follows it is the next
@@ -227,11 +232,21 @@ impl Desk {
             .is_some_and(|table| table.game_id.as_deref() == Some(game))
     }
 
+    /// Whether the chosen set stands in a sheet over the list.
+    pub(super) fn sheet_up(&self) -> bool {
+        self.single && self.door.sheet && self.data.current.is_none()
+    }
+
+    /// Whether the pool stands in a sheet over the pack.
+    pub(super) fn pool_up(&self) -> bool {
+        self.single && self.pool_open && self.picking().is_some()
+    }
+
     /// Whether a sheet of the draft stands over its page.
     pub(in crate::lobby) fn sheet(&self) -> Option<&'static str> {
-        if self.data.current.is_none() && self.door.sheet {
+        if self.sheet_up() {
             Some("draft_set")
-        } else if self.pool_open && self.picking().is_some() {
+        } else if self.pool_up() {
             Some("draft_pool")
         } else {
             None
@@ -478,6 +493,10 @@ impl Desk {
         }
     }
 }
+
+/// Tiles the list of sets begins with, and that each scroll to its end adds.
+/// Hundreds of sets drawn at once would make every press on the page slow.
+pub(super) const TILES: usize = 60;
 
 /// Cards of a cube each player opens.
 pub(super) const CUBE_EACH: usize = 45;

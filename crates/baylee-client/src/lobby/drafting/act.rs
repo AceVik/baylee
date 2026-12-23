@@ -80,6 +80,8 @@ impl Action {
                 // A match that waits, or the draft at the place it stands.
                 state.hub = crate::lobby::Hub::Play;
                 cx.scrolled.set(List::Draft, 0.);
+                // Back to the deck, where one is being built.
+                build::open(state);
                 if !state.draft.request.as_ref().is_some_and(InFlight::writing) {
                     send(state, None, None, What::Read);
                 }
@@ -164,6 +166,7 @@ impl Action {
             }
             Self::Decade(decade) => {
                 door.decade = decade;
+                door.more = 0;
                 state.menu = None;
                 scrolled.set(List::Draft, 0.);
             }
@@ -330,7 +333,10 @@ pub(in crate::lobby) fn escape(
     if state.confirmation.is_some() || state.settings_open() {
         return false;
     }
-    if codes.just_pressed(KeyCode::KeyP) && state.draft.picking().is_some() {
+    if codes.just_pressed(KeyCode::KeyP)
+        && state.draft.single
+        && state.draft.picking().is_some()
+    {
         let desk = &mut state.draft;
         desk.pool_open = !desk.pool_open;
         return true;
@@ -344,9 +350,9 @@ pub(in crate::lobby) fn escape(
         return false;
     }
     let desk = &mut state.draft;
-    if desk.door.sheet && desk.data.current.is_none() {
+    if desk.sheet_up() {
         desk.door.sheet = false;
-    } else if desk.pool_open {
+    } else if desk.pool_up() {
         desk.pool_open = false;
     } else if desk.look {
         desk.look = false;

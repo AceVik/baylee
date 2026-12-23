@@ -15,6 +15,17 @@ use baylee_cards::draft::DraftPhase;
 use baylee_client_core::i18n::Phrase;
 use bevy::prelude::*;
 
+/// Where in the draft the page stands, on the page itself. What has to
+/// happen once for a new pack reads it from there.
+#[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) struct Place {
+    pub single: bool,
+    pub phase: Option<DraftPhase>,
+    pub seated: bool,
+    pub round: u8,
+    pub pick: u8,
+}
+
 /// The way into the draft from Play. The strip over the page says so while
 /// one runs, so the button only opens the door.
 pub(in crate::lobby) fn entry(c: &mut Commands, parent: Entity, kit: Kit) {
@@ -109,6 +120,13 @@ pub(in crate::lobby) fn draw(
                 ..default()
             },
             glass::pane(glass::Density::Reading),
+            Place {
+                single: page.one_column(),
+                phase: state.draft.view().map(|view| view.phase),
+                seated: running,
+                round: state.draft.view().map_or(0, |view| view.round),
+                pick: state.draft.view().map_or(0, |view| view.pick),
+            },
         ))
         .id();
     c.entity(root).add_child(panel);
@@ -221,9 +239,18 @@ pub(crate) fn clock(c: &mut Commands, state: &LobbyState, kit: Kit) -> Vec<Entit
 /// What went wrong and what happened unseen, under the head.
 pub(super) fn notices(c: &mut Commands, panel: Entity, page: Page) {
     let desk = &page.state.draft;
-    let lang = page.lang();
-    if desk.line_down() {
+    if desk.line_down() || desk.moved || !desk.error.is_empty() {
         let line = row(c, panel, page, true);
+        trouble(c, line, page);
+    }
+    away(c, panel, page);
+}
+
+/// What went wrong, on `line`. The page of a pack has it in its foot: a
+/// line that came and went above the cards would change their size.
+pub(super) fn trouble(c: &mut Commands, line: Entity, page: Page) {
+    let desk = &page.state.draft;
+    if desk.line_down() {
         label(
             c,
             line,
@@ -232,14 +259,16 @@ pub(super) fn notices(c: &mut Commands, panel: Entity, page: Page) {
             page.kit.m.text,
             palette::ACTIVE,
         );
-        label(
-            c,
-            line,
-            page,
-            page.say(Phrase::DraftHousePicks),
-            page.kit.m.small,
-            palette::MUTED,
-        );
+        if !page.phone() {
+            label(
+                c,
+                line,
+                page,
+                page.say(Phrase::DraftHousePicks),
+                page.kit.m.small,
+                palette::MUTED,
+            );
+        }
         if desk.failures >= PATIENCE {
             button(
                 c,
@@ -252,17 +281,23 @@ pub(super) fn notices(c: &mut Commands, panel: Entity, page: Page) {
             );
         }
     } else if !desk.error.is_empty() {
-        notice(c, panel, page, &desk.error, palette::DANGER);
-    }
-    if desk.moved {
-        notice(
+        notice(c, line, page, &desk.error, palette::DANGER);
+    } else if desk.moved {
+        label(
             c,
-            panel,
+            line,
             page,
             page.say(Phrase::DraftMoved),
+            page.kit.m.text,
             palette::ACTIVE,
         );
     }
+}
+
+/// What the house picked while nobody looked, until it was read.
+pub(super) fn away(c: &mut Commands, panel: Entity, page: Page) {
+    let desk = &page.state.draft;
+    let lang = page.lang();
     let away = desk.journey.away();
     if !away.is_empty() {
         let names: Vec<String> = away.iter().map(|card| pack::title(page.state, *card)).collect();

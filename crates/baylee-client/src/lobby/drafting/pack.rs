@@ -3,7 +3,7 @@
 use super::act::Action;
 use super::bits::{Page, button, chair, column, disc, grow, icon, label, row, words};
 use super::desk::Slot;
-use super::page::{head, notices};
+use super::page::{away, head, trouble};
 use super::pool;
 use super::prints::{Area, Beside, LastSlot, PackCard, Print, Sideways};
 use crate::hud::{glyph, palette};
@@ -106,7 +106,7 @@ pub(super) fn draw(
     head(c, panel, page, |c, line| {
         place(c, line, page, table, view, size);
     });
-    notices(c, panel, page);
+    away(c, panel, page);
 
     let body = c
         .spawn((
@@ -152,7 +152,7 @@ pub(super) fn draw(
         });
     }
     foot(c, panel, page, table, view);
-    if page.one_column() && desk.pool_open {
+    if desk.pool_up() {
         pool::sheet(c, root, page, view);
     }
 }
@@ -421,6 +421,7 @@ fn foot(c: &mut Commands, panel: Entity, page: Page, table: &DraftTable, view: &
     if !page.phone() {
         seats(c, line, page, table, view);
     }
+    trouble(c, line, page);
     let chosen = desk
         .card
         .and_then(|at| view.pack.get(at))
@@ -438,20 +439,21 @@ fn foot(c: &mut Commands, panel: Entity, page: Page, table: &DraftTable, view: &
     } else if view.pack.is_empty() {
         return;
     } else if page.phone() {
-        let name = chosen
-            .clone()
-            .unwrap_or_else(|| page.say(Phrase::DraftChoose).to_owned());
-        let ink = if chosen.is_some() {
-            palette::INK
-        } else {
-            palette::MUTED
+        // One sentence has room: what went wrong comes before the hint.
+        let quiet = !desk.moved && desk.error.is_empty();
+        let hint = page.say(Phrase::DraftChoose);
+        let name = match &chosen {
+            Some(name) => Some((name.as_str(), palette::INK)),
+            None => quiet.then_some((hint, palette::MUTED)),
         };
-        let name = label(c, line, page, &name, kit.m.text, ink);
-        c.entity(name).entry::<Node>().and_modify(|mut n| {
-            n.flex_shrink = 1.;
-            n.min_width = px_fixed(0.);
-            n.overflow = Overflow::clip();
-        });
+        if let Some((name, ink)) = name {
+            let name = label(c, line, page, name, kit.m.text, ink);
+            c.entity(name).entry::<Node>().and_modify(|mut n| {
+                n.flex_shrink = 1.;
+                n.min_width = px_fixed(0.);
+                n.overflow = Overflow::clip();
+            });
+        }
         page.say(Phrase::DraftPick).to_owned()
     } else {
         chosen.map_or_else(

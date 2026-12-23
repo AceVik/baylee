@@ -1,8 +1,9 @@
 //! The arrow keys over the open pack and the list of sets. The shell's
 //! walker knows lists; a pack has rows as well, and an arrow there chooses.
-use super::prints::PackCard;
+use super::{page::Place, prints::PackCard};
 use crate::lobby::{LobbyState, focusing::Kept, orders};
 use crate::shellkit::focus::{FocusSystems, Remembered, Stop};
+use baylee_cards::draft::DraftPhase;
 use baylee_client_core::lobby::draft::grid::{PackLayout, Step};
 use bevy::{
     ecs::system::SystemParam,
@@ -89,7 +90,8 @@ fn arrows(
     lists: Query<&Columns>,
     mut state: ResMut<LobbyState>,
     mut was: Local<Option<Stop>>,
-    mut pack: Local<Option<(u8, u8)>>,
+    places: Query<&Place>,
+    mut place: Local<Option<Place>>,
 ) {
     let step = keys
         .read()
@@ -119,18 +121,24 @@ fn arrows(
             _ => {}
         }
     }
-    // A new pack begins at its first card, chosen by nobody yet.
-    let shown = packs
-        .iter()
-        .next()
-        .map(|card| (card.slot.round, card.slot.pick));
-    if *pack != shown {
-        *pack = shown;
-        let elsewhere = ring
-            .at()
-            .is_some_and(|stop| stop.table != orders::DRAFT.name);
-        if shown.is_some() && !elsewhere && !state.settings_open() {
-            ring.go("pack", 0);
+    // A new pack begins at its first card, chosen by nobody yet; any other new
+    // page at what it is there for, where the ring lost its place.
+    let shown = places.iter().next().copied();
+    if *place != shown {
+        *place = shown;
+        let at = ring.at();
+        let elsewhere = at.is_some_and(|stop| stop.table != orders::DRAFT.name);
+        if let Some(shown) = shown.filter(|_| !elsewhere && !state.settings_open()) {
+            if shown.phase == Some(DraftPhase::Picking) && !packs.is_empty() {
+                ring.go("pack", 0);
+            } else if at.is_none() && shown.seated {
+                for id in ["start", "play", "build", "save", "leave"] {
+                    if ring.items(id) > 0 {
+                        ring.go(id, 0);
+                        break;
+                    }
+                }
+            }
         }
     }
     *was = ring.at();

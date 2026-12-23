@@ -275,8 +275,10 @@ fn a_draft_deck_survives_a_look_into_the_library() {
     lobby_mut(&mut app).hub = Hub::Play;
     app.update();
     press(&mut app, Press::Draft(Action::Open));
+    assert!(super::builds(lobby(&app)), "the way back leads to the deck");
     answer(&mut app, What::Read, Ok(data.clone()));
     assert_eq!(mine(&app), before);
+    press(&mut app, Press::Build(BuildPress::CloseBuilder));
     press(&mut app, Press::Draft(Action::Build));
     assert!(super::builds(lobby(&app)));
     assert_eq!(mine(&app), before);
@@ -285,6 +287,7 @@ fn a_draft_deck_survives_a_look_into_the_library() {
     press(&mut app, Press::Draft(Action::Open));
     answer(&mut app, What::Read, Ok(data.clone()));
     assert_eq!(mine(&app), before);
+    press(&mut app, Press::Build(BuildPress::CloseBuilder));
     // Another session never sees it.
     press(&mut app, Press::Draft(Action::Close));
     lobby_mut(&mut app).gateway_epoch += 1;

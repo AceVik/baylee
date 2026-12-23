@@ -2,7 +2,7 @@
 //! open already.
 use super::act::Action;
 use super::bits::{Page, button, column, disc, grow, label, row, words};
-use super::desk::{CUBE_EACH, SetCode, Tab};
+use super::desk::{CUBE_EACH, SetCode, TILES, Tab};
 use crate::hud::{glyph, palette};
 use crate::lobby::{
     Field, FieldLook, FieldTail, List, Scrollable, SharedPress, front, menus, orders, parts,
@@ -115,7 +115,7 @@ pub(super) fn draw(c: &mut Commands, root: Entity, panel: Entity, page: Page) {
         Tab::Pods => pods(c, main, page),
     }
     if page.one_column() {
-        if listed && desk.door.sheet {
+        if desk.sheet_up() {
             sheet(c, root, page);
         }
     } else {
@@ -336,7 +336,7 @@ fn sets(c: &mut Commands, parent: Entity, page: Page) {
         tile(c, list, page, at, None);
         at += 1;
     }
-    for set in found {
+    for set in found.into_iter().take(TILES * (desk.door.more + 1)) {
         tile(c, list, page, at, Some(set));
         at += 1;
     }
@@ -668,7 +668,7 @@ fn create(c: &mut Commands, parent: Entity, page: Page) {
 
 /// The chosen set stands in a sheet where there is one column.
 fn table(page: Page) -> &'static crate::shellkit::focus::TabOrder {
-    if page.one_column() && page.state.draft.door.sheet {
+    if page.state.draft.sheet_up() {
         &orders::DRAFT_SHEET
     } else {
         &orders::DRAFT
