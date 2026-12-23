@@ -12403,8 +12403,8 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   press asks). At no table the tab is that list. The lines stay where they
   were, in this device's encrypted chat store and in the account's archive;
   the note of who sat there and in which format (`tables.bin`, sealed) stays
-  on this device. Kept are at most 50 tables besides the current one
-  (`TABLES_KEPT`), none longer than the history length the player set.
+  on this device. They are kept for the history length the player set,
+  however many they are.
 - **Per-tab filters** (`⚙`) ride in `Preferences.chat` (`ChatPrefs.tabs`), so
   they follow the account; the Group tab shows one group at a time
   (its dropdown), All shows every group with its name as the prefix.

@@ -1,5 +1,5 @@
 OlderTables = Tables précédentes
-OlderTablesKept = Tes { $tables } dernières tables, { $days } jours au plus
+OlderTablesKept = Conservés { $days } jours au plus
 OlderTablesUnkept = Historique désactivé : effacé à la fermeture de Baylee
 NoOlderTables = Aucun chat de table précédent
 BackToTable = Revenir à cette table

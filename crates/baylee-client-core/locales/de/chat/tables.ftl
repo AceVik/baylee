@@ -1,5 +1,5 @@
 OlderTables = Frühere Tische
-OlderTablesKept = Deine letzten { $tables } Tische, höchstens { $days } Tage lang
+OlderTablesKept = Höchstens { $days } Tage lang aufbewahrt
 OlderTablesUnkept = Chatverlauf ist aus: weg, sobald du Baylee schließt
 NoOlderTables = Keine früheren Tischchats
 BackToTable = Zurück zu diesem Tisch

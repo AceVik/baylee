@@ -1,6 +1,6 @@
 //! The tables' chats: only the table the player is at counts as "the
-//! table"; those before it are kept to be read again, by table, up to
-//! [`TABLES_KEPT`] and no longer than the player's history length.
+//! table"; those before it are kept to be read again, by table, for as long
+//! as the player's history length says and however many they are.
 //!
 //! Who sat there and in which format is written to a sealed file of its own
 //! ([`TABLES_FILE`]). It stays on this device: the account's archive takes
@@ -17,11 +17,6 @@ use super::super::convs::{ChatLine, ConvId, LineKind};
 use super::super::disk::{ChatDisk, TABLES_FILE};
 use super::super::{Effect, history, sealing};
 use super::Social;
-
-/// How many tables' chats are kept beside the current one: past this the
-/// oldest goes. The archive holds a bounded number of conversations, and a
-/// player sits at new tables without end.
-pub const TABLES_KEPT: usize = 50;
 
 /// What is written down of one table.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -244,31 +239,19 @@ impl Social {
             .filter(|id| game_of(id).is_some_and(|g| game.is_none_or(|game| g == game)))
             .cloned()
             .collect();
-        self.remove_conversations(&gone, out);
+        for id in &gone {
+            out.push(Effect::RewriteHistory {
+                file: history::file_path(self.device.vault_key(), id),
+                bytes: Vec::new(),
+            });
+        }
+        self.drop_conversations(&gone);
     }
 
-    /// Keeps the newest [`TABLES_KEPT`] tables and drops those with nothing
-    /// left to read. The order is the games' own (their ids carry the time),
-    /// so every device of an account keeps the same ones.
-    pub(super) fn prune_tables(&mut self, out: &mut Vec<Effect>) {
-        let kept: Vec<String> = self
-            .older_tables()
-            .into_iter()
-            .take(TABLES_KEPT)
-            .map(|t| t.game)
-            .collect();
-        let gone: Vec<ConvId> = self
-            .convs
-            .iter()
-            .map(|c| &c.id)
-            .filter(|id| !self.is_current(id))
-            .filter(|id| game_of(id).is_some_and(|game| !kept.iter().any(|k| k == game)))
-            .cloned()
-            .collect();
-        self.remove_conversations(&gone, out);
-    }
-
-    fn remove_conversations(&mut self, gone: &[ConvId], out: &mut Vec<Effect>) {
+    /// Takes the conversations `gone` off the list and out of the index.
+    /// Their logs are the caller's to remove, in the same step: a log the
+    /// index does not name makes the whole folder unreadable.
+    pub(super) fn drop_conversations(&mut self, gone: &[ConvId]) {
         if gone.is_empty() {
             return;
         }
@@ -278,10 +261,6 @@ impl Social {
             self.state.convs.retain(|c| c.id != text);
             self.state.muted.remove(&text);
             self.evidence.retain(|key, _| key.conv != *id);
-            out.push(Effect::RewriteHistory {
-                file: history::file_path(self.device.vault_key(), id),
-                bytes: Vec::new(),
-            });
         }
         let convs = &self.convs;
         let current = self.table.as_ref().map(|t| t.game.as_str());

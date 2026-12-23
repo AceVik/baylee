@@ -1,5 +1,5 @@
 OlderTables = Tavoli precedenti
-OlderTablesKept = Gli ultimi { $tables } tavoli, per { $days } giorni al massimo
+OlderTablesKept = Conservate per { $days } giorni al massimo
 OlderTablesUnkept = Cronologia disattivata: spariscono alla chiusura di Baylee
 NoOlderTables = Nessuna chat di tavoli precedenti
 BackToTable = Torna a questo tavolo

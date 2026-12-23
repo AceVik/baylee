@@ -4,7 +4,7 @@
 
 #[allow(clippy::wildcard_imports)] // the window's own vocabulary
 use super::*;
-use baylee_client_core::social::{OlderTable, TABLES_KEPT};
+use baylee_client_core::social::OlderTable;
 
 /// What the Table tab shows instead of the current table.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -262,7 +262,7 @@ pub(super) fn list_rows(
     } else if days == 0 {
         ChatPhrase::OlderTablesUnkept.text(lang).to_owned()
     } else {
-        ChatPhrase::OlderTablesKept.fill(lang, &[&TABLES_KEPT.to_string(), &days.to_string()])
+        ChatPhrase::OlderTablesKept.fill(lang, &[&days.to_string()])
     };
     let mut kids = vec![
         commands

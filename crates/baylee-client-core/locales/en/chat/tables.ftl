@@ -2,8 +2,8 @@
 OlderTables = Older tables
 
 # Under that heading: how long they are kept.
-# Arguments: tables, days
-OlderTablesKept = Your last { $tables } tables, for up to { $days } days
+# Arguments: days
+OlderTablesKept = Kept for up to { $days } days
 
 # The same with the chat history switched off.
 OlderTablesUnkept = Chat history is off: gone when you close Baylee

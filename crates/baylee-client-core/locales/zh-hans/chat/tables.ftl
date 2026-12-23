@@ -1,5 +1,5 @@
 OlderTables = 以前的牌桌
-OlderTablesKept = 保留最近{ $tables }桌，最长{ $days }天
+OlderTablesKept = 最长保留{ $days }天
 OlderTablesUnkept = 聊天记录已关闭：关闭 Baylee 后消失
 NoOlderTables = 没有以前牌桌的聊天
 BackToTable = 返回当前牌桌

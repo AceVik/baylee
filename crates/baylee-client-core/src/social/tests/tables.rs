@@ -1,6 +1,6 @@
 //! The tables' chats: the table tab shows the current table alone, those
-//! before it are read by table, with who sat there, up to a limit, and go
-//! when the player says so. What is written down of a table stays on this
+//! before it are read by table, with who sat there, for the days the player
+//! chose, and go when the player says so. What is written down of a table stays on this
 //! device.
 
 use baylee_protocol::social::{Conv, Down};
@@ -8,8 +8,8 @@ use baylee_protocol::social::{Conv, Down};
 use super::fakegw::{Client, Gateway};
 use crate::social::disk::{HISTORY_DIR, STATE_FILE, TABLES_FILE};
 use crate::social::{
-    ChatDisk as _, ChatPrefs, ChatTab, Effect, Intent, LineState, RosterSeat, Social, TABLES_KEPT,
-    TabFilter, TableContext, vault,
+    ChatDisk as _, ChatPrefs, ChatTab, Effect, Intent, LineState, RosterSeat, Social, TabFilter,
+    TableContext, vault,
 };
 
 const ALICE: &str = "af03";
@@ -159,20 +159,21 @@ fn an_older_tables_unread_line_counts_nowhere() {
     assert_eq!(alice.social.older_tables()[0].messages, 2, "it is kept");
 }
 
+/// Only the days the player chose take a chat away, however many there are.
 #[test]
-fn the_newest_tables_are_kept_and_the_rest_go_with_their_files() {
-    let (mut gw, mut alice) = alice(30);
-    let kept = u64::try_from(TABLES_KEPT).unwrap();
-    for n in 1..=kept + 3 {
+fn every_table_of_the_chosen_days_is_kept_however_many_they_are() {
+    let (mut gw, mut alice) = alice(365);
+    for n in 1..=60 {
         sit_and_say(&mut gw, &mut alice, &game(n), "hi");
     }
     alice.social.on_table(None);
+    assert_eq!(older(&alice).len(), 60, "none goes while playing");
+    alice.now = START + 300 * DAY;
     reopen(&mut gw, &mut alice);
     let left = older(&alice);
-    assert_eq!(left.len(), TABLES_KEPT);
-    assert_eq!(left[0], game(kept + 3), "newest first");
-    assert_eq!(left[TABLES_KEPT - 1], game(4), "the oldest three went");
-    assert_eq!(alice.disk.list(HISTORY_DIR).len(), TABLES_KEPT);
+    assert_eq!(left.len(), 60, "nor at the next start");
+    assert_eq!((&left[0], &left[59]), (&game(60), &game(1)), "newest first");
+    assert_eq!(alice.disk.list(HISTORY_DIR).len(), 60);
     // The next start finds nothing more to do.
     reopen(&mut gw, &mut alice);
     let again = alice.social.restore(&alice.disk, alice.now, &mut alice.rng);

@@ -1,5 +1,5 @@
 OlderTables = Mesas anteriores
-OlderTablesKept = Tus últimas { $tables } mesas, durante { $days } días como máximo
+OlderTablesKept = Se guardan { $days } días como máximo
 OlderTablesUnkept = El historial está desactivado: se borran al cerrar Baylee
 NoOlderTables = No hay chats de mesas anteriores
 BackToTable = Volver a esta mesa

@@ -1,5 +1,5 @@
 OlderTables = 이전 테이블
-OlderTablesKept = 최근 테이블 { $tables }개, 최대 { $days }일 보관
+OlderTablesKept = 최대 { $days }일 보관
 OlderTablesUnkept = 채팅 기록이 꺼져 있어 Baylee를 닫으면 사라집니다
 NoOlderTables = 이전 테이블 채팅이 없습니다
 BackToTable = 이 테이블로 돌아가기

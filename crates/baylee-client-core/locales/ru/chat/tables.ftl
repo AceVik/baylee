@@ -1,5 +1,5 @@
 OlderTables = Прошлые столы
-OlderTablesKept = Последние { $tables } столов, не дольше { $days } дн.
+OlderTablesKept = Хранятся не дольше { $days } дн.
 OlderTablesUnkept = История чата выключена: исчезнет при закрытии Baylee
 NoOlderTables = Чатов прошлых столов нет
 BackToTable = Назад к этому столу

@@ -1,5 +1,5 @@
 OlderTables = 以前の卓
-OlderTablesKept = 直近{ $tables }卓を最長{ $days }日間保存
+OlderTablesKept = 最長{ $days }日間保存
 OlderTablesUnkept = チャット履歴はオフです。Bayleeを閉じると消えます
 NoOlderTables = 以前の卓のチャットはありません
 BackToTable = この卓に戻る

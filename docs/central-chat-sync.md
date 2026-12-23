@@ -97,9 +97,8 @@ complete protocol state from a strictly authenticated matching local identity. T
 retains its verified peer keys. Once a Central root exists, local files contribute
 history only; local state can never replace the authoritative remote trust state.
 
-Of the tables' chats the archive carries the lines, as before, for at most 50 tables
-besides the current one (`TABLES_KEPT`); the oldest leaves the device and, with the next
-upload, the archive. Who sat there and in which format (`tables.bin`, sealed like the
+Of the tables' chats the archive carries the lines, as before, for the history length
+the player set. Who sat there and in which format (`tables.bin`, sealed like the
 rest) is not part of it and stays on the device that wrote it.
 Conflicting keys, retired-only archives, corrupt Central data and unavailable Central storage
 fail closed. Gateway-only device removal and "forget this device" are disabled for

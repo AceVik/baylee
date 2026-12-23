@@ -64,7 +64,7 @@ mod scope;
 mod tables;
 pub use archive::ArchiveError;
 pub use retained::RetainedMessage;
-pub use tables::{OlderTable, TABLES_KEPT};
+pub use tables::OlderTable;
 
 /// What the state file holds (§10.2): no secret, only public keys, ids,
 /// tags and preferences. Sealed under the vault key before it leaves.
@@ -435,6 +435,8 @@ impl Social {
         let mut out = Vec::new();
         let keep_after = now_ms.saturating_sub(u64::from(self.prefs.history_days) * 86_400_000);
         let vault_key = *self.device.vault_key();
+        // Tables of which nothing is left: read, and all of it past its days.
+        let mut empty = Vec::new();
         for stored in self.state.convs.clone() {
             let Ok(id) = stored.id.parse::<Conv>() else {
                 continue;
@@ -462,6 +464,10 @@ impl Social {
                     }
                 }
                 out.push(Effect::RewriteHistory { file: path, bytes });
+                if kept.is_empty() && tables::game_of(&id).is_some() && !self.is_current(&id) {
+                    empty.push(id);
+                    continue;
+                }
             }
             let me = self.me.tag.clone();
             let lines: Vec<ChatLine> = kept.iter().map(|r| r.line(&id, &me)).collect();
@@ -488,7 +494,7 @@ impl Social {
                 conv.title.clone_from(&stored.title);
             }
         }
-        self.prune_tables(&mut out);
+        self.drop_conversations(&empty);
         if !out.is_empty() {
             self.flush_state(&mut out, rng);
         }
@@ -1178,11 +1184,9 @@ impl Social {
         }
         self.table = table;
         self.note_the_table();
-        let mut out = Vec::new();
-        self.prune_tables(&mut out);
         self.refresh_candidates();
         self.bump();
-        out
+        Vec::new()
     }
 
     /// The clock: auto-away after ten idle minutes and back on input,
