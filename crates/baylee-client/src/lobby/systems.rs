@@ -1163,7 +1163,7 @@ fn take_the_way_out(
             return;
         }
         Press::End(end @ (EndPress::Replay | EndPress::WatchAgain | EndPress::WatchFrom)) => {
-            let ai_seats = duel.map(crate::Duel::ai_accounts).unwrap_or_default();
+            let ai_seats = duel.map_or_default(crate::Duel::ai_accounts);
             super::replays::from_the_end(end, state, host, &ai_seats);
         }
         Press::End(EndPress::PlayAgain) => {

@@ -431,6 +431,31 @@ pub(crate) fn self_draws(view: &PlayerView, effects: &[Effect], x: u32) -> u32 {
     })
 }
 
+/// What "it" is in the yes of the resolving object `id`: its own target, when
+/// it has one. For a triggered or activated ability on the stack, `id` is the
+/// originating permanent (`res.source`), while the chosen target rides on the
+/// top `StackItem::Ability` entry.
+fn resolving_aim(view: &PlayerView, id: ObjectId) -> Aim {
+    view.object(id)
+        .and_then(|o| o.targets.first())
+        .or_else(|| {
+            view.stack
+                .last()
+                .filter(|s| {
+                    matches!(
+                        s.stack_item,
+                        Some(baylee_view::StackItem::Ability { source, .. }) if source == id
+                    )
+                })
+                .and_then(|s| s.targets.first())
+        })
+        .and_then(|t| match t {
+            baylee_core::ids::TargetRef::Object(r) => Some(r.object),
+            baylee_core::ids::TargetRef::Player(_) => None,
+        })
+        .map_or(Aim::Source, Aim::Object)
+}
+
 /// Island Sanctuary: a card is worth more than the protection, unless the
 /// seat's library cannot spare the draw or the creatures the restriction
 /// would keep home (no flying, no islandwalk) threaten this seat's life:
@@ -593,29 +618,7 @@ impl HeuristicAgent {
         if let Some(taken) = self.takes_control_exchange(view, then, id) {
             return taken;
         }
-        // The resolving object's own target, when it has one: what "it" is
-        // in the yes. For a triggered or activated ability on the stack,
-        // `context.source` is the originating permanent (`res.source`), while
-        // the chosen target rides on the top `StackItem::Ability` entry.
-        let aim = view
-            .object(id)
-            .and_then(|o| o.targets.first())
-            .or_else(|| {
-                view.stack
-                    .last()
-                    .filter(|s| {
-                        matches!(
-                            s.stack_item,
-                            Some(baylee_view::StackItem::Ability { source, .. }) if source == id
-                        )
-                    })
-                    .and_then(|s| s.targets.first())
-            })
-            .and_then(|t| match t {
-                baylee_core::ids::TargetRef::Object(r) => Some(r.object),
-                baylee_core::ids::TargetRef::Player(_) => None,
-            })
-            .map_or(Aim::Source, Aim::Object);
+        let aim = resolving_aim(view, id);
         if let Some(worth) = self.effects_worth(view, Origin::of(view, id), then, aim, context.x) {
             let instead = may_otherwise(context.effects)
                 .and_then(|no| self.effects_worth(view, Origin::of(view, id), no, aim, context.x));

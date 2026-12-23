@@ -536,7 +536,7 @@ fn a_player_is_removed_only_after_the_question() {
         &mut app,
         Press::Shared(SharedPress::OpenMenu(ShellMenu::Seat(2))),
     );
-    assert_eq!(count(&mut app, ask.clone()), 0, "an older gateway");
+    assert_eq!(count(&mut app, ask), 0, "an older gateway");
     press(&mut app, Press::Shared(SharedPress::CloseMenu));
     let sits = |app: &mut App, player: &str| {
         let mut state = app.world_mut().resource_mut::<LobbyState>();
@@ -551,7 +551,7 @@ fn a_player_is_removed_only_after_the_question() {
         &mut app,
         Press::Shared(SharedPress::OpenMenu(ShellMenu::Seat(2))),
     );
-    press(&mut app, ask.clone());
+    press(&mut app, ask);
     let lang = app.world().resource::<LobbyState>().lobby.lang();
     let question = Phrase::RemovePlayerQuestion.fill(lang, &["Ole#0009"]);
     assert!(

@@ -28,6 +28,46 @@ fn lobby_tables() -> Router<Shared> {
         .route("/lobby/draft/{id}/standings", get(routes::draft::standings))
 }
 
+/// Replays (`docs/protocol.md` §"Replays"): the games an account sat at, and
+/// one of them played again as a tape.
+fn replays() -> Router<Shared> {
+    Router::new()
+        .route("/replays", get(list_replays))
+        .route("/replays/{game}/tape", post(replay_tape))
+        .route("/replays/{game}/share", put(share_replay))
+        .route("/replays/{game}/archived", put(archive_replay))
+}
+
+/// A table that is made and waits for its players: who sits where, the start,
+/// and the way out.
+fn rooms() -> Router<Shared> {
+    Router::new()
+        .route("/lobby/games/{id}/join", post(join_game))
+        .route("/lobby/games/{id}/configure", post(room::configure))
+        .route(
+            "/lobby/games/{id}/list",
+            get(routes::room_list::read).post(routes::room_list::choose),
+        )
+        .route("/lobby/games/{id}/seat", post(take_seat))
+        .route("/lobby/games/{id}/seats/{seat}", post(set_seat))
+        .route("/lobby/games/{id}/seating", post(routes::seating::change))
+        .route(
+            "/lobby/games/{id}/team-name",
+            post(routes::seating::rename_team),
+        )
+        .route("/lobby/games/{id}/ready", post(set_ready))
+        .route("/lobby/games/{id}/start", post(start_room))
+        .route("/lobby/games/{id}/host", post(hand_over))
+        .route("/lobby/games/{id}/leave", post(leave_game))
+        .route(
+            "/lobby/games/{id}/remove",
+            post(routes::remove_player::remove_player).layer(axum::extract::DefaultBodyLimit::max(
+                routes::remove_player::MAX_BODY,
+            )),
+        )
+        .route("/lobby/games/{id}/rematch", post(rematch))
+}
+
 /// Every socket a player opens but the Adventure's, which its own routes hold.
 fn player_sockets(state: &Shared) -> Router<Shared> {
     use crate::connection::{LISTENER, SEAT, SOCIAL, players};
@@ -79,37 +119,9 @@ fn public(state: &Shared) -> Router {
         .merge(crate::world::routes(state))
         .route("/lobby/seats", get(list_seats))
         .route("/lobby/stats", get(lobby_stats))
-        // Replays (`docs/protocol.md` §"Replays"): the games an account sat
-        // at, and one of them played again as a tape.
-        .route("/replays", get(list_replays))
-        .route("/replays/{game}/tape", post(replay_tape))
-        .route("/replays/{game}/share", put(share_replay))
-        .route("/replays/{game}/archived", put(archive_replay))
+        .merge(replays())
         .route("/lobby/depart", post(departure::depart))
-        .route("/lobby/games/{id}/join", post(join_game))
-        .route("/lobby/games/{id}/configure", post(room::configure))
-        .route(
-            "/lobby/games/{id}/list",
-            get(routes::room_list::read).post(routes::room_list::choose),
-        )
-        .route("/lobby/games/{id}/seat", post(take_seat))
-        .route("/lobby/games/{id}/seats/{seat}", post(set_seat))
-        .route("/lobby/games/{id}/seating", post(routes::seating::change))
-        .route(
-            "/lobby/games/{id}/team-name",
-            post(routes::seating::rename_team),
-        )
-        .route("/lobby/games/{id}/ready", post(set_ready))
-        .route("/lobby/games/{id}/start", post(start_room))
-        .route("/lobby/games/{id}/host", post(hand_over))
-        .route("/lobby/games/{id}/leave", post(leave_game))
-        .route(
-            "/lobby/games/{id}/remove",
-            post(routes::remove_player::remove_player).layer(axum::extract::DefaultBodyLimit::max(
-                routes::remove_player::MAX_BODY,
-            )),
-        )
-        .route("/lobby/games/{id}/rematch", post(rematch))
+        .merge(rooms())
         .merge(chair_routes())
         .route(
             "/lobby/games/{id}/chairs/{seat}/hosted",

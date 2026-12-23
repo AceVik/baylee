@@ -25,7 +25,7 @@ impl Table {
     }
 
     /// Answers the way there until this seat searches a library.
-    fn to_the_search(&mut self) {
+    fn reach_the_search(&mut self) {
         for _ in 0..60 {
             let pending = self.engine.pending().clone();
             if matches!(pending, Pending::ChooseCards { player, .. } if player == ME)
@@ -68,7 +68,7 @@ impl Table {
             source: strand,
             ability_index: 0,
         });
-        self.to_the_search();
+        self.reach_the_search();
     }
 }
 
@@ -137,7 +137,7 @@ fn a_spell_and_a_trigger_search_too() {
         let mut table = Table::counted(library, &[card], &lands, &[]);
         let id = table.card(card);
         table.click_and_cast(id, &mut nothing);
-        table.to_the_search();
+        table.reach_the_search();
         assert_eq!(table.duel.searching(), Some(searcher), "{card}");
         let answer = table.take();
         table.apply(answer);
@@ -164,7 +164,7 @@ fn another_players_library_teaches_nothing() {
         })
     };
     table.click_and_cast(bribery, &mut aim);
-    table.to_the_search();
+    table.reach_the_search();
     assert_eq!(table.duel.searching(), None);
     let answer = table.take();
     table.apply(answer);

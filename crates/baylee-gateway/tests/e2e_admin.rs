@@ -343,6 +343,26 @@ async fn the_numbers_count_what_happened_and_name_nobody() {
     agent.abort();
 }
 
+/// The metrics once the first sample is in them, as they were sent and read.
+/// It is taken beside the start, not before it: a busy machine answers for a
+/// moment without one.
+fn first_metrics(c: &Console) -> (String, serde_json::Value) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    loop {
+        let (status, body) = admin(c, "GET", "/admin/metrics", "");
+        assert_eq!(status, 200, "{body}");
+        let metrics = json(&body);
+        if !metrics["now"].is_null() {
+            return (body, metrics);
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "no first sample in 30 s: {metrics}"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
 /// The server metrics and the set progress are the shapes the UI reads:
 /// the metrics answer on every platform (`/proc` fields `null` where there
 /// is none) and name nobody; the sets partition the corpus, in release
@@ -356,9 +376,7 @@ fn metrics_and_set_progress_have_the_shapes_the_console_reads() {
         let (status, _) = http(c.gw.port, "GET", "/health", None, "");
         assert_eq!(status, 200);
     }
-    let (status, body) = admin(&c, "GET", "/admin/metrics", "");
-    assert_eq!(status, 200, "{body}");
-    let metrics = json(&body);
+    let (body, metrics) = first_metrics(&c);
     assert_eq!(metrics["interval_secs"], 5, "{metrics}");
     assert_eq!(metrics["keep"], 720, "{metrics}");
     assert_eq!(metrics["platform"], std::env::consts::OS, "{metrics}");
@@ -386,7 +404,7 @@ fn metrics_and_set_progress_have_the_shapes_the_console_reads() {
         assert!(metrics["history"][column].is_array(), "{column}: {metrics}");
     }
     assert!(metrics["games"].is_array(), "{metrics}");
-    // The first sample is taken as the gateway starts: a point with no rate.
+    // It is the first one that is read here: a point with no rate.
     assert!(metrics["now"].is_object(), "{metrics}");
     assert_eq!(metrics["now"]["requests"], 0.0, "{metrics}");
     assert!(

@@ -23,7 +23,10 @@ const HOSTED: char = '\u{f0c2}';
 
 /// The sign of whoever plays the chair, where no portrait stands.
 pub(in crate::lobby) fn figure(seat: &client_core::lobby::GameSeat) -> char {
-    let hosted = seat.hosted.as_ref().is_some_and(|chair| chair.standing());
+    let hosted = seat
+        .hosted
+        .as_ref()
+        .is_some_and(client_core::lobby::hosted::HostedChair::standing);
     if hosted || seat.delegated_by.is_some() {
         AI_MODEL
     } else if seat.kind == SeatKind::Ai {
