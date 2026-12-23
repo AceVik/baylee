@@ -7,7 +7,7 @@ use baylee_cards_dsl::prelude::*;
 
 /// 2 plus the cards named Flame Burst in everybody's graveyards; the spell itself is still on the
 /// stack as it resolves (CR 608.2m).
-static COPIES: Amount = Amount::Plus {
+const COPIES: Amount = Amount::Plus {
     base: &Amount::CountOf {
         filter: &Filter::Named("Flame Burst"),
         zone: ZoneSel::GraveyardAll,

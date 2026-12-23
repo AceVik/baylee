@@ -30,7 +30,7 @@ static GREEN: Amount = Amount::CountOf {
 
 /// "The most common color among all permanents or tied for most common": no color is where no
 /// permanent has one, and a permanent of two colors counts for both.
-static BLACK_LEADS_OR_TIES: Condition = Condition::All(&[
+const BLACK_LEADS_OR_TIES: Condition = Condition::All(&[
     Condition::AmountCompare {
         left: &BLACK,
         op: AmountCmp::AtLeast,

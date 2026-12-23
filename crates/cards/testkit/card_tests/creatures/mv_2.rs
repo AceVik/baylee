@@ -130,6 +130,7 @@ mod fire_sprites;
 mod firebrand_ranger;
 mod flanking_licid;
 mod fledgling_djinn;
+mod flesh_reaver;
 mod floodbringer;
 mod fog_bank;
 mod foul_imp;

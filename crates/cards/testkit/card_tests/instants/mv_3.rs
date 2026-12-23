@@ -87,6 +87,7 @@ mod machinate;
 mod magnetic_flux;
 mod mana_short;
 mod mangara_s_blessing;
+mod mercadia_s_downfall;
 mod mogg_salvage;
 mod morale;
 mod mystic_denial;

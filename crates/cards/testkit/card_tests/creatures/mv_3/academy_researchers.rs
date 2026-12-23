@@ -1,23 +1,31 @@
-#[allow(clippy::wildcard_imports)]
-use super::*;
+//! Academy Researchers: an Aura from the hand comes down on the creature itself.
 
-fn academy_researchers() -> CardIndex {
+use super::*;
+use baylee_card_testkit::card_tests::legends_kit as kit;
+use baylee_core::generated::index;
+use kit::P0;
+
+fn card() -> CardIndex {
     card_index("df2d2c52-475b-4057-9cf8-7886700f0fae")
 }
 
+/// "When this creature enters, you may put an Aura card from your hand onto the battlefield attached
+/// to this creature."
 #[test]
-fn academy_researchers_enters_as_two_two_human_wizard() {
-    let p0 = PlayerId::new(0);
-    let mut engine = Duel::new(SEED, island())
-        .hand(0, &[academy_researchers()])
-        .battlefield(0, &[island(), island(), island()])
-        .start();
-    keep_mulligans(&mut engine);
-    reach_main_phase(&mut engine, p0);
-
-    cast_from_hand(&mut engine, p0, academy_researchers());
-    pass_until(&mut engine, stack_is_empty);
-
-    let obj = on_battlefield(&engine, p0, academy_researchers()).expect("seated");
-    assert_eq!(pt(&engine, obj), (2, 2));
+fn an_aura_enters_attached_or_stays_in_hand() {
+    let (strength, bears) = (index::HOLY_STRENGTH, index::GRIZZLY_BEARS);
+    for wants in [true, false] {
+        let mut e = kit::game_now(SEED, &[bears], &[], &[card(), strength, forest()], &[]);
+        let aura = in_hand(&e, P0, strength).unwrap();
+        kit::float(&mut e, P0, &[(ManaColor::Blue, 3)]);
+        cast_with_floating(&mut e, P0, card());
+        let (asked, options) = kit::card_choice(&mut e);
+        assert_eq!((asked, options), (P0, vec![aura]));
+        kit::choose(&mut e, if wants { &[aura] } else { &[] });
+        kit::settle(&mut e);
+        let researchers = kit::obj(&e, P0, card());
+        let host = e.state().object(aura).unwrap().attached_to;
+        assert_eq!(host, wants.then_some(researchers));
+        assert_eq!(pt(&e, researchers), if wants { (3, 4) } else { (2, 2) });
+    }
 }

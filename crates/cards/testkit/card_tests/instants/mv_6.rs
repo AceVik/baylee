@@ -11,5 +11,6 @@ mod into_thin_air;
 mod opportunity;
 mod pull_under;
 mod pyrokinesis;
+mod spinal_embrace;
 mod spinning_darkness;
 mod tsabo_s_decree;

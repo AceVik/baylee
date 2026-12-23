@@ -23,6 +23,7 @@ fn three_basic_land_types_take_six_off_both_costs() {
     let draco = kit::obj(&e, P0, card());
     assert_eq!(kit::pool_total(&e, P0), 0);
 
+    kit::next_main(&mut e, P1);
     kit::to_step(&mut e, P0, Step::Upkeep);
     kit::float(&mut e, P0, &[(ManaColor::Green, 5)]);
     assert_eq!(kit::until_asked(&mut e), P0);

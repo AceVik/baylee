@@ -128,6 +128,7 @@ mod symbiotic_deployment;
 mod task_mage_assembly;
 mod tectonic_instability;
 mod teferi_s_care;
+mod teferi_s_realm;
 mod temur_ascendancy;
 mod thelon_s_chant;
 mod think_tank;

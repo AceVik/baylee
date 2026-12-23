@@ -316,6 +316,7 @@ mod assassin_s_strike;
 mod austere_command;
 mod bad_deal;
 mod boon_of_the_wish_giver;
+mod burning_of_xinye;
 mod catastrophe;
 mod certain_death;
 mod collective_unconscious;
