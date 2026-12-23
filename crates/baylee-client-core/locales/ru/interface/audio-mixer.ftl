@@ -1,4 +1,4 @@
-SettingsChannels = Микшер эффектов
+SettingsChannels = Громкость
 RowInterfaceLevel = Интерфейс
 HelpInterfaceLevel = Меню, приоритет, таймер и предупреждения
 RowChatLevel = Чат
@@ -9,3 +9,5 @@ RowAtmosphereLevel = Атмосфера
 HelpAtmosphereLevel = Смена хода, конец партии и награды
 RowLowerMusic = Автоматически приглушать музыку
 HelpLowerMusic = Во время важных игровых звуков музыка ненадолго становится тише
+MusicLoading = Музыка ещё загружается
+MusicGivenUp = Музыка не загрузилась. Следующая попытка — в следующей сцене.

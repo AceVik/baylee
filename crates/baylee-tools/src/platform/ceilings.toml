@@ -5,11 +5,11 @@
 
 [baylee-avif]
 places = 21
-unmarked = 21
+unmarked = 19
 
 [baylee-client]
-places = 795
-unmarked = 773
+places = 794
+unmarked = 759
 
 [baylee-client-core]
 places = 27
@@ -25,7 +25,7 @@ unmarked = 0
 
 [baylee-client-table]
 places = 146
-unmarked = 117
+unmarked = 106
 
 [baylee-client-world]
 places = 0

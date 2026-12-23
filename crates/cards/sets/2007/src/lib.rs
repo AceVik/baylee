@@ -363,6 +363,8 @@ pub mod giant_dustwasp;
 pub mod giant_harbinger;
 #[path = "lrw/giant_s_ire.rs"]
 pub mod giant_s_ire;
+#[path = "fut/gibbering_descent.rs"]
+pub mod gibbering_descent;
 #[path = "fut/gift_of_granite.rs"]
 pub mod gift_of_granite;
 #[path = "lrw/gilt_leaf_ambush.rs"]

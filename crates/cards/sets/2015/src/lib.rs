@@ -177,6 +177,8 @@ pub mod blazing_hellhound;
 pub mod blessed_reincarnation;
 #[path = "ori/blessed_spirits.rs"]
 pub mod blessed_spirits;
+#[path = "bfz/blight_herder.rs"]
+pub mod blight_herder;
 #[path = "bfz/blighted_cataract.rs"]
 pub mod blighted_cataract;
 #[path = "bfz/blighted_fen.rs"]
@@ -1411,6 +1413,8 @@ pub mod sword_of_the_animist;
 pub mod taigam_s_strike;
 #[path = "dtk/tail_slash.rs"]
 pub mod tail_slash;
+#[path = "ori/tainted_remedy.rs"]
+pub mod tainted_remedy;
 #[path = "bfz/tajuru_beastmaster.rs"]
 pub mod tajuru_beastmaster;
 #[path = "bfz/tajuru_stalwart.rs"]
@@ -1483,6 +1487,8 @@ pub mod ugin_s_insight;
 pub mod ugin_the_spirit_dragon;
 #[path = "dtk/ukud_cobra.rs"]
 pub mod ukud_cobra;
+#[path = "bfz/ulamog_s_nullifier.rs"]
+pub mod ulamog_s_nullifier;
 #[path = "bfz/ulamog_s_reclaimer.rs"]
 pub mod ulamog_s_reclaimer;
 #[path = "bfz/ulamog_the_ceaseless_hunger.rs"]

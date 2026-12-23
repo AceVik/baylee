@@ -119,6 +119,14 @@ pub fn new_game_seed() -> u64 {
     u64::from_le_bytes(bytes)
 }
 
+/// An even draw below `count` from the OS CSPRNG: which deck of a set a chair
+/// plays (`lobby/pool.rs`). Apart from [`new_game_seed`] on purpose, so the
+/// seed a record carries says nothing about the draw. 0 for a `count` of 0.
+#[must_use]
+pub fn even_index(count: usize) -> usize {
+    baylee_protocol::decksets::even_index(count, new_game_seed)
+}
+
 /// Constant-time string equality.
 #[must_use]
 pub fn ct_eq(a: &str, b: &str) -> bool {
@@ -345,6 +353,22 @@ pub fn new_id() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Each deck of a set is as likely as the others: 24 000 draws over 12
+    /// give each 2 000, and one that is 300 off would be seven standard
+    /// deviations out.
+    #[test]
+    fn a_draw_over_a_set_is_even_and_never_past_it() {
+        assert_eq!((even_index(0), even_index(1)), (0, 0));
+        let mut drawn = [0u32; 12];
+        for _ in 0..24_000 {
+            drawn[even_index(12)] += 1;
+        }
+        assert!(
+            drawn.iter().all(|count| (1_700..2_300).contains(count)),
+            "{drawn:?}"
+        );
+    }
 
     /// The table of cases baylee-central's `central_api::profile` tests too:
     /// Central keeps the same rule for the names the bridge carries and the

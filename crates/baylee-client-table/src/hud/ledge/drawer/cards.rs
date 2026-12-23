@@ -42,6 +42,7 @@ impl SelectedTarget {
             tapped: object.status.is_tapped(),
             combat,
             endangered: false,
+            outcome: None,
         })
     }
 }
@@ -266,6 +267,15 @@ fn marks(
             palette::DOCK_INK,
         );
         commands.entity(line).add_child(pt);
+    }
+    if let Some((outcome, kills)) = &target.outcome {
+        let ink = if *kills {
+            palette::DANGER
+        } else {
+            palette::DOCK_INK
+        };
+        let said = words(commands, fonts, outcome.clone(), controls.size(11.), ink);
+        commands.entity(line).add_child(said);
     }
     if let Some(state) = target.combat.filter(|&s| s != mark) {
         let status = commands.spawn(icon(state)).id();

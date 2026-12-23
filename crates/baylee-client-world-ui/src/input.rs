@@ -208,7 +208,6 @@ pub(crate) const ORDER: TabOrder = TabOrder {
         "score",
         "ambient",
         "dialogue",
-        "effects",
         "interface",
         "chat-level",
         "battlefield",

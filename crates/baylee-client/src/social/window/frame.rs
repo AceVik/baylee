@@ -1,0 +1,865 @@
+//! The window's frame: where it stands and how big, how it opens and
+//! closes, the lobby's pill and the empty parts it is filled into.
+
+#[allow(clippy::wildcard_imports)] // the window's own vocabulary
+use super::*;
+
+/// Where the lobby's chat pill stands so it clears the memorial's caption,
+/// which lies along the same bottom-left corner where the window is short
+/// enough: beside it, ten pixels on. `None` where the caption is not there,
+/// not laid out yet, or ends well above the pill.
+///
+/// The pill stood at 12 pixels whatever lay there, and covered half of
+/// "Baylee · Forever loved" (seen 29.10.2026 at 1280 × 800).
+pub(crate) fn pill_left(
+    captions: &Query<
+        (&ComputedNode, &UiGlobalTransform),
+        With<crate::lobby::memorial::MemorialCaption>,
+    >,
+    window_h: f32,
+) -> Option<Val> {
+    /// How far above the window's bottom the caption may end and still
+    /// share the pill's band.
+    const BAND: f32 = 60.0;
+    let (node, at) = captions.iter().next()?;
+    let scale = node.inverse_scale_factor();
+    let size = node.size() * scale;
+    if size.x <= 0.0 {
+        return None;
+    }
+    let centre = at.translation * scale;
+    let bottom = centre.y + size.y * 0.5;
+    (bottom > window_h - BAND).then_some(Val::Px(centre.x + size.x * 0.5 + 10.0))
+}
+
+/// The one unified chat window: in the lobby docked bottom-left (minimised
+/// to its tab row, or hidden to the chat pill), and at the table docked on
+/// the right above the bottom-right strip with a top-left resize handle.
+#[allow(
+    clippy::too_many_arguments,
+    clippy::too_many_lines,
+    clippy::type_complexity
+)]
+// a Bevy system: each is what it draws from
+pub(super) fn sync_lobby_window(
+    mut commands: Commands,
+    host: Res<SocialHost>,
+    mut ui: ResMut<ChatUi>,
+    fonts: Res<UiFonts>,
+    (settings, phase, lobby, journey, destination): (
+        Option<Res<crate::settings::ClientSettings>>,
+        Option<Res<State<DuelPhase>>>,
+        Option<Res<crate::lobby::LobbyState>>,
+        Option<Res<crate::arrival::Journey>>,
+        Option<Res<State<crate::lobby::destination::Destination>>>,
+    ),
+    (duel, texts, folds): (
+        Option<Res<Duel>>,
+        Option<Res<crate::cardtext::CardTexts>>,
+        Option<Res<logpanel::LogFolds>>,
+    ),
+    (windows_q, scale, mut grounds): (
+        Query<&Window>,
+        Option<Res<UiScale>>,
+        Query<&mut BackgroundGradient, With<LobbyChat>>,
+    ),
+    mut windows: ResMut<Windows>,
+    mut roots: Query<
+        (
+            Entity,
+            &mut Node,
+            &mut Visibility,
+            &mut Pop,
+            &mut UiTransform,
+        ),
+        (With<LobbyChat>, Without<logpanel::virtual_list::LogSpacer>),
+    >,
+    mut lists: Query<(&mut LogFollow, &mut ScrollPosition), With<LogList>>,
+    (nodes, captions): (
+        Query<&ComputedNode>,
+        Query<(&ComputedNode, &UiGlobalTransform), With<crate::lobby::memorial::MemorialCaption>>,
+    ),
+    mut spacers: Query<&mut Node, With<logpanel::virtual_list::LogSpacer>>,
+    mut shape: Local<Option<LobbyShape>>,
+    (zoom, sizing, placing, slide, prefs): (
+        Res<super::super::zoom::Zoom>,
+        Res<LobbyChatSizing>,
+        Res<LobbyChatPlacing>,
+        Option<Res<super::super::drawer::DrawerSlide>>,
+        Option<Res<crate::prefs::Prefs>>,
+    ),
+) {
+    use crate::hud::motion;
+    let _zoom = super::super::zoom::Scope::new(zoom.0);
+    let at_table = phase
+        .as_ref()
+        .is_some_and(|p| matches!(*p.get(), DuelPhase::Playing | DuelPhase::Finished));
+    let arriving = journey.as_ref().is_some_and(|j| j.active())
+        || phase
+            .as_ref()
+            .is_some_and(|p| *p.get() == DuelPhase::Opening)
+        || (!at_table
+            && lobby.as_ref().is_some_and(|l| {
+                matches!(
+                    l.lobby.screen(),
+                    baylee_client_core::lobby::Screen::Seated(_)
+                )
+            }));
+    let shell = !crate::lobby::destination::away(destination)
+        && lobby.as_ref().is_some_and(|l| {
+            (l.central_ready() && l.can_use_contacts())
+                || !matches!(
+                    l.lobby.screen(),
+                    baylee_client_core::lobby::Screen::SignIn { .. }
+                )
+        });
+    let ending = at_table && duel.as_ref().is_some_and(|d| d.ending().is_some());
+    let Some(machine) = host
+        .machine()
+        .filter(|_| (at_table || shell) && !ending && !arriving)
+    else {
+        for (_, _, mut seen, _, _) in &mut roots {
+            seen.set_if_neq(Visibility::Hidden);
+        }
+        return;
+    };
+    let docked = at_table && ui.docked;
+    let shown = ui.open || docked;
+    let frame = if docked {
+        Frame::Dock
+    } else if at_table {
+        Frame::Table
+    } else {
+        Frame::Lobby
+    };
+    let minimised = ui.minimised && !at_table;
+    let lang = settings.as_ref().map_or(Lang::En, |s| Lang::of(&s.lang));
+    let window = windows_q
+        .iter()
+        .next()
+        .map_or(Vec2::new(1280.0, 720.0), |w| {
+            crate::hud::scale::desktop_space(w, scale.as_deref())
+        });
+    let drawer_room = slide.as_ref().map_or(0.0, |s| s.room(zoom.0));
+    let avail_window = lobby_room(window, shown, drawer_room, zoom.0);
+    let size = if docked {
+        let size = dock::size();
+        crate::settings::ChatWindowSize {
+            width: size.x,
+            height: size.y,
+        }
+    } else {
+        lobby_panel_size(
+            sizing
+                .resized
+                .or(settings.as_deref().and_then(|s| s.chat_window)),
+            avail_window,
+            zoom.0,
+        )
+    };
+    let (unread, urgent) = machine.unread_where(&TabFilter::standard(ChatTab::All));
+    // Only the pill shows the count: an open panel is not drawn again for
+    // a line arriving (its list is), nor for the drawer moving it aside.
+    // A panel that shuts keeps the place it stood in until it is gone.
+    let place_tag = match (at_table, shown, *shape) {
+        (true, false, Some((.., tag))) if tag > 0 => tag,
+        _ if docked => 2,
+        _ => u32::from(at_table),
+    };
+    let now = if shown {
+        (true, minimised, false, 0, place_tag)
+    } else {
+        (false, false, urgent, unread, place_tag)
+    };
+    let full = shown && !minimised;
+    let want_h = if full { zpx(size.height) } else { Val::Auto };
+    let want_w = if shown { zpx(size.width) } else { Val::Auto };
+    // A window put over the lobby's other panels stands on the solid glass,
+    // so no line of theirs shows through its own; on the painting, docked or
+    // at a table, it is the reading glass every panel wears.
+    let mut floats = false;
+    let (left, right, bottom, radius, border) = if docked {
+        let (right, foot) = dock::corner();
+        (
+            Val::Auto,
+            Val::Px(right),
+            Val::Px(foot),
+            BorderRadius::all(Val::Px(frame.radius())),
+            UiRect::all(zpx(1.0)),
+        )
+    } else if at_table {
+        let table_node = logpanel::root_node();
+        let base_right = match table_node.right {
+            Val::Px(r) => r,
+            _ => 12.0,
+        };
+        let shifted_right = if drawer_room > 0.0 {
+            (base_right + drawer_room).min((window.x - size.width * zoom.0 - 8.0).max(base_right))
+        } else {
+            base_right
+        };
+        (
+            Val::Auto,
+            Val::Px(shifted_right),
+            table_node.bottom,
+            table_node.border_radius,
+            UiRect::all(zpx(1.0)),
+        )
+    } else {
+        // Where the player put it, held inside the screen every frame; a
+        // minimised window's head docks on the foot where it stood.
+        let place = lobby_panel_place(
+            placing
+                .placed
+                .or(settings.as_deref().and_then(|s| s.chat_window_at)),
+            size,
+            avail_window,
+            zoom.0,
+        );
+        floats = full && !place::docked(place);
+        let left = if shown {
+            zpx(place.left)
+        } else {
+            pill_left(&captions, window.y).unwrap_or(zpx(196.0))
+        };
+        (
+            left,
+            Val::Auto,
+            zpx(if floats { place.bottom } else { 0.0 }),
+            // Docked on the window's foot only the upper corners are round.
+            if floats {
+                BorderRadius::all(Val::Px(Frame::Lobby.radius()))
+            } else {
+                BorderRadius::top(Val::Px(Frame::Lobby.radius()))
+            },
+            if shown {
+                UiRect::all(zpx(1.0))
+            } else {
+                UiRect::ZERO
+            },
+        )
+    };
+    let still = prefs.is_some_and(|p| p.all().reduce_motion);
+    let opening_transform = {
+        let s = if still { 1.0 } else { motion::opening(0.0) };
+        UiTransform {
+            scale: Vec2::splat(s),
+            translation: if at_table {
+                motion::from_bottom_right(s)
+            } else {
+                motion::from_bottom_left(s)
+            },
+            ..default()
+        }
+    };
+    // Screens with a top header (`Screen::Table`, `Screen::Build`, Central hub)
+    // already carry `HeaderPress::Chat` in the navbar, and `Screen::Seated` /
+    // `DuelPhase::Opening` stand under the arrival cover (`arriving` above), so
+    // no floating closed pill is shown over the viewport.
+    let root = if let Some((root, ..)) = roots.iter().next() {
+        root
+    } else {
+        let initial_vis = if shown {
+            Visibility::Visible
+        } else {
+            Visibility::Hidden
+        };
+        let spawned = commands
+            .spawn((
+                LobbyChat,
+                ChatSurface,
+                RelativeCursorPosition::default(),
+                Node {
+                    position_type: PositionType::Absolute,
+                    bottom,
+                    left,
+                    right,
+                    width: want_w,
+                    height: want_h,
+                    flex_direction: FlexDirection::Column,
+                    border,
+                    border_radius: radius,
+                    overflow: Overflow::clip(),
+                    ..default()
+                },
+                opening_transform,
+                BackgroundColor(Color::NONE),
+                crate::shellkit::glass::ground(crate::shellkit::glass::Density::Reading),
+                crate::shellkit::glass::rim(),
+                elevation(),
+                stacked(0),
+                // At the foot of the table it shares the table's own rung.
+                ZIndex(1),
+                initial_vis,
+                Pop::default(),
+            ))
+            .id();
+        if at_table && !shown {
+            *shape = Some(now);
+            windows.lobby = Drawn::default();
+            return;
+        }
+        spawned
+    };
+    if let Ok((_, mut node, mut seen, mut pop, mut transform)) = roots.get_mut(root) {
+        // A panel that was closed shrinks away as it was drawn, and only
+        // then becomes the pill (in the lobby) or hides (at the table).
+        let was_open = shape.is_some_and(|s| s.0);
+        let same_place = shape.is_some_and(|s| s.4 == place_tag);
+        if was_open && !shown && same_place {
+            if !pop.closing {
+                *pop = Pop::CLOSING;
+            }
+            if pop.t < 1.0 {
+                seen.set_if_neq(Visibility::Visible);
+                return;
+            }
+        }
+        if at_table && !shown {
+            if *shape != Some(now) {
+                *shape = Some(now);
+                commands.entity(root).despawn_children();
+                windows.lobby = Drawn::default();
+            }
+            seen.set_if_neq(Visibility::Hidden);
+            return;
+        }
+        seen.set_if_neq(if shown {
+            Visibility::Visible
+        } else {
+            Visibility::Hidden
+        });
+        let grew = !at_table && shape.is_some_and(|s| !s.0 && unread > s.3);
+        if *shape != Some(now) && (was_open != shown || !same_place || grew || shape.is_none()) {
+            *pop = Pop::OPENING;
+            *transform = opening_transform;
+        } else if pop.closing && shown {
+            // Opened again while it shrank: it grows back from there.
+            *pop = Pop::OPENING;
+        }
+        if node.height != want_h {
+            node.height = want_h;
+        }
+        if node.width != want_w {
+            node.width = want_w;
+        }
+        if node.left != left {
+            node.left = left;
+        }
+        if node.right != right {
+            node.right = right;
+        }
+        if node.bottom != bottom {
+            node.bottom = bottom;
+        }
+        if node.border_radius != radius {
+            node.border_radius = radius;
+        }
+        if node.border != border {
+            node.border = border;
+        }
+    }
+    let ground = crate::shellkit::glass::ground(if floats {
+        crate::shellkit::glass::Density::Solid
+    } else {
+        crate::shellkit::glass::Density::Reading
+    });
+    if let Ok(mut worn) = grounds.get_mut(root)
+        && *worn != ground
+    {
+        *worn = ground;
+    }
+    let drawn = &mut windows.lobby;
+    if *shape != Some(now) || drawn.root != Some(root) {
+        *shape = Some(now);
+        commands.entity(root).despawn_children();
+        *drawn = Drawn::default();
+        drawn.root = Some(root);
+        commands
+            .entity(root)
+            .insert(if docked { dock_stack() } else { stacked(0) });
+        if !shown {
+            let pill = chat_pill(&mut commands, &fonts, lang, unread, urgent);
+            commands.entity(root).add_child(pill);
+            return;
+        }
+        let ids = skeleton(&mut commands, &fonts, frame, lang);
+        if minimised {
+            commands.entity(root).add_child(ids.head);
+            for id in [ids.sub, ids.note, ids.body, ids.composer, ids.light] {
+                commands.entity(id).try_despawn();
+            }
+            drawn.head = Some(ids.head);
+        } else {
+            commands.entity(root).add_children(&ids.all());
+            if !docked {
+                let handle = resize::handle_for(&mut commands, frame);
+                commands.entity(root).add_child(handle);
+            }
+            drawn.head = Some(ids.head);
+            drawn.sub = Some(ids.sub);
+            drawn.note = Some(ids.note);
+            drawn.list = Some(ids.list);
+            drawn.composer = Some(ids.composer);
+        }
+    }
+    if !shown {
+        return;
+    }
+    // A tab press or submit asks to see the end once. Leaving this set
+    // would pull someone reading older messages down on every arrival.
+    if ui.follow
+        && let Some(list) = drawn.list
+        && let Ok((mut follow, _)) = lists.get_mut(list)
+    {
+        follow.stuck = true;
+        ui.follow = false;
+    }
+    fill(
+        &mut commands,
+        &fonts,
+        lang,
+        machine,
+        host.vault.sync_status(),
+        &ui,
+        duel.as_deref(),
+        texts.as_deref(),
+        frame,
+        size.width,
+        drawn,
+        &mut lists,
+        &nodes,
+        &mut spacers,
+        folds.as_deref(),
+    );
+}
+
+/// What the panel's frame was drawn as: open, minimised, a whisper
+/// waiting, the unread count, and where: 0 in the lobby, 1 over the table,
+/// 2 at its foot.
+pub(super) type LobbyShape = (bool, bool, bool, u32, u32);
+
+/// The chat window's opening and closing, on [`crate::hud::motion`]'s
+/// curve: it grows from the bottom-left corner in the lobby (or bottom-right
+/// at the table), and shrinks back into it.
+#[derive(Component, Clone, Copy, PartialEq, Debug)]
+pub(crate) struct Pop {
+    /// How far it is, 0 → 1.
+    pub(crate) t: f32,
+    /// Shrinking away rather than growing.
+    pub(crate) closing: bool,
+}
+
+impl Pop {
+    pub(super) const OPENING: Self = Self {
+        t: 0.0,
+        closing: false,
+    };
+    pub(super) const CLOSING: Self = Self {
+        t: 0.0,
+        closing: true,
+    };
+}
+
+impl Default for Pop {
+    fn default() -> Self {
+        Self::OPENING
+    }
+}
+
+/// Moves each [`Pop`] a frame on (`reduce_motion`: to its end at once).
+pub(crate) fn pop_the_lobby_chat(
+    time: Res<Time>,
+    prefs: Option<Res<crate::prefs::Prefs>>,
+    phase: Option<Res<State<DuelPhase>>>,
+    mut roots: Query<(&mut Pop, &mut UiTransform)>,
+) {
+    use crate::hud::motion;
+    let still = prefs.is_some_and(|p| p.all().reduce_motion);
+    let at_table =
+        phase.is_some_and(|p| matches!(*p.get(), DuelPhase::Playing | DuelPhase::Finished));
+    for (mut pop, mut transform) in &mut roots {
+        if pop.t >= 1.0 && !pop.closing && transform.scale == Vec2::ONE {
+            continue;
+        }
+        let span = if pop.closing {
+            motion::ZOOM_OUT
+        } else {
+            motion::ZOOM_IN
+        };
+        let t = motion::step(pop.t, span, time.delta_secs(), still);
+        if (t - pop.t).abs() > f32::EPSILON {
+            pop.t = t;
+        }
+        let scale = if pop.closing {
+            motion::shutting(pop.t)
+        } else {
+            motion::opening(pop.t)
+        };
+        let scale = if pop.t >= 1.0 && !pop.closing {
+            1.0
+        } else {
+            scale
+        };
+        transform.scale = Vec2::splat(scale);
+        transform.translation = if at_table {
+            motion::from_bottom_right(scale)
+        } else {
+            motion::from_bottom_left(scale)
+        };
+    }
+}
+
+/// The lobby panel's height in a window this tall (SOCIAL §11.4: 38 %,
+/// between 320 and 520).
+pub(crate) fn lobby_panel_height(window_h: f32) -> f32 {
+    (window_h * 0.38).clamp(320.0, 520.0)
+}
+
+/// The lobby's chat pill: in the bottom-left corner, with a numbered badge
+/// dot (`1`..`99`, `99+`) when unread messages are waiting.
+pub(super) fn chat_pill(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    lang: Lang,
+    unread: u32,
+    urgent: bool,
+) -> Entity {
+    let label = ChatPhrase::ChatTitle.text(lang).to_string();
+    let tip = if unread > 0 {
+        ChatPhrase::ChatDoor.fill(lang, &[&unread.to_string()])
+    } else {
+        label.clone()
+    };
+    let border = if urgent {
+        rows::WHISPER_INK
+    } else {
+        rows::GLASS_EDGE
+    };
+    let ground = rows::PILL_GLASS;
+    let pill = commands
+        .spawn((
+            UiButton,
+            ChatPress::Restore,
+            Node {
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Center,
+                column_gap: zpx(8.0),
+                padding: UiRect::axes(zpx(14.0), zpx(8.0)),
+                margin: UiRect::bottom(zpx(12.0)),
+                border: UiRect::all(zpx(1.0)),
+                border_radius: BorderRadius::all(zpx(18.0)),
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            BackgroundColor(ground),
+            BorderColor::all(border),
+            crate::shellkit::surfaces::elevation_control(),
+            Feel::new(ground),
+            super::super::hint_bundle(tip),
+            children![
+                (
+                    Text::new(glyph::CHAT.to_string()),
+                    icon_tf(fonts, z(13.0)),
+                    TextColor(LOBBY_INKS.ink),
+                    Pickable::IGNORE,
+                ),
+                (
+                    Text::new(label),
+                    tf_bold(fonts, z(13.0)),
+                    TextColor(LOBBY_INKS.ink),
+                    Pickable::IGNORE,
+                ),
+            ],
+        ))
+        .id();
+    if unread > 0 {
+        let dot = count_pill(commands, fonts, unread, urgent, &LOBBY_INKS);
+        commands.entity(pill).add_child(dot);
+    }
+    let rim = commands
+        .spawn(super::super::glass::layer(
+            super::super::glass::Glass::Panel,
+            zpx(18.0),
+        ))
+        .id();
+    commands.entity(pill).add_child(rim);
+    pill
+}
+
+/// The four parts of a window, spawned empty.
+pub(super) struct Skeleton {
+    pub(super) head: Entity,
+    sub: Entity,
+    note: Entity,
+    list: Entity,
+    pub(super) composer: Entity,
+    body: Entity,
+    /// The window's light, over its parts (`glass`).
+    light: Entity,
+}
+
+impl Skeleton {
+    fn all(&self) -> [Entity; 6] {
+        [
+            self.head,
+            self.sub,
+            self.note,
+            self.body,
+            self.composer,
+            self.light,
+        ]
+    }
+}
+
+#[allow(clippy::too_many_lines)] // one window's parts, top to bottom
+pub(super) fn skeleton(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    frame: Frame,
+    lang: Lang,
+) -> Skeleton {
+    let inks = frame.inks();
+    let head = commands
+        .spawn((
+            Part::Head,
+            ZIndex(1),
+            Node {
+                height: zpx(frame.row_h()),
+                flex_shrink: 0.0,
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Stretch,
+                // Leave the resize corner clear of the header's controls:
+                // top-left at a table, top-right in the lobby.
+                padding: UiRect::new(
+                    zpx(4.0
+                        + if frame == Frame::Table {
+                            resize::HANDLE
+                        } else {
+                            0.0
+                        }),
+                    zpx(3.0
+                        + if frame == Frame::Lobby {
+                            resize::HANDLE
+                        } else {
+                            0.0
+                        }),
+                    zpx(0.0),
+                    zpx(0.0),
+                ),
+                border: UiRect::bottom(zpx(1.0)),
+                // The window's clip is a rectangle: the head rounds its own
+                // top to the window's inner corner (its radius less the
+                // border).
+                border_radius: BorderRadius::top(Val::Px(frame.radius() - 1.0)),
+                ..default()
+            },
+            // A head band as a sheet's is: no ground of its own, one rule.
+            BackgroundColor(Color::NONE),
+            BorderColor::all(rows::GLASS_RULE),
+        ))
+        .id();
+    if frame == Frame::Lobby {
+        // The lobby's window moves by its head (`place`): its free band
+        // takes the pointer, its tabs and tools stay presses.
+        commands
+            .entity(head)
+            .insert((place::MoveHandle, Pickable::default()));
+    }
+    let sub = commands
+        .spawn((
+            Part::Sub,
+            ZIndex(1),
+            Node {
+                display: Display::None,
+                height: zpx(SUB_H),
+                flex_shrink: 0.0,
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::SpaceBetween,
+                padding: UiRect::horizontal(zpx(logpanel::LOG_PAD)),
+                border: UiRect::bottom(zpx(1.0)),
+                ..default()
+            },
+            BackgroundColor(Color::NONE),
+            BorderColor::all(rows::GLASS_RULE),
+        ))
+        .id();
+    // The encryption's quiet line under the tabs (owner, 13.10.): a press
+    // opens the sheet with the safety numbers.
+    let note = commands
+        .spawn((
+            Part::Note,
+            UiButton,
+            ChatPress::Lock,
+            ZIndex(1),
+            Node {
+                display: Display::None,
+                flex_shrink: 0.0,
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Center,
+                column_gap: zpx(6.0),
+                padding: UiRect::axes(zpx(logpanel::LOG_PAD), zpx(3.0)),
+                ..default()
+            },
+            BackgroundColor(Color::NONE),
+            Feel::new(Color::NONE),
+        ))
+        .id();
+    let body = commands
+        .spawn((
+            Node {
+                flex_direction: FlexDirection::Row,
+                flex_grow: 1.0,
+                min_height: zpx(0.0),
+                padding: UiRect::new(
+                    zpx(logpanel::LOG_PAD),
+                    zpx(logpanel::LOG_PAD),
+                    zpx(logpanel::LOG_PAD),
+                    zpx(0.0),
+                ),
+                column_gap: zpx(4.0),
+                ..default()
+            },
+            BackgroundColor(Color::NONE),
+        ))
+        .id();
+    let list = commands
+        .spawn((
+            Part::List,
+            LogList,
+            logpanel::Borrowed,
+            LogFollow::default(),
+            crate::hud::Scrolls,
+            ScrollPosition::default(),
+            Node {
+                flex_direction: FlexDirection::Column,
+                flex_grow: 1.0,
+                min_width: zpx(0.0),
+                row_gap: zpx(logpanel::LOG_ROW_GAP),
+                overflow: Overflow::scroll_y(),
+                ..default()
+            },
+        ))
+        .id();
+    let track = logpanel::scrollbar(
+        commands,
+        list,
+        (
+            rows::GLASS_EDGE.with_alpha(0.32),
+            inks.accent.with_alpha(0.84),
+        ),
+        logpanel::at_rest,
+    );
+    commands
+        .entity(track)
+        .insert((ChatScrollbar, Visibility::Hidden));
+    let pill = logpanel::new_lines_pill(commands, fonts, lang);
+    let top_edge = commands
+        .spawn((
+            ChatScrollEdge { top: true },
+            ZIndex(3),
+            Node {
+                display: Display::None,
+                position_type: PositionType::Absolute,
+                top: zpx(0.0),
+                left: zpx(0.0),
+                right: zpx(0.0),
+                height: zpx(5.0),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::FlexStart,
+                border: UiRect::top(zpx(1.5)),
+                ..default()
+            },
+            BackgroundColor(inks.ground.with_alpha(0.92)),
+            BorderColor::all(inks.accent.with_alpha(0.60)),
+            BoxShadow(vec![
+                ShadowStyle {
+                    color: Color::srgba(0.0, 0.0, 0.0, 0.42),
+                    x_offset: zpx(0.0),
+                    y_offset: zpx(2.0),
+                    spread_radius: zpx(0.0),
+                    blur_radius: zpx(5.0),
+                },
+                ShadowStyle {
+                    color: inks.accent.with_alpha(0.28),
+                    x_offset: zpx(0.0),
+                    y_offset: zpx(3.0),
+                    spread_radius: zpx(0.0),
+                    blur_radius: zpx(8.0),
+                },
+            ]),
+            Pickable::IGNORE,
+        ))
+        .id();
+    let bottom_edge = commands
+        .spawn((
+            ChatScrollEdge { top: false },
+            ZIndex(3),
+            Node {
+                display: Display::None,
+                position_type: PositionType::Absolute,
+                bottom: zpx(0.0),
+                left: zpx(0.0),
+                right: zpx(0.0),
+                height: zpx(5.0),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::FlexEnd,
+                border: UiRect::bottom(zpx(1.5)),
+                ..default()
+            },
+            BackgroundColor(inks.ground.with_alpha(0.92)),
+            BorderColor::all(inks.accent.with_alpha(0.60)),
+            BoxShadow(vec![
+                ShadowStyle {
+                    color: Color::srgba(0.0, 0.0, 0.0, 0.42),
+                    x_offset: zpx(0.0),
+                    y_offset: zpx(-2.0),
+                    spread_radius: zpx(0.0),
+                    blur_radius: zpx(5.0),
+                },
+                ShadowStyle {
+                    color: inks.accent.with_alpha(0.28),
+                    x_offset: zpx(0.0),
+                    y_offset: zpx(-3.0),
+                    spread_radius: zpx(0.0),
+                    blur_radius: zpx(8.0),
+                },
+            ]),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands
+        .entity(body)
+        .add_children(&[list, track, pill, top_edge, bottom_edge]);
+    let composer = commands
+        .spawn((
+            Part::Composer,
+            ZIndex(1),
+            Node {
+                flex_shrink: 0.0,
+                flex_direction: FlexDirection::Column,
+                border: UiRect::top(zpx(1.0)),
+                ..default()
+            },
+            // The foot of a sheet: its wash and its rule.
+            BackgroundColor(crate::shellkit::surfaces::FOOT_WASH),
+            BorderColor::all(rows::GLASS_RULE),
+        ))
+        .id();
+    let light = commands
+        .spawn(super::super::glass::layer(
+            super::super::glass::Glass::Window,
+            Val::Px(frame.radius()),
+        ))
+        .id();
+    Skeleton {
+        head,
+        sub,
+        note,
+        list,
+        composer,
+        body,
+        light,
+    }
+}

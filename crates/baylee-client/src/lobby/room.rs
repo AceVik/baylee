@@ -9,6 +9,7 @@ use crate::shellkit::surfaces::{self, MenuItem};
 use crate::shellkit::{Frame as ShellFrame, Role, px_fixed, tokens};
 use baylee_client_core::lobby::room::Adjustment;
 use baylee_client_core::social::ChatPhrase;
+pub(super) mod aidecks;
 mod cards;
 mod hosted;
 use hosted::hosted_sheet;
@@ -23,6 +24,7 @@ pub(super) mod places;
 pub(super) mod presets;
 mod rules;
 mod seat;
+pub(super) use seat::fit_set_faces;
 #[cfg(not(target_arch = "wasm32"))]
 pub(super) use seat::install_deck_frames;
 pub(super) use seat::motion;
@@ -98,6 +100,19 @@ fn can_pick_deck(game: &GameSummary, seat: &client_core::lobby::GameSeat, offlin
                         .hosted
                         .as_ref()
                         .is_some_and(client_core::lobby::hosted::HostedChair::standing))))
+}
+
+/// The room's deck picker for one chair, over whatever is open there.
+fn open_deck_picker(state: &mut LobbyState, mailbox: &Mailbox, scrolled: &mut Scrolled, seat: u32) {
+    presets::close(state);
+    state.room_setup_seat = None;
+    state.room_card_edit = None;
+    state.room_deck_seat = Some(seat);
+    super::deck_picker::begin(state, scrolled, super::deck_picker::State::default());
+    if state.lobby.decks().is_empty() && !state.lobby.busy() {
+        let request = state.lobby.refresh();
+        dispatch(state, mailbox, request);
+    }
 }
 
 /// Resolve a deck press against the current chair, including its ownership.
@@ -316,8 +331,8 @@ pub(crate) enum RoomPress {
     CloseDetail,
     Preset(presets::Action),
     Balance(u8),
-    MatchingDecks,
-    ResetDeckFilters,
+    /// The decks of an AI's chair, and the picker that chooses them.
+    AiDecks(aidecks::Press),
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     Mcp(mcp::Press),
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
@@ -463,12 +478,7 @@ impl RoomPress {
             }
             RoomPress::Preset(action) => presets::handle(action, state, mailbox, scrolled),
             RoomPress::Balance(count) => teams::arrange(state, mailbox, count),
-            RoomPress::MatchingDecks => state.matching_decks = !state.matching_decks,
-            RoomPress::ResetDeckFilters => {
-                state.matching_decks = false;
-                super::deck_picker::begin(state, scrolled, super::deck_picker::State::default());
-                scrolled.set(List::ChairSheet, 0.0);
-            }
+            RoomPress::AiDecks(press) => aidecks::handle(press, state, mailbox, scrolled),
             #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
             RoomPress::Mcp(press) => mcp::handle(press, state, mailbox, scrolled),
             #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
@@ -510,26 +520,11 @@ impl RoomPress {
                 state.lobby.room_counter_step(seat, at, counter, delta);
             }
             RoomPress::RoomDeckPicker(seat) => {
-                scrolled.set(List::ChairSheet, 0.);
-                presets::close(state);
-                state.room_setup_seat = None;
-                state.room_card_edit = None;
-                state.room_deck_seat = (state.room_deck_seat != Some(seat)).then_some(seat);
-                if state.room_deck_seat.is_some() {
-                    super::deck_picker::begin(
-                        state,
-                        scrolled,
-                        super::deck_picker::State::default(),
-                    );
+                if state.room_deck_seat == Some(seat) {
+                    aidecks::close(state);
                 } else {
-                    super::deck_picker::finish(state);
-                }
-                if state.room_deck_seat.is_some()
-                    && state.lobby.decks().is_empty()
-                    && !state.lobby.busy()
-                {
-                    let request = state.lobby.refresh();
-                    dispatch(state, mailbox, request);
+                    open_deck_picker(state, mailbox, scrolled, seat);
+                    aidecks::open(state, seat, None);
                 }
             }
             RoomPress::RoomSetup(seat) | RoomPress::Position(seat) => {
@@ -569,8 +564,19 @@ impl RoomPress {
                 }
             }
             RoomPress::RoomDeck(index, seat, deck) => {
-                super::deck_picker::finish(state);
-                state.room_deck_seat = None;
+                let unmanned = state
+                    .lobby
+                    .games()
+                    .get(index)
+                    .and_then(|game| game.seats.iter().find(|chair| chair.seat == seat))
+                    .is_some_and(aidecks::unmanned);
+                if unmanned {
+                    if let Some(id) = state.lobby.decks().get(deck).map(|deck| deck.id.clone()) {
+                        aidecks::choose(state, mailbox, seat, &[id]);
+                    }
+                    return;
+                }
+                aidecks::close(state);
                 let request = deck_request(state, index, seat, deck);
                 dispatch(state, mailbox, request);
             }

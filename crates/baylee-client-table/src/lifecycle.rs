@@ -64,6 +64,7 @@ impl Duel {
         self.leave_armed = false;
         self.mana_run = None;
         self.cast_answer = None;
+        self.life_answers = None;
         self.cast_menu = None;
         self.ability_menu = None;
         self.ability_tap = None;
@@ -77,7 +78,7 @@ impl Duel {
         self.priority_legal = None;
         self.combat_auto = None;
         self.keep_targets = None;
-        self.yes_batch = crate::yes_batch::YesBatch::default();
+        self.recall.let_go();
         self.trigger_answer = None;
         self.trigger_sheet = None;
     }

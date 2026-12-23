@@ -563,6 +563,8 @@ pub mod virtue_of_knowledge;
 pub mod virtue_of_loyalty;
 #[path = "pwoe/virtue_of_persistence.rs"]
 pub mod virtue_of_persistence;
+#[path = "pwoe/virtue_of_strength.rs"]
+pub mod virtue_of_strength;
 #[path = "woe/voracious_vermin.rs"]
 pub mod voracious_vermin;
 #[path = "woe/warehouse_tabby.rs"]

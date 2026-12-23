@@ -24,6 +24,8 @@ fn lobby_tables() -> Router<Shared> {
                 .post(routes::draft::change_draft)
                 .layer(axum::extract::DefaultBodyLimit::max(64 * 1024)),
         )
+        .route("/lobby/draft/sets", get(routes::draft::list_sets))
+        .route("/lobby/draft/{id}/standings", get(routes::draft::standings))
 }
 
 pub(super) fn build(state: &Shared) -> Router {
@@ -167,6 +169,13 @@ fn chair_routes() -> Router<Shared> {
             "/lobby/games/{id}/chairs/{seat}/redeem",
             post(chair::redeem),
         )
+        .route(
+            "/lobby/games/{id}/chairs/{seat}/decks",
+            post(routes::set_chair_decks).layer(axum::extract::DefaultBodyLimit::max(
+                routes::MAX_CHAIR_DECKS_BODY,
+            )),
+        )
+        .route("/lobby/games/{id}/decks", get(routes::read_chair_decks))
         .route("/lobby/games/{id}/chair", get(chair::status))
         .route("/lobby/games/{id}/chair/leave", post(chair::leave))
         .route("/lobby/games/{id}/chair/ready", post(chair::ready))

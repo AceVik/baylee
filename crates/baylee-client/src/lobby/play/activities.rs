@@ -4,6 +4,9 @@ use super::*;
 use crate::{challenge_art::Scene, hud::glyph};
 use baylee_client_core::challenges::{Action, api};
 
+#[cfg(test)]
+mod tests;
+
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 pub(super) fn adventure(commands: &mut Commands, parent: Entity, state: &LobbyState, kit: Kit) {
     let switch;
@@ -104,6 +107,75 @@ pub(super) fn leaderboards(commands: &mut Commands, parent: Entity, kit: Kit) {
 pub(super) fn guest_mode(commands: &mut Commands, parent: Entity, kit: Kit) {
     let panel = pair(commands, parent, kit);
     ranked(commands, panel, kit);
+}
+
+/// Booster draft and the Planechase practice: two small, equal entries under
+/// the other ways to play. One that is not to be had now leaves the row
+/// to the other.
+pub(super) fn small(commands: &mut Commands, parent: Entity, state: &LobbyState, kit: Kit) {
+    let lobby = &state.lobby;
+    let draft = !lobby.offline() && lobby.token().is_some() && lobby.awaiting().is_none();
+    let planes = super::super::planes::available(state);
+    if !draft && !planes {
+        return;
+    }
+    let row = pair(commands, parent, kit);
+    // One beside the other where the words fit, else one under the other;
+    // the buttons' own touch height is the air between them then. A phone
+    // has them under each other from the start, each as wide as the pane: a
+    // column that wraps would make them as wide as their words.
+    let column = kit.m.frame == crate::shellkit::Frame::Phone;
+    commands
+        .entity(row)
+        .entry::<Node>()
+        .and_modify(move |mut node| {
+            if !column {
+                node.flex_wrap = FlexWrap::Wrap;
+            }
+            node.row_gap = px(0);
+        });
+    let entries = [
+        (
+            draft,
+            "draft",
+            glyph::LIBRARY,
+            Phrase::DraftTitle,
+            Press::Draft(super::super::drafting::Action::Open),
+        ),
+        (
+            planes,
+            "planes",
+            glyph::GLOBE,
+            Phrase::PlanePractice,
+            Press::Planes(super::super::planes::Press::Open),
+        ),
+    ];
+    for (shown, stop, icon, title, action) in entries {
+        if !shown {
+            continue;
+        }
+        let button = controls::button_compact_wide(
+            commands,
+            kit,
+            Some(icon),
+            title.text(kit.lang()),
+            Weight::Secondary,
+            Live::Yes,
+            action,
+        );
+        orders::stop(commands, button, &orders::PLAY, stop);
+        if !column {
+            commands
+                .entity(button)
+                .entry::<Node>()
+                .and_modify(move |mut node| {
+                    node.flex_grow = 1.0;
+                    node.flex_shrink = 1.0;
+                    node.flex_basis = kit.m.px(210.0);
+                });
+        }
+        commands.entity(row).add_child(button);
+    }
 }
 
 /// The ranked mode's tile: it opens the Ranked page, where the queue and the

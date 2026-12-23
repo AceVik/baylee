@@ -29,7 +29,6 @@ impl Duel {
             // ---- forgotten: the question and every answer being built.
             // A replay asks nothing; a jump from the end takes the end's
             // `GameOver` down with the interaction that held it.
-            yes_batch: Default::default(),
             combat_auto: None,
             keep_targets: None,
             target_page: 0,
@@ -54,6 +53,7 @@ impl Duel {
             cast_menu: None,
             cast_answer: None,
             cast_price: None,
+            life_answers: None,
             mode_ticks: baylee_client_core::modepick::Ticks::default(),
             ability_pick: 0,
             ability_page: 0,
@@ -172,6 +172,7 @@ impl Duel {
             // chat window is the session's, which a jump does not change.
             chat_door: None,
             chat_panel: old.chat_panel,
+            chat_dock: old.chat_dock,
             ai_log_open: old.ai_log_open,
             ai_log_heard: old.ai_log_heard,
             report_asked: old.report_asked,
@@ -182,7 +183,11 @@ impl Duel {
             leave_asked: old.leave_asked,
             // ---- kept: facts of this table, not of a moment in it.
             ability_orders_applied: old.ability_orders_applied,
-            game_orders: old.game_orders,
+            recall: {
+                let mut recall = old.recall;
+                recall.let_go();
+                recall
+            },
             priority_stops: old.priority_stops,
             known_cards: old.known_cards,
             curtain_up: old.curtain_up,

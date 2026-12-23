@@ -8,6 +8,7 @@ use std::collections::VecDeque;
 /// Drawer command, outside option, filter, pagination and pile indices.
 pub const UNDO: usize = usize::MAX - 301;
 
+#[derive(Clone)]
 enum Draft {
     Attacks(Vec<(ObjectId, Defender)>, usize, super::attack::Lead),
     Blocks(Vec<(ObjectId, ObjectId)>, usize),
@@ -52,7 +53,7 @@ impl Draft {
 
 /// Keep at least the last edit even on enormous boards, but never a
 /// quadratic growth of token lists or copies of the engine's options.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct History(VecDeque<Draft>);
 
 impl History {
@@ -156,7 +157,10 @@ mod tests {
         assert_eq!(i.picks(), all);
         assert!(i.undo_last_edit());
         assert_eq!(i.picks(), &[Pick::Seat(player)]);
-        assert!(!Interaction::new_keeping(pending, player, Some(&i)).can_undo());
+        let mut answered = Interaction::new_keeping(pending.clone(), player, Some(&i));
+        assert!(answered.can_undo(), "asked again, it is the same question");
+        answered.mark_sent();
+        assert!(!Interaction::new_keeping(pending, player, Some(&answered)).can_undo());
         assert!(i.undo_last_edit());
         assert!(!i.undo_last_edit());
     }

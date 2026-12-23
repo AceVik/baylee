@@ -1,3 +1,4 @@
+use super::frame::{chat_pill, skeleton};
 use super::head::text_button;
 use super::*;
 use crate::ui_button::testing;
@@ -8,6 +9,7 @@ fn app() -> App {
     let mut app = testing::app();
     app.init_resource::<SocialHost>()
         .init_resource::<ChatUi>()
+        .add_message::<crate::shellkit::focus::Activated>()
         .add_systems(Update, presses);
     app
 }
@@ -62,6 +64,7 @@ fn the_first_tab_press_after_opening_with_a_focused_composer_works_on_mouse_and_
             ChatTab::Private,
             Lang::De,
             &TabFilter::standard(ChatTab::Private),
+            (false, false),
         );
         let controls = head::head_parts(
             &mut app.world_mut().commands(),
@@ -590,6 +593,7 @@ fn head_parts_omits_friends_button_for_guest_sessions() {
                 ChatTab::Table,
                 Lang::En,
                 &TabFilter::standard(ChatTab::Table),
+                (false, false),
             ),
         );
         app.world_mut().flush();
@@ -618,6 +622,7 @@ fn narrow_chat_keeps_each_channel_named_by_its_own_tooltip() {
             ChatTab::Private,
             lang,
             &TabFilter::standard(ChatTab::Private),
+            (false, false),
         );
         head::head_parts(
             &mut app.world_mut().commands(),
@@ -1013,4 +1018,14 @@ fn no_chat_door_no_write_of_the_duel() {
     app.world_mut().resource_mut::<Duel>().chat_door = Some(ChatDoor::Log);
     app.update();
     assert_eq!(app.world().resource::<Duel>().chat_door, None);
+}
+
+/// A row wholly in the list leaves it lying; one past an edge scrolls it by
+/// just what is hidden.
+#[test]
+fn a_row_out_of_the_list_is_scrolled_in_by_what_is_hidden() {
+    let by = |row| super::stops::out_of_view((row, 20.0), (100.0, 100.0));
+    assert!(by(100.0).abs() < 1e-3 && by(60.0).abs() < 1e-3 && by(140.0).abs() < 1e-3);
+    assert!((by(155.0) - 15.0).abs() < 1e-3, "below: down");
+    assert!((by(45.0) + 15.0).abs() < 1e-3, "above: up");
 }

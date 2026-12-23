@@ -24,6 +24,101 @@ pub struct DraftRoom {
     pub seats: usize,
     /// Display names in seating order.
     pub players: Vec<String>,
+    /// What the table opens. Absent from a gateway without the list of
+    /// sets.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub product: Option<DraftProduct>,
+}
+
+/// What a table opens, for whoever might join it. A cube names nothing.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DraftProduct {
+    /// How the packs are made.
+    pub kind: ProductKind,
+    /// The set or edition code, if one was chosen.
+    #[serde(default)]
+    pub set: Option<String>,
+    /// Its English name.
+    #[serde(default)]
+    pub name: Option<String>,
+}
+
+/// The kinds of [`DraftSource`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ProductKind {
+    /// Baylee packs of a set, or of every card without one.
+    Baylee,
+    /// The boosters a set was sold in.
+    Booster,
+    /// The eight-card editions of 1994.
+    Edition,
+    /// A cube.
+    Cube,
+    /// A kind this build does not know.
+    #[serde(other)]
+    Other,
+}
+
+/// The round robin so far. Answered by `GET /lobby/draft/{id}/standings` to
+/// the players of that draft; an older gateway has no such route.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DraftStandings {
+    /// Every chair, best first: matches won, then fewer lost, then drawn. Who
+    /// has not played stands below everybody who has. Among equals the row's
+    /// order means nothing: they share a [`place`](DraftStanding::place).
+    pub rows: Vec<DraftStanding>,
+}
+
+/// One chair in the standings. A match is a single game.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DraftStanding {
+    /// Zero-based chair, as in [`DraftRoom::players`].
+    pub seat: usize,
+    /// From 1. Equal results share a place, and the next one is left out:
+    /// 1, 2, 2, 4.
+    pub place: u8,
+    /// Matches won.
+    pub wins: u8,
+    /// Matches lost.
+    pub losses: u8,
+    /// Matches nobody won.
+    pub draws: u8,
+    /// This chair's match in every round, the first round first. A table has
+    /// an even number of chairs, so nobody ever has a bye.
+    pub matches: Vec<DraftMatch>,
+}
+
+/// One chair's match of one round.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DraftMatch {
+    /// The chair opposite.
+    pub opponent: usize,
+    /// How it stands.
+    pub result: MatchResult,
+    /// This chair lost because its player was away from the match for ten
+    /// minutes.
+    #[serde(default)]
+    pub away: bool,
+}
+
+/// How a match stands for one of its chairs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum MatchResult {
+    /// Its round has not come, or nobody has started it.
+    Open,
+    /// It is being played.
+    Running,
+    /// This chair won.
+    Won,
+    /// The other chair won.
+    Lost,
+    /// Nobody won, or the game ended without a result.
+    Drawn,
+    /// The round went on without it: two house players, or nobody came.
+    Skipped,
+    /// A state this build does not know.
+    #[serde(other)]
+    Other,
 }
 
 /// One player's draft through deck registration and match play.

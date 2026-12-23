@@ -1,4 +1,4 @@
-SettingsChannels = 효과음 설정
+SettingsChannels = 음량
 RowInterfaceLevel = 인터페이스
 HelpInterfaceLevel = 메뉴, 우선권, 타이머 및 경고
 RowChatLevel = 채팅
@@ -9,3 +9,5 @@ RowAtmosphereLevel = 분위기
 HelpAtmosphereLevel = 턴 전환, 게임 결과 및 보상
 RowLowerMusic = 음악 음량 자동 조절
 HelpLowerMusic = 중요한 효과음이 들릴 때 음악 음량을 잠시 낮춥니다
+MusicLoading = 음악을 아직 불러오는 중입니다
+MusicGivenUp = 음악을 불러오지 못했습니다. 다음 장면에서 다시 시도합니다.

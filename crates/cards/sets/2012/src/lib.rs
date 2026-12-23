@@ -857,6 +857,8 @@ pub mod nightshade_peddler;
 pub mod niv_mizzet_dracogenius;
 #[path = "rtr/nivix_guildmage.rs"]
 pub mod nivix_guildmage;
+#[path = "rtr/nivmagus_elemental.rs"]
+pub mod nivmagus_elemental;
 #[path = "rtr/oak_street_innkeeper.rs"]
 pub mod oak_street_innkeeper;
 #[path = "rtr/ogre_jailbreaker.rs"]

@@ -47,9 +47,7 @@ impl Social {
             conv: conv.clone(),
             id: id.to_string(),
         };
-        let reading =
-            self.panel_open && !self.history_obscured && self.active.as_ref() == Some(&conv);
-        let focused = self.focused;
+        let (open, read) = (self.in_front(&conv), self.being_read(&conv));
         let entry = self.conv_entry(&conv, now_ms);
         entry.open = true;
         let muted = entry.muted;
@@ -68,7 +66,7 @@ impl Social {
         });
         // The public lobby channel is a crowd: its lines count only when
         // they mention this player (owner, 15.12.2026).
-        if !(mine || (reading && focused) || ignored) && mentions_me {
+        if !(mine || read || ignored) && mentions_me {
             entry.note_unread(&key.id);
         }
         let record = Record {
@@ -83,23 +81,23 @@ impl Social {
         if !mine {
             self.refresh_candidates();
             let ctx = NotifyContext {
-                reading,
+                open,
+                read,
                 dnd: self.quiet,
                 focused: self.focused,
-                question_up: false,
+                question_up: self.deciding,
                 mention: mentions_me,
-                at_table: self.table.is_some(),
             };
-            let notify = notify::on_line(ConvKind::Global, muted, ignored, &self.prefs, ctx);
+            let notify =
+                notify::on_line(ConvKind::Global, muted, ignored, &self.prefs.notices, ctx);
             if notify.toast {
                 let name = self.shown_name(&from);
                 out.push(Effect::Toast(ChatToast {
                     phrase: ChatPhrase::ToastMention,
                     args: vec![name],
-                    conv: Some(conv),
+                    about: About::Chat(conv),
                     actions: Vec::new(),
                     until_answered: false,
-                    about: None,
                     line: Some(key),
                 }));
             }
@@ -306,7 +304,8 @@ impl Social {
         }
         self.state.seen.insert(header.id.clone(), now_ms);
         self.dirty = true;
-        if self.contacts.is_blocked(&msg.from.tag) {
+        // Said before the player deleted this table's chat, delivered after.
+        if self.contacts.is_blocked(&msg.from.tag) || !self.state.forgotten.keeps(&conv, msg.at) {
             return Verdict::Done;
         }
         let mine = msg.from.tag == self.me.tag;
@@ -342,9 +341,7 @@ impl Social {
             self.state.whisperers.truncate(RECENT_KEPT);
         }
         let kind = ConvKind::of(&conv);
-        let reading =
-            self.panel_open && !self.history_obscured && self.active.as_ref() == Some(&conv);
-        let focused = self.focused;
+        let (open, read) = (self.in_front(&conv), self.being_read(&conv));
         let entry = self.conv_entry(&conv, now_ms);
         entry.open = true;
         let muted = entry.muted;
@@ -361,7 +358,7 @@ impl Social {
             mentions_me,
             failure: None,
         });
-        if !(mine || (reading && focused) || ignored) {
+        if !(mine || read || ignored) {
             entry.note_unread(&key.id);
         }
         self.evidence.insert(key.clone(), evidence.clone());
@@ -377,14 +374,14 @@ impl Social {
         if !mine {
             self.refresh_candidates();
             let ctx = NotifyContext {
-                reading,
+                open,
+                read,
                 dnd: self.quiet,
                 focused: self.focused,
-                question_up: false,
+                question_up: self.deciding,
                 mention: mentions_me,
-                at_table: self.table.is_some(),
             };
-            let notify = notify::on_line(kind, muted, ignored, &self.prefs, ctx);
+            let notify = notify::on_line(kind, muted, ignored, &self.prefs.notices, ctx);
             if notify.toast {
                 out.push(Effect::Toast(self.line_toast(
                     &conv,
@@ -429,10 +426,9 @@ impl Social {
         ChatToast {
             phrase,
             args,
-            conv: Some(conv.clone()),
+            about: About::Chat(conv.clone()),
             actions: Vec::new(),
             until_answered: false,
-            about: None,
             line: Some(key),
         }
     }
@@ -460,9 +456,7 @@ impl Social {
             id: id.to_owned(),
         };
         let kind = ConvKind::of(conv);
-        let reading =
-            self.panel_open && !self.history_obscured && self.active.as_ref() == Some(conv);
-        let focused = self.focused;
+        let (open, read) = (self.in_front(conv), self.being_read(conv));
         let entry = self.conv_entry(conv, at);
         entry.open = true;
         let muted = entry.muted;
@@ -479,18 +473,19 @@ impl Social {
             mentions_me,
             failure: None,
         });
-        if !(reading && focused) {
+        if !read {
             entry.note_unread(id);
         }
+        self.bump();
         let ctx = NotifyContext {
-            reading,
+            open,
+            read,
             dnd: self.quiet,
-            focused,
-            question_up: false,
+            focused: self.focused,
+            question_up: self.deciding,
             mention: mentions_me,
-            at_table: self.table.is_some(),
         };
-        let notify = notify::on_line(kind, muted, false, &self.prefs, ctx);
+        let notify = notify::on_line(kind, muted, false, &self.prefs.notices, ctx);
         let mut out = Vec::new();
         if notify.toast {
             out.push(Effect::Toast(self.line_toast(
@@ -537,14 +532,14 @@ impl Social {
             expires_at: now_ms + u64::from(invite.expires_in) * 1000,
             invite,
         });
-        out.push(Effect::Toast(ChatToast {
+        let asks = ChatToast {
             phrase: if watch {
                 ChatPhrase::ToastWatchInvite
             } else {
                 ChatPhrase::ToastJoinInvite
             },
             args: vec![name, table],
-            conv: None,
+            about: About::TableInvite(id.clone()),
             actions: vec![
                 (
                     if watch {
@@ -566,12 +561,9 @@ impl Social {
                 ),
             ],
             until_answered: true,
-            about: Some(ToastAbout::TableInvite(id)),
             line: None,
-        }));
-        if !self.quiet {
-            out.push(Effect::Sound(ChatCue::FriendRequest));
-        }
+        };
+        self.raise(Kind::Invitations, asks, out);
     }
 
     pub(super) fn forget_device(&mut self, out: &mut Vec<Effect>) {

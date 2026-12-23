@@ -111,6 +111,8 @@ pub mod barrensteppe_siege;
 pub mod barret_avalanche_leader;
 #[path = "fin/barret_wallace.rs"]
 pub mod barret_wallace;
+#[path = "fin/bartz_and_boko.rs"]
+pub mod bartz_and_boko;
 #[path = "fin/battle_menu.rs"]
 pub mod battle_menu;
 #[path = "tdm/bearer_of_glory.rs"]
@@ -553,6 +555,8 @@ pub mod kotis_the_fangkeeper;
 pub mod krile_baldesion;
 #[path = "tdm/krotiq_nestguard.rs"]
 pub mod krotiq_nestguard;
+#[path = "tdm/krumar_initiate.rs"]
+pub mod krumar_initiate;
 #[path = "fin/kuja_genome_sorcerer.rs"]
 pub mod kuja_genome_sorcerer;
 #[path = "ptdm/lasyd_prowler.rs"]
@@ -1071,6 +1075,8 @@ pub mod ultima_weapon;
 pub mod ultimate_magic_holy;
 #[path = "fin/ultimecia_temporal_threat.rs"]
 pub mod ultimecia_temporal_threat;
+#[path = "fin/ultimecia_time_sorceress.rs"]
+pub mod ultimecia_time_sorceress;
 #[path = "fic/umaro_raging_yeti.rs"]
 pub mod umaro_raging_yeti;
 #[path = "tdm/unburied_earthcarver.rs"]

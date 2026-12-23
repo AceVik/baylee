@@ -9,7 +9,7 @@ use super::super::convs::{ConvId, ConvKind, LineState};
 use super::super::table::tag_of;
 use super::super::words::ChatPhrase;
 use super::super::{Attachment, Body, Effect, HttpTag, Intent, Method};
-use super::{Social, http, segment};
+use super::{InView, Social, http, segment};
 
 impl Social {
     #[allow(clippy::too_many_lines)] // one arm per intent, read top to bottom
@@ -29,6 +29,7 @@ impl Social {
             }
         };
         match intent {
+            Intent::ForgetTables(game) => self.forget_tables(game.as_deref(), out),
             Intent::AddFriend { handle } => {
                 if guest_refused(self) {
                     return;
@@ -100,7 +101,7 @@ impl Social {
                 self.panel_open = true;
                 self.switch_tab(&id);
                 if self.focused
-                    && !self.history_obscured
+                    && self.in_view == InView::Read
                     && let Some(conv) = self.convs.iter_mut().find(|c| c.id == id)
                 {
                     conv.mark_read();

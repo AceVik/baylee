@@ -1,10 +1,13 @@
 //! Editing one Limited deck, independently of the saved-deck library.
 
+mod shelf;
+
 use super::{Lobby, LobbyRequest};
 use baylee_cards::draft::{
     DraftAction, DraftLobby, DraftPhase, DraftRequest, DraftView, MAX_MAIN, MIN_MAIN,
 };
 use baylee_core::ids::CardIndex;
+pub use shelf::SetShelf;
 
 /// Private desk for the latest seated player. The shell resets it when a
 /// session ends, and feeds it the snapshot returned by each draft request.
@@ -63,6 +66,12 @@ impl DraftDesk {
         }
         self.room.clone_from(id);
         self.view = Some(next.clone());
+    }
+
+    /// The draft this desk is at, empty while there is none.
+    #[must_use]
+    pub fn room(&self) -> &str {
+        &self.room
     }
 
     /// Main deck in its current order, one index per copy.

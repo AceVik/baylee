@@ -14,4 +14,5 @@ const SOURCE: &str = concat!(
 
 mod answer_tests;
 mod button_tests;
+mod run_tests;
 mod shelf_tests;

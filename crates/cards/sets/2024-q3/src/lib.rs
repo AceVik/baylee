@@ -1153,6 +1153,8 @@ pub mod twist_reality;
 pub mod twitching_doll;
 #[path = "dsk/tyvar_the_pummeler.rs"]
 pub mod tyvar_the_pummeler;
+#[path = "dsk/unable_to_scream.rs"]
+pub mod unable_to_scream;
 #[path = "mb2/under_construction_skyscraper.rs"]
 pub mod under_construction_skyscraper;
 #[path = "dsk/under_the_skin.rs"]

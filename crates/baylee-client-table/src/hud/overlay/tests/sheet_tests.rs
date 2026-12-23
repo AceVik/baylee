@@ -956,3 +956,27 @@ fn resolving_mutate_and_dungeon_choices_stand_in_the_drawer_without_a_card_ancho
         assert_eq!(drawer_panels(&mut app), 1);
     }
 }
+
+/// Working the rows out asks for a payment plan and a sentence each, so a
+/// frame in which nothing changed must not do it. A change nobody was told of
+/// is how a test sees that: the sheet does not know until the duel says so.
+#[test]
+fn a_standing_sheet_reads_nothing_until_the_duel_changes() {
+    let mut app = bar_of(duel_casting());
+    let rows = choice_rows(&mut app);
+    assert_eq!(rows.len(), 2);
+
+    let mut duel = app.world_mut().resource_mut::<Duel>();
+    duel.bypass_change_detection()
+        .cast_menu
+        .as_mut()
+        .expect("the menu")
+        .modes
+        .pop();
+    app.update();
+    assert_eq!(choice_rows(&mut app), rows, "an idle frame read the menu");
+
+    app.world_mut().resource_mut::<Duel>().set_changed();
+    app.update();
+    assert_eq!(choice_rows(&mut app), vec![(0, true)]);
+}

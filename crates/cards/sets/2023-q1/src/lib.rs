@@ -403,6 +403,8 @@ pub mod tamiyo_s_immobilizer;
 pub mod tamiyo_s_logbook;
 #[path = "onc/tangleweave_armor.rs"]
 pub mod tangleweave_armor;
+#[path = "one/tekuthal_inquiry_dominus.rs"]
+pub mod tekuthal_inquiry_dominus;
 #[path = "one/testament_bearer.rs"]
 pub mod testament_bearer;
 #[path = "one/the_autonomous_furnace.rs"]

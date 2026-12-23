@@ -42,7 +42,7 @@ fn press_rematch(port: u16, token: &str, game: &str) -> (u16, String) {
 /// The concession travels engine → gateway before the lobby row turns over,
 /// and a test that pressed once would be racing that. A `409` is the honest
 /// "not yet"; anything else is the failure this loop must not hide.
-async fn rematch_when_over(port: u16, token: &str, game: &str) -> String {
+pub(crate) async fn rematch_when_over(port: u16, token: &str, game: &str) -> String {
     for _ in 0..common::WAIT_TRIES {
         let (status, body) = press_rematch(port, token, game);
         if status == 200 {
@@ -60,7 +60,7 @@ async fn seat_socket(port: u16, game: &str, token: &str) -> Socket {
 }
 
 /// Waits for the opening payload, which is the first thing any seat is sent.
-async fn opening(ws: &mut Socket) -> baylee_view::GameStatic {
+pub(crate) async fn opening(ws: &mut Socket) -> baylee_view::GameStatic {
     for _ in 0..50 {
         let frame = tokio::time::timeout(std::time::Duration::from_secs(10), ws.next())
             .await
@@ -80,7 +80,7 @@ async fn opening(ws: &mut Socket) -> baylee_view::GameStatic {
     panic!("the opening payload never arrived");
 }
 
-async fn concede(ws: &mut Socket) {
+pub(crate) async fn concede(ws: &mut Socket) {
     // Match the real client's outbox: even a concession must wait until
     // the shared entrance is over. Receipt of GameStatic is not permission.
     tokio::time::timeout(common::WAIT_BUDGET, async {

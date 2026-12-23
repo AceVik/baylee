@@ -166,7 +166,7 @@ pub(crate) async fn create_game(
             .ok_or_else(|| err(StatusCode::BAD_REQUEST, "no such difficulty"))?;
         {
             let mut preset = ai_preset(&state.blocks, &deck, auth::new_game_seed())?;
-            if deck.kind == "submitted" {
+            if deck.kind == super::SUBMITTED {
                 super::hydrate_rules(&state, &mut preset).await?;
             }
             preset.house_rules = house_rules.clone();
@@ -394,11 +394,11 @@ pub(crate) async fn join_game(
         chair.account_id = Some(account_id);
         chair.seat_token_hash = Some(auth::token_hash(&seat_token));
         chair.central_session = central_session;
+        // A set the host left on the open chair was for an AI, not for the
+        // person who now sits down.
+        chair.drop_set();
         if let Some((name, deck)) = chosen {
-            chair.deck_name = name;
-            chair.deck = Some(deck);
-            chair.review = None;
-            chair.off_list = false;
+            chair.give_deck(name, deck);
         }
         chair.joined_seq = Some(seq);
         let seat = chair.seat;
@@ -674,7 +674,9 @@ pub(crate) async fn set_seat(
                         .is_some_and(|d| d.mcp && d.by != account_id)
                     {
                         chair.deck = None;
+                        chair.drop_set();
                     }
+                    let set = std::mem::take(&mut chair.pool);
                     let deck = chair.deck.take();
                     let deck_name = std::mem::take(&mut chair.deck_name);
                     let profile = chair.ai.take();
@@ -682,8 +684,9 @@ pub(crate) async fn set_seat(
                     chair.kind = lobby::SeatKind::Ai;
                     chair.ai = Some(profile.unwrap_or_else(|| "steady".to_string()));
                     chair.deck = deck;
+                    chair.pool = set;
                     chair.off_list = false;
-                    chair.deck_name = if chair.deck.is_some() {
+                    chair.deck_name = if chair.assigned() {
                         deck_name
                     } else {
                         // The house deck is not seated while it holds a
@@ -747,12 +750,9 @@ pub(crate) async fn set_seat(
             if let Some(guard) = &guard {
                 guard.admit(&deck)?;
             }
-            chair.deck_name = deck_name;
+            chair.give_deck(deck_name, deck);
             chair.mcp_offer = None;
             chair.mcp_upload = None;
-            chair.deck = Some(deck);
-            chair.review = None;
-            chair.off_list = false;
             // A deck they have not seen yet is not a deck they said yes to.
             // Without this the host could swap an opponent into a game they
             // had already declared themselves ready for.
@@ -824,6 +824,7 @@ pub(crate) const fn yes() -> bool {
 /// @return 400: `$ErrorBody` "A rematch room that would start, but a deck at it does not load or a starting card does not resolve"
 /// @return 404: `$ErrorBody` "No such room (`no such game`), or the caller has no chair there (`you are not at this table`)"
 /// @return 409: `$ErrorBody` "The game has started, the chair has no deck (`pick a deck first`), the deck holds a card blocked here, or (a rematch room starting) every chair is on one team or a player is still in another running game"
+/// @return 429: `$ErrorBody` "A rematch room, and more than 30 starts by this account in a minute"
 /// @return 500: `$ErrorBody` "A rematch room that would start, but the house deck is missing from this build"
 /// @return 503: `$ErrorBody` "The account store is unavailable, the card catalog's database is, or no engine could be ordered for a rematch room that would start"
 pub(crate) async fn set_ready(
@@ -885,7 +886,7 @@ pub(crate) async fn set_ready(
     // Outside the lock, for the reason `start_room` gives, and unconditional
     // because `try_start` answers `Ok(false)` for a room that is not ready.
     if rematch {
-        try_start(&state, &id).await?;
+        try_start(&state, &id, &account_id).await?;
     }
     state.lobby_moved();
     Ok(Json(listing(&state, &account_id).await))
@@ -907,7 +908,8 @@ pub(crate) async fn set_ready(
 /// @return 400: `$ErrorBody` "A deck at the table does not load, or a starting card or printing does not resolve"
 /// @return 403: `$ErrorBody` "The account is banned (`ban`) or must accept the terms first (`terms_required`), or the caller is not the host (`only the host starts the game`)"
 /// @return 404: `$ErrorBody` "No such room"
-/// @return 409: `$ErrorBody` "The game has started, not every chair is ready, the room changed meanwhile (`the room is no longer ready`), every chair is on one team, a deck holds a card blocked here, or a player is still in another running game"
+/// @return 409: `$ErrorBody` "The game has started, not every chair is ready, the room changed meanwhile (`the room is no longer ready`), every chair is on one team, a deck (of a set, any) holds a card blocked here or no longer keeps to the room's list, or a player is still in another running game"
+/// @return 429: `$ErrorBody` "More than 30 starts by this account in a minute"
 /// @return 500: `$ErrorBody` "The house deck is missing from this build"
 /// @return 503: `$ErrorBody` "The account store is unavailable, the card catalog's database is, or no engine could be ordered (no agent, or a deploy holds new games)"
 pub(crate) async fn start_room(
@@ -934,7 +936,7 @@ pub(crate) async fn start_room(
     }
     // Outside the lock it took to check: `try_start` takes it again, and
     // ordering the engine must not happen underneath it.
-    if !try_start(&state, &id).await? {
+    if !try_start(&state, &id, &account_id).await? {
         return Err(err(StatusCode::CONFLICT, "the room is no longer ready"));
     }
     state.lobby_moved();

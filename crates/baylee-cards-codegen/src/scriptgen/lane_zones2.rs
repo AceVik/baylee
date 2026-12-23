@@ -336,7 +336,10 @@ impl Tx<'_> {
             Some("True") => true,
             Some(_) => return None,
         };
+        let silent = face_down && !p.has("NoReveal");
         let seen_by = self.zones2_who_looks(p, aim, face_down)?;
+        // Neither a look nor "no one looks": short, once the card may be played.
+        let silent = silent && seen_by == Look::Nobody;
         let valid = p.take("ChangeValid").filter(|valid| valid != "Card");
         let filter = match &valid {
             None => "Filter::Any".to_string(),
@@ -397,7 +400,7 @@ impl Tx<'_> {
         ));
         match p.take("RememberChanged").as_deref() {
             None => return Some(vec![effect]),
-            Some("True") => {}
+            Some("True") if !silent => {}
             Some(_) => return None,
         }
         let permission = self.zones2_permission(sub, aim, face_down, library)?;

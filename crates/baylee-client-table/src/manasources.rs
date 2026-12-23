@@ -1276,7 +1276,10 @@ pub fn plan_with_life_for_spell(
 /// The mana for `source`'s own activation of its ability `index`. The source
 /// itself stays reserved, and restricted mana pays only where the engine says
 /// it may pay for an ability of this permanent: never mana "only to cast" a
-/// spell (CR 106.6), and an Ally source's only for an Ally.
+/// spell (CR 106.6), and an Ally source's only for an Ally. A Phyrexian
+/// symbol no source pays is left out of the taps and stands in the plan's
+/// cost, where the pay row shows it open: the life is the player's to choose
+/// (`phyrexian`).
 #[must_use]
 pub fn plan_for_activation(
     cost: &ManaCost,
@@ -1316,6 +1319,13 @@ fn plan_for_deed(
     paying: Paying,
 ) -> Option<baylee_client_core::manaplan::Plan> {
     let source = paying.paid_for();
+    // Read for an ability's Phyrexian symbols and nothing else.
+    let life = matches!(paying, Paying::Ability(..))
+        .then(|| {
+            view.seat(baylee_client_core::decision::resource_player(view))
+                .map(|seat| seat.life)
+        })
+        .flatten();
     let plain: Vec<Source> = sources(view, legal)
         .into_iter()
         .filter(|candidate| candidate.id != source)
@@ -1328,7 +1338,7 @@ fn plan_for_deed(
         view,
         legal,
         &plain,
-        None,
+        life,
         Some(source),
         None,
     )
@@ -1910,10 +1920,10 @@ fn plain(cost: &Cost, effects: &'static [Effect]) -> bool {
 /// Whether one press of this tap pours a number this side of the wire can
 /// name.
 ///
-/// Whether [`offers`] gives an amount, asked of one tap and without a `LegalActions`
-/// in hand — because its two callers ask *after* the pips are built: what
-/// prefix a bubble carries, and whether a written mana row opens a bubble of
-/// its own rather than being sent.
+/// It is whether [`offers`] gives an amount, asked of one tap and without a
+/// `LegalActions` in hand — because its two callers ask *after* the pips are
+/// built: what prefix a bubble carries, and whether a written mana row opens a
+/// bubble of its own rather than being sent.
 ///
 /// Everything but a printed ability answers yes. The CR 305.6 shortcut is one
 /// mana of the land's own colour and there is no text to doubt; a grant has

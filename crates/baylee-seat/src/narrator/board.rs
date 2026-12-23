@@ -107,21 +107,29 @@ pub(super) fn seats(table: &Table<'_>, out: &mut String) {
         Some(DayNight::Night) => out.push_str("It is night.\n"),
         None => {}
     }
-    if !view.held_choices.is_empty() {
-        let items: Vec<String> = view
-            .held_choices
-            .iter()
-            .map(|choice| {
-                let who = table.player(choice.player);
-                let verb = chosen_action_verb(choice.action);
-                match choice.object {
-                    Some(id) => format!("{who} to {verb} {}", table.named(id)),
-                    None => format!("{who} to {verb} a card"),
-                }
-            })
-            .collect();
-        let _ = writeln!(out, "Choices held so far: {}.", items.join(", "));
+    held_choices(table, out);
+}
+
+/// What the players chose for the action that is being carried out, while it
+/// is held back.
+fn held_choices(table: &Table<'_>, out: &mut String) {
+    let view = table.view;
+    if view.held_choices.is_empty() {
+        return;
     }
+    let items: Vec<String> = view
+        .held_choices
+        .iter()
+        .map(|choice| {
+            let who = table.player(choice.player);
+            let verb = chosen_action_verb(choice.action);
+            match choice.object {
+                Some(id) => format!("{who} to {verb} {}", table.named(id)),
+                None => format!("{who} to {verb} a card"),
+            }
+        })
+        .collect();
+    let _ = writeln!(out, "Choices held so far: {}.", items.join(", "));
 }
 
 /// What the Ring is to a player it has tempted: how often, who bears it, and

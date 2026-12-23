@@ -818,7 +818,10 @@ pub fn sync_players(
         .factor()
         .max((controls.hit / CHIP_H).min(1.6));
     let seats = roster(&duel, lang);
-    let margin = px(if seats.len() <= 2 {
+    // Two plates fit beside the sheet over a finger's tray and stay down. On
+    // a phone the tray itself can be wider than that sheet (a payment with a
+    // sentence before it), and the plates stood on its first word.
+    let margin = px(if seats.len() <= 2 && !controls.roomy() {
         0.
     } else {
         controls.rise()

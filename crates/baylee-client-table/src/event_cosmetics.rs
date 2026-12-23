@@ -3,6 +3,8 @@
 use baylee_core::ids::PlayerId;
 use bevy::prelude::*;
 
+// PLATFORM-TODO(browser): sleeves and playmats of the players at the table. The gateway hands
+// them to any seat; the download and the check of a file still want a folder of the client's.
 #[cfg(not(target_arch = "wasm32"))]
 mod admission;
 #[cfg(not(target_arch = "wasm32"))]

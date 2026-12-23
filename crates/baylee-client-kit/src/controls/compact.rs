@@ -39,7 +39,29 @@ pub fn button_compact_squared(
         kit,
         (icon, text, weight, live),
         &[],
-        RADIUS_CONTROL,
+        (RADIUS_CONTROL, false),
+        action,
+    )
+}
+
+/// [`button_compact_squared`] as wide as the place it is given: for small
+/// entries that share a row, or stand one under the other, and are to look
+/// equal whatever their words.
+pub fn button_compact_wide(
+    commands: &mut Commands,
+    kit: Kit,
+    icon: Option<char>,
+    text: &str,
+    weight: Weight,
+    live: Live,
+    action: impl Bundle,
+) -> Entity {
+    compact(
+        commands,
+        kit,
+        (icon, text, weight, live),
+        &[],
+        (RADIUS_CONTROL, true),
         action,
     )
 }
@@ -62,7 +84,7 @@ pub fn button_compact_with(
         kit,
         (icon, text, weight, live),
         trailing,
-        RADIUS_PILL,
+        (RADIUS_PILL, false),
         action,
     )
 }
@@ -72,7 +94,7 @@ fn compact(
     kit: Kit,
     (icon, text, weight, live): (Option<char>, &str, Weight, Live<'_>),
     trailing: &[Entity],
-    radius: f32,
+    (radius, wide): (f32, bool),
     action: impl Bundle,
 ) -> Entity {
     let dead = matches!(live, Live::No(_));
@@ -87,6 +109,7 @@ fn compact(
             Role::Button,
             Node {
                 min_height: kit.m.px(COMPACT_TRACK_H),
+                flex_grow: if wide { 1.0 } else { 0.0 },
                 padding: UiRect::axes(kit.m.px(10.0), px_fixed(0.0)),
                 column_gap: kit.m.px(6.0),
                 align_items: AlignItems::Center,
@@ -116,7 +139,12 @@ fn compact(
             Text::new(text),
             tf_bold(kit.fonts, kit.m.small),
             TextColor(ink),
-            TextLayout::no_wrap(),
+            // As wide as its place: longer words take a second line there.
+            if wide {
+                TextLayout::justify(Justify::Center)
+            } else {
+                TextLayout::no_wrap()
+            },
             Pickable::IGNORE,
         ))
         .id();

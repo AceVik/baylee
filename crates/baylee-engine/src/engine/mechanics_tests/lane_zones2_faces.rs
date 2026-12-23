@@ -83,6 +83,8 @@ fn a_free_cast_is_offered_the_faces_that_qualify() {
         assert_eq!(options, both);
         let card = if beast_first { first } else { last };
         choose(&mut e, card);
+        let which = matches!(e.pending(), Pending::ChooseCastMode { .. });
+        assert!(!which, "the creature is no choice: {:?}", e.pending());
         settle(&mut e, me());
         let den = e.state().object(card).expect("it was cast");
         assert_eq!(den.zone, crate::zone::Zone::Battlefield);
