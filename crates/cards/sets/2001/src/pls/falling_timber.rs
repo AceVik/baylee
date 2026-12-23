@@ -11,7 +11,7 @@ card!(
     oracle_id = "4ea19457-97ef-4ac8-b67c-41be1109ca73",
     scryfall_id = "6e54c84d-ccc9-4c52-b02c-e0392e8fe447",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Falling Timber",
         mana_cost = mana!("{2}{G}"),

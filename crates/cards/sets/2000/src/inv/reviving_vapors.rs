@@ -10,7 +10,7 @@ card!(
     oracle_id = "57104a79-cfb6-4330-8ea1-7726534ada56",
     scryfall_id = "b7a6c902-4705-4210-8e5e-08d6a6f67573",
     color_identity = ColorSet::from_slice(&[Color::Blue, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Reviving Vapors",
         mana_cost = mana!("{2}{W}{U}"),

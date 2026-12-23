@@ -10,7 +10,7 @@ card!(
     oracle_id = "37a04d5a-9272-42bd-b448-c658375bbbc3",
     scryfall_id = "eb81c6e6-fded-4cd3-a6fa-486419a5408a",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Cabal Conditioning",
         mana_cost = mana!("{6}{B}"),

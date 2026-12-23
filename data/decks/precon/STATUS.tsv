@@ -140,7 +140,7 @@ BOK/ninjutsu	BOK	Theme Deck	2005-02-04	Ninjutsu	60	no
 BOK/rats-nest	BOK	Theme Deck	2005-02-04	Rats' Nest	60	no
 BOK/spiritcraft	BOK	Theme Deck	2005-02-04	Spiritcraft	60	no
 BRB/chargoyf	BRB	Theme Deck	1999-11-12	Chargoyf	40	yes
-BRB/cinder-heart	BRB	Theme Deck	1999-11-12	Cinder Heart	40	no
+BRB/cinder-heart	BRB	Theme Deck	1999-11-12	Cinder Heart	40	yes
 BRB/spirit-gale	BRB	Theme Deck	1999-11-12	Spirit Gale	40	no
 BRB/the-deluge	BRB	Theme Deck	1999-11-12	The Deluge	40	no
 BRC/mishra-s-burnished-banner	BRC	Commander Deck	2022-11-18	Mishra's Burnished Banner	100	no
@@ -697,8 +697,8 @@ MKC/deep-clue-sea	MKC	Commander Deck	2024-02-09	Deep Clue Sea	100	no
 MKC/revenant-recon	MKC	Commander Deck	2024-02-09	Revenant Recon	100	no
 MMQ/deepwood-menace-enhanced-deck	MMQ	Enhanced Deck	1999-10-04	Deepwood Menace - Enhanced Deck	60	no
 MMQ/deepwood-menace	MMQ	Theme Deck	1999-10-04	Deepwood Menace	60	no
-MMQ/disrupter-enhanced-deck	MMQ	Enhanced Deck	1999-10-04	Disrupter - Enhanced Deck	60	no
-MMQ/disrupter	MMQ	Theme Deck	1999-10-04	Disrupter	60	no
+MMQ/disrupter-enhanced-deck	MMQ	Enhanced Deck	1999-10-04	Disrupter - Enhanced Deck	60	yes
+MMQ/disrupter	MMQ	Theme Deck	1999-10-04	Disrupter	60	yes
 MMQ/rebel-s-call-enhanced-deck	MMQ	Enhanced Deck	1999-10-04	Rebel's Call - Enhanced Deck	60	yes
 MMQ/rebel-s-call	MMQ	Theme Deck	1999-10-04	Rebel's Call	60	yes
 MMQ/tidal-mastery-enhanced-deck	MMQ	Enhanced Deck	1999-10-04	Tidal Mastery - Enhanced Deck	60	no
@@ -1146,15 +1146,15 @@ WAR/gideon-the-oathsworn	WAR	Planeswalker Deck	2019-05-03	Gideon, the Oathsworn	
 WAR/jace-arcane-strategist	WAR	Planeswalker Deck	2019-05-03	Jace, Arcane Strategist	60	no
 WC00/janosch-kuhn-angry-non-hermit	WC00	World Championship Deck	2000-08-02	Janosch Kühn - Angry Non-Hermit	75	no
 WC00/jon-finkel-mono-blue-tinker	WC00	World Championship Deck	2000-08-02	Jon Finkel - Mono-Blue Tinker	75	no
-WC00/nicolas-labarre-chimera	WC00	World Championship Deck	2000-08-02	Nicolas Labarre - Chimera	75	no
-WC00/tom-van-de-logt-replenish	WC00	World Championship Deck	2000-08-02	Tom van de Logt - Replenish	75	no
+WC00/nicolas-labarre-chimera	WC00	World Championship Deck	2000-08-02	Nicolas Labarre - Chimera	75	yes
+WC00/tom-van-de-logt-replenish	WC00	World Championship Deck	2000-08-02	Tom van de Logt - Replenish	75	yes
 WC01/alex-borteh-merfolk-opposition	WC01	World Championship Deck	2001-08-08	Alex Borteh - Merfolk Opposition	75	no
 WC01/antoine-ruel-blue-black-red-nether-go	WC01	World Championship Deck	2001-08-08	Antoine Ruel - Blue-Black-Red Nether-Go	75	no
 WC01/jan-tomcani-dark-fires	WC01	World Championship Deck	2001-08-08	Jan Tomcani - Dark Fires	75	no
 WC01/tom-van-de-logt-machine-head	WC01	World Championship Deck	2001-08-08	Tom van de Logt - Machine Head	75	yes
 WC02/brian-kibler-red-zone-2k2	WC02	World Championship Deck	2002-08-14	Brian Kibler - Red Zone 2K2	75	no
 WC02/carlos-romao-psychatog	WC02	World Championship Deck	2002-08-14	Carlos Romão - Psychatog	75	no
-WC02/raphael-levy-le-wonder-goose	WC02	World Championship Deck	2002-08-14	Raphael Levy - Le Wonder Goose	75	no
+WC02/raphael-levy-le-wonder-goose	WC02	World Championship Deck	2002-08-14	Raphael Levy - Le Wonder Goose	75	yes
 WC02/sim-han-how-squirrel-opposition	WC02	World Championship Deck	2002-08-14	Sim Han How - Squirrel Opposition	75	no
 WC03/daniel-zink-white-blue-green-wake	WC03	World Championship Deck	2003-08-06	Daniel Zink - White-Blue-Green Wake	75	no
 WC03/dave-humpherys-blue-green-madness	WC03	World Championship Deck	2003-08-06	Dave Humpherys - Blue-Green Madness	75	no

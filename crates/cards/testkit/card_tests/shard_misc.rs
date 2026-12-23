@@ -49,6 +49,7 @@ mod land_equilibrium;
 mod library_followups;
 mod looting;
 mod luna_oracle_pilot;
+mod nested_frames;
 mod own;
 mod planeswalkers;
 mod printed_costs;

@@ -1146,3 +1146,72 @@ fn clash_of_the_eikons_advances_a_saga_short_of_its_last_chapter() {
     let after = asked_view(engine.state(), me, 0, engine.pending());
     assert_eq!(lore(&after, games), before + 1);
 }
+
+/// Plays seat 0 to its own quiet main phase, the agent answering what the
+/// Sagas ask on the way.
+fn main_with_sagas(
+    engine: &mut Engine<RegistryLookup>,
+    agent: &HeuristicAgent,
+    me: PlayerId,
+) -> PlayerView {
+    for seq in 0..250 {
+        let pending = engine.pending().clone();
+        let seat = pending_player(&pending).expect("live game");
+        let view = asked_view(engine.state(), seat, seq, &pending);
+        let quiet = view.stack.is_empty() && matches!(pending, Pending::Priority { .. });
+        if quiet && seat == me && view.active == me && view.step == baylee_view::Step::Main {
+            return view;
+        }
+        let action = match pending {
+            Pending::Mulligan { .. } => PlayerAction::MulliganKeep,
+            Pending::Priority { .. } => PlayerAction::PassPriority,
+            _ => agent.act_with_context(&view, &pending, &engine.decision_context()),
+        };
+        engine.apply(seat, action).unwrap();
+    }
+    panic!("no quiet main phase");
+}
+
+/// Satsuki, the Living Lore: "{T}: Put a lore counter on each Saga you
+/// control." Nothing is aimed, so `clock_score` is never asked, and the worth
+/// of a lore counter is unread (`counters` in `baylee-ai`'s `worth`): the
+/// agent leaves the ability alone. That is the limit Time Bomb's sweep has,
+/// and it never ends a Saga of its own by mistake. Played by hand, the
+/// ability counts on the Saga of its controller and on no other.
+#[test]
+fn the_ai_leaves_satsukis_unread_lore_counters_alone_and_they_reach_own_sagas_only() {
+    let (me, them) = (PlayerId::new(0), PlayerId::new(1));
+    let agent = HeuristicAgent::new(AIProfile::EXPERT);
+    let lore = |view: &PlayerView, id| time_counters_on(view, id, baylee_view::CounterKind::Lore);
+    let mut preset = position(&[], &["Satsuki, the Living Lore", "The First Iroan Games"]);
+    preset.seats[1].starting_battlefield = vec![entry("The First Iroan Games")];
+    let mut engine = Engine::new(&preset, RegistryLookup).unwrap();
+    let main = main_with_sagas(&mut engine, &agent, me);
+    let satsuki = find_named_on_side(&main, me, "Satsuki, the Living Lore");
+    let mine = find_named_on_side(&main, me, "The First Iroan Games");
+    let theirs = find_named_on_side(&main, them, "The First Iroan Games");
+    let tap = PlayerAction::ActivateAbility {
+        source: satsuki,
+        ability_index: 0,
+    };
+    let Pending::Priority { legal, .. } = engine.pending().clone() else {
+        unreachable!("a quiet main phase")
+    };
+    assert!(legal.abilities.contains(&(satsuki, 0)), "it is offered");
+    assert_ne!(
+        agent.act_with_context(&main, engine.pending(), &engine.decision_context()),
+        tap,
+        "once a lore counter has a worth, assert that the agent takes it for \
+         a Saga with a chapter ahead and declines it for the last one"
+    );
+
+    let (before, facing) = (lore(&main, mine), lore(&main, theirs));
+    engine.apply(me, tap).unwrap();
+    for _ in 0..2 {
+        let seat = pending_player(engine.pending()).unwrap();
+        engine.apply(seat, PlayerAction::PassPriority).unwrap();
+    }
+    let after = asked_view(engine.state(), me, 0, engine.pending());
+    assert_eq!(lore(&after, mine), before + 1);
+    assert_eq!(lore(&after, theirs), facing, "each Saga you control");
+}

@@ -65,7 +65,7 @@ fn stack_object_commits_crime(state: &GameState, actor: PlayerId, stack_id: Obje
     }
 
     let first_is_real = obj.kind == ObjectKind::Spell
-        || obj.target_req.is_some_and(|req| {
+        || obj.target_req().is_some_and(|req| {
             !matches!(req.spec, TargetSpec::EventObject | TargetSpec::ThisObject)
         });
     let first_targets = if first_is_real {

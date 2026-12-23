@@ -1063,7 +1063,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             obj.set_controller(player);
             obj.targets.clone_from(&wizard.targets);
             obj.target_players = wizard.target_players;
-            obj.target_req = target_req;
+            obj.set_target_req(target_req);
             obj.set_second(wizard.second_targets.clone(), second_target_req);
             obj.set_second_players(wizard.second_target_players);
             obj.set_extra_targets(extra_target_instances);

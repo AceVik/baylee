@@ -10,7 +10,7 @@ card!(
     oracle_id = "994e27e1-0bff-47c9-a1e6-b9e3ae4ffb1e",
     scryfall_id = "b035c718-ac11-4c97-a9bb-0cd88dc71904",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Planar Void",
         mana_cost = mana!("{B}"),

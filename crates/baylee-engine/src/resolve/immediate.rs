@@ -5228,7 +5228,7 @@ fn with_target_group(
     effects: &'static [Effect],
     group: super::subjects::ActiveTargetGroup,
 ) {
-    let after_len = res.effects.len().saturating_sub(res.pc + 1);
+    let after_len = res.instructions_left();
     if let Some(frame) = res
         .subject
         .target_restore_frames
@@ -5935,7 +5935,7 @@ fn repeat_process(
     optional_before_first: bool,
     per_pass_this_way: bool,
 ) -> Option<Pending> {
-    let after_len = res.effects.len().saturating_sub(res.pc + 1);
+    let after_len = res.instructions_left();
     let resuming = res
         .subject
         .repeat_processes
