@@ -135,6 +135,17 @@ impl<'a> Observations<'a> {
         !self.names.is_empty() || self.probe.is_some()
     }
 
+    pub fn deal(
+        &self,
+        preset: &baylee_core::preset::GamePreset,
+    ) -> Option<baylee_gamehost::Session> {
+        #[cfg(feature = "onnx")]
+        if self.trace.is_some() {
+            return baylee_gamehost::Session::new_recorded(preset, baylee_build::short());
+        }
+        baylee_gamehost::Session::new(preset)
+    }
+
     pub fn note(&mut self, view: &PlayerView) {
         exposure::note(&mut self.names, view);
         if let Some((plan, coverage)) = &mut self.probe {
@@ -293,6 +304,26 @@ mod tests {
         }
     }
 
+    fn finished_record() -> Vec<u8> {
+        let (_, preset) = bear_preset();
+        let mut session = Session::new_recorded(&preset, baylee_build::short()).unwrap();
+        session.discard_frames();
+        session.pump_at_most(5000);
+        session.take_record()
+    }
+
+    #[test]
+    fn exact_replay_requires_the_terminal_line() {
+        let bytes = finished_record();
+        assert!(trace::exact_record(&bytes).is_ok());
+        let end = bytes[..bytes.len() - 1]
+            .iter()
+            .rposition(|b| *b == b'\n')
+            .unwrap();
+        assert!(trace::exact_record(&bytes[..=end]).is_err());
+        assert!(trace::exact_record(&[]).is_err());
+    }
+
     #[test]
     fn trace_binds_the_accepted_order_and_full_entity_axis() -> anyhow::Result<()> {
         use baylee_train::failure_terminal::sha;
@@ -325,7 +356,9 @@ mod tests {
         assert_ne!(first, trace::fingerprint(&state)?);
         let second = alignment::project(&plan, &view, &state);
         writer.record(8, pending, &state, &menu, &second)?;
-        let receipt = serde_json::to_value(writer.finish(2)?)?;
+        let record = finished_record();
+        let receipt = serde_json::to_value(writer.finish(2, &record)?)?;
+        assert_eq!(receipt["exact_record_sha256"], sha(&record));
         let data = fs::read_to_string(dir.path().join("plan-0-base-0.jsonl"))?;
         assert_eq!(receipt["sha256"], sha(data.as_bytes()));
         let lines: Vec<_> = data.lines().collect();

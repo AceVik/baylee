@@ -4,6 +4,7 @@
 use super::EntityFrame;
 use anyhow::{Result, ensure};
 use baylee_engine::choice::Pending;
+use baylee_train::convert4::{ReplayCheck, verify_record4};
 use baylee_train::failure_terminal::sha;
 use baylee_train::features4::{EncodedCandidates4, EncodedState4};
 use serde::Serialize;
@@ -33,6 +34,18 @@ pub(in crate::matches) struct Receipt {
     file: String,
     rows: u32,
     sha256: String,
+    exact_record_sha256: String,
+}
+
+/// Check the engine trajectory separately from the policy input hashes.
+/// The full record contains private information and stays in memory.
+pub(super) fn exact_record(record: &[u8]) -> Result<String> {
+    let check = verify_record4(record).map_err(|_| anyhow::anyhow!("deck game replay failed"))?;
+    ensure!(
+        check == ReplayCheck::Exact,
+        "deck game requires exact replay"
+    );
+    Ok(sha(record))
 }
 
 pub(in crate::matches) struct Writer {
@@ -95,14 +108,16 @@ impl Writer {
         Ok(())
     }
 
-    pub(in crate::matches) fn finish(mut self, count: u32) -> Result<Receipt> {
+    pub(in crate::matches) fn finish(mut self, count: u32, record: &[u8]) -> Result<Receipt> {
         ensure!(self.rows == count, "incomplete plan trace");
+        let exact_record_sha256 = exact_record(record)?;
         self.sink.flush()?;
         self.sink.get_ref().sync_all()?;
         Ok(Receipt {
             file: self.file,
             rows: self.rows,
             sha256: baylee_train_ops::files::hex(&self.digest.finalize()),
+            exact_record_sha256,
         })
     }
 }
