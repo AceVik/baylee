@@ -461,6 +461,7 @@ pub(crate) const OFFERS_A_CHOICE: &[&str] = &[
     "GrantLinkedExilePermission",
     "GrantExiledThisWayPermission",
     "GrantRememberedExilePermission",
+    "GrantFoundExilePermission",
     "ManifestTop",
     "ManifestDread",
     "TurnFaceUp",
@@ -1171,7 +1172,13 @@ pub(crate) fn check_scope_matches_the_text(
         || built.contains("CantAttackUnlessYouReturn")
         // `eval::conditions` counts only what the ability's controller controls.
         || built.contains("YouControlSharingCreatureType(")
-        || built.contains("PlaneswalkersYouControl");
+        || built.contains("PlaneswalkersYouControl")
+        // `eval::conditions` compares only names the ability's controller has.
+        || built.contains("ControlSameName(")
+        // "a spell or ability you control": whose spell or ability exiled it.
+        || built.contains("ExiledFromLibraryBy { by: You")
+        // "you or permanents you control": the flag is the second half.
+        || (built.contains("CantAttackPlayer {") && built.contains("permanents: true"));
     let filters_theirs = compares_controllers
         || built.contains("ControlledByOpponent")
         || built.contains("ObjectOfEachOpponent(")
