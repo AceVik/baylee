@@ -1963,8 +1963,7 @@ fn may_do_words(table: &Table<'_>) -> (String, String, String) {
         .filter(|top| {
             matches!(top.stack_item, Some(StackItem::Ability { .. })) && !top.counters.is_empty()
         })
-        .map(|top| format!(" ({})", super::board::counters_about(top)))
-        .unwrap_or_default();
+        .map_or_default(|top| format!(" ({})", super::board::counters_about(top)));
     (
         format!("Do what the ability says you may do{about}?"),
         "do it".into(),
