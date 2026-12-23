@@ -2,7 +2,9 @@
 //! others as Baylee packs. The gateway says which are which, because its
 //! registry deals the packs.
 
-use baylee_cards::draft::{DraftSet, DraftSets, DraftSource, MISSING_NAMED, draft_sets};
+use baylee_cards::draft::{
+    DraftSet, DraftSets, DraftSource, MISSING_NAMED, PackKind, PackSlot, SlotKind,
+};
 
 /// A list longer than this is no answer of a gateway.
 const MAX_BYTES: usize = 1024 * 1024;
@@ -13,6 +15,8 @@ const MAX_NAME: usize = 200;
 #[derive(Clone, Debug, Default)]
 pub struct SetShelf {
     sets: Vec<DraftSet>,
+    pick_seconds: Option<u32>,
+    build_seconds: Option<u32>,
     /// The gateway lists its sets, so it knows real boosters.
     boosters: bool,
 }
@@ -24,20 +28,42 @@ impl SetShelf {
     /// Fill the shelf with a gateway's answer. False, and the shelf stays as
     /// it was, when it is not one.
     pub fn answered(&mut self, bytes: &[u8]) -> bool {
-        let Some(sets) = read(bytes) else {
+        let Some(answer) = read(bytes) else {
             return false;
         };
-        self.sets = sets;
-        self.boosters = true;
+        let known = |seconds: u32| (seconds > 0).then_some(seconds);
+        *self = Self {
+            pick_seconds: known(answer.pick_seconds),
+            build_seconds: known(answer.build_seconds),
+            sets: answer.sets,
+            boosters: true,
+        };
         true
     }
 
-    /// A gateway up to 0.4.4 answers 404. It deals Baylee packs and the two
-    /// editions of 1994, so this build's own list says what there is.
+    /// A gateway up to 0.4.4 answers 404. The only real boosters it knows are
+    /// the two editions of 1994. Baylee packs of every card and cubes need no
+    /// list, so the host still finds those.
     pub fn older_gateway(&mut self) {
-        self.sets = draft_sets(|_| true).sets;
-        self.sets.retain(|set| set.baylee || is_edition(&set.code));
-        self.boosters = false;
+        *self = Self {
+            sets: [("FEM", "1994-11-01"), ("DRK", "1994-08-01")]
+                .map(|(code, released)| edition(code, released))
+                .into(),
+            ..Self::default()
+        };
+    }
+
+    /// The whole time of a pick, for the length of its bar. None from an
+    /// older gateway.
+    #[must_use]
+    pub const fn pick_seconds(&self) -> Option<u32> {
+        self.pick_seconds
+    }
+
+    /// The whole time to build the deck.
+    #[must_use]
+    pub const fn build_seconds(&self) -> Option<u32> {
+        self.build_seconds
     }
 
     /// Whether an answer has arrived.
@@ -49,21 +75,19 @@ impl SetShelf {
     /// Whether this gateway opens the set's real boosters.
     #[must_use]
     pub fn real(&self, set: &DraftSet) -> bool {
-        set.complete() && (self.boosters || is_edition(&set.code))
+        set.complete() && self.source(set).is_some()
     }
 
     /// What to send to open `set`. None for a set that is not complete and
     /// has too few cards for Baylee packs.
     #[must_use]
     pub fn source(&self, set: &DraftSet) -> Option<DraftSource> {
-        let code = set.code.clone();
         if self.boosters {
             set.source()
-        } else if is_edition(&code) {
-            Some(DraftSource::Edition { set: code })
         } else {
-            set.baylee
-                .then_some(DraftSource::Baylee { set: Some(code) })
+            edition_name(&set.code).map(|_| DraftSource::Edition {
+                set: set.code.clone(),
+            })
         }
     }
 
@@ -93,18 +117,42 @@ impl SetShelf {
     }
 }
 
-fn is_edition(code: &str) -> bool {
+fn edition_name(code: &str) -> Option<&'static str> {
     DraftSource::EDITIONS
         .iter()
-        .any(|(edition, _)| *edition == code)
+        .find(|(edition, _)| *edition == code)
+        .map(|&(_, name)| name)
+}
+
+/// The eight cards 0.4.4 deals under [`DraftSource::Edition`].
+fn edition(code: &str, released: &str) -> DraftSet {
+    let slot = |kind, cards| PackSlot {
+        kind,
+        min: cards,
+        max: cards,
+    };
+    DraftSet {
+        code: code.to_owned(),
+        name: edition_name(code).unwrap_or(code).to_owned(),
+        released: released.to_owned(),
+        kind: PackKind::Classic,
+        packs: 6,
+        size: 8,
+        slots: vec![slot(SlotKind::Common, 6), slot(SlotKind::Uncommon, 2)],
+        cards: 0,
+        missing: 0,
+        missing_names: Vec::new(),
+        replaced: Vec::new(),
+        baylee: true,
+    }
 }
 
 /// Bound every text and count before one can reach the interface.
-fn read(bytes: &[u8]) -> Option<Vec<DraftSet>> {
+fn read(bytes: &[u8]) -> Option<DraftSets> {
     if bytes.len() > MAX_BYTES {
         return None;
     }
-    let DraftSets { sets, .. } = serde_json::from_slice(bytes).ok()?;
+    let answer: DraftSets = serde_json::from_slice(bytes).ok()?;
     let named = |names: &[String]| {
         names.len() <= MISSING_NAMED && names.iter().all(|name| name.len() <= MAX_NAME)
     };
@@ -120,7 +168,7 @@ fn read(bytes: &[u8]) -> Option<Vec<DraftSet>> {
             && named(&set.missing_names)
             && named(&set.replaced)
     };
-    (sets.len() <= MAX_SETS && sets.iter().all(fits)).then_some(sets)
+    (answer.sets.len() <= MAX_SETS && answer.sets.iter().all(fits)).then_some(answer)
 }
 
 #[cfg(test)]

@@ -10,8 +10,9 @@ use crate::lobby::{
     tests::{headless, phase, press, presses},
 };
 use baylee_cards::draft::{
-    Draft, DraftAction, DraftLobby, DraftPhase, DraftRequest, DraftRoom, DraftSource, DraftTable,
+    DraftAction, DraftLobby, DraftPhase, DraftRequest, DraftRoom, DraftSource, DraftTable,
 };
+use baylee_draft::Draft;
 use baylee_client_core::lobby::{DeckSummary, GameMode, SeatHandover};
 use bevy::prelude::*;
 use std::sync::{Arc, Mutex};

@@ -22,7 +22,7 @@ fn pod(n: usize) -> Pod {
     let mut pod = Pod::new(
         player("Ada"),
         "Draft".to_owned(),
-        (&source).into(),
+        baylee_draft::product(&source),
         n,
         draft,
         0,
@@ -316,7 +316,8 @@ fn standings_count_what_the_engine_named_and_close_what_was_never_played() {
     let rows = pod.standings().rows;
     assert_eq!((rows[0].seat, rows[0].wins, rows[0].draws), (1, 1, 1));
     let order: Vec<_> = rows.iter().map(|row| row.seat).collect();
-    assert_eq!(order, [1, 0, 2, 3]);
+    // Ada lost once, the two house players never did.
+    assert_eq!(order, [1, 2, 3, 0]);
     for row in &rows {
         for (round, m) in row.matches.iter().enumerate() {
             let other = rows.iter().find(|r| r.seat == m.opponent).unwrap();

@@ -273,7 +273,7 @@ fn the_pool_keeps_to_its_rail_and_a_phone_has_room_for_a_finger() {
 fn the_sets_stand_in_even_tiles() {
     for (window, columns) in WINDOWS.into_iter().zip([3, 2, 1]) {
         let mut bench = Bench::new(window, Lang::De);
-        let sets = baylee_cards::draft::draft_sets(|_| true);
+        let sets = baylee_draft::draft_sets(|_| true);
         assert!(
             bench
                 .state

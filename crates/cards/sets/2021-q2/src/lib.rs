@@ -129,6 +129,8 @@ pub mod blot_out_the_sky;
 pub mod body_of_research;
 #[path = "mh2/bone_shards.rs"]
 pub mod bone_shards;
+#[path = "stx/bookwurm.rs"]
+pub mod bookwurm;
 #[path = "mh2/bottle_golems.rs"]
 pub mod bottle_golems;
 #[path = "stx/brackish_trudge.rs"]
@@ -191,6 +193,8 @@ pub mod combat_professor;
 pub mod combine_chrysalis;
 #[path = "c21/commander_s_insight.rs"]
 pub mod commander_s_insight;
+#[path = "pstx/confront_the_past.rs"]
+pub mod confront_the_past;
 #[path = "mh2/constable_of_the_realm.rs"]
 pub mod constable_of_the_realm;
 #[path = "stx/containment_breach.rs"]
@@ -319,6 +323,8 @@ pub mod exhilarating_elocution;
 pub mod expanded_anatomy;
 #[path = "stx/expel.rs"]
 pub mod expel;
+#[path = "stx/explosive_welcome.rs"]
+pub mod explosive_welcome;
 #[path = "pstx/exponential_growth.rs"]
 pub mod exponential_growth;
 #[path = "stx/expressive_iteration.rs"]
@@ -563,6 +569,8 @@ pub mod make_your_mark;
 pub mod manifestation_sage;
 #[path = "mh2/marble_gargoyle.rs"]
 pub mod marble_gargoyle;
+#[path = "c21/marshland_bloodcaster.rs"]
+pub mod marshland_bloodcaster;
 #[path = "pstx/mascot_exhibition.rs"]
 pub mod mascot_exhibition;
 #[path = "stx/mascot_interception.rs"]
@@ -653,6 +661,8 @@ pub mod pestilent_cauldron;
 pub mod phantasmal_dreadmaw;
 #[path = "mh2/piercing_rays.rs"]
 pub mod piercing_rays;
+#[path = "stx/pigment_storm.rs"]
+pub mod pigment_storm;
 #[path = "stx/pilgrim_of_the_ages.rs"]
 pub mod pilgrim_of_the_ages;
 #[path = "stx/pillardrop_rescuer.rs"]
@@ -693,6 +703,8 @@ pub mod professor_of_zoomancy;
 pub mod professor_s_warning;
 #[path = "stx/promising_duskmage.rs"]
 pub mod promising_duskmage;
+#[path = "mh2/prophetic_titan.rs"]
+pub mod prophetic_titan;
 #[path = "stx/quandrix_apprentice.rs"]
 pub mod quandrix_apprentice;
 #[path = "stx/quandrix_campus.rs"]
@@ -793,6 +805,8 @@ pub mod serpentine_curve;
 pub mod serra_s_emissary;
 #[path = "stx/shadewing_laureate.rs"]
 pub mod shadewing_laureate;
+#[path = "mh2/shattered_ego.rs"]
+pub mod shattered_ego;
 #[path = "pstx/shineshadow_snarl.rs"]
 pub mod shineshadow_snarl;
 #[path = "stx/show_of_confidence.rs"]
@@ -897,6 +911,8 @@ pub mod subtlety;
 pub mod sudden_breakthrough;
 #[path = "mh2/sudden_edict.rs"]
 pub mod sudden_edict;
+#[path = "pmh2/suspend.rs"]
+pub mod suspend;
 #[path = "pmh2/svyelun_of_sea_and_sky.rs"]
 pub mod svyelun_of_sea_and_sky;
 #[path = "mh2/sweep_the_skies.rs"]
@@ -925,6 +941,8 @@ pub mod teachings_of_the_archaics;
 pub mod team_pennant;
 #[path = "pstx/tempted_by_the_oriq.rs"]
 pub mod tempted_by_the_oriq;
+#[path = "c21/tempting_contract.rs"]
+pub mod tempting_contract;
 #[path = "stx/tend_the_pests.rs"]
 pub mod tend_the_pests;
 #[path = "stx/tenured_inkcaster.rs"]

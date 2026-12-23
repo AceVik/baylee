@@ -61,6 +61,8 @@ pub mod apex_hawks;
 pub mod arbor_elf;
 #[path = "m11/arc_runner.rs"]
 pub mod arc_runner;
+#[path = "som/arc_trail.rs"]
+pub mod arc_trail;
 #[path = "wwk/archon_of_redemption.rs"]
 pub mod archon_of_redemption;
 #[path = "som/argent_sphinx.rs"]
@@ -227,6 +229,8 @@ pub mod consume_the_meek;
 pub mod consuming_vapors;
 #[path = "ddf/contagion_clasp.rs"]
 pub mod contagion_clasp;
+#[path = "som/contagion_engine.rs"]
+pub mod contagion_engine;
 #[path = "som/contagious_nim.rs"]
 pub mod contagious_nim;
 #[path = "roe/contaminated_ground.rs"]
@@ -573,6 +577,8 @@ pub mod indomitable_archangel;
 pub mod induce_despair;
 #[path = "som/inexorable_tide.rs"]
 pub mod inexorable_tide;
+#[path = "m11/inferno_titan.rs"]
+pub mod inferno_titan;
 #[path = "roe/inquisition_of_kozilek.rs"]
 pub mod inquisition_of_kozilek;
 #[path = "m11/inspired_charge.rs"]
@@ -827,6 +833,8 @@ pub mod obstinate_baloth;
 pub mod ogre_s_cleaver;
 #[path = "roe/ogre_sentry.rs"]
 pub mod ogre_sentry;
+#[path = "wwk/omnath_locus_of_mana.rs"]
+pub mod omnath_locus_of_mana;
 #[path = "roe/ondu_giant.rs"]
 pub mod ondu_giant;
 #[path = "som/origin_spellbomb.rs"]
@@ -921,6 +929,8 @@ pub mod quicksilver_gargantuan;
 pub mod rage_nimbus;
 #[path = "wwk/raging_ravine.rs"]
 pub mod raging_ravine;
+#[path = "roe/raid_bombardment.rs"]
+pub mod raid_bombardment;
 #[path = "roe/rapacious_one.rs"]
 pub mod rapacious_one;
 #[path = "som/ratchet_bomb.rs"]
@@ -983,6 +993,8 @@ pub mod saberclaw_golem;
 pub mod sacred_wolf;
 #[path = "som/salvage_scout.rs"]
 pub mod salvage_scout;
+#[path = "roe/sarkhan_the_mad.rs"]
+pub mod sarkhan_the_mad;
 #[path = "som/scoria_elemental.rs"]
 pub mod scoria_elemental;
 #[path = "som/scrapdiver_serpent.rs"]

@@ -73,6 +73,8 @@ pub mod blizzard_brawl;
 pub mod bloodline_pretender;
 #[path = "khm/bloodsky_berserker.rs"]
 pub mod bloodsky_berserker;
+#[path = "khm/bound_in_gold.rs"]
+pub mod bound_in_gold;
 #[path = "khc/bounty_of_skemfar.rs"]
 pub mod bounty_of_skemfar;
 #[path = "khm/breakneck_berserker.rs"]
@@ -197,6 +199,8 @@ pub mod funeral_longboat;
 pub mod fynn_the_fangbearer;
 #[path = "khm/gates_of_istfell.rs"]
 pub mod gates_of_istfell;
+#[path = "khm/giant_ox.rs"]
+pub mod giant_ox;
 #[path = "khm/giant_s_amulet.rs"]
 pub mod giant_s_amulet;
 #[path = "khm/giant_s_grasp.rs"]
@@ -263,6 +267,8 @@ pub mod immersturm_predator;
 pub mod immersturm_raider;
 #[path = "khm/immersturm_skullcairn.rs"]
 pub mod immersturm_skullcairn;
+#[path = "khm/in_search_of_greatness.rs"]
+pub mod in_search_of_greatness;
 #[path = "khm/infernal_pet.rs"]
 pub mod infernal_pet;
 #[path = "khm/inga_rune_eyes.rs"]
@@ -425,6 +431,8 @@ pub mod smashing_success;
 pub mod snakeskin_veil;
 #[path = "khm/snowfield_sinkhole.rs"]
 pub mod snowfield_sinkhole;
+#[path = "khc/spectral_deluge.rs"]
+pub mod spectral_deluge;
 #[path = "khm/spectral_steel.rs"]
 pub mod spectral_steel;
 #[path = "khm/spirit_of_the_aldergard.rs"]

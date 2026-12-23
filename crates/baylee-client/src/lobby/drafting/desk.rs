@@ -306,12 +306,18 @@ impl Desk {
         self.failures > 0 && self.data.current.is_some()
     }
 
-    /// The whole length of the timer that runs.
+    /// The whole length of the timer that runs, as the gateway says it. The
+    /// numbers here are those of a gateway that does not.
     pub(super) fn full_time(&self) -> f32 {
+        let said = |seconds: Option<u32>, usual: u32| {
+            #[allow(clippy::cast_precision_loss)] // seconds, never that many
+            let full = seconds.unwrap_or(usual) as f32;
+            full
+        };
         match self.view().map(|v| v.phase) {
-            Some(DraftPhase::Building) => 600.0,
-            Some(DraftPhase::Complete) => 120.0,
-            _ => 60.0,
+            Some(DraftPhase::Building) => said(self.shelf.build_seconds(), 600),
+            Some(DraftPhase::Complete) => said(None, 120),
+            _ => said(self.shelf.pick_seconds(), 60),
         }
     }
 

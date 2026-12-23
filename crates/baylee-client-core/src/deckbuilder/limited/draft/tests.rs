@@ -1,6 +1,7 @@
 use super::{MIN_MAIN, Zone};
 use crate::{deckbuilder::DeckBuilder, i18n::Lang};
-use baylee_cards::draft::{Draft, DraftPhase, DraftSource, DraftView};
+use baylee_cards::draft::{DraftPhase, DraftSource, DraftView};
+use baylee_draft::Draft;
 use baylee_core::ids::CardIndex;
 
 fn view() -> DraftView {

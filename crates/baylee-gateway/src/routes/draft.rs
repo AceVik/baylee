@@ -4,9 +4,8 @@
 use std::{collections::BTreeSet, sync::Arc, time::Duration};
 
 use axum::{body::Bytes, extract::Path, http::header, response::IntoResponse};
-use baylee_cards::draft::{
-    Draft, DraftLobby, DraftProduct, DraftRequest, DraftSets, DraftSource, draft_sets,
-};
+use baylee_cards::draft::{DraftLobby, DraftRequest, DraftSets, DraftSource};
+use baylee_draft::{Draft, draft_sets};
 use parking_lot::Mutex;
 
 use crate::{ErrorBody, HeaderMap, Json, Shared, State, StatusCode, auth, authed, err, err_saying};
@@ -27,8 +26,9 @@ static DEALS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
 /// No network, database access or pack generation while holding either.
 pub(crate) struct Host {
     pods: Mutex<Vec<Pod>>,
-    /// The list of sets, with the blocked cards it was made under.
-    sets: Mutex<Option<(BTreeSet<u32>, Arc<DraftSets>)>>,
+    /// The list of sets, with the blocked cards it was made under. Held
+    /// while the list is made, so a crowd that asks at once makes it once.
+    sets: tokio::sync::Mutex<Option<(BTreeSet<u32>, Arc<DraftSets>)>>,
     requests: auth::RateLimiter,
 }
 
@@ -36,7 +36,7 @@ impl Default for Host {
     fn default() -> Self {
         Self {
             pods: Mutex::default(),
-            sets: Mutex::default(),
+            sets: tokio::sync::Mutex::default(),
             requests: auth::RateLimiter::new(Duration::from_secs(10), 60),
         }
     }
@@ -138,23 +138,21 @@ pub(crate) async fn list_sets(
     let account = authed(&state, &headers).await?;
     state.drafts.admit(&account)?;
     let blocked = blocked(&state);
-    let known = state.drafts.sets.lock().clone();
-    let sets = match known {
-        Some((with, sets)) if with == blocked => sets,
-        _ => {
-            let made = tokio::task::spawn_blocking(move || {
-                let mut sets = draft_sets(|card| !blocked.contains(&card.get()));
-                sets.pick_seconds = pod::PICK as u32;
-                sets.build_seconds = pod::BUILD as u32;
-                (blocked, Arc::new(sets))
-            })
-            .await
-            .map_err(|_| err(StatusCode::SERVICE_UNAVAILABLE, "draft sets unavailable"))?;
-            let sets = Arc::clone(&made.1);
-            *state.drafts.sets.lock() = Some(made);
-            sets
-        }
-    };
+    let mut known = state.drafts.sets.lock().await;
+    if let Some((with, sets)) = &*known
+        && *with == blocked
+    {
+        return Ok((PRIVATE, Json(Arc::clone(sets))));
+    }
+    let (blocked, sets) = tokio::task::spawn_blocking(move || {
+        let mut sets = draft_sets(|card| !blocked.contains(&card.get()));
+        sets.pick_seconds = pod::PICK as u32;
+        sets.build_seconds = pod::BUILD as u32;
+        (blocked, Arc::new(sets))
+    })
+    .await
+    .map_err(|_| err(StatusCode::SERVICE_UNAVAILABLE, "draft sets unavailable"))?;
+    *known = Some((blocked, Arc::clone(&sets)));
     Ok((PRIVATE, Json(sets)))
 }
 
@@ -221,7 +219,7 @@ pub(crate) async fn change_draft(
         } => {
             super::rooms::may_make_a_game(&state, &account)?;
             check_space(&state.drafts.pods.lock(), &account)?;
-            let product = DraftProduct::from(&source);
+            let product = baylee_draft::product(&source);
             let draft = deal(&state, source, seats).await?;
             let host = player(&state, &account).await?;
             let mut pods = state.drafts.pods.lock();

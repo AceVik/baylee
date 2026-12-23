@@ -1,7 +1,8 @@
 use super::{Journey, neighbour, passes_left};
 use baylee_cards::draft::{
-    Draft, DraftAction, DraftPhase, DraftRoom, DraftSource, DraftTable, DraftView,
+    DraftAction, DraftPhase, DraftRoom, DraftSource, DraftTable, DraftView,
 };
+use baylee_draft::Draft;
 
 fn pod(seats: usize) -> Draft {
     let mut bots = vec![true; seats];

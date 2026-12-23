@@ -225,16 +225,22 @@ pub mod dining_room;
 pub mod dog_walker;
 #[path = "pip/dogmeat_ever_loyal.rs"]
 pub mod dogmeat_ever_loyal;
+#[path = "mkm/doorkeeper_thrull.rs"]
+pub mod doorkeeper_thrull;
 #[path = "mkm/doppelgang.rs"]
 pub mod doppelgang;
 #[path = "pip/dr_madison_li.rs"]
 pub mod dr_madison_li;
 #[path = "mkm/drag_the_canal.rs"]
 pub mod drag_the_canal;
+#[path = "mkm/dramatic_accusation.rs"]
+pub mod dramatic_accusation;
 #[path = "pip/duchess_wayward_tavernkeep.rs"]
 pub mod duchess_wayward_tavernkeep;
 #[path = "mkm/due_diligence.rs"]
 pub mod due_diligence;
+#[path = "mkc/duskana_the_rage_mother.rs"]
+pub mod duskana_the_rage_mother;
 #[path = "clu/ecstatic_electromancer.rs"]
 pub mod ecstatic_electromancer;
 #[path = "pip/ed_e_lonesome_eyebot.rs"]
@@ -283,6 +289,8 @@ pub mod festerleech;
 pub mod final_word_phantom;
 #[path = "mkm/flourishing_bloom_kin.rs"]
 pub mod flourishing_bloom_kin;
+#[path = "mkc/follow_the_bodies.rs"]
+pub mod follow_the_bodies;
 #[path = "mkm/forensic_gadgeteer.rs"]
 pub mod forensic_gadgeteer;
 #[path = "mkm/forensic_researcher.rs"]
@@ -369,6 +377,8 @@ pub mod inventory_management;
 pub mod jaded_analyst;
 #[path = "pip/james_wandering_dad.rs"]
 pub mod james_wandering_dad;
+#[path = "pip/jason_bright_glowing_prophet.rs"]
+pub mod jason_bright_glowing_prophet;
 #[path = "mkm/judith_carnage_connoisseur.rs"]
 pub mod judith_carnage_connoisseur;
 #[path = "pip/junk_jet.rs"]
@@ -391,6 +401,8 @@ pub mod kraul_whipcracker;
 pub mod krenko_baron_of_tin_street;
 #[path = "mkm/krovod_haunch.rs"]
 pub mod krovod_haunch;
+#[path = "mkm/kylox_s_voltstrider.rs"]
+pub mod kylox_s_voltstrider;
 #[path = "mkm/kylox_visionary_inventor.rs"]
 pub mod kylox_visionary_inventor;
 #[path = "clu/lavinia_foil_to_conspiracy.rs"]
@@ -413,6 +425,8 @@ pub mod lily_bowen_raging_grandma;
 pub mod living_conundrum;
 #[path = "mkm/long_goodbye.rs"]
 pub mod long_goodbye;
+#[path = "clu/lonis_genetics_expert.rs"]
+pub mod lonis_genetics_expert;
 #[path = "clu/lounge.rs"]
 pub mod lounge;
 #[path = "mkm/loxodon_eavesdropper.rs"]
@@ -497,6 +511,8 @@ pub mod on_the_trail;
 pub mod otherworldly_escort;
 #[path = "mkm/out_cold.rs"]
 pub mod out_cold;
+#[path = "mkm/outrageous_robbery.rs"]
+pub mod outrageous_robbery;
 #[path = "pip/overflowing_basin.rs"]
 pub mod overflowing_basin;
 #[path = "pip/paladin_danse_steel_maverick.rs"]
@@ -547,6 +563,8 @@ pub mod radstorm;
 pub mod rakdos_patron_of_chaos;
 #[path = "mkm/rakish_scoundrel.rs"]
 pub mod rakish_scoundrel;
+#[path = "pip/rampaging_yao_guai.rs"]
+pub mod rampaging_yao_guai;
 #[path = "mkm/raucous_theater.rs"]
 pub mod raucous_theater;
 #[path = "mkm/reasonable_doubt.rs"]
@@ -639,6 +657,8 @@ pub mod sophia_dogged_detective;
 pub mod soul_enervation;
 #[path = "mkm/soul_search.rs"]
 pub mod soul_search;
+#[path = "clu/stampede_surfer.rs"]
+pub mod stampede_surfer;
 #[path = "mkm/steamcore_scholar.rs"]
 pub mod steamcore_scholar;
 #[path = "pip/strength_bobblehead.rs"]
@@ -705,6 +725,8 @@ pub mod unauthorized_exit;
 pub mod undercity_eliminator;
 #[path = "mkm/undercity_sewers.rs"]
 pub mod undercity_sewers;
+#[path = "clu/undercover_butler.rs"]
+pub mod undercover_butler;
 #[path = "mkm/undercover_crocodelf.rs"]
 pub mod undercover_crocodelf;
 #[path = "mkm/underground_mortuary.rs"]

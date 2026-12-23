@@ -58,30 +58,6 @@ pub enum ProductKind {
     Other,
 }
 
-impl From<&DraftSource> for DraftProduct {
-    fn from(source: &DraftSource) -> Self {
-        let (kind, set) = match source {
-            DraftSource::Baylee { set } => (ProductKind::Baylee, set.as_deref()),
-            DraftSource::Booster { set } => (ProductKind::Booster, Some(&**set)),
-            DraftSource::Edition { set } => (ProductKind::Edition, Some(&**set)),
-            DraftSource::Cube { .. } => (ProductKind::Cube, None),
-        };
-        let set = set.map(str::to_ascii_uppercase);
-        let name = set.as_deref().and_then(|code| {
-            DraftSource::EDITIONS
-                .iter()
-                .find(|(edition, _)| *edition == code)
-                .map(|&(_, name)| name)
-                .or_else(|| super::packs::sheets::product(code).map(|product| product.name))
-        });
-        Self {
-            kind,
-            name: name.map(str::to_owned),
-            set,
-        }
-    }
-}
-
 /// The round robin so far. Answered by `GET /lobby/draft/{id}/standings` to
 /// the players of that draft; a gateway up to 0.4.4 has no such route.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

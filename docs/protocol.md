@@ -451,6 +451,20 @@ Timber, Hunted Wumpus, Information Dealer, Insidious Dreams, Overburden,
 Pedantic Learning, Planar Void, Port Inspector, Reviving Vapors, Reward the
 Faithful, Scouting Trek, Serra Avatar, Show and Tell, Soothsaying, Storm
 Cauldron, Teferi's Puzzle Box, Tempting Wurm, Vile Requiem and Wheel and Deal.
+With the third bundle it goes from revision 6 for Armor of Thorns, Avizoa,
+Calming Licid, Convulsing Licid, Eradicate, Grave Servitude, Lightning
+Reflexes, Mystic Veil, Parapet, Phantom Wings, Phyrexian Splicer, Pursuit of
+Knowledge, Quash, Relic Ward, Reverent Silence, Scour, Serra Bestiary,
+Skyshroud Cutter, Soar, Solfatara, Sowing Salt, Spider Climb, Splinter and Ward
+of Lights, played in part below it, and for the stubs Abundance, Alloy Golem,
+Ancient Ooze, Anurid Scavenger, Anvil of Bogardan, Battlefield Scrounger,
+Burning Wish, City of Solitude, Crawlspace, Cunning Wish, Death Wish, Fatigue,
+Flame of Anor, Forbidden Crypt, Gilded Light, Golden Wish, Hidden Retreat,
+Indentured Djinn, Ivory Gargoyle, Ivory Mask, Jeska's Will, Katabatic Winds,
+Living Wish, Millikin, Moment of Silence, New Frontiers, Pardic Miner, Path to
+Redemption, Recycle, Seven of Nine, Solitary Confinement, Soulless One,
+Stabilizer, Thought Devourer, Thought Eater, Thought Nibbler, True Believer,
+Turf Wound, Upwelling, Volcanic Wind, Warped Devotion and Weird Harvest.
 From revision 6 a delayed "sacrifice it" is done only by the player who
 controls the delayed ability, and only while they control the permanent (CR
 701.21a): Angrath, the Flame-Chained, Apprentice Necromancer, Arms Race,
@@ -6433,8 +6447,8 @@ first player may press Play again for a house substitute. Each pairing runs
 at most once. Once the first match has started, unclaimed pairings stop
 holding up the round after four minutes. All running games must finish before
 the next round. The last round ends with `done`.
-The standings order chairs by matches won, then by the share of their played
-matches they won, then by chair. A match is one game. `Drawn` also stands for a
+The standings order chairs by matches won, then by fewer lost, then by drawn,
+then by chair. A match is one game. `Drawn` also stands for a
 game that ended without the engine naming a winner. `Skipped` is a match the
 round went on without: two house players, or a pairing nobody claimed.
 

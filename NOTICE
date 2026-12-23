@@ -105,7 +105,7 @@ MTGJSON (https://mtgjson.com, https://mtgjson.com/license/) provides the
 preconstructed deck lists in data/decks/precon/ (card lines only), token
 printings in crates/cards/src/tokens/printing_rows.rs (Scryfall identifier,
 set code and collector number only) and the set membership, rarities and
-print sheet weights in crates/cards/src/draft/packs/catalog.tsv. These are
+print sheet weights in crates/baylee-draft/src/packs/catalog.tsv. These are
 used under its MIT License:
 
     Copyright © 2018 – Present, Zach Halpern

@@ -18,7 +18,7 @@ card!(
     scryfall_id = "59e4aa8d-1d06-48db-b205-aa2f1392bbcb",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::FLYING.union(KeywordSet::DEATHTOUCH),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Moonstone Harbinger",
         mana_cost = mana!("{2}{B}"),
