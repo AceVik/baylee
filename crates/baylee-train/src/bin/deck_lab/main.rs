@@ -16,6 +16,7 @@ use baylee_seat::deckbuild::{
     exclude, facts, file,
 };
 use clap::Parser;
+use design::plan::Plan;
 use design::{Designer, List};
 use recent::Feedback;
 use serde_json::{Value, json};
@@ -80,6 +81,9 @@ struct Args {
     /// Explicitly allow a mismatched model catalog under the evaluator's drift policy.
     #[arg(long, requires = "model")]
     catalog_drift: bool,
+    /// Measure own-deck features in the pilot's view without changing its choices.
+    #[arg(long)]
+    plan_probe: bool,
 }
 
 fn load(path: &Path, format: Format) -> Result<Rows> {
@@ -225,6 +229,11 @@ fn run(a: &Args) -> Result<Value> {
         .as_ref()
         .map(|(list, _)| save(&a.out, "control.txt", &d, list))
         .transpose()?;
+    let plans = a.plan_probe.then(|| matches::Plans {
+        base: Plan::build(&d, baseline),
+        challenger: Plan::build(&d, &child),
+        control: alternative.as_ref().map(|(list, _)| Plan::build(&d, list)),
+    });
     let mut report = json!({
         "schema":"deck_lab_v1","build":baylee_build::short(),"format":format.as_str(),
         "seed":a.seed,"facts_version":facts.version(),"facts_fetched":facts.fetched,"checked_at":now,
@@ -237,13 +246,27 @@ fn run(a: &Args) -> Result<Value> {
         "draft_hash":parent.hash(),"comparison_kind":if reference.is_some(){"new_build"}else{"edits"},
         "decision":if unchanged{"keep_no_change"}else{"untested"}
     });
+    if let Some(p) = &plans {
+        report["plan_probe"] = json!({
+            "affects_policy":false,"base":p.base.report(),"challenger":p.challenger.report(),
+            "control":p.control.as_ref().map(Plan::report)
+        });
+    }
     if let Some((list, add)) = alternative {
         report["control"] =
             json!({"method":"same_cut_and_mana_value","add":add,"list":d.describe(&list)});
     }
     write_report(&a.out, "proposal.json", &report)?;
     if a.tables > 0 && !unchanged {
-        compare(a, &d, &base, &proposal, control.as_ref(), &mut report)?;
+        compare(
+            a,
+            &d,
+            &base,
+            &proposal,
+            control.as_ref(),
+            plans.as_ref(),
+            &mut report,
+        )?;
     }
     // This file is the only input to carry forward. An exploratory result
     // or a failed confirmation leaves the previous list in place.
@@ -264,6 +287,7 @@ fn compare(
     base: &Rows,
     proposal: &Rows,
     control: Option<&Rows>,
+    plans: Option<&matches::Plans>,
     report: &mut Value,
 ) -> Result<()> {
     let opposing = opponents(a, d, false)?;
@@ -278,6 +302,7 @@ fn compare(
             tables,
             a.model.as_deref(),
             a.catalog_drift,
+            plans,
         )
     };
     let result = play(&opposing, a.seed, a.tables)?;

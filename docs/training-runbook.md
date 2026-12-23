@@ -1450,6 +1450,27 @@ drift requires explicit `--catalog-drift` and is recorded in the comparison.
 Without a model both seats use the house for a pipeline check only. No
 house actions become training labels. A cap or error invalidates the score.
 
+### Measuring the deck plan during play
+
+Add `--plan-probe` to an offline `deck_lab` run to compute separate inputs
+for the base, challenger and optional control. Before shuffling, the builder
+computes four numbers for each nonland name in its own registered list,
+including commanders. The first three average the builder's learned card,
+role and mechanical scores across other names, weighted by copies. The last
+is the decline in the sacrifice and graveyard package score when one copy
+is removed. These are associations and heuristic scores. They have no
+demonstrated effect on play.
+
+At each pilot observation the probe aligns those numbers with slots in the
+pilot's hand and battlefield view. Only visible cards owned and controlled
+by the pilot qualify on the battlefield. A missing entry is masked, while a
+known spell can have four zeros. The report retains the per-list tables,
+per-game coverage counts and the first matching frame. Observations include
+mulligans and opponent turns and may repeat. The projection is diagnostic.
+It leaves the frozen policy, action selection, trial criteria and active
+G2 runs unchanged. Before training a policy on these inputs, define the
+training and export contract and verify parity with this projection.
+
 `proposal.json` records the hypotheses. Only a complete run has `result.json`.
 The reported mean is the paired score difference averaged over tables,
 with a one-sided 95% Hoeffding lower bound for a single prespecified
