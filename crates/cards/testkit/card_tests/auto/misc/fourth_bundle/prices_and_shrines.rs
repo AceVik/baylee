@@ -403,7 +403,7 @@ fn mundungu_asks_for_a_mana_and_a_life() {
         lk::yes_no(&mut e, pays);
         lk::settle(&mut e);
         assert_eq!([P0, P1].map(|seat| lk::life(&e, seat)), life);
-        assert_eq!(lk::pool_total(&e, P1), if pays { 0 } else { 1 });
+        assert_eq!(lk::pool_total(&e, P1), u64::from(!pays));
     }
 }
 
