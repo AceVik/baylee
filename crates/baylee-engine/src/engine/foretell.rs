@@ -145,6 +145,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 .push(crate::object::Rider::GrantedForetellReduce(reduce));
         }
         self.state.per_turn.note_foretell(player);
+        self.state
+            .note_performed(baylee_cards_dsl::KeywordAction::Foretell, player, None);
         self.after_action(player);
         Ok(())
     }

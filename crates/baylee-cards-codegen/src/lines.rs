@@ -802,6 +802,10 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
             baylee_cards_dsl::KeywordAction::LoseGame => &["loses the game"],
             baylee_cards_dsl::KeywordAction::CopySpell => &["copy", "copies"],
             baylee_cards_dsl::KeywordAction::ActivateExhaust => &["exhaust ability"],
+            baylee_cards_dsl::KeywordAction::BecomeCrewed
+            | baylee_cards_dsl::KeywordAction::BecomeCrewedFirst => &["crewed"],
+            baylee_cards_dsl::KeywordAction::Foretell => &["foretell"],
+            baylee_cards_dsl::KeywordAction::Fight => &["fights"],
         },
         T::CounterPut { .. } => &["counter"],
         T::CardsMilled { .. } => &["mill"],
@@ -815,6 +819,8 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         T::DamagedBySource { .. } => &["deals damage to"],
         T::PlayerGetsCounters { .. } => &["get", "gets"],
         T::BlockedByAtLeast { .. } => &["blocked by", "blocks"],
+        T::CountersRemoved { .. } => &["removed"],
+        T::LifeLostAtOnce { .. } => &["lose", "loses"],
     }
 }
 
@@ -886,6 +892,7 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::OneOrMoreCardsDiscarded { who: rel, .. }
         | Trigger::SpellCastTargeting { who: rel, .. }
         | Trigger::SpellOrAbility { who: rel, .. }
+        | Trigger::LifeLostAtOnce { who: rel, .. }
         | Trigger::Plotted { who: rel, .. }
         | Trigger::GaveGift(rel)
         | Trigger::SpellWarped { who: rel, .. }
@@ -946,6 +953,7 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::Performs { filter, .. }
         | Trigger::CountersPut { filter, .. }
         | Trigger::CounterPut { filter, .. }
+        | Trigger::CountersRemoved { filter, .. }
         | Trigger::Crews { crew: filter, .. }
         | Trigger::SpellCast(filter)
         | Trigger::SpellCastUsingSourceMana(filter)

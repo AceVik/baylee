@@ -497,6 +497,8 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::WhenYouDo
         | Trigger::PlayerGetsCounters { .. }
         | Trigger::BlockedByAtLeast { .. }
+        | Trigger::CountersRemoved { .. }
+        | Trigger::LifeLostAtOnce { .. }
         | Trigger::Cycled { .. } => dst[9] = 1.0,
         _ => dst[8] = 0.5,
     }

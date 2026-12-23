@@ -74,6 +74,7 @@ mod lane_filter;
 mod lane_loses;
 mod lane_own_sacrifice;
 mod lane_reflexive;
+mod lane_removed;
 mod lane_triggers;
 mod linked_steps;
 mod mana;

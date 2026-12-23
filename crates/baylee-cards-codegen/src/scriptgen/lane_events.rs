@@ -274,7 +274,7 @@ impl Tx<'_> {
         Some(())
     }
 
-    fn done_by_player(&mut self, action: &str, p: &mut Params) -> Option<String> {
+    pub(super) fn done_by_player(&mut self, action: &str, p: &mut Params) -> Option<String> {
         let who = self.lane_events_player("ValidPlayer", p)?;
         Some(format!(
             "Trigger::Performs {{ action: KeywordAction::{action}, who: {who}, \
@@ -282,7 +282,7 @@ impl Tx<'_> {
         ))
     }
 
-    fn done_by_permanent(&mut self, action: &str, key: &str, p: &mut Params) -> Option<String> {
+    pub(super) fn done_by_permanent(&mut self, action: &str, key: &str, p: &mut Params) -> Option<String> {
         let filter = self.lane_events_filter(key, p)?;
         Some(format!(
             "Trigger::Performs {{ action: KeywordAction::{action}, who: PlayerRel::EachPlayer, \
@@ -290,14 +290,14 @@ impl Tx<'_> {
         ))
     }
 
-    fn lane_events_player(&self, key: &str, p: &mut Params) -> Option<&'static str> {
+    pub(super) fn lane_events_player(&self, key: &str, p: &mut Params) -> Option<&'static str> {
         let valid = p.take(key).unwrap_or_else(|| "Player".into());
         player_of(&valid).or_else(|| self.deny(format!("`{key}$ {valid}`")))
     }
 
     /// The filter of `key`. That a permanent is on the battlefield goes
     /// without saying.
-    fn lane_events_filter(&mut self, key: &str, p: &mut Params) -> Option<String> {
+    pub(super) fn lane_events_filter(&mut self, key: &str, p: &mut Params) -> Option<String> {
         let Some(valid) = p.take(key) else {
             return self.deny(format!("a trigger with no `{key}$`"));
         };

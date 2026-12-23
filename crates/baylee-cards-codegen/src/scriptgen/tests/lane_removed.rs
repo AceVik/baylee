@@ -1,0 +1,92 @@
+//! Triggers on counters that come off, a Vehicle that becomes crewed, a card
+//! foretold and a creature that fights ([`super::super::lane_removed`]).
+
+use super::lane_entries::{refused, says};
+
+const LIFE: &str = "SVar:Life:DB$ GainLife | Defined$ You | LifeAmount$ 1";
+
+fn when(event: &str) -> String {
+    format!("T:Mode$ {event} | TriggerZones$ Battlefield | Execute$ Life\n{LIFE}")
+}
+
+#[test]
+fn removed_counters_are_heard_once_or_one_by_one() {
+    says(
+        &format!(
+            "T:Mode$ CounterRemovedOnce | ValidCard$ Card.Self | CounterType$ P1P1 | \
+             TriggerZones$ Battlefield | Execute$ Burn\n\
+             SVar:Burn:DB$ DealDamage | ValidTgts$ Player | NumDmg$ X\n\
+             SVar:X:TriggerCount$Amount"
+        ),
+        &[
+            "Trigger::CountersRemoved { kind: CounterKind::P1P1, filter: &Filter::This, \
+             each: false }",
+            "Amount::EventAmount",
+        ],
+    );
+    says(
+        &when("CounterRemoved | ValidCard$ Card.Self | CounterType$ P1P1"),
+        &["each: true }"],
+    );
+    refused(&when("CounterRemoved | ValidCard$ Card.Self"));
+}
+
+#[test]
+fn the_last_counter_needs_no_zone_but_a_time_counter_does() {
+    let last = |kind: &str| {
+        format!(
+            "T:Mode$ CounterRemoved | ValidCard$ Card.Self | CounterType$ {kind} | \
+             NewCounterAmount$ 0 | Execute$ Life\n{LIFE}"
+        )
+    };
+    says(
+        &last("ORE"),
+        &["Trigger::LastCounterRemoved { kind: counters::ORE, by: None }"],
+    );
+    refused(&last("TIME"));
+}
+
+#[test]
+fn life_lost_at_one_time_may_have_to_be_an_exact_amount() {
+    for (each, exactly) in [("", "None"), ("ValidAmountEach$ EQ1 | ", "Some(1)")] {
+        says(
+            &format!(
+                "T:Mode$ LifeLostAll | ValidPlayer$ Opponent | {each}TriggerZones$ Battlefield | \
+                 Execute$ Life\n{LIFE}"
+            ),
+            &[&format!(
+                "Trigger::LifeLostAtOnce {{ who: PlayerRel::EachOpponent, exactly: {exactly} }}"
+            )],
+        );
+    }
+    refused(&when(
+        "LifeLostAll | ValidPlayer$ Opponent | ValidAmountEach$ GE2",
+    ));
+}
+
+#[test]
+fn deeds_are_heard_of_whom_the_script_names() {
+    for (event, needle) in [
+        (
+            "BecomesCrewed | ValidCard$ Card.Self",
+            "KeywordAction::BecomeCrewed, who: PlayerRel::EachPlayer, filter: &Filter::This",
+        ),
+        (
+            "BecomesCrewed | ValidCard$ Card.Self | FirstTimeCrewed$ True",
+            "KeywordAction::BecomeCrewedFirst,",
+        ),
+        (
+            "Foretell | ValidPlayer$ You",
+            "KeywordAction::Foretell, who: PlayerRel::You, filter: &Filter::Any",
+        ),
+        (
+            "Fight | ValidCard$ Creature.YouCtrl",
+            "KeywordAction::Fight, who: PlayerRel::EachPlayer, filter: &TRIGGER",
+        ),
+    ] {
+        says(&when(event), &[needle]);
+    }
+    refused(&when(
+        "BecomesCrewed | ValidCard$ Card.Self | FirstTimeCrewed$ True | ValidCrewAmount$ 2",
+    ));
+}

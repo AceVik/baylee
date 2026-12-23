@@ -7,8 +7,10 @@ use crate::event::{DamageTarget, GameEvent, JournalEntry};
 use crate::state::GameState;
 use crate::text_changes::RuleContext;
 use crate::zone::Zone;
-use baylee_cards_dsl::{CounterKind, Filter, KeywordAction, MilledOnce, Trigger};
-use baylee_core::ids::{DamageSourceRef, ObjectId, PlayerId};
+use baylee_cards_dsl::{
+    AbilityDef, CostPart, CounterKind, Filter, KeywordAction, MilledOnce, Trigger,
+};
+use baylee_core::ids::{AbilityRef, DamageSourceRef, ObjectId, PlayerId};
 
 /// How often `event` sets off one of this module's triggers.
 pub(super) fn hits(
@@ -273,6 +275,37 @@ impl GameState {
                 vehicle,
                 saddle,
             });
+        }
+    }
+
+    /// Journals a crew ability, `printed` or one the Vehicle was given, that
+    /// begins to resolve and has been counted among the turn's resolutions.
+    pub(crate) fn note_becomes_crewed(
+        &mut self,
+        ability: AbilityRef,
+        printed: Option<&AbilityDef>,
+    ) {
+        let crews = |ability: &AbilityDef| match ability {
+            AbilityDef::Activated { cost, .. } | AbilityDef::ActivatedConditional { cost, .. } => {
+                cost.parts
+                    .iter()
+                    .any(|part| matches!(part, CostPart::Crew(_)))
+            }
+            _ => false,
+        };
+        let given = crate::effects::granted_definition(self, ability.index);
+        if !printed.is_some_and(crews) && !given.is_some_and(|given| crews(&given.definition)) {
+            return;
+        }
+        let Some(vehicle) = self.source_identity(ability.source) else {
+            return;
+        };
+        self.note_permanent(KeywordAction::BecomeCrewed, vehicle);
+        let resolved = self
+            .per_turn
+            .resolutions(vehicle.object, vehicle.version, ability.index);
+        if resolved <= 1 {
+            self.note_permanent(KeywordAction::BecomeCrewedFirst, vehicle);
         }
     }
 

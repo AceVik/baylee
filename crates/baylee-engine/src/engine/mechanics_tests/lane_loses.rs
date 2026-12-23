@@ -22,7 +22,7 @@ static DOORS: &[AbilityDef] = &[
             who: PlayerRel::Chosen,
             provided: None,
         }],
-        targets = TargetReq::one(TargetSpec::AnyPlayer)
+        targets = Some(TargetReq::one(TargetSpec::AnyPlayer))
     ),
     free(&[Effect::PlayersLoseGame {
         who: PlayerRel::EachPlayer,

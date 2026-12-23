@@ -948,6 +948,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             );
             let runtime_body = loc.index == baylee_core::ids::AbilityRef::SYNTHETIC
                 || crate::choice::granted_slot(loc.index).is_some();
+            self.state
+                .note_becomes_crewed(loc, abilities.get(loc.index as usize));
             let mut several = self.several_modes_program(obj);
             let body = if runtime_body {
                 // Synthetic keyword trigger (prowess, ward): effects live

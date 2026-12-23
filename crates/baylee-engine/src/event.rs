@@ -1016,7 +1016,7 @@ pub struct JournalEntry {
     /// Noncombat damage dealt at the same time as the damage entry before it
     /// (`CR 120.4`): the two are one event. On counters, that no instruction
     /// began since the entry before that put counters or took them off, so
-    /// both belong to one placement.
+    /// both belong to one placement; on a change of life likewise.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub same_damage: bool,
 }
@@ -1045,6 +1045,9 @@ pub struct Journal {
     /// no instruction has begun since ([`Self::begin_counters`]).
     #[serde(skip)]
     counters_go_on: bool,
+    /// The same of a change of life ([`Self::begin_instruction`]).
+    #[serde(skip)]
+    life_goes_on: bool,
 }
 
 impl Journal {
@@ -1083,8 +1086,11 @@ impl Journal {
         tap_observation: Option<TapObservation>,
     ) -> u64 {
         let seq = self.entries.len() as u64 + 1;
-        let same_damage = matches!(event, GameEvent::CounterChanged { .. })
-            && std::mem::replace(&mut self.counters_go_on, true);
+        let same_damage = match event {
+            GameEvent::CounterChanged { .. } => std::mem::replace(&mut self.counters_go_on, true),
+            GameEvent::LifeChanged { .. } => std::mem::replace(&mut self.life_goes_on, true),
+            _ => false,
+        };
         Arc::make_mut(&mut self.entries).push(JournalEntry {
             seq,
             event,
@@ -1101,6 +1107,11 @@ impl Journal {
     /// own.
     pub(crate) fn begin_counters(&mut self) {
         self.counters_go_on = false;
+    }
+
+    /// An instruction begins: the life it changes is none of an earlier one.
+    pub(crate) fn begin_instruction(&mut self) {
+        self.life_goes_on = false;
     }
 
     /// Appends a damage event with the source incarnation that dealt it.

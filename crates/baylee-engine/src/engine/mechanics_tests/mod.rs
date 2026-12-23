@@ -70,6 +70,7 @@ mod greatest_toughness;
 mod land_transformations;
 mod lane_entries;
 mod lane_loses;
+mod lane_removed;
 mod lane_triggers;
 mod library_top;
 mod life_gain;

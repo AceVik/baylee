@@ -11343,6 +11343,7 @@ impl Tx<'_> {
                             | "BecomeMonstrous"
                             | "BecomesMonstrous"
                             | "CounterAddedAll"
+                            | "CounterRemovedOnce"
                             | "MilledAll"
                             | "Scry"
                     )

@@ -194,6 +194,12 @@ pub(super) fn amount(
         Trigger::CardsMilled { .. } | Trigger::PlayerGetsCounters { .. } => {
             super::lane_events::amount(trigger, event, batch, state, you, context)
         }
+        Trigger::CountersRemoved { each: false, .. } => {
+            super::lane_removed::counters(trigger, event, batch, state, you, context)
+        }
+        Trigger::LifeLostAtOnce { who, exactly } => {
+            super::lane_removed::life(*who, *exactly, event, batch, state, you, context)
+        }
         _ => None,
     }
 }
@@ -409,7 +415,7 @@ pub(super) fn damaged_matches(
 
 /// The rows of the damage dealt at the same time as the one at `at`: a
 /// step's combat damage (CR 510.2), or what one instruction dealt.
-fn dealt_together(batch: &[JournalEntry], at: usize, combat: bool) -> Vec<usize> {
+pub(super) fn dealt_together(batch: &[JournalEntry], at: usize, combat: bool) -> Vec<usize> {
     let rows: Vec<usize> = batch
         .iter()
         .enumerate()

@@ -2832,6 +2832,7 @@ fn run_inner(state: &mut GameState, res: &mut Resolution) -> Flow {
         if begins_mode || res.pc == 0 || !counters::same_placement(&res.effects[res.pc - 1], &op) {
             state.journal.begin_counters();
         }
+        state.journal.begin_instruction();
         // Continuous effects apply at all times (CR 613), so an effect of
         // this resolution sees what the one before it did: Bridgeworks
         // Battle's "gets +2/+2 until end of turn. It fights …" is dealt at

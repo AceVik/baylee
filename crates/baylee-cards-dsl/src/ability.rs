@@ -1990,6 +1990,28 @@ pub enum Trigger {
         /// How many of them at least.
         at_least: u8,
     },
+    /// Counters of a kind are removed from such a permanent, whoever or
+    /// whatever removes them: "whenever one or more loyalty counters are
+    /// removed from this", also by the damage several sources deal it at one
+    /// time (CR 120.3c). `EventAmount` is how many.
+    CountersRemoved {
+        /// The kind.
+        kind: crate::CounterKind,
+        /// The permanent.
+        filter: &'static Filter,
+        /// Once for each counter: "whenever a +1/+1 counter is removed".
+        each: bool,
+    },
+    /// Players lose life at one time, which is all one instruction takes or
+    /// all the damage dealt at that time: "whenever one or more opponents
+    /// lose life", once however many they are. `EventAmount` is how much
+    /// they lose together.
+    LifeLostAtOnce {
+        /// Whose loss counts.
+        who: crate::PlayerRel,
+        /// Only that of a player who loses exactly this much then.
+        exactly: Option<u8>,
+    },
 }
 
 /// How often [`Trigger::CardsMilled`] triggers for cards milled at once.
@@ -2090,6 +2112,15 @@ pub enum KeywordAction {
     /// A player activates an exhaust ability (CR 702.177), a mana ability
     /// among them.
     ActivateExhaust,
+    /// A Vehicle becomes crewed: a crew ability of it resolves (CR 702.122e).
+    BecomeCrewed,
+    /// It does so for the first time in a turn.
+    BecomeCrewedFirst,
+    /// A player foretells a card (CR 702.143b), which is not the object: it
+    /// is exiled face down.
+    Foretell,
+    /// A creature fights (CR 701.14), each of the two for itself.
+    Fight,
 }
 
 /// What kind of stack object must do the targeting for [`Trigger::BecomesTargetEx`].

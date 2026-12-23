@@ -62,6 +62,9 @@ pub(super) fn hits_with_context(
         Trigger::CounterPut { .. } | Trigger::CardsMilled { .. } => {
             super::lane_events::hits(trigger, event, batch, state, you, context)
         }
+        Trigger::CountersRemoved { each: true, .. } => {
+            super::lane_removed::counters(trigger, event, batch, state, you, context).unwrap_or(0)
+        }
         Trigger::TargetedByOpponent {
             filter,
             you: counts_you,
@@ -2166,6 +2169,12 @@ fn matches(
             | Trigger::BlockedByAtLeast { .. },
             _,
         ) => super::lane_events::single(trigger, event, batch, state, you, context),
+        (Trigger::CountersRemoved { .. }, _) => {
+            super::lane_removed::counters(trigger, event, batch, state, you, context).is_some()
+        }
+        (Trigger::LifeLostAtOnce { who, exactly }, _) => {
+            super::lane_removed::life(*who, *exactly, event, batch, state, you, context).is_some()
+        }
         _ => false,
     }
 }

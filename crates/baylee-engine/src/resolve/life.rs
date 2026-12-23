@@ -842,6 +842,9 @@ fn sacrifice_blocked_event(
 
 fn start(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<Pending> {
     let mut assignments = assignments(state, res, op);
+    if matches!(op, Effect::Fight { .. }) {
+        note_fight(state, &assignments);
+    }
     if let Some(held) = &mut res.subject.held_damage {
         held.append(&mut assignments);
         return None;
@@ -898,6 +901,20 @@ fn start(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<Pend
         work = work.with_cause(&cause);
     }
     finish_or_suspend(state, res, DamageResolution { work, after })
+}
+
+/// Tells that the creatures about to deal each other damage fight (CR
+/// 701.14a), one that fights itself once.
+fn note_fight(state: &mut GameState, assignments: &[Assignment]) {
+    let mut told = None;
+    for fighter in assignments.iter().map(|dealt| dealt.source) {
+        if told != Some(fighter)
+            && let Some(fighter) = state.source_identity(fighter)
+        {
+            state.note_permanent(baylee_cards_dsl::KeywordAction::Fight, fighter);
+        }
+        told = Some(fighter);
+    }
 }
 
 /// Deals the damage several instructions determined as one event
