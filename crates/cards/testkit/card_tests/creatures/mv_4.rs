@@ -179,6 +179,7 @@ mod goblin_pyromancer;
 mod goblin_ringleader;
 mod goblin_settler;
 mod goblin_snowman;
+mod goblin_traprunner;
 mod goblin_wizard;
 mod graceful_antelope;
 mod grave_defiler;

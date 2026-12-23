@@ -315,6 +315,7 @@ mod amnesia;
 mod assassin_s_strike;
 mod austere_command;
 mod bad_deal;
+mod blood_on_the_snow;
 mod boon_of_the_wish_giver;
 mod catastrophe;
 mod celestial_judgment;

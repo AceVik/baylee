@@ -42,6 +42,7 @@ mod demoralize;
 mod devouring_light;
 mod dismantling_blow;
 mod dissipate;
+mod divide_by_zero;
 mod dominate;
 mod downhill_charge;
 mod dromar_s_charm;

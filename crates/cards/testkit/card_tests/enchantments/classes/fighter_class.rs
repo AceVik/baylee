@@ -47,14 +47,14 @@ fn level_two_takes_two_off_an_equip_and_level_three_forces_a_block() {
     let hammer_equip = |e: &Engine<RegistryLookup>| {
         (0..4).any(|i| kit::offered(e, index::LOXODON_WARHAMMER, P0, i))
     };
-    assert!(!hammer_equip(&e), "equip {3}");
+    assert!(!hammer_equip(&e), "equip costs three");
     pass_until(&mut e, |e| {
         e.state().turn.phase == Phase::SecondMain && stack_is_empty(e)
     });
     kit::float(&mut e, P0, &colors);
     kit::use_ability(&mut e, P0, card(), 1, &[], &[]);
     kit::float(&mut e, P0, &[(ManaColor::Colorless, 1)]);
-    assert!(hammer_equip(&e), "equip {1} at level 2");
+    assert!(hammer_equip(&e), "equip costs one at level 2");
     kit::float(&mut e, P0, &[(ManaColor::Red, 3), (ManaColor::White, 2)]);
     kit::use_ability(&mut e, P0, card(), 3, &[], &[]);
 
