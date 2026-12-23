@@ -433,7 +433,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if self.announce_activation_x(player, source, ability_index, &resource_price)? {
             return Ok(());
         }
-        let variable_mana = printed_cost.mana.has_variable();
+        // Another cost paid instead has no X, which is then 0 (CR 107.3b).
+        let variable_mana = resource_price.mana.has_variable();
         let targets_resolved = (first.is_none() || self.activation_targets_answered)
             && (second.is_none() || self.activation_second_targets.is_some())
             && (third.is_none() || self.activation_target_choice.third_targets.is_some());
@@ -1907,6 +1908,42 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             .activated_abilities_this_turn
             .items
             .push(rec);
+    }
+
+    /// Remembers that `player` activated an ability of its keyword, for a game
+    /// with a card that asks for the first of them in a turn. Read off the list
+    /// captured before the cost was paid, since paying it may have moved the
+    /// source.
+    pub(super) fn note_keyword_activation(
+        &mut self,
+        player: PlayerId,
+        source: ObjectId,
+        ability_index: u32,
+        granted: Option<&crate::effects::GrantedAbility>,
+    ) {
+        use baylee_cards_dsl::ActivatedAbilityKind as Kind;
+        if !self.state.per_turn.keyword_activations.tracked {
+            return;
+        }
+        let ability = match granted {
+            Some(granted) => Some(granted.definition),
+            None => self
+                .activating_abilities
+                .as_ref()
+                .filter(|(id, _)| *id == source)
+                .and_then(|(_, list)| list.abilities.get(ability_index as usize).copied()),
+        };
+        let kinds = [Kind::Equip, Kind::Crew, Kind::Cycling, Kind::PowerUp];
+        let Some(kind) = ability.and_then(|a| kinds.into_iter().find(|kind| kind.names(&a))) else {
+            return;
+        };
+        if !self.state.per_turn.keyword_activated(player, kind) {
+            self.state
+                .per_turn
+                .keyword_activations
+                .items
+                .push(crate::state::per_turn::KeywordActivated { player, kind });
+        }
     }
 
     pub(super) fn record_activation(

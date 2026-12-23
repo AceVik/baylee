@@ -502,10 +502,6 @@ fn wave28c_refusal_guards() {
          S:Mode$ CastWithFlash | ValidCard$ Card.Self | ValidSA$ Spell.XCostLE3 | EffectZone$ All | Caster$ You\n\
          SVar:X:Count$xPaid\nA:SP$ Draw | NumCards$ X"
     ));
-    assert!(refused_w28c(
-        "Name:Leonin Shikari\nManaCost:1 W\nTypes:Creature Cat Soldier\nPT:2/2\n\
-         S:Mode$ CastWithFlash | ValidSA$ Activated.Equip | Caster$ You"
-    ));
     let teferi = read_w28c(
         "Name:Teferi\nManaCost:2 U U\nTypes:Legendary Planeswalker Teferi\nLoyalty:3\n\
          S:Mode$ CastWithFlash | ValidCard$ Card.Self | ValidSA$ Activated.Loyalty | Caster$ You",

@@ -1625,7 +1625,9 @@ fn wave6_copy_permanent_become_copy_and_copy_spell_ability() {
         "{a}"
     );
     assert!(
-        a.contains("tapped: true, attacking: true, haste_until_eot: true"),
+        a.contains("CopyMod::AddKeyword(KeywordSet::HASTE)")
+            && a.contains("tapped: true, attacking: true, haste_until_eot: false")
+            && a.contains("keywords: KeywordSet::HASTE, duration: Duration::Indefinitely"),
         "{a}"
     );
     assert!(

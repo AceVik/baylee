@@ -27,8 +27,8 @@ pub fn shape_rules(format: Format) -> &'static str {
             "Commander: one commander (a legendary creature, or a card that says it can be \
              your commander), or two that may lead together (partners), and with it exactly \
              100 cards; one copy of each card but basic lands and cards whose text says how \
-             many a deck can have; every card inside the commanders' colour identity; no \
-             sideboard; 40 life."
+             many a deck can have; every card inside the commanders' colour identity; a \
+             commander's own Rulebreaker text overrides these; no sideboard; 40 life."
         }
     }
 }

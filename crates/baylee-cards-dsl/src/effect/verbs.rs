@@ -1227,6 +1227,8 @@ impl Effect {
             | Effect::SkipNextTurn
             | Effect::TakeExtraTurn
             | Effect::ExileSource
+            | Effect::ExileSourceHaunting
+            | Effect::Ascend
             | Effect::ExileSourceThenCastTransformed { .. }
             | Effect::TapTarget
             | Effect::TapEventObject
@@ -1558,11 +1560,13 @@ impl Effect {
             | Effect::ExileChosenFromHandWithSourceAndCast(_)
             | Effect::MayPlayLinkedExile
             | Effect::MayCopyCastLinkedExile
+            | Effect::CastParadigmCopy
             | Effect::ReturnLinkedExile { .. }
             | Effect::SacrificeObject { .. }
             | Effect::AtNextUpkeepPrinted { .. }
             | Effect::PayManaOrLose { .. }
             | Effect::CreateEmblem { .. }
+            | Effect::Paradigm
             | Effect::BecomeMonarch(_)
             | Effect::TakeInitiative(_)
             | Effect::IncreaseSpeed

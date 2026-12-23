@@ -82,6 +82,12 @@ impl Tx<'_> {
                 self.body.notes.push("friends forever".to_string());
                 return ExtraOutcome::Handled(Some(()));
             }
+            "Partner:Survivors" | "Partner:Father & Son" | "Partner:Character select" => {
+                self.body
+                    .notes
+                    .push(line["Partner:".len()..].to_lowercase());
+                return ExtraOutcome::Handled(Some(()));
+            }
             "CARDNAME can be your commander." => {
                 self.body.notes.push("can be your commander".to_string());
                 return ExtraOutcome::Handled(Some(()));
@@ -113,12 +119,12 @@ impl Tx<'_> {
                 self.body.keywords.push("KeywordSet::STORIED".to_string());
                 return ExtraOutcome::Handled(Some(()));
             }
-            // CR 702.131b: `GameState::award_citys_blessings` checks battlefield
-            // permanents only; non-permanent spells with Ascend must stay stubs.
+            // CR 702.131a: on a spell it is the first thing the spell does
+            // (`lane_ascend_first`); on a permanent the engine asks the keyword.
             "Ascend" if self.is_instant_or_sorcery() => {
-                return ExtraOutcome::Handled(
-                    self.deny("keyword `Ascend` on a non-permanent spell".to_string()),
-                );
+                self.lane_ascend = true;
+                self.body.keywords.push("KeywordSet::ASCEND".to_string());
+                return ExtraOutcome::Handled(Some(()));
             }
             // CR 702.39a–b: Provoke; multiple printed instances trigger separately.
             "Provoke" => {
@@ -816,7 +822,13 @@ impl Tx<'_> {
         let Some((mode, p)) = Params::parse(spec) else {
             return ExtraOutcome::Pass;
         };
+        if let super::lane_static::LaneRead::Mine(read) = self.lane_joined_bans(&mode, &p) {
+            return ExtraOutcome::Handled(read);
+        }
         if let super::lane_static::LaneRead::Mine(read) = self.lane_rule_static(&mode, &p) {
+            return ExtraOutcome::Handled(read);
+        }
+        if let super::lane_static::LaneRead::Mine(read) = self.lane_granted_cycling(&mode, &p) {
             return ExtraOutcome::Handled(read);
         }
         match mode.as_str() {
@@ -1636,6 +1648,9 @@ impl Tx<'_> {
         if p.has("AdditionalVote") || p.has("AdditionalOptionalVote") {
             return ExtraOutcome::Handled(self.continuous_additional_votes(p));
         }
+        if Self::lane_loses_beside_a_grant(&p) {
+            return ExtraOutcome::Handled(self.lane_loses_all_other(p));
+        }
         if matches!(p.peek("EffectZone"), None | Some("Battlefield"))
             && matches!(p.peek("AffectedZone"), None | Some("Battlefield"))
             && !p.has("CharacteristicDefining")
@@ -2418,7 +2433,7 @@ impl Tx<'_> {
         Some(())
     }
 
-    fn condition_any_wave21(&mut self, p: &mut Params) -> Option<String> {
+    pub(super) fn condition_any_wave21(&mut self, p: &mut Params) -> Option<String> {
         let extra = p.peek("Condition").and_then(Self::wave21_named_condition);
         if extra.is_some() {
             p.take("Condition");

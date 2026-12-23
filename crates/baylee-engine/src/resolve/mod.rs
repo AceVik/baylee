@@ -146,6 +146,7 @@ mod immediate;
 pub(crate) mod linked_reanimation;
 mod meld;
 pub(crate) mod mutate;
+mod paradigm;
 mod permissions;
 mod piles;
 mod player_number_choices;

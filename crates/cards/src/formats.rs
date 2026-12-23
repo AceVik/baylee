@@ -13,6 +13,7 @@
 //! own ("A deck can have any number of cards named …") keeps to that in every
 //! shape, the singleton ones included. Whoever counts copies asks there.
 
+mod deck_rules;
 mod highlander;
 mod rules;
 #[cfg(test)]
@@ -27,8 +28,10 @@ use baylee_core::ids::CardIndex;
 use baylee_core::types::{SupertypeSet, TypeSet};
 
 use crate::decks::{leader_of, may_lead_together};
+use deck_rules::definitions;
 
 pub use baylee_cardtext::{ListRules, ListStatus, PoolFacts, Problem, Report, Standing, Unchecked};
+pub use deck_rules::{circles_fit, limits_led_by, takes_any_identity};
 pub use highlander::{EUROPEAN_BANS, EUROPEAN_HIGHLANDER, HIGHLANDER, card_legality, catalog_key};
 pub use rules::{DeckCards, Rules, validate, validate_highlander, validate_loaded};
 pub use two_headed_giant::two_headed_giant;
@@ -245,6 +248,11 @@ fn shape_problems_at_size(
     leaders: &[CardIndex],
     limits: Limits,
 ) -> Vec<Problem> {
+    let limits = if shape == Shape::Commander {
+        deck_rules::led_limits(limits, &definitions(leaders))
+    } else {
+        limits
+    };
     let mut problems = Vec::new();
     for card in main.iter().chain(side).chain(leaders) {
         if crate::by_index(*card).is_none() {
@@ -324,20 +332,13 @@ fn leader_problems(main: &[CardIndex], leaders: &[CardIndex], problems: &mut Vec
             with: b.index.get(),
         });
     }
-    let allowed = leaders
-        .iter()
-        .filter_map(|l| identity(*l))
-        .fold(ColorSet::EMPTY, ColorSet::union);
     // Without a leader there is no identity to keep to; the missing leader
     // is the problem, not every card that has a colour.
-    let mut outside: Vec<CardIndex> = main
-        .iter()
-        .filter(|_| !leaders.is_empty())
-        .filter(|c| identity(**c).is_some_and(|id| !id.difference(allowed).is_empty()))
-        .copied()
-        .collect();
-    outside.sort();
-    outside.dedup();
+    let outside = if leaders.is_empty() {
+        Vec::new()
+    } else {
+        deck_rules::outside_identity(&definitions(main), &definitions(leaders))
+    };
     problems.extend(
         outside
             .into_iter()

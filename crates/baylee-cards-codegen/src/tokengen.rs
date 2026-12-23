@@ -1177,6 +1177,7 @@ fn abilities(
         || body.fuse
         || body.beam_me_up.is_some()
         || body.copies.is_some()
+        || !body.deck_rules.is_empty()
         || body.behold_or_pay.is_some()
         || body.mutate.is_some()
         || body.plot.is_some()

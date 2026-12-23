@@ -316,7 +316,7 @@ fn alternative_cost_refuses_non_self_and_wrong_zone_statics_by_name() {
         (
             "Name:X\nTypes:Creature\n\
              S:Mode$ AlternativeCost | ValidSA$ Activated.Equip | EffectZone$ All | Cost$ 0",
-            "alternative cost for `ValidSA$ Activated.Equip`",
+            "an `AlternativeCost` of the keyword Equip",
         ),
         (
             "Name:X\nTypes:Enchantment\n\

@@ -201,6 +201,11 @@ pub(super) fn exec_immediate(
         }
         Effect::MayPlayLinkedExile => super::hidden_exile::offer_play(state, res),
         Effect::MayCopyCastLinkedExile => super::hidden_exile::offer_copy(state, res),
+        Effect::Paradigm => {
+            super::paradigm::begin(state, res, you);
+            None
+        }
+        Effect::CastParadigmCopy => super::paradigm::offer(state, res),
         Effect::ReturnLinkedExile { to } => super::hidden_exile::return_cards(state, res, to),
         Effect::SacrificeSelfThen { then } => {
             if super::zones::can_sacrifice_self(state, res) {
@@ -631,6 +636,7 @@ pub(super) fn exec_immediate(
         | Effect::PutTargetIntoLibraryBeneathTop { .. }
         | Effect::PutOnBottomOfLibraryFromGraveyard { .. }
         | Effect::ExileSource
+        | Effect::ExileSourceHaunting
         | Effect::ExileWarped
         | Effect::ExileAndReturnAtEndStep
         | Effect::ExileAndReturnTappedAtEndStep
@@ -3422,6 +3428,10 @@ pub(super) fn exec_immediate(
             }
             None
         }
+        Effect::Ascend => {
+            state.ascend(you);
+            None
+        }
         Effect::SkipNextTurn => {
             let skips = &mut state.players[usize::from(you.get())].turns_to_skip;
             if let Some(next) = skips.checked_add(1) {
@@ -5947,6 +5957,15 @@ pub(super) fn resolution_bound_seats(
     modifier: &baylee_cards_dsl::Modifier,
 ) -> Option<Vec<PlayerId>> {
     use baylee_cards_dsl::{DamageRecipients, Modifier};
+    let named_by_rule = match modifier {
+        Modifier::Rule(rule) => rule.players(),
+        _ => None,
+    };
+    if let Some(who) = named_by_rule {
+        return crate::eval::players_for_source(who, state, you, Some(res.source))
+            .is_none()
+            .then(|| players_of(who, state, you, res));
+    }
     let (Modifier::PlayersCantCast { who, .. }
     | Modifier::PlayerCantCast { who, .. }
     | Modifier::PlayerCantActivateNonMana { who }

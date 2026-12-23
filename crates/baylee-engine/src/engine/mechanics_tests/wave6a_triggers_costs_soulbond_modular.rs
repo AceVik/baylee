@@ -220,6 +220,7 @@ fn modal_trigger_second_targets_fights_and_suppresses_untargetable_mode() {
             second_targets: None,
             additional_cost: None,
             cost_override: None,
+            escalate: false,
         },
         SpellMode {
             effects: &[
@@ -236,6 +237,7 @@ fn modal_trigger_second_targets_fights_and_suppresses_untargetable_mode() {
             second_targets: Some(TargetReq::one(TargetSpec::Object(&OPP_CREATURE))),
             additional_cost: None,
             cost_override: None,
+            escalate: false,
         },
     ];
     static QUEEN_ABILS: [AbilityDef; 1] = [AbilityDef::ModalTriggered {

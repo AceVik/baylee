@@ -2380,7 +2380,14 @@ fn cast_mode_label(card: Option<baylee_view::CardIdentity>, option: &CastModeDes
         baylee_cards::oracle::sentence(card.index, face, line?.line)
     };
     let cost = spoken_cost(&option.cost);
+    let harmonize = card
+        .and_then(|c| baylee_cards::by_index(c.index))
+        .and_then(|def| baylee_cards_dsl::harmonize_cost(def.abilities));
     match option.kind {
+        CastModeKind::Permission(Some(_)) if harmonize == Some(option.cost) => format!(
+            "Cast it from your graveyard for its harmonize cost {cost}; you may tap one creature \
+             to pay generic mana up to its power, and it is exiled afterwards"
+        ),
         CastModeKind::Permission(source) => source.map_or_else(
             || "Use an unrestricted casting permission".to_string(),
             |source| format!("Use the casting permission from {source:?}"),

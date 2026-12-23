@@ -1,4 +1,4 @@
-CostChoiceHeading = Choose an additional cost
+CostChoiceHeading = Choose how to pay
 # Arguments: mana
 CostChoiceMana = Pay { $mana }
 CostChoiceCreature = Sacrifice a creature
@@ -13,3 +13,4 @@ CostChoiceExileTwo = Exile two cards from your graveyard
 CostChoiceForage = Forage
 # Arguments: amount
 CostChoiceBlight = Blight { $amount }
+CostChoiceLoyalty = Remove a loyalty counter from your planeswalker

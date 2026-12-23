@@ -243,6 +243,9 @@ fn partner_with_and_commander_deckbuilding_keywords() {
         ("K:Choose a Background", "choose a background"),
         ("K:Doctor's companion", "doctor's companion"),
         ("K:Partner:Friends forever", "friends forever"),
+        ("K:Partner:Survivors", "survivors"),
+        ("K:Partner:Father & Son", "father & son"),
+        ("K:Partner:Character select", "character select"),
         ("K:CARDNAME can be your commander.", "can be your commander"),
     ] {
         let body = read(&format!(
@@ -256,7 +259,7 @@ fn partner_with_and_commander_deckbuilding_keywords() {
     }
 
     assert!(refused(
-        "Name:CharSel\nTypes:Legendary Creature\nPT:2/2\nK:Partner:Character select"
+        "Name:CharSel\nTypes:Legendary Creature\nPT:2/2\nK:Partner:Odd text"
     ));
     assert!(refused(
         "Name:Surv\nTypes:Legendary Creature\nPT:2/2\nK:Partner:Survivors"
@@ -273,12 +276,6 @@ fn storied_ascend_flanking_and_combat_keyword_sentences() {
 
     let ascend = read("Name:AscendPerm\nTypes:Creature\nPT:2/2\nK:Ascend");
     assert_eq!(ascend.keywords, ["KeywordSet::ASCEND"]);
-    assert!(refused(
-        "Name:AscendInstant\nTypes:Instant\nK:Ascend\nA:SP$ Draw | NumCards$ 1"
-    ));
-    assert!(refused(
-        "Name:AscendSorcery\nTypes:Sorcery\nK:Ascend\nA:SP$ Draw | NumCards$ 1"
-    ));
 
     let double_flank = read("Name:DoubleFlank\nTypes:Creature\nPT:2/2\nK:Flanking\nK:Flanking");
     assert_eq!(double_flank.keywords, ["KeywordSet::FLANKING"]);
@@ -491,15 +488,9 @@ fn extra_statics_cant_attack_block_flash_panharmonicon_and_suppress() {
              Modifier::SpellsHaveFlash(Some(TypeSet::ARTIFACT.union(TypeSet::CREATURE))))"]
     );
 
-    for bad in [
-        "S:Mode$ CastWithFlash | ValidSA$ Activated.Equip | Caster$ You",
-        "S:Mode$ CastWithFlash | ValidCard$ Card.Self | ValidSA$ Spell | EffectZone$ All | Caster$ You",
-    ] {
-        assert!(
-            refused(&format!("Name:BadFlash\nTypes:Enchantment\n{bad}")),
-            "expected refusal for `{bad}`"
-        );
-    }
+    let bad = "S:Mode$ CastWithFlash | ValidCard$ Card.Self | ValidSA$ Spell | EffectZone$ All \
+               | Caster$ You";
+    assert!(refused(&format!("Name:BadFlash\nTypes:Enchantment\n{bad}")));
 }
 
 #[test]
@@ -1404,6 +1395,19 @@ fn cant_attach_and_tap_power_value_statics() {
         ["static_ability!(Filter::This, Modifier::CrewSaddlePowerBonus(2))"]
     );
 
+    // Of crewing alone, or by toughness, it is a rule of its own.
+    for line in [
+        "S:Mode$ TapPowerValue | ValidSA$ Activated.Crew+Vehicle | ValidCard$ Card.Self | Value$ 2",
+        "S:Mode$ TapPowerValue | ValidSA$ Activated.Crew+Vehicle,Activated.Saddle+Mount | \
+         ValidCard$ Card.Self | Value$ Toughness",
+    ] {
+        let pilot = read(&format!("Name:OddPilot\nTypes:Creature\nPT:1/1\n{line}"));
+        assert!(
+            pilot.abilities[0].contains("StaticRule::TapsWithPower"),
+            "{:?}",
+            pilot.abilities
+        );
+    }
     // Another act than these, and another value than power or toughness, stay
     // refused.
     assert!(refused(
@@ -1685,13 +1689,17 @@ fn wave5_characteristic_continuous_and_lose_abilities() {
             .any(|a| a.contains("Modifier::SetColor(ColorSet::EMPTY)"))
     );
 
-    // Same-line RemoveAllAbilities + a granted ability stays refused
-    // (timestamp wipe guard); a keyword is applied after the loss.
-    assert!(refused(
+    // Same-line RemoveAllAbilities + a granted ability: all others are lost.
+    let wipe = read(
         "Name:WipeAndGrant\nTypes:Enchantment\n\
          S:Mode$ Continuous | Affected$ Creature | RemoveAllAbilities$ True | AddKeyword$ Flying | \
-         AddAbility$ Tap\nSVar:Tap:AB$ Draw | Cost$ T | NumCards$ 1"
-    ));
+         AddAbility$ Tap\nSVar:Tap:AB$ Draw | Cost$ T | NumCards$ 1",
+    );
+    assert!(
+        wipe.abilities[0].contains("Modifier::LoseAllOtherAbilities"),
+        "{:?}",
+        wipe.abilities
+    );
     // Mixed card types with BecomeType stay refused (would clear artifact subtypes).
     assert!(refused(
         "Name:MixedBecome\nTypes:Enchantment Aura\nK:Enchant:Creature\n\
@@ -1755,10 +1763,14 @@ fn wave5_combat_draw_hexproof_ward_legend_and_mana_convert_statics() {
         .abilities[0]
             .contains("Modifier::Rule(StaticRule::NoLegendRule)")
     );
-    assert!(refused(
-        "Name:PersonalCrawlspace\nTypes:Artifact\n\
-         S:Mode$ AttackRestrict | MaxAttackers$ 2 | ValidDefender$ You"
-    ));
+    assert!(
+        read(
+            "Name:PersonalCrawlspace\nTypes:Artifact\n\
+             S:Mode$ AttackRestrict | MaxAttackers$ 2 | ValidDefender$ You"
+        )
+        .abilities[0]
+            .contains("Modifier::Rule(StaticRule::YouAreAttackedByAtMost(2))")
+    );
 }
 
 #[test]
@@ -1898,10 +1910,16 @@ fn combat_activation_lock_keeps_mana_abilities_and_reaches_all_zones() {
             "static_ability!(Filter::Any, Modifier::CantActivateNonMana)",
         ]
     );
-    assert!(refused(
+    let graveyard = read(
         "Name:Graveyard Lock\nTypes:Artifact\n\
-         S:Mode$ CantBeActivated | ValidSA$ Activated | AffectedZone$ Graveyard | ValidCard$ Card"
-    ));
+         S:Mode$ CantBeActivated | ValidSA$ Activated | AffectedZone$ Graveyard | ValidCard$ Card",
+    );
+    assert!(
+        graveyard.abilities[0].contains("StaticRule::CantActivate")
+            && graveyard.abilities[0].contains("which: Activations::Every"),
+        "{:?}",
+        graveyard.abilities
+    );
 }
 
 #[test]

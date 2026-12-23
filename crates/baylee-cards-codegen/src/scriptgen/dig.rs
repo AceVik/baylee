@@ -20,6 +20,7 @@
 //! card moved, to the hand, the rest on the bottom of the library in an
 //! order the player chooses, the cards seen only by the player digging.
 
+use super::copy_haste::CopyHaste;
 use super::{Chain, Params, Tx, counter_kind};
 
 /// Where the cards the line moves first go (`DestinationZone$`).
@@ -3528,11 +3529,13 @@ impl Tx<'_> {
         };
         let tapped = take_bool(sp, "TokenTapped")?;
         let attacking = take_bool(sp, "TokenAttacking")?;
-        let haste_until_eot = match sp.take("AddKeywords").as_deref() {
-            None => false,
-            Some("Haste") => true,
+        // "Except it has haste" is part of the copy (CR 707.9a).
+        let mods = match sp.take("AddKeywords").as_deref() {
+            None => "",
+            Some("Haste") => "CopyMod::AddKeyword(KeywordSet::HASTE)",
             Some(_) => return None,
         };
+        let haste_until_eot = CopyHaste::take(sp)?;
         let eff_cleanup = match sp.take("AtEOT").as_deref() {
             None => cleanup,
             Some("Sacrifice") if cleanup == "CopyCleanup::None" => {
@@ -3544,11 +3547,11 @@ impl Tx<'_> {
         if !sp.exhausted() {
             return None;
         }
-        Some(format!(
+        Some(haste_until_eot.on(&format!(
             "Effect::CreateTokenCopy {{ target: TargetSpec::EventObject, \
-             controller: {controller}, amount: {amount}, mods: &[], tapped: {tapped}, \
+             controller: {controller}, amount: {amount}, mods: &[{mods}], tapped: {tapped}, \
              attacking: {attacking}, haste_until_eot: {haste_until_eot}, cleanup: {eff_cleanup} }}"
-        ))
+        )))
     }
 
     fn delegate_event_object_step(

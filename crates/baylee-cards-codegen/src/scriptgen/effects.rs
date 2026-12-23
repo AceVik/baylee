@@ -1,6 +1,7 @@
 //! Reading the effects that are more than one line: tokens, animation,
 //! pumps, zone changes and library searches.
 
+use super::copy_haste::CopyHaste;
 use super::{
     CLUE_TOKEN_SCRIPT, Chain, Params, Tx, card_type_const, color_word, keyword_const, pump_amount,
 };
@@ -3698,6 +3699,21 @@ impl Tx<'_> {
                 }
                 Some(vec![format!(
                     "Effect::continuous(&Filter::Any, Modifier::PlayersCantPlay(&Filter::LAND), {duration})"
+                )])
+            }
+            "CantPlayLand"
+                if matches!(subject, EffectSubject::Player(_))
+                    && st.peek("Player") == Some("Player.IsRemembered") =>
+            {
+                st.take("Player");
+                let EffectSubject::Player(who) = subject else {
+                    return None;
+                };
+                let whole_hand = !st.has("ValidCard") && !st.has("Origin");
+                (whole_hand && st.exhausted()).then_some(())?;
+                Some(vec![format!(
+                    "Effect::continuous(&Filter::Any, Modifier::Rule(StaticRule::CantPlayLands {{ \
+                     who: {who}, cards: &Filter::Any }}), {duration})"
                 )])
             }
             "CanAttackDefender" => {
@@ -11824,7 +11840,7 @@ impl Tx<'_> {
         Some(mana)
     }
 
-    fn take_copy_permanent_riders(p: &mut Params) -> Option<(bool, bool, bool, &'static str)> {
+    fn take_copy_permanent_riders(p: &mut Params) -> Option<(bool, bool, CopyHaste, &'static str)> {
         let tapped = match p
             .take("TokenTapped")
             .or_else(|| p.take("Tapped"))
@@ -11839,14 +11855,7 @@ impl Tx<'_> {
             Some("True") => true,
             Some(_) => return None,
         };
-        let haste_until_eot = match (
-            p.take("PumpKeywords").as_deref(),
-            p.take("PumpDuration").as_deref(),
-        ) {
-            (None, None) => false,
-            (Some("Haste"), None | Some("EOT" | "UntilEndOfTurn")) => true,
-            _ => return None,
-        };
+        let haste_until_eot = CopyHaste::take(p)?;
         let cleanup = match p.take("AtEOT").or_else(|| p.take("AtEOTTrig")).as_deref() {
             None => "CopyCleanup::None",
             Some("Sacrifice") => "CopyCleanup::SacrificeAtNextEndStep",
@@ -11985,11 +11994,11 @@ impl Tx<'_> {
         };
         if let Some(filter) = choose_filter {
             return Some(wrap(&|amt| {
-                format!(
+                haste_until_eot.on(&format!(
                     "Effect::ChooseAndCreateTokenCopy {{ filter: &{filter}, amount: {amt}, \
                      mods: &[{mods_list}], tapped: {tapped}, attacking: {attacking}, \
                      haste_until_eot: {haste_until_eot}, cleanup: {cleanup} }}"
-                )
+                ))
             }));
         }
         let controller = match p.take("Controller").as_deref() {
@@ -12068,11 +12077,11 @@ impl Tx<'_> {
             return None;
         }
         Some(wrap(&|amt| {
-            format!(
+            haste_until_eot.on(&format!(
                 "Effect::CreateTokenCopy {{ target: {copy_target}, controller: {controller}, \
                  amount: {amt}, mods: &[{mods_list}], tapped: {tapped}, attacking: {attacking}, \
                  haste_until_eot: {haste_until_eot}, cleanup: {cleanup} }}"
-            )
+            ))
         }))
     }
 
@@ -20170,12 +20179,12 @@ impl Tx<'_> {
                 *sub = Some(aname);
             }
         }
-        let copy_fx = format!(
+        let copy_fx = haste_until_eot.on(&format!(
             "Effect::CreateTokenCopy {{ target: {tgt}, controller: {controller}, amount: {amount}, \
              mods: &[{}], tapped: {tapped}, attacking: {attacking}, \
              haste_until_eot: {haste_until_eot}, cleanup: {cleanup} }}",
             mods.join(", ")
-        );
+        ));
         Some(vec![
             format!("Effect::exile({tgt})"),
             format!(

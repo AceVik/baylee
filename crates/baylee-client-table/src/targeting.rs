@@ -318,6 +318,18 @@ fn candidates<'v>(
                     .filter_map(|p| view.graveyards.get(usize::from(p.get())))
                     .flatten()
                     .collect(),
+                PlayerRel::NonactivePlayers => view
+                    .graveyards
+                    .iter()
+                    .enumerate()
+                    .filter(|(seat, _)| {
+                        *seat != usize::from(view.active.get())
+                            && view
+                                .active_partner
+                                .is_none_or(|partner| *seat != usize::from(partner.get()))
+                    })
+                    .flat_map(|(_, pile)| pile)
+                    .collect(),
                 // Whose the enchanted permanent is, the view could say only
                 // for a spell already attached to something, and a spell
                 // choosing targets is not.
@@ -1003,6 +1015,8 @@ fn matches_at(
         | Filter::CastForFlashback
         | Filter::CastForDash
         | Filter::ManaFromSpentAtLeast(..)
+        | Filter::HauntedBySource
+        | Filter::LastResolved
         // Relative to a resolution's reference object, this turn's blocks
         // and damage, or a colour chosen or compared across
         // the board: nothing a target probe from the view can close.
@@ -1046,6 +1060,7 @@ fn matches_at(
         | Filter::RingBearer
         | Filter::SameManaValueAsSource
         | Filter::SharesColorWithSource
+        | Filter::SameNameAsSource
         | Filter::CmcEqualsYourUnspentMana
         | Filter::ControlledByChooser
         | Filter::CmcEqualsChosenNumber

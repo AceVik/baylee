@@ -167,10 +167,10 @@ fn wave18a_affected_zone_stack_freerunning_prowl_and_honest_refusals() {
         velociraptor.abilities
     );
 
-    // Honest refusals: fixed-mana Replicate, Emerge, Offspring.
+    // Honest refusals: Replicate with X, Emerge, Offspring.
     assert!(refused(
         "Name:Threefold Signal\nManaCost:3\nTypes:Artifact\n\
-         S:Mode$ Continuous | Affected$ Card.YouCtrl+numColorsEQ3 | AffectedZone$ Stack | AddKeyword$ Replicate:3",
+         S:Mode$ Continuous | Affected$ Card.YouCtrl+numColorsEQ3 | AffectedZone$ Stack | AddKeyword$ Replicate:X",
     ));
 }
 

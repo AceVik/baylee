@@ -320,8 +320,10 @@ fn harmonize_cost_matches_face(
     def: &'static CardDef,
     face: usize,
 ) -> Option<ManaCost> {
-    let Modifier::GrantsHarmonizeManaCost = effect.modifier else {
-        return None;
+    let cost = match effect.modifier {
+        Modifier::GrantsHarmonizeManaCost => def.faces[face].mana_cost,
+        Modifier::Harmonize(cost) => cost,
+        _ => return None,
     };
     if obj.zone != Zone::Graveyard
         || obj.zone_owner != Some(player)
@@ -329,11 +331,11 @@ fn harmonize_cost_matches_face(
             .types
             .intersects(TypeSet::INSTANT.union(TypeSet::SORCERY))
         || !crate::effects::applies_to(state, effect, obj)
-        || !super::has_a_printed_cost(&def.faces[face].mana_cost)
+        || !super::has_a_printed_cost(&cost)
     {
         return None;
     }
-    Some(def.faces[face].mana_cost)
+    Some(cost)
 }
 
 fn targeted_gy_grant_matches_face(
@@ -598,7 +600,7 @@ pub(crate) fn alt_cast_zone_spell_open(
                 && player == effect.controller
                 && crate::effects::applies_to(state, effect, obj)
         }
-        Modifier::GrantsHarmonizeManaCost => {
+        Modifier::GrantsHarmonizeManaCost | Modifier::Harmonize(_) => {
             obj.zone == Zone::Graveyard
                 && obj.zone_owner == Some(player)
                 && crate::effects::applies_to(state, effect, obj)
@@ -752,7 +754,7 @@ fn collect_effect_grant_options(
                 false,
             )
         }
-        Modifier::GrantsHarmonizeManaCost => {
+        Modifier::GrantsHarmonizeManaCost | Modifier::Harmonize(_) => {
             if !(0..def.faces.len()).any(|face| {
                 harmonize_cost_matches_face(state, player, effect, obj, def, face).is_some()
             }) {
@@ -762,7 +764,10 @@ fn collect_effect_grant_options(
                 true,
                 false,
                 false,
-                AltCastPrice::Normal,
+                match effect.modifier {
+                    Modifier::Harmonize(cost) => AltCastPrice::Mana(cost),
+                    _ => AltCastPrice::Normal,
+                },
                 true,
                 false,
                 true,

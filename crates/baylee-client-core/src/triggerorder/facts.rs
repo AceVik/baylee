@@ -657,6 +657,7 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::CounterTargetAbility => facts.deeds.add(Deeds::REMOVES),
         Effect::SacrificeSelf
         | Effect::ExileSource
+        | Effect::ExileSourceHaunting
         | Effect::ExileWarped
         | Effect::ExileSelfReturnAsFace { .. }
         | Effect::ExileSourceWithCounters { .. }

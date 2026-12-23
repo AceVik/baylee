@@ -1363,6 +1363,7 @@ pub(crate) fn linked_exile_cards(
                                     .is_none_or(|&linked| linked == s)
                             })
                     }
+                    crate::object::Rider::Haunting(creature) => source_ref == Some(creature),
                     crate::object::Rider::ExiledWith { host, version } => {
                         host == source
                             && source_ref.is_none_or(|s| {

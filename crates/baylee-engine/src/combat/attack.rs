@@ -156,6 +156,8 @@ pub struct AttackRules<'a> {
     unless_tap: Vec<&'a crate::effects::ContinuousEffect>,
     creature_counts: Option<super::CreatureCounts>,
     max_attackers: Option<usize>,
+    /// Whom only so many creatures can attack (`attack_caps`).
+    defender_caps: Vec<(Defender, usize)>,
     /// Mana the attacking player could still make before paying a mana tax
     /// ([`Self::reaching`]); zero, so the pool alone pays, unless set.
     mana_reach: super::ManaReach,
@@ -253,6 +255,7 @@ impl<'a> AttackRules<'a> {
             unless_tap,
             creature_counts,
             max_attackers,
+            defender_caps: crate::static_rules::attack_caps(state),
             mana_reach: super::ManaReach::default(),
         }
     }
@@ -498,7 +501,7 @@ impl<'a> AttackRules<'a> {
         if self.max_attackers == Some(0) || legal.is_empty() {
             return 0;
         }
-        if !self.has_group_restrictions() {
+        if !self.has_group_restrictions() && self.defender_caps.is_empty() {
             let mut together_scores = Vec::new();
             let mut best_alone = 0_u32;
             for id in self.state.battlefield_seen() {
@@ -532,6 +535,14 @@ impl<'a> AttackRules<'a> {
             } else {
                 together.push((id, score));
             }
+        }
+        if !self.defender_caps.is_empty() {
+            together.retain(|&(_, score)| score > 0 || self.has_group_restrictions());
+            together = self
+                .seated(&together, legal)
+                .into_iter()
+                .map(|(c, s, _)| (c, s))
+                .collect();
         }
         let cap = self.max_attackers.unwrap_or(usize::MAX);
         if together.len() <= cap {
@@ -583,6 +594,9 @@ impl<'a> AttackRules<'a> {
         player: PlayerId,
         legal: &[Defender],
     ) -> (Vec<ObjectId>, u32) {
+        if !self.defender_caps.is_empty() {
+            return self.capped_plan(scored, player, legal);
+        }
         if !self.has_group_restrictions() {
             return self.required_plan(scored);
         }
@@ -732,6 +746,11 @@ impl<'a> AttackRules<'a> {
     #[must_use]
     pub const fn max_attackers(&self) -> Option<usize> {
         self.max_attackers
+    }
+
+    /// Whom only so many creatures can attack, and how many.
+    pub(super) fn defender_caps(&self) -> &[(Defender, usize)] {
+        &self.defender_caps
     }
 
     /// Whether `creature` attacks each combat if able (CR 508.1d).

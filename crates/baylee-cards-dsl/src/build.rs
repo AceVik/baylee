@@ -613,6 +613,7 @@ impl SpellMode {
             second_targets: None,
             cost_override: None,
             additional_cost: None,
+            escalate: false,
         }
     }
 }
@@ -1266,11 +1267,11 @@ pub mod prelude {
         StaticAbility, TargetCostCheck, TriggerCause, ZonePlayCastRider, ZonePlayGrant,
         ZonePlayManaSpending,
     };
-    pub use crate::static_rule::{StaticRule, TapPower, TapUse};
+    pub use crate::static_rule::{Activations, StaticRule, TapPower, TapUse};
     pub use crate::{
-        ALL_MANA_COLORS, ANY_COLOR_MANA, BeholdOrPay, CardDef, CommanderRule, CopyLimit, Coverage,
-        EMBALM_MODS, ETERNALIZE_MODS, Emerge, EnterModifier, Escape, FaceDef, GiftKind, KeywordSet,
-        PartnerKind, Prototype,
+        ALL_MANA_COLORS, ANY_COLOR_MANA, BeholdOrPay, CardDef, CardPhrase, CommanderRule,
+        CopyLimit, Coverage, DeckRule, EMBALM_MODS, ETERNALIZE_MODS, Emerge, EnterModifier, Escape,
+        FaceDef, GiftKind, KeywordSet, PartnerKind, Prototype,
     };
     pub use crate::{SpecialActionCost, SpecialActionEffect, SpecialActionTiming, TextWordKind};
     pub use crate::{

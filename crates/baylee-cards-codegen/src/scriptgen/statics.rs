@@ -1528,6 +1528,9 @@ impl Tx<'_> {
                     "Replicate:CardManaCost" => {
                         extra_modifiers.push("Modifier::GrantReplicateCardManaCost".to_string());
                     }
+                    _ if word.starts_with("Replicate:") => {
+                        extra_modifiers.push(self.lane_granted_replicate(word)?);
+                    }
                     "Blitz:CardManaCost" => {
                         extra_modifiers.push("Modifier::GrantBlitzCardManaCost".to_string());
                     }
@@ -3743,6 +3746,10 @@ impl Tx<'_> {
                 ));
                 continue;
             }
+            if key == "SetColor" && trimmed == "ChosenColor" && self.has_chosen_color() {
+                out.push(Self::static_expr(filter, "Modifier::SetColorToChosen"));
+                continue;
+            }
             if trimmed == "All" {
                 out.push(Self::static_expr(
                     filter,
@@ -3760,8 +3767,8 @@ impl Tx<'_> {
                     "Black" => "Color::Black",
                     "Red" => "Color::Red",
                     "Green" => "Color::Green",
-                    // `Colorless` on `AddColor` is meaningless and `ChosenColor`
-                    // is a choice this rule cannot make.
+                    // `Colorless` on `AddColor` is meaningless, and a
+                    // `ChosenColor` nothing chose is not known here.
                     other => {
                         self.note(format!("static ability setting colour `{other}`"));
                         return None;
@@ -8670,7 +8677,7 @@ mod wave16b_tests {
         ));
         assert!(stack_statics.abilities[3].contains("Modifier::AddType(TypeSet::ENCHANTMENT)"));
 
-        for unsupported_kw in ["Flash", "Replicate:3", "Emerge:CardManaCost"] {
+        for unsupported_kw in ["Flash", "Replicate:X", "Emerge:CardManaCost"] {
             assert!(
                 refused(&format!(
                     "Name:Unsupported Stack Grant\nManaCost:3 U\nTypes:Enchantment\n\

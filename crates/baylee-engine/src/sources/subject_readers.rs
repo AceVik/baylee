@@ -260,6 +260,7 @@ pub(super) fn refers_to_subject(effects: &'static [Effect], implicit_source: boo
             | Effect::ReflectNextChosenSourceDamage
             | Effect::MustBlockSourceIfAbleThisCombat
             | Effect::ExileSource
+            | Effect::ExileSourceHaunting
             | Effect::ExileSourceWithCounters { .. }
             | Effect::ExileSourceThenCastTransformed { .. }
             | Effect::TakklemaggotDeath
@@ -365,6 +366,7 @@ pub(super) fn moves_subject(effects: &'static [Effect]) -> bool {
             effect,
             Effect::TakklemaggotDeath
                 | Effect::ExileSource
+                | Effect::ExileSourceHaunting
                 | Effect::ExileSourceWithCounters { .. }
                 | Effect::MeldWithNamed { .. }
                 | Effect::MeldPair { .. }

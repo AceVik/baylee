@@ -84,6 +84,7 @@ fn a_continuous_player_relation_is_one_the_state_can_answer() {
                     | PlayerRel::MostLifeOrTied
                     | PlayerRel::LeastLifeOrTied
                     | PlayerRel::MostLife
+                    | PlayerRel::NonactivePlayers
                     | PlayerRel::PlayerToYourRight => true,
                     PlayerRel::OwnerOfSource
                     | PlayerRel::ControllerOfAttached
@@ -450,6 +451,7 @@ fn a_modes_fault_fires_on_each_bad_shape() {
         second_targets: None,
         cost_override,
         additional_cost,
+        escalate: false,
     };
     let one = Some(const { ManaCost::parse("{1}") });
     let spell = |choose, modes: &'static [SpellMode]| AbilityDef::ModalSpell { modes, choose };

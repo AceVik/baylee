@@ -1154,6 +1154,27 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             );
             None
         }
+        Effect::ExileSourceHaunting => {
+            let creature = state.source_identity(*res.targets.first()?)?;
+            let source = super::subjects::moving_source(state, res)?;
+            let owner = state
+                .object(source.object)
+                .filter(|o| o.is_card() && o.zone == crate::zone::Zone::Graveyard)?
+                .owner;
+            let _ = state.move_object(
+                source.object,
+                ZoneLocation::Exile(owner),
+                ZonePosition::Top,
+                Cause::Effect,
+            );
+            if let Some(card) = state
+                .object_mut(source.object)
+                .filter(|o| o.zone == crate::zone::Zone::Exile)
+            {
+                card.riders.push(crate::object::Rider::Haunting(creature));
+            }
+            None
+        }
         Effect::ExileSourceWithCounters { kind, n } => {
             let source = super::subjects::moving_source(state, res)?;
             let owner = state.object(source.object).map_or(you, |o| o.owner);

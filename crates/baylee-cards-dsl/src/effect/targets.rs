@@ -230,6 +230,12 @@ pub enum PlayerRel {
     /// Every player still in the game whom [`Self::RememberedPlayer`] does
     /// not name: "each player who doesn't".
     UnrememberedPlayer,
+    // --- lane "statics" ---
+    /// Each player whose turn it is not ("players can cast spells only during
+    /// their own turns", City of Solitude). Appended to preserve replay
+    /// identities.
+    NonactivePlayers,
+    // --- end of lane "statics" ---
 }
 
 impl PlayerRel {

@@ -209,6 +209,12 @@ pub fn players(rel: PlayerRel, state: &GameState, you: PlayerId) -> Option<Vec<P
             .filter(|p| p.id == state.active_subject() && !p.has_lost())
             .map(|p| p.id)
             .collect(),
+        PlayerRel::NonactivePlayers => state
+            .players
+            .iter()
+            .filter(|p| !state.is_active_player(p.id) && !p.has_lost())
+            .map(|p| p.id)
+            .collect(),
         PlayerRel::MostLife => most_life(state).into_iter().collect(),
         PlayerRel::MostLifeOrTied => {
             let best = state

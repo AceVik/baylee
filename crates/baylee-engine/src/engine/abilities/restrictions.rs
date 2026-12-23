@@ -32,6 +32,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// prepared cast, which casts a spell.
     /// The intrinsic CR 305.6 mana of `legal.mana_abilities` is mana too.
     pub(super) fn narrow_under_chosen_names(&self, player: PlayerId, legal: &mut LegalActions) {
+        self.narrow_under_forbidden_activations(player, legal);
         let locked = self.names_locked_from_activating();
         let player_locked = self.player_non_mana_activations_locked(player);
         let has_non_mana_lock =
@@ -53,6 +54,38 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         .is_some_and(|obj| locked.contains(&obj.characteristics().name))
                     && !self.non_mana_activations_are_locked(source))
         });
+    }
+
+    /// The same for `StaticRule::CantActivate`, which reads each ability and
+    /// not its source alone.
+    fn narrow_under_forbidden_activations(&self, player: PlayerId, legal: &mut LegalActions) {
+        if !crate::static_rules::may_forbid_activations(&self.state) {
+            return;
+        }
+        legal.abilities.retain(|&(source, index)| {
+            crate::choice::is_special_action(index)
+                || index == crate::choice::PREPARED_CAST
+                || !self.activation_forbidden(player, source, index)
+        });
+        legal.mana_abilities.retain(|&source| {
+            !self.state.object(source).is_some_and(|object| {
+                crate::static_rules::cant_activate(&self.state, player, object, None, true)
+            })
+        });
+    }
+
+    fn activation_forbidden(&self, player: PlayerId, source: ObjectId, index: u32) -> bool {
+        let Some(object) = self.state.object(source) else {
+            return false;
+        };
+        let ability = self.activation_definition(source, index);
+        crate::static_rules::cant_activate(
+            &self.state,
+            player,
+            object,
+            ability.as_ref(),
+            self.is_mana_offer(source, index),
+        )
     }
 
     pub(crate) fn player_non_mana_activations_locked(&self, player: PlayerId) -> bool {

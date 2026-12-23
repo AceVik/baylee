@@ -273,7 +273,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     ) -> bool {
         let mut legal = self.compute_legal_for_mana(player);
         self.narrow_to_mana(&mut legal);
-        let Some(mana) = self.cast_mana(player, card, spend, &legal) else {
+        let Some(mana) = self.cast_mana(player, spend, &legal) else {
             return true;
         };
         let part = CostPart::Teamwork(0);

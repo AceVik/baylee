@@ -10,6 +10,7 @@ pub mod ability;
 pub mod build;
 pub mod cost;
 pub mod counters;
+pub mod deck_rule;
 pub mod effect;
 pub mod filter;
 mod lane_filters;
@@ -174,6 +175,7 @@ pub use baylee_core::ids::{CardIndex, SubtypeId};
 pub use baylee_core::mana;
 pub use baylee_core::mana::{ManaColor, ManaCost};
 pub use baylee_core::types::{SupertypeSet, TypeSet};
+pub use deck_rule::{CardPhrase, DeckRule};
 pub use static_ability::{
     AbilityDonorZone, ActivatedAbilityKind, AltCastPrice, AltCastZones, AttackTaxTarget,
     CounterReplaceOp, DamageAmountReplacement, DamageRecipients, DamageRiderScope, DamagedByScope,
@@ -183,7 +185,10 @@ pub use static_ability::{
     ReplacementRule, SpellCastMetric, StaticAbility, TargetCostCheck, TriggerCause,
     ZonePlayCastRider, ZonePlayGrant, ZonePlayManaSpending,
 };
-pub use static_rule::{StaticRule, TapPower, TapUse};
+pub use static_rule::{
+    Activations, StaticRule, TapPower, TapUse, cant_be_copied, cost_or_instead, harmonize_cost,
+    is_compleated, sacrificed_after_flash,
+};
 
 /// A compiled card definition: zero-cost, `'static`, registry-resident.
 #[derive(Debug)]
@@ -216,6 +221,9 @@ pub struct CardDef {
     /// How many copies one deck may hold, where the card prints a number of
     /// its own. Deck construction only: `baylee_cards::formats` reads it.
     pub copies: CopyLimit,
+    /// What a deck led by this card can hold that its format would refuse.
+    /// Deck construction only, as [`Self::copies`] is.
+    pub deck_rules: &'static [DeckRule],
 }
 
 impl CardDef {
@@ -607,6 +615,7 @@ impl CardDef {
         abilities: &[],
         fuse: false,
         copies: CopyLimit::Format,
+        deck_rules: &[],
     };
 }
 
@@ -1967,6 +1976,13 @@ pub enum PartnerKind {
     FriendsForever,
     /// "Doctor's companion".
     DoctorsCompanion,
+    /// "Partner—Survivors" (CR 702.124i: only with another of the same words,
+    /// as [`Self::FriendsForever`] is). Appended to preserve definition hashes.
+    Survivors,
+    /// "Partner—Father & son".
+    FatherAndSon,
+    /// "Partner—Character select".
+    CharacterSelect,
 }
 
 /// Implementation coverage of a card (shown in the deckbuilder).

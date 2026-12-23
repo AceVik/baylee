@@ -2239,6 +2239,11 @@ impl HeuristicAgent {
                     evaluation,
                 );
             }
+            // "That token gains haste": what a keyword is worth on an object the
+            // sentence before made is part of that sentence's own worth.
+            if only_grants_keywords(then) {
+                return Some(0);
+            }
             return self.effects_worth_in(view, then, evaluation);
         }
         if let Effect::RevealUntilThen {
@@ -3118,7 +3123,7 @@ impl HeuristicAgent {
                     -10_000
                 }
             }
-            Effect::CreateEmblem { .. } => 1_000,
+            Effect::CreateEmblem { .. } | Effect::Paradigm => 1_000,
             Effect::Destroy { target, .. } => {
                 let object = if matches!(target, TargetSpec::ThisObject) {
                     origin.object
@@ -3704,6 +3709,10 @@ impl HeuristicAgent {
             Effect::SacrificeSelf | Effect::ExileSource => {
                 -origin.object.map_or(0, |o| Self::permanent_worth(view, o))
             }
+            // Haunt moves a card that is in the graveyard already.
+            Effect::ExileSourceHaunting => 0,
+            // The view does not say who has the blessing already.
+            Effect::Ascend => 0,
             // Back on top: the card comes again next draw, for its price.
             Effect::PutSourceOnTopOfLibrary => {
                 -(origin.object.map_or(0, |o| i64::from(o.mana_value)) * 60 + 60)
@@ -4112,7 +4121,8 @@ impl HeuristicAgent {
             | Modifier::AddSubtype(_)
             | Modifier::AllCreatureTypes
             | Modifier::AddColor(_)
-            | Modifier::SetColor(_) => 0,
+            | Modifier::SetColor(_)
+            | Modifier::SetColorToChosen => 0,
             _ => return None,
         })
     }
@@ -5120,6 +5130,21 @@ fn top_score_sum(scores: &mut [i64], min: u8, max_n: usize) -> i64 {
 }
 
 /// A stable order for ties: objects before players, each by handle.
+/// Whether `effects` do no more than give the object at hand keywords.
+fn only_grants_keywords(effects: &[Effect]) -> bool {
+    !effects.is_empty()
+        && effects.iter().all(|effect| {
+            matches!(
+                effect,
+                Effect::PumpEventObject {
+                    power: Amount::Fixed(0),
+                    toughness: Amount::Fixed(0),
+                    ..
+                }
+            )
+        })
+}
+
 fn aim_key(aim: Aim) -> (u8, u64) {
     match aim {
         Aim::Object(id) => (0, u64::from(id.slot())),

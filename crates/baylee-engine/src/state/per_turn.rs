@@ -513,6 +513,10 @@ pub struct PerTurn {
     pub attack_powers: PerTurnTracked<(PlayerId, i32)>,
     /// Activated abilities activated this turn (`Modifier::FirstActivatedAbilityEachTurnCostLess`).
     pub activated_abilities_this_turn: PerTurnTracked<ActivatedAbilityRecord>,
+    /// Who activated an ability of which keyword this turn, each pair once: the
+    /// "first equip ability you activate each turn"
+    /// (`StaticRule::AlternativeActivationCost`).
+    pub keyword_activations: PerTurnTracked<KeywordActivated>,
     /// Permanents targeted by spells or abilities this turn (`Trigger::BecomesTargetEx` `first_time_each_turn`).
     pub targeted_this_turn: PerTurnTracked<TargetedRecord>,
     /// Combat phases begun this turn (`Condition::FirstCombatPhaseOfTurn`).
@@ -642,6 +646,36 @@ pub struct ActivatedAbilityRecord {
     /// Activation-time frozen snapshots of object targets chosen across all
     /// target slots (`targets`, `second_targets`, `third_targets`).
     pub target_snapshots: Vec<std::sync::Arc<crate::object::GameObject>>,
+}
+
+/// A player and a keyword one of whose abilities they activated this turn
+/// ([`PerTurn::keyword_activations`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct KeywordActivated {
+    /// Who activated it.
+    pub player: PlayerId,
+    /// The keyword.
+    pub kind: baylee_cards_dsl::ActivatedAbilityKind,
+}
+
+impl std::hash::Hash for KeywordActivated {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        (980_u16, self.player, self.kind).hash(state);
+    }
+}
+
+impl PerTurn {
+    /// Whether `player` has activated an ability of this keyword this turn.
+    #[must_use]
+    pub fn keyword_activated(
+        &self,
+        player: PlayerId,
+        kind: baylee_cards_dsl::ActivatedAbilityKind,
+    ) -> bool {
+        self.keyword_activations
+            .items
+            .contains(&KeywordActivated { player, kind })
+    }
 }
 
 /// One targeting event recorded this turn ([`PerTurn::targeted_this_turn`]).
@@ -1087,6 +1121,7 @@ impl PerTurn {
             opponents_attacked: PerTurnTracked::default(),
             attack_powers: PerTurnTracked::default(),
             activated_abilities_this_turn: PerTurnTracked::default(),
+            keyword_activations: PerTurnTracked::default(),
             targeted_this_turn: PerTurnTracked::default(),
             combat_phases: PerTurnCombatPhases::default(),
             dilemmas_faced: PerTurnTagged::default(),
@@ -1272,6 +1307,7 @@ impl PerTurn {
         self.opponents_attacked.items.clear();
         self.attack_powers.items.clear();
         self.activated_abilities_this_turn.items.clear();
+        self.keyword_activations.items.clear();
         self.targeted_this_turn.items.clear();
         self.combat_phases.begun = 0;
         self.dilemmas_faced.0.items.clear();
@@ -1369,6 +1405,7 @@ impl PerTurn {
             opponents_attacked: _,
             attack_powers: _,
             activated_abilities_this_turn: _,
+            keyword_activations: _,
             targeted_this_turn: _,
             combat_phases: _,
             dilemmas_faced: _,

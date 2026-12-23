@@ -162,6 +162,7 @@ fn main() {
         ("lib.rs", ""),
         ("ability.rs", "ability::"),
         ("cost.rs", "cost::"),
+        ("deck_rule.rs", "deck_rule::"),
         ("filter.rs", "filter::"),
         ("static_ability.rs", "static_ability::"),
         ("static_rule.rs", "static_rule::"),

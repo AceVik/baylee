@@ -6255,7 +6255,7 @@ fn split_two_top_level_colons(raw: &str) -> Option<(&str, &str)> {
     Some((&raw[..idx], &raw[idx + 1..]))
 }
 
-fn append_effect_to_spell_macro(expr: &str, extra_effect: &str) -> Option<String> {
+pub(super) fn append_effect_to_spell_macro(expr: &str, extra_effect: &str) -> Option<String> {
     let prefix = "spell!(&[";
     if !expr.starts_with(prefix) || !expr.ends_with(')') {
         return None;

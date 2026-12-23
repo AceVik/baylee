@@ -344,10 +344,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 let bit = 1_u64 << (ability_index % 64);
                 if let Some(crate::object::Rider::OncePerPermanentUsedMask { mask, .. }) =
                     object.riders.iter_mut().find(|r| {
+                        // One mask per use: an ability allowed again fills the next.
                         matches!(
                             r,
-                            crate::object::Rider::OncePerPermanentUsedMask { word: w, .. }
-                                if *w == word
+                            crate::object::Rider::OncePerPermanentUsedMask { word: w, mask }
+                                if *w == word && mask & bit == 0
                         )
                     })
                 {
@@ -447,6 +448,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 }
             }
         } else {
+            self.note_keyword_activation(player, source, ability_index, granted.as_ref());
             let ability = if let Some(granted) = granted {
                 self.push_granted_ability(player, source, targets, &granted, cost.grantor)
             } else {

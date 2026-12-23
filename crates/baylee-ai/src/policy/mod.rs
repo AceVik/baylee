@@ -1849,6 +1849,10 @@ impl HeuristicAgent {
         let spells = baylee_cards::by_index(card.index).map_or(&[][..], |def| {
             def.abilities_for_face(usize::from(card.face))
         });
+        // Cast now, it is sacrificed this turn: it waits for its main phase.
+        if baylee_cards_dsl::sacrificed_after_flash(spells) {
+            return false;
+        }
         // A modal spell that can counter is held as a counter is; its other
         // modes read as lasting. A spell that prints its own moment (a
         // casting condition, Camouflage's piles) keeps it: `spell_score`
@@ -6152,9 +6156,9 @@ fn either_cost_pair(
     };
     if let Some(ab_idx) = context.ability_index
         && let Some(
-            AbilityDef::Activated { cost, .. }
+            ability @ (AbilityDef::Activated { cost, .. }
             | AbilityDef::ActivatedConditional { cost, .. }
-            | AbilityDef::ModalActivated { cost, .. },
+            | AbilityDef::ModalActivated { cost, .. }),
         ) = def
             .abilities_for_face(face_idx)
             .get(usize::try_from(ab_idx).ok()?)
@@ -6163,7 +6167,11 @@ fn either_cost_pair(
             .parts
             .iter()
             .filter_map(either_of)
-            .nth(usize::from(index));
+            .nth(usize::from(index))
+            .or_else(|| {
+                baylee_cards_dsl::cost_or_instead(def.abilities_for_face(face_idx), ability)
+                    .filter(|_| index == 0)
+            });
     }
     let f = def.faces.get(face_idx)?;
     f.mandatory_additional_costs

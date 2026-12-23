@@ -2205,21 +2205,21 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if let Some(cost) = face.replicate {
             return Some(cost);
         }
-        let has_grant = !casting::collect_stack_modifiers(
+        // One of several is asked about, the cheapest; with the same cost, which
+        // one it is makes no difference.
+        casting::collect_stack_modifiers(
             &self.state,
             wizard.player,
             wizard.card,
             wizard.face_index(),
-            |fx| {
-                matches!(
-                    fx.modifier,
-                    baylee_cards_dsl::Modifier::GrantReplicateCardManaCost
-                )
-                .then_some(())
+            |fx| match fx.modifier {
+                baylee_cards_dsl::Modifier::GrantReplicateCardManaCost => Some(face.mana_cost),
+                baylee_cards_dsl::Modifier::GrantReplicate(cost) => Some(cost),
+                _ => None,
             },
         )
-        .is_empty();
-        has_grant.then_some(face.mana_cost)
+        .into_iter()
+        .min_by_key(ManaCost::cmc)
     }
 
     /// What the pool pays for the cast at its payment ([`wizard_paid_total`]).
@@ -2690,7 +2690,6 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let north_star_cost = self.north_star_payment(&probe, cost);
         self.reaches_cast_mana(
             probe.player,
-            probe.card,
             spend_for(&self.state, &probe, face),
             &north_star_cost,
         )
@@ -3120,7 +3119,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             spend_for(&self.state, wizard, face),
             pool,
             &cost,
-            casting::spell_mana_spending(&self.state, wizard.player, wizard.card),
+            casting::payment_spending(
+                &self.state,
+                wizard.player,
+                spend_for(&self.state, wizard, face),
+            ),
             restriction,
             self.wizard_source_allowance(wizard),
         )

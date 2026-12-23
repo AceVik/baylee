@@ -251,6 +251,7 @@ fn has_unsupported_melded_fields(body: &crate::body::CardBody) -> bool {
         fuse,
         beam_me_up,
         copies,
+        deck_rules,
         behold_or_pay,
         mutate,
         plot,
@@ -283,6 +284,7 @@ fn has_unsupported_melded_fields(body: &crate::body::CardBody) -> bool {
         flashback_parts,
         morph_parts,
         additional_costs,
+        deck_rules,
     ];
     let flags = [
         *convoke,

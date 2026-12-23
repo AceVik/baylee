@@ -83,7 +83,9 @@ pub(crate) fn return_keyword_counts(state: &GameState, object: &GameObject) -> [
                     counts[index] = counts[index].saturating_add(1);
                 }
                 Modifier::RemoveKeyword(keywords) if keywords.contains(*kind) => counts[index] = 0,
-                Modifier::LoseAllAbilities | Modifier::LoseKeywords => counts[index] = 0,
+                Modifier::LoseAllAbilities
+                | Modifier::LoseAllOtherAbilities
+                | Modifier::LoseKeywords => counts[index] = 0,
                 _ => {}
             }
         }

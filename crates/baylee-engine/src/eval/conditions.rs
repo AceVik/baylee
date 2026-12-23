@@ -193,6 +193,7 @@ pub fn condition_holds_with_context(
         | Condition::SoulbondEventCanPair
         | Condition::TargetSpellWouldDestroy(_)
         | Condition::EvolveFromEvent
+        | Condition::EventManaSpentAboveStats
         | Condition::RememberedMatches(_)
         | Condition::RelatedCardStillExiled
         | Condition::YouAreRememberedPlayer => false,
@@ -1302,6 +1303,7 @@ pub(crate) fn condition_reads_event(condition: Condition) -> bool {
         | Condition::SoulbondSelfCanPair
         | Condition::SoulbondEventCanPair
         | Condition::EvolveFromEvent
+        | Condition::EventManaSpentAboveStats
         | Condition::ObjectMatches {
             what: &baylee_cards_dsl::TargetSpec::EventObject,
             ..
@@ -1479,6 +1481,9 @@ pub(crate) fn condition_with_event_amount(
             )
         }),
         Condition::EvolveFromEvent => evolve_holds(state, context.source, source_version, event),
+        Condition::EventManaSpentAboveStats => {
+            increment_holds(state, context.source, source_version, event)
+        }
         Condition::TributeWasNotPaid => tribute_was_not_paid(state, context.source, source_version),
         Condition::OptionalCostPaid => state
             .damage_source(context.source, source_version)
@@ -1678,6 +1683,46 @@ pub(crate) fn evolve_holds(
         return false;
     };
     ent_p > src_p || ent_t > src_t
+}
+
+/// Increment (CR 702.191a), when it triggers and again as it resolves. The
+/// spell is read where it still is, and through the resolving ability's own
+/// note of it once it has been countered.
+fn increment_holds(
+    state: &GameState,
+    source: ObjectId,
+    source_version: Option<u32>,
+    event: Option<baylee_core::ids::DamageSourceRef>,
+) -> bool {
+    let Some(chars) = battlefield_or_lki_chars(state, source, source_version)
+        .filter(|chars| chars.types.contains(baylee_core::types::TypeSet::CREATURE))
+    else {
+        return false;
+    };
+    let spell = event
+        .and_then(|event| {
+            state
+                .object(event.object)
+                .filter(|o| o.version == event.version)
+        })
+        .and_then(|o| o.paid.as_ref())
+        .map(|paid| paid.mana_spent);
+    let spent = spell.or_else(|| {
+        let top = *state.zones.list(crate::zone::ZoneLocation::Stack).last()?;
+        state
+            .object(top)?
+            .riders
+            .iter()
+            .find_map(|rider| match rider {
+                crate::object::Rider::EventManaSpent(spent) => Some(*spent),
+                _ => None,
+            })
+    });
+    let spent = i64::from(spent.unwrap_or(0));
+    [chars.power, chars.toughness]
+        .into_iter()
+        .flatten()
+        .any(|stat| spent > i64::from(stat))
 }
 
 /// A resolving ability reads its source's current attachment, or the

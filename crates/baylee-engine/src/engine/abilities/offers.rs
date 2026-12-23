@@ -771,7 +771,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         } {
                             continue; // hand-zone abilities are scanned below
                         }
-                        if *timing == ActivationTiming::SorcerySpeed && !sorcery_timing {
+                        if *timing == ActivationTiming::SorcerySpeed
+                            && !sorcery_timing
+                            && !(baylee_cards_dsl::ActivatedAbilityKind::Equip.names(ability)
+                                && crate::static_rules::equips_as_an_instant(&self.state, player))
+                        {
                             continue;
                         }
                         if self.activation_limit_spent(player, id, i, *limit) {

@@ -2044,7 +2044,8 @@ impl Tx<'_> {
             (5, 5) => "ModeCount::FIVE".to_string(),
             _ => format!("ModeCount {{ min: {min}, max: {max} }}"),
         };
-        let modes: Vec<String> = parsed.into_iter().map(|(m, _, _, _)| m).collect();
+        let mut modes: Vec<String> = parsed.into_iter().map(|(m, _, _, _)| m).collect();
+        self.lane_escalate_modes(&mut modes, max > 1 && !can_repeat_modes && !has_spree)?;
         if optional_cost_entwine {
             let has_spree = self.body.keywords.iter().any(|k| k == "KeywordSet::SPREE");
             if modes.len() != 2

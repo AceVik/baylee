@@ -271,6 +271,7 @@ CastImpending = Imminente
 CastAwaken = Risveglio
 CastBeamMeUp = Teletrasporto
 CastMayhem = Caos
+CastHarmonize = Armonizzare
 CastDash = Scatto
 CastBlitz = Blitz
 CastWarp = Distorsione

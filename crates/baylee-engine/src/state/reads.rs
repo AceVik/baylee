@@ -60,6 +60,7 @@ pub(crate) fn filter_reads_board_state(filter: &baylee_cards_dsl::Filter) -> boo
         | Filter::SharesCreatureTypeWith(_)
         | Filter::SharesColorWithExiledWithSource
         | Filter::SharesColorWithSource
+        | Filter::SameNameAsSource
         | Filter::CmcAtMostAmount(_)
         | Filter::CmcEqualsAmount(_)
         | Filter::PowerAtMostAmount(_)
@@ -1136,6 +1137,23 @@ pub(crate) fn card_reads_first_activated_each_turn(def: &CardDef) -> bool {
     })
 }
 
+/// Whether the card asks for the first ability of a keyword a player activates
+/// in a turn. Only a static ability says so (`StaticRule`).
+pub(crate) fn card_reads_first_keyword_activation(def: &CardDef) -> bool {
+    use baylee_cards_dsl::{AbilityDef, Modifier, StaticRule};
+    (0..def.faces.len().max(1)).any(|face| {
+        def.abilities_for_face(face).iter().any(|ability| {
+            matches!(ability, AbilityDef::Static(sa) if matches!(
+                sa.modifier,
+                Modifier::Rule(StaticRule::AlternativeActivationCost {
+                    first_each_turn: true,
+                    ..
+                })
+            ))
+        })
+    })
+}
+
 pub(crate) fn card_reads_first_targeted_each_turn(def: &CardDef) -> bool {
     (0..def.faces.len().max(1)).any(|face| {
         def.abilities_for_face(face)
@@ -1414,10 +1432,11 @@ pub(crate) fn card_reads_counter_placement_facts(def: &CardDef) -> bool {
 }
 
 /// Whether `def` reads the exact mana colors, color count, or triggering spell
-/// mana spent (`ManaColorSpentToCast`, `ColorsOfManaSpentToCast`, or
-/// `EventManaSpentToCast`).
+/// mana spent (`ManaColorSpentToCast`, `ColorsOfManaSpentToCast`,
+/// `EventManaSpentToCast`, or increment's condition).
 pub(crate) fn card_reads_mana_types_spent(def: &CardDef) -> bool {
-    card_reads_pred(def, &|_| false, &|amt| {
+    let asks = |cond: &_| matches!(cond, baylee_cards_dsl::Condition::EventManaSpentAboveStats);
+    card_reads_pred(def, &asks, &|amt| {
         matches!(
             amt,
             baylee_cards_dsl::Amount::ManaColorSpentToCast(_)

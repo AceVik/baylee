@@ -1068,6 +1068,10 @@ impl Tx<'_> {
                 state.has_controller = true;
                 "Filter::ControlledByActivePlayer".to_string()
             }
+            "!ActivePlayerCtrl" => {
+                state.has_controller = true;
+                "Filter::Not(&Filter::ControlledByActivePlayer)".to_string()
+            }
             "ControlledBy DelayTriggerRemembered" if self.reflexive_remembers_active_player => {
                 self.reflexive_active_player_read.set(true);
                 state.has_controller = true;
@@ -1470,6 +1474,8 @@ impl Tx<'_> {
             "withRampage" => "Filter::HasRampage".to_string(),
             "!withRampage" => "Filter::Not(&Filter::HasRampage)".to_string(),
             "withToxic" => "Filter::HasToxic".to_string(),
+            "HauntedBy" => "Filter::HauntedBySource".to_string(),
+            "sameName" => "Filter::SameNameAsSource".to_string(),
             "!withToxic" | "withoutToxic" => "Filter::Not(&Filter::HasToxic)".to_string(),
             "ThisTurnEntered" if !card_zone => "Filter::EnteredThisTurn".to_string(),
             "!ThisTurnEntered" if !card_zone => "Filter::Not(&Filter::EnteredThisTurn)".to_string(),
@@ -1948,7 +1954,12 @@ impl Tx<'_> {
                         .map(str::trim)
                         .filter(|a| !a.is_empty())
                         .collect();
-                    let Some(expr) = self.wave28a_targeted_base_filter(&tail, &mut state) else {
+                    // The target's name, not the one of the card that asks.
+                    let of_the_target = tail.contains(&"sameName");
+                    let read = (!of_the_target)
+                        .then(|| self.wave28a_targeted_base_filter(&tail, &mut state))
+                        .flatten();
+                    let Some(expr) = read else {
                         self.note("filter base `Targeted`".to_string());
                         return None;
                     };

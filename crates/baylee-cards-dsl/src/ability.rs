@@ -965,6 +965,12 @@ pub enum Condition {
     /// cast whether you have cast nothing yet. A copy that was not cast is no
     /// such spell (CR 707.10).
     FirstSpellOfGame,
+    // --- lane "statics": append only at the end of this block ---
+    /// Increment's intervening `if` (CR 702.191a): this permanent is a creature
+    /// and more mana was spent to cast the triggering spell than its power or
+    /// more than its toughness. Appended to preserve replay identities.
+    EventManaSpentAboveStats,
+    // --- end of the block of lane "statics" ---
 }
 
 /// Trigger conditions for triggered abilities.
@@ -3247,7 +3253,7 @@ impl TriggerModes {
 }
 
 /// One mode of a [`crate::AbilityDef::ModalSpell`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct SpellMode {
     /// Effect operations of this mode.
     pub effects: &'static [crate::effect::Effect],
@@ -3272,6 +3278,25 @@ pub struct SpellMode {
     /// alternative cost: a spell cast for one — without paying its mana
     /// cost, say — still has these added to it (CR 118.9d, 601.2f).
     pub additional_cost: Option<baylee_core::mana::ManaCost>,
+    /// Escalate (CR 702.120a): [`Self::additional_cost`] is owed for each mode
+    /// chosen beyond the first, so the first of a set pays none. Every mode of
+    /// such a spell says so, with the same cost.
+    pub escalate: bool,
+}
+
+// `escalate` is hashed only when set, so that the definitions written before
+// it keep theirs.
+impl core::hash::Hash for SpellMode {
+    fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
+        self.effects.hash(state);
+        self.targets.hash(state);
+        self.second_targets.hash(state);
+        self.cost_override.hash(state);
+        self.additional_cost.hash(state);
+        if self.escalate {
+            self.escalate.hash(state);
+        }
+    }
 }
 
 /// Which event a trigger-modifying rule cares about.

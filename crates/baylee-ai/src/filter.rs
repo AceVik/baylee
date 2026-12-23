@@ -315,6 +315,10 @@ impl HeuristicAgent {
                         .intersects(baylee_core::types::SubtypeSet::ALL_CREATURE),
                 )
             }),
+            Filter::SameNameAsSource => this.and_then(|id| {
+                let source = view.object(id)?;
+                Some(!object.name.is_empty() && object.name == source.name)
+            }),
             Filter::SharesColorWithSource => {
                 this.and_then(|id| Some(object.colors.intersects(view.object(id)?.colors)))
             }
@@ -594,6 +598,8 @@ impl HeuristicAgent {
             | Filter::CastForFlashback
             | Filter::CastForDash
             | Filter::ManaFromSpentAtLeast(..)
+            | Filter::HauntedBySource
+            | Filter::LastResolved
             | Filter::HasManaAbility
             | Filter::HasNonManaActivatedAbility
             | Filter::AttachedToBySource
@@ -1296,6 +1302,7 @@ impl HeuristicAgent {
                     second_targets: None,
                     cost_override: None,
                     additional_cost: None,
+                    escalate: false,
                 };
                 let worth = self.mode_worth(view, &synth_mode, object);
                 let signed = if is_controller {
@@ -1545,6 +1552,9 @@ impl HeuristicAgent {
             PlayerRel::You => vec![view.seat],
             PlayerRel::EachPlayer => every().collect(),
             PlayerRel::ActivePlayer => every().filter(|p| *p == view.active).collect(),
+            PlayerRel::NonactivePlayers => every()
+                .filter(|p| *p != view.active && Some(*p) != view.active_partner)
+                .collect(),
             // The one seat with strictly the most life, as the view shows
             // every seat's life; nobody on a tie.
             PlayerRel::MostLife => {
@@ -1695,6 +1705,9 @@ fn player_rel_for_seat(
         PlayerRel::You => Some(seat == view.seat),
         PlayerRel::Opponent | PlayerRel::EachOpponent => Some(agent.hostile(seat, view.seat)),
         PlayerRel::ActivePlayer => Some(seat == view.active),
+        PlayerRel::NonactivePlayers => {
+            Some(seat != view.active && Some(seat) != view.active_partner)
+        }
         PlayerRel::EachPlayer => Some(true),
         PlayerRel::EachOtherPlayer => Some(seat != view.seat),
         PlayerRel::EnchantedPlayer => {
