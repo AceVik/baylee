@@ -262,8 +262,24 @@ async fn named(
 pub(crate) struct TableDecks {
     /// @description The chairs the host gave decks, in seat order.
     chairs: Vec<ChairDecks>,
+    /// @description For the host: the decks of the shared shelf
+    /// (`GET /decks/shared`) that break their own format's rules as this
+    /// gateway reads them now. Empty for everybody else.
+    illegal: Vec<ShelfVerdict>,
     /// @description How many decks one chair may have here.
     max: usize,
+}
+
+/// A deck of the shared shelf that breaks its format's rules.
+///
+/// @description One deck of the shared shelf and what is against it.
+/// @openapi
+#[derive(Serialize)]
+pub(crate) struct ShelfVerdict {
+    /// @description The deck's id.
+    deck_id: String,
+    /// @description How it stands in its own format.
+    legality: super::decks::DeckLegality,
 }
 
 /// One chair's decks.
@@ -315,14 +331,29 @@ pub(crate) async fn read(
     Path(id): Path<String>,
 ) -> Result<Json<TableDecks>, (StatusCode, Json<ErrorBody>)> {
     let account = authed(&state, &headers).await?;
+    let seated = |lobby: &crate::lobby::Lobby| {
+        let game = lobby
+            .games
+            .get(&id)
+            .ok_or_else(|| err(StatusCode::NOT_FOUND, "no such game"))?;
+        if !room_list::at_the_table(game, &account) {
+            return Err(err(StatusCode::FORBIDDEN, "you are not at this table"));
+        }
+        Ok(game.hosted_by(&account) && game.state == LobbyState::Waiting)
+    };
+    // The shelf is only read for who chooses from it.
+    let choosing = seated(&state.lobby.lock())?;
+    let illegal = if choosing {
+        illegal_on_the_shelf(&state).await?
+    } else {
+        Vec::new()
+    };
     let lobby = state.lobby.lock();
+    seated(&lobby)?;
     let game = lobby
         .games
         .get(&id)
         .ok_or_else(|| err(StatusCode::NOT_FOUND, "no such game"))?;
-    if !room_list::at_the_table(game, &account) {
-        return Err(err(StatusCode::FORBIDDEN, "you are not at this table"));
-    }
     let listed = |deck: &Deck| ListedDeck {
         deck_id: ((deck.account_id == account || deck.account_id.is_empty())
             && deck.kind != super::SUBMITTED)
@@ -344,6 +375,70 @@ pub(crate) async fn read(
                 seat: chair.seat,
             })
             .collect(),
+        illegal,
         max: baylee_protocol::decksets::MAX,
     }))
+}
+
+/// The shelf's decks that break their own format's rules now.
+async fn illegal_on_the_shelf(
+    state: &Shared,
+) -> Result<Vec<ShelfVerdict>, (StatusCode, Json<ErrorBody>)> {
+    let shelf = store::shared_decks(&state.db)
+        .await
+        .map_err(|e| db_down(&e))?;
+    let facts = state.pool_table().await;
+    // Off the runtime, as `GET /decks` reads the same verdicts.
+    tokio::task::spawn_blocking(move || illegal_of(shelf, facts.as_deref()))
+        .await
+        .map_err(|_| err(StatusCode::SERVICE_UNAVAILABLE, "closing down"))
+}
+
+/// Those of `shelf` that break their own format's rules.
+fn illegal_of(shelf: Vec<Deck>, facts: Option<&baylee_catalog::PoolFacts>) -> Vec<ShelfVerdict> {
+    shelf
+        .into_iter()
+        // Nothing to keep to, and by far the most of them: the retail decks.
+        .filter(|deck| deck.format != "freeform")
+        .filter_map(|deck| {
+            Some(ShelfVerdict {
+                legality: super::decks::illegal(&deck, facts)?,
+                deck_id: deck.id,
+            })
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_shelf_deck_that_breaks_its_format_is_called_illegal() {
+        let deck = |id: &str, format: &str, commanders: &[&str], lands: u32| Deck {
+            id: id.into(),
+            account_id: String::new(),
+            kind: "house".into(),
+            name: id.into(),
+            format: format.into(),
+            description: None,
+            origin: None,
+            version: 1,
+            cards: vec![format!("{lands} Forest")],
+            sideboard: Vec::new(),
+            commanders: commanders.iter().map(|&name| name.into()).collect(),
+            sleeve: None,
+            playmat: None,
+            updated_at: 0,
+            offered: true,
+        };
+        let shelf = vec![
+            deck("whole", "commander", &["Marwyn, the Nurturer"], 99),
+            deck("short", "commander", &["Marwyn, the Nurturer"], 40),
+            deck("retail", "freeform", &[], 7),
+        ];
+        let illegal = illegal_of(shelf, None);
+        let ids: Vec<_> = illegal.iter().map(|one| one.deck_id.as_str()).collect();
+        assert_eq!(ids, ["short"]);
+    }
 }

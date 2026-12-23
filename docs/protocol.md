@@ -6423,7 +6423,7 @@ given to one of them.
 | step | call | answer |
 | --- | --- | --- |
 | name the decks | `POST /lobby/games/{id}/chairs/{seat}/decks` `{"decks":[{"deck_id":"…"} or {"submitted_deck":{…}}]}` | the listing, as the host sees it |
-| read them | `GET /lobby/games/{id}/decks` | `{"chairs":[{"seat":1,"decks":[{"deck_id":"…","name":"…","format":"…"}]}],"max":12}` |
+| read them | `GET /lobby/games/{id}/decks` | `{"chairs":[{"seat":1,"decks":[{"deck_id":"…","name":"…","format":"…"}]}],"illegal":[{"deck_id":"…","legality":{…}}],"max":12}` |
 
 - **What is sent replaces what was there.** Two decks or more are a set; one
   is a fixed deck, exactly as `POST …/seats/{seat}` with `deck_id` would put
@@ -6440,6 +6440,12 @@ given to one of them.
   the chair `off_list` when any deck of the set breaks it. The decks of one
   room hold at most 2 MiB of text together (`413`), one body 1 MiB, and an
   account names decks at most thirty times a minute (`429`).
+- **A deck that breaks its own format** is accepted here as it is on a chair
+  of its own, and the listing warns of it. `illegal` names those of the
+  shared shelf, with the `legality` a row of `GET /decks` has and for the
+  host alone, because the shelf's rows do not say. The client does not offer
+  them to an AI, except where a sideboard the format has none of is all that
+  is against the deck.
 - **The draw** is the gateway's, from the system's randomness, each deck as
   likely as the others. It is made once per start, apart from the game's
   seed, which it neither reads nor moves; the engine is ordered with the

@@ -113,6 +113,19 @@ async fn a_chairs_decks_are_the_hosts_to_choose_and_the_tables_to_read() {
     assert_eq!(told[1]["name"], template["name"]);
     let (status, body) = http(port, "GET", &path, Some(&stranger), "");
     assert_eq!(status, 403, "{body}");
+    // Which of the shelf's decks are illegal is for who chooses from it.
+    let illegal = |who: &str| read(port, who, &path)["illegal"].as_array().cloned();
+    // The two decks every house AI brings have a sideboard, and Commander none.
+    let shelf = illegal(&host).expect("a list");
+    assert!(!shelf.is_empty(), "the seeded shelf");
+    for one in &shelf {
+        assert_eq!(one["legality"]["standing"], "illegal", "{one}");
+        assert_eq!(
+            one["legality"]["problems"][0]["kind"], "sideboard_too_big",
+            "{one}"
+        );
+    }
+    assert_eq!(illegal(&guest), Some(Vec::new()));
     // An unknown room says so in words: a gateway without the route has none.
     let missing = "/lobby/games/0190a000-0000-7000-8000-0000000000aa/decks";
     let (status, body) = http(port, "GET", missing, Some(&host), "");

@@ -13909,6 +13909,19 @@ components:
       - signature
       - unplayable
       description: One row of `GET /decks/shared`.
+    ShelfVerdict:
+      type: object
+      properties:
+        deck_id:
+          type: string
+          description: The deck's id.
+        legality:
+          $ref: "#/components/schemas/DeckLegality"
+          description: How it stands in its own format.
+      required:
+      - deck_id
+      - legality
+      description: One deck of the shared shelf and what is against it.
     SocialInfo:
       type: object
       properties:
@@ -14172,6 +14185,11 @@ components:
           items:
             $ref: "#/components/schemas/ChairDecks"
           description: The chairs the host gave decks, in seat order.
+        illegal:
+          type: array
+          items:
+            $ref: "#/components/schemas/ShelfVerdict"
+          description: "For the host: the decks of the shared shelf (`GET /decks/shared`) that break their own format's rules as this gateway reads them now. Empty for everybody else."
         max:
           type: integer
           format: int64
@@ -14179,6 +14197,7 @@ components:
           description: How many decks one chair may have here.
       required:
       - chairs
+      - illegal
       - max
       description: What each chair with decks from the host may play.
     TableFormat:
