@@ -10,7 +10,7 @@ use baylee_client_core::assistant::{Answer, Offer, Tier, TierOffer};
 use baylee_client_core::lobby::{
     ChairDecks, GameListing, ListedDeck, LobbyEvent, Reading, SeatHandover, TableDecks,
 };
-use baylee_client_core::roomplan::{Line, State as Standing, What};
+use baylee_client_core::roomplan::{BanList, Group, Line, Listed, State as Standing, What};
 use baylee_protocol::seating::{Occupant, Outcome, SeatLayout, Seating, TeamNames};
 use std::sync::{Arc, Mutex};
 
@@ -25,6 +25,19 @@ struct Server {
     patience: usize,
     /// What somebody else does to the room after so many changes.
     meddler: Option<(usize, fn(&mut GameSummary))>,
+    /// What goes wrong on the way back, once.
+    odd: Option<Odd>,
+}
+
+/// What a line between the two can do to the first change.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Odd {
+    /// It arrives and is made, and the answer does not come back.
+    Lost,
+    /// It is made and said to be, and the list read after it fails.
+    NoList,
+    /// Nothing is ever said to it.
+    Silent,
 }
 
 impl Server {
@@ -66,11 +79,18 @@ impl Server {
             asked: Vec::new(),
             patience: usize::MAX,
             meddler: None,
+            odd: None,
         }
     }
 
     fn answer(&mut self, request: LobbyRequest) -> LobbyEvent {
         match request {
+            LobbyRequest::ListGames(_)
+                if self.asked.len() == 1 && self.odd == Some(Odd::NoList) =>
+            {
+                self.odd = None;
+                LobbyEvent::Failed("the list could not be read".into())
+            }
             LobbyRequest::ListGames(_) => {
                 LobbyEvent::Games(GameListing::of(vec![self.game.clone()]))
             }
@@ -98,7 +118,11 @@ impl Server {
                 {
                     meddle(&mut self.game);
                 }
-                taken.unwrap_or_else(|| LobbyEvent::Failed("refused".into()))
+                match self.odd {
+                    Some(Odd::Lost) => LobbyEvent::GatewayLost,
+                    Some(Odd::Silent) => LobbyEvent::ChairDecks(Reading::Unread),
+                    _ => taken.unwrap_or_else(|| LobbyEvent::Failed("refused".into())),
+                }
             }
             // What the lobby reads beside the room, which has none here.
             _ => LobbyEvent::ChairDecks(Reading::Unread),
@@ -256,6 +280,34 @@ fn at_the_table(server: Server, steps: bool) -> (App, Arc<Mutex<Server>>) {
     (app, server)
 }
 
+/// Lets the presses under way come to their end, a second a frame.
+fn wait_long(app: &mut App) {
+    app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+        std::time::Duration::from_secs(1),
+    ));
+    for _ in 0..60 {
+        app.update();
+    }
+    assert!(
+        !state(app).room_steps.running(),
+        "the presses have not ended"
+    );
+}
+
+/// The room as somebody else left it, read again.
+fn read_again(app: &mut App, server: &Arc<Mutex<Server>>) {
+    let listing = GameListing::of(vec![server.lock().unwrap().game.clone()]);
+    let mut state = app.world_mut().resource_mut::<LobbyState>();
+    state.lobby.apply(LobbyEvent::Games(listing));
+}
+
+/// Everything the screen says.
+fn words_on_screen(app: &mut App) -> String {
+    let mut all = app.world_mut().query::<&Text>();
+    let all: Vec<&str> = all.iter(app.world()).map(|text| text.0.as_str()).collect();
+    all.join("\n")
+}
+
 fn wait(app: &mut App) {
     for _ in 0..12 {
         app.update();
@@ -398,15 +450,133 @@ fn somebody_else_s_change_in_the_middle_stops_the_rest() {
     say(&mut app, "teams 3 and 4 by turns", vec![teams]);
     press(&mut app, RoomPress::Assist(Press::Accept));
     // The room is given a moment to show what was pressed.
-    let start = std::time::Instant::now();
-    while state(&app).room_steps.running() && start.elapsed().as_secs() < 20 {
-        std::thread::sleep(std::time::Duration::from_millis(50));
-        app.update();
-    }
+    wait_long(&mut app);
     assert_eq!(asked(&server), 1);
     let ended = done(&app);
     assert!(matches!(ended.stopped, Some((_, run::Why::Changed))));
     assert_eq!(server.lock().unwrap().game.name, "Somebody else");
+}
+
+fn turns() -> Vec<Step> {
+    vec![Step::Teams {
+        teams: vec![3, 4, 3, 4],
+    }]
+}
+
+#[test]
+fn a_list_that_fails_after_a_change_was_taken_is_no_refusal() {
+    let mut server = Server::new(&FOUR, 0);
+    server.odd = Some(Odd::NoList);
+    let (mut app, server) = at_the_table(server, true);
+    say(&mut app, "teams 3 and 4 by turns", turns());
+    press(&mut app, RoomPress::Assist(Press::Accept));
+    assert!(state(&app).room_steps.running(), "it waits for the room");
+    assert_eq!(asked(&server), 1);
+    // The list that comes by itself shows it, and the rest follows.
+    read_again(&mut app, &server);
+    wait_long(&mut app);
+    let ended = done(&app);
+    assert!(ended.stopped.is_none());
+    assert_eq!((ended.made, asked(&server)), (4, 4));
+}
+
+#[test]
+fn a_change_nobody_answered_is_not_said_to_be_undone_or_made() {
+    for (odd, why) in [(Odd::Lost, run::Why::Lost), (Odd::Silent, run::Why::Unseen)] {
+        let mut server = Server::new(&FOUR, 0);
+        server.odd = Some(odd);
+        let (mut app, server) = at_the_table(server, true);
+        let before = server.lock().unwrap().game.clone();
+        say(&mut app, "teams 3 and 4 by turns", turns());
+        press(&mut app, RoomPress::Assist(Press::Accept));
+        wait_long(&mut app);
+        assert_eq!(asked(&server), 1, "nothing is pressed after it");
+        let ended = done(&app);
+        assert_eq!(ended.made, 0);
+        let Some((Some(_), said)) = &ended.stopped else {
+            panic!("it stopped at the press");
+        };
+        assert_eq!(*said, why);
+        // It was made after all: once the room shows it, it can go back.
+        server.lock().unwrap().odd = None;
+        read_again(&mut app, &server);
+        wait(&mut app);
+        press(&mut app, RoomPress::Assist(Press::Undo));
+        assert_eq!(server.lock().unwrap().game.seats, before.seats);
+    }
+}
+
+#[test]
+fn the_host_s_own_unsaved_rules_outlive_the_presses() {
+    let (mut app, server) = at_the_table(Server::new(&FOUR, 0), true);
+    say(&mut app, "teams 3 and 4 by turns", turns());
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        handle(Press::Accept, &mut state, &mut Scrolled::default());
+        state.lobby.set_field(Field::RoomName, "My own words");
+    }
+    wait_long(&mut app);
+    let ended = done(&app);
+    assert!(matches!(ended.stopped, Some((_, run::Why::Draft))));
+    let state = state(&app);
+    assert_eq!(state.lobby.field(Field::RoomName), "My own words");
+    assert_eq!(server.lock().unwrap().game.name, "Evening");
+}
+
+#[test]
+fn a_name_that_means_something_else_too_is_asked_about() {
+    let mut people = FOUR;
+    people[1].0 = "Team";
+    let (mut app, _server) = at_the_table(Server::new(&people, 0), true);
+    say(&mut app, OWNER, vec![Step::SpreadTeams {}]);
+    let doubt = state(&app).room_steps.proposal().unwrap().unsure().to_vec();
+    assert!(!doubt.is_empty(), "the words say team");
+    let words = words_on_screen(&mut app);
+    let note = Phrase::RoomStepsUnsure.fill(Lang::En, &[&doubt[0]]);
+    assert!(words.contains(&note), "{words}");
+}
+
+#[test]
+fn the_new_host_stands_apart_by_their_whole_name() {
+    let mut people = FOUR;
+    people[1].0 = "Bartholomew-of-the-Far-Shore#0042";
+    let (mut app, server) = at_the_table(Server::new(&people, 0), true);
+    say(
+        &mut app,
+        "make seat 2 the host",
+        vec![Step::Host { seat: 2 }],
+    );
+    let line = lines(&app).remove(0);
+    assert!(line.counts() && line.for_good());
+    assert_eq!(line.group(), Group::Host);
+    let words = words_on_screen(&mut app);
+    let name = people[1].0;
+    for says in [
+        Phrase::RoomStepsHost.fill(Lang::En, &[name]),
+        Phrase::RoomStepsHostNote.fill(Lang::En, &[name]),
+        Phrase::RoomStepsForGood.text(Lang::En).to_owned(),
+    ] {
+        assert!(words.contains(&says), "{says} is not in {words}");
+    }
+    assert_eq!(asked(&server), 0);
+}
+
+#[test]
+fn a_card_nobody_knows_is_not_repeated() {
+    let (mut app, server) = at_the_table(Server::new(&FOUR, 0), true);
+    let made_up = "Totally Real Card";
+    let start = Step::Start {
+        seats: vec![1],
+        life: None,
+        cards: vec![made_up.into()],
+    };
+    say(&mut app, "I start with a card of mine", vec![start]);
+    let line = lines(&app).remove(0);
+    assert!(matches!(line.state, Standing::No(_)));
+    let words = words_on_screen(&mut app);
+    assert!(!words.contains(made_up), "{words}");
+    assert!(words.contains(Phrase::RoomStepsCardUnknown.text(Lang::En)));
+    assert_eq!(asked(&server), 0);
 }
 
 #[test]
@@ -594,16 +764,26 @@ fn an_older_central_is_asked_the_old_question_on_the_old_card() {
 }
 
 #[test]
-fn words_with_a_password_stay_here() {
-    let (mut app, _server) = at_the_table(Server::new(&FOUR, 0), true);
-    let mut state = app.world_mut().resource_mut::<LobbyState>();
-    state
-        .lobby
-        .set_field(Field::RoomAssist, "Set the password to swordfish");
-    presets::send(&mut state);
-    assert!(state.assist.core.job.is_none());
-    assert_eq!(state.starts.problem, Some(Phrase::RoomStepsPassword));
-    assert!(!state.lobby.field(Field::RoomAssist).is_empty());
+fn words_with_a_password_stay_here_whichever_question_they_would_go_with() {
+    for steps in [true, false] {
+        let (mut app, _server) = at_the_table(Server::new(&FOUR, 0), steps);
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        for words in [
+            "Set the password to swordfish",
+            "new pw: swordfish",
+            "The PIN is 4711",
+            // What stands in the form is known without the word for it.
+            "let them in with open-sesame",
+        ] {
+            state.starts.problem = None;
+            state.lobby.set_field(Field::RoomPassword, "open-sesame");
+            state.lobby.set_field(Field::RoomAssist, words);
+            presets::send(&mut state);
+            assert!(state.assist.core.job.is_none(), "{words}");
+            assert_eq!(state.starts.problem, Some(Phrase::RoomStepsPassword));
+            assert_eq!(state.lobby.field(Field::RoomAssist), words);
+        }
+    }
 }
 
 #[test]
@@ -698,7 +878,7 @@ fn every_line_reads_in_every_language() {
             who: 3,
             life: Some(50),
             cards: vec!["Forest".into(), "Forest".into(), "Sol Ring".into()],
-            unknown: Some("Nothing".into()),
+            unknown: true,
         },
         What::ClearStart { who: 0 },
         What::CopyStart { who: 0, from: 1 },
@@ -712,7 +892,14 @@ fn every_line_reads_in_every_language() {
             name: None,
         },
         What::BanList(None),
-        What::BanList(Some(("l".into(), "House list".into()))),
+        What::BanList(Some(BanList {
+            id: "l".into(),
+            name: "House list".into(),
+            listed: Listed {
+                builtin: false,
+                name: "House list".into(),
+            },
+        })),
         What::House {
             who: 4,
             level: None,
@@ -776,14 +963,20 @@ fn every_line_reads_in_every_language() {
             whole(lang, &words::line(lang, &table, what));
         }
         for why in [
-            Reason::UnknownCard("X".into()),
+            Reason::UnknownCard,
             Reason::DeckRefused("X".into()),
             Reason::Gone,
             Reason::HostStarts,
         ] {
             whole(lang, &words::reason(lang, &why));
         }
-        for what in [Stay::Model, Stay::Decks, Stay::BanList, Stay::Ready] {
+        for what in [
+            Stay::Model,
+            Stay::Decks,
+            Stay::OwnDeck,
+            Stay::BanList,
+            Stay::Ready,
+        ] {
             whole(lang, words::stay(what).text(lang));
         }
     }

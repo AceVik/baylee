@@ -3,6 +3,8 @@
 
 use crate::assistant::TableLoops;
 use crate::assistant::steps::{Cannot, GameKind};
+use crate::i18n::Lang;
+use crate::lobby::play::fits;
 use std::collections::BTreeMap;
 
 /// A deck the host may give.
@@ -14,18 +16,60 @@ pub struct Offered {
     pub name: String,
     /// Whether it is one of the host's own.
     pub own: bool,
-    /// Whether an AI may play it here: at the table as it is, and at one
-    /// that takes every format.
-    pub fits: [bool; 2],
+    /// Its format's key.
+    pub format: String,
+    /// Whether it breaks its format's rules. A table of one format gives an
+    /// AI no such deck.
+    pub illegal: bool,
+    /// Whether it holds a card this server does not play, so that nobody can
+    /// take it.
+    pub blocked: bool,
+}
+
+impl Offered {
+    /// Whether whoever has the chair may be given it, at a table held to
+    /// `format`. The host's own chair takes a deck of any format, as it does
+    /// in the picker.
+    pub(super) fn fits(&self, own_chair: bool, format: Option<&str>) -> bool {
+        !self.blocked
+            && if own_chair {
+                self.own
+            } else {
+                format.is_none_or(|format| fits(format, &self.format) && !self.illegal)
+            }
+    }
+}
+
+/// A ban list the host may choose.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BanList {
+    /// Its id.
+    pub id: String,
+    /// Its name as the host reads it.
+    pub name: String,
+    /// How a listing says which one a table has.
+    pub listed: Listed,
+}
+
+/// The ban list of a table in a listing: whether it is an official one, and
+/// its name there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Listed {
+    /// Whether it is an official one, which goes by its format's key.
+    pub builtin: bool,
+    /// The name, where the listing gives one.
+    pub name: String,
 }
 
 /// What this client knows beside the room.
 #[derive(Clone, Debug, Default)]
 pub struct Facts {
+    /// The language the host reads.
+    pub lang: Lang,
     /// The host's decks and the server's.
     pub decks: Vec<Offered>,
-    /// The ban lists by id and by the name a listing gives them.
-    pub lists: Vec<(String, String)>,
+    /// The ban lists.
+    pub lists: Vec<BanList>,
     /// The gateway's models that can be asked for now, by id and name.
     pub models: Vec<(String, String)>,
     /// Card names of an answer as this client's cards spell them.
@@ -46,8 +90,10 @@ pub enum Group {
     Players,
     /// The room's rules and what chairs start with.
     Rules,
-    /// Name, ban list, invitation, host and start.
+    /// Name, invitation and start.
     Room,
+    /// The room goes to somebody else. It stands by itself.
+    Host,
 }
 
 /// One change.
@@ -89,8 +135,9 @@ pub enum What {
         life: Option<u16>,
         /// Permanents, one entry a copy.
         cards: Vec<String>,
-        /// A name this client knows no card for.
-        unknown: Option<String>,
+        /// Whether one of the cards is none this client knows. What the
+        /// answer called it is not kept: it is no name of anything.
+        unknown: bool,
     },
     /// They start as the rules say.
     ClearStart {
@@ -113,8 +160,8 @@ pub enum What {
         /// It.
         name: Option<String>,
     },
-    /// The ban list by id and name, or none.
-    BanList(Option<(String, String)>),
+    /// The ban list, or none.
+    BanList(Option<BanList>),
     /// The house AI, at a level where one is named.
     House {
         /// Where: who has the chair now.
@@ -181,8 +228,8 @@ pub enum Reason {
     GiantSeats,
     /// Two-Headed Giant starts at 30 or 60 life, the same for everybody.
     GiantLife,
-    /// No card of this name.
-    UnknownCard(String),
+    /// A card this client does not know.
+    UnknownCard,
     /// More permanents than a chair starts with.
     TooManyCards,
     /// No deck that fits.
@@ -273,12 +320,10 @@ impl Line {
             | What::ClearStart { .. }
             | What::CopyStart { .. }
             | What::BanList(_) => Group::Rules,
-            What::Name(_)
-            | What::Host { .. }
-            | What::Invite
-            | What::Ready(_)
-            | What::Begin
-            | What::Cannot(_) => Group::Room,
+            What::Host { .. } => Group::Host,
+            What::Name(_) | What::Invite | What::Ready(_) | What::Begin | What::Cannot(_) => {
+                Group::Room
+            }
         }
     }
 

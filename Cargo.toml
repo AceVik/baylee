@@ -54,16 +54,16 @@ baylee-client-mcp = { path = "crates/baylee-client-mcp" }
 baylee-mcp = { path = "crates/baylee-mcp" }
 rmcp = { version = "=3.16.0", default-features = false }
 schemars = "1"
-central-api = { git = "https://github.com/AceVik/baylee-central.git", rev = "2a09bcd72aa57f265ead5d8841983cd1485315e0" }
-central-client = { git = "https://github.com/AceVik/baylee-central.git", rev = "2a09bcd72aa57f265ead5d8841983cd1485315e0" }
-central-crypto = { git = "https://github.com/AceVik/baylee-central.git", rev = "2a09bcd72aa57f265ead5d8841983cd1485315e0" }
+central-api = { git = "https://github.com/AceVik/baylee-central.git", rev = "02cc35896aa53c6f14a9be744ab1ed62ec9d9398" }
+central-client = { git = "https://github.com/AceVik/baylee-central.git", rev = "02cc35896aa53c6f14a9be744ab1ed62ec9d9398" }
+central-crypto = { git = "https://github.com/AceVik/baylee-central.git", rev = "02cc35896aa53c6f14a9be744ab1ed62ec9d9398" }
 # Central's server side, for the gateway's integration tests and the local
 # stack's provisioning helper only: no shipped binary links these.
-central-http = { git = "https://github.com/AceVik/baylee-central.git", rev = "2a09bcd72aa57f265ead5d8841983cd1485315e0" }
-central-identity = { git = "https://github.com/AceVik/baylee-central.git", rev = "2a09bcd72aa57f265ead5d8841983cd1485315e0" }
-central-migration = { git = "https://github.com/AceVik/baylee-central.git", rev = "2a09bcd72aa57f265ead5d8841983cd1485315e0" }
-central-policy = { git = "https://github.com/AceVik/baylee-central.git", rev = "2a09bcd72aa57f265ead5d8841983cd1485315e0" }
-central-postgres = { git = "https://github.com/AceVik/baylee-central.git", rev = "2a09bcd72aa57f265ead5d8841983cd1485315e0" }
+central-http = { git = "https://github.com/AceVik/baylee-central.git", rev = "02cc35896aa53c6f14a9be744ab1ed62ec9d9398" }
+central-identity = { git = "https://github.com/AceVik/baylee-central.git", rev = "02cc35896aa53c6f14a9be744ab1ed62ec9d9398" }
+central-migration = { git = "https://github.com/AceVik/baylee-central.git", rev = "02cc35896aa53c6f14a9be744ab1ed62ec9d9398" }
+central-policy = { git = "https://github.com/AceVik/baylee-central.git", rev = "02cc35896aa53c6f14a9be744ab1ed62ec9d9398" }
+central-postgres = { git = "https://github.com/AceVik/baylee-central.git", rev = "02cc35896aa53c6f14a9be744ab1ed62ec9d9398" }
 baylee-core = { path = "crates/baylee-core" }
 baylee-cardtext = { path = "crates/baylee-cardtext" }
 baylee-deckio = { path = "crates/baylee-deckio" }

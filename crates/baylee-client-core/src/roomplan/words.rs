@@ -13,7 +13,12 @@ use crate::assistant::Ask;
 use crate::assistant::steps::{Chair, Earlier, MAX_NAMED, Picture, Step, StepsAsk, Who};
 use crate::assistant::{MAX_NAME_CHARS, TableLoops};
 use baylee_core::preset::{AIProfile, LoopPolicy};
+use ordinary::Ordinary;
+use std::cmp::Reverse;
 use std::ops::Range;
+
+mod ordinary;
+pub use ordinary::speaks_of_a_password;
 
 /// What the numbers in a picture stand for, by id, in its order.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -24,70 +29,10 @@ pub struct Names {
     pub lists: Vec<String>,
     /// The gateway's models.
     pub models: Vec<String>,
+    /// What the host wrote that is a player's name and something else as
+    /// well: it was taken for no name, and the host is told.
+    pub unsure: Vec<String>,
 }
-
-/// How a password is called in the client's languages, by a part of the word.
-const PASSWORDS: &[&str] = &[
-    "password",
-    "passwor",
-    "passwort",
-    "kennwort",
-    "passcode",
-    "contraseñ",
-    "contrasen",
-    "mot de passe",
-    "motdepasse",
-    "parola d'ordine",
-    "senha",
-    "парол",
-    "パスワード",
-    "暗証",
-    "비밀번호",
-    "패스워드",
-    "암호",
-    "密码",
-    "密碼",
-    "口令",
-];
-
-/// Whether a sentence speaks of a password. Such a sentence is not sent: the
-/// password might stand in it.
-#[must_use]
-pub fn speaks_of_a_password(words: &str) -> bool {
-    let words = words.to_lowercase();
-    PASSWORDS.iter().any(|part| words.contains(part))
-}
-
-/// Words that name a thing of the room and nobody in it. A player called
-/// one of these is meant only where they are called by all of their name.
-const COMMON: &[&str] = &[
-    "player",
-    "players",
-    "spieler",
-    "team",
-    "teams",
-    "seat",
-    "seats",
-    "platz",
-    "plätze",
-    "chair",
-    "host",
-    "gast",
-    "guest",
-    "table",
-    "tisch",
-    "room",
-    "raum",
-    "deck",
-    "decks",
-    "commander",
-    "duel",
-    "the",
-    "and",
-    "und",
-    "der",
-    "die",
-];
 
 /// Central takes a name of at most so many letters.
 fn short(piece: &Range<usize>) -> bool {
@@ -147,7 +92,7 @@ fn word_is(word: &str, name: &str) -> Option<Sure> {
     if word == name {
         Some(Sure::Whole)
     } else if name_len >= 3 && word.starts_with(name) && word_len <= name_len + 2
-        || word_len >= 3 && name.starts_with(word)
+        || (word_len >= 4 || word_len == 3 && name_len <= 6) && name.starts_with(word)
     {
         Some(Sure::Part)
     } else if word_len >= 5 && name_len >= 5 && near(word, name) {
@@ -157,33 +102,68 @@ fn word_is(word: &str, name: &str) -> Option<Sure> {
     }
 }
 
-/// Where `text` names a person called `name`, and how surely.
-fn person(text: &str, words: &[Word], name: &str) -> Option<(Sure, Range<usize>)> {
+/// A place in a sentence that may name somebody.
+#[derive(Clone)]
+struct Place {
+    sure: Sure,
+    at: Range<usize>,
+}
+
+impl Place {
+    /// All of a name goes before a part of one, and more of it before less.
+    fn rank(&self) -> (Sure, Reverse<usize>) {
+        (self.sure, Reverse(self.at.len()))
+    }
+
+    fn meets(&self, other: &Self) -> bool {
+        self.at.start < other.at.end && other.at.start < self.at.end
+    }
+}
+
+/// Every place where a sentence names a person called `name`. The second
+/// list is where it says all of the name and that is an ordinary word, which
+/// names nobody.
+fn places(text: &str, words: &[Word], name: &str, ordinary: &Ordinary) -> (Vec<Place>, Vec<Place>) {
     // Names are shown with a number after them where the name is not alone.
     let name = name.split('#').next().unwrap_or(name).trim().to_lowercase();
-    if name.is_empty() {
-        return None;
-    }
     let parts = self::words(&name);
-    if let Some(at) = run(
-        words,
-        &parts.iter().map(|w| w.plain.as_str()).collect::<Vec<_>>(),
-    ) {
-        return Some((Sure::Whole, at));
+    let mut found = Vec::new();
+    if parts.is_empty() {
+        return (found, Vec::new());
+    }
+    let whole: Vec<&str> = parts.iter().map(|word| word.plain.as_str()).collect();
+    let mut add = |sure, at: Range<usize>| {
+        let place = Place { sure, at };
+        if !found.iter().any(|known: &Place| known.meets(&place)) {
+            found.push(place);
+        }
+    };
+    for part in words.windows(whole.len()) {
+        if part
+            .iter()
+            .zip(&whole)
+            .all(|(word, name)| word.plain == *name)
+        {
+            add(Sure::Whole, part[0].at.start..part[part.len() - 1].at.end);
+        }
     }
     // Writing without spaces has no words to compare.
-    if !name.is_ascii()
-        && name.chars().count() >= 2
-        && let Some(at) = text.find(&name)
-    {
-        return Some((Sure::Whole, at..at + name.len()));
+    if name.chars().any(ordinary::unspaced) && name.chars().nth(1).is_some() {
+        for (at, _) in text.match_indices(&name) {
+            add(Sure::Whole, at..at + name.len());
+        }
     }
-    let first = parts.first()?;
-    words
-        .iter()
-        .filter(|word| !COMMON.contains(&word.plain.as_str()))
-        .filter_map(|word| Some((word_is(&word.plain, &first.plain)?, word.at.clone())))
-        .min_by_key(|(sure, at)| (*sure, at.start))
+    if whole.iter().all(|word| ordinary.word(word)) {
+        return (Vec::new(), found);
+    }
+    if let Some(telling) = whole.iter().find(|word| !ordinary.word(word)) {
+        for word in words.iter().filter(|word| !ordinary.word(&word.plain)) {
+            if let Some(sure) = word_is(&word.plain, telling) {
+                add(sure.max(Sure::Part), word.at.clone());
+            }
+        }
+    }
+    (found, Vec::new())
 }
 
 /// Where the words hold `name` word by word.
@@ -202,7 +182,7 @@ fn run(words: &[Word], name: &[&str]) -> Option<Range<usize>> {
 /// The longest run of the words that stands in `name`, with how many letters
 /// it has and whether it is all of the name. Words that every name has do
 /// not count alone.
-fn title(words: &[Word], name: &str) -> Option<(usize, bool, Range<usize>)> {
+fn title(words: &[Word], name: &str, ordinary: &Ordinary) -> Option<(usize, bool, Range<usize>)> {
     let parts = self::words(&name.to_lowercase());
     let mut best: Option<(usize, bool, Range<usize>)> = None;
     for from in 0..words.len() {
@@ -214,7 +194,7 @@ fn title(words: &[Word], name: &str) -> Option<(usize, bool, Range<usize>)> {
             let whole = wanted.len() == parts.len();
             let telling = wanted
                 .iter()
-                .any(|word| word.chars().count() >= 4 && !COMMON.contains(word));
+                .any(|word| word.chars().count() >= 4 && !ordinary.listed(word));
             let letters = wanted.iter().map(|word| word.chars().count()).sum();
             if (whole || telling) && best.as_ref().is_none_or(|(most, ..)| letters > *most) {
                 best = Some((letters, whole, words[from].at.start..words[to - 1].at.end));
@@ -228,7 +208,8 @@ fn title(words: &[Word], name: &str) -> Option<(usize, bool, Range<usize>)> {
 /// that fits it best, in the order of the words.
 fn titles<'a>(
     prompts: &[String],
-    list: impl Iterator<Item = (&'a str, &'a str, bool)> + Clone,
+    ordinary: &Ordinary,
+    list: &(impl Iterator<Item = (&'a str, &'a str, bool)> + Clone),
 ) -> Vec<(String, String)> {
     let mut found: Vec<(String, String)> = Vec::new();
     for prompt in prompts {
@@ -236,7 +217,7 @@ fn titles<'a>(
         let mut hits: Vec<(Range<usize>, bool, bool, &str)> = list
             .clone()
             .filter_map(|(id, name, first)| {
-                let (_, whole, at) = title(&words, name)?;
+                let (_, whole, at) = title(&words, name, ordinary)?;
                 Some((at, whole, first, id))
             })
             .collect();
@@ -263,11 +244,17 @@ fn titles<'a>(
     found
 }
 
-/// The people the words name: for each chair the piece of the words. Somebody
-/// called by all of their name is meant before somebody whose name only
-/// begins so.
-fn people(prompts: &[String], table: &Table) -> Vec<Option<String>> {
+/// The people the words name: for each chair the piece of the words, and
+/// what was taken for no name although somebody has it. Somebody called by
+/// all of their name is meant before somebody whose name only begins so; a
+/// piece that fits two people alike names neither.
+fn people(
+    prompts: &[String],
+    table: &Table,
+    ordinary: &Ordinary,
+) -> (Vec<Option<String>>, Vec<String>) {
     let mut called: Vec<Option<(Sure, String)>> = vec![None; table.chairs.len()];
+    let mut unsure: Vec<String> = Vec::new();
     for prompt in prompts {
         let words = words(prompt);
         let lower = prompt.to_lowercase();
@@ -278,44 +265,59 @@ fn people(prompts: &[String], table: &Table) -> Vec<Option<String>> {
         } else {
             ""
         };
-        let mut hits: Vec<(usize, Sure, Range<usize>)> = table
-            .chairs
-            .iter()
-            .enumerate()
-            .filter(|(_, chair)| chair.kind == Kind::Person)
-            .filter_map(|(at, chair)| {
-                let (sure, piece) = person(text, &words, &chair.name)?;
-                Some((at, sure, piece))
-            })
-            .collect();
-        let surest = |piece: &Range<usize>, hits: &[(usize, Sure, Range<usize>)]| {
-            hits.iter()
-                .filter(|(_, _, other)| other.start < piece.end && piece.start < other.end)
-                .map(|(_, sure, _)| *sure)
-                .min()
-        };
-        let all = hits.clone();
-        hits.retain(|(_, sure, piece)| surest(piece, &all) == Some(*sure));
-        hits.retain(|(_, _, piece)| short(piece));
-        for (at, sure, piece) in hits {
-            if called[at].as_ref().is_none_or(|(known, _)| sure < *known)
-                && let Some(piece) = prompt.get(piece)
+        let mut hits: Vec<(usize, Place)> = Vec::new();
+        let mut doubts: Vec<Place> = Vec::new();
+        let people = table.chairs.iter().enumerate();
+        for (at, chair) in people.filter(|(_, chair)| chair.kind == Kind::Person) {
+            let (found, plain) = places(text, &words, &chair.name, ordinary);
+            hits.extend(found.into_iter().map(|place| (at, place)));
+            doubts.extend(plain);
+        }
+        for (at, place) in &hits {
+            let rival = hits
+                .iter()
+                .filter(|(other, theirs)| other != at && theirs.meets(place))
+                .map(|(_, theirs)| theirs.rank())
+                .min();
+            if rival.is_some_and(|rival| rival < place.rank()) {
+                continue;
+            }
+            if rival == Some(place.rank()) {
+                doubts.push(place.clone());
+            } else if short(&place.at)
+                && called[*at]
+                    .as_ref()
+                    .is_none_or(|(known, _)| place.sure < *known)
+                && let Some(piece) = prompt.get(place.at.clone())
             {
-                called[at] = Some((sure, piece.to_owned()));
+                called[*at] = Some((place.sure, piece.to_owned()));
+            }
+        }
+        doubts.sort_by_key(|place| place.at.start);
+        for piece in doubts
+            .iter()
+            .filter(|place| short(&place.at))
+            .filter_map(|place| prompt.get(place.at.clone()))
+        {
+            let same = |known: &String| known.to_lowercase() == piece.to_lowercase();
+            if unsure.len() < 3 && !unsure.iter().any(same) {
+                unsure.push(piece.to_owned());
             }
         }
     }
-    called
-        .into_iter()
-        .map(|found| found.map(|(_, piece)| piece))
-        .collect()
+    let called = called.into_iter();
+    (
+        called.map(|found| found.map(|(_, piece)| piece)).collect(),
+        unsure,
+    )
 }
 
 /// The room for the model, and what its lists stand for here. `prompts` are
 /// all the host's sentences the ask holds.
 #[must_use]
 pub fn picture(table: &Table, facts: &Facts, prompts: &[String]) -> (Picture, Names) {
-    let called = people(prompts, table);
+    let ordinary = Ordinary::of(facts.lang);
+    let (called, unsure) = people(prompts, table, &ordinary);
     let levels: Vec<String> = AIProfile::NAMED
         .iter()
         .map(|(key, _)| (*key).to_owned())
@@ -356,21 +358,15 @@ pub fn picture(table: &Table, facts: &Facts, prompts: &[String]) -> (Picture, Na
             }
         })
         .collect();
-    let decks = titles(
-        prompts,
-        facts
-            .decks
-            .iter()
-            .map(|deck| (&*deck.id, &*deck.name, deck.own)),
-    );
-    let lists = titles(
-        prompts,
-        facts.lists.iter().map(|(id, name)| (&**id, &**name, true)),
-    );
-    let models = titles(
-        prompts,
-        facts.models.iter().map(|(id, name)| (&**id, &**name, true)),
-    );
+    let decks = facts.decks.iter();
+    let decks = decks.map(|deck| (&*deck.id, &*deck.name, deck.own));
+    let decks = titles(prompts, &ordinary, &decks);
+    let lists = facts.lists.iter();
+    let lists = lists.map(|list| (&*list.id, &*list.name, true));
+    let lists = titles(prompts, &ordinary, &lists);
+    let models = facts.models.iter();
+    let models = models.map(|(id, name)| (&**id, &**name, true));
+    let models = titles(prompts, &ordinary, &models);
     let split =
         |found: Vec<(String, String)>| -> (Vec<String>, Vec<String>) { found.into_iter().unzip() };
     let (deck_words, deck_ids) = split(decks);
@@ -398,6 +394,7 @@ pub fn picture(table: &Table, facts: &Facts, prompts: &[String]) -> (Picture, Na
             decks: deck_ids,
             lists: list_ids,
             models: model_ids,
+            unsure,
         },
     )
 }
@@ -423,7 +420,8 @@ pub fn ask(
             .into_iter()
             .filter_map(|mut past| {
                 past.step = renumber(past.step, before.names(), &names)?;
-                Some(past)
+                // Whose chair it is may have changed since.
+                past.step.misplaced(&room).next().is_none().then_some(past)
             })
             .collect();
         let mut ask = StepsAsk {

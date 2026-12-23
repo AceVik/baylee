@@ -6,6 +6,7 @@ RoomStepsGroupSeats = 자리와 팀
 RoomStepsGroupPlayers = AI와 Deck
 RoomStepsGroupRules = 규칙과 시작
 RoomStepsGroupRoom = 방
+RoomStepsGroupHost = 새 방장
 RoomStepsNow = 지금
 RoomStepsThen = 변경 후
 # Arguments: what, from, to
@@ -22,6 +23,9 @@ RoomStepsFix = { $player }: 자리 고정
 RoomStepsUnfix = { $player }: 자리 고정 해제
 # Arguments: player, what
 RoomStepsStart = { $player } 시작: { $what }
+# Arguments: player, what
+RoomStepsStartMore = { $player } 시작 시 추가: { $what }
+RoomStepsCardUnknown = 알 수 없는 카드
 # Arguments: player
 RoomStepsStartPlain = { $player } 시작: 규칙대로, 추가 없음
 # Arguments: player, other
@@ -37,6 +41,8 @@ RoomStepsDecks =
 RoomStepsDeckOwn = { $player }: 기본 Deck 사용
 # Arguments: player
 RoomStepsHost = 새 방장: { $player }
+# Arguments: player
+RoomStepsHostNote = 그 뒤로는 { $player }만 이 방을 관리하고 돌려줄 수 있습니다.
 RoomStepsReady = 준비됨
 RoomStepsNotReady = 준비 안 됨
 RoomStepsBegin = 게임 시작
@@ -68,8 +74,7 @@ RoomStepsNoTeams = 아직 두 팀이 없습니다.
 RoomStepsNoPersonStays = 플레이어가 자리를 잃게 됩니다.
 RoomStepsNoGiantSeats = 쌍두거인은 네 자리입니다.
 RoomStepsNoGiantLife = 쌍두거인은 모두 같은 생명점 30 또는 60으로 시작합니다.
-# Arguments: card
-RoomStepsNoCard = “{ $card }”라는 카드는 없습니다.
+RoomStepsNoCard = 이 클라이언트가 모르는 카드가 있습니다.
 RoomStepsNoManyCards = 한 자리의 시작 카드가 너무 많습니다.
 RoomStepsNoDeck = 맞는 Deck을 찾지 못했습니다.
 # Arguments: deck
@@ -96,12 +101,14 @@ RoomStepsAccept =
 RoomStepsRefuse = 거절
 RoomStepsRefused = 거절했습니다. 바뀐 것은 없습니다. 무엇을 다르게 할지 말하세요.
 RoomStepsChanged = 방이 바뀌었습니다. 표시된 줄을 다시 확인했습니다.
+# Arguments: piece
+RoomStepsUnsure = “{ $piece }”은(는) 여기서 여러 뜻이 될 수 있어 플레이어 이름으로 보지 않았습니다. 자리 번호로 말해 주세요.
 RoomStepsNothing = 바꿀 것을 찾지 못했습니다.
 RoomStepsDraft = 먼저 내 변경 사항을 저장하거나 취소하세요.
 RoomStepsAsking = 도우미가 아직 생각 중입니다.
 RoomStepsNoLine = 가능한 변경이 선택되지 않았습니다.
 # Arguments: done, count
-RoomStepsRunning = { $count }개 중 { $done }개 완료
+RoomStepsRunning = { $count }단계 중 { $done }단계
 RoomStepsStopping = 이 변경 뒤에 멈춥니다
 RoomStepsStop = 멈추기
 # Arguments: count
@@ -113,13 +120,18 @@ RoomStepsUndone = 되돌렸습니다. 방이 이전과 같습니다.
 RoomStepsUndonePart = 다음을 빼고 되돌렸습니다:
 RoomStepsStayModel = 떠난 AI 모델은 저절로 돌아오지 않습니다.
 RoomStepsStayDecks = 이 기기는 AI의 이전 Deck을 모릅니다.
+RoomStepsStayOwnDeck = 내 Deck은 지금 그대로 남습니다.
 RoomStepsStayList = 이 기기는 이전 금지 목록을 모릅니다.
 RoomStepsStayReady = 플레이어가 다시 준비를 알려야 합니다.
 # Arguments: done, count
-RoomStepsStopped = { $count }개 중 { $done }개 뒤에 멈춤
+RoomStepsStopped = 멈췄습니다. { $count }단계 중 { $done }단계가 끝났습니다.
 # Arguments: change
 RoomStepsStoppedAt = 안 됨: { $change }
+# Arguments: change
+RoomStepsOpen = 확인되지 않음: { $change }
 RoomStepsStopRefused = 방이 받아들이지 않았습니다.
+RoomStepsStopLost = 서버에 연결할 수 없었습니다. 이 변경은 이루어졌을 수도 있습니다.
+RoomStepsStopUnseen = 방에 아직 이 변경이 보이지 않습니다. 이루어졌을 수도 있습니다.
 RoomStepsStopChanged = 그사이 다른 사람이 방을 바꿨습니다.
 RoomStepsStopHost = 직접 멈췄습니다.
 # Arguments: control

@@ -23,7 +23,7 @@ use baylee_client_core::roomplan::Facts;
 pub(super) use draw::{hint, panel};
 use facts::{Known, Reads, facts, table};
 use run::{Done, Run};
-pub(in crate::lobby) use run::{failed, stop, tend};
+pub(in crate::lobby) use run::{heard, said, stop, tend};
 
 use baylee_client_core::assistant::steps::{Step, Steps};
 use baylee_client_core::assistant::{Ask, Task};
@@ -108,7 +108,10 @@ impl State {
 /// without any Central the examples still work.
 pub(super) fn stepped(state: &LobbyState) -> bool {
     let core = &state.assist.core;
-    core.offered(Task::RoomSteps) || !core.offered(Task::Room)
+    core.offered(Task::RoomSteps)
+        || !core.offered(Task::Room)
+        // What is on the card is brought to its end there.
+        || !matches!(state.room_steps.stage, Stage::Idle)
 }
 
 /// The room and session the host is in.
@@ -133,11 +136,6 @@ pub(super) fn send(state: &mut LobbyState, words: &str) -> bool {
     if !enter(state) || state.room_steps.running() {
         return false;
     }
-    // It might stand in the words, and nothing here could set it anyway.
-    if roomplan::speaks_of_a_password(words) {
-        state.starts.problem = Some(Phrase::RoomStepsPassword);
-        return false;
-    }
     let Some(table) = table(state) else {
         return false;
     };
@@ -148,11 +146,8 @@ pub(super) fn send(state: &mut LobbyState, words: &str) -> bool {
         _ => None,
     };
     let (ask, names) = roomplan::ask(words, &table, &facts, last);
-    let mut prompts = ask
-        .earlier
-        .as_ref()
-        .map(|earlier| earlier.prompts.clone())
-        .unwrap_or_default();
+    let earlier = ask.earlier.as_ref();
+    let mut prompts = earlier.map_or_default(|earlier| earlier.prompts.clone());
     prompts.push(words.to_owned());
     if !state.assist.send(Task::RoomSteps, Ask::RoomSteps(ask)) {
         return false;
@@ -296,11 +291,7 @@ pub(super) fn handle(press: Press, state: &mut LobbyState, scroll: &mut Scrolled
                 && hold(state).is_none()
             {
                 let run = Run::accept(proposal);
-                state.room_target = None;
-                state.room_detail = None;
-                state.room_steps.stage = Stage::Running(Box::new(run));
-                state.lobby.park_caret();
-                scroll.set(List::ChairSheet, 0.);
+                run_it(state, scroll, run);
             }
         }
         Press::Refuse => {
@@ -314,11 +305,20 @@ pub(super) fn handle(press: Press, state: &mut LobbyState, scroll: &mut Scrolled
             if let Stage::Done(done) = &state.room_steps.stage
                 && let Some(run) = run::back(state, done)
             {
-                state.room_steps.stage = Stage::Running(Box::new(run));
+                run_it(state, scroll, run);
             }
         }
         Press::Away => state.room_steps.stage = Stage::Idle,
     }
+}
+
+/// The room is in no other editor while presses are under way.
+fn run_it(state: &mut LobbyState, scroll: &mut Scrolled, run: Run) {
+    state.room_target = None;
+    state.room_detail = None;
+    state.room_steps.stage = Stage::Running(Box::new(run));
+    state.lobby.park_caret();
+    scroll.set(List::ChairSheet, 0.);
 }
 
 /// Why the lines cannot be accepted now.

@@ -3,9 +3,11 @@
 
 use super::lines::{Facts, Line, Offered, State, What};
 use super::route::Goal;
-use super::table::{Kind, Press, Table};
+use super::table::{Chair, Kind, Press, Table};
 use super::words::Names;
-use crate::assistant::steps::{Earlier, Fate, GameKind, MAX_EARLIER, MAX_STEPS, Past, Step, Steps};
+use crate::assistant::steps::{
+    Cannot, Earlier, Fate, GameKind, MAX_EARLIER, MAX_STEPS, Past, Step, Steps,
+};
 use baylee_core::preset::{AIProfile, TableFormat};
 
 /// One of each basic land.
@@ -79,34 +81,91 @@ impl Proposal {
             lines: Vec::new(),
             presses: Vec::new(),
         };
-        let mut dice = Dice(next.facts.seed);
-        let mut dealt = Vec::new();
         for (at, step) in steps.steps.iter().enumerate() {
-            for what in next.read(step, &mut dice, &mut dealt) {
-                if next.lines.iter().any(|line| line.what == what) {
-                    continue;
-                }
-                next.lines.push(Line {
-                    what,
-                    on: true,
-                    state: State::Can,
-                    news: false,
-                    step: at,
-                });
+            for what in next.read(step) {
+                next.line(at, what);
             }
         }
+        next.judge();
+        next.give(&steps.steps);
         next.judge();
         // What is so already is no change; it is only said where nothing
         // else is left to say.
         if next.lines.iter().any(|line| line.state != State::Already) {
             next.lines.retain(|line| line.state != State::Already);
         }
-        next.lines.sort_by_key(Line::group);
+        next.lines.sort_by_key(|line| (line.group(), line.step));
         next
     }
 
-    /// One step as the lines it stands for.
-    fn read(&self, step: &Step, dice: &mut Dice, dealt: &mut Vec<String>) -> Vec<What> {
+    fn line(&mut self, step: usize, what: What) {
+        if !self.lines.iter().any(|line| line.what == what) {
+            self.lines.push(Line {
+                what,
+                on: true,
+                state: State::Can,
+                news: false,
+                step,
+            });
+        }
+    }
+
+    /// The lines of the steps that give decks. Which ones fit is only known
+    /// at the table all other lines lead to, and once the host has theirs.
+    fn give(&mut self, steps: &[Step]) {
+        let mut dice = Dice(self.facts.seed);
+        let mut dealt = Vec::new();
+        let mut table = self.goal.table.clone();
+        for own in [true, false] {
+            for (at, step) in steps.iter().enumerate() {
+                let Step::Decks {
+                    seats,
+                    named,
+                    fitting,
+                } = step
+                else {
+                    continue;
+                };
+                for who in seats.iter().map(|seat| seat.saturating_sub(1)) {
+                    let mine = |chair: &Chair| chair.who == who && chair.you;
+                    if table.chairs.iter().any(mine) != own {
+                        continue;
+                    }
+                    let decks =
+                        self.deal(table.held(), own, named, *fitting, &mut dice, &mut dealt);
+                    let first = decks.first().map(|(id, _)| id);
+                    let first = self.facts.decks.iter().find(|deck| Some(&deck.id) == first);
+                    if own && let Some(deck) = first {
+                        table.played.clone_from(&deck.format);
+                    }
+                    self.line(at, What::Decks { who, decks });
+                }
+            }
+        }
+    }
+
+    /// What each of these chairs starts with.
+    fn starts(&self, seats: &[u8], life: Option<u16>, lands: bool, cards: &[String]) -> Vec<What> {
+        let mut all: Vec<String> = Vec::new();
+        if lands {
+            all.extend(LANDS.map(str::to_owned));
+        }
+        let known = cards.iter().map(|name| self.facts.cards.get(name));
+        let unknown = known.clone().any(|card| card.is_none());
+        all.extend(known.flatten().cloned());
+        let who = seats.iter().map(|seat| seat.saturating_sub(1));
+        who.map(|who| What::Start {
+            who,
+            life,
+            cards: all.clone(),
+            unknown,
+        })
+        .collect()
+    }
+
+    /// One step as the lines it stands for; decks are given by
+    /// [`Self::give`].
+    fn read(&self, step: &Step) -> Vec<What> {
         let who = |seat: &u8| seat.saturating_sub(1);
         let each = |seats: &[u8], line: &dyn Fn(u8) -> What| -> Vec<What> {
             seats.iter().map(|seat| line(who(seat))).collect()
@@ -150,25 +209,7 @@ impl Proposal {
                 life,
                 lands,
                 cards,
-            } => {
-                let mut all: Vec<String> = Vec::new();
-                if *lands {
-                    all.extend(LANDS.map(str::to_owned));
-                }
-                let mut unknown = None;
-                for name in cards {
-                    match self.facts.cards.get(name) {
-                        Some(card) => all.push(card.clone()),
-                        None => unknown = unknown.or_else(|| Some(name.clone())),
-                    }
-                }
-                each(seats, &|who| What::Start {
-                    who,
-                    life: *life,
-                    cards: all.clone(),
-                    unknown: unknown.clone(),
-                })
-            }
+            } => self.starts(seats, *life, *lands, cards),
             Step::ClearStart { seats } => each(seats, &|who| What::ClearStart { who }),
             Step::CopyStart { seats, from } => {
                 let from = who(from);
@@ -179,14 +220,15 @@ impl Proposal {
                 team: *team,
                 name: name.clone(),
             }],
-            Step::BanList { list } => vec![What::BanList(list.and_then(|at| {
-                let id = self.names.lists.get(usize::from(at).checked_sub(1)?)?;
-                self.facts
-                    .lists
-                    .iter()
-                    .find(|(list, _)| list == id)
-                    .cloned()
-            }))],
+            Step::BanList { list: None } => vec![What::BanList(None)],
+            Step::BanList { list: Some(at) } => {
+                let id = usize::from(*at).checked_sub(1);
+                let id = id.and_then(|at| self.names.lists.get(at));
+                let list = self.facts.lists.iter().find(|list| Some(&list.id) == id);
+                vec![list.map_or(What::Cannot(Cannot::Unclear), |list| {
+                    What::BanList(Some(list.clone()))
+                })]
+            }
             Step::House { seats, level } => {
                 let level = level.and_then(|at| {
                     let at = usize::from(at).checked_sub(1)?;
@@ -209,17 +251,7 @@ impl Proposal {
                 }]
             }
             Step::Open { seats } => each(seats, &|who| What::Open { who }),
-            Step::Decks {
-                seats,
-                named,
-                fitting,
-            } => seats
-                .iter()
-                .map(|seat| What::Decks {
-                    who: who(seat),
-                    decks: self.deal(who(seat), named, *fitting, dice, dealt),
-                })
-                .collect(),
+            Step::Decks { .. } => Vec::new(),
             Step::Host { seat } => vec![What::Host { who: who(seat) }],
             Step::Invite {} => vec![What::Invite],
             Step::Ready { ready } => vec![What::Ready(*ready)],
@@ -237,31 +269,18 @@ impl Proposal {
         })
     }
 
-    /// Which of [`Offered::fits`] holds once the steps are done.
-    pub(super) fn takes(&self) -> usize {
-        let game = self.steps.iter().find_map(|step| match step {
-            Step::Rules { game, .. } => *game,
-            _ => None,
-        });
-        usize::from(game.unwrap_or_else(|| game_of(&self.base)) == GameKind::Mixed)
-    }
-
-    /// The decks a step names, and as many more that fit, the ones nobody
-    /// here has yet first.
+    /// The decks a step names, and as many more that fit a table held to
+    /// `format`, the ones nobody here has yet first. The host's own chair
+    /// gets one the table goes by already, where there is one.
     fn deal(
         &self,
-        who: u8,
+        format: Option<&str>,
+        own: bool,
         named: &[u8],
         fitting: u8,
         dice: &mut Dice,
         dealt: &mut Vec<String>,
     ) -> Vec<(String, String)> {
-        let own = self
-            .base
-            .chairs
-            .get(usize::from(who))
-            .is_some_and(|c| c.you);
-        let takes = self.takes();
         let old = self.facts.most <= 1;
         let mut decks: Vec<(String, String)> = named
             .iter()
@@ -273,13 +292,15 @@ impl Proposal {
             .collect();
         let fitting = usize::from(fitting).min(self.facts.most.saturating_sub(decks.len()));
         for _ in 0..fitting {
-            let free: Vec<&Offered> = self
-                .facts
-                .decks
-                .iter()
-                .filter(|deck| deck.fits[takes] && (deck.own || !own && !old))
-                .filter(|deck| !decks.iter().any(|(id, _)| *id == deck.id))
-                .collect();
+            let free = |alike: bool| -> Vec<&Offered> {
+                let all = self.facts.decks.iter();
+                all.filter(|deck| deck.fits(own, format) && (deck.own || !old))
+                    .filter(|deck| !alike || deck.fits(false, format))
+                    .filter(|deck| !decks.iter().any(|(id, _)| *id == deck.id))
+                    .collect()
+            };
+            let alike = free(true);
+            let free = if alike.is_empty() { free(false) } else { alike };
             let fresh: Vec<&&Offered> = free
                 .iter()
                 .filter(|deck| !dealt.contains(&deck.id))
@@ -323,6 +344,13 @@ impl Proposal {
     /// What the lists of the picture stood for.
     pub(super) const fn names(&self) -> &Names {
         &self.names
+    }
+
+    /// What in those words is a player's name and something else as well,
+    /// and was taken for no name.
+    #[must_use]
+    pub fn unsure(&self) -> &[String] {
+        &self.names.unsure
     }
 
     /// The host's words that led here.

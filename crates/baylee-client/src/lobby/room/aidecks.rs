@@ -314,8 +314,7 @@ pub(in crate::lobby) fn summary(deck: &HouseDeck) -> DeckSummary {
 /// The format every deck of this table is held to; `None` where the table
 /// takes any.
 pub(super) fn held_to(game: &GameSummary) -> Option<&str> {
-    play::table_format(game)
-        .filter(|&format| format != play::DUEL && format != play::MIXED && format != "freeform")
+    play::held(play::table_format(game))
 }
 
 /// Why an AI cannot have this deck at this table.
@@ -332,8 +331,13 @@ pub(in crate::lobby) fn refusal(
         let label = baylee_client_core::lobby::shelf::format_label(lang, format);
         return Some(Phrase::RoomOtherFormat.fill(lang, &[&label]));
     }
-    (deck.legality.illegal() && !deck.legality.only_its_sideboard())
-        .then(|| Phrase::DeckTileIllegal.text(lang).to_owned())
+    breaks_its_format(deck).then(|| Phrase::DeckTileIllegal.text(lang).to_owned())
+}
+
+/// Whether a deck breaks its format's rules in more than its sideboard, which
+/// no AI plays.
+pub(super) fn breaks_its_format(deck: &DeckSummary) -> bool {
+    deck.legality.illegal() && !deck.legality.only_its_sideboard()
 }
 
 /// The deck a listed one is, where this player may open it. A deck lent by a
@@ -682,8 +686,15 @@ pub(in crate::lobby) fn next(state: &mut LobbyState) -> Option<LobbyRequest> {
         state.lobby.leave_chair_decks();
         return None;
     }
-    answered(state)
-        .or_else(|| state.lobby.read_chair_decks())
+    let own = answered(state);
+    // The presses of the host's assistant are told apart by their answers,
+    // so nothing else is asked for between them.
+    if own.is_some() || state.room_steps.running() {
+        return own;
+    }
+    state
+        .lobby
+        .read_chair_decks()
         .or_else(|| ask_for_the_shelf(state))
         .or_else(|| settle(state))
 }

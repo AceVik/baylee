@@ -8,6 +8,7 @@ RoomStepsGroupSeats = Seats and teams
 RoomStepsGroupPlayers = AIs and decks
 RoomStepsGroupRules = Rules and start
 RoomStepsGroupRoom = Room
+RoomStepsGroupHost = New host
 RoomStepsNow = Now
 RoomStepsThen = After
 # One change of a setting: what, from what, to what.
@@ -25,6 +26,9 @@ RoomStepsFix = { $player } keeps this seat
 RoomStepsUnfix = { $player } may change seats again
 # Arguments: player, what
 RoomStepsStart = { $player } starts with { $what }
+# Arguments: player, what
+RoomStepsStartMore = { $player } also starts with { $what }
+RoomStepsCardUnknown = an unknown card
 # Arguments: player
 RoomStepsStartPlain = { $player } starts by the rules, with nothing extra
 # Arguments: player, other
@@ -41,6 +45,8 @@ RoomStepsDecks =
 RoomStepsDeckOwn = { $player } plays its default deck
 # Arguments: player
 RoomStepsHost = { $player } becomes the host
+# Arguments: player
+RoomStepsHostNote = After that only { $player } can arrange this room and give it back.
 RoomStepsReady = You are ready
 RoomStepsNotReady = You are not ready
 RoomStepsBegin = Start the game
@@ -73,8 +79,7 @@ RoomStepsNoTeams = There are no two teams yet.
 RoomStepsNoPersonStays = A player would lose their seat.
 RoomStepsNoGiantSeats = Two-Headed Giant has four seats.
 RoomStepsNoGiantLife = Two-Headed Giant starts with 30 or 60 life, the same for everyone.
-# Arguments: card
-RoomStepsNoCard = There is no card called “{ $card }”.
+RoomStepsNoCard = This client doesn’t know one of these cards.
 RoomStepsNoManyCards = Too many starting cards for one seat.
 RoomStepsNoDeck = No matching deck found.
 # Arguments: deck
@@ -102,12 +107,14 @@ RoomStepsAccept =
 RoomStepsRefuse = Refuse
 RoomStepsRefused = Refused, nothing was changed. Say what should be different.
 RoomStepsChanged = The room has changed. The marked lines were checked again.
+# Arguments: piece
+RoomStepsUnsure = I didn’t take “{ $piece }” for a player’s name, because it can mean more than one thing here. Say the seat instead.
 RoomStepsNothing = The assistant found nothing to change.
 RoomStepsDraft = Save or discard your own changes first.
 RoomStepsAsking = The assistant is still thinking.
 RoomStepsNoLine = No possible change is selected.
 # Arguments: done, count
-RoomStepsRunning = { $done } of { $count } done
+RoomStepsRunning = Step { $done } of { $count }
 RoomStepsStopping = Stopping after this change
 RoomStepsStop = Stop
 # Arguments: count
@@ -120,14 +127,19 @@ RoomStepsUndone = Undone. The room is as it was.
 RoomStepsUndonePart = Undone, except for this:
 RoomStepsStayModel = An AI model that has left doesn’t come back by itself.
 RoomStepsStayDecks = This device doesn’t know the AI’s earlier decks.
+RoomStepsStayOwnDeck = Your own deck stays as it is now.
 RoomStepsStayList = This device doesn’t know the earlier ban list.
 RoomStepsStayReady = Players have to say again that they are ready.
 # Arguments: done, count
-RoomStepsStopped = Stopped after { $done } of { $count }
+RoomStepsStopped = Stopped. { $done } of { $count } steps are done.
 # The change it stopped at.
 # Arguments: change
 RoomStepsStoppedAt = Not made: { $change }
+# Arguments: change
+RoomStepsOpen = Not confirmed: { $change }
 RoomStepsStopRefused = The room didn’t accept it.
+RoomStepsStopLost = The server couldn’t be reached. This change may have been made.
+RoomStepsStopUnseen = The room doesn’t show this change yet. It may have been made.
 RoomStepsStopChanged = Someone else changed the room in the meantime.
 RoomStepsStopHost = You stopped it.
 # Arguments: control

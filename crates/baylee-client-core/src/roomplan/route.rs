@@ -1,5 +1,6 @@
 //! From the room as it is to the room as it should be, press by press.
 
+use super::lines::{BanList, Listed};
 use super::table::{Kind, LEVEL, Press, Table};
 use baylee_core::preset::{AIProfile, RoomSetup};
 
@@ -15,8 +16,8 @@ pub struct Goal {
     pub table: Table,
     /// Chairs the gateway's models are asked for, by who has them now.
     pub models: Vec<(u8, String)>,
-    /// The ban list by id and name, where it is to change.
-    pub list: Option<Option<(String, String)>>,
+    /// The ban list, where it is to change.
+    pub list: Option<Option<BanList>>,
     /// Copy the invitation.
     pub invite: bool,
     /// Give the room to whoever this is.
@@ -42,7 +43,7 @@ impl Goal {
 
 struct Way {
     table: Table,
-    presses: Vec<(Press, Table)>,
+    presses: Presses,
 }
 
 impl Way {
@@ -199,15 +200,23 @@ impl Way {
     }
 
     fn decks(&mut self, goal: &Goal) -> Option<()> {
-        for next in &goal.table.chairs {
-            let seat = self.table.seat_of(next.who)?;
-            if let Some(decks) = &next.decks
-                && self.table.chair(seat)?.decks.as_ref() != Some(decks)
-            {
-                self.press(Press::Decks {
-                    seat,
-                    decks: decks.clone(),
-                })?;
+        // The host's first: the table is held to its format.
+        for own in [true, false] {
+            for next in goal.table.chairs.iter().filter(|next| next.you == own) {
+                let seat = self.table.seat_of(next.who)?;
+                if let Some(decks) = &next.decks
+                    && self.table.chair(seat)?.decks.as_ref() != Some(decks)
+                {
+                    self.press(Press::Decks {
+                        seat,
+                        decks: decks.clone(),
+                        format: if own {
+                            goal.table.played.clone()
+                        } else {
+                            String::new()
+                        },
+                    })?;
+                }
             }
         }
         for (who, profile) in &goal.models {
@@ -223,7 +232,7 @@ impl Way {
 /// The presses that turn `now` into `goal`, each with the room it leaves.
 /// None where the room cannot be brought there.
 #[must_use]
-pub fn route(now: &Table, goal: &Goal) -> Option<Vec<(Press, Table)>> {
+pub fn route(now: &Table, goal: &Goal) -> Option<Presses> {
     let mut way = Way {
         table: now.clone(),
         presses: Vec::new(),
@@ -234,8 +243,7 @@ pub fn route(now: &Table, goal: &Goal) -> Option<Vec<(Press, Table)>> {
     way.seat(to)?;
     way.configure(to.chairs.len(), &to.name, &to.setup)?;
     if let Some(list) = &goal.list {
-        let (list, name) = list.clone().unzip();
-        way.press(Press::BanList { list, name })?;
+        way.press(Press::BanList { list: list.clone() })?;
     }
     way.sides(to)?;
     way.decks(goal)?;
@@ -261,20 +269,26 @@ pub enum Stay {
     Model,
     /// Decks this client never knew.
     Decks,
+    /// The host's own deck, which this client could not tell or which was
+    /// their first.
+    OwnDeck,
     /// A ban list this client cannot name.
     BanList,
     /// Who had said they are ready.
     Ready,
 }
 
+/// Presses, each with the room it leaves.
+pub type Presses = Vec<(Press, Table)>;
+
 /// The presses that bring back `before` from `now`, and what they leave as it
-/// is. `list` finds a ban list by its name in a listing.
+/// is. `list` finds a ban list as a listing says it.
 #[must_use]
 pub fn undo(
     now: &Table,
     before: &Table,
-    list: impl Fn(&str) -> Option<String>,
-) -> Option<(Vec<(Press, Table)>, Vec<Stay>)> {
+    list: impl Fn(&Listed) -> Option<BanList>,
+) -> Option<(Presses, Vec<Stay>)> {
     let mut goal = Goal::stay(before.clone());
     let mut stay = Vec::new();
     let mut added = now.next_who();
@@ -298,22 +312,26 @@ pub fn undo(
             chair.kind = Kind::Nobody;
             stay.push(Stay::Model);
         }
-        if chair.kind == Kind::House || chair.you || chair.kind == Kind::Nobody {
+        if chair.you {
+            if chair.decks.is_none() && present.decks.is_some() {
+                stay.push(Stay::OwnDeck);
+            }
+        } else if chair.kind == Kind::House || chair.kind == Kind::Nobody {
             if chair.decks.is_none() && present.decks.is_some() && chair.deck {
                 stay.push(Stay::Decks);
             }
         } else {
             chair.decks = None;
         }
-        if chair.kind == Kind::Person && chair.ready && !present.ready {
+        if chair.kind == Kind::Person && !chair.you && chair.ready && !present.ready {
             stay.push(Stay::Ready);
         }
     }
     if now.list != before.list {
         match &before.list {
             None => goal.list = Some(None),
-            Some(name) => match list(name) {
-                Some(id) => goal.list = Some(Some((id, name.clone()))),
+            Some(listed) => match list(listed) {
+                Some(list) => goal.list = Some(Some(list)),
                 None => stay.push(Stay::BanList),
             },
         }

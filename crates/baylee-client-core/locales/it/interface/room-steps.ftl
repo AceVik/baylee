@@ -6,6 +6,7 @@ RoomStepsGroupSeats = Posti e squadre
 RoomStepsGroupPlayers = IA e mazzi
 RoomStepsGroupRules = Regole e inizio
 RoomStepsGroupRoom = Stanza
+RoomStepsGroupHost = Nuovo host
 RoomStepsNow = Ora
 RoomStepsThen = Dopo
 # Arguments: what, from, to
@@ -22,6 +23,9 @@ RoomStepsFix = { $player } tiene questo posto
 RoomStepsUnfix = { $player } può di nuovo cambiare posto
 # Arguments: player, what
 RoomStepsStart = { $player } inizia con { $what }
+# Arguments: player, what
+RoomStepsStartMore = { $player } inizia anche con { $what }
+RoomStepsCardUnknown = una carta sconosciuta
 # Arguments: player
 RoomStepsStartPlain = { $player } inizia secondo le regole, senza extra
 # Arguments: player, other
@@ -39,6 +43,8 @@ RoomStepsDecks =
 RoomStepsDeckOwn = { $player } gioca il suo mazzo predefinito
 # Arguments: player
 RoomStepsHost = { $player } diventa l’host
+# Arguments: player
+RoomStepsHostNote = Dopo, solo { $player } potrà gestire questa stanza e restituirla.
 RoomStepsReady = Sei pronto
 RoomStepsNotReady = Non sei pronto
 RoomStepsBegin = Avvia la partita
@@ -70,8 +76,7 @@ RoomStepsNoTeams = Non ci sono ancora due squadre.
 RoomStepsNoPersonStays = Un giocatore perderebbe il posto.
 RoomStepsNoGiantSeats = Two-Headed Giant ha quattro posti.
 RoomStepsNoGiantLife = Two-Headed Giant inizia con 30 o 60 punti vita, uguali per tutti.
-# Arguments: card
-RoomStepsNoCard = Nessuna carta si chiama «{ $card }».
+RoomStepsNoCard = Il client non conosce una di queste carte.
 RoomStepsNoManyCards = Troppe carte iniziali per un posto.
 RoomStepsNoDeck = Nessun mazzo adatto trovato.
 # Arguments: deck
@@ -100,12 +105,14 @@ RoomStepsAccept =
 RoomStepsRefuse = Rifiuta
 RoomStepsRefused = Rifiutato, non è cambiato nulla. Di’ cosa deve essere diverso.
 RoomStepsChanged = La stanza è cambiata. Le righe segnate sono state ricontrollate.
+# Arguments: piece
+RoomStepsUnsure = Non ho preso «{ $piece }» per il nome di un giocatore, perché qui è ambiguo. Indica invece il posto.
 RoomStepsNothing = L’assistente non ha trovato nulla da cambiare.
 RoomStepsDraft = Prima salva o annulla le tue modifiche.
 RoomStepsAsking = L’assistente sta ancora pensando.
 RoomStepsNoLine = Nessuna modifica possibile è selezionata.
 # Arguments: done, count
-RoomStepsRunning = { $done } di { $count } fatte
+RoomStepsRunning = Passo { $done } di { $count }
 RoomStepsStopping = Si ferma dopo questa modifica
 RoomStepsStop = Ferma
 # Arguments: count
@@ -119,13 +126,18 @@ RoomStepsUndone = Annullato. La stanza è come prima.
 RoomStepsUndonePart = Annullato, tranne questo:
 RoomStepsStayModel = Un modello di IA che se n’è andato non torna da solo.
 RoomStepsStayDecks = Questo dispositivo non conosce i mazzi precedenti dell’IA.
+RoomStepsStayOwnDeck = Il tuo mazzo resta com’è ora.
 RoomStepsStayList = Questo dispositivo non conosce la lista delle carte bandite precedente.
 RoomStepsStayReady = I giocatori devono dire di nuovo che sono pronti.
 # Arguments: done, count
-RoomStepsStopped = Fermato dopo { $done } di { $count }
+RoomStepsStopped = Fermato. Passi fatti: { $done } di { $count }.
 # Arguments: change
 RoomStepsStoppedAt = Non fatto: { $change }
+# Arguments: change
+RoomStepsOpen = Non confermato: { $change }
 RoomStepsStopRefused = La stanza non l’ha accettato.
+RoomStepsStopLost = Il server non era raggiungibile. La modifica potrebbe essere stata fatta.
+RoomStepsStopUnseen = La stanza non mostra ancora questa modifica. Potrebbe essere stata fatta.
 RoomStepsStopChanged = Nel frattempo qualcun altro ha cambiato la stanza.
 RoomStepsStopHost = Hai fermato tu.
 # Arguments: control

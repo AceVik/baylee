@@ -6,6 +6,7 @@ RoomStepsGroupSeats = Places et équipes
 RoomStepsGroupPlayers = IA et decks
 RoomStepsGroupRules = Règles et départ
 RoomStepsGroupRoom = Salon
+RoomStepsGroupHost = Nouvel hôte
 RoomStepsNow = Avant
 RoomStepsThen = Après
 # Arguments: what, from, to
@@ -22,6 +23,9 @@ RoomStepsFix = { $player } garde cette place
 RoomStepsUnfix = { $player } peut de nouveau changer de place
 # Arguments: player, what
 RoomStepsStart = { $player } commence avec { $what }
+# Arguments: player, what
+RoomStepsStartMore = { $player } commence aussi avec { $what }
+RoomStepsCardUnknown = une carte inconnue
 # Arguments: player
 RoomStepsStartPlain = { $player } commence selon les règles, sans supplément
 # Arguments: player, other
@@ -38,6 +42,8 @@ RoomStepsDecks =
 RoomStepsDeckOwn = { $player } joue son deck par défaut
 # Arguments: player
 RoomStepsHost = { $player } devient l’hôte
+# Arguments: player
+RoomStepsHostNote = Ensuite, seul { $player } pourra organiser ce salon et vous le rendre.
 RoomStepsReady = Vous êtes prêt
 RoomStepsNotReady = Vous n’êtes pas prêt
 RoomStepsBegin = Lancer la partie
@@ -69,8 +75,7 @@ RoomStepsNoTeams = Il n’y a pas encore deux équipes.
 RoomStepsNoPersonStays = Un joueur perdrait sa place.
 RoomStepsNoGiantSeats = Troll à deux têtes se joue à quatre places.
 RoomStepsNoGiantLife = Troll à deux têtes commence à 30 ou 60 points de vie, les mêmes pour tous.
-# Arguments: card
-RoomStepsNoCard = Aucune carte ne s’appelle « { $card } ».
+RoomStepsNoCard = Le client ne connaît pas l’une de ces cartes.
 RoomStepsNoManyCards = Trop de cartes de départ pour une place.
 RoomStepsNoDeck = Aucun deck adapté trouvé.
 # Arguments: deck
@@ -99,12 +104,14 @@ RoomStepsAccept =
 RoomStepsRefuse = Refuser
 RoomStepsRefused = Refusé, rien n’a changé. Dites ce qui doit être différent.
 RoomStepsChanged = Le salon a changé. Les lignes marquées ont été revérifiées.
+# Arguments: piece
+RoomStepsUnsure = Je n’ai pas pris « { $piece } » pour le nom d’un joueur, car c’est ambigu ici. Indiquez plutôt la place.
 RoomStepsNothing = L’assistant n’a rien trouvé à changer.
 RoomStepsDraft = Enregistrez ou annulez d’abord vos propres modifications.
 RoomStepsAsking = L’assistant réfléchit encore.
 RoomStepsNoLine = Aucun changement possible n’est sélectionné.
 # Arguments: done, count
-RoomStepsRunning = { $done } sur { $count } effectués
+RoomStepsRunning = Étape { $done } sur { $count }
 RoomStepsStopping = Arrêt après ce changement
 RoomStepsStop = Arrêter
 # Arguments: count
@@ -118,13 +125,18 @@ RoomStepsUndone = Annulé. Le salon est comme avant.
 RoomStepsUndonePart = Annulé, sauf ceci :
 RoomStepsStayModel = Un modèle d’IA parti ne revient pas de lui-même.
 RoomStepsStayDecks = Cet appareil ne connaît pas les decks précédents de l’IA.
+RoomStepsStayOwnDeck = Votre propre deck reste tel qu’il est.
 RoomStepsStayList = Cet appareil ne connaît pas la liste d’interdictions précédente.
 RoomStepsStayReady = Les joueurs doivent de nouveau indiquer qu’ils sont prêts.
 # Arguments: done, count
-RoomStepsStopped = Arrêté après { $done } sur { $count }
+RoomStepsStopped = Arrêté. Étapes effectuées : { $done } sur { $count }.
 # Arguments: change
 RoomStepsStoppedAt = Non effectué : { $change }
+# Arguments: change
+RoomStepsOpen = Non confirmé : { $change }
 RoomStepsStopRefused = Le salon ne l’a pas accepté.
+RoomStepsStopLost = Le serveur est resté injoignable. Le changement a peut-être été effectué.
+RoomStepsStopUnseen = Le salon ne montre pas encore ce changement. Il a peut-être été effectué.
 RoomStepsStopChanged = Quelqu’un d’autre a modifié le salon entre-temps.
 RoomStepsStopHost = Vous avez arrêté.
 # Arguments: control

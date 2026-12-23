@@ -1,5 +1,7 @@
 //! A copy of the room that takes the host's presses as the room does.
 
+use super::lines::{BanList, Listed};
+use crate::lobby::play::{format_of, held};
 use crate::lobby::{GameSummary, SeatKind};
 use baylee_core::preset::{AIProfile, RoomSeatSetup, RoomSetup};
 use baylee_protocol::seating::{
@@ -25,6 +27,7 @@ pub enum Kind {
 
 /// One chair and who has it.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)] // what a listing says of a chair
 pub struct Chair {
     /// The seat, from 0, they had when the copy was made: how a step names
     /// them, wherever they sit now.
@@ -63,8 +66,10 @@ pub struct Table {
     pub name: String,
     /// Rules and what each chair starts with, one entry a chair.
     pub setup: RoomSetup,
-    /// The ban list's name as the listing has it.
-    pub list: Option<String>,
+    /// The ban list as the listing has it.
+    pub list: Option<Listed>,
+    /// The format of the host's deck, as the listing has it.
+    pub played: String,
     /// What the teams are called.
     pub labels: TeamNames,
     /// Which seats are fixed and what is being asked; none where this room
@@ -147,13 +152,14 @@ pub enum Press {
         seat: u8,
         /// Their ids; none gives an AI back what it plays by itself.
         decks: Vec<String>,
+        /// The format of the host's own, which the table then goes by; empty
+        /// for an AI's.
+        format: String,
     },
-    /// The ban list by its id, or none.
+    /// The ban list, or none.
     BanList {
         /// It.
-        list: Option<String>,
-        /// Its name as a listing says it.
-        name: Option<String>,
+        list: Option<BanList>,
     },
     /// A team's name; empty for its number.
     TeamName {
@@ -171,6 +177,16 @@ pub enum Press {
     },
     /// Start.
     Begin,
+}
+
+/// A list whose name one of the two does not know is taken for the same.
+fn same_list(a: Option<&Listed>, b: Option<&Listed>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => {
+            a.builtin == b.builtin && (a.name == b.name || a.name.is_empty() || b.name.is_empty())
+        }
+        (a, b) => a.is_none() && b.is_none(),
+    }
 }
 
 impl Table {
@@ -220,11 +236,16 @@ impl Table {
             chairs: chairs.collect(),
             name: game.name.clone(),
             setup,
-            list: game
-                .rules
-                .list
-                .as_ref()
-                .map(|list| list.name.clone().unwrap_or_default()),
+            list: game.rules.list.as_ref().map(|list| Listed {
+                builtin: list.builtin,
+                name: list.name.clone().unwrap_or_default(),
+            }),
+            played: game
+                .seats
+                .iter()
+                .find(|seat| seat.host)
+                .map(|seat| seat.format.clone())
+                .unwrap_or_default(),
             labels: game.team_name_book().cloned().unwrap_or_default(),
             places: game.places.clone(),
             local,
@@ -265,7 +286,7 @@ impl Table {
             && self.chairs.len() == seen.chairs.len()
             && self.name == seen.name
             && self.setup == seen.setup
-            && self.list.is_some() == seen.list.is_some()
+            && same_list(self.list.as_ref(), seen.list.as_ref())
             && self.fixed() == seen.fixed()
             && (1..=8).all(|team| self.labels.get(team) == seen.labels.get(team))
             && self.chairs.iter().zip(&seen.chairs).all(|(a, b)| {
@@ -273,6 +294,14 @@ impl Table {
                     && a.name == b.name
                     && a.level == b.level
             })
+    }
+
+    /// The format every deck of this table is held to, if any.
+    #[must_use]
+    pub fn held(&self) -> Option<&str> {
+        let host = self.chairs.iter().find(|chair| chair.host);
+        let host = host.map(|chair| (self.played.as_str(), chair.deck));
+        held(format_of(&self.setup, self.chairs.len(), host))
     }
 
     fn fixed(&self) -> u8 {
@@ -399,9 +428,8 @@ impl Table {
         }
         match press {
             Press::Team { seat, team } => {
-                let chairs = self.chairs.len();
                 let chair = self.chairs.get_mut(usize::from(*seat))?;
-                if chair.team == *team || usize::from(*team) > chairs.min(8) {
+                if chair.team == *team || *team > 8 {
                     return None;
                 }
                 chair.team = *team;
@@ -448,7 +476,11 @@ impl Table {
                 name,
                 setup,
             } => return self.configure(*chairs, name, setup),
-            Press::Decks { seat, decks } => {
+            Press::Decks {
+                seat,
+                decks,
+                format,
+            } => {
                 let chair = self.chairs.get_mut(usize::from(*seat))?;
                 let own = chair.you;
                 if chair.kind == Kind::Person && !own || own && decks.len() != 1 {
@@ -457,10 +489,15 @@ impl Table {
                 chair.deck = true;
                 chair.decks = Some(decks.clone());
                 if own {
-                    chair.ready = false;
+                    // A host with a deck counts as ready.
+                    chair.ready = chair.host;
+                    self.played.clone_from(format);
                 }
             }
-            Press::BanList { name, .. } => self.list.clone_from(name),
+            Press::BanList { list } => {
+                self.list = list.as_ref().map(|list| list.listed.clone());
+                self.unready();
+            }
             Press::TeamName { team, name } => {
                 let command = TeamNameCommand {
                     revision: self.labels.revision,
@@ -498,10 +535,10 @@ impl Table {
         chair.level = level;
         chair.name.clear();
         chair.ready = kind == Kind::House;
-        if kind == Kind::Nobody {
-            chair.deck = false;
-            chair.decks = None;
-        }
+        // An AI that has just come may be given what it had last time, so
+        // what it plays is not known.
+        chair.decks = None;
+        chair.deck = kind == Kind::House;
         if let Some(places) = &mut self.places {
             places.vacate(at);
         }

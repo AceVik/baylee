@@ -5,7 +5,9 @@ use super::*;
 use baylee_client_core::assistant::TableLoops;
 use baylee_client_core::assistant::steps::{Cannot, GameKind};
 use baylee_client_core::lobby::shelf::format_label;
-use baylee_client_core::roomplan::{Kind, Press as Step, Reason, Stay, What, game_of};
+use baylee_client_core::roomplan::{
+    Kind, Listed, Press as Step, Reason, Stay, What, game_of, life_of,
+};
 use baylee_core::preset::LoopPolicy;
 use std::fmt::Write as _;
 
@@ -42,6 +44,16 @@ pub(super) fn person(lang: Lang, table: &Table, who: u8) -> String {
 fn handle(name: &str) -> String {
     let short = name.rsplit_once('#').map_or(name, |(name, _)| name);
     super::super::seat::display_name(short, NAME)
+}
+
+/// Who becomes the host, by their whole name: two people of one name differ
+/// in what follows it, and this cannot be taken back.
+pub(super) fn full_name(lang: Lang, table: &Table, who: u8) -> String {
+    let at = table.seat_of(who).unwrap_or(who);
+    match table.chair(at) {
+        Some(chair) if chair.kind == Kind::Person && !chair.name.is_empty() => chair.name.clone(),
+        _ => seat(lang, at),
+    }
 }
 
 /// What stands on a chair.
@@ -130,16 +142,99 @@ fn decks(lang: Lang, player: &str, names: &[&str]) -> String {
     }
 }
 
+/// A room's rule: what it is called, what holds and what would.
+fn rule(lang: Lang, table: &Table, what: &What) -> Option<String> {
+    let number = |phrase: Phrase, from: &str, to: &str| change(lang, phrase.text(lang), from, to);
+    let setup = &table.setup;
+    Some(match what {
+        What::Chairs(n) => number(
+            Phrase::RoomPlayers,
+            &table.chairs.len().to_string(),
+            &n.to_string(),
+        ),
+        What::Game(kind) => {
+            let mut to = game(lang, *kind);
+            // The game brings its own life, which nobody asked for by name.
+            let life = life_of(table, *kind);
+            if life != setup.starting_life {
+                let life = Phrase::RoomSeatLife.fill(lang, &[&life.to_string()]);
+                let _ = write!(to, ", {life}");
+            }
+            number(Phrase::CheckFormat, &game(lang, game_of(table)), &to)
+        }
+        What::Life(n) => number(
+            Phrase::CreateLife,
+            &setup.starting_life.to_string(),
+            &n.to_string(),
+        ),
+        What::Mulligans(n) => number(
+            Phrase::CreateMulligans,
+            &setup.free_mulligans.to_string(),
+            &n.to_string(),
+        ),
+        What::Loops(rule) => {
+            let to = match rule {
+                TableLoops::Off => Phrase::TableLoopsOff,
+                TableLoops::Break => Phrase::TableLoopsBreak,
+                TableLoops::Draw => Phrase::TableLoopsDraw,
+            };
+            let from = setup.loop_policy;
+            let from = from.map_or("", |policy| loops(policy).text(lang));
+            number(Phrase::CreateLoops, from, to.text(lang))
+        }
+        What::Name(name) => number(Phrase::RoomName, &table.name, name),
+        What::BanList(list) => ban_list(lang, table, list.as_ref().map(|list| list.name.as_str())),
+        _ => return None,
+    })
+}
+
+/// What somebody would start with beside the rules.
+fn start(lang: Lang, table: &Table, what: &What) -> Option<String> {
+    let who = |who: u8| person(lang, table, who);
+    Some(match what {
+        What::Start {
+            who: player,
+            life,
+            cards: names,
+            unknown,
+        } => {
+            let mut parts: Vec<String> = life
+                .iter()
+                .map(|n| Phrase::RoomSeatLife.fill(lang, &[&n.to_string()]))
+                .collect();
+            parts.extend(cards(names));
+            // What the answer called it is not shown: it is no card's name.
+            parts.extend(unknown.then(|| Phrase::RoomStepsCardUnknown.text(lang).to_owned()));
+            let at = table.seat_of(*player).unwrap_or(*player);
+            let has = table.setup.seats.get(usize::from(at));
+            let more = !names.is_empty() && has.is_some_and(|has| !has.permanents.is_empty());
+            if more {
+                Phrase::RoomStepsStartMore
+            } else {
+                Phrase::RoomStepsStart
+            }
+            .fill(lang, &[&who(*player), &parts.join(", ")])
+        }
+        What::ClearStart { who: player } => {
+            Phrase::RoomStepsStartPlain.fill(lang, &[&who(*player)])
+        }
+        What::CopyStart { who: player, from } => {
+            Phrase::RoomStepsStartLike.fill(lang, &[&who(*player), &who(*from)])
+        }
+        _ => return None,
+    })
+}
+
 /// What a line would change. `table` is the room before it.
 pub(super) fn line(lang: Lang, table: &Table, what: &What) -> String {
+    if let Some(words) = rule(lang, table, what).or_else(|| start(lang, table, what)) {
+        return words;
+    }
     let who = |who: u8| person(lang, table, who);
     let on_seat = |who: u8, to: &str| {
         let at = table.seat_of(who).unwrap_or(who);
         change(lang, &seat(lang, at), &occupant(lang, table, at), to)
     };
-    let number =
-        |phrase: Phrase, from: String, to: String| change(lang, phrase.text(lang), &from, &to);
-    let setup = &table.setup;
     match what {
         What::Seats(_) => Phrase::RoomStepsSeating.text(lang).to_owned(),
         What::Spread => Phrase::RoomStepsSpread.text(lang).to_owned(),
@@ -240,31 +335,45 @@ pub(super) fn line(lang: Lang, table: &Table, what: &What) -> String {
             let names: Vec<&str> = given.iter().map(|(_, name)| name.as_str()).collect();
             decks(lang, &who(*player), &names)
         }
-        What::Host { who: player } => Phrase::RoomStepsHost.fill(lang, &[&who(*player)]),
+        What::Host { who: player } => {
+            Phrase::RoomStepsHost.fill(lang, &[&full_name(lang, table, *player)])
+        }
         What::Invite => Phrase::RoomCopyInvite.text(lang).to_owned(),
         What::Ready(true) => Phrase::RoomStepsReady.text(lang).to_owned(),
         What::Ready(false) => Phrase::RoomStepsNotReady.text(lang).to_owned(),
         What::Begin => Phrase::RoomStepsBegin.text(lang).to_owned(),
         What::Cannot(what) => cannot(lang, *what),
+        // Said above.
+        What::Chairs(_)
+        | What::Game(_)
+        | What::Life(_)
+        | What::Mulligans(_)
+        | What::Loops(_)
+        | What::Name(_)
+        | What::BanList(_)
+        | What::Start { .. }
+        | What::ClearStart { .. }
+        | What::CopyStart { .. } => String::new(),
     }
 }
 
 fn ban_list(lang: Lang, table: &Table, to: Option<&str>) -> String {
     let none = Phrase::ListNone.text(lang);
-    // A shared list may come without a name.
-    let from = match table.list.as_deref() {
-        None => none,
-        Some("") => "…",
-        Some(name) => name,
+    let from = match &table.list {
+        None => none.to_owned(),
+        // A shared list may come without a name.
+        Some(list) if list.name.is_empty() => "…".to_owned(),
+        Some(list) => list_name(lang, list),
     };
-    let both = format!("{} → {}", format_name(lang, from), to.unwrap_or(none));
+    let both = format!("{from} → {}", to.unwrap_or(none));
     Phrase::RoomRulesList.fill(lang, &[&both])
 }
 
-/// A built-in list goes by its format in a listing.
-fn format_name(lang: Lang, name: &str) -> String {
-    baylee_client_core::deckcheck::format_phrase(name)
-        .map_or_else(|| name.to_owned(), |phrase| phrase.text(lang).to_owned())
+/// An official list goes by its format in a listing, and nobody's own does.
+fn list_name(lang: Lang, list: &Listed) -> String {
+    baylee_client_core::deckcheck::format_phrase(&list.name)
+        .filter(|_| list.builtin)
+        .map_or_else(|| list.name.clone(), |phrase| phrase.text(lang).to_owned())
 }
 
 fn cannot(lang: Lang, what: Cannot) -> String {
@@ -293,8 +402,8 @@ fn cannot(lang: Lang, what: Cannot) -> String {
 pub(super) fn reason(lang: Lang, why: &Reason) -> String {
     match why {
         Reason::Asked(what) => return cannot(lang, *what),
-        Reason::UnknownCard(name) => return Phrase::RoomStepsNoCard.fill(lang, &[name]),
         Reason::DeckRefused(name) => return Phrase::RoomStepsNoDeckFits.fill(lang, &[name]),
+        Reason::UnknownCard => Phrase::RoomStepsNoCard,
         Reason::NoSeat => Phrase::RoomStepsNoSeat,
         Reason::Gone => Phrase::RoomStepsNoGone,
         Reason::Taken => Phrase::RoomStepsNoTaken,
@@ -358,7 +467,9 @@ pub(super) fn press(lang: Lang, table: &Table, step: &Step, names: &Facts) -> St
                 .map_or(Phrase::RoomStepsModel.text(lang), |(_, name)| name),
         ),
         Step::Configure { .. } => Phrase::RoomStepsGroupRules.text(lang).to_owned(),
-        Step::Decks { seat, decks: given } => {
+        Step::Decks {
+            seat, decks: given, ..
+        } => {
             let named: Vec<&str> = given
                 .iter()
                 .filter_map(|id| names.decks.iter().find(|deck| deck.id == *id))
@@ -366,14 +477,19 @@ pub(super) fn press(lang: Lang, table: &Table, step: &Step, names: &Facts) -> St
                 .collect();
             decks(lang, &who(*seat), &named)
         }
-        Step::BanList { name, .. } => ban_list(lang, table, name.as_deref()),
+        Step::BanList { list } => {
+            ban_list(lang, table, list.as_ref().map(|list| list.name.as_str()))
+        }
         Step::TeamName { team: at, name } => {
             let plain = numbered(lang, *at);
             let to = if name.is_empty() { &plain } else { name };
             change(lang, &plain, &team(lang, table, *at), to)
         }
         Step::Invite => Phrase::RoomCopyInvite.text(lang).to_owned(),
-        Step::Host { seat } => Phrase::RoomStepsHost.fill(lang, &[&who(*seat)]),
+        Step::Host { seat } => {
+            let who = table.chair(*seat).map_or(*seat, |chair| chair.who);
+            Phrase::RoomStepsHost.fill(lang, &[&full_name(lang, table, who)])
+        }
         Step::Begin => Phrase::RoomStepsBegin.text(lang).to_owned(),
     }
 }
@@ -383,6 +499,7 @@ pub(super) const fn stay(what: Stay) -> Phrase {
     match what {
         Stay::Model => Phrase::RoomStepsStayModel,
         Stay::Decks => Phrase::RoomStepsStayDecks,
+        Stay::OwnDeck => Phrase::RoomStepsStayOwnDeck,
         Stay::BanList => Phrase::RoomStepsStayList,
         Stay::Ready => Phrase::RoomStepsStayReady,
     }

@@ -6,6 +6,7 @@ RoomStepsGroupSeats = 座位与队伍
 RoomStepsGroupPlayers = AI 与 Deck
 RoomStepsGroupRules = 规则与开局
 RoomStepsGroupRoom = 房间
+RoomStepsGroupHost = 新房主
 RoomStepsNow = 现在
 RoomStepsThen = 之后
 # Arguments: what, from, to
@@ -22,6 +23,9 @@ RoomStepsFix = { $player } 固定在此座位
 RoomStepsUnfix = { $player } 可以再次换座
 # Arguments: player, what
 RoomStepsStart = { $player } 开局：{ $what }
+# Arguments: player, what
+RoomStepsStartMore = { $player } 开局另加：{ $what }
+RoomStepsCardUnknown = 未知的牌
 # Arguments: player
 RoomStepsStartPlain = { $player } 开局：按规则，无额外内容
 # Arguments: player, other
@@ -37,6 +41,8 @@ RoomStepsDecks =
 RoomStepsDeckOwn = { $player } 使用默认 Deck
 # Arguments: player
 RoomStepsHost = { $player } 成为房主
+# Arguments: player
+RoomStepsHostNote = 之后只有 { $player } 能管理并归还这个房间。
 RoomStepsReady = 你已准备
 RoomStepsNotReady = 你未准备
 RoomStepsBegin = 开始游戏
@@ -68,8 +74,7 @@ RoomStepsNoTeams = 还没有两支队伍。
 RoomStepsNoPersonStays = 会有玩家失去座位。
 RoomStepsNoGiantSeats = 双头巨人需要四个座位。
 RoomStepsNoGiantLife = 双头巨人以 30 或 60 点生命开始，所有人相同。
-# Arguments: card
-RoomStepsNoCard = 没有名为“{ $card }”的牌。
+RoomStepsNoCard = 其中有一张牌此客户端不认识。
 RoomStepsNoManyCards = 一个座位的起始牌太多。
 RoomStepsNoDeck = 没有找到合适的 Deck。
 # Arguments: deck
@@ -96,12 +101,14 @@ RoomStepsAccept =
 RoomStepsRefuse = 拒绝
 RoomStepsRefused = 已拒绝，没有任何更改。说说哪里需要不同。
 RoomStepsChanged = 房间已变化。标记的行已重新检查。
+# Arguments: piece
+RoomStepsUnsure = “{ $piece }”在这里可能有多种意思，所以没有当作玩家的名字。请改说座位号。
 RoomStepsNothing = 助手没有找到要更改的内容。
 RoomStepsDraft = 请先保存或放弃你自己的更改。
 RoomStepsAsking = 助手还在思考。
 RoomStepsNoLine = 没有选中可行的更改。
 # Arguments: done, count
-RoomStepsRunning = 已完成 { $done } / { $count }
+RoomStepsRunning = 第 { $done } 步，共 { $count } 步
 RoomStepsStopping = 此项更改后停止
 RoomStepsStop = 停止
 # Arguments: count
@@ -113,13 +120,18 @@ RoomStepsUndone = 已撤销。房间恢复原样。
 RoomStepsUndonePart = 已撤销，以下除外：
 RoomStepsStayModel = 离开的 AI 模型不会自己回来。
 RoomStepsStayDecks = 此设备不知道 AI 之前的 Deck。
+RoomStepsStayOwnDeck = 你自己的 Deck 保持现在的样子。
 RoomStepsStayList = 此设备不知道之前的禁牌表。
 RoomStepsStayReady = 玩家需要再次表示准备好。
 # Arguments: done, count
-RoomStepsStopped = 完成 { $done } / { $count } 后停止
+RoomStepsStopped = 已停止。{ $count } 步中完成了 { $done } 步。
 # Arguments: change
 RoomStepsStoppedAt = 未执行：{ $change }
+# Arguments: change
+RoomStepsOpen = 未确认：{ $change }
 RoomStepsStopRefused = 房间没有接受。
+RoomStepsStopLost = 无法连接服务器。这项更改可能已经完成。
+RoomStepsStopUnseen = 房间还没有显示这项更改。它可能已经完成。
 RoomStepsStopChanged = 期间有别人更改了房间。
 RoomStepsStopHost = 你已停止。
 # Arguments: control

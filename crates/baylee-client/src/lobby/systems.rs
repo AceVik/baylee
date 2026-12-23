@@ -375,10 +375,9 @@ pub(super) fn poll(
                     if matches!(event, LobbyEvent::Failed(_)) {
                         state.team_batch = None;
                     }
-                    if matches!(event, LobbyEvent::Failed(_) | LobbyEvent::DeckRefused(_)) {
-                        room::assist::failed(&mut state);
-                    }
+                    let said = room::assist::said(&event);
                     let next = state.lobby.apply(event);
+                    room::assist::heard(&mut state, said);
                     if state.lobby.awaiting().is_none() {
                         #[cfg(not(any(
                             target_arch = "wasm32",

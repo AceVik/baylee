@@ -3,7 +3,7 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
 use baylee_client_core::lobby::Support;
-use baylee_client_core::roomplan::{Facts, Kind, Offered};
+use baylee_client_core::roomplan::{BanList, Facts, Kind, Listed, Offered};
 use std::collections::BTreeMap;
 
 /// The room the host is in.
@@ -21,6 +21,15 @@ pub(super) fn table(state: &LobbyState) -> Option<Table> {
             chair.paired =
                 u8::try_from(seat.seat).is_ok_and(|at| state.online_mcp.seats(&game.id, at));
         }
+        if seat.you {
+            let own = state.lobby.decks().iter();
+            let mut same = own.filter(|deck| deck.name == seat.deck && deck.format == seat.format);
+            // Two of one name read alike.
+            chair.decks = same
+                .next()
+                .filter(|_| same.next().is_none())
+                .map(|deck| vec![deck.id.clone()]);
+        }
         if seat.unmanned() {
             chair.decks = Some(aidecks::given(state, game, seat.seat)).filter(|decks| {
                 // A set this client cannot name in full stays unknown.
@@ -34,20 +43,17 @@ pub(super) fn table(state: &LobbyState) -> Option<Table> {
 
 /// The decks, ban lists and models that can be named here.
 pub(super) fn facts(state: &LobbyState) -> Facts {
-    let Some(game) = host_game(state) else {
+    if host_game(state).is_none() {
         return Facts::default();
-    };
+    }
     let lang = state.lobby.lang();
-    let mut any = game.clone();
-    any.setup.format = baylee_core::preset::TableFormat::Mixed;
     let offered = |deck: &baylee_client_core::lobby::DeckSummary, own| Offered {
         id: deck.id.clone(),
         name: deck.name.clone(),
         own,
-        fits: [
-            aidecks::refusal(game, deck, lang).is_none(),
-            aidecks::refusal(&any, deck, lang).is_none(),
-        ],
+        format: deck.format.clone(),
+        illegal: aidecks::breaks_its_format(deck),
+        blocked: !deck.blocked.is_empty(),
     };
     let own = state.lobby.decks();
     let mut decks: Vec<Offered> = own.iter().map(|deck| offered(deck, true)).collect();
@@ -56,15 +62,6 @@ pub(super) fn facts(state: &LobbyState) -> Facts {
             decks.push(offered(&aidecks::shared(state, deck), false));
         }
     }
-    let db = state.lobby.builder();
-    let lists = if state.can_use_banlists() {
-        db.lists()
-            .iter()
-            .map(|row| (row.id.clone(), db.list_name(row, lang)))
-            .collect()
-    } else {
-        Vec::new()
-    };
     let models = if state.offline.is_some() {
         Vec::new()
     } else {
@@ -77,8 +74,9 @@ pub(super) fn facts(state: &LobbyState) -> Facts {
             .collect()
     };
     Facts {
+        lang,
         decks,
-        lists,
+        lists: lists(state),
         models,
         cards: BTreeMap::new(),
         most: if state.lobby.several_decks() == Support::No {
@@ -88,6 +86,24 @@ pub(super) fn facts(state: &LobbyState) -> Facts {
         },
         seed: 0,
     }
+}
+
+/// The ban lists the host may choose from.
+pub(super) fn lists(state: &LobbyState) -> Vec<BanList> {
+    if !state.can_use_banlists() {
+        return Vec::new();
+    }
+    let db = state.lobby.builder();
+    let rows = db.lists().iter();
+    rows.map(|row| BanList {
+        id: row.id.clone(),
+        name: db.list_name(row, state.lobby.lang()),
+        listed: Listed {
+            builtin: row.builtin,
+            name: row.name.clone(),
+        },
+    })
+    .collect()
 }
 
 /// The card names of an answer as this client's own cards spell them: the
@@ -135,6 +151,7 @@ impl Known {
 
 /// What was asked for in this room already, one thing after the other.
 #[derive(Clone, Copy, Debug, Default)]
+#[allow(clippy::struct_excessive_bools)] // one for each thing to read
 pub(super) struct Reads {
     pool: bool,
     lists: bool,

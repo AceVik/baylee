@@ -53,6 +53,23 @@ impl Table {
         self.sources
     }
 
+    /// What this table says in `lang`, piece by piece, without the ids and
+    /// the arguments. It reads the source and renders no phrase.
+    pub(crate) fn said(&self, lang: Lang) -> impl Iterator<Item = &'static str> + Clone {
+        let source = self.sources.iter().find(|(code, _)| *code == lang.code());
+        let lines = source.map_or("", |(_, source)| *source).lines();
+        lines
+            .filter(|line| !line.starts_with('#'))
+            .flat_map(|line| {
+                let text = if line.starts_with(|c: char| c.is_ascii_alphabetic()) {
+                    line.split_once('=').map_or("", |(_, text)| text)
+                } else {
+                    line
+                };
+                text.split(['{', '}']).step_by(2)
+            })
+    }
+
     /// Each message's argument names, by variant.
     #[cfg(test)]
     pub(crate) const fn args(&self) -> &'static [&'static [&'static str]] {

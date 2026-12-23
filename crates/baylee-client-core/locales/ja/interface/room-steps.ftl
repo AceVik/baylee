@@ -6,6 +6,7 @@ RoomStepsGroupSeats = 席とチーム
 RoomStepsGroupPlayers = AIとデッキ
 RoomStepsGroupRules = ルールと開始時
 RoomStepsGroupRoom = 部屋
+RoomStepsGroupHost = 新しいホスト
 RoomStepsNow = 現在
 RoomStepsThen = 変更後
 # Arguments: what, from, to
@@ -22,6 +23,9 @@ RoomStepsFix = { $player }の席を固定
 RoomStepsUnfix = { $player }の席の固定を解除
 # Arguments: player, what
 RoomStepsStart = { $player }の開始時：{ $what }
+# Arguments: player, what
+RoomStepsStartMore = { $player }の開始時に追加：{ $what }
+RoomStepsCardUnknown = 不明なカード
 # Arguments: player
 RoomStepsStartPlain = { $player }の開始時：ルールどおり、追加なし
 # Arguments: player, other
@@ -37,6 +41,8 @@ RoomStepsDecks =
 RoomStepsDeckOwn = { $player }は標準のデッキを使用
 # Arguments: player
 RoomStepsHost = { $player }がホストになる
+# Arguments: player
+RoomStepsHostNote = 以後、この部屋を設定し、返せるのは{ $player }だけです。
 RoomStepsReady = あなたは準備完了
 RoomStepsNotReady = あなたは準備未完了
 RoomStepsBegin = ゲームを開始
@@ -68,8 +74,7 @@ RoomStepsNoTeams = まだ2チームありません。
 RoomStepsNoPersonStays = プレイヤーが席を失ってしまいます。
 RoomStepsNoGiantSeats = 双頭巨人戦は4席です。
 RoomStepsNoGiantLife = 双頭巨人戦の開始ライフは全員同じ30か60です。
-# Arguments: card
-RoomStepsNoCard = 「{ $card }」というカードはありません。
+RoomStepsNoCard = このクライアントが知らないカードが含まれています。
 RoomStepsNoManyCards = 1席の開始時のカードが多すぎます。
 RoomStepsNoDeck = 合うデッキが見つかりません。
 # Arguments: deck
@@ -96,12 +101,14 @@ RoomStepsAccept =
 RoomStepsRefuse = 却下
 RoomStepsRefused = 却下しました。何も変わっていません。どこを変えるか伝えてください。
 RoomStepsChanged = 部屋が変わりました。印の付いた行を再確認しました。
+# Arguments: piece
+RoomStepsUnsure = 「{ $piece }」はここでは複数の意味に取れるため、プレイヤー名とは見なしませんでした。席の番号で伝えてください。
 RoomStepsNothing = 変更する点は見つかりませんでした。
 RoomStepsDraft = 先に自分の変更を保存または破棄してください。
 RoomStepsAsking = アシスタントが考えています。
 RoomStepsNoLine = 実行できる変更が選ばれていません。
 # Arguments: done, count
-RoomStepsRunning = { $count }件中{ $done }件完了
+RoomStepsRunning = 手順 { $done } / { $count }
 RoomStepsStopping = この変更のあとで止めます
 RoomStepsStop = 止める
 # Arguments: count
@@ -113,13 +120,18 @@ RoomStepsUndone = 元に戻しました。部屋は以前のままです。
 RoomStepsUndonePart = 次を除いて元に戻しました：
 RoomStepsStayModel = 退いたAIモデルは自動では戻りません。
 RoomStepsStayDecks = AIの以前のデッキはこの端末ではわかりません。
+RoomStepsStayOwnDeck = 自分のデッキは今のままです。
 RoomStepsStayList = 以前の禁止リストはこの端末ではわかりません。
 RoomStepsStayReady = プレイヤーはもう一度準備完了を伝える必要があります。
 # Arguments: done, count
-RoomStepsStopped = { $count }件中{ $done }件で止まりました
+RoomStepsStopped = 止まりました。{ $count }件中{ $done }件の手順が完了しています。
 # Arguments: change
 RoomStepsStoppedAt = 未実行：{ $change }
+# Arguments: change
+RoomStepsOpen = 未確認：{ $change }
 RoomStepsStopRefused = 部屋が受け付けませんでした。
+RoomStepsStopLost = サーバーに接続できませんでした。この変更は行われた可能性があります。
+RoomStepsStopUnseen = 部屋にはまだこの変更が表示されていません。行われた可能性があります。
 RoomStepsStopChanged = その間に別の人が部屋を変更しました。
 RoomStepsStopHost = あなたが止めました。
 # Arguments: control

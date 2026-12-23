@@ -1,6 +1,7 @@
 use super::*;
 use crate::assistant::steps::{Cannot, Fate, GameKind, Past, Step, Steps, StepsAsk, Who};
 use crate::assistant::{Answer, Ask, TableLoops};
+use crate::i18n::Lang;
 use crate::lobby::{GameSeat, GameSummary, SeatKind};
 use baylee_core::preset::RoomSeatSetup;
 use baylee_protocol::seating::{SeatLayout, SeatOffer};
@@ -65,29 +66,45 @@ fn people(teams: &[u8]) -> GameSummary {
 }
 
 fn facts() -> Facts {
-    let deck = |id: &str, name: &str, own, here| Offered {
+    let deck = |id: &str, name: &str, own, format: &str| Offered {
         id: id.into(),
         name: name.into(),
         own,
-        fits: [here, true],
+        format: format.into(),
+        illegal: false,
+        blocked: false,
+    };
+    let list = |id: &str, name: &str, builtin| BanList {
+        id: id.into(),
+        name: name.into(),
+        listed: Listed {
+            builtin,
+            name: name.into(),
+        },
     };
     Facts {
+        lang: Lang::En,
         decks: vec![
-            deck("d1", "Elfen vom Fluss", true, true),
-            deck("d2", "Grave Robbers", true, true),
-            deck("d3", "Sixty Burn", true, false),
-            deck("h1", "House Dragons", false, true),
-            deck("h2", "House Merfolk", false, true),
+            deck("d1", "Elfen vom Fluss", true, "commander"),
+            deck("d2", "Grave Robbers", true, "commander"),
+            deck("d3", "Sixty Burn", true, "modern"),
+            deck("h1", "House Dragons", false, "commander"),
+            deck("h2", "House Merfolk", false, "commander"),
         ],
-        lists: vec![
-            ("l1".into(), "commander".into()),
-            ("l2".into(), "Hausbann".into()),
-        ],
+        lists: vec![list("l1", "commander", true), list("l2", "Hausbann", false)],
         models: vec![("m1".into(), "Kappa Flash".into())],
         cards: [("Sol Ring".to_owned(), "Sol Ring".to_owned())].into(),
         most: 12,
         seed: 7,
     }
+}
+
+/// Steps no Central of today lets through: the room holds them all the same.
+fn unchecked(game: &GameSummary, words: &str, steps: Vec<Step>) -> Proposal {
+    let table = Table::of(game, false);
+    let prompts = vec![words.to_owned()];
+    let (_, names) = picture(&table, &facts(), &prompts);
+    Proposal::new(table, facts(), names, prompts, &Steps { steps })
 }
 
 fn proposal(game: &GameSummary, words: &str, steps: Vec<Step>) -> Proposal {
@@ -307,8 +324,16 @@ fn every_control_of_the_room_is_a_line_that_does_it() {
     let after = walked(&it);
     assert_eq!(who(&after), ["", "Bruno", "", "Ava", ""]);
     let kinds: Vec<Kind> = after.chairs.iter().map(|chair| chair.kind).collect();
-    use Kind::{House, Model, Person};
-    assert_eq!(kinds, [House, Person, House, Person, Model]);
+    assert_eq!(
+        kinds,
+        [
+            Kind::House,
+            Kind::Person,
+            Kind::House,
+            Kind::Person,
+            Kind::Model
+        ]
+    );
     // seats in the steps are those of the picture: Ava was in seat 1
     assert_eq!(sides(&after), [2, 2, 1, 1, 1]);
     assert_eq!(after.chairs[0].level.as_deref(), Some("sharp"));
@@ -317,7 +342,10 @@ fn every_control_of_the_room_is_a_line_that_does_it() {
     assert_eq!(after.setup.starting_life, 30);
     assert_eq!(after.setup.free_mulligans, 2);
     assert_eq!(after.labels.get(1), Some("River"));
-    assert_eq!(after.list.as_deref(), Some("Hausbann"));
+    assert_eq!(
+        after.list.as_ref().map(|list| &*list.name),
+        Some("Hausbann")
+    );
     assert_eq!(after.name, "River Night");
     assert!(after.pinned(1));
     let decks = |at: usize| after.chairs[at].decks.clone().unwrap();
@@ -329,7 +357,7 @@ fn every_control_of_the_room_is_a_line_that_does_it() {
 fn what_the_room_does_not_offer_is_said_and_the_rest_is_done() {
     let mut room = people(&[0, 0, 0]);
     room.seats.push(house(3, "steady"));
-    let it = proposal(
+    let it = unchecked(
         &room,
         "Kick Bruno, House Dragons for Clio, 6 chairs, the password, start",
         vec![
@@ -364,30 +392,37 @@ fn what_the_room_does_not_offer_is_said_and_the_rest_is_done() {
             .expect("a line")
             .state
     };
-    use Reason::{Asked, FreeSeats, NotAPerson, Taken, UnknownCard};
     let no = |reason| State::No(reason);
     assert_eq!(
         state(|what| matches!(what, What::Cannot(_))),
-        &no(Asked(Cannot::RemovePlayer))
+        &no(Reason::Asked(Cannot::RemovePlayer))
     );
     assert_eq!(
         state(|what| matches!(what, What::Open { .. })),
-        &no(Asked(Cannot::RemovePlayer))
+        &no(Reason::Asked(Cannot::RemovePlayer))
     );
     assert_eq!(
         state(|what| matches!(what, What::Decks { .. })),
-        &no(Asked(Cannot::PlayerDeck))
+        &no(Reason::Asked(Cannot::PlayerDeck))
     );
-    assert_eq!(state(|what| matches!(what, What::House { .. })), &no(Taken));
+    assert_eq!(
+        state(|what| matches!(what, What::House { .. })),
+        &no(Reason::Taken)
+    );
     assert_eq!(
         state(|what| matches!(what, What::Host { .. })),
-        &no(NotAPerson)
+        &no(Reason::NotAPerson)
     );
     assert_eq!(
         state(|what| matches!(what, What::Start { .. })),
-        &no(UnknownCard("Imaginary Card".into()))
+        &no(Reason::UnknownCard)
     );
-    assert_eq!(state(|what| matches!(what, What::Begin)), &no(FreeSeats));
+    // what the answer called the card is kept nowhere it could be shown
+    assert!(!format!("{:?}", it.lines).contains("Imaginary"));
+    assert_eq!(
+        state(|what| matches!(what, What::Begin)),
+        &no(Reason::FreeSeats)
+    );
     assert_eq!(state(|what| matches!(what, What::Chairs(6))), &State::Can);
     assert_eq!(it.presses().len(), 1);
     assert_eq!(walked(&it).chairs.len(), 6);
@@ -696,20 +731,291 @@ fn a_name_reaches_the_model_only_as_the_host_wrote_it() {
 #[test]
 fn somebody_called_by_all_of_their_name_is_meant_first() {
     let mut room = people(&[0, 0, 0]);
-    room.seats[1].player = Some("Al".into());
-    room.seats[2].player = Some("Alma".into());
-    let table = Table::of(&room, false);
-    let called = |words: &str| -> Vec<Option<String>> {
-        let (picture, _) = picture(&table, &facts(), &[words.to_owned()]);
-        picture.chairs.into_iter().map(|c| c.called).collect()
+    room.seats[1].player = Some("Bo".into());
+    room.seats[2].player = Some("Bodil".into());
+    let called = |room: &GameSummary, words: &str| heard(room, Lang::En, words);
+    let bo = || Some("Bo".to_owned());
+    let bodil = || Some("Bodil".to_owned());
+    assert_eq!(
+        called(&room, "Bodil sits first"),
+        (vec![None, None, bodil()], vec![])
+    );
+    assert_eq!(
+        called(&room, "Bo sits first"),
+        (vec![None, bo(), None], vec![])
+    );
+    assert_eq!(
+        called(&room, "Bo and Bodil change seats"),
+        (vec![None, bo(), bodil()], vec![])
+    );
+    // two who could be meant alike are both not, and the host is told
+    room.seats[1].player = Some("Bodo".into());
+    assert_eq!(
+        called(&room, "Bod sits first"),
+        (vec![None; 3], vec!["Bod".to_owned()])
+    );
+    room.seats[1].player = Some("Bodil Berg".into());
+    room.seats[2].player = Some("Bodil Tal".into());
+    assert_eq!(
+        called(&room, "Bodil sits first"),
+        (vec![None; 3], vec!["Bodil".to_owned()])
+    );
+    assert_eq!(
+        called(&room, "Bodil Tal sits first"),
+        (vec![None, None, Some("Bodil Tal".into())], vec![])
+    );
+}
+
+/// How the picture calls each chair for these words, and what was taken for
+/// no name.
+fn heard(room: &GameSummary, lang: Lang, words: &str) -> (Vec<Option<String>>, Vec<String>) {
+    let table = Table::of(room, false);
+    let facts = Facts { lang, ..facts() };
+    let (picture, names) = picture(&table, &facts, &[words.to_owned()]);
+    (
+        picture.chairs.into_iter().map(|c| c.called).collect(),
+        names.unsure,
+    )
+}
+
+/// A player's name that is also a word for the host, for everybody or for a
+/// thing of the room aims no step at them, and the host is told.
+#[test]
+fn a_player_called_like_an_ordinary_word_is_not_meant_by_it() {
+    for (name, words, unsure) in [
+        (
+            "Host",
+            "Give everyone 30 life but not the host",
+            Some("host"),
+        ),
+        ("me", "Put me on team 2", Some("me")),
+        ("everyone", "Everyone starts with 50 life", Some("Everyone")),
+        ("Team", "Put team 1 against team 2", Some("team")),
+        ("Team2", "team2 sits by turns", Some("team2")),
+        ("Player 3", "Player 3 goes to team 1", Some("Player 3")),
+        ("The Rest", "The rest is house AIs", Some("The rest")),
+        ("Allison", "All start with 30 life", None),
+        ("Allison", "Alle fangen mit 30 Leben an", None),
+        ("Hosty", "The host stays", None),
+        ("Mirage", "Setz mir einen Platz weiter", None),
+        ("Everyday", "every seat gets a land", None),
+        ("Starter", "Start with 30 life", None),
+    ] {
+        let mut room = people(&[1, 1, 2]);
+        room.seats[1].player = Some(name.into());
+        for lang in Lang::ALL {
+            let (called, told) = heard(&room, lang, words);
+            assert!(called.iter().all(Option::is_none), "{name}: {words}");
+            assert_eq!(told, unsure.into_iter().collect::<Vec<_>>(), "{name}");
+        }
+    }
+    // all of a name that only holds such a word is still a name
+    let mut room = people(&[1, 1, 2]);
+    room.seats[1].player = Some("Allison".into());
+    room.seats[2].player = Some("The Quill".into());
+    let (called, told) = heard(&room, Lang::En, "All on team 1, Allison and the Quill on 2");
+    assert_eq!(
+        called,
+        [None, Some("Allison".into()), Some("the Quill".into())]
+    );
+    assert!(told.is_empty());
+}
+
+#[test]
+fn no_language_s_words_for_the_host_or_for_everybody_are_a_name() {
+    for (lang, name, words) in [
+        (Lang::De, "Alle", "Alle auf 30 Leben"),
+        (Lang::De, "ich", "ich will auf Platz 3"),
+        (Lang::De, "Gastgeber", "Der Gastgeber bleibt sitzen"),
+        (Lang::De, "Jeder", "Gib jeder Person ein Land"),
+        (Lang::De, "Plaetze", "Mische die Plätze"),
+        (Lang::Fr, "Tous", "Mets tous les joueurs à 30"),
+        (Lang::Fr, "Hôte", "L'hôte reste à sa place"),
+        (Lang::Fr, "hote", "L’hôte reste à sa place"),
+        (Lang::Es, "Todos", "Todos con 30 vidas"),
+        (Lang::Es, "Anfitrion", "El anfitrión se queda"),
+        (Lang::It, "Tutti", "Tutti a 30 punti vita"),
+        (Lang::It, "Io", "Io sto al primo posto"),
+        (Lang::PtBr, "Todos", "Todos com 30 de vida"),
+        (Lang::PtBr, "Anfitrião", "O anfitrião fica"),
+        (Lang::Ru, "Все", "Все начинают с 30 жизнями"),
+        (Lang::Ru, "Хозяин", "Хозяин остаётся"),
+        (Lang::Ja, "みんな", "みんなライフ30で始める"),
+        (Lang::Ja, "ホスト", "ホストは動かさない"),
+        (Lang::Ja, "全員", "全員にカードを1枚"),
+        (Lang::Ko, "모두", "모두 생명점 30으로"),
+        (Lang::Ko, "방장", "방장은 그대로"),
+        (Lang::ZhHans, "所有人", "所有人30点生命"),
+        (Lang::ZhHans, "房主", "房主不动"),
+        (Lang::ZhHans, "全部玩家", "全部玩家换座位"),
+        (Lang::ZhHant, "所有人", "所有人30點生命"),
+        (Lang::ZhHant, "隊伍", "隊伍交錯就坐"),
+    ] {
+        let mut room = people(&[1, 1, 2]);
+        room.seats[1].player = Some(name.into());
+        // whatever language the interface has
+        for reads in [lang, Lang::En] {
+            let (called, _) = heard(&room, reads, words);
+            assert!(called.iter().all(Option::is_none), "{name}: {words}");
+        }
+    }
+    // names in those writings are still found
+    for (lang, name, words, piece) in [
+        (Lang::Ja, "さくら", "さくらを1番の席に", "さくら"),
+        (Lang::Ko, "민수", "민수를 2팀으로", "민수"),
+        (Lang::ZhHans, "小龙", "把小龙放到第2队", "小龙"),
+        (Lang::Ru, "Мирон", "Мирона во вторую команду", "Мирона"),
+        (Lang::De, "Jörg", "Jörg auf Platz 2", "Jörg"),
+    ] {
+        let mut room = people(&[1, 1, 2]);
+        room.seats[1].player = Some(name.into());
+        let (called, unsure) = heard(&room, lang, words);
+        assert_eq!(called, [None, Some(piece.to_owned()), None], "{words}");
+        assert!(unsure.is_empty());
+    }
+}
+
+/// An AI's deck is held to the format the host's own deck brings.
+#[test]
+fn decks_for_ais_follow_the_host_s_own_deck() {
+    let mut room = people(&[0]);
+    room.seats[0].format = "commander".into();
+    room.seats.push(house(1, "steady"));
+    room.seats.push(house(2, "steady"));
+    let of = |it: &Proposal, at: u8| {
+        let mine = it.lines.iter().find_map(|line| match &line.what {
+            What::Decks { who, decks } if *who == at => Some((line.state.clone(), decks.clone())),
+            _ => None,
+        });
+        mine.expect("a line")
     };
-    assert_eq!(called("Alma sits first"), [None, None, Some("Alma".into())]);
-    assert_eq!(called("Al sits first"), [None, Some("Al".into()), None]);
-    // two who could be meant are both told, and the model asks back
-    room.seats[1].player = Some("Almut".into());
-    let table = Table::of(&room, false);
-    let (both, _) = picture(&table, &facts(), &["Alm sits first".to_owned()]);
-    assert_eq!(both.chairs.iter().filter(|c| c.called.is_some()).count(), 2);
+    let give = |own: u8| {
+        vec![
+            Step::Decks {
+                seats: vec![2],
+                named: vec![],
+                fitting: 1,
+            },
+            Step::Decks {
+                seats: vec![3],
+                named: vec![own],
+                fitting: 0,
+            },
+            Step::Decks {
+                seats: vec![1],
+                named: vec![own],
+                fitting: 0,
+            },
+        ]
+    };
+    let mut it = proposal(
+        &room,
+        "Sixty Burn for me and the last AI, any for the other",
+        give(1),
+    );
+    for at in 0..3 {
+        let (state, decks) = of(&it, at);
+        assert_eq!(state, State::Can, "{at}");
+        assert_eq!(decks[0].0, "d3", "{at}");
+    }
+    assert!(matches!(it.presses()[0].0, Press::Decks { seat: 0, .. }));
+    walked(&it);
+    // without the host's, the table stays at its format
+    let own = it
+        .lines
+        .iter()
+        .position(|line| matches!(line.what, What::Decks { who: 0, .. }))
+        .unwrap();
+    it.toggle(own);
+    assert_eq!(
+        of(&it, 2).0,
+        State::No(Reason::DeckRefused("Sixty Burn".into()))
+    );
+    // a mixed table takes them all
+    room.setup.format = baylee_core::preset::TableFormat::Mixed;
+    let it = proposal(&room, "Sixty Burn for the last AI", vec![give(1).remove(1)]);
+    assert_eq!(of(&it, 2).0, State::Can);
+}
+
+#[test]
+fn a_ban_list_that_is_gone_is_said_and_not_taken_for_none() {
+    let mut room = people(&[0, 0]);
+    room.rules.list = Some(crate::lobby::TableList {
+        builtin: true,
+        name: Some("commander".into()),
+        ..Default::default()
+    });
+    let mut it = proposal(&room, "Hausbann", vec![Step::BanList { list: Some(1) }]);
+    assert!(it.ready());
+    let mut fewer = facts();
+    fewer.lists.pop();
+    it.look_again(Table::of(&room, false), fewer);
+    assert_eq!(it.lines[0].state, State::No(Reason::Asked(Cannot::Unclear)));
+    assert!(!it.ready());
+}
+
+/// Nothing brings the room back once it is somebody else's: the line stands
+/// by itself, last, and says so.
+#[test]
+fn giving_the_room_away_stands_by_itself() {
+    let room = people(&[0, 0, 0]);
+    let it = proposal(
+        &room,
+        "Clio is the host, 30 life, River Night",
+        vec![
+            Step::Host { seat: 3 },
+            Step::Rules {
+                game: None,
+                life: Some(30),
+                mulligans: None,
+                loops: None,
+            },
+            Step::Name {
+                name: "River Night".into(),
+            },
+        ],
+    );
+    let last = it.lines.last().unwrap();
+    assert_eq!(last.what, What::Host { who: 2 });
+    assert_eq!(last.group(), Group::Host);
+    assert!(last.for_good());
+    assert_eq!(
+        it.lines
+            .iter()
+            .filter(|line| line.group() == Group::Host)
+            .count(),
+        1
+    );
+    assert!(matches!(
+        it.presses().last(),
+        Some((Press::Host { seat: 2 }, _))
+    ));
+}
+
+/// The host's own deck comes back where this client knows which it was, and
+/// else it is said that it stays.
+#[test]
+fn the_host_s_own_deck_comes_back_or_is_said_to_stay() {
+    let room = people(&[0, 0]);
+    let steps = || {
+        vec![Step::Decks {
+            seats: vec![1],
+            named: vec![1],
+            fitting: 0,
+        }]
+    };
+    let it = proposal(&room, "Grave Robbers for me", steps());
+    let after = walked(&it);
+    let (back, stay) = undo(&after, it.base(), |_| None).expect("a way back");
+    assert!(back.is_empty());
+    assert_eq!(stay, [Stay::OwnDeck]);
+    let mut table = Table::of(&room, false);
+    table.chairs[0].decks = Some(vec!["d1".into()]);
+    let (_, names) = picture(&table, &facts(), &["Grave Robbers for me".into()]);
+    let steps = Steps { steps: steps() };
+    let it = Proposal::new(table, facts(), names, vec![], &steps);
+    let (back, _) = undo(&walked(&it), it.base(), |_| None).expect("a way back");
+    assert!(matches!(&back[..], [(Press::Decks { decks, .. }, _)] if *decks == ["d1"]));
 }
 
 #[test]
@@ -726,10 +1032,35 @@ fn a_sentence_about_a_password_is_known_in_every_language() {
         "비밀번호를 강으로",
         "密码是河",
         "密碼是河",
+        "pw: river",
+        "Set pw river99",
+        "passwd is river",
+        "the PIN is 4711",
+        "Zugang nur mit Code 1234",
+        "Die Passwörter tauschen",
+        "neues Kennwort",
+        "Le code est rivière",
+        "mdp rivière",
+        "le mot-de-passe",
+        "Pon la clave río",
+        "La parola segreta è fiume",
+        "Codice 1234",
+        "A palavra-passe é rio",
+        "Код 1234",
+        "合言葉は川",
+        "비번은 강",
+        "입장 코드 1234",
+        "代码是河",
     ] {
         assert!(speaks_of_a_password(words), "{words}");
     }
-    assert!(!speaks_of_a_password("Let everybody pass once"));
+    for words in [
+        "Let everybody pass once",
+        "Pinar sits first",
+        "Decode sits last",
+    ] {
+        assert!(!speaks_of_a_password(words), "{words}");
+    }
 }
 
 #[test]
@@ -1040,8 +1371,9 @@ fn what_a_line_promises_the_presses_keep_in_any_room() {
                 assert_ne!(
                     line.state,
                     State::No(Reason::NoWay),
-                    "{round}/{turn}: {:?} in {:?}",
+                    "{round}/{turn}: {:?} of {:#?} in {:?}",
                     line.what,
+                    it.lines,
                     it.base()
                 );
             }

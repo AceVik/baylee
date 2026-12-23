@@ -277,6 +277,10 @@ pub(in crate::lobby) fn send(state: &mut LobbyState) {
     if prompt.is_empty() || state.starts.mask == 0 {
         return;
     }
+    if state.starts.host_mode() && holds_a_password(state, &prompt) {
+        state.starts.problem = Some(Phrase::RoomStepsPassword);
+        return;
+    }
     if stepped(state) {
         send_steps(state, prompt);
         return;
@@ -322,6 +326,15 @@ pub(in crate::lobby) fn send(state: &mut LobbyState) {
             },
         });
     }
+}
+
+/// Whether the host's words speak of a password or hold the room's. They
+/// then stay here: no task of the assistant could set one anyway.
+fn holds_a_password(state: &LobbyState, words: &str) -> bool {
+    let typed = state.lobby.field(Field::RoomPassword);
+    baylee_client_core::roomplan::speaks_of_a_password(words)
+        || state.llm.told_in(words)
+        || typed.chars().count() > 3 && words.contains(typed)
 }
 
 /// The host's words go out with the room in numbers.

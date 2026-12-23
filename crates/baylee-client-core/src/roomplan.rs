@@ -20,9 +20,10 @@ mod seats;
 mod table;
 mod words;
 
-pub use lines::{Facts, Group, Line, Offered, Reason, State, What};
+pub use judge::life_of;
+pub use lines::{BanList, Facts, Group, Line, Listed, Offered, Reason, State, What};
 pub use proposal::{Proposal, game_of};
-pub use route::{Goal, Stay, route, undo};
+pub use route::{Goal, Presses, Stay, route, undo};
 pub use table::{Chair, Kind, Press, Table};
 pub use words::{Names, ask, picture, speaks_of_a_password};
 

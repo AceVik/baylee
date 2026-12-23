@@ -6,6 +6,7 @@ RoomStepsGroupSeats = Места и команды
 RoomStepsGroupPlayers = ИИ и колоды
 RoomStepsGroupRules = Правила и начало
 RoomStepsGroupRoom = Комната
+RoomStepsGroupHost = Новый хост
 RoomStepsNow = Сейчас
 RoomStepsThen = После
 # Arguments: what, from, to
@@ -22,6 +23,9 @@ RoomStepsFix = { $player }: место закреплено
 RoomStepsUnfix = { $player }: место снова можно менять
 # Arguments: player, what
 RoomStepsStart = { $player } в начале: { $what }
+# Arguments: player, what
+RoomStepsStartMore = { $player } в начале ещё получает: { $what }
+RoomStepsCardUnknown = неизвестная карта
 # Arguments: player
 RoomStepsStartPlain = { $player } в начале: по правилам, без добавок
 # Arguments: player, other
@@ -40,6 +44,8 @@ RoomStepsDecks =
 RoomStepsDeckOwn = { $player }: колода по умолчанию
 # Arguments: player
 RoomStepsHost = Новый хост: { $player }
+# Arguments: player
+RoomStepsHostNote = После этого управлять комнатой и вернуть её сможет только { $player }.
 RoomStepsReady = Вы готовы
 RoomStepsNotReady = Вы не готовы
 RoomStepsBegin = Начать партию
@@ -71,8 +77,7 @@ RoomStepsNoTeams = Двух команд ещё нет.
 RoomStepsNoPersonStays = Игрок лишился бы места.
 RoomStepsNoGiantSeats = В «Двухголовом гиганте» четыре места.
 RoomStepsNoGiantLife = «Двухголовый гигант» начинается с 30 или 60 жизней, одинаково для всех.
-# Arguments: card
-RoomStepsNoCard = Карты «{ $card }» нет.
+RoomStepsNoCard = Одну из этих карт клиент не знает.
 RoomStepsNoManyCards = Слишком много начальных карт для одного места.
 RoomStepsNoDeck = Подходящая колода не найдена.
 # Arguments: deck
@@ -102,12 +107,14 @@ RoomStepsAccept =
 RoomStepsRefuse = Отклонить
 RoomStepsRefused = Отклонено, ничего не изменилось. Скажите, что должно быть по-другому.
 RoomStepsChanged = Комната изменилась. Отмеченные строки проверены снова.
+# Arguments: piece
+RoomStepsUnsure = «{ $piece }» здесь можно понять по-разному, поэтому я не считаю это именем игрока. Назовите место.
 RoomStepsNothing = Помощник не нашёл, что изменить.
 RoomStepsDraft = Сначала сохраните или отмените свои изменения.
 RoomStepsAsking = Помощник ещё думает.
 RoomStepsNoLine = Не выбрано ни одного возможного изменения.
 # Arguments: done, count
-RoomStepsRunning = Сделано { $done } из { $count }
+RoomStepsRunning = Шаг { $done } из { $count }
 RoomStepsStopping = Остановка после этого изменения
 RoomStepsStop = Остановить
 # Arguments: count
@@ -122,13 +129,18 @@ RoomStepsUndone = Отменено. Комната как прежде.
 RoomStepsUndonePart = Отменено, кроме этого:
 RoomStepsStayModel = Ушедшая модель ИИ сама не возвращается.
 RoomStepsStayDecks = Это устройство не знает прежних колод ИИ.
+RoomStepsStayOwnDeck = Ваша колода останется такой, как сейчас.
 RoomStepsStayList = Это устройство не знает прежнего списка запретов.
 RoomStepsStayReady = Игроки должны снова сообщить о готовности.
 # Arguments: done, count
-RoomStepsStopped = Остановлено: сделано { $done } из { $count }
+RoomStepsStopped = Остановлено. Сделано шагов: { $done } из { $count }.
 # Arguments: change
 RoomStepsStoppedAt = Не сделано: { $change }
+# Arguments: change
+RoomStepsOpen = Не подтверждено: { $change }
 RoomStepsStopRefused = Комната этого не приняла.
+RoomStepsStopLost = Сервер был недоступен. Изменение могло быть сделано.
+RoomStepsStopUnseen = Комната ещё не показывает это изменение. Оно могло быть сделано.
 RoomStepsStopChanged = За это время комнату изменил кто-то другой.
 RoomStepsStopHost = Вы остановили.
 # Arguments: control

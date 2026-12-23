@@ -135,6 +135,11 @@ fn review(c: &mut Commands, panel: Entity, state: &LobbyState, kit: Kit, proposa
         );
         c.entity(card).add_child(note);
     }
+    for piece in proposal.unsure() {
+        let note = Phrase::RoomStepsUnsure.fill(lang, &[piece]);
+        let note = parts::line(c, kit, &note, kit.m.small, tokens::GOLD);
+        c.entity(card).add_child(note);
+    }
     if seats_differ(proposal.base(), proposal.after()) {
         pictures(c, card, kit, proposal);
     }
@@ -144,6 +149,9 @@ fn review(c: &mut Commands, panel: Entity, state: &LobbyState, kit: Kit, proposa
             Some((of, list)) if of == line.group() => list,
             _ => {
                 let list = column(c, kit, 4.);
+                if line.group() == Group::Host {
+                    set_apart(c, kit, list);
+                }
                 let name = parts::caption(c, kit, group_name(line.group()).text(lang));
                 c.entity(list).add_child(name);
                 c.entity(card).add_child(list);
@@ -186,12 +194,29 @@ fn review(c: &mut Commands, panel: Entity, state: &LobbyState, kit: Kit, proposa
     }
 }
 
+/// The one group that takes the room out of the host's hands has an edge of
+/// its own.
+fn set_apart(c: &mut Commands, kit: Kit, list: Entity) {
+    c.entity(list)
+        .insert((
+            BackgroundColor(tokens::GOLD.with_alpha(0.08)),
+            BorderColor::all(tokens::GOLD.with_alpha(0.75)),
+        ))
+        .entry::<Node>()
+        .and_modify(move |mut node| {
+            node.padding = UiRect::axes(kit.m.px(12.), kit.m.px(8.));
+            node.border = UiRect::all(px_fixed(1.));
+            node.border_radius = BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL));
+        });
+}
+
 const fn group_name(group: Group) -> Phrase {
     match group {
         Group::Seats => Phrase::RoomStepsGroupSeats,
         Group::Players => Phrase::RoomStepsGroupPlayers,
         Group::Rules => Phrase::RoomStepsGroupRules,
         Group::Room => Phrase::RoomStepsGroupRoom,
+        Group::Host => Phrase::RoomStepsGroupHost,
     }
 }
 
@@ -222,14 +247,20 @@ fn line_row(c: &mut Commands, kit: Kit, proposal: &Proposal, at: usize, line: &L
     } else {
         tokens::MUTED
     };
-    let text = parts::line(
-        c,
-        kit,
-        &words::line(lang, base, &line.what),
-        kit.m.body,
-        ink,
-    );
-    c.entity(words).add_child(text);
+    let said = words::line(lang, base, &line.what);
+    if let What::Host { who } = line.what
+        && line.counts()
+    {
+        let warning = parts::WARNING;
+        let text = parts::marked_line(c, kit, warning, &said, kit.m.body, tokens::GOLD);
+        let name = words::full_name(lang, base, who);
+        let note = Phrase::RoomStepsHostNote.fill(lang, &[&name]);
+        let note = parts::line(c, kit, &note, kit.m.small, tokens::INK);
+        c.entity(words).add_children(&[text, note]);
+    } else {
+        let text = parts::line(c, kit, &said, kit.m.body, ink);
+        c.entity(words).add_child(text);
+    }
     if line.counts() && matches!(line.what, What::Seats(_) | What::Spread) {
         for (seat, from, to) in proposal.moves() {
             let after = proposal.after();
@@ -447,10 +478,12 @@ fn running(c: &mut Commands, panel: Entity, kit: Kit, run: &Run, names: &Facts) 
     let lang = kit.lang();
     let card = super::super::panel(c, panel, kit, tokens::ACCENT);
     let (done, count) = run.count();
+    // The step under way, not the last one made.
+    let step = (done + 1).min(count);
     let said = parts::line(
         c,
         kit,
-        &Phrase::RoomStepsRunning.fill(lang, &[&done.to_string(), &count.to_string()]),
+        &Phrase::RoomStepsRunning.fill(lang, &[&step.to_string(), &count.to_string()]),
         kit.m.body,
         tokens::INK,
     );
@@ -510,12 +543,20 @@ fn finished(c: &mut Commands, panel: Entity, state: &LobbyState, kit: Kit, done:
             say(c, &head, kit.m.body, tokens::INK);
             if let Some(step) = step {
                 let what = words::press(lang, &done.here, step, &state.room_steps.facts);
-                let what = Phrase::RoomStepsStoppedAt.fill(lang, &[&what]);
+                let head = if why.open() {
+                    Phrase::RoomStepsOpen
+                } else {
+                    Phrase::RoomStepsStoppedAt
+                };
+                let what = head.fill(lang, &[&what]);
                 say(c, &what, kit.m.small, tokens::MUTED);
             }
             let why = match why {
                 Why::Refused(said) if !said.is_empty() => said,
                 Why::Refused(_) => Phrase::RoomStepsStopRefused.text(lang),
+                Why::Lost => Phrase::RoomStepsStopLost.text(lang),
+                Why::Unseen => Phrase::RoomStepsStopUnseen.text(lang),
+                Why::Draft => Phrase::RoomStepsDraft.text(lang),
                 Why::Changed => Phrase::RoomStepsStopChanged.text(lang),
                 Why::Host => Phrase::RoomStepsStopHost.text(lang),
             };
@@ -541,7 +582,8 @@ fn finished(c: &mut Commands, panel: Entity, state: &LobbyState, kit: Kit, done:
             }
         }
         (None, None) => {
-            let head = Phrase::RoomStepsDone.fill_count(lang, done.made, &[&made]);
+            let lines = done.lines;
+            let head = Phrase::RoomStepsDone.fill_count(lang, lines, &[&lines.to_string()]);
             say(c, &head, kit.m.body, tokens::INK);
         }
     }

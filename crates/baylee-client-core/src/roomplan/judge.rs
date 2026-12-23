@@ -23,8 +23,7 @@ impl Proposal {
     pub(super) fn judge(&mut self) {
         let mut goal = Goal::stay(self.base.clone());
         let mut order: Vec<usize> = (0..self.lines.len()).collect();
-        let grows = |count: u8| usize::from(count) > self.base.chairs.len();
-        order.sort_by_key(|&at| rank(&self.lines[at].what, &grows));
+        order.sort_by_key(|&at| self.rank(&self.lines[at].what));
         for at in order {
             let what = self.lines[at].what.clone();
             let mut tried = goal.clone();
@@ -120,8 +119,8 @@ impl Proposal {
                 unknown,
             } => {
                 let seat = seat_of(table, *who)?;
-                if let Some(name) = unknown {
-                    return Err(Reason::UnknownCard(name.clone()));
+                if *unknown {
+                    return Err(Reason::UnknownCard);
                 }
                 if life.is_some() && table.setup.two_headed_giant {
                     return Err(Reason::GiantLife);
@@ -168,8 +167,13 @@ impl Proposal {
                 Ok(table.labels.get(*team) != before.as_deref())
             }
             What::BanList(list) => {
-                let name = list.as_ref().map(|(_, name)| name.clone());
-                if !change(&mut table.list, name) {
+                if let Some(list) = list
+                    && !self.facts.lists.iter().any(|known| known.id == list.id)
+                {
+                    return Err(Reason::Asked(Cannot::Unclear));
+                }
+                let listed = list.as_ref().map(|list| list.listed.clone());
+                if !change(&mut table.list, listed) {
                     return Ok(false);
                 }
                 goal.list = Some(list.clone());
@@ -282,16 +286,19 @@ impl Proposal {
         } else {
             Reason::NoSeat
         })?;
+        let held = table.held().map(str::to_owned);
         let chair = &mut table.chairs[usize::from(seat)];
         if chair.kind == Kind::Person && !chair.you {
             return Err(Reason::Asked(Cannot::PlayerDeck));
         }
-        let takes = self.takes();
         for (id, name) in decks {
             let deck = self.facts.decks.iter().find(|deck| deck.id == *id);
             let deck = deck.ok_or(Reason::NoDeck)?;
-            if chair.you && !deck.own || !deck.fits[takes] {
+            if !deck.fits(chair.you, held.as_deref()) {
                 return Err(Reason::DeckRefused(name.clone()));
+            }
+            if chair.you {
+                table.played.clone_from(&deck.format);
             }
             if self.facts.most <= 1 && !deck.own {
                 return Err(Reason::OldServer);
@@ -362,6 +369,7 @@ impl Proposal {
 /// Whether what changed takes back everybody's word that they are ready.
 fn unsettles(before: &Table, after: &Table) -> bool {
     before.setup != after.setup
+        || before.list != after.list
         || before.chairs.len() != after.chairs.len()
         || before
             .chairs
@@ -370,29 +378,34 @@ fn unsettles(before: &Table, after: &Table) -> bool {
             .any(|(a, b)| (a.who, a.kind, a.team, &a.level) != (b.who, b.kind, b.team, &b.level))
 }
 
-/// The order lines are worked out in: chairs before those who sit on them,
-/// rules that reset teams before the teams.
-fn rank(what: &What, grows: &dyn Fn(u8) -> bool) -> u8 {
-    match what {
-        What::Game(GameKind::TwoHeadedGiant) => 5,
-        What::Game(_) => 0,
-        What::Chairs(count) if grows(*count) => 1,
-        What::Open { .. } | What::House { .. } | What::Model { .. } => 2,
-        What::Seats(_) => 3,
-        What::Chairs(_) => 4,
-        What::Life(_) | What::Mulligans(_) | What::Loops(_) => 6,
-        What::Team { .. } => 7,
-        What::Spread => 8,
-        What::Fix { .. } => 9,
-        What::ClearStart { .. } => 10,
-        What::Start { .. } => 11,
-        What::CopyStart { .. } => 12,
-        What::Name(_) | What::TeamName { .. } | What::BanList(_) | What::Decks { .. } => 13,
-        What::Invite => 14,
-        What::Ready(_) => 15,
-        What::Host { .. } => 16,
-        What::Begin => 17,
-        What::Cannot(_) => 18,
+impl Proposal {
+    /// The order lines are worked out in: chairs before those who sit on them,
+    /// rules that reset teams before the teams, and the host's deck, which says
+    /// the table's format, before the AIs'.
+    fn rank(&self, what: &What) -> u8 {
+        let chairs = &self.base.chairs;
+        match what {
+            What::Game(GameKind::TwoHeadedGiant) => 5,
+            What::Game(_) => 0,
+            What::Chairs(count) if usize::from(*count) > chairs.len() => 1,
+            What::Decks { who, .. } if chairs.iter().any(|c| c.who == *who && c.you) => 13,
+            What::Open { .. } | What::House { .. } | What::Model { .. } => 2,
+            What::Seats(_) => 3,
+            What::Chairs(_) => 4,
+            What::Life(_) | What::Mulligans(_) | What::Loops(_) => 6,
+            What::Team { .. } => 7,
+            What::Spread => 8,
+            What::Fix { .. } => 9,
+            What::ClearStart { .. } => 10,
+            What::Start { .. } => 11,
+            What::CopyStart { .. } => 12,
+            What::Name(_) | What::TeamName { .. } | What::BanList(_) | What::Decks { .. } => 14,
+            What::Invite => 15,
+            What::Ready(_) => 16,
+            What::Host { .. } => 17,
+            What::Begin => 18,
+            What::Cannot(_) => 19,
+        }
     }
 }
 
@@ -441,6 +454,18 @@ fn chairs(table: &mut Table, count: u8) -> Result<bool, Reason> {
         .ok_or(Reason::NoWay)
 }
 
+/// The life a game starts with where the words name none.
+#[must_use]
+pub fn life_of(table: &Table, game: GameKind) -> i32 {
+    match game {
+        GameKind::Commander => 40,
+        GameKind::Duel => 20,
+        GameKind::TwoHeadedGiant => 30,
+        GameKind::Mixed if table.setup.two_headed_giant => 40,
+        GameKind::Mixed => table.setup.starting_life,
+    }
+}
+
 fn play(table: &mut Table, game: GameKind) -> Result<bool, Reason> {
     if game_of(table) == game {
         return Ok(false);
@@ -451,23 +476,16 @@ fn play(table: &mut Table, game: GameKind) -> Result<bool, Reason> {
         chairs(table, 4).map_err(|_| Reason::GiantSeats)?;
         setup = table.setup.clone();
     }
-    let left = setup.two_headed_giant;
+    setup.starting_life = life_of(table, game);
     setup.two_headed_giant = giant;
     setup.format = if game == GameKind::Mixed {
         TableFormat::Mixed
     } else {
         TableFormat::Host
     };
-    match game {
-        GameKind::Commander => setup.starting_life = 40,
-        GameKind::Duel => setup.starting_life = 20,
-        GameKind::Mixed if left => setup.starting_life = 40,
-        GameKind::Mixed => {}
-        GameKind::TwoHeadedGiant => {
-            setup.starting_life = 30;
-            for seat in &mut setup.seats {
-                seat.life = None;
-            }
+    if giant {
+        for seat in &mut setup.seats {
+            seat.life = None;
         }
     }
     let (count, name) = (table.chairs.len(), table.name.clone());

@@ -5417,3 +5417,12 @@ RoomStepsFill
 RoomStepsFillWords
 RoomStepsQuick
 RoomStepsQuickWords
+RoomStepsGroupHost
+RoomStepsStartMore
+RoomStepsCardUnknown
+RoomStepsHostNote
+RoomStepsUnsure
+RoomStepsStayOwnDeck
+RoomStepsOpen
+RoomStepsStopLost
+RoomStepsStopUnseen
