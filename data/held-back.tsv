@@ -90,7 +90,6 @@ e421d2bd-740a-40dd-8a10-205edd4991ee	Deicide	engine-gap: a token copy of a God c
 dade5835-ccaf-45e3-b9a3-46017e0384b3	Ensnaring Bridge	engine-gap: "can't attack" is decided from the power before counters and pumps are added (CR 613.1f, 613.4)
 c6921cfe-48f9-4378-b145-d9b430c2aaf6	Gamekeeper	engine-gap: "if you do" is not asked back: exiled in response, it still brings a creature from the library
 8b59cacb-46ff-4400-a7f6-b258c81a9b14	Giant Albatross	engine-gap: brought back in response, its filter reads the new permanent (CR 400.7)
-ee3dfdb2-07ef-4ce2-9806-0a5b7f19aa67	Hercules, Olympian Hero	engine-gap: damage from two sources at once counts the first one only
 52a61983-53e2-440f-af03-cebe57b102f2	Ignoble Soldier	reader-gap: the prevention acts on the creature that blocks it, not on the Soldier
 afacc200-16ff-40f3-9d43-268438131d24	Kellan, the Kid	engine-gap: "permanent spell with mana value equal or lesser" is asked of the card's front only, so an Adventure or a dear back face may be cast (CR 601.3e)
 8aa1bbc9-b047-4d68-93f4-728e40dafc5e	Kitesail Freebooter	engine-gap: blinked with its trigger waiting, the new permanent holds the card (CR 610.3b)
