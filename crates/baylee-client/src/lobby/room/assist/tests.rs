@@ -41,6 +41,8 @@ enum Odd {
     NoList,
     /// Nothing is ever said to it.
     Silent,
+    /// The server is an older one that knows one deck a chair.
+    OneDeck,
 }
 
 impl Server {
@@ -98,6 +100,12 @@ impl Server {
                 LobbyEvent::Games(GameListing::of(vec![self.game.clone()]))
             }
             LobbyRequest::HostedProfiles => LobbyEvent::HostedProfiles(Vec::new()),
+            LobbyRequest::LoadChairDecks { .. } if self.odd == Some(Odd::OneDeck) => {
+                LobbyEvent::ChairDecks(Reading::Unread)
+            }
+            LobbyRequest::SetChairDecks { .. } if self.odd == Some(Odd::OneDeck) => {
+                LobbyEvent::ChairDecks(Reading::Unsupported)
+            }
             LobbyRequest::LoadChairDecks { .. } => self.decks(),
             LobbyRequest::LoadPool => LobbyEvent::Pool {
                 cards: pool_cards(),
@@ -227,7 +235,6 @@ impl Server {
             }
             LobbyRequest::SetChairDecks { seat, decks, .. } => {
                 game.seats.get_mut(usize::try_from(seat).ok()?)?.deck = decks.join(" / ");
-                return Some(self.decks());
             }
             _ => {}
         }
@@ -641,9 +648,9 @@ fn a_line_left_out_is_not_done() {
     assert_eq!(server.asked.len(), 1, "one form for all rules");
 }
 
-#[test]
-fn an_ai_is_given_its_decks_in_one_message() {
-    let (mut app, server) = at_the_table(Server::new(&FOUR[..2], 2), true);
+/// Two AIs on the free seats with three decks each, accepted and carried out.
+fn two_ais_with_decks(server: Server) -> Vec<LobbyRequest> {
+    let (mut app, server) = at_the_table(server, true);
     app.world_mut()
         .resource_mut::<LobbyState>()
         .lobby
@@ -670,10 +677,17 @@ fn an_ai_is_given_its_decks_in_one_message() {
     ];
     say(&mut app, "AIs on the free seats, three decks each", steps);
     press_through(&mut app, Press::Accept);
-    assert!(done(&app).stopped.is_none());
+    let ended = done(&app);
+    assert!(ended.stopped.is_none(), "{:?}", ended.stopped);
+    assert_eq!(ended.made, ended.of);
     let server = server.lock().unwrap();
-    let given: Vec<usize> = server
-        .asked
+    server.asked.clone()
+}
+
+#[test]
+fn an_ai_is_given_its_decks_in_one_message() {
+    let asked = two_ais_with_decks(Server::new(&FOUR[..2], 2));
+    let given: Vec<usize> = asked
         .iter()
         .filter_map(|request| match request {
             LobbyRequest::SetChairDecks { decks, .. } => Some(decks.len()),
@@ -681,6 +695,23 @@ fn an_ai_is_given_its_decks_in_one_message() {
         })
         .collect();
     assert_eq!(given, [3, 3], "one message a chair with all its decks");
+}
+
+#[test]
+fn an_older_server_is_given_one_deck_a_chair_and_the_presses_go_on() {
+    let mut server = Server::new(&FOUR[..2], 2);
+    server.odd = Some(Odd::OneDeck);
+    let asked = two_ais_with_decks(server);
+    let given = asked.iter().filter(|request| {
+        matches!(
+            request,
+            LobbyRequest::SetSeat {
+                deck_id: Some(_),
+                ..
+            }
+        )
+    });
+    assert_eq!(given.count(), 2);
 }
 
 #[test]

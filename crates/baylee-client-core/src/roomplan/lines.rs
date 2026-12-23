@@ -292,6 +292,26 @@ pub struct Line {
     pub(super) step: usize,
 }
 
+impl What {
+    /// Whether a room has only one of this, so that a second one takes the
+    /// place of the first.
+    pub(super) const fn once(&self) -> bool {
+        matches!(
+            self,
+            Self::Seats(_)
+                | Self::Chairs(_)
+                | Self::Game(_)
+                | Self::Life(_)
+                | Self::Mulligans(_)
+                | Self::Loops(_)
+                | Self::Name(_)
+                | Self::BanList(_)
+                | Self::Host { .. }
+                | Self::Ready(_)
+        )
+    }
+}
+
 impl Line {
     /// Whether it will be done on Accept.
     #[must_use]

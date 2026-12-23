@@ -88,16 +88,19 @@ pub(super) fn spread(table: &mut Table) -> Result<bool, Reason> {
     let seated: Vec<usize> = (0..table.chairs.len())
         .filter(|&at| table.chairs[at].kind != Kind::Nobody)
         .collect();
-    // Somebody without a team is a side of their own.
     let side = |at: usize| match table.chairs[at].team {
-        0 => 100 + table.chairs[at].who,
+        0 => ALONE,
         team => team,
     };
     let mut sides: Vec<u8> = seated.iter().map(|&at| side(at)).collect();
-    let mut kinds = sides.clone();
-    kinds.sort_unstable();
-    kinds.dedup();
-    if kinds.len() < 2 || kinds.len() == seated.len() {
+    let mut teams = sides.clone();
+    teams.retain(|side| *side != ALONE);
+    teams.sort_unstable();
+    let players = teams.len();
+    teams.dedup();
+    // One side only, or nobody with a teammate.
+    let count = teams.len() + seated.len() - players;
+    if count < 2 || teams.len() == players {
         return Err(Reason::NoTeams);
     }
     let held: Vec<Option<u8>> = seated
@@ -144,14 +147,18 @@ pub(super) fn spread(table: &mut Table) -> Result<bool, Reason> {
     reseat(table, &order).map(|()| true).ok_or(Reason::NoWay)
 }
 
+/// The side of whoever has no team: each of them is one of their own, and for
+/// the look of a seating it does not matter which of them sits where.
+const ALONE: u8 = 100;
+
 /// How many teammates sit side by side around the table, then how unequal
 /// the ways between teammates are.
 fn unevenness(sides: &[u8]) -> (usize, usize) {
     let n = sides.len();
     let (mut beside, mut gaps) = (0, 0);
     for (at, side) in sides.iter().enumerate() {
-        let gap = (1..=n)
-            .find(|step| sides[(at + step) % n] == *side)
+        let gap = (1..n)
+            .find(|step| *side != ALONE && sides[(at + step) % n] == *side)
             .unwrap_or(n);
         beside += usize::from(gap == 1);
         gaps += gap * gap;

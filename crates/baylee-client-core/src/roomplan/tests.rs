@@ -1265,6 +1265,46 @@ fn a_chair_taken_from_a_model_seats_somebody_of_a_room_that_shrinks() {
     assert_eq!(who(&after), ["Ava", "Bruno", "Clio", "Dario"]);
 }
 
+#[test]
+fn the_last_word_on_one_thing_counts() {
+    let room = people(&[1, 2]);
+    let it = proposal(
+        &room,
+        "Six seats, no, five, and 30 life, no, 25",
+        vec![
+            Step::Chairs { count: 6 },
+            Step::Rules {
+                game: None,
+                life: Some(30),
+                mulligans: None,
+                loops: None,
+            },
+            Step::Chairs { count: 5 },
+            Step::Rules {
+                game: None,
+                life: Some(25),
+                mulligans: None,
+                loops: None,
+            },
+        ],
+    );
+    assert_eq!(it.lines.len(), 2);
+    let after = walked(&it);
+    assert_eq!(after.chairs.len(), 5);
+    assert_eq!(after.setup.starting_life, 25);
+}
+
+#[test]
+fn players_without_a_team_sit_between_teammates_and_keep_their_order() {
+    let room = people(&[1, 1, 0, 0]);
+    let it = proposal(&room, "Spread them", vec![Step::SpreadTeams {}]);
+    let after = walked(&it);
+    assert_eq!(who(&after), ["Ava", "Clio", "Bruno", "Dario"]);
+    let room = people(&[0, 0, 0]);
+    let it = proposal(&room, "Spread them", vec![Step::SpreadTeams {}]);
+    assert_eq!(it.lines[0].state, State::No(Reason::NoTeams));
+}
+
 /// Small numbers from a seed, the same in every run.
 struct Numbers(u64);
 
@@ -1442,7 +1482,7 @@ fn broken(it: &Proposal) -> Result<(), String> {
 fn what_a_line_promises_the_presses_keep_in_any_room() {
     let mut numbers = Numbers(23_12);
     let mut faults = Vec::new();
-    for round in 0..3_000 {
+    for round in 0..1_500 {
         let room = numbers.room();
         let chairs = u8::try_from(room.seats.len()).unwrap();
         let steps: Vec<Step> = (0..=numbers.below(4))

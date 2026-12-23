@@ -99,6 +99,12 @@ impl Proposal {
     }
 
     fn line(&mut self, step: usize, what: What) {
+        // The last word on one thing counts.
+        if what.once() {
+            let kind = std::mem::discriminant(&what);
+            self.lines
+                .retain(|line| std::mem::discriminant(&line.what) != kind);
+        }
         if !self.lines.iter().any(|line| line.what == what) {
             self.lines.push(Line {
                 what,
