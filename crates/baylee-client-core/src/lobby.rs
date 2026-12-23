@@ -75,6 +75,8 @@ pub struct ReplayHandover {
     /// Opened from a game's end screen (leaving it still goes to the
     /// Replays tab).
     pub from_end_screen: bool,
+    /// The seats an AI's account or a language model held.
+    pub ai_seats: Vec<u8>,
 }
 
 /// Where a replay's tape comes from.

@@ -91,6 +91,9 @@ client uses to draw mana symbols — bundled unmodified and under its own name,
 byte for byte upstream's v1.18, which is what the OFL's Reserved Font Name
 clause asks of anyone who does not rename the font.
 
+`assets/fonts/BayleeSigns.ttf` holds this project's own sign of an AI player,
+drawn for it (art/baylee/ai-mark/README.md).
+
 None of those font files is a Wizards of the Coast asset. What the Mana font
 *draws* is a different question, and this is the place that answers it rather
 than glossing it: the mana symbols are Wizards' trademarks, and Wizards' Fan

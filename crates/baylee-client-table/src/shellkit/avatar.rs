@@ -22,10 +22,11 @@
 
 use std::collections::HashMap;
 
+use baylee_client_core::aiplayers::AiKind;
 use baylee_client_core::avatar::{self, RIM_ALPHA, Tint};
 use bevy::prelude::*;
 
-use crate::hud::{UiFonts, tf_bold};
+use crate::hud::{UiFonts, icon_tf, tf_bold};
 
 /// The pictures this client holds, by account tag as a handle spells it
 /// (`af03`), each for the whole handle Baylee Central knows the account by.
@@ -37,6 +38,9 @@ use crate::hud::{UiFonts, tf_bold};
 #[derive(Resource, Default)]
 pub struct Portraits {
     worn: HashMap<String, Portrait>,
+    /// The accounts Central says an AI plays, by the whole handle: they wear
+    /// their kind's figure and no picture or letters.
+    ai: HashMap<String, AiKind>,
 }
 
 /// One account's picture.
@@ -66,6 +70,16 @@ impl Portraits {
         self.worn
             .get(tag)
             .filter(|portrait| portrait.handle == handle)
+    }
+
+    /// The kind of AI that plays the account `handle` names, where known.
+    pub fn is_ai(&self, handle: &str) -> Option<AiKind> {
+        self.ai.get(handle).copied()
+    }
+
+    /// Has the account `handle` names wear an AI's figure from now on.
+    pub fn wear_figure(&mut self, handle: &str, kind: AiKind) {
+        self.ai.insert(handle.to_owned(), kind);
     }
 
     /// The account with this tag, as it wears its picture.
@@ -170,13 +184,16 @@ impl PersonLink {
 /// How much of a quiet disc is drawn.
 const QUIET: f32 = 0.5;
 
-/// What a disc shows: the person's picture, or their letters.
+/// What a disc shows: the person's picture, their letters, or for an AI's
+/// account its figure.
 #[derive(Component, Clone, PartialEq, Eq, Debug)]
 pub enum AvatarFace {
     /// The monogram.
     Letters,
     /// This picture.
     Picture(Handle<Image>),
+    /// The figure of this kind of AI.
+    Figure(AiKind),
 }
 
 /// A colour of `baylee_client_core::avatar`'s, which are sRGB components.
@@ -212,10 +229,22 @@ fn face(
     handle: &str,
     size: f32,
     quiet: bool,
-    picture: Option<Handle<Image>>,
+    worn: AvatarFace,
 ) -> Entity {
     let strength = if quiet { QUIET } else { 1.0 };
-    if let Some(image) = picture {
+    if let AvatarFace::Figure(kind) = worn {
+        let mark = crate::aibadge::glyph(kind);
+        let size = baylee_client_kit::fonts::mark_size(mark, size, 0.4);
+        commands
+            .spawn((
+                worn,
+                icon_tf(fonts, size),
+                Text::new(mark.to_string()),
+                TextColor(crate::aibadge::ink(kind).with_alpha(strength)),
+                Pickable::IGNORE,
+            ))
+            .id()
+    } else if let AvatarFace::Picture(image) = worn {
         commands
             .spawn((
                 AvatarFace::Picture(image.clone()),
@@ -322,7 +351,7 @@ pub fn disc_as(
         ))
         .add_child(plate)
         .id();
-    let letters = face(commands, fonts, handle, size, quiet, None);
+    let letters = face(commands, fonts, handle, size, quiet, AvatarFace::Letters);
     commands.entity(plate).add_child(letters);
     disc
 }
@@ -350,9 +379,14 @@ pub fn wear_portraits(
         if !all && !avatar.is_added() {
             continue;
         }
-        let want = portraits
-            .of(&avatar.handle)
-            .map_or(AvatarFace::Letters, AvatarFace::Picture);
+        let want = portraits.is_ai(&avatar.handle).map_or_else(
+            || {
+                portraits
+                    .of(&avatar.handle)
+                    .map_or(AvatarFace::Letters, AvatarFace::Picture)
+            },
+            AvatarFace::Figure,
+        );
         let disc = avatar.plate;
         let worn: Vec<Entity> = plates
             .get(disc)
@@ -368,10 +402,6 @@ pub fn wear_portraits(
         for old in worn {
             commands.entity(old).try_despawn();
         }
-        let picture = match want {
-            AvatarFace::Picture(image) => Some(image),
-            AvatarFace::Letters => None,
-        };
         let handle = avatar.handle.clone();
         let size = avatar.size;
         let quiet = avatar.quiet;
@@ -383,7 +413,14 @@ pub fn wear_portraits(
                 return;
             };
             let mut cmds = world.commands();
-            let new = face(&mut cmds, &fonts, &handle, size, quiet, picture);
+            if let AvatarFace::Figure(kind) = want {
+                // The ground is the figure's own, not the handle's.
+                let ink = crate::aibadge::ink(kind);
+                let ground = BackgroundColor(ink.with_alpha(0.14));
+                let rim = BorderColor::all(ink.with_alpha(0.65));
+                cmds.entity(disc).insert((ground, rim));
+            }
+            let new = face(&mut cmds, &fonts, &handle, size, quiet, want);
             cmds.entity(disc).add_child(new);
         });
     }
@@ -541,5 +578,29 @@ mod tests {
         assert!(portraits.of("Alice").is_none(), "no tag, no account");
         portraits.forget("0001");
         assert!(portraits.of("Alice#0001").is_none());
+    }
+
+    /// An AI's account wears its kind's figure wherever its handle is drawn,
+    /// and neither letters nor a picture.
+    #[test]
+    fn an_ai_account_wears_its_figure() {
+        let mut app = app();
+        draw(&mut app, "Nova#0a02");
+        draw(&mut app, "Bob#0012");
+        app.update();
+        let mut portraits = app.world_mut().resource_mut::<Portraits>();
+        portraits.set("Nova#0a02", Handle::default());
+        portraits.wear_figure("Nova#0a02", AiKind::Model);
+        app.update();
+        app.update();
+        let mut drawn = texts(&mut app);
+        drawn.sort();
+        assert_eq!(drawn, ["B", "\u{f8e0}"]);
+        assert_eq!(pictures(&mut app), 0);
+        draw(&mut app, "Nova#0a02");
+        app.update();
+        app.update();
+        assert_eq!(texts(&mut app).len(), 3, "a new disc too");
+        assert_eq!(texts(&mut app).iter().filter(|t| *t == "N").count(), 0);
     }
 }

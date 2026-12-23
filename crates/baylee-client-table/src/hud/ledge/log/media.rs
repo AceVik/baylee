@@ -110,20 +110,18 @@ fn portrait(
     commands: &mut Commands,
     fonts: &UiFonts,
     line: &LogLine,
-    wording: &Wording,
+    duel: &Duel,
     small: bool,
 ) -> Option<Entity> {
     let seat = line.subject?;
-    let roster = wording.statics?.seats.iter().find(|p| p.player == seat)?;
+    let mut seats = duel.display_statics()?.seats.iter();
+    let roster = seats.find(|p| p.player == seat)?;
+    let ai = duel.ai_mark(seat);
     // The browser has the public monogram but no native Central profile client.
-    let handle = (!roster.is_ai && !roster.guest).then_some(roster.display_name.as_str());
+    let handle = (ai.is_none() && !roster.guest).then_some(roster.display_name.as_str());
     #[cfg(not(target_arch = "wasm32"))]
     let handle = handle.filter(|name| crate::shellkit::avatar::valid_handle(name));
-    let fallback = if roster.is_ai {
-        glyph::AI_OTHER
-    } else {
-        '\u{f007}'
-    };
+    let fallback = ai.map_or(glyph::PERSON, crate::aibadge::glyph);
     let size = if small { 19.0 } else { 29.0 };
     let avatar = crate::rank_art::table::portrait_socket(
         commands, fonts, seat, handle, size, false, fallback,
@@ -246,7 +244,7 @@ pub(crate) fn draw(
         }
         shown[0] = Some(key);
     }
-    let photo = portrait(commands, fonts, line, wording, shown[0].is_some());
+    let photo = portrait(commands, fonts, line, duel, shown[0].is_some());
     if let Some(avatar) = photo {
         commands.entity(tile).add_child(avatar);
     }

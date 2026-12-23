@@ -42,6 +42,9 @@ AiKindOther = AI
 # An AI player's badge read aloud and in its hint.
 # Arguments: label, kind
 AiBadgeSpoken = AI player: { $label } ({ $kind })
+# An AI account's name in a sentence.
+# Arguments: name
+AiNamed = { $name } (AI)
 AiPlaysFair = It plays from its own view, as you do.
 AiModelProvider = Its provider receives the moves of the games it plays.
 # ---- The assistant (docs/client.md §"The assistant"): words to a filter or a table

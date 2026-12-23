@@ -1072,6 +1072,7 @@ mod tests {
                 serif_italic: Handle::default(),
                 icons: Handle::default(),
                 mana: Handle::default(),
+                signs: Handle::default(),
             })
             .add_systems(Update, (draw, face_lost_art).chain());
         {
@@ -1224,6 +1225,7 @@ mod tests {
                 serif_italic: Handle::default(),
                 icons: Handle::default(),
                 mana: Handle::default(),
+                signs: Handle::default(),
             })
             .add_systems(Update, draw)
             .add_systems(

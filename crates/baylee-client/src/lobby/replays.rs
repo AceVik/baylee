@@ -362,12 +362,15 @@ pub(crate) fn watch(state: &mut LobbyState, i: usize, perspective: Option<Perspe
         EntrySource::Hosted { game, .. } => ReplayRef::Hosted { game: game.clone() },
     };
     let verify = entry.check.verify();
+    let ai_seats = entry.players.iter().filter(|p| p.model && !p.you);
+    let ai_seats = ai_seats.map(|p| p.seat).collect();
     state.replays.watching = Some(entry);
     state.lobby.watch_replay(ReplayHandover {
         source,
         perspective,
         verify,
         from_end_screen: false,
+        ai_seats,
     });
 }
 
@@ -842,6 +845,11 @@ pub(super) fn open_replay(
                     baylee_core::ids::PlayerId::new(e.seat)
                 }),
                 unshared: entry.as_ref().map_or_default(unshared_seats),
+                ai_seats: handover
+                    .ai_seats
+                    .iter()
+                    .map(|&seat| baylee_core::ids::PlayerId::new(seat))
+                    .collect(),
             };
             let host = crate::replay::ReplayHost::new(
                 source,
@@ -1739,6 +1747,8 @@ pub(super) fn players_line(entry: &Entry, lang: Lang) -> String {
                 ReplayPhrase::You.text(lang).to_string()
             } else if let Some(level) = &p.house {
                 house_name(lang, level)
+            } else if p.ai_account() {
+                client_core::aiplayers::named(&p.name, lang)
             } else if p.model {
                 ReplayPhrase::LanguageModel.text(lang).to_string()
             } else if p.former {
@@ -1825,6 +1835,8 @@ fn spawn_seat_pill(
         ReplayPhrase::You.text(lang).to_string()
     } else if let Some(level) = &player.house {
         house_name(lang, level)
+    } else if player.ai_account() {
+        client_core::aiplayers::display_name(&player.name).to_owned()
     } else if player.model {
         ReplayPhrase::LanguageModel.text(lang).to_string()
     } else if player.former {
@@ -1834,7 +1846,9 @@ fn spawn_seat_pill(
     };
     let seat_icon = if player.you {
         '\u{f007}'
-    } else if player.house.is_some() || player.model {
+    } else if player.model {
+        crate::hud::glyph::AI_MODEL
+    } else if player.house.is_some() {
         '\u{f544}'
     } else {
         '\u{f007}'
@@ -2253,7 +2267,12 @@ fn record_names(record: &[u8], lang: Lang) -> Vec<String> {
 /// A way off an end sheet that opens a replay once the table is down
 /// (`came_back` opens `ReplaysUi::next`): the game just played (Watch
 /// replay), or the replay just watched again or from elsewhere.
-pub(super) fn from_the_end(end: EndPress, state: &mut LobbyState, host: Option<&InstalledHost>) {
+pub(super) fn from_the_end(
+    end: EndPress,
+    state: &mut LobbyState,
+    host: Option<&InstalledHost>,
+    ai_seats: &[u8],
+) {
     let seat_of = |n: u32| baylee_core::ids::PlayerId::new(u8::try_from(n).unwrap_or(0));
     let next = match (end, state.lobby.screen().clone()) {
         (EndPress::Replay, Screen::Seated(handover)) if handover.local => {
@@ -2273,6 +2292,7 @@ pub(super) fn from_the_end(end: EndPress, state: &mut LobbyState, host: Option<&
                 perspective: Perspective::Seat(seat),
                 verify: Verify::Stop,
                 from_end_screen: true,
+                ai_seats: Vec::new(),
             }
         }
         (EndPress::Replay, Screen::Seated(handover)) if !handover.watching() => {
@@ -2284,6 +2304,7 @@ pub(super) fn from_the_end(end: EndPress, state: &mut LobbyState, host: Option<&
                 perspective: Perspective::Seat(seat_of(handover.seat)),
                 verify: Verify::Stop,
                 from_end_screen: true,
+                ai_seats: ai_seats.to_vec(),
             }
         }
         (EndPress::WatchAgain | EndPress::WatchFrom, Screen::Replay(mut handover)) => {

@@ -628,7 +628,7 @@ fn wanted_labels(
                 let called = super::seatbar::called(
                     lang,
                     duel.reader(),
-                    duel.display_statics(),
+                    duel.told_statics(),
                     protector,
                     super::seatbar::role_of(duel, protector),
                 );
@@ -640,7 +640,7 @@ fn wanted_labels(
                     super::seatbar::called(
                         lang,
                         duel.reader(),
-                        duel.display_statics(),
+                        duel.told_statics(),
                         player,
                         super::seatbar::role_of(duel, player),
                     ),
@@ -652,7 +652,7 @@ fn wanted_labels(
                     super::seatbar::called(
                         lang,
                         duel.reader(),
-                        duel.display_statics(),
+                        duel.told_statics(),
                         opponent,
                         super::seatbar::role_of(duel, opponent),
                     ),
@@ -1001,6 +1001,7 @@ mod tests {
                 serif: default(),
                 serif_italic: default(),
                 icons: default(),
+                signs: default(),
                 mana: default(),
             })
             .init_resource::<Writes>()
@@ -1358,6 +1359,7 @@ mod tests {
             serif: default(),
             serif_italic: default(),
             icons: default(),
+            signs: default(),
             mana: default(),
         };
         app.insert_resource(Duel {

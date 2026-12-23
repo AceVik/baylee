@@ -497,6 +497,18 @@ fn profile(
             palette::LEDGE_SOFT,
             scale,
         );
+    } else if duel.is_ai_account(player) {
+        let kind = Phrase::AiKindOther.text(lang).to_owned();
+        let mark = glyph::AI_MODEL;
+        label(
+            commands,
+            root,
+            fonts,
+            mark,
+            kind,
+            palette::LEDGE_SOFT,
+            scale,
+        );
     } else if let Some(handle) = ledge::players::portrait_of(duel.display_statics(), player) {
         commands.spawn((
             Profile(handle),
@@ -525,7 +537,8 @@ fn header(
 ) {
     let player = plate.player;
     let statics = duel.display_statics();
-    let handle = ledge::players::portrait_of(statics, player);
+    let ai = duel.ai_mark(player);
+    let handle = ledge::players::portrait_of(statics, player).filter(|_| ai.is_none());
     let called = seatbar::called(lang, None, statics, player, seatbar::role_of(duel, player));
     let (name, tag) = crate::rank_art::table::name_parts(&called);
     let disc = crate::rank_art::table::portrait_socket(
@@ -535,7 +548,7 @@ fn header(
         handle.as_deref(),
         58. * scale,
         plate.lost,
-        glyph::PERSON,
+        ai.map_or(glyph::PERSON, crate::aibadge::glyph),
     );
     let line = commands
         .spawn((

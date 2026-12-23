@@ -122,7 +122,7 @@ pub enum Who {
     Former,
     /// The house AI.
     House,
-    /// A seat bridge (a language model).
+    /// A seat bridge (a language model), or an AI's own account.
     Model,
 }
 
@@ -157,13 +157,22 @@ pub struct Player {
     pub you: bool,
     /// The house, and its level where it is known.
     pub house: Option<String>,
-    /// A seat bridge.
+    /// A seat bridge, or an AI's account.
     pub model: bool,
     /// A person whose account is gone.
     pub former: bool,
     /// Whether others may see this seat's hand in the replay (the house's
     /// and a model's always; a person's when they said yes).
     pub shared: bool,
+}
+
+impl Player {
+    /// Whether it is an AI's own account, which goes by its handle; a
+    /// bridge's chair has none.
+    #[must_use]
+    pub fn ai_account(&self) -> bool {
+        self.model && crate::aiplayers::display_name(&self.name) != self.name
+    }
 }
 
 /// What an entry shows of one seat's deck: the viewer's colours, and every

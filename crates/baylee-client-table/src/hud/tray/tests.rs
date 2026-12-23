@@ -338,6 +338,7 @@ fn choice_footer_controls(it: &baylee_client_core::Interaction) -> (bool, bool) 
         serif_italic: Handle::default(),
         icons: Handle::default(),
         mana: Handle::default(),
+        signs: Handle::default(),
     };
     let mut queue = bevy::ecs::world::CommandQueue::default();
     let foot = {
@@ -706,6 +707,7 @@ fn target_context_wraps_and_keeps_mana_symbols_in_the_mana_font() {
         serif_italic: Handle::default(),
         icons: Handle::default(),
         mana: mana.clone(),
+        signs: Handle::default(),
     };
     let line = target_context_line(
         &mut app.world_mut().commands(),
@@ -946,6 +948,7 @@ fn a_retarget_footers_confirm_carries_the_questions_own_identity() {
         serif_italic: Handle::default(),
         icons: Handle::default(),
         mana: Handle::default(),
+        signs: Handle::default(),
     };
     let mut queue = bevy::ecs::world::CommandQueue::default();
     {
@@ -1525,6 +1528,7 @@ fn the_footer_names_the_key_that_ticks_and_the_key_that_sends() {
         serif_italic: Handle::default(),
         icons: Handle::default(),
         mana: Handle::default(),
+        signs: Handle::default(),
     };
     let it = baylee_client_core::Interaction::new(
         baylee_engine::choice::Pending::ChooseCards {

@@ -97,7 +97,7 @@ impl Duel {
         let mut headline = prompt.headline_naming_targets(
             lang,
             turn,
-            self.display_statics(),
+            self.told_statics(),
             self.view.as_ref().is_some_and(|v| v.owed.is_some()),
             &name,
             &|source| {
@@ -108,7 +108,7 @@ impl Duel {
                         view: self.view.as_ref(),
                         texts: Some(texts),
                     },
-                    self.display_statics(),
+                    self.told_statics(),
                 ))
             },
         );
@@ -135,7 +135,7 @@ impl Duel {
                 lang,
                 self.reader(),
                 view,
-                self.display_statics(),
+                self.told_statics(),
                 &name,
             ) {
                 headline = format!("{headline} {ballots}");
@@ -144,7 +144,7 @@ impl Duel {
                 lang,
                 self.reader(),
                 view,
-                self.display_statics(),
+                self.told_statics(),
                 &name,
             ) {
                 headline = format!("{headline} {held}");

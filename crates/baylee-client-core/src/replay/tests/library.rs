@@ -1185,3 +1185,20 @@ fn consent_and_archive_are_independent() {
     library.set_archived(&hosted_source("a"), false);
     assert_eq!(library.entries()[0].sharing, Some(false));
 }
+
+/// An AI's account keeps its handle and is known as one; a bridge's chair
+/// goes by what it is.
+#[test]
+fn an_ai_account_is_told_from_a_bridge() {
+    let mut row = game("g1", "2026-10-13T18:31:02Z");
+    row.seats[0] = seat(0, Who::Model, "Nova#0a02", None);
+    row.seats[2] = seat(2, Who::Model, "Language model", None);
+    let entry = Entry::hosted("gw", &row);
+    let known = |seat: u8| {
+        let player = entry.players.iter().find(|p| p.seat == seat).unwrap();
+        (player.model, player.ai_account(), player.shared)
+    };
+    assert_eq!(known(0), (true, true, true));
+    assert_eq!(known(1), (false, false, true));
+    assert_eq!(known(2), (true, false, true));
+}

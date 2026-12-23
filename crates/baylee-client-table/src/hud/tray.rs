@@ -843,7 +843,7 @@ pub fn sync_tray(
     }
     reveal.arrives(!drawn, !browser.sheet.for_choice());
 
-    let (Some(view), Some(statics)) = (duel.view.as_ref(), duel.display_statics()) else {
+    let (Some(view), Some(statics)) = (duel.view.as_ref(), duel.told_statics()) else {
         return;
     };
 

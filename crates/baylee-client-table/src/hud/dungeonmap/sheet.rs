@@ -83,7 +83,7 @@ fn reading(
             let name = super::super::seatbar::called(
                 lang,
                 duel.reader(),
-                duel.display_statics(),
+                duel.told_statics(),
                 at.player,
                 super::super::seatbar::role_of(duel, at.player),
             );

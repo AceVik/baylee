@@ -119,9 +119,11 @@ pub const INFINITY: char = '\u{f534}';
 pub const COMMANDER_DAMAGE: char = '\u{f3ed}';
 /// Robot (a chair the house plays, on a player's button, #264).
 pub const HOUSE: char = '\u{f544}';
-/// A speech bubble with three dots: an AI player that is a language model
-/// (`aibadge`). One bubble, not the chat's two ([`CHAT`]): a single voice.
-pub const AI_MODEL: char = '\u{f4ad}';
+/// One large spark with a small one beside it: an AI player's account and a
+/// language model's chair (`aibadge`), where a person has a portrait. Our own
+/// drawing (`art/baylee/ai-mark`), in a face of its own that
+/// [`crate::fonts::dress_signs`] puts it in; no other face has this code.
+pub const AI_MODEL: char = '\u{f8e0}';
 /// Linked circles (`circle-nodes`, Font Awesome 6): an AI player that is the
 /// trained net, Baylee AI (`aibadge`).
 pub const AI_NET: char = '\u{e4e2}';

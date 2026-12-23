@@ -1057,7 +1057,7 @@ pub fn wording<'a>(duel: &'a Duel, lang: Lang, texts: &'a dyn CardTextLookup) ->
     Wording {
         lang,
         seat: duel.reader(),
-        statics: duel.display_statics(),
+        statics: duel.told_statics(),
         texts,
     }
 }

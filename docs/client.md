@@ -9206,16 +9206,25 @@ assignment's `opponent_ai` the moment the table opens, then confirmed by
 Central's list of participants, which is never believed for the reader's own
 seat) and is read through `Duel::ai_badge`, never written into the roster the
 game reads. An AI player is a full player with its own name, so the seat is
-named by its handle as a person's is (the log, the prompts, the result's
-verdict), and the badge stands beside it. The plate and the players' strip draw the kind's mark in the mark
-slot where a house chair wears the robot (`aibadge::glyph`: the robot for a
-house level, a speech bubble for a language model, linked circles for Baylee
-AI, a chip for a kind this build does not know), and their hint adds the
-badge read out ("KI-Spieler: Haus-KI · Expert (Haus-KI)"). A badge arriving
-changes `roster_revision`, which the bar's revision carries.
+named by its handle as a person's is, and the badge stands beside it. Where a
+person has a portrait (the plate, the players' strip, the hint, a log line,
+the result sheet) it has its kind's figure (`Duel::ai_mark`,
+`aibadge::glyph`: the robot for a house level, our own spark for a language
+model, linked circles for Baylee AI, a chip for a kind this build does not
+know), and the plate's hint adds the badge read out ("KI-Spieler: Haus-KI ·
+Expert (Haus-KI)"). A sentence has no figure, so the log, the prompts and the
+verdict take their names from `Duel::told_statics`, which calls it "Nova
+(KI)". A badge arriving changes `roster_revision`, which the bar's revision
+carries.
 
-Delegated models carry the speech bubble before their name in the room,
-loading roster and table. The room uses the seat's controller. In the
+In a replay the list's row says which seat was an AI's account (`who:
+model` with a handle; `docs/protocol.md`), the opened tape carries it in
+`Origin::ai_seats`, and the seat wears the spark, for the gateway does not
+know the kind. A game recorded before 0.5.0 says nothing. Ranked tables have
+no watchers; at a watched room `is_ai` marks its AI chairs.
+
+Delegated models carry the spark before their name in the room, loading
+roster and table. The room uses the seat's controller. In the
 game the gateway preserves the `LLM-` disclosure, and local games preserve
 the translated MCP seat label. A tagged player handle does not qualify.
 An MCP profile's chosen symbol stays a portrait decoration. A seat that

@@ -268,20 +268,24 @@ pub(super) fn draw(
             ChildOf(portrait_slot),
         ))
         .id();
+    // A model's chair before anyone answers for it is one already.
+    let figure = if mcp || planned.is_some() {
+        AI_MODEL
+    } else {
+        super::figure(seat)
+    };
     if person.is_none() || seat.guest || cfg!(target_arch = "wasm32") {
         let glyph = if empty {
             '\u{f234}'
         } else if person.is_some() {
             '\u{f007}'
-        } else if mcp {
-            '\u{f0c1}'
         } else {
-            '\u{f544}'
+            figure
         };
         let ink = if empty {
             tokens::MUTED
-        } else if mcp {
-            tokens::ACCENT
+        } else if figure == AI_MODEL {
+            crate::aibadge::ink(client_core::aiplayers::AiKind::Model)
         } else {
             tokens::GOLD
         };
@@ -302,10 +306,14 @@ pub(super) fn draw(
                 Pickable::IGNORE,
             ))
             .id();
+        let mark = profile_glyph.unwrap_or(glyph);
         let symbol = commands
             .spawn((
-                Text::new(profile_glyph.unwrap_or(glyph).to_string()),
-                crate::hud::icon_tf(kit.fonts, kit.m.scaled(size * 0.39)),
+                Text::new(mark.to_string()),
+                crate::hud::icon_tf(
+                    kit.fonts,
+                    baylee_client_kit::fonts::mark_size(mark, kit.m.scaled(size), 0.39),
+                ),
                 TextColor(ink),
                 Pickable::IGNORE,
             ))
@@ -348,7 +356,7 @@ pub(super) fn draw(
     if online_status.is_some() || places::bound(state, seat) {
         let mark = commands
             .spawn((
-                Text::new(crate::hud::glyph::AI_MODEL.to_string()),
+                Text::new(AI_MODEL.to_string()),
                 crate::hud::icon_tf(kit.fonts, kit.m.small),
                 TextColor(crate::aibadge::ink(client_core::aiplayers::AiKind::Model)),
                 Node {

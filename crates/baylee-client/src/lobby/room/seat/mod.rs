@@ -1,6 +1,7 @@
 //! An individual chair in the waiting room.
 #[allow(clippy::wildcard_imports)]
 use super::*;
+use crate::hud::glyph::{AI_MODEL, HOUSE, PERSON};
 use crate::lobby::parts;
 
 mod deck;
@@ -16,6 +17,19 @@ pub(super) mod picker;
 pub(in crate::lobby) mod reasons;
 pub(in crate::lobby) use deck::fit_set_faces;
 pub(super) use identity::display_name;
+
+/// The sign of whoever plays the chair, where no portrait stands.
+pub(in crate::lobby) fn figure(seat: &client_core::lobby::GameSeat) -> char {
+    let hosted = seat.hosted.as_ref().is_some_and(|chair| chair.standing());
+    if hosted || seat.delegated_by.is_some() {
+        AI_MODEL
+    } else if seat.kind == SeatKind::Ai {
+        HOUSE
+    } else {
+        PERSON
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Chair<'a> {
     state: &'a LobbyState,
@@ -127,9 +141,9 @@ fn seat_card(
             let press = Press::Room(RoomPress::OpenChair(index, seat.seat));
             let llm = match state.llm.offer() {
                 crate::tableseats::Offer::Absent => None,
-                crate::tableseats::Offer::Ready | crate::tableseats::Offer::Missing => Some(
-                    parts::icon_button(commands, kit, crate::hud::glyph::AI_MODEL, press),
-                ),
+                crate::tableseats::Offer::Ready | crate::tableseats::Offer::Missing => {
+                    Some(parts::icon_button(commands, kit, AI_MODEL, press))
+                }
             };
             if let Some(llm) = llm {
                 let hint = if matches!(state.llm.offer(), crate::tableseats::Offer::Missing) {

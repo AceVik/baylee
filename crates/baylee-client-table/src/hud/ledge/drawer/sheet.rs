@@ -192,7 +192,7 @@ pub(super) fn head_of(duel: &Duel, lang: Lang, texts: &crate::cardtext::CardText
     }
     let targets = matches!(interaction.pending(), Pending::ChooseTargets { .. });
     let mut detail = if targets {
-        crate::choices::target_question(interaction, view, lang, texts, duel.display_statics())
+        crate::choices::target_question(interaction, view, lang, texts, duel.told_statics())
     } else {
         Vec::new()
     };

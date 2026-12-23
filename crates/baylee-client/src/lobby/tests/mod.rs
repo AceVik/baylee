@@ -127,6 +127,7 @@ pub(in crate::lobby) fn headless() -> App {
             serif_italic: Handle::default(),
             icons: Handle::default(),
             mana: Handle::default(),
+            signs: Handle::default(),
         })
         // `MinimalPlugins` brings no `InputPlugin`, and `leave_keys` reads the
         // key state the way every other handler does. The resource alone and

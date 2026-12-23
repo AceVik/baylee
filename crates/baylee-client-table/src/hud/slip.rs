@@ -1523,6 +1523,7 @@ mod tests {
             serif_italic: Handle::default(),
             icons: Handle::default(),
             mana: Handle::default(),
+            signs: Handle::default(),
         };
         let slip = Slip {
             says: ObjectId::new(31, 0),
