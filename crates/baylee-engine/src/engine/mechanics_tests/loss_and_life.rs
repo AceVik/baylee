@@ -4,8 +4,8 @@
 
 use super::*;
 use baylee_cards_dsl::{
-    Amount, Duration, Filter, LifeGainOp, LossInstead, Modifier, PlayerRel, TargetSpec, Trigger,
-    ZoneSel, spell, static_ability, triggered,
+    Amount, Duration, Filter, LifeGainOp, LossInstead, Modifier, PlayerRel, ReplacementRule,
+    TargetSpec, Trigger, ZoneSel, spell, static_ability, triggered,
 };
 
 const ANGEL: u32 = 99_740;
@@ -67,7 +67,29 @@ static ONE_MORE: &[AbilityDef] = &[static_ability!(
         op: LifeGainOp::Add(1),
     }
 )];
-/// "You lose 25 life", "each player gains 3 life", and taking an artifact.
+const DROUGHT: u32 = 99_755;
+static DROUGHTS: &[AbilityDef] = &[static_ability!(
+    Filter::Any,
+    Modifier::PlayersCantGainLife(PlayerRel::EachPlayer)
+)];
+const LICH: u32 = 99_757;
+static LICHES: &[AbilityDef] = &[static_ability!(
+    Filter::Any,
+    Modifier::LifeGainDrawsInstead {
+        who: PlayerRel::You,
+    }
+)];
+const TWICE: u32 = 99_756;
+static DRAW_TWICE: &[AbilityDef] = &[AbilityDef::Replacement(
+    ReplacementRule::ReplaceDrawWithDraws {
+        who: PlayerRel::EachPlayer,
+        skip_first_in_draw_step: false,
+        condition: None,
+        count: 2,
+    },
+)];
+/// "You lose 25 life", "each player gains 3 life", taking an artifact, and
+/// drawing a card.
 static DOORS: &[AbilityDef] = &[
     free(
         &[Effect::LoseLife {
@@ -93,10 +115,17 @@ static DOORS: &[AbilityDef] = &[
         }],
         Some(TargetReq::one(TargetSpec::Object(&Filter::ARTIFACT))),
     ),
+    free(
+        &[Effect::DrawCards {
+            amount: Amount::Fixed(1),
+        }],
+        None,
+    ),
 ];
 const RUIN: u32 = 0;
 const BLESS: u32 = 1;
 const TAKE: u32 = 2;
+const DRAW: u32 = 3;
 /// "Whenever a player casts a spell, that player gains X life, where X is
 /// the number of cards in all graveyards with the same name as that spell."
 static SHRINES: &[AbilityDef] = &[triggered!(
@@ -143,6 +172,9 @@ fn board(mine: &[u32], theirs: &[u32], hand: &[u32]) -> Bench {
             artifact(STUDY, "Study", STUDIES),
             artifact(ECHOES, "Echoes", ECHO),
             artifact(MORE, "More", ONE_MORE),
+            artifact(DROUGHT, "Drought", DROUGHTS),
+            artifact(TWICE, "Twice", DRAW_TWICE),
+            artifact(LICH, "Lich", LICHES),
             chant(CHANT, "Chant"),
             chant(HYMN, "Hymn"),
         ],
@@ -227,49 +259,154 @@ fn a_loss_starts_over() {
     assert_eq!((there(MIRROR), there(DOOR), there(ANGEL)), (0, 0, 1));
 }
 
+/// What my own permanents say about gaining life has gone back with them when
+/// my life total becomes 20, and I draw seven cards and no more.
+#[test]
+fn starting_over_ends_my_own_rules_about_life() {
+    for rule in [ECHOES, DROUGHT, LICH] {
+        let mut engine = board(&[MIRROR, DOOR, rule], &[], &[]);
+        door(&mut engine, RUIN);
+        settle(&mut engine, me());
+        assert_eq!(life(&engine, me()), 20, "{rule}");
+        let hand = engine.state().zones.list(ZoneLocation::Hand(me())).len();
+        assert_eq!(hand, 7, "{rule}");
+    }
+}
+
+/// I have a Door and what else is `mine`, and have taken the Mirror of an
+/// opponent who has `others` too.
+fn borrowed(mine: &[u32], others: &[u32]) -> Bench {
+    let mut engine = board(
+        &[&[DOOR], mine].concat(),
+        &[&[MIRROR], others].concat(),
+        &[],
+    );
+    door(&mut engine, TAKE);
+    let mirror = the(&engine, ZoneLocation::Battlefield, MIRROR);
+    engine
+        .apply(
+            me(),
+            PlayerAction::ChooseTargets {
+                objects: vec![mirror],
+                players: vec![],
+            },
+        )
+        .expect("the Mirror is a target");
+    settle(&mut engine, me());
+    engine
+}
+
+/// My life once the Door has done what `ability` says, `None` if I lost.
+fn after(engine: &mut Bench, ability: u32) -> Option<i32> {
+    door(engine, ability);
+    walk_until(engine, |e| {
+        matches!(e.pending(), Pending::GameOver { .. })
+            || (e.state().zones.stack_is_empty()
+                && matches!(e.pending(), Pending::Priority { player, .. } if *player == me()))
+    });
+    (!engine.state().players[0].has_lost()).then(|| {
+        assert_eq!(objects(engine, ZoneLocation::Battlefield, MIRROR).len(), 1);
+        life(engine, me())
+    })
+}
+
 /// A borrowed Mirror stays, so what starting over does not cure loses the
 /// game rather than being replaced for ever; a plain loss of life is cured.
 /// The rise to the new total is a gain, and is no cure where something else
-/// happens instead of it, or nobody has said yet how much it is.
+/// happens instead of it, unless that comes from a permanent of mine: those
+/// have gone back first.
 #[test]
 fn a_borrowed_mirror_does_not_run_for_ever() {
-    for (others, poisoned, after) in [
-        (&[][..], false, Some(20)),
-        (&[], true, None),
-        (&[VORTEX], false, None),
-        (&[STUDY], false, None),
-        (&[REMEDY], false, None),
-        (&[ECHOES], false, Some(45)),
-        (&[ECHOES, MORE], false, None),
+    for (mine, others, poisoned, left) in [
+        (&[][..], &[][..], false, Some(20)),
+        (&[], &[], true, None),
+        (&[], &[VORTEX], false, None),
+        (&[], &[STUDY], false, None),
+        (&[], &[REMEDY], false, None),
+        (&[], &[DROUGHT], false, None),
+        (&[], &[ECHOES], false, Some(45)),
+        (&[ECHOES], &[], false, Some(20)),
+        (&[LICH], &[], false, Some(20)),
     ] {
-        let mut engine = board(&[DOOR], &[&[MIRROR], others].concat(), &[]);
-        door(&mut engine, TAKE);
-        let mirror = the(&engine, ZoneLocation::Battlefield, MIRROR);
-        engine
-            .apply(
-                me(),
-                PlayerAction::ChooseTargets {
-                    objects: vec![mirror],
-                    players: vec![],
-                },
-            )
-            .expect("the Mirror is a target");
-        settle(&mut engine, me());
+        let mut engine = borrowed(mine, others);
         if poisoned {
             engine.state.players[usize::from(me().get())].poison = 10;
         }
+        assert_eq!(after(&mut engine, RUIN), left, "{mine:?} {others:?}");
+    }
+}
+
+/// Two changes of the rise are applied in the order I say, and I am above 0
+/// in both: 25 life, doubled and one more.
+#[test]
+fn a_rise_waits_for_its_order() {
+    for (first, left) in [(ECHOES, 46), (MORE, 47)] {
+        let mut engine = borrowed(&[], &[ECHOES, MORE]);
         door(&mut engine, RUIN);
         walk_until(&mut engine, |e| {
-            matches!(e.pending(), Pending::GameOver { .. })
-                || (e.state().zones.stack_is_empty()
-                    && matches!(e.pending(), Pending::Priority { player, .. } if *player == me()))
+            matches!(
+                e.pending(),
+                Pending::ChooseCards {
+                    prompt: crate::choice::ChoicePrompt::LifeGainReplacement,
+                    ..
+                }
+            )
         });
-        let lost = engine.state().players[0].has_lost();
-        assert_eq!(lost, after.is_none(), "{others:?}");
-        if let Some(after) = after {
-            assert_eq!(life(&engine, me()), after, "{others:?}");
-            assert_eq!(objects(&engine, ZoneLocation::Battlefield, MIRROR).len(), 1);
+        let first = the(&engine, ZoneLocation::Battlefield, first);
+        engine
+            .apply(
+                me(),
+                PlayerAction::ChooseObjects {
+                    objects: vec![first],
+                },
+            )
+            .expect("one of the two");
+        settle(&mut engine, me());
+        assert_eq!(life(&engine, me()), left);
+        assert_eq!(objects(&engine, ZoneLocation::Battlefield, MIRROR).len(), 1);
+    }
+}
+
+/// Whoever draws from an empty library at 5 life starts over whatever becomes
+/// of the rise to 20: at 5 they are not losing any more.
+#[test]
+fn an_empty_library_is_cured_without_the_life() {
+    // The Door goes back with the cards in my graveyard.
+    for (others, cards, left) in [
+        (&[][..], 6, Some((20, 7))),
+        (&[], 5, None),
+        (&[VORTEX], 6, Some((5, 7))),
+        (&[DROUGHT], 6, Some((5, 7))),
+        // The 15 are drawn as well, and have to be there.
+        (&[STUDY], 21, Some((5, 22))),
+        (&[STUDY], 20, None),
+        (&[TWICE], 13, Some((20, 14))),
+        (&[TWICE], 12, None),
+    ] {
+        let mut engine = borrowed(&[], others);
+        let state = &mut engine.state;
+        let mine: Vec<ObjectId> = [ZoneLocation::Library(me()), ZoneLocation::Hand(me())]
+            .into_iter()
+            .flat_map(|zone| state.zones.list(zone).clone())
+            .collect();
+        assert!(mine.len() >= cards, "{}", mine.len());
+        for (at, card) in mine.into_iter().enumerate() {
+            let to = if at < cards {
+                ZoneLocation::Graveyard(me())
+            } else {
+                ZoneLocation::Exile(me())
+            };
+            let _ = state.move_object(
+                card,
+                to,
+                crate::zone::ZonePosition::Top,
+                crate::event::Cause::Effect,
+            );
         }
+        state.players[usize::from(me().get())].life = 5;
+        let life = after(&mut engine, DRAW);
+        let hand = engine.state().zones.list(ZoneLocation::Hand(me())).len();
+        assert_eq!(life.map(|life| (life, hand)), left, "{others:?} {cards}");
     }
 }
 

@@ -172,13 +172,44 @@ impl GameState {
             })
     }
 
-    /// Whether a gain of `player`'s is one as soon as it is made: nothing
-    /// happens instead of it, and nobody has to say first in which order the
-    /// effects that change it apply.
-    pub(crate) fn life_gain_arrives(&self, player: PlayerId) -> bool {
-        self.life_gains_to_offer.is_empty()
-            && !self.life_gain_is_replaced(player)
-            && replacements_commute(&self.life_gain_replacements_for(player, &[]))
+    /// What becomes of `player` gaining `amount` after everything they own
+    /// has left the battlefield, taking its replacements with it: whether it
+    /// is a gain in every order, and how many cards are drawn at most where
+    /// they are drawn instead.
+    pub(crate) fn gain_once_theirs_is_gone(&self, player: PlayerId, amount: i32) -> (bool, usize) {
+        let kinds: Vec<LifeGainReplacementKind> = self
+            .life_gain_replacements_for(player, &[])
+            .into_iter()
+            .filter(|r| {
+                r.source
+                    .and_then(|source| self.object(source))
+                    .is_none_or(|source| source.owner != player)
+            })
+            .map(|r| r.kind)
+            .collect();
+        let arrives = kinds.iter().all(|kind| {
+            matches!(
+                kind,
+                LifeGainReplacementKind::Modify(LifeGainOp::Multiply(1..) | LifeGainOp::Add(_))
+            )
+        });
+        if !kinds.contains(&LifeGainReplacementKind::DrawCards) {
+            return (arrives, 0);
+        }
+        // The most comes of adding first.
+        let mut most = amount;
+        for adding in [true, false] {
+            for kind in &kinds {
+                if let LifeGainReplacementKind::Modify(
+                    op @ (LifeGainOp::Multiply(1..) | LifeGainOp::Add(_)),
+                ) = kind
+                    && matches!(op, LifeGainOp::Add(_)) == adding
+                {
+                    most = op.apply(most);
+                }
+            }
+        }
+        (arrives, usize::try_from(most).unwrap_or(0))
     }
 
     /// Applies an uncontested replacement chain, or queues a gain that must
