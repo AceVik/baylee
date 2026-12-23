@@ -74,8 +74,8 @@ remaining" claim was incorrect. This complete inventory supersedes those counts.
   definitions the reviews had read, card by card: eleven are written
   otherwise, none means anything else.
 - The reader takes 29,472 of 34,491 scripts in full, 28,377 before.
-- `xtask validate`: 29,175 of 29,545 cards finished, 2,741 of them hand-owned
-  and 26,434 machine-owned; 370 stubs.
+- `xtask validate`: 29,175 of 29,545 cards finished, 2,742 of them hand-owned
+  and 26,433 machine-owned; 370 stubs.
 - 80 more precons are offered, three more of them in training.
 
 ## The second bundle of the reader lanes — 2026-12-23

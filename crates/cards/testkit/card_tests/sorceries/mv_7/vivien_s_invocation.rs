@@ -16,20 +16,20 @@ fn a_creature_whose_entry_waits_deals_its_damage() {
             revision,
             SEED,
             &[index::WINDING_CONSTRICTOR, index::GAEA_S_ANTHEM],
-            &[index::HILL_GIANT],
+            &[rootbreaker_wurm()],
             &[index::VIVIEN_S_INVOCATION, index::GRIZZLY_BEARS],
             &[],
         );
         let bears = lk::put_on_top(&mut e, lk::P0, index::GRIZZLY_BEARS);
-        let giant = lk::obj(&e, lk::P1, index::HILL_GIANT);
+        let wurm = lk::obj(&e, lk::P1, rootbreaker_wurm());
         lk::float(&mut e, lk::P0, &[(ManaColor::Green, 7)]);
         cast_with_floating(&mut e, lk::P0, index::VIVIEN_S_INVOCATION);
         pass_until(&mut e, |e| {
             matches!(e.pending(), Pending::ChooseCards { .. })
         });
-        lk::drive(&mut e, &[bears, giant], true, 0);
+        lk::drive(&mut e, &[bears, wurm], true, 0);
         lk::settle(&mut e);
         assert_eq!(lk::zone_of(&e, bears), Zone::Battlefield);
-        assert_eq!(lk::damage_on(&e, giant), damage, "revision {revision}");
+        assert_eq!(lk::damage_on(&e, wurm), damage, "revision {revision}");
     }
 }
