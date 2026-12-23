@@ -157,6 +157,46 @@ fn a_hostile_host_cannot_draw_on_a_guests_screen() {
     assert_eq!((name.len(), format.as_str()), (64, "f"));
 }
 
+/// Where a message keeps the names of its first table's teams.
+const TEAM_NAMES: &str = "/party/tables/0/team_names/labels";
+
+/// Team names are read as strictly as they are given, and what is wrong with a
+/// deck is a kind and numbers: the format is all the text a warning has.
+#[test]
+fn a_teams_name_and_a_decks_warning_carry_no_foreign_text() {
+    let mut party = party();
+    if let DeckState::Chosen { warning, .. } = &mut party.tables[0].chairs[1].deck {
+        *warning = Some(baylee_cardtext::DeckWarning {
+            format: format!("\u{202E}{}", "f".repeat(5000)),
+            problems: vec![baylee_cardtext::Problem::LeadersNotTaken; 600],
+            ..Default::default()
+        });
+    }
+    let sent = Tell::Party(Box::new(party)).write();
+    let Ok(Tell::Party(read)) = Tell::read(&sent) else {
+        panic!("a party");
+    };
+    let DeckState::Chosen { warning, .. } = &read.tables[0].chairs[1].deck else {
+        panic!("a deck");
+    };
+    let warning = warning.as_ref().unwrap();
+    assert!(warning.format.len() < 100 && warning.format.starts_with('f'));
+    assert_eq!(warning.problems.len(), 500);
+
+    let mut sent: serde_json::Value = serde_json::from_str(&sent).unwrap();
+    let mut named = |name: &str| {
+        let names = sent
+            .pointer_mut(TEAM_NAMES)
+            .expect("a table has team names");
+        *names = serde_json::json!([name]);
+        Tell::read(&sent.to_string())
+    };
+    assert!(named("Reds").is_ok());
+    for name in ["Re\u{202E}ds", "Re\u{7}ds", &"R".repeat(25)] {
+        assert_eq!(named(name), Err(Broken), "{name:?}");
+    }
+}
+
 #[test]
 fn a_hostile_host_cannot_fill_a_guests_memory() {
     let read = |party| Tell::read(&Tell::Party(Box::new(party)).write());

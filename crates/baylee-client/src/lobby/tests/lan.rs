@@ -9,7 +9,7 @@ use crate::lobby::offline::Offline;
 use crate::shellkit::focus::ShellField;
 use baylee_client_core::lobby::{LobbyRequest, SeatKind};
 use baylee_party_client::host::Order;
-use baylee_party_client::room::Ask;
+use baylee_party_client::room::{Ask, PartyView, Refusal, Sitter};
 use baylee_party_client::{
     Code, Hosting, Inside, Lan, Over, Page, Press as Said, Standing, samples,
 };
@@ -236,15 +236,73 @@ fn state_game(app: &App) -> String {
 /// A guest sits down with the deck they play, once.
 #[test]
 fn a_guest_brings_a_deck_once() {
-    let mut app = guest();
+    let mut app = beside_the_table();
+    act(&mut app, Act::Sit(1));
+    let said = asked(&mut app);
+    assert!(matches!(said[..], [Said::Ask(Ask::Sit { .. })]), "{said:?}");
+    turn(&mut app, seated());
     let said = asked(&mut app);
     assert!(
         matches!(said[..], [Said::Ask(Ask::Deck { .. })]),
         "{said:?}"
     );
-    settled(&mut app);
+    turn(&mut app, seated());
     assert_eq!(asked(&mut app), []);
     assert!(state(&app).lobby.awaiting().is_some());
+}
+
+/// A chair this client never asked for gets no deck from it, nor does one it
+/// was refused.
+#[test]
+fn a_guest_brings_a_deck_only_to_a_chair_they_asked_for() {
+    let mut app = guest();
+    assert_eq!(asked(&mut app), []);
+    assert!(state(&app).lobby.awaiting().is_some());
+
+    let mut app = beside_the_table();
+    act(&mut app, Act::Sit(1));
+    let mut refused = samples::guest(on_foot());
+    refused.refused = Some(Refusal::Changed);
+    turn(&mut app, refused);
+    turn(&mut app, seated());
+    assert_eq!(asked(&mut app), []);
+}
+
+/// With no deck chosen the player chooses one in the room.
+#[test]
+fn a_guest_without_a_chosen_deck_brings_none() {
+    let mut app = beside_the_table();
+    act(&mut app, Act::Sit(1));
+    asked(&mut app);
+    let mut state = app.world_mut().resource_mut::<LobbyState>();
+    state.lobby.apply(LobbyEvent::Decks(Vec::new()));
+    assert_eq!(state.lobby.selected(), None);
+    turn(&mut app, seated());
+    assert_eq!(asked(&mut app), []);
+}
+
+/// The small party with its guest beside the table.
+fn on_foot() -> PartyView {
+    let mut party = samples::small(2);
+    party.tables[0].chairs[1].sitter = Sitter::Nobody;
+    party
+}
+
+fn beside_the_table() -> App {
+    inside(samples::guest(on_foot()))
+}
+
+fn seated() -> Inside {
+    samples::guest(samples::small(2))
+}
+
+/// The same party goes on to another page.
+fn turn(app: &mut App, inside: Inside) {
+    let mut state = app.world_mut().resource_mut::<LobbyState>();
+    let party = state.offline.as_mut().and_then(|o| o.lan.as_mut());
+    let page = Page::Inside(Box::new(inside));
+    party.expect("there is a party").turn(page);
+    settled(app);
 }
 
 /// A party that ends takes its waiting room with it and says why.

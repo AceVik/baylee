@@ -34,8 +34,9 @@ pub(crate) struct Party {
     sat: bool,
     /// The table asked to be opened again after its game.
     again: Option<Uuid>,
-    /// The table a deck was brought to without being asked.
-    dealt: Option<Uuid>,
+    /// The table this client asked for a chair at, until its deck was brought
+    /// there.
+    wants: Option<Uuid>,
     /// The chair was given up, and the party does not show it yet.
     standing: bool,
     /// A game that began and waits for this client to sit down.
@@ -58,7 +59,7 @@ impl Party {
             opened: false,
             sat: false,
             again: None,
-            dealt: None,
+            wants: None,
             standing: false,
             ready: None,
             playing: false,
@@ -81,6 +82,11 @@ impl Party {
     }
 
     pub(crate) fn press(&mut self, press: Press) {
+        match &press {
+            Press::Ask(Ask::Sit { table, .. }) => self.wants = Some(*table),
+            Press::Ask(Ask::Stand { .. }) => self.wants = None,
+            _ => {}
+        }
         self.lan.press(press);
     }
 
@@ -177,6 +183,7 @@ impl Party {
         if self.said != refused {
             self.said = refused;
             if let Some(why) = refused {
+                self.wants = None;
                 let said = words::refusal(why, self.sent.as_ref(), lang);
                 events.push(LobbyEvent::Failed(said));
             }
@@ -198,7 +205,6 @@ impl Party {
         match seat {
             None => {
                 self.standing = false;
-                self.dealt = None;
                 if waiting {
                     events.push(LobbyEvent::Left);
                 }
@@ -206,11 +212,13 @@ impl Party {
             Some(_) if self.standing => {}
             Some((table, number, state, chair, bare)) => {
                 let gathering = state == TableState::Gathering;
-                if gathering && bare && self.dealt != Some(table) {
-                    self.dealt = Some(table);
-                    if let Some(deck) = deck {
-                        self.bring(table, deck);
-                    }
+                // A deck goes only where this client asked to sit, and once.
+                if self.wants.take_if(|wants| *wants == table).is_some()
+                    && gathering
+                    && bare
+                    && let Some(deck) = deck
+                {
+                    self.bring(table, deck);
                 }
                 if !waiting && (gathering || state == TableState::Starting) {
                     events.push(LobbyEvent::Seated(SeatHandover {
@@ -510,6 +518,12 @@ fn house(table: &TableView, chair: u8, level: Option<String>, deck: Option<SentD
 
 #[cfg(test)]
 impl Party {
+    /// Turns to another ready-made page.
+    pub(in crate::lobby) fn turn(&mut self, page: Page) {
+        self.lan = Lan::shown(page);
+        self.stirred = true;
+    }
+
     /// What was asked of a ready-made page.
     pub(in crate::lobby) fn pressed(&mut self) -> Vec<Press> {
         self.lan.pressed()

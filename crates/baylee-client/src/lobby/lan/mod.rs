@@ -316,18 +316,21 @@ pub(super) fn follow(mut state: ResMut<LobbyState>, mailbox: Res<Mailbox>) {
     let Some(offline) = state.offline.as_mut() else {
         return;
     };
+    let hosting = offline
+        .lan
+        .as_ref()
+        .and_then(party::Party::inside)
+        .is_some_and(baylee_party_client::Inside::hosting);
+    // A host without a choice plays the first deck. A guest chooses.
     let deck = chosen
-        .and_then(|deck| offline.sent_deck(&deck))
-        .or_else(|| offline.sent_deck(&offline.own_deck(0)?));
+        .or_else(|| hosting.then(|| offline.own_deck(0)).flatten())
+        .and_then(|deck| offline.sent_deck(&deck));
     let Some(party) = offline.lan.as_mut() else {
         return;
     };
     let events = party.advance(waiting, deck, lang);
     let over = matches!(party.page(), Page::Over(_));
     let inside = party.inside().is_some();
-    let hosting = party
-        .inside()
-        .is_some_and(baylee_party_client::Inside::hosting);
     if inside {
         // The way in is behind them: the code need not stand anywhere.
         state.lan.typed[Entry::Code as usize].clear();
