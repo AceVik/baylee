@@ -17,6 +17,11 @@ fn a_mana_creature_grows_once_each_turn() {
     activate(&mut e, P0, llanowar_elves(), 0);
     kit::settle(&mut e);
     assert_eq!(counters_on(&e, elves, p1p1), 1, "one mana, one counter");
+    e.dev_state_mut(P0).unwrap().set_tapped(elves, false);
+    e.refresh_offer();
+    activate(&mut e, P0, llanowar_elves(), 0);
+    kit::settle(&mut e);
+    assert_eq!(counters_on(&e, elves, p1p1), 1, "only once each turn");
     let land = lands_of(&e, P0)[0];
     e.apply(P0, PlayerAction::ActivateManaAbility { source: land })
         .unwrap();
@@ -34,6 +39,18 @@ fn a_mana_creature_grows_once_each_turn() {
         2,
         "once each turn, and it is another turn"
     );
+}
+
+/// "Equal to the amount of mana this creature produced."
+#[test]
+fn a_creature_that_makes_two_mana_gets_two_counters() {
+    let myr = index::PALLADIUM_MYR;
+    let mut e = kit::game_now(SEED, &[card(), myr], &[], &[], &[]);
+    let body = kit::obj(&e, P0, myr);
+    activate(&mut e, P0, myr, 0);
+    kit::settle(&mut e);
+    let p1p1 = baylee_cards_dsl::CounterKind::P1P1;
+    assert_eq!(counters_on(&e, body, p1p1), 2);
 }
 
 #[test]

@@ -116751,14 +116751,7 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
         alternatives: &[],
     }],
     &[],
-    // Combat Celebrant
-    &[FaceLines {
-        sentences: 1,
-        stackable: 1,
-        lines: &[None],
-        modes: &[],
-        alternatives: &[],
-    }],
+    &[],
     &[],
     // Companion of the Trials
     &[FaceLines {

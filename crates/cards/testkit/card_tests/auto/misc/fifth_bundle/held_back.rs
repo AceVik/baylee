@@ -267,6 +267,22 @@ fn kinzu_copies_the_creature_and_not_its_card() {
     }
 }
 
+/// "Whenever another nontoken creature you control dies": neither an
+/// opponent's creature nor Kinzu itself asks anything.
+#[test]
+fn kinzu_asks_only_for_another_creature_of_yours() {
+    let kinzu = index::KINZU_OF_THE_BLEAK_COVEN;
+    let mut e = lk::game_now(SEED, &[kinzu], &[index::HILL_GIANT], &[], &[]);
+    for (seat, card) in [(P1, index::HILL_GIANT), (P0, kinzu)] {
+        let dies = lk::obj(&e, seat, card);
+        baylee_engine::sba::destroy(e.dev_state_mut(P0).unwrap(), dies);
+        e.apply(P0, PlayerAction::PassPriority).unwrap();
+        assert!(play(&mut e, true, &[]).is_empty(), "{seat:?}");
+        assert_eq!(lk::zone_of(&e, dies), Zone::Graveyard);
+    }
+    assert_eq!(lk::life(&e, P0), 20);
+}
+
 /// Case of the Gateway Express: "When this Case enters, choose target creature
 /// you don't control. Each creature you control deals 1 damage to that
 /// creature. To solve: three or more creatures attacked this turn. Solved:
@@ -282,9 +298,9 @@ fn case_of_the_gateway_express_counts_three_attackers() {
         let bears = all(&e, P0, index::GRIZZLY_BEARS);
         lk::float(&mut e, P0, &[(ManaColor::White, 2)]);
         cast_with_floating(&mut e, P0, case);
-        pass_until(&mut e, |e| {
-            matches!(e.pending(), Pending::ChooseTargets { .. })
-        });
+        let offered = pass_until_targets(&mut e, P0);
+        assert_eq!(offered.len(), 2, "only what you don't control");
+        assert!(offered.contains(&giant) && bears.iter().all(|b| !offered.contains(b)));
         lk::aim(&mut e, &[giant], &[]);
         lk::settle(&mut e);
         assert_eq!(lk::zone_of(&e, giant), Zone::Graveyard, "one from each");

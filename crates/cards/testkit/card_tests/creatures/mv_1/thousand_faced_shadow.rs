@@ -2,6 +2,7 @@
 
 use super::*;
 use baylee_card_testkit::card_tests::legends_kit as kit;
+use baylee_core::generated::index;
 use kit::{P0, P1};
 
 fn card() -> CardIndex {
@@ -41,4 +42,29 @@ fn cast_in_the_main_phase_it_is_not_attacking() {
     kit::settle(&mut e);
     assert!(on_battlefield(&e, P0, card()).is_some());
     assert!(stack_is_empty(&e), "nothing triggered");
+    assert!(tokens_of(&e, P0).is_empty());
+}
+
+/// "From your hand": Alesha brings it back from a graveyard attacking, beside
+/// an Ogre it could have copied, and no token comes.
+#[test]
+fn attacking_out_of_a_graveyard_it_copies_nothing() {
+    let alesha = index::ALESHA_WHO_SMILES_AT_DEATH;
+    let mut e = kit::game_now(SEED, &[alesha, gray_ogre()], &[], &[card()], &[]);
+    let shadow = kit::into_graveyard(&mut e, P0, card());
+    let (alesha, ogre) = (kit::obj(&e, P0, alesha), kit::obj(&e, P0, gray_ogre()));
+    kit::attackers_offered(&mut e);
+    let attackers = [alesha, ogre].map(|a| (a, Defender::Player(P1))).to_vec();
+    e.apply(P0, PlayerAction::DeclareAttackers { attackers })
+        .unwrap();
+    pass_until_targets(&mut e, P0);
+    kit::aim(&mut e, &[shadow], &[]);
+    kit::float(&mut e, P0, &[(ManaColor::White, 2)]);
+    pass_until(&mut e, |e| matches!(e.pending(), Pending::YesNo { .. }));
+    kit::yes_no(&mut e, true);
+    kit::settle(&mut e);
+    assert!(on_battlefield(&e, P0, card()).is_some());
+    assert!(tokens_of(&e, P0).is_empty());
+    kit::through_combat(&mut e);
+    assert_eq!(kit::life(&e, P1), 20 - 3 - 2 - 1, "it came attacking");
 }

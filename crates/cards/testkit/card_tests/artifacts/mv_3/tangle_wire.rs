@@ -64,3 +64,60 @@ fn a_game_at_revision_five_plays_the_stub() {
     kit::next_main(&mut e, P1);
     assert!(!kit::tapped(&e, kit::obj(&e, P1, swamp())));
 }
+
+/// Passes on until `pred` holds, taking the first cards wherever some must be
+/// named (the Wire's own taps, a discard at cleanup).
+#[track_caller]
+fn walk(e: &mut Engine<RegistryLookup>, pred: impl Fn(&Engine<RegistryLookup>) -> bool) {
+    for _ in 0..40 {
+        pass_until(e, |e| {
+            pred(e) || matches!(e.pending(), Pending::ChooseCards { .. })
+        });
+        if pred(e) {
+            return;
+        }
+        let Pending::ChooseCards {
+            player,
+            ref options,
+            min,
+            ..
+        } = *e.pending()
+        else {
+            unreachable!()
+        };
+        let objects = options.iter().copied().take(usize::from(min)).collect();
+        e.apply(player, PlayerAction::ChooseObjects { objects })
+            .unwrap();
+    }
+    panic!("still asking: {:?}", e.pending());
+}
+
+/// P0 holds priority in this step of its own turn.
+fn mine(e: &Engine<RegistryLookup>, step: Step) -> bool {
+    e.state().turn.active == P0
+        && e.state().turn.step == step
+        && matches!(e.pending(), Pending::Priority { player, .. } if *player == P0)
+}
+
+/// "Fading 4 … At the beginning of your upkeep, remove a fade counter from it.
+/// If you can't, sacrifice it."
+#[test]
+fn it_fades_over_its_controllers_upkeeps_and_is_then_sacrificed() {
+    let fade = baylee_cards_dsl::counters::FADE;
+    let mut e = kit::game_now(SEED, &[], &[], &[card()], &[]);
+    kit::float(&mut e, P0, &[(ManaColor::Colorless, 3)]);
+    kit::cast_at(&mut e, P0, card(), &[], &[]);
+    walk(&mut e, stack_is_empty);
+    let wire = kit::obj(&e, P0, card());
+    for left in (1..=4).rev() {
+        walk(&mut e, |e| mine(e, Step::Upkeep));
+        assert_eq!(counters_on(&e, wire, fade), left);
+        walk(&mut e, |e| mine(e, Step::Draw));
+        assert_eq!(counters_on(&e, wire, fade), left - 1);
+        assert!(on_battlefield(&e, P0, card()).is_some());
+    }
+    walk(&mut e, |e| mine(e, Step::Upkeep));
+    assert_eq!(counters_on(&e, wire, fade), 0);
+    walk(&mut e, |e| mine(e, Step::Draw));
+    assert!(on_battlefield(&e, P0, card()).is_none(), "sacrificed");
+}
