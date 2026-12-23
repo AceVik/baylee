@@ -173,8 +173,8 @@ pub async fn play_match(
         .as_ref()
         .map(|badge| badge.label.clone());
     let before = standing(player, format).await;
-    let courier = (game.tells && pilot.kind() == ai::AiKind::Model)
-        .then(|| Courier::new(player, match_id));
+    let courier =
+        (game.tells && pilot.kind() == ai::AiKind::Model).then(|| Courier::new(player, match_id));
     let mut play = options.play.clone();
     if let Some(courier) = &courier {
         let courier = courier.clone();
@@ -251,7 +251,10 @@ pub async fn play_match(
     if let Some(courier) = courier {
         let waiting = courier.close(TELL_AT_THE_END).await;
         if waiting > 0 {
-            tracing::warn!(waiting, "Central has not taken all of a match's messages yet");
+            tracing::warn!(
+                waiting,
+                "Central has not taken all of a match's messages yet"
+            );
         }
     }
     let receipt = settled(player, &link, before, options.settle).await;

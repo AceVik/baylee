@@ -66,7 +66,10 @@ pub(crate) fn run(dir: &Path) -> anyhow::Result<()> {
         runs += 1;
         println!(
             "Run {runs}: {} ... (game {})",
-            launch.argv.first().map_or(launch.client.as_str(), String::as_str),
+            launch
+                .argv
+                .first()
+                .map_or(launch.client.as_str(), String::as_str),
             launch.name
         );
         let prompt = if runs == 1 {

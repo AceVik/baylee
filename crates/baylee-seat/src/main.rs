@@ -1201,6 +1201,7 @@ async fn leave_unstarted(unstarted: &Unstarted) {
 mod deckbuild_cli;
 mod host_chair;
 mod ranked_cli;
+mod ranked_league;
 mod ranked_llm;
 mod tether;
 

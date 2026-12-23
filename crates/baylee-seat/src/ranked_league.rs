@@ -11,8 +11,10 @@
 //! needs a place under the sign-in as well ([`Purse::lease`]), which the AIs
 //! of the machine take in turns.
 
-use super::ranked_llm::{Started, env, free_check, join_line, start, unbudgeted, unlimited};
-use super::{Fallen, Join, Reachable, reach, standing_by};
+use super::ranked_llm::{
+    Started, ask_by_key, env, free_check, join_line, start, unbudgeted, unlimited,
+};
+use super::{Fallen, Join, reach, standing_by};
 use anyhow::{Context as _, anyhow, bail};
 use baylee_account::ranked::ai::league::{
     Limits, Path as By, PathReport, PathState, Provider, Seat as LeagueSeat,
@@ -28,13 +30,12 @@ use baylee_client_core::llmseat::{
 use baylee_client_core::say;
 use baylee_protocol::v1::SeatMind;
 use baylee_seat::bridge::{self, Limit, Standby, Swap};
-use baylee_seat::llm::deckchat::DeckChat;
 use baylee_seat::llm::prompt;
 use baylee_seat::ranked::chain::house_at_the_end;
 use baylee_seat::ranked::league::minds::{First, Leaving};
 use baylee_seat::ranked::league::ways::stretches;
 use baylee_seat::ranked::league::{Lease, Notes, Purse, Telling, Way, fault, ways};
-use baylee_seat::ranked::mcp::{Cause, ENDED, Event, Last, McpPilot};
+use baylee_seat::ranked::mcp::{Cause, ENDED, Event, GaveUp, McpPilot, controller};
 use baylee_seat::ranked::{Asking, Courier, Flight, Pilot, Piloted, Question, Seat};
 use baylee_seat::seat::{BridgeConfig, Labelled};
 use baylee_seat::{Disclosure, Mind, SeatCore, declare, keys, spend};
@@ -43,10 +44,8 @@ use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::path::PathBuf;
-use std::process::Stdio;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
-use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
 #[cfg(test)]
 mod tests;
@@ -61,10 +60,6 @@ const KEY_STANDS: i64 = 30 * 60;
 const PLAN_STANDS: i64 = 10 * 60;
 /// How long the key store's word on a key is kept.
 const KEY_KNOWN: Duration = Duration::from_mins(1);
-/// How long a question outside a match may take.
-const ASK: Duration = Duration::from_mins(10);
-/// The most of an answer that is read.
-const ANSWER: u64 = 256 * 1024;
 
 fn now() -> i64 {
     spend::now().unix
@@ -186,7 +181,10 @@ enum Probe {
     /// A key: the model's entry, no call that costs.
     Key(Box<Join>, Arc<dyn KeyStore>),
     /// A subscription: the controller reads the plan's quota.
-    Plan { controller: PathBuf, config: PathBuf },
+    Plan {
+        controller: PathBuf,
+        config: PathBuf,
+    },
 }
 
 /// The pilot.
@@ -309,10 +307,7 @@ impl LeaguePilot {
     /// What the provider's key cost this month over every AI here, and this
     /// AI today, in cents.
     fn spent(&self, provider: Provider, at: Moment) -> (u32, u32) {
-        let Ok(ledger) = Book::beside(&self.settings_file(provider))
-            .at(self.purse.book(provider))
-            .read()
-        else {
+        let Ok(ledger) = Book::new(self.purse.book(provider)).read() else {
             return (0, 0);
         };
         let who = format!("{}-", self.who());
@@ -320,8 +315,7 @@ impl LeaguePilot {
             .games
             .iter()
             .filter(|game| {
-                game.day == at.day()
-                    && game.profile.as_deref().is_some_and(|p| p.starts_with(&who))
+                game.day == at.day() && game.profile.as_deref().is_some_and(|p| p.starts_with(&who))
             })
             .map(baylee_client_core::llmseat::ledger::Entry::counted_usd)
             .sum();
@@ -369,7 +363,9 @@ impl LeaguePilot {
         }
         self.purse
             .held(provider, by, now)
-            .map_or((PathState::Working, None), |stand| (stand.state, stand.until))
+            .map_or((PathState::Working, None), |stand| {
+                (stand.state, stand.until)
+            })
     }
 
     /// Whether the way was found to work a short while ago.
@@ -416,6 +412,10 @@ impl LeaguePilot {
             };
             let state = match &found {
                 Ok(_) => PathState::Working,
+                // What the program said of itself says more than its words.
+                Err(e) if e.downcast_ref::<GaveUp>().is_some_and(|gave| gave.cause.is_some()) => {
+                    stopped(e.downcast_ref::<GaveUp>().and_then(|gave| gave.cause))
+                }
                 Err(e) => {
                     tracing::info!(provider = provider.as_str(), path = by.as_str(), error = %format!("{e:#}"), "a way to a model does not work");
                     refusal(&format!("{e:#}"))
@@ -459,12 +459,6 @@ impl LeaguePilot {
         drop(place);
         self.purse
             .lease(provider, Self::limits(seat, provider).subscription_at_once)
-    }
-
-    fn settings_file(&self, provider: Provider) -> PathBuf {
-        self.state
-            .join("league")
-            .join(format!("{}.json", provider.as_str()))
     }
 
     /// Writes the settings `way` plays under and the command line for them.
@@ -558,7 +552,10 @@ impl LeaguePilot {
             Provider::Openai => ("codex", "codex_home"),
             Provider::Anthropic => ("claude", "claude_home"),
             Provider::Google | Provider::Deepseek => {
-                bail!("{} has no subscription a program may use", provider.as_str())
+                bail!(
+                    "{} has no subscription a program may use",
+                    provider.as_str()
+                )
             }
         };
         config[program] = json!(signed.program);
@@ -596,9 +593,10 @@ impl LeaguePilot {
 
     /// The first own way that works, which the AI would play a match with.
     fn own_way(&self, seat: &LeagueSeat) -> Option<Way> {
-        ways(seat).into_iter().filter(|way| way.own).find(|way| {
-            self.stands(seat, way.mind.provider, way.path).0 == PathState::Working
-        })
+        ways(seat)
+            .into_iter()
+            .filter(|way| way.own)
+            .find(|way| self.stands(seat, way.mind.provider, way.path).0 == PathState::Working)
     }
 
     /// One match down its ways.
@@ -721,17 +719,20 @@ impl LeaguePilot {
             let Some(way) = rest.next() else {
                 return Ok(Err(why.join("; ")));
             };
-            let started = self.by_key(way).map_err(|e| format!("{e:#}")).and_then(|path| {
-                start(
-                    &path.label,
-                    &path.join,
-                    path.unbudgeted,
-                    &*self.keys,
-                    seat.guidance.as_ref(),
-                    notes.told(),
-                )
-                .map(|started| (path, started))
-            });
+            let started = self
+                .by_key(way)
+                .map_err(|e| format!("{e:#}"))
+                .and_then(|path| {
+                    start(
+                        &path.label,
+                        &path.join,
+                        path.unbudgeted,
+                        &*self.keys,
+                        seat.guidance.as_ref(),
+                        notes.told(),
+                    )
+                    .map(|started| (path, started))
+                });
             match started {
                 Ok((path, started)) => break (way, path, started),
                 Err(e) => {
@@ -831,7 +832,9 @@ impl LeaguePilot {
         }
         drop(fallen);
         let Some(played) = played else {
-            return Ok(Err("every model by key in this stretch has given out".to_owned()));
+            return Ok(Err(
+                "every model by key in this stretch has given out".to_owned()
+            ));
         };
         let played = played?;
         if played.fallbacks.is_empty() {
@@ -963,113 +966,10 @@ fn probe(probe: Probe) -> Asking {
                 .map(|()| String::new())
                 .map_err(anyhow::Error::msg),
             Probe::Plan { controller, config } => {
-                run_controller(&controller, "quota", &config, None).await
+                controller::run(&controller, "quota", &config, None).await
             }
         }
     })
-}
-
-/// Runs the controller for something that is no match, in an environment of
-/// its own, and answers with what it printed.
-async fn run_controller(
-    controller: &std::path::Path,
-    what: &str,
-    config: &std::path::Path,
-    question: Option<&Question>,
-) -> anyhow::Result<String> {
-    let mut child = tokio::process::Command::new(controller)
-        .arg(what)
-        .arg("--config")
-        .arg(config)
-        .env_clear()
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .kill_on_drop(true)
-        .spawn()
-        .context("the controller could not be started")?;
-    let mut input = child.stdin.take().context("the controller has no input")?;
-    if let Some(question) = question {
-        let mut line = serde_json::to_vec(question)?;
-        line.push(b'\n');
-        input.write_all(&line).await?;
-    }
-    drop(input);
-    let output = child.stdout.take().context("the controller has no output")?;
-    let mut said = String::new();
-    let ended = tokio::time::timeout(ASK, async {
-        output.take(ANSWER).read_to_string(&mut said).await?;
-        child.wait().await
-    })
-    .await
-    .context("the controller gave no answer in time")??;
-    if ended.success() {
-        return Ok(said);
-    }
-    let last: Option<Last> = said.lines().find_map(|line| serde_json::from_str(line).ok());
-    Err(match last.map(|last| last.stopped) {
-        Some(Cause::Quota) => anyhow!("quota"),
-        Some(Cause::SignIn) => anyhow!("sign_in"),
-        None => anyhow!("the program gave no answer"),
-    })
-}
-
-/// What an answer outside a match looks like: every question of
-/// [`baylee_seat::ranked::league::words`] reads its part of it.
-fn answer_schema() -> serde_json::Value {
-    let names = json!({"type": "array", "items": {"type": "string"}});
-    json!({
-        "type": "object",
-        "description": "Your answer. A list you were not asked for stays empty.",
-        "properties": {
-            "names": names, "out": names, "in": names, "note": {"type": "string"},
-        },
-        "required": ["names", "out", "in", "note"],
-        "additionalProperties": false,
-    })
-}
-
-/// `question` answered by the model `path` reaches, its cost in the book.
-async fn ask_by_key(
-    path: ByKey,
-    keys: Arc<dyn KeyStore>,
-    question: Question,
-) -> anyhow::Result<String> {
-    let Reachable {
-        mut plan,
-        credentials,
-        book,
-        caps,
-    } = reach(&path.join, None, &[], &env, &*keys)?
-        .context("the settings file names no such profile")?;
-    let mut booked = book
-        .map(|book| {
-            spend::reserve_or_count(
-                &book,
-                &caps,
-                &mut plan.settings,
-                plan.profile.as_deref(),
-                spend::now(),
-                path.unbudgeted,
-            )
-        })
-        .transpose()
-        .map_err(anyhow::Error::msg)?;
-    let chat = DeckChat::new(plan.settings, credentials, question.system, answer_schema());
-    if let Some(booked) = &mut booked {
-        booked.watch(chat.tally());
-    }
-    let said = chat
-        .send("", &question.text, ASK)
-        .await
-        .map_err(|e| anyhow!("{e}"));
-    if let Some(booked) = &mut booked
-        && let Err(why) = booked.settle(spend::now())
-    {
-        say!("the question's reservation stays counted in full: {why}");
-    }
-    let said = said?;
-    Ok(said.value.map_or(said.text, |value| value.to_string()))
 }
 
 impl Pilot for LeaguePilot {
@@ -1169,10 +1069,9 @@ impl Pilot for LeaguePilot {
             }
             return match way.path {
                 By::Key => Ok(()),
-                By::Subscription => self.take_place(
-                    provider,
-                    Self::limits(&seat, provider).subscription_at_once,
-                ),
+                By::Subscription => {
+                    self.take_place(provider, Self::limits(&seat, provider).subscription_at_once)
+                }
             };
         }
         // Nothing to offer: the place is another's.
@@ -1205,7 +1104,12 @@ impl Pilot for LeaguePilot {
         let asked: Asking = match by {
             By::Key => {
                 let path = self.by_key(&way).ok()?;
-                Box::pin(ask_by_key(path, Arc::clone(&self.keys), question))
+                Box::pin(ask_by_key(
+                    path.join,
+                    path.unbudgeted,
+                    Arc::clone(&self.keys),
+                    question,
+                ))
             }
             By::Subscription => {
                 let lease = self.leased(&seat, provider)?;
@@ -1213,7 +1117,7 @@ impl Pilot for LeaguePilot {
                 let controller = self.machine.controller.clone();
                 Box::pin(async move {
                     let _lease = lease;
-                    run_controller(&controller, "ask", &config, Some(&question)).await
+                    controller::run(&controller, "ask", &config, Some(&question)).await
                 })
             }
         };
@@ -1221,14 +1125,9 @@ impl Pilot for LeaguePilot {
             let said = asked.await;
             if let Err(e) = &said {
                 let why = format!("{e:#}");
-                let state = match why.as_str() {
-                    "quota" => Some(PathState::QuotaUsed),
-                    "sign_in" => Some(PathState::SignInRefused),
-                    _ => None,
-                };
-                if let Some(state) = state {
-                    purse.found(provider, by, state, None, now());
-                }
+                let gave = e.downcast_ref::<GaveUp>();
+                let state = gave.map_or_else(|| refusal(&why), |gave| stopped(gave.cause));
+                purse.found(provider, by, state, gave.and_then(|gave| gave.until), now());
             }
             said
         }))

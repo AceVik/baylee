@@ -52,10 +52,10 @@ pub mod reports;
 mod tests;
 mod token;
 
+pub use courier::Courier;
 pub use deck::{Frozen, Shelf};
 pub use game::{Match, MatchOptions, MatchReport, Receipt, play_match};
 pub use link::{DeckRefused, LinkOptions, RankedLink, open_ranked_socket, socket_url};
-pub use courier::Courier;
 pub use pilot::{
     Asking, DeckJob, DeckWork, Flight, HousePilot, Pilot, Piloted, Question, Seat, fly_bridge,
 };
@@ -351,7 +351,9 @@ impl Rounds<'_> {
                     .follow(self.desk.setup().and_then(|setup| setup.seat.as_deref()));
                 self.desk.announce(self.player, self.pilot.minds()).await;
                 self.desk.ways(self.player, self.pilot.paths()).await;
-                self.names.round(self.player, &*self.pilot, &mut self.desk).await;
+                self.names
+                    .round(self.player, &*self.pilot, &mut self.desk)
+                    .await;
                 if let (Some(ready), Some(facts), Some(_)) =
                     (&mut self.ready, &self.facts, self.desk.setup())
                 {

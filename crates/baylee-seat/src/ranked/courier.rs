@@ -222,7 +222,10 @@ mod tests {
             [1; 16],
             Arc::new(|_| Box::pin(std::future::ready(Err(Error::Rejected)))),
         );
-        assert!(!courier.fault(Fault { happened: " ".into(), ..fault() }));
+        assert!(!courier.fault(Fault {
+            happened: " ".into(),
+            ..fault()
+        }));
         for _ in 0..PER_MATCH {
             assert!(courier.fault(fault()));
         }

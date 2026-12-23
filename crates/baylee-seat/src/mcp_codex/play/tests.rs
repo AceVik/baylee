@@ -178,7 +178,14 @@ exec sleep 60"#;
         quota: Duration::from_millis(200),
         ..QUICK
     };
-    let stopped = serve(&stream, BEARER, &config, timing, Instant::now(), &Log::new(&state));
+    let stopped = serve(
+        &stream,
+        BEARER,
+        &config,
+        timing,
+        Instant::now(),
+        &Log::new(&state),
+    );
     assert!(stopped.line().unwrap().contains("quota"), "{stopped}");
     drop(stream);
     pane.join().unwrap().unwrap();

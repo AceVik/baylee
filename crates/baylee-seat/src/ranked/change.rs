@@ -144,12 +144,7 @@ pub(super) struct Changes {
 
 impl Changes {
     /// Sends what a finished session came to, held to the host's `facts`.
-    pub(super) async fn finish(
-        &mut self,
-        player: &Player,
-        desk: &mut Desk,
-        facts: Option<&Facts>,
-    ) {
+    pub(super) async fn finish(&mut self, player: &Player, desk: &mut Desk, facts: Option<&Facts>) {
         let Some((about, session)) = self.running.take_if(|(_, s)| s.is_finished()) else {
             return;
         };
@@ -695,9 +690,7 @@ fn forbids(rules: &DeckChanges, card: CardIndex) -> bool {
 /// The rules in words, for the model, which may exchange `left` cards.
 #[must_use]
 pub fn told(rules: &DeckChanges, left: u8) -> String {
-    let mut out = format!(
-        "THE RULES FOR THIS CHANGE\n- At most {left} cards out and {left} in."
-    );
+    let mut out = format!("THE RULES FOR THIS CHANGE\n- At most {left} cards out and {left} in.");
     if let Some(colours) = &rules.colours {
         let _ = write!(
             out,

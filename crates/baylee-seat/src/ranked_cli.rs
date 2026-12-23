@@ -3,6 +3,7 @@
 //! the runner's own flags, and this program's pilots, the house at a fair
 //! level or a language model on its chain of access paths.
 
+use super::ranked_league::{LeaguePilot, Machine, Setup as LeagueSetup};
 use super::ranked_llm::{LlmPilot, Setup};
 use baylee_client_core::llmseat::keys::KeyStore;
 use baylee_seat::ranked::cli::{self, RankedArgs};
@@ -24,6 +25,12 @@ pub struct RankedCommand {
     /// for the account must name it (`model:<profile>`).
     #[arg(long)]
     profile: Option<String>,
+    /// Or an AI of the upper leagues, whose model, ways to it and
+    /// substitutes Central names: this machine's file of what they need
+    /// here (`docs/llm-seat.md` §"The AIs of the upper leagues"). Needs
+    /// `--state`.
+    #[arg(long, conflicts_with_all = ["level", "profile", "mcp_profile"], requires = "state")]
+    league: Option<PathBuf>,
     /// The settings file the profile is read from [default:
     /// <state>/llm-seat.json].
     #[arg(long, requires = "profile")]
@@ -60,6 +67,19 @@ pub struct RankedCommand {
 /// Builds the pilot and runs the runner with it.
 pub async fn run(command: &RankedCommand, keys: Arc<dyn KeyStore>) -> anyhow::Result<()> {
     let args = &command.ranked;
+    if let Some(league) = &command.league {
+        let state = args
+            .state
+            .clone()
+            .ok_or_else(|| anyhow::anyhow!("Missing --state"))?;
+        let setup = LeagueSetup {
+            machine: Machine::load(league)?,
+            state,
+            transcripts: args.transcripts_dir(),
+            house_level: args.fallback_level.clone(),
+        };
+        return cli::run(args, Arc::new(LeaguePilot::new(setup, keys)?)).await;
+    }
     let pilot: Arc<dyn Pilot> = match (&command.profile, &command.mcp_profile) {
         (Some(profile), _) => Arc::new(LlmPilot::new(
             &Setup {

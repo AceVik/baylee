@@ -64,7 +64,10 @@ pub fn names_question() -> Question {
 #[must_use]
 pub fn names(answer: &str) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
-    for name in object(answer).map(|o| list(&o["names"])).unwrap_or_default() {
+    for name in object(answer)
+        .map(|o| list(&o["names"]))
+        .unwrap_or_default()
+    {
         if name.chars().count() <= NAME_CHARS
             && !names.iter().any(|n| n.eq_ignore_ascii_case(&name))
         {
@@ -142,7 +145,11 @@ pub fn exchange_question(ask: &Exchange<'_>) -> Question {
             ask.deck.deck.name,
             rows(&ask.deck.cards, |_| ""),
             rows(&ask.deck.reserve, fresh),
-            if ask.games.is_empty() { "none written down" } else { ask.games },
+            if ask.games.is_empty() {
+                "none written down"
+            } else {
+                ask.games
+            },
         ),
     }
 }
@@ -434,7 +441,12 @@ mod tests {
             assert!(exchanged(&deck, 1, bad).is_err(), "{bad}");
         }
         assert!(
-            exchanged(&deck, 3, r#"{"out":["Shock","Shock"],"in":["Abrade","Abrade"]}"#).is_err(),
+            exchanged(
+                &deck,
+                3,
+                r#"{"out":["Shock","Shock"],"in":["Abrade","Abrade"]}"#
+            )
+            .is_err(),
             "the reserve holds one"
         );
         let asked = exchange_question(&Exchange {
@@ -504,7 +516,9 @@ mod tests {
     #[test]
     fn names_are_read_each_once() {
         assert_eq!(
-            names(r#"{"names":["Marlow","marlow","Tidewright",3,"","Onyx","Pip","Vesper","Juno"]}"#),
+            names(
+                r#"{"names":["Marlow","marlow","Tidewright",3,"","Onyx","Pip","Vesper","Juno"]}"#
+            ),
             ["Marlow", "Tidewright", "Onyx", "Pip", "Vesper"]
         );
         assert!(names("none").is_empty());

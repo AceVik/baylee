@@ -13,7 +13,9 @@ pub(in crate::ranked) fn list(
             version,
             format: Format::Standard,
             name: name.into(),
+            exchanges: 0,
         },
+        reserve: Vec::new(),
         cards: rows
             .iter()
             .map(|(count, name, section)| DeckCard {

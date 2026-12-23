@@ -4,6 +4,7 @@ use baylee_engine::win::GameResult;
 use baylee_protocol::v1::{SeatMind, seat_mind};
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
+pub mod controller;
 mod pilot;
 pub use pilot::{Cause, ENDED, Ear, GaveUp, Last, McpPilot};
 

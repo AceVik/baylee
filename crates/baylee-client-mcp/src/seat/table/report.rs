@@ -40,10 +40,7 @@ impl Runner {
 
     /// The model's first question tells the runner that it plays.
     fn asked(&self, turn: u32) {
-        if !self
-            .playing
-            .swap(true, std::sync::atomic::Ordering::AcqRel)
-        {
+        if !self.playing.swap(true, std::sync::atomic::Ordering::AcqRel) {
             (self.say)(&Event::Playing { turn });
         }
     }

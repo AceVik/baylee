@@ -300,8 +300,7 @@ fn accept_within(listener: &UnixListener, wait: Duration) -> anyhow::Result<Unix
 /// pane up once it is as good as used: what comes after it would be paid.
 fn watch(stream: &UnixStream, config: &Config, every: Duration) -> Arc<AtomicBool> {
     let full = Arc::new(AtomicBool::new(false));
-    let (Ok(stream), config, said) = (stream.try_clone(), config.clone(), Arc::clone(&full))
-    else {
+    let (Ok(stream), config, said) = (stream.try_clone(), config.clone(), Arc::clone(&full)) else {
         return full;
     };
     std::thread::spawn(move || {

@@ -56,11 +56,9 @@ pub fn main() -> ExitCode {
             play::Timing::default(),
         )
         .map_err(told),
-        Command::Ask { config } => {
-            ask::run(&config, &mut std::io::stdin().lock())
-                .map(|answer| println!("{answer}"))
-                .map_err(told)
-        }
+        Command::Ask { config } => ask::run(&config, &mut std::io::stdin().lock())
+            .map(|answer| println!("{answer}"))
+            .map_err(told),
         Command::Quota { config } => Config::load(&config).and_then(|config| {
             quota::read(&config)
                 .map(|quota| println!("{:.0} %", quota.used_percent))

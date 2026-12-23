@@ -39,14 +39,16 @@ use baylee_protocol::v1::SeatMind;
 use baylee_seat::bridge;
 use baylee_seat::config::Paths;
 use baylee_seat::llm;
+use baylee_seat::llm::deckchat::DeckChat;
 use baylee_seat::ranked::chain::{
     Claimed, FAILED_HOLD, Held, claimed, hold_back, holding, house_at_the_end, same_model,
 };
-use baylee_seat::ranked::{DeckJob, DeckWork, Flight, Pilot, Piloted, Seat};
+use baylee_seat::ranked::{Asking, DeckJob, DeckWork, Flight, Pilot, Piloted, Question, Seat};
 use baylee_seat::seat::{BridgeConfig, Labelled};
 use baylee_seat::spend;
 use baylee_seat::{Mind, SeatCore, declare};
 use clap::Parser as _;
+use serde_json::json;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -566,6 +568,68 @@ pub(super) fn start(
     })
 }
 
+/// How long a question outside a match may take.
+const ASK: Duration = Duration::from_mins(10);
+
+/// What an answer outside a match looks like: every question of
+/// [`baylee_seat::ranked::league::words`] reads its part of it.
+fn answer_schema() -> serde_json::Value {
+    let names = json!({"type": "array", "items": {"type": "string"}});
+    json!({
+        "type": "object",
+        "description": "Your answer. A list you were not asked for stays empty.",
+        "properties": {
+            "names": names, "out": names, "in": names, "note": {"type": "string"},
+        },
+        "required": ["names", "out", "in", "note"],
+        "additionalProperties": false,
+    })
+}
+
+/// `question` answered by the model `join` reaches, its cost in the book.
+pub(super) async fn ask_by_key(
+    join: Join,
+    unbudgeted: bool,
+    keys: Arc<dyn KeyStore>,
+    question: Question,
+) -> anyhow::Result<String> {
+    let Reachable {
+        mut plan,
+        credentials,
+        book,
+        caps,
+    } = reach(&join, None, &[], &env, &*keys)?
+        .context("the settings file names no such profile")?;
+    let mut booked = book
+        .map(|book| {
+            spend::reserve_or_count(
+                &book,
+                &caps,
+                &mut plan.settings,
+                plan.profile.as_deref(),
+                spend::now(),
+                unbudgeted,
+            )
+        })
+        .transpose()
+        .map_err(anyhow::Error::msg)?;
+    let chat = DeckChat::new(plan.settings, credentials, question.system, answer_schema());
+    if let Some(booked) = &mut booked {
+        booked.watch(chat.tally());
+    }
+    let said = chat
+        .send("", &question.text, ASK)
+        .await
+        .map_err(|e| anyhow!("{e}"));
+    if let Some(booked) = &mut booked
+        && let Err(why) = booked.settle(spend::now())
+    {
+        say!("the question's reservation stays counted in full: {why}");
+    }
+    let said = said?;
+    Ok(said.value.map_or(said.text, |value| value.to_string()))
+}
+
 impl Pilot for LlmPilot {
     fn declared(&self) -> SeatMind {
         self.paths[0].declared.clone()
@@ -590,6 +654,21 @@ impl Pilot for LlmPilot {
             self.ledger.clone(),
             job,
             Arc::clone(&self.keys),
+        )))
+    }
+
+    fn asks(&self) -> bool {
+        !self.live(Instant::now()).is_empty()
+    }
+
+    fn ask(&self, question: Question) -> Option<Asking> {
+        let live = self.live(Instant::now());
+        let path = live.first()?;
+        Some(Box::pin(ask_by_key(
+            path.join.clone(),
+            path.unbudgeted,
+            Arc::clone(&self.keys),
+            question,
         )))
     }
 
@@ -653,13 +732,7 @@ impl Pilot for LlmPilot {
                     Ok(Some(mut reached)) => {
                         reached.plan.settings.guidance.clone_from(&seat.guidance);
                         chain.push(holding(
-                            standing_by(
-                                &path.profile,
-                                reached,
-                                &fallen,
-                                path.unbudgeted,
-                                || None,
-                            ),
+                            standing_by(&path.profile, reached, &fallen, path.unbudgeted, || None),
                             first.clone(),
                             Arc::clone(&self.held),
                         ));

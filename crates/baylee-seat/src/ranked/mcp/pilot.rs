@@ -3,7 +3,7 @@ use super::{Bootstrap, Declared, Event};
 use crate::{
     Stats,
     bridge::Played,
-    ranked::{Flight, Pilot, Piloted, RankedLink, Seat, league::fault},
+    ranked::{Asking, Flight, Pilot, Piloted, Question, RankedLink, Seat, league::fault},
     seat::Outcome,
 };
 use anyhow::{anyhow, bail};
@@ -220,10 +220,7 @@ impl McpPilot {
     ) -> anyhow::Result<Played> {
         // Spawn the trusted worker before asking Central for the 15-second ticket.
         let mut worker = Worker::spawn(&self.worker)?;
-        let first = link
-            .model_handoff()
-            .await?
-            .ok_or_else(|| anyhow!(ENDED))?;
+        let first = link.model_handoff().await?.ok_or_else(|| anyhow!(ENDED))?;
         let seat = first.handoff.seat;
         let code = enrollment_token()?;
         let digest = hex(Sha256::digest(code.as_bytes()).as_slice());
@@ -244,14 +241,8 @@ impl McpPilot {
         let Event::Ready { port } = tokio::time::timeout(START, worker.event()).await?? else {
             bail!("The Ranked MCP worker did not announce its listener.");
         };
-        let mut controller = invite(
-            &self.controller,
-            &self.controller_args,
-            port,
-            &code,
-            extra,
-        )
-        .await?;
+        let mut controller =
+            invite(&self.controller, &self.controller_args, port, &code, extra).await?;
         drop(code);
         let output = controller.stdout.take();
         let played = supervise(link, &mut worker, &mut controller, seat, ear).await;
@@ -265,11 +256,32 @@ impl McpPilot {
                 output.take(MAX_SAID).read_to_string(&mut text),
             )
             .await;
-            *said = text.lines().find_map(|line| serde_json::from_str(line).ok());
+            *said = text
+                .lines()
+                .find_map(|line| serde_json::from_str(line).ok());
         }
         let _ = controller.kill().await;
         worker.stop().await;
         played
+    }
+}
+
+impl std::fmt::Display for GaveUp {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.why)
+    }
+}
+
+impl std::error::Error for GaveUp {}
+
+impl McpPilot {
+    /// The configuration of a controller that is this crate's own
+    /// (`baylee-mcp-codex play --config <file>`): it also answers questions.
+    fn config(&self) -> Option<&str> {
+        match &self.controller_args[..] {
+            [play, flag, config] if play == "play" && flag == "--config" => Some(config),
+            _ => None,
+        }
     }
 }
 
@@ -290,6 +302,17 @@ impl Pilot for McpPilot {
 
     fn profile(&self) -> String {
         format!("model:{}", self.profile)
+    }
+
+    fn asks(&self) -> bool {
+        self.config().is_some() && self.ready().is_ok()
+    }
+
+    fn ask(&self, question: Question) -> Option<Asking> {
+        let (controller, config) = (self.controller.clone(), PathBuf::from(self.config()?));
+        Some(Box::pin(async move {
+            super::controller::run(&controller, "ask", &config, Some(&question)).await
+        }))
     }
 
     fn ready(&self) -> Result<(), String> {
@@ -353,10 +376,7 @@ async fn supervise(
                 bail!("The Ranked MCP worker stopped: {}", reason.message())
             }
             Event::TicketNeeded => {
-                let refresh = link
-                    .model_handoff()
-                    .await?
-                    .ok_or_else(|| anyhow!(ENDED))?;
+                let refresh = link.model_handoff().await?.ok_or_else(|| anyhow!(ENDED))?;
                 worker.write(&refresh.handoff).await?;
             }
             Event::Ended {

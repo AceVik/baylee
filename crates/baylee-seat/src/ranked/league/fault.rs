@@ -36,7 +36,11 @@ fn key(word: &str) -> String {
         .filter(char::is_ascii_graphic)
         .take(64)
         .collect();
-    if word.is_empty() { "unknown".to_owned() } else { word }
+    if word.is_empty() {
+        "unknown".to_owned()
+    } else {
+        word
+    }
 }
 
 /// The names of `cards` that are cards, each once, and whether one of them

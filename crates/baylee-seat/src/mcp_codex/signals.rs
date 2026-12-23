@@ -78,11 +78,15 @@ fn claude(event: &Value) -> Option<Signal> {
         }
         // It tries a limited call again by itself; a refused sign-in never
         // gets better by that.
-        "system" if event["subtype"] == "api_retry" => {
-            word(&event["error"]).filter(|signal| {
-                matches!(signal, Signal::Stop { cause: Cause::SignIn, .. })
-            })
-        }
+        "system" if event["subtype"] == "api_retry" => word(&event["error"]).filter(|signal| {
+            matches!(
+                signal,
+                Signal::Stop {
+                    cause: Cause::SignIn,
+                    ..
+                }
+            )
+        }),
         "assistant" => word(&event["error"]),
         "result" if event["is_error"] == true => said(event["result"].as_str()?),
         _ => None,
@@ -103,7 +107,12 @@ fn codex(line: &str) -> Option<Signal> {
 fn said(text: &str) -> Option<Signal> {
     let text = text.to_lowercase();
     let any = |words: &[&str]| words.iter().any(|word| text.contains(word));
-    if any(&["usage limit", "limit reached", "hit your limit", "out of credits"]) {
+    if any(&[
+        "usage limit",
+        "limit reached",
+        "hit your limit",
+        "out of credits",
+    ]) {
         Some(stop(Cause::Quota, None))
     } else if any(&[
         "not logged in",
@@ -135,11 +144,7 @@ pub(crate) fn shown(client: &str, line: &str) -> Option<String> {
                 .iter()
                 .filter_map(|part| match part["type"].as_str()? {
                     "text" => part["text"].as_str().map(str::to_owned),
-                    "tool_use" => Some(format!(
-                        "> {} {}",
-                        part["name"].as_str()?,
-                        part["input"]
-                    )),
+                    "tool_use" => Some(format!("> {} {}", part["name"].as_str()?, part["input"])),
                     _ => None,
                 })
                 .collect();
@@ -165,7 +170,10 @@ mod tests {
         };
         assert_eq!(
             event(r#"{"status":"allowed","utilization":0.5,"resetsAt":9}"#),
-            Some(Signal::Used { percent: 50.0, until: Some(9) })
+            Some(Signal::Used {
+                percent: 50.0,
+                until: Some(9)
+            })
         );
         let full = Some(stop(Cause::Quota, Some(9)));
         assert_eq!(event(r#"{"status":"rejected","resetsAt":9}"#), full);
@@ -190,11 +198,17 @@ mod tests {
             Some(stop(Cause::SignIn, None))
         );
         assert_eq!(
-            hear("claude", r#"{"type":"result","is_error":true,"result":"Claude usage limit reached"}"#),
+            hear(
+                "claude",
+                r#"{"type":"result","is_error":true,"result":"Claude usage limit reached"}"#
+            ),
             Some(stop(Cause::Quota, None))
         );
         assert_eq!(
-            hear("claude", r#"{"type":"result","is_error":false,"result":"usage limit"}"#),
+            hear(
+                "claude",
+                r#"{"type":"result","is_error":false,"result":"usage limit"}"#
+            ),
             None
         );
     }
@@ -202,7 +216,10 @@ mod tests {
     #[test]
     fn codex_says_it_in_its_errors_alone() {
         assert_eq!(
-            hear("codex", "ERROR: You've hit your usage limit. Try again later."),
+            hear(
+                "codex",
+                "ERROR: You've hit your usage limit. Try again later."
+            ),
             Some(stop(Cause::Quota, None))
         );
         assert_eq!(

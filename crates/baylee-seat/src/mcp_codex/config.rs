@@ -104,9 +104,11 @@ impl TryFrom<Raw> for Config {
                 token: raw.claude_token,
             },
             _ => {
-                return Err("name one client: `codex` with `codex_home`, or `claude` with \
+                return Err(
+                    "name one client: `codex` with `codex_home`, or `claude` with \
                             `claude_home`"
-                    .to_owned());
+                        .to_owned(),
+                );
             }
         };
         let config = Self {
@@ -162,9 +164,15 @@ impl Config {
         };
         [
             (word(&self.model), "`model` is empty or has odd characters"),
-            (word(&self.effort), "`effort` is empty or has odd characters"),
+            (
+                word(&self.effort),
+                "`effort` is empty or has odd characters",
+            ),
             (!self.path.trim().is_empty(), "`path` is empty"),
-            (self.keep_sessions >= 1, "`keep_sessions` must be at least 1"),
+            (
+                self.keep_sessions >= 1,
+                "`keep_sessions` must be at least 1",
+            ),
             (self.max_runs >= 1, "`max_runs` must be at least 1"),
             (self.max_minutes >= 1, "`max_minutes` must be at least 1"),
         ]

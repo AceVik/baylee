@@ -70,6 +70,18 @@ const fn model(
 /// ([`Provider::default_effort`]).
 const ANTHROPIC: &[KnownModel] = &[
     model(
+        "claude-opus-5-6",
+        "Claude Opus 5.6",
+        CLAUDE_EFFORTS,
+        Some("medium"),
+    ),
+    model(
+        "claude-sonnet-5-6",
+        "Claude Sonnet 5.6",
+        CLAUDE_EFFORTS,
+        Some("medium"),
+    ),
+    model(
         "claude-opus-5-5",
         "Claude Opus 5.5",
         CLAUDE_EFFORTS,

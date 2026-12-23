@@ -255,9 +255,7 @@ pub(crate) struct Files<'a> {
 /// The command line that plays the seat at `mcp_url`.
 pub(crate) fn play(config: &Config, files: &Files<'_>, mcp_url: &str) -> Vec<String> {
     match config.client {
-        Client::Codex { .. } => {
-            codex_argv(config, files.work, files.instructions, Some(mcp_url))
-        }
+        Client::Codex { .. } => codex_argv(config, files.work, files.instructions, Some(mcp_url)),
         Client::Claude { .. } => {
             claude_argv(config, files.instructions, files.servers, "stream-json")
         }
@@ -374,13 +372,24 @@ mod tests {
         assert!(has(["--tools", ""]) && has(["--allowedTools", "mcp__baylee__*"]));
         assert!(has(["--mcp-config", "/s/mcp.json"]) && has(["--effort", "low"]));
         assert!(has(["--setting-sources", ""]) && has(["--permission-mode", "dontAsk"]));
-        for flag in ["--strict-mcp-config", "--no-session-persistence", "--verbose"] {
+        for flag in [
+            "--strict-mcp-config",
+            "--no-session-persistence",
+            "--verbose",
+        ] {
             assert!(argv.iter().any(|arg| arg == flag), "{flag}");
         }
-        assert!(!argv.iter().any(|arg| arg.contains("fallback") || arg.contains("token")));
+        assert!(
+            !argv
+                .iter()
+                .any(|arg| arg.contains("fallback") || arg.contains("token"))
+        );
         // The bearer stands in the server's entry by its variable's name.
         let servers = claude_servers(Some("http://127.0.0.1:4123/mcp/seat")).to_string();
-        assert!(servers.contains("Bearer ${BAYLEE_SEAT_BEARER}"), "{servers}");
+        assert!(
+            servers.contains("Bearer ${BAYLEE_SEAT_BEARER}"),
+            "{servers}"
+        );
         assert_eq!(claude_servers(None)["mcpServers"], json!({}));
     }
 

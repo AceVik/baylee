@@ -279,10 +279,7 @@ pub(crate) mod tests {
         write(89.0, Some(NOW + 100));
         assert_eq!(purse.nearly_used(Provider::Anthropic, NOW), None);
         write(90.0, Some(NOW + 100));
-        assert_eq!(
-            purse.nearly_used(Provider::Anthropic, NOW),
-            Some(NOW + 100)
-        );
+        assert_eq!(purse.nearly_used(Provider::Anthropic, NOW), Some(NOW + 100));
         assert_eq!(purse.nearly_used(Provider::Anthropic, NOW + 100), None);
     }
 

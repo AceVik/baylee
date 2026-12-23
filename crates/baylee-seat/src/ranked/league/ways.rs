@@ -86,7 +86,11 @@ pub(crate) mod tests {
             substitutes: vec![
                 own,
                 mind(Provider::Google, "gemini-3-flash", &[Path::Key]),
-                mind(Provider::Anthropic, "claude-haiku-5-5", &[Path::Subscription]),
+                mind(
+                    Provider::Anthropic,
+                    "claude-haiku-5-5",
+                    &[Path::Subscription],
+                ),
                 mind(Provider::Deepseek, "deepseek-flash", &[Path::Key]),
             ],
             limits: vec![],
@@ -99,7 +103,10 @@ pub(crate) mod tests {
                 ("openai/gpt-6.1-terra (subscription)".to_owned(), true),
                 ("openai/gpt-6.1-terra (key)".to_owned(), true),
                 ("google/gemini-3-flash (key)".to_owned(), false),
-                ("anthropic/claude-haiku-5-5 (subscription)".to_owned(), false),
+                (
+                    "anthropic/claude-haiku-5-5 (subscription)".to_owned(),
+                    false
+                ),
                 ("deepseek/deepseek-flash (key)".to_owned(), false),
             ]
         );
