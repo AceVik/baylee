@@ -11842,7 +11842,9 @@ a line the host sent never changes, and redrawing thousands of lines for
 each new one would write the whole log once per action. The list follows
 its newest line until the player scrolls up (`LogFollow`), and lines that
 arrive under a list scrolled up light a pill at its bottom that takes it
-back. The scrollbar is Bevy's own (`ScrollbarPlugin`), so its thumb drags.
+back. A card's text that arrives writes the lines again in place: whoever
+reads further up stays on their line, here and in the result sheet
+(`VirtualLog::reword`). The scrollbar is Bevy's own (`ScrollbarPlugin`), so its thumb drags.
 A line's sentence clips y on its own node (`TEXT_OWN_HEIGHT`). Bevy reports
 a text's content as the text set one word to a line, and taffy carries that
 into the list's scroll range: measured, the panel's range came to 776 pixels
