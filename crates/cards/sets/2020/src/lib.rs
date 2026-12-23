@@ -847,6 +847,10 @@ pub mod inevitable_end;
 pub mod ingenuity_engine;
 #[path = "znr/inordinate_rage.rs"]
 pub mod inordinate_rage;
+#[path = "pznr/inscription_of_insight.rs"]
+pub mod inscription_of_insight;
+#[path = "pznr/inscription_of_ruin.rs"]
+pub mod inscription_of_ruin;
 #[path = "thb/inspire_awe.rs"]
 pub mod inspire_awe;
 #[path = "iko/inspired_ultimatum.rs"]
@@ -891,6 +895,8 @@ pub mod kangee_s_lieutenant;
 pub mod kangee_sky_warden;
 #[path = "thb/karametra_s_blessing.rs"]
 pub mod karametra_s_blessing;
+#[path = "pznr/kargan_intimidator.rs"]
+pub mod kargan_intimidator;
 #[path = "znr/kargan_warleader.rs"]
 pub mod kargan_warleader;
 #[path = "pznr/kaza_roil_chaser.rs"]
@@ -961,6 +967,8 @@ pub mod lagonna_band_storyteller;
 pub mod lampad_of_death_s_vigil;
 #[path = "iko/lava_serpent.rs"]
 pub mod lava_serpent;
+#[path = "c20/lavabrink_floodgates.rs"]
+pub mod lavabrink_floodgates;
 #[path = "m21/leafkin_avenger.rs"]
 pub mod leafkin_avenger;
 #[path = "pznr/legion_angel.rs"]

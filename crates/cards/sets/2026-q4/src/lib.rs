@@ -99,6 +99,8 @@ pub mod badgey_malicious_glitch;
 pub mod bajor;
 #[path = "trc/balance_of_terror.rs"]
 pub mod balance_of_terror;
+#[path = "mbc/balefang_the_unslayable.rs"]
+pub mod balefang_the_unslayable;
 #[path = "trk/bat_leth.rs"]
 pub mod bat_leth;
 #[path = "trc/battle_of_wolf_359.rs"]
@@ -183,6 +185,8 @@ pub mod ceti_eel;
 pub mod cha_d_ich_investigator;
 #[path = "trc/chancellor_gorkon.rs"]
 pub mod chancellor_gorkon;
+#[path = "fra/chandra_chill_of_compliance.rs"]
+pub mod chandra_chill_of_compliance;
 #[path = "fra/chandra_s_emberling.rs"]
 pub mod chandra_s_emberling;
 #[path = "fra/charge_the_sanctum.rs"]
@@ -213,6 +217,8 @@ pub mod cloak_and_phaser;
 pub mod cloistered_telepath;
 #[path = "trc/co_option_adjutant.rs"]
 pub mod co_option_adjutant;
+#[path = "fra/codie_ravenous_codex.rs"]
+pub mod codie_ravenous_codex;
 #[path = "trk/cold_blooded_crew.rs"]
 pub mod cold_blooded_crew;
 #[path = "trk/collation_trimatrix.rs"]
@@ -617,6 +623,8 @@ pub mod in_the_pale_moonlight;
 pub mod indelicate_healer;
 #[path = "fra/infinite_coursework.rs"]
 pub mod infinite_coursework;
+#[path = "trk/infinite_diversity.rs"]
+pub mod infinite_diversity;
 #[path = "fra/ingris_stingerquill.rs"]
 pub mod ingris_stingerquill;
 #[path = "fra/innovative_commons.rs"]
@@ -725,6 +733,8 @@ pub mod koth_the_geomancer;
 pub mod kruge_genesis_seeker;
 #[path = "trc/kurn_son_of_mogh.rs"]
 pub mod kurn_son_of_mogh;
+#[path = "mbc/kuroki_thief_of_talents.rs"]
+pub mod kuroki_thief_of_talents;
 #[path = "fra/kwia_vigorbloom.rs"]
 pub mod kwia_vigorbloom;
 #[path = "trk/l_rell_fierce_visionary.rs"]
@@ -1037,6 +1047,8 @@ pub mod romulan_bird_of_prey;
 pub mod romulus;
 #[path = "fra/room_of_refuge.rs"]
 pub mod room_of_refuge;
+#[path = "trk/rules_of_acquisition.rs"]
+pub mod rules_of_acquisition;
 #[path = "fra/ruric_thar_biomagus.rs"]
 pub mod ruric_thar_biomagus;
 #[path = "fra/ruric_thar_magecrusher.rs"]
@@ -1221,6 +1233,8 @@ pub mod targ_wrangler;
 pub mod tasha_yar_out_of_time;
 #[path = "trk/tea_earl_grey_hot.rs"]
 pub mod tea_earl_grey_hot;
+#[path = "trk/tell_me_what_you_see.rs"]
+pub mod tell_me_what_you_see;
 #[path = "trk/temporal_anomaly.rs"]
 pub mod temporal_anomaly;
 #[path = "trk/temporal_conqueror.rs"]
@@ -1275,6 +1289,8 @@ pub mod the_echoverse_fulcrum;
 pub mod the_everforger;
 #[path = "trk/the_inner_light.rs"]
 pub mod the_inner_light;
+#[path = "mbc/the_madcap_jester.rs"]
+pub mod the_madcap_jester;
 #[path = "trk/the_measure_of_a_man.rs"]
 pub mod the_measure_of_a_man;
 #[path = "mbc/the_muckslinger_gang.rs"]
@@ -1529,6 +1545,8 @@ pub mod yume_chronicler_of_valor;
 pub mod yuriko_blade_of_the_mighty;
 #[path = "fra/yuriko_hope_from_the_shadows.rs"]
 pub mod yuriko_hope_from_the_shadows;
+#[path = "mbc/zagorka_mother_of_sanctum.rs"]
+pub mod zagorka_mother_of_sanctum;
 #[path = "trk/zefram_cochrane_warp_pioneer.rs"]
 pub mod zefram_cochrane_warp_pioneer;
 #[path = "trk/zero_incorporeal_sensate.rs"]

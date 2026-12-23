@@ -823,6 +823,8 @@ pub mod izzet_chemister;
 pub mod jace_cunning_castaway;
 #[path = "xln/jace_ingenious_mind_mage.rs"]
 pub mod jace_ingenious_mind_mage;
+#[path = "hou/jace_s_defeat.rs"]
+pub mod jace_s_defeat;
 #[path = "xln/jace_s_sentinel.rs"]
 pub mod jace_s_sentinel;
 #[path = "xln/jade_guardian.rs"]
@@ -949,6 +951,8 @@ pub mod maulfist_revolutionary;
 pub mod maverick_thopterist;
 #[path = "pxln/mavren_fein_dusk_apostle.rs"]
 pub mod mavren_fein_dusk_apostle;
+#[path = "aer/mechanized_production.rs"]
+pub mod mechanized_production;
 #[path = "aer/merchant_s_dockhand.rs"]
 pub mod merchant_s_dockhand;
 #[path = "hou/merciless_eternal.rs"]

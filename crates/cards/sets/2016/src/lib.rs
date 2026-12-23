@@ -1453,6 +1453,8 @@ pub mod snare_thopter;
 pub mod solitary_hunter;
 #[path = "emn/somberwald_stag.rs"]
 pub mod somberwald_stag;
+#[path = "psoi/sorin_grim_nemesis.rs"]
+pub mod sorin_grim_nemesis;
 #[path = "emn/soul_separator.rs"]
 pub mod soul_separator;
 #[path = "psoi/soul_swallower.rs"]
@@ -1667,6 +1669,8 @@ pub mod tranquil_expanse;
 pub mod traverse_the_ulvenwald;
 #[path = "c16/treacherous_terrain.rs"]
 pub mod treacherous_terrain;
+#[path = "emn/tree_of_perdition.rs"]
+pub mod tree_of_perdition;
 #[path = "soi/true_faith_censer.rs"]
 pub mod true_faith_censer;
 #[path = "kld/trusty_companion.rs"]

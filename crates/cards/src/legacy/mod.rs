@@ -258,6 +258,7 @@ mod r5_goldmane_griffin;
 mod r5_grand_abolisher;
 mod r5_grave_servitude;
 mod r5_griffin_rider;
+mod r5_grindstone;
 mod r5_guidelight_pathmaker;
 mod r5_guild_summit;
 mod r5_hakim_loreweaver;
@@ -290,6 +291,7 @@ mod r5_jandor_fortuned_traveler;
 mod r5_jasmine_seer;
 mod r5_jaxis_the_troublemaker;
 mod r5_jeska_s_will;
+mod r5_jilt;
 mod r5_jirina_kudro;
 mod r5_johan;
 mod r5_joraga_bard;
@@ -308,10 +310,12 @@ mod r5_ledev_champion;
 mod r5_leeching_licid;
 mod r5_lightning_reflexes;
 mod r5_living_wish;
+mod r5_longhorn_firebeast;
 mod r5_lowland_oaf;
 mod r5_mach_1_swooping_scoundrel;
 mod r5_marshaling_the_troops;
 mod r5_martha_jones;
+mod r5_meddle;
 mod r5_millikin;
 mod r5_minas_tirith_garrison;
 mod r5_mind_maggots;
@@ -328,6 +332,7 @@ mod r5_new_frontiers;
 mod r5_niambi_faithful_healer;
 mod r5_nightshade_seer;
 mod r5_noble_benefactor;
+mod r5_not_dead_after_all;
 mod r5_nurturing_licid;
 mod r5_oath_of_lieges;
 mod r5_ogre_marauder;
@@ -360,6 +365,7 @@ mod r5_psionic_sliver;
 mod r5_purphoros_bronze_blooded;
 mod r5_pursuit_of_knowledge;
 mod r5_quash;
+mod r5_quicksilver_dragon;
 mod r5_ranger_captain_of_eos;
 mod r5_rapid_decay;
 mod r5_raven_clan_war_axe;
@@ -428,6 +434,7 @@ mod r5_supernatural_rescue;
 mod r5_sylvan_primordial;
 mod r5_teferi_s_puzzle_box;
 mod r5_teferi_s_wavecaster;
+mod r5_temper;
 mod r5_tempestra_dame_of_games;
 mod r5_temporary_insanity;
 mod r5_tempting_licid;
@@ -443,6 +450,7 @@ mod r5_tomb_tyrant;
 mod r5_torch_courier;
 mod r5_totentanz_swarm_piper;
 mod r5_transmogrifying_licid;
+mod r5_truce;
 mod r5_true_believer;
 mod r5_turf_wound;
 mod r5_upwelling;
@@ -1243,6 +1251,11 @@ static ROWS: &[Row] = &[
         old: &r2_grimgrin_corpse_born::CARD,
     },
     Row {
+        card: baylee_core::generated::index::GRINDSTONE,
+        fixed_in: 6,
+        old: &r5_grindstone::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::GRUUL_CHARM,
         fixed_in: 3,
         old: &r2_gruul_charm::CARD,
@@ -1453,6 +1466,11 @@ static ROWS: &[Row] = &[
         old: &r5_jeska_s_will::CARD,
     },
     Row {
+        card: baylee_core::generated::index::JILT,
+        fixed_in: 6,
+        old: &r5_jilt::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::JIRINA_KUDRO,
         fixed_in: 6,
         old: &r5_jirina_kudro::CARD,
@@ -1573,6 +1591,11 @@ static ROWS: &[Row] = &[
         old: &r2_lochmere_serpent::CARD,
     },
     Row {
+        card: baylee_core::generated::index::LONGHORN_FIREBEAST,
+        fixed_in: 6,
+        old: &r5_longhorn_firebeast::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::LOVE_SONG_OF_NIGHT_AND_DAY,
         fixed_in: 1,
         old: &r0_love_song_of_night_and_day::CARD,
@@ -1611,6 +1634,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::MASK_OF_THE_MIMIC,
         fixed_in: 1,
         old: &r0_mask_of_the_mimic::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::MEDDLE,
+        fixed_in: 6,
+        old: &r5_meddle::CARD,
     },
     Row {
         card: baylee_core::generated::index::MEMORY_WORM,
@@ -1726,6 +1754,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::NOT_DEAD_AFTER_ALL,
         fixed_in: 3,
         old: &r2_not_dead_after_all::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::NOT_DEAD_AFTER_ALL,
+        fixed_in: 6,
+        old: &r5_not_dead_after_all::CARD,
     },
     Row {
         card: baylee_core::generated::index::NURTURING_LICID,
@@ -1936,6 +1969,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::QUASH,
         fixed_in: 6,
         old: &r5_quash::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::QUICKSILVER_DRAGON,
+        fixed_in: 6,
+        old: &r5_quicksilver_dragon::CARD,
     },
     Row {
         card: baylee_core::generated::index::RANGER_CAPTAIN_OF_EOS,
@@ -2408,6 +2446,11 @@ static ROWS: &[Row] = &[
         old: &r5_teferi_s_wavecaster::CARD,
     },
     Row {
+        card: baylee_core::generated::index::TEMPER,
+        fixed_in: 6,
+        old: &r5_temper::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::TEMPESTRA_DAME_OF_GAMES,
         fixed_in: 6,
         old: &r5_tempestra_dame_of_games::CARD,
@@ -2526,6 +2569,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::TRANSMOGRIFYING_LICID,
         fixed_in: 6,
         old: &r5_transmogrifying_licid::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::TRUCE,
+        fixed_in: 6,
+        old: &r5_truce::CARD,
     },
     Row {
         card: baylee_core::generated::index::TRUE_BELIEVER,

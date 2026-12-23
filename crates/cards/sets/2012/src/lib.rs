@@ -1293,6 +1293,8 @@ pub mod vela_the_night_clad;
 pub mod vengeful_vampire;
 #[path = "avr/vessel_of_endless_rest.rs"]
 pub mod vessel_of_endless_rest;
+#[path = "avr/vexing_devil.rs"]
+pub mod vexing_devil;
 #[path = "rtr/viashino_racketeer.rs"]
 pub mod viashino_racketeer;
 #[path = "avr/vigilante_justice.rs"]

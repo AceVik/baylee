@@ -333,6 +333,8 @@ pub mod pact_of_the_serpent;
 pub mod path_to_the_world_tree;
 #[path = "khm/pilfering_hawk.rs"]
 pub mod pilfering_hawk;
+#[path = "khm/poison_the_cup.rs"]
+pub mod poison_the_cup;
 #[path = "khm/port_of_karfell.rs"]
 pub mod port_of_karfell;
 #[path = "khm/priest_of_the_haunted_edge.rs"]

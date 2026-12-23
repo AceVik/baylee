@@ -27,6 +27,8 @@ pub mod ajani_goldmane;
 pub mod akroma_angel_of_fury;
 #[path = "fut/akroma_s_memorial.rs"]
 pub mod akroma_s_memorial;
+#[path = "lrw/amoeboid_changeling.rs"]
+pub mod amoeboid_changeling;
 #[path = "plc/ana_battlemage.rs"]
 pub mod ana_battlemage;
 #[path = "lrw/ancient_amphitheater.rs"]
@@ -201,6 +203,8 @@ pub mod dakmor_salvage;
 pub mod damnation;
 #[path = "plc/darkheart_sliver.rs"]
 pub mod darkheart_sliver;
+#[path = "plc/dash_hopes.rs"]
+pub mod dash_hopes;
 #[path = "lrw/dauntless_dourbark.rs"]
 pub mod dauntless_dourbark;
 #[path = "lrw/dawnfluke.rs"]
@@ -243,6 +247,8 @@ pub mod dust_corona;
 pub mod dust_elemental;
 #[path = "fut/edge_of_autumn.rs"]
 pub mod edge_of_autumn;
+#[path = "lrw/ego_erasure.rs"]
+pub mod ego_erasure;
 #[path = "lrw/elvish_branchbender.rs"]
 pub mod elvish_branchbender;
 #[path = "lrw/elvish_eulogist.rs"]
@@ -633,6 +639,8 @@ pub mod mulldrifter;
 pub mod mycologist;
 #[path = "fut/mystic_speculation.rs"]
 pub mod mystic_speculation;
+#[path = "lrw/nameless_inversion.rs"]
+pub mod nameless_inversion;
 #[path = "fut/narcomoeba.rs"]
 pub mod narcomoeba;
 #[path = "lrw/nath_of_the_gilt_leaf.rs"]
@@ -697,6 +705,8 @@ pub mod peppersmoke;
 pub mod pestermite;
 #[path = "fut/petrified_plating.rs"]
 pub mod petrified_plating;
+#[path = "plc/phantasmagorian.rs"]
+pub mod phantasmagorian;
 #[path = "plc/piracy_charm.rs"]
 pub mod piracy_charm;
 #[path = "lrw/plover_knights.rs"]
@@ -817,6 +827,8 @@ pub mod shade_of_trokair;
 pub mod shaper_parasite;
 #[path = "lrw/shapesharer.rs"]
 pub mod shapesharer;
+#[path = "fut/shapeshifter_s_marrow.rs"]
+pub mod shapeshifter_s_marrow;
 #[path = "lrw/shelldock_isle.rs"]
 pub mod shelldock_isle;
 #[path = "lrw/shields_of_velis_vel.rs"]
@@ -897,6 +909,8 @@ pub mod stinkdrinker_daredevil;
 pub mod stonecloaker;
 #[path = "lrw/stonybrook_angler.rs"]
 pub mod stonybrook_angler;
+#[path = "fut/storm_entity.rs"]
+pub mod storm_entity;
 #[path = "lrw/streambed_aquitects.rs"]
 pub mod streambed_aquitects;
 #[path = "fut/street_wraith.rs"]

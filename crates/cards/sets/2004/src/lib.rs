@@ -161,6 +161,8 @@ pub mod cage_of_hands;
 pub mod call_to_glory;
 #[path = "chk/callous_deceiver.rs"]
 pub mod callous_deceiver;
+#[path = "chk/candles_glow.rs"]
+pub mod candles_glow;
 #[path = "dst/carry_away.rs"]
 pub mod carry_away;
 #[path = "5dn/channel_the_suns.rs"]
@@ -1021,6 +1023,8 @@ pub mod teller_of_tales;
 pub mod tenza_godo_s_maul;
 #[path = "chk/terashi_s_cry.rs"]
 pub mod terashi_s_cry;
+#[path = "dst/test_of_faith.rs"]
+pub mod test_of_faith;
 #[path = "chk/the_unspeakable.rs"]
 pub mod the_unspeakable;
 #[path = "5dn/thermal_navigator.rs"]

@@ -143,6 +143,8 @@ pub mod chaos_terminator_lord;
 pub mod chronomancer;
 #[path = "bro/citanul_stalwart.rs"]
 pub mod citanul_stalwart;
+#[path = "bro/cityscape_leveler.rs"]
+pub mod cityscape_leveler;
 #[path = "40k/clamavus.rs"]
 pub mod clamavus;
 #[path = "bro/clay_champion.rs"]
@@ -611,6 +613,8 @@ pub mod sautekh_immortal;
 pub mod scatter_ray;
 #[path = "brc/scavenged_brawler.rs"]
 pub mod scavenged_brawler;
+#[path = "40k/sceptre_of_eternal_glory.rs"]
+pub mod sceptre_of_eternal_glory;
 #[path = "bro/scrapwork_cohort.rs"]
 pub mod scrapwork_cohort;
 #[path = "bro/scrapwork_mutt.rs"]
@@ -735,6 +739,8 @@ pub mod the_red_terror;
 pub mod the_stasis_coffin;
 #[path = "40k/the_swarmlord.rs"]
 pub mod the_swarmlord;
+#[path = "40k/the_war_in_heaven.rs"]
+pub mod the_war_in_heaven;
 #[path = "40k/their_name_is_death.rs"]
 pub mod their_name_is_death;
 #[path = "40k/their_number_is_legion.rs"]

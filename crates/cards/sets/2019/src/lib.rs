@@ -373,6 +373,8 @@ pub mod chulane_teller_of_tales;
 pub mod cindervines;
 #[path = "rna/civic_stalwart.rs"]
 pub mod civic_stalwart;
+#[path = "eld/clackbridge_troll.rs"]
+pub mod clackbridge_troll;
 #[path = "eld/claim_the_firstborn.rs"]
 pub mod claim_the_firstborn;
 #[path = "rna/clamor_shaman.rs"]
@@ -2241,6 +2243,8 @@ pub mod wildfire_elemental;
 pub mod wildwood_tracker;
 #[path = "mh1/windcaller_aven.rs"]
 pub mod windcaller_aven;
+#[path = "mh1/winding_way.rs"]
+pub mod winding_way;
 #[path = "rna/windstorm_drake.rs"]
 pub mod windstorm_drake;
 #[path = "m20/winged_words.rs"]

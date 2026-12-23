@@ -527,6 +527,8 @@ pub mod judgment_bolt;
 pub mod jumbo_cactuar;
 #[path = "fin/kain_traitorous_dragoon.rs"]
 pub mod kain_traitorous_dragoon;
+#[path = "tdm/karakyk_guardian.rs"]
+pub mod karakyk_guardian;
 #[path = "tdm/kheru_goldkeeper.rs"]
 pub mod kheru_goldkeeper;
 #[path = "fic/kimahri_valiant_guardian.rs"]
@@ -905,6 +907,8 @@ pub mod static_snare;
 pub mod steward_of_the_harvest;
 #[path = "ptdm/stillness_in_motion.rs"]
 pub mod stillness_in_motion;
+#[path = "fin/stiltzkin_moogle_merchant.rs"]
+pub mod stiltzkin_moogle_merchant;
 #[path = "tdm/stormbeacon_blade.rs"]
 pub mod stormbeacon_blade;
 #[path = "tdm/stormplain_detainment.rs"]
@@ -1143,6 +1147,8 @@ pub mod white_auracite;
 pub mod white_mage_s_staff;
 #[path = "tdm/wild_ride.rs"]
 pub mod wild_ride;
+#[path = "tdc/will_of_the_jeskai.rs"]
+pub mod will_of_the_jeskai;
 #[path = "tdc/will_of_the_mardu.rs"]
 pub mod will_of_the_mardu;
 #[path = "tdc/will_of_the_temur.rs"]

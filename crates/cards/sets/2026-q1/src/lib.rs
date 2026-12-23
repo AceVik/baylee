@@ -235,6 +235,8 @@ pub mod donatello_the_brains;
 pub mod donatello_turtle_techie;
 #[path = "tmt/donatello_way_with_machines.rs"]
 pub mod donatello_way_with_machines;
+#[path = "ecl/dose_of_dawnglow.rs"]
+pub mod dose_of_dawnglow;
 #[path = "tmc/double_jump.rs"]
 pub mod double_jump;
 #[path = "ecc/dread_tiller.rs"]

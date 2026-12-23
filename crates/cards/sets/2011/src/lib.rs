@@ -229,6 +229,8 @@ pub mod corrupted_conscience;
 pub mod corrupted_resolve;
 #[path = "mbs/creeping_corrosion.rs"]
 pub mod creeping_corrosion;
+#[path = "isd/creeping_renaissance.rs"]
+pub mod creeping_renaissance;
 #[path = "cmd/crescendo_of_war.rs"]
 pub mod crescendo_of_war;
 #[path = "m12/crimson_mage.rs"]
@@ -1031,6 +1033,8 @@ pub mod spectral_flight;
 pub mod spectral_rider;
 #[path = "cmd/spell_crumple.rs"]
 pub mod spell_crumple;
+#[path = "nph/spellskite.rs"]
+pub mod spellskite;
 #[path = "mbs/sphere_of_the_suns.rs"]
 pub mod sphere_of_the_suns;
 #[path = "m12/sphinx_of_uthuun.rs"]
@@ -1155,6 +1159,8 @@ pub mod travel_preparations;
 pub mod traveler_s_amulet;
 #[path = "mbs/treasure_mage.rs"]
 pub mod treasure_mage;
+#[path = "isd/tree_of_redemption.rs"]
+pub mod tree_of_redemption;
 #[path = "isd/trepanation_blade.rs"]
 pub mod trepanation_blade;
 #[path = "nph/trespassing_souleater.rs"]

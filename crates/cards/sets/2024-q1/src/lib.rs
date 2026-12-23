@@ -675,6 +675,8 @@ pub mod sumala_sentry;
 pub mod sunscorched_divide;
 #[path = "pip/super_mutant_scavenger.rs"]
 pub mod super_mutant_scavenger;
+#[path = "pip/survivor_s_med_kit.rs"]
+pub mod survivor_s_med_kit;
 #[path = "mkm/suspicious_detonation.rs"]
 pub mod suspicious_detonation;
 #[path = "clu/syndicate_heavy.rs"]

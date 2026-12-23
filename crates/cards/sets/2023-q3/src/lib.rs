@@ -515,6 +515,8 @@ pub mod the_witch_s_vanity;
 pub mod threadbind_clique;
 #[path = "pwoe/three_blind_mice.rs"]
 pub mod three_blind_mice;
+#[path = "woe/three_bowls_of_porridge.rs"]
+pub mod three_bowls_of_porridge;
 #[path = "pwoe/thunderous_debut.rs"]
 pub mod thunderous_debut;
 #[path = "woc/timber_paladin.rs"]

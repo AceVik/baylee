@@ -161,6 +161,8 @@ pub mod celeborn_the_wise;
 pub mod champions_of_minas_tirith;
 #[path = "ltr/chance_met_elves.rs"]
 pub mod chance_met_elves;
+#[path = "mom/chandra_hope_s_beacon.rs"]
+pub mod chandra_hope_s_beacon;
 #[path = "mom/change_the_equation.rs"]
 pub mod change_the_equation;
 #[path = "moc/chivalric_alliance.rs"]
@@ -453,6 +455,8 @@ pub mod glistening_deluge;
 pub mod gloin_dwarf_emissary;
 #[path = "mom/gloomfang_mauler.rs"]
 pub mod gloomfang_mauler;
+#[path = "ltr/glorious_gale.rs"]
+pub mod glorious_gale;
 #[path = "mom/gnottvold_hermit.rs"]
 pub mod gnottvold_hermit;
 #[path = "ltr/goblin_fireleaper.rs"]
@@ -755,6 +759,8 @@ pub mod mordor_trebuchet;
 pub mod morgul_knife_wound;
 #[path = "ltr/moria_marauder.rs"]
 pub mod moria_marauder;
+#[path = "ltc/moria_scavenger.rs"]
+pub mod moria_scavenger;
 #[path = "ltc/motivated_pony.rs"]
 pub mod motivated_pony;
 #[path = "ltr/mount_doom.rs"]

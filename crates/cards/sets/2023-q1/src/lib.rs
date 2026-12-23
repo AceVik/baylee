@@ -211,6 +211,8 @@ pub mod infectious_bite;
 pub mod infectious_inquiry;
 #[path = "one/infested_fleshcutter.rs"]
 pub mod infested_fleshcutter;
+#[path = "one/jace_the_perfected_mind.rs"]
+pub mod jace_the_perfected_mind;
 #[path = "one/jawbone_duelist.rs"]
 pub mod jawbone_duelist;
 #[path = "one/jor_kadeen_first_goldwarden.rs"]

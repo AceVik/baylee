@@ -9106,6 +9106,41 @@ pub static CAT_1_1_WHITE_A767DE235: TokenDef = TokenDef {
     ..TokenDef::DEFAULT
 };
 
+/// 5/5 white Baneslayer Angel with first strike and flying and lifelink and protection from demon and protection from dragon. Costs {3}{W}{W}, as the card of that name.
+pub static BANESLAYER_ANGEL_5_5_WHITE_FIRST_STRIKE_FLYING_LIFELINK_PROTECTION_FROM_DEMON_PROTECTION_FROM_DRAGON_CARD: TokenDef = TokenDef {
+    name: "Baneslayer Angel",
+    colors: ColorSet::from_slice(&[Color::White]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::ANGEL],
+    power: Some(5),
+    toughness: Some(5),
+    keywords: KeywordSet::FIRST_STRIKE.union(KeywordSet::FLYING).union(KeywordSet::LIFELINK),
+    abilities: &[static_ability!(Filter::This, Modifier::ProtectionFrom(&Filter::HasSubtype(creature::DEMON))), static_ability!(Filter::This, Modifier::ProtectionFrom(&Filter::HasSubtype(creature::DRAGON)))],
+    mana_cost: mana!("{3}{W}{W}"),
+    words: &["Protection from Demons and from Dragons", "Protection from Demons and from Dragons"],
+    ..TokenDef::DEFAULT
+};
+
+/// colorless Sanctum.
+pub static SANCTUM_A20C146E5: TokenDef = TokenDef {
+    name: "Sanctum",
+    types: TypeSet::LAND,
+    abilities: &[mana_ability!(&[Effect::mana_of_any_color()])],
+    ..TokenDef::DEFAULT
+};
+
+/// 6/5 blue Leviathan with hexproof.
+pub static LEVIATHAN_6_5_BLUE_HEXPROOF: TokenDef = TokenDef {
+    name: "Leviathan",
+    colors: ColorSet::from_slice(&[Color::Blue]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::LEVIATHAN],
+    power: Some(6),
+    toughness: Some(5),
+    keywords: KeywordSet::HEXPROOF,
+    ..TokenDef::DEFAULT
+};
+
 /// Every token there is, in the order ids were assigned.
 pub static ALL: &[&TokenDef] = &[
     &tokens::ALLY_1_1_WHITE,
@@ -10585,6 +10620,9 @@ pub static ALL: &[&TokenDef] = &[
     &LEVIATHAN_8_8_BLUE_HEXPROOF,
     &CAT_1_1_WHITE_A767DE235,
     &tokens::URZA_PLANESWALKER,
+    &BANESLAYER_ANGEL_5_5_WHITE_FIRST_STRIKE_FLYING_LIFELINK_PROTECTION_FROM_DEMON_PROTECTION_FROM_DRAGON_CARD,
+    &SANCTUM_A20C146E5,
+    &LEVIATHAN_6_5_BLUE_HEXPROOF,
 ];
 
 /// The entries a reader wrote, as a subset of [`ALL`] — never a second
@@ -11271,6 +11309,9 @@ pub static GENERATED: &[&TokenDef] = &[
     &HUMAN_WARRIOR_3_1_WHITE_RED_HASTE_TRAMPLE,
     &LEVIATHAN_8_8_BLUE_HEXPROOF,
     &CAT_1_1_WHITE_A767DE235,
+    &BANESLAYER_ANGEL_5_5_WHITE_FIRST_STRIKE_FLYING_LIFELINK_PROTECTION_FROM_DEMON_PROTECTION_FROM_DRAGON_CARD,
+    &SANCTUM_A20C146E5,
+    &LEVIATHAN_6_5_BLUE_HEXPROOF,
 ];
 
 /// Legacy duplicate ids and the canonical ids they now resolve to.

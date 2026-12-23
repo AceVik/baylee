@@ -821,6 +821,8 @@ pub mod refuse_to_yield;
 pub mod renari_merchant_of_marvels;
 #[path = "clb/rescuer_chwinga.rs"]
 pub mod rescuer_chwinga;
+#[path = "psnc/reservoir_kraken.rs"]
+pub mod reservoir_kraken;
 #[path = "ncc/resourceful_defense.rs"]
 pub mod resourceful_defense;
 #[path = "snc/revel_ruiner.rs"]
@@ -925,6 +927,8 @@ pub mod snooping_newsie;
 pub mod social_climber;
 #[path = "clb/solemn_doomguide.rs"]
 pub mod solemn_doomguide;
+#[path = "psnc/soul_of_emancipation.rs"]
+pub mod soul_of_emancipation;
 #[path = "snc/spara_s_adjudicators.rs"]
 pub mod spara_s_adjudicators;
 #[path = "psnc/spara_s_headquarters.rs"]

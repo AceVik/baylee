@@ -235,6 +235,8 @@ pub mod corpse_connoisseur;
 pub mod corrosive_mentor;
 #[path = "shm/counterbore.rs"]
 pub mod counterbore;
+#[path = "mor/countryside_crusher.rs"]
+pub mod countryside_crusher;
 #[path = "ala/courier_s_capsule.rs"]
 pub mod courier_s_capsule;
 #[path = "ala/court_archers.rs"]
@@ -375,6 +377,8 @@ pub mod earwig_squad;
 pub mod edge_of_the_divinity;
 #[path = "shm/elemental_mastery.rs"]
 pub mod elemental_mastery;
+#[path = "shm/elsewhere_flask.rs"]
+pub mod elsewhere_flask;
 #[path = "ala/elspeth_knight_errant.rs"]
 pub mod elspeth_knight_errant;
 #[path = "shm/elvish_hexhunter.rs"]

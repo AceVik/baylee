@@ -883,6 +883,8 @@ pub mod teleportation_circle;
 pub mod temple_of_the_dragon_queen;
 #[path = "afr/the_blackstaff_of_waterdeep.rs"]
 pub mod the_blackstaff_of_waterdeep;
+#[path = "mid/the_celestus.rs"]
+pub mod the_celestus;
 #[path = "mid/the_meathook_massacre.rs"]
 pub mod the_meathook_massacre;
 #[path = "afr/thieves_tools.rs"]
@@ -917,6 +919,8 @@ pub mod underdark_rift;
 pub mod unexpected_windfall;
 #[path = "mid/unnatural_growth.rs"]
 pub mod unnatural_growth;
+#[path = "mid/unnatural_moonrise.rs"]
+pub mod unnatural_moonrise;
 #[path = "mid/vadrik_astral_archmage.rs"]
 pub mod vadrik_astral_archmage;
 #[path = "afr/valor_singer.rs"]

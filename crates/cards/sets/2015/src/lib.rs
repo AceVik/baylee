@@ -35,6 +35,8 @@ pub mod adverse_conditions;
 pub mod aerial_volley;
 #[path = "dtk/aerie_bowmasters.rs"]
 pub mod aerie_bowmasters;
+#[path = "c15/aethersnatch.rs"]
+pub mod aethersnatch;
 #[path = "dtk/ainok_artillerist.rs"]
 pub mod ainok_artillerist;
 #[path = "frf/ainok_guide.rs"]
@@ -907,6 +909,8 @@ pub mod mist_intruder;
 pub mod mistfire_adept;
 #[path = "dtk/misthoof_kirin.rs"]
 pub mod misthoof_kirin;
+#[path = "ori/mizzium_meddler.rs"]
+pub mod mizzium_meddler;
 #[path = "c15/mizzix_of_the_izmagnus.rs"]
 pub mod mizzix_of_the_izmagnus;
 #[path = "c15/mizzix_s_mastery.rs"]
@@ -1339,6 +1343,8 @@ pub mod soulblade_djinn;
 pub mod spawning_bed;
 #[path = "bfz/spell_shrivel.rs"]
 pub mod spell_shrivel;
+#[path = "ori/sphinx_s_tutelage.rs"]
+pub mod sphinx_s_tutelage;
 #[path = "dtk/sprinting_warbrute.rs"]
 pub mod sprinting_warbrute;
 #[path = "ori/stalwart_aven.rs"]

@@ -115,6 +115,8 @@ pub mod aspect_of_gorgon;
 pub mod aspect_of_hydra;
 #[path = "bng/asphyxiate.rs"]
 pub mod asphyxiate;
+#[path = "c14/assault_suit.rs"]
+pub mod assault_suit;
 #[path = "bng/astral_cornucopia.rs"]
 pub mod astral_cornucopia;
 #[path = "jou/athreos_god_of_passage.rs"]

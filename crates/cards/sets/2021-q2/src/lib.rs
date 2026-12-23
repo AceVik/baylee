@@ -1021,6 +1021,8 @@ pub mod vedalken_infiltrator;
 pub mod veinwitch_coven;
 #[path = "pstx/venerable_warsinger.rs"]
 pub mod venerable_warsinger;
+#[path = "pmh2/verdant_command.rs"]
+pub mod verdant_command;
 #[path = "mh2/vermin_gorger.rs"]
 pub mod vermin_gorger;
 #[path = "c21/veyran_voice_of_duality.rs"]

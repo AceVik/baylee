@@ -477,6 +477,8 @@ pub mod twinferno;
 pub mod two_headed_hellkite;
 #[path = "dmc/unite_the_coalition.rs"]
 pub mod unite_the_coalition;
+#[path = "dmu/urborg_repossession.rs"]
+pub mod urborg_repossession;
 #[path = "p30a/urza_prince_of_kroog.rs"]
 pub mod urza_prince_of_kroog;
 #[path = "dmu/uurg_spawn_of_turg.rs"]
