@@ -7,6 +7,9 @@ use baylee_seat::deckbuild::facts::{self, Facts};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
+#[cfg(feature = "onnx")]
+mod deal;
+
 /// One submitted format pool with lists in gateway registration order.
 pub struct Pool<'a> {
     /// Format declared for every list.

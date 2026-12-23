@@ -91,6 +91,18 @@ fn bind_physical_copies_to_the_host_deck() -> Result<()> {
     let alternate = check(&facts, &lists, CAPTURED)?;
     assert_ne!(original.plan().registration, alternate.plan().registration);
     assert_ne!(decks[0].main, alternate.table(0).unwrap().1[0].main);
+    #[cfg(feature = "onnx")]
+    {
+        let err = alternate
+            .deal(
+                0,
+                baylee_train_ops::evaluation::fair_duel::Opponent::Expert,
+                1,
+            )
+            .err()
+            .unwrap();
+        assert!(err.to_string().contains("unresolved duel printing"));
+    }
     Ok(())
 }
 
@@ -128,4 +140,52 @@ fn refuse_repeated_decks_wrong_shape_and_missing_legality() {
     assert!(check(&facts, &bad, CAPTURED).is_err());
     facts.pool.verdicts[0] = "ll-".into();
     assert!(check(&facts, &lists, CAPTURED).is_err());
+}
+
+#[cfg(feature = "onnx")]
+#[test]
+fn mirrored_sessions_only_change_the_controllers() -> Result<()> {
+    use baylee_core::{
+        ids::PlayerId,
+        preset::{AIProfile, FormatId},
+    };
+    use baylee_gamehost::SeatKind;
+    use baylee_train_ops::evaluation::fair_duel::Opponent;
+
+    let (facts, lists) = fixture();
+    let plan = check(&facts, &lists, CAPTURED)?;
+    assert!(plan.deal(3, Opponent::Sharp, 0).is_err());
+    assert!(plan.deal(0, Opponent::Expert, 2).is_err());
+    for (index, format, life) in [
+        (0, FormatId::Freeform, 20),
+        (1, FormatId::Highlander, 20),
+        (2, FormatId::Commander, 40),
+    ] {
+        let mut hashes = BTreeSet::new();
+        for (opponent, profile) in [
+            (Opponent::Sharp, AIProfile::SHARP),
+            (Opponent::Expert, AIProfile::EXPERT),
+        ] {
+            for seat in [0, 1] {
+                let session = plan.deal(index, opponent, seat)?;
+                hashes.insert(session.snapshot_hash());
+                assert!(session.record_pending() > 0);
+                assert_eq!(session.decision_seq(), 0);
+                assert!(session.fair_scouting());
+                assert_eq!(session.state().format, format);
+                assert!(session.state().players.iter().all(|p| p.life == life));
+                assert_eq!(session.human_seats(), [PlayerId::new(seat)]);
+                let Some(SeatKind::Ai(agent)) = session.seat_kind(PlayerId::new(1 - seat)) else {
+                    panic!("no house player");
+                };
+                assert_eq!(agent.profile(), profile);
+                assert_eq!(
+                    agent.seed(),
+                    baylee_ai::policy_seed(&plan.table_id(index).unwrap(), 1 - seat)
+                );
+            }
+        }
+        assert_eq!(hashes.len(), 1);
+    }
+    Ok(())
 }
