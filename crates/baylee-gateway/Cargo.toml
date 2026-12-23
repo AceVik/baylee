@@ -52,6 +52,7 @@ baylee-challenges.workspace = true
 baylee-db.workspace = true
 baylee-engine.workspace = true
 baylee-gamehost.workspace = true
+baylee-metered.workspace = true
 baylee-protocol.workspace = true
 baylee-world-protocol.workspace = true
 baylee-mcp = { workspace = true, features = ["http"] }

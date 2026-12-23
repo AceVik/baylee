@@ -373,8 +373,8 @@ pub(super) async fn run() {
     state.central.bound(port);
     announce(address);
     axum::serve(
-        listener,
-        app.into_make_service_with_connect_info::<SocketAddr>(),
+        crate::connection::Accepting(listener),
+        crate::connection::serving(app),
     )
     .await
     .expect("gateway serves");

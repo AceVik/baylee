@@ -2452,6 +2452,7 @@ dependencies = [
  "baylee-gamehost",
  "baylee-mcp",
  "baylee-media",
+ "baylee-metered",
  "baylee-protocol",
  "baylee-seal",
  "baylee-seat",
@@ -2599,6 +2600,13 @@ dependencies = [
  "sha2 0.11.3",
  "thiserror 2.0.21",
  "zeroize",
+]
+
+[[package]]
+name = "baylee-metered"
+version = "0.4.4-beta.o1"
+dependencies = [
+ "tokio",
 ]
 
 [[package]]
