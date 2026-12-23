@@ -338,7 +338,11 @@ impl Tx<'_> {
                 }
                 "Assimilate" if names.found(step.peek("Defined")) => {
                     step.take("Defined");
-                    if turning.count != "Amount::Fixed(1)" || !libraries.is_one() {
+                    // Only a creature card is assimilated (CR 701.72b).
+                    if turning.count != "Amount::Fixed(1)"
+                        || turning.filter != "Filter::CREATURE"
+                        || !libraries.is_one()
+                    {
                         return None;
                     }
                     follow

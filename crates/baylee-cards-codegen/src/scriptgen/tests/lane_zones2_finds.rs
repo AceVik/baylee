@@ -339,21 +339,15 @@ fn two_cards_that_share_a_creature_type_are_two_targets() {
     check(
         "Name:Digging\nManaCost:1 B\nTypes:Sorcery\nA:SP$ Charm | Choices$ One,Two\nSVar:One:DB$ ChangeZone | Origin$ Graveyard | Destination$ Hand | Mandatory$ True | TgtPrompt$ Select target creature card in your graveyard | ValidTgts$ Creature.YouOwn | AILogic$ NoSameCreatureType\nSVar:Two:DB$ ChangeZone | Origin$ Graveyard | Destination$ Hand | Mandatory$ True | TargetsWithSameCreatureType$ True | TargetMin$ 2 | TargetMax$ 2 | ValidTgts$ Creature.YouOwn | TgtPrompt$ Select two\nOracle:Choose one —\\n• Return target creature card from your graveyard to your hand.\\n• Return two target creature cards that share a creature type from your graveyard to your hand.",
         &[
-            "Filter::And(&[Filter::CREATURE, Filter::SharesCreatureTypeWithOtherTarget])",
-            "Effect::WithSecondTarget(&[Effect::GraveyardToHand",
-            "second_targets = Some(TargetReq::one(TargetSpec::CardInGraveyard(",
+            "targets = Some(TargetReq::exactly(TargetSpec::CardInGraveyard(&Filter::CREATURE, PlayerRel::You), 2).with_constraint(TargetConstraint::Related(TargetRelation::SharesCreatureType)))",
         ],
         &[
-            ("TargetMin$ 2", "TargetMin$ 0"),
             ("TargetMax$ 2", "TargetMax$ 3"),
             (
                 "TargetsWithSameCreatureType$ True",
                 "TargetsWithSameCreatureType$ False",
             ),
-            (
-                "TargetsWithSameCreatureType$ True | TargetMin$ 2 | TargetMax$ 2 | ValidTgts$ Creature.YouOwn",
-                "TargetsWithSameCreatureType$ True | TargetMin$ 2 | TargetMax$ 2 | ValidTgts$ Creature.OppOwn",
-            ),
+            ("that share a creature type", "that share a color"),
         ],
     );
 }
