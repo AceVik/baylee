@@ -141,6 +141,14 @@ impl Party {
                 self.sat = true;
                 Press::Ask(Ask::Sit { table, chair: 0 })
             }
+            // The room asks its host only to start, and the party wants
+            // everybody ready. A refusal is not asked again until it is gone.
+            Some(table)
+                if !inside.waiting && inside.refused.is_none() && unready(inside, table) =>
+            {
+                let table = table.id;
+                Press::Ask(Ask::Ready { table, ready: true })
+            }
             Some(table)
                 if matches!(table.state, TableState::Over | TableState::Broken)
                     && !self.playing
@@ -276,6 +284,14 @@ fn mine(inside: &Inside) -> Option<(&TableView, u8)> {
     let you = inside.party.you;
     let mut tables = inside.party.tables.iter();
     tables.find_map(|table| Some((table, table.chair_of(you)?)))
+}
+
+/// Whether this player's chair has all it needs but the word.
+fn unready(inside: &Inside, table: &TableView) -> bool {
+    let chair = table.chair_of(inside.party.you);
+    let chair = chair.and_then(|chair| table.chairs.get(usize::from(chair)));
+    table.state == TableState::Gathering
+        && chair.is_some_and(|chair| !chair.ready && matches!(chair.deck, DeckState::Chosen { .. }))
 }
 
 fn seat(inside: &Inside, at: u32, chair: &ChairView, lang: Lang) -> GameSeat {

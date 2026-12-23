@@ -347,8 +347,7 @@ impl Sheet<'_, '_, '_> {
         }
         if let (Some(address), Way::Open(code), None) = (address(door), &door.way, door.wall) {
             self.quiet(Phrase::LanReadOut);
-            let (first, last) = code.0.split_at_checked(3).unwrap_or((&code.0, ""));
-            for line in [address.to_string(), format!("{first} {last}")] {
+            for line in [address.to_string(), code.0.clone()] {
                 let line = self
                     .commands
                     .spawn((

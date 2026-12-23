@@ -170,6 +170,19 @@ fn the_hosts_table_is_the_waiting_room() {
     assert_eq!(asked(&mut app), [], "the host sits and has a deck");
 }
 
+/// The room has no word for its host but Start, so the client gives it.
+#[test]
+fn the_host_is_ready_as_soon_as_their_deck_is() {
+    let mut party = samples::small(1);
+    party.tables[0].chairs[0].ready = false;
+    let mut app = inside(samples::host(party, samples::door()));
+    let said = asked(&mut app);
+    assert!(
+        matches!(said[..], [Said::Ask(Ask::Ready { ready: true, .. })]),
+        "{said:?}"
+    );
+}
+
 #[test]
 fn what_the_room_asks_goes_to_the_party() {
     let mut app = host();
