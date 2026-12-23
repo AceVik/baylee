@@ -92,6 +92,15 @@ impl<'a> Line<'a> {
     }
 }
 
+/// Whether this may stand between two quotes in the words for `netsh`, which runs
+/// as an administrator. A `\` before the closing one would take it along.
+pub(crate) fn quotable(path: &str) -> bool {
+    !path.is_empty()
+        && !path.ends_with('\\')
+        && !path.contains(['"', '%'])
+        && !path.chars().any(char::is_control)
+}
+
 /// Reads the list for a party whose program is `program`.
 pub(crate) fn read<'a>(lines: impl Iterator<Item = &'a str>, program: &str) -> Found {
     let name = name();
@@ -173,6 +182,21 @@ mod tests {
         ] {
             let found = found(&[&harmless]);
             assert!(!found.blocked && !found.barred, "{harmless}");
+        }
+    }
+
+    #[test]
+    fn only_a_plain_path_stands_between_quotes() {
+        assert!(quotable(PROGRAM) && quotable(r"D:\Games & more\baylee-party.exe"));
+        for path in [
+            "",
+            r"C:\Baylee\",
+            r"C:\a.exe\\",
+            "C:\\a\" dir=out",
+            r"C:\%TEMP%\a.exe",
+            "C:\\a\n.exe",
+        ] {
+            assert!(!quotable(path), "{path}");
         }
     }
 

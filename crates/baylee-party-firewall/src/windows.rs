@@ -110,8 +110,7 @@ fn look(program: &str) -> Found {
 fn named(program: &Path) -> Option<&str> {
     program
         .to_str()
-        .filter(|path| program.is_absolute() && !path.contains(['"', '%']))
-        .filter(|path| !path.chars().any(char::is_control))
+        .filter(|path| program.is_absolute() && list::quotable(path))
 }
 
 pub(crate) fn rule(program: &Path) -> Rule {
