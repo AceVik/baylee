@@ -182,7 +182,22 @@ impl Drive {
             }
             "profile" => self.profile(rest),
             "log" => Ok(self.browser.log(&self.tab)),
-            "complaints" => Ok(self.browser.complaints(&self.tab).join("\n")),
+            "complaints" => {
+                let mut said = self.browser.complaints(&self.tab);
+                // A page whose renderer stopped logs nothing: it puts its own
+                // notice in the game's place.
+                let notice = self.browser.evaluate(
+                    &self.tab,
+                    "document.getElementById('baylee-unsupported')?.innerText ?? ''",
+                )?;
+                said.extend(
+                    notice
+                        .as_str()
+                        .filter(|text| !text.is_empty())
+                        .map(str::to_owned),
+                );
+                Ok(said.join("\n"))
+            }
             "files" => Ok(format!(
                 "{} files, {} kB, missing {:?}",
                 self.server.files(),

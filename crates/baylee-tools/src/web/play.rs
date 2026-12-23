@@ -59,7 +59,7 @@ const TO_THE_TABLE: [Step; 6] = [
             "sleep 3",
             "click 1095 714",
         ],
-        asks: "POST /decks",
+        asks: "POST /decks/*/copy",
     },
     Step {
         what: "open a table",
