@@ -150,8 +150,9 @@ paths:
     get:
       summary: The ban lists the caller may use
       description: |-
-        Every official list (one a format, following the card feed;
-        none without a catalog) and the caller's own. No list of anyone else's.
+        Every official list (one a format, following the card feed,
+        and European Highlander's, following its council; without a catalog that
+        one alone) and the caller's own. No list of anyone else's.
         For a signed-in session, a guest's included.
       operationId: list_banlists
       tags:
@@ -414,6 +415,54 @@ paths:
                 $ref: "#/components/schemas/ErrorBody"
         "503":
           description: The account store is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+  /bans:
+    get:
+      summary: Every paper format's ban list and the newest changes
+      description: |-
+        What each paper format bans, restricts and has on trial, with
+        the day each change was made where its source names one, else the day this
+        gateway first read it (`docs/protocol.md` §"The formats' lists and their
+        changes"). For anybody: no session, no cookie, the same answer for all.
+        Without a filled catalog it holds European Highlander alone. Answers `304`
+        where `If-None-Match` names the current `ETag`.
+      operationId: bans
+      tags:
+      - Catalog
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BansBody"
+          headers:
+            etag:
+              schema:
+                type: string
+              description: The body's `version`, quoted
+        "304":
+          description: The lists are the ones the caller has
+        "429":
+          description: >-
+            More than sixty questions in a minute from this address (an IPv6 /64 counts as
+            one)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                format: int64
+                minimum: 0
+              description: "Seconds to wait: 60"
+        "503":
+          description: The gateway's database is unavailable
           content:
             application/json:
               schema:
@@ -8019,6 +8068,104 @@ components:
       - reason
       - until
       description: "How a ban reads on a refusal: `{\"reason\", \"until\"}`, `until` an RFC 3339 moment in UTC or `null` for good."
+    BanChange:
+      type: object
+      properties:
+        format:
+          type: string
+          description: The format's key.
+        name:
+          type: string
+          description: The card's English name.
+        index:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: The number `GET /pool` gives it, where this gateway plays it.
+        was:
+          type: string
+          description: "What it was: `legal`, `banned`, `restricted`, `banned_as_commander` or `trial`."
+        now:
+          type: string
+          description: What it is now, in the same words.
+        since:
+          type:
+          - string
+          - "null"
+          description: The day the source itself names.
+        until:
+          type:
+          - string
+          - "null"
+          description: The day a trial ends.
+        seen:
+          type: string
+          description: The day this gateway first read the change.
+        read_by:
+          type:
+          - string
+          - "null"
+          description: "`assistant` where Central's assistant read the page."
+      required:
+      - format
+      - name
+      - was
+      - now
+      - seen
+      description: One card whose verdict changed in one format.
+    BanEntry:
+      type: object
+      properties:
+        name:
+          type: string
+          description: Its English name.
+        index:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: The number `GET /pool` gives it, where this gateway plays it.
+        group:
+          type:
+          - string
+          - "null"
+          description: "Why it is banned, where the list says so: `dexterity`, `policy` or `category`."
+        since:
+          type:
+          - string
+          - "null"
+          description: The day the source itself names.
+        seen:
+          type:
+          - string
+          - "null"
+          description: The day this gateway first read it.
+        until:
+          type:
+          - string
+          - "null"
+          description: The day a trial ends.
+      required:
+      - name
+      description: One card on a list.
+    BanSource:
+      type: object
+      properties:
+        name:
+          type: string
+          description: Its name.
+        url:
+          type: string
+          description: Its page.
+      required:
+      - name
+      - url
+      description: Who a list comes from, to be named and linked beside it.
     BanlistChange:
       type: object
       properties:
@@ -8053,6 +8200,27 @@ components:
       required:
       - lists
       description: "`GET /banlists`."
+    BansBody:
+      type: object
+      properties:
+        version:
+          type: string
+          description: 16 hex digits of a hash of the rest, and the `ETag`.
+        formats:
+          type: array
+          items:
+            $ref: "#/components/schemas/FormatBans"
+          description: The formats, in the order to offer them.
+        changes:
+          type: array
+          items:
+            $ref: "#/components/schemas/BanChange"
+          description: What changed, the newest first, at most 200.
+      required:
+      - version
+      - formats
+      - changes
+      description: Every format's list and the newest changes of all of them.
     Batch:
       type: object
       properties:
@@ -9540,6 +9708,36 @@ components:
       - sleeve
       - playmat
       description: One row of `GET /decks`.
+    DeckSize:
+      type: object
+      properties:
+        cards:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: Cards in the main deck, its commanders among them.
+        exact:
+          type: boolean
+          description: Whether `cards` is the exact size or the least.
+        copies:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: Copies of a card without a text of its own about it.
+        sideboard:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: The most cards in the sideboard.
+      required:
+      - cards
+      - exact
+      - copies
+      - sideboard
+      description: The size of a format's decks.
     DeckSource:
       type: object
       properties:
@@ -10663,6 +10861,81 @@ components:
       - taps_self
       additionalProperties: false
       description: The permanents a source's cost taps.
+    FormatBans:
+      type: object
+      properties:
+        key:
+          type: string
+          description: The format's key, as a deck names it.
+        name:
+          type: string
+          description: Its English name.
+        version:
+          type: string
+          description: The same kind of hash over this format alone.
+        rule:
+          type: string
+          description: Which cards it takes, in one English sentence.
+        deck:
+          anyOf:
+          - $ref: "#/components/schemas/DeckSize"
+          - type: "null"
+          description: The size of its decks, where this gateway checks it.
+        changed:
+          type:
+          - string
+          - "null"
+          description: The day of its newest change in `changes`.
+        source:
+          $ref: "#/components/schemas/BanSource"
+          description: Who the list was read from.
+        official:
+          anyOf:
+          - $ref: "#/components/schemas/BanSource"
+          - type: "null"
+          description: The format's own page, where that is another one.
+        read:
+          type:
+          - string
+          - "null"
+          description: The day the source was last read and said this.
+        history_from:
+          type:
+          - string
+          - "null"
+          description: >-
+            The first day a change could be seen here. What came before is not known. Left
+            out where nobody watches yet.
+        banned:
+          type: array
+          items:
+            $ref: "#/components/schemas/BanEntry"
+          description: In no deck.
+        restricted:
+          type: array
+          items:
+            $ref: "#/components/schemas/BanEntry"
+          description: One copy a deck.
+        banned_as_commander:
+          type: array
+          items:
+            $ref: "#/components/schemas/BanEntry"
+          description: In a deck, but not leading it.
+        trial:
+          type: array
+          items:
+            $ref: "#/components/schemas/BanEntry"
+          description: Legal for now, with the day the source looks at it again.
+      required:
+      - key
+      - name
+      - version
+      - rule
+      - source
+      - banned
+      - restricted
+      - trial
+      description: One format's list as it stands.
     FormatId:
       type: string
       enum:
@@ -12838,8 +13111,8 @@ components:
           items:
             type: string
           description: >-
-            Scryfall's format keys, sorted; a `verdicts` string has a letter for each, in
-            this order.
+            Scryfall's format keys and `highlander` (European Highlander), sorted; a
+            `verdicts` string has a letter for each, in this order.
         sets:
           type: array
           items:

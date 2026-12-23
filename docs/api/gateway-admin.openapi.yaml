@@ -3604,6 +3604,39 @@ components:
       - at
       - by
       description: A ban in force on an account.
+    ConsoleBanLists:
+      type: object
+      properties:
+        highlander_read:
+          type:
+          - string
+          - "null"
+          description: >-
+            The UTC day European Highlander's list was last read from its council's page
+            and held, `null` before the first reading.
+        highlander_refused:
+          type:
+          - string
+          - "null"
+          description: Why the last reading left the old list in force, `null` where it did not.
+        feed_read:
+          type:
+          - string
+          - "null"
+          description: >-
+            The UTC day of the card feed the other formats' verdicts come from, `null`
+            without one.
+        feed_refused:
+          type:
+          - string
+          - "null"
+          description: Why the last feed left the old verdicts in force, `null` where it did not.
+      required:
+      - highlander_read
+      - highlander_refused
+      - feed_read
+      - feed_refused
+      description: "`GET /admin/stats`'s ban lists."
     ConsoleCentral:
       type: object
       properties:
@@ -4086,6 +4119,9 @@ components:
         agents:
           $ref: "#/components/schemas/ConsoleAgentCounts"
           description: The engine agents connected now.
+        ban_lists:
+          $ref: "#/components/schemas/ConsoleBanLists"
+          description: How current the formats' ban lists are.
         social:
           description: "Friends and chat: `devices`, `friendships`, `groups`, `pending_slots` and `sockets`, all counts; `null` when the gateway has none or its counts could not be read."
           type:
@@ -4115,6 +4151,7 @@ components:
       - online
       - games
       - agents
+      - ban_lists
       - social
       - daily
       description: "`GET /admin/stats`."

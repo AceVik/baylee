@@ -81,7 +81,7 @@ struct Origin {
 /// where `If-None-Match` names the current `ETag`.
 /// @tag Catalog
 /// @return 200: `$BansBody`
-/// @return-header 200 ETag: String "The body's `version`, quoted"
+/// @return-header 200 etag: String "The body's `version`, quoted"
 /// @return 304: "The lists are the ones the caller has"
 /// @return 429: `$ErrorBody` "More than sixty questions in a minute from this address (an IPv6 /64 counts as one)"
 /// @return-header 429 Retry-After: u64 "Seconds to wait: 60"
