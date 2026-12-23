@@ -1993,6 +1993,7 @@ impl GameState {
                     );
                 }
                 self.journal.record(GameEvent::LibrarySearched { player });
+                self.note_deed(player, baylee_cards_dsl::TurnDeed::SearchOwnLibrary);
                 self.shuffle_library(player);
                 self.take_front_draw();
             }

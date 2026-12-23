@@ -436,6 +436,7 @@ mod rootwater_shaman;
 mod rotlung_reanimator;
 mod royal_assassin;
 mod royal_trooper;
+mod rumor_gatherer;
 mod rushwood_legate;
 mod rysorian_badger;
 mod sabertooth_cobra;

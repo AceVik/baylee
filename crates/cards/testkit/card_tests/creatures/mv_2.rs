@@ -323,6 +323,7 @@ mod scarwood_hag;
 mod scavenging_ooze;
 mod scheming_silvertongue;
 mod scryb_ranger;
+mod scythecat_cub;
 mod sea_eagle;
 mod sea_scryer;
 mod seeker_of_skybreak;

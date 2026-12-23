@@ -1106,7 +1106,7 @@ pub(super) fn exec_immediate(
                 .object(res.on_stack)
                 .and_then(|o| o.ability)
                 .map_or(0, |loc| {
-                    let version = state.object(loc.source).map_or(0, |o| o.version);
+                    let version = super::counted_version(state, res.on_stack, loc.source);
                     state.per_turn.resolutions(loc.source, version, loc.index)
                 });
             if resolved == times {

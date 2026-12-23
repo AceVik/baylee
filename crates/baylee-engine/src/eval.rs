@@ -1591,35 +1591,78 @@ fn dealt_damage_to_this_turn(
     })
 }
 
-/// `Amount::DamageThisTurn`: damage dealt this turn to `to` by sources the
-/// filter matches as they were when they dealt it.
-pub(crate) fn damage_this_turn(
-    state: &GameState,
+/// Whom the damage of this turn was dealt to, as a
+/// [`DamageTo`](baylee_cards_dsl::DamageTo) means it here and now.
+pub(crate) enum Damaged {
+    /// Anybody and anything.
+    Anything,
+    /// One of these players.
+    Players(Vec<PlayerId>),
+    /// This permanent; none where the sentence's object is gone.
+    Permanent(Option<baylee_core::ids::DamageSourceRef>),
+}
+
+impl Damaged {
+    /// What `to` is outside a resolution, where nothing is a target.
+    pub(crate) fn named(
+        state: &GameState,
+        you: PlayerId,
+        source: ObjectId,
+        to: baylee_cards_dsl::DamageTo,
+    ) -> Self {
+        use baylee_cards_dsl::DamageTo;
+        match to {
+            DamageTo::Anything => Self::Anything,
+            DamageTo::You => Self::Players(vec![you]),
+            DamageTo::Player(rel) => Self::Players(
+                players_for_source(rel, state, you, Some(source))
+                    .map(|seats| seats.iter().copied().collect())
+                    .unwrap_or_default(),
+            ),
+            DamageTo::Source => {
+                Self::Permanent(damaged_incarnation(state, source).map(|version| {
+                    baylee_core::ids::DamageSourceRef {
+                        object: source,
+                        version,
+                    }
+                }))
+            }
+            DamageTo::Target => Self::Permanent(None),
+        }
+    }
+
+    fn was_dealt(&self, entry: &crate::state::DamageLogEntry) -> bool {
+        match (self, entry.to) {
+            (Self::Anything, _) => true,
+            (Self::Players(seats), crate::event::DamageTarget::Player(player)) => {
+                seats.contains(&player)
+            }
+            (Self::Permanent(Some(permanent)), crate::event::DamageTarget::Object(object)) => {
+                object == permanent.object && entry.to_version == Some(permanent.version)
+            }
+            _ => false,
+        }
+    }
+}
+
+/// This turn's damage to `to` by sources the filter matches as they were
+/// when they dealt it: `Amount::DamageThisTurn`,
+/// `Amount::DamageSourcesThisTurn`.
+pub(crate) fn damage_this_turn<'a>(
+    state: &'a GameState,
     you: PlayerId,
     context: RuleContext,
-    to: baylee_cards_dsl::DamageTo,
-    by: &Filter,
+    to: &'a Damaged,
+    by: &'a Filter,
     combat: Option<bool>,
-) -> u32 {
-    use baylee_cards_dsl::DamageTo;
-    let source_incarnation = match to {
-        DamageTo::Source => damaged_incarnation(state, context.source),
-        _ => None,
-    };
+) -> impl Iterator<Item = &'a crate::state::DamageLogEntry> {
     state
         .per_turn
         .damage_log
         .iter()
-        .filter(|e| combat.is_none_or(|c| c == e.combat))
-        .filter(|e| match to {
-            DamageTo::You => e.to == crate::event::DamageTarget::Player(you),
-            DamageTo::Source => {
-                e.to == crate::event::DamageTarget::Object(context.source)
-                    && source_incarnation.is_some_and(|v| e.to_version == Some(v))
-            }
-            DamageTo::Anything => true,
-        })
-        .filter(|e| {
+        .filter(move |e| combat.is_none_or(|c| c == e.combat))
+        .filter(move |e| to.was_dealt(e))
+        .filter(move |e| {
             matches_projected_with_context(
                 by,
                 state,
@@ -1629,8 +1672,27 @@ pub(crate) fn damage_this_turn(
                 context,
             )
         })
-        .map(|e| e.amount)
-        .fold(0, u32::saturating_add)
+}
+
+/// How much damage these entries are.
+pub(crate) fn damage_total<'a>(
+    dealt: impl Iterator<Item = &'a crate::state::DamageLogEntry>,
+) -> u32 {
+    dealt.map(|e| e.amount).fold(0, u32::saturating_add)
+}
+
+/// How many different sources dealt these entries, each object once however
+/// often it dealt damage (CR 400.7: one that came back is another).
+pub(crate) fn damage_sources<'a>(
+    dealt: impl Iterator<Item = &'a crate::state::DamageLogEntry>,
+) -> u32 {
+    let mut sources: Vec<baylee_core::ids::DamageSourceRef> = Vec::new();
+    for entry in dealt {
+        if !sources.contains(&entry.source) {
+            sources.push(entry.source);
+        }
+    }
+    u32::try_from(sources.len()).unwrap_or(u32::MAX)
 }
 
 /// The X announced for `this`, where `cast_wizard` and an activation write

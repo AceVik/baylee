@@ -272,7 +272,8 @@ pub fn players(rel: PlayerRel, state: &GameState, you: PlayerId) -> Option<Vec<P
         | PlayerRel::YouAndTargetOpponent
         | PlayerRel::OtherThan(_)
         | PlayerRel::OpponentsOf(_)
-        | PlayerRel::AttackersOf(_) => {
+        | PlayerRel::AttackersOf(_)
+        | PlayerRel::GrantorController => {
             return None;
         }
         PlayerRel::Teammates => state

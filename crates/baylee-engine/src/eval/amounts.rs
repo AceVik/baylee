@@ -1,6 +1,8 @@
 //! Amounts: what a DSL `Amount` counts on the current state.
 
-use super::{damage_this_turn, live_context, matches_with_context};
+use super::{
+    Damaged, damage_sources, damage_this_turn, damage_total, live_context, matches_with_context,
+};
 use crate::state::GameState;
 use crate::text_changes::RuleContext;
 use crate::zone::ZoneLocation;
@@ -660,7 +662,10 @@ pub(crate) fn amount_with_event_amount(
         | Amount::LastDiceEvenCount
         | Amount::LastDiceOddCount
         | Amount::LastDiceMaxFaceCount
-        | Amount::LastDiceDistinctCount => 0,
+        | Amount::LastDiceDistinctCount
+        // Package d2-3: asked of the ability that resolves.
+        | Amount::ResolutionsThisTurn
+        | Amount::CountersOnGrantor(_) => 0,
         Amount::ResolutionChosenNumber => state
             .resolution_chosen_number
             .filter(|(src, _)| *src == this)
@@ -676,8 +681,24 @@ pub(crate) fn amount_with_event_amount(
                 .map(|(_, r)| r.as_ref());
             crate::resolve::remembered_amount(amount, rem)
         }
+        // Package d2-3.
+        Amount::DamageSourcesThisTurn { to, by } => damage_sources(damage_this_turn(
+            state,
+            you,
+            context,
+            &Damaged::named(state, you, context.source, *to),
+            by,
+            None,
+        )),
         Amount::DamageThisTurn { to, by, combat } => {
-            damage_this_turn(state, you, context, *to, by, *combat)
+            damage_total(damage_this_turn(
+                state,
+                you,
+                context,
+                &Damaged::named(state, you, context.source, *to),
+                by,
+                *combat,
+            ))
         }
         // The object the payment wrote it on. A resolution asks
         // `resolve::amount2`, which reads the stack object: an activated
@@ -1974,6 +1995,7 @@ pub(crate) fn number_of_cards(
                 })
                 .len(),
         ),
+        CardsNumber::GreatestManaValue => seen().map(|c| c.mana_value()).max().unwrap_or(0),
     }
 }
 

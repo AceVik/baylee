@@ -238,6 +238,10 @@ pub enum PlayerRel {
     /// creature attacking that player as the instruction is carried out. One
     /// attacking a planeswalker of theirs is not attacking the player.
     AttackersOf(Whose),
+    /// The player who controls the permanent that granted the resolving
+    /// ability, or last controlled it; for an ability a spell granted, the
+    /// player who cast that spell. Nobody for an ability nobody granted.
+    GrantorController,
     /// "Each of your teammates" (`CR 102.3`): nobody in a game without teams.
     Teammates,
     // Lane "zones", 22.12.2026.

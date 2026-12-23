@@ -37,6 +37,7 @@ mod grab_the_reins;
 mod hagra_mauling;
 mod hidetsugu_s_second_rite;
 mod hindering_touch;
+mod inferno_trap;
 mod inspiration;
 mod ire_of_kaminari;
 mod irradiate;

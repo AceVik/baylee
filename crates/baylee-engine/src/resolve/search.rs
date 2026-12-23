@@ -229,6 +229,9 @@ fn begin_search_in_zones(
             } else {
                 GameEvent::LibrarySearched { player: searcher }
             });
+        if searcher == library {
+            state.note_deed(searcher, baylee_cards_dsl::TurnDeed::SearchOwnLibrary);
+        }
     }
     // Opposition Agent: an opponent of the searching player takes the
     // search over — they choose, and the find goes to exile playable by

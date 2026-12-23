@@ -1050,7 +1050,16 @@ fn destroy_with_replacements(
     if replace_destroy_with_umbra_armor(state, id) {
         return;
     }
+    let was = state.object(id).map(|object| {
+        (
+            object.controller,
+            object.characteristics().types.contains(TypeSet::CREATURE),
+        )
+    });
     put_into_graveyard_with_cause(state, id, departure, Cause::Destroy);
+    if by_effect && let Some((controller, creature)) = was {
+        state.note_destroyed(controller, creature);
+    }
 }
 
 fn apply_regeneration_shield(

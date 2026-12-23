@@ -380,6 +380,7 @@ pub(super) fn exec_for_each_player(
                 | PlayerRel::OtherThan(_)
                 | PlayerRel::OpponentsOf(_)
                 | PlayerRel::AttackersOf(_)
+                | PlayerRel::GrantorController
         ) {
             super::players_of(players, state, res.controller, res)
         } else {

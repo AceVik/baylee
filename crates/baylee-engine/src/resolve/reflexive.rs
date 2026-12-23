@@ -241,7 +241,14 @@ pub(super) fn arm_general(
     let attachment_lki = super::source_attachment_lki(state, res.on_stack);
     let timestamp = state.object(res.source).map_or(0, |o| o.timestamp);
 
-    for rem in final_contexts {
+    for mut rem in final_contexts {
+        // "You may pay {X}. When you do, this creature deals X damage": the
+        // number chosen on the way is what the trigger is about
+        // (`Amount::EventAmount`).
+        // COMPAT(rules_revision 6): below it that trigger knew no number.
+        if state.rules_revision >= 6 && when == ReflexiveWhen::Always {
+            rem.amount = rem.amount.or(res.subject.chosen_number);
+        }
         let event_ref = rem
             .object
             .zip(rem.identity.map(|(v, _)| v))

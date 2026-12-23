@@ -6772,3 +6772,20 @@ Sentences the reader learned with those cards (19.12.2026), each general and non
     you". Otherwise each player chooses in `APNAP` order.
   - Choices are public as they are made (`CR 101.4`); a card chosen in a hand
     stays hidden until it goes.
+- "The damage already dealt to that player this turn" is `Amount::DamageThisTurn`
+  with `to: DamageTo::Player(rel)`; "dealt to it" of a target is
+  `DamageTo::Target`. How many different sources dealt damage ("by two or more
+  creatures") is `Amount::DamageSourcesThisTurn { to, by }`.
+- `Amount::ResolutionsThisTurn` is which resolution of this ability this turn the
+  running one is. "If this is the second time this ability has resolved this
+  turn, … instead" is an `Effect::IfCondition` over
+  `Condition::AmountCompare { left: &Amount::ResolutionsThisTurn, .. }` with the
+  usual instruction in `otherwise`.
+- A number chosen (and paid) in a resolution is `Amount::EventAmount` in the
+  `Effect::ReflexiveTrigger` it makes: "you may pay {X}. When you do, … deals X
+  damage" (from rules revision 6 on).
+- What the traps remember is a `TurnDeed` counted by `Amount::TimesDoneThisTurn`:
+  `SearchOwnLibrary`, `NoncreatureDestroyedByOpponent`,
+  `CreatureSpellCounteredByOpponent` (kept from rules revision 6 on).
+- `Amount::CountersOnGrantor(kind)` and `PlayerRel::GrantorController` are about
+  the permanent (or spell) that gave the resolving ability to its source.

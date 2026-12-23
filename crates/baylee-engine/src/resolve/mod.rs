@@ -610,6 +610,56 @@ pub(crate) fn source_version(state: &GameState, res: &Resolution) -> Option<u32>
         })
 }
 
+/// Whom a sentence about this turn's damage means within a resolution: its
+/// players, and its target as the permanent it was aimed at.
+fn damaged_here(
+    state: &GameState,
+    you: PlayerId,
+    res: &Resolution,
+    to: baylee_cards_dsl::DamageTo,
+) -> eval::Damaged {
+    use baylee_cards_dsl::DamageTo;
+    match to {
+        DamageTo::Player(who) => eval::Damaged::Players(players_of(who, state, you, res)),
+        DamageTo::Target => eval::Damaged::Permanent(
+            res.targets
+                .first()
+                .and_then(|&id| subjects::target(state, res, id)),
+        ),
+        DamageTo::You | DamageTo::Source | DamageTo::Anything => {
+            eval::Damaged::named(state, you, res.rule_context().source, to)
+        }
+    }
+}
+
+/// The incarnation of `source` under which the resolutions of its ability
+/// `on_stack` are counted: the one the ability came from, so that a source
+/// that dies between two of its triggers has still resolved both.
+///
+/// COMPAT(rules_revision 6): below it the source was counted as it was when
+/// the ability resolved.
+pub(crate) fn counted_version(state: &GameState, on_stack: ObjectId, source: ObjectId) -> u32 {
+    let live = || state.object(source).map_or(0, |o| o.version);
+    if state.rules_revision < 6 {
+        return live();
+    }
+    state
+        .object(on_stack)
+        .and_then(|ability| {
+            ability.riders.iter().find_map(|rider| match rider {
+                crate::object::Rider::TriggerSourceVersion(version)
+                | crate::object::Rider::AbilitySourceVersion(version) => Some(*version),
+                _ => None,
+            })
+        })
+        .or_else(|| {
+            state
+                .recorded_ability_source(on_stack)
+                .map(|source| source.version)
+        })
+        .unwrap_or_else(live)
+}
+
 /// Identifies the card imposing a resolving mana payment, including last-known sources.
 pub(crate) fn payment_for(state: &GameState, res: &Resolution) -> crate::casting::SpendFor {
     let source = source_version(state, res)
@@ -1677,6 +1727,38 @@ pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &R
             u32::try_from(names.len()).unwrap_or(u32::MAX)
         }
         // Package d2-3.
+        Amount::CountersOnGrantor(kind) => granted_source(state, res.on_stack)
+            .and_then(|grantor| state.source_object(grantor))
+            .map_or(0, |grantor| grantor.counters.count(Some(*kind))),
+        Amount::ResolutionsThisTurn => {
+            state
+                .object(res.on_stack)
+                .and_then(|o| o.ability)
+                .map_or(0, |loc| {
+                    state.per_turn.resolutions(
+                        loc.source,
+                        counted_version(state, res.on_stack, loc.source),
+                        loc.index,
+                    )
+                })
+        }
+        // Package d2-3.
+        Amount::DamageThisTurn { to, by, combat } => eval::damage_total(eval::damage_this_turn(
+            state,
+            you,
+            res.rule_context(),
+            &damaged_here(state, you, res, *to),
+            by,
+            *combat,
+        )),
+        Amount::DamageSourcesThisTurn { to, by } => eval::damage_sources(eval::damage_this_turn(
+            state,
+            you,
+            res.rule_context(),
+            &damaged_here(state, you, res, *to),
+            by,
+            None,
+        )),
         Amount::CounterKindsAmong(filter) => u32::try_from(
             counter_kinds::kinds_on(
                 state
@@ -2239,6 +2321,7 @@ fn amount_reads_resolution_player_at(amount: &baylee_cards_dsl::Amount, depth: u
                 | P::OtherThan(_)
                 | P::OpponentsOf(_)
                 | P::AttackersOf(_)
+                | P::GrantorController
         )
     };
     match amount {
@@ -2270,6 +2353,24 @@ fn amount_reads_resolution_player_at(amount: &baylee_cards_dsl::Amount, depth: u
         | A::DistinctSacrificedCardTypesThisTurn(r)
         | A::EnergyRemovedThisTurn(r)
         | A::TimesDoneThisTurn(r, _) => rel_needs_res(*r),
+        // Package d2-3.
+        A::DamageThisTurn {
+            to: baylee_cards_dsl::DamageTo::Target,
+            ..
+        }
+        | A::DamageSourcesThisTurn {
+            to: baylee_cards_dsl::DamageTo::Target,
+            ..
+        } => true,
+        A::DamageThisTurn {
+            to: baylee_cards_dsl::DamageTo::Player(r),
+            by,
+            ..
+        }
+        | A::DamageSourcesThisTurn {
+            to: baylee_cards_dsl::DamageTo::Player(r),
+            by,
+        } => rel_needs_res(*r) || filter_reads_resolution_player_at(by, depth + 1),
         A::ControlledCount { who, filter }
         | A::EnteredThisTurn {
             owner_or_ctrl: who,
@@ -2326,6 +2427,7 @@ fn amount_reads_resolution_player_at(amount: &baylee_cards_dsl::Amount, depth: u
         | A::SubtypesAmong { filter: f, .. }
         | A::CountOf { filter: f, .. }
         | A::DamageThisTurn { by: f, .. }
+        | A::DamageSourcesThisTurn { by: f, .. }
         | A::GreatestPowerAmong(f)
         | A::GreatestToughnessAmong(f)
         | A::GreatestManaValueAmong(f) => filter_reads_resolution_player_at(f, depth + 1),
@@ -2703,6 +2805,20 @@ pub(super) fn players_of(
             players.retain(|&player| state.is_opponent(player, one));
             players
         }
+        PlayerRel::GrantorController => granted_source(state, res.on_stack)
+            .and_then(|grantor| state.source_object(grantor))
+            .map(|grantor| {
+                use baylee_core::types::TypeSet;
+                let types = grantor.characteristics().types;
+                if types.intersects(TypeSet::INSTANT.union(TypeSet::SORCERY)) {
+                    grantor.cast_history.caster().unwrap_or(grantor.controller)
+                } else {
+                    grantor.controller
+                }
+            })
+            .filter(|player| !state.has_left(*player))
+            .into_iter()
+            .collect(),
         PlayerRel::AttackersOf(whose) => {
             let Some(one) = whose_player(whose, state, res) else {
                 return Vec::new();

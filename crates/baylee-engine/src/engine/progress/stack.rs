@@ -937,7 +937,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             if let Some(loc) = self.state.object(top).and_then(|o| o.ability)
                 && loc.index != baylee_core::ids::AbilityRef::SYNTHETIC
             {
-                let version = self.state.object(loc.source).map_or(0, |o| o.version);
+                let version = resolve::counted_version(&self.state, top, loc.source);
                 self.state
                     .per_turn
                     .note_resolution(loc.source, version, loc.index);

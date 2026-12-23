@@ -817,6 +817,30 @@ pub enum Amount {
     StartingDeckSize(super::PlayerRel),
     // End of lane mixed2.
     // Package d2-3.
+    /// How many times this ability of this object has resolved this turn, the
+    /// resolution that asks included: "where X is the number of times this
+    /// ability has resolved this turn" (*Bronze Cudgels*), "if this is the
+    /// second time this ability has resolved this turn, … instead" (*Rumor
+    /// Gatherer*, in an [`super::Effect::IfCondition`]). A source that has left
+    /// goes on counting for its abilities on the stack; one that came back is
+    /// a new object (CR 400.7). 0 outside a resolution.
+    ResolutionsThisTurn,
+    /// How many different sources of these have dealt damage to that
+    /// recipient this turn, each once however often: "if you've been dealt
+    /// damage by two or more creatures this turn" (*Inferno Trap*). The
+    /// filter is asked of the sources as they were when they dealt it;
+    /// [`Self::DamageThisTurn`] is how much they dealt.
+    DamageSourcesThisTurn {
+        /// Who was dealt the damage.
+        to: DamageTo,
+        /// Which sources.
+        by: &'static crate::Filter,
+    },
+    /// Counters of this kind on the permanent that granted the resolving
+    /// ability, as it last was if it has left (CR 608.2h): "creatures you
+    /// control have '{T}: … X is the number of arrow counters on this Aura'".
+    /// 0 for an ability nobody granted.
+    CountersOnGrantor(crate::CounterKind),
     /// How many different kinds of counters there are among the permanents
     /// the filter matches (CR 122.1). [`Self::DistinctCounterKindsOnSource`]
     /// is the source's own.
@@ -860,6 +884,17 @@ pub enum TurnDeed {
     ActivateInGraveyard,
     /// Casts a spell from a graveyard.
     CastFromGraveyard,
+    // Package d2-3.
+    /// Searches their library (CR 701.23), whatever they found and even if
+    /// they looked at only part of it: "if an opponent searched their library
+    /// this turn" (*Archive Trap*).
+    SearchOwnLibrary,
+    /// Has a noncreature permanent they control destroyed by a spell or
+    /// ability an opponent controls (*Cobra Trap*).
+    NoncreatureDestroyedByOpponent,
+    /// Has a creature spell they cast countered by a spell or ability an
+    /// opponent controls (*Summoning Trap*).
+    CreatureSpellCounteredByOpponent,
 }
 
 /// The recipient [`Amount::DamageThisTurn`] counts.
@@ -873,6 +908,13 @@ pub enum DamageTo {
     Source,
     /// Any player or permanent.
     Anything,
+    // Package d2-3.
+    /// These players: "the damage already dealt to that player this turn"
+    /// (*Final Punishment*).
+    Player(super::PlayerRel),
+    /// The target, as the permanent it is: "the damage already dealt to it
+    /// this turn" (*Whipkeeper*).
+    Target,
 }
 
 /// What a resolution has done, as [`Amount::ThisWay`] counts it.
@@ -1050,4 +1092,6 @@ pub enum CardsNumber {
     TotalToughness,
     /// How many different colors there are among them.
     Colors,
+    /// The greatest mana value among them (no card: zero).
+    GreatestManaValue,
 }

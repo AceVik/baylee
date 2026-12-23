@@ -5,6 +5,7 @@ use super::*;
 
 mod canopy_gargantuan;
 mod iridescent_angel;
+mod knollspine_dragon;
 mod murktide_regent;
 mod phyrexian_ingester;
 mod resolute_archangel;

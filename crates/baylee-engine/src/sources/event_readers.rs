@@ -136,6 +136,14 @@ fn reads_amount(value: Amount) -> bool {
         Amount::DistinctPowersAmong(filter) | Amount::CounterKindsAmong(filter) => {
             reads_filter(filter)
         }
+        Amount::DamageThisTurn {
+            to: baylee_cards_dsl::DamageTo::Player(who),
+            ..
+        }
+        | Amount::DamageSourcesThisTurn {
+            to: baylee_cards_dsl::DamageTo::Player(who),
+            ..
+        } => reads_player(who),
         Amount::DistinctManaValuesInZone { zone, filter }
         | Amount::DistinctNames { zone, filter }
         | Amount::TotalManaValueInZone { zone, filter }

@@ -409,9 +409,7 @@ fn move_countered_spell(
     if !state.spell_can_be_countered(target_id) {
         return false;
     }
-    state
-        .journal
-        .record(GameEvent::SpellCountered { object: target_id });
+    state.record_countered(target_id);
     let owner = state.object(target_id).map_or(you, |o| o.owner);
     state.remember_damage_source(target_id);
     if let Some(obj) = state.object_mut(target_id) {

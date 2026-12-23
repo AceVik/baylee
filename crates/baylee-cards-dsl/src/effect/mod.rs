@@ -2489,9 +2489,9 @@ pub enum Effect {
     /// this ability has resolved this turn, …"). The engine counts every
     /// resolution of an ability of one object in its per-turn record, this
     /// one included, and the branch runs when the count is exactly `times`:
-    /// a third resolution is not the second. The object is the source as it
-    /// is now (CR 400.7), so a Nissa that left and came back is a new object
-    /// whose abilities start counting again.
+    /// a third resolution is not the second. The object is the source the
+    /// ability came from (CR 400.7), so a Nissa that left and came back is a
+    /// new object whose abilities start counting again.
     IfResolvedTimesThisTurn {
         /// The count at which the branch runs.
         times: u32,

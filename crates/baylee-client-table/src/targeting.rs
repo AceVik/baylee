@@ -365,6 +365,7 @@ fn candidates<'v>(
                 | PlayerRel::OtherThan(_)
                 | PlayerRel::OpponentsOf(_)
                 | PlayerRel::AttackersOf(_)
+                | PlayerRel::GrantorController
                 | PlayerRel::Teammates
                 | PlayerRel::PlayerToYourRight => {
                     return None;

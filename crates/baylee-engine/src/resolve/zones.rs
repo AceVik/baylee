@@ -2109,9 +2109,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                 if kind == Some(ObjectKind::AbilityOnStack) {
                     counter_ability(state, res, target_id);
                 } else {
-                    state
-                        .journal
-                        .record(GameEvent::SpellCountered { object: target_id });
+                    state.record_countered(target_id);
                     let owner = state.object(target_id).map_or(you, |o| o.owner);
                     state.remember_damage_source(target_id);
                     if let Some(obj) = state.object_mut(target_id) {
@@ -2131,9 +2129,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             if let Some(&target_id) = res.targets.first()
                 && state.spell_can_be_countered(target_id)
             {
-                state
-                    .journal
-                    .record(GameEvent::SpellCountered { object: target_id });
+                state.record_countered(target_id);
                 let owner = state.object(target_id).map_or(you, |o| o.owner);
                 state.remember_damage_source(target_id);
                 if let Some(obj) = state.object_mut(target_id) {
@@ -2150,9 +2146,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
         }
         Effect::CounterTargetSpell => {
             for target_id in counterable_targets(state, res) {
-                state
-                    .journal
-                    .record(GameEvent::SpellCountered { object: target_id });
+                state.record_countered(target_id);
                 let owner = state.object(target_id).map_or(you, |o| o.owner);
                 state.remember_damage_source(target_id);
                 if let Some(obj) = state.object_mut(target_id) {

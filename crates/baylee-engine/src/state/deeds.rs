@@ -11,9 +11,22 @@ use super::GameState;
 impl GameState {
     /// Notes that `player` did `deed`.
     pub(crate) fn note_deed(&mut self, player: PlayerId, deed: TurnDeed) {
-        if self.per_turn.deeds.tracked {
-            self.per_turn.deeds.items.push((player, deed));
+        if !self.per_turn.deeds.tracked {
+            return;
         }
+        // COMPAT(rules_revision 6): below it these were not kept, and the
+        // list is part of the state's hash.
+        if self.rules_revision < 6
+            && matches!(
+                deed,
+                TurnDeed::SearchOwnLibrary
+                    | TurnDeed::NoncreatureDestroyedByOpponent
+                    | TurnDeed::CreatureSpellCounteredByOpponent
+            )
+        {
+            return;
+        }
+        self.per_turn.deeds.items.push((player, deed));
     }
 
     /// Notes what activating this ability is, beyond an activation. The zone
@@ -64,6 +77,44 @@ impl GameState {
             && let Some(cast) = self.source_identity(spell)
         {
             self.first_spells.items.push((player, cast));
+        }
+    }
+
+    /// Whether the resolution that is running is an opponent of `player`'s.
+    fn an_opponent_resolves(&self, player: PlayerId) -> bool {
+        self.active_exiler
+            .or_else(|| {
+                let top = *self.zones.list(crate::zone::ZoneLocation::Stack).last()?;
+                self.object(top).map(|object| object.controller)
+            })
+            .is_some_and(|by| self.is_opponent(by, player))
+    }
+
+    /// Notes that an effect has destroyed a permanent `player` controlled.
+    pub(crate) fn note_destroyed(&mut self, player: PlayerId, creature: bool) {
+        if !creature && self.per_turn.deeds.tracked && self.an_opponent_resolves(player) {
+            self.note_deed(player, TurnDeed::NoncreatureDestroyedByOpponent);
+        }
+    }
+
+    /// Records that `spell`, still on the stack, is being countered.
+    pub(crate) fn record_countered(&mut self, spell: ObjectId) {
+        self.journal
+            .record(crate::event::GameEvent::SpellCountered { object: spell });
+        if self.per_turn.deeds.tracked
+            && let Some((caster, true)) = self.object(spell).map(|object| {
+                (
+                    object.cast_history.caster(),
+                    object
+                        .characteristics()
+                        .types
+                        .contains(baylee_core::types::TypeSet::CREATURE),
+                )
+            })
+            && let Some(caster) = caster
+            && self.an_opponent_resolves(caster)
+        {
+            self.note_deed(caster, TurnDeed::CreatureSpellCounteredByOpponent);
         }
     }
 

@@ -1625,6 +1625,7 @@ impl HeuristicAgent {
             | PlayerRel::OtherThan(_)
             | PlayerRel::OpponentsOf(_)
             | PlayerRel::AttackersOf(_)
+            | PlayerRel::GrantorController
             | PlayerRel::PlayerToYourRight => {
                 return None;
             }

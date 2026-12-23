@@ -269,6 +269,7 @@ fn cast_in_mode(engine: &mut Engine<RegistryLookup>, spell: CardIndex, mode: usi
     engine.apply(me(), PlayerAction::ChooseMode(slot)).unwrap();
 }
 mod annihilate;
+mod archive_trap;
 mod astral_confrontation;
 mod beacon_of_destruction;
 mod beast_attack;
