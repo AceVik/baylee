@@ -591,6 +591,19 @@ pub mod store {
         }
     }
 
+    /// [`write_named`], saying why it did not: for what a player is told is
+    /// saved. A process that has not opened the store writes nothing, and
+    /// nothing is what it was asked to keep.
+    ///
+    /// # Errors
+    ///
+    /// The system's words for a disk that is full or may not be written.
+    pub fn keep_named(name: &str, text: &str) -> Result<(), String> {
+        path(name).map_or(Ok(()), |path| {
+            write_at_checked(&path, text).map_err(|e| e.to_string())
+        })
+    }
+
     /// [`write_named`] at a path, door or no door, for the test that reads
     /// the file's mode back.
     ///
@@ -830,6 +843,18 @@ pub mod store {
     /// Writes one named document, under the same namespace.
     pub fn write_named(name: &str, text: &str) {
         write_key(&format!("baylee:{name}"), text);
+    }
+
+    /// [`write_named`], saying when the browser's store refused it.
+    ///
+    /// # Errors
+    ///
+    /// A store that is full or switched off.
+    pub fn keep_named(name: &str, text: &str) -> Result<(), String> {
+        storage()
+            .ok_or("no storage")?
+            .set_item(&format!("baylee:{name}"), text)
+            .map_err(|_| "storage is full".to_string())
     }
 
     /// Removes one named document, under the same namespace.

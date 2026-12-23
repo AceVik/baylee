@@ -79,6 +79,20 @@ impl DraftDesk {
             .is_some_and(|v| pending(v, DraftPhase::Building))
     }
 
+    /// Whether the deck differs from the one the server registers by itself
+    /// once the time is up.
+    #[must_use]
+    pub fn changed(&self) -> bool {
+        let sorted = |deck: &[CardIndex]| {
+            let mut deck = deck.to_vec();
+            deck.sort_unstable();
+            deck
+        };
+        self.view
+            .as_ref()
+            .is_some_and(|view| sorted(&self.main) != sorted(&view.main))
+    }
+
     /// Main-deck copies of a card.
     #[must_use]
     pub fn count(&self, card: CardIndex) -> usize {
