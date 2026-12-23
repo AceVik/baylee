@@ -1,19 +1,42 @@
 //! An opt-in Rust/PyTorch integration test. Only inputs of the accepted
-//! opening decision cross a local pipe. No game data is written to disk.
-use super::{EntityFrame, project, tests::bear_preset};
+//! opening decisions cross a local pipe. No game data is written to disk.
+use super::{
+    EntityFrame, Plan, project,
+    tests::{bear_preset, opening_preset},
+};
 use crate::matches::{Pilot, neural};
 use anyhow::{Context as _, Result, ensure};
 use baylee_core::ids::PlayerId;
+use baylee_core::preset::GamePreset;
 use baylee_driver::rowdump::{DumpRow, TensorData};
 use baylee_gamehost::Session;
 use baylee_train::features4::SourceKind4;
+use baylee_train::netplay4::NetPlayer4;
 use baylee_train::netplay4::capture::RowCapture4;
 use serde_json::{Value, json};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-fn fixture(root: &Path, digest: &str) -> Result<Value> {
-    let (plan, preset) = bear_preset();
+fn two_bears() -> (Plan, GamePreset) {
+    opening_preset(&[
+        "24 Forest".into(),
+        "18 Grizzly Bears".into(),
+        "18 Runeclaw Bear".into(),
+    ])
+}
+
+#[test]
+fn opening_spells_have_a_mechanical_link_only_with_a_distinct_partner() {
+    use baylee_core::generated::index::{GRIZZLY_BEARS, RUNECLAW_BEAR};
+    let (alone, _) = bear_preset();
+    let (paired, _) = two_bears();
+    assert_eq!(alone.features(GRIZZLY_BEARS), Some([0.; 4]));
+    for card in [GRIZZLY_BEARS, RUNECLAW_BEAR] {
+        assert!(paired.features(card).unwrap()[2] > 0.);
+    }
+}
+
+fn fixture(net: &mut NetPlayer4, (plan, preset): (Plan, GamePreset)) -> Result<Value> {
     let mut game = Session::new(&preset).context("opening game")?;
     let seat = [PlayerId::new(0), PlayerId::new(1)]
         .into_iter()
@@ -22,14 +45,7 @@ fn fixture(root: &Path, digest: &str) -> Result<Value> {
     game.set_fair_scouting(true);
     game.discard_frames();
     ensure!(game.take_over(seat), "opening seat unavailable");
-    let drift = std::env::var("BAYLEE_TEST_CATALOG_DRIFT").as_deref() == Ok("1");
-    let Pilot::Net(mut net) = neural::load(&root.join("graphs"), drift)? else {
-        anyhow::bail!("expected a neural pilot");
-    };
-    let identity = net.model_identity();
-    ensure!(identity.encoder_version == 11 && identity.model_version == 5);
-    ensure!(identity.source_checkpoint_sha256.as_deref() == Some(digest));
-    ensure!(identity.depth_graph_sha256.get(&2) == Some(&identity.onnx_sha256));
+    net.reseed(0);
     net.init_game(&preset);
     // Both seats can be asked at the opening. As in the match loop, feed
     // each passive view before advancing the other seat's pending answer.
@@ -38,7 +54,7 @@ fn fixture(root: &Path, digest: &str) -> Result<Value> {
         if !game.needs_pump() {
             break;
         }
-        neural::step(&mut net, &mut game, seat.get(), &mut observations)?;
+        neural::step(net, &mut game, seat.get(), &mut observations)?;
     }
     ensure!(!game.needs_pump(), "other seat still has pending answers");
     net.observe(&game.observe_view_with_announcement_context(seat))?;
@@ -96,7 +112,21 @@ fn payload(row: DumpRow, frame: &EntityFrame) -> Result<Value> {
         let tensor = json!({"dims": t.dims, "dtype": dtype, "data": data});
         ensure!(tensors.insert(t.name, tensor).is_none(), "duplicate tensor");
     }
-    Ok(json!({"schema": "deck_plan_frozen_v1", "tensors": tensors, "frame": frame}))
+    Ok(json!({"tensors": tensors, "frame": frame}))
+}
+
+fn comparison(root: &Path, digest: &str) -> Result<Value> {
+    let drift = std::env::var("BAYLEE_TEST_CATALOG_DRIFT").as_deref() == Ok("1");
+    let Pilot::Net(mut net) = neural::load(&root.join("graphs"), drift)? else {
+        anyhow::bail!("expected a neural pilot");
+    };
+    let identity = net.model_identity();
+    ensure!(identity.encoder_version == 11 && identity.model_version == 5);
+    ensure!(identity.source_checkpoint_sha256.as_deref() == Some(digest));
+    ensure!(identity.depth_graph_sha256.get(&2) == Some(&identity.onnx_sha256));
+    let alone = fixture(&mut net, bear_preset())?;
+    let paired = fixture(&mut net, two_bears())?;
+    Ok(json!({"schema": "deck_plan_frozen_v2", "alone": alone, "paired": paired}))
 }
 
 #[test]
@@ -105,7 +135,7 @@ fn frozen_deck_projection_on_an_accepted_decision() -> Result<()> {
     let root = Path::new(&std::env::var("BAYLEE_DECK_FROZEN_ROOT")?).canonicalize()?;
     let digest = std::env::var("BAYLEE_DECK_FROZEN_SHA256")?;
     ensure!(baylee_train_ops::files::sha256(&root.join("net.pt"))? == digest);
-    let value = fixture(&root, &digest)?;
+    let value = comparison(&root, &digest)?;
     let trainer = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/trainer");
     let python = if cfg!(windows) {
         ".venv/Scripts/python.exe"

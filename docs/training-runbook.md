@@ -1550,13 +1550,16 @@ layout and unchanged board tokens with zero weights. This cannot certify
 stronger play. A policy trial still needs independent alignment with the
 training rows, a matching catalog, export parity and a fresh comparison.
 
-For one accepted opening decision, the opt-in test below sends the Rust
+For two accepted opening decisions, the opt-in test below sends the Rust
 player's packed K2 tensors and aligned deck features to a local PyTorch
 test through a pipe. The test compares the frozen player's outputs with its
 FP32 ONNX graph and checks zero-initialized projection parity, masking and
-a policy gradient. The opening fixture uses one spell name, so it tests
-the known-spell column even when all four relationship scores are zero.
-No optimizer runs or game records are saved.
+a policy gradient. The first opening uses one spell name with all four
+relationship scores zero. The second includes two distinct Bears that share
+a creature type. Only the second fixture should produce a gradient on the
+mechanical synergy column. The known-spell column must get a gradient in
+both. These are synthetic lists for testing the input contract. No optimizer
+runs or game records are saved.
 
 Use an independently trusted V5/E11 checkpoint at `ROOT/net.pt`, its full
 SHA-256 from the original training receipt and a matching export under
