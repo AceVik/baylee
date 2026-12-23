@@ -156,7 +156,7 @@ fn binaries(with_client: bool, world: bool) -> Vec<&'static str> {
         "baylee-engine-server",
     ];
     if with_client {
-        names.extend(["baylee-client", "baylee-engine-local"]);
+        names.extend(["baylee-client", "baylee-engine-local", "baylee-party"]);
     }
     if world {
         names.extend(["baylee-realm", "baylee-world-server"]);
@@ -169,7 +169,7 @@ fn the_two_optional_parts_build_and_stage_only_their_own_binaries() {
     for client in [false, true] {
         for world in [false, true] {
             let names = binaries(client, world);
-            for name in ["baylee-client", "baylee-engine-local"] {
+            for name in ["baylee-client", "baylee-engine-local", "baylee-party"] {
                 assert_eq!(names.contains(&name), client);
             }
             for name in ["baylee-realm", "baylee-world-server"] {
@@ -306,11 +306,13 @@ pub(super) fn build_and_stage_client(bin_dir: &Path, profile: Profile) -> Result
             profile
                 .build()
                 .args(["-p", "baylee-client", "-p", "baylee-engine-local"])
+                .args(["-p", "baylee-party"])
         ),
         "building interactive baylee-client failed"
     );
     profile.stage("baylee-client", "baylee-client", bin_dir)?;
     profile.stage("baylee-engine-local", "baylee-engine-local", bin_dir)?;
+    profile.stage("baylee-party", "baylee-party", bin_dir)?;
     Ok(staged_exe(bin_dir, "baylee-client"))
 }
 

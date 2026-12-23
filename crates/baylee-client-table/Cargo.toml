@@ -37,6 +37,8 @@ baylee-engine.workspace = true
 # Reads list metadata without hosting or reconstructing the game.
 baylee-record.workspace = true
 baylee-local-link.workspace = true
+# A game at a LAN party: the page's crate got the seat, the table only calls it.
+baylee-party-client.workspace = true
 baylee-protocol.workspace = true
 baylee-view.workspace = true
 # The header logo's accessible name (`shellkit::header::brand_mark`); bevy_a11y
@@ -85,6 +87,12 @@ baylee-avif.workspace = true
 baylee-engine-local.workspace = true
 
 [dev-dependencies]
+# A whole party in one process, with the engine a real one starts as its child.
+baylee-engine-table.workspace = true
+baylee-party.workspace = true
+baylee-party-client = { workspace = true, features = ["test-support"] }
+baylee-party-wire.workspace = true
+tokio.workspace = true
 baylee-gamehost.workspace = true
 baylee-client-table = { path = ".", features = ["embedded-host"] }
 baylee-engine-local.workspace = true

@@ -209,6 +209,7 @@ fn mac_mounted(root: &Path, mnt: &Path, install: bool) -> Result<()> {
         "baylee-runtime",
         "baylee-seat",
         "baylee-engine-local",
+        "baylee-party",
     ] {
         need(&macos.join(program))?;
         let archs = output(Command::new("lipo").arg("-archs").arg(macos.join(program)))?;
@@ -303,6 +304,7 @@ fn windows(
         "baylee-runtime.exe",
         "baylee-seat.exe",
         "baylee-engine-local.exe",
+        "baylee-party.exe",
         "baylee.ico",
         "LICENSE",
         "NOTICE",
@@ -397,7 +399,12 @@ fn linux(out: &Path, install: bool, version: &str, arch: &str) -> Result<()> {
     output(Command::new("dpkg-deb").arg("--info").arg(&deb))?;
     let contents = output(Command::new("dpkg-deb").arg("--contents").arg(&deb))?;
     let has = |suffix: &str| contents.lines().any(|l| l.ends_with(suffix));
-    for program in ["baylee-runtime", "baylee-engine-local", "baylee-seat"] {
+    for program in [
+        "baylee-runtime",
+        "baylee-engine-local",
+        "baylee-party",
+        "baylee-seat",
+    ] {
         ensure!(
             has(&format!("./opt/baylee/{program}")),
             ".deb has no {program}"
@@ -428,6 +435,7 @@ fn linux(out: &Path, install: bool, version: &str, arch: &str) -> Result<()> {
         "/opt/baylee/baylee-runtime",
         "/opt/baylee/baylee-seat",
         "/opt/baylee/baylee-engine-local",
+        "/opt/baylee/baylee-party",
         "/usr/share/applications/baylee.desktop",
     ] {
         need(Path::new(file))?;
@@ -465,6 +473,7 @@ fn appimage_layout(root: &Path) -> Result<()> {
         "baylee-runtime",
         "baylee-seat",
         "baylee-engine-local",
+        "baylee-party",
         "LICENSE",
         "NOTICE",
         "README.txt",

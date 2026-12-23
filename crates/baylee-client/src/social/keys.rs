@@ -99,7 +99,7 @@ fn doors_by_key(
     // The settings over the table (`lobby::table_settings`) have every key:
     // an `R` typed into their search is a letter, not a reply.
     if desk.is_some_and(|d| d.holds_keyboard())
-        || lobby.is_some_and(|l| l.settings_over_table())
+        || lobby.is_some_and(|l| l.sheet_over_table())
         || duel.browser.is_typing()
         || duel.arrangement_menu.is_some()
         || duel.ending().is_some()
@@ -343,7 +343,7 @@ fn walking(
         || !host.active()
         || questions.is_some_and(|held| held.0)
         || desk.is_some_and(|desk| desk.holds_keyboard())
-        || lobby.is_some_and(|lobby| lobby.settings_over_table())
+        || lobby.is_some_and(|lobby| lobby.sheet_over_table())
     {
         ui.walking = false;
         typed.clear();

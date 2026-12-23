@@ -9,6 +9,10 @@
 use std::{fmt, io, io::Write, time::Duration};
 
 pub mod frame;
+#[cfg(feature = "watch")]
+mod watch;
+#[cfg(feature = "watch")]
+pub use watch::watch;
 
 /// Set by the process owner, never by a player or gateway command.
 pub const REPORT_ENV: &str = "BAYLEE_WORK_REPORT";

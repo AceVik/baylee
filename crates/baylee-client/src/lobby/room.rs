@@ -129,7 +129,7 @@ pub(super) fn deck_request(
 ) -> Option<LobbyRequest> {
     let game = state.lobby.games().get(index)?;
     let seat = game.seats.iter().find(|seat| seat.seat == chair)?;
-    if !can_pick_deck(game, seat, state.offline.is_some())
+    if !can_pick_deck(game, seat, super::lan::alone(state))
         || !state.lobby.decks().get(deck)?.blocked.is_empty()
     {
         return None;
@@ -226,7 +226,8 @@ fn seat_menu(state: &LobbyState, index: usize, seat: u8) -> Vec<MenuItem<'static
     };
     let mut items = Vec::new();
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
-    if state.offline.is_some() && game.yours && !chair.you && seat != 0 && game.state == "waiting" {
+    if super::lan::alone(state) && game.yours && !chair.you && seat != 0 && game.state == "waiting"
+    {
         let api = state
             .offline
             .as_ref()
@@ -277,7 +278,7 @@ fn seat_menu(state: &LobbyState, index: usize, seat: u8) -> Vec<MenuItem<'static
         Phrase::RoomStartingPosition.text(lang),
         Press::Room(RoomPress::RoomSetup(seat)),
     ));
-    if !person && !lobby.offline() && !mcp_owned && !chair.open() {
+    if !person && !super::lan::alone(state) && !mcp_owned && !chair.open() {
         items.push(super::menus::danger(
             Phrase::RoomMakeOpen.text(lang),
             Press::Room(RoomPress::SeatKind(index, chair.seat, SeatKind::Human)),

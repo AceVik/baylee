@@ -1,0 +1,23 @@
+[package]
+name = "baylee-party-wire"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "What a LAN party's programs say to each other, and how much of it they read"
+
+[lints]
+workspace = true
+
+[dependencies]
+baylee-cardtext.workspace = true
+baylee-core.workspace = true
+baylee-protocol.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
+zeroize = { workspace = true, features = ["derive"] }
+
+[dev-dependencies]
+rand_chacha.workspace = true
+rand_core.workspace = true

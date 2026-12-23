@@ -14,13 +14,13 @@ baylee-core.workspace = true
 baylee-engine.workspace = true
 baylee-local-link.workspace = true
 baylee-view.workspace = true
-baylee-worker.workspace = true
+baylee-worker = { workspace = true, features = ["watch"] }
 serde_json.workspace = true
-sysinfo.workspace = true
 tokio = { workspace = true, features = ["io-util", "process", "rt", "sync", "time", "macros"] }
 tracing.workspace = true
 
 [dev-dependencies]
+sysinfo.workspace = true
 baylee-build.workspace = true
 baylee-cards-pool.workspace = true
 uuid.workspace = true

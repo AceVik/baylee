@@ -48,6 +48,11 @@ unmarked = 0
 places = 5
 unmarked = 0
 
+[baylee-party-client]
+places = 1
+unmarked = 0
+raised = "A LAN party needs sockets and a second process; the crate answers for every platform, so its callers have no condition."
+
 [baylee-seat]
 places = 0
 unmarked = 0

@@ -647,15 +647,21 @@ pub(super) fn scroll_toasts(
 /// Whether restarting into `ready` keeps this client at its table: always at
 /// a game it hosts itself, which resumes from its record; at a networked one
 /// only when the gateway already runs that release in this client's protocol
-/// (`resume::restart_keeps_a_networked_seat`).
+/// (`resume::restart_keeps_a_networked_seat`), and never at a LAN party.
 fn restart_keeps_the_seat(
     ready: &str,
     host: Option<&crate::InstalledHost>,
     lobby: Option<&crate::LobbyState>,
 ) -> bool {
     use baylee_client_core::lobby::gateway_info::Probe;
+    if lobby.is_some_and(crate::lobby::lan::at_a_party) {
+        return false;
+    }
     if host.is_none_or(|host| matches!(host.0.link(), crate::host::LinkState::Local)) {
         return true;
+    }
+    if host.is_some_and(|host| host.0.at_a_party()) {
+        return false;
     }
     let gateway = lobby.and_then(|lobby| match lobby.probes.get(&lobby.gateway) {
         Some(Probe::Known(info)) => Some(info),

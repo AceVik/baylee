@@ -443,6 +443,7 @@ pub(crate) fn register(app: &mut App) {
             &super::invites::CONFIRM,
             &MANAGE,
             &MANAGE_END,
+            &super::lan::ORDER,
             &super::front::keys::GATEWAY,
             &super::front::keys::SIGN_IN,
             &super::front::keys::CREATE,

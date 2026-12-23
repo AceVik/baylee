@@ -1,16 +1,33 @@
 //! The private helper owns all local rules and AI work. Its input reader keeps
 //! observing owner death even while a rules operation does not return.
+//!
+//! With the argument `table` it is one table of a LAN party instead
+//! (`baylee-engine-table`).
 use baylee_cards_pool as _;
 use baylee_core::{preset::LoopPolicy, wire};
 use baylee_engine::engine::{DetectLoops, LoopDetection, NoLoopDetection};
-use baylee_engine_local::session::LocalGame;
+use baylee_engine_local::session::{LocalGame, house_search};
+use baylee_engine_table as table;
 use baylee_local_link::wire::{
     Bootstrap, Contract, FRAME_LIMIT, INITIAL_LIMIT, Initial, Input, Output, RECORD_CHUNK, Reply,
 };
 use std::{io, sync::mpsc};
 
 fn main() -> std::process::ExitCode {
-    if std::env::args_os().len() == 1 && run().is_ok() {
+    let mut arguments = std::env::args_os().skip(1);
+    let ran = match (arguments.next(), arguments.next()) {
+        (None, None) => run(),
+        (Some(mode), None) if mode == table::ARGUMENT => table::run(
+            io::stdin(),
+            io::stdout().lock(),
+            house_search(),
+            // The party is over: no rules operation outlives it.
+            || std::process::exit(0),
+        )
+        .map_err(|why| why.to_string()),
+        _ => Err("unknown arguments".into()),
+    };
+    if ran.is_ok() {
         std::process::ExitCode::SUCCESS
     } else {
         std::process::ExitCode::FAILURE

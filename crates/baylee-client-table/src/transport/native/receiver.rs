@@ -23,10 +23,10 @@ pub struct WsReceiver {
     closed: Arc<AtomicBool>,
 }
 
-pub(super) type Handler = Arc<dyn Fn(WsEvent) -> ControlFlow<()> + Send + Sync>;
+pub(crate) type Handler = Arc<dyn Fn(WsEvent) -> ControlFlow<()> + Send + Sync>;
 
 impl WsReceiver {
-    pub(super) fn new() -> (Self, Handler) {
+    pub(crate) fn new() -> (Self, Handler) {
         Self::with_limits(MAX_EVENTS, MAX_BYTES)
     }
 

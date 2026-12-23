@@ -124,6 +124,7 @@ impl Plugin for LobbyPlugin {
         room::motion::install(app);
         room::reasons::install(app);
         assistant::install(app);
+        lan::install(app);
         install_builder(app);
         #[cfg(target_arch = "wasm32")]
         app.add_systems(Startup, websign::enter.after(ask_about_saved_gateways))

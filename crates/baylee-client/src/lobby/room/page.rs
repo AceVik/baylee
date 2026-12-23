@@ -332,6 +332,17 @@ pub(in crate::lobby) fn draw(
         crate::lobby::orders::stop(commands, invite, &crate::lobby::orders::ROOM, "copy-invite");
         commands.entity(title).add_child(invite);
     }
+    if crate::lobby::lan::at_a_party(state) {
+        let party = parts::icon_button(
+            commands,
+            kit,
+            glyph::LINK,
+            Press::Lan(crate::lobby::lan::Act::Show),
+        );
+        controls::attach_tooltip(commands, party, kit, Phrase::LanTitle.text(lang));
+        crate::lobby::orders::stop(commands, party, &crate::lobby::orders::ROOM, "copy-invite");
+        commands.entity(title).add_child(party);
+    }
     if game.yours {
         let label = Phrase::Start.text(lang);
         let live = reason.as_deref().map_or(Live::Yes, Live::No);

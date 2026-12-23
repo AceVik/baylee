@@ -66,8 +66,8 @@ pub const PROVEN_ON: [&str; 3] = ["house", "frames", "decide"];
 ///
 /// Measured on the engine server: a working profile leaves 1 518 of 14 978
 /// functions without counts, 10 %, all of them in `baylee-engine-server`'s own
-/// crate, which the workload does not run. A selection that differs between the
-/// two builds leaves 14 156, 95 %, across every crate.
+/// crate and in what is now `baylee-engine-runner`, which the workload does not
+/// run. A selection that differs between the two builds leaves 14 156, 95 %, across every crate.
 pub const MOST_UNMATCHED_PERCENT: usize = 25;
 
 /// The desktop harness changes Cargo's metadata for the shell and each

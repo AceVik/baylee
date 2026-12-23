@@ -946,6 +946,14 @@ fn account_items(state: &LobbyState, lang: Lang) -> Vec<MenuItem<'static, Press>
             action: Press::Header(HeaderPress::YourAccount),
         });
     }
+    if super::lan::offered(state) {
+        items.push(MenuItem {
+            text: Phrase::LanTitle.text(lang),
+            keys: None,
+            destructive: false,
+            action: Press::Lan(super::lan::Act::Show),
+        });
+    }
     items.extend([
         MenuItem {
             text: Phrase::ShellKeyOverlay.text(lang),

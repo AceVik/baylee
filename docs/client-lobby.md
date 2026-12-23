@@ -316,6 +316,46 @@ pieces: AI rows and the ladder's filter, the first search's sheet, the
 countdown and People only, and a result against the house. The gateway integration test covers
 the separate network path through Central and the assigned game host.
 
+## LAN party
+
+People on one network play together without an account (`docs/lan-party.md` is
+the contract; `crates/baylee-client/src/lobby/lan/` is the screen). It belongs
+to offline play and ends with it: the party is a field of `Offline`, and
+dropping it leaves or ends it. There is one party and, today, one table a host
+opens by themselves; a guest sees every table of the party they came to.
+
+**The sheet** (`lan/draw.rs`) is the only new surface. The paper on Play's step
+opens it while offline (`home/lan.rs`), the account's menu does at every window
+size, and in the waiting room the button in the head does. Without a party it
+asks for a name and then either opens a party (its name, two to eight seats) or
+connects to an address; the six digits are asked for once somebody answered.
+Inside, the host reads the address and the code there, chooses the network,
+lets nobody else in, makes a new code and sends people away; a guest takes a
+seat. Every state of `baylee_party_client::Page` has its sentence in
+`lan/words.rs`. There is no search for parties and no password of one's own.
+On Windows no party is opened yet (`Lan::hosting`), and the sheet says so
+instead of offering it.
+
+**The room** is the waiting room every table has. `Offline::perform` hands the
+room's requests to the party first (`lan/party.rs`), which turns them into its
+`Ask`s and `Order`s and answers at once; what came of them is in its next page,
+and `Party::advance` tells the lobby. The host's client opens the table, sits
+down and opens it again after a game without being asked; everybody brings the
+deck that is chosen in the lobby. A guest's client does so once, and only
+where it asked for the chair itself. The room gives its host no word but
+*Start*, so the host's client says they are ready once their deck is chosen. What was only true alone on this computer
+(every other chair is the house's) asks `lan::alone` and no longer
+`Lobby::offline`.
+
+**While they play** the host is called to the sheet over the table
+(`lan/at_table.rs`) when somebody has been away for six seconds, because no
+clock runs at a LAN table, and when a newcomer may be somebody from before. It
+stands there as the settings do (`LobbyState::sheet_over_table`), offers to let
+the house play the chair to the end of the game, and goes by itself once
+everybody is back. An update never restarts a client that is at a party.
+
+`cargo dev e2e lan_party` walks a host and a guest on one machine.
+
 ## Booster draft
 
 Booster draft on the Play page opens the door: the sets on the left, the

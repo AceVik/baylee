@@ -2,6 +2,7 @@
 //! the rules a deck must meet before it is stored.
 
 use crate::{Deserialize, ErrorBody, Json, Shared, StatusCode, db_down, err, store};
+use baylee_core::decklimits;
 
 /// The body of `POST /decks` and `PUT /decks/{id}`.
 /// @openapi
@@ -130,30 +131,12 @@ impl DeckBody {
     }
 }
 
-/// Hard cap on the expanded card count of one deck. Comfortably above
-/// every legal format size (100 for commander), far below anything that
-/// could strain memory at game start.
-pub(crate) const MAX_DECK_CARDS: u32 = 250;
-
-/// The longest format a deck may name, in bytes: a word from a short list,
-/// and a free field only so that a format this build does not know is kept.
-const MAX_DECK_FORMAT_BYTES: usize = 64;
-
 /// The longest description a deck may carry, in bytes. A deck's free text is
 /// kept on every save, so the transport's two megabytes are no bound on it.
 const MAX_DECK_DESCRIPTION_BYTES: usize = 16 * 1024;
 
 /// The longest summary a save may give a change, in bytes.
 const MAX_DECK_SUMMARY_BYTES: usize = 1024;
-
-/// The longest deck line, in bytes: a long name, every group, and a note of
-/// 500 characters in any script.
-const MAX_DECK_LINE_BYTES: usize = 4096;
-
-/// The most text a deck's lines come to, in bytes: far past 500 lines of a
-/// printing each. Every list is kept and is read whole by `GET /decks`, so
-/// this is what one deck can cost, and the transport's limit is not.
-const MAX_DECK_TEXT_BYTES: usize = 128 * 1024;
 
 /// How many decks one account may keep, a number a collection does not
 /// reach. Each is a row and a history of its own, so this is what keeps one
@@ -232,7 +215,7 @@ pub(crate) fn no_such_card(name: &str, if_no_card: &'static str) -> &'static str
 
 /// Parses deck lines. Shared by `validate_deck` and `loaded_deck` so a deck
 /// can never pass one and explode the other: the expanded total is capped at
-/// [`MAX_DECK_CARDS`], which is what a game has to be able to build.
+/// [`decklimits::MAX_CARDS`], which is what a game has to be able to build.
 ///
 /// How many copies of a card a deck may hold is not asked here. That is a
 /// format's question, and saving a deck is never refused for it
@@ -290,12 +273,7 @@ pub(crate) fn parse_deck_lines(
         if count == 0 {
             return Err(err(StatusCode::BAD_REQUEST, "invalid card count"));
         }
-        total = total
-            .checked_add(count)
-            .ok_or_else(|| err(StatusCode::BAD_REQUEST, "deck too large"))?;
-        if total > MAX_DECK_CARDS {
-            return Err(err(StatusCode::BAD_REQUEST, "deck too large"));
-        }
+        total = decklimits::copies(total, count).map_err(oversize)?;
         out.push(ParsedLine {
             count,
             index,
@@ -305,38 +283,22 @@ pub(crate) fn parse_deck_lines(
     Ok(out)
 }
 
+/// A deck past the shared limits, in the words `Oversize` has for it.
+fn oversize(why: decklimits::Oversize) -> (StatusCode, Json<ErrorBody>) {
+    crate::err_saying(StatusCode::BAD_REQUEST, why.to_string())
+}
+
 pub(crate) fn validate_deck(body: &DeckBody) -> Result<(), (StatusCode, Json<ErrorBody>)> {
-    if body.name.is_empty()
-        || body.name.len() > 64
-        || body
-            .name
-            .chars()
-            .any(|c| c.is_control() || crate::is_bidi_control(c))
-    {
-        return Err(err(StatusCode::BAD_REQUEST, "invalid deck name"));
-    }
+    decklimits::name(&body.name).map_err(oversize)?;
     let over = |text: &Option<String>, most: usize| text.as_ref().is_some_and(|t| t.len() > most);
-    if over(&body.format, MAX_DECK_FORMAT_BYTES) {
-        return Err(err(StatusCode::BAD_REQUEST, "invalid format"));
-    }
+    decklimits::format(body.format.as_deref().unwrap_or_default()).map_err(oversize)?;
     if over(&body.description, MAX_DECK_DESCRIPTION_BYTES) {
         return Err(err(StatusCode::BAD_REQUEST, "description too long"));
     }
     if over(&body.summary, MAX_DECK_SUMMARY_BYTES) {
         return Err(err(StatusCode::BAD_REQUEST, "summary too long"));
     }
-    if body.cards.is_empty() || body.cards.len() > 250 {
-        return Err(err(StatusCode::BAD_REQUEST, "invalid card list"));
-    }
-    if body.sideboard.len() > 250 {
-        return Err(err(StatusCode::BAD_REQUEST, "invalid sideboard"));
-    }
-    let lines = || body.cards.iter().chain(&body.sideboard);
-    if lines().any(|line| line.len() > MAX_DECK_LINE_BYTES)
-        || lines().map(String::len).sum::<usize>() > MAX_DECK_TEXT_BYTES
-    {
-        return Err(err(StatusCode::BAD_REQUEST, "deck too long"));
-    }
+    decklimits::lists(&body.cards, &body.sideboard).map_err(oversize)?;
     // The same parser, so a sideboard cannot hold what a deck could not.
     parse_deck_lines(&body.cards)?;
     parse_deck_lines(&body.sideboard)?;
@@ -345,11 +307,8 @@ pub(crate) fn validate_deck(body: &DeckBody) -> Result<(), (StatusCode, Json<Err
     // deck stored before a card's rule changed has to be able to save again,
     // and `formats::validate` says what is wrong with it.
     let named = body.commander_names();
-    if named.len() > 2 {
-        return Err(err(
-            StatusCode::BAD_REQUEST,
-            "a deck has at most two commanders",
-        ));
+    if named.len() > decklimits::MAX_COMMANDERS {
+        return Err(oversize(decklimits::Oversize::Commanders));
     }
     let mut leaders = Vec::with_capacity(named.len());
     for name in &named {

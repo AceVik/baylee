@@ -49,6 +49,7 @@ baylee-engine.workspace = true
 # Reads list metadata without hosting or reconstructing the game.
 baylee-record.workspace = true
 baylee-local-link.workspace = true
+baylee-party-client.workspace = true
 baylee-protocol.workspace = true
 baylee-view.workspace = true
 # The header logo's accessible name (`shellkit::header::brand_mark`); bevy_a11y
@@ -102,6 +103,8 @@ central-crypto.workspace = true
 # The same crate as above, with its view builders switched on. A test target
 # only; `cargo build` of the client never sees the feature.
 baylee-client-core = { workspace = true, features = ["test-support"] }
+# Ready-made pages of a LAN party in every state, for the lobby's sheets.
+baylee-party-client = { workspace = true, features = ["test-support"] }
 naga.workspace = true
 # The networked host is tested against a real websocket server built from a
 # real `Session` — the transport is the part that cannot be unit-tested.
@@ -125,7 +128,7 @@ embedded-host = ["dep:baylee-engine-local", "baylee-client-table/embedded-host"]
 # control socket inside a game binary is a cheat vector, and the only
 # guarantee worth having is that the code is not in the shipped build at
 # all; the loopback bind is the second lock, not the first.
-dev-control = ["dep:baylee-draft", "baylee-client-table/dev-control", "baylee-client-mcp/dev-control", "baylee-client-world/dev-control"]
+dev-control = ["dep:baylee-draft", "baylee-client-table/dev-control", "baylee-client-mcp/dev-control", "baylee-client-world/dev-control", "baylee-party-client/dev-control"]
 
 # Two development features that trade a slower first build for a faster loop,
 # both off by default and neither ever in a shipped build.

@@ -5,7 +5,12 @@ use std::process::Command;
 
 pub(super) use baylee_local_host::engine_command;
 pub use baylee_local_host::projection;
-mod record;
+
+/// Where the worker's record goes.
+fn kept(name: &str, prefix: Option<usize>) -> Option<baylee_local_host::RecordSink> {
+    let mut record = super::record::Record::open(name, prefix)?;
+    Some(Box::new(move |chunk| record.accept(chunk)))
+}
 
 /// Installs the engine requested by a new table, in a process of its own.
 #[must_use]
@@ -70,7 +75,7 @@ impl ProcessHost {
         names: &[&str],
     ) -> Result<Self, String> {
         let name = super::record_name(preset.seed);
-        let writer = record::Record::open(&name, None);
+        let writer = kept(&name, None);
         baylee_local_host::ProcessHost::launch(command, preset, seat, names, name, writer)
             .map(|host| Self(host, None))
     }
@@ -86,7 +91,7 @@ impl ProcessHost {
         table: baylee_client_mcp::seat::Table,
     ) -> Result<Self, String> {
         let name = super::record_name(preset.seed);
-        let writer = record::Record::open(&name, None);
+        let writer = kept(&name, None);
         let external = table.external();
         if preset.seats.iter().enumerate().any(|(at, spec)| {
             at != usize::from(seat.get())
@@ -120,7 +125,7 @@ impl ProcessHost {
         names: &[String],
         hash: &str,
     ) -> Result<Self, String> {
-        let writer = record::Record::open(name, Some(record.len()));
+        let writer = kept(name, Some(record.len()));
         baylee_local_host::ProcessHost::resume(command, record, name, seat, names, hash, writer)
             .map(|host| Self(host, None))
     }

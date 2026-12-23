@@ -112,7 +112,7 @@ pub(in crate::lobby::room) fn draw(
         .seats
         .iter()
         .find(|seat| state.room_deck_seat == Some(seat.seat))
-        .filter(|seat| can_pick_deck(game, seat, state.offline.is_some()))
+        .filter(|seat| can_pick_deck(game, seat, crate::lobby::lan::alone(state)))
     else {
         return;
     };

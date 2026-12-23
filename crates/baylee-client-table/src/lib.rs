@@ -108,6 +108,7 @@ pub mod journey;
 #[cfg(windows)]
 pub mod keyboard_focus;
 pub mod keys;
+pub mod lan;
 mod lifecycle;
 pub mod lifeflash;
 pub mod loading;

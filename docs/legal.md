@@ -1,5 +1,16 @@
 # Legal & Licensing Policy
 
+### LAN party · 23 December 2026
+
+`baylee-party` lets people on one network play without a server (`docs/lan-party.md`).
+What passes between their computers is names, decks as rows of text, moves and the
+views of the game, which name cards by number. No picture, no card text and no
+sleeve or mat goes from one player to another: every client draws what it has or
+fetches it itself, as at an online table. Nothing about it is sold or advertised,
+and it adds no asset. The guardrails below are met; no new third-party licence
+comes in with it (`tokio-rustls` and `socket2`, MIT or Apache-2.0, were in the
+tree).
+
 ### Starhaven · 17 December 2026
 
 The five districts use original geography, architecture, writing and

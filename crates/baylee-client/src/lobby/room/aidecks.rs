@@ -410,7 +410,7 @@ pub(super) fn given(state: &LobbyState, game: &GameSummary, seat: u32) -> Vec<St
 fn hosted_chair(state: &LobbyState, seat: u32) -> Option<(&GameSummary, &GameSeat)> {
     let game = host_game(state)?;
     let chair = game.seats.iter().find(|chair| chair.seat == seat)?;
-    (unmanned(chair) && can_pick_deck(game, chair, state.offline.is_some()))
+    (unmanned(chair) && can_pick_deck(game, chair, crate::lobby::lan::alone(state)))
         .then_some((game, chair))
 }
 

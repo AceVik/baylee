@@ -85,7 +85,7 @@ pub(super) fn mark(c: &mut Commands, parent: Entity, page: Page, glyph: char, si
         .spawn((
             Text::new(glyph.to_string()),
             crate::hud::icon_tf(page.kit.fonts, size),
-            TextColor(crate::hud::tokens::MUTED),
+            TextColor(tokens::MUTED),
             Pickable::IGNORE,
         ))
         .id();

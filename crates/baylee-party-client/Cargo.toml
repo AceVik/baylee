@@ -1,0 +1,40 @@
+[package]
+name = "baylee-party-client"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "A LAN party as the client has it: one page to draw, one call for every button"
+
+[lints]
+workspace = true
+
+[features]
+# Ready-made pages of every state, for whoever draws them. Never in a build that ships.
+test-support = []
+# A client that is driven by a test opens its party for this computer only: guests reach it
+# at 127.0.0.1, and no system asks anybody about the network. Never in a build that ships.
+dev-control = []
+
+[dependencies]
+baylee-core.workspace = true
+baylee-party-wire.workspace = true
+baylee-protocol.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+baylee-party-client = { path = ".", features = ["test-support"] }
+baylee-party.workspace = true
+baylee-party-firewall = { workspace = true, features = ["test-support"] }
+futures-util.workspace = true
+tokio.workspace = true
+
+[target.'cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))'.dependencies]
+baylee-build.workspace = true
+baylee-party-firewall.workspace = true
+baylee-party-guest.workspace = true
+baylee-party-trust.workspace = true
+baylee-view.workspace = true
+futures-util.workspace = true
+tokio.workspace = true
+tokio-tungstenite.workspace = true
+tracing.workspace = true

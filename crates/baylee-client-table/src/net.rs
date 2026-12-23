@@ -28,6 +28,7 @@
 
 mod clock;
 mod heartbeat;
+mod party;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod replica;
 
@@ -256,9 +257,28 @@ pub struct Unseen {
 /// One live connection.
 struct Link {
     /// Outgoing frames.
-    sender: SocketSender,
+    sender: Sender,
     /// Incoming events, drained without blocking.
     receiver: crate::transport::WsReceiver,
+}
+
+/// Where a seat's frames go: to a gateway, or to a party on this network.
+enum Sender {
+    Socket(SocketSender),
+    Party(baylee_party_client::SeatLine),
+}
+
+impl Sender {
+    /// Without waiting. `false`: this connection is over. A socket says so itself.
+    fn send(&mut self, frame: Vec<u8>) -> bool {
+        match self {
+            Self::Socket(socket) => {
+                socket.send(WsMessage::Binary(frame));
+                true
+            }
+            Self::Party(line) => line.send(frame),
+        }
+    }
 }
 
 /// Opens a seat's socket at `url`.
@@ -269,7 +289,7 @@ fn open_socket(url: String) -> Result<Link, String> {
     };
     let (sender, receiver) = crate::transport::ws_connect(url, options)?;
     Ok(Link {
-        sender: wrap_sender(sender),
+        sender: Sender::Socket(wrap_sender(sender)),
         receiver,
     })
 }
@@ -316,6 +336,8 @@ pub struct NetworkHost {
     ticket: SeatTicket,
     /// Who buys the socket's tickets, where that is not the ticket's bearer.
     tickets: Option<Tickets>,
+    /// The table's way to a party on this network, which needs no ticket.
+    party: Option<party::Party>,
     /// The socket, once a ticket has been had for it (#294).
     ///
     /// Behind a `Mutex` only to be `Sync`, which a Bevy resource must be; the
@@ -413,6 +435,7 @@ impl NetworkHost {
             eliminated: false,
             ticket,
             tickets: None,
+            party: None,
             link: Mutex::new(None),
             pending,
             dial,
@@ -487,7 +510,10 @@ impl NetworkHost {
         *self.link.get_mut().unwrap_or_else(PoisonError::into_inner) = None;
         let (dial, _) = TicketDial::start();
         self.dial = dial;
-        self.fetch_ticket();
+        match &self.party {
+            Some(party) => self.link = Mutex::new(Some(party.connect())),
+            None => self.fetch_ticket(),
+        }
         self.connection.open = false;
         self.clock = clock::Clock::default();
         self.next_probe = 0;
@@ -758,6 +784,8 @@ impl NetworkHost {
                 self.connection.lost = false;
                 self.connection.dialling = false;
                 if !self.read_only()
+                    // A party takes no account away: whoever lost keeps their seat.
+                    && self.party.is_none()
                     && view.seats.len() > 2
                     && view.seat == self.seat
                     && view
@@ -813,9 +841,12 @@ impl NetworkHost {
         else {
             return;
         };
-        for envelope in self.outbox.drain(..) {
-            link.sender
-                .send(WsMessage::Binary(envelope.encode_to_vec()));
+        let sent = self
+            .outbox
+            .drain(..)
+            .all(|envelope| link.sender.send(envelope.encode_to_vec()));
+        if !sent {
+            self.suspend();
         }
     }
 }
@@ -882,11 +913,15 @@ impl DuelHost for NetworkHost {
                             .unwrap_or_else(PoisonError::into_inner)
                             .as_mut()
                     {
-                        link.sender
-                            .send(WsMessage::Binary(secret.as_bytes().to_vec()));
+                        link.sender.send(secret.as_bytes().to_vec());
                     }
                     self.dial.opened();
                     self.ticket_refusals = 0;
+                }
+                WsEvent::Error(_) | WsEvent::Closed if self.party.is_some() => {
+                    if self.party.as_ref().is_some_and(party::Party::is_gone) {
+                        self.closed = Some(baylee_client_core::Phrase::LinkGaveUp);
+                    }
                 }
                 WsEvent::Error(_) | WsEvent::Closed if self.dial.in_flight() => {
                     // Refused before it opened: most likely a ticket that
@@ -988,6 +1023,10 @@ impl DuelHost for NetworkHost {
 
     fn watching(&self) -> bool {
         self.ticket.watch
+    }
+
+    fn at_a_party(&self) -> bool {
+        self.party.is_some()
     }
 
     fn seat_token(&self) -> Option<&str> {
