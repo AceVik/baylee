@@ -4,6 +4,16 @@ use std::io::Cursor;
 #[test]
 fn subtype_menu_coverage_must_be_consistent_across_games() -> Result<()> {
     let strict = Args::try_parse_from(["verify_deck_plan", ".", "--require-subtype-menus"])?;
+    let pairs =
+        Args::try_parse_from(["verify_deck_plan", "--require-subtype-menus=by-table", "."])?;
+    assert!(matches!(
+        pairs.casts.subtype_report,
+        Some(SubtypeReport::ByTable)
+    ));
+    assert!(matches!(
+        strict.casts.subtype_report,
+        Some(SubtypeReport::Summary)
+    ));
     let old = Args::try_parse_from(["verify_deck_plan", ".", "--require-mana-menus"])?;
     let (_, _, game) = frames();
     let mut legacy = game["plan_probe"]["trace"].clone();
@@ -35,6 +45,7 @@ fn subtype_menu_coverage_must_be_consistent_across_games() -> Result<()> {
     assert!(report.check_casts(&strict).is_err());
     add(&mut report, &legacy)?;
     report.check_casts(&old)?;
+    assert!(report.check_casts(&pairs).is_err());
     assert!(report.check_casts(&strict).is_err());
     assert!(add(&mut report, &current).is_err());
     let mut report = Evidence::default();
