@@ -3,7 +3,11 @@
 //! /play/").
 
 mod chrome;
+mod drive;
 mod page;
+mod play;
+mod profile;
+mod table;
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -43,6 +47,44 @@ enum Task {
         #[arg(long)]
         picture: Option<PathBuf>,
     },
+    /// Play the first turns against the house on a gateway of this machine,
+    /// and fail on an error in the console, a missing file or the clock.
+    Play {
+        /// trunk's dist, built for `/play/`.
+        dist: PathBuf,
+        /// A test gateway with guests, `127.0.0.1:28766`.
+        #[arg(long)]
+        gateway: std::net::SocketAddr,
+        #[arg(long)]
+        chrome: Option<PathBuf>,
+        /// For all of it, on a machine as slow as you have.
+        #[arg(long, default_value_t = 420)]
+        seconds: u64,
+        /// Where the picture of a failure goes.
+        #[arg(long, default_value = "target/web-shots")]
+        shots: PathBuf,
+    },
+    /// Drive a built client by hand: orders on standard input, one a line
+    /// (`docs/dev-tools.md`).
+    Drive {
+        /// trunk's dist, built for `/play/`.
+        dist: PathBuf,
+        #[arg(long)]
+        chrome: Option<PathBuf>,
+        /// A gateway on this machine behind the page, `127.0.0.1:28766`.
+        #[arg(long)]
+        gateway: Option<std::net::SocketAddr>,
+        #[arg(long, default_value_t = 1920)]
+        width: u32,
+        #[arg(long, default_value_t = 1080)]
+        height: u32,
+        /// The device pixel ratio.
+        #[arg(long, default_value_t = 1.0)]
+        scale: f64,
+        /// Where `shot` puts its pictures.
+        #[arg(long, default_value = "target/web-shots")]
+        shots: PathBuf,
+    },
 }
 
 pub fn run(root: &Path, args: &[String]) -> Result<()> {
@@ -73,6 +115,40 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
             walk.a_phone_is_asked_first()?;
             println!("web smoke: ok");
             Ok(())
+        }
+        Task::Play {
+            dist,
+            gateway,
+            chrome,
+            seconds,
+            shots,
+        } => {
+            ensure!(
+                gateway.ip().is_loopback(),
+                "only a gateway on this machine is played on"
+            );
+            let program = chrome.map_or_else(chrome::find, Ok)?;
+            let mut drive =
+                drive::Drive::start(root, &dist, &program, Some(gateway), play::SIZE, 1.0, shots)?;
+            play::play(&mut drive, Duration::from_secs(seconds))
+        }
+        Task::Drive {
+            dist,
+            chrome,
+            gateway,
+            width,
+            height,
+            scale,
+            shots,
+        } => {
+            ensure!(
+                gateway.is_none_or(|at| at.ip().is_loopback()),
+                "only a gateway on this machine is driven"
+            );
+            let program = chrome.map_or_else(chrome::find, Ok)?;
+            let size = (width, height);
+            drive::Drive::start(root, &dist, &program, gateway, size, scale, shots)?
+                .obey(std::io::stdin().lock())
         }
     }
 }

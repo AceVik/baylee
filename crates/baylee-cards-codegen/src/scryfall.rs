@@ -642,6 +642,16 @@ pub fn fetch_subtype_catalogs(
         ]
         .map(str::to_owned),
     );
+    // Printed in the previews of Darkhold Destiny (April 2027) and in neither
+    // the catalogs nor the Comprehensive Rules of 2026-09-25: the type of Dark
+    // Tutor, and the Dimension that Temple of Khonshu asks for.
+    //
+    // That Dimension is an enchantment type is a guess: no card is one yet.
+    // Correct it when a card shows whose type it is. A land type it must not
+    // be for a guess's sake: "every land type" (Planar Nexus) and "choose a
+    // land type" would take it in, in recorded games as well.
+    cats.spell.push("Vengeance".to_owned());
+    cats.enchantment.push("Dimension".to_owned());
     cats.normalize();
     Ok(cats)
 }

@@ -862,6 +862,34 @@ pub(super) fn settings_at(section: baylee_client_core::settings_map::Section) ->
     app
 }
 
+/// While the browser still fetches a recording, the music's row says so, and
+/// it says what the row is for once the music is there.
+#[test]
+fn the_music_row_says_that_a_recording_is_still_to_come() {
+    use crate::music::Coming;
+    use baylee_client_core::settings_map::Section;
+    let lang = Lang::En;
+    let says = |app: &mut App, phrase: Phrase| {
+        let mut texts = app.world_mut().query::<&Text>();
+        texts.iter(app.world()).any(|t| t.0 == phrase.text(lang))
+    };
+    crate::music::say(Coming::Fetched);
+    let mut app = settings_at(Section::Audio);
+    app.add_systems(PreUpdate, crate::settingsui::keys::follow_music);
+    app.update();
+    assert!(says(&mut app, Phrase::MusicLoading));
+    assert!(!says(&mut app, Phrase::HelpMusic));
+    crate::music::say(Coming::GivenUp);
+    app.update();
+    app.update();
+    assert!(says(&mut app, Phrase::MusicGivenUp));
+    assert!(!says(&mut app, Phrase::MusicLoading));
+    crate::music::say(Coming::There);
+    app.update();
+    app.update();
+    assert!(says(&mut app, Phrase::HelpMusic));
+    assert!(!says(&mut app, Phrase::MusicGivenUp));
+}
 /// §17 WP5: a graphics preset writes the device's rows only — never an
 /// account field (atmosphere, hold the table still, sky, sound).
 #[test]
@@ -941,7 +969,7 @@ fn letters_on_the_nav_jump_to_the_section_they_begin() {
     let state = app.world().resource::<LobbyState>();
     assert_eq!(state.settings_section(), Section::Controls);
     let at = focused(&app).expect("focus");
-    assert_eq!((at.id, at.item), ("nav", 3), "focus on Controls");
+    assert_eq!((at.id, at.item), ("nav", 4), "focus on Controls");
 }
 
 /// The arrangement row says which arrangement is the default: its button
@@ -1039,6 +1067,44 @@ fn the_stop_chips_wrap_between_phases() {
             .map_or(0, |c| c.iter().count());
         assert_eq!(held, phase.rows().len(), "{phase:?}'s group holds others");
     }
+}
+
+/// One row per kind of notice, in one place: a press sets how loud it is,
+/// for the account, and the section's reset takes all of it back.
+#[test]
+fn a_kind_of_notice_is_set_in_its_row() {
+    use baylee_client_core::notices::{Kind, Level, Levels};
+    use baylee_client_core::settings_map::Section;
+    let mut app = settings_at(Section::Notifications);
+    let level = |app: &App| {
+        app.world()
+            .resource::<crate::prefs::Prefs>()
+            .all()
+            .chat
+            .notices
+            .of(Kind::Personal)
+    };
+    assert_eq!(level(&app), Level::Sound);
+    for wanted in [Level::Off, Level::Silent, Level::Sound, Level::Off] {
+        press(
+            &mut app,
+            Press::Settings(SettingsPress::Notice(Kind::Personal, wanted)),
+        );
+        assert_eq!(level(&app), wanted);
+    }
+    let drawn = presses(&mut app);
+    for kind in Kind::ALL {
+        for level in [Level::Off, Level::Silent, Level::Sound] {
+            assert_eq!(
+                drawn.contains(&Press::Settings(SettingsPress::Notice(kind, level))),
+                kind.levels().contains(&level),
+                "{kind:?} {level:?}"
+            );
+        }
+    }
+    let mut prefs = app.world_mut().resource_mut::<crate::prefs::Prefs>();
+    crate::settingsui::reset_section(Section::Notifications, &mut prefs, None);
+    assert_eq!(prefs.all().chat.notices, Levels::default());
 }
 
 /// Updates draws each of its switches once. Its first row was a settings
@@ -1207,7 +1273,8 @@ fn a_segmented_choice_wraps_inside_its_row() {
 /// On a phone an Audio volume stands beside its row's words, not on a line
 /// of its own: with the rows at their real height (D6), a slider under
 /// every label left two whole rows in view at 844 × 390, where M4-6 wants
-/// three (beta.6 QA, `baylee-tools shell settings`). Wider, it keeps its line.
+/// three (beta.6 QA, `baylee-tools shell settings`). On a wide window every one
+/// stands there too, as wide as the next (`the_sound_page_fits_a_full_hd_window`).
 #[test]
 fn on_a_phone_a_volume_stands_beside_its_words() {
     use baylee_client_core::settings_map::Section;
@@ -1226,8 +1293,9 @@ fn on_a_phone_a_volume_stands_beside_its_words() {
             .collect()
     };
     let wide = sliders(&mut app);
-    assert_eq!(wide.len(), 7, "master, music, effects and four groups");
-    assert!(wide.iter().all(|n| n.width == Val::Percent(100.0)));
+    assert_eq!(wide.len(), 6, "overall, music and four groups");
+    assert!(matches!(wide[0].width, Val::Px(_)), "{:?}", wide[0].width);
+    assert!(wide.iter().all(|n| n.width == wide[0].width));
     {
         let mut windows = app.world_mut().query::<&mut Window>();
         let mut window = windows.iter_mut(app.world_mut()).next().unwrap();
@@ -1236,7 +1304,7 @@ fn on_a_phone_a_volume_stands_beside_its_words() {
     app.update();
     app.update();
     let phone = sliders(&mut app);
-    assert_eq!(phone.len(), 7);
+    assert_eq!(phone.len(), 6);
     for node in &phone {
         assert_ne!(node.width, Val::Percent(100.0), "a line of its own");
         assert!(
@@ -1244,6 +1312,125 @@ fn on_a_phone_a_volume_stands_beside_its_words() {
             "{node:?}"
         );
     }
+}
+
+/// The whole sound page stands in a 1920 × 1080 window without scrolling, under
+/// the lobby's header too: a slider under its words took a line of its own
+/// for each of six volumes.
+#[test]
+fn the_sound_page_fits_a_full_hd_window() {
+    use crate::settingsui::rows::{RowMark, Volume};
+    use crate::shellkit::header::testing::{bounds, layout_app};
+    use crate::shellkit::{ShellMetrics, TextSize, Viewport, controls::Kit};
+    use baylee_client_core::settings_map::{Builds, Section};
+    for lang in [Lang::En, Lang::De, Lang::Fr] {
+        let (mut app, fonts) = layout_app();
+        let mut state = LobbyState::default();
+        state.lobby.set_lang(lang);
+        crate::settingsui::show(&mut state, Section::Audio);
+        let settings = crate::settings::ClientSettings::default();
+        let kit = Kit {
+            fonts: &fonts,
+            m: ShellMetrics::of(Viewport::desktop(1920.0, 1080.0), TextSize::M),
+            language: lang,
+        };
+        let mut commands = app.world_mut().commands();
+        let root = commands
+            .spawn(Node {
+                width: Val::Px(1920.0),
+                height: Val::Px(1080.0 - kit.m.header),
+                flex_direction: FlexDirection::Column,
+                ..default()
+            })
+            .id();
+        let view = crate::settingsui::View {
+            state: &state,
+            prefs: &baylee_client_core::prefs::Preferences::default(),
+            settings: Some(&settings),
+            graphics: crate::settingsui::keys::shown_graphics(Some(&settings), None),
+            trial: None,
+            builds: Builds::DESKTOP,
+            metrics: Metrics::of(1920.0),
+            stands_still: None,
+            scroll: 0.0,
+            sheet_scroll: 0.0,
+            nav_scroll: 0.0,
+        };
+        crate::settingsui::screen(&mut commands, root, &view, kit);
+        app.world_mut().flush();
+        for _ in 0..5 {
+            app.update();
+        }
+        let world = app.world_mut();
+        let page = world
+            .query::<(&Scrollable, &ComputedNode)>()
+            .iter(world)
+            .find_map(|(list, node)| (list.0 == List::Settings).then_some(*node))
+            .expect("the page scrolls");
+        assert!(
+            page.content_size.y <= page.size.y + 0.5,
+            "{lang:?}: {} in {}",
+            page.content_size.y,
+            page.size.y
+        );
+        let sliders: Vec<Entity> = world
+            .query_filtered::<Entity, With<Volume>>()
+            .iter(world)
+            .collect();
+        assert_eq!(sliders.len(), 6);
+        for slider in sliders {
+            let mut up = slider;
+            while world.get::<RowMark>(up).is_none() {
+                up = world.get::<ChildOf>(up).expect("stands in a row").parent();
+            }
+            let (track, row) = (bounds(world, slider), bounds(world, up));
+            assert!(track.min.x > row.center().x, "{lang:?}: {track:?} {row:?}");
+        }
+    }
+}
+
+/// Where a setting is kept is said once, in the panel's head; a row says it
+/// only where it is kept elsewhere.
+#[test]
+fn a_row_is_tagged_only_where_it_differs_from_its_section() {
+    use crate::settingsui::rows::RowMark;
+    use crate::shellkit::role::Role;
+    use baylee_client_core::settings_map::{self, Section};
+    let mut tagged = 0;
+    for section in [
+        Section::Display,
+        Section::Graphics,
+        Section::Audio,
+        Section::Controls,
+        Section::Gameplay,
+    ] {
+        let mut app = settings_at(section);
+        let world = app.world_mut();
+        let rows: Vec<_> = world
+            .query::<(Entity, &RowMark)>()
+            .iter(world)
+            .map(|(entity, mark)| (entity, mark.0))
+            .collect();
+        assert!(!rows.is_empty(), "{section:?}");
+        let tags: Vec<Entity> = world
+            .query::<(Entity, &Role)>()
+            .iter(world)
+            .filter_map(|(entity, role)| (*role == Role::Tag).then_some(entity))
+            .collect();
+        for (row, which) in rows {
+            let has = tags.iter().any(|tag| {
+                let mut up = Some(*tag);
+                while let Some(at) = up.filter(|at| *at != row) {
+                    up = world.get::<ChildOf>(at).map(ChildOf::parent);
+                }
+                up.is_some()
+            });
+            let differs = settings_map::of(which).scope != section.scope();
+            assert_eq!(has, differs, "{section:?} {which:?}");
+            tagged += usize::from(has);
+        }
+    }
+    assert!(tagged > 0, "the account's sounds on the device's page");
 }
 
 #[test]
@@ -1259,7 +1446,6 @@ fn mixer_sliders_are_independent_device_controls_and_reset_together() {
         slider.value = match volume {
             Volume::Master => 85,
             Volume::Music => 25,
-            Volume::Effects => 66,
             Volume::Channel(Channel::Interface) => 11,
             Volume::Channel(Channel::Chat) => 32,
             Volume::Channel(Channel::Battlefield) => 53,
@@ -1267,7 +1453,7 @@ fn mixer_sliders_are_independent_device_controls_and_reset_together() {
         };
         changed += 1;
     }
-    assert_eq!(changed, 7);
+    assert_eq!(changed, 6);
     app.update();
     press(&mut app, Press::Settings(SettingsPress::LowerMusic));
     let mix = app.world().resource::<ClientSettings>().audio;
@@ -1277,7 +1463,6 @@ fn mixer_sliders_are_independent_device_controls_and_reset_together() {
     assert!((mix.channel(Channel::Battlefield) - 0.53).abs() < 1e-6);
     assert!((mix.channel(Channel::Atmosphere) - 0.74).abs() < 1e-6);
     assert!((mix.master() - 0.85).abs() < 1e-6);
-    assert!((mix.effects() - 0.66).abs() < 1e-6);
     assert!((app.world().resource::<ClientSettings>().music.volume() - 0.25).abs() < 1e-6);
     press(
         &mut app,
@@ -1296,7 +1481,7 @@ fn mixer_sliders_are_independent_device_controls_and_reset_together() {
     }
     let mut sliders = app.world_mut().query::<(&Volume, &Slider)>();
     let values = sliders.iter(app.world()).collect::<Vec<_>>();
-    assert_eq!(values.len(), 7);
+    assert_eq!(values.len(), 6);
     for (volume, slider) in values {
         assert_eq!(
             slider.value,
@@ -1655,4 +1840,53 @@ fn the_mana_payment_is_pressed_saved_and_reset() {
         ManaPayment::Net,
         "the reset puts the net back"
     );
+}
+
+/// A device that cannot play the moving backgrounds, or was asked not to,
+/// says so under the row that offers them, and only while it applies.
+#[test]
+fn a_scene_that_stands_still_says_why_beside_its_row() {
+    use crate::vista::{Loops, Still};
+    use baylee_client_core::i18n::{Lang, Phrase};
+    use baylee_client_core::settings_map::Section;
+
+    let sentences = [
+        (Still::NoDecoder, Phrase::BackdropStandsStill),
+        (Still::SavingData, Phrase::BackdropSavesData),
+        (Still::LessMotion, Phrase::BackdropLessMotion),
+    ];
+    let said = |app: &mut App| -> Vec<Phrase> {
+        let drawn = labels(app);
+        sentences
+            .iter()
+            .map(|(_, phrase)| *phrase)
+            .filter(|phrase| drawn.iter().any(|l| l == phrase.text(Lang::En)))
+            .collect()
+    };
+    let open = |still: Option<Still>| {
+        let mut app = headless();
+        stocked(&mut app);
+        sized(&mut app, 1400.0);
+        app.insert_resource(crate::settings::ClientSettings::default());
+        app.insert_resource(still.map_or_else(Loops::default, Loops::standing));
+        app.update();
+        press(&mut app, Press::Settings(SettingsPress::OpenSettings));
+        press(
+            &mut app,
+            Press::Settings(SettingsPress::Section(Section::Graphics)),
+        );
+        app
+    };
+    assert_eq!(said(&mut open(None)), []);
+    for (still, phrase) in sentences {
+        let mut app = open(Some(still));
+        assert_eq!(said(&mut app), [phrase]);
+        press(
+            &mut app,
+            Press::Settings(SettingsPress::Backdrop(
+                baylee_client_core::graphics::Backdrop::Plain,
+            )),
+        );
+        assert_eq!(said(&mut app), [], "a plain backdrop has nothing to move");
+    }
 }

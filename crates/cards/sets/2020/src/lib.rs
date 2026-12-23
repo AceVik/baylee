@@ -99,6 +99,8 @@ pub mod arasta_of_the_endless_web;
 pub mod archaeomender;
 #[path = "cmr/archelos_lagoon_mystic.rs"]
 pub mod archelos_lagoon_mystic;
+#[path = "cmr/archon_of_coronation.rs"]
+pub mod archon_of_coronation;
 #[path = "pznr/archon_of_emeria.rs"]
 pub mod archon_of_emeria;
 #[path = "thb/archon_of_falling_stars.rs"]
@@ -461,6 +463,8 @@ pub mod dreadful_apathy;
 pub mod dreadwurm;
 #[path = "pthb/dream_trawler.rs"]
 pub mod dream_trawler;
+#[path = "thb/dreamshaper_shaman.rs"]
+pub mod dreamshaper_shaman;
 #[path = "thb/dreamstalker_manticore.rs"]
 pub mod dreamstalker_manticore;
 #[path = "iko/dreamtail_heron.rs"]
@@ -487,6 +491,8 @@ pub mod eidolon_of_obstruction;
 pub mod eidolon_of_philosophy;
 #[path = "m21/elder_gargaroth.rs"]
 pub mod elder_gargaroth;
+#[path = "cmr/eligeth_crossroads_augur.rs"]
+pub mod eligeth_crossroads_augur;
 #[path = "m21/eliminate.rs"]
 pub mod eliminate;
 #[path = "thb/elite_instructor.rs"]
@@ -847,6 +853,10 @@ pub mod inevitable_end;
 pub mod ingenuity_engine;
 #[path = "znr/inordinate_rage.rs"]
 pub mod inordinate_rage;
+#[path = "pznr/inscription_of_insight.rs"]
+pub mod inscription_of_insight;
+#[path = "pznr/inscription_of_ruin.rs"]
+pub mod inscription_of_ruin;
 #[path = "thb/inspire_awe.rs"]
 pub mod inspire_awe;
 #[path = "iko/inspired_ultimatum.rs"]
@@ -885,12 +895,16 @@ pub mod kabira_takedown;
 pub mod kaervek_the_spiteful;
 #[path = "cmr/kamahl_heart_of_krosa.rs"]
 pub mod kamahl_heart_of_krosa;
+#[path = "cmr/kamahl_s_will.rs"]
+pub mod kamahl_s_will;
 #[path = "cmr/kangee_s_lieutenant.rs"]
 pub mod kangee_s_lieutenant;
 #[path = "cmr/kangee_sky_warden.rs"]
 pub mod kangee_sky_warden;
 #[path = "thb/karametra_s_blessing.rs"]
 pub mod karametra_s_blessing;
+#[path = "pznr/kargan_intimidator.rs"]
+pub mod kargan_intimidator;
 #[path = "znr/kargan_warleader.rs"]
 pub mod kargan_warleader;
 #[path = "pznr/kaza_roil_chaser.rs"]
@@ -903,6 +917,8 @@ pub mod kazandu_nectarpot;
 pub mod kazandu_stomper;
 #[path = "znr/kazuul_s_fury.rs"]
 pub mod kazuul_s_fury;
+#[path = "cmr/kediss_emberclaw_familiar.rs"]
+pub mod kediss_emberclaw_familiar;
 #[path = "m21/keen_glidemaster.rs"]
 pub mod keen_glidemaster;
 #[path = "iko/keensight_mentor.rs"]
@@ -961,6 +977,8 @@ pub mod lagonna_band_storyteller;
 pub mod lampad_of_death_s_vigil;
 #[path = "iko/lava_serpent.rs"]
 pub mod lava_serpent;
+#[path = "c20/lavabrink_floodgates.rs"]
+pub mod lavabrink_floodgates;
 #[path = "m21/leafkin_avenger.rs"]
 pub mod leafkin_avenger;
 #[path = "pznr/legion_angel.rs"]
@@ -1227,6 +1245,8 @@ pub mod nylea_s_intervention;
 pub mod nymris_oona_s_trickster;
 #[path = "thb/nyx_herald.rs"]
 pub mod nyx_herald;
+#[path = "pthb/nyxbloom_ancient.rs"]
+pub mod nyxbloom_ancient;
 #[path = "thb/nyxborn_brute.rs"]
 pub mod nyxborn_brute;
 #[path = "thb/nyxborn_colossus.rs"]
@@ -1937,6 +1957,8 @@ pub mod turntimber_symbiosis;
 pub mod tuya_bearclaw;
 #[path = "m21/twinblade_assassins.rs"]
 pub mod twinblade_assassins;
+#[path = "c20/twinning_staff.rs"]
+pub mod twinning_staff;
 #[path = "pthb/tymaret_calls_the_dead.rs"]
 pub mod tymaret_calls_the_dead;
 #[path = "thb/tymaret_chosen_from_death.rs"]

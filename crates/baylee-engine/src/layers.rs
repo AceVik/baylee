@@ -838,6 +838,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::GreatestPowerOfItsController(_)
         | Filter::SharesNameWithAnotherPermanent
         | Filter::SharesNameWithPermanent(_)
+        | Filter::SharesNameWithCardInGraveyard(_)
         | Filter::SharesAColorWith(_)
         | Filter::SharesColorWithMostCommon(_)
         | Filter::SharesCreatureTypeWith(_)
@@ -868,6 +869,8 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::SharesTypeWithReference(_)
         | Filter::SharesCardTypeWithRemembered
         | Filter::SharesCardTypeWithReference
+        | Filter::SharesNameWithReference
+        | Filter::PowerAtMostReference
         | Filter::SharesSubtypeWithCommander => {
             matches!(
                 modifier,
@@ -1090,6 +1093,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::CmcAtLeast(_)
         | Filter::ManaCostIs(_)
         | Filter::XInManaCost
+        | Filter::PreparedSpell
         | Filter::LoyaltyAbility
         | Filter::InZone(_)
         | Filter::Kicked
@@ -1619,6 +1623,13 @@ fn apply(
         | Modifier::OpponentsCantActivate
         | Modifier::UnspentManaStays { .. }
         | Modifier::UnspentManaBecomes(_)
+        | Modifier::TappedManaInstead(_)
+        | Modifier::CantBeTurnedFaceUp
+        | Modifier::CantAttackPlayer { .. }
+        | Modifier::InsteadOfLosing(_)
+        | Modifier::DoesInstead(_)
+        | Modifier::SkipExtraTurns { .. }
+        | Modifier::SkipUpkeepStep { .. }
         | Modifier::CantBecomeUntapped
         | Modifier::InsteadOfDestruction(_)
         | Modifier::DrawBeforeConniving
@@ -1639,7 +1650,6 @@ fn apply(
         | Modifier::PlayersCantLose
         | Modifier::NamedPlayersCantLose(_)
         | Modifier::PlayersCantWin(_)
-        | Modifier::DoesInstead(_)
         | Modifier::CantLoseLife { .. }
         | Modifier::NoLossForZeroLife { .. }
         | Modifier::LifeGainDrawsInstead { .. }
@@ -1785,6 +1795,7 @@ fn apply(
         | Modifier::GrantTriggeredUpToOne { .. }
         | Modifier::GrantTriggeredDefinition(_)
         | Modifier::CantPhaseOut
+        | Modifier::CantPhaseIn
         | Modifier::Goaded
         | Modifier::ManaIsAnyColor
         | Modifier::SpendManaAs { .. }

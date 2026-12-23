@@ -119,7 +119,7 @@ pub(crate) fn control(app: &mut App, id: &'static str, index: u8) -> Option<Enti
     for (entity, stop) in controls.iter(world) {
         assert_eq!(stop.table, ORDER.name);
         assert!(ORDER.stops.contains(&stop.id), "unknown stop {stop:?}");
-        if (stop.id, stop.item) == (id, index) {
+        if (stop.id, stop.item) == (id, u16::from(index)) {
             assert!(found.replace(entity).is_none(), "repeated stop {stop:?}");
         }
     }

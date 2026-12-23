@@ -410,6 +410,16 @@ async fn the_room_passes_to_whoever_has_been_there_longest() {
     );
     assert_eq!(status, 200, "{body}");
     assert!(body.contains("\"host\":\"latesix#"), "{body}");
+
+    // Each hand-over has every deck of the table judged anew, so thirty a
+    // minute are enough. The one refused above was the first of them.
+    let answers: Vec<u16> = (0..30)
+        .map(|_| {
+            let path = format!("/lobby/games/{game_id}/host");
+            http(port, "POST", &path, Some(&late), "{\"seat\":1}").0
+        })
+        .collect();
+    assert_eq!((answers[0], answers[28], answers[29]), (200, 200, 429));
 }
 
 #[tokio::test]

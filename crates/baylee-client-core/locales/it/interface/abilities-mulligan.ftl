@@ -23,6 +23,13 @@ RiotAskNamed = Sommossa ({ $permanent }): entra con un segnalino +1/+1? (No le d
 UnleashAsk = Scatenare: entra con un segnalino +1/+1? (Non può bloccare finché ha un segnalino +1/+1)
 UnleashAskNamed = Scatenare ({ $permanent }): entra con un segnalino +1/+1? (Non può bloccare finché ha un segnalino +1/+1)
 HudSuspected = Sospettato
+HudMonstrous = Mostruosa
+HudRenowned = Rinomata
+HudSaddled = Sellata
+HudSolved = Risolto
+HudHarnessed = Imbrigliato
+AlreadyMonstrous = Già mostruosa: non ha effetto
+AlreadyHarnessed = Già imbrigliato: non ha effetto
 HudDoesNotUntap = Non STAPpa
 OpeningHandBattlefieldAsk = Mano iniziale: inizi la partita con questa carta sul campo di battaglia?
 OpeningHandRevealAsk = Mano iniziale: riveli questa carta dalla tua mano iniziale?
@@ -60,6 +67,9 @@ CommanderInsteadOfLibrary = Il tuo comandante starebbe per andare nel grimorio. 
 UseRegenerationShield = Usi una protezione da rigenerazione? No usa la rigenerazione del permanente e conserva la protezione.
 UseShieldCounter = Usi un segnalino scudo invece di rigenerare?
 UseDamageClearingReplacement = Sostituisci la distruzione rimuovendo tutti i danni assegnati? No usa un’altra sostituzione applicabile.
+ReplaceDestructionBy = Sostituisci la distruzione con ciò che fa { $card }? No usa un’altra sostituzione applicabile.
+UnspentManaBy = Cambiare il mana non speso come dice { $card } invece di perderlo? No usa l’altro effetto.
+AttackInstead = Che cosa attacca? Scegli uno di questi, o nessuno per attaccare il giocatore.
 ApplyAdditionalCountersNext =
     Applichi ora { $count } { $count ->
         [one] segnalino addizionale
@@ -96,6 +106,7 @@ TokenOfferOthers =
        *[other] { $count } altre pedine
     }
 TopOfLibraryOrBottom = La tua carta va nel grimorio. La metti in cima? (No la mette in fondo.)
+SecondFromTopOrBottom = La tua carta va nel grimorio. La metti al secondo posto dalla cima? (No la mette in fondo.)
 ClashPutOnBottom = Metti la carta rivelata in fondo al tuo grimorio? (No la lascia in cima.)
 TakeOneOfType = Metti fino a una carta { $card_type } nella tua mano
 SkipTurnToUntap = Salti questo turno per STAPpare questo permanente?

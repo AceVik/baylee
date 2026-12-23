@@ -79,6 +79,7 @@ pub(crate) fn filter_reads_board_state(filter: &baylee_cards_dsl::Filter) -> boo
         | Filter::AttachedHostOfRemembered
         | Filter::BlockedByRemembered
         | Filter::SharesNameWithPermanent(_)
+        | Filter::SharesNameWithCardInGraveyard(_)
         | Filter::SharesNameWithAnotherPermanent => true,
         Filter::And(parts) | Filter::Or(parts) => parts.iter().any(filter_reads_board_state),
         Filter::Not(f)
@@ -110,7 +111,9 @@ fn filter_reads_reference_at(filter: &baylee_cards_dsl::Filter, depth: u8) -> bo
         | Filter::NotControlledByReferenceController
         | Filter::SharesCreatureTypeWithOtherTarget
         | Filter::SharesTypeWithReference(_)
-        | Filter::SharesCardTypeWithReference => true,
+        | Filter::PowerAtMostReference
+        | Filter::SharesCardTypeWithReference
+        | Filter::SharesNameWithReference => true,
         Filter::CmcAtMostAmount(amt)
         | Filter::CmcEqualsAmount(amt)
         | Filter::PowerAtMostAmount(amt)
@@ -132,6 +135,7 @@ fn filter_reads_reference_at(filter: &baylee_cards_dsl::Filter, depth: u8) -> bo
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
         | Filter::SharesNameWithPermanent(f)
+        | Filter::SharesNameWithCardInGraveyard(f)
         | Filter::TargetsYouControl(f) => filter_reads_reference_at(f, depth),
         _ => false,
     }
@@ -551,6 +555,7 @@ fn filter_reads_crime(filter: &baylee_cards_dsl::Filter, depth: u8) -> bool {
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
         | Filter::SharesNameWithPermanent(f)
+        | Filter::SharesNameWithCardInGraveyard(f)
         | Filter::TargetsYouControl(f) => filter_reads_crime(f, depth),
         _ => false,
     }
@@ -864,6 +869,7 @@ fn filter_reads_expend(filter: &baylee_cards_dsl::Filter, depth: u8) -> bool {
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
         | Filter::SharesNameWithPermanent(f)
+        | Filter::SharesNameWithCardInGraveyard(f)
         | Filter::TargetsYouControl(f) => filter_reads_expend(f, depth),
         _ => false,
     }
@@ -1504,6 +1510,18 @@ pub(crate) fn card_reads_exiled_by(def: &CardDef) -> bool {
     })
 }
 
+/// Whether `def` triggers on cards a player's spells and abilities exile from
+/// a library (`Trigger::ExiledFromLibraryBy`).
+pub(crate) fn card_reads_library_exiles(def: &CardDef) -> bool {
+    use baylee_cards_dsl::parts::{Part, Parts};
+    def.any_part(&mut |part| {
+        matches!(
+            part,
+            Part::Trigger(baylee_cards_dsl::Trigger::ExiledFromLibraryBy { .. })
+        )
+    })
+}
+
 /// Whether `def` asks for a base power or toughness (CR 208.4b).
 pub(crate) fn card_reads_base_pt(def: &CardDef) -> bool {
     use baylee_cards_dsl::Filter;
@@ -1556,6 +1574,19 @@ pub(crate) fn card_reads_life_lost_last_turn(def: &CardDef) -> bool {
     card_reads_pred(
         def,
         &|cond| matches!(cond, baylee_cards_dsl::Condition::LifeLostLastTurn { .. }),
+        &|_| false,
+    )
+}
+
+pub(crate) fn card_reads_noncombat_damage_last_turn(def: &CardDef) -> bool {
+    card_reads_pred(
+        def,
+        &|cond| {
+            matches!(
+                cond,
+                baylee_cards_dsl::Condition::NoncombatDamageLastTurn(_)
+            )
+        },
         &|_| false,
     )
 }
@@ -1862,6 +1893,7 @@ fn filter_matches(
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
         | Filter::SharesNameWithPermanent(f)
+        | Filter::SharesNameWithCardInGraveyard(f)
         | Filter::TargetsYouControl(f) => filter_matches(f, cond_pred, amt_pred, depth),
         _ => false,
     }
@@ -2404,6 +2436,7 @@ fn filter_reads_cast_origin_zone(filter: &baylee_cards_dsl::Filter, depth: u8) -
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
         | Filter::SharesNameWithPermanent(f)
+        | Filter::SharesNameWithCardInGraveyard(f)
         | Filter::TargetsYouControl(f)
         | Filter::ActivatedAbilityFrom(f)
         | Filter::AbilityFrom(f)
@@ -2571,6 +2604,9 @@ fn trigger_reads_cast_origin_zone(trigger: &baylee_cards_dsl::Trigger) -> bool {
         | Trigger::Performs { filter: f, .. }
         | Trigger::CountersPut { filter: f, .. }
         | Trigger::CountersPutTogether { filter: f, .. }
+        | Trigger::AttackersNumber { attackers: f, .. }
+        | Trigger::LoyaltyAbilityActivatedFor { filter: f, .. }
+        | Trigger::DealsCombatDamageToPlayerWithout { source: f, .. }
         | Trigger::DamageAtOnce {
             source: f,
             to: DealtTo::Anything | DealtTo::Player(_),
@@ -2583,9 +2619,18 @@ fn trigger_reads_cast_origin_zone(trigger: &baylee_cards_dsl::Trigger) -> bool {
         } => filter_reads_cast_origin_zone(source, 0) || filter_reads_cast_origin_zone(f, 0),
         Trigger::AnyOf(alternatives) => alternatives.iter().any(trigger_reads_cast_origin_zone),
         Trigger::OnlyOnce(event) => trigger_reads_cast_origin_zone(event),
-        Trigger::SpellCastTargeting { spell, target, .. } => {
+        Trigger::SpellCastTargeting { spell, target, .. }
+        | Trigger::SpellCastAt {
+            spell,
+            permanent: target,
+            ..
+        } => {
             filter_reads_cast_origin_zone(spell, 0)
                 || target.is_some_and(|tf| filter_reads_cast_origin_zone(tf, 0))
+        }
+        Trigger::SpellOrAbility { spell, ability, .. } => {
+            spell.is_some_and(|sf| filter_reads_cast_origin_zone(sf, 0))
+                || ability.is_some_and(|used| filter_reads_cast_origin_zone(used.source, 0))
         }
         Trigger::BecomesTargetEx { target, source, .. } => {
             target.is_some_and(|tf| filter_reads_cast_origin_zone(tf, 0))
@@ -2925,6 +2970,7 @@ fn filter_has_surveilled(filter: &baylee_cards_dsl::Filter, depth: u8) -> bool {
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
         | Filter::SharesNameWithPermanent(f)
+        | Filter::SharesNameWithCardInGraveyard(f)
         | Filter::TargetsYouControl(f) => filter_has_surveilled(f, depth + 1),
         _ => false,
     }

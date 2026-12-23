@@ -225,16 +225,24 @@ impl Tier {
     }
 
     /// Whether a detail is drawn at this tier. Counters that threaten the
-    /// seat (poison, commander damage) and the hand are drawn at every
-    /// tier but the narrowest, which keeps the hand alone.
+    /// seat (poison, commander damage), the Ring and the hand are drawn at
+    /// every tier but the narrowest, which keeps the hand alone.
     const fn shows(self, detail: Detail) -> bool {
         match (self, detail) {
             (Self::Mid, Detail::Exile(_)) => false,
             (_, Detail::Hand { .. })
             | (Self::Full | Self::Mid, _)
-            | (Self::Compact, Detail::Poison(_) | Detail::Commander(_)) => true,
+            | (Self::Compact, Detail::Poison(_) | Detail::Commander(_) | Detail::Ring(_)) => true,
             (Self::Compact | Self::Pip, _) => false,
         }
+    }
+
+    /// Whether a detail is drawn on `plate`'s chip: what the tier shows, and
+    /// never more than six. Exile gives way to the seventh, so a seat with
+    /// every counter keeps the row as short as the banner beside it needs
+    /// (`the_banner_lies_on_no_seat_and_no_chip`); its plate says them all.
+    fn says(self, plate: &SeatPlate, detail: Detail) -> bool {
+        self.shows(detail) && (plate.details.len() <= 6 || !matches!(detail, Detail::Exile(_)))
     }
 
     /// The widest tier whose row fits a window `window_w` wide at text step
@@ -293,7 +301,7 @@ fn chip_width(facts: &SeatFacts, tier: Tier, step: f32, lang: Lang) -> f32 {
             .plate
             .details
             .iter()
-            .filter(|d| tier.shows(**d))
+            .filter(|d| tier.says(&facts.plate, **d))
             .map(|d| {
                 let unlimited = matches!(
                     d,
@@ -810,7 +818,10 @@ pub fn sync_players(
         .factor()
         .max((controls.hit / CHIP_H).min(1.6));
     let seats = roster(&duel, lang);
-    let margin = px(if seats.len() <= 2 {
+    // Two plates fit beside the sheet over a finger's tray and stay down. On
+    // a phone the tray itself can be wider than that sheet (a payment with a
+    // sentence before it), and the plates stood on its first word.
+    let margin = px(if seats.len() <= 2 && !controls.roomy() {
         0.
     } else {
         controls.rise()
@@ -1541,21 +1552,31 @@ fn write(
                 GROUP_GAP,
             ));
         }
-        for detail in facts.plate.details.iter().filter(|d| tier.shows(**d)) {
+        for detail in facts
+            .plate
+            .details
+            .iter()
+            .filter(|d| tier.says(&facts.plate, **d))
+        {
             let loud = if detail.dangerous() {
                 palette::DANGER
             } else {
                 ink
             };
             let mark = crate::hud::seatbar::attached::detail_glyph(*detail);
-            parts.push(table_icon(
-                commands,
-                fonts,
-                mark,
-                if detail.dangerous() { loud } else { soft },
-                ICON_GAP,
-                step,
-            ));
+            parts.push(if let Some(mark) = mark {
+                table_icon(
+                    commands,
+                    fonts,
+                    mark,
+                    if detail.dangerous() { loud } else { soft },
+                    ICON_GAP,
+                    step,
+                )
+            } else {
+                let size = ICON_PT * step;
+                crate::hud::ringmark::outline(commands, facts.player, size, ICON_GAP)
+            });
             let unlimited = matches!(
                 detail,
                 Detail::Hand {

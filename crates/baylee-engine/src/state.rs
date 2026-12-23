@@ -34,6 +34,7 @@ mod fork;
 mod hash;
 mod hidden_exile;
 mod lane_mixed2;
+mod later_sacrifice;
 mod life_gain;
 mod lifetimes;
 pub use life_gain::PendingLifeGain;
@@ -54,8 +55,10 @@ mod setup;
 mod supplies;
 #[cfg(test)]
 mod tests;
+mod turned_face_up;
 pub(crate) mod unspent_mana;
 mod upkeep_history;
+mod who_says;
 
 pub(crate) use hash::{
     SnapshotMemo, characteristics_fingerprint, mana_cost_fingerprint, provenance_digest,
@@ -77,6 +80,7 @@ pub(crate) use reads::{
     filter_reaches_other_zones, filter_reads_board_state, filter_reads_reference,
     modifier_reads_combat, trigger_reads_chosen_name,
 };
+pub use unspent_mana::ManaTurns;
 
 /// Registry seam: the engine resolves card definitions through this trait
 /// and never depends on the compiled registry directly — a future runtime
@@ -199,6 +203,9 @@ pub struct Player {
     pub rad: u16,
     /// Experience counters.
     pub experience: u16,
+    /// Counters without a rule of their own, by the id a card gave their kind
+    /// (`baylee_cards_dsl::counters`); only kinds the player has.
+    pub named_counters: std::collections::BTreeMap<u16, u16>,
     /// Persistent designation earned through storied (CR 702.195).
     pub enduring_story: bool,
     /// The city's blessing, earned through ascend and kept for the rest of
@@ -1604,11 +1611,59 @@ impl GameState {
         } else {
             by
         };
-        self.change_life_by_exactly(player, by, cause);
+        let lost = self.change_life_by_exactly(player, by, cause);
+        self.record_life_lost_to(player, lost, cause);
     }
 
-    /// [`Self::change_life_now`] once nothing is to happen instead any more.
-    pub(crate) fn change_life_by_exactly(&mut self, player: PlayerId, by: i32, cause: Cause) {
+    /// [`Self::change_life`] for what a spell or ability `whose` controls makes
+    /// a player gain or lose where an answer to its question is carried out,
+    /// outside of `resolve::run`.
+    pub(crate) fn change_life_for(
+        &mut self,
+        whose: PlayerId,
+        player: PlayerId,
+        by: i32,
+        cause: Cause,
+    ) {
+        let before = self.active_exiler.replace(whose);
+        self.change_life(player, by, cause);
+        self.active_exiler = before;
+    }
+
+    /// Tells the journal whose spell or ability made `player` lose `lost` life:
+    /// the one that is resolving, or else the one its controller pays for
+    /// (CR 119.4). Written only while a [`Trigger::LosesExactLifeTo`] watches,
+    /// as `record_attachment` does.
+    ///
+    /// [`Trigger::LosesExactLifeTo`]: baylee_cards_dsl::Trigger::LosesExactLifeTo
+    fn record_life_lost_to(&mut self, player: PlayerId, lost: u32, cause: Cause) {
+        let whose = match (self.active_exiler, cause) {
+            (Some(controller), _) => controller,
+            (None, Cause::Cost) => player,
+            (None, _) => return,
+        };
+        if lost > 0
+            && self.has_trigger_observer(|trigger| {
+                matches!(trigger, baylee_cards_dsl::Trigger::LosesExactLifeTo { .. })
+            })
+        {
+            self.journal.record(GameEvent::LifeLostTo {
+                player,
+                amount: lost,
+                whose,
+            });
+        }
+    }
+
+    /// [`Self::change_life_now`] once nothing is to happen instead any more:
+    /// how much was lost. Damage comes here too, since the damage causes that
+    /// loss (CR 120.3a), not the spell or ability that had a source deal it.
+    pub(crate) fn change_life_by_exactly(
+        &mut self,
+        player: PlayerId,
+        by: i32,
+        cause: Cause,
+    ) -> u32 {
         // A resolving instruction continues after its controller leaves
         // (CR 608.2m), but the departed seat's retained information must
         // remain what it was immediately before leaving (CR 800.4i).
@@ -1617,13 +1672,13 @@ impl GameState {
             || (by < 0 && self.cant_lose_life(player))
             || (by > 0 && self.cant_gain_life(player))
         {
-            return;
+            return 0;
         }
         let seat = player.get() as usize;
         let old = self.players[seat].life;
         let Some(new) = old.checked_add(by) else {
             self.numeric_failure = Some("life total exceeds i32");
-            return;
+            return 0;
         };
         // CR 810.9: one player's event and history, one shared total.
         for head in self.heads(player) {
@@ -1660,6 +1715,7 @@ impl GameState {
                 }
             }
         }
+        u32::try_from(i64::from(old) - i64::from(new)).unwrap_or(0)
     }
 
     /// Taps or untaps a permanent — **the** door, and the reason it is one.

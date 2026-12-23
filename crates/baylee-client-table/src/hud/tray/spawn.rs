@@ -646,7 +646,12 @@ pub(super) fn spawn_tray(
             && max > 0
         {
             let chosen = answering.map_or(0, baylee_client_core::Interaction::declared);
-            let words = if min == max {
+            // Where the answer has to reach a sum, how many cards it takes is no
+            // help: the sum is what is counted.
+            let sum = answering.and_then(baylee_client_core::Interaction::sum_tally);
+            let words = if let Some(sum) = sum {
+                sum.said(lang)
+            } else if min == max {
                 Phrase::BrowseTallyExact.fill(lang, &[&chosen.to_string(), &max.to_string()])
             } else {
                 Phrase::BrowseTallyUpTo.fill(lang, &[&chosen.to_string(), &max.to_string()])

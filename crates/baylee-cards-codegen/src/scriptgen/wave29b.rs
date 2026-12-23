@@ -1969,6 +1969,7 @@ impl Tx<'_> {
                         | "TargetSpec::AnyOpponent"
                         | "TargetSpec::Player(PlayerRel::Chosen)"
                         | "TargetSpec::PlayerWhoAttackedThisTurn"
+                        | "TargetSpec::ActiveOpponent"
                 )
             );
         if !has_chosen_player {

@@ -1,4 +1,5 @@
 //! The decision actor and the owner of the resources are separate identities.
+use baylee_core::color::{Color, ColorSet};
 use baylee_core::ids::{ObjectId, PlayerId};
 use baylee_view::{HandObject, PlayerView, PublicObject, TargetRef};
 
@@ -118,6 +119,77 @@ fn shown_owner(view: &PlayerView, id: ObjectId) -> Option<PlayerId> {
         .chain(&view.shared_hands)
         .find(|hand| hand.cards.iter().any(|card| card.id == id))
         .map(|hand| hand.player)
+}
+
+/// The mana symbols the asking price wants among the cards exiled for it:
+/// their color and how many ("fifteen or more black mana symbols among their
+/// mana costs"). Read off the ability the question's note names, as the
+/// question itself states no sum. An answer that falls short is kept and the
+/// rest is asked for.
+#[must_use]
+pub fn symbols_wanted(note: &baylee_engine::engine::DecisionNote) -> Option<(Color, u8)> {
+    use baylee_cards_dsl::{AbilityDef, CostPart};
+    let (card, face) = note.printed?;
+    let index = usize::try_from(note.ability?).ok()?;
+    let def = baylee_cards::by_index(card)?;
+    let (AbilityDef::Activated { cost, .. } | AbilityDef::ActivatedConditional { cost, .. }) =
+        def.abilities_for_face(usize::from(face)).get(index)?
+    else {
+        return None;
+    };
+    cost.parts.iter().find_map(|part| match part {
+        CostPart::ExileForSymbols { color, least, .. } => Some((*color, *least)),
+        _ => None,
+    })
+}
+
+/// How many mana symbols of `color` are in the mana cost of `card`, as the
+/// engine counts them (`baylee_engine::eval::mana_symbols_of`). A hybrid
+/// symbol of that color is one (CR 107.4).
+#[must_use]
+pub fn symbols_in_cost(card: &PublicObject, color: Color) -> u32 {
+    let Some(face) = card.card else {
+        return 0;
+    };
+    let Some(def) = baylee_cards::by_index(face.index) else {
+        return 0;
+    };
+    let at = usize::from(face.face);
+    // Off the stack a split card has the costs of both halves (CR 709.4b),
+    // which its mana value tells; any other card has that of the face it shows.
+    let whole = def
+        .faces
+        .get(at)
+        .is_some_and(|shown| shown.mana_cost.cmc() == card.mana_value);
+    let faces = if whole {
+        &def.faces[at..=at]
+    } else {
+        def.faces
+    };
+    faces
+        .iter()
+        .map(|face| face.mana_cost.symbols_of(ColorSet::from_slice(&[color])))
+        .sum()
+}
+
+/// How many symbols of `color` the cards `player` gave to such a price in an
+/// earlier, short answer brought. A card given already is not offered again
+/// and stays where it is until the whole cost is paid (CR 601.2h): it is the
+/// card of that color in the graveyard that the question leaves out.
+#[must_use]
+pub fn symbols_given(
+    view: &PlayerView,
+    player: PlayerId,
+    offered: &[ObjectId],
+    color: Color,
+) -> u32 {
+    view.graveyards
+        .get(usize::from(player.get()))
+        .into_iter()
+        .flatten()
+        .filter(|card| card.colors.contains(color) && !offered.contains(&card.id))
+        .map(|card| symbols_in_cost(card, color))
+        .sum()
 }
 
 #[cfg(test)]

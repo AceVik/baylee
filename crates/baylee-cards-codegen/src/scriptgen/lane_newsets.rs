@@ -126,42 +126,6 @@ impl Tx<'_> {
         ))
     }
 
-    /// "If [a player] would lose life, they lose twice that much life
-    /// instead", from whatever they would lose it.
-    pub(super) fn newsets_twice_the_life(&mut self, mut p: Params) -> Option<()> {
-        let who = match p.take("ValidPlayer").as_deref() {
-            None | Some("Player") => "PlayerRel::EachPlayer",
-            Some("You") => "PlayerRel::You",
-            Some("Opponent" | "Player.Opponent") => "PlayerRel::EachOpponent",
-            Some("Player.EnchantedBy") => "PlayerRel::EnchantedPlayer",
-            Some(_) => return None,
-        };
-        let mut body = self.lane_faults_body(&mut p, "ReplaceEffect")?;
-        let value = body.take("VarValue")?;
-        let value = self.svars.get(value.trim()).unwrap_or(&value).trim();
-        if value != "ReplaceCount$Amount/Twice"
-            || body.take("VarName").as_deref() != Some("Amount")
-            || !body.exhausted()
-        {
-            return None;
-        }
-        let mut cond = self.static_conditions(&mut p, "twice the life lost with `CheckSVar`")?;
-        match p.take("PlayerTurn").as_deref() {
-            None => {}
-            Some("True") if cond.is_empty() => {
-                cond = ", condition = Some(Condition::YourTurn)".to_string();
-            }
-            Some(_) => return None,
-        }
-        p.exhausted().then(|| {
-            self.push_static_with_cond(
-                "Filter::Any",
-                &format!("Modifier::DoesInstead(DeedInstead::LoseTwiceTheLife {{ who: {who} }})"),
-                &cond,
-            );
-        })
-    }
-
     /// "If you would create one or more tokens, you may instead create that
     /// many …": a token of its own, copies of the permanent this is attached
     /// to, or copies of one the player chooses. `p` is the replacement

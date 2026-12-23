@@ -515,6 +515,8 @@ pub mod the_witch_s_vanity;
 pub mod threadbind_clique;
 #[path = "pwoe/three_blind_mice.rs"]
 pub mod three_blind_mice;
+#[path = "woe/three_bowls_of_porridge.rs"]
+pub mod three_bowls_of_porridge;
 #[path = "pwoe/thunderous_debut.rs"]
 pub mod thunderous_debut;
 #[path = "woc/timber_paladin.rs"]
@@ -561,6 +563,8 @@ pub mod virtue_of_knowledge;
 pub mod virtue_of_loyalty;
 #[path = "pwoe/virtue_of_persistence.rs"]
 pub mod virtue_of_persistence;
+#[path = "pwoe/virtue_of_strength.rs"]
+pub mod virtue_of_strength;
 #[path = "woe/voracious_vermin.rs"]
 pub mod voracious_vermin;
 #[path = "woe/warehouse_tabby.rs"]

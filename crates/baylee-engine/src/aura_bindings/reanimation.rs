@@ -9,7 +9,7 @@ use crate::state::{DelayedAction, DelayedTrigger, DelayedWhen, GameState};
 use crate::text_changes::TextChangeMap;
 use crate::zone::{Zone, ZoneLocation, ZonePosition};
 use baylee_cards_dsl::Effect;
-use baylee_core::ids::{DamageSourceRef, PlayerId};
+use baylee_core::ids::{DamageSourceRef, ObjectId, PlayerId};
 
 /// The second half runs after all entry replacements and static registration,
 /// before any state-based action or triggered ability is put on the stack.
@@ -151,19 +151,28 @@ pub(crate) fn finish_reanimation(state: &mut GameState, finish: ReanimationFinis
 /// "That creature's controller sacrifices it" follows the object even if
 /// control or card types changed, but never follows it through a zone change.
 pub(crate) fn sacrifice_event(state: &mut GameState, res: &mut Resolution) {
-    let Some(event) = event_reference(state, res) else {
+    let Some((event, controller)) = sacrificable_event(state, res) else {
         return;
     };
-    if !live_battlefield(state, event) {
+    if state.has_left(controller) {
         return;
     }
-    let Some(object) = state.object(event.object) else {
-        return;
-    };
-    let controller = object.controller;
-    if state.has_left(controller) || !state.can_be_sacrificed(event.object, Some(res.controller)) {
-        return;
+    let _ = crate::resolve::sacrifice_in_resolution(state, res, &[event], Some(res.controller));
+}
+
+/// The event's object while it is still there to sacrifice, with its
+/// controller.
+fn sacrificable_event(state: &GameState, res: &Resolution) -> Option<(ObjectId, PlayerId)> {
+    let event = event_reference(state, res)?;
+    if !live_battlefield(state, event)
+        || !state.can_be_sacrificed(event.object, Some(res.controller))
+    {
+        return None;
     }
-    let _ =
-        crate::resolve::sacrifice_in_resolution(state, res, &[event.object], Some(res.controller));
+    Some((event.object, state.object(event.object)?.controller))
+}
+
+/// "You may sacrifice it": only what is its controller's own (CR 701.21a).
+pub(crate) fn can_sacrifice_event(state: &GameState, res: &Resolution) -> bool {
+    sacrificable_event(state, res).is_some_and(|(_, controller)| controller == res.controller)
 }

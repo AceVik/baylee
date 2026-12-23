@@ -88,7 +88,9 @@ pub(super) fn ask_separator(
 #[must_use]
 pub fn resume_pile(state: &mut GameState, res: &mut Resolution, index: usize) -> Flow {
     subjects::begin_resume(state, res);
-    let flow = resume_pile_inner(state, res, index);
+    let flow = super::lane_effects2::answered(state, res, |state, res| {
+        resume_pile_inner(state, res, index)
+    });
     subjects::flush(state, res);
     flow
 }
@@ -234,6 +236,9 @@ fn resume_chosen_player_inner(
             };
             super::subjects::flush(state, res);
             flow
+        }
+        Some(AwaitingOp::StandIn(waiting)) => {
+            super::departed::stood_in(state, res, *waiting, chosen)
         }
         Some(AwaitingOp::ChoosePlayerFrom) => {
             super::subjects::begin_resume(state, res);

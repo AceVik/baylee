@@ -7,6 +7,7 @@
 //! best-effort by design: a corrupt, missing or unreadable store must never
 //! stop the game from starting.
 
+use baylee_client_core::i18n::{Lang, Phrase};
 use bevy::prelude::Resource;
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -40,6 +41,32 @@ pub fn open_store() {
 #[must_use]
 pub fn store_is_open() -> bool {
     OPEN.load(Ordering::Acquire)
+}
+
+/// How the player left the chat at the foot of the table: folded until they
+/// take it out. Stored by name.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TableChat {
+    /// It stands beside the hand.
+    Open,
+    /// Folded away: only its button is there, with a count.
+    #[default]
+    Folded,
+}
+
+impl TableChat {
+    /// Whether it stands.
+    #[must_use]
+    pub fn is_open(&self) -> bool {
+        *self == Self::Open
+    }
+
+    /// Whether it is folded, as it is before anybody took it out.
+    #[must_use]
+    pub fn is_folded(&self) -> bool {
+        *self == Self::Folded
+    }
 }
 
 /// The lobby chat window's size in unscaled interface pixels.
@@ -144,6 +171,11 @@ pub struct ClientSettings {
     /// docked on the window's foot, where it always stood.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chat_window_at: Option<ChatWindowPlace>,
+    /// The chat at the foot of the table (`crate::hud::hand_leaves_room`):
+    /// folded until the player takes it out, and then open at the next table
+    /// too, until they fold it again.
+    #[serde(default, skip_serializing_if = "TableChat::is_folded")]
+    pub table_chat: TableChat,
     /// Where the stack panel was dragged to on this device (the owner,
     /// 16.12.2026); `None` keeps it in its column under the report button,
     /// where it always stood. Here and not in `Preferences` for
@@ -343,6 +375,7 @@ impl Default for ClientSettings {
             zone_view: baylee_client_core::browser::ViewMode::default(),
             chat_window: None,
             chat_window_at: None,
+            table_chat: TableChat::Folded,
             stack_panel_at: None,
             last_username: String::new(),
             gateways: Vec::new(),
@@ -555,9 +588,35 @@ impl ClientSettings {
     }
 }
 
+/// Why the client's store kept nothing of what it was handed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Refused {
+    /// The system's own words: a full disk, a folder nobody may write.
+    Said(String),
+    /// The browser gives this page no store at all.
+    Shut,
+    /// The browser's store holds as much as a page may keep.
+    Full,
+}
+
+impl Refused {
+    /// The reason in the player's language, as it follows
+    /// [`Phrase::SeatNotSaved`].
+    #[must_use]
+    pub fn words(&self, lang: Lang) -> String {
+        match self {
+            Self::Said(why) => why.clone(),
+            Self::Shut => Phrase::StoreShut.text(lang).to_string(),
+            Self::Full => Phrase::StoreFull.text(lang).to_string(),
+        }
+    }
+}
+
 /// The native back end: JSON files in the platform config dir.
 #[cfg(not(target_arch = "wasm32"))]
 pub mod store {
+    use super::Refused;
+
     /// The file the client's own settings live in.
     const SETTINGS: &str = "client-settings.json";
 
@@ -598,9 +657,9 @@ pub mod store {
     /// # Errors
     ///
     /// The system's words for a disk that is full or may not be written.
-    pub fn keep_named(name: &str, text: &str) -> Result<(), String> {
+    pub fn keep_named(name: &str, text: &str) -> Result<(), Refused> {
         path(name).map_or(Ok(()), |path| {
-            write_at_checked(&path, text).map_err(|e| e.to_string())
+            write_at_checked(&path, text).map_err(|e| Refused::Said(e.to_string()))
         })
     }
 
@@ -819,6 +878,8 @@ pub mod store {
 /// to the origin the client is served from.
 #[cfg(target_arch = "wasm32")]
 pub mod store {
+    use super::Refused;
+
     /// The `localStorage` key holding the settings JSON. Namespaced because a
     /// browser origin is shared with whatever else is served from it.
     const KEY: &str = "baylee:client-settings";
@@ -850,11 +911,11 @@ pub mod store {
     /// # Errors
     ///
     /// A store that is full or switched off.
-    pub fn keep_named(name: &str, text: &str) -> Result<(), String> {
+    pub fn keep_named(name: &str, text: &str) -> Result<(), Refused> {
         storage()
-            .ok_or("no storage")?
+            .ok_or(Refused::Shut)?
             .set_item(&format!("baylee:{name}"), text)
-            .map_err(|_| "storage is full".to_string())
+            .map_err(|_| Refused::Full)
     }
 
     /// Removes one named document, under the same namespace.
@@ -1033,6 +1094,7 @@ mod tests {
                 left: 220.0,
                 bottom: 96.0,
             }),
+            table_chat: super::TableChat::Folded,
             stack_panel_at: Some(super::StackPanelPlace {
                 left: 64.0,
                 top: 300.0,
@@ -1139,6 +1201,7 @@ mod tests {
         assert_eq!(read.table, written.table);
         assert_eq!(read.chat_window, written.chat_window);
         assert_eq!(read.chat_window_at, written.chat_window_at);
+        assert_eq!(read.table_chat, written.table_chat);
         assert_eq!(read.stack_panel_at, written.stack_panel_at);
         assert_eq!(read.adventure, written.adventure);
         assert_eq!(read.ranked_opponents, written.ranked_opponents);

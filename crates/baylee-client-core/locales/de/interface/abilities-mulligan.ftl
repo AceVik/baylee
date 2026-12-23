@@ -23,6 +23,13 @@ RiotAskNamed = Aufruhr ({ $permanent }): mit einer +1/+1-Marke ins Spiel kommen?
 UnleashAsk = Entfesseln: mit einer +1/+1-Marke ins Spiel kommen? (Kann mit einer +1/+1-Marke nicht blocken)
 UnleashAskNamed = Entfesseln ({ $permanent }): mit einer +1/+1-Marke ins Spiel kommen? (Kann mit einer +1/+1-Marke nicht blocken)
 HudSuspected = Verdächtigt
+HudMonstrous = Monströs
+HudRenowned = Berühmt
+HudSaddled = Aufgesattelt
+HudSolved = Gelöst
+HudHarnessed = Gebändigt
+AlreadyMonstrous = Bereits monströs: Das bewirkt nichts mehr
+AlreadyHarnessed = Bereits gebändigt: Das bewirkt nichts mehr
 HudDoesNotUntap = Enttappt nicht
 OpeningHandBattlefieldAsk = Starthand: das Spiel mit dieser Karte auf dem Schlachtfeld beginnen?
 OpeningHandRevealAsk = Starthand: diese Karte aus deiner Starthand offen vorzeigen?
@@ -60,6 +67,9 @@ CommanderInsteadOfLibrary = Dein Commander käme in die Bibliothek. Stattdessen 
 UseRegenerationShield = Einen Regenerationsschild verbrauchen? „Nein“ nutzt die eigene Regeneration des Permanents und bewahrt den Schild.
 UseShieldCounter = Eine Schildmarke statt Regeneration einsetzen?
 UseDamageClearingReplacement = Zerstörung ersetzen und stattdessen allen markierten Schaden entfernen? „Nein“ nutzt einen anderen anwendbaren Ersatzeffekt.
+ReplaceDestructionBy = Zerstörung durch das ersetzen, was { $card } stattdessen tut? „Nein“ nutzt einen anderen anwendbaren Ersatzeffekt.
+UnspentManaBy = Nicht ausgegebenes Mana so umwandeln, wie { $card } es sagt, statt es zu verlieren? „Nein“ nutzt den anderen Effekt.
+AttackInstead = Was greift sie an? Wähle eins davon oder keins, dann greift sie den Spieler an.
 ApplyAdditionalCountersNext =
     Als Nächstes { $count } { $count ->
         [one] zusätzliche Marke
@@ -93,6 +103,7 @@ TokenOfferOthers =
        *[other] { $count } andere Spielsteine
     }
 TopOfLibraryOrBottom = Deine Karte kommt in deine Bibliothek. Oben drauf? („Nein“ legt sie nach unten.)
+SecondFromTopOrBottom = Deine Karte kommt in deine Bibliothek. An die zweite Stelle von oben? („Nein“ legt sie nach unten.)
 ClashPutOnBottom = Aufgedeckte Karte unter deine Bibliothek legen? („Nein“ lässt sie oben.)
 TakeOneOfType = Nimm bis zu eine Karte vom Typ { $card_type } auf deine Hand
 SkipTurnToUntap = Diesen Zug überspringen, um dieses Permanent zu enttappen?

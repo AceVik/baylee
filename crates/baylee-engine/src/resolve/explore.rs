@@ -11,6 +11,10 @@ pub(super) fn start(
     res: &mut Resolution,
     target: TargetSpec,
 ) -> Option<Pending> {
+    if !super::deeds_instead::settled(res) {
+        let (creature, ..) = resolve_explorer(state, res, target)?;
+        super::deeds_instead::twice(res, state.explores_again(creature));
+    }
     let (_, _, player) = resolve_explorer(state, res, target)?;
     let scries = u8::try_from(
         state
@@ -30,29 +34,46 @@ pub(super) fn start(
             .count(),
     )
     .unwrap_or(u8::MAX);
-    if scries > 0 {
-        if let Some(card) = state
-            .zones
-            .list(ZoneLocation::Library(player))
-            .last()
-            .copied()
-        {
-            res.awaiting = Some(AwaitingOp::ExploreScry {
-                player,
-                target,
-                remaining: scries - 1,
-            });
-            return Some(look_question(
-                player,
-                vec![card],
-                ArrangePlace::LibraryBottom,
-            ));
-        }
-        for _ in 0..scries {
-            state.record_scry_of_nothing(player, 1);
-        }
+    if let Some(question) = scry_first(state, res, player, target, scries) {
+        return Some(question);
     }
     explore_now(state, res, target)
+}
+
+/// "Instead you scry 1, then that creature explores", for each such effect
+/// still to come: the question about the next one, or `None` once the
+/// creature explores.
+fn scry_first(
+    state: &mut GameState,
+    res: &mut Resolution,
+    player: baylee_core::ids::PlayerId,
+    target: TargetSpec,
+    scries: u8,
+) -> Option<Pending> {
+    for remaining in (0..scries).rev() {
+        let Some(count) = state.scries_instead(player, 1) else {
+            continue;
+        };
+        let looked: Vec<_> = state
+            .zones
+            .list(ZoneLocation::Library(player))
+            .iter()
+            .rev()
+            .take(count as usize)
+            .copied()
+            .collect();
+        if looked.is_empty() {
+            state.record_scry_of_nothing(player, u8::try_from(count).unwrap_or(u8::MAX));
+            continue;
+        }
+        res.awaiting = Some(AwaitingOp::ExploreScry {
+            player,
+            target,
+            remaining,
+        });
+        return Some(look_question(player, looked, ArrangePlace::LibraryBottom));
+    }
+    None
 }
 
 pub(super) fn resume_scry(
@@ -71,23 +92,10 @@ pub(super) fn resume_scry(
     for &card in top.iter().rev() {
         let _ = state.move_object(card, library, ZonePosition::Top, Cause::Effect);
     }
-    state.record_player_scried(player, 1);
-    if remaining > 0 {
-        if let Some(card) = state.zones.list(library).last().copied() {
-            res.awaiting = Some(AwaitingOp::ExploreScry {
-                player,
-                target,
-                remaining: remaining - 1,
-            });
-            return Some(look_question(
-                player,
-                vec![card],
-                ArrangePlace::LibraryBottom,
-            ));
-        }
-        for _ in 0..remaining {
-            state.record_scry_of_nothing(player, 1);
-        }
+    let count = u8::try_from(top.len() + bottom.len()).unwrap_or(u8::MAX);
+    state.record_player_scried(player, count.max(1));
+    if let Some(question) = scry_first(state, res, player, target, remaining) {
+        return Some(question);
     }
     explore_now(state, res, target)
 }

@@ -393,6 +393,7 @@ fn engine_ended(
         let party = game.world.as_ref().map(crate::world::duel::Binding::party);
         (game.ranked.is_some(), party, valid_ending)
     };
+    state.drafts.ended(game_id, &ended.winners);
     let valid_duel = record.complete() && matches!(ended.winners.as_slice(), [] | [0 | 1]);
     record.ended(crate::record::Ending {
         // The frozen party size identifies the first team's prefix even

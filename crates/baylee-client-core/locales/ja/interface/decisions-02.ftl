@@ -2,6 +2,10 @@ NounCardsToHand =
     { $count ->
        *[other] 手札に加えるカード
     }
+NounCardsToHandOf =
+    { $count ->
+       *[other] { $player }の手札に加えるカード
+    }
 NounCardsToBottom =
     { $count ->
        *[other] あなたのライブラリーの一番下に置くカード

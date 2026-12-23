@@ -218,7 +218,6 @@ WorldGlow = Lichtschein
 WorldVignette = Randabdunklung
 WorldShadows = Dynamische Schatten
 WorldAmbience = Umgebungsgeräusche
-WorldEffects = Soundeffekte
 
 LookSidePart = Seitenscheitel
 LookPageboy = Pagenschnitt

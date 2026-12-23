@@ -180,6 +180,10 @@ impl Tx<'_> {
             if self.zones_line(spec, chain).is_some() {
                 return Some(());
             }
+            self.put_back(&before, chain);
+            if self.zones2_line(spec, chain).is_some() {
+                return Some(());
+            }
             self.put_back(&refused, chain);
             None
         })

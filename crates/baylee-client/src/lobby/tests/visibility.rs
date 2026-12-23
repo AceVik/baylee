@@ -203,6 +203,99 @@ fn a_page_of_replays_that_did_not_come_can_be_asked_for_again() {
     );
 }
 
+/// A gateway that answers the pages of `GET /replays` with `answers`, one
+/// after another, and knows no other question; what it was asked for comes
+/// out of the receiver.
+fn replay_gateway(
+    answers: Vec<(u16, &'static str)>,
+) -> (String, std::sync::mpsc::Receiver<String>) {
+    use std::io::{Read as _, Write as _};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let base = format!("http://{}", listener.local_addr().expect("addr"));
+    let (asked, heard) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut answers = answers.into_iter();
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { return };
+            let mut raw = Vec::new();
+            let mut buf = [0u8; 1024];
+            while let Ok(n) = stream.read(&mut buf) {
+                raw.extend_from_slice(&buf[..n]);
+                if n == 0 || raw.windows(4).any(|w| w == b"\r\n\r\n") {
+                    break;
+                }
+            }
+            let text = String::from_utf8_lossy(&raw);
+            let line = text.lines().next().unwrap_or_default().to_string();
+            let (status, body) = if line.starts_with("GET /replays?offset") {
+                let answer = answers.next().unwrap_or((404, "{}"));
+                let _ = asked.send(line);
+                answer
+            } else {
+                (404, "{}")
+            };
+            let _ = write!(
+                stream,
+                "HTTP/1.1 {status} Answer\r\nContent-Type: application/json\r\n\
+                 Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+    (base, heard)
+}
+
+/// The first page of a visit: a gateway that is too busy for it, or answers
+/// with something else, leaves a button to ask again. With nothing held there
+/// was none, and the hosted games were missing until the tab was opened anew.
+#[test]
+fn a_first_page_of_replays_that_was_missed_leaves_a_button_to_ask_again() {
+    use crate::lobby::replays::Online;
+    use std::time::Duration;
+
+    fn answered(app: &mut App) -> Online {
+        for _ in 0..500 {
+            app.update();
+            let online = app.world().resource::<LobbyState>().replays.online;
+            if !matches!(online, Online::Asking(_) | Online::Unasked) {
+                return online;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        panic!("the page was never answered");
+    }
+
+    let older = Press::Replays(ReplaysPress::Older);
+    for missed in [(429, "{}"), (503, "{}"), (200, "no page")] {
+        let (base, heard) = replay_gateway(vec![missed, (200, r#"{"games":[],"total":0}"#)]);
+        let mut app = headless();
+        sized(&mut app, 1400.0);
+        stocked(&mut app);
+        {
+            let mut state = app.world_mut().resource_mut::<LobbyState>();
+            state.gateway = base;
+            state.replays.local_read = true;
+            // Held from an earlier visit: the first page is asked for all the
+            // same.
+            state.replays.library.online_held = 20;
+            state.replays.library.online_total = 20;
+            state.hub = Hub::Replays;
+        }
+        assert_eq!(answered(&mut app), Online::Missed, "{missed:?}");
+        app.update();
+        assert!(presses(&mut app).contains(&older), "{missed:?}");
+
+        press(&mut app, older);
+        assert_eq!(answered(&mut app), Online::Read);
+        app.update();
+        assert!(!presses(&mut app).contains(&older));
+        for _ in 0..2 {
+            let asked = heard.recv_timeout(Duration::from_secs(5)).expect("asked");
+            assert!(asked.starts_with("GET /replays?offset=0&"), "{asked}");
+        }
+    }
+}
+
 #[test]
 fn deck_history_menu_item_requires_online_gateway_session() {
     let mut offline = offline_app();

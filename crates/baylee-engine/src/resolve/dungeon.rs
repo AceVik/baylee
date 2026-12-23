@@ -137,6 +137,7 @@ fn enter(state: &mut GameState, res: &Resolution, dungeon: Dungeon, room: u8) {
     state.players[seat].dungeon_room = room + 1;
     let (effects, target) = rooms::effects(dungeon, room);
     state.reflexive.push(crate::trigger::PendingTrigger {
+        event_counters: None,
         source,
         controller: player,
         timestamp: state.object(source).map_or(0, |o| o.timestamp),

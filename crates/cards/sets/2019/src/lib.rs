@@ -339,6 +339,8 @@ pub mod chainer_nightmare_adept;
 pub mod chainwhip_cyclops;
 #[path = "war/challenger_troll.rs"]
 pub mod challenger_troll;
+#[path = "m20/chandra_flame_s_fury.rs"]
+pub mod chandra_flame_s_fury;
 #[path = "m20/chandra_novice_pyromancer.rs"]
 pub mod chandra_novice_pyromancer;
 #[path = "m20/chandra_s_embercat.rs"]
@@ -373,6 +375,8 @@ pub mod chulane_teller_of_tales;
 pub mod cindervines;
 #[path = "rna/civic_stalwart.rs"]
 pub mod civic_stalwart;
+#[path = "eld/clackbridge_troll.rs"]
+pub mod clackbridge_troll;
 #[path = "eld/claim_the_firstborn.rs"]
 pub mod claim_the_firstborn;
 #[path = "rna/clamor_shaman.rs"]
@@ -1281,6 +1285,8 @@ pub mod moat_piranhas;
 pub mod mob;
 #[path = "pwar/mobilized_district.rs"]
 pub mod mobilized_district;
+#[path = "sld/mohiam_imperial_truthsayer.rs"]
+pub mod mohiam_imperial_truthsayer;
 #[path = "m20/moldervine_reclamation.rs"]
 pub mod moldervine_reclamation;
 #[path = "mh1/moonblade_shinobi.rs"]
@@ -1723,6 +1729,8 @@ pub mod seven_dwarves;
 pub mod sevinne_s_reclamation;
 #[path = "c19/sevinne_the_chronoclasm.rs"]
 pub mod sevinne_the_chronoclasm;
+#[path = "sld/shai_hulud.rs"]
+pub mod shai_hulud;
 #[path = "eld/shambling_suit.rs"]
 pub mod shambling_suit;
 #[path = "m20/shared_summons.rs"]
@@ -2241,6 +2249,8 @@ pub mod wildfire_elemental;
 pub mod wildwood_tracker;
 #[path = "mh1/windcaller_aven.rs"]
 pub mod windcaller_aven;
+#[path = "mh1/winding_way.rs"]
+pub mod winding_way;
 #[path = "rna/windstorm_drake.rs"]
 pub mod windstorm_drake;
 #[path = "m20/winged_words.rs"]

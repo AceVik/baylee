@@ -23,6 +23,8 @@ pub mod aang_s_defense;
 pub mod aang_s_iceberg;
 #[path = "tla/aang_s_journey.rs"]
 pub mod aang_s_journey;
+#[path = "tla/aang_the_last_airbender.rs"]
+pub mod aang_the_last_airbender;
 #[path = "tle/aardvark_sloth.rs"]
 pub mod aardvark_sloth;
 #[path = "tla/abandon_attachments.rs"]
@@ -37,6 +39,12 @@ pub mod agna_qel_a;
 pub mod air_nomad_legacy;
 #[path = "tle/air_nomad_student.rs"]
 pub mod air_nomad_student;
+#[path = "ptla/airbender_ascension.rs"]
+pub mod airbender_ascension;
+#[path = "tla/airbender_s_reversal.rs"]
+pub mod airbender_s_reversal;
+#[path = "tla/airbending_lesson.rs"]
+pub mod airbending_lesson;
 #[path = "tla/airship_engine_room.rs"]
 pub mod airship_engine_room;
 #[path = "tle/allied_teamwork.rs"]
@@ -47,6 +55,10 @@ pub mod allies_at_last;
 pub mod animal_attendant;
 #[path = "tle/appa_aang_s_companion.rs"]
 pub mod appa_aang_s_companion;
+#[path = "tla/appa_loyal_sky_bison.rs"]
+pub mod appa_loyal_sky_bison;
+#[path = "ptla/appa_steadfast_guardian.rs"]
+pub mod appa_steadfast_guardian;
 #[path = "tle/appa_the_vigilant.rs"]
 pub mod appa_the_vigilant;
 #[path = "ptla/avatar_destiny.rs"]
@@ -73,6 +85,8 @@ pub mod badgermole_cub;
 pub mod barrels_of_blasting_jelly;
 #[path = "tla/beetle_headed_merchants.rs"]
 pub mod beetle_headed_merchants;
+#[path = "ptla/beifong_s_bounty_hunters.rs"]
+pub mod beifong_s_bounty_hunters;
 #[path = "tla/bender_s_waterskin.rs"]
 pub mod bender_s_waterskin;
 #[path = "tla/benevolent_river_spirit.rs"]
@@ -95,6 +109,8 @@ pub mod bumi_bash;
 pub mod bumi_eclectic_earthbender;
 #[path = "tla/bumi_king_of_three_trials.rs"]
 pub mod bumi_king_of_three_trials;
+#[path = "tle/bumi_s_feast_lecture.rs"]
+pub mod bumi_s_feast_lecture;
 #[path = "tla/buzzard_wasp_colony.rs"]
 pub mod buzzard_wasp_colony;
 #[path = "tla/callous_inspector.rs"]
@@ -115,6 +131,8 @@ pub mod chong_and_lily_nomads;
 pub mod combustion_technique;
 #[path = "tla/compassionate_healer.rs"]
 pub mod compassionate_healer;
+#[path = "tle/cracked_earth_technique.rs"]
+pub mod cracked_earth_technique;
 #[path = "tle/creeping_crystal_coating.rs"]
 pub mod creeping_crystal_coating;
 #[path = "tla/crescent_island_temple.rs"]
@@ -129,6 +147,8 @@ pub mod cunning_maneuver;
 pub mod curious_farm_animals;
 #[path = "tla/cycle_of_renewal.rs"]
 pub mod cycle_of_renewal;
+#[path = "tla/dai_li_agents.rs"]
+pub mod dai_li_agents;
 #[path = "tle/dai_li_censor.rs"]
 pub mod dai_li_censor;
 #[path = "tla/dai_li_indoctrination.rs"]
@@ -273,6 +293,8 @@ pub mod giant_koi;
 pub mod gilacorn;
 #[path = "tla/glider_kids.rs"]
 pub mod glider_kids;
+#[path = "tla/glider_staff.rs"]
+pub mod glider_staff;
 #[path = "ptla/great_divide_guide.rs"]
 pub mod great_divide_guide;
 #[path = "tla/guru_pathik.rs"]
@@ -417,6 +439,8 @@ pub mod momo_rambunctious_rascal;
 pub mod momo_s_heist;
 #[path = "tla/mongoose_lizard.rs"]
 pub mod mongoose_lizard;
+#[path = "tle/monk_gyatso.rs"]
+pub mod monk_gyatso;
 #[path = "tle/nightmares_and_daydreams.rs"]
 pub mod nightmares_and_daydreams;
 #[path = "tla/north_pole_gates.rs"]
@@ -481,6 +505,8 @@ pub mod rebellious_captives;
 pub mod reckless_blaze;
 #[path = "ptla/redirect_lightning.rs"]
 pub mod redirect_lightning;
+#[path = "tla/rockalanche.rs"]
+pub mod rockalanche;
 #[path = "tla/rocky_rebuke.rs"]
 pub mod rocky_rebuke;
 #[path = "tle/roku_s_mastery.rs"]
@@ -579,6 +605,8 @@ pub mod that_s_rough_buddy;
 pub mod the_art_of_tea;
 #[path = "tle/the_blue_spirit.rs"]
 pub mod the_blue_spirit;
+#[path = "tla/the_boulder_ready_to_rumble.rs"]
+pub mod the_boulder_ready_to_rumble;
 #[path = "tle/the_cabbage_merchant.rs"]
 pub mod the_cabbage_merchant;
 #[path = "tla/the_cave_of_two_lovers.rs"]
@@ -591,6 +619,8 @@ pub mod the_earth_king;
 pub mod the_fire_nation_drill;
 #[path = "ptla/the_legend_of_kuruk.rs"]
 pub mod the_legend_of_kuruk;
+#[path = "ptla/the_legend_of_kyoshi.rs"]
+pub mod the_legend_of_kyoshi;
 #[path = "ptla/the_legend_of_roku.rs"]
 pub mod the_legend_of_roku;
 #[path = "ptla/the_lion_turtle.rs"]
@@ -611,6 +641,10 @@ pub mod tiger_dillo;
 pub mod tiger_seal;
 #[path = "tla/tolls_of_war.rs"]
 pub mod tolls_of_war;
+#[path = "tle/toph_earthbending_master.rs"]
+pub mod toph_earthbending_master;
+#[path = "tle/toph_greatest_earthbender.rs"]
+pub mod toph_greatest_earthbender;
 #[path = "ptla/toph_hardheaded_teacher.rs"]
 pub mod toph_hardheaded_teacher;
 #[path = "tla/toph_the_blind_bandit.rs"]

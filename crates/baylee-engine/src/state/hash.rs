@@ -749,6 +749,10 @@ impl GameState {
                 h.u16(944);
                 h.u16(p.experience);
             }
+            if !p.named_counters.is_empty() {
+                h.u16(1029);
+                p.named_counters.hash(h);
+            }
             h.boolean(p.enduring_story);
             h.boolean(p.citys_blessing);
             h.i8(p.hand_modifier);
@@ -1239,10 +1243,25 @@ impl GameState {
                 h.u8(player.get());
             }
         }
+        self.hash_noncombat_damage_last_turn(h);
         // Lane "triggers2".
         if self.per_turn.deeds.tracked && !self.per_turn.deeds.items.is_empty() {
             h.u16(1064);
             self.per_turn.deeds.items.as_slice().hash(h);
+        }
+        // Lane "effects2": empty once triggers have been looked for.
+        let exiles = &self.per_turn.library_exiles.0;
+        if exiles.tracked && !exiles.items.is_empty() {
+            h.u16(827);
+            h.usize(exiles.items.len());
+            for (_, by, card) in &exiles.items {
+                h.u8(by.get());
+                h.u32(position(card.object));
+                h.u8(moves_since(
+                    self.object_or_departed(card.object),
+                    card.version,
+                ));
+            }
         }
         if self.first_spells.tracked && !self.first_spells.items.is_empty() {
             h.u16(1065);
@@ -1273,6 +1292,26 @@ impl GameState {
                 self.object_or_departed(object.object),
                 object.version,
             ));
+        }
+    }
+
+    /// Whom the last turn's noncombat damage was dealt to, and this turn's,
+    /// which is asked about on the next one.
+    fn hash_noncombat_damage_last_turn(&self, h: &mut Hasher) {
+        let last_turn = &self.per_turn.noncombat_damage_last_turn.0;
+        if !last_turn.tracked {
+            return;
+        }
+        let this_turn = self.per_turn.dealt_noncombat_damage();
+        if last_turn.items.is_empty() && this_turn.is_empty() {
+            return;
+        }
+        h.u16(1021);
+        for seats in [&last_turn.items, &this_turn] {
+            h.usize(seats.len());
+            for player in seats {
+                h.u8(player.get());
+            }
         }
     }
 
@@ -1949,6 +1988,15 @@ fn hash_waiting_turn_effects(
                     moves_since(state.object_or_departed(aura.object), aura.version).hash(h);
                 }
             }
+            crate::state::DelayedAction::RulesForTurn { source, during } => {
+                h.u8(255);
+                h.u16(1301);
+                delayed.controller.hash(h);
+                delayed.when.hash(h);
+                h.u32(position(source.object));
+                moves_since(state.object_or_departed(source.object), source.version).hash(h);
+                during.hash(h);
+            }
             _ => {}
         }
     }
@@ -2063,6 +2111,25 @@ fn hash_defender(h: &mut Hasher, defender: Defender, locate: impl Fn(ObjectId) -
     }
 }
 
+/// The cards exiled for the price, which the ability may name.
+fn exiled_situation(
+    h: &mut Hasher,
+    state: &GameState,
+    paid: &crate::object::PaidRecord,
+    position: &impl Fn(ObjectId) -> u32,
+) {
+    if paid.exiled.is_empty() {
+        return;
+    }
+    // Lane statics.
+    h.u16(989);
+    h.usize(paid.exiled.len());
+    for card in &paid.exiled {
+        h.u32(position(card.object));
+        hash_damage_source(h, state, card.object, card.version);
+    }
+}
+
 /// Hashes one object as a *situation*: everything a player could observe
 /// about it, with object references reduced to canonical positions.
 ///
@@ -2159,6 +2226,7 @@ fn hash_object_situation(
         mana::riders(h, state, paid, position);
         paid.fixed_mana_cost.hash(h);
         paid.mana_spending.hash(h);
+        exiled_situation(h, state, paid, position);
         // Lane mixed2.
         if let Some(helper) = paid.helped_by {
             h.u16(690);
@@ -2447,6 +2515,12 @@ fn hash_acquired_rider(h: &mut Hasher, rider: &crate::object::Rider) {
             h.u8(255);
             h.u16(606);
         }
+        crate::object::Rider::CounterJustPut(kind, n) => {
+            h.u8(255);
+            h.u16(1028);
+            kind.hash(h);
+            h.u16(*n);
+        }
         crate::object::Rider::BattleProtector(player) => {
             h.u8(79);
             player.hash(h);
@@ -2579,6 +2653,10 @@ fn hash_cast_keyword_rider(h: &mut Hasher, rider: &crate::object::Rider) {
             h.u8(*level);
         }
         crate::object::Rider::Suspected => h.u8(212),
+        crate::object::Rider::Harnessed => {
+            h.u8(255);
+            h.u16(824);
+        }
         crate::object::Rider::Solved => {
             h.u8(255);
             h.u16(610);
@@ -2927,6 +3005,7 @@ fn hash_player(h: &mut Hasher, player: &Player) {
         speed,
         rad,
         experience,
+        named_counters,
         enduring_story,
         citys_blessing,
         mana_pool,
@@ -2968,6 +3047,10 @@ fn hash_player(h: &mut Hasher, player: &Player) {
     if *experience != 0 {
         h.u16(944);
         experience.hash(h);
+    }
+    if !named_counters.is_empty() {
+        h.u16(1029);
+        named_counters.hash(h);
     }
     enduring_story.hash(h);
     citys_blessing.hash(h);
@@ -3455,6 +3538,10 @@ fn hash_object(h: &mut Hasher, obj: &GameObject) {
                 h.u8(*level);
             }
             Rider::Suspected => h.u8(212),
+            Rider::Harnessed => {
+                h.u8(255);
+                h.u16(824);
+            }
             Rider::Solved => {
                 h.u8(255);
                 h.u16(610);
@@ -3480,10 +3567,21 @@ fn hash_object(h: &mut Hasher, obj: &GameObject) {
                 h.u8(255);
                 h.u16(606);
             }
+            Rider::CounterJustPut(kind, n) => {
+                h.u8(255);
+                h.u16(1028);
+                kind.hash(h);
+                h.u16(*n);
+            }
             Rider::ExileInsteadOfGraveyard => h.u8(12),
             Rider::BottomInsteadOfGraveyard => {
                 h.u8(255);
                 h.u16(865);
+            }
+            Rider::LinkedPermanent(source) => {
+                h.u8(255);
+                h.u16(875);
+                source.hash(h);
             }
             Rider::Buyback => h.u8(92),
             Rider::GrantedSource(reference) => {
@@ -4316,6 +4414,10 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
             filter_hash(h, ordinary);
             filter_hash(h, promised);
         }
+        F::PowerAtMostReference => {
+            h.u8(255);
+            h.u16(700);
+        }
         F::ManaFromSpentAtLeast(kind, count) => {
             h.u8(255);
             h.u16(614);
@@ -4473,6 +4575,10 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
             h.u16(1102);
         }
         // Lane effects2.
+        F::PreparedSpell => {
+            h.u8(255);
+            h.u16(825);
+        }
         F::XInManaCost => {
             h.u8(255);
             h.u16(822);
@@ -4480,6 +4586,15 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
         F::LoyaltyAbility => {
             h.u8(255);
             h.u16(826);
+        }
+        F::SharesNameWithReference => {
+            h.u8(255);
+            h.u16(747);
+        }
+        F::SharesNameWithCardInGraveyard(inner) => {
+            h.u8(255);
+            h.u16(748);
+            filter_hash(h, inner);
         }
         F::AttachedToPlayer(who) => {
             h.u8(255);
@@ -4532,6 +4647,7 @@ fn filter_amount_depth_exceeds(filter: &baylee_cards_dsl::Filter, depth: u8) -> 
         | F::SharesCreatureTypeWith(inner)
         | F::ControllerControls(inner)
         | F::SharesNameWithPermanent(inner)
+        | F::SharesNameWithCardInGraveyard(inner)
         | F::TargetsYouControl(inner)
         | F::FirstMatchingSpellThisTurn(inner)
         | F::NthMatchingSpellThisTurn(_, inner)
@@ -4573,7 +4689,10 @@ fn amount_filter_depth_exceeds(amt: &baylee_cards_dsl::Amount, depth: u8) -> boo
         | A::TotalManaValueInZone { filter: f, .. }
         | A::DistinctExactManaCostsInZone { filter: f, .. }
         | A::DistinctCardTypesInZone { filter: f, .. } => filter_amount_depth_exceeds(f, depth),
-        A::ThisWay(tw) | A::ThisWayBy { what: tw, .. } => match tw {
+        A::ThisWay(tw)
+        | A::ThisWayBy { what: tw, .. }
+        | A::PlayersThisWay(tw)
+        | A::HighestThisWay(tw) => match tw {
             TW::Died(f)
             | TW::Destroyed(f)
             | TW::ExiledFromBattlefield(f)

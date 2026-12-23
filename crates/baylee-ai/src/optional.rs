@@ -220,6 +220,7 @@ fn first_may(effects: &[Effect], searches: bool) -> Option<Result<&'static [Effe
     effects.iter().find_map(|effect| match effect {
         Effect::MayDo { effects }
         | Effect::MayDoOnceEachTurn { effects }
+        | Effect::MayDoElse { then: effects, .. }
         | Effect::RepeatProcess {
             effects,
             optional: true,
@@ -253,6 +254,39 @@ fn first_may(effects: &[Effect], searches: bool) -> Option<Result<&'static [Effe
     })
 }
 
+/// How many cards "they may discard their hand. If they do, they draw seven
+/// cards" gives the player who is asked.
+fn new_hand(effects: &[Effect]) -> Option<u32> {
+    effects.iter().find_map(|effect| match effect {
+        Effect::AsPlayer {
+            effects:
+                [
+                    Effect::MayDo {
+                        effects:
+                            [
+                                Effect::DiscardHand {
+                                    who: PlayerRel::You,
+                                },
+                                Effect::DrawCards {
+                                    amount: baylee_cards_dsl::Amount::Fixed(cards),
+                                },
+                                ..,
+                            ],
+                    },
+                ],
+            ..
+        } => Some(*cards),
+        _ => None,
+    })
+}
+
+/// Whether a new hand of `cards` is more than this seat holds and leaves it a
+/// library. What a contract asks for is paid by who has already lost.
+fn takes_new_hand(view: &PlayerView, cards: u32) -> bool {
+    view.seat(view.seat)
+        .is_some_and(|me| me.hand_count < cards && me.library_count > cards)
+}
+
 /// Whether every "you may" in `effects` is a search of a library.
 fn offers_only_searches(effects: &[Effect]) -> bool {
     effects.iter().all(|effect| match effect {
@@ -276,6 +310,17 @@ fn searches_for(player: PlayerRel, effects: &[Effect]) -> bool {
         effects,
         [Effect::SearchLibraryOf { library, owner_searches: true, .. }] if *library == player
     )
+}
+
+/// What a no does, where the card says "if you don't".
+fn may_otherwise(effects: &[Effect]) -> Option<&'static [Effect]> {
+    effects.iter().find_map(|effect| match effect {
+        Effect::MayDoElse { otherwise, .. } => Some(*otherwise),
+        other => {
+            let (then, otherwise) = other.branches();
+            may_otherwise(then).or_else(|| may_otherwise(otherwise))
+        }
+    })
 }
 
 /// Whether the ability `source` names is Island Sanctuary's "you may skip
@@ -386,6 +431,55 @@ pub(crate) fn skips_draw(view: &PlayerView, hostile: impl Fn(PlayerId) -> bool) 
 }
 
 impl HeuristicAgent {
+    /// Whether `value` is more than the X of the spell or ability that set
+    /// this off, which is this seat's own.
+    fn raises_x(
+        &self,
+        view: &PlayerView,
+        id: ObjectId,
+        value: baylee_cards_dsl::Amount,
+        context: &baylee_engine::engine::DecisionContext<'_>,
+    ) -> bool {
+        let now = context
+            .event_object
+            .and_then(|id| view.object(id))
+            .and_then(|spell| spell.chosen_x)
+            .unwrap_or(0);
+        self.count(view, Origin::of(view, id), value, Aim::Source, context.x)
+            .is_some_and(|value| value > i64::from(now))
+    }
+
+    /// The answer to an offer known by what it is, before anybody looks at what
+    /// the yes would do.
+    fn known_offer(
+        &self,
+        view: &PlayerView,
+        source: Option<AbilityRef>,
+        context: &baylee_engine::engine::DecisionContext<'_>,
+    ) -> Option<bool> {
+        if is_draw_skip(source) {
+            return Some(skips_draw(view, |seat| self.hostile(seat, view.seat)));
+        }
+        if let Some(then) = crate::worth::ask_players::offer(context.effects) {
+            return Some(
+                context
+                    .source
+                    .is_some_and(|source| self.joins(view, source, then, context.x)),
+            );
+        }
+        // What unspent mana becomes: a color is asked about before colorless,
+        // and pays for more.
+        if source.is_some_and(|source| source.index == AbilityRef::UNSPENT_MANA) {
+            return Some(true);
+        }
+        if let Some(cards) = new_hand(context.effects) {
+            return Some(takes_new_hand(view, cards));
+        }
+        context
+            .tokens_instead
+            .map(|offer| crate::worth::better_instead(view, offer, 0))
+    }
+
     /// A "you may" (`YesNoPrompt::MayDo`): the known prompts by what they
     /// are, the rest by what the yes would do on this board — declined when
     /// it costs this seat or decks its library, taken when it is free or
@@ -398,16 +492,8 @@ impl HeuristicAgent {
         context: &baylee_engine::engine::DecisionContext<'_>,
     ) -> bool {
         let hostile = |seat| self.hostile(seat, view.seat);
-        if is_draw_skip(source) {
-            return skips_draw(view, hostile);
-        }
-        if let Some(then) = crate::worth::ask_players::offer(context.effects) {
-            return context
-                .source
-                .is_some_and(|source| self.joins(view, source, then, context.x));
-        }
-        if let Some(offer) = context.tokens_instead {
-            return crate::worth::better_instead(view, offer, 0);
+        if let Some(taken) = self.known_offer(view, source, context) {
+            return taken;
         }
         let then = match may_branch(context.effects) {
             Some(Ok(then)) => then,
@@ -465,6 +551,12 @@ impl HeuristicAgent {
         }) {
             return self.moves_counter_to_event(view, id, context.event_object, kind);
         }
+        if let [Effect::EventXBecomes { value }] = then {
+            return self.raises_x(view, id, *value, context);
+        }
+        if let Some(taken) = self.takes_control_exchange(view, then, id) {
+            return taken;
+        }
         // The resolving object's own target, when it has one: what "it" is
         // in the yes. For a triggered or activated ability on the stack,
         // `context.source` is the originating permanent (`res.source`), while
@@ -489,7 +581,9 @@ impl HeuristicAgent {
             })
             .map_or(Aim::Source, Aim::Object);
         if let Some(worth) = self.effects_worth(view, Origin::of(view, id), then, aim, context.x) {
-            return worth >= 0;
+            let instead = may_otherwise(context.effects)
+                .and_then(|no| self.effects_worth(view, Origin::of(view, id), no, aim, context.x));
+            return worth >= instead.unwrap_or(0);
         }
         if self.aims_by_side()
             && let Aim::Object(target_id) = aim

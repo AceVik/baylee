@@ -259,8 +259,12 @@ pub mod imperious_mindbreaker;
 pub mod imposing_grandeur;
 #[path = "vow/infestation_expert.rs"]
 pub mod infestation_expert;
+#[path = "vow/innocent_traveler.rs"]
+pub mod innocent_traveler;
 #[path = "pvow/inspired_idea.rs"]
 pub mod inspired_idea;
+#[path = "vow/into_the_night.rs"]
+pub mod into_the_night;
 #[path = "pvow/investigator_s_journal.rs"]
 pub mod investigator_s_journal;
 #[path = "voc/kamber_the_plunderer.rs"]

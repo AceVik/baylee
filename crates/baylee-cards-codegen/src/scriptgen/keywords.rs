@@ -1463,7 +1463,7 @@ impl Tx<'_> {
         if rest.contains(':') {
             return self.deny(format!("a `Flashback` with extra fields `{rest}`"));
         }
-        let (mana, raw_parts) = self.lane_flashback_pieces(rest)?;
+        let (mana, raw_parts) = self.lane_faults_flashback_cost(rest)?;
         // `cast_wizard` pays `TapN { .. }` (not `TapOther`) for alternative
         // / flashback spell casts (`paid_as_an_alternative_cost`), so promote
         // single-permanent `tapXType<1/...>` from `TapOther` to `TapN { .. }`.
@@ -1488,6 +1488,10 @@ impl Tx<'_> {
                 || part.starts_with("Discard(")
                 || part.starts_with("ReturnToHand(")
                 || part.starts_with("TapN {")
+                || part.starts_with("Behold(")
+                || part.starts_with("SacrificeX(")
+                || part.starts_with("DiscardX(")
+                || part.starts_with("ExileFromGraveyardX(")
         };
         if (mana.is_empty() && parts.is_empty()) || !parts.iter().all(paid) {
             return self.deny(format!("a `Flashback` cost `{rest}` the cast cannot pay"));

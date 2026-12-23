@@ -92,6 +92,10 @@ impl Noted {
             tokens_instead: self.tokens_instead.as_ref(),
             optional_mana_offer: None,
             event_object: None,
+            kicked: matches!(
+                note.cast_mode,
+                Some(baylee_engine::choice::CastModeKind::Kicked)
+            ),
         }
     }
 }

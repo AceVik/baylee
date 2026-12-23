@@ -23,6 +23,13 @@ RiotAskNamed = Émeute ({ $permanent }) : arriver avec un marqueur +1/+1 ? (Non 
 UnleashAsk = Acharnement : arriver avec un marqueur +1/+1 ? (Ne peut pas bloquer avec un marqueur +1/+1)
 UnleashAskNamed = Acharnement ({ $permanent }) : arriver avec un marqueur +1/+1 ? (Ne peut pas bloquer avec un marqueur +1/+1)
 HudSuspected = Suspectée
+HudMonstrous = Monstrueuse
+HudRenowned = Renommée
+HudSaddled = Sellée
+HudSolved = Résolue
+HudHarnessed = Maîtrisée
+AlreadyMonstrous = Déjà monstrueuse : cela ne fait rien
+AlreadyHarnessed = Déjà maîtrisée : cela ne fait rien
 HudDoesNotUntap = Ne se dégage pas
 OpeningHandBattlefieldAsk = Main de départ : commencer la partie avec cette carte sur le champ de bataille ?
 OpeningHandRevealAsk = Main de départ : révéler cette carte de votre main de départ ?
@@ -60,6 +67,9 @@ CommanderInsteadOfLibrary = Votre commander devrait aller dans votre bibliothèq
 UseRegenerationShield = Utiliser un bouclier de régénération ? Non utilise la régénération du permanent et conserve le bouclier.
 UseShieldCounter = Utiliser un marqueur « bouclier » au lieu de régénérer ?
 UseDamageClearingReplacement = Remplacer la destruction en retirant toutes les blessures marquées ? Non utilise un autre remplacement applicable.
+ReplaceDestructionBy = Remplacer la destruction par ce que fait { $card } ? Non utilise un autre remplacement applicable.
+UnspentManaBy = Transformer le mana non dépensé comme le dit { $card } au lieu de le perdre ? Non utilise l’autre effet.
+AttackInstead = Qu’attaque-t-elle ? Choisissez l’un d’eux, ou aucun pour attaquer le joueur.
 ApplyAdditionalCountersNext =
     Appliquer ensuite { $count } { $count ->
         [one] marqueur supplémentaire
@@ -96,6 +106,7 @@ TokenOfferOthers =
        *[other] { $count } autres jetons
     }
 TopOfLibraryOrBottom = Votre carte va dans votre bibliothèque. Au-dessus ? (Non la met en dessous.)
+SecondFromTopOrBottom = Votre carte va dans votre bibliothèque. En deuxième position à partir du dessus ? (Non la met en dessous.)
 ClashPutOnBottom = Mettre la carte révélée au-dessous de votre bibliothèque ? (Non la laisse au-dessus.)
 TakeOneOfType = Mettez jusqu’à une carte { $card_type } dans votre main
 SkipTurnToUntap = Passer ce tour pour dégager ce permanent ?

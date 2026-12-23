@@ -113,7 +113,8 @@ impl Duel {
             object,
             route,
             offered,
-            cost: stream::notation(&cost),
+            // With its Phyrexian symbols, whichever way each is paid.
+            cost: stream::notation(&self.draft_cost().unwrap_or(cost)),
             pool,
             life: seat.life,
             own_turn: view.is_active(payer),

@@ -130,10 +130,10 @@ pub static SPIRIT_X_X_WHITE: TokenDef = TokenDef {
 };
 
 pub use ability::{
-    AbilityDef, ActivationLimit, ActivationTiming, ActivationX, ActivationZone, AmountCmp,
-    AttackedTargetKind, Condition, CopyMod, CounterPlacementSubject, DealtTo, KeywordAction,
-    LifeTotalOperand, ModeCount, OncePer, SpellMode, StepKind, TappedMana, TargetSourceKind,
-    Trigger, TriggerEventKind, TriggerModes, TriggerZone,
+    AbilityDef, ActivatedUse, ActivationLimit, ActivationTiming, ActivationX, ActivationZone,
+    AmountCmp, AttackedTargetKind, Condition, CopyMod, CounterPlacementSubject, DealtTo,
+    KeywordAction, LandOrigin, LifeTotalOperand, ModeCount, OncePer, SpellMode, StepKind,
+    TappedMana, TargetSourceKind, Trigger, TriggerEventKind, TriggerModes, TriggerZone,
 };
 pub use build::prelude;
 pub use build::{
@@ -153,13 +153,13 @@ pub use effect::{
     FaceDownSpec, Find, LookRest, ManaDistribution, ManaRestriction, ManaSource, ManaUse,
     ManaValueBound, ManaValueCmp, ModalRestriction, MoveCounterCount, MoveCounterDest,
     MoveCounterSource, MoveSubject, MultiPlayerChoice, MultiPlayerChoiceAggregate,
-    NumberChoiceKind, PeekPickDest, PeekRestDest, PlayCostMode, PlayCount, PlaySource, PlayWindow,
-    PlayerFilter, PlayerRel, PriceTogether, ReflexiveEvent, ReflexiveWhen, RemoveCounterCount,
-    RemoveCounterSubject, RepeatDomain, RevealUntilFound, RevealUntilRest, SearchDest,
-    SecretNumberChoice, SkippedPart, SourceLeaveAction, SpendRider, StateSubject, StateTransition,
-    SubtypeKind, TargetChooser, TargetConstraint, TargetMeasure, TargetReq, TargetSlot, TargetSpec,
-    ThisWay, TokenDef, TriggerRemember, TurnDeed, VariablePayKind, VoteObjectAction, VoteOption,
-    VoteOutcome, ZoneSel,
+    NumberChoiceKind, PaymentKind, PeekPickDest, PeekRestDest, PlayCostMode, PlayCount, PlaySource,
+    PlayWindow, PlayerFilter, PlayerRel, PriceTogether, ReflexiveEvent, ReflexiveWhen,
+    RemoveCounterCount, RemoveCounterSubject, RepeatDomain, RevealUntilFound, RevealUntilRest,
+    SearchCount, SearchDest, SearchDistinct, SecretNumberChoice, SkippedPart, SourceLeaveAction,
+    SpendRider, StateSubject, StateTransition, SubtypeKind, TargetChooser, TargetConstraint,
+    TargetMeasure, TargetRelation, TargetReq, TargetSlot, TargetSpec, ThisWay, TokenDef,
+    TriggerRemember, TurnDeed, VariablePayKind, VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
 };
 // Lane "zones", 22.12.2026.
 pub use effect::{AskNeeds, CardPick, LibraryPlace, PickFrom, SearchShuffle, SpellDetour};
@@ -187,9 +187,10 @@ pub use static_ability::{
     CounterReplaceOp, DamageAmountReplacement, DamageRecipients, DamageRiderScope, DamagedByScope,
     DeedInstead, DestructionInstead, DrawInstead, Duration, EntryInsteadZone, EntryPredicate,
     EquipTargetMetric, GraveyardAltKind, GraveyardExileRider, GraveyardRedirectDest,
-    HandSizeChange, LAYERS, Layer, LifeGainOp, MiracleGrant, Modifier, MultiDrawReplacementKind,
-    NextDrawReplacement, PtCount, ReplacementRule, SpellCastMetric, StaticAbility, TargetCostCheck,
-    TokensInstead, TriggerCause, ZonePlayCastRider, ZonePlayGrant, ZonePlayManaSpending,
+    HandSizeChange, LAYERS, Layer, LifeGainOp, LossInstead, MiracleGrant, Modifier,
+    MultiDrawReplacementKind, NextDrawReplacement, PtCount, ReplacementRule, SpellCastMetric,
+    StaticAbility, TappedProduction, TargetCostCheck, TokensInstead, TriggerCause,
+    ZonePlayCastRider, ZonePlayGrant, ZonePlayManaSpending,
 };
 pub use static_rule::{
     Activations, StaticRule, TapPower, TapUse, cant_be_copied, cost_or_instead, harmonize_cost,

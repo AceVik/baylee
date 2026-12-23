@@ -118,6 +118,15 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         let wb = casting::waterbend_sources(&self.state, *player);
                         taps.iter().all(|id| wb.contains(id))
                     }
+                    resolve::ManaPaymentOutcome::Together { price, chosen } => {
+                        resolve::price_together::still_payable(
+                            &self.state,
+                            res,
+                            *player,
+                            price,
+                            chosen,
+                        )
+                    }
                     _ => true,
                 };
                 wb_ok
@@ -387,6 +396,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         self.awaiting_answer = true;
     }
 
+    // Clippy counts it as small where a pointer is four bytes, as in a browser.
+    #[allow(clippy::unnecessary_box_returns)]
     pub(super) fn combat_window_start(&self, player: PlayerId) -> Box<WindowStart> {
         let mut opened = self.window_start(player);
         opened.partner_pool = self.state.other_head(player).map(|p| {

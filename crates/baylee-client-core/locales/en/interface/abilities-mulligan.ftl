@@ -55,6 +55,17 @@ UnleashAskNamed = Unleash ({ $permanent }): enter with a +1/+1 counter? (Can't b
 # Suspected battlefield designation label (CR 701.60)
 HudSuspected = Suspected
 
+# A mark the rules put on a permanent (CR 701.37b, 702.112b, 702.171b, 720.3b, 701.64b), on its label.
+HudMonstrous = Monstrous
+HudRenowned = Renowned
+HudSaddled = Saddled
+HudSolved = Solved
+HudHarnessed = Harnessed
+
+# Under an ability that would put on a mark the permanent has already (CR 701.37b, 701.64b).
+AlreadyMonstrous = Already monstrous: this does nothing
+AlreadyHarnessed = Already harnessed: this does nothing
+
 # A permanent an effect keeps from untapping during its controller's next
 # untap step (CR 502.3), such as after Ojutai, Soul of Winter's trigger
 HudDoesNotUntap = Doesn't untap
@@ -187,6 +198,17 @@ UseShieldCounter = Use a shield counter instead of regeneration?
 # Choose damage clearing instead of another destruction replacement.
 UseDamageClearingReplacement = Replace destruction by removing all marked damage? No uses another applicable replacement.
 
+# Choose what another card does instead of a destruction. $card is its name.
+# Arguments: card
+ReplaceDestructionBy = Replace the destruction with what { $card } does? No uses another applicable replacement.
+
+# Choose which card says what unspent mana becomes. $card is its name.
+# Arguments: card
+UnspentManaBy = Change unspent mana as { $card } says instead of losing it? No uses the other effect.
+
+# A creature that enters attacking: a planeswalker or battle instead of the player.
+AttackInstead = What does it attack? Choose one of these, or none to attack the player.
+
 # Order an additive counter replacement; declining applies another replacement first.
 # Arguments: count
 ApplyAdditionalCountersNext =
@@ -256,6 +278,8 @@ TokenOfferOthers =
 
 # Your card goes into your library: the top, or the bottom? (Subtlety)
 TopOfLibraryOrBottom = Your card goes into your library. On top? (No puts it on the bottom.)
+# Your card goes into your library: second from the top, or the bottom? (Temporal Cleansing)
+SecondFromTopOrBottom = Your card goes into your library. Second from the top? (No puts it on the bottom.)
 ClashPutOnBottom = Put the revealed card on the bottom of your library? (No leaves it on top.)
 
 # One card of a named card type into the hand, or none (Atraxa).

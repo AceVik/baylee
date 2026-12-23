@@ -31,11 +31,15 @@
 //! draws it and a mirror test in `baylee-client` reads the WGSL text and
 //! fails when the two drift.
 
-/// How many glyphs the crests can draw.
+/// How many crests are drawn with a glyph of the Mana font.
 ///
 /// Three for at most two crests: one of them is a token **or** a copy, which
 /// [`crate::board::Provenance`] already makes exclusive.
 pub const GLYPH_COUNT: usize = 3;
+
+/// How many crests there are: the font's, and the Ring-bearer's, whose mark
+/// is a circle the shader draws ([`GLYPH_RING`]).
+pub const CREST_COUNT: usize = GLYPH_COUNT + 1;
 
 /// The squirrel: a permanent with no card behind it.
 pub const GLYPH_TOKEN: usize = 0;
@@ -43,12 +47,16 @@ pub const GLYPH_TOKEN: usize = 0;
 pub const GLYPH_COPY: usize = 1;
 /// The shield: a commander.
 pub const GLYPH_COMMANDER: usize = 2;
+/// A plain circle: the creature a player chose as their Ring-bearer
+/// (CR 701.54a). Drawn by the shader and out of no font, so it has no entry
+/// in [`GLYPHS`] and no cell in the atlas.
+pub const GLYPH_RING: usize = 3;
 
 /// How many crests a permanent can ever wear at once.
 ///
-/// A commander that is also a token or a copy is the only pairing the rules
-/// allow, so two — and the third glyph is the other half of the first crest.
-pub const MAX_CRESTS: usize = 2;
+/// A commander that is also a token or a copy, which bears the Ring: the
+/// token and the copy share the first crest.
+pub const MAX_CRESTS: usize = 3;
 
 /// The glyph each mark is drawn with.
 ///
@@ -82,7 +90,7 @@ pub const GLYPHS: [char; GLYPH_COUNT] = [
 ];
 
 /// The paper each identity is, by its glyph index: the stock a token's, a
-/// copy's and a commander's crest is printed on.
+/// copy's, a commander's and a Ring-bearer's crest is printed on.
 ///
 /// Three papers, and each says the thing its mark says without being read as
 /// ink: verdigris is the colour of a thing conjured rather than printed,
@@ -90,23 +98,28 @@ pub const GLYPHS: [char; GLYPH_COUNT] = [
 /// what it was, and a commander is oxblood: not gilt, which is this client's
 /// word for "yours" and sits too close to the armed light and the offer's
 /// amber, and a commander with an ability to activate is the common case.
+/// The Ring-bearer's is the brass the Ring has everywhere else on the table
+/// (its owner's plate, its sheet), a little paler and yellower: one creature
+/// at most per player, and the amber lies on the felt round a card, never in
+/// its strip.
 ///
 /// **Card stock, not writing paper.** These are *linear* values — the card
 /// shader mixes in linear light and the framebuffer converts — displayed
 /// around 175 of 255: dark enough to hold ink, and to sit on a dark strip
 /// over a print without out-shouting it.
-pub const PAPER: [[f32; 3]; GLYPH_COUNT] = [
+pub const PAPER: [[f32; 3]; CREST_COUNT] = [
     [0.396, 0.440, 0.418], // token — verdigris
     [0.429, 0.385, 0.506], // copy — violet
     [0.44, 0.17, 0.15],    // commander — oxblood
+    [0.50, 0.40, 0.06],    // Ring-bearer — brass
 ];
 
-/// The ink every crest is printed in, on all three papers.
+/// The ink every crest is printed in, on every paper.
 ///
 /// Near-black, and darker than the slips' `0.035` it replaces, because of
 /// the oxblood: a mid-tone paper holds neither a light ink nor a merely dark
 /// one, and the slips' ink measured 3.5:1 on it. This one is 4.8:1 there and
-/// better on the other two, and [`the ink test`](self) runs over **every**
+/// better on the others, and [`the ink test`](self) runs over **every**
 /// paper rather than the one it was drawn against.
 pub const CREST_INK: [f32; 3] = [0.008, 0.007, 0.006];
 
@@ -120,8 +133,15 @@ pub const CREST_INK: [f32; 3] = [0.008, 0.007, 0.006];
 /// column this replaces could not do that, because at seven pixels a shield
 /// and a squirrel are both a blob and position was all that told them apart.
 /// [`PAPER`] is what took that job over.
+///
+/// The Ring-bearer's stands last: it is the one a creature gets and loses in
+/// play, so the others never move for it.
 #[must_use]
-pub fn marks(provenance: crate::board::Provenance, commander: bool) -> [Option<usize>; MAX_CRESTS] {
+pub fn marks(
+    provenance: crate::board::Provenance,
+    commander: bool,
+    ring_bearer: bool,
+) -> [Option<usize>; MAX_CRESTS] {
     let mut out = [None; MAX_CRESTS];
     let mut n = 0;
     let first = match provenance {
@@ -135,6 +155,10 @@ pub fn marks(provenance: crate::board::Provenance, commander: bool) -> [Option<u
     }
     if commander {
         out[n] = Some(GLYPH_COMMANDER);
+        n += 1;
+    }
+    if ring_bearer {
+        out[n] = Some(GLYPH_RING);
     }
     out
 }
@@ -147,30 +171,45 @@ mod tests {
     #[test]
     fn a_crest_says_what_the_permanent_is_and_nothing_else() {
         assert_eq!(
-            marks(Provenance::Token, false),
-            [Some(GLYPH_TOKEN), None],
+            marks(Provenance::Token, false, false),
+            [Some(GLYPH_TOKEN), None, None],
             "a token wears one crest"
         );
-        assert_eq!(marks(Provenance::Copy, false), [Some(GLYPH_COPY), None]);
-        assert_eq!(marks(Provenance::Printed, false), [None, None]);
         assert_eq!(
-            marks(Provenance::Printed, true),
-            [Some(GLYPH_COMMANDER), None],
+            marks(Provenance::Copy, false, false),
+            [Some(GLYPH_COPY), None, None]
+        );
+        assert_eq!(marks(Provenance::Printed, false, false), [None; MAX_CRESTS]);
+        assert_eq!(
+            marks(Provenance::Printed, true, false),
+            [Some(GLYPH_COMMANDER), None, None],
             "a bare commander takes the first crest rather than leaving it empty"
         );
         assert_eq!(
-            marks(Provenance::Token, true),
-            [Some(GLYPH_TOKEN), Some(GLYPH_COMMANDER)],
+            marks(Provenance::Token, true, false),
+            [Some(GLYPH_TOKEN), Some(GLYPH_COMMANDER), None],
             "and provenance stays in front of it"
+        );
+        assert_eq!(
+            marks(Provenance::Printed, false, true),
+            [Some(GLYPH_RING), None, None],
+            "a bearer that is nothing else wears one crest"
+        );
+        assert_eq!(
+            marks(Provenance::Copy, true, true),
+            [Some(GLYPH_COPY), Some(GLYPH_COMMANDER), Some(GLYPH_RING)],
+            "and the Ring comes after what the creature was before it"
         );
     }
 
-    /// The packing is only defensible while the papers are three different
+    /// The packing is only defensible while the papers are different
     /// colours, so this is the assertion the whole layout rests on.
     ///
-    /// Not a spelling check: the three are compared as *hues*, because two
+    /// Not a spelling check: they are compared as *hues*, because two
     /// papers a few degrees apart are one paper at the six pixels of frame a
-    /// table card shows, whatever their triples look like in a diff.
+    /// table card shows, whatever their triples look like in a diff. Brass
+    /// and oxblood are both warm, so that pair may stand closer in hue where
+    /// one of them is half again as light as the other.
     #[test]
     fn every_paper_is_its_own_colour() {
         fn hue(rgb: [f32; 3]) -> f32 {
@@ -193,23 +232,27 @@ mod tests {
         // violet since #274 — measures about 100, so this is the bound with
         // air under it.
         const APART: f32 = 60.0;
+        const APART_WHERE_ONE_IS_LIGHTER: f32 = 40.0;
+        let light = |[r, g, b]: [f32; 3]| 0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05;
         for (a, one) in PAPER.iter().enumerate() {
             for (b, other) in PAPER.iter().enumerate().skip(a + 1) {
                 let d = (hue(*one) - hue(*other)).abs();
                 let d = d.min(360.0 - d);
+                let (one_light, other_light) = (light(*one), light(*other));
+                let step = one_light.max(other_light) / one_light.min(other_light);
                 assert!(
-                    d >= APART,
+                    d >= APART || (d >= APART_WHERE_ONE_IS_LIGHTER && step >= 1.5),
                     "papers {a} and {b} are {d:.1}° apart: {one:?} and {other:?}"
                 );
             }
         }
     }
 
-    /// One ink on three papers, and the bound runs over **every** paper.
+    /// One ink on every paper, and the bound runs over **all** of them.
     ///
     /// A pair tuned on the paper it happened to be drawn against is the
-    /// failure this exists to stop: a crest is not one colour pair but three,
-    /// and the third is the one nobody looks at — which is what happened
+    /// failure this exists to stop: a crest is not one colour pair but several,
+    /// and the last is the one nobody looks at — which is what happened
     /// when the commander's paper went from gilt to oxblood and the slips'
     /// ink dropped to 3.5:1 on it.
     ///

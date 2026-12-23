@@ -1,0 +1,15 @@
+LogRingYou = L’Anello tenta { $you_object }; portatore dell’Anello: { $bearer }
+LogRing = L’Anello tenta { $player }; portatore dell’Anello: { $bearer }
+LogRingNoBearerYou = L’Anello tenta { $you_object }
+LogRingNoBearer = L’Anello tenta { $player }
+RingTitle = L’Anello · livello { $level } di 4
+RingPlate = l’Anello, livello { $level }
+RingBearerNamed = Portatore dell’Anello: { $name }
+RingNoBearer = nessun portatore dell’Anello
+RingBearerLevel = Portatore dell’Anello · livello { $level }
+ChooseRingBearer = Scegli il tuo portatore dell’Anello
+DungeonHere = (qui)
+DungeonCompleted = Completati: { $count }
+DungeonsCompleted = Dungeon completati: { $count }
+DungeonOffered = { $dungeon } · { $count } stanze
+DungeonEnter = Entra: { $place }

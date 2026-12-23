@@ -2363,6 +2363,34 @@ without, finds its targets, all instances under the same announcement; and the
 gift and bargain questions are left out where their answer would lead to a cast
 without its targets (`Engine::counted_targets_missing`).
 
+**A division** (CR 601.2d, `engine::division`) is found in an effect list by
+`Effect::announced_division`: at the top, in the branch of `Effect::IfKicked`
+the announcement chose, or behind a "you may" or a price paid on resolution.
+A spell's kicker is announced before its targets and is on the wizard until
+the cast is committed, so the wizard passes it (`divided_spec_as`); everything
+else reads it off the source. The shares are kept in `GameState::divided` by
+the stack object, so what divides on resolution (`resolve::life::divided`)
+finds them wherever it stands in the list.
+
+**Targets in a relation** (`TargetConstraint::Related`) are one instance of
+"target" asked for in several steps (`engine::related`). Every place that puts
+a requirement's question first drops what is in no complete group
+(`eval::related::retain`; an empty rest makes the spell uncastable and removes
+the trigger, CR 601.2c, 603.3d) and then hands the question to
+`Engine::relate_targets`, which puts `Pending::ChooseTargets` with `max: 1`
+once per target, offering only what still leads to `min` of them. The last
+answer goes to the question as the requirement asked it, so nothing behind it
+knows the steps. What is named so far is state (`Engine::related`: hashed while
+it stands, restored with a refused answer, asked again from the start when a
+player leaves) and reaches a seat as `DecisionContext::first_targets` with
+`second_instance` unset. On resolution the relation is read again
+(`eval::related::keep`, CR 608.2b), a target that left by what it last was:
+the relations between two (different controllers, different names) cost only
+the targets that break them, the ones all have in common
+(a type, a toughness) cost every target. A change of targets is judged by the
+group it ends with (`resolve::retarget::related`, CR 115.7), so a step of it
+offers what the later steps can still complete.
+
 **Several target players** ("any number of target players each …") are asked
 as `Pending::ChooseTargets` with `player_options` and their bounds, and kept in
 `GameObject::target_players`; only "target player", one exactly, is
@@ -3660,6 +3688,31 @@ same mark for the counters one instruction puts on (`Journal::begin_counters`),
 so that `Trigger::CountersPut` hears two instructions, or two players, apart.
 What `DealtTo::Permanent` asks of a permanent that the damage killed is asked
 of what left the battlefield (CR 603.10a), not of the card that is left.
+
+## A reflexive ability with modes
+
+`Effect::ReflexiveAbility` queues the ability that stands after the resolving
+one in the list the resolving one was put on the stack with, so it is an
+ordinary trigger from there on: its modes are asked for, its targets chosen
+and its words shown by its place in that list, also when the source has left
+or changed meanwhile. `Trigger::WhenYouDo` matches no event.
+
+## A price paid any number of times
+
+`Effect::PayAnyNumberOfTimes` (`resolve/repeated_payment.rs`) suspends the
+resolution at one ordinary payment question after another.
+`ManaPaymentOutcome::Again { times, most, then }` carries how often it was
+paid; the number is hashed with the question, so two payments apart are two
+states. Mana abilities may be used at each question (CR 605.3a). The last
+answer writes the count to `Amount::ResolutionChosenNumber` and goes on with
+`then`, or with nothing where it was never paid.
+
+## The counters an ability is about
+
+`Trigger::CountersPut` keeps what was put, by kind and in the order it was put
+(`PendingTrigger::event_counters`), as `Rider::CounterJustPut` of the ability
+on the stack: `CounterDonor::JustPut` reads it there, whatever has happened to
+the permanent since. The riders are hashed with the object (tag 1028).
 
 ## Several modes of a triggered ability
 

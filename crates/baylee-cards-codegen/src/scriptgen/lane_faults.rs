@@ -4,7 +4,8 @@
 //! `Option`, the inner `None` refuses.
 #![allow(clippy::option_option)]
 
-use super::{Params, Price, Tx, asks_for_an_object};
+use super::activated::OptionalTriggerPrice;
+use super::{Params, Price, Tx, asks_for_an_object, cost_parts};
 
 /// The mana a script names by its letter.
 fn mana_letter(raw: &str) -> Option<&'static str> {
@@ -56,14 +57,117 @@ impl Tx<'_> {
         match event {
             "CreateToken" => self.lane_faults_tokens_become_each(p).map(Some),
             "LoseMana" => Some(self.lane_faults_lost_mana(p)),
+            "ProduceMana" => Some(self.lane_faults_tapped_mana(p)),
+            "TurnFaceUp" => self.lane_faults_turned_face_up(p).map(Some),
             "Untap" => self.lane_faults_cant_become_untapped(p).map(Some),
             "Destroy" => self.lane_faults_instead_of_destruction(p).map(Some),
             "Connive" => Some(self.lane_faults_draw_before_conniving(p)),
             "Moved" => self.lane_faults_enters_attacking(p).map(Some),
             "Draw" => self.lane_faults_draw_instead(p).map(Some),
-            "LifeReduced" => self.newsets_twice_the_life(p).map(Some),
+            "GameLoss" => self.lane_faults_instead_of_losing(p).map(Some),
+            "BeginTurn" | "BeginPhase" | "LifeReduced" | "Explore" | "Proliferate"
+            | "CopySpell" | "Scry" => self.lane_faults_does_instead(event, p).map(Some),
             _ => None,
         }
+    }
+
+    /// "If you would lose the game, instead exile [this] and your life total
+    /// becomes 1", "… shuffle your hand, your graveyard, and all permanents
+    /// you own into your library, then draw seven cards and your life total
+    /// becomes 20".
+    fn lane_faults_instead_of_losing(&mut self, mut p: Params) -> Option<()> {
+        if p.take("ValidPlayer").as_deref() != Some("You") {
+            return None;
+        }
+        let first = p.take("ReplaceWith")?;
+        if !p.exhausted() {
+            return None;
+        }
+        let (api, mut body) = self.lane_faults_step(&first)?;
+        let mut says = |words: &[(&str, &str)]| {
+            words
+                .iter()
+                .all(|(key, value)| body.take(key).as_deref() == Some(*value))
+        };
+        let instead = if api == "ChangeZone" {
+            if !says(&[
+                ("Origin", "Battlefield"),
+                ("Destination", "Exile"),
+                ("Defined", "Self"),
+            ]) {
+                return None;
+            }
+            let next = body.take("SubAbility")?;
+            let life = match self.lane_faults_life_becomes(&next)?.as_str() {
+                "X" if self.svars.get("X").map(|x| x.trim()) == Some("Count$YourStartingLife") => {
+                    "None".to_string()
+                }
+                life => format!("Some({})", life.parse::<u16>().ok()?),
+            };
+            format!("ExileSource {{ life: {life} }}")
+        } else {
+            let mut next = first;
+            for zone in ["Battlefield", "Hand", "Graveyard"] {
+                let (api, mut body) = self.lane_faults_step(&next)?;
+                let words = [
+                    ("ChangeType", "Card.YouOwn"),
+                    ("Origin", zone),
+                    ("Destination", "Library"),
+                    ("Shuffle", "True"),
+                ];
+                next = body.take("SubAbility")?;
+                if api != "ChangeZoneAll"
+                    || !words
+                        .iter()
+                        .all(|(key, value)| body.take(key).as_deref() == Some(*value))
+                    || !body.exhausted()
+                {
+                    return None;
+                }
+            }
+            let (api, mut body) = self.lane_faults_step(&next)?;
+            let draw: u8 = body.take("NumCards")?.parse().ok()?;
+            if api != "Draw" || body.take("Defined").as_deref() != Some("You") {
+                return None;
+            }
+            let next = body.take("SubAbility")?;
+            let life: u16 = self.lane_faults_life_becomes(&next)?.parse().ok()?;
+            if !body.exhausted() {
+                return None;
+            }
+            self.push_static_with_cond(
+                "Filter::Any",
+                &format!(
+                    "Modifier::InsteadOfLosing(LossInstead::StartOver {{ draw: {draw}, life: {life} }})"
+                ),
+                "",
+            );
+            return Some(());
+        };
+        if !body.exhausted() {
+            return None;
+        }
+        self.push_static_with_cond(
+            "Filter::Any",
+            &format!("Modifier::InsteadOfLosing(LossInstead::{instead})"),
+            "",
+        );
+        Some(())
+    }
+
+    /// The line an `SVar` holds, without its prose.
+    pub(super) fn lane_faults_step(&self, name: &str) -> Option<(String, Params)> {
+        let (api, mut body) = Params::parse(self.svars.get(name.trim())?)?;
+        body.drop_prose();
+        Some((api, body))
+    }
+
+    /// "Your life total becomes" what this `SVar` says, at the end of a chain.
+    fn lane_faults_life_becomes(&self, name: &str) -> Option<String> {
+        let (api, mut body) = self.lane_faults_step(name)?;
+        let yours = api == "SetLife" && body.take("Defined").as_deref() == Some("You");
+        let life = body.take("LifeAmount")?;
+        (yours && body.exhausted()).then(|| life.trim().to_string())
     }
 
     /// "If you would draw a card, (you may) ... instead."
@@ -170,6 +274,32 @@ impl Tx<'_> {
             && p.exhausted()
     }
 
+    /// "If this creature is enchanted" of an ability that resolves: as it was,
+    /// if it has left (CR 608.2h). So the filter names no zone, unlike the
+    /// same words of a static ability or a trigger's condition.
+    pub(super) fn lane_faults_wears_something(
+        &mut self,
+        p: &mut Params,
+        valid: &str,
+    ) -> Option<String> {
+        let worn = match valid {
+            "Card.Self+enchanted" => "Filter::Enchanted",
+            "Card.Self+equipped" => "Filter::Equipped",
+            _ => return None,
+        };
+        if !matches!(p.peek("PresentCompare"), None | Some("GE1"))
+            || p.has("PresentDefined")
+            || p.has("PresentZone")
+            || p.has("PresentPlayer")
+        {
+            return None;
+        }
+        p.take("PresentCompare");
+        let filter = format!("Filter::And(&[Filter::This, {worn}])");
+        let filter = self.body.filter_static("CHECK", &filter);
+        Some(format!("Condition::SourceMatches(&{filter})"))
+    }
+
     /// "If a creature you control would enter while you control an attacking
     /// creature, instead it enters tapped and attacking."
     fn lane_faults_enters_attacking(&mut self, mut p: Params) -> Option<()> {
@@ -261,6 +391,108 @@ impl Tx<'_> {
         self.push_static_with_cond(
             "Filter::Any",
             &format!("Modifier::UnspentManaBecomes({color})"),
+            "",
+        );
+        Some(())
+    }
+
+    /// "Permanents your opponents control can't be turned face up during your
+    /// turn"; "as this creature is turned face up, put four +1/+1 counters on
+    /// it".
+    fn lane_faults_turned_face_up(&mut self, mut p: Params) -> Option<()> {
+        if p.take("Layer").as_deref() == Some("CantHappen") {
+            let valid = p.take("ValidCard")?.replace("+inZoneBattlefield", "");
+            let filter = match valid.as_str() {
+                "Card.EnchantedBy+faceDown" => {
+                    "Filter::And(&[Filter::AttachedToBySource, Filter::FaceDown])".to_string()
+                }
+                _ => self.filter_expr(&valid)?,
+            };
+            let yours = p.take("PlayerTurn").map(|yours| yours == "True");
+            let mut cond =
+                self.static_conditions(&mut p, "a `can't be turned` with `CheckSVar`")?;
+            if let Some(yours) = yours {
+                if !yours || !cond.is_empty() {
+                    return None;
+                }
+                cond = ", condition = Some(Condition::YourTurn)".to_string();
+            }
+            if !p.exhausted() {
+                return None;
+            }
+            self.push_static_with_cond(&filter, "Modifier::CantBeTurnedFaceUp", &cond);
+            return Some(());
+        }
+        if p.take("ValidCard").as_deref() != Some("Card.Self")
+            || !matches!(p.take("Secondary").as_deref(), None | Some("True"))
+        {
+            return None;
+        }
+        let mut body = self.lane_faults_body(&mut p, "PutCounter")?;
+        if body.take("Defined").as_deref() != Some("Self") {
+            return None;
+        }
+        let kind = super::counter_kind(body.take("CounterType")?.trim())?;
+        let amount = self.amount_or_count_ext(&body.take("CounterNum")?)?;
+        if !p.exhausted() || !body.exhausted() {
+            return None;
+        }
+        self.body.abilities.push(format!(
+            "AbilityDef::Replacement(ReplacementRule::TurnedFaceUpWithCounters {{ \
+             kind: {kind}, amount: {amount} }})"
+        ));
+        Some(())
+    }
+
+    /// "If a land is tapped for mana, it produces {B} instead of any other
+    /// type and amount", "… twice as much of that mana instead".
+    fn lane_faults_tapped_mana(&mut self, mut p: Params) -> Option<()> {
+        let refused = "replacement `R: Event$ ProduceMana`";
+        let mut read = |tx: &mut Self| {
+            let mut body = tx.lane_faults_body(&mut p, "ReplaceMana")?;
+            let at_least = match p.take("ManaAmount") {
+                None => 1,
+                Some(amount) => amount.strip_prefix("GE")?.parse::<u32>().ok()?,
+            };
+            let production = if let Some(color) = body.take("ReplaceMana") {
+                let color = mana_letter(&color)?;
+                format!("TappedProduction::One {{ color: {color}, at_least: {at_least} }}")
+            } else if at_least > 1 {
+                return None;
+            } else if let Some(color) = body.take("ReplaceType") {
+                match color.as_str() {
+                    "Any" => "TappedProduction::ColorOfChoice".to_string(),
+                    color => format!("TappedProduction::Type({})", mana_letter(color)?),
+                }
+            } else {
+                let times: u32 = body.take("ReplaceAmount")?.parse().ok()?;
+                format!("TappedProduction::Times({times})")
+            };
+            // Whoever activates a mana ability of a permanent controls it.
+            let yours = match p.take("ValidActivator").as_deref() {
+                None => "",
+                Some("You") => "YouCtrl",
+                Some(_) => return None,
+            };
+            let mut valid = p.take("ValidCard")?;
+            if !yours.is_empty() {
+                valid.push(if valid.contains('.') { '+' } else { '.' });
+                valid.push_str(yours);
+            }
+            if !matches!(p.take("Secondary").as_deref(), None | Some("True"))
+                || !p.exhausted()
+                || !body.exhausted()
+            {
+                return None;
+            }
+            Some((tx.filter_expr(&valid)?, production))
+        };
+        let Some((filter, production)) = read(self) else {
+            return self.deny(refused.to_string());
+        };
+        self.push_static_with_cond(
+            &filter,
+            &format!("Modifier::TappedManaInstead({production})"),
             "",
         );
         Some(())
@@ -415,6 +647,17 @@ impl Tx<'_> {
         ))
     }
 
+    /// "The same name as a card in your graveyard", "as a nontoken
+    /// permanent".
+    pub(super) fn lane_faults_same_name(atom: &str) -> Option<String> {
+        let whose = match atom.strip_prefix("sharesNameWith ")? {
+            "YourGraveyard" => "SharesNameWithCardInGraveyard(&Filter::OwnedBy(PlayerRel::You))",
+            "NonToken" => "SharesNameWithPermanent(&Filter::Not(&Filter::IsToken))",
+            _ => return None,
+        };
+        Some(format!("Filter::{whose}"))
+    }
+
     /// The unspent mana in your pool, as a P/T count.
     pub(super) fn lane_faults_pt_count(count: &str) -> Option<String> {
         let color = match count.strip_prefix("Count$ManaPool:")?.trim() {
@@ -472,12 +715,31 @@ impl Tx<'_> {
             "PutCardToLibFromBattlefield" => "Battlefield",
             "ExiledMoveToGrave" => "Exile",
             "ExileAnyGrave" => "AnyGraveyard",
+            "ExileFromStack" => "YourSpells",
+            "untapYType" => return Some(self.lane_faults_untapped(token, inner)),
             _ => return None,
         };
         if self.zones_burial(token).is_some() {
             return Some(self.deny(format!("cost `{token}` as a choice of its own")));
         }
         Some(self.lane_faults_moved_cards(token, from, inner))
+    }
+
+    /// `PayLife<X>` where X is something the board says, as "half your life,
+    /// rounded up" (Lurking Evil) or "1 life for each card in your hand",
+    /// whose words follow a slash. Only an activated ability's.
+    pub(super) fn lane_faults_life_amount(&mut self, life: &str) -> Option<String> {
+        let name = life.split('/').next()?;
+        let counted = self.svars.get(name)?;
+        if self.on_a_spell
+            || self.trigger_mode.is_some()
+            || !counted.starts_with("Count$")
+            || counted.starts_with("Count$xPaid")
+        {
+            return None;
+        }
+        let amount = self.amount_or_count_ext(name)?;
+        Some(format!("Do(CostDeed::PayLife(&{amount}))"))
     }
 
     /// A cost that asks nothing: `Mill<N>`, `Unattach<…>` of the Equipment
@@ -511,7 +773,23 @@ impl Tx<'_> {
         .any(|part| cost.contains(part))
     }
 
-    fn lane_faults_moved_cards(
+    /// `untapYType<N/FILTER>`: "untap two tapped blue creatures you control",
+    /// one part for each.
+    fn lane_faults_untapped(&mut self, token: &str, inner: &str) -> Option<Vec<String>> {
+        let mut fields = inner.split('/').map(str::trim);
+        let count = fields.next().and_then(|n| n.parse::<usize>().ok());
+        let (Some(count @ 1..=15), Some(spec)) = (count, fields.next()) else {
+            return self.deny(format!("cost `{token}`"));
+        };
+        if self.on_a_spell || !spec.contains("YouCtrl") {
+            return self.deny(format!("cost `{token}`"));
+        }
+        let expr = self.filter_expr(&spec.replace(';', ","))?;
+        let name = self.body.filter_static("COST", &expr);
+        Some(vec![format!("UntapOther(&{name})"); count])
+    }
+
+    pub(super) fn lane_faults_moved_cards(
         &mut self,
         token: &str,
         from: &str,
@@ -521,7 +799,8 @@ impl Tx<'_> {
         let count = fields.next().unwrap_or_default();
         let to = match from {
             "Exile" => "Graveyard",
-            "AnyGraveyard" => "Exile",
+            "AnyGraveyard" | "YourSpells" => "Exile",
+            "YourHand" if token.starts_with("ExileFromHand<") => "Exile",
             _ => match fields.next() {
                 Some("0") => "LibraryTop",
                 Some("-1") => "LibraryBottom",
@@ -554,6 +833,16 @@ impl Tx<'_> {
         } else {
             (from, spec)
         };
+        let spec = if from == "YourSpells" {
+            // Whose they are is the cost's own word.
+            let spec = spec.replace("Spell.", "Card.").replace("+YouCtrl", "");
+            if spec.contains("Self") || count != 1 {
+                return self.deny(format!("cost `{token}`"));
+            }
+            spec
+        } else {
+            spec.to_string()
+        };
         let expr = self.filter_expr_in_zone(&spec.replace(';', ","), true)?;
         let name = self.body.filter_static("COST", &expr);
         Some(vec![
@@ -565,8 +854,61 @@ impl Tx<'_> {
     }
 }
 
-/// Prices that have another player draw.
 impl Tx<'_> {
+    /// Whether the card's own words name an opponent as the one who is dealt
+    /// combat damage, and nowhere any player.
+    pub(super) fn lane_faults_only_an_opponent(&self) -> bool {
+        self.oracle.contains("combat damage to an opponent")
+            && !self.oracle.contains("damage to a player")
+    }
+}
+
+/// Flashback costs beyond what [`Tx::cost_pieces`] spells.
+impl Tx<'_> {
+    /// The mana and the parts of a flashback cost, "behold three Elementals"
+    /// as three parts, which the cast pays with three different cards.
+    pub(super) fn lane_faults_flashback_cost(
+        &mut self,
+        rest: &str,
+    ) -> Option<(String, Vec<String>)> {
+        let several = |token: &str| {
+            let (count, valid) = token.strip_prefix("Behold<")?.split_once('/')?;
+            let count = count
+                .parse::<usize>()
+                .ok()
+                .filter(|n| (2..=5).contains(n))?;
+            Some((count, format!("Behold<1/{valid}")))
+        };
+        let tokens = super::cost_parts(rest);
+        let Some((at, (count, one))) = tokens
+            .iter()
+            .enumerate()
+            .find_map(|(at, token)| Some((at, several(token)?)))
+        else {
+            return self.lane_flashback_pieces(rest);
+        };
+        let mut others = tokens;
+        others.remove(at);
+        let (mana, mut parts) = self.lane_flashback_pieces(&others.join(" "))?;
+        let beheld = self.parse_behold_cost_token(&one)?;
+        parts.extend(vec![beheld; count]);
+        Some((mana, parts))
+    }
+}
+
+/// Prices that remove a counter of any kind, or have another player draw.
+impl Tx<'_> {
+    /// "Unless you remove a counter from a permanent you control".
+    pub(super) fn lane_faults_price_of_a_counter(&mut self, raw: &str) -> Option<Option<Price>> {
+        let alone =
+            raw.starts_with("RemoveAnyCounter<1/Any/") && raw.find('>') == Some(raw.len() - 1);
+        if !alone || !self.oracle.contains("unless you remove a counter") {
+            return None;
+        }
+        let first = self.lane_faults_done_first(raw);
+        Some(first.map(|first| Price::Together(Together::effects_only(first))))
+    }
+
     /// `Draw<N/Player.X>` in an `UnlessCost$`, alone or beside other parts:
     /// "have target opponent draw three cards", "that player may draw a card".
     /// Those cards are drawn once the rest is paid.
@@ -587,11 +929,7 @@ impl Tx<'_> {
             format!("Effect::DrawCardsFor {{ amount: Amount::Fixed({count}), who: {who} }}");
         let rest = format!("{} {}", raw[..start].trim(), raw[end + 1..].trim());
         if rest.trim().is_empty() {
-            return Some(Some(Price::Together(Together {
-                objects: None,
-                life: 0,
-                first,
-            })));
+            return Some(Some(Price::Together(Together::effects_only(first))));
         }
         let read = self.cost_pieces(rest.trim()).and_then(|(mana, parts)| {
             let together = Together::of_parts(&parts).filter(|_| mana.is_empty());
@@ -601,40 +939,61 @@ impl Tx<'_> {
     }
 }
 
-/// A price paid together while resolving: several like objects, life, and
-/// what else the player has happen ([`Price::Together`]).
+impl Tx<'_> {
+    /// `ExileFromStack<1/Card.Self>` beside other parts: "you may exile this
+    /// spell and four cards named … from your graveyard. If you do, …".
+    pub(super) fn lane_faults_price_with_this_spell(&mut self, raw: &str) -> Option<Option<Price>> {
+        const THIS: &str = "ExileFromStack<1/Card.Self>";
+        if !self.on_a_spell || !raw.contains(THIS) {
+            return None;
+        }
+        let rest = raw.replacen(THIS, "", 1);
+        let read = self.cost_pieces(rest.trim()).and_then(|(mana, parts)| {
+            Together::of_all(&mana, &parts)
+                .and_then(|together| together.with_first("Effect::ExileSource".to_string()))
+                .or_else(|| self.deny(format!("an unless-cost of `{raw}`")))
+        });
+        Some(read.map(Price::Together))
+    }
+}
+
+/// A price of several parts paid while resolving, with what else the player
+/// has happen as part of it ([`Price::Together`]).
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(super) struct Together {
-    /// The part that pays one object, and how many are paid.
-    objects: Option<(String, usize)>,
-    life: u32,
+    /// The mana in its printed spelling, empty for none.
+    mana: String,
+    /// The other parts, equal ones side by side.
+    parts: Vec<String>,
     /// Effects that are part of the price.
     first: String,
 }
 
 impl Together {
+    /// A price that is only something the player has happen.
+    fn effects_only(first: String) -> Self {
+        Self {
+            mana: String::new(),
+            parts: Vec::new(),
+            first,
+        }
+    }
+
     /// The parts of one price: at least two like parts that name an object,
     /// with at most one payment of life beside them. A price one of the
     /// smaller effects already spells is `None`.
     pub(super) fn of_parts(parts: &[String]) -> Option<Self> {
         let is_life = |part: &&String| part.starts_with("PayLife(");
         let (life, objects): (Vec<&String>, Vec<&String>) = parts.iter().partition(is_life);
-        let life = match life.as_slice() {
-            [] => 0,
-            [one] => one
-                .strip_prefix("PayLife(")
-                .and_then(|n| n.strip_suffix(')'))
-                .and_then(|n| n.parse().ok())?,
-            _ => return None,
-        };
         let part = objects.first()?;
         let single = asks_for_an_object(part) && !part.starts_with("TapN {");
-        (single && objects.iter().all(|other| other == part) && (objects.len() > 1 || life > 0))
-            .then(|| Self {
-                objects: Some(((*part).clone(), objects.len())),
-                life,
-                first: String::new(),
-            })
+        let several = objects.len() > 1 || !life.is_empty();
+        (single && several && life.len() < 2 && objects.iter().all(|other| other == part)).then(
+            || Self {
+                parts: objects.into_iter().chain(life).cloned().collect(),
+                ..Self::effects_only(String::new())
+            },
+        )
     }
 
     /// One part that names an object, for a price with a consequence on both
@@ -644,34 +1003,204 @@ impl Together {
             .strip_prefix("TapN { filter: ")
             .and_then(|rest| rest.strip_suffix(" }"))
             .and_then(|rest| rest.split_once(", count: "));
-        let objects = match tapped {
-            Some((filter, count)) => (format!("TapOther({filter})"), count.parse().ok()?),
-            None if asks_for_an_object(part) => (part.to_string(), 1),
+        let parts = match tapped {
+            Some((filter, count)) => {
+                vec![format!("TapOther({filter})"); count.parse().ok()?]
+            }
+            None if asks_for_an_object(part) => vec![part.to_string()],
             None => return None,
         };
         Some(Self {
-            objects: Some(objects),
-            life: 0,
-            first: String::new(),
+            parts,
+            ..Self::effects_only(String::new())
         })
+    }
+
+    /// Any price made of mana, life, objects the player names and deeds that
+    /// ask nothing. "Sacrifice this" is done first of what the price buys.
+    pub(super) fn of_all(mana: &str, parts: &[String]) -> Option<Self> {
+        let mut price = Self::effects_only(String::new());
+        price.mana = mana.to_string();
+        for part in parts {
+            if part == "SacrificeSelf" || part == "Sacrifice(&Filter::This)" {
+                if !price.first.is_empty() {
+                    return None;
+                }
+                price.first = "Effect::SacrificeSelf".to_string();
+            } else if part.starts_with("PutCounterOnOther")
+                || !(asks_for_an_object(part)
+                    || part.starts_with("CollectEvidence(")
+                    || part.starts_with("PayLife(")
+                    || part.starts_with("Do(CostDeed::Mill("))
+            {
+                return None;
+            } else {
+                price.parts.push(part.clone());
+            }
+        }
+        Some(price)
+    }
+
+    /// Whether what dealt the event's damage is sacrificed for it.
+    pub(super) fn sacrifices_the_event(&self) -> bool {
+        self.first == "Effect::SacrificeEvent"
+    }
+
+    /// The same price with `first` done before anything it buys.
+    fn with_first(self, first: String) -> Option<Self> {
+        self.first.is_empty().then_some(Self { first, ..self })
     }
 
     /// The effect, with what follows each answer.
     pub(super) fn effect(&self, payer: &str, paid: &str, unpaid: &str) -> String {
-        let objects = self.objects.as_ref().map_or_else(
-            || "None".to_string(),
-            |(part, count)| format!("Some((&CostPart::{part}, {count}))"),
-        );
+        let mut parts = self.parts.clone();
+        if !self.mana.is_empty() {
+            parts.insert(0, format!("\"{}\"", self.mana));
+        }
+        let cost = if parts.is_empty() {
+            "Cost::FREE".to_string()
+        } else {
+            format!("cost!({})", parts.join(", "))
+        };
+        // "You may collect evidence 4" alone buys nothing.
         let paid = [self.first.as_str(), paid]
             .into_iter()
-            .filter(|effects| !effects.is_empty())
+            .filter(|effects| !effects.is_empty() && *effects != "Effect::Sequence(&[])")
             .collect::<Vec<_>>()
             .join(", ");
         format!(
-            "Effect::PlayerMayPayTogether(&PriceTogether {{ player: {payer}, objects: {objects}, \
-             life: {}, paid: &[{paid}], unpaid: &[{unpaid}] }})",
-            self.life
+            "Effect::PlayerMayPayTogether(&PriceTogether {{ player: {payer}, cost: {cost}, \
+             paid: &[{paid}], unpaid: &[{unpaid}] }})"
         )
+    }
+}
+
+impl Tx<'_> {
+    /// `AB$ … | Cost$ …` run by a trigger, where no smaller price fits: "you
+    /// may pay {1} and discard a card. If you do, …".
+    ///
+    /// Two costs are no cost of the DSL but something done first: the card
+    /// the event put into a graveyard is exiled, and "you may draw two cards"
+    /// draws them.
+    pub(super) fn lane_faults_trigger_price(
+        &mut self,
+        body: &str,
+    ) -> Option<(String, OptionalTriggerPrice)> {
+        let lines: Vec<&str> = body.split(" | ").collect();
+        let cost = lines
+            .iter()
+            .find_map(|part| part.strip_prefix("Cost$"))?
+            .trim();
+        // "You may … If you do, …": a card that prints one half without the
+        // other does not offer a price.
+        let printed = self.oracle.to_ascii_lowercase();
+        let offered = printed.contains(" may ");
+        let answered = [
+            "if you do",
+            "when you do",
+            "if they do",
+            "when they do",
+            "if that player does",
+        ]
+        .iter()
+        .any(|words| printed.contains(words));
+        if offered != answered {
+            return self.deny(format!(
+                "a trigger's price `{cost}` the card does not offer"
+            ));
+        }
+        let mut first = None;
+        let mut asked = Vec::new();
+        let mut evidence = Vec::new();
+        for token in cost_parts(cost) {
+            if token.starts_with("CollectEvidence<") {
+                evidence.push(self.parse_collect_evidence_cost_token(&token)?);
+                continue;
+            }
+            // The card says "other", its script does not.
+            let token = if token.starts_with("tapXType<")
+                && !token.contains("Other")
+                && self.oracle.to_ascii_lowercase().contains("other untapped")
+            {
+                let kind = token.strip_suffix('>')?;
+                let joint = if kind.contains('.') { '+' } else { '.' };
+                format!("{kind}{joint}Other>")
+            } else {
+                token
+            };
+            match self.lane_faults_done_first(&token) {
+                Some(_) if first.is_some() => return None,
+                Some(done) => first = Some(done),
+                None => asked.push(token),
+            }
+        }
+        let (mana, mut parts) = if asked.is_empty() {
+            (String::new(), Vec::new())
+        } else {
+            self.cost_pieces(&asked.join(" "))?
+        };
+        parts.append(&mut evidence);
+        let price = Together::of_all(&mana, &parts);
+        let price = match first {
+            Some(first) => price.and_then(|price| price.with_first(first)),
+            None => price.filter(|price| !price.parts.is_empty() || !price.first.is_empty()),
+        };
+        let Some(price) = price else {
+            return self.deny(format!("a trigger's price `{cost}`"));
+        };
+        let rest: Vec<&str> = lines
+            .into_iter()
+            .filter(|part| !part.starts_with("Cost$"))
+            .collect();
+        Some((rest.join(" | "), OptionalTriggerPrice::Together(price)))
+    }
+}
+
+impl Tx<'_> {
+    /// `Effect` with a `CantAttack` about players: "that player can't attack
+    /// you or permanents you control during their next turn", "you can't
+    /// attack that player this turn". Nothing is taken from `p` where it is
+    /// another sentence.
+    pub(super) fn lane_faults_player_cant_attack(
+        &self,
+        p: &mut Params,
+        target: Option<&str>,
+    ) -> Option<Vec<String>> {
+        let mut read = p.clone();
+        let body = self.svars.get(read.take("StaticAbilities")?.trim())?;
+        let (mode, mut rule) = Params::parse(body)?;
+        rule.drop_prose();
+        if mode != "CantAttack" || rule.take("ValidCard").as_deref() != Some("Creature.YouCtrl") {
+            return None;
+        }
+        let permanents = match rule.take("Target")?.as_str() {
+            "Player.IsRemembered" => false,
+            "Player.IsRemembered,Permanent.RememberedPlayerCtrl" => true,
+            _ => return None,
+        };
+        let who = self.player_rel(read.take("EffectOwner").as_deref())?;
+        let player = match read.take("RememberObjects")?.as_str() {
+            "You" => "PlayerRel::You",
+            "Targeted" | "TargetedPlayer"
+                if target.is_some_and(|aimed| aimed.starts_with("TargetSpec::Player(")) =>
+            {
+                "PlayerRel::Chosen"
+            }
+            _ => return None,
+        };
+        let duration = match read.take("Duration").as_deref() {
+            None => "UntilEndOfTurn",
+            Some("UntilTheEndOfYourNextTurn") => "UntilEndOfYourNextTurn",
+            Some(_) => return None,
+        };
+        if who == player || !rule.exhausted() || !read.exhausted() {
+            return None;
+        }
+        *p = read;
+        Some(vec![format!(
+            "Effect::CantAttackPlayer {{ who: {who}, player: {player}, permanents: {permanents}, \
+             duration: Duration::{duration} }}"
+        )])
     }
 }
 
@@ -685,4 +1214,59 @@ pub(super) fn granted_rule(bit: &str, duration: &str) -> String {
     } else {
         format!("Modifier::GrantStatic {{ filter: &Filter::This, modifier: &{rule} }}")
     }
+}
+
+/// A cost is paid in the order it is written, so what taps the source or
+/// touches its counters goes before what moves it, whatever order the script
+/// names them in ("{T}, Return this to its owner's hand").
+pub(super) fn the_source_leaves_last(parts: &mut Vec<String>) {
+    let moves = |part: &String| {
+        matches!(
+            part.as_str(),
+            "SacrificeSelf"
+                | "DiscardSelf"
+                | "ExileSelf"
+                | "PutSelfOnLibraryBottom"
+                | "ReturnSelfToHand"
+        )
+    };
+    let needs = |part: &String| {
+        matches!(
+            part.as_str(),
+            "TapSelf" | "UntapSelf" | "ExertSelf" | "RevealChosenPlayer" | "PayAttachedManaCost"
+        ) || part.starts_with("RemoveCounterSelf")
+            || part.starts_with("PutCounterSelf")
+    };
+    let Some(leaves) = parts.iter().position(moves) else {
+        return;
+    };
+    let (first, last): (Vec<_>, Vec<_>) = parts.drain(leaves..).partition(needs);
+    parts.extend(first);
+    parts.extend(last);
+}
+
+/// `Activated.Loyalty` with more words: whose activation it is, and how many
+/// counters it cost at least. Leaves plain `Activated.Loyalty` behind.
+pub(super) fn loyalty_words(
+    valid: &mut Option<String>,
+    mut who: &'static str,
+) -> (&'static str, Option<u16>) {
+    let mut removed = None;
+    let Some(more) = valid
+        .as_deref()
+        .and_then(|v| v.strip_prefix("Activated.Loyalty+"))
+    else {
+        return (who, None);
+    };
+    for word in more.split('+') {
+        let least = word.strip_prefix("CountersRemovedToPayGE");
+        match (word, who, least.and_then(|n| n.parse().ok())) {
+            ("OppCtrl", "PlayerRel::EachPlayer", _) => who = "PlayerRel::EachOpponent",
+            ("YouCtrl", "PlayerRel::EachPlayer", _) => who = "PlayerRel::You",
+            (_, _, Some(n)) if removed.is_none() => removed = Some(n),
+            _ => return (who, None),
+        }
+    }
+    *valid = Some("Activated.Loyalty".to_string());
+    (who, removed)
 }

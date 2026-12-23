@@ -1,12 +1,12 @@
 //! A new pair is checked jointly, never against its superseded counterpart.
-use super::{Aim, Retarget, TargetSpec};
+use super::{Aim, Retarget};
 use crate::{eval, object::GameObject, state::GameState};
 
 fn is_pair(obj: &GameObject) -> bool {
     [obj.target_req(), obj.second_target_req()]
         .into_iter()
         .flatten()
-        .any(|req| matches!(req.spec, TargetSpec::Object(filter) if eval::target_pair::reads_pair(filter)))
+        .any(|req| eval::target_pair::of_pair(&req.spec).is_some())
 }
 
 pub(super) fn can_finish(
@@ -67,7 +67,7 @@ mod tests {
     use crate::engine::synthetic::{SyntheticLookup, preset};
     use crate::object::ObjectKind;
     use crate::zone::ZoneLocation;
-    use baylee_cards_dsl::{Filter, TargetReq};
+    use baylee_cards_dsl::{Filter, TargetReq, TargetSpec};
     use baylee_core::generated::subtypes::creature::{BEAR, WOLF};
     use baylee_core::ids::{PlayerId, SubtypeId};
     use baylee_core::types::{SubtypeSet, TypeSet};
