@@ -861,6 +861,11 @@ fn parts_payable(view: &PlayerView, card: ObjectId, parts: &[CostPart]) -> bool 
                     })
                 })
         }
+        CostPart::PutExiledIntoGraveyard(filter) => view
+            .exile
+            .iter()
+            .flatten()
+            .any(|o| crate::targeting::matches(view, o, filter) != Some(false)),
         CostPart::CollectEvidence(mv) => {
             let payer = resource_player(view);
             view.graveyards

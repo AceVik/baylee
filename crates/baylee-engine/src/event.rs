@@ -796,6 +796,14 @@ pub enum GameEvent {
         /// The player who searched.
         player: PlayerId,
     },
+    /// An Aura, Equipment or Fortification on the battlefield became attached
+    /// to a permanent it was not attached to (CR 701.3), also by entering so.
+    BecameAttached {
+        /// What became attached.
+        object: ObjectId,
+        /// What it is attached to now.
+        host: ObjectId,
+    },
 }
 
 /// Where in a library a card was put.
@@ -974,6 +982,11 @@ pub struct JournalEntry {
     /// its first `GameEvent::DamageDealt` to this recipient. Zero otherwise.
     #[serde(default, skip_serializing_if = "is_zero_u32")]
     pub excess_damage: u32,
+    /// The damage event this entry is part of, itself or as a result of its
+    /// damage: what several sources dealt at once is one event (CR 120.4,
+    /// 603.2c). Its entries follow each other. `None` for everything else.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub damage_event: Option<u64>,
 }
 
 /// Information captured at a tap or untap, before later instructions resolve.
@@ -1041,6 +1054,7 @@ impl Journal {
             tap_observation,
             damage_source_version: None,
             excess_damage: 0,
+            damage_event: None,
         });
         seq
     }
@@ -1059,8 +1073,19 @@ impl Journal {
             tap_observation: None,
             damage_source_version,
             excess_damage: 0,
+            damage_event: None,
         });
         seq
+    }
+
+    /// Names the damage event every entry after `since` came from.
+    pub(crate) fn stamp_damage_event(&mut self, since: u64, event: u64) {
+        let first = usize::try_from(since).unwrap_or(usize::MAX);
+        if first < self.entries.len() {
+            for entry in &mut Arc::make_mut(&mut self.entries)[first..] {
+                entry.damage_event = Some(event);
+            }
+        }
     }
 
     /// Stores the batch's excess damage to `target` on its first `DamageDealt` entry.

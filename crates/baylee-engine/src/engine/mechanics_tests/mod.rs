@@ -520,9 +520,25 @@ pub(super) fn float_all(engine: &mut Bench, seat: PlayerId) {
 }
 
 mod goal_mem_slice_a;
+mod lane_values_at_once;
+mod lane_values_attached;
 mod lane_values_copies;
 mod lane_values_counts;
 mod lane_values_damage;
+mod lane_values_destroyed;
+mod lane_values_exiled_cost;
+mod lane_values_experience;
+mod lane_values_last_known;
+mod lane_values_life;
+mod lane_values_mana;
+mod lane_values_returns;
 mod lane_values_sacrifice;
+mod lane_values_shields;
+mod lane_values_skips;
+mod lane_values_spells;
+mod lane_values_spread;
+mod lane_values_this_way;
+mod lane_values_thresholds;
+mod lane_values_tied_copies;
 mod lane_values_tokens;
 mod mech_engine_gaps_w29;

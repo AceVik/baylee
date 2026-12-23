@@ -108,7 +108,11 @@ fn collect_opponent_discards(
                 player,
                 context,
                 Some(version),
-                Some(entry),
+                Some(super::AskedOf {
+                    trigger: firing.trigger,
+                    entry,
+                    batch: events,
+                }),
             ) {
                 continue;
             }

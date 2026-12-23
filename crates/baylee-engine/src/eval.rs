@@ -33,17 +33,17 @@ pub(crate) use amounts::{
     highest_life_lost_for_seats, highest_opponent_hand_size, left_zone_this_turn_for_seats,
     life_lost_for_seats, linked_exile_cards, mana_color_spent_on, mana_spent_on,
     object_colors_of_mana_spent, object_convoked_count, object_mana_color_spent,
-    object_snow_mana_spent, permanents_sacrificed_for_seats, snow_mana_spent_on,
-    spells_cast_matching_for_seats, tokens_created_this_turn_for_seats, total_counters_among,
-    treasure_mana_spent_on, turn_history_seats,
+    object_snow_mana_spent, other_spells_cast_for_seats, permanents_sacrificed_for_seats,
+    snow_mana_spent_on, spells_cast_matching_for_seats, tokens_created_this_turn_for_seats,
+    total_counters_among, treasure_mana_spent_on, turn_history_seats,
 };
 pub use amounts::{amount, amount_with_context, public_linked_exile_cards, tapped_power};
 #[cfg(test)]
 pub(crate) use conditions::intervening_if_for_incarnation;
 pub(crate) use conditions::{
-    TriggerEventContext, attached_for_ability, condition_reads_event, condition_with_event,
-    condition_with_event_amount, counters_placed_on_source_this_turn, discarded_for_cost,
-    evolve_holds, intervening_if_for_event, sacrificed_for_cost,
+    TriggerEventContext, attached_for_ability, condition_reads_event, condition_reads_event_amount,
+    condition_with_event, condition_with_event_amount, counters_placed_on_source_this_turn,
+    discarded_for_cost, evolve_holds, intervening_if_for_event, sacrificed_for_cost,
 };
 pub use conditions::{
     condition_holds, condition_holds_with_context, controlled_matching,
@@ -710,8 +710,7 @@ pub(crate) fn matches_projected_with_choices(
                         .contains(baylee_core::generated::subtypes::artifact::EQUIPMENT)
             })
         }),
-        Filter::CmcEqualsCountersOnSource(kind) => state
-            .object(this)
+        Filter::CmcEqualsCountersOnSource(kind) => counted_source(state, this)
             .is_some_and(|src| chars.mana_value() == u32::from(src.counters.get(*kind))),
         Filter::NotControlledByReferenceController => context
             .reference
@@ -1569,6 +1568,30 @@ fn below_source_power(stat: Option<i16>, state: &GameState, this: ObjectId) -> b
         .is_some_and(|(stat, bound)| stat < bound)
 }
 
+/// The object whose counters `this` asks about: for the ability that is
+/// resolving, its source as the incarnation it comes from, or as that last
+/// existed (CR 113.7a, 608.2h).
+fn counted_source(state: &GameState, this: ObjectId) -> Option<&GameObject> {
+    let of_ability = || {
+        let top = *state.zones.list(crate::zone::ZoneLocation::Stack).last()?;
+        let ability = state.object(top)?;
+        if ability.ability?.source != this {
+            return None;
+        }
+        let version = ability.riders.iter().find_map(|rider| match *rider {
+            crate::object::Rider::AbilitySourceVersion(version) => Some(version),
+            _ => None,
+        })?;
+        state.damage_source(this, Some(version))
+    };
+    // COMPAT(rules_revision 6): below it a source that had left had no
+    // counters any more, and its waiting ability lost its target.
+    (state.rules_revision >= 6)
+        .then(of_ability)
+        .flatten()
+        .or_else(|| state.object(this))
+}
+
 fn source_mana_value(state: &GameState, this: ObjectId) -> Option<u32> {
     if let Some(&top) = state.zones.list(crate::zone::ZoneLocation::Stack).last()
         && let Some(stack_obj) = state.object(top)
@@ -1662,6 +1685,7 @@ fn amount_reads_announced_x(amt: &baylee_cards_dsl::Amount, depth: u8) -> bool {
         | A::LeftZoneThisTurn { filter: f, .. }
         | A::PermanentsSacrificedThisTurn { filter: f, .. }
         | A::SpellsCastMatchingThisTurn { filter: f, .. }
+        | A::OtherSpellsCastThisTurn { filter: f, .. }
         | A::CreaturesAttackedThisTurn { filter: f, .. }
         | A::DistinctManaValuesInZone { filter: f, .. }
         | A::DistinctNames { filter: f, .. }

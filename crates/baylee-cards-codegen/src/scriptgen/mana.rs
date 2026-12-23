@@ -216,7 +216,11 @@ impl Tx<'_> {
         Some(out)
     }
 
-    fn take_mana_spend_rider(&self, p: &mut Params, has_restrict: bool) -> Option<ManaSpendRider> {
+    fn take_mana_spend_rider(
+        &mut self,
+        p: &mut Params,
+        has_restrict: bool,
+    ) -> Option<ManaSpendRider> {
         let adds_no_counter = p.take("AddsNoCounter");
         let adds_keywords = p.take("AddsKeywords");
         let adds_counters = p.take("AddsCounters");
@@ -304,11 +308,23 @@ impl Tx<'_> {
     }
 
     fn parse_triggers_when_spent(
-        &self,
+        &mut self,
         trig_name: &str,
         has_restrict: bool,
     ) -> Option<ManaSpendRider> {
-        let deny = || self.deny(format!("`Mana.TriggersWhenSpent$ {trig_name}`"));
+        let refused = format!("`Mana.TriggersWhenSpent$ {trig_name}`");
+        if let Some(rider) = self.read_triggers_when_spent(trig_name, has_restrict) {
+            return Some(rider);
+        }
+        self.deny(refused)
+    }
+
+    fn read_triggers_when_spent(
+        &mut self,
+        trig_name: &str,
+        has_restrict: bool,
+    ) -> Option<ManaSpendRider> {
+        let deny = || None;
         if has_restrict {
             return deny();
         }
@@ -387,6 +403,13 @@ impl Tx<'_> {
                     return deny();
                 }
                 "SpendRider::Copy".to_string()
+            }
+            "Draw" | "GainLife" => {
+                let effects = self.effect_of(&exec_api, &mut ep, None, false, false)?;
+                if !ep.exhausted() {
+                    return deny();
+                }
+                format!("SpendRider::Effects(&[{}])", effects.join(", "))
             }
             _ => return deny(),
         };
@@ -1335,6 +1358,9 @@ impl Tx<'_> {
         }
         if matches!(def, "Count$YourRadCounters" | "Count$YourCountersRAD") {
             return Some("Amount::CountersOnYou(CounterKind::Rad)".to_string());
+        }
+        if def == "Count$YourCountersExperience" {
+            return Some("Amount::CountersOnYou(counters::EXPERIENCE)".to_string());
         }
         if def == "Count$DamageYouTookThisTurn" {
             return Some("Amount::DamageDealtToYouThisTurn".to_string());
@@ -2718,6 +2744,8 @@ impl Tx<'_> {
                 parts.push(self.sub_counter_cost(n, kind, token)?);
             } else if let Some((kind, body)) = object_cost(token) {
                 parts.extend(self.object_cost_part(kind, body, token)?);
+            } else if token.starts_with("ExiledMoveToGrave<") {
+                parts.extend(self.values_exiled_into_graveyard_cost(token)?);
             } else if token.starts_with("Blight<") {
                 parts.push(self.parse_blight_cost_token(token)?);
             } else if token.starts_with("Reveal<") {
@@ -3307,6 +3335,7 @@ fn dynamic_filter_scalar_atom(def: &str) -> Option<String> {
             "Count$YourRadCounters" | "Count$YourCountersRAD" => {
                 "Amount::CountersOnYou(CounterKind::Rad)"
             }
+            "Count$YourCountersExperience" => "Amount::CountersOnYou(counters::EXPERIENCE)",
             "Count$DamageYouTookThisTurn" => "Amount::DamageDealtToYouThisTurn",
             "PlayerCountOpponents$Amount" => "Amount::Players(PlayerRel::Opponent)",
             "PlayerCountPlayers$Amount" => "Amount::Players(PlayerRel::EachPlayer)",

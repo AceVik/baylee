@@ -145,6 +145,11 @@ pub enum SpendRider {
     /// Copy the spell or nonmana activated ability this unit pays for.
     /// A separate delayed trigger belongs to each unit (CR 106.6a).
     Copy,
+    // Lane values, appended to preserve replay identities.
+    /// "When you spend this mana to cast …, draw a card": these effects as a
+    /// delayed trigger of the producing ability's controller, one for each
+    /// unit. They name no target and nothing of the spell.
+    Effects(&'static [super::Effect]),
 }
 
 /// How a card's mana value is compared with a [`ManaValueBound`]'s amount.

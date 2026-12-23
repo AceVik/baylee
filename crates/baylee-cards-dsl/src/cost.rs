@@ -384,6 +384,12 @@ pub enum CostPart {
     /// Payable only while the source permanent still holds an unrevealed secret
     /// chosen player. Appended to preserve replay identities.
     RevealChosenPlayer,
+    // --- lane "values" ---
+    /// Put a matching card from exile, whoever owns it, into its owner's
+    /// graveyard ("put a card an opponent owns from exile into that player's
+    /// graveyard", CR 118.3). One part asks for one card.
+    PutExiledIntoGraveyard(&'static Filter),
+    // --- end of lane "values" ---
 }
 
 /// A cost reduction printed on a card (Surgical Metamorph) or on one of its

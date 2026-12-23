@@ -5691,10 +5691,16 @@ fn wave17c_radiation_exchange_move_lose_skip_and_sweeps() {
         "{}",
         lose_skip.abilities[0]
     );
-    assert!(refused(
-        "Name:SkipUntapBad\nManaCost:2 U\nTypes:Sorcery\n\
-         A:SP$ SkipPhase | ValidTgts$ Opponent | Step$ Untap"
-    ));
+    let skip_untap = read(
+        "Name:SkipUntap\nManaCost:2 U\nTypes:Sorcery\n\
+         A:SP$ SkipPhase | ValidTgts$ Opponent | Step$ Untap",
+    );
+    assert!(
+        skip_untap.abilities[0].contains(
+            "Effect::SkipNext { player: PlayerRel::Chosen, part: SkippedPart::UntapStep }"
+        ),
+        "{skip_untap:?}"
+    );
     let dyn_scry = read(
         "Name:SnowScry\nManaCost:3 U U\nTypes:Instant\n\
          A:SP$ Scry | ScryNum$ X | SubAbility$ D\n\
@@ -6384,7 +6390,7 @@ fn wave18c_permanent_keywords_cipher_and_opening_hand() {
     );
     assert!(refused(
         "Name:BadFirebendExp\nManaCost:2 R\nTypes:Creature\nPT:2/2\nK:Firebending:X:prose\n\
-         SVar:X:Count$YourCountersExperience"
+         SVar:X:Count$YourCountersTICKET"
     ));
 
     // MayEffectFromOpeningHand: Leyline, Gemstone Caverns, Reveal at first upkeep + honest refusals.
@@ -8466,9 +8472,7 @@ fn legerdemain_exchange_shared_type_second_target() {
 }
 
 #[test]
-fn twisted_fates_and_contagion_engine_put_counter_all_stay_refused() {
-    // `Effect::AddCounterFilter` resolves via `matches_with_context`, where
-    // `Filter::ControlledBy(PlayerRel::Chosen)` evaluates to `false`.
+fn counters_on_each_creature_target_player_controls() {
     let twisted = "Name:Twisted Fates\nManaCost:2 W W B\nTypes:Sorcery\n\
          A:SP$ Destroy | ValidTgts$ Permanent.nonLand | SubAbility$ DBPutCounterAll\n\
          SVar:DBPutCounterAll:DB$ PutCounterAll | ValidTgts$ Player | ValidCards$ Creature | CounterType$ P1P1 | CounterNum$ 1";
@@ -8479,9 +8483,18 @@ fn twisted_fates_and_contagion_engine_put_counter_all_stay_refused() {
     let meadowboon = "Name:Meadowboon\nManaCost:2 W W\nTypes:Creature Elemental\nPT:3/3\nK:Evoke:3 W\n\
          T:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Any | ValidCard$ Card.Self | Execute$ TrigPutCounterAll\n\
          SVar:TrigPutCounterAll:DB$ PutCounterAll | ValidTgts$ Player | TgtPrompt$ Select a player | ValidCards$ Creature | CounterType$ P1P1 | CounterNum$ 1";
-    assert!(refused(twisted));
-    assert!(refused(contagion));
-    assert!(refused(meadowboon));
+    for script in [twisted, contagion, meadowboon] {
+        let card = read(script);
+        assert!(
+            card.abilities
+                .iter()
+                .any(|a| a.contains("Effect::AddCounterFilter { filter: &COUNTERS"))
+                && card.statics.contains(
+                    "Filter::And(&[Filter::CREATURE, Filter::ControlledBy(PlayerRel::Chosen)])"
+                ),
+            "{card:?}"
+        );
+    }
 }
 
 #[test]

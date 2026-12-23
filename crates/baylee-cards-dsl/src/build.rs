@@ -1238,10 +1238,10 @@ pub mod prelude {
         MoveSubject, MultiPlayerChoice, MultiPlayerChoiceAggregate, NumberChoiceKind, PeekPickDest,
         PeekRestDest, PlayCostMode, PlayCount, PlaySource, PlayWindow, PlayerFilter, PlayerRel,
         ReflexiveEvent, ReflexiveWhen, RemoveCounterCount, RemoveCounterSubject, RepeatDomain,
-        RevealUntilFound, RevealUntilRest, SearchDest, SecretNumberChoice, SourceLeaveAction,
-        SpendRider, StateSubject, StateTransition, TargetChooser, TargetConstraint, TargetReq,
-        TargetSlot, TargetSpec, ThisWay, TokenDef, TriggerRemember, VariablePayKind,
-        VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
+        RevealUntilFound, RevealUntilRest, SearchDest, SecretNumberChoice, SkippedPart,
+        SourceLeaveAction, SpendRider, StateSubject, StateTransition, TargetChooser,
+        TargetConstraint, TargetReq, TargetSlot, TargetSpec, ThisWay, TokenDef, TriggerRemember,
+        VariablePayKind, VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
     };
     pub use crate::filter::{
         Filter, OriginalExpansion, SpentManaSource, ZoneRef, ZoneRef as ZoneKind,

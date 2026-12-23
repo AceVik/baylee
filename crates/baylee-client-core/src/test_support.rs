@@ -175,6 +175,7 @@ impl ViewBuilder {
                         energy: 0,
                         speed: 0,
                         rad: 0,
+                        experience: 0,
                         hand_count: 7,
                         no_max_hand_size: false,
                         library_count: 80,

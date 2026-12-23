@@ -124,10 +124,17 @@ impl DamageWork {
         }
         let excess_damage = self.excess_damage(state);
         let mut life_loss = LifeLossBudgets::new(self, state);
+        let since = state.journal.last_seq();
         for (part, excess) in self.parts.iter().zip(excess_damage) {
             if part.view.amount > 0 {
                 part.commit_to_recipient(state, excess, &mut life_loss);
             }
+        }
+        // COMPAT(rules_revision 6): below it the journal does not say what
+        // was dealt at once, so a permanent two sources hit together outside
+        // combat was dealt damage twice (CR 603.2c).
+        if state.rules_revision >= 6 {
+            state.journal.stamp_damage_event(since, self.id);
         }
         for (plan, recipient) in plans.into_iter().zip(recipients) {
             counter_order::commit_plan(state, plan, recipient);

@@ -13,6 +13,7 @@ mod attached_shield;
 pub(super) mod batch57;
 #[cfg(test)]
 mod damage_pair_tests;
+pub(super) mod each_deals;
 pub(super) mod ice_combat;
 
 /// CR 810.9d: setting both heads' life totals affects just one head,
@@ -236,6 +237,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             None
         }
         Effect::PreventNextDamage { target, amount }
+        | Effect::PreventNextAmountWithThen { target, amount, .. }
         | Effect::RedirectNextDamage { target, amount, .. } => {
             if matches!(target, TargetSpec::ThisObject)
                 && !super::subjects::source(state, res)
@@ -250,6 +252,15 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             let kind = if let Effect::RedirectNextDamage { to, .. } = op {
                 let to = super::players_of(to, state, you, res).first().copied()?;
                 ShieldKind::RedirectNext { remaining: n, to }
+            } else if let Effect::PreventNextAmountWithThen { then, .. } = op {
+                ShieldKind::NextAmountWithThen {
+                    remaining: n,
+                    then,
+                    origin_source: res.source,
+                    origin_version: super::source_version(state, res)
+                        .or_else(|| state.object(res.source).map(|o| o.version)),
+                    text: res.text,
+                }
             } else {
                 ShieldKind::Next(n)
             };
@@ -1692,22 +1703,7 @@ pub(super) fn deal_to_players(
         .filter(|(_, n)| *n > 0)
         .map(|&(p, n)| assignment(state, res, res.source, DamageTarget::Player(p), n))
         .collect();
-    if list.is_empty() {
-        return None;
-    }
-    let cause = batch57::cause(state, res);
-    let mut work = DamageWork::new(state, list);
-    if let Some(cause) = cause {
-        work = work.with_cause(&cause);
-    }
-    finish_or_suspend(
-        state,
-        res,
-        DamageResolution {
-            work,
-            after: AfterDamage::Done,
-        },
-    )
+    each_deals::all_at_once(state, res, list)
 }
 
 /// Whom `target` names as this resolves: the objects and players an

@@ -980,6 +980,41 @@ pub(super) fn first_mana_of_a_tap(
         .unwrap_or(false)
 }
 
+/// Whether `event` is the first mana of this type the tap of `object`
+/// produced: [`first_mana_of_a_tap`] that looks past the tap's other mana.
+pub(super) fn first_of_this_mana(
+    event: &GameEvent,
+    batch: &[crate::event::JournalEntry],
+    object: ObjectId,
+    mana: baylee_core::mana::ManaColor,
+) -> bool {
+    let Some(at) = event_groups::index_of_event(event, batch) else {
+        return false;
+    };
+    batch[..at]
+        .iter()
+        .rev()
+        .find_map(|entry| match entry.event {
+            GameEvent::AbilityActivated {
+                source,
+                tap_cost,
+                mana_ability,
+                ..
+            } if source.object == object => Some(tap_cost && mana_ability),
+            GameEvent::ObjectTapped {
+                object: tapped,
+                cause: crate::event::Cause::Cost,
+            } if tapped == object => Some(true),
+            GameEvent::ManaProduced {
+                source: Some(made),
+                color,
+                ..
+            } if made == object && color == mana => Some(false),
+            _ => None,
+        })
+        .unwrap_or(false)
+}
+
 /// Capture all types made by this activation, stopping at the next tap of
 /// the same source. Bonus mana from another permanent is not its production.
 pub(super) fn produced_mana(
@@ -1042,6 +1077,22 @@ pub(super) fn first_combat_damage_to(
             } if target == dealt && amount > 0
         )
     })
+}
+
+/// Whether `event` is where `dealt` is dealt damage in its damage event: a
+/// step's combat damage is one (CR 510.2), and so is what several sources
+/// deal at once outside combat (CR 120.4).
+pub(super) fn dealt_damage_once(
+    event: &GameEvent,
+    batch: &[crate::event::JournalEntry],
+    dealt: crate::event::DamageTarget,
+    is_combat: bool,
+) -> bool {
+    if is_combat {
+        first_combat_damage_to(event, batch, dealt)
+    } else {
+        event_groups::first_dealt_at_once(event, batch, event_groups::dealt_to(dealt))
+    }
 }
 
 /// All the combat damage a batch dealt to `recipient`: the one event

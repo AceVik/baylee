@@ -2,6 +2,7 @@
 
 #[allow(clippy::wildcard_imports)] // the parent's vocabulary
 use super::*;
+use baylee_cards_dsl::SkippedPart;
 
 impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// Deals one combat damage step's damage, and what toxic adds to it.
@@ -107,7 +108,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         .any(|head| self.state.skips_draw_step(head))
                     || (self.state.turn.number == 1
                         && (self.state.players.len() == 2 || self.state.two_headed_giant())
-                        && self.state.is_active_player(self.state.starting_player));
+                        && self.state.is_active_player(self.state.starting_player))
+                    || self.takes_waiting_skip(SkippedPart::DrawStep);
                 if skip {
                     // CR 103.8a and CR 810.6 skip the *step*, not only its draw: there is
                     // no beginning of it for "at the beginning of your draw
@@ -311,7 +313,24 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 return true;
             }
         }
-        false
+        self.takes_waiting_skip(SkippedPart::CombatPhaseThisTurn)
+    }
+
+    /// Whether the active player has this part of a turn to skip, which it
+    /// does now. Asked last: what is skipped anyway uses nothing up
+    /// (CR 614.10a).
+    pub(crate) fn takes_waiting_skip(&mut self, part: SkippedPart) -> bool {
+        let at = self
+            .state
+            .pending_skips
+            .iter()
+            .position(|&(player, waiting)| {
+                waiting == part && self.active_heads().any(|head| head == player)
+            });
+        if let Some(at) = at {
+            self.state.pending_skips.remove(at);
+        }
+        at.is_some()
     }
 
     fn enter_combat_or_skip(&mut self) -> (Phase, Step) {

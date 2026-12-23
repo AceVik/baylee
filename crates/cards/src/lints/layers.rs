@@ -231,7 +231,8 @@ pub(super) fn copiable_grants(ability: &AbilityDef) -> Vec<&'static AbilityDef> 
             | Effect::CopySpellOrAbility { mods, .. }
             | Effect::BecomeCopyOfTarget { mods, .. }
             | Effect::BecomeCopy { mods, .. }
-            | Effect::BecomeCopyUntilYourNextTurn { mods, .. } => read(mods),
+            | Effect::BecomeCopyUntilYourNextTurn { mods, .. }
+            | Effect::BecomeCopyWhile { mods, .. } => read(mods),
             _ => {}
         });
     }

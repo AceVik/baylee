@@ -1630,13 +1630,16 @@ fn only_a_token_named_after_a_card_shows_a_cost() {
     use baylee_cards_dsl::{TokenDef, mana};
     use baylee_client_core::test_support::token;
     let named = |mana_cost| TokenDef {
+        name: "Ash Elk",
         mana_cost,
         ..TokenDef::DEFAULT
     };
-    let printed = |cost: &str| cost_of_token(&named(ManaCost::parse(cost))).copied();
+    let printed = |cost: &str| cost_of_token(&named(ManaCost::parse(cost)), "Ash Elk").copied();
     assert_eq!(printed("{1}{G}{G}"), Some(mana!("{1}{G}{G}")));
     assert_eq!(printed("{0}"), Some(mana!("{0}")), "Zero is a cost");
-    assert_eq!(cost_of_token(&TokenDef::DEFAULT), None);
+    assert_eq!(cost_of_token(&TokenDef::DEFAULT, "Ash Elk"), None);
+    let elk = named(ManaCost::parse("{1}{G}{G}"));
+    assert_eq!(cost_of_token(&elk, "Soldier"), None, "it is a copy now");
 
     let texts = crate::cardtext::CardTexts::default();
     for def in baylee_cards::tokens::ALL {

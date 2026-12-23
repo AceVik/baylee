@@ -1717,6 +1717,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 | CostPart::ReturnToHand(_)
                 | CostPart::ReturnUnblockedAttacker
                 | CostPart::ExileFromGraveyard(_)
+                | CostPart::PutExiledIntoGraveyard(_)
                 | CostPart::PutCounterOnOther { .. }
                 | CostPart::Behold(_)
                 | CostPart::BeholdAndExile(_)
@@ -2531,6 +2532,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 | CostPart::ReturnToHand(_)
                 | CostPart::ReturnUnblockedAttacker
                 | CostPart::ExileFromGraveyard(_)
+                | CostPart::PutExiledIntoGraveyard(_)
                 | CostPart::PutCounterOnOther { .. }
                 | CostPart::Behold(_)
                 | CostPart::BeholdAndExile(_)

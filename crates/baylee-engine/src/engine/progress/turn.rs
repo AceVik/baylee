@@ -93,6 +93,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             // seat numbers could also expire the other team's goad.
             if extra.is_none() && !self.state.two_headed_giant() {
                 crate::combat::goad::expire_between(&mut self.state, after, next);
+                self.end_effects_of_turns_not_begun(after, next);
             }
             self.state.turn.active = next;
             self.state.turn.number += 1;
@@ -153,6 +154,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         }
         self.start_awaited_attack_restrictions();
         self.state.per_turn.reset();
+        self.begin_skipped_combats();
         // Continuous conditions reading turn history must not retain the
         // previous turn if an expiry refreshed layers before the reset.
         self.state.invalidate_projections();
@@ -193,6 +195,52 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 // becomes untapped" sees it (`resolve::untap`).
                 self.state
                     .record_tap_event(id, false, crate::event::Cause::Effect);
+            }
+        }
+    }
+
+    /// "This turn" is over for a combat phase nobody came to, and a turn
+    /// without combat phases begins: however many effects said so, it is the
+    /// same next turn.
+    fn begin_skipped_combats(&mut self) {
+        use baylee_cards_dsl::SkippedPart;
+        let heads: SeatSet = self.active_heads().collect();
+        let mut without = false;
+        self.state
+            .pending_skips
+            .retain(|&(player, part)| match part {
+                SkippedPart::CombatPhaseThisTurn => false,
+                SkippedPart::CombatPhasesOfNextTurn if heads.contains(player) => {
+                    without = true;
+                    false
+                }
+                _ => true,
+            });
+        self.state.per_turn.skip_combat_phases |= without;
+    }
+
+    /// Between two normal turns lie those of players who left the game. What
+    /// lasts until such a turn, or until a point in it, lasts until the turn
+    /// would have begun, which is now (CR 800.4k, 800.4m).
+    fn end_effects_of_turns_not_begun(&mut self, after: PlayerId, next: PlayerId) {
+        // COMPAT(rules_revision 6): below it only goad ended here, and every
+        // other effect of a player who left lasted for the rest of the game.
+        if self.state.rules_revision < 6 {
+            return;
+        }
+        let seats = self.state.players.len();
+        for step in 1..seats {
+            let seat = (usize::from(after.get()) + step) % seats;
+            let player = PlayerId::new(u8::try_from(seat).expect("a seat"));
+            if player == next {
+                break;
+            }
+            if self.state.has_left(player) {
+                self.state.effects.remove_where(|fx| {
+                    fx.controller == player
+                        && fx.duration == baylee_cards_dsl::Duration::UntilEndOfYourNextTurn
+                });
+                self.expire_until_next_turn_effects(player);
             }
         }
     }

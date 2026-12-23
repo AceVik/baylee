@@ -170,6 +170,7 @@ pub(crate) const fn paid_by_the_casting_wizard(part: &CostPart) -> bool {
         | CostPart::Saddle(_)
         | CostPart::ReturnToHand(_)
         | CostPart::ExileFromGraveyard(_)
+        | CostPart::PutExiledIntoGraveyard(_)
         | CostPart::DiscardSelf
         | CostPart::ExileSelf
         | CostPart::ReturnSelfToHand
@@ -242,6 +243,7 @@ const fn can_refuse_part_way(part: &CostPart) -> bool {
         | CostPart::ReturnToHand(_)
         | CostPart::ReturnUnblockedAttacker
         | CostPart::ExileFromGraveyard(_)
+        | CostPart::PutExiledIntoGraveyard(_)
         | CostPart::ExileFromGraveyardX(_)
         | CostPart::ExileFromSingleGraveyard { .. }
         | CostPart::ExileTopOfLibrary(_)

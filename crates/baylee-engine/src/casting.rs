@@ -3568,7 +3568,9 @@ fn alternative_parts_payable(
         CostPart::Behold(filter) | CostPart::BeholdAndExile(filter) => {
             !behold_options(state, player, card, filter).is_empty()
         }
-        CostPart::PutCounterOnOther { .. } | CostPart::RevealFromHand(_) => {
+        CostPart::PutCounterOnOther { .. }
+        | CostPart::RevealFromHand(_)
+        | CostPart::PutExiledIntoGraveyard(_) => {
             !crate::engine::cost_wizard::options(state, player, card, part).is_empty()
         }
         CostPart::CollectEvidence(mv) => {

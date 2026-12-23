@@ -400,6 +400,7 @@ fn consumes(cost: &Cost) -> bool {
             // A card exiled out of the graveyard is gone for good, so the
             // pile that pays for the next activation is one card shorter.
             | CostPart::ExileFromGraveyard(_)
+            | CostPart::PutExiledIntoGraveyard(_)
             | CostPart::ExileFromSingleGraveyard { .. }
             | CostPart::Forage
             | CostPart::CollectEvidence(_)

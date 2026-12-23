@@ -335,6 +335,7 @@ fn encode_cost_into(cost: &Cost, dst: &mut [f32]) {
             | CostPart::DiscardLastDrawnThisTurn => dst[5] = 1.0,
             CostPart::ExileSelf
             | CostPart::ExileFromGraveyard(_)
+            | CostPart::PutExiledIntoGraveyard(_)
             | CostPart::ExileFromGraveyardX(_)
             | CostPart::ExileFromHand(_)
             | CostPart::ExilePermanent(_)

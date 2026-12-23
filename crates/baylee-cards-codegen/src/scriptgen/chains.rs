@@ -982,6 +982,13 @@ impl Tx<'_> {
                     targets_a_player,
                     chain,
                 ),
+                "Draw"
+                    if p.peek("Upto") == Some("True")
+                        && p.has("RememberDrawn")
+                        && self.sub_is_api(sub.as_deref(), "RepeatEach") =>
+                {
+                    self.values_life_for_fewer_drawn_chain(&p, sub.as_deref(), chain)
+                }
                 "PeekAndReveal" if self.sub_is_api(sub.as_deref(), "TwoPiles") => self
                     .peek_and_reveal_two_piles_chain(
                         p,
@@ -1604,7 +1611,7 @@ impl Tx<'_> {
                         .and_then(|s| self.svars.get(s.trim()))
                         .and_then(|b| Params::parse(b))
                         .is_some_and(|(s_api, sp)| {
-                            s_api == "Pump"
+                            (s_api == "Pump" || s_api == "Animate" && sp.has("Replacements"))
                                 && sp.peek("Defined") == Some("Targeted")
                                 && sp.peek("Duration") == Some("Permanent")
                         })))
@@ -4347,6 +4354,13 @@ impl Tx<'_> {
                     }
                     self.spell_or_permanent_target(valid)
                 }
+                // "Target creature on the battlefield or creature card in a
+                // graveyard."
+                Some("Battlefield,Graveyard") if matches!(api, "Clone" | "CopyPermanent") => {
+                    let expr = self.filter_expr(valid)?;
+                    let name = self.body.filter_static("TARGET", &expr);
+                    Some(format!("TargetSpec::ObjectOrCardInAnyGraveyard(&{name})"))
+                }
                 Some(zone) => return self.deny(format!("a target in `TgtZone$ {zone}`")),
             }
         };
@@ -6463,7 +6477,7 @@ impl Tx<'_> {
                     };
                     let n =
                         self.amount_or_count_ext(p.take("CounterNum").as_deref().unwrap_or("1"))?;
-                    if matches!(code.as_str(), "ENERGY" | "POISON" | "RAD")
+                    if matches!(code.as_str(), "ENERGY" | "POISON" | "RAD" | "Experience")
                         && (targets_a_player
                             || p.peek("Defined").is_some_and(|d| {
                                 self.wave11_player_of_line(Some(d), target, targets_a_player)
@@ -6476,6 +6490,11 @@ impl Tx<'_> {
                             targets_a_player,
                         )?;
                         p.take("IsCurse");
+                        if code == "Experience" {
+                            return Some(vec![format!(
+                                "Effect::PlayerCounters {{ who: {who}, kind: {kind}, amount: {n} }}"
+                            )]);
+                        }
                         let variant = match code.as_str() {
                             "ENERGY" => "Energy",
                             "POISON" => "Poison",
@@ -6485,6 +6504,10 @@ impl Tx<'_> {
                         return Some(vec![format!(
                             "Effect::{variant} {{ who: {who}, amount: {n} }}"
                         )]);
+                    }
+                    // Only players have experience counters.
+                    if code == "Experience" {
+                        return self.deny("an experience counter on a permanent".to_string());
                     }
                     vec![(kind, n)]
                 } else {
@@ -7149,9 +7172,16 @@ impl Tx<'_> {
                     (None, Some(aimed)) => aimed.to_string(),
                     _ => return None,
                 };
-                vec![format!(
-                    "Effect::PreventNextDamage {{ target: {to}, amount: {n} }}"
-                )]
+                if let Some(rider) = p.take("PreventionSubAbility") {
+                    let then = self.values_prevented_then(&rider, p, &to)?;
+                    vec![format!(
+                        "Effect::PreventNextAmountWithThen {{ target: {to}, amount: {n}, then: DamageRider::new(&[{then}]) }}"
+                    )]
+                } else {
+                    vec![format!(
+                        "Effect::PreventNextDamage {{ target: {to}, amount: {n} }}"
+                    )]
+                }
             }
             "RevealHand" => {
                 if p.has("RememberRevealed")
@@ -10654,7 +10684,7 @@ impl Tx<'_> {
         }
         if obj_target && let Some(code) = raw.strip_prefix("Targeted$CardCounters.") {
             let code = code.trim();
-            if matches!(code, "ENERGY" | "POISON" | "RAD") {
+            if matches!(code, "ENERGY" | "POISON" | "RAD" | "Experience") {
                 return None;
             }
             let kind = counter_kind(code)?;
@@ -10774,7 +10804,7 @@ impl Tx<'_> {
         let Some(code) = p.take("CounterType") else {
             return self.deny("`PutCounter` `DividedAsYouChoose$` without `CounterType$`".into());
         };
-        if matches!(code.as_str(), "ENERGY" | "POISON" | "RAD") {
+        if matches!(code.as_str(), "ENERGY" | "POISON" | "RAD" | "Experience") {
             return self.deny(format!("divided player counter `{code}`"));
         }
         let Some(kind) = counter_kind(&code) else {
@@ -10898,7 +10928,7 @@ impl Tx<'_> {
             && self.trigger_mode.as_deref() == Some("ChangesZone")
             && let Some(def) = self.svars.get(trimmed).map(|s| s.trim())
             && let Some(code) = def.strip_prefix("TriggeredCard$CardCounters.")
-            && !matches!(code.trim(), "ENERGY" | "POISON" | "RAD")
+            && !matches!(code.trim(), "ENERGY" | "POISON" | "RAD" | "Experience")
             && let Some(kind) = counter_kind(code.trim())
         {
             return Some(format!("Amount::CountersOnSource({kind})"));

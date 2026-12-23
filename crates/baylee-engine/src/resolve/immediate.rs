@@ -191,6 +191,9 @@ pub(super) fn exec_immediate(
             None
         }
         Effect::Proliferate => super::proliferate::start(state, res),
+        Effect::AnotherCounterOfEachKind { target } => {
+            super::proliferate::targets(state, res, target)
+        }
         Effect::Hideaway(count) => super::hidden_exile::hideaway(state, res, count),
         Effect::LookAtTopExileFaceDown { count, cast_types } => {
             super::hidden_exile::look_at_top(state, res, count, cast_types)
@@ -244,12 +247,14 @@ pub(super) fn exec_immediate(
         }
         Effect::Poison { who, amount }
         | Effect::Energy { who, amount }
-        | Effect::Rad { who, amount } => {
+        | Effect::Rad { who, amount }
+        | Effect::PlayerCounters { who, amount, .. } => {
             let amount = amount2(&amount, state, you, res);
             let kind = match op {
                 Effect::Poison { .. } => baylee_cards_dsl::CounterKind::Poison,
                 Effect::Energy { .. } => baylee_cards_dsl::CounterKind::Energy,
                 Effect::Rad { .. } => baylee_cards_dsl::CounterKind::Rad,
+                Effect::PlayerCounters { kind, .. } => kind,
                 _ => unreachable!("matched player counter effect"),
             };
             for player in players_of(who, state, you, res) {
@@ -362,6 +367,28 @@ pub(super) fn exec_immediate(
                     original,
                     original_is_second_target,
                     lasts: crate::copiable_abilities::CopyLasts::UntilNextTurnOf(res.controller),
+                    mods,
+                },
+            );
+            None
+        }
+        Effect::BecomeCopyWhile {
+            subject,
+            original,
+            original_is_second_target,
+            tie,
+            mods,
+        } => {
+            super::copying::become_copy_while(
+                state,
+                res,
+                tie,
+                super::copying::BecomeCopySpec {
+                    subject,
+                    subject_filter: None,
+                    original,
+                    original_is_second_target,
+                    lasts: crate::copiable_abilities::CopyLasts::Indefinitely,
                     mods,
                 },
             );
@@ -529,6 +556,7 @@ pub(super) fn exec_immediate(
         | Effect::RedirectNextDamage { .. }
         | Effect::LoseHalfLife { .. }
         | Effect::PreventNextDamage { .. }
+        | Effect::PreventNextAmountWithThen { .. }
         | Effect::PreventNextDamageFromTarget { .. }
         | Effect::PreventAllCombatDamageThisTurn
         | Effect::ChooseDamageSourcePreventAllThisTurn
@@ -3374,6 +3402,20 @@ pub(super) fn exec_immediate(
             }
             None
         }
+        Effect::SkipNext { player, part } => {
+            // As above: one instruction, one skip for a team.
+            let mut covered = baylee_core::ids::SeatSet::new();
+            for player in players_of(player, state, you, res) {
+                if covered.contains(player) {
+                    continue;
+                }
+                if let Some(partner) = state.other_head(player) {
+                    covered.insert(partner);
+                }
+                state.pending_skips.push((player, part));
+            }
+            None
+        }
         Effect::SkipNextTurn => {
             let skips = &mut state.players[usize::from(you.get())].turns_to_skip;
             if let Some(next) = skips.checked_add(1) {
@@ -5260,20 +5302,44 @@ fn with_target_group(
     group: super::subjects::ActiveTargetGroup,
 ) {
     let after_len = res.effects.len().saturating_sub(res.pc + 1);
-    if let Some(frame) = res
+    if leave_target_group(res, after_len, group) || effects.is_empty() {
+        return;
+    }
+    enter_target_group(res, after_len, group);
+    let mut body = flatten(effects);
+    body.push(op);
+    let next = res.pc + 1;
+    res.effects.splice(next..next, body);
+}
+
+/// Gives the instructions their own targets back. `false` where `group` was
+/// not entered at `tail_from_end`.
+pub(super) fn leave_target_group(
+    res: &mut Resolution,
+    tail_from_end: usize,
+    group: super::subjects::ActiveTargetGroup,
+) -> bool {
+    let Some(frame) = res
         .subject
         .target_restore_frames
-        .pop_if(|frame| frame.tail_from_end == after_len && frame.active_group == group)
-    {
-        res.targets = frame.saved_targets;
-        res.target_players = frame.saved_target_players;
-        res.chosen_player = frame.saved_chosen_player;
-        res.targeted = frame.saved_targeted;
-        return;
-    }
-    if effects.is_empty() {
-        return;
-    }
+        .pop_if(|frame| frame.tail_from_end == tail_from_end && frame.active_group == group)
+    else {
+        return false;
+    };
+    res.targets = frame.saved_targets;
+    res.target_players = frame.saved_target_players;
+    res.chosen_player = frame.saved_chosen_player;
+    res.targeted = frame.saved_targeted;
+    true
+}
+
+/// Makes `group` the targets the instructions read, until
+/// [`leave_target_group`].
+pub(super) fn enter_target_group(
+    res: &mut Resolution,
+    tail_from_end: usize,
+    group: super::subjects::ActiveTargetGroup,
+) {
     let (new_targets, new_players): (SmallVec<[ObjectId; 2]>, baylee_core::ids::SeatSet) =
         match group {
             super::subjects::ActiveTargetGroup::Second => (
@@ -5316,7 +5382,7 @@ fn with_target_group(
     res.subject
         .target_restore_frames
         .push(super::subjects::TargetRestoreFrame {
-            tail_from_end: after_len,
+            tail_from_end,
             active_group: group,
             saved_targets: std::mem::replace(&mut res.targets, new_targets),
             saved_target_players: std::mem::replace(&mut res.target_players, new_players),
@@ -5326,10 +5392,6 @@ fn with_target_group(
     res.chosen_player = (new_players.len() == 1)
         .then(|| new_players.iter().next())
         .flatten();
-    let mut body = flatten(effects);
-    body.push(op);
-    let next = res.pc + 1;
-    res.effects.splice(next..next, body);
 }
 
 pub(super) fn cleansing_advance(

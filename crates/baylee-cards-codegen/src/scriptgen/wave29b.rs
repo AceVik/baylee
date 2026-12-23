@@ -955,7 +955,7 @@ impl Tx<'_> {
         }
         sp.take("IsCurse");
         let code = sp.take("CounterType")?;
-        if matches!(code.as_str(), "ENERGY" | "POISON" | "RAD") {
+        if matches!(code.as_str(), "ENERGY" | "POISON" | "RAD" | "Experience") {
             return None;
         }
         let kind = counter_kind(&code)?;

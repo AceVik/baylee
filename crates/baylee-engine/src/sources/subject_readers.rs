@@ -30,6 +30,9 @@ pub(super) fn refers_to_subject(effects: &'static [Effect], implicit_source: boo
             }
             Effect::BecomeCopyUntilYourNextTurn {
                 subject, original, ..
+            }
+            | Effect::BecomeCopyWhile {
+                subject, original, ..
             } => {
                 matches!(subject, baylee_cards_dsl::TargetSlot::This)
                     || matches!(original, TargetSpec::ThisObject)
@@ -101,6 +104,8 @@ pub(super) fn refers_to_subject(effects: &'static [Effect], implicit_source: boo
             | Effect::SacrificeObject { target, .. }
             | Effect::RedirectNextDamage { target, .. }
             | Effect::PreventNextDamage { target, .. }
+            | Effect::PreventNextAmountWithThen { target, .. }
+            | Effect::AnotherCounterOfEachKind { target }
             | Effect::DealDamage { target, .. }
             | Effect::DamagePermanentAndController { target, .. }
             | Effect::DealDamageWithoutPreventionOrRedirection { target, .. }

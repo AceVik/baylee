@@ -1590,6 +1590,17 @@ pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &R
             let seats = players_of(*caster, state, you, res);
             eval::spells_cast_matching_for_seats(state, you, res.rule_context(), filter, &seats)
         }
+        Amount::OtherSpellsCastThisTurn { filter, caster } => {
+            let seats = players_of(*caster, state, you, res);
+            eval::other_spells_cast_for_seats(
+                state,
+                you,
+                res.rule_context(),
+                source_version(state, res),
+                filter,
+                &seats,
+            )
+        }
         Amount::DistinctCardTypesCastThisTurn(who) => {
             let seats = players_of(*who, state, you, res);
             eval::distinct_card_types_cast_for_seats(state, &seats)
@@ -1873,6 +1884,17 @@ pub(super) fn amount_for_player(
         } => {
             eval::spells_cast_matching_for_seats(state, you, res.rule_context(), filter, &[player])
         }
+        Amount::OtherSpellsCastThisTurn {
+            filter,
+            caster: PlayerRel::Recipient,
+        } => eval::other_spells_cast_for_seats(
+            state,
+            you,
+            res.rule_context(),
+            source_version(state, res),
+            filter,
+            &[player],
+        ),
         Amount::DistinctCardTypesCastThisTurn(PlayerRel::Recipient) => {
             eval::distinct_card_types_cast_for_seats(state, &[player])
         }
@@ -2195,6 +2217,10 @@ fn amount_reads_resolution_player_at(amount: &baylee_cards_dsl::Amount, depth: u
         }
         | A::PermanentsSacrificedThisTurn { who, filter }
         | A::SpellsCastMatchingThisTurn {
+            caster: who,
+            filter,
+        }
+        | A::OtherSpellsCastThisTurn {
             caster: who,
             filter,
         }

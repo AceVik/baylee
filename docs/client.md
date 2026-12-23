@@ -221,8 +221,8 @@ centre-facing band is outside the outline: compact name/life/hand/counters
 at the owner's left, and the step tiles beside it — the phase rail is gone
 and `seatbar::tile` draws a turn's steps on each seat's own bar. Library, graveyard
 and exile counts sit beyond their respective piles, icon above number. Life
-uses a 24-point numeral with an 18-point icon. Poison and energy appear only
-when nonzero; the wire view does not expose player experience or charge.
+uses a 24-point numeral with an 18-point icon. Poison, energy, radiation and
+experience appear only when nonzero.
 All these anchors follow the projected table, with upright text at every seat.
 
 The creature lane includes a full `STAGE_STEP` of combat clearance. Permanents

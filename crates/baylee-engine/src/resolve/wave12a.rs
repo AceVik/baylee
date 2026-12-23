@@ -410,6 +410,30 @@ pub(super) fn repeat_each_object(
         if steps.is_empty() {
             return None;
         }
+        if let Some(each) = super::life::each_deals::read(state, then) {
+            let dealers: Vec<DamageSourceRef> = steps
+                .iter()
+                .rev()
+                .filter_map(|step| match step {
+                    super::wave3_ops::RepeatStep::ObjectInZone {
+                        identity,
+                        zone: Zone::Battlefield,
+                        ..
+                    } => Some(*identity),
+                    _ => None,
+                })
+                .collect();
+            if dealers.len() == steps.len() {
+                let object = res.event_object;
+                let identity = res.subject.event_identity();
+                let player = res.subject.event_player();
+                let asked = super::life::each_deals::deal(state, res, each, &dealers);
+                res.event_object = object;
+                res.subject.set_event_identity(identity);
+                res.subject.set_event_player(player);
+                return asked;
+            }
+        }
         res.subject
             .repeat_frames
             .push(super::wave3_ops::RepeatFrame {

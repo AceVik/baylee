@@ -1087,6 +1087,12 @@ impl HeuristicAgent {
         let value = Self::card_value(view);
         let mut ranked = options.to_vec();
         let count = match prompt {
+            // A price paid with cards in exile: the one that helps its owner
+            // least where it goes.
+            ChoicePrompt::PutIntoGraveyard if Self::all_in_exile(view, options) => {
+                ranked.sort_by_key(|id| (value(id), *id));
+                usize::from(min.max(1).min(max))
+            }
             ChoicePrompt::SearchLibrary
             | ChoicePrompt::SearchLibraryOrGraveyard
             | ChoicePrompt::SearchLibraryTappedAndHand
@@ -1231,6 +1237,13 @@ impl HeuristicAgent {
         };
         ranked.truncate(count);
         Some(ranked)
+    }
+
+    fn all_in_exile(view: &PlayerView, options: &[ObjectId]) -> bool {
+        !options.is_empty()
+            && options
+                .iter()
+                .all(|id| view.exile.iter().flatten().any(|o| o.id == *id))
     }
 
     fn sort_cost_price(
@@ -4353,6 +4366,12 @@ fn mandatory_part_readable(
                             Some(id),
                         ) != Some(false)
                 })
+            })
+        }
+        baylee_cards_dsl::CostPart::PutExiledIntoGraveyard(filter) => {
+            view.exile.iter().flatten().any(|o| {
+                agent.filter_matches(filter, view, o, baylee_cards_dsl::ZoneRef::Exile, Some(id))
+                    != Some(false)
             })
         }
         baylee_cards_dsl::CostPart::PayLife(n) => {

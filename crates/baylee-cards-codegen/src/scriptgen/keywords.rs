@@ -2433,7 +2433,7 @@ impl Tx<'_> {
         Some((mana, parts))
     }
 
-    fn parse_alt_cost_pieces(
+    pub(super) fn parse_alt_cost_pieces(
         &mut self,
         keyword: &str,
         rest: &str,
@@ -3716,6 +3716,9 @@ impl Tx<'_> {
     }
 
     pub(super) fn rule(&mut self, kind: char, spec: &str) -> Option<()> {
+        if kind == 'A' && spec.contains(" | NonBasicSpell$ ") {
+            return self.values_cleave_line(spec);
+        }
         self.has_x = kind == 'A';
         self.on_a_spell = kind == 'A' && spec.trim_start().starts_with("SP$");
         self.trigger_mode = None;

@@ -111,6 +111,7 @@ fn cost_moves_library(part: &CostPart) -> bool {
         | CostPart::ReturnSelfToHand
         | CostPart::ReturnToHand(_)
         | CostPart::ExileFromGraveyard(_)
+        | CostPart::PutExiledIntoGraveyard(_)
         | CostPart::ExileFromHand(_)
         | CostPart::PayLifeX
         | CostPart::RemoveCounterSelf { .. }

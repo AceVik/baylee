@@ -773,6 +773,9 @@ struct Tx<'a> {
     class_next_level: u8,
     /// Stashed `K:Overload:<mana>` cost for post-rule modal rewriting in `apply_overload`.
     overload_cost: Option<String>,
+    /// The cleave cost and the spell that is cast for it, until the whole
+    /// card is read (`Tx::values_apply_cleave`).
+    values_cleave: Option<(String, String)>,
     /// Active Wave 27c `Effect::CaptureAffected::then` scope, if any.
     capture_scope: Option<wave27c::CaptureScope>,
     /// Player relation naming the chain's single targeted player while lowering
@@ -1031,6 +1034,7 @@ impl<'a> Tx<'a> {
             backup_grants: BTreeMap::new(),
             class_next_level: 2,
             overload_cost: None,
+            values_cleave: None,
             capture_scope: None,
             current_single_player_rel: None,
             current_opponent_target: false,
@@ -1405,6 +1409,8 @@ pub fn transcode(
     cats: &SubtypeCatalogs,
     tokens: Option<&TokenLookup>,
 ) -> Option<CardBody> {
+    let printed = lane_values::as_printed(script);
+    let script = printed.as_ref().unwrap_or(script);
     walk::walk_card(script, cats, tokens, &mut walk::Straight).or_else(|| {
         let named = lane_values::said_once(script)?;
         walk::walk_card(&named, cats, tokens, &mut walk::Straight)

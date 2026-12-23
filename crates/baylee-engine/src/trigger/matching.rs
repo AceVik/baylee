@@ -1,6 +1,9 @@
 //! Whether an event matches a trigger, and how many times it fires.
 
-use super::watches::{first_combat_damage_by, first_combat_damage_to, first_mana_of_a_tap};
+use super::watches::{
+    dealt_damage_once, first_combat_damage_by, first_combat_damage_to, first_mana_of_a_tap,
+    first_of_this_mana,
+};
 use super::{activations, begins_step, event_groups, targeting};
 use crate::eval;
 use crate::event::GameEvent;
@@ -880,6 +883,14 @@ fn matches(
         (Trigger::TurnedFaceUpMatching(filter), GameEvent::TurnedFaceUp { object }) => state
             .object(*object)
             .is_some_and(|obj| eval::matches_with_context(filter, state, obj, you, context)),
+        (Trigger::BecomesAttached { what, to }, GameEvent::BecameAttached { object, host }) => {
+            let is = |id, filter| {
+                state
+                    .object(id)
+                    .is_some_and(|o| eval::matches_with_context(filter, state, o, you, context))
+            };
+            is(*object, what) && is(*host, to)
+        }
         (
             Trigger::ClassLevelGained(wanted),
             GameEvent::ClassLevelChanged {
@@ -1161,7 +1172,15 @@ fn matches(
         ) => {
             let entry = event_groups::index_of_event(event, batch).and_then(|i| batch.get(i));
             *amount > 0
-                && (!*is_combat || first_combat_damage_by(event, batch, *damage_source))
+                && if *is_combat {
+                    first_combat_damage_by(event, batch, *damage_source)
+                } else {
+                    event_groups::first_dealt_at_once(
+                        event,
+                        batch,
+                        event_groups::dealt_by(*damage_source),
+                    )
+                }
                 && damage_source_at_event(state, entry, batch, *damage_source).is_some_and(|o| {
                     eval::matches_damage_source_with_context(filter, state, o, you, context)
                 })
@@ -1178,12 +1197,12 @@ fn matches(
             *amount > 0
                 && (!matches!(trigger, Trigger::DealtDamageFirstTimeEachTurn(_))
                     || event_groups::first_damage_this_turn(event, batch, state, *dealt))
-                && (!*is_combat
-                    || first_combat_damage_to(
-                        event,
-                        batch,
-                        crate::event::DamageTarget::Object(*dealt),
-                    ))
+                && dealt_damage_once(
+                    event,
+                    batch,
+                    crate::event::DamageTarget::Object(*dealt),
+                    *is_combat,
+                )
                 && state
                     .object(*dealt)
                     .is_some_and(|o| eval::matches_with_context(filter, state, o, you, context))
@@ -1218,9 +1237,8 @@ fn matches(
             *amount > 0
                 && eval::players_for_source(*rel, state, you, Some(source))
                     .is_some_and(|seats| seats.contains(player))
-                && (!*is_combat
-                    || (matches!(trigger, Trigger::PlayerDealtDamage(_))
-                        && first_combat_damage_to(event, batch, *target)))
+                && (!*is_combat || matches!(trigger, Trigger::PlayerDealtDamage(_)))
+                && dealt_damage_once(event, batch, *target, *is_combat)
         }
         (
             Trigger::CountersPlaced {
@@ -1304,6 +1322,29 @@ fn matches(
             eval::players_for_source(*by, state, you, Some(source))
                 .is_some_and(|seats| seats.contains(player))
                 && first_mana_of_a_tap(event, state.journal.entries(), *tapped)
+                && state
+                    .object(*tapped)
+                    .is_some_and(|o| eval::matches_with_context(filter, state, o, you, context))
+        }
+        (
+            Trigger::TappedForManaOf { by, filter, mana },
+            GameEvent::ManaProduced {
+                player,
+                source: Some(tapped),
+                color,
+                ..
+            },
+        ) => {
+            let wanted = match mana {
+                baylee_cards_dsl::TappedMana::Of(wanted) => Some(*wanted),
+                baylee_cards_dsl::TappedMana::Chosen => {
+                    state.object(source).and_then(|object| object.chosen_color)
+                }
+            };
+            wanted == Some(*color)
+                && eval::players_for_source(*by, state, you, Some(source))
+                    .is_some_and(|seats| seats.contains(player))
+                && first_of_this_mana(event, state.journal.entries(), *tapped, *color)
                 && state
                     .object(*tapped)
                     .is_some_and(|o| eval::matches_with_context(filter, state, o, you, context))

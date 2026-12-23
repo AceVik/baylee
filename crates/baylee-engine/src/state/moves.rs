@@ -1623,6 +1623,9 @@ impl GameState {
             },
             departure,
         );
+        if from_zone != Zone::Battlefield {
+            self.record_attachment(id);
+        }
         if to.zone() == Zone::Exile
             && let Some((host, host_version, host_acquisition)) = exile_link_source
         {

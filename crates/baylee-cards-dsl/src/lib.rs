@@ -126,7 +126,7 @@ pub static SPIRIT_X_X_WHITE: TokenDef = TokenDef {
 pub use ability::{
     AbilityDef, ActivationLimit, ActivationTiming, ActivationX, ActivationZone, AmountCmp,
     AttackedTargetKind, Condition, CopyMod, CounterPlacementSubject, LifeTotalOperand, ModeCount,
-    SpellMode, StepKind, TargetSourceKind, Trigger, TriggerEventKind, TriggerZone,
+    SpellMode, StepKind, TappedMana, TargetSourceKind, Trigger, TriggerEventKind, TriggerZone,
 };
 pub use build::prelude;
 pub use build::{
@@ -136,18 +136,19 @@ pub use build::{
 pub use cost::{AltCondition, AlternativeCost, Cost, CostPart, CostReduction};
 pub use effect::{
     Amount, AnyPlayerCost, AttachHost, AttachmentSource, ChooseMove, ChooseZone, ColorSubject,
-    CombatWatchEvent, CopyCleanup, CounterDestination, CounterDonor, CounterKind, CounterScope,
-    CounterSubject, DamageRedirectTo, DamageRider, DamageTo, DefinedObjects, DelayedDuration,
-    DelayedObservation, DelayedStep, DelayedTriggerWhen, DiceRollMode, DivisionAmount,
-    DoublePtSubject, Effect, ExileMana, ExilePermission, ExilePlay, ExileUntil, FaceDownSpec, Find,
-    LookRest, ManaDistribution, ManaRestriction, ManaSource, ManaUse, ManaValueBound, ManaValueCmp,
-    ModalRestriction, MoveCounterCount, MoveCounterDest, MoveCounterSource, MoveSubject,
-    MultiPlayerChoice, MultiPlayerChoiceAggregate, NumberChoiceKind, PeekPickDest, PeekRestDest,
-    PlayCostMode, PlayCount, PlaySource, PlayWindow, PlayerFilter, PlayerRel, ReflexiveEvent,
-    ReflexiveWhen, RemoveCounterCount, RemoveCounterSubject, RepeatDomain, RevealUntilFound,
-    RevealUntilRest, SearchDest, SecretNumberChoice, SourceLeaveAction, SpendRider, StateSubject,
-    StateTransition, TargetChooser, TargetConstraint, TargetReq, TargetSlot, TargetSpec, ThisWay,
-    TokenDef, TriggerRemember, VariablePayKind, VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
+    CombatWatchEvent, CopyCleanup, CopyTie, CounterDestination, CounterDonor, CounterKind,
+    CounterScope, CounterSubject, DamageRedirectTo, DamageRider, DamageTo, DefinedObjects,
+    DelayedDuration, DelayedObservation, DelayedStep, DelayedTriggerWhen, DiceRollMode,
+    DivisionAmount, DoublePtSubject, Effect, ExileMana, ExilePermission, ExilePlay, ExileUntil,
+    FaceDownSpec, Find, LookRest, ManaDistribution, ManaRestriction, ManaSource, ManaUse,
+    ManaValueBound, ManaValueCmp, ModalRestriction, MoveCounterCount, MoveCounterDest,
+    MoveCounterSource, MoveSubject, MultiPlayerChoice, MultiPlayerChoiceAggregate,
+    NumberChoiceKind, PeekPickDest, PeekRestDest, PlayCostMode, PlayCount, PlaySource, PlayWindow,
+    PlayerFilter, PlayerRel, ReflexiveEvent, ReflexiveWhen, RemoveCounterCount,
+    RemoveCounterSubject, RepeatDomain, RevealUntilFound, RevealUntilRest, SearchDest,
+    SecretNumberChoice, SkippedPart, SourceLeaveAction, SpendRider, StateSubject, StateTransition,
+    TargetChooser, TargetConstraint, TargetReq, TargetSlot, TargetSpec, ThisWay, TokenDef,
+    TriggerRemember, VariablePayKind, VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
 };
 pub use filter::{Filter, OriginalExpansion, SpentManaSource, ZoneRef, ZoneRef as ZoneKind};
 pub use manaread::{

@@ -5659,8 +5659,8 @@ pub enum Effect {
         /// Object(s) or player(s) receiving the chosen counter kind.
         target: TargetSpec,
         /// Eligible counter kinds offered to the resolving ability's controller.
-        /// Empty: the kinds of counters already on the one object `target`
-        /// names ("choose a counter on it, then put another counter of that
+        /// Empty: the kinds of counters already on the one object or player
+        /// `target` names ("choose a counter on it, then put another counter of that
         /// kind on it", Dathon, His Heart Open). With none there is nothing
         /// to choose and nothing happens.
         choices: &'static [CounterKind],
@@ -6905,7 +6905,88 @@ pub enum Effect {
         /// Characteristic exceptions applied in Layer 1 (CR 707.9b).
         mods: &'static [crate::ability::CopyMod],
     },
+    /// These players skip a part of a turn, once (CR 614.10): "skip your next
+    /// untap step" (Avizoa), "target player skips all combat phases of their
+    /// next turn" (False Peace). A part that another effect already skips
+    /// leaves the obligation waiting (CR 614.10a). Appended to preserve replay
+    /// identities.
+    SkipNext {
+        /// Who skips.
+        player: PlayerRel,
+        /// What.
+        part: SkippedPart,
+    },
+    /// The named players each get `amount` counters of a kind that has no
+    /// instruction of its own ("you get an experience counter").
+    PlayerCounters {
+        /// Recipients relative to the resolution.
+        who: PlayerRel,
+        /// Which counters.
+        kind: CounterKind,
+        /// How many.
+        amount: Amount,
+    },
+    /// "Prevent the next N damage that would be dealt to any target this turn.
+    /// You gain life equal to the damage prevented this way" (Candles' Glow):
+    /// [`Self::PreventNextDamage`] whose shield runs `then` each time it has
+    /// prevented some, with [`ThisWay::DamagePrevented`] bound to what it
+    /// prevented just then (CR 615.5, 615.7).
+    PreventNextAmountWithThen {
+        /// Whom the shield is on.
+        target: TargetSpec,
+        /// How much it prevents in all.
+        amount: Amount,
+        /// What happens each time it has prevented damage.
+        then: DamageRider,
+    },
+    /// "For each kind of counter on target permanent or player, give that
+    /// permanent or player another counter of that kind" (Skyship Plunderer):
+    /// what proliferating does to one it chooses, here to a target.
+    AnotherCounterOfEachKind {
+        /// The permanent or player.
+        target: TargetSpec,
+    },
+    /// [`Self::BecomeCopyUntilYourNextTurn`] with another end: "enchanted
+    /// creature becomes a copy of that creature until this Aura leaves the
+    /// battlefield" (Secret Invasion). Nothing happens once that has come
+    /// already (CR 611.2b).
+    BecomeCopyWhile {
+        /// Who becomes the copy.
+        subject: TargetSlot,
+        /// What it becomes a copy of.
+        original: TargetSpec,
+        /// Reads the original from the second targets instead.
+        original_is_second_target: bool,
+        /// How long.
+        tie: CopyTie,
+        /// Characteristic exceptions applied in Layer 1 (CR 707.9b).
+        mods: &'static [crate::ability::CopyMod],
+    },
     // --- end of lane "values" ---
+}
+
+/// What ends the copy of [`Effect::BecomeCopyWhile`].
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum CopyTie {
+    /// "Until this leaves the battlefield."
+    UntilSourceLeaves,
+    /// "For as long as this remains attached to it."
+    WhileSourceAttached,
+    /// "For as long as that creature remains tapped", the one copied.
+    WhileOriginalTapped,
+}
+
+/// The part of a turn [`Effect::SkipNext`] takes from a player.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum SkippedPart {
+    /// Their next untap step.
+    UntapStep,
+    /// Their next draw step.
+    DrawStep,
+    /// Every combat phase of their next turn.
+    CombatPhasesOfNextTurn,
+    /// Their next combat phase this turn, if one is still to come.
+    CombatPhaseThisTurn,
 }
 
 /// How kept results of [`Effect::RollDiceEx`] combine before modifiers (`CR 706.2`, `CR 706.6`).

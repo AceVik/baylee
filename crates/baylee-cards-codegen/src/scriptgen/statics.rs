@@ -1948,6 +1948,18 @@ impl Tx<'_> {
             let base = self.pt_count_atom(lhs.trim(), depth + 1)?;
             return Some(format!("PtCount::Twice(&{base})"));
         }
+        if let Some(lhs) = raw.strip_suffix("/HalfUp") {
+            let base = self.pt_count_atom(lhs.trim(), depth + 1)?;
+            return Some(format!("PtCount::HalfRoundedUp(&{base})"));
+        }
+        if let Some((lhs, from)) = raw.rsplit_once("/NMinus.")
+            && let Ok(from) = from.trim().parse::<u16>()
+        {
+            let base = self.pt_count_atom(lhs.trim(), depth + 1)?;
+            return Some(format!(
+                "PtCount::Complement {{ from: {from}, count: &{base} }}"
+            ));
+        }
         self.pt_count_atom(raw, depth + 1)
     }
 
@@ -1974,24 +1986,13 @@ impl Tx<'_> {
             "Count$ChosenNumber" if self.has_chosen_source_number() => {
                 return Some("PtCount::ChosenNumber".to_string());
             }
-            "Count$Domain" => return Some("PtCount::Domain(PlayerRel::You)".to_string()),
-            "Count$Party" => return Some("PtCount::PartySize(PlayerRel::You)".to_string()),
-            "Count$YourLifeTotal" => return Some("PtCount::LifeTotal(PlayerRel::You)".to_string()),
-            "Count$CardsInYourHand"
-            | "Count$ValidHand Card.YouOwn"
-            | "Count$ValidHand Card.YouCtrl" => {
-                return Some("PtCount::CardsInHand(PlayerRel::You)".to_string());
-            }
-            "Count$NumInAllHands" | "Count$ValidHand Card" => {
-                return Some("PtCount::CardsInHand(PlayerRel::EachPlayer)".to_string());
-            }
-            "Count$ValidHand Card.OppOwn" | "Count$ValidHand Card.OppCtrl" => {
-                return Some("PtCount::CardsInHand(PlayerRel::EachOpponent)".to_string());
-            }
             "Count$ValidHand Card.ChosenCtrl" if self.has_chosen_source_player() => {
                 return Some("PtCount::CardsInHand(PlayerRel::ChosenBySource)".to_string());
             }
             _ => {}
+        }
+        if let Some(of_players) = pt_count_of_players(count) {
+            return Some(of_players.to_string());
         }
         if let Some(valid) = count.strip_prefix("Count$ValidGraveyard ") {
             return self.pt_count_graveyard(count, valid);
@@ -8355,6 +8356,29 @@ fn split_plain_static_ability(expr: &str) -> Option<(&str, &str)> {
         return None;
     }
     Some((filter, modifier))
+}
+
+/// The counts that are about players and have a name of their own.
+fn pt_count_of_players(count: &str) -> Option<&'static str> {
+    Some(match count {
+        "Count$Domain" => "PtCount::Domain(PlayerRel::You)",
+        "Count$Party" => "PtCount::PartySize(PlayerRel::You)",
+        "Count$YourLifeTotal" => "PtCount::LifeTotal(PlayerRel::You)",
+        "PlayerCountOpponents$HighestLifeTotal" => {
+            "PtCount::HighestLifeTotal(PlayerRel::EachOpponent)"
+        }
+        "PlayerCountPlayers$HighestLifeTotal" => "PtCount::HighestLifeTotal(PlayerRel::EachPlayer)",
+        "Count$CardsInYourHand"
+        | "Count$ValidHand Card.YouOwn"
+        | "Count$ValidHand Card.YouCtrl" => "PtCount::CardsInHand(PlayerRel::You)",
+        "Count$NumInAllHands" | "Count$ValidHand Card" => {
+            "PtCount::CardsInHand(PlayerRel::EachPlayer)"
+        }
+        "Count$ValidHand Card.OppOwn" | "Count$ValidHand Card.OppCtrl" => {
+            "PtCount::CardsInHand(PlayerRel::EachOpponent)"
+        }
+        _ => return None,
+    })
 }
 
 #[cfg(test)]

@@ -2888,6 +2888,15 @@ pub enum PtCount {
     /// Counters of the named kind on the affected object (Clamavus, Toxrill).
     /// Appended to preserve replay identities.
     CountersOnAffected(crate::CounterKind),
+    // --- lane "values" ---
+    /// The highest life total among players matching the relation who are
+    /// still in the game, zero if there is none (Malignus, Scourge of the
+    /// Skyclaves). Appended to preserve replay identities.
+    HighestLifeTotal(crate::PlayerRel),
+    /// Half of another count, rounded up (CR 107.1a). Appended to preserve
+    /// replay identities.
+    HalfRoundedUp(&'static PtCount),
+    // --- end of lane "values" ---
 }
 
 impl Modifier {

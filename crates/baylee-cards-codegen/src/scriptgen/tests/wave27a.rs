@@ -576,10 +576,6 @@ fn wave27a_honest_refusals_and_non_paper_guards() {
         "Name:Filtered Cast Types\nManaCost:2 U\nTypes:Sorcery\n\
          A:SP$ Draw | NumCards$ X\n\
          SVar:X:Count$ThisTurnCast_Creature.YouCtrl$CardTypes",
-        // `!CastSaSource` exclusion on `ThisTurnCast_` is not modelled on `SpellsCastMatchingThisTurn`.
-        "Name:Other Red Spell\nManaCost:1 R\nTypes:Instant\n\
-         A:SP$ Draw | NumCards$ 1 | ConditionCheckSVar$ X\n\
-         SVar:X:Count$ThisTurnCast_Card.Red+!CastSaSource+YouCtrl",
         // `EffectSource` on `CreaturesAttackedThisTurn` (`Goblin Researcher`).
         "Name:Effect Source Attacked\nManaCost:2 R\nTypes:Creature\nPT:2/2\n\
          S:Mode$ Continuous | AffectedDefined$ Self | AddKeyword$ Haste | CheckSVar$ X\n\

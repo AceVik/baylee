@@ -434,6 +434,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 | CostPart::Crew(_)
                 | CostPart::Saddle(_)
                 | CostPart::ExileFromGraveyard(_)
+                | CostPart::PutExiledIntoGraveyard(_)
                 | CostPart::RemoveCounterSelf { .. }
                 | CostPart::RemoveCounterSelfX { .. }
                 | CostPart::PutCounterSelf { .. }
@@ -646,6 +647,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 | CostPart::TapOther(_)
                 | CostPart::PutCounterOnOther { .. }
                 | CostPart::ExileFromGraveyard(_)
+                | CostPart::PutExiledIntoGraveyard(_)
                 | CostPart::ExileFromHand(_)
                 | CostPart::Discard(_)
                 | CostPart::Behold(_)

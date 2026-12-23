@@ -44,6 +44,12 @@ fn life_total_operand(state: &GameState, you: PlayerId, operand: LifeTotalOperan
             .filter(|player| !state.has_left(player.id) && state.is_opponent(player.id, you))
             .map(|player| player.life)
             .min(),
+        LifeTotalOperand::HighestOpponent => state
+            .players
+            .iter()
+            .filter(|player| !state.has_left(player.id) && state.is_opponent(player.id, you))
+            .map(|player| player.life)
+            .max(),
     }
 }
 
@@ -1289,6 +1295,35 @@ pub(crate) fn condition_reads_event(condition: Condition) -> bool {
         }
         Condition::Not(condition) | Condition::TriggerOnly(condition) => {
             condition_reads_event(*condition)
+        }
+        _ => false,
+    }
+}
+
+/// Whether a clause asks how much the event was ("deals 5 or more damage").
+/// Like [`condition_reads_event`], it can only be asked of an event.
+pub(crate) fn condition_reads_event_amount(condition: Condition) -> bool {
+    fn reads(amount: &Amount) -> bool {
+        match amount {
+            Amount::EventAmount => true,
+            Amount::Plus { base, .. }
+            | Amount::SaturatingSub { base, .. }
+            | Amount::Times { base, .. }
+            | Amount::Half { base, .. } => reads(base),
+            Amount::Sum { left, right } | Amount::Difference { left, right } => {
+                reads(left) || reads(right)
+            }
+            _ => false,
+        }
+    }
+    match condition {
+        Condition::AmountAtLeast(amount, _) | Condition::AmountIsEven(amount) => reads(&amount),
+        Condition::AmountCompare { left, right, .. } => reads(left) || reads(right),
+        Condition::All(conditions) | Condition::Any(conditions) => {
+            conditions.iter().copied().any(condition_reads_event_amount)
+        }
+        Condition::Not(condition) | Condition::TriggerOnly(condition) => {
+            condition_reads_event_amount(*condition)
         }
         _ => false,
     }

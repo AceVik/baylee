@@ -230,6 +230,12 @@ pub enum LifeTotalOperand {
     You,
     /// The lowest life total among that controller's opponents still in the game.
     LowestOpponent,
+    // --- lane "values" ---
+    /// The highest one: "if an opponent has more life than you" is
+    /// `HighestOpponent` greater than `You`. Appended to preserve replay
+    /// identities.
+    HighestOpponent,
+    // --- end of lane "values" ---
 }
 
 /// A recipient of a historical counter placement (CR 122.6).
@@ -1788,7 +1794,41 @@ pub enum Trigger {
         /// Lost instead of gained.
         loses: bool,
     },
+    /// [`Self::TappedForMana`] of one type of mana: "whenever you tap a
+    /// permanent for {C}" (Forsaken Monument), "whenever a basic land is
+    /// tapped for mana of the chosen color" (Gauntlet of Power). Once per
+    /// activation that produced some of it, whatever else it produced
+    /// (CR 106.12a). Appended to preserve replay identities.
+    TappedForManaOf {
+        /// Who tapped it.
+        by: crate::effect::PlayerRel,
+        /// What was tapped.
+        filter: &'static Filter,
+        /// The mana it must have produced.
+        mana: TappedMana,
+    },
+    /// "Whenever this Equipment becomes attached to a creature", "whenever an
+    /// Aura becomes attached to this": it moves onto that permanent or enters
+    /// attached to it; staying where it is is nothing (CR 701.3b).
+    /// `EventObject` is the permanent it is now attached to. Appended to
+    /// preserve replay identities.
+    BecomesAttached {
+        /// What becomes attached.
+        what: &'static Filter,
+        /// What it becomes attached to.
+        to: &'static Filter,
+    },
     // --- end of lane "values" ---
+}
+
+/// The mana [`Trigger::TappedForManaOf`] asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TappedMana {
+    /// Mana of this colour, or colourless mana.
+    Of(baylee_core::mana::ManaColor),
+    /// Mana of the colour chosen for the ability's source; none while no
+    /// colour is.
+    Chosen,
 }
 
 /// What kind of stack object must do the targeting for [`Trigger::BecomesTargetEx`].
@@ -2561,7 +2601,7 @@ impl AbilityDef {
 
     /// Whether this is a **triggered** mana ability (CR 605.1b): it has no
     /// target, it triggers from a mana ability — [`Trigger::TappedForMana`]
-    /// is the one trigger in the vocabulary that does — and it could add
+    /// and [`Trigger::TappedForManaOf`] are the ones that do — and it could add
     /// mana. Such an ability resolves the moment it triggers, off the stack
     /// (CR 605.4a).
     ///
@@ -2574,7 +2614,7 @@ impl AbilityDef {
         matches!(
             self,
             Self::Triggered {
-                trigger: Trigger::TappedForMana { .. },
+                trigger: Trigger::TappedForMana { .. } | Trigger::TappedForManaOf { .. },
                 targets: None,
                 second_targets: None,
                 third_targets: None,

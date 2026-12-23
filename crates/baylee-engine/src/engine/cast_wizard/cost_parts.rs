@@ -527,6 +527,7 @@ pub(crate) fn additional_card_costs_for_x(
                     | CostPart::ExilePermanent(_)
                     | CostPart::ExileFromHand(_)
                     | CostPart::ExileFromGraveyard(_)
+                    | CostPart::PutExiledIntoGraveyard(_)
                     | CostPart::ExileFromGraveyardX(_)
                     | CostPart::Discard(_)
                     | CostPart::DiscardX(_)

@@ -662,6 +662,7 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         | T::TargetedByOpponent { .. }
         | T::BecomesTargetEx { .. } => &["becomes the target", "become the target"],
         T::TurnedFaceUp | T::TurnedFaceUpMatching(_) => &["turned face up"],
+        T::BecomesAttached { .. } => &["becomes attached"],
         T::TransformsIntoThis => &["transforms into"],
         T::Mutates => &["mutates"],
         T::UnlockThisDoor(_) => &["unlock this door"],
@@ -701,6 +702,8 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         T::AbilityActivated { .. } => &["activates"],
         // Badgermole Cub, "Whenever you tap a creature for mana".
         T::TappedForMana { .. } => &["for mana"],
+        // Forsaken Monument, "Whenever you tap a permanent for {C}".
+        T::TappedForManaOf { .. } => &["for mana", "for {c}"],
         T::CountersPlaced { .. } | T::CountersReach { .. } => &["counter"],
         T::ClassLevelGained(_) => &["this class becomes level"],
         // Divine Intervention, "When you remove the last intervention counter".
@@ -893,6 +896,7 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::AbilityActivated { filter, .. }
         | Trigger::BecomesTapped(filter)
         | Trigger::TappedForMana { filter, .. }
+        | Trigger::TappedForManaOf { filter, .. }
         | Trigger::ExiledFromBattlefield(filter)
         | Trigger::DiesOrExiled(filter)
         | Trigger::DealsCombatDamageToCreature(filter)
@@ -1467,6 +1471,9 @@ fn part_named(part: &CostPart, lower: &str) -> Option<bool> {
         CostPart::ReturnToHand(_) => lower.contains("return"),
         CostPart::ExileFromGraveyard(_) | CostPart::ExileFromGraveyardX(_) => {
             lower.contains("exile") && lower.contains("from your graveyard")
+        }
+        CostPart::PutExiledIntoGraveyard(_) => {
+            lower.contains("from exile") && lower.contains("graveyard")
         }
         CostPart::Waterbend(n) => lower.contains(&format!("waterbend {{{n}}}")),
         CostPart::WaterbendX => lower.contains("waterbend {x}"),

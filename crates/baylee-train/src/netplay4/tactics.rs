@@ -2882,7 +2882,10 @@ fn permanent_tap_self_damage(abilities: &[AbilityDef]) -> i32 {
     let mut dmg = 0_i32;
     for ab in abilities {
         if let AbilityDef::Triggered {
-            trigger: Trigger::BecomesTapped(_) | Trigger::TappedForMana { .. },
+            trigger:
+                Trigger::BecomesTapped(_)
+                | Trigger::TappedForMana { .. }
+                | Trigger::TappedForManaOf { .. },
             effects,
             ..
         } = ab
@@ -4219,7 +4222,9 @@ fn mana_action_pain_tier(view: &PlayerView, action: &PlayerAction) -> u8 {
         matches!(
             ab,
             AbilityDef::Triggered {
-                trigger: Trigger::BecomesTapped(_) | Trigger::TappedForMana { .. },
+                trigger: Trigger::BecomesTapped(_)
+            | Trigger::TappedForMana { .. }
+            | Trigger::TappedForManaOf { .. },
                 effects,
                 targets,
                 ..

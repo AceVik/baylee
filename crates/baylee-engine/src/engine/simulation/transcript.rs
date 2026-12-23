@@ -186,6 +186,10 @@ fn for_each_object(event: &mut GameEvent, f: &mut impl FnMut(&mut ObjectId)) {
                 f(id);
             }
         }
+        GameEvent::BecameAttached { object, host } => {
+            f(object);
+            f(host);
+        }
         GameEvent::CreatureEnlisted {
             attacker, enlisted, ..
         } => {

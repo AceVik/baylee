@@ -1619,6 +1619,7 @@ impl Tx<'_> {
                 || part.starts_with("RevealFromHand(")
                 || part.starts_with("RevealFromHandX(")
                 || part.starts_with("PutCounterOnOther {")
+                || part.starts_with("PutExiledIntoGraveyard(")
         });
         if !all_supported {
             let head = extra[0].split('<').next().unwrap_or(&extra[0]);

@@ -35,8 +35,15 @@ pub(super) fn event_damage_of(
         {
             Some(combat_damage_by_in_batch(batch, *source))
         }
-        GameEvent::DamageDealt { amount, .. } if matches!(trigger, Trigger::DealsDamage(_)) => {
-            Some(*amount)
+        GameEvent::DamageDealt {
+            source: Some(source),
+            ..
+        } if matches!(trigger, Trigger::DealsDamage(_)) => {
+            Some(super::event_groups::dealt_at_once(
+                event,
+                batch,
+                super::event_groups::dealt_by(*source),
+            ))
         }
         GameEvent::DamageDealt {
             target,
@@ -51,6 +58,21 @@ pub(super) fn event_damage_of(
         ) =>
         {
             Some(combat_damage_in_batch(batch, *target))
+        }
+        GameEvent::DamageDealt { target, .. }
+            if matches!(
+                trigger,
+                Trigger::PlayerDealtDamage(_)
+                    | Trigger::PlayerDealtNoncombatDamage(_)
+                    | Trigger::DealtDamage(_)
+                    | Trigger::DealtDamageFirstTimeEachTurn(_)
+            ) =>
+        {
+            Some(super::event_groups::dealt_at_once(
+                event,
+                batch,
+                super::event_groups::dealt_to(*target),
+            ))
         }
         GameEvent::DamageDealt { amount, .. } => Some(*amount),
         GameEvent::LifeChanged { old, new, .. } => Some(new.abs_diff(*old)),
@@ -551,6 +573,14 @@ pub(super) fn event_object_for(
             },
         ) => *damage_source,
         (Trigger::BlocksCreature(_), GameEvent::BecameBlocker { attacker, .. }) => Some(*attacker),
+        // COMPAT(rules_revision 6): below it "that creature" of an ability
+        // that watches others being turned face up named nothing.
+        (Trigger::TurnedFaceUpMatching(_), GameEvent::TurnedFaceUp { object })
+            if state.rules_revision >= 6 =>
+        {
+            Some(*object)
+        }
+        (Trigger::BecomesAttached { .. }, GameEvent::BecameAttached { host, .. }) => Some(*host),
         (
             Trigger::BlocksOrBecomesBlockedBy(_) | Trigger::BlocksOrBecomesBlockedByOneOrMore(_),
             GameEvent::BecameBlocker {

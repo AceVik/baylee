@@ -666,6 +666,8 @@ pub enum CopyLasts {
     UntilEndOfTurn,
     /// Until this player's next turn begins.
     UntilNextTurnOf(baylee_core::ids::PlayerId),
+    /// For as long as the tie holds.
+    While(temporary::Tie),
 }
 
 impl CopyLasts {
@@ -728,6 +730,12 @@ pub(crate) fn apply_copy_from_reference(
         resolving,
         text,
     } = application;
+    if let CopyLasts::While(tie) = lasts
+        && !tie.holds(state, source)
+    {
+        // CR 611.2b: over before it began.
+        return false;
+    }
     let until_eot = lasts == CopyLasts::UntilEndOfTurn;
     let Some((target_base, copied)) = copy_snapshot(state, target_identity) else {
         return false;
@@ -752,6 +760,7 @@ pub(crate) fn apply_copy_from_reference(
         CopyLasts::Indefinitely => (None, controller),
         CopyLasts::UntilEndOfTurn => (Some(Duration::UntilEndOfTurn), controller),
         CopyLasts::UntilNextTurnOf(player) => (Some(Duration::UntilYourNextTurn), player),
+        CopyLasts::While(_) => (Some(Duration::Indefinitely), controller),
     };
     let x = object.x_value;
     let mut base = (*target_base).clone();
@@ -822,7 +831,7 @@ pub(crate) fn apply_copy_from_reference(
         });
         state.copy_snapshots.push((effect, base));
         if let Some(before) = before {
-            temporary::keep(state, source, effect, before);
+            temporary::keep(state, source, effect, before, lasts);
         }
     } else {
         // A later permanent copy supersedes a prior temporary copy in layer 1.

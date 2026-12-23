@@ -80,7 +80,7 @@ fn damage_in_one_sentence_stays_one_event() {
     for bad in [
         "A:SP$ DamageAll | ValidTgts$ Player | ValidPlayers$ Targeted | ValidCards$ Creature.TargetedPlayerCtrl | NumDmg$ 3",
         "A:SP$ EachDamage | ValidTgts$ Creature.OppCtrl | DefinedDamagers$ Valid Creature.YouCtrl | Defined$ Targeted | NumDmg$ Count$CardPower",
-        "A:SP$ EachDamage | ValidCards$ Creature | EachToItself$ True | NumDmg$ Count$CardPower",
+        "A:SP$ EachDamage | ValidCards$ Creature | EachToItself$ True | NumDmg$ 2",
     ] {
         refuses(&sorcery("Split Fire", bad));
     }
@@ -971,6 +971,10 @@ fn gadget(name: &str, body: &str) -> String {
     trigger_of("Artifact", name, body)
 }
 
+fn enchantment(name: &str, body: &str) -> String {
+    trigger_of("Enchantment", name, body)
+}
+
 #[test]
 fn what_was_done_this_way_is_counted() {
     let paid = |def: &str| {
@@ -1440,4 +1444,832 @@ fn a_copy_until_your_next_turn() {
             "Effect::BecomeCopyUntilYourNextTurn { subject: TargetSlot::Second, original: TargetSpec::",
         ],
     );
+}
+
+#[test]
+fn parts_of_turns_that_are_skipped() {
+    let ruse = |line: &str| {
+        gadget(
+            "Sleepy Bell",
+            &format!("A:AB$ SkipPhase | Cost$ 2 | {line}"),
+        )
+    };
+    for (line, effect) in [
+        (
+            "ValidTgts$ Player | Step$ Untap",
+            "Effect::SkipNext { player: PlayerRel::Chosen, part: SkippedPart::UntapStep }",
+        ),
+        (
+            "Defined$ You | Step$ Draw",
+            "Effect::SkipNext { player: PlayerRel::You, part: SkippedPart::DrawStep }",
+        ),
+        (
+            "ValidTgts$ Opponent | Phase$ BeginCombat | Start$ FromNext | Duration$ UntilTheEndOfTargetedNextTurn",
+            "Effect::SkipNext { player: PlayerRel::Chosen, part: SkippedPart::CombatPhasesOfNextTurn }",
+        ),
+        (
+            "ValidTgts$ Player | Phase$ BeginCombat | Duration$ NextThisTurn",
+            "Effect::SkipNext { player: PlayerRel::Chosen, part: SkippedPart::CombatPhaseThisTurn }",
+        ),
+    ] {
+        holds(&ruse(line), &[effect]);
+    }
+    refuses(&ruse("ValidTgts$ Player | Step$ Untap | NumPhases$ 2"));
+    refuses(&ruse("ValidTgts$ Player | Step$ End"));
+    // "When this dies, skip your next draw step."
+    holds(
+        &gadget(
+            "Restless Bell",
+            "T:Mode$ ChangesZone | ValidCard$ Card.Self | Origin$ Battlefield | Destination$ Graveyard | Execute$ Rest\n\
+             SVar:Rest:DB$ SkipPhase | Defined$ TriggeredCardController | Step$ Draw",
+        ),
+        &["Effect::SkipNext { player: PlayerRel::You, part: SkippedPart::DrawStep }"],
+    );
+}
+
+#[test]
+fn what_was_dealt_damage_this_way() {
+    let hit = |line: &str, rest: &str| {
+        gadget(
+            "Marking Bell",
+            &format!(
+                "A:AB$ {line} | RememberDamaged$ True | SubAbility$ Next\n\
+                 {rest}\n\
+                 SVar:Done:DB$ Cleanup | ClearRemembered$ True"
+            ),
+        )
+    };
+    let any = "DealDamage | Cost$ T | ValidTgts$ Any | NumDmg$ 2";
+    let all = "DamageAll | Cost$ T | ValidCards$ Creature | NumDmg$ 2";
+    for (line, next, parts) in [
+        (
+            any,
+            "SVar:Next:DB$ Pump | Defined$ Remembered.Creature | NumAtt$ +5 | SubAbility$ Done",
+            &[
+                "Effect::ForEachRemembered { filter: &Filter::CREATURE, effects: &[Effect::PumpEventObject { power: Amount::Fixed(5), toughness: Amount::Fixed(0)",
+            ][..],
+        ),
+        (
+            all,
+            "SVar:Next:DB$ Pump | Defined$ Remembered | KW$ HIDDEN CARDNAME can't block. | SubAbility$ Done",
+            &["modifier: Modifier::CantBlock, duration: Duration::UntilEndOfTurn"],
+        ),
+        (
+            all,
+            "SVar:Next:DB$ Effect | RememberObjects$ Remembered | ForgetOnMoved$ Battlefield | StaticAbilities$ Go | SubAbility$ Done\n\
+             SVar:Go:Mode$ MustAttack | ValidCreature$ Card.IsRemembered",
+            &["modifier: Modifier::AttacksEachCombat, duration: Duration::UntilEndOfTurn"],
+        ),
+        (
+            all,
+            "SVar:Next:DB$ Effect | RememberObjects$ Remembered.Creature | StaticAbilities$ No | SubAbility$ Done\n\
+             SVar:No:Mode$ CantRegenerate | ValidCard$ Card.IsRemembered",
+            &["Effect::CantBeRegeneratedThisTurn { target: TargetSpec::EventObject }"],
+        ),
+        (
+            any,
+            "SVar:Next:DB$ Effect | RememberObjects$ Player.IsRemembered | Duration$ Permanent | StaticAbilities$ No | SubAbility$ Done\n\
+             SVar:No:Mode$ CantGainLife | ValidPlayer$ Player.IsRemembered",
+            &[
+                "Effect::ForEachPlayer { players: PlayerRel::RememberedPlayer, effects: &[Effect::continuous(&Filter::Any, Modifier::PlayersCantGainLife(PlayerRel::EventPlayer), Duration::Indefinitely)] }",
+            ],
+        ),
+        (
+            any,
+            "SVar:Next:DB$ Scry | Defined$ You | ScryNum$ 1 | ConditionDefined$ Remembered | ConditionPresent$ Player | ConditionCompare$ GE1 | SubAbility$ Done",
+            &[
+                "Effect::ForEachPlayer { players: PlayerRel::RememberedPlayer, effects: &[Effect::scry(1)] }",
+            ],
+        ),
+        (
+            any,
+            "SVar:Next:DB$ Discard | Defined$ Player.IsRemembered | Mode$ TgtChoose | NumCards$ 1 | ConditionDefined$ Remembered | ConditionPresent$ Player | ConditionCompare$ GE1 | SubAbility$ Done",
+            &["Effect::ForEachPlayer { players: PlayerRel::RememberedPlayer, effects: &[Effect::"],
+        ),
+        (
+            "DealDamage | Cost$ T | ValidTgts$ Creature | NumDmg$ 3",
+            "SVar:Next:DB$ DelayedTrigger | Mode$ ChangesZone | RememberObjects$ Remembered | ValidCard$ Card.IsTriggerRemembered | Origin$ Battlefield | Destination$ Graveyard | ThisTurn$ True | Execute$ Won | SubAbility$ Done\n\
+             SVar:Won:DB$ Draw | NumCards$ 1",
+            &[
+                "Effect::ForEachRemembered { filter: &Filter::CREATURE, effects: &[Effect::RegisterDelayedTrigger { when: DelayedTriggerWhen::OnTrigger { trigger: &Trigger::Dies(&Filter::This), watch: TriggerRemember::EventObject, duration: DelayedDuration::OneShotThisTurn }",
+            ],
+        ),
+        (
+            all,
+            "SVar:Next:DB$ Effect | Triggers$ Died | RememberObjects$ Remembered | SubAbility$ Done\n\
+             SVar:Died:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Creature.YouCtrl+IsRemembered | Execute$ Won\n\
+             SVar:Won:DB$ Mana | Produced$ R | Amount$ 1",
+            &["&Trigger::Dies(&Filter::And(&[Filter::This, Filter::ControlledByYou]))"],
+        ),
+    ] {
+        holds(&hit(line, next), parts);
+    }
+    // Several players may be hit, and one scry is not one for each of them.
+    refuses(&hit(
+        "DamageAll | Cost$ T | ValidPlayers$ Player | NumDmg$ 2",
+        "SVar:Next:DB$ Scry | Defined$ You | ScryNum$ 1 | ConditionDefined$ Remembered | ConditionPresent$ Player | ConditionCompare$ GE1 | SubAbility$ Done",
+    ));
+    refuses(&hit(
+        all,
+        "SVar:Next:DB$ Pump | Defined$ Remembered.nonBlack | NumAtt$ +5 | SubAbility$ Done",
+    ));
+}
+
+#[test]
+fn more_life_than_you() {
+    let lives = "SVar:Theirs:PlayerCountOpponents$HighestLifeTotal\nSVar:Mine:Count$YourLifeTotal";
+    let more = "Condition::LifeTotalCompare { left: LifeTotalOperand::HighestOpponent, op: AmountCmp::GreaterThan, right: LifeTotalOperand::You }";
+    holds(
+        &sorcery(
+            "Consoling Feast",
+            &format!(
+                "A:SP$ GainLife | LifeAmount$ 4 | ConditionCheckSVar$ Theirs | ConditionSVarCompare$ GTMine\n{lives}"
+            ),
+        ),
+        &["Effect::IfCondition", more],
+    );
+    holds(
+        &sorcery(
+            "Consoling Feast",
+            &format!(
+                "A:SP$ GainLife | LifeAmount$ 4 | ConditionLifeTotal$ You | ConditionLifeAmount$ LTTheirs\n{lives}"
+            ),
+        ),
+        &[
+            "Condition::LifeTotalCompare { left: LifeTotalOperand::You, op: AmountCmp::LessThan, right: LifeTotalOperand::HighestOpponent }",
+        ],
+    );
+    let sized = |count: &str| {
+        format!(
+            "Name:Swelling Thing\nManaCost:3 R\nTypes:Creature Elemental\nPT:*/*\n\
+             S:Mode$ Continuous | CharacteristicDefining$ True | SetPower$ X | SetToughness$ X | Description$ It is as big as somebody is well.\n\
+             SVar:X:{count}\n{lives}\nSVar:All:PlayerCountPlayers$HighestLifeTotal\nOracle:It is as big as somebody is well."
+        )
+    };
+    holds(
+        &sized("SVar$Theirs/HalfUp"),
+        &["PtCount::HalfRoundedUp(&PtCount::HighestLifeTotal(PlayerRel::EachOpponent))"],
+    );
+    holds(
+        &sized("SVar$All/NMinus.20"),
+        &[
+            "PtCount::Complement { from: 20, count: &PtCount::HighestLifeTotal(PlayerRel::EachPlayer) }",
+        ],
+    );
+    refuses(&sized("SVar$Theirs/HalfDown"));
+}
+
+#[test]
+fn another_spell_of_a_color_this_turn() {
+    let reap = |valid: &str| {
+        sorcery(
+            "Second Reaping",
+            &format!(
+                "A:SP$ Draw | NumCards$ 1 | ConditionCheckSVar$ X\nSVar:X:Count$ThisTurnCast_{valid}"
+            ),
+        )
+    };
+    holds(
+        &reap("Card.Black+!CastSaSource+YouCtrl"),
+        &[
+            "Amount::OtherSpellsCastThisTurn { filter: &SPELLS",
+            "caster: PlayerRel::You }",
+        ],
+    );
+    holds(
+        &reap("Card.!CastSaSource"),
+        &[
+            "Amount::OtherSpellsCastThisTurn { filter: &Filter::Any, caster: PlayerRel::EachPlayer }",
+        ],
+    );
+    refuses(&reap("Card.OppCtrl+!CastSaSource"));
+    // As it enters, and counted.
+    let giant = |line: &str, valid: &str| {
+        let card = read(&format!(
+            "Name:Lonely Giant\nManaCost:3 R\nTypes:Creature Giant\nPT:4/4\n{line}\n\
+             SVar:X:Count$ThisTurnCast_{valid}\nOracle:It is alone."
+        ));
+        card.enter_modifiers.join("\n")
+    };
+    let alone = giant(
+        "K:etbCounter:M1M1:2:CheckSVar$ X | SVarCompare$ EQ0:It is alone.",
+        "Card.Red+!CastSaSource+YouCtrl",
+    );
+    for part in [
+        "Amount::OtherSpellsCastThisTurn {",
+        "AmountCmp::Equal, right: &Amount::Fixed(0)",
+    ] {
+        assert!(alone.contains(part), "`{part}` is missing from:\n{alone}");
+    }
+    let counted = giant(
+        "K:etbCounter:P1P1:X:no Condition:It is alone.",
+        "Card.!CastSaSource",
+    );
+    let part = "amount: Amount::OtherSpellsCastThisTurn { filter: &Filter::Any, caster: PlayerRel::EachPlayer }";
+    assert!(
+        counted.contains(part),
+        "`{part}` is missing from:\n{counted}"
+    );
+}
+
+/// "Deals 5 or more damage" belongs to the event; other comparisons are not
+/// read.
+#[test]
+fn damage_of_at_least_so_much() {
+    let watcher = |amount: &str| {
+        enchantment(
+            "Ember Tally",
+            &format!(
+                "T:Mode$ DamageDone | ValidSource$ Card.YouCtrl | ValidTarget$ Player | TriggerZones$ Battlefield | DamageAmount$ {amount} | Execute$ Reward\n\
+                 SVar:Reward:DB$ Draw"
+            ),
+        )
+    };
+    holds(
+        &watcher("GE5"),
+        &[
+            "condition = Some(Condition::TriggerOnly(&Condition::AmountAtLeast(Amount::EventAmount, 5)))",
+        ],
+    );
+    refuses(&watcher("EQ1"));
+    refuses(&watcher("GEX"));
+}
+
+#[test]
+fn up_to_so_many_cards_for_each_player() {
+    let pact = |factor: &str, less: &str| {
+        sorcery(
+            "Shared Quiet",
+            &format!(
+                "A:SP$ Draw | Defined$ Player | Upto$ True | NumCards$ 3 | RememberDrawn$ AllReplaced | SubAbility$ Each\n\
+                 SVar:Each:DB$ RepeatEach | RepeatPlayers$ Player | RepeatSubAbility$ Life | SubAbility$ Done\n\
+                 SVar:Life:DB$ GainLife | LifeAmount$ X | Defined$ Player.IsRemembered\n\
+                 SVar:Done:DB$ Cleanup | ClearRemembered$ True\n\
+                 SVar:Y:Remembered$Valid Card.RememberedPlayerOwn/NMinus.{less}\n\
+                 SVar:X:SVar$Y{factor}"
+            ),
+        )
+    };
+    holds(
+        &pact("/Twice", "3"),
+        &[
+            "max: Amount::Fixed(3)",
+            "Amount::Times { base: &Amount::ConstantMinus { constant: 3, subtract: &Amount::ThisWayBy { what: ThisWay::Drawn, who: PlayerRel::EventPlayer } }, factor: 2 }",
+        ],
+    );
+    refuses(&pact("/Twice", "2"));
+    refuses(&pact("/Thrice", "3"));
+    holds(
+        &sorcery(
+            "Open Hands",
+            "A:SP$ Draw | Defined$ Player.Other | NumCards$ 3 | Upto$ True",
+        ),
+        &[
+            "Effect::ForEachPlayer { players: PlayerRel::EachOtherPlayer, effects: &[Effect::ChooseNumberEx",
+        ],
+    );
+}
+
+/// "When you spend this mana to cast a Dragon creature spell, you gain 2
+/// life."
+#[test]
+fn what_happens_as_this_mana_is_spent() {
+    let grove = |then: &str| {
+        enchantment(
+            "Kindly Spring",
+            &format!(
+                "A:AB$ Mana | Cost$ T | Produced$ G | TriggersWhenSpent$ Spent\n\
+                 SVar:Spent:Mode$ SpellCast | ValidCard$ Card.cmcGE6 | ValidActivatingPlayer$ You | Execute$ Then\n\
+                 SVar:Then:{then}"
+            ),
+        )
+    };
+    holds(
+        &grove("DB$ GainLife | LifeAmount$ 2"),
+        &["SpendRider::Effects(&[Effect::gain_life(2)])"],
+    );
+    holds(
+        &grove("DB$ Draw"),
+        &["SpendRider::Effects(&[Effect::draw(1)])"],
+    );
+    refuses(&grove("DB$ Draw | Defined$ TriggeredCardController"));
+    refuses(&grove("DB$ Pump | Defined$ TriggeredCard | NumAtt$ 1"));
+}
+
+/// "That creature becomes a copy of this creature."
+#[test]
+fn what_it_hurt_becomes_a_copy_of_it() {
+    let blob = |of: &str| {
+        format!(
+            "Name:Spreading Blob\nManaCost:G\nTypes:Creature Goblin\nPT:1/3\n\
+             T:Mode$ DamageDone | ValidSource$ Card.Self | ValidTarget$ Creature | CombatDamage$ True | TriggerZones$ Battlefield | Execute$ Spread\n\
+             SVar:Spread:DB$ Clone | Defined$ {of} | CloneZone$ Battlefield | CloneTarget$ TriggeredTargetLKICopy"
+        )
+    };
+    holds(
+        &blob("Self"),
+        &[
+            "Effect::BecomeCopy { subject: TargetSlot::EventObject, subject_filter: None, original: TargetSpec::ThisObject, original_is_second_target: false, until_eot: false, mods: &[] }",
+        ],
+    );
+    refuses(&blob("Enchanted"));
+}
+
+/// "It gains 'If this creature would leave the battlefield, exile it
+/// instead.'"
+#[test]
+fn a_returned_creature_that_goes_only_to_exile() {
+    let thane = |to: &str| {
+        gadget(
+            "Thane's Contract",
+            &format!(
+                "A:AB$ ChangeZone | Cost$ T | Origin$ Graveyard | Destination$ Battlefield | ValidTgts$ Creature.YouOwn | SubAbility$ Bound\n\
+                 SVar:Bound:DB$ Animate | Replacements$ Leaves | Defined$ Targeted | Duration$ Permanent\n\
+                 SVar:Leaves:Event$ Moved | ActiveZones$ Battlefield | Origin$ Battlefield{to} | ValidCard$ Card.Self | ReplaceWith$ Gone\n\
+                 SVar:Gone:DB$ ChangeZone | Origin$ Battlefield | Destination$ Exile | Defined$ ReplacedCard"
+            ),
+        )
+    };
+    holds(&thane(""), &["Modifier::ExileInsteadOfLeavingBattlefield"]);
+    refuses(&thane(" | Destination$ Graveyard"));
+}
+
+/// "Create two tokens. When you do, tap target creature."
+#[test]
+fn when_you_create_tokens() {
+    let trick = |made: &str, times: &str| {
+        gadget(
+            "Bright Trick",
+            &format!(
+                "A:AB$ Token | Cost$ T | TokenAmount$ {made} | TokenScript$ r_1_1_goblin | TokenOwner$ You | RememberOriginalTokens$ True | SubAbility$ Then\n\
+                 SVar:Then:DB$ ImmediateTrigger | TriggerAmount$ {times} | Execute$ Dazzle | SubAbility$ Clean\n\
+                 SVar:Dazzle:DB$ Tap | ValidTgts$ Creature.OppCtrl\n\
+                 SVar:Clean:DB$ Cleanup | ClearRemembered$ True"
+            ),
+        )
+    };
+    let once = "Effect::ReflexiveTrigger { when: ReflexiveWhen::Always, once: true,";
+    holds_with_tokens(&trick("2", "Remembered$Amount/DivideEvenlyDown.2"), &[once]);
+    holds_with_tokens(&trick("1", "Remembered$Amount"), &[once]);
+    assert!(refused_with_tokens(&trick("2", "Remembered$Amount")));
+    assert!(refused_with_tokens(&trick(
+        "3",
+        "Remembered$Amount/DivideEvenlyDown.2"
+    )));
+}
+
+/// "Cleave {4}{B}. Destroy target [attacking] creature."
+#[test]
+fn a_spell_with_its_brackets_cleaved_off() {
+    let grasp = |first: &str, second: &str| {
+        format!("Name:Rending Grasp\nManaCost:1 B\nTypes:Instant\nA:SP$ {first}\nA:SP$ {second}")
+    };
+    let printed = "Destroy | ValidTgts$ Creature.attacking";
+    let cleaved = |rest: &str| {
+        format!(
+            "Destroy | Cost$ {rest} | ValidTgts$ Creature | PrecostDesc$ Cleave | CostDesc$ {{4}}{{B}} | NonBasicSpell$ True"
+        )
+    };
+    holds(
+        &grasp(printed, &cleaved("4 B")),
+        &[
+            "AbilityDef::ModalSpell { choose: ModeCount::ONE, modes: &[mode!(&[Effect::destroy(",
+            "cost_override = Some(mana!(\"{4}{B}\"))",
+        ],
+    );
+    // "… deals X damage. [X is the number of creatures you control.]"
+    holds(
+        "Name:Rending Flare\nManaCost:1 R W\nTypes:Instant\n\
+         A:SP$ DealDamage | ValidTgts$ Creature | NumDmg$ Y\n\
+         A:SP$ DealDamage | Cost$ X R W | ValidTgts$ Creature | NumDmg$ X | PrecostDesc$ Cleave | NonBasicSpell$ True\n\
+         SVar:X:Count$xPaid\nSVar:Y:Count$Valid Creature.YouCtrl",
+        &["Amount::X", "cost_override = Some(mana!(\"{X}{R}{W}\"))"],
+    );
+    refuses(&grasp(printed, &cleaved("4 B Discard<1/Card>")));
+    refuses(&grasp(
+        printed,
+        "Destroy | Cost$ 4 B | ValidTgts$ Creature | NonBasicSpell$ True",
+    ));
+}
+
+/// "For each creature destroyed this way, its controller …"
+#[test]
+fn what_was_destroyed_this_way_is_counted_for_its_controller() {
+    let sweep = |destroys: &str, then: &str| {
+        format!(
+            "Name:Broad Sweep\nManaCost:2 B B\nTypes:Sorcery\nA:SP$ {destroys} | SubAbility$ Each\n\
+             SVar:Each:{then}\nSVar:Done:DB$ Cleanup | ClearRemembered$ True"
+        )
+    };
+    let all = "DestroyAll | ValidCards$ Creature | RememberDestroyed$ True";
+    let tokens = "DB$ RepeatEach | UseImprinted$ True | DefinedCards$ DirectRemembered | RepeatSubAbility$ One | ChangeZoneTable$ True | SubAbility$ Done\n\
+                  SVar:One:DB$ Token | TokenScript$ r_1_1_goblin | TokenOwner$ ImprintedController";
+    let made = [
+        "Effect::ForEachPlayer { players: PlayerRel::EachPlayer, effects: &[Effect::CreateTokensFor { player: PlayerRel::EventPlayer, token: &",
+        "amount: Amount::ThisWayBy { what: ThisWay::Destroyed(&Filter::Any), who: PlayerRel::EventPlayer } }] }",
+    ];
+    holds_with_tokens(&sweep(all, tokens), &made);
+    // The same of targets, remembered as they were.
+    holds_with_tokens(
+        &sweep(
+            "Destroy | ValidTgts$ Creature | TargetMin$ 0 | TargetMax$ 2 | RememberLKI$ True",
+            tokens,
+        ),
+        &made,
+    );
+    // Two for each of them is another sentence.
+    let two = tokens.replace(
+        "ImprintedController",
+        "ImprintedController | TokenAmount$ 2",
+    );
+    assert!(refused_with_tokens(&sweep(all, &two)));
+    let loses = |of: &str| {
+        format!(
+            "DB$ RepeatEach | RepeatPlayers$ Player | RepeatSubAbility$ Pay | SubAbility$ Done\n\
+             SVar:Pay:DB$ LoseLife | LifeAmount$ X | Defined$ Player.IsRemembered\nSVar:X:{of}"
+        )
+    };
+    holds(
+        &sweep(all, &loses("RememberedLKI$Valid Card.RememberedPlayerCtrl")),
+        &[
+            "Effect::LoseLife { amount: Amount::ThisWayBy { what: ThisWay::Destroyed(&Filter::Any), who: PlayerRel::Recipient }, target: PlayerRel::EachPlayer }",
+        ],
+    );
+    refuses(&sweep(
+        all,
+        &loses("RememberedLKI$Valid Goblin.RememberedPlayerCtrl"),
+    ));
+}
+
+#[test]
+fn what_follows_one_destruction() {
+    let bane = |rest: &str| {
+        format!(
+            "Name:Swift Bane\nManaCost:1 B\nTypes:Sorcery\n\
+             A:SP$ Destroy | ValidTgts$ Permanent | RememberDestroyed$ True | SubAbility$ Then\n{rest}\n\
+             SVar:Done:DB$ Cleanup | ClearRemembered$ True"
+        )
+    };
+    holds(
+        &bane(
+            "SVar:Then:DB$ Draw | ConditionCheckSVar$ Dead | SubAbility$ Done\n\
+             SVar:Dead:Count$ThisTurnEntered_Graveyard_from_Battlefield_Creature.!IsRemembered",
+        ),
+        &[
+            "Condition::AmountCompare { left: &Amount::EnteredThisTurn { filter: &Filter::CREATURE, from: Some(ZoneRef::Battlefield), to: ZoneRef::Graveyard",
+            "op: AmountCmp::AtLeast, right: &Amount::Plus { base: &Amount::ThisWay(ThisWay::Died(&",
+            "offset: 1 } }, then: &[Effect::draw(1)]",
+        ],
+    );
+    holds(
+        &bane(
+            "SVar:Then:DB$ PutCounter | Choices$ Planeswalker.YouCtrl | CounterType$ LOYALTY | CounterNum$ X | SubAbility$ Done\n\
+             SVar:X:Count$RememberedSize/Twice",
+        ),
+        &[
+            "Effect::PutCountersOnChosenControlled { who: PlayerRel::You, filter: &",
+            "kind: CounterKind::Loyalty, count: Amount::Times { base: &Amount::ThisWay(ThisWay::Destroyed(&Filter::Any)), factor: 2 }",
+        ],
+    );
+    let search = "SVar:Then:DB$ ChangeZone | DefinedPlayer$ TargetedController | Origin$ Library | Destination$ Battlefield | Tapped$ True | ChangeNum$ X | ChangeType$ Land.Basic | Optional$ True | ShuffleNonMandatory$ True | SubAbility$ Done";
+    holds(
+        &bane(&format!("{search}\nSVar:X:Remembered$Valid Land/Plus.1")),
+        &["Condition::AmountAtLeast(Amount::ThisWay(ThisWay::Destroyed(&Filter::LAND)), 1)"],
+    );
+    refuses(&bane(&format!(
+        "{search}\nSVar:X:Remembered$Valid Land/Plus.2"
+    )));
+}
+
+#[test]
+fn a_player_puts_a_counter_on_a_creature_of_theirs() {
+    let bell = |who: &str| {
+        gadget(
+            "Tolling Bell",
+            &format!(
+                "A:AB$ PutCounter | Cost$ T | ValidTgts$ Opponent | Choices$ Creature.ControlledBy TargetedPlayer | Chooser$ {who} | Placer$ TargetedPlayer | CounterType$ P1P1 | CounterNum$ 1"
+            ),
+        )
+    };
+    holds(
+        &bell("TargetedPlayer"),
+        &["Effect::PutCountersOnChosenControlled { who: PlayerRel::Chosen, filter: &"],
+    );
+    refuses(&bell("You"));
+}
+
+#[test]
+fn counters_on_each_creature_of_a_target_player() {
+    let boon = |rest: &str| {
+        gadget(
+            "Shared Boon",
+            &format!("A:AB$ PutCounterAll | Cost$ T | {rest} | CounterType$ P1P1 | CounterNum$ 1"),
+        )
+    };
+    holds(
+        &boon("ValidTgts$ Player | ValidCards$ Creature"),
+        &[
+            "Filter::And(&[Filter::CREATURE, Filter::ControlledBy(PlayerRel::Chosen)])",
+            "Effect::AddCounterFilter { filter: &",
+            "target = Some(TargetSpec::",
+        ],
+    );
+    refuses(&boon("ValidTgts$ Player | ValidCards$ Creature.YouCtrl"));
+    refuses(&boon("ValidTgts$ Creature | ValidCards$ Creature"));
+}
+
+#[test]
+fn each_creature_deals_damage_equal_to_its_power() {
+    let blaze = |rest: &str| {
+        gadget(
+            "Inner Blaze",
+            &format!("A:AB$ EachDamage | Cost$ T | ValidCards$ Creature.tapped | {rest}"),
+        )
+    };
+    holds(
+        &blaze("EachToItself$ True | NumDmg$ Count$CardPower"),
+        &[
+            "effects: &[Effect::EventObjectDealsDamageEqualToPower { target: TargetSpec::EventObject }]",
+        ],
+    );
+    holds(
+        &blaze("NumDmg$ Count$CardPower | ValidTgts$ Player,Planeswalker"),
+        &[
+            "Effect::ForEachMatching { filter: &",
+            "effects: &[Effect::EventObjectDealsDamageEqualToPower { target: TargetSpec::PlayerOrObject(&",
+        ],
+    );
+    refuses(&blaze("EachToItself$ True | NumDmg$ 2"));
+    refuses(&blaze("NumDmg$ Count$CardPower"));
+}
+
+#[test]
+fn a_card_that_comes_back_at_the_end_step_with_a_counter() {
+    let journey = |back: &str| {
+        gadget(
+            "Far Trip",
+            &format!(
+                "A:AB$ ChangeZone | Cost$ T | Origin$ Battlefield | Destination$ Exile | ValidTgts$ Creature | RememberChanged$ True | SubAbility$ Later\n\
+                 SVar:Later:DB$ DelayedTrigger | Mode$ Phase | Phase$ End of Turn | Execute$ Back | RememberObjects$ RememberedLKI | SubAbility$ Done\n\
+                 SVar:Back:DB$ ChangeZone | Defined$ DelayTriggerRememberedLKI | Origin$ Exile | Destination$ Battlefield{back}\n\
+                 SVar:Done:DB$ Cleanup | ClearRemembered$ True"
+            ),
+        )
+    };
+    holds(&journey(""), &["&[Effect::ExileAndReturnAtEndStep]"]);
+    holds(
+        &journey(" | WithCountersType$ Flying"),
+        &[
+            "&[Effect::exile(TargetSpec::Object(&Filter::CREATURE)), Effect::RegisterDelayedTrigger { when: DelayedTriggerWhen::AtStep { step: DelayedStep::EndStep, whose: None, this_turn_only: false, recurring: false }",
+            "remember: TriggerRemember::EachExiledThisWay, effects: &[Effect::MoveAndModify { subject: MoveSubject::Target(TargetSpec::EventObject), expected_origin: Some(ZoneRef::Exile), blink: false, owner_control: true, tapped: false",
+            "counters: Some((CounterKind::Flying, Amount::Fixed(1)))",
+        ],
+    );
+    refuses(&journey(" | WithCountersType$ NoSuchCounter"));
+}
+
+#[test]
+fn a_condition_that_spells_its_number_out() {
+    let hall = |number: &str| {
+        gadget(
+            "Quiet Hall",
+            &format!(
+                "A:AB$ GainLife | Cost$ T | LifeAmount$ 1 | SubAbility$ More\n\
+                 SVar:More:DB$ Draw | ConditionCheckSVar$ {number} | ConditionSVarCompare$ GE4\n\
+                 SVar:Lands:Count$Valid Land.YouCtrl"
+            ),
+        )
+    };
+    holds(
+        &hall("Lands"),
+        &["condition: Condition::ControlCount(&Filter::YOUR_LAND, 4)"],
+    );
+    holds(
+        &hall("Count$Valid Land.YouCtrl"),
+        &[
+            "condition: Condition::AmountAtLeast(Amount::CountOf { filter: &Filter::YOUR_LAND, zone: ZoneSel::Battlefield }, 4)",
+        ],
+    );
+    refuses(&hall("Count$NoSuchNumber"));
+}
+
+#[test]
+fn a_permanent_tapped_for_one_type_of_mana() {
+    let obelisk = |mana: &str| {
+        gadget(
+            "Pale Obelisk",
+            &format!(
+                "T:Mode$ TapsForMana | ValidCard$ Permanent | Activator$ You{mana} | Execute$ More | TriggerZones$ Battlefield | Static$ True\n\
+                 SVar:More:DB$ Mana | Produced$ C"
+            ),
+        )
+    };
+    holds(
+        &obelisk(" | Produced$ C"),
+        &[
+            "Trigger::TappedForManaOf { by: PlayerRel::You, filter: &",
+            "mana: TappedMana::Of(ManaColor::Colorless) }",
+        ],
+    );
+    holds(
+        &obelisk(" | Produced$ ChosenColor"),
+        &["mana: TappedMana::Chosen }"],
+    );
+    holds(
+        &obelisk(""),
+        &["Trigger::TappedForMana { by: PlayerRel::You, filter: &"],
+    );
+    refuses(&obelisk(" | Produced$ W"));
+}
+
+#[test]
+fn a_shield_that_does_something_with_what_it_prevented() {
+    let ward = |target: &str, whom: &str, then: &str| {
+        sorcery(
+            "Kind Ward",
+            &format!(
+                "A:SP$ PreventDamage | ValidTgts$ {target} | Amount$ 3 | PreventionSubAbility$ Then | ShieldEffectTarget$ {whom}\n\
+                 SVar:Then:DB$ {then}"
+            ),
+        )
+    };
+    let life = "GainLife | Defined$ ShieldEffectTarget | LifeAmount$ PreventedDamage";
+    holds(
+        &ward("Any", "You", life),
+        &[
+            "Effect::PreventNextAmountWithThen { target: TargetSpec::AnyTarget, amount: Amount::Fixed(3), then: DamageRider::new(&[Effect::GainLife { amount: Amount::ThisWay(ThisWay::DamagePrevented) }]) }",
+        ],
+    );
+    let grow = "PutCounter | Defined$ ShieldEffectTarget | CounterType$ P1P1 | CounterNum$ PreventedDamage";
+    holds(
+        &ward("Creature", "Targeted", grow),
+        &[
+            "then: DamageRider::new(&[Effect::AddCounterDamagedObject { kind: CounterKind::P1P1, amount: Amount::ThisWay(ThisWay::DamagePrevented) }])",
+        ],
+    );
+    // A player gets no +1/+1 counters, and the life goes to nobody else.
+    refuses(&ward("Any", "Targeted", grow));
+    refuses(&ward("Creature", "Targeted", life));
+    refuses(&ward("Any", "You", &format!("{life} | SubAbility$ More")));
+}
+
+#[test]
+fn a_creature_you_dont_control_may_be_a_teammates() {
+    let quarrel = |print: &str| {
+        format!(
+            "{}\nOracle:{print}",
+            sorcery("Old Quarrel", "A:SP$ Destroy | ValidTgts$ Creature.OppCtrl",).trim_end()
+        )
+    };
+    holds(
+        &quarrel("Destroy target creature you don't control."),
+        &["Filter::Not(&Filter::ControlledByYou)"],
+    );
+    holds(
+        &quarrel("Destroy target creature an opponent controls."),
+        &["Filter::OPPONENT_CREATURE"],
+    );
+}
+
+/// "For each kind of counter on target permanent or player, give that
+/// permanent or player another counter of that kind"; the choice of one kind
+/// is read for a permanent only.
+#[test]
+fn another_counter_of_each_kind_on_a_permanent_or_player() {
+    let line = |more: &str| {
+        format!(
+            "Name:Ash Tinker\nManaCost:2 G\nTypes:Creature Elf\nPT:2/2\nA:AB$ PutCounter | Cost$ T | ValidTgts$ Permanent,Player | CounterType$ ExistingCounter{more} | CounterNum$ 1 | SorcerySpeed$ True"
+        )
+    };
+    holds(
+        &line(" | EachExistingCounter$ True"),
+        &["Effect::AnotherCounterOfEachKind { target: TargetSpec::PlayerOrObject(&"],
+    );
+    refuses(&line(""));
+}
+
+/// "Until end of turn, whenever he deals combat damage to an opponent, he
+/// deals that much damage to each other opponent."
+#[test]
+fn a_turn_long_trigger_spreads_the_damage_to_the_other_opponents() {
+    holds(
+        "Name:Ash Rider\nManaCost:2 R\nTypes:Creature Human\nPT:2/2\n\
+         T:Mode$ Attacks | ValidCard$ Card.Self | Execute$ Go\n\
+         SVar:Go:AB$ Effect | Cost$ 1 R | Triggers$ Hit\n\
+         SVar:Hit:Mode$ DamageDone | ValidSource$ Card.EffectSource | ValidTarget$ Opponent | Execute$ All | CombatDamage$ True\n\
+         SVar:All:DB$ DamageAll | ValidPlayers$ OppNonTriggeredTarget | DamageSource$ EffectSource | NumDmg$ Y\n\
+         SVar:Y:TriggerCount$DamageAmount",
+        &[
+            "duration: DelayedDuration::ThisTurn",
+            "Effect::EventObjectDealsDamage { amount: Amount::EventAmount, target: TargetSpec::Player(PlayerRel::OtherOpponents) }",
+        ],
+    );
+}
+
+/// A copy that ends with something other than a turn, and one of a card that
+/// may be in either of two zones.
+#[test]
+fn a_copy_tied_to_what_else_goes_on() {
+    holds(
+        &format!(
+            "Name:Ash Mask\nManaCost:2 U\nTypes:Enchantment Aura\nK:Enchant:Creature.YouCtrl:creature you control\n{ETB}\n\
+             SVar:Go:DB$ ChangeZone | Origin$ Battlefield | Destination$ Exile | ValidTgts$ Creature.!EnchantedBy | TargetMin$ 0 | TargetMax$ 1 | Duration$ UntilHostLeavesPlay | SubAbility$ Mask\n\
+             SVar:Mask:DB$ Clone | Defined$ ParentTarget | CloneTarget$ Enchanted | Duration$ UntilHostLeavesPlay"
+        ),
+        &[
+            "Effect::BecomeCopyWhile { subject: TargetSlot::Attached, original: TargetSpec::Object(&",
+            "tie: CopyTie::UntilSourceLeaves, mods: &[] }",
+        ],
+    );
+    holds(
+        "Name:Ash Shifter\nManaCost:2 U\nTypes:Creature Shapeshifter\nPT:2/2\n\
+         A:AB$ Tap | Cost$ 2 U | SorcerySpeed$ True | ValidTgts$ Creature.Other | SubAbility$ Mask\n\
+         SVar:Mask:DB$ Clone | Defined$ Targeted | Duration$ UntilTargetedUntaps",
+        &[
+            "Effect::BecomeCopyWhile { subject: TargetSlot::This, original: TargetSpec::Object(&",
+            "tie: CopyTie::WhileOriginalTapped, mods: &[] }",
+        ],
+    );
+    holds(
+        "Name:Ash Blade\nManaCost:2 U\nTypes:Artifact Equipment\n\
+         T:Mode$ Attached | ValidSource$ Card.Self | TriggerZones$ Battlefield | ValidTarget$ Creature | Execute$ Mask\n\
+         SVar:Mask:DB$ Clone | ValidTgts$ Creature.YouCtrl+!TriggeredTarget | Optional$ True | CloneTarget$ TriggeredTargetLKICopy | Duration$ UntilUnattached\n\
+         K:Equip:2",
+        &[
+            "Effect::MayDo { effects: &[Effect::BecomeCopyWhile { subject: TargetSlot::EventObject, original: TargetSpec::Object(&",
+            "tie: CopyTie::WhileSourceAttached, mods: &[] }",
+        ],
+    );
+    holds(
+        "Name:Ash Mimic\nManaCost:2 U\nTypes:Creature Human\nPT:2/2\n\
+         T:Mode$ Phase | Phase$ Main1 | ValidPlayer$ You | Execute$ Mask | TriggerZones$ Battlefield\n\
+         SVar:Mask:DB$ Clone | ValidTgts$ Creature | TgtZone$ Battlefield,Graveyard | TargetMin$ 0 | TargetMax$ 1 | Duration$ UntilYourNextTurn",
+        &["original: TargetSpec::ObjectOrCardInAnyGraveyard(&"],
+    );
+}
+
+/// "Put a card an opponent owns from exile into that player's graveyard" as
+/// the cost of an ability, of a spell, and of what a trigger offers.
+#[test]
+fn a_card_in_exile_pays() {
+    let part = "PutExiledIntoGraveyard(&COST";
+    holds(
+        "Name:Ash Oracle\nManaCost:4 U\nTypes:Creature Eldrazi\nPT:3/5\n\
+         A:AB$ Draw | Cost$ 2 ExiledMoveToGrave<1/Card.OppOwn/card an opponent owns> | NumCards$ 1",
+        &[
+            part,
+            "Filter::OwnedBy(PlayerRel::EachOpponent)",
+            "Effect::draw(1)",
+        ],
+    );
+    holds(
+        "Name:Ash Assault\nManaCost:1 R\nTypes:Sorcery\n\
+         A:SP$ DealDamage | Cost$ 1 R ExiledMoveToGrave<1/Card.OppOwn/card an opponent owns> | ValidTgts$ Creature | NumDmg$ 5",
+        &[part, "Amount::Fixed(5)"],
+    );
+    holds(
+        &format!(
+            "Name:Ash Strider\nManaCost:3 U\nTypes:Creature Eldrazi\nPT:3/2\n{ETB}\n\
+             SVar:Go:AB$ ChangeZone | Cost$ ExiledMoveToGrave<1/Card.OppOwn/card an opponent owns> | ValidTgts$ Creature | Origin$ Battlefield | Destination$ Hand"
+        ),
+        &[
+            "Effect::PlayerMayPayCostThen { player: PlayerRel::You, cost: CostPart::PutExiledIntoGraveyard(&",
+        ],
+    );
+}
+
+/// "Whenever this Equipment becomes attached to a creature, tap that
+/// creature", "whenever an Aura becomes attached to this".
+#[test]
+fn what_becomes_attached() {
+    let blade = |then: &str| {
+        format!(
+            "Name:Ash Weight\nManaCost:1\nTypes:Artifact Equipment\n\
+             T:Mode$ Attached | ValidSource$ Card.Self | ValidTarget$ Creature | TriggerZones$ Battlefield | Execute$ Go\n\
+             SVar:Go:DB$ {then}\nK:Equip:2"
+        )
+    };
+    holds(
+        &blade("Tap | Defined$ TriggeredTargetLKICopy"),
+        &[
+            "triggered!(Trigger::BecomesAttached { what: &Filter::This, to: &Filter::CREATURE }, &[Effect::TapEventObject]",
+        ],
+    );
+    let brood = |target: &str| {
+        format!(
+            "Name:Ash Brood\nManaCost:3 G\nTypes:Creature Elemental\nPT:4/4\n\
+             T:Mode$ Attached | ValidSource$ Aura.YouCtrl | {target} | TriggerZones$ Battlefield | Execute$ Go\n\
+             SVar:Go:DB$ GainLife | LifeAmount$ 2"
+        )
+    };
+    holds(
+        &brood("ValidTarget$ Card.Self"),
+        &["Trigger::BecomesAttached { what: &TRIGGER1, to: &Filter::This }"],
+    );
+    holds(
+        &brood("ValidTarget$ Creature.YouCtrl"),
+        &["to: &Filter::YOUR_CREATURE }"],
+    );
+    // Compared with the Aura itself.
+    refuses(&brood("TargetRelativeToSource$ Permanent.nonLand+cmcLEX"));
 }

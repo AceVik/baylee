@@ -397,6 +397,38 @@ pub(super) fn become_copy(state: &mut GameState, res: &Resolution, spec: BecomeC
     }
 }
 
+/// `Effect::BecomeCopyWhile`: [`become_copy`] with the permanent its end
+/// depends on, which is the source or the creature copied.
+pub(super) fn become_copy_while(
+    state: &mut GameState,
+    res: &Resolution,
+    kind: baylee_cards_dsl::CopyTie,
+    spec: BecomeCopySpec,
+) {
+    use baylee_cards_dsl::CopyTie;
+    let of = match kind {
+        CopyTie::UntilSourceLeaves | CopyTie::WhileSourceAttached => {
+            super::subjects::source(state, res)
+        }
+        CopyTie::WhileOriginalTapped => {
+            resolve_copy_original(state, res, spec.original, spec.original_is_second_target)
+        }
+    };
+    let Some(of) = of else {
+        return;
+    };
+    become_copy(
+        state,
+        res,
+        BecomeCopySpec {
+            lasts: crate::copiable_abilities::CopyLasts::While(
+                crate::copiable_abilities::temporary::Tie { kind, of },
+            ),
+            ..spec
+        },
+    );
+}
+
 fn resolve_copy_original(
     state: &GameState,
     res: &Resolution,

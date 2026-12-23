@@ -79,7 +79,8 @@ fn reads_amount(amount: &Amount) -> bool {
         Amount::HandSize(who)
         | Amount::LifeTotal(who)
         | Amount::SpellsCastThisTurn(who)
-        | Amount::SpellsCastMatchingThisTurn { caster: who, .. } => refers_to_player(*who),
+        | Amount::SpellsCastMatchingThisTurn { caster: who, .. }
+        | Amount::OtherSpellsCastThisTurn { caster: who, .. } => refers_to_player(*who),
         Amount::CountOf { filter, .. } | Amount::BasicLandTypesAmong(filter) => {
             reads_filter(filter)
         }

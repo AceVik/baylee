@@ -70,6 +70,7 @@ pub const fn needs_an_answer(part: &CostPart) -> bool {
             | CostPart::ReturnToHand(_)
             | CostPart::ReturnUnblockedAttacker
             | CostPart::ExileFromGraveyard(_)
+            | CostPart::PutExiledIntoGraveyard(_)
             | CostPart::ExileFromGraveyardX(_)
             | CostPart::ExileFromSingleGraveyard { .. }
             | CostPart::CraftMaterials { .. }
@@ -344,6 +345,24 @@ pub(crate) fn options_with_context(
         CostPart::Waterbend(_) | CostPart::WaterbendX => {
             return crate::casting::waterbend_sources(state, player);
         }
+        // Every card in exile, face down or not: only its owner is asked for.
+        CostPart::PutExiledIntoGraveyard(filter) => {
+            return (0..state.players.len())
+                .filter_map(|seat| u8::try_from(seat).ok())
+                .flat_map(|seat| {
+                    state
+                        .zones
+                        .list(ZoneLocation::Exile(PlayerId::new(seat)))
+                        .iter()
+                })
+                .copied()
+                .filter(|&id| {
+                    state.object(id).is_some_and(|o| {
+                        o.is_card() && eval::matches_with_context(filter, state, o, player, context)
+                    })
+                })
+                .collect();
+        }
         CostPart::RemoveAnyCounter {
             count,
             kind,
@@ -546,6 +565,7 @@ pub(crate) const fn prompt(part: &CostPart) -> ChoicePrompt {
             ChoicePrompt::CostRemoveCounter
         }
         CostPart::Behold(_) | CostPart::BeholdAndExile(_) => ChoicePrompt::Behold,
+        CostPart::PutExiledIntoGraveyard(_) => ChoicePrompt::PutIntoGraveyard,
         CostPart::CollectEvidence(mana_value) => ChoicePrompt::CollectEvidence {
             mana_value: *mana_value,
         },

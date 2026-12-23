@@ -162,6 +162,62 @@ pub(super) fn first_damage_this_turn(
     this_turn <= in_batch && !earlier
 }
 
+/// Whether no part of the damage event `event` belongs to comes before it
+/// among those `counts` takes: what is dealt at once is dealt one time
+/// (CR 120.4, 603.2c).
+pub(super) fn first_dealt_at_once(
+    event: &GameEvent,
+    batch: &[JournalEntry],
+    counts: impl Fn(&GameEvent) -> bool,
+) -> bool {
+    !index_of_event(event, batch).is_some_and(|at| {
+        batch[at].damage_event.is_some_and(|this| {
+            batch[..at]
+                .iter()
+                .rev()
+                .take_while(|entry| entry.damage_event == Some(this))
+                .any(|entry| counts(&entry.event))
+        })
+    })
+}
+
+/// All the damage of the damage event `event` belongs to that `counts` takes.
+pub(super) fn dealt_at_once(
+    event: &GameEvent,
+    batch: &[JournalEntry],
+    counts: impl Fn(&GameEvent) -> bool,
+) -> u32 {
+    let amount = |event: &GameEvent| match event {
+        GameEvent::DamageDealt { amount, .. } => *amount,
+        _ => 0,
+    };
+    let this = index_of_event(event, batch).and_then(|at| batch[at].damage_event);
+    if this.is_none() {
+        return amount(event);
+    }
+    batch
+        .iter()
+        .filter(|entry| entry.damage_event == this && counts(&entry.event))
+        .map(|entry| amount(&entry.event))
+        .fold(0, u32::saturating_add)
+}
+
+/// Damage dealt to `recipient`.
+pub(super) fn dealt_to(recipient: crate::event::DamageTarget) -> impl Fn(&GameEvent) -> bool {
+    move |event| {
+        matches!(event, GameEvent::DamageDealt { target, amount, .. }
+            if *target == recipient && *amount > 0)
+    }
+}
+
+/// Damage `from` dealt.
+pub(super) fn dealt_by(from: baylee_core::ids::ObjectId) -> impl Fn(&GameEvent) -> bool {
+    move |event| {
+        matches!(event, GameEvent::DamageDealt { source: Some(source), amount, .. }
+            if *source == from && *amount > 0)
+    }
+}
+
 /// Whether `event` is the first time this turn `who` gained life, or lost
 /// some.
 pub(super) fn first_life_change_this_turn(
@@ -722,6 +778,7 @@ mod tests {
                 departure: None,
                 damage_source_version: None,
                 excess_damage: 0,
+                damage_event: None,
             })
             .collect();
         for slice in [

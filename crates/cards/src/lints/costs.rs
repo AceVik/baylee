@@ -46,6 +46,7 @@ pub(super) const fn needs_the_source(part: &CostPart) -> bool {
         | CostPart::Saddle(_)
         | CostPart::ReturnToHand(_)
         | CostPart::ExileFromGraveyard(_)
+        | CostPart::PutExiledIntoGraveyard(_)
         | CostPart::ExileFromSingleGraveyard { .. }
         | CostPart::ExilePermanent(_)
         | CostPart::PutCounterOnOther { .. }
@@ -121,6 +122,7 @@ pub(super) const fn moves_the_source(part: &CostPart) -> bool {
         | CostPart::ReturnUnblockedAttacker
         | CostPart::CraftMaterials { .. }
         | CostPart::ExileFromGraveyard(_)
+        | CostPart::PutExiledIntoGraveyard(_)
         | CostPart::ExileFromSingleGraveyard { .. }
         | CostPart::ExilePermanent(_)
         | CostPart::PutCounterOnOther { .. }

@@ -1395,6 +1395,16 @@ fn describe_cost(cost: &baylee_cards_dsl::Cost) -> String {
             CostPart::ExileFromHand(filter) => {
                 describe_card_cost("exile", filter, count, Some("from your hand"))
             }
+            CostPart::PutExiledIntoGraveyard(filter) => describe_card_cost(
+                "put",
+                filter,
+                count,
+                Some(if matches!(filter, baylee_cards_dsl::Filter::OwnedBy(_)) {
+                    "an opponent owns from exile into its owner's graveyard"
+                } else {
+                    "from exile into its owner's graveyard"
+                }),
+            ),
             CostPart::ReturnToHand(filter) => {
                 let obj = describe_permanent_noun(filter, count);
                 format!("return {obj} to your hand")

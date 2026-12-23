@@ -21,6 +21,7 @@ use super::{Tx, counter_kind};
 pub(super) fn static_amount_atom(head: &str) -> Option<&'static str> {
     Some(match head.trim() {
         "PlayerCountOpponents$HighestCardsInHand" => "Amount::HighestOpponentHandSize",
+        "PlayerCountPlayers$HighestLifeTotal" => "Amount::LifeTotal(PlayerRel::MostLifeOrTied)",
         "Count$DifferentCounterKinds_Card.Self" | "Count$DifferentCounterKinds_Self" => {
             "Amount::DistinctCounterKindsOnSource"
         }

@@ -140,6 +140,7 @@ fn amount_reads_reference_at(amount: &baylee_cards_dsl::Amount, depth: u8) -> bo
         | Amount::LeftZoneThisTurn { filter: f, .. }
         | Amount::PermanentsSacrificedThisTurn { filter: f, .. }
         | Amount::SpellsCastMatchingThisTurn { filter: f, .. }
+        | Amount::OtherSpellsCastThisTurn { filter: f, .. }
         | Amount::CreaturesAttackedThisTurn { filter: f, .. }
         | Amount::DistinctManaValuesInZone { filter: f, .. }
         | Amount::DistinctNames { filter: f, .. }
@@ -202,11 +203,52 @@ pub(crate) fn modifier_reads_combat(modifier: baylee_cards_dsl::Modifier) -> boo
     pt_count_reads_combat(count)
 }
 
+/// Whether a modifier's number reads a life total, which changes while no
+/// effect begins or ends.
+///
+/// `COMPAT(rules_revision 6)`: below it a size that reads a life total
+/// (`PtCount::LifeTotal`) stayed what it was until something else moved.
+pub(super) fn modifier_reads_life(
+    modifier: baylee_cards_dsl::Modifier,
+    rules_revision: u16,
+) -> bool {
+    use baylee_cards_dsl::Modifier;
+    match modifier {
+        Modifier::CharacteristicPTSeparate { power, toughness }
+        | Modifier::SetPTSeparateToCount { power, toughness } => {
+            pt_count_reads_life(power, rules_revision)
+                || pt_count_reads_life(toughness, rules_revision)
+        }
+        Modifier::CharacteristicPT { count, .. }
+        | Modifier::SetPTToCount(count)
+        | Modifier::SetPowerToCount(count)
+        | Modifier::SetToughnessToCount(count)
+        | Modifier::ModifyPTByCount(count)
+        | Modifier::ReducePTByCount { count, .. }
+        | Modifier::ModifyPTHalfCount(count) => pt_count_reads_life(count, rules_revision),
+        _ => false,
+    }
+}
+
+fn pt_count_reads_life(count: baylee_cards_dsl::PtCount, rules_revision: u16) -> bool {
+    use baylee_cards_dsl::PtCount;
+    match count {
+        PtCount::Plus { base, .. }
+        | PtCount::Complement { count: base, .. }
+        | PtCount::HalfRoundedUp(base)
+        | PtCount::Twice(base) => pt_count_reads_life(*base, rules_revision),
+        PtCount::HighestLifeTotal(_) => true,
+        PtCount::LifeTotal(_) => rules_revision >= 6,
+        _ => false,
+    }
+}
+
 fn pt_count_reads_combat(count: baylee_cards_dsl::PtCount) -> bool {
     use baylee_cards_dsl::PtCount;
     match count {
         PtCount::Plus { base, .. }
         | PtCount::Complement { count: base, .. }
+        | PtCount::HalfRoundedUp(base)
         | PtCount::Twice(base) => pt_count_reads_combat(*base),
         PtCount::DefendingPlayerControls(_) | PtCount::ControllerOrDefenderControls(_) => true,
         PtCount::DistinctColorsAmong(f)
@@ -220,6 +262,7 @@ fn pt_count_reads_combat(count: baylee_cards_dsl::PtCount) -> bool {
         | PtCount::InGraveyards { who, .. }
         | PtCount::Domain(who)
         | PtCount::LifeTotal(who)
+        | PtCount::HighestLifeTotal(who)
         | PtCount::PartySize(who) => matches!(who, baylee_cards_dsl::PlayerRel::DefendingPlayer),
         PtCount::CardTypesInAllGraveyards
         | PtCount::CardTypesInOpponentsGraveyards
@@ -476,6 +519,7 @@ fn amount_reads_crime_at(amount: &baylee_cards_dsl::Amount, depth: u8) -> bool {
         | Amount::LeftZoneThisTurn { filter: f, .. }
         | Amount::PermanentsSacrificedThisTurn { filter: f, .. }
         | Amount::SpellsCastMatchingThisTurn { filter: f, .. }
+        | Amount::OtherSpellsCastThisTurn { filter: f, .. }
         | Amount::CreaturesAttackedThisTurn { filter: f, .. }
         | Amount::DistinctManaValuesInZone { filter: f, .. }
         | Amount::DistinctNames { filter: f, .. }
@@ -773,6 +817,7 @@ fn amount_reads_expend_at(amount: &baylee_cards_dsl::Amount, depth: u8) -> bool 
         | Amount::LeftZoneThisTurn { filter: f, .. }
         | Amount::PermanentsSacrificedThisTurn { filter: f, .. }
         | Amount::SpellsCastMatchingThisTurn { filter: f, .. }
+        | Amount::OtherSpellsCastThisTurn { filter: f, .. }
         | Amount::CreaturesAttackedThisTurn { filter: f, .. }
         | Amount::DistinctManaValuesInZone { filter: f, .. }
         | Amount::DistinctNames { filter: f, .. }
@@ -1242,6 +1287,7 @@ pub(crate) fn card_reads_spells_cast_log(def: &CardDef) -> bool {
         matches!(
             amt,
             baylee_cards_dsl::Amount::SpellsCastMatchingThisTurn { .. }
+                | baylee_cards_dsl::Amount::OtherSpellsCastThisTurn { .. }
                 | baylee_cards_dsl::Amount::DistinctCardTypesCastThisTurn(_)
         )
     })
@@ -1597,6 +1643,7 @@ fn amt_matches(
         | Amount::LeftZoneThisTurn { filter: f, .. }
         | Amount::PermanentsSacrificedThisTurn { filter: f, .. }
         | Amount::SpellsCastMatchingThisTurn { filter: f, .. }
+        | Amount::OtherSpellsCastThisTurn { filter: f, .. }
         | Amount::CreaturesAttackedThisTurn { filter: f, .. }
         | Amount::DistinctManaValuesInZone { filter: f, .. }
         | Amount::DistinctNames { filter: f, .. }
@@ -1762,7 +1809,13 @@ fn effects_match(
             | Effect::Monstrosity(amount)
             | Effect::Firebend(amount)
             | Effect::Mobilize(amount)
-            | Effect::Endure(amount) => amt_matches(amount, cond_pred, amt_pred, 0),
+            | Effect::Endure(amount)
+            | Effect::DealDamageToAttackedBy { amount, .. }
+            | Effect::DealDamageExcessToController { amount, .. }
+            | Effect::PlayerCounters { amount, .. }
+            | Effect::PreventNextAmountWithThen { amount, .. } => {
+                amt_matches(amount, cond_pred, amt_pred, 0)
+            }
             Effect::Repeat { times, .. } => amt_matches(times, cond_pred, amt_pred, 0),
             Effect::CreateTokenSized {
                 amount,
@@ -2158,6 +2211,7 @@ fn amt_reads_cast_origin_zone(amount: &baylee_cards_dsl::Amount, depth: u8) -> b
         | Amount::LeftZoneThisTurn { filter: f, .. }
         | Amount::PermanentsSacrificedThisTurn { filter: f, .. }
         | Amount::SpellsCastMatchingThisTurn { filter: f, .. }
+        | Amount::OtherSpellsCastThisTurn { filter: f, .. }
         | Amount::CreaturesAttackedThisTurn { filter: f, .. }
         | Amount::DistinctManaValuesInZone { filter: f, .. }
         | Amount::DistinctNames { filter: f, .. }
@@ -2645,6 +2699,7 @@ fn amt_reads_fm(
         | Amount::LeftZoneThisTurn { filter: f, .. }
         | Amount::PermanentsSacrificedThisTurn { filter: f, .. }
         | Amount::SpellsCastMatchingThisTurn { filter: f, .. }
+        | Amount::OtherSpellsCastThisTurn { filter: f, .. }
         | Amount::CreaturesAttackedThisTurn { filter: f, .. }
         | Amount::DistinctManaValuesInZone { filter: f, .. }
         | Amount::DistinctNames { filter: f, .. }
@@ -3257,6 +3312,7 @@ fn effects_read_fm(
             | Effect::DealDamageWithoutPrevention { amount, target }
             | Effect::RedirectNextDamage { amount, target, .. }
             | Effect::PreventNextDamage { amount, target }
+            | Effect::PreventNextAmountWithThen { amount, target, .. }
             | Effect::EventObjectDealsDamage { amount, target }
             | Effect::GrantorDealsDamage { amount, target }
             | Effect::PutCounterChoice { amount, target, .. }
@@ -3272,6 +3328,9 @@ fn effects_read_fm(
                 target_spec_reads_fm(target, filter_pred)
                     || amt_reads_fm(permanent_amount, filter_pred, 0)
                     || amt_reads_fm(controller_amount, filter_pred, 0)
+            }
+            Effect::AnotherCounterOfEachKind { target } => {
+                target_spec_reads_fm(target, filter_pred)
             }
             Effect::ChooseLandwalk { lands, target, .. } => {
                 filter_reads_fm(lands, filter_pred, 0) || target_spec_reads_fm(target, filter_pred)
@@ -3299,7 +3358,8 @@ fn effects_read_fm(
                 subject_filter.is_some_and(|f| filter_reads_fm(f, filter_pred, 0))
                     || target_spec_reads_fm(original, filter_pred)
             }
-            Effect::BecomeCopyUntilYourNextTurn { original, .. } => {
+            Effect::BecomeCopyUntilYourNextTurn { original, .. }
+            | Effect::BecomeCopyWhile { original, .. } => {
                 target_spec_reads_fm(original, filter_pred)
             }
             Effect::CreateDelayedObserver { watch, about, .. } => {
@@ -3697,6 +3757,7 @@ fn effects_read_fm(
             | Effect::DiscardCount { count: amount, .. }
             | Effect::Repeat { times: amount, .. }
             | Effect::Rad { amount, .. }
+            | Effect::PlayerCounters { amount, .. }
             | Effect::PlayerMayGetPoisonOr { poison: amount, .. }
             | Effect::RevealRandomFromHand { count: amount, .. }
             | Effect::FlipCoinsDamageTailsRepeatUntilBothHeads { damage: amount }

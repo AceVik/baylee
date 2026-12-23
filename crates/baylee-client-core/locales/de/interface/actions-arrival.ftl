@@ -61,6 +61,7 @@ PlateGraveyard = { $count } im Friedhof
 PlateExile = { $count } im Exil
 PlatePoison = { $count } Gift
 PlateRad = { $count } Strahlung
+PlateExperience = { $count } Erfahrung
 ProliferatePlayer = { $player } eine weitere Marke jeder bereits vorhandenen Sorte geben?
 PlateSpeed = Tempo { $speed }/4
 PlateMaxSpeed = Maximaltempo (4/4)

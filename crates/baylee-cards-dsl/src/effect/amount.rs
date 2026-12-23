@@ -779,6 +779,17 @@ pub enum Amount {
     /// (Compel Brutality, CR 306.5c). Read as it last was if it has left.
     /// Appended to preserve replay identities.
     EventCounters(CounterKind),
+    /// Spells matching `filter` as they were cast that players matching
+    /// `caster` cast this turn, other than this spell or the one this
+    /// permanent was: Soul Reap's "if you've cast another black spell this
+    /// turn". Appended to preserve replay identities.
+    OtherSpellsCastThisTurn {
+        /// What the spell was as it became cast.
+        filter: &'static Filter,
+        /// Who cast it, relative to "you".
+        caster: super::PlayerRel,
+    },
+    // --- end of lane "values" ---
 }
 
 /// The recipient [`Amount::DamageThisTurn`] counts.

@@ -1163,6 +1163,24 @@ fn wave28_lane3_pump_wrappers_and_pair_targets() {
     );
 }
 
+/// The card is another object once it has left the graveyard (CR 400.7), so
+/// the move itself says what the permanent gains.
+#[test]
+fn a_returned_card_gains_its_exile_replacement_as_it_moves() {
+    let back = read(
+        "Name:Borrowed Time\nManaCost:2 B\nTypes:Sorcery\n\
+         A:SP$ ChangeZone | Origin$ Graveyard | Destination$ Battlefield | ValidTgts$ Creature.YouCtrl | SubAbility$ DBAnim\n\
+         SVar:DBAnim:DB$ Animate | Defined$ Targeted | Duration$ Permanent | Replacements$ RLeave\n\
+         SVar:RLeave:Event$ Moved | ActiveZones$ Battlefield | Origin$ Battlefield | ValidCard$ Card.Self | ReplaceWith$ DBEx\n\
+         SVar:DBEx:DB$ ChangeZone | Origin$ Battlefield | Destination$ Exile | Defined$ ReplacedCard",
+    );
+    contains(&back, "Effect::MoveAndModify {");
+    contains(
+        &back,
+        "modifiers: &[Modifier::ExileInsteadOfLeavingBattlefield]",
+    );
+}
+
 #[test]
 fn wave28_lane3_soundness_refusal_pins() {
     for bad in [
@@ -1190,12 +1208,6 @@ fn wave28_lane3_soundness_refusal_pins() {
         "Name:BadDiesOnlyRepl\nManaCost:1 W B\nTypes:Instant\n\
          A:SP$ Animate | ValidTgts$ Creature | Replacements$ RDies\n\
          SVar:RDies:Event$ Moved | ActiveZones$ Battlefield | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Card.Self | ReplaceWith$ DBEx\n\
-         SVar:DBEx:DB$ ChangeZone | Origin$ Battlefield | Destination$ Exile | Defined$ ReplacedCard",
-        // Graveyard-targeted Animate must NOT accept Replacements$ (CR 400.7 zone change loses target).
-        "Name:BadGyRepl\nManaCost:2 B\nTypes:Sorcery\n\
-         A:SP$ ChangeZone | Origin$ Graveyard | Destination$ Battlefield | ValidTgts$ Creature.YouCtrl | SubAbility$ DBAnim\n\
-         SVar:DBAnim:DB$ Animate | Defined$ Targeted | Duration$ Permanent | Replacements$ RLeave\n\
-         SVar:RLeave:Event$ Moved | ActiveZones$ Battlefield | Origin$ Battlefield | ValidCard$ Card.Self | ReplaceWith$ DBEx\n\
          SVar:DBEx:DB$ ChangeZone | Origin$ Battlefield | Destination$ Exile | Defined$ ReplacedCard",
         // Multi-zone AnimateAll count without YouOwn must stay refused.
         "Name:BadExileGyNoOwn\nManaCost:4 U\nTypes:Sorcery\n\
