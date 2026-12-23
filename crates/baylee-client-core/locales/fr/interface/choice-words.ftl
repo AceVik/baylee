@@ -169,8 +169,8 @@ FacedControllerDraws =
     }
 FacedControllerSurveils =
     { $count ->
-        [one] son contrôleur regarde la carte du dessus de sa bibliothèque et peut la mettre dans son cimetière
-       *[other] son contrôleur regarde les { $count } cartes du dessus de sa bibliothèque et peut en mettre dans son cimetière
+        [one] son contrôleur regarde sa carte du dessus et peut la mettre dans son cimetière
+       *[other] son contrôleur regarde ses { $count } cartes du dessus et peut en mettre dans son cimetière
     }
 FacedMillDamage =
     { $count ->

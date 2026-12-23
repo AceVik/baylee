@@ -157,8 +157,8 @@ FacedControllerDraws =
     }
 FacedControllerSurveils =
     { $count ->
-        [one] der Beherrscher schaut sich die oberste Karte seiner Bibliothek an und darf sie auf seinen Friedhof legen
-       *[other] der Beherrscher schaut sich die obersten { $count } Karten seiner Bibliothek an und darf beliebig viele davon auf seinen Friedhof legen
+        [one] der Beherrscher schaut seine oberste Karte an und darf sie auf den Friedhof legen
+       *[other] der Beherrscher schaut seine obersten { $count } Karten an und darf welche auf den Friedhof legen
     }
 FacedMillDamage =
     { $count ->

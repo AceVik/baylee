@@ -157,8 +157,8 @@ FacedControllerDraws =
     }
 FacedControllerSurveils =
     { $count ->
-        [one] o controlador dela olha o card do topo do próprio grimório e pode colocá-lo no próprio cemitério
-       *[other] o controlador dela olha os { $count } cards do topo do próprio grimório e pode colocar qualquer número deles no próprio cemitério
+        [one] o controlador dela olha o card do topo do grimório e pode colocá-lo no cemitério
+       *[other] o controlador dela olha os { $count } cards do topo do grimório e pode pôr alguns no cemitério
     }
 FacedMillDamage =
     { $count ->
