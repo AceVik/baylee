@@ -18,6 +18,7 @@ pub(crate) enum Destination {
 impl Destination {
     /// The deck builder still belongs to the Adventure visit, but uses the
     /// shell's camera, input, scrollbars and other retained controls.
+    #[allow(clippy::unused_self)] // a page asks nothing of it
     pub(super) const fn shows_shell(self) -> bool {
         #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
         {

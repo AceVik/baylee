@@ -410,6 +410,7 @@ fn position_in_u32_slice(haystack: &[ObjectId], needle: ObjectId) -> Option<usiz
         None
     }
     #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+    #[allow(clippy::cast_ptr_alignment)] // A v128 load or store takes any address.
     {
         use core::arch::wasm32::{u32x4_eq, u32x4_splat, v128, v128_any_true, v128_load};
         let len = haystack.len();

@@ -33,6 +33,16 @@ pub fn leave_click(duel: &mut Duel, was_leaving: bool) {
     }
 }
 
+/// Opens or shuts the game menu, on its own page or on the list of what is
+/// remembered; the log makes room for it.
+fn show_game_menu(duel: &mut Duel, open: bool, list: Option<crate::recall::ListAt>) {
+    duel.game_menu = open;
+    duel.recall.list = list;
+    if open {
+        duel.log_open = false;
+    }
+}
+
 /// A button on the shelf, or a row in the game menu it opens.
 ///
 /// `pub` so that a test outside this module can answer the way a click
@@ -60,12 +70,7 @@ pub fn menu_click(duel: &mut Duel, action: MenuAction, was_armed: bool) {
         // game. The panel it opens keeps its own state in `Duel` for the
         // reason `ability_menu` does: what is open is the client's business,
         // and the renderer reads it rather than owning it.
-        MenuAction::ToggleGameMenu => {
-            duel.game_menu = !duel.game_menu;
-            if duel.game_menu {
-                duel.log_open = false;
-            }
-        }
+        MenuAction::ToggleGameMenu => show_game_menu(duel, !duel.game_menu, None),
         MenuAction::ToggleLog => {
             duel.log_open = !duel.log_open;
             if duel.log_open {
@@ -83,6 +88,9 @@ pub fn menu_click(duel: &mut Duel, action: MenuAction, was_armed: bool) {
             duel.reveal_fold.toggle(number);
         }
         MenuAction::ToggleAiLog => duel.ai_log_open = !duel.ai_log_open,
+        MenuAction::Remembered => {
+            show_game_menu(duel, true, Some(crate::recall::ListAt::default()));
+        }
         MenuAction::Report => duel.report_asked = true,
         // The lobby hears it and shuts the menu (`table_settings::open_asked`).
         MenuAction::Settings => duel.settings_asked = true,
@@ -173,9 +181,7 @@ pub fn menu_click(duel: &mut Duel, action: MenuAction, was_armed: bool) {
         // says.
         MenuAction::CancelCast => duel.cancel_cast(),
         MenuAction::DeclinePayment => decline_payment(duel),
-        MenuAction::UnstagePayment => {
-            duel.unstage_all();
-        }
+        MenuAction::UnstagePayment | MenuAction::PayLife(_) => correct_the_draft(duel, action),
         MenuAction::HoldForStack => {
             if duel.can_hold_for_stack()
                 && let Some(action) = duel.hold_action(false)
@@ -195,6 +201,16 @@ pub fn menu_click(duel: &mut Duel, action: MenuAction, was_armed: bool) {
 pub(super) fn decline_payment(duel: &mut Duel) {
     if duel.paying() && duel.mana_run.is_none() {
         duel.submit(PlayerAction::PassPriority);
+    }
+}
+
+/// The pay row's own corrections of the draft: the reset, and a Phyrexian
+/// symbol's switch. Neither sends anything.
+fn correct_the_draft(duel: &mut Duel, action: MenuAction) {
+    if let MenuAction::PayLife(symbol) = action {
+        duel.switch_life(u32::from(symbol));
+    } else {
+        duel.unstage_all();
     }
 }
 

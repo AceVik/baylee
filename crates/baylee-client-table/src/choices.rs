@@ -329,6 +329,8 @@ pub(crate) struct ChoicePicture {
     pub object: baylee_core::ids::ObjectId,
     pub copies: usize,
     pub detail: String,
+    /// What the pick comes to, beside the marks, and whether it kills.
+    pub outcome: Option<(String, bool)>,
 }
 
 impl ChoiceOption {
@@ -391,9 +393,19 @@ impl ChoiceOption {
                 object,
                 copies,
                 detail,
+                outcome: None,
             }),
             ..self
         }
+    }
+
+    /// The pictured card, with what picking it comes to.
+    #[must_use]
+    pub(crate) fn foretelling(mut self, outcome: Option<(String, bool)>) -> Self {
+        if let Some(picture) = &mut self.picture {
+            picture.outcome = outcome;
+        }
+        self
     }
 }
 

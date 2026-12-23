@@ -104,9 +104,11 @@ pub mod manapool;
 pub mod memorial;
 pub mod modepick;
 pub mod music;
+pub mod notices;
 pub mod paystage;
 pub mod peekchips;
 pub mod phasepace;
+pub mod phyrexian;
 pub mod portrait;
 pub mod prefs;
 pub mod prose;
@@ -192,6 +194,8 @@ pub mod text_choice;
 /// Separate decision actor, resource owner and entitled private hands.
 pub mod decision;
 pub mod decisionfold;
+/// What the client remembers of a player's answers to their triggers.
+pub mod recall;
 /// The order a player's own simultaneous triggers go on the stack.
 pub mod triggerorder;
 

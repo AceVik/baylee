@@ -99,7 +99,7 @@ pub(crate) async fn list_decks(
 /// it now: a deck may be saved illegal and may become so after a ban, and it
 /// is told so here and never refused for it.
 /// @openapi
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub(crate) struct DeckLegality {
     /// @description `legal`, `illegal`, or `unknown` where not everything
     /// could be asked (no catalog, a format whose shape this build does not
@@ -108,6 +108,15 @@ pub(crate) struct DeckLegality {
     /// @description What is wrong with it; empty for a deck with nothing
     /// against it.
     problems: Vec<baylee_cardtext::Problem>,
+}
+
+/// What is against `deck` in its own format, as this gateway reads it now;
+/// `None` for one that breaks nothing.
+pub(super) fn illegal(
+    deck: &Deck,
+    table: Option<&baylee_catalog::PoolFacts>,
+) -> Option<DeckLegality> {
+    Some(legality_of(deck, table)).filter(|legality| legality.standing == "illegal")
 }
 
 /// How `deck` stands in its own format.

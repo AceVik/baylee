@@ -2199,8 +2199,8 @@ Entries expand for effect text and keep short plays compact. The effect
 uses the face that supplied the spell or ability, even when the tile borrows
 its art from a different object. Instants and sorceries use the same
 Scryfall language fallback and symbol layout as ability text. Long entries
-keep their own scroll area. The stop controls can name a stack entry. A
-standing response can be kept for this game or remembered across games.
+keep their own scroll area. The stop controls can name a stack entry, and an
+answer can be remembered there (§"What the client remembers").
 The controls recheck the selected object and ability when activated.
 
 The engine is free of card text on purpose, but a client still has to be able
@@ -2657,6 +2657,93 @@ being read. The clock's answer is the offer, so `ledge::clock_answer` names Conf
 only while the rows stand as offered; the countdown stands beside the question
 otherwise, and the sheet itself shows none.
 
+### Answering a run of equal triggers
+
+Hagra Diabolist and Tuktuk Scrapper ("whenever this or another Ally you control
+enters, you may …") ask one target for each trigger as it goes on the stack, and
+several Allies entering at once ask it several times. Four rules make that one
+gesture (`recall.rs`, `client-core::interaction::series`):
+
+- **Choosing the target is the yes.** The click on a target of a single trigger
+  sends it (`answer_what_is_known`). The confirm is still asked where the click is
+  more likely a slip: a target on the player's own side while others are offered,
+  one that costs the player the game (`second_thought` names the reason), and one
+  picked within `TOO_SOON` of the question, which is the second half of a double
+  click on the one before. `Y`, `N`, `Enter`, `Space` and the buttons of an answer send
+  nothing that soon, for the same reason (`Duel::own_press`). A spell and an activated ability keep pick and confirm.
+- **"Don't" is a button** (`N`), wherever no target is an answer. An empty confirm
+  sends nothing: `Space` is also the key that passes priority.
+- **Equal triggers are aimed together.** How many wait is what the engine calls
+  the same (`targeting.batch_count`) or what the question of their order listed
+  (`recall::run::Order`), whichever is more. Every click aims the next one, the
+  counter says how many have a target, and `Esc`, `Ctrl`/`Cmd`+`Z` or the row's own
+  undo takes the last back before anything is sent (so does `Esc` for a spell's
+  targets: one at a time, never all of them). Where hits on one target add
+  up and only one is named, the confirm sends all of them there; destroying one
+  artifact four times is nothing, so there it sends what is aimed, and "Don't"
+  declines the others. `⇧Enter` sends the same (`Duel::send_the_run`): one message
+  for all is only for one target for all, different picks go out one by one.
+- **The preview says what the run comes to** (`targeting::preview`): the amount as
+  the table counts it now, together with this player's own triggers already on the
+  stack, and the life before and after. Every tile on the sheet carries it, the
+  card's preview names the same number, and where the confirm fills the run the
+  counter says what that leaves. An amount nobody can count says so.
+
+The rest of a run is a `recall::run::Plan`: ordinary answers, each checked again
+when its question comes. A target that is gone, a refusal, another question or the
+end of the turn ends the plan and asks.
+
+### What the client remembers
+
+One store holds every kind of answer an ability asks for
+(`client-core::recall`): yes, no, no target, a target, and "pass while it is on
+top of the stack". Each is filed under the ability (`Subject`, the key the order
+of triggers uses too) and for one `Span`: this turn, this game, this deck, always.
+The last two are the account's (`Preferences::recall`, at most `MAX_KEPT`; the
+line that has gone longest without a use makes room), the others the session's.
+The older standing answers (`ability_orders`) move into it
+as the settings are read.
+
+**The client answers, never the engine.** The engine's standing answer fires before
+anybody has seen the question, so it can neither look at what the answer does now
+nor be stopped. The only policy sent is the pass (`Session::passes`), once a game
+and only for a card the table has shown.
+
+**It answers only the situation the player spoke about** (`recall::verdict`).
+Otherwise the question stands with the old answer picked and the reason said
+(`Why`): the target is gone, or several fit; an earlier trigger already destroys
+it; another player controls it now, whoever that is; the hit kills, or no longer
+does, or takes an amount nobody can count; what a yes does cannot be read; it costs
+the player the game; an opponent has something on the stack, or has answered the
+player and that has resolved (`recall::responses`); the player decides for somebody
+else. An answer set in the stack panel or taken over from the older standing ones
+was said without a question and asks in the same places. Giving the old answer
+there teaches a memory for this turn or this game that it holds in that situation
+too; one that outlives the game is confirmed for this once and asks again. Giving
+another is an exception and changes nothing.
+
+**Every answer it gives is seen, and can be taken over.** The question opens with
+the answer picked on the table and the shelf naming it with the life it leaves (no
+sheet: it would come up only to go again), and it goes out after a beat (`BEAT`;
+`BEAT_IN_A_ROW` for the same again). Anything held down, a key, a button or a
+finger, stops the clock, and a frame that hangs counts as one frame; a target or an
+answer of the player's own takes the question over, and so does a stop asked for on
+the stack or a marked entry on top of it; `Esc` or *Stop* silences the memory until
+the turn ends. A note over the table then says what was
+answered and how often (`hud::recallnote`), with *Stop* and the way to the list.
+
+**It is taught where the decision is made**: the bookmark beside the answers (`⇧R`)
+goes through the spans that make sense for that answer, and the answer given then
+is what is kept. A seat or an object means nothing in another game, so a lasting
+answer names "your opponent" (while there is one), "you", or a permanent by its
+card; where that is impossible, the span ends with the game. The stack panel's
+rows edit the same entries.
+
+**One list** (`hud::ledge::menu::remembered`, from the game menu, the note and the
+stack panel) shows everything that holds at this table, passes and the taught order
+of triggers included: the span can be changed, an entry forgotten, all of them
+forgotten after a second press. Settings › Gameplay shows what the account keeps.
+
 ### The stack panel draws it
 
 `hud::spawn_stack_panel` is where that stops being theory. Each entry is a
@@ -2768,22 +2855,22 @@ again and `hold_action` sends `UntilStackEmpty`. The autopilot still stops at
 a reached mark (`at_marked_stack_top`), so the stop is kept and only the
 press resolves (`stack_tests`).
 
-For the selected ability (or the top ability without a selection), independent
-“Always pass” and Ask / Always yes / Always no controls apply to its exact
-`AbilityRef`, across copies of that card. Every button in the panel is one
+For the selected ability (or the top ability without a selection), "Always pass"
+and Ask / Always yes / Always no edit what is remembered for it (§"What the client
+remembers"), across copies of that card; an ability that asks for a target says
+"No target" and, once one was remembered, "Same target". Every button in the panel is one
 line of words beside its mark on a 26-px button (the owner, 16.12.2026: they
 stood 47 px tall with each label broken at its longest word); a set of
 choices stands side by side only where all of its labels fit the panel
 (`stack::controls::in_a_row`, from `hud::text_width`), else one under
 another across the panel — French and Spanish "Always ask" — and "Stop
 before {card}" cuts the name to fit
-(`every_label_stands_on_one_line_in_every_language`, all eleven languages). Preferences persist locally and through
-account settings; individual rules or all rules can be cleared in automation
-settings. Only optional, automatable yes/no prompts accept standing answers;
-targets, payments and other choices remain manual. Rules are applied to the
-engine as seat actions, which move no journal entry, and are included in
+(`every_label_stands_on_one_line_in_every_language`, all eleven languages). Only optional, automatable yes/no prompts and the one
+target of a trigger are remembered; payments and other choices remain manual.
+A pass is applied to the
+engine as a seat action, which moves no journal entry, and is included in
 deterministic snapshots. The engine keeps a seat's automation for the whole
-game, so the client sends each order once a game: the view its card first
+game, so the client sends each pass once a game: the view its card first
 shows up in (`PlayerView::cards`), or when the settings change it. An order
 for a card the table has not shown is not sent at all, so the host learns
 nothing about the account's other decks (#285). Explicit stops and
@@ -4880,8 +4967,11 @@ driven by a tape instead of a socket.
   what still holds there, on the sheet as in the list. The sheet hears the
   answer while it stands (`replays::hear_share`; every other answer waits for
   the lobby), sends one change at a time, and says *shared* where no answer
-  came and the hand may be visible. A page of the list that
-  did not come is said and can be asked for again. A replay opens as `Screen::Replay`, never
+  came and the hand may be visible. Until the gateway has said so the box
+  holds a clock and *Sending …*, never an empty square; why a change was not
+  taken stands behind its words until the next press. A page of the list that
+  did not come is said and can be asked for again, the first one with *Retry*
+  under the list. A replay opens as `Screen::Replay`, never
   `Screen::Seated`; leaving it comes back to the tab. *Watch replay* stands
   on a finished game's end sheet (a local game, a hosted one the player sat
   in); a replay's end sheet offers *Watch again*, *Watch from…* and *Back to
@@ -5194,7 +5284,10 @@ A networked table does not start until every seat has drawn it
   after fonts, visible card textures, GPU images/meshes and render pipelines
   are prepared (`Duel::ready_sent`). A fresh `Static` before the table opens
   invalidates the previous acknowledgement. `poll_host` retains first-view
-  acknowledgement only for an embedding with no renderer.
+  acknowledgement only for an embedding with no renderer. The table's own
+  shaders come to the renderer one a frame (`pipelines.rs`): a browser and
+  macOS translate every shader that became due within the frame, and a dozen
+  at once stopped the picture.
 - **It enters on server time.** `ClockProbe` estimates the server clock;
   `TableLoading` schedules the shared portal after all human seats are ready.
   `Opening` draws the covered table and holds input throughout the flight.
@@ -5549,41 +5642,71 @@ folds into the header as the gold Return pill in the gateway dot's place.
 `r` is its Return. The reconnecting strip stands while a feed that was
 live is down (`feed::follow_the_feed`), with Retry now. The bell rings for
 somebody sitting down at or leaving the player's waiting table and for the
-table filling (`strips::table_news`); each ring is a toast for fifteen
-seconds, beside the lobby's own notices (`Lobby::status`), at most four,
-in the bottom-right corner one gap above the `About` footer pill (`door::FOOTER_BOTTOM + door::FOOTER_PILL_H`), under the header on a Phone
-(`header::toast_lane`), in a lane of its own outside the lobby's tree. The
-update card holds the same corner, so the lane stands on top of it, right
-edge on right edge and one gap above, and follows it as it comes, grows and
-goes (`header::LaneRest::place_above`, `stand_over_the_update_card`); while a
-modal scrim stands (`ModalScrim`), non-refusal notices wait behind it without
-ageing and refusal toasts stand one gap above the modal's foot (`ModalFoot`),
-clear of its buttons. Each toast's cross takes that toast away, named by
-the number it came with (`header::ToastId`), never by its place in the lane.
+table filling (`strips::table_news`); each ring is a notice (§"Notices").
 The bell's press opens its list (`header::bell`, owner 25.11.2026: notifications
 "schöner und besser durchdacht"): a head with the gilt bell, then **Waiting for
-you**, what social keeps standing while it is true (unread chat, friend
-requests, table and group invitations, each behind its mark: `header::Notice`),
-then **At your table**, the rings newest first, each behind its own mark
-(joined, left, filled) with how long ago it rang (`strips::ago`: "just now",
-then whole minutes, hours, days). The rings unread when the list was opened are
+you**, what stands while it is true (`social::waiting`: one line per
+conversation with something unread and how many, each friend request, each
+invitation), then **At your table**, the rings newest first, each behind its
+own mark (joined, left, filled) with how long ago it rang (`strips::ago`:
+"just now", then whole minutes, hours, days). Every line is a button to what
+it is about, and shuts the list. The rings unread when the list was opened are
 lit and dotted (`Bell::fresh`, set by `read_all`), only in that list. It
 scrolls past 380 px with its bar only while it overflows, stands on the solid
 glass, and with nothing in it is an empty state (the bell struck through, what
 will appear there), never a bare "nothing new".
-The lane is put away when a table opens (`put_the_toasts_away`), and what it
-said does not come back after the game: it ages and answers its cross only
-while the lobby runs, so the toasts of the last rings before a game, which
-is when a table fills, stood over the whole game with a cross that did
-nothing (owner, 22.10.2026). A `401` lands on the front door with "Signed out
+A `401` lands on the front door with "Signed out
 — your session ended · Sign in again", and the builder's draft and pool are
 kept for the next sign-in.
-A notice that is no news stands no toast (owner, 25.11.2026: "ich weiß, dass
+
+### Notices
+
+What comes up by itself comes up in one lane with one card
+(`baylee-client/src/notices.rs`; owner, 22.12.2026), whether the chat, the
+lobby, the waiting table or the ranked search raised it. What a notice is and
+when the lane stands back is pure (`client_core::notices`).
+
+- **One card per matter.** A notice says what it is about (`About`: a
+  conversation, a request, an invitation, the waiting table …). A second one
+  about the same takes the first one's place, with a count in the head. It
+  stands 12 s, or until it is answered where it asks something. A press on it
+  leads there, and so does the bell's line about it; its cross takes away
+  that card, named by its number, never by its place.
+- **Read there is read everywhere.** Every frame the lane drops what is read,
+  answered or taken back (`Social::settled`, `Bell::unread`). The chat in
+  front of the player, the small one at the table included, raises nothing,
+  whether the window has the focus or not; without it the line still counts
+  and sounds.
+- **Nothing covers a decision.** While the player owes the table an answer
+  (`notices::asked`), while a sheet stands (`ModalScrim`, or one of the chat's) and in the
+  Adventure, a notice waits without ageing; it is counted and listed at once.
+  Two do not wait (`About::cannot_wait`): a ranked game found, which starts
+  without them, and trouble, which may be about that very answer.
+- **Where.** In the lobby at most three cards in the bottom-right corner, one
+  gap above the `About` footer pill (`door::FOOTER_BOTTOM + door::FOOTER_PILL_H`), under the header on a Phone; left of the
+  friends list, and over the chat's window where the player put that into the
+  corner (`social::drawer::clear_the_lane`). At a
+  table one, at the right above the hand. What the lobby said, and news of the
+  waiting table, go as a table opens (owner, 22.10.2026).
+- **How loud** is set per kind in Settings › Notifications: Off (the bell and
+  the counts still have it), Silent, With sound (`notices::Levels`, in
+  `Preferences.chat.notices`, so it follows the account; the older sound
+  switches are read into it). A found ranked game cannot be switched off.
+  Updates offers Off and Silent, and Off also keeps the update card down.
+  Under Do not disturb nothing of the chat's comes up or sounds, invitations
+  and requests included; the bell and the counts have them.
+
+The update card holds the same corner, so the lane stands on top of it, right
+edge on right edge and one gap above, and follows it as it comes, grows and
+goes (`notices::place::LaneRest::place_above`, `stand_over_the_update_card`);
+over a modal what does not wait stands one gap above its foot (`ModalFoot`),
+clear of its buttons.
+A line that is no news raises no notice (owner, 25.11.2026: "ich weiß, dass
 ich mich eingeloggt habe"): the client's own lines in `client_core::lobby::QUIET`
 (signing in, playing offline, a table being arranged or opened, a seat taken,
 a deck saved, a gateway checked) stand where they are said, on the front
 door's status line, and leave the lane as it was (`Lobby::status_quiet`). A
-refusal and anything a gateway says always stand one.
+refusal and anything a gateway says always raise one.
 
 ### A wait is not a veil
 
@@ -5667,7 +5790,39 @@ picture twice: a third of the GPU's time at the front door on a 120 Hz display,
 below 30 fps even when unfocused). A surface shows its matching 3840 × 2160 frame-0 still until the
 first frame is on the GPU, then the loop comes in over 0.6 s; an unseen loop
 parks at once and drops both its decoder and its ring buffers (`0` bytes held
-during duels) after 4 s. Browsers show the stills.
+during duels) after 4 s.
+
+A browser plays the same films in the same player (22.12.2026): which film, its
+approval, clock, pause and fade are `vista::loops`, and only the reel under it
+is the page's own (`vista/loops/browser.rs`). The browser's `VideoDecoder` decodes
+outside the wasm and off the page's main thread. Each picture is drawn from
+where the decoder left it into one RGB texture (`vista/loops/paint.rs`): the
+copy `wgpu` offers takes WebKit 15 ms of the page's one thread for a 2160p
+picture, the drawing 1.4 ms, and Firefox refuses it, over which `wgpu` ends the
+program. The page tries the drawing once, with four pixels on a device of its
+own; a browser that cannot do it keeps the stills. On the game's own device
+every picture is drawn inside error scopes, and the still stands until the
+device has taken the first decoded one. A refusal, then or later, leaves the
+still.
+The page fetches the film from beside itself, behind everything else it loads
+(`assets/loops/<SHA-256>.<ending>`, laid out by `cargo dev web-staging` and kept
+by the browser for good; same origin, so the policy is unchanged), reads at most
+the approved length, and compares length and SHA-256 with the catalog it was
+built with before a byte of the container is read. It takes the 2160p60 film
+where the machine decodes AV1 or HEVC in hardware; other machines (there the
+browser's software decoder would take the page's own processors), phones and a
+machine with 4 GB of memory or less, where the browser tells, take the 720p30
+one. What a browser says of its hardware is not always so. When the pictures
+are a quarter of a second late for most of three seconds
+(`graphics::FilmWindow`), or the page itself cannot keep up under the full film
+(`quality::FilmOnly`), the small ones take their place for the session, and a
+small one that is late leaves the still. A tab hidden for 4 s gives the decoder
+and its pictures back. A page opens on
+the still at once: a film never holds its loading screen. It fetches none, a
+pair being some 33 MB, where the browser saves data or is on a mobile network
+(no page learns whether a network is metered), or the system asks for less
+motion. There, and where the browser decodes none of them, the stills stand and
+*Settings › Graphics* says why under *Background* (`vista::Still`).
 
 [MotionPlayer](../crates/baylee-avif/src/motion.rs) prefers hardware
 AV1, then hardware HEVC, then software AV1. If AV1 hardware fails
@@ -5694,7 +5849,7 @@ forms, legal footer, QR and authentication logic remain unchanged. Hub panels
 leave a 180-pixel strip of sky clear for Baylee and her caption, so their hit
 areas cannot cover the cloud at narrow widths or XL text size.
 While the startup screen is visible, the login scene and its animation
-prepare in parallel. On native builds the initial reveal waits up to
+prepare in parallel. Except in a browser the initial reveal waits up to
 12 seconds from the start of loading for the first uploaded animation frame.
 The window and music can already start during this time. A disabled or
 unavailable animation leaves the still visible without that extra wait.
@@ -5783,7 +5938,9 @@ other bars stand: Play's deck picker (Change deck) is a sheet whose body is
 a `Scrollable` with its bar (`surfaces::sheet_box_listed`; before a report
 of 30.10.2026 its body scrolled to no wheel and showed no bar), and the
 room under its header has its bar back (lost with WP3's rebuild,
-b0dd3c480), which is where a seat's long list of decks is scrolled.
+b0dd3c480). A chair's decks are a sheet of their own since 22.12.2026, the
+same one as Play's and Ranked's (`docs/client-lobby.md` §"Several decks for
+an AI").
 
 **One click is one press** (owner, 09.10.2026: "buttons need 2 clicks").
 A press on a button while a field held the caret moved the kit's focus
@@ -7009,7 +7166,7 @@ shelf's "Don't pay — the spell goes back" and "Cancel cast" are the player's
 ways out. `reachable` still
 decides whether the card is lit; the plan that made it reachable is only the
 promise that the window can be paid. A card already `castable` (mana floating,
-or Phyrexian life alone) takes the old run. The house AI still floats first:
+or Phyrexian life alone, §"Colour or 2 life") takes the old run. The house AI still floats first:
 it casts only from `castable`.
 
 ## A payment window, and the sentence it did not have
@@ -7267,6 +7424,53 @@ armed deed before a window; another payment starts with an empty draft.
 - **`Esc`** puts a corrected draft back first (`Duel::unstage_all`), and
   only then disarms or goes on down the window's rungs.
 
+### Colour or 2 life (22.12.2026)
+
+A Phyrexian symbol is paid with its colour or 2 life (CR 107.4f). The engine
+asks per symbol, but only where both ways are open, and takes the only open
+one in silence: Gut Shot (`{R/P}`) beside an untapped Mountain is `castable`
+for life alone, and a bare `CastSpell` cost 2 life without a word. **Life is
+never paid unless the player chose it.**
+
+- **Every deed with such a symbol is a draft** (`crate::phyrexian`): a spell
+  or an ability the engine offers as it stands is armed as `Deed::Run` like
+  one that waits for mana, with the taps that pay as much of it as the board
+  does. An ability that lacks only a colour is offered too
+  (`abilities::mana_for` plans round the symbol). A price the client does not
+  read (a cast without paying) is armed as it always was.
+- **The symbol is a switch on the pay row** (`payrow::spawn_switch`): on
+  mana it is the plain symbol of that mana on a light plate with a faint
+  `♥ 2` beside it, on life `♥ −2` alone, so the two are told apart by what
+  stands there and not by a colour. Every symbol starts as mana. A press
+  turns it, `Q` (`Action::PayLife`) turns one more from the left and then all
+  back; the suggestion is planned again round it, and the reset and `Esc`
+  take it back with the rest of the draft (`Staging::by_life`). All of the
+  switch is pressed, 24 px tall for a mouse and `tokens::HIT` each way for a
+  finger. Beside the pips stands the life total, `20 → 18` once a symbol
+  takes life, in the warning ink from five down (`phyrexian::Tone`, the seat
+  plate's threshold); a switch whose 2 life are not there says so. The room
+  is the same whatever is switched.
+- **The suggestion pays every symbol the board has mana for.** The Mana-AI
+  asks no mana for a Phyrexian symbol, so its own pick for Dismember beside
+  three lands was one of them. It is given the life the planner needed and no
+  more (`mana_ai::least_life`); a pick that cannot pay with that gives way to
+  the planner's.
+- **A symbol nothing pays keeps Pay shut**: its ring stays open, everything
+  else stays lit (`Duel::suggest_all_but_phyrexian`), and the shelf's
+  sentence says what is missing. Two presses of the confirm key spend
+  nothing. The sentences fit beside the longest such cost at 1280 px in every
+  language (`the_words_about_life_fit_a_1280_shelf_in_every_language`).
+- **The engine's own question is answered from the row** and not asked a
+  second time. Right before the deed goes out, `phyrexian::settle` works out
+  from the mana that floats then which questions will come
+  (`baylee_client_core::phyrexian::answers` is the engine's rule); where a
+  symbol would be taken another way than chosen, nothing is sent.
+  `take_the_chosen_life` answers `YesNoPrompt::PayLife` for that deed only,
+  and lets go at the next priority. Every other "pay 2 life?" (a shockland,
+  Norn's Annex) is asked as before.
+- The mana stream keeps the printed cost; its contract has no event for the
+  switch, so the life is read from the symbols the taps leave unpaid.
+
 Nothing reaches the engine or the wire that did not before: the draft is
 this client's, and what it sends is the actions it always sent. The
 choices a player makes here are in every hosted game's record as the
@@ -7463,7 +7667,9 @@ changing it:
    `LegalActions` before sending it, so a plan that has gone stale stops and
    hands the turn back rather than pushing an action that would bounce.
 2. **It never spends what a player would want to decide.** Phyrexian mana is
-   read as its colour and never as two life; `{X}` is refused
+   read as its colour and never as two life; where no source makes the colour
+   the plan leaves the symbol out and the pay row asks (§"Colour or 2 life");
+   `{X}` is refused
    outright; `{S}` is paid only by a source marked `snow` (CR 107.4h). Restricted mana (Cavern of Souls) is not counted in the generic
    matcher. A payment's plan first tries the unrestricted sources, then adds
    every restricted tap the engine names for that payment
@@ -8080,7 +8286,8 @@ Which taps the header stands for is the whole of the judgement, and it is
 union over its taps rather than a list of abilities, and a colour offered
 twice is one pip. It goes to a tap that costs the tap and nothing more, since
 a disc shows no price: Mana Confluence under a Chromatic Lantern pours through
-the grant, and Havenwood Battleground's `{G}` never sacrifices it. Then to the
+the grant, and Havenwood Battleground's `{G}` never sacrifices it. A priced tap
+beside any other is a row, two priced ones are two. Then to the
 tap a player can foresee — an `Offer` carries whether what one press pours is
 a number at all, and a pip promises one mana of the colour pressed — and then
 to the tap that will not stop to ask. Harabaz
@@ -10211,183 +10418,62 @@ are the same `last_cue` and two different sounds, so a harness reading only
 the name could not tell a burst from a tap — which is precisely the thing the
 counted cues exist to do.
 
-### One orchestra follows the player
+### One soundtrack follows the player
 
-**The recorded soundtrack (18.11.2026) is the default theme.** Settings →
-Audio → Music theme opens with "Baylee soundtrack (recorded)" /
-"Baylee-Soundtrack (Aufnahme)" (`MusicTheme::Saga`), followed by the fifteen
-synthesised suites and Rotating. A suite stored by an older client was a
-choice and is kept; its stored `rotating` was only the old default, written
-whether anybody chose it or not, so it reads as the recording
-(`MusicLevel`'s stored form marks what a client with the soundtrack wrote,
-and Rotating chosen there stays Rotating). With it, every scene plays a recording
-(`client-core::music::recorded`; provenance in `docs/legal.md` §5): the sign-in
-screen the title theme, the lobby and the deck builder the lobby bed, a game
-on the table the combat bed, a Tower run's screens outside a duel (overview,
-shop, reward and every page while a run is open: `Place::Tower`) the Tower's
-bed, and the three results their endings, played once and then silent until
-the scene changes. The loading hush fades the bed out. Beds loop: the head
-starts under the tail (title 6 s, Tower 5 s, lobby and combat 4 s). At most two
-bed voices sound; a scene change cross-fades with equal power over 1.2 s, an
+The client plays one recorded soundtrack (18.11.2026) and nothing else. The
+fifteen synthesised suites and the two instrument banks that could be chosen
+instead left on 22.12.2026, with their settings rows, their samples and the
+tools that built them. A settings file that still names a suite or a bank
+keeps its volume and its mute and plays the soundtrack
+(`music::MusicLevel`).
+
+Every scene plays a recording (`client-core::music::recorded`; provenance in
+`docs/legal.md` §5): the sign-in screen the title theme, the lobby and the
+deck builder the lobby bed, a game on the table the combat bed, a Tower run's
+screens outside a duel (overview, shop, reward and every page while a run is
+open: `Place::Tower`) the Tower's bed, each Adventure region its own, and the
+three results their endings, played once and then silent until the scene
+changes. The loading screen fades the bed out. Beds loop: the head starts
+under the tail (title 6 s, Tower 5 s, lobby and combat 4 s). At most two bed
+voices sound; a scene change cross-fades with equal power over 1.2 s, an
 ending comes in over 0.25 s, and coming back to a bed that is still fading
 out fades it back up from where it stands in the music, without a restart.
 
 At a game's epic moments the title melody returns as one of two stingers cut
-from the title recording. `music::direct` decides it from the view alone: on
-the rising edge of a board that reads lethal, a player about to lose or the
-game's epicness at its top, the epic stinger, each of those causes once a
-game (a stalled board reads lethal anew every turn); on a big spell at high tension
-or this seat's own attack on a player at low life, the call. Never in a game's
-first 20 seconds and at most once in 45; an edge inside either is dropped, so
-a quiet game hears none and one lethal swing exactly one. While a stinger
-sounds the combat bed ducks by 7 dB (80 ms down, 1.2 s back); stingers play
-only at the table.
+from the title recording. `music::direct` decides it from the screen and the
+`PlayerView` alone: on the rising edge of a board that reads lethal, a player
+about to lose or the game's epicness at its top, the epic stinger, each of
+those causes once a game (a stalled board reads lethal anew every turn); on a
+big spell at high tension or this seat's own attack on a player at low life,
+the call. Never in a game's first 20 seconds and at most once in 45; an edge
+inside either is dropped, so a quiet game hears none and one lethal swing
+exactly one. While a stinger sounds the combat bed ducks by 7 dB (80 ms down,
+1.2 s back); stingers play only at the table.
 
-On desktop, `music::Instruments` prepares the synthesiser and resamples its
-instruments on a worker while the renderer starts. The first player spawns
-at zero gain after both the instruments and the first visible frame are
-ready. Its usual gain envelope then brings in the music at the user's level.
+One persistent `AudioPlayer` pulls one endless stream (`music::Tune`). It
+spawns at zero gain after the first visible frame, and its gain envelope then
+brings the music in at the player's level; volume, mute, background silence
+and the priority cue's duck all act on that one player, and a silent player is
+paused rather than decoded at volume 0. The Opus decoder allocates, so a
+worker thread decodes into a fixed ring of about 170 ms that the audio thread
+only reads; that ring is also how late the music answers a scene change. Which
+recordings sound at one moment and how loud each is, `music::desk` decides for
+every build, from plain data (`music::track`): a player tells it how far each
+voice's track is and does what it says.
 
-The recordings play inside the same stream as the orchestra, so the music
-volume, mute, background silence, the paused sink and the priority cue's duck
-apply unchanged, and the orchestra rests while they play. The Opus decoder
-allocates, so a worker thread decodes into a fixed ring of about 170 ms that
-the audio thread only reads; that ring is also how late the recording answers
-a scene change. One gain (`RECORDED_GAIN`) matches its level to the synth's.
-The browser build carries no recordings and plays the rotating suites
-instead. With any synthesised theme everything below applies as before; a
-Tower run's screens then play what the lobby plays.
+A browser is the other player (23.12.2026, `baylee-client::music::page`). Its build
+holds no recording, because they are 25 MB: they lie beside the page
+(`assets/music`, laid out by `cargo dev web-staging`, without Adventure's), and
+the browser itself fetches one when it is first to be heard and decodes it as it
+plays, so no long frame of the page's one thread is a gap in the music. Nothing is
+fetched before the player's first press, which is when a browser lets a page
+sound, nor while the music is off. A hidden tab plays on like a window in the
+background, or falls silent where the settings say so. While a recording is still
+to come (`music::coming`), the music's row in the settings says so. One that does
+not come is asked for three times and then again with the next scene, which the
+row says too. Rows and levels are the same in every build.
 
-For synthesised themes, `music::score::memorial` plays the Handel and Dvořák
-arrangements at login and four acoustic tavern pieces in the lobby and
-deckbuilder. These use the active orchestra. The earlier Debussy and Satie
-remembrance is retained for authors in `art/music/memorial/`, including its
-performance, sources, licences and PCM hashes. Its 157-clip chamber bank
-(126.9 MiB packed) is compiled only for the recording tests.
-
-The following fifteen original suites remain the **duel** music. Their earlier
-title/lobby arrangements remain authoring material but are no longer played there.
-
-Fifteen original suites (10 October 2026) are available. The first five remain
-unchanged, centred on **B♭ Dorian**
-(B♭ C D♭ E♭ F G A♭), are selected in **Settings → Audio → Music theme**.
-Rotating advances through all fifteen between games and never into the
-recording. Settings
-from the previous four-theme score migrate by serde aliases without losing
-volume or mute. English and German labels are supplied.
-
-| Suite | Metre / title tempo | Identity |
-|---|---|---|
-| Glutpfad / Ember Path | 4/4, quarter = 112 | Broad fifth call, violin-led answering phrase |
-| Mondglas / Moon Glass | 3/4, quarter = 132 | Falling arpeggio and rising answer, harp-led waltz |
-| Dornenkrone / Thorn Crown | 4/4, quarter = 124 | Repeated-note call, short–short–long march rhythm |
-| Nebelhafen / Mist Harbour | 6/8, dotted quarter = 92 | Lilting 1+2 cells, lyre-led flowing line |
-| Sternfall / Starfall | 5/4, quarter = 120 | Long descending octave arc and spacious answer |
-
-The ten additional suites use the owner's explicit artistic freedom for different
-keys, instrumentation and styles. The original five keep their score and sound.
-The settings selector wraps named buttons while retaining one composite keyboard
-stop (arrows choose focus, Enter selects); labels are available in German/English.
-
-| Additional suite | Style / tonal centre | Metre / title tempo |
-|---|---|---|
-| Samtnacht / Velvet Night | Piano nocturne, D minor | 4/4, quarter = 108 |
-| Kupferwerk / Copperwork | Baroque chamber, D major | 3/4, quarter = 128 |
-| Wacholderreigen / Juniper | Folk jig, G major | 6/8, quarter = 144 |
-| Lagunenlicht / Lagoon Light | Bossa nova, F major | 4/4, quarter = 132 |
-| Laternenwalzer / Lanterns | Jazz waltz, E-flat major | 3/4, quarter = 138; 59:41 swung eighths |
-| Neonpfad / Neon Path | Synthwave, C minor | 4/4, quarter = 126 |
-| Pixelsturm / Pixelstorm | Chiptune, E minor | 4/4, quarter = 156 |
-| Mosaik / Mosaic | Marimba minimalism, A major | 7/8, quarter = 144 |
-| Umlaufbahn / Orbit | Bell/pad ambient, D-flat major | 4/4, quarter = 116 |
-| Eisenpuls / Iron Pulse | Orchestral breakbeat, G minor | 4/4, quarter = 146 |
-
-`music/score/styles/manuscript.rs` supplies fifty further authored phrases;
-`styles/rhythm.rs` gives each style its own accompaniment. Every title has an
-original two-bar motif, answer, return, cadence and contrasting B section.
-All ten provide the same eight game movements, with consonant triads and
-independent ascending/descending/open-fifth result cues. Jazz colour comes from
-rhythm, voicing and timbre here: no dissonant seventh/altered chords are added.
-Native 48-kHz additive synthesis supplies eleven original pitched patches and
-three percussion voices. Harmonic tables stop below 16 kHz at the highest score
-pitch; attacks, spectral decay and instrument-specific releases give each patch
-its own articulation. These are modelled instruments, not new studio recordings.
-No third-party synthesizer preset or loop is used. The bank setting changes
-recorded voices only; wholly synthesized arrangements sound identical in both.
-The new pool is capped at 64 voices beside the existing 96 recorded voices and
-24 lyre strings, with no allocation or I/O during admission/rendering.
-
-The original five's eight situations retain the requested medieval/orchestral
-instrument groups. Their manuscript and arrangements are described below.
-
-`music/score/manuscript.rs` contains the original, independently notated
-melodies, with eighth-note durations and explicit rests. Each title opens with
-a two-bar motif: answer, recognizable return and cadence make an eight-bar
-period. The 32-bar title form uses statement, intimate repeat, a developed
-bridge and return. Tavern/table arrangements subtly quote that suite’s motif. Each suite has title, answer, tavern,
-standard-game and combat phrases. These develop into eight movements:
-
-- Title: wide intervals, consonant triads, all four instrument groups.
-- Lobby/deckbuilder: sparse Dorian tavern music, plucks with cello/viola.
-- Standard: lyre/harp/zither melodies and bowed accompaniment.
-- Combat: repeated notes and close thirds, short bowed ostinati,
-  major/minor mixture; trombone sits behind the strings.
-- Endgame: wide thematic returns, stronger strings and brass, plucked accents.
-- Victory: rising attention cue, then bright thematic music.
-- Defeat: falling attention cue, then a slower cello lament.
-- Draw: open-fifth attention cue, then consecutive major/minor colours.
-
-The pure director reads the screen and `PlayerView` only. Combat is combat;
-endgame uses high tension, lethal pressure or imminent defeat with hysteresis
-on tension. No network, rule-engine changes or hidden information enter audio.
-
-**Transitions** are admitted at the next eighth pulse, normally within about
-0.18–0.35 seconds, including a settings theme change. The short four-note result
-cue can finish before a dismissal; another result can interrupt it. One
-persistent `AudioPlayer`, sample clock and room continue throughout. Existing
-voices release from their current level, and the tempo eases over three
-seconds. No WAV is restarted and no full bar/phrase must finish. A fast
-succession of changes cannot revive a voice already in release.
-
-**Sound banks:** all fifteen suites are available in both Settings → Audio →
-Instrument sound choices. **Studio 48 kHz** prepares each composed pitch with
-32-tap Blackman-windowed sinc interpolation before playback. **Original
-44.1 kHz** reads the existing mono PCM bank with cubic interpolation. Both use
-real CC0 recordings originally made at 44.1 kHz (VCSL/VSCO 2 CE), not native
-48-kHz recordings. The harp, plucked psaltery, violin, viola, cello, bowed bass
-and trombone retain their recorded articulation; lyre is our own string model.
-The continuous output device runs at 48 kHz in both cases. Bank changes affect
-new notes on the next pulse and preserve held notes, position and room tails.
-
-Only the 51 active recordings enter the runtime bank (6.6 MB of PCM, selected
-at compile time without modifying the historical generated manifest).
-Only pitches actually used by the score are cached for Studio; only used
-families are decoded for Original. Preparation happens before the audio player
-starts, never at a scene or bank change. Polyphony and event arrays are bounded;
-rendering has no file I/O or new allocations. Studio reads one prepared frame
-per voice; Original interpolates four already-decoded frames, with a guarded
-loop-boundary path. Scalar/block equivalence, loop seams, the resampler's
-stopband, source hashes, harmonic compatibility and bank persistence are tested.
-The normal mix stays linear; a safety knee acts only above 0.85 amplitude.
-Existing master/music volume, background mute and priority-cue ducking apply.
-
-Render the **same renderer used by the client**, for review or regression:
-
-```sh
-cargo run --release -p baylee-client-core --example music_demo -- /tmp/baylee-music 180
-cargo run --profile tools -p baylee-tools -- art originality
-# Append `new` or `dorian` after the seconds argument to render only that group.
-```
-
-This writes 240 stereo PCM24/48-kHz WAVs and 30 transition tours, in
-`studio48` and `original441` directories. Those names describe the sample banks,
-not different output-device rates. Tours
-request changes deliberately off-beat, including leaving combat and dismissing
-a result during its cue. `measurements.json` records actual admitted positions,
-peak, RMS, maximum adjacent-sample step and format. These are pre-master offline
-renders, not recordings of the system output or proof of subjective quality.
-The tool refuses non-finite/clipping output. See `art/music/README.md` for the
-composition/refinement record and listening workflow.
+`POST /music` of the harness plays any scene by its name.
 
 ## The zone browser is a dialog, which is a different material
 
@@ -10418,6 +10504,11 @@ pile of cards is what a grid is for. So `browser::ViewMode` is three shapes
 for the same rows — `Detailed`, `Large`, `Grid` — chosen by three icon
 segments at the right end of the controls row, and the sideways axis is a
 click rather than a refusal.
+
+Only the name gives way on a `Detailed` row. Where the sheet is too narrow for
+a name of twenty characters with the type line beside it (`tray::type_beside`,
+a window 1280 wide with the stack open), the type line stands under the name
+in the same row height.
 
 Three things fix those three shapes, and none of them is a taste. **The
 picture has one size.** Card art is fetched at `ArtSize::Small`, 146 × 204
@@ -11439,7 +11530,7 @@ answered that there is no store.
 
 `.claude/ux-b6/DESIGN-v5.md` §12 is the design; this is how it stands.
 What decides is pure and tested in client-core: `settings_map` names the
-ten sections, every row with its section, its storage (`Scope`: this
+eleven sections, every row with its section, its storage (`Scope`: this
 device, your account, this machine — the tag drawn beside it) and the
 builds it is drawn on (`Builds`: no Updates in a browser or on a phone,
 no VSync, frame limits or display mode in a browser), and the search over the rows' words in either language
@@ -11525,7 +11616,7 @@ does (`table_settings::covers_the_table`, told to the table as
 answer the question under the screen; the report corner, the chat window
 and the update card stand over it as they stand over the lobby's.
 Only what leaves the table where it is is offered (`Section::at_table`:
-Graphics, Audio, Display, Controls, Gameplay, Privacy): the account, the
+Graphics, Audio, Notifications, Display, Controls, Gameplay, Privacy): the account, the
 gateway, the language models and the updater stay in the lobby, and
 `LobbyState::set_settings_section` refuses them there, from the nav, the
 type-ahead or a search result alike. The lobby's clicks, typing, wheel,
@@ -11940,7 +12031,9 @@ a line the host sent never changes, and redrawing thousands of lines for
 each new one would write the whole log once per action. The list follows
 its newest line until the player scrolls up (`LogFollow`), and lines that
 arrive under a list scrolled up light a pill at its bottom that takes it
-back. The scrollbar is Bevy's own (`ScrollbarPlugin`), so its thumb drags.
+back. A card's text that arrives writes the lines again in place: whoever
+reads further up stays on their line, here and in the result sheet
+(`VirtualLog::reword`). The scrollbar is Bevy's own (`ScrollbarPlugin`), so its thumb drags.
 A line's sentence clips y on its own node (`TEXT_OWN_HEIGHT`). Bevy reports
 a text's content as the text set one word to a line, and taffy carries that
 into the list's scroll range: measured, the panel's range came to 776 pixels
@@ -12442,8 +12535,7 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   chat lines in arrival order (`Arrivals`), never by time, and drops phase
   captions. The tray carries a bubble left of the scroll with the unread
   count outside its corner (rose for a whisper or a mention). The scroll and
-  `L` open the panel on Log; the bubble on the last chat tab; `Esc` never
-  closes it. Shut, new chat lines peek above the strip for 10 s and fade.
+  `L` open the panel on Log; `Esc` never closes it.
   In the lobby the same window docks bottom-left (default 560 × 38 % of the
   height, 320–520), beside the friends drawer, minimises to its tab row or
   hides to the chat pill. Its top-right corner resizes it upward and right;
@@ -12459,6 +12551,33 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   numbers. Whispers read `To Bob:` / `From Bob:`. A list scrolled more than
   half its height up shows the log's pill as "Back to the latest".
   `reduce_motion` ends every movement on its first frame.
+- **At the foot of the table** (owner, 22.12.2026; `window/dock.rs`). Sitting
+  down opens the chat small (320 wide) at the free right end of the hand's
+  band, on the table's own tab (and Team, where there is one). It stands under
+  everything the game puts in front of the hand, and the hand moves aside for
+  it (`Duel::chat_dock`); where the hand would have to fold or scroll sooner
+  for it (`hand_leaves_room`: a narrow window, a large hand) it does not
+  stand, and its button opens the large window as before. It takes no key by
+  itself: a press into its field, `/`, `R` or `Ctrl`/`Cmd`+`Enter` does, `Esc`
+  gives them back. Its fold button and the tray's bubble put it away and take
+  it out again, which is kept on this device (`ClientSettings::table_chat`);
+  nothing else folds it for good. With a whisper or a group line unread the
+  bubble leads there first. What stands in it counts as read. Who watches, a
+  replay and a local game have no table chat, so nothing opens there.
+- **The older tables** (`window/older.rs`, `machine/tables.rs`). The Table tab
+  is the current table's alone, stands only at a table with a chat, and starts
+  empty at each new one. The "Older tables" button in the chat's head, on every
+  tab and wherever the chat stands, lists the tables before it, newest first,
+  with day, opponents and format; one opens to read, and each, or all, can be
+  deleted (the first press asks). Back leads to the tab it was opened from. The
+  lines stay where they
+  were, in this device's encrypted chat store and in the account's archive;
+  the note of who sat there and in which format (`tables.bin`, sealed) stays
+  on this device. They are kept for the history length the player set,
+  however many they are; past 1000 conversations the oldest tables' are on
+  this device alone, and the list says so. A deleted one goes from the
+  account's archive and the player's other devices as well
+  (`central-chat-sync.md`).
 - **Per-tab filters** (`⚙`) ride in `Preferences.chat` (`ChatPrefs.tabs`), so
   they follow the account; the Group tab shows one group at a time
   (its dropdown), All shows every group with its name as the prefix.
@@ -12470,7 +12589,7 @@ the chat window design). The renderer never builds a frame or an HTTP body.
 - **Presses act on release** (`social::released`): a panel that closes on a
   click is still standing when the pointer comes up, so the release cannot
   land on the lobby control under it.
-- **Drawer, toasts, sheets.** The friends drawer (requests, table and group
+- **Drawer and sheets.** The friends drawer (requests, table and group
   invites, friends by presence with Whisper/Watch/Invite and a `⋯` menu,
   groups with their menu, recent players, blocked, the status menu of
   §"The contact status", Chat & privacy)
@@ -12485,13 +12604,13 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   siblings give it their room (each lets go of a fixed width, `Squeezed`,
   and gets it back), and slides over the table at a table. Card links in
   the chat (history and composer) preview as a pool row does, from the
-  compiled pool until the builder's has come. Toasts with buttons stay until answered. A
-  message's toast shows the line that raised it (`ChatToast::line`), never a
+  compiled pool until the builder's has come. A
+  message's notice (§"Notices") shows the line that raised it (`ChatToast::line`), never a
   later or hidden one, as one line of at most 80 characters
   (`Body::preview`), and its words stand at most five lines high. The
   encryption notice stands the first time the chat opens on a device, and
   from every lock; Chat & privacy holds the server settings, history length,
-  sounds, this account's devices and Forget this device.
+  this account's devices and Forget this device.
 - **Light** (owner, 29.10.2026: a more attractive chat input and window,
   with light shader animations): one small UI material
   (`chatglass`, which the chat cues and the table's glass panels wear too;
@@ -12517,9 +12636,7 @@ the chat window design). The renderer never builds a frame or an HTTP body.
 - **What counts as unread** (owner, 15.12.2026). The public lobby channel adds
   to no count (header bubble, pill, tab, bell) unless the line mentions this
   player (`Body::mentions_tag`): whispers, team, groups and table chat do.
-  Opening a tab clears its count. A line in a group the window is not
-  reading toasts as well (`ChatPhrase::ToastGroupLine`; at a table the peek
-  line stands for it). The head's minus folds the lobby window to its head
+  Opening a tab clears its count. The head's minus folds the lobby window to its head
   and unfolds it again, and a tab pressed on the folded head opens it
   (`ChatUi::toggle_minimised`, `unfold`); before, the folded head had no way
   back. Seen on screen 16.12.2026 (local stack, whisper, group and mention
@@ -12530,7 +12647,7 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   its count rises (`BadgePulse`; a transform, so no layout moves). The
   dev-control seed takes `{"arrivals":[{"kind":"whisper|group|team|lobby",
   "text":"..","mention":true}]}`: lines filed as a sealed one would be
-  (the seed has no keys), unread and with their toasts.
+  (the seed has no keys), unread and with their notices.
 - **Where things stand** (played 29.10.2026). The header's chat count is a
   badge on the bubble's shoulder, out of the row (it lay over the word's
   last letter). Unlocked, nothing floats and nothing locks the chat again:
@@ -13616,6 +13733,10 @@ without the other. So:
 - **A new feature takes the same path everywhere.** What a platform cannot do is
   asked at run time, as an account that is not signed in is, and not compiled
   away: the types, the match arms and the buttons then exist once.
+- **Asked at run time also answers at run time.** What a page cannot do refuses
+  there by itself, before it starts a thread, a process or a system clock
+  (`seatbin::KeyRunner`), so that a caller who forgets to ask gets the refusal
+  and not a panic.
 - **What stays out for safety stays out of the build.** Asking at run time is for
   types, states and interfaces. Code that signs in at Central or opens the
   system's keyring is native only, and a page gets a back end that answers "not
@@ -13641,14 +13762,18 @@ without the other. So:
   same condition.
 
 `cargo tools platform` counts the places per crate and `cargo tools platform
-list` shows each with where it stands. An import, a silenced lint, the second
-half of a pair and a test follow another place and are not counted.
+list` shows each with where it stands. An import, a manifest's target table, a
+silenced lint, the second half of a pair and a test follow another place and are
+not counted.
 `baylee-tools`' test `the_platforms_only_grow_together` holds
 `platform/ceilings.toml` against the count from both sides: more places, or more
 without a marker, are refused, and fewer have to be written down with
 `cargo tools platform lower`. A place that swaps an old unmarked one for a new
-unmarked one passes; a review has to see that. After a merge of two branches
-that both lowered a number, take either side and run `lower`.
+unmarked one passes; a review has to see that. A ceiling that has to rise above
+`main`'s says why in its own entry (`raised = "<reason>"`), in words `main` does not have
+yet, and the test names the old number until it does. A crate new to the file rises
+from zero. Without a `main` to compare with, the command says so. After a merge of two branches that both lowered a
+number, take either side and run `lower`.
 
 What the browser still leaves out is in §"In the browser".
 
@@ -13865,6 +13990,21 @@ has no route under `/play` and a test keeps it so
   fails, and the picture stands still where the table should open. Where a
   browser lacks the feature, `web/wgsl.js` puts the binding in the place of its
   name before a shader module is made.
+- **Its pace and its quality** (22.12.2026, `quality/page.rs`). A page has to find
+  out three things a window is told. Whether the player is there: while they
+  type, the page's text field has the keyboard and not the canvas, so the page
+  is asked and never `Window::focused`, or every form ran at the background's
+  30 pictures a second. The display's refresh rate: it is read from two dozen
+  refreshes every half minute; a rate the display has is then drawn at the
+  display's own beat, and a slower one asks for its picture half a refresh
+  early, because a page's timer can only ask for the next one. The graphics
+  card: WebGPU keeps its name back and WebGL tells it, so a new player's
+  machine starts at the same level as in the desktop client.
+- **Work beside the frames** (23.12.2026, `beside.rs`). A page has one thread, so
+  what the desktop hands to its thread pool would stand in the way of the next
+  frame. `Beside` runs the same work in slices of 2 ms between the frames of a page.
+  The table cloth's slow fields are baked that way: until then a page worked them
+  out for every pixel of every frame, for as long as the table stood.
 - **The keys.** winit keeps every key the canvas hears from the browser.
   `boot.js` gives some back: F5, F11, F12, and Ctrl or Cmd with R and L. With
   Ctrl or Cmd+V the browser goes first, so that pasting needs no permission for
@@ -13879,6 +14019,15 @@ has no route under `/play` and a test keeps it so
   nowhere, that one tab plays, and that a phone is asked before it downloads
   anything while a desktop is not. The release runs it before the server
   package is packed (`server-package` in `ci.yml`).
+- **The first turns.** `cargo tools web play <dist> --gateway 127.0.0.1:PORT`
+  first opens the page with one byte of every film changed, of which it may draw
+  no picture, and again with the films as they are, which have to run. Then it
+  plays on a test gateway of this machine that takes guests: a guest signs
+  in, takes a starter deck, opens a table with three house players and passes
+  until turn 5. It believes no press: each step has to lead to its request, and
+  the game is followed by the views its socket brings the page. An error in the
+  console, a file the build does not hold, a refusal at the table or the clock
+  (`--seconds`) fails it, with a picture of where it stood.
 
 ## On a phone
 
@@ -14842,7 +14991,7 @@ Auth configuration has the same bounded timeout as the gateway probes.
 On macOS an AppKit panel draws the sky, mountains, logo and renderer
 milestones while Metal warms up. The login cover carries the same theme
 through gateway and scene preparation, with a shortcut hint. Real events
-advance the indicators. The orchestra waits for the visible window and the
+advance the indicators. The music waits for the visible window and the
 first submission callback, with a recovery timeout for an occluded drawable.
 The login reveal starts only once the native cover has stepped aside.
 The orbit opens, the landscape appears from the edges and the logo moves
@@ -14940,7 +15089,8 @@ The same choices are available by tapping a player or a target. Wheel
 scrolling and swipes outside the drag handles still move the room.
 The circular seat map highlights the viewer and the represented seat.
 It opens the seat picker. Decks, starting positions and player details
-open in sheets with a separate scroll position.
+open in sheets with a separate scroll position. The deck sheet takes
+several decks for a chair an AI plays; the chair then says "One of 4 decks".
 
 The rail counts occupied seats, decks and readiness. A registered
 player's avatar and public rank share the profile cache and use the
@@ -15161,14 +15311,6 @@ surface acquires its own material only when it first fades; the shared
 resting material stays unchanged. Reversing the passage restores opacity
 from the original alpha rather than compounding it. This removes the solid
 blue/gray bars that remained after the button's text and frame disappeared.
-
-Battle hands the melody to horns, reduces the piano accompaniment and brings
-in a bowed pulse and timpani even during restrained play. Outcomes have
-dedicated orchestration: an ascending brass fanfare over D–G–A–D for victory,
-quiet descending cello/piano for defeat, open fifths for a draw. No outcome
-reuses the sanctuary's current arpeggio pattern. The continuous clock, tails,
-bar-boundary changes and four-bar cadence completion remain intact.
-
 
 ### Compact gameplay annotations and offline lobby
 

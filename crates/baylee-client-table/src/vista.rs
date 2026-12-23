@@ -201,7 +201,8 @@ pub struct VistaParams {
     /// real nanoseconds outside the uniform), logical height.
     pub portal: Vec4,
     /// How much of the scene's moving picture is drawn over its still, 0–1
-    /// (`vista::loops::light` writes x). Y fades out detail reconstruction.
+    /// (`vista::loops::light` writes x). Y fades out detail reconstruction. Z is
+    /// 1 when its pictures are RGB, not three planes.
     pub moving: Vec4,
 }
 
@@ -256,7 +257,6 @@ impl VistaMaterial {
     }
 
     /// The six planes of the moving picture, in `loops::Planes`' order.
-    #[cfg(not(target_arch = "wasm32"))]
     fn planes(&self) -> impl Iterator<Item = &Handle<Image>> {
         [
             &self.loop_y,
@@ -269,9 +269,9 @@ impl VistaMaterial {
         .into_iter()
     }
 
-    /// Draws this loop's planes.
-    #[cfg(not(target_arch = "wasm32"))]
-    fn wire(&mut self, planes: &loops::Planes) {
+    /// Draws this loop's planes; `whole` when each is an RGB picture already.
+    fn wire(&mut self, planes: &loops::Planes, whole: bool) {
+        self.params.moving.z = if whole { 1.0 } else { 0.0 };
         let [loop_y, loop_u, loop_v, first_y, first_u, first_v] = planes.clone();
         self.loop_y = loop_y;
         self.loop_u = loop_u;
@@ -424,8 +424,7 @@ impl Plugin for VistaPlugin {
         if cfg!(target_arch = "wasm32") {
             app.add_systems(Update, interior::reveal.after(paint));
         }
-        // Native clients request just the verified rendition for their device.
-        #[cfg(not(target_arch = "wasm32"))]
+        // Each client requests just the verified rendition for its device.
         loops::install(app);
         embedded_asset!(app, "shaders/vista.wesl");
         embedded_asset!(app, "shaders/memorial.wesl");
@@ -716,17 +715,15 @@ pub fn paint(
 /// Whether a moving picture is being shown: one of the loops is seen and
 /// plays. `quality::pace` reads it, so that a menu left alone goes on
 /// drawing while its film runs (`graphics::Showing::picture`); written by
-/// `loops::step`, and `false` wherever there are no loops.
+/// `loops::step`.
 #[derive(Resource, Default, Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Moving(pub bool);
 
 /// Both phone tracks use this presentation rate.
 pub(crate) const PHONE_FILM_FPS: u32 = 30;
 
-#[cfg(not(target_arch = "wasm32"))]
 mod loops;
-#[cfg(not(target_arch = "wasm32"))]
-pub use loops::Loops;
+pub use loops::{Loops, Still};
 
 #[cfg(test)]
 mod tests;

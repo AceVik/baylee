@@ -47,10 +47,9 @@ impl Social {
                         out.push(Effect::Toast(ChatToast {
                             phrase: ChatPhrase::OwnDeviceAdded,
                             args: vec![device.label.clone(), day_month(device.added_at)],
-                            conv: None,
+                            about: About::Devices,
                             actions: Vec::new(),
                             until_answered: true,
-                            about: None,
                             line: None,
                         }));
                     }

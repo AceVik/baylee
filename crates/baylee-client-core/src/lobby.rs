@@ -13,6 +13,7 @@
 
 mod account;
 mod answer;
+mod chairdecks;
 mod challenge;
 mod debug;
 pub mod draft;
@@ -307,6 +308,15 @@ impl DeckLegality {
     #[must_use]
     pub fn illegal(&self) -> bool {
         self.standing == "illegal"
+    }
+
+    /// Whether all that is against it is a sideboard its format has none of.
+    /// Its main deck plays as it stands: two of the house's own decks are so.
+    #[must_use]
+    pub fn only_its_sideboard(&self) -> bool {
+        use baylee_cardtext::Problem;
+        let sideboard = |p: &Problem| matches!(p, Problem::SideboardTooBig { limit: 0, .. });
+        !self.problems.is_empty() && self.problems.iter().all(sideboard)
     }
 }
 
@@ -1016,6 +1026,21 @@ pub enum LobbyRequest {
         /// The room.
         game_id: String,
     },
+    /// `GET /lobby/games/{id}/decks`: which decks its AIs draw from.
+    LoadChairDecks {
+        /// The room.
+        game_id: String,
+    },
+    /// `POST /lobby/games/{id}/chairs/{seat}/decks`: the decks a chair
+    /// without a person draws one of at the start.
+    SetChairDecks {
+        /// The room.
+        game_id: String,
+        /// The chair.
+        seat: u32,
+        /// This account's own decks and the shared shelf's, by id.
+        decks: Vec<String>,
+    },
     /// `POST /decks`, or `PUT /decks/{id}` when editing an existing one.
     SaveDeck {
         /// The deck to overwrite, or `None` to create one.
@@ -1199,6 +1224,7 @@ pub enum LobbyRequest {
     },
 }
 
+pub use chairdecks::{ChairDecks, ListedDeck, Reading, ShelfVerdict, Support, TableDecks};
 mod event;
 pub use event::LobbyEvent;
 
@@ -1298,6 +1324,8 @@ pub struct Lobby {
     /// The list of the table this player sits at, as last read: what those
     /// at the table may see.
     room_list: Option<baylee_cardtext::ListBody>,
+    /// Which decks this table's AIs draw from, as last read.
+    sets: chairdecks::Sets,
     library: library::Library,
     copied_deck: Option<String>,
     /// A deck was asked for from its tile and has not landed: a failure takes
@@ -2135,6 +2163,7 @@ impl Lobby {
     /// far dropped, and the player told what a guest is.
     fn enter_as_guest(&mut self, kept: KeptGuest) {
         self.invalidate_stats();
+        self.forget_chair_decks();
         self.performer = Performer::Guest(kept.token.clone());
         // Central's record came along to this gateway, and this is not that
         // account. Without it the shell asks `GET /me` who the guest is.

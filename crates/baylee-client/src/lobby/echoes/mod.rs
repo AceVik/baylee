@@ -194,6 +194,7 @@ impl Ui {
     /// 27.11.2026: Tower Echoes is not live for the open beta, and its tile
     /// must not open onto an error). Not yet known is not there. The browser
     /// build cannot ask and keeps the tile as it was.
+    #[allow(clippy::unused_self)] // a page asks nothing of it
     pub(crate) fn tower_reached(&self) -> bool {
         #[cfg(not(target_arch = "wasm32"))]
         {

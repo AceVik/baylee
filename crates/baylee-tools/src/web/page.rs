@@ -4,13 +4,14 @@
 
 use std::collections::BTreeSet;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
 
+use super::table::Table;
 use crate::site::serve::{file, mime};
 
 /// The longest body a request here has any reason to carry.
@@ -22,11 +23,18 @@ struct Seen {
     bytes: u64,
     /// How often the game itself was asked for.
     games: usize,
+    /// How many films went out, and whether they go out with one byte changed.
+    films: usize,
+    forged: bool,
     missing: BTreeSet<String>,
     signed_in: Vec<Value>,
     cookies: usize,
     /// The next code is answered `429`.
     full: bool,
+    /// What was asked of the real gateway, and what it answered.
+    asked: Vec<(String, u16)>,
+    /// The last game's socket.
+    table: Table,
 }
 
 /// The cookie a sign-in sets, as the gateway spells it on plain http.
@@ -35,6 +43,8 @@ const COOKIE: &str = "baylee-play=5e55; Path=/; HttpOnly; SameSite=Strict";
 struct Site {
     dist: PathBuf,
     headers: String,
+    /// A real gateway behind the page, in the place of the few answers here.
+    gateway: Option<SocketAddr>,
     seen: Mutex<Seen>,
 }
 
@@ -73,6 +83,12 @@ fn headers(caddy: &str, host: &str) -> Result<String> {
 
 impl Server {
     pub(super) fn start(root: &Path, dist: &Path) -> Result<Self> {
+        Self::before(root, dist, None)
+    }
+
+    /// As [`Self::start`], with everything outside `/play` answered by the
+    /// gateway at `gateway`, as Caddy hands it on.
+    pub(super) fn before(root: &Path, dist: &Path, gateway: Option<SocketAddr>) -> Result<Self> {
         ensure!(
             dist.join("index.html").is_file(),
             "{} is no trunk build",
@@ -84,6 +100,7 @@ impl Server {
         let site = Arc::new(Site {
             dist: dist.canonicalize()?,
             headers: headers(&caddy, &format!("127.0.0.1:{port}"))?,
+            gateway,
             seen: Mutex::default(),
         });
         let serving = Arc::clone(&site);
@@ -115,6 +132,18 @@ impl Server {
         self.seen(|seen| seen.bytes)
     }
 
+    /// From now on every film has one byte changed, or none any more.
+    pub(super) fn forges_films(&self, forged: bool) {
+        let mut seen = self.site.seen.lock().expect("nothing panics holding it");
+        seen.forged = forged;
+        seen.films = 0;
+    }
+
+    /// How many films the page was sent since then.
+    pub(super) fn films(&self) -> usize {
+        self.seen(|seen| seen.films)
+    }
+
     /// How often the game's WebAssembly was fetched.
     pub(super) fn games(&self) -> usize {
         self.seen(|seen| seen.games)
@@ -136,6 +165,32 @@ impl Server {
         seen.full = true;
     }
 
+    /// What was asked of the real gateway, with its answers.
+    pub(super) fn asked(&self) -> Vec<String> {
+        self.seen(|seen| {
+            let said = seen.asked.iter();
+            said.map(|(what, answer)| format!("{what} {answer}"))
+                .collect()
+        })
+    }
+
+    /// How often the gateway did what `pattern` asks: `POST /games/*/start`,
+    /// where a star is any one part of the path.
+    pub(super) fn answered(&self, pattern: &str) -> usize {
+        self.seen(|seen| {
+            let done = seen
+                .asked
+                .iter()
+                .filter(|(_, answer)| (200..300).contains(answer));
+            done.filter(|(what, _)| is_like(what, pattern)).count()
+        })
+    }
+
+    /// What the last game's socket told the page.
+    pub(super) fn table<T>(&self, read: impl FnOnce(&Table) -> T) -> T {
+        self.seen(|seen| read(&seen.table))
+    }
+
     /// Every sign-in the gateway was asked to finish.
     pub(super) fn signed_in(&self) -> Vec<Value> {
         self.seen(|seen| seen.signed_in.clone())
@@ -147,17 +202,26 @@ impl Site {
         let mut reader = BufReader::new(stream);
         let mut line = String::new();
         reader.read_line(&mut line)?;
+        let mut head = line.clone();
         let target = line.split(' ').nth(1).unwrap_or("/").to_owned();
         let (mut length, mut known, mut packings) = (0, false, String::new());
+        let mut wanted = String::new();
         loop {
             let mut header = String::new();
             if reader.read_line(&mut header)? == 0 || header == "\r\n" {
                 break;
             }
+            if !header.to_ascii_lowercase().starts_with("connection:") || header.contains("pgrade")
+            {
+                head.push_str(&header);
+            }
             known |= header.to_ascii_lowercase().starts_with("cookie:")
                 && header.contains("baylee-play=5e55");
             if let Some(value) = header.to_ascii_lowercase().strip_prefix("accept-encoding:") {
                 value.clone_into(&mut packings);
+            }
+            if let Some(value) = header.to_ascii_lowercase().strip_prefix("range:") {
+                value.clone_into(&mut wanted);
             }
             if let Some(value) = header.to_ascii_lowercase().strip_prefix("content-length:") {
                 length = value.trim().parse::<u64>()?.min(MAX_BODY);
@@ -166,15 +230,20 @@ impl Site {
         let mut body = Vec::new();
         reader.take(length).read_to_end(&mut body)?;
         let path = target.split('?').next().unwrap_or("/");
+        if let Some(gateway) = self.gateway
+            && !path.starts_with("/play")
+        {
+            return self.hand_on(stream, gateway, head, &body);
+        }
         match path.strip_prefix("/play") {
             // A page of the same origin that loads nothing.
             Some("/keep") => send(stream, "200 OK", "text/html", &self.headers, b"<p>keep"),
-            Some(rest) => self.file(stream, rest, &packings),
+            Some(rest) => self.file(stream, rest, &packings, &wanted),
             None => self.gateway(stream, path, &body, known),
         }
     }
 
-    fn file(&self, stream: &TcpStream, rest: &str, packings: &str) -> Result<()> {
+    fn file(&self, stream: &TcpStream, rest: &str, packings: &str, wanted: &str) -> Result<()> {
         let Some(found) = file(&self.dist, rest) else {
             let mut seen = self.seen.lock().expect("nothing panics holding it");
             seen.missing.insert(rest.to_owned());
@@ -194,13 +263,40 @@ impl Site {
                 ))
             });
         let (from, headers) = packed.unwrap_or_else(|| (found.clone(), self.headers.clone()));
-        let body = std::fs::read(from)?;
+        let mut body = std::fs::read(from)?;
+        let film = rest.contains("/loops/");
         let mut seen = self.seen.lock().expect("nothing panics holding it");
+        if film && seen.forged {
+            // Among the pictures: the container's head stays a film's.
+            let middle = body.len() / 2;
+            body[middle] ^= 1;
+        }
         seen.files += 1;
         seen.bytes += body.len() as u64;
         seen.games += usize::from(found.extension().is_some_and(|end| end == "wasm"));
         drop(seen);
-        send(stream, "200 OK", mime(&found), &headers, &body)
+        let kind = mime(&found);
+        // A browser reads a recording in parts.
+        let Some((from, to)) = part(wanted, body.len()) else {
+            let headers = format!("Accept-Ranges: bytes\r\n{headers}");
+            send(stream, "200 OK", kind, &headers, &body)?;
+            if film {
+                let mut seen = self.seen.lock().expect("nothing panics holding it");
+                seen.films += 1;
+            }
+            return Ok(());
+        };
+        let headers = format!(
+            "Content-Range: bytes {from}-{to}/{}\r\n{headers}",
+            body.len()
+        );
+        send(
+            stream,
+            "206 Partial Content",
+            kind,
+            &headers,
+            &body[from..=to],
+        )
     }
 
     fn gateway(&self, stream: &TcpStream, path: &str, body: &[u8], known: bool) -> Result<()> {
@@ -238,6 +334,87 @@ impl Site {
     }
 }
 
+/// The first and last byte of `bytes=FROM-[TO]`, of a file `length` long.
+fn part(wanted: &str, length: usize) -> Option<(usize, usize)> {
+    let (from, to) = wanted.trim().strip_prefix("bytes=")?.split_once('-')?;
+    let from = from.parse().ok().filter(|from| *from < length)?;
+    let to = to
+        .parse()
+        .map_or(length - 1, |to: usize| to.min(length - 1));
+    (from <= to).then_some((from, to))
+}
+
+impl Site {
+    /// One request to the real gateway and its answer back, sockets included.
+    /// The connection carries nothing after it, so the next one is looked at
+    /// again.
+    fn hand_on(
+        &self,
+        stream: &TcpStream,
+        gateway: SocketAddr,
+        mut head: String,
+        body: &[u8],
+    ) -> Result<()> {
+        let what = asked_for(&head);
+        let game = is_like(&what, "GET /games/*/ws");
+        if game {
+            self.seen.lock().expect("nothing panics holding it").table = Table::default();
+        }
+        if !head.to_ascii_lowercase().contains("\nupgrade:") {
+            head.push_str("Connection: close\r\n");
+        }
+        head.push_str("\r\n");
+        let mut there = TcpStream::connect(gateway)?;
+        there.write_all(head.as_bytes())?;
+        there.write_all(body)?;
+        let (mut from, mut to) = (stream.try_clone()?, there.try_clone()?);
+        std::thread::spawn(move || {
+            let _ = std::io::copy(&mut from, &mut to);
+            let _ = to.shutdown(std::net::Shutdown::Write);
+        });
+        let (mut back, mut part, mut first) = (stream, vec![0; 64 * 1024], true);
+        while let Ok(length @ 1..) = there.read(&mut part) {
+            let part = &part[..length];
+            // Told to the page first: what is known here it can already act on.
+            let gone = back.write_all(part).is_err();
+            let mut seen = self.seen.lock().expect("nothing panics holding it");
+            if std::mem::take(&mut first) {
+                seen.asked.push((what.clone(), answer(part)));
+            }
+            if game {
+                seen.table.hear(part);
+            }
+            drop(seen);
+            if gone {
+                break;
+            }
+        }
+        let _ = stream.shutdown(std::net::Shutdown::Both);
+        Ok(())
+    }
+}
+
+/// `POST /decks` of a request's first line; what follows a `?` stays out.
+fn asked_for(head: &str) -> String {
+    let mut words = head.split_ascii_whitespace();
+    let (how, target) = (words.next().unwrap_or(""), words.next().unwrap_or("/"));
+    format!("{how} {}", target.split('?').next().unwrap_or("/"))
+}
+
+/// The status in an answer's first line, 0 for none.
+fn answer(head: &[u8]) -> u16 {
+    let line = head.split(|byte| *byte == b'\r').next().unwrap_or(&[]);
+    let line = String::from_utf8_lossy(line);
+    let status = line.split(' ').nth(1);
+    status.and_then(|status| status.parse().ok()).unwrap_or(0)
+}
+
+fn is_like(what: &str, pattern: &str) -> bool {
+    let (what, pattern) = (what.split('/'), pattern.split('/'));
+    what.clone().count() == pattern.clone().count()
+        && what.zip(pattern).all(|(a, b)| b == "*" || a == b)
+}
+
 fn send(mut stream: &TcpStream, status: &str, kind: &str, more: &str, body: &[u8]) -> Result<()> {
     write!(
         stream,
@@ -251,6 +428,27 @@ fn send(mut stream: &TcpStream, status: &str, kind: &str, more: &str, body: &[u8
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_request_is_known_by_its_method_and_path() {
+        let asked = asked_for("POST /lobby/games/01a2/start?x=1 HTTP/1.1\r\nHost: h\r\n");
+        assert_eq!(asked, "POST /lobby/games/01a2/start");
+        assert!(is_like(&asked, "POST /lobby/games/*/start"));
+        assert!(!is_like(&asked, "POST /lobby/games"));
+        assert!(!is_like(&asked, "GET /lobby/games/*/start"));
+        assert_eq!(answer(b"HTTP/1.1 201 Created\r\nA: b\r\n\r\n"), 201);
+        assert_eq!(answer(b""), 0);
+    }
+
+    #[test]
+    fn a_part_of_a_file_stays_inside_it() {
+        assert_eq!(part(" bytes=0-\r\n", 10), Some((0, 9)));
+        assert_eq!(part("bytes=4-6", 10), Some((4, 6)));
+        assert_eq!(part("bytes=4-60", 10), Some((4, 9)));
+        assert_eq!(part("bytes=10-", 10), None);
+        assert_eq!(part("bytes=6-4", 10), None);
+        assert_eq!(part("", 10), None);
+    }
 
     /// The snippet that ships is the one the smoke test serves under.
     #[test]

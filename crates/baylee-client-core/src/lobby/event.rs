@@ -64,6 +64,8 @@ pub enum LobbyEvent {
     Banlist(baylee_cardtext::ListBody, ListFor),
     /// The list of a table; `None` for a table that has none.
     RoomList(Option<baylee_cardtext::ListBody>),
+    /// Which decks a table's AIs draw from.
+    ChairDecks(super::chairdecks::Reading),
     /// A list is gone, by its id.
     BanlistDeleted(String),
     /// A table's list turned a deck away, and why.

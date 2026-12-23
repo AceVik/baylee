@@ -24,6 +24,7 @@ use bevy::prelude::*;
 use crate::lobby::{Press, SettingsPress, SharedPress};
 use crate::shellkit::TextSize;
 use crate::shellkit::controls::Weight;
+use crate::vista::Still;
 
 use super::View;
 use super::rows::{Out, Volume};
@@ -32,10 +33,15 @@ pub(super) fn labels(lang: Lang, phrases: &[Phrase]) -> Vec<&'static str> {
     phrases.iter().map(|p| p.text(lang)).collect()
 }
 
-/// The anti-aliasing row's segments, in [`AntiAliasing::ALL`]'s order: the
-/// first is a word and so a [`Phrase`], the rest are names of methods.
-fn anti_aliasing_names(lang: Lang) -> [&'static str; 4] {
-    [Phrase::SwitchOff.text(lang), "FXAA", "2\u{d7}", "4\u{d7}"]
+/// An anti-aliasing segment: the first is a word and so a [`Phrase`], the rest
+/// are names of methods.
+fn anti_aliasing_name(smoothing: AntiAliasing, lang: Lang) -> &'static str {
+    match smoothing {
+        AntiAliasing::Off => Phrase::SwitchOff.text(lang),
+        AntiAliasing::Fxaa => "FXAA",
+        AntiAliasing::Msaa2 => "2\u{d7}",
+        AntiAliasing::Msaa4 => "4\u{d7}",
+    }
 }
 
 /// Segment labels for the built arrangements.
@@ -51,30 +57,6 @@ fn arrangement_names(lang: Lang) -> Vec<String> {
             phrase.text(lang).to_string()
         })
         .collect()
-}
-
-/// Compact buttons and full selection hints, in `MusicTheme::ALL` order.
-fn music_theme_names(lang: Lang) -> [(&'static str, &'static str); 17] {
-    [
-        (Phrase::MusicThemeSagaShort, Phrase::MusicThemeSaga),
-        (Phrase::MusicThemeEmber, Phrase::MusicThemeEmber),
-        (Phrase::MusicThemeGlass, Phrase::MusicThemeGlass),
-        (Phrase::MusicThemeThorn, Phrase::MusicThemeThorn),
-        (Phrase::MusicThemeTide, Phrase::MusicThemeTide),
-        (Phrase::MusicThemeStar, Phrase::MusicThemeStar),
-        (Phrase::MusicThemeVelvetShort, Phrase::MusicThemeVelvet),
-        (Phrase::MusicThemeCopperShort, Phrase::MusicThemeCopper),
-        (Phrase::MusicThemeJuniperShort, Phrase::MusicThemeJuniper),
-        (Phrase::MusicThemeLagoonShort, Phrase::MusicThemeLagoon),
-        (Phrase::MusicThemeLanternShort, Phrase::MusicThemeLantern),
-        (Phrase::MusicThemeNeonShort, Phrase::MusicThemeNeon),
-        (Phrase::MusicThemeCircuitShort, Phrase::MusicThemeCircuit),
-        (Phrase::MusicThemeMosaicShort, Phrase::MusicThemeMosaic),
-        (Phrase::MusicThemeOrbitShort, Phrase::MusicThemeOrbit),
-        (Phrase::MusicThemeIronShort, Phrase::MusicThemeIron),
-        (Phrase::MusicThemeRotating, Phrase::MusicThemeRotating),
-    ]
-    .map(|(short, full)| (short.text(lang), full.text(lang)))
 }
 
 pub(super) fn index<T: PartialEq>(all: &[T], now: &T) -> Option<usize> {
@@ -157,12 +139,17 @@ pub(crate) fn graphics(out: &mut Out, view: &View) {
     let control = if view.builds.phone {
         out.words(Phrase::AntiAliasingLocked.text(lang), true)
     } else {
-        let names = anti_aliasing_names(lang);
+        let web = view.builds.web;
+        let offered = AntiAliasing::offered(web);
+        let names: Vec<_> = offered
+            .iter()
+            .map(|one| anti_aliasing_name(*one, lang))
+            .collect();
         out.seg(
             "anti-aliasing",
             &names,
-            index(&AntiAliasing::ALL, &g.anti_aliasing),
-            |i| Press::Settings(SettingsPress::AntiAliasing(AntiAliasing::ALL[i])),
+            index(offered, &g.anti_aliasing.on(web)),
+            |i| Press::Settings(SettingsPress::AntiAliasing(offered[i])),
         )
     };
     out.row(Row::AntiAliasing, control);
@@ -230,6 +217,17 @@ pub(crate) fn graphics(out: &mut Out, view: &View) {
         |i| Press::Settings(SettingsPress::Backdrop(Backdrop::ALL[i])),
     );
     out.row(Row::Backdrop, control);
+    if let Some(still) = view.stands_still
+        && g.backdrop != Backdrop::Plain
+    {
+        let why = match still {
+            Still::NoDecoder => Phrase::BackdropStandsStill,
+            Still::SavingData => Phrase::BackdropSavesData,
+            Still::LessMotion => Phrase::BackdropLessMotion,
+        };
+        let why = out.words(why.text(lang), true);
+        out.commands.entity(out.column).add_child(why);
+    }
     let names = labels(
         lang,
         &[
@@ -410,29 +408,33 @@ fn percent(volume: f32) -> u8 {
     (volume.clamp(0.0, 1.0) * 100.0).round() as u8
 }
 
-/// Each event uses one fader under the combined effect level.
+/// How this device sounds, then one volume for each thing that is heard,
+/// then the account's own switch.
 pub(crate) fn audio(out: &mut Out, view: &View) {
     let lang = out.lang;
-    out.caption_rule(Phrase::SettingsOutput.text(lang));
     let mix = view.settings.map_or_else(AudioMix::default, |s| s.audio);
-    let music = view.settings.map_or(0.5, |s| s.music.volume());
-    let control = out.toggle(
-        "mute-audio",
-        mix.muted,
-        Press::Settings(SettingsPress::MuteAudio),
-    );
+    let toggle = |press| Press::Settings(press);
+    out.caption_rule(Phrase::SettingsOutput.text(lang));
+    let control = out.toggle("mute-audio", mix.muted, toggle(SettingsPress::MuteAudio));
     out.row(Row::MuteAudio, control);
     let control = out.slider("master", percent(mix.master()), Volume::Master);
     out.row(Row::Master, control);
     let control = out.toggle(
         "mute-unfocused",
         mix.mute_in_background,
-        Press::Settings(SettingsPress::MuteUnfocused),
+        toggle(SettingsPress::MuteUnfocused),
     );
     out.row(Row::MuteUnfocused, control);
+    let control = out.toggle(
+        "lower-music",
+        mix.lower_music,
+        toggle(SettingsPress::LowerMusic),
+    );
+    out.row(Row::LowerMusic, control);
     out.caption_rule(Phrase::SettingsChannels.text(lang));
-    let control = out.slider("effects", percent(mix.effects()), Volume::Effects);
-    out.row(Row::Effects, control);
+    let music = view.settings.map_or(0.5, |s| s.music.volume());
+    let control = out.slider("music", percent(music), Volume::Music);
+    out.row(Row::Music, control);
     for (row, id, channel) in [
         (Row::InterfaceLevel, "interface-level", Channel::Interface),
         (Row::ChatLevel, "chat-level", Channel::Chat),
@@ -453,19 +455,9 @@ pub(crate) fn audio(out: &mut Out, view: &View) {
     let control = out.toggle(
         "priority-cue",
         mix.priority_cue,
-        Press::Settings(SettingsPress::PriorityCue),
+        toggle(SettingsPress::PriorityCue),
     );
     out.row(Row::PriorityCue, control);
-    out.caption_rule(Phrase::SettingsSoundtrack.text(lang));
-    let control = out.slider("music", percent(music), Volume::Music);
-    out.row(Row::Music, control);
-    let control = out.toggle(
-        "lower-music",
-        mix.lower_music,
-        Press::Settings(SettingsPress::LowerMusic),
-    );
-    out.row(Row::LowerMusic, control);
-    music_selection(out, view);
     out.caption_rule(Phrase::SettingsAccountRule.text(lang));
     let names = labels(
         lang,
@@ -476,48 +468,9 @@ pub(crate) fn audio(out: &mut Out, view: &View) {
         "table-sounds",
         &names,
         index(&all, &view.prefs.sound),
-        |i| Press::Settings(SettingsPress::PickSound(all[i])),
+        |i| toggle(SettingsPress::PickSound(all[i])),
     );
     out.row(Row::TableSounds, control);
-}
-
-/// The recorded soundtrack, fifteen suites, rotation, and the independent
-/// recorded sound bank of the suites.
-fn music_selection(out: &mut Out, view: &View) {
-    let lang = out.lang;
-    let themes = baylee_client_core::music::MusicTheme::ALL;
-    let chosen = view
-        .settings
-        .map_or_else(baylee_client_core::music::MusicTheme::default, |s| {
-            s.music.theme()
-        });
-    let descriptions = music_theme_names(lang);
-    let names = descriptions.map(|(short, _)| short);
-    let selected = index(&themes, &chosen);
-    let control = out.choices("music-theme", &names, selected, |i| {
-        Press::Settings(SettingsPress::PickMusicTheme(themes[i]))
-    });
-    // Genre belongs in prose, outside the buttons' fixed text budget.
-    if let Some(at) = selected.filter(|&at| descriptions[at].0 != descriptions[at].1) {
-        let hint = out.words(descriptions[at].1, true);
-        out.block(Row::MusicTheme, &[control, hint]);
-    } else {
-        out.block(Row::MusicTheme, &[control]);
-    }
-    let samples = baylee_client_core::music::SampleSet::ALL;
-    let chosen = view
-        .settings
-        .map_or_else(baylee_client_core::music::SampleSet::default, |s| {
-            s.music.samples()
-        });
-    let names = labels(
-        lang,
-        &[Phrase::MusicSamplesStudio, Phrase::MusicSamplesOriginal],
-    );
-    let control = out.seg("music-samples", &names, index(&samples, &chosen), |i| {
-        Press::Settings(SettingsPress::PickMusicSamples(samples[i]))
-    });
-    out.row(Row::MusicSamples, control);
 }
 
 /// Display & Interface: the language, the text size, the preview.
@@ -749,6 +702,7 @@ pub(crate) fn draw(section: Section, out: &mut Out, view: &View) {
     match section {
         Section::Graphics => graphics(out, view),
         Section::Audio => audio(out, view),
+        Section::Notifications => super::notices::notices(out, view),
         Section::Display => display(out, view),
         Section::Controls => super::bindings::controls(out, view),
         Section::Gameplay => super::gameplay::gameplay(out, view),
@@ -773,26 +727,7 @@ mod tests {
             for phrase in [Phrase::ImpressumAction, Phrase::CopyHandle] {
                 assert!(phrase.text(lang).chars().count() <= BUTTON_BUDGET.of(german));
             }
-            let music = music_theme_names(lang);
-            assert_eq!(
-                music.len(),
-                baylee_client_core::music::MusicTheme::ALL.len()
-            );
-            for (i, &(short, full)) in music.iter().enumerate() {
-                assert!(
-                    short.chars().count() <= BUTTON_BUDGET.of(german),
-                    "{lang:?}: {short}"
-                );
-                assert!(full.starts_with(short), "{lang:?}: {full}");
-                assert!(
-                    !music[..i].iter().any(|(other, _)| *other == short),
-                    "distinct suite names"
-                );
-            }
-            for label in arrangement_names(lang).iter().map(String::as_str).chain([
-                Phrase::MusicSamplesStudio.text(lang),
-                Phrase::MusicSamplesOriginal.text(lang),
-            ]) {
+            for label in arrangement_names(lang).iter().map(String::as_str) {
                 assert!(
                     label.chars().count() <= CHIP_BUDGET.of(german),
                     "{lang:?}: {label}"
@@ -803,31 +738,6 @@ mod tests {
         assert_eq!(Phrase::ArrUprightRing.text(Lang::De), "Aufrechter Ring");
     }
 
-    #[test]
-    fn compact_music_choices_keep_genres_and_sample_rates_in_hints() {
-        for lang in Lang::ALL {
-            let music = music_theme_names(lang);
-            // The ten additional suites (after the recorded theme and the
-            // first five) retain their genre in the displayed hint.
-            for &(short, full) in &music[6..16] {
-                assert!(
-                    full.strip_prefix(short)
-                        .is_some_and(|rest| rest.starts_with(" · "))
-                );
-            }
-            let help = Phrase::HelpMusicSamples.text(lang);
-            let (studio, original) = match lang {
-                Lang::Ru => ("48 кГц", "44,1 кГц"),
-                Lang::De | Lang::Fr | Lang::Es | Lang::It | Lang::PtBr => ("48 kHz", "44,1 kHz"),
-                _ => ("48 kHz", "44.1 kHz"),
-            };
-            assert!(
-                help.contains(studio) && help.contains(original),
-                "{lang:?}: {help}"
-            );
-        }
-    }
-
     /// The row's first segment is a word, and words are `Phrase`s: it read
     /// "Off" in a German Grafik section beside the `VSync` row's "aus"
     /// (beta.6 QA).
@@ -835,11 +745,10 @@ mod tests {
     fn the_anti_aliasing_segments_speak_the_interface_language() {
         for lang in [Lang::En, Lang::De] {
             assert_eq!(
-                anti_aliasing_names(lang)[0],
+                anti_aliasing_name(AntiAliasing::Off, lang),
                 Phrase::SwitchOff.text(lang),
                 "{lang:?}"
             );
         }
-        assert_eq!(anti_aliasing_names(Lang::De).len(), AntiAliasing::ALL.len());
     }
 }

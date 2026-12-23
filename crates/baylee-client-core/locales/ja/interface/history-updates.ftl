@@ -20,7 +20,6 @@ BackgroundFrames = バックグラウンド時
 RowRestLimit = 待機中のフレームレート
 AmbientEffects = 環境効果
 MasterVolume = 全体
-EffectsVolume = ゲームの音
 MuteInBackground = バックグラウンドでは無音
 MuteAllAudio = すべての音を消す
 HelpMuteAllAudio = 音量設定を維持したまま音楽と効果音を消します

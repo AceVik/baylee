@@ -45,6 +45,7 @@ mod cards;
 mod chooser;
 mod compact;
 mod damage;
+mod kept;
 pub(in crate::hud) mod place;
 mod review;
 mod targets;
@@ -52,6 +53,7 @@ mod touch;
 
 use cards::selected_targets;
 use chooser::chooser;
+pub use kept::DrawerReading;
 use place::Clear;
 use targets::{selected_target_cards, target_filters, target_reading};
 
@@ -173,6 +175,8 @@ struct SelectedTarget {
     tapped: bool,
     combat: Option<char>,
     endangered: bool,
+    /// What the pick comes to, and whether it kills.
+    outcome: Option<(String, bool)>,
     colors: baylee_core::color::ColorSet,
     pt: Option<(i16, i16)>,
 }
@@ -397,7 +401,7 @@ pub(in crate::hud) fn spawn_drawer_root(commands: &mut Commands) -> Entity {
 pub fn sync_drawer(
     mut commands: Commands,
     duel: Res<Duel>,
-    mut revision: ResMut<DrawerRevision>,
+    (mut revision, mut kept): (ResMut<DrawerRevision>, ResMut<DrawerReading>),
     mut root: Query<(Entity, Option<&Children>, &mut Node), With<DrawerRoot>>,
     mut zooms: Query<(&mut DrawerZoom, &mut Node, Has<SheetPill>), Without<DrawerRoot>>,
     fonts: Res<UiFonts>,
@@ -423,9 +427,10 @@ pub fn sync_drawer(
         Option<Res<LedgeLayout>>,
         Option<ResMut<crate::hud::lostbanner::DrawerBeside>>,
     ),
-    mut retained: Local<(Option<u64>, ForecastCache, place::Memory)>,
+    mut retained: Local<(Option<u64>, place::Memory)>,
 ) {
     let Ok((root, standing, mut node)) = root.single_mut() else {
+        kept::forget(&mut kept);
         return;
     };
     let replaying = duel.replay.is_some();
@@ -436,8 +441,8 @@ pub fn sync_drawer(
         node.padding.bottom = px(rise);
     }
     let lang = Lang::of(&settings.lang);
-    let (last_art, cache, held) = &mut *retained;
-    let mut next = reading(&duel, lang, &texts, cache);
+    let (last_art, held) = &mut *retained;
+    let mut next = kept::read(&mut kept, &duel, &texts, lang);
     let raw_syntax = syntax.is_some_and(|s| s.open);
     if let Some(naming) = next.naming.as_mut() {
         naming.syntax_open = raw_syntax && naming.panel.is_none();
@@ -1042,8 +1047,9 @@ fn resolving_lines(
 /// What the drawer would draw right now.
 ///
 /// Separate from the drawing for the reason every revision in this client is:
-/// it is run on every frame and the drawing is not, so what it costs is what
-/// the comparison costs.
+/// it is compared on every frame and the drawing is not done. It runs again
+/// only when what it reads has changed ([`kept`]), so it reads the duel, the
+/// texts and the language and nothing else.
 #[allow(clippy::too_many_lines)] // every decision kind shares one revision calculation
 fn reading(
     duel: &Duel,
@@ -1052,9 +1058,10 @@ fn reading(
     cache: &mut ForecastCache,
 ) -> DrawerRevision {
     let over = duel.ending().is_some();
-    if over {
+    if over || duel.recall.is_answering() {
         // A finished game asks nothing, and the panel that was open when the
         // last spell resolved must not be left standing over the end screen.
+        // An answer the memory gives is said on the shelf, with its stop.
         return DrawerRevision::default();
     }
     let waiting = !duel.is_my_turn_to_act();
@@ -1220,6 +1227,7 @@ fn reading(
                 texts,
                 lang,
             )?;
+            face.outcome.clone_from(&picture.outcome);
             face.endangered = picture.copies == 1
                 && review
                     .as_ref()
@@ -1250,7 +1258,20 @@ fn reading(
     let selected_targets = if waiting || elsewhere {
         Vec::new()
     } else {
-        selected_target_cards(duel, lang, texts)
+        let chosen = selected_target_cards(duel, lang, texts);
+        // A run marks its targets where they are offered. A second row of the
+        // same cards would only lift the sheet over the table with each click.
+        let marked = targets::trigger_asks(duel)
+            && chosen.iter().all(|target| {
+                rows.iter().any(|row| {
+                    row.chosen
+                        && row
+                            .picture
+                            .as_ref()
+                            .is_some_and(|p| p.object == target.object)
+                })
+            });
+        if marked { Vec::new() } else { chosen }
     };
     DrawerRevision {
         decision_id: duel
@@ -1953,7 +1974,11 @@ fn combat_card_name(
     }
 }
 
-fn target_seat_name(duel: &Duel, lang: Lang, seat: baylee_core::ids::PlayerId) -> String {
+pub(crate) fn target_seat_name(
+    duel: &Duel,
+    lang: Lang,
+    seat: baylee_core::ids::PlayerId,
+) -> String {
     use baylee_client_core::board::SeatRole;
     let role = duel
         .statics

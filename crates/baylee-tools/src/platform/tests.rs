@@ -255,6 +255,70 @@ fn krate(source: &str) -> Crate {
     }
 }
 
+/// The macro's arms are attributes in its arguments, and those are read.
+#[test]
+fn an_arm_of_cfg_if_is_a_place() {
+    let found = read(
+        "cfg_if::cfg_if! {\n    if #[cfg(target_arch = \"wasm32\")] {\n        page();\n    } \
+         else {\n        native();\n    }\n}\n",
+    );
+    let stands: Vec<_> = found
+        .iter()
+        .map(|(_, stands, ..)| stands.as_str())
+        .collect();
+    assert_eq!(stands, ["browser"]);
+}
+
+/// A dependency goes with the code that needs it: it is listed, not counted.
+#[test]
+fn a_manifests_target_tables_are_listed_and_follow() {
+    let found = super::scan::target_tables(
+        "[dependencies]\na = \"1\"\n\n[target.'cfg(target_arch = \"wasm32\")'.dependencies]\n\
+         b = \"1\"\n\n[target.'cfg(windows)'.build-dependencies]\nc = \"1\"\n",
+    );
+    let said: Vec<_> = found
+        .iter()
+        .map(|place| (place.line, place.predicate.stands(), place.name.as_str()))
+        .collect();
+    assert_eq!(said, [(4, "browser".into(), "dependencies")]);
+    assert!(found.iter().all(super::scan::Place::follows));
+}
+
+/// The change that breaks a ceiling can also lift it; then it says why.
+#[test]
+fn a_raised_ceiling_gives_its_reason() {
+    let of = |places, unmarked, raised: Option<&str>| {
+        Ceilings::from([(
+            "c".to_owned(),
+            Ceiling {
+                places,
+                unmarked,
+                raised: raised.map(str::to_owned),
+            },
+        )])
+    };
+    let main = of(3, 2, None);
+    let says = raises(&of(4, 2, None), Some(&main));
+    assert!(
+        says.contains("from 3 places") && says.contains("to 4"),
+        "{says}"
+    );
+    assert!(says.contains("raised = "), "{says}");
+    assert!(!raises(&of(3, 3, Some(" ")), Some(&main)).is_empty());
+    assert_eq!(raises(&of(4, 2, Some("why")), Some(&main)), "");
+    assert_eq!(raises(&of(2, 2, None), Some(&main)), "");
+    let told = of(4, 2, Some("why"));
+    assert_eq!(raises(&told, Some(&told)), "", "nothing rose since");
+    assert!(
+        !raises(&of(5, 2, Some("why")), Some(&told)).is_empty(),
+        "the reason on main was for the raise before"
+    );
+    assert_eq!(raises(&of(5, 2, Some("and why")), Some(&told)), "");
+    let new = raises(&main, Some(&Ceilings::new()));
+    assert!(new.contains("from 0 places"), "a new crate rises: {new}");
+    assert_eq!(raises(&of(9, 9, None), None), "", "no main to compare with");
+}
+
 #[test]
 fn the_ceiling_holds_from_both_sides_and_says_what_to_do() {
     let may = |places, unmarked| Tally { places, unmarked };
@@ -287,4 +351,22 @@ fn the_platforms_only_grow_together() {
     let wrong = check(&root, &ceilings, |_, have, _| places += have.places).unwrap();
     assert!(wrong.is_empty(), "\n{wrong}");
     assert!(places > 0, "the scan found nothing");
+}
+
+/// Without a `main` nothing is compared, and that is an error with its reason
+/// and not the same answer as "nothing rose".
+#[test]
+fn a_tree_without_a_main_says_that_it_was_not_compared() {
+    let dir = std::env::temp_dir().join(format!("baylee-no-main-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let init = std::process::Command::new("git")
+        .args(["init", "-q"])
+        .arg(&dir)
+        .status()
+        .unwrap();
+    let came = on_main(&dir);
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(init.success());
+    let why = came.unwrap_err().to_string();
+    assert!(why.contains("merge-base"), "{why}");
 }

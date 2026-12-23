@@ -81,7 +81,6 @@ SettingsFramePacing = Frame rates
 SettingsTableCamera = Table and camera
 SettingsGameAtmosphere = Atmosphere
 SettingsOutput = Sound output
-SettingsSoundtrack = Soundtrack
 SettingsConnectionUnchecked = Not checked yet
 SettingsConnectionChecking = Checking reachability…
 
@@ -124,96 +123,6 @@ DisplayBorderless = Borderless
 
 # A display mode.
 DisplayFullscreen = Fullscreen
-
-# Audio: the recorded soundtrack, the default theme; selection hint.
-MusicThemeSaga = Baylee soundtrack (recorded)
-
-# Compact theme button; the full name remains in the selection hint.
-MusicThemeSagaShort = Baylee soundtrack
-
-# Audio: suite one.
-MusicThemeEmber = Ember Path
-
-# Audio: suite two.
-MusicThemeGlass = Moon Glass
-
-# Audio: suite three.
-MusicThemeThorn = Thorn Crown
-
-# Audio: suite four.
-MusicThemeTide = Mist Harbour
-
-# Additional suite: Velvet Night · Piano.
-MusicThemeVelvet = Velvet Night · Piano
-
-# Compact suite button; the full name and genre remain in the selection hint.
-MusicThemeVelvetShort = Velvet Night
-
-# Additional suite: Copperwork · Baroque.
-MusicThemeCopper = Copperwork · Baroque
-
-# Compact suite button; the full name and genre remain in the selection hint.
-MusicThemeCopperShort = Copperwork
-
-# Additional suite: Juniper · Folk.
-MusicThemeJuniper = Juniper · Folk
-
-# Compact suite button; the full name and genre remain in the selection hint.
-MusicThemeJuniperShort = Juniper
-
-# Additional suite: Lagoon Light · Bossa.
-MusicThemeLagoon = Lagoon Light · Bossa
-
-# Compact suite button; the full name and genre remain in the selection hint.
-MusicThemeLagoonShort = Lagoon Light
-
-# Additional suite: Lanterns · Jazz waltz.
-MusicThemeLantern = Lanterns · Jazz waltz
-
-# Compact suite button; the full name and genre remain in the selection hint.
-MusicThemeLanternShort = Lanterns
-
-# Additional suite: Neon Path · Synthwave.
-MusicThemeNeon = Neon Path · Synthwave
-
-# Compact suite button; the full name and genre remain in the selection hint.
-MusicThemeNeonShort = Neon Path
-
-# Additional suite: Pixelstorm · Chiptune.
-MusicThemeCircuit = Pixelstorm · Chiptune
-
-# Compact suite button; the full name and genre remain in the selection hint.
-MusicThemeCircuitShort = Pixelstorm
-
-# Additional suite: Mosaic · Marimba.
-MusicThemeMosaic = Mosaic · Marimba
-
-# Compact suite button; the full name and genre remain in the selection hint.
-MusicThemeMosaicShort = Mosaic
-
-# Additional suite: Orbit · Ambient.
-MusicThemeOrbit = Orbit · Ambient
-
-# Compact suite button; the full name and genre remain in the selection hint.
-MusicThemeOrbitShort = Orbit
-
-# Additional suite: Iron Pulse · Breakbeat.
-MusicThemeIron = Iron Pulse · Breakbeat
-
-# Compact suite button; the full name and genre remain in the selection hint.
-MusicThemeIronShort = Iron Pulse
-
-# Audio: suite five.
-MusicThemeStar = Starfall
-
-# Prepared 48-kHz sound.
-MusicSamplesStudio = Studio
-
-# Original 44.1-kHz recordings.
-MusicSamplesOriginal = Original
-
-# Change suite between games.
-MusicThemeRotating = Rotating
 
 # Language models on a browser or phone build.
 LanguageModelsElsewhere = Language models are set up on a desktop client

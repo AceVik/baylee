@@ -5,7 +5,8 @@ use crate::lobby::{field::FieldStops, orders};
 use crate::shellkit::focus::Stop;
 
 /// Reusable filter/sort toolbar: live search box, optional locked-format indicator,
-/// mana color identity filters, sort mode cycle button, and legal-only toggle.
+/// mana color identity filters, sort mode cycle button, the owner's own filter
+/// and the legal-only toggle.
 #[allow(clippy::too_many_lines)]
 pub(crate) fn toolbar(
     commands: &mut Commands,
@@ -13,7 +14,7 @@ pub(crate) fn toolbar(
     state: &LobbyState,
     lang: Lang,
     locked_format: Option<&str>,
-    show_legal_toggle: bool,
+    own: Option<Entity>,
 ) -> Entity {
     let wrap = commands
         .spawn((
@@ -46,7 +47,6 @@ pub(crate) fn toolbar(
         ))
         .id();
     let typed = !state.lobby.field(Field::DeckSearch).is_empty();
-    let modal = state.room_deck_seat.is_none();
     let focused = state.lobby.focus() == Field::DeckSearch && state.lobby.typing_here();
     let field = crate::lobby::field::text_field_hinted(
         commands,
@@ -66,7 +66,7 @@ pub(crate) fn toolbar(
                 lit: false,
             }),
         },
-        modal.then_some(FieldStops {
+        Some(FieldStops {
             field: Stop::new(orders::PICKER.name, "query"),
             typed: Some(Field::DeckSearch),
             eye: None,
@@ -86,9 +86,7 @@ pub(crate) fn toolbar(
         Live::Yes,
         Press::DeckPicker(DeckPickerPress::CycleSort),
     );
-    if modal {
-        orders::stop(commands, sort_btn, &orders::PICKER, "sort");
-    }
+    orders::stop(commands, sort_btn, &orders::PICKER, "sort");
     commands.entity(top).add_child(sort_btn);
     commands.entity(wrap).add_child(top);
 
@@ -99,34 +97,28 @@ pub(crate) fn toolbar(
         commands.entity(filters).add_child(pill);
     }
 
-    let colors = color_filters(commands, kit, state.deck_picker.color_mask, modal, |bit| {
+    let colors = color_filters(commands, kit, state.deck_picker.color_mask, true, |bit| {
         Press::DeckPicker(DeckPickerPress::ToggleColor(bit))
     });
     commands.entity(filters).add_child(colors);
 
-    if !kit.m.touch() && modal {
+    if !kit.m.touch() {
         let space = parts::grow(commands);
         commands.entity(filters).add_child(space);
     }
-    if show_legal_toggle {
-        let legal_btn = controls::button_compact(
-            commands,
-            kit,
-            Some(glyph::CHECK),
-            Phrase::BuildVariantLegal.text(lang),
-            if state.deck_picker.only_legal {
-                Weight::Primary
-            } else {
-                Weight::Ghost
-            },
-            Live::Yes,
-            Press::DeckPicker(DeckPickerPress::ToggleLegalOnly),
-        );
-        if modal {
-            orders::stop(commands, legal_btn, &orders::PICKER, "legal");
-        }
-        commands.entity(filters).add_child(legal_btn);
+    if let Some(own) = own {
+        orders::stop(commands, own, &orders::PICKER, "fitting");
+        commands.entity(filters).add_child(own);
     }
+    let legal_btn = filter_button(
+        commands,
+        kit,
+        Phrase::BuildVariantLegal.text(lang),
+        state.deck_picker.only_legal,
+        DeckPickerPress::ToggleLegalOnly,
+    );
+    orders::stop(commands, legal_btn, &orders::PICKER, "legal");
+    commands.entity(filters).add_child(legal_btn);
 
     if state
         .deck_picker
@@ -141,14 +133,31 @@ pub(crate) fn toolbar(
             Live::Yes,
             Press::DeckPicker(DeckPickerPress::ClearFilters),
         );
-        if modal {
-            orders::stop(commands, clear, &orders::PICKER, "clear");
-        }
+        orders::stop(commands, clear, &orders::PICKER, "clear");
         commands.entity(filters).add_child(clear);
     }
 
     commands.entity(wrap).add_child(filters);
     wrap
+}
+
+/// A filter that is on or off.
+pub(crate) fn filter_button(
+    commands: &mut Commands,
+    kit: Kit,
+    text: &str,
+    on: bool,
+    press: DeckPickerPress,
+) -> Entity {
+    controls::button_compact(
+        commands,
+        kit,
+        Some(glyph::CHECK),
+        text,
+        if on { Weight::Primary } else { Weight::Ghost },
+        Live::Yes,
+        Press::DeckPicker(press),
+    )
 }
 
 pub(crate) fn color_filters(

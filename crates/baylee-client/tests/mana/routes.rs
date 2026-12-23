@@ -26,6 +26,7 @@ use baylee_view::PlayerView;
 mod cavern;
 mod grants;
 mod netpay;
+mod phyrexian;
 
 const ME: PlayerId = PlayerId::new(0);
 
@@ -135,6 +136,10 @@ impl Table {
         self.duel.view.as_ref().expect("synced")
     }
 
+    fn life(&self) -> i32 {
+        self.view().seat(ME).expect("seat 0").life
+    }
+
     fn apply(&mut self, action: PlayerAction) {
         let player = self.engine.pending().asked().expect("somebody is asked");
         let shown = format!("{action:?}");
@@ -211,6 +216,7 @@ impl Table {
             }
             baylee_client::advance_mana_run(&mut self.duel);
             baylee_client::take_the_chosen_cast_mode(&mut self.duel);
+            baylee_client::take_the_chosen_life(&mut self.duel);
             let sent = self.duel.take_outbox();
             if sent.is_empty() {
                 assert_eq!(
@@ -771,24 +777,6 @@ fn a_click_pays_an_elf_with_cavern_green() {
     let archdruid = table.card("Elvish Archdruid");
     assert!(table.lit(archdruid));
     table.click_and_cast(archdruid, &mut nothing);
-}
-
-/// Dismember, `{1}{B/P}{B/P}`, at 20 life beside a Mountain: lit, and the
-/// click casts it with the Mountain and 4 life (CR 107.4f).
-#[test]
-fn phyrexian_mana_is_paid_with_life() {
-    let mut table = Table::open(
-        "Mountain",
-        &["Dismember"],
-        &["Mountain"],
-        &["Grizzly Bears"],
-    );
-    let dismember = table.card("Dismember");
-    assert!(table.lit(dismember), "a Mountain and 4 life pay it");
-    table.click_and_cast(dismember, &mut |_, pending| match pending {
-        Pending::YesNo { .. } => Some(PlayerAction::YesNo(true)),
-        _ => None,
-    });
 }
 
 #[test]

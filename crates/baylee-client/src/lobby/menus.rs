@@ -43,7 +43,13 @@ pub(crate) enum ShellMenu {
     ChairModel,
     /// The chair sheet's effort select.
     ChairEffort,
-    /// The chair sheet's deck select.
+    /// The agent sheet's deck select.
+    // PLATFORM(browser): no agent of this machine is seated there, and no
+    // other sheet has one.
+    #[cfg_attr(
+        any(target_arch = "wasm32", target_os = "android", target_os = "ios"),
+        expect(dead_code)
+    )]
     ChairDeck,
 }
 

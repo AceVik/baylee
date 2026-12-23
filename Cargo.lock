@@ -923,6 +923,9 @@ dependencies = [
  "libc",
  "re_rav1d",
  "thiserror 2.0.21",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
  "windows",
 ]
 
@@ -1883,12 +1886,14 @@ dependencies = [
  "baylee-cardtext",
  "baylee-client",
  "baylee-client-core",
+ "baylee-client-e2e",
  "baylee-client-kit",
  "baylee-client-mcp",
  "baylee-client-table",
  "baylee-client-world",
  "baylee-client-world-ui",
  "baylee-core",
+ "baylee-draft",
  "baylee-engine",
  "baylee-engine-local",
  "baylee-gamehost",
@@ -1937,6 +1942,7 @@ dependencies = [
  "url",
  "uuid",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
  "web-time",
  "webbrowser",
@@ -1968,6 +1974,7 @@ dependencies = [
  "baylee-cardtext",
  "baylee-core",
  "baylee-deckio",
+ "baylee-draft",
  "baylee-engine",
  "baylee-keyring",
  "baylee-protocol",
@@ -2120,6 +2127,7 @@ dependencies = [
  "url",
  "uuid",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
  "web-time",
  "webpki-roots 1.0.12",
@@ -2249,6 +2257,18 @@ dependencies = [
  "tokio-tungstenite 0.30.0",
  "ureq",
  "uuid",
+]
+
+[[package]]
+name = "baylee-draft"
+version = "0.4.4-beta.o1"
+dependencies = [
+ "baylee-cards",
+ "baylee-cards-index",
+ "baylee-cards-pool",
+ "baylee-core",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -2394,6 +2414,7 @@ dependencies = [
  "baylee-cards-pool",
  "baylee-client-core",
  "baylee-core",
+ "baylee-draft",
  "baylee-engine",
  "baylee-gamehost",
  "baylee-protocol",
@@ -2424,6 +2445,7 @@ dependencies = [
  "baylee-client-core",
  "baylee-core",
  "baylee-db",
+ "baylee-draft",
  "baylee-engine",
  "baylee-engine-server",
  "baylee-feedback",
@@ -2801,15 +2823,17 @@ dependencies = [
  "baylee-client-e2e",
  "baylee-core",
  "baylee-pgo",
+ "baylee-protocol",
  "baylee-update",
+ "baylee-view",
  "clap",
  "ctrlc",
  "ds_parser",
  "flate2",
  "getrandom 0.4.4",
  "image",
- "libloading",
  "proc-macro2",
+ "prost",
  "qrcodegen",
  "regex",
  "serde",

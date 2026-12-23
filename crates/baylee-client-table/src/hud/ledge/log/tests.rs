@@ -880,6 +880,55 @@ fn opening_a_long_log_keeps_its_virtual_end_before_the_first_measurement() {
     assert!(list.single(app.world()).unwrap().y > 1000.);
 }
 
+/// A card's text arrives with every new card in any language but English,
+/// and the whole list was drawn anew for it, at its end: whoever had scrolled
+/// up to read what happened was thrown off the line again and again.
+#[test]
+fn a_card_text_that_arrives_leaves_the_line_being_read() {
+    use crate::cardtext::{CardTexts, fixture};
+    for folds in [false, true] {
+        let (mut app, _) = panel_over(200);
+        if folds {
+            app.init_resource::<LogFolds>();
+        }
+        app.update();
+        let list = app
+            .world_mut()
+            .query_filtered::<Entity, With<LogList>>()
+            .single(app.world())
+            .unwrap();
+        let at = |app: &App| app.world().get::<ScrollPosition>(list).unwrap().y;
+        let end = at(&app);
+        assert!(end > 1000.0, "it follows its end: {end}");
+        app.world_mut().get_mut::<ScrollPosition>(list).unwrap().y = 820.0;
+        app.update();
+        let read = rows(&mut app);
+
+        let text = fixture::german("Counterspell", "Gegenzauber", None);
+        app.insert_resource(CardTexts::filed(text));
+        {
+            let mut duel = app.world_mut().resource_mut::<Duel>();
+            let view = duel.view.clone().expect("a view");
+            duel.log.append(&tail(200, 1), &view);
+        }
+        app.update();
+        app.update();
+        assert!((at(&app) - 820.0).abs() < 0.01, "thrown to {}", at(&app));
+        let now = rows(&mut app);
+        assert_eq!(now.len(), read.len());
+        assert!(!now.contains(&read[0]), "written again in the new words");
+        let follow = *app.world().get::<LogFollow>(list).unwrap();
+        assert!(!follow.stuck && follow.unseen, "and told of the new line");
+
+        // Whoever follows the end goes on following it.
+        app.world_mut().get_mut::<LogFollow>(list).unwrap().stuck = true;
+        app.insert_resource(CardTexts::default());
+        app.update();
+        app.update();
+        assert!(at(&app) >= end, "{} is not the end, {end}", at(&app));
+    }
+}
+
 /// Lines that arrive are added under the ones drawn, and nothing drawn
 /// is written again; a change of language writes everything again.
 ///

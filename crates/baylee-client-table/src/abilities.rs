@@ -519,13 +519,19 @@ pub fn mana_for(
         .unpaid_abilities
         .iter()
         .find(|(s, i, _)| *s == source && *i == index)?;
+    let pool = pool_for(view, source)?;
+    crate::manasources::plan_for_activation(cost, &pool, view, legal, source, index)
+}
+
+/// What floats, as it may be spent on an ability of `source` (CR 609.4b).
+pub(crate) fn pool_for(view: &PlayerView, source: ObjectId) -> Option<baylee_view::ManaPoolView> {
     let mut pool = view
         .seat(baylee_client_core::decision::resource_player(view))?
         .mana_pool;
     if let Some(object) = view.object(source) {
         pool.spending = object.ability_mana_spending;
     }
-    crate::manasources::plan_for_activation(cost, &pool, view, legal, source, index)
+    Some(pool)
 }
 
 /// A permanent's **mana** rows become one row per colour, at the head of the

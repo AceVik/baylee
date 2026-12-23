@@ -554,7 +554,7 @@ pub struct UpdateNotice {
     /// What the last check said about the newer release.
     pub offered: Option<Offered>,
     /// When the last check ended.
-    pub checked: Option<std::time::SystemTime>,
+    pub checked: Option<web_time::SystemTime>,
     /// The version running now.
     pub current: String,
     /// The card's folded-out parts.
@@ -882,7 +882,7 @@ fn press(
                 requests.write(UpdateRequest::Defer);
             }
             UpdateButton::CopyDetails => {
-                let text = words::diagnostics(&notice, std::time::SystemTime::now());
+                let text = words::diagnostics(&notice, web_time::SystemTime::now());
                 notice.copied = copy_text(text, clipboard.as_deref_mut());
             }
             UpdateButton::Resume | UpdateButton::CheckNow | UpdateButton::TryAgain => {

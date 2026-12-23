@@ -163,7 +163,7 @@ fn the_priority_cue_plays_with_the_music_muted() {
 #[test]
 fn the_turn_click_obeys_the_devices_volume() {
     let mut settings = crate::settings::ClientSettings::default();
-    settings.audio.set_effects(0.0);
+    settings.audio.set_channel(group(Cue::TurnPassed), 0.0);
     let mut app = sink(settings);
     let mut duel = app.world_mut().resource_mut::<Duel>();
     duel.cues.note_turn(baylee_core::ids::PlayerId::new(0), 1);
@@ -596,10 +596,17 @@ fn chat_and_rewards_share_the_bank_and_drain_bursts_without_replaying() {
     app.update();
     assert_eq!(players(&mut app), 3, "no queued overflow");
 
-    app.world_mut()
-        .resource_mut::<ClientSettings>()
-        .audio
-        .set_effects(0.0);
+    for channel in [
+        Channel::Interface,
+        Channel::Chat,
+        Channel::Battlefield,
+        Channel::Atmosphere,
+    ] {
+        app.world_mut()
+            .resource_mut::<ClientSettings>()
+            .audio
+            .set_channel(channel, 0.0);
+    }
     app.world_mut().write_message(TowerSound::Equip);
     app.add_systems(Update, |mut effects: Effects| {
         effects.chat(&[ChatCue::Sent]);

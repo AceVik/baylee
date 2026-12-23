@@ -124,6 +124,9 @@ pub const fn is_sheet(prompt: &Prompt) -> bool {
 pub fn sheet_asked(duel: &Duel) -> bool {
     duel.ending().is_none()
         && duel.is_my_turn_to_act()
+        // A remembered answer goes out in a moment: the shelf says so, and a
+        // sheet would only come up to go again.
+        && !duel.recall.is_answering()
         && duel.cast_menu.is_none()
         && !duel.browser.answers_here(duel.interaction.as_ref())
         && duel.interaction.as_ref().is_some_and(|i| match i.prompt() {
@@ -185,11 +188,16 @@ pub(super) fn head_of(duel: &Duel, lang: Lang, texts: &crate::cardtext::CardText
         title = Phrase::CastFirstQuestion.fill(lang, &[&name, &title]);
     }
     let targets = matches!(interaction.pending(), Pending::ChooseTargets { .. });
-    let detail = if targets {
+    let mut detail = if targets {
         crate::choices::target_question(interaction, view, lang, texts, duel.display_statics())
     } else {
         Vec::new()
     };
+    // A trigger's sheet counts for itself (`targets::run_lines`): "up to 1
+    // target" over "3 of 4 aimed" would be two answers to one question.
+    if detail.len() > 1 && super::targets::trigger_asks(duel) {
+        title = detail.remove(0);
+    }
     let source = view
         .targeting
         .as_ref()

@@ -49,16 +49,13 @@ pub(crate) const SETTINGS: TabOrder = TabOrder {
         "mute-audio",
         "master",
         "mute-unfocused",
-        "effects",
+        "lower-music",
+        "music",
         "interface-level",
         "chat-level",
         "battlefield-level",
         "atmosphere-level",
         "priority-cue",
-        "music",
-        "lower-music",
-        "music-theme",
-        "music-samples",
         "table-sounds",
         // Display & Interface
         "language",
@@ -163,7 +160,6 @@ pub(crate) fn apply_sliders(
         let now = match which {
             Volume::Master => settings.audio.master(),
             Volume::Music => settings.music.volume(),
-            Volume::Effects => settings.audio.effects(),
             Volume::Channel(channel) => settings.audio.channel(*channel),
         };
         if (now - want).abs() < 0.004 {
@@ -171,7 +167,6 @@ pub(crate) fn apply_sliders(
         }
         match which {
             Volume::Master => settings.audio.set_master(want),
-            Volume::Effects => settings.audio.set_effects(want),
             Volume::Channel(channel) => settings.audio.set_channel(*channel, want),
             Volume::Music => {
                 settings.music.set_volume(want);
@@ -345,6 +340,24 @@ pub(crate) fn watch_trial(
     }
 }
 
+/// Draws the audio section again when a recording arrives or is still to be
+/// fetched (the browser build), because the music's row says so.
+pub(crate) fn follow_music(
+    state: Option<ResMut<LobbyState>>,
+    mut last: Local<Option<crate::music::Coming>>,
+) {
+    let coming = crate::music::coming();
+    if last.replace(coming) == Some(coming) {
+        return;
+    }
+    if let Some(mut state) = state
+        && state.settings_open()
+        && state.settings_section() == Section::Audio
+    {
+        state.set_changed();
+    }
+}
+
 /// Puts what a press asked onto the clipboard (Copy my handle, Copy as
 /// text).
 pub(crate) fn copy_out(
@@ -487,9 +500,6 @@ mod tests {
             "sky",
             "master",
             "music",
-            "music-theme",
-            "music-samples",
-            "effects",
             "interface-level",
             "chat-level",
             "battlefield-level",

@@ -209,21 +209,29 @@ the separate network path through Central and the assigned game host.
 ## Booster draft
 
 Open Draft in online play to join an open pod or host one for two, four,
-six or eight seats. The host chooses the Baylee pool (optionally filtered
-by set), an edition with supported booster collation, or a cube. To build
+six or eight seats. The host chooses a complete set with the boosters it was
+sold in, Baylee packs (every card, or an unfinished set, which says how many
+cards are missing) or a cube. The gateway lists the sets, because its build
+deals them; an older one without the list offers Baylee packs and cubes. To build
 a cube, paste deck rows or select a saved deck. Starting fills empty seats
 with house drafters.
 
 Each pick displays the current pack, pass direction, countdown and private
 pool. After the last pack, edit the suggested deck, adding basic lands as
 needed, then submit at least 40 cards. Changes stay while you look into the
-library or close the panel. If the time runs out while the panel is open, a
-changed deck of at least 40 cards is submitted as it stands five seconds
-before, and the page says so. Otherwise the suggested deck is played. The
-registered deck stays fixed for the round robin. Accept the current pairing to enter each duel. Reopen
-Draft on the same account to return to a pod. Closing the panel preserves
+library or close the panel. If the time runs out, a changed deck of at least
+40 cards is submitted as it stands five seconds before, and the lobby says
+so. This also happens with the panel closed or in another game, as long as
+the client runs and you stay signed in; the table of that game says nothing,
+the panel shows the submitted deck afterwards. Otherwise the suggested deck is
+played. The registered deck stays fixed for the round robin. Accept the
+current pairing to enter each duel. Its end leads back to the draft, and
+offers no other game at that table. Reopen Draft on the same account to
+return to a pod. Closing the panel preserves
 the seat and timers. Confirming Leave gives up the seat. A gateway restart
-discards pods. See [draft lifetime and privacy](privacy.md) and
+ends every draft, and the page says that it is gone. In the standings equal
+results share a place. A match nobody has been at for ten minutes is lost for
+everybody missing. See [draft lifetime and privacy](privacy.md) and
 [commands and timeouts](protocol.md#booster-drafts).
 
 ## Tables and teams
@@ -284,6 +292,68 @@ memory. If an older gateway omits the team name book, the host sees a
 local-only notice. Those names stay in the host's session while they own
 that table. No rename request goes to the older gateway. The server
 contract and revision checks are in [the protocol](protocol.md).
+
+## Several decks for an AI
+
+Every chair of a room opens the same deck picker (`lobby/deck_picker`,
+filled by `lobby/room/seat/picker.rs`). For the player's own chair a click
+takes a deck of theirs. For a chair no person plays (the house AI, a
+language model of this client, an MCP companion, a model the gateway runs,
+or an open chair before it is given away) the host has two ways, one switch
+at the top of the sheet:
+
+- **One fixed deck**: a click gives the chair that deck and closes the sheet.
+- **Random from several**: a click takes a deck or puts it back, up to the
+  number the server allows (12). The button at the foot gives the chair the
+  set. "3 of 12 chosen" beside it lists only those.
+
+The sheet offers the player's own decks, the house decks and the
+preconstructed decks (`GET /decks/shared`), as tabs with counts. Search,
+colours, sort, *Legal* and *Matching format* narrow all of them. A page has
+twelve decks, because the server offers several hundred. A deck the table
+does not take is shown off and says why: a blocked card, another format than
+the table's, not legal in it, or the set is full. A mixed table, a freeform
+one and a duel take any format. **Default deck** gives the chair back what
+its AI plays by itself.
+
+A chair with a set says "One of 4 decks" with up to three of their pictures.
+A picture stands only where its painter fits beside it, else a plain card in
+the deck's colours takes its place. Four chairs on a small desktop have room
+for neither and say "4 decks" in words (`seat/deck.rs::SetFace`, chosen by the
+laid-out width). The hint always lists the names. The button beside it is always
+the other way: a pin for one fixed deck, or the dice for several. The dice
+give the chair the decks this AI drew from last time at once, or open the
+picker where there are none.
+
+**The draw** is made by whoever starts the game: the gateway, or this
+process for a local table (`offline/sets.rs`). It is even and never uses the
+game's seed. Until the start everybody at the table, the host included,
+knows the set and nothing more. The gateway's rematch draws again from the
+same set (`docs/protocol.md` §"Several decks for an AI's chair").
+
+**Remembered.** The client keeps each AI's last choice on this device
+(`ai-decks.json`: deck ids only, by server and account). The AIs are the six
+house levels, each adapter of the language models, each model a gateway
+runs, and MCP companions together. When one of them comes to a new table of
+this player's, its chair gets those decks once (`aidecks::tend`). The chair
+shows a bookmark and "Same decks as last time". It never happens to a chair
+whose decks the host chose at this table, or that already has some. A deck
+that is gone or that the table does not take is left out, and so is one of
+the server's own that is illegal in its format. A sideboard the format has
+none of does not count: the main deck plays as it stands, and the tile says
+"Without sideboard". *Remember for this AI* in the
+sheet switches it off and forgets that AI's decks. Only decks a table has
+taken are kept. Remembered ones that a table's list refuses leave the chair
+as it is, without a message, because nobody pressed for them.
+
+**An older server** does not know the question and answers 404. The sheet
+then says that this server takes one deck per AI and offers the player's own
+decks only, without *Default deck*. If several are chosen, the client draws
+one at once and the chair names it. The same happens when a server turns out
+not to know sets only once one is sent.
+
+The one-tap game against the house and ranked AIs have no such choice. An
+administrator gives ranked AIs their decks on Central's website.
 
 ## Adventure
 
@@ -505,7 +575,16 @@ and a Central without a Tower answers `Unavailable` (owner, 27.11.2026: Tower
 Echoes is not live for the open beta; a tile that opened onto an error must not
 stand). Until it is known there is no tile, no Tower collection in the account
 menu and Ranked takes its row alone; a yes keeps its connection for the first
-visit. the Daily and
+visit. The lane reads the same for a guest and an account, who only has more in
+it: finding or opening a table first, then a season's plaque, Ranked (beside it
+the Tower), the Daily and the Weekly, the Adventure, and last Booster draft and
+the Planechase practice as two small entries of equal width, side by side where
+the words fit, else one under the other (`play/activities/tests.rs`). In a
+window too narrow for the tables beside the lane they stand over it, and the
+row that finds and opens a table is the head of their list. Tab walks the page
+as it is read in either case (`orders::PLAY`, `orders::PLAY_TABLES_FIRST`,
+`lobby/tests/play_lane.rs`). Offline the start of a game takes the first
+place. The Daily and
 the Weekly counting down what is left of their task under its name. There is no
 Tasks navigation tab. Each new Echoes run chooses one of five 39+1 Commander
 starters and enters its own shop. The current shop displays six equipment
