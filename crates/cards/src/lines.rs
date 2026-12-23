@@ -966,8 +966,10 @@ mod tests {
     /// own keyword line is left out. The two refused grant another trigger
     /// beside ward, so a granted trigger of theirs could be either: Combat
     /// Research in a sentence of its own, Cultist of the Absolute in the
-    /// same one. They are named, so a third stops the test rather than
-    /// joining them. The floor and ceiling are the faces this was written
+    /// same one. Invasion of Pyrulea's back prints its own ward behind another
+    /// keyword ("Trample, ward {2}"), which the table does not place, so two
+    /// sentences say the word. They are named, so another stops the test rather
+    /// than joining them. The floor and ceiling are the faces this was written
     /// against (44 named), so a reader that answered for nothing or for
     /// everything fails as loudly as one that answered wrong.
     #[test]
@@ -1012,7 +1014,11 @@ mod tests {
         refused.sort();
         assert_eq!(
             refused,
-            ["Combat Research face 0", "Cultist of the Absolute face 0"],
+            [
+                "Combat Research face 0",
+                "Cultist of the Absolute face 0",
+                "Invasion of Pyrulea face 1",
+            ],
             "faces that grant ward and name no sentence"
         );
         assert!(
@@ -1197,6 +1203,8 @@ mod tests {
     /// Reborn, and Tetzin, Gnome Champion.
     /// Card package 1 adds Aetherblade Agent, Invasion of Kamigawa and
     /// Jennifer Walters.
+    /// The third bundle adds Cryptolith Fragment, The Fall of Lord Konda,
+    /// Invasion of Pyrulea and Joshua, Phoenix's Dominant.
     #[test]
     fn the_back_of_a_card_is_a_rarity() {
         let named: Vec<&str> = crate::generated::BY_INDEX
@@ -1285,6 +1293,7 @@ mod tests {
         "Town Gossipmonger",
         "Village Messenger",
         "Conduit of Storms",
+        "Cryptolith Fragment",
         "Docent of Perfection",
         "Extricator of Sin",
         "Grizzled Angler",
@@ -1361,6 +1370,7 @@ mod tests {
         "Azusa's Many Journeys",
         "Fable of the Mirror-Breaker",
         "Teachings of the Kirin",
+        "The Fall of Lord Konda",
         "The Kami War",
         "The Long Reach of Night",
         "The Restoration of Eiganjo",
@@ -1385,6 +1395,7 @@ mod tests {
         "Invasion of Mercadia",
         "Invasion of Moag",
         "Invasion of Muraganda",
+        "Invasion of Pyrulea",
         "Invasion of Segovia",
         "Invasion of Shandalar",
         "Invasion of Theros",
@@ -1451,6 +1462,7 @@ mod tests {
         "Garland, Knight of Cornelia",
         "Jecht, Reluctant Guardian",
         "Jill, Shiva's Dominant",
+        "Joshua, Phoenix's Dominant",
         "Sidequest: Card Collection",
         "Sidequest: Catch a Fish",
         "Sidequest: Hunt the Mark",

@@ -1150,6 +1150,25 @@ fn an_alternative_cost_is_found_as_a_sentence_or_as_a_keyword_line() {
     );
 }
 
+/// Web-slinging prints its mana, and only the reminder names the creature that
+/// is returned (Silk, Web Weaver).
+#[test]
+fn a_web_slinging_line_is_the_alternative_cost() {
+    let cost = baylee_cards_dsl::cost!("{1}{G}{W}", ReturnToHand(&Filter::CREATURE));
+    let text = "Web-slinging {1}{G}{W} (You may cast this spell for {1}{G}{W} if \
+                you also return a tapped creature you control to its owner's \
+                hand.)\n\
+                Whenever you cast a creature spell, draw a card.";
+    let of = |cost, text| map_alternatives(&[alt(cost, AltCondition::Always)], text);
+    assert_eq!(of(cost, text), vec![Some(0)]);
+    let other = text.replace("Web-slinging", "Evoke");
+    assert_eq!(
+        of(cost, &other),
+        vec![None],
+        "no other keyword hides a part"
+    );
+}
+
 /// A nonsymbol tapping cost keeps its printed count as well as its mana.
 #[test]
 fn an_alternative_tapping_cost_matches_its_mana_and_count() {
