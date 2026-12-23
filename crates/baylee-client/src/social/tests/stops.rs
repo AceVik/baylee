@@ -87,7 +87,7 @@ fn to_the_buttons(rig: &mut Rig) {
     key(rig, KeyCode::ArrowUp, &Key::ArrowUp, alt);
 }
 
-fn at(rig: &Rig) -> Option<(&'static str, u8)> {
+fn at(rig: &Rig) -> Option<(&'static str, u16)> {
     let report = rig.app.world().resource::<FocusReport>();
     report.stop.map(|stop| {
         assert_eq!(stop.table, stops::ORDER.name);

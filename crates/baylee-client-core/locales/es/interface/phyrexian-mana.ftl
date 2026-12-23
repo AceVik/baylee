@@ -6,4 +6,5 @@ PhyrexianShort = Sin pagar: haz clic en el símbolo para pagar 2 vidas
 PhyrexianOpen = Símbolo abierto: su maná, o haz clic para 2 vidas
 PayLifeNow = Tus vidas: { $before }. Un símbolo pirexiano también acepta 2 vidas en lugar de maná.
 PayLifeAfter = Tus vidas: { $before } ahora, { $after } después de pagar
-PayLifeLast = Esto te quita las últimas vidas: pierdes la partida
+PayLifeLast = Tus últimas vidas: pierdes la partida
+PhyrexianUnclear = El coste ha cambiado o no está claro: no se ha pagado vida.

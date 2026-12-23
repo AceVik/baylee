@@ -7,3 +7,4 @@ PhyrexianOpen = 未付符號：支付其魔法力，或點選支付 2 點生命
 PayLifeNow = 你的總生命：{ $before }。非瑞克西亞符號也可用 2 點生命代替魔法力支付。
 PayLifeAfter = 你的總生命：現在 { $before }，支付後 { $after }
 PayLifeLast = 這將支付你最後的生命：你會輸掉遊戲
+PhyrexianUnclear = 費用已改變或無法確認：沒有支付生命。

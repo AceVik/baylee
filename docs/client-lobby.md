@@ -208,31 +208,57 @@ the separate network path through Central and the assigned game host.
 
 ## Booster draft
 
-Open Draft in online play to join an open pod or host one for two, four,
-six or eight seats. The host chooses a complete set with the boosters it was
-sold in, Baylee packs (every card, or an unfinished set, which says how many
-cards are missing) or a cube. The gateway lists the sets, because its build
-deals them; an older one without the list offers Baylee packs and cubes. To build
-a cube, paste deck rows or select a saved deck. Starting fills empty seats
-with house drafters.
+Booster draft on the Play page opens the door: the sets on the left, the
+chosen set and the open pods on the right. On a narrow window or a phone a
+set opens in a sheet, and the open pods have a tab of their own.
 
-Each pick displays the current pack, pass direction, countdown and private
-pool. After the last pack, edit the suggested deck, adding basic lands as
-needed, then submit at least 40 cards. Changes stay while you look into the
-library or close the panel. If the time runs out, a changed deck of at least
-40 cards is submitted as it stands five seconds before, and the lobby says
-so. This also happens with the panel closed or in another game, as long as
-the client runs and you stay signed in; the table of that game says nothing,
-the panel shows the submitted deck afterwards. Otherwise the suggested deck is
-played. The registered deck stays fixed for the round robin. Accept the
-current pairing to enter each duel. Its end leads back to the draft, and
-offers no other game at that table. Reopen Draft on the same account to
-return to a pod. Closing the panel preserves
-the seat and timers. Confirming Leave gives up the seat. A gateway restart
-ends every draft, and the page says that it is gone. In the standings equal
-results share a place. A match nobody has been at for ten minutes is lost for
-everybody missing. See [draft lifetime and privacy](privacy.md) and
-[commands and timeouts](protocol.md#booster-drafts).
+*Complete sets* lists what the gateway's build deals with the boosters it was
+sold in, newest first. *Baylee packs* deals from every card there is, or from
+an unfinished set, which says how many cards are missing. *Cube* takes pasted
+deck rows or a saved deck. Search by name or code, or narrow the list to a
+decade. The chosen set says what a pack holds, how many each player opens,
+which cards were replaced and which are not built yet. A gateway built
+before the list offers its two sets, Baylee packs and cubes. One without
+drafts (every release up to 0.4.4) is said to have none, and is asked again
+when the page is opened again.
+
+Choose two, four, six or eight seats and create the pod. The waiting pod
+shows its chairs; the host starts it whenever they like, and the house fills
+the open ones.
+
+Every card of the pack is on the page at once; a phone shows them in one row
+that moves sideways. The head says which pack and pick it is, who gets the
+pack next and how long there is. Choose a card, then take it with the button,
+Enter, a double click or a second tap. The own pool stands beside the pack,
+or behind the Pool button where there is no room. When the time runs out the
+house picks, and the page says which card it took. If the pack had moved on
+before a pick arrived, the page says so and nothing is sent again by itself.
+
+After the last pack the deck builder opens with the suggested deck. What is
+not in the deck is the sideboard; the basic lands stand first and never run
+out. *Suggest lands* fills the deck up to 40 and can be undone for five
+seconds. *Suggest* brings the suggested deck back and asks first if you
+changed it. *Ready* asks once and is final. Changes stay while you look into
+the library or close the page. If the time runs out, a changed deck of at
+least 40 cards is registered as it stands five seconds before, and the lobby
+says so. This also happens with the page closed or in another game, as long as
+the client runs and you stay signed in; the table of that game says nothing.
+Otherwise the suggested deck is played.
+
+The rounds show the standings with every match, and one button for what comes
+next: play, return to the running game, or wait. Equal results
+share a place. A match nobody has been at for ten minutes is lost for
+everybody missing, and the table says so. After a game the client comes back
+here. At the end the drafted deck can be saved to your decks.
+
+Leaving the page keeps the chair and the clock running: the lobby says that a
+draft is running and leads back to it, and on the return it names what the
+house picked meanwhile. While the connection is lost the pack stays on the
+page, the clock runs on and nothing can be picked; after three failed tries a
+button asks at once. Confirming Leave gives up the seat to a house drafter. A
+gateway restart ends every draft, and the page says that it is gone. See
+[draft lifetime and privacy](privacy.md) and [commands and
+timeouts](protocol.md#booster-drafts).
 
 ## Tables and teams
 
@@ -302,10 +328,13 @@ language model of this client, an MCP companion, a model the gateway runs,
 or an open chair before it is given away) the host has two ways, one switch
 at the top of the sheet:
 
-- **One fixed deck**: a click gives the chair that deck and closes the sheet.
+- **One fixed deck**: a click gives the chair that deck.
 - **Random from several**: a click takes a deck or puts it back, up to the
   number the server allows (12). The button at the foot gives the chair the
   set. "3 of 12 chosen" beside it lists only those.
+
+The sheet closes once the table has the decks. If it refuses them, the sheet
+stays open with the choice and says why.
 
 The sheet offers the player's own decks, the house decks and the
 preconstructed decks (`GET /decks/shared`), as tabs with counts. Search,
@@ -332,7 +361,8 @@ knows the set and nothing more. The gateway's rematch draws again from the
 same set (`docs/protocol.md` §"Several decks for an AI's chair").
 
 **Remembered.** The client keeps each AI's last choice on this device
-(`ai-decks.json`: deck ids only, by server and account). The AIs are the six
+(`ai-decks.json`: deck ids only, by server and account; nothing before the
+server has said whose session it is). The AIs are the six
 house levels, each adapter of the language models, each model a gateway
 runs, and MCP companions together. When one of them comes to a new table of
 this player's, its chair gets those decks once (`aidecks::tend`). The chair
@@ -350,7 +380,10 @@ as it is, without a message, because nobody pressed for them.
 then says that this server takes one deck per AI and offers the player's own
 decks only, without *Default deck*. If several are chosen, the client draws
 one at once and the chair names it. The same happens when a server turns out
-not to know sets only once one is sent.
+not to know sets only once one is sent. One deck is sent once: if the server
+refuses it, the sheet says so. If the choice has decks of the server's own,
+which such a server gives no AI, nothing is sent: the sheet says so and keeps
+the player's own decks chosen.
 
 The one-tap game against the house and ranked AIs have no such choice. An
 administrator gives ranked AIs their decks on Central's website.

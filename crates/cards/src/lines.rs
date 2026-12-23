@@ -1501,6 +1501,7 @@ mod tests {
         "Sidequest: Catch a Fish",
         "Sidequest: Hunt the Mark",
         "Sidequest: Raise a Chocobo",
+        "Ultimecia, Time Sorceress",
         "Venat, Heart of Hydaelyn",
         "Vincent Valentine",
         "Eddie Brock",

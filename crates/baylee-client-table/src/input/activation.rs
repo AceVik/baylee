@@ -150,7 +150,9 @@ fn fire_foretell(
 /// reading of these branches, kept in step with them by hand. See
 /// [`baylee_client_core::touch`].
 pub fn activate_card(duel: &mut Duel, object: ObjectId) -> Answer {
-    if select_stack_stop(duel, object) {
+    // A dungeon is no permanent and no question asks for one: a press on its
+    // card is the map's and moves nothing in the game.
+    if super::dungeon::press_card(duel, object) || select_stack_stop(duel, object) {
         return Answer::Took;
     }
     // A second tap on the same card is the send. A tap on a different one is
@@ -456,8 +458,8 @@ pub(crate) fn hand_refusal(duel: &Duel, object: ObjectId) -> Option<Phrase> {
     )
 }
 
-/// A tap that meant nothing else, on a card lying on top of a pile, opens
-/// that pile.
+/// A tap that meant nothing else, on a card lying on top of a pile or on the
+/// one a hover leaves there, opens that pile ([`opens_its_pile`]).
 ///
 /// Last of all the branches above, and that ordering is the rule rather than
 /// an accident: while the engine is asking a player to choose a card out of
@@ -474,7 +476,7 @@ fn open_pile(duel: &mut Duel, object: ObjectId) -> bool {
     let opening = board.pods.iter().find_map(|pod| {
         pod.piles
             .iter()
-            .find(|pile| pile.top == Some(object) && pile.is_browsable())
+            .find(|pile| pile.is_browsable() && opens_its_pile(pile).any(|card| card == object))
             .and_then(|pile| baylee_client_core::BrowseZone::of_pile(pile.kind, pod.player))
     });
     if let Some(zone) = opening {
@@ -614,8 +616,11 @@ fn named_before_the_taps(
 ///
 /// A deed that taps for its mana opens a payment's draft at once: its plan
 /// is the suggestion, lit on the table, and the player corrects it before
-/// saying Pay.
+/// saying Pay. Every arming starts a draft of its own, also of the deed
+/// that was put down a moment ago: life is never still switched on from the
+/// last time.
 pub(super) fn arm(duel: &mut Duel, object: ObjectId, deed: Deed) {
+    duel.forget_draft();
     duel.armed = Some(crate::Armed { object, deed });
     duel.refresh_owed_plan();
 }

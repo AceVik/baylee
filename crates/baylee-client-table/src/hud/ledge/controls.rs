@@ -1,6 +1,7 @@
 //! One touch geometry for the answer tray and its decision sheet.
 #[allow(clippy::wildcard_imports)] // the ledge's vocabulary
 use super::*;
+use crate::shellkit::InputClass;
 use crate::shellkit::tokens::HIT;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -9,13 +10,39 @@ pub(in crate::hud) struct Controls {
     pub(super) gestures: bool,
 }
 
+/// The kind of input a sheet is laid out for: the last one, but never changed
+/// under a finger. The first touch after a mouse makes the input a finger's;
+/// a sheet redrawn for it between the touch and its lift would take the
+/// pressed button away, and the tap with it.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct HeldInput(InputClass);
+
+/// What [`HeldInput::of`] reads: the last kind of input, and the fingers down.
+pub type InputNow<'w> = (Option<Res<'w, InputClass>>, Option<Res<'w, Touches>>);
+
+impl HeldInput {
+    pub(in crate::hud) fn of(&mut self, (input, fingers): &InputNow) -> InputClass {
+        self.under(input.as_deref(), fingers.as_deref())
+    }
+
+    fn under(&mut self, input: Option<&InputClass>, fingers: Option<&Touches>) -> InputClass {
+        // The frame of the lift still belongs to the tap it ends.
+        let pressing = fingers
+            .is_some_and(|fingers| fingers.iter().next().is_some() || fingers.any_just_released());
+        if !pressing {
+            self.0 = input.copied().unwrap_or_default();
+        }
+        self.0
+    }
+}
+
 impl Controls {
-    pub(super) const PHONE: Self = Self {
+    pub(in crate::hud) const PHONE: Self = Self {
         hit: HIT,
         gestures: false,
     };
 
-    pub(super) fn touch(ui: f32) -> Self {
+    pub(in crate::hud) fn touch(ui: f32) -> Self {
         Self {
             // Round outward and leave one layout pixel for snapping. Bound
             // the compensation below even a 640 × 360 fit.
@@ -32,8 +59,13 @@ impl Controls {
         self.hit > 56.
     }
 
-    pub(super) fn size(self, normal: f32) -> f32 {
+    pub(in crate::hud) fn size(self, normal: f32) -> f32 {
         if self.roomy() { normal * 1.32 } else { normal }
+    }
+
+    /// How tall what a finger presses is.
+    pub(in crate::hud) fn finger(self) -> f32 {
+        self.hit.max(HIT)
     }
 
     pub(super) fn panel_width(self) -> f32 {
@@ -153,6 +185,37 @@ impl Controls {
     }
 }
 
+/// The first tap at a table played with the mouse so far: the sheet stands
+/// still under the finger and is a finger's from the next frame.
+#[test]
+fn a_sheet_is_not_redrawn_under_a_finger() {
+    use bevy::input::touch::{TouchInput, TouchPhase, touch_screen_input_system};
+    let mut app = App::new();
+    app.add_message::<TouchInput>()
+        .init_resource::<Touches>()
+        .add_systems(Update, touch_screen_input_system);
+    let mut held = HeldInput::default();
+    let mut frame = |phase: Option<TouchPhase>, input: InputClass| {
+        if let Some(phase) = phase {
+            app.world_mut().write_message(TouchInput {
+                phase,
+                position: Vec2::ONE,
+                window: Entity::PLACEHOLDER,
+                force: None,
+                id: 1,
+            });
+        }
+        app.update();
+        held.under(Some(&input), Some(app.world().resource::<Touches>()))
+    };
+    let (mouse, finger) = (InputClass::Pointer, InputClass::Touch);
+    assert_eq!(frame(None, mouse), mouse);
+    assert_eq!(frame(Some(TouchPhase::Started), finger), mouse);
+    assert_eq!(frame(None, finger), mouse);
+    assert_eq!(frame(Some(TouchPhase::Ended), finger), mouse);
+    assert_eq!(frame(None, finger), finger);
+}
+
 /// The widest a finger's tray may stand between the hand's tools and the
 /// table's doors, about the middle of a `window_w`-wide window.
 #[allow(clippy::cast_precision_loss)] // logical window width
@@ -162,8 +225,8 @@ pub(super) fn tray_room(window_w: i32) -> f32 {
 
 #[test]
 fn both_opening_hand_actions_clear_the_hand_at_phone_scale() {
+    use crate::shellkit::Platform;
     use crate::shellkit::header::testing::{bounds, layout_app};
-    use crate::shellkit::{InputClass, Platform};
     use baylee_client_core::{Interaction, test_support::ViewBuilder};
     use baylee_engine::choice::Pending;
 

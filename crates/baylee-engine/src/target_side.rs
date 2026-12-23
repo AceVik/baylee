@@ -273,7 +273,8 @@ fn modifier_benefit(modifier: &Modifier) -> i32 {
         | Modifier::MustBlock
         | Modifier::MustAttackPlayer(_)
         | Modifier::MustAttackDefender(_)
-        | Modifier::MustAttackSeats(_) => -2,
+        | Modifier::MustAttackSeats(_)
+        | Modifier::CantPhaseIn => -2,
         _ => 0,
     }
 }

@@ -421,6 +421,9 @@ const THIS_OBJECT_READ: &[&str] = &[
     "PutCounterChoice { target: ThisObject,",
     "PutAllCountersFrom { donor: Event, target: ThisObject }",
     "PutAllCountersFrom { donor: Source, target: ThisObject }",
+    // Captain Marvel, Apex Avenger: `resolve::counters`, played in
+    // `mechanics_tests::lane_counters_put`.
+    "PutAllCountersFrom { donor: JustPut { one_of_each: false }, target: ThisObject }",
     "GainControlEx { target: ThisObject,",
     // `resolve::permissions::exile_with_permission` goes through
     // `resolve::zones::moving_objects`, which finds the source.
@@ -637,6 +640,18 @@ const EVENT_OBJECT_READ: &[&str] = &[
     // watches (Reckless Blaze).
     "watch: EventObject,",
     "SuspendCard { target: EventObject,",
+    // `resolve::airbend`, through `resolve::zones::moving_objects` (Monk
+    // Gyatso).
+    "Airbend { what: Target(EventObject) }",
+    // `resolve::grant_about` (Massimo, the Magician).
+    "GrantAboutRemembered { target: EventObject,",
+    // `resolve::immediate` makes the event's object the target of what stands
+    // inside (Loki, God of Lies), played in
+    // `mechanics_tests::cast_and_attack_triggers`.
+    "WithEventObject(",
+    // `resolve::player_number_choices` asks who the event's Aura can enchant
+    // (The Unluckiest Planeswalker), played in its card test.
+    "EnchantableByEventObject(",
 ];
 
 /// How many of a definition's `EventObject`s stand where the engine reads

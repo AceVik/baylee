@@ -124,11 +124,14 @@ pub(super) fn sync_lobby_window(
         return;
     };
     let docked = at_table && ui.docked;
+    let room = ui.room.filter(|_| !at_table);
     let shown = ui.open || docked;
     let frame = if docked {
         Frame::Dock
     } else if at_table {
         Frame::Table
+    } else if room.is_some() {
+        Frame::Room
     } else {
         Frame::Lobby
     };
@@ -148,6 +151,11 @@ pub(super) fn sync_lobby_window(
             width: size.x,
             height: size.y,
         }
+    } else if let Some(room) = room {
+        crate::settings::ChatWindowSize {
+            width: room.width() / zoom.0,
+            height: room.height() / zoom.0,
+        }
     } else {
         lobby_panel_size(
             sizing
@@ -162,8 +170,9 @@ pub(super) fn sync_lobby_window(
     // a line arriving (its list is), nor for the drawer moving it aside.
     // A panel that shuts keeps the place it stood in until it is gone.
     let place_tag = match (at_table, shown, *shape) {
-        (true, false, Some((.., tag))) if tag > 0 => tag,
+        (true, false, Some((.., tag))) if matches!(tag, 1 | 2) => tag,
         _ if docked => 2,
+        _ if room.is_some() => 3,
         _ => u32::from(at_table),
     };
     let now = if shown {
@@ -172,7 +181,11 @@ pub(super) fn sync_lobby_window(
         (false, false, urgent, unread, place_tag)
     };
     let full = shown && !minimised;
-    let want_h = if full { zpx(size.height) } else { Val::Auto };
+    let want_h = if full || room.is_some() {
+        zpx(size.height)
+    } else {
+        Val::Auto
+    };
     let want_w = if shown { zpx(size.width) } else { Val::Auto };
     // A window put over the lobby's other panels stands on the solid glass,
     // so no line of theirs shows through its own; on the painting, docked or
@@ -184,6 +197,14 @@ pub(super) fn sync_lobby_window(
             Val::Auto,
             Val::Px(right),
             Val::Px(foot),
+            BorderRadius::all(Val::Px(frame.radius())),
+            UiRect::all(zpx(1.0)),
+        )
+    } else if let Some(room) = room {
+        (
+            Val::Px(room.min.x),
+            Val::Auto,
+            Val::Px(window.y - room.max.y),
             BorderRadius::all(Val::Px(frame.radius())),
             UiRect::all(zpx(1.0)),
         )
@@ -331,8 +352,12 @@ pub(super) fn sync_lobby_window(
         });
         let grew = !at_table && shape.is_some_and(|s| !s.0 && unread > s.3);
         if *shape != Some(now) && (was_open != shown || !same_place || grew || shape.is_none()) {
-            *pop = Pop::OPENING;
-            *transform = opening_transform;
+            // In the waiting room it is part of the page and is simply there.
+            (*pop, *transform) = if room.is_some() {
+                (Pop::STANDING, UiTransform::default())
+            } else {
+                (Pop::OPENING, opening_transform)
+            };
         } else if pop.closing && shown {
             // Opened again while it shrank: it grows back from there.
             *pop = Pop::OPENING;
@@ -392,7 +417,7 @@ pub(super) fn sync_lobby_window(
             drawn.head = Some(ids.head);
         } else {
             commands.entity(root).add_children(&ids.all());
-            if !docked {
+            if !docked && room.is_none() {
                 let handle = resize::handle_for(&mut commands, frame);
                 commands.entity(root).add_child(handle);
             }
@@ -436,7 +461,7 @@ pub(super) fn sync_lobby_window(
 
 /// What the panel's frame was drawn as: open, minimised, a whisper
 /// waiting, the unread count, and where: 0 in the lobby, 1 over the table,
-/// 2 at its foot.
+/// 2 at its foot, 3 in the waiting room.
 pub(super) type LobbyShape = (bool, bool, bool, u32, u32);
 
 /// The chat window's opening and closing, on [`crate::hud::motion`]'s
@@ -453,6 +478,10 @@ pub(crate) struct Pop {
 impl Pop {
     pub(super) const OPENING: Self = Self {
         t: 0.0,
+        closing: false,
+    };
+    pub(super) const STANDING: Self = Self {
+        t: 1.0,
         closing: false,
     };
     pub(super) const CLOSING: Self = Self {

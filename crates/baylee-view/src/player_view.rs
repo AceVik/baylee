@@ -148,8 +148,8 @@ pub struct PlayerView {
     /// The other active player during a shared team turn.
     #[serde(
         default,
-        skip_serializing_if = "crate::seats::omit_partner",
-        deserialize_with = "crate::seats::read_partner"
+        skip_serializing_if = "crate::seats::omit_legacy",
+        deserialize_with = "crate::seats::read_legacy"
     )]
     pub active_partner: Option<PlayerId>,
     /// The seat the table is waiting for: whoever the pending question is
@@ -728,6 +728,14 @@ impl PlayerView {
     #[must_use]
     pub fn seat(&self, player: PlayerId) -> Option<&SeatView> {
         self.seats.iter().find(|s| s.player == player)
+    }
+
+    /// The seat whose Ring-bearer `creature` is (CR 701.54a), if it is one.
+    #[must_use]
+    pub fn seat_of_ring_bearer(&self, creature: ObjectId) -> Option<&SeatView> {
+        self.seats
+            .iter()
+            .find(|seat| seat.ring_bearer == Some(creature))
     }
 
     /// The object with a given handle, wherever it currently is.

@@ -48,6 +48,9 @@ pub(crate) use presses::save_prefs;
 pub(crate) use reading::window_focused;
 use reading::{covered, mark_read, panel_follows_the_window, stamp_arrivals};
 use resize::{LobbyChatSizing, lobby_panel_size};
+pub(crate) use room::RoomChat;
+#[cfg(test)]
+pub(crate) use room::RoomSlot;
 use tabs::{doors, first_unread, keep_the_tab, panel_intent};
 pub(crate) use tabs::{
     drawn_tabs, open_on_chat, select_tab, shown_group, tab_conv, tab_filter, tab_name,
@@ -280,6 +283,8 @@ pub(crate) enum Frame {
     Table,
     /// The chat at the foot of the table.
     Dock,
+    /// The chat in the waiting room, under the seats.
+    Room,
     Lobby,
 }
 
@@ -292,7 +297,7 @@ impl Frame {
     fn row_h(self) -> f32 {
         match self {
             Self::Dock => dock::HEAD_H,
-            Self::Table | Self::Lobby => LOBBY_ROW_H,
+            Self::Table | Self::Room | Self::Lobby => LOBBY_ROW_H,
         }
     }
 
@@ -301,7 +306,7 @@ impl Frame {
     /// log strip's it grows out of.
     pub(crate) const fn radius(self) -> f32 {
         match self {
-            Self::Lobby => crate::shellkit::tokens::RADIUS_PANEL,
+            Self::Lobby | Self::Room => crate::shellkit::tokens::RADIUS_PANEL,
             Self::Table | Self::Dock => 6.0,
         }
     }
@@ -334,6 +339,7 @@ pub(crate) fn install(app: &mut App) {
                 doors,
                 keep_the_tab,
                 dock::stand,
+                room::stand,
                 stamp_arrivals,
                 note_the_marker,
                 mark_read,
@@ -568,6 +574,7 @@ mod presses;
 pub(crate) mod preview;
 mod reading;
 mod resize;
+mod room;
 pub(crate) mod stops;
 mod tabs;
 #[cfg(test)]

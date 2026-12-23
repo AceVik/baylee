@@ -685,6 +685,8 @@ pub mod hellcat_undying_vigilante;
 pub mod helmut_zemo_mastermind;
 #[path = "soc/herald_of_amity.rs"]
 pub mod herald_of_amity;
+#[path = "msc/hercules_olympian_hero.rs"]
+pub mod hercules_olympian_hero;
 #[path = "msh/hercules_prince_of_power.rs"]
 pub mod hercules_prince_of_power;
 #[path = "msc/hero_in_training.rs"]
@@ -695,6 +697,8 @@ pub mod heroes_for_hire;
 pub mod heroic_feast;
 #[path = "msc/heroic_return.rs"]
 pub mod heroic_return;
+#[path = "msc/heroic_sacrifice.rs"]
+pub mod heroic_sacrifice;
 #[path = "msc/heroic_teamwork.rs"]
 pub mod heroic_teamwork;
 #[path = "msh/hex_magic.rs"]
@@ -1239,6 +1243,8 @@ pub mod quicksilver_pietro_maximoff;
 pub mod quicksilver_speedster;
 #[path = "sos/quill_blade_laureate.rs"]
 pub mod quill_blade_laureate;
+#[path = "msc/quinjet_technician.rs"]
+pub mod quinjet_technician;
 #[path = "soc/quintorius_history_chaser.rs"]
 pub mod quintorius_history_chaser;
 #[path = "sos/rabid_attack.rs"]
@@ -1303,6 +1309,8 @@ pub mod ribtruss_roaster;
 pub mod rick_jones_destined_sidekick;
 #[path = "msh/robot_domination.rs"]
 pub mod robot_domination;
+#[path = "msh/ronin_shadow_stalker.rs"]
+pub mod ronin_shadow_stalker;
 #[path = "sos/root_manipulation.rs"]
 pub mod root_manipulation;
 #[path = "msh/roxxon_brutes.rs"]

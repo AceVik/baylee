@@ -281,6 +281,50 @@ it is one more field after `rad`, which moves `VIEW_VERSION` to 118;
 has no such field: a reader that recognises that layout
 (`seats::with_legacy_mana`) neither reads nor writes it, and it reads as zero.
 
+## The Ring and completed dungeons (view 118)
+
+Three more public fields stand on every seat of a player and a spectator
+view, the same for everybody:
+
+- `ring_temptations`: how often the Ring tempted that player this game (CR
+  701.54), uncapped. How many of the Ring's four abilities are in force is
+  `SeatView::ring_level`, at most four; their words are
+  `baylee_core::ring::ABILITIES`.
+- `ring_bearer`: the creature that player chose, absent while they have none.
+  It is a designation and no characteristic, so it stands on the seat and not
+  on the object; `PlayerView::seat_of_ring_bearer` answers from the creature.
+- `dungeons_completed`: how many dungeons that player completed (CR 309.7).
+  The engine keeps the count and not which ones. The dungeon a player is in is
+  an object of the command zone whose name also says its room
+  (`Dungeon::from_public_name`).
+
+The log says each temptation: `LogEvent::RingTempted` with the player, the
+bearer they chose if they have a creature, and the count. The engine always
+recorded the event, so no hash and no rules revision changes.
+
+The version-113 layout has none of the three fields, by the same gate as
+`experience`; they read as zero and none there, and no worker that writes it
+writes the line.
+
+## The marks of a permanent (view 118)
+
+`PublicObject.marks` says which marks a permanent carries: monstrous (CR
+701.37b), renowned (CR 702.112b), saddled (CR 702.171b), solved (CR 720.3b)
+and harnessed (CR 701.64b). None of them is a characteristic, a counter or a
+status, and nothing else in a view tells them: a player could not see that The
+Soul Stone was harnessed, and paid for it again. They are public, the same for
+every seat and for spectators, and none is told off the battlefield or while
+the permanent is phased out. Suspected and the Ring-bearer have fields of
+their own, and goaded is no mark on the object but an effect, which a view does
+not tell yet.
+
+On the wire it is one number, a bit for each mark in the order of
+`PermanentMark`. A mark added later is a new bit at the end and moves no
+layout; a reader that does not know a bit ignores it. JSON leaves the field
+out where there is none, and the version-113 layout never has it, by the gate
+of `experience`. The seats' narrator names the marks on the board line, and the
+house AI reads them from generation 38 on (`docs/house-ai.md`).
+
 ## Colorless mana pays generic costs first (view 116)
 
 Where the engine chooses which floating units pay a cost, it pays the colored
@@ -492,12 +536,13 @@ that Minion Reflector, Chandra, Flameshaper and Electroduplicate make has
 "sacrifice this token" as its own ability from revision 6, so whoever controls
 it sacrifices it, and Heat Shimmer's has "exile this token"; a copy of such a
 token has the ability too (CR 707.9a). Below it a delayed ability of whoever
-made the token did it, and only to that token. Six more cards follow their
+made the token did it, and only to that token. Seven more cards follow their
 printed words from revision 6: Skyclave Apparition takes no token, Supernatural
 Rescue enchants and Totentanz, Swarm Piper strengthens only your own creature,
 Carrion Cruiser must return a card if there is one, Sigarda, Champion of Light
-puts the rest on the bottom in a random order, and Author of Shadows lets you
-cast the exiled card and not play its land face.
+puts the rest on the bottom in a random order, Author of Shadows lets you cast
+the exiled card and not play its land face, and Chatterfang, Squirrel General
+adds as many Squirrels as there are tokens, not one.
 From revision 6 the "you may" of a triggered ability is one question (CR 603.5)
 on 24 cards that put it twice below it, one question inside the other: Academy
 Wall, Cryptoplasm, Powerbalance, Priest of the Wakening Sun, Sage of the Falls,
@@ -2600,7 +2645,12 @@ and adds no knowledge after the fact.
 
 A seat socket has a burst allowance of 512 frames and then 240 frames per
 second (#284), counted across game and transport frames. Exceeding the
-allowance closes the socket with code 1008. Changing a sharing setting still
+allowance closes the socket with code 1008. The lobby, spectator and chat
+sockets count their frames the same way. Beneath the frames, every socket a
+player opens is read at 512 KiB a second at most, after 4 MiB at once, in
+whatever pieces a message comes. That is above what any socket's own limits
+allow, so a client within them never waits, and one that sends more is read
+later and not closed. Changing a sharing setting still
 builds the teammate's views; only settings that change nothing are free.
 
 Tests: the hidden-information guarantees are in `crates/baylee-gamehost/src/view.rs`,
@@ -6794,6 +6844,9 @@ given to one of them.
 - **What is sent replaces what was there.** Two decks or more are a set; one
   is a fixed deck; an empty list gives the chair back what it plays by
   itself: the deck its seat bridge brought or uploaded, else the house's.
+  A bridge's deck may be another player's, so it is not held to the list
+  here, where the answer would tell the host its cards: the chair is marked
+  `off_list`, and the start refuses it.
 - **Whose decks:** the host's own, one of `GET /decks/shared` played as it
   stands (never copied into the account), or one the host's private library
   lends (`submitted_deck`, "Playing a private library deck" above). Only the
@@ -6806,9 +6859,11 @@ given to one of them.
   the room and not in its way: a table that changed meanwhile does not start
   (`409`, `the room is no longer ready`). A list changed later marks
   the chair `off_list` when any deck of the set breaks it. The decks of one
-  room hold at most 2 MiB of text together (`413`), one body 1 MiB, and an
-  account names decks at most thirty times a minute (`429`), as it starts
-  tables and asks for rematches.
+  room, those its bridges brought included, hold at most 2 MiB of text
+  together (`413`), one body 1 MiB, and an account names decks at most thirty
+  times a minute (`429`), as it starts tables, asks for rematches, picks a
+  list or a format and hands a room on. A rematch plays each deck as it is
+  saved now, and one that grew past the room's 2 MiB as it was.
 - **A deck that breaks its own format** is accepted here as it is on a chair
   of its own, and the listing warns of it. `illegal` names those of the
   shared shelf, with the `legality` a row of `GET /decks` has and for the
@@ -6839,7 +6894,9 @@ given to one of them.
   together. A deck a bridge brings itself, or one it uploads, replaces the
   set only where it would replace a single deck: never one the host chose.
 - **An older gateway** answers both with a `404` that has no body. A client
-  then draws one deck itself, sends that one, and says that it did.
+  then draws one deck itself, sends that one, and says that it did. It holds
+  that for the room it is in and asks again when the room changes: a proxy
+  can answer the same for a newer gateway.
 
 ### Lab tables
 

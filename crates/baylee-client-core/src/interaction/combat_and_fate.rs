@@ -1,13 +1,13 @@
-//! Three questions whose words the engine's prompt does not carry, read off
+//! Four questions whose words the engine's prompt does not carry, read off
 //! what it asks about: the card that would replace a destruction, the one that
-//! says what unspent mana becomes, and what a creature that enters attacking
-//! attacks. The prompts themselves stay as they are: a new one would move the
+//! says what unspent mana becomes, what a creature that enters attacking
+//! attacks, and which counters an ability would put again. The prompts themselves stay as they are: a new one would move the
 //! frozen protocol.
 
 use baylee_core::ids::AbilityRef;
 use baylee_core::types::TypeSet;
 use baylee_engine::choice::{ChoicePrompt, Pending, YesNoPrompt};
-use baylee_view::{Phase, PlayerView};
+use baylee_view::{CounterEntry, Phase, PlayerView, StackItem};
 
 use super::Prompt;
 
@@ -17,6 +17,27 @@ pub(super) fn named_by_its_card(pending: &Pending) -> Option<Prompt> {
     turns_unspent_mana(pending)
         .map(|card| Prompt::UnspentMana { card })
         .or_else(|| replaces_destruction(pending).map(|card| Prompt::ReplaceDestruction { card }))
+}
+
+/// The counters the ability asking "you may" is about ("the same number and
+/// kind of counters"), off its row on the stack: without them the answer is a
+/// guess between a gift and a wound.
+pub(super) fn about_counters<'a>(
+    pending: &Pending,
+    view: &'a PlayerView,
+) -> Option<&'a [CounterEntry]> {
+    let asks = matches!(
+        pending,
+        Pending::YesNo {
+            prompt: YesNoPrompt::MayDo,
+            ..
+        }
+    ) && named_by_its_card(pending).is_none();
+    view.stack
+        .last()
+        .filter(|top| asks && matches!(top.stack_item, Some(StackItem::Ability { .. })))
+        .map(|top| top.counters.as_slice())
+        .filter(|counters| !counters.is_empty())
 }
 
 /// The card that does something instead of the destruction this question is
@@ -144,6 +165,45 @@ mod tests {
             "{mana}"
         );
         assert!(!ask(0).contains("mana"));
+    }
+
+    /// "The same number and kind of counters" is no question without them.
+    #[test]
+    fn a_question_about_counters_names_them() {
+        let ask = Pending::YesNo {
+            player: PlayerId::new(0),
+            prompt: YesNoPrompt::MayDo,
+            source: None,
+        };
+        let mut ability = token(9, 0, "Ability", 0, 0);
+        ability.stack_item = Some(StackItem::Ability {
+            source: token(1, 0, "Bear", 2, 2).id,
+            ability: None,
+            text: None,
+            rules: None,
+            token: None,
+        });
+        let view = |ability: &baylee_view::PublicObject| {
+            ViewBuilder::new(2)
+                .with_stack(vec![ability.clone()])
+                .build()
+        };
+        let plain = line(ask.clone(), &view(&ability));
+        ability.counters = vec![
+            CounterEntry {
+                kind: baylee_view::CounterKind::MINUS_ONE,
+                count: 3,
+            },
+            CounterEntry {
+                kind: baylee_view::CounterKind::Charge,
+                count: 1,
+            },
+        ];
+        let named = line(ask, &view(&ability));
+        assert_eq!(
+            named,
+            format!("{plain} (3 -1/-1 counters, 1 charge counter)")
+        );
     }
 
     /// Only the choice among an opponent's planeswalkers and battles in

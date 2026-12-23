@@ -635,12 +635,12 @@ pub fn pointer_hover(
             // back to the first card in hand.
             // `move_cursor` heals a stale one on its own, so only a card that
             // has left both places is cleared. A card under the top of a pile
-            // is drawn only once the hover opens the pile's fan, so the grid
-            // is asked last.
+            // is drawn only once the hover opens the pile's fan, and one the
+            // open browser lists is not drawn on the table at all.
             HoverSource::Elsewhere => {
                 hand_cards.iter().any(|(h, _)| h.object == object)
                     || cards.iter().any(|v| v.object == object)
-                    || cursor_grid(&duel).iter().flatten().any(|id| *id == object)
+                    || seen_in_a_pile(&duel, object)
             }
         };
         if !alive {

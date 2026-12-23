@@ -52,6 +52,8 @@ pub(crate) enum List {
     /// The Ranked page's left matchmaking desk.
     #[cfg(not(target_arch = "wasm32"))]
     RankedDesk,
+    /// The waiting room's rules, beside seats that scroll by themselves.
+    RoomRules,
     /// Play's deck picker (Change deck).
     DeckPicker,
     /// The Create table / Edit rules sheet, independent of the deck check.
@@ -105,6 +107,7 @@ pub(crate) struct Scrolled {
     ranked: f32,
     #[cfg(not(target_arch = "wasm32"))]
     ranked_desk: f32,
+    room_rules: f32,
     deck_picker: f32,
     table_rules: f32,
     standings: f32,
@@ -163,6 +166,7 @@ impl Scrolled {
             List::Ranked => self.ranked,
             #[cfg(not(target_arch = "wasm32"))]
             List::RankedDesk => self.ranked_desk,
+            List::RoomRules => self.room_rules,
             List::DeckPicker => self.deck_picker,
             List::TableRules => self.table_rules,
             List::Standings => self.standings,
@@ -203,6 +207,7 @@ impl Scrolled {
             List::Ranked => self.ranked = at,
             #[cfg(not(target_arch = "wasm32"))]
             List::RankedDesk => self.ranked_desk = at,
+            List::RoomRules => self.room_rules = at,
             List::DeckPicker => self.deck_picker = at,
             List::TableRules => self.table_rules = at,
             List::Standings => self.standings = at,

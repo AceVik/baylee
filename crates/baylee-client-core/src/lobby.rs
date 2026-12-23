@@ -160,6 +160,8 @@ pub enum Field {
     /// What the Replays screen's list is being searched for: players and
     /// commanders (`replay::library::Filters::query`).
     ReplaySearch,
+    /// Which set a draft is to be opened from: a name, a code or a year.
+    DraftSearch,
     /// The password again, asked before the account is deleted (#292). The
     /// confirmation's own box and never the sign-in form's, so a password
     /// half-typed on one is not sent from the other.
@@ -171,6 +173,10 @@ pub enum Field {
     SettingsSearch,
     /// What the page of ban lists is searched for ([`Lobby::open_bans`]).
     BanSearch,
+    /// The display name an account without one chooses, on the account page of
+    /// the settings. Its own box and not the registration form's, whose rules
+    /// it shares.
+    OwnName,
 }
 
 /// How the line under the form should read.
@@ -1396,8 +1402,12 @@ pub struct Lobby {
     deck_tags: TextBuffer,
     /// The Replays screen's search ([`Field::ReplaySearch`]).
     replay_search: TextBuffer,
+    /// The draft door's search ([`Field::DraftSearch`]).
+    draft_search: TextBuffer,
     /// The settings screen's search ([`Field::SettingsSearch`]).
     settings_search: TextBuffer,
+    /// The account page's display name ([`Field::OwnName`]).
+    own_name: TextBuffer,
     /// The settings screen stands over whatever screen this is: its search
     /// is then the one box typed into.
     settings_open: bool,
@@ -1662,6 +1672,7 @@ impl Lobby {
             Field::Username => FieldKind::Username,
             Field::Gateway => FieldKind::Url,
             Field::DisplayName
+            | Field::OwnName
             | Field::GuestName
             | Field::GatewaySearch
             | Field::Search
@@ -1669,6 +1680,7 @@ impl Lobby {
             | Field::DeckFolder
             | Field::DeckTags
             | Field::ReplaySearch
+            | Field::DraftSearch
             | Field::SettingsSearch
             | Field::BanSearch
             | Field::RoomName
@@ -1723,8 +1735,10 @@ impl Lobby {
             Field::DeckFolder => &self.deck_folder,
             Field::DeckTags => &self.deck_tags,
             Field::ReplaySearch => &self.replay_search,
+            Field::DraftSearch => &self.draft_search,
             Field::SettingsSearch => &self.settings_search,
             Field::BanSearch => &self.bans.search,
+            Field::OwnName => &self.own_name,
             Field::AccountPassword => &self.account_password,
         }
     }
@@ -2419,8 +2433,8 @@ impl Lobby {
     }
 
     /// Says whether the settings screen stands over this one: while it does,
-    /// its search ([`Field::SettingsSearch`]) is the one box a key types
-    /// into, and when it goes the search's caret goes with it.
+    /// its own boxes ([`Field::SettingsSearch`], [`Field::OwnName`]) are the
+    /// ones a key types into, and when it goes their caret goes with it.
     pub fn set_settings_open(&mut self, open: bool) {
         self.settings_open = open;
     }
@@ -2445,15 +2459,14 @@ impl Lobby {
         if self.caret_parked {
             return false;
         }
-        // The settings screen stands over every screen and has one box.
-        if self.settings_open {
-            return self.focus == Field::SettingsSearch;
+        // The settings screen stands over every screen and has these alone.
+        let of_settings = matches!(self.focus, Field::SettingsSearch | Field::OwnName);
+        if self.settings_open || of_settings {
+            return self.settings_open && of_settings;
         }
-        if self.bans_open() {
-            return self.focus == Field::BanSearch;
-        }
-        if matches!(self.focus, Field::SettingsSearch | Field::BanSearch) {
-            return false;
+        // So does the page of ban lists, and has its search.
+        if self.bans_open() || self.focus == Field::BanSearch {
+            return self.bans_open() && self.focus == Field::BanSearch;
         }
         match self.screen {
             // One form at a time: the address without a gateway, the
@@ -2484,8 +2497,10 @@ impl Lobby {
                 | Field::DeckFolder
                 | Field::DeckTags
                 | Field::ReplaySearch
+                | Field::DraftSearch
                 | Field::SettingsSearch
                 | Field::BanSearch
+                | Field::OwnName
                 | Field::AccountPassword => false,
             },
             Screen::Table => match self.focus {
@@ -2519,7 +2534,7 @@ impl Lobby {
                         && (self.awaiting.is_none()
                             || self.room_edit.as_ref().is_some_and(|d| d.host))
                 }
-                Field::Search => !self.offline(),
+                Field::Search | Field::DraftSearch => !self.offline(),
                 Field::DeckSearch | Field::DeckFolder | Field::DeckTags | Field::ReplaySearch => {
                     true
                 }
@@ -3048,8 +3063,10 @@ impl Lobby {
             Field::DeckFolder => &mut self.deck_folder,
             Field::DeckTags => &mut self.deck_tags,
             Field::ReplaySearch => &mut self.replay_search,
+            Field::DraftSearch => &mut self.draft_search,
             Field::SettingsSearch => &mut self.settings_search,
             Field::BanSearch => &mut self.bans.search,
+            Field::OwnName => &mut self.own_name,
             Field::AccountPassword => &mut self.account_password,
         }
     }

@@ -912,6 +912,45 @@ fn a_new_hand_is_taken_for_a_smaller_one() {
     }
 }
 
+/// "You may put the same number and kind of counters on this": the row of the
+/// ability says which they are.
+#[test]
+fn counters_put_again_are_taken_for_what_they_are() {
+    use baylee_view::{CounterEntry, CounterKind, StackItem};
+    static AGAIN: [Effect; 1] = [Effect::MayDo {
+        effects: &[Effect::PutAllCountersFrom {
+            donor: baylee_cards_dsl::CounterDonor::JustPut { one_of_each: false },
+            target: baylee_cards_dsl::TargetSpec::ThisObject,
+        }],
+    }];
+    for (kind, takes) in [
+        (CounterKind::PLUS_ONE, true),
+        (CounterKind::MINUS_ONE, false),
+    ] {
+        let mut v = view(0, &[20, 20], vec![creature(1, ME, 4, 4)]);
+        let mut row = creature(9, ME, 0, 0);
+        row.stack_item = Some(StackItem::Ability {
+            source: obj(1),
+            ability: None,
+            text: None,
+            rules: None,
+            token: None,
+        });
+        row.counters = vec![CounterEntry { kind, count: 3 }];
+        v.stack = vec![row];
+        let answer = agent().act_with_context(
+            &v,
+            &may(None),
+            &DecisionContext {
+                source: Some(obj(1)),
+                effects: &AGAIN,
+                ..Default::default()
+            },
+        );
+        assert_eq!(answer, PlayerAction::YesNo(takes), "{kind:?}");
+    }
+}
+
 /// Its own spell, whose X it announced: five is worth taking when it paid for
 /// less and not when it paid for more.
 #[test]

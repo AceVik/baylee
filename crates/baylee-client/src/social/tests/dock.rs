@@ -1,23 +1,27 @@
-//! The chat at the foot of the table: it opens by itself on the table's
-//! tab, takes no key and no place the hand needs, and stays folded once the
-//! player folded it.
+//! The chat at the foot of the table: folded until the player takes it out,
+//! and then on the table's tab at every table. It takes no key and no place
+//! the hand needs.
 
 use baylee_client_core::social::{ChatTab, TabFilter};
 use bevy::prelude::*;
 
 use super::older::{FIRST, SECOND, hear, rig, sit};
 use super::pane::Rig;
-use crate::settings::ClientSettings;
+use crate::settings::{ClientSettings, TableChat};
 use crate::social::window::{ChatPress, Part};
 use crate::social::{ChatUi, SocialHost};
 use crate::ui_button::testing;
 use crate::{ChatDoor, Duel, DuelPhase};
 
-/// Seated at a table being played, in a window `width` wide.
+/// Seated at a table being played, in a window `width` wide, with the chat
+/// taken out at a table before.
 pub(super) fn at_a_table(width: f32) -> Rig {
     let mut rig = rig();
     let world = rig.app.world_mut();
-    world.insert_resource(ClientSettings::default());
+    world.insert_resource(ClientSettings {
+        table_chat: TableChat::Open,
+        ..ClientSettings::default()
+    });
     world.insert_resource(Duel::default());
     world
         .resource_mut::<NextState<DuelPhase>>()
@@ -82,7 +86,7 @@ fn door(rig: &mut Rig) {
 }
 
 #[test]
-fn a_table_opens_with_its_chat_at_the_foot_and_the_keys_stay_the_games() {
+fn once_taken_out_the_chat_stands_at_the_foot_and_the_keys_stay_the_games() {
     let mut rig = at_a_table(1280.0);
     assert!(ui(&rig).docked && !ui(&rig).open);
     assert_eq!(ui(&rig).tab, ChatTab::Table);
@@ -109,6 +113,26 @@ fn a_table_opens_with_its_chat_at_the_foot_and_the_keys_stay_the_games() {
 
     press(&mut rig, &ChatPress::Field);
     assert!(ui(&rig).typing, "a press into the field is asking");
+}
+
+/// Before anybody took it out only its button is there, with what waits
+/// unread; a press on it takes the chat out, and that is kept.
+#[test]
+fn a_first_table_has_its_chat_folded_and_counts_what_is_said() {
+    let mut rig = at_a_table(1280.0);
+    rig.app.insert_resource(ClientSettings::default());
+    rig.frames(3);
+    assert!(!ui(&rig).docked && !ui(&rig).open);
+    assert!(taken(&rig) <= 0.0, "the hand has its whole bar");
+    hear(&mut rig, FIRST, "hello");
+    rig.frames(3);
+    assert_eq!(unread(&rig), 1, "counted on its button");
+    door(&mut rig);
+    assert!(ui(&rig).docked && !ui(&rig).open);
+    assert_eq!(unread(&rig), 0, "and read once it stands");
+    let kept = serde_json::to_string(rig.app.world().resource::<ClientSettings>()).unwrap();
+    let kept: ClientSettings = serde_json::from_str(&kept).unwrap();
+    assert!(kept.table_chat.is_open(), "also after the next start");
 }
 
 /// The dock lies under everything the client puts over the table. What is

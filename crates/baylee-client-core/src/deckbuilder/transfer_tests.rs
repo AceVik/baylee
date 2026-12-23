@@ -350,34 +350,14 @@ fn a_saved_export_never_replaces_a_file_that_is_there() {
 /// file too large costs a list that was already read.
 #[test]
 fn a_dropped_file_is_read_as_a_paste_and_a_picture_is_said_to_be_none() {
-    let dir = std::env::temp_dir().join(format!("baylee-drop-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("a folder");
-    let list = dir.join("elves.dec");
-    std::fs::write(&list, "\u{feff}4 Forest\n1 Lightning Bolt\n").expect("written");
-    let picture = dir.join("deck.png");
-    std::fs::write(&picture, [0x89, b'P', b'N', b'G', 0, 0, 0, 13]).expect("written");
-    let film = dir.join("film.txt");
-    std::fs::write(&film, "1 Forest\n".repeat(40_000)).expect("written");
-
-    let read = super::transfer::read_deck_file(&list).expect("read");
+    let read = super::transfer::file_text("\u{feff}4 Forest\n1 Lightning Bolt\n".as_bytes());
     assert_eq!(
         read.as_deref(),
         Some("4 Forest\n1 Lightning Bolt\n"),
         "the text, without an editor's byte-order mark"
     );
-    assert_eq!(
-        super::transfer::read_deck_file(&picture).expect("read"),
-        None
-    );
-    let long = super::transfer::read_deck_file(&film)
-        .expect("read")
-        .expect("text");
-    assert_eq!(
-        long.len(),
-        baylee_deckio::MAX_DOCUMENT_BYTES + 1,
-        "never more than one byte past the limit is read"
-    );
+    let picture = [0x89, b'P', b'N', b'G', 0, 0, 0, 13];
+    assert_eq!(super::transfer::file_text(&picture), None);
 
     let mut b = builder();
     b.open_import();
@@ -392,10 +372,11 @@ fn a_dropped_file_is_read_as_a_paste_and_a_picture_is_said_to_be_none() {
     // A wrong file dropped on a list that was read leaves the list alone.
     b.import_file(None);
     assert_eq!(b.import_review().map(|r| r.rows().len()), Some(2));
-    // A file too large is refused as a paste too large is.
-    b.import_file(Some(&long));
+    b.import_too_large();
+    assert_eq!(b.import_review().map(|r| r.rows().len()), Some(2));
+    b.import_clear();
+    b.import_too_large();
     assert!(texts(&b.import_lines(Lang::En)).contains("too large"));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// History's Export… writes a saved version's rows, printings and all, and
@@ -631,4 +612,36 @@ fn a_baylee_file_brings_its_format_into_a_new_deck_and_takes_it_out_again() {
         baylee_cards::formats::FREEFORM,
         "a word the builder does not offer is left out"
     );
+}
+
+/// What is the player's alone is closed to everybody else on the computer,
+/// and a file that could not be written whole is not left there.
+#[test]
+fn a_private_file_is_its_owner_s_and_half_a_file_is_none() {
+    use std::io::Write as _;
+    let dir = std::env::temp_dir().join(format!("baylee-private-{}", uuid::Uuid::now_v7()));
+    let saved = super::transfer::save_private(&dir, "account.json", "{}").expect("saved");
+    assert_eq!(std::fs::read_to_string(&saved).unwrap(), "{}");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mode = std::fs::metadata(&saved).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
+    let full = super::transfer::save_new(
+        &dir,
+        "account.json",
+        &mut std::fs::OpenOptions::new(),
+        |mut file| {
+            file.write_all(b"{\"half\":")?;
+            Err(std::io::ErrorKind::StorageFull.into())
+        },
+    );
+    assert_eq!(
+        full.expect_err("full").kind(),
+        std::io::ErrorKind::StorageFull
+    );
+    let left: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().collect();
+    assert_eq!(left.len(), 1, "only the first one: {left:?}");
+    std::fs::remove_dir_all(&dir).expect("cleared");
 }

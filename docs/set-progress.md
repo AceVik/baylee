@@ -61,8 +61,8 @@ remaining" claim was incorrect. This complete inventory supersedes those counts.
 
 ## The fourth bundle of the reader lanes — 2026-12-23
 
-- **237 cards enter.** 35 of them are played in a card test of their own, 15 of
-  those written by hand. The other 202 are the reader's, and the sweeps over
+- **245 cards enter.** 45 of them are played in a card test of their own, 15 of
+  those written by hand. The other 200 are the reader's, and the sweeps over
   the whole pool play them. A review compared each definition with its Oracle
   text, and `xtask oracle-check` asked once more for every printed word no part
   of a definition answers.
@@ -75,8 +75,8 @@ remaining" claim was incorrect. This complete inventory supersedes those counts.
   finished card reads differently without a decision.
 - The reader takes 29,713 of 34,491 scripts in full, 29,472 before. A card
   that reads and has had no review stays out of the pool.
-- `xtask validate`: 29,432 of 29,782 cards finished, 2,753 of them
-  hand-owned and 26,679 machine-owned; 350 stubs.
+- `xtask validate`: 29,440 of 29,790 cards finished, 2,753 of them
+  hand-owned and 26,687 machine-owned; 350 stubs.
 
 ## The third bundle of the reader lanes — 2026-12-23
 

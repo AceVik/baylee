@@ -255,7 +255,12 @@ pub(super) fn add_present_systems(app: &mut App) {
                 // above — and a frame is nothing to a number that hangs for
                 // a second, where guessing the position from the shelf and
                 // the tilt would be the bar's layout written out twice.
-                lifeflash::flash_life_changes.after(hud::place_seat_bars),
+                // The Ring's sign grows out of the same bar.
+                (
+                    lifeflash::flash_life_changes,
+                    hud::ringmark::show_the_temptation,
+                )
+                    .after(hud::place_seat_bars),
                 // The veil behind a dialog that holds the whole answer. After
                 // the rebuild, because the veil *is* part of the retained tree
                 // and is spawned clear: how far the fade has risen lives in
@@ -314,6 +319,15 @@ pub(super) fn add_present_systems(app: &mut App) {
                     // Cards another seat revealed, after the shelf for the
                     // log's reason (both hang off the overlay's root).
                     hud::revealed::sync.after(hud::sync_ledge),
+                    // The map of a dungeon, on the same terms; its marker and
+                    // its words after either sheet that may hold one.
+                    (
+                        hud::dungeonmap::sheet::sync,
+                        hud::dungeonmap::walk_the_marker,
+                        hud::dungeonmap::read_the_room,
+                    )
+                        .chain()
+                        .after(hud::sync_drawer),
                     // Its hovered card's edge, once the sheet and the hover
                     // of this frame are both settled.
                     hud::revealed::light_the_hovered

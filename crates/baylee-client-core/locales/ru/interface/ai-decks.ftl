@@ -33,6 +33,7 @@ AiDecksAgain =
 AiDecksRemember = Запомнить для этого ИИ
 AiDecksRemembered = Те же колоды, что и в прошлый раз
 AiDecksOneHere = Этот сервер принимает одну колоду на ИИ. Если выбрать несколько, одна выпадет сразу.
+AiDecksOnlyYours = ИИ не может играть колодами этого сервера. Выберите из своих.
 # Arguments: deck
 AiDecksDrawnNow = Выпала колода: { $deck }. Этот сервер принимает только одну колоду на ИИ.
 AiDecksLoading = Загружаем остальные колоды…

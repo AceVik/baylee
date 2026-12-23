@@ -321,7 +321,7 @@ impl HeuristicAgent {
         let victim = self.pick_defender(view, &opponents);
         // Indexed once for the whole decision: every step below
         // looks creatures up by handle, one per creature.
-        let board = board::Board::new(view);
+        let board = board::Board::new(view).played_by(self.profile);
         let report = search::attackers_on(
             &board,
             squad,
@@ -563,7 +563,7 @@ impl HeuristicAgent {
                     self.work.nodes(self.profile.node_budget()),
                 );
                 self.work.spend(u64::from(nodes));
-                let board = board::Board::new(view);
+                let board = board::Board::new(view).played_by(self.profile);
                 combat::keep_bounds(&board, &blockers, &bounds, &mut pairs);
                 let demand_of = |b: ObjectId, a: ObjectId| -> u64 {
                     demands
@@ -1538,10 +1538,11 @@ pub fn mana_converters(
 
 /// The life activating mana ability `index` of `id` costs the seat, damage
 /// included (a painland's 1), as the seat's readers weigh it: a source the
-/// seat's life could not survive is no source.
+/// seat's life could not survive is no source. `None` is a basic land's own
+/// tap, which has no index.
 #[must_use]
-pub fn mana_ability_harm(view: &PlayerView, id: ObjectId, index: u32) -> i32 {
-    policy::mana_ability_harm(view, id, Some(index))
+pub fn mana_ability_harm(view: &PlayerView, id: ObjectId, index: impl Into<Option<u32>>) -> i32 {
+    policy::mana_ability_harm(view, id, index.into())
 }
 
 /// Whether `object` on the battlefield may match `filter`, a filter written on

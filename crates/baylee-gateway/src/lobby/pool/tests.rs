@@ -75,7 +75,7 @@ fn a_waiting_chair_with_a_set_has_no_deck_to_be_read() {
     mixed.give_set(vec![deck("a", "commander"), deck("b", "modern")]);
     assert_eq!(mixed.deck_format(), Some(FREEFORM));
     // The format would tell which of the two was drawn.
-    mixed.deck = mixed.pool.first().map(|one| one.deck.clone());
+    mixed.deck = mixed.pool.first().map(|one| Deck::clone(&one.deck));
     assert_eq!(mixed.deck_format(), Some(FREEFORM));
 }
 
@@ -155,6 +155,29 @@ fn a_rematch_plays_the_set_as_it_is_saved_now() {
     game.refresh_decks(&known);
     // Lent, stored, and deleted since.
     assert_eq!(game.seats[1].deck_name, "Deck a / New b / Deck c");
+}
+
+/// What was bounded when it was named is bounded when it is played again: a
+/// deck that grew past what a room may hold is played as it was.
+#[test]
+fn a_rematch_takes_no_deck_that_grew_past_the_rooms_bound() {
+    let mut game = table();
+    let grown = |id: &str, bytes: usize| {
+        let mut now = deck(id, "freeform");
+        now.name = format!("New {id}");
+        now.description = Some("x".repeat(bytes));
+        (id.to_owned(), now.into())
+    };
+    let known: HashMap<String, Pooled> = [
+        grown("a", MAX_ROOM_TEXT / 2),
+        grown("b", MAX_ROOM_TEXT / 2),
+        grown("c", 10),
+    ]
+    .into();
+    game.refresh_decks(&known);
+    assert_eq!(game.seats[1].deck_name, "New a / Deck b / New c");
+    let held: usize = game.seats.iter().map(LobbySeat::deck_text).sum();
+    assert!(held <= MAX_ROOM_TEXT, "{held}");
 }
 
 #[test]

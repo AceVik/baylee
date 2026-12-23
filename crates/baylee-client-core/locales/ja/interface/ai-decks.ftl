@@ -27,6 +27,7 @@ AiDecksAgain =
 AiDecksRemember = このAI用に記憶する
 AiDecksRemembered = 前回と同じデッキ
 AiDecksOneHere = このサーバーでは、AI1人につきデッキは1つです。複数選ぶと、すぐに1つが抽選されます。
+AiDecksOnlyYours = このサーバーのデッキはAIに使えません。自分のデッキから選んでください。
 # Arguments: deck
 AiDecksDrawnNow = 抽選されたデッキ：{ $deck }。このサーバーでは、AI1人につきデッキは1つです。
 AiDecksLoading = ほかのデッキを読み込み中…

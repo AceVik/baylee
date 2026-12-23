@@ -1747,7 +1747,14 @@ fn damage_of_at_least_so_much() {
             "condition = Some(Condition::TriggerOnly(&Condition::AmountAtLeast(Amount::EventAmount, 5)))",
         ],
     );
-    refuses(&watcher("EQ1"));
+    holds(
+        &watcher("EQ1"),
+        &[
+            "Trigger::DealsExactDamageToPlayer { source: &Filter::ControlledByYou, player: PlayerRel::EachPlayer, amount: 1 }",
+        ],
+    );
+    refuses(&watcher("EQX"));
+    refuses(&watcher("LE1"));
     refuses(&watcher("GEX"));
 }
 
@@ -2362,4 +2369,230 @@ fn what_becomes_attached() {
     assert!(refused_with_tokens(&bramble("Creature")));
     // Compared with the Aura itself.
     refuses(&brood("TargetRelativeToSource$ Permanent.nonLand+cmcLEX"));
+}
+
+/// "Spend this mana only to cast an Equipment spell or activate an equip
+/// ability": kinds of payments, beside or instead of spells.
+#[test]
+fn mana_for_kinds_of_payments() {
+    let source = |only: &str| {
+        gadget(
+            "Narrow Spring",
+            &format!("A:AB$ Mana | Cost$ T | Produced$ R | RestrictValid$ {only}"),
+        )
+    };
+    for (only, parts) in [
+        (
+            "Spell.Clue,Activated.Equip",
+            &[
+                "ManaUse::Only(&[PaymentKind::MatchingSpell, PaymentKind::Ability(ActivatedAbilityKind::Equip)])",
+                "artifact::CLUE",
+            ][..],
+        ),
+        (
+            "Activated.PowerUp",
+            &[
+                ".restricted_for(&Filter::Any, SpendRider::None, ManaUse::Only(&[PaymentKind::Ability(ActivatedAbilityKind::PowerUp)]))",
+            ],
+        ),
+        (
+            "Spell.Instant,Spell.Sorcery,Activated.ClassLevelUp",
+            &["PaymentKind::MatchingSpell, PaymentKind::Ability(ActivatedAbilityKind::ClassLevel)"],
+        ),
+        (
+            "Spell.isCastFaceDown,Static.isTurnFaceUp+Creature",
+            &[
+                "ManaUse::Only(&[PaymentKind::FaceDownSpell, PaymentKind::TurningFaceUp])).for_abilities_matching(&Filter::CREATURE)",
+            ],
+        ),
+        (
+            "Spell.Enchantment,Static.Unlock,Static.isTurnFaceUp",
+            &[
+                "restricted_for(&Filter::ENCHANTMENT",
+                "[PaymentKind::MatchingSpell, PaymentKind::UnlockingDoor, PaymentKind::TurningFaceUp]",
+            ],
+        ),
+        (
+            "Static.Foretelling,Spell.Instant,Spell.Sorcery",
+            &["[PaymentKind::MatchingSpell, PaymentKind::Foretelling]"],
+        ),
+        (
+            "Spell.Disturb,Spell.Instant,Spell.Sorcery",
+            &["[PaymentKind::MatchingSpell, PaymentKind::DisturbSpell]"],
+        ),
+    ] {
+        holds(&source(only), parts);
+    }
+    for bad in [
+        // Of what is turned up and whose ability is activated, only one can
+        // be narrowed.
+        "Activated.Equip,Static.isTurnFaceUp+Creature",
+        "Static.ManifestUp+Creature,Static.MorphUp",
+        "Static.Foretelling,Spell.withForetell",
+        "CostContainsX",
+    ] {
+        refuses(&source(bad));
+    }
+}
+
+/// "Whenever a source you control deals exactly 1 damage to you and whenever a
+/// spell or ability you control causes you to lose exactly 1 life": one ability
+/// for two events, which counts its resolutions for both.
+#[test]
+fn exactly_one_damage_or_one_life() {
+    let both = |damage: &str, life: &str| {
+        format!(
+            "Name:Thorn Pact\nManaCost:1 B\nTypes:Enchantment\n\
+             T:Mode$ DamageDone | ValidTarget$ You | ValidSource$ Card.YouCtrl,Emblem.YouCtrl | {damage} | TriggerZones$ Battlefield | Execute$ Go\n\
+             T:Mode$ LifeLost | ValidPlayer$ You | {life} | TriggerZones$ Battlefield | Execute$ Go | Secondary$ True\n\
+             SVar:Go:DB$ PutCounter | Defined$ Self | CounterType$ CHARGE | CounterNum$ 1 | SubAbility$ Card\n\
+             SVar:Card:DB$ Draw | ConditionCheckSVar$ X | ConditionSVarCompare$ EQ2\n\
+             SVar:X:Count$ResolvedThisTurn\n\
+             Oracle:none."
+        )
+    };
+    let (damage, life) = (
+        "DamageAmount$ EQ1",
+        "ValidCause$ SpellAbility.YouCtrl | LifeAmount$ EQ1",
+    );
+    holds(
+        &both(damage, life),
+        &[
+            "Trigger::AnyOf(&[Trigger::DealsExactDamageToPlayer { source: &Filter::ControlledByYou, player: PlayerRel::You, amount: 1 }, \
+             Trigger::LosesExactLifeTo { who: PlayerRel::You, by: PlayerRel::You, amount: 1 }])",
+            "Effect::IfResolvedTimesThisTurn { times: 2, then: &[",
+        ],
+    );
+    for (damage, life) in [
+        ("DamageAmount$ GE1", life),
+        (damage, "ValidCause$ SpellAbility.OppCtrl | LifeAmount$ EQ1"),
+        (damage, "ValidCause$ SpellAbility.YouCtrl | LifeAmount$ GE1"),
+        (damage, "ValidCause$ SpellAbility.YouCtrl"),
+        (damage, "LifeAmount$ EQ1"),
+    ] {
+        refuses(&both(damage, life));
+    }
+}
+
+/// "For each player who controlled a permanent destroyed this way".
+#[test]
+fn a_search_for_each_player_who_lost_something() {
+    let sweep = |count: &str| {
+        sorcery(
+            "Sand Storm",
+            &format!(
+                "A:SP$ DestroyAll | ValidCards$ Artifact | RememberDestroyed$ True | SubAbility$ Search\n\
+                 SVar:Search:DB$ ChangeZone | Origin$ Library | Destination$ Battlefield | ChangeType$ Land.Basic | Tapped$ True | ChangeNum$ X | SubAbility$ Done\n\
+                 SVar:Done:DB$ Cleanup | ClearRemembered$ True\n\
+                 SVar:X:{count}"
+            ),
+        )
+    };
+    holds(
+        &sweep("PlayerCountRememberedController$Amount"),
+        &[
+            "count: Amount::PlayersThisWay(ThisWay::Destroyed(&Filter::Any)), ",
+            "find: &Find::BATTLEFIELD_TAPPED, optional: false }",
+        ],
+    );
+    refuses(&sweep("PlayerCountRememberedController$LifeTotal"));
+}
+
+/// "All damage that would be dealt to you and creatures you control is dealt
+/// to the chosen creature instead", and what it leaves when it dies.
+#[test]
+fn a_chosen_creature_takes_all_the_damage() {
+    let shield = |whom: &str, left: &str| {
+        format!(
+            "Name:Last Watch\nManaCost:1 W\nTypes:Instant\n\
+             A:SP$ Effect | ValidTgts$ Creature.YouCtrl | ReplacementEffects$ Magnet | RememberObjects$ Targeted | ExileOnMoved$ Battlefield | SubAbility$ Later\n\
+             SVar:Magnet:Event$ DamageDone | ActiveZones$ Battlefield | ValidTarget$ {whom} | DamageTarget$ Remembered | ReplaceWith$ Onto\n\
+             SVar:Onto:DB$ ReplaceEffect | VarName$ Affected | VarValue$ Remembered | VarType$ Card\n\
+             SVar:Later:DB$ DelayedTrigger | Mode$ ChangesZone | RememberObjects$ Targeted | ValidCard$ Card.IsTriggerRemembered | Origin$ Battlefield | Destination$ Graveyard | ThisTurn$ True | Execute$ Pass\n\
+             SVar:Pass:DB$ PutCounter | ValidTgts$ Creature.YouCtrl | TargetMin$ 0 | TargetMax$ 1 | CounterType$ EachFromSource | EachFromSource$ {left} | SubAbility$ Card\n\
+             SVar:Card:DB$ Draw\n\
+             Oracle:none."
+        )
+    };
+    let died = "TriggeredCardLKICopy";
+    holds(
+        &shield("You,Creature.YouCtrl", died),
+        &[
+            "modifier: Modifier::RedirectDamageToAffected { sources: &Filter::Any, recipients: DamageRecipients::PlayersOrPermanents(PlayerRel::You, &Filter::YOUR_CREATURE), combat: None }, duration: Duration::UntilEndOfTurn }",
+            "trigger: &Trigger::Dies(&Filter::This), watch: TriggerRemember::FirstTarget",
+            "Effect::PutAllCountersFrom { donor: CounterDonor::Event, target:",
+        ],
+    );
+    holds(
+        &shield("You,Permanent.YouCtrl", died),
+        &["recipients: DamageRecipients::PlayersOrTheirPermanents(PlayerRel::You)"],
+    );
+    refuses(&shield("You,Creature.OppCtrl", died));
+    refuses(&shield("You,Creature.YouCtrl", "ThisTurnCast"));
+}
+
+/// "When you spend this mana to cast an Aura spell this turn, create a token."
+#[test]
+fn a_token_for_the_mana_spent() {
+    let tap = |spent: &str| {
+        format!(
+            "Name:Lucky Stone\nManaCost:2\nTypes:Artifact\n\
+             A:AB$ Mana | Cost$ T | Produced$ Any | TriggersWhenSpent$ When\n\
+             SVar:When:Mode$ SpellCast | ValidCard$ {spent} | Execute$ Go\n\
+             SVar:Go:DB$ Token | TokenScript$ r_1_1_goblin | TokenOwner$ You\n\
+             Oracle:none."
+        )
+    };
+    holds_with_tokens(
+        &tap("Enchantment"),
+        &["SpendRider::Effects(&[Effect::CreateToken"],
+    );
+    assert!(refused_with_tokens(&tap("Enchantment.IsRemembered")));
+}
+
+/// "For each Aura attached to you, attach it to an opponent of your choice."
+#[test]
+fn auras_go_to_a_player_of_your_choice() {
+    let mut c = cats();
+    c.enchantment = vec!["Aura".into()];
+    c.normalize();
+    let give = |cards: &str, attach: &str| {
+        let text = sorcery(
+            "Pass It On",
+            &format!(
+                "A:SP$ Draw | NumCards$ 1 | SubAbility$ Each\n\
+                 SVar:Each:DB$ RepeatEach | RepeatSubAbility$ Move | RepeatCards$ {cards}\n\
+                 SVar:Move:DB$ Attach | Object$ Remembered | {attach}"
+            ),
+        );
+        let card = transcode(&parse(&text), &c, None)?;
+        Some(format!("{}{}", card.statics, card.abilities.join("\n")))
+    };
+    let on_you = "Aura.AttachedTo Player.You";
+    let given = give(on_you, "PlayerChoices$ Opponent").expect("read in full");
+    for part in [
+        "Filter::AttachedToPlayer(PlayerRel::You)",
+        "filter: PlayerFilter::EnchantableByEventObject(PlayerRel::EachOpponent), random: false,",
+        "then: &[Effect::AttachObject { object: TargetSpec::EventObject, to: TargetSpec::Player(PlayerRel::Chosen), optional: false }]",
+    ] {
+        assert!(given.contains(part), "`{part}` is missing from:\n{given}");
+    }
+    for (cards, attach) in [
+        ("Aura.YouCtrl", "PlayerChoices$ Opponent"),
+        (on_you, "PlayerChoices$ Player.IsRemembered"),
+    ] {
+        assert_eq!(give(cards, attach), None, "{cards}, {attach}");
+    }
+}
+
+/// "For each dilemma you've faced this turn."
+#[test]
+fn dilemmas_of_the_turn_are_counted() {
+    holds(
+        &sorcery(
+            "Hard Choices",
+            "A:SP$ GainLife | LifeAmount$ X\nSVar:X:Count$YouFaceDilemmaThisTurn",
+        ),
+        &["Amount::TimesDoneThisTurn(PlayerRel::You, &[TurnDeed::FaceDilemma])"],
+    );
 }

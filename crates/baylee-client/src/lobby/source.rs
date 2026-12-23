@@ -252,24 +252,26 @@ fn code(images: &mut Assets<Image>, url: &str) -> Option<Code> {
 /// one the tile drew, and nothing else is ever opened.
 pub(super) fn open(press: super::front::FrontPress, state: &LobbyState) {
     if let Some(url) = address_of(press, state) {
-        open_address(&url, state);
+        launch(url, state);
     }
 }
 
-/// Opens an address another surface drew, checked as [`open`]'s are.
-pub(super) fn open_address(url: &str, state: &LobbyState) {
-    let Some(url) = web_address(url) else {
-        return;
-    };
+/// Opens a page of ours a control names in the player's browser, on their
+/// click, checked as [`open`] checks it.
+pub(crate) fn open_address(url: &str, state: &LobbyState) {
+    if let Some(url) = web_address(url) {
+        launch(url, state);
+    }
+}
+
+#[cfg_attr(not(test), allow(unused_variables))] // a test reads what was opened
+fn launch(url: String, state: &LobbyState) {
     #[cfg(test)]
     if let Ok(mut urls) = state.opened_urls.lock() {
         urls.push(url);
     }
     #[cfg(not(test))]
-    {
-        let _ = state;
-        browse(&url);
-    }
+    browse(&url);
 }
 
 /// The address a front-door press opens, if it opens one: the one hook

@@ -4449,6 +4449,17 @@ The offer and payment share this admission rule. An unrelated payment excludes
 mana reserved for an instructed cast; eligible land mana abilities can still
 consume the reserved mana while producing the chosen spell's payment.
 
+`ManaUse::Only(&[PaymentKind, …])` lists the payments a restriction names when
+they are more than spells and sources: an ability of one kind
+(`PaymentKind::Ability(ActivatedAbilityKind::Equip)`; a power-up ability, a
+Class level), turning a permanent face up, unlocking a door, foretelling, a
+spell cast face down or for its disturb cost, and
+`PaymentKind::MatchingSpell` for the spells of the restriction's own filter.
+`for_abilities_matching` narrows the source of the ability or the permanent
+turned up. A seat is told of a source and not of its abilities, so
+`LegalActions::restricted_taps` names a source only where such mana pays for
+everything that source still owes.
+
 `cargo xtask codegen --subtypes` regenerates only the append-only subtype table;
 `--check` verifies it without writing. It can be used independently of a corpus
 checkout and does not rewrite card implementations. The Scryfall catalog reader
@@ -7087,9 +7098,10 @@ Sentences the reader learned with those cards (19.12.2026), each general and non
   control deals damage, if at least one permanent or player was dealt exactly 2
   of that damage": once for each source and event, to however many. All combat
   damage of a step is one event (CR 510.2), and so is what one instruction
-  deals. "Deals exactly 1 damage to you" is about one player and needs no
-  trigger of its own: `Trigger::DealsDamageToPlayer` with a condition on
-  `Amount::EventAmount`.
+  deals. "Deals exactly 1 damage to you" is about one player and, alone, needs
+  no trigger of its own: `Trigger::DealsDamageToPlayer` with a condition on
+  `Amount::EventAmount`. Beside another event in one ability it is
+  `Trigger::DealsExactDamageToPlayer`.
 - "Sacrifice them at the beginning of the next end step" (encore,
   `CopyCleanup`, `sacrifice_at_next_end_step`) is one delayed trigger about all
   tokens of the instruction. The engine writes its `SacrificeDelayedObjects`;
@@ -7137,6 +7149,35 @@ player": Auras and Curses on a player, whoever controls them (CR 303.4b).
 "For each Aura attached to you, attach it to an opponent of your choice" is
 `Effect::ForEachMatching` over it, with `Effect::ChoosePlayerEx` and
 `Effect::AttachObject { object: TargetSpec::EventObject, .. }` inside.
+
+### Exactly one life, damage taken for others, and phased-out permanents (23.12.2026)
+
+- `Trigger::DealsExactDamageToPlayer { source, player, amount }` is "whenever a
+  source you control deals exactly 1 damage to you", once for each source.
+  `Trigger::LosesExactLifeTo { who, by, amount }` is "whenever a spell or
+  ability you control causes you to lose exactly 1 life": by an effect of it,
+  or by life paid as its cost (CR 119.4). Life lost with damage is the damage's
+  doing (CR 120.3a) and is not heard a second time. A card that says both in one
+  sentence has one ability, `Trigger::AnyOf(&[…])`, so
+  `Effect::IfResolvedTimesThisTurn` counts for both. The journal names whose
+  spell or ability it was (`GameEvent::LifeLostTo`) only in a game with a card
+  that listens. (A condition on `Amount::EventAmount` would be asked of every
+  event of the list, which is why the number stands in the trigger.)
+- `DamageRecipients::PlayersOrPermanents(who, filter)` is "you and creatures you
+  control" where `PlayersOrTheirPermanents` is "and permanents". With
+  `Modifier::RedirectDamageToAffected` on a target it is "all damage that would
+  be dealt to you and creatures you control is dealt to the chosen creature
+  instead".
+- `PlayerFilter::EnchantableByEventObject(who)` leaves of `who` the players the
+  event object, an Aura, can enchant (CR 303.4c): "attach it to an opponent of
+  your choice" offers no other.
+- `Amount::PlayersThisWay(what)` is how many players had a part in what was just
+  done: "for each player who controlled a permanent destroyed this way".
+- `TurnDeed::FaceDilemma` counts "for each dilemma you've faced this turn": one
+  for each spell or ability a mode was chosen for, however many modes.
+- `Modifier::CantPhaseIn` is "permanents can't phase in" (CR 702.26a). It
+  reaches permanents that are phased out, and one that phases in together with
+  others keeps none of them out.
 
 ### The opponent whose turn it is, and casts within a total (23.12.2026)
 

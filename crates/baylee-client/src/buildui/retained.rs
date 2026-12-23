@@ -94,6 +94,8 @@ impl Whole {
 #[derive(Clone, PartialEq)]
 #[allow(clippy::struct_excessive_bools)] // independent facts the bar shows
 struct HeaderKey {
+    /// A draft's clock stands in the header.
+    clock: bool,
     adventure_edits: Option<u32>,
     editing: Option<String>,
     dirty: bool,
@@ -125,6 +127,8 @@ struct TitleKey {
 #[derive(Clone, PartialEq)]
 #[allow(clippy::struct_excessive_bools)] // independent facts the toolbar shows
 struct ToolbarKey {
+    /// Drafted cards that are not in the deck.
+    left_over: usize,
     text: TextBuffer,
     typing: bool,
     panel_open: bool,
@@ -218,6 +222,8 @@ struct OverKey {
 /// The deck head's key: the commander slot, the tabs, the grouping.
 #[derive(Clone, PartialEq)]
 struct HeadKey {
+    /// The lands put in by themselves can be taken out again.
+    undo: bool,
     commanders: Vec<usize>,
     commander_rows: Vec<Option<Entry>>,
     counts: (u32, u32, u32, u32, u32),
@@ -618,6 +624,7 @@ fn header_key(env: &Env) -> HeaderKey {
     let deck = env.deck();
     let state = env.state;
     HeaderKey {
+        clock: state.draft_clock(),
         adventure_edits: deck.adventure().then(|| deck.changes()),
         editing: deck.editing().map(str::to_owned),
         dirty: deck.dirty(),
@@ -656,6 +663,7 @@ fn toolbar_key(env: &Env) -> ToolbarKey {
     let state = env.state;
     let deck_key = deck.editing().unwrap_or("new");
     ToolbarKey {
+        left_over: deck.left_over(),
         text: deck.buffer(BuildField::Search).clone(),
         typing: super::pool::search_has_caret(env),
         panel_open: deck.pool_panel().is_some(),
@@ -759,6 +767,7 @@ fn head_key(env: &Env) -> HeadKey {
     let deck = env.deck();
     let ui = env.ui();
     HeadKey {
+        undo: env.state.draft_undoes(),
         commanders: deck.commanders().to_vec(),
         commander_rows: deck
             .commanders()

@@ -29,6 +29,7 @@ AiDecksAgain =
 AiDecksRemember = Mémoriser pour cette IA
 AiDecksRemembered = Les mêmes decks que la dernière fois
 AiDecksOneHere = Ce serveur accepte un seul deck par IA. Si vous en choisissez plusieurs, un deck est tiré tout de suite.
+AiDecksOnlyYours = Une IA ne peut pas jouer les decks de ce serveur. Choisissez parmi les vôtres.
 # Arguments: deck
 AiDecksDrawnNow = Tiré maintenant : { $deck }. Ce serveur accepte un seul deck par IA.
 AiDecksLoading = Chargement des autres decks…

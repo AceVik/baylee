@@ -96,6 +96,7 @@ impl Plugin for LobbyPlugin {
         #[cfg(not(target_arch = "wasm32"))]
         deck_appearance::install(app);
         challenges::install(app);
+        drafting::install(app);
         #[cfg(not(target_arch = "wasm32"))]
         ranked::install(app);
         #[cfg(not(target_arch = "wasm32"))]
@@ -145,6 +146,9 @@ impl Plugin for LobbyPlugin {
         #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
         resume::install(app);
         crate::flip::install(app);
+        // The system's file dialog (the profile picture, a deck to import).
+        crate::filepick::install(app);
+        crate::account::install(app);
         app.init_resource::<thumbnails::Cache>()
             .init_resource::<thumbnails::ArtCache>()
             .init_resource::<thumbnails::palette::Taken>()

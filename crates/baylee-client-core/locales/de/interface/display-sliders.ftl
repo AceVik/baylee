@@ -38,7 +38,7 @@ RowMusic = Musik
 HelpMusic = Musik für Titelbildschirm, Lobby und Spiel
 HelpMuteUnfocused = Stille, während ein anderes Fenster vorn ist
 RowTableSounds = Tischklänge
-HelpTableSounds = Aus, halb oder voll auf jedem Gerät; Aus hat Vorrang vor jedem Regler
+HelpTableSounds = Gilt auf allen deinen Geräten; Aus ist stärker als jeder Regler hier
 HelpLanguage = Die Sprache der Oberfläche und, wo das Gateway sie hat, der Kartentexte
 RowTextSize = Textgröße
 HelpTextSize = Fünf Stufen für jeden Bildschirm außerhalb des Tisches · Strg/Cmd + = − 0

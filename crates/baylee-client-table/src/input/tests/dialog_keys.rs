@@ -168,15 +168,19 @@ fn the_cursor_keys_move_a_held_card_and_nothing_else() {
 }
 
 /// A search sheet a question opened, its filter box holding the keyboard
-/// (as `browser_takes_the_keyboard` leaves it), in an app with the table's
-/// whole keyboard system.
+/// (as `browser_takes_the_keyboard` leaves it).
 fn a_search_sheet_typing() -> (bevy::prelude::App, bevy::prelude::Entity) {
+    let mut duel = duel_searching(1);
+    duel.browser.start_typing();
+    under_the_keyboard(duel)
+}
+
+/// `duel` in an app with the table's whole keyboard system.
+pub(super) fn under_the_keyboard(duel: crate::Duel) -> (bevy::prelude::App, bevy::prelude::Entity) {
     use bevy::input::ButtonInput;
     use bevy::input::keyboard::KeyboardInput;
     use bevy::prelude::*;
     let mut app = App::new();
-    let mut duel = duel_searching(1);
-    duel.browser.start_typing();
     app.init_resource::<ButtonInput<KeyCode>>()
         .init_resource::<crate::prefs::Prefs>()
         .init_resource::<crate::table::CameraRig>()
@@ -191,7 +195,7 @@ fn a_search_sheet_typing() -> (bevy::prelude::App, bevy::prelude::Entity) {
     (app, window)
 }
 
-fn a_key(
+pub(super) fn a_key(
     app: &mut bevy::prelude::App,
     window: bevy::prelude::Entity,
     code: bevy::prelude::KeyCode,
@@ -216,9 +220,10 @@ fn a_key(
             window,
         });
     app.update();
-    app.world_mut()
-        .resource_mut::<ButtonInput<KeyCode>>()
-        .clear();
+    // Up again, or the same key pressed next would be one held down.
+    let mut held = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+    held.release(code);
+    held.clear();
 }
 
 /// The library search a tutor opened (beta.6 QA): its filter box held the

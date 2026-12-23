@@ -323,14 +323,13 @@ impl Tx<'_> {
     /// excluded for cards owned by you, without falsely rejecting Exile,
     /// Graveyard, Command, or Library spells (whose default `CastHistory` is
     /// still `from_hand`).
-    pub(super) fn wave28c_cant_cast_spell_from_hand_restriction()
-    -> (String, Option<&'static str>, Option<String>) {
+    pub(super) fn wave28c_cant_cast_spell_from_hand_restriction() -> super::mana::SpendRestriction {
         (
             "Filter::Not(&Filter::And(&[Filter::OwnedByYou, \
              Filter::Or(&[Filter::InZone(ZoneRef::Hand), \
              Filter::And(&[Filter::InZone(ZoneRef::Stack), Filter::CastFromHand])])]))"
                 .to_string(),
-            Some("ManaUse::NonSpellPaymentsOrMatchingSpells"),
+            Some("ManaUse::NonSpellPaymentsOrMatchingSpells".into()),
             None,
         )
     }

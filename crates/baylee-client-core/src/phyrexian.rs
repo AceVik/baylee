@@ -48,7 +48,7 @@ pub fn stepped(by_life: u32, symbols: u32, life: i32) -> u32 {
 pub struct Readout {
     /// The life total now.
     pub before: i32,
-    /// The total once the switched symbols are paid.
+    /// The total once everything the payment takes from it is paid.
     pub after: i32,
 }
 
@@ -64,12 +64,13 @@ pub enum Tone {
 }
 
 impl Readout {
-    /// The total `life` with `by_life` paid from it.
+    /// The total `life` with `by_life` paid from it, and the `taps`' own
+    /// life: a Mana Confluence's 1, a painland's damage.
     #[must_use]
-    pub fn of(life: i32, by_life: u32) -> Self {
+    pub fn of(life: i32, by_life: u32, taps: i32) -> Self {
         Self {
             before: life,
-            after: life - life_of(by_life),
+            after: life.saturating_sub(life_of(by_life).saturating_add(taps)),
         }
     }
 
@@ -176,11 +177,42 @@ pub fn answers(
     Some(asked)
 }
 
-/// `cost` as the engine must be charging it, for a deed it offers against
-/// the pool as it stands: with as much less generic as it takes for some way
-/// of paying to be open. A printed price is what this side reads for an
-/// ability, and a reduction on the board (CR 601.2f) is only visible in the
-/// offer itself.
+/// [`answers`] where `cost` is the most the engine may be charging, and a
+/// reduction nobody here can see may make it less.
+///
+/// Less generic mana never closes a way that was open, so a symbol is still
+/// never taken another way than chosen in silence; but it can open one, and
+/// then a question comes that `cost` did not foretell. Where all symbols are
+/// paid alike that question is the player's. Where they are not, it would
+/// take the answer meant for the next symbol, so every lower price must come
+/// to the same questions, or the deed is not sent.
+#[must_use]
+pub fn answers_at_most(
+    cost: &ManaCost,
+    by_life: u32,
+    life: i32,
+    pays: impl Fn(&ManaCost) -> bool,
+) -> Option<Vec<bool>> {
+    let asked = answers(cost, by_life, life, &pays)?;
+    let alike = by_life == 0 || by_life.count_ones() == cost.phyrexian_count().min(8);
+    let same = |less: u32| {
+        answers(&cost.with_less_generic(less), by_life, life, &pays).as_ref() == Some(&asked)
+    };
+    (alike || (1..=cost.generic_total()).all(same)).then_some(asked)
+}
+
+/// Whether `price` is `cost` or `cost` with less generic mana.
+#[must_use]
+pub fn at_most(price: &ManaCost, cost: &ManaCost) -> bool {
+    price.generic_total() <= cost.generic_total()
+        && price.with_less_generic(u32::MAX) == cost.with_less_generic(u32::MAX)
+}
+
+/// The most the engine can be charging for a deed it offers against the pool
+/// as it stands, where `cost` is the most it could charge at all: with as
+/// much less generic as it takes for some way of paying to be open. A
+/// printed price is what this side reads for an ability, and a reduction on
+/// the board (CR 601.2f) is only visible in the offer itself.
 #[must_use]
 pub fn price_on_offer(cost: &ManaCost, life: i32, pays: impl Fn(&ManaCost) -> bool) -> ManaCost {
     let mut price = *cost;
@@ -225,11 +257,74 @@ mod tests {
 
     #[test]
     fn the_readout_warns_when_little_or_nothing_is_left() {
-        assert_eq!(Readout::of(20, 0b1).after, 18);
-        assert_eq!(Readout::of(20, 0b1).tone(), Tone::Calm);
-        assert_eq!(Readout::of(3, 0).tone(), Tone::Calm, "nothing is paid");
-        assert_eq!(Readout::of(7, 0b1).tone(), Tone::Low);
-        assert_eq!(Readout::of(4, 0b11).tone(), Tone::Last);
+        assert_eq!(Readout::of(20, 0b1, 0).after, 18);
+        assert_eq!(Readout::of(20, 0b1, 0).tone(), Tone::Calm);
+        assert_eq!(Readout::of(3, 0, 0).tone(), Tone::Calm, "nothing is paid");
+        assert_eq!(Readout::of(7, 0b1, 0).tone(), Tone::Low);
+        assert_eq!(Readout::of(4, 0b11, 0).tone(), Tone::Last);
+        assert_eq!(
+            Readout::of(5, 0b11, 1).tone(),
+            Tone::Last,
+            "the land that pays the rest takes the last one"
+        );
+    }
+
+    /// `{G/U/P}`: either colour, or 2 life (CR 107.4f).
+    #[test]
+    fn a_hybrid_phyrexian_symbol_is_settled_as_any_other() {
+        let cost = ManaCost::parse("{1}{G/U/P}");
+        assert_eq!(cost.phyrexian_count(), 1);
+        let blue = ManaPoolView {
+            blue: 1,
+            colorless: 1,
+            ..Default::default()
+        };
+        let pays = |price: &ManaCost| manaplan::plan(price, &blue, &[]).is_some();
+        assert_eq!(answers(&cost, 0, 20, pays), Some(vec![false]));
+        assert_eq!(answers(&cost, 0b1, 20, pays), Some(vec![true]));
+        assert_eq!(answers(&cost, 0, 20, pool(1, 0, 1)), None, "no colour");
+    }
+
+    /// Red and one more float for `{R/P}` under a tax of 2: at that price the
+    /// red is spent on the tax and only life is open. Not to be sent, though
+    /// the printed price is paid.
+    #[test]
+    fn a_dearer_price_than_the_printed_one_is_not_paid_with_life() {
+        let printed = ManaCost::parse("{B/P}");
+        let taxed = ManaCost::parse("{2}{B/P}");
+        let floats = pool(1, 0, 1);
+        assert_eq!(answers_at_most(&printed, 0, 20, &floats), Some(vec![false]));
+        assert_eq!(price_on_offer(&taxed, 20, &floats), taxed);
+        assert_eq!(answers_at_most(&taxed, 0, 20, &floats), None);
+        assert_eq!(answers_at_most(&taxed, 0b1, 20, &floats), Some(vec![]));
+    }
+
+    /// `{1}{W/P}{B/P}` with one black: at the full price white is life and
+    /// unasked; with the generic gone black could pay itself either way too.
+    /// A mixed choice whose questions depend on the price is not sent.
+    #[test]
+    fn a_mixed_choice_needs_the_same_questions_at_every_price() {
+        let cost = ManaCost::parse("{1}{B/P}{B/P}");
+        for pool_of in [pool(1, 0, 1), pool(2, 0, 0), pool(2, 0, 1)] {
+            let asked = answers(&cost, 0b01, 20, &pool_of);
+            let free = answers(&cost.with_less_generic(1), 0b01, 20, &pool_of);
+            assert_eq!(
+                answers_at_most(&cost, 0b01, 20, &pool_of),
+                asked.clone().filter(|_| asked == free)
+            );
+        }
+        assert!(at_most(
+            &ManaCost::parse("{B/P}"),
+            &ManaCost::parse("{1}{B/P}")
+        ));
+        assert!(!at_most(
+            &ManaCost::parse("{2}{B/P}"),
+            &ManaCost::parse("{1}{B/P}")
+        ));
+        assert!(!at_most(
+            &ManaCost::parse("{W/P}"),
+            &ManaCost::parse("{1}{B/P}")
+        ));
     }
 
     #[test]

@@ -256,6 +256,10 @@ pub enum DamageRecipients {
     /// (Torbran, Thane of Red Fell; Gisela; Solphim: "an opponent or a
     /// permanent an opponent controls").
     PlayersOrTheirPermanents(crate::effect::PlayerRel),
+    /// Players matching the relation, or permanents matching the filter with
+    /// the effect's controller as "you" (Heroic Sacrifice: "you and creatures
+    /// you control").
+    PlayersOrPermanents(crate::effect::PlayerRel, &'static Filter),
 }
 
 /// What a continuous effect changes.
@@ -2703,6 +2707,12 @@ pub enum Modifier {
         /// Whose, relative to the effect's controller.
         who: crate::PlayerRel,
     },
+    // Lane "values" (from lane "triggers2").
+    /// The affected permanent can't phase in, neither in an untap step nor by
+    /// an effect (CR 702.26a, 101.2; "Permanents can't phase in", "It can't
+    /// phase in for as long as you control …"). It reaches permanents that are
+    /// phased out; what phased out with one stays out with it (CR 702.26g).
+    CantPhaseIn,
 }
 
 /// What is done another way ([`Modifier::DoesInstead`]).
@@ -2826,9 +2836,24 @@ pub enum ActivatedAbilityKind {
     /// Cycling and typecycling abilities (CR 702.29a, 702.29e).
     Cycling,
     // --- end of lane "statics" ---
+    // --- lane "values" ---
+    /// A Class's level abilities (CR 716.2a).
+    ClassLevel,
+    // --- end of lane "values" ---
 }
 
 impl ActivatedAbilityKind {
+    /// Every kind there is, in the order they are declared.
+    pub const ALL: [Self; 7] = [
+        Self::Boast,
+        Self::Ninjutsu,
+        Self::PowerUp,
+        Self::Equip,
+        Self::Crew,
+        Self::Cycling,
+        Self::ClassLevel,
+    ];
+
     /// Whether `ability` is one of this kind, read off what the keyword stands
     /// for: a definition holds no keyword's name.
     #[must_use]
@@ -2881,6 +2906,7 @@ impl ActivatedAbilityKind {
                 .any(|part| matches!(part, CostPart::Crew(_))),
             Self::Cycling => ability.is_cycling(),
             Self::PowerUp => reduction == POWER_UP,
+            Self::ClassLevel => matches!(effects, [Effect::SetClassLevel(_)]),
         }
     }
 }
@@ -3684,6 +3710,7 @@ impl Modifier {
             | Self::RollAdditionalDieIgnoreLowest
             | Self::CastSpellsFromGraveyard
             | Self::CantPhaseOut
+            | Self::CantPhaseIn
             | Self::Goaded
             | Self::MaxBlockers(_)
             | Self::PreventNoncombatDamageFrom(_)
@@ -5036,6 +5063,7 @@ mod tests {
             Modifier::InsteadOfDestruction(DestructionInstead::SacrificeSourceForIndestructible),
             Modifier::DrawBeforeConniving,
             Modifier::MustAttackDefender(crate::DefenderIs::Monarch),
+            Modifier::CantPhaseIn,
             Modifier::CantActivate,
             Modifier::ChosenNameCantActivate,
             Modifier::SpellCastLimitPerTurn {

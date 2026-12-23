@@ -18,7 +18,7 @@ card!(
     scryfall_id = "b1ad67bd-6f37-434b-b6b4-876b4c238a43",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::TRAMPLE.union(KeywordSet::INDESTRUCTIBLE),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Shai-Hulud",
         mana_cost = mana!("{6}{G}{G}{G}"),
