@@ -265,6 +265,7 @@ mod talruum_piper;
 mod taniwha;
 mod tatyova_benthic_druid;
 mod telim_tor;
+mod tergrid_god_of_fright;
 mod the_wretched;
 mod thicket_basilisk;
 mod thragtusk;

@@ -89,6 +89,7 @@ mod stronghold_discipline;
 mod sunder_from_within;
 mod swelter;
 mod swirling_sandstorm;
+mod tales_of_the_ancestors;
 mod taste_of_paradise;
 mod tendrils_of_agony;
 mod thunder_of_hooves;

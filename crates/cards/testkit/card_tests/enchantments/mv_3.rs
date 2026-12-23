@@ -29,6 +29,7 @@ mod contemplation;
 mod convalescent_care;
 mod dark_prophecy;
 mod deadapult;
+mod death_s_oasis;
 mod dense_foliage;
 mod destructive_flow;
 mod divine_sacrament;

@@ -12,6 +12,7 @@ mod arc_lightning;
 mod ashes_to_ashes;
 mod bala_ged_recovery;
 mod bargain;
+mod blow_your_house_down;
 mod bog_down;
 mod bridgeworks_battle;
 mod brush_with_death;

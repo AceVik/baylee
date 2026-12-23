@@ -18,6 +18,7 @@ mod consume_spirit;
 mod cruel_edict;
 mod dai_li_indoctrination;
 mod damn;
+mod dance_of_the_manse;
 mod death_stroke;
 mod demonic_tutor;
 mod desperate_research;

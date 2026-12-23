@@ -11,6 +11,7 @@ mod akki_avalanchers;
 mod alabaster_leech;
 mod ali_baba;
 mod ana_disciple;
+mod archfiend_s_vessel;
 mod armorer_guildmage;
 mod auriok_transfixer;
 mod avacyn_s_pilgrim;

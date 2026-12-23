@@ -134,6 +134,7 @@ mod dwarven_thaumaturgist;
 mod dwarven_vigilantes;
 mod dwarven_warriors;
 mod ebonblade_reaper;
+mod egon_god_of_death;
 mod eiganjo_dynastorian;
 mod el_hajjaj;
 mod elite_javelineer;
