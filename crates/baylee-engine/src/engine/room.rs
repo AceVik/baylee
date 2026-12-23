@@ -75,7 +75,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if super::casting::pay_mana_for(
             &mut self.state,
             player,
-            super::casting::SpendFor::OtherFrom(origin),
+            super::casting::SpendFor::Special(origin, super::casting::PaidAction::UnlockDoor),
             &cost,
         )
         .is_none()

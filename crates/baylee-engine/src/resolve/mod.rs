@@ -2742,7 +2742,8 @@ pub(super) fn players_of(
         // and what it is now — a card in a graveyard, or no object at all —
         // is controlled by nobody. An event about a permanent that is still
         // there (an enter trigger) has no look-back entry and answers with
-        // the controller it has now. A player who has since left the game
+        // the controller it has now, or with the opponent under whom it
+        // entered where the trigger is about an opponent's. A player who has since left the game
         // is nobody's "that player" (CR 800.4a).
         PlayerRel::ControllerOfEvent => event_controller_of_resolution(state, res)
             .into_iter()
@@ -2813,6 +2814,11 @@ fn event_controller_of_resolution(state: &GameState, res: &Resolution) -> Option
                 .event_identity()
                 .and_then(|(r, _)| res.subject.remembered_by_ref(r))
                 .map(|rem| rem.lki.controller)
+        })
+        .or_else(|| {
+            res.subject.event_source_version.is_none().then(|| {
+                crate::trigger::keeps_entered_under(state, res.on_stack, res.event_object)
+            })?
         })
         .or_else(|| {
             res.event_object.and_then(|id| {

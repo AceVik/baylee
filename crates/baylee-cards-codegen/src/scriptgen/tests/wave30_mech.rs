@@ -111,16 +111,28 @@ fn duskmourn_eerie_and_room_fully_unlocked_triggers() {
         gy_eerie.abilities
     );
 
+    // How often it has resolved counts for both events, so it is one ability.
+    let shared = read_w30(
+        "Name:Attic Watcher\nManaCost:1 W B\nTypes:Creature\nPT:3/3\n\
+         T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Enchantment.YouCtrl | TriggerZones$ Battlefield | Execute$ D\n\
+         T:Mode$ FullyUnlock | ValidCard$ Card.Room | ValidPlayer$ You | Secondary$ True | TriggerZones$ Battlefield | Execute$ D\n\
+         SVar:D:DB$ Draw | NumCards$ 1 | ConditionCheckSVar$ R | ConditionSVarCompare$ EQ2\n\
+         SVar:R:Count$ResolvedThisTurn",
+    );
+    assert_eq!(shared.abilities.len(), 1, "{:?}", shared.abilities);
+    assert!(
+        shared.abilities[0].contains("Trigger::AnyOf(&[Trigger::EntersBattlefield(")
+            && shared.abilities[0]
+                .contains(", Trigger::RoomFullyUnlocked { who: PlayerRel::You }]), &[Effect::IfResolvedTimesThisTurn { times: 2,"),
+        "{:?}",
+        shared.abilities
+    );
+
     for bad in [
         "Name:BadUnlockCard\nManaCost:1 U\nTypes:Creature\nPT:1/1\n\
          T:Mode$ FullyUnlock | ValidCard$ Creature | ValidPlayer$ You | Execute$ D\nSVar:D:DB$ Draw | NumCards$ 1",
         "Name:BadUnlockWho\nManaCost:1 U\nTypes:Creature\nPT:1/1\n\
          T:Mode$ FullyUnlock | ValidCard$ Card.Room | ValidPlayer$ ActivePlayer | Execute$ D\nSVar:D:DB$ Draw | NumCards$ 1",
-        "Name:BadSharedResolvedCount\nManaCost:1 W B\nTypes:Creature\nPT:3/3\n\
-         T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Enchantment.YouCtrl | TriggerZones$ Battlefield | Execute$ D\n\
-         T:Mode$ FullyUnlock | ValidCard$ Card.Room | ValidPlayer$ You | Secondary$ True | TriggerZones$ Battlefield | Execute$ D\n\
-         SVar:D:DB$ Draw | NumCards$ 1 | ConditionCheckSVar$ R | ConditionSVarCompare$ EQ2\n\
-         SVar:R:Count$ResolvedThisTurn",
     ] {
         assert!(refused_w30(bad), "must refuse:\n{bad}");
     }

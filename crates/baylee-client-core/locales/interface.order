@@ -1105,6 +1105,10 @@ TapWithPower
 PowerTally
 CollectEvidenceWithManaValue
 ExileForSymbols
+SymbolsTally
+SymbolsMissing
+ManaValueTally
+TotalMissing
 ChooseUpTo
 ChooseNewTarget
 ChooseNewTargetOrKeep
@@ -1414,7 +1418,6 @@ ArmedPlay
 ArmedActivate
 ArmedSuspend
 TraySuspended
-TraySymbols
 ArmedSuspendNow
 ArmedForetell
 ArmedForetellNow
@@ -5151,6 +5154,7 @@ SideColoredCreature
 OptionDestroyArtifacts
 OptionSacrificeNontokenCreature
 FacedControllerDraws
+FacedControllerSurveils
 FacedMillDamage
 FacedMillLoseLife
 FacedExileFreeCast

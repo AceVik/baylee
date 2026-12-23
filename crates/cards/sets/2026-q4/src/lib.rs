@@ -157,6 +157,8 @@ pub mod c_70_000_light_years_from_home;
 pub mod campus_crier;
 #[path = "trk/cantankerous_captain.rs"]
 pub mod cantankerous_captain;
+#[path = "trk/captain_benjamin_sisko.rs"]
+pub mod captain_benjamin_sisko;
 #[path = "trk/captain_james_t_kirk.rs"]
 pub mod captain_james_t_kirk;
 #[path = "trc/captain_janeway_endgame.rs"]
@@ -1099,6 +1101,8 @@ pub mod saavik_stoic_student;
 pub mod saheeli_consul_of_oversight;
 #[path = "fra/saheeli_jewel_of_avishkar.rs"]
 pub mod saheeli_jewel_of_avishkar;
+#[path = "mbc/sahir_visitor_in_darkness.rs"]
+pub mod sahir_visitor_in_darkness;
 #[path = "trk/salt_vampire.rs"]
 pub mod salt_vampire;
 #[path = "trc/sam_kirk_xenoanthropologist.rs"]
@@ -1321,6 +1325,8 @@ pub mod the_best_of_both_worlds;
 pub mod the_borg_queen;
 #[path = "trk/the_caretaker.rs"]
 pub mod the_caretaker;
+#[path = "trk/the_city_on_the_edge_of_forever.rs"]
+pub mod the_city_on_the_edge_of_forever;
 #[path = "trk/the_destruction_of_praxis.rs"]
 pub mod the_destruction_of_praxis;
 #[path = "trk/the_doctor_emh.rs"]
@@ -1355,6 +1361,8 @@ pub mod the_theorist_jace_beleren;
 pub mod the_traveler;
 #[path = "trk/the_unicomplex.rs"]
 pub mod the_unicomplex;
+#[path = "mbc/the_unluckiest_planeswalker.rs"]
+pub mod the_unluckiest_planeswalker;
 #[path = "mbc/the_weaver_king.rs"]
 pub mod the_weaver_king;
 #[path = "trk/the_wrath_of_khan.rs"]

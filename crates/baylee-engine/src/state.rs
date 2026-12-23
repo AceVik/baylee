@@ -1606,11 +1606,59 @@ impl GameState {
         } else {
             by
         };
-        self.change_life_by_exactly(player, by, cause);
+        let lost = self.change_life_by_exactly(player, by, cause);
+        self.record_life_lost_to(player, lost, cause);
     }
 
-    /// [`Self::change_life_now`] once nothing is to happen instead any more.
-    pub(crate) fn change_life_by_exactly(&mut self, player: PlayerId, by: i32, cause: Cause) {
+    /// [`Self::change_life`] for what a spell or ability `whose` controls makes
+    /// a player gain or lose where an answer to its question is carried out,
+    /// outside of `resolve::run`.
+    pub(crate) fn change_life_for(
+        &mut self,
+        whose: PlayerId,
+        player: PlayerId,
+        by: i32,
+        cause: Cause,
+    ) {
+        let before = self.active_exiler.replace(whose);
+        self.change_life(player, by, cause);
+        self.active_exiler = before;
+    }
+
+    /// Tells the journal whose spell or ability made `player` lose `lost` life:
+    /// the one that is resolving, or else the one its controller pays for
+    /// (CR 119.4). Written only while a [`Trigger::LosesExactLifeTo`] watches,
+    /// as `record_attachment` does.
+    ///
+    /// [`Trigger::LosesExactLifeTo`]: baylee_cards_dsl::Trigger::LosesExactLifeTo
+    fn record_life_lost_to(&mut self, player: PlayerId, lost: u32, cause: Cause) {
+        let whose = match (self.active_exiler, cause) {
+            (Some(controller), _) => controller,
+            (None, Cause::Cost) => player,
+            (None, _) => return,
+        };
+        if lost > 0
+            && self.has_trigger_observer(|trigger| {
+                matches!(trigger, baylee_cards_dsl::Trigger::LosesExactLifeTo { .. })
+            })
+        {
+            self.journal.record(GameEvent::LifeLostTo {
+                player,
+                amount: lost,
+                whose,
+            });
+        }
+    }
+
+    /// [`Self::change_life_now`] once nothing is to happen instead any more:
+    /// how much was lost. Damage comes here too, since the damage causes that
+    /// loss (CR 120.3a), not the spell or ability that had a source deal it.
+    pub(crate) fn change_life_by_exactly(
+        &mut self,
+        player: PlayerId,
+        by: i32,
+        cause: Cause,
+    ) -> u32 {
         // A resolving instruction continues after its controller leaves
         // (CR 608.2m), but the departed seat's retained information must
         // remain what it was immediately before leaving (CR 800.4i).
@@ -1619,13 +1667,13 @@ impl GameState {
             || (by < 0 && self.cant_lose_life(player))
             || (by > 0 && self.cant_gain_life(player))
         {
-            return;
+            return 0;
         }
         let seat = player.get() as usize;
         let old = self.players[seat].life;
         let Some(new) = old.checked_add(by) else {
             self.numeric_failure = Some("life total exceeds i32");
-            return;
+            return 0;
         };
         // CR 810.9: one player's event and history, one shared total.
         for head in self.heads(player) {
@@ -1662,6 +1710,7 @@ impl GameState {
                 }
             }
         }
+        u32::try_from(i64::from(old) - i64::from(new)).unwrap_or(0)
     }
 
     /// Taps or untaps a permanent — **the** door, and the reason it is one.

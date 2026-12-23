@@ -894,6 +894,12 @@ impl Tx<'_> {
     /// not have is refused, not widened.
     #[allow(clippy::too_many_lines)] // one arm per recipient
     pub(super) fn damage_trigger(&mut self, p: &mut Params, once: bool) -> Option<String> {
+        if !once
+            && p.peek("DamageAmount")
+                .is_some_and(|cmp| cmp.starts_with("EQ"))
+        {
+            return self.values_exact_damage(p);
+        }
         let target = p.take("ValidTarget");
         let source = p.take("ValidSource");
         let damage = self.damage_heard(p)?;
@@ -2462,6 +2468,9 @@ impl Tx<'_> {
             Some("Opponent.Active") => "PlayerRel::ActivePlayer",
             Some(other) => return self.deny(format!("life change for `{other}`")),
         };
+        if lost && (p.has("LifeAmount") || p.has("ValidCause")) {
+            return Self::values_exact_life_lost(p, who);
+        }
         match p.take("FirstTime").as_deref() {
             None => {}
             Some("True") => {
@@ -3242,6 +3251,7 @@ impl Tx<'_> {
                 .map_or_else(|| "GE1".to_string(), str::to_string);
             if let Some(clause) = self
                 .lane_triggers2_svar_condition(&mode, &var, &cmp)
+                .or_else(|| self.lane_triggers_condition(&var, &cmp))
                 .or_else(|| self.svar_condition(&var, &cmp))
                 .or_else(|| self.extra_svar_condition_clause(&var, &cmp))
                 .or_else(|| self.extra_svar_condition_wave8(&var, &cmp))

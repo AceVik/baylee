@@ -826,6 +826,16 @@ pub enum GameEvent {
         /// What it is attached to now.
         host: ObjectId,
     },
+    /// A spell or ability made a player lose life, by an effect of it or by a
+    /// cost paid for it; what is lost with damage is not told so.
+    LifeLostTo {
+        /// Who lost it.
+        player: PlayerId,
+        /// How much at this one time.
+        amount: u32,
+        /// Who controls the spell or ability.
+        whose: PlayerId,
+    },
 }
 
 /// Where in a library a card was put.

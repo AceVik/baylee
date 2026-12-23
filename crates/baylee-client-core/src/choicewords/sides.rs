@@ -111,6 +111,9 @@ fn does(
             Effect::DrawCards {
                 amount: Amount::Fixed(n),
             } => counted(Phrase::FacedControllerDraws, *n)?,
+            Effect::Surveil {
+                amount: Amount::Fixed(n),
+            } => counted(Phrase::FacedControllerSurveils, *n)?,
             Effect::CreateToken { token } => tokens(lang, token, 1)?,
             Effect::CreateTokenN {
                 token,

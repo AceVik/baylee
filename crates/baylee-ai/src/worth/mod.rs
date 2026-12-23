@@ -3752,13 +3752,14 @@ impl HeuristicAgent {
                     .sum(),
                 _ => 0,
             },
-            // What was put is not told; most often it is a +1/+1 counter.
             Effect::PutAllCountersFrom {
-                donor: CounterDonor::JustPut { .. },
+                donor: CounterDonor::JustPut { one_of_each },
                 ..
             } => subject.map_or(0, |target| {
-                self.counters(view, target, CounterKind::P1P1, 1)
-                    .unwrap_or(0)
+                just_put(view, origin.id, *one_of_each)
+                    .into_iter()
+                    .filter_map(|(kind, n)| self.counters(view, target, kind, n))
+                    .sum()
             }),
             Effect::PutAllCountersFrom { .. } => match (subject, origin.object) {
                 (Some(target), Some(src)) => src
@@ -4312,6 +4313,11 @@ impl HeuristicAgent {
                 if Effect::is_cumulative_upkeep(effects) =>
             {
                 0
+            }
+            // What phased out in the same breath is gone, not away for a turn.
+            Modifier::CantPhaseIn => {
+                let first = objects.first().copied()?;
+                self.removal(view, first) - self.phase_out_worth(view, first)
             }
             Modifier::CantPhaseOut => {
                 let first = objects.first().copied()?;
@@ -5452,5 +5458,28 @@ fn watches_exile(trigger: &Trigger) -> Option<&'static Filter> {
         Trigger::ExiledFromBattlefield(filter) | Trigger::DiesOrExiled(filter) => Some(filter),
         Trigger::LeavesBattlefieldTo { to, filter } if to.contains(&ZoneRef::Exile) => Some(filter),
         _ => None,
+    }
+}
+
+/// The counters the ability of `source` that resolves is about, off its row
+/// on the stack. A target is chosen before there is one: most often what was
+/// put is a +1/+1 counter.
+fn just_put(view: &PlayerView, source: ObjectId, one_of_each: bool) -> Vec<(CounterKind, i64)> {
+    let row = view.stack.last().filter(|row| {
+        matches!(
+            row.stack_item,
+            Some(baylee_view::StackItem::Ability { source: from, .. }) if from == source
+        )
+    });
+    match row {
+        Some(row) if !row.counters.is_empty() => row
+            .counters
+            .iter()
+            .filter_map(|entry| {
+                let n = if one_of_each { 1 } else { entry.count };
+                Some((counter_from_view(entry.kind)?, i64::from(n)))
+            })
+            .collect(),
+        _ => vec![(CounterKind::P1P1, 1)],
     }
 }

@@ -114,7 +114,6 @@ ArmedPlay = Jouer cette carte
 ArmedActivate = Activer la capacité
 ArmedSuspend = Payer { $cost } et suspendre
 TraySuspended = Suspendue { $count }
-TraySymbols = Symboles : { $count }
 ArmedSuspendNow = Suspendre cette carte
 ArmedForetell = Payer { $cost } et prédire
 ArmedForetellNow = Prédire cette carte

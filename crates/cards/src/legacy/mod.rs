@@ -189,6 +189,7 @@ mod r5_cephalid_shrine;
 mod r5_chandra_flameshaper;
 mod r5_chandra_s_firemaw;
 mod r5_charmed_griffin;
+mod r5_chatterfang_squirrel_general;
 mod r5_chimeric_coils;
 mod r5_chrome_dome;
 mod r5_cinder_seer;
@@ -446,7 +447,6 @@ mod r5_storm_cauldron;
 mod r5_streambed_aquitects;
 mod r5_sun_blessed_mount;
 mod r5_supernatural_rescue;
-mod r5_sylvan_primordial;
 mod r5_teferi_s_puzzle_box;
 mod r5_teferi_s_wavecaster;
 mod r5_temper;
@@ -785,6 +785,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::CHARMED_GRIFFIN,
         fixed_in: 6,
         old: &r5_charmed_griffin::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::CHATTERFANG_SQUIRREL_GENERAL,
+        fixed_in: 6,
+        old: &r5_chatterfang_squirrel_general::CARD,
     },
     Row {
         card: baylee_core::generated::index::CHIMERIC_COILS,
@@ -2500,11 +2505,6 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::SWORN_DEFENDER,
         fixed_in: 3,
         old: &r2_sworn_defender::CARD,
-    },
-    Row {
-        card: baylee_core::generated::index::SYLVAN_PRIMORDIAL,
-        fixed_in: 6,
-        old: &r5_sylvan_primordial::CARD,
     },
     Row {
         card: baylee_core::generated::index::SYRIX_CARRIER_OF_THE_FLAME,

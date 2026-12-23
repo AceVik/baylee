@@ -6,7 +6,6 @@ use crate::state::{
     DelayedAction, DelayedTrigger, DelayedTriggerSpec, DelayedWhen, GameState, RememberedContext,
 };
 use crate::text_changes::RuleContext;
-use crate::zone::ZoneLocation;
 use baylee_cards_dsl::{CounterKind, Effect, Filter, PlayerRel};
 use baylee_core::ids::{DamageSourceRef, PlayerId};
 
@@ -85,11 +84,11 @@ pub(crate) fn note_boards(state: &mut GameState, leaving: &[PlayerId]) {
             event_mana_value: None,
         };
         let you = watch.controller;
+        // What is phased out is treated as though it did not exist (CR
+        // 702.26b): they controlled no such permanent.
         let theirs: Vec<_> = state
-            .zones
-            .list(ZoneLocation::Battlefield)
-            .iter()
-            .filter_map(|&id| state.object(id))
+            .battlefield_seen()
+            .filter_map(|id| state.object(id))
             .filter(|object| {
                 object.controller == player
                     && crate::eval::matches_with_context(remember, state, object, you, context)

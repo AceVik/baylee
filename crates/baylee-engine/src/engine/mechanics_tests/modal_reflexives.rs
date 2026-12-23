@@ -299,3 +299,34 @@ fn it_keeps_the_card_that_was_moved_and_needs_one() {
         );
     }
 }
+
+/// An ability with an event of its own after the one that would make it
+/// trigger waits for that event.
+#[test]
+fn an_ability_that_is_no_reflexive_one_does_not_trigger_like_one() {
+    static ASTRAY: &[AbilityDef] = &[
+        TAP,
+        triggered!(
+            TAPPED,
+            &[
+                Effect::SacrificeSelf,
+                when(ReflexiveWhen::Event(ReflexiveEvent::Sacrificed(
+                    &Filter::Any
+                ))),
+            ]
+        ),
+        triggered!(Trigger::Attacks(&Filter::This), &[Effect::gain_life(100)]),
+    ];
+    let relic = card(
+        RITE,
+        face("Test device", "{0}", TypeSet::ARTIFACT),
+        KeywordSet::EMPTY,
+        ASTRAY,
+    );
+    let mut engine = bench_now(99_811, vec![relic], [Seat::with(&[RITE]), Seat::default()]);
+    to_main(&mut engine, me());
+    tap(&mut engine, RITE);
+    settle(&mut engine, me());
+    assert!(objects(&engine, ZoneLocation::Battlefield, RITE).is_empty());
+    assert_eq!(life(&engine, me()), 20);
+}

@@ -492,9 +492,10 @@ fn spawn_cost(
 fn spawn_badge(commands: &mut Commands, lang: Lang, fonts: &UiFonts, row: &BrowseRow) -> Entity {
     let words = if row.token {
         Phrase::IsToken.text(lang).to_string()
-    } else if let Some(symbols) = row.symbols {
-        // What the card is worth to the price being paid.
-        Phrase::TraySymbols.fill(lang, &[&symbols.to_string()])
+    } else if let Some((_, symbols)) = row.symbols {
+        // What the card is worth to the price being paid: the number, and the
+        // symbol itself after it.
+        symbols.to_string()
     } else if let Some(time) = row.time {
         // A suspended card says how long it still waits: the one fact about
         // it this list has that its tab does not already say.
@@ -502,19 +503,23 @@ fn spawn_badge(commands: &mut Commands, lang: Lang, fonts: &UiFonts, row: &Brows
     } else {
         row.zone.label().text(lang).to_string()
     };
-    let text = dialog_text(
-        commands,
-        fonts,
-        &words,
-        TRAY_BADGE_SIZE,
-        palette::DIALOG_SOFT,
-    );
+    let symbol = row
+        .symbols
+        .filter(|_| !row.token)
+        .map(|(color, _)| baylee_client_core::manapip::of_color(color));
+    let (size, ink) = if symbol.is_some() {
+        (TRAY_TYPE_SIZE, palette::DIALOG_INK)
+    } else {
+        (TRAY_BADGE_SIZE, palette::DIALOG_SOFT)
+    };
+    let text = dialog_text(commands, fonts, &words, size, ink);
     let badge = commands
         .spawn((
             Node {
                 width: px(TRAY_BADGE_W),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
+                column_gap: px(3),
                 padding: UiRect::horizontal(px(5)),
                 border: UiRect::all(px(1)),
                 border_radius: btn_radius(),
@@ -527,6 +532,10 @@ fn spawn_badge(commands: &mut Commands, lang: Lang, fonts: &UiFonts, row: &Brows
         ))
         .id();
     commands.entity(badge).add_child(text);
+    if let Some(symbol) = symbol {
+        let pip = crate::manaui::spawn_pip(commands, fonts, symbol, TRAY_TYPE_SIZE);
+        commands.entity(badge).add_child(pip);
+    }
     badge
 }
 

@@ -195,7 +195,7 @@ pub struct BrowseRow {
     pub time: Option<u16>,
     /// The mana symbols it brings to a price counted in them, while one is
     /// being paid ([`Interaction::symbols_of`]); the badge says them too.
-    pub symbols: Option<u32>,
+    pub symbols: Option<(Color, u32)>,
 }
 
 /// How the pending question stands towards one row.
