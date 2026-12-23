@@ -337,6 +337,9 @@ fn brand_table(state: &LobbyState) -> &'static str {
     if super::home::in_front(state) {
         return super::orders::HOME.name;
     }
+    if super::home::in_step(state) {
+        return super::orders::STEP.name;
+    }
     if state.settings_open()
         || matches!(state.lobby.screen(), Screen::SignIn { .. })
         || state.showing_gateway_hub()
@@ -455,7 +458,8 @@ pub(super) fn identity(state: &LobbyState, kit: Kit) -> String {
     // the lobby's change detection. Only the name and reach alter the bar.
     let gateway = activity::name(state);
     format!(
-        "{:?}|{}|{}|{:?}|{}|{:?}|{}|{}|{}|{}|{}|{}|{:?}|{}|{}|{}|{}|{}|{}",
+        "{:?}|{:?}|{}|{}|{:?}|{}|{:?}|{}|{}|{}|{}|{}|{}|{:?}|{}|{}|{}|{}|{}|{}",
+        super::home::beam::upward(state).map(|(back, name, _)| (back, name)),
         state
             .covered
             .then(|| super::home::beam::waits(state).map(|(words, _)| words)),

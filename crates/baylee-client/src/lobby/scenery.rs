@@ -219,7 +219,7 @@ fn lay_the_table(
         commands.spawn((
             Cover,
             LobbyScreen,
-            Again(alpha),
+            Again::of(alpha),
             again::full(),
             GlobalZIndex(1_000_000),
             Pickable::default(),
@@ -227,7 +227,7 @@ fn lay_the_table(
     }
     let mut laid = None;
     for (_, mut again, parts) in tables {
-        again.set_if_neq(Again(alpha));
+        again.set_if_neq(Again::of(alpha));
         laid = parts.map(|Parts(parts)| parts.map(Some));
     }
     laid

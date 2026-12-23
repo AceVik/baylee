@@ -7,7 +7,7 @@ use crate::lobby::{LobbyState, Screen, parts};
 use crate::shellkit::header::Reach;
 use baylee_client_core::challenges::api;
 use baylee_client_core::i18n::Phrase;
-use baylee_client_core::lobby::home::{Left, News, Page, Place, Says, Stand, Tasks, Why};
+use baylee_client_core::lobby::home::{Left, News, Page, Place, Says, Stand, Tasks, Why, step};
 use baylee_client_core::lobby::strips::{self, Strip};
 use bevy::prelude::*;
 use std::time::Duration;
@@ -95,12 +95,41 @@ pub(super) fn says(state: &LobbyState, ways: &Ways, rank: Option<String>, now: i
             }),
         };
     }
-    says.tables = strips::listed_activity(state.lobby.games()).joinable;
+    says.kinds = kinds(state);
+    says.back = strips::strip(&state.lobby).map(|strip| match strip {
+        Strip::Playing { .. } => Phrase::HomeBack,
+        Strip::Seated { .. } => Phrase::HomeTableWaits,
+    });
+    says.tables = step::count(state.lobby.games(), &[]);
     if says.stand(Place::Tasks) == Stand::Open {
         says.tasks = tasks(state, now);
     }
     says.page = page(state, rank);
     says
+}
+
+/// How the three things on Play's step stand: a table and a draft want a
+/// server, a draft an account as well, and the house always plays.
+fn kinds(state: &LobbyState) -> [Stand; 3] {
+    let lobby = &state.lobby;
+    let away = lobby.offline() || activity::reach(state) == Reach::Down;
+    let table = if strips::strip(lobby).is_some() {
+        Stand::Open
+    } else if away {
+        Stand::Barred(Why::Unreachable)
+    } else if !lobby.games_can_start() {
+        Stand::Barred(Why::NoHost)
+    } else {
+        Stand::Open
+    };
+    let draft = if away {
+        Stand::Barred(Why::Unreachable)
+    } else if lobby.guest() || lobby.token().is_none() {
+        Stand::Barred(Why::SignIn)
+    } else {
+        Stand::Open
+    };
+    [table, draft, Stand::Open]
 }
 
 /// How the challenges stand: the newest live one of each cadence.

@@ -3,11 +3,11 @@
 
 use super::places::On;
 use super::scene::{LIGHTS, Stage, shape};
-use super::{Home, Said, places};
+use super::{Home, Said, Thing, View, places};
 use crate::lobby::{Hub, LobbyState, Screen};
 use crate::shellkit::focus::Stop;
 use baylee_client_core::lobby::home::{
-    CARDS_BREATH, Curve, FLAME, LANTERN, Place, SAND, TOWER_LIGHT, Tasks, Tween, flicker,
+    CARDS_BREATH, Curve, FLAME, LANTERN, Place, SAND, TOWER_LIGHT, Tasks, Tween, flicker, step,
 };
 use baylee_client_kit::motion::ReduceMotion;
 use bevy::input_focus::{InputFocus, InputFocusVisible};
@@ -42,6 +42,8 @@ const WARMTH: f32 = 0.06;
 /// A page waits for the camera and then comes up through the table.
 const PAGE_WAIT: f32 = 0.18;
 const PAGE_IN: f32 = 0.14;
+/// The home comes back over the table from close.
+const STEP_BACK: f32 = 0.2;
 /// The new words of a carrier come up in this many seconds.
 const WORDS_FRESH: f32 = 0.15;
 
@@ -50,6 +52,9 @@ const WORDS_FRESH: f32 = 0.15;
 const CALL_UP: f32 = 0.4;
 const CALL_DOWN: f32 = 0.9;
 const CALL: f32 = 0.5;
+
+/// How many things lie on the two tables.
+const THINGS: usize = Thing::ALL.len();
 
 /// The lights' places in the shader after one for each place on the table.
 const LAMP: usize = 6;
@@ -60,27 +65,34 @@ const TURRET: usize = 9;
 /// What is hot, and how far everything has got.
 #[derive(Resource)]
 pub(in crate::lobby) struct Heat {
-    /// The place under the pointer.
-    pub(super) pointed: Option<Place>,
-    /// The place the keys are on, while the focus shows.
-    pub(super) keyed: Option<Place>,
-    /// The place a press went down on and has not come up from.
-    down: Option<Place>,
-    light: [Tween; 6],
-    wide: [Tween; 6],
-    slip: [Tween; 6],
-    /// How long each place has been hot, for the slip that waits.
-    since: [f32; 6],
+    /// The thing under the pointer.
+    pub(super) pointed: Option<Thing>,
+    /// The thing the keys are on, while the focus shows.
+    pub(super) keyed: Option<Thing>,
+    /// The thing a press went down on and has not come up from.
+    down: Option<Thing>,
+    light: [Tween; THINGS],
+    wide: [Tween; THINGS],
+    slip: [Tween; THINGS],
+    /// How long each thing has been hot, for the slip that waits.
+    since: [f32; THINGS],
     camera: Tween,
     /// What the camera moves in on, per cent of the master.
     about: (f32, f32),
-    /// The place whose page was opened last: the keys come back to it.
-    pub(in crate::lobby) left: Option<Place>,
+    /// The thing whose page was opened last: the keys come back to it.
+    pub(in crate::lobby) left: Option<Thing>,
     words: Tween,
+    /// The same for the words of Play's step.
+    close_words: Tween,
+    /// How much of the table from close still lies over the home that comes
+    /// back.
+    back: Tween,
+    /// The painting the stage itself shows.
+    drawn: View,
     /// The renderer's clock when the last place went cold.
     cold: f32,
-    /// Whether the home was in front a frame ago.
-    was_front: bool,
+    /// Whether a table was in front a frame ago.
+    was_table: bool,
     /// How long ago the page in front was opened from the table, while it is
     /// still coming up.
     page: Option<f32>,
@@ -96,16 +108,19 @@ impl Default for Heat {
             pointed: None,
             keyed: None,
             down: None,
-            light: [Tween::at(0.0); 6],
-            wide: [Tween::at(0.0); 6],
-            slip: [Tween::at(0.0); 6],
-            since: [0.0; 6],
+            light: [Tween::at(0.0); THINGS],
+            wide: [Tween::at(0.0); THINGS],
+            slip: [Tween::at(0.0); THINGS],
+            since: [0.0; THINGS],
             camera: Tween::at(0.0),
             about: ELSEWHERE,
             left: None,
             words: Tween::at(0.0),
+            close_words: Tween::at(0.0),
+            back: Tween::at(0.0),
+            drawn: View::Home,
             cold: 0.0,
-            was_front: false,
+            was_table: false,
             page: None,
             tables: 0,
             call: None,
@@ -114,36 +129,58 @@ impl Default for Heat {
 }
 
 impl Heat {
-    /// Whether this place is under the pointer or the keys.
-    fn hot(&self, place: Place) -> bool {
-        self.pointed == Some(place) || self.keyed == Some(place)
+    /// Whether this thing is under the pointer or the keys.
+    fn hot(&self, thing: Thing) -> bool {
+        self.pointed == Some(thing) || self.keyed == Some(thing)
     }
 
-    /// How far this place's slip of paper has come up, 0 to 1.
-    pub(super) fn slip(&self, place: Place) -> f32 {
-        self.slip[place as usize].now()
+    /// Whether nothing is.
+    fn all_cold(&self) -> bool {
+        self.pointed.is_none() && self.keyed.is_none()
     }
 
-    /// How bright this place's own light is, 0 to 1.
-    pub(super) fn light(&self, place: Place) -> f32 {
-        self.light[place as usize].now()
+    /// How far this thing's slip of paper has come up, 0 to 1.
+    pub(super) fn slip(&self, thing: Thing) -> f32 {
+        self.slip[thing.index()].now()
     }
 
-    /// The lights as the shader reads them: where each falls, and how
-    /// strongly.
-    pub(super) fn lights(&self, said: &Said) -> ([Vec4; LIGHTS], [Vec4; LIGHTS]) {
+    /// How bright this thing's own light is, 0 to 1.
+    pub(super) fn light(&self, thing: Thing) -> f32 {
+        self.light[thing.index()].now()
+    }
+
+    /// How much of the words on this table is there.
+    pub(super) fn words(&self, view: View) -> f32 {
+        match view {
+            View::Home => self.words.now(),
+            View::Close => self.close_words.now(),
+        }
+    }
+
+    /// How much of the table from close still lies over the home.
+    pub(super) fn step_over_home(&self) -> Option<f32> {
+        Some(self.back.now()).filter(|over| *over > 0.0)
+    }
+
+    /// The lights on this table as the shader reads them: where each falls,
+    /// and how strongly.
+    pub(super) fn lights(&self, said: &Said, view: View) -> ([Vec4; LIGHTS], [Vec4; LIGHTS]) {
         let mut shapes = [Vec4::ZERO; LIGHTS];
         let mut powers = [Vec4::ZERO; LIGHTS];
-        for place in Place::ALL {
-            let i = place as usize;
-            shapes[i] = shape(place.light().grown(1.0 + WIDER * self.wide[i].now()));
-            powers[i] = Vec4::X * self.light[i].now();
+        let here = Thing::ALL.into_iter().filter(|t| t.view() == view);
+        for (at, thing) in here.enumerate() {
+            let i = thing.index();
+            shapes[at] = shape(thing.light().grown(1.0 + WIDER * self.wide[i].now()));
+            powers[at] = Vec4::X * self.light[i].now();
+        }
+        if view == View::Close {
+            // Nothing is lit there at rest: the step has no chosen kind.
+            return (shapes, powers);
         }
         shapes[LAMP] = shape(LANTERN);
         powers[LAMP] = Vec4::new(0.10 + CALL * self.calls(), 0.08, 0.0, 0.0);
         shapes[CARDS] = shape(CARDS_BREATH);
-        let cold = Place::ALL.iter().all(|p| !self.hot(*p));
-        powers[CARDS] = Vec4::W * if cold { 0.35 } else { 0.0 };
+        powers[CARDS] = Vec4::W * if self.all_cold() { 0.35 } else { 0.0 };
         shapes[GLASS] = shape(SAND);
         if matches!(said.0.tasks, Some(Tasks::New(_))) {
             powers[GLASS] = Vec4::new(0.67, 0.0, 0.14, 0.0);
@@ -180,9 +217,10 @@ impl Heat {
             .map(|age| 1.0 - ((age - PAGE_WAIT) / PAGE_IN).clamp(0.0, 1.0))
     }
 
-    /// How much of the words is there.
-    pub(super) fn words_shown(&self) -> f32 {
-        self.words.now()
+    /// The painting the stage itself shows: while Play's step comes up, the
+    /// one it comes out of.
+    pub(super) const fn drawn(&self) -> View {
+        self.drawn
     }
 
     /// When the wait for the next invitation began.
@@ -191,7 +229,16 @@ impl Heat {
     }
 }
 
-/// Which thing on the table the page in front came out of.
+/// Which thing on Play's step the page in front came out of.
+fn came_from_the_step(state: &LobbyState) -> Thing {
+    Thing::Kind(if state.draft.visible(state) {
+        step::Kind::Draft
+    } else {
+        step::Kind::Table
+    })
+}
+
+/// Which thing on the home's table the page in front came out of.
 fn came_from(state: &LobbyState) -> Option<Place> {
     if state.lobby.awaiting().is_some() && !state.room_away {
         return Some(Place::Play);
@@ -231,19 +278,19 @@ pub(super) fn feel(
             .map(|on| on.0)
     };
     let heat = heat.bypass_change_detection();
-    let pointed = hover.as_deref().filter(|_| home.front).and_then(|map| {
+    let pointed = hover.as_deref().filter(|_| home.table()).and_then(|map| {
         map.iter()
             .filter(|(pointer, _)| !pointer.is_touch() || heat.down.is_some())
             .flat_map(|(_, hits)| hits.keys())
             .find_map(|e| under(*e))
     });
-    let was_hot = Place::ALL.map(|p| heat.hot(p));
+    let was_cold = heat.all_cold();
     heat.pointed = pointed;
     heat.keyed = visible
         .is_some_and(|v| v.0)
         .then(|| places::focused(focus.as_deref(), &stops))
         .flatten()
-        .map(|(_, place)| place);
+        .map(|(_, thing)| thing);
     for input in inputs.read() {
         match input.action {
             PointerAction::Press(PointerButton::Primary) => {
@@ -251,7 +298,7 @@ pub(super) fn feel(
                     .as_deref()
                     .and_then(|map| map.get(&input.pointer_id))
                     .and_then(|hits| hits.keys().find_map(|e| under(*e)))
-                    .filter(|place| said.0.stand(*place).answers());
+                    .filter(|thing| said.0.of(*thing).answers());
             }
             PointerAction::Release(PointerButton::Primary) | PointerAction::Cancel => {
                 heat.down = None;
@@ -259,21 +306,21 @@ pub(super) fn feel(
             _ => {}
         }
     }
-    if !home.front {
+    if !home.table() {
         heat.down = None;
     }
     let seconds = time.delta_secs();
-    for place in Place::ALL {
-        let i = place as usize;
-        let hot = home.front && heat.hot(place);
-        let lit = hot && said.0.stand(place).lights();
+    for thing in Thing::ALL {
+        let i = thing.index();
+        let hot = home.shows(thing) && heat.hot(thing);
+        let lit = hot && said.0.of(thing).lights();
         let (to, time) = if lit {
             (1.0, LIGHT_IN)
         } else {
             (0.0, LIGHT_OUT)
         };
         heat.light[i].send(to, took(time), Curve::Out);
-        let pressed = heat.down == Some(place) && hot;
+        let pressed = heat.down == Some(thing) && hot;
         let (to, time) = if pressed { (1.0, WIDEN) } else { (0.0, NARROW) };
         heat.wide[i].send(to, took(time), Curve::Out);
         heat.since[i] = if hot { heat.since[i] + seconds } else { 0.0 };
@@ -283,7 +330,7 @@ pub(super) fn feel(
             heat.slip[i].send(0.0, took(LIGHT_OUT), Curve::Out);
         }
     }
-    if was_hot.contains(&true) && Place::ALL.iter().all(|p| !heat.hot(*p)) {
+    if !was_cold && heat.all_cold() {
         heat.cold = time.elapsed_secs_wrapped();
     }
     heat.follow_the_tables(said.0.tables, home.front && !still, seconds);
@@ -292,9 +339,10 @@ pub(super) fn feel(
 }
 
 impl Heat {
-    /// A page over the home: the camera is in, and the words are gone.
+    /// The page in front, and what it does to the picture: which of the two
+    /// paintings stands behind it, how the one gives way to the other, how
+    /// far the camera is in, and which words are there.
     fn follow_the_page(&mut self, home: &Home, state: &LobbyState, still: bool, seconds: f32) {
-        let heat = self;
         let took = |seconds: f32| if still { 0.0 } else { seconds };
         let paged = home.fit.is_some()
             && !home.front
@@ -303,32 +351,57 @@ impl Heat {
                 Screen::SignIn { .. } => state.central_ready() && !state.showing_gateway_hub(),
                 _ => false,
             };
-        heat.page = match heat.page {
+        if self.drawn == View::Close && home.view == View::Home {
+            // Back from the close table: it goes from over the home.
+            self.drawn = View::Home;
+            self.back = Tween::at(1.0);
+            self.back.send(0.0, took(STEP_BACK), Curve::Out);
+        }
+        // Play's step comes up out of the home's table like a page, and a page
+        // of its own comes up out of it.
+        let closer = home.view != self.drawn;
+        let opened = closer || (self.was_table && !home.step);
+        self.page = match self.page {
             Some(age) if paged && !still && age < PAGE_WAIT + PAGE_IN => Some(age + seconds),
-            None if paged && !still && heat.was_front => Some(0.0),
+            None if paged && !still && opened => Some(0.0),
             _ => None,
         };
-        heat.was_front = home.front;
-        if paged && heat.camera.goal() < 0.5 {
-            heat.left = came_from(state);
-            heat.about = heat.left.map_or(ELSEWHERE, |place| {
-                let light = place.light();
+        self.was_table = home.table();
+        if self.page.is_none() && closer {
+            self.drawn = home.view;
+            // Its picture was drawn without the camera all along.
+            self.camera = Tween::at(0.0);
+        }
+        let moved_in = paged && !(home.step && self.page.is_none());
+        if moved_in && self.camera.goal() < 0.5 {
+            self.left = if closer || home.view == View::Home {
+                came_from(state).map(Thing::Place)
+            } else {
+                Some(came_from_the_step(state))
+            };
+            self.about = self.left.map_or(ELSEWHERE, |thing| {
+                let light = thing.light();
                 (light.x, light.y)
             });
         }
-        if paged {
+        if moved_in {
             // Without motion there is no camera at all.
             let to = if still { 0.0 } else { 1.0 };
-            heat.camera.send(to, took(CAMERA_IN), Curve::In);
+            self.camera.send(to, took(CAMERA_IN), Curve::In);
         } else {
-            heat.camera.send(0.0, took(CAMERA_OUT), Curve::Out);
+            self.camera.send(0.0, took(CAMERA_OUT), Curve::Out);
         }
-        // The words belong to the table alone: not behind a page, and not under
-        // the front door either.
-        if home.front {
-            heat.words.send(1.0, took(WORDS_IN), Curve::Out);
-        } else {
-            heat.words.send(0.0, took(WORDS_OUT), Curve::Out);
+        // The words belong to their table alone: not behind a page, and not
+        // under the front door either.
+        for (words, there) in [
+            (&mut self.words, home.front),
+            (&mut self.close_words, home.step && self.page.is_none()),
+        ] {
+            if there {
+                words.send(1.0, took(WORDS_IN), Curve::Out);
+            } else {
+                words.send(0.0, took(WORDS_OUT), Curve::Out);
+            }
         }
     }
 
@@ -340,13 +413,15 @@ impl Heat {
             slip,
             camera,
             words,
+            close_words,
+            back,
             ..
         } = self;
         for tween in light
             .iter_mut()
             .chain(wide)
             .chain(slip)
-            .chain([camera, words])
+            .chain([camera, words, close_words, back])
         {
             tween.pass(seconds);
         }
@@ -389,7 +464,7 @@ pub(super) fn move_in(
 /// the flame it lies.
 #[derive(Component, Clone, Copy)]
 pub(super) struct Letter {
-    pub(super) place: Place,
+    pub(super) thing: Thing,
     pub(super) rest: Color,
     pub(super) hot: Color,
     pub(super) near: f32,
@@ -402,15 +477,14 @@ pub(super) fn colour(
     time: Res<Time>,
     reduce: Option<Res<ReduceMotion>>,
     heat: Res<Heat>,
-    mut roots: Query<&mut Visibility, With<super::words::Words>>,
+    mut roots: Query<(&super::words::Words, &mut Visibility)>,
     mut fresh: Query<(Entity, &mut super::words::Fresh)>,
     parents: Query<&ChildOf>,
     mut letters: Query<(Entity, &Letter, &mut TextColor, Option<&mut TextShadow>)>,
     mut commands: Commands,
 ) {
-    let shown = heat.words.now();
-    for mut root in &mut roots {
-        root.set_if_neq(if shown > 0.0 {
+    for (words, mut root) in &mut roots {
+        root.set_if_neq(if heat.words(words.0) > 0.0 {
             Visibility::Inherited
         } else {
             Visibility::Hidden
@@ -426,15 +500,16 @@ pub(super) fn colour(
             coming.push((entity, age.0 / WORDS_FRESH));
         }
     }
-    if shown <= 0.0 {
-        return;
-    }
     let flame = if still {
         0.0
     } else {
         flicker(time.elapsed_secs_wrapped())
     };
     for (entity, letter, mut ink, shadow) in &mut letters {
+        let shown = heat.words(letter.thing.view());
+        if shown <= 0.0 {
+            continue;
+        }
         let up = if coming.is_empty() {
             1.0
         } else {
@@ -442,7 +517,7 @@ pub(super) fn colour(
                 .find_map(|e| coming.iter().find(|(c, _)| *c == e))
                 .map_or(1.0, |(_, up)| *up)
         };
-        let base = letter.rest.mix(&letter.hot, heat.light(letter.place));
+        let base = letter.rest.mix(&letter.hot, heat.light(letter.thing));
         let warm = 1.0 + WARMTH * flame * letter.near;
         let c = base.to_srgba();
         // To a part in 255: anything finer is written for nobody to see.

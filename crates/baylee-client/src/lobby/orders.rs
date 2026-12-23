@@ -35,6 +35,17 @@ pub(crate) const HOME: TabOrder = TabOrder {
     modal: false,
 };
 
+/// Play's step (§1.3 "Play's step"): what waits for the player, the three
+/// things, the tables on the sheet, then the top line from left to right.
+pub(crate) const STEP: TabOrder = TabOrder {
+    name: "step",
+    stops: &[
+        "return", "table", "draft", "house", "open", "all", "baylee", "back", "advent", "gateway",
+        "chat", "friends", "bell", "settings", "quit",
+    ],
+    modal: false,
+};
+
 /// Play (§1.3 "Play"), in the order its lane and its tables are read: what
 /// the lane is there for first (the offline start, or finding and opening a
 /// table), then the other ways to play, then the tables beside or under it.
@@ -297,8 +308,9 @@ pub(crate) const MENU: TabOrder = TabOrder {
 };
 
 /// Every table this module holds ([`register`] adds them to the walker's).
-pub(crate) const ALL: [&TabOrder; 12] = [
+pub(crate) const ALL: [&TabOrder; 13] = [
     &HOME,
+    &STEP,
     &PLAY,
     &DECKS,
     &CHALLENGES,

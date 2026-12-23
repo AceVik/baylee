@@ -1,21 +1,42 @@
-//! The painted scene: the picture, its lit twin and the film set into it.
+//! The painted scenes: each picture with its lit twin, and the film set into
+//! the home's.
 
-use super::Home;
+use super::{Home, View};
 use crate::vista::{FrontScene, Inset, Settled, Vista};
-use baylee_client_core::lobby::home::{Ellipse, FILM, Fit, MASTER, Material, Place, Says};
+use baylee_client_core::lobby::home::{Ellipse, FILM, Fit, MASTER, Material, Says, Thing};
 use baylee_client_kit::motion::ReduceMotion;
 use bevy::asset::embedded_asset;
 use bevy::prelude::*;
 use bevy::render::render_resource::{AsBindGroup, ShaderType};
 use bevy::shader::ShaderRef;
 
-/// The pictures, under the client's `assets` (`art/baylee/lobby/README.md`).
-const PICTURES: [&str; 4] = [
-    "scenes/lobby/master.webp",
-    "scenes/lobby/lit.webp",
-    "scenes/lobby/wing-left.webp",
-    "scenes/lobby/wing-right.webp",
+/// The pictures of each painting, under the client's `assets`
+/// (`art/baylee/lobby/README.md`).
+const PICTURES: [[&str; 4]; 2] = [
+    [
+        "scenes/lobby/master.webp",
+        "scenes/lobby/lit.webp",
+        "scenes/lobby/wing-left.webp",
+        "scenes/lobby/wing-right.webp",
+    ],
+    [
+        "scenes/lobby/close.webp",
+        "scenes/lobby/close-lit.webp",
+        "scenes/lobby/close-wing-left.webp",
+        "scenes/lobby/close-wing-right.webp",
+    ],
 ];
+
+/// Where a painting's lit twin lies in it: its first row and its height in
+/// the master's pixels, whether dust hangs over the table, and the row under
+/// which the twin may show at all (27 per cent: the close table's guests sit
+/// above it).
+const fn band(view: View) -> Vec4 {
+    match view {
+        View::Home => Vec4::new(1074.0, 462.0, 1.0, 0.0),
+        View::Close => Vec4::new(330.0, 500.0, 0.0, 415.0),
+    }
+}
 
 /// How many lights fall on the table at once.
 pub(super) const LIGHTS: usize = 10;
@@ -54,6 +75,8 @@ pub(super) struct HomeParams {
     /// Where raised letters stand on brass ([`plates`]).
     pub(super) plates: [Vec4; PLATES],
     pub(super) turns: [Vec4; PLATES],
+    /// Where the lit twin lies ([`band`]).
+    pub(super) band: Vec4,
 }
 
 /// The scene as one picture.
@@ -78,43 +101,49 @@ impl UiMaterial for HomeMaterial {
     }
 }
 
-/// The whole home, picture, film and words: what the camera moves.
+/// Both paintings, the film and the words: what the camera moves.
 #[derive(Component)]
 pub(in crate::lobby) struct Stage;
 
 /// The stage's layer: under every page.
 pub(super) const UNDER: GlobalZIndex = GlobalZIndex(-2);
 
-/// The node the picture is drawn in.
-#[derive(Component)]
-pub(super) struct Picture;
+/// Over the painting, and under every page's own nodes.
+pub(super) const OVER_THE_PAINTING: GlobalZIndex = GlobalZIndex(UNDER.0 + 1);
 
-/// The pictures, once they were asked for, and how far they are.
+/// The node a painting is drawn in.
+#[derive(Component)]
+pub(super) struct Picture(pub(super) View);
+
+/// What the film hangs in, which is hidden with the home's painting: a film
+/// nobody sees is not decoded.
+#[derive(Component)]
+pub(super) struct Reel;
+
+/// The pictures of both paintings, once they were asked for, and how far
+/// they are.
 #[derive(Resource, Default)]
 struct Pictures {
-    asked: Option<[Handle<Image>; 4]>,
-    settled: u8,
+    asked: [Option<[Handle<Image>; 4]>; 2],
+    settled: [u8; 2],
 }
 
 /// The home's root, for the lobby's camera to spawn: it holds the tavern's
 /// film from the start, full-screen until the home is drawn.
 pub(in crate::lobby) fn stage(commands: &mut Commands, film: Entity) -> Entity {
+    let reel = commands
+        .spawn((Reel, super::again::full(), Pickable::IGNORE))
+        .add_child(film)
+        .id();
     commands
         .spawn((
             Stage,
-            Node {
-                position_type: PositionType::Absolute,
-                left: px(0),
-                top: px(0),
-                width: percent(100),
-                height: percent(100),
-                ..default()
-            },
+            super::again::full(),
             UiTransform::IDENTITY,
             UNDER,
             Pickable::IGNORE,
         ))
-        .add_child(film)
+        .add_child(reel)
         .id()
 }
 
@@ -138,7 +167,11 @@ pub(super) fn install(app: &mut App) {
         )
         .add_systems(
             PostUpdate,
-            (super::again::lay_below, super::again::draw)
+            (
+                super::again::lay_below,
+                super::again::lay_over,
+                super::again::draw,
+            )
                 .chain()
                 .after(crate::lobby::scenery::Painted)
                 .before(bevy::ui::UiSystems::Prepare)
@@ -147,8 +180,8 @@ pub(super) fn install(app: &mut App) {
         );
 }
 
-/// Reads the pictures once the front door has its own, and stands the
-/// picture's node up under the film.
+/// Reads the pictures once the front door has its own, the home's before the
+/// close table's, and stands each painting's node up under the film.
 fn ask(
     mut commands: Commands,
     server: Res<AssetServer>,
@@ -156,32 +189,41 @@ fn ask(
     mut pictures: ResMut<Pictures>,
     materials: Option<ResMut<Assets<HomeMaterial>>>,
     stages: Query<(Entity, &Children), With<Stage>>,
-    drawn: Query<(), With<Picture>>,
+    drawn: Query<&Picture>,
 ) {
     if front.is_some_and(|art| art.ready(&server) == Ok(false)) {
         return;
     }
-    let handles = pictures
-        .asked
-        .get_or_insert_with(|| PICTURES.map(|path| server.load(path)))
-        .clone();
-    if let Some(mut materials) = materials {
-        for (stage, children) in &stages {
-            if children.iter().any(|c| drawn.contains(c)) {
+    let Pictures { asked, settled } = &mut *pictures;
+    for view in [View::Home, View::Close] {
+        let i = view as usize;
+        if view == View::Close && settled[View::Home as usize] < SETTLE {
+            break;
+        }
+        let handles = asked[i].get_or_insert_with(|| PICTURES[i].map(|path| server.load(path)));
+        if settled[i] < SETTLE && handles.iter().all(|h| server.is_loaded(h.id())) {
+            settled[i] += 1;
+        }
+    }
+    let Some(mut materials) = materials else {
+        return;
+    };
+    for (stage, children) in &stages {
+        for (view, handles) in [View::Home, View::Close].into_iter().zip(&*asked) {
+            let Some(handles) = handles else {
+                continue;
+            };
+            if children
+                .iter()
+                .any(|c| drawn.get(c).is_ok_and(|p| p.0 == view))
+            {
                 continue;
             }
             let [master, lit, left, right] = handles.clone();
             let picture = commands
                 .spawn((
-                    Picture,
-                    Node {
-                        position_type: PositionType::Absolute,
-                        left: px(0),
-                        top: px(0),
-                        width: percent(100),
-                        height: percent(100),
-                        ..default()
-                    },
+                    Picture(view),
+                    super::again::full(),
                     Visibility::Hidden,
                     MaterialNode(materials.add(HomeMaterial {
                         params: HomeParams::default(),
@@ -196,9 +238,6 @@ fn ask(
             commands.entity(stage).insert_children(0, &[picture]);
         }
     }
-    if pictures.settled < SETTLE && handles.iter().all(|h| server.is_loaded(h.id())) {
-        pictures.settled += 1;
-    }
 }
 
 /// Sets the film into the picture where the window is one the home covers,
@@ -209,19 +248,28 @@ fn set_in(
     heat: Res<super::light::Heat>,
     front: Res<FrontScene>,
     pictures: Res<Pictures>,
-    mut picture: Query<&mut Visibility, With<Picture>>,
+    mut picture: Query<(&Picture, &mut Visibility), Without<Reel>>,
+    mut reels: Query<&mut Visibility, With<Reel>>,
     mut films: Query<(Entity, &Vista, &mut Node, Option<&mut Inset>), With<Settled>>,
 ) {
     let behind = !front.shown || front.entering;
-    let fit = home.fit.filter(|_| pictures.settled > 0);
-    for mut shown in &mut picture {
-        shown.set_if_neq(if behind && fit.is_some() {
+    let seen = |on: bool| {
+        if on {
             Visibility::Inherited
         } else {
             Visibility::Hidden
-        });
+        }
+    };
+    let settled = pictures.settled[View::Home as usize];
+    let fit = home.fit.filter(|_| settled > 0);
+    let drawn = heat.drawn();
+    for (picture, mut shown) in &mut picture {
+        shown.set_if_neq(seen(behind && fit.is_some() && picture.0 == drawn));
     }
-    let inset = fit.filter(|_| pictures.settled >= SETTLE);
+    for mut shown in &mut reels {
+        shown.set_if_neq(seen(fit.is_none() || !behind || drawn == View::Home));
+    }
+    let inset = fit.filter(|_| settled >= SETTLE);
     for (entity, kind, mut node, now) in &mut films {
         if *kind != Vista::Interior {
             continue;
@@ -264,15 +312,15 @@ fn paint(
     heat: Res<super::light::Heat>,
     reduce: Option<Res<ReduceMotion>>,
     materials: Option<ResMut<Assets<HomeMaterial>>>,
-    picture: Query<(&ComputedNode, &MaterialNode<HomeMaterial>), With<Picture>>,
+    picture: Query<(&Picture, &ComputedNode, &MaterialNode<HomeMaterial>)>,
 ) {
     let (Some(fit), Some(mut materials)) = (home.fit, materials) else {
         return;
     };
     let moves = f32::from(!ReduceMotion::on(reduce.as_deref()));
-    let (shapes, powers) = heat.lights(&said);
-    let (plates, turns) = plates(&said.0);
-    for (computed, handle) in &picture {
+    for (picture, computed, handle) in &picture {
+        let (shapes, powers) = heat.lights(&said, picture.0);
+        let (plates, turns) = plates(&said.0, picture.0);
         let high = computed.size().y;
         if high <= 0.0 {
             continue;
@@ -287,9 +335,10 @@ fn paint(
             ),
             shapes,
             powers,
-            since: Vec4::new(heat.waiting_since(), heat.words_shown(), 0.0, 0.0),
+            since: Vec4::new(heat.waiting_since(), heat.words(picture.0), 0.0, 0.0),
             plates,
             turns,
+            band: band(picture.0),
         };
         if materials.get(&handle.0).is_some_and(|m| m.params != params)
             && let Some(mut material) = materials.get_mut(&handle.0)
@@ -299,14 +348,14 @@ fn paint(
     }
 }
 
-/// The plates whose letters stand on brass, as the shader reads them: where
+/// The plates of one table whose letters stand on brass, as the shader reads them: where
 /// each lies, and what lays the picture straight for its letters.
-pub(super) fn plates(says: &Says) -> ([Vec4; PLATES], [Vec4; PLATES]) {
+pub(super) fn plates(says: &Says, view: View) -> ([Vec4; PLATES], [Vec4; PLATES]) {
     let (mut plates, mut turns) = ([Vec4::ZERO; PLATES], [Vec4::ZERO; PLATES]);
-    let brass = Place::ALL
+    let brass = Thing::ALL
         .into_iter()
-        .filter(|place| says.stand(*place).offered())
-        .flat_map(|place| place.carriers().iter())
+        .filter(|thing| thing.view() == view && says.of(*thing).offered())
+        .flat_map(|thing| thing.carriers().iter())
         .filter(|carrier| carrier.material == Material::Brass);
     for ((carrier, plate), turn) in brass.zip(&mut plates).zip(&mut turns) {
         let (x, y) = carrier.area.centre();

@@ -1,6 +1,7 @@
 //! What the table says: how each place stands, and the words on it.
 
-use super::Place;
+use super::step::Kind;
+use super::{Place, Thing};
 use crate::i18n::{Lang, Phrase};
 
 /// Why an offered place cannot be entered now.
@@ -12,6 +13,8 @@ pub enum Why {
     Unreachable,
     /// Whether it can be entered is being asked.
     Asking,
+    /// The gateway has nobody to run a game.
+    NoHost,
 }
 
 /// How a place stands.
@@ -172,6 +175,11 @@ impl Page {
 pub struct Says {
     /// How each place stands, in the order of [`Place::ALL`].
     pub stands: [Stand; 6],
+    /// How the kinds of game on Play's step stand, in the order of
+    /// [`Kind::ALL`].
+    pub kinds: [Stand; 3],
+    /// What waits for the player at a table of their own, if they have one.
+    pub back: Option<Phrase>,
     /// How many open tables one may join.
     pub tables: usize,
     /// How the challenges stand, once read.
@@ -185,6 +193,34 @@ impl Says {
     #[must_use]
     pub fn stand(&self, place: Place) -> Stand {
         self.stands[place as usize]
+    }
+
+    /// How this thing stands, on whichever table it lies.
+    #[must_use]
+    pub fn of(&self, thing: Thing) -> Stand {
+        match thing {
+            Thing::Place(place) => self.stand(place),
+            Thing::Kind(kind) => self.kinds[kind as usize],
+        }
+    }
+
+    /// The words on this thing's slip of paper, if it has any to say.
+    #[must_use]
+    pub fn note(&self, thing: Thing, lang: Lang) -> Option<String> {
+        match thing {
+            Thing::Place(place) => self.slip(place, lang),
+            Thing::Kind(Kind::House) => None,
+            Thing::Kind(kind) => match self.kinds[kind as usize] {
+                Stand::Barred(Why::SignIn) => Some(Phrase::HomeSignIn),
+                Stand::Barred(Why::Unreachable) => Some(Phrase::StepOffline),
+                Stand::Barred(Why::Asking) => Some(Phrase::HomeAsking),
+                Stand::Barred(Why::NoHost) => Some(Phrase::PlayNoHost),
+                // Whoever has a table goes back to that one.
+                Stand::Open if kind == Kind::Table => self.back,
+                Stand::Open | Stand::Closed | Stand::Missing => None,
+            }
+            .map(|words| words.text(lang).into()),
+        }
     }
 
     /// The number on the folded card: none at none, and never more than two
@@ -205,6 +241,7 @@ impl Says {
             (_, Stand::Barred(Why::SignIn)) => Some(Phrase::HomeSignIn.text(lang).into()),
             (_, Stand::Barred(Why::Unreachable)) => Some(Phrase::HomeUnreachable.text(lang).into()),
             (_, Stand::Barred(Why::Asking)) => Some(Phrase::HomeAsking.text(lang).into()),
+            (_, Stand::Barred(Why::NoHost)) => Some(Phrase::PlayNoHost.text(lang).into()),
             (Place::Adventure, Stand::Closed) => Some(Phrase::ShellSwitchGateway.text(lang).into()),
             (_, Stand::Closed) => Some(Phrase::HomeClosed.text(lang).into()),
             (Place::Play, Stand::Open) => Some(if self.tables == 0 {

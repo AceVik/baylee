@@ -349,6 +349,10 @@ pub(super) fn initial_focus(
             .and_then(|heat| heat.left)
             .and_then(|place| first("home", place.id()))
             .or_else(|| first("home", "play")),
+        Some("step") => heat
+            .and_then(|heat| heat.left)
+            .and_then(|thing| first("step", thing.id()))
+            .or_else(|| first("step", "table")),
         Some("play") => first("play", "tables")
             .or_else(|| first("play", "minis"))
             .or_else(|| first("play", "create")),

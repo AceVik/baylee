@@ -11,6 +11,7 @@ use crate::ambience::{Feel, FeelBorder, FeelShadow};
 use crate::hud::{glyph, icon_tf, tf_bold};
 use crate::lobby::header::{self, HeaderPress, activity};
 use crate::lobby::hint::HoverHint;
+use crate::lobby::play::{PlayPress, StepPage};
 use crate::lobby::{LobbyScreen, LobbyState, Press, SettingsPress, orders};
 use crate::shellkit::controls::{Kit, hit};
 use crate::shellkit::focus::Stop;
@@ -64,6 +65,10 @@ pub(super) const ORDER: [&str; 12] = [
     "baylee", "lobby", "decks", "replays", "return", "advent", "gateway", "chat", "friends",
     "bell", "settings", "quit",
 ];
+/// The same on Play's step, where the way back stands in the pages' place.
+pub(super) const STEP_ORDER: [&str; 10] = [
+    "baylee", "back", "return", "advent", "gateway", "chat", "friends", "bell", "settings", "quit",
+];
 /// Where the half begins that hangs over the tower and the hourglass.
 pub(super) const RIGHT_HALF: usize = 5;
 
@@ -96,6 +101,24 @@ impl Size {
             gap: (beam * 0.18).round(),
         }
     }
+}
+
+/// Where a page under Play leads back to, in the place of the lobby's three
+/// pages: what the plate says, what the page is called, and the press.
+pub(in crate::lobby) fn upward(state: &LobbyState) -> Option<(Phrase, Phrase, Press)> {
+    if !super::under_play(state) {
+        return None;
+    }
+    let step = Press::Play(PlayPress::Step);
+    Some(match state.play.page {
+        StepPage::Step => (
+            Phrase::NavLobby,
+            Phrase::HubPlay,
+            Press::Header(HeaderPress::Nav(0)),
+        ),
+        StepPage::House => (Phrase::HubPlay, Phrase::StepHouse, step),
+        StepPage::All => (Phrase::HubPlay, Phrase::StepAll, step),
+    })
 }
 
 /// What the brass tab says and does.
@@ -159,7 +182,19 @@ pub(in crate::lobby) fn draw(commands: &mut Commands, state: &LobbyState, kit: K
         .id();
     let brand = kit_header::brand_mark(commands, beam, Phrase::AppName.text(lang));
     commands.entity(bar).add_children(&[wood, brand]);
-    for (i, tab) in header::offered_nav(state).iter().enumerate() {
+    let up = upward(state);
+    if let Some((back, name, press)) = up {
+        let plate = way_back(commands, kit, size, back.text(lang));
+        let plate = hit(commands, kit, plate, (press, Along("back")));
+        let name = label(commands, kit, size, name.text(lang).to_owned(), NAME);
+        commands.entity(name).insert(TextFont {
+            font_size: bevy::text::FontSize::Px(size.text * 1.15),
+            ..tf_bold(kit.fonts, size.text * 1.15)
+        });
+        commands.entity(bar).add_children(&[plate, name]);
+    }
+    let pages = header::offered_nav(state).into_iter();
+    for (i, tab) in pages.enumerate().filter(|_| up.is_none()) {
         let (mark, id) = match tab {
             header::NavTab::Play => ('\u{f015}', "lobby"),
             header::NavTab::Decks => (glyph::LIBRARY, "decks"),
@@ -367,6 +402,32 @@ fn page(
         commands.entity(part).insert(PageInk(index));
     }
     commands.entity(face).add_children(&[icon, name]);
+    face
+}
+
+/// The plate that leads back to the page this one came out of.
+fn way_back(commands: &mut Commands, kit: Kit, size: Size, words: &str) -> Entity {
+    let face = commands
+        .spawn((
+            Role::Nav,
+            Node {
+                height: px_fixed(size.high * 0.82),
+                padding: UiRect::horizontal(px_fixed(size.text * 0.8)),
+                column_gap: px_fixed(size.text * 0.45),
+                align_items: AlignItems::Center,
+                border_radius: BorderRadius::all(px_fixed(3.0)),
+                ..default()
+            },
+            BackgroundColor(PLATE[0]),
+            brass(),
+            BoxShadow(vec![shadow(Color::srgba(0.0, 0.0, 0.0, 0.6), 2.0, 3.0)]),
+            UiTransform::default(),
+            Feel::new(PLATE[0]),
+        ))
+        .id();
+    let arrow = sign(commands, kit, size, '\u{f053}', PLATE_INK);
+    let name = label(commands, kit, size, words.to_owned(), PLATE_INK);
+    commands.entity(face).add_children(&[arrow, name]);
     face
 }
 
@@ -620,24 +681,29 @@ pub(super) fn turn(
     }
 }
 
-/// Gives the beam its stops while the home is in front, and takes them back
-/// under a page.
+/// Gives the beam its stops while one of the painted tables is in front, and
+/// takes them back under a page.
 pub(super) fn stops(
     mut commands: Commands,
     home: Res<Home>,
     along: Query<(Entity, &Along, Option<&Stop>)>,
 ) {
+    let table = if home.front {
+        Some(orders::HOME.name)
+    } else {
+        home.step.then_some(orders::STEP.name)
+    };
     for (entity, along, stop) in &along {
-        match (home.front, stop) {
-            (true, None) => {
-                commands
-                    .entity(entity)
-                    .insert(Stop::new(orders::HOME.name, along.0));
+        if stop.map(|stop| stop.table) == table {
+            continue;
+        }
+        match table {
+            Some(table) => {
+                commands.entity(entity).insert(Stop::new(table, along.0));
             }
-            (false, Some(_)) => {
+            None => {
                 commands.entity(entity).remove::<Stop>();
             }
-            _ => {}
         }
     }
 }

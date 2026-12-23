@@ -330,9 +330,11 @@ pub(super) fn press_for(state: &LobbyState, action: ShellAction) -> Option<Press
         {
             Some(Press::Hub(HubPress::Refresh))
         }
-        // On the painted home the list is a page away.
-        ShellAction::Search if play && super::home::in_front(state) => {
-            Some(Press::Hub(HubPress::Tab(Hub::Tables)))
+        // From the painted tables the list is a page away.
+        ShellAction::Search
+            if play && (super::home::in_front(state) || super::home::in_step(state)) =>
+        {
+            Some(Press::Play(super::play::PlayPress::FindTable))
         }
         ShellAction::Search if play && state.can_play_online() => {
             Some(Press::Shared(SharedPress::Focus(Field::Search)))

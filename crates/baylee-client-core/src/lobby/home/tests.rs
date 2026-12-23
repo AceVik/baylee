@@ -543,3 +543,36 @@ fn the_flame_stays_between_dark_and_bright() {
     assert!(at.iter().all(|v| (0.0..=1.0).contains(v)));
     assert!(at.iter().any(|v| *v > 0.8) && at.iter().any(|v| *v < 0.1));
 }
+
+#[test]
+fn every_thing_knows_its_place_in_the_row() {
+    for (i, thing) in Thing::ALL.into_iter().enumerate() {
+        assert_eq!(thing.index(), i, "{thing:?}");
+    }
+    let near = |view| Thing::ALL.into_iter().filter(move |t| t.view() == view);
+    assert_eq!(near(View::Home).count(), Place::ALL.len());
+    assert_eq!(near(View::Close).count(), step::Kind::ALL.len());
+}
+
+/// What Play's step says of a kind that cannot be had: with a server and no
+/// account it wants one, without a server it wants that.
+#[test]
+fn a_sleeping_kind_says_what_it_needs() {
+    let kind = Thing::Kind(step::Kind::Draft);
+    let note = |stand| {
+        Says {
+            kinds: [stand; 3],
+            ..Says::default()
+        }
+        .note(kind, Lang::En)
+    };
+    assert_eq!(note(Stand::Open), None);
+    assert_eq!(
+        note(Stand::Barred(Why::SignIn)).as_deref(),
+        Some("Sign in first")
+    );
+    assert_eq!(
+        note(Stand::Barred(Why::Unreachable)).as_deref(),
+        Some("Needs a connection")
+    );
+}

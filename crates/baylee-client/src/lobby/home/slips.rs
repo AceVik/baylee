@@ -1,10 +1,10 @@
-//! The slips of paper: a sentence about a place, while it is hot.
+//! The slips of paper: a sentence about a thing, while it is hot.
 
 use super::light::Heat;
 use super::{Home, Said};
 use crate::hud::UiFonts;
 use crate::lobby::LobbyState;
-use baylee_client_core::lobby::home::{Fit, Place};
+use baylee_client_core::lobby::home::{Fit, Thing};
 use bevy::prelude::*;
 
 /// Type size at a master 1080 high, and its least.
@@ -30,18 +30,18 @@ const PAPER: [Color; 2] = [
 /// A slip of paper, and what it was written from.
 #[derive(Component, PartialEq, Clone, Debug)]
 pub(super) struct Slip {
-    pub(super) place: Place,
+    pub(super) thing: Thing,
     text: String,
     fit: Fit,
 }
 
 /// The paper itself, inside the slip's anchor.
 #[derive(Component)]
-pub(super) struct Paper(Place);
+pub(super) struct Paper(Thing);
 
 /// Its words.
 #[derive(Component)]
-pub(super) struct Sentence(Place);
+pub(super) struct Sentence(Thing);
 
 /// The room a slip takes, to each side of its middle: its words this wide
 /// per pixel of type size, its margins, and its rise from below.
@@ -85,11 +85,11 @@ pub(super) fn write(
     let (Some(fonts), Ok(stage)) = (fonts, stages.single()) else {
         return;
     };
-    for place in Place::ALL {
-        let old = slips.iter().find(|(_, s)| s.place == place);
-        let next = home.fit.zip(place.slip()).and_then(|(fit, at)| {
-            let text = said.0.slip(place, state.lobby.lang())?;
-            Some((Slip { place, text, fit }, at))
+    for thing in Thing::ALL {
+        let old = slips.iter().find(|(_, s)| s.thing == thing);
+        let next = home.fit.zip(thing.slip()).and_then(|(fit, at)| {
+            let text = said.0.note(thing, state.lobby.lang())?;
+            Some((Slip { thing, text, fit }, at))
         });
         if old.map(|(_, s)| s) == next.as_ref().map(|(s, _)| s) {
             continue;
@@ -124,7 +124,7 @@ pub(super) fn write(
             .id();
         let paper = commands
             .spawn((
-                Paper(place),
+                Paper(thing),
                 ChildOf(anchor),
                 Node {
                     flex_shrink: 0.0,
@@ -143,7 +143,7 @@ pub(super) fn write(
             ))
             .id();
         commands.spawn((
-            Sentence(place),
+            Sentence(thing),
             ChildOf(paper),
             Text::new(slip.text.clone()),
             super::words::font_of(&fonts, super::words::Face::Slant, &slip.text, size),
@@ -169,10 +169,10 @@ pub(super) fn lift(
         &mut BoxShadow,
     )>,
     mut words: Query<(&Sentence, &mut TextColor)>,
-    mut drawn: Local<[f32; 6]>,
+    mut drawn: Local<[f32; Thing::ALL.len()]>,
 ) {
     for (slip, mut shown) in &mut slips {
-        shown.set_if_neq(if heat.slip(slip.place) > 0.0 {
+        shown.set_if_neq(if heat.slip(slip.thing) > 0.0 {
             Visibility::Inherited
         } else {
             Visibility::Hidden
@@ -181,7 +181,7 @@ pub(super) fn lift(
     for (paper, anchor, mut at, mut ground, mut shadow) in &mut papers {
         let up = heat.slip(paper.0);
         let u = slips.get(anchor.parent()).map_or(1.0, |(s, _)| s.fit.u);
-        if up <= 0.0 && drawn[paper.0 as usize] <= 0.0 {
+        if up <= 0.0 && drawn[paper.0.index()] <= 0.0 {
             continue;
         }
         at.translation = Val2::px(0.0, RISE * u * (1.0 - up));
@@ -207,5 +207,5 @@ pub(super) fn lift(
             ink.0 = next;
         }
     }
-    *drawn = Place::ALL.map(|p| heat.slip(p));
+    *drawn = Thing::ALL.map(|t| heat.slip(t));
 }

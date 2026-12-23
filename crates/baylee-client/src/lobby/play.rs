@@ -62,6 +62,21 @@ pub(crate) struct PlayUi {
     pub(crate) picker: bool,
     /// Stable room identity while its password prompt is open.
     pub(crate) password_for: Option<String>,
+    /// What Play shows in a window the home covers.
+    pub(crate) page: StepPage,
+}
+
+/// What Play shows in a window the home covers: its step, or one of the two
+/// pages of panels that hang on it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub(crate) enum StepPage {
+    /// The table from close, with the open tables on it.
+    #[default]
+    Step,
+    /// The next game against the house: its deck and how well it plays.
+    House,
+    /// Every table, with what sorts and filters them.
+    All,
 }
 
 impl Default for PlayUi {
@@ -76,6 +91,7 @@ impl Default for PlayUi {
             sheet_opener: None,
             picker: false,
             password_for: None,
+            page: StepPage::Step,
         }
     }
 }
@@ -96,6 +112,14 @@ pub(crate) enum PlayPress {
     Difficulty(usize),
     /// Open the Create-table sheet.
     CreateTable,
+    /// From the bell on Play's step to the game against the house.
+    House,
+    /// From Play's step to the page of all tables.
+    AllTables,
+    /// The same with the caret in its search field.
+    FindTable,
+    /// From one of those two back to the step.
+    Step,
     /// Open the deck picker.
     ChangeDeck,
     /// Choose a deck in the picker (its index in the deck list).
@@ -173,6 +197,17 @@ pub(super) fn draw(
         super::planes::draw(commands, root, practice, kit, scrolled, parent_scrolls);
     } else if state.draft.visible(state) {
         super::drafting::draw(commands, root, state, kit, scrolled, parent_scrolls);
+    } else if super::home::in_step(state) {
+        // The step is painted (`home`); what opens over it is the page's.
+        sheets(
+            commands,
+            root,
+            state,
+            metrics,
+            kit,
+            scrolled,
+            (HeroAnchors::default(), None),
+        );
     } else {
         home(commands, root, state, metrics, kit, scrolled);
     }
@@ -191,8 +226,9 @@ fn home(
         frame,
         ShellFrame::Phone | ShellFrame::Wide | ShellFrame::Vast
     );
-    let activities = state.draws_activities();
-    let solo = !activities && offline_home(state);
+    let house = state.covered && state.play.page == StepPage::House;
+    let activities = state.draws_activities() && !house;
+    let solo = house || (!activities && offline_home(state));
     let body = commands
         .spawn((
             if state.hub == Hub::Tables {
@@ -230,7 +266,7 @@ fn home(
     commands.entity(root).add_child(body);
     // Under each other the tables come first, with the row that finds and
     // opens one as their head; beside the lane that row opens the lane.
-    let tables_first = tables_first(state, kit);
+    let tables_first = tables_first(state, kit) && !house;
     walk_as_drawn(commands, tables_first);
     let mut tables_more = None;
     if tables_first {
@@ -240,10 +276,12 @@ fn home(
     // The same for a guest and for an account: a table first, then Ranked,
     // the Adventure, and the two small entries.
     let mut hero_more = HeroAnchors::default();
-    if state.lobby.offline() && !activities {
+    if house || (state.lobby.offline() && !activities) {
         hero_more = hero(commands, lane, state, metrics, kit);
         #[cfg(not(target_arch = "wasm32"))]
-        activities::leaderboards(commands, lane, kit);
+        if !state.covered {
+            activities::leaderboards(commands, lane, kit);
+        }
     } else if !tables_first {
         discovery::next_table(commands, lane, state, kit);
     }
@@ -268,6 +306,28 @@ fn home(
     if !tables_first && !solo {
         tables_more = tables(commands, body, state, metrics, kit, scrolled);
     }
+    sheets(
+        commands,
+        root,
+        state,
+        metrics,
+        kit,
+        scrolled,
+        (hero_more, tables_more),
+    );
+}
+
+/// What opens over the page: its menu, and the sheets for a deck, a password
+/// and a new table.
+fn sheets(
+    commands: &mut Commands,
+    root: Entity,
+    state: &LobbyState,
+    metrics: Metrics,
+    kit: Kit,
+    scrolled: &Scrolled,
+    (hero_more, tables_more): (HeroAnchors, Option<Entity>),
+) {
     menu(commands, root, state, kit, hero_more, tables_more);
     if state.play.picker {
         picker(commands, root, state, kit, scrolled);
@@ -749,15 +809,23 @@ impl PlayPress {
                     if super::home::in_front(state) {
                         state.hub = Hub::Tables;
                     }
-                    open_sheet(
-                        state,
-                        scrolled,
-                        TableDraft::default(),
-                        false,
-                        crate::shellkit::focus::Stop::new(orders::PLAY.name, "create"),
-                    );
+                    let opener = if super::home::in_step(state) {
+                        crate::shellkit::focus::Stop::new(orders::STEP.name, "table")
+                    } else {
+                        crate::shellkit::focus::Stop::new(orders::PLAY.name, "create")
+                    };
+                    open_sheet(state, scrolled, TableDraft::default(), false, opener);
                 }
             }
+            PlayPress::House => state.play.page = StepPage::House,
+            PlayPress::AllTables | PlayPress::FindTable => {
+                state.hub = Hub::Tables;
+                state.play.page = StepPage::All;
+                if self == PlayPress::FindTable {
+                    state.lobby.focus_on(Field::Search);
+                }
+            }
+            PlayPress::Step => state.play.page = StepPage::Step,
             PlayPress::ChangeDeck => {
                 super::deck_picker::begin(state, scrolled, super::deck_picker::State::default());
                 state.play.picker = true;

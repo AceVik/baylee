@@ -11,7 +11,7 @@ use crate::hud::UiFonts;
 use crate::lobby::{HubPress, LobbyState, Press};
 use baylee_client_core::i18n::Lang;
 use baylee_client_core::lobby::home::{
-    Carrier, Fit, Material, News, Page, Place, Says, What, size_that_fits,
+    Carrier, Fit, Material, News, Page, Place, Says, Thing, View, What, size_that_fits,
 };
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
@@ -190,7 +190,7 @@ const RED: Color = Color::srgb(0.478, 0.078, 0.047);
 /// A carrier's node, and what it was set from.
 #[derive(Component, PartialEq, Clone, Debug)]
 pub(super) struct Set {
-    pub(super) place: Place,
+    pub(super) thing: Thing,
     pub(super) what: What,
     lines: Vec<Line>,
     fit: Fit,
@@ -200,12 +200,12 @@ pub(super) struct Set {
 #[derive(Component)]
 pub(super) struct Fresh(pub(super) f32);
 
-/// The words' own tree, a child of the stage.
+/// The words' own trees, one for each table, children of the stage.
 #[derive(Component)]
-pub(super) struct Words;
+pub(super) struct Words(pub(super) View);
 
 /// Which lines a carrier has.
-pub(super) fn lines(says: &Says, place: Place, what: What, lang: Lang) -> Vec<Line> {
+pub(super) fn lines(says: &Says, thing: Thing, what: What, lang: Lang) -> Vec<Line> {
     let line = |text: String, face, scale, ink| Line {
         parts: vec![Part {
             text,
@@ -216,7 +216,7 @@ pub(super) fn lines(says: &Says, place: Place, what: What, lang: Lang) -> Vec<Li
         above: 0.0,
         press: None,
     };
-    if !says.stand(place).offered() {
+    if !says.of(thing).offered() {
         return Vec::new();
     }
     match what {
@@ -233,10 +233,10 @@ pub(super) fn lines(says: &Says, place: Place, what: What, lang: Lang) -> Vec<Li
             .into_iter()
             .collect(),
         What::Name => {
-            let Some(name) = place.name(lang) else {
+            let Some(name) = thing.name(lang) else {
                 return Vec::new();
             };
-            let brass = place
+            let brass = thing
                 .carriers()
                 .iter()
                 .any(|c| c.what == What::Name && c.material == Material::Brass);
@@ -245,7 +245,7 @@ pub(super) fn lines(says: &Says, place: Place, what: What, lang: Lang) -> Vec<Li
             } else {
                 line(name.into(), Face::Name, 1.0, INK)
             }];
-            if place == Place::Tasks
+            if thing == Thing::Place(Place::Tasks)
                 && let Some(tasks) = says.tasks
             {
                 set.push(line(tasks.text(lang), Face::Slant, 0.72, INK));
@@ -307,7 +307,7 @@ pub(super) fn write(
     fonts: Option<Res<UiFonts>>,
     ruler: Option<Ruler>,
     stages: Query<Entity, With<super::scene::Stage>>,
-    words: Query<Entity, With<Words>>,
+    words: Query<(Entity, &Words)>,
     set_now: Query<(Entity, &Set)>,
     mut drawn: Local<Option<(Option<Fit>, Said, Lang)>>,
 ) {
@@ -321,16 +321,19 @@ pub(super) fn write(
         return;
     };
     let Some(fit) = home.fit else {
-        for old in &words {
+        for (old, _) in &words {
             commands.entity(old).try_despawn();
         }
         *drawn = Some(now);
         return;
     };
-    let root = words.iter().next().unwrap_or_else(|| {
+    let roots = [View::Home, View::Close].map(|view| {
+        if let Some((root, _)) = words.iter().find(|(_, words)| words.0 == view) {
+            return root;
+        }
         commands
             .spawn((
-                Words,
+                Words(view),
                 ChildOf(stage),
                 Node {
                     position_type: PositionType::Absolute,
@@ -338,23 +341,24 @@ pub(super) fn write(
                     height: percent(100),
                     ..default()
                 },
-                // Above the places' own rectangles.
+                // Above the things' own rectangles.
                 ZIndex(1),
+                Visibility::Hidden,
                 Pickable::IGNORE,
             ))
             .id()
     });
-    for place in Place::ALL {
-        for carrier in place.carriers() {
+    for thing in Thing::ALL {
+        for carrier in thing.carriers() {
             let next = Set {
-                place,
+                thing,
                 what: carrier.what,
-                lines: lines(&said.0, place, carrier.what, state.lobby.lang()),
+                lines: lines(&said.0, thing, carrier.what, state.lobby.lang()),
                 fit,
             };
             let old = set_now
                 .iter()
-                .find(|(_, s)| s.place == place && s.what == carrier.what);
+                .find(|(_, s)| s.thing == thing && s.what == carrier.what);
             if !faces && old.is_some_and(|(_, s)| *s == next) {
                 continue;
             }
@@ -370,7 +374,9 @@ pub(super) fn write(
                     commands.entity(node).insert(Fresh(0.0));
                 }
                 commands.entity(node).insert(next);
-                commands.entity(root).add_child(node);
+                commands
+                    .entity(roots[thing.view() as usize])
+                    .add_child(node);
             }
             if let Some((old, _)) = old {
                 commands.entity(old).try_despawn();
@@ -446,9 +452,13 @@ fn set(
     let plane = carrier.tilt.plane();
     let (x, y) = area.centre();
     let large = Vec2::new(room.0, room.1) * SHARP;
-    let near = super::light::near_the_flame(carrier.area.centre());
+    let near = match next.thing.view() {
+        View::Home => super::light::near_the_flame(carrier.area.centre()),
+        // Its lantern does not flicker.
+        View::Close => 0.0,
+    };
     let letter = |rest: Color, hot: Color| Letter {
-        place: next.place,
+        thing: next.thing,
         rest,
         hot,
         near,
@@ -500,7 +510,7 @@ fn set(
             .id();
         if let Some(press) = line.press {
             // Its own way, inside the place's.
-            commands.entity(row).insert((press, On(next.place)));
+            commands.entity(row).insert((press, On(next.thing)));
         } else {
             commands.entity(row).insert(Pickable::IGNORE);
         }

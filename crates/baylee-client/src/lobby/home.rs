@@ -14,6 +14,7 @@ mod facts;
 mod light;
 mod places;
 pub(super) mod scene;
+mod sheet;
 mod slips;
 #[cfg(test)]
 mod tests;
@@ -25,8 +26,9 @@ pub(crate) use facts::Staged;
 pub(super) use light::Heat;
 pub(super) use places::Ways;
 
+use super::play::StepPage;
 use super::{Hub, LobbyState, Screen};
-use baylee_client_core::lobby::home::{Fit, Says};
+use baylee_client_core::lobby::home::{Fit, Says, Thing, View};
 use baylee_client_core::lobby::strips;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
@@ -39,6 +41,25 @@ pub(crate) struct Home {
     pub(super) fit: Option<Fit>,
     /// Whether the home is what the player looks at, and no page over it.
     pub(super) front: bool,
+    /// Whether Play's step is, the table from close.
+    pub(super) step: bool,
+    /// Which of the two paintings lies behind the page.
+    pub(super) view: View,
+}
+
+impl Home {
+    /// Whether what lies on this table can be seen and pressed now.
+    fn shows(&self, thing: Thing) -> bool {
+        match thing.view() {
+            View::Home => self.front,
+            View::Close => self.step,
+        }
+    }
+
+    /// Whether one of the two tables is in front, and no page over it.
+    fn table(&self) -> bool {
+        self.front || self.step
+    }
 }
 
 /// What the table says now.
@@ -68,6 +89,34 @@ pub(super) fn in_front(state: &LobbyState) -> bool {
         && !state.draft.visible(state)
 }
 
+/// Whether Play's step is in front: the page of the tables, which in a window
+/// the home covers is the same table from close.
+pub(super) fn in_step(state: &LobbyState) -> bool {
+    under_play(state) && state.play.page == StepPage::Step
+}
+
+/// Whether Play's step or one of the two pages that hang on it is in front.
+pub(super) fn under_play(state: &LobbyState) -> bool {
+    state.covered
+        && matches!(state.lobby.screen(), Screen::Table)
+        && state.hub == Hub::Tables
+        && (state.room_away || !strips::in_the_room(&state.lobby, false))
+        && !state.settings_open()
+        && !state.library_open()
+        && state.planes.is_none()
+        && !state.draft.visible(state)
+}
+
+/// The painting behind the page: whatever Play's step leads to stays at the
+/// table from close.
+fn view_of(state: &LobbyState) -> View {
+    if state.covered && state.hub == Hub::Tables {
+        View::Close
+    } else {
+        View::Home
+    }
+}
+
 /// Whether Escape leaves the page in front for the home: one of the lobby's
 /// own pages, with nothing open on it and no caret in a field. Challenges,
 /// the Tower and Ranked answer their own Escape.
@@ -84,10 +133,15 @@ pub(super) fn escapes(state: &LobbyState) -> bool {
         && !(state.lobby.typing_here() && super::keyboard::field_drawn(state))
 }
 
-/// Back to the home from a page that is one of its places.
+/// Back to the home from a page that is one of its places, and to Play's
+/// step from one that hangs on it.
 pub(super) fn come_back(state: &mut LobbyState) {
     state.planes = None;
-    state.hub = Hub::Play;
+    if state.hub == Hub::Tables && state.play.page != StepPage::Step {
+        state.play.page = StepPage::Step;
+    } else {
+        state.hub = Hub::Play;
+    }
 }
 
 /// Follows the window and the page.
@@ -101,9 +155,15 @@ fn measure(
     if state.covered != fit.is_some() {
         state.covered = fit.is_some();
     }
+    // Whoever leaves Play finds its step there again.
+    if state.play.page != StepPage::Step && !(state.covered && state.hub == Hub::Tables) {
+        state.play.page = StepPage::Step;
+    }
     home.set_if_neq(Home {
         fit,
         front: in_front(&state),
+        step: in_step(&state),
+        view: view_of(&state),
     });
 }
 
@@ -129,9 +189,15 @@ pub(super) fn install(app: &mut App) {
             Update,
             (
                 facts::read,
-                (words::write, slips::write, places::lay, places::draw_marks),
+                (
+                    words::write,
+                    slips::write,
+                    sheet::write,
+                    places::lay,
+                    places::draw_marks,
+                ),
                 (beam::hang, beam::turn, beam::stops, places::no_ring),
-                places::arrows,
+                (places::arrows, sheet::reveal, sheet::count_below).chain(),
                 light::feel,
                 (light::move_in, light::colour, slips::lift, places::mark),
             )
