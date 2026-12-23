@@ -155,7 +155,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             baylee_cards_dsl::PlayCostMode::WithoutPayingManaCost => {
                 self.immediate_free_options(player, card, cast_only)
             }
-            baylee_cards_dsl::PlayCostMode::WithoutPayingIfManaValueAtMost(most) => {
+            baylee_cards_dsl::PlayCostMode::WithoutPayingIfManaValueAtMost(most)
+            | baylee_cards_dsl::PlayCostMode::WithoutPayingWithinTotal(most) => {
                 let def = self
                     .state
                     .object(card)
@@ -206,7 +207,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         };
         let (free, override_mana_cost, effect_cast) = match cost_mode {
             baylee_cards_dsl::PlayCostMode::WithoutPayingManaCost
-            | baylee_cards_dsl::PlayCostMode::WithoutPayingIfManaValueAtMost(_) => {
+            | baylee_cards_dsl::PlayCostMode::WithoutPayingIfManaValueAtMost(_)
+            | baylee_cards_dsl::PlayCostMode::WithoutPayingWithinTotal(_) => {
                 (true, None, EffectCast::Plain)
             }
             baylee_cards_dsl::PlayCostMode::Normal => (false, None, EffectCast::Plain),

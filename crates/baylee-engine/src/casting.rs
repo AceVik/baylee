@@ -1183,7 +1183,7 @@ pub(crate) fn requirement_is_reachable_for(
     // Derived rather than listed, for the same reason: a new `TargetSpec` is
     // counted by whichever of the two readers knows about it, and a spec
     // neither knows is unreachable, which is the honest answer.
-    let object_list: Vec<ObjectId> = match x_bounded(req.spec) {
+    let mut object_list: Vec<ObjectId> = match x_bounded(req.spec) {
         // "Target spell with mana value X" before any X is announced: a
         // target for some X (`eval::matches_for_some_x`). Enumerated through
         // the same reader with the filter widened, so what makes a spell or
@@ -1202,6 +1202,7 @@ pub(crate) fn requirement_is_reachable_for(
             &req.spec, state, player, card, face, None, wall_only,
         ),
     };
+    crate::eval::related::retain(state, req, u32::from(req.min), &mut object_list);
     if req.constraint() == Some(baylee_cards_dsl::TargetConstraint::SameController) {
         return !crate::eval::eligible_same_controller_groups(
             state,

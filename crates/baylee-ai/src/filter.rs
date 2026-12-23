@@ -724,6 +724,7 @@ impl HeuristicAgent {
         | Filter::SharesCardTypeWithRemembered
         | Filter::SharesNameWithRemembered
         | Filter::SharesCardTypeWithReference
+        | Filter::PowerAtMostReference
         | Filter::CastForBlitz
         | Filter::FirstMatchingSpellThisTurn(_)
         | Filter::NthMatchingSpellThisTurn(..)

@@ -256,6 +256,9 @@ impl Prompt {
             Self::ChooseColor { .. } => Phrase::ChooseColour.text(lang).to_string(),
             Self::ChooseNumber { min, max, reason } => open_number(lang, *min, *max, *reason)
                 .unwrap_or_else(|| number_line(lang, *min, *max, *reason, &name)),
+            Self::PreventionShare { min, max, reason } => {
+                prevention_line(lang, *min, *max, *reason, &name)
+            }
             Self::ChoosePlayer { .. } => Phrase::ChoosePlayer.text(lang).to_string(),
             Self::CastMode { options, .. } => cast_choice_headline(options, lang),
             Self::ChoosePile { label: None, .. } => Phrase::ChooseOnePile.text(lang).to_string(),
@@ -810,6 +813,33 @@ fn number_line(
         ),
         NumberPrompt::DivideCounters { .. } => counter_share_line(lang, &min, &max, reason, name),
     }
+}
+
+/// One target's share of prevented damage, which is asked as a share of
+/// damage is.
+fn prevention_line(
+    lang: Lang,
+    min: u32,
+    max: u32,
+    reason: NumberPrompt,
+    name: &dyn Fn(ObjectId) -> Option<String>,
+) -> String {
+    let NumberPrompt::DivideDamage {
+        index, of, left, ..
+    } = reason
+    else {
+        return number_line(lang, min, max, reason, name);
+    };
+    Phrase::DividedShieldShare.fill(
+        lang,
+        &[
+            &(u64::from(index) + 1).to_string(),
+            &of.to_string(),
+            &left.to_string(),
+            &min.to_string(),
+            &max.to_string(),
+        ],
+    )
 }
 
 fn counter_share_line(

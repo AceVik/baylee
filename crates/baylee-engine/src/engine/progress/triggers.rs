@@ -676,8 +676,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             reference: first_obj.or(t.event_object),
             event_mana_value: None,
         };
-        let object_list =
+        let mut object_list =
             eval::target_options_in_domain(&spec, &self.state, t.controller, ctx, None, wall_only);
+        let least = u32::from(second_req.min);
+        eval::related::retain(&self.state, second_req, least, &mut object_list);
         if second_req.constraint() == Some(baylee_cards_dsl::TargetConstraint::SameController) {
             return !eval::eligible_same_controller_groups(
                 &self.state,
@@ -731,7 +733,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 return t.event_object.is_some();
             }
             let spec = self.bound_trigger_target(t, req.spec);
-            let object_list = eval::target_options_in_domain(
+            let mut object_list = eval::target_options_in_domain(
                 &spec,
                 &self.state,
                 t.controller,
@@ -739,6 +741,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 None,
                 wall_only,
             );
+            eval::related::retain(&self.state, req, u32::from(req.min), &mut object_list);
             if req.constraint() == Some(baylee_cards_dsl::TargetConstraint::SameController) {
                 return !eval::eligible_same_controller_groups(
                     &self.state,
@@ -1713,6 +1716,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         }
                     }
                 } else {
+                    eval::related::retain(&self.state, req, min, &mut options);
                     if req.constraint() == Some(baylee_cards_dsl::TargetConstraint::SameController)
                     {
                         if let Some(chosen) = self.activation_graveyard.take() {
@@ -1839,6 +1843,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             reason: TargetPrompt::Targets,
                         };
                         self.awaiting_answer = true;
+                        self.relate_targets(req);
                         self.begin_total(total);
                         return;
                     }
@@ -1957,6 +1962,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         }
                     }
                 }
+                eval::related::retain(&self.state, req, u32::from(req.min), &mut options);
                 if req.constraint() == Some(baylee_cards_dsl::TargetConstraint::SameController) {
                     let groups = eval::eligible_same_controller_groups(
                         &self.state,
@@ -2037,6 +2043,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     reason: TargetPrompt::Targets,
                 };
                 self.awaiting_answer = true;
+                self.relate_targets(req);
                 self.begin_total(total);
                 return;
             }

@@ -264,12 +264,40 @@ fn every_divided_damage_has_an_announcement_stage() {
 /// The sweep above passes, and this shows passing means something: each
 /// shape the rule refuses is reported, and Fury's is not.
 #[test]
+#[allow(clippy::too_many_lines)] // a table of shapes
 fn a_division_fault_fires_on_each_bad_shape() {
     use crate::dsl::ability::Trigger;
     const DIVIDE: &[Effect] = &[Effect::DealDamageDivided {
         amount: baylee_cards_dsl::DivisionAmount::Fixed(4),
     }];
     const IN_A_MAY: &[Effect] = &[Effect::MayDo { effects: DIVIDE }];
+    const IN_A_LOOP: &[Effect] = &[Effect::ForEachPlayer {
+        players: crate::dsl::effect::PlayerRel::EachPlayer,
+        effects: DIVIDE,
+    }];
+    // "It deals 4 damage divided …. If this spell was kicked, 2 instead", and
+    // a kicked spell that would do both.
+    const KICKED: [&[Effect]; 2] = {
+        const TWO: &[Effect] = &[Effect::DealDamageDivided {
+            amount: baylee_cards_dsl::DivisionAmount::Fixed(2),
+        }];
+        const FOUR: Effect = Effect::DealDamageDivided {
+            amount: baylee_cards_dsl::DivisionAmount::Fixed(4),
+        };
+        [
+            &[Effect::IfKicked {
+                then: TWO,
+                otherwise: DIVIDE,
+            }],
+            &[
+                FOUR,
+                Effect::IfKicked {
+                    then: TWO,
+                    otherwise: &[],
+                },
+            ],
+        ]
+    };
     const TWICE: &[Effect] = &[
         Effect::DealDamageDivided {
             amount: baylee_cards_dsl::DivisionAmount::Fixed(2),
@@ -297,6 +325,24 @@ fn a_division_fault_fires_on_each_bad_shape() {
         }
         [&[when_you_do(4)], &[when_you_do(5)]]
     };
+    // A division of its own, before a later trigger that makes another.
+    const BEFORE_LATER: &[Effect] = &[
+        Effect::DealDamageDivided {
+            amount: baylee_cards_dsl::DivisionAmount::Fixed(4),
+        },
+        Effect::ReflexiveTrigger {
+            when: baylee_cards_dsl::ReflexiveWhen::Always,
+            once: true,
+            condition: None,
+            targets: None,
+            remember: baylee_cards_dsl::TriggerRemember::None,
+            effects: LATER[0],
+        },
+    ];
+    let one_each = Some(
+        TargetReq::one(TargetSpec::Object(&Filter::CREATURE))
+            .with_constraint(baylee_cards_dsl::TargetConstraint::OnePerPlayer),
+    );
     let targets = |max| {
         Some(TargetReq::up_to(
             TargetSpec::Object(&Filter::CREATURE_OR_PLANESWALKER),
@@ -338,6 +384,10 @@ fn a_division_fault_fires_on_each_bad_shape() {
     // "When you do, it deals 4 damage divided …": the trigger that is put on
     // the stack later has the targets.
     assert_eq!(division_fault(&trigger(LATER[0], None)), None);
+    assert_eq!(division_fault(&trigger(BEFORE_LATER, targets(4))), None);
+    // What stands behind a "you may" or a kicker is announced all the same.
+    assert_eq!(division_fault(&trigger(IN_A_MAY, targets(4))), None);
+    assert_eq!(division_fault(&trigger(KICKED[0], targets(2))), None);
     for (shape, ability) in [
         (
             "among more later targets than damage",
@@ -349,8 +399,15 @@ fn a_division_fault_fires_on_each_bad_shape() {
         ),
         ("of what may be nothing", trigger(LAST_POWER, any(1))),
         ("no targets", trigger(DIVIDE, None)),
+        ("no targets, before others", trigger(BEFORE_LATER, None)),
+        ("one target of each player", trigger(DIVIDE, one_each)),
         ("more targets than damage", trigger(DIVIDE, targets(5))),
-        ("inside a may", trigger(IN_A_MAY, targets(4))),
+        ("inside a loop", trigger(IN_A_LOOP, targets(4))),
+        ("beside a kicked one", trigger(KICKED[1], targets(2))),
+        (
+            "of less when kicked than it has targets",
+            trigger(KICKED[0], targets(4)),
+        ),
         ("twice", trigger(TWICE, targets(2))),
     ] {
         assert!(

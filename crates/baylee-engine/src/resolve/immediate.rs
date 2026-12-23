@@ -572,6 +572,7 @@ pub(super) fn exec_immediate(
         | Effect::DealDamageToTargetController { .. }
         | Effect::DealDamageToAttached { .. }
         | Effect::DealDamageDivided { .. }
+        | Effect::PreventDamageDivided { .. }
         | Effect::DealDamageEach { .. }
         | Effect::GrantSpecialActionUntilEndOfTurn { .. }
         | Effect::RedirectNextDamage { .. }
@@ -655,6 +656,10 @@ pub(super) fn exec_immediate(
         }
         Effect::HoldRemembered(from) => {
             exiled_with::hold_remembered(state, res, from);
+            None
+        }
+        Effect::HoldRememberedWhereFound => {
+            exiled_with::hold_remembered_where_found(state, res);
             None
         }
         Effect::WishFromOutside {
@@ -895,7 +900,9 @@ pub(super) fn exec_immediate(
         }
         Effect::ExchangeControl => {
             // Both legs use the same pre-exchange board; neither is applied on failure.
-            if let (Some(&a), Some(&b)) = (res.targets.first(), res.second_targets.first()) {
+            // "Two target …" in a relation is one group of two.
+            let second = res.second_targets.first().or_else(|| res.targets.get(1));
+            if let (Some(&a), Some(&b)) = (res.targets.first(), second) {
                 control::exchange(state, a, b);
             }
             None
@@ -2237,12 +2244,9 @@ pub(super) fn exec_immediate(
             then,
             otherwise,
         } => {
-            let branch = if resolution_condition(state, res, condition) {
-                then
-            } else {
-                otherwise
-            };
-            run_nested(state, res, branch)
+            let holds = resolution_condition(state, res, condition)
+                && !super::asks_for_a_source_that_left(state, res, condition);
+            run_nested(state, res, if holds { then } else { otherwise })
         }
         // CR 705.1, 705.2: one flip, from the seeded stream, won or lost
         // by the player who flipped; the journal says which, so the log

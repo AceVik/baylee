@@ -770,6 +770,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     return Ok(());
                 }
             } else {
+                eval::related::retain(&self.state, req, min, &mut options);
                 // "Target cards from a single graveyard" (Unlicensed Hearse) and
                 // `TargetConstraint::SameController` ("target creatures controlled
                 // by the same player"): when multiple controller/graveyard groups
@@ -877,6 +878,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         reason: TargetPrompt::Targets,
                     };
                     self.awaiting_answer = true;
+                    self.relate_targets(req);
                     self.begin_total(total);
                     return Ok(());
                 }
@@ -947,6 +949,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     }
                 }
             } else {
+                eval::related::retain(&self.state, req, min, &mut options);
                 if req.constraint() == Some(baylee_cards_dsl::TargetConstraint::SameController)
                     || matches!(
                         req.spec,
@@ -1050,6 +1053,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         reason: TargetPrompt::Targets,
                     };
                     self.awaiting_answer = true;
+                    self.relate_targets(req);
                     self.begin_total(total);
                     return Ok(());
                 }
@@ -1119,6 +1123,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     }
                 }
             } else {
+                eval::related::retain(&self.state, req, min, &mut options);
                 if req.constraint() == Some(baylee_cards_dsl::TargetConstraint::SameController)
                     || matches!(
                         req.spec,
@@ -1221,6 +1226,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         reason: TargetPrompt::Targets,
                     };
                     self.awaiting_answer = true;
+                    self.relate_targets(req);
                     self.begin_total(total);
                     return Ok(());
                 }

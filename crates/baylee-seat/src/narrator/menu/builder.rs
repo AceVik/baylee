@@ -1946,6 +1946,26 @@ impl Builder<'_, '_> {
         }
     }
 
+    /// The targets of the group being asked for that are named already, where
+    /// they stand in a relation and are named one at a time ("two target
+    /// creatures controlled by different players").
+    fn already_named(&mut self) {
+        let named: Vec<String> = self
+            .request
+            .note
+            .iter()
+            .filter(|note| !note.second_instance)
+            .flat_map(|note| &note.first_targets)
+            .map(|&id| self.describe(id))
+            .collect();
+        if !named.is_empty() {
+            self.line(format!(
+                "These targets are named one at a time. Named so far: {}.",
+                named.join("; ")
+            ));
+        }
+    }
+
     pub(super) fn targets(
         &mut self,
         options: &[ObjectId],
@@ -2017,6 +2037,7 @@ impl Builder<'_, '_> {
                         table.player(player)
                     ));
                 }
+                self.already_named();
             }
         }
         if let Some(t) = source.filter(|t| t.batch_count > 1) {
@@ -2407,6 +2428,21 @@ impl Builder<'_, '_> {
     fn division_words(&self, table: &Table<'_>, reason: &NumberPrompt) -> String {
         match reason {
             NumberPrompt::CombatDamage { .. } => combat_division_words(table, reason),
+            NumberPrompt::DivideDamage {
+                target,
+                index,
+                of,
+                left,
+            } if baylee_client_core::division::asked(table.view)
+                == Some(baylee_client_core::division::Divided::Prevention) =>
+            {
+                format!(
+                    "Divide the prevention: how much damage is prevented for {} (target {} of \
+                     {of})? {left} is left to divide",
+                    self.division_target_label(table, *target),
+                    u16::from(*index) + 1
+                )
+            }
             NumberPrompt::DivideDamage {
                 target,
                 index,

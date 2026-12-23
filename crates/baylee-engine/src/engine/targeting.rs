@@ -354,6 +354,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             }
             return true;
         }
+        eval::related::retain(&self.state, req, min, &mut options);
         if req.constraint() == Some(baylee_cards_dsl::TargetConstraint::SameController) {
             if let Some(chosen) = self.activation_graveyard.take() {
                 options.retain(|id| eval::same_controller_group(&self.state, *id) == Some(chosen));
@@ -382,8 +383,16 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if let Some(obj) = self.state.object_mut(top) {
             obj.set_second(SmallVec::new(), Some(req));
         }
+        let mut max =
+            max.min(u32::try_from(options.len() + player_options.len()).unwrap_or(u32::MAX));
+        // What is divided among them gives each at least 1 (CR 601.2d).
+        if let Some(division) = self.stack_divided_spec(top)
+            && division.second
+        {
+            max = max.min(division.total);
+        }
         let total = self.limit_total_on_stack(top, req, max, &mut options);
-        if options.len() + player_options.len() < usize::from(req.min) {
+        if max < u32::from(req.min) || options.len() + player_options.len() < usize::from(req.min) {
             // No legal choice for a required target: "the ability is simply
             // removed from the stack" (CR 603.3d).
             self.cleanup_check_acted();
@@ -393,17 +402,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             let _ = self.state.arena.remove(top);
             return false;
         }
-        if (options.is_empty() && player_options.is_empty()) || req.max == 0 {
+        if max == 0 {
             // "Up to one" with nothing to point at: nothing to decide.
             return self.ask_trigger_third_target();
-        }
-        let mut max =
-            max.min(u32::try_from(options.len() + player_options.len()).unwrap_or(u32::MAX));
-        // What is divided among them gives each at least 1 (CR 601.2d).
-        if let Some(division) = self.stack_divided_spec(top)
-            && division.second
-        {
-            max = max.min(division.total);
         }
         self.pending_plan = Some(PlanKind::TriggerSecondTarget {
             on_stack: top,
@@ -418,6 +419,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             reason: TargetPrompt::Targets,
         };
         self.awaiting_answer = true;
+        self.relate_targets(req);
         self.begin_total(total);
         true
     }
@@ -573,6 +575,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             }
             return true;
         }
+        eval::related::retain(&self.state, req, min, &mut options);
         if req.constraint() == Some(baylee_cards_dsl::TargetConstraint::SameController) {
             if let Some(chosen) = self.activation_graveyard.take() {
                 options.retain(|id| eval::same_controller_group(&self.state, *id) == Some(chosen));
@@ -627,6 +630,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             reason: TargetPrompt::Targets,
         };
         self.awaiting_answer = true;
+        self.relate_targets(req);
         self.begin_total(total);
         true
     }
@@ -636,10 +640,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// qualify. Only the already collected queue is examined.
     #[must_use]
     pub fn target_batch_count(&self) -> u32 {
-        // A question per opponent is one trigger's several answers, never
-        // several triggers' one; so is a group with a
-        // limited total.
-        if self.target_total.is_some()
+        // A question per opponent, or per target of a group in a relation or
+        // with a limited total, is one trigger's several answers, never
+        // several triggers' one.
+        if self.related.is_some()
+            || self.target_total.is_some()
             || !matches!(self.pending, Pending::ChooseTargets { .. })
             || !matches!(
                 self.pending_plan,

@@ -711,6 +711,27 @@ pub(super) fn source_still_tapped(state: &GameState, res: &Resolution) -> bool {
         })
 }
 
+/// Whether `condition` is "if this is on the battlefield" and the permanent
+/// the ability came from left it while the ability waited. What stands there
+/// now is a new object (CR 400.7), so "until this leaves the battlefield" has
+/// ended before it began and moves nothing (CR 610.3b).
+fn asks_for_a_source_that_left(
+    state: &GameState,
+    res: &Resolution,
+    condition: baylee_cards_dsl::Condition,
+) -> bool {
+    // COMPAT(rules_revision 6): below it the object that came back answered
+    // for the one that had left.
+    state.rules_revision >= 6
+        && matches!(
+            condition,
+            baylee_cards_dsl::Condition::SourceInZone(baylee_cards_dsl::ZoneRef::Battlefield)
+        )
+        && state
+            .object(res.on_stack)
+            .is_some_and(|ability| ability.source_power_lki.is_some())
+}
+
 pub(super) fn source_still_yours(state: &GameState, res: &Resolution, you: PlayerId) -> bool {
     let never_left = state
         .object(res.on_stack)
@@ -778,6 +799,18 @@ fn target_chars<'a>(
 ) -> Option<&'a crate::object::Characteristics> {
     let id = res.targets.first().copied()?;
     target_chars_of(res, state, id)
+}
+
+/// What a filter's "it" is: the first target, or the object of the event.
+fn reference_chars<'a>(
+    res: &'a Resolution,
+    state: &'a GameState,
+) -> Option<&'a crate::object::Characteristics> {
+    target_chars(res, state).or_else(|| {
+        res.event_object
+            .and_then(|id| state.object(id))
+            .map(GameObject::characteristics)
+    })
 }
 
 fn target_chars_of<'a>(
@@ -1346,6 +1379,13 @@ pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &R
         }
         Amount::Players(who) => {
             u32::try_from(players_of(*who, state, you, res).len()).unwrap_or(u32::MAX)
+        }
+        Amount::PlayersWho(who, what) => {
+            let context = res.rule_context();
+            let they = players_of(*who, state, you, res)
+                .into_iter()
+                .filter(|&player| eval::player_is(*what, state, player, you, context));
+            u32::try_from(they.count()).unwrap_or(u32::MAX)
         }
         Amount::ManaExpendedOnSpellsThisTurn(who) => players_of(*who, state, you, res)
             .into_iter()
@@ -2441,13 +2481,11 @@ pub(super) fn matches_in_resolution_with_chars(
         | Filter::SharesNameWithRemembered => {
             matches_remembered_filter(filter, state, obj, chars, res.subject.remembered())
         }
-        Filter::SharesCardTypeWithReference => target_chars(res, state)
-            .or_else(|| {
-                res.event_object
-                    .and_then(|id| state.object(id))
-                    .map(GameObject::characteristics)
-            })
-            .is_some_and(|c| chars.types.intersects(c.types)),
+        Filter::PowerAtMostReference => reference_chars(res, state)
+            .is_some_and(|reference| eval::at_most_power(chars, reference)),
+        Filter::SharesCardTypeWithReference => {
+            reference_chars(res, state).is_some_and(|c| chars.types.intersects(c.types))
+        }
         Filter::And(parts) => parts
             .iter()
             .all(|f| matches_in_resolution_with_chars(f, state, obj, chars, you, res, chooser)),

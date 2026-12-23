@@ -278,6 +278,7 @@ fn optional_costs_say_what_they_cost_in_both_languages() {
 }
 
 #[test]
+#[allow(clippy::too_many_lines)] // one table of prompts and their words
 fn prompt_headlines_are_written_for_a_player_not_a_developer() {
     let i = interaction(Pending::ChooseTargets {
         player: me(),
@@ -325,6 +326,19 @@ fn prompt_headlines_are_written_for_a_player_not_a_developer() {
     assert_eq!(
         i.prompt().headline(Lang::De, Turn::Mine, None, false),
         "Schaden an Ziel 1 von 3, noch 4 zu verteilen (1–2)"
+    );
+    // The same question of a prevention (`Interaction::prompt_in`).
+    let Prompt::ChooseNumber { min, max, reason } = i.prompt() else {
+        panic!("a number is asked")
+    };
+    let prevention = Prompt::PreventionShare { min, max, reason };
+    assert_eq!(
+        prevention.headline(Lang::En, Turn::Mine, None, false),
+        "Damage prevented for target 1 of 3, 4 left to divide (1–2)"
+    );
+    assert_eq!(
+        prevention.headline(Lang::De, Turn::Mine, None, false),
+        "Verhinderter Schaden für Ziel 1 von 3, noch 4 zu verteilen (1–2)"
     );
 
     // Banding's division of a creature's combat damage says it is combat

@@ -150,6 +150,62 @@ fn a_divided_spell_on_the_stack_says_each_share_to_every_seat() {
     }
 }
 
+/// The shares of a division say what they are shares of: counters are not
+/// called damage. Splendid Agony's two, one on each creature.
+#[test]
+fn a_spell_that_divides_counters_does_not_say_damage() {
+    let (mut session, view, _) = position(
+        &["Swamp", "Swamp", "Swamp"],
+        &["Splendid Agony"],
+        &["Grizzly Bears", "Hill Giant"],
+    );
+    let of = |player| {
+        view.battlefield
+            .iter()
+            .filter(move |o| o.controller == player)
+            .map(|o| o.id)
+            .collect::<Vec<_>>()
+    };
+    for source in of(ME) {
+        session
+            .act_slice(ME, PlayerAction::ActivateManaAbility { source }, 0)
+            .expect("a Swamp's black");
+    }
+    for action in [
+        PlayerAction::CastSpell {
+            card: view.hand[0].id,
+        },
+        PlayerAction::ChooseTargets {
+            objects: of(THEM),
+            players: Vec::new(),
+        },
+    ] {
+        session.act_slice(ME, action, 0).expect("it is cast");
+    }
+    while matches!(
+        session.pending(),
+        baylee_engine::choice::Pending::ChooseNumber { .. }
+    ) {
+        session
+            .act_slice(ME, PlayerAction::ChooseNumber(1), 0)
+            .expect("one counter on each");
+    }
+    let request = request(
+        session.observe_view(ME),
+        priority(&board().0),
+        LogTail::default(),
+    );
+    let text = Narrator::new(&request.context)
+        .wake(&request, &[], None)
+        .text;
+    let line = text
+        .lines()
+        .find(|line| line.contains("Splendid Agony") && line.contains(" · targets "))
+        .unwrap_or_else(|| panic!("the spell on the stack:\n{text}"));
+    assert_eq!(line.matches("(1 -1/-1 counter)").count(), 2, "{line}");
+    assert!(!line.contains("damage)"), "{line}");
+}
+
 /// A seat with `swamps` untapped Swamps asked to pay `prompt`, and the
 /// option ids it is offered.
 fn asked_to_pay(

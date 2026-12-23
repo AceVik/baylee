@@ -153,7 +153,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             resolved_name: None,
             resolved_subtype: None,
             reference: obj.event_object,
-            event_mana_value: None,
+            event_mana_value: obj.riders.iter().find_map(|r| match *r {
+                crate::object::Rider::EventManaValue(value) => Some(value),
+                _ => None,
+            }),
         };
         crate::engine::division::StackDivision::of(
             effects,
@@ -458,6 +461,15 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if !eval::target_total::kept(&self.state, obj, req, &objects) {
             objects.clear();
         }
+        if let Some(relation) = eval::related::relation(req) {
+            let announced: SmallVec<[_; 4]> = (0..chosen.len())
+                .filter_map(|slot| {
+                    let slot = u32::try_from(slot).expect("target slot");
+                    self.state.recorded_target_reference(obj.id, !players, slot)
+                })
+                .collect();
+            eval::related::keep(&self.state, relation, &announced, &mut objects);
+        }
         let distinct_prior = !players
             && req.constraint()
                 == Some(baylee_cards_dsl::TargetConstraint::DistinctFromPriorTargetGroups);
@@ -556,6 +568,16 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         }
         if !eval::target_total::kept(&self.state, obj, req, &objects) {
             objects.clear();
+        }
+        if let Some(relation) = eval::related::relation(req) {
+            let announced: SmallVec<[_; 4]> = (0..inst.targets.len())
+                .filter_map(|slot| {
+                    let slot = u32::try_from(slot).expect("target slot");
+                    self.state
+                        .recorded_extra_target_reference(obj.id, group, slot)
+                })
+                .collect();
+            eval::related::keep(&self.state, relation, &announced, &mut objects);
         }
         let distinct_prior = req.constraint()
             == Some(baylee_cards_dsl::TargetConstraint::DistinctFromPriorTargetGroups);

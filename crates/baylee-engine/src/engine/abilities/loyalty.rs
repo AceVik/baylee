@@ -373,6 +373,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     return Ok(());
                 }
             } else {
+                eval::related::retain(&self.state, req, min, &mut options);
                 if req.constraint() == Some(baylee_cards_dsl::TargetConstraint::SameController) {
                     if let Some(chosen) = self.activation_graveyard.take() {
                         options.retain(|id| {
@@ -428,6 +429,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         reason: TargetPrompt::Targets,
                     };
                     self.awaiting_answer = true;
+                    self.relate_targets(req);
                     self.begin_total(total);
                     return Ok(());
                 }
@@ -523,6 +525,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     self.activation_target_choice.third_targets = Some(SmallVec::new());
                 }
             } else {
+                eval::related::retain(&self.state, req, min, &mut options);
                 if req.constraint() == Some(baylee_cards_dsl::TargetConstraint::SameController) {
                     if let Some(chosen) = self.activation_graveyard.take() {
                         options.retain(|id| {
@@ -580,6 +583,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         reason: TargetPrompt::Targets,
                     };
                     self.awaiting_answer = true;
+                    self.relate_targets(req);
                     self.begin_total(total);
                     return Ok(());
                 }
@@ -829,6 +833,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     return Ok(());
                 }
             } else {
+                eval::related::retain(&self.state, req, min, &mut options);
                 if req.constraint() == Some(baylee_cards_dsl::TargetConstraint::SameController) {
                     if let Some(chosen) = self.activation_graveyard.take() {
                         options.retain(|id| {
@@ -892,6 +897,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         reason: TargetPrompt::Targets,
                     };
                     self.awaiting_answer = true;
+                    self.relate_targets(req);
                     self.begin_total(total);
                     return Ok(());
                 }

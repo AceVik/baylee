@@ -105,6 +105,7 @@ KeepTargetsForAllCopies = Mantieni per tutte le copie
 NameChooserHint = Scrivi un nome, poi cliccalo o premi Enter.
 NameChosenHint = «{ $name }» è selezionato: premi Enter o cliccalo per nominarlo.
 DamageShare = Danni al bersaglio { $position } di { $total }, { $remaining } da distribuire ({ $min }–{ $max })
+DividedShieldShare = Danno prevenuto al bersaglio { $position } di { $total }, { $remaining } da distribuire ({ $min }–{ $max })
 ReplicateHowOften = Replicare { $cost }: quante volte paghi? ({ $min }–{ $max })
 MultikickerHowOften = Multipotenziamento { $cost }: quante volte paghi? ({ $min }–{ $max })
 SquadHowOften = Squadra { $price }: quante volte paghi? ({ $min }–{ $max })

@@ -243,7 +243,8 @@ pub fn effect_benefit(effect: &Effect, x: u32) -> Option<i32> {
         | Effect::DrawCardsFor {
             who: PlayerRel::Chosen,
             ..
-        } => Some(1),
+        }
+        | Effect::PreventDamageDivided { .. } => Some(1),
         _ => None,
     }
 }

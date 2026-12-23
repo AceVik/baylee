@@ -12,6 +12,7 @@ mod ice_condition_tests;
 mod last_known;
 mod names;
 mod protection;
+pub(crate) mod related;
 mod relations;
 mod stack_filters;
 pub(crate) mod target_count;
@@ -56,7 +57,7 @@ pub use conditions::{
     condition_holds, condition_holds_with_context, controlled_matching,
     controlled_matching_with_context, intervening_if,
 };
-pub(crate) use defender_is::defender_fits_effect;
+pub(crate) use defender_is::{defender_fits_effect, player_is, players_who};
 pub(crate) use names::chosen_name;
 pub use protection::{
     permits_enchantment, player_protected_from, protected_from, untargetable_by,
@@ -903,6 +904,10 @@ pub(crate) fn matches_projected_with_choices(
                     .intersection(reference.characteristics().types)
                     .intersects(*types)
             }),
+        Filter::PowerAtMostReference => context
+            .reference
+            .and_then(|reference| state.object(reference))
+            .is_some_and(|reference| at_most_power(chars, reference.characteristics())),
         Filter::SharesCardTypeWithReference => context
             .reference
             .and_then(|reference| state.object(reference))
@@ -1453,6 +1458,14 @@ impl Drop for DynamicFilterDepthGuard {
             cell.set(cell.get().saturating_sub(1));
         });
     }
+}
+
+/// "With power less than or equal to that creature's power": both have one.
+pub(crate) fn at_most_power(
+    chars: &crate::object::Characteristics,
+    reference: &crate::object::Characteristics,
+) -> bool {
+    matches!((chars.power, reference.power), (Some(power), Some(most)) if power <= most)
 }
 
 /// Compare `chars` against a pre-evaluated [`baylee_cards_dsl::Amount`] magnitude and sign.

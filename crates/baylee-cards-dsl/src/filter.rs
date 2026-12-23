@@ -872,6 +872,13 @@ pub enum Filter {
     /// ability of a planeswalker is one. Appended to preserve replay
     /// identities.
     LoyaltyAbility,
+    // Lane "targets", December 2026.
+    /// Power no greater than the reference object's, which is the first target
+    /// where a second one is measured against it ("target creature with power
+    /// less than or equal to that creature's power", Spawnbroker). Compared as
+    /// printed numbers are, so a negative power is less than 0. Appended to
+    /// preserve replay identities.
+    PowerAtMostReference,
 }
 
 /// What a creature is attacking ([`Filter::AttackingDefender`]), or what the
@@ -894,6 +901,10 @@ pub enum DefenderIs {
     PlaneswalkerOf(crate::effect::PlayerRel),
     /// A battle.
     Battle,
+    // Lane "statics", 23.12.2026.
+    /// A player with at least this many cards in their graveyard. Appended to
+    /// preserve replay identities.
+    PlayerWithGraveyardOf(u8),
 }
 
 /// What kind of source produced mana a spell was cast with

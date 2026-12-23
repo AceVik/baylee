@@ -1088,6 +1088,49 @@ fn a_decision_is_read_leniently_where_the_meaning_is_plain() {
     assert_eq!(concede.concede.as_deref(), Some("no outs"));
 }
 
+/// Targets that stand in a relation are asked for one at a time: the second
+/// question says what the first answer was, as it says for a second group
+/// that it is one.
+#[test]
+fn a_related_group_says_what_is_named() {
+    let ask = |second_instance: bool, first_targets: Vec<baylee_core::ids::ObjectId>| {
+        let (view, _) = board();
+        let pending = Pending::ChooseTargets {
+            player: ME,
+            options: vec![id(45), id(46)],
+            player_options: Vec::new(),
+            min: 1,
+            max: 1,
+            reason: baylee_engine::choice::TargetPrompt::Targets,
+        };
+        let mut request = request(
+            view,
+            pending,
+            LogTail {
+                from: 0,
+                entries: Vec::new(),
+            },
+        );
+        request.note = Some(baylee_engine::engine::DecisionNote {
+            second_instance,
+            first_targets,
+            ..Default::default()
+        });
+        Narrator::new(&request.context)
+            .wake(&request, &[], None)
+            .text
+    };
+    let told = ask(false, vec![id(30)]);
+    let line = told
+        .lines()
+        .find(|line| line.contains("Named so far"))
+        .unwrap_or_else(|| panic!("nothing is said of the first target: {told}"));
+    assert!(line.contains("#30") && line.contains("(yours)"), "{line}");
+    for (second, first) in [(false, Vec::new()), (true, vec![id(30)])] {
+        assert!(!ask(second, first).contains("Named so far"));
+    }
+}
+
 /// Lightning Bolt on the stack asks for its target: the question quotes the
 /// sentence the targets are for, and players answer as `P2`.
 #[test]

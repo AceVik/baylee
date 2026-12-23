@@ -1139,6 +1139,7 @@ ChooseReadAheadChapterNamed
 ChooseNumberIn
 ChooseNumberFrom
 DamageShare
+DividedShieldShare
 CounterShare
 CounterShareNamed
 CombatDamageShare

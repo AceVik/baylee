@@ -11,6 +11,7 @@ use baylee_core::mana::ManaCost;
 /// It describes the selected mode, including copied and triggered abilities;
 /// trying to infer this from the last permanent played loses that information.
 #[derive(Clone, Copy, Debug, Default)]
+#[allow(clippy::struct_excessive_bools)] // facts of one announcement, each read alone
 pub struct DecisionContext<'a> {
     /// The player whose own announcement this context explains: the caster
     /// while a cast is announced (CR 601.2), the activator or the trigger's
@@ -62,7 +63,9 @@ pub struct DecisionContext<'a> {
     /// its second, so an agent reading "this spell is beneficial" for both
     /// would decline to name any creature it is meant to fight.
     pub second_instance: bool,
-    /// What the first instance already chose, while the second is asked.
+    /// What the first instance already chose, while the second is asked; or
+    /// while the first is, the targets of its group that are named already,
+    /// where they stand in a relation and are asked for one at a time.
     pub first_targets: &'a [ObjectId],
     /// What the copy changes, while the question is which object the
     /// source enters as a copy of (CR 707.2, asked before it enters by CR
@@ -80,6 +83,9 @@ pub struct DecisionContext<'a> {
     /// Triggering event object on the active resolution (e.g. entering creature
     /// for Graft's `Effect::MoveCounterToEvent`), if any.
     pub event_object: Option<ObjectId>,
+    /// Whether the spell being cast was announced as kicked (CR 601.2b), for
+    /// effects that divide another amount then (`Effect::announced_division`).
+    pub kicked: bool,
 }
 
 /// Effects of the chosen ability or mode. An unknown ability stays unknown:
@@ -206,6 +212,20 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     #[must_use]
     #[allow(clippy::too_many_lines)] // one arm per plan that names an ability
     pub fn decision_context(&self) -> DecisionContext<'_> {
+        let context = self.asked_context();
+        match self.related_chosen() {
+            Some(chosen) if !context.second_instance => DecisionContext {
+                first_targets: chosen,
+                ..context
+            },
+            _ => context,
+        }
+    }
+
+    /// [`Self::decision_context`], less the targets of the group being asked
+    /// for that are named already.
+    #[allow(clippy::too_many_lines)]
+    fn asked_context(&self) -> DecisionContext<'_> {
         if let Some(wizard) = &self.cast_wizard {
             // A commander's owner asked in the middle of another player's
             // cast (CR 903.9b, `WizardStage::CommanderCost`) is not told the
@@ -769,6 +789,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             copying: None,
             optional_mana_offer: None,
             event_object: None,
+            kicked: wizard.times_kicked() > 0,
         }
     }
 }
