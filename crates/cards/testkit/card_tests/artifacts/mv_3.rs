@@ -112,6 +112,7 @@ mod staff_of_domination;
 mod staff_of_the_ages;
 mod standing_stones;
 mod starting_column;
+mod tablet_of_discovery;
 mod tangle_wire;
 mod the_everflowing_well;
 mod thunderous_velocipede;

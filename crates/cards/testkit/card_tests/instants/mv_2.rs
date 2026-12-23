@@ -5,6 +5,7 @@ use super::*;
 
 mod aether_gust;
 mod bathe_in_light;
+mod brazen_bluff;
 mod chain_of_plasma;
 mod chemister_s_trick;
 mod corpse_cobble;
@@ -22,6 +23,7 @@ mod might_of_the_nephilim;
 mod parting_gust;
 mod prismatic_boon;
 mod reroute;
+mod ripples_of_potential;
 mod rushed_rebirth;
 mod silumgar_s_scorn;
 mod trial;

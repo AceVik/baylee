@@ -20,6 +20,8 @@ mod rite_of_the_dragoncaller;
 mod ritual_of_subdual;
 mod storm_of_saruman;
 mod territorial_dispute;
+mod the_legend_of_kyoshi;
+mod the_night_of_the_doctor;
 mod transcendence;
 mod true_conviction;
 mod wild_evocation;

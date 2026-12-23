@@ -46,6 +46,7 @@ mod fungal_bloom;
 mod gaea_s_touch;
 mod gate_to_phyrexia;
 mod ghostly_flame;
+mod glorious_purpose;
 mod goblin_bomb;
 mod goblin_bombardment;
 mod goblin_festival;

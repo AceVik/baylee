@@ -34,6 +34,7 @@ mod drain_power;
 mod elephant_resurgence;
 mod elven_rite;
 mod energy_bolt;
+mod esper_origins;
 mod expressive_iteration;
 mod eye_of_nowhere;
 mod fanning_the_flames;

@@ -32,6 +32,7 @@ mod deconstruct;
 mod deep_reconnaissance;
 mod desperate_charge;
 mod dirge_of_dread;
+mod discerning_taste;
 mod distorting_wake;
 mod divination;
 mod dream_cache;
