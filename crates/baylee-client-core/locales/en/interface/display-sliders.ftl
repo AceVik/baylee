@@ -121,7 +121,7 @@ HelpMuteUnfocused = Silence while another window has the focus
 RowTableSounds = Table sounds
 
 # Audio: the account's ceiling.
-HelpTableSounds = Off, half or full on every device; Off wins over every slider
+HelpTableSounds = Applies on all your devices; Off is stronger than any slider here
 
 # Display: the language.
 HelpLanguage = The interface's language, and the card text's where the gateway has it

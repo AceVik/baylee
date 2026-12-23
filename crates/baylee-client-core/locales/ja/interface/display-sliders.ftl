@@ -38,7 +38,7 @@ RowMusic = 音楽
 HelpMusic = タイトル画面、ロビー、ゲーム中の音楽
 HelpMuteUnfocused = 別のウィンドウが選択中は無音
 RowTableSounds = 卓の音
-HelpTableSounds = 全端末でオフ、半分、最大から選択。オフはすべてのスライダーより優先されます
+HelpTableSounds = すべての端末に適用されます。オフはここのどのスライダーよりも優先されます
 HelpLanguage = インターフェースの言語と、Gatewayに用意されている場合はカードテキストの言語
 RowTextSize = 文字サイズ
 HelpTextSize = 卓以外のすべての画面で5段階 · Ctrl/Cmd + = − 0

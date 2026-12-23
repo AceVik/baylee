@@ -955,6 +955,7 @@ mod tests {
                     kit,
                     lang: Lang::En,
                     column,
+                    said: baylee_client_core::settings_map::Scope::Device,
                     signed_in: false,
                 };
                 let holder = block(&mut out, &state);

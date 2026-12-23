@@ -1,5 +1,6 @@
 //! The settings screen's rows and controls on the kit (`DESIGN-v5` §12):
-//! label, help with its cost in words, the control, and the storage tag.
+//! label, help with its cost in words, the control, and a storage tag where it
+//! is kept elsewhere than its section.
 //!
 //! Every control carries its `Press` and its stop in the screen's
 //! `TabOrder` (`settingsui::keys::SETTINGS`); a row the account keeps is
@@ -10,6 +11,7 @@ use baylee_client_core::settings_map::{self, Row, Scope};
 use bevy::prelude::*;
 
 use crate::lobby::Press;
+use crate::shellkit::Frame;
 use crate::shellkit::controls::{self, Kit, Live, Weight};
 use crate::shellkit::focus::{Current, Stop};
 use crate::shellkit::metrics::px_fixed;
@@ -18,6 +20,9 @@ use crate::shellkit::surfaces::{self, Storage};
 use crate::shellkit::tokens;
 
 use super::keys::SETTINGS;
+
+/// How wide a slider stands beside its row's words.
+const SLIDER: f32 = 440.0;
 
 /// What the screen's builders share: the kit, the language, whether the
 /// account's rows can be written, and the column the rows go into.
@@ -28,6 +33,9 @@ pub(crate) struct Out<'a, 'w, 's> {
     pub(crate) kit: Kit<'a>,
     /// The language.
     pub(crate) lang: Lang,
+    /// Where the head of the panel says its rows are kept: a row says it only
+    /// where it differs.
+    pub(crate) said: Scope,
     /// Signed in: the account's rows can be written.
     pub(crate) signed_in: bool,
     /// The column the next row goes into.
@@ -58,8 +66,9 @@ pub(crate) fn row_answers(row: Row, signed_in: bool) -> bool {
 }
 
 impl Out<'_, '_, '_> {
-    /// A row from the map: its label, help and tag, and `control` — or,
-    /// for the account's row before sign-in, "Sign in to change".
+    /// A row from the map: its label and help, its tag where it is kept
+    /// elsewhere than the panel's head says, and `control` — or, for the
+    /// account's row before sign-in, "Sign in to change".
     pub(crate) fn row(&mut self, row: Row, control: Entity) -> Entity {
         let def = settings_map::of(row);
         let control = if self.answers(row) {
@@ -97,7 +106,7 @@ impl Out<'_, '_, '_> {
             def.label.text(self.lang),
             Some(help.text(self.lang)),
             control,
-            Some((storage, scope.tag().text(self.lang))),
+            (scope != self.said).then(|| (storage, scope.tag().text(self.lang))),
         );
         self.commands.entity(line).insert(RowMark(row));
         self.commands.entity(self.column).add_child(line);
@@ -245,9 +254,19 @@ impl Out<'_, '_, '_> {
         )
     }
 
-    /// A slider, read back by `settingsui::keys::apply_sliders`.
+    /// A slider, read back by `settingsui::keys::apply_sliders`. It stands
+    /// beside its row's words, every one as wide as the next; only a small
+    /// window gives it a line of its own.
     pub(crate) fn slider(&mut self, id: &'static str, value: u8, which: Volume) -> Entity {
-        controls::slider(self.commands, self.kit, value, (which, stop(id)))
+        let slider = controls::slider(self.commands, self.kit, value, (which, stop(id)));
+        if !matches!(self.kit.m.frame, Frame::Phone | Frame::Compact) {
+            let width = self.kit.m.px(SLIDER);
+            self.commands
+                .entity(slider)
+                .entry::<Node>()
+                .and_modify(move |mut node| node.width = width);
+        }
+        slider
     }
 
     /// A line of words, muted or not.

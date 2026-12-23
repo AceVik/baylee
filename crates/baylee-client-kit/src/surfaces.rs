@@ -1942,6 +1942,10 @@ pub enum Storage {
 /// over its control rather than beside it.
 const LONG_HELP: usize = 120;
 
+/// A settings row's least height: a name and a line of help with air around
+/// them, so that a page of a dozen rows fits a 1080-high window.
+const SETTING: f32 = 60.0;
+
 /// A settings row: label, help under it, the control, the storage tag.
 pub fn row(
     commands: &mut Commands,
@@ -1955,7 +1959,7 @@ pub fn row(
         .spawn((
             Role::Row,
             Node {
-                min_height: px_fixed(kit.m.row.max(kit.m.hit)),
+                min_height: px_fixed(kit.m.scaled(SETTING).max(kit.m.hit)),
                 width: Val::Percent(100.0),
                 align_items: AlignItems::Center,
                 column_gap: px_fixed(kit.m.gap),

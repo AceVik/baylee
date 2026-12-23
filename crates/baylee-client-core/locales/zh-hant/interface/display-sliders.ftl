@@ -38,7 +38,7 @@ RowMusic = 音樂
 HelpMusic = 標題畫面、Lobby 和遊戲中的音樂
 HelpMuteUnfocused = 其他視窗取得焦點時靜音
 RowTableSounds = 牌桌音效
-HelpTableSounds = 所有裝置皆可設為關閉、一半或完整；關閉優先於所有滑桿
+HelpTableSounds = 適用於你的所有裝置；關閉優先於這裡的所有滑桿
 HelpLanguage = 介面語言，以及 Gateway 有提供時的卡牌敘述語言
 RowTextSize = 文字大小
 HelpTextSize = 牌桌以外所有畫面均有五個級別 · Ctrl/Cmd + = − 0
