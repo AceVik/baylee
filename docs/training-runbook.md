@@ -2058,6 +2058,16 @@ private record because accepted replay actions alone cannot recover them.
 Check network actions at their call site. A change of controller invalidates
 the game.
 
+For the offline host use `Admitted::duel` with the registered decision
+limit. `Duel::step` checks the settings and both house counters before and
+after a single decision. When both seats owe an answer, the house goes
+first. The callback receives only the network seat's view. With no question
+it observes and returns `None`. Otherwise it supplies its original action
+or reports an error, including any network fallback. An error permanently
+stops that session. The caller must enforce the separate time budget.
+Game over alone is insufficient for scoring. Preserve and independently
+verify the private record and terminal evidence before counting any game.
+
 Play both Sharp and Expert in each of Standard, Highlander and Commander
 under current ranked rules with fair scouting and foresight enabled. A
 table fixes the decks in seat order, shuffle, house seeds and starting seat.

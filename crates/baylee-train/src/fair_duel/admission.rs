@@ -9,6 +9,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[cfg(feature = "onnx")]
 mod deal;
+#[cfg(feature = "onnx")]
+mod runtime;
+#[cfg(feature = "onnx")]
+pub use runtime::Duel;
 
 /// One submitted format pool with lists in gateway registration order.
 pub struct Pool<'a> {
