@@ -186,6 +186,15 @@ fn validate(a: &Args) -> Result<Format> {
         .map_err(|_| anyhow::anyhow!("unknown format"))
 }
 
+fn should_compare(a: &Args, unchanged: bool) -> Result<bool> {
+    let play = a.tables > 0 && !unchanged;
+    ensure!(
+        play || a.plan_probe != Some(ProbeMode::Trace),
+        "no distinct decks to trace, see proposal.json"
+    );
+    Ok(play)
+}
+
 fn run(a: &Args) -> Result<Value> {
     let format = validate(a)?;
     let facts = facts::load(&a.facts).map_err(anyhow::Error::msg)?;
@@ -265,7 +274,7 @@ fn run(a: &Args) -> Result<Value> {
             json!({"method":"same_cut_and_mana_value","add":add,"list":d.describe(&list)});
     }
     write_report(&a.out, "proposal.json", &report)?;
-    if a.tables > 0 && !unchanged {
+    if should_compare(a, unchanged)? {
         compare(
             a,
             &d,

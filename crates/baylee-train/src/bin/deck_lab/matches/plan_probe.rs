@@ -156,7 +156,7 @@ mod tests {
     use baylee_train::features11::encode_state11;
     use std::collections::BTreeSet;
 
-    fn bear_mirror() -> (Plan, Session) {
+    fn bear_preset() -> (Plan, baylee_core::preset::GamePreset) {
         let deck = registration(
             "standard",
             &["24 Forest".into(), "36 Grizzly Bears".into()],
@@ -187,7 +187,51 @@ mod tests {
         for seat in &mut preset.seats {
             seat.controller = SeatController::Ai(AIProfile::EXPERT);
         }
+        (plan, preset)
+    }
+
+    fn bear_mirror() -> (Plan, Session) {
+        let (plan, preset) = bear_preset();
         (plan, Session::new(&preset).unwrap())
+    }
+
+    #[test]
+    fn changing_the_unseen_hand_preserves_the_full_decision_input() -> anyhow::Result<()> {
+        use baylee_train::features11::encode_candidates11;
+        let (plan, mut preset) = bear_preset();
+        let original = Session::new(&preset).unwrap();
+        let me = [PlayerId::new(0), PlayerId::new(1)]
+            .into_iter()
+            .find(|&seat| original.view_for_with_announcement_context(seat).is_some())
+            .expect("an opening decision");
+        let other = PlayerId::new(1 - me.get());
+        let hidden_hand = |s: &Session| {
+            s.observe_view(other)
+                .hand
+                .iter()
+                .map(|card| card.card.index)
+                .collect::<Vec<_>>()
+        };
+        let inputs = |s: &Session| -> anyhow::Result<_> {
+            let (pending, view) = s.view_for_with_announcement_context(me).unwrap();
+            let state = encode_state11(&view, Some(&pending), None, &[None, None]);
+            let menu = encode_candidates11(&state, &view, &pending);
+            let frame = alignment::project(&plan, &view, &state);
+            assert!(frame.entities.iter().any(Option::is_some));
+            trace::fingerprint(&(pending, state, menu, frame, Inputs::project(&plan, &view)))
+        };
+        let before = inputs(&original)?;
+        let mut changed = 0;
+        for _ in 0..12 {
+            preset.seats[usize::from(other.get())].deck.rotate_left(5);
+            let variant = Session::new(&preset).unwrap();
+            if hidden_hand(&variant) != hidden_hand(&original) {
+                changed += 1;
+                assert_eq!(before, inputs(&variant)?);
+            }
+        }
+        assert!(changed > 0, "test must change the opponent's hidden hand");
+        Ok(())
     }
 
     #[test]

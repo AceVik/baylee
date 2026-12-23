@@ -1494,7 +1494,9 @@ for matching records, never model inputs.
 
 Use only a complete `result.json` with zero unclean games. For each game
 check the `plan_probe.trace` file name, row count and SHA-256 over the
-entire file including newlines. A partial game has no receipt. A receipt
+entire file including newlines. A trace run fails if no distinct decks
+can be compared or if any game is incomplete. An unfinished run may leave
+a proposal and partial traces, without a final result. A receipt
 alone does not establish parity with independently generated training rows.
 
 Run the independent reader on a completed trace. With `--baseline` it
