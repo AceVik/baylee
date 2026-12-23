@@ -30,12 +30,19 @@ struct Corpus {
 #[derive(Deserialize)]
 struct Entry {
     id: String,
+    #[cfg(test)]
+    format: String,
     path: PathBuf,
     split: String,
     holdout_tier: String,
     contains_held_out_cards: bool,
     deck_hash: String,
     similarity_group_id: u64,
+}
+
+struct Registered {
+    counts: BTreeMap<CardIndex, u32>,
+    leaders: Vec<CardIndex>,
 }
 
 impl Corpus {
@@ -72,7 +79,7 @@ impl Corpus {
         Ok(())
     }
 
-    fn load(&self, root: &Path, deck: &Entry) -> Result<List> {
+    fn verified(&self, root: &Path, deck: &Entry) -> Result<Registered> {
         let text = fs::read_to_string(root.join(&deck.path))
             .with_context(|| format!("reading {}", deck.path.display()))?;
         let list = HouseDeck::parse_any(&deck.id, &text)?.deck;
@@ -89,6 +96,11 @@ impl Corpus {
             "held-out card in {}",
             deck.id
         );
+        Ok(Registered { counts, leaders })
+    }
+
+    fn load(&self, root: &Path, deck: &Entry) -> Result<List> {
+        let Registered { counts, leaders } = self.verified(root, deck)?;
         // A guaranteed-access commander has the weight of a full playset.
         // Exclude basics. Otherwise the most predictable answer is often a land.
         Ok(counts
@@ -104,6 +116,42 @@ impl Corpus {
             })
             .collect())
     }
+}
+
+#[cfg(test)]
+impl Registered {
+    fn main_counts(mut self) -> Result<BTreeMap<CardIndex, u32>> {
+        for id in self.leaders {
+            let count = self
+                .counts
+                .get_mut(&id)
+                .context("commander missing from multiset")?;
+            *count = count.checked_sub(1).context("missing commander copy")?;
+        }
+        self.counts.retain(|_, count| *count > 0);
+        Ok(self.counts)
+    }
+}
+
+/// Read only checked training lists, without weighting copies or folding
+/// commanders into the pool of cards drawn from the library.
+#[cfg(test)]
+pub(crate) fn visit_training_mains(
+    mut visit: impl FnMut(&str, u64, &BTreeMap<CardIndex, u32>),
+) -> Result<()> {
+    let root = repo_root();
+    let raw = fs::read(root.join("data/decks/manifest.v4.json"))?;
+    let corpus: Corpus = serde_json::from_slice(&raw)?;
+    corpus.check()?;
+    for deck in corpus
+        .decks
+        .iter()
+        .filter(|d| d.split == "train" && d.holdout_tier == "train_active")
+    {
+        let counts = corpus.verified(&root, deck)?.main_counts()?;
+        visit(&deck.format, deck.similarity_group_id, &counts);
+    }
+    Ok(())
 }
 
 #[derive(Default)]
@@ -292,6 +340,16 @@ fn fit(corpus: &Corpus, raw: &[u8]) -> Result<Model> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn count_only_library_copies_for_the_corpus_probe() -> Result<()> {
+        let [a, b, c] = [1, 2, 3].map(CardIndex::new);
+        let leaders = vec![a, b];
+        let counts = compute_multiset(&[b, c, c], &leaders);
+        let main = Registered { counts, leaders }.main_counts()?;
+        assert_eq!(main, BTreeMap::from([(b, 1), (c, 2)]));
+        Ok(())
+    }
 
     #[test]
     fn a_package_beats_the_staple_and_unseen_cards_are_neutral() {

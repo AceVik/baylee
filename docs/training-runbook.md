@@ -1586,6 +1586,21 @@ could make. It says nothing about which choice was better. Older trials
 with only per-cast mana counts can still use `--require-mana-casts`.
 Keep one receipt version throughout a trial.
 
+Before collecting more games, check how many training lists and distinct
+manifest families could even supply that contrast. The optional Rust
+test below opens only verified `train_active` decks. It excludes sideboards
+and commanders, reserves one main-deck copy of a creature with the
+recognized trigger, and looks for two other spells on opposite sides
+of its threshold. Creature and pure artifact pairs count separately.
+The format names come from the corpus. In particular, `constructed`
+does not imply Standard legality. This measures printed ingredients,
+without drawing cards, simulating turns or consulting outcomes.
+
+```bash
+cargo test --locked -p baylee-train --features deck-lab --bin deck_lab -- \
+  training_mana_support --ignored --nocapture
+```
+
 The separate artifact probe covers pure artifacts with fixed mana costs.
 Its counts stay outside the creature totals. In the frozen E11 test,
 fix the direction for the mana-match column on the creature menu with
