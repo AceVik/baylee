@@ -28,7 +28,8 @@ pub fn rules_revision() -> u16 {
         .filter(|revision| *revision <= baylee_core::preset::RULES_REVISION)
         .unwrap_or_else(|| {
             panic!(
-                "{RULES_REVISION_VAR}={said:?} is no rules revision (0 to {})",
+                "{RULES_REVISION_VAR}={} is no rules revision (0 to {})",
+                said.display(),
                 baylee_core::preset::RULES_REVISION
             )
         })

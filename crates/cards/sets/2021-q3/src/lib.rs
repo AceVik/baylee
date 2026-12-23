@@ -15,6 +15,8 @@ pub use baylee_cards_base::{filters, generated_tokens, tokens};
 
 #[path = "mid/abandon_the_post.rs"]
 pub mod abandon_the_post;
+#[path = "mid/adeline_resplendent_cathar.rs"]
+pub mod adeline_resplendent_cathar;
 #[path = "afr/adult_gold_dragon.rs"]
 pub mod adult_gold_dragon;
 #[path = "afr/air_cult_elemental.rs"]
@@ -35,6 +37,8 @@ pub mod ardent_elementalist;
 pub mod armory_veteran;
 #[path = "mid/arrogant_outlaw.rs"]
 pub mod arrogant_outlaw;
+#[path = "afr/asmodeus_the_archfiend.rs"]
+pub mod asmodeus_the_archfiend;
 #[path = "mid/augur_of_autumn.rs"]
 pub mod augur_of_autumn;
 #[path = "mic/avacyn_s_memorial.rs"]
@@ -99,6 +103,8 @@ pub mod briarbridge_tracker;
 pub mod brimstone_vandal;
 #[path = "mid/brood_weaver.rs"]
 pub mod brood_weaver;
+#[path = "afr/bruenor_battlehammer.rs"]
+pub mod bruenor_battlehammer;
 #[path = "mid/brutal_cathar.rs"]
 pub mod brutal_cathar;
 #[path = "afc/bucknard_s_everfull_purse.rs"]
@@ -121,6 +127,8 @@ pub mod c_2_mace;
 pub mod candlegrove_witch;
 #[path = "mid/candlelit_cavalry.rs"]
 pub mod candlelit_cavalry;
+#[path = "mid/candletrap.rs"]
+pub mod candletrap;
 #[path = "mid/cathar_commando.rs"]
 pub mod cathar_commando;
 #[path = "mid/cathar_s_call.rs"]
@@ -231,6 +239,8 @@ pub mod devoted_grafkeeper;
 pub mod devoted_paladin;
 #[path = "afr/devour_intellect.rs"]
 pub mod devour_intellect;
+#[path = "mid/dire_strain_rampage.rs"]
+pub mod dire_strain_rampage;
 #[path = "afr/dire_wolf_prowler.rs"]
 pub mod dire_wolf_prowler;
 #[path = "mid/diregraf_horde.rs"]
@@ -249,12 +259,16 @@ pub mod djinni_windseer;
 pub mod dragon_s_fire;
 #[path = "afr/dragon_turtle.rs"]
 pub mod dragon_turtle;
+#[path = "afc/dragonborn_champion.rs"]
+pub mod dragonborn_champion;
 #[path = "mid/dreadhound.rs"]
 pub mod dreadhound;
 #[path = "afr/drider.rs"]
 pub mod drider;
 #[path = "afr/drizzt_do_urden.rs"]
 pub mod drizzt_do_urden;
+#[path = "mic/drown_in_dreams.rs"]
+pub mod drown_in_dreams;
 #[path = "mid/drownyard_amalgam.rs"]
 pub mod drownyard_amalgam;
 #[path = "afr/druid_class.rs"]
@@ -501,6 +515,8 @@ pub mod join_the_dance;
 pub mod kessig_naturalist;
 #[path = "afr/kick_in_the_door.rs"]
 pub mod kick_in_the_door;
+#[path = "afc/klauth_s_will.rs"]
+pub mod klauth_s_will;
 #[path = "afc/klauth_unrivaled_ancient.rs"]
 pub mod klauth_unrivaled_ancient;
 #[path = "afr/krydle_of_baldur_s_gate.rs"]
@@ -553,6 +569,8 @@ pub mod manticore;
 pub mod mask_of_griselbrand;
 #[path = "mid/memory_deluge.rs"]
 pub mod memory_deluge;
+#[path = "afr/meteor_swarm.rs"]
+pub mod meteor_swarm;
 #[path = "afc/midnight_pathlighter.rs"]
 pub mod midnight_pathlighter;
 #[path = "mid/might_of_the_old_ways.rs"]
@@ -561,6 +579,8 @@ pub mod might_of_the_old_ways;
 pub mod mimic;
 #[path = "afr/mind_flayer.rs"]
 pub mod mind_flayer;
+#[path = "afr/minimus_containment.rs"]
+pub mod minimus_containment;
 #[path = "afr/minion_of_the_mighty.rs"]
 pub mod minion_of_the_mighty;
 #[path = "afc/minn_wily_illusionist.rs"]
@@ -575,6 +595,8 @@ pub mod moon_blessed_cleric;
 pub mod moonrager_s_slash;
 #[path = "mid/moonsilver_key.rs"]
 pub mod moonsilver_key;
+#[path = "mid/moonveil_regent.rs"]
+pub mod moonveil_regent;
 #[path = "mid/morbid_opportunist.rs"]
 pub mod morbid_opportunist;
 #[path = "afr/mordenkainen_s_polymorph.rs"]
@@ -619,6 +641,8 @@ pub mod old_stickfingers;
 pub mod olivia_s_midnight_ambush;
 #[path = "mid/ominous_roost.rs"]
 pub mod ominous_roost;
+#[path = "afr/orcus_prince_of_undeath.rs"]
+pub mod orcus_prince_of_undeath;
 #[path = "mid/organ_hoarder.rs"]
 pub mod organ_hoarder;
 #[path = "afr/oswald_fiddlebender.rs"]
@@ -653,6 +677,8 @@ pub mod pixie_guide;
 pub mod planar_ally;
 #[path = "afr/plate_armor.rs"]
 pub mod plate_armor;
+#[path = "mid/play_with_fire.rs"]
+pub mod play_with_fire;
 #[path = "afr/plundering_barbarian.rs"]
 pub mod plundering_barbarian;
 #[path = "mid/poppet_stitcher.rs"]
@@ -819,6 +845,8 @@ pub mod stolen_vitality;
 pub mod storm_skreelix;
 #[path = "mid/storm_the_festival.rs"]
 pub mod storm_the_festival;
+#[path = "afc/storvald_frost_giant_jarl.rs"]
+pub mod storvald_frost_giant_jarl;
 #[path = "mid/stromkirk_bloodthief.rs"]
 pub mod stromkirk_bloodthief;
 #[path = "mid/stuffed_bear.rs"]
@@ -829,6 +857,8 @@ pub mod sudden_insight;
 pub mod sungold_barrage;
 #[path = "mid/sunrise_cavalier.rs"]
 pub mod sunrise_cavalier;
+#[path = "mid/sunset_revelry.rs"]
+pub mod sunset_revelry;
 #[path = "mid/sunstreak_phoenix.rs"]
 pub mod sunstreak_phoenix;
 #[path = "mid/suspicious_stowaway.rs"]
@@ -897,6 +927,8 @@ pub mod vampire_socialite;
 pub mod vampire_spawn;
 #[path = "mid/vanquish_the_horde.rs"]
 pub mod vanquish_the_horde;
+#[path = "afc/vengeful_ancestor.rs"]
+pub mod vengeful_ancestor;
 #[path = "afr/veteran_dungeoneer.rs"]
 pub mod veteran_dungeoneer;
 #[path = "mid/village_watch.rs"]

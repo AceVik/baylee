@@ -735,6 +735,23 @@ const REACHES_FURTHER: &[(&str, &str)] = &[
         "\"Radiance — target creature and each other creature that shares a color \
          with it\" get +1/+1: every Elf is green",
     ),
+    // Read on 23.12.2026, with the third card bundle.
+    (
+        "Extirpate",
+        "\"Search its owner's graveyard, hand, and library for all cards with the same \
+         name as that card and exile them\": the card aimed at is a Llanowar Elves, \
+         and so is the other one in that graveyard",
+    ),
+    (
+        "Practiced Offense",
+        "\"Put a +1/+1 counter on each creature target player controls\": its first \
+         sentence, beside the one creature that gains an ability",
+    ),
+    (
+        "Twisted Fates",
+        "\"Put a +1/+1 counter on each creature target player controls\": its second \
+         sentence, beside the one permanent it destroys",
+    ),
 ];
 
 /// How small the sweep may get before it has stopped measuring anything.

@@ -1,0 +1,1 @@
+TargetsMustHaveDifferentManaValues = 目標的魔法力值必須各不相同

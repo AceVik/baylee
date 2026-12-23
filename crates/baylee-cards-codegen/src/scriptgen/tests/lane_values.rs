@@ -1584,10 +1584,15 @@ fn what_was_dealt_damage_this_way() {
         "DamageAll | Cost$ T | ValidPlayers$ Player | NumDmg$ 2",
         "SVar:Next:DB$ Scry | Defined$ You | ScryNum$ 1 | ConditionDefined$ Remembered | ConditionPresent$ Player | ConditionCompare$ GE1 | SubAbility$ Done",
     ));
-    refuses(&hit(
+    let others = read(&hit(
         all,
         "SVar:Next:DB$ Pump | Defined$ Remembered.nonBlack | NumAtt$ +5 | SubAbility$ Done",
     ));
+    let others = format!("{}{}", others.statics, others.abilities.join("\n"));
+    assert!(
+        others.contains("BLACK") || others.contains("Black"),
+        "not every creature that was dealt damage:\n{others}"
+    );
 }
 
 #[test]
@@ -2035,6 +2040,7 @@ fn a_card_that_comes_back_at_the_end_step_with_a_counter() {
                  Oracle:{{T}}: Exile target creature. At the beginning of the next end step, return that card to the battlefield under its owner's control with a flying counter on it."
             ),
         )
+        .replace("\nOracle:none.", "")
     };
     holds(&journey(""), &["&[Effect::ExileAndReturnAtEndStep]"]);
     holds(

@@ -74,6 +74,9 @@ use super::*;
 /// - `Maelstrom Djinn`: two time counters on itself as it is turned face up,
 ///   with vanishing granted beside them; no target and no `Suspend`.
 ///
+/// - `Curse of the Cabal`, `Pardic Dragon`: suspended, each counts on itself in
+///   exile when another player says so; no target.
+///
 /// Covered in `ai_decisions/time_counters.rs`:
 /// `infinite_hourglass_counts_upkeep_pumps_all_creatures_and_allows_upkeep_removal`
 /// and `self_only_time_and_lore_counter_arrivals_never_target_clock_score`.
@@ -88,6 +91,9 @@ use super::*;
 /// the ability alone:
 /// `the_ai_leaves_satsukis_unread_lore_counters_alone_and_they_reach_own_sagas_only`.
 ///
+/// `suspended_cards_that_count_on_themselves_ask_a_player_and_no_target` plays
+/// the two suspended ones: the agent declines what another controller offers.
+///
 /// The two assertions above the list are what make it mean something.
 /// `signed` proves the walk reaches real `AddCounter` effects at all — the
 /// pool is full of +1/+1 — and `seen` is the population it read, so a walker
@@ -100,6 +106,7 @@ fn only_the_named_cards_put_a_lore_or_time_counter_on_anything() {
         "As Foretold",
         "Chong and Lily, Nomads",
         "Clash of the Eikons",
+        "Curse of the Cabal",
         "Cursed Recording",
         "Hourglass of the Lost",
         "Infinite Hourglass",
@@ -109,6 +116,7 @@ fn only_the_named_cards_put_a_lore_or_time_counter_on_anything() {
         "Maelstrom Djinn",
         "Mind Unbound",
         "Myth Realized",
+        "Pardic Dragon",
         "Satsuki, the Living Lore",
         "Scroll of the Masters",
         "Soultether Golem",

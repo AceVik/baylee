@@ -60,6 +60,15 @@ unofficial, non-commercial fan project.
   `COMPAT(<switch>)` (owner, 08.12.2026) so all of them can be found and
   removed together (`docs/protocol.md` §"Rules revision", `docs/cards.md`
   §"A fix that changes how a card plays", `docs/engine-internals.md`).
+- **One client on every platform (owner, 22.12.2026).** Desktop, browser and
+  Android run the same code: a new feature takes the same path on all of them,
+  and no `cfg(target_arch = "wasm32")` or `cfg(target_os = "android"/"ios")` is
+  written for convenience. Where a platform must differ, one line directly above
+  the place says why, `// PLATFORM(browser): <why>` (browser, android, ios,
+  mobile); where something is missing or doubled for now,
+  `// PLATFORM-TODO(browser): <what is missing and what would unite it>`.
+  `cargo tools platform` counts these places and a test lets the number only
+  sink (`docs/client.md` §"One client on every platform").
 - **Hidden information is unrepresentable** in a view, and the gateway runs
   no rules (`docs/architecture.md`, `docs/protocol.md`).
 - **Security beats speed.** The protocol, the gateway and, through forwarding,

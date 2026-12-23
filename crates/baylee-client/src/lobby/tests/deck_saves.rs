@@ -912,6 +912,28 @@ fn a_device_deck_left_inside_the_wait_keeps_what_was_marked_on_it() {
     assert!(prefs.deck_card_favourites_for("new").is_empty());
 }
 
+/// A disk that takes nothing leaves the deck unsaved, and the header and the
+/// lobby's line both say so.
+#[test]
+fn a_device_that_cannot_write_says_the_deck_is_not_saved() {
+    let mut app = headless();
+    state_mut(&mut app).offline = Some(super::offline::Offline::on_a_full_disk());
+    tap_control(&mut app, "play offline", |p| {
+        *p == Press::Front(FrontPress::PlayOffline)
+    });
+    to_decks(&mut app);
+    press(&mut app, Press::Decks(DecksPress::NewDeck));
+    settle(&mut app);
+    assert!(state_mut(&mut app).lobby.builder_mut().add(0, Zone::Main));
+    press(&mut app, Press::Build(BuildPress::CloseBuilder));
+    frames(&mut app, 2);
+
+    assert!(state(&app).lobby.builder().dirty());
+    assert_eq!(state(&app).build.save, SaveState::Failed);
+    let said = state(&app).lobby.status();
+    assert!(said.contains("the disk is full"), "{said}");
+}
+
 /// Closing the client inside the wait keeps the edit on the device: its save
 /// had not gone out, and nothing will send it now.
 #[test]

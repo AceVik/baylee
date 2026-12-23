@@ -89,6 +89,7 @@ pub(super) fn install(app: &mut App) {
 /// is native only).
 fn listed() -> impl Iterator<Item = ShellAction> {
     ShellAction::ALL.into_iter().filter(|a| {
+        // PLATFORM-TODO(browser): Replays is left out of the page. Ctrl+K stays the browser's own.
         cfg!(not(target_arch = "wasm32"))
             || !matches!(a, ShellAction::QuickSwitch | ShellAction::GoReplays)
     })

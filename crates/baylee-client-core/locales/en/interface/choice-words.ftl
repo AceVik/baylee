@@ -58,6 +58,19 @@ OptionDestroyLands = destroy all lands
 OptionDestroyCreatures = destroy all creatures
 OptionDestroyGreenCreatures = destroy all green creatures
 OptionDestroyWhiteCreatures = destroy all white creatures
+# "Choose odd or even": the mana values the choice names, zero being even
+# (CR 107.1). One card leaves itself out.
+OptionDestroyOddCreatures = destroy all creatures with odd mana values
+OptionDestroyEvenCreatures = destroy all creatures with even mana values
+OptionDestroyOtherOddCreatures = destroy all other creatures with odd mana values
+OptionDestroyOtherEvenCreatures = destroy all other creatures with even mana values
+OptionExileOddCreatures = exile all creatures with odd mana values
+OptionExileEvenCreatures = exile all creatures with even mana values
+# What creatures attack is chosen anew (CR 508.7). With several, first which one
+# is meant; then the planeswalker or battle it attacks, none being the player
+# chosen before.
+ReselectCreature = Which creature should attack something else? Choose one, or none to leave the rest as they are.
+ReselectAttacked = What should it attack instead? Choose one of these, or none to have it attack the player.
 # Damage.
 # Arguments: count
 OptionDamageAttackers = { $count } damage to each attacking creature
@@ -119,6 +132,7 @@ OptionControllerDraws =
 # Arguments: counter
 OptionErupt = sacrifice it: 1 damage per { $counter } to each player and each creature without flying
 OptionSacrificeSelf = sacrifice it
+OptionPayUpkeep = pay the cumulative upkeep
 # Arguments: count
 OptionHandToTop =
     { $count ->
@@ -171,3 +185,77 @@ SideBelieve = Believe
 SideDoubt = Doubt
 SideNcr = NCR
 SideLegion = Legion
+# Cumulative upkeep whose price is no mana (CR 702.24a). $price is what is
+# done once for each $counter, an age counter.
+# Arguments: price, counter
+OptionPayUpkeepEach = pay the cumulative upkeep: { $price } per { $counter }
+# Arguments: count, counter
+OptionRemoveCountersTarget = remove { $count } { $counter } from the target
+OptionTurnFaceUp = turn it face up
+# Arguments: count, counter
+OptionPutCountersOnIt = put { $count } { $counter } on it
+# A side that is a creature of one color: "White Citizen".
+# Arguments: color, creature
+SideColoredCreature = { $color } { $creature }
+OptionDestroyArtifacts = destroy all artifacts
+OptionSacrificeNontokenCreature = sacrifice a nontoken creature
+# What a player chooses for somebody else's card ("faces a villainous
+# choice", CR 701.55), said to the player who chooses.
+# Arguments: count
+FacedControllerDraws =
+    { $count ->
+        [one] its controller draws a card
+       *[other] its controller draws { $count } cards
+    }
+# Arguments: count
+FacedMillDamage =
+    { $count ->
+        [one] its controller mills a card: damage to you equal to its mana value
+       *[other] its controller mills { $count } cards: damage to you equal to their total mana value
+    }
+# $counter is one of the counters that say how many cards.
+# Arguments: counter
+FacedMillLoseLife = its controller mills a card per { $counter }: lose life equal to their total mana value
+FacedExileFreeCast = exile cards from your library up to a nonland card, which its controller may cast for free
+# Arguments: count
+FacedExileDamage =
+    { $count ->
+        [one] exile the top card of your library: damage to you equal to its mana value
+       *[other] exile the top { $count } cards of your library: damage to you equal to their total mana value
+    }
+FacedControllerCastsFree = its controller may cast a spell from hand without paying its mana cost
+# $kinds are subtypes, with a slash between them.
+# Arguments: kinds
+FacedControllerPutsFromHand = its controller may put a card from hand onto the battlefield ({ $kinds })
+# Arguments: token
+FacedControllerToken = its controller creates a { $token } token
+# Arguments: token, count
+FacedControllerTokens = its controller creates { $count } { $token } tokens
+SideBrotherhood = Brotherhood
+SideEnclave = Enclave
+SideNonAuraEnchantment = Non-Aura enchantment
+# cards for the face-down pile: the player who makes the two piles is asked
+# Arguments: count
+NounCardsForFaceDownPile =
+    { $count ->
+        [one] card for the face-down pile (the rest are the face-up pile)
+       *[other] cards for the face-down pile (the rest are the face-up pile)
+    }
+# An opponent chooses for the player who gets the cards (Steam Augury).
+# Arguments: player
+ChoosePileForHandOf = Choose a pile for { $player }'s hand; the other goes to their graveyard
+# One row of a choice of two piles: nobody but its maker saw this one.
+# Arguments: count
+FaceDownPileRow =
+    { $count ->
+        [one] Face-down pile: { $count } card
+       *[other] Face-down pile: { $count } cards
+    }
+# The row beside it; $cards are their names.
+# Arguments: cards
+FaceUpPileRow = Face-up pile: { $cards }
+# What becomes of the pile chosen, by what the card does with it.
+ChoosePileDestroyed = Choose the pile to be destroyed
+ChoosePileSacrificed = Choose the pile to be sacrificed
+ChoosePileExiled = Choose the pile to be exiled; the other goes onto the battlefield
+ChooseOnePile = Choose one of the two piles

@@ -1498,7 +1498,8 @@ mod tests {
                         CostPart::PayLife(_)
                         | CostPart::Sacrifice(_)
                         | CostPart::ReturnToHand(_)
-                        | CostPart::TapN { .. } => true,
+                        | CostPart::TapN { .. }
+                        | CostPart::Do(CostDeed::OthersGainLife(_)) => true,
                         CostPart::ExileFromHand(filter) => {
                             matches!(filter, Filter::HasColor(_))
                         }

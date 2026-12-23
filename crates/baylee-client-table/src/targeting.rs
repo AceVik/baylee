@@ -550,40 +550,45 @@ fn eval_amount_at(view: &PlayerView, amt: &baylee_cards_dsl::Amount, walk: Walk)
         A::Times { base, factor } => {
             eval_amount_at(view, base, walk.deeper())?.checked_mul(i32::try_from(*factor).ok()?)
         }
-        A::GreatestPowerAmong(filter) | A::GreatestToughnessAmong(filter) => {
-            if filter_reaches_other_zones(filter) {
-                return None;
-            }
-            let mut greatest: Option<i32> = None;
-            for object in &view.battlefield {
-                if object
-                    .status
-                    .contains(baylee_view::ObjectStatus::PHASED_OUT)
-                {
-                    continue;
-                }
-                if matches_at(view, object, filter, walk.deeper())? {
-                    let stat = if matches!(amt, A::GreatestToughnessAmong(_)) {
-                        object.toughness
-                    } else {
-                        object.power
-                    };
-                    let Some(value) = stat else {
-                        continue;
-                    };
-                    let value = i32::from(value);
-                    greatest = Some(greatest.map_or(value, |cur| cur.max(value)));
-                }
-            }
-            // Below zero a comparison uses the number as it is and a result
-            // is 0 (CR 107.1b), and which one the engine compares with turns
-            // on the game's rules revision (6), which no view names.
-            match greatest.unwrap_or(0) {
-                below if below < 0 => None,
-                greatest => Some(greatest),
-            }
-        }
+        A::GreatestPowerAmong(filter) => greatest_among(view, filter, walk, |o| o.power),
+        A::GreatestToughnessAmong(filter) => greatest_among(view, filter, walk, |o| o.toughness),
         _ => None,
+    }
+}
+
+/// The greatest `stat` among the permanents `filter` takes; one without that
+/// characteristic is passed over.
+fn greatest_among(
+    view: &PlayerView,
+    filter: &Filter,
+    walk: Walk,
+    stat: impl Fn(&PublicObject) -> Option<i16>,
+) -> Option<i32> {
+    if filter_reaches_other_zones(filter) {
+        return None;
+    }
+    let mut greatest: Option<i32> = None;
+    for object in &view.battlefield {
+        if object
+            .status
+            .contains(baylee_view::ObjectStatus::PHASED_OUT)
+        {
+            continue;
+        }
+        if matches_at(view, object, filter, walk.deeper())? {
+            let Some(value) = stat(object) else {
+                continue;
+            };
+            let value = i32::from(value);
+            greatest = Some(greatest.map_or(value, |cur| cur.max(value)));
+        }
+    }
+    // Below zero a comparison uses the number as it is and a result is 0
+    // (CR 107.1b), and which one the engine compares with turns on the game's
+    // rules revision (6), which no view names.
+    match greatest.unwrap_or(0) {
+        below if below < 0 => None,
+        greatest => Some(greatest),
     }
 }
 
@@ -765,19 +770,12 @@ fn matches_at(
             return targets_you_control_matching(view, object, filter);
         }
         Filter::SharesNameWithPermanent(inner) => {
-            let mut unknown = false;
-            for other in view
-                .battlefield
-                .iter()
-                .filter(|other| !other.name.is_empty() && other.name == object.name)
-            {
-                match matches_at(view, other, inner, walk.deeper()) {
-                    Some(true) => return Some(true),
-                    Some(false) => {}
-                    None => unknown = true,
-                }
-            }
-            return (!unknown).then_some(false);
+            return any_of(
+                view.battlefield
+                    .iter()
+                    .filter(|other| !other.name.is_empty() && other.name == object.name)
+                    .map(|other| matches_at(view, other, inner, walk.deeper())),
+            );
         }
         Filter::HasKeyword(keywords) => {
             // `KeywordSet::contains` means ANY requested bit, not all bits.
@@ -874,21 +872,12 @@ fn matches_at(
             return matches(view, view.object(host)?, inner);
         }
         Filter::HasAttached(inner) => {
-            let mut unknown = false;
-            for attached in &view.battlefield {
-                if attached.attached_to != Some(object.id) {
-                    continue;
-                }
-                match matches(view, attached, inner) {
-                    Some(true) => return Some(true),
-                    Some(false) => {}
-                    None => unknown = true,
-                }
-            }
-            if unknown {
-                return None;
-            }
-            false
+            return any_of(
+                view.battlefield
+                    .iter()
+                    .filter(|attached| attached.attached_to == Some(object.id))
+                    .map(|attached| matches(view, attached, inner)),
+            );
         }
         Filter::ColorInManaCost(color) => {
             let of_it = baylee_core::color::ColorSet::from_slice(&[*color]);
@@ -937,7 +926,13 @@ fn matches_at(
         {
             object.power.is_some()
         }
-        Filter::ToughnessEqualsAmount(_) if walk.open_for(filter) => object.toughness.is_some(),
+        Filter::ToughnessAtMostAmount(_)
+        | Filter::ToughnessAtLeastAmount(_)
+        | Filter::ToughnessEqualsAmount(_)
+            if walk.open_for(filter) =>
+        {
+            object.toughness.is_some()
+        }
         Filter::CmcAtMostAmount(_) | Filter::CmcEqualsAmount(_) if walk.open_for(filter) => true,
         Filter::ActivatedAbilityFrom(of) => return stack_ability::activated_from(object, of),
         // Source-relative choices require a spell already cast; this

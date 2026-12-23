@@ -120,6 +120,19 @@ pub fn walk_to_own_main(engine: &mut Engine<RegistryLookup>, seat: PlayerId) -> 
                     | baylee_engine::choice::YesNoPrompt::MayDo,
                 ..
             } => engine.apply(player, PlayerAction::YesNo(false)).is_err(),
+            // Titans' Nest looks at the top card in its controller's upkeep:
+            // what is looked at stays where it lay.
+            Pending::Arrange {
+                player,
+                cards,
+                piles,
+                ..
+            } => match baylee_engine::choice::default_arrangement(&cards, &piles) {
+                Some(piles) => engine
+                    .apply(player, PlayerAction::Arrange { piles })
+                    .is_err(),
+                None => return false,
+            },
             _ => return false,
         };
         if refused {
