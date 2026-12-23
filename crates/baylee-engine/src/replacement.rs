@@ -20,6 +20,7 @@
 
 pub(crate) mod counter_order;
 mod counters;
+pub(crate) use counters::can_be_put_as_a_cost;
 #[cfg(feature = "test-support")]
 pub use counters::{can_move_counter, move_counter, move_counters};
 #[cfg(not(feature = "test-support"))]

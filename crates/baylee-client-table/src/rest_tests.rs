@@ -46,6 +46,12 @@ fn no_chosen_cast_mode_no_write() {
     assert!(!writes_at_rest(answer_the_chosen_cast_mode));
 }
 
+/// The life chosen on the pay row is asked for the same way.
+#[test]
+fn no_chosen_life_no_write() {
+    assert!(!writes_at_rest(answer_the_chosen_life));
+}
+
 /// Red while it borrowed the duel mutably to ask the yes-batch (idle) for an
 /// answer every frame.
 #[test]

@@ -32,6 +32,14 @@ fn casting(named: bool) -> crate::Duel {
 
 /// `duel` after one press of `key` through the real keyboard system.
 fn after_pressing(duel: crate::Duel, key: bevy::prelude::KeyCode) -> crate::Duel {
+    after_pressing_all(duel, &[key])
+}
+
+/// `duel` after these keys went down together.
+pub(super) fn after_pressing_all(
+    duel: crate::Duel,
+    keys: &[bevy::prelude::KeyCode],
+) -> crate::Duel {
     use bevy::input::ButtonInput;
     use bevy::input::keyboard::KeyboardInput;
     use bevy::prelude::*;
@@ -43,9 +51,11 @@ fn after_pressing(duel: crate::Duel, key: bevy::prelude::KeyCode) -> crate::Duel
         .add_message::<KeyboardInput>()
         .insert_resource(duel)
         .add_systems(Update, keyboard);
-    app.world_mut()
-        .resource_mut::<ButtonInput<KeyCode>>()
-        .press(key);
+    for key in keys {
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(*key);
+    }
     app.update();
     app.world_mut()
         .remove_resource::<crate::Duel>()

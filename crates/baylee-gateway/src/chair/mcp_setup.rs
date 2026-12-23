@@ -66,6 +66,7 @@ pub(crate) async fn set_deck(
         }
         let chair = &mut game.seats[seat];
         chair.mcp_upload = Some(deck.id.clone());
+        chair.brought = Some(Box::new(deck.clone()));
         chair.give_deck(deck.name.clone(), deck);
         if let Some(delegate) = chair.delegate.as_mut() {
             delegate.ready = false;

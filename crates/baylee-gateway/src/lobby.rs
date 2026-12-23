@@ -12,10 +12,11 @@ use bytes::Bytes;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use tokio::sync::{broadcast, mpsc, watch};
 
-mod giant;
+pub(crate) mod giant;
+pub(crate) mod lineup;
 pub(crate) mod pool;
 mod removal;
-mod warnings;
+pub(crate) mod warnings;
 
 pub(crate) use removal::NotRemoved;
 
@@ -94,6 +95,9 @@ pub struct LobbySeat {
     pub(crate) socket_pending: Option<uuid::Uuid>,
     /// Socket currently announced to the engine. Only this owner may detach it.
     pub(crate) socket_owner: Option<uuid::Uuid>,
+    /// When the last socket went, in seconds. `None` while one is there and
+    /// before the first.
+    pub(crate) socket_lost: Option<u64>,
     /// The authenticated engine confirmed this participation ended: loss,
     /// concession, or a house-held chair after every human stopped playing.
     /// A dropped connection alone never sets this.
@@ -108,6 +112,10 @@ pub struct LobbySeat {
     /// or two and more. While the room waits, `deck` is `None` beside a set;
     /// once the game runs it is the one that was drawn.
     pub(crate) pool: Vec<pool::Pooled>,
+    /// The deck the seat bridge in this chair brought or uploaded itself,
+    /// which it plays again once the host takes back the decks it chose.
+    /// Goes with the bridge.
+    pub(crate) brought: Option<Box<crate::store::Deck>>,
     /// Ephemeral check of this exact deck. Never persisted with the game.
     pub(crate) review: Option<Box<warnings::Review>>,
     /// Whether the room's list, chosen over this deck, would turn it away.
@@ -216,10 +224,12 @@ impl LobbySeat {
             central_session: None,
             socket_pending: None,
             socket_owner: None,
+            socket_lost: None,
             participation_ended: false,
             deck_name: String::new(),
             deck: None,
             pool: Vec::new(),
+            brought: None,
             review: None,
             off_list: false,
             said_ready: false,
@@ -228,6 +238,14 @@ impl LobbySeat {
             delegate: None,
             hosted: None,
         }
+    }
+
+    /// Since when nobody has been at this chair of a game that began at
+    /// `began`. `None` while its player is there.
+    pub(crate) fn away_since(&self, began: u64) -> Option<u64> {
+        self.socket_owner
+            .is_none()
+            .then(|| self.socket_lost.unwrap_or(began))
     }
 
     /// Every other source, including lab and previously assigned decks,
@@ -335,6 +353,7 @@ impl LobbySeat {
             central_session: None,
             socket_pending: None,
             socket_owner: None,
+            socket_lost: None,
             participation_ended: false,
             said_ready: false,
             ..self.clone()
@@ -530,6 +549,8 @@ pub struct LobbyGame {
     /// (`docs/protocol.md` §"Spectators"). The host's choice; on unless
     /// they say otherwise.
     pub allow_spectators: bool,
+    /// Whether the decks' warnings are those of the table as it stands.
+    pub(crate) judged: warnings::Judged,
     /// What the engine sends every spectator, one stream for all of them.
     pub spectator_outbox: broadcast::Sender<Bytes>,
     /// How many spectator sockets are open: the listing's count and the
@@ -726,15 +747,23 @@ impl LobbyGame {
             .min_by_key(|s| s.joined_seq.unwrap_or(u64::MAX));
         match next.and_then(|s| s.account_id.clone()) {
             Some(account_id) => {
-                for seat in &mut self.seats {
-                    seat.mcp_offer = None;
-                }
-                self.host = Some(account_id);
-                self.review_after_handover();
+                self.hand_to(account_id);
                 true
             }
             None => false,
         }
+    }
+
+    /// Makes `account_id` the host. The decks of a table that goes by its
+    /// host's are then to be read by another format, which is not done here
+    /// under the lobby's lock but right after it, by the caller
+    /// ([`warnings::catch_up`]).
+    pub(crate) fn hand_to(&mut self, account_id: String) {
+        for seat in &mut self.seats {
+            seat.mcp_offer = None;
+        }
+        self.host = Some(account_id);
+        self.judged = warnings::Judged::No;
     }
 
     /// `account_id` gives up its chair in this waiting room; whether it had
@@ -831,6 +860,7 @@ impl LobbyGame {
             rematch: None,
             parent: None,
             allow_spectators: true,
+            judged: warnings::Judged::Yes,
             spectator_outbox: broadcast::channel(OUTBOX_DEPTH).0,
             watching: 0,
         }
@@ -1738,10 +1768,12 @@ mod tests {
             central_session: Some(vec![7; 32]),
             socket_pending: Some(uuid::Uuid::now_v7()),
             socket_owner: Some(uuid::Uuid::now_v7()),
+            socket_lost: Some(9),
             participation_ended: false,
             deck_name: "Deck".into(),
             deck: Some(deck()),
             pool: Vec::new(),
+            brought: None,
             review: None,
             off_list: false,
             said_ready: true,
@@ -2360,6 +2392,7 @@ mod tests {
         assert_eq!(next.central_session, None);
         assert_eq!(next.socket_pending, None);
         assert_eq!(next.socket_owner, None);
+        assert_eq!(next.socket_lost, None);
         assert!(!next.said_ready);
 
         let mut without = next;
@@ -2367,6 +2400,7 @@ mod tests {
         without.central_session.clone_from(&seat.central_session);
         without.socket_pending = seat.socket_pending;
         without.socket_owner = seat.socket_owner;
+        without.socket_lost = seat.socket_lost;
         without.said_ready = seat.said_ready;
         assert_eq!(
             format!("{without:?}"),

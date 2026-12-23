@@ -22,6 +22,7 @@
 
 #[allow(clippy::wildcard_imports)] // the lobby's own vocabulary
 use super::*;
+use crate::settings::Refused;
 use client_core::lobby::shelf::portrait::Portrait;
 use client_core::lobby::{DeckSummary, GameListing, GameSeat, SeatHandover};
 
@@ -192,8 +193,8 @@ fn read_decks() -> Vec<StoredDeck> {
 
 /// A change the disk refused, in the player's language with the system's
 /// own reason.
-fn not_saved(why: &str, lang: Lang) -> LobbyEvent {
-    LobbyEvent::Failed(Phrase::SeatNotSaved.fill(lang, &[why]))
+fn not_saved(why: &Refused, lang: Lang) -> LobbyEvent {
+    LobbyEvent::Failed(Phrase::SeatNotSaved.fill(lang, &[&why.words(lang)]))
 }
 
 /// One chair at the offline table.
@@ -307,7 +308,7 @@ impl Room {
 }
 
 /// Writes one named document, or says why it could not.
-type Keep = fn(&str, &str) -> Result<(), String>;
+type Keep = fn(&str, &str) -> Result<(), Refused>;
 
 /// Everything offline play holds.
 pub(crate) struct Offline {
@@ -402,7 +403,7 @@ impl Offline {
     ///
     /// What the disk said when it refused them: a full one, a folder that may
     /// not be written. The file then holds what it held before.
-    fn save(&self) -> Result<(), String> {
+    fn save(&self) -> Result<(), Refused> {
         let Some(keep) = self.keep else {
             return Ok(());
         };
@@ -414,7 +415,7 @@ impl Offline {
                 .cloned()
                 .collect(),
         };
-        let text = serde_json::to_string_pretty(&file).map_err(|e| e.to_string())?;
+        let text = serde_json::to_string_pretty(&file).map_err(|e| Refused::Said(e.to_string()))?;
         keep(DECKS, &text)?;
         // The portraits are read off the decks again where they are missing,
         // so a disk that refuses these loses nothing.
@@ -1469,7 +1470,7 @@ impl Offline {
     /// The same lobby on a disk that takes nothing.
     pub(crate) fn on_a_full_disk() -> Self {
         Self {
-            keep: Some(|_, _| Err("the disk is full".to_string())),
+            keep: Some(|_, _| Err(Refused::Said("the disk is full".to_string()))),
             ..Self::without_a_file()
         }
     }
@@ -1790,6 +1791,14 @@ mod tests {
         };
         assert!(why.contains("the disk is full"), "{why}");
         assert!(!listed(&mut offline));
+
+        // A browser says no more than that its store is full, so the client
+        // finds the words, and in the player's language.
+        offline.keep = Some(|_, _| Err(Refused::Full));
+        let LobbyEvent::Failed(why) = offline.perform(save.clone(), Lang::De) else {
+            panic!("the browser took nothing")
+        };
+        assert!(why.contains(Phrase::StoreFull.text(Lang::De)), "{why}");
 
         offline.keep = None;
         let LobbyEvent::DeckSaved { deck_id: Some(id) } = offline.perform(save, Lang::En) else {

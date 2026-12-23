@@ -20,7 +20,6 @@ BackgroundFrames = En segundo plano
 RowRestLimit = Fotogramas en reposo
 AmbientEffects = Efectos ambientales
 MasterVolume = General
-EffectsVolume = Sonidos del juego
 MuteInBackground = Silencio en segundo plano
 MuteAllAudio = Silenciar todo el audio
 HelpMuteAllAudio = Silencia música y efectos sin cambiar sus niveles de volumen

@@ -47,7 +47,6 @@ AmbiguousName = 「{ $name }」可能是：{ $candidates }
 GuestsCannot = 訪客沒有好友清單或群組
 PrivateCard = 你無權分享該牌的身分
 OwnCardHint = 你正在指定只有你能看到的牌
-NewTable = 新牌桌
 MemberJoined = { $player } 加入了群組（Server 通知）
 MemberLeft = { $player } 離開了群組（Server 通知）
 GroupRenamed = 群組現在名為 { $group }（Server 通知）

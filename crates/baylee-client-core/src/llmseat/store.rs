@@ -83,15 +83,17 @@ pub(super) fn write_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     options.write(true).create(true).truncate(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    let mut file = options.open(&temporary)?;
-    #[cfg(unix)]
+    // Closed before it takes the old one's name: Windows moves no open file.
     {
-        use std::os::unix::fs::PermissionsExt as _;
-        file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+        let mut file = options.open(&temporary)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+        }
+        file.write_all(bytes)?;
+        file.sync_all()?;
     }
-    file.write_all(bytes)?;
-    file.sync_all()?;
-    drop(file);
     std::fs::rename(&temporary, path)?;
     // The rename is only as durable as the directory that records it.
     #[cfg(unix)]

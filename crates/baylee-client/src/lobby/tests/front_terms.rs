@@ -1009,7 +1009,7 @@ fn modal_scrim_holds_non_refusal_toasts_without_ageing_and_shows_refusals() {
 
     let lane_count = |app: &mut App| {
         app.world_mut()
-            .query_filtered::<(), With<super::super::header::ToastLane>>()
+            .query_filtered::<(), With<crate::notices::place::ToastLane>>()
             .iter(app.world())
             .count()
     };
@@ -1022,7 +1022,7 @@ fn modal_scrim_holds_non_refusal_toasts_without_ageing_and_shows_refusals() {
             0,
         );
     }
-    // 20 s > TOAST_SECS (15 s): neither notice nor bell toast covers the modal,
+    // 20 s > the 12 s a notice stands: neither notice nor bell toast covers the modal,
     // and neither ages out behind it.
     for _ in 0..4 {
         app.update();
@@ -1076,7 +1076,7 @@ fn modal_scrim_holds_non_refusal_toasts_without_ageing_and_shows_refusals() {
         "bell toast aged out while held behind modal: {words}"
     );
 
-    // Once shown, they age normally and leave after 15 s.
+    // Once shown, they age normally and leave after 12 s.
     app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
         Duration::from_secs(8),
     ));
@@ -1087,7 +1087,7 @@ fn modal_scrim_holds_non_refusal_toasts_without_ageing_and_shows_refusals() {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn toast_layout_app(w: u16, h: u16) -> (App, UiFonts) {
-    use crate::lobby::header::{Toasts, stand_over_the_update_card, toast_lane};
+    use crate::notices::{Notices, draw, gather, place::stand_over_the_update_card};
     use crate::shellkit::InputClass;
     use bevy::camera::{ComputedCameraValues, RenderTargetInfo};
 
@@ -1096,11 +1096,8 @@ fn toast_layout_app(w: u16, h: u16) -> (App, UiFonts) {
     app.insert_resource(fonts.clone())
         .insert_resource(InputClass::Pointer)
         .insert_resource(crate::settings::ClientSettings::default())
-        .init_resource::<Toasts>()
-        .add_systems(
-            Update,
-            (toast_lane, stand_over_the_update_card.after(toast_lane)),
-        )
+        .init_resource::<Notices>()
+        .add_systems(Update, (gather, draw, stand_over_the_update_card).chain())
         .add_systems(
             PostUpdate,
             stand_over_the_update_card
@@ -1136,7 +1133,7 @@ fn toast_layout_app(w: u16, h: u16) -> (App, UiFonts) {
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn refusal_toast_stands_above_the_terms_modal_foot() {
-    use crate::lobby::header::ToastLane;
+    use crate::notices::place::ToastLane;
     use crate::shellkit::focus::Stop;
     use crate::shellkit::surfaces::ModalFoot;
     use crate::shellkit::{ShellMetrics, TextSize, Viewport};

@@ -242,6 +242,9 @@ pub enum MenuAction {
     /// ([`crate::Duel::unstage_all`]); nothing was sent, so nothing else
     /// changes.
     UnstagePayment,
+    /// Switch the armed deed's n-th Phyrexian symbol between its mana and
+    /// 2 life ([`crate::Duel::switch_life`]); nothing is sent.
+    PayLife(u8),
     /// Take back the spell being cast (`Duel::cancel_cast`): the shelf's
     /// last answer while the view names one, and `Esc`'s last rung.
     CancelCast,
@@ -303,6 +306,12 @@ pub enum MenuAction {
     DismissReveal,
     /// Fold the reveal's sheet to its pill, or open it again.
     FoldReveal,
+    /// Show the map of the dungeon this player is in (`hud::dungeonmap`).
+    ShowDungeon(PlayerId),
+    /// Put that map away, as `Esc` does.
+    CloseDungeon,
+    /// Say what this room of the map standing does: a tap's hover.
+    ReadRoom(u8),
     /// Put it back with nothing on the wire.
     ///
     /// Both of these are `MenuButton`s rather than a component of their own
@@ -772,6 +781,43 @@ pub(super) fn grouped_hand_layout(
     layout.lead = (available - layout.content_width).max(0.0) * 0.5;
     layout.scrollable = layout.content_width > available;
     layout
+}
+
+/// The hand's row beside something that takes `taken` pixels of the bar's
+/// right end, 0 for nothing: in the middle of the bar for as long as it
+/// ends before that, else against it.
+#[must_use]
+pub fn hand_beside(
+    count: usize,
+    available: f32,
+    groups: &[crate::hand_order::HandGroup],
+    taken: f32,
+) -> HandLayout {
+    let whole = grouped_hand_layout(count, available, groups);
+    let left = available - taken;
+    if whole.lead + whole.content_width <= left
+        || !hand_leaves_room(count, available, groups, taken)
+    {
+        return whole;
+    }
+    let mut beside = grouped_hand_layout(count, left, groups);
+    beside.lead = (left - beside.content_width).max(0.0);
+    beside
+}
+
+/// Whether a hand of `count` cards leaves `taken` pixels of the bar's right
+/// end free with every card of it whole. A hand of fewer than seven is
+/// asked as seven, so that what stands there does not come and go as the
+/// first cards are played.
+#[must_use]
+pub fn hand_leaves_room(
+    count: usize,
+    available: f32,
+    groups: &[crate::hand_order::HandGroup],
+    taken: f32,
+) -> bool {
+    let gaps = groups.len().saturating_sub(1).min(26) as f32 * 20.0;
+    count.max(7) as f32 * HAND_CARD_W + gaps <= available - taken
 }
 
 /// Everything about the zone browser that the drawn panel depends on.
@@ -1532,6 +1578,12 @@ pub struct CardMotion<'w> {
     pub preview: Option<ResMut<'w, overlay::PreviewPop>>,
 }
 
+/// A sheet that only shows something and is drawn on a gate of its own.
+type SheetToRead = Or<(
+    With<revealed::RevealSheet>,
+    With<dungeonmap::sheet::DungeonSheet>,
+)>;
+
 /// The overlay's retained tree, as the two things a rebuild has to tell
 /// apart.
 ///
@@ -1633,7 +1685,9 @@ pub struct OverlayTree<'w, 's> {
     /// again, the card under the pointer was a new entity, the preview closed
     /// and opened, and so on while the pointer rested: the reveal flickered
     /// and the preview with it (owner, 12.10.2026).
-    pub reveal: Query<'w, 's, Entity, With<revealed::RevealSheet>>,
+    ///
+    /// The map of a dungeon opened to look at stands on the same terms.
+    pub reveal: Query<'w, 's, Entity, SheetToRead>,
     /// The retained hand zone, rebuilt only when hand cards, playability,
     /// selection, grouping, width, or perspective actually change — never on
     /// pointer hover moves or unrelated phase ticks.
@@ -1718,6 +1772,7 @@ pub struct DetachedHud;
 
 pub mod chosen_type;
 pub mod controlbanner;
+pub mod dungeonmap;
 mod finish;
 pub(crate) use finish::FinishSheet;
 mod hand;
@@ -1736,6 +1791,7 @@ pub use preview_keys::shift_keycap;
 pub mod rail;
 pub mod recallnote;
 pub mod revealed;
+pub mod ringmark;
 pub mod scale;
 mod scroll;
 pub mod seatbar;
@@ -1775,7 +1831,8 @@ pub use ledge::LIP as LEDGE_LIP;
 pub(crate) use ledge::drawer::target_seat_name as seat_called;
 pub use ledge::drawer::{ATTACK_LIST_FOLD, sheet_asked};
 pub use ledge::drawer::{
-    DrawerRevision, DrawerRoot, SheetPill, SheetSource, SheetTitle, sync_drawer, zoom_the_drawer,
+    DrawerReading, DrawerRevision, DrawerRoot, SheetPill, SheetSource, SheetTitle, sync_drawer,
+    zoom_the_drawer,
 };
 /// The log panel's parts, which the chat window draws its Log tab with
 /// (`crate::social::window`).

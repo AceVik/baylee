@@ -519,13 +519,19 @@ pub fn mana_for(
         .unpaid_abilities
         .iter()
         .find(|(s, i, _)| *s == source && *i == index)?;
+    let pool = pool_for(view, source)?;
+    crate::manasources::plan_for_activation(cost, &pool, view, legal, source, index)
+}
+
+/// What floats, as it may be spent on an ability of `source` (CR 609.4b).
+pub(crate) fn pool_for(view: &PlayerView, source: ObjectId) -> Option<baylee_view::ManaPoolView> {
     let mut pool = view
         .seat(baylee_client_core::decision::resource_player(view))?
         .mana_pool;
     if let Some(object) = view.object(source) {
         pool.spending = object.ability_mana_spending;
     }
-    crate::manasources::plan_for_activation(cost, &pool, view, legal, source, index)
+    Some(pool)
 }
 
 /// A permanent's **mana** rows become one row per colour, at the head of the
@@ -1142,10 +1148,49 @@ pub fn printed_words(
         let held = baylee_client_core::decision::known_cards(view).find(|c| c.id == object)?;
         crate::cardtext::sentence(texts, held.card.index, option.printed?)?
     };
-    Some(baylee_client_core::abilitysheet::cut(
-        blocks,
-        option.cost.as_deref().unwrap_or_default(),
-    ))
+    let mut cut =
+        baylee_client_core::abilitysheet::cut(blocks, option.cost.as_deref().unwrap_or_default());
+    if let Some(done) = done_already(view, object, option) {
+        let lang = texts.map_or(Lang::En, crate::cardtext::CardTexts::display_language);
+        cut.blocks
+            .push(TextBlock::Reminder(done.text(lang).to_string()));
+    }
+    Some(cut)
+}
+
+/// What to say under an ability that would only put on a mark the permanent has
+/// already: it can be activated again and paid for, and nothing happens
+/// (CR 701.37b, 701.64b).
+fn done_already(view: &PlayerView, object: ObjectId, option: &AbilityOption) -> Option<Phrase> {
+    let PlayerAction::ActivateAbility { ability_index, .. } = option.action else {
+        return None;
+    };
+    option.printed?;
+    let object = view.object(object)?;
+    let rules = object.rules?;
+    let (AbilityDef::Activated { effects, .. } | AbilityDef::ActivatedConditional { effects, .. }) =
+        baylee_cards::by_index(rules.card)?
+            .abilities_for_face(usize::from(rules.face))
+            .get(usize::try_from(ability_index).ok()?)?
+    else {
+        return None;
+    };
+    marks_again(effects, object.marks)
+}
+
+/// The words for `effects` that only put on a mark which is among `marks`.
+fn marks_again(
+    effects: &[baylee_cards_dsl::Effect],
+    marks: baylee_view::PermanentMarks,
+) -> Option<Phrase> {
+    use baylee_cards_dsl::Effect;
+    use baylee_view::PermanentMark;
+    let (mark, done) = match effects {
+        [Effect::Monstrosity(_)] => (PermanentMark::Monstrous, Phrase::AlreadyMonstrous),
+        [Effect::HarnessSource] => (PermanentMark::Harnessed, Phrase::AlreadyHarnessed),
+        _ => return None,
+    };
+    marks.has(mark).then_some(done)
 }
 
 /// Which printed sentence a permanent's ability came from.

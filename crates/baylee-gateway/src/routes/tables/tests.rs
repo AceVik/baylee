@@ -253,12 +253,94 @@ fn a_blocked_card_in_any_deck_of_a_set_keeps_the_table_from_starting() {
         deck(&["60 Island"], &[]),
         deck(&["59 Island", "1 Forest"], &[]),
     ]);
-    assert!(hold_the_sets(&blocks, &game).is_ok());
+    let held = |blocks: &Blocks, game: &lobby::LobbyGame| {
+        let decks = lobby::lineup::Lineup::of(game).read().ok().unwrap();
+        hold_the_sets(blocks, &decks)
+    };
+    assert!(held(&blocks, &game).is_ok());
     blocks.set(vec![Block {
         index: index("Forest").get(),
         name: "Forest".into(),
         reason: "a fault".into(),
         until: None,
     }]);
-    assert!(hold_the_sets(&blocks, &game).is_err());
+    assert!(held(&blocks, &game).is_err());
+}
+
+std::thread_local! {
+    /// How many decks this thread parsed ([`loaded_deck`]).
+    pub(super) static READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// A waiting room: the host in chair 0, and in chair 1 the house without a
+/// deck of the host's.
+fn waiting() -> lobby::LobbyGame {
+    let mut game = lobby::LobbyGame::blank("table".into(), 1);
+    game.host = Some("account-0".into());
+    game.seats = vec![
+        chair(0, SeatKind::Human, Some(deck(&["60 Swamp"], &[]))),
+        chair(1, SeatKind::Ai, None),
+    ];
+    game.seats[0].seat_token_hash = Some("token".into());
+    game.review_decks(None, None);
+    game
+}
+
+fn named(id: &str, cards: &str) -> Deck {
+    let mut deck = deck(&[cards], &[]);
+    deck.id = id.into();
+    deck
+}
+
+/// The host may choose decks for a chair while a start is being checked: the
+/// game that would start then is not the one the listing shows.
+#[test]
+fn decks_chosen_while_a_start_is_checked_keep_it_from_starting() {
+    let blocks = Blocks::default();
+    let set = || vec![named("a", "60 Forest"), named("b", "60 Island")];
+    let mut game = waiting();
+    let plan = Plan::of(&blocks, &mut game, 9).ok().unwrap();
+    let stands = |plan: &Plan, game: &mut lobby::LobbyGame| {
+        game.review_decks(None, None);
+        plan.stands(&blocks, game).ok().unwrap()
+    };
+    assert!(stands(&plan, &mut game), "nothing changed");
+    game.seats[1].give_set(set());
+    assert!(game.all_ready());
+    assert!(
+        !stands(&plan, &mut game),
+        "a chair that was dealt no deck has a set now"
+    );
+
+    // Whatever was drawn, also where the new set has that deck as well.
+    let plan = Plan::of(&blocks, &mut game, 9).ok().unwrap();
+    assert!(stands(&plan, &mut game));
+    let mut more = set();
+    more.push(named("c", "60 Plains"));
+    game.seats[1].give_set(more);
+    assert!(!stands(&plan, &mut game), "a deck more");
+    game.seats[1].give_set(set());
+    assert!(!stands(&plan, &mut game), "the same decks, saved anew");
+    game.seats[1].give_set(Vec::<Deck>::new());
+    assert!(!stands(&plan, &mut game), "no deck");
+}
+
+/// Every room of the gateway waits while the lock is held, so what a start
+/// does under it parses nothing: the decks were read when they were chosen.
+#[test]
+fn a_start_parses_no_deck_that_was_read_when_it_was_chosen() {
+    let blocks = Blocks::default();
+    let mut game = waiting();
+    let set = (0..12).map(|n| named(&n.to_string(), "60 Forest"));
+    game.seats[1].give_set(set.collect::<Vec<_>>());
+    let parsed = |game: &mut lobby::LobbyGame| {
+        READ.set(0);
+        let plan = Plan::of(&blocks, game, 9).ok().unwrap();
+        assert!(plan.stands(&blocks, game).ok().unwrap());
+        assert!(plan.lineup.read().is_ok());
+        READ.get()
+    };
+    assert!(parsed(&mut game) > 12, "nobody has read them");
+    game.review_decks(None, None);
+    assert_eq!(parsed(&mut game), 0);
 }

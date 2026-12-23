@@ -152,16 +152,22 @@ pub fn line_shape(line: &str) -> LineShape {
     let moves_library = immediate
         .flat_map(|clause| clause.split(|c: char| !c.is_ascii_alphabetic()))
         .any(|word| matches!(word, "draw" | "draws" | "mill" | "mills"));
-    if (adds_first || adds_later) && !targets_directly && !moves_library {
+    // A cost that moves a library's cards keeps the ability on the stack just
+    // as well (CR 605.1a): Millikin's "{T}, Mill a card: Add {C}."
+    let pays_from_library = head
+        .to_lowercase()
+        .split(|c: char| !c.is_ascii_alphabetic())
+        .any(|word| matches!(word, "mill" | "mills" | "library"));
+    if (adds_first || adds_later) && !targets_directly && !moves_library && !pays_from_library {
         return LineShape::Mana;
     }
     // An activation cost is mana, a tap, a sacrifice — never a sentence, so
-    // the head is length-bounded rather than merely non-empty. The bound is
-    // 120 and not 60 because a cost may be several clauses of prose:
-    // Recurring Nightmare pays "Sacrifice a creature, Return this
-    // enchantment to its owner's hand", which is 76 characters and was
-    // being read as a card with no activated ability at all.
-    if head.len() <= 120 {
+    // the head is length-bounded rather than merely non-empty. A cost may be
+    // several clauses of prose: Recurring Nightmare pays "Sacrifice a
+    // creature, Return this enchantment to its owner's hand" (76 bytes), and
+    // the longest printed is Baron Helmut Zemo's boast with 126. Either was
+    // read as a card with no activated ability at all.
+    if head.len() <= 140 {
         LineShape::Activated
     } else {
         LineShape::Other

@@ -85,6 +85,7 @@ impl Assist {
     }
 
     /// Whether a Central session stands behind the offer.
+    #[allow(clippy::unused_self)] // a page asks nothing of it
     fn signed_in(&self) -> bool {
         #[cfg(not(target_arch = "wasm32"))]
         {

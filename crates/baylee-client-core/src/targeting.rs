@@ -91,11 +91,21 @@ pub fn asked_for(view: &PlayerView, pending: &Pending) -> Option<PlayerId> {
 
 /// Two-stage confirmation: a selection must already be valid. A batch is
 /// explicitly confirmed each time and never persisted as a preference.
+///
+/// It is one target for all of them, so a run whose triggers were aimed one
+/// by one is a batch only where the player named the same target for each.
 #[must_use]
 pub fn batch_answer(interaction: &Interaction, view: &PlayerView) -> Option<PlayerAction> {
     let count = view.targeting.as_ref()?.batch_count;
     if count < 2 {
         return None;
+    }
+    if interaction.series().is_some() {
+        let picks = interaction.picks();
+        let batch = picks.get(..usize::try_from(count).ok()?)?;
+        if batch.iter().any(|pick| *pick != batch[0]) {
+            return None;
+        }
     }
     let (objects, players) = match interaction.confirm()? {
         PlayerAction::ChooseTargets { objects, players } => (objects, players),
@@ -343,5 +353,43 @@ mod tests {
         assert!(batch_answer(&i, &view).is_none());
         view.targeting = None;
         assert!(batch_answer(&i, &view).is_none());
+    }
+
+    /// Triggers aimed one by one are not one target for all.
+    #[test]
+    fn a_run_with_different_targets_is_no_batch() {
+        let (one, two) = (PlayerId::new(1), PlayerId::new(2));
+        let mut view = crate::test_support::ViewBuilder::new(3).build();
+        view.targeting = Some(baylee_view::TargetingContext {
+            source: crate::test_support::token(2, 0, "source", 2, 2),
+            whole_spell: false,
+            text: None,
+            second: false,
+            batch_count: 2,
+            side: None,
+        });
+        let batch = |seats: &[PlayerId]| {
+            let mut i = Interaction::new(
+                Pending::ChooseTargets {
+                    player: PlayerId::new(0),
+                    options: vec![],
+                    player_options: vec![one, two],
+                    min: 0,
+                    max: 1,
+                    reason: baylee_engine::choice::TargetPrompt::Targets,
+                },
+                PlayerId::new(0),
+            );
+            assert!(i.open_series(crate::interaction::Series {
+                waiting: 3,
+                repeat: true
+            }));
+            for seat in seats {
+                i.toggle_player(*seat);
+            }
+            batch_answer(&i, &view).is_some()
+        };
+        assert!(!batch(&[one]) && !batch(&[one, two]) && !batch(&[two, one, one]));
+        assert!(batch(&[one, one]) && batch(&[one, one, two]));
     }
 }

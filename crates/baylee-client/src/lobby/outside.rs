@@ -63,7 +63,8 @@ pub(crate) fn tell_the_table(
     keys.set_if_neq(OuterKeys {
         chat: chat
             .as_deref()
-            .is_some_and(crate::social::ChatUi::holds_keyboard),
+            .is_some_and(crate::social::ChatUi::has_the_caret),
+        chat_buttons: chat.as_deref().is_some_and(|ui| ui.walking),
         report: desk
             .as_deref()
             .is_some_and(crate::report::ReportDesk::holds_keyboard)
@@ -82,7 +83,7 @@ pub(crate) fn tell_the_table(
     });
     news.set_if_neq(ChatNews {
         door: machine.is_some(),
-        lit: chat.is_some_and(|ui| ui.open && !ui.minimised),
+        lit: chat.is_some_and(|ui| ui.shown()),
         unread,
         urgent,
     });

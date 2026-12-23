@@ -473,6 +473,7 @@ pub(crate) async fn redeem(
         // The host may have chosen a saved deck while this bridge was
         // starting. Its ticket hands over that chair, including that deck;
         // the bridge's acceptance deck is only the fallback.
+        chair.brought = Some(Box::new(deck.clone()));
         if !chair.assigned() {
             chair.give_deck(deck.name.clone(), deck);
         }
@@ -810,6 +811,7 @@ pub(crate) async fn leave(
             chair.mcp_retirement = chair.seat_token_hash.take();
             chair.socket_pending = None;
             chair.socket_owner = None;
+            chair.socket_lost = Some(crate::auth::now_secs());
             delegate.ready = false;
             if let Some(link) = &game.engine {
                 crate::routes::to_engine(link, mcp::left(seat));

@@ -850,7 +850,7 @@ impl Tx<'_> {
     }
 }
 
-fn strip_in_zone_battlefield(raw: &str) -> String {
+pub(super) fn strip_in_zone_battlefield(raw: &str) -> String {
     let raw = raw.trim();
     if let Some(base) = raw.strip_suffix(".inZoneBattlefield") {
         return base.to_string();

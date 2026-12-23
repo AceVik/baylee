@@ -135,15 +135,42 @@ static OTHERS_OF_MINE: Filter = Filter::And(&[Filter::YOUR_CREATURE, Filter::Not
 
 /// "Each creature you control deals damage equal to its power to target
 /// creature."
-static CALLS: &[AbilityDef] = &[free(
-    &[Effect::ForEachMatching {
-        filter: &Filter::YOUR_CREATURE,
-        effects: &[Effect::EventObjectDealsDamageEqualToPower {
-            target: TargetSpec::Object(&Filter::CREATURE),
+static CALLS: &[AbilityDef] = &[
+    free(
+        &[Effect::ForEachMatching {
+            filter: &Filter::YOUR_CREATURE,
+            effects: &[Effect::EventObjectDealsDamageEqualToPower {
+                target: TargetSpec::Object(&Filter::CREATURE),
+            }],
         }],
-    }],
-    Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE))),
-)];
+        Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE))),
+    ),
+    // "Each creature deals damage to itself equal to its power."
+    free(
+        &[Effect::ForEachMatching {
+            filter: &Filter::CREATURE,
+            effects: &[Effect::EventObjectDealsDamageEqualToPower {
+                target: TargetSpec::EventObject,
+            }],
+        }],
+        None,
+    ),
+    // "Target creature deals damage equal to its power to each other creature
+    // and each opponent."
+    free(
+        &[Effect::ForEachTarget {
+            effects: &[Effect::EventObjectDealsDamageEach {
+                amount: Amount::EventPower,
+                filter: &Filter::CREATURE,
+                players: Some(PlayerRel::EachOpponent),
+                exclude_event_object: true,
+            }],
+        }],
+        Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE))),
+    ),
+];
+const TO_ITSELF: u32 = 1;
+const TARGET_TO_THE_OTHERS: u32 = 2;
 static SCARS: &[AbilityDef] = &[triggered!(
     Trigger::DealtDamage(&Filter::This),
     &[Effect::GainLife {
@@ -328,4 +355,35 @@ fn an_iteration_over_nothing_deals_nothing() {
     let scarred = the(&engine, ZoneLocation::Battlefield, SCARRED);
     use_it(&mut engine, CALLER, 0, &[scarred], &[]);
     assert_eq!((marked(&engine, SCARRED), life(&engine, them())), (0, 20));
+}
+
+/// Each creature is the source of its own damage, and all of it is one event:
+/// the Herd dies of its own power and still counts.
+#[test]
+fn each_creature_deals_damage_to_itself() {
+    let mut engine = board(RULES_REVISION, &[CALLER, HERD, BURNER], &[BEAR, SCARRED]);
+    use_it(&mut engine, CALLER, TO_ITSELF, &[], &[]);
+    let herd = objects(&engine, ZoneLocation::Battlefield, HERD);
+    assert_eq!(herd.len(), 0, "3 damage to a 3/3");
+    let dealt = [BURNER, BEAR, SCARRED].map(|index| marked(&engine, index));
+    assert_eq!(dealt, [1, 2, 0]);
+    // The Burner felt itself deal damage once.
+    assert_eq!(life(&engine, me()), 21);
+}
+
+/// The target deals the damage, not the source of the ability, to everything
+/// but itself, once.
+#[test]
+fn a_target_deals_damage_to_the_others_and_the_opponents() {
+    let mut engine = board(RULES_REVISION, &[CALLER, BURNER, HERD], &[BEAR, SCARRED]);
+    let burner = the(&engine, ZoneLocation::Battlefield, BURNER);
+    use_it(&mut engine, CALLER, TARGET_TO_THE_OTHERS, &[burner], &[]);
+    let dealt = [BURNER, HERD, BEAR, SCARRED].map(|index| marked(&engine, index));
+    assert_eq!(dealt, [0, 1, 1, 1]);
+    assert_eq!(
+        life(&engine, them()),
+        20 - 1 + 1,
+        "dealt 1, and the Scarred gained 1"
+    );
+    assert_eq!(life(&engine, me()), 21, "the Burner dealt damage once");
 }

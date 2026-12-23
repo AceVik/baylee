@@ -385,7 +385,12 @@ pub fn sync_overlay(
         let available = hand_available(
             crate::hud::scale::window_space(&windows, ui.as_deref()).map_or(1200.0, |w| w.x),
         );
-        let layout = grouped_hand_layout(board.hand.len(), available, &duel.hand_groups);
+        let layout = hand_beside(
+            board.hand.len(),
+            available,
+            &duel.hand_groups,
+            duel.chat_dock,
+        );
         let hand_selected: Vec<ObjectId> = selected
             .iter()
             .copied()
@@ -432,6 +437,7 @@ pub fn sync_overlay(
             order: duel.hand_order,
             groups: duel.hand_groups.iter().map(|g| (g.start, g.key)).collect(),
             available_bits: available.to_bits(),
+            taken_bits: duel.chat_dock.to_bits(),
             perspective_other: duel.perspective.other(),
             perspective_epoch: duel.perspective_epoch,
             lang,
@@ -481,6 +487,7 @@ pub fn sync_overlay(
                     &mut commands,
                     &fonts,
                     &Phrase::ControlHandOf.fill(lang, &[&name]),
+                    duel.chat_dock,
                 );
                 commands.entity(hand_zone).insert_children(1, &frame);
             }
@@ -650,7 +657,13 @@ pub fn sync_overlay(
             };
             let shells = group.map_or_default(|group| duel.protections.shells(group));
             let edge = object
-                .map(crate::marksmat::strip_of)
+                .map(|object| {
+                    let bearer = duel
+                        .view
+                        .as_ref()
+                        .is_some_and(|view| view.seat_of_ring_bearer(object.id).is_some());
+                    crate::marksmat::strip_of(object, bearer)
+                })
                 .filter(|strip| !strip.is_empty())
                 .and_then(|strip| {
                     let material = surfaces.strip(strip)?;

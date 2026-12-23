@@ -45,6 +45,7 @@ mod e2e_departure;
 mod e2e_draft;
 mod e2e_engine_lifecycle;
 mod e2e_feedback;
+mod e2e_frames;
 mod e2e_guests;
 mod e2e_health;
 mod e2e_hosted_access;

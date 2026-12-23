@@ -297,14 +297,7 @@ fn wave27e_modify_life_gain_and_refusals() {
     );
 
     // Honest refusals:
-    // 1. Tainted Remedy / Plague Drone (LoseLife instead of GainLife).
-    assert!(refused(
-        "Name:TaintedProbe\nManaCost:2 B\nTypes:Enchantment\n\
-         R:Event$ GainLife | ActiveZones$ Battlefield | ValidPlayer$ Opponent | ReplaceWith$ RLoseLife\n\
-         SVar:RLoseLife:DB$ LoseLife | LifeAmount$ X | Defined$ ReplacedPlayer\n\
-         SVar:X:ReplaceCount$LifeGained"
-    ));
-    // 2. Rain of Gore (ValidSource$ SpellAbility | SourceController$ True).
+    // Rain of Gore (ValidSource$ SpellAbility | SourceController$ True).
     assert!(refused(
         "Name:RainOfGoreProbe\nManaCost:B R\nTypes:Enchantment\n\
          R:Event$ GainLife | ActiveZones$ Battlefield | ValidSource$ SpellAbility | SourceController$ True | ReplaceWith$ GainDouble\n\

@@ -12,7 +12,7 @@ use super::{can_pick_deck, host_game};
 use crate::lobby::{LobbyState, Mailbox, Scrolled, deck_picker, dispatch};
 use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_client_core::lobby::{
-    DeckSummary, GameSeat, GameSummary, ListedDeck, LobbyRequest, SeatKind, Support,
+    DeckSummary, GameSeat, GameSummary, ListedDeck, LobbyEvent, LobbyRequest, SeatKind, Support,
     library::HouseDeck, play,
 };
 use bevy::prelude::*;
@@ -71,6 +71,8 @@ pub(in crate::lobby) struct State {
     chairs: BTreeMap<u32, Chair>,
     /// The decks on their way to a chair of this room.
     sending: Option<Sending>,
+    /// Why the choice in the open picker was not taken.
+    refused: Option<String>,
     /// Whether the server's decks were asked for in this room.
     shelf_asked: bool,
     /// Whether the room's chairs were wide enough for a set's pictures when
@@ -87,6 +89,8 @@ struct Sending {
     keep: Option<(String, String)>,
     /// Nobody pressed for them just now.
     quiet: bool,
+    /// Sent as they are, and not one of them for a server that takes one.
+    whole: bool,
 }
 
 /// One AI's chair in this room, as far as this client had to do with it.
@@ -118,6 +122,7 @@ impl Default for State {
             room: String::new(),
             chairs: BTreeMap::new(),
             sending: None,
+            refused: None,
             shelf_asked: false,
             wide_faces: true,
         }
@@ -135,6 +140,11 @@ impl State {
 
     pub(super) fn group(&self) -> Group {
         self.group
+    }
+
+    /// Why the choice in the open picker was not taken.
+    pub(super) fn refused(&self) -> Option<&str> {
+        self.refused.as_deref()
     }
 
     fn chair(&self, game: &str, seat: u32) -> Option<&Chair> {
@@ -161,6 +171,11 @@ impl State {
     /// The deck this client drew for a server that takes one deck a chair.
     pub(in crate::lobby) fn drawn(&self, game: &str, seat: u32) -> Option<&str> {
         self.chair(game, seat)?.drawn.as_deref()
+    }
+
+    #[cfg(test)]
+    pub(in crate::lobby) fn chosen_for_test(&self) -> &[String] {
+        &self.chosen
     }
 
     #[cfg(test)]
@@ -231,8 +246,8 @@ pub(super) fn keeper(state: &LobbyState, seat: &GameSeat) -> Option<String> {
 
 /// Whether the next table gives this chair's AI the decks chosen now.
 pub(super) fn remembers(state: &LobbyState, seat: &GameSeat) -> Option<bool> {
-    let ai = keeper(state, seat)?;
-    Some(state.ai_decks.memory.remembers(&keep::scope(state), &ai))
+    let (scope, ai) = (keep::scope(state)?, keeper(state, seat)?);
+    Some(state.ai_decks.memory.remembers(&scope, &ai))
 }
 
 /// The several decks this chair's AI drew from last time, as far as they are
@@ -242,11 +257,10 @@ pub(in crate::lobby) fn last_several(
     game: &GameSummary,
     seat: &GameSeat,
 ) -> Vec<String> {
-    let Some(ai) = ai_of(state, seat) else {
+    let Some((scope, ai)) = keep::scope(state).zip(ai_of(state, seat)) else {
         return Vec::new();
     };
-    let kept = state.ai_decks.memory.several(&keep::scope(state), &ai);
-    still_there(state, game, kept)
+    still_there(state, game, state.ai_decks.memory.several(&scope, &ai))
 }
 
 fn still_there(state: &LobbyState, game: &GameSummary, kept: &[String]) -> Vec<String> {
@@ -401,6 +415,7 @@ pub(super) fn open(state: &mut LobbyState, seat: u32, several: Option<bool>) {
     picker.several = several.unwrap_or(chosen.len() > 1);
     picker.chosen = chosen;
     picker.group = Group::All;
+    picker.refused = None;
 }
 
 /// Puts the picker away and leaves whatever is under it.
@@ -424,13 +439,15 @@ fn by_hand(state: &mut LobbyState, seat: u32) -> Option<(String, String)> {
     entry.remembered = false;
     entry.carried.clear();
     entry.drawn = None;
-    ai.map(|ai| (scope, ai))
+    scope.zip(ai)
 }
 
 /// What the table said to the decks last sent. Only what it took is kept
 /// for the AI's next table: a set refused here would else come back there,
-/// and be refused again. A server that turns out to take one deck a chair
-/// is given one of those the host chose.
+/// and be refused again. The picker they were chosen in is done once they are
+/// taken; refused, it stays open with the choice and says why. A server that
+/// turns out to take one deck a chair is given one of those the host chose,
+/// once: whatever it says to that is the answer.
 fn answered(state: &mut LobbyState) -> Option<LobbyRequest> {
     let taken = state.lobby.choice_ended()?;
     let sent = state.ai_decks.sending.take()?;
@@ -440,25 +457,46 @@ fn answered(state: &mut LobbyState) -> Option<LobbyRequest> {
         if let Some((scope, ai)) = sent.keep {
             state.ai_decks.memory.keep(&scope, &ai, sent.decks);
         }
+        if !sent.quiet && state.room_deck_seat == Some(sent.seat) {
+            close(state);
+        }
         return None;
     }
     chair.remembered = false;
     chair.drawn = None;
-    // The other ways to fail have said so already, or were nobody's press.
-    if sent.quiet || state.lobby.several_decks() != Support::No || sent.decks.is_empty() {
+    if sent.quiet {
         return None;
     }
-    give(state, sent.seat, &sent.decks, sent.keep)
+    if sent.whole && state.lobby.several_decks() == Support::No && !sent.decks.is_empty() {
+        return give(state, sent.seat, &sent.decks, sent.keep);
+    }
+    let why = state.lobby.status();
+    state.ai_decks.refused = (!why.is_empty()).then(|| why.to_owned());
+    None
 }
 
 /// Asks the server to give the chair these decks. An older server gets one
-/// of them, drawn here.
+/// of them, drawn here, and none that only a newer one can give an AI.
 fn give(
     state: &mut LobbyState,
     seat: u32,
     decks: &[String],
     keep: Option<(String, String)>,
 ) -> Option<LobbyRequest> {
+    state.ai_decks.refused = None;
+    if state.lobby.several_decks() == Support::No {
+        let own = |id: &String| state.lobby.decks().iter().any(|deck| deck.id == *id);
+        let left: Vec<String> = decks.iter().filter(|id| own(id)).cloned().collect();
+        if left.len() < decks.len() {
+            // The picker lists them no more. The player hears of it and
+            // chooses again among what is left.
+            let why = Phrase::AiDecksOnlyYours.text(state.lobby.lang()).to_owned();
+            state.lobby.apply(LobbyEvent::Failed(why.clone()));
+            state.ai_decks.chosen = left;
+            state.ai_decks.refused = Some(why);
+            return None;
+        }
+    }
     let (request, drawn) = ask(state, seat, decks)?;
     state.lobby.watch_choice(false);
     state.ai_decks.sending = Some(Sending {
@@ -466,6 +504,7 @@ fn give(
         decks: decks.to_vec(),
         keep,
         quiet: false,
+        whole: matches!(request, LobbyRequest::SetChairDecks { .. }),
     });
     state.ai_decks.chairs.entry(seat).or_default().drawn = drawn;
     Some(request)
@@ -519,6 +558,7 @@ fn send_quietly(
         decks: decks.to_vec(),
         keep: None,
         quiet: true,
+        whole: true,
     });
     Some(request)
 }
@@ -533,16 +573,15 @@ pub(in crate::lobby) fn chosen(
     give(state, seat, decks, keep)
 }
 
-/// Gives the chair these decks because the host said so.
+/// Gives the chair these decks because the host said so. The picker stays
+/// until the table has them ([`answered`]), and while the lobby talks a press
+/// is not lost with it.
 pub(super) fn choose(state: &mut LobbyState, mailbox: &Mailbox, seat: u32, decks: &[String]) {
-    // A press while the lobby talks is not lost: the picker stays.
     if state.lobby.busy() {
         return;
     }
-    if let Some(request) = chosen(state, seat, decks) {
-        close(state);
-        dispatch(state, mailbox, Some(request));
-    }
+    let request = chosen(state, seat, decks);
+    dispatch(state, mailbox, request);
 }
 
 /// The deck a tile stands for.
@@ -635,11 +674,10 @@ fn remember(state: &mut LobbyState, on: bool) {
     else {
         return;
     };
-    let Some(ai) = keeper(state, chair) else {
+    let Some((scope, ai)) = keep::scope(state).zip(keeper(state, chair)) else {
         return;
     };
     let now = given(state, game, chair.seat);
-    let scope = keep::scope(state);
     state.ai_decks.memory.switch(&scope, &ai, on);
     if on {
         state.ai_decks.memory.keep(&scope, &ai, now);
@@ -706,13 +744,16 @@ fn ask_for_the_shelf(state: &mut LobbyState) -> Option<LobbyRequest> {
     let memory = &state.ai_decks.memory;
     let wanted = game.seats.iter().filter(|seat| unmanned(seat)).any(|seat| {
         state.room_deck_seat == Some(seat.seat)
-            || ai_of(state, seat).is_some_and(|ai| {
-                memory
-                    .decks(&scope, &ai)
-                    .iter()
-                    .chain(memory.several(&scope, &ai))
-                    .any(|id| find(state, id).is_none())
-            })
+            || scope
+                .as_ref()
+                .zip(ai_of(state, seat))
+                .is_some_and(|(scope, ai)| {
+                    memory
+                        .decks(scope, &ai)
+                        .iter()
+                        .chain(memory.several(scope, &ai))
+                        .any(|id| find(state, id).is_none())
+                })
             || state
                 .lobby
                 .chair_decks(&game.id, seat.seat)
@@ -768,11 +809,16 @@ fn settle(state: &mut LobbyState) -> Option<LobbyRequest> {
         {
             continue;
         }
+        // Whose memory it is has not been said yet.
+        let Some(scope) = &scope else {
+            entry.looked = false;
+            continue;
+        };
         // A companion that brought its own deck plays it.
         if ai == "mcp" && !has && !seat.deck.is_empty() {
             continue;
         }
-        let kept = state.ai_decks.memory.decks(&scope, &ai).to_vec();
+        let kept = state.ai_decks.memory.decks(scope, &ai).to_vec();
         let decks = still_there(state, &game, &kept);
         if decks.len() < kept.len() && state.lobby.decks().is_empty() {
             // The player's own decks are not read yet.

@@ -81,6 +81,7 @@ pub(super) fn collect(
             });
         for _ in 0..times {
             triggers.push(PendingTrigger {
+                event_counters: None,
                 source: source.object,
                 source_version: Some(source.version),
                 counter_source_version: None,

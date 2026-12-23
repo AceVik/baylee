@@ -92,6 +92,15 @@ SaddleWithPower = Seller { $power } : engagez n’importe quel nombre de vos aut
 TapWithPower = Engagez n’importe quel nombre de vos créatures dégagées de force totale supérieure ou égale à { $power }
 PowerTally = Force totale choisie : { $have } sur { $need }
 CollectEvidenceWithManaValue = Collecter des preuves { $mv } : exilez de votre cimetière n’importe quel nombre de cartes de valeur de mana totale supérieure ou égale à { $mv }
+ExileForSymbols = Exilez de votre cimetière des cartes totalisant au moins { $need } symboles de mana { $color } (choisis : { $have } sur { $need })
+SymbolsTally = { $have } sur { $need } symboles de mana { $color }
+SymbolsMissing =
+    { $missing ->
+        [one] Encore { $missing } symbole
+       *[other] Encore { $missing } symboles
+    }
+ManaValueTally = Valeur de mana totale choisie : { $have } sur { $need }
+TotalMissing = Il manque encore { $missing }
 RetargetContext = Cible { $position } sur { $total } : { $target }. { $question }
 TargetForPlayer = { $question } (uniquement chez { $player })
 RetargetOriginal = Cible précédente { $position } sur { $total } : { $target }
@@ -105,6 +114,7 @@ KeepTargetsForAllCopies = Garder pour toutes les copies
 NameChooserHint = Saisissez un nom, puis cliquez dessus ou appuyez sur Entrée.
 NameChosenHint = « { $name } » est sélectionné : appuyez sur Entrée ou cliquez dessus pour le nommer.
 DamageShare = Blessures à la cible { $position } sur { $total }, { $remaining } restent à répartir ({ $min }–{ $max })
+DividedShieldShare = Blessures prévenues pour la cible { $position } sur { $total }, { $remaining } restent à répartir ({ $min }–{ $max })
 ReplicateHowOften = Duplication { $cost } : combien de fois payer ? ({ $min }–{ $max })
 MultikickerHowOften = Multikick { $cost } : combien de fois payer ? ({ $min }–{ $max })
 SquadHowOften = Escouade { $price } : combien de fois payer ? ({ $min }–{ $max })

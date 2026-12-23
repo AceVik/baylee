@@ -223,7 +223,7 @@ pub(crate) fn check_player_targets_match_the_printing(
         && !bare.contains("target player")
         && !bare.contains("any target")
     {
-        if names(&["AnyOpponent", "OpponentOrObject"]) {
+        if names(&["AnyOpponent", "ActiveOpponent", "OpponentOrObject"]) {
             return;
         }
         println!(
@@ -237,6 +237,7 @@ pub(crate) fn check_player_targets_match_the_printing(
     if names(&[
         "AnyPlayer",
         "AnyOpponent",
+        "ActiveOpponent",
         "AnyTarget",
         "OpponentOrObject",
         "PlayerOrObject",
@@ -461,6 +462,7 @@ pub(crate) const OFFERS_A_CHOICE: &[&str] = &[
     "GrantLinkedExilePermission",
     "GrantExiledThisWayPermission",
     "GrantRememberedExilePermission",
+    "GrantFoundExilePermission",
     "ManifestTop",
     "ManifestDread",
     "TurnFaceUp",
@@ -529,9 +531,14 @@ pub(crate) const OFFERS_A_CHOICE: &[&str] = &[
     "AlternativeActivationCost",
     // "You may tap two untapped creatures …": one question for the whole price.
     "PlayerMayPayTogether",
+    // "You may pay {1} up to three times": each payment is a question.
+    "PayAnyNumberOfTimes",
     // Permissions to activate at instant speed, and twice.
     "EquipsAsAnInstant",
     "LoyaltyTwice",
+    // "You may create that many … tokens instead": asked as the instruction
+    // meets the replacement.
+    "MayCreateTokensInstead",
 ];
 
 /// Whether a target count of the compiled definition runs between two
@@ -1064,6 +1071,12 @@ fn names_you_in_a_field(built: &str) -> bool {
         // "A creature dealt damage this turn by a source you controlled"
         // (`replacement.rs` compares the damaging source's controller).
         "damaged_by: SourceControllerThisTurn",
+        // `eval::conditions` compares only names the ability's controller has.
+        "ControlSameName(",
+        // "a spell or ability you control": whose spell or ability exiled it.
+        "ExiledFromLibraryBy { by: You",
+        // "Exile an instant or sorcery spell you control:" is a cost.
+        "from: YourSpells",
     ]
     .iter()
     .any(|field| built.contains(field))
@@ -1171,7 +1184,9 @@ pub(crate) fn check_scope_matches_the_text(
         || built.contains("CantAttackUnlessYouReturn")
         // `eval::conditions` counts only what the ability's controller controls.
         || built.contains("YouControlSharingCreatureType(")
-        || built.contains("PlaneswalkersYouControl");
+        || built.contains("PlaneswalkersYouControl")
+        // "you or permanents you control": the flag is the second half.
+        || (built.contains("CantAttackPlayer {") && built.contains("permanents: true"));
     let filters_theirs = compares_controllers
         || built.contains("ControlledByOpponent")
         || built.contains("ObjectOfEachOpponent(")

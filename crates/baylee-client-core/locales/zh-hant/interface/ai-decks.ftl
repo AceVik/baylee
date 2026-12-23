@@ -27,6 +27,7 @@ AiDecksAgain =
 AiDecksRemember = 為此 AI 記住
 AiDecksRemembered = 與上次相同的 Deck
 AiDecksOneHere = 此伺服器每個 AI 只接受一個 Deck。若選擇多個，會立即抽出一個。
+AiDecksOnlyYours = 此伺服器的 Deck 不能給 AI 使用。請從你自己的 Deck 中選擇。
 # Arguments: deck
 AiDecksDrawnNow = 剛剛抽中：{ $deck }。此伺服器每個 AI 只接受一個 Deck。
 AiDecksLoading = 正在載入其他 Deck…

@@ -35,15 +35,10 @@ HelpHoldStill = 所有卡牌直接跳至新位置而不滑動；規則完全不�
 HelpSky = 牌桌後方的光線：跟隨你的時鐘，或固定為白天或夜晚
 HelpMaster = 所有聲音，包括音樂
 RowMusic = 音樂
-RowMusicTheme = 音樂主題
-HelpMusicTheme = Baylee 原聲帶為登入、Lobby、遊戲、結果和 Tower 提供錄製音樂，其主題旋律會在遊戲的重要時刻再次出現。十五組樂章為遊戲合成；輪播會在每場遊戲選擇不同樂章。
-RowMusicSamples = 樂器音色
-HelpMusicSamples = 遊戲音樂的「錄音室」會將 CC0 錄音處理為 48 kHz；「原始」使用 44.1 kHz 音色庫。Baylee 的紀念曲始終使用 48 kHz 立體聲鋼琴與弦樂。
 HelpMusic = 標題畫面、Lobby 和遊戲中的音樂
-HelpEffects = 下方四組音效的總音量
 HelpMuteUnfocused = 其他視窗取得焦點時靜音
 RowTableSounds = 牌桌音效
-HelpTableSounds = 所有裝置皆可設為關閉、一半或完整；關閉優先於所有滑桿
+HelpTableSounds = 適用於你的所有裝置；關閉優先於這裡的所有滑桿
 HelpLanguage = 介面語言，以及 Gateway 有提供時的卡牌敘述語言
 RowTextSize = 文字大小
 HelpTextSize = 牌桌以外所有畫面均有五個級別 · Ctrl/Cmd + = − 0

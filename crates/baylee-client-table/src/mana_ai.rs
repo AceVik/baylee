@@ -88,7 +88,26 @@ pub(super) fn plan_for(
     // that differs, is counted and the heuristic pays.
     let cost = heuristic.cost;
     let way = baylee_engine::choice::CastModeKind::Normal;
-    let life = (!legal.castable.contains(&card)).then_some(seat.life);
+    // The net asks no mana for a Phyrexian symbol, so a pick of its own leaves
+    // one to life that the board's mana would pay. It gets the life the
+    // planner needed and no more; a pick that cannot pay with that is none.
+    let life = (!legal.castable.contains(&card))
+        .then_some(seat.life)
+        .and_then(|life| {
+            least_life(&cost, life, |life| {
+                manasources::plan_for_spell_among(
+                    &cost,
+                    &seat.mana_pool,
+                    view,
+                    legal,
+                    card,
+                    way,
+                    life,
+                    &|_| true,
+                )
+                .is_some()
+            })
+        });
     let question = Question {
         view,
         legal,
@@ -114,4 +133,28 @@ pub(super) fn plan_for(
     } else {
         Some(engine.preview(mode, &question, heuristic, &mut replan))
     }
+}
+
+/// The least of `life` that `cost` is payable with, at 2 for each Phyrexian
+/// symbol no mana pays (CR 107.4f), where `pays` says whether it is with a
+/// given budget; `None` where mana alone does it. All of it where no budget
+/// does, and for a cost without such a symbol, which takes none.
+fn least_life(
+    cost: &baylee_core::mana::ManaCost,
+    life: i32,
+    pays: impl Fn(Option<i32>) -> bool,
+) -> Option<i32> {
+    let symbols = cost.phyrexian_count();
+    if symbols == 0 {
+        return Some(life);
+    }
+    (0..=symbols)
+        .map(|by_life| {
+            (by_life > 0).then(|| {
+                baylee_client_core::phyrexian::LIFE * i32::try_from(by_life).unwrap_or(i32::MAX / 2)
+            })
+        })
+        .take_while(|budget| budget.is_none_or(|budget| budget <= life))
+        .find(|&budget| pays(budget))
+        .unwrap_or(Some(life))
 }

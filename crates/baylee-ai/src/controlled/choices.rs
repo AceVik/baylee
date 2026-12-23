@@ -42,9 +42,9 @@ fn taxed_against(
     context: &DecisionContext<'_>,
 ) -> bool {
     context.effects.iter().any(|effect| match effect {
-        Effect::PlayerMayPayOr { effect, .. } | Effect::PlayerMayPayManaOr { effect, .. } => {
-            counters(effect)
-        }
+        Effect::PlayerMayPayOr { effect, .. }
+        | Effect::PlayerMayPayManaOr { effect, .. }
+        | Effect::PlayerMayPayItsManaCostOr { effect, .. } => counters(effect),
         _ => false,
     }) && crate::policy::can_pay(view, &cost)
 }
@@ -329,12 +329,7 @@ impl HeuristicAgent {
         if context.second_instance
             || context.copying.is_some()
             || context.effects.is_empty()
-            || context.effects.iter().any(|e| {
-                matches!(
-                    e,
-                    Effect::DealDamageDivided { .. } | Effect::PutCountersDivided { .. }
-                )
-            })
+            || Effect::announced_division(context.effects, context.kicked).is_some()
         {
             return None;
         }

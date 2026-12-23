@@ -3,6 +3,13 @@
 filter = 'test(every_implemented_card_survives_a_game) | test(a_table_of_more_than_two_plays_itself) | test(every_question_this_suite_reaches_gets_an_answer) | test(self_play_acceptance_decks_terminates_without_panics) | test(a_cue_renders_the_same_bytes_twice) | test(streamed_frames_match_collecting_conversion_with_bounded_memory) | test(every_file_decodes_whole_and_finite) | test(a_looping_bed_wraps_without_a_gap_or_a_step) | test(the_house_ladder_covers_every_stage_and_starter_with_legal_reachable_builds) | test(heuristic_mode_changes_no_game) | test(automatic_stock_recovers_an_ambiguous_publish_then_rolls_over_once) | test(weekly_uses_generated_decks_and_has_verified_combat_and_damage_finishes) | test(a_replay_shows_teammates_hands_only_when_the_producer_did)'
 priority = 100
 
+# Then those that ran for 85 s to 7 min on 23.12.2026: one of them starting last
+# held a finished run open for three minutes (`revision_zero_reads...`, number
+# 40,925 of 40,925). A new test over about a minute joins one of the two lists.
+[[profile.default.overrides]]
+filter = 'test(an_ability_that_targets_reaches_the_target_and_nothing_else) | test(the_highlight_agrees_with_the_engine) | test(/^tests::foresight::/) | test(/^session::tests::foresight::/) | test(revision_zero_reads_exactly_the_cards_a_later_fix_changed_as_they_were) | test(every_offered_ability_can_be_activated) | test(releasing_the_capture_changes_nothing_but_the_fork) | test(only_positions_holding_a_stale_activator_hash_differently) | test(failed_worker_partial_index_and_not_started_preserve_every_denominator_without_targets) | test(fuzzed_weights_give_the_definitions_scores) | test(fuzz_random_situations) | test(what_a_card_says_in_english_is_what_the_journal_records) | test(only_granted_actions_nothing_could_pay_leave_the_offer) | (package(baylee-engine-server) & test(/^tests::(projection|record|participation)::/)) | test(the_title_sounds_at_both_ends) | (package(baylee-engine) & test(/^engine::refusal_tests::/))'
+priority = 50
+
 # The tests that talk to the one PostgreSQL container: the gateway's end-to-end
 # program (each test starts a gateway with its own pool) and the gateway
 # and Adventure stores. Realm tests open two pools to exercise startup races. On a

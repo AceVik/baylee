@@ -575,6 +575,16 @@ pub enum LogEvent {
         /// The player who took the initiative.
         player: PlayerId,
     },
+    /// The Ring tempted a player (CR 701.54). The line is written once they
+    /// have chosen their Ring-bearer.
+    RingTempted {
+        /// The player.
+        player: PlayerId,
+        /// Their Ring-bearer, `None` where they have none.
+        bearer: Option<LogObject>,
+        /// How often the Ring has tempted them this game, this time included.
+        count: u8,
+    },
 }
 
 impl LogEvent {
@@ -620,6 +630,7 @@ impl LogEvent {
             | Self::Revealed { cards, .. }
             | Self::CardsKept { cards, .. }
             | Self::CardsChosen { cards, .. } => out.extend(cards),
+            Self::RingTempted { bearer, .. } => out.extend(bearer),
             Self::Damage { source, target, .. } => {
                 out.extend(source);
                 if let LogTarget::Object(o) = target {
@@ -689,6 +700,7 @@ impl LogEvent {
             | Self::Revealed { cards, .. }
             | Self::CardsKept { cards, .. }
             | Self::CardsChosen { cards, .. } => out.extend(cards),
+            Self::RingTempted { bearer, .. } => out.extend(bearer),
             Self::Damage { source, target, .. } => {
                 out.extend(source);
                 if let LogTarget::Object(o) = target {

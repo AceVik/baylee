@@ -151,19 +151,8 @@ fn answer_the_run(fired: Fired, duel: &mut Duel, prefs: &crate::prefs::Prefs) ->
     if fired.has(Action::AnswerNo) && duel.decline_target() {
         return true;
     }
-    if fired.has(Action::ConfirmTargetBatch)
-        && (duel.send_all_at_one() || duel.answer_all_mays(true))
+    if fired.has(Action::ConfirmTargetBatch) && (duel.answer_all_mays(true) || duel.send_the_run())
     {
-        return true;
-    }
-    if fired.has(Action::ConfirmTargetBatch)
-        && let Some(answer) = duel
-            .interaction
-            .as_ref()
-            .zip(duel.view.as_ref())
-            .and_then(|(i, v)| baylee_client_core::targeting::batch_answer(i, v))
-    {
-        duel.submit(answer);
         return true;
     }
     false
@@ -210,8 +199,17 @@ pub(super) fn answer_the_question(fired: Fired, duel: &mut Duel, prefs: &mut cra
     // "No" to a cost that is owed: the pay row's "Don't pay", which had no
     // key at all, so an echo or a tax out of reach held a keyboard for good.
     // A cast's window is left alone: its way out takes the cast back (`Esc`).
+    // What not paying costs is the card's to say and may be the game (a
+    // Pact's upkeep), and nothing takes it back: the first press says so, and
+    // the second, with that sentence still on the table, declines.
     if fired.has(Action::AnswerNo) && duel.paying() && duel.cancellable_cast().is_none() {
-        crate::input::clicks::decline_payment(duel);
+        use baylee_client_core::i18n::{Phrase, Refusal};
+        let asked = Refusal::Said(Phrase::DeclineOwedAgain);
+        if duel.last_error.as_ref() == Some(&asked) {
+            crate::input::clicks::decline_payment(duel);
+        } else {
+            duel.last_error = Some(asked);
+        }
         return;
     }
     for (action, answer) in [(Action::AnswerYes, true), (Action::AnswerNo, false)] {
@@ -255,6 +253,10 @@ pub(super) fn answer_the_question(fired: Fired, duel: &mut Duel, prefs: &mut cra
         if duel.recall.is_answering() {
             // Before anything else on the screen: it goes out in a moment.
             duel.stop_remembered(true);
+        } else if duel.dungeons.open.is_some() && !crate::hud::sheet_asked(duel) {
+            // A map the player opened to look at, over everything they left
+            // standing. A question's own sheet covers it and has the key.
+            super::dungeon::show(duel, None);
         } else if duel.hovered.is_some() && !aimed_by_hand(duel) {
             duel.hovered = None;
             duel.hovered_at = None;

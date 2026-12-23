@@ -63,6 +63,7 @@ pub(super) fn collect(
             unreachable!()
         };
         triggers.push(PendingTrigger {
+            event_counters: None,
             text,
             source_version: Some(source_version),
             event_ability: None,

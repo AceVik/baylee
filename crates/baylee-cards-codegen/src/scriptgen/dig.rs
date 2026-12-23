@@ -3018,7 +3018,7 @@ impl Tx<'_> {
     /// where `Remembered` (or `Imprinted` when `use_imprinted`) names the bound
     /// `EventObject` (and its controller/owner is `PlayerRel::EventPlayer`).
     #[allow(clippy::too_many_lines)]
-    fn compile_event_object_step(
+    pub(super) fn compile_event_object_step(
         &mut self,
         api: &str,
         sp: &mut Params,
@@ -4740,7 +4740,7 @@ impl Tx<'_> {
     ///   (+ optional `DB$ ChangeZoneAll` moving uncast exiled cards to library bottom,
     ///   *Sanwell, Avenger Ace*, *Herald of Amity*).
     #[allow(clippy::too_many_lines)]
-    fn try_wave26e_dig_exile_multi_followup(
+    pub(super) fn try_wave26e_dig_exile_multi_followup(
         &mut self,
         dig_num_raw: &str,
         who: &str,
@@ -5116,6 +5116,7 @@ impl Tx<'_> {
                     "TargetSpec::AnyPlayer"
                         | "TargetSpec::AnyOpponent"
                         | "TargetSpec::PlayerWhoAttackedThisTurn"
+                        | "TargetSpec::ActiveOpponent"
                 )
             );
         }

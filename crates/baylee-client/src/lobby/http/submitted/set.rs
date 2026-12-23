@@ -15,6 +15,39 @@ enum Named {
     Own(Uuid, u64),
 }
 
+/// Which of the decks the gateway knows, and at which revision the others are
+/// read; `None` when one is neither.
+fn names(
+    decks: &[String],
+    shared: impl Fn(&String) -> bool,
+    revision: impl Fn(Uuid) -> Option<u64>,
+) -> Option<Vec<Named>> {
+    let name = |id: &String| {
+        if shared(id) {
+            return Some(Named::Shared(id.clone()));
+        }
+        let own = Uuid::try_parse(id).ok()?;
+        Some(Named::Own(own, revision(own)?))
+    };
+    decks.iter().map(name).collect()
+}
+
+/// The set as the gateway takes it, in the order chosen. One deck that cannot
+/// be read keeps the whole set here.
+fn rows(
+    named: Vec<Named>,
+    mut read: impl FnMut(Uuid, u64) -> Result<serde_json::Value, baylee_account::Error>,
+) -> Result<serde_json::Value, baylee_account::Error> {
+    let row = |one| match one {
+        Named::Shared(id) => Ok(serde_json::json!({ "deck_id": id })),
+        Named::Own(id, revision) => {
+            Ok(serde_json::json!({ "submitted_deck": read(id, revision)? }))
+        }
+    };
+    let rows: Result<Vec<_>, _> = named.into_iter().map(row).collect();
+    rows.map(serde_json::Value::Array)
+}
+
 /// The set with every deck's rows, back on the lobby's thread.
 pub(in crate::lobby) struct Prepared {
     session: worn::Session,
@@ -42,18 +75,9 @@ pub(super) fn resolve(
         return None;
     }
     let handle = state.central_handle();
-    let named: Option<Vec<Named>> = handle.as_ref().and_then(|handle| {
-        decks
-            .iter()
-            .map(|id| {
-                if shared(id) {
-                    return Some(Named::Shared(id.clone()));
-                }
-                let own = Uuid::try_parse(id).ok()?;
-                Some(Named::Own(own, handle.listed_deck_revision(own).ok()?))
-            })
-            .collect()
-    });
+    let named = handle
+        .as_ref()
+        .and_then(|handle| names(decks, shared, |own| handle.listed_deck_revision(own).ok()));
     let (Some(handle), Some(named)) = (handle, named) else {
         fail(state, Phrase::LibraryReadFailed);
         return None;
@@ -63,22 +87,14 @@ pub(super) fn resolve(
     let mailbox = mailbox.clone();
     let destination = state.gateway.clone();
     if !handle.submit(move |account| {
-        let decks = named
-            .into_iter()
-            .map(|one| match one {
-                Named::Shared(id) => Ok(serde_json::json!({ "deck_id": id })),
-                Named::Own(id, revision) => {
-                    let snapshot = account.deck_version(id, revision)?;
-                    if snapshot.id != id || snapshot.revision != revision {
-                        return Err(baylee_account::Error::Rejected);
-                    }
-                    let deck = play_fields(snapshot.draft, &destination)?;
-                    Ok(serde_json::json!({ "submitted_deck": deck }))
-                }
-            })
-            .collect::<Result<Vec<_>, _>>()
-            .map(serde_json::Value::Array)
-            .map_err(|_| Phrase::LibraryReadFailed);
+        let decks = rows(named, |id, revision| {
+            let snapshot = account.deck_version(id, revision)?;
+            if snapshot.id != id || snapshot.revision != revision {
+                return Err(baylee_account::Error::Rejected);
+            }
+            play_fields(snapshot.draft, &destination)
+        })
+        .map_err(|_| Phrase::LibraryReadFailed);
         let prepared = Prepared {
             session,
             request,
@@ -143,17 +159,40 @@ mod tests {
         (wire.url, serde_json::from_slice(&wire.body).unwrap())
     }
 
+    /// The gateway's account sends ids. Central's sends the shelf's ids and,
+    /// in their place among them, its own decks' rows at the revision the
+    /// shelf shows, without the id they have in the private library.
     #[test]
     fn a_set_goes_in_one_request_by_id_or_with_a_private_librarys_rows() {
         let url = "https://home.invalid/lobby/games/g1/chairs/2/decks";
         let by_id = serde_json::json!({"decks": [{"deck_id": "shelf"}, {"deck_id": "own"}]});
         assert_eq!(sent(None), (url.to_owned(), by_id));
-        let lent = serde_json::json!([
-            {"deck_id": "shelf"},
-            {"submitted_deck": {"name": "Lantern", "cards": ["1 Island"]}}
-        ]);
-        let body = serde_json::json!({ "decks": lent.clone() });
-        assert_eq!(sent(Some(lent)), (url.to_owned(), body));
+
+        let (one, gone) = (Uuid::now_v7(), Uuid::now_v7());
+        let revision = |id: Uuid| (id == one).then_some(7);
+        let name = |ids: &[String]| names(ids, |id| id == "shelf", revision);
+        let chosen = [one.to_string(), "shelf".into()];
+        let named = || name(&chosen).expect("both are known");
+        let lent = rows(named(), |id, revision| {
+            assert_eq!((id, revision), (one, 7));
+            Ok(serde_json::json!({"name": "Lantern", "cards": ["1 Island"]}))
+        })
+        .unwrap();
+        let (_, body) = sent(Some(lent));
+        assert_eq!(
+            body,
+            serde_json::json!({"decks": [
+                {"submitted_deck": {"name": "Lantern", "cards": ["1 Island"]}},
+                {"deck_id": "shelf"},
+            ]})
+        );
+        assert!(!body.to_string().contains(&one.to_string()));
+
+        let unread = rows(named(), |_, _| Err(baylee_account::Error::Rejected));
+        assert!(unread.is_err(), "no set with a deck missing");
+        for unknown in [gone.to_string(), "no-id".into()] {
+            assert!(name(&[one.to_string(), unknown]).is_none());
+        }
     }
 
     #[test]

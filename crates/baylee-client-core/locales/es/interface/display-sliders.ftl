@@ -35,15 +35,10 @@ HelpHoldStill = Las cartas saltan en vez de deslizarse en todas partes; todas la
 HelpSky = La luz detrás de la mesa: sigue tu reloj o permanece de día o de noche
 HelpMaster = Todos los sonidos, incluida la música
 RowMusic = Música
-RowMusicTheme = Tema musical
-HelpMusicTheme = La banda sonora de Baylee es música grabada para el inicio de sesión, la lobby, las partidas, los resultados y la Tower; su melodía principal vuelve en los grandes momentos de una partida. Las quince suites se sintetizan para tus partidas; Rotación elige una distinta cada partida.
-RowMusicSamples = Sonido de instrumentos
-HelpMusicSamples = Para la música de juego, Estudio prepara las grabaciones CC0 a 48 kHz; Original usa el banco de 44,1 kHz. El recuerdo de Baylee siempre usa su piano y cuerdas estéreo a 48 kHz.
 HelpMusic = Música durante la pantalla de título, la lobby y la partida
-HelpEffects = Volumen general de los cuatro grupos siguientes
 HelpMuteUnfocused = Silencio mientras otra ventana tiene el foco
 RowTableSounds = Sonidos de mesa
-HelpTableSounds = Desactivado, a mitad o completo en todos los dispositivos; Desactivado prevalece sobre todos los controles
+HelpTableSounds = Se aplica en todos tus dispositivos; Desactivado prevalece sobre todos los controles de aquí
 HelpLanguage = El idioma de la interfaz y del texto de las cartas cuando el gateway lo tenga
 RowTextSize = Tamaño del texto
 HelpTextSize = Cinco niveles para todas las pantallas fuera de la mesa · Ctrl/Cmd + = − 0

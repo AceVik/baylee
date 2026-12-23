@@ -989,10 +989,11 @@ fn variant(event: &LogEvent) -> usize {
         LogEvent::ClassLevel { .. } => 39,
         LogEvent::VotedOption { .. } => 40,
         LogEvent::TookInitiative { .. } => 41,
+        LogEvent::RingTempted { .. } => 42,
     }
 }
 
-const VARIANTS: usize = 42;
+const VARIANTS: usize = 43;
 
 /// Every kind of line, about `player`, with every answer, cause, zone and
 /// counter a line can carry.
@@ -1140,6 +1141,16 @@ fn every_line_about(player: PlayerId) -> Vec<LogEvent> {
         LogEvent::Shuffled { player },
         LogEvent::BecameMonarch { player },
         LogEvent::TookInitiative { player },
+        LogEvent::RingTempted {
+            player,
+            bearer: Some(card.clone()),
+            count: 2,
+        },
+        LogEvent::RingTempted {
+            player,
+            bearer: None,
+            count: 1,
+        },
         LogEvent::DiceRolled {
             player,
             sides: 20,
@@ -1394,6 +1405,7 @@ fn about_whom(event: &LogEvent) -> Option<PlayerId> {
         | LogEvent::Shuffled { player }
         | LogEvent::BecameMonarch { player }
         | LogEvent::TookInitiative { player }
+        | LogEvent::RingTempted { player, .. }
         | LogEvent::DiceRolled { player, .. }
         | LogEvent::CoinFlipped { player, .. }
         | LogEvent::Lost { player, .. } => Some(*player),

@@ -143,6 +143,7 @@ pub(super) fn collect(
             ));
             for _ in 0..times {
                 triggers.push(PendingTrigger {
+                    event_counters: None,
                     text: TextChangeMap::IDENTITY,
                     source_version: Some(source.version),
                     related_objects: None,
@@ -219,6 +220,7 @@ pub(super) fn collect_modular(
         ));
         for _ in 0..times {
             triggers.push(PendingTrigger {
+                event_counters: None,
                 text: TextChangeMap::IDENTITY,
                 source_version: Some(source.version),
                 related_objects: None,
@@ -290,6 +292,7 @@ pub(super) fn collect_granted_death(
             );
             for _ in 0..times {
                 triggers.push(PendingTrigger {
+                    event_counters: None,
                     text: TextChangeMap::IDENTITY,
                     source_version: Some(source.version),
                     related_objects: None,

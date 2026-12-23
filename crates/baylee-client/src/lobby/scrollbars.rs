@@ -67,12 +67,34 @@ pub(crate) fn attach_slim_stable(
     list: Entity,
     metrics: Metrics,
 ) -> Entity {
+    slim_stable(commands, parent, list, metrics, 1.0, px(0))
+}
+
+/// Like [`attach_slim_stable`], as high as what is in `list` until its parent
+/// runs out of room, and scrolling from there on.
+pub(crate) fn attach_slim_stable_fitting(
+    commands: &mut Commands,
+    parent: Entity,
+    list: Entity,
+    metrics: Metrics,
+) -> Entity {
+    slim_stable(commands, parent, list, metrics, 0.0, Val::Auto)
+}
+
+fn slim_stable(
+    commands: &mut Commands,
+    parent: Entity,
+    list: Entity,
+    metrics: Metrics,
+    flex_grow: f32,
+    flex_basis: Val,
+) -> Entity {
     let host = commands
         .spawn((
             Node {
                 width: percent(100),
-                flex_grow: 1.0,
-                flex_basis: px(0),
+                flex_grow,
+                flex_basis,
                 min_height: px(0),
                 column_gap: px(SLIM_GAP),
                 ..default()

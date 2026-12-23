@@ -20,7 +20,6 @@ BackgroundFrames = 백그라운드
 RowRestLimit = 유휴 시 프레임 속도
 AmbientEffects = 주변 효과
 MasterVolume = 전체
-EffectsVolume = 게임 소리
 MuteInBackground = 백그라운드에서 무음
 MuteAllAudio = 모든 오디오 음소거
 HelpMuteAllAudio = 음량 설정을 유지한 채 음악과 효과음을 끕니다

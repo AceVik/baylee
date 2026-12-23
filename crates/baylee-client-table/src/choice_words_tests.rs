@@ -265,3 +265,78 @@ fn the_note_beside_a_question_reaches_the_rows() {
         assert_ne!(rows, gifts);
     }
 }
+
+/// The client counts the symbols of a price itself (Baron Helmut Zemo), so its
+/// count has to be the engine's: a split card with both halves (CR 709.4b), an
+/// adventurer and a two-faced card with the front alone, a hybrid or Phyrexian
+/// symbol as one.
+#[test]
+fn a_cards_symbols_are_counted_as_the_engine_counts_them() {
+    use baylee_core::color::{Color, ColorSet};
+    let names = [
+        "Life",
+        "Fire",
+        "Necropotence",
+        "Foulmire Knight",
+        "Malakir Rebirth",
+        "Deathrite Shaman",
+        "Dismember",
+        "Sol Ring",
+    ];
+    let engine = main_phase(&[], &[], &names);
+    let mut duel = Duel::default();
+    sync(&mut duel, &engine);
+    let buried = &duel.view.as_ref().expect("a view").graveyards[0];
+    assert_eq!(buried.len(), names.len());
+    for card in buried {
+        let truth = engine.state().object(card.id).expect("the same card");
+        for color in Color::ALL {
+            assert_eq!(
+                baylee_client_core::decision::symbols_in_cost(card, color),
+                baylee_engine::eval::mana_symbols_of(truth, ColorSet::from_slice(&[color])),
+                "{} {color:?}",
+                card.name
+            );
+        }
+    }
+    let life = buried.iter().find(|card| card.name.contains("Life"));
+    let life = life.expect("Life // Death");
+    let of = |color| baylee_client_core::decision::symbols_in_cost(life, color);
+    assert_eq!((of(Color::Green), of(Color::Black)), (1, 1));
+}
+
+/// A question about such a price is told of the symbols when it arrives, or
+/// the window counted cards and let a short answer go.
+#[test]
+fn a_price_in_mana_symbols_is_counted_from_the_moment_it_is_asked() {
+    use baylee_engine::choice::ChoicePrompt;
+    let cards: Vec<_> = (1..=6)
+        .map(|slot| crate::registry_printed(slot, 0, "Necropotence"))
+        .collect();
+    let options: Vec<_> = cards.iter().map(|card| card.id).collect();
+    let mut duel = Duel::default();
+    duel.receive_view(
+        baylee_client_core::test_support::ViewBuilder::new(2)
+            .with_graveyard(0, cards)
+            .build(),
+    );
+    duel.receive_question(
+        Pending::ChooseCards {
+            player: ME,
+            options: options.clone(),
+            min: 5,
+            max: 6,
+            prompt: ChoicePrompt::CostExile,
+            total: None,
+        },
+        Some(Box::new(baylee_engine::engine::DecisionNote {
+            printed: Some((entry("Baron Helmut Zemo").card, 0)),
+            ability: Some(1),
+            ..Default::default()
+        })),
+    );
+    let asked = duel.interaction.as_mut().expect("a question");
+    asked.toggle(options[0]);
+    let sum = asked.sum_tally().expect("a sum");
+    assert_eq!(sum.said(Lang::En), "3 of 15 black mana symbols");
+}

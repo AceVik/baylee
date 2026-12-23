@@ -27,6 +27,7 @@ AiDecksAgain =
 AiDecksRemember = 이 AI용으로 기억하기
 AiDecksRemembered = 지난번과 같은 Deck
 AiDecksOneHere = 이 서버는 AI마다 Deck을 하나만 받습니다. 여러 개를 고르면 바로 하나가 뽑힙니다.
+AiDecksOnlyYours = 이 서버의 Deck은 AI에게 줄 수 없습니다. 내 Deck에서 선택하세요.
 # Arguments: deck
 AiDecksDrawnNow = 지금 뽑힌 Deck: { $deck }. 이 서버는 AI마다 Deck을 하나만 받습니다.
 AiDecksLoading = 다른 Deck을 불러오는 중…

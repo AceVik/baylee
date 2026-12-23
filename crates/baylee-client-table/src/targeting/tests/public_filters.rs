@@ -885,9 +885,20 @@ fn parity_and_suspension_are_read_and_unmarked_states_stay_unknown() {
     );
     assert_eq!(matches(&view, &even, &Filter::Suspended), Some(false));
     assert_eq!(matches(&view, &odd, &Filter::Suspended), Some(true));
+    for (filter, mark) in [
+        (&Filter::Monstrous, baylee_view::PermanentMark::Monstrous),
+        (&Filter::Renowned, baylee_view::PermanentMark::Renowned),
+        (&Filter::Saddled, baylee_view::PermanentMark::Saddled),
+        (&Filter::Solved, baylee_view::PermanentMark::Solved),
+    ] {
+        for carried in baylee_view::PermanentMark::ALL {
+            let mut marked = even.clone();
+            marked.marks = baylee_view::PermanentMarks::NONE.with(carried);
+            assert_eq!(matches(&view, &marked, filter), Some(carried == mark));
+        }
+    }
     for filter in [
         &Filter::Goaded,
-        &Filter::Renowned,
         &Filter::Transformed,
         &Filter::Not(&Filter::Goaded),
     ] {

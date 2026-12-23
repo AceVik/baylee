@@ -20,6 +20,7 @@ pub(super) fn recall_json(duel: &Duel) -> serde_json::Value {
         "picked": i.map_or(0, Interaction::pick_count),
         "suggested": i.is_some_and(Interaction::is_suggested),
         "answering": recall.is_answering(),
+        "new": recall.is_new(),
         "why": duel.why_asked().map(|why| format!("{why:?}")),
         "stopped": duel.remembered_is_stopped(),
         "note": recall.note.as_ref().map(|note| match note.said {

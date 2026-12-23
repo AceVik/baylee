@@ -29,6 +29,7 @@ pub(super) use seat::fit_set_faces;
 #[cfg(not(target_arch = "wasm32"))]
 pub(super) use seat::install_deck_frames;
 pub(super) use seat::motion;
+pub(super) use seat::reasons;
 pub(super) mod teams;
 pub(super) use page::draw;
 
@@ -176,6 +177,15 @@ fn start_reason(state: &LobbyState, game: &GameSummary, lang: Lang) -> Option<St
         .collect();
     if !waiting.is_empty() {
         return Some(Phrase::RoomWaitingFor.fill(lang, &[&waiting.join(", ")]));
+    }
+    // The start itself turns such a deck away: say so before the press does.
+    if let Some(seat) = game.seats.iter().find(|seat| seat.off_list) {
+        let number = seat.seat.saturating_add(1).to_string();
+        return Some(format!(
+            "{} · {}",
+            Phrase::SeatNumbered.fill(lang, &[&number]),
+            Phrase::RoomOffList.text(lang)
+        ));
     }
     if !game.startable {
         return Some(Phrase::RoomNotStartable.text(lang).to_string());
@@ -371,6 +381,8 @@ pub(crate) enum RoomPress {
     CloseList,
     /// Toggle the deck choices for a seat.
     RoomDeckPicker(u32),
+    /// Keep what a chair's deck is warned about in view, or put it away.
+    DeckReasons(u32),
     /// Expand or collapse a seat's optional starting-position editor.
     RoomSetup(u8),
     Position(u8),
@@ -537,6 +549,7 @@ impl RoomPress {
             RoomPress::RoomCounterStep(seat, at, counter, delta) => {
                 state.lobby.room_counter_step(seat, at, counter, delta);
             }
+            RoomPress::DeckReasons(seat) => reasons::press(&mut state.room_reasons, seat),
             RoomPress::RoomDeckPicker(seat) => {
                 if state.room_deck_seat == Some(seat) {
                     aidecks::close(state);

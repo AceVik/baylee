@@ -639,6 +639,25 @@ pub(crate) async fn set_seat(
     };
     let facts = super::room_list::review_facts(&state, guard.as_ref()).await;
     let confirmed = chosen.is_some().then_some(seat);
+    // A table without a format of its own goes by its host's deck: every
+    // other deck is then read by the new one's rules, and not under the lock.
+    if let Some((_, deck)) = &chosen {
+        let table = {
+            let lobby = state.lobby.lock();
+            let game = lobby.games.get(&id).filter(|game| {
+                game.hosted_by(&account_id)
+                    && game
+                        .seats
+                        .get(seat)
+                        .is_some_and(|chair| chair.account_id.as_ref() == Some(&account_id))
+            });
+            game.map(lobby::LobbyGame::ahead)
+        };
+        if let Some(mut table) = table {
+            table.terms.host_format = Some(deck.format.clone());
+            table.judge(facts.as_ref());
+        }
+    }
     {
         let mut lobby = state.lobby.lock();
         let game = lobby
@@ -825,6 +844,7 @@ pub(crate) const fn yes() -> bool {
 /// @return 400: `$ErrorBody` "A rematch room that would start, but a deck at it does not load or a starting card does not resolve"
 /// @return 404: `$ErrorBody` "No such room (`no such game`), or the caller has no chair there (`you are not at this table`)"
 /// @return 409: `$ErrorBody` "The game has started, the chair has no deck (`pick a deck first`), the deck holds a card blocked here, or (a rematch room starting) every chair is on one team or a player is still in another running game"
+/// @return 429: `$ErrorBody` "A rematch room, and more than 30 starts by this account in a minute"
 /// @return 500: `$ErrorBody` "A rematch room that would start, but the house deck is missing from this build"
 /// @return 503: `$ErrorBody` "The account store is unavailable, the card catalog's database is, or no engine could be ordered for a rematch room that would start"
 pub(crate) async fn set_ready(
@@ -883,10 +903,11 @@ pub(crate) async fn set_ready(
     // after someone withdrew and changed their mind, and then the host may
     // well be sitting on the waiting veil with no way to press start.
     //
-    // Outside the lock, for the reason `start_room` gives, and unconditional
-    // because `try_start` answers `Ok(false)` for a room that is not ready.
-    if rematch {
-        try_start(&state, &id).await?;
+    // Outside the lock, for the reason `start_room` gives, and for every
+    // ready: `try_start` answers `Ok(false)` for a room that is not. Taking
+    // one back starts nothing and is not counted as a try.
+    if rematch && body.ready {
+        try_start(&state, &id, &account_id).await?;
     }
     state.lobby_moved();
     Ok(Json(listing(&state, &account_id).await))
@@ -908,7 +929,8 @@ pub(crate) async fn set_ready(
 /// @return 400: `$ErrorBody` "A deck at the table does not load, or a starting card or printing does not resolve"
 /// @return 403: `$ErrorBody` "The account is banned (`ban`) or must accept the terms first (`terms_required`), or the caller is not the host (`only the host starts the game`)"
 /// @return 404: `$ErrorBody` "No such room"
-/// @return 409: `$ErrorBody` "The game has started, not every chair is ready, the room changed meanwhile (`the room is no longer ready`), every chair is on one team, a deck holds a card blocked here, or a player is still in another running game"
+/// @return 409: `$ErrorBody` "The game has started, not every chair is ready, the room changed meanwhile (`the room is no longer ready`), every chair is on one team, a deck (of a set, any) holds a card blocked here or no longer keeps to the room's list, or a player is still in another running game"
+/// @return 429: `$ErrorBody` "More than 30 starts by this account in a minute"
 /// @return 500: `$ErrorBody` "The house deck is missing from this build"
 /// @return 503: `$ErrorBody` "The account store is unavailable, the card catalog's database is, or no engine could be ordered (no agent, or a deploy holds new games)"
 pub(crate) async fn start_room(
@@ -935,7 +957,7 @@ pub(crate) async fn start_room(
     }
     // Outside the lock it took to check: `try_start` takes it again, and
     // ordering the engine must not happen underneath it.
-    if !try_start(&state, &id).await? {
+    if !try_start(&state, &id, &account_id).await? {
         return Err(err(StatusCode::CONFLICT, "the room is no longer ready"));
     }
     state.lobby_moved();
@@ -974,6 +996,7 @@ pub(crate) struct HostBody {
 /// @return 403: `$ErrorBody` "The account is banned (`ban`) or must accept the terms first (`terms_required`), or the caller is not the host (`not your room`)"
 /// @return 404: `$ErrorBody` "No such room (`no such game`) or chair (`no such seat`)"
 /// @return 409: `$ErrorBody` "The game has started, or nobody sits in that chair"
+/// @return 429: `$ErrorBody` "More than 30 hand-overs by this account in a minute"
 pub(crate) async fn hand_over(
     State(state): State<Shared>,
     headers: HeaderMap,
@@ -981,7 +1004,9 @@ pub(crate) async fn hand_over(
     Json(body): Json<HostBody>,
 ) -> Result<Json<LobbyListing>, (StatusCode, Json<ErrorBody>)> {
     let account_id = authed(&state, &headers).await?;
-    let facts = state.pool_table().await;
+    if !state.chair_limiter.allow(&format!("host:{account_id}")) {
+        return Err(err(StatusCode::TOO_MANY_REQUESTS, "too many attempts"));
+    }
     {
         let mut lobby = state.lobby.lock();
         let game = lobby
@@ -1002,12 +1027,9 @@ pub(crate) async fn hand_over(
             return Err(err(StatusCode::CONFLICT, "nobody is sitting there"));
         };
         game.places.changed();
-        for seat in &mut game.seats {
-            seat.mcp_offer = None;
-        }
-        game.host = Some(new_host);
-        game.review_decks(facts.as_ref(), None);
+        game.hand_to(new_host);
     }
+    crate::lobby::warnings::catch_up(state.clone()).await;
     // The chairs it handed out and nobody took yet were the host's to give.
     chair::revoke(&state, &id, &account_id);
     state.lobby_moved();
@@ -1051,6 +1073,7 @@ pub(crate) async fn leave_game(
     chair::revoke(&state, &id, &account_id);
     crate::seathost::stop_unseated(&state);
     state.lobby_moved();
+    tokio::spawn(crate::lobby::warnings::catch_up(state));
     Ok(StatusCode::NO_CONTENT)
 }
 

@@ -7,6 +7,7 @@
 use super::super::header::HeaderPress;
 #[allow(clippy::wildcard_imports)]
 use super::*;
+use crate::notices::NoticePress;
 use crate::shellkit::header::SeatStrip;
 use crate::tableseats::ChairPress;
 use baylee_client_core::lobby::hosted::HostedProfile;
@@ -1108,16 +1109,12 @@ fn the_bell_rings_when_somebody_sits_down() {
     );
     let mut lanes = app
         .world_mut()
-        .query_filtered::<(), With<super::super::header::ToastLane>>();
+        .query_filtered::<(), With<crate::notices::place::ToastLane>>();
     assert_eq!(lanes.iter(app.world()).count(), 1, "a toast");
     // Opening the bell reads it.
     press(&mut app, Press::Header(HeaderPress::Bell));
     assert_eq!(app.world().resource::<LobbyState>().bell.unread(), 0);
-    assert!(
-        labels(&mut app)
-            .iter()
-            .any(|l| l == "Lina#0031 sat down at your table")
-    );
+    assert!(labels(&mut app).iter().any(|l| l == TABLE_FULL));
 }
 
 /// `KEYBOARD.md` W2 steps 3-6: in the Create-table sheet the arrows choose
@@ -1242,7 +1239,7 @@ fn the_logo_picks_the_cut_its_height_asks_for() {
 #[test]
 fn the_toast_lane_stands_on_the_update_card_and_not_over_it() {
     use super::super::front::door::{FOOTER_BOTTOM, FOOTER_PILL_H};
-    use super::super::header::LaneRest;
+    use crate::notices::place::LaneRest;
     let rest = LaneRest {
         edge: 16.0,
         gap: 8.0,
@@ -1287,29 +1284,56 @@ fn the_toast_lane_stands_on_the_update_card_and_not_over_it() {
 fn toast_lanes(app: &mut App) -> usize {
     let mut lanes = app
         .world_mut()
-        .query_filtered::<(), With<super::super::header::ToastLane>>();
+        .query_filtered::<(), With<crate::notices::place::ToastLane>>();
     lanes.iter(app.world()).count()
 }
 
-/// The toasts' crosses drawn, oldest toast first.
-fn crosses(app: &mut App) -> Vec<super::super::header::ToastId> {
-    use super::super::header::ToastId;
-    let mut drawn: Vec<ToastId> = presses(app)
-        .into_iter()
-        .filter_map(|p| match p {
-            Press::Header(HeaderPress::DismissToast(id)) => Some(id),
+/// The crosses of the cards drawn, oldest first.
+fn crosses(app: &mut App) -> Vec<(u64, Entity)> {
+    let mut drawn: Vec<(u64, Entity)> = app
+        .world_mut()
+        .query::<(Entity, &NoticePress)>()
+        .iter(app.world())
+        .filter_map(|(entity, press)| match press {
+            NoticePress::Close(id) => Some((*id, entity)),
             _ => None,
         })
         .collect();
-    drawn.sort_by_key(|id| match id {
-        ToastId::Undo => 0,
-        ToastId::Shown(n) => *n,
-    });
+    drawn.sort_unstable();
     drawn
 }
 
+/// A press on a notice, taken by the kit's button as a real one is.
+fn press_notice(app: &mut App, on: Entity) {
+    let hit = bevy::picking::backend::HitData::new(Entity::PLACEHOLDER, 0.0, None, None);
+    // Bevy's scrollbar and the report form hear every press and ask for these.
+    app.init_resource::<UiScale>()
+        .init_resource::<crate::settings::ClientSettings>();
+    app.world_mut().trigger(aimed(
+        on,
+        crate::test_pointer::Press {
+            button: PointerButton::Primary,
+            hit: hit.clone(),
+            count: 1,
+        },
+    ));
+    app.world_mut().trigger(aimed(
+        on,
+        crate::test_pointer::Click {
+            button: PointerButton::Primary,
+            hit,
+            duration: std::time::Duration::ZERO,
+            count: 1,
+        },
+    ));
+    app.update();
+}
+
+/// The newest of what the bell says as the last chair fills.
+const TABLE_FULL: &str = "Your table is full";
+
 /// Somebody sits down at the seated player's waiting table ("Lina#0031"),
-/// which fills it: the bell rings twice, and each ring is a toast.
+/// which fills it: the bell rings twice, on one card about the one table.
 fn lina_sits_down(app: &mut App) {
     let mut state = app.world_mut().resource_mut::<LobbyState>();
     let mut listing = GameListing {
@@ -1334,11 +1358,9 @@ fn no_lobby_toast_stands_over_a_table() {
     lina_sits_down(&mut app);
     app.update();
     app.update();
-    assert_eq!(toast_lanes(&mut app), 1, "the bell's news, as toasts");
+    assert_eq!(toast_lanes(&mut app), 1, "the bell's news, on a card");
     assert!(
-        labels(&mut app)
-            .iter()
-            .any(|l| l == "Lina#0031 sat down at your table"),
+        labels(&mut app).iter().any(|l| l == TABLE_FULL),
         "{:?}",
         labels(&mut app)
     );
@@ -1349,9 +1371,7 @@ fn no_lobby_toast_stands_over_a_table() {
     }
     assert_eq!(toast_lanes(&mut app), 0, "no lobby toast over the table");
     assert!(
-        !labels(&mut app)
-            .iter()
-            .any(|l| l == "Lina#0031 sat down at your table"),
+        !labels(&mut app).iter().any(|l| l == TABLE_FULL),
         "and nothing it said"
     );
 
@@ -1370,6 +1390,35 @@ fn no_lobby_toast_stands_over_a_table() {
         .note_said("you left the table");
     app.update();
     assert_eq!(toast_lanes(&mut app), 1, "and new news shows");
+}
+
+/// A newer version stands under the bell, and its line opens Updates.
+#[test]
+fn the_bells_line_about_an_update_opens_updates() {
+    use crate::update::{Shown, UpdateNotice};
+    use baylee_client_core::notices::About;
+    use baylee_client_core::settings_map::Section;
+    let mut app = seated();
+    app.insert_resource(UpdateNotice {
+        shown: Some(Shown::Ready {
+            version: "9.9.9".into(),
+            page: "https://example.invalid/".into(),
+        }),
+        ..UpdateNotice::default()
+    });
+    app.update();
+    press(&mut app, Press::Header(HeaderPress::Bell));
+    let line = app
+        .world_mut()
+        .query::<(Entity, &NoticePress)>()
+        .iter(app.world())
+        .find_map(|(e, p)| (*p == NoticePress::Go(About::Update)).then_some(e))
+        .expect("the update's line");
+    press_notice(&mut app, line);
+    let state = app.world().resource::<LobbyState>();
+    assert!(state.settings.is_open());
+    assert_eq!(state.settings_section(), Section::Updates);
+    assert!(state.header_menu.is_none());
 }
 
 /// A status starts small in the lobby's mouth and with a capital on its toast,
@@ -1442,8 +1491,8 @@ fn a_toasts_cross_takes_that_toast_away() {
     let drawn = crosses(&mut app);
     assert_eq!(
         drawn.len(),
-        3,
-        "the status, and two from the bell: {drawn:?}"
+        2,
+        "the status, and the bell's news of one table: {drawn:?}"
     );
     assert!(
         labels(&mut app)
@@ -1451,22 +1500,19 @@ fn a_toasts_cross_takes_that_toast_away() {
             .any(|l| l == "The house is warming up"),
         "the status stands before its cross is pressed"
     );
-    let status = drawn[0];
-    tap_control(&mut app, "the status toast's cross", |p| {
-        *p == Press::Header(HeaderPress::DismissToast(status))
-    });
+    press_notice(&mut app, drawn[0].1);
     let said = labels(&mut app);
     assert!(
         !said.iter().any(|l| l == "The house is warming up"),
         "the status is gone: {said:?}"
     );
     assert!(
-        said.iter().any(|l| l == "Lina#0031 sat down at your table"),
-        "and the bell's toasts stand: {said:?}"
+        said.iter().any(|l| l == TABLE_FULL),
+        "and the bell's card stands: {said:?}"
     );
     assert_eq!(
-        crosses(&mut app),
-        drawn[1..],
+        crosses(&mut app).iter().map(|c| c.0).collect::<Vec<_>>(),
+        [drawn[1].0],
         "visible text after dismissal: {said:?}"
     );
     for _ in 0..30 {

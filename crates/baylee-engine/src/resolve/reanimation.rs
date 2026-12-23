@@ -205,6 +205,7 @@ pub(super) fn zone_sel_candidates(
             .collect();
     }
     let raw: Vec<ObjectId> = match zone {
+        ZoneSel::LinkedPermanents => super::linked_permanents::of(state, res),
         ZoneSel::Battlefield => state.battlefield_seen().collect(),
         ZoneSel::LibraryYou => state.zones.list(ZoneLocation::Library(you)).clone(),
         ZoneSel::GraveyardYou => state.zones.list(ZoneLocation::Graveyard(you)).clone(),

@@ -27,3 +27,5 @@ WebNoCookies = Il tuo browser non conserva i cookie di questa pagina, quindi non
 WebReload = Baylee è stato aggiornato. Ricarica questa pagina per avere la nuova versione.
 
 WebTestVersion = Questa è una versione di prova per telefoni e tablet. Non è ancora al livello della versione desktop, soprattutto nei comandi touch. Alcune cose che funzionano sul desktop qui potrebbero non funzionare ancora bene. Per l’esperienza completa usa Baylee su Windows, Linux o Mac.
+StoreShut = questo browser non lascia salvare nulla alla pagina
+StoreFull = lo spazio che questo browser concede alla pagina è pieno

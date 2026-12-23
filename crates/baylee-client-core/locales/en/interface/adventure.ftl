@@ -221,7 +221,6 @@ WorldGlow = Bloom
 WorldVignette = Vignette
 WorldShadows = Dynamic shadows
 WorldAmbience = Ambient sounds
-WorldEffects = Sound effects
 
 LookSidePart = Side part
 LookPageboy = Pageboy

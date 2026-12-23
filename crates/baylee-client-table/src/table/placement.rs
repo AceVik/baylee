@@ -417,7 +417,7 @@ pub(super) fn placements_into(duel: &Duel, out: &mut Vec<Placement>) {
                     },
                     sick: shells.wave,
                     veil: veil_of(duel, group),
-                    crests: cardcrest::marks(group.provenance, group.commander),
+                    crests: cardcrest::marks(group.provenance, group.commander, group.ring_bearer),
                     // The last card shown has nothing laid over it, and
                     // nothing lies over a merged card's cell.
                     covered: packing.covered(i, &window),

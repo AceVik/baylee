@@ -111,23 +111,8 @@ HelpMaster = Every sound, the music included
 # Audio: the music.
 RowMusic = Music
 
-# Audio: the music's theme.
-RowMusicTheme = Music theme
-
-# Audio: the recorded soundtrack (default), fifteen synthesised suites and automatic rotation.
-HelpMusicTheme = The Baylee soundtrack is recorded music for sign-in, lobby, games, results and the Tower, and its title melody returns at a game’s great moments. The fifteen suites are synthesised for your games; Rotating chooses a different one each game.
-
-# Recorded instrument bank.
-RowMusicSamples = Instrument sound
-
-# Source and playback rates of the banks.
-HelpMusicSamples = For game music, Studio prepares the CC0 recordings for 48 kHz; Original uses the 44.1 kHz bank. Baylee’s remembrance always uses its stereo piano and strings at 48 kHz.
-
 # Audio: the music's volume.
 HelpMusic = Music throughout the title screen, lobby and game
-
-# Audio: the table's sounds.
-HelpEffects = Overall level for the four groups below
 
 # Audio: silence behind other windows.
 HelpMuteUnfocused = Silence while another window has the focus
@@ -136,7 +121,7 @@ HelpMuteUnfocused = Silence while another window has the focus
 RowTableSounds = Table sounds
 
 # Audio: the account's ceiling.
-HelpTableSounds = Off, half or full on every device; Off wins over every slider
+HelpTableSounds = Applies on all your devices; Off is stronger than any slider here
 
 # Display: the language.
 HelpLanguage = The interface's language, and the card text's where the gateway has it

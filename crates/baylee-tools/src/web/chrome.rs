@@ -53,6 +53,18 @@ pub(super) fn find() -> Result<PathBuf> {
 
 impl Browser {
     pub(super) fn start(program: &Path, software: bool) -> Result<Self> {
+        Self::start_sized(program, software, (1280, 800), 1.0)
+    }
+
+    /// As [`Self::start`], with a window of `size` logical pixels on a display
+    /// of `scale` pixels to each. The scale is the browser's own: one put on
+    /// through the protocol leaves the canvas at half its pixels.
+    pub(super) fn start_sized(
+        program: &Path,
+        software: bool,
+        size: (u32, u32),
+        scale: f64,
+    ) -> Result<Self> {
         let profile = tempfile::tempdir()?;
         let mut command = Command::new(program);
         command
@@ -65,13 +77,14 @@ impl Browser {
                 "--disable-background-networking",
                 "--disable-component-update",
                 "--mute-audio",
-                "--window-size=1280,800",
                 // The page is not in front of anyone: without these a tab that
                 // is not the last one opened draws nothing.
                 "--disable-renderer-backgrounding",
                 "--disable-backgrounding-occluded-windows",
                 "--disable-background-timer-throttling",
-            ]);
+            ])
+            .arg(format!("--window-size={},{}", size.0, size.1))
+            .arg(format!("--force-device-scale-factor={scale}"));
         if software {
             command.args([
                 "--enable-unsafe-webgpu",
@@ -236,7 +249,12 @@ impl Browser {
         said[said.len().saturating_sub(LOGGED)..].join("\n")
     }
 
-    fn call(&mut self, tab: Option<&Tab>, method: &str, params: &Value) -> Result<Value> {
+    pub(super) fn call(
+        &mut self,
+        tab: Option<&Tab>,
+        method: &str,
+        params: &Value,
+    ) -> Result<Value> {
         self.next += 1;
         let id = self.next;
         let mut message = json!({"id": id, "method": method, "params": params});

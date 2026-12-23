@@ -75,8 +75,11 @@ impl MarksParams {
 /// held up in the preview says what it says on the table. The counter chip
 /// shows whenever the permanent has ±1/±1 counters (CR 122.1a), even when the
 /// permanent is not a creature and shows no P/T plate.
+///
+/// `ring_bearer` is what no object says of itself: whether a seat bears its
+/// Ring with it (`PlayerView::seat_of_ring_bearer`).
 #[must_use]
-pub fn strip_of(object: &baylee_view::PublicObject) -> cardrail::Strip {
+pub fn strip_of(object: &baylee_view::PublicObject, ring_bearer: bool) -> cardrail::Strip {
     use baylee_client_core::{board, cardcrest, cardplate::Corner};
     let corner =
         Corner::of_object(object).over_print(board::printed_of(object, crate::cardart::registry()));
@@ -84,7 +87,7 @@ pub fn strip_of(object: &baylee_view::PublicObject) -> cardrail::Strip {
     cardrail::Strip::new(
         cardrail::mark_bits(object.keywords),
         Some(corner),
-        cardcrest::marks(provenance, object.commander),
+        cardcrest::marks(provenance, object.commander, ring_bearer),
     )
 }
 
@@ -331,7 +334,7 @@ struct Globals { time: f32 };
     fn a_strip_is_one_material_and_holds_still_in_place() {
         let mut assets = Assets::<MarksUiMaterial>::default();
         let mut cache = UiMarksMaterials::default();
-        let strip = |marks, crest| cardrail::Strip::new(marks, None, [crest, None]);
+        let strip = |marks, crest| cardrail::Strip::new(marks, None, [crest, None, None]);
         let flying = cache.get(strip(1, None), &mut assets);
         assert_eq!(
             cache.get(strip(1, None), &mut assets),
@@ -392,7 +395,7 @@ struct Globals { time: f32 };
             crate::platemat::words_of(&leng).is_none(),
             "noncreature permanent must not draw a P/T plate"
         );
-        let strip = strip_of(&leng);
+        let strip = strip_of(&leng, false);
         assert_ne!(
             strip.swing & cardplate::SWING_SET,
             0,

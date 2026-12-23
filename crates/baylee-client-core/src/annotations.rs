@@ -2,7 +2,7 @@
 use glam::Vec2;
 
 /// A rectangle in logical screen pixels.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Bounds {
     /// Upper-left corner.
     pub min: Vec2,

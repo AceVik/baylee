@@ -44,6 +44,8 @@ pub(super) struct CaptureScope {
     /// True when `first` moves the line's one target out of a graveyard and
     /// remembers it as it was there (`RememberLKI$`), moved or not.
     pub(super) target_before_it_moves: bool,
+    /// True when `first` destroys, so "destroyed this way" is what it did.
+    pub(super) destroyed: bool,
 }
 
 /// Which target slot a `chain_step` line just declared or operates on.
@@ -121,6 +123,9 @@ impl Tx<'_> {
             // has as well; what the move captured would be nothing then.
             "RememberedLKI$CardManaCost" if scope.target_before_it_moves => {
                 Some("Amount::TargetCmc".to_string())
+            }
+            "Remembered$Amount/Twice" | "Count$RememberedSize/Twice" => {
+                Some("Amount::Times { base: &Amount::RememberedCount, factor: 2 }".to_string())
             }
             "Remembered$CardManaCost"
             | "RememberedLKI$CardManaCost"
@@ -640,6 +645,7 @@ impl Tx<'_> {
             captured_zone,
             dest_hand_you,
             in_delayed,
+            destroyed: matches!(api, "Destroy" | "DestroyAll"),
         }
     }
 
@@ -904,6 +910,7 @@ impl Tx<'_> {
         }
 
         // Now lower `then` inside `CaptureScope`, stopping at `Cleanup | ClearRemembered$ True`.
+        let single_object = scope.single_object;
         let saved_scope = self.capture_scope.replace(scope);
         let mut then_chain = Chain {
             target: chain.target.clone(),
@@ -938,6 +945,9 @@ impl Tx<'_> {
         }
         if then_chain.effects.is_empty() {
             return None;
+        }
+        if matches!(api, "Destroy" | "DestroyAll") {
+            then_chain.effects = self.wave27c_only_if_it_died(single_object, then_chain.effects)?;
         }
         // When `first` carried a line condition (e.g. `Daredevil Dragster`:
         // `Sacrifice | SacValid$ Self | RememberSacrificed$ True | ConditionPresent$ ...`),
@@ -1404,6 +1414,11 @@ impl Tx<'_> {
                     self.wave29c_capture_switched_pay_change_zone(&body, then_chain)
             {
                 cursor = next_sub;
+                continue;
+            }
+            if let Some((effect, next)) = self.lane_faults_captured_step(&api, &sp) {
+                then_chain.effects.push(effect);
+                cursor = next;
                 continue;
             }
             // Refuse multi-player follow-up steps (`Defined$ Player|Opponent`) that
@@ -2015,6 +2030,51 @@ impl Tx<'_> {
             }
             _ => self.wave28a_remembered_step(api, p, target, flags),
         }
+    }
+
+    /// "If that creature dies this way, …": what a destruction remembers is the
+    /// creature it destroyed, and one that a replacement exiled instead (Rest
+    /// in Peace) is among them although it did not die (CR 700.4).
+    fn wave27c_only_if_it_died(
+        &self,
+        single_object: bool,
+        then: Vec<String>,
+    ) -> Option<Vec<String>> {
+        let oracle = crate::lines::without_reminder(self.oracle).to_ascii_lowercase();
+        if !["dies this way", "die this way", "died this way"]
+            .iter()
+            .any(|words| oracle.contains(words))
+        {
+            return Some(then);
+        }
+        // Of several, each would have to be asked about on its own.
+        if !single_object {
+            return self.deny("several creatures that \"died this way\"".to_string());
+        }
+        let filter = if oracle.contains("creature dies this way") {
+            "&Filter::CREATURE"
+        } else {
+            "&Filter::Any"
+        };
+        let died = format!(
+            "Effect::IfCondition {{ condition: Condition::AmountCompare {{ \
+             left: &Amount::ThisWay(ThisWay::Died({filter})), op: AmountCmp::AtLeast, \
+             right: &Amount::Fixed(1) }}"
+        );
+        let destroyed = "Effect::IfCondition { condition: Condition::AmountCompare { \
+                         left: &Amount::RememberedCount, op: AmountCmp::AtLeast, \
+                         right: &Amount::Fixed(1) }";
+        if then.iter().all(|effect| effect.starts_with(destroyed)) {
+            return Some(
+                then.iter()
+                    .map(|effect| effect.replacen(destroyed, &died, 1))
+                    .collect(),
+            );
+        }
+        Some(vec![format!(
+            "{died}, then: &[{}], otherwise: &[] }}",
+            then.join(", ")
+        )])
     }
 
     /// Lower `ConditionDefined$ Remembered[LKI] | ConditionPresent$ <P> | [ConditionCompare$ <C>]`

@@ -28,7 +28,11 @@ fn deck(id: &str, format: &str) -> Deck {
 fn ai(seat: usize, ids: &[&str]) -> LobbySeat {
     let mut chair = LobbySeat::open(seat);
     chair.kind = SeatKind::Ai;
-    chair.give_set(ids.iter().map(|id| deck(id, "freeform")).collect());
+    chair.give_set(
+        ids.iter()
+            .map(|id| deck(id, "freeform"))
+            .collect::<Vec<_>>(),
+    );
     chair
 }
 
@@ -56,7 +60,7 @@ fn no_deck_and_one_deck_are_no_set() {
     assert!(one.pool.is_empty());
     assert_eq!(one.deck.as_ref().map(|deck| deck.id.as_str()), Some("a"));
     let mut open = LobbySeat::open(0);
-    open.give_set(Vec::new());
+    open.give_set(Vec::<Deck>::new());
     assert_eq!(open.deck_name, "");
 }
 
@@ -71,7 +75,7 @@ fn a_waiting_chair_with_a_set_has_no_deck_to_be_read() {
     mixed.give_set(vec![deck("a", "commander"), deck("b", "modern")]);
     assert_eq!(mixed.deck_format(), Some(FREEFORM));
     // The format would tell which of the two was drawn.
-    mixed.deck = mixed.pool.first().map(|one| one.deck.clone());
+    mixed.deck = mixed.pool.first().map(|one| Deck::clone(&one.deck));
     assert_eq!(mixed.deck_format(), Some(FREEFORM));
 }
 
@@ -140,17 +144,40 @@ fn a_rematch_plays_the_set_as_it_is_saved_now() {
     let mut lent = deck("a", "freeform");
     lent.kind = crate::routes::SUBMITTED.into();
     game.seats[1].give_set(vec![lent, deck("b", "freeform"), deck("c", "freeform")]);
-    let known: HashMap<String, Deck> = ["a", "b"]
+    let known: HashMap<String, Pooled> = ["a", "b"]
         .into_iter()
         .map(|id| {
             let mut now = deck(id, "freeform");
             now.name = format!("New {id}");
-            (id.to_owned(), now)
+            (id.to_owned(), now.into())
         })
         .collect();
     game.refresh_decks(&known);
     // Lent, stored, and deleted since.
     assert_eq!(game.seats[1].deck_name, "Deck a / New b / Deck c");
+}
+
+/// What was bounded when it was named is bounded when it is played again: a
+/// deck that grew past what a room may hold is played as it was.
+#[test]
+fn a_rematch_takes_no_deck_that_grew_past_the_rooms_bound() {
+    let mut game = table();
+    let grown = |id: &str, bytes: usize| {
+        let mut now = deck(id, "freeform");
+        now.name = format!("New {id}");
+        now.description = Some("x".repeat(bytes));
+        (id.to_owned(), now.into())
+    };
+    let known: HashMap<String, Pooled> = [
+        grown("a", MAX_ROOM_TEXT / 2),
+        grown("b", MAX_ROOM_TEXT / 2),
+        grown("c", 10),
+    ]
+    .into();
+    game.refresh_decks(&known);
+    assert_eq!(game.seats[1].deck_name, "New a / Deck b / New c");
+    let held: usize = game.seats.iter().map(LobbySeat::deck_text).sum();
+    assert!(held <= MAX_ROOM_TEXT, "{held}");
 }
 
 #[test]

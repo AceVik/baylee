@@ -110,7 +110,9 @@ fn tables_header_places_create_button_right_of_search_with_short_label_and_toolt
         (Lang::En, "Table", "Create table"),
         (Lang::De, "Tisch", "Tisch erstellen"),
     ] {
-        for (width, height, phone) in [(1440.0, 900.0, false), (844.0, 390.0, true)] {
+        // Over the lane the tables' head carries it; beside the lane that opens
+        // the lane (`discovery::next_table`).
+        for (width, height) in [(1000.0, 800.0), (700.0, 700.0)] {
             let (mut app, fonts) = crate::face::testing::layout_app();
             let mut state = LobbyState::default();
             state.lobby.set_lang(lang);
@@ -129,7 +131,7 @@ fn tables_header_places_create_button_right_of_search_with_short_label_and_toolt
                 .lobby
                 .apply(LobbyEvent::Games(client_core::lobby::GameListing::default()));
             let m = ShellMetrics::of(Viewport::desktop(width, height), TextSize::M);
-            assert_eq!(m.frame == ShellFrame::Phone, phone);
+            assert!(matches!(m.frame, ShellFrame::Narrow | ShellFrame::Compact));
             let kit = Kit {
                 fonts: &fonts,
                 m,
@@ -195,19 +197,18 @@ fn tables_header_places_create_button_right_of_search_with_short_label_and_toolt
                 "{lang:?} {width}x{height}: search ({search_idx}) must precede create ({create_idx})"
             );
 
-            let search_x = world
-                .get::<bevy::ui::UiGlobalTransform>(hunt_ent)
-                .unwrap()
-                .translation
-                .x;
-            let create_x = world
-                .get::<bevy::ui::UiGlobalTransform>(create_ent)
-                .unwrap()
-                .translation
-                .x;
+            let at = |e| {
+                world
+                    .get::<bevy::ui::UiGlobalTransform>(e)
+                    .unwrap()
+                    .translation
+            };
+            let (search, create) = (at(hunt_ent), at(create_ent));
+            // A narrow head takes a second row for its buttons.
+            let below = width < 1000.0 && search.y + 1.0 < create.y;
             assert!(
-                search_x < create_x,
-                "{lang:?} {width}x{height}: search_x ({search_x}) must be left of create_x ({create_x})"
+                below || (search.x < create.x && (search.y - create.y).abs() < 1.0),
+                "{lang:?} {width}x{height}: search {search:?} must be read before create {create:?}"
             );
 
             let face = world.get::<Children>(create_ent).unwrap()[0];
@@ -217,6 +218,71 @@ fn tables_header_places_create_button_right_of_search_with_short_label_and_toolt
                 crate::hud::glyph::PLUS.to_string()
             );
             assert_eq!(world.get::<Text>(face_kids[1]).unwrap().0, expected_short);
+        }
+    }
+}
+
+/// "← ‹ Back": the pager's words carry their arrow in every language, so
+/// the buttons draw none of their own.
+#[test]
+fn the_pager_points_each_way_with_one_arrow() {
+    use client_core::lobby::GameListing;
+    for lang in Lang::ALL {
+        let (mut app, fonts) = crate::face::testing::layout_app();
+        let mut state = LobbyState::default();
+        state.lobby.set_lang(lang);
+        state.lobby.apply(LobbyEvent::LoggedIn {
+            token: "local".into(),
+            username: None,
+        });
+        state.lobby.apply(LobbyEvent::Games(GameListing {
+            total: 9,
+            offset: 4,
+            limit: 4,
+            ..GameListing::of(
+                (0..4)
+                    .map(|id| GameSummary {
+                        id: id.to_string(),
+                        state: "waiting".into(),
+                        ..default()
+                    })
+                    .collect(),
+            )
+        }));
+        let kit = Kit {
+            fonts: &fonts,
+            m: ShellMetrics::of(Viewport::desktop(1280.0, 720.0), TextSize::M),
+            language: lang,
+        };
+        let mut commands = app.world_mut().commands();
+        let root = commands.spawn(Node::default()).id();
+        tables(
+            &mut commands,
+            root,
+            &state,
+            Metrics::of(1280.0),
+            kit,
+            &Scrolled::default(),
+        );
+        app.world_mut().flush();
+        let world = app.world_mut();
+        for (forwards, word, arrow) in [
+            (false, Phrase::PageBack.text(lang), '‹'),
+            (true, Phrase::PageMore.text(lang), '›'),
+        ] {
+            assert!(word.contains(arrow), "{lang:?}: {word}");
+            let button = world
+                .query::<(Entity, &Press)>()
+                .iter(world)
+                .find_map(|(e, p)| (*p == Press::Hub(HubPress::Page(forwards))).then_some(e))
+                .expect("the pager's button");
+            let mut open = vec![button];
+            let mut said = Vec::new();
+            while let Some(e) = open.pop() {
+                said.extend(world.get::<Text>(e).map(|text| text.0.clone()));
+                open.extend(world.get::<Children>(e).into_iter().flatten().copied());
+            }
+            assert_eq!(said, [word], "{lang:?}");
         }
     }
 }
